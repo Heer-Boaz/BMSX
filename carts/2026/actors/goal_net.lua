@@ -13,6 +13,7 @@ setmetatable(goal_net, { __index = world_object })
 
 local goal_line<const>, rear<const> = pitch.goal_line, pitch.net_rear
 local near_post<const>, far_post<const>, roof<const> = pitch.near_post, pitch.far_post, pitch.crossbar
+local entered<const> = 0x80
 local before_rear<const>, between_posts<const>, below_roof<const>, enclosed<const> = 4, 2, 1, 7
 
 -- Only the defending end participates in a goal. A keeper carried over
@@ -32,7 +33,7 @@ function goal_net:bind()
 end
 
 function goal_net:enter_goal()
-	self.planes = enclosed
+	self.planes = entered | enclosed
 end
 
 local strike<const> = function(net, ball)
@@ -106,8 +107,10 @@ function goal_net:advance(ball)
 		self.planes = 0
 		return false
 	end
-	local previous<const> = self.planes
-	local inside<const> = previous == enclosed
+	-- 7D04 keeps the entry bit separately from the last three plane tests.
+	-- A ball can have crossed the rear plane without entering the mouth.
+	local previous<const> = self.planes & enclosed
+	local inside<const> = self.planes & entered ~= 0
 
 	-- 7E06–7E44: without a free field effect the ball reflects immediately,
 	-- one unit inside the rear plane. The impact sound plays in either case.
@@ -128,11 +131,11 @@ function goal_net:advance(ball)
 	local planes = ((inside or depth < rear) and before_rear or 0)
 		| (y >= near_post and y < far_post and between_posts or 0)
 		| (ball.z // 65536 <= roof and below_roof or 0)
-	if planes == enclosed and previous == 0 then
+	if not inside and planes == enclosed and (previous == 0 or previous == enclosed) then
 		self.planes = enclosed
 		return true
 	end
-	if planes == enclosed or inside then
+	if planes == enclosed or previous == enclosed then
 		local crossed<const> = planes ~ previous
 		if crossed & between_posts ~= 0 then
 			planes = planes ~ between_posts
@@ -147,7 +150,7 @@ function goal_net:advance(ball)
 			ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
 		end
 	end
-	self.planes = planes
+	self.planes = planes | (self.planes & entered)
 	return false
 end
 

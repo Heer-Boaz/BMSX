@@ -1994,147 +1994,147 @@ main,007CA4,jsr,0082B0,gekoppeld,game/match,ball.advance_flight bepaalt snelheid
 main,007CA8,jsr,0082F0,gekoppeld,game/match,ball.advance verplaatst bal
 main,007CB0,bpl,007CB4,gekoppeld,game/match,absolute X rechts
 main,007CB0,fallthrough,007CB2,gekoppeld,game/match,absolute X links
-main,007CB8,beq,007CF6,open,,
-main,007CB8,fallthrough,007CBA,open,,
-main,007CC2,beq,007CD0,open,,
-main,007CC2,fallthrough,007CC4,open,,
-main,007CC8,bcc,007CD0,open,,
-main,007CC8,fallthrough,007CCA,open,,
-main,007CD6,beq,007CEA,open,,
-main,007CD6,fallthrough,007CD8,open,,
-main,007CE2,bcc,007CEA,open,,
-main,007CE2,fallthrough,007CE4,open,,
-main,007CF0,bne,007CF6,open,,
-main,007CF0,fallthrough,007CF2,open,,
-main,007CFA,bhi,007D04,open,,
-main,007CFA,fallthrough,007CFC,open,,
-main,007D00,bra,007EB4,open,,
-main,007D42,bmi,007DD6,open,,
-main,007D42,fallthrough,007D46,open,,
-main,007D4A,bne,007E58,open,,
-main,007D4A,fallthrough,007D4E,open,,
-main,007D54,beq,007D5E,open,,
-main,007D54,fallthrough,007D56,open,,
-main,007D5A,bne,007E58,open,,
-main,007D5A,fallthrough,007D5E,open,,
-main,007D68,bcs,007D80,open,,
-main,007D68,fallthrough,007D6A,open,,
-main,007D72,bcs,007D80,open,,
-main,007D72,fallthrough,007D74,open,,
-main,007D7E,bcc,007DAE,open,,
-main,007D7E,fallthrough,007D80,open,,
-main,007D88,jsr,001884,open,,
-main,007D9E,bpl,007DA2,open,,
-main,007D9E,fallthrough,007DA0,open,,
-main,007DA6,jsr,0085F4,open,,
-main,007DAA,bra,007EB4,open,,
-main,007DBA,bne,007E58,open,,
-main,007DBA,fallthrough,007DBE,open,,
-main,007DCC,jsr,01AC50,open,,
-main,007DD2,bra,007EB4,open,,
-main,007DDC,beq,007DE8,open,,
-main,007DDC,fallthrough,007DDE,open,,
-main,007DEC,beq,007EB4,open,,
-main,007DEC,fallthrough,007DF0,open,,
-main,007DF4,bne,007E58,open,,
-main,007DF4,fallthrough,007DF6,open,,
-main,007DFA,bcs,007E4C,open,,
-main,007DFA,fallthrough,007DFC,open,,
-main,007E06,jsr,00778E,open,,
-main,007E0E,beq,007E36,open,,
-main,007E0E,fallthrough,007E10,open,,
-main,007E20,bpl,007E24,open,,
-main,007E20,fallthrough,007E22,open,,
-main,007E32,jsr,0085F4,open,,
-main,007E3A,jsr,001884,open,,
-main,007E4A,bra,007E58,open,,
-main,007E56,bra,007EB4,open,,
-main,007E5C,beq,007E6A,open,,
-main,007E5C,fallthrough,007E5E,open,,
-main,007E68,bne,007EB4,open,,
-main,007E68,fallthrough,007E6A,open,,
-main,007E74,beq,007E94,open,,
-main,007E74,fallthrough,007E76,open,,
-main,007E84,ble,007E8A,open,,
-main,007E84,fallthrough,007E86,open,,
-main,007E90,jsr,0085EE,open,,
-main,007E98,beq,007EB4,open,,
-main,007E98,fallthrough,007E9A,open,,
-main,007EBE,bcs,007F06,open,,
-main,007EBE,fallthrough,007EC0,open,,
-main,007EC6,bne,007EE0,open,,
-main,007EC6,fallthrough,007EC8,open,,
-main,007EDA,jsr,01AC50,open,,
-main,007EE4,blt,007EF4,open,,
-main,007EE4,fallthrough,007EE6,open,,
-main,007EEE,jsr,0085EE,open,,
-main,007EF2,bra,007F06,open,,
-main,007EF8,bgt,007F06,open,,
-main,007EF8,fallthrough,007EFA,open,,
-main,007F02,jsr,0085EE,open,,
-main,007F0A,bls,007F2C,open,,
-main,007F0A,fallthrough,007F0C,open,,
-main,007F12,bne,007F2C,open,,
-main,007F12,fallthrough,007F14,open,,
-main,007F26,jsr,01AC50,open,,
+main,007CB8,beq,007CF6,gekoppeld,ball.advance,geen terugkeer
+main,007CB8,fallthrough,007CBA,gekoppeld,ball.advance,controleer grensvlakken
+main,007CC2,beq,007CD0,gekoppeld,ball.advance,geen eindlijn of keeperimpact
+main,007CC2,fallthrough,007CC4,gekoppeld,ball.advance,toets diepte
+main,007CC8,bcc,007CD0,gekoppeld,ball.advance,nog op of over eindlijn
+main,007CC8,fallthrough,007CCA,gekoppeld,ball.advance,wis eindlijn en keeperimpact
+main,007CD6,beq,007CEA,gekoppeld,ball.advance,geen zijlijnvlag
+main,007CD6,fallthrough,007CD8,gekoppeld,ball.advance,toets speelbreedte
+main,007CE2,bcc,007CEA,gekoppeld,ball.advance,nog buiten
+main,007CE2,fallthrough,007CE4,gekoppeld,ball.advance,wis zijlijn
+main,007CF0,bne,007CF6,gekoppeld,ball.advance,grensvlag blijft
+main,007CF0,fallthrough,007CF2,gekoppeld,ball.advance,terugkeer voltooid
+main,007CFA,bhi,007D04,gekoppeld,ball.resolve_boundaries,voorbij doellijn
+main,007CFA,fallthrough,007CFC,gekoppeld,ball.resolve_boundaries,wis netvlakken
+main,007D00,bra,007EB4,gekoppeld,ball.resolve_boundaries,verder met zijlijn
+main,007D42,bmi,007DD6,gekoppeld,goal_net.advance,eerder door doelmond
+main,007D42,fallthrough,007D46,gekoppeld,goal_net.advance,nog geen geldige doorgang
+main,007D4A,bne,007E58,gekoppeld,goal_net.advance,niet alle drie vlakken
+main,007D4A,fallthrough,007D4E,gekoppeld,goal_net.advance,binnen alle vlakken
+main,007D54,beq,007D5E,gekoppeld,goal_net.advance,geen vorig vlak: test kader
+main,007D54,fallthrough,007D56,gekoppeld,goal_net.advance,vergelijk vorige vlakken
+main,007D5A,bne,007E58,gekoppeld,goal_net.advance,eerdere gedeeltelijke overlap: botsing
+main,007D5A,fallthrough,007D5E,gekoppeld,goal_net.advance,alle drie eerder geraakt zonder doorgang: test kader
+main,007D68,bcs,007D80,gekoppeld,ball.resolve_boundaries,nabije paal
+main,007D68,fallthrough,007D6A,gekoppeld,ball.resolve_boundaries,voorbij nabije paal
+main,007D72,bcs,007D80,gekoppeld,ball.resolve_boundaries,verre paal
+main,007D72,fallthrough,007D74,gekoppeld,ball.resolve_boundaries,tussen binnenkanten
+main,007D7E,bcc,007DAE,gekoppeld,ball.resolve_boundaries,onder lat: net.enter_goal
+main,007D7E,fallthrough,007D80,gekoppeld,ball.resolve_boundaries,lat geraakt
+main,007D88,jsr,001884,gekoppeld,ball.resolve_boundaries,goal_frame_hit naar AEM cue_21
+main,007D9E,bpl,007DA2,gekoppeld,ball.resolve_boundaries,rechts naar 1A00 min één
+main,007D9E,fallthrough,007DA0,gekoppeld,ball.resolve_boundaries,links naar min 19FF
+main,007DA6,jsr,0085F4,gekoppeld,ball.resolve_boundaries,reflect_x na paal of lat
+main,007DAA,bra,007EB4,gekoppeld,ball.resolve_boundaries,geen doel of uitbal bij kadercontact
+main,007DBA,bne,007E58,gekoppeld,ball.resolve_boundaries,grensbeslissing al genomen
+main,007DBA,fallthrough,007DBE,gekoppeld,ball.resolve_boundaries,geen eerdere grensbeslissing
+main,007DCC,jsr,01AC50,gekoppeld,ball.resolve_boundaries,game/match roept score.award aan tijdens live_play
+main,007DD2,bra,007EB4,gekoppeld,ball.resolve_boundaries,geen uitbal na score
+main,007DDC,beq,007DE8,gekoppeld,goal_net.advance,achtervlak nog toetsbaar
+main,007DDC,fallthrough,007DDE,gekoppeld,goal_net.advance,in_net houdt achtervlak actief
+main,007DEC,beq,007EB4,gekoppeld,goal_net.advance,binnen net zonder nieuw contact
+main,007DEC,fallthrough,007DF0,gekoppeld,goal_net.advance,toets overschreden vlakken
+main,007DF4,bne,007E58,gekoppeld,goal_net.advance,alleen zijwand of dak
+main,007DF4,fallthrough,007DF6,gekoppeld,goal_net.advance,achtervlak overschreden
+main,007DFA,bcs,007E4C,onbereikbaar,,7CFA vereist unsigned diepte groter dan 1A00
+main,007DFA,fallthrough,007DFC,gekoppeld,goal_net.advance,diepte minstens 1B00
+main,007E06,jsr,00778E,gekoppeld,goal_net.advance,field_effects.reserve voor netvervorming
+main,007E0E,beq,007E36,gekoppeld,goal_net.advance,vrij effectslot: in_net
+main,007E0E,fallthrough,007E10,gekoppeld,goal_net.advance,volle effectpool: snelheid delen door vier
+main,007E20,bpl,007E24,gekoppeld,goal_net.advance,rechts begrenzen op 1AFF
+main,007E20,fallthrough,007E22,gekoppeld,goal_net.advance,links begrenzen op min 1AFF
+main,007E32,jsr,0085F4,gekoppeld,goal_net.advance,reflect_x zonder netvervorming
+main,007E3A,jsr,001884,gekoppeld,goal_net.advance,net_impact ook als effectpool vol is
+main,007E4A,bra,007E58,gekoppeld,goal_net.advance,na achterwand ook zijkant en dak toetsen
+main,007E56,bra,007EB4,onbereikbaar,,7DFA kan de route naar 7E4C niet nemen
+main,007E5C,beq,007E6A,gekoppeld,goal_net.advance,nu alle vlakken
+main,007E5C,fallthrough,007E5E,gekoppeld,goal_net.advance,controleer vorige vlakken
+main,007E68,bne,007EB4,gekoppeld,goal_net.advance,beide metingen buiten
+main,007E68,fallthrough,007E6A,gekoppeld,goal_net.advance,was binnen en kruist nu een vlak
+main,007E74,beq,007E94,gekoppeld,goal_net.advance,zijkant niet gekruist
+main,007E74,fallthrough,007E76,gekoppeld,goal_net.advance,zijkant gekruist
+main,007E84,ble,007E8A,gekoppeld,goal_net.advance,begrens op nabije paal
+main,007E84,fallthrough,007E86,gekoppeld,goal_net.advance,begrens op verre paal
+main,007E90,jsr,0085EE,gekoppeld,goal_net.advance,reflect_y na halvering snelheid
+main,007E98,beq,007EB4,gekoppeld,goal_net.advance,dak niet gekruist
+main,007E98,fallthrough,007E9A,gekoppeld,goal_net.advance,begrens hoogte en keer verticale snelheid om met halvering
+main,007EBE,bcs,007F06,gekoppeld,ball.resolve_boundaries,binnen breedte
+main,007EBE,fallthrough,007EC0,gekoppeld,ball.resolve_boundaries,zijlijn overschreden
+main,007EC6,bne,007EE0,gekoppeld,ball.resolve_boundaries,behoud eerdere beslissing
+main,007EC6,fallthrough,007EC8,gekoppeld,ball.resolve_boundaries,leg eerste zijlijnpositie vast
+main,007EDA,jsr,01AC50,gekoppeld,ball.resolve_boundaries,match.advance_play naar set_piece.resolve_exit
+main,007EE4,blt,007EF4,gekoppeld,ball.resolve_boundaries,nog niet aan verre wand
+main,007EE4,fallthrough,007EE6,gekoppeld,ball.resolve_boundaries,begrens op 1C00
+main,007EEE,jsr,0085EE,gekoppeld,ball.resolve_boundaries,reflect_y aan verre wand
+main,007EF2,bra,007F06,gekoppeld,ball.resolve_boundaries,geen tweede kaats
+main,007EF8,bgt,007F06,gekoppeld,ball.resolve_boundaries,boven nul
+main,007EF8,fallthrough,007EFA,gekoppeld,ball.resolve_boundaries,begrens op nul
+main,007F02,jsr,0085EE,gekoppeld,ball.resolve_boundaries,reflect_y aan nabije wand
+main,007F0A,bls,007F2C,gekoppeld,ball.resolve_boundaries,op of voor doellijn
+main,007F0A,fallthrough,007F0C,gekoppeld,ball.resolve_boundaries,eindlijn overschreden
+main,007F12,bne,007F2C,gekoppeld,ball.resolve_boundaries,geen nieuwe beslissing na zijlijn of keeperimpact
+main,007F12,fallthrough,007F14,gekoppeld,ball.resolve_boundaries,leg eerste eindlijnpositie vast
+main,007F26,jsr,01AC50,gekoppeld,ball.resolve_boundaries,match.advance_play naar set_piece.resolve_exit
 main,007F34,bpl,007FB4,open,,
 main,007F34,fallthrough,007F36,open,,
-main,007F3A,beq,007F7E,open,,
-main,007F3A,fallthrough,007F3C,open,,
+main,007F3A,beq,007F7E,gekoppeld,game/match.advance_play,live_play: stands.zone
+main,007F3A,fallthrough,007F3C,gekoppeld,game/match.advance_play,buiten live_play geen nieuwe zone
 main,007F40,bmi,007FB4,open,,
 main,007F40,fallthrough,007F42,open,,
 main,007F4A,bne,007FB4,open,,
-main,007F4A,fallthrough,007F4C,open,,
-main,007F50,bne,007F68,open,,
-main,007F50,fallthrough,007F52,open,,
-main,007F56,jsr,001884,open,,
-main,007F60,jsr,001884,open,,
-main,007F66,bra,007FB4,open,,
-main,007F6C,jsr,001A58,open,,
-main,007F76,jsr,001A58,open,,
-main,007F7C,bra,007FB4,open,,
-main,007F82,bpl,007F86,open,,
-main,007F82,fallthrough,007F84,open,,
-main,007F8A,bls,007F90,open,,
-main,007F8A,fallthrough,007F8C,open,,
-main,007F98,beq,007FB4,open,,
-main,007F98,fallthrough,007F9A,open,,
-main,007FA4,jsr,001884,open,,
-main,007FAE,jsr,001884,open,,
-main,007FBE,jsr,0067D2,open,,
-main,007FD0,bhi,008098,open,,
-main,007FD0,fallthrough,007FD4,open,,
-main,007FDA,bls,007FE0,open,,
-main,007FDA,fallthrough,007FDC,open,,
-main,007FDE,bra,007FEA,open,,
-main,007FE6,bls,007FEA,open,,
-main,007FE6,fallthrough,007FE8,open,,
-main,007FEC,jsr,0068CA,open,,
-main,008004,bne,00802C,open,,
-main,008004,fallthrough,008006,open,,
-main,00800A,bne,008056,open,,
-main,00800A,fallthrough,00800C,open,,
-main,00802A,bra,008078,open,,
-main,00803A,bpl,00803E,open,,
-main,00803A,fallthrough,00803C,open,,
-main,008044,jsr,002F7A,open,,
-main,008050,jsr,0034D2,open,,
-main,00805E,bpl,008062,open,,
-main,00805E,fallthrough,008060,open,,
-main,00806C,beq,008070,open,,
-main,00806C,fallthrough,00806E,open,,
-main,008078,jsr,002F7A,open,,
-main,008082,jsr,006760,open,,
-main,008088,jsr,0068CA,open,,
-main,008094,jsr,0030F0,open,,
-main,0080A0,beq,0080B0,open,,
-main,0080A0,fallthrough,0080A2,open,,
-main,0080A8,bne,0080B0,open,,
-main,0080A8,fallthrough,0080AA,open,,
-main,0080AC,jsr,00778E,open,,
-main,0080B2,bpl,0080C6,open,,
-main,0080B2,fallthrough,0080B4,open,,
-main,0080CA,jsr,0008D8,open,,
+main,007F4A,fallthrough,007F4C,geen_effect,,1D5A = 8: beide type 3 stops retourneren direct
+main,007F50,bne,007F68,geen_effect,,actiekeuze 8 bereikt twee stopopdrachten zonder effect
+main,007F50,fallthrough,007F52,onbereikbaar,,7F4A vereist D0=8 dus vergelijking met 1 verschilt altijd
+main,007F56,jsr,001884,onbereikbaar,,7F50 altijd genomen
+main,007F60,jsr,001884,onbereikbaar,,7F50 altijd genomen
+main,007F66,bra,007FB4,onbereikbaar,,7F50 altijd genomen
+main,007F6C,jsr,001A58,geen_effect,,6D op 7FEF5 type 3: 1A7C naar 1B00 RTS
+main,007F76,jsr,001A58,geen_effect,,72 op 7FF13 type 3: 1A7C naar 1B00 RTS
+main,007F7C,bra,007FB4,geen_effect,,terug naar presentatie zonder geluidswijziging
+main,007F82,bpl,007F86,gekoppeld,stands.zone,X positief of nul
+main,007F82,fallthrough,007F84,gekoppeld,stands.zone,absolute waarde links
+main,007F8A,bls,007F90,gekoppeld,stands.zone,binnen 19FE
+main,007F8A,fallthrough,007F8C,gekoppeld,stands.zone,begrens op 19FE
+main,007F98,beq,007FB4,gekoppeld,stands.zone,zelfde vijfde: geen volumecommando
+main,007F98,fallthrough,007F9A,gekoppeld,stands.zone,nieuw vijfde
+main,007FA4,jsr,001884,gekoppeld,stands.zone,eerste volumebank vanaf 6D
+main,007FAE,jsr,001884,gekoppeld,stands.zone,tweede volumebank vanaf 72
+main,007FBE,jsr,0067D2,gekoppeld,video/pitch_sprites.compose,camera.project voor vliegende of grondbal
+main,007FD0,bhi,008098,gekoppeld,ball.animate + pitch_sprites.compose,boven 80000 geen rotatie of kleurstap; spoor blijft
+main,007FD0,fallthrough,007FD4,gekoppeld,ball.animate + pitch_sprites.compose,schaal t/m 80000: draai en kleur bijwerken
+main,007FDA,bls,007FE0,gekoppeld,video/pitch_sprites.shadow,schaal t/m 40000
+main,007FDA,fallthrough,007FDC,gekoppeld,video/pitch_sprites.shadow,hoogste detailniveau
+main,007FDE,bra,007FEA,gekoppeld,video/pitch_sprites.shadow,schaal delen door twee
+main,007FE6,bls,007FEA,gekoppeld,video/pitch_sprites.shadow,kleinste detailniveau
+main,007FE6,fallthrough,007FE8,gekoppeld,video/pitch_sprites.shadow,ongewijzigde schaal
+main,007FEC,jsr,0068CA,gekoppeld,video/pitch_sprites.shadow,schaal van bal naar sprite-eenheden in compose
+main,008004,bne,00802C,gekoppeld,video/pitch_sprites.compose,Hyper-laag
+main,008004,fallthrough,008006,gekoppeld,video/pitch_sprites.compose,geen Hyper-laag
+main,00800A,bne,008056,gekoppeld,video/pitch_sprites.compose,Super Shot
+main,00800A,fallthrough,00800C,gekoppeld,video/pitch_sprites.compose,gewone bal
+main,00802A,bra,008078,gekoppeld,video/pitch_sprites.compose,balframe uit richting en spin
+main,00803A,bpl,00803E,gekoppeld,video/pitch_sprites.compose,Hyper basisrichting
+main,00803A,fallthrough,00803C,gekoppeld,video/pitch_sprites.compose,vier frames verder voor andere richting
+main,008044,jsr,002F7A,gekoppeld,video/pitch_sprites.compose,Hyper-laag tekenen
+main,008050,jsr,0034D2,gekoppeld,video/pitch_sprites.compose,ball.animate verhoogt chroma en indexed.cycle wisselt palet
+main,00805E,bpl,008062,gekoppeld,video/pitch_sprites.compose,positieve draai
+main,00805E,fallthrough,008060,gekoppeld,video/pitch_sprites.compose,negatieve draai als unsigned woord
+main,00806C,beq,008070,gekoppeld,video/pitch_sprites.compose,gewone Super Shot
+main,00806C,fallthrough,00806E,gekoppeld,video/pitch_sprites.compose,Hyper kleurvariant
+main,008078,jsr,002F7A,gekoppeld,video/pitch_sprites.compose,getekend balframe
+main,008082,jsr,006760,gekoppeld,video/pitch_sprites.shadow,grondprojectie voor schaduw
+main,008088,jsr,0068CA,gekoppeld,video/pitch_sprites.shadow,schaduwformaat volgens detailniveau
+main,008094,jsr,0030F0,gekoppeld,video/pitch_sprites.shadow,schaduw 9E plus detailniveau
+main,0080A0,beq,0080B0,gekoppeld,ball.animate,geen krachtspoor
+main,0080A0,fallthrough,0080A2,gekoppeld,ball.animate,krachtig schot
+main,0080A8,bne,0080B0,gekoppeld,ball.animate,oneven beurt zonder spoor
+main,0080A8,fallthrough,0080AA,gekoppeld,ball.animate,even beurt
+main,0080AC,jsr,00778E,gekoppeld,ball.animate,field_effects.spray zonder richting
+main,0080B2,bpl,0080C6,gekoppeld,possession.take_contact / claim,vrije bal behoudt laatste kant
+main,0080B2,fallthrough,0080B4,gekoppeld,possession.take_contact / claim,kant al gepubliceerd bij bezit
+main,0080CA,jsr,0008D8,gekoppeld,game/match.advance_play,volgende veldbeurt
 main,0080E4,jsr,0080F8,gekoppeld,relations.rank,rangschik ploeg 0
 main,0080F0,jsr,0080F8,gekoppeld,relations.rank,rangschik ploeg 1
 main,0080F4,bra,007A8A,gekoppeld,relations.rank,terug naar balcontact in game/match
@@ -2255,33 +2255,33 @@ main,008448,bhi,00845E,gekoppeld,ball.follow_boot,buiten binnenstraal
 main,008448,fallthrough,00844A,gekoppeld,ball.follow_boot,dribbeltik
 main,00845A,jsr,008568,gekoppeld,ball.follow_boot,snelheid 34 en verticale snelheid -19
 main,00845E,rts,,gekoppeld,ball.follow_boot,einde dribbelstap
-main,008464,jsr,001884,open,,
-main,00846E,beq,008472,open,,
-main,00846E,fallthrough,008470,open,,
-main,008470,rts,,open,,
-main,0084BC,jsr,007416,open,,
-main,0084F2,jsr,0080F8,open,,
-main,008508,jsr,0080F8,open,,
-main,00851E,rts,,open,,
-main,008524,jsr,001884,open,,
-main,00852E,beq,008532,open,,
-main,00852E,fallthrough,008530,open,,
-main,008530,rts,,open,,
-main,008576,rts,,open,,
-main,008584,bpl,008598,open,,
-main,008584,fallthrough,008586,open,,
-main,00858A,beq,008598,open,,
-main,00858A,fallthrough,00858C,open,,
-main,0085C6,rts,,open,,
-main,0085CC,bpl,0085EC,open,,
-main,0085CC,fallthrough,0085CE,open,,
-main,0085D2,bne,0085EC,open,,
-main,0085D2,fallthrough,0085D4,open,,
-main,0085D8,bpl,0085E0,open,,
-main,0085D8,fallthrough,0085DA,open,,
-main,0085EC,rts,,open,,
-main,0085F2,rts,,open,,
-main,0085FE,rts,,open,,
+main,008464,jsr,001884,gekoppeld,game/kick.pass,passgeluid vóór bezitstoets
+main,00846E,beq,008472,gekoppeld,game/kick.pass_to,balbezitter
+main,00846E,fallthrough,008470,gekoppeld,game/kick.pass_to,andere speler
+main,008470,rts,,gekoppeld,game/kick.pass_to,geen wijziging vlucht
+main,0084BC,jsr,007416,gekoppeld,game/kick.pass_to,geo.polar naar landingspunt
+main,0084F2,jsr,0080F8,gekoppeld,game/kick.pass_to,relations.rank landing ploeg 0
+main,008508,jsr,0080F8,gekoppeld,game/kick.pass_to,relations.rank landing ploeg 1
+main,00851E,rts,,gekoppeld,game/kick.pass_to,passvlucht met hoogte volgens aantal beurten
+main,008524,jsr,001884,gekoppeld,game/kick.launch,trapgeluid vóór bezitstoets
+main,00852E,beq,008532,gekoppeld,ball.release,eigenaar laat los
+main,00852E,fallthrough,008530,gekoppeld,ball.release,andere speler
+main,008530,rts,,gekoppeld,ball.release,geen nieuwe vlucht
+main,008576,rts,,gekoppeld,ball.release,richting snelheid en verticale snelheid overgenomen
+main,008584,bpl,008598,gekoppeld,possession.claim,vrije bal
+main,008584,fallthrough,008586,gekoppeld,possession.claim,bezit vergelijken
+main,00858A,beq,008598,gekoppeld,possession.claim,zelfde eigenaar
+main,00858A,fallthrough,00858C,gekoppeld,possession.claim,vorige eigenaar verliest bal
+main,0085C6,rts,,gekoppeld,possession.claim,bezit en wisselbit opgeslagen
+main,0085CC,bpl,0085EC,gekoppeld,ball.drop,vrije bal ongemoeid
+main,0085CC,fallthrough,0085CE,gekoppeld,ball.drop,toets eigenaar
+main,0085D2,bne,0085EC,gekoppeld,ball.drop,andere speler
+main,0085D2,fallthrough,0085D4,gekoppeld,ball.drop,eigenaar
+main,0085D8,bpl,0085E0,gekoppeld,ball.drop,CPU behoudt vorige bediening
+main,0085D8,fallthrough,0085DA,gekoppeld,ball.drop,onthoud menselijke bediening
+main,0085EC,rts,,gekoppeld,ball.drop,geen snelheidsverandering
+main,0085F2,rts,,gekoppeld,ball.reflect_y,lage richtingsbyte tegengesteld
+main,0085FE,rts,,gekoppeld,ball.reflect_x,lage richtingsbyte 128 min richting
 main,008604,jsr,00099C,open,,
 main,00860E,jsr,00094A,open,,
 main,008618,jsr,001A58,open,,

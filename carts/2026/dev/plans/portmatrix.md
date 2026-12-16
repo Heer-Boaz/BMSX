@@ -6,13 +6,13 @@
 Alleen een koppeling met concrete code en effect telt; geen overerving van een groepsstatus.
 Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
-| CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Gekoppeld / alle routes |
-|---|---:|---:|---:|---:|---:|---:|
-| main | 13.278 | 239 | 13.016 | 12 | 11 | 1,80% |
-| sound | 513 | 0 | 513 | 0 | 0 | 0,00% |
-| Samen | 13.791 | 239 | 13.529 | 12 | 11 | 1,73% |
+| CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Gekoppeld / alle routes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| main | 13.278 | 391 | 12.853 | 12 | 17 | 5 | 2,94% |
+| sound | 513 | 0 | 513 | 0 | 0 | 0 | 0,00% |
+| Samen | 13.791 | 391 | 13.366 | 12 | 17 | 5 | 2,84% |
 
-¹ Via de bekende ingangen. 7B16 schrijft de ploeg die 7B32 vergelijkt; 8212 sluit negatieve records uit vóór 7BDC. Geen van deze takken telt als vertaling.
+¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
 hier nog mee. De 361 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 7D04–7E98 / 7FD0 | De doorgang door de doelmond staat los van de drie netvlakken. Bij schaal boven 80000 stoppen balrotatie en kleurcyclus maar niet het schotspoor. | Eenmalig beide doelen vanaf de achterzijde tegen de paal: eerst geen kaats, daarna wel met behoud van uitpositie. setpiece, score, field_effects, keeper, special, celebration en replay_history 97/97. |
 | 1751E → 8212 | Teruggeroepen veldspeler onderschept geen losse pass meer. | recall_during_pass faalde vóór de wijziging. loose_ball, contact, official_contact, restart_orders, goal_restart, score en discipline 118/118. |
 | 07622–07758 | Teruggeroepen balbezitter uitgesloten van sliding. | slide_during_recall faalde vóór de wijziging. contact 28/28. |
 | B2A6, CB3E / CE26, CB52 / CBEA | Afzet bij kopduel telt mee voor de herhaling. Richting na balcontact; schaduw volgt pose. | replay_history, footwork, clearance, attack, duel, discipline en replay 107/107. |

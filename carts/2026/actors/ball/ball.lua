@@ -99,17 +99,16 @@ function ball_actor:advance(tick)
 	end
 end
 
--- 7FF0–80AC: sample the outgoing speed and power bits after collisions.
--- A direct goal keeps cycling the Hyper palette; woodwork cancels it.
+-- 7FD0 skips both animation clocks, not the powered trail. Sample the
+-- field lens here, before task 4D shakes the camera, even on undrawn ticks.
 function ball_actor:animate(match,tick)
-	self.spin=(self.spin+self.speed)&65535
-	if self.flags&ball_flags.power_mask==0 then return end
 	local x<const>,y<const> = self.x//65536,self.y//65536
-	if self.flags&ball_flags.hyper~=0 then
-		local scale<const> = camera.project(match,x,y,self.z//65536)
-		if scale>=0 and scale<=0x80000 then match.chroma=(match.chroma+1)%31 end
+	local scale<const> = camera.project(match,x,y,self.z//65536)
+	if scale>=0 and scale<=0x80000 then
+		self.spin=(self.spin+self.speed)&65535
+		if self.flags&ball_flags.hyper~=0 then match.chroma=(match.chroma+1)%31 end
 	end
-	if tick&1==0 then match.field_effects:spray(x,y) end
+	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then match.field_effects:spray(x,y) end
 end
 
 -- 85f4 / 85ee reflect only the angle byte, not the turn accumulated by D998.
@@ -136,12 +135,12 @@ function ball_actor:resolve_boundaries(open_play)
 			self:emit('goal_frame_hit')
 			self.scene.members.match.highlight=weight.woodwork
 			self.flags = self.flags & ball_flags.clear_power
-			net.planes = 0
 			local inside<const> = pitch.goal_line - 1
 			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
 			self:reflect_x()
 			return false
 		end
+		if aperture then net:enter_goal() end
 	elseif net.planes ~= 0 then
 		net.planes = 0
 	end

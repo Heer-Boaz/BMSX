@@ -97,3 +97,4 @@ De matrix is de handmatig bijgehouden koppeling aan de cart, geen ROM-dump.
   `ontbreekt` vereist een concreet verschil. `bord` en `uitgesteld` vereisen
   een reden en tellen niet mee als vertaling.
 - `onbereikbaar` vereist een aangetoonde uitsluiting via de bekende ingangen. Controleer die opnieuw bij nieuwe ingangen. Deze routes tellen niet als vertaling.
+- `geen_effect` is bereikbaar maar verandert geen speluitkomst. Noteer het bewijs, bijvoorbeeld een stopopdracht die voor dat type rechtstreeks terugkeert.
