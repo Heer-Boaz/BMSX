@@ -92,6 +92,22 @@ local deep_switch<const> = function(coop,x)
 	m.scene:dispose()
 end
 
+local keeper_catch<const> = function(polls)
+	local m<const> = loose()
+	local pad<const>,keeper<const> = m.cup.pads[0],m.players[11]
+	local runner<const> = pad.actor
+	runner.x,runner.y,runner.screen_x=0,0xe80,0
+	keeper.screen_x,keeper.screen_y=128,runner.screen_y
+	rank(m,m.ranks,0,0xe80,true)
+	for i=1,polls do controls.steer(m,0,true) end
+	possession.claim(m,keeper)
+	controls.steer(m,0,true)
+	assert(pad.actor==keeper,'take control on the catch')
+	controls.steer(m,0,true)
+	assert(pad.actor==(polls==49 and runner or keeper) and keeper.has_ball,'only a travelling marker permits a handoff during the catch')
+	m.scene:dispose()
+end
+
 -- 8216: the ball returns to the striker after a bounce. The shot
 -- still owns the player, even without a standing kick pose.
 local rebound<const> = function(volley)
@@ -173,6 +189,8 @@ return {kind='unit',tests={
 	deep_shot = function() deep_switch(false,-0x1200) end,
 	outside_shot = function() deep_switch(false,-0x11ff) end,
 	coop_deep_shot = function() deep_switch(true,-0x1200) end,
+	keeper_catch_settled = function() keeper_catch(48) end,
+	keeper_catch_flying = function() keeper_catch(49) end,
 	keeper_delivery = function()
 		local m<const> = loose()
 		local pad<const>,keeper<const>,runner<const> = m.cup.pads[0],m.players[11],m.players[5]

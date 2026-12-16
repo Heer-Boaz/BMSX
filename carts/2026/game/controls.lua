@@ -163,7 +163,9 @@ local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -pitch.p
 -- port per turn. The captain and portrait do not follow the joystick.
 local switch_player<const> = function(match, controller, stick)
 	local current<const> = controller.actor
-	if current.has_ball or match.teams[controller.side].outfield_count==0 then return end
+	-- D762 holds possession only after arrival. D85E keeps polling
+	-- during the flight, even when the new player has caught the ball.
+	if (current.has_ball and not controller.marker_flying) or match.teams[controller.side].outfield_count==0 then return end
 	if controller.switch_polls>0 then controller.switch_polls=controller.switch_polls-1 end
 	local side<const> = controller.side
 	local team<const> = match.teams[side]
