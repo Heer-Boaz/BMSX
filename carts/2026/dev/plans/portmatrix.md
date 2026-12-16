@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 089DE–08A9A | Verborgen beeld: onthulling van onderen, 300 beurten volledig zichtbaar, daarna −8 per kleurkanaal. | World: code via 410E7B vanaf 872, 89DE op 920. Eerste volledige regels +4, volledig +49, vervaging +349, zwart +379, einde taak +385. Cart title_codes: +27 onderste 114 regels, volledig beeld en +359 elk gelijk in RGB555. Boven het opkomende beeld blijft in de cart de titel staan in plaats van de uitgestelde demo. |
 | 3A23A, 3A8DA–3A96E | Titel: de eerste sterpose volgt één beurt na de bijbehorende balpositie, niet twee. De afwijking bij het logo zat in de sterren. | MAME World koude start: 40E85C=3D2E vóór 1850. In de vergelijking dezelfde RNG-invoer na titelbeurt 171, niet in de cart vastgezet. MAME 1853, 1858, 1871, 1873, 1884, 1891, 1900, 1911, 1922, 1931 en 1933 tegen titelcaptures op frame −1640: elk 71680/71680 actieve pixels gelijk in RGB555. |
 | 265BA–26608, 16C42–16C66, 16D40–16D5C | Medailles en shirtwissel: de stap van het gevolgde punt (Q16) overschrijft niet langer de resterende veldverschuiving. Projectierijen ±256 keren ook tegen de vorige beweging in. | Vóór: camera naar de zijlijn vanaf beurt 1912 resp. 1130. Na: eindfilm 2, MAME p2 en cart, scroll X/Y 512/512 gelijk op 3155–3666; bij terugkeer van het podium −15, −28, −13, 0 op 3574–3577. Eindfilm 3: alle elf paren wisselen. |
 | 200A6, 200D0–20102, 25CD0–25D5E | YOU ARE SUPER HERO schuift tot +173. Foto en tekst verbleken samen; alle drie de eindfilms komen uit wit tevoorschijn. | MAME solo, frame 3450 ronde 7, 1–0, tijd nul; 20092 op 3930. +12 elke vier vanaf +250, wit op +322. Seeds 1/2/2A2F: veld vanaf filmbeurt 18, normale kleuren op 158. Cart cup_screen: stilstaand bord gelijk in RGB555, tussenfasen visueel gecontroleerd, GPU-kleurbenadering. |
@@ -228,7 +229,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🟢 | Eigen camerabeeld, stilstand, normale en halve snelheid. Geen handmatige FF. |
 | Herhaling · bediening | 1033C → 10512–10550 | 🟢 | Schot van de doelpuntenmaker breekt de herhaling af. |
 | Attract · invoer | 87F0 → 895E–89B4 | 🟢 | 8A9E en 8AAE op het onbetaalde titelscherm in plaats van tijdens de uitgestelde demo’s. Begin boven, draai twee keer via links of rechts, laat na de laatste diagonaal los. |
-| Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA gedurende 300 ticks; title_codes controleert beide richtingen en muntinworp. |
+| Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA met opbouw, 300 ticks volledig beeld en uitloop; title_codes controleert beide richtingen en muntinworp. |
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
 | Titel · bal en logo | 3A23A / 3A288 | 🟢 | MAME 1871 en 1884 met dezelfde RNG-invoer: beide 71680/71680 gelijk, inclusief sterren. |
 | Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🟢 | video/title_stars: 64 slots, vier strips, 16 sprites op één pagina. Vier paletten tegen MAME gecontroleerd. De RNG-fase verschilt zonder demo. |
@@ -603,7 +604,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 305A4–3087C | 10 | Deels | Tweede landen-AI, met en zonder bal. | Eigen rolgrens; demovertakking uitgesteld. |
 | 39E28–39ECC | 2 | Aanwezig | Titelverloop en regionale keuze. | Titelcyclus; World 7FFFE=3 en 7FFFA=0 springt op 39EDC naar 39F06, zonder cue 01. |
 | 39F46–3A102 | 5 | Aanwezig | Titelachtergrond en stroken. | video/title. Zie vier gecontroleerde beelden. |
-| 3A124 | 1 | Deels | Bal en logo. | Zie verschil op beeld 1871. |
+| 3A124 | 1 | Aanwezig | Bal en logo. | Zie de elf titelbeelden inclusief 1871. |
 | 3A51A–3A75A | 4 | Aanwezig | Titelspeler, jaartal en opschriften. | video/title. |
 | 3A7C0 | 1 | Deels | Regiokeuze en titelpaletten. | World-kleuren in title_art.py; niet alle paletovergangen vergeleken. |
 | 3A8A4–3A97A | 2 | Aanwezig | 64 sterren en startvariatie. | Zie titel bij rendering. |

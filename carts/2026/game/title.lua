@@ -70,7 +70,7 @@ return {
 	secret={
 		tags={'secret_picture'},
 		timelines={selection_board={
-			def={phase='physical',clock_source=clock.manual,frames=timeline.range(300)},
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(385)},
 			on_finished='/lobby',
 		}},
 		update=advance_board,
