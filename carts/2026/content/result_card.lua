@@ -53,7 +53,8 @@ return {
 		apply=function(match,frame)
 			local card<const> = match.result
 			card.age=frame
-			card.caption_x=32+8*math.min(40,math.max(0,169-frame))
+			-- 200A6 starts task 31; its last eight-pixel step lands at +173.
+			card.caption_x=32+8*math.min(40,math.max(0,173-frame))
 		end,
 		tracks={{kind='event',keys={
 			{frame=128,event='champion_voice',direction='forward'},

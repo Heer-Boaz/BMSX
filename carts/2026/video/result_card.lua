@@ -30,7 +30,8 @@ local opponent<const> = function(batch,f)
 	if not offset then return end
 	local age<const> = f.next_team and f.age or 0
 	-- 2038A: after the zoom word carries only the photographs remain.
-	if age>=64 then images.lighten(batch,age+1);return end
+	local lift<const> = 6*((age+1)//2)
+	if age>=64 then images.lighten(batch,lift);return end
 	local unit<const> = 65536//(256-((0x80+age*0x3fe)>>8))
 	for i=0,15 do
 		frame(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,unit,0)
@@ -43,7 +44,7 @@ local opponent<const> = function(batch,f)
 	end
 	-- 205D6: ten is already on the incoming board. The clock shares
 	-- its zoom but not the 206D6 palette fade.
-	if age>0 then images.lighten(batch,age+1) end
+	if age>0 then images.lighten(batch,lift) end
 	local sec<const> = not f.timer and 10 or math.max(0,f.timer-1)//64
 	if sec>=10 then frame(batch,board.countdown[1],144+offset,127,16,32,unit,0) end
 	frame(batch,board.countdown[sec%10],160+offset,127,16,32,unit,0)
@@ -53,7 +54,10 @@ local draw<const> = function(batch,match)
 	local f<const>,s<const>,round<const> = match.result,match.score,match.round
 	local scene<const> = f.director.current_id
 	local reveal<const> = f.reveal
-	if f.next_team and f.age>=75 then batch:rect(0,0,320,224,0xffe4e4e4);return end
+	if (f.next_team and f.age>=75) or (scene=='champion' and f.age>=322) then
+		batch:rect(0,0,320,224,0xffe4e4e4)
+		return
+	end
 	if reveal>0 then
 		images.panel(batch,(round==1 or round==5) and rom.image_result_opening_addr or rom.image_result_round_addr,0,0,320,224,0,nil,nil,reveal)
 	end
@@ -62,6 +66,8 @@ local draw<const> = function(batch,match)
 	if scene=='opponent_select' then opponent(batch,f)
 	elseif scene=='champion' then
 		images.panel(batch,rom.image_announce_champion_addr,f.caption_x,16,256,192,0)
+		-- 200D0: all five banks brighten together, +12 every four ticks.
+		if f.age>=250 then images.lighten(batch,12*(1+(f.age-250)//4)) end
 	elseif scene=='qualified' then
 		for i=1,#f.panels do
 			local panel<const> = f.panels[i]

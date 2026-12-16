@@ -145,6 +145,6 @@ local draw<const> = function(batch,cabinet)
 			end
 		end
 	end
-	if exit and cabinet.age>1 then images.lighten(batch,cabinet.age) end
+	if exit and cabinet.age>1 then images.lighten(batch,6*(cabinet.age//2)) end
 end
 return {draw=draw}

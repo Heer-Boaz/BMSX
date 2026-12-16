@@ -136,11 +136,14 @@ local follow<const> = function(match)
 		c.heading=a.facing
 	end
 	if a~=c.subject then c.last_dx,c.last_dy,c.frac_x,c.frac_y=0,0,0,0;c.subject=a end
-	local sc<const>,col,row=project(match,x,y,0)
+	local _<const>,col,row=project(match,x,y,0)
 	local dx,dy
-	if sc==0 then
+	-- 16C42 / 16D40: sentinel rows force a turn even against the previous pan.
+	if row==256 or row==-256 then
 		dx=(x//16>=match.scroll_x) and 28 or -28
 		dy=(y//16>=match.scroll_y) and 48 or -48
+		c.frac_x=0
+		c.last_dx,c.last_dy=dx,dy
 	else
 		col=col+c.offset_x;row=row-96+c.offset_y
 		local set<const> = c.locked or c.offset_x~=0
@@ -164,13 +167,13 @@ local follow<const> = function(match)
 			dy=math.max(-768,math.min(768,row))//16
 			if dy==0 then c.last_dy=0 end
 		end
+		if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or (set and math.abs(col)>24)) then
+			c.last_dx=dx
+		else dx=0 end
+		if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or (set and math.abs(row)>24)) then
+			c.last_dy=dy
+		else dy=0 end
 	end
-	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or ((c.locked or c.offset_x~=0) and math.abs(col)>24)) then
-		c.last_dx=dx
-	else dx=0 end
-	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or ((c.locked or c.offset_x~=0) and math.abs(row)>24)) then
-		c.last_dy=dy
-	else dy=0 end
 	pan(match,c,dx,dy)
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end

@@ -6,34 +6,6 @@ local cup<const> = require('game/cup')
 local playing<const> = require('tests/cabinet_start').playing
 
 return {kind='integration',phase_cycles={single_paid_cup_to_championship=406425600},tests={
-	shared_roulette=function(t)
-		t:wait_until('world started',function() return tournament~=nil end,100)
-		local season<const> = cup.new(0x13,0,0)
-		season.pads[1].side=0
-		local m<const> = field(season,6,1,3,0,t)
-		playing(m,t)
-		m.score.minutes,m.score.seconds,m.score.goals[0]=0,0,1
-		repeat step(tournament,0) until season.progression:get('round')==2
-		t:down('KeyZ')
-		t:wait_until('shared draw',function() return m.result.timer and m.result.timer<=698 end,90)
-		t:down('KeyR')
-		t:capture('cooperative draw with both C buttons held')
-		t:wait_until('same button keeps spinning',function() return m.result.timer<=680 end,40)
-		t:press('KeyG',4)
-		t:up('KeyR');t:up('KeyZ')
-		t:wait_until('new button selects the next team',function() return m.result.next_team~=nil end,170)
-		local opponent<const> = m.result.next_team
-		assert(opponent~=season.country)
-		t:wait_until('roulette zoom',function() return m.result.age>=31 end,40)
-		t:capture('opponent board zoom and countdown')
-		t:wait_until('roulette cleared',function() return m.result.age>=66 end,42)
-		t:capture('result photograph fading without flags')
-		t:wait_until('next round',function()
-			local next<const> = tournament.current
-			return next and next.active and next.round==2
-		end,30)
-		assert(tournament.current.teams[1].id==opponent)
-	end,
 	single_paid_cup_to_championship=function(t)
 		start(t,true)
 		local played={[tournament.current.cup.country]=true}
@@ -87,6 +59,12 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 					return progress:get('champion') and f.age>=174
 				end,850)
 				t:capture('YOU ARE SUPER HERO')
+				t:wait_until('champion palette rising',function() return m.result.age>=284 end,140)
+				t:capture('hero lettering and team fading together')
+				t:wait_until('field returning',function()
+					return m.result.ending and m.result.age>=80
+				end,180)
+				t:capture('ceremony through the white fade')
 				t:wait_until('staff roll',function()
 					return m.result.director.current_id=='credits_roll' and m.result.age>=300
 				end,700)
@@ -96,5 +74,33 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 				t:wait_until('back to cabinet',function() return tournament.current==tournament and tournament.credits==0 and not tournament.selection end,500)
 			end
 		end
+	end,
+	shared_roulette=function(t)
+		t:wait_until('world started',function() return tournament~=nil end,100)
+		local season<const> = cup.new(0x13,0,0)
+		season.pads[1].side=0
+		local m<const> = field(season,6,1,3,0,t)
+		playing(m,t)
+		m.score.minutes,m.score.seconds,m.score.goals[0]=0,0,1
+		repeat step(tournament,0) until season.progression:get('round')==2
+		t:down('KeyZ')
+		t:wait_until('shared draw',function() return m.result.timer and m.result.timer<=698 end,90)
+		t:down('KeyR')
+		t:capture('cooperative draw with both C buttons held')
+		t:wait_until('same button keeps spinning',function() return m.result.timer<=680 end,40)
+		t:press('KeyG',4)
+		t:up('KeyR');t:up('KeyZ')
+		t:wait_until('new button selects the next team',function() return m.result.next_team~=nil end,170)
+		local opponent<const> = m.result.next_team
+		assert(opponent~=season.country)
+		t:wait_until('roulette zoom',function() return m.result.age>=31 end,40)
+		t:capture('opponent board zoom and countdown')
+		t:wait_until('roulette cleared',function() return m.result.age>=66 end,42)
+		t:capture('result photograph fading without flags')
+		t:wait_until('next round',function()
+			local next<const> = tournament.current
+			return next and next.active and next.round==2
+		end,30)
+		assert(tournament.current.teams[1].id==opponent)
 	end,
 }}

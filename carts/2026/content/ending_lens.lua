@@ -17,7 +17,7 @@ end
 local pan<const> = function(match)
 	expose(match)
 	local lens<const>, subject<const> = match.tracking, match.ball
-	subject.x, subject.y = subject.x + lens.pan_dx, subject.y + lens.pan_dy
+	subject.x, subject.y = subject.x + lens.subject_step_x, subject.y + lens.subject_step_y
 end
 
 local advance<const> = function(match)
@@ -52,8 +52,8 @@ local travel<const> = function(index, destination, setup, target)
 			local x<const>, y<const> = target(match)
 			lens.lock, lens.locked = subject, true
 			subject.x, subject.y = subject.x & ~65535, subject.y & ~65535
-			lens.pan_dx = divs((x << 16) - subject.x, turns)
-			lens.pan_dy = divs((y << 16) - subject.y, turns)
+			lens.subject_step_x = divs((x << 16) - subject.x, turns)
+			lens.subject_step_y = divs((y << 16) - subject.y, turns)
 		end
 	end, target and pan or expose)
 end
