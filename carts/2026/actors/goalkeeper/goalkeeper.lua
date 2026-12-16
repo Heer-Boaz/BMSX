@@ -1,6 +1,8 @@
 local flags<const> = require('rules/ball_flags')
 local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local bt_library<const> = require('cartlib/behaviour_tree/library')
+local result<const> = require('cartlib/behaviour_tree/result')
+local guard_arc<const> = require('actors/goalkeeper/positioning').guard_arc
 local tactics<const> = require('content/goalkeeper_tactics')
 local clock<const> = require('cartlib/clock')
 local world_object<const> = require('cartlib/world/world_object')
@@ -69,7 +71,7 @@ function goalkeeper_actor.register()
 			walking=false, gesture=0, gait=0,
 			graphic=kit.ready, layer2=0, layer3=0, layer4=0, has_ball=false,
 			plain=0, boost=0,
-			command=63, last_command=63, distance=65535, seen_kick=0, tracking_holder=false, tracking_flight=false, on_target=false,
+			command=63, last_command=63, distance=65535, seen_kick=0, rushing=false, tracking_flight=false, on_target=false,
 			movement=state.movement.action_pose, line_x=0, line_y=0,
 		},
 	})
@@ -132,12 +134,14 @@ end
 function goalkeeper_actor:place_for_restart(x,y)
 	self.x,self.y,self.z,self.draw_z=x,y,0,0
 	self.fx,self.fy,self.fz=(x<<16)|(self.fx&65535),(y<<16)|(self.fy&65535),self.fz&65535
-	self.tracking_flight=false
+	self.tracking_flight,self.rushing=false,false
 	self.defence:abort()
 	-- 1133A gets one loose-ball step before the restart takes over.
 	if self.scene.members.match.ball.flags&flags.held==0 then
 		local defence<const> = self.defence
-		defence.evaluate(self,defence,defence.operand)
+		local decision<const> = defence.evaluate(self,defence,defence.operand)
+		if decision==result.failure then guard_arc(self) end
+		if decision==result.running then defence:abort() end
 	end
 end
 

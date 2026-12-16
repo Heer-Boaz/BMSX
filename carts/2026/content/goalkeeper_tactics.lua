@@ -19,6 +19,5 @@ return {
 			execute=tasks.sweep(pursuit,pace,true),
 			tick=tasks.sweep(pursuit,pace,false),
 		}},
-		{type='task',task={execute=tasks.guard_arc}},
 	}},
 }

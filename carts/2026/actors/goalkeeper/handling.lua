@@ -12,6 +12,8 @@ local challenge<const> = require('actors/goalkeeper/challenge')
 local conceding<const> = require('actors/goalkeeper/conceding')
 local stoppage<const> = require('actors/goalkeeper/stoppage')
 local state<const> = require('actors/goalkeeper/states')
+local result<const> = require('cartlib/behaviour_tree/result')
+local guard_arc<const> = require('actors/goalkeeper/positioning').guard_arc
 local flags<const> = require('rules/ball_flags')
 
 -- Entry consumes the unused part of the current turn after an action.
@@ -34,18 +36,21 @@ local track<const> = function(self)
 	local ball<const> = match.ball
 	local defence<const> = self.defence
 	local held<const> = ball.flags&flags.held~=0
-	-- 1131C / 1134E return to 113E4 on possession. Resume at the
-	-- selector root, not at the fallback after the loose-ball pursuit.
-	if held~=self.tracking_holder then
-		self.tracking_holder=held
-		if held then defence:abort() end
+	-- 1131C / 1134E: keep chasing a loose ball before reading a
+	-- new kick. Losing the pursuit returns to 113E4 in this turn.
+	if self.rushing then
+		if defence.evaluate(self,defence,defence.operand)==result.running then return end
+		self.rushing=false
+		if not held and self.seen_kick==ball.kicks then return guard_arc(self) end
 	end
 	if self.seen_kick~=ball.kicks then
 		self.seen_kick=ball.kicks
 		local intercept<const> = saves.plan(self,match,ball)
 		if intercept then return intercept end
 	elseif held or ball.z>>16==0 then self.tracking_flight=false end
-	defence.evaluate(self,defence,defence.operand)
+	local decision<const> = defence.evaluate(self,defence,defence.operand)
+	if decision==result.failure then return guard_arc(self) end
+	self.rushing=decision==result.running and not held
 	if self.challenge_target then return '/challenge' end
 end
 
@@ -65,7 +70,13 @@ local register<const> = function()
 	local states<const> = {
 		spectator={entering_state=function(self) self:stand(true) end},
 		ready={update=function() return '/tracking' end},
-		tracking={entering_state=track,update=track},
+		tracking={
+			entering_state=track,update=track,
+			exiting_state=function(self)
+				self.rushing=false
+				self.defence:abort()
+			end,
+		},
 		challenge=challenge,
 		-- 113A0 waits for play to resume. When a distribution goes out,
 		-- only the delivering keeper enters the gesture loop at 1136E.

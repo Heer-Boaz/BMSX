@@ -143,7 +143,6 @@ local guard_arc<const> = function(self)
 	local facing<const> = (geo.polar(goal-x,centre-y)+128)&255
 	local dx<const>,dy<const> = geo.vector(facing,1)
 	cover(self,goal+dx*self.arc_x//131072,centre+dy*self.arc_y//131072,self.walk,movement.guarding,facing)
-	return result.success
 end
 
 return {sweep=sweep,cover_delivery=cover_delivery,close_down=close_down,cover_pass=cover_pass,guard_arc=guard_arc}

@@ -165,6 +165,25 @@ return {kind='unit',tests={
 			match.scene:dispose()
 		end
 	end,
+	-- World A66-A67: the keeper continues the loose-ball run even
+	-- when an attacker gets a pass away between two keeper turns.
+	pass_during_rush=function()
+		local match<const>,keeper<const>,carrier<const>,ball<const> = setup(1)
+		carrier.x,carrier.y=keeper.x+512,keeper.y+100
+		ball.x,ball.y,ball.z,ball.flags=carrier.x<<16,carrier.y<<16,0,0
+		keeper:update()
+		local x<const> = keeper.x
+		possession.claim(match,carrier)
+		kick.pass_to(match,carrier,carrier.x,carrier.y+0x800,32)
+		ball.z=0x100<<16
+		keeper:update()
+		assert(keeper.x>x,'keeper abandoned the rush for the pass line')
+		local forward<const> = keeper.x
+		ball.x=-0x1000<<16
+		keeper:update()
+		assert(keeper.x<forward,'keeper missed the pass after leaving the pursuit zone')
+		match.scene:dispose()
+	end,
 	claim_during_rush=function()
 		local match<const>,keeper<const>,carrier<const>,ball<const> = setup(1)
 		carrier.x,carrier.y=keeper.x+151,keeper.y+100
