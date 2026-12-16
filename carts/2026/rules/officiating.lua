@@ -30,8 +30,11 @@ end
 local injury_due<const> = function(match,victim)
 	local x<const> = match.stop_x
 	if x< -0x1200 or x>=0x1200 or match.teams[victim.side].outfield_count<=roster.minimum_outfield then return false end
-	match.injury_fouls=(match.injury_fouls+1)&65535
-	return match.injury_fouls>=20
+	-- 3A18 / 1AE36: only a new cup or a completed stretcher trip
+	-- clears the count, not the next fixture or a paid retry.
+	local season<const> = match.cup
+	season.injury_fouls=(season.injury_fouls+1)&65535
+	return season.injury_fouls>=20
 end
 
 -- 1aec0/1af34: dismissals follow controller fouls, not two yellows

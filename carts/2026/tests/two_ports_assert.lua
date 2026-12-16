@@ -31,7 +31,7 @@ local confirm_team<const> = function(m,side)
 	assert(not m.cup.pads[1].actor)
 end
 
-return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
+return {kind='unit',phase_cycles={separate_card_tallies=203212800,join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
 	switch_routes_edges_to_new_player=function()
 		local field<const> = start(1,128)
 		local controller<const> = field.cup.pads[0]
@@ -353,6 +353,37 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(defender.penalty.x~=0x200<<16 and defender.fx==field_x and defender.fy==field_y and defender.facing==field_facing)
 		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
 		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])
+	end,
+	-- 207F2 / 1AF38: the CPU returns to its own two bookings after
+	-- P1 takes over, gets booked and then leaves P2 to pay for extra time.
+	separate_card_tallies=function()
+		local m<const> = field_entry(cup.new(19,0,1),6,1,3,0)
+		for i=1,250 do m:advance(0) end
+		m.teams[0].fouls=2
+		controls.attach(m,m.cup.pads[0],0)
+		m:award_foul(m.players[3],m.players[14],0)
+		for i=1,200 do
+			m:advance(0)
+			if m.score.caption==11 then break end
+		end
+		assert(m.score.caption==11,'the first human foul is yellow')
+		for i=1,1600 do
+			m:advance(0)
+			if m:has_tag('live_play') then break end
+		end
+		assert(m:has_tag('live_play'))
+		m.score.goals[1],m.score.minutes,m.score.seconds,m.credits=1,0,0,1
+		for i=1,168 do m:advance(0) end
+		m:advance(0x8000)
+		for i=1,181 do m:advance(0) end
+		assert(not m.result and m.teams[0].count==0)
+		m:award_foul(m.players[4],m.players[15],0)
+		for i=1,200 do
+			m:advance(0)
+			if m.score.caption==12 then break end
+		end
+		assert(m.score.caption==12,'the third CPU foul is red')
+		m.scene:dispose()
 	end,
 	second_seat_can_pay_during_acceptance=function()
 		local m<const> = start(2,0x8080)

@@ -74,7 +74,7 @@ function fixture.register()
 		defaults = {
 			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
-			injury_fouls=0, history=0, chroma=0, whiteout=0, foot_sound_phase=0,
+			history=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
 	})
 	-- Field order is independent of the World's active-object order. Even
@@ -199,9 +199,11 @@ function fixture:award_foul(offender,opponent,heading)
 	-- 2081e: the formation starts from the actual midpoint until 17dd6.
 	self.stop_x,self.stop_y=(offender.x+opponent.x)//2,(offender.y+opponent.y)//2
 	local x<const>,y<const> = officiating.spot(self.stop_x,self.stop_y)
+	-- 207F2: latch one penalty record at contact, before a possible join.
+	local team<const> = self.teams[offender.side]
 	self:stop_for_restart('/foul',{
 		kind=restart_kind.foul, side=1-offender.side, offender=offender,
-		officiated=self.teams[offender.side].count>0 and self.cup.pads[offender.last_port],
+		officiated=team.count==0 and team or self.cup.pads[offender.last_port],
 		x=x, y=y, heading=(heading+16)&0xe0,
 	})
 	self.state_machines:dispatch('review_foul')

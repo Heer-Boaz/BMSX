@@ -89,7 +89,7 @@ local finish<const> = function(match)
 	local restart<const> = match.set_piece
 	restart.patient.state_machines:dispatch('carried_off')
 	roster.remove(match,restart.patient)
-	restart.patient,match.medics,match.injury_fouls=nil,nil,0
+	restart.patient,match.medics,match.cup.injury_fouls=nil,nil,0
 	match.tracking.lock,match.tracking.offset_y=restart.offender,0
 	aem.stop('music')
 	return restart.red and '/red/objections' or '/caution_wait'

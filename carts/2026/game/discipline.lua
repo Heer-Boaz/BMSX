@@ -13,10 +13,9 @@ local decide<const> = function(match, restart)
 	local offender<const> = restart.offender
 	local team<const> = match.teams[offender.side]
 	offender.fouls = (offender.fouls + 1) & 255
-	team.fouls = (team.fouls + 1) & 255
-	local controller<const> = restart.officiated
-	if controller then controller.fouls = (controller.fouls + 1) & 255 end
-	restart.red = rules.dismiss(team, controller and controller.fouls or team.fouls)
+	local record<const> = restart.officiated
+	record.fouls = (record.fouls + 1) & 255
+	restart.red = rules.dismiss(team, record.fouls)
 end
 
 local restart_play<const> = function(match)
