@@ -1,4 +1,5 @@
 local opening<const> = require('content/match_opening')
+local end_order<const> = require('game/controls').end_order
 local menu<const> = require('rules/special_menu')
 local flags<const> = require('rules/ball_flags')
 local kick<const> = require('game/kick')
@@ -46,11 +47,7 @@ local advance<const> = function(match,pad,keys,live)
 	end
 	if pad.duration>0 and live then
 		pad.duration=pad.duration-1
-		if pad.duration==0 then
-			if pad.order==menu.overrun then match.teams[pad.side].overrun=false end
-			pad.actor.boost=0
-			pad.order=nil
-		end
+		if pad.duration==0 then end_order(match,pad) end
 	end
 	if pad.order==menu.guard and pad.duration>0 and live and not pad.actor.is_goalkeeper then
 		guards(match,pad,pad.actor)

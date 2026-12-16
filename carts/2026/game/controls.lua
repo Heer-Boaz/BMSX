@@ -94,9 +94,18 @@ local rebuild<const> = function(match,side,joining)
 	match.roster_revision=match.roster_revision+1
 end
 
+-- D8BC / D9FA -> DA38. The boost belongs to the current player, but
+-- every expired order clears the formation of all ten teammates.
+local end_order<const> = function(match,controller)
+	controller.order,controller.duration,controller.curving=nil,0,false
+	controller.actor.boost=0
+	match.teams[controller.side].overrun=false
+end
+
 -- The personal scorecard or paid retry still needs the detached seat.
 local detach<const> = function(match,controller)
 	local side<const> = controller.side
+	end_order(match,controller)
 	assign(controller,nil)
 	if controller.captain.captain==controller then controller.captain.captain=nil;controller.captain.kit=side end
 	controller.captain=nil;rebuild(match,side)
@@ -250,4 +259,4 @@ local steer<const> = function(match, keys, allow_switch)
 	end
 end
 
-return {receive=receive,pad=pad,admit=admit,assign=assign,claim=claim,attach=attach,detach=detach,retain_winner=retain_winner,leave=leave,steer=steer}
+return {receive=receive,pad=pad,admit=admit,end_order=end_order,assign=assign,claim=claim,attach=attach,detach=detach,retain_winner=retain_winner,leave=leave,steer=steer}

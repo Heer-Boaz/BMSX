@@ -269,6 +269,38 @@ return {kind='unit',tests={
 		assert(match.field_effects.visible>0, "the sliding trail must begin on the first step")
 		match.scene:dispose()
 	end,
+	teammate_expiry_restores_formation=function()
+		local season<const> = cup.new(19,0,0)
+		season.special_menu=true
+		local first<const>,second<const> = season.pads[0],season.pads[1]
+		controls.admit(second)
+		second.side=0
+		local m<const> = field(season,6,1,3,0)
+		while not m.stations[0]:has_tag('choosing_order') do m:advance(0) end
+		m:advance(0x202)
+		m:advance(0)
+		m:advance(0x200)
+		m:advance(0)
+		m:advance(0x200)
+		m:advance(special | (special<<1))
+		while not m:has_tag('live_play') do m:advance(0) end
+		m:advance(0)
+		m:advance(special)
+		m:advance(special<<1)
+		assert(first.points==1 and second.points==0)
+		local player<const> = m.players[8]
+		local choose_lane<const> = require('game/formation').choose
+		choose_lane(m,player,-0x1700,0xe00,true)
+		choose_lane(m,player,0x1000,0xe00,true)
+		local forward<const> = player.aim_x
+		-- Last turn of P1's dash, while P2 still has time on overrun.
+		first.duration=1
+		m:advance(0)
+		choose_lane(m,player,-0x1700,0xe00,true)
+		choose_lane(m,player,0x1000,0xe00,true)
+		assert(player.aim_x>forward+512)
+		m.scene:dispose()
+	end,
 	overrun=function()
 		local match<const>,pad<const> = choose(actions.overrun,0)
 		local player<const> = match.players[8]
