@@ -265,7 +265,8 @@ local advance_play<const> = function(match,keys)
 		camera.publish_actor(match,footballer)
 		if footballer.is_goalkeeper then
 			footballer:publish_pose()
-		elseif not taking then
+		-- 136B6 → BC98 → C73E: restart runs also use this turn’s projection.
+		elseif not taking or footballer:has_tag('restart_run') then
 			if not busy then footballer:animate(match) end
 			footballer:publish_pose()
 		end

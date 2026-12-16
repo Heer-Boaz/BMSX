@@ -223,7 +223,11 @@ local register<const> = function()
 			-- 9E9E: a restarted field task watches the ball directly until
 			-- the celebration releases it, even after losing the joystick.
 			watch_ball = {
-				entering_state=function(self) self.mark=self.scene.members.match.ball end,
+				entering_state=function(self)
+					-- 9E9E forces BC60 to begin a fresh seven-turn stance.
+					self.gait,self.side_gait=0,0
+					self.mark=self.scene.members.match.ball
+				end,
 				update=function(self)
 					local ball<const> = self.mark
 					self.target=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)

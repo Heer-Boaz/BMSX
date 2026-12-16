@@ -37,7 +37,7 @@ end
 local appoint<const> = function(self)
 	self.assignment=self.scene.members.match.set_piece
 	self.state_machines:dispatch('interrupted')
-	self.z=0
+	self.z,self.idle,self.overlay=0,0,0
 end
 
 local begin<const> = function(self)
@@ -54,7 +54,7 @@ local begin<const> = function(self)
 		match.tracking.lock,match.tracking.locked=self,true
 		self.fx=(self.x<<16)|(self.x<0 and 65535 or 0)
 		self.fy=(self.y<<16)|(self.y<0 and 65535 or 0)
-		self.action,self.idle,self.overlay,self.kick_graphic,self.boost=0,0,0,0,0
+		self.action,self.kick_graphic,self.boost=0,0,0
 		self.mark_x,self.mark_y=restart.x,restart.y
 		self.restart_heading=restart.kind==restart_kind.throw_in and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
 	end
@@ -67,12 +67,9 @@ local approach<const> = function(next_state)
 	return function(self)
 		local match<const> = self.scene.members.match
 		-- 13650: a late defender stops where the whistle caught him.
-		if match.set_piece and self:run_to_mark(self.mark_x,self.mark_y,self.walk*2) then
-			self:animate(match)
-			self:publish_pose()
-			return
+		if not match.set_piece or not self:run_to_mark(self.mark_x,self.mark_y,self.walk*2) then
+			return next_state
 		end
-		return next_state
 	end
 end
 
@@ -251,7 +248,7 @@ local register<const> = function()
 			lineup={entering_state=lineup,update=face_spot},
 			appointed={entering_state=appoint,update=begin},
 			wall_assigned={entering_state=appoint,update=free_kick.join_wall},
-			approach={entering_state=approach_mark,update=approach_mark},
+			approach={tags={'restart_run'},entering_state=approach_mark,update=approach_mark},
 			face={entering_state=face,update=face},
 			aim={entering_state=place,update=aim},
 			throw={entering_state=deliver_throw,update=throwing},
@@ -260,7 +257,7 @@ local register<const> = function()
 			formation=free_kick.formation,
 			announcement=free_kick.announcement,
 			select_target=free_kick.select_target,
-			align_kick={tags={'free_kick_delivery'},entering_state=align_kick,update=align_kick},
+			align_kick={tags={'free_kick_delivery','restart_run'},entering_state=align_kick,update=align_kick},
 			turn_to_target={tags={'free_kick_delivery'},entering_state=turn_to_target,update=turn_to_target},
 			strike=free_kick.strike,
 			follow = follow(clips.restart),

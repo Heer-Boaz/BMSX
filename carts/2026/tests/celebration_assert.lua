@@ -136,6 +136,12 @@ local compare<const> = function(t,f,kind,prior)
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
+		-- World 410668: seven turns facing the ball before taking up the ready pose.
+		if f==usa and tick>=0x1067 and tick<=0x106e then
+			local pose<const> = tick<0x106e and kit.face_ball or kit.ready
+			local body<const> = m.players[18].graphic
+			assert(body>=pose and body<pose+8,'return stance at '..tick..': '..body)
+		end
 		-- World 410068: only the slide changes from running to circling
 		-- while facing the scorer. The two duets keep the running cadence.
 		local runner<const> = m.players[12]
