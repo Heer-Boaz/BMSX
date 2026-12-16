@@ -179,11 +179,14 @@ local switch_player<const> = function(match, controller, stick)
 			if (candidate.screen_y & 65535) >= 200 or ((candidate.screen_x + 192) & 65535) >= 384
 				or current.distance < coop_hold then return end
 			if current.distance < coop_auto_switch and (((current.distance - candidate.distance) & 65535) < coop_advantage
-				or forward <= deep_attack and (match.ball.flags & 1) == side) then return end
+				or forward <= deep_attack and match.owner.side == side) then return end
 		elseif not current.is_goalkeeper then
 			if current.duel.current_id == 'victim' then
 				if candidate.distance >= victim_reach then return end
-			elseif current.distance < solo_hold or (forward <= deep_attack and (match.ball.flags & 1) == side) then
+			-- D590 checks the last kicker, not the ball's team bit. Only
+			-- solo play holds the stick while an opponent finishes the kick.
+			elseif current.distance < solo_hold or (forward <= deep_attack and
+				(match.owner.side == side or match.owner:has_tag('playing_ball'))) then
 				return
 			elseif current.distance >= solo_auto_switch then
 				if ((current.distance - candidate.distance) & 65535) < solo_advantage then return end

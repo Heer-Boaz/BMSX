@@ -61,7 +61,7 @@ local receive<const> = function(self)
 	local height<const> = ball.z//65536
 	self.target,self.boost,self.primary_run=self.facing,0,false -- 9DC4 / 9DDA
 	self.action = height<=0x40 and kit.trap_low or (height<=0xc0 and kit.trap_mid or kit.trap_high)
-	return '/kick/trap'
+	return '/trap'
 end
 
 -- A1FC..A2A4: the reversed pass takes precedence over pressure.
@@ -99,7 +99,11 @@ local register<const> = function()
 			ready = {
 				on = {
 					first_touch = function(self, _, move)
-						if move ~= '/aerial/twisting_volley' then self.facing = self.target end
+						-- B1AC waits until contact, unlike the other volleys.
+						if move ~= '/aerial/twisting_volley' then
+							self.facing = self.target
+							self:add_tag('playing_ball')
+						end
 						return move
 					end,
 					juggle = juggling.begin,
@@ -117,18 +121,21 @@ local register<const> = function()
 			receiving = { tags = {'first_touch'}, update = receive },
 			juggling = juggling.state,
 			aerial = aerial.state,
+			trap = {
+				update = function(self) self.timelines:advance('kick_pose') end,
+				exiting_state = pose.clear,
+				timelines = { kick_pose = { def = clips.trap, on_finished = function(self)
+					-- 9ebe -> 2e252: the CPU starts a new run after the trap.
+					if not self.control then self:reset_turn() end
+					return '/ready'
+				end } },
+			},
 			kick = {
+				tags = {'playing_ball'},
 				initial = 'shot',
 				update = function(self) self.timelines:advance('kick_pose') end,
 				exiting_state = pose.clear,
 				states = {
-					trap = {
-						timelines = { kick_pose = { def = clips.trap, on_finished = function(self)
-							-- 9ebe -> 2e252: the CPU starts a new run after the trap.
-							if not self.control then self:reset_turn() end
-							return '/ready'
-						end } },
-					},
 					pass = {
 						timelines = { kick_pose = { def = clips.pass, on_finished = '/ready' } },
 					},

@@ -3,6 +3,8 @@ local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local possession<const> = require('services/possession')
 local rank<const> = require('game/relations').rank
+local aerial<const> = require('actors/footballer/aerial')
+local kick<const> = require('game/kick')
 local controls<const> = require('game/controls')
 
 -- A deflection runs east after the programmed flight ends. The closest
@@ -65,6 +67,56 @@ local sideline<const> = function(coop)
 	assert(pad.actor==next_runner,'outside the line the next runner takes over even one unit farther away')
 end
 
+-- D590 vs D66E: a solo stick waits for the opponent to finish a
+-- shot before handing off to an attacker at or beyond the penalty area.
+local deep_switch<const> = function(coop,x)
+	local m<const> = loose()
+	local pad<const>,kicker<const> = m.cup.pads[0],m.players[12]
+	local current<const>,runner<const> = pad.actor,m.players[5]
+	if coop then controls.attach(m,m.cup.pads[1],0) end
+	current.x,current.y=x+0x800,0xe80
+	runner.x,runner.y,runner.screen_x,runner.screen_y=x,0xd80,0,100
+	kicker.x,kicker.y=x,0xe80
+	m.ball.x=x<<16
+	possession.claim(m,kicker)
+	kick.shoot(m,kicker,0,true)
+	rank(m,m.ranks,x,0xe80,true)
+	controls.steer(m,0,true)
+	if not coop and x<=-0x1200 then
+		assert(pad.actor==current,'do not switch deep during the shot')
+		while kicker:resume_action() do controls.steer(m,0,true) end
+		assert(pad.actor==current,'stay with the defender throughout the follow-through')
+		controls.steer(m,0,true)
+	end
+	assert(pad.actor==runner,'take control of the advanced runner')
+	m.scene:dispose()
+end
+
+-- 8216: the ball returns to the striker after a bounce. The shot
+-- still owns the player, even without a standing kick pose.
+local rebound<const> = function(volley)
+	local m<const> = loose()
+	local player<const>,ball<const> = m.players[1],m.ball
+	player.x,player.y,player.target=0x1000,0xe80,0
+	possession.claim(m,player)
+	if volley then
+		aerial.redirect(m,player,1,64)
+		while player.has_ball do player:resume_action() end
+	else
+		kick.shoot(m,player,0,true)
+	end
+	ball.flags,ball.speed,ball.z=0,30,0
+	repeat
+		ball.x,ball.y=player.x<<16,player.y<<16
+		possession.resolve_contacts(m)
+		assert(not player.has_ball,'no second touch during the shot')
+	until not player:resume_action()
+	ball.x,ball.y=player.x<<16,player.y<<16
+	possession.resolve_contacts(m)
+	assert(player.has_ball,'can receive the rebound after recovery')
+	m.scene:dispose()
+end
+
 -- A loose ball reaches the player three turns into his challenge.
 local challenge_reception<const> = function(move,held)
 	local m<const> = loose()
@@ -116,6 +168,11 @@ return {kind='unit',tests={
 		assert(runner.has_ball and runner.x>start and ball.speed==0,'settle it without interrupting the slide')
 		m.scene:dispose()
 	end,
+	running_rebound = function() rebound(false) end,
+	twisting_rebound = function() rebound(true) end,
+	deep_shot = function() deep_switch(false,-0x1200) end,
+	outside_shot = function() deep_switch(false,-0x11ff) end,
+	coop_deep_shot = function() deep_switch(true,-0x1200) end,
 	sideline_switch = function() sideline(false) end,
 	coop_sideline_switch = function() sideline(true) end,
 	contested_reception = function()

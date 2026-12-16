@@ -61,9 +61,10 @@ local scan<const> = function(match,first,last,half_width,half_depth)
 			if player.is_goalkeeper then
 				if player.actioneffects:trigger(keeper_effects.pickup,match) then return end
 			-- 8210: ordinary challenges leave the field record positive.
-			-- B302 excludes a second touch after a successful header.
-			elseif not player.assignment and ((player.action==0 and not player.duel.active_frame_work)
-				or (not player.headed and player:has_tag('contest_ball'))) then
+			-- 8216 excludes a second touch through the entire kick,
+			-- including moving poses that don't use a ground sprite.
+			elseif not player.assignment and not player:has_tag('playing_ball')
+				and (not player.duel.active_frame_work or player:has_tag('contest_ball')) then
 				take_contact(player,match)
 				break
 			end

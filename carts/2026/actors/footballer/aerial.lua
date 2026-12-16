@@ -76,7 +76,10 @@ end
 local state<const> = {
 	initial = '/aerial/short_volley',
 	update = function(self) self.timelines:advance('kick_pose') end,
-	exiting_state = pose.clear,
+	exiting_state = function(self)
+		self:remove_tag('playing_ball')
+		pose.clear(self)
+	end,
 	states = {
 		short_volley = {
 			timelines = { kick_pose = { def = clips.short_windup, on_finished = '/aerial/short_follow' } },

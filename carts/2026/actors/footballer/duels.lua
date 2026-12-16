@@ -106,14 +106,14 @@ end
 local header<const> = function(self, graphic)
 	header_step(self)
 	self.z=self.draw_z
-	self.kick_graphic=(self.headed and moves.header_contact or graphic)+(((self.facing+16)&255)>>5)
+	self.kick_graphic=(self:has_tag('playing_ball') and moves.header_contact or graphic)+(((self.facing+16)&255)>>5)
 	if self.has_ball then
 		local match<const> = self.scene.members.match
 		if self.control then self.target=kick.aim(self,match.tick+match.field_clock) end
 		self.facing=self.target
 		kick.launch(match,self,self.target,36,0)
 		if stands.boot_lock then self:emit('crowd_boot_lock') end
-		self.headed=true
+		self:add_tag('playing_ball')
 	end
 end
 
@@ -246,7 +246,8 @@ local register<const> = function()
 			tags = {'contest_ball'},
 			on = { interrupted = '/ready' },
 			exiting_state = function(self)
-				self.headed,self.draw_z=false,0
+				self:remove_tag('playing_ball')
+				self.draw_z=0
 				self.action,self.pose_stride=0,8
 			end,
 			states = challenges,
