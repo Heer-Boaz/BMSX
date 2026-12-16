@@ -160,6 +160,7 @@ end
 local knocked_back<const> = function(self,pose,tick)
 	local sign<const> = self.hit_direction
 	self.air_x=s16(self.x+sign*32*(tick+1))
+	self.shadow_y=self.y -- C500 draws the shadow even at zero height.
 	self.kick_graphic=pose+(sign<0 and 8 or 0)
 end
 
@@ -174,7 +175,7 @@ local land<const> = function(self)
 		self.x=s16(self.air_x+self.hit_direction*32)
 	end
 	sound.play(cues.body_lands)
-	self.air_x,self.draw_z=nil,0
+	self.air_x,self.shadow_y,self.draw_z=nil,nil,0
 	if match.referee:judge_contact(self.attacker,self) then
 		match.set_piece.patient=self
 		return '/victim/injured'
@@ -237,14 +238,18 @@ local bounce_landed<const> = function(self)
 	return '/victim/bounce_end'
 end
 
-local trip_step<const> = function(self,graphic)
+-- C5DA–C636: the body and its shadow travel together. The field
+-- record stays at the contact point until the first negative height.
+local trip_step<const> = function(self,graphic,tick)
 	self.action=graphic
-	self.x,self.y=s16(self.x+self.leap_dx),s16(self.y+self.leap_dy)
+	self.air_x=s16(self.x+self.leap_dx*(tick+1))
+	self.air_y=s16(self.y+self.leap_dy*(tick+1))
+	self.shadow_y=self.air_y
 end
 
 local trip_landed<const> = function(self)
-	trip_step(self,self.action)
-	self.draw_z=0
+	self.x,self.y=s16(self.air_x+self.leap_dx),s16(self.air_y+self.leap_dy)
+	self.air_x,self.air_y,self.shadow_y,self.draw_z=nil,nil,nil,0
 	return '/victim/trip_landing'
 end
 
@@ -368,7 +373,14 @@ local states<const> = function()
 			end,
 		},
 		prone = {
-			update = pose.advance,
+			-- C576: a goal skips the remaining ground wait, not the rise.
+			update = function(self)
+				if self.scene.members.match:has_tag('goal_break') and self.timelines:get('contact').head<moves.prone_ticks then
+					self.timelines:seek('contact',moves.prone_ticks)
+				else
+					self.timelines:advance('contact')
+				end
+			end,
 			timelines = { contact = { def = pose.definition(recovery, rise), on_finished = recover } },
 		},
 	}

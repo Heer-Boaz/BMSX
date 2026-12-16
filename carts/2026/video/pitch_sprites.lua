@@ -54,8 +54,8 @@ local compose<const> = function(game,batch,emit)
 			-- 134c2/13512 submit the keeper's ground shadow via 134d8
 			-- even at the bottom of a bounce. 30f0 precedes the sorted
 			-- bodies, so their pose and screen clipping do not own it.
-			if (a.draw_z>0 and not a.shadowless) or (a==impact and not a.squeeze) then
-				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.y,0)
+			if a.shadow_y or (a.draw_z>0 and not a.shadowless) or (a==impact and not a.squeeze) then
+				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.shadow_y or a.y,0)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				emit(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end

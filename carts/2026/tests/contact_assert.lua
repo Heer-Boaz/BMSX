@@ -171,6 +171,29 @@ return {kind='unit',tests={
 		finish_pair(holder,carrier)
 		assert(holder.x==0 and carrier.x==160 and carrier.y==holder.y-1)
 	end,
+	trip_field_position=function()
+		local match<const>,challenger<const>,carrier<const> = setup()
+		match.referee.busy=true
+		carrier.x,carrier.y,carrier.facing,carrier.command=0,0xe00,96,59
+		hit(carrier,challenger,contact.trip|contact.keep_facing)
+		for turn=1,17 do
+			carrier:resume_action()
+			assert(carrier.x==0 and carrier.y==0xe00,'the trip must not move the field record in flight')
+		end
+		carrier:resume_action()
+		assert(carrier.x==-306 and carrier.y==0xf20,'the landing includes the last horizontal step')
+		match.scene:dispose()
+	end,
+	goal_during_recovery=function()
+		local match<const>,challenger<const>,victim<const> = setup()
+		match.referee.busy=true
+		hit(victim,challenger,contact.knock_back)
+		for turn=1,21 do assert(victim:resume_action()) end
+		match.flow:transition_to('/goal_celebration')
+		for turn=1,24 do assert(victim:resume_action(),'finish getting up before joining the celebration') end
+		assert(not victim:resume_action(),'a goal cuts short the wait on the ground')
+		match.scene:dispose()
+	end,
 	diagonal_trip=function()
 		local challenger<const>,carrier<const> = neutral(96,0)
 		carrier.command=11
