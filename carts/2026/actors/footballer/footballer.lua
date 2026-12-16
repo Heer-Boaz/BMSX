@@ -79,8 +79,9 @@ function footballer_actor:initialize()
 	local idx<const> = self.slot*3
 	local x<const> = s16(self.side==0 and rows[idx+1] or -rows[idx+1])
 	self.role = rows[idx]
-	self.lanes = team.lanes+12*self.role
-	self.receivers = team.receivers+8*self.role
+	-- 2E276: AI tables use the fixed field slot, not the shirt at +14.
+	self.lanes = team.lanes+12*self.slot
+	self.receivers = team.receivers+8*self.slot
 	self.attack_bonus,self.defend_bonus = team.attack,team.defend
 	self.walk,self.dribble,self.challenge_skill = team.walk,team.dribble,team.challenge
 	self.kit = self.side

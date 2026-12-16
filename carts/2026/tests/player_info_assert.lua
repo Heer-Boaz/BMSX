@@ -50,7 +50,6 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 			if sub.sent_off then break end
 		end
 		assert(saw and p.name==nil and sub.sent_off and not a.sent_off and not a.captain)
-		assert(a.role==sub.role and a.lanes==sub.lanes and a.receivers==sub.receivers)
 		info.publish(m,a)
 		assert(string.from_bytes(p.name,13)=='   F.ATKINS  ' and p.shirt==9)
 		assert(p.goals==2 and p.fouls==2 and sub.goals==5 and sub.fouls==4)

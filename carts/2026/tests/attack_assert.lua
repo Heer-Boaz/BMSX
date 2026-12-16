@@ -8,18 +8,25 @@ local rank<const> = require('game/relations').rank
 local take_contact<const> = require('services/possession').take_contact
 local dismiss<const> = require('services/roster').remove
 
--- France's captain has a forward option and a backward one. In both
--- situations the next pass under pressure should go to the forward.
-local next_pass<const> = function(turnover, committed)
+-- France's captain has a forward option and a backward one. In each
+-- situation the next pass under pressure should go to the forward.
+local next_pass<const> = function(situation)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,4,3,0)
 	m.flow:transition_to('/open_play')
-	local ball<const>,captain<const>,forward<const> = m.ball,m.players[12],m.players[13]
+	local ball<const>,captain<const> = m.ball,m.players[12]
+	local replacement<const> = situation=='dismissed_captain'
+	local forward<const> = m.players[replacement and 15 or 13]
 	for i=1,22 do
 		m.players[i].x,m.players[i].y=-0x1200,0xe80
 	end
-	if turnover then
+	if replacement then
+		-- D108 changes the shirt. On consecutive French touches the
+		-- first slot still looks for slot 3, not slot 2's outlet (1).
+		dismiss(m,captain)
+		m.history=1
+	elseif situation=='turnover' then
 		-- He previously passed to this same forward, then had to defend.
-		captain.last_receiver=forward.role
+		captain.last_receiver=forward.slot
 		m.owner,m.players[1].has_ball=m.players[1],true
 		ball.flags,m.history=0x8000,0
 		rank(m,m.ranks,0,0xe80,true)
@@ -28,7 +35,7 @@ local next_pass<const> = function(turnover, committed)
 		-- Both outlets for the defender are unavailable. He must carry before
 		-- the captain gets the ball in the same attack.
 		for i=16,17 do
-			if committed then
+			if situation=='airborne' then
 				m.players[i].y=0x500+(i-16)*0x400
 				m.players[i].state_machines:dispatch('side_kick')
 			else
@@ -43,7 +50,7 @@ local next_pass<const> = function(turnover, committed)
 		assert(defender.has_ball)
 	end
 	m.players[1].x,m.players[1].y=0,0xf80
-	forward.x,m.players[15].x=0x400,-0x400
+	forward.x,m.players[replacement and 13 or 15].x=0x400,-0x400
 	captain.x,captain.y,captain.facing,captain.target=0,0xe80,0,0
 	ball.x,ball.y,ball.z,ball.flags,ball.speed=0,0xe80<<16,0,m.history&1,26
 	take_contact(captain,m)
@@ -187,9 +194,10 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=635040000,
 	end,
 	redirect_under_pressure=function() pressure_pass(true) end,
 	carry_past_missed_strike=function() pressure_pass(true,true) end,
-	reuse_forward_after_turnover=function() next_pass(true) end,
-	pass_after_exhausted_options=function() next_pass(false) end,
-	pass_after_airborne_outlets=function() next_pass(false,true) end,
+	reuse_forward_after_turnover=function() next_pass('turnover') end,
+	pass_after_captain_dismissal=function() next_pass('dismissed_captain') end,
+	pass_after_exhausted_options=function() next_pass('dismissed_outlets') end,
+	pass_after_airborne_outlets=function() next_pass('airborne') end,
 	clear_blocked_lanes=function() pressure_pass(false) end,
 	standing_shot_after_control=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)

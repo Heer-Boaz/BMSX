@@ -6,18 +6,21 @@ local cup<const> = require('game/cup')
 -- first run and the first pursuit step after the turnover.
 local track<const> = function(turnover, support, cover, start, restart)
 	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
-	local player<const>, ball<const> = match.players[12], match.ball
+	local player<const>, ball<const> = match.players[cover and 21 or 12], match.ball
 	match.flow:transition_to('/open_play')
 	match.teams[1].count = support and 1 or 0
 	match.ranks[1][1] = cover and match.players[14] or player
 	match.ranks[1][2] = match.players[15]
-	if cover then player.role = 9 end
 	player.x, player.y, player.screen_x = 0, 0xe80, 0
 	player.facing, player.target, player.bearing, player.distance = 0, 0, 0, 0x1000
 	ball.x, ball.y, ball.flags, ball.speed = 0x1000 << 16, 0xe80 << 16, 0, 0
 	local first, resume = -1, -1
 	for tick = 0, 55 do
-		if tick == turnover then ball.flags = 1 end
+		if tick == turnover then
+			ball.flags = 1
+			-- The covering defender is now first to the loose ball.
+			match.ranks[1][1] = player
+		end
 		match.tick = tick
 		local x<const>, y<const> = player.x, player.y
 		if cover and start<turnover and tick==turnover then

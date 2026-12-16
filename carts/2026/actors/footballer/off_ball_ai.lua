@@ -57,7 +57,7 @@ local support<const> = function(match, player)
 		stand(player)
 		return
 	end
-	if player.role == 9 and screen_goal(player,match.ball) then return '/cover_delay' end
+	if player.slot == 9 and screen_goal(player,match.ball) then return '/cover_delay' end
 	if player.pursuing then return '/recover' end
 	formation(match, player)
 end
@@ -86,7 +86,7 @@ local defend<const> = function(match, player, tick)
 		return
 	end
 	local pass<const> = not held and ball.flags&0x2000~=0 and ball.land_ticks>0
-	if not first and match.round>=3 and player.role==9 and screen_goal(player,ball) then
+	if not first and match.round>=3 and player.slot==9 and screen_goal(player,ball) then
 		return '/cover_delay'
 	end
 	if (pass and match.round<(first and 3 or 6))

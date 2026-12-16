@@ -120,7 +120,7 @@ local decide<const> = function(match, striker, tick)
 	local redirect = false
 	local depth<const> = striker.side == 0 and -striker.x or striker.x
 	if depth + (match.rng & 255) < 0x1200 then
-		if not receiver or receiver.role == striker.last_receiver then return false end
+		if not receiver or receiver.slot == striker.last_receiver then return false end
 		if striker.held_ticks == 0 and not first_touch_pass(match.round & 7, tick) then return false end
 		local opponent<const> = match.ranks[1 - striker.side][1]
 		-- 2F8D0 / 306B6: a committed defender cannot force a pass.
@@ -132,7 +132,7 @@ local decide<const> = function(match, striker, tick)
 			pressured = opponent.distance <= math.min(limit, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + striker.conceded)))
 		end
 		if not pressured then
-			if striker.role <= match.teams[striker.side].carry_role_limit then return false end
+			if striker.slot <= match.teams[striker.side].carry_role_limit then return false end
 			local dx<const>, dy<const> = striker.aim_x - match.ball.x // 65536, striker.aim_y - match.ball.y // 65536
 			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + striker.conceded) then return false end
 		elseif match.round >= 4 then
@@ -173,7 +173,7 @@ local decide<const> = function(match, striker, tick)
 			return true
 		end
 		if (not middle or (tick & 127) < 32) and depth < 0x1300 + (tick & 0x2ff) then return false end
-		if not receiver or (match.rng & 3) ~= 0 or receiver.role == striker.last_receiver then
+		if not receiver or (match.rng & 3) ~= 0 or receiver.slot == striker.last_receiver then
 			striker.last_receiver = -1
 			local target_y<const> = (match.rng & 0x2ff) + 0xf80
 			local pass_down<const> = striker.y <= finishing.centre_line
@@ -184,7 +184,7 @@ local decide<const> = function(match, striker, tick)
 	end
 	-- 2ea5e: retain the incoming direction through the passing pivot.
 	striker.last_face = striker.target
-	striker.last_receiver = receiver.role
+	striker.last_receiver = receiver.slot
 	pass(match, striker, tick, (receiver.bearing + 0x90) & 0xe0, math.max(0x600, math.min(0x1400, receiver.distance * 2)), redirect)
 	return true
 end
@@ -195,7 +195,7 @@ local s16<const> = require('game/words').signed16
 local start_carry<const> = function(match, player, tick)
 	player.last_receiver = -1
 	local receiver<const> = player.receiver
-	local heading = (receiver and receiver.distance <= 0xe00 and player.role > match.teams[player.side].carry_role_limit) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
+	local heading = (receiver and receiver.distance <= 0xe00 and player.slot > match.teams[player.side].carry_role_limit) and (receiver.bearing + 16) & 0xe0 or (player.side == 0 and 0 or 128)
 	local defenders<const> = match.ranks[1 - player.side]
 	local opponent<const> = defenders[1]
 	local margin<const> = 8 * (match.difficulty + player.conceded)

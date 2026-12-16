@@ -15,8 +15,8 @@ local remove<const> = function(match,player)
 			if not p.sent_off then gone=p;break end
 		end
 		player.x,player.y,player.kit=gone.x,gone.y,gone.kit;player.captain=nil
-		-- d108 replaces the formation role, not the goal/foul bytes at +18/+19.
-		player.role,player.lanes,player.receivers=gone.role,gone.lanes,gone.receivers
+		-- D108 transfers the shirt (+14), not the AI slot (+84) or goal/foul bytes.
+		player.role=gone.role
 	end
 	-- The vacated slot may still be playing its last protest. Exit its
 	-- assignment before removing it from the field update order.

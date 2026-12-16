@@ -2,6 +2,7 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local formation<const> = require('game/formation')
+local dismiss<const> = require('services/roster').remove
 local s16<const> = require('game/words').signed16
 -- Inputs at 2f0dc, not destinations: original clock, slot, previous RNG,
 -- X, Y, facing. One recovering player starts later, as in the actual game.
@@ -28,6 +29,27 @@ local entries<const> = {
 	{0xe7d,0xa,0xa361,0x1641,0xbec,0xa0},
 }
 return {kind='unit',tests={
+	replacement_covers_same_lane=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.stop_x,m.stop_y=0x17bc,0xceb
+		m.flow:transition_to('/keeper_possession')
+		m.owner=m.players[11]
+		local player<const> = m.players[12]
+		local x,y
+		for run=1,2 do
+			if run==2 then dismiss(m,player) end
+			m.rng=0x4bfd
+			player.x,player.y,player.place=0x15fc,0x135a,1
+			for tick=1,512 do
+				formation.regroup(m,player)
+				if player.place==3 then break end
+			end
+			assert(player.place==3)
+			if run==2 then assert(player.x==x and player.y==y,'replacement left the kickoff lane') end
+			x,y=player.x,player.y
+		end
+		m.scene:dispose()
+	end,
 	back_into_shape=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.stop_x,m.stop_y=0x17bc,0xceb;m.flow:transition_to('/keeper_possession');m.owner=m.players[11]
