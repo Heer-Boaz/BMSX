@@ -113,6 +113,27 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	m.scene:dispose()
 end
 
+local wall_at_end_line<const> = function(side,expected)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	for i=1,250 do match.advance(m,0) end
+	local offender<const>,victim<const> = m.players[(1-side)*11+3],m.players[side*11+4]
+	local x<const> = side==0 and -0x1900 or 0x1900
+	offender.x,offender.y,victim.x,victim.y=x,0x400,x,0x400
+	m:award_foul(offender,victim,0)
+	local peak=0
+	for tick=1,1500 do
+		match.advance(m,0)
+		if not m.set_piece then break end
+		local count=0
+		for i=1,10 do
+			if m.players[(1-side)*11+i]:has_tag('in_wall') then count=count+1 end
+		end
+		peak=math.max(peak,count)
+	end
+	assert(not m.set_piece and peak==expected,'defenders in the wall: '..peak)
+	m.scene:dispose()
+end
+
 local flank_keys<const> = function(tick)
 	if tick>=2606 and tick<2646 then return 10 end
 	if tick>=2710 and tick<2734 or tick==3585 then return 9 end
@@ -140,7 +161,9 @@ local free_kick_menu<const> = function(close)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+	left_wall=function() wall_at_end_line(0,3) end,
+	right_wall=function() wall_at_end_line(1,2) end,
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]

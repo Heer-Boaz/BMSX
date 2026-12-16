@@ -9,7 +9,9 @@ local directions<const>: *u16 = require('rules/field_input').directions
 
 -- 17e62 assigns the wall before 18148/1815c rejects individual marks.
 local join_wall<const> = function(self)
-	if self.aim_y<0x180 or self.aim_y>=0x1880 or math.abs(self.aim_x)>=0x1980 then
+	-- 18154 negates the packed X:Y. The nonzero Y borrows from X,
+	-- so -1980 is inside the wall area but +1980 is outside.
+	if self.aim_y<0x180 or self.aim_y>=0x1880 or self.aim_x< -0x1980 or self.aim_x>=0x1980 then
 		self.place=1
 		return '/available'
 	end
