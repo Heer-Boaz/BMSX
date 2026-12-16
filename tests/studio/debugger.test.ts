@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { startStudio, type StudioFlow } from '../helpers/studio_flow';
 
-// Contract 14: breakpoint, step, stack and locals. The flow installs this module through
+// Contract 14: breakpoint, step, stack and locals. get() ends in a tail call, so its frame is not on the stack. The flow installs this module through
 // Save and Reboot, lets the cart's main loop call get() every frame, and drives the
 // debugger through the assistant's debugger tools.
 const SUBJECT = `local depth_limit<const> = 3
@@ -29,7 +29,7 @@ return {
 `;
 const lineOf = (text: string) => SUBJECT.split('\n').findIndex(line => line.includes(text)) + 1;
 const ENTER = lineOf('calls = calls + 1'), DOUBLE = lineOf('local doubled'), TEST = lineOf('if level <'), DEEPER = lineOf('local deeper'),
-	SUM = lineOf('return deeper + doubled'), RETURN = lineOf('return doubled'), GET = lineOf("return descend(1, 'probe')");
+	SUM = lineOf('return deeper + doubled'), RETURN = lineOf('return doubled');
 
 async function installSubject(f: StudioFlow) {
 	await f.until(() => f.tasks.ready && asInteger(f.guest.global('edit_restart_new_game_count')) === 1, 'the cart reaches its main loop');
@@ -76,7 +76,7 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 
 	// The innermost of three recursive calls, each with its own locals.
 	let at = await stopped();
-	assert.deepEqual(at.stack, [['descend', RETURN], ['descend', DEEPER], ['descend', DEEPER], ['get', GET]]);
+	assert.deepEqual(at.stack, [['descend', RETURN], ['descend', DEEPER], ['descend', DEEPER]]);
 	assert.equal((await at.variables(0, 'locals')).doubled, '6');
 	assert.equal((await at.variables(1, 'locals')).doubled, '4', 'the caller keeps its own value of the same local');
 	const calls = Number((await at.variables(0, 'upvalues')).calls);
@@ -85,14 +85,14 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 	// Step Out returns to the caller, which has the callee's result.
 	assert.equal((await resume('out')).reason, 'step');
 	at = await stopped();
-	assert.deepEqual(at.stack, [['descend', SUM], ['descend', DEEPER], ['get', GET]]);
+	assert.deepEqual(at.stack, [['descend', SUM], ['descend', DEEPER]]);
 	assert.deepEqual(await at.variables(0, 'locals').then(locals => [locals.deeper, locals.doubled]), ['6', '4']);
 
 	// Step Over stays in the function, Step Into enters the call.
 	await tool('studio_set_breakpoints', { source, lines: [DOUBLE] });
 	assert.equal((await resume('continue')).reason, 'breakpoint');
 	at = await stopped();
-	assert.deepEqual(at.stack, [['descend', DOUBLE], ['get', GET]]);
+	assert.deepEqual(at.stack, [['descend', DOUBLE]]);
 	let locals = await at.variables(0, 'locals');
 	assert.deepEqual([locals.level, locals.label, 'doubled' in locals], ['1', 'probe', false], 'a local is not in scope before its declaration');
 	const liveCalls = (await at.variables(0, 'upvalues')).calls;
@@ -104,7 +104,7 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 	assert.deepEqual([locals.level, locals.doubled, locals.label], ['1', '2', 'live']);
 	await resume('over'); assert.deepEqual((await stopped()).stack[0], ['descend', DEEPER]);
 	await resume('into');
-	assert.deepEqual((await stopped()).stack, [['descend', ENTER], ['descend', DEEPER], ['get', GET]]);
+	assert.deepEqual((await stopped()).stack, [['descend', ENTER], ['descend', DEEPER]]);
 
 	// Without breakpoints the cart runs on.
 	assert.deepEqual((await tool('studio_set_breakpoints', { source, lines: [] })).breakpoints, []);

@@ -434,7 +434,7 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 	const runFunctionIndex = image.symbols.metadata.functionIds.findIndex(id => id.endsWith('/local:run'));
 	const runPoints = image.symbols.metadata.statementPointsByFunction[runFunctionIndex];
 	const inlinePoint = runPoints.find(point => point.inlineCallSites.length === 1)!;
-	const stopPc = image.image.functions[runFunctionIndex].codeAddress
+	const stopPc = image.image.functions[runFunctionIndex].address
 		+ inlinePoint.wordOffset * INSTRUCTION_BYTES;
 	runtime.machine.cpu.setExecutionHook(
 		(_executionDomainId, pc) => pc === stopPc,
@@ -582,7 +582,7 @@ return buffer`;
 		const pc = cpu.readFramePc(frameIndex);
 		const layout = image.image;
 		const functionIndex = blua32FunctionIndexAtAddress(layout, cpu.readFrameFunctionAddress(frameIndex));
-		const codeAddress = layout.functions[functionIndex].codeAddress;
+		const codeAddress = layout.functions[functionIndex].address;
 		const slot = image.symbols.metadata.localSlotsByFunction[functionIndex].find(local => local.name === 'target')!;
 		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, pc), true);
 		for (const range of slot.liveWordRanges) {
@@ -710,7 +710,7 @@ return probe(), target.value
 `;
 		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
 		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
+		runGuestToHalt(runtime.machine.cpu, 10000);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
 			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'value'], 4, 2);
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });

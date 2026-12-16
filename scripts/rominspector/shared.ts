@@ -114,7 +114,6 @@ export function disassembleBlua32Image(
 		const id = symbols ? ` id=${symbols.metadata.functionIds[functionIndex]}` : '';
 		lines.push(
 			`; function=${formatNumberAsHex(fn.address, 8)}${id}` +
-			` entry=${formatNumberAsHex(fn.codeAddress, 8)}` +
 			` len=${fn.codeByteCount}` +
 			` params=${fn.numParams}` +
 			` vararg=${fn.isVararg ? 1 : 0}` +
@@ -122,11 +121,11 @@ export function disassembleBlua32Image(
 			` upvalues=${fn.upvalues.length}`,
 		);
 		if (assembly) {
-			lines.push(`.ORG ${formatNumberAsHex(fn.codeAddress, 8)}`);
+			lines.push(`.ORG ${formatNumberAsHex(fn.address, 8)}`);
 		}
-		let pc = fn.codeAddress;
+		let pc = fn.address;
 		let lastRangeKey: string | null = null;
-		while (pc < fn.codeAddress + fn.codeByteCount) {
+		while (pc < fn.address + fn.codeByteCount) {
 			const instruction = describeBlua32InstructionAtPc(image, symbols, pc, {
 				pcRadix: 16,
 				pcSuffix: 'h',

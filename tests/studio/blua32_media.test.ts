@@ -24,7 +24,6 @@ for (const [domain, bytes, base] of [
 		const studio = loadBlua32ToolingImage(rom, base, symbols)!;
 		assert.equal(bare.symbols, null);
 		assert.equal(studio.symbols, symbols);
-		assert.deepEqual(studio.layout.textBytes, text);
 		assert.deepEqual(studio.layout, bare.layout);
 	});
 }

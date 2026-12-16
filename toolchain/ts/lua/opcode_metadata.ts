@@ -1,3 +1,4 @@
+import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
 // Names follow the enum order of opcode.ts (the compiler's operations).
 export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'MOV',
@@ -65,14 +66,30 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'ABS', 'FLOOR', 'CEIL', 'ROUND', 'CALLT', 'UCLO',
 ];
 
-export const OPCODE_CATEGORY: ReadonlyArray<string> = [
-	'load/move', 'load/move', 'load/move', 'memory I/O', 'load/move', 'load/move', 'load/move', 'load/move',
-	'load/move', 'memory I/O', 'memory I/O', 'table get/set', 'table get/set', 'table creation', 'arithmetic', 'arithmetic',
-	'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'bitwise', 'bitwise', 'bitwise',
-	'bitwise', 'bitwise', 'string concat', 'string concat', 'arithmetic', 'logical', 'length', 'bitwise',
-	'comparison', 'comparison', 'comparison', 'system control', 'system control', 'branch/jump', 'branch/jump', 'branch/jump',
-	'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return', 'call/return', 'memory I/O', 'system control',
-	'load/move', 'global/sys access', 'global/sys access', 'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set',
-	'table get/set', 'table get/set', 'sleep/halt', 'table creation', 'global/sys access', 'branch/jump',
-	'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'call/return', 'branch/jump',
-];
+/** The reporting category of a bytecode, by its group in the Bc order. */
+export function bcCategory(bc: number): string {
+	if (bc <= Bc.ISF) return 'comparison';
+	if (bc === Bc.MOV) return 'load/move';
+	if (bc === Bc.NOT) return 'logical';
+	if (bc === Bc.LEN) return 'length';
+	if (bc === Bc.BNOT || (bc >= Bc.BAND && bc <= Bc.SHR)) return 'bitwise';
+	if (bc <= Bc.POW) return 'arithmetic';
+	if (bc === Bc.CAT) return 'string concat';
+	if (bc <= Bc.KNIL) return 'load/move';
+	if (bc <= Bc.USETP) return 'upvalue';
+	if (bc === Bc.UCLO) return 'branch/jump';
+	if (bc === Bc.FNEW) return 'closure creation';
+	if (bc <= Bc.TDUP) return 'table creation';
+	if (bc <= Bc.TSETM) return 'table get/set';
+	if (bc === Bc.VARG) return 'vararg';
+	if (bc === Bc.ISNEXT) return 'branch/jump';
+	if (bc <= Bc.RET1) return 'call/return';
+	if (bc <= Bc.JMP) return 'branch/jump';
+	if (bc <= Bc.FUNCV) return 'call/return';
+	if (bc <= Bc.ERRNNIL) return 'system control';
+	if (bc <= Bc.SETSGL) return 'global/sys access';
+	if (bc <= Bc.MOVIS) return 'load/move';
+	if (bc <= Bc.ROUND) return 'arithmetic';
+	if (bc <= Bc.STWORDS) return 'memory I/O';
+	return bc === Bc.HALT ? 'sleep/halt' : 'system control';
+}

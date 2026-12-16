@@ -2,16 +2,15 @@
 
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { BC_COUNT, BC_CYCLES, BC_OPERATION } from '../../machine/ts/spec/blua32/bytecode';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { BC_NAMES, OPCODE_CATEGORY } from '../../toolchain/ts/lua/opcode_metadata';
+import { Bc, BC_COUNT, BC_CYCLES, BC_NAMES } from '../../machine/ts/spec/blua32/bytecode';
+import { bcCategory } from '../../toolchain/ts/lua/opcode_metadata';
 import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 
 // Unassigned opcode bytes all use the same zero-cycle reserved dispatch.
 const opcodeCount = BC_COUNT + 1;
 const opcodeCycles = [...BC_CYCLES, 0];
 const opcodeNames = [...BC_NAMES, 'RESERVED'];
-const opcodeCategory = [...Array.from(BC_OPERATION, op => OPCODE_CATEGORY[op]), 'reserved'];
+const opcodeCategory = [...Array.from({ length: BC_COUNT }, (_, bc) => bcCategory(bc)), 'reserved'];
 
 // ── Analysis data structures ───────────────────────────────────────────
 
@@ -46,8 +45,8 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 		let functionInstructionCount = 0;
 		let functionBaseCycles = 0;
 
-		const startWord = (fn.codeAddress - image.header.textAddress) / INSTRUCTION_BYTES;
-		const endWord = (fn.codeAddress + fn.codeByteCount - image.header.textAddress) / INSTRUCTION_BYTES;
+		const startWord = (fn.address - image.header.textAddress) / INSTRUCTION_BYTES;
+		const endWord = (fn.address + fn.codeByteCount - image.header.textAddress) / INSTRUCTION_BYTES;
 
 		for (let wi = startWord; wi < endWord; wi += 1) {
 			const op = Math.min(instructionOp(readInstructionWord(code, wi)), BC_COUNT);
@@ -84,7 +83,7 @@ function opCountForCategory(opCounts: Uint32Array, predicate: (op: number) => bo
 	let count = 0;
 	let cycles = 0;
 	for (let op = 0; op < BC_COUNT; op += 1) {
-		if (predicate(BC_OPERATION[op]) && opCounts[op] > 0) {
+		if (predicate(op) && opCounts[op] > 0) {
 			count += opCounts[op];
 			cycles += opCounts[op] * opcodeCycles[op];
 		}
@@ -286,35 +285,35 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	// ── Section 5: Closure-heavy functions ─────────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST CLOSURE INSTRUCTIONS',
-		op => op === OpCode.CLOSURE, 20,
-		'CLOSUREs', 'ClosureCyc', '%Closure',
+		op => op === Bc.FNEW, 20,
+		'FNEWs', 'ClosureCyc', '%Closure',
 	);
 
 	// ── Section 6: Table access heavy functions ────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST TABLE ACCESS CYCLES (generic + specialized table ops)',
-		op => op === OpCode.GETT || op === OpCode.SETT || op === OpCode.GETI || op === OpCode.SETI || op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF, 20,
+		op => op >= Bc.TGETV && op <= Bc.TSETM, 20,
 		'TableOps', 'TblCycles', '%Table',
 	);
 
 	// ── Section 7: CALL-heavy functions ────────────────────────────
 	printOpcodeGroupTable(
-		'TOP 20 FUNCTIONS WITH MOST CALL+RET CYCLES',
-		op => op === OpCode.CALL || op === OpCode.RET, 20,
+		'TOP 20 FUNCTIONS WITH MOST CALL+RETURN CYCLES',
+		op => (op >= Bc.CALLM && op <= Bc.CALLT) || (op >= Bc.RETM && op <= Bc.RET1), 20,
 		'Call/Ret', 'CallCycles', '%Call',
 	);
 
 	// ── Section 8: Memory I/O heavy functions ──────────────────────
 	printOpcodeGroupTable(
 		'TOP 20 FUNCTIONS WITH MOST MEMORY I/O',
-		op => OPCODE_CATEGORY[op] === 'memory I/O', 20,
+		op => op >= Bc.LDW && op <= Bc.STWORDS, 20,
 		'MemOps', 'MemCycles', '%Mem',
 	);
 
 	// ── Section 9: CONCAT heavy functions ──────────────────────────
 	printOpcodeGroupTable(
 		'TOP 15 FUNCTIONS WITH MOST STRING CONCAT CYCLES',
-		op => op === OpCode.CONCAT || op === OpCode.CONCATN, 15,
+		op => op === Bc.CAT, 15,
 		'ConcatOps', 'ConcatCyc', '%Concat',
 	);
 

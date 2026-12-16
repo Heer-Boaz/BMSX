@@ -7,7 +7,7 @@ import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { ActorRenderObservation } from '../../ide/workbench/contrib/actor_lab/render_observation';
@@ -183,7 +183,7 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	assert.ok(owned.quads.length >= 5);
 
 	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridge!, 'cartlib/world/world',
-		'world.render', new Set([OpCode.RET]))!;
+		'world.render', new Set([Bc.RETM, Bc.RET, Bc.RET0, Bc.RET1]))!;
 	let stopped = false;
 	cpu.setExecutionHook((_domain, pc) => stopped = returns.has(pc), executionDomainBit(0), 0);
 	for (let attempt = 0; attempt < 64 && !stopped; attempt++) {

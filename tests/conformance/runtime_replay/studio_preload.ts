@@ -33,7 +33,7 @@ export async function runStudioPreload(test: StudioFixture) {
 		const image = ide.sources.currentBlua32Media.cartridge!;
 		check(JSON.stringify(image.symbols!.metadata.traceStatements) === JSON.stringify(PRELOAD_TRACE_CHANNELS)
 			&& JSON.stringify(image.symbols!.metadata.preloadModules) === '["observation"]', 'preload: installed settings survive source rebuild');
-		check(!image.layout.constants.includes(traceSinkFieldName('fixture.tick')),
+		check(![...image.layout.strings.values()].includes(traceSinkFieldName('fixture.tick')),
 			'preload: unrelated tick statement remains erased');
 	};
 	check(registrations() === valueInteger(1), 'preload: first registration occurred before entry');

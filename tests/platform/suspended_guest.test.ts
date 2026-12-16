@@ -70,7 +70,7 @@ test('suspended classification and inspection distinguish machine numeric subtyp
 	assert.equal(guest.isTruthy(v.valueBool(false)), false);
 	const frame = cpu.activeThread.currentFrame!;
 	assert.deepEqual(guest.functionLocation(valueFromTag(frame.functionTag, frame.functionWord)),
-		{ domain: frame.executionDomain, address: frame.functionAddress });
+		{ domain: cpu.readFrameExecutionDomain(cpu.getFrameDepth() - 1), address: cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1) });
 	assert.deepEqual(cpu.captureRuntimeState(), before);
 	inspection.dispose();
 });

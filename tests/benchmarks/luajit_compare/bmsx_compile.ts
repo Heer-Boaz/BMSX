@@ -38,7 +38,7 @@ const linked = linkTestSystemBlua32(compiled, new Map(files.map(f => [f.path, f]
 const sourceLines = new Map(files.map(f => [f.path, f.source.split('\n')]));
 const functions = linked.image.functions.map((fn, index) => {
 	const instructions = [];
-	for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
+	for (let pc = fn.address; pc < fn.address + fn.codeByteCount;) {
 		const instruction = describeBlua32InstructionAtPc(linked.image, linked.symbols, pc);
 		const offset = pc - linked.image.header.textAddress;
 		const range = instruction.sourceRange;
@@ -58,7 +58,6 @@ const functions = linked.image.functions.map((fn, index) => {
 		name: linked.symbols.metadata.functionDisplayNames[index],
 		definition: linked.symbols.metadata.functionDefinitions[index],
 		address: linked.symbols.functionAddresses[index],
-		codeAddress: fn.codeAddress,
 		codeBytes: fn.codeByteCount,
 		parameters: fn.numParams,
 		maxStack: fn.maxStack,
@@ -78,7 +77,7 @@ const manifest = {
 	functions,
 };
 const listing = functions.flatMap(fn => [
-	`; ${fn.name} (${fn.id}) record=0x${fn.address.toString(16)} code=0x${fn.codeAddress.toString(16)} bytes=${fn.codeBytes} stack=${fn.maxStack}`,
+	`; ${fn.name} (${fn.id}) address=0x${fn.address.toString(16)} bytes=${fn.codeBytes} stack=${fn.maxStack}`,
 	...fn.instructions.map(instruction => {
 		const range = instruction.sourceRange;
 		const location = range === null ? 'compiler-generated' : `${range.path}:${range.start.line}:${range.start.column}`;

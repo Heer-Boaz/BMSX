@@ -37,7 +37,6 @@ import {
 	GX_GPU_PCRTC_SYNCV_LOW,
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
-import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
@@ -107,7 +106,7 @@ function makeClosureCartSource(value: number, path: string, programEntry: boolea
 	};
 	writeAD(text, 0, Bc.FNEW, 0, 0);
 	writeAD(text, 1, Bc.SETGL, 0, 0);
-	writeABC(text, 2, Bc.CALL, 0, encodeFixedValueCount(0), 2);
+	writeABC(text, 2, Bc.CALL, 0, 2, 1);
 	writeAD(text, 3, Bc.SETGL, 0, 1);
 	writeAD(text, 4, Bc.HALT, 0, 0);
 	writeAJ(text, 5, Bc.JMP, 0, -2);

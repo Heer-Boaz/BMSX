@@ -357,7 +357,8 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 
 export function linkRawTestBlua32Pair(
 	systemSource: TestBlua32Source,
-	cartSource: TestBlua32Source,
+	/** A cart that names system functions takes their linked addresses. */
+	cartProgram: TestBlua32Source | ((systemFunctionAddresses: ReadonlyArray<number>) => TestBlua32Source),
 	bssByteCount = 0,
 ): TestBlua32ImagePair {
 	const systemRaw = createRawTestBlua32Object(systemSource, 'system', bssByteCount);
@@ -366,6 +367,7 @@ export function linkRawTestBlua32Pair(
 		systemRaw.metadata,
 		LINK_TARGET_RAM_BYTES,
 	);
+	const cartSource = typeof cartProgram === 'function' ? cartProgram(system.symbols.functionAddresses) : cartProgram;
 	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount);
 	const cart = linkCartBlua32Image(
 		system.biosImports,

@@ -1,5 +1,5 @@
-import { Bc, BC_COUNT, BC_CYCLES, BC_OPERATION } from '../../machine/ts/spec/blua32/bytecode';
-import { BC_NAMES, OPCODE_CATEGORY } from '../../toolchain/ts/lua/opcode_metadata';
+import { Bc, BC_COUNT, BC_CYCLES, BC_NAMES } from '../../machine/ts/spec/blua32/bytecode';
+import { bcCategory } from '../../toolchain/ts/lua/opcode_metadata';
 import {
 	INSTRUCTION_BYTES,
 	instructionOp,
@@ -166,7 +166,7 @@ function collectTopOpcodesFromCounts(counts: Uint32Array, totalInstructions: num
 			baseCost,
 			cycles,
 			cyclePercent: percent(cycles, totalBaseCycles),
-			category: OPCODE_CATEGORY[BC_OPERATION[opcode]],
+			category: bcCategory(opcode),
 		});
 	}
 	rows.sort((left, right) => {
@@ -235,7 +235,7 @@ export class CpuProfilerSession {
 			}
 			for (let functionIndex = 0; functionIndex < image.layout.functions.length; functionIndex += 1) {
 				const fn = image.layout.functions[functionIndex];
-				const startWord = wordBase + (fn.codeAddress - image.layout.header.textAddress) / INSTRUCTION_BYTES;
+				const startWord = wordBase + (fn.address - image.layout.header.textAddress) / INSTRUCTION_BYTES;
 				const endWord = startWord + fn.codeByteCount / INSTRUCTION_BYTES;
 				for (let wordIndex = startWord; wordIndex < endWord; wordIndex += 1) {
 					this.functionByWord[wordIndex] = functionBase + functionIndex;
@@ -369,7 +369,7 @@ export function collectCpuProfilerCategoryPressure(snapshot: CpuProfilerSnapshot
 			continue;
 		}
 		const cycles = count * BC_CYCLES[opcode];
-		const category = OPCODE_CATEGORY[BC_OPERATION[opcode]];
+		const category = bcCategory(opcode);
 		const entry = counts.get(category);
 		if (entry === undefined) {
 			counts.set(category, { count, cycles });
@@ -559,16 +559,16 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	const categoryRows = collectCpuProfilerCategoryPressure(snapshot);
 	const pathOpcodePressure = collectCpuProfilerPathOpcodePressure(snapshot);
 	const functionOpcodePressure = collectCpuProfilerFunctionOpcodePressure(snapshot);
-	const closureGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CLOSURE || opcode === Bc.CLOSUREREG);
+	const closureGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.FNEW);
 	const tableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
-		(opcode >= Bc.GETGL && opcode <= Bc.SETSGL) || (opcode >= Bc.GETT && opcode <= Bc.SETLIST)
+		(opcode >= Bc.GETGL && opcode <= Bc.SETSGL) || (opcode >= Bc.TGETV && opcode <= Bc.TSETM)
 	);
-	const newTableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.NEWT || opcode === Bc.TDUP, 24);
-	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CALL || opcode === Bc.RET);
+	const newTableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.TNEW || opcode === Bc.TDUP, 24);
+	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => (opcode >= Bc.CALLM && opcode <= Bc.CALLT) || (opcode >= Bc.RETM && opcode <= Bc.RET1));
 	const memoryGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
 		opcode >= Bc.LDW && opcode <= Bc.STWORDS
 	);
-	const concatGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CONCAT || opcode === Bc.CONCATN);
+	const concatGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CAT);
 	const opcodeRows = collectTopOpcodesFromCounts(snapshot.opcodeCounts, snapshot.totalInstructions, snapshot.totalBaseCycles, topOpcodes);
 	const pcRows = collectCpuProfilerHotPcs(snapshot, topPcs);
 	const lines: string[] = [];

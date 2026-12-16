@@ -300,7 +300,7 @@ export async function buildAssetModalView(selected: RomAsset, ctx: BuildAssetMod
 				disassembly = disassembleBlua32Image(image, symbols, sourceTextByPath);
 				metadataLines.push(`BLua32 image address: ${image.address.toString(16).toUpperCase()}h`);
 				metadataLines.push(`BLua32 functions: ${image.functions.length}`);
-				metadataLines.push(`BLua32 constants: ${image.constants.length}`);
+				metadataLines.push(`BLua32 strings: ${image.strings.size}`);
 				metadataLines.push(`BLua32 text bytes: ${image.header.textByteCount}`);
 				if (missingSourcePaths.length > 0) {
 					metadataLines.push(`Source comments: unavailable (${missingSourcePaths.length} missing Lua paths)`);

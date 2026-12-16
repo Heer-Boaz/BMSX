@@ -469,7 +469,7 @@ test('MMIO starts DMA, yields the bus, and resumes only after real burst complet
 		machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
 	const source = RAM_BASE, target = source + 256 * IO_WORD_SIZE;
-	const entry = system.image.functions[0].codeAddress;
+	const entry = system.image.functions[0].address + INSTRUCTION_BYTES;
 	const storeCycles = 5 * BASE_CYCLES[OpCode.STORE_MEM_D];
 	const continuationCycles = BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	const dmaCycles = 514;

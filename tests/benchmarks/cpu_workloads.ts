@@ -202,7 +202,7 @@ return t.a, t.b`;
 		writeAD(text, 3, Bc.KNUM, 0, 1);
 		writeABC(text, 4, Bc.STWORDS, 8, 0, wordCount);
 		writeABC(text, 5, Bc.ADDVV, 2, 2, 3);
-		writeABC(text, 6, Bc.LTVV, 0, 2, 1);
+		writeAD(text, 6, Bc.ISLT, 2, 1);
 		writeAJ(text, 7, Bc.JMP, 0, -4);
 		writeAD(text, 8, Bc.RET0, 2, 1);
 		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(RAM_BASE)],
