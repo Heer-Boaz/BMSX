@@ -54,7 +54,9 @@ local record<const> = function(game)
 	local tape<const> = game.replay
 	tape.live=false
 	if game.tick<0 or game.result or game.shootout or game.piet.player or (game.special and game.special.light==0) then return end
-	if game:has_tag('goal_break') and game.tick-game.restart.goal_tick>10 then return end
+	-- 17062..1706C includes the goal and ten following pictures.
+	-- The cabinet records after advance has incremented the field tick.
+	if game:has_tag('goal_break') and game.tick-1-game.restart.goal_tick>10 then return end
 	tape.live=true
 	local frame<const>: *replay_picture = &poses[tape.cursor&8191]
 	frame.back=tape.cursor-tape.last
