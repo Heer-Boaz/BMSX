@@ -14,4 +14,7 @@ local sample<const> = function(state,keys)
 end
 -- 074E: the cabinet's $70 is A/B/C. The packed host input keeps
 -- coins at bits 6/14 and the two C buttons at 16/17.
-return {sample=sample,actions={[0]=0x10030,0x23000}}
+local shared_actions<const> = function(keys)
+	return ((keys | keys>>8) & 0x30) | ((keys | keys>>1) & 0x10000)
+end
+return {sample=sample,actions={[0]=0x10030,0x23000},shared_actions=shared_actions}

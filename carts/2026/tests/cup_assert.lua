@@ -167,6 +167,23 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		step(director,0);m=director.current
 		assert(m==director and not m.selection and m.credits==2)
 	end,
+	teammates_share_the_stop_buttons=function()
+		local season<const> = cup.new(0x13,0,0)
+		season.pads[1].side=0
+		local m<const> = field_entry(season,6,1,3,0)
+		full_time(m,1,0)
+		-- World 3982–3998: P1 holds A before the wheel opens. P2
+		-- adds A at 697, then presses B at 691 to brake on flag 6.
+		for i=1,490+36+5 do match.advance(m,16) end
+		local draw<const> = m.result
+		assert(draw.timer==699 and draw.cursor==2)
+		for tick=1,8 do
+			match.advance(m,tick==1 and 16 or (tick<8 and 0x1010 or 0x3010))
+		end
+		assert(draw.timer==691 and draw.cursor==6)
+		for tick=1,8 do match.advance(m,0x3010) end
+		assert(draw.timer==691 and draw.cursor==8)
+	end,
 	only_the_participating_second_seat_can_stop_the_draw=function()
 		local m<const> = field_entry(cup.new(0x0b,7,1),0x13,1,3,0)
 		full_time(m,0,1)

@@ -23,7 +23,7 @@ local totals<const> = {
 rodata slot_x: u16[] = {160,112,64,32,32,32,64,112,160,208,256,288,288,288,256,208}
 rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,213}
 -- 20444: the FIX name is anchored to its flag, on the line under
--- the marker. 20502 draws the P1 border independently of PF scrolling.
+-- the marker. 20502 draws the border independently of PF scrolling.
 local opponent<const> = function(batch,f)
 	local offset<const> = f.board_offset
 	if not offset then return end
@@ -35,7 +35,7 @@ local opponent<const> = function(batch,f)
 	if f.timer then
 		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
 		if not f.next_team then
-			images.panel(batch,board.cursors[0],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
+			images.panel(batch,board.cursors[f.marker_port],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
 			images.panel(batch,board.names[f.deck[f.cursor]],x-8,y-3,32,8,0)
 		end
 		local sec<const> = f.timer==0 and 0 or (f.timer-1)//64
