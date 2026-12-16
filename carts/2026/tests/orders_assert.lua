@@ -2,6 +2,7 @@ require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local controls<const> = require('game/controls')
+local kick<const> = require('game/kick')
 local orders<const> = require('game/orders')
 local actions<const> = require('rules/special_menu')
 local special<const> = 1<<16
@@ -52,7 +53,7 @@ end
 
 -- World 2660–2662: a guard takes his flank, then the marked opponent
 -- moves before the next decision. Keep other opponents out of the duel.
-local guard_contact<const> = function(distance)
+local guard_contact<const> = function(distance,delivery)
 	local match<const>, pad<const> = choose(actions.guard,0)
 	match:advance(special)
 	local leader<const>, guard<const>, opponent<const> = pad.actor, match.players[10], match.players[12]
@@ -71,6 +72,30 @@ local guard_contact<const> = function(distance)
 	guard:update(match,1)
 	if distance==100 then
 		assert(opponent.held_by==guard,'close guard grabs the opponent')
+		-- World 2677/2704: the throw and landing are judged separately.
+		local referee<const> = match.referee
+		referee.busy,referee.facing=false,0
+		referee.x,referee.y=(guard.x-300)<<16,guard.y<<16
+		guard.screen_x,guard.screen_y=0,96
+		if delivery=='pass' then
+			kick.pass_to(match,leader,-0xa00,leader.y,35)
+		elseif delivery=='shot' then
+			kick.shoot(match,leader,128,false)
+		end
+		for i=2,42 do
+			orders.poll(match,0,0,0)
+			guard:update(match,i)
+			opponent:update(match,i)
+			assert(match:has_tag('live_play'),'the referee whistled during the protected throw')
+		end
+		assert(opponent.draw_z>0)
+		guard:update(match,43)
+		opponent:update(match,43)
+		if delivery=='pass' then
+			assert(match.set_piece and match.set_piece.offender==guard,'the landing after a pass is a foul')
+		else
+			assert(match:has_tag('live_play'),'the active guard remains exempt at landing')
+		end
 	elseif distance==768 then
 		assert(guard.x==start-20,'guard starts a sideways kick at the limit')
 	else
@@ -156,6 +181,8 @@ return {kind='unit',tests={
 		match.scene:dispose()
 	end,
 	guard_throw=function() guard_contact(100) end,
+	guard_pass_during_throw=function() guard_contact(100,'pass') end,
+	guard_shot_during_throw=function() guard_contact(100,'shot') end,
 	guard_kick=function() guard_contact(768) end,
 	guard_follow=function() guard_contact(769) end,
 	guard=function()

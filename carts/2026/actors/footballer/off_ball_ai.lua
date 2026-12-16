@@ -182,8 +182,7 @@ end
 
 -- 30390: join a flank before engaging. Once there, test the published
 -- opponent at his current position, before scanning from the next step.
-local escort<const> = function(match, player)
-	local leader<const> = player.escort
+local escort<const> = function(match, player, leader)
 	if player.in_position then
 		local mx<const>, my<const> = relations.mark_pose(player)
 		local heading<const>, distance<const> = geo.polar(mx-player.x, my-player.y)
@@ -223,7 +222,18 @@ local escort<const> = function(match, player)
 end
 
 local advance<const> = function(match, player, tick)
-	if player.escort then return escort(match, player) end
+	-- 30390 runs after any ongoing duel. A shot keeps both escorts;
+	-- a pass still in flight or a turnover disbands the pair.
+	local pad<const> = player.escort
+	if pad then
+		local ball<const> = match.ball
+		if (pad.left==player or pad.right==player) and not player.has_ball and ball.flags&1==player.side
+			and not (ball.flags&0xa000==0x2000 and ball.land_ticks>0) then
+			return escort(match, player, pad.leader)
+		end
+		player.escort=nil
+		pad.left,pad.right,pad.leader=nil,nil,nil
+	end
 	if player.primary_run then player.primary_run=false end
 	if player.attack.active_frame_work then
 		player.attack:update()
