@@ -1,3 +1,4 @@
+local available<const> = require('game/relations').available
 local kick<const> = require('game/kick')
 local keeper_tags<const> = require('actors/goalkeeper/states').tags
 local finishing<const> = require('content/finishing')
@@ -18,7 +19,7 @@ local choose_receiver<const> = function(match, striker)
 		cursor = (start + i) & 7
 		local slot<const> = choices[cursor]
 		local candidate<const> = match.players[striker.side * 11 + slot + 1]
-		if candidate ~= striker and candidate.duel.current_id ~= 'victim' and not candidate.sent_off then
+		if candidate ~= striker and available(candidate) then
 			striker.receiver = candidate
 			break
 		end
@@ -122,13 +123,15 @@ local decide<const> = function(match, striker, tick)
 		if not receiver or receiver.role == striker.last_receiver then return false end
 		if striker.held_ticks == 0 and not first_touch_pass(match.round & 7, tick) then return false end
 		local opponent<const> = match.ranks[1 - striker.side][1]
-		local pressure_range = math.min(0x430, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + striker.conceded)))
-		-- 2F906 / 306EC: SUB.W, ADDI.B and then CMP.W retain the borrow.
-		if opponent then
+		-- 2F8D0 / 306B6: a committed defender cannot force a pass.
+		local pressured = false
+		if opponent and available(opponent) then
+			-- 2F906 / 306EC: SUB.W, ADDI.B and then CMP.W retain the borrow.
 			local angle<const> = opponent.bearing - striker.target
-			if angle < 0 or ((angle + 64) & 255) > 128 then pressure_range = math.min(0x280, pressure_range) end
+			local limit<const> = (angle < 0 or ((angle + 64) & 255) > 128) and 0x280 or 0x430
+			pressured = opponent.distance <= math.min(limit, 0x70 + 8 * ((tick & 7) + match.difficulty + 4 * (2 * match.round + striker.conceded)))
 		end
-		if not opponent or opponent.duel.current_id == 'victim' or opponent.distance > pressure_range then
+		if not pressured then
 			if striker.role <= match.teams[striker.side].carry_role_limit then return false end
 			local dx<const>, dy<const> = striker.aim_x - match.ball.x // 65536, striker.aim_y - match.ball.y // 65536
 			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + striker.conceded) then return false end
@@ -199,7 +202,7 @@ local start_carry<const> = function(match, player, tick)
 	local close<const> = match.round >= 2 and opponent and opponent.distance <= 0x240 + margin
 	local reach<const> = (close and 0x300 or 0x600) + margin
 	player.carry_boost = close and 2 or 0
-	if opponent and opponent.duel.current_id ~= 'victim' and opponent.distance <= reach then
+	if opponent and available(opponent) and opponent.distance <= reach then
 		local sector<const> = (((opponent.bearing + 16) & 0xe0) - heading) & 255
 		local column = 4
 		if close or match.round >= 3 then
