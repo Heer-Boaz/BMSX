@@ -23,6 +23,7 @@
 | 30F0, 3184, 31C2, FED0, 10204–10550 | Automatische VTR-herhaling, ring, camera, contactherhaling en afbreken | replay: paal → goal, afbreken door juiste speler, terugspoelen na contact, speeltijd en stand. Geen framevergelijking. |
 | 7C82, 827E, 209CC, 212D0, 21410 | Scheidsrechter ontwijkt, draait of valt bij balcontact, met cue 31 | official_contact: twee treffers en hervatting van het volgen zonder spelonderbreking |
 | 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
+| 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
 ## Speloverzicht bij de nulmeting
@@ -35,6 +36,7 @@
 | Doelpunten | Score, vieringen, coach, camera, hervatting | Automatische herhaling inclusief opname, selectie, bediening en kader; enkele vieringsgeluiden |
 | Stadion | Veld, doelen, publiek en zijlijn | Zes vlaggen, contact en afbreken |
 | Toernooi | Uitslag, continue, kwalificatie, finale, eindfilms en aftiteling | 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
+| 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | Top tien met naaminvoer; instelbaar beginniveau |
 | Geluid | Muziek, stemmen, effecten en tribunes | Zie afzonderlijke lijst van cues en verschillen in stemkeuze en mix |
 

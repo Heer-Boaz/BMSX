@@ -24,7 +24,7 @@ function session.register()
 	prefab.define({
 		def_id = 'session',
 		class = session,
-		defaults = {buttons=0, keys=0, credits=0, rng=0, clock=0},
+		defaults = {attract_cycle=0, buttons=0, keys=0, credits=0, rng=0, clock=0},
 		components = {
 			timeline_component.new,
 			fsm_component.factory({'cabinet'}),

@@ -1,6 +1,9 @@
 return {kind='integration',tests={
 	cold_title_coin_and_start=function(t)
-		t:wait_until('International Cup title',function() return tournament and tournament.current==tournament and tournament.credits==0 and not tournament.selection end,100)
+		t:wait_until('publisher',function() return tournament and tournament:has_tag('publisher_intro') end,100)
+		t:wait_ticks(90)
+		t:capture('World publisher')
+		t:wait_until('International Cup title',function() return tournament:has_tag('unpaid_title') end,180)
 		for _,tick in ipairs({61,171,231,244,291,346,430}) do
 			t:wait_until('title sequence',function() return tournament.tick>=tick end,110)
 			assert(tournament.current==tournament and tournament.credits==0 and not tournament.selection)

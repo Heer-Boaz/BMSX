@@ -135,6 +135,8 @@ def export_images(root, rom, regions, banks):
                           ('player',0x379c0,0x34196),('year',0x39b64,0x34c96)):
         art.save('title', 'title', f'title_{name}', *art.rectangle(ptr), art.palette(addr))
     export_stars(art)
+    w,h,pixels,colors = picture(rom,0x1a46c)
+    art.save('title','publisher','publisher',(w,h),pixels[::-1],colors)
     _, _, _, size, pixels, colors = art.sprite_group((0x1639,))
     art.save("title", "visitor", "title_visitor", size, pixels, colors)
     w,h,pixels,colors = picture(rom,0x10652)

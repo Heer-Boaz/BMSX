@@ -15,7 +15,7 @@ end
 
 return {kind='integration',tests={
 	both_directions=function(t)
-		t:wait_until('unpaid title',function() return tournament and tournament.current==tournament and tournament.credits==0 end,100)
+		t:wait_until('unpaid title',function() return tournament and tournament:has_tag('unpaid_title') end,320)
 		rotate(t,'ArrowLeft','ArrowRight')
 		assert(tournament:has_tag('secret_picture'))
 		t:capture('World hidden picture')

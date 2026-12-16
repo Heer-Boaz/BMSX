@@ -1,4 +1,5 @@
 local replay<const> = require('video/replay_buffer')
+local cup<const> = require('game/cup')
 local title<const> = require('game/title')
 local fsm_library<const> = require('cartlib/fsm/library')
 local match<const> = require('game/match')
@@ -41,9 +42,13 @@ function cabinet.register()
 				self.tick = 0
 				self.redraw = true
 				if self.credits ~= 0 then return '/start' end
-				return '/title'
+				cup.attract_draw(self)
+				-- 1a3a6: first loop and every fourth loop thereafter.
+				self.attract_cycle=(self.attract_cycle+1)&3
+				return self.attract_cycle==1 and '/publisher' or '/title'
 			end,
 		},
+		publisher = title.publisher,
 		title = title.title,
 		visitor = title.visitor,
 		secret = title.secret,

@@ -86,6 +86,10 @@ local animation<const> = function(batch,cabinet)
 	images.panel(batch,rom.image_title_copyright_1_addr,80,208,152,8,0)
 end
 local draw<const> = function(batch,cabinet)
+	if cabinet:has_tag('publisher_intro') then
+		images.panel(batch,rom.image_publisher_addr,88,32,144,160,0,cabinet.publisher_tint)
+		return
+	end
 	if cabinet:has_tag('secret_picture') then
 		images.panel(batch,rom.image_title_secret_addr,0,0,320,224,0)
 		return

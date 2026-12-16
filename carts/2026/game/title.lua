@@ -1,4 +1,3 @@
-local cup<const> = require('game/cup')
 local stars<const> = require('video/title_stars')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
@@ -25,13 +24,36 @@ end
 local advance<const> = function(self)
 	self:sample_menu()
 	if self.credits~=0 then return '/start' end
+	-- 3a2d0, 39e8a: after the rebound, hold for 121 + 250 turns.
+	if self.tick>=293+121+250 then return '/lobby' end
 	if self.tick==211 then stars.launch(self);self:emit('title_stars') end
 end
 
+local advance_board<const> = function(self)
+	self:sample_menu()
+	if self.credits~=0 then return '/start' end
+	self.timelines:advance('selection_board')
+end
+
+-- 490a: fifteen increments, four turns apart, then the 120-turn hold.
+local fade<const> = 14*4+1
 return {
+	publisher={
+		tags={'publisher_intro'},
+		timelines={selection_board={
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(fade*2+120+2),
+				apply=function(self,frame)
+					local level<const> = math.min(15,1+(frame-1)//4,math.max(0,15-(frame+3-fade-120)//4))
+					self.publisher_tint=(17*level)*0x010101
+				end},
+			on_finished='/title',
+		}},
+		update=advance_board,
+	},
 	title={
+		tags={'unpaid_title'},
 		entering_state=function(self)
-			cup.attract_draw(self)
+			self.tick=0
 			self.previous_stick,self.circle_step=0,0
 		end,
 		update=function(self)
@@ -51,10 +73,6 @@ return {
 			def={phase='physical',clock_source=clock.manual,frames=timeline.range(300)},
 			on_finished='/lobby',
 		}},
-		update=function(self)
-			self:sample_menu()
-			if self.credits~=0 then return '/start' end
-			self.timelines:advance('selection_board')
-		end,
+		update=advance_board,
 	},
 }
