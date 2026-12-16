@@ -39,4 +39,4 @@ local select<const> = function(id,side,difficulty)
 	tune(t,nil,nil,difficulty)
 	return t
 end
-return {select=select,tune=tune}
+return {select=select,tune=tune,starting_stamina=240}

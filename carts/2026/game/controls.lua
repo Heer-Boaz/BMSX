@@ -102,9 +102,17 @@ local attach<const> = function(match,controller,side)
 	local i=side*11+1
 	while match.players[i].captain or match.players[i].sent_off do i=i+1 end
 	local captain<const> = match.players[i]
-	-- 1e6fc..1e736: the second copy of a member takes the unused colour
-	-- strip, including when both copies play for different countries.
 	if controller.side<0 then
+		-- D902 / DCF6: a late join replenishes both outfields before
+		-- DB5C adds the new captain's bonus. Keep existing surpluses.
+		for base=0,11,11 do
+			for slot=1,10 do
+				local player<const> = match.players[base+slot]
+				player.stamina=math.max(player.stamina,teams.starting_stamina)
+			end
+		end
+		-- 1e6fc..1e736: the second copy of a member takes the unused colour
+		-- strip, including when both copies play for different countries.
 		local other<const> = match.cup.pads[1-controller.port]
 		controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
 	end

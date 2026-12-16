@@ -60,6 +60,22 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local right<const> = start(1,0x8000)
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
 	end,
+	late_join_replenishes_both_sides=function()
+		local m<const> = start(2,128)
+		match.advance(m,0x8000)
+		match.advance(m,0x0400) -- member 1 grants the joining side 240 extra
+		match.advance(m,0)
+		for side=0,1 do
+			local first<const> = side*11+1
+			m.players[first].stamina=300
+			m.players[first+1].stamina=0
+			m.players[first+9].stamina=219
+		end
+		choose(m,1)
+		assert(m.players[1].stamina==300 and m.players[12].stamina==540,'keep existing surplus')
+		assert(m.players[2].stamina==240 and m.players[10].stamina==240,'restore the other team')
+		assert(m.players[13].stamina==480 and m.players[21].stamina==480,'add the captain bonus after recovery')
+	end,
 	join_deadlines=function()
 		local field<const> = start(2,128)
 		local guest<const> = field.cup.pads[1]

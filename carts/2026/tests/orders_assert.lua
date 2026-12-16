@@ -71,7 +71,33 @@ local guard_contact<const> = function(distance)
 	match.scene:dispose()
 end
 
+-- Factory cabinet without the points board. Pulse C, release, then
+-- press it again either standing still or with the last stamina spent.
+local burst<const> = function(exhaust)
+	local match<const> = field(cup.new(19,0,0),6,1,3,0)
+	for tick=0x94e,2659 do match:advance(0) end
+	local runner<const> = match.players[1]
+	match:advance(8)
+	match:advance(0)
+	if exhaust then runner.stamina=2 end
+	match:advance(special|8)
+	match:advance(8)
+	local x<const>,stamina<const> = runner.x,runner.stamina
+	match:advance(exhaust and special|8 or special)
+	assert(runner.stamina==stamina,'no second charge without direction or stamina')
+	if exhaust then
+		assert(stamina==0 and runner.x==x-29,'the last sprint keeps its pace on a fresh press')
+	else
+		assert(runner.x==x)
+		match:advance(8)
+		assert(runner.x==x-30,'a neutral press preserves the remaining sprint')
+	end
+	match.scene:dispose()
+end
+
 return {kind='unit',tests={
+	neutral_burst=function() burst(false) end,
+	exhausted_burst=function() burst(true) end,
 	super_shoot=function() shoot(actions.super,1) end,
 	hyper_shoot=function() shoot(actions.hyper,2) end,
 	no_receiver=function()

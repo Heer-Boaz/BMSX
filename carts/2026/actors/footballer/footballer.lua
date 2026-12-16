@@ -1,3 +1,4 @@
+local starting_stamina<const> = require('game/teams').starting_stamina
 local orders<const> = require('game/orders')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -45,7 +46,7 @@ function footballer_actor.register()
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
-			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0, carry_steps=0, slide_threat=0,
+			stamina=starting_stamina, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0, carry_steps=0, slide_threat=0,
 			new_turn=true, last_receiver=-1, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
 			layer2=0, layer3=0, moving=false, action=0, approach=false,

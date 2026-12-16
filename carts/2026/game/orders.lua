@@ -90,16 +90,20 @@ end
 local activate<const> = function(match,player,tick,stick)
 	local pad<const> = player.control
 	local choice<const> = pad.order
-	if not match.cup.special_menu then
-		if pad.special_pressed and stick~=15 and player.stamina>0 then
+	if not match.cup.special_menu and pad.special_pressed then
+		-- 9E34: even a press that cannot start a burst bypasses decay.
+		if stick~=15 and player.stamina>0 then
 			player:spend_stamina(2)
 			if player.boost==0 then player:emit(player.side==0 and 'dash_home' or 'dash_away') end
 			if player.boost<15 then player.boost=player.boost+7
 			else match.field_effects:spray(player.x,player.y,player.facing) end
-		else player.boost=math.max(0,player.boost-1) end
+		end
 		return
 	end
-	if not choice or not pad.special_held then player.boost=math.max(0,player.boost-1);return end
+	if not choice or not pad.special_held then
+		if player.boost~=0 then player.boost=player.boost-1 end
+		return
+	end
 	if choice<=menu.guard then
 		if pad.duration==0 then
 			pad.duration=1800
