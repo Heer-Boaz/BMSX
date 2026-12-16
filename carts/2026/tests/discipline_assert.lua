@@ -223,7 +223,31 @@ local card_invasion<const> = function(red)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+return {kind='unit',phase_cycles={flank_comeback=1900000000,yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+	-- Play through the wing foul and the 1–0, then leave P1's stick
+	-- neutral. After France's second goal the marker passes through
+	-- two returning defenders before reaching the kickoff taker.
+	flank_comeback=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		local pad<const> = m.cup.pads[0]
+		for tick=0x94e,0x2f80 do
+			m:advance(flank_keys(tick))
+			if tick==0x11e8 then
+				assert(m.score.goals[0]==1 and m.score.goals[1]==0)
+			elseif tick==0x2c4d then
+				assert(m.score.goals[0]==1 and m.score.goals[1]==2 and pad.actor==m.players[8])
+			elseif tick==0x2c57 then
+				assert(pad.actor==m.players[9])
+			elseif tick==0x2c67 then
+				assert(pad.actor==m.players[1])
+			elseif tick==0x2dd5 then
+				assert(m:has_tag('live_play') and m.owner==pad.actor and m.ball.speed==26)
+			end
+		end
+		assert(m.owner==m.players[9] and m.owner.has_ball,'USA recovered the ball on the right')
+		m.scene:dispose()
+	end,
 	yellow_invasion=function() card_invasion(false) end,
 	red_invasion=function() card_invasion(true) end,
 	late_wall=function() wall_at_end_line(0,1,true) end,

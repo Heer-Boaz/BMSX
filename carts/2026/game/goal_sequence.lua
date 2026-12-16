@@ -8,7 +8,6 @@ local stands<const> = require('game/stands')
 local presentation<const> = require('game/goal_presentation')
 local relations<const> = require('game/relations')
 local set<const> = require('game/set_piece_actor')
-local claim<const> = require('game/controls').claim
 local camera<const> = require('video/goal_camera')
 local field_camera<const> = require('video/camera')
 
@@ -85,9 +84,6 @@ local spot_ball<const> = function(match)
 	ball.flags=ball.flags&0x641b
 	match.restart.spotted=true
 	camera.frame_kickoff(match)
-	relations.rank(match,match.ranks,0,0xe80,true)
-	local taker<const> = match.ranks[1-match.score.side][1]
-	if taker then claim(match,taker) end
 	return await_formation(match)
 end
 
@@ -104,7 +100,6 @@ local resume<const> = function(match)
 	match.replay.first,match.replay.last,match.replay.cursor=0,-1,0
 	stands.resume();match.stand_zone=-1
 	ball.flags=ball.flags&0xf7fd
-	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 	-- 2e252: the new run starts from the actual stance, not the full
 	-- bearing to the ball or the last stride before the celebration.
 	for i=1,22 do

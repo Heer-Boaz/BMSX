@@ -94,7 +94,8 @@ local rebound<const> = function(t,mode)
 	end
 end
 
-return {kind='integration',tests={
+-- The own goal runs through kickoff without a replay capture boundary.
+return {kind='integration',phase_cycles={own_goal_off_post=67737600},tests={
 	rebound_goal=function(t) rebound(t,'shot') end,
 	jump_interrupted=function(t) rebound(t,'jump') end,
 	own_goal_off_post=function(t) rebound(t,'own') end,

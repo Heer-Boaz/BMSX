@@ -152,7 +152,7 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
-return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
+return {kind='unit',phase_cycles={french_attack_before_and_after_goal=635040000,loose_recovery_and_french_rebounds=635040000},tests={
 	long_cross_threshold=function()
 		-- One field unit changes the doubled span from 14FE to 1500.
 		local wing<const> = {y=0x502,keeper_x=0x1a00,keeper_y=0xc00,rng=0x101,incoming=64,held=0}

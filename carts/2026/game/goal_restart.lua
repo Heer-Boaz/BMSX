@@ -32,8 +32,8 @@ local advance<const> = function(match)
 	touchline.advance(match)
 	goal_line.advance(match)
 	local pending<const> = match:has_tag('goal_pending')
-	-- D754: the cabinet can still transfer control while the net settles.
-	if pending then controls.steer(match,match.keys,true) end
+	-- D754 keeps polling the ranked players as each returns to formation.
+	controls.steer(match,match.keys,true)
 	for index=1,22 do
 		local footballer<const> = match.players[index]
 		local part<const> = footballer.celebration
@@ -63,9 +63,9 @@ local advance<const> = function(match)
 		camera.publish_actor(match,footballer)
 		::next_slot::
 	end
-	goal_camera.after_field(match)
-	if pending then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
+	-- 25554 suspends the ball task, including its 80D0 ranking pass.
 	if not celebration.pan then
+		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 		ball.parked=false
 		if not celebration.spotted then
 			local tick<const> = match.tick+match.field_clock
@@ -74,6 +74,7 @@ local advance<const> = function(match)
 			ball:animate(match,tick)
 		end
 	end
+	goal_camera.after_field(match)
 	match.state_machines:update_clock(clock.gameplay)
 end
 return {advance=advance}

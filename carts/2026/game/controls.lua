@@ -161,7 +161,10 @@ local switch_player<const> = function(match, controller, stick)
 		end
 		-- D516/D5DE: a field task is negative even when the candidate
 		-- is the current taker. Continue down the ranks during recovery.
-		if candidate.assignment or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+		local part<const> = candidate.celebration
+		if candidate.assignment or candidate.primary_run or committed(candidate) or candidate.sent_off
+			or (part and (part.role or part.director.active_frame_work))
+			or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1
 			return
 		end
