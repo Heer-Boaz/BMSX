@@ -39,7 +39,7 @@ return count`);
 		const { cpu } = createTestBlua32PairCpu({ systemRomBytes: system.romBytes, cartRomBytes: rom });
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5050)]);
-		assert.ok(!image.constants.includes('erased-payload'));
+		assert.ok(![...image.strings.values()].includes('erased-payload'));
 		builds.push(100_000 - cpu.instructionBudgetRemaining);
 	}
 	assert.deepEqual(builds[1], builds[0]);

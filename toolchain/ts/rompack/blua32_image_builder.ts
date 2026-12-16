@@ -1,3 +1,4 @@
+import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import {
 	utf8FatalDecoder,
 } from '../../../machine/ts/common/serializer/binencoder';
@@ -70,7 +71,8 @@ type Blua32ImageBuildOptions =
 export type BuiltBlua32Image<TLinked extends LinkedBlua32Image = LinkedBlua32Image> = {
 	linked: TLinked;
 	object: ProgramObjectImage;
-	/** Entry body boundary after section and static module initialization. Tooling only. */
+	/** Entry body boundary after section and static module initialization: the first instruction behind
+	 * the header word, where a hook first sees the entry run. Tooling only. */
 	entryCodeAddress: number;
 	diagnosticSources: Blua32DiagnosticSourceMap;
 };
@@ -168,7 +170,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		);
 		return {
 			linked,
-			entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].address,
+			entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].address + INSTRUCTION_BYTES,
 			object,
 			diagnosticSources,
 		};
@@ -190,7 +192,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	);
 	return {
 		linked,
-		entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].address,
+		entryCodeAddress: linked.layout.functions[compiled.entryProtoIndex].address + INSTRUCTION_BYTES,
 		object,
 		diagnosticSources,
 	};

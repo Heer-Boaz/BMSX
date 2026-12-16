@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import {
-	BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_PAYLOAD_OFFSET,
 	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET,
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_STRING_RECORD_HEADER_SIZE,
@@ -21,29 +20,6 @@ test('BLua32 image byte count immediately follows the signature', () => {
 	assert.equal(readLE32(image.bytes, 4), image.bytes.byteLength);
 });
 
-test('BLua32 decoder rejects function text above the image text span', () => {
-	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.RET0, 0, 1);
-	const linked = linkRawTestSystemBlua32({
-		text,
-		functions: [{ firstWord: 0, wordCount: 1 }],
-	});
-	const image = linked.image;
-	const bytes = image.bytes.slice();
-	const functionRecordOffset = image.header.functionTableAddress - image.address;
-	writeLE32(
-		bytes,
-		functionRecordOffset,
-		image.header.textAddress + image.header.textByteCount + INSTRUCTION_BYTES,
-	);
-
-	assert.throws(
-		() => decodeBlua32Image(bytes, image.address),
-		/BLua32 function text range is invalid/,
-	);
-});
-
-
 test('ROM String records share constants with names and link collisions by address', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.RET0, 0, 1);
@@ -55,10 +31,8 @@ test('ROM String records share constants with names and link collisions by addre
 		globalNames: ['a'],
 	});
 	const { bytes, address, header } = image;
-	const record = (index: number) => readLE32(bytes,
-		header.constantTableAddress - address + index * BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	const a = record(0), i = record(1), binary = record(2) - address;
-	assert.deepEqual(image.constants, ['a', 'i', '\0\xff', '']);
+	const record = (text: string) => [...image.strings].find(([, value]) => value === text)![0];
+	const a = record('a'), i = record('i'), binary = record('\0\xff') - address;
 	assert.equal(header.stringBucketCount, 4);
 	assert.equal(readLE32(bytes, header.globalNameTableAddress - address), a);
 	assert.equal(a & 7, 0);

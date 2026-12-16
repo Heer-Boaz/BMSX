@@ -68,7 +68,7 @@ test('public BIOS diagnostics and external Studio symbols are independently sele
 		const metadata = tail.diagnostics!.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.codeAddress)]);
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.address)]);
 		runGuestToHalt(cpu, 100_000);
 		const [complete, locationAddress] = materializeCpuCompletionValues(cpu);
 		assert.equal(valueTag(complete), ValueTag.True);

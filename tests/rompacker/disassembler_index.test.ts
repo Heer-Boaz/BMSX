@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { describeBlua32InstructionAtPc, indexBlua32FunctionInstructions } from '../../toolchain/ts/rompack/disassembler';
 import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 
@@ -17,8 +16,8 @@ test('function browsing includes only the instructions in the selected function'
 	] });
 	const fn = image.functions[1];
 	const addresses = indexBlua32FunctionInstructions(image, 1);
-	assert.deepEqual([...addresses], [fn.codeAddress, fn.codeAddress + INSTRUCTION_BYTES]);
-	assert.equal(describeBlua32InstructionAtPc(image, null, addresses[0]).op, OpCode.MOV);
-	assert.equal(describeBlua32InstructionAtPc(image, null, addresses[1]).op, OpCode.RET);
-	assert.deepEqual([...indexBlua32FunctionInstructions(image, 2)], [image.functions[2].codeAddress]);
+	assert.deepEqual([...addresses], [fn.address, fn.address + INSTRUCTION_BYTES, fn.address + 2 * INSTRUCTION_BYTES]);
+	assert.equal(describeBlua32InstructionAtPc(image, null, addresses[1]).bc, Bc.MOV);
+	assert.equal(describeBlua32InstructionAtPc(image, null, addresses[2]).bc, Bc.RET0);
+	assert.deepEqual([...indexBlua32FunctionInstructions(image, 2)], [image.functions[2].address, image.functions[2].address + INSTRUCTION_BYTES]);
 });

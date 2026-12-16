@@ -83,8 +83,8 @@ test('unit and integration images use linked suite modules, not authored globals
 			assert.ok(built.linked.layout.globalNames.includes(buildModuleSlotName(toLuaModulePath(path))));
 			assert.ok(built.linked.symbols.moduleFunctions.some(module => module.path === toLuaModulePath(path)));
 			assert.equal(built.linked.layout.globalNames.some(name => name.startsWith('__bmsx_host_')), false);
-			assert.equal(built.linked.layout.constants.includes('source only'), true);
-			assert.equal(built.linked.layout.constants.includes('unselected source only'), false);
+			assert.equal([...built.linked.layout.strings.values()].includes('source only'), true);
+			assert.equal([...built.linked.layout.strings.values()].includes('unselected source only'), false);
 			const paths = built.linked.symbols.metadata.debugRanges.flatMap(range => range === null ? [] : [range.path]);
 			assert.equal(paths.includes('entry'), kind === 'integration');
 			assert.equal(paths.includes(UNIT_TEST_ENTRY_MODULE_PATH), kind === 'unit');

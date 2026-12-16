@@ -59,10 +59,10 @@ return producer
 		domain: 'cart',
 		biosImports: system.linked.biosImports,
 	});
-	assert.ok(system.linked.layout.constants.includes(traceSinkFieldName('boot')));
-	assert.ok(!system.linked.layout.constants.includes(traceSinkFieldName('compile')));
-	assert.ok(cart.linked.layout.constants.includes(traceSinkFieldName('compile')));
-	assert.ok(!cart.linked.layout.constants.includes(traceSinkFieldName('boot')));
+	assert.ok([...system.linked.layout.strings.values()].includes(traceSinkFieldName('boot')));
+	assert.ok(![...system.linked.layout.strings.values()].includes(traceSinkFieldName('compile')));
+	assert.ok([...cart.linked.layout.strings.values()].includes(traceSinkFieldName('compile')));
+	assert.ok(![...cart.linked.layout.strings.values()].includes(traceSinkFieldName('boot')));
 	const { cpu } = createTestBlua32PairCpu({
 		systemRomBytes: writeTestBlua32Rom(system.linked),
 		cartRomBytes: writeTestBlua32Rom(cart.linked),

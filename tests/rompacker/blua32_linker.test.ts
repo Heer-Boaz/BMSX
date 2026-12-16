@@ -7,6 +7,8 @@ import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../too
 import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
+import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
+import { BLUA32_PROTO_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import type {
 	ProgramConstant,
 	ProgramMetadata,
@@ -27,7 +29,7 @@ import {
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
-import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';
+import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, machineString } from '../../machine/ts/spec/blua32/machine_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { LuaBinaryOperator } from '../../toolchain/ts/lua/syntax/ast';
@@ -42,6 +44,9 @@ function buildCode(words: readonly number[]): Uint8Array {
 	return code;
 }
 
+// Every function body below starts with its prototype header word.
+const FUNC = instructionAD(Bc.FUNCF, 2, 0);
+
 function makeProto(firstWord: number, wordCount: number): Proto {
 	return {
 		entryPC: firstWord * INSTRUCTION_BYTES,
@@ -50,7 +55,8 @@ function makeProto(firstWord: number, wordCount: number): Proto {
 		isVararg: false,
 		maxStack: 2,
 		upvalueDescs: [],
-		constants: [],
+		kgc: [],
+		kn: [],
 		programEntry: true,
 	};
 }
@@ -106,7 +112,7 @@ function makeSystemObject(
 ): { object: ProgramSystemObjectImage; metadata: ProgramMetadata } {
 	const code = buildCode(words);
 	const proto = makeProto(0, words.length);
-	proto.constants = constPool.map((_, constIndex) => ({ kind: 'value', constIndex }));
+	constPool.forEach((constant, constIndex) => (typeof constant === 'string' ? proto.kgc : proto.kn).push({ kind: 'value', constIndex }));
 	// A system image declares the boot primitive slots reset fills.
 	const bootNames = LUA_BOOT_PRIMITIVES.map(primitive => primitive.name);
 	const metadata = makeMetadata(['entry'], words.length, [], bootNames);
@@ -155,6 +161,11 @@ function makeCartObject(
 	};
 }
 
+/** Word `index` of function `functionIndex`'s bytecode, the header word included. */
+function linkedWord(image: Blua32ImageLayout, functionIndex: number, index: number): number {
+	return readInstructionWord(image.textBytes, (image.functions[functionIndex].address - image.header.textAddress) / INSTRUCTION_BYTES + index);
+}
+
 function setFunctionIds(
 	object: ProgramObjectImage,
 	metadata: ProgramMetadata,
@@ -173,7 +184,8 @@ function setFunctionIds(
 
 test('BLua32 linker emits one self-describing physical image', () => {
 	const { object, metadata } = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
+		FUNC,
+		instructionAD(Bc.RET0, 0, 1),
 	], ['literal', integerConstant(3)]);
 	object.sections.rodata.moduleProtos.push({ path: 'rooms/castle', protoIndex: 0 });
 	object.sections.rodata.bytes = new Uint8Array([1, 2, 3, 4]);
@@ -184,12 +196,11 @@ test('BLua32 linker emits one self-describing physical image', () => {
 
 	assert.equal(image.address, loadAddress);
 	assert.equal(image.header.imageByteCount, linked.bytes.byteLength);
-	assert.equal(image.functions[0].address, image.header.functionTableAddress);
-	assert.equal(image.functions[0].codeAddress, image.header.textAddress);
 	assert.deepEqual(Array.from(image.rodataBytes), [1, 2, 3, 4]);
 	assert.deepEqual(Array.from(image.dataLoadBytes), [5, 6, 7, 8]);
-	assert.deepEqual(Array.from(image.textBytes), Array.from(object.sections.text.code));
-	assert.deepEqual(image.constants, ['literal', integerConstant(3)]);
+	assert.deepEqual([linkedWord(image, 0, 0), linkedWord(image, 0, 1)], [FUNC, instructionAD(Bc.RET0, 0, 1)]);
+	assert.equal(image.strings.get(image.functions[0].kgc[0]), 'literal');
+	assert.deepEqual(image.functions[0].kn, [integerConstant(3)]);
 	assert.deepEqual(linked.symbols.moduleFunctions, [{
 		path: 'rooms/castle',
 		address: image.functions[0].address,
@@ -199,10 +210,11 @@ test('BLua32 linker emits one self-describing physical image', () => {
 
 test('BLua32 linker structurally interns word-aligned inline call-site chains', () => {
 	const { object, metadata } = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.LOADNIL, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
+		FUNC,
+		instructionAD(Bc.KSHORT, 0, 0),
+		instructionAD(Bc.KSHORT, 0, 0),
+		instructionAD(Bc.KNIL, 0, 1),
+		instructionAD(Bc.RET0, 0, 1),
 	]);
 	const callRange: SourceRange = {
 		path: 'entry.lua',
@@ -210,6 +222,7 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 		end: { line: 3, column: 12 },
 	};
 	metadata.debugInlineCallSites = [
+		[],
 		[{ calleeFunctionId: 'entry/inline', callRange }],
 		[{
 			calleeFunctionId: 'entry/inline',
@@ -228,10 +241,11 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 		metadata,
 		LINK_TARGET_RAM_BYTES);
 
-	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChainIds, [1, 1, 0, 0]);
+	const firstWord = (linked.layout.functions[0].address - linked.layout.header.textAddress) / INSTRUCTION_BYTES;
+	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChainIds.slice(firstWord, firstWord + 5), [0, 1, 1, 0, 0]);
 	assert.equal(linked.symbols.metadata.debugInlineCallSiteChains.length, 2);
 	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChains[0], []);
-	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChains[1], metadata.debugInlineCallSites[0]);
+	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChains[1], metadata.debugInlineCallSites[1]);
 });
 
 test('compiler vectors become distinct physical BLua32 function addresses', () => {
@@ -245,9 +259,8 @@ test('compiler vectors become distinct physical BLua32 function addresses', () =
 	const addresses = linked.symbols.functionAddresses;
 	const irq = linked.layout.functions[object.vectors.irqProtoIndex];
 	const irqOps: number[] = [];
-	const firstWord = (irq.codeAddress - linked.layout.header.textAddress) / INSTRUCTION_BYTES;
 	for (let index = 0; index < irq.codeByteCount / INSTRUCTION_BYTES; index += 1) {
-		irqOps.push(instructionOp(readInstructionWord(linked.layout.textBytes, firstWord + index)));
+		irqOps.push(instructionOp(linkedWord(linked.layout, object.vectors.irqProtoIndex, index)));
 	}
 
 	assert.notEqual(object.vectors.irqProtoIndex, object.vectors.sectionInitProtoIndex);
@@ -311,29 +324,29 @@ test('compiler isolates firmware vector slots from cartridge vector slots', () =
 
 test('BLua32 linker resolves ROM function constants of the system and of a cart', () => {
 	const system = makeSystemObject([
-		instructionAD(Bc.LOADK, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
+		FUNC,
+		instructionAD(Bc.KNUM, 0, 0),
+		instructionAD(Bc.RET0, 0, 1),
+		FUNC,
+		instructionAD(Bc.RET0, 0, 1),
 	]);
 	system.object.sections.text.protos = [
-		makeProto(0, 2),
-		makeProto(2, 1),
+		makeProto(0, 3),
+		makeProto(3, 2),
 	];
-	system.object.sections.text.protos[0].constants = [{ kind: 'rom_function', protoId: 'system/export' }];
+	system.object.sections.text.protos[0].kn = [{ kind: 'rom_function', protoId: 'system/export' }];
 	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export']);
 	const linkedSystem = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES);
 	const exportAddress = linkedSystem.symbols.functionAddresses[1];
 	assert.equal(linkedSystem.symbols.metadata.functionIds[1], 'system/export');
-	assert.deepEqual(
-		linkedSystem.layout.constants[linkedSystem.layout.functions[0].constantBase + instructionD(readInstructionWord(linkedSystem.layout.textBytes, 0))],
-		{ kind: 'rom_function', address: exportAddress },
-	);
+	assert.deepEqual(linkedSystem.layout.functions[0].kn, [{ kind: 'rom_function', address: exportAddress }]);
 
 	const cart = makeCartObject([
-		instructionAD(Bc.LOADK, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
+		FUNC,
+		instructionAD(Bc.KNUM, 0, 0),
+		instructionAD(Bc.RET0, 0, 1),
 	]);
-	cart.object.sections.text.protos[0].constants = [{ kind: 'system_function', address: exportAddress }];
+	cart.object.sections.text.protos[0].kn = [{ kind: 'system_function', address: exportAddress }];
 	const linkedCart = linkCartBlua32Image(
 		linkedSystem.biosImports,
 		cart.object,
@@ -341,31 +354,29 @@ test('BLua32 linker resolves ROM function constants of the system and of a cart'
 		CART_ROM_BASE + 0x100,
 		LINK_TARGET_RAM_BYTES,
 	);
-	assert.deepEqual(
-		linkedCart.layout.constants[linkedCart.layout.functions[0].constantBase + instructionD(readInstructionWord(linkedCart.layout.textBytes, 0))],
-		{ kind: 'rom_function', address: exportAddress },
-	);
+	assert.deepEqual(linkedCart.layout.functions[0].kn, [{ kind: 'rom_function', address: exportAddress }]);
 });
 
 test('cartridge global operands follow the BIOS slots and append the cart names', () => {
-	const system = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
+	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)]);
 	system.object.link.symbols = runtimeSymbols(['system'], ['system_private'], ['system_boot']);
-	system.metadata = makeMetadata(['system'], 1, ['system_private'], ['system_boot']);
+	system.metadata = makeMetadata(['system'], 2, ['system_private'], ['system_boot']);
 	const linkedSystem = linkSystemBlua32Image(
 		system.object,
 		system.metadata,
 		LINK_TARGET_RAM_BYTES);
 
 	const cart = makeCartObject([
+		FUNC,
 		instructionAD(Bc.GETGL, 0, 0),
 		instructionAD(Bc.GETGL, 1, 1),
-		instructionAD(Bc.RET, 0, 1),
+		instructionAD(Bc.RET0, 0, 1),
 	], [], [
-		{ wordIndex: 0, kind: 'gl', objectSlot: 0 },
-		{ wordIndex: 1, kind: 'gl', objectSlot: 1 },
+		{ wordIndex: 1, kind: 'gl', objectSlot: 0 },
+		{ wordIndex: 2, kind: 'gl', objectSlot: 1 },
 	]);
 	cart.object.link.symbols = runtimeSymbols(['cart'], ['cart_only', 'system_private'], ['cart_boot']);
-	cart.metadata = makeMetadata(['cart'], 3, ['cart_only', 'system_private'], ['cart_boot']);
+	cart.metadata = makeMetadata(['cart'], 4, ['cart_only', 'system_private'], ['cart_boot']);
 	const linkedCart = linkCartBlua32Image(
 		linkedSystem.biosImports,
 		cart.object,
@@ -377,12 +388,12 @@ test('cartridge global operands follow the BIOS slots and append the cart names'
 	assert.deepEqual(linkedCart.layout.globalNames, ['system_private', 'cart_only']);
 	assert.equal(linkedCart.layout.header.globalNameCount, 1, 'the cart lists only the name it appends');
 	assert.deepEqual(linkedCart.layout.systemGlobalNames, ['system_boot', 'cart_boot']);
-	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 0)), 1);
-	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 1)), 0, 'a BIOS name keeps its slot');
+	assert.equal(instructionD(linkedWord(linkedCart.layout, 0, 1)), 1);
+	assert.equal(instructionD(linkedWord(linkedCart.layout, 0, 2)), 0, 'a BIOS name keeps its slot');
 });
 
 test('system and cartridge storage relocations resolve against physical ROM and RAM sections', () => {
-	const system = makeSystemObject([instructionAD(Bc.RET, 0, 1)], [0, 0, 0].map(integerConstant));
+	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)], [0, 0, 0].map(integerConstant));
 	system.object.sections.rodata.bytes = new Uint8Array([0x11, 0x12, 0x13, 0x14]);
 	system.object.sections.rodata.symbols = [{ name: 'system_lookup', offset: 0, byteCount: 4, alignment: 4 }];
 	system.object.sections.data = {
@@ -403,7 +414,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 		system.metadata,
 		LINK_TARGET_RAM_BYTES);
 
-	const cart = makeCartObject([instructionAD(Bc.RET, 0, 1)], [0, 0, 0].map(integerConstant));
+	const cart = makeCartObject([FUNC, instructionAD(Bc.RET0, 0, 1)], [0, 0, 0].map(integerConstant));
 	cart.object.sections.rodata.bytes = new Uint8Array([0x21, 0x22, 0x23, 0x24]);
 	cart.object.sections.rodata.symbols = [{ name: 'cart_lookup', offset: 0, byteCount: 4, alignment: 4 }];
 	cart.object.sections.data = {
@@ -427,12 +438,12 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 		LINK_TARGET_RAM_BYTES,
 	);
 
-	assert.deepEqual(linkedSystem.layout.constants, [
+	assert.deepEqual(linkedSystem.layout.functions[0].kn, [
 		linkedSystem.layout.header.rodataAddress,
 		linkedSystem.layout.header.dataLoadAddress,
 		RAM_BASE + 4,
 	].map(integerConstant));
-	assert.deepEqual(linkedCart.layout.constants, [
+	assert.deepEqual(linkedCart.layout.functions[0].kn, [
 		linkedCart.layout.header.rodataAddress,
 		linkedCart.layout.header.dataLoadAddress,
 		RAM_BASE + 16,
@@ -446,7 +457,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 });
 
 test('static relocations select section symbol indices even when display labels are equal', () => {
-	const system = makeSystemObject([instructionAD(Bc.RET, 0, 1)], new Array(8).fill(integerConstant(0)));
+	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)], new Array(8).fill(integerConstant(0)));
 	const symbols = [
 		{ name: 'same_label', offset: 0, byteCount: 8, alignment: 4 },
 		{ name: 'same_label', offset: 8, byteCount: 8, alignment: 4 },
@@ -467,7 +478,7 @@ test('static relocations select section symbol indices even when display labels 
 	];
 	const linked = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES);
 	const { dataAddress, dataLoadAddress, bssAddress, rodataAddress } = linked.layout.header;
-	assert.deepEqual(linked.layout.constants, [
+	assert.deepEqual(linked.layout.functions[0].kn, [
 		dataAddress + 4, dataAddress + 12,
 		dataLoadAddress + 4, dataLoadAddress + 12,
 		bssAddress + 4, bssAddress + 12,
@@ -477,18 +488,21 @@ test('static relocations select section symbol indices even when display labels 
 
 test('late link values update every use without overwriting an unrelated function constant', () => {
 	const system = makeSystemObject([
-		instructionAD(Bc.LOADK, 0, 0),
-		instructionAD(Bc.LOADK, 1, 1),
-		instructionAD(Bc.CLOSURE, 2, 2),
+		instructionAD(Bc.FUNCF, 3, 0),
+		instructionAD(Bc.KNUM, 0, 0),
+		instructionAD(Bc.KNUM, 1, 1),
+		instructionAD(Bc.FNEW, 2, 0),
 		instructionAD(Bc.RET, 0, 4),
-		instructionAD(Bc.LOADK, 0, 0),
-		instructionAD(Bc.RET, 0, 2),
+		FUNC,
+		instructionAD(Bc.KNUM, 0, 0),
+		instructionAD(Bc.RET1, 0, 2),
 	], [integerConstant(0), integerConstant(73)]);
-	const root = makeProto(0, 4), child = makeProto(4, 2);
+	const root = makeProto(0, 5), child = makeProto(5, 3);
 	root.maxStack = 3;
 	// The entry also returns the second function's closure for a host call.
-	root.constants = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }, { kind: 'proto', protoIndex: 1 }];
-	child.constants = [{ kind: 'value', constIndex: 0 }];
+	root.kn = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }];
+	root.kgc = [{ kind: 'proto', protoIndex: 1 }];
+	child.kn = [{ kind: 'value', constIndex: 0 }];
 	system.object.sections.text.protos = [root, child];
 	setFunctionIds(system.object, system.metadata, ['entry', 'second']);
 	system.object.link.constValueRelocs = [{
@@ -506,7 +520,9 @@ test('late link values update every use without overwriting an unrelated functio
 		system.object,
 		system.metadata,
 		LINK_TARGET_RAM_BYTES);
-	assert.deepEqual(linked.layout.constants, [73, 1539, linked.symbols.functionAddresses[1], 1539].map(integerConstant));
+	assert.deepEqual(linked.layout.functions[0].kn, [73, 1539].map(integerConstant));
+	assert.deepEqual(linked.layout.functions[0].kgc, [linked.symbols.functionAddresses[1] - BLUA32_PROTO_SIZE]);
+	assert.deepEqual(linked.layout.functions[1].kn, [integerConstant(1539)]);
 	applyBlua32LinkValues(
 		linked,
 		'assets',
@@ -524,17 +540,18 @@ test('late link values update every use without overwriting an unrelated functio
 test('BLua32 linker preserves string literals that resemble obsolete relocation markers', () => {
 	const literal = 'exportproto:system__boot';
 	const linkedSource = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
+		FUNC,
+		instructionAD(Bc.RET0, 0, 1),
 	], [literal]);
 	const linked = linkSystemBlua32Image(
 		linkedSource.object,
 		linkedSource.metadata,
 		LINK_TARGET_RAM_BYTES);
-	assert.deepEqual(linked.layout.constants, [literal]);
+	assert.equal(linked.layout.strings.get(linked.layout.functions[0].kgc[0]), literal);
 });
 
 test('BLua32 linker rejects static storage beyond the declared target RAM region', () => {
-	const source = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
+	const source = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)]);
 	source.object.sections.bss.byteCount = LINK_TARGET_RAM_BYTES + 4;
 	assert.throws(
 		() => linkSystemBlua32Image(
@@ -552,7 +569,6 @@ test('the system link writes the machine strings at their spec places, and equal
 	const records = new Map<string, number>();
 	for (const [address, value] of linked.layout.strings) records.set(value, address);
 	for (let name = 0; name < MachineString.Count; ++name) assert.equal(records.get(MACHINE_STRING_TEXTS[name]), machineString(name));
-	assert.equal(linked.layout.header.functionTableAddress, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
 	assert.equal(cpu.run(4096), RunResult.Halted);
 	const [literal, built, other] = materializeCpuCompletionValues(cpu);
