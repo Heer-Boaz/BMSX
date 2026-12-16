@@ -88,7 +88,6 @@ local clips<const> = {
 	turning_windup = strip(kit.turning_volley, timing.turning_windup, 8),
 	twisting_windup = strip(kit.twisting_volley, timing.twisting_windup, 4),
 	chip = flight(art.chip, 0, 28, 0, false, apply.chip),
-	chip_landing = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(7) },
 	header = flight(art.header, 0, 36, 0x80),
 	falling = flight(art.falling, 0xc0, 0, 0x80),
 	overhead = flight(art.overhead, 0x40, 16, 0x100),

@@ -81,7 +81,7 @@ local pass<const> = function(self, match, x, y, stick, before)
 			return
 		end
 	end
-	kick.pass(match, self, x, y, stick == 15 and 32 or 35, stick == 15 and 0x800 or 0x1500)
+	kick.field_pass(match, self, x, y)
 	self.state_machines:dispatch('pass_follow')
 end
 
@@ -155,14 +155,13 @@ local register<const> = function()
 							local dx<const>, dy<const> = geo.vector(self.target, 16)
 							self.air_dx, self.air_dy = dx // 65536, dy // 65536
 						end,
-						timelines = { kick_pose = { def = clips.chip, on_finished = '/kick/chip_landing' } },
-					},
-					chip_landing = {
-						entering_state = function(self)
-							self.draw_z = 0
+						timelines = { kick_pose = { def = clips.chip, on_finished = function()
+							-- CB00 → A870: both sounds and the next field turn
+							-- occur on landing, with no recovery strip.
 							sound.play(cues.body_lands)
-						end,
-						timelines = { kick_pose = { def = clips.chip_landing, on_finished = '/ready' } },
+							sound.play(cues.fine_play)
+							return '/ready'
+						end } },
 					},
 					heel_windup = {
 						entering_state = function(self)
@@ -181,12 +180,7 @@ local register<const> = function()
 							local match<const> = self.scene.members.match
 							if match.owner == self then
 								local facing<const> = self.facing
-								local speed, reach = self.pass_speed, self.pass_reach
-								if self.control then
-									local neutral<const> = self.command & 15 == 15
-									speed, reach = neutral and 32 or 35, neutral and 0x800 or 0x1500
-								end
-								kick.pass(match, self, self.x, self.y, speed, reach)
+								kick.field_pass(match, self, self.x, self.y)
 								self.facing = facing
 							end
 							sound.play(cues.super_tech)

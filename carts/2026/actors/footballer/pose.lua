@@ -80,7 +80,7 @@ local chip<const> = function(self, pose, clip, evaluation)
 	ball.y = (self.y << 16) | (ball.y & 65535)
 	ball.z = (self.draw_z << 16) | (ball.z & 65535)
 	if pose.kick then
-		kick.pass(match, self, self.x, self.y, 20, 0xa00)
+		kick.field_pass(match, self, self.x, self.y, true)
 		ball.contact_delay = 32 -- A8AC
 	end
 end

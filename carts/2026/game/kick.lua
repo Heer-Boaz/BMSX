@@ -77,6 +77,20 @@ local pass<const> = function(match,kicker,x,y,speed,reach)
 	pass_to(match,kicker,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(match,kicker) end
 end
+-- A91E samples the stick at contact, including the third frame of
+-- a chip (A8A8). D3F8 instead forces a directed pass for a paid order.
+local field_pass<const> = function(match,kicker,x,y,chip)
+	if kicker.control and kicker.command&15==15 then
+		pass(match,kicker,x,y,32,0x800)
+	elseif chip then
+		pass(match,kicker,x,y,20,0xa00)
+	elseif kicker.control then
+		pass(match,kicker,x,y,35,0x1500)
+	else
+		pass(match,kicker,x,y,kicker.pass_speed,kicker.pass_reach)
+	end
+end
+
 -- A6D8: plant the ball on the proposed step, without moving the player.
 local backheel<const> = function(match, kicker, x, y)
 	local ball<const> = match.ball
@@ -85,4 +99,4 @@ local backheel<const> = function(match, kicker, x, y)
 	kicker.state_machines:dispatch('backheel')
 end
 
-return {backheel=backheel,aim=aim,launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}
+return {backheel=backheel,aim=aim,launch=launch,shoot=shoot,pass=pass,field_pass=field_pass,pass_to=pass_to}

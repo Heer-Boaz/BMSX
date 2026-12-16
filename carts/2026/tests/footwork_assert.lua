@@ -87,6 +87,35 @@ local evade_slide<const> = function(direction, lift)
 	assert(captains[pad.portrait] == assets.image_captain_0_idle_addr)
 end
 
+-- A8A8: the boot reaches the ball two turns after the pass button.
+-- Releasing the stick on that turn still selects the shorter pass.
+local chip<const> = function(neutral_tick)
+	local match<const> = run_up(8, 2655)
+	local ball<const>, passer<const> = match.ball, match.owner
+	advance(match, 2 | 32)
+	advance(match, neutral_tick > 2657 and 2 or 0)
+	assert(passer.has_ball)
+	advance(match, neutral_tick > 2658 and 2 or 0)
+	assert(not passer.has_ball and ball.heading == 192)
+	if neutral_tick <= 2658 then
+		assert(ball.speed == 32 and ball.vz == 1597440)
+	else
+		assert(ball.speed == 20 and ball.vz == 3301376)
+	end
+	for tick = 2659, 2676 do
+		advance(match, tick < neutral_tick and 2 or 0)
+		if tick == 2664 then
+			assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_skill_0_addr)
+		elseif tick == 2675 then
+			assert(aem.current('sfx', assets.audio_cue_25))
+			assert(aem.current('sfx', assets.audio_cue_07))
+			assert(passer.y == (neutral_tick > tick and 0xd1c or 0xd38))
+		end
+	end
+	assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_idle_addr)
+	assert(ball.kicks == 1 and ball.z >> 16 == (neutral_tick <= 2658 and 185 or 679))
+end
+
 return { kind = 'unit', phase_cycles = {
 	jump_slide = 90000000, running_lift = 90000000, standing_lift = 90000000,
 	keep_ups = 90000000, third_touch = 90000000, opening_volley = 90000000,
@@ -122,18 +151,10 @@ return { kind = 'unit', phase_cycles = {
 		advance(match, 0)
 		assert(not match.owner.has_ball and ball.speed == 32 and ball.heading == 128)
 	end,
-	chip_over_marker = function()
-		local match<const> = run_up(8, 2655)
-		local ball<const> = match.ball
-		for tick = 2656, 2657 do advance(match, 2 | 32) end
-		assert(match.owner.has_ball)
-		advance(match, 2 | 32)
-		assert(not match.owner.has_ball and ball.speed == 20 and ball.heading == 192)
-		for tick = 2659, 2664 do advance(match, tick == 2659 and (2 | 32) or 2) end
-		assert(captains[match.cup.pads[0].portrait] == assets.image_captain_0_skill_0_addr)
-		assert(ball.kicks == 1 and not match.owner.has_ball and ball.z >> 16 > 300,
-			'the pass must clear the defender rather than being taken at his feet')
-	end,
+	chip_over_marker = function() chip(2680) end,
+	chip_release_early = function() chip(2657) end,
+	chip_release_at_contact = function() chip(2658) end,
+	chip_release_late = function() chip(2659) end,
 	keep_ups = function()
 		local match<const> = run_up(8, 2621)
 		local ball<const> = match.ball
