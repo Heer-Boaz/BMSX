@@ -6,16 +6,24 @@ local orders<const> = require('game/orders')
 local actions<const> = require('rules/special_menu')
 local special<const> = 1<<16
 
-local choose<const> = function(row,credits)
+local board<const> = function(credits,versus)
 	local season<const> = cup.new(0x13,0,0)
 	season.special_menu=true
+	if versus then season.pads[1].side=1 end
 	local match<const> = field(season,6,1,3,0)
 	local pad<const> = season.pads[0]
 	match.credits=credits
 	for i=1,credits do match:advance(128);match:advance(0) end
-	match:advance(special)
+	for i=1,130 do
+		if match.stations[0]:has_tag('choosing_order') then break end
+		match:advance(0)
+	end
 	assert(match.stations[0]:has_tag('choosing_order'))
-	match:advance(0)
+	return match,pad
+end
+
+local choose<const> = function(row,credits)
+	local match<const>,pad<const> = board(credits,false)
 	for i=0,row do match:advance(2);match:advance(0) end
 	match:advance(special)
 	assert(not match.stations[0]:has_tag('choosing_order'))
@@ -53,12 +61,12 @@ local guard_contact<const> = function(distance)
 	for i=12,21 do match.players[i].x=0x1400 end
 	opponent.x,opponent.y,opponent.facing=-546,3391,16
 	guard.mark,guard.mark_dist=opponent,95000
-	orders.poll(match,0,0)
+	orders.poll(match,0,0,0)
 	leader.x,leader.target=39,128
 	guard:update(match,0)
 	local start<const> = guard.x
 	opponent.x,opponent.y=start-distance,guard.y
-	orders.poll(match,0,0)
+	orders.poll(match,0,0,0)
 	leader.x=14
 	guard:update(match,1)
 	if distance==100 then
@@ -96,6 +104,45 @@ local burst<const> = function(exhaust)
 end
 
 return {kind='unit',tests={
+	join_during_choice=function()
+		local match<const> = board(0,false)
+		match:advance(0x4000)
+		match:advance(0x8000)
+		match:advance(0x1000)
+		match:advance(0)
+		match:advance(0x1000)
+		for i=1,30 do match:advance(0) end
+		assert(match.cup.pads[1].actor and match.credits==0)
+		assert(match.stations[0]:has_tag('choosing_order') and not match.stations[1]:has_tag('choosing_order'))
+		match:advance(special)
+		for i=1,130 do match:advance(0) end
+		assert(match:has_tag('live_play') and match.cup.pads[1].actor)
+		match.scene:dispose()
+	end,
+	independent_orders=function()
+		local match<const>,pad<const> = board(0,true)
+		match:advance(2 | 0x100)
+		match:advance(special)
+		assert(pad.order==actions.dash and match.stations[1]:has_tag('choosing_order'))
+		match:advance(special<<1)
+		assert(pad.order==actions.dash and match.cup.pads[1].order==actions.guard)
+		match.scene:dispose()
+	end,
+	shared_countdown=function()
+		local match<const>,pad<const> = board(0,true)
+		local other<const> = match.stations[1]
+		assert(other:has_tag('choosing_order'))
+		-- 2DCA8: down, both, release up while still holding down.
+		for _,keys in ipairs({2,3,2,0,special}) do match:advance(keys) end
+		assert(pad.order==actions.overrun and other:has_tag('choosing_order'))
+		for i=6,1200 do match:advance(0) end
+		assert(other:has_tag('choosing_order') and not match:has_tag('live_play'))
+		match:advance(0)
+		assert(not other:has_tag('choosing_order') and not match.cup.pads[1].order)
+		for i=1,130 do match:advance(0) end
+		assert(match:has_tag('live_play') and pad.order==actions.overrun)
+		match.scene:dispose()
+	end,
 	neutral_burst=function() burst(false) end,
 	exhausted_burst=function() burst(true) end,
 	super_shoot=function() shoot(actions.super,1) end,

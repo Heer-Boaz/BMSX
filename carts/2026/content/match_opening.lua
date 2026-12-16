@@ -22,6 +22,8 @@ return {
 		tracks = {
 			{ kind = 'event', keys = {
 				{ frame = round_sign, event = 'opening_crowd', direction = 'forward' },
+				-- 3C00: finish the lineup before offering orders, not the kickoff sign.
+				{ frame = kickoff_sign - 1, event = 'opening_orders', direction = 'forward' },
 				{ frame = kickoff_sign + voice_delay, event = 'kickoff_voice', direction = 'forward' },
 				-- 9c4: the official starts his own whistle motion.
 				{ frame = kickoff_sign + 79, event = 'signal_kickoff', direction = 'forward' },

@@ -318,7 +318,7 @@ end
 
 function fixture.advance(match,keys)
 	match.highlight=0
-	local pressed<const> = switches.sample(match,keys)
+	local pressed<const>,changed<const> = switches.sample(match,keys)
 	if match:has_tag('replay') then
 		local pad<const> = match.score.scorer_pad
 		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then
@@ -330,9 +330,14 @@ function fixture.advance(match,keys)
 		return true
 	end
 	if not match.result then
-		if orders.poll(match,keys,pressed) then return true end
+		local selecting<const> = orders.poll(match,keys,pressed,changed)
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
+		-- 2DEEE: the restart waits, but the cabinet clock and late joins continue.
+		if selecting then
+			match.field_clock=(match.field_clock+1)&65535
+			return true
+		end
 	end
 	local redraw<const> = advance_play(match,keys,pressed)
 	-- Task 40 (775A) samples the field after the players and ball.

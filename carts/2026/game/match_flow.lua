@@ -78,6 +78,16 @@ local register<const> = function()
 				},
 				listen = {
 					opening_crowd = stands.opening,
+					-- 2DEBC: each paid seat with units gets its own choice.
+					opening_orders = function(match)
+						if not match.cup.special_menu then return end
+						for port=0,1 do
+							local pad<const> = match.cup.pads[port]
+							if pad.actor and pad.points>0 then
+								match.stations[port].state_machines:dispatch('order')
+							end
+						end
+					end,
 				},
 				update = function(match) match.timelines:advance('opening') end,
 			},

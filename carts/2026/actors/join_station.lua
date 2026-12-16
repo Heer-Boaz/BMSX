@@ -46,15 +46,16 @@ end
 local select_order<const> = function(self)
 	local match<const> = self.scene.members.match
 	local pad<const> = self.pad
-	if not match.order_window or match.order_time==0 then return '/idle' end
-	if pad.special_pressed then
+	if match.order_time==0 then return '/idle' end
+	if pad.special_held then
 		if self.choice~=menu.exit then pad.order=self.choice end
 		pad.special_pressed,pad.special_held=false,false
 		self:emit('order_confirmed')
 		return '/idle'
 	end
-	if self.pressed&3~=0 then
-		local step<const> = self.pressed&3==1 and -1 or 1
+	local direction<const> = (match.keys>>pad.shift)&3
+	if direction~=0 then
+		local step<const> = direction==1 and -1 or 1
 		repeat self.choice=(self.choice+step)&7 until menu.cost[self.choice]<=pad.points
 	end
 end
@@ -67,7 +68,8 @@ local picker<const> = {
 			tags={'choosing_order'},
 			entering_state=function(self)
 				self.choice=menu.exit
-				self.scene.members.match.order_time=1200
+				-- 2D9BE / 2D64E: 21:00, then 20:59 on the first decrement.
+				self.scene.members.match.order_time=1201
 			end,
 			update=select_order,
 		},
@@ -133,16 +135,17 @@ end
 
 -- 2d4c4: a paid participant can exchange an additional credit
 -- for three units the first time, four thereafter.
-function station:order(pressed)
+function station:order(pressed,changed)
 	local match<const>,pad<const> = self.scene.members.match,self.pad
-	self.pressed=pressed
 	if pressed&start~=0 and match.credits>0 and pad.points<65535 then
 		match.credits=match.credits-1
 		pad.points=math.min(65535,pad.points+pad.buy_in)
 		pad.buy_in=4
 		self:emit('units_bought')
 	end
-	if self:has_tag('choosing_order') then self.director:update()
+	if self:has_tag('choosing_order') then
+		-- 2DCA8 samples held U/D/C on either edge, including releases.
+		if changed or match.order_time==0 then self.director:update() end
 	elseif match.order_window and not pad.order and pad.points>0 and pad.special_pressed then
 		self.state_machines:dispatch('order')
 	end

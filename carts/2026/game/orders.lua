@@ -60,13 +60,12 @@ end
 
 -- 2d8f2: the board is offered during breaks, not during open play.
 -- Both stations share one countdown. A menu holds the restart.
-local poll<const> = function(match,keys,pressed)
+local poll<const> = function(match,keys,pressed,changed)
 	local enabled<const> = match.cup.special_menu
 	local selecting=false
 	if enabled then
 		match.order_window=match.tick>=0 and not match.shootout and not match:has_tag('pitch_invasion') and
-			(match:has_tag('keeper_service') or match:has_tag('boundary_restart') or
-			match:has_tag('await_kickoff') and not match:has_tag('goal_break'))
+			(match:has_tag('keeper_service') or match:has_tag('boundary_restart'))
 		if match.order_time>0 then match.order_time=match.order_time-1 end
 	end
 	for port=0,1 do
@@ -77,7 +76,7 @@ local poll<const> = function(match,keys,pressed)
 			pad.special_held=keys&button~=0
 			if enabled then
 				local station<const> = match.stations[port]
-				station:order(pressed>>pad.shift)
+				station:order(pressed>>pad.shift,changed & (button | (3<<pad.shift)) ~= 0)
 				if station:has_tag('choosing_order') then selecting=true end
 				if pad.order then advance(match,pad,keys>>pad.shift,match:has_tag('live_play')) end
 			end

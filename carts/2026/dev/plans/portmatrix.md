@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 3C00 → 2DEA4–2DF06, 2D648, 2D9BE, 2DCA8 | SPECIAL MENU WITH: automatisch één keuze per deelnemer vóór het aftrapbord. De wedstrijd wacht, niet de kastklok of de instapbediening. Elke verandering van ↑/↓/C bemonstert de vastgehouden knoppen. | MAME World met operatorinstelling 85: twee spelers, open op 2457, zonder invoer dicht op 3658 (1201 beurten). 1P kiest versnelling op 2532, 2P begeleiding op 2572. Solo open op 2564, 2P treedt toe op 3331, dicht op 3765. Cart: shared_countdown, independent_orders, join_during_choice, points_board. |
+| 2D708–2D71E, 2D88A–2D8C0, 2DE0E | Punten met dezelfde tien sprites als de prijskolom (162F–1638); BUY-IN en UNITS wisselen elke 60 beurten. | Vergelijking World-schermen en cartopname met vijf punten, geen pixelmeting. Bestaande lokale exports hebben ook order_price_0, 5, 7, 8 en 9 nodig uit score_art.export_special_menu. |
 | D69A → D902, DCF6–DD18, DB5C–DBC0 | Bij late instap eerst alle twintig veldspelers op minstens 240 conditie brengen. Dan pas de bonus van de gekozen aanvoerder bij zijn ploeg optellen. Geen herstel van eerder verloren loopsnelheid. | MAME World, fysieke join en joincoop: herstel op frame 3331. Twee extra proeven met 300 en 0 als uitgangswaarden op 3330: 300 en 240, met lid 1 op de toetredende ploeg 540 en 480. Cart: two_ports late_join_replenishes_both_sides. |
 | 9E34–9E8E, BCBE | Zonder actiemenu slaat een nieuwe C-druk de normale afbouw van de sprint over, ook bij een neutrale stick of lege conditie. | MAME World 2660–2665: na neutrale C-druk 30 eenheden vooruit bij hervatting; met 2 resterende conditiepunten bij de eerste sprint 29 bij de tweede druk. Cart: orders neutral_burst en exhausted_burst. |
 | 30428–30594 → 9ED6, A370, A3DE | Begeleider scant vanuit zijn volgende stap. Op de flank telt de actuele afstand tot de eerder gemarkeerde tegenstander. Binnen bereik kiest de normale duelroutine met bewegende B-invoer (FFD0), geen vaste sliding. | World 2660–2662, actie en veldposities gericht ingesteld in MAME. Op 100 een greep, op 768 een zijwaartse trap (X −20), op 769 meelopen met de draaiende balbezitter (X −32, Y +6). Cart: orders guard_throw, guard_kick, guard_follow. |
@@ -76,7 +78,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Onderdeel | Wat de cart al doet | Wat ontbreekt of afwijkt |
 |---|---|---|
 | Titel, munten en selectie | Titel, start, landen, aanvoerder en tegenstander | Twee demonstraties, voorbladen, geheime invoer, sterren, verschil in logo en uitzoom bij selectie |
-| Wedstrijd | Besturing, AI, passen, duels, keeper, speciale schoten | Zie P1 voor aanvallende AI. Geen optioneel zevenkeuzemenu |
+| Wedstrijd | Besturing, AI, passen, duels, keeper, speciale schoten | Zie P1 voor aanvallende AI. Zeven acties via SPECIAL MENU WITH |
 | Spelregels | Kaarten, ingooi, corner, vrije trap, strafschop en serie | Protestpositie, hergroepering bij rood, extra effect bij hervatting, veldherstel na strafschop |
 | Doelpunten | Score, vieringen, coach, camera, hervatting | Automatische herhaling inclusief opname, selectie, bediening en kader; enkele vieringsgeluiden |
 | Stadion | Veld, doelen, publiek en zijlijn | Zes vlaggen, contact en afbreken |
@@ -537,7 +539,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 2CE64–2D3B2 | 13 | Aanwezig | Scène-opbouw, overgangen, wissels en afronding strafschoppen. | penalties, penalty_presentation en shootout. |
 | 2D4C4–2D636 | 3 | Aanwezig | Deelnemers, punten en teller van het actiemenu. | join_station en special_menu. Niet actief bij instelling 8D. |
 | 2D8F2–2DE62 | 10 | Aanwezig | Bediening, beeld en keuze per deelnemer. | join_station, game/orders en video/special_menu. |
-| 2DEA4–2E0E4 | 3 | Deels | Keuzerecords en initiële zes punten. | Betaald: twee punten. Zes punten alleen voor de uitgestelde demo. |
+| 2DEA4–2E0E4 | 3 | Deels | Automatisch actiemenu voor de aftrap. | Betaald: twee punten, zie 3C00. Zes punten alleen voor de uitgestelde demo. |
 | 2E332–2E7D2 | 13 | Aanwezig | AI, bal benaderen, speelrichting en loopdoelen. | positioning en off_ball_ai. |
 | 2E8A6–2E8EC | 4 | Aanwezig | Afstanden en teamselectie. | relations en attack_ai. |
 | 2E954 | 1 | Aanwezig | Drie alternatieven en uitwijkpass. | attack_ai; alternatieven en pass richting doel. |

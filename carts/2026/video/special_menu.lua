@@ -2,8 +2,10 @@ local rom<const> = require('bmsx/assets')
 local panel<const> = require('video/illustrations').panel
 local digits<const> = require('content/selection').credits
 local cost<const> = require('rules/special_menu').cost
-local price<const> = {rom.image_order_price_1_addr,rom.image_order_price_2_addr,
-	rom.image_order_price_3_addr,rom.image_order_price_4_addr,[6]=rom.image_order_price_6_addr}
+-- 2DE0E uses the same 162F sprite series for the balance and row prices.
+local price<const> = {[0]=rom.image_order_price_0_addr,rom.image_order_price_1_addr,rom.image_order_price_2_addr,
+	rom.image_order_price_3_addr,rom.image_order_price_4_addr,rom.image_order_price_5_addr,rom.image_order_price_6_addr,
+	rom.image_order_price_7_addr,rom.image_order_price_8_addr,rom.image_order_price_9_addr}
 local cursor<const> = {[0]=rom.image_order_cursor_0_addr,rom.image_order_cursor_1_addr}
 local seat<const> = {[0]=rom.image_order_seat_0_addr,rom.image_order_seat_1_addr}
 local header<const> = {[0]=rom.image_order_header_0_addr,rom.image_order_header_1_addr,rom.image_order_header_2_addr}
@@ -23,8 +25,8 @@ local draw<const> = function(match,batch,tick)
 	for port=0,1 do
 		local pad<const>,station<const> = match.cup.pads[port],match.stations[port]
 		if pad.actor then
-			local x<const> = port*224
 			if pad.order then
+				local x<const> = port*224
 				panel(batch,active[pad.order],x+8,208,80,16,0)
 				if pad.duration>0 then
 					local seconds<const> = pad.duration//60
@@ -32,11 +34,14 @@ local draw<const> = function(match,batch,tick)
 					panel(batch,digits[seconds%10],x+64,208,8,8,0)
 				end
 			else
+				local x<const> = port*192
+				local buy<const> = tick%120<60
 				panel(batch,seat[port],x+16,208,16,16,0)
-				panel(batch,tick&32==0 and rom.image_order_buy_addr or rom.image_order_units_addr,x+32,208,tick&32==0 and 48 or 32,16,0)
+				if buy then panel(batch,rom.image_order_buy_addr,x+32,208,48,16,0)
+				else panel(batch,rom.image_order_units_addr,x+48,208,32,16,0) end
 				local units<const> = math.min(99,pad.points)
-				if units>=10 then panel(batch,digits[units//10],x+80,216,8,8,0) end
-				panel(batch,digits[units%10],x+88,216,8,8,0)
+				if units>=10 then panel(batch,price[units//10],x+72,208,16,16,0) end
+				panel(batch,price[units%10],x+80,208,16,16,0)
 			end
 			if station:has_tag('choosing_order') then
 				local side<const> = pad.side*224
@@ -46,7 +51,7 @@ local draw<const> = function(match,batch,tick)
 					panel(batch,rom.image_order_board_addr,side,80,96,128,0)
 					for i=0,6 do panel(batch,price[cost[i]],side+72,80+16*i,16,16,0) end
 				end
-				panel(batch,timer&1==0 and cursor[port] or rom.image_order_cursor_4_addr,side,80+16*station.choice,96,16,0)
+				panel(batch,tick&1==0 and cursor[port] or rom.image_order_cursor_4_addr,side,80+16*station.choice,96,16,0)
 			end
 		end
 	end

@@ -87,7 +87,7 @@ def export_special_menu(art):
         save(f'seat_{port}',*art.rectangle(0x39bb4+port*6),art.palette(0x33356+32*0x6c))
     for i in (0,1,4):
         save(f'cursor_{i}', *art.sprite(0x162a+i))
-    for i in (1,2,3,4,6):
+    for i in range(10):
         save(f'price_{i}', *art.sprite(0x162f+i))
 
     def text(name, rows):
