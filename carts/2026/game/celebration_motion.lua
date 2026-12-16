@@ -110,10 +110,4 @@ local advance<const> = function(player,match)
 	return true
 end
 
-local home<const> = function(match,footballer)
-	local rows<const>: *u16 = match.score.side==1 and match.teams[footballer.side].formation or match.teams[footballer.side].reverse
-	local idx<const> = footballer.slot*3
-	local x<const>,y<const> = rows[idx+1],rows[idx+2]
-	return footballer.side==0 and x or -x,y
-end
-return {leg=leg,travel=travel,chase=chase,advance=advance,turn=turn,home=home,stride=stride}
+return {leg=leg,travel=travel,chase=chase,advance=advance,turn=turn,stride=stride}

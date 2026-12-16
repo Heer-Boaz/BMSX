@@ -40,7 +40,8 @@ local box<const> = function(side,score_goal,expired,red)
 			-- The booking advances the CPU's shot choice. For a conceded
 			-- penalty send the human keeper away from the flight of the ball.
 			if side==0 then keys=keys|16
-			else keys=m.ball.vx>0 and 8 or 4 end
+			elseif score_goal then keys=m.ball.vx>0 and 8 or 4
+			else keys=m.ball.vx>0 and 4 or 8 end
 			if p.resolved~=0 then verdict=p.resolved end
 		end
 		match.advance(m,keys)
@@ -76,17 +77,36 @@ local box<const> = function(side,score_goal,expired,red)
 				assert(dx*x+dy*y>0,'field player not facing centre: '..i)
 			end
 		end
+	elseif expired then
+		for turn=1,42 do match.advance(m,0) end
+		assert(not m.result,'final whistle before the keeper turns')
+	elseif side==1 then
+		-- B during the reveal: the keeper can already throw by hand.
+		for turn=1,55 do match.advance(m,turn==32 and 32 or 0) end
+		assert(m.ball.speed>0 and m.ball.vx<0,'early throw ignored during field return')
 	else
-		assert(m.stations[1].director.current_id=='idle')
+		local captain<const> = m.players[1]
+		assert(m.scroll_x==0 and captain.x==captain.home_x,'field restored at midfield')
 		match.advance(m,0x8000)
-		assert(m.credits==0 and m.stations[1].director.current_id=='member')
-		for turn=1,60 do match.advance(m,0) end
-		assert(m.whiteout==0 and m:has_tag('keeper_service') and m.owner.has_ball)
+		assert(m.credits==0)
+		for turn=2,42 do match.advance(m,0) end
+		assert(m.scroll_x < -300 and captain.x < -1000,'camera and team follow the keeper during the reveal')
+		for turn=43,60 do match.advance(m,0) end
+		assert(m.whiteout==0 and m.owner.has_ball)
+		local service_x<const> = m.scroll_x
+		for turn=1,300 do
+			match.advance(m,0)
+			if not m.ball.parked and m.ball.speed>0 then break end
+		end
+		assert(m.ball.speed>0,'keeper did not distribute the ball')
+		for turn=1,40 do match.advance(m,0) end
+		assert(m.scroll_x>service_x+40,'camera left behind after distribution')
 	end
 	if expired then
 		match.advance(m,0)
-		assert(m.result.director.current_id=='time_up')
+		assert(m.result and m.whiteout==0,'final whistle and unobscured field')
 	end
+	m.scene:dispose()
 end
 
 -- Start at 245f4 with the two actual offender records observed on World.
@@ -161,7 +181,7 @@ local free_kick_menu<const> = function(close)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={red_regroup=300000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={red_regroup=300000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
 	left_wall=function() wall_at_end_line(0,3) end,
 	right_wall=function() wall_at_end_line(1,2) end,
 	nearby_offender=function()
@@ -427,6 +447,8 @@ return {kind='unit',phase_cycles={red_regroup=300000000,left_wall=240000000,righ
 	penalty_scored=function() box(1,true) end,
 	penalty_after_expiry=function() box(1,true,true) end,
 	penalty_missed=function() box(0,false) end,
+	save_and_throw=function() box(1,false) end,
+	miss_after_expiry=function() box(0,false,true) end,
 	seen_contact=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee

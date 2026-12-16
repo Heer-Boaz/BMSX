@@ -10,6 +10,7 @@ local relations<const> = require('game/relations')
 local set<const> = require('game/set_piece_actor')
 local claim<const> = require('game/controls').claim
 local camera<const> = require('video/goal_camera')
+local field_camera<const> = require('video/camera')
 
 -- 16e4e starts task 35. The score is already credited when the field
 -- changes hands; the keepers must see the stoppage before their next slot.
@@ -117,6 +118,7 @@ local resume<const> = function(match)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end
 	if match.teams[1-score.side].outfield_count == 0 then
 		set.restart_in_hand(match,1-score.side)
+		field_camera.cut(match,match.owner.x//16,160)
 		match.flow:transition_to('/keeper_possession')
 	else
 		match.flow:transition_to('/open_play')

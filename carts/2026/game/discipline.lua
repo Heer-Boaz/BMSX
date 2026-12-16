@@ -6,6 +6,7 @@ local stands<const> = require('game/stands')
 local free<const> = require('game/free_kick')
 local camera<const> = require('video/camera')
 local relations<const> = require('game/relations')
+local formation_home<const> = require('game/formation').home
 local pk<const> = require('game/penalties')
 
 local decide<const> = function(match, restart)
@@ -62,9 +63,26 @@ local penalty<const> = function(match)
 		end
 		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
+		-- 192A8 / DC74: reload the last kickoff formation. Unlike a
+		-- scored kick the players immediately run to their service marks.
+		camera.cut(match,0,224)
 		set.restart_in_hand(match, 1-restart.side)
-		for i=1,22 do camera.publish_actor(match,match.players[i]) end
+		for i=1,22 do
+			local player<const> = match.players[i]
+			if player.sent_off then goto next_player end
+			if player~=match.owner then
+				player.x,player.y=formation_home(match,player)
+				player.z,player.draw_z=0,0
+				if player.is_goalkeeper then
+					player.fx,player.fy=player.x<<16,player.y<<16
+					player.state_machines:dispatch('kickoff')
+				end
+			end
+			camera.publish_actor(match,player)
+			::next_player::
+		end
 		match.owner:publish_pose()
+		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
 		match.flow:transition_to('/penalty_service')
 	end
 end

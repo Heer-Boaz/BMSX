@@ -1,3 +1,4 @@
+local formation<const> = require('game/formation')
 local library<const> = require('cartlib/fsm/library')
 local motion<const> = require('game/celebration_motion')
 local camera<const> = require('video/goal_camera')
@@ -47,7 +48,7 @@ local register<const> = function()
 		home = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
-				local x<const>, y<const> = motion.home(match, self)
+				local x<const>, y<const> = formation.home(match, self)
 				self.scene_step, self.scene_frac = 0, 0
 				local straight<const> = match.restart.routine.straight_return
 				motion.travel(self, x, y, 28, not straight and 0x308, true, not straight and self ~= match.owner)

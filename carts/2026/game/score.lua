@@ -8,7 +8,7 @@ end
 
 -- 1f53e/1f57e: one player, default cabinet time, USA v France.
 local new<const> = function()
-	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,side=0,own_goal=false,
+	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,own_goal=false,
 		flag=0,flag_fraction=65535,info={issue=0},powered=false,
 		zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		panels={[0]=panel('home_coach'),panel('away_coach')}}

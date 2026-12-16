@@ -61,4 +61,13 @@ local regroup<const> = function(match,footballer)
 	footballer.target=geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
 	footballer:turn_toward(footballer.target);footballer:set_ready_stance()
 end
-return {choose=choose,regroup=regroup,settle=settle}
+-- 3AF4 / DC74: the opening formation stays until side zero scores.
+-- After each goal the conceding side takes the next kickoff.
+local home<const> = function(match,footballer)
+	local team<const> = match.teams[footballer.side]
+	local rows<const>: *u16 = match.score.side==0 and team.reverse or team.formation
+	local idx<const> = footballer.slot*3
+	local x<const>,y<const> = rows[idx+1],rows[idx+2]
+	return footballer.side==0 and x or -x,y
+end
+return {home=home,choose=choose,regroup=regroup,settle=settle}

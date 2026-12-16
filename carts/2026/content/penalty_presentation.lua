@@ -192,7 +192,12 @@ return {
 	},
 	keeper_return={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(59),
-		tracks={field_reveal(30)},
+		-- 192F6 / 19200 / 1921A: field tasks resume before the fade.
+		-- Two turns to hand over, thirty turning, ten before 28CA clears.
+		tracks={
+			field_reveal(30),
+			{kind='tag',name='penalty_return',tag='defer_whistle',start={frame=0},['end']={frame=42}},
+		},
 	},
 	kickoff={
 		phase='physical', clock_source=clock.manual, frames=timeline.range(185),

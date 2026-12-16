@@ -1,5 +1,5 @@
 local views<const> = require('content/field_views')
-local formation_home<const> = require('game/celebration_motion').home
+local formation_home<const> = require('game/formation').home
 local discipline<const> = require('actors/footballer/discipline')
 local rules<const> = require('rules/restarts')
 local restart_kind<const> = require('rules/restart_kind')

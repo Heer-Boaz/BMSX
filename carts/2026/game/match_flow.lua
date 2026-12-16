@@ -60,6 +60,7 @@ end
 
 -- The flow owns the transitions. Tags describe the rules in force for
 -- the other actors, including rules shared across several stoppages.
+local service_tags<const> = {'field_turn', 'regroup', 'keeper_service', 'no_interception'}
 local register<const> = function()
 	library.register('match_flow', {
 		initial = 'field_entry',
@@ -98,7 +99,7 @@ local register<const> = function()
 			},
 			send_to_spain = coach.trip,
 			keeper_possession = {
-				tags = {'field_turn', 'regroup', 'keeper_service', 'no_interception'},
+				tags = service_tags,
 			},
 			ball_out = {
 				tags = {'field_turn', 'regroup', 'boundary_restart'},
@@ -125,14 +126,15 @@ local register<const> = function()
 				end,
 			},
 			penalty_service = {
-				tags = {'defer_whistle','penalty_scene'},
+				tags = service_tags,
+				-- Full time can interrupt the last part of the reveal.
+				exiting_state = function(match) match.whiteout=0 end,
 				timelines = {penalty_scene = {
 					def = penalty_presentation.keeper_return,
 					on_finished = '/keeper_possession',
 				}},
 				update = function(match)
 					match.timelines:advance('penalty_scene')
-					score.flags(match.score)
 				end,
 			},
 			penalty_kickoff = {
