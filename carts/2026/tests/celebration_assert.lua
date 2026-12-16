@@ -60,6 +60,14 @@ local runs<const> = {
 	{0x1049,0x1085,0x116c,0x11e8,0xf83,0x1048,0x3f4c4f12,0xd4ef2911,0xb6404485,0x10a325e0,0x514f343b,0x184d7f2d,0x5147d5ad,0x60cfd498},
 }
 
+local sprites<const> = require('video/pitch_sprites')
+local kit<const> = require('content/footballer_poses')
+local count_duet<const> = function(picture,graphic)
+	if graphic>=kit.pair_right and graphic<kit.pair_left+5 then
+		picture.poses=picture.poses+1
+	end
+end
+
 local compare<const> = function(t,f,kind,prior)
 	t:wait_until('world started',function() return tournament~=nil end,100)
 	local e<const> = runs[kind]
@@ -121,6 +129,7 @@ local compare<const> = function(t,f,kind,prior)
 	local run,pose,lens,pan,centre,homes=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 	local active,spot,display=0,0,0
 	local prop_turns,airborne,top,joined=0,0,0,0
+	local picture<const> = {}
 	local bench,staff=0x811c9dc5,0x811c9dc5
 	local whistles=0
 	m.referee:on({event='blow_whistle',handler=function() whistles=whistles+1 end})
@@ -131,10 +140,23 @@ local compare<const> = function(t,f,kind,prior)
 			if owner.prop then
 				prop_turns=prop_turns+1
 				top=math.max(top,owner.draw_z)
-			elseif owner.draw_z>0 then airborne=airborne+1 end
+			elseif owner.draw_z>0 then
+				airborne=airborne+1
+				if airborne==24 then
+					picture.poses=0
+					sprites.compose(m,picture,count_duet)
+					assert(picture.poses==2,'both players must be visible until landing')
+				end
+			end
 			local partner<const> = m.restart.partner
 			if partner and owner.x==partner.x and owner.y==partner.y and owner.draw_z==0 then
 				joined=joined+1
+				-- 24D3E: the landing pose already contains both players.
+				if joined==1 or joined==260 then
+					picture.poses=0
+					sprites.compose(m,picture,count_duet)
+					assert(picture.poses==1,'expected one combined pose, got '..picture.poses)
+				end
 			end
 		end
 		if f==france and kind==4 then
