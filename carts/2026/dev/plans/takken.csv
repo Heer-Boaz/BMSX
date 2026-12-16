@@ -1,165 +1,165 @@
 cpu,pc,route,target,status,owner,effect
-main,000004,vector,0000F4,open,,
-main,000008,vector,0022A8,open,,
-main,00000C,vector,0022CC,open,,
-main,000010,vector,0022F4,open,,
-main,000014,vector,00231C,open,,
-main,000018,vector,002340,open,,
-main,00001C,vector,002368,open,,
-main,000020,vector,002388,open,,
-main,000024,vector,0023B0,open,,
-main,000028,vector,0023D8,open,,
-main,00002C,vector,002400,open,,
-main,000064,vector,0000C2,open,,
-main,000068,vector,00052C,open,,
-main,00006C,vector,000510,open,,
-main,000070,vector,0000C0,open,,
-main,000074,vector,0000C0,open,,
-main,0000A8,vector,0000EE,open,,
-main,0000C0,rte,,open,,
-main,0000D0,jsr,0024B8,open,,
-main,0000EC,rte,,open,,
-main,0000F2,rte,,open,,
-main,00013C,counter expired,000140,open,,
-main,00013C,dbra,00013A,open,,
-main,00014E,counter expired,000152,open,,
-main,00014E,dbra,00014C,open,,
-main,000158,bne,000156,open,,
-main,000158,fallthrough,00015A,open,,
-main,000172,counter expired,000176,open,,
-main,000172,dbra,000170,open,,
-main,000186,counter expired,00018A,open,,
-main,000186,dbra,000184,open,,
-main,000190,bne,00018E,open,,
-main,000190,fallthrough,000192,open,,
-main,0001A6,counter expired,0001AA,open,,
-main,0001A6,dbra,0001A4,open,,
-main,0001B0,bne,0001AE,open,,
-main,0001B0,fallthrough,0001B2,open,,
-main,0001C6,counter expired,0001CA,open,,
-main,0001C6,dbra,0001C4,open,,
-main,0001D0,boot continuation,0001DC,open,,
-main,0001D6,jmp,000DE0,open,,
-main,0001DC,jsr,000DBC,open,,
-main,0001EE,jsr,001F86,open,,
-main,0001FA,jsr,0017A6,open,,
-main,0001FE,jsr,006118,open,,
-main,000204,jsr,00037E,open,,
-main,000208,jsr,000442,open,,
-main,00020C,jsr,0003EA,open,,
-main,000210,jsr,002C22,open,,
-main,000216,jsr,000398,open,,
-main,00021A,jsr,0003CE,open,,
-main,00021E,jsr,0027B4,open,,
-main,000224,jsr,000F2C,open,,
-main,000248,bne,0002C6,open,,
-main,000248,fallthrough,00024A,open,,
-main,00024E,jsr,0009F0,open,,
-main,00025C,bne,000274,open,,
-main,00025C,fallthrough,00025E,open,,
-main,00026A,bcs,000258,open,,
-main,00026A,fallthrough,00026C,open,,
-main,00026E,jmp,0000F4,open,,
-main,000280,jsr,0005AE,open,,
-main,00028A,bne,000306,open,,
-main,00028A,fallthrough,00028C,open,,
-main,000290,beq,0002A0,open,,
-main,000290,fallthrough,000292,open,,
-main,00029A,jsr,001898,open,,
-main,0002BE,bne,000258,open,,
-main,0002BE,fallthrough,0002C0,open,,
-main,0002C4,beq,000258,open,,
-main,0002C4,fallthrough,0002C6,open,,
-main,0002D0,jsr,001F86,open,,
-main,0002D8,jsr,002BA0,open,,
-main,0002DE,jsr,002C22,open,,
-main,0002E4,jsr,000398,open,,
-main,0002E8,jsr,000442,open,,
-main,0002EC,jsr,0003CE,open,,
-main,0002FC,jsr,0009F0,open,,
-main,000302,bra,000258,open,,
-main,000310,bsr,00035C,open,,
-main,00031E,jsr,001F86,open,,
-main,00032E,bsr,00035C,open,,
-main,000334,jsr,001898,open,,
-main,00033E,bsr,00035C,open,,
-main,000344,jsr,001898,open,,
-main,00034E,jsr,001898,open,,
-main,000358,bra,000258,open,,
-main,000362,beq,00035E,open,,
-main,000362,fallthrough,000364,open,,
-main,000368,jsr,0005AE,open,,
-main,000370,bne,00035E,open,,
-main,000370,fallthrough,000372,open,,
-main,000374,rts,,open,,
-main,000396,rts,,open,,
-main,0003AC,jsr,00331E,open,,
-main,0003C0,jsr,00331E,open,,
-main,0003C8,rts,,open,,
-main,0003CC,bra,0003E2,open,,
-main,0003E4,counter expired,0003E8,open,,
-main,0003E4,dbra,0003E2,open,,
-main,0003E8,jmp,indirect,open,,
-main,00040A,bne,00041A,open,,
-main,00040A,fallthrough,00040C,open,,
-main,000418,bra,000426,open,,
-main,000440,rts,,open,,
-main,00044A,bra,000452,open,,
-main,000464,bne,000468,open,,
-main,000464,fallthrough,000466,open,,
-main,000474,bra,0004C0,open,,
-main,0004C6,counter expired,0004CA,open,,
-main,0004C6,dbra,0004C4,open,,
-main,0004CE,jmp,indirect,open,,
-main,000516,beq,000528,open,,
-main,000516,fallthrough,000518,open,,
-main,000524,rte,,open,,
-main,000542,bcs,000588,open,,
-main,000542,fallthrough,000544,open,,
-main,00054A,bcc,000588,open,,
-main,00054A,fallthrough,00054C,open,,
-main,000556,bcs,000588,open,,
-main,000556,fallthrough,000558,open,,
-main,00055E,bcc,000588,open,,
-main,00055E,fallthrough,000560,open,,
-main,000566,jsr,000FC2,open,,
-main,00056A,jsr,003240,open,,
-main,000576,condition true,00057A,open,,
-main,000576,counter expired,00057A,open,,
-main,000576,dbne,000572,open,,
-main,00057E,jsr,000590,open,,
-main,000586,rte,,open,,
-main,00058A,jmp,0000F4,open,,
-main,000590,jsr,00061E,open,,
-main,000598,beq,0005A2,open,,
-main,000598,fallthrough,00059A,open,,
-main,00059A,jsr,0006EC,open,,
-main,0005A2,jsr,003282,open,,
-main,0005AC,rts,,open,,
-main,0005B2,jsr,00074E,open,,
-main,0005B6,jsr,00089A,open,,
-main,0005C4,bne,0005EA,open,,
-main,0005C4,fallthrough,0005C6,open,,
-main,0005DE,beq,0005E4,open,,
-main,0005DE,fallthrough,0005E0,open,,
-main,0005EA,jsr,00081E,open,,
-main,0005EE,jsr,002808,open,,
-main,0005F4,rts,,open,,
-main,000628,bne,000630,open,,
-main,000628,fallthrough,00062A,open,,
-main,00062E,bra,000634,open,,
-main,0006EA,rts,,open,,
-main,000702,counter expired,000706,open,,
-main,000702,dbra,000700,open,,
-main,000712,bra,000716,open,,
-main,000718,bcs,000714,open,,
-main,000718,fallthrough,00071A,open,,
-main,00072A,counter expired,00072E,open,,
-main,00072A,dbra,000728,open,,
-main,00073E,counter expired,000742,open,,
-main,00073E,dbra,00073C,open,,
-main,000742,rts,,open,,
-main,00074C,rts,,open,,
+main,000004,vector,0000F4,bord,F3 68020,reset naar CACR en bordinitialisatie
+main,000008,vector,0022A8,bord,F3 68020,vector voor busfout
+main,00000C,vector,0022CC,bord,F3 68020,vector voor adresfout
+main,000010,vector,0022F4,bord,F3 68020,vector voor illegale-instructie
+main,000014,vector,00231C,bord,F3 68020,vector voor nuldeling
+main,000018,vector,002340,bord,F3 68020,vector voor CHK
+main,00001C,vector,002368,bord,F3 68020,vector voor TRAPV
+main,000020,vector,002388,bord,F3 68020,vector voor privilege
+main,000024,vector,0023B0,bord,F3 68020,vector voor trace
+main,000028,vector,0023D8,bord,F3 68020,vector voor lijn-A
+main,00002C,vector,002400,bord,F3 68020,vector voor lijn-F
+main,000064,vector,0000C2,bord,F3 68020,niveau een naar melding op tekstlaag
+main,000068,vector,00052C,bord,F3 68020,niveau twee naar beeldinterrupt
+main,00006C,vector,000510,bord,F3 68020,niveau drie toetst lopende beeldinterrupt
+main,000070,vector,0000C0,bord,F3 68020,niveau vier of vijf keert direct terug
+main,000074,vector,0000C0,bord,F3 68020,niveau vier of vijf keert direct terug
+main,0000A8,vector,0000EE,bord,F3 68020,trap tien vervangt opgeslagen SR door 2700
+main,0000C0,rte,,bord,F3 68020,directe interruptretour
+main,0000D0,jsr,0024B8,bord,F3 68020,tekstmelding op 61C63A
+main,0000EC,rte,,bord,F3 68020,terug na melding
+main,0000F2,rte,,bord,F3 68020,hervat met SR 2700
+main,00013C,counter expired,000140,bord,F3 opstart,zestien woorden gereed
+main,00013C,dbra,00013A,bord,F3 opstart,wis volgend videoregister vanaf 660000
+main,00014E,counter expired,000152,bord,F3 opstart,einde 256 KiB
+main,00014E,dbra,00014C,bord,F3 opstart,wis volgend longword vanaf 600000
+main,000158,bne,000156,bord,F3 opstart,wachtlus voor volgende opstartfase
+main,000158,fallthrough,00015A,bord,F3 opstart,wachttijd verlopen
+main,000172,counter expired,000176,bord,F3 opstart,einde nulreeks
+main,000172,dbra,000170,bord,F3 opstart,wis volgend woord na 621000
+main,000186,counter expired,00018A,bord,F3 opstart,patroon gereed
+main,000186,dbra,000184,bord,F3 opstart,schrijf 040F naar volgend lijnwoord
+main,000190,bne,00018E,bord,F3 opstart,wachtlus voor volgende opstartfase
+main,000190,fallthrough,000192,bord,F3 opstart,wachttijd verlopen
+main,0001A6,counter expired,0001AA,bord,F3 opstart,einde lijngebied
+main,0001A6,dbra,0001A4,bord,F3 opstart,wis volgend woord vanaf 620000
+main,0001B0,bne,0001AE,bord,F3 opstart,wachtlus voor volgende opstartfase
+main,0001B0,fallthrough,0001B2,bord,F3 opstart,wachttijd verlopen
+main,0001C6,counter expired,0001CA,bord,F3 opstart,einde kleurgeheugen
+main,0001C6,dbra,0001C4,bord,F3 opstart,wis volgend longword vanaf 440000
+main,0001D0,boot continuation,0001DC,bord,F3 opstart,vervolg bij ROM-som na geheugentest
+main,0001D6,jmp,000DE0,bord,F3 opstart,start RAM-proef op 408000
+main,0001DC,jsr,000DBC,bord,F3 opstart,bereken ROM-som
+main,0001EE,jsr,001F86,bord,F3 opstart,wis gedeeld EN-geheugen
+main,0001FA,jsr,0017A6,bord,F3 opstart,EN-opstart na vrijgave geluidsbord
+main,0001FE,jsr,006118,bord,F3 opstart,kastinstellingen via 6118
+main,000204,jsr,00037E,bord,F3 opstart,selecteer kastschema
+main,000208,jsr,000442,bord,F3 opstart,initialiseer lijngeheugen
+main,00020C,jsr,0003EA,bord,F3 opstart,stel spriteorientatie in
+main,000210,jsr,002C22,bord,F3 opstart,reset spritelijst
+main,000216,jsr,000398,bord,F3 opstart,laad paletbanken
+main,00021A,jsr,0003CE,bord,F3 opstart,kopieer FIX-tekens
+main,00021E,jsr,0027B4,bord,F3 opstart,wis beide wachtrijposities via 27B4
+main,000224,jsr,000F2C,bord,F3 opstart,initialiseer kastinvoer
+main,000248,bne,0002C6,bord,F3 opstart,servicepad bij 148A gezet
+main,000248,fallthrough,00024A,bord,F3 opstart,normale taakstart
+main,00024E,jsr,0009F0,bord,F3 opstart,start taak nul op 398C
+main,00025C,bne,000274,bord,F3 opstart,beeldvlag ontvangen
+main,00025C,fallthrough,00025E,bord,F3 opstart,verhoog waakhondteller
+main,00026A,bcs,000258,bord,F3 opstart,onder 963D9: wacht verder
+main,00026A,fallthrough,00026C,bord,F3 opstart,reset na timeout
+main,00026E,jmp,0000F4,bord,F3 opstart,herstart na RESET
+main,000280,jsr,0005AE,bord,F3 opstart,voer beurt uit
+main,00028A,bne,000306,bord,F3 opstart,herstart geluidsbord
+main,00028A,fallthrough,00028C,bord,F3 opstart,toets verzoek 5F
+main,000290,beq,0002A0,bord,F3 opstart,geen opdracht
+main,000290,fallthrough,000292,bord,F3 opstart,wis vlag en zend 5F
+main,00029A,jsr,001898,bord,F3 opstart,opdracht 5F via EN
+main,0002BE,bne,000258,bord,F3 opstart,geen serviceflank
+main,0002BE,fallthrough,0002C0,bord,F3 opstart,toets servicevrijgave
+main,0002C4,beq,000258,bord,F3 opstart,terug naar wachten
+main,0002C4,fallthrough,0002C6,bord,F3 opstart,service starten
+main,0002D0,jsr,001F86,bord,F3 opstart,wis taakruimte voor service
+main,0002D8,jsr,002BA0,bord,F3 opstart,wis FIX-laag
+main,0002DE,jsr,002C22,bord,F3 opstart,reset spritelijst
+main,0002E4,jsr,000398,bord,F3 opstart,laad paletbanken
+main,0002E8,jsr,000442,bord,F3 opstart,initialiseer lijngeheugen
+main,0002EC,jsr,0003CE,bord,F3 opstart,kopieer FIX-tekens
+main,0002FC,jsr,0009F0,bord,F3 opstart,start servicetaak een op 4D5E
+main,000302,bra,000258,bord,F3 opstart,wacht na servicestart
+main,000310,bsr,00035C,bord,F3 opstart,zeven beurten met EN in reset
+main,00031E,jsr,001F86,bord,F3 opstart,wis 7F8 gedeelde bytes
+main,00032E,bsr,00035C,bord,F3 opstart,wacht 120 beurten tussen EN-opdrachten
+main,000334,jsr,001898,bord,F3 opstart,zend 51
+main,00033E,bsr,00035C,bord,F3 opstart,wacht 120 beurten tussen EN-opdrachten
+main,000344,jsr,001898,bord,F3 opstart,zend 52
+main,00034E,jsr,001898,bord,F3 opstart,zend nul
+main,000358,bra,000258,bord,F3 opstart,resetverzoek gewist
+main,000362,beq,00035E,bord,F3 opstart,wacht op beeldvlag
+main,000362,fallthrough,000364,bord,F3 opstart,verbruik beeldvlag
+main,000368,jsr,0005AE,bord,F3 opstart,beurt tijdens EN-reset
+main,000370,bne,00035E,bord,F3 opstart,wacht volgende beurt
+main,000370,fallthrough,000372,bord,F3 opstart,wachtteller nul
+main,000374,rts,,bord,F3 opstart,terug naar EN-reset
+main,000396,rts,,uitgesteld,F3 opstart,kastselectie via 1496 en tabel 376 vergelijken met poorten
+main,0003AC,jsr,00331E,bord,F3 beeldinterrupt,eerste paletreeks vanaf 33356
+main,0003C0,jsr,00331E,bord,F3 beeldinterrupt,tweede paletreeks vanaf 341D6
+main,0003C8,rts,,bord,F3 beeldinterrupt,kleuren geladen
+main,0003CC,bra,0003E2,bord,F3 beeldinterrupt,kopie met bestaande bron en doel
+main,0003E4,counter expired,0003E8,bord,F3 beeldinterrupt,blok gereed
+main,0003E4,dbra,0003E2,bord,F3 beeldinterrupt,volgend longword naar tekengeheugen
+main,0003E8,jmp,indirect,bord,F3 beeldinterrupt,vervolg via eerder gepopte A0
+main,00040A,bne,00041A,bord,F3 beeldinterrupt,oriëntatie A092 en FF1
+main,00040A,fallthrough,00040C,bord,F3 beeldinterrupt,oriëntatie A02E en 10
+main,000418,bra,000426,bord,F3 beeldinterrupt,naar gedeelde spriteconfiguratie
+main,000440,rts,,bord,F3 beeldinterrupt,spritelijst ingesteld
+main,00044A,bra,000452,bord,F3 beeldinterrupt,eerste lijnblok met vervolg 44C
+main,000464,bne,000468,bord,F3 beeldinterrupt,begin op offset twee
+main,000464,fallthrough,000466,bord,F3 beeldinterrupt,begin op offset 40
+main,000474,bra,0004C0,bord,F3 beeldinterrupt,vul eerste blok met vervolg 476
+main,0004C6,counter expired,0004CA,bord,F3 beeldinterrupt,224 regels gereed
+main,0004C6,dbra,0004C4,bord,F3 beeldinterrupt,volgende regel zelfde waarde
+main,0004CE,jmp,indirect,bord,F3 beeldinterrupt,vervolg via A4 na regels
+main,000516,beq,000528,bord,F3 beeldinterrupt,geen lopende IRQ: ga naar 528
+main,000516,fallthrough,000518,bord,F3 beeldinterrupt,signaleer tweede interrupt
+main,000524,rte,,bord,F3 beeldinterrupt,bevestigingsinterrupt gereed
+main,000542,bcs,000588,bord,F3 beeldinterrupt,stack onder 408000: reset
+main,000542,fallthrough,000544,bord,F3 beeldinterrupt,controleer bovengrens
+main,00054A,bcc,000588,bord,F3 beeldinterrupt,stack vanaf 417FFE: reset
+main,00054A,fallthrough,00054C,bord,F3 beeldinterrupt,lees opgeslagen PC
+main,000556,bcs,000588,onbereikbaar,F3 beeldinterrupt,unsigned PC nooit kleiner dan nul
+main,000556,fallthrough,000558,bord,F3 beeldinterrupt,toets ROM-einde
+main,00055E,bcc,000588,bord,F3 beeldinterrupt,PC vanaf 7FFFA: reset
+main,00055E,fallthrough,000560,bord,F3 beeldinterrupt,herstel A5
+main,000566,jsr,000FC2,bord,F3 beeldinterrupt,invoer via FC2
+main,00056A,jsr,003240,bord,F3 beeldinterrupt,spriteverwerking via 3240
+main,000576,condition true,00057A,bord,F3 beeldinterrupt,bevestiging ontvangen
+main,000576,counter expired,00057A,bord,F3 beeldinterrupt,wachtteller verlopen
+main,000576,dbne,000572,bord,F3 beeldinterrupt,wacht op 408119
+main,00057E,jsr,000590,bord,F3 beeldinterrupt,beeldregisters na zetten beeldvlag
+main,000586,rte,,bord,F3 beeldinterrupt,hervat onderbroken code
+main,00058A,jmp,0000F4,bord,F3 beeldinterrupt,herstart via F4
+main,000590,jsr,00061E,bord,F3 beeldinterrupt,schrijf 660000-registers
+main,000598,beq,0005A2,bord,F3 beeldinterrupt,geen extra regeldata
+main,000598,fallthrough,00059A,bord,F3 beeldinterrupt,voer lijnkopie uit
+main,00059A,jsr,0006EC,bord,F3 beeldinterrupt,kopieer drie regelblokken
+main,0005A2,jsr,003282,bord,F3 beeldinterrupt,spriteverwerking via 3282
+main,0005AC,rts,,bord,F3 beeldinterrupt,terug na watchdog
+main,0005B2,jsr,00074E,bord,F3 beeldinterrupt,poortbemonstering na tellerverhoging
+main,0005B6,jsr,00089A,bord,F3 beeldinterrupt,taken uitvoeren voor bufferwissel
+main,0005C4,bne,0005EA,bord,F3 beeldinterrupt,behoud spritebank
+main,0005C4,fallthrough,0005C6,bord,F3 beeldinterrupt,wissel bankbit
+main,0005DE,beq,0005E4,bord,F3 beeldinterrupt,doel op 608000
+main,0005DE,fallthrough,0005E0,bord,F3 beeldinterrupt,doel op 600000
+main,0005EA,jsr,00081E,bord,F3 beeldinterrupt,servicetoets via 81E
+main,0005EE,jsr,002808,bord,F3 beeldinterrupt,vergelijk wachtrijposities via 2808
+main,0005F4,rts,,bord,F3 beeldinterrupt,beurt klaar
+main,000628,bne,000630,bord,F3 beeldinterrupt,registertabel 60A
+main,000628,fallthrough,00062A,bord,F3 beeldinterrupt,registertabel 5F6
+main,00062E,bra,000634,bord,F3 beeldinterrupt,naar gedeelde registeruitvoer
+main,0006EA,rts,,bord,F3 beeldinterrupt,registeroverdracht gereed
+main,000702,counter expired,000706,bord,F3 beeldinterrupt,eerste blok klaar
+main,000702,dbra,000700,bord,F3 beeldinterrupt,volgend woord naar 624600 plus offset
+main,000712,bra,000716,bord,F3 beeldinterrupt,toets vorige eindpositie
+main,000718,bcs,000714,bord,F3 beeldinterrupt,vul oude staart met 0200
+main,000718,fallthrough,00071A,bord,F3 beeldinterrupt,start tweede blok
+main,00072A,counter expired,00072E,bord,F3 beeldinterrupt,tweede blok klaar
+main,00072A,dbra,000728,bord,F3 beeldinterrupt,volgend woord naar 628600 plus offset
+main,00073E,counter expired,000742,bord,F3 beeldinterrupt,derde blok klaar
+main,00073E,dbra,00073C,bord,F3 beeldinterrupt,volgend woord naar 62A600 plus offset
+main,000742,rts,,bord,F3 beeldinterrupt,drie blokken klaar
+main,00074C,rts,,bord,F3 beeldinterrupt,drie eindwoorden FFFF geplaatst
 main,000790,bne,000744,open,,
 main,000790,fallthrough,000792,open,,
 main,00081A,rts,,open,,
@@ -169,89 +169,89 @@ main,000826,fallthrough,000828,open,,
 main,00082E,beq,00081C,open,,
 main,00082E,fallthrough,000830,open,,
 main,000830,trap,,open,,
-main,0008A8,bpl,0008F4,open,,
-main,0008A8,fallthrough,0008AA,open,,
-main,0008AE,bcc,0008C4,open,,
-main,0008AE,fallthrough,0008B0,open,,
-main,0008B4,bne,0008F4,open,,
-main,0008B4,fallthrough,0008B8,open,,
-main,0008C2,rts,,open,,
-main,0008D6,rts,,open,,
-main,0008EC,beq,0008F4,open,,
-main,0008EC,fallthrough,0008EE,open,,
-main,0008EE,jsr,002288,open,,
-main,0008FE,bcs,0008A6,open,,
-main,0008FE,fallthrough,000900,open,,
-main,000906,rts,,open,,
-main,000918,beq,000922,open,,
-main,000918,fallthrough,00091A,open,,
-main,00091E,bne,000922,open,,
-main,00091E,fallthrough,000920,open,,
-main,00092C,bcs,000916,open,,
-main,00092C,fallthrough,00092E,open,,
-main,00093C,bpl,000940,open,,
-main,00093C,fallthrough,00093E,open,,
-main,00093E,rts,,open,,
-main,000946,bra,0008D8,open,,
-main,00095A,beq,000964,open,,
-main,00095A,fallthrough,00095C,open,,
-main,000960,bne,000964,open,,
-main,000960,fallthrough,000962,open,,
-main,00096E,bcs,000958,open,,
-main,00096E,fallthrough,000970,open,,
-main,000970,bra,00092E,open,,
-main,00097C,beq,000980,open,,
-main,00097C,fallthrough,00097E,open,,
-main,00098A,bcs,00097A,open,,
-main,00098A,fallthrough,00098C,open,,
-main,00099A,rts,,open,,
-main,0009AC,ble,0009B6,open,,
-main,0009AC,fallthrough,0009AE,open,,
-main,0009B2,bne,0009B6,open,,
-main,0009B2,fallthrough,0009B4,open,,
-main,0009C0,bcs,0009AA,open,,
-main,0009C0,fallthrough,0009C2,open,,
-main,0009C6,rts,,open,,
-main,0009D2,ble,0009D6,open,,
-main,0009D2,fallthrough,0009D4,open,,
-main,0009E0,bcs,0009D0,open,,
-main,0009E0,fallthrough,0009E2,open,,
-main,0009E4,rts,,open,,
-main,0009EA,jsr,000908,open,,
-main,0009FA,beq,000A12,open,,
-main,0009FA,fallthrough,0009FC,open,,
-main,000A06,bcs,0009F8,open,,
-main,000A06,fallthrough,000A08,open,,
-main,000A0A,jsr,00226C,open,,
-main,000A10,rts,,open,,
-main,000A3C,counter expired,000A40,open,,
-main,000A3C,dbra,000A3A,open,,
-main,000A54,rts,,open,,
-main,000A5A,jsr,000908,open,,
-main,000A6A,beq,000A12,open,,
-main,000A6A,fallthrough,000A6C,open,,
-main,000A76,bcc,000A68,open,,
-main,000A76,fallthrough,000A78,open,,
-main,000A7A,jsr,00226C,open,,
-main,000A80,rts,,open,,
-main,000A8C,bra,0008F4,open,,
-main,000AA4,bcs,000A98,open,,
-main,000AA4,fallthrough,000AA6,open,,
-main,000AB4,rts,,open,,
-main,000AF2,rts,,open,,
-main,000B0E,beq,000B3E,open,,
-main,000B0E,fallthrough,000B10,open,,
-main,000B14,bne,000B3E,open,,
-main,000B14,fallthrough,000B16,open,,
-main,000B1A,beq,000B3E,open,,
-main,000B1A,fallthrough,000B1C,open,,
-main,000B1E,beq,000B3E,open,,
-main,000B1E,fallthrough,000B20,open,,
-main,000B34,counter expired,000B38,open,,
-main,000B34,dbra,000B30,open,,
-main,000B48,bcs,000B0C,open,,
-main,000B48,fallthrough,000B4A,open,,
-main,000B50,rts,,open,,
+main,0008A8,bpl,0008F4,bord,F3 taakverdeler,niet negatief: sla slot over
+main,0008A8,fallthrough,0008AA,bord,F3 taakverdeler,actief: laad stack
+main,0008AE,bcc,0008C4,bord,F3 taakverdeler,nieuwe taak starten
+main,0008AE,fallthrough,0008B0,bord,F3 taakverdeler,FFFF: verlaag wachtteller
+main,0008B4,bne,0008F4,bord,F3 taakverdeler,wacht nog een beurt
+main,0008B4,fallthrough,0008B8,bord,F3 taakverdeler,hervat opgeslagen context
+main,0008C2,rts,,bord,F3 taakverdeler,hervat wachtende taak
+main,0008D6,rts,,bord,F3 taakverdeler,eerste instructie nieuwe taak via stack
+main,0008EC,beq,0008F4,bord,F3 taakverdeler,signatuur gelijk
+main,0008EC,fallthrough,0008EE,bord,F3 taakverdeler,roep stackdiagnose aan
+main,0008EE,jsr,002288,bord,F3 taakverdeler,beschadigd taakrecord melden
+main,0008FE,bcs,0008A6,bord,F3 taakverdeler,volgend slot
+main,0008FE,fallthrough,000900,bord,F3 taakverdeler,einde bij 40E772
+main,000906,rts,,bord,F3 taakverdeler,terug op hoofdstack
+main,000918,beq,000922,bord,F3 taakverdeler,vrij slot overslaan
+main,000918,fallthrough,00091A,bord,F3 taakverdeler,vergelijk taaknummer
+main,00091E,bne,000922,bord,F3 taakverdeler,ander nummer
+main,00091E,fallthrough,000920,bord,F3 taakverdeler,wis taakwoord
+main,00092C,bcs,000916,bord,F3 taakverdeler,volgend slot voor verwijderen
+main,00092C,fallthrough,00092E,bord,F3 taakverdeler,controleer huidige taak
+main,00093C,bpl,000940,bord,F3 taakverdeler,huidige taak niet meer actief
+main,00093C,fallthrough,00093E,bord,F3 taakverdeler,huidige taak nog actief
+main,00093E,rts,,bord,F3 taakverdeler,verder in actieve taak
+main,000946,bra,0008D8,bord,F3 taakverdeler,geef besturing af via wachtcode
+main,00095A,beq,000964,bord,F3 taakverdeler,vrij slot overslaan
+main,00095A,fallthrough,00095C,bord,F3 taakverdeler,vergelijk pauzedoel
+main,000960,bne,000964,bord,F3 taakverdeler,andere taak
+main,000960,fallthrough,000962,bord,F3 taakverdeler,verhoog pauzebyte
+main,00096E,bcs,000958,bord,F3 taakverdeler,volgend slot voor pauze
+main,00096E,fallthrough,000970,bord,F3 taakverdeler,controleer huidige taak
+main,000970,bra,00092E,bord,F3 taakverdeler,deel eindcontrole met verwijderen
+main,00097C,beq,000980,bord,F3 taakverdeler,vrij slot
+main,00097C,fallthrough,00097E,bord,F3 taakverdeler,verhoog pauzebyte voor alle bezette slots
+main,00098A,bcs,00097A,bord,F3 taakverdeler,volgend slot
+main,00098A,fallthrough,00098C,bord,F3 taakverdeler,markeer huidige taak actief
+main,00099A,rts,,bord,F3 taakverdeler,terug na globale pauze
+main,0009AC,ble,0009B6,bord,F3 taakverdeler,vrij of niet gepauzeerd
+main,0009AC,fallthrough,0009AE,bord,F3 taakverdeler,vergelijk hervatdoel
+main,0009B2,bne,0009B6,bord,F3 taakverdeler,ander nummer
+main,0009B2,fallthrough,0009B4,bord,F3 taakverdeler,verlaag pauzebyte
+main,0009C0,bcs,0009AA,bord,F3 taakverdeler,volgend slot
+main,0009C0,fallthrough,0009C2,bord,F3 taakverdeler,einde gericht hervatten
+main,0009C6,rts,,bord,F3 taakverdeler,terug na gericht hervatten
+main,0009D2,ble,0009D6,bord,F3 taakverdeler,vrij of actief
+main,0009D2,fallthrough,0009D4,bord,F3 taakverdeler,verlaag pauzebyte
+main,0009E0,bcs,0009D0,bord,F3 taakverdeler,volgend slot
+main,0009E0,fallthrough,0009E2,bord,F3 taakverdeler,einde globaal hervatten
+main,0009E4,rts,,bord,F3 taakverdeler,terug na globaal hervatten
+main,0009EA,jsr,000908,bord,F3 taakverdeler,verwijder bestaande taak voor vervanging
+main,0009FA,beq,000A12,bord,F3 taakverdeler,eerste vrije slot gevonden
+main,0009FA,fallthrough,0009FC,bord,F3 taakverdeler,verder omhoog zoeken
+main,000A06,bcs,0009F8,bord,F3 taakverdeler,volgend hoger slot
+main,000A06,fallthrough,000A08,bord,F3 taakverdeler,geen ruimte
+main,000A0A,jsr,00226C,bord,F3 taakverdeler,meld volle taakruimte
+main,000A10,rts,,bord,F3 taakverdeler,terug zonder nieuwe taak
+main,000A3C,counter expired,000A40,bord,F3 taakverdeler,begincontext gereed
+main,000A3C,dbra,000A3A,bord,F3 taakverdeler,wis volgend registerwoordpaar
+main,000A54,rts,,bord,F3 taakverdeler,taak geplaatst met ingang uit 0C70 en argument
+main,000A5A,jsr,000908,bord,F3 taakverdeler,verwijder bestaande taak voor vervanging
+main,000A6A,beq,000A12,bord,F3 taakverdeler,laatste vrije slot gevonden
+main,000A6A,fallthrough,000A6C,bord,F3 taakverdeler,verder omlaag zoeken
+main,000A76,bcc,000A68,bord,F3 taakverdeler,volgend lager slot
+main,000A76,fallthrough,000A78,bord,F3 taakverdeler,geen ruimte vanaf bovenzijde
+main,000A7A,jsr,00226C,bord,F3 taakverdeler,meld volle taakruimte
+main,000A80,rts,,bord,F3 taakverdeler,terug zonder nieuwe taak
+main,000A8C,bra,0008F4,bord,F3 taakverdeler,huidig slot vrijgegeven naar volgende taak
+main,000AA4,bcs,000A98,bord,F3 taakverdeler,wis volgend slot vanaf tweede
+main,000AA4,fallthrough,000AA6,bord,F3 taakverdeler,laat huidige taak actief
+main,000AB4,rts,,bord,F3 taakverdeler,terug na wissen andere taken
+main,000AF2,rts,,bord,F3 taakverdeler,vervolgadres in huidig record bewaard
+main,000B0E,beq,000B3E,bord,F3 taakverdeler,vrij slot
+main,000B0E,fallthrough,000B10,bord,F3 taakverdeler,vergelijk doelnummer
+main,000B14,bne,000B3E,bord,F3 taakverdeler,andere taak
+main,000B14,fallthrough,000B16,bord,F3 taakverdeler,lees vervolgadres
+main,000B1A,beq,000B3E,bord,F3 taakverdeler,geen vervolg
+main,000B1A,fallthrough,000B1C,bord,F3 taakverdeler,controleer uitvoerende taak
+main,000B1E,beq,000B3E,bord,F3 taakverdeler,eigen taak overslaan
+main,000B1E,fallthrough,000B20,bord,F3 taakverdeler,verplaats context voor vervolg
+main,000B34,counter expired,000B38,bord,F3 taakverdeler,plaats vervolgadres op stack
+main,000B34,dbra,000B30,bord,F3 taakverdeler,kopieer volgend opgeslagen register
+main,000B48,bcs,000B0C,bord,F3 taakverdeler,volgende kandidaat
+main,000B48,fallthrough,000B4A,bord,F3 taakverdeler,einde vervolgzoekslag
+main,000B50,rts,,bord,F3 taakverdeler,terug na taakomleiding
 main,000C70,table,00398C,open,,
 main,000C74,table,004D5E,open,,
 main,000C78,table,0086AA,open,,
@@ -333,27 +333,27 @@ main,000DA4,table,010E7C,open,,
 main,000DA8,table,000DB4,open,,
 main,000DAC,table,000DB4,open,,
 main,000DB0,table,00478E,open,,
-main,000DB4,rts,,open,,
-main,000DB6,jsr,000A82,open,,
-main,000DD2,bcs,000DC4,open,,
-main,000DD2,fallthrough,000DD4,open,,
-main,000DDA,bne,000E8A,open,,
-main,000DDA,fallthrough,000DDE,open,,
-main,000DDE,rts,,open,,
-main,000DF0,bra,000E02,open,,
-main,000E08,bra,000E38,open,,
-main,000E5C,bne,000E70,open,,
-main,000E5C,fallthrough,000E60,open,,
-main,000E66,counter expired,000E6A,open,,
-main,000E66,dbra,000E40,open,,
-main,000E70,jmp,indirect,open,,
-main,000EA0,counter expired,000EA4,open,,
-main,000EA0,dbra,000E9E,open,,
-main,000EB4,counter expired,000EB8,open,,
-main,000EB4,dbra,000EB2,open,,
-main,000EC8,bne,000EC2,open,,
-main,000EC8,fallthrough,000ECA,open,,
-main,000ECE,jmp,0003D0,open,,
+main,000DB4,rts,,bord,F3 taakverdeler,taak zeven springt via RTS naar meegegeven adres
+main,000DB6,jsr,000A82,bord,F3 taakverdeler,beëindig taak zonder vervolg
+main,000DD2,bcs,000DC4,bord,F3 ROM- en RAM-proef,tel volgend ROM-woord op
+main,000DD2,fallthrough,000DD4,bord,F3 ROM- en RAM-proef,som klaar tot exclusief 7FFFA
+main,000DDA,bne,000E8A,bord,F3 ROM- en RAM-proef,niet nul: meld fout
+main,000DDA,fallthrough,000DDE,bord,F3 ROM- en RAM-proef,som nul
+main,000DDE,rts,,bord,F3 ROM- en RAM-proef,terug na geldige som
+main,000DF0,bra,000E02,bord,F3 ROM- en RAM-proef,test vanaf 408000 met vervolg DF4
+main,000E08,bra,000E38,bord,F3 ROM- en RAM-proef,vulpatroon naar testlus met vervolg E0A
+main,000E5C,bne,000E70,bord,F3 ROM- en RAM-proef,teruggelezen patroon wijkt af
+main,000E5C,fallthrough,000E60,bord,F3 ROM- en RAM-proef,voer watchdog uit
+main,000E66,counter expired,000E6A,bord,F3 ROM- en RAM-proef,eindadres bereikt
+main,000E66,dbra,000E40,bord,F3 ROM- en RAM-proef,test volgend longword
+main,000E70,jmp,indirect,bord,F3 ROM- en RAM-proef,vervolg via A6 na mislukking of einde
+main,000EA0,counter expired,000EA4,bord,F3 ROM- en RAM-proef,diagnosepalet klaar
+main,000EA0,dbra,000E9E,bord,F3 ROM- en RAM-proef,volgende witte kleur
+main,000EB4,counter expired,000EB8,bord,F3 ROM- en RAM-proef,tekstlaag leeg
+main,000EB4,dbra,000EB2,bord,F3 ROM- en RAM-proef,wis volgend teken
+main,000EC8,bne,000EC2,bord,F3 ROM- en RAM-proef,volgend foutteken
+main,000EC8,fallthrough,000ECA,bord,F3 ROM- en RAM-proef,einde fouttekst
+main,000ECE,jmp,0003D0,bord,F3 ROM- en RAM-proef,laad FIX-tekens via 3D0
 main,000F6A,jsr,00156A,open,,
 main,000F6E,rts,,open,,
 main,000F88,jsr,002760,open,,
@@ -488,39 +488,39 @@ main,001FB6,jsr,001FBC,open,,
 main,001FCE,rts,,open,,
 main,002036,rts,,open,,
 main,00204E,rts,,open,,
-main,002276,jsr,0024B8,open,,
-main,002286,rts,,open,,
-main,002292,jsr,0024B8,open,,
-main,0022A4,rts,,open,,
-main,0022B6,jsr,0024B8,open,,
-main,0022C6,bra,00244E,open,,
-main,0022DA,jsr,0024B8,open,,
-main,0022EE,bra,00244E,open,,
-main,002302,jsr,0024B8,open,,
-main,002316,bra,00244E,open,,
-main,00232A,jsr,0024B8,open,,
-main,00233C,bra,00244E,open,,
-main,00234E,jsr,0024B8,open,,
-main,002364,bra,00244E,open,,
-main,002376,jsr,0024B8,open,,
-main,002384,bra,00244E,open,,
-main,002396,jsr,0024B8,open,,
-main,0023AC,bra,00244E,open,,
-main,0023BE,jsr,0024B8,open,,
-main,0023D4,bra,00244E,open,,
-main,0023E6,jsr,0024B8,open,,
-main,0023FA,bra,00244E,open,,
-main,00240E,jsr,0024B8,open,,
-main,002422,bra,00244E,open,,
-main,002458,jsr,0024B8,open,,
-main,002466,jsr,002544,open,,
-main,002470,jsr,002544,open,,
-main,00247C,jsr,0024B8,open,,
-main,00248C,jsr,002544,open,,
-main,002498,jsr,0024B8,open,,
-main,0024A6,jsr,002544,open,,
-main,0024B0,jsr,002544,open,,
-main,0024B6,bra,0024B6,open,,
+main,002276,jsr,0024B8,bord,F3 68020,taakruimte uitgeput: melding op tekstlaag
+main,002286,rts,,bord,F3 68020,terug na taakfout
+main,002292,jsr,0024B8,bord,F3 68020,beschadigde taaksignatuur melden
+main,0022A4,rts,,bord,F3 68020,terug na signatuurfout
+main,0022B6,jsr,0024B8,bord,F3 68020,tekstlaagmelding busfout
+main,0022C6,bra,00244E,bord,F3 68020,busfout naar registerdump
+main,0022DA,jsr,0024B8,bord,F3 68020,tekstlaagmelding adresfout
+main,0022EE,bra,00244E,bord,F3 68020,adresfout naar registerdump
+main,002302,jsr,0024B8,bord,F3 68020,tekstlaagmelding illegale-instructie
+main,002316,bra,00244E,bord,F3 68020,illegale-instructie naar registerdump
+main,00232A,jsr,0024B8,bord,F3 68020,tekstlaagmelding nuldeling
+main,00233C,bra,00244E,bord,F3 68020,nuldeling naar registerdump
+main,00234E,jsr,0024B8,bord,F3 68020,tekstlaagmelding CHK
+main,002364,bra,00244E,bord,F3 68020,CHK naar registerdump
+main,002376,jsr,0024B8,bord,F3 68020,tekstlaagmelding TRAPV
+main,002384,bra,00244E,bord,F3 68020,TRAPV naar registerdump
+main,002396,jsr,0024B8,bord,F3 68020,tekstlaagmelding privilege
+main,0023AC,bra,00244E,bord,F3 68020,privilege naar registerdump
+main,0023BE,jsr,0024B8,bord,F3 68020,tekstlaagmelding trace
+main,0023D4,bra,00244E,bord,F3 68020,trace naar registerdump
+main,0023E6,jsr,0024B8,bord,F3 68020,tekstlaagmelding lijn-A
+main,0023FA,bra,00244E,bord,F3 68020,lijn-A naar registerdump
+main,00240E,jsr,0024B8,bord,F3 68020,tekstlaagmelding lijn-F
+main,002422,bra,00244E,bord,F3 68020,lijn-F naar registerdump
+main,002458,jsr,0024B8,bord,F3 68020,opschrift bij programmateller
+main,002466,jsr,002544,bord,F3 68020,hoog woord van opgeslagen PC
+main,002470,jsr,002544,bord,F3 68020,laag woord van opgeslagen PC
+main,00247C,jsr,0024B8,bord,F3 68020,opschrift bij statusregister
+main,00248C,jsr,002544,bord,F3 68020,opgeslagen SR in hex
+main,002498,jsr,0024B8,bord,F3 68020,opschrift bij tweede adres
+main,0024A6,jsr,002544,bord,F3 68020,woord op SP plus acht
+main,0024B0,jsr,002544,bord,F3 68020,woord op SP plus tien
+main,0024B6,bra,0024B6,bord,F3 68020,stilstand na diagnose
 main,0024BC,beq,0024C2,open,,
 main,0024BC,fallthrough,0024BE,open,,
 main,0024C0,bra,0024BA,open,,
