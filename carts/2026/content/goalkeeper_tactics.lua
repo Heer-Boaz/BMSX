@@ -13,6 +13,7 @@ return {
 			execute=tasks.close_down(challenge,spacing,pace),
 			tick=tasks.close_down(pursuit,spacing,pace),
 		}},
+		{type='task',task={execute=tasks.cover_delivery(challenge,3)}},
 		{type='task',task={execute=tasks.cover_pass(0x1900,0xb80,0x1080,16)}},
 		{type='task',task={
 			execute=tasks.sweep(pursuit,pace,true),

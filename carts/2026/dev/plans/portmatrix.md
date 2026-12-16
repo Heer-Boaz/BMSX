@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 11240–112AA → 12AFC–12B94 → C4AA | Keeper maakt de bal los bij aankomst en slaat na twaalf beurten naar de oorspronkelijke speler. Een eerdere vangst onderbreekt de beweging. Zes poses per richting (1105–1110); lokale exports opnieuw maken met pack_players. | MAME World, VS–Frankrijk, posities ingesteld op 2660: 1105–110A op 2661–2684, 0200 bij slachtoffer op 2673. Dichter bij de keeper: bal gevangen op 2663 of 2664, geen slag. Cart: keeper_defence drive_carrier_back en collect_before_impact. |
+| 113F4 → 114E4 → 11208 | Vanaf ronde 3 dekken keepers het geregistreerde landingspunt in de doelzone vóór de gewone passvoorspelling. | MAME World, zelfde ingestelde vlucht, Y van keeper op 2660 → 2668: ronde 2 3353 → 3545, ronde 3 3353 → 3161. Cart: anticipate_delivery met pass_to vergelijkt de looprichting. |
 | D998–D9E8, 2028–204E, 85EE–85FE | Bestuurbaar schot draait door over de bytegrens. Richting blijft een woord; reflectie en richtingstabellen voor bal en keeper gebruiken de lage byte. | MAME World, actie 4 en beginrichting ingesteld, 2664–2668: 252 → 254 → 256 → 258 → 260; andere kant 2 → 0 → 65534 → 65532 → 65530, ook na wissel naar links. Cart: orders steer_across_east en steer_below_zero toetsen de baan. |
 | 8368–838E | Bij een hoge stuit met snelheid ≤32 geeft alleen Y van 0 t/m 1A00 een graseffect (BHI). | Assembly en field_effects vertical_bounce: geen effect op −1, wel op 0. |
 | 3C00 → 2DEA4–2DF06, 2D648, 2D9BE, 2DCA8 | SPECIAL MENU WITH: automatisch één keuze per deelnemer vóór het aftrapbord. De wedstrijd wacht, niet de kastklok of de instapbediening. Elke verandering van ↑/↓/C bemonstert de vastgehouden knoppen. | MAME World met operatorinstelling 85: twee spelers, open op 2457, zonder invoer dicht op 3658 (1201 beurten). 1P kiest versnelling op 2532, 2P begeleiding op 2572. Solo open op 2564, 2P treedt toe op 3331, dicht op 3765. Cart: shared_countdown, independent_orders, join_during_choice, points_board. |
@@ -476,7 +478,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 11A46–12160 | 2 | Aanwezig | Duiken, reddingen en afloop. | saves en goalkeeper_actions. |
 | 12218–1237C | 5 | Aanwezig | Vangpose en volgorde speler/bal. | catch_pose, goalkeeper_poses. |
 | 1261E–128DC | 4 | Aanwezig | Uitworp en uittrap. | distribution, zie uitworp.md. |
-| 12AFC–12C54 | 4 | Aanwezig | Keeperanimatie. | animation en goalkeeper_poses. |
+| 12AFC–12C54 | 4 | Aanwezig | Duel en keeperanimatie. | challenge, animation en goalkeeper_poses. |
 | 1300E–13022 | 2 | Aanwezig | Reactie op krachtig schot. | power_shots en conceding. |
 | 1334E–135D8 | 17 | Aanwezig | Keeperpositie, projectie en verplaatsing. | movement, animation, camera. |
 | 135E4–13738 | 5 | Aanwezig | Posities met fracties, ook bij hervatting. | movement, geometry en field_restart. |

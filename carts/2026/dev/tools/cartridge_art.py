@@ -66,7 +66,7 @@ def pack_players(program, regions, out):
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
-    ids.update(range(0xE6D, 0x1105))
+    ids.update(range(0xE6D, 0x1111))  # through both six-pose challenges at 12AFC
     ids.update(range(0x111D, 0x117F))  # keeper wait, bounce and eight directional throws
     ids.update(range(0x117f, 0x11e5))  # 12726: run-up/shoot and held-ball overlays
     ids.update(range(0x2F, 0x40 + 17))
