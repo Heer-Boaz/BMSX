@@ -28,10 +28,16 @@ def export_selection(art):
         tiles = [struct.unpack_from('>H', rom, 0x37732+2*k)[0] for k in (i+1, 0x19)]
         art.save('selection', 'picker', f'seat_{i+1}', *art.playfield(2, 1, tiles), art.palette(addr))
 
-    prompts = (('insert', 0x1cd76), ('coins', 0x1cd94), ('push', 0x1ce4c), ('select', 0x1ce6a),
-               ('just', 0x1ce94), ('a', 0x1cea6), ('minutes', 0x1ceba), ('credit', 0x1cede))
-    for name, ptr in prompts:
-        w, h, pixels = char_panel(rom, [rom[ptr:rom.index(0, ptr)]], 0x8200)
+    # 1CD4A / 1CE2E / 1CE76: compose each FIX notice once. World
+    # charges one coin, so 1CDB4 clears the final S of " COINS".
+    prompts = {
+        'insert_coin': (rom[0x1cd76:0x1cd7c], b'      ', rom[0x1cd94:0x1cd99]+b' '),
+        'push_select': (rom[0x1ce4c:0x1ce52], b'      ', rom[0x1ce6a:0x1ce70]),
+        'wait': (rom[0x1ce94:0x1ce9a]+b' ', rom[0x1cea7:0x1ceae], rom[0x1ceba:0x1cec1]),
+        'credit': (rom[0x1cede:0x1cee5],),
+    }
+    for name, rows in prompts.items():
+        w, h, pixels = char_panel(rom, rows, 0x8200)
         art.save('selection', 'picker', f'prompt_{name}', (w, h), pixels, banks[0x10b])
     # CREDIT flashes over the pitch too; it must not page in the team picker.
     for i in range(10):

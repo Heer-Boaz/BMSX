@@ -69,10 +69,10 @@ local animation<const> = function(batch,cabinet,tick)
 		if cabinet.tick<0 then return end
 		images.background(batch,cabinet.tick,0x152)
 		if cabinet.tick<3 then return end
-		images.panel(batch,rom.image_menu_start_1_addr,88,112,160,8,0)
-		images.panel(batch,rom.image_menu_start_2_addr,88,128,160,8,0)
-		images.panel(batch,rom.image_menu_credit_addr,256,208,56,8,0)
-		images.panel(batch,digits[cabinet.credits],312,208,8,8,0)
+		images.panel(batch,rom.image_menu_start_1_addr,88,116,160,8,0)
+		images.panel(batch,rom.image_menu_start_2_addr,88,132,160,8,0)
+		images.panel(batch,rom.image_menu_credit_addr,256,212,56,8,0)
+		images.panel(batch,digits[cabinet.credits],312,212,8,8,0)
 		return
 	end
 	bands(batch,tick)
