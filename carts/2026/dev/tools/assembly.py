@@ -68,6 +68,12 @@ def analyze(data, base, mode, vectors, tables, out):
         for store in (0x8672, 0x10d56, 0x10e00, 0x10e34, 0x18350, 0x1836e, 0x18398, 0x2c6f2):
             target, = struct.unpack_from('>I', data, store+2)
             transfer(store, target, 'effect continuation')
+        # CA64, CAB6, CB3E and CBCC call A4 once per airborne pose.
+        # Only these PC-relative LEAs supply code; other strips use A4 for durations.
+        for load in (0xa862, 0xad56, 0xae18, 0xb08c, 0xb172, 0xb1fc, 0xb40c,
+                     0xb472, 0xb68c, 0xbfb6, 0xc06c, 0xc116, 0xc47c, 0x1079a):
+            displacement, = struct.unpack_from('>h', data, load+2)
+            transfer(load, load+2+displacement, 'airborne callback')
         # 8988/8994 select A4 after matching one of the two sequences.
         reserve(0x8a9e, 0x8abe, 'inputs')
         transfer(0x8988, 0x89de, 'input handler')
@@ -164,7 +170,7 @@ def analyze(data, base, mode, vectors, tables, out):
 
     entries = [(target, source, kind) for source, target, kind in edges
                if kind in ('vector', 'table', 'boot continuation', 'referee task',
-                           'task 7', 'input handler', 'effect continuation', 'jsr', 'bsr')]
+                           'task 7', 'input handler', 'effect continuation', 'airborne callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

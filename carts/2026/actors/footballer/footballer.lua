@@ -102,6 +102,12 @@ function footballer_actor:reset_turn()
 end
 
 -- C69C: the resting portrait changes when the running reserve runs out.
+-- CE98: side-on actions commit both the pose and the next movement heading.
+function footballer_actor:face_sideways()
+	local heading<const> = (self.target+64)&128
+	self.facing,self.target=heading,heading
+end
+
 function footballer_actor:reset_face()
 	self.face = self.stamina == 0 and 'exhausted' or 'idle'
 end

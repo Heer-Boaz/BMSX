@@ -3012,10 +3012,19 @@ main,00A82E,jsr,001884,open,,
 main,00A838,jsr,001884,open,,
 main,00A85C,bpl,00A862,open,,
 main,00A85C,fallthrough,00A85E,open,,
+main,00A862,airborne callback,00A884,gekoppeld,pose.chip,per zweefbeeld lobcontact A884
 main,00A86C,jsr,00CA84,open,,
 main,00A874,jsr,001884,open,,
 main,00A87A,jsr,00C69C,open,,
 main,00A882,rts,,open,,
+main,00A88A,beq,00A8B4,gekoppeld,pose.chip,bal kwijt: alleen pose
+main,00A88A,fallthrough,00A88C,gekoppeld,pose.chip,bal aan speler op spronghoogte
+main,00A898,beq,00A8A0,gekoppeld,pose.chip,468C: lob raken
+main,00A898,fallthrough,00A89A,gekoppeld,pose.chip,andere strip toetsen
+main,00A89E,bne,00A8B4,gekoppeld,pose.chip,geen 4690: bal meenemen
+main,00A89E,fallthrough,00A8A0,gekoppeld,pose.chip,4690: lob raken
+main,00A8A8,jsr,00A91E,gekoppeld,pose.chip,kick.field_pass met lob en contactvertraging 32
+main,00A8B4,rts,,gekoppeld,pose.chip,terug naar sprong
 main,00A8DC,bne,00A900,gekoppeld,kick.field_pass,gewone CPU-pass
 main,00A8DC,fallthrough,00A8DE,open,,CPU-actie 5 via spelersbyte 1A
 main,00A8E6,bsr,00A900,open,,CPU-superpass met vast bereik 1500h
@@ -3135,16 +3144,25 @@ main,00AD0C,jsr,00C73C,open,,
 main,00AD14,jsr,0008D8,open,,
 main,00AD1A,jmp,00BCB0,open,,
 main,00AD2C,jsr,001884,open,,
+main,00AD56,airborne callback,00AD64,gekoppeld,pose.flight,kopbalcontact AD64
 main,00AD5A,jsr,00CB0C,open,,
 main,00AD62,rts,,open,,
+main,00AD6A,beq,00AD96,gekoppeld,pose.flight,zonder bal geen contact
+main,00AD6A,fallthrough,00AD6C,gekoppeld,pose.flight,bal op spronghoogte plus 128
+main,00AD80,bne,00AD96,gekoppeld,pose.flight,niet 453F: meenemen
+main,00AD80,fallthrough,00AD82,gekoppeld,pose.flight,453F: kopbal
+main,00AD82,jsr,00CF10,gekoppeld,pose.flight,kick.aim bij raken
+main,00AD90,jsr,008520,gekoppeld,pose.flight,richting volgen en loslaten met snelheid 63 en verticale impuls 26
+main,00AD96,rts,,gekoppeld,pose.flight,volgende kopbalpose
 main,00ADD2,jsr,00C7FA,open,,
 main,00ADDA,jsr,001884,open,,
 main,00ADE0,jsr,00CF10,open,,
 main,00ADF4,jsr,008520,open,,
 main,00ADFE,jsr,00C7FA,open,,
+main,00AE18,airborne callback,00AE34,geen_effect,,val na volley kiest AE34 zonder extra actie
 main,00AE20,jsr,00CB0E,open,,
 main,00AE2C,jsr,00C7FA,open,,
-main,00AE34,rts,,open,,
+main,00AE34,rts,,gekoppeld,aerial.state,einde vallende volley en lege sprongcallback
 main,00AE5C,jsr,001884,open,,
 main,00AE62,jsr,00CF10,open,,
 main,00AE70,jsr,00C95C,open,,
@@ -3186,22 +3204,44 @@ main,00B006,jsr,001884,open,,
 main,00B00C,bra,00AFAE,open,,
 main,00B012,rts,,open,,
 main,00B084,jsr,00C7FA,open,,
+main,00B08C,airborne callback,00B0B6,gekoppeld,pose.flight,omhaalcontact B0B6
 main,00B0A0,jsr,00CB0E,open,,
 main,00B0AC,jsr,00C7FA,open,,
 main,00B0B4,rts,,open,,
+main,00B0BC,beq,00B0FE,gekoppeld,pose.flight,zonder bal geen contact
+main,00B0BC,fallthrough,00B0BE,gekoppeld,pose.flight,bal op spronghoogte plus 256
+main,00B0D2,bne,00B0FE,gekoppeld,pose.flight,niet 45CF: meenemen
+main,00B0D2,fallthrough,00B0D4,gekoppeld,pose.flight,45CF: omhaal raken
+main,00B0D8,jsr,00CF10,gekoppeld,pose.flight,schotrichting via kick.aim
+main,00B0E6,jsr,008520,gekoppeld,pose.flight,snelheid 63 en verticale impuls 26
+main,00B0F0,jsr,001884,gekoppeld,pose.flight,crowd_boot_lock volgens geluidsmasker
+main,00B0FE,rts,,gekoppeld,pose.flight,lichaamsrichting behouden na omhaal
 main,00B138,jsr,00C7FA,open,,
 main,00B13C,jsr,00CF10,open,,
 main,00B150,jsr,008520,open,,
 main,00B15A,jsr,001884,open,,
+main,00B172,airborne callback,00B18C,geen_effect,,draaiende volley kiest B18C zonder extra actie
 main,00B176,jsr,00CB0C,open,,
 main,00B182,jsr,00C7FA,open,,
 main,00B18A,rts,,open,,
+main,00B18C,rts,,geen_effect,,lege sprongcallback
 main,00B1CE,bcs,00B1D4,open,,
 main,00B1CE,fallthrough,00B1D0,open,,
 main,00B1E0,jsr,00C95C,open,,
+main,00B1FC,airborne callback,00B216,gekoppeld,pose.flight,draaiend contact B216
 main,00B200,jsr,00CB98,open,,
 main,00B20C,jsr,00C7FA,open,,
 main,00B214,rts,,open,,
+main,00B21C,beq,00B286,gekoppeld,pose.flight,geen bal: alleen pose
+main,00B21C,fallthrough,00B21E,gekoppeld,pose.flight,bal voor voet plaatsen
+main,00B222,jsr,002028,gekoppeld,pose.flight,Y-projectie 80 vooruit
+main,00B234,jsr,00202C,gekoppeld,pose.flight,X-projectie 80 vooruit
+main,00B254,bne,00B286,gekoppeld,pose.flight,niet 4623: meenemen
+main,00B254,fallthrough,00B256,gekoppeld,pose.flight,4623: raken
+main,00B260,jsr,00CF10,gekoppeld,pose.flight,kick.aim vóór afgifte
+main,00B276,jsr,008520,gekoppeld,pose.flight,playing_ball en schot met snelheid 63 en verticale impuls 26
+main,00B280,jsr,001884,gekoppeld,pose.flight,crowd_boot_lock volgens geluidsmasker
+main,00B286,rts,,gekoppeld,pose.flight,terug met gedraaide lichaamspose
 main,00B2BC,bne,00B2CC,gekoppeld,duels.header_step,moving_jump
 main,00B2BC,fallthrough,00B2BE,gekoppeld,duels.header_step,lees richting
 main,00B2CA,beq,00B2D0,gekoppeld,duels.header_step,neutraal
@@ -3242,13 +3282,20 @@ main,00B3D2,bra,00B39E,open,,
 main,00B3F4,jsr,00CE98,open,,
 main,00B400,bpl,00B406,open,,
 main,00B400,fallthrough,00B402,open,,
+main,00B40C,airborne callback,00B422,gekoppeld,duels.leap,horizontale sprong toetst tegenstander
 main,00B410,jsr,00CA84,open,,
 main,00B41C,bne,009D9E,open,,
 main,00B41C,fallthrough,00B420,open,,
 main,00B420,rts,,open,,
+main,00B426,jsr,007622,gekoppeld,duels.leap,probe met bereik 64 en knockdown
+main,00B42A,bcs,00B42E,gekoppeld,duels.leap,geraakt: draai slachtoffer terug
+main,00B42A,fallthrough,00B42C,gekoppeld,duels.leap,geen contact
+main,00B42C,rts,,gekoppeld,duels.leap,verder springen zonder treffer
+main,00B43A,rts,,gekoppeld,duels.leap,tegenstander kijkt dezelfde kant op
 main,00B458,beq,00B45E,open,,
 main,00B458,fallthrough,00B45A,open,,
 main,00B45A,bra,00B352,open,,
+main,00B472,airborne callback,00B422,gekoppeld,duels.leap,gerichte sprong gebruikt hetzelfde contact
 main,00B476,jsr,00CB0C,open,,
 main,00B482,bne,009D9E,open,,
 main,00B482,fallthrough,00B486,open,,
@@ -3304,10 +3351,16 @@ main,00B66C,bra,00B352,open,,
 main,00B674,jsr,00CE98,open,,
 main,00B680,bpl,00B688,open,,
 main,00B680,fallthrough,00B682,open,,
+main,00B68C,airborne callback,00B6A8,gekoppeld,duels.side_kick,zijtrap toetst elk beeld
 main,00B690,jsr,00CA18,open,,
 main,00B6A2,bne,009D9E,open,,
 main,00B6A2,fallthrough,00B6A6,open,,
 main,00B6A6,rts,,open,,
+main,00B6B0,jsr,007622,gekoppeld,duels.side_kick,probe op -128 met knock_back
+main,00B6B4,bcc,00B6C0,gekoppeld,duels.side_kick,gemist: stil
+main,00B6B4,fallthrough,00B6B6,gekoppeld,duels.side_kick,geraakt
+main,00B6BA,jsr,001884,gekoppeld,duels.side_kick,grapple_impact afspelen
+main,00B6C0,rts,,gekoppeld,duels.side_kick,zijtrap vervolgen
 main,00B6EE,beq,00B6F4,open,,
 main,00B6EE,fallthrough,00B6F0,open,,
 main,00B6F0,bra,00B352,open,,
@@ -3559,204 +3612,212 @@ main,00BED8,jsr,indirect,gekoppeld,relations.sweep,A3 wijst naar BE58: één sca
 main,00BEDA,counter expired,00BEDE,gekoppeld,relations.sweep,tien scans voltooid
 main,00BEDA,dbra,00BED8,gekoppeld,relations.sweep,volgende van tien scans
 main,00BEE2,rts,,gekoppeld,relations.sweep,volledige scan afgerond
-main,00BEF0,bcs,00BF4C,open,,
-main,00BEF0,fallthrough,00BEF2,open,,
-main,00BEF2,counter expired,00BEF6,open,,
-main,00BEF2,dbra,00BEEE,open,,
-main,00BEFA,bne,00BEE4,open,,
-main,00BEFA,fallthrough,00BEFC,open,,
-main,00BF04,jsr,000AE8,open,,
-main,00BF0A,rts,,open,,
-main,00BF0C,table,02400C,open,,
-main,00BF10,table,00C1E2,open,,
-main,00BF14,table,00BF5C,open,,
-main,00BF18,table,00BF7A,open,,
-main,00BF1C,table,00BF80,open,,
-main,00BF20,table,00C028,open,,
-main,00BF24,table,00C0DA,open,,
-main,00BF28,table,00C5A8,open,,
-main,00BF2C,table,00C646,open,,
-main,00BF30,table,00C4AA,open,,
-main,00BF34,table,00C436,open,,
-main,00BF38,table,00C3E2,open,,
-main,00BF3C,table,00C366,open,,
-main,00BF40,table,00C2D8,open,,
-main,00BF44,table,00C184,open,,
-main,00BF48,table,0106D2,open,,
-main,00BF50,jsr,indirect,open,,
-main,00BF5A,bra,00BEEE,open,,
-main,00BF66,jsr,0024B8,open,,
-main,00BF78,rts,,open,,
-main,00BF7A,jsr,00C6B0,open,,
-main,00BF7E,rts,,open,,
-main,00BF80,jsr,00C6B0,open,,
-main,00BF96,jsr,0085C8,open,,
-main,00BFA0,jsr,001884,open,,
-main,00BFAC,jsr,00CC8C,open,,
-main,00BFBA,jsr,00CA18,open,,
-main,00BFC2,jsr,001884,open,,
-main,00BFD0,jsr,00C890,open,,
-main,00BFDA,jsr,00CC8C,open,,
-main,00BFDE,bra,00C674,open,,
-main,00C02C,jsr,001884,open,,
-main,00C038,jsr,0085C8,open,,
-main,00C054,bpl,00C080,open,,
-main,00C054,fallthrough,00C056,open,,
-main,00C070,jsr,00CB0C,open,,
-main,00C07A,jsr,00CD46,open,,
-main,00C07E,bra,00C092,open,,
-main,00C08E,jsr,00CD46,open,,
-main,00C09A,jsr,00C7FA,open,,
-main,00C09E,bra,00C674,open,,
-main,00C0DA,jsr,00C6B0,open,,
-main,00C0EE,jsr,02071A,open,,
-main,00C0F6,jsr,0085C8,open,,
-main,00C0FC,jsr,00CE98,open,,
-main,00C106,beq,00C10C,open,,
-main,00C106,fallthrough,00C108,open,,
-main,00C112,jsr,00C890,open,,
-main,00C122,jsr,001884,open,,
-main,00C12E,jsr,00CA18,open,,
-main,00C136,bne,00C11E,open,,
-main,00C136,fallthrough,00C138,open,,
-main,00C13A,jsr,00D130,open,,
-main,00C146,jsr,001884,open,,
-main,00C154,jsr,00C890,open,,
-main,00C158,bra,00C668,open,,
-main,00C184,jsr,00C6B0,open,,
-main,00C198,jsr,02071A,open,,
-main,00C1A4,jsr,001884,open,,
-main,00C1B2,jsr,00C890,open,,
-main,00C1BC,jsr,00C890,open,,
-main,00C1CE,beq,00C1D2,open,,
-main,00C1CE,fallthrough,00C1D0,open,,
-main,00C1D6,bra,00C674,open,,
-main,00C1EE,beq,00C2D2,open,,
-main,00C1EE,fallthrough,00C1F2,open,,
-main,00C202,bne,00C2D2,open,,
-main,00C202,fallthrough,00C206,open,,
-main,00C216,bne,00C2D2,open,,
-main,00C216,fallthrough,00C21A,open,,
-main,00C220,jsr,000AE8,open,,
-main,00C22E,bmi,00C2A0,open,,
-main,00C22E,fallthrough,00C230,open,,
-main,00C238,beq,00C2A0,open,,
-main,00C238,fallthrough,00C23A,open,,
-main,00C254,bne,00C27A,open,,
-main,00C254,fallthrough,00C256,open,,
-main,00C25C,beq,00C27A,open,,
-main,00C25C,fallthrough,00C25E,open,,
-main,00C274,bcs,00C27A,open,,
-main,00C274,fallthrough,00C276,open,,
-main,00C27E,counter expired,00C282,open,,
-main,00C27E,dbra,00C250,open,,
-main,00C284,beq,00C2A0,open,,
-main,00C284,fallthrough,00C286,open,,
-main,00C29E,bne,00C2C0,open,,
-main,00C29E,fallthrough,00C2A0,open,,
-main,00C2B0,bls,00C2BC,open,,
-main,00C2B0,fallthrough,00C2B2,open,,
-main,00C2B8,bls,00C2BC,open,,
-main,00C2B8,fallthrough,00C2BA,open,,
-main,00C2BC,jsr,00C7FA,open,,
-main,00C2C8,jsr,000AE8,open,,
-main,00C2CE,jmp,009D9E,open,,
-main,00C2D2,rts,,open,,
-main,00C2D8,jsr,00C6B0,open,,
-main,00C2E0,jsr,001884,open,,
-main,00C2F2,jsr,02071A,open,,
-main,00C2FA,jsr,00CE98,open,,
-main,00C30A,bpl,00C312,open,,
-main,00C30A,fallthrough,00C30C,open,,
-main,00C312,jsr,00CC2E,open,,
-main,00C31E,jsr,00C890,open,,
-main,00C32E,bpl,00C332,open,,
-main,00C32E,fallthrough,00C330,open,,
-main,00C332,jsr,00C890,open,,
-main,00C336,bra,00C674,open,,
-main,00C366,jsr,00C6B0,open,,
-main,00C376,jsr,02071A,open,,
-main,00C37E,jsr,00CE98,open,,
-main,00C38E,bpl,00C396,open,,
-main,00C38E,fallthrough,00C390,open,,
-main,00C396,jsr,00CC2E,open,,
-main,00C39A,bra,00C674,open,,
-main,00C3E2,jsr,00C6B0,open,,
-main,00C3EA,jsr,001884,open,,
-main,00C3FC,jsr,02071A,open,,
-main,00C414,bpl,00C41E,open,,
-main,00C414,fallthrough,00C416,open,,
-main,00C426,jsr,00C890,open,,
-main,00C42E,bra,00C668,open,,
-main,00C436,jsr,00C6B0,open,,
-main,00C43E,jsr,001884,open,,
-main,00C450,jsr,02071A,open,,
-main,00C468,bpl,00C472,open,,
-main,00C468,fallthrough,00C46A,open,,
-main,00C480,jsr,00CA18,open,,
-main,00C48C,bra,00C51A,open,,
-main,00C4AA,jsr,00C6B0,open,,
-main,00C4B2,jsr,001884,open,,
-main,00C4BE,jsr,0085C8,open,,
-main,00C4C4,jsr,00CE98,open,,
-main,00C4D2,bmi,00C4D6,open,,
-main,00C4D2,fallthrough,00C4D4,open,,
-main,00C4E8,bmi,00C51A,open,,
-main,00C4E8,fallthrough,00C4EA,open,,
-main,00C4F4,bpl,00C4F8,open,,
-main,00C4F4,fallthrough,00C4F6,open,,
-main,00C4F8,jsr,00CE40,open,,
-main,00C500,jsr,00AB70,open,,
-main,00C50C,jsr,0008D8,open,,
-main,00C512,counter expired,00C516,open,,
-main,00C512,dbra,00C4E4,open,,
-main,00C518,bra,00C4E2,open,,
-main,00C51E,jsr,001884,open,,
-main,00C534,bpl,00C538,open,,
-main,00C534,fallthrough,00C536,open,,
-main,00C53E,jsr,02071A,open,,
-main,00C546,bcc,00C55E,open,,
-main,00C546,fallthrough,00C548,open,,
-main,00C554,jsr,000AE8,open,,
-main,00C568,jsr,00CE48,open,,
-main,00C570,jsr,0008D8,open,,
-main,00C57C,condition true,00C580,open,,
-main,00C57C,counter expired,00C580,open,,
-main,00C57C,dbeq,00C560,open,,
-main,00C582,jsr,00C890,open,,
-main,00C586,bra,00C674,open,,
-main,00C5A8,jsr,00C6B0,open,,
-main,00C5B0,jsr,001884,open,,
-main,00C5BC,jsr,02071A,open,,
-main,00C5C4,jsr,0085C8,open,,
-main,00C5D6,beq,00C646,open,,
-main,00C5D6,fallthrough,00C5DA,open,,
-main,00C5EA,jsr,00202C,open,,
-main,00C5FA,jsr,002028,open,,
-main,00C608,bmi,00C636,open,,
-main,00C608,fallthrough,00C60A,open,,
-main,00C612,bpl,00C616,open,,
-main,00C612,fallthrough,00C614,open,,
-main,00C61A,jsr,00CDDE,open,,
-main,00C622,jsr,00AB70,open,,
-main,00C62E,jsr,0008D8,open,,
-main,00C634,bra,00C5E6,open,,
-main,00C644,bra,00C664,open,,
-main,00C646,jsr,0085C8,open,,
-main,00C650,jsr,001884,open,,
-main,00C664,jsr,00C7FA,open,,
-main,00C670,jsr,00C7FA,open,,
-main,00C680,jsr,00BCBE,open,,
-main,00C684,jmp,009D9E,open,,
+main,00BEF0,bcs,00BF4C,open,,hoogste gezet bit via BF50; samenloop van taakbits onderzoeken
+main,00BEF0,fallthrough,00BEF2,open,,niet gezet bit overslaan
+main,00BEF2,counter expired,00BEF6,open,,alle zestien bits onderzocht
+main,00BEF2,dbra,00BEEE,open,,volgend bit van taakwoord
+main,00BEFA,bne,00BEE4,open,,nieuwe opdracht tijdens reactie
+main,00BEFA,fallthrough,00BEFC,open,,geen opdracht meer
+main,00BF04,jsr,000AE8,open,,taakvector opnieuw instellen bij leeg taakwoord
+main,00BF0A,rts,,open,,terug uit dispatcher na laatste opdracht
+main,00BF0C,table,02400C,gekoppeld,hit_reactions.react,bit 0: contact.dispossessed; rolselectie 2400C apart
+main,00BF10,table,00C1E2,gekoppeld,footwork.receive,bit 1: aanname bij bewegende bal
+main,00BF14,table,00BF5C,bord,,bit 2: interne foutmelding ACTION ERROR
+main,00BF18,table,00BF7A,open,,bit 3: alleen herhalingsgewicht; producent uitzoeken
+main,00BF1C,table,00BF80,gekoppeld,hit_reactions.react,bit 4: flying_boot
+main,00BF20,table,00C028,gekoppeld,hit_reactions.react,bit 5: captain_sweep
+main,00BF24,table,00C0DA,gekoppeld,hit_reactions.react,bit 6: bounce
+main,00BF28,table,00C5A8,gekoppeld,hit_reactions.react,bit 7: trip
+main,00BF2C,table,00C646,gekoppeld,hit_reactions.react,bit 8: knockdown
+main,00BF30,table,00C4AA,gekoppeld,hit_reactions.react,bit 9: knock_back
+main,00BF34,table,00C436,gekoppeld,hit_reactions.react,bit 10: thrown
+main,00BF38,table,00C3E2,gekoppeld,hit_reactions.react,bit 11: shoved
+main,00BF3C,table,00C366,gekoppeld,hit_reactions.react,bit 12: wrenched
+main,00BF40,table,00C2D8,gekoppeld,hit_reactions.react,bit 13: lifted
+main,00BF44,table,00C184,gekoppeld,hit_reactions.react,bit 14: pinned
+main,00BF48,table,0106D2,gekoppeld,special_shot.begin,bit 15: ontvanger van speciale pass
+main,00BF50,jsr,indirect,open,,dispatch per bit in BF0C; meervoudige treffers nog vergelijken
+main,00BF5A,bra,00BEEE,open,,vervolg na afhandeling van één bit
+main,00BF66,jsr,0024B8,bord,,ACTION ERROR naar tekstlaag
+main,00BF78,rts,,bord,,terug uit foutmelding
+main,00BF7A,jsr,00C6B0,open,,C6B0 voor taakbit 3
+main,00BF7E,rts,,open,,einde reactie bit 3 zonder pose
+main,00BF80,jsr,00C6B0,gekoppeld,hit_reactions.react,impactmarkering bij zichtbare schoentreffer
+main,00BF96,jsr,0085C8,gekoppeld,hit_reactions.react,bal los en richting 192
+main,00BFA0,jsr,001884,gekoppeld,hit_reactions.react,boot_reaction met cue 58h
+main,00BFAC,jsr,00CC8C,gekoppeld,hit_reactions.states,negen poses boot_stagger
+main,00BFB6,airborne callback,00BFE2,geen_effect,,schoentreffer kiest lege BFE2
+main,00BFBA,jsr,00CA18,gekoppeld,hit_reactions.states,boot_hop met verticale beginsnelheid 20
+main,00BFC2,jsr,001884,gekoppeld,hit_reactions.states,boot_landing: cue 5A na landingsgeluid
+main,00BFD0,jsr,00C890,gekoppeld,hit_reactions.states,pose 6DA gedurende 61 beurten
+main,00BFDA,jsr,00CC8C,gekoppeld,hit_reactions.states,vier herstelposes van acht beurten
+main,00BFDE,bra,00C674,gekoppeld,hit_reactions.states,via stand_again naar recover
+main,00BFE2,rts,,geen_effect,,geen extra actie tijdens hup
+main,00C02C,jsr,001884,gekoppeld,hit_reactions.react,sweep_hit
+main,00C038,jsr,0085C8,gekoppeld,hit_reactions.react,bal los bij veegtrap
+main,00C054,bpl,00C080,gekoppeld,hit_reactions.react,zelfde halve cirkel: glijden met 112
+main,00C054,fallthrough,00C056,gekoppeld,hit_reactions.react,andere helft: lichaam omdraaien en vliegen met 48
+main,00C06C,airborne callback,00C0A2,geen_effect,,veegtrap kiest lege C0A2
+main,00C070,jsr,00CB0C,gekoppeld,hit_reactions.states,sweep_air met verticale impuls 32
+main,00C07A,jsr,00CD46,gekoppeld,hit_reactions.states,sweep_landed: glijden na vlucht
+main,00C07E,bra,00C092,gekoppeld,hit_reactions.states,gedeeld herstel na landing
+main,00C08E,jsr,00CD46,gekoppeld,hit_reactions.states,sweep_skid zonder landingsgeluid
+main,00C09A,jsr,00C7FA,gekoppeld,hit_reactions.states,twee poses skid_recovery
+main,00C09E,bra,00C674,gekoppeld,hit_reactions.states,herstel na veegtrap
+main,00C0A2,rts,,geen_effect,,geen extra actie tijdens vlucht
+main,00C0DA,jsr,00C6B0,gekoppeld,hit_reactions.react,stuiter als impact markeren
+main,00C0EE,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt aanvaller bij stuiter
+main,00C0F6,jsr,0085C8,gekoppeld,hit_reactions.react,bal loslaten
+main,00C0FC,jsr,00CE98,gekoppeld,hit_reactions.react,face_sideways op doelrichting
+main,00C106,beq,00C10C,gekoppeld,hit_reactions.react,oostelijke reeks 40D
+main,00C106,fallthrough,00C108,gekoppeld,hit_reactions.react,westelijke reeks 414
+main,00C112,jsr,00C890,gekoppeld,hit_reactions.states,bounce_start twee beelden van vijf beurten
+main,00C116,airborne callback,00C15C,geen_effect,,stuiter kiest lege C15C
+main,00C122,jsr,001884,gekoppeld,hit_reactions.states,cue 36 bij elke afzet
+main,00C12E,jsr,00CA18,gekoppeld,hit_reactions.states,bounce_air verticale impuls 28
+main,00C136,bne,00C11E,gekoppeld,hit_reactions.bounce_landed,opnieuw stuiteren
+main,00C136,fallthrough,00C138,gekoppeld,hit_reactions.bounce_landed,drie landingen voltooid
+main,00C13A,jsr,00D130,gekoppeld,hit_reactions.bounce_landed,assistance.summon
+main,00C146,jsr,001884,gekoppeld,hit_reactions.bounce_landed,body_hit na laatste landing
+main,00C154,jsr,00C890,gekoppeld,hit_reactions.states,bounce_end met 12 en 12 en 156 beurten
+main,00C158,bra,00C668,gekoppeld,hit_reactions.states,opstaan zonder extra val
+main,00C15C,rts,,geen_effect,,geen extra actie tijdens stuiter
+main,00C184,jsr,00C6B0,gekoppeld,hit_reactions.react,vastpinnen als impact markeren
+main,00C198,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt greep
+main,00C1A4,jsr,001884,gekoppeld,hit_reactions.react,pin-geluid 3B
+main,00C1B2,jsr,00C890,gekoppeld,hit_reactions.states,201 beurten op grond
+main,00C1BC,jsr,00C890,gekoppeld,hit_reactions.states,aansluitende pose acht beurten
+main,00C1CE,beq,00C1D2,gekoppeld,hit_reactions.stand_again,vanuit 38B: X plus 160
+main,00C1CE,fallthrough,00C1D0,gekoppeld,hit_reactions.stand_again,andere richting: X min 160
+main,00C1D6,bra,00C674,gekoppeld,hit_reactions.stand_again,herstellen na vastpinnen
+main,00C1EE,beq,00C2D2,gekoppeld,footwork.receive,bal al kwijt: terug
+main,00C1EE,fallthrough,00C1F2,gekoppeld,footwork.receive,balbezit: snelheid en beide tellers nul
+main,00C202,bne,00C2D2,gekoppeld,footwork.receive,speler boven grond: terug
+main,00C202,fallthrough,00C206,gekoppeld,footwork.receive,bal naar veldpositie speler
+main,00C216,bne,00C2D2,gekoppeld,footwork.receive,trapknop al actief: actie behouden
+main,00C216,fallthrough,00C21A,gekoppeld,footwork.receive,oude actie beëindigen
+main,00C220,jsr,000AE8,gekoppeld,footwork.receive,onderbroken duel naar ready
+main,00C22E,bmi,00C2A0,gekoppeld,footwork.receive,al bestuurd: aannamepose
+main,00C22E,fallthrough,00C230,gekoppeld,footwork.receive,CPU: aantal bestuurders toetsen
+main,00C238,beq,00C2A0,gekoppeld,footwork.receive,geen mensen: aannamepose
+main,00C238,fallthrough,00C23A,gekoppeld,footwork.receive,joystick kiezen
+main,00C254,bne,00C27A,gekoppeld,controls.receive,andere ploeg overslaan
+main,00C254,fallthrough,00C256,gekoppeld,controls.receive,eigen ploeg
+main,00C25C,beq,00C27A,open,,FE uitsluiting tijdens stoelovergang
+main,00C25C,fallthrough,00C25E,open,,toewijsbare status bij instap vergelijken
+main,00C274,bcs,00C27A,gekoppeld,controls.receive,dichterbij: eerdere keuze houden
+main,00C274,fallthrough,00C276,gekoppeld,controls.receive,verder of even ver: nieuwe stoel
+main,00C27E,counter expired,00C282,gekoppeld,controls.receive,laatste stoel beoordeeld
+main,00C27E,dbra,00C250,gekoppeld,controls.receive,volgende stoel
+main,00C284,beq,00C2A0,gekoppeld,controls.receive,geen positieve afstand: geen wissel
+main,00C284,fallthrough,00C286,gekoppeld,controls.receive,ontvanger aan verste bestuurder toewijzen
+main,00C29E,bne,00C2C0,gekoppeld,footwork.receive,overgenomen trapknop: pose overslaan
+main,00C29E,fallthrough,00C2A0,gekoppeld,footwork.receive,bal aannemen
+main,00C2B0,bls,00C2BC,gekoppeld,footwork.receive,hoogte tot en met 64: trap_low
+main,00C2B0,fallthrough,00C2B2,gekoppeld,footwork.receive,hoger
+main,00C2B8,bls,00C2BC,gekoppeld,footwork.receive,hoogte tot en met 192: trap_mid
+main,00C2B8,fallthrough,00C2BA,gekoppeld,footwork.receive,trap_high
+main,00C2BC,jsr,00C7FA,gekoppeld,footwork.receive,acht beurten trap
+main,00C2C8,jsr,000AE8,open,,tijdelijk uitschakelen van taakvector tot 9D9E
+main,00C2CE,jmp,009D9E,gekoppeld,footwork.receive,veldbeurt na aanname
+main,00C2D2,rts,,gekoppeld,footwork.receive,geen aannamepose: terug naar actie
+main,00C2D8,jsr,00C6B0,gekoppeld,hit_reactions.react,optillen als impact markeren
+main,00C2E0,jsr,001884,gekoppeld,hit_reactions.react,lift_landing
+main,00C2F2,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt optillen
+main,00C2FA,jsr,00CE98,gekoppeld,hit_reactions.react,face_sideways bij loslaten
+main,00C30A,bpl,00C312,gekoppeld,hit_reactions.react,richting nul: snelheid -48
+main,00C30A,fallthrough,00C30C,gekoppeld,hit_reactions.react,richting 128: snelheid 48
+main,00C312,jsr,00CC2E,gekoppeld,hit_reactions.states,lifted: glijden met vertraging vier
+main,00C31E,jsr,00C890,gekoppeld,hit_reactions.states,lift_recovery houdt laatste beeld 241 beurten
+main,00C32E,bpl,00C332,gekoppeld,hit_reactions.states,richting nul: 2FC
+main,00C32E,fallthrough,00C330,gekoppeld,hit_reactions.states,richting 128: 2F4
+main,00C332,jsr,00C890,gekoppeld,hit_reactions.states,eerste herstelbeeld acht beurten en vier maal zes
+main,00C336,bra,00C674,gekoppeld,hit_reactions.states,herstel na optillen
+main,00C366,jsr,00C6B0,gekoppeld,hit_reactions.react,verdraaiing als impact markeren
+main,00C376,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt verdraaiing
+main,00C37E,jsr,00CE98,gekoppeld,hit_reactions.react,face_sideways bij verdraaiing
+main,00C38E,bpl,00C396,gekoppeld,hit_reactions.react,richting nul: snelheid -40
+main,00C38E,fallthrough,00C390,gekoppeld,hit_reactions.react,richting 128: snelheid 40
+main,00C396,jsr,00CC2E,gekoppeld,hit_reactions.states,wrenched met acht schuifbeelden
+main,00C39A,bra,00C674,gekoppeld,hit_reactions.states,herstel na verdraaiing
+main,00C3E2,jsr,00C6B0,gekoppeld,hit_reactions.react,duw als impact markeren
+main,00C3EA,jsr,001884,gekoppeld,hit_reactions.react,body_hit bij duw
+main,00C3FC,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt duw
+main,00C414,bpl,00C41E,gekoppeld,hit_reactions.react,positie plus 96 en 322
+main,00C414,fallthrough,00C416,gekoppeld,hit_reactions.react,positie min 96 en 326
+main,00C426,jsr,00C890,gekoppeld,hit_reactions.states,stagger met vaste richting
+main,00C42E,bra,00C668,gekoppeld,hit_reactions.states,na tweede verplaatsing van 128 opstaan
+main,00C436,jsr,00C6B0,gekoppeld,hit_reactions.react,worp als impact markeren
+main,00C43E,jsr,001884,gekoppeld,hit_reactions.react,body_hit bij worp
+main,00C450,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter vóór verplaatsing
+main,00C468,bpl,00C472,gekoppeld,hit_reactions.react,oost: plus 128 en snelheid 8
+main,00C468,fallthrough,00C46A,gekoppeld,hit_reactions.react,west: min 128 en snelheid -8
+main,00C47C,airborne callback,00C490,geen_effect,,worp kiest lege C490
+main,00C480,jsr,00CA18,gekoppeld,hit_reactions.states,thrown_east of thrown_west met impuls 40
+main,00C48C,bra,00C51A,gekoppeld,hit_reactions.land,tweede duw en draai gevolgd door gedeelde landing
+main,00C490,rts,,geen_effect,,geen extra actie tijdens worp
+main,00C4AA,jsr,00C6B0,gekoppeld,hit_reactions.react,terugslag als impact markeren
+main,00C4B2,jsr,001884,gekoppeld,hit_reactions.react,body_hit bij terugslag
+main,00C4BE,jsr,0085C8,gekoppeld,hit_reactions.react,bal loslaten
+main,00C4C4,jsr,00CE98,gekoppeld,hit_reactions.react,face_sideways bij terugslag
+main,00C4D2,bmi,00C4D6,gekoppeld,hit_reactions.react,richting 128: plus 32
+main,00C4D2,fallthrough,00C4D4,gekoppeld,hit_reactions.react,richting nul: min 32
+main,00C4E8,bmi,00C51A,gekoppeld,hit_reactions.knocked_back,eerste negatieve hoogte: landen
+main,00C4E8,fallthrough,00C4EA,gekoppeld,hit_reactions.knocked_back,volgende pose met zwaartekracht drie
+main,00C4F4,bpl,00C4F8,gekoppeld,hit_reactions.knocked_back,positief: basispose
+main,00C4F4,fallthrough,00C4F6,gekoppeld,hit_reactions.knocked_back,negatief: pose plus acht
+main,00C4F8,jsr,00CE40,gekoppeld,hit_reactions.knocked_back,getekende X en hoogte per frame
+main,00C500,jsr,00AB70,gekoppeld,hit_reactions.knocked_back,schaduw ook bij hoogte nul
+main,00C50C,jsr,0008D8,gekoppeld,hit_reactions.knocked_back,één beurt in de lucht
+main,00C512,counter expired,00C516,gekoppeld,hit_reactions.knocked_back,duur op
+main,00C512,dbra,00C4E4,gekoppeld,hit_reactions.knocked_back,volgend beeld van dezelfde pose
+main,00C518,bra,00C4E2,gekoppeld,hit_reactions.knocked_back,naar volgende pose
+main,00C51E,jsr,001884,gekoppeld,hit_reactions.land,body_lands
+main,00C534,bpl,00C538,gekoppeld,hit_reactions.land,oostelijke valpose 2F4
+main,00C534,fallthrough,00C536,gekoppeld,hit_reactions.land,westelijke valpose 2FC
+main,00C53E,jsr,02071A,gekoppeld,hit_reactions.land,overtreding toetsen bij landing
+main,00C546,bcc,00C55E,gekoppeld,hit_reactions.land,doorspelen: prone
+main,00C546,fallthrough,00C548,gekoppeld,hit_reactions.land,overtreding: injured en patiënt vastleggen
+main,00C554,jsr,000AE8,gekoppeld,hit_reactions.land,hervatten via carried_off na verzorging
+main,00C568,jsr,00CE48,gekoppeld,hit_reactions.states,liggende pose per richting
+main,00C570,jsr,0008D8,gekoppeld,hit_reactions.states,liggende pose één beurt vasthouden
+main,00C57C,condition true,00C580,gekoppeld,hit_reactions.states,doelpunt: wachttijd afbreken
+main,00C57C,counter expired,00C580,gekoppeld,hit_reactions.states,na 71 beurten opstaan
+main,00C57C,dbeq,00C560,gekoppeld,hit_reactions.states,blijven liggen
+main,00C582,jsr,00C890,gekoppeld,hit_reactions.states,vier opsta-poses van zes beurten
+main,00C586,bra,00C674,gekoppeld,hit_reactions.states,herstel na landing
+main,00C5A8,jsr,00C6B0,gekoppeld,hit_reactions.react,struikelen als impact markeren
+main,00C5B0,jsr,001884,gekoppeld,hit_reactions.react,body_hit bij struikelen
+main,00C5BC,jsr,02071A,gekoppeld,hit_reactions.react,scheidsrechter beoordeelt struikelen
+main,00C5C4,jsr,0085C8,gekoppeld,hit_reactions.react,bal loslaten
+main,00C5D6,beq,00C646,gekoppeld,hit_reactions.react,neutraal: gewone knockdown
+main,00C5D6,fallthrough,00C5DA,gekoppeld,hit_reactions.react,beweging: tripping
+main,00C5EA,jsr,00202C,gekoppeld,hit_reactions.react,X-stap langs kijkrichting
+main,00C5FA,jsr,002028,gekoppeld,hit_reactions.react,Y-stap langs kijkrichting
+main,00C608,bmi,00C636,gekoppeld,hit_reactions.trip_step,eerste negatieve hoogte: laatste stap
+main,00C608,fallthrough,00C60A,gekoppeld,hit_reactions.trip_step,boog vervolgen met zwaartekracht vijf
+main,00C612,bpl,00C616,gekoppeld,hit_reactions.trip_step,stijgend of top: 2B9
+main,00C612,fallthrough,00C614,gekoppeld,hit_reactions.trip_step,dalend: 2C1
+main,00C61A,jsr,00CDDE,gekoppeld,hit_reactions.trip_step,pose met kijkrichting
+main,00C622,jsr,00AB70,gekoppeld,hit_reactions.trip_step,schaduw volgt vlucht
+main,00C62E,jsr,0008D8,gekoppeld,hit_reactions.trip_step,één beurt in vlucht
+main,00C634,bra,00C5E6,gekoppeld,hit_reactions.trip_step,naar volgende stap
+main,00C644,bra,00C664,gekoppeld,hit_reactions.trip_landed,vier beurten landingspose
+main,00C646,jsr,0085C8,gekoppeld,hit_reactions.react,bal los bij knockdown
+main,00C650,jsr,001884,gekoppeld,hit_reactions.react,body_hit en knockdownportret
+main,00C664,jsr,00C7FA,gekoppeld,hit_reactions.states,drie valposes of laatste landingspose na trip
+main,00C670,jsr,00C7FA,gekoppeld,hit_reactions.states,get_up met vijf poses
+main,00C680,jsr,00BCBE,gekoppeld,hit_reactions.recover,32 stamina besteden
+main,00C684,jmp,009D9E,gekoppeld,hit_reactions.recover,veldtaak hervatten zonder boost
 main,00C6A0,beq,00C6A8,gekoppeld,footballer.reset_face,stamina nul: exhausted
 main,00C6A0,fallthrough,00C6A2,gekoppeld,footballer.reset_face,stamina over
 main,00C6A6,rts,,gekoppeld,footballer.reset_face,idle
 main,00C6AE,rts,,gekoppeld,footballer.reset_face,exhausted
-main,00C6BE,bcc,00C6CC,open,,
-main,00C6BE,fallthrough,00C6C0,open,,
-main,00C6C4,bcc,00C6CC,open,,
-main,00C6C4,fallthrough,00C6C6,open,,
-main,00C6CC,rts,,open,,
+main,00C6BE,bcc,00C6CC,gekoppeld,hit_reactions.react,"buiten X [-144,144): geen markering"
+main,00C6BE,fallthrough,00C6C0,gekoppeld,hit_reactions.react,X in venster
+main,00C6C4,bcc,00C6CC,gekoppeld,hit_reactions.react,"buiten Y [0,208): geen markering"
+main,00C6C4,fallthrough,00C6C6,gekoppeld,hit_reactions.react,impactgewicht 80h
+main,00C6CC,rts,,gekoppeld,hit_reactions.react,terug na zichtbaarheidstoets
 main,00C6CE,jsr,006760,open,,
 main,00C6DC,bcc,00C734,open,,
 main,00C6DC,fallthrough,00C6DE,open,,
@@ -3874,7 +3935,7 @@ main,00CA40,fallthrough,00CA42,open,,
 main,00CA50,jsr,006760,open,,
 main,00CA54,jsr,0068CA,open,,
 main,00CA5C,jsr,0030F0,open,,
-main,00CA64,jsr,indirect,open,,
+main,00CA64,jsr,indirect,gekoppeld,duels.side_kick,B6A8 bij zijtrap; BFE2 C15C C490 doen niets
 main,00CA6A,jsr,0008D8,open,,
 main,00CA70,counter expired,00CA74,open,,
 main,00CA70,dbra,00CA22,open,,
@@ -3885,7 +3946,7 @@ main,00CA8A,bmi,00CB00,open,,
 main,00CA8A,fallthrough,00CA8C,open,,
 main,00CA98,jsr,00202C,open,,
 main,00CAA4,jsr,002028,open,,
-main,00CAB6,jsr,indirect,open,,
+main,00CAB6,jsr,indirect,gekoppeld,pose.chip / duels.leap,A884 bij lob of B422 bij sprong
 main,00CAC0,jsr,00CE40,open,,
 main,00CACA,beq,00CAEC,open,,
 main,00CACA,fallthrough,00CACC,open,,
@@ -3902,7 +3963,7 @@ main,00CB12,bmi,00CB8C,open,,
 main,00CB12,fallthrough,00CB14,open,,
 main,00CB20,jsr,00202C,open,,
 main,00CB2C,jsr,002028,open,,
-main,00CB3E,jsr,indirect,open,,
+main,00CB3E,jsr,indirect,gekoppeld,pose.flight / duels.leap,AD64 kopbal B0B6 omhaal B422 sprong; AE34 B18C C0A2 1089C leeg
 main,00CB48,jsr,00CDDE,open,,
 main,00CB52,beq,00CB74,open,,
 main,00CB52,fallthrough,00CB54,open,,
@@ -3921,7 +3982,7 @@ main,00CB9E,bmi,00CC22,open,,
 main,00CB9E,fallthrough,00CBA2,open,,
 main,00CBAE,jsr,00202C,open,,
 main,00CBBA,jsr,002028,open,,
-main,00CBCC,jsr,indirect,open,,
+main,00CBCC,jsr,indirect,gekoppeld,pose.flight,B216 bij draaiende trap
 main,00CBE0,jsr,00CE40,open,,
 main,00CBEA,beq,00CC0C,open,,
 main,00CBEA,fallthrough,00CBEC,open,,
@@ -4031,7 +4092,7 @@ main,00CE70,fallthrough,00CE72,open,,
 main,00CE78,jsr,0068CA,open,,
 main,00CE8A,jmp,002F7A,open,,
 main,00CE96,rts,,open,,
-main,00CEAC,rts,,open,,
+main,00CEAC,rts,,gekoppeld,footballer.face_sideways,doel en pose gelijk op 0 of 128
 main,00CEB2,bmi,00CEE2,open,,
 main,00CEB2,fallthrough,00CEB4,open,,
 main,00CEB8,bls,00CEDA,open,,
@@ -4119,31 +4180,31 @@ main,00D116,jsr,000AF4,open,,
 main,00D11C,rts,,open,,
 main,00D128,jsr,000908,open,,
 main,00D12E,rts,,open,,
-main,00D138,beq,00D13E,open,,
-main,00D138,fallthrough,00D13A,open,,
-main,00D144,jsr,0075B8,open,,
-main,00D148,jsr,0075FA,open,,
-main,00D14C,ble,00D172,open,,
-main,00D14C,fallthrough,00D14E,open,,
-main,00D152,bne,00D172,open,,
-main,00D152,fallthrough,00D154,open,,
-main,00D168,jsr,000AF4,open,,
-main,00D172,rts,,open,,
-main,00D174,jsr,0085C8,open,,
-main,00D190,bpl,00D196,open,,
-main,00D190,fallthrough,00D192,open,,
-main,00D198,jsr,0241FA,open,,
-main,00D1B0,jsr,00733C,open,,
-main,00D1B8,jsr,00CE98,open,,
-main,00D1C4,beq,00D1C8,open,,
-main,00D1C4,fallthrough,00D1C6,open,,
-main,00D1CC,jsr,00C890,open,,
-main,00D1E0,jsr,00CE48,open,,
-main,00D1E8,jsr,0008D8,open,,
-main,00D1F0,condition true,00D1F4,open,,
-main,00D1F0,counter expired,00D1F4,open,,
-main,00D1F0,dbge,00D1D8,open,,
-main,00D1F4,jmp,009D9E,open,,
+main,00D138,beq,00D13E,gekoppeld,assistance.summon,thuisploeg doorzoeken
+main,00D138,fallthrough,00D13A,gekoppeld,assistance.summon,uitploeg doorzoeken
+main,00D144,jsr,0075B8,gekoppeld,assistance.summon,relations.nearest vanuit gevallen speler
+main,00D148,jsr,0075FA,gekoppeld,assistance.summon,beschikbaarheid van geselecteerde helper
+main,00D14C,ble,00D172,gekoppeld,assistance.summon,geen beschikbare helper
+main,00D14C,fallthrough,00D14E,gekoppeld,assistance.summon,kandidaat gevonden
+main,00D152,bne,00D172,open,,taakwoord 1C..1F bezet versus first_touch
+main,00D152,fallthrough,00D154,open,,andere gelijktijdige taken uitsluiten
+main,00D168,jsr,000AF4,gekoppeld,assistance.summon,helper onderbreken en assist starten
+main,00D172,rts,,gekoppeld,assistance.summon,oproep afgerond
+main,00D174,jsr,0085C8,gekoppeld,assistance.begin,helper laat bal los
+main,00D190,bpl,00D196,gekoppeld,assistance.begin,doel 192 rechts
+main,00D190,fallthrough,00D192,gekoppeld,assistance.begin,doel 192 links
+main,00D198,jsr,0241FA,gekoppeld,assistance.begin,celebration_motion.travel met snelheid 24
+main,00D1B0,jsr,00733C,gekoppeld,assistance.approach,hoek naar gevallen speler
+main,00D1B8,jsr,00CE98,gekoppeld,assistance.approach,horizontale richting kiezen
+main,00D1C4,beq,00D1C8,gekoppeld,assistance.support,pose 743
+main,00D1C4,fallthrough,00D1C6,gekoppeld,assistance.support,pose 746
+main,00D1CC,jsr,00C890,gekoppeld,assistance.support,twee steunposes van tien beurten
+main,00D1E0,jsr,00CE48,gekoppeld,assistance.support,laatste pose vasthouden
+main,00D1E8,jsr,0008D8,gekoppeld,assistance.support,één beurt wachten
+main,00D1F0,condition true,00D1F4,gekoppeld,assistance.support,slachtoffer klaar: meteen stoppen
+main,00D1F0,counter expired,00D1F4,gekoppeld,assistance.support,maximaal 201 beurten bereikt
+main,00D1F0,dbge,00D1D8,gekoppeld,assistance.support,slachtoffer nog bezig: wachten
+main,00D1F4,jmp,009D9E,gekoppeld,assistance.support,helper terug naar veldtaak
 main,00D206,bhi,00D260,gekoppeld,special_shot.on_pass,meer dan twintig seconden: geen actie
 main,00D206,fallthrough,00D208,gekoppeld,special_shot.on_pass,hoogstens twintig seconden
 main,00D20C,bcs,00D260,gekoppeld,special_shot.on_pass,minder dan vijf seconden: geen actie
@@ -4916,6 +4977,7 @@ main,010770,dbra,010718,open,,
 main,010774,jsr,010AF0,open,,
 main,010778,task 7,01089E,open,,
 main,010782,jsr,0009F0,open,,
+main,01079A,airborne callback,01089C,geen_effect,,Hyper kiest lege 1089C
 main,01079E,jsr,00CB0C,open,,
 main,0107B8,task 7,010C6E,open,,
 main,0107C2,jsr,0009F0,open,,
@@ -4945,6 +5007,7 @@ main,010888,jsr,0008D8,open,,
 main,010896,bcs,01089A,open,,
 main,010896,fallthrough,010898,open,,
 main,01089A,rts,,open,,
+main,01089C,rts,,geen_effect,,geen extra actie tijdens Hyper-sprong
 main,0108A4,jsr,0008D8,open,,
 main,0108B0,bne,0108BE,open,,
 main,0108B0,fallthrough,0108B2,open,,

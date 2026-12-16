@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.516 | 1.708 | 11.455 | 176 | 85 | 17 | 75 | 12,64% |
+| main | 13.579 | 1.962 | 10.950 | 177 | 86 | 30 | 374 | 14,45% |
 | sound | 513 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.029 | 1.708 | 11.455 | 189 | 85 | 17 | 575 | 12,17% |
+| Samen | 14.092 | 1.962 | 10.950 | 190 | 86 | 30 | 874 | 13,92% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 361 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 360 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 869/869 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 952 |
+| CPU-index | 883/883 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 966 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| CA64, CAB6, CB3E, CBCC; BEE4–C6CC; CE98; D130–D1F4 | Veertien A4-toewijzingen geven dertien sprongcallbacks en via A884 de extra passingang A91E. Bij zijwaarts contact volgen pose en doel dezelfde hoek. Na opstaan vervalt de oude boost. | 100 extra instructies, 63 extra routes. Beide listings bytegelijk; 966 ingangen gecontroleerd. contact, official_contact, footwork, loose_ball, flight, duel, boot, orders en two_ports: 159/159. |
 | 09E6E, 0BCCE, 0D2C6–0D2F4, 0D380, 0DBE6 | Ook gekochte speciale schoten respecteren een lopende spelonderbreking. Afstand en sprint vergelijken ongetekend. Stamina-afschrijving herstelt het portret. Alleen de CPU-tabelindex stopt bij rij 32. | Bestaande speltests footwork, orders, contact, two_ports, special, restart_orders, pass_credit, attack en restart: 172/172. |
 | 09D18–0A5F0, 0BCF4–0BEE2 | Tegengestelde toetsen stoppen de stap maar gelden niet als neutraal. De eerste aanname respecteert 16-bit omloop en behoudt de lage tellerbits. Hooghouden controleert de besturing bij het wachten op de bal. | Bestaande speltests footwork, loose_ball, attack, contact, orders en duel: 143/143. |
 | 077B4, 18520–18552 | De vliegende schoen gebruikt zijn eigen 24 beelden zonder shirtkleur of afstandsvariant. De schaduw is steeds 9E met grondprojectie. | Gepakte frames gecontroleerd. happening, field_effects, score, title_codes, replay_history en special 54/54. |
@@ -550,7 +551,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 323 main- en 38 sound-intervallen zonder statisch pad in de oorspronkelijke listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 322 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -611,11 +612,11 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 09D00–09ED6 | 3 | Spel | Veldtaak, herstel en directe actie-invoer. | footballer, movement en game/orders; versnelling via 46/47. |
 | 09F10 | 1 | Spel | Balbezit en verdedigende invoer, afzonderlijke route bij 1B11. | footwork, juggling, duels en attack; geen 9F18–A1A0-demobesturing. |
 | 0A606–0A7A0 | 3 | Spel | Schot, trapaanloop en contact. | kick, attack en challenges; markering 40. |
-| 0A900–0AB70 | 5 | Spel | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
-| 0AE4E–0B2A6 | 3 | Spel | Korte en lange aanloop en kopduel zonder bezit. | AE4E/AEA6 → aerial, action_timing en kick_poses; B2A6 → duels, contact_poses en markering voor herhaling bij afzet. 1B11 uitgesteld met de demo. |
-| 0B352–0BBFA | 4 | Spel | Sliding en vervolgaanvallen. | challenges, duels, grappling en keuze 1 via game/orders. Demo-invoer via +1A uitgesteld. |
+| 0A884–0AB70 | 7 | Spel | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
+| 0AD64–0B2A6 | 8 | Spel | Korte en lange aanloop en kopduel zonder bezit. | AE4E/AEA6 → aerial, action_timing en kick_poses; B2A6 → duels, contact_poses en markering voor herhaling bij afzet. 1B11 uitgesteld met de demo. |
+| 0B352–0BBFA | 6 | Spel | Sliding en vervolgaanvallen. | challenges, duels, grappling en keuze 1 via game/orders. Demo-invoer via +1A uitgesteld. |
 | 0BC4A–0BECE | 19 | Spel | Stand, richtingsrooster, lopen en per beurt één tegenstander aftasten. | movement en relations. Herstel na duel en kaart gecontroleerd op flank-shot. |
-| 0BEE4–0C646 | 15 | Spel | Slachtofferdispatcher en reacties. | rules/contact en hit_reactions dekken onder meer vegen, grijpen, werpen en vastpinnen. Niet alle zestien slots als zelfstandig effect, zie BF0C. |
+| 0BEE4–0C646 | 19 | Spel | Slachtofferdispatcher en reacties. | rules/contact en hit_reactions dekken onder meer vegen, grijpen, werpen en vastpinnen. Niet alle zestien slots als zelfstandig effect, zie BF0C. |
 | 0C69C–0C95C | 11 | Spel | Stand, loopsprites, samengestelde poses, nabij/veraf en staptiming. | pose, contact_pose, footballer_poses. Vergelijk zichtbare actie, niet F3-spriteaantal. |
 | 0CA18–0CD46 | 9 | Spel | Sprongen met actiecallback, landing, terugval en sliding. | aerial, duels, challenges en hit_reactions. Zie onderschepping.md. |
 | 0CDD8–0CEAE | 7 | Spel | Spelerweergave en beweging over de richtingstabel. | pose en movement, zie contact-en-pass.md. |
@@ -632,7 +633,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 0F6A4 | 1 | Spel | Presentatie tijdens continue. | continue_offer en field_hud.py; zie eindsignaal.md. |
 | 0FEC8–10512 | 6 | Spel | Automatische replay, ringstappen, keuze, vertoning en input. | Automatische herhaling via game/replay. Handmenu uitgesteld. |
 | 10554–1061E | 4 | Spel | PIC 10652 op 6310A0 met kleurindex 2 gewist en kader in beide richtingen. | replay.wipe en PIC 10652 via illustrations.py. |
-| 106D2–10CE8 | 18 | Spel | Ontvanger, drie speciale acties, close-up, vlucht, camera en aankondiging. | special_shot, special_shots en video/special_shot. Zie superschot.md. De extra manieren om ze te activeren staan bij D262. |
+| 106D2–10CE8 | 19 | Spel | Ontvanger, drie speciale acties, close-up, vlucht, camera en aankondiging. | special_shot, special_shots en video/special_shot. Zie superschot.md. De extra manieren om ze te activeren staan bij D262. |
 | 10D08–10E3C | 6 | Spel | Drie soorten losse uitrusting en hun vervolgfasen. | field_effects.launch, tumble en rise. |
 | 10E7C–10EE4 | 2 | Spel | Doelschok in twee reeksen met 24 tussenbeurten en losse delen. | field_effects en goal_restart. |
 | 110D8–113AC | 3 | Spel | Keepertaak, positie en doeltrap. | goalkeeper, positioning, goal_kick. |

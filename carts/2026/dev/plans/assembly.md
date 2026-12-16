@@ -20,10 +20,15 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 30825 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 869 | 83 |
+| Instructies via statische paden | 30925 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 883 | 83 |
 | Indirecte of niet gedecodeerde locaties | 85 | 7 |
-| Niet ingedeelde intervallen | 323 | 38 |
+| Niet ingedeelde intervallen | 322 | 38 |
+
+CA64, CAB6, CB3E en CBCC springen via A4 naar code voor de actuele
+sprongpose. De index volgt de veertien PC-relatieve toewijzingen afzonderlijk
+(dertien verschillende doelen, B422 wordt gedeeld). Vanuit A884 komt ook de
+tweede passingang A91E in beeld. Andere A4-tabellen met frameduren zijn data.
 
 De zes effectingangen uit 77B4 en acht vervolgtoewijzingen aan het
 eerste longword van een effectrecord staan in de index, net als de
