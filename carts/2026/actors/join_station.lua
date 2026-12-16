@@ -60,6 +60,13 @@ local select_order<const> = function(self)
 	end
 end
 
+-- 1E866: adding $5555 at entry first carries three turns later, then
+-- every third turn throughout the choice and its confirmation.
+local advance_cursor<const> = function(self)
+	self.cursor_age = self.cursor_age + 1
+	if self.cursor_age % 3 == 0 then self.cursor = (self.cursor_age // 3) & 1 end
+end
+
 local picker<const> = {
 	initial = 'idle',
 	states = {
@@ -78,24 +85,29 @@ local picker<const> = {
 		team = {
 			entering_state = function(self)
 				self.choice, self.remaining = self.port, 480
+				self.cursor_age, self.cursor = 0, nil
 				sound.play(selection_cue)
 			end,
 			update = function(self)
 				if self.remaining == 0 then return '/attach' end
 				if (self.pressed >> self.pad.shift) & directions ~= 0 then
 					self.choice = 1 - self.choice
+					self.cursor = nil -- 1E648 clears the old frame, not the clock.
 				elseif self.pressed & actions[self.port] ~= 0 then
 					return '/confirming'
 				end
+				advance_cursor(self)
 			end,
 		},
 		confirming = {
 			entering_state = function(self)
 				self.remaining = 30
+				advance_cursor(self)
 				sound.play(selection_cue)
 			end,
 			update = function(self)
 				if self.remaining == 0 then return '/attach' end
+				advance_cursor(self)
 			end,
 		},
 		attach = { entering_state = function(self)
