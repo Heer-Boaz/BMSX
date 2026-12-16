@@ -74,7 +74,7 @@ function fixture.register()
 		defaults = {
 			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
-			history=0, chroma=0, whiteout=0, foot_sound_phase=0,
+			history=0, super_wait_periods=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
 	})
 	-- Field order is independent of the World's active-object order. Even

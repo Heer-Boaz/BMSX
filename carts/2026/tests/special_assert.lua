@@ -6,6 +6,7 @@ local entry<const> = require('tests/special_entry')
 local setup<const> = entry.pass
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
+local controls<const> = require('game/controls')
 local kick<const> = require('game/kick')
 
 local fire<const> = function(v,sec,tick,move)
@@ -29,7 +30,7 @@ local fire<const> = function(v,sec,tick,move)
 	assert(first==(v==0 and 195 or (v==1 and 221 or 234)) and caption==110,'World cut to kick: '..first..' / '..caption)
 	assert(not b.parked and m.owner==g.actor and not g.actor.has_ball)
 	assert(b.speed==64 and b.heading==128 and b.flags&0x300==(v==2 and 0x300 or 0x100))
-	assert(b.z//65536==(v==1 and 0x60 or 0x120) and ((v==2 and m.hyper_used) or (v~=2 and m.super_used)))
+	assert(b.z//65536==(v==1 and 0x60 or 0x120))
 	for i=1,400 do
 		match.advance(m,0)
 		if goals[0]~=home or b.flags&0x100==0 then break end
@@ -41,6 +42,7 @@ local fire<const> = function(v,sec,tick,move)
 	assert(b.flags&0x100~=0)
 	match.advance(m,0)
 	assert(b.flags&0x300==0 and not m.special)
+	return m
 end
 
 -- World 2668: the same Hyper shot through the middle and against the post.
@@ -96,7 +98,45 @@ local offscreen_contact<const> = function()
 	return m,keeper,ball
 end
 
-return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
+-- Play out the goal, then buy extra time with both seats at the whistle.
+local extend_after_shot<const> = function(initial,periods)
+	local m<const> = fire(initial,20,0xb70)
+	for i=1,2400 do
+		if m:has_tag('live_play') then break end
+		match.advance(m,0)
+	end
+	assert(m:has_tag('live_play'))
+	controls.attach(m,m.cup.pads[1],1)
+	m.credits=2*periods
+	for period=1,periods do
+		m.score.minutes,m.score.seconds=0,0
+		for i=1,168 do match.advance(m,0) end
+		match.advance(m,0x8080)
+		for i=1,181 do match.advance(m,0) end
+		assert(m:has_tag('live_play') and m.credits==2*(periods-period))
+		local passer<const>,captain<const> = m.players[3],m.players[1]
+		passer.x,passer.y,passer.target=0x800,0xe00,128
+		captain.x,captain.y=-0x280,0xe00
+		possession.claim(m,passer)
+		m.ball.x,m.ball.y=passer.x<<16,passer.y<<16
+		m.score.minutes,m.score.seconds=0,15
+		if initial==2 then
+			-- A second Hyper opportunity: tied, nonzero score on a sixteenth tick.
+			m.score.goals[1]=m.score.goals[0]
+			m.field_clock=0xb70-m.tick
+		end
+		kick.pass(m,passer,passer.x,passer.y,35,0x1500)
+		assert(m:has_tag('shot_cutaway')==(period==periods),'automatic Super in extension '..period)
+	end
+	for i=1,300 do
+		match.advance(m,0)
+		if m.ball.flags&0x100~=0 then break end
+	end
+	assert(m.ball.flags&0x300==0x100,'expected a regular Super, not another Hyper')
+	m.scene:dispose()
+end
+
+return {kind='unit',phase_cycles={second_extension=635040000,extension_after_hyper=635040000,bicycle=180000000,overhead=180000000,hyper=180000000,
 	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
 	parry_recovery=function()
 		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(1)
@@ -125,6 +165,8 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 		assert(m.score.goals[0]==0 and m.ball.heading==0)
 		assert(m.chroma==0 and not trail,'powered trail after hitting post')
 	end,
+	second_extension=function() extend_after_shot(0,2) end,
+	extension_after_hyper=function() extend_after_shot(2,1) end,
 	bicycle=function() fire(0,20,0xb6a) end,
 	overhead=function() fire(1,5,0xb6b) end,
 	hyper=function() fire(2,12,0xb70) end,
@@ -147,7 +189,7 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 		for i=1,9 do
 			local m<const> = setup(i==1 and 4 or (i==2 and 21 or 15),0xb6a,false)
 			local a<const>,r<const> = m.owner,m.players[1]
-			if i==3 then m.super_used=true
+			if i==3 then m.super_wait_periods=2
 			elseif i==4 then r.captain=false
 			elseif i==5 then r.x=-0x1200
 			elseif i==6 then r.y=0x1900

@@ -59,6 +59,9 @@ local resume<const> = function(match)
 	if not offer.versus then return '/retry' end
 
 	scoreboard.start_period(match.score,pads)
+	-- 3D78 → 3C48: only a new period advances the automatic Super
+	-- lockout (FE → FF → 00). A late join merely adds time.
+	if match.super_wait_periods>0 then match.super_wait_periods=match.super_wait_periods-1 end
 	match.flow:transition_to(offer.field_state)
 	match.result=nil
 	stands.opening()
