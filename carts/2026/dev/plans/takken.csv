@@ -2961,62 +2961,62 @@ main,00A5D2,bra,00A5DC,gekoppeld,juggling.state,hooghouden beëindigen
 main,00A5DA,bmi,00A594,gekoppeld,juggling.state,bestuurd: wachten op daling
 main,00A5DA,fallthrough,00A5DC,gekoppeld,juggling.state,besturing weg: stoppen
 main,00A5F0,rts,,open,,vorige knoppen na hooghouden vergelijken met controls
-main,00A614,jsr,001884,open,,
-main,00A61A,jsr,00CF10,open,,
-main,00A62E,jsr,008520,open,,
-main,00A642,jsr,00CDD8,open,,
-main,00A64A,rts,,open,,
-main,00A674,jsr,00CF10,open,,
-main,00A686,jsr,008520,open,,
-main,00A694,jsr,00C7FA,open,,
-main,00A69C,rts,,open,,
-main,00A6B6,jsr,001884,open,,
-main,00A6D4,bmi,00A6D8,open,,
-main,00A6D4,fallthrough,00A6D6,open,,
-main,00A6E6,jsr,00C890,open,,
-main,00A6EE,jsr,00A91A,open,,
-main,00A6FA,jsr,001884,open,,
-main,00A704,jsr,001884,open,,
-main,00A70A,jsr,00C890,open,,
-main,00A712,jmp,00C69C,open,,
-main,00A734,jsr,00733C,open,,
-main,00A74A,beq,00ACBC,open,,
-main,00A74A,fallthrough,00A74E,open,,
-main,00A768,bpl,00A76E,open,,
-main,00A768,fallthrough,00A76A,open,,
-main,00A770,jsr,00C73E,open,,
-main,00A778,jsr,0008D8,open,,
-main,00A77E,rts,,open,,
-main,00A79C,jmp,00A7D4,open,,
-main,00A7BA,bcs,00A7C4,open,,
-main,00A7BA,fallthrough,00A7BC,open,,
-main,00A7C0,bcs,00A7CA,open,,
-main,00A7C0,fallthrough,00A7C2,open,,
-main,00A7C2,bra,00A7CE,open,,
-main,00A7C8,bge,00A7CE,open,,
-main,00A7C8,fallthrough,00A7CA,open,,
-main,00A7E4,jsr,00CDE6,open,,
-main,00A7EC,jsr,0008D8,open,,
-main,00A7FC,bne,00A818,open,,
-main,00A7FC,fallthrough,00A7FE,open,,
-main,00A800,jsr,00BCE6,open,,
-main,00A80E,condition true,00A812,open,,
-main,00A80E,counter expired,00A812,open,,
-main,00A80E,dbne,00A7D6,open,,
-main,00A812,condition true,00A816,open,,
-main,00A812,counter expired,00A816,open,,
-main,00A812,dbne,00A7D4,open,,
-main,00A816,rts,,open,,
-main,00A81E,rts,,open,,
-main,00A82E,jsr,001884,open,,
-main,00A838,jsr,001884,open,,
-main,00A85C,bpl,00A862,open,,
-main,00A85C,fallthrough,00A85E,open,,
+main,00A614,jsr,001884,gekoppeld,kick.shoot,crowd_boot_lock bij aanloopschot
+main,00A61A,jsr,00CF10,gekoppeld,kick.shoot,richting via kick.aim
+main,00A62E,jsr,008520,gekoppeld,kick.shoot,bal aan grond en launch met snelheid 63 en lift 34
+main,00A642,jsr,00CDD8,gekoppeld,kick.shoot,running_follow met doorlopen
+main,00A64A,rts,,gekoppeld,kick.shoot,playing_ball vrij na aanloop
+main,00A674,jsr,00CF10,gekoppeld,kick.shoot,stilstaand richten via kick.aim
+main,00A686,jsr,008520,gekoppeld,kick.shoot,bal aan grond en launch met snelheid 63 en lift 34
+main,00A694,jsr,00C7FA,gekoppeld,kick.shoot,shot_follow met vier houdingen
+main,00A69C,rts,,gekoppeld,kick.shoot,playing_ball vrij na schot
+main,00A6B6,jsr,001884,gekoppeld,footwork.register,lock_boot stuurt crowd_boot_lock
+main,00A6D4,bmi,00A6D8,gekoppeld,footwork.register,west vanaf 693
+main,00A6D4,fallthrough,00A6D6,gekoppeld,footwork.register,oost vanaf 697
+main,00A6E6,jsr,00C890,gekoppeld,footwork.register,drie hielposes van vier ticks
+main,00A6EE,jsr,00A91A,gekoppeld,footwork.register,kick.field_pass op raakmoment
+main,00A6FA,jsr,001884,gekoppeld,footwork.register,super_tech afspelen
+main,00A704,jsr,001884,gekoppeld,footwork.register,fine_play afspelen
+main,00A70A,jsr,00C890,gekoppeld,footwork.register,heel_follow zestien ticks
+main,00A712,jmp,00C69C,gekoppeld,footwork.register,reset_face na hakbal
+main,00A734,jsr,00733C,gekoppeld,challenges.carry,richting naar bewaker na verhogen carry_steps
+main,00A74A,beq,00ACBC,gekoppeld,challenges.carry,tegengesteld naar normale dribbel met tweede stap
+main,00A74A,fallthrough,00A74E,gekoppeld,challenges.carry,zijstap met radius 12 en inner 8
+main,00A768,bpl,00A76E,gekoppeld,challenges.carry,shadow_forward 281
+main,00A768,fallthrough,00A76A,gekoppeld,challenges.carry,shadow_backward 259
+main,00A770,jsr,00C73E,gekoppeld,challenges.carry,stapcyclus via movement.animate
+main,00A778,jsr,0008D8,gekoppeld,challenges.carry,zijstap één tick tonen
+main,00A77E,rts,,gekoppeld,challenges.carry,einde zijstap
+main,00A79C,jmp,00A7D4,gekoppeld,challenges.pivot,heel_turn vijf poses van twee ticks
+main,00A7BA,bcs,00A7C4,gekoppeld,challenges.pivot,oude richting kleiner dan doel
+main,00A7BA,fallthrough,00A7BC,gekoppeld,challenges.pivot,oude richting minstens doel
+main,00A7C0,bcs,00A7CA,gekoppeld,challenges.pivot,verschil onder 128 pivot_left
+main,00A7C0,fallthrough,00A7C2,gekoppeld,challenges.pivot,minstens 128 pivot_right
+main,00A7C2,bra,00A7CE,gekoppeld,challenges.pivot,pivot_right behouden
+main,00A7C8,bge,00A7CE,gekoppeld,challenges.pivot,verschil vanaf -128 pivot_right
+main,00A7C8,fallthrough,00A7CA,gekoppeld,challenges.pivot,onder -128 pivot_left
+main,00A7E4,jsr,00CDE6,gekoppeld,footwork.register,pivot_pose met oude kijkrichting
+main,00A7EC,jsr,0008D8,gekoppeld,footwork.register,één tick draaien
+main,00A7FC,bne,00A818,gekoppeld,footwork.register,knop breekt draai af
+main,00A7FC,fallthrough,00A7FE,gekoppeld,footwork.register,stick lezen
+main,00A800,jsr,00BCE6,gekoppeld,footwork.register,stap via step_for_input
+main,00A80E,condition true,00A812,gekoppeld,footwork.register,koers gewijzigd stopt draai
+main,00A80E,counter expired,00A812,gekoppeld,footwork.register,pose verstreken
+main,00A80E,dbne,00A7D6,gekoppeld,footwork.register,koers gelijk en pose vasthouden
+main,00A812,condition true,00A816,gekoppeld,footwork.register,koers gewijzigd geen volgende pose
+main,00A812,counter expired,00A816,gekoppeld,footwork.register,draai voltooid
+main,00A812,dbne,00A7D4,gekoppeld,footwork.register,volgende pose
+main,00A816,rts,,gekoppeld,footwork.register,eindigen zonder laatste stap
+main,00A81E,rts,,gekoppeld,footwork.register,knop herstelt pivot_origin
+main,00A82E,jsr,001884,gekoppeld,footwork.register,super_tech bij lob
+main,00A838,jsr,001884,gekoppeld,footwork.register,lock_boot bij lob
+main,00A85C,bpl,00A862,gekoppeld,footwork.register,target+64 positief of nul vanaf 68B
+main,00A85C,fallthrough,00A85E,gekoppeld,footwork.register,negatief vanaf 68F
 main,00A862,airborne callback,00A884,gekoppeld,pose.chip,per zweefbeeld lobcontact A884
-main,00A86C,jsr,00CA84,open,,
-main,00A874,jsr,001884,open,,
-main,00A87A,jsr,00C69C,open,,
-main,00A882,rts,,open,,
+main,00A86C,jsr,00CA84,gekoppeld,footwork.register,clips.chip met impuls 28 en snelheid 16
+main,00A874,jsr,001884,gekoppeld,footwork.register,fine_play na lob
+main,00A87A,jsr,00C69C,gekoppeld,footwork.register,reset_face na lob
+main,00A882,rts,,gekoppeld,footwork.register,einde playing_ball
 main,00A88A,beq,00A8B4,gekoppeld,pose.chip,bal kwijt: alleen pose
 main,00A88A,fallthrough,00A88C,gekoppeld,pose.chip,bal aan speler op spronghoogte
 main,00A898,beq,00A8A0,gekoppeld,pose.chip,468C: lob raken
@@ -3050,103 +3050,103 @@ main,00A9B8,jsr,008460,gekoppeld,kick.pass,hoogte wissen en pass_to uitvoeren
 main,00A9C4,bne,00D1FE,gekoppeld,kick.pass,geen korte pass: special_shot.on_pass
 main,00A9C4,fallthrough,00A9C8,gekoppeld,kick.pass,korte pass slaat automatische actie over
 main,00A9C8,rts,,gekoppeld,kick.pass,terug na korte pass
-main,00A9DC,jsr,00C73C,open,,
-main,00A9F6,jsr,00733C,open,,
-main,00A9FE,bpl,00AA04,open,,
-main,00A9FE,fallthrough,00AA00,open,,
-main,00AA0E,bcs,00AA12,open,,
-main,00AA0E,fallthrough,00AA10,open,,
-main,00AA1C,jsr,00C7D4,open,,
-main,00AA24,jsr,0008D8,open,,
-main,00AA2A,rts,,open,,
-main,00AA40,jsr,00733C,open,,
-main,00AA56,beq,00AA86,open,,
-main,00AA56,fallthrough,00AA58,open,,
-main,00AA6C,jsr,00C73E,open,,
-main,00AA7E,jsr,0008D8,open,,
-main,00AA84,rts,,open,,
-main,00AA8E,beq,00BC98,open,,
-main,00AA8E,fallthrough,00AA92,open,,
-main,00AAB8,jsr,00C836,open,,
-main,00AAC0,jsr,0008D8,open,,
-main,00AAC8,jsr,00BCE6,open,,
-main,00AADE,condition true,00AAE2,open,,
-main,00AADE,counter expired,00AAE2,open,,
-main,00AADE,dbne,00AAB8,open,,
-main,00AAE2,bne,00AAEC,open,,
-main,00AAE2,fallthrough,00AAE4,open,,
-main,00AAEA,bcs,00AAB6,open,,
-main,00AAEA,fallthrough,00AAEC,open,,
-main,00AAEC,rts,,open,,
-main,00AAF2,jsr,001884,open,,
-main,00AAFC,jsr,001884,open,,
-main,00AB16,bmi,00AB4A,open,,
-main,00AB16,fallthrough,00AB18,open,,
-main,00AB20,jsr,00BCF4,open,,
-main,00AB2E,jsr,00CDDE,open,,
-main,00AB32,jsr,00AB6A,open,,
-main,00AB3C,jsr,0008D8,open,,
-main,00AB42,counter expired,00AB46,open,,
-main,00AB42,dbra,00AB14,open,,
-main,00AB48,bra,00AB12,open,,
-main,00AB4E,jsr,001884,open,,
-main,00AB58,bne,00AB64,open,,
-main,00AB58,fallthrough,00AB5A,open,,
-main,00AB5E,jsr,001884,open,,
-main,00AB68,rts,,open,,
-main,00AB72,jsr,006760,open,,
-main,00AB76,jsr,0068CA,open,,
-main,00AB82,jmp,0030F0,open,,
-main,00ABA4,jsr,001884,open,,
-main,00ABAE,jsr,001884,open,,
-main,00ABDA,bmi,00AC18,open,,
-main,00ABDA,fallthrough,00ABDC,open,,
-main,00ABE4,jsr,00BCF4,open,,
-main,00ABFC,jsr,00CDDE,open,,
-main,00AC00,jsr,00AB6A,open,,
-main,00AC0A,jsr,0008D8,open,,
-main,00AC10,counter expired,00AC14,open,,
-main,00AC10,dbra,00ABD8,open,,
-main,00AC16,bra,00ABD6,open,,
-main,00AC32,jsr,001884,open,,
-main,00AC3C,bne,00AC48,open,,
-main,00AC3C,fallthrough,00AC3E,open,,
-main,00AC42,jsr,001884,open,,
-main,00AC4C,bne,009D9E,open,,
-main,00AC4C,fallthrough,00AC50,open,,
-main,00AC50,jsr,00C69C,open,,
-main,00AC54,rts,,open,,
-main,00AC72,beq,00ACA4,open,,
-main,00AC72,fallthrough,00AC74,open,,
-main,00AC78,beq,00ACA4,open,,
-main,00AC78,fallthrough,00AC7A,open,,
-main,00AC86,bls,00AC9C,open,,
-main,00AC86,fallthrough,00AC88,open,,
-main,00AC8E,bne,00AC9C,open,,
-main,00AC8E,fallthrough,00AC90,open,,
-main,00AC98,beq,00AB9A,open,,
-main,00AC98,fallthrough,00AC9C,open,,
-main,00ACA0,bne,00AAEE,open,,
-main,00ACA0,fallthrough,00ACA4,open,,
-main,00ACAC,jsr,00C73C,open,,
-main,00ACB4,jsr,0008D8,open,,
-main,00ACBA,rts,,open,,
-main,00ACD2,beq,00AD00,open,,
-main,00ACD2,fallthrough,00ACD4,open,,
-main,00ACD8,beq,00AD08,open,,
-main,00ACD8,fallthrough,00ACDA,open,,
-main,00ACEA,beq,00ACF0,open,,
-main,00ACEA,fallthrough,00ACEC,open,,
-main,00ACF4,jmp,indirect,open,,
-main,00AD04,bne,00AC66,open,,
-main,00AD04,fallthrough,00AD08,open,,
-main,00AD0C,jsr,00C73C,open,,
-main,00AD14,jsr,0008D8,open,,
-main,00AD1A,jmp,00BCB0,open,,
-main,00AD2C,jsr,001884,open,,
+main,00A9DC,jsr,00C73C,gekoppeld,challenges.carry,afschermen met basis 1C1
+main,00A9F6,jsr,00733C,gekoppeld,challenges.carry,richting naar bewaker via geo.polar
+main,00A9FE,bpl,00AA04,gekoppeld,challenges.carry,tweede laag vanaf 191
+main,00A9FE,fallthrough,00AA00,gekoppeld,challenges.carry,tweede laag vanaf 1A9
+main,00AA0E,bcs,00AA12,gekoppeld,challenges.carry,side_gait onder 24
+main,00AA0E,fallthrough,00AA10,gekoppeld,challenges.carry,side_gait terug naar nul
+main,00AA1C,jsr,00C7D4,gekoppeld,challenges.carry,tweede laag tonen via movement.publish
+main,00AA24,jsr,0008D8,gekoppeld,challenges.carry,één tick afschermen
+main,00AA2A,rts,,gekoppeld,challenges.carry,terug zonder verhogen carry_steps
+main,00AA40,jsr,00733C,gekoppeld,challenges.face_mark,richting naar balbezitter via geo.polar
+main,00AA56,beq,00AA86,gekoppeld,challenges.face_mark,tegenstander achter speler
+main,00AA56,fallthrough,00AA58,gekoppeld,challenges.face_mark,naar balbezitter draaien
+main,00AA6C,jsr,00C73E,gekoppeld,challenges.face_mark,stap met ready-strip
+main,00AA7E,jsr,0008D8,gekoppeld,challenges.face_mark,stap één tick tonen
+main,00AA84,rts,,gekoppeld,challenges.face_mark,einde volgstap
+main,00AA8E,beq,00BC98,gekoppeld,challenges.face_mark,gelijke richting gewoon doorlopen
+main,00AA8E,fallthrough,00AA92,gekoppeld,challenges.face_mark,look_back starten
+main,00AAB8,jsr,00C836,gekoppeld,footwork.register,look_back vanuit vorige octant
+main,00AAC0,jsr,0008D8,gekoppeld,footwork.register,één tick terugkijken
+main,00AAC8,jsr,00BCE6,gekoppeld,footwork.register,stap via step_for_input
+main,00AADE,condition true,00AAE2,gekoppeld,footwork.register,commando gewijzigd
+main,00AADE,counter expired,00AAE2,gekoppeld,footwork.register,vijf ticks verstreken
+main,00AADE,dbne,00AAB8,gekoppeld,footwork.register,pose vasthouden
+main,00AAE2,bne,00AAEC,gekoppeld,footwork.register,terugkijken afbreken
+main,00AAE2,fallthrough,00AAE4,gekoppeld,footwork.register,pose opschuiven
+main,00AAEA,bcs,00AAB6,gekoppeld,footwork.register,volgende pose
+main,00AAEA,fallthrough,00AAEC,gekoppeld,footwork.register,vijf poses voltooid
+main,00AAEC,rts,,gekoppeld,footwork.register,einde terugkijken
+main,00AAF2,jsr,001884,gekoppeld,duels.jump_slide,super_tech bij sprong
+main,00AAFC,jsr,001884,gekoppeld,duels.jump_slide,crowd_boot_lock bij sprong
+main,00AB16,bmi,00AB4A,gekoppeld,duels.jump_step,hoogte negatief landen
+main,00AB16,fallthrough,00AB18,gekoppeld,duels.jump_step,sprong vervolgen
+main,00AB20,jsr,00BCF4,gekoppeld,duels.jump_step,stap met vastgelegde jump_stick
+main,00AB2E,jsr,00CDDE,gekoppeld,duels.jump_step,lichaam volgens sprongframe
+main,00AB32,jsr,00AB6A,gekoppeld,duels.jump_step,schaduw op grond via pitch_sprites
+main,00AB3C,jsr,0008D8,gekoppeld,duels.jump_step,één tick springen
+main,00AB42,counter expired,00AB46,gekoppeld,duels.jump_step,pose verstreken
+main,00AB42,dbra,00AB14,gekoppeld,duels.jump_step,zelfde pose
+main,00AB48,bra,00AB12,gekoppeld,duels.jump_step,volgende sprongpose
+main,00AB4E,jsr,001884,gekoppeld,duels.finish_evasion,land met body_lands
+main,00AB58,bne,00AB64,uitgesteld,,demo zonder fine_play
+main,00AB58,fallthrough,00AB5A,gekoppeld,duels.finish_evasion,wedstrijd met fine_play
+main,00AB5E,jsr,001884,gekoppeld,duels.finish_evasion,fine_play bij landing
+main,00AB68,rts,,gekoppeld,duels.finish_evasion,slide_threat wissen
+main,00AB72,jsr,006760,gekoppeld,video/pitch_sprites,grondpositie projecteren
+main,00AB76,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal op grondpositie
+main,00AB82,jmp,0030F0,gekoppeld,video/pitch_sprites,ground_shadow 154C tekenen
+main,00ABA4,jsr,001884,gekoppeld,duels.jump_slide,super_tech bij lift
+main,00ABAE,jsr,001884,gekoppeld,duels.jump_slide,crowd_boot_lock bij lift
+main,00ABDA,bmi,00AC18,gekoppeld,duels.lift_step,hoogte negatief landen
+main,00ABDA,fallthrough,00ABDC,gekoppeld,duels.lift_step,lift vervolgen
+main,00ABE4,jsr,00BCF4,gekoppeld,duels.lift_step,stap met vastgelegde jump_stick
+main,00ABFC,jsr,00CDDE,gekoppeld,duels.lift_step,lichaam op y-16 en bal op spronghoogte
+main,00AC00,jsr,00AB6A,gekoppeld,duels.lift_step,schaduw op grond via pitch_sprites
+main,00AC0A,jsr,0008D8,gekoppeld,duels.lift_step,één tick lift
+main,00AC10,counter expired,00AC14,gekoppeld,duels.lift_step,pose verstreken
+main,00AC10,dbra,00ABD8,gekoppeld,duels.lift_step,zelfde pose
+main,00AC16,bra,00ABD6,gekoppeld,duels.lift_step,volgende liftpose
+main,00AC32,jsr,001884,gekoppeld,duels.finish_evasion,land met body_lands
+main,00AC3C,bne,00AC48,uitgesteld,,demo zonder fine_play
+main,00AC3C,fallthrough,00AC3E,gekoppeld,duels.finish_evasion,wedstrijd met fine_play
+main,00AC42,jsr,001884,gekoppeld,duels.finish_evasion,fine_play na lift
+main,00AC4C,bne,009D9E,open,,woord 1C bij landing naar 9D9E controleren
+main,00AC4C,fallthrough,00AC50,gekoppeld,duels.finish_evasion,geen treffer naar reset_face
+main,00AC50,jsr,00C69C,gekoppeld,duels.lift_over_slide,reset_face na lift
+main,00AC54,rts,,gekoppeld,duels.lift_over_slide,einde lift
+main,00AC72,beq,00ACA4,gekoppeld,challenges.evade,sector 64 niet springen
+main,00AC72,fallthrough,00AC74,gekoppeld,challenges.evade,andere sector toets 192
+main,00AC78,beq,00ACA4,gekoppeld,challenges.evade,sector 192 niet springen
+main,00AC78,fallthrough,00AC7A,gekoppeld,challenges.evade,vergelijk teamsterkte
+main,00AC86,bls,00AC9C,gekoppeld,challenges.evade,evasion niet hoger dan tackle toets aanvoerder
+main,00AC86,fallthrough,00AC88,gekoppeld,challenges.evade,hoger toets dreiging
+main,00AC8E,bne,00AC9C,gekoppeld,challenges.evade,dreiging niet 60 toets aanvoerder
+main,00AC8E,fallthrough,00AC90,gekoppeld,challenges.evade,eerste dreiging toets klok
+main,00AC98,beq,00AB9A,gekoppeld,challenges.evade,klok deelbaar door vier lift_over_slide
+main,00AC98,fallthrough,00AC9C,gekoppeld,challenges.evade,anders toets aanvoerder
+main,00ACA0,bne,00AAEE,gekoppeld,challenges.evade,aanvoerder jump_slide
+main,00ACA0,fallthrough,00ACA4,gekoppeld,challenges.evade,geen aanvoerder ontwijkpas
+main,00ACAC,jsr,00C73C,gekoppeld,challenges.carry,dreiging verlagen en evade 439
+main,00ACB4,jsr,0008D8,gekoppeld,challenges.carry,één tick ontwijkpas
+main,00ACBA,rts,,gekoppeld,challenges.carry,einde ontwijkpas
+main,00ACD2,beq,00AD00,gekoppeld,challenges.carry,wedstrijd toets dreiging
+main,00ACD2,fallthrough,00ACD4,uitgesteld,,demo wisselt sprongkeuze
+main,00ACD8,beq,00AD08,uitgesteld,,demo zonder dreiging
+main,00ACD8,fallthrough,00ACDA,uitgesteld,,demo met dreiging
+main,00ACEA,beq,00ACF0,uitgesteld,,demo sprongindex behouden
+main,00ACEA,fallthrough,00ACEC,uitgesteld,,demo index terug naar nul
+main,00ACF4,jmp,indirect,uitgesteld,,demo sprongtabel ACF8
+main,00AD04,bne,00AC66,gekoppeld,challenges.carry,dreiging naar evade
+main,00AD04,fallthrough,00AD08,gekoppeld,challenges.carry,normale dribbel
+main,00AD0C,jsr,00C73C,gekoppeld,challenges.carry,gewone dribbelpas
+main,00AD14,jsr,0008D8,gekoppeld,challenges.carry,één tick dribbelen
+main,00AD1A,jmp,00BCB0,gekoppeld,footballer_actor:spend_stamina,conditie bijwerken na stap
+main,00AD2C,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock bij kopbal
 main,00AD56,airborne callback,00AD64,gekoppeld,pose.flight,kopbalcontact AD64
-main,00AD5A,jsr,00CB0C,open,,
-main,00AD62,rts,,open,,
+main,00AD5A,jsr,00CB0C,gekoppeld,aerial.state,clips.header met impuls 36
+main,00AD62,rts,,gekoppeld,aerial.state,einde kopbal
 main,00AD6A,beq,00AD96,gekoppeld,pose.flight,zonder bal geen contact
 main,00AD6A,fallthrough,00AD6C,gekoppeld,pose.flight,bal op spronghoogte plus 128
 main,00AD80,bne,00AD96,gekoppeld,pose.flight,niet 453F: meenemen
@@ -3860,73 +3860,73 @@ main,00C82A,dbra,00C816,open,,
 main,00C832,bpl,00C816,open,,
 main,00C832,fallthrough,00C834,open,,
 main,00C834,rts,,open,,
-main,00C836,jsr,006760,open,,
-main,00C844,bcc,00C884,open,,
-main,00C844,fallthrough,00C846,open,,
-main,00C850,bcc,00C884,open,,
-main,00C850,fallthrough,00C852,open,,
-main,00C85C,bcc,00C874,open,,
-main,00C85C,fallthrough,00C85E,open,,
-main,00C860,jsr,0068CA,open,,
-main,00C870,jmp,002F7A,open,,
-main,00C874,jsr,0068CA,open,,
-main,00C880,jmp,002F7A,open,,
-main,00C88E,rts,,open,,
-main,00C8A0,jsr,00C836,open,,
-main,00C8A8,jsr,0008D8,open,,
-main,00C8B4,counter expired,00C8B8,open,,
-main,00C8B4,dbra,00C8A0,open,,
-main,00C8BC,bpl,00C8A0,open,,
-main,00C8BC,fallthrough,00C8BE,open,,
-main,00C8BE,rts,,open,,
-main,00C8C8,jsr,006760,open,,
-main,00C8D6,bcc,00C938,open,,
-main,00C8D6,fallthrough,00C8D8,open,,
-main,00C8E2,bcc,00C938,open,,
-main,00C8E2,fallthrough,00C8E4,open,,
-main,00C8EE,bcc,00C91A,open,,
-main,00C8EE,fallthrough,00C8F0,open,,
-main,00C8F2,jsr,0068CA,open,,
-main,00C902,jsr,002F7A,open,,
-main,00C914,jsr,002F7A,open,,
-main,00C918,bra,00C938,open,,
-main,00C91A,jsr,0068CA,open,,
-main,00C926,jsr,002F7A,open,,
-main,00C934,jsr,002F7A,open,,
-main,00C942,jsr,0008D8,open,,
-main,00C94E,counter expired,00C952,open,,
-main,00C94E,dbra,00C8C8,open,,
-main,00C956,bpl,00C8C8,open,,
-main,00C956,fallthrough,00C95A,open,,
-main,00C95A,rts,,open,,
-main,00C978,jsr,00C836,open,,
-main,00C980,jsr,0008D8,open,,
-main,00C98C,counter expired,00C990,open,,
-main,00C98C,dbra,00C978,open,,
-main,00C994,bpl,00C978,open,,
-main,00C994,fallthrough,00C996,open,,
-main,00C996,rts,,open,,
-main,00C9B8,jsr,00C836,open,,
-main,00C9BC,bcs,00C9D8,open,,
-main,00C9BC,fallthrough,00C9BE,open,,
-main,00C9CA,bcc,00C9D0,open,,
-main,00C9CA,fallthrough,00C9CC,open,,
-main,00C9D0,jsr,002F7A,open,,
-main,00C9D6,bne,00C9BE,open,,
-main,00C9D6,fallthrough,00C9D8,open,,
-main,00C9DE,jsr,0008D8,open,,
-main,00C9E8,bpl,00C9F8,open,,
-main,00C9E8,fallthrough,00C9EA,open,,
-main,00C9F4,beq,00CA00,open,,
-main,00C9F4,fallthrough,00C9F6,open,,
-main,00C9F6,bra,00CA16,open,,
-main,00C9FE,bcs,00CA16,open,,
-main,00C9FE,fallthrough,00CA00,open,,
-main,00CA06,counter expired,00CA0A,open,,
-main,00CA06,dbra,00C9AA,open,,
-main,00CA14,bpl,00C9AA,open,,
-main,00CA14,fallthrough,00CA16,open,,
-main,00CA16,rts,,open,,
+main,00C836,jsr,006760,gekoppeld,camera.publish_actor,camera.project levert schaal en schermpositie
+main,00C844,bcc,00C884,gekoppeld,video/pitch_sprites,x buiten [-224;224) overslaan
+main,00C844,fallthrough,00C846,gekoppeld,video/pitch_sprites,x binnen bereik toets y
+main,00C850,bcc,00C884,gekoppeld,video/pitch_sprites,y buiten [-128;256) overslaan
+main,00C850,fallthrough,00C852,gekoppeld,video/pitch_sprites,y binnen bereik toets schaal
+main,00C85C,bcc,00C874,gekoppeld,video/pitch_sprites,vanaf 20000h normale pose
+main,00C85C,fallthrough,00C85E,gekoppeld,video/pitch_sprites,onder 20000h verre pose
+main,00C860,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal verdubbelen voor verre pose
+main,00C870,jmp,002F7A,gekoppeld,video/pitch_sprites,verre pose tekenen met offset 6E6
+main,00C874,jsr,0068CA,gekoppeld,video/pitch_sprites,normale schaal naar tekeneenheid
+main,00C880,jmp,002F7A,gekoppeld,video/pitch_sprites,normale pose tekenen
+main,00C88E,rts,,gekoppeld,video/pitch_sprites,niet in zichtbare spelerslijst
+main,00C8A0,jsr,00C836,gekoppeld,movement.publish,vaste kick_graphic zonder richtingsindex
+main,00C8A8,jsr,0008D8,gekoppeld,footwork.register,kick_pose één tick
+main,00C8B4,counter expired,00C8B8,gekoppeld,footwork.register,einde houdtijd
+main,00C8B4,dbra,00C8A0,gekoppeld,footwork.register,zelfde hielpose herhalen
+main,00C8BC,bpl,00C8A0,gekoppeld,footwork.register,volgende pose met stap één
+main,00C8BC,fallthrough,00C8BE,gekoppeld,footwork.register,strip voltooid
+main,00C8BE,rts,,gekoppeld,footwork.register,terug na laatste pose
+main,00C8C8,jsr,006760,gekoppeld,camera.publish_actor,projecteer houder voor beide spelers
+main,00C8D6,bcc,00C938,gekoppeld,video/pitch_sprites,x buiten [-224;224) beiden overslaan
+main,00C8D6,fallthrough,00C8D8,gekoppeld,video/pitch_sprites,binnen bereik toets y
+main,00C8E2,bcc,00C938,gekoppeld,video/pitch_sprites,y buiten [-128;256) beiden overslaan
+main,00C8E2,fallthrough,00C8E4,gekoppeld,video/pitch_sprites,binnen bereik toets schaal
+main,00C8EE,bcc,00C91A,gekoppeld,video/pitch_sprites,normale afstand voor beiden
+main,00C8EE,fallthrough,00C8F0,gekoppeld,video/pitch_sprites,verre afstand voor beiden
+main,00C8F2,jsr,0068CA,gekoppeld,video/pitch_sprites,verre schaal verdubbelen
+main,00C902,jsr,002F7A,gekoppeld,video/pitch_sprites,houder met offset 6E6 in eigen tenue
+main,00C914,jsr,002F7A,gekoppeld,video/pitch_sprites,tegenstander met offset 6E6 in pair_kit
+main,00C918,bra,00C938,gekoppeld,video/pitch_sprites,verre combinatie klaar
+main,00C91A,jsr,0068CA,gekoppeld,video/pitch_sprites,normale schaal voor paar
+main,00C926,jsr,002F7A,gekoppeld,video/pitch_sprites,houder in eigen tenue
+main,00C934,jsr,002F7A,gekoppeld,video/pitch_sprites,tegenstander in pair_kit op zelfde positie
+main,00C942,jsr,0008D8,gekoppeld,grappling.publish_pair,paar één tick tonen
+main,00C94E,counter expired,00C952,gekoppeld,grappling.publish_pair,houdtijd verstreken
+main,00C94E,dbra,00C8C8,gekoppeld,grappling.publish_pair,paar vasthouden
+main,00C956,bpl,00C8C8,gekoppeld,grappling.publish_pair,volgend paar
+main,00C956,fallthrough,00C95A,gekoppeld,grappling.publish_pair,laatste paar voltooid
+main,00C95A,rts,,gekoppeld,grappling.publish_pair,einde gepaarde strip
+main,00C978,jsr,00C836,gekoppeld,movement.publish,octant gedeeld door twee bij pose_stride 4
+main,00C980,jsr,0008D8,gekoppeld,aerial.state,één tick grondpose
+main,00C98C,counter expired,00C990,gekoppeld,aerial.state,houdtijd verstreken
+main,00C98C,dbra,00C978,gekoppeld,aerial.state,grondpose vasthouden
+main,00C994,bpl,00C978,gekoppeld,aerial.state,volgende pose met stap vier
+main,00C994,fallthrough,00C996,gekoppeld,aerial.state,einde strip
+main,00C996,rts,,gekoppeld,aerial.state,vervolg na laatste grondpose
+main,00C9B8,jsr,00C836,gekoppeld,dev/tools/cartridge_art.py,staande basis B1 plus octant vooraf samengesteld
+main,00C9BC,bcs,00C9D8,gekoppeld,video/pitch_sprites,buiten beeld ook tweede laag overslaan
+main,00C9BC,fallthrough,00C9BE,gekoppeld,video/pitch_sprites,binnen beeld beide lagen tonen
+main,00C9CA,bcc,00C9D0,gekoppeld,video/pitch_sprites,normale strip
+main,00C9CA,fallthrough,00C9CC,gekoppeld,video/pitch_sprites,verre strip plus 6E6
+main,00C9D0,jsr,002F7A,gekoppeld,video/pitch_sprites,tweede laag 69B–6C2 vooraf samengesteld
+main,00C9D6,bne,00C9BE,onbereikbaar,,BB68 enige strip bevat steeds één extra laag
+main,00C9D6,fallthrough,00C9D8,gekoppeld,video/pitch_sprites,na tweede laag klaar
+main,00C9DE,jsr,0008D8,gekoppeld,footwork.register,één tick catch_breath
+main,00C9E8,bpl,00C9F8,gekoppeld,footwork.register,computer toets afstand
+main,00C9E8,fallthrough,00C9EA,gekoppeld,footwork.register,mens toets invoer
+main,00C9F4,beq,00CA00,gekoppeld,footwork.register,lage zes bits 63 blijf rusten
+main,00C9F4,fallthrough,00C9F6,gekoppeld,footwork.register,invoer onderbreekt
+main,00C9F6,bra,00CA16,gekoppeld,footwork.register,terug naar ready bij invoer
+main,00C9FE,bcs,00CA16,gekoppeld,footwork.register,afstand onder 500h terug naar ready
+main,00C9FE,fallthrough,00CA00,gekoppeld,footwork.register,computer blijft rusten
+main,00CA06,counter expired,00CA0A,gekoppeld,footwork.register,na 9 of 15 ticks volgende rij
+main,00CA06,dbra,00C9AA,gekoppeld,footwork.register,pose vasthouden
+main,00CA14,bpl,00C9AA,gekoppeld,footwork.register,volgende rustpose
+main,00CA14,fallthrough,00CA16,gekoppeld,footwork.register,eindmarkering na vijf poses
+main,00CA16,rts,,gekoppeld,footwork.register,finish_turn wist rustpose
 main,00CA26,bmi,00CA78,open,,
 main,00CA26,fallthrough,00CA2A,open,,
 main,00CA36,jsr,00CE40,open,,
@@ -4111,41 +4111,41 @@ main,00CEF2,bls,00CEFA,open,,
 main,00CEF2,fallthrough,00CEF4,open,,
 main,00CF00,rts,,open,,
 main,00CF0E,rts,,open,,
-main,00CF14,bpl,00CFF0,open,,
-main,00CF14,fallthrough,00CF18,open,,
-main,00CF22,bhi,00CFF0,open,,
-main,00CF22,fallthrough,00CF26,open,,
-main,00CF2A,bcs,00CFF0,open,,
-main,00CF2A,fallthrough,00CF2E,open,,
-main,00CF34,beq,00CF80,open,,
-main,00CF34,fallthrough,00CF36,open,,
-main,00CF42,bls,00CFF0,open,,
-main,00CF42,fallthrough,00CF46,open,,
-main,00CF4A,blt,00CFF0,open,,
-main,00CF4A,fallthrough,00CF4E,open,,
-main,00CF5A,jsr,00733C,open,,
-main,00CF64,bmi,00CFC4,open,,
-main,00CF64,fallthrough,00CF66,open,,
-main,00CF72,jsr,00733C,open,,
-main,00CF7C,bpl,00CFDA,open,,
-main,00CF7C,fallthrough,00CF7E,open,,
-main,00CF7E,bra,00CFF0,open,,
-main,00CF8C,bls,00CFF0,open,,
-main,00CF8C,fallthrough,00CF8E,open,,
-main,00CF92,bgt,00CFF0,open,,
-main,00CF92,fallthrough,00CF94,open,,
-main,00CFA0,jsr,00733C,open,,
-main,00CFAA,bpl,00CFDA,open,,
-main,00CFAA,fallthrough,00CFAC,open,,
-main,00CFB8,jsr,00733C,open,,
-main,00CFC2,bpl,00CFF0,open,,
-main,00CFC2,fallthrough,00CFC4,open,,
-main,00CFC8,bcc,00CFCE,open,,
-main,00CFC8,fallthrough,00CFCA,open,,
-main,00CFD8,bra,00CFEC,open,,
-main,00CFDE,bls,00CFE2,open,,
-main,00CFDE,fallthrough,00CFE0,open,,
-main,00CFFA,rts,,open,,
+main,00CF14,bpl,00CFF0,gekoppeld,kick.aim,computer behoudt richting
+main,00CF14,fallthrough,00CF18,gekoppeld,kick.aim,mens toets y
+main,00CF22,bhi,00CFF0,gekoppeld,kick.aim,boven 1700h geen correctie
+main,00CF22,fallthrough,00CF26,gekoppeld,kick.aim,tot 1700h toets ondergrens
+main,00CF2A,bcs,00CFF0,gekoppeld,kick.aim,onder 300h geen correctie
+main,00CF2A,fallthrough,00CF2E,gekoppeld,kick.aim,binnen bereik kies doel
+main,00CF34,beq,00CF80,gekoppeld,kick.aim,zijde 0 negatief doel
+main,00CF34,fallthrough,00CF36,gekoppeld,kick.aim,zijde 1 positief doel
+main,00CF42,bls,00CFF0,gekoppeld,kick.aim,richting buiten positief doelbereik
+main,00CF42,fallthrough,00CF46,gekoppeld,kick.aim,richting naar positief doel
+main,00CF4A,blt,00CFF0,gekoppeld,kick.aim,x onder 2400h geen correctie
+main,00CF4A,fallthrough,00CF4E,gekoppeld,kick.aim,vanaf 2400h bereken correctie
+main,00CF5A,jsr,00733C,gekoppeld,kick.aim,richting naar positief doel op y 1100h
+main,00CF64,bmi,00CFC4,gekoppeld,kick.aim,negatief verschil bijsturen
+main,00CF64,fallthrough,00CF66,gekoppeld,kick.aim,toets tweede grens
+main,00CF72,jsr,00733C,gekoppeld,kick.aim,richting naar positief doel op y B00h
+main,00CF7C,bpl,00CFDA,gekoppeld,kick.aim,niet-negatief bijsturen
+main,00CF7C,fallthrough,00CF7E,gekoppeld,kick.aim,binnen grenzen
+main,00CF7E,bra,00CFF0,gekoppeld,kick.aim,richting behouden
+main,00CF8C,bls,00CFF0,gekoppeld,kick.aim,richting buiten negatief doelbereik
+main,00CF8C,fallthrough,00CF8E,gekoppeld,kick.aim,richting naar negatief doel
+main,00CF92,bgt,00CFF0,gekoppeld,kick.aim,x boven -1000h geen correctie
+main,00CF92,fallthrough,00CF94,gekoppeld,kick.aim,tot -1000h bereken correctie
+main,00CFA0,jsr,00733C,gekoppeld,kick.aim,richting naar negatief doel op y 1100h
+main,00CFAA,bpl,00CFDA,gekoppeld,kick.aim,niet-negatief bijsturen
+main,00CFAA,fallthrough,00CFAC,gekoppeld,kick.aim,toets tweede grens
+main,00CFB8,jsr,00733C,gekoppeld,kick.aim,richting naar negatief doel op y B00h
+main,00CFC2,bpl,00CFF0,gekoppeld,kick.aim,niet-negatief richting behouden
+main,00CFC2,fallthrough,00CFC4,gekoppeld,kick.aim,negatief bijsturen
+main,00CFC8,bcc,00CFCE,gekoppeld,kick.aim,vanaf -18 verschil behouden
+main,00CFC8,fallthrough,00CFCA,gekoppeld,kick.aim,onder -18 begrenzen
+main,00CFD8,bra,00CFEC,gekoppeld,kick.aim,laagste klokbit aftrekken en hoek optellen
+main,00CFDE,bls,00CFE2,gekoppeld,kick.aim,tot 18 verschil behouden
+main,00CFDE,fallthrough,00CFE0,gekoppeld,kick.aim,boven 18 begrenzen
+main,00CFFA,rts,,gekoppeld,kick.aim,gecorrigeerde of oorspronkelijke richting terug
 main,00D00C,bne,00D010,open,,
 main,00D00C,fallthrough,00D00E,open,,
 main,00D01A,jsr,0009F0,open,,

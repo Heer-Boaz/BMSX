@@ -162,7 +162,8 @@ local register<const> = function()
 							sound.play(cues.super_tech)
 							lock_boot(self)
 							self.facing = self.target
-							self.chip_offset = ((self.target + 64) & 128) == 0 and 4 or 0
+							-- A85C: BPL keeps A8B6 (68B); negative selects A8C6 (68F).
+							self.chip_offset = ((self.target + 64) & 128) ~= 0 and 4 or 0
 							local dx<const>, dy<const> = geo.vector(self.target, 16)
 							self.air_dx, self.air_dy = dx // 65536, dy // 65536
 						end,
