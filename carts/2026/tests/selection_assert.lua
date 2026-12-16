@@ -60,6 +60,56 @@ return {kind='unit',tests={
 			end
 		end
 	end,
+	zoom_reader_handoff=function()
+		-- World: Start 1 on 1302. Task 8 accepts through 1365;
+		-- the vacant station takes its first Start on 1370.
+		for delay=63,68 do
+			local c<const> = world.spawn('session',{credits=2})
+			for turn=1,14 do step(c,0) end
+			step(c,128)
+			for turn=1,delay-1 do step(c,0) end
+			step(c,0x8000)
+			for turn=1,6 do step(c,0x8000) end
+			if delay>63 and delay<68 then
+				assert(c.credits==1 and not c.ports[1].paid)
+				step(c,0);step(c,0x8000)
+			end
+			assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		end
+	end,
+	coin_during_member_selection=function()
+		for delay=0,1 do
+			local c<const> = world.spawn('session',{credits=1})
+			for turn=1,14 do step(c,0) end
+			step(c,128)
+			for turn=1,209 do step(c,0) end
+			for turn=1,4 do step(c,0x4000) end
+			if delay==1 then step(c,0) end
+			step(c,0x8000)
+			if delay==0 then
+				step(c,0x8000)
+				assert(c.credits==2 and not c.ports[1].paid)
+				step(c,0);step(c,0x8000)
+			end
+			assert(c.credits==1 and c.ports[1].paid and c.timer==702)
+		end
+	end,
+	member_entry_deadline=function()
+		-- No confirmation: the last Start is accepted on 2071, not
+		-- during the automatic captain animation that follows it.
+		for delay=769,770 do
+			local c<const> = world.spawn('session',{credits=2})
+			for turn=1,14 do step(c,0) end
+			step(c,128)
+			for turn=1,delay-1 do step(c,0) end
+			step(c,0x8000)
+			if delay==769 then
+				assert(c.ports[1].paid and c.credits==0)
+			else
+				assert(not c.ports[1].paid and c.credits==1)
+			end
+		end
+	end,
 	independent_cursor_and_confirmation_turns=function()
 		local session<const> = world.spawn('session',{credits=2})
 		for turn=1,14 do step(session,0) end

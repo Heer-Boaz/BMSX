@@ -8,7 +8,7 @@ local motion<const> = require('content/selection_cursor')
 local countries<const>: *u8 = motion.countries
 local actions<const> = require('game/switches').actions
 
-local station<const> = {}
+local station<const> = { countdown = 703, input_delay = 15 }
 setmetatable(station, { __index = world_object })
 
 local choose_member<const> = function(self)
@@ -70,9 +70,49 @@ local advance_cursor<const> = function(self)
 	self.timelines:advance('cursor')
 end
 
+-- 1BE44–1BF60: changing the invitation takes the place of a blink
+-- step. A newly credited seat only reads Start on the following turn.
+local blink<const> = function(self)
+	self.blink = (self.blink - 1) & 127
+	if self.blink == 127 then self.show_credit = true
+	elseif self.blink == 48 then self.show_credit = false end
+end
+
+local admit<const> = function(self)
+	self.cabinet.credits = self.cabinet.credits - 1
+	self.paid = true
+	return '/member'
+end
+
 local picker<const> = {
-	initial = 'member',
+	initial = 'vacant',
 	states = {
+		vacant = {
+			on = { admit = admit },
+			update = function(self)
+				local cabinet<const> = self.cabinet
+				if cabinet.credits == 0 then return blink(self) end
+				self.show_credit = false
+				return cabinet.timer >= 0 and cabinet.director.current_id == 'members' and '/invited' or '/waiting'
+			end,
+		},
+		invited = {
+			update = function(self)
+				local cabinet<const> = self.cabinet
+				-- 1BC54 closes admission even while a timed-out pick is animating.
+				if cabinet.timer < 0 then
+					self.show_credit = false
+					return '/waiting'
+				end
+				if (cabinet.pressed >> self.shift) & 128 ~= 0 then
+					cabinet.timer = station.countdown
+					self.unlock_at = cabinet.tick + station.input_delay
+					return admit(self)
+				end
+				blink(self)
+			end,
+		},
+		waiting = { update = blink },
 		member = {
 			entering_state = function(self) self.cursor_x = 48 + 32 * self.cursor end,
 			update = choose_member,
@@ -119,7 +159,7 @@ function station.register()
 	prefab.define({
 		def_id = 'selection_station', class = station,
 		components = { timeline_component.new, fsm_component.factory({'selection_station'}) },
-		defaults = { paid=false, member=-1, country=-1, dye=0, blink=127, next_burst=0 },
+		defaults = { paid=false, member=-1, country=-1, dye=0, blink=127, show_credit=true, next_burst=0 },
 	})
 	scene_library.register('selection', { objects = {
 		{member_id=0, definition_id='selection_station', options={port=0, shift=0, cursor=0}},

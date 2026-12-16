@@ -20,14 +20,14 @@ end
 
 local empty<const> = function(batch,cabinet,seat,port)
 	local x<const> = port*256
-	if seat.blink>=48 then
+	if seat.show_credit then
 		images.panel(batch,rom.image_prompt_credit_addr,x,168,56,8,0)
 		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
-	elseif cabinet.director.current_id~='members' then
+	elseif seat.director.current_id=='waiting' then
 		images.panel(batch,rom.image_prompt_just_addr,x+8,152,48,8,0)
 		images.panel(batch,rom.image_prompt_a_addr,x-8,160,64,8,0)
 		images.panel(batch,rom.image_prompt_minutes_addr,x,168,64,8,0)
-	elseif cabinet.credits>0 then
+	elseif seat.director.current_id=='invited' then
 		images.panel(batch,rom.image_prompt_push_addr,x+8,152,56,8,0)
 		images.panel(batch,rom.image_prompt_select_addr,x,168,64,8,0)
 	else
