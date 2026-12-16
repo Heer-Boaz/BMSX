@@ -14,6 +14,9 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 0778E, 07E06–07E44, 2C6F2 | Gewoon schot: bij elf bezette plaatsen kaatst de bal zonder netvervorming terug op een kwart snelheid. Laatste vrije plaats gaat vóór het schotspoor van dezelfde beurt. | MAME World flank-shot: op 2668 X=−19E0, Y=0E00, Z=0120, snelheid 64, richting 128. Vóór 7E06 tien of elf graseffecten geplaatst. Op 2672 met tien: snelheid 54, richting 128. Met elf: X=−1AFF, snelheid 16, richting 0. Cart: score crowded_net aan beide kanten. |
+| 12D62–12D74, 12EA4 | Hyper Shot met keeper bij volle bezetting: geen netvertraging of tweede netcontact wanneer er plaatsen vrijkomen. | Onderstaande keeperproef met VZ=−D000 en elf graseffecten op 2674 vóór 12D74. MAME en cart: bal X, Z, VZ en snelheid gelijk op 81/81 beurten (2689–2769). Doelpunt op 2767, bal op X=−2806. Cart: special hyper_full_field. |
+| 2C7FE–2C80A, 10E64 | Net en zwevende uitrusting delen de animatiefase bij hergebruik van dezelfde plaats. | MAME: record 411994 vrij op 2736 met +10=C928. Op 2737 het nieuwe effect op 10DD8 gezet; eerste beeld op 2738 is 16BC. Cart: field_effects gear_after_net. |
 | 12D1E–12DDC, 134AA | Hyper Shot: buiten beeld wacht de keeper niet op ongetekende sproeibeelden. | MAME World VS–Frankrijk, flank-shot: op 2668 bal op keeper (−6109,3353), Z=0120, snelheid 64, richting 128, vlaggen 1300. Op 2674 X=−6925, Z=185; terugslag 2689, tweede landing 2766, doelpunt 2767. Cart: special hyper_offscreen. |
 | 070F8–071CE, 10E7C–10F02 | Bij volgen eerst maximaal 15 horizontaal, dan op de volgende beurt het restant en de verticale beweging. Taak 4D start na 40; eerste losse deel verschijnt één beurt later. | Zelfde proef: 118/118 beurten (2669–2786) keeper X/Z en scroll X/Y gelijk in MAME en cart. Schokken vanaf 2689 en 2737, volgen hervat op 2786. Geen vergelijking van alle losse delen. |
 | 10E08–10E56 | Zwevend deel stijgt bij overgang naar knipperen tweemaal vier eenheden. | Assembly en field_effects left/right: uitdrijven naar het veld en knipperend verder stijgen aan beide kanten. |
@@ -133,7 +136,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Controle | ROM | Cart |
 |---|---|---|
 | Buitenspel | Geen aangetoonde beslissing. Alle acht directe aanroepen van 2071A liggen in contactreacties C0EE, C198, C2F2, C376, C3FC, C450, C53E en C5BC. 207DA zet onderbreking 1. Ook bij de overige schrijvers van 1D5A geen toets van de ontvanger tegen bal én voorlaatste tegenstander op het passmoment gevonden. | Geen buitenspelregel in officiating, restarts of de passafhandeling. Geen bewezen portverschil. |
-| 0778E → 077B4, 07776 | Elf gedeelde records van 32 bytes, zes startadressen. | components/field_effects heeft elf plaatsen voor de deeltjes; de netvervorming wordt apart uitgevoerd. |
+| 0778E → 077B4, 07776 | Elf gedeelde records van 32 bytes, zes startadressen. | components/field_effects verdeelt elf plaatsen over alle zes effecten, inclusief het net. |
 | 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | Grondspoor bij versnelling en krachtige sliding, stuit en krachtig schot. Zie game/orders, challenges en ball. |
 | 1 → 2C6F2 → 2C7A8 | 7E06 en 12D74: netreactie op positie, snelheid en balvlag. | goal_net en net_deformation. |
 | 2,3,4 → 10D08,10D10,10DD8 | 10EFC: twee tuimelende reeksen en een stijgende, knipperende variant. | net_debris en content/field_effects. |
@@ -361,7 +364,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 0326E,03298 | Record +2, adressen 32AC/B4/BC/C8/D4/E0/F0, 3302/12/1E via 3430–34D2 | F3-overdracht; cart pakt en uploadt eigen textures en paletten. |
 | 05D84,05E24 | Dienstmenu: 24-bits adres uit menu-item of A1 na invoercontrole | Geen service-interface in de cart. |
 | 0738A | 73B4: acht takken op 1952 | Richtingsberekening 733C, vergelijk game/geometry. |
-| 07776 | Functieadres in effectrecord vanaf 1954 | components/field_effects; niet alle effecten afgedekt door de netanimatie. |
+| 07776 | Functieadres in effectrecord vanaf 1954 | components/field_effects: grondspoor, net, drie uitrustingseffecten en schoen. |
 | 089B4 | 8988/8994 → 89DE/89B6 | game/title → video/title. |
 | 09A58,09A66,09A70,09A78,09A7C,09A98,09AA0,09B8C,09B9A,09BA2,09BAA,09C04,09C0C,09C3E,09C4A,09C52 | A5 = 9C60, 16 aanroepen naar dezelfde bitlezer | PIC-decodering bij extractie in finish_art.py, geen 16 ontbrekende beeldroutines. |
 | 09E2E | D31A, zeven acties waarvan laatste twee naar D3D4 | Zie actiekeuze. |
@@ -458,7 +461,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 07460–075A6 | 8 | Deels | Snijpunt, deling, richting aanpassen en verplaatsen. | goalkeeper/saves, movement, geometry en celebration_motion. Afronding per aanroep vergelijken. |
 | 075B8–075FA | 2 | Aanwezig | Kandidaten op afstand rangschikken. | free_kick en assistance; onderscheid DBRA-limiet en hoge woord van het kwadraat. |
 | 07622–0770E | 4 | Deels | Positief veldrecord in volgorde, gewoon vak ±192 en balbezittervak ±128, bovengrens exclusief. | duels, challenges en relations. De vier vroege returns bij 1B11 ontbreken met de demonstratie. |
-| 0775A–0778E | 2 | Deels | Effecten bijwerken en plaatsen. | components/field_effects en content/field_effects. Zie ook keeperimpact en net. |
+| 0775A–0778E | 2 | Aanwezig | Effecten bijwerken en plaatsen. | components/field_effects en content/field_effects. Zie ook keeperimpact en net. |
 | 079CC–079E4 | 3 | Aanwezig | Goniometrie voor beeldprojectie. | video/camera en geometry. |
 | 07A08–080F8 | 2 | Aanwezig | Balbeurt, doelvlak, uitbal, aanraking, presentatielagen. | actors/ball, score, field_effects en stands; inclusief 21 en vlagreacties. |
 | 081EA–083A6 | 5 | Deels | Contactvensters, vrije of bezette bal, snelheidsgrens 40, baan en snijpunten. | possession en ball; 81F0 slaat in de eerste demo de ploeg met bit 0 over. |

@@ -127,7 +127,11 @@ function ball_actor:resolve_boundaries(open_play)
 			return false
 		elseif open_play and aperture then
 			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
-				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then return true end
+				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then
+				-- 7DC4 belongs to crossing the line, not scoring after a keeper impact.
+				self.flags = self.flags & ~ball_flags.in_net
+				return true
+			end
 			self:emit('goal_frame_hit')
 			self.scene.members.match.highlight=weight.woodwork
 			self.flags = self.flags & ball_flags.clear_power

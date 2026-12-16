@@ -16,7 +16,7 @@ local camera<const> = require('video/goal_camera')
 local begin<const> = function(match, _, tick)
 	local routine<const> = routines.choose(match.score, tick)
 	presentation.announce(match)
-	match.net:enter_goal(match.ball)
+	match.net:enter_goal()
 	match.flow:transition_to('/goal_celebration')
 	match.crowd:set_celebrating(true)
 	match.restart={

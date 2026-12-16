@@ -57,6 +57,18 @@ local cross<const> = function(y)
 	return m,false
 end
 
+local offscreen_contact<const> = function()
+	local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2)
+	keeper.x,keeper.y=-0x17dd,0xd19
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.z=keeper.fx,keeper.fy,0x120<<16
+	ball.vz=-0xd000
+	camera.cut(m,1,0x9c)
+	m.field_clock=2669-m.tick
+	assert(possession.resolve_power_contact(m))
+	return m,keeper,ball
+end
+
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
 	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
 	hyper_net=function()
@@ -105,22 +117,35 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 		end
 	end,
 	-- World flank-shot: force the contact at 2668, then let both actors run.
+	hyper_full_field=function()
+		local m<const>,keeper<const>,ball<const> = offscreen_contact()
+		for tick=2669,2769 do
+			if tick==2674 then
+				for i=1,11 do m.field_effects:spray(i,0xe00,0) end
+			end
+			match.advance(m,0)
+			assert(m.net.graphic==0,'late second strike after the keeper hit the net')
+			if tick==2690 then assert(ball.x//65536==-0x1e00,'keeper rebound slowed by the mesh') end
+			if tick==2767 then assert(m.score.goals[0]==1 and ball.x//65536==-0x2806) end
+		end
+		m.scene:dispose()
+	end,
 	hyper_offscreen=function()
-		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2)
-		keeper.x,keeper.y=-0x17dd,0xd19
-		keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
-		ball.x,ball.y,ball.z=keeper.fx,keeper.fy,0x120<<16
-		camera.cut(m,1,0x9c)
-		m.field_clock=2669-m.tick
-		assert(possession.resolve_power_contact(m))
+		local m<const>,keeper<const>,ball<const> = offscreen_contact()
 		for tick=2669,2786 do
 			match.advance(m,0)
 			if tick==2674 then assert(keeper.x==-6925 and keeper.z==185,'offscreen carry') end
 			if tick==2689 then
 				assert(not ball.parked and keeper.z==398,'rebound')
-				assert(m.field_effects.visible==0,'debris launched on impact turn')
+				assert(m.field_effects.visible==1 and m.net.graphic~=0,'only the net stretches on impact')
 			end
-			if tick==2690 then assert(m.field_effects.visible==1,'missing debris') end
+			if tick==2690 then
+				local debris = false
+				for i=1,m.field_effects.visible do
+					if m.field_effects.draws[i].draw_x < -0x1e00 then debris=true end
+				end
+				assert(debris,'missing debris')
+			end
 			if tick==2689 or tick==2737 then assert(m.scroll_x==-284,'net shake') end
 			if tick==2766 then assert(keeper.z==0 and m.score.goals[0]==0) end
 			if tick==2767 then assert(m.score.goals[0]==1,'score after second landing') end

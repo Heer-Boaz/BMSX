@@ -162,7 +162,6 @@ local rebound_step<const> = function(self)
 	local tick<const> = match.field_clock+match.tick
 	match.ball:advance(tick)
 	match.ball:animate(match,tick)
-	match.net:continue_impact(match.ball)
 end
 
 local rebound<const> = function(self)

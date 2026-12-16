@@ -11,30 +11,32 @@ local clock<const> = require('cartlib/clock')
 local slide<const> = require('content/announcements').slide
 local score<const> = require('game/score')
 
--- Full mesh and ball signatures on both sides before the WorldObject
--- migration (e14bc2297). The captured match below is an independent check.
-local speeds<const> = {39,40,64,64}
-local expected<const> = {-208444250,-1417397578,730225394,1269375904}
-local impact<const> = function(force)
-	local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
-	local ball<const>, mesh<const> = fixture.ball, fixture.net
-	local signature = 0
+-- 2C812: ordinary shots lose ten units per turn until they reverse.
+-- A powered shot keeps pushing through the last stretch of the net.
+local impact<const> = function(speed, powered)
 	for side=-1,1,2 do
-		mesh:enter_goal(ball)
+		local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local ball<const>, mesh<const> = fixture.ball, fixture.net
+		mesh:enter_goal()
 		ball.x, ball.y, ball.z = side * 0x1b00 << 16, (0xe00 + side * 0x240) << 16, 0x100 << 16
-		ball.flags, ball.speed, ball.heading = force == 4 and 0x100 or 0, speeds[force], side == 1 and 0 or 128
-		for turn=1,52 do
+		local heading<const> = side == 1 and 0 or 128
+		ball.flags, ball.speed, ball.heading = powered and ball_flags.powered or 0, speed, heading
+		local duration<const> = powered and 36 or 28
+		for turn=1,duration do
 			mesh:advance(ball)
-			if ball.flags & ball_flags.in_net == 0 then assert(not mesh.motion.playing) end
-			signature = ((signature * 31 + ball.flags) * 31 + ball.speed) * 31 + ball.vz
-			signature = ((signature * 31 + ball.heading) * 31 + ball.x) * 31 + mesh.graphic
-			if mesh.graphic ~= 0 then
-				signature = (signature * 31 + mesh.draw_x) * 31 + mesh.x
+			fixture.field_effects:advance()
+			assert(mesh.graphic~=0 and (mesh.draw_x<0)==(side<0))
+			if powered then
+				assert(ball.heading==heading and ball.speed==speed)
+			elseif turn==(speed+9)//10 then
+				assert(ball.heading~=heading and ball.speed==speed//4+8)
 			end
 			ball:advance(turn)
 		end
+		fixture.field_effects:advance()
+		assert(mesh.graphic==0 and ball.flags & ball_flags.in_net==0)
+		fixture.scene:dispose()
 	end
-	assert(signature == expected[force], 'net '..signature)
 end
 
 return {kind='unit',tests={
@@ -113,7 +115,7 @@ return {kind='unit',tests={
 	side_and_roof = function()
 		local fixture<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local ball<const>, mesh<const> = fixture.ball, fixture.net
-		mesh:enter_goal(ball)
+		mesh:enter_goal()
 		ball.x, ball.y, ball.z = 0x1a800000, 0x0aff4321, 0x02611234
 		ball.speed, ball.heading, ball.vz = 60, 16, 0x30001
 		mesh:advance(ball)
@@ -124,10 +126,34 @@ return {kind='unit',tests={
 		mesh:advance(ball)
 		assert(ball.y == 0x11010000 and ball.speed == 15)
 	end,
-	soft_net = function() impact(1) end,
-	medium_net = function() impact(2) end,
-	hard_net = function() impact(3) end,
-	powered_net = function() impact(4) end,
+	-- 7E06: last free place versus a full field on the same incoming shot.
+	crowded_net = function()
+		for side=-1,1,2 do
+			for occupied=10,11 do
+				local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+				local ball<const>,effects<const> = field.ball,field.field_effects
+				for i=1,occupied do effects:spray(i,0xe00,0) end
+				field.net:enter_goal()
+				ball.x,ball.y,ball.z=(side*0x1b20<<16)|0x1234,0xe00<<16,0x120<<16
+				local heading<const> = side==1 and 0 or 128
+				ball.flags,ball.speed,ball.heading=0x1880,64,heading
+				field.net:advance(ball)
+				effects:advance()
+				assert(effects.visible==11)
+				if occupied==10 then
+					assert(field.net.graphic~=0 and ball.speed==54 and ball.heading==heading)
+				else
+					assert(field.net.graphic==0 and ball.speed==16 and ball.heading~=heading)
+					assert(ball.x==((side*0x1aff<<16)|0x1234))
+				end
+				field.scene:dispose()
+			end
+		end
+	end,
+	soft_net = function() impact(39,false) end,
+	medium_net = function() impact(40,false) end,
+	hard_net = function() impact(64,false) end,
+	powered_net = function() impact(64,true) end,
 	captain_changes_expression = function()
 		local match<const> = field_entry(cup.new(0x13, 3, 0), 6, 1, 3, 0)
 		local pad<const> = match.cup.pads[0]

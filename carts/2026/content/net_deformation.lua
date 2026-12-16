@@ -29,6 +29,11 @@ local motion<const> = function(index)
 		def = { phase = 'physical', clock_source = clock.manual, frames = timeline.build_frame_sequence(strip), apply = deform },
 		-- 2c7a8 keeps displacing the hidden mesh until the ball escapes.
 		exit_shift = s16(data[shifts+i]),
+		-- 2C7FE advances both cursors to their terminators. On reuse,
+		-- spray reads the high word of the pose cursor (+0A), floating
+		-- debris the low word of the hold cursor (+10).
+		spray_base = (0x2c898 + 2 * (poses + i)) >> 16,
+		debris_frame = (0x2c898 + 2 * (holds + i)) & 65535,
 	}
 end
 

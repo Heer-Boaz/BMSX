@@ -30,7 +30,7 @@ function effects:on_detach()
 	self.owner.field_effects = nil
 end
 
-local reserve<const> = function(self, effect, x, y)
+function effects:reserve(effect, x, y)
 	local slots<const> = self.slots
 	for i = 1, capacity do
 		local particle<const> = slots[i]
@@ -44,7 +44,7 @@ local reserve<const> = function(self, effect, x, y)
 end
 
 function effects:lose_boot(taker)
-	local particle<const> = reserve(self, content.boot, taker.x, taker.y)
+	local particle<const> = self:reserve(content.boot, taker.x, taker.y)
 	if not particle then return false end
 	particle.starting = false
 	boot.launch(self.owner, particle, taker)
@@ -54,7 +54,7 @@ end
 -- 838e writes the bounce heading into the word later used for the
 -- sprite base. 80aa (the powered trail) deliberately leaves it alone.
 function effects:spray(x,y,heading)
-	local particle<const> = reserve(self, content.spray, x, y)
+	local particle<const> = self:reserve(content.spray, x, y)
 	if particle and heading then particle.base = heading end
 end
 
@@ -64,7 +64,7 @@ local scatter<const> = function(self)
 	local match<const> = self.owner
 	local y<const> = self.debris_y + (random(match) & 1023)
 	local kind<const> = 1 + (((random(match) & 65535) * 3) >> 16)
-	reserve(self, content.debris[kind], self.debris_x, y)
+	self:reserve(content.debris[kind], self.debris_x, y)
 end
 
 function effects:on_bind()
@@ -145,11 +145,20 @@ end
 
 function effects:advance()
 	local visible, last = 0, 0
+	local net<const> = self.owner.net
+	net.graphic = 0
 	local slots<const>, draws<const> = self.slots, self.draws
 	for i = 1, self.used do
 		local particle<const> = slots[i]
 		local effect<const> = particle.effect
-		if effect then
+		if effect == net then
+			net:deform(self.owner.ball, particle)
+			if particle.effect then last = i end
+			if net.graphic ~= 0 then
+				visible = visible + 1
+				draws[visible] = net
+			end
+		elseif effect then
 			if particle.starting then launch(self.owner, particle, effect) end
 			local show
 			if effect == content.spray then

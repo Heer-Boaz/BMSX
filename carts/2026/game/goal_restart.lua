@@ -70,8 +70,8 @@ local advance<const> = function(match)
 		if not celebration.spotted then
 			local tick<const> = match.tick+match.field_clock
 			ball:advance(tick)
-			ball:animate(match,tick)
 			match.net:advance(ball)
+			ball:animate(match,tick)
 		end
 	end
 	match.state_machines:update_clock(clock.gameplay)
