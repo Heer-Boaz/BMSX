@@ -486,8 +486,8 @@ main,001FAE,dbra,001F9C,bord,F3 geheugen,volgende rij 80 hex terug
 main,001FB4,rts,,bord,F3 geheugen,terug na rechthoek wissen
 main,001FB6,jsr,001FBC,gekoppeld,game/random,longword gebruikt advance voor bovenste woord
 main,001FCE,rts,,gekoppeld,game/random,advance bewaart XOR 9630 min 6553 geroteerd over twee bits
-main,002036,rts,,open,,
-main,00204E,rts,,open,,
+main,002036,rts,,gekoppeld,game/geometry.vector,component uit cos met hoek plus 192 modulo 256
+main,00204E,rts,,gekoppeld,game/geometry.vector,beide getekende tabelwaarden voor de Q15-verplaatsing
 main,002276,jsr,0024B8,bord,F3 68020,taakruimte uitgeput: melding op tekstlaag
 main,002286,rts,,bord,F3 68020,terug na taakfout
 main,002292,jsr,0024B8,bord,F3 68020,beschadigde taaksignatuur melden
@@ -542,109 +542,109 @@ main,00255E,fallthrough,002560,open,,
 main,002564,counter expired,002568,open,,
 main,002564,dbra,00254E,open,,
 main,00256C,rts,,open,,
-main,00268A,bcs,002694,open,,
-main,00268A,fallthrough,00268C,open,,
-main,002692,bra,00269A,open,,
-main,0026A6,counter expired,0026AA,open,,
-main,0026A6,dbra,002688,open,,
-main,0026AA,rts,,open,,
-main,00270E,bsr,00289C,open,,
-main,00271C,bsr,002842,open,,
-main,00272E,bsr,002842,open,,
-main,002738,bsr,00289C,open,,
-main,002740,rts,,open,,
-main,002764,bsr,00289C,open,,
-main,00276E,bsr,00289C,open,,
-main,002778,bsr,00289C,open,,
-main,00277E,bsr,002808,open,,
-main,002784,bne,00277E,open,,
-main,002784,fallthrough,002786,open,,
-main,002786,rts,,open,,
-main,0027CE,bsr,002678,open,,
-main,0027D8,bsr,002678,open,,
-main,0027E2,bsr,00289C,open,,
-main,0027F6,bsr,002842,open,,
-main,002800,bsr,00289C,open,,
-main,002806,rts,,open,,
-main,002810,beq,00283E,open,,
-main,002810,fallthrough,002812,open,,
-main,002824,bsr,002678,open,,
-main,002832,bne,002836,open,,
-main,002832,fallthrough,002834,open,,
-main,00283C,bra,002840,open,,
-main,002840,rts,,open,,
-main,00285E,bsr,0028C6,open,,
-main,002886,bsr,00289C,open,,
-main,002890,counter expired,002894,open,,
-main,002890,dbra,002870,open,,
-main,00289A,rts,,open,,
-main,0028B0,bne,0028B4,open,,
-main,0028B0,fallthrough,0028B2,open,,
-main,0028B8,bne,0028BE,open,,
-main,0028B8,fallthrough,0028BA,open,,
-main,0028BC,bra,0028C4,open,,
-main,0028C4,rts,,open,,
-main,0028F8,bhi,002922,open,,
-main,0028F8,fallthrough,0028FA,open,,
-main,0028FE,ble,002922,open,,
-main,0028FE,fallthrough,002900,open,,
-main,002906,bne,002912,open,,
-main,002906,fallthrough,002908,open,,
-main,002910,bra,0028F2,open,,
-main,002920,bra,0028F2,open,,
-main,002928,ble,002930,open,,
-main,002928,fallthrough,00292A,open,,
-main,00292E,bra,002924,open,,
-main,00293A,ble,002960,open,,
-main,00293A,fallthrough,00293C,open,,
-main,002942,bne,00294E,open,,
-main,002942,fallthrough,002944,open,,
-main,00294C,bra,00295C,open,,
-main,00295E,bra,002930,open,,
-main,00296A,rts,,open,,
-main,002A66,jsr,001F86,open,,
-main,002A78,jmp,001F86,open,,
-main,002A8A,jsr,001F86,open,,
-main,002A9C,jmp,001F86,open,,
-main,002AAE,jsr,001F86,open,,
-main,002AC0,jsr,001F86,open,,
-main,002AD2,jsr,002B3E,open,,
-main,002AEA,jmp,001F88,open,,
-main,002AFC,jsr,001F86,open,,
-main,002B0E,jsr,001F86,open,,
-main,002B20,jsr,002B3E,open,,
-main,002B38,jmp,001F88,open,,
-main,002B48,counter expired,002B4C,open,,
-main,002B48,dbra,002B46,open,,
-main,002B4C,rts,,open,,
-main,002B5C,jsr,001F94,open,,
-main,002B60,jsr,002BBC,open,,
+main,00268A,bcs,002694,bord,F3 seriele uitgang,zet databit bij carry
+main,00268A,fallthrough,00268C,bord,F3 seriele uitgang,wis databit bij nul
+main,002692,bra,00269A,bord,F3 seriele uitgang,klok na nulbit
+main,0026A6,counter expired,0026AA,bord,F3 seriele uitgang,tien bits verzonden
+main,0026A6,dbra,002688,bord,F3 seriele uitgang,volgende bit laagste eerst
+main,0026AA,rts,,bord,F3 seriele uitgang,terug na klokflank
+main,00270E,bsr,00289C,bord,F3 seriele uitgang,kopbyte met masker B8
+main,00271C,bsr,002842,bord,F3 seriele uitgang,lang veld in vijf BCD-bytes
+main,00272E,bsr,002842,bord,F3 seriele uitgang,kort veld in twee BCD-bytes
+main,002738,bsr,00289C,bord,F3 seriele uitgang,FF als afsluiter
+main,002740,rts,,bord,F3 seriele uitgang,bericht opgebouwd
+main,002764,bsr,00289C,bord,F3 seriele uitgang,foutkop E2 in buffer
+main,00276E,bsr,00289C,bord,F3 seriele uitgang,foutnummer in buffer
+main,002778,bsr,00289C,bord,F3 seriele uitgang,afsluiter FF in buffer
+main,00277E,bsr,002808,bord,F3 seriele uitgang,zend een teken uit foutbuffer
+main,002784,bne,00277E,bord,F3 seriele uitgang,herhaal zolang teken verzonden
+main,002784,fallthrough,002786,bord,F3 seriele uitgang,buffer leeg
+main,002786,rts,,bord,F3 seriele uitgang,einde foutmelding
+main,0027CE,bsr,002678,bord,F3 seriele uitgang,zend tien enen
+main,0027D8,bsr,002678,bord,F3 seriele uitgang,zend synchronisatiewoord 3FE
+main,0027E2,bsr,00289C,bord,F3 seriele uitgang,startbericht E0
+main,0027F6,bsr,002842,bord,F3 seriele uitgang,variantwoord 7FFFE als BCD-byte
+main,002800,bsr,00289C,bord,F3 seriele uitgang,einde startbericht
+main,002806,rts,,bord,F3 seriele uitgang,ring gereed
+main,002810,beq,00283E,bord,F3 seriele uitgang,geen byte beschikbaar
+main,002810,fallthrough,002812,bord,F3 seriele uitgang,lees byte en voeg kaderbits toe
+main,002824,bsr,002678,bord,F3 seriele uitgang,zend ingekaderde byte naar 4A0013
+main,002832,bne,002836,bord,F3 seriele uitgang,behoud volgende leesindex
+main,002832,fallthrough,002834,bord,F3 seriele uitgang,leesindex terug naar nul bij 128
+main,00283C,bra,002840,bord,F3 seriele uitgang,meld verzending met een
+main,002840,rts,,bord,F3 seriele uitgang,resultaat van zendpoging
+main,00285E,bsr,0028C6,bord,F3 seriele uitgang,getal naar decimale tekens met voorloopnullen
+main,002886,bsr,00289C,bord,F3 seriele uitgang,twee cijfers als BCD-byte in ring
+main,002890,counter expired,002894,bord,F3 seriele uitgang,alle paren gedaan
+main,002890,dbra,002870,bord,F3 seriele uitgang,volgend cijferpaar
+main,00289A,rts,,bord,F3 seriele uitgang,einde BCD-veld
+main,0028B0,bne,0028B4,bord,F3 seriele uitgang,volgende schrijfpositie binnen ring
+main,0028B0,fallthrough,0028B2,bord,F3 seriele uitgang,terug naar nul bij 128
+main,0028B8,bne,0028BE,bord,F3 seriele uitgang,ruimte: publiceer schrijfindex
+main,0028B8,fallthrough,0028BA,bord,F3 seriele uitgang,vol: index blijft staan
+main,0028BC,bra,0028C4,bord,F3 seriele uitgang,nul terug bij volle ring
+main,0028C4,rts,,bord,F3 seriele uitgang,terug met schrijfsucces
+main,0028F8,bhi,002922,bord,F3 seriele uitgang,eerste significante cijfer
+main,0028F8,fallthrough,0028FA,bord,F3 seriele uitgang,controleer resterende posities
+main,0028FE,ble,002922,bord,F3 seriele uitgang,eenheden altijd uitvoeren
+main,0028FE,fallthrough,002900,bord,F3 seriele uitgang,sla voorloopnul over
+main,002906,bne,002912,bord,F3 seriele uitgang,verlaag deler
+main,002906,fallthrough,002908,bord,F3 seriele uitgang,wissel naar onderste vier cijfers
+main,002910,bra,0028F2,bord,F3 seriele uitgang,herstart delen met 1000
+main,002920,bra,0028F2,bord,F3 seriele uitgang,bepaal volgend voorloopcijfer
+main,002928,ble,002930,bord,F3 seriele uitgang,geen opvulling meer
+main,002928,fallthrough,00292A,bord,F3 seriele uitgang,schrijf vulteken
+main,00292E,bra,002924,bord,F3 seriele uitgang,controleer resterende veldbreedte
+main,00293A,ble,002960,bord,F3 seriele uitgang,laatste cijfer geschreven
+main,00293A,fallthrough,00293C,bord,F3 seriele uitgang,volgend cijfer
+main,002942,bne,00294E,bord,F3 seriele uitgang,verlaag deler binnen groep
+main,002942,fallthrough,002944,bord,F3 seriele uitgang,neem bewaarde rest modulo 10000
+main,00294C,bra,00295C,bord,F3 seriele uitgang,deel onderste groep vanaf duizendtallen
+main,00295E,bra,002930,bord,F3 seriele uitgang,volgend ASCII-cijfer
+main,00296A,rts,,bord,F3 seriele uitgang,nulterminator geplaatst
+main,002A66,jsr,001F86,bord,F3 laaggeheugen,wis PF0 vanaf 610000
+main,002A78,jmp,001F86,bord,F3 laaggeheugen,wis rijscroll PF0
+main,002A8A,jsr,001F86,bord,F3 laaggeheugen,wis PF1 vanaf 611000
+main,002A9C,jmp,001F86,bord,F3 laaggeheugen,wis rijscroll PF1
+main,002AAE,jsr,001F86,bord,F3 laaggeheugen,wis PF2 vanaf 612000
+main,002AC0,jsr,001F86,bord,F3 laaggeheugen,wis rijscroll PF2
+main,002AD2,jsr,002B3E,bord,F3 laaggeheugen,behoud hoge zeven bits op 624400
+main,002AEA,jmp,001F88,bord,F3 laaggeheugen,zet PF2-zoom op 80
+main,002AFC,jsr,001F86,bord,F3 laaggeheugen,wis PF3 vanaf 613000
+main,002B0E,jsr,001F86,bord,F3 laaggeheugen,wis rijscroll PF3
+main,002B20,jsr,002B3E,bord,F3 laaggeheugen,behoud hoge zeven bits op 624600
+main,002B38,jmp,001F88,bord,F3 laaggeheugen,zet PF3-zoom op 80
+main,002B48,counter expired,002B4C,bord,F3 laaggeheugen,alle waarden gemaskeerd
+main,002B48,dbra,002B46,bord,F3 laaggeheugen,volgend woord met FE00
+main,002B4C,rts,,bord,F3 laaggeheugen,einde maskering
+main,002B5C,jsr,001F94,bord,F3 laaggeheugen,wis 40 bij 28 tekens
+main,002B60,jsr,002BBC,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
 main,002B64,rts,,open,,
-main,002B8A,jsr,002A5A,open,,
-main,002B8E,jsr,002A7E,open,,
-main,002B92,jsr,002AA2,open,,
-main,002B96,jsr,002AF0,open,,
-main,002B9A,jsr,002B4E,open,,
-main,002B9E,bra,002BBC,open,,
-main,002BA0,jsr,002B8A,open,,
-main,002BB0,jsr,001F86,open,,
-main,002BB6,bra,002BBC,open,,
-main,002BBC,rts,,open,,
-main,002C18,rts,,open,,
-main,002C20,bra,002C2E,open,,
-main,002C4C,counter expired,002C50,open,,
-main,002C4C,dbra,002C3A,open,,
-main,002C50,rts,,open,,
-main,002C5A,jsr,000A60,open,,
-main,002C78,counter expired,002C7C,open,,
-main,002C78,dbra,002C6E,open,,
-main,002C7C,rts,,open,,
-main,002C82,jsr,0008D8,open,,
-main,002C8C,jsr,002C62,open,,
-main,002C90,jsr,000A82,open,,
-main,002CA0,jsr,0024B8,open,,
-main,002CBA,jsr,002544,open,,
-main,002CBE,bra,002CBE,open,,
+main,002B8A,jsr,002A5A,bord,F3 laaggeheugen,wis PF0 vanaf 610000
+main,002B8E,jsr,002A7E,bord,F3 laaggeheugen,wis PF1 vanaf 611000
+main,002B92,jsr,002AA2,bord,F3 laaggeheugen,wis PF2 vanaf 612000
+main,002B96,jsr,002AF0,bord,F3 laaggeheugen,wis PF3 vanaf 613000
+main,002B9A,jsr,002B4E,bord,F3 laaggeheugen,wis 40 bij 28 tekens
+main,002B9E,bra,002BBC,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
+main,002BA0,jsr,002B8A,bord,F3 laaggeheugen,wis vier speelvelden en tekstvlak
+main,002BB0,jsr,001F86,bord,F3 laaggeheugen,wis volledig FIX-geheugen vanaf 61C000
+main,002BB6,bra,002BBC,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
+main,002BBC,rts,,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
+main,002C18,rts,,bord,F3 laaggeheugen,scrollwaarden en twee laagwoorden nul
+main,002C20,bra,002C2E,bord,F3 laaggeheugen,behoud kop op 600014 bij wissen
+main,002C4C,counter expired,002C50,bord,F3 laaggeheugen,beide spritebanken gereed
+main,002C4C,dbra,002C3A,bord,F3 laaggeheugen,wis volgende twee corresponderende slots
+main,002C50,rts,,bord,F3 laaggeheugen,einde spritebankreset
+main,002C5A,jsr,000A60,bord,F3 laaggeheugen,plan uitgesteld wissen via taak 42
+main,002C78,counter expired,002C7C,bord,F3 laaggeheugen,bereik leeg
+main,002C78,dbra,002C6E,bord,F3 laaggeheugen,volgend slot van 16 bytes
+main,002C7C,rts,,bord,F3 laaggeheugen,terug na wissen geselecteerde bank
+main,002C82,jsr,0008D8,bord,F3 laaggeheugen,wacht een beurt voor tweede bank
+main,002C8C,jsr,002C62,bord,F3 laaggeheugen,wis bereik met bewaarde D0 en D1
+main,002C90,jsr,000A82,bord,F3 laaggeheugen,stop taak 42
+main,002CA0,jsr,0024B8,bord,F3 laaggeheugen,druk foutmelding op 61C12E
+main,002CBA,jsr,002544,bord,F3 laaggeheugen,toon foutwoord in hex
+main,002CBE,bra,002CBE,bord,F3 laaggeheugen,stilstand na spriteprobleem
 main,002D1C,bcc,002C94,open,,
 main,002D1C,fallthrough,002D20,open,,
 main,002D36,bmi,002E62,open,,
@@ -762,59 +762,59 @@ main,003222,bls,003154,bord,video/replay_buffer.record,F3-lijst heeft geen opvul
 main,003222,fallthrough,003226,bord,video/replay_buffer.record,oude spriteposities wissen
 main,003226,jsr,002C62,bord,video/replay_buffer.record,2C62 vult rest van spritelijst
 main,00322C,bra,003154,bord,video/replay_buffer.record,volgende lijst na opvulling
-main,003248,beq,003278,open,,
-main,003248,fallthrough,00324A,open,,
-main,00324A,bpl,003250,open,,
-main,00324A,fallthrough,00324C,open,,
-main,00324E,bra,003278,open,,
-main,003260,bcc,003278,open,,
-main,003260,fallthrough,003262,open,,
-main,00326E,jsr,indirect,open,,
-main,003274,bcs,003278,open,,
-main,003274,fallthrough,003276,open,,
-main,00327C,counter expired,003280,open,,
-main,00327C,dbra,003246,open,,
-main,003280,rts,,open,,
-main,00328A,ble,0032A2,open,,
-main,00328A,fallthrough,00328C,open,,
-main,003298,jsr,indirect,open,,
-main,00329E,bcs,0032A2,open,,
-main,00329E,fallthrough,0032A0,open,,
-main,0032A6,counter expired,0032AA,open,,
-main,0032A6,dbra,003288,open,,
-main,0032AA,rts,,open,,
-main,003318,counter expired,00331C,open,,
-main,003318,dbra,003312,open,,
-main,00331C,rts,,open,,
-main,003368,counter expired,00336C,open,,
-main,003368,dbra,00331E,open,,
-main,00336C,rts,,open,,
-main,0033D0,counter expired,0033D4,open,,
-main,0033D0,dbra,00338E,open,,
-main,0033D4,rts,,open,,
-main,003426,condition true,00342A,open,,
-main,003426,counter expired,00342A,open,,
-main,003426,dbeq,003420,open,,
-main,00342E,rts,,open,,
-main,00343C,jsr,003418,open,,
-main,003440,bne,00345A,open,,
-main,003440,fallthrough,003442,open,,
-main,003458,rts,,open,,
-main,00345E,rts,,open,,
-main,003464,bra,00346A,open,,
-main,00346C,jsr,003418,open,,
-main,003470,bne,00345A,open,,
-main,003470,fallthrough,003472,open,,
-main,003488,rts,,open,,
-main,003490,jsr,003418,open,,
-main,003494,bne,00345A,open,,
-main,003494,fallthrough,003496,open,,
-main,0034B2,rts,,open,,
-main,0034B8,bra,00343A,open,,
-main,0034BE,bra,00343A,open,,
-main,0034C6,bra,00343A,open,,
-main,0034CE,bra,00343A,open,,
-main,0034D6,bra,00343A,open,,
+main,003248,beq,003278,bord,F3 overdrachtslijst,leeg slot overslaan
+main,003248,fallthrough,00324A,bord,F3 overdrachtslijst,status controleren
+main,00324A,bpl,003250,bord,F3 overdrachtslijst,positieve opdracht naar adrescontrole
+main,00324A,fallthrough,00324C,bord,F3 overdrachtslijst,negatieve status wissen
+main,00324E,bra,003278,bord,F3 overdrachtslijst,verder na vrijgave
+main,003260,bcc,003278,bord,F3 overdrachtslijst,doel buiten 440000..447FFF overslaan
+main,003260,fallthrough,003262,bord,F3 overdrachtslijst,paletoverdracht uitvoeren
+main,00326E,jsr,indirect,bord,F3 overdrachtslijst,indirecte overdracht via record plus twee in paletfase
+main,003274,bcs,003278,bord,F3 overdrachtslijst,carry houdt slot actief
+main,003274,fallthrough,003276,bord,F3 overdrachtslijst,markeer klaar voor vrijgave
+main,00327C,counter expired,003280,bord,F3 overdrachtslijst,zestien slots afgewerkt
+main,00327C,dbra,003246,bord,F3 overdrachtslijst,volgend paletslot
+main,003280,rts,,bord,F3 overdrachtslijst,terug naar beeldinterrupt
+main,00328A,ble,0032A2,bord,F3 overdrachtslijst,lege of voltooide opdracht overslaan
+main,00328A,fallthrough,00328C,bord,F3 overdrachtslijst,actieve overdracht
+main,003298,jsr,indirect,bord,F3 overdrachtslijst,tweede fase via functieadres op plus twee
+main,00329E,bcs,0032A2,bord,F3 overdrachtslijst,carry behoudt opdracht
+main,00329E,fallthrough,0032A0,bord,F3 overdrachtslijst,markeer voltooid
+main,0032A6,counter expired,0032AA,bord,F3 overdrachtslijst,lijst afgelopen
+main,0032A6,dbra,003288,bord,F3 overdrachtslijst,volgend actief slot zoeken
+main,0032AA,rts,,bord,F3 overdrachtslijst,terug na tweede fase
+main,003318,counter expired,00331C,bord,F3 overdrachtslijst,laatste drietalsgroep
+main,003318,dbra,003312,bord,F3 overdrachtslijst,volgende byte en woord uit twee woorden
+main,00331C,rts,,bord,F3 overdrachtslijst,einde compacte kleurkopie
+main,003368,counter expired,00336C,gekoppeld,f3_palette.channels,alle kleuren in longwordreeks verwerkt
+main,003368,dbra,00331E,gekoppeld,f3_palette.channels,volgende kleur met 336E-intensiteiten
+main,00336C,rts,,gekoppeld,f3_palette.channels,RGB-componenten voor packed_color
+main,0033D0,counter expired,0033D4,gekoppeld,f3_palette.channels,alle RGB-triples verwerkt
+main,0033D0,dbra,00338E,gekoppeld,f3_palette.channels,volgend kleurwoord naar drie componenten
+main,0033D4,rts,,gekoppeld,f3_palette.channels,drie kanaalwaarden uit dezelfde intensiteitstabel
+main,003426,condition true,00342A,bord,F3 overdrachtslijst,leeg slot gevonden
+main,003426,counter expired,00342A,bord,F3 overdrachtslijst,alle zestien bezet
+main,003426,dbeq,003420,bord,F3 overdrachtslijst,volgend slot controleren
+main,00342E,rts,,bord,F3 overdrachtslijst,A0 en conditie terug voor registratie
+main,00343C,jsr,003418,bord,F3 overdrachtslijst,vraag vrij overdrachtsrecord
+main,003440,bne,00345A,bord,F3 overdrachtslijst,geen kopieplaats
+main,003440,fallthrough,003442,bord,F3 overdrachtslijst,bron doel en lengte opslaan
+main,003458,rts,,bord,F3 overdrachtslijst,kopie ingepland
+main,00345E,rts,,bord,F3 overdrachtslijst,herstel stack bij volle lijst
+main,003464,bra,00346A,bord,F3 overdrachtslijst,woordvulling via 32BC
+main,00346C,jsr,003418,bord,F3 overdrachtslijst,vraag vrij overdrachtsrecord
+main,003470,bne,00345A,bord,F3 overdrachtslijst,geen plaats voor vulling
+main,003470,fallthrough,003472,bord,F3 overdrachtslijst,waarde en lengte registreren
+main,003488,rts,,bord,F3 overdrachtslijst,vulopdracht actief
+main,003490,jsr,003418,bord,F3 overdrachtslijst,vraag vrij overdrachtsrecord
+main,003494,bne,00345A,bord,F3 overdrachtslijst,geen plaats voor vertraagde opdracht
+main,003494,fallthrough,003496,bord,F3 overdrachtslijst,vertraging uit hoge helft D1
+main,0034B2,rts,,bord,F3 overdrachtslijst,vertraagde vulling actief
+main,0034B8,bra,00343A,bord,F3 overdrachtslijst,plan paletconversie via 331E
+main,0034BE,bra,00343A,bord,F3 overdrachtslijst,plan uitbreiding van drie bytes naar longword via 3302
+main,0034C6,bra,00343A,bord,F3 overdrachtslijst,plan compacte kleurkopie via 3312
+main,0034CE,bra,00343A,bord,F3 overdrachtslijst,plan linksrotatie via 32E0
+main,0034D6,bra,00343A,bord,F3 overdrachtslijst,plan rechtsrotatie via 32F0
 main,0038DA,rts,,open,,
 main,0038E2,bcc,0038DA,open,,
 main,0038E2,fallthrough,0038E4,open,,
