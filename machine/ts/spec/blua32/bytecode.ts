@@ -1,232 +1,232 @@
-import { BASE_CYCLES, OpCode, ValueMoveKind } from './opcode';
+import { BASE_CYCLES, OpCode } from './opcode';
 import { F64_ACCESS_EXTRA_CYCLES, MemoryAccessKind } from './memory_access_kind';
-import {
-	instructionA, instructionB, instructionC, instructionD, instructionJ, instructionOp, instructionSD,
-	INSTRUCTION_BYTES,
-} from './instruction_format';
 
-// Executable BLua32 opcodes. As in LuaJIT (lj_bc.h), operand kinds are part
-// of the opcode: a handler never tests a register/constant selector.
-// K operands are function-local constant indices: constPool[constantBase + k].
-// Arithmetic and comparison variants are kind-major: VK, KV, VV.
+// BLua32 opcodes: LuaJIT's lj_bc.h BCDEF, in its order, plus the Lua 5.5 and
+// hardware instructions LuaJIT has no counterpart for. Operand kinds are part
+// of the opcode. A comparison, IST and ISF are always followed by a JMP that
+// the handler itself takes or skips. A function's bc[0] is FUNCF or FUNCV.
+//
+// Constants are split as in GCproto: `str`, `func` and `tab` operands index
+// the collectable constants below `k` (kgc), `num` operands the 8-byte Values
+// from `k` upwards (kn). A kn entry is any non-collectable Value: a number, a
+// ROM function, a builtin or a ROM table.
 export const enum Bc {
-	MOV, MOVFI, MOVIF,
-	LOADK, KSMI, KBOOL, LOADNIL, LOADKR,
+	// Comparisons. ORDER OPR.
+	ISLT, ISGE, ISLE, ISGT,
+	ISEQV, ISNEV, ISEQS, ISNES, ISEQN, ISNEN, ISEQP, ISNEP,
+	// Unary test.
+	IST, ISF,
+	// Unary operations.
+	MOV, NOT, UNM, LEN, BNOT,
+	// Binary operations. ORDER ARITH: VN, NV, VV.
+	ADDVN, SUBVN, MULVN, DIVVN, MODVN, IDIVVN,
+	ADDNV, SUBNV, MULNV, DIVNV, MODNV, IDIVNV,
+	ADDVV, SUBVV, MULVV, DIVVV, MODVV, IDIVVV,
+	POW, BAND, BOR, BXOR, SHL, SHR,
+	CAT,
+	// Constants.
+	KSTR, KSHORT, KNUM, KPRI, KNIL,
+	// Upvalues and functions.
+	UGET, USETV, UCLO, FNEW,
+	// Tables.
+	TNEW, TDUP,
+	TGETV, TGETS, TGETB,
+	TSETV, TSETS, TSETB, TSETM,
+	// Calls and varargs. M: the arguments end at MULTRES. T: tail call.
+	CALLM, CALL, CALLMT, CALLT, ITERN, VARG, ISNEXT,
+	// Returns.
+	RETM, RET, RET0, RET1,
+	// Loops and branches.
+	FORI, FORL, ITERL, JMP,
+	// Function headers.
+	FUNCF, FUNCV,
+	// Lua 5.5.
+	TBC, ERRNNIL,
+	// Globals by bank slot.
 	GETGL, SETGL, GETSGL, SETSGL,
-	GETUP, SETUP,
-	GETT, GETFIELD, GETI, SELF,
-	SETT, SETTK, SETFIELD, SETFIELDK, SETI, SETIK,
-	NEWT, TDUP, SETLIST,
-	ADDVK, SUBVK, MULVK, DIVVK, MODVK, IDIVVK, POWVK, BANDVK, BORVK, BXORVK, SHLVK, SHRVK,
-	ADDKV, SUBKV, MULKV, DIVKV, MODKV, IDIVKV, POWKV, BANDKV, BORKV, BXORKV, SHLKV, SHRKV,
-	ADDVV, SUBVV, MULVV, DIVVV, MODVV, IDIVVV, POWVV, BANDVV, BORVV, BXORVV, SHLVV, SHRVV,
-	UNM, NOT, LEN, BNOT,
-	CONCAT, CONCATN,
-	EQVK, NEVK, LTVK, NLTVK, LEVK, NLEVK,
-	EQKV, NEKV, LTKV, NLTKV, LEKV, NLEKV,
-	EQVV, NEVV, LTVV, NLTVV, LEVV, NLEVV,
-	JMP, JMPIF, JMPIFNOT, FORPREP, FORLOOP, ISNEXT, ITERN, ITERL,
-	CALL, RET, VARARG, TBC, ERRNNIL,
-	CLOSURE, CLOSUREREG,
+	// Word and number conversions.
+	MOVFI, MOVIF, MOVIS, ABS, FLOOR, CEIL, ROUND,
+	// Bus access.
 	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
 	STW, STU8, STU16, STU32, STF32, STF64,
 	STWORDS,
-	MFC0, MTC0, RFE, ABS, FLOOR, CEIL, ROUND, UCLO, CALLT, HALT,
+	// System control.
+	MFC0, MTC0, RFE, HALT,
 }
 
 export const BC_COUNT = Bc.HALT + 1;
-export const BC_ARITH_FIRST_VK = Bc.ADDVK;
-export const BC_ARITH_FIRST_KV = Bc.ADDKV;
-export const BC_ARITH_FIRST_VV = Bc.ADDVV;
-export const BC_ARITH_COUNT = Bc.ADDKV - Bc.ADDVK;
-export const BC_COMPARE_FIRST_VK = Bc.EQVK;
-export const BC_COMPARE_FIRST_KV = Bc.EQKV;
-export const BC_COMPARE_FIRST_VV = Bc.EQVV;
-export const BC_COMPARE_COUNT = Bc.EQKV - Bc.EQVK;
+export const BC_ARITH_COUNT = Bc.ADDNV - Bc.ADDVN;
 export const BC_LOAD_FIRST = Bc.LDW;
 export const BC_STORE_FIRST = Bc.STW;
 
-export const enum BcFormat { ABC, AD, AJ, ASD }
+// lj_bc.h BCMode: what an operand field names.
+export const enum BcMode {
+	none,
+	dst,    // written register
+	base,   // first register of a range, read and written
+	var,    // read register
+	rbase,  // first register of a read range
+	uv,     // upvalue index
+	lit,    // literal
+	lits,   // signed literal
+	pri,    // nil, false or true by ValueTag
+	num,    // kn index
+	str,    // kgc index of a String
+	tab,    // kgc index of a static table record
+	func,   // kgc index of a prototype
+	jump,   // biased branch offset
+}
 
-// Arithmetic operations in variant order.
+// Arithmetic operators in variant order.
 export const BC_ARITH_OPERATIONS: readonly OpCode[] = [
-	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
-	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR,
+	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV,
 ];
-// Comparisons in variant order: (operation, skip-next-unless value).
-export const BC_COMPARE_OPERATIONS: readonly OpCode[] = [OpCode.EQ, OpCode.EQ, OpCode.LT, OpCode.LT, OpCode.LE, OpCode.LE];
-export const BC_COMPARE_EXPECTED: readonly number[] = [1, 0, 1, 0, 1, 0];
 // Memory access kinds in LD*/ST* variant order.
 export const BC_MEMORY_KINDS: readonly MemoryAccessKind[] = [
 	MemoryAccessKind.Word, MemoryAccessKind.U8, MemoryAccessKind.U16LE,
 	MemoryAccessKind.U32LE, MemoryAccessKind.F32LE, MemoryAccessKind.F64LE,
 ];
 
-const operations = new Uint8Array(BC_COUNT);
-const formats = new Uint8Array(BC_COUNT);
-const row = (bc: Bc, op: OpCode, format: BcFormat) => { operations[bc] = op; formats[bc] = format; };
-row(Bc.MOV, OpCode.MOV, BcFormat.AD);
-row(Bc.MOVFI, OpCode.MOV, BcFormat.AD);
-row(Bc.MOVIF, OpCode.MOV, BcFormat.AD);
-row(Bc.LOADK, OpCode.LOADK, BcFormat.AD);
-row(Bc.KSMI, OpCode.KSMI, BcFormat.ASD);
-row(Bc.KBOOL, OpCode.KBOOL, BcFormat.AD);
-row(Bc.LOADNIL, OpCode.LOADNIL, BcFormat.AD);
-row(Bc.LOADKR, OpCode.LOADKR, BcFormat.AD);
-row(Bc.GETGL, OpCode.GETGL, BcFormat.AD);
-row(Bc.SETGL, OpCode.SETGL, BcFormat.AD);
-row(Bc.GETSGL, OpCode.GETGL, BcFormat.AD);
-row(Bc.SETSGL, OpCode.SETGL, BcFormat.AD);
-row(Bc.GETUP, OpCode.GETUP, BcFormat.AD);
-row(Bc.SETUP, OpCode.SETUP, BcFormat.AD);
-row(Bc.GETT, OpCode.GETT, BcFormat.ABC);
-row(Bc.GETFIELD, OpCode.GETFIELD, BcFormat.ABC);
-row(Bc.GETI, OpCode.GETI, BcFormat.ABC);
-row(Bc.SELF, OpCode.SELF, BcFormat.ABC);
-row(Bc.SETT, OpCode.SETT, BcFormat.ABC);
-row(Bc.SETTK, OpCode.SETT, BcFormat.ABC);
-row(Bc.SETFIELD, OpCode.SETFIELD, BcFormat.ABC);
-row(Bc.SETFIELDK, OpCode.SETFIELD, BcFormat.ABC);
-row(Bc.SETI, OpCode.SETI, BcFormat.ABC);
-row(Bc.SETIK, OpCode.SETI, BcFormat.ABC);
-row(Bc.NEWT, OpCode.NEWT, BcFormat.ABC);
-row(Bc.TDUP, OpCode.TDUP, BcFormat.AD);
-row(Bc.SETLIST, OpCode.SETLIST, BcFormat.AD);
-for (let i = 0; i < BC_ARITH_COUNT; i += 1) {
-	row(BC_ARITH_FIRST_VK + i, BC_ARITH_OPERATIONS[i], BcFormat.ABC);
-	row(BC_ARITH_FIRST_KV + i, BC_ARITH_OPERATIONS[i], BcFormat.ABC);
-	row(BC_ARITH_FIRST_VV + i, BC_ARITH_OPERATIONS[i], BcFormat.ABC);
-}
-row(Bc.UNM, OpCode.UNM, BcFormat.AD);
-row(Bc.NOT, OpCode.NOT, BcFormat.AD);
-row(Bc.LEN, OpCode.LEN, BcFormat.AD);
-row(Bc.BNOT, OpCode.BNOT, BcFormat.AD);
-row(Bc.CONCAT, OpCode.CONCAT, BcFormat.ABC);
-row(Bc.CONCATN, OpCode.CONCATN, BcFormat.ABC);
-for (let i = 0; i < BC_COMPARE_COUNT; i += 1) {
-	row(BC_COMPARE_FIRST_VK + i, BC_COMPARE_OPERATIONS[i], BcFormat.ABC);
-	row(BC_COMPARE_FIRST_KV + i, BC_COMPARE_OPERATIONS[i], BcFormat.ABC);
-	row(BC_COMPARE_FIRST_VV + i, BC_COMPARE_OPERATIONS[i], BcFormat.ABC);
-}
-row(Bc.JMP, OpCode.JMP, BcFormat.AJ);
-row(Bc.UCLO, OpCode.UCLO, BcFormat.AJ);
-row(Bc.JMPIF, OpCode.JMPIF, BcFormat.AJ);
-row(Bc.JMPIFNOT, OpCode.JMPIFNOT, BcFormat.AJ);
-row(Bc.FORPREP, OpCode.FORPREP, BcFormat.AJ);
-row(Bc.FORLOOP, OpCode.FORLOOP, BcFormat.AJ);
-row(Bc.ISNEXT, OpCode.ISNEXT, BcFormat.AJ);
-row(Bc.ITERN, OpCode.ITERN, BcFormat.ABC);
-row(Bc.ITERL, OpCode.ITERL, BcFormat.AJ);
-row(Bc.CALL, OpCode.CALL, BcFormat.ABC);
-row(Bc.CALLT, OpCode.CALLT, BcFormat.ABC);
-row(Bc.RET, OpCode.RET, BcFormat.AD);
-row(Bc.VARARG, OpCode.VARARG, BcFormat.AD);
-row(Bc.TBC, OpCode.TBC, BcFormat.AD);
-row(Bc.ERRNNIL, OpCode.ERRNNIL, BcFormat.AD);
-row(Bc.CLOSURE, OpCode.CLOSURE, BcFormat.AD);
-row(Bc.CLOSUREREG, OpCode.CLOSURE, BcFormat.AD);
-for (let i = 0; i < BC_MEMORY_KINDS.length; i += 1) {
-	row(BC_LOAD_FIRST + i, OpCode.LOAD_MEM_D, BcFormat.ABC);
-	row(BC_STORE_FIRST + i, OpCode.STORE_MEM_D, BcFormat.ABC);
-}
-row(Bc.STWORDS, OpCode.STORE_MEM_WORDS, BcFormat.ABC);
-row(Bc.MFC0, OpCode.MFC0, BcFormat.AD);
-row(Bc.MTC0, OpCode.MTC0, BcFormat.AD);
-row(Bc.RFE, OpCode.RFE, BcFormat.AD);
-row(Bc.ABS, OpCode.ABS, BcFormat.AD);
-row(Bc.FLOOR, OpCode.FLOOR, BcFormat.AD);
-row(Bc.CEIL, OpCode.CEIL, BcFormat.AD);
-row(Bc.ROUND, OpCode.ROUND, BcFormat.AD);
-row(Bc.HALT, OpCode.HALT, BcFormat.AD);
-
-// Semantic operation of each executable opcode.
-export const BC_OPERATION: Readonly<Uint8Array> = operations;
-export const BC_FORMAT: Readonly<Uint8Array> = formats;
-
+const modeA = new Uint8Array(BC_COUNT), modeB = new Uint8Array(BC_COUNT), modeCD = new Uint8Array(BC_COUNT);
 const cycles = new Uint8Array(BC_COUNT);
-for (let bc = 0; bc < BC_COUNT; bc += 1) cycles[bc] = BASE_CYCLES[operations[bc]];
+const names: string[] = new Array(BC_COUNT);
+// A row with a B mode is format ABC, any other row format AD.
+const row = (bc: Bc, name: string, a: BcMode, b: BcMode, cd: BcMode, price: number) => {
+	names[bc] = name; modeA[bc] = a; modeB[bc] = b; modeCD[bc] = cd; cycles[bc] = price;
+};
+const price = (op: OpCode) => BASE_CYCLES[op];
+const none = BcMode.none, dst = BcMode.dst, base = BcMode.base, reg = BcMode.var, rbase = BcMode.rbase, uv = BcMode.uv;
+const lit = BcMode.lit, lits = BcMode.lits, pri = BcMode.pri, num = BcMode.num, str = BcMode.str, tab = BcMode.tab;
+const func = BcMode.func, jump = BcMode.jump;
+
+row(Bc.ISLT, 'ISLT', reg, none, reg, price(OpCode.LT));
+row(Bc.ISGE, 'ISGE', reg, none, reg, price(OpCode.LT));
+row(Bc.ISLE, 'ISLE', reg, none, reg, price(OpCode.LE));
+row(Bc.ISGT, 'ISGT', reg, none, reg, price(OpCode.LE));
+row(Bc.ISEQV, 'ISEQV', reg, none, reg, price(OpCode.EQ));
+row(Bc.ISNEV, 'ISNEV', reg, none, reg, price(OpCode.EQ));
+row(Bc.ISEQS, 'ISEQS', reg, none, str, price(OpCode.EQ));
+row(Bc.ISNES, 'ISNES', reg, none, str, price(OpCode.EQ));
+row(Bc.ISEQN, 'ISEQN', reg, none, num, price(OpCode.EQ));
+row(Bc.ISNEN, 'ISNEN', reg, none, num, price(OpCode.EQ));
+row(Bc.ISEQP, 'ISEQP', reg, none, pri, price(OpCode.EQ));
+row(Bc.ISNEP, 'ISNEP', reg, none, pri, price(OpCode.EQ));
+row(Bc.IST, 'IST', none, none, reg, price(OpCode.JMPIF));
+row(Bc.ISF, 'ISF', none, none, reg, price(OpCode.JMPIFNOT));
+row(Bc.MOV, 'MOV', dst, none, reg, price(OpCode.MOV));
+row(Bc.NOT, 'NOT', dst, none, reg, price(OpCode.NOT));
+row(Bc.UNM, 'UNM', dst, none, reg, price(OpCode.UNM));
+row(Bc.LEN, 'LEN', dst, none, reg, price(OpCode.LEN));
+row(Bc.BNOT, 'BNOT', dst, none, reg, price(OpCode.BNOT));
+const ARITH_NAMES = ['ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'IDIV'];
+for (let i = 0; i < BC_ARITH_COUNT; i += 1) {
+	row(Bc.ADDVN + i, `${ARITH_NAMES[i]}VN`, dst, reg, num, price(BC_ARITH_OPERATIONS[i]));
+	row(Bc.ADDNV + i, `${ARITH_NAMES[i]}NV`, dst, reg, num, price(BC_ARITH_OPERATIONS[i]));
+	row(Bc.ADDVV + i, `${ARITH_NAMES[i]}VV`, dst, reg, reg, price(BC_ARITH_OPERATIONS[i]));
+}
+row(Bc.POW, 'POW', dst, reg, reg, price(OpCode.POW));
+row(Bc.BAND, 'BAND', dst, reg, reg, price(OpCode.BAND));
+row(Bc.BOR, 'BOR', dst, reg, reg, price(OpCode.BOR));
+row(Bc.BXOR, 'BXOR', dst, reg, reg, price(OpCode.BXOR));
+row(Bc.SHL, 'SHL', dst, reg, reg, price(OpCode.SHL));
+row(Bc.SHR, 'SHR', dst, reg, reg, price(OpCode.SHR));
+row(Bc.CAT, 'CAT', dst, rbase, rbase, price(OpCode.CONCATN));
+row(Bc.KSTR, 'KSTR', dst, none, str, price(OpCode.LOADK));
+row(Bc.KSHORT, 'KSHORT', dst, none, lits, price(OpCode.KSMI));
+row(Bc.KNUM, 'KNUM', dst, none, num, price(OpCode.LOADK));
+row(Bc.KPRI, 'KPRI', dst, none, pri, price(OpCode.KBOOL));
+row(Bc.KNIL, 'KNIL', base, none, base, price(OpCode.LOADNIL));
+row(Bc.UGET, 'UGET', dst, none, uv, price(OpCode.GETUP));
+row(Bc.USETV, 'USETV', uv, none, reg, price(OpCode.SETUP));
+row(Bc.UCLO, 'UCLO', rbase, none, jump, price(OpCode.UCLO));
+row(Bc.FNEW, 'FNEW', dst, none, func, price(OpCode.CLOSURE));
+row(Bc.TNEW, 'TNEW', dst, none, lit, price(OpCode.NEWT));
+row(Bc.TDUP, 'TDUP', dst, none, tab, price(OpCode.TDUP));
+row(Bc.TGETV, 'TGETV', dst, reg, reg, price(OpCode.GETT));
+row(Bc.TGETS, 'TGETS', dst, reg, str, price(OpCode.GETFIELD));
+row(Bc.TGETB, 'TGETB', dst, reg, lit, price(OpCode.GETI));
+row(Bc.TSETV, 'TSETV', reg, reg, reg, price(OpCode.SETT));
+row(Bc.TSETS, 'TSETS', reg, reg, str, price(OpCode.SETFIELD));
+row(Bc.TSETB, 'TSETB', reg, reg, lit, price(OpCode.SETI));
+row(Bc.TSETM, 'TSETM', base, none, lit, price(OpCode.SETLIST));
+row(Bc.CALLM, 'CALLM', base, lit, lit, price(OpCode.CALL));
+row(Bc.CALL, 'CALL', base, lit, lit, price(OpCode.CALL));
+row(Bc.CALLMT, 'CALLMT', base, none, lit, price(OpCode.CALLT));
+row(Bc.CALLT, 'CALLT', base, none, lit, price(OpCode.CALLT));
+row(Bc.ITERN, 'ITERN', base, lit, lit, price(OpCode.ITERN));
+row(Bc.VARG, 'VARG', base, lit, lit, price(OpCode.VARARG));
+row(Bc.ISNEXT, 'ISNEXT', base, none, jump, price(OpCode.ISNEXT));
+row(Bc.RETM, 'RETM', base, none, lit, price(OpCode.RET));
+row(Bc.RET, 'RET', rbase, none, lit, price(OpCode.RET));
+row(Bc.RET0, 'RET0', rbase, none, lit, price(OpCode.RET));
+row(Bc.RET1, 'RET1', rbase, none, lit, price(OpCode.RET));
+row(Bc.FORI, 'FORI', base, none, jump, price(OpCode.FORPREP));
+row(Bc.FORL, 'FORL', base, none, jump, price(OpCode.FORLOOP));
+row(Bc.ITERL, 'ITERL', base, none, jump, price(OpCode.ITERL));
+row(Bc.JMP, 'JMP', rbase, none, jump, price(OpCode.JMP));
+// A call's price covers its callee's header.
+row(Bc.FUNCF, 'FUNCF', rbase, none, none, 0);
+row(Bc.FUNCV, 'FUNCV', rbase, none, none, 0);
+row(Bc.TBC, 'TBC', reg, none, none, price(OpCode.TBC));
+row(Bc.ERRNNIL, 'ERRNNIL', reg, none, none, price(OpCode.ERRNNIL));
+row(Bc.GETGL, 'GETGL', dst, none, lit, price(OpCode.GETGL));
+row(Bc.SETGL, 'SETGL', reg, none, lit, price(OpCode.SETGL));
+row(Bc.GETSGL, 'GETSGL', dst, none, lit, price(OpCode.GETGL));
+row(Bc.SETSGL, 'SETSGL', reg, none, lit, price(OpCode.SETGL));
+row(Bc.MOVFI, 'MOVFI', dst, none, reg, price(OpCode.MOV));
+row(Bc.MOVIF, 'MOVIF', dst, none, reg, price(OpCode.MOV));
+row(Bc.MOVIS, 'MOVIS', dst, none, reg, price(OpCode.MOV));
+row(Bc.ABS, 'ABS', dst, none, reg, price(OpCode.ABS));
+row(Bc.FLOOR, 'FLOOR', dst, none, reg, price(OpCode.FLOOR));
+row(Bc.CEIL, 'CEIL', dst, none, reg, price(OpCode.CEIL));
+row(Bc.ROUND, 'ROUND', dst, none, reg, price(OpCode.ROUND));
+const MEMORY_NAMES = ['W', 'U8', 'U16', 'U32', 'F32', 'F64'];
+for (let i = 0; i < BC_MEMORY_KINDS.length; i += 1) {
+	row(BC_LOAD_FIRST + i, `LD${MEMORY_NAMES[i]}`, dst, reg, lit, price(OpCode.LOAD_MEM_D));
+	row(BC_STORE_FIRST + i, `ST${MEMORY_NAMES[i]}`, reg, reg, lit, price(OpCode.STORE_MEM_D));
+}
 cycles[Bc.LDF64] += F64_ACCESS_EXTRA_CYCLES;
 cycles[Bc.STF64] += F64_ACCESS_EXTRA_CYCLES;
-// Issue tariff of each executable opcode: its operation's price.
+row(Bc.STWORDS, 'STWORDS', rbase, reg, lit, price(OpCode.STORE_MEM_WORDS));
+row(Bc.MFC0, 'MFC0', dst, none, lit, price(OpCode.MFC0));
+row(Bc.MTC0, 'MTC0', reg, none, lit, price(OpCode.MTC0));
+row(Bc.RFE, 'RFE', none, none, none, price(OpCode.RFE));
+row(Bc.HALT, 'HALT', none, none, none, price(OpCode.HALT));
+
+export const BC_NAMES: readonly string[] = names;
+export const BC_MODE_A: Readonly<Uint8Array> = modeA;
+export const BC_MODE_B: Readonly<Uint8Array> = modeB;
+/** Mode of C in format ABC, of D otherwise. */
+export const BC_MODE_CD: Readonly<Uint8Array> = modeCD;
+// Issue tariff of each opcode.
 export const BC_CYCLES: Readonly<Uint8Array> = cycles;
 
+export function bcHasB(bc: number): boolean {
+	return modeB[bc] !== BcMode.none;
+}
+
 export function bcHasJump(bc: number): boolean {
-	return formats[bc] === BcFormat.AJ;
+	return modeCD[bc] === BcMode.jump;
 }
 
-// Comparisons skip their successor when taken.
-export function bcSkipsNext(bc: number): boolean {
-	return bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT;
+/** A comparison or unary test: the next word is its JMP. */
+export function bcTakesJump(bc: number): boolean {
+	return bc <= Bc.ISF;
 }
 
-// Operations that can terminate a function. A suspending C tail call can still have a resume RETURN.
+export function bcIsReturn(bc: number): boolean {
+	return bc >= Bc.RETM && bc <= Bc.RET1;
+}
+
+// Instructions after which the next word is not reached by falling through.
 export function bcEndsFlow(bc: number): boolean {
-	return bc === Bc.JMP || bc === Bc.UCLO || bc === Bc.ISNEXT || bc === Bc.CALLT || bc === Bc.RET || bc === Bc.RFE;
+	return bc === Bc.JMP || bc === Bc.UCLO || bc === Bc.ISNEXT || bc === Bc.CALLT || bc === Bc.CALLMT
+		|| bcIsReturn(bc) || bc === Bc.RFE;
 }
 
-// One instruction in the semantic operand model of opcode.ts. Constants are
-// image constant indices: RK operands -1-index, LOADK/GETFIELD/SELF/SETFIELD
-// key operands the index itself. Jumps carry their absolute target PC in bx.
-export type DecodedOperation = {
-	op: OpCode;
-	a: number;
-	b: number;
-	c: number;
-	bx: number;
-};
-
-export function decodeOperation(word: number, pc: number, constantBase: number, out: DecodedOperation): DecodedOperation {
-	const bc = instructionOp(word);
-	const a = instructionA(word), b = instructionB(word), c = instructionC(word), d = instructionD(word);
-	out.op = operations[bc] as OpCode;
-	out.a = a;
-	out.b = 0;
-	out.c = 0;
-	out.bx = 0;
-	if (bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT) {
-		out.b = bc >= BC_ARITH_FIRST_KV && bc < BC_ARITH_FIRST_VV ? -1 - (constantBase + b) : b;
-		out.c = bc < BC_ARITH_FIRST_KV ? -1 - (constantBase + c) : c;
-		return out;
-	}
-	if (bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT) {
-		const variant = (bc - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT;
-		out.a = BC_COMPARE_EXPECTED[variant];
-		out.b = bc >= BC_COMPARE_FIRST_KV && bc < BC_COMPARE_FIRST_VV ? -1 - (constantBase + b) : b;
-		out.c = bc < BC_COMPARE_FIRST_KV ? -1 - (constantBase + c) : c;
-		return out;
-	}
-	if (bc >= BC_LOAD_FIRST && bc < BC_STORE_FIRST + BC_MEMORY_KINDS.length) {
-		out.b = b;
-		out.c = BC_MEMORY_KINDS[(bc - BC_LOAD_FIRST) % BC_MEMORY_KINDS.length];
-		out.bx = c;
-		return out;
-	}
-	switch (bc) {
-		case Bc.MOV: out.b = d; out.c = ValueMoveKind.Copy; break;
-		case Bc.MOVFI: out.b = d; out.c = ValueMoveKind.FloatBits; break;
-		case Bc.MOVIF: out.b = d; out.c = ValueMoveKind.FloatFromBits; break;
-		case Bc.LOADK: out.bx = constantBase + d; break;
-		case Bc.KSMI: out.bx = instructionSD(word); break;
-		case Bc.GETGL: case Bc.SETGL: out.bx = d; break;
-		case Bc.GETSGL: case Bc.SETSGL: out.b = 1; out.bx = d; break;
-		case Bc.GETFIELD: case Bc.SELF: out.b = b; out.c = constantBase + c; break;
-		case Bc.SETTK: case Bc.SETIK: out.b = b; out.c = -1 - (constantBase + c); break;
-		case Bc.SETFIELD: out.b = constantBase + b; out.c = c; break;
-		case Bc.SETFIELDK: out.b = constantBase + b; out.c = -1 - (constantBase + c); break;
-		case Bc.SETLIST: out.bx = d; break;
-		// bx: image constant holding the function record address.
-		case Bc.CLOSURE: out.bx = constantBase + d; break;
-		// bx: image constant holding the template ordinal.
-		case Bc.TDUP: out.bx = constantBase + d; break;
-		// c = 1: bx is the register holding a function record address.
-		case Bc.CLOSUREREG: out.bx = d; out.c = 1; break;
-		case Bc.JMP: case Bc.UCLO: case Bc.JMPIF: case Bc.JMPIFNOT: case Bc.FORPREP: case Bc.FORLOOP: case Bc.ISNEXT: case Bc.ITERL:
-			out.bx = (pc + (1 + instructionJ(word)) * INSTRUCTION_BYTES) >>> 0;
-			break;
-		default:
-			if (formats[bc] === BcFormat.AD) out.b = d;
-			else { out.b = b; out.c = c; }
-			break;
-	}
-	return out;
+// TNEW D: the array size, then the hash size as a power of two (lj_bc.h).
+export const TNEW_ARRAY_BITS = 11;
+export const TNEW_ARRAY_MAX = (1 << TNEW_ARRAY_BITS) - 1;
+export function tnewOperand(arraySize: number, hashBits: number): number {
+	return Math.min(arraySize, TNEW_ARRAY_MAX) | (hashBits << TNEW_ARRAY_BITS);
 }

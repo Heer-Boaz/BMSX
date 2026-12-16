@@ -80,8 +80,9 @@ the `REGISTER_BLOCK_WORDS` deadline rule.
 | BLua32 now | Becomes |
 |---|---|
 | `LOADK` | `KSTR`, `KNUM` |
+| `LOADKR` | `MOVIS` (word to String); a rodata string field holds the String address |
 | `KSMI`, `KBOOL`, `LOADNIL` | `KSHORT`, `KPRI`, `KNIL` |
-| `GETUP`, `SETUP` | `UGET`, `USETV`, `USETS`, `USETN`, `USETP` |
+| `GETUP`, `SETUP` | `UGET`, `USETV` |
 | `GETT`, `GETFIELD`, `GETI` | `TGETV`, `TGETS`, `TGETB` |
 | `SETT`, `SETFIELD`, `SETI` and their K forms | `TSETV`, `TSETS`, `TSETB` (value is a register) |
 | `SELF` | removed: `MOV` + `TGETS` |
@@ -89,7 +90,7 @@ the `REGISTER_BLOCK_WORDS` deadline rule.
 | arithmetic VK, KV, VV for every operator | VN, NV, VV for add, sub, mul, div, mod, idiv; `POW` and bit operators VV only |
 | `CONCAT`, `CONCATN` | `CAT` |
 | EQ/LT/LE with VK, KV, VV, skip-next | `ISLT`, `ISGE`, `ISLE`, `ISGT`, `ISEQV/NEV`, `ISEQS/NES`, `ISEQN/NEN`, `ISEQP/NEP`, each fused with the following `JMP` |
-| `JMPIF`, `JMPIFNOT` | `IST`, `ISF`, `ISTC`, `ISFC` |
+| `JMPIF`, `JMPIFNOT` | `IST`, `ISF` |
 | `FORPREP`, `FORLOOP` | `FORI`, `FORL` |
 | `CALL` with B = 0, `CALLT` | `CALL`, `CALLM`, `CALLT`, `CALLMT` |
 | `RET` | `RET`, `RETM`, `RET0`, `RET1` |
@@ -102,8 +103,28 @@ Unchanged, no LuaJIT counterpart: `MOVFI`, `MOVIF`, `TBC`, `ERRNNIL`
 (Lua 5.5), slot globals, `LD*`/`ST*`/`STWORDS`, `MFC0`, `MTC0`, `RFE`,
 `ABS`, `FLOOR`, `CEIL`, `ROUND`, `HALT`. Not taken: `LOOP` and the I/J
 forms (no trace compiler), `KCDATA`, `FUNCC` (builtins are not Lua
-frames). To check while implementing: `LOADKR`, `ISNEXT`/`ITERN`/`ITERL`
-against `ITERC`.
+frames). Not taken until a compiler emits them: `USETS/USETN/USETP`,
+`ISTC/ISFC`. `ISNEXT`/`ITERN`/`ITERL` keep their run-time check: LuaJIT
+despecializes by patching the bytecode, which ROM does not allow.
+`TSETM` D is the literal start index, not a `knum` index. `kn` holds any
+non-collectable Value (numbers, ROM functions, builtins, ROM tables).
+
+## Status (update at every checkpoint)
+
+Done, TypeScript only, nothing builds yet:
+- spec: `bytecode.ts` (new opcode set, BCMode tables), `image_format.ts`
+  (prototype layout, image header without function/constant tables),
+  `value.ts` (`ValueTag.Proto`).
+- compiler: `bytecode_encoder.ts` lowers the unchanged IR to the new words
+  (header word, fused compare + JMP, CALLM/RETM from the open producer,
+  split kgc/kn).
+
+Next, in order: `opcode.ts` cleanup (decodeValueCount, VARARG_COUNT),
+`compiler.ts` finalizeCode/buildProgram (kgc/kn in Proto, remove
+closure-address-register), `blua32_linker.ts` (prototypes in TEXT),
+`blua32_image.ts`, disassembler, symbols; TS machine (one guest buffer,
+cpu, interpreter, GC); BIOS compiler; TS tests; C++ spec, portable
+interpreter, ARM, tooling; IDE, scripts, tests; LuaJIT comparison.
 
 ## Deviations from LuaJIT
 

@@ -1,57 +1,77 @@
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 104;
+export const BLUA32_IMAGE_HEADER_SIZE = 88;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
 export const BLUA32_IMAGE_FLAGS_OFFSET = 8;
-export const BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET = 12;
-export const BLUA32_IMAGE_FUNCTION_COUNT_OFFSET = 16;
-export const BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET = 20;
-export const BLUA32_IMAGE_CONSTANT_COUNT_OFFSET = 24;
-export const BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET = 28;
-export const BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET = 32;
-export const BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET = 36;
-export const BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET = 40;
-export const BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET = 44;
-export const BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET = 48;
-export const BLUA32_IMAGE_RODATA_ADDRESS_OFFSET = 52;
-export const BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET = 56;
-export const BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET = 60;
-export const BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET = 64;
-export const BLUA32_IMAGE_DATA_ADDRESS_OFFSET = 68;
-export const BLUA32_IMAGE_BSS_ADDRESS_OFFSET = 72;
-export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76;
-export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
-export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
-export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 88;
-export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92;
+export const BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET = 12;
+export const BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET = 16;
+export const BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET = 20;
+export const BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET = 24;
+export const BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET = 28;
+export const BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET = 32;
+export const BLUA32_IMAGE_RODATA_ADDRESS_OFFSET = 36;
+export const BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET = 40;
+export const BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET = 44;
+export const BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET = 48;
+export const BLUA32_IMAGE_DATA_ADDRESS_OFFSET = 52;
+export const BLUA32_IMAGE_BSS_ADDRESS_OFFSET = 56;
+export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 60;
+// TEXT is the image's prototypes, one after another (each `sizept` long).
+export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 64;
+export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 68;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 72;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 76;
 // The image's module table: a static table record mapping each public const
 // module's path to its value, or 0. A cart's compiler reads its BIOS's.
-export const BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96;
+export const BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 80;
 // The system image's string index: the static table record whose entries are
 // every string value's methods, or 0. A cart image has none.
-export const BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 100;
+export const BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 84;
 
-// A ROM function address names a single LFUNC.pc. All PCs precede
-// the parallel prototype descriptors. RAM bindings are independent:
-// each descriptor is immediately followed by its PC.
-export const BLUA32_LFUNC_SIZE = 4;
-export const BLUA32_PROTOTYPE_SIZE = 32;
-export const BLUA32_FUNCTION_RECORD_SIZE = BLUA32_PROTOTYPE_SIZE + BLUA32_LFUNC_SIZE;
-export const BLUA32_FUNCTION_ALIGNMENT = 4;
-export const BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = BLUA32_PROTOTYPE_SIZE;
-export const BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 0;
-export const BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 4;
-export const BLUA32_FUNCTION_MAX_STACK_OFFSET = 8;
-export const BLUA32_FUNCTION_FLAGS_OFFSET = 12;
-export const BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 16;
-export const BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 20;
-export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 24;
-export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 28;
+// A prototype: lj_obj.h GCproto, with its bytecode, constants and upvalue
+// list colocated (lj_parse.c fs_finish). The same block in ROM and in the
+// heap. A function value holds the address of bc[0]:
+// prototype = pc - BLUA32_PROTO_SIZE.
+//   header | bc[sizebc] | pad | kgc[sizekgc] (downwards from k) |
+//   kn[sizekn] (Values, upwards from k) | uv[sizeuv] (u16) | pad to 8
+export const BLUA32_PROTO_ALIGNMENT = 8;
+export const BLUA32_PROTO_SIZE = 48;
+// 0: GC header word (kind, color, flags), 4: GC link.
+export const BLUA32_PROTO_NUMPARAMS_OFFSET = 8; // u8
+export const BLUA32_PROTO_FRAMESIZE_OFFSET = 9; // u8
+export const BLUA32_PROTO_SIZEBC_OFFSET = 12;
+export const BLUA32_PROTO_GCLIST_OFFSET = 16;
+export const BLUA32_PROTO_K_OFFSET = 20;
+export const BLUA32_PROTO_UV_OFFSET = 24;
+export const BLUA32_PROTO_SIZEKGC_OFFSET = 28;
+export const BLUA32_PROTO_SIZEKN_OFFSET = 32;
+export const BLUA32_PROTO_SIZEPT_OFFSET = 36;
+export const BLUA32_PROTO_SIZEUV_OFFSET = 40; // u8
+export const BLUA32_PROTO_FLAGS_OFFSET = 41; // u8
 
-export const BLUA32_FUNCTION_VARARG = 1 << 0;
+export const BLUA32_PROTO_VARARG = 0x02;
 // A program entry: the only kind of function cop0.exec starts.
-export const BLUA32_FUNCTION_PROGRAM_ENTRY = 1 << 1;
+export const BLUA32_PROTO_PROGRAM_ENTRY = 0x80;
+
+export const BLUA32_KGC_SIZE = 4;
+export const BLUA32_KN_SIZE = 8;
+
+// lj_obj.h PROTO_UV_*: a slot of the enclosing frame, or the enclosing
+// function's upvalue index.
+export const BLUA32_UV_SIZE = 2;
+export const BLUA32_UV_LOCAL = 0x8000;
+export const BLUA32_UV_IMMUTABLE = 0x4000;
+export const BLUA32_UV_INDEX_MASK = 0x3fff;
+
+/** Offsets of a prototype's colocated arrays from its start, and its size. */
+export function blua32ProtoLayout(sizebc: number, sizekgc: number, sizekn: number, sizeuv: number):
+	{ k: number; uv: number; sizept: number } {
+	const kgc = BLUA32_PROTO_SIZE + 4 * sizebc;
+	const k = (kgc + BLUA32_KGC_SIZE * sizekgc + 7) & ~7;
+	const uv = k + BLUA32_KN_SIZE * sizekn;
+	return { k, uv, sizept: (uv + BLUA32_UV_SIZE * sizeuv + 7) & ~7 };
+}
 
 // Static tables: consecutive 8-aligned records in the storage layout of a table.
 // TDUP copies one as it is (lj_bcread.c bcread_ktab, lj_tab_dup); a RomTable
@@ -73,20 +93,8 @@ export function blua32TableTemplateBytes(arraySize: number, hashSize: number): n
 	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * arraySize + BLUA32_TABLE_TEMPLATE_NODE_SIZE * hashSize;
 }
 
-export const BLUA32_UPVALUE_RECORD_SIZE = 4;
-export const BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000;
-export const BLUA32_UPVALUE_IMMUTABLE_MASK = 0x40000000;
-export const BLUA32_UPVALUE_INDEX_MASK = 0x3fffffff;
-
 export type UpvalueLocation = { inStack: boolean; index: number };
 export type UpvalueDesc = UpvalueLocation & { immutable: boolean };
-
-// One Value per constant, in its machine encoding (value.ts): the payload word,
-// then the tag word. A String payload is the final String id.
-export const BLUA32_CONSTANT_RECORD_SIZE = 8;
-export const BLUA32_CONSTANT_ALIGNMENT = 8;
-export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 0;
-export const BLUA32_CONSTANT_TAG_OFFSET = 4;
 
 // A name table lists the names the image appends to its bank, in slot order.
 // GETGL/SETGL/GETSGL/SETSGL name the bank slot. A record holds the name's
