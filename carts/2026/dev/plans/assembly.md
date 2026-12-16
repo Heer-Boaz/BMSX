@@ -78,3 +78,21 @@ en en_sound_map). De resultaten blijven lokaal.
 
 De tellingen beschrijven de bron, niet het percentage geporteerde logica.
 Een ontbrekende adresvermelding in Lua is geen bewijs van ontbrekend gedrag.
+
+## Takkenmatrix
+
+De twee lokale `*.branches.csv` vormen samen de eerste vier kolommen van
+[takken.csv](takken.csv). Vergelijk deze sleutels na het uitbreiden van de
+decoder; bewaar de beoordeling op de volledige sleutel, niet op regelnummer.
+De matrix is de handmatig bijgehouden koppeling aan de cart, geen ROM-dump.
+
+- Een voorwaardelijke sprong heeft een doel en een afzonderlijke doorval.
+  DBcc onderscheidt ook de ware conditie van het verlopen van de teller.
+- Aanroepen en returns hebben elk een eigen regel. De instructie na een
+  aanroep is geen alternatieve keuze van de aanroeper. Vectoren, tabelposities
+  en bekende taakstarts staan op het adres van hun verwijzing.
+- Een indirecte sprong is één open plek, niet het bewijs dat alle mogelijke
+  doelen al bekend zijn. Decoderstops zonder instructie staan in de open-index.
+- `open` is nog niet beoordeeld. `gekoppeld` vereist eigenaar en effect;
+  `ontbreekt` vereist een concreet verschil. `bord` en `uitgesteld` vereisen
+  een reden en tellen niet mee als vertaling.

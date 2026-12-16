@@ -27,6 +27,7 @@ def analyze(data, base, mode, vectors, tables, out):
     covered = bytearray(len(data))
     edges = []
     issues = []
+    branches = []
 
     def reserve(pc, end, kind):
         reserved[pc] = (end, kind)
@@ -34,6 +35,7 @@ def analyze(data, base, mode, vectors, tables, out):
 
     def transfer(source, target, kind):
         edges.append((source, target, kind))
+        branches.append((source, kind, f'{target:06X}'))
         if base <= target < base + len(data) and not target & 1:
             pending.append(target)
         else:
@@ -80,11 +82,19 @@ def analyze(data, base, mode, vectors, tables, out):
             instructions[pc] = (end, ins.mnemonic + ' ' + ins.op_str)
             op = ins.mnemonic.partition('.')[0]
             if op in ('rts', 'rtd', 'rtr', 'rte', 'rtm', 'illegal', 'trap'):
+                branches.append((pc, op, ''))
                 break
             operands = ins.operands
             operand = operands[-1] if operands else None
             if operand and operand.type == m68k.M68K_OP_BR_DISP:
                 transfer(pc, pc+2+operand.br_disp.disp, op)
+                if op.startswith('db'):
+                    # The condition can bypass the decrement. DBRA only tests the counter.
+                    if op != 'dbra':
+                        branches.append((pc, 'condition true', f'{end:06X}'))
+                    branches.append((pc, 'counter expired', f'{end:06X}'))
+                elif op not in ('bra', 'bsr'):
+                    branches.append((pc, 'fallthrough', f'{end:06X}'))
             elif op in ('jmp', 'jsr'):
                 if operand.address_mode == m68k.M68K_AM_PCI_DISP:
                     target = pc+2+operand.mem.disp
@@ -95,6 +105,7 @@ def analyze(data, base, mode, vectors, tables, out):
                     target &= 0xffffffff
                 else:
                     issues.append((pc, 'indirect', op+' '+ins.op_str))
+                    branches.append((pc, op, 'indirect'))
                     target = None
                 if target is not None:
                     transfer(pc, target, op)
@@ -156,6 +167,11 @@ def analyze(data, base, mode, vectors, tables, out):
             writer.writerow(header)
             for a, b, c in sorted(rows):
                 writer.writerow((f'{a:06x}', b if suffix == 'open' else f'{b:06x}', c))
+    with out.with_suffix('.branches.csv').open('w', newline='') as stream:
+        writer = csv.writer(stream, lineterminator='\n')
+        writer.writerow(('cpu', 'pc', 'route', 'target'))
+        for pc, route, target in sorted(branches):
+            writer.writerow((out.name, f'{pc:06X}', route, target))
     print(out.name, len(data), 'bytes,', len(instructions), 'flow instructions,',
           len(issues), 'open sites,', len(gaps), 'unclassified ranges')
 
