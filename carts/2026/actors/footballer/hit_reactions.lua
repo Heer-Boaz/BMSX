@@ -33,6 +33,11 @@ local react<const> = function(self)
 	if self.held_by then return end
 	local match<const> = self.scene.members.match
 	local effect = self.hit_flags
+	if effect==contact.flying_boot then
+		self:emit('boot_reaction')
+		self.facing,self.target,self.face=192,192,'hit'
+		return '/victim/boot_stagger'
+	end
 	if effect==contact.captain_sweep then
 		sound.play(cues.sweep)
 		self.face='hit'
@@ -199,6 +204,10 @@ local pin_pose<const> = function(self,graphic)
 	self.kick_graphic=graphic+(self.hit_direction<0 and 3 or 0)
 end
 
+local boot_pose<const> = function(self,graphic)
+	self.kick_graphic=graphic
+end
+
 local bounce_pose<const> = function(self,graphic)
 	self.kick_graphic=graphic+(self.facing==0 and 0 or 7)
 end
@@ -231,6 +240,20 @@ local states<const> = function()
 		value = { east = grapples.east.lunge.shoved, west = grapples.west.lunge.shoved } }}
 	return {
 		pending = { update = react },
+		boot_stagger = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.boot_stagger,boot_pose), on_finished = '/victim/boot_hop' } },
+		},
+		boot_hop = {
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.boot_hop,boot_pose,moves.boot_arc), on_finished = '/victim/boot_landing' } },
+		},
+		boot_landing = {
+			entering_state = function(self) self.draw_z=0; self:emit('boot_landing') end,
+			update = pose.advance,
+			exiting_state = function(self) self.kick_graphic=0 end,
+			timelines = { contact = { def = pose.definition(moves.boot_landing,boot_pose), on_finished = stand_again } },
+		},
 		tripping = {
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.trip_air, trip_step, moves.trip_arc), on_finished = trip_landed } },

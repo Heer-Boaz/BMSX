@@ -9,6 +9,26 @@ channels:
     break: { max_playbacks: 1 }
 
 events:
+    boot_launch:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_59 } }
+    boot_hit:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5b } }
+    boot_reaction:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_58 } }
+    boot_landing:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5a } }
+    happening:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_45 } }
     coach_whistle:
         channel: sfx
         rules:

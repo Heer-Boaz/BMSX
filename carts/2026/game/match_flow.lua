@@ -93,6 +93,9 @@ local register<const> = function()
 			ball_out = {
 				tags = {'field_turn', 'regroup', 'boundary_restart'},
 			},
+			happening = {
+				tags = {'field_turn', 'regroup', 'defer_whistle', 'no_interception', 'lost_boot'},
+			},
 			foul = {
 				tags = {'field_turn', 'regroup', 'hold_defence', 'defer_whistle'},
 				entering_state = function(match)

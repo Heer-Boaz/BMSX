@@ -157,8 +157,7 @@ local corner<const> = function(taker)
 	local ball<const> = match.ball
 	local dx<const>,dy<const> = geo.vector(taker.facing,1)
 	pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
-	ball.flags=ball.flags|ball_flags.reentering;set.whistle(match)
-	return '/follow'
+	return set.strike(match,taker)
 end
 
 local recover<const> = function(self)
@@ -174,6 +173,14 @@ local resume<const> = function(self)
 		self.state_machines:dispatch('leave_position')
 		return '/available'
 	end
+end
+
+local follow<const> = function(def)
+	return {
+		timelines = { kick_pose = { def = def, on_finished = '/recover' } },
+		update = function(self) self.timelines:advance('kick_pose') end,
+		exiting_state = pose.clear,
+	}
 end
 
 local register<const> = function()
@@ -218,14 +225,8 @@ local register<const> = function()
 			align_kick={entering_state=align_kick,update=align_kick},
 			turn_to_target={entering_state=turn_to_target,update=turn_to_target},
 			strike=free_kick.strike,
-			follow = {
-				timelines = { kick_pose = {
-					def = clips.restart,
-					on_finished = '/recover',
-				} },
-				update = function(self) self.timelines:advance('kick_pose') end,
-				exiting_state = pose.clear,
-			},
+			follow = follow(clips.restart),
+			lost_boot = follow(clips.lost_boot),
 			recover={entering_state=recover,update=resume},
 		},
 	})

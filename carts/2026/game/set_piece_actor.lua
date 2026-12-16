@@ -28,6 +28,23 @@ local whistle<const> = function(match)
 	match.ball.flags=match.ball.flags&(0xffff~ball_flags.stopped);c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
 	stands.resume();match.stand_zone=-1;match.flow:transition_to('/open_play');match.score.caption=0;match.set_piece=nil
 end
+-- 17c2a/18108: only the original kick can lose a boot, not the retake.
+local strike<const> = function(match,taker)
+	local restart<const> = match.set_piece
+	match.ball.flags=match.ball.flags|ball_flags.reentering
+	whistle(match)
+	local phase<const> = (match.field_clock+match.tick)&31
+	if restart.retake or phase>1 or (phase==1 and match.teams[taker.side].duel_level<5) then return '/follow' end
+	restart.retake=true
+	match:stop_for_restart('/happening',restart)
+	match.state_machines:dispatch('boot_lost')
+	if match.field_effects:lose_boot(taker) then
+		match.ball.speed,match.ball.vz=0,0
+		return '/lost_boot'
+	end
+	return '/follow'
+end
+
 -- 19186..191ec after a missed penalty. A side with no outfielders
 -- also puts the ball back in play from the keeper's hands after a goal.
 local restart_in_hand<const> = function(match,side)
@@ -41,4 +58,4 @@ local restart_in_hand<const> = function(match,side)
 		if not footballer.is_goalkeeper and not footballer.sent_off then footballer.place=1 end
 	end
 end
-return {pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}
+return {strike=strike,pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}

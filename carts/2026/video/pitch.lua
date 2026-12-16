@@ -36,6 +36,16 @@ end
 
 -- The World owns the page clear, command storage, fence and flip. Only
 -- the inner 224 lines accept field and cabinet graphics.
+-- 807c/18520: shadows are emitted before the depth-sorted sprites.
+-- A negative LOD makes the F3 zoom byte zero (full size).
+local shadow<const> = function(batch,game,x,y,z,scale,sx,sy)
+	local lod<const> = scale<=0x20000 and -1 or (scale<=0x40000 and 0 or 1)
+	if z~=0 then scale,sx,sy=camera.project(game,x,y,0) end
+	local unit<const> = lod<0 and 256 or math.min(256,((scale>>lod)+1023)//1024)
+	art.draw(batch,0x9e+lod,0,160-sx,240-sy,unit,unit)
+	return lod
+end
+
 local draw<const> = function(component,batch)
 	local game<const> = component.owner.current
 	gpu.draw_target(gp0.pair16(batch.target_x,batch.target_y+8),320|(224<<16))
@@ -99,14 +109,7 @@ local draw<const> = function(component,batch)
 		local z<const> = b.z//65536
 		bs,bcol,brow=camera.project(game,bx,by,z)
 		if bs>0 and bs<=0x80000 then
-			-- 7fc8 chooses one of three ball sizes. D7=-1 shifts by
-			-- 63 (zero result); a zero F3 zoom byte is a full-size cell.
-			ball_lod=bs<=0x20000 and -1 or (bs<=0x40000 and 0 or 1)
-			local sc,sx,sy=bs,bcol,brow
-			if z~=0 then sc,sx,sy=camera.project(game,bx,by,0) end
-			local unit<const> = ball_lod<0 and 256 or math.min(256,((sc>>ball_lod)+1023)//1024)
-			-- 807c/30f0 emits the ground shadow outside the sorted sprite list.
-			art.draw(batch,0x9e+ball_lod,0,160-sx,240-sy,unit,unit)
+			ball_lod=shadow(batch,game,bx,by,z,bs,bcol,brow)
 		end
 	end
 	stadium.boards(game,batch);stadium.bench(game,batch)
@@ -156,6 +159,9 @@ local draw<const> = function(component,batch)
 		elseif i>last_staff then
 			local p<const> = props.draws[i-last_staff]
 			y=p.draw_y;scale,sx,sy=camera.project(game,p.draw_x,y,p.draw_z)
+			if p.draw_kit and scale>0 and scale<=0x80000 then
+				shadow(batch,game,p.draw_x,y,p.draw_z,scale,sx,sy)
+			end
 		elseif i>28 then
 			local a<const> = staff[staff.order[i-28]]
 			scale,sx,sy,y=a.scale,a.sx,a.sy,a.y
@@ -189,6 +195,7 @@ local draw<const> = function(component,batch)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
+		elseif i>last_staff and i<=last_effect and props.draws[i-last_staff].draw_kit and sc<0x20000 then lod=0x6e6;sc=sc*2
 		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i>last_effect and medics then
@@ -206,7 +213,8 @@ local draw<const> = function(component,batch)
 		elseif i>last_effect then
 			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then
-			art.draw(batch,props.draws[i-last_staff].graphic,0,x,y,unit,unit)
+			local prop<const> = props.draws[i-last_staff]
+			art.draw(batch,prop.graphic+lod,prop.draw_kit and 2*prop.draw_kit or 0,x,y,unit,unit)
 		elseif i>28 then
 			local a<const> = staff[staff.order[i-28]]
 			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end

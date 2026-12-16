@@ -74,8 +74,9 @@ def pack_players(program, regions, out):
     ids.update(range(0x138F, 0x13DD))  # 21b30: full-size and distant advertising boards
     # 24ac6, 251c6: goal runs, jumps and solo/team gestures. 140f is a
     # large stand-alone object (not a field sprite with a second LOD).
-    ids.update(g+lod for g in range(0x6db,0x72f) for lod in (0,0x6e6))
+    ids.update(g+lod for g in range(0x6d3,0x72f) for lod in (0,0x6e6))
     ids.update(g+lod for g in range(0x743,0x749) for lod in (0,0x6e6))  # D174: teammate assists a fallen player
+    ids.update(g+lod for g in range(0x749,0x781) for lod in (0,0x6e6))  # 17C80 / 18520: kick and flying boot
     ids.update(range(0x1620,0x162b))
     ids.update(range(0x13dd,0x140f))  # 22b14 attendants: 25 near and 25 distant poses
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches

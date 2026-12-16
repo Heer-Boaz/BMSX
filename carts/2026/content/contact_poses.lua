@@ -16,6 +16,16 @@ local arc<const> = function(velocity,gravity)
 end
 
 return {
+	-- BFE4: stagger, hop, landing and recovery after a flying boot.
+	boot_stagger = {
+		{hold=20,value=0x6d5},{hold=10,value=0x6d4},{hold=15,value=0x6d3},
+		{hold=10,value=0x6d4},{hold=10,value=0x6d5},{hold=10,value=0x6d6},
+		{hold=15,value=0x6d7},{hold=10,value=0x6d6},{hold=10,value=0x6d5},
+	},
+	boot_hop = {{hold=5,value=0x6d8},{value=0x6d9}},
+	boot_arc = arc(20,3),
+	boot_landing = {{hold=61,value=0x6da},{hold=8,value=0x5e5},{hold=8,value=0x5ed},
+		{hold=8,value=0x2e7},{hold=8,value=0x2ef}},
 	header = {{hold=13,value=0x423},{value=0x42b}},
 	header_contact = 0x42b,
 	header_landing = {{hold=10,value=0x41b}},

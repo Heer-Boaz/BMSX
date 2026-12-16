@@ -89,6 +89,25 @@ end
 
 local us_candidates<const> = {0x3c2,0xf61,0x1,0x2f2,0x130c,0x1,0x5b4,0xa0e,0x1,0xb8e,0x1781,0x1,0x676,0xc10,0x1,0xa99,0xd94,0x1,0xd3c,0x1292,0x1,0x608,0xb04,0x1,0x745,0xdb9,0x1,0x928,0x1041,0x1}
 
+local goal_lines<const> = function(last)
+	for goal=0,1 do
+		for edge=0,1 do
+			local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+			local x<const> = goal==0 and 0x1a08 or -0x1a08
+			local y<const> = edge==0 and 0x900 or 0x1390
+			m.ball.flags,m.ball.x,m.ball.y=last,x<<16,y<<16
+			assert(not m.ball:resolve_boundaries(true))
+			set.resolve_exit(m)
+			local g<const> = m.set_piece
+			assert(g.side==1-last and (g.kind==restart_kind.corner)==(last==goal))
+			if g.kind==restart_kind.corner then
+				assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
+			else assert(g.x==x and g.y==y) end
+			m.scene:dispose()
+		end
+	end
+end
+
 return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 	first_crossing_survives_wall_and_keeper_delay=function()
 		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
@@ -146,26 +165,8 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 		end
 		error('no legal first receiver after the throw')
 	end,
-	goal_lines_follow_last_touch=function()
-		for last=0,1 do
-			for goal=0,1 do
-				for edge=0,1 do
-					local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
-					local x<const> = goal==0 and 0x1a08 or -0x1a08
-					local y<const> = edge==0 and 0x900 or 0x1390
-					m.ball.flags,m.ball.x,m.ball.y=last,x<<16,y<<16
-					assert(not m.ball:resolve_boundaries(true))
-					set.resolve_exit(m)
-					local g<const> = m.set_piece
-					assert(g.side==1-last and (g.kind==restart_kind.corner)==(last==goal))
-					if g.kind==restart_kind.corner then
-						assert(g.x==(goal==0 and 0x1a80 or -0x1a80) and g.y==(edge==0 and 0x80 or 0x1980))
-					else assert(g.x==x and g.y==y) end
-					m.scene:dispose()
-				end
-			end
-		end
-	end,
+	last_touch_home=function() goal_lines(0) end,
+	last_touch_away=function() goal_lines(1) end,
 	touch_far=function()
 		compare(0x2,
 			0x13,

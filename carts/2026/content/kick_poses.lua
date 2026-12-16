@@ -66,6 +66,7 @@ local clips<const> = {
 	running = timeline.build_frame_sequence(running),
 	pass = strip(kit.pass, timing.pass, 8),
 	shot = strip(kit.straight_kick, timing.straight_kick, 8),
+	lost_boot = strip(kit.lost_boot, timing.restart_kick, 8, apply.restart),
 	restart = strip(kit.pass, timing.restart_kick, 8, apply.restart),
 	backheel_windup = strip(kit.backheel, timing.backheel_windup, 1, apply.heel),
 	backheel_follow = strip(kit.backheel + 3, timing.backheel_follow, 1, apply.heel),

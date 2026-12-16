@@ -124,9 +124,36 @@ local register<const> = function()
 			idle = {
 				on = {
 					boundary_awarded = function(match, _, reason) return boundary_call[reason] end,
+					boot_lost = '/flight',
 					review_foul = '/review',
 					free_kick_ready = '/free_kick',
 				},
+			},
+			-- 17c9a: a hit or the last blink wakes the controller early.
+			flight = {
+				on = { boot_settled = '/happening' },
+				timelines = { card_delay = {
+					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(300) },
+					on_finished = '/happening',
+				} },
+				update = advance_delay,
+			},
+			happening = {
+				timelines = { restart_sign = { def = signs.happening,
+					on_finished = function(match)
+						match.tracking.lock,match.tracking.locked=nil,false
+						if match.set_piece.kind==kind.corner then
+							stands.interruption()
+							match.flow:transition_to('/ball_out')
+							match.referee.state_machines:dispatch('ball_out')
+							return '/boundary/corner'
+						end
+						match.flow:transition_to('/foul')
+						return '/resume'
+					end,
+				} },
+				update = advance_sign,
+				exiting_state = clear_caption,
 			},
 			boundary = {
 				initial = 'throw_in',

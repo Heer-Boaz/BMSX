@@ -40,6 +40,10 @@ return {
 			match.score.slide=(match.set_piece.side==0 and 1 or -1)*slide(frame)
 		end,
 	},
+	happening={
+		phase='physical',clock_source=clock.manual,frames=timeline.range(151),
+		apply=function(match,frame) sign(match,21,frame) end,
+	},
 	yellow_card={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(249),
 		tracks={{kind='event',keys={

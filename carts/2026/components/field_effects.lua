@@ -1,4 +1,5 @@
 local base<const> = require('cartlib/component/base_component')
+local boot<const> = require('game/flying_boot')
 local content<const> = require('content/field_effects')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
@@ -40,6 +41,14 @@ local reserve<const> = function(self, effect, x, y)
 			return particle
 		end
 	end
+end
+
+function effects:lose_boot(taker)
+	local particle<const> = reserve(self, content.boot, taker.x, taker.y)
+	if not particle then return false end
+	particle.starting = false
+	boot.launch(self.owner, particle, taker)
+	return true
 end
 
 -- 838e writes the bounce heading into the word later used for the
@@ -146,12 +155,14 @@ function effects:advance()
 				particle.left = particle.left - 1
 				if particle.left == 0 then particle.effect = nil end
 				show = true
+			elseif effect == content.boot then show = boot.advance(self.owner, particle)
 			elseif effect == content.floating then show = rise(particle)
 			else show = tumble(particle) end
 			if particle.effect then last = i end
 			-- A ball turn may already reuse a retired slot before drawing.
 			-- Its published graphic and position survive until the next turn.
 			if show then
+				particle.draw_kit = effect == content.boot and particle.kit
 				particle.draw_x, particle.draw_y, particle.draw_z = particle.x, particle.y, particle.z
 				visible = visible + 1
 				draws[visible] = particle

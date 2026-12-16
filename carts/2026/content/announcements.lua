@@ -29,6 +29,7 @@ return {
 		[11]={image=rom.image_announce_yellow_card_addr,x=32,y=64,w=256,h=96},
 		[12]={image=rom.image_announce_red_card_addr,x=32,y=96,w=256,h=48},
 		[13]={image=rom.image_announce_exit_addr,x=96,y=96,w=112,h=48},
+		[21]={image=rom.image_announce_happening_addr,x=32,y=96,w=288,h=48},
 		[14]={image=rom.image_announce_free_kick_addr,x=32,y=96,w=256,h=48},
 	},
 }

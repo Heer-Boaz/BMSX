@@ -10,7 +10,16 @@
 | Veldtaken | 23FB4–2400B | 22 posities, 19 verschillende ingangen |
 | Geluid | C00000–C3FFFF | Bank, aanroepen en EN-uitvoering hieronder; geen volledige scène- of mixpariteit |
 
-## Speloverzicht
+## Uitvoering na de vergelijking
+
+| ROM | Stand | Controle |
+|---|---|---|
+| 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
+| 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
+| Geluid | 16 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
+| Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
+
+## Speloverzicht bij de nulmeting
 
 | Onderdeel | Wat de cart al doet | Wat ontbreekt of afwijkt |
 |---|---|---|
@@ -50,8 +59,8 @@
 | 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | spray aanwezig; extra oproepen bij actiekeuze niet afgedekt. |
 | 1 → 2C6F2 → 2C7A8 | 7E06 en 12D74: netreactie op positie, snelheid en balvlag. | goal_net en net_deformation. |
 | 2,3,4 → 10D08,10D10,10DD8 | 10EFC: twee tuimelende reeksen en een stijgende, knipperende variant. | net_debris en content/field_effects. |
-| 5 → 18248 | 17C2A na hoekschop óf via 18108 na vrije trap. Bewaarde onderbreking kleiner dan 7; klok & 31 moet nul zijn, bij spelerbyte +31 ≥ 5 mag ook 1. 17C6A vraagt onderbreking 7 aan, 17C72 reserveert effect 5. Bij succes pose 749 in plaats van 159. | Ontbreekt in field_restart en footballer/free_kick. Geen buitenspel: de beslissing volgt uit de hervatting, klok en spelerbyte. |
-| 18248 → 18358 → 18376 → 183A0 | Vliegend object op 410D68, cameralock en contacttest 18460 tegen tien veldspelers. Bij treffer wordt de speler onderbroken en de camera kan overnemen. 59 bij start, 5B bij contact, 45 bij de eerste treffer of afloop. | Geen overeenkomstige baan of botsing. Ook 59 en 5B ontbreken naast 45; dit zijn indirect bereikte oproepen buiten de telling van 187. |
+| 5 → 18248 | 17C2A na hoekschop óf via 18108 na vrije trap. Bewaarde onderbreking kleiner dan 7; klok & 31 moet nul zijn, bij spelerbyte +31 ≥ 5 mag ook 1. 17C6A vraagt onderbreking 7 aan, 17C72 reserveert effect 5. Bij succes pose 749 in plaats van 159. | Gedeelde beslissing in set_piece_actor.strike. Geen buitenspel: de beslissing volgt uit de hervatting, klok en spelerbyte. |
+| 18248 → 18358 → 18376 → 183A0 | Vliegend object op 410D68, cameralock en contacttest 18460 tegen tien veldspelers. Bij treffer wordt de speler onderbroken en de camera kan overnemen. 59 bij start, 5B bij contact, 45 bij de eerste treffer of afloop. | field_effects, flying_boot, hit_reactions en restart_sequence. 59, 5B en 45 via AEM. |
 | 19628 → 19606 | Afzonderlijke Amerikaanse waarschuwing met PIC 19856 en drie tekstregels. Voorwaarde bit 5 van 40E7BC. Geen inkomende World-route aangetoond. | Geen scherm. De interne registratie op 19642 valt buiten de 37 statisch gevolgde aanmeldingen. |
 
 ## Attractdetails en ranglijst

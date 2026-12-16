@@ -81,7 +81,7 @@ def export_announcements(art):
         atlas = 'shootout' if name in ('pk','goal') else name
         art.save('announcements', atlas, 'announce_'+name, *caption_block(art,ptr), colors)
     for name, code in (('foul',6), ('yellow_card',7), ('red_card',8), ('exit',9), ('free_kick',3),
-                       ('hat_trick',0x13), ('double_hat_trick',0x14)):
+                       ('hat_trick',0x13), ('double_hat_trick',0x14), ('happening',0x15)):
         ptr = struct.unpack_from('>I',rom,0x233bc+4*code)[0]
         atlas = name if code>=0x13 else 'discipline'
         art.save('announcements', atlas, 'announce_'+name, *caption_block(art,ptr), colors)

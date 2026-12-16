@@ -1,6 +1,5 @@
 local views<const> = require('content/field_views')
 local rules<const> = require('rules/restarts')
-local ball_flags<const> = require('rules/ball_flags')
 local restart_kind<const> = require('rules/restart_kind')
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
@@ -26,7 +25,7 @@ end
 
 local leave_wall<const> = function(self)
 	local restart<const> = self.scene.members.match.set_piece
-	if restart and restart.kind==restart_kind.foul then return end
+	if restart and restart.kind==restart_kind.foul and not self.scene.members.match:has_tag('lost_boot') then return end
 	self.place,self.target=0,self.facing
 	return '/available'
 end
@@ -97,11 +96,9 @@ local strike<const> = function(self)
 	local dx<const>,dy<const> = geo.vector(heading,kick.range)
 	pass(match,self,math.max(-0x1980,math.min(0x1980,restart.x+dx//65536)),
 		math.max(0x180,math.min(0x1880,restart.y+dy//65536)),kick.speed)
-	match.ball.flags=match.ball.flags|ball_flags.reentering
-	set.whistle(match)
 	match.referee.busy=false
 	match.tracking.lens_target = views.play
-	return '/follow'
+	return set.strike(match,self)
 end
 
 return {

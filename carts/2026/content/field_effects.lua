@@ -34,4 +34,4 @@ local debris<const> = {
 	floating,
 }
 
-return { shake = shake, spray = spray, floating = floating, debris = debris }
+return { boot = { first = 0x769, blink = 14 }, shake = shake, spray = spray, floating = floating, debris = debris }
