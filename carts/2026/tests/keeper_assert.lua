@@ -1,5 +1,7 @@
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
+local assets<const> = require('bmsx/assets')
+local controls<const> = require('game/controls')
 local aem<const> = require('cartlib/aem')
 local stands<const> = require('game/stands')
 local enabled<const> = require('game/sound').enabled
@@ -99,6 +101,24 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 		m.tick=2701-m.field_clock
 		keeper:update()
 		assert(keeper.x==0x1965)
+		m.scene:dispose()
+	end,
+	keeper_punt=function()
+		local m<const>,keeper<const>,ball<const> = pickup(250)
+		controls.assign(m.cup.pads[0],keeper)
+		keeper.command,keeper.last_command=63,47
+		aem.stop('sfx')
+		for tick=2701,2801 do
+			m.tick=tick-m.field_clock
+			keeper:update()
+			if tick==2777 then
+				assert(not keeper.has_ball and ball.z>>16==320 and ball.speed==29,'punt drop')
+				assert(not aem.current('sfx',assets.audio_cue_1a),'kick sounded on release from hands')
+			end
+			if not ball.parked then ball:advance(tick) end
+		end
+		assert(ball.speed==40 and ball.heading==128 and ball.vz>0,'punt strike')
+		assert(aem.current('sfx',assets.audio_cue_2d) and aem.current('sfx',assets.audio_cue_19))
 		m.scene:dispose()
 	end,
 	diving_catch=function()

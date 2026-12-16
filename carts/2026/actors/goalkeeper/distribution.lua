@@ -224,7 +224,7 @@ local drop_punt<const> = function(self)
 	ball.y=((self.y+dy//131072)<<16)|(ball.y&65535)
 	ball.z=(strips.punt.height<<16)|(ball.z&65535)
 	ball.parked=false
-	kick.launch(match,self,self.facing,self.walk+6,0)
+	ball:release(match.owner,self,self.facing,self.walk+6,0) -- 127B6 enters at 852A, without a kick.
 	motion.step(self,self.vx,self.vy)
 end
 
