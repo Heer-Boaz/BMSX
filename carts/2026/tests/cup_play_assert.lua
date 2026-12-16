@@ -3,6 +3,8 @@ local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
 
 local driver<const> = require('tests/field_driver')
+-- Carry down the far side and shoot diagonally across goal.
+local attack<const> = {cut_in=0,shoot_from=5000,target_y=4200,finish=26}
 
 return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 	natural_single_credit=function(tst)
@@ -12,7 +14,7 @@ return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 			-- Confirm the same member and country as the keyboard scenario.
 			local keys=t==2 and 64 or (t==7 and 128 or 0)
 			if m~=director then
-				if m.tick>=244 then keys=driver.play(m,driver.early_shot) end
+				if m.tick>=244 then keys=driver.play(m,attack) end
 			elseif director.director.current_id=='members' and m.timer==270 then keys=16
 			elseif director.director.current_id=='countries' and m.timer==484 then keys=32 end
 			step(director,keys)
