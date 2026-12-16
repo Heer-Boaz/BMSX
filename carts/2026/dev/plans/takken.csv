@@ -13515,216 +13515,216 @@ main,03A9CC,fallthrough,03A9D0,gekoppeld,video/title_stars.launch,laatste ster s
 main,03A9D4,jsr,001884,gekoppeld,video/title_stars.launch,game/title.advance zendt title_stars voor cue 34
 main,03A9DA,rts,,gekoppeld,video/title_stars.launch,slot gereed of geen herstart
 main,03A9E4,jmp,001F88,bord,video/title.bands,vul 448 bytes F3-lijngeheugen per oproep
-sound,C00004,vector,C1089E,open,,
-sound,C00008,vector,C10D6C,open,,
-sound,C0000C,vector,C10D70,open,,
-sound,C00010,vector,C10D74,open,,
-sound,C00014,vector,C10D78,open,,
-sound,C00018,vector,C10D7C,open,,
-sound,C0001C,vector,C10D80,open,,
-sound,C00020,vector,C10D84,open,,
-sound,C00024,vector,C10D88,open,,
-sound,C00028,vector,C10D8C,open,,
-sound,C0002C,vector,C10D94,open,,
-sound,C00030,vector,C10D9C,open,,
-sound,C00034,vector,C10D9C,open,,
-sound,C00038,vector,C10D9C,open,,
-sound,C0003C,vector,C10D9C,open,,
-sound,C00040,vector,C10D9C,open,,
-sound,C00044,vector,C10D9C,open,,
-sound,C00048,vector,C10D9C,open,,
-sound,C0004C,vector,C10D9C,open,,
-sound,C00050,vector,C10D9C,open,,
-sound,C00054,vector,C10D9C,open,,
-sound,C00058,vector,C10D9C,open,,
-sound,C0005C,vector,C10D9C,open,,
-sound,C00060,vector,C10D98,open,,
-sound,C00064,vector,C10D98,open,,
-sound,C00068,vector,C10D9C,open,,
-sound,C0006C,vector,C10D9C,open,,
-sound,C00070,vector,C10D9C,open,,
-sound,C00074,vector,C10D9C,open,,
-sound,C00078,vector,C10D9C,open,,
-sound,C0007C,vector,C10D9C,open,,
-sound,C00080,vector,C10D48,open,,
-sound,C00084,vector,C10ABA,open,,
-sound,C00088,vector,C10BBC,open,,
-sound,C0008C,vector,C10BC0,open,,
-sound,C00090,vector,C10BEA,open,,
-sound,C00094,vector,C10BFE,open,,
-sound,C00098,vector,C10C1E,open,,
-sound,C0009C,vector,C10C4E,open,,
-sound,C000A0,vector,C10C72,open,,
-sound,C000A4,vector,C10C80,open,,
-sound,C000A8,vector,C1123A,open,,
-sound,C000AC,vector,C11204,open,,
-sound,C000B0,vector,C10BEA,open,,
-sound,C000B4,vector,C10BEA,open,,
-sound,C000B8,vector,C10BEA,open,,
-sound,C000BC,vector,C10BAC,open,,
-sound,C000C0,vector,C10D9C,open,,
-sound,C000C4,vector,C10D9C,open,,
-sound,C000C8,vector,C10D9C,open,,
-sound,C000CC,vector,C10D9C,open,,
-sound,C000D0,vector,C10D9C,open,,
-sound,C000D4,vector,C10D9C,open,,
-sound,C000D8,vector,C10D9C,open,,
-sound,C000DC,vector,C10D9C,open,,
-sound,C000E0,vector,C10D9C,open,,
-sound,C000E4,vector,C10D9C,open,,
-sound,C000E8,vector,C10D9C,open,,
-sound,C000EC,vector,C10D9C,open,,
-sound,C000F0,vector,C10D9C,open,,
-sound,C000F4,vector,C10D9C,open,,
-sound,C000F8,vector,C10D9C,open,,
-sound,C000FC,vector,C10D9C,open,,
-sound,C00100,vector,C10EE2,open,,
-sound,C00104,vector,C10D9C,open,,
-sound,C00108,vector,C10D9C,open,,
-sound,C0010C,vector,C10D9C,open,,
-sound,C00110,vector,C10D9C,open,,
-sound,C00114,vector,C10D9C,open,,
-sound,C00118,vector,C10D9C,open,,
-sound,C0011C,vector,C10D9C,open,,
-sound,C00120,vector,C10D9C,open,,
-sound,C00124,vector,C10D9C,open,,
-sound,C00128,vector,C10D9C,open,,
-sound,C0012C,vector,C10D9C,open,,
-sound,C00130,vector,C10D9C,open,,
-sound,C0C6DC,bne,C0C6D0,open,,
-sound,C0C6DC,fallthrough,C0C6DE,open,,
-sound,C0C6DE,rts,,open,,
-sound,C0C7FE,counter expired,C0C802,open,,
-sound,C0C7FE,dbra,C0C7F8,open,,
-sound,C0C80A,bsr,C0C834,open,,
-sound,C0C81A,bne,C0C810,open,,
-sound,C0C81A,fallthrough,C0C81C,open,,
-sound,C0C820,bne,C0C826,open,,
-sound,C0C820,fallthrough,C0C822,open,,
-sound,C0C824,bra,C0C82A,open,,
-sound,C0C832,rts,,open,,
-sound,C0C838,bvc,C0C84A,open,,
-sound,C0C838,fallthrough,C0C83A,open,,
-sound,C0C844,bsr,C0C834,open,,
-sound,C0C848,bra,C0C834,open,,
-sound,C0C85A,beq,C0C866,open,,
-sound,C0C85A,fallthrough,C0C85C,open,,
-sound,C0C860,bne,C0C834,open,,
-sound,C0C860,fallthrough,C0C862,open,,
-sound,C0C864,bne,C0C834,open,,
-sound,C0C864,fallthrough,C0C866,open,,
-sound,C0C866,rts,,open,,
-sound,C0CD36,bra,C11C4A,open,,
-sound,C1040C,bsr,C1045C,open,,
-sound,C10412,bsr,C111D0,open,,
-sound,C1041A,bsr,C111D0,open,,
-sound,C10424,bsr,C11068,open,,
-sound,C10428,bsr,C10EAC,open,,
-sound,C10434,bra,C1045C,open,,
-sound,C10440,beq,C10448,open,,
-sound,C10440,fallthrough,C10442,open,,
-sound,C10442,bsr,C1040C,open,,
-sound,C10444,bra,C10F1A,open,,
-sound,C10452,bsr,C1045C,open,,
-sound,C1045A,jmp,indirect,open,,
-sound,C10472,rts,,open,,
-sound,C1089A,bne,C10892,open,,
-sound,C1089A,fallthrough,C1089C,open,,
-sound,C1089C,rts,,open,,
-sound,C108AC,bne,C108B0,open,,
-sound,C108AC,fallthrough,C108AE,open,,
-sound,C108B0,bne,C108A4,open,,
-sound,C108B0,fallthrough,C108B2,open,,
-sound,C108B8,bsr,C1088A,open,,
-sound,C108C4,bcs,C108BE,open,,
-sound,C108C4,fallthrough,C108C6,open,,
-sound,C108D2,bcc,C108DA,open,,
-sound,C108D2,fallthrough,C108D4,open,,
-sound,C108D8,bcs,C108DE,open,,
-sound,C108D8,fallthrough,C108DA,open,,
-sound,C108EA,bcs,C108E2,open,,
-sound,C108EA,fallthrough,C108EC,open,,
-sound,C108EC,bsr,C1088A,open,,
-sound,C108F8,bsr,C111F0,open,,
-sound,C108FC,bsr,C11B42,open,,
-sound,C10900,bsr,C11A88,open,,
-sound,C10904,bsr,C0C6CA,open,,
-sound,C10908,bsr,C0CD2A,open,,
-sound,C10916,bcs,C10910,open,,
-sound,C10916,fallthrough,C10918,open,,
-sound,C10928,counter expired,C1092C,open,,
-sound,C10928,dbra,C10924,open,,
-sound,C10944,bcs,C10922,open,,
-sound,C10944,fallthrough,C10946,open,,
-sound,C10964,bcs,C10956,open,,
-sound,C10964,fallthrough,C10966,open,,
-sound,C10966,bsr,C11C3C,open,,
-sound,C10984,jsr,C17AF4,open,,
-sound,C1098E,jsr,C1A468,open,,
-sound,C10994,jsr,C198AA,open,,
-sound,C109F6,bra,C10A28,open,,
-sound,C10A38,bcs,C10A42,open,,
-sound,C10A38,fallthrough,C10A3A,open,,
-sound,C10A40,bls,C10A46,open,,
-sound,C10A40,fallthrough,C10A42,open,,
-sound,C10A46,jsr,C17AF4,open,,
-sound,C10A4C,bsr,C10F26,open,,
-sound,C10A5A,bsr,C10A6A,open,,
-sound,C10A66,bcs,C10A5A,open,,
-sound,C10A66,fallthrough,C10A68,open,,
-sound,C10A68,bra,C10AD6,open,,
-sound,C10A80,rts,,open,,
-sound,C10AA8,bra,C10AC4,open,,
-sound,C10AE4,beq,C10B06,open,,
-sound,C10AE4,fallthrough,C10AE6,open,,
-sound,C10B04,rte,,open,,
-sound,C10B0E,bcs,C10ADA,open,,
-sound,C10B0E,fallthrough,C10B10,open,,
-sound,C10B14,bra,C10AD6,open,,
-sound,C10BB8,bra,C10AC4,open,,
-sound,C10BCA,bne,C10BD0,open,,
-sound,C10BCA,fallthrough,C10BCC,open,,
-sound,C10BCE,trap,,open,,
-sound,C10BE2,bls,C10BE8,open,,
-sound,C10BE2,fallthrough,C10BE4,open,,
-sound,C10BE8,rte,,open,,
-sound,C10BFC,rte,,open,,
-sound,C10C14,bcs,C10C1A,open,,
-sound,C10C14,fallthrough,C10C16,open,,
-sound,C10C30,beq,C10C46,open,,
-sound,C10C30,fallthrough,C10C32,open,,
-sound,C10C3C,bne,C10C42,open,,
-sound,C10C3C,fallthrough,C10C3E,open,,
-sound,C10C4A,bra,C10AC4,open,,
-sound,C10C64,bcs,C10C6A,open,,
-sound,C10C64,fallthrough,C10C66,open,,
-sound,C10C6E,bra,C10AC4,open,,
-sound,C10C7E,rte,,open,,
-sound,C10C88,beq,C10C96,open,,
-sound,C10C88,fallthrough,C10C8A,open,,
-sound,C10C94,bra,C10CB4,open,,
-sound,C10C9C,beq,C10CAC,open,,
-sound,C10C9C,fallthrough,C10C9E,open,,
-sound,C10CA4,bne,C10CAC,open,,
-sound,C10CA4,fallthrough,C10CA6,open,,
-sound,C10CAA,bra,C10CB4,open,,
-sound,C10CBA,rte,,open,,
-sound,C10D50,jsr,C19DDE,open,,
-sound,C10D5A,jsr,C17AF4,open,,
-sound,C10D60,bsr,C10FEE,open,,
-sound,C10D68,bra,C1089E,open,,
-sound,C10D6E,bra,C10D48,open,,
-sound,C10D72,bra,C10D48,open,,
-sound,C10D76,bra,C10D48,open,,
-sound,C10D7A,bra,C10D48,open,,
-sound,C10D7E,bra,C10D48,open,,
-sound,C10D82,bra,C10D48,open,,
-sound,C10D86,bra,C10D48,open,,
-sound,C10D8A,bra,C10D48,open,,
-sound,C10D92,rte,,open,,
-sound,C10D96,bra,C10D48,open,,
-sound,C10D9A,bra,C10D48,open,,
-sound,C10D9E,bra,C10D48,open,,
+sound,C00004,vector,C1089E,bord,EN 68000,vector 01: reset en RAM-proef
+sound,C00008,vector,C10D6C,bord,EN 68000,vector 02: uitzondering met code 80
+sound,C0000C,vector,C10D70,bord,EN 68000,vector 03: uitzondering met code 81
+sound,C00010,vector,C10D74,bord,EN 68000,vector 04: uitzondering met code 83
+sound,C00014,vector,C10D78,bord,EN 68000,vector 05: uitzondering met code 82
+sound,C00018,vector,C10D7C,bord,EN 68000,vector 06: uitzondering met code 84
+sound,C0001C,vector,C10D80,bord,EN 68000,vector 07: uitzondering met code 85
+sound,C00020,vector,C10D84,bord,EN 68000,vector 08: uitzondering met code 86
+sound,C00024,vector,C10D88,bord,EN 68000,vector 09: uitzondering met code 87
+sound,C00028,vector,C10D8C,bord,EN 68000,vector 0A: SR uit D0 en PC plus twee
+sound,C0002C,vector,C10D94,bord,EN 68000,vector 0B: uitzondering met code 89
+sound,C00030,vector,C10D9C,bord,EN 68000,vector 0C: uitzondering met code 8B
+sound,C00034,vector,C10D9C,bord,EN 68000,vector 0D: uitzondering met code 8B
+sound,C00038,vector,C10D9C,bord,EN 68000,vector 0E: uitzondering met code 8B
+sound,C0003C,vector,C10D9C,bord,EN 68000,vector 0F: uitzondering met code 8B
+sound,C00040,vector,C10D9C,bord,EN 68000,vector 10: uitzondering met code 8B
+sound,C00044,vector,C10D9C,bord,EN 68000,vector 11: uitzondering met code 8B
+sound,C00048,vector,C10D9C,bord,EN 68000,vector 12: uitzondering met code 8B
+sound,C0004C,vector,C10D9C,bord,EN 68000,vector 13: uitzondering met code 8B
+sound,C00050,vector,C10D9C,bord,EN 68000,vector 14: uitzondering met code 8B
+sound,C00054,vector,C10D9C,bord,EN 68000,vector 15: uitzondering met code 8B
+sound,C00058,vector,C10D9C,bord,EN 68000,vector 16: uitzondering met code 8B
+sound,C0005C,vector,C10D9C,bord,EN 68000,vector 17: uitzondering met code 8B
+sound,C00060,vector,C10D98,bord,EN 68000,vector 18: uitzondering met code 8A
+sound,C00064,vector,C10D98,bord,EN 68000,vector 19: uitzondering met code 8A
+sound,C00068,vector,C10D9C,bord,EN 68000,vector 1A: uitzondering met code 8B
+sound,C0006C,vector,C10D9C,bord,EN 68000,vector 1B: uitzondering met code 8B
+sound,C00070,vector,C10D9C,bord,EN 68000,vector 1C: uitzondering met code 8B
+sound,C00074,vector,C10D9C,bord,EN 68000,vector 1D: uitzondering met code 8B
+sound,C00078,vector,C10D9C,bord,EN 68000,vector 1E: uitzondering met code 8B
+sound,C0007C,vector,C10D9C,bord,EN 68000,vector 1F: uitzondering met code 8B
+sound,C00080,vector,C10D48,bord,EN 68000,vector 20: foutafhandeling via D0
+sound,C00084,vector,C10ABA,bord,EN 68000,vector 21: taakstatus 4 opslaan
+sound,C00088,vector,C10BBC,bord,EN 68000,vector 22: carry wissen en bericht reserveren
+sound,C0008C,vector,C10BC0,bord,EN 68000,vector 23: bericht reserveren
+sound,C00090,vector,C10BEA,bord,EN 68000,vector 24: bericht vrijgeven
+sound,C00094,vector,C10BFE,bord,EN 68000,vector 25: tijdgrens en wachtrij
+sound,C00098,vector,C10C1E,bord,EN 68000,vector 26: wachtrij lezen
+sound,C0009C,vector,C10C4E,bord,EN 68000,vector 27: tijdgrens instellen
+sound,C000A0,vector,C10C72,bord,EN 68000,vector 28: taakwoord +12 zetten
+sound,C000A4,vector,C10C80,bord,EN 68000,vector 29: bericht aanbieden
+sound,C000A8,vector,C1123A,bord,EN 68000,vector 2A: enkel bericht via C1123E
+sound,C000AC,vector,C11204,bord,EN 68000,vector 2B: reeks tot 9F
+sound,C000B0,vector,C10BEA,bord,EN 68000,vector 2C: bericht vrijgeven
+sound,C000B4,vector,C10BEA,bord,EN 68000,vector 2D: bericht vrijgeven
+sound,C000B8,vector,C10BEA,bord,EN 68000,vector 2E: bericht vrijgeven
+sound,C000BC,vector,C10BAC,bord,EN 68000,vector 2F: taakbits zetten
+sound,C000C0,vector,C10D9C,bord,EN 68000,vector 30: uitzondering met code 8B
+sound,C000C4,vector,C10D9C,bord,EN 68000,vector 31: uitzondering met code 8B
+sound,C000C8,vector,C10D9C,bord,EN 68000,vector 32: uitzondering met code 8B
+sound,C000CC,vector,C10D9C,bord,EN 68000,vector 33: uitzondering met code 8B
+sound,C000D0,vector,C10D9C,bord,EN 68000,vector 34: uitzondering met code 8B
+sound,C000D4,vector,C10D9C,bord,EN 68000,vector 35: uitzondering met code 8B
+sound,C000D8,vector,C10D9C,bord,EN 68000,vector 36: uitzondering met code 8B
+sound,C000DC,vector,C10D9C,bord,EN 68000,vector 37: uitzondering met code 8B
+sound,C000E0,vector,C10D9C,bord,EN 68000,vector 38: uitzondering met code 8B
+sound,C000E4,vector,C10D9C,bord,EN 68000,vector 39: uitzondering met code 8B
+sound,C000E8,vector,C10D9C,bord,EN 68000,vector 3A: uitzondering met code 8B
+sound,C000EC,vector,C10D9C,bord,EN 68000,vector 3B: uitzondering met code 8B
+sound,C000F0,vector,C10D9C,bord,EN 68000,vector 3C: uitzondering met code 8B
+sound,C000F4,vector,C10D9C,bord,EN 68000,vector 3D: uitzondering met code 8B
+sound,C000F8,vector,C10D9C,bord,EN 68000,vector 3E: uitzondering met code 8B
+sound,C000FC,vector,C10D9C,bord,EN 68000,vector 3F: uitzondering met code 8B
+sound,C00100,vector,C10EE2,bord,EN 68000,vector 40: DUART-dispatch
+sound,C00104,vector,C10D9C,bord,EN 68000,vector 41: uitzondering met code 8B
+sound,C00108,vector,C10D9C,bord,EN 68000,vector 42: uitzondering met code 8B
+sound,C0010C,vector,C10D9C,bord,EN 68000,vector 43: uitzondering met code 8B
+sound,C00110,vector,C10D9C,bord,EN 68000,vector 44: uitzondering met code 8B
+sound,C00114,vector,C10D9C,bord,EN 68000,vector 45: uitzondering met code 8B
+sound,C00118,vector,C10D9C,bord,EN 68000,vector 46: uitzondering met code 8B
+sound,C0011C,vector,C10D9C,bord,EN 68000,vector 47: uitzondering met code 8B
+sound,C00120,vector,C10D9C,bord,EN 68000,vector 48: uitzondering met code 8B
+sound,C00124,vector,C10D9C,bord,EN 68000,vector 49: uitzondering met code 8B
+sound,C00128,vector,C10D9C,bord,EN 68000,vector 4A: uitzondering met code 8B
+sound,C0012C,vector,C10D9C,bord,EN 68000,vector 4B: uitzondering met code 8B
+sound,C00130,vector,C10D9C,bord,EN 68000,vector 4C: uitzondering met code 8B
+sound,C0C6DC,bne,C0C6D0,bord,EN systeemmeldingen,volgend adres-waardepaar van C085C8
+sound,C0C6DC,fallthrough,C0C6DE,bord,EN systeemmeldingen,einde bij C0860C
+sound,C0C6DE,rts,,bord,EN systeemmeldingen,initialisatiebytes geschreven
+sound,C0C7FE,counter expired,C0C802,bord,EN systeemmeldingen,spatieveld gevuld
+sound,C0C7FE,dbra,C0C7F8,bord,EN systeemmeldingen,volgende spatie
+sound,C0C80A,bsr,C0C834,bord,EN systeemmeldingen,omzetting naar decimale tekst
+sound,C0C81A,bne,C0C810,bord,EN systeemmeldingen,volgend cijfer kopieren
+sound,C0C81A,fallthrough,C0C81C,bord,EN systeemmeldingen,veldbreedte D6CA bereikt
+sound,C0C820,bne,C0C826,bord,EN systeemmeldingen,D6CC wissen zonder opschuiven
+sound,C0C820,fallthrough,C0C822,bord,EN systeemmeldingen,uitvoerpunt opschuiven
+sound,C0C824,bra,C0C82A,bord,EN systeemmeldingen,naar wissen van D6CD
+sound,C0C832,rts,,bord,EN systeemmeldingen,tekst klaar en registers vrij
+sound,C0C838,bvc,C0C84A,bord,EN systeemmeldingen,quotiënt past: cijfer maken
+sound,C0C838,fallthrough,C0C83A,bord,EN systeemmeldingen,overloop: splits met deler 100
+sound,C0C844,bsr,C0C834,bord,EN systeemmeldingen,recursie voor deel na splitsing
+sound,C0C848,bra,C0C834,bord,EN systeemmeldingen,bewaarde rest verwerken
+sound,C0C85A,beq,C0C866,bord,EN systeemmeldingen,geen ruimte meer
+sound,C0C85A,fallthrough,C0C85C,bord,EN systeemmeldingen,controle op voorloopnullen
+sound,C0C860,bne,C0C834,bord,EN systeemmeldingen,volgend cijfer inclusief nullen
+sound,C0C860,fallthrough,C0C862,bord,EN systeemmeldingen,test resterend getal
+sound,C0C864,bne,C0C834,bord,EN systeemmeldingen,quotiënt verder delen
+sound,C0C864,fallthrough,C0C866,bord,EN systeemmeldingen,geen cijfers over
+sound,C0C866,rts,,bord,EN systeemmeldingen,einde getal
+sound,C0CD36,bra,C11C4A,bord,EN systeemmeldingen,startwaarden CF6F en CF71 naar C11C4A
+sound,C1040C,bsr,C1045C,bord,EN seriele poort,poortpuls via 28001F en 28001D
+sound,C10412,bsr,C111D0,bord,EN seriele poort,zend 94
+sound,C1041A,bsr,C111D0,bord,EN seriele poort,zend FF
+sound,C10424,bsr,C11068,bord,EN seriele poort,wachtlus 411A
+sound,C10428,bsr,C10EAC,bord,EN seriele poort,seriele herinitialisatie
+sound,C10434,bra,C1045C,bord,EN seriele poort,poortpuls via 28001F en 28001D
+sound,C10440,beq,C10448,bord,EN seriele poort,statusmasker 50 vrij: lees 280017
+sound,C10440,fallthrough,C10442,bord,EN seriele poort,statusfout: poort herstarten
+sound,C10442,bsr,C1040C,bord,EN seriele poort,initialiseer na fout
+sound,C10444,bra,C10F1A,bord,EN seriele poort,terug via interruptuitgang
+sound,C10452,bsr,C1045C,bord,EN seriele poort,poortpuls via 28001F en 28001D
+sound,C1045A,jmp,indirect,uitgesteld,EN seriele poort,vervolg via D518 initieel C105B8; andere callbacks open
+sound,C10472,rts,,bord,EN seriele poort,puls gereed
+sound,C1089A,bne,C10892,bord,EN reset,kopieer volgend vectorlongword
+sound,C1089A,fallthrough,C1089C,bord,EN reset,RAM-vectorgebied tot 134 gereed
+sound,C1089C,rts,,bord,EN reset,vectoren geplaatst
+sound,C108AC,bne,C108B0,bord,EN reset,negatief patroon fout naar herproef
+sound,C108AC,fallthrough,C108AE,bord,EN reset,positief patroon vergelijken
+sound,C108B0,bne,C108A4,bord,EN reset,RAM-proef herhalen
+sound,C108B0,fallthrough,C108B2,bord,EN reset,stack uit ROM laden
+sound,C108B8,bsr,C1088A,bord,EN reset,vectoren van C00000 naar RAM
+sound,C108C4,bcs,C108BE,bord,EN reset,volgende byte wissen
+sound,C108C4,fallthrough,C108C6,bord,EN reset,D516 tot D949 klaar
+sound,C108D2,bcc,C108DA,bord,EN reset,tweede teller minstens zeven: vlag schrijven
+sound,C108D2,fallthrough,C108D4,bord,EN reset,eerste teller toetsen
+sound,C108D8,bcs,C108DE,bord,EN reset,eerste teller onder twaalf: vlag overslaan
+sound,C108D8,fallthrough,C108DA,bord,EN reset,vlag schrijven
+sound,C108EA,bcs,C108E2,bord,EN reset,volgend longword wissen
+sound,C108EA,fallthrough,C108EC,bord,EN reset,40000 bytes gewist
+sound,C108EC,bsr,C1088A,bord,EN reset,vectoren van C00000 naar RAM
+sound,C108F8,bsr,C111F0,bord,EN reset,synchronisatie via C111F0
+sound,C108FC,bsr,C11B42,bord,EN reset,init via C11B42
+sound,C10900,bsr,C11A88,bord,EN reset,werkgeheugen via C11A88
+sound,C10904,bsr,C0C6CA,bord,EN reset,registerlijst C085C8 toepassen
+sound,C10908,bsr,C0CD2A,bord,EN reset,EN-startwaarden via C0CD2A
+sound,C10916,bcs,C10910,bord,EN reset,volgende byte taakruimte
+sound,C10916,fallthrough,C10918,bord,EN reset,FB12 tot FB96 gereed
+sound,C10928,counter expired,C1092C,bord,EN reset,record van 26 bytes gewist
+sound,C10928,dbra,C10924,bord,EN reset,volgende byte in record
+sound,C10944,bcs,C10922,bord,EN reset,volgende record
+sound,C10944,fallthrough,C10946,bord,EN reset,einde bij FBB0
+sound,C10964,bcs,C10956,bord,EN reset,volgende vrije berichtcel van acht bytes
+sound,C10964,fallthrough,C10966,bord,EN reset,vrije lijst gereed
+sound,C10966,bsr,C11C3C,bord,EN reset,initialisatie C11C3C
+sound,C10984,jsr,C17AF4,bord,EN reset,reset ES5505-stemmen
+sound,C1098E,jsr,C1A468,bord,EN reset,tabel C1A474 installeren
+sound,C10994,jsr,C198AA,bord,EN reset,DSP initialiseren via C198AA
+sound,C109F6,bra,C10A28,bord,EN reset,na STOP naar klokcontrole
+sound,C10A38,bcs,C10A42,bord,EN reset,onder 4C00: markeer D528
+sound,C10A38,fallthrough,C10A3A,bord,EN reset,controleer bovengrens
+sound,C10A40,bls,C10A46,bord,EN reset,tot 5000: laat D528 vrij
+sound,C10A40,fallthrough,C10A42,bord,EN reset,boven 5000: markeer D528
+sound,C10A46,jsr,C17AF4,bord,EN reset,reset ES5505-stemmen
+sound,C10A4C,bsr,C10F26,bord,EN reset,interruptinitialisatie
+sound,C10A5A,bsr,C10A6A,bord,EN reset,taak uit C06FDA-reeks laden
+sound,C10A66,bcs,C10A5A,bord,EN reset,volgende taakdescriptor
+sound,C10A66,fallthrough,C10A68,bord,EN reset,einde bij C06FFE
+sound,C10A68,bra,C10AD6,bord,EN reset,start taakselectie
+sound,C10A80,rts,,bord,EN reset,taakstack en PC geplaatst
+sound,C10AA8,bra,C10AC4,bord,EN taakverdeler,context naar taakrecord en opnieuw kiezen
+sound,C10AE4,beq,C10B06,bord,EN taakverdeler,gelijke maskers: volgende taak
+sound,C10AE4,fallthrough,C10AE6,bord,EN taakverdeler,verschil: taak hervatten
+sound,C10B04,rte,,bord,EN taakverdeler,hervat taak met USP en A5
+sound,C10B0E,bcs,C10ADA,bord,EN taakverdeler,volgend slot tot FB96
+sound,C10B0E,fallthrough,C10B10,bord,EN taakverdeler,geen taak gereed: STOP
+sound,C10B14,bra,C10AD6,bord,EN taakverdeler,na interrupt opnieuw kiezen
+sound,C10BB8,bra,C10AC4,bord,EN taakverdeler,context naar taakrecord en opnieuw kiezen
+sound,C10BCA,bne,C10BD0,bord,EN taakverdeler,vrije cel beschikbaar
+sound,C10BCA,fallthrough,C10BCC,bord,EN taakverdeler,lege vrije lijst
+sound,C10BCE,trap,,bord,EN taakverdeler,trap nul met code 90
+sound,C10BE2,bls,C10BE8,bord,EN taakverdeler,bezetting binnen maximum
+sound,C10BE2,fallthrough,C10BE4,bord,EN taakverdeler,nieuw maximum bewaren
+sound,C10BE8,rte,,bord,EN taakverdeler,hervat met gereserveerde cel
+sound,C10BFC,rte,,bord,EN taakverdeler,cel terug op vrije lijst
+sound,C10C14,bcs,C10C1A,bord,EN taakverdeler,onder tijdgrens: wachtbit blijft
+sound,C10C14,fallthrough,C10C16,bord,EN taakverdeler,grens bereikt: wachtbit uit
+sound,C10C30,beq,C10C46,bord,EN taakverdeler,lege wachtrij: wachtbit zeven blijft
+sound,C10C30,fallthrough,C10C32,bord,EN taakverdeler,neem eerste bericht
+sound,C10C3C,bne,C10C42,bord,EN taakverdeler,lijst nog gevuld
+sound,C10C3C,fallthrough,C10C3E,bord,EN taakverdeler,wis staart van laatste bericht
+sound,C10C4A,bra,C10AC4,bord,EN taakverdeler,context naar taakrecord en opnieuw kiezen
+sound,C10C64,bcs,C10C6A,bord,EN taakverdeler,onder tijdgrens: wachtbit blijft
+sound,C10C64,fallthrough,C10C66,bord,EN taakverdeler,grens bereikt: wachtbit uit
+sound,C10C6E,bra,C10AC4,bord,EN taakverdeler,context naar taakrecord en opnieuw kiezen
+sound,C10C7E,rte,,bord,EN taakverdeler,hervat na tijdwoord schrijven
+sound,C10C88,beq,C10C96,bord,EN taakverdeler,geen staart: toets directe levering
+sound,C10C88,fallthrough,C10C8A,bord,EN taakverdeler,bericht achter staart
+sound,C10C94,bra,C10CB4,bord,EN taakverdeler,sluit nieuwe staart af
+sound,C10C9C,beq,C10CAC,bord,EN taakverdeler,geen wachtende ontvanger: nieuw lijsthoofd
+sound,C10C9C,fallthrough,C10C9E,bord,EN taakverdeler,directe plaats toetsen
+sound,C10CA4,bne,C10CAC,bord,EN taakverdeler,plaats bezet: nieuw lijsthoofd
+sound,C10CA4,fallthrough,C10CA6,bord,EN taakverdeler,zet bericht op offset A
+sound,C10CAA,bra,C10CB4,bord,EN taakverdeler,directe levering gereed
+sound,C10CBA,rte,,bord,EN taakverdeler,wachtbit vrijgegeven
+sound,C10D50,jsr,C19DDE,bord,EN reset,poortreset na uitzondering
+sound,C10D5A,jsr,C17AF4,bord,EN reset,stemreset na uitzondering
+sound,C10D60,bsr,C10FEE,bord,EN reset,systeemmelding na uitzondering
+sound,C10D68,bra,C1089E,bord,EN reset,terug naar RAM-proef
+sound,C10D6E,bra,C10D48,bord,EN 68000,foutcode 80 naar resetpad C10D48
+sound,C10D72,bra,C10D48,bord,EN 68000,foutcode 81 naar resetpad C10D48
+sound,C10D76,bra,C10D48,bord,EN 68000,foutcode 83 naar resetpad C10D48
+sound,C10D7A,bra,C10D48,bord,EN 68000,foutcode 82 naar resetpad C10D48
+sound,C10D7E,bra,C10D48,bord,EN 68000,foutcode 84 naar resetpad C10D48
+sound,C10D82,bra,C10D48,bord,EN 68000,foutcode 85 naar resetpad C10D48
+sound,C10D86,bra,C10D48,bord,EN 68000,foutcode 86 naar resetpad C10D48
+sound,C10D8A,bra,C10D48,bord,EN 68000,foutcode 87 naar resetpad C10D48
+sound,C10D92,rte,,bord,EN reset,hervat met vervangen SR en PC plus twee
+sound,C10D96,bra,C10D48,bord,EN 68000,foutcode 89 naar resetpad C10D48
+sound,C10D9A,bra,C10D48,bord,EN 68000,foutcode 8A naar resetpad C10D48
+sound,C10D9E,bra,C10D48,bord,EN 68000,foutcode 8B naar resetpad C10D48
 sound,C10DB0,beq,C10DC2,open,,
 sound,C10DB0,fallthrough,C10DB2,open,,
 sound,C10DBC,bhi,C10DC2,open,,
