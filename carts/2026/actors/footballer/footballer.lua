@@ -136,7 +136,8 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	footballer.moving=moving
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
-		if keys&16~=0 and stick~=15 then
+		if keys&16~=0 then
+			if stick==15 then return footballer.state_machines:dispatch('juggle') end
 			-- A1DE: count dribble steps (+64), not time in possession (+44).
 			kick.shoot(match,footballer,kick.aim(footballer,field_clock),footballer.carry_steps>=15)
 		elseif keys&32~=0 then

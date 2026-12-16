@@ -30,7 +30,40 @@ local first_touch<const> = function(heading, incoming, tick, duration, release, 
 	error('first touch did not finish')
 end
 
-return { kind = 'unit', tests = {
+local advance<const> = require('game/match').advance
+
+return { kind = 'unit', phase_cycles = { keep_ups = 90000000, third_touch = 90000000 }, tests = {
+	keep_ups = function()
+		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
+		match.rng = 0x908e
+		local ball<const> = match.ball
+		for tick = 0x94e, 2749 do
+			advance(match, tick < 2606 and 0 or (tick < 2622 and 8 or 16))
+			if tick == 2640 then
+				assert(match.owner.has_ball and match.owner.side == 0 and ball.z >> 16 == 257)
+			elseif tick == 2670 then
+				assert(match.owner.has_ball and match.owner.side == 0 and ball.z >> 16 == 386)
+			elseif tick == 2700 then
+				-- France has taken the ball. Holding X through the handoff
+				-- must not trigger a new tackle by the next USA player.
+				assert(match.owner.has_ball and match.owner.side == 1 and ball.speed > 0)
+			end
+		end
+		assert(match.owner.has_ball and match.owner.side == 0 and ball.z >> 16 > 256)
+	end,
+	third_touch = function()
+		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
+		match.rng = 0x908e
+		local ball<const> = match.ball
+		for tick = 0x94e, 2723 do
+			advance(match, tick < 2606 and 0 or (tick < 2666 and 4 or 16))
+		end
+		-- The third touch reverses the draw-back while retaining possession.
+		local before<const> = ball.x
+		assert(ball.vz < 0 and ball.vx < 0)
+		advance(match, 16)
+		assert(match.owner.has_ball and match.owner.side == 0 and ball.x > before and ball.vz > 0)
+	end,
 	heel_pivot = function()
 		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
 		local player<const> = match.players[1]

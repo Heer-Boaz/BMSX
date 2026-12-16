@@ -6,7 +6,7 @@ local teams<const> = require('game/teams')
 -- A cabinet port, a team and a field record are three different identities.
 -- +08 is the permanent member, +18 is the currently steered actor (d680).
 local pad<const> = function(port)
-	local controller<const> = {port=port,shift=port*8,side=-1,member=0,dye=0,total=0,rank=1,
+	local controller<const> = {port=port,shift=port*8,command=63,side=-1,member=0,dye=0,total=0,rank=1,
 		goals=0,fouls=0,portrait=0,portrait_channel=port==0 and 'captain_1' or 'captain_2'}
 	controller.portrait_play={target=controller}
 	return controller
@@ -179,8 +179,8 @@ local switch_player<const> = function(match, controller, stick)
 	candidate.state_machines:dispatch('leave_position')
 end
 
--- Both ports use the same cabinet sample. Select before writing the
--- active-low command so the edge belongs to the newly controlled player.
+-- D72A copies both samples from the port. A held button cannot
+-- become another press just because control changed runners.
 local steer<const> = function(match, keys, allow_switch)
 	for port = 0, 1 do
 		local controller<const> = match.cup.pads[port]
@@ -188,7 +188,8 @@ local steer<const> = function(match, keys, allow_switch)
 			local command<const> = (~(keys >> controller.shift)) & 63
 			if allow_switch then switch_player(match, controller, command & 15) end
 			local player<const> = controller.actor
-			player.last_command, player.command = player.command, command
+			player.last_command, player.command = controller.command, command
+			controller.command = command
 		end
 	end
 end

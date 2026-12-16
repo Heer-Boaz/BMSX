@@ -41,7 +41,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		controls.steer(field, 32, true)
 		assert(controller.actor == receiver and receiver.control == controller)
 		assert(controller.captain == captain and not captain.control and captain.command == 63)
-		assert(receiver.last_command == 55 and receiver.command == 31)
+		assert(receiver.command == 31)
 	end,
 	two_coin_closures_not_held_starts=function()
 		local c<const> = world.spawn('session')

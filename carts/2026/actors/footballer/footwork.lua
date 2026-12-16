@@ -1,3 +1,4 @@
+local juggling<const> = require('actors/footballer/juggling')
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
@@ -65,6 +66,7 @@ local register<const> = function()
 						if move ~= '/aerial/twisting_volley' then self.facing = self.target end
 						return move
 					end,
+					juggle = juggling.begin,
 					pass_follow = '/kick/pass',
 					shot_follow = '/kick/shot',
 					running_follow = '/kick/running',
@@ -77,6 +79,7 @@ local register<const> = function()
 				},
 			},
 			receiving = { update = receive },
+			juggling = juggling.state,
 			aerial = aerial.state,
 			kick = {
 				initial = 'shot',

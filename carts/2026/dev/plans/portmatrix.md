@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| A4CC–A604, D72A | Hooghouden met schot zonder richting; vorige knopstand hoort bij de poort, niet bij de speler | VS–Frankrijk (World, MAME) ticks 2624–2749: 126/126 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Inclusief afpakken en heroveren. Tweede route met terugloop, ticks 2624–2821: 198/198 gelijk voor dezelfde zeven waarden, inclusief derde aanraking. |
 | D516, D5DE, 17A30, 247A6, A1DE, A606 | Geen wissel naar een bezette hervatter; na vrijgave meteen het veld in; doorschieten uit de loop na 15 dribbelstappen | flank-shot VS–Frankrijk (World, MAME) ticks 2624–3617: 994/994 gelijk voor scroll X/Y, brandpunt, hoek, scheidsrechter X/Y en richting, bal X/Y en RNG. Geen vergelijking van alle spelers. |
 | 1914A–19444 | Veldherstel na strafschop: na misser uitworp door keeper, na doelpunt opstelling, signaal en aftrap | discipline: raak, mis en verstreken tijd; penalties: serie. Geen tickvergelijking. |
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
@@ -399,7 +400,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 08CC0 | 1 | Bord | Tijdcontrole na attract, met World-index 2 is de grens 1.296.000 op 408104. | Bordonderhoud: vlag 408110 start op 00286 de reset van EN en dual-port RAM (0306–0358). Geen F3-geluidsprocessor in de cart. |
 | 09A3A–09CD4 | 7 | Deels | PIC-bitlezer, kleuren en lijnvenster. | finish_art.py en title_art.py. Niet elk PIC-beeld wordt getoond. |
 | 09D00–09ED6 | 3 | Aanwezig | Veldtaak, herstel en directe actie-invoer. | footballer, movement en game/orders; versnelling via 46/47. |
-| 09F10 | 1 | Deels | Balbezit en verdedigende invoer, afzonderlijke route bij 1B11. | footwork, duels en attack; geen 9F18–A1A0-demobesturing. |
+| 09F10 | 1 | Deels | Balbezit en verdedigende invoer, afzonderlijke route bij 1B11. | footwork, juggling, duels en attack; geen 9F18–A1A0-demobesturing. |
 | 0A606–0A7A0 | 3 | Aanwezig | Schot, trapaanloop en contact. | kick, attack en challenges; markering 40. |
 | 0A900–0AB70 | 5 | Aanwezig | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
 | 0AE4E–0B2A6 | 3 | Deels | Schotvarianten en inzet zonder bezit. | attack, aerial, duels; geen keuze via attractvariant 1B11. |
