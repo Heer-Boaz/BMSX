@@ -119,6 +119,15 @@ local resume_boundary<const> = function(match)
 	return boundary_call[reason]
 end
 
+-- 17648 → 17562: the field players are already regrouping and the
+-- announcement continues independently of the keeper's dive.
+local await_landing<const> = function(match)
+	local keeper<const> = match.set_piece.taker
+	if keeper.z>0 then return end
+	keeper.state_machines:dispatch('goal_kick')
+	return '/boundary/goal_kick/sign'
+end
+
 local clear_caption<const> = function(match)
 	match.score.caption = 0
 end
@@ -173,7 +182,14 @@ local register<const> = function()
 				states = {
 					throw_in = { timelines = { restart_sign = { def = signs.throw_in, on_finished = '/idle' } } },
 					corner = { timelines = { restart_sign = { def = signs.corner, on_finished = '/idle' } } },
-					goal_kick = { timelines = { restart_sign = { def = signs.goal_kick, on_finished = '/idle' } } },
+					goal_kick = {
+						timelines = { restart_sign = { def = signs.goal_kick, on_finished = '/idle' } },
+						initial = 'sign',
+						states = {
+							sign = {},
+							landing = { entering_state = await_landing, update = await_landing },
+						},
+					},
 				},
 			},
 			free_kick = {

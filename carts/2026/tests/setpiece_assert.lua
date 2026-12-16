@@ -7,6 +7,7 @@ local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local score<const> = require('game/score')
 local set<const> = require('game/set_piece')
+local enabled<const> = require('game/sound').enabled
 local s16<const> = require('game/words').signed16
 
 -- Reproduce with dev/tools/setpiece_digests.py. Positions/eligibility
@@ -131,6 +132,17 @@ local outside_net<const> = function(side,y,heading,high,wall,speed)
 end
 
 return {kind='unit',phase_cycles={cold_far_line=135475200,throw_after_challenge=135475200},tests={
+	near_miss_crowd=function()
+		for _,y in ipairs({0x57f,0x580,0x1580,0x1581}) do
+			local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+			aem.stop('reactions')
+			m.ball.exit_x,m.ball.exit_y,m.ball.flags=-0x1a02,y,0x20
+			set.resolve_exit(m)
+			local reaction<const> = aem.current('reactions',assets.audio_cue_39)
+			assert((reaction~=nil)==(enabled(0x39) and (y==0x580 or y==0x1580)),'crowd reaction at '..y)
+			m.scene:dispose()
+		end
+	end,
 	near_side_net=function() outside_net(1,0xabc,32,false,0xb00,32) end,
 	far_side_net=function() outside_net(1,0x1144,224,false,0x1100,32) end,
 	net_roof=function() outside_net(1,0xe00,0,true,0xe00,32) end,

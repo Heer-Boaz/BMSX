@@ -3,6 +3,7 @@ local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local actor<const> = require('game/set_piece_actor')
 local rules<const> = require('rules/restarts')
+local stands<const> = require('game/stands')
 local restart_kind<const> = require('rules/restart_kind')
 
 -- 17578: remember where the ball went OUT, not where it rolls to later.
@@ -16,6 +17,11 @@ local resolve_exit<const> = function(match)
 	end
 	local x, y<const> = ball.exit_x, ball.exit_y
 	local kind, side<const> = rules.boundary(x, ball.flags)
+	-- 175CC: CHEERS reacts to a near miss, not every goal kick.
+	-- Unlike the penalty decision, both edges of this band count.
+	if kind==restart_kind.goal_kick and stands.setback and y>=pitch.penalty_near and y<=pitch.penalty_far then
+		match:emit('crowd_setback')
+	end
 	-- A lone keeper restarts from his own goal area, even after a throw or corner.
 	if match.teams[side].outfield_count == 0 then
 		kind = restart_kind.goal_kick
@@ -39,11 +45,11 @@ local appoint<const> = function(match)
 	match.stop_x,match.stop_y=restart.x,restart.y
 	if restart.kind==restart_kind.goal_kick then
 		restart.taker=match.teams[restart.side].goalkeeper
-		restart.taker.state_machines:dispatch('goal_kick')
-	else
-		restart.taker=actor.pick(match,restart.side,restart.x,restart.y)
-		restart.taker.state_machines:dispatch('take_restart')
+		recall(match)
+		return '/boundary/goal_kick/landing'
 	end
+	restart.taker=actor.pick(match,restart.side,restart.x,restart.y)
+	restart.taker.state_machines:dispatch('take_restart')
 	recall(match)
 end
 

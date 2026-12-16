@@ -217,7 +217,7 @@ events:
         channel: reactions
         rules:
             - go: { audio: { $asset: audio:cue_3b } }
-    crowd_penalty_setback:
+    crowd_setback:
         channel: reactions
         rules:
             - go: { audio: { $asset: audio:cue_39 } }

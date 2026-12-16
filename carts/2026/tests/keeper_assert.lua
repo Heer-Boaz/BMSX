@@ -233,6 +233,36 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 		end
 		m.scene:dispose()
 	end,
+	-- 17648 → 17562: align the appointment with a real dive. The sign
+	-- keeps advancing while the keeper completes the airborne part.
+	goal_kick_during_dive=function()
+		local m<const>,keeper<const>,ball<const> = lob(650)
+		for tick=2700,2743 do
+			m.tick=tick-m.field_clock
+			keeper:update()
+			ball:advance(tick)
+		end
+		m.tick=2744-m.field_clock
+		ball.y=0x100<<16
+		keeper:update()
+		ball.exit_x,ball.exit_y,ball.flags=0x1a02,0xe00,0x21
+		set_piece.resolve_exit(m)
+		for i=1,29 do m.restarts:update() end
+		assert(keeper.z>0 and not keeper.has_ball)
+		m.restarts:update()
+		local turn=30
+		repeat
+			keeper:update()
+			assert(not keeper.has_ball,'keeper took the goal kick before landing')
+			m.restarts:update()
+			turn=turn+1
+			if turn==41 then assert(aem.current('sfx',assets.audio_cue_0c),'goal kick call delayed by the dive') end
+		until keeper.z==0
+		assert(turn>=41,'the dive must overlap the announcement')
+		keeper:update()
+		assert(keeper.has_ball,'take possession on the turn after landing')
+		m.scene:dispose()
+	end,
 	whistle_before_takeoff=function()
 		-- Even launch: catch attempt. Odd launch: a punch can still
 		-- deflect the dead ball, but must never grant possession.

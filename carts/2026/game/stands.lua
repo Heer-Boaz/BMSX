@@ -46,7 +46,7 @@ return {
 	-- The four short responses are gated individually, before the AEM
 	-- chooses their sounds. The first is shared by goals and fouls.
 	short_reaction = enabled(0x38),
-	penalty_setback = enabled(0x39),
+	setback = enabled(0x39),
 	boot_lock = enabled(0x3a),
 	weak_penalty = enabled(0x3b),
 	start=start, silence=silence, zone=zone, opening=opening, interruption=interruption, resume=resume,

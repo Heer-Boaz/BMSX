@@ -132,7 +132,7 @@ local verdict<const> = function(match)
 	if kick.power<=rules.weak_power then
 		if stands.weak_penalty then match:emit('crowd_weak_penalty') end
 	elseif (kick.taker and not keeper_pad and not goal) or (keeper_pad and not kick.taker and goal) then
-		if stands.penalty_setback then match:emit('crowd_penalty_setback') end
+		if stands.setback then match:emit('crowd_setback') end
 	else stands.start(stands.applause) end
 
 	if not kick.single_side then series.record(kick,goal) end
