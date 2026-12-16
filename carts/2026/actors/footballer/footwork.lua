@@ -208,7 +208,12 @@ local register<const> = function()
 					},
 				},
 				update = function(self)
-					if self.command & 48 ~= 48 then return '/ready' end
+					-- A818: a button interrupts the turn and the kick uses
+					-- the incoming facing. A stick change alone keeps the turn.
+					if self.command & 48 ~= 48 then
+						self.facing = self.pivot_origin
+						return '/ready'
+					end
 					local facing<const> = self.facing
 					local x<const>, y<const> = self:step_for_input(self.command & 15)
 					self.facing = facing

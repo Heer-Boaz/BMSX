@@ -15,6 +15,7 @@ local s16<const> = require('game/words').signed16
 -- well as the pose. Use the proposed step before committing it.
 -- A7A0 also starts CPU passes and shots with the stick released.
 local pivot<const> = function(player, before, heel)
+	player.pivot_origin = before
 	if heel then
 		player.turn_base = field_kit.heel_turn
 		player.state_machines:dispatch('heel_turn')

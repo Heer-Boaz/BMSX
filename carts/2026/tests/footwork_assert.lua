@@ -116,7 +116,24 @@ local chip<const> = function(neutral_tick)
 	assert(ball.kicks == 1 and ball.z >> 16 == (neutral_tick <= 2658 and 185 or 679))
 end
 
+-- World 2.2O, USA vs France: reverse the pass relative to the run
+-- before the pivot, keeping the stick held through heel contact.
+local pivot_backheel<const> = function(direction)
+	local match<const> = run_up(4, 2663)
+	local carrier<const>, ball<const> = match.owner, match.ball
+	advance(match, direction)
+	advance(match, direction)
+	for tick = 2666, 2677 do
+		advance(match, tick < 2671 and (8 | 32) or 8)
+		assert(carrier.has_ball, 'backheel released early at '..tick)
+	end
+	advance(match, 8)
+	assert(not carrier.has_ball and ball.speed == 35 and ball.heading == 128, 'backheel at 2678')
+	match.scene:dispose()
+end
+
 return { kind = 'unit', phase_cycles = {
+	quarter_turn_pass = 90000000, half_turn_pass = 90000000,
 	jump_slide = 90000000, running_lift = 90000000, standing_lift = 90000000,
 	keep_ups = 90000000, third_touch = 90000000, opening_volley = 90000000,
 	human_backheel = 90000000, chip_over_marker = 90000000,
@@ -151,6 +168,8 @@ return { kind = 'unit', phase_cycles = {
 		advance(match, 0)
 		assert(not match.owner.has_ball and ball.speed == 32 and ball.heading == 128)
 	end,
+	quarter_turn_pass = function() pivot_backheel(2) end,
+	half_turn_pass = function() pivot_backheel(8) end,
 	chip_over_marker = function() chip(2680) end,
 	chip_release_early = function() chip(2657) end,
 	chip_release_at_contact = function() chip(2658) end,
