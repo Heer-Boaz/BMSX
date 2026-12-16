@@ -28,11 +28,13 @@ local resolve<const> = function(self)
 		-- 11052 returns an ordinary loose ball, not keeper possession.
 		ball.flags=ball.flags&0xfeff
 		claim(match,self)
-		self.has_ball=false
-		ball.flags=ball.flags&0x7fff
-		ball.heading=(match.field_clock+match.tick+128)&255
+		ball:drop(match.owner,self)
+		ball.heading=(ball.heading&0xff00)|((match.field_clock+match.tick+128)&255)
 		ball.speed=ball.speed>>1
-		ball.vz=0x180000+((((random.advance(match)&255)~128)-128)<<4)
+		-- 11086: EXT.W leaves the upper half zero before LSL.L.
+		-- A negative byte therefore gives the higher of the two arcs.
+		local lift<const> = ((random.advance(match)&255)~128)-128
+		ball.vz=0x180000+((lift&65535)<<4)
 		sound.play(cues.keeper_parry)
 		return '/power/parry'
 	end

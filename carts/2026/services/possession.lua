@@ -41,6 +41,7 @@ end
 -- exclusive, unlike the ordinary ball contact box.
 local resolve_power_contact<const> = function(match)
 	local ball<const> = match.ball
+	ball.contact_delay=0 -- 7A90: a powered flight cancels pass protection before testing the box.
 	local keeper<const> = match.teams[1-(ball.flags&1)].goalkeeper
 	if ((ball.x//65536-keeper.x+40)&65535)<80 and ((ball.y//65536-keeper.y+32)&65535)<64
 		and ((ball.z//65536-keeper.z)&65535)<0x1c0 then

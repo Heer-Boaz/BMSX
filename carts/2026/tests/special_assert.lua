@@ -57,6 +57,30 @@ local cross<const> = function(y)
 	return m,false
 end
 
+-- World 2668: centre the shot on the keeper. Only the random seed
+-- before his skill check differs between the two recorded parries.
+local parry<const> = function(seed,peak,landing)
+	local m<const>,keeper<const>,ball<const> = entry.keeper_contact(0)
+	keeper.x,keeper.y=-0x17ca,0xd2b
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.vz=keeper.fx,keeper.fy,0
+	m.teams[1].catch=4
+	m.field_clock=2669-m.tick
+	assert(possession.resolve_power_contact(m))
+	ball:advance(2668)
+	m.rng=seed
+	keeper:update()
+	assert(ball.heading==237 and ball.speed==32 and not keeper.has_ball)
+	local highest=0
+	for tick=2669,landing do
+		ball:advance(tick)
+		highest=math.max(highest,ball.z//65536)
+		if tick<landing then assert(ball.z>0,'early bounce') end
+	end
+	assert(highest==peak and ball.z==0 and ball.speed==24,'parry arc '..highest)
+	m.scene:dispose()
+end
+
 local offscreen_contact<const> = function()
 	local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2)
 	keeper.x,keeper.y=-0x17dd,0xd19
@@ -71,6 +95,21 @@ end
 
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
 	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
+	parry_recovery=function()
+		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(1)
+		ball.contact_delay=32
+		ball.x=keeper.fx
+		assert(possession.resolve_power_contact(m))
+		ball:advance(2668)
+		keeper:update()
+		local runner<const> = m.players[1]
+		runner.x,runner.y=ball.x//65536,ball.y//65536
+		possession.resolve_contacts(m)
+		assert(runner.has_ball,'pass protection must not block a rebound')
+		m.scene:dispose()
+	end,
+	high_parry=function() parry(0x1cef,694,2717) end,
+	low_parry=function() parry(0x90f3,430,2702) end,
 	hyper_net=function()
 		local m<const>,trail<const> = cross(0xe00)
 		assert(m.score.goals[0]==1 and trail)
