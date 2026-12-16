@@ -32,12 +32,19 @@ local track<const> = function(self)
 		return
 	end
 	local ball<const> = match.ball
+	local defence<const> = self.defence
+	local held<const> = ball.flags&flags.held~=0
+	-- 1131C / 1134E return to 113E4 on possession. Resume at the
+	-- selector root, not at the fallback after the loose-ball pursuit.
+	if held~=self.tracking_holder then
+		self.tracking_holder=held
+		if held then defence:abort() end
+	end
 	if self.seen_kick~=ball.kicks then
 		self.seen_kick=ball.kicks
 		local intercept<const> = saves.plan(self,match,ball)
 		if intercept then return intercept end
-	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.tracking_flight=false end
-	local defence<const> = self.defence
+	elseif held or ball.z>>16==0 then self.tracking_flight=false end
 	defence.evaluate(self,defence,defence.operand)
 	if self.challenge_target then return '/challenge' end
 end

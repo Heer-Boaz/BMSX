@@ -127,6 +127,17 @@ return {kind='unit',tests={
 			match.scene:dispose()
 		end
 	end,
+	claim_during_rush=function()
+		local match<const>,keeper<const>,carrier<const>,ball<const> = setup(1)
+		carrier.x,carrier.y=keeper.x+151,keeper.y+100
+		ball.x,ball.y,ball.z,ball.flags=carrier.x<<16,carrier.y<<16,0,0
+		keeper:update()
+		assert(keeper.x> -6109 and keeper.y>3353,'keeper must rush the loose ball')
+		possession.claim(match,carrier)
+		keeper:update()
+		assert(not carrier.has_ball,'keeper should tackle on the first turn after the claim')
+		match.scene:dispose()
+	end,
 	receiving_at_impact=function()
 		local match<const>,keeper<const>,carrier<const>,ball<const> = challenge()
 		for i=2,12 do keeper:update() end
