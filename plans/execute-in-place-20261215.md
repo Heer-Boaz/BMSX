@@ -208,29 +208,80 @@ TS machine, IDE, tests, scripts (2026-12-16, through `d00e57a4e`): done.
   (a frame behind a tail call), `terminal-parity` (a third cart frame),
   `bmsx_numeric32_tests` (did not link `numeric.cpp`).
 
-Next:
-1. ARM32 dasc (follow `vm_arm.dasc`): the Mini Release build sets
-   `BMSX_ARM32_DISPATCH=ON` (`Makefile`), and the `#ifdef
-   BMSX_ARM32_DISPATCH` C++ blocks still name removed concepts and do not
-   compile. Master cannot take this branch before that builds. Check on
-   the Mini with `bmsx_execute_rom` against the x86 output, then with the
-   libretro core (stop Clover first, `uistart` afterwards).
-2. Cleanup candidates: `OpCode` in C++ is only a price class now
+ARM32 (2026-12-16, `89f23a217`, `c5ed0393b`): done.
+- `arm32/*.dasc` runs the ISA from guest memory: PC is a host pointer,
+  KBASE comes from the prototype header (`ScalarWindow::kbase` crosses the
+  boundary both ways), compare + JMP is one issue, BC_CALL links the frame
+  slot and dispatches through `BC_IFUNCF`/`BC_IFUNCV` with NARGS in a
+  register, BC_RET reads the link once. Protected returns (`vm_returnp`)
+  and coroutine returns stay in assembly. Detached (continuation) frames,
+  stack growth, a window that must grow on return and a tail call of a
+  builtin hand the unissued word to the portable handlers (`->done`).
+- The prepared-code bank, closure-page binding, `dispatchIns`,
+  `protectedEntry` and `growStack` are deleted.
+- A pcall or metamethod entry completes the frame before the grant is
+  tested (stops at bc[1]), like the runtime entry of the portable loop;
+  an ordinary CALL can stop at bc[0] in both.
+- Checks on the Mini (static ARM runners over ssh,
+  `BMSX_TEST_NATIVE_BUILD_DIR`): `coroutines`, `frame-evaluation-parity`,
+  `table-iteration`, `bios-float-parity`, `pow-parity`, `gc-stress`,
+  `gc-pressure`, `terminal-parity`; the CPU-driving C++ tests
+  (`frame_scheduler`, `heap_floor`, `heap_reference`, `system_controller`,
+  `libretro_save_state`, table and string pool tests).
+- Production core (builder image, GCC 10, LTO, `BMSX_ARM32_DISPATCH=ON`)
+  with `bmsx_libretro_host` on the Mini: `2024`, 600 frames, no fault,
+  `core_without_present` avg 3.27 ms, max 10.4 ms. The guest range
+  reserves inside the libretro host too. One run, no master baseline.
+- Found on the way: reset walked the frame links after `installAndReset`
+  had replaced the code they name (Studio reboot never returned; the `lua`
+  suite's studio area hung, so the earlier "green" count was partial).
+  Reset now drops every frame at once (`Thread::dropFrames`).
+  `npm test -- lua` is complete and green: 2357 tests.
+- `carts/2026` (master, other session) builds with the new compiler; its
+  70 test files give the same outcome per file on master and here
+  (38 pass, 32 fail on both).
+
+Open:
+1. Cleanup candidates: `OpCode` in C++ is only a price class now
    (`OPCODE_SCALAR_REGISTER_READS`, `OPCODE_WRITES_REGISTER_A` have no C++
    reader; the TS compiler still uses the TS ones as its IR);
    `CARTRIDGE_FAULT_FUNCTION_DIRECTORY` now means "TEXT not backed or not
    aligned" (TS, C++, BIOS text); `CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR`
    has no raiser; `MappedPageWriteWatches` only serves rewind history;
    RomTables through `guestBase`; the `shrinkStack` callback.
-3. Measure `2024` boot timing and per-frame host cost against master;
-   check the guest-range reservation in browsers.
-4. Compare with LuaJIT and justify every deviation; merge to master.
+2. Measure `2024` boot timing and per-frame host cost against master on
+   the Mini (several runs each); check the guest-range reservation in
+   browsers and in RetroArch.
+3. ARM: continuation returns (`cont_ra`, `cont_cond`) and the builtin tail
+   call (`BC_CALLT` label 5) in assembly.
+4. Save-state codec review once the format settles.
 
 ## Deviations from LuaJIT
 
 - Two images (system, cart): globals and static tables are chosen by the
   pc's address range. LuaJIT has one image.
 - MULTRES is the end register (top), not a count.
+- A function value holds the pc of bc[0] (a ROM function) or a Closure
+  record that holds it; LuaJIT always has a GCfunc. A ROM function needs
+  no heap object, which is the point of a ROM.
+- The frame link is a slot header, not a second stack slot (`LJ_FR2`):
+  a slot is tag + 32-bit payload, so the function address and the link fit
+  in one. A protected or detached link names the resume position as an
+  index from the caller's bc[0] plus the receiver slot, because a
+  metamethod or host entry has no CALL word at PC-4.
+- A detached frame keeps four Integer control slots below its frame slot
+  where LuaJIT keeps one continuation slot: a receiver here is a
+  placement, not a code address.
+- Every instruction is charged against the grant (`ins_next cost`); the
+  grant stop replaces LuaJIT's hook check. Observation and single step run
+  the instrumented portable loop, not a second dispatch table.
+- kn entries are 8-byte tagged Values (integer or float), not doubles.
+- `vm_returnp` writes true on the receiver, not below the results: with
+  A = 0 the slot below is the variadic frame marker.
+- `USETx`, `ISTC/ISFC`, `TSETM`, `CALLM/CALLMT/RETM`, `VARG`, `FUNCF/FUNCV`
+  follow `lj_bc.h`. Not taken: `ITERC` (ISNEXT cannot patch ROM code, so
+  ITERN tests the iterator at run time and calls it otherwise),
+  `JFORI/JLOOP/JFUNC` (no JIT), `KCDATA`.
 
 ## Address-space gate
 
@@ -238,5 +289,5 @@ Physical SNES Mini, Linux 3.4, standalone static ARM binary. Reserve
 0x31000000 bytes `PROT_NONE`, then map 4 MiB RAM and the 22,114,648-byte
 Pietious ROM at their guest offsets and touch every page. Passed. VmSize
 803 MB, VmRSS 25.9 MB, page tables 36 kB. A second equal reservation also
-fit. Not tested inside the libretro host with its libraries loaded; the
-core must map the ROM file at its guest offset itself there.
+fit. Inside `bmsx_libretro_host` with the production core it reserves and
+runs `2024` (2026-12-16). RetroArch itself is not checked.
