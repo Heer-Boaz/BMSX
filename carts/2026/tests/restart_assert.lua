@@ -1,44 +1,39 @@
 local world<const> = require('cartlib/world/world')
 local cabinet<const> = require('tests/cabinet_start')
 local start<const>, step<const> = cabinet.start, cabinet.step
-local driver<const> = require('tests/field_driver')
-local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
-		start(t,true)
-		-- Carry into the box rather than relying on an early long shot.
-		local finish<const> = {cut_in=0,shoot_from=5500,target_y=3100,finish=24}
-		t:wait_until('live kickoff',function() return tournament.current:has_tag('live_play') end,600)
-		local keys=0
-		while tournament.current.score.goals[0]==0 do
-			assert(not tournament.current.result,'regulation ended before P1 scored')
-			local next<const> = driver.play(tournament.current,finish)
-			for i=1,5 do
-				local bit<const> = 1<<(i-1)
-				if (keys~next)&bit~=0 then
-					if next&bit==0 then t:up(controls[i]) else t:down(controls[i]) end
-				end
-			end
-			keys=next
-			-- Never read the score, ownership or ball half-way through
-			-- a field turn. Keep using the actual keyboard input path.
-			t:at_boundary(world.request_mutation_boundary(),30)
+		-- World flank-shot: wait at PUSH START so the field opens at $094E.
+		-- Use the same switch edges as capture_match.lua, not a seeded free kick.
+		start(t,true,1063)
+		local game<const> = tournament.current
+		local function at(frame)
+			-- The keyboard is sampled on the next field turn.
+			t:wait_until('flank run',function() return game.tick+game.field_clock>=frame-1 end,1000)
 		end
-		assert(tournament.current.ball.flags&0x80~=0 and tournament.current.ball.x<0,'goal flag outside P1 attack')
-		for i=1,5 do if keys&(1<<(i-1))~=0 then t:up(controls[i]) end end
+		at(2606);t:down('ArrowRight');t:down('ArrowDown')
+		at(2646);t:up('ArrowDown')
+		at(2710);t:down('ArrowUp')
+		at(2734);t:up('ArrowUp')
+		t:wait_until('French foul on the wing',function() return game.teams[1].fouls>0 end,400)
+		at(3585);t:down('ArrowUp')
+		at(3586);t:down('KeyX')
+		at(3590);t:up('KeyX');t:up('ArrowRight');t:up('ArrowUp')
+		t:wait_until('goal',function() return game.score.goals[0]==1 end,120)
+		assert(game.ball.flags&0x80~=0 and game.ball.x<0,'goal flag outside P1 attack')
 		t:wait_until('American and French coach reactions',function()
-			return tournament.current.score.panels[0].frame~=-1 and tournament.current.score.panels[1].frame~=-1
+			return game.score.panels[0].frame~=-1 and game.score.panels[1].frame~=-1
 		end,260)
-		assert(tournament.current.score.goals[0]==1 and tournament.current.score.goals[1]==0)
+		assert(game.score.goals[0]==1 and game.score.goals[1]==0)
 		t:wait_until('coach portraits past the fade',function()
-			return tournament.current.score.coach_fade>=16
+			return game.score.coach_fade>=16
 		end,120)
 		t:capture('goal celebration with both coaches')
 		t:wait_until('one-nil on the sliding scoreboard',function()
-			return tournament.current.score.large and tournament.current.score.slide==0
+			return game.score.large and game.score.slide==0
 		end,300)
 		t:capture('scorer and teammates at one-nil')
-		local game<const>,seconds<const>,minutes<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.minutes
+		local seconds<const>,minutes<const> = game.score.seconds,game.score.minutes
 		-- The celebration can outlast the integration display budget.
 		-- Run all idle field turns, just as in cabinet_start, then resume
 		-- display-paced input for the conceding team's first touch.
