@@ -1,3 +1,4 @@
+local stands<const> = require('game/stands')
 local weight<const> = require('rules/highlights')
 local pitch<const> = require('rules/pitch')
 local cues<const> = require('audio/field_cues')
@@ -33,13 +34,17 @@ local aim<const> = function(kicker,tick)
 	return h
 end
 
-local shoot<const> = function(match,kicker,tick)
-	match.highlight=weight.shot
-	local ball<const> = match.ball
-	local h<const> = aim(kicker,tick)
-	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
-	kicker.target,kicker.facing=h,h
-	ball.z=ball.z&65535;launch(match,kicker,h,63,0x220000)
+-- A606 / A66A: same launch, different follow-through. A lost
+-- possession during a pivot leaves the kick animation but not a shot.
+local shoot<const> = function(match,kicker,heading,running)
+	kicker.target,kicker.facing=heading,heading
+	if running and stands.boot_lock then kicker:emit('crowd_boot_lock') end
+	if match.owner==kicker then
+		match.highlight=weight.shot
+		match.ball.z=match.ball.z&65535
+		launch(match,kicker,heading,63,0x220000)
+	end
+	kicker.state_machines:dispatch(running and 'running_follow' or 'shot_follow')
 end
 
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity

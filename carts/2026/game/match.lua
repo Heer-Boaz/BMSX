@@ -268,12 +268,17 @@ function fixture.advance(match,keys)
 		local footballer<const> = match.players[i]
 		if footballer.sent_off then goto next_slot end
 		local busy
-		local taking<const> = footballer.assignment
+		local taking = footballer.assignment
 		if footballer==receiver then busy=true
-		elseif taking then
-			-- A taker stays assigned while waiting for the referee's call.
-			if footballer.restart_director.active_frame_work then footballer.restart_director:update() end
-		else busy=footballer:update(match,field_clock_tick) end
+		else
+			if taking and footballer.restart_director.active_frame_work then
+				footballer.restart_director:update()
+				if footballer.sent_off then goto next_slot end
+				-- 17A30 / 247A6 jump straight into the ordinary field turn.
+				taking=footballer.assignment
+			end
+			if not taking then busy=footballer:update(match,field_clock_tick) end
+		end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
 		camera.publish_actor(match,footballer)

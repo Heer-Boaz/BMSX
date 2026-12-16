@@ -63,7 +63,10 @@ end
 
 local clips<const> = {
 	trap = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(8) }, -- C2D4
-	running = timeline.build_frame_sequence(running),
+	running = {
+		phase = 'physical', clock_source = clock.manual,
+		frames = timeline.build_frame_sequence(running), apply = apply.run,
+	},
 	pass = strip(kit.pass, timing.pass, 8),
 	shot = strip(kit.straight_kick, timing.straight_kick, 8),
 	lost_boot = strip(kit.lost_boot, timing.restart_kick, 8, apply.restart),

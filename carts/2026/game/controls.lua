@@ -139,8 +139,9 @@ local switch_player<const> = function(match, controller, stick)
 	else
 		local rank<const> = controller.rank
 		candidate = match.ranks[side][rank]
-		-- D532/D5FA: do not hand the stick to a runner committed to receiving.
-		if not candidate or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+		-- D516/D5DE: a field task is negative even when the candidate
+		-- is the current taker. Continue down the ranks during recovery.
+		if not candidate or candidate.assignment or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1
 			return
 		end

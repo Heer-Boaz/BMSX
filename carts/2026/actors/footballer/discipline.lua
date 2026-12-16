@@ -9,10 +9,7 @@ local release<const> = function(player)
 	player.place, player.target = 0, player.facing
 	player.state_machines:dispatch('leave_position')
 	if not player.assignment.red or player~=player.assignment.offender then
-		local match<const> = player.scene.members.match
 		formation.settle(player)
-		formation.regroup(match,player)
-		player:publish_pose()
 	end
 end
 

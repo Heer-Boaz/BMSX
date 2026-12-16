@@ -206,7 +206,7 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 	flank_free_kick=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
-		local defence_x,booking_pan
+		local defence_x,booking_pan,shot_x,shot_y
 		for tick=0x94e,3617 do
 			local keys=0
 			if tick>=2606 and tick<2646 then keys=10
@@ -229,6 +229,12 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 				assert(m.ball.x//65536==-1266 and m.ball.y//65536==3292 and m.ball.speed==0)
 			elseif tick==3484 then
 				assert(not m.set_piece and m.ball.speed==44 and m.ball.heading==128)
+			elseif tick==3504 then assert(m.cup.pads[0].actor==m.players[9])
+			elseif tick==3505 then assert(m.cup.pads[0].actor==m.players[7])
+			elseif tick==3545 then assert(m.players[1].x< -1139,'free kick taker did not rejoin the attack')
+			elseif tick==3585 then shot_x,shot_y=m.players[2].x,m.players[2].y
+			elseif tick==3609 then
+				assert(m.players[2].x<shot_x-500 and m.players[2].y>shot_y+200,'shooter stopped at contact')
 			elseif tick==3616 then assert(m.score.goals[0]==0) end
 		end
 		assert(m.score.goals[0]==1 and m.score.goals[1]==0 and not m.score.own_goal)

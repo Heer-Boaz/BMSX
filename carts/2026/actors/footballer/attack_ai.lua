@@ -1,3 +1,4 @@
+local kick<const> = require('game/kick')
 local keeper_tags<const> = require('actors/goalkeeper/states').tags
 local finishing<const> = require('content/finishing')
 local pitch<const> = require('rules/pitch')
@@ -37,12 +38,8 @@ local shot<const> = function(match, striker, tick, heading, first_touch_bonus)
 		aerial.begin(match, striker, tick, incoming, (history == 0 or history == 3) and (match.ball.z >> 16) >= 24)
 	elseif ((turn & 0xff00) | ((turn + 32) & 255)) > 64 then
 		striker.state_machines:dispatch('turn_to_shoot')
-	elseif striker.held_ticks < 16 then
-		striker.facing = heading
-		striker.state_machines:dispatch('shoot_now')
 	else
-		striker.facing = heading
-		striker.state_machines:dispatch('running_shot')
+		kick.shoot(match,striker,heading,striker.held_ticks>=16)
 	end
 end
 
@@ -59,8 +56,7 @@ local pass<const> = function(match, striker, tick, heading, reach, redirect)
 		elseif turn > 64 then
 			striker.state_machines:dispatch('turn_to_shoot')
 		else
-			striker.facing = heading
-			striker.state_machines:dispatch('shoot_now')
+			kick.shoot(match,striker,heading,false)
 		end
 	elseif reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
 		striker.state_machines:dispatch('backheel')

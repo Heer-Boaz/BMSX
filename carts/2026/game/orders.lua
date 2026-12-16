@@ -150,8 +150,7 @@ local activate<const> = function(match,player,tick,stick)
 	elseif player.has_ball and pad.special_pressed then
 		if choice==menu.banana then
 			pad.curving=true
-			kick.shoot(match,player,tick)
-			player.state_machines:dispatch('shot_follow')
+			kick.shoot(match,player,kick.aim(player,tick),false)
 		else
 			kick.pass(match,player,player.x,player.y,35,0x1500)
 			player.state_machines:dispatch('pass_follow')

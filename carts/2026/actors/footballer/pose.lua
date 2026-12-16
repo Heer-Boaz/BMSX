@@ -7,6 +7,13 @@ local ground<const> = function(self, pose, stride)
 	self.action, self.pose_stride = pose, stride
 end
 
+-- A606 / CDD8: follow the adjusted shot heading for the whole strip.
+local run<const> = function(self, pose)
+	local dx<const>, dy<const> = geo.vector(self.target, self.dribble + self.boost)
+	self.x, self.y = self.x + dx // 65536, self.y + dy // 65536
+	self.kick_graphic = pose + (((self.facing + 16) & 255) >> 5)
+end
+
 local restart<const> = function(self, pose, stride)
 	self.action, self.pose_stride = pose, stride
 	self:publish_pose()
@@ -50,6 +57,6 @@ local clear_pose<const> = function(self)
 end
 
 return {
-	ground = ground, restart = restart, heel = heel,
+	ground = ground, run = run, restart = restart, heel = heel,
 	scissors = scissors, flight = flight, clear = clear_pose,
 }

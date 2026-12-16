@@ -1,16 +1,13 @@
-local weight<const> = require('rules/highlights')
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local challenge<const> = require('actors/footballer/challenges')
 local scan<const> = require('game/relations').scan
-local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local sound<const> = require('game/sound')
 local stands<const> = require('game/stands')
 local cues<const> = require('audio/field_cues')
 local ball_flags<const> = require('rules/ball_flags')
-local clips<const> = require('content/kick_poses')
 
 -- The CPU gets a turn only after the current physical move releases
 -- the player. A pivot or backheel can therefore finish on the very
@@ -33,21 +30,6 @@ local deliver<const> = function(self)
 	end
 end
 
-local strike<const> = function(self)
-	local match<const> = self.scene.members.match
-	if match.owner == self then
-		match.ball.z = match.ball.z & 65535
-		kick.launch(match, self, self.target, 63, 0x220000)
-		match.highlight=weight.shot
-	end
-end
-
-local run<const> = function(self, pose)
-	local dx<const>, dy<const> = geo.vector(self.target, self.dribble)
-	self.x, self.y = self.x + dx // 65536, self.y + dy // 65536
-	self.kick_graphic = pose + (((self.facing + 16) & 255) >> 5)
-end
-
 local register<const> = function()
 	library.register('attack', {
 		initial = 'ready',
@@ -58,9 +40,7 @@ local register<const> = function()
 					aim_pass = '/aim',
 					turn_to_pass = '/pass_pivot',
 					turn_to_shoot = '/shot_pivot',
-					shoot_now = '/shot',
 					backheel = '/backheel',
-					running_shot = '/running_shot',
 				},
 			},
 			aim = {
@@ -89,8 +69,7 @@ local register<const> = function()
 			},
 			shot = {
 				entering_state = function(self)
-					strike(self)
-					self.state_machines:dispatch('shot_follow')
+					kick.shoot(self.scene.members.match,self,self.target,false)
 					return '/ready'
 				end,
 			},
@@ -113,17 +92,6 @@ local register<const> = function()
 					self.state_machines:dispatch('heel_follow')
 					return '/ready'
 				end,
-			},
-			running_shot = {
-				entering_state = strike,
-				timelines = {
-					attack_pose = {
-						def = { phase = 'physical', clock_source = clock.manual, frames = clips.running, apply = run },
-						on_finished = '/ready',
-					},
-				},
-				update = function(self) self.timelines:advance('attack_pose') end,
-				exiting_state = function(self) self.kick_graphic = 0 end,
 			},
 		},
 	})

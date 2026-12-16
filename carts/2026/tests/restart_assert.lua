@@ -7,7 +7,7 @@ return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
 		start(t,true)
 		-- Carry into the box rather than relying on an early long shot.
-		local finish<const> = {cut_in=0,shoot_from=0x1200,target_y=3000}
+		local finish<const> = {cut_in=0,shoot_from=5300,target_y=3000}
 		t:wait_until('live kickoff',function() return tournament.current:has_tag('live_play') end,600)
 		local keys=0
 		while tournament.current.score.goals[0]==0 do

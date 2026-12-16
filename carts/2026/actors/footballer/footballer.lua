@@ -44,7 +44,7 @@ function footballer_actor.register()
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
-			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0,
+			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0, carry_steps=0,
 			new_turn=true, last_receiver=-1, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
 			layer2=0, layer3=0, moving=false, action=0, approach=false,
@@ -137,12 +137,14 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
 		if keys&16~=0 and stick~=15 then
-			kick.shoot(match,footballer,field_clock)
-			footballer.state_machines:dispatch('shot_follow')
+			-- A1DE: count dribble steps (+64), not time in possession (+44).
+			kick.shoot(match,footballer,kick.aim(footballer,field_clock),footballer.carry_steps>=15)
 		elseif keys&32~=0 then
 			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500)
 			footballer.state_machines:dispatch('pass_follow')
-		elseif moving then challenge.carry(match,footballer,x,y,previous_facing)
+		elseif moving then
+			footballer.carry_steps=footballer.carry_steps+1
+			challenge.carry(match,footballer,x,y,previous_facing)
 		else relations.scan(match,footballer,x,y);footballer.x,footballer.y=x,y;ball.radius,ball.inner=0xe0,0x58 end
 	else
 		relations.scan(match,footballer,x,y)
@@ -172,7 +174,7 @@ function footballer_actor:update(match,field_clock)
 	-- BCB0 runs on waking from a normal step or stance, not while
 	-- waiting for kickoff, during stoppages or inside a move.
 	if field_clock&31==0 and self.stride==0 and not self.duel.active_frame_work
-		and not self.footwork.active_frame_work and self.attack.current_id~='running_shot' then
+		and not self.footwork.active_frame_work then
 		self:spend_stamina(1)
 	end
 	self.idle=0;self.stride=0;self.overlay=0;self.moving=false

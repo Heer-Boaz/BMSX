@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| D516, D5DE, 17A30, 247A6, A1DE, A606 | Geen wissel naar een bezette hervatter; na vrijgave meteen het veld in; doorschieten uit de loop na 15 dribbelstappen | flank-shot VS–Frankrijk (World, MAME) ticks 2624–3617: 994/994 gelijk voor scroll X/Y, brandpunt, hoek, scheidsrechter X/Y en richting, bal X/Y en RNG. Geen vergelijking van alle spelers. |
 | 1914A–19444 | Veldherstel na strafschop: na misser uitworp door keeper, na doelpunt opstelling, signaal en aftrap | discipline: raak, mis en verstreken tijd; penalties: serie. Geen tickvergelijking. |
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
 | 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
@@ -56,7 +57,7 @@
 | P1 | 1B14A–1B178 | Na rode kaart | Tweede oproep 17554 vóór de vertrekpauze ontbreekt; alleen geel activeert regroup_defence | restart_sequence.lua · departure/disperse |
 | 🟢 | 9D9E → 9E9E / BC4A | Na duel of vrijgave kaart | Flank-shot World: speler 1 draait op 2783 naar 248 en op 2786 naar 224; speler 12 op 2998 naar 72 en op 3009 naar 144. Beide gelijk in de cart. | formation · hit_reactions · discipline |
 | 🟢 | 1AF28 / 17EAA / 17EEA / 20948 / 20A3C | Kaart en vrije trap | Volg de overtreder met gewone pan. Eerst terug naar de speellens; pas na de aanloop vergrendelen op de nemer. Flank-shot 2624–3617: scroll X/Y, brandpuntsafstand, hoek, arbiter X/Y en richting en bal X/Y gelijk op 994/994 ticks. | restart_sequence · field_restart · free_kick |
-| 🟢 | 23334 | Bank, flank-shot | Door de gewijzigde camera op 3059 weer gelijk aan World. De RNG komt overeen van tick 2624 t/m 3503; vanaf 3504 verschil na hervatting. | touchline.lua |
+| 🟢 | 23334 | Bank, flank-shot | Door de gewijzigde camera op 3059 weer gelijk aan World. De RNG komt overeen van tick 2624 t/m 3617, ook na hervatting. | touchline.lua |
 | P2 | 86AA–86FA / 870E | Titel zonder munt | Alleen RNG-verbruik, andere selectie en geen demonstratiewedstrijd | cabinet.lua · cup.lua |
 | P2 | 3077A / 309B2 / 309EA / 30A04 | Tweede AI, 1B11 ≠ 0 in attract | Omzeilt korte dribbel en selecteert AEA6 bij bepaalde schoten; niet als betaalde spelregel invoeren | cabinet.lua · attack_ai.lua |
 
