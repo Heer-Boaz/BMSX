@@ -36,8 +36,8 @@ auto blua32StartupSourcePath(
 	u32 startupFunctionAddress
 ) -> std::optional<std::string_view> {
 	if (image == nullptr || !image->symbols) return std::nullopt;
-	const auto& fn = image->layout.functions[blua32FunctionIndexAtAddress(image->layout, startupFunctionAddress)];
-	return blua32SourceRangeAtPc(*image->symbols, image->layout.header.textAddress, fn.codeAddress)->path;
+	const auto& fn = image->layout.functions[static_cast<size_t>(blua32FunctionIndexAtAddress(image->layout, startupFunctionAddress))];
+	return blua32SourceRangeAtPc(*image->symbols, image->layout.header.textAddress, fn.address)->path;
 }
 
 } // namespace bmsx

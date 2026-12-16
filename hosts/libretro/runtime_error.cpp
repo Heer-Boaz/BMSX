@@ -116,44 +116,47 @@ void reportLibretroRuntimeError(
 		return blua32DiagnosticPosition(domain == SYSTEM_EXECUTION_DOMAIN_ID ? systemRom
 			: RomImage{cartridgePackage->bytes, cartridgePackage->header}, pc);
 	};
-	const InstructionDebugInfo instruction = describeBlua32InstructionAtPc(
-		image,
-		nullptr,
-		cpu.lastPc
-	);
-	int instructionFrameIndex = -1;
-	for (int frameIndex = topFrameIndex; frameIndex >= 0; --frameIndex) {
-		if (cpu.readFrameExecutionDomain(frameIndex) != executionDomainId) {
-			continue;
+	// The image function at this address whose bytecode holds the faulting
+	// pc, or nullptr; a function compiled at run time lives in the heap.
+	const auto functionAtLastPc = [&](const Blua32ImageLayout& layout, u32 functionAddress) -> const Blua32FunctionRecord* {
+		const i32 functionIndex = blua32FunctionIndexAtAddress(layout, functionAddress);
+		if (functionIndex < 0) return nullptr;
+		const Blua32FunctionRecord& function = layout.functions[static_cast<size_t>(functionIndex)];
+		return cpu.lastPc - function.address < function.codeByteCount ? &function : nullptr;
+	};
+	if (cpu.lastPc - image.header.textAddress < image.header.textByteCount) {
+		const InstructionDebugInfo instruction = describeBlua32InstructionAtPc(
+			image,
+			nullptr,
+			cpu.lastPc
+		);
+		int instructionFrameIndex = -1;
+		for (int frameIndex = topFrameIndex; frameIndex >= 0; --frameIndex) {
+			if (functionAtLastPc(image, cpu.readFrameFunctionAddress(frameIndex))) {
+				instructionFrameIndex = frameIndex;
+				break;
+			}
 		}
-		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
-		const u32 functionIndex = blua32FunctionIndexAtAddress(image, functionAddress);
-		const Blua32FunctionRecord& function = image.functions[functionIndex];
-		if (cpu.lastPc >= function.codeAddress
-			&& cpu.lastPc < function.codeAddress + function.codeByteCount) {
-			instructionFrameIndex = frameIndex;
-			break;
+		const int registerCount = instructionFrameIndex >= 0
+			? cpu.getFrameRegisterCount(instructionFrameIndex)
+			: 0;
+		std::ostringstream summary;
+		summary << "debug: pc=" << instruction.pcText << " op=" << instruction.opName;
+		for (const InstructionOperandDebugInfo& operand : instruction.operands) {
+			summary << ' ' << operand.field << '=' << operand.text;
+			if (operand.registerIndex && *operand.registerIndex < registerCount) {
+				summary << '(' << valueToString(
+					cpu.readFrameRegister(instructionFrameIndex, *operand.registerIndex),
+					cpu.stringPool()
+				) << ')';
+			}
 		}
+		const std::string summaryText = summary.str();
+		logging.log(RETRO_LOG_ERROR, "%s", summaryText.c_str());
+		const std::string instructionText =
+			"debug: instr=" + instruction.pcText + ": " + instruction.instructionText;
+		logging.log(RETRO_LOG_ERROR, "%s", instructionText.c_str());
 	}
-	const int registerCount = instructionFrameIndex >= 0
-		? cpu.getFrameRegisterCount(instructionFrameIndex)
-		: 0;
-	std::ostringstream summary;
-	summary << "debug: pc=" << instruction.pcText << " op=" << instruction.opName;
-	for (const InstructionOperandDebugInfo& operand : instruction.operands) {
-		summary << ' ' << operand.label << '=' << operand.text;
-		if (operand.registerIndex && *operand.registerIndex < registerCount) {
-			summary << '(' << valueToString(
-				cpu.readFrameRegister(instructionFrameIndex, *operand.registerIndex),
-				cpu.stringPool()
-			) << ')';
-		}
-	}
-	const std::string summaryText = summary.str();
-	logging.log(RETRO_LOG_ERROR, "%s", summaryText.c_str());
-	const std::string instructionText =
-		"debug: instr=" + instruction.pcText + ": " + instruction.instructionText;
-	logging.log(RETRO_LOG_ERROR, "%s", instructionText.c_str());
 	const auto range = position(executionDomainId, cpu.lastPc);
 	if (range) {
 		logging.log(RETRO_LOG_ERROR, "debug: source=%.*s:%u:%u", static_cast<int>(range->path.size()),
@@ -175,18 +178,10 @@ void reportLibretroRuntimeError(
 
 	for (int frameIndex = 0; frameIndex < frameDepth; ++frameIndex) {
 		const int frameDomainId = cpu.readFrameExecutionDomain(frameIndex);
-		const Blua32ToolingImage& frameToolingImage =
-			*blua32ToolingImageForDomain(toolingMedia, frameDomainId);
-		const Blua32ImageLayout& frameImage = frameToolingImage.layout;
 		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
-		const u32 functionIndex =
-			blua32FunctionIndexAtAddress(frameImage, functionAddress);
-		const Blua32FunctionRecord& function = frameImage.functions[functionIndex];
 		const u32 pc = frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
 			? cpu.readFrameCallSitePc(frameIndex + 1)
-			: executionDomainId == frameDomainId
-				&& cpu.lastPc >= function.codeAddress
-				&& cpu.lastPc < function.codeAddress + function.codeByteCount
+			: functionAtLastPc(blua32ToolingImageForDomain(toolingMedia, frameDomainId)->layout, functionAddress)
 				? cpu.lastPc
 				: cpu.readFramePc(frameIndex);
 		std::ostringstream frame;

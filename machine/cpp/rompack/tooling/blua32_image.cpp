@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <bit>
-#include <numeric>
 #include <utility>
 
 namespace bmsx {
@@ -26,6 +25,18 @@ auto imageOffset(u32 address, u64 byteCount, u32 imageAddress, u32 imageByteCoun
 }
 
 } // namespace
+
+auto blua32FunctionIndexAtAddress(const Blua32ImageLayout& image, u32 functionAddress) -> i32 {
+	const auto& functions = image.functions;
+	i32 low = 0, high = static_cast<i32>(functions.size()) - 1;
+	while (low <= high) {
+		const i32 mid = (low + high) >> 1;
+		const u32 address = functions[static_cast<size_t>(mid)].address;
+		if (address == functionAddress) return mid;
+		if (address < functionAddress) low = mid + 1; else high = mid - 1;
+	}
+	return -1;
+}
 
 auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader {
 	Blua32BootHeader header;
@@ -74,14 +85,6 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	Blua32ImageHeader& header = image.header;
 	header.imageByteCount = readLE32(bytes.data() + BLUA32_IMAGE_BYTE_COUNT_OFFSET);
 	header.flags = readLE32(bytes.data() + BLUA32_IMAGE_FLAGS_OFFSET);
-	header.functionTableAddress = readLE32(
-		bytes.data() + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET
-	);
-	header.functionCount = readLE32(bytes.data() + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
-	header.constantTableAddress = readLE32(
-		bytes.data() + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET
-	);
-	header.constantCount = readLE32(bytes.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
 	header.globalNameTableAddress = readLE32(
 		bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET
 	);
@@ -118,20 +121,12 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	if (header.imageByteCount != bytes.size()) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image byte count does not match its ROM record.");
 	}
-	if ((header.functionTableAddress & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u) {
-		throw BMSX_RUNTIME_ERROR("BLua32 function table is not aligned.");
+	if ((header.textAddress & (BLUA32_PROTO_ALIGNMENT - 1u)) != 0u || (header.textByteCount & (BLUA32_PROTO_ALIGNMENT - 1u)) != 0u) {
+		throw BMSX_RUNTIME_ERROR("BLua32 text is not aligned.");
 	}
-	if ((header.textAddress & 3u) != 0u || (header.textByteCount & 3u) != 0u) {
-		throw BMSX_RUNTIME_ERROR("BLua32 text is not word aligned.");
+	if ((header.tableTemplateAddress & (BLUA32_TABLE_TEMPLATE_ALIGNMENT - 1u)) != 0u) {
+		throw BMSX_RUNTIME_ERROR("BLua32 template table is not aligned.");
 	}
-
-	const u32 functionTableOffset = imageOffset(
-		header.functionTableAddress,
-		static_cast<u64>(header.functionCount) * BLUA32_FUNCTION_RECORD_SIZE,
-		imageAddress,
-		header.imageByteCount
-	);
-	imageOffset(header.constantTableAddress, static_cast<u64>(header.constantCount) * BLUA32_CONSTANT_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.globalNameTableAddress, static_cast<u64>(header.globalNameCount) * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.systemGlobalNameTableAddress, static_cast<u64>(header.systemGlobalNameCount) * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
 	if ((header.stringBucketAddress & 3u) != 0u || !std::has_single_bit(header.stringBucketCount)) {
@@ -144,63 +139,6 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	image.rodataBytes = bytes.subspan(rodataOffset, header.rodataByteCount);
 	image.dataLoadBytes = bytes.subspan(dataLoadOffset, header.dataByteCount);
 	image.textBytes = bytes.subspan(textOffset, header.textByteCount);
-
-	image.functions.reserve(header.functionCount);
-	for (u32 index = 0; index < header.functionCount; ++index) {
-		const u8* record = bytes.data() + functionTableOffset + header.functionCount * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
-		Blua32FunctionRecord function;
-		function.address = header.functionTableAddress + index * BLUA32_LFUNC_SIZE;
-		function.codeAddress = readLE32(bytes.data() + functionTableOffset + index * BLUA32_LFUNC_SIZE);
-		function.codeByteCount = readLE32(
-			record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET
-		);
-		function.numParams = record[BLUA32_FUNCTION_NUM_PARAMS_OFFSET];
-		function.maxStack = record[BLUA32_FUNCTION_MAX_STACK_OFFSET];
-		function.constantBase = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
-		function.constantCount = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
-		if (function.constantBase > header.constantCount
-			|| function.constantCount > header.constantCount - function.constantBase) {
-			throw BMSX_RUNTIME_ERROR("BLua32 function constant range is invalid.");
-		}
-		const u32 flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
-		function.isVararg = (flags & BLUA32_FUNCTION_VARARG) != 0u;
-		function.programEntry = (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) != 0u;
-		const u32 upvalueTableAddress = readLE32(
-			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET
-		);
-		const u32 upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-		if ((function.codeAddress & 3u) != 0u
-			|| (function.codeByteCount & 3u) != 0u
-			|| function.codeAddress < header.textAddress
-			|| static_cast<u64>(function.codeAddress) + function.codeByteCount
-				> static_cast<u64>(header.textAddress) + header.textByteCount) {
-			throw BMSX_RUNTIME_ERROR("BLua32 function text range is invalid.");
-		}
-		const u32 upvalueTableOffset = imageOffset(
-			upvalueTableAddress,
-			static_cast<u64>(upvalueCount) * BLUA32_UPVALUE_RECORD_SIZE,
-			imageAddress,
-			header.imageByteCount
-		);
-		function.upvalues.reserve(upvalueCount);
-		for (u32 upvalueIndex = 0; upvalueIndex < upvalueCount; ++upvalueIndex) {
-			const u32 word = readLE32(bytes.data() + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE);
-			function.upvalues.push_back(Blua32UpvalueRecord{
-				(word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u,
-				word & BLUA32_UPVALUE_INDEX_MASK,
-				(word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u,
-			});
-		}
-		image.functions.push_back(std::move(function));
-	}
-
-	image.functionsByCodeAddress.resize(header.functionCount);
-	std::iota(image.functionsByCodeAddress.begin(), image.functionsByCodeAddress.end(), 0u);
-	std::sort(image.functionsByCodeAddress.begin(), image.functionsByCodeAddress.end(),
-		[&](u32 left, u32 right) {
-			const auto a = image.functions[left].codeAddress, b = image.functions[right].codeAddress;
-			return a < b || (a == b && left < right);
-		});
 
 	const u32 bucketOffset = header.stringBucketAddress - imageAddress;
 	for (u32 bucket = 0; bucket < header.stringBucketCount; ++bucket) {
@@ -228,8 +166,8 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	};
 
 	const auto decodeConstant = [&](const u8* value) -> Blua32EncodedConstant {
-		const u32 payload = readLE32(value + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-		switch (readLE32(value + BLUA32_CONSTANT_TAG_OFFSET)) {
+		const u32 payload = readLE32(value);
+		switch (readLE32(value + 4u)) {
 			case static_cast<u32>(ValueTag::Nil): return std::monostate{};
 			case static_cast<u32>(ValueTag::False): return false;
 			case static_cast<u32>(ValueTag::True): return true;
@@ -243,10 +181,36 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 		throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
 	};
 
-	const u32 constantTableOffset = header.constantTableAddress - imageAddress;
-	image.constants.reserve(header.constantCount);
-	for (u32 index = 0; index < header.constantCount; ++index) {
-		image.constants.push_back(decodeConstant(bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE));
+	for (u32 offset = textOffset; offset < textOffset + header.textByteCount;) {
+		const u8* proto = bytes.data() + offset;
+		const u32 sizekgc = readLE32(proto + BLUA32_PROTO_SIZEKGC_OFFSET);
+		const u32 sizekn = readLE32(proto + BLUA32_PROTO_SIZEKN_OFFSET);
+		const u32 sizeuv = proto[BLUA32_PROTO_SIZEUV_OFFSET];
+		const u32 flags = proto[BLUA32_PROTO_FLAGS_OFFSET];
+		const u8* k = bytes.data() + (readLE32(proto + BLUA32_PROTO_K_OFFSET) - imageAddress);
+		const u8* uv = bytes.data() + (readLE32(proto + BLUA32_PROTO_UV_OFFSET) - imageAddress);
+		Blua32FunctionRecord function;
+		function.address = imageAddress + offset + BLUA32_PROTO_SIZE;
+		function.codeByteCount = 4u * readLE32(proto + BLUA32_PROTO_SIZEBC_OFFSET);
+		function.numParams = proto[BLUA32_PROTO_NUMPARAMS_OFFSET];
+		function.maxStack = proto[BLUA32_PROTO_FRAMESIZE_OFFSET];
+		function.isVararg = (flags & BLUA32_PROTO_VARARG) != 0u;
+		function.programEntry = (flags & BLUA32_PROTO_PROGRAM_ENTRY) != 0u;
+		function.kgc.resize(sizekgc);
+		for (u32 index = 0; index < sizekgc; ++index) function.kgc[index] = readLE32(k - BLUA32_KGC_SIZE * (index + 1u));
+		function.kn.reserve(sizekn);
+		for (u32 index = 0; index < sizekn; ++index) function.kn.push_back(decodeConstant(k + BLUA32_KN_SIZE * index));
+		function.upvalues.reserve(sizeuv);
+		for (u32 index = 0; index < sizeuv; ++index) {
+			const u32 word = readLE16(uv + BLUA32_UV_SIZE * index);
+			function.upvalues.push_back(Blua32UpvalueRecord{
+				(word & BLUA32_UV_LOCAL) != 0u,
+				word & BLUA32_UV_INDEX_MASK,
+				(word & BLUA32_UV_IMMUTABLE) != 0u,
+			});
+		}
+		image.functions.push_back(std::move(function));
+		offset += readLE32(proto + BLUA32_PROTO_SIZEPT_OFFSET);
 	}
 
 	image.tableTemplates.resize(header.tableTemplateCount);
@@ -257,6 +221,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 		const u32 hashSize = readLE32(record + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
 		const u64 byteCount = blua32TableTemplateBytes(arraySize, hashSize);
 		imageOffset(templateAddress, byteCount, imageAddress, header.imageByteCount);
+		tableTemplate.address = templateAddress;
 		tableTemplate.hashSize = hashSize;
 		const u8* value = record + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 		for (u32 slot = 0; slot < arraySize; ++slot, value += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) tableTemplate.array.push_back(decodeConstant(value));

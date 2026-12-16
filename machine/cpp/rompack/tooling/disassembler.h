@@ -2,7 +2,7 @@
 
 #include "rompack/tooling/blua32_image.h"
 #include "rompack/tooling/blua32_symbols.h"
-#include "spec/blua32/opcode.h"
+#include "spec/blua32/bytecode.h"
 
 #include <optional>
 #include <string>
@@ -11,7 +11,9 @@
 namespace bmsx {
 
 struct InstructionOperandDebugInfo {
-	std::string label;
+	// 'a', 'b', 'c' or 'd'.
+	char field;
+	BcMode mode;
 	std::string text;
 	std::optional<int> registerIndex;
 };
@@ -19,13 +21,15 @@ struct InstructionOperandDebugInfo {
 struct InstructionDebugInfo {
 	u32 pc = 0;
 	std::string pcText;
-	OpCode op = OpCode::MOV;
+	Bc bc = Bc::MOV;
 	std::string opName;
 	std::string instructionText;
 	std::vector<InstructionOperandDebugInfo> operands;
 	Blua32SourceRange sourceRange;
 };
 
+// The image function whose bytecode holds pc: functions are in address order.
+auto blua32FunctionIndexAtPc(const Blua32ImageLayout& image, u32 pc) -> u32;
 auto describeBlua32InstructionAtPc(
 	const Blua32ImageLayout& image,
 	const Blua32SymbolsImage* symbols,
