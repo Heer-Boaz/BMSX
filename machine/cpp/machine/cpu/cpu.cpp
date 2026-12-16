@@ -1013,8 +1013,7 @@ void CPU::unwindToBase(u32 base) {
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 			const Value function = survivor.function();
 			thread.setPc(frameResumePc(*slot, function));
-			size_t extent = functionValueRegisterCapacity(function);
-			if (detached) extent = std::max(extent, static_cast<size_t>(survivor.end - survivor.base));
+			const size_t extent = detached ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
 			thread.bindHandover(static_cast<i32>(survivor.base), extent);
 		}
 		thread.discardFrames(static_cast<u32>(count));
@@ -1080,7 +1079,8 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 // lj_obj.h): open values above that were consumed by the CALL. A detached
 // activation interrupted its caller at any instruction, possibly between an
 // open producer and its consumer, so it was placed above the caller's whole
-// extent and hands exactly that back.
+// extent and hands exactly that back. Before FUNCF/FUNCV this is just NARGS,
+// which can be smaller than framesize.
 CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	Thread& thread = *frame.thread;
 	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
@@ -1094,8 +1094,7 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
 	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
 	thread.setPc(frameResumePc(link, function));
-	size_t extent = functionValueRegisterCapacity(function);
-	if (detached) extent = std::max(extent, static_cast<size_t>(linkIndex - static_cast<i32>(FRAME_DETACHED_SLOTS) - base));
+	const size_t extent = detached ? static_cast<size_t>(linkIndex - base) - FRAME_DETACHED_SLOTS : functionValueRegisterCapacity(function);
 	return &thread.bindHandover(base, extent);
 }
 

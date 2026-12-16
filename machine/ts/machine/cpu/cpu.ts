@@ -523,7 +523,8 @@ export class CPU {
 	 * caller resumes with base + framesize (curr_topL, lj_obj.h): open values above that were
 	 * consumed by the CALL. A detached activation interrupted its caller at any instruction,
 	 * possibly between an open producer and its consumer, so it was placed above the caller's
-	 * whole extent and hands exactly that back (C++ CPU::publishCaller). */
+	 * whole extent and hands exactly that back. Before FUNCF/FUNCV this is just NARGS,
+	 * which can be smaller than framesize (C++ CPU::publishCaller). */
 	/** @internal */ public publishCaller(frame: CallFrame): CallFrame | null {
 		const thread = frame.thread;
 		// The caller's base, as FrameCursor.toCaller reads it (LuaJIT frame_prevl and frame_prevd,
@@ -535,8 +536,7 @@ export class CPU {
 		if (base === 0) { thread.releaseHandover(); return null; }
 		const word = slots.getPayload(base - 1), tag = frameFunctionTag(word);
 		thread.pc = this.frameResumePc(link, tag, word);
-		let extent = this.functionValueRegisterCapacity(tag, word);
-		if (detached) extent = Math.max(extent, linkIndex - FRAME_DETACHED_SLOTS - base);
+		const extent = detached ? linkIndex - FRAME_DETACHED_SLOTS - base : this.functionValueRegisterCapacity(tag, word);
 		return thread.bindHandover(base, extent);
 	}
 	/** Leave the running frame without results. */
@@ -866,8 +866,8 @@ export class CPU {
 			else {
 				const tag = survivor.functionTag, word = survivor.functionWord;
 				thread.pc = this.frameResumePc(link, tag, word);
-				let extent = this.functionValueRegisterCapacity(tag, word);
-				if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) extent = Math.max(extent, survivor.end - survivor.base);
+				const extent = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED
+					? survivor.end - survivor.base : this.functionValueRegisterCapacity(tag, word);
 				thread.bindHandover(survivor.base, extent);
 			}
 			thread.discardFrames(count);

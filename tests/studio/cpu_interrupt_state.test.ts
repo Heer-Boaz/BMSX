@@ -18,7 +18,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import {
-	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat,
+	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat, valueNil,
 } from '../../machine/ts/machine/cpu/values/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
@@ -555,6 +555,42 @@ test('CPU closure calls that execute HALT without a scheduled interrupt park wit
 	assert.equal(cpu.getFrameDepth(), 2);
 	assert.deepEqual(out, []);
 });
+
+for (const isVararg of [false, true]) {
+	test(`IRQ between CALL and ${isVararg ? 'FUNCV' : 'FUNCF'} preserves omitted arguments`, () => {
+		const code = new Uint8Array(8 * INSTRUCTION_BYTES);
+		// Pass one argument. The slot beyond it still holds an unrelated integer.
+		writeAD(code, 0, Bc.FNEW, 0, 0);
+		writeAD(code, 1, Bc.KSHORT, 1, 42);
+		writeAD(code, 2, Bc.KSHORT, 2, 8);
+		writeABC(code, 3, Bc.CALL, 0, 3, 2);
+		writeAD(code, 4, Bc.HALT, 0, 0);
+		writeAD(code, 5, Bc.RET0, 0, 1);
+		writeAD(code, 6, Bc.RET, 0, 3);
+		writeAD(code, 7, Bc.RFE, 0, 0);
+		const images = linkRawTestBlua32Pair(CART_LAUNCHER_SYSTEM_IMAGE_SOURCE, {
+			text: code,
+			functions: [
+				{ firstWord: 0, wordCount: 6, maxStack: 3 },
+				{ firstWord: 6, wordCount: 1, numParams: 2, maxStack: 4, isVararg },
+				{ firstWord: 7, wordCount: 1 },
+			],
+			closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+			startupFunctionIndex: 0,
+			irqFunctionIndex: 2,
+			exceptionFunctionIndex: 2,
+		}, RAM_CODE_FIXTURE_BYTES);
+		const { cpu } = createTestBlua32PairCpu(images);
+		runToPc(cpu, bodyPc(images.cartImage, 0, 3));
+		cpu.run(1); // Issue the CALL outside the instrumented loop.
+		assert.equal(cpu.readFramePc(1), images.cartImage.functions[1].address);
+		cpu.requestNonMaskableInterrupt();
+		assert.equal(cpu.enterPendingInterrupt(), true);
+		runToPc(cpu, bodyPc(images.cartImage, 0, 4));
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(42));
+		assert.equal(cpu.readFrameRegister(0, 1), valueNil());
+	});
+}
 
 test('exception return depth names the outer continuation across a nested NMI', () => {
 	const { cpu, memory, irqController } = makeHaltCpu();
