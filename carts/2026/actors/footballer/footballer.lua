@@ -148,7 +148,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	footballer.moving=moving
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
-		footballer.held_ticks=footballer.held_ticks+1
+		footballer.held_ticks=(footballer.held_ticks+1)&65535
 		-- A1B4: both buttons redirect the very first touch, before a
 		-- normal shot or pass. The angle is measured before the stick turn.
 		if footballer.held_ticks==1 and stick~=15 and keys&48~=0 then
@@ -168,6 +168,9 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 			return challenge.stationary(match,footballer)
 		end
 	else
+		-- A2E0: an off-ball turn rules out a first-touch volley.
+		-- Only a moving pickup posts C1E2 to clear the possession word.
+		footballer.held_ticks=footballer.held_ticks|0x8000
 		relations.scan(match,footballer,x,y)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true
 		elseif keys&16~=0 and footballer.last_command&16~=0 then

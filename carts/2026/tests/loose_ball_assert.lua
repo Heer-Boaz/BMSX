@@ -38,6 +38,30 @@ local reception<const> = function(speed,buttons)
 	return m,runner
 end
 
+-- A40/A41: same runner, same shot input, only the incoming speed differs.
+local pickup_shot<const> = function(speed)
+	local m<const> = loose()
+	local pad<const>,runner<const> = m.cup.pads[1],m.players[12]
+	controls.attach(m,pad,1)
+	controls.steer(m,0,true)
+	runner:update(m,0xa40)
+	m.ball.x,m.ball.speed=runner.x<<16,speed
+	possession.resolve_contacts(m)
+	assert(runner.has_ball)
+	controls.steer(m,20<<pad.shift,true)
+	runner:update(m,0xa41)
+	if speed==0 then
+		assert(not runner.has_ball and m.ball.speed==63 and m.ball.z==0,'shoot a stationary pickup immediately')
+	else
+		for tick=0xa42,0xa46 do
+			assert(runner.has_ball,'wind up the volley before contact')
+			runner:update(m,tick)
+		end
+		assert(not runner.has_ball and m.ball.speed==63 and m.ball.z//65536==0xc0,'volley a moving pickup')
+	end
+	m.scene:dispose()
+end
+
 -- D53E/D606: the nearest runner is already controlled. On the line
 -- the search stops; one unit beyond it the next runner can take over.
 local sideline<const> = function(coop)
@@ -233,6 +257,8 @@ return {kind='unit',tests={
 		local _,runner<const> = reception(0,4)
 		assert(runner.has_ball and runner.x> -400,'no trap delay on a stationary ball')
 	end,
+	ground_shot = function() pickup_shot(0) end,
+	moving_volley = function() pickup_shot(12) end,
 	direct_pass = function()
 		local m<const>,runner<const> = reception(12,32)
 		assert(not runner.has_ball and m.ball.speed==32 and m.ball.kicks==1)
