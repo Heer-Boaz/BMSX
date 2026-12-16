@@ -80,7 +80,7 @@ end
 
 -- The defender starts between the eventual landing spot and his goal.
 -- Early on he cuts the lane; in round six he contests the ball itself.
-local receive_pass<const> = function(round)
+local receive_pass<const> = function(round,turnover)
 	local match<const> = field(cup.new(19,0,0),6,round,3,0)
 	match.flow:transition_to('/open_play')
 	local player<const>,ball<const> = match.players[12],match.ball
@@ -88,11 +88,26 @@ local receive_pass<const> = function(round)
 	match.ranks[1][1]=player
 	ball.x,ball.y,ball.flags=0x1000<<16,0xe80<<16,0x2000
 	ball.land_x,ball.land_y,ball.land_ticks=0,0xe80,60
-	for tick=0,22 do
+	for tick=0,turnover-1 do
 		match.tick=tick
 		player:update(match,match.field_clock+tick)
 	end
-	return player.x
+	-- 2FF44 / 2FFBC: a teammate redirects the ball. Even when this
+	-- defender is first to the loose ball he must finish recovering.
+	local x<const> = player.x
+	ball.flags,ball.land_ticks,ball.speed=1,0,26
+	player.bearing,player.distance=0,0x1000-x
+	for tick=turnover,turnover+12 do
+		match.tick=tick
+		player:update(match,match.field_clock+tick)
+		if tick<turnover+12 then
+			assert(player.x==x,'broke forward too soon after the pass changed sides')
+		else
+			assert(player.x>x,'did not pursue the loose ball after recovery')
+		end
+	end
+	match.scene:dispose()
+	return x
 end
 
 local opening_run<const> = function()
@@ -223,8 +238,8 @@ return { kind = 'unit', tests = {
 		end
 		assert(first.x<400 and cover.x> -600,'two defenders close from opposite sides')
 	end,
-	cut_passing_lane = function() assert(receive_pass(3)< -384) end,
-	contest_pass = function() assert(receive_pass(6)> -384) end,
+	cut_passing_lane = function() assert(receive_pass(3,19)< -384 and receive_pass(3,23)< -384) end,
+	contest_pass = function() assert(receive_pass(6,19)> -384 and receive_pass(6,23)> -384) end,
 	close_challenge = function() close_down(31) end,
 	close_grapple = function() close_down(0) end,
 	wait_turnover = function() track(3, false, false, 35, 35) end,

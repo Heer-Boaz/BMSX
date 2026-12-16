@@ -109,8 +109,7 @@ local defend<const> = function(match, player, tick)
 	if pass then
 		local direct<const> = first and match.round>=6
 		if not player.pursuing then return direct and '/watch_landing' or '/watch_lane' end
-		movement.intercept_landing(player,direct)
-		return
+		return direct and '/landing' or '/lane'
 	end
 	if not first or not held then return chase(player,held) end
 	if not player.pursuing then return '/watch' end

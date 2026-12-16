@@ -58,6 +58,12 @@ local intercept_landing<const> = function(self,direct)
 	end
 end
 
+-- 2FF44 / 2FFBC: after each step either reassess the defender's
+-- rank or finish the run before joining the new attack.
+local after_interception_step<const> = function(self)
+	return self.defending and '/shape' or '/recover'
+end
+
 local watch_pass<const> = function(direct)
 	return {
 		entering_state=function(self)
@@ -226,11 +232,11 @@ local register<const> = function()
 			},
 			lane = {
 				entering_state=function(self) intercept_landing(self,false) end,
-				update=function() return '/shape' end,
+				update=after_interception_step,
 			},
 			landing = {
 				entering_state=function(self) intercept_landing(self,true) end,
-				update=function() return '/shape' end,
+				update=after_interception_step,
 			},
 			watch_lane = watch_pass(false),
 			watch_landing = watch_pass(true),
@@ -311,4 +317,4 @@ local register<const> = function()
 	})
 end
 
-return { register = register, stand = stand, position = position, chase_loose = chase_loose, intercept_landing = intercept_landing }
+return { register = register, stand = stand, position = position, chase_loose = chase_loose }
