@@ -84,17 +84,6 @@ struct Thread {
 	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
 	// One past the highest slot an open capture refers to; 0 without one.
 	u32 openSlotTop() const { return ThreadRecord::openSlotTop(memory, address); }
-	// One load of the bound record: the common call has no open capture at all.
-	bool hasOpenCaptures() const { return read(ThreadField::OpenHead) != 0u; }
-	// A frame slot must not be an open capture: guest code could then store to
-	// it through the capture. The list is ordered from the highest slot down,
-	// so a call above every open capture decides on the head alone.
-	bool capturesFrameSlot(i32 argumentBase, i32 frameSlot) const {
-		if (openSlotTop() < static_cast<u32>(argumentBase)) [[likely]] return false;
-		return hasOpenCapture(static_cast<u32>(argumentBase) - 1u)
-			|| (frameSlot != argumentBase - 1 && hasOpenCapture(static_cast<u32>(frameSlot)));
-	}
-	bool hasOpenCapture(u32 slot) const;
 	i32 multres() const { return static_cast<i32>(read(ThreadField::Multres)); }
 	void setMultres(i32 top) { write(ThreadField::Multres, static_cast<u32>(top)); }
 	u32 pc() const { return read(ThreadField::Pc); }

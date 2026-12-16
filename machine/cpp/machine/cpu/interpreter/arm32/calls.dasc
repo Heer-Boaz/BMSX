@@ -90,7 +90,6 @@
 |// Keep the handler in its original slot until stack admission.
 |  tst PC, #FF_P                 // Nested protection needs a continuation.
 |  bne ->fff_unprotect
-|  check_open RC, 0, ->fff_fallback
 |  ldrd CARG12, [RC, #8]
 |  lua_target ->pcall_other
 |  add RC, RC, RA, lsl #3
@@ -232,7 +231,6 @@
 |  cmp RB, #frame_varg
 |  ubfxeq RB, CARG1, #3, #19
 |  subeq RC, RC, RB, lsl #3
-|  check_open RC, 0, ->done
 |  sub BUDGET, BUDGET, #cost_CALLT
 |// BC_CALLT replaces FRAME_FUNC only: retire a vararg slot.
 |  sub RB, BASE, #8
@@ -278,7 +276,6 @@
 |  mov RC, CARG3                   // The real frame slot.
 |  str CARG4, [sp]
 |  mov CARG4, CARG2
-|  check_open RC, 0, ->done
 |  ldr CARG1, [DISPATCH, #run_guest]
 |  bic CARG2, CARG4, #frame_mark
 |  add CARG2, CARG1, CARG2         // The caller's resume PC
@@ -341,7 +338,6 @@
 |  ldrd CARG12, [RC]
 |->check_call:
 |  lua_target ->non_lua
-|  check_open RC, 0, ->done
 |// vm_arm.dasc ins_call: the link is the PC after this word.
 |  uxtb RB, INS
 |   ldr CARG1, [DISPATCH, #run_guest]

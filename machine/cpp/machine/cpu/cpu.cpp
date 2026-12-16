@@ -1247,14 +1247,6 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, m_memory.guestBase(), pc);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
-	// A capture still open on the callee register (or on a variadic window's
-	// frame slot) could store to a live frame slot, so such a CALL is refused.
-	// Both compilers call through a temporary above every live local. LuaJIT
-	// has no check: its frame slots are safe only because its own compiler
-	// emits every instruction.
-	if (m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())
-		|| (protection && m_activeThread->hasOpenCapture(placement.argumentBase - 1 - FrameControlSlot::Protected))) [[unlikely]]
-		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// Install the real link once, below the arguments even for a vararg frame.

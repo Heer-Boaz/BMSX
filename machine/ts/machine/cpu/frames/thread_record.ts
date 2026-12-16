@@ -215,20 +215,6 @@ export class ThreadRecords {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
 	}
-	/** A frame slot that is an open capture (C++ Thread::capturesFrameSlot). */
-	public capturesFrameSlot(address: number, argumentBase: number, frameSlot: number): boolean {
-		if (this.openSlotTop(address) < argumentBase) return false;
-		return this.hasOpenCapture(address, argumentBase - 1) || (frameSlot !== argumentBase - 1 && this.hasOpenCapture(address, frameSlot));
-	}
-	public hasOpenCapture(address: number, slot: number): boolean {
-		const memory = this.memory;
-		const word = (memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) + slot * THREAD_STACK_SLOT_BYTES;
-		for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
-			const open = memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF);
-			if (open <= word) return open === word;
-		}
-		return false;
-	}
 	public allocationBytes(address: number): number {
 		const layout = this.layout;
 		this.readLayout(address, layout);

@@ -1051,11 +1051,6 @@ export class CPU {
 		const vararg = Closure.protoVararg(guest, codeAddress);
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
-		// A capture still open on a frame slot could store to it, so such a CALL
-		// is refused (C++ Thread::capturesFrameSlot).
-		if (shared && (this.gc.threads.capturesFrameSlot(thread.address, argumentBase, stackBase - 1)
-			|| (protection !== undefined && this.gc.threads.hasOpenCapture(thread.address, argumentBase - 1 - FRAME_SLOT_PROTECTED))))
-			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		thread.reserveFrame(stackBase + capacity, valueFromTag(tag, word));

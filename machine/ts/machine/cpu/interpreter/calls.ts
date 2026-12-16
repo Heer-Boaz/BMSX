@@ -79,7 +79,6 @@ export function enterLuaCall(cpu: CPU, frame: CallFrame, a: number, nargs: numbe
 	const payload = registers.getPayload(a);
 	const thread = frame.thread, slots = thread.stackRegisters, source = frame.stackBase + a + 1;
 	const argumentBase = link ? source : frame.stackBase - frame.varargDistance;
-	if (cpu.gc.threads.openSlotTop(thread.address) >= argumentBase) return 0;
 	if (link) registers.setEncoded(a, link, payload);
 	else frame.replaceTailFrame(argumentBase, source, nargs, payload);
 	frame.stackBase = argumentBase;

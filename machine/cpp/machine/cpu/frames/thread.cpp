@@ -207,14 +207,4 @@ void Thread::closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level) {
 	}
 }
 
-bool Thread::hasOpenCapture(u32 slot) const {
-	auto& memory = heap.memory;
-	const u32 word = stack.slotAddress() + slot * sizeof(Value);
-	for (u32 cell = read(ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
-		const u32 open = memory.readRamRecordWord(cell + UPVALUE_REF);
-		if (open <= word) return open == word;
-	}
-	return false;
-}
-
 } // namespace bmsx

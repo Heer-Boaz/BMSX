@@ -92,7 +92,6 @@ BMSX_ALWAYS_INLINE u32 CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a,
 	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return 0u;
 	const u32 oldBase = static_cast<u32>(regs.slots() - thread.stack.slots());
 	const u32 argumentBase = link ? oldBase + a + 1 : oldBase - frameVarargDistance(regs.slots()[-1]);
-	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return 0u;
 	if (!link) replaceTailFrame(thread.stack, oldBase, argumentBase, oldBase + a + 1, nargs, function);
 	else *slot = frameSlotValue(function, link);
 	regs.rebase(thread.stack.slots() + argumentBase, nargs);

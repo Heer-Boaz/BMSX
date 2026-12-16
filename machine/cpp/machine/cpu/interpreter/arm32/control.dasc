@@ -208,7 +208,7 @@
 |.code_op
 |=>BC_UCLO:
 |  add CARG2, BASE, RA
-|  check_open CARG2, 1, ->done
+|  check_open CARG2, ->done
 |  transfer cost_UCLO
 |=>BC_JMP:
 |  transfer cost_JMP
