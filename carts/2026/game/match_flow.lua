@@ -146,10 +146,14 @@ local register<const> = function()
 					-- The longest BC4A turn takes sixteen steps. No pursuit,
 					-- ball or match clock update runs before the restart.
 					local scene<const> = match.timelines:advance('penalty_scene')
-					if scene.head<=16 then
+					local x<const>,y<const> = match.scroll_x,match.scroll_y
+					camera.follow(match)
+					local moved<const> = x~=match.scroll_x or y~=match.scroll_y
+					if moved or scene.head<=16 then
 						for slot=1,22 do
 							local player<const> = match.players[slot]
-							if not player.is_goalkeeper and player.restart_director.active_frame_work then
+							if moved then camera.publish_actor(match,player) end
+							if scene.head<=16 and not player.is_goalkeeper and player.restart_director.active_frame_work then
 								player.restart_director:update()
 							end
 						end

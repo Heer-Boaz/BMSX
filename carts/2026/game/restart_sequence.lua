@@ -205,8 +205,13 @@ local register<const> = function()
 			},
 			review = { update = issue_card },
 			resume = {
-				entering_state = function(match)
-					discipline.restart_play(match)
+				entering_state = discipline.restart_play,
+			},
+			-- 17E80 starts task 3A after the next field turn.
+			penalty_handoff = {
+				tags = {'release_formation'},
+				update = function(match)
+					match.flow:transition_to('/regulation_penalty')
 					return '/idle'
 				end,
 			},

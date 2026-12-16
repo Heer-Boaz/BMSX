@@ -204,7 +204,9 @@ function footballer_actor:update(match,field_clock)
 	-- committed duel (e.g. a knockdown) must finish before the run.
 	if (self.place~=1 or relations.committed(self)) and self:resume_action() then return true end
 	local restart<const> = match.set_piece
-	if self.place~=0 and not match:has_tag('regroup') then
+	-- 17E96 clears the field hold while task 3A is still pending.
+	local released<const> = restart and match:has_tag('release_formation')
+	if self.place~=0 and (released or not match:has_tag('regroup')) then
 		-- 2E6A0 compares the next run to the full aim, not the pose octant.
 		self.place = 0
 		self:reset_turn()
@@ -213,7 +215,7 @@ function footballer_actor:update(match,field_clock)
 	if restart and restart.patient==self then return true end
 	if self.place~=0 then
 		regroup(match,self)
-	elseif restart then
+	elseif restart and not released then
 		if self.control then self.target=geometry.polar(ball.x//65536-self.x,ball.y//65536-self.y)
 		else
 			-- 2e752: before task 08 arrives, 2924 is still the

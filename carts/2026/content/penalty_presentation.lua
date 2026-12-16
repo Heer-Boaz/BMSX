@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local camera<const> = require('video/camera')
@@ -119,9 +120,10 @@ local cover<const> = function(match,age)
 	if age>=0 and match.shootout.single_side then match.whiteout=math.min(8,age//4) end
 end
 
--- 18782..18808: hold the follow-through until the net releases.
+-- 1914A: the covered field comes back one turn after the fade.
+-- 193AA waits another turn for the camera before spotting a scored kick.
 local goal<const> = {
-	phase='physical', clock_source=clock.manual, frames=timeline.range(61+211),
+	phase='physical', clock_source=clock.manual, frames=timeline.range(61+213),
 	tracks={{kind='event', keys={
 		{frame=61, event='release_penalty_net', direction='forward'},
 	}}},
@@ -142,7 +144,7 @@ local goal<const> = {
 }
 
 local miss<const> = {
-	phase='physical', clock_source=clock.manual, frames=timeline.range(1+211),
+	phase='physical', clock_source=clock.manual, frames=timeline.range(1+212),
 	tracks={{kind='event', keys={
 		{frame=1, event='penalty_fade', direction='forward'},
 		{frame=30, event='penalty_miss_pan', direction='forward'},
@@ -194,13 +196,16 @@ return {
 		phase='physical',clock_source=clock.manual,frames=timeline.range(59),
 		-- 192F6 / 19200 / 1921A: field tasks resume before the fade.
 		-- Two turns to hand over, thirty turning, ten before 28CA clears.
+		apply=function(match,frame)
+			if frame==32 then match.tracking.lens_target=views.play end
+		end,
 		tracks={
 			field_reveal(30),
 			{kind='tag',name='penalty_return',tag='defer_whistle',start={frame=0},['end']={frame=42}},
 		},
 	},
 	kickoff={
-		phase='physical', clock_source=clock.manual, frames=timeline.range(185),
+		phase='physical', clock_source=clock.manual, frames=timeline.range(186),
 		tracks={field_reveal(0),{kind='event',keys={
 			{frame=104,event='kickoff_voice',direction='forward'},
 			{frame=140,event='signal_kickoff',direction='forward'},

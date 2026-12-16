@@ -1,3 +1,4 @@
+local flags<const> = require('rules/ball_flags')
 local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local bt_library<const> = require('cartlib/behaviour_tree/library')
 local tactics<const> = require('content/goalkeeper_tactics')
@@ -133,16 +134,18 @@ function goalkeeper_actor:place_for_restart(x,y)
 	self.fx,self.fy,self.fz=(x<<16)|(self.fx&65535),(y<<16)|(self.fy&65535),self.fz&65535
 	self.tracking_flight=false
 	self.defence:abort()
+	-- 1133A gets one loose-ball step before the restart takes over.
+	if self.scene.members.match.ball.flags&flags.held==0 then
+		local defence<const> = self.defence
+		defence.evaluate(self,defence,defence.operand)
+	end
 end
 
 function goalkeeper_actor:receive_restart(match)
 	local ball<const> = match.ball
-	self:place_for_restart(self.side==0 and 0x1800 or -0x1800,0xe00)
-	ball.x,ball.y,ball.z=self.x<<16,self.y<<16,0xc0<<16
-	-- Before 11098 takes the request, 1133A runs one loose-ball
-	-- pursuit step even when already at the ball's coordinates.
-	local defence<const> = self.defence
-	defence.evaluate(self,defence,defence.operand)
+	local x<const> = self.side==0 and 0x1800 or -0x1800
+	ball.x,ball.y,ball.z=x<<16,0xe00<<16,0xc0<<16
+	self:place_for_restart(x,0xe00)
 	ball.parked=true
 	possession.claim(match,self)
 	self.state_machines:dispatch('restart_in_hand')

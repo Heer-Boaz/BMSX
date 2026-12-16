@@ -15,6 +15,7 @@ local play<const> = require('tests/discipline_driver').play
 -- take (or defend) the ensuing single kick with the cabinet switches.
 local box<const> = function(side,score_goal,expired,red)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	if red and score_goal then m.rng=0x908e end
 	for i=1,250 do match.advance(m,0) end
 	local sign<const> = side==1 and 1 or -1
 	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
@@ -50,13 +51,14 @@ local box<const> = function(side,score_goal,expired,red)
 		if entered and not m.shootout then
 			if not field_return then
 				field_return=i
+				assert(m.tracking.angle==152 and m.tracking.focal==432,'penalty lens lost at field cut')
 				m:on({event='kickoff_voice',handler=function() call=true end})
 				m.referee:on({event='blow_whistle',handler=function() whistle=true end})
-				assert(i-impact==(score_goal and 272 or 212))
+				assert(i-impact==(score_goal and 274 or 213))
 			end
 			local elapsed<const> = i-field_return
 			if not m.set_piece then
-				assert(elapsed==(score_goal and 185 or 0))
+				assert(elapsed==(score_goal and 186 or 0))
 				returned=true
 				break
 			end
@@ -70,6 +72,11 @@ local box<const> = function(side,score_goal,expired,red)
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
 	if score_goal then
 		assert(call and whistle and m.whiteout==0,'restart is visible, announced and whistled')
+		for side=0,1 do
+			local keeper<const> = m.teams[side].goalkeeper
+			assert(math.abs(keeper.x-(side==0 and 0x1800 or -0x1800))<=32
+				and math.abs(keeper.y-0xe80)<=32,'keeper not back in kickoff formation')
+		end
 		for i=1,22 do
 			local p<const> = m.players[i]
 			if not p.sent_off and not p.is_goalkeeper then
@@ -90,7 +97,10 @@ local box<const> = function(side,score_goal,expired,red)
 		assert(m.scroll_x==0 and captain.x==captain.home_x,'field restored at midfield')
 		match.advance(m,0x8000)
 		assert(m.credits==0)
-		for turn=2,42 do match.advance(m,0) end
+		for turn=2,30 do match.advance(m,0) end
+		assert(m.tracking.focal==432,'zoomed out before keeper delivery')
+		for turn=31,42 do match.advance(m,0) end
+		assert(m.tracking.focal==344,'normal view not restored')
 		assert(m.scroll_x < -300 and captain.x < -1000,'camera and team follow the keeper during the reveal')
 		for turn=43,60 do match.advance(m,0) end
 		assert(m.whiteout==0 and m.owner.has_ball)
@@ -217,7 +227,7 @@ local card_invasion<const> = function(red)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={flank_comeback=1900000000,yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+return {kind='unit',phase_cycles={flank_penalty=380000000,flank_comeback=1900000000,yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty_miss=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
 	-- Play through the wing foul and the 1–0, then leave P1's stick
 	-- neutral. After France's second goal the marker passes through
 	-- two returning defenders before reaching the kickoff taker.
@@ -537,6 +547,25 @@ return {kind='unit',phase_cycles={flank_comeback=1900000000,yellow_invasion=6000
 		end
 		error('no red-card restart; fouls '..m.cup.pads[0].fouls..' free kicks '..kicks..' at tick '..m.tick)
 	end,
+	-- World flank-shot: move the witnessed foul inside the box at 17D50.
+	-- The CPU keeper stays central. Right + A must beat him, not be saved.
+	flank_penalty=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		for tick=0x94e,3856 do
+			if tick==3027 then m.set_piece.x,m.set_piece.y=-0x1500,0xe00 end
+			m:advance(tick==3301 and 24 or flank_keys(tick))
+			if tick==3444 then assert(m.score.goals[0]==1,'penalty not credited')
+			elseif tick==3657 then
+				assert(m.ball.x==0 and m.scroll_x<0,'camera missed the return pan')
+			elseif tick==3843 then
+				assert(not m.set_piece and m.tracking.focal==432,'field lens changed before kickoff')
+			end
+		end
+		assert(m.tracking.focal==344 and m.ball.x~=0,'play did not resume')
+		m.scene:dispose()
+	end,
+	red_penalty_miss=function() box(1,false,false,true) end,
 	red_penalty=function() box(1,true,false,true) end,
 	penalty_scored=function() box(1,true) end,
 	penalty_after_expiry=function() box(1,true,true) end,

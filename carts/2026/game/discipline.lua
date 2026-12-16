@@ -1,5 +1,4 @@
 local set<const> = require('game/set_piece_actor')
-local views<const> = require('content/field_views')
 local rules<const> = require('rules/officiating')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
@@ -22,10 +21,10 @@ local restart_play<const> = function(match)
 	stands.interruption()
 	if rules.penalty(match.set_piece) then
 		match.referee.state_machines:dispatch('restart_ready')
-		match.flow:transition_to('/regulation_penalty')
-	else
-		free.begin(match, match.set_piece)
+		return '/penalty_handoff'
 	end
+	free.begin(match, match.set_piece)
+	return '/idle'
 end
 
 -- 193aa/19444: a scored regulation penalty has its own centre
@@ -36,15 +35,17 @@ local penalty<const> = function(match)
 	local outcome<const> = match.shootout.resolved
 	match.shootout=nil;match.score.caption=0
 	local tracking<const> = match.tracking
-	tracking.angle, tracking.height, tracking.focal = views.play.angle, views.play.height, views.play.focal
-	camera.latch(tracking)
+	-- 192A8 / 193AA: restart the field pan, not the lens.
+	tracking.subject,tracking.delay=nil,0
+	camera.cut(match,0,224)
 	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false;match.referee.busy=false
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false
 	if outcome==pk.scored and match.teams[1-restart.side].outfield_count>0 then
-		ball.x,ball.y,ball.z=0,0xe80<<16,0
-		camera.cut(match,0,160);tracking.lock=ball
+		-- The camera and keepers see the shot before the centre spot.
+		tracking.lock=ball
+		camera.follow(match)
 		match.flow:transition_to('/penalty_kickoff')
 		match.referee.state_machines:dispatch('line_up')
 		for side=0,1 do
@@ -57,14 +58,15 @@ local penalty<const> = function(match)
 				end
 			end
 			local keeper<const> = match.teams[side].goalkeeper
+			keeper:place_for_restart(formation_home(match,keeper))
 			keeper.state_machines:dispatch('kickoff')
 			camera.publish_actor(match,keeper)
 		end
+		ball.x,ball.y,ball.z=0,0xe80<<16,0
 		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
 		-- 192A8 / DC74: reload the last kickoff formation. Unlike a
 		-- scored kick the players immediately run to their service marks.
-		camera.cut(match,0,224)
 		set.restart_in_hand(match, 1-restart.side)
 		for i=1,22 do
 			local player<const> = match.players[i]
