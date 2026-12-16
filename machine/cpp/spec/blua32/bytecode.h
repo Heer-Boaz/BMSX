@@ -69,7 +69,10 @@ struct BytecodeRows {
 };
 
 constexpr BytecodeRows makeRows() {
-	using enum BcMode;
+	// The production toolchain (GCC 10) has no `using enum`.
+	constexpr BcMode none = BcMode::none, dst = BcMode::dst, base = BcMode::base, var = BcMode::var,
+		rbase = BcMode::rbase, uv = BcMode::uv, lit = BcMode::lit, lits = BcMode::lits, pri = BcMode::pri,
+		num = BcMode::num, str = BcMode::str, tab = BcMode::tab, func = BcMode::func, jump = BcMode::jump;
 	BytecodeRows rows;
 	// A row with a B mode is format ABC, any other row format AD.
 	const auto row = [&](Bc bc, BcMode a, BcMode b, BcMode cd, uint8_t price) {

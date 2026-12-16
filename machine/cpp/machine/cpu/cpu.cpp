@@ -1360,7 +1360,7 @@ void CPU::clearCallStack() {
 	for (;;) {
 		m_activeThread->setProtectedDepth(0);
 		m_activeThread->closeUpvalues(0u);
-		while (m_activeThread->currentFrame) leaveFrame(*m_activeThread);
+		m_activeThread->dropFrames();
 		m_activeThread->stack.clear(0, m_activeThread->stackCapacity);
 		m_activeThread->setStackTop(0);
 		Thread* thread = m_activeThread;

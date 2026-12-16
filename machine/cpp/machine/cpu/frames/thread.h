@@ -47,6 +47,14 @@ struct Thread {
 	u32 base() const { return read(ThreadField::Base); }
 	// How a protected record names the frame that issues it.
 	u32 callerKey() const { return currentFrame ? base() : PROTECTED_NO_CALLER; }
+	// Reset: every frame goes at once and no link is followed. The code
+	// a link names may already be another program's.
+	void dropFrames() {
+		releaseHandover();
+		currentFrame = nullptr;
+		publishFrame(0, 0);
+		releaseFrameView(m_running);
+	}
 	void leaveFrame() {
 		auto* frame = currentFrame;
 		// The frame slot becomes the plain closure again. A result already

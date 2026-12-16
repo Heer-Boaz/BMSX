@@ -22,6 +22,9 @@ const TEXT = 'local value = 7\nreturn value\n';
 const RANGE = { path: 'modules/logic.lua', start: { line: 2, column: 1 }, end: { line: 2, column: 13 } };
 const linked = linkRawTestSystemBlua32({ text: new Uint8Array(8), functions: [{ firstWord: 0, wordCount: 2 }], debugRanges: [RANGE, null] });
 
+/** The first authored word of the image: bc[1] of its first function. */
+const FIRST_WORD = (image: { functions: ReadonlyArray<{ address: number }> }) => image.functions[0].address + 4;
+
 function fixture(t: TestContext, domain: ResourceDomain = 0) {
 	const record = createScenarioTestSourceRecord('src/logic.lua', 1, TEXT), sources = createScenarioTestSourceState(domain === 0 ? [record] : []);
 	if (domain === -1) registerLuaSourceRecord(sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources, record);
@@ -31,7 +34,7 @@ function fixture(t: TestContext, domain: ResourceDomain = 0) {
 	const models = new EditorTextModelService();
 	const compiled: Blua32CompiledSource = { displayPath: resource.path, content: { kind: 'utf8', bytes: new TextEncoder().encode(TEXT) } };
 	const captured = createBlua32SourceImage(linked.image, linked.symbols, new Map([[toLuaModulePath(RANGE.path), compiled]]), contextId);
-	const pc = linked.image.header.textAddress, binding = new CapturedLuaSourceBinding(models, sources.catalog);
+	const pc = FIRST_WORD(linked.image), binding = new CapturedLuaSourceBinding(models, sources.catalog);
 	afterTest(t, () => { binding.clear(); models.clear(); releaseWorkspaceSourceOverrides(registry); });
 	return { record, sources, registry, resource, models, compiled, captured, pc, binding };
 }
@@ -147,9 +150,9 @@ test('alternating captured PCs in one authored document retains its actual sourc
 	const image = createBlua32SourceImage(symbols.image, symbols.symbols, f.captured.sources, TEST_CARTRIDGE_CONTEXT_ID);
 	const added = t.mock.method(f.models, 'onDidAddModel'), removed = t.mock.method(f.models, 'onDidRemoveModel');
 	const changed = t.mock.method(f.models, 'onDidChangeContent'), clearing = t.mock.method(f.models, 'onWillClear');
-	f.binding.bind(image, image.layout.header.textAddress);
+	f.binding.bind(image, FIRST_WORD(image.layout));
 	const revision = f.binding.revision;
-	for (let index = 0; index < 1000; index++) f.binding.bind(image, image.layout.header.textAddress + (index & 1) * 4);
+	for (let index = 0; index < 1000; index++) f.binding.bind(image, FIRST_WORD(image.layout) + (index & 1) * 4);
 	assert.equal(added.mock.callCount(), 1); assert.equal(removed.mock.callCount(), 1);
 	assert.equal(changed.mock.callCount(), 1); assert.equal(clearing.mock.callCount(), 1);
 	assert.ok(f.binding.revision > revision); assert.equal(f.binding.status, 'available');

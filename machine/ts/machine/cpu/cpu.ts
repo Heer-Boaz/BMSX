@@ -308,7 +308,7 @@ export class CPU {
 		for (;;) {
 			this.activeThread.protectedDepth = 0;
 			this.activeThread.closeUpvalues(0);
-			while (this.activeThread.currentFrame !== null) this.leaveFrame(this.activeThread);
+			this.activeThread.dropFrames();
 			this.activeThread.stackRegisters.clear(this.activeThread.stackRegisters.capacity());
 			this.activeThread.stackTop = 0;
 			const thread = this.activeThread;

@@ -293,6 +293,15 @@ export class Thread {
 		this.publishFrame(this.running.stackBase + this.running.registers.capacity(), this.running.stackBase);
 	}
 
+	/** Reset: every frame goes at once and no link is followed. The code a link names may
+	 * already be another program's (C++ Thread::dropFrames). */
+	public dropFrames(): void {
+		this.releaseHandover();
+		this.currentFrame = null;
+		this.publishFrame(0, 0);
+		Thread.releaseFrameView(this.running);
+	}
+
 	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close
 	 * upvalues; RET consumes its results before this. */
 	public leaveFrame(): void {
