@@ -224,6 +224,26 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		kick.launch(m,a,0,63,0x220000);controls.assign(q,m.players[13]);score.award(m,0x1600)
 		assert(m.score.goals[1]==1 and q.goals==1 and q.total==1 and p.goals==0 and m.ball.released_by==q)
 	end,
+	penalty_dive_deadline=function()
+		local m<const> = start(2,0x8080)
+		-- P2 drives low and high into both corners. P1 chooses the same corner
+		-- on the last eligible turn, then one turn too late.
+		for _,aim in ipairs({4,8,5,9}) do
+			local last<const> = aim&1==0 and 7 or 5
+			for age=last,last+1 do
+				pk.begin(m,1)
+				local p<const> = m.shootout
+				for tick=1,400 do
+					m.keys=aim<<8
+					if not p.locked and p.power==90 then m.keys=m.keys|0x1000 end
+					if p.flight_age>=age then m.keys=m.keys|(aim&12) end
+					pk.advance(m)
+					if p.resolved~=0 then break end
+				end
+				assert(p.resolved~=0 and (p.resolved==pk.scored)==(age>last),'dive '..aim..' at age '..age)
+			end
+		end
+	end,
 	keeper_can_catch_only_during_the_dive=function()
 		local m<const> = start(2,0x8080)
 		pk.begin(m,1)
