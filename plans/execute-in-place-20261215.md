@@ -111,20 +111,36 @@ non-collectable Value (numbers, ROM functions, builtins, ROM tables).
 
 ## Status (update at every checkpoint)
 
-Done, TypeScript only, nothing builds yet:
-- spec: `bytecode.ts` (new opcode set, BCMode tables), `image_format.ts`
-  (prototype layout, image header without function/constant tables),
-  `value.ts` (`ValueTag.Proto`).
-- compiler: `bytecode_encoder.ts` lowers the unchanged IR to the new words
-  (header word, fused compare + JMP, CALLM/RETM from the open producer,
-  split kgc/kn).
+2026-12-16. TypeScript toolchain done and type-checks (`tsc --build
+./toolchain/ts/lua ./toolchain/ts/rompack`); nothing runs yet.
 
-Next, in order: `opcode.ts` cleanup (decodeValueCount, VARARG_COUNT),
-`compiler.ts` finalizeCode/buildProgram (kgc/kn in Proto, remove
-closure-address-register), `blua32_linker.ts` (prototypes in TEXT),
-`blua32_image.ts`, disassembler, symbols; TS machine (one guest buffer,
-cpu, interpreter, GC); BIOS compiler; TS tests; C++ spec, portable
-interpreter, ARM, tooling; IDE, scripts, tests; LuaJIT comparison.
+- spec: `bytecode.ts` (opcode set, BCMode tables, names, prices),
+  `image_format.ts` (prototype layout, header without function, constant
+  and upvalue tables), `value.ts` (`ValueTag.Proto`), `machine_strings.ts`.
+- compiler: `bytecode_encoder.ts` lowers the unchanged IR (header word,
+  compare/test + JMP, CALLM/CALLMT/RETM/TSETM from the open producer,
+  split kgc/kn); `blua32.closure` intrinsic and its optimizer paths removed.
+- rompack: `blua32_linker.ts` writes prototypes into TEXT, rodata string
+  fields hold String ids; `blua32_image.ts` walks TEXT; `disassembler.ts`
+  is BCMode-driven; `blua32_firmware_module.ts` exports every opcode.
+
+Next, in order:
+1. TS machine memory: one `WebAssembly.Memory` over the guest range
+   (measured in Node: 784 MiB, RSS 43 MB), RAM at `RAM_BASE`, ROMs copied
+   to their guest addresses, one `Uint32Array`; PC is `address >>> 2`.
+   Needs `dlmalloc_wasm` regenerated with `arena.ram = RAM_BASE`
+   (`wasm_exports.c bind`); no clang on this machine, docker is there.
+2. TS machine: delete `image/prepared_code.ts`, most of
+   `execution_image.ts`, closure latching and pages in `cpu.ts`; rewrite
+   `interpreter/opcodes.ts`, `calls.ts`, `dispatch.ts` for the new opcodes
+   (MULTRES as a count, compare reads the next JMP, no
+   `REGISTER_BLOCK_WORDS`); GC marks `Proto`; prototype primitive.
+3. BIOS compiler (`codegen.lua`, `bytecode.lua`, `compiler.lua`,
+   `linker.lua`, `load.lua`; delete `arena.lua`).
+4. TS tests green (drop outdated and implementation-detail tests that fail).
+5. C++ spec, portable interpreter, ARM dasc, C++ tooling, hosts (map ROM
+   into the reserved range).
+6. IDE, scripts, remaining tests; compare with LuaJIT.
 
 ## Deviations from LuaJIT
 
