@@ -26,8 +26,9 @@ no implementation yet.
 7. A RAM prototype is a GC object in the guest heap, like `GCproto`:
    header, bytecode and constants in one allocation. The collector marks
    it from `LFUNC.pc`, and its constants and child prototypes from it.
-   ROM prototypes are not collected. The BIOS linker needs one primitive
-   to allocate a prototype (compare `lj_parse.c:fs_finish`).
+   ROM prototypes are not collected. The BIOS compiler has one primitive
+   that builds prototypes and returns the root function
+   (`__bmsx_closure`, compare `lj_parse.c:fs_finish` and `lua_load`).
 
 Cycle budgets and grants remain: BMSX can stop inside Lua code.
 
@@ -131,26 +132,47 @@ jmp_patchtestreg). TS compiler: done (b225ac11a) — SETUP with a constant
 in C, JMPIF/JMPIFNOT with C != 0 copying B to A. Liveness knows both
 cases: a temporary target is a definition, a local target is also read
 (it keeps its value on the fall-through).
-BIOS: `compiler.lua` assignment (line ~650) and logical expression
-(line ~180-195).
+BIOS compiler: done (2026-12-16); the system ROM builds with it.
 
-Next, in order:
-1. TS machine memory: one `WebAssembly.Memory` over the guest range
+BIOS compiler (`machine/bios/compiler`), as `lj_parse.c`:
+- `codegen.lua` interns strings in kgc and numbers in kn per function;
+  `compiler.lua` compiles a nested function where the expression occurs
+  (`parse_body`) and puts its prototype in the parent's kgc for `FNEW`.
+  `linker.lua` and `arena.lua` are gone.
+- A prototype description is `{ words, kgc, kn, uv, numparams }`: `words[1]`
+  is `FUNCF`/`FUNCV` with the frame size in A, kgc holds strings and child
+  descriptions, uv the encoded u16 records.
+- One host primitive, `__bmsx_closure(description, upvalues)`
+  (`BuiltinFunctionId.Closure`), builds the prototypes as GC objects and
+  returns the root function with `upvalues` as its closed upvalues
+  (compare `lua_load` setting `_ENV`). NOT implemented in a machine yet.
+- A value that is not a string, number, boolean or nil (the environment
+  table, the global accessors, external-scope closures, `function_builder`
+  literals) is an upvalue of the root function, read with `UGET`; nested
+  functions pass it down through ordinary upvalue records. No constant
+  pool, no hidden capture.
+
+Next, in order (changed 2026-12-16: C++ before TypeScript, it is the
+closest to LuaJIT's own code):
+1. C++ spec mirrors (`machine/cpp/spec/blua32`), host memory as one
+   reserved range with the ROMs mapped at their guest offsets (all hosts,
+   libretro included), portable interpreter, GC marking of `Proto`,
+   `__bmsx_closure`, ARM32 dasc (follow `vm_arm.dasc`), C++ tooling.
+   Delete: `PreparedCode`, closure pages, `bindClosure`/`retireClosure`,
+   RAM code watches, `verifyInstructionWord`, the Refresh/Observe dispatch
+   codes, the ARM `SPECIAL` row.
+2. TS machine memory: one `WebAssembly.Memory` over the guest range
    (measured in Node: 784 MiB, RSS 43 MB), RAM at `RAM_BASE`, ROMs copied
    to their guest addresses, one `Uint32Array`; PC is `address >>> 2`.
    Needs `dlmalloc_wasm` regenerated with `arena.ram = RAM_BASE`
-   (`wasm_exports.c bind`); no clang on this machine, docker is there.
-2. TS machine: delete `image/prepared_code.ts`, most of
+   (`wasm_exports.c bind`); `clang-21` and `lld-21` are installed.
+3. TS machine: delete `image/prepared_code.ts`, most of
    `execution_image.ts`, closure latching and pages in `cpu.ts`; rewrite
    `interpreter/opcodes.ts`, `calls.ts`, `dispatch.ts` for the new opcodes
    (MULTRES as a count, compare reads the next JMP, no
-   `REGISTER_BLOCK_WORDS`); GC marks `Proto`; prototype primitive.
-3. BIOS compiler (`codegen.lua`, `bytecode.lua`, `compiler.lua`,
-   `linker.lua`, `load.lua`; delete `arena.lua`).
-4. TS tests green (drop outdated and implementation-detail tests that fail).
-5. C++ spec, portable interpreter, ARM dasc, C++ tooling, hosts (map ROM
-   into the reserved range).
-6. IDE, scripts, remaining tests; compare with LuaJIT.
+   `REGISTER_BLOCK_WORDS`); GC marks `Proto`; `__bmsx_closure`.
+4. Tests green (drop outdated and implementation-detail tests that fail).
+5. IDE, scripts, remaining tests; compare with LuaJIT.
 
 ## Deviations from LuaJIT
 

@@ -75,6 +75,7 @@ export const enum BuiltinFunctionId {
 	CoroutineWrapAux = 71,
 	Frexp = 72,
 	Ldexp = 73,
+	Closure = 74,
 }
 
 // A first-class library function and its single-operand instruction have
@@ -98,7 +99,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 75, 48, 52, 48, 48, 52,
 	52, 64, 111, 111, 111, 48, 48, 48,
 	48, 48, 48, 48, 48, 48, 48, 64,
-	48, 48,
+	48, 48, 255,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
@@ -135,6 +136,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_coroutine_isyieldable', id: BuiltinFunctionId.CoroutineIsYieldable },
 	{ name: '__bmsx_getglobal', id: BuiltinFunctionId.GetGlobal },
 	{ name: '__bmsx_setglobal', id: BuiltinFunctionId.SetGlobal },
+	{ name: '__bmsx_closure', id: BuiltinFunctionId.Closure },
 	{ name: '__bmsx_frame_count', id: BuiltinFunctionId.FrameCount },
 	{ name: '__bmsx_get_frame_register', id: BuiltinFunctionId.GetFrameRegister },
 	{ name: '__bmsx_set_frame_register', id: BuiltinFunctionId.SetFrameRegister },

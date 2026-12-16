@@ -63,6 +63,8 @@ export const BLUA32_UV_SIZE = 2;
 export const BLUA32_UV_LOCAL = 0x8000;
 export const BLUA32_UV_IMMUTABLE = 0x4000;
 export const BLUA32_UV_INDEX_MASK = 0x3fff;
+// sizeuv is one byte of the prototype header.
+export const BLUA32_MAX_UPVALUES = 0xff;
 
 /** Offsets of a prototype's colocated arrays from its start, and its size. */
 export function blua32ProtoLayout(sizebc: number, sizekgc: number, sizekn: number, sizeuv: number):

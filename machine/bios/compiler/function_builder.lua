@@ -1,7 +1,6 @@
 module<const>
 local bytecode<const> = require('compiler/bytecode')
 local codegen<const> = require('compiler/codegen')
-local load_compiler<const> = require('compiler/load')
 local isa<const> = require('bmsx/blua32')
 
 -- A closed function has positional parameters and literal captures, no
@@ -11,16 +10,13 @@ local builder<const> = {}
 local reserve<const> = codegen.reserve_register
 
 function builder.new(parameter_count, name)
-	return {
-		program = { chunk_name = name, protos = {}, const_pool = {} },
-		words = {},
-		constant_base = 0,
-		constants = {},
-		upvalue_records = codegen.root_upvalues,
+	return codegen.begin({
+		program = { chunk_name = name, upvalues = {} },
+		upvalue_records = {},
 		parameter_count = parameter_count,
 		free_register = parameter_count,
 		max_stack = parameter_count,
-	}
+	})
 end
 
 -- Push a parameter or a field of that parameter directly into the next slot.
@@ -36,14 +32,7 @@ function builder.argument(self, index, key)
 end
 
 function builder.literal(self, value)
-	local slot<const> = reserve(self)
-	if value == nil then
-		bytecode.emit_ad(self.words, isa.op_loadnil, slot, 1)
-	elseif type(value) == 'boolean' then
-		bytecode.emit_ad(self.words, isa.op_kbool, slot, value and 1 or 0)
-	else
-		codegen.load_value(self, self.words, slot, value)
-	end
+	codegen.load_value(self, self.words, reserve(self), value)
 end
 
 function builder.field(self, key)
@@ -61,24 +50,25 @@ function builder.store(self, key)
 	self.free_register = base
 end
 
+-- CALL A,B,C: B results + 1, C arguments + 1.
 function builder.call(self, arguments, results)
 	local base<const> = self.free_register - arguments - 1
-	bytecode.emit_abc(self.words, isa.op_call, base,
-		arguments + isa.fixed_value_count_bias, results + isa.fixed_value_count_bias)
+	bytecode.emit_abc(self.words, isa.op_call, base, results + 1, arguments + 1)
 	self.free_register = base + results
 	if self.free_register > self.max_stack then self.max_stack = self.free_register end
 end
 
 function builder.equal(self, value)
 	local left<const> = self.free_register - 1
-	local right = codegen.short_operand(self, value)
-	if not right then
-		right = self.free_register
-		builder.literal(self, value)
+	local words<const> = self.words
+	local op, operand = codegen.equal_constant(self, 0, value)
+	if not op then
+		op, operand = isa.op_iseqv, reserve(self)
+		codegen.load_value(self, words, operand, value)
 	end
 	local result<const> = reserve(self)
-	codegen.compare(self.words, result, isa.op_eq, 1, left, right)
-	bytecode.emit_ad(self.words, isa.op_mov, left, result)
+	codegen.emit_comparison_value(words, result, op, left, operand)
+	bytecode.emit_ad(words, isa.op_mov, left, result)
 	self.free_register = left + 1
 end
 
@@ -88,13 +78,16 @@ function builder.negate(self)
 end
 
 -- On the taken edge keep the actual Lua value. The next operand reuses
--- the slot on fallthrough. Chain pending branches in their unpatched D
--- fields (lj_parse.c), never in a second list of instruction addresses.
+-- the slot on fallthrough. Chain pending branches in the unpatched D field
+-- of the JMP each test takes (lj_parse.c), never in a second list of
+-- instruction addresses.
 function builder.branch(self, truthy, previous)
 	local slot<const> = self.free_register - 1
 	self.free_register = slot
-	bytecode.emit_ad(self.words, truthy and isa.op_jmpif or isa.op_jmpifnot, slot, previous)
-	return #self.words
+	local words<const> = self.words
+	bytecode.emit_ad(words, truthy and isa.op_ist or isa.op_isf, 0, slot)
+	bytecode.emit_ad(words, isa.op_jmp, 0, previous)
+	return #words
 end
 
 builder.join = bytecode.patch_chain
@@ -102,13 +95,9 @@ builder.join = bytecode.patch_chain
 -- All remaining expressions are results. The generated function itself
 -- is the root, not a chunk which must run to create another closure.
 function builder.finish(self)
-	local program<const> = self.program
 	local base<const> = self.parameter_count
-	local count<const> = self.free_register - base
-	if count == 0 then reserve(self) end
-	bytecode.emit_ad(self.words, isa.op_ret, base, count + isa.fixed_value_count_bias)
-	codegen.finish(self, self.words, nil, false)
-	return load_compiler.link(program)
+	codegen.emit_return(self.words, base, self.free_register - base)
+	return codegen.root(self.program, codegen.finish(self, false))
 end
 
 return builder

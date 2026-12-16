@@ -7,7 +7,7 @@ import {
 	MAX_INSTRUCTION_SD,
 	MIN_INSTRUCTION_SD,
 } from '../../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_UV_IMMUTABLE, BLUA32_UV_LOCAL } from '../../../machine/ts/spec/blua32/image_format';
+import { BLUA32_MAX_UPVALUES, BLUA32_UV_IMMUTABLE, BLUA32_UV_LOCAL } from '../../../machine/ts/spec/blua32/image_format';
 import { BC_ARITH_COUNT, BC_NAMES, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX } from '../../../machine/ts/spec/blua32/bytecode';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value';
 
@@ -27,6 +27,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\tarithmetic_kind_stride = ${BC_ARITH_COUNT},`,
 	`\ttnew_array_bits = ${TNEW_ARRAY_BITS},`,
 	`\ttnew_array_max = ${TNEW_ARRAY_MAX},`,
+	`\tmax_upvalues = ${BLUA32_MAX_UPVALUES},`,
 	`\tuv_local = 0x${BLUA32_UV_LOCAL.toString(16)},`,
 	`\tuv_immutable = 0x${BLUA32_UV_IMMUTABLE.toString(16)},`,
 	`\tpri_nil = ${ValueTag.Nil},`,

@@ -53,6 +53,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_coroutine_isyieldable", BuiltinFunctionId::CoroutineIsYieldable },
 	{ "__bmsx_getglobal", BuiltinFunctionId::GetGlobal },
 	{ "__bmsx_setglobal", BuiltinFunctionId::SetGlobal },
+	{ "__bmsx_closure", BuiltinFunctionId::Closure },
 	{ "__bmsx_frame_count", BuiltinFunctionId::FrameCount },
 	{ "__bmsx_get_frame_register", BuiltinFunctionId::GetFrameRegister },
 	{ "__bmsx_set_frame_register", BuiltinFunctionId::SetFrameRegister },

@@ -180,8 +180,6 @@ bind_value = function(state, expression)
 		expression.expands_results = not expression.parenthesized
 		if not state.function_expression.vararg then fail(state, "cannot use '...' outside a vararg function", expression) end
 	elseif kind == syntax.function_expression then
-		local children<const> = state.children
-		children[#children + 1] = expression
 		bind_function(state.context, state, expression)
 	elseif kind == syntax.binary_expression then
 		expression.left = bind_value(state, expression.left)
@@ -383,7 +381,6 @@ bind_function = function(context, parent, expression)
 		context = context,
 		function_expression = expression,
 		parent = parent,
-		children = {},
 		visible = context.visible,
 		declarations = context.declarations,
 		active_slots = 0,
