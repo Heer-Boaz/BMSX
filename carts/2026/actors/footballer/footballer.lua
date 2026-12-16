@@ -121,10 +121,11 @@ end
 -- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action()
 	if self.duel.active_frame_work then
-		-- C1E2: a trap replaces the move; otherwise resume it this turn.
+		-- C1E2 runs before the interrupted duel. A handoff can end both
+		-- actions and let the incoming joystick play the ball this turn.
 		if self.footwork.active_frame_work and self:has_tag('first_touch') then
 			self.footwork:update()
-			if self.footwork.active_frame_work then return true end
+			if not self.duel.active_frame_work then return self.footwork.active_frame_work end
 		end
 		self.duel:update()
 		if self.duel.active_frame_work then return true end

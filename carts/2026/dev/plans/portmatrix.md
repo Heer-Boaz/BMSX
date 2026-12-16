@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| C20C–C29E, C2C0 → 9D9E | Eerst de eigen actieknop van de ontvanger toetsen. Alleen zonder die invoer het duel afbreken en de nieuwe joystick lezen. Een directe pass bij overname wacht niet op het oude duel. | World A41 met afgedwongen invoer: FFD0 behoudt de actie en versnelling 7; FFF0 → FFDF geeft meteen een pass met snelheid 32 zonder versnelling. Cart: teammate_pass faalde vóór de fix; loose_ball, footwork, two_ports en attack nu 108 geslaagd. |
 | 0ABEE–0AC00 / 02F88 | Bij een sprong mét bal over een sliding wordt alleen de speler 16 veldeenheden achter de bal geprojecteerd en gesorteerd. Schaduw blijft op de grondpositie. | World 2.2O, geforceerde waarschuwing A68: 27 beelden diepte CB6 tegenover CC6 voor bal en schaduw, daarna weer CC6. Headless footwork en contact: 61 geslaagd; geen beeldvergelijking. |
 | 07D80–07DBA | Paal en lat kaatsen ook na een uitbal terug zonder de eerdere hervatting te vervangen. | World 2.2O, geforceerde paaltreffer na uitbal: X 19FF, richting BF, vlaggen 1020. Headless setpiece, score en keeper: 50 geslaagd. |
 | A2E0, 7BCE–7BD4, C1E2–C1F6, A1AC–A1CC | Een beurt zonder bal sluit een directe volley uit. Alleen de aanname van een bewegende bal opent de mogelijkheid opnieuw. | World: op A40 bal bij de bestuurde speler gelegd, op A41 richting + schot. Snelheid 0: schot op A41 vanaf de grond. Snelheid 12: volley op A46 vanaf hoogte C0. Beide snelheid 63. Cart: ground_shot en moving_volley; loose_ball, footwork, delivery, attack en two_ports 112 geslaagd. |

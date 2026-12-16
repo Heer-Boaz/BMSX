@@ -185,7 +185,32 @@ local challenge_reception<const> = function(move,held)
 	m.scene:dispose()
 end
 
+-- C20C and C294 sample different inputs. A teammate challenges just
+-- as a pass reaches him; the distant joystick asks for a direct pass.
+local teammate_reception<const> = function(holding_button)
+	local m<const> = loose()
+	local runner<const>,ball<const>,pad<const> = m.players[12],m.ball,m.cup.pads[1]
+	controls.attach(m,pad,1)
+	controls.assign(pad,m.players[16])
+	controls.steer(m,32<<pad.shift,false)
+	runner.state_machines:dispatch('standing_strike')
+	for tick=1,3 do runner:update(m,tick) end
+	ball.x,ball.z,ball.speed,ball.flags=runner.x<<16,36<<16,30,1
+	possession.resolve_contacts(m)
+	assert(runner.has_ball)
+	runner.command=holding_button and 0x10 or 0x30
+	runner:update(m,4)
+	if holding_button then
+		assert(runner.has_ball and ball.kicks==0,'the original button keeps the challenge running')
+	else
+		assert(not runner.has_ball and ball.kicks==1 and ball.speed==32,'the incoming joystick passes instead of finishing the strike')
+	end
+	m.scene:dispose()
+end
+
 return {kind='unit',tests={
+	teammate_pass = function() teammate_reception(false) end,
+	teammate_strike = function() teammate_reception(true) end,
 	strike_trap = function() challenge_reception('standing_strike',false) end,
 	strike_held = function() challenge_reception('standing_strike',true) end,
 	trip_trap = function() challenge_reception('trip',false) end,

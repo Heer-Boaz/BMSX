@@ -51,16 +51,20 @@ local receive<const> = function(self)
 	if not self.has_ball then return '/ready' end
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	ball.speed,self.held_ticks,self.carry_steps,self.slide_threat=0,0,0,0
+	ball.speed,self.held_ticks,self.carry_steps=0,0,0
 	if self.z~=0 then return '/ready' end
 	ball.x,ball.y=(self.x<<16)|(ball.x&65535),(self.y<<16)|(ball.y&65535)
-	if not self.control and match.teams[self.side].count>0 then controls.receive(match,self) end
+	-- C20C: the runner's own button preserves the interrupted move.
 	if self.command&0x30~=0x30 then return '/ready' end
-	-- C21A discards the interrupted move only when trapping the ball.
 	if self.duel.active_frame_work then self.duel:transition_to('/ready') end
+	self.target,self.boost,self.primary_run,self.slide_threat=self.facing,0,false,0
+	-- C294: a newly assigned joystick can skip the trap, not restore the move.
+	if not self.control and match.teams[self.side].count>0 then
+		controls.receive(match,self)
+		if self.command&0x30~=0x30 then return '/ready' end
+	end
 	-- C2A0 samples the contact height once, before the next bounce.
 	local height<const> = ball.z//65536
-	self.target,self.boost,self.primary_run=self.facing,0,false -- 9DC4 / 9DDA
 	self.action = height<=0x40 and kit.trap_low or (height<=0xc0 and kit.trap_mid or kit.trap_high)
 	return '/trap'
 end
