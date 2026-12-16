@@ -5,55 +5,70 @@ local cpu_speed<const> = require('rules/cabinet').difficulty-1
 local starting_stamina<const> = 240
 local cup<const> = rom.bin_ic_cup_addr
 
--- daaa / db54 / db5c: replace CPU tuning with the sum of the admitted
--- member rows. Recompute only when the roster changes, never per actor tick.
-local tune<const> = function(t,first,second,difficulty)
-	local stamina=starting_stamina
+-- DAAA writes country values; DB54/DB5C and DBD6 add or subtract
+-- individual rows. The order matters on an extension and on late entry.
+local country<const> = function(t)
 	local raw<const>: *u8 = base+22*t.id+12
-	local tackle,evasion,speed,challenge,catch,duel=0,0,0,0,0,0
-	if first then
-		local row<const>: *u8 = cup+40+7*first.member
-		stamina=stamina+row[6]
-		tackle,evasion=row[0],row[1]
-		speed,challenge,catch,duel=row[2],row[3],row[4],row[5]
-		if second then
-			local other<const>: *u8 = cup+40+7*second.member
-			stamina=stamina+other[6]
-			tackle,evasion=tackle+other[0],evasion+other[1]
-			speed=speed+other[2];challenge=challenge+other[3];catch=catch+other[4];duel=duel+other[5]
-		end
-	else
-		local cpu<const>: *u8 = cup+96+5*difficulty
-		tackle,evasion=cpu[0],cpu[1]
-		speed,challenge,catch=(cpu[2]~128)-128+cpu_speed,cpu[3],cpu[4]
-	end
-	t.tackle,t.evasion=(raw[0]+tackle)&255,(raw[1]+evasion)&255
-	t.walk=(raw[2]+speed)&255;t.dribble=(raw[3]+speed)&255;t.keeper_walk=(raw[2]-5+(first and speed or speed//2))&255
-	t.challenge=(raw[4]+challenge)&255;t.catch=(raw[5]+catch)&255;t.duel_level=(3+duel)&255;t.ref_exempt=first~=nil and challenge~=0
-	t.first=first;t.count=second and 2 or (first and 1 or 0)
-	t.stamina=stamina
+	t.tackle,t.evasion,t.walk,t.dribble=raw[0],raw[1],raw[2],raw[3]
+	t.challenge,t.catch,t.duel_level=raw[4],raw[5],3
 end
 
--- 3D1C / DAAA: continuing the same field replaces both depleted
--- attributes and surpluses. DB5C grants each returning member once.
-local renew<const> = function(match)
+local adjust<const> = function(match,side,member,sign)
+	local t<const> = match.teams[side]
+	local row: *u8
+	local speed,pace,duel,bonus
+	if member then
+		row=cup+40+7*member
+		speed,duel=row[2]*sign,row[5]*sign
+		pace,bonus=speed,sign==1 and row[6] or 0
+		t.ref_bonus=t.ref_bonus+sign*row[3]
+	else
+		row=cup+96+5*match.difficulty
+		speed=sign*(((row[2]~128)-128)+cpu_speed)
+		pace,duel,bonus=speed//2,0,0
+	end
+	local evasion<const> = sign*row[1]
+	t.tackle,t.evasion=(t.tackle+sign*row[0])&255,(t.evasion+evasion)&255
+	t.walk,t.dribble=(t.walk+speed)&255,(t.dribble+speed)&255
+	t.challenge,t.catch=(t.challenge+sign*row[3])&255,(t.catch+sign*row[4])&255
+	t.duel_level=(t.duel_level+duel)&255
+	for i=side*11+1,side*11+10 do
+		local player<const> = match.players[i]
+		player.walk,player.dribble=player.walk+speed,player.dribble+speed
+		player.challenge_skill,player.stamina=t.challenge,player.stamina+bonus
+	end
+	local keeper<const> = t.goalkeeper
+	keeper.walk=keeper.walk+pace
+	keeper.catch_skill=(keeper.catch_skill+evasion)&255
+	keeper.lag=(keeper.lag+duel)&255
+end
+
+-- 3D1C precedes the removal of both captain rows. For a paying
+-- captain DB54 and DB5C cancel except for the fresh stamina award.
+local renew<const> = function(match,paid)
 	for side=0,1 do
 		local team<const> = match.teams[side]
+		country(team)
+		local seat<const> = team.first
+		local row<const>: *u8 = cup+40+7*seat.member
+		local stamina<const> = starting_stamina+(paid&(1<<seat.port)~=0 and row[6] or 0)
 		for index=side*11+1,side*11+10 do
 			local runner<const> = match.players[index]
-			runner.walk,runner.dribble,runner.stamina=team.walk,team.dribble,team.stamina
+			runner.walk,runner.dribble,runner.stamina=team.walk,team.dribble,stamina
+			runner.challenge_skill=team.challenge
 			if runner.face=='exhausted' then runner:reset_face() end
 		end
-		team.goalkeeper:apply_team_skills()
+		local keeper<const> = team.goalkeeper
+		keeper.walk,keeper.catch_skill,keeper.lag=team.walk-5,team.evasion,team.duel_level
 	end
 end
 
-local select<const> = function(id,side,difficulty)
+local select<const> = function(id,side)
 	local record<const>: *u16 = base+22*id
 	local raw<const>: *u8 = base+22*id+12
-	local t<const> = {turn=0,fouls=0,outfield_count=10,id=id,formation=base+record[side],reverse=base+record[1-side],
+	local t<const> = {ref_bonus=0,count=0,turn=0,fouls=0,outfield_count=10,id=id,formation=base+record[side],reverse=base+record[1-side],
 		lanes=base+record[2],receivers=base+record[3],attack=record[4],defend=record[5],coach=raw[7],carry_role_limit=record[10]}
-	tune(t,nil,nil,difficulty)
+	country(t)
 	return t
 end
-return {select=select,renew=renew,tune=tune,starting_stamina=starting_stamina}
+return {select=select,renew=renew,adjust=adjust,starting_stamina=starting_stamina}

@@ -116,8 +116,6 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	return '/saving/approach'
 end
 
-local skill<const>: *u8 = geo.keeper_skill
-
 -- 11FCA forbids a catch after the whistle. A committed punch (12044)
 -- goes straight to the contact box and can still deflect the dead ball.
 local contact<const> = function(match,goalkeeper,parry_only)
@@ -130,7 +128,7 @@ local contact<const> = function(match,goalkeeper,parry_only)
 	goalkeeper.vx,goalkeeper.vy=goalkeeper.vx//2,goalkeeper.vy//2
 	if not parry_only then
 		local catch_roll<const> = rng(match)&15
-		if catch_roll~=15 and catch_roll<=skill[match.round-1] then
+		if catch_roll~=15 and catch_roll<=((goalkeeper.catch_skill~128)-128) then
 			match.flow:transition_to('/keeper_possession')
 			sound.play(cues.keeper_catch)
 			stands.start(stands.reaction) -- 12030: at contact, not on landing.

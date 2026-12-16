@@ -83,7 +83,10 @@ local picker<const> = {
 		},
 		returning = {
 			entering_state = function(self) self.remaining = 1 end,
-			update = function() return '/attach' end,
+			update = function(self)
+				controls.attach(self.scene.members.match,self.pad,self.choice,true)
+				return '/idle'
+			end,
 		},
 		member = {
 			entering_state = function(self)

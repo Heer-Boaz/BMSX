@@ -66,7 +66,10 @@ local register<const> = function()
 			entering_state=function(self) self.movement=state.movement.ready end,
 			update=function(self)
 				local match<const> = self.scene.members.match
-				if not match:has_tag('keeper_service') and not match:has_tag('boundary_restart') then return '/tracking' end
+				if not match:has_tag('keeper_service') and not match:has_tag('boundary_restart') then
+					self:apply_team_skills()
+					return '/tracking'
+				end
 				self.movement=state.movement.ready
 			end,
 		},

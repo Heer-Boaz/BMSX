@@ -41,6 +41,7 @@ local resume<const> = function(match)
 	-- 3D2E: recompute before the unpaid side receives its CPU row.
 	if offer.versus then
 		match.difficulty=rules.field_level(match.round,offer.paid==3)
+		teams.renew(match,offer.paid)
 	end
 	for port=0,1 do
 		local pad<const> = pads[port]
@@ -54,7 +55,6 @@ local resume<const> = function(match)
 	end
 	local first<const> = offer.paid&1~=0 and pads[0] or pads[1]
 	cup.represent(match,first.side)
-	if offer.versus then teams.renew(match) end
 	if offer.choice==0 then return '/penalties' end
 	if not offer.versus then return '/retry' end
 

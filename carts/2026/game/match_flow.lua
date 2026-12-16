@@ -17,7 +17,9 @@ local goal_line<const> = require('game/goal_line')
 local kickoff<const> = function(match)
 	for i = 1, 22 do
 		local player<const> = match.players[i]
-		if not player.is_goalkeeper then
+		if player.is_goalkeeper then
+			player:apply_team_skills() -- 113D8 also sees any seats admitted during lineup.
+		else
 			player.target, player.last_face = player.facing, player.facing
 		end
 	end

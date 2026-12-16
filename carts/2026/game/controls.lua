@@ -69,28 +69,19 @@ local claim<const> = function(match,footballer)
 	assign(controller,footballer);team.turn=team.turn+1
 end
 
-local rebuild<const> = function(match,side,joining)
+local rebuild<const> = function(match,side,controller,sign)
 	local team<const> = match.teams[side]
-	local first,second
+	local first,count=nil,0
 	for port=0,1 do
-		local controller<const> = match.cup.pads[port]
-		if controller.actor and controller.side==side then
-			if first then second=controller else first=controller end
+		local pad<const> = match.cup.pads[port]
+		if pad.actor and pad.side==side then
+			if not first then first=pad end
+			count=count+1
 		end
 	end
-	local walk<const>,dribble<const> = team.walk,team.dribble
-	local stamina<const> = team.stamina
-	teams.tune(team,first,second,match.difficulty)
-	local bonus<const> = joining and team.stamina-stamina or 0
-	for j=side*11+1,side*11+10 do
-		local footballer<const> = match.players[j]
-		-- DBA4..DBC0: captain modifiers are additive to individual stats.
-		footballer.stamina=footballer.stamina+bonus
-		footballer.walk=footballer.walk+team.walk-walk
-		footballer.dribble=footballer.dribble+team.dribble-dribble
-		footballer.challenge_skill=team.challenge
-	end
-	team.goalkeeper:apply_team_skills()
+	team.first,team.count=first,count
+	teams.adjust(match,side,controller.member,sign)
+	if count==0 then teams.adjust(match,side,nil,1) end
 	match.roster_revision=match.roster_revision+1
 end
 
@@ -109,7 +100,7 @@ local detach<const> = function(match,controller)
 	end_order(match,controller)
 	assign(controller,nil)
 	if controller.captain.captain==controller then controller.captain.captain=nil;controller.captain.kit=side end
-	controller.captain=nil;rebuild(match,side)
+	controller.captain=nil;rebuild(match,side,controller,-1)
 end
 -- 3CE8 / 194B4 / 19538. A drawn two-player shootout has no winner.
 local retain_winner<const> = function(match,winner)
@@ -125,15 +116,18 @@ local leave<const> = function(match,controller)
 end
 
 -- db5c / d6ac. Joining never reinitializes the match or the ball.
-local attach<const> = function(match,controller,side)
+local attach<const> = function(match,controller,side,returning)
 	local i=side*11+1
 	while match.players[i].captain or match.players[i].sent_off do i=i+1 end
 	local captain<const> = match.players[i]
 	if controller.side<0 then
 		admit(controller)
-		-- D922: taking over a CPU side changes the level; joining a
-		-- teammate does not.
-		if match.teams[side].count==0 then match.difficulty=field_level(match.round,true) end
+		-- D69A runs before the seat count increases. D8D4 already
+		-- counted a returning seat, so D908 leaves the CPU row intact.
+		if not returning and match.teams[side].count==0 then
+			teams.adjust(match,side,nil,-1)
+			match.difficulty=field_level(match.round,true)
+		end
 		-- D902 / DCF6: a late join replenishes both outfields before
 		-- DB5C adds the new captain's bonus. Keep existing surpluses.
 		for base=0,11,11 do
@@ -145,8 +139,10 @@ local attach<const> = function(match,controller,side)
 		end
 		-- 1e6fc..1e736: the second copy of a member takes the unused colour
 		-- strip, including when both copies play for different countries.
-		local other<const> = match.cup.pads[1-controller.port]
-		controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
+		if not returning then
+			local other<const> = match.cup.pads[1-controller.port]
+			controller.dye=other.actor and other.member==controller.member and 1-other.dye or 0
+		end
 	end
 	controller.side=side;controller.captain=captain
 	controller.order,controller.duration,controller.curving=nil,0,false
@@ -156,7 +152,7 @@ local attach<const> = function(match,controller,side)
 	while match.players[i].control or match.players[i].sent_off do i=i+1 end
 	assign(controller,match.players[i])
 	marker.sample(controller)
-	rebuild(match,side,controller)
+	rebuild(match,side,controller,1)
 end
 
 local solo_hold<const>, solo_auto_switch<const>, solo_advantage<const> = 0x330, 0x680, 0x100

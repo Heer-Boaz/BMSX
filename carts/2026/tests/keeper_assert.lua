@@ -11,8 +11,23 @@ local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
 local set_piece<const> = require('game/set_piece')
 
-local lob<const> = function(height)
-	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+local lob<const> = function(height,extend)
+	local season<const> = cup.new(0x13,0,0)
+	if extend then
+		local second<const> = season.pads[1]
+		controls.admit(second)
+		second.side,second.member=1,7
+	end
+	local m<const> = field_entry(season,extend and 11 or 6,1,3,0)
+	if extend then
+		while not m:has_tag('live_play') do m:advance(0) end
+		m.score.minutes,m.score.seconds,m.score.goals[1]=0,0,1
+		m.credits=1
+		for i=1,168 do m:advance(0) end
+		m:advance(128)
+		for i=1,181 do m:advance(0) end
+		assert(not m.result and m.teams[1].count==0)
+	end
 	m.flow:transition_to('/open_play')
 	local keeper<const>,shooter<const>,ball<const> = m.players[11],m.players[12],m.ball
 	keeper.x,keeper.y=5500,0xe80
@@ -120,6 +135,22 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 		assert(ball.speed==40 and ball.heading==128 and ball.vz>0,'punt strike')
 		assert(aem.current('sfx',assets.audio_cue_2d) and aem.current('sfx',assets.audio_cue_19))
 		m.scene:dispose()
+	end,
+	-- 11FF8 reads the live threshold. USA starts on zero in round
+	-- one, then holds rolls through eight after a paid extension.
+	extension_catch=function()
+		for roll=8,9 do
+			local m<const>,keeper<const>,ball<const> = lob(650,true)
+			for tick=2700,2744 do
+				m.tick=tick-m.field_clock
+				if tick==2744 then m.rng=roll==8 and 0xf365 or 0x3365 end
+				keeper:update()
+				if not ball.parked then ball:advance(tick) end
+			end
+			if roll==8 then assert(keeper.has_ball and ball.parked,'keeper should hold the lob')
+			else assert(not keeper.has_ball and ball.speed==27,'keeper should punch the lob') end
+			m.scene:dispose()
+		end
 	end,
 	diving_catch=function()
 		local m<const>,keeper<const>,ball<const> = lob(650)

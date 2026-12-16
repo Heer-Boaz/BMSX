@@ -74,7 +74,8 @@ local cover_pass<const> = function(line,top,bottom,lead)
 		local ball<const> = self.scene.members.match.ball
 		if (ball.x<0)~=(self.side==1) or ball.flags&flags.held~=0 or ball.flags&1==self.side then return result.failure end
 		local _<const>,vy<const> = geo.vector(ball.heading,ball.speed)
-		local y<const> = ball.y//65536+vy*(lead-self.lag)//65536
+		local anticipation<const> = (lead-self.lag)&255
+		local y<const> = ball.y//65536+vy*anticipation//65536
 		if y<top or y>bottom then return result.failure end
 		cover(self,self.side==0 and line or -line,y,self.walk,movement.ready)
 		return result.success

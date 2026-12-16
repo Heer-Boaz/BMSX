@@ -17,6 +17,7 @@ local during_break<const> = function(update)
 			self.movement=movement.ready
 			return
 		end
+		self:apply_team_skills() -- 113D8: the stoppage ends on this turn.
 		return '/tracking'
 	end
 end

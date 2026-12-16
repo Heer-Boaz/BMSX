@@ -114,8 +114,8 @@ end
 function fixture:initialize()
 	local cup<const> = self.cup
 	self.teams = {
-		[0]=teams.select(cup.side==0 and cup.country or self.away,0,self.difficulty),
-		[1]=teams.select(cup.side==1 and cup.country or self.away,1,self.difficulty),
+		[0]=teams.select(cup.side==0 and cup.country or self.away,0),
+		[1]=teams.select(cup.side==1 and cup.country or self.away,1),
 	}
 	self.players = {}
 	self.stations = {}
@@ -174,6 +174,11 @@ function fixture:onspawn()
 		local controller<const> = cup.pads[port]
 		controller.goals=0;controller.fouls=0
 		if controller.side>=0 then controls.attach(self,controller,controller.side) end
+	end
+	for side=0,1 do
+		local team<const> = self.teams[side]
+		if team.count==0 then teams.adjust(self,side,nil,1) end
+		team.goalkeeper:open_field()
 	end
 end
 

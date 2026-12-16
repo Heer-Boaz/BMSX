@@ -11,7 +11,7 @@ local visible_foul<const> = function(match, referee, challenger)
 	-- 20786–2079C: the member bonus and the two active escorts
 	-- exempt individual challengers on a human side, not the carrier.
 	local team<const> = match.teams[challenger.side]
-	if challenger.is_goalkeeper or (team.count>0 and (team.ref_exempt or challenger.escort)) then return end
+	if challenger.is_goalkeeper or (team.count>0 and (team.ref_bonus~=0 or challenger.escort)) then return end
 	if ((challenger.screen_x + 176) & 65535) >= 352 or ((challenger.screen_y + 32) & 65535) >= 480 then return end
 	local dx<const> = challenger.x - referee.x // 65536
 	local dy<const> = challenger.y - referee.y // 65536
