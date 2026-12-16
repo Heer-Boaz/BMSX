@@ -731,37 +731,37 @@ main,0030B2,jsr,002544,open,,
 main,0030BC,jsr,0024B8,open,,
 main,0030C6,jsr,002544,open,,
 main,0030D0,rts,,open,,
-main,0030F4,bne,003130,open,,
-main,0030F4,fallthrough,0030F6,open,,
-main,0030FA,beq,003124,open,,
-main,0030FA,fallthrough,0030FC,open,,
-main,003128,jsr,002D14,open,,
-main,003130,rts,,open,,
-main,00314A,jsr,001F86,open,,
-main,003162,jsr,0008D8,open,,
-main,00316C,beq,003178,open,,
-main,00316C,fallthrough,00316E,open,,
-main,003180,beq,0031FC,open,,
-main,003180,fallthrough,003184,open,,
-main,003188,beq,0031C2,open,,
-main,003188,fallthrough,00318A,open,,
-main,0031B4,jsr,002D14,open,,
-main,0031BC,bcc,0031C2,open,,
-main,0031BC,fallthrough,0031BE,open,,
-main,0031C0,bne,00318A,open,,
-main,0031C0,fallthrough,0031C2,open,,
-main,0031FA,bra,00321A,open,,
-main,003200,beq,00321A,open,,
-main,003200,fallthrough,003202,open,,
-main,00320C,jsr,002D14,open,,
-main,003214,bcc,00321A,open,,
-main,003214,fallthrough,003216,open,,
-main,003218,bne,003202,open,,
-main,003218,fallthrough,00321A,open,,
-main,003222,bls,003154,open,,
-main,003222,fallthrough,003226,open,,
-main,003226,jsr,002C62,open,,
-main,00322C,bra,003154,open,,
+main,0030F4,bne,003130,gekoppeld,video/replay_buffer.record,geen live poses tijdens afspelen
+main,0030F4,fallthrough,0030F6,gekoppeld,video/replay_buffer.record,controleer opnamefase
+main,0030FA,beq,003124,gekoppeld,video/replay_buffer.record,live tekenen zonder opname
+main,0030FA,fallthrough,0030FC,gekoppeld,video/replay_buffer.record,append bewaart pose in ring
+main,003128,jsr,002D14,gekoppeld,video/replay_buffer.record,live weergave via video/pitch
+main,003130,rts,,gekoppeld,video/replay_buffer.record,einde directe pose
+main,00314A,jsr,001F86,bord,video/replay_buffer.record,F3 wist eigen sorteergebied
+main,003162,jsr,0008D8,gekoppeld,video/replay_buffer.record,game/cabinet neemt per veldbeurt op
+main,00316C,beq,003178,bord,video/replay_buffer.record,normale spritegrens
+main,00316C,fallthrough,00316E,bord,video/replay_buffer.record,F3-reset zet grens op 2F8
+main,003180,beq,0031FC,gekoppeld,video/replay_buffer.record,live weergave zonder tape.live
+main,003180,fallthrough,003184,gekoppeld,video/replay_buffer.record,bewaar poses en camerakop
+main,003188,beq,0031C2,gekoppeld,video/replay_buffer.record,lege lijst naar beeldkop
+main,003188,fallthrough,00318A,gekoppeld,video/replay_buffer.record,sprites.compose voert append uit
+main,0031B4,jsr,002D14,gekoppeld,video/replay_buffer.record,live weergave van opgeslagen poses via draw_poses
+main,0031BC,bcc,0031C2,uitgesteld,video/replay_buffer.record,afkappen op F3-grens 2F8 vergelijken met maximale scène
+main,0031BC,fallthrough,0031BE,gekoppeld,video/replay_buffer.record,volgende pose onder grens
+main,0031C0,bne,00318A,gekoppeld,video/replay_buffer.record,volgende gesorteerde pose
+main,0031C0,fallthrough,0031C2,gekoppeld,video/replay_buffer.record,beeldkop met camera en marker
+main,0031FA,bra,00321A,gekoppeld,video/replay_buffer.record,frame.span sluit beeld af
+main,003200,beq,00321A,gekoppeld,video/replay_buffer.record,geen live poses
+main,003200,fallthrough,003202,gekoppeld,video/replay_buffer.record,live lijst zonder registratie
+main,00320C,jsr,002D14,gekoppeld,video/replay_buffer.record,live weergave via video/pitch zonder ring
+main,003214,bcc,00321A,uitgesteld,video/replay_buffer.record,controleer F3-grens 2F8 buiten opname
+main,003214,fallthrough,003216,gekoppeld,video/replay_buffer.record,volgende live pose onder grens
+main,003218,bne,003202,gekoppeld,video/replay_buffer.record,volgende live pose
+main,003218,fallthrough,00321A,gekoppeld,video/replay_buffer.record,einde live lijst
+main,003222,bls,003154,bord,video/replay_buffer.record,F3-lijst heeft geen opvulling nodig
+main,003222,fallthrough,003226,bord,video/replay_buffer.record,oude spriteposities wissen
+main,003226,jsr,002C62,bord,video/replay_buffer.record,2C62 vult rest van spritelijst
+main,00322C,bra,003154,bord,video/replay_buffer.record,volgende lijst na opvulling
 main,003248,beq,003278,open,,
 main,003248,fallthrough,00324A,open,,
 main,00324A,bpl,003250,open,,
@@ -4777,188 +4777,188 @@ main,00EDDE,jmp,004502,open,,
 main,00EDE2,rts,,open,,
 main,00F6B2,jsr,0003CA,open,,
 main,00F6C4,jmp,0003CA,open,,
-main,00FECC,jsr,002C1A,open,,
-main,00FEE0,bpl,00FEDA,open,,
-main,00FEE0,fallthrough,00FEE2,open,,
-main,00FEF0,bmi,00FEF6,open,,
-main,00FEF0,fallthrough,00FEF2,open,,
-main,00FEF4,bra,00FEEC,open,,
-main,00FF00,bmi,00FEF6,open,,
-main,00FF00,fallthrough,00FF02,open,,
-main,00FF08,beq,00FF28,open,,
-main,00FF08,fallthrough,00FF0A,open,,
-main,00FF16,jsr,0008D8,open,,
-main,00FF24,bne,00FF36,open,,
-main,00FF24,fallthrough,00FF26,open,,
-main,00FF26,bra,00FF04,open,,
-main,00FF2C,beq,00FF36,open,,
-main,00FF2C,fallthrough,00FF2E,open,,
-main,00FF2E,jsr,00FFFC,open,,
-main,00FF32,jsr,00FFFC,open,,
-main,00FF3A,jsr,0008D8,open,,
-main,00FF4C,bne,00FF60,open,,
-main,00FF4C,fallthrough,00FF4E,open,,
-main,00FF5A,jsr,00FFEA,open,,
-main,00FF5E,bra,00FF04,open,,
-main,00FF64,bmi,00FF7C,open,,
-main,00FF64,fallthrough,00FF66,open,,
-main,00FF76,jsr,002D14,open,,
-main,00FF7A,bra,00FF42,open,,
-main,00FF82,bls,00FF88,open,,
-main,00FF82,fallthrough,00FF84,open,,
-main,00FF84,jsr,002C62,open,,
-main,00FF90,bmi,00FF98,open,,
-main,00FF90,fallthrough,00FF92,open,,
-main,00FF92,jsr,007120,open,,
-main,00FF96,bra,00FF9C,open,,
-main,00FF98,jsr,00718C,open,,
-main,00FFBA,beq,00FF04,open,,
-main,00FFBA,fallthrough,00FFBE,open,,
-main,00FFC0,jsr,00FFEA,open,,
-main,00FFCA,beq,00FFDA,open,,
-main,00FFCA,fallthrough,00FFCC,open,,
-main,00FFCE,jsr,00FFEA,open,,
-main,00FFD6,bra,00FF04,open,,
-main,00FFE6,bra,00FF04,open,,
-main,00FFF4,ble,00FFFA,open,,
-main,00FFF4,fallthrough,00FFF6,open,,
-main,00FFF8,bra,00FFEE,open,,
-main,00FFFA,rts,,open,,
-main,010004,bgt,00FFFC,open,,
-main,010004,fallthrough,010006,open,,
-main,010006,bne,01000C,open,,
-main,010006,fallthrough,010008,open,,
-main,01000A,rts,,open,,
-main,01000E,rts,,open,,
-main,010208,bpl,010274,open,,
-main,010208,fallthrough,01020C,open,,
-main,010228,bgt,010220,open,,
-main,010228,fallthrough,01022A,open,,
-main,01022A,beq,010236,open,,
-main,01022A,fallthrough,01022C,open,,
-main,010232,counter expired,010236,open,,
-main,010232,dbra,010220,open,,
-main,01023A,bcs,01026C,open,,
-main,01023A,fallthrough,01023C,open,,
-main,010240,bne,01026C,open,,
-main,010240,fallthrough,010242,open,,
-main,01024A,jsr,0008D8,open,,
-main,010254,bne,010246,open,,
-main,010254,fallthrough,010256,open,,
-main,01025E,jsr,0008D8,open,,
-main,010268,bne,01025A,open,,
-main,010268,fallthrough,01026A,open,,
-main,01026A,bra,010270,open,,
-main,010274,rts,,open,,
-main,010280,jsr,0008D8,open,,
-main,01028A,jsr,0105B2,open,,
-main,0102A0,jsr,002A5A,open,,
-main,0102B8,jsr,001F88,open,,
-main,0102D0,jsr,000972,open,,
-main,0102DE,jsr,00099C,open,,
-main,0102E8,jsr,00099C,open,,
-main,010306,jsr,000908,open,,
-main,010310,jsr,0009E6,open,,
-main,01031A,jsr,0008D8,open,,
-main,010326,jsr,0105B2,open,,
-main,01032A,jsr,010554,open,,
-main,010336,jsr,000AE8,open,,
-main,01033C,task 7,010512,open,,
-main,010346,jsr,0009F0,open,,
-main,010350,jsr,0008D8,open,,
-main,010364,jsr,0008D8,open,,
-main,010372,bne,01037C,open,,
-main,010372,fallthrough,010374,open,,
-main,010380,bne,010384,open,,
-main,010380,fallthrough,010382,open,,
-main,010388,beq,010360,open,,
-main,010388,fallthrough,01038A,open,,
-main,01038E,jsr,0008D8,open,,
-main,010396,beq,01043A,open,,
-main,010396,fallthrough,01039A,open,,
-main,0103AA,jsr,0008D8,open,,
-main,0103BC,jsr,0008D8,open,,
-main,0103C6,bne,0103D0,open,,
-main,0103C6,fallthrough,0103C8,open,,
-main,0103CE,bne,0103B8,open,,
-main,0103CE,fallthrough,0103D0,open,,
-main,0103D4,jsr,0008D8,open,,
-main,0103EA,jsr,0008D8,open,,
-main,010400,jsr,0008D8,open,,
-main,010416,jsr,0008D8,open,,
-main,010424,jsr,0008D8,open,,
-main,01042E,beq,010420,open,,
-main,01042E,fallthrough,010430,open,,
-main,010434,jsr,0008D8,open,,
-main,01043E,jsr,000AE8,open,,
-main,010446,jsr,009CD4,open,,
-main,01044C,jsr,002A5A,open,,
-main,010454,jsr,0105EA,open,,
-main,01046E,bmi,010476,open,,
-main,01046E,fallthrough,010470,open,,
-main,010470,jsr,007120,open,,
-main,010474,bra,01047A,open,,
-main,010476,jsr,00718C,open,,
-main,010480,jsr,0009C8,open,,
-main,010490,jsr,000908,open,,
-main,01049E,jsr,0009E6,open,,
-main,0104A8,jsr,0009E6,open,,
-main,0104AE,jsr,002C1A,open,,
-main,0104BA,jsr,0008D8,open,,
-main,0104CC,beq,0104D2,open,,
-main,0104CC,fallthrough,0104CE,open,,
-main,0104D6,beq,0104EE,open,,
-main,0104D6,fallthrough,0104D8,open,,
-main,0104E8,jsr,000AF4,open,,
-main,0104F2,counter expired,0104F6,open,,
-main,0104F2,dbra,0104D4,open,,
-main,0104FE,jsr,0105EA,open,,
-main,01050C,rts,,open,,
-main,01051E,bmi,010550,open,,
-main,01051E,fallthrough,010520,open,,
-main,01052A,jsr,0008D8,open,,
-main,01053E,bne,01054A,open,,
-main,01053E,fallthrough,010540,open,,
-main,010544,jsr,000AF4,open,,
-main,01054E,bne,010526,open,,
-main,01054E,fallthrough,010550,open,,
-main,010550,jsr,000A82,open,,
-main,010566,jsr,009A42,open,,
-main,010586,bne,01058C,open,,
-main,010586,fallthrough,010588,open,,
-main,01058E,counter expired,010592,open,,
-main,01058E,dbra,01057C,open,,
-main,010594,counter expired,010598,open,,
-main,010594,dbra,010578,open,,
-main,01059C,counter expired,0105A0,open,,
-main,01059C,dbra,010574,open,,
-main,0105AA,jsr,009C76,open,,
-main,0105B0,rts,,open,,
-main,0105C0,jsr,0008D8,open,,
-main,0105CA,jsr,01061E,open,,
-main,0105D6,bcc,0105DE,open,,
-main,0105D6,fallthrough,0105D8,open,,
-main,0105E6,bls,0105BC,open,,
-main,0105E6,fallthrough,0105E8,open,,
-main,0105E8,rts,,open,,
-main,0105F8,jsr,0008D8,open,,
-main,010602,jsr,01061E,open,,
-main,01060E,bcc,010616,open,,
-main,01060E,fallthrough,010610,open,,
-main,01061A,bcc,0105F4,open,,
-main,01061A,fallthrough,01061C,open,,
-main,01061C,rts,,open,,
-main,010624,counter expired,010628,open,,
-main,010624,dbra,010622,open,,
-main,010630,bcs,010650,open,,
-main,010630,fallthrough,010632,open,,
-main,010634,bcs,01064A,open,,
-main,010634,fallthrough,010636,open,,
-main,010644,counter expired,010648,open,,
-main,010644,dbra,010638,open,,
-main,01064C,counter expired,010650,open,,
-main,01064C,dbra,01064A,open,,
-main,010650,rts,,open,,
+main,00FECC,jsr,002C1A,bord,video/replay_buffer.select_start,F3-spritelijst voor lezer
+main,00FEE0,bpl,00FEDA,gekoppeld,video/replay_buffer.select_start,sla poses over via frame.back
+main,00FEE0,fallthrough,00FEE2,gekoppeld,video/replay_buffer.select_start,volledig beeld gevonden
+main,00FEF0,bmi,00FEF6,gekoppeld,video/replay_buffer.select_start,grens van oud beeld gevonden
+main,00FEF0,fallthrough,00FEF2,gekoppeld,video/replay_buffer.select_start,zoek compleet beeld binnen resterende ruimte
+main,00FEF4,bra,00FEEC,gekoppeld,video/replay_buffer.select_start,volgende record via frame.span
+main,00FF00,bmi,00FEF6,uitgesteld,video/replay_buffer.select_start,meerdere aangrenzende grensrecords zonder poses controleren
+main,00FF00,fallthrough,00FF02,gekoppeld,video/replay_buffer.select_start,begin bij oudste volledige beeld
+main,00FF08,beq,00FF28,gekoppeld,video/replay_buffer.draw,lees bij voortgang
+main,00FF08,fallthrough,00FF0A,gekoppeld,video/replay_buffer.draw,herhaal huidige beeld bij stilstand
+main,00FF16,jsr,0008D8,gekoppeld,video/replay_buffer.draw,wachtbeurt zonder kopverplaatsing
+main,00FF24,bne,00FF36,gekoppeld,video/replay_buffer.draw,wissel wachtbeurt en stap in slow
+main,00FF24,fallthrough,00FF26,gekoppeld,video/replay_buffer.draw,behoud kop in still
+main,00FF26,bra,00FF04,gekoppeld,video/replay_buffer.draw,volgende beurt zelfde beeld
+main,00FF2C,beq,00FF36,gekoppeld,video/replay_buffer.draw,normale stap
+main,00FF2C,fallthrough,00FF2E,uitgesteld,video/replay_buffer.draw,dubbele voorwaartse sprong buiten automatische route
+main,00FF2E,jsr,00FFFC,uitgesteld,video/replay_buffer.draw,handmatige versnelling via FFFC niet aangetoond in automatische replay
+main,00FF32,jsr,00FFFC,uitgesteld,video/replay_buffer.draw,handmatige versnelling via FFFC niet aangetoond in automatische replay
+main,00FF3A,jsr,0008D8,gekoppeld,video/replay_buffer.draw,beeld per gameplaybeurt
+main,00FF4C,bne,00FF60,gekoppeld,video/replay_buffer.draw,pose of beeldkop aanwezig
+main,00FF4C,fallthrough,00FF4E,gekoppeld,video/replay_buffer.draw,eindmarkering leidt naar freeze
+main,00FF5A,jsr,00FFEA,gekoppeld,video/replay_buffer.draw,laatste beeld blijft staan voor terugspoelen
+main,00FF5E,bra,00FF04,gekoppeld,video/replay_buffer.draw,terug naar stilstand
+main,00FF64,bmi,00FF7C,gekoppeld,video/replay_buffer.draw,beeldkop naar scroll en camera
+main,00FF64,fallthrough,00FF66,gekoppeld,video/replay_buffer.draw,pose uit draw_poses
+main,00FF76,jsr,002D14,gekoppeld,video/replay_buffer.draw,art.draw met opgeslagen positie schaal en ink
+main,00FF7A,bra,00FF42,gekoppeld,video/replay_buffer.draw,volgende pose tot frame.span
+main,00FF82,bls,00FF88,bord,video/replay_buffer.draw,geen F3-opvulling boven grens 343
+main,00FF82,fallthrough,00FF84,bord,video/replay_buffer.draw,F3-opvullen tot einde lijst
+main,00FF84,jsr,002C62,bord,video/replay_buffer.draw,2C62 vult vrije spriteposities
+main,00FF90,bmi,00FF98,gekoppeld,video/replay_buffer.draw,camera uit frame bij toenemende scroll
+main,00FF90,fallthrough,00FF92,gekoppeld,video/replay_buffer.draw,camera uit frame bij afnemende of gelijke scroll
+main,00FF92,jsr,007120,gekoppeld,video/replay_buffer.draw,opgeslagen scroll rechtstreeks via view.scroll_x en field.draw
+main,00FF96,bra,00FF9C,gekoppeld,video/replay_buffer.draw,gemeenschappelijke lenswaarden uit beeldkop
+main,00FF98,jsr,00718C,gekoppeld,video/replay_buffer.draw,opgeslagen scroll rechtstreeks via view.scroll_x en field.draw
+main,00FFBA,beq,00FF04,gekoppeld,video/replay_buffer.draw,voorwaartse stap
+main,00FFBA,fallthrough,00FFBE,gekoppeld,video/replay_buffer.draw,terugspoelen met frame.back
+main,00FFC0,jsr,00FFEA,gekoppeld,video/replay_buffer.draw,terug naar begin huidig beeld via index
+main,00FFCA,beq,00FFDA,gekoppeld,video/replay_buffer.draw,tape.first bereikt
+main,00FFCA,fallthrough,00FFCC,gekoppeld,video/replay_buffer.draw,vorig beeld beschikbaar
+main,00FFCE,jsr,00FFEA,gekoppeld,video/replay_buffer.draw,history.rewind volgt frame.back
+main,00FFD6,bra,00FF04,gekoppeld,video/replay_buffer.draw,toon vorig beeld
+main,00FFE6,bra,00FF04,gekoppeld,video/replay_buffer.draw,behoud eerste beeld bij grens
+main,00FFF4,ble,00FFFA,gekoppeld,video/replay_buffer.draw,beeldgrens via frame.back
+main,00FFF4,fallthrough,00FFF6,gekoppeld,video/replay_buffer.draw,tussenliggende poses overslaan via frame.back
+main,00FFF8,bra,00FFEE,gekoppeld,video/replay_buffer.draw,vorig record zonder lineaire zoekslag
+main,00FFFA,rts,,gekoppeld,video/replay_buffer.draw,index van vorig beeld
+main,010004,bgt,00FFFC,uitgesteld,video/replay_buffer.draw,volgende pose bij versnelde lezer
+main,010004,fallthrough,010006,uitgesteld,video/replay_buffer.draw,grens bij versnelde lezer
+main,010006,bne,01000C,uitgesteld,video/replay_buffer.draw,grensrecord versneld lezen
+main,010006,fallthrough,010008,uitgesteld,video/replay_buffer.draw,stopmarkering versneld lezen
+main,01000A,rts,,uitgesteld,video/replay_buffer.draw,FFFC alleen bij versnelling; handmenu niet bewezen bereikbaar
+main,01000E,rts,,uitgesteld,video/replay_buffer.draw,FFFC alleen bij versnelling; handmenu niet bewezen bereikbaar
+main,010208,bpl,010274,uitgesteld,video/replay_buffer.select_start,uitsluiting via negatieve kastvlag buiten reguliere wedstrijd
+main,010208,fallthrough,01020C,gekoppeld,video/replay_buffer.select_start,start selectie na doelpunt
+main,010228,bgt,010220,gekoppeld,video/replay_buffer.select_start,posegegevens overslaan via frame.back
+main,010228,fallthrough,01022A,gekoppeld,video/replay_buffer.select_start,controle op beeld of einde
+main,01022A,beq,010236,gekoppeld,video/replay_buffer.select_start,stop bij einde opgeslagen historie
+main,01022A,fallthrough,01022C,gekoppeld,video/replay_buffer.select_start,tel frame.marker mee
+main,010232,counter expired,010236,gekoppeld,video/replay_buffer.select_start,na 210 beelden mag score onder A0 niet meer kwalificeren
+main,010232,dbra,010220,gekoppeld,video/replay_buffer.select_start,volgend beeld voor score
+main,01023A,bcs,01026C,gekoppeld,video/replay_buffer.select_start,geen start onder A0
+main,01023A,fallthrough,01023C,gekoppeld,video/replay_buffer.select_start,retourneer oudste volledige beeld bij voldoende gewicht
+main,010240,bne,01026C,gekoppeld,game/replay.after_scoreboard,tape.previous blokkeert opeenvolgende herhaling
+main,010240,fallthrough,010242,gekoppeld,game/replay.after_scoreboard,eerste toegestane herhaling
+main,01024A,jsr,0008D8,gekoppeld,game/replay.after_scoreboard,wacht op aflopen scorebord voor selectie
+main,010254,bne,010246,gekoppeld,game/replay.after_scoreboard,scorebord houdt overgang tegen
+main,010254,fallthrough,010256,gekoppeld,game/replay.after_scoreboard,scorebord klaar voor replay
+main,01025E,jsr,0008D8,gekoppeld,game/replay.after_scoreboard,wacht in replaytoestand
+main,010268,bne,01025A,gekoppeld,game/replay.after_scoreboard,blijf in replay tot leave klaar is
+main,010268,fallthrough,01026A,gekoppeld,game/replay.after_scoreboard,ga naar await_cast
+main,01026A,bra,010270,gekoppeld,game/replay.after_scoreboard,hervat registratie buiten replay
+main,010274,rts,,gekoppeld,game/replay.after_scoreboard,vervolg doelpuntroute
+main,010280,jsr,0008D8,gekoppeld,game/replay.state,start enter op eerste beurt
+main,01028A,jsr,0105B2,gekoppeld,game/replay.state,zwart afdekken via positieve cover
+main,0102A0,jsr,002A5A,bord,game/replay.state,wis PF0
+main,0102B8,jsr,001F88,bord,game/replay.state,F3-regelzoom reset voor herhaling
+main,0102D0,jsr,000972,gekoppeld,game/replay.state,match.advance laat tijdens tape.show alleen replayklok lopen
+main,0102DE,jsr,00099C,uitgesteld,game/replay.state,uitzondering op pauze voor deze F3-taak nader vergelijken
+main,0102E8,jsr,00099C,uitgesteld,game/replay.state,uitzondering op pauze voor deze F3-taak nader vergelijken
+main,010306,jsr,000908,gekoppeld,game/replay.state,live camera niet gebruiken tijdens replay
+main,010310,jsr,0009E6,gekoppeld,game/replay.state,tape.show selecteert opgeslagen beelden
+main,01031A,jsr,0008D8,gekoppeld,game/replay.state,tweede beeld onder afdekking via enter
+main,010326,jsr,0105B2,gekoppeld,game/replay.state,verklein positieve cover tot nul
+main,01032A,jsr,010554,gekoppeld,game/replay.state,REPLAY zichtbaar tijdens replay_skippable
+main,010336,jsr,000AE8,gekoppeld,game/replay.state,uitgang naar leave bij afbreken
+main,01033C,task 7,010512,gekoppeld,game/replay.state,skipcontrole via match.advance
+main,010346,jsr,0009F0,gekoppeld,game/replay.state,skipcontrole via match.advance
+main,010350,jsr,0008D8,gekoppeld,game/replay.state,still twintig beurten
+main,010364,jsr,0008D8,gekoppeld,game/replay.state,forward per beurt
+main,010372,bne,01037C,gekoppeld,game/replay.state,snelheid behouden zonder schot
+main,010372,fallthrough,010374,gekoppeld,game/replay.state,weight.shot activeert slow
+main,010380,bne,010384,gekoppeld,game/replay.state,contact ongewijzigd
+main,010380,fallthrough,010382,gekoppeld,game/replay.state,weight.impact bewaart tape.contact
+main,010388,beq,010360,gekoppeld,game/replay.state,volgende voorwaartse stap
+main,010388,fallthrough,01038A,gekoppeld,game/replay.state,eindmarkering activeert freeze
+main,01038E,jsr,0008D8,gekoppeld,game/replay.state,freeze houdt eindbeeld veertig beurten na detectie
+main,010396,beq,01043A,gekoppeld,game/replay.state,zonder contact naar leave
+main,010396,fallthrough,01039A,gekoppeld,game/replay.state,met contact terugspoelen
+main,0103AA,jsr,0008D8,gekoppeld,game/replay.state,eerste wachtbeurt bij rewind
+main,0103BC,jsr,0008D8,gekoppeld,game/replay.state,rewind tot contact
+main,0103C6,bne,0103D0,uitgesteld,game/replay.state,vroegtijdig einde voor contact vergelijken
+main,0103C6,fallthrough,0103C8,gekoppeld,game/replay.state,controleer contactmarkering
+main,0103CE,bne,0103B8,gekoppeld,game/replay.state,blijf terugspoelen
+main,0103CE,fallthrough,0103D0,gekoppeld,game/replay.state,contact bereikt naar lead
+main,0103D4,jsr,0008D8,gekoppeld,game/replay.state,lead van een plus 35 beurten
+main,0103EA,jsr,0008D8,gekoppeld,game/replay.state,normal 95 beurten
+main,010400,jsr,0008D8,gekoppeld,game/replay.state,reverse 95 beurten
+main,010416,jsr,0008D8,gekoppeld,game/replay.state,wissel naar slow met wachtbeurt
+main,010424,jsr,0008D8,gekoppeld,game/replay.state,slow per beurt
+main,01042E,beq,010420,gekoppeld,game/replay.state,verder op halve snelheid
+main,01042E,fallthrough,010430,gekoppeld,game/replay.state,einde naar end_hold
+main,010434,jsr,0008D8,gekoppeld,game/replay.state,veertig beurten na detectie
+main,01043E,jsr,000AE8,gekoppeld,game/replay.state,skip niet meer actief in leave
+main,010446,jsr,009CD4,gekoppeld,game/replay.state,label niet meer getekend na play
+main,01044C,jsr,002A5A,bord,game/replay.state,PF0 wissen bij terugkeer
+main,010454,jsr,0105EA,gekoppeld,game/replay.state,negatieve cover sluit buitenrand
+main,01046E,bmi,010476,gekoppeld,game/replay.state,terug naar hogere live scroll
+main,01046E,fallthrough,010470,gekoppeld,game/replay.state,terug naar gelijke of lagere live scroll
+main,010470,jsr,007120,gekoppeld,game/replay.state,live camera behouden naast aparte replayweergave
+main,010474,bra,01047A,gekoppeld,game/replay.state,live camera behouden naast aparte replayweergave
+main,010476,jsr,00718C,gekoppeld,game/replay.state,live camera behouden naast aparte replayweergave
+main,010480,jsr,0009C8,gekoppeld,game/replay.state,hervat wedstrijd bij tape.show false
+main,010490,jsr,000908,gekoppeld,game/replay.state,stop lezer bij overgang naar livebeeld
+main,01049E,jsr,0009E6,gekoppeld,game/replay.state,live wedstrijdcamera opnieuw zichtbaar
+main,0104A8,jsr,0009E6,bord,game/replay.state,taak 25 eindigt direct via DB6
+main,0104AE,jsr,002C1A,bord,game/replay.state,herinitialisatie F3-spritelijst
+main,0104BA,jsr,0008D8,gekoppeld,game/replay.state,overgang onder afdekking tot leave frame 23
+main,0104CC,beq,0104D2,gekoppeld,goal_actors.return_from_replay,eerste team vanaf speler een
+main,0104CC,fallthrough,0104CE,gekoppeld,goal_actors.return_from_replay,tweede team vanaf speler twaalf
+main,0104D6,beq,0104EE,gekoppeld,goal_actors.return_from_replay,uitgesloten speler overslaan
+main,0104D6,fallthrough,0104D8,gekoppeld,goal_actors.return_from_replay,wis vieringsrol
+main,0104E8,jsr,000AF4,gekoppeld,goal_actors.return_from_replay,terugkeer via release of home
+main,0104F2,counter expired,0104F6,gekoppeld,goal_actors.return_from_replay,alle tien veldspelers verwerkt
+main,0104F2,dbra,0104D4,gekoppeld,goal_actors.return_from_replay,volgende veldspeler
+main,0104FE,jsr,0105EA,gekoppeld,game/replay.state,negatieve cover terug naar nul
+main,01050C,rts,,gekoppeld,game/replay.state,leave naar await_cast
+main,01051E,bmi,010550,gekoppeld,game/match.advance,geen skip zonder pad
+main,01051E,fallthrough,010520,gekoppeld,game/match.advance,lees betreffende pad
+main,01052A,jsr,0008D8,gekoppeld,game/match.advance,skiptoets per beurt
+main,01053E,bne,01054A,gekoppeld,game/match.advance,geen nieuwe flank op bit vier
+main,01053E,fallthrough,010540,gekoppeld,game/match.advance,flank op bit vier
+main,010544,jsr,000AF4,gekoppeld,game/match.advance,dispatch skip_replay
+main,01054E,bne,010526,gekoppeld,game/match.advance,volgende beurt zolang replay_skippable
+main,01054E,fallthrough,010550,gekoppeld,game/match.advance,einde skipvenster
+main,010550,jsr,000A82,gekoppeld,game/match.advance,geen toetsverwerking meer
+main,010566,jsr,009A42,gekoppeld,illustrations.py / replay_buffer.draw,picture uit 10652
+main,010586,bne,01058C,gekoppeld,illustrations.py / replay_buffer.draw,behoud andere pennen
+main,010586,fallthrough,010588,gekoppeld,illustrations.py / replay_buffer.draw,vervang pen twee door nul
+main,01058E,counter expired,010592,gekoppeld,illustrations.py / replay_buffer.draw,vier pennen verwerkt
+main,01058E,dbra,01057C,gekoppeld,illustrations.py / replay_buffer.draw,volgende pen via pixels
+main,010594,counter expired,010598,gekoppeld,illustrations.py / replay_buffer.draw,woordrij gereed
+main,010594,dbra,010578,gekoppeld,illustrations.py / replay_buffer.draw,volgende vier pennen
+main,01059C,counter expired,0105A0,gekoppeld,illustrations.py / replay_buffer.draw,label gereed
+main,01059C,dbra,010574,gekoppeld,illustrations.py / replay_buffer.draw,volgende strook bij extractie
+main,0105AA,jsr,009C76,gekoppeld,illustrations.py / replay_buffer.draw,image_replay op 8 bij 8
+main,0105B0,rts,,gekoppeld,illustrations.py / replay_buffer.draw,terug na labelopbouw
+main,0105C0,jsr,0008D8,gekoppeld,video/replay_buffer.wipe,stap middenvlak per beurt
+main,0105CA,jsr,01061E,gekoppeld,video/replay_buffer.wipe,middenvlak via een rechthoek
+main,0105D6,bcc,0105DE,gekoppeld,video/replay_buffer.wipe,hoogte begrensd op 112 per helft
+main,0105D6,fallthrough,0105D8,gekoppeld,video/replay_buffer.wipe,hoogte groeit acht per helft
+main,0105E6,bls,0105BC,gekoppeld,video/replay_buffer.wipe,volgende breedtestap
+main,0105E6,fallthrough,0105E8,gekoppeld,video/replay_buffer.wipe,volledige breedte bereikt
+main,0105E8,rts,,gekoppeld,video/replay_buffer.wipe,einde middenovergang
+main,0105F8,jsr,0008D8,gekoppeld,video/replay_buffer.wipe,stap buitenrand per beurt
+main,010602,jsr,01061E,gekoppeld,video/replay_buffer.wipe,buitenrand via vier vlakken
+main,01060E,bcc,010616,gekoppeld,video/replay_buffer.wipe,alleen zijranden veranderen
+main,01060E,fallthrough,010610,gekoppeld,video/replay_buffer.wipe,boven en onder veranderen mee
+main,01061A,bcc,0105F4,gekoppeld,video/replay_buffer.wipe,volgende krimpstap
+main,01061A,fallthrough,01061C,gekoppeld,video/replay_buffer.wipe,buitenrand verdwenen
+main,01061C,rts,,gekoppeld,video/replay_buffer.wipe,einde randovergang
+main,010624,counter expired,010628,gekoppeld,video/replay_buffer.wipe,horizontale rand voltooid
+main,010624,dbra,010622,gekoppeld,video/replay_buffer.wipe,horizontaal doorlopend vlak
+main,010630,bcs,010650,gekoppeld,video/replay_buffer.wipe,hoogte nul zonder zijden
+main,010630,fallthrough,010632,gekoppeld,video/replay_buffer.wipe,teken ook verticale omvang
+main,010634,bcs,01064A,uitgesteld,video/replay_buffer.wipe,hoogte een bij andere aanroepers controleren
+main,010634,fallthrough,010636,gekoppeld,video/replay_buffer.wipe,zijranden tussen boven en onder
+main,010644,counter expired,010648,gekoppeld,video/replay_buffer.wipe,beide zijden klaar
+main,010644,dbra,010638,gekoppeld,video/replay_buffer.wipe,verticale omvang via rect
+main,01064C,counter expired,010650,gekoppeld,video/replay_buffer.wipe,tweede horizontale rand voltooid
+main,01064C,dbra,01064A,gekoppeld,video/replay_buffer.wipe,doorlopende tweede rand
+main,010650,rts,,gekoppeld,video/replay_buffer.wipe,afdekking klaar
 main,0106EC,jmp,indirect,open,,
 main,0106F2,table,0108CC,open,,
 main,0106F6,table,01099A,open,,
