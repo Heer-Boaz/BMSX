@@ -64,11 +64,6 @@ CPU::CPU(
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_activeThread = &m_rootView;
 	m_completionThreadAddress = m_rootView.address;
-	m_memory.attachMappedPageInvalidator(*this);
-}
-
-CPU::~CPU() {
-	m_memory.detachMappedPageInvalidator();
 }
 
 Value CPU::createBuiltinFunction(BuiltinFunctionId id) {
@@ -81,11 +76,11 @@ TableRecord CPU::createTable(int arraySize, int hashSize) {
 	return TableRecord(m_heap, address);
 }
 
-// A closure record of `count` captures, still unbound; a RAM record's entry is latched in it.
-u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count) {
-	const bool latched = !m_functionRecordLatch.romBacked;
-	const u32 address = m_luaHeap.allocateRecord(closureRecordBytes(count, latched), true, 0, 0);
-	ClosureRecord::initialize(m_memory, address, prototype, m_heap.white(), count, latched);
+// lj_func_newL: a closure of the prototype at `pc` with `count` upvalues,
+// still unbound. `root` keeps a heap prototype alive across the allocation.
+u32 CPU::allocateClosure(u32 pc, u32 count, Value root) {
+	const u32 address = m_luaHeap.allocateRecord(closureRecordBytes(count), true, 0, 0, root);
+	ClosureRecord::initialize(m_memory, address, pc, m_heap.white(), count);
 	m_heap.publishObject(address);
 	return address;
 }
@@ -93,8 +88,6 @@ u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count) {
 void CPU::reset() {
 	const Blua32ExecutionBoot systemBoot =
 		m_executionAddressSpace.resolveSystemDomain();
-	const u32 systemResetFunctionAddress = systemBoot.startupFunctionAddress;
-	const u32 systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	clearCallStack();
 	m_systemGlobalBank.clear();
@@ -116,11 +109,8 @@ void CPU::reset() {
 	m_nmiReturnBadAddressWord = 0u;
 	m_nmiReturnLuaFaultReasonWord = 0u;
 	m_nmiReturnExceptionDomainWord = 0u;
-	m_memory.clearMappedPageWriteWatches();
 	if (!setProgramHeapFloor(systemBoot.staticEnd)) { hardHalt(); return; }
-	for (auto& page : m_closurePages) page.reset();
 	for (auto& image : m_executionImagesByDomain) image.reset();
-	m_unpublishedRomMask = 0u;
 	m_stringPool.clearRomTables();
 	// The previous session's Strings are garbage now: none can repeat a
 	// String of the directories registered below.
@@ -128,7 +118,7 @@ void CPU::reset() {
 	if (m_imageValidator.validate(systemBoot, m_globalBank, m_systemGlobalBank, false) != CARTRIDGE_FAULT_NONE)
 		throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
 	m_systemImage = &installImage(systemBoot);
-	m_systemExceptionFunctionAddress = systemExceptionFunctionAddress;
+	m_systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	// A cart that fails validation stays unpublished; the BIOS reads why.
 	u32 cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0u;
 	if (const auto cartBoot = m_executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID)) {
@@ -139,12 +129,7 @@ void CPU::reset() {
 	m_memory.cartridgeController().latchImageFault(cartFault, cartFaultAddress);
 	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES)
 		setSystemGlobalByKey(m_stringPool.intern(primitive.name), createBuiltinFunction(primitive.id));
-	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
-	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress)) {
-		hardHalt();
-		return;
-	}
-	pushLatchedEntry(0u);
+	pushFrame(valueRomFunction(systemBoot.startupFunctionAddress), {}, {}, 0u);
 }
 
 /**
@@ -153,8 +138,7 @@ void CPU::reset() {
  */
 Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 	auto& validator = m_imageValidator;
-	auto& image = publishImage(boot, m_globalBank.count(), m_globalBank.count() + validator.globalNameCount,
-		m_systemGlobalBank.count() + validator.systemGlobalNameCount);
+	auto& image = publishImage(boot, m_globalBank.count());
 	m_stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
 	registerNames(validator.globalNameTableAddress, validator.globalNameCount, m_globalBank);
 	registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, m_systemGlobalBank);
@@ -177,25 +161,21 @@ bool CPU::isConstGlobalSlot(u32 slot) const {
 	return false;
 }
 
-// Views of the validated ROM tables: publishing copies and resolves nothing.
-Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase, u32 globalSlotCount, u32 systemGlobalSlotCount) {
+// Publishing copies and resolves nothing: code and constants are read in place.
+Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase) {
 	auto& validator = m_imageValidator;
 	auto image = std::make_unique<Blua32ExecutionImage>();
 	image->executionDomainId = boot.executionDomainId;
 	image->irqFunctionAddress = boot.irqFunctionAddress;
 	image->staticEnd = boot.staticEnd;
-	image->constPool = ConstValueSpan(reinterpret_cast<const Value*>(validator.romWords(validator.constantTableAddress)), validator.constantCount);
-	image->tableTemplates = std::move(validator.templates);
-	image->globalSlotCount = globalSlotCount;
-	image->systemGlobalSlotCount = systemGlobalSlotCount;
 	image->globalNames = reinterpret_cast<const u8*>(validator.romWords(validator.globalNameTableAddress));
 	image->globalNameBase = globalNameBase;
 	image->globalNameCount = validator.globalNameCount;
-	image->romFunctions = std::move(*validator.romFunctions);
 	m_heap.romTables.bind(boot.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID, validator.rom());
 	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) {
 		m_heap.romTables.stringIndex = validator.stringIndexAddress;
-		validator.systemRomFunctions = &image->romFunctions;
+		validator.systemTextAddress = validator.textAddress;
+		validator.systemTextByteCount = validator.textByteCount;
 		validator.systemTableAddresses = validator.tableAddresses;
 	}
 	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
@@ -207,44 +187,10 @@ Blua32ExecutionImage* CPU::executionImageForDomain(ExecutionDomainId executionDo
 	return m_executionImagesByDomain[static_cast<size_t>(executionDomainId + 1)].get();
 }
 
-void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image) {
-	m_activeExecutionDomainId = domain;
-	m_activeExecutionImage = image;
-}
-
-void CPU::switchFrameBank(CallFrame& frame) {
-	const auto domain = frame.executionDomain();
-	auto* image = executionImageForDomain(domain);
-	if (image != frame.executionImage) {
-		frame.executionImage = image;
-		frame.code = nullptr;
-	}
-	latchActiveExecutionImage(domain, image);
-}
-
 bool CPU::isExecutionDomainResident(ExecutionDomainId executionDomainId) const {
 	return m_executionImagesByDomain[
 		static_cast<size_t>(executionDomainId + 1)
 	] != nullptr;
-}
-
-FunctionPrototype CPU::decodePrototype(const Blua32FunctionRecordLatch& record) const {
-	FunctionPrototype result;
-	result.functionAddress = record.address;
-	result.entry = record.entry;
-	result.upvalueTableAddress = record.upvalueTableAddress;
-	result.recordUpvalueCount = record.upvalueCount;
-	result.executionDomainId = record.image->executionDomainId;
-	return result;
-}
-
-// Enter the latched record as a program or exception entry: it captures nothing. A published
-// ROM record is its own function value; a RAM record gets a closure that latches its entry.
-CallFrame* CPU::pushLatchedEntry(u32 flags) {
-	const auto& record = m_functionRecordLatch;
-	const Value function = record.romBacked ? valueRomFunction(record.address)
-		: valueClosure(allocateClosure(decodePrototype(record), 0u));
-	return pushFrame(function, {}, {}, flags);
 }
 
 void CPU::setGlobalByKey(StringId key, const Value& value) {
@@ -274,19 +220,13 @@ Value CPU::getGlobalByKey(StringId key) const {
 }
 
 
-void CPU::bindPhysicalFrames(Thread& thread) {
-	thread.bindFrameViews();
-	if (auto* frame = thread.currentFrame)
-		frame->executionImage = m_executionImagesByDomain[static_cast<size_t>(frame->executionDomain() + 1)].get();
-}
-
 Thread& CPU::bindThread(u32 address) {
 	if (address == m_rootView.address) return m_rootView;
 	for (auto& view : m_transferViews) if (view.address == address) return view;
 	// A transfer may still borrow the current bank for arguments/results.
 	auto& view = m_activeThread == &m_transferViews[0] ? m_transferViews[1] : m_transferViews[0];
 	view.select(address);
-	bindPhysicalFrames(view);
+	view.bindFrameViews();
 	return view;
 }
 
@@ -310,112 +250,34 @@ void CPU::rebindRelocatedThread(u32 address) {
 	});
 }
 
-void CPU::invalidateMappedWords(u64 key, u32 firstWord, u32 endWord) {
-	// Main RAM holds the only writable code.
-	if (key < CART_ROM_BASE)
-		invalidateRamCode(static_cast<u32>(key) + firstWord * INSTRUCTION_BYTES, static_cast<u32>(key) + endWord * INSTRUCTION_BYTES);
-}
-
-void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
-	const u32 address = static_cast<u32>(firstKey);
-	const u32 end = static_cast<u32>(endKey);
-	if ((address == SYSTEM_ROM_BASE && end == SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE)
-		|| (address == CART_ROM_BASE && end == CART_ROM_END)) {
-		// Replaced media unpublishes the image until its directory is installed again.
-		if (auto* resident = m_executionImagesByDomain[mappedPageDomainIndex(firstKey)].get()) {
-			m_unpublishedRomMask |= executionDomainBit(resident->executionDomainId);
-			refreshAllCode(*resident);
-		}
-		return;
-	}
-	if (address >= RAM_BASE && address < CART_ROM_BASE) invalidateRamCode(address, end);
-}
-
-// The frame's prepared code, bound once per activation or image change. A ROM
-// function is its published record; a closure runs its prototype: a RAM
-// function uses the closure's latched record, else the published function record.
-PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	frame.code = codeForFunction(frame.function());
-	return *frame.code;
-}
-
-// A control transfer into a frame lands on an instruction of the frame's function.
-bool CPU::frameAdmitsPc(CallFrame& frame, u32 pc) {
-	return (frame.code ? *frame.code : codeForFrame(frame)).admits(pc);
-}
-
-bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
-	auto& latch = m_functionRecordLatch;
-	latch.image = &image;
-	latch.address = address;
-	latch.romBacked = false;
-	if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-	const u8* record = image.romFunctions.findRecord(address);
-	latch.romBacked = record != nullptr;
-	if (!record) {
-		// The BIOS load() compiler publishes writable records outside ROM.
-		if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
-		record = m_memory.ramData() + (address - RAM_BASE);
-	}
-	latch.entry = FunctionEntry::fromRecord(record, latch.romBacked ? image.romFunctions.pc(address)
-		: readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET));
-	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-	if (latch.romBacked) return true;
-	const u32 codeAddress = latch.entry.codeAddress, codeByteCount = latch.entry.codeByteCount;
-	return codeByteCount != 0u && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1u)) == 0u
-		&& m_memory.isRamRange(codeAddress, codeByteCount);
-}
-
-bool CPU::readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address) {
-	const std::optional<ExecutionDomainId> executionDomainId = m_executionAddressSpace.domainIdOf(address);
-	Blua32ExecutionImage* image = executionDomainId
-		? executionImageForDomain(*executionDomainId)
-		: &ambientExecutionImage;
-	return image && readFunctionRecord(*image, address);
-}
-
 bool CPU::setProgramHeapFloor(u32 staticEnd) {
 	if (m_heapAllocator.setFloor(staticEnd)) return true;
 	m_heap.collect();
 	return m_heapAllocator.setFloor(staticEnd);
 }
 
-void CPU::executeFunctionAddress(u32 functionAddress) {
+// cop0.exec: start the program entry at `pc`, a prototype of a published ROM image.
+void CPU::executeFunctionAddress(u32 pc) {
 	// The target image's static storage must be free of live heap pages before
 	// its activation or startup can write there.
-	const auto targetDomainId = m_executionAddressSpace.domainIdOf(functionAddress);
-	std::optional<u32> staticEnd;
-	if (!targetDomainId) {
-		staticEnd = m_activeExecutionImage->staticEnd;
-	} else if (const auto targetBoot = m_executionAddressSpace.resolveDomain(*targetDomainId)) {
-		staticEnd = targetBoot->staticEnd;
-	}
-	if (staticEnd && !setProgramHeapFloor(*staticEnd)) {
-		hardHalt();
-		return;
-	}
-	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)
-		|| (m_functionRecordLatch.entry.flags & BLUA32_FUNCTION_PROGRAM_ENTRY) == 0u) {
+	const auto domain = m_executionAddressSpace.domainIdOf(pc);
+	const auto* image = domain ? executionImageForDomain(*domain) : nullptr;
+	if (!image || !setProgramHeapFloor(image->staticEnd)
+		|| (Proto::flags(m_memory.guestBase(), pc) & BLUA32_PROTO_PROGRAM_ENTRY) == 0u) {
 		hardHalt();
 		return;
 	}
 	clearCallStack();
-	latchActiveExecutionImage(m_functionRecordLatch.image->executionDomainId, m_functionRecordLatch.image);
-	m_programExecutionDomainId = m_functionRecordLatch.image->executionDomainId;
-	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
-		? CPU_STATUS_CART_ENTRY
-		: CPU_STATUS_SYSTEM_ENTRY;
+	m_programExecutionDomainId = *domain;
+	m_cop0Words[COP0_STATUS] = *domain >= 0 ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
 	m_interruptEventPending = false;
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield | RunWaitingInterrupt);
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	pushLatchedEntry(0u);
+	pushFrame(valueRomFunction(pc), {}, {}, 0u);
 }
 
 void CPU::beginCompletionCall(Value callee, BuiltinArgsView args) {
-	if (m_unpublishedRomMask != 0u)
-		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(callee);
 	for (size_t index = 0; index < args.size(); ++index) trackLocalRoot(args[index]);
@@ -445,7 +307,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.completionThreadAddress = m_completionThreadAddress;
 	state.systemGlobals = m_systemGlobalBank.captureState();
 	state.globals = m_globalBank.captureState();
-	state.activeExecutionDomainId = m_activeExecutionDomainId;
+	state.activeExecutionDomainId = activeExecutionDomain();
 	state.programExecutionDomainId = m_programExecutionDomainId;
 	completionStorage.resize(m_completionValueCount);
 	for (size_t i = 0; i < m_completionValueCount; ++i)
@@ -455,7 +317,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 		if (m_executionImagesByDomain[index]) state.executionResidencyMask |= 1u << index;
 	}
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
-	state.lastExecutionDomainId = m_lastExecutionDomainId;
+	state.lastExecutionDomainId = pcDomain(lastPc);
 	state.lastPc = lastPc;
 	state.waitingForInterrupt = (m_runSignals & RunWaitingInterrupt) != 0u;
 	state.interruptEventPending = m_interruptEventPending;
@@ -484,8 +346,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_rootView.select(state.rootThreadAddress);
 	for (auto& view : m_transferViews) view.select(0u);
 	m_activeThread = &m_rootView;
-	m_memory.clearMappedPageWriteWatches();
-	for (auto& page : m_closurePages) page.reset();
 	for (auto& image : m_executionImagesByDomain) {
 		image.reset();
 	}
@@ -499,23 +359,19 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 			const auto boot = m_executionAddressSpace.resolveDomain(static_cast<ExecutionDomainId>(index) - 1);
 			if (m_imageValidator.validate(*boot, m_globalBank, m_systemGlobalBank, true) != CARTRIDGE_FAULT_NONE)
 				throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
-			publishImage(*boot, globalNameBase, m_globalBank.count(), m_systemGlobalBank.count());
+			publishImage(*boot, globalNameBase);
 			globalNameBase += m_imageValidator.globalNameCount;
 		}
 	}
 	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
-	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.activeExecutionDomainId + 1)].get();
-	latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
 
-	bindPhysicalFrames(m_rootView);
+	m_rootView.bindFrameViews();
 	m_activeThread = &bindThread(state.activeThreadAddress);
-	if (auto* current = m_activeThread->currentFrame) current->executionImage = m_activeExecutionImage;
 	m_completionThreadAddress = state.completionThreadAddress;
 
 	m_completionValues.reserveCapacity(state.completionValues.size());
 	for (Value value : state.completionValues) m_completionValues.set(m_completionValueCount++, value);
 	m_programExecutionDomainId = state.programExecutionDomainId;
-	m_lastExecutionDomainId = state.lastExecutionDomainId;
 	lastPc = state.lastPc;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
@@ -583,7 +439,6 @@ void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
 	trackLocalRoot(valueThread(thread->address));
 	Thread* resumer = &bindThread(thread->resumer());
 	m_activeThread = resumer;
-	resumeFrameBank();
 	resumer->setStatus(ThreadStatus::Running);
 	CallFrame& caller = *resumer->currentFrame;
 	auto result = resumer->transferResult();
@@ -666,7 +521,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (id == BuiltinFunctionId::CoroutineWrapAux) result.word |= CallResultPlacement::wrapBit;
 	enterCoroutine(*target, result);
 	if (closing) {
-		resumeFrameBank();
 		unwindLuaScopes(-1, target->error());
 		return;
 	}
@@ -687,7 +541,6 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		}
 		target->setEntry(valueNil());
 	} else {
-		resumeFrameBank();
 		CallFrame& frame = *target->currentFrame;
 		const auto receiver = target->transferResult();
 		if (receiver.isProtected()) finishProtectedCall(receiver.base, supplied);
@@ -925,8 +778,7 @@ void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read,
 void CPU::finishProtectedCallWithError(i32 target, Value errorValue) {
 	if (target < 0) {
 		CallFrame& caller = *m_activeThread->currentFrame;
-		PreparedCode& code = codeForFrame(caller);
-		const auto result = callReceiver(code, code.index(caller.pc()));
+		const auto result = callReceiver(readLE32(m_memory.guestBase() + caller.pc() - INSTRUCTION_BYTES));
 		const std::array values{valueBool(false), errorValue};
 		writeReturnValues(caller, result, BuiltinArgsView(values.data(), 2), errorValue);
 		return;
@@ -1019,7 +871,6 @@ bool CPU::enterPendingInterrupt() {
 		const u32 returnLuaFaultReasonWord = m_cop0Words[COP0_LUA_FAULT_REASON];
 		const u32 returnExceptionDomainWord = m_exceptionDomainWord;
 		enterException(
-			*m_systemImage,
 			m_systemExceptionFunctionAddress,
 			CPU_CAUSE_NMI,
 			m_activeThread->currentFrame->pc()
@@ -1035,7 +886,7 @@ bool CPU::enterPendingInterrupt() {
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
 		const bool hadHaltLatch = isHaltedUntilIrq();
-		enterException(image, image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
+		enterException(image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
 	}
@@ -1044,18 +895,12 @@ bool CPU::enterPendingInterrupt() {
 
 CallFrame* CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord) {
 	interruptedFrame.setPc(m_currentInstructionPc);
-	return enterException(*m_systemImage, m_systemExceptionFunctionAddress, causeWord, m_currentInstructionPc);
+	return enterException(m_systemExceptionFunctionAddress, causeWord, m_currentInstructionPc);
 }
 
 void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address) {
 	m_cop0Words[COP0_BAD_ADDRESS] = address;
 	enterSynchronousException(interruptedFrame, causeWord);
-}
-
-void CPU::enterInstructionFetchException(CallFrame& interruptedFrame, u32 causeWord, u32 pc) {
-	instructionBudgetRemaining -= 1;
-	interruptedFrame.setPc(pc);
-	enterException(*m_systemImage, m_systemExceptionFunctionAddress, causeWord, pc);
 }
 
 void CPU::enterLuaFaultException(u32 reason, Value errorValue) {
@@ -1078,7 +923,6 @@ void CPU::returnFromException(CallFrame& frame) {
 	m_activeThread->setMultres(frame.entryMultres());
 	frame.thread->closeUpvalues(frame.stackBase());
 	leaveFrame(*m_activeThread);
-	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 		| ((m_cop0Words[COP0_STATUS] >> 2u) & CPU_STATUS_RFE_RESTORE_MASK);
 	if (auto* caller = m_activeThread->currentFrame) caller->setPc(returnPc);
@@ -1089,33 +933,18 @@ void CPU::returnFromException(CallFrame& frame) {
 		m_cop0Words[COP0_LUA_FAULT_REASON] = m_nmiReturnLuaFaultReasonWord;
 		m_exceptionDomainWord = m_nmiReturnExceptionDomainWord;
 	}
-	if (auto* caller = m_activeThread->currentFrame; caller && caller->executionImage
-		&& !frameAdmitsPc(*caller, returnPc)) {
-		m_cop0Words[COP0_BAD_ADDRESS] = returnPc;
-		const auto cause = (returnPc & (INSTRUCTION_BYTES - 1u)) != 0u
-			? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR;
-		enterInstructionFetchException(*caller, cause, returnPc);
-	}
 }
 
-CallFrame* CPU::enterException(
-	Blua32ExecutionImage& vectorImage,
-	u32 functionAddress,
-	u32 causeWord,
-	u32 epcWord
-) {
-	m_exceptionDomainWord = static_cast<u32>(m_activeExecutionDomainId);
+// `pc` is a vector of a published ROM image: a prototype without upvalues.
+CallFrame* CPU::enterException(u32 pc, u32 causeWord, u32 epcWord) {
+	m_exceptionDomainWord = static_cast<u32>(activeExecutionDomain());
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	clearHaltAfterAcceptedInterrupt();
-	if (!readFunctionRecordOnBus(vectorImage, functionAddress)) {
-		hardHalt();
-		return nullptr;
-	}
 	try {
-		return pushLatchedEntry(FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		return pushFrame(valueRomFunction(pc), {}, {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
 	} catch (const LuaOutOfMemorySignal&) {
 		// Failure to admit an exception vector cannot recursively trap.
 		hardHalt();
@@ -1142,7 +971,8 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 	m_instructionObserver = std::move(binding);
-	for (auto& image : m_executionImagesByDomain) if (image) refreshAllCode(*image);
+	m_observing = false;
+	for (const auto& points : m_instructionObserver.points) m_observing |= !points.empty();
 }
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
@@ -1152,9 +982,8 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 RunResult CPU::run(int instructionBudget, bool singleStep) {
 	m_grantActive = true;
 	ScopeExit endGrant([this] { m_grantActive = false; });
-	if (m_unpublishedRomMask != 0u)
-		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
-	return singleStep || m_executionHookBinding.hook ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
+	// lj_dispatch_update: stepping, hooks and observers select the instrumented loop.
+	return singleStep || m_executionHookBinding.hook || m_observing ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected
@@ -1186,11 +1015,9 @@ void CPU::unwindToBase(u32 base) {
 			thread.setPc(frameResumePc(*slot, function));
 			size_t extent = functionValueRegisterCapacity(function);
 			if (detached) extent = std::max(extent, static_cast<size_t>(survivor.end - survivor.base));
-			thread.bindHandover(static_cast<i32>(survivor.base), extent,
-				executionImageForDomain(functionDomain(m_memory, valueTag(function), valuePayload(function))));
+			thread.bindHandover(static_cast<i32>(survivor.base), extent);
 		}
 		thread.discardFrames(static_cast<u32>(count));
-		resumeFrameBank();
 	}
 	u32 depth = thread.protectedDepth();
 	while (depth > 0 && thread.protectedWord(depth - 1, ProtectedField::Caller) > thread.base()) --depth;
@@ -1212,12 +1039,11 @@ FrameCursor CPU::activeFrame(int frameIndex) const {
 }
 
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
-	const Value function = activeFrame(frameIndex).function();
-	return functionDomain(m_memory, valueTag(function), valuePayload(function));
+	return pcDomain(functionPc(m_memory, activeFrame(frameIndex).function()));
 }
 
 ExecutionDomainId CPU::readLastExecutionDomain() const {
-	return m_lastExecutionDomainId;
+	return pcDomain(lastPc);
 }
 
 u32 CPU::readCurrentInstructionPc() const {
@@ -1225,44 +1051,12 @@ u32 CPU::readCurrentInstructionPc() const {
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {
-	const Value function = activeFrame(frameIndex).function();
-	return functionPrototype(m_memory, valueTag(function), valuePayload(function));
+	return functionPc(m_memory, activeFrame(frameIndex).function());
 }
 
-namespace {
-// True when a function runs from a closure's latched entry rather than a published record.
-bool latchesEntry(const Memory& memory, Value function) {
-	return valueTag(function) == ValueTag::Closure
-		&& ClosureRecord::BindingFlags{memory.readRamRecordByte(valuePayload(function) + CLOSURE_BINDING_FLAGS)}.latched();
-}
-}
-
-// The published prototype of a function, null when no image publishes it any more.
-std::optional<FunctionEntry> CPU::publishedFunction(Value function) const {
-	const ValueTag tag = valueTag(function);
-	const u32 word = valuePayload(function);
-	const auto& image = m_executionImagesByDomain[static_cast<size_t>(functionDomain(m_memory, tag, word) + 1)];
-	if (!image) return std::nullopt;
-	const u32 address = functionPrototype(m_memory, tag, word);
-	const u8* record = image->romFunctions.findRecord(address);
-	if (!record) return std::nullopt;
-	return FunctionEntry::fromRecord(record, image->romFunctions.pc(address));
-}
-
-// The first word of a function: a closure's latched entry, or the published
-// ROM record of its domain. 0 when that record is no longer published.
-u32 CPU::functionCodeAddress(Value function) const {
-	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.codeAddress;
-	const auto prototype = publishedFunction(function);
-	return prototype ? prototype->codeAddress : 0u;
-}
-
-// The registers a function runs in (FunctionEntry::registerCapacity), without
-// preparing its code; 0 for a function no image publishes any more.
+// The registers a function runs in: its prototype's framesize.
 u32 CPU::functionValueRegisterCapacity(Value function) const {
-	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).entry.registerCapacity();
-	const auto prototype = publishedFunction(function);
-	return prototype ? prototype->registerCapacity() : 0u;
+	return Proto::frameSize(m_memory.guestBase(), functionPc(m_memory, function));
 }
 
 // A frame's position. The running frame publishes it in its thread; a
@@ -1302,7 +1096,7 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	thread.setPc(frameResumePc(link, function));
 	size_t extent = functionValueRegisterCapacity(function);
 	if (detached) extent = std::max(extent, static_cast<size_t>(linkIndex - static_cast<i32>(FRAME_DETACHED_SLOTS) - base));
-	return &thread.bindHandover(base, extent, executionImageForDomain(functionDomain(m_memory, valueTag(function), valuePayload(function))));
+	return &thread.bindHandover(base, extent);
 }
 
 // Leave the running frame without results.
@@ -1403,39 +1197,28 @@ u32 CPU::readExceptionDomainWord() const {
 	return m_exceptionDomainWord;
 }
 
-// lj_func_newL_gc. The parent may still be in the interpreter's BASE,
-// not the published thread view. Only indices survive allocation.
-Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& registers) {
-	const Value function = frameSlotFunction(registers.slots()[-1]);
-	const u32 parent = valuePayload(function);
-	auto* image = cpu.executionImageForDomain(functionDomain(cpu.m_memory, valueTag(function), parent));
-	if (!cpu.readFunctionRecordOnBus(*image, functionAddress)) {
-		cpu.hardHalt();
-		return valueNil();
-	}
-	const auto& record = cpu.m_functionRecordLatch;
-	const u32 count = record.upvalueCount;
-	// A published record without captures is its own function value.
-	if (!count && record.romBacked) return valueRomFunction(record.address);
-	if (count > maxClosureCaptures(!record.romBacked)) throw LuaOutOfMemorySignal{};
-
-	Span<const u8> view;
-	if (count && !cpu.m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
-		cpu.hardHalt();
-		return valueNil();
-	}
+// lj_func_newL_gc: the closure of the child prototype at `proto` (a kgc
+// entry of the running function), with its upvalues taken from the running
+// frame or from the running function. A ROM prototype without upvalues is
+// its own function value. The parent may still be in the interpreter's
+// BASE, not the published thread view. Only indices survive allocation.
+Value CPU::newLuaFunction(CPU& cpu, u32 proto, const ValueSpan& registers) {
+	const u8* const guest = cpu.m_memory.guestBase();
+	const u32 pc = proto + BLUA32_PROTO_SIZE;
+	const u32 count = Proto::sizeUv(guest, pc);
+	const bool heapProto = proto - RAM_BASE < MAIN_RAM_SIZE;
+	if (!count && !heapProto) return valueRomFunction(pc);
+	const u32 parent = valuePayload(registers.slots()[-1]);
 	const u32 base = registers.slots() - cpu.m_activeThread->stack.slots();
-	const u32 capacity = registers.size();
 	const u32 thread = cpu.m_activeThread->address;
-	const u32 inherited = functionCaptureCount(cpu.m_memory, valueTag(function), parent);
-	const u32 closure = cpu.allocateClosure(cpu.decodePrototype(record), count);
+	// The running function keeps `proto` alive: it is a constant of its prototype.
+	const u32 closure = cpu.allocateClosure(pc, count, valueNil());
+	const u8* const uv = Proto::uv(guest, pc);
 	for (u32 i = 0; i < count; ++i) {
-		const u32 word = readLE32(view.data() + i * BLUA32_UPVALUE_RECORD_SIZE);
-		const u32 index = word & BLUA32_UPVALUE_INDEX_MASK;
-		const bool local = (word & BLUA32_UPVALUE_IN_STACK_MASK) != 0u;
-		if (index >= (local ? capacity : inherited)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const u32 cell = local
-			? Upvalue::capture(cpu.m_heap, thread, base + index, (word & BLUA32_UPVALUE_IMMUTABLE_MASK) != 0u, closure)
+		const u32 word = readLE16(uv + i * BLUA32_UV_SIZE);
+		const u32 index = word & BLUA32_UV_INDEX_MASK;
+		const u32 cell = (word & BLUA32_UV_LOCAL) != 0u
+			? Upvalue::capture(cpu.m_heap, thread, base + index, (word & BLUA32_UV_IMMUTABLE) != 0u, closure)
 			: ClosureRecord::captureAddress(cpu.m_memory, parent, index);
 		ClosureRecord::setCaptureAddress(cpu.m_memory, closure, i, cell);
 	}
@@ -1444,7 +1227,7 @@ Value CPU::newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& regist
 
 u32 CPU::frameResumePc(Value link, Value function) const {
 	if (!(valueHeader(link) & FRAME_DELTA)) return valueHeader(link) & ~FRAME_MARK;
-	const u32 first = functionCodeAddress(function);
+	const u32 first = functionPc(m_memory, function);
 	return first + frameLinkIndex(link, first) * INSTRUCTION_BYTES;
 }
 
@@ -1453,8 +1236,7 @@ u32 CPU::frameResumePc(Value link, Value function) const {
 u32 CPU::callerResumeIndex() {
 	CallFrame* caller = m_activeThread->currentFrame;
 	if (!caller) return 0u;
-	const PreparedCode& code = caller->code ? *caller->code : codeForFrame(*caller);
-	return code.index(caller->pc());
+	return (caller->pc() - caller->functionPc()) / INSTRUCTION_BYTES;
 }
 
 // The MULTRES a detached activation interrupted is put back when it is left.
@@ -1465,11 +1247,10 @@ void CPU::restoreEntryMultres(const Value* slot) {
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection, bool tail) {
-	PreparedCode* const code = codeForFunction(function);
-	auto* image = executionImageForDomain(code->executionDomainId);
+	const u32 pc = functionPc(m_memory, function);
 	const int source = caller.stackBase() + argBase;
 	const int callerArgBase = tail ? caller.stackBase() - caller.varargDistance() : source;
-	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, *code);
+	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, m_memory.guestBase(), pc);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	// A capture still open on the callee register (or on a variadic window's
@@ -1489,12 +1270,11 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 	} else {
 		if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
 		m_activeThread->stack.set(slot, frameSlotValue(function, frameCallLink(caller.pc(),
-			(caller.code ? *caller.code : codeForFrame(caller)).entry.codeAddress, argBase - 1, protection ? FRAME_TYPE_PROTECTED : 0u)));
+			protection ? caller.functionPc() : 0u, argBase - 1, protection ? FRAME_TYPE_PROTECTED : 0u)));
 	}
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	frame->executionImage = image;
-	frame->code = code;
-	m_activeThread->setPc(code->entry.codeAddress);
+	// The entry is complete here, as after BC_FUNCF/BC_FUNCV: run from bc[1].
+	m_activeThread->setPc(pc + INSTRUCTION_BYTES);
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	const auto [copied, padded] = placement.formals;
 	if (placement.relocatesFormals) {
@@ -1502,18 +1282,16 @@ CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int ar
 		m_activeThread->stack.clear(placement.argumentBase, copied);
 	} else frame->registers.clear(copied, padded);
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
-	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }
 
 ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
-	PreparedCode* const code = codeForFunction(function);
-	auto* image = executionImageForDomain(code->executionDomainId);
+	const u32 pc = functionPc(m_memory, function);
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
 	// frame slot are reserved at the old top.
 	const int argumentBase = m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, *code);
+	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, m_memory.guestBase(), pc);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), function);
@@ -1523,13 +1301,10 @@ ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResu
 	auto& stack = m_activeThread->stack;
 	writeFrameControl(stack, slot, m_activeThread->base(), result, m_activeThread->multres());
 	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
-	frame->executionImage = image;
-	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	m_activeThread->setPc(code->entry.codeAddress);
+	m_activeThread->setPc(pc + INSTRUCTION_BYTES);
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
-	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return placement;
 }
 

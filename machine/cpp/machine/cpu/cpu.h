@@ -35,6 +35,7 @@
 #include "machine/cpu/heap/lua_heap.h"
 #include "spec/blua32/instruction_format.h"
 #include "machine/cpu/image/execution_image.h"
+#include "spec/blua32/bytecode.h"
 #include "machine/cpu/image/image_validation.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/opcode.h"
@@ -56,7 +57,6 @@ struct ArgumentPlacement;
 class GcHeap;
 class IrqController;
 class Memory;
-struct MappedPageBinding;
 
 class TableRecord;
 // Host-only configuration. Registers are borrowed; never retain them or execute guest code.
@@ -118,22 +118,21 @@ enum class AcceptedInterruptKind : uint8_t {
 };
 
 
-class CPU : public MappedPageInvalidator {
+class CPU {
 public:
 	CPU(
 		Memory& memory,
 		IrqController& irqController,
 		ExecutionAddressSpace& executionAddressSpace
 	);
-	~CPU() override;
-	void invalidateMappedWords(u64 key, u32 firstWord, u32 endWord) override;
-	void bindPhysicalFrames(Thread& thread);
-	void invalidateMappedRange(u64 firstKey, u64 endKey) override;
 
 	void reset();
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
-	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
-	ExecutionDomainId activeExecutionDomain() const { return m_activeExecutionDomainId; }
+	bool isCartridgeExecutionActive() const { return activeExecutionDomain() >= 0; }
+	// The domain of the running frame's published position.
+	ExecutionDomainId activeExecutionDomain() const {
+		return m_activeThread->currentFrame ? pcDomain(m_activeThread->pc()) : SYSTEM_EXECUTION_DOMAIN_ID;
+	}
 	StringPool& stringPool() { return m_stringPool; }
 	const StringPool& stringPool() const { return m_stringPool; }
 	LuaHeap& luaHeap() { return m_luaHeap; }
@@ -301,46 +300,13 @@ private:
 	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
 	void registerNames(u32 address, u32 count, GlobalBank& bank);
 	bool isConstGlobalSlot(u32 slot) const;
-	Blua32ExecutionImage& publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase, u32 globalSlotCount, u32 systemGlobalSlotCount);
+	Blua32ExecutionImage& publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
-	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
-	void resumeFrameBank() {
-		if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
-	}
-	// A return within one execution domain keeps the latched image: one
-	// compare, like every other LuaJIT return that never leaves its VM. An
-	// image is latched together with its domain, so the pointer decides.
-	void resumeFrameBank(CallFrame& frame) {
-		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
-	}
-	void switchFrameBank(CallFrame& frame);
-	const u8* instructionSource(const Blua32ExecutionImage& image, u32 pc) const;
-	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const LatchedEntry& binding);
-	void retireClosure(u32 address);
-	PreparedCode& codeForFrame(CallFrame& frame);
-	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index);
-	// BC_RET_Z only needs A and C at PC-4. Patched opcodes retain both.
-	CallResultPlacement callReceiver(const PreparedCode& code, u32 resume) {
-		const u32 word = code.words()[resume - 1u];
-		if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return unpreparedReceiver(code, resume - 1u);
-		return {static_cast<i32>(instructionA(word)), instructionC(word)};
-	}
-	CallResultPlacement unpreparedReceiver(const PreparedCode& code, u32 index);
-	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
-	void refreshAllCode(Blua32ExecutionImage& image);
-	void invalidateRamCode(u32 address, u32 end);
-	bool frameAdmitsPc(CallFrame& frame, u32 pc);
-	CallFrame* pushLatchedEntry(u32 flags);
-	FunctionPrototype decodePrototype(const Blua32FunctionRecordLatch& record) const;
-	bool readFunctionRecord(Blua32ExecutionImage& image, u32 address);
-	bool readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address);
-	void executeFunctionAddress(u32 functionAddress);
+	void executeFunctionAddress(u32 pc);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
 	u32 callerResumeIndex();
 	u32 frameResumePc(Value link, Value function) const;
-	u32 functionCodeAddress(Value function) const;
-	std::optional<FunctionEntry> publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
@@ -351,18 +317,21 @@ private:
 	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
 	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
-	u32 allocateClosure(const FunctionPrototype&, u32 count);
-	static Value newLuaFunction(CPU& cpu, u32 functionAddress, const ValueSpan& registers);
+	u32 allocateClosure(u32 pc, u32 count, Value root);
+	static Value newLuaFunction(CPU& cpu, u32 proto, const ValueSpan& registers);
+	u32 buildPrototype(Value description);
+	void runBuiltinClosure(BuiltinArgsView args, BuiltinResults& out);
 	void finishConcatReturns();
 	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
 	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
-	bool executeCall(CallFrame& frame, u32 word, int supplied);
+	bool executeCall(CallFrame& frame, u32 word, int argCount);
 	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 link);
-	PreparedCode* leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 d, bool ret1, u32& resume);
+	u32 enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 nargs, u32 link);
+	void completeEntry(CallFrame& frame);
+	u32 leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 count, const u8*& kbase);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
-	void executeVararg(CallFrame& frame, int first, int operand);
+	void executeVararg(CallFrame& frame, int first, int operand, u32 numParams);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
 	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());
 	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());
@@ -377,26 +346,14 @@ private:
 		int continuation);
 	bool invokeImplicit(CallResultPlacement, Value method, std::span<const Value> args);
 	static void finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result);
-	void executeSetList(CallFrame& frame, int table, u32 offset);
+	void executeSetMulti(CallFrame& frame, int first, u32 index);
 	static bool storeTableIndex(CPU& cpu, const Value& base, const Value& key, const Value& value, i32 ownSlot);
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
-	static u32 executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, u8 bc);
+	static u32 executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, Bc bc);
 	static bool executeLength(CPU& cpu, ValueSpan& registers, int destination, const Value& operand);
-	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word);
+	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, OpCode operation, int destination);
 
 	void clearCallStack();
-	PreparedCode* codeForFunction(Value function) {
-		const u32 word = valuePayload(function);
-		if (valueTag(function) == ValueTag::RomFunction)
-			return executionImageForDomain(romFunctionDomain(word))->romCode(word);
-		const auto& page = m_closurePages[(word - RAM_BASE) >> MAPPED_PAGE_BYTE_SHIFT];
-		if (page) {
-			if (auto* pc = page->pcs[(word & MAPPED_PAGE_BYTE_MASK) >> GC_RECORD_SHIFT])
-				return PreparedCode::fromPc(pc);
-		}
-		return bindClosure(*this, word);
-	}
-	static PreparedCode* bindClosure(CPU& cpu, u32 closure);
 	// A detached argument or result list remains a root across stack growth.
 	struct DetachedValues {
 		explicit DetachedValues(CPU& cpu);
@@ -414,8 +371,7 @@ private:
 	CallFrame* enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord);
 	void returnFromException(CallFrame& frame);
 	void enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address);
-	void enterInstructionFetchException(CallFrame& interruptedFrame, u32 causeWord, u32 pc);
-	CallFrame* enterException(Blua32ExecutionImage& vectorImage, u32 functionAddress, u32 causeWord, u32 epcWord);
+	CallFrame* enterException(u32 pc, u32 causeWord, u32 epcWord);
 	void enterLuaFaultException(u32 reason, Value errorValue);
 	void hardHalt();
 	void blockMappedWrite(CallFrame& frame, uint32_t address);
@@ -429,11 +385,7 @@ private:
 		std::unique_ptr<Blua32ExecutionImage>,
 		EXECUTION_DOMAIN_COUNT
 	> m_executionImagesByDomain;
-	std::array<std::unique_ptr<ClosurePage>, MAIN_RAM_SIZE / MAPPED_PAGE_BYTE_SIZE> m_closurePages;
-	ExecutionDomainMask m_unpublishedRomMask = 0u;
 	Blua32ExecutionImage* m_systemImage = nullptr;
-	Blua32ExecutionImage* m_activeExecutionImage = nullptr;
-	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	bool m_interruptEventPending = false;
 	enum RunSignal : u32 {
@@ -452,7 +404,6 @@ private:
 	std::string m_concatBuffer;
 	bool m_grantActive = false;
 	u32 m_currentInstructionPc = 0;
-	ExecutionDomainId m_lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	std::array<u32, COP0_EXEC + 1u> m_cop0Words{};
 	u32 m_exceptionDomainWord = 0;
 	u32 m_nmiReturnCauseWord = 0;
@@ -486,10 +437,11 @@ private:
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;
+	// The observer has points: runs take the instrumented loop.
+	bool m_observing = false;
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;
-	Blua32FunctionRecordLatch m_functionRecordLatch;
 	HeapAllocator m_heapAllocator;
 	LuaHeap m_luaHeap;
 	StringPool m_stringPool;

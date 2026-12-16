@@ -5,19 +5,18 @@ void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Va
 		m_returnedConcat = result;
 		return;
 	}
-	if (result.skipsFor(isTruthy(first))) {
-		// A method may have switched cartridges, yielded or rewritten the
-		// successor. Decode the live instruction in its caller's bank.
-		resumeFrameBank(caller);
-		skipNextInstruction(caller);
-	}
+	// The comparison's JMP is the caller's next word: step over it when the
+	// method's answer does not take it.
+	if (result.skipsFor(isTruthy(first))) skipNextInstruction(caller);
 }
 
 // lj_meta_comp / lj_meta_equal: 0 or 1 decides the branch here;
 // a Lua call consumes the predicate at its continuation instead.
-u32 CPU::executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, u8 bc) {
-	const OpCode op = BC_OPERATION[bc];
-	const bool expected = bcComparisonExpected(bc);
+// `bc` is ISLT..ISNEN: the negated form of a comparison is its opcode + 1.
+// Returns whether the following JMP is taken, or DEFERRED_COMPARISON.
+u32 CPU::executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, Bc bc) {
+	const OpCode op = bc <= Bc::ISGE ? OpCode::LT : bc <= Bc::ISGT ? OpCode::LE : OpCode::EQ;
+	const bool expected = (static_cast<u8>(bc) & 1u) == 0u;
 	if (op != OpCode::EQ && valueIsString(left) && valueIsString(right)) {
 		const int order = cpu.m_stringPool.compare(asStringId(left), asStringId(right));
 		return (op == OpCode::LT ? order < 0 : order <= 0) == expected;
@@ -40,9 +39,7 @@ u32 CPU::executeDeferredComparison(CPU& cpu, const Value& left, const Value& rig
 // is an arithmetic operand, never a bitwise one. Otherwise the first
 // operand's event metamethod, then the second's (lj_meta_arith). A unary
 // event passes its operand twice. True when control moved to a call.
-bool CPU::executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, u32 word) {
-	const OpCode operation = BC_OPERATION[instructionOp(word)];
-	const int destination = instructionA(word);
+bool CPU::executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, OpCode operation, int destination) {
 	if ((operation >= OpCode::ADD && operation <= OpCode::POW) || operation == OpCode::UNM) {
 		const Value l = valueIsString(left) ? scanNumeral(cpu.m_stringPool.bytes(asStringId(left))) : left;
 		const Value r = valueIsString(right) ? scanNumeral(cpu.m_stringPool.bytes(asStringId(right))) : right;

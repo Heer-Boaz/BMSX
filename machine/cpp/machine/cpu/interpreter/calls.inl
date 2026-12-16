@@ -1,15 +1,16 @@
-inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
+// `word` is a CALL, CALLM, CALLT, CALLMT or ITERN with `argCount` arguments above A.
+inline bool CPU::executeCall(CallFrame& frame, u32 word, int argCount) {
 	const int a = instructionA(word);
-	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
+	const bool tail = instructionOp(word) == u8(Bc::CALLT) || instructionOp(word) == u8(Bc::CALLMT);
 	const Value callee = frame.registers.get(a);
 	if (valueTagIsLuaFunction(valueTag(callee))) {
-		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount, nullptr, instructionOp(word) == u8(Bc::CALLT));
+		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount, nullptr, tail);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
 		// vm_arm.dasc BC_CALLT label 5: a fast function inherits the
 		// caller's CALL. Special links have no ordinary Lua receiver.
-		if (instructionOp(word) == u8(Bc::CALLT)) {
+		if (tail) {
 			const auto* linkSlot = frame.linkSlot();
 			const auto link = *linkSlot;
 			if (!(valueHeader(link) & FRAME_TYPE_MASK)) {
@@ -19,15 +20,12 @@ inline bool CPU::executeCall(CallFrame& frame, u32 word, int supplied) {
 				const auto receiver = instructionA(site);
 				const i32 slot = static_cast<i32>(linkSlot - thread.stack.slots());
 				const i32 base = slot - static_cast<i32>(receiver);
-				auto* code = codeForFunction(frameSlotFunction(thread.stack.get(base - 1)));
+				const u32 frameSize = functionValueRegisterCapacity(frameSlotFunction(thread.stack.get(base - 1)));
 				thread.setPc(valueHeader(link) & ~FRAME_MARK);
-				auto& caller = thread.bindHandover(base, std::max(instructionA(code->header), receiver + argCount + 1),
-					executionImageForDomain(code->executionDomainId));
-				caller.code = code;
+				thread.bindHandover(base, std::max(frameSize, receiver + argCount + 1));
 				thread.leaveFrame();
 				thread.stack.copyFrom(thread.stack, slot, source, argCount + 1);
-				resumeFrameBank(*thread.currentFrame);
-				word = instructionABC(u8(Bc::CALL), receiver, 0, instructionC(site));
+				word = instructionABC(u8(Bc::CALL), receiver, instructionB(site), 0);
 			}
 		}
 		executeBuiltin(*this, word, asBuiltinFunctionId(callee), argCount);
@@ -49,7 +47,7 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 	if (!frame.registers.containsRange(a + 1, argCount)
 		&& !frame.thread->stack.containsRange(frame.stackBase() + a + 1, argCount))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const CallResultPlacement result{a, instructionC(word)};
+	const CallResultPlacement result = callReceiver(word);
 	const int nres = cpu.runBuiltinFunction(id, frame, result, {&frame, nullptr, a + 1, argCount});
 	if (cpu.m_returnedConcat.base) cpu.finishConcatReturns();
 #ifdef BMSX_ARM32_DISPATCH
@@ -72,63 +70,39 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 }
 
 // The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with
-// BC_IFUNCF and BC_RET (vm_arm.dasc). BC_CALL checks the callee's tag, stores
-// the caller's PC in the frame slot and continues at LFUNC->pc; BC_IFUNCF
+// BC_FUNCF and BC_RET (vm_arm.dasc). BC_CALL checks the callee's tag, stores
+// the caller's PC in the frame slot and continues at LFUNC->pc; BC_FUNCF
 // checks maxstack and nils the missing parameters; BC_RET tests the link's
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
-// KBASE live in registers. BC_IFUNCV moves the formals above the arguments;
-// BC_RETV2 follows that distance back to the link. A ROM function whose
-// window fits stays inside the loop, even on first entry. The dispatch
-// words are host storage, not a guest allocation. Return null for the
-// general executeCall/executeReturn paths. Differences from LuaJIT:
-//  - the callee's code is found through its function record (a guest record
-//    cannot hold a host pointer): a RomFunction is its record, a closure names
-//    it, with a binding and constant pool for writable code;
+// KBASE live in registers. Return 0 for the general executeCall/executeReturn
+// paths. Differences from LuaJIT:
 //  - a frame slot must not be an open capture (CPU::pushFrame), so the
 //    highest open capture is compared;
 //  - the left frame slot becomes the plain function again: a register holds
 //    a value, never link bits.
 
-// Like BC_IFUNCF and BC_IFUNCV, keep fixed arguments in place. The encoded
-// argument count B is also the distance to the variadic window (args + link).
-BMSX_ALWAYS_INLINE PreparedCode* CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 b, u32 link) {
+// ins_call: link the frame and make the `nargs` arguments the window; the
+// callee's bc[0] completes the entry. Returns LFUNC->pc. A real CALL link is
+// never zero; CALLT inherits its frame's link.
+BMSX_ALWAYS_INLINE u32 CPU::enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 nargs, u32 link) {
 	Value* slot = regs.slots() + a;
 	const Value function = *slot;
 	const ValueTag tag = valueTag(function);
-	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return nullptr;
-	PreparedCode* const code = codeForFunction(function);
-
-	// A real CALL link is never zero. CALLT inherits its link.
+	if (!valueTagIsLuaFunction(tag)) [[unlikely]] return 0u;
 	const u32 oldBase = static_cast<u32>(regs.slots() - thread.stack.slots());
 	const u32 argumentBase = link ? oldBase + a + 1 : oldBase - frameVarargDistance(regs.slots()[-1]);
-	Value* const args = thread.stack.slots() + argumentBase;
-	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return nullptr;
-	if (!b) [[unlikely]] b = static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 1));
-	const u32 parameters = code->entry.numParams;
-	const u32 capacity = instructionA(code->header);
-	const bool vararg = instructionOp(code->header) == dispatchByte(DispatchOp::IFUNCV);
-	const u32 offset = vararg ? b : 0;
-	if (!thread.stack.containsRange(argumentBase + offset, capacity)) return nullptr;
-	if (!link) {
-		replaceTailFrame(thread.stack, oldBase, argumentBase, oldBase + a + 1, b - 1, function);
-	} else *slot = frameSlotValue(function, link);
-	Value* window = args + offset;
-	if (vararg) [[unlikely]] {
-		window[-1] = frameVarargSlotValue(function, b);
-		for (u32 index = 0; index < std::min(b - 1u, parameters); ++index) {
-			window[index] = args[index];
-			args[index] = valueNil();
-		}
-	}
-	for (; b <= parameters; ++b) window[b - 1u] = valueNil();
-	regs.rebase(window, capacity);
-	return code;
+	if (thread.hasOpenCaptures() && thread.openSlotTop() >= argumentBase) [[unlikely]] return 0u;
+	if (!link) replaceTailFrame(thread.stack, oldBase, argumentBase, oldBase + a + 1, nargs, function);
+	else *slot = frameSlotValue(function, link);
+	regs.rebase(thread.stack.slots() + argumentBase, nargs);
+	return functionPc(m_memory, tag, valuePayload(function));
 }
 
 // The result replaces the real link. Until admission succeeds, regs still
 // names the callee, so a special return can publish it for the runtime.
-BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 d, bool ret1, u32& resume) {
+// Returns the caller's resume pc and loads its KBASE.
+BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 count, const u8*& kbase) {
 	Value* const base = regs.slots();
 	const size_t capacity = regs.size();
 	Value* slot = base - 1;
@@ -136,37 +110,38 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) [[unlikely]] {
 		slot -= frameVarargDistance(link);
 		link = *slot;
-		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return nullptr;
+		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return 0u;
 	}
-	const u32 site = frameInstruction(m_memory, link);
+	const u8* const guest = m_memory.guestBase();
+	const u32 resume = valueHeader(link) & ~FRAME_MARK;
+	const u32 site = readLE32(guest + resume - INSTRUCTION_BYTES);
 	const u32 receiver = instructionA(site);
 	Value* const callerWindow = slot - receiver;
-	const Value caller = frameSlotFunction(callerWindow[-1]);
-	PreparedCode* const code = codeForFunction(caller);
-	resume = frameLinkIndex(link, code->entry.codeAddress);
-	const u32 c = instructionC(site);
-	u32 placed = c - 1u;
-	// The CALL selects the results. A discard reads no source at all,
-	// even for an open RET. One fixed result replaces the link directly.
-	if (c == 1u) {
+	const u32 callerPc = functionPc(m_memory, frameSlotFunction(callerWindow[-1]));
+	const u32 frameSize = Proto::frameSize(guest, callerPc);
+	const u32 wanted = instructionB(site);
+	u32 placed = wanted - 1u;
+	// The CALL selects the results. A discard reads no source at all.
+	// One fixed result replaces the link directly.
+	if (wanted == 1u) {
 		*slot = frameSlotFunction(link);
-	} else if (ret1 && c == 2u) [[likely]] {
-		if (receiver >= instructionA(code->header)) [[unlikely]] return nullptr;
+	} else if (count == 1u && wanted == 2u) [[likely]] {
+		if (receiver >= frameSize) [[unlikely]] return 0u;
 		*slot = base[a];
 	} else {
-		const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
-		if (c == 0u) placed = count;
+		if (wanted == 0u) placed = count;
 		const u32 copied = std::min(count, placed);
-		if (a + copied > capacity || receiver + placed > instructionA(code->header)) [[unlikely]] return nullptr;
+		if (a + copied > capacity || receiver + placed > frameSize) [[unlikely]] return 0u;
 		if (placed == 0u) *slot = frameSlotFunction(link);
 		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
 		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
-		if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
+		if (wanted == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
 	}
 	// The variadic link only survives if the results did not reach it.
 	if (slot != base - 1 && slot + placed < base) [[unlikely]] base[-1] = frameSlotFunction(link);
-	regs.rebase(callerWindow, instructionA(code->header));
-	return code;
+	regs.rebase(callerWindow, frameSize);
+	kbase = Proto::k(guest, callerPc);
+	return resume;
 }
 
 // LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the
@@ -174,8 +149,7 @@ BMSX_ALWAYS_INLINE PreparedCode* CPU::leaveLuaCall(Thread& thread, ValueSpan& re
 // for vmeta/C frames on the frame-type bits (`ands CARG1, PC, #FRAME_TYPE;
 // bne ->BC_RETV1_Z`). Same shape here: one link read; a thread's first frame,
 // detached activations and runtime continuations leave this path on its type.
-inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
-	const int count = produced < 0 ? std::max(frame.top() - a, 0) : produced;
+inline bool CPU::executeReturn(CallFrame& frame, int a, int count) {
 	const Value* const linkSlot = frame.linkSlot();
 	const Value link = *linkSlot;
 	const u32 type = valueHeader(link) & FRAME_TYPE_MASK;
@@ -193,27 +167,25 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const i32 receiver = static_cast<i32>(delta ? frameDeltaSlot(link) : instructionA(site));
 	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - receiver;
 	const Value callerSlot = thread.stack.slots()[callerBase - 1];
-	PreparedCode& code = *codeForFunction(frameSlotFunction(callerSlot));
-	CallFrame* caller = &thread.bindHandover(callerBase, 0u, executionImageForDomain(code.executionDomainId));
-	caller->code = &code;
-	const u32 resume = frameLinkIndex(link, code.entry.codeAddress);
-	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), instructionA(code.header));
-	const auto result = delta ? callReceiver(code, resume) : CallResultPlacement{receiver, instructionC(site)};
+	const u32 callerPc = functionPc(m_memory, frameSlotFunction(callerSlot));
+	const u32 frameSize = Proto::frameSize(m_memory.guestBase(), callerPc);
+	CallFrame* caller = &thread.bindHandover(callerBase, frameSize);
+	const u32 resume = callerPc + frameLinkIndex(link, callerPc) * INSTRUCTION_BYTES;
+	const auto result = callReceiver(delta ? readLE32(m_memory.guestBase() + resume - INSTRUCTION_BYTES) : site);
 	// vm_returnp: the true prefix participates in CALL result adjustment.
 	const int placed = result.selected(count + prepend);
 	const auto placement = ValuePlacement::fit(count, placed - (prepend && placed));
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	// Only an admitted return may publish the caller position.
-	thread.setPc(code.entry.codeAddress + resume * INSTRUCTION_BYTES);
+	thread.setPc(resume);
 	if (placed > 0) {
-		ValueSpan& registers = static_cast<u32>(result.base + placed) > instructionA(code.header)
+		ValueSpan& registers = static_cast<u32>(result.base + placed) > frameSize
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
 		registers.copyFrom(frame.registers, result.base + prepend, a, placement.copied, placement.padded);
 		if (prepend) registers.setPrimitive(result.base, ValueTag::True);
 	}
 	caller->placeResultTop(result, placed);
 	thread.leaveFrame();
-	resumeFrameBank(*thread.currentFrame);
 	return true;
 }
 
@@ -255,7 +227,6 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 			const bool first = kind == ProtectedCallKind::XPCallHandler && count;
 			const Value value = first ? frame.registers.get(a) : valueNil();
 			m_activeThread->leaveFrame();
-			resumeFrameBank();
 			finishUnwindMethod(continuation, kind, value);
 			finishConcatReturns();
 			return false;
@@ -263,14 +234,13 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		const auto result = m_activeThread->protectedResult(continuation);
 		if ((protectedFlags & PROTECTED_CALL_PARENT) != 0u && result.implicit()) {
 			m_activeThread->leaveFrame();
-			resumeFrameBank();
 			finishImplicitProtectedHandler(continuation, true);
 			finishConcatReturns();
 			return false;
 		}
 		finishProtectedCall(continuation, {&frame, nullptr, a, count});
 		m_activeThread->leaveFrame();
-		resumeFrameBank(); finishConcatReturns();
+		finishConcatReturns();
 		return false;
 	}
 	if ((flags & FRAME_COMPLETION) != 0u) {
@@ -278,7 +248,6 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
 		m_activeThread->leaveFrame();
-		resumeFrameBank();
 		// The boundary frame of a host call (LuaJIT's FRAME_C, ->vm_return):
 		// the run ends here. Without a caller the empty thread ends it.
 		if (caller) m_runSignals |= RunReturned;
@@ -306,19 +275,18 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		writeReturnValuesFromRegisters(*caller, result, frame, a, count);
 	}
 	m_activeThread->leaveFrame();
-	resumeFrameBank();
 	if (concat) { finishConcatReturns(); return false; }
 	// A thread's first frame: nothing to rebind, the run ends.
 	return caller != nullptr;
 }
 
-inline void CPU::executeVararg(CallFrame& frame, int a, int operand) {
-	// LuaJIT's BC_VARG: the extras start numparams above the real frame slot,
-	// which the Varg distance below the window locates.
+// LuaJIT's BC_VARG A,B,C: B is the result count + 1 (0: all, into MULTRES),
+// C is numparams. The extras start numparams above the real frame slot,
+// which the Varg distance below the window locates.
+inline void CPU::executeVararg(CallFrame& frame, int a, int operand, u32 numParams) {
 	const u32 distance = frame.varargDistance();
-	const u32 numParams = (frame.code ? *frame.code : codeForFrame(frame)).entry.numParams;
 	const int available = frameVarargCount(distance, numParams);
-	if (operand == VARARG_COUNT) {
+	if (operand == static_cast<int>(VARG_COUNT)) {
 		frame.registers.set(a, valueInteger(available));
 		return;
 	}

@@ -89,6 +89,8 @@ bool GcHeap::markValue(Value v, u32 queue) {
 			return markTable(valuePayload(v), queue);
 		case ValueTag::Closure:
 			return markClosure(valuePayload(v), queue);
+		case ValueTag::Proto:
+			return markRecord(valuePayload(v), static_cast<u8>(ValueTag::Proto), queue);
 		case ValueTag::Buffer:
 			if (markColor(valuePayload(v)) == white()) { color(valuePayload(v), GC_BLACK); return true; }
 			return false;
@@ -246,7 +248,24 @@ size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 		markValue(Upvalue::load(memory, address));
 		return UPVALUE_RECORD_BYTES / sizeof(u32);
 	}
+	// lj_gc.c gc_traverse_proto: a heap prototype's kgc entries are Strings
+	// and child prototypes; ROM entries need no mark.
+	if (kind == static_cast<u8>(ValueTag::Proto)) {
+		const u8* const guest = memory.guestBase();
+		const u32 pc = address + BLUA32_PROTO_SIZE, count = Proto::sizeKgc(guest, pc);
+		const u8* const k = Proto::k(guest, pc);
+		for (u32 index = 0; index < count; ++index) {
+			const u32 object = Proto::kgc(k, index);
+			if (object - RAM_BASE >= MAIN_RAM_SIZE) continue;
+			if (memory.readRamRecordByte(object) == static_cast<u8>(ValueTag::Proto)) markRecord(object, static_cast<u8>(ValueTag::Proto), GC_TRACE_HEAD);
+			else markString(object);
+		}
+		return 3u + count;
+	}
 	if (kind == static_cast<u8>(ValueTag::Closure)) {
+		// lj_gc.c gc_traverse_func: the prototype, then the upvalues.
+		if (const u32 pc = ClosureRecord::pc(memory, address); pc - RAM_BASE < MAIN_RAM_SIZE)
+			markRecord(pc - BLUA32_PROTO_SIZE, static_cast<u8>(ValueTag::Proto), GC_TRACE_HEAD);
 		const u32 count = ClosureRecord::captureCount(memory, address);
 		// A capture word can discover a cell and one String.
 		if (3u + (2u + UPVALUE_RECORD_BYTES / sizeof(u32)) * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
@@ -749,10 +768,9 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		return GC_SWEEP_COST;
 	}
 	if (kind != THREAD_RECORD_KIND) {
-		if (kind == static_cast<u8>(ValueTag::Closure)) m_cpu.retireClosure(address);
 		const u32 bytes = kind == UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
-			: closureRecordBytes(ClosureRecord::captureCount(memory, address),
-				(header & (CLOSURE_LATCHED_PROTOTYPE << (8u * CLOSURE_BINDING_FLAGS))) != 0u);
+			: kind == static_cast<u8>(ValueTag::Proto) ? Proto::sizePt(memory.guestBase(), address + BLUA32_PROTO_SIZE)
+			: closureRecordBytes(ClosureRecord::captureCount(memory, address));
 		budget.releaseObject(address, bytes);
 		return GC_SWEEP_COST;
 	}

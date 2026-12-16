@@ -19,12 +19,10 @@ struct Thread {
 	// The view a new activation is bound to: the running view, in place.
 	CallFrame* acquireFrame() { return &m_running; }
 	// The frame a return hands over to: the caller's window, read from the
-	// leaving frame's link (CPU::publishCaller). Its code is bound when needed.
-	CallFrame& bindHandover(i32 base, size_t extent, Blua32ExecutionImage* image) {
+	// leaving frame's link (CPU::publishCaller).
+	CallFrame& bindHandover(i32 base, size_t extent) {
 		m_handover.stackBaseSlot = base;
 		m_handover.registers = stack.subspan(static_cast<size_t>(base), extent);
-		m_handover.executionImage = image;
-		m_handover.code = nullptr;
 		m_handoverBound = true;
 		return m_handover;
 	}
@@ -158,8 +156,6 @@ private:
 	bool m_handoverBound = false;
 	void installHandover() {
 		m_running.stackBaseSlot = m_handover.stackBaseSlot;
-		m_running.executionImage = m_handover.executionImage;
-		m_running.code = m_handover.code;
 		m_running.registers = m_handover.registers;
 		releaseFrameView(m_handover);
 		m_handoverBound = false;
@@ -177,7 +173,6 @@ private:
 	}
 	static void releaseFrameView(CallFrame& frame) {
 		frame.registers = {};
-		frame.code = nullptr;
 	}
 	friend struct CallFrame;
 	u32 protectedCapacity() const;

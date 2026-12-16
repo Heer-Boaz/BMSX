@@ -133,13 +133,14 @@ void CPU::finishTableRead(CPU& cpu, int destination, const Value& key, const Tab
 		cpu.finishConcatReturns();
 }
 
-void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
-	const Value table = frame.registers.get(a);
-	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const int count = frame.top() - a - 1;
+// BC_TSETM: the open values from `first` to MULTRES go into the table below
+// them, from array index `index` (1-based) on.
+void CPU::executeSetMulti(CallFrame& frame, int first, u32 index) {
+	const Value table = frame.registers.get(first - 1);
+	const int count = frame.top() - first;
 	if (count > 0) {
-		Value* slots = TableRecord::writableArray(m_heap, valuePayload(table), offset, count);
-		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);
+		Value* slots = TableRecord::writableArray(m_heap, valuePayload(table), index - 1u, count);
+		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(first + i);
 	}
 }
 

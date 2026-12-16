@@ -18,8 +18,8 @@ class StringPool;
  * Reset checks an execution image once, before any of its tables is used:
  * afterwards the string pool, the banks and the interpreter read them without
  * a check. The checks run in the order of the cartridge fault codes; the first
- * failure names its code and the ROM address of the failing record. A
- * validated image's tables are published as views of its ROM.
+ * failure names its code and the ROM address of the failing record. Code is
+ * not checked: bytecode is trusted, as in LuaJIT.
  */
 class ExecutionImageValidator {
 public:
@@ -34,16 +34,15 @@ public:
 	const u8* rom() const { return m_rom; }
 
 	ExecutionImageFault fault{};
-	u32 constantTableAddress = 0, constantCount = 0;
 	u32 globalNameTableAddress = 0, globalNameCount = 0;
 	u32 systemGlobalNameTableAddress = 0, systemGlobalNameCount = 0;
 	u32 stringBucketAddress = 0, stringBucketCount = 0;
 	// The system image's string index record, or 0.
 	u32 stringIndexAddress = 0;
-	std::optional<Blua32RomFunctionDirectory> romFunctions;
-	// The published system image's directory: a cart constant may name its functions.
-	const Blua32RomFunctionDirectory* systemRomFunctions = nullptr;
-	std::vector<TableTemplate> templates;
+	// TEXT of the image, and of the published system image: a RomFunction
+	// value names a prototype inside one of them.
+	u32 textAddress = 0, textByteCount = 0;
+	u32 systemTextAddress = 0, systemTextByteCount = 0;
 	// Every static table record of the image, ascending: what a RomTable value may name.
 	std::vector<u32> tableAddresses;
 	// The published system image's records: a cart RomTable may name them.
@@ -57,7 +56,6 @@ private:
 	bool readHeader(u32 address);
 	bool checkDirectory();
 	bool checkNames(u32 address, u32 count, const GlobalBank& bank, bool registered);
-	bool checkConstants();
 	bool checkLinkedValues(u32 address, u32 count);
 	bool readTables();
 	bool checkTemplates();

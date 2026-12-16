@@ -14,8 +14,6 @@
 
 namespace bmsx {
 
-struct Blua32ExecutionImage;
-struct PreparedCode;
 struct Thread;
 
 enum class ProtectedCallKind : uint8_t {
@@ -81,11 +79,7 @@ constexpr u32 frameLinkIndex(Value link, u32 firstPc) {
 }
 constexpr u32 frameDeltaSlot(Value link) { return (valueHeader(link) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
 inline u32 frameInstruction(const Memory& memory, Value link) {
-	const u32 address = (valueHeader(link) & ~FRAME_MARK) - INSTRUCTION_BYTES;
-	if (address - RAM_BASE < MAIN_RAM_SIZE) return memory.readRamRecordWord(address);
-	const u8* site = address < CART_ROM_BASE ? memory.systemRomStorage().data() + address
-		: memory.cartridgeController().cpuRomStorage().data() + (address - CART_ROM_BASE);
-	return readLE32(site);
+	return readLE32(memory.guestBase() + (valueHeader(link) & ~FRAME_MARK) - INSTRUCTION_BYTES);
 }
 inline u32 frameLinkRegister(const Memory& memory, Value link) {
 	return valueHeader(link) & FRAME_DELTA ? frameDeltaSlot(link) : instructionA(frameInstruction(memory, link));
@@ -163,7 +157,7 @@ constexpr u32 FRAME_PROTECTED = 1u << 4;
 // Kinds that put the interrupted MULTRES back. A RET leaves the ordinary
 // caller-receives-results path on the link's type bits alone (LuaJIT BC_RET:
 // `ands CARG1, PC, #FRAME_TYPE; bne`); the ordinary RET reads its receiver
-// from the caller's CALL word (CPU::callReceiver).
+// from the caller's CALL word (callReceiver).
 constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 resumeIndex) {
 	return frameSlotValue(function, frameDelta(resumeIndex, flags, FRAME_TYPE_DETACHED));
@@ -234,6 +228,13 @@ struct CallResultPlacement {
 	constexpr bool open() const { return word == 0u; }
 };
 
+// The receiver a CALL-entered frame returns to: A and B (results + 1, 0 open)
+// of the CALL, CALLM or ITERN word below the return address (vm_arm.dasc
+// ->BC_RET_Z reads the same two fields at PC-4).
+constexpr CallResultPlacement callReceiver(u32 site) {
+	return {static_cast<i32>(instructionA(site)), instructionB(site)};
+}
+
 // Control words shared by a published detached activation and lj_meta.c
 // mmcall's unlinked function. The interpreter supplies the return PC.
 inline void writeFrameControl(ValueSpan& stack, size_t slot, i32 caller, CallResultPlacement result, i32 multres) {
@@ -243,8 +244,7 @@ inline void writeFrameControl(ValueSpan& stack, size_t slot, i32 caller, CallRes
 	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(multres));
 }
 
-// A host view of one activation: its register window and the translation
-// state of its function. A thread owns two (thread.h): the running frame,
+// A host view of one activation: its register window. A thread owns two (thread.h): the running frame,
 // the counterpart of the interpreter registers BASE, KBASE and PC in LuaJIT's
 // vm_arm.dasc, and the frame a return hands over to. No view exists per
 // suspended frame: BC_RET re-creates the caller's state from its frame slot
@@ -303,15 +303,13 @@ struct CallFrame {
 			? slot[-FrameControlSlot::Protected] : slot[-FrameControlSlot::ReceiverBase]);
 	}
 	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
-	u32 functionAddress() const { return functionPrototype(*controlMemory, functionTag(), functionWord()); }
+	// The frame's function: the guest address of its bc[0] (LFUNC->pc).
+	u32 functionPc() const { return bmsx::functionPc(*controlMemory, functionTag(), functionWord()); }
 	// Below captureCount, so the function is a closure.
 	u32 captureAddress(u32 index) const {
 		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(functionWord(), index));
 	}
 	u32 captureCount() const { return functionCaptureCount(*controlMemory, functionTag(), functionWord()); }
-	// A frame executes in its function's domain (a closure's binding, a RomFunction's ROM): the
-	// record keeps no copy.
-	ExecutionDomainId executionDomain() const { return functionDomain(*controlMemory, functionTag(), functionWord()); }
 	// Bind the view to a new activation's window.
 	void bindWindow(i32 base, size_t capacity);
 	i32 stackBase() const { return stackBaseSlot; }
@@ -322,9 +320,6 @@ struct CallFrame {
 	// (CPU::publishCaller); until then a suspended frame's view is the host's
 	// own and no reader of the stack depends on it.
 	void growRegisterWindow(i32 capacity);
-	Blua32ExecutionImage* executionImage = nullptr;
-	// Prepared code of the frame's function; null until the interpreter binds it.
-	PreparedCode* code = nullptr;
 	ValueSpan registers;
 };
 

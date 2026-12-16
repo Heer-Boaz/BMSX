@@ -8,6 +8,7 @@
 
 #include "machine/devices/cartridge/controller.h"
 #include "machine/memory/bus_signals.h"
+#include "machine/memory/guest_space.h"
 #include "machine/memory/mapped_page.h"
 #include "machine/memory/word_counters.h"
 #include "spec/bmsx/io.h"
@@ -56,58 +57,45 @@ public:
 
 	CartridgeController& cartridgeController() { return m_cartridgeController; }
 	const CartridgeController& cartridgeController() const { return m_cartridgeController; }
-	u8* ramData() { return m_ram.data(); }
-	const u8* ramData() const { return m_ram.data(); }
+	// Guest address A of installed ROM or RAM is guestBase() + A.
+	u8* guestBase() const { return m_space.base(); }
+	u8* ramData() { return m_ram; }
+	const u8* ramData() const { return m_ram; }
 	size_t ramByteCount() const { return m_ramByteCount; }
 	MappedPageWriteWatches& ramWriteWatches() { return m_ramPageWriteWatches; }
 	const MappedPageWriteWatches& ramWriteWatches() const { return m_ramPageWriteWatches; }
 	// The CPU record port addresses physical RAM, including bytes under MMIO.
 	u32 readRamRecordWord(u32 address) const {
-		return readLE32(m_ram.data() + (address & RAM_RECORD_WORD_MASK));
+		return readLE32(m_ram + (address & RAM_RECORD_WORD_MASK));
 	}
 	void writeRamRecordWord(u32 address, u32 value) {
 		const u32 offset = address & RAM_RECORD_WORD_MASK;
-		writeLE32(m_ram.data() + offset, value);
-		if (m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] != 0u)
-			invalidateWatchedRamRecordWrite(offset, sizeof(u32));
+		writeLE32(m_ram + offset, value);
+		m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] = 0u;
 	}
 	void writeRamRecordPair(u32 address, u32 first, u32 second) {
 		const u32 offset = address & (MAIN_RAM_SIZE - 2 * sizeof(u32));
-		writeLE32(m_ram.data() + offset, first);
-		writeLE32(m_ram.data() + offset + sizeof(u32), second);
-		if (m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] != 0u)
-			invalidateWatchedRamRecordWrite(offset, 2 * sizeof(u32));
+		writeLE32(m_ram + offset, first);
+		writeLE32(m_ram + offset + sizeof(u32), second);
+		m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] = 0u;
 	}
 	u8 readRamRecordByte(u32 address) const { return m_ram[address & (MAIN_RAM_SIZE - 1u)]; }
 	void writeRamRecordByte(u32 address, u8 value) {
 		const u32 offset = address & (MAIN_RAM_SIZE - 1u);
 		m_ram[offset] = value;
-		if (m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] != 0u)
-			invalidateWatchedRamRecordWrite(offset, 1u);
+		m_ramPageWriteWatches.groupData()[offset >> MAPPED_PAGE_BYTE_SHIFT] = 0u;
 	}
-	// The record port can mirror into public RAM. Those physical writes still
-	// retire decoded code. Private writes are visible only to rewind.
+	// A physical RAM write outside the record port: rewind sees its pages.
 	void invalidateRamWrite(size_t offset, size_t byteLength) {
-		if (RAM_BASE + offset < m_ramBusEnd)
-			m_ramPageWriteWatches.invalidateWrite(offset, byteLength, RAM_BASE, m_mappedPageInvalidator);
-		else if (m_ramPageWriteWatches.historyEpoch() & 1u)
-			m_ramPageWriteWatches.consumeHistoryWrites(offset, byteLength);
+		m_ramPageWriteWatches.consumeHistoryWrites(offset, byteLength);
 	}
-	// Stack, global and table values live in allocator-owned storage, never
-	// in executable bus RAM. Only rewind observes writes to them.
-	// One aligned private slot (a whole Value, or one of its words) cannot straddle a page.
+	// One aligned slot (a whole Value, or one of its words) cannot straddle a page.
 	void recordPrivateValueWrite(const void* slot) {
-		if (m_ramPageWriteWatches.historyWritesArmed())
-			m_ramPageWriteWatches.groupData()[(reinterpret_cast<const u8*>(slot) - m_ram.data()) >> MAPPED_PAGE_BYTE_SHIFT] &= MAPPED_WATCH_GROUP_MASK;
+		m_ramPageWriteWatches.groupData()[(reinterpret_cast<const u8*>(slot) - m_ram) >> MAPPED_PAGE_BYTE_SHIFT] = 0u;
 	}
 	const Span<const u8>& systemRomStorage() const { return m_systemRom; }
-	void installSystemRom(std::span<const u8> rom);
-	void attachMappedPageInvalidator(MappedPageInvalidator& invalidator);
-	void detachMappedPageInvalidator();
 	u32 ramBusEnd() const { return m_ramBusEnd; }
 	void setRamBusEnd(u32 end);
-	void clearMappedPageWriteWatches();
-	void bindMappedPage(uint32_t addr, MappedPageBinding& out);
 	void mapIoRead(uint32_t addr, void* context, IoReadHandler handler);
 	template <auto Method, typename TObject>
 	void mapIoRead(uint32_t addr, TObject& object) {
@@ -196,11 +184,11 @@ private:
 	// consumer may mask a node address once and read its fixed fields; those
 	// reads stay in host memory and never become guest-visible bytes.
 	static constexpr size_t RAM_HOST_TAIL_BYTES = 16;
+	GuestSpace m_space;
 	size_t m_ramByteCount;
-	std::vector<u8> m_ram;
+	u8* m_ram;
 	u32 m_ramBusEnd;
 	MappedPageWriteWatches m_ramPageWriteWatches;
-	MappedPageInvalidator* m_mappedPageInvalidator = nullptr;
 	Span<const u8> m_systemRom;
 	CartridgeController m_cartridgeController;
 	mutable std::vector<u32> m_ioSlots;
@@ -208,9 +196,8 @@ private:
 	std::vector<IoWriteBinding> m_ioWriteHandlers;
 	std::vector<IoDmaPrefixBinding> m_ioDmaPrefixes;
 	IoDmaPrefixBinding* findIoDmaPrefix(int slot);
-	// Keep aperture dispatch and code/history handling out of unmarked stores
-	// even in the LTO ARM core.
-	BMSX_NOINLINE void invalidateWatchedRamRecordWrite(u32 offset, u32 bytes);
+	Span<const u8> installRom(u32 address, u32 windowBytes, std::span<const u8> rom);
+	std::optional<CartridgeCardMedia> installCartridge(std::optional<CartridgeCardMedia> media);
 	mutable uint32_t m_busFaultCode = BUS_FAULT_NONE;
 	mutable uint32_t m_busFaultAddr = 0;
 	mutable uint32_t m_busFaultAccess = 0;

@@ -18,9 +18,8 @@ export const enum ValueTag {
 	// A table published in ROM: its payload is its static table record. A value, not an
 	// object: no allocation and no GC. Reads find its entries in place; every write faults.
 	RomTable = 13,
-	// A prototype (lj_obj.h GCproto): its payload is the prototype's address. The heap
-	// kind of a prototype compiled at run time, and the value the BIOS linker passes
-	// between its primitives.
+	// A prototype (lj_obj.h GCproto): the heap kind of a prototype compiled at run time.
+	// Not a first-class value: kgc and LFUNC.pc refer to one.
 	Proto = 14,
 }
 /** Closure, BuiltinFunction and RomFunction: a value that CALL runs. */

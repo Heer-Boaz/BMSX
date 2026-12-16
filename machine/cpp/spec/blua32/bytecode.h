@@ -10,10 +10,15 @@
 
 namespace bmsx {
 
-// Executable BLua32 opcodes. As in LuaJIT (lj_bc.h), operand kinds are part
-// of the opcode: a handler never tests a register/constant selector.
-// K operands are function-local constant indices: constPool[constantBase + k].
-// Arithmetic and comparison variants are kind-major: VK, KV, VV.
+// BLua32 opcodes: LuaJIT's lj_bc.h BCDEF, in its order, plus the Lua 5.5 and
+// hardware instructions LuaJIT has no counterpart for. Operand kinds are part
+// of the opcode. A comparison and a unary test are always followed by a JMP that
+// the handler itself takes or skips. A function's bc[0] is FUNCF or FUNCV.
+//
+// Constants are split as in GCproto: `str`, `func` and `tab` operands index
+// the collectable constants below `k` (kgc), `num` operands the 8-byte Values
+// from `k` upwards (kn). A kn entry is any non-collectable Value: a number, a
+// ROM function, a builtin or a ROM table.
 enum class Bc : uint8_t {
 #define BC(name) name,
 #include "spec/blua32/bytecode_list.inl"
@@ -21,178 +26,194 @@ enum class Bc : uint8_t {
 };
 
 inline constexpr size_t BC_COUNT = static_cast<size_t>(Bc::HALT) + 1u;
-inline constexpr uint8_t BC_ARITH_FIRST_VK = static_cast<uint8_t>(Bc::ADDVK);
-inline constexpr uint8_t BC_ARITH_FIRST_KV = static_cast<uint8_t>(Bc::ADDKV);
-inline constexpr uint8_t BC_ARITH_FIRST_VV = static_cast<uint8_t>(Bc::ADDVV);
-inline constexpr uint8_t BC_ARITH_COUNT = BC_ARITH_FIRST_KV - BC_ARITH_FIRST_VK;
-inline constexpr uint8_t BC_COMPARE_FIRST_VK = static_cast<uint8_t>(Bc::EQVK);
-inline constexpr uint8_t BC_COMPARE_FIRST_KV = static_cast<uint8_t>(Bc::EQKV);
-inline constexpr uint8_t BC_COMPARE_FIRST_VV = static_cast<uint8_t>(Bc::EQVV);
-inline constexpr uint8_t BC_COMPARE_COUNT = BC_COMPARE_FIRST_KV - BC_COMPARE_FIRST_VK;
+inline constexpr uint8_t BC_ARITH_COUNT = static_cast<uint8_t>(Bc::ADDNV) - static_cast<uint8_t>(Bc::ADDVN);
 inline constexpr uint8_t BC_LOAD_FIRST = static_cast<uint8_t>(Bc::LDW);
 inline constexpr uint8_t BC_STORE_FIRST = static_cast<uint8_t>(Bc::STW);
 inline constexpr uint8_t BC_MEMORY_KIND_COUNT = 6u;
 
-enum class BcFormat : uint8_t { ABC, AD, AJ, ASD };
+// lj_bc.h BCMode: what an operand field names.
+enum class BcMode : uint8_t {
+	none,
+	dst,    // written register
+	base,   // first register of a range, read and written
+	var,    // read register
+	rbase,  // first register of a read range
+	uv,     // upvalue index
+	lit,    // literal
+	lits,   // signed literal
+	pri,    // nil, false or true by ValueTag
+	num,    // kn index
+	str,    // kgc index of a String
+	tab,    // kgc index of a static table record
+	func,   // kgc index of a prototype
+	jump,   // biased branch offset
+};
 
+// Arithmetic operators in variant order.
 inline constexpr std::array<OpCode, BC_ARITH_COUNT> BC_ARITH_OPERATIONS{
-	OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
-	OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR,
+	OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV,
 };
-// Comparisons in variant order: (operation, skip-next-unless value).
-inline constexpr std::array<OpCode, BC_COMPARE_COUNT> BC_COMPARE_OPERATIONS{
-	OpCode::EQ, OpCode::EQ, OpCode::LT, OpCode::LT, OpCode::LE, OpCode::LE,
-};
-inline constexpr std::array<uint8_t, BC_COMPARE_COUNT> BC_COMPARE_EXPECTED{1u, 0u, 1u, 0u, 1u, 0u};
-constexpr bool bcComparisonExpected(uint8_t bc) {
-	return BC_COMPARE_EXPECTED[(bc - BC_COMPARE_FIRST_VK) % BC_COMPARE_COUNT];
-}
+// Memory access kinds in LD*/ST* variant order.
 inline constexpr std::array<MemoryAccessKind, BC_MEMORY_KIND_COUNT> BC_MEMORY_KINDS{
 	MemoryAccessKind::Word, MemoryAccessKind::U8, MemoryAccessKind::U16LE,
 	MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE,
 };
 
-// Semantic operation, word format and issue tariff of each executable
-// opcode: its operation's price, plus the F64 transfer surcharge.
 namespace detail {
 
 struct BytecodeRows {
-	std::array<OpCode, BC_COUNT> operation{};
-	std::array<BcFormat, BC_COUNT> format{};
+	std::array<BcMode, BC_COUNT> modeA{};
+	std::array<BcMode, BC_COUNT> modeB{};
+	std::array<BcMode, BC_COUNT> modeCD{};
 	std::array<uint8_t, BC_COUNT> cycles{};
 };
 
 constexpr BytecodeRows makeRows() {
+	using enum BcMode;
 	BytecodeRows rows;
-	const auto row = [&](Bc bc, OpCode op, BcFormat format) {
-		rows.operation[static_cast<size_t>(bc)] = op;
-		rows.format[static_cast<size_t>(bc)] = format;
+	// A row with a B mode is format ABC, any other row format AD.
+	const auto row = [&](Bc bc, BcMode a, BcMode b, BcMode cd, uint8_t price) {
+		const size_t index = static_cast<size_t>(bc);
+		rows.modeA[index] = a; rows.modeB[index] = b; rows.modeCD[index] = cd; rows.cycles[index] = price;
 	};
-	row(Bc::MOV, OpCode::MOV, BcFormat::AD);
-	row(Bc::MOVFI, OpCode::MOV, BcFormat::AD);
-	row(Bc::MOVIF, OpCode::MOV, BcFormat::AD);
-	row(Bc::LOADK, OpCode::LOADK, BcFormat::AD);
-	row(Bc::KSMI, OpCode::KSMI, BcFormat::ASD);
-	row(Bc::KBOOL, OpCode::KBOOL, BcFormat::AD);
-	row(Bc::LOADNIL, OpCode::LOADNIL, BcFormat::AD);
-	row(Bc::LOADKR, OpCode::LOADKR, BcFormat::AD);
-	row(Bc::GETGL, OpCode::GETGL, BcFormat::AD);
-	row(Bc::SETGL, OpCode::SETGL, BcFormat::AD);
-	row(Bc::GETSGL, OpCode::GETGL, BcFormat::AD);
-	row(Bc::SETSGL, OpCode::SETGL, BcFormat::AD);
-	row(Bc::GETUP, OpCode::GETUP, BcFormat::AD);
-	row(Bc::SETUP, OpCode::SETUP, BcFormat::AD);
-	row(Bc::GETT, OpCode::GETT, BcFormat::ABC);
-	row(Bc::GETFIELD, OpCode::GETFIELD, BcFormat::ABC);
-	row(Bc::GETI, OpCode::GETI, BcFormat::ABC);
-	row(Bc::SELF, OpCode::SELF, BcFormat::ABC);
-	row(Bc::SETT, OpCode::SETT, BcFormat::ABC);
-	row(Bc::SETTK, OpCode::SETT, BcFormat::ABC);
-	row(Bc::SETFIELD, OpCode::SETFIELD, BcFormat::ABC);
-	row(Bc::SETFIELDK, OpCode::SETFIELD, BcFormat::ABC);
-	row(Bc::SETI, OpCode::SETI, BcFormat::ABC);
-	row(Bc::SETIK, OpCode::SETI, BcFormat::ABC);
-	row(Bc::NEWT, OpCode::NEWT, BcFormat::ABC);
-	row(Bc::TDUP, OpCode::TDUP, BcFormat::AD);
-	row(Bc::SETLIST, OpCode::SETLIST, BcFormat::AD);
+	const auto price = [](OpCode op) { return BASE_CYCLES[static_cast<size_t>(op)]; };
+	row(Bc::ISLT, var, none, var, price(OpCode::LT));
+	row(Bc::ISGE, var, none, var, price(OpCode::LT));
+	row(Bc::ISLE, var, none, var, price(OpCode::LE));
+	row(Bc::ISGT, var, none, var, price(OpCode::LE));
+	row(Bc::ISEQV, var, none, var, price(OpCode::EQ));
+	row(Bc::ISNEV, var, none, var, price(OpCode::EQ));
+	row(Bc::ISEQS, var, none, str, price(OpCode::EQ));
+	row(Bc::ISNES, var, none, str, price(OpCode::EQ));
+	row(Bc::ISEQN, var, none, num, price(OpCode::EQ));
+	row(Bc::ISNEN, var, none, num, price(OpCode::EQ));
+	row(Bc::ISEQP, var, none, pri, price(OpCode::EQ));
+	row(Bc::ISNEP, var, none, pri, price(OpCode::EQ));
+	row(Bc::ISTC, dst, none, var, price(OpCode::JMPIF));
+	row(Bc::ISFC, dst, none, var, price(OpCode::JMPIFNOT));
+	row(Bc::IST, none, none, var, price(OpCode::JMPIF));
+	row(Bc::ISF, none, none, var, price(OpCode::JMPIFNOT));
+	row(Bc::MOV, dst, none, var, price(OpCode::MOV));
+	row(Bc::NOT, dst, none, var, price(OpCode::NOT));
+	row(Bc::UNM, dst, none, var, price(OpCode::UNM));
+	row(Bc::LEN, dst, none, var, price(OpCode::LEN));
+	row(Bc::BNOT, dst, none, var, price(OpCode::BNOT));
 	for (uint8_t i = 0; i < BC_ARITH_COUNT; ++i) {
-		row(static_cast<Bc>(BC_ARITH_FIRST_VK + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
-		row(static_cast<Bc>(BC_ARITH_FIRST_KV + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
-		row(static_cast<Bc>(BC_ARITH_FIRST_VV + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
+		row(static_cast<Bc>(static_cast<uint8_t>(Bc::ADDVN) + i), dst, var, num, price(BC_ARITH_OPERATIONS[i]));
+		row(static_cast<Bc>(static_cast<uint8_t>(Bc::ADDNV) + i), dst, var, num, price(BC_ARITH_OPERATIONS[i]));
+		row(static_cast<Bc>(static_cast<uint8_t>(Bc::ADDVV) + i), dst, var, var, price(BC_ARITH_OPERATIONS[i]));
 	}
-	row(Bc::UNM, OpCode::UNM, BcFormat::AD);
-	row(Bc::NOT, OpCode::NOT, BcFormat::AD);
-	row(Bc::LEN, OpCode::LEN, BcFormat::AD);
-	row(Bc::BNOT, OpCode::BNOT, BcFormat::AD);
-	row(Bc::CONCAT, OpCode::CONCAT, BcFormat::ABC);
-	row(Bc::CONCATN, OpCode::CONCATN, BcFormat::ABC);
-	for (uint8_t i = 0; i < BC_COMPARE_COUNT; ++i) {
-		row(static_cast<Bc>(BC_COMPARE_FIRST_VK + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
-		row(static_cast<Bc>(BC_COMPARE_FIRST_KV + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
-		row(static_cast<Bc>(BC_COMPARE_FIRST_VV + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
-	}
-	row(Bc::JMP, OpCode::JMP, BcFormat::AJ);
-	row(Bc::UCLO, OpCode::UCLO, BcFormat::AJ);
-	row(Bc::JMPIF, OpCode::JMPIF, BcFormat::AJ);
-	row(Bc::JMPIFNOT, OpCode::JMPIFNOT, BcFormat::AJ);
-	row(Bc::FORPREP, OpCode::FORPREP, BcFormat::AJ);
-	row(Bc::FORLOOP, OpCode::FORLOOP, BcFormat::AJ);
-	row(Bc::ISNEXT, OpCode::ISNEXT, BcFormat::AJ);
-	row(Bc::ITERN, OpCode::ITERN, BcFormat::ABC);
-	row(Bc::ITERL, OpCode::ITERL, BcFormat::AJ);
-	row(Bc::CALL, OpCode::CALL, BcFormat::ABC);
-	row(Bc::CALLT, OpCode::CALLT, BcFormat::ABC);
-	row(Bc::RET, OpCode::RET, BcFormat::AD);
-	row(Bc::VARARG, OpCode::VARARG, BcFormat::AD);
-	row(Bc::TBC, OpCode::TBC, BcFormat::AD);
-	row(Bc::ERRNNIL, OpCode::ERRNNIL, BcFormat::AD);
-	row(Bc::CLOSURE, OpCode::CLOSURE, BcFormat::AD);
-	row(Bc::CLOSUREREG, OpCode::CLOSURE, BcFormat::AD);
+	row(Bc::POW, dst, var, var, price(OpCode::POW));
+	row(Bc::BAND, dst, var, var, price(OpCode::BAND));
+	row(Bc::BOR, dst, var, var, price(OpCode::BOR));
+	row(Bc::BXOR, dst, var, var, price(OpCode::BXOR));
+	row(Bc::SHL, dst, var, var, price(OpCode::SHL));
+	row(Bc::SHR, dst, var, var, price(OpCode::SHR));
+	row(Bc::CAT, dst, rbase, rbase, price(OpCode::CONCATN));
+	row(Bc::KSTR, dst, none, str, price(OpCode::LOADK));
+	row(Bc::KSHORT, dst, none, lits, price(OpCode::KSMI));
+	row(Bc::KNUM, dst, none, num, price(OpCode::LOADK));
+	row(Bc::KPRI, dst, none, pri, price(OpCode::KBOOL));
+	row(Bc::KNIL, base, none, base, price(OpCode::LOADNIL));
+	row(Bc::UGET, dst, none, uv, price(OpCode::GETUP));
+	row(Bc::USETV, uv, none, var, price(OpCode::SETUP));
+	row(Bc::USETS, uv, none, str, price(OpCode::SETUP));
+	row(Bc::USETN, uv, none, num, price(OpCode::SETUP));
+	row(Bc::USETP, uv, none, pri, price(OpCode::SETUP));
+	row(Bc::UCLO, rbase, none, jump, price(OpCode::UCLO));
+	row(Bc::FNEW, dst, none, func, price(OpCode::CLOSURE));
+	row(Bc::TNEW, dst, none, lit, price(OpCode::NEWT));
+	row(Bc::TDUP, dst, none, tab, price(OpCode::TDUP));
+	row(Bc::TGETV, dst, var, var, price(OpCode::GETT));
+	row(Bc::TGETS, dst, var, str, price(OpCode::GETFIELD));
+	row(Bc::TGETB, dst, var, lit, price(OpCode::GETI));
+	row(Bc::TSETV, var, var, var, price(OpCode::SETT));
+	row(Bc::TSETS, var, var, str, price(OpCode::SETFIELD));
+	row(Bc::TSETB, var, var, lit, price(OpCode::SETI));
+	row(Bc::TSETM, base, none, num, price(OpCode::SETLIST));
+	row(Bc::CALLM, base, lit, lit, price(OpCode::CALL));
+	row(Bc::CALL, base, lit, lit, price(OpCode::CALL));
+	row(Bc::CALLMT, base, none, lit, price(OpCode::CALLT));
+	row(Bc::CALLT, base, none, lit, price(OpCode::CALLT));
+	row(Bc::ITERN, base, lit, lit, price(OpCode::ITERN));
+	row(Bc::VARG, base, lit, lit, price(OpCode::VARARG));
+	row(Bc::ISNEXT, base, none, jump, price(OpCode::ISNEXT));
+	row(Bc::RETM, base, none, lit, price(OpCode::RET));
+	row(Bc::RET, rbase, none, lit, price(OpCode::RET));
+	row(Bc::RET0, rbase, none, lit, price(OpCode::RET));
+	row(Bc::RET1, rbase, none, lit, price(OpCode::RET));
+	row(Bc::FORI, base, none, jump, price(OpCode::FORPREP));
+	row(Bc::FORL, base, none, jump, price(OpCode::FORLOOP));
+	row(Bc::ITERL, base, none, jump, price(OpCode::ITERL));
+	row(Bc::JMP, rbase, none, jump, price(OpCode::JMP));
+	// A call's price covers its callee's header.
+	row(Bc::FUNCF, rbase, none, none, 0);
+	row(Bc::FUNCV, rbase, none, none, 0);
+	row(Bc::TBC, var, none, none, price(OpCode::TBC));
+	row(Bc::ERRNNIL, var, none, none, price(OpCode::ERRNNIL));
+	row(Bc::GETGL, dst, none, lit, price(OpCode::GETGL));
+	row(Bc::SETGL, var, none, lit, price(OpCode::SETGL));
+	row(Bc::GETSGL, dst, none, lit, price(OpCode::GETGL));
+	row(Bc::SETSGL, var, none, lit, price(OpCode::SETGL));
+	row(Bc::MOVFI, dst, none, var, price(OpCode::MOV));
+	row(Bc::MOVIF, dst, none, var, price(OpCode::MOV));
+	row(Bc::MOVIS, dst, none, var, price(OpCode::MOV));
+	row(Bc::ABS, dst, none, var, price(OpCode::ABS));
+	row(Bc::FLOOR, dst, none, var, price(OpCode::FLOOR));
+	row(Bc::CEIL, dst, none, var, price(OpCode::CEIL));
+	row(Bc::ROUND, dst, none, var, price(OpCode::ROUND));
 	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
-		row(static_cast<Bc>(BC_LOAD_FIRST + i), OpCode::LOAD_MEM_D, BcFormat::ABC);
-		row(static_cast<Bc>(BC_STORE_FIRST + i), OpCode::STORE_MEM_D, BcFormat::ABC);
+		row(static_cast<Bc>(BC_LOAD_FIRST + i), dst, var, lit, price(OpCode::LOAD_MEM_D));
+		row(static_cast<Bc>(BC_STORE_FIRST + i), var, var, lit, price(OpCode::STORE_MEM_D));
 	}
-	row(Bc::STWORDS, OpCode::STORE_MEM_WORDS, BcFormat::ABC);
-	row(Bc::MFC0, OpCode::MFC0, BcFormat::AD);
-	row(Bc::MTC0, OpCode::MTC0, BcFormat::AD);
-	row(Bc::RFE, OpCode::RFE, BcFormat::AD);
-	row(Bc::ABS, OpCode::ABS, BcFormat::AD);
-	row(Bc::FLOOR, OpCode::FLOOR, BcFormat::AD);
-	row(Bc::CEIL, OpCode::CEIL, BcFormat::AD);
-	row(Bc::ROUND, OpCode::ROUND, BcFormat::AD);
-	row(Bc::HALT, OpCode::HALT, BcFormat::AD);
+	row(Bc::STWORDS, rbase, var, lit, price(OpCode::STORE_MEM_WORDS));
+	row(Bc::MFC0, dst, none, lit, price(OpCode::MFC0));
+	row(Bc::MTC0, var, none, lit, price(OpCode::MTC0));
+	row(Bc::RFE, none, none, none, price(OpCode::RFE));
+	row(Bc::HALT, none, none, none, price(OpCode::HALT));
+	rows.cycles[static_cast<size_t>(Bc::LDF64)] += F64_ACCESS_EXTRA_CYCLES;
+	rows.cycles[static_cast<size_t>(Bc::STF64)] += F64_ACCESS_EXTRA_CYCLES;
 	return rows;
 }
 
 inline constexpr BytecodeRows BC_ROWS = makeRows();
 
-constexpr std::array<uint8_t, BC_COUNT> makeCycles() {
-	std::array<uint8_t, BC_COUNT> cycles{};
-	for (size_t bc = 0; bc < BC_COUNT; ++bc) cycles[bc] = BASE_CYCLES[static_cast<size_t>(BC_ROWS.operation[bc])];
-	cycles[static_cast<size_t>(Bc::LDF64)] += F64_ACCESS_EXTRA_CYCLES;
-	cycles[static_cast<size_t>(Bc::STF64)] += F64_ACCESS_EXTRA_CYCLES;
-	return cycles;
-}
-
 } // namespace detail
 
-inline constexpr std::array<OpCode, BC_COUNT> BC_OPERATION = detail::BC_ROWS.operation;
-inline constexpr std::array<BcFormat, BC_COUNT> BC_FORMAT = detail::BC_ROWS.format;
-// Issue tariff per executable opcode. This table is constexpr and lives in
-// the header ON PURPOSE: the scalar interpreter charges it at each handler
-// label as BC_CYCLES[Bc::X] (interpreter/dispatch.cpp DISPATCH_CHARGE), which only folds to an
-// immediate operand when the table is a compile-time constant visible in that
-// translation unit. Moving it back into a .cpp (an extern array) turns every
-// charge into a table load on the hot path.
-inline constexpr std::array<uint8_t, BC_COUNT> BC_CYCLES = detail::makeCycles();
+inline constexpr std::array<BcMode, BC_COUNT> BC_MODE_A = detail::BC_ROWS.modeA;
+inline constexpr std::array<BcMode, BC_COUNT> BC_MODE_B = detail::BC_ROWS.modeB;
+// Mode of C in format ABC, of D otherwise.
+inline constexpr std::array<BcMode, BC_COUNT> BC_MODE_CD = detail::BC_ROWS.modeCD;
+// Issue tariff per opcode. This table is constexpr and lives in the header ON
+// PURPOSE: the scalar interpreter charges it at each handler label as
+// BC_CYCLES[Bc::X] (interpreter/dispatch.cpp DISPATCH_CHARGE), which only
+// folds to an immediate operand when the table is a compile-time constant
+// visible in that translation unit. Moving it back into a .cpp (an extern
+// array) turns every charge into a table load on the hot path.
+inline constexpr std::array<uint8_t, BC_COUNT> BC_CYCLES = detail::BC_ROWS.cycles;
 
-constexpr bool bcHasJump(uint8_t bc) {
-	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::UCLO) || bc == static_cast<uint8_t>(Bc::JMPIF)
-		|| bc == static_cast<uint8_t>(Bc::JMPIFNOT) || bc == static_cast<uint8_t>(Bc::FORPREP)
-		|| bc == static_cast<uint8_t>(Bc::FORLOOP) || bc == static_cast<uint8_t>(Bc::ISNEXT)
-		|| bc == static_cast<uint8_t>(Bc::ITERL);
+constexpr bool bcHasB(uint8_t bc) { return BC_MODE_B[bc] != BcMode::none; }
+constexpr bool bcHasJump(uint8_t bc) { return BC_MODE_CD[bc] == BcMode::jump; }
+// A comparison or unary test: the next word is its JMP.
+constexpr bool bcTakesJump(uint8_t bc) { return bc <= static_cast<uint8_t>(Bc::ISF); }
+constexpr bool bcIsReturn(uint8_t bc) {
+	return bc >= static_cast<uint8_t>(Bc::RETM) && bc <= static_cast<uint8_t>(Bc::RET1);
 }
-
-// Comparisons skip their successor when taken.
-constexpr bool bcSkipsNext(uint8_t bc) {
-	return bc >= BC_COMPARE_FIRST_VK && bc < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT;
-}
-
-// Operations that can terminate a function. A suspending C tail call can still have a resume RETURN.
+// Instructions after which the next word is not reached by falling through.
 constexpr bool bcEndsFlow(uint8_t bc) {
 	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::UCLO) || bc == static_cast<uint8_t>(Bc::ISNEXT)
-		|| bc == static_cast<uint8_t>(Bc::CALLT) || bc == static_cast<uint8_t>(Bc::RET) || bc == static_cast<uint8_t>(Bc::RFE);
+		|| bc == static_cast<uint8_t>(Bc::CALLT) || bc == static_cast<uint8_t>(Bc::CALLMT)
+		|| bcIsReturn(bc) || bc == static_cast<uint8_t>(Bc::RFE);
 }
 
-// One instruction in the semantic operand model of opcode.h. Constants are
-// image constant indices: RK operands -1-index, LOADK/GETFIELD/SELF/SETFIELD
-// key operands the index itself. Jumps carry their absolute target PC in bx.
-struct DecodedOperation {
-	OpCode op;
-	int a, b, c;
-	uint32_t bx;
-};
+// TNEW D: the array size, then the hash size as a power of two (lj_bc.h).
+inline constexpr uint32_t TNEW_ARRAY_BITS = 11u;
+inline constexpr uint32_t TNEW_ARRAY_MAX = (1u << TNEW_ARRAY_BITS) - 1u;
+constexpr uint32_t tnewOperand(uint32_t arraySize, uint32_t hashBits) {
+	return (arraySize < TNEW_ARRAY_MAX ? arraySize : TNEW_ARRAY_MAX) | (hashBits << TNEW_ARRAY_BITS);
+}
 
-DecodedOperation decodeOperation(uint32_t word, uint32_t pc, uint32_t constantBase);
+// VARG B: write the number of extra arguments instead of the arguments.
+inline constexpr uint32_t VARG_COUNT = 0xffu;
 
 } // namespace bmsx

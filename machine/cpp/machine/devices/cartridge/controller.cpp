@@ -10,15 +10,9 @@
 #include <algorithm>
 
 namespace bmsx {
-namespace {
-
-constexpr u64 CARTRIDGE_MAPPED_KEY_OFFSET = mappedPageDomainKey(1u);
-
-} // namespace
 
 CartridgeController::CartridgeController(const std::optional<CartridgeCardMedia>& media) {
-	if (media) m_card.emplace(*media, CARTRIDGE_MAPPED_KEY_OFFSET);
-	bindCpuRom();
+	if (media) m_card.emplace(*media);
 }
 
 void CartridgeController::connect(Memory& memory, IrqController& irq, DmaController& dma) {
@@ -29,34 +23,6 @@ void CartridgeController::connect(Memory& memory, IrqController& irq, DmaControl
 	memory.mapIoRead(IO_CART_RAM_BYTE_COUNT, this, &CartridgeController::readRamByteCountThunk);
 	memory.mapIoRead(IO_CART_FAULT, this, &CartridgeController::readImageFaultThunk);
 	memory.mapIoRead(IO_CART_FAULT_ADDRESS, this, &CartridgeController::readImageFaultAddressThunk);
-}
-
-void CartridgeController::installRom(std::span<const u8> rom) {
-	m_card->installRom(rom);
-	bindCpuRom();
-}
-
-void CartridgeController::attachMappedPageInvalidator(MappedPageInvalidator& invalidator) {
-	if (m_card) m_card->attachMappedPageInvalidator(invalidator);
-}
-
-void CartridgeController::detachMappedPageInvalidator() {
-	if (m_card) m_card->detachMappedPageInvalidator();
-}
-
-void CartridgeController::clearMappedPageWriteWatches() {
-	if (m_card) m_card->clearMappedPageWriteWatches();
-}
-
-void CartridgeController::bindMappedPage(u32 address, MappedPageBinding& out) {
-	if (m_card) {
-		m_card->bindMappedPage(address, out);
-		return;
-	}
-	out.key = address + CARTRIDGE_MAPPED_KEY_OFFSET;
-	out.cacheable = false;
-	out.readBytes = nullptr;
-	out.writeWatch = {};
 }
 
 void CartridgeController::reset() {
@@ -102,12 +68,6 @@ void CartridgeController::publishDreqLines() {
 	const u32 write = (lines & CARTRIDGE_CARD_DREQ_WRITE) != 0u ? CARTRIDGE_DMA_BURST_WORD_CAPACITY : 0u;
 	const u32 read = (lines & CARTRIDGE_CARD_DREQ_READ) != 0u ? CARTRIDGE_DMA_BURST_WORD_CAPACITY : 0u;
 	m_dma->setEndpointRequests(DmaEndpoint::CartridgeWrite, write, DmaEndpoint::CartridgeRead, read);
-}
-
-void CartridgeController::bindCpuRom() {
-	const auto* rom = romStorage();
-	m_cpuRom = rom ? Span<const u8>(rom->data(), std::min<size_t>(rom->size(), CART_ROM_SIZE))
-		: Span<const u8>{};
 }
 
 u32 CartridgeController::readRomByteCountThunk(void* context, u32, MappedBusSignals) {

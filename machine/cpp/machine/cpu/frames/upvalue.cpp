@@ -40,6 +40,24 @@ u32 Upvalue::capture(GcHeap& heap, u32 thread, u32 slot, bool immutable, u32 clo
 	}
 }
 
+// A closed cell holding `value` from birth: an upvalue that was never a stack slot.
+u32 Upvalue::closed(GcHeap& heap, Value value, Value root) {
+	auto& memory = heap.memory;
+	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
+	for (;;) {
+		if (const u32 cell = heap.budget.tryAllocateChildObject(UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES)) {
+			const u32 offset = cell & UPVALUE_ADDRESS_MASK;
+			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8), 0u);
+			memory.writeRamRecordPair(cell + UPVALUE_REF, offset + UPVALUE_VALUE, 0u);
+			*reinterpret_cast<Value*>(memory.ramData() + offset + UPVALUE_VALUE) = value;
+			memory.invalidateRamWrite(offset + UPVALUE_VALUE, sizeof(Value));
+			heap.publishObject(cell);
+			return cell;
+		}
+		recovery = heap.recoverAllocation(recovery, root);
+	}
+}
+
 void Upvalue::unlinkOpen(Memory& memory, u32 cell) {
 	const u32 previous = memory.readRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE);
 	const u32 next = memory.readRamRecordWord(cell + UPVALUE_NEXT);

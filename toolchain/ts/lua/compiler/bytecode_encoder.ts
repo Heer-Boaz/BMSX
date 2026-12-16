@@ -5,6 +5,7 @@ import {
 	BC_LOAD_FIRST,
 	BC_MEMORY_KINDS,
 	BC_STORE_FIRST,
+	VARG_COUNT,
 	tnewOperand,
 } from '../../../../machine/ts/spec/blua32/bytecode';
 import {
@@ -31,8 +32,6 @@ import type { Instruction } from './optimizer';
 
 /** IR tag on a GETGL/SETGL slot operand: the slot names a system global. */
 export const IR_SYSTEM_GLOBAL_SLOT = 1 << 16;
-/** VARG B: write the number of extra arguments instead of the arguments. */
-export const VARG_COUNT = 0xff;
 
 const RK_B = 1;
 const RK_C = 2;
@@ -252,10 +251,10 @@ export function encodeFunctionBytecode(
 				emit(index, instructionABC(Bc.ADDVV + variant, register(a), leftRegister, operandRegister(c, RK_C)));
 			}
 		} else if (isCompare(op)) {
-			// IR: skip the successor when the comparison equals A. A successor JMP
+			// IR: skip the successor unless the comparison equals A. A successor JMP
 			// is the comparison's own branch; any other successor is jumped over.
 			const fused = instructions[index + 1].op === OpCode.JMP;
-			const taken = fused ? a === 0 : a !== 0;
+			const taken = fused ? a !== 0 : a === 0;
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
 			if (op === OpCode.EQ && bConst !== cConst) {
 				const constIndex = rkConstIndex(bConst ? b : c), variable = register(bConst ? c : b);

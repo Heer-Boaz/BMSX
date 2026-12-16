@@ -109,11 +109,11 @@ inline bool addressRangeWithin(uint32_t addr, uint32_t base, size_t size, size_t
 } // namespace
 
 Memory::Memory(const MemoryInit& init, u32 ramByteCount)
-	: m_ramByteCount(ramByteCount), m_ram(ramByteCount + RAM_HOST_TAIL_BYTES)
+	: m_ramByteCount(ramByteCount), m_ram(m_space.commit(RAM_BASE, ramByteCount + RAM_HOST_TAIL_BYTES))
 	, m_ramBusEnd(RAM_BASE + ramByteCount)
 	, m_ramPageWriteWatches(ramByteCount)
-	, m_systemRom(init.systemRom)
-	, m_cartridgeController(init.cartridge)
+	, m_systemRom(installRom(SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, init.systemRom))
+	, m_cartridgeController(installCartridge(init.cartridge))
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
 	, m_ioReadHandlers(IO_SLOT_COUNT)
 	, m_ioWriteHandlers(IO_SLOT_COUNT) {
@@ -121,74 +121,24 @@ Memory::Memory(const MemoryInit& init, u32 ramByteCount)
 	clearBusFault();
 }
 
-void Memory::installSystemRom(std::span<const u8> rom) {
-	m_systemRom = Span<const u8>(rom);
-	if (m_mappedPageInvalidator) {
-		m_mappedPageInvalidator->invalidateMappedRange(
-			SYSTEM_ROM_BASE,
-			SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE
-		);
+// A ROM is installed at its guest address: its bytes, then nothing.
+Span<const u8> Memory::installRom(u32 address, u32 windowBytes, std::span<const u8> rom) {
+	const size_t byteCount = std::min<size_t>(rom.size(), windowBytes);
+	u8* const target = m_space.commit(address, byteCount);
+	if (byteCount) std::memcpy(target, rom.data(), byteCount);
+	return Span<const u8>(target, byteCount);
+}
+
+std::optional<CartridgeCardMedia> Memory::installCartridge(std::optional<CartridgeCardMedia> media) {
+	if (media && media->rom) {
+		const auto installed = installRom(CART_ROM_BASE, CART_ROM_SIZE, *media->rom);
+		media->rom = std::span<const u8>(installed.data(), installed.size());
 	}
-}
-
-void Memory::attachMappedPageInvalidator(MappedPageInvalidator& invalidator) {
-	m_mappedPageInvalidator = &invalidator;
-	m_cartridgeController.attachMappedPageInvalidator(invalidator);
-}
-
-void Memory::detachMappedPageInvalidator() {
-	clearMappedPageWriteWatches();
-	m_cartridgeController.detachMappedPageInvalidator();
-	m_mappedPageInvalidator = nullptr;
-}
-
-void Memory::clearMappedPageWriteWatches() {
-	m_ramPageWriteWatches.clear();
-	m_cartridgeController.clearMappedPageWriteWatches();
-}
-
-void Memory::invalidateWatchedRamRecordWrite(u32 offset, u32 bytes) {
-	invalidateRamWrite(offset, bytes);
+	return media;
 }
 
 void Memory::setRamBusEnd(u32 end) {
-	const u32 old = m_ramBusEnd;
 	m_ramBusEnd = end;
-	// The old range no longer supplies instruction words.
-	if (end < old) m_ramPageWriteWatches.clearCodeRange(end - RAM_BASE, old - end);
-	if (old != end && m_mappedPageInvalidator)
-		m_mappedPageInvalidator->invalidateMappedRange(std::min(old, end), std::max(old, end));
-}
-
-void Memory::bindMappedPage(uint32_t addr, MappedPageBinding& out) {
-	out.key = addr;
-	out.readBytes = nullptr;
-	out.writeWatch = {};
-	if (addr < RAM_BASE) {
-		out.cacheable = static_cast<size_t>(addr) + sizeof(u32) <= m_systemRom.size();
-		if (static_cast<size_t>(addr) + MAPPED_PAGE_BYTE_SIZE <= m_systemRom.size()) {
-			out.readBytes = m_systemRom.data() + addr;
-		}
-		return;
-	}
-	if (addr < CART_ROM_BASE) {
-		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
-		if (offset < m_ramByteCount) {
-			out.cacheable = true;
-			if (isRamRange(addr, MAPPED_PAGE_BYTE_SIZE)) {
-				out.readBytes = m_ram.data() + offset;
-			}
-			m_ramPageWriteWatches.bind(offset, out);
-			return;
-		}
-		out.cacheable = false;
-		return;
-	}
-	if (addr < CART_BUS_END) {
-		m_cartridgeController.bindMappedPage(addr, out);
-		return;
-	}
-	out.cacheable = false;
 }
 
 void Memory::mapIoRead(uint32_t addr, void* context, IoReadHandler handler) {
@@ -264,12 +214,12 @@ u32 Memory::firstBlockedMappedWordWrite(uint32_t addr, uint32_t wordCount) {
 }
 
 MemorySaveState Memory::captureSaveState(std::vector<u8> ram) const {
-	ram.assign(m_ram.begin(), m_ram.begin() + static_cast<std::ptrdiff_t>(m_ramByteCount));
+	ram.assign(m_ram, m_ram + m_ramByteCount);
 	return {captureBusState(), std::move(ram)};
 }
 
 void Memory::restoreSaveState(const MemorySaveState& state) {
-	std::memcpy(m_ram.data(), state.ram.data(), state.ram.size());
+	std::memcpy(m_ram, state.ram.data(), state.ram.size());
 	restoreBusState(state);
 }
 
@@ -279,12 +229,6 @@ MemoryBusState Memory::captureBusState() const {
 
 void Memory::restoreBusState(const MemoryBusState& state) {
 	m_ramBusEnd = state.ramBusEnd;
-	if (m_mappedPageInvalidator) {
-		m_mappedPageInvalidator->invalidateMappedRange(
-			RAM_BASE,
-			static_cast<u64>(RAM_BASE) + m_ramByteCount
-		);
-	}
 	m_busFaultCode = state.busFaultCode;
 	m_busFaultAddr = state.busFaultAddr;
 	m_busFaultAccess = state.busFaultAccess;
@@ -333,12 +277,7 @@ bool Memory::writeRamU8(uint32_t addr, u8 value) {
 	if (!isRamRange(addr, 1u)) return false;
 	const size_t offset = addr - RAM_BASE;
 	m_ram[offset] = value;
-	m_ramPageWriteWatches.invalidateWrite(
-		offset,
-		1u,
-		RAM_BASE,
-		m_mappedPageInvalidator
-	);
+	m_ramPageWriteWatches.consumeHistoryWrites(offset, 1u);
 	return true;
 }
 
@@ -346,16 +285,11 @@ bool Memory::writeRamWordLE(uint32_t addr, size_t byteLength, uint32_t value) {
 	if (!isRamRange(addr, byteLength)) return false;
 	const size_t offset = addr - RAM_BASE;
 	if (byteLength == 2) {
-		writeLE16(m_ram.data() + offset, value);
+		writeLE16(m_ram + offset, value);
 	} else {
-		writeLE32(m_ram.data() + offset, value);
+		writeLE32(m_ram + offset, value);
 	}
-	m_ramPageWriteWatches.invalidateWrite(
-		offset,
-		byteLength,
-		RAM_BASE,
-		m_mappedPageInvalidator
-	);
+	m_ramPageWriteWatches.consumeHistoryWrites(offset, byteLength);
 	return true;
 }
 
@@ -442,7 +376,7 @@ uint32_t Memory::readRawU32(uint32_t addr, MemoryWordCounters* counters) const {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
 		if (isRamRange(addr, sizeof(u32))) {
 			if constexpr (Count) ++counters->ramWords;
-			return readLE32(m_ram.data() + offset);
+			return readLE32(m_ram + offset);
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
 		if (const auto value = m_cartridgeController.readU32(addr)) {
@@ -475,7 +409,7 @@ uint32_t Memory::readMappedU16LE(uint32_t addr) const {
 	} else if (addr < CART_ROM_BASE) {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
 		if (isRamRange(addr, 2u)) {
-			return readLE16(m_ram.data() + offset);
+			return readLE16(m_ram + offset);
 		}
 	} else if (addr <= CART_BUS_END - 2u) {
 		if (const auto value = m_cartridgeController.readU16(addr)) return *value;
@@ -511,7 +445,7 @@ uint32_t Memory::readMappedBusU32LE(
 	} else if (addr < CART_ROM_BASE) {
 		const size_t offset = static_cast<size_t>(addr - RAM_BASE);
 		if (isRamRange(addr, 4u)) {
-			return readLE32(m_ram.data() + offset);
+			return readLE32(m_ram + offset);
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
 		if (addr >= CART_MMIO_BASE && (busSignals & MAPPED_BUS_INSTRUCTION_FETCH) != 0u) {
@@ -598,11 +532,11 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 		if (isRamRange(writeAddress, bytes)
 			&& bindMappedReadView(readAddress, bytes, source)) {
 			const size_t destinationOffset = writeAddress - RAM_BASE;
-			u8* destination = m_ram.data() + destinationOffset;
+			u8* destination = m_ram + destinationOffset;
 			for (size_t offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
 				writeLE32(destination + offset, readLE32(source.data_ + offset));
 			}
-			m_ramPageWriteWatches.invalidateWrite(destinationOffset, bytes, RAM_BASE, m_mappedPageInvalidator);
+			m_ramPageWriteWatches.consumeHistoryWrites(destinationOffset, bytes);
 			return;
 		}
 	}
@@ -630,7 +564,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 				const u32 byteCount = readStep == 0u ? IO_WORD_SIZE : prefix * IO_WORD_SIZE;
 				bool bound;
 				if (isRamRange(readAddress, byteCount)) {
-					bytes.data_ = m_ram.data() + (readAddress - RAM_BASE);
+					bytes.data_ = m_ram + (readAddress - RAM_BASE);
 					bound = true;
 				} else {
 					bound = bindRomByteView(readAddress, byteCount, bytes);
@@ -728,8 +662,8 @@ void Memory::writeMappedF64LE(uint32_t addr, double value) {
 void Memory::writeBytes(uint32_t addr, const u8* data, size_t length) {
 	if (isRamRange(addr, length)) {
 		const size_t offset = addr - RAM_BASE;
-		std::memcpy(m_ram.data() + offset, data, length);
-		m_ramPageWriteWatches.invalidateWrite(offset, length, RAM_BASE, m_mappedPageInvalidator);
+		std::memcpy(m_ram + offset, data, length);
+		m_ramPageWriteWatches.consumeHistoryWrites(offset, length);
 		return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U8);
@@ -768,7 +702,7 @@ bool Memory::bindMappedReadView(uint32_t addr, size_t length, Span<const u8>& ou
 	if (addr < RAM_BASE) return bindRomByteView(addr, length, out);
 	if (addr < CART_ROM_BASE) {
 		if (length == 0u || !isRamRange(addr, length)) return false;
-		out = Span<const u8>(m_ram.data() + (addr - RAM_BASE), length);
+		out = Span<const u8>(m_ram + (addr - RAM_BASE), length);
 		return true;
 	}
 	return addr < CART_BUS_END && m_cartridgeController.bindMappedReadView(addr, length, out);

@@ -29,14 +29,14 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = frame.flags();
 			const Value function = frame.function();
-			out.push(valueInteger(functionPrototype(memory, valueTag(function), valuePayload(function))));
+			out.push(valueInteger(functionPc(memory, function)));
 			out.push(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception
 			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
 			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) != 0u));
-			out.push(valueInteger(static_cast<u32>(functionDomain(memory, valueTag(function), valuePayload(function)))));
+			out.push(valueInteger(static_cast<u32>(pcDomain(functionPc(memory, function)))));
 			out.push(valueBool((flags & FRAME_EXCEPTION) != 0u));
 			out.push(valueBool((flags & FRAME_PROTECTED) != 0u));
 			out.push(valueInteger(frame.end - frame.base));

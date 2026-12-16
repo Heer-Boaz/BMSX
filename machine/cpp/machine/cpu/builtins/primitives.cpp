@@ -121,6 +121,8 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			break;
 		case BuiltinFunctionId::TableJoin:
 			runBuiltinTableJoin(args, out); break;
+		case BuiltinFunctionId::Closure:
+			runBuiltinClosure(args, out); break;
 		case BuiltinFunctionId::TablePack: {
 			const auto n = static_cast<u32>(args.size());
 			auto table = createTable(n, 1);

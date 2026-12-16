@@ -2,7 +2,6 @@
 
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/devices/cartridge/mailbox.h"
-#include "machine/memory/mapped_page.h"
 
 #include <optional>
 #include <span>
@@ -12,17 +11,12 @@ namespace bmsx {
 
 class CartridgeCard {
 public:
-	CartridgeCard(const CartridgeCardMedia& media, u64 mappedKeyOffset);
+	explicit CartridgeCard(const CartridgeCardMedia& media);
 
 	size_t ramByteCount() const {
 		return m_ram ? m_ram->bytes.size() : 0u;
 	}
-	void installRom(std::span<const u8> rom);
 	const Span<const u8>* romStorage() const { return m_rom ? &m_rom->bytes : nullptr; }
-	void attachMappedPageInvalidator(MappedPageInvalidator& invalidator);
-	void detachMappedPageInvalidator();
-	void clearMappedPageWriteWatches();
-	void bindMappedPage(u32 address, MappedPageBinding& out);
 	void reset();
 	CartridgeCardState captureState(CartridgeCardState storage = {}) const;
 	void restoreState(const CartridgeCardState& state);
@@ -42,12 +36,9 @@ private:
 		Span<const u8> bytes;
 	};
 	struct RamRegion {
-		explicit RamRegion(size_t byteCount)
-			: bytes(byteCount)
-			, pageWriteWatches(byteCount) {}
+		explicit RamRegion(size_t byteCount) : bytes(byteCount) {}
 
 		std::vector<u8> bytes;
-		MappedPageWriteWatches pageWriteWatches;
 	};
 
 	template<size_t Width> std::optional<u32> readScalar(u32 address) const;
@@ -55,9 +46,7 @@ private:
 
 	std::optional<RomRegion> m_rom;
 	std::optional<RamRegion> m_ram;
-	u64 m_mappedKeyOffset;
 	std::optional<CartridgeMailbox> m_mailbox;
-	MappedPageInvalidator* m_mappedPageInvalidator = nullptr;
 };
 
 } // namespace bmsx

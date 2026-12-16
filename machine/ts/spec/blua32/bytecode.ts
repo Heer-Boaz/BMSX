@@ -235,3 +235,6 @@ export const TNEW_ARRAY_MAX = (1 << TNEW_ARRAY_BITS) - 1;
 export function tnewOperand(arraySize: number, hashBits: number): number {
 	return Math.min(arraySize, TNEW_ARRAY_MAX) | (hashBits << TNEW_ARRAY_BITS);
 }
+
+// VARG B: write the number of extra arguments instead of the arguments.
+export const VARG_COUNT = 0xff;

@@ -230,7 +230,6 @@ add_library(bmsx_number_format STATIC common/number_format.cpp)
 
 add_library(bmsx_blua32_spec STATIC
 	spec/blua32/opcode.cpp
-	spec/blua32/bytecode.cpp
 	spec/blua32/instruction_format.cpp
 )
 
@@ -264,6 +263,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/cpu.cpp
 	machine/cpu/global_bank.cpp
 	machine/cpu/builtins/primitives.cpp
+	machine/cpu/builtins/prototype.cpp
 	machine/cpu/builtins/scalar.cpp
 	machine/cpu/builtins/table_join.cpp
 	machine/cpu/frames/call_state.cpp
@@ -275,9 +275,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/heap/heap_allocator.cpp
 	../common/dlmalloc/dlmalloc.c
 	machine/cpu/heap/lua_heap.cpp
-	machine/cpu/image/execution_image.cpp
 	machine/cpu/image/image_validation.cpp
-	machine/cpu/image/prepared_code.cpp
 	machine/cpu/interpreter/close.cpp
 	machine/cpu/interpreter/concat.cpp
 	machine/cpu/interpreter/dispatch.cpp
@@ -336,6 +334,7 @@ add_library(bmsx_core STATIC
 	machine/runtime/timing/config.cpp
 	machine/runtime/vblank.cpp
 	machine/memory/memory.cpp
+	machine/memory/guest_space.cpp
 	machine/memory/mapped_page.cpp
 	machine/devices/gx/gpu.cpp
 	machine/devices/gx/gpu_pcrtc.cpp

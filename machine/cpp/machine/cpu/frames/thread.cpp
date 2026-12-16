@@ -21,7 +21,6 @@ void Thread::select(u32 selected) {
 	releaseFrameView(m_running);
 	releaseFrameView(m_handover);
 	m_handoverBound = false;
-	m_running.executionImage = m_handover.executionImage = nullptr;
 	stack = {};
 	stackCapacity = 0;
 	boundProtectedOffset = 0;

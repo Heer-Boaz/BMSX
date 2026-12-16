@@ -70,19 +70,10 @@ void CPU::finishConcatReturns() {
 
 // lj_meta_cat: consume the primitive suffix on the live stack. Only
 // a metamethod transfers control; its continuation owns the unread prefix.
+// BC_CAT A,B,C: A = B .. ~ .. C, with B < C.
 bool CPU::executeConcat(CPU& cpu, ValueSpan& registers, u32 word) {
 	const int dest = instructionA(word), b = instructionB(word), c = instructionC(word);
-	int base = 0, end = 0, left = b, right = c;
-	if (instructionOp(word) == u8(Bc::CONCATN)) {
-		if (c < 2) {
-			registers.set(dest, c ? registers.get(b) : valueString(EMPTY_STRING));
-			return false;
-		}
-		base = b;
-		left = end = b + c - 2;
-		right = end + 1;
-	}
-	if (!cpu.concatOperands(registers, dest, base, end, registers.get(left), registers.get(right))) return false;
+	if (!cpu.concatOperands(registers, dest, b, c - 1, registers.get(c - 1), registers.get(c))) return false;
 	cpu.finishConcatReturns();
 	return true;
 }

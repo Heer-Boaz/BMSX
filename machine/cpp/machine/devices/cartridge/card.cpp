@@ -8,11 +8,7 @@
 
 namespace bmsx {
 
-CartridgeCard::CartridgeCard(
-	const CartridgeCardMedia& media,
-	u64 mappedKeyOffset
-)
-	: m_mappedKeyOffset(mappedKeyOffset) {
+CartridgeCard::CartridgeCard(const CartridgeCardMedia& media) {
 	if (media.rom) {
 		m_rom.emplace(RomRegion{*media.rom});
 	}
@@ -22,56 +18,6 @@ CartridgeCard::CartridgeCard(
 	if (media.mailboxPresent) {
 		m_mailbox.emplace();
 	}
-}
-
-void CartridgeCard::installRom(std::span<const u8> rom) {
-	m_rom->bytes = Span<const u8>(rom);
-	if (m_mappedPageInvalidator) {
-		m_mappedPageInvalidator->invalidateMappedRange(
-			CART_ROM_BASE + m_mappedKeyOffset,
-			CART_ROM_END + m_mappedKeyOffset
-		);
-	}
-}
-
-void CartridgeCard::attachMappedPageInvalidator(
-	MappedPageInvalidator& invalidator
-) {
-	m_mappedPageInvalidator = &invalidator;
-}
-
-void CartridgeCard::detachMappedPageInvalidator() {
-	m_mappedPageInvalidator = nullptr;
-}
-
-void CartridgeCard::clearMappedPageWriteWatches() {
-	if (m_ram) m_ram->pageWriteWatches.clear();
-}
-
-void CartridgeCard::bindMappedPage(u32 address, MappedPageBinding& out) {
-	out.key = address + m_mappedKeyOffset;
-	out.readBytes = nullptr;
-	out.writeWatch = {};
-	if (address < CART_RAM_BASE) {
-		const size_t offset = static_cast<size_t>(address - CART_ROM_BASE);
-		out.cacheable = m_rom && offset + sizeof(u32) <= m_rom->bytes.size();
-		if (m_rom && offset + MAPPED_PAGE_BYTE_SIZE <= m_rom->bytes.size()) {
-			out.readBytes = m_rom->bytes.data() + offset;
-		}
-		return;
-	}
-	if (address < CART_MMIO_BASE) {
-		const size_t offset = static_cast<size_t>(address - CART_RAM_BASE);
-		if (m_ram && offset < m_ram->bytes.size()) {
-			out.cacheable = true;
-			if (offset + MAPPED_PAGE_BYTE_SIZE <= m_ram->bytes.size()) {
-				out.readBytes = m_ram->bytes.data() + offset;
-			}
-			m_ram->pageWriteWatches.bind(offset, out);
-			return;
-		}
-	}
-	out.cacheable = false;
 }
 
 void CartridgeCard::reset() {
@@ -101,12 +47,6 @@ void CartridgeCard::restoreState(const CartridgeCardState& state) {
 	}
 	if (m_ram) {
 		std::copy(state.ram->begin(), state.ram->end(), m_ram->bytes.begin());
-	}
-	if (m_ram && m_mappedPageInvalidator) {
-		m_mappedPageInvalidator->invalidateMappedRange(
-			CART_RAM_BASE + m_mappedKeyOffset,
-			CART_RAM_BASE + m_mappedKeyOffset + m_ram->bytes.size()
-		);
 	}
 	if (m_mailbox) {
 		m_mailbox->restoreState(*state.mailbox);
@@ -141,7 +81,6 @@ bool CartridgeCard::writeRamScalar(u32 address, u32 value) {
 	if constexpr (Width == 1u) *bytes = static_cast<u8>(value);
 	else if constexpr (Width == 2u) writeLE16(bytes, static_cast<u16>(value));
 	else writeLE32(bytes, value);
-	m_ram->pageWriteWatches.invalidateWrite(offset, Width, CART_RAM_BASE + m_mappedKeyOffset, m_mappedPageInvalidator);
 	return true;
 }
 

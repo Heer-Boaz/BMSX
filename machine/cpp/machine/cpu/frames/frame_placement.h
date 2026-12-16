@@ -6,7 +6,7 @@
 
 #include "common/types.h"
 #include "machine/cpu/frames/thread_record.h"
-#include "machine/cpu/image/execution_image.h"
+#include "machine/cpu/frames/closure.h"
 
 namespace bmsx {
 
@@ -34,15 +34,15 @@ struct ArgumentPlacement {
 	size_t capacity;
 	bool relocatesFormals;
 
-	// The frame size is A of the function header, including for RAM prototypes.
-	// The argument window and frame must both fit on the thread stack.
-	static constexpr std::optional<ArgumentPlacement> forEntry(int base, int supplied, const PreparedCode& code) {
-		const u32 capacity = instructionA(code.header);
-		const bool vararg = instructionOp(code.header) == dispatchByte(DispatchOp::IFUNCV);
+	// The argument window and frame of the function at `pc` must both fit on
+	// the thread stack.
+	static std::optional<ArgumentPlacement> forEntry(int base, int supplied, const u8* guest, u32 pc) {
+		const u32 capacity = Proto::frameSize(guest, pc);
+		const bool vararg = Proto::vararg(guest, pc);
 		const int stackBase = vararg ? base + supplied + 1 : base;
 		if (static_cast<size_t>(stackBase) > MAX_THREAD_VALUE_SLOTS
 			|| capacity > MAX_THREAD_VALUE_SLOTS - static_cast<size_t>(stackBase)) return std::nullopt;
-		return ArgumentPlacement(base, supplied, stackBase, code.entry.numParams, capacity, vararg);
+		return ArgumentPlacement(base, supplied, stackBase, Proto::numParams(guest, pc), capacity, vararg);
 	}
 
 	void placeDetached(ValueSpan& stack, BuiltinArgsView args) const {

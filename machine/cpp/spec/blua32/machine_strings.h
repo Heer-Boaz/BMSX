@@ -81,11 +81,6 @@ inline constexpr std::array<uint32_t, MACHINE_STRING_COUNT + 1> MACHINE_STRING_A
 }();
 inline constexpr uint32_t machineString(MachineString name) { return MACHINE_STRING_ADDRESSES[static_cast<size_t>(name)]; }
 inline constexpr uint32_t MACHINE_STRINGS_END_ADDRESS = MACHINE_STRING_ADDRESSES[MACHINE_STRING_COUNT];
-// The system function table follows the machine strings, so the BIOS export
-// addresses the cart links against stay at one place.
-inline constexpr uint32_t SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS =
-	alignMachineStringAddress(MACHINE_STRINGS_END_ADDRESS, BLUA32_FUNCTION_ALIGNMENT);
-
 inline constexpr uint32_t INDEX_KEY = machineString(MachineString::IndexKey);
 inline constexpr uint32_t NEW_INDEX_KEY = machineString(MachineString::NewIndexKey);
 inline constexpr uint32_t LENGTH_KEY = machineString(MachineString::LengthKey);

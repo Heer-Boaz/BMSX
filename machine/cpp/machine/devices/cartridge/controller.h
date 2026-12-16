@@ -3,7 +3,6 @@
 #include "machine/devices/cartridge/card.h"
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/memory/bus_signals.h"
-#include "machine/memory/mapped_page.h"
 #include "spec/bmsx/cartridge.h"
 
 #include <optional>
@@ -20,16 +19,9 @@ public:
 	explicit CartridgeController(const std::optional<CartridgeCardMedia>& media);
 
 	void connect(Memory& memory, IrqController& irq, DmaController& dma);
-	void installRom(std::span<const u8> rom);
 	const Span<const u8>* romStorage() const {
 		return m_card ? m_card->romStorage() : nullptr;
 	}
-	// The CPU data aperture; the pointer and length are derived, never saved.
-	const Span<const u8>& cpuRomStorage() const { return m_cpuRom; }
-	void attachMappedPageInvalidator(MappedPageInvalidator& invalidator);
-	void detachMappedPageInvalidator();
-	void clearMappedPageWriteWatches();
-	void bindMappedPage(u32 address, MappedPageBinding& out);
 	size_t ramByteCount() const {
 		return m_card ? m_card->ramByteCount() : 0u;
 	}
@@ -80,12 +72,10 @@ private:
 	static u32 readImageFaultThunk(void* context, u32 address, MappedBusSignals busSignals);
 	static u32 readImageFaultAddressThunk(void* context, u32 address, MappedBusSignals busSignals);
 
-	void bindCpuRom();
 	void routeCardEffects(u32 effects);
 	void publishDreqLines();
 
 	std::optional<CartridgeCard> m_card;
-	Span<const u8> m_cpuRom;
 	IrqController* m_irq;
 	DmaController* m_dma;
 	// Latched by reset's image validation (CARTRIDGE_FAULT_*).
