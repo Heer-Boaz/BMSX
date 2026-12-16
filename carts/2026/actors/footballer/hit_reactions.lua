@@ -35,16 +35,19 @@ end
 local react<const> = function(self)
 	-- BF0C → 2400C → 9D9E resumes the field task without a fall,
 	-- impact highlight or the stamina cost of getting back up.
-	if self.hit_flags==contact.dispossessed and not self.held_by then
+	if self.held_by then return end
+	local effect = self.hit_flags
+	if effect==contact.dispossessed then
 		self.z,self.boost,self.pursuing=0,0,false
 		return '/ready'
 	end
-	if (self.screen_x+144)&65535<288 and self.screen_y&65535<208 then
-		self.scene.members.match.highlight=weight.impact
-	end
-	if self.held_by then return end
 	local match<const> = self.scene.members.match
-	local effect = self.hit_flags
+	-- BF50: only reactions that call C6B0 mark the replay. A grip
+	-- suspends the victim until release; C028 and C646 skip the mark.
+	if effect~=contact.captain_sweep and effect~=contact.knockdown
+		and (self.screen_x+144)&65535<288 and self.screen_y&65535<208 then
+		match.highlight=weight.impact
+	end
 	if effect==contact.flying_boot then
 		match.ball:drop(match.owner,self)
 		self:emit('boot_reaction')
