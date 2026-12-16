@@ -58,7 +58,6 @@ local definition<const> = function()
 			},
 			done={entering_state=function(self)
 				self.movement=movement.ready
-				self:stand(true)
 				return '/spectator'
 			end},
 		},

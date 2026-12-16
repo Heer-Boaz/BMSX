@@ -23,10 +23,7 @@ local cast<const> = function(match)
 	end
 	for index=1,22 do
 		local player<const> = match.players[index]
-		if player.is_goalkeeper and player.side~=score.side then
-			-- 12eb0 retains the stripped keeper on the pitch until play resumes.
-			player.state_machines:dispatch('conceded')
-		elseif not player.sent_off and (not player.is_goalkeeper or player==match.owner) then
+		if not player.sent_off and (not player.is_goalkeeper or (player==match.owner and not score.own_goal)) then
 			if not player.celebration then
 				player.celebration = { director = player.state_machines:get_machine('celebration') }
 			end

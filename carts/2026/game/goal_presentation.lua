@@ -1,6 +1,5 @@
 local panels<const> = require('game/coach_panels')
 local replay<const> = require('game/replay')
-local actors<const> = require('game/goal_actors')
 local stands<const> = require('game/stands')
 local info<const> = require('game/player_info')
 local reactions<const> = require('content/coach_reactions')
@@ -36,7 +35,6 @@ local cast<const> = function(match)
 			if captain then captain.face = captain.side == score.side and scoring or conceding end
 		end
 	end
-	actors.cast(match)
 end
 
 local check_followup_call<const> = function(match)

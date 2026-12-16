@@ -19,7 +19,7 @@ local flags<const> = require('rules/ball_flags')
 local track<const> = function(self)
 	local match<const> = self.scene.members.match
 	if match:has_tag('goal_break') then
-		if self.side~=match.score.side and not match:has_tag('goal_pending') then return '/conceding/pause' end
+		if match.restart.keeper==self then return '/conceding/pause' end
 		return '/spectator'
 	end
 	if match:has_tag('boundary_restart') then
@@ -63,7 +63,7 @@ local register<const> = function()
 	})
 
 	local states<const> = {
-		spectator={},
+		spectator={entering_state=function(self) self:stand(true) end},
 		ready={update=function() return '/tracking' end},
 		tracking={entering_state=track,update=track},
 		challenge=challenge,

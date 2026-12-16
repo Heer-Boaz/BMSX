@@ -6,6 +6,7 @@ local clips<const> = require('content/goal_presentation')
 local flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
 local presentation<const> = require('game/goal_presentation')
+local actors<const> = require('game/goal_actors')
 local relations<const> = require('game/relations')
 local set<const> = require('game/set_piece_actor')
 local camera<const> = require('video/goal_camera')
@@ -40,6 +41,23 @@ local await_scorer<const> = function(match)
 		scorer.state_machines:dispatch('interrupted')
 	end
 	return '/pending/launch'
+end
+
+-- 170CC starts the outfield celebration before 170DA waits for the
+-- goalkeeper. On an own goal 16F50 waits first, and only for its author.
+local await_keeper<const> = function(match)
+	local own<const> = match.score.own_goal
+	local keeper<const> = match.teams[1-match.score.side].goalkeeper
+	if not own or keeper==match.owner then
+		if keeper.z>0 then return end
+		match.restart.keeper=keeper
+		keeper.state_machines:dispatch('conceded')
+	end
+	if own then
+		actors.cast(match)
+		return '/celebrate/own_goal'
+	end
+	return '/celebrate/goal'
 end
 
 local await_cast<const> = function(match)
@@ -141,7 +159,7 @@ local register<const> = function()
 							goal_board = {
 								def = clips.net,
 								on_finished = function(self)
-									if self.score.own_goal then return '/celebrate/own_goal' end
+									if self.score.own_goal then return '/pending/landing' end
 									self.ball.flags = self.ball.flags & ~flags.power_mask
 									return '/pending/await_scorer'
 								end,
@@ -155,8 +173,12 @@ local register<const> = function()
 					},
 					launch = {
 						tags = { 'scorer_released' },
-						update = function() return '/celebrate' end,
+						update = function(self)
+							actors.cast(self)
+							return '/pending/landing'
+						end,
 					},
+					landing = { entering_state = await_keeper, update = await_keeper },
 				},
 			},
 			celebrate = presentation.celebration,

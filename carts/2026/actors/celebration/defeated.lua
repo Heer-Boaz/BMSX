@@ -33,9 +33,7 @@ end
 
 local leave_pitch_pose<const> = function(player)
 	local match<const>, part<const> = player.scene.members.match, player.celebration
-	if match.owner==player then
-		match.tracking.lock=nil;match.tracking.locked=false;match.tracking.offset_y=0
-	end
+	-- 17494 ORs C0 into the camera command. The centre lock set by 17210 survives the rise.
 	player.layer2,player.layer3=0,0
 	part.home_x,part.home_y=formation.home(match,player)
 	part.fx,part.fy=(player.x<<16)|(player.x<0 and 65535 or 0),(player.y<<16)|(player.y<0 and 65535 or 0)
