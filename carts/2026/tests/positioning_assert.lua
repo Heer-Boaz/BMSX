@@ -95,9 +95,7 @@ local receive_pass<const> = function(round)
 	return player.x
 end
 
--- At the end of the opening run the carrier cuts behind the defender.
--- A nearby runner brakes before turning; a distant runner turns at once.
-local cut_back<const> = function(distance)
+local opening_run<const> = function()
 	local match<const> = field(cup.new(19,0,0),6,1,3,0)
 	match.flow:transition_to('/open_play')
 	local defender<const>,carrier<const> = match.players[12],match.players[1]
@@ -108,25 +106,53 @@ local cut_back<const> = function(distance)
 	possession.take_contact(carrier,match)
 	match.ranks[1][1]=defender
 	local speed
-	for tick=0,52 do
-		if tick==46 then
-			carrier.x=defender.x-distance
-			ball.x=carrier.x<<16
-		end
+	for tick=0,45 do
 		match.tick=tick
 		defender.bearing,defender.distance=polar(carrier.x-defender.x,0)
 		local x<const> = defender.x
 		defender:update(match,match.field_clock+tick)
-		if tick==45 then speed=defender.x-x end
-		if tick>=46 then
-			if distance>1024 or tick==52 then
-				assert(defender.x<x,'defender must chase in the new direction')
-				return
-			end
-			local step<const> = tick==51 and 0 or speed-2*(tick-45)
-			assert(defender.x-x==step,'braking at turn '..tick..' step '..(defender.x-x)..' expected '..step)
-		end
+		speed=defender.x-x
 	end
+	return match,defender,carrier,speed
+end
+
+-- At the end of the opening run the carrier cuts behind the defender.
+-- A nearby runner brakes before turning; a distant runner turns at once.
+local cut_back<const> = function(distance)
+	local match<const>,defender<const>,carrier<const>,speed<const> = opening_run()
+	carrier.x=defender.x-distance
+	match.ball.x=carrier.x<<16
+	for tick=46,52 do
+		match.tick=tick
+		defender.bearing,defender.distance=polar(carrier.x-defender.x,0)
+		local x<const> = defender.x
+		defender:update(match,match.field_clock+tick)
+		if distance>1024 or tick==52 then
+			assert(defender.x<x,'defender must chase in the new direction')
+			match.scene:dispose()
+			return
+		end
+		local step<const> = tick==51 and 0 or speed-2*(tick-45)
+		assert(defender.x-x==step,'braking at turn '..tick..' step '..(defender.x-x)..' expected '..step)
+	end
+end
+
+-- 2FD46: at the end of his first run the defender is still closest,
+-- but the dribble can draw him too far from his formation mark.
+local pursuit_limit<const> = function(from_mark,gap)
+	local match<const>,defender<const>,carrier<const> = opening_run()
+	local ball<const> = match.ball
+	local x<const>,y<const> = defender.x,defender.y
+	carrier.x=x+gap
+	ball.x,ball.speed=carrier.x<<16,26
+	defender.aim_x,defender.aim_y=carrier.x-from_mark,carrier.y
+	defender.bearing,defender.distance=0,gap
+	for tick=46,58 do
+		match.tick=tick
+		defender:update(match,match.field_clock+tick)
+		if defender.x~=x or defender.y~=y then match.scene:dispose();return tick-46 end
+	end
+	error('defender never returned to formation')
 end
 
 -- World, France: the first dribble step crosses a steering threshold.
@@ -150,6 +176,11 @@ local carry_to_line<const> = function(round,x,y,facing,rng,finish_x,finish_y)
 end
 
 return { kind = 'unit', tests = {
+	pursuit_radius = function()
+		assert(pursuit_limit(2560,513)==0,'on the formation radius the chase continues')
+		assert(pursuit_limit(2561,512)==0,'a close defender keeps pressing')
+		assert(pursuit_limit(2561,513)==12,'outside both ranges the defender must pause before regrouping')
+	end,
 	carry_touchlines = function()
 		carry_to_line(1,0x63,0x1750,24,0x100,0x7c,0x1769)
 		carry_to_line(1,0x63,0x2b0,216,0,0x7c,0x296)

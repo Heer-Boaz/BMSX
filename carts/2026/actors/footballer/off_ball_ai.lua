@@ -89,8 +89,19 @@ local defend<const> = function(match, player, tick)
 	if not first and match.round>=3 and player.slot==9 and screen_goal(player,ball) then
 		return '/cover_delay'
 	end
-	if (pass and match.round<(first and 3 or 6))
-		or (not first and (match.round<2 or not relations.backup(order,player,ball))) then
+	-- 2FD46..2FD66: losing touch with a dribbler goes through 30078,
+	-- just like losing the backup role. An active chase must end first.
+	local withdraw
+	if first and held then
+		if ball.speed~=0 and player.distance>512 then
+			local dx<const>,dy<const> = player.aim_x-ball.x//65536,player.aim_y-ball.y//65536
+			withdraw=dx*dx+dy*dy>0x640000
+		end
+	else
+		withdraw=(pass and match.round<(first and 3 or 6))
+			or (not first and (match.round<2 or not relations.backup(order,player,ball)))
+	end
+	if withdraw then
 		if player.pursuing then return '/recover' end
 		formation(match, player)
 		return
@@ -102,11 +113,6 @@ local defend<const> = function(match, player, tick)
 		return
 	end
 	if not first or not held then return chase(player,held) end
-	local dx<const>, dy<const> = player.aim_x - ball.x // 65536, player.aim_y - ball.y // 65536
-	if ball.speed ~= 0 and dx * dx + dy * dy > 0x640000 and player.distance > 512 then
-		formation(match, player)
-		return
-	end
 	if not player.pursuing then return '/watch' end
 	local limit<const> = math.min(0x240, 0x11c + 4 * ((tick & 7) + match.difficulty + 2 * (player.conceded + 2 * match.round)))
 	if player.distance <= limit and (ball.speed == 0 or
