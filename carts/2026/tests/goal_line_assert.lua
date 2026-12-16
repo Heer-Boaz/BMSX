@@ -1,4 +1,7 @@
 require('tests/football_world')
+local aem<const> = require('cartlib/aem')
+local apu<const>: *word = 0x08000120
+local assets<const> = require('bmsx/assets')
 local flags<const> = require('rules/ball_flags')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
@@ -40,6 +43,33 @@ local run<const> = function(throws, expected)
 end
 
 return {kind='unit',phase_cycles={interrupt=120000000,observe=220000000,contacts=220000000},tests={
+	-- 22BCC / 22CB0: both attendants sound on impact, not on
+	-- approach or while holding the resulting pose.
+	impact_sound = function()
+		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		match.scroll_x, match.scroll_y = 410, 352
+		local ball<const> = match.ball
+		aem.stop('sfx')
+		for i=2,1,-1 do
+			local member<const> = match.goal_line[i]
+			ball.x, ball.y = member.x << 16, member.y << 16
+			ball.flags, ball.speed, ball.heading = flags.past_goal_line, 79, 0x1c2
+			ball.z = 200 << 16
+			line.advance(match)
+			assert(not aem.current('sfx',assets.audio_cue_24))
+			ball.z = 199 << 16
+			line.advance(match)
+			local sound<const> = aem.current('sfx',assets.audio_cue_24)
+			assert(sound,'missing impact at '..i)
+			while apu[56]-sound.origin<3 do end
+			assert(apu[13] & sound.mask~=0,'silent impact at '..i)
+			assert(ball.speed==70 and ball.heading==0x142)
+			aem.stop('sfx')
+			line.advance(match)
+			assert(not aem.current('sfx',assets.audio_cue_24) and ball.speed==70)
+		end
+		match.scene:dispose()
+	end,
 	interrupt = function()
 		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
 		local member<const>, ball<const> = match.goal_line[1], match.ball

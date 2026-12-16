@@ -14,6 +14,7 @@ setmetatable(attendant, { __index = world_object })
 -- watching and gesturing allow contact; the hit poses do not.
 local contact<const> = function(self, ball)
 	if ((self.dx + 128) & 65535) >= 256 or ((self.dy + 64) & 65535) >= 192 or (ball.z >> 16) >= 200 then return end
+	self:emit('attendant_struck')
 	ball.flags = ball.flags | flags.reflected
 	ball.heading = ball.heading ~ 128
 	ball.speed = ball.speed - (ball.speed >> 3)
