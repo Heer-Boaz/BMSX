@@ -5,7 +5,7 @@ return {kind='integration',tests={
 	french_kickoff_after_an_american_goal=function(t)
 		-- World flank-shot: wait at PUSH START so the field opens at $094E.
 		-- Use the same switch edges as capture_match.lua, not a seeded free kick.
-		start(t,true,1063)
+		start(t,true,1062)
 		local game<const> = tournament.current
 		local function at(frame)
 			-- The keyboard is sampled on the next field turn.

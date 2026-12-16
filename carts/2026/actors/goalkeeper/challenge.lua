@@ -24,7 +24,8 @@ local pose<const> = function(self,offset,params,evaluation)
 	if evaluation.frame==12 then
 		sound.play(cues.strike_connects)
 		local target<const> = self.challenge_target
-		if available(target) and target.hit_flags==0 then
+		-- 12B60: a moving ball has already posted receipt (7BD4), not yet consumed at C1E2.
+		if available(target) and not target:has_tag('first_touch') then
 			reaction.hit(target,self,contact.knock_back)
 		end
 	end

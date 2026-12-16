@@ -125,11 +125,7 @@ end
 local recover<const> = function(self)
 	self:spend_stamina(32) -- C674, after the last recovery pose
 	if self.place==0 and self.scene.members.match.set_piece then settle(self) end
-	if self.hit_flags==contact.shoved then
-		self.hit_flags=0
-	else
-		self.pursuing=false
-	end
+	if self.hit_flags~=contact.shoved then self.pursuing=false end
 	self.action, self.face = 0, 'idle'
 	self.target,self.z=self.facing,0
 	return '/ready'
@@ -203,13 +199,11 @@ end
 local finish_slide<const> = function(self)
 	self.x,self.air_x=self.air_x,nil
 	if self.hit_flags==contact.lifted then return '/victim/lift_recovery' end
-	self.hit_flags=0
 	return recover(self)
 end
 
 local stand_again<const> = function(self)
 	if self.hit_flags==contact.pinned then self.x=self.x+self.hit_direction*160 end
-	self.hit_flags=0
 	return recover(self)
 end
 
@@ -360,20 +354,12 @@ local states<const> = function()
 			entering_state = function(self) rise(self,0) end,
 			on = { carried_off = '/ready' },
 			exiting_state = function(self)
-				self.held_by,self.hit_flags,self.face=nil,0,'idle'
+				self.held_by,self.face=nil,'idle'
 			end,
 		},
 		prone = {
 			update = pose.advance,
-			timelines = {
-				contact = {
-					def = pose.definition(recovery, rise),
-					on_finished = function(self)
-						self.hit_flags=0
-						return recover(self)
-					end,
-				},
-			},
+			timelines = { contact = { def = pose.definition(recovery, rise), on_finished = recover } },
 		},
 	}
 end

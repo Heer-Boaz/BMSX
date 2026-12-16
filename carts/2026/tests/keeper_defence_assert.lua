@@ -49,8 +49,13 @@ local loose_ball<const> = function(x,distance,missing)
 	return x
 end
 
-local challenge<const> = function()
+local challenge<const> = function(after_knockdown)
 	local match<const>,keeper<const>,carrier<const>,ball<const> = setup(1)
+	if after_knockdown then
+		hit(carrier,match.players[12],contact.knockdown)
+		for turn=1,120 do carrier:resume_action() end
+		assert(not carrier:resume_action(),'carrier must be back on the field')
+	end
 	carrier.x,carrier.y=keeper.x+151,keeper.y+100
 	ball.x,ball.y=carrier.x<<16,carrier.y<<16
 	possession.claim(match,carrier)
@@ -109,15 +114,28 @@ return {kind='unit',tests={
 		assert(anticipate(2)>3353 and anticipate(3)<3353)
 	end,
 	drive_carrier_back=function()
-		local match<const>,keeper<const>,carrier<const> = challenge()
-		local x<const> = carrier.x
+		for attempt=1,2 do
+			local match<const>,keeper<const>,carrier<const> = challenge(attempt==2)
+			local x<const> = carrier.x
+			for i=2,12 do keeper:update() end
+			possession.claim(match,carrier)
+			keeper:update()
+			carrier:update(match,13)
+			assert(not carrier.has_ball and carrier.draw_z>0)
+			for i=14,32 do carrier:update(match,i) end
+			assert(carrier.x>x and carrier.draw_z==0 and match:has_tag('live_play'),'carrier must land away from goal without a whistle')
+			match.scene:dispose()
+		end
+	end,
+	receiving_at_impact=function()
+		local match<const>,keeper<const>,carrier<const>,ball<const> = challenge()
 		for i=2,12 do keeper:update() end
-		possession.claim(match,carrier)
+		ball.x,ball.y,ball.z,ball.flags,ball.speed=carrier.x<<16,carrier.y<<16,0,0,30
+		possession.resolve_contacts(match)
+		assert(carrier.has_ball)
 		keeper:update()
 		carrier:update(match,13)
-		assert(not carrier.has_ball and carrier.draw_z>0)
-		for i=14,32 do carrier:update(match,i) end
-		assert(carrier.x>x and carrier.draw_z==0 and match:has_tag('live_play'),'carrier must land away from goal without a whistle')
+		assert(carrier.has_ball and carrier.draw_z==0,'keeper must not knock a pending receiver off the ball')
 		match.scene:dispose()
 	end,
 	collect_before_impact=function()

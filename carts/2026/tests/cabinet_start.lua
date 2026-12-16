@@ -18,7 +18,7 @@ local start<const> = function(t,step_idle,start_clock)
 	if step_idle then
 		-- World USA/France: field $092B has the same low ten bits as
 		-- the $052B recording used by the attack and keeper routes.
-		local press_at<const> = start_clock or 1028
+		local press_at<const> = start_clock or 1027
 		t:at_boundary(world.request_mutation_boundary(),30)
 		while tournament.clock<press_at do step(tournament,0) end
 	else

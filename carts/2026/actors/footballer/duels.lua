@@ -255,7 +255,12 @@ local register<const> = function()
 		flight = { update = pose.advance, states = flights },
 
 		assist = assistance.states(),
-		victim = { initial = 'pending', states = reaction.states() },
+		victim = {
+			initial = 'pending',
+			-- C674 clears the impact on field re-entry, before the next keeper challenge (12B60).
+			exiting_state = function(self) self.hit_flags=0 end,
+			states = reaction.states(),
+		},
 	}
 	states.grapple = { states = grapple.states(states.ready.on) }
 	library.register('duel', {
