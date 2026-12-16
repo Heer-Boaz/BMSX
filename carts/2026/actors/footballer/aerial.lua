@@ -23,7 +23,7 @@ local choose<const> = function(aim, incoming, tick)
 end
 
 local redirect<const> = function(match, striker, field_clock, incoming)
-	striker.held_ticks = 0x8001
+	striker.held_ticks = striker.held_ticks | 0x8000
 	striker.state_machines:dispatch('first_touch', choose(striker.target, incoming, field_clock))
 	match.highlight = weight.shot
 end
@@ -32,6 +32,7 @@ local begin<const> = function(match, striker, field_clock, incoming, high)
 	if high then
 		-- 9ed6: scan the proposed step without committing the position.
 		local x<const>, y<const> = striker:step_for_ai()
+		striker.held_ticks = (striker.held_ticks + 1) & 65535
 		scan(match, striker, x, y)
 		return redirect(match, striker, field_clock, incoming)
 	end

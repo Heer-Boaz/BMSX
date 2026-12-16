@@ -34,6 +34,7 @@ end
 
 -- A57A / A5C0: releasing the button during the drawing is allowed.
 -- Moving the stick spends the same grace period in either phase.
+-- A500 and A5DA check control only while waiting for the ball, not during the 18-tick pose.
 local released<const> = function(self, neutral)
 	if neutral then self.juggle_grace = 6 else self.juggle_grace = self.juggle_grace - 1 end
 	return self.juggle_grace < 0 or not self.has_ball
@@ -51,7 +52,7 @@ local state<const> = {
 		settle = {
 			entering_state = function(self) challenge.stationary(self.scene.members.match,self) end,
 			update = function(self)
-				if released(self, self.command & 63 == 47) then return '/ready' end
+				if released(self, self.command & 63 == 47) or not self.control then return '/ready' end
 				local match<const> = self.scene.members.match
 				if match.ball.z < 0x500000 then return '/juggling/lift' end
 				challenge.stationary(match,self)
@@ -76,7 +77,7 @@ local state<const> = {
 					self.juggle_touch = self.juggle_touch % #touches + 1
 					return '/juggling/lift'
 				end
-				if released(self, self.command & 63 == 47) then return '/ready' end
+				if released(self, self.command & 63 == 47) or not self.control then return '/ready' end
 			end,
 		},
 	},

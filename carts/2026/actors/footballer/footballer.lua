@@ -147,12 +147,13 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	local previous_facing<const> = footballer.facing
 	local x<const>,y<const>,moving<const> = footballer:step_for_input(stick)
 	footballer.moving=moving
+	-- A1EC / A488: opposing keys cancel the step, but only 15 is neutral.
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
 		footballer.held_ticks=(footballer.held_ticks+1)&65535
 		-- A1B4: both buttons redirect the very first touch, before a
 		-- normal shot or pass. The angle is measured before the stick turn.
-		if footballer.held_ticks==1 and stick~=15 and keys&48~=0 then
+		if footballer.held_ticks<2 and stick~=15 and keys&48~=0 then
 			aerial.redirect(match,footballer,field_clock,previous_facing)
 			return true
 		elseif keys&16~=0 then
@@ -161,7 +162,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 			kick.shoot(match,footballer,kick.aim(footballer,field_clock),footballer.carry_steps>=15)
 		elseif keys&32~=0 then
 			footwork.pass(footballer,match,x,y,stick,previous_facing)
-		elseif moving then
+		elseif stick~=15 then
 			challenge.carry(match,footballer,x,y,previous_facing)
 		else
 			relations.scan(match,footballer,x,y) -- A484 advances the scan again after A1B0.
@@ -180,7 +181,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 				return footballer.state_machines:dispatch('contest_header')
 			end
 			return combat.tackle(footballer,x,y)
-		elseif moving then challenge.shadow(footballer,x,y)
+		elseif stick~=15 then challenge.shadow(footballer,x,y)
 		else
 			footballer.x,footballer.y=x,y
 			return challenge.stationary(match,footballer)
