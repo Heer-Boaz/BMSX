@@ -180,7 +180,50 @@ local offer_pass<const> = function(match, player)
 	formation(match, player)
 end
 
+-- 30390: join a flank before engaging. Once there, test the published
+-- opponent at his current position, before scanning from the next step.
+local escort<const> = function(match, player)
+	local leader<const> = player.escort
+	if player.in_position then
+		local mx<const>, my<const> = relations.mark_pose(player)
+		local heading<const>, distance<const> = geo.polar(mx-player.x, my-player.y)
+		if distance <= 0x300 then
+			-- 3057C submits FFD0 (moving B) to the normal duel selector.
+			player.in_position = false
+			player.target = heading
+			local x<const>, y<const> = player:step_for_ai()
+			relations.scan(match, player, x, y)
+			return combat.try_duel(match, player, x, y, 0)
+		end
+	end
+
+	local dx<const>, dy<const> = geo.vector(leader.guard_heading+player.flank, 384)
+	local x, y = leader.x+dx//65536, leader.y+dy//65536
+	if player.in_position then
+		player.boost = leader.walk+leader.boost-player.walk
+		player.command = leader.command
+		player.moving = leader.command&15 ~= 15
+	else
+		local heading<const>, distance<const> = geo.polar(x-player.x, y-player.y)
+		player.moving = true
+		if distance > 64 then
+			player.target = heading
+			player.boost = 56-math.max(0,2048-distance)//64-player.walk
+			x, y = player:step_for_ai()
+		else
+			player.in_position = true
+		end
+	end
+	if player.in_position then
+		player.target = leader.target
+		player:turn_toward(leader.target)
+	end
+	relations.scan(match, player, x, y)
+	player.x, player.y = x, y
+end
+
 local advance<const> = function(match, player, tick)
+	if player.escort then return escort(match, player) end
 	if player.primary_run then player.primary_run=false end
 	if player.attack.active_frame_work then
 		player.attack:update()

@@ -93,10 +93,6 @@ function footballer_actor:initialize()
 	end
 end
 
-function footballer_actor:ondespawn()
-	if self.gripped then self.state_machines:dispatch('cancel_grip') end
-end
-
 -- 2e252: turn correction starts from the actual pose. The intended
 -- heading remains independent, including its low three bits.
 function footballer_actor:reset_turn()
@@ -211,7 +207,6 @@ function footballer_actor:update(match,field_clock)
 		self:turn_toward(self.target);self.last_face=self.facing;self:set_ready_stance()
 	elseif match:has_tag('await_kickoff') then self:enter_formation(ball)
 	elseif self.control then return play_controlled_turn(self,match,field_clock)
-	elseif self.escort then orders.escort(self,match)
 	else outfield.advance(match,self,field_clock) end
 	return false
 end

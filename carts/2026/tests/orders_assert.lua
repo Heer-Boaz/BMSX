@@ -2,6 +2,7 @@ require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local controls<const> = require('game/controls')
+local orders<const> = require('game/orders')
 local actions<const> = require('rules/special_menu')
 local special<const> = 1<<16
 
@@ -41,6 +42,35 @@ local shoot<const> = function(row,credits)
 	match.scene:dispose()
 end
 
+-- World 2660–2662: a guard takes his flank, then the marked opponent
+-- moves before the next decision. Keep other opponents out of the duel.
+local guard_contact<const> = function(distance)
+	local match<const>, pad<const> = choose(actions.guard,0)
+	match:advance(special)
+	local leader<const>, guard<const>, opponent<const> = pad.actor, match.players[10], match.players[12]
+	leader.x,leader.y,leader.target=64,3688,136
+	guard.x,guard.y,guard.facing=-233,3391,120
+	for i=12,21 do match.players[i].x=0x1400 end
+	opponent.x,opponent.y,opponent.facing=-546,3391,16
+	guard.mark,guard.mark_dist=opponent,95000
+	orders.poll(match,0,0)
+	leader.x,leader.target=39,128
+	guard:update(match,0)
+	local start<const> = guard.x
+	opponent.x,opponent.y=start-distance,guard.y
+	orders.poll(match,0,0)
+	leader.x=14
+	guard:update(match,1)
+	if distance==100 then
+		assert(opponent.held_by==guard,'close guard grabs the opponent')
+	elseif distance==768 then
+		assert(guard.x==start-20,'guard starts a sideways kick at the limit')
+	else
+		assert(guard.x==start-32 and guard.y==3397,'guard stays alongside the carrier beyond reach')
+	end
+	match.scene:dispose()
+end
+
 return {kind='unit',tests={
 	super_shoot=function() shoot(actions.super,1) end,
 	hyper_shoot=function() shoot(actions.hyper,2) end,
@@ -52,6 +82,9 @@ return {kind='unit',tests={
 		assert(pad.points==5 and not match:has_tag('shot_cutaway') and not pad.actor.has_ball)
 		match.scene:dispose()
 	end,
+	guard_throw=function() guard_contact(100) end,
+	guard_kick=function() guard_contact(768) end,
+	guard_follow=function() guard_contact(769) end,
 	guard=function()
 		local match<const>,pad<const> = choose(actions.guard,0)
 		local x<const> = match.players[10].x

@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 30428–30594 → 9ED6, A370, A3DE | Begeleider scant vanuit zijn volgende stap. Op de flank telt de actuele afstand tot de eerder gemarkeerde tegenstander. Binnen bereik kiest de normale duelroutine met bewegende B-invoer (FFD0), geen vaste sliding. | World 2660–2662, actie en veldposities gericht ingesteld in MAME. Op 100 een greep, op 768 een zijwaartse trap (X −20), op 769 meelopen met de draaiende balbezitter (X −32, Y +6). Cart: orders guard_throw, guard_kick, guard_follow. |
 | D502, D53E–D55C, D5AA–D5B4, D606–D624, D64E–D656 | Bij een afgewezen wissel op de lijn opnieuw bij de eerste speler beginnen, buiten het veld verder zoeken. Lege rang herneemt de eerste speler in dezelfde beurt. Afstandsverschil als unsigned woord, solo en samen. | Gerichte MAME-proeven met gewijzigde invoer voor de routine, ticks 2720–2722: y=0x100 → rang 1, y=0xff → rang 2, lege rang 2 → direct rang 1. Afstanden 0x680 en 0x681: overdracht via beide paden. Cart: sideline_switch en coop_sideline_switch. |
 | D718, D778–D874, D92A, DA12–DAA8 | Losse S-markering boven de aanvoerder. Na 50 wisselcontroles vliegt de verkleinde poortaanwijzer naar de volgende speler. De bediening gaat direct over. | VS–Frankrijk, rechts 2895–2954, ticks 2624–2859. MAME-spritelijst versus cart: 236/236 gelijk voor speler, anker en schaal van 1P en aanwezigheid van S; anker van S 104/104. Vier wissels; 2787–2799 op halve grootte. Geen beeldvergelijking voor 2P. |
 | B352–B3D2, D3CA, CD46–CDD6, 8578, BF0C, 2400C | Alleen de aanvoerder of expliciete speciale invoer doet de krachtige sliding. Laatste gewone contact neemt de bal af zonder val. | Twee gecontroleerde World-routes: 2 × 94/94 gelijke balticks en 2 × 49/49 gelijke speler- en effectmetingen. Zie hieronder. |
@@ -545,7 +546,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 2F07E–2F2E6 | 10 | Aanwezig | Formatie, passdoel en willekeurige variatie. | formation en off_ball_ai, inclusief 2F35A bij keuze 2. |
 | 2F372–2F3CE | 3 | Aanwezig | Beginniveau, kwalificatie en herkansing. | rules/tournament: openingsniveau uit kastinstelling, 8 bij twee actieve ploegen. |
 | 2F7BE–2FA90 | 10 | Deels | Eerste landen-AI, met en zonder bal. | Zie P1 en de vergelijking van 315 instructies. |
-| 30280–304CE | 4 | Aanwezig | Twee begeleiders van de balbezitter na keuze 3. | game/orders en footballer, twee begeleiders en tegenactie. |
+| 30280–304CE | 4 | Aanwezig | Twee begeleiders van de balbezitter na keuze 3. | game/orders wijst beide begeleiders toe; off_ball_ai en duels verzorgen de tegenactie. |
 | 305A4–3087C | 10 | Deels | Tweede landen-AI, met en zonder bal. | Eigen rolgrens; demovertakking uitgesteld. |
 | 39E28–39ECC | 2 | Aanwezig | Titelverloop en regionale keuze. | Titelcyclus; World 7FFFE=3 en 7FFFA=0 springt op 39EDC naar 39F06, zonder cue 01. |
 | 39F46–3A102 | 5 | Aanwezig | Titelachtergrond en stroken. | video/title. Zie vier gecontroleerde beelden. |

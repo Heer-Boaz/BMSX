@@ -1,7 +1,5 @@
-local relations<const> = require('game/relations')
 local menu<const> = require('rules/special_menu')
 local flags<const> = require('rules/ball_flags')
-local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local special<const> = require('game/special_shot')
 
@@ -32,35 +30,6 @@ local guards<const> = function(match,pad,leader)
 			else pad.right=player;player.flank=-28 end
 			if pad.left and pad.right then break end
 		end
-	end
-end
-
--- 30390: converge on a moving point, then follow it until an
--- opponent enters the guard's striking radius.
-local escort<const> = function(player,match)
-	local leader<const> = player.escort
-	local dx<const>,dy<const> = geo.vector(leader.guard_heading+player.flank,384)
-	local x<const>,y<const> = leader.x+dx//65536,leader.y+dy//65536
-	local heading<const>,distance<const> = geo.polar(x-player.x,y-player.y)
-	relations.scan(match,player,player.x,player.y)
-	if player.in_position or distance<=64 then
-		if player.in_position and (player.mark_dist~0x80000000)<=(0x90000~0x80000000) then
-			local mx<const>,my<const> = relations.mark_pose(player)
-			player.target=geo.polar(mx-player.x,my-player.y)
-			player.in_position=false
-			player.state_machines:dispatch('slide')
-			return
-		end
-		player.in_position=true
-		player.x,player.y,player.target=x,y,leader.target
-		player.boost=leader.walk+leader.boost-player.walk
-		player.moving=leader.moving
-		player:turn_toward(leader.target)
-	else
-		player.target=heading
-		player.boost=56-math.max(0,2048-distance)//64-player.walk
-		player.x,player.y=player:step_for_ai()
-		player.moving=true
 	end
 end
 
@@ -162,4 +131,4 @@ local activate<const> = function(match,player,tick,stick)
 	end
 end
 
-return {poll=poll,activate=activate,escort=escort}
+return {poll=poll,activate=activate}
