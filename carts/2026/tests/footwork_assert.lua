@@ -41,10 +41,32 @@ local run_up<const> = function(direction, last)
 	return match
 end
 
+-- Start a slide outside contact range so the carrier can complete
+-- the response. The stronger USA fixture beats France's tackle rating.
+local evade_slide<const> = function(direction, lift)
+	local match<const> = run_up(4, 2663)
+	local carrier<const>, defender<const> = match.owner, match.players[20]
+	local start<const> = carrier.x
+	if lift then match.teams[0].evasion = 12 end
+	defender.mark = carrier
+	defender.state_machines:dispatch('slide')
+	for tick = 2664, 2675 do advance(match, direction) end
+	assert(carrier.has_ball and carrier.draw_z > 256)
+	assert((carrier.x > start) == (direction ~= 0))
+	if lift then assert(match.ball.z >> 16 == 259)
+	else assert(match.ball.z >> 16 == 0) end
+	for tick = 2676, 2691 do advance(match, direction) end
+	assert(carrier.has_ball and carrier.draw_z == 0 and match.ball.z >> 16 == 0)
+end
+
 return { kind = 'unit', phase_cycles = {
+	jump_slide = 90000000, running_lift = 90000000, standing_lift = 90000000,
 	keep_ups = 90000000, third_touch = 90000000, opening_volley = 90000000,
 	human_backheel = 90000000, chip_over_marker = 90000000,
 }, tests = {
+	jump_slide = function() evade_slide(4, false) end,
+	running_lift = function() evade_slide(4, true) end,
+	standing_lift = function() evade_slide(0, true) end,
 	opening_volley = function()
 		local match<const> = run_up(4 | 32, 2627)
 		local ball<const> = match.ball

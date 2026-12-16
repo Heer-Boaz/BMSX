@@ -63,6 +63,9 @@ return {
 	side_kick_west = {{hold=4, value={pose=0x32a, shadow=true}}, {hold=4, value={pose=0x32b, shadow=true}}, {hold=4, value={pose=0x32c, shadow=true}}, {hold=4, value={pose=0x32b, shadow=true}}, {value={pose=0x32a, shadow=true}}},
 	knocked_back = {{hold=6, value=0x2f1}, {hold=6, value=0x2f2}, {hold=6, value=0x2f3}, {value=0x2f4}},
 	standing_strike = {{hold=3,value=0}, {hold=10,value=1}, {hold=3,value=2}, {hold=3,value=3}},
+	-- AB86 / AC56: the last pose lasts until the feet touch down.
+	jump_slide = {{hold=4,value=0x4a1},{hold=4,value=0x4a9},{hold=4,value=0x4b1},{hold=4,value=0x4b9},{value=0x4b1}},
+	lift_over_slide = {{hold=5,value=0x489},{hold=5,value=0x491},{hold=5,value=0x499},{value=0x491}},
 	slide = {{hold=4,value=0x391}, {hold=4,value=0x399}, {hold=16,value=0x3a1}},
 	slide_miss = {{hold=14,value=0x3a1}},
 	slide_rise = {{hold=6,value=0x3a9}},

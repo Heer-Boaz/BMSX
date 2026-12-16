@@ -13,6 +13,7 @@ local s16<const> = require('game/words').signed16
 -- A counter-tackle can interrupt the slide that just won possession.
 -- That action never resumes, even when it had not issued its first pose.
 local interrupt<const> = function(self,challenger)
+	self.slide_threat = 0
 	self.attacker = challenger
 	if self.footwork.active_frame_work or self.attack.active_frame_work or self.positioning.active_frame_work then self.state_machines:dispatch('interrupted') end
 	self.duel:transition_to('/victim')

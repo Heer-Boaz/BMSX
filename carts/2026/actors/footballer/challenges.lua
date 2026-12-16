@@ -25,6 +25,33 @@ local pivot<const> = function(player, before, heel)
 	end
 end
 
+-- AC66 / BB92: only a moving carrier needs the first tick of warning.
+-- At rest only the captain can lift the ball; there is no empty jump.
+local evade<const> = function(match,player,standing)
+	if player.facing&0x60~=0x40 then
+		if (standing or player.slide_threat==60) and (match.field_clock+match.tick)&3==0
+			and match.teams[player.side].evasion>match.teams[1-player.side].tackle then
+			return player.state_machines:dispatch('lift_over_slide')
+		end
+		if not standing and player.captain then return player.state_machines:dispatch('jump_slide') end
+	end
+	return false
+end
+
+-- BB92 is also the waiting turn before the first juggling touch.
+local stationary<const> = function(match,player)
+	if player.has_ball then
+		if player.slide_threat~=0 and player.captain and evade(match,player,true) then return true end
+		match.ball.radius,match.ball.inner=0xe0,0x58
+	elseif (player.mark_dist~0x80000000)<(0xc4000~0x80000000) and player.mark.has_ball then
+		player.target=geo.polar(player.mark.x-player.x,player.mark.y-player.y)
+		player:turn_toward(player.target)
+		player:set_ready_stance()
+	end
+	player.carry_steps,player.slide_threat=0,0
+	return false
+end
+
 local carry<const> = function(match,challenger,x,y,before)
 	challenger.x,challenger.y=x,y
 	local delta<const> = (before-challenger.target+16)&0xe0
@@ -47,8 +74,10 @@ local carry<const> = function(match,challenger,x,y,before)
 			challenger.overlay=(((aim-challenger.facing)&128)==0 and 0x191 or 0x1a9)+(challenger.side_gait&0x18)
 			return
 		end
+		-- A722 counts this step even when the reverse angle also
+		-- takes ACBC's normal step towards the running-shot threshold.
+		challenger.carry_steps=challenger.carry_steps+1
 		if ((aim-challenger.target+16)&0xe0)~=128 then
-			challenger.carry_steps=challenger.carry_steps+1
 			match.ball.radius,match.ball.inner=12,8
 			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and field_kit.shadow_forward or field_kit.shadow_backward
 			return
@@ -57,6 +86,10 @@ local carry<const> = function(match,challenger,x,y,before)
 	::normal::
 	challenger.carry_steps=challenger.carry_steps+1
 	match.ball.radius,match.ball.inner=0xe0,0x58
+	if challenger.slide_threat~=0 and not evade(match,challenger,false) then
+		challenger.slide_threat=challenger.slide_threat-1
+		challenger.stride=field_kit.evade
+	end
 end
 
 -- a494 / aa2c: the chaser continues his old step, then turns directly
@@ -81,6 +114,8 @@ end
 -- B352 issues the first slide sample and moves the feet immediately.
 local begin_slide<const> = function(self)
 	sound.play(cues.slide)
+	-- B376: warn the marked opponent before testing for actual contact.
+	if self.mark~=self.scene.members.match.ball then self.mark.slide_threat=60 end
 	self.z,self.facing=1,self.target
 	self.pursuing = false
 	self.state_machines:dispatch('leave_position')
@@ -148,4 +183,4 @@ local states<const> = function()
 	}
 end
 
-return { pivot = pivot, carry = carry, shadow = shadow, face_mark = face_mark, states = states }
+return { stationary = stationary, pivot = pivot, carry = carry, shadow = shadow, face_mark = face_mark, states = states }

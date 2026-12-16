@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| B376, AC66–ACBC, AAEE–AC64, BB92, DB9C, DC14 | Sliding waarschuwt de gemarkeerde speler. Uitwijkpas, sprong zonder of met bal, ook vanuit stilstand met bal. A722 → ACBC telt beide stappen voor het schot uit de loop. | VS–Frankrijk (World, MAME) ticks 2624–2699: 3 × 76/76 gelijk voor de zeven balwaarden. Gecontroleerde invoer, geen bewijs voor frequentie in vrij spel. |
+| 7B14–7B3E | Geen extra knockdown bij een snelle losse bal via deze route | BFINS schrijft de kant van de ontvanger vóór BFEXTU die met dezelfde speler vergelijkt. BEQ naar 7BBA; 7B40–7B8C niet via deze ingang. |
 | 9E8E, A1A2–A31A, A6A8, A820, A884, 7AD0 | Eerste balcontact met richting en A/B; hakbal met invoer op contact; korte sprongpass langs een verdediger met contactvertraging | Vijf fysieke routes VS–Frankrijk (World, MAME) ticks 2624–2699: 5 × 76/76 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Zie hieronder. |
 | A4CC–A604, D72A | Hooghouden met schot zonder richting; vorige knopstand hoort bij de poort, niet bij de speler | VS–Frankrijk (World, MAME) ticks 2624–2749: 126/126 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Inclusief afpakken en heroveren. Tweede route met terugloop, ticks 2624–2821: 198/198 gelijk voor dezelfde zeven waarden, inclusief derde aanraking. |
 | D516, D5DE, 17A30, 247A6, A1DE, A606 | Geen wissel naar een bezette hervatter; na vrijgave meteen het veld in; doorschieten uit de loop na 15 dribbelstappen | flank-shot VS–Frankrijk (World, MAME) ticks 2624–3617: 994/994 gelijk voor scroll X/Y, brandpunt, hoek, scheidsrechter X/Y en richting, bal X/Y en RNG. Geen vergelijking van alle spelers. |
@@ -31,6 +33,16 @@
 | 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Geen bewijs voor exacte achtervolgingstiming of uitwijzing. |
 | Top tien met naaminvoer, beide demowedstrijden en handmatig VTR-menu | Uitgesteld op verzoek | Geen implementatie in deze ronde |
+
+### Sliding ontwijken · World 2.2O
+
+VS–Frankrijk, links vanaf frame 2840. Na tick 2663 krijgt de Amerikaanse aanvoerder de waarschuwing van B376 (+62 = 60, +5C = 410068). In de carttests start een Franse tegenstander buiten contactbereik de sliding. Geen vergelijking van geluid of spriteposities.
+
+| Uitwijken VS / tackle Frankrijk | Invoer | Uitkomst |
+|---|---|---|
+| 10 / 11 (standaard) | Links | AAEE: speler springt, bal op de grond op tick 2675 |
+| 12 / 11 (+29 ingesteld op 12) | Links | AB9A: speler beweegt met bal, balhoogte 259 op tick 2675 |
+| 12 / 11 (+29 ingesteld op 12) | Links los vanaf frame 2898 | BB92 → AB9A: zelfde hoogte, speler blijft op zijn plaats |
 
 ### Eerste balcontact en pass · World 2.2O
 

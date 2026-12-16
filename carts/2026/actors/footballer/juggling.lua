@@ -1,3 +1,4 @@
+local challenge<const> = require('actors/footballer/challenges')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local kit<const> = require('content/footballer_poses')
@@ -48,9 +49,12 @@ local state<const> = {
 	end,
 	states = {
 		settle = {
+			entering_state = function(self) challenge.stationary(self.scene.members.match,self) end,
 			update = function(self)
 				if released(self, self.command & 63 == 47) then return '/ready' end
-				if self.scene.members.match.ball.z < 0x500000 then return '/juggling/lift' end
+				local match<const> = self.scene.members.match
+				if match.ball.z < 0x500000 then return '/juggling/lift' end
+				challenge.stationary(match,self)
 			end,
 		},
 		lift = {

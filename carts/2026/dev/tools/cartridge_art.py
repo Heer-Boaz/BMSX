@@ -60,9 +60,7 @@ def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
     # C2A0: the 24 poses between 355 and 36C receive moving balls at three heights.
-    bases = [(0xA1, 24), (0xB9, 80), (0x109, 80), (0x159, 56), (0x191, 200),
-             (0x259, 80), (0x2A9, 0x439-0x2A9), (0x4C1, 16), (0x4D1, 0x62B-0x4D1), (0x62B, 0x69B-0x62B)]
-    ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
+    ids = {g + offset for g in range(0xA1, 0x69B) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
     ref = [*range(0x11F9, 0x1290), *range(0x1298, 0x12B4)]
     ids.update(g + lod for g in ref for lod in (0, 0xBB))

@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local assistance<const> = require('actors/footballer/assistance')
 local field_kit<const> = require('content/footballer_poses')
 local challenge<const> = require('actors/footballer/challenges')
@@ -31,6 +32,35 @@ local land<const> = function(self)
 	sound.play(cues.body_lands)
 	self.draw_z,self.shadowless=0,false
 	return '/ready'
+end
+
+-- AAEE / AB9A: hold the original direction throughout the jump.
+local jump_slide<const> = function(self)
+	self.jump_stick = self.command & 15
+	sound.play(cues.super_tech)
+	if stands.boot_lock then self:emit('crowd_boot_lock') end
+end
+
+local jump_step<const> = function(self, frame)
+	self.x, self.y = self:step_for_input(self.jump_stick)
+	self.action = frame
+end
+
+local lift_step<const> = function(self, frame)
+	jump_step(self, frame)
+	if self.has_ball then
+		local ball<const> = self.scene.members.match.ball
+		ball.x = (self.x << 16) | (ball.x & 65535)
+		ball.y = (self.y << 16) | (ball.y & 65535)
+		ball.z = (self.draw_z << 16) | (ball.z & 65535)
+	end
+end
+
+local finish_evasion<const> = function(self)
+	self.slide_threat, self.action = 0, 0
+	local next_state<const> = land(self)
+	sound.play(cues.fine_play)
+	return next_state
 end
 
 local land_side_kick<const> = function(self)
@@ -132,7 +162,35 @@ local register<const> = function()
 		update = pose.advance,
 		timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
 	}
+	-- The ordinary jump remains vulnerable; only the lift is a committed flight.
+	challenges.jump_slide = {
+		entering_state = jump_slide,
+		update = pose.advance,
+		timelines = { contact = {
+			def = pose.definition(moves.jump_slide, jump_step, moves.throw_arc),
+			on_finished = finish_evasion,
+		} },
+	}
 	local flights<const> = {
+		lift_over_slide = {
+			entering_state = function(self)
+				jump_slide(self)
+				local ball<const> = self.scene.members.match.ball
+				ball.flags = ball.flags | ball_flags.stopped
+				ball.radius, ball.inner = 1, 0
+			end,
+			exiting_state = function(self)
+				if self.has_ball then
+					local ball<const> = self.scene.members.match.ball
+					ball.flags = ball.flags & ~ball_flags.stopped
+					ball.radius, ball.inner = 0xe0, 0x58
+				end
+			end,
+			timelines = { contact = {
+				def = pose.definition(moves.lift_over_slide, lift_step, moves.throw_arc),
+				on_finished = finish_evasion,
+			} },
+		},
 		header = {
 			tags = {'contest_header'},
 			entering_state = function(self) self.moving_jump,self.headed=false,false end,
@@ -175,6 +233,8 @@ local register<const> = function()
 				trip = '/challenge/trip',
 				captain_strike = '/challenge/captain_strike',
 				slide = '/challenge/slide',
+				jump_slide = '/challenge/jump_slide',
+				lift_over_slide = '/flight/lift_over_slide',
 				standing_strike = '/challenge/standing_strike',
 				lunge = function(self) return self.facing == 0 and '/grapple/reach_east' or '/grapple/reach_west' end,
 				side_kick = function(self)

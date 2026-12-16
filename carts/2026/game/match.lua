@@ -164,7 +164,10 @@ function fixture:onspawn()
 	end
 	for i=1,22 do
 		local footballer<const> = self.players[i]
-		if not footballer.is_goalkeeper then footballer.work_mark=self.players[(1-footballer.side)*11+1] end
+		if not footballer.is_goalkeeper then
+			footballer.mark=self.ball
+			footballer.work_mark=self.players[(1-footballer.side)*11+1]
+		end
 		footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(self,footballer.x,footballer.y,footballer.draw_z)
 	end
 	for port=0,1 do

@@ -45,7 +45,7 @@ function footballer_actor.register()
 		},
 		defaults = {
 			is_goalkeeper=false, visible=false, last_port=0, goals=0, fouls=0, face='idle',
-			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0, carry_steps=0,
+			stamina=240, z=0, draw_z=0, facing=0, target=0, boost=0, has_ball=false, held_ticks=0, carry_steps=0, slide_threat=0,
 			new_turn=true, last_receiver=-1, place=0, pose_stride=8, kick_graphic=0,
 			plain=0, gait=0, side_gait=0, idle=0, stride=0, overlay=0, graphic=field_kit.ready,
 			layer2=0, layer3=0, moving=false, action=0, approach=false,
@@ -118,8 +118,10 @@ end
 function footballer_actor:resume_action()
 	if self.duel.active_frame_work then
 		self.duel:update()
-		return self.duel.active_frame_work
-	elseif self.footwork.active_frame_work then
+		if self.duel.active_frame_work then return true end
+	end
+	-- A4E0 resumes the wait for the first juggling touch on landing.
+	if self.footwork.active_frame_work then
 		self.footwork:update()
 		return self.footwork.active_frame_work
 	end
@@ -152,9 +154,9 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		elseif moving then
 			challenge.carry(match,footballer,x,y,previous_facing)
 		else
-			relations.scan(match,footballer,x,y)
-			footballer.x,footballer.y,footballer.carry_steps=x,y,0
-			ball.radius,ball.inner=0xe0,0x58
+			relations.scan(match,footballer,x,y) -- A484 advances the scan again after A1B0.
+			footballer.x,footballer.y=x,y
+			return challenge.stationary(match,footballer)
 		end
 	else
 		relations.scan(match,footballer,x,y)
@@ -168,10 +170,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		elseif moving then challenge.shadow(footballer,x,y)
 		else
 			footballer.x,footballer.y=x,y
-			if (footballer.mark_dist~0x80000000)<(0xc4000~0x80000000) and footballer.mark.has_ball then
-				footballer.target=geometry.polar(footballer.mark.x-x,footballer.mark.y-y)
-				footballer:turn_toward(footballer.target);footballer:set_ready_stance()
-			end
+			return challenge.stationary(match,footballer)
 		end
 	end
 	return false

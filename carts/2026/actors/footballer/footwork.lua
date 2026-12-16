@@ -50,7 +50,7 @@ local receive<const> = function(self)
 	if not self.has_ball then return '/ready' end
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	ball.speed,self.held_ticks,self.carry_steps=0,0,0
+	ball.speed,self.held_ticks,self.carry_steps,self.slide_threat=0,0,0,0
 	if self.z~=0 then return '/ready' end
 	ball.x,ball.y=(self.x<<16)|(ball.x&65535),(self.y<<16)|(ball.y&65535)
 	if not self.control and match.teams[self.side].count>0 then controls.receive(match,self) end
