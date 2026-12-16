@@ -227,7 +227,7 @@ local card_invasion<const> = function(red)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={flank_penalty=380000000,flank_comeback=1900000000,yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty_miss=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,flank_comeback=1900000000,yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty_miss=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
 	-- Play through the wing foul and the 1–0, then leave P1's stick
 	-- neutral. After France's second goal the marker passes through
 	-- two returning defenders before reaching the kickoff taker.
@@ -563,6 +563,29 @@ return {kind='unit',phase_cycles={flank_penalty=380000000,flank_comeback=1900000
 			end
 		end
 		assert(m.tracking.focal==344 and m.ball.x~=0,'play did not resume')
+		m.scene:dispose()
+	end,
+	-- Same foul, same power, straight down the middle. Task 28 whistles
+	-- during the wait for distribution, not when the keeper releases.
+	flank_save=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		local whistled=false
+		for tick=0x94e,3754 do
+			if tick==3027 then m.set_piece.x,m.set_piece.y=-0x1500,0xe00 end
+			m:advance(tick<3200 and flank_keys(tick) or (tick==3301 and 16 or 0))
+			if tick==3589 then
+				assert(m.score.goals[0]==0 and m.owner.is_goalkeeper and m.owner.has_ball)
+				m.referee:on({event='blow_whistle',handler=function()
+					assert(not whistled,'second restart whistle')
+					whistled=true
+				end})
+			elseif tick>3589 then
+				assert(whistled==(tick>=3681),'wrong whistle timing')
+				if tick<3754 then assert(m.ball.speed==0,'early distribution') end
+			end
+		end
+		assert(m.ball.speed==30 and m.ball.vx>0 and m.ball.vy<0,'expected a diagonal punt')
 		m.scene:dispose()
 	end,
 	red_penalty_miss=function() box(1,false,false,true) end,

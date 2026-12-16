@@ -32,6 +32,11 @@ local hold_pose<const> = function(id)
 	end
 end
 
+local line_up<const> = function(self)
+	self.x,self.y,self.facing=0,0x1000<<16,192
+	self.appearance,self.busy='standing',true
+end
+
 local whistle<const> = function(self)
 	self.timelines:advance('whistle')
 end
@@ -68,7 +73,7 @@ local register<const> = function()
 		initial='lineup',
 		-- 17F90 wakes the official even if an invasion took him away from the card.
 		on={
-			line_up='/lineup',pursue_invader='/pursuit',invader_surprise='/startled',
+			line_up='/lineup',keeper_restart='/keeper_restart',pursue_invader='/pursuit',invader_surprise='/startled',
 			ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',
 			protest_started='/called_to_protest',
 			foul_seen='/await_decision',free_kick_ready='/called_to_kick',restart_ready='/return_to_play',
@@ -78,11 +83,15 @@ local register<const> = function()
 			called_to_centre={update=function() return '/run_to_centre' end},
 			run_to_centre=movement.run_to_centre,
 			lineup={
-				entering_state=function(self)
-					self.x,self.y,self.facing=0,0x1000<<16,192
-					self.appearance,self.busy='standing',true
-				end,
+				entering_state=line_up,
 				on={opening_signal='/kickoff'},
+			},
+			-- 191F2 / 20BC8: task 28 starts two turns after the field cut.
+			-- The keeper is already free to distribute during the signal.
+			keeper_restart={
+				entering_state=line_up,
+				timelines={whistle={def=poses.service_wait,on_finished='/kickoff'}},
+				update=whistle,
 			},
 			kickoff={
 				entering_state=function(self) self.appearance='whistle' end,

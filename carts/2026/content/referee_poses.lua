@@ -70,6 +70,7 @@ return {
 	}),
 	stagger=motion(152,stagger,{{frame=132,event='plant_foot',direction='forward'}}),
 	surprise=surprise,
+	service_wait={phase='physical',clock_source=clock.manual,frames=timeline.range(80)},
 	whistle=motion(31,{
 		{frame=0,value=0x1298},{frame=7,value=0x12a0},
 	},{{frame=11,event='blow_whistle',direction='forward'}}),

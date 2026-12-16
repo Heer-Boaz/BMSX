@@ -143,9 +143,7 @@ end
 
 function goalkeeper_actor:receive_restart(match)
 	local ball<const> = match.ball
-	local x<const> = self.side==0 and 0x1800 or -0x1800
-	ball.x,ball.y,ball.z=x<<16,0xe00<<16,0xc0<<16
-	self:place_for_restart(x,0xe00)
+	self:place_for_restart(ball.x//65536,ball.y//65536)
 	ball.parked=true
 	possession.claim(match,self)
 	self.state_machines:dispatch('restart_in_hand')

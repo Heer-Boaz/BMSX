@@ -42,4 +42,15 @@ local advance<const> = function(match)
 		end
 	end
 end
-return {register=register,advance=advance}
+-- 192CC / 221E0 / 2326E: task 25 restarts the sideline after
+-- a regulation penalty. Only a visible seat begins its next action.
+local reset<const> = function(match)
+	for i=1,6 do
+		local member<const> = match.bench[i]
+		member.visible=false
+		member.reaction=nil
+		member.director:transition_to('/ready')
+	end
+end
+
+return {reset=reset,register=register,advance=advance}

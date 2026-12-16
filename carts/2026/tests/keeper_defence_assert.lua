@@ -86,7 +86,7 @@ local penalty_return<const> = function(fraction,expected_y)
 	local match<const>,keeper<const>,_,ball<const> = setup(1)
 	keeper.fy=(keeper.y<<16)|fraction
 	ball.flags,ball.speed=0,0
-	keeper:receive_restart(match)
+	require('game/set_piece_actor').restart_in_hand(match,keeper.side)
 	assert(keeper.has_ball and keeper.x==-0x1800 and keeper.y==expected_y,
 		'keeper should step into the catch before turning to distribute')
 	match.scene:dispose()

@@ -56,11 +56,23 @@ end
 -- also puts the ball back in play from the keeper's hands after a goal.
 local restart_in_hand<const> = function(match,side)
 	local goalkeeper<const> = match.teams[side].goalkeeper
+	local ball<const> = match.ball
+	ball.x,ball.y,ball.z=(side==0 and 0x1800 or -0x1800)<<16,0xe00<<16,0xc0<<16
+	match.set_piece=nil
+	if match:has_tag('penalty_scene') then
+		-- 191E2: the old field tasks wake before the keeper claims the
+		-- loose ball and DC74 reloads the starting positions.
+		local tick<const> = (match.field_clock+match.tick)&65535
+		for i=1,22 do
+			local player<const> = match.players[i]
+			if not player.is_goalkeeper and not player.sent_off then player:update(match,tick) end
+		end
+	end
 	goalkeeper:receive_restart(match)
 	claim(match,goalkeeper)
 	-- Normal tracking follows the holder, then the released ball.
 	match.tracking.lock=nil
-	match.stop_x,match.stop_y=match.ball.x//65536,match.ball.y//65536;match.set_piece=nil
+	match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
 	recall(match)
 end
 return {strike=strike,pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}

@@ -4,6 +4,7 @@ local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
 local free<const> = require('game/free_kick')
 local camera<const> = require('video/camera')
+local touchline<const> = require('game/touchline')
 local relations<const> = require('game/relations')
 local formation_home<const> = require('game/formation').home
 local pk<const> = require('game/penalties')
@@ -38,7 +39,8 @@ local penalty<const> = function(match)
 	-- 192A8 / 193AA: restart the field pan, not the lens.
 	tracking.subject,tracking.delay=nil,0
 	camera.cut(match,0,224)
-	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false;match.referee.busy=false
+	touchline.reset(match)
+	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false
@@ -67,6 +69,7 @@ local penalty<const> = function(match)
 	else
 		-- 192A8 / DC74: reload the last kickoff formation. Unlike a
 		-- scored kick the players immediately run to their service marks.
+		match.referee.state_machines:dispatch('keeper_restart')
 		set.restart_in_hand(match, 1-restart.side)
 		for i=1,22 do
 			local player<const> = match.players[i]
