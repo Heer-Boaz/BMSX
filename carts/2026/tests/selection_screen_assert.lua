@@ -20,6 +20,8 @@ return {kind='integration',tests={
 		t:press('ArrowRight',4);t:wait_ticks(10);t:press('ArrowRight',4);t:wait_ticks(10)
 		t:down('KeyX');t:down('KeyG');t:wait_ticks(4);t:up('KeyX');t:up('KeyG')
 		assert(aem.current('sfx', assets.audio_cue_2a), 'country confirmation')
+		t:wait_ticks(20)
+		t:capture('World confirmed flag colors')
 		t:wait_until('paid teams on pitch',function() return tournament.current:has_tag('live_play') end,550)
 		assert(not aem.current('music', assets.audio_selection))
 		assert(tournament.current.cup.pads[0].member==2 and tournament.current.cup.pads[1].member==7)

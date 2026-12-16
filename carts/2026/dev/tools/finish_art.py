@@ -58,7 +58,7 @@ def continue_cluts(rom):
     levels = rom[0x336e:0x338e]
     pens = [packed_color(rom, 0x333d6+2*i, levels) for i in range(1, 9)]
     for phase in range(7):
-        yield 0x180+phase, [0]+pens[phase:7]+pens[:phase]+pens[7:]
+        yield 0x190+phase, [0]+pens[phase:7]+pens[:phase]+pens[7:]
 
 
 def export_finish(art):

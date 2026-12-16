@@ -83,7 +83,7 @@ local on_pitch<const> = function(batch,f)
 	end
 	images.panel(batch,choices[f.choice],116,164+24*f.choice,96,16,0)
 	if f.other_scale>0 then label(batch,1-f.choice,f.other_scale,196-24*f.choice) end
-	images.panel(batch,rom.image_continue_border_addr,112,160+24*f.choice,104,24,0,nil,banks[0x180+f.border_phase])
+	images.panel(batch,rom.image_continue_border_addr,112,160+24*f.choice,104,24,0,nil,banks[0x190+f.border_phase])
 end
 
 local stadium<const> = function(batch,s)
