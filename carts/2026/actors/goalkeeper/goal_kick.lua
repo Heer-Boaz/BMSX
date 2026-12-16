@@ -52,12 +52,8 @@ end
 
 local aim<const> = function(self)
 	self.movement=state.movement.ready
-	if self.scene.members.match:has_tag('await_restart_call') then return end
+	if not rules.delivery_due(self) then return end
 	if self.human_kick then self.kick_command=self.command end
-	if self.kick_command&48==48 then
-		self.input_ticks_left=self.input_ticks_left-1
-		if self.input_ticks_left>=0 then return end
-	end
 	self.aim_row=(self.kick_command&3)-1
 	return self.aim_row==2 and '/goal_kick/run_up' or '/goal_kick/angle'
 end
@@ -103,7 +99,7 @@ local states<const> = function()
 		assigned={update=begin},
 		approach={entering_state=approach,update=approach},
 		face={entering_state=face,update=face},
-		aim={entering_state=place,update=aim},
+		aim={tags={'await_delivery'},entering_state=place,update=aim},
 		angle={entering_state=angle,update=angle},
 		run_up={
 			entering_state=run_up,update=animation.advance,

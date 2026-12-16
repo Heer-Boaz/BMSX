@@ -129,6 +129,8 @@ end
 local poll<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.timeout=self.timeout-1
+	-- 12648: the keeper's own clock runs past zero while choosing.
+	if match.order_time>0 then return end
 	local command<const> = self.control and self.last_command or 63
 	if self.timeout<0 then return choose_delivery(match,self,not self.control and ((match.tick+match.field_clock)&1)~=0) end
 	if command&16==0 then return choose_delivery(match,self,false) end
@@ -297,13 +299,15 @@ local states<const> = function()
 				on_finished = prepare_delivery,
 			} },
 		},
-		wait_for_input={entering_state=wait_for_input,update=wait_for_input},
+		wait_for_input={tags={'await_delivery'},entering_state=wait_for_input,update=wait_for_input},
 		bounce_start={
+			tags={'await_delivery'},
 			entering_state=poll,update=bounce_turn,
 			timelines=animation.strip(strips.bounce_start,bounce_pose,'/service/bouncing'),
 		},
-		bouncing={entering_state=drop_bounce,update=catch_bounce},
+		bouncing={tags={'await_delivery'},entering_state=drop_bounce,update=catch_bounce},
 		bounce_repeat={
+			tags={'await_delivery'},
 			entering_state=poll,update=bounce_turn,
 			timelines=animation.strip(strips.bounce_repeat,bounce_pose,'/service/bouncing'),
 		},

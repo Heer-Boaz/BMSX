@@ -147,7 +147,8 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
 | 2F312–2F324 | +1A = 2, open spel | game/formation selecteert tweede X-tabel 2F35A; 11/12 waarden verschillen | D48A → D4AC schrijft 2 na selectie; orders.overrun controleert de gewijzigde veldpositie |
 | A8D6–A900 | +1A = 5 | Afzonderlijke passvariant ontbreekt | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
-| 18032–18040 | 2914 ≠ 0 | Bord houdt de hervatting vast; precieze interactie met de afzonderlijke wachtteller nog niet vergeleken | 2D9BE start op 21; 2D648–2D65A telt af |
+| 18032–18084, 2D93A–2D968 | Vrije trap, 2914 ≠ 0 | Na de aankondiging kan C het bord openen. Richttijd loopt door tot nul, schieten kan pas na sluiten. | MAME World flank-shot met actiemenu ingeschakeld op 3300: openen 3322; sluiten 3352 → trap 3484, sluiten 3502 → trap 3502. Cart: discipline early_choice en late_choice. |
+| 178EE, 17BB0, 1310E, 12648 | Inworp, hoekschop, doeltrap en keeper in balbezit | Het bord houdt de uitvoering tegen, niet het veld. Bij de keeper met bal kan de teller onder nul komen. | Afgeleid uit de instructies. setpiece en service controleren de hervattingen zonder bord; geen timingvergelijking met bord op deze routes. |
 
 ## Veldtaken | 24016
 

@@ -57,13 +57,13 @@ local advance<const> = function(match,pad,keys,live)
 end
 
 -- 2d8f2: the board is offered during breaks, not during open play.
--- Both stations share one countdown. A menu holds the restart.
+-- Both stations share one countdown. The taker owns the restart clock.
 local poll<const> = function(match,keys,pressed,changed)
 	local enabled<const> = match.cup.special_menu
 	local selecting=false
 	if enabled then
-		match.order_window=match.tick>=0 and not match.shootout and not match:has_tag('pitch_invasion') and
-			(match:has_tag('keeper_service') or match:has_tag('boundary_restart'))
+		match.order_window=match.owner and match.owner:has_tag('await_delivery')
+			and not match:has_tag('await_restart_call')
 		if match.order_time>0 then match.order_time=match.order_time-1 end
 	end
 	for port=0,1 do

@@ -129,11 +129,8 @@ local place<const> = function(taker)
 end
 
 local aim<const> = function(self)
-	if not self.scene.members.match:has_tag('await_restart_call') then
-		self.input_ticks_left=self.input_ticks_left-1
-		if self.input_ticks_left<0 or self.human_kick and self.command&48~=48 then
-			return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'
-		end
+	if rules.delivery_due(self) then
+		return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'
 	end
 	steer(self)
 end
@@ -244,7 +241,7 @@ local register<const> = function()
 			wall_assigned={entering_state=assigned,update=free_kick.join_wall},
 			approach={entering_state=approach_mark,update=approach_mark},
 			face={entering_state=face,update=face},
-			aim={entering_state=place,update=aim},
+			aim={tags={'await_delivery'},entering_state=place,update=aim},
 			throw={entering_state=deliver_throw,update=throwing},
 			corner={entering_state=corner},
 			wall=free_kick.wall,

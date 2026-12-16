@@ -333,8 +333,9 @@ function fixture.advance(match,keys)
 		local selecting<const> = orders.poll(match,keys,pressed,changed)
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
-		-- 2DEEE: the restart waits, but the cabinet clock and late joins continue.
-		if selecting then
+		-- 2DEEE holds the introduction only. During play the field keeps
+		-- running and the taker waits for both stations to finish.
+		if selecting and match:has_tag('await_kickoff') then
 			match.field_clock=(match.field_clock+1)&65535
 			return true
 		end

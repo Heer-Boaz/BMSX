@@ -113,7 +113,34 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+local flank_keys<const> = function(tick)
+	if tick>=2606 and tick<2646 then return 10 end
+	if tick>=2710 and tick<2734 or tick==3585 then return 9 end
+	if tick>=2646 and tick<3585 then return 8 end
+	if tick>=3586 and tick<3590 then return 25 end
+	return 0
+end
+
+-- World: enable orders after the foul so the opening remains identical.
+local free_kick_menu<const> = function(close)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.rng=0x908e
+	local release<const> = math.max(3484,close)
+	for tick=0x94e,release do
+		local keys=flank_keys(tick)
+		if tick==3300 then m.cup.special_menu=true end
+		if tick==3322 or tick==close then keys=keys|(1<<16) end
+		match.advance(m,keys)
+		if tick>=3322 and tick<close then
+			assert(m.stations[0]:has_tag('choosing_order'),'board available while aiming the free kick')
+		end
+		if tick>=3322 and tick<release then assert(m.set_piece and m.ball.speed==0,'premature free kick') end
+	end
+	assert(not m.set_piece and m.ball.speed==44 and m.ball.heading==128,'free kick due on '..release)
+	m.scene:dispose()
+end
+
+return {kind='unit',phase_cycles={early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
@@ -203,17 +230,14 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 	end,
 	-- World flank-shot: play from the first paid field turn, without
 	-- staging the foul, selecting the taker or moving the keeper.
+	early_choice=function() free_kick_menu(3352) end,
+	late_choice=function() free_kick_menu(3502) end,
 	flank_free_kick=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
 		local defence_x,booking_pan,shot_x,shot_y
 		for tick=0x94e,3617 do
-			local keys=0
-			if tick>=2606 and tick<2646 then keys=10
-			elseif tick>=2710 and tick<2734 or tick==3585 then keys=9
-			elseif tick>=2646 and tick<3585 then keys=8
-			elseif tick>=3586 and tick<3590 then keys=25 end
-			match.advance(m,keys)
+			match.advance(m,flank_keys(tick))
 			if tick==2792 then assert(m.players[1].facing==224,'fouled player did not turn towards the ball')
 			elseif tick==2812 then defence_x=m.players[13].x
 			elseif tick==2814 then
