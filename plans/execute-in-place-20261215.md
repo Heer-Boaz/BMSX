@@ -43,18 +43,29 @@ Prototype, identical in ROM and RAM, one 8-aligned block:
 | 16 | `gclist` | same |
 | 20 | `k` (guest address of the constants) | same |
 | 24 | `uv` (guest address of the upvalue list) | same |
-| 28 | `sizek` | `sizekgc`, `sizekn` |
-| 32 | `sizept` | same |
-| 36 | `sizeuv` u8, `flags` u8, 2 pad | same, `trace` unused |
-| 40 | `bc[0..sizebc)` | `proto_bc` |
-| then | constants, 8 bytes each | kgc, knum |
+| 28 | `sizekgc` | same |
+| 32 | `sizekn` | same |
+| 36 | `sizept` | same |
+| 40 | `sizeuv` u8, `flags` u8, 2 pad | same, `trace` unused |
+| 44, pad to 48 | | |
+| 48 | `bc[0..sizebc)` | `proto_bc` |
+| then | `kgc`: 4-byte object addresses, at negative indices from `k` | same |
+| then | `knum`: 8-byte numbers, from `k` upwards | same |
 | then | upvalue list, u16 each: `slot|0x8000` (`|0x4000` immutable) or parent index | same |
 
 - `bc[0]` is `FUNCF` or `FUNCV` with A = framesize. `RET0` and `RET1`
   are emitted by the compilers. All four are ordinary ISA opcodes.
-- A function value holds `pc`; `funcproto = pc - 40`. ROM function
+- A function value holds `pc`; `funcproto = pc - 48`. ROM function
   values need no directory. The image has no function table, no shared
   constant table and no upvalue table: every prototype carries its own.
+- Constants are split as in LuaJIT. The opcode gives the type of a
+  `kgc` entry (`KSTR`, `FNEW`, `TDUP`, string-key table access); numbers
+  come from `knum` (`KNUM`, the VN/NV arithmetic forms). The tagged
+  `LOADK` pool and its opcodes are removed; the opcode set is compared
+  with `lj_bc.h` one by one.
+- TypeScript holds guest memory as one `ArrayBuffer` over the whole
+  guest range with one `Uint32Array` view; PC is `address >>> 2`.
+  Measured in Node: 784 MiB buffer, RSS 43 MB. Browsers not measured.
 - `ValueTag.Proto` is the GC kind of a RAM prototype and the tag of a
   child prototype constant. The collector marks a prototype from a
   closure and its constants from the prototype.
@@ -66,12 +77,6 @@ the `REGISTER_BLOCK_WORDS` deadline rule.
 
 ## Deviations from LuaJIT
 
-- TypeScript cannot reserve address space without allocating it. There
-  PC is a word index inside a region; guest formats and control flow are
-  the same as C++.
-- Constants are one array of tagged 8-byte values, not split `kgc` and
-  `knum`. This follows BMSX's value representation. Open; outside this
-  change.
 - Execution domain bits in the closure flags select globals and table
   templates per image. LuaJIT has one image.
 - Open-argument calls use `CALL` with B = 0, not `CALLM`. Open; outside
