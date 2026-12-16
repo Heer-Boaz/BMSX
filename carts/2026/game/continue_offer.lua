@@ -2,8 +2,9 @@ local referee<const> = require('content/continue_referee')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local stands<const> = require('game/stands')
-local flags<const> = require('game/score').flags
-local start<const>, confirm<const>, up_or_down<const> = 0x80, 0xb0, 0x03
+local scoreboard<const> = require('game/score')
+local actions<const> = require('game/switches').actions
+local start<const>, up_or_down<const> = 0x80, 0x03
 -- The watch counts ten-thousandths. A button edge spends a whole second.
 local initial_watch<const>, watch_step<const>, second<const> = 200066, 167, 10000
 
@@ -11,7 +12,7 @@ local initial_watch<const>, watch_step<const>, second<const> = 200066, 167, 1000
 -- animation. Only paying players can operate the drawn-match menu.
 local read_ports<const> = function(match, paid_only)
 	local offer<const> = match.result
-	local keys = 0
+	local confirm, move = false, false
 	for port = 0, 1 do
 		local pad<const> = match.cup.pads[port]
 		if pad.side >= 0 then
@@ -20,12 +21,15 @@ local read_ports<const> = function(match, paid_only)
 			if edge & start ~= 0 and offer.paid & seat == 0 and match.credits ~= 0 then
 				match.credits = match.credits - 1
 				offer.paid = offer.paid | seat
-				match.score.fraction = 255
+				match.score.fraction = scoreboard.paid_entry
 			end
-			if not paid_only or offer.paid & seat ~= 0 then keys = keys | edge end
+			if not paid_only or offer.paid & seat ~= 0 then
+				confirm = confirm or edge & start ~= 0 or offer.pressed & actions[port] ~= 0
+				move = move or edge & up_or_down ~= 0
+			end
 		end
 	end
-	return keys
+	return confirm, move
 end
 
 local resume<const> = function(match)
@@ -54,7 +58,7 @@ end
 
 local advance_referee<const> = function(match)
 	match.result.age = match.result.age + 1
-	flags(match.score)
+	scoreboard.flags(match.score)
 	match.timelines:advance('offer_referee')
 end
 
@@ -109,9 +113,9 @@ local register_states<const> = function(states)
 							if self.credits ~= 0 then offer.sign = false end
 							-- e716: payment still consumes the current watch tick.
 							local paid<const> = offer.paid
-							local keys<const> = read_ports(self, false)
+							local confirm<const> = read_ports(self, false)
 							if paid == 0 then
-								offer.watch = offer.watch - (keys & confirm ~= 0 and second or watch_step)
+								offer.watch = offer.watch - (confirm and second or watch_step)
 								if offer.watch >= 0 then return end
 								offer.watch = 0
 								if offer.paid == 0 then return '/refused' end
@@ -137,11 +141,11 @@ local register_states<const> = function(states)
 						end,
 						timelines = { offer_menu = { def = referee.choose } },
 						update = function(self)
-							local keys<const> = read_ports(self, true)
-							if keys & confirm ~= 0 or self.timelines:advance('offer_menu').ended then
+							local confirm<const>, move<const> = read_ports(self, true)
+							if confirm or self.timelines:advance('offer_menu').ended then
 								return '/offer/waiting/confirm'
 							end
-							if keys & up_or_down ~= 0 then self.result.choice = 1 - self.result.choice end
+							if move then self.result.choice = 1 - self.result.choice end
 						end,
 					},
 					confirm = {

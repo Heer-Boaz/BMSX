@@ -13,7 +13,7 @@ local play<const> = function(m,attack)
 	-- The cup and restart scenarios aim past the keeper; the keeper
 	-- distribution scenario deliberately finishes down the middle.
 	if attack and a.has_ball and m:has_tag('live_play') then
-		if a.x< -attack.shoot_from then return 24 end
+		if a.x< -attack.shoot_from then return attack.finish end
 		if a.x< -attack.cut_in then
 			if a.y>attack.target_y+50 then return 10 elseif a.y<attack.target_y-50 then return 9 end
 		end
@@ -35,4 +35,4 @@ local play<const> = function(m,attack)
 	return keys
 end
 
-return {play=play,early_shot={cut_in=0,shoot_from=0x600,target_y=3000}}
+return {play=play}

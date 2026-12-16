@@ -21,7 +21,9 @@ local setup<const> = function(match,shootout)
 	end
 	local ball<const> = match.ball
 	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
-	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy,ball.spin=0,0,0,-1,0,0,0
+	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy=0,0,0,-1,0,0
+	-- 18E4C leaves the rotation word intact. Both sides start 18F3C at 1.
+	shootout.spin=1
 	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1))
 	shootout.target,shootout.flight_age=-1,-1
 	shootout.resolved=0;shootout.net=resting_net
@@ -85,6 +87,10 @@ local aim<const> = function(match)
 	if not kick.locked then
 		shooter.meter(match,kick)
 		match.timelines:advance('penalty_scene')
+	elseif kick.timer==0 then
+		-- 18578–18596: only the first locked turn, never during the run-up.
+		kick.timer=-1
+		if kick.power==rules.full_power then match:emit('penalty_full_power') end
 	end
 	-- The taker finishes the current sway before the run-up.
 	if match.timelines:advance('penalty_motion').wrapped and kick.locked then
@@ -317,6 +323,9 @@ local advance<const> = function(match)
 		clips.project_net(match.tracking,kick)
 	end
 	kick.director:update()
+	-- 18E98 precedes 18F3C. The penalty ball keeps spinning even while
+	-- the net holds its position, until 18EE4 sends it back at quarter speed.
+	if kick.flight_age>=0 then kick.spin=(kick.spin+match.ball.speed)&65535 end
 	return kick.finished
 end
 

@@ -1,3 +1,4 @@
+local paid_entry<const> = require('game/score').paid_entry
 local menu<const> = require('rules/special_menu')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
@@ -9,7 +10,8 @@ local sound<const> = require('game/sound')
 local station<const> = {}
 setmetatable(station, { __index = world_object })
 
-local start<const>, confirm<const>, directions<const> = 128, 48, 15
+local actions<const> = require('game/switches').actions
+local start<const>, directions<const> = 128, 15
 local up_or_left<const>, down_or_right<const> = 5, 10
 local selection_cue<const> = 0x2a
 
@@ -17,9 +19,7 @@ local selection_cue<const> = 0x2a
 local begin_selection<const> = function(self)
 	local match<const> = self.scene.members.match
 	match.credits = match.credits - 1
-	local score<const> = match.score
-	local seconds<const> = score.seconds + 90
-	score.minutes, score.seconds, score.fraction = score.minutes + seconds // 60, seconds % 60, 54
+	match.score.fraction = paid_entry
 	self.pad.member = 0
 	match.roster_revision = match.roster_revision + 1
 	self.remaining = 481
@@ -29,11 +29,11 @@ end
 local choose_member<const> = function(self)
 	if self.remaining == 0 then return '/team' end
 	local pad<const> = self.pad
-	if self.pressed & up_or_left ~= 0 then
+	if (self.pressed >> self.pad.shift) & up_or_left ~= 0 then
 		pad.member = (pad.member + 1) & 7
-	elseif self.pressed & down_or_right ~= 0 then
+	elseif (self.pressed >> self.pad.shift) & down_or_right ~= 0 then
 		pad.member = (pad.member - 1) & 7
-	elseif self.pressed & confirm ~= 0 then
+	elseif self.pressed & actions[self.port] ~= 0 then
 		return '/team'
 	else
 		return
@@ -60,6 +60,13 @@ local select_order<const> = function(self)
 	end
 end
 
+-- 1E866: adding $5555 at entry first carries three turns later, then
+-- every third turn throughout the choice and its confirmation.
+local advance_cursor<const> = function(self)
+	self.cursor_age = self.cursor_age + 1
+	if self.cursor_age % 3 == 0 then self.cursor = (self.cursor_age // 3) & 1 end
+end
+
 local picker<const> = {
 	initial = 'idle',
 	states = {
@@ -69,7 +76,8 @@ local picker<const> = {
 			entering_state=function(self)
 				self.choice=menu.exit
 				-- 2D9BE / 2D64E: 21:00, then 20:59 on the first decrement.
-				self.scene.members.match.order_time=1201
+				local match<const> = self.scene.members.match
+				match.order_time,match.prompt_ticks=1201,60
 			end,
 			update=select_order,
 		},
@@ -77,24 +85,29 @@ local picker<const> = {
 		team = {
 			entering_state = function(self)
 				self.choice, self.remaining = self.port, 480
+				self.cursor_age, self.cursor = 0, nil
 				sound.play(selection_cue)
 			end,
 			update = function(self)
 				if self.remaining == 0 then return '/attach' end
-				if self.pressed & directions ~= 0 then
+				if (self.pressed >> self.pad.shift) & directions ~= 0 then
 					self.choice = 1 - self.choice
-				elseif self.pressed & confirm ~= 0 then
+					self.cursor = nil -- 1E648 clears the old frame, not the clock.
+				elseif self.pressed & actions[self.port] ~= 0 then
 					return '/confirming'
 				end
+				advance_cursor(self)
 			end,
 		},
 		confirming = {
 			entering_state = function(self)
 				self.remaining = 30
+				advance_cursor(self)
 				sound.play(selection_cue)
 			end,
 			update = function(self)
 				if self.remaining == 0 then return '/attach' end
+				advance_cursor(self)
 			end,
 		},
 		attach = { entering_state = function(self)
@@ -122,20 +135,25 @@ function station:bind()
 	self.director = self.state_machines:get_machine('join_station')
 end
 
-function station:advance(pressed)
+function station:advance(pressed, had_credit)
 	if self.director.active_frame_work then
 		self.pressed = pressed
 		self.remaining = self.remaining - 1
 		self.director:update()
-	elseif pressed & start ~= 0 then
+	elseif had_credit and (pressed >> self.pad.shift) & start ~= 0 then
 		local match<const> = self.scene.members.match
-		if not match.shootout and match.credits > 0 then self.state_machines:dispatch('join') end
+		-- D694 starts the vacant station at field turn zero. 1E38E waits
+		-- one turn for credit, then 1E46A samples Start. The first
+		-- credit changes the prompt but cannot pay until the next turn.
+		if match.tick >= 2 and not match.shootout and match.credits > 0 then
+			self.state_machines:dispatch('join')
+		end
 	end
 end
 
 -- 2d4c4: a paid participant can exchange an additional credit
 -- for three units the first time, four thereafter.
-function station:order(pressed,changed)
+function station:order(window,pressed,changed)
 	local match<const>,pad<const> = self.scene.members.match,self.pad
 	if pressed&start~=0 and match.credits>0 and pad.points<65535 then
 		match.credits=match.credits-1
@@ -146,8 +164,14 @@ function station:order(pressed,changed)
 	if self:has_tag('choosing_order') then
 		-- 2DCA8 samples held U/D/C on either edge, including releases.
 		if changed or match.order_time==0 then self.director:update() end
-	elseif match.order_window and not pad.order and pad.points>0 and pad.special_pressed then
-		self.state_machines:dispatch('order')
+	elseif window and not pad.order and pad.points>0 then
+		if pad.special_pressed then
+			self.state_machines:dispatch('order')
+		elseif match.order_time==0 then
+			-- 2DB70: each eligible seat advances the shared invitation blink.
+			match.prompt_ticks=match.prompt_ticks<=1 and 60 or match.prompt_ticks-1
+			match.order_prompt=match.prompt_ticks>20
+		end
 	end
 end
 

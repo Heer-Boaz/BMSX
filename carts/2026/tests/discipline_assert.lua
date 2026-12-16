@@ -40,7 +40,8 @@ local box<const> = function(side,score_goal,expired,red)
 			-- The booking advances the CPU's shot choice. For a conceded
 			-- penalty send the human keeper away from the flight of the ball.
 			if side==0 then keys=keys|16
-			else keys=m.ball.vx>0 and 8 or 4 end
+			elseif score_goal then keys=m.ball.vx>0 and 8 or 4
+			else keys=m.ball.vx>0 and 4 or 8 end
 			if p.resolved~=0 then verdict=p.resolved end
 		end
 		match.advance(m,keys)
@@ -76,17 +77,36 @@ local box<const> = function(side,score_goal,expired,red)
 				assert(dx*x+dy*y>0,'field player not facing centre: '..i)
 			end
 		end
+	elseif expired then
+		for turn=1,42 do match.advance(m,0) end
+		assert(not m.result,'final whistle before the keeper turns')
+	elseif side==1 then
+		-- B during the reveal: the keeper can already throw by hand.
+		for turn=1,55 do match.advance(m,turn==32 and 32 or 0) end
+		assert(m.ball.speed>0 and m.ball.vx<0,'early throw ignored during field return')
 	else
-		assert(m.stations[1].director.current_id=='idle')
+		local captain<const> = m.players[1]
+		assert(m.scroll_x==0 and captain.x==captain.home_x,'field restored at midfield')
 		match.advance(m,0x8000)
-		assert(m.credits==0 and m.stations[1].director.current_id=='member')
-		for turn=1,60 do match.advance(m,0) end
-		assert(m.whiteout==0 and m:has_tag('keeper_service') and m.owner.has_ball)
+		assert(m.credits==0)
+		for turn=2,42 do match.advance(m,0) end
+		assert(m.scroll_x < -300 and captain.x < -1000,'camera and team follow the keeper during the reveal')
+		for turn=43,60 do match.advance(m,0) end
+		assert(m.whiteout==0 and m.owner.has_ball)
+		local service_x<const> = m.scroll_x
+		for turn=1,300 do
+			match.advance(m,0)
+			if not m.ball.parked and m.ball.speed>0 then break end
+		end
+		assert(m.ball.speed>0,'keeper did not distribute the ball')
+		for turn=1,40 do match.advance(m,0) end
+		assert(m.scroll_x>service_x+40,'camera left behind after distribution')
 	end
 	if expired then
 		match.advance(m,0)
-		assert(m.result.director.current_id=='time_up')
+		assert(m.result and m.whiteout==0,'final whistle and unobscured field')
 	end
+	m.scene:dispose()
 end
 
 -- Start at 245f4 with the two actual offender records observed on World.
@@ -113,7 +133,57 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+local wall_at_end_line<const> = function(side,expected)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	for i=1,250 do match.advance(m,0) end
+	local offender<const>,victim<const> = m.players[(1-side)*11+3],m.players[side*11+4]
+	local x<const> = side==0 and -0x1900 or 0x1900
+	offender.x,offender.y,victim.x,victim.y=x,0x400,x,0x400
+	m:award_foul(offender,victim,0)
+	local peak=0
+	for tick=1,1500 do
+		match.advance(m,0)
+		if not m.set_piece then break end
+		local count=0
+		for i=1,10 do
+			if m.players[(1-side)*11+i]:has_tag('in_wall') then count=count+1 end
+		end
+		peak=math.max(peak,count)
+	end
+	assert(not m.set_piece and peak==expected,'defenders in the wall: '..peak)
+	m.scene:dispose()
+end
+
+local flank_keys<const> = function(tick)
+	if tick>=2606 and tick<2646 then return 10 end
+	if tick>=2710 and tick<2734 or tick==3585 then return 9 end
+	if tick>=2646 and tick<3585 then return 8 end
+	if tick>=3586 and tick<3590 then return 25 end
+	return 0
+end
+
+-- World: enable orders after the foul so the opening remains identical.
+local free_kick_menu<const> = function(close)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.rng=0x908e
+	local release<const> = math.max(3484,close)
+	for tick=0x94e,release do
+		local keys=flank_keys(tick)
+		if tick==3300 then m.cup.special_menu=true end
+		if tick==3322 or tick==close then keys=keys|(1<<16) end
+		match.advance(m,keys)
+		if tick>=3322 and tick<close then
+			assert(m.stations[0]:has_tag('choosing_order'),'board available while aiming the free kick')
+		end
+		if tick>=3322 and tick<release then assert(m.set_piece and m.ball.speed==0,'premature free kick') end
+	end
+	assert(not m.set_piece and m.ball.speed==44 and m.ball.heading==128,'free kick due on '..release)
+	m.scene:dispose()
+end
+
+return {kind='unit',phase_cycles={red_regroup=300000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+	left_wall=function() wall_at_end_line(0,3) end,
+	right_wall=function() wall_at_end_line(1,2) end,
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]
@@ -203,21 +273,44 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 	end,
 	-- World flank-shot: play from the first paid field turn, without
 	-- staging the foul, selecting the taker or moving the keeper.
+	early_choice=function() free_kick_menu(3352) end,
+	late_choice=function() free_kick_menu(3502) end,
+	-- Same flank contact, third French foul. The two protesters finish
+	-- their gestures separately and both move away before the free kick.
+	red_regroup=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		m.teams[1].fouls=2
+		local first<const>,second<const> = m.players[16],m.players[17]
+		local x,y
+		for tick=0x94e,3608 do
+			match.advance(m,flank_keys(tick))
+			if tick==3399 then
+				x,y=second.x,first.y
+			elseif tick==3436 then
+				assert(first.y<y and second.x==x,'the first protester should leave alone')
+			elseif tick==3489 then
+				assert(second.x>x,'the second protester did not leave')
+			elseif tick==3578 then
+				assert(m.players[12].y>pitch.playing_width+pitch.touchline,'sent-off player returned to the pitch')
+			elseif tick==3590 then
+				assert(m.players[12].facing==96,'replacement did not turn towards the ball')
+			end
+		end
+		assert(m.teams[1].outfield_count==9)
+		assert(first.y<y-0x400 and second.x>x+0x200,'protesters still around the referee')
+	end,
 	flank_free_kick=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
 		local defence_x,booking_pan,shot_x,shot_y
 		for tick=0x94e,3617 do
-			local keys=0
-			if tick>=2606 and tick<2646 then keys=10
-			elseif tick>=2710 and tick<2734 or tick==3585 then keys=9
-			elseif tick>=2646 and tick<3585 then keys=8
-			elseif tick>=3586 and tick<3590 then keys=25 end
-			match.advance(m,keys)
+			match.advance(m,flank_keys(tick))
 			if tick==2792 then assert(m.players[1].facing==224,'fouled player did not turn towards the ball')
 			elseif tick==2812 then defence_x=m.players[13].x
 			elseif tick==2814 then
 				assert(m.score.caption==11 and m.players[13].x>defence_x,'defence stood still during booking')
+			elseif tick==2998 then assert(m.players[12].facing==72,'booked player did not start turning')
 			elseif tick==3009 then
 				booking_pan=m.scroll_x
 				assert(m.players[12].facing==144,'booked player did not turn towards the ball')
@@ -354,6 +447,8 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 	penalty_scored=function() box(1,true) end,
 	penalty_after_expiry=function() box(1,true,true) end,
 	penalty_missed=function() box(0,false) end,
+	save_and_throw=function() box(1,false) end,
+	miss_after_expiry=function() box(0,false,true) end,
 	seen_contact=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee

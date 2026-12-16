@@ -87,7 +87,9 @@ local release_offender<const> = function(match)
 end
 
 local remove_player<const> = function(match)
-	roster.remove(match, match.set_piece.offender)
+	local offender<const> = match.set_piece.offender
+	offender.restart_director:transition_to('/available')
+	roster.remove(match, offender)
 	aem.stop('music')
 end
 

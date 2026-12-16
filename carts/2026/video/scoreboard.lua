@@ -57,8 +57,8 @@ local draw<const> = function(batch,match,tint)
 		end
 	end
 
-	local home<const> = hud.flags[3*match.teams[0].id+s.flag]
-	local away<const> = hud.flags[3*match.teams[1].id+s.flag]
+	local home<const> = 3*match.teams[0].id
+	local away<const> = 3*match.teams[1].id
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
 		local x<const> = port*272
@@ -68,9 +68,12 @@ local draw<const> = function(batch,match,tint)
 			images.captain(batch,port,pad.member,x,16,port)
 			images.panel(batch,rom.image_hud_select_addr,x,40,48,8,0)
 		elseif selection == 'team' or selection == 'confirming' then
-			images.panel(batch,home,x,16,48,16,0)
-			images.panel(batch,away,x,32,48,16,0)
-			images.panel(batch,hud.cursor[(tick//3)&1],x,16+station.choice*16,48,16,0)
+			-- 1E5E0 draws the first flag poses once, independently of the score.
+			images.panel(batch,hud.flags[home],x,16,48,16,0)
+			images.panel(batch,hud.flags[away],x,32,48,16,0)
+			if station.cursor then
+				images.panel(batch,hud.cursor[station.cursor],x,16+station.choice*16,48,16,0)
+			end
 		elseif pad.actor and f and f.director.current_id=='offer' and f.age>0 and f.portrait<0 then
 			images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
 		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
@@ -80,8 +83,8 @@ local draw<const> = function(batch,match,tint)
 			images.panel(batch,hud.seats[port],x,16,48,32,0)
 		end
 	end
-	images.panel(batch,home,0,0,48,16,0)
-	images.panel(batch,away,272,0,48,16,0)
+	images.panel(batch,hud.flags[home+s.flag],0,0,48,16,0)
+	images.panel(batch,hud.flags[away+s.flag],272,0,48,16,0)
 
 	if match.order_time>0 or match.special and not match.special.hud then return end
 	-- The World PF letters cover FIX ink where DOUBLE HAT-TRICK overlaps it.

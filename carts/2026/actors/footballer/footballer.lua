@@ -114,6 +114,11 @@ end
 -- Actions already in flight still own the actor at a stoppage.
 function footballer_actor:resume_action()
 	if self.duel.active_frame_work then
+		-- C1E2: a trap replaces the move; otherwise resume it this turn.
+		if self.footwork.active_frame_work and self:has_tag('first_touch') then
+			self.footwork:update()
+			if self.footwork.active_frame_work then return true end
+		end
 		self.duel:update()
 		if self.duel.active_frame_work then return true end
 	end

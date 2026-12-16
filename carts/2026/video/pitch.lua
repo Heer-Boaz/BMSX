@@ -19,7 +19,7 @@ local special<const> = require('video/special_shot')
 local field<const> = require('video/field')
 local bound_match,bound_revision
 
--- The penalty palette adds up to 228 to every channel, including FIX
+-- Task 34 adds up to 228 to every channel, including FIX
 -- and the HUD. Unlike the team selection fade, highlights saturate at 255.
 local whiteout<const> = function(batch,level)
 	if batch.word_count+4>batch.word_capacity then list.submit(batch) end
@@ -61,11 +61,14 @@ local draw<const> = function(component,batch)
 		result_screen.stadium(batch,game.score);return
 	end
 	if scene=='credits_roll' then
-		if f.age>=19 and f.field_light>0 then
+		if f.age<18 then
+			batch:rect(0,0,320,224,(f.age==1 or f.age==2) and 0xffffffff or 0xffe4e4e4)
+		elseif f.field_light>0 then
 			local level<const> = f.field_light<<4
 			art.lighting(level)
 			field.draw(game,batch,false)
 			film.draw(batch,game,f,level)
+			if game.whiteout>0 then whiteout(batch,game.whiteout) end
 		end
 		if f.credit_light>0 then credits_scene.draw(batch,game,f) end
 		return

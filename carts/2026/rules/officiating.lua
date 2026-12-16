@@ -8,7 +8,10 @@ local geo<const> = require('game/geometry')
 local sight_range<const>, half_view<const> = 0x4c0, 64
 local visible_foul<const> = function(match, referee, challenger)
 	if not match:has_tag('live_play') or match.ball.flags & ball_flags.powered ~= 0 then return end
-	if challenger.is_goalkeeper or match.teams[challenger.side].ref_exempt then return end
+	-- 20786–2079C: the member bonus and the two active escorts
+	-- exempt individual challengers on a human side, not the carrier.
+	local team<const> = match.teams[challenger.side]
+	if challenger.is_goalkeeper or (team.count>0 and (team.ref_exempt or challenger.escort)) then return end
 	if ((challenger.screen_x + 176) & 65535) >= 352 or ((challenger.screen_y + 32) & 65535) >= 480 then return end
 	local dx<const> = challenger.x - referee.x // 65536
 	local dy<const> = challenger.y - referee.y // 65536

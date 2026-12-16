@@ -9,23 +9,24 @@ local kick<const> = require('game/kick')
 
 local start<const> = function(credits,keys)
 	local c<const> = world.spawn('session',{credits=credits})
-	for i=1,3 do step(c,0) end
+	for i=1,14 do step(c,0) end
 	step(c,keys)
 	for t=1,2300 do
 		step(c,t%60==20 and 0x1010 or 0)
-		if c.current~=c then return c.current end
+		if c.current~=c then
+			while c.current.tick<2 do match.advance(c.current,0) end
+			return c.current
+		end
 	end
 	error('no paid field')
 end
-local choose<const> = function(m,side)
+local confirm_team<const> = function(m,side)
 	-- P2's live two-flag chooser defaults to the right-hand field team.
 	match.advance(m,0x1000);match.advance(m,0)
 	if side==0 then match.advance(m,0x0400);match.advance(m,0) end
 	match.advance(m,0x2000)
 	for tick=1,29 do match.advance(m,0) end
 	assert(not m.cup.pads[1].actor)
-	match.advance(m,0)
-	assert(m.cup.pads[1].actor)
 end
 
 return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
@@ -43,14 +44,32 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(controller.captain == captain and not captain.control and captain.command == 63)
 		assert(receiver.command == 31)
 	end,
-	two_coin_closures_not_held_starts=function()
+	two_coin_releases_not_held_starts=function()
 		local c<const> = world.spawn('session')
-		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)
-		assert(c.credits==2)
+		step(c,0x4040);step(c,0x4040)
+		assert(c.credits==0)
+		step(c,0x4000)
+		assert(c.credits==1)
+		for i=1,15 do step(c,0) end
+		assert(c.credits==3)
 		step(c,0x8080)
-		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
 		for i=1,5 do step(c,0x8080) end
-		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
+	end,
+	right_coin_pays_for_both_players=function()
+		local c<const> = world.spawn('session')
+		step(c,0x4000)
+		for i=1,15 do step(c,0) end
+		step(c,0x8080)
+		assert(c.ports[0].paid and c.ports[1].paid and c.credits==0)
+	end,
+	right_coin_at_eight_credits=function()
+		local c<const> = world.spawn('session')
+		for i=1,4 do step(c,0x4000);step(c,0) end
+		assert(c.credits==8)
+		step(c,0x4000);step(c,0)
+		assert(c.credits==9)
 	end,
 	one_credit_simultaneous_start=function()
 		local one<const> = start(1,0x8080)
@@ -60,21 +79,103 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local right<const> = start(1,0x8000)
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
 	end,
+	opening_join_window=function()
+		local field<const> = require('tests/field_entry').players
+		local cup<const> = require('game/cup')
+		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		m.credits=1
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0x8000)
+		assert(m.credits==1,'held Start carried into the vacant station')
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		assert(m.credits==0 and m.score.minutes==1 and m.score.seconds==30)
+		match.advance(m,0)
+		assert(m.score.minutes==3 and m.score.seconds==0)
+	end,
+	start_on_first_coin_release=function()
+		local m<const> = start(1,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		match.advance(m,64)
+		match.advance(m,0x8000)
+		match.advance(m,0x8000)
+		assert(m.credits==1 and m.score.minutes==1,'held Start spent a new credit')
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0)
+		assert(m.credits==0 and m.score.minutes>=2)
+	end,
+	start_after_first_coin_release=function()
+		local m<const> = start(1,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		match.advance(m,64)
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0)
+		assert(m.credits==0 and m.score.minutes>=2)
+	end,
+	late_join_clock=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		local timer<const> = m.score
+		timer.minutes,timer.seconds,timer.fraction=1,28,22
+		match.advance(m,0x8000)
+		assert(m.credits==0 and timer.minutes==1 and timer.seconds==28)
+		for elapsed=1,55 do
+			match.advance(m,0)
+			assert(timer.minutes==2 and timer.seconds==58,'first paid second ended early')
+		end
+		match.advance(m,0)
+		assert(timer.seconds==57)
+	end,
+	last_tick_cannot_extend_play=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		m.score.minutes,m.score.seconds,m.score.fraction=0,1,0
+		match.advance(m,0x8000)
+		assert(m.credits==0 and m.score.minutes==0 and m.score.seconds==0)
+		match.advance(m,0)
+		assert(m.result and not m.cup.pads[1].actor)
+	end,
+	no_admission_after_zero=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		m.score.minutes,m.score.seconds=0,0
+		match.advance(m,0x8000)
+		assert(m.result and m.credits==1 and not m.cup.pads[1].actor)
+	end,
 	late_join_replenishes_both_sides=function()
 		local m<const> = start(2,128)
 		match.advance(m,0x8000)
 		match.advance(m,0x0400) -- member 1 grants the joining side 240 extra
 		match.advance(m,0)
+		confirm_team(m,1)
+		-- As in the board capture, seed stamina one turn before admission:
+		-- the field consumes stamina during the confirmation hold.
 		for side=0,1 do
 			local first<const> = side*11+1
 			m.players[first].stamina=300
 			m.players[first+1].stamina=0
 			m.players[first+9].stamina=219
 		end
-		choose(m,1)
+		match.advance(m,0)
+		assert(m.cup.pads[1].actor)
 		assert(m.players[1].stamina==300 and m.players[12].stamina==540,'keep existing surplus')
 		assert(m.players[2].stamina==240 and m.players[10].stamina==240,'restore the other team')
 		assert(m.players[13].stamina==480 and m.players[21].stamina==480,'add the captain bonus after recovery')
+	end,
+	third_button_joins_without_spending_another_coin=function()
+		local m<const> = start(2,128)
+		match.advance(m,0x8000)
+		match.advance(m,0x4000) -- coin, not the third action
+		match.advance(m,0x0400)
+		match.advance(m,1<<17)
+		match.advance(m,0)
+		match.advance(m,1<<17)
+		for tick=1,30 do match.advance(m,0) end
+		local guest<const> = m.cup.pads[1]
+		assert(guest.actor and guest.member==1 and guest.side==1 and m.credits==2)
 	end,
 	join_deadlines=function()
 		local field<const> = start(2,128)
@@ -106,7 +207,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 	end,
 	two_members_one_team_never_share_an_actor=function()
 		local m<const> = start(2,128)
-		match.advance(m,0x8000);choose(m,0)
+		match.advance(m,0x8000);confirm_team(m,0);match.advance(m,0)
 		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
 		assert(m.teams[0].count==2 and m.teams[1].count==0 and p.captain==m.players[1] and q.captain==m.players[2])
 		assert(p.member==q.member and p.dye==0 and q.dye==1)
@@ -122,6 +223,26 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		m.owner=a;a.has_ball=true;m.ball.flags=0xc001;m.ball.x=0x1a10<<16
 		kick.launch(m,a,0,63,0x220000);controls.assign(q,m.players[13]);score.award(m,0x1600)
 		assert(m.score.goals[1]==1 and q.goals==1 and q.total==1 and p.goals==0 and m.ball.released_by==q)
+	end,
+	penalty_dive_deadline=function()
+		local m<const> = start(2,0x8080)
+		-- P2 drives low and high into both corners. P1 chooses the same corner
+		-- on the last eligible turn, then one turn too late.
+		for _,aim in ipairs({4,8,5,9}) do
+			local last<const> = aim&1==0 and 7 or 5
+			for age=last,last+1 do
+				pk.begin(m,1)
+				local p<const> = m.shootout
+				for tick=1,400 do
+					m.keys=aim<<8
+					if not p.locked and p.power==90 then m.keys=m.keys|0x1000 end
+					if p.flight_age>=age then m.keys=m.keys|(aim&12) end
+					pk.advance(m)
+					if p.resolved~=0 then break end
+				end
+				assert(p.resolved~=0 and (p.resolved==pk.scored)==(age>last),'dive '..aim..' at age '..age)
+			end
+		end
 	end,
 	keeper_can_catch_only_during_the_dive=function()
 		local m<const> = start(2,0x8080)
@@ -160,10 +281,10 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local field_x<const>,field_y<const>,field_facing<const> = defender.fx,defender.fy,defender.facing
 		assert(p.goalkeeper==defender and defender==m.players[11])
 		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
-		m.keys=16
+		m.keys=(1<<16)|0x4000 -- P1 action and P2 coin must not lock P2 power
 		for i=1,229 do pk.advance(m) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
-		m.keys=0x1000;pk.advance(m)
+		m.keys=1<<17;pk.advance(m)
 		assert(p.locked and p.power==24)
 		for i=231,299 do
 			m.keys=i==272 and (4<<8) or (8<<8)
@@ -188,11 +309,11 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		match.advance(m,0x4040)
 		match.advance(m,0x80)
 		match.advance(m,0)
-		assert(m.credits==1 and m.result.director.current_id=='accepted')
+		assert(m.credits==2 and m.result.director.current_id=='accepted')
 		match.advance(m,0x80)
-		assert(m.credits==1)
+		assert(m.credits==2)
 		match.advance(m,0x8000)
-		assert(m.credits==0)
+		assert(m.credits==1)
 		for i=1,196 do match.advance(m,0) end
 		assert(not m.result and m.teams[0].count==1 and m.teams[1].count==1)
 		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
@@ -210,7 +331,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.result.director.current_id=='offer')
 		match.advance(m,0x4000);match.advance(m,0x8000)
 		for i=1,202 do match.advance(m,0) end
-		assert(not m.result and m.credits==0 and m.score.goals[1]==1)
+		assert(not m.result and m.credits==1 and m.score.goals[1]==1)
 		assert(m.score.minutes==1 and m.teams[0].count==0 and m.teams[1].count==1 and m.cup.side==1)
 	end,
 }}

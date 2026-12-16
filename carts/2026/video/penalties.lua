@@ -1,4 +1,6 @@
 local rom<const> = require('bmsx/assets')
+-- 18F06 matches the upward flight row at 81C8: 03 08 0B 0A.
+local spin_frames<const>: *u8 = rom.bin_ic_ball_spin_addr + 24
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
 local images<const> = require('video/illustrations')
@@ -82,8 +84,8 @@ local draw<const> = function(batch,match,tint)
 		local base=0x51
 		if sc>=0x20000 then sc=sc>>1;base=0x62 end
 		unit=math.min(256,(sc+1023)//1024)
-		local spin<const> = (ball.spin>>4)&3
-		art.draw(batch,base+(spin==0 and 1 or (spin==1 and 3 or (spin==2 and 11 or 10))),0,160-sx,240-sy,unit,unit)
+		local spin<const> = (shootout.spin>>4)&3
+		art.draw(batch,base+spin_frames[spin],0,160-sx,240-sy,unit,unit)
 	end
 	local dx<const> = shootout.net_step
 	if dx then

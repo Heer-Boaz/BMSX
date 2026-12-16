@@ -2,7 +2,6 @@ local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/clock')
 local opening<const> = require('content/match_opening')
 local stands<const> = require('game/stands')
-local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
 local coach<const> = require('game/coach_order')
 local discipline<const> = require('game/discipline')
@@ -15,11 +14,6 @@ local camera<const> = require('video/camera')
 local touchline<const> = require('game/touchline')
 local goal_line<const> = require('game/goal_line')
 
-local play_clock<const> = function(match)
-	if match.ball.flags & flags.powered == 0 then score.clock(match.score) end
-end
-
--- 3be6..3c34: the first live turn already spends one clock tick.
 local kickoff<const> = function(match)
 	for i = 1, 22 do
 		local player<const> = match.players[i]
@@ -27,7 +21,6 @@ local kickoff<const> = function(match)
 			player.target, player.last_face = player.facing, player.facing
 		end
 	end
-	play_clock(match)
 	return '/open_play'
 end
 
@@ -60,6 +53,7 @@ end
 
 -- The flow owns the transitions. Tags describe the rules in force for
 -- the other actors, including rules shared across several stoppages.
+local service_tags<const> = {'field_turn', 'regroup', 'keeper_service'}
 local register<const> = function()
 	library.register('match_flow', {
 		initial = 'field_entry',
@@ -94,17 +88,16 @@ local register<const> = function()
 			open_play = {
 				tags = {'field_turn', 'live_play'},
 				on = { coach_order = coach.request },
-				update = play_clock,
 			},
 			send_to_spain = coach.trip,
 			keeper_possession = {
-				tags = {'field_turn', 'regroup', 'keeper_service', 'no_interception'},
+				tags = service_tags,
 			},
 			ball_out = {
 				tags = {'field_turn', 'regroup', 'boundary_restart'},
 			},
 			happening = {
-				tags = {'field_turn', 'regroup', 'defer_whistle', 'no_interception', 'lost_boot'},
+				tags = {'field_turn', 'regroup', 'defer_whistle', 'lost_boot'},
 			},
 			foul = {
 				tags = {'field_turn', 'regroup', 'hold_defence', 'defer_whistle'},
@@ -125,14 +118,15 @@ local register<const> = function()
 				end,
 			},
 			penalty_service = {
-				tags = {'defer_whistle','penalty_scene'},
+				tags = service_tags,
+				-- Full time can interrupt the last part of the reveal.
+				exiting_state = function(match) match.whiteout=0 end,
 				timelines = {penalty_scene = {
 					def = penalty_presentation.keeper_return,
 					on_finished = '/keeper_possession',
 				}},
 				update = function(match)
 					match.timelines:advance('penalty_scene')
-					score.flags(match.score)
 				end,
 			},
 			penalty_kickoff = {
@@ -163,7 +157,7 @@ local register<const> = function()
 				end,
 			},
 			super_shot_cutaway = {
-				tags = {'defer_whistle', 'shot_cutaway', 'hold_defence', 'no_interception'},
+				tags = {'defer_whistle', 'shot_cutaway', 'hold_defence'},
 				update = receiver_shot,
 			},
 			keeper_impact = {
@@ -171,7 +165,7 @@ local register<const> = function()
 				update = keeper_impact,
 			},
 			goal_celebration = {
-				tags = {'await_kickoff', 'goal_break', 'no_interception'},
+				tags = {'await_kickoff', 'goal_break'},
 				update = restart.advance,
 			},
 			full_time = {},

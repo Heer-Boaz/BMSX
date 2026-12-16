@@ -3,6 +3,7 @@ local pitch<const> = require('rules/pitch')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
+local camera<const> = require('video/camera')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local ball_actor<const> = {}
@@ -83,8 +84,19 @@ function ball_actor:advance(tick)
 		if ((self.y//65536-pitch.touchline)&65535)<=pitch.playing_width then self.flags=self.flags & ball_flags.clear_touchline end
 		if self.flags & ball_flags.boundary_mask==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
+end
+
+-- 7FF0–80AC: sample the outgoing speed and power bits after collisions.
+-- A direct goal keeps cycling the Hyper palette; woodwork cancels it.
+function ball_actor:animate(match,tick)
 	self.spin=(self.spin+self.speed)&65535
-	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then self.scene.members.match.field_effects:spray(self.x//65536,self.y//65536) end
+	if self.flags&ball_flags.power_mask==0 then return end
+	local x<const>,y<const> = self.x//65536,self.y//65536
+	if self.flags&ball_flags.hyper~=0 then
+		local scale<const> = camera.project(match,x,y,self.z//65536)
+		if scale>=0 and scale<=0x80000 then match.chroma=(match.chroma+1)%31 end
+	end
+	if tick&1==0 then match.field_effects:spray(x,y) end
 end
 
 -- 85f4 / 85ee reflect only the angle byte, not the turn accumulated by D998.
@@ -99,18 +111,27 @@ end
 -- 7d12..7dcc: only the open goal mouth scores. A frame hit returns the
 -- centre one unit inside the pitch without disturbing the fraction.
 function ball_actor:resolve_boundaries(open_play)
-	local y<const> = self.y // 65536
+	local x<const>, y<const> = self.x // 65536, self.y // 65536
+	local depth<const> = math.abs(x)
+	local net<const> = self.scene.members.net
+	local aperture = false
+	if depth > pitch.goal_line then
+		aperture = net:cross(self, depth < pitch.net_rear)
+	elseif net.planes ~= 0 then
+		net.planes = 0
+	end
 	if self.flags & ball_flags.boundary_mask == 0 then
-		local x<const> = self.x // 65536
-		local depth<const> = math.abs(x)
 		if ((y - pitch.touchline) & 65535) > pitch.playing_width then
 			self.flags = self.flags | ball_flags.past_touchline
 		elseif depth <= pitch.goal_line then
 			return false
-		elseif open_play and depth < pitch.net_rear and y >= pitch.near_post and y < pitch.far_post
-			and self.z // 65536 <= pitch.crossbar then
+		elseif open_play and aperture then
 			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
-				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then return true end
+				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then
+				-- 7DC4 belongs to crossing the line, not scoring after a keeper impact.
+				self.flags = self.flags & ~ball_flags.in_net
+				return true
+			end
 			self:emit('goal_frame_hit')
 			self.scene.members.match.highlight=weight.woodwork
 			self.flags = self.flags & ball_flags.clear_power

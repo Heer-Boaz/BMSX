@@ -9,7 +9,9 @@ local directions<const>: *u16 = require('rules/field_input').directions
 
 -- 17e62 assigns the wall before 18148/1815c rejects individual marks.
 local join_wall<const> = function(self)
-	if self.aim_y<0x180 or self.aim_y>=0x1880 or math.abs(self.aim_x)>=0x1980 then
+	-- 18154 negates the packed X:Y. The nonzero Y borrows from X,
+	-- so -1980 is inside the wall area but +1980 is outside.
+	if self.aim_y<0x180 or self.aim_y>=0x1880 or self.aim_x< -0x1980 or self.aim_x>=0x1980 then
 		self.place=1
 		return '/available'
 	end
@@ -68,12 +70,11 @@ end
 
 local prepare_aim<const> = function(self)
 	self.human_kick=self.control~=nil
-	self.input_ticks_left=self.human_kick and rules.human_turns or rules.cpu_turns
+	self.input_ticks_left=(self.human_kick and rules.human_turns or rules.cpu_turns)-1
 end
 
 local select_target<const> = function(self)
-	self.input_ticks_left=self.input_ticks_left-1
-	if self.input_ticks_left>0 and (not self.human_kick or self.command&48==48) then return end
+	if not rules.delivery_due(self) then return end
 	local heading=self.assignment.base
 	if self.human_kick then
 		local direction<const> = directions[self.command&15]
@@ -108,6 +109,6 @@ return {
 	wall={tags={'in_wall'},entering_state=hold_wall,update=leave_wall},
 	formation={entering_state=position,update=wait_for_formation},
 	announcement={on={aim_free_kick='/select_target'}},
-	select_target={entering_state=prepare_aim,update=select_target},
+	select_target={tags={'free_kick_delivery'},entering_state=prepare_aim,update=select_target},
 	strike={entering_state=strike},
 }

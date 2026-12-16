@@ -1,5 +1,5 @@
 local views<const> = require('content/field_views')
-local formation_home<const> = require('game/celebration_motion').home
+local formation_home<const> = require('game/formation').home
 local discipline<const> = require('actors/footballer/discipline')
 local rules<const> = require('rules/restarts')
 local restart_kind<const> = require('rules/restart_kind')
@@ -33,6 +33,13 @@ local assigned<const> = function(self)
 	self.assignment=self.scene.members.match.set_piece
 end
 
+-- 17500 replaces the selected field task, including an ordinary challenge.
+local appoint<const> = function(self)
+	self.assignment=self.scene.members.match.set_piece
+	self.state_machines:dispatch('interrupted')
+	self.z=0
+end
+
 local begin<const> = function(self)
 	local match<const>,restart<const> = self.scene.members.match,self.assignment
 	possession.claim(match,self)
@@ -47,7 +54,6 @@ local begin<const> = function(self)
 		match.tracking.lock,match.tracking.locked=self,true
 		self.fx=(self.x<<16)|(self.x<0 and 65535 or 0)
 		self.fy=(self.y<<16)|(self.y<0 and 65535 or 0)
-		if self.footwork.active_frame_work then self.state_machines:dispatch('interrupted') end
 		self.action,self.idle,self.overlay,self.kick_graphic,self.boost=0,0,0,0,0
 		self.mark_x,self.mark_y=restart.x,restart.y
 		self.restart_heading=restart.kind==restart_kind.throw_in and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
@@ -129,11 +135,8 @@ local place<const> = function(taker)
 end
 
 local aim<const> = function(self)
-	if not self.scene.members.match:has_tag('await_restart_call') then
-		self.input_ticks_left=self.input_ticks_left-1
-		if self.input_ticks_left<0 or self.human_kick and self.command&48~=48 then
-			return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'
-		end
+	if rules.delivery_due(self) then
+		return self.assignment.kind==restart_kind.throw_in and '/throw' or '/corner'
 	end
 	steer(self)
 end
@@ -240,8 +243,8 @@ local register<const> = function()
 				end,
 			},
 			lineup={entering_state=lineup,update=face_spot},
-			appointed={entering_state=assigned,update=begin},
-			wall_assigned={entering_state=assigned,update=free_kick.join_wall},
+			appointed={entering_state=appoint,update=begin},
+			wall_assigned={entering_state=appoint,update=free_kick.join_wall},
 			approach={entering_state=approach_mark,update=approach_mark},
 			face={entering_state=face,update=face},
 			aim={entering_state=place,update=aim},
@@ -251,8 +254,8 @@ local register<const> = function()
 			formation=free_kick.formation,
 			announcement=free_kick.announcement,
 			select_target=free_kick.select_target,
-			align_kick={entering_state=align_kick,update=align_kick},
-			turn_to_target={entering_state=turn_to_target,update=turn_to_target},
+			align_kick={tags={'free_kick_delivery'},entering_state=align_kick,update=align_kick},
+			turn_to_target={tags={'free_kick_delivery'},entering_state=turn_to_target,update=turn_to_target},
 			strike=free_kick.strike,
 			follow = follow(clips.restart),
 			lost_boot = follow(clips.lost_boot),

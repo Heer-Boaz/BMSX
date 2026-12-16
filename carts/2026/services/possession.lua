@@ -41,6 +41,7 @@ end
 -- exclusive, unlike the ordinary ball contact box.
 local resolve_power_contact<const> = function(match)
 	local ball<const> = match.ball
+	ball.contact_delay=0 -- 7A90: a powered flight cancels pass protection before testing the box.
 	local keeper<const> = match.teams[1-(ball.flags&1)].goalkeeper
 	if ((ball.x//65536-keeper.x+40)&65535)<80 and ((ball.y//65536-keeper.y+32)&65535)<64
 		and ((ball.z//65536-keeper.z)&65535)<0x1c0 then
@@ -60,9 +61,11 @@ local scan<const> = function(match,first,last,half_width,half_depth)
 			and ((z-player.z)&65535)<0x1c0 and not player.sent_off and (player~=match.owner or ball.flags&0x1000==0) then
 			if player.is_goalkeeper then
 				if player.actioneffects:trigger(keeper_effects.pickup,match) then return end
-			-- 8216: B302 excludes a second touch only after a successful header.
-			elseif not player.assignment and ((player.action==0 and not player.duel.active_frame_work)
-				or (not player.headed and player:has_tag('contest_header'))) then
+			-- 8210: ordinary challenges leave the field record positive.
+			-- 8216 excludes a second touch through the entire kick,
+			-- including moving poses that don't use a ground sprite.
+			elseif not player.assignment and not player:has_tag('playing_ball')
+				and (not player.duel.active_frame_work or player:has_tag('contest_ball')) then
 				take_contact(player,match)
 				break
 			end

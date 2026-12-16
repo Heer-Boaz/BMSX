@@ -9,20 +9,21 @@ local aerial<const> = require('actors/footballer/aerial')
 local choose_receiver<const> = function(match, striker)
 	local choices<const>: *u8 = striker.receivers
 	local history<const> = match.history & 3
-	local cursor = match.pass_cursor[striker.side]
-	if history == 1 or history == 2 then cursor = cursor + 1 end
+	local start<const> = match.pass_cursor[striker.side] + ((history == 1 or history == 2) and 1 or 0)
+	local cursor
 	striker.receiver = nil
+	-- 2E932: DBRA advances only between attempts. Even on failure
+	-- the next carrier inherits the fourth choice, not the fifth.
 	for i = 0, 3 do
-		cursor = cursor & 7
+		cursor = (start + i) & 7
 		local slot<const> = choices[cursor]
 		local candidate<const> = match.players[striker.side * 11 + slot + 1]
 		if candidate ~= striker and candidate.duel.current_id ~= 'victim' and not candidate.sent_off then
 			striker.receiver = candidate
 			break
 		end
-		cursor = cursor + 1
 	end
-	match.pass_cursor[striker.side] = cursor & 7
+	match.pass_cursor[striker.side] = cursor
 	striker.held_ticks = 0
 	striker.new_turn = false
 end
@@ -46,19 +47,26 @@ end
 local pass<const> = function(match, striker, tick, heading, reach, redirect)
 	local incoming<const> = striker.target
 	striker.facing, striker.target = incoming, heading
+	local turn<const> = (incoming - heading + 32) & 255
+	if not redirect and reach >= 0x1000 then
+		-- 2EAA0..2EB00: test the unsigned span before limiting a pass.
+		-- From round two a long cross skips even the first-touch volley.
+		local forced<const> = reach >= 0x1500 and match.round >= 2
+		local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
+		if forced or (tick & 15) + 1 < match.round + striker.conceded + bonus then
+			if not forced and striker.held_ticks == 0 then
+				aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
+			elseif turn > 64 then
+				striker.state_machines:dispatch('turn_to_shoot')
+			else
+				kick.shoot(match,striker,heading,false)
+			end
+			return
+		end
+	end
 	striker.pass_speed = 32 + match.round
 	striker.pass_reach = math.min(reach, 0x1500)
-	local turn<const> = (incoming - heading + 32) & 255
-	local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
-	if not redirect and reach >= 0x1000 and (tick & 15) + 1 < match.round + striker.conceded + bonus then
-		if striker.held_ticks == 0 then
-			aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
-		elseif turn > 64 then
-			striker.state_machines:dispatch('turn_to_shoot')
-		else
-			kick.shoot(match,striker,heading,false)
-		end
-	elseif reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
+	if reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
 		kick.backheel(match,striker,striker.x,striker.y)
 	elseif turn > 64 then
 		striker.state_machines:dispatch('turn_to_pass')
@@ -179,15 +187,6 @@ local decide<const> = function(match, striker, tick)
 end
 local s16<const> = require('game/words').signed16
 
-local attack_heading<const> = function(player, heading)
-	if (player.y <= 0x2a0 and heading > 128) or (player.y >= 0x1760 and heading < 128) then
-		if (heading & 127) == 64 then heading = player.side == 0 and 128 or 0 else heading = (heading + 63) & 128 end
-	end
-	if (player.side == 0 and player.x >= 0x1860 and (heading < 64 or heading > 192)) or
-		(player.side ~= 0 and player.x <= -0x1860 and heading > 64 and heading < 192) then heading = heading < 128 and 64 or 192 end
-	return heading
-end
-
 -- 2F964 / 2EC14: the first defender selects a row, the second a column.
 -- 2ED32: close pressure uses another steering table and a faster stride.
 local start_carry<const> = function(match, player, tick)
@@ -215,7 +214,7 @@ local start_carry<const> = function(match, player, tick)
 		if steer < 0 then steer = (match.rng & 0x100) ~= 0 and 64 or 192 end
 		heading = (heading + steer) & 255
 	end
-	player.target = attack_heading(player, (heading + 128) & 255)
+	player.target = (heading + 128) & 255
 	player.run_left = math.max(5, 19 - ((((tick & 7) + match.difficulty) // 2 + player.conceded + match.round) // 2))
 	return '/carry'
 end

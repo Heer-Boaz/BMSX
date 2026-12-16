@@ -19,7 +19,7 @@ local prepare<const> = function(goalkeeper,controller)
 	stance.controller=controller
 	stance.x,stance.z=0x200<<16,0
 	stance.dive_direction,stance.takeoff=-1,0
-	stance.landed_at,stance.saved,stance.wrong_side=false,false,false
+	stance.landed_at,stance.saved,stance.can_reach=false,false,false
 end
 
 -- Commit to one movement when the keeper reacts. A keeper who stays
@@ -29,17 +29,18 @@ local commit<const> = function(stance,kick,ball,direction,trajectory,reaction_ti
 	stance.velocity_x,stance.vertical_speed=lateral_speed[trajectory],lift[trajectory]
 	stance.gravity=trajectory==low and 0x20000 or 0x40000
 	if direction==rules.stand_centre then
-		stance.wrong_side=kick.target&3~=0
+		stance.can_reach=kick.target&3==0
 		stance.takeoff=trajectory==high_centre and 8 or 0
 		stance.strip=kit.penalty_jump_start
 		return
 	end
 
-	if ball.vx==0 then stance.wrong_side=true;stance.velocity_x=0x1c0000 end
-	if direction&2==0 then stance.velocity_x=-stance.velocity_x;stance.wrong_side=true end
-	if ball.vx~=0 and kick.power~=rules.full_power and kick.flight_age<=reaction_ticks+1 then
-		stance.wrong_side=(stance.velocity_x<0)~=(ball.vx<0)
-	end
+	if ball.vx==0 then stance.velocity_x=0x1c0000 end
+	if direction&2==0 then stance.velocity_x=-stance.velocity_x end
+	-- 18976–18992: both directions can reach the shot only on countdown
+	-- 0 or -1. A later dive still plays, even in the correct corner.
+	stance.can_reach=ball.vx~=0 and kick.flight_age<=reaction_ticks+1
+		and (stance.velocity_x<0)==(ball.vx<0)
 	-- The shootout projects X as 160 - sx: positive travel is screen left.
 	if trajectory==high_corner then
 		stance.takeoff=8
@@ -116,7 +117,7 @@ end
 -- 18b30: resolve the catch after the ball's step and before the goal-line verdict.
 local try_save<const> = function(goalkeeper,kick,ball)
 	local stance<const> = goalkeeper.penalty
-	if stance.dive_direction<0 or stance.wrong_side or kick.power==rules.full_power or ball.y//65536>0x500 then return false end
+	if not stance.can_reach or kick.power==rules.full_power or ball.y//65536>0x500 then return false end
 	if stance.landed_at or stance.dive_ticks<stance.takeoff then return false end
 	stance.saved,stance.caught_at=true,stance.dive_ticks
 	sound.play(cues.keeper_catch)

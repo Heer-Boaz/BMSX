@@ -129,6 +129,8 @@ end
 local poll<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.timeout=self.timeout-1
+	-- 12648: the keeper's own clock runs past zero while choosing.
+	if match.order_time>0 then return end
 	local command<const> = self.control and self.last_command or 63
 	if self.timeout<0 then return choose_delivery(match,self,not self.control and ((match.tick+match.field_clock)&1)~=0) end
 	if command&16==0 then return choose_delivery(match,self,false) end

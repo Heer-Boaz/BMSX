@@ -1,3 +1,4 @@
+local formation<const> = require('game/formation')
 local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local kit<const> = require('content/footballer_poses')
@@ -36,7 +37,7 @@ local leave_pitch_pose<const> = function(player)
 		match.tracking.lock=nil;match.tracking.locked=false;match.tracking.offset_y=0
 	end
 	player.layer2,player.layer3=0,0
-	part.home_x,part.home_y=motion.home(match,player)
+	part.home_x,part.home_y=formation.home(match,player)
 	part.fx,part.fy=(player.x<<16)|(player.x<0 and 65535 or 0),(player.y<<16)|(player.y<0 and 65535 or 0)
 	return retreat(player)
 end

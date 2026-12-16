@@ -1,22 +1,15 @@
-local list<const> = require('cartlib/gx/command_list')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local faces<const> = require('content/portraits')
 local art<const> = require('video/indexed')
-local gp0<const> = require('cartlib/gx/gp0')
 local motion<const> = require('content/selection_cursor')
 local countries<const>: *u8 = motion.countries
 local glint<const>: *u8 = motion.glint
 local burst_zoom<const>: *u8 = motion.burst_zoom
 local burst_pose<const>: *u8 = motion.burst_pose
 
--- 1d216 anchors PF zoom/scroll at the centre of the 320x224 active area.
-local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
-	local left = 160+((x-160)*unit)//256
-	if flip==1 then left=left+(-w*unit)//256 end
-	images.panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,nil,clut)
-end
+local frame<const> = images.frame
 
 local count<const> = function(batch,cabinet,y,unit)
 	if cabinet.timer<0 then return end
@@ -27,19 +20,16 @@ end
 
 local empty<const> = function(batch,cabinet,seat,port)
 	local x<const> = port*256
-	if seat.blink>=48 then
-		images.panel(batch,rom.image_prompt_credit_addr,x,168,56,8,0)
-		images.panel(batch,board.credits[cabinet.credits],x+56,168,8,8,0)
-	elseif cabinet.director.current_id~='members' then
-		images.panel(batch,rom.image_prompt_just_addr,x+8,152,48,8,0)
-		images.panel(batch,rom.image_prompt_a_addr,x-8,160,64,8,0)
-		images.panel(batch,rom.image_prompt_minutes_addr,x,168,64,8,0)
-	elseif cabinet.credits>0 then
-		images.panel(batch,rom.image_prompt_push_addr,x+8,152,56,8,0)
-		images.panel(batch,rom.image_prompt_select_addr,x,168,64,8,0)
+	-- FIX rows start four lines below the playfield tile grid.
+	if seat.show_credit then
+		images.panel(batch,rom.image_prompt_credit_addr,x,172,56,8,0)
+		images.panel(batch,board.credits[cabinet.credits],x+56,172,8,8,0)
+	elseif seat.director.current_id=='waiting' then
+		images.panel(batch,rom.image_prompt_wait_addr,x,156,56,24,0)
+	elseif seat.director.current_id=='invited' then
+		images.panel(batch,rom.image_prompt_push_select_addr,x,156,48,24,0)
 	else
-		images.panel(batch,rom.image_prompt_insert_addr,x+8,152,48,8,0)
-		images.panel(batch,rom.image_prompt_coins_addr,x,168,48,8,0)
+		images.panel(batch,rom.image_prompt_insert_coin_addr,x,156,48,24,0)
 	end
 end
 
@@ -152,15 +142,6 @@ local draw<const> = function(batch,cabinet)
 			end
 		end
 	end
-	if exit and cabinet.age>1 then
-		-- 1b87e / 4582 lighten RGB channels by six every second tick,
-		-- saturating at DAC e4, not ff. Add with headroom, then remove it.
-		local delta<const> = math.min(31,((6*(cabinet.age//2))>>3)+3)*8
-		if batch.word_count+8>batch.word_capacity then list.submit(batch) end
-		batch:mode(gp0.draw_mode_blend_add)
-		batch:semitransparent_rect(0,0,320,224,delta*0x010101)
-		batch:mode(gp0.draw_mode_blend_subtract)
-		batch:semitransparent_rect(0,0,320,224,0x181818)
-	end
+	if exit and cabinet.age>1 then images.lighten(batch,6*(cabinet.age//2)) end
 end
 return {draw=draw}

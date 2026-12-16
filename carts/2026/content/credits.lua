@@ -141,6 +141,11 @@ return {
 	roll = roll, projection = projection,
 	opening = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(exchange.frame_count),
+		-- 25D54: the three films share the twenty-turn field exposure.
+		tracks = {{kind='value',interpolation='step',path={'whiteout'},keys={
+			{frame=0,value=8},{frame=39,value=6},{frame=59,value=5},{frame=79,value=4},
+			{frame=99,value=3},{frame=119,value=2},{frame=139,value=1},{frame=158,value=0},
+		}}},
 	},
 	lead_in = { ceremony, ceremony, exchange },
 	medal_hold = {

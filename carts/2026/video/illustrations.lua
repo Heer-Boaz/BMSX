@@ -1,3 +1,4 @@
+local gp0<const> = require('cartlib/gx/gp0')
 local rom<const> = require('bmsx/assets')
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
@@ -63,6 +64,23 @@ local panel<const> = function(batch,id,x,y,w,h,flip,tint,clut,reveal)
 	end
 end
 
+-- 1d216 anchors PF zoom/scroll at the centre of the 320x224 active area.
+local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
+	local left = 160+((x-160)*unit)//256
+	if flip==1 then left=left+(-w*unit)//256 end
+	panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,nil,clut)
+end
+
+local lighten<const> = function(batch,lift)
+	-- 4582 saturates at DAC e4, not ff. Add with headroom, then remove it.
+	local delta<const> = math.min(31,(lift>>3)+3)*8
+	if batch.word_count+8>batch.word_capacity then list.submit(batch) end
+	batch:mode(gp0.draw_mode_blend_add)
+	batch:semitransparent_rect(0,0,320,224,delta*0x010101)
+	batch:mode(gp0.draw_mode_blend_subtract)
+	batch:semitransparent_rect(0,0,320,224,0x181818)
+end
+
 local captain<const> = function(batch,port,pose,x,y,flip)
 	panel(batch,portraits.captains[pose],x,y,48,32,flip,nil,art.banks[port==0 and 0x10f or 0x166])
 end
@@ -102,4 +120,4 @@ local background<const> = function(batch,tick,minimum_ink)
 		y=bottom
 	end
 end
-return {panel=panel,captain=captain,background=background}
+return {panel=panel,frame=frame,lighten=lighten,captain=captain,background=background}

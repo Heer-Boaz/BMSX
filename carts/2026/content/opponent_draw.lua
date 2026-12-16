@@ -39,14 +39,16 @@ local coast<const> = {
 	tracks = {{ kind = 'event', keys = steps }},
 }
 
--- 2031a / 2036c / 203b8: hold the winner for 76 ticks, then keep
--- the board up for another 81 while the music ends.
+-- 2031a / 2036c / 203b8: hold the winner, then zoom the flag
+-- layer out of view as the palette rises to white.
+local departure<const> = 76
 local reveal<const> = {
 	phase='physical',clock_source=clock.manual,frames=timeline.range(157),
+	apply=function(match,frame) match.result.age=frame-departure end,
 	tracks={{kind='event',keys={
 		{frame=0,event='advance_flag',direction='forward'},
 		{frame=16,event='opponent_chime',direction='forward'},
-		{frame=76,event='opponent_chosen',direction='forward'},
+		{frame=departure,event='opponent_chosen',direction='forward'},
 		{frame=139,event='end_draw_music',direction='forward'},
 	}}},
 }

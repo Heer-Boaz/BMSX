@@ -83,7 +83,7 @@ end
 -- loose ball. A new player heading must persist for 15 ticks before the
 -- camera looks ahead. Do not reverse a pan because of camera motion alone.
 local new<const> = function()
-	local c<const> = {pan_limit=224,subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
+	local c<const> = {pan_limit=224,pan_dx=0,pan_dy=0,subject=nil,lock=nil,locked=false,offset_y=0,heading=0,lead=0,delay=0,x=0,y=0,last_dx=0,last_dy=0,offset_x=0,frac_x=0,frac_y=0}
 	c.angle, c.height, c.focal = views.play.angle, views.play.height, views.play.focal
 	latch(c)
 	return c
@@ -95,6 +95,7 @@ local cut<const> = function(match,x,y)
 	match.scroll_x,match.scroll_y=x,y
 	c.pending_x,c.raster_y=x,y
 	c.raster_x,c.split_y=x,y
+	c.pan_dx=0
 end
 
 -- 666c..66b6: the page origin and pitch/terrace split trail the
@@ -106,12 +107,23 @@ local advance_scroll<const> = function(match)
 	c.pending_x,c.raster_y=match.scroll_x,match.scroll_y
 end
 
-local follow<const> = function(match)
-	if match.field_effects.shake.playing then
-		match.timelines:advance('net_shake')
-		return
+-- 70F8/7164: a field pan spends at most 15 horizontal units per
+-- turn. Finish that pan, including its vertical step, before retargeting.
+local pan<const> = function(match,c,dx,dy)
+	local step<const> = math.max(-15,math.min(15,dx))
+	match.scroll_x=math.max(-400,math.min(400,match.scroll_x+step))
+	c.pan_dx=dx-step
+	if c.pan_dx~=0 then
+		c.pan_dy=dy
+	elseif dy~=0 then
+		match.scroll_y=math.max(-16,math.min(368,match.scroll_y+dy))
 	end
+end
+
+local follow<const> = function(match)
+	if match.field_effects.shake.playing then return end
 	local c<const>,b<const> = match.tracking,match.ball
+	if c.pan_dx~=0 then return pan(match,c,c.pan_dx,c.pan_dy) end
 	local a,x,y
 	if c.lock then a=c.lock elseif b.flags&ball_flags.held==0 then a=b else a=match.owner end
 	if a==b then
@@ -124,11 +136,14 @@ local follow<const> = function(match)
 		c.heading=a.facing
 	end
 	if a~=c.subject then c.last_dx,c.last_dy,c.frac_x,c.frac_y=0,0,0,0;c.subject=a end
-	local sc<const>,col,row=project(match,x,y,0)
+	local _<const>,col,row=project(match,x,y,0)
 	local dx,dy
-	if sc==0 then
+	-- 16C42 / 16D40: sentinel rows force a turn even against the previous pan.
+	if row==256 or row==-256 then
 		dx=(x//16>=match.scroll_x) and 28 or -28
 		dy=(y//16>=match.scroll_y) and 48 or -48
+		c.frac_x=0
+		c.last_dx,c.last_dy=dx,dy
 	else
 		col=col+c.offset_x;row=row-96+c.offset_y
 		local set<const> = c.locked or c.offset_x~=0
@@ -152,13 +167,14 @@ local follow<const> = function(match)
 			dy=math.max(-768,math.min(768,row))//16
 			if dy==0 then c.last_dy=0 end
 		end
+		if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or (set and math.abs(col)>24)) then
+			c.last_dx=dx
+		else dx=0 end
+		if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or (set and math.abs(row)>24)) then
+			c.last_dy=dy
+		else dy=0 end
 	end
-	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or ((c.locked or c.offset_x~=0) and math.abs(col)>24)) then
-		c.last_dx=dx;match.scroll_x=math.max(-400,math.min(400,match.scroll_x+dx))
-	end
-	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or ((c.locked or c.offset_x~=0) and math.abs(row)>24)) then
-		c.last_dy=dy;match.scroll_y=math.max(-16,math.min(368,match.scroll_y+dy))
-	end
+	pan(match,c,dx,dy)
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end
 

@@ -4,21 +4,10 @@ local relations<const> = require('game/relations')
 local pose<const> = require('actors/footballer/contact_pose')
 local moves<const> = require('content/contact_poses')
 
--- D130 -> 75B8/75FA. DBRA starts at eight, so the tenth field slot
--- cannot be summoned. Compare the upper words only; ties keep slot order.
+-- D14E rejects pending contact after ranking, without trying another player.
 local summon<const> = function(fallen)
-	local match<const> = fallen.scene.members.match
-	local base<const> = fallen.side*11
-	local nearest, distance = nil,65535
-	for i=base+1,base+9 do
-		local player<const> = match.players[i]
-		if relations.available(player) then
-			local dx<const>,dy<const> = player.x-fallen.x,player.y-fallen.y
-			local d<const> = (dx*dx+dy*dy)>>16
-			if d<distance then nearest,distance=player,d end
-		end
-	end
-	if nearest then
+	local nearest<const>, found<const> = relations.nearest(fallen.scene.members.match,fallen.side,fallen.x,fallen.y)
+	if found and not nearest:has_tag('first_touch') then
 		nearest.assisting=fallen
 		nearest.state_machines:dispatch('interrupted')
 		nearest.duel:transition_to('/assist')

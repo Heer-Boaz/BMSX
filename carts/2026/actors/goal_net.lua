@@ -13,13 +13,14 @@ setmetatable(goal_net, { __index = world_object })
 
 local goal_line<const>, rear<const> = pitch.goal_line, pitch.net_rear
 local near_post<const>, far_post<const>, roof<const> = pitch.near_post, pitch.far_post, pitch.crossbar
+local before_rear<const>, between_posts<const>, below_roof<const>, enclosed<const> = 4, 2, 1, 7
 
 -- Only the defending end participates in a goal. A keeper carried over
 -- the line by a Hyper shot can hit this same net before the goal is awarded.
 function goal_net.register()
 	prefab.define({
 		def_id = 'goal_net', class = goal_net, components = {timeline_component.new},
-		defaults = { inside = false, graphic = 0, x = 0, draw_x = 0, mirror = false },
+		defaults = { planes = 0, graphic = 0, x = 0, draw_x = 0, draw_y = near_post, draw_z = 0, mirror = false },
 	})
 end
 
@@ -30,12 +31,11 @@ function goal_net:bind()
 	self.timelines:register('deformation', clips.powered.def)
 end
 
-function goal_net:enter_goal(ball)
-	self.inside = true
-	ball.flags = ball.flags & ~flags.in_net
+function goal_net:enter_goal()
+	self.planes = enclosed
 end
 
-local strike<const> = function(net, ball, cue)
+local strike<const> = function(net, ball)
 	local speed<const> = s16(ball.speed)
 	local reaction<const> = ball.flags & flags.powered ~= 0 and clips.powered
 		or (speed < 40 and clips.soft or (speed < 64 and clips.medium or clips.hard))
@@ -43,14 +43,13 @@ local strike<const> = function(net, ball, cue)
 	net.mirror = ball.x >= 0
 	net.x = net.mirror and 0x1c80 or -0x1c80
 	net.section = clips.sections[math.max(0, math.min(2, (ball.y // 65536 - near_post) // 512))]
-	ball.flags, ball.vz = ball.flags | flags.in_net, 0
+	ball.vz = 0
 	net.timelines:play('deformation', reaction)
-	sound.play(cue)
 end
 
 -- 2c7a8: the last drawing still counts as a release turn. Ordinary
 -- shots also have to cross back through the rear plane after reversing.
-local rebound<const> = function(net, ball)
+local rebound<const> = function(net, ball, slot)
 	local stretched<const> = net.motion.head < net.motion.last_frame
 	if ball.flags & flags.powered ~= 0 then
 		if stretched then return end
@@ -68,58 +67,88 @@ local rebound<const> = function(net, ball)
 		if math.abs(ball.x // 65536) > rear or stretched then return end
 	end
 	if net.motion.playing then net.timelines:stop('deformation') end
-	net.reaction = nil
+	slot.base, slot.frame = net.reaction.spray_base, net.reaction.debris_frame
+	slot.effect = nil
 	ball.flags = ball.flags & ~flags.in_net
 end
 
-function goal_net:continue_impact(ball)
-	self.graphic = 0
-	if not self.reaction then return end
-	if self.motion.playing then self.timelines:advance('deformation') end
-	if not self.motion.playing then
-		self.draw_x = self.x
-		local shift<const> = self.reaction.exit_shift
-		self.x = s16(self.x + (ball.x < 0 and -shift or shift))
+-- Task 40 samples the speed after the sides and roof have been resolved.
+function goal_net:deform(ball, slot)
+	if slot.starting then
+		slot.starting = false
+		strike(self, ball)
+	else
+		if self.motion.playing then self.timelines:advance('deformation') end
+		if not self.motion.playing then
+			self.draw_x = self.x
+			local shift<const> = self.reaction.exit_shift
+			self.x = s16(self.x + (ball.x < 0 and -shift or shift))
+		end
 	end
-	rebound(self, ball)
+	rebound(self, ball, slot)
 end
 
--- During the carry it is the keeper, not the parked ball, that crosses
--- the rear plane. The rebound then continues without a second strike.
+-- 12D62 sets the contact bit even if all eleven effects are busy.
+-- The keeper continues carrying the ball without an ordinary ricochet.
 function goal_net:carry(ball, keeper_x)
 	if math.abs(keeper_x) >= rear and ball.flags & flags.in_net == 0 then
-		strike(self, ball, cues.powered_net_impact)
-		rebound(self, ball)
-	else
-		self:continue_impact(ball)
+		ball.flags = ball.flags | flags.in_net
+		sound.play(cues.powered_net_impact)
+		self.scene.members.match.field_effects:reserve(self, keeper_x, ball.y // 65536)
 	end
+end
+
+-- 7D04–7D5E / 7E58–7EB0: crossing from the field into all three
+-- planes is a shot at goal. Entering from the side or above is a miss.
+-- A bounce leaves the ball on its original side of each struck plane.
+function goal_net:cross(ball, within_depth)
+	local y<const> = ball.y // 65536
+	local previous<const> = self.planes
+	local planes = (within_depth and before_rear or 0)
+		| (y >= near_post and y < far_post and between_posts or 0)
+		| (ball.z // 65536 <= roof and below_roof or 0)
+	if planes == enclosed and (previous == 0 or previous == enclosed) then
+		self.planes = enclosed
+		return true
+	end
+	if planes == enclosed or previous == enclosed then
+		local crossed<const> = planes ~ previous
+		if crossed & between_posts ~= 0 then
+			planes = planes ~ between_posts
+			local post<const> = y <= pitch.restart_split and near_post or far_post
+			ball.y = (post << 16) | (ball.y & 65535)
+			ball:reflect_y()
+			ball.speed = ball.speed >> 1
+		end
+		if crossed & below_roof ~= 0 then
+			planes = planes ~ below_roof
+			ball.z = (roof << 16) | (ball.z & 65535)
+			ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
+		end
+	end
+	self.planes = planes
+	return false
 end
 
 function goal_net:advance(ball)
 	local depth<const> = math.abs(ball.x // 65536)
-	if depth <= goal_line then self.inside = false end
-	if not self.inside then return self:continue_impact(ball) end
+	if depth <= goal_line then self.planes = 0 end
+	if self.planes ~= enclosed then return end
 
-	-- 7E8C / 7EB0 halve the speed before the net task samples it at 2C798.
-	local y<const>, z<const> = ball.y // 65536, ball.z // 65536
-	local hit<const> = depth >= rear and ball.flags & flags.in_net == 0
-	-- Both clamps return the ball inside the mesh, so each plane can
-	-- be crossed again next turn. Keep the fractional position intact.
-	if y < near_post or y >= far_post then
-		ball.y = ((y < near_post and near_post or far_post) << 16) | (ball.y & 65535)
-		ball:reflect_y()
-		ball.speed = ball.speed >> 1
+	-- 7E06–7E44: without a free field effect the ball reflects immediately,
+	-- one unit inside the rear plane. The impact sound plays in either case.
+	if depth >= rear and ball.flags & flags.in_net == 0 then
+		if self.scene.members.match.field_effects:reserve(self, ball.x // 65536, ball.y // 65536) then
+			ball.flags = ball.flags | flags.in_net
+		else
+			local edge<const> = ball.x < 0 and 1 - rear or rear - 1
+			ball.x = (edge << 16) | (ball.x & 65535)
+			ball.speed = ball.speed >> 2
+			ball:reflect_x()
+		end
+		sound.play(cues.net_impact)
 	end
-	if z > roof then
-		ball.z = (roof << 16) | (ball.z & 65535)
-		ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
-	end
-	if hit then
-		strike(self, ball, cues.net_impact)
-		rebound(self, ball)
-	else
-		self:continue_impact(ball)
-	end
+	self:cross(ball, true)
 end
 
 return goal_net

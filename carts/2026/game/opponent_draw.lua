@@ -2,6 +2,7 @@ local progression<const> = require('cartlib/progression')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local random<const> = require('game/random').advance
+local switches<const> = require('game/switches')
 local clips<const> = require('content/opponent_draw')
 
 local advance_flag<const> = function(match)
@@ -23,7 +24,11 @@ local enter<const> = function(match)
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
 		if pad.side>=0 and not pad.actor then controls.leave(match,pad) end
-		if pad.side>=0 then stop_buttons=stop_buttons|(0x30<<pad.shift) end
+		if pad.side>=0 then
+			stop_buttons=stop_buttons|switches.actions[port]
+			-- 204CA: P1 alone uses border 6, P2 and co-op use 9.
+			draw.marker_port=port
+		end
 	end
 	draw.stop_buttons=stop_buttons
 	draw.next_round=progression.get(match,'round')
@@ -44,15 +49,20 @@ return {
 		},
 		spin = {
 			entering_state = function(self)
-				self.result.timer = 704
+				local draw<const> = self.result
+				draw.timer = 704
+				draw.held = switches.shared_actions(self.keys & draw.stop_buttons)
 			end,
 			update = function(self)
 				local draw<const> = self.result
 				draw.marker = draw.cursor
 				draw.timer = draw.timer - 1
-				if draw.timer == 0 or draw.pressed & draw.stop_buttons ~= 0 then
+				-- 20236: combine participating seats before detecting edges.
+				local held<const> = switches.shared_actions(self.keys & draw.stop_buttons)
+				if draw.timer == 0 or held & ~draw.held ~= 0 then
 					return '/opponent_select/brake'
 				end
+				draw.held = held
 				if draw.timer & 1 == 0 then advance_flag(self) end
 			end,
 		},

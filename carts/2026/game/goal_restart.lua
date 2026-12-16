@@ -67,7 +67,12 @@ local advance<const> = function(match)
 	if pending then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 	if not celebration.pan then
 		ball.parked=false
-		if not celebration.spotted then ball:advance(match.tick+match.field_clock);match.net:advance(ball) end
+		if not celebration.spotted then
+			local tick<const> = match.tick+match.field_clock
+			ball:advance(tick)
+			match.net:advance(ball)
+			ball:animate(match,tick)
+		end
 	end
 	match.state_machines:update_clock(clock.gameplay)
 end

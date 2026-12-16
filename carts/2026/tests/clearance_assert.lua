@@ -42,6 +42,23 @@ return {kind='unit', tests={
 		possession.resolve_contacts(match)
 		player:update(match,6)
 		assert(match.owner==player and not player.has_ball and ball.speed==36 and ball.vz==0 and ball.z>0)
+		-- A rebound from another player does not reopen the same header.
+		ball.flags=0
+		ball.x,ball.y,ball.z=player.x<<16,player.y<<16,player.z<<16
+		possession.resolve_contacts(match)
+		assert(not player.has_ball,'only one header per jump')
+	end,
+	header_interrupted = function()
+		local match<const>,player<const>,ball<const> = cross(2,0x300,0xa0)
+		ball.x,ball.z=player.x<<16,(player.z+320)<<16
+		possession.resolve_contacts(match)
+		assert(player.has_ball)
+		local opponent<const> = match.players[1]
+		opponent.x,opponent.y,opponent.facing=player.x-128,player.y,0
+		opponent.state_machines:dispatch('standing_strike')
+		player:update(match,1)
+		assert(not player.has_ball and ball.kicks==0 and ball.speed==34,
+			'the hit dislodges the ball without imparting header speed')
 	end,
 	missed_jump = function()
 		local match<const>,player<const>,ball<const> = cross(2,0x100,0xa0)

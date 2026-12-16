@@ -15,7 +15,7 @@ local possession<const> = require('services/possession')
 local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
 local stands<const> = require('game/stands')
 local footballer_actor<const> = require('actors/footballer/footballer')
-local switches<const> = require('game/credit')
+local switches<const> = require('game/switches')
 local relations<const> = require('game/relations')
 local crowd<const> = require('components/crowd')
 local field_effects<const> = require('components/field_effects')
@@ -72,7 +72,7 @@ function fixture.register()
 		class = fixture,
 		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','restart_sequence','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
-			order_time=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
+			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
 			injury_fouls=0, history=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
@@ -203,14 +203,7 @@ function fixture:award_foul(offender,opponent,heading)
 	self.state_machines:dispatch('review_foul')
 end
 
-local advance_play<const> = function(match,keys,pressed)
-	if not match.shootout then match.crowd:advance() end
-	if match.result then
-		return finish.advance(match,pressed)
-	end
-	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then
-		finish.begin(match);return true
-	end
+local advance_play<const> = function(match,keys)
 	if not match.shootout then camera.advance_scroll(match) end
 	if match.tick<0 then
 		if match.tick>=opening.flags_tick then score.flags(match.score) end
@@ -290,10 +283,6 @@ local advance_play<const> = function(match,keys,pressed)
 				official.state_machines:dispatch('ball_contact')
 			end
 			ball:advance(field_clock_tick)
-			if ball.flags&ball_flags.hyper~=0 then
-				local sc<const> = camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
-				if sc>0 and sc<=0x80000 then match.chroma=(match.chroma+1)%31 end
-			end
 		end
 	end
 	if not serving and match:has_tag('keeper_service') then
@@ -302,10 +291,13 @@ local advance_play<const> = function(match,keys,pressed)
 	end
 	local pending<const> = match.set_piece
 	local foul<const> = pending and pending.kind==restart_kind.foul
-	if not ball.parked and not foul then
-		local live<const> = match:has_tag('live_play')
-		if live then stands.zone(match) end
-		if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
+	if not ball.parked then
+		if not foul then
+			local live<const> = match:has_tag('live_play')
+			if live then stands.zone(match) end
+			if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
+		end
+		ball:animate(match,field_clock_tick)
 	end
 	-- A crossing during 1217e waits for the keeper to release at 12a34.
 	if ball.exit_x and match:has_tag('live_play') then
@@ -318,6 +310,7 @@ end
 
 function fixture.advance(match,keys)
 	match.highlight=0
+	local had_credit<const> = match.credits > 0
 	local pressed<const>,changed<const> = switches.sample(match,keys)
 	if match:has_tag('replay') then
 		local pad<const> = match.score.scorer_pad
@@ -329,21 +322,41 @@ function fixture.advance(match,keys)
 		match.tick=match.tick+1
 		return true
 	end
-	if not match.result then
+	local timer<const> = match.score
+	local expired<const> = timer.minutes==0 and timer.seconds==0 and not match:has_tag('defer_whistle')
+	if not match.result and not expired then
+		-- 1F5D0 runs before the stations. The opening whistle (3C40)
+		-- spends the first tick; a paid entry also runs during a stoppage.
+		if timer.fraction==score.paid_entry or (match.ball.flags&ball_flags.powered==0
+			and (match.tick==opening.release_tick or match:has_tag('live_play'))) then
+			score.clock(timer)
+		end
 		local selecting<const> = orders.poll(match,keys,pressed,changed)
-		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
-		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
-		-- 2DEEE: the restart waits, but the cabinet clock and late joins continue.
-		if selecting then
+		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed,had_credit) end
+		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed,had_credit) end
+		-- 2DEEE holds the introduction only. During play the field keeps
+		-- running and the taker waits for both stations to finish.
+		if selecting and match:has_tag('await_kickoff') then
 			match.field_clock=(match.field_clock+1)&65535
 			return true
 		end
 	end
-	local redraw<const> = advance_play(match,keys,pressed)
+	if not match.shootout then match.crowd:advance() end
+	local redraw
+	if match.result then
+		redraw=finish.advance(match,pressed)
+	elseif expired then
+		finish.begin(match)
+		redraw=true
+	else
+		redraw=advance_play(match,keys)
+	end
 	-- Task 40 (775A) samples the field after the players and ball.
 	-- New trails draw immediately; retiring slots are busy until this turn.
 	local effects<const> = match.field_effects
 	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
+	-- 4D runs after 40: the camera shifts now, debris launches next turn.
+	if effects.shake.playing then match.timelines:advance('net_shake') end
 	match.tick=match.tick+1
 	return redraw
 end

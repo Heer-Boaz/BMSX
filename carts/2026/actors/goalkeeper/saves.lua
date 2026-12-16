@@ -71,10 +71,15 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	if intercept_height<=0 then return end
 	intercept_height=math.max(0,intercept_height-0x170)
 	if intercept_height>0x1b0 then
-		x,y=goalkeeper.line_x,goalkeeper.line_y;arrival_ticks,intercept_height=arrival(ball,x,y,ball_x,ball_y);intercept_height=math.min(0x1b0,intercept_height-0x170)
+		x,y=goalkeeper.line_x,goalkeeper.line_y
+		arrival_ticks,intercept_height=arrival(ball,x,y,ball_x,ball_y)
+		-- 118FC: unlike the first estimate, the line prediction keeps
+		-- negative clearance as the lob drops back within reach.
+		intercept_height=math.min(0x1b0,s16(intercept_height-0x170))
 	end
 	local dive_heading<const>,distance<const> = geo.polar(x-goalkeeper.x,y-goalkeeper.y)
-	local low<const> = intercept_height>0 and intercept_height<=0xef
+	-- 1193C / 11948: only zero skips the jump, then signed BGT.
+	local low<const> = intercept_height~=0 and intercept_height<=0xef
 	local data<const> = low and geo.low_dive or geo.high_dive
 	local jump_profile<const>: *word = data
 	local height_steps<const>: *u16 = data+8
@@ -102,8 +107,9 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	goalkeeper.facing=dive_heading;goalkeeper.jump_heading=dive_heading;goalkeeper.run_ticks=run_ticks;goalkeeper.wait_ticks=wait_ticks;goalkeeper.jump_ticks=jump_ticks;goalkeeper.jump_stride=stride
 	goalkeeper.diving=dive_in_motion;goalkeeper.touched=false;goalkeeper.low_jump=low;goalkeeper.jump_vz=jump_profile[0];goalkeeper.gravity=jump_profile[1]
 	goalkeeper.vx,goalkeeper.vy=geo.vector(dive_heading,sprint and stride or speed)
-	local near_axis<const> = ((shot_heading+32)&127)<64
-	if not near_axis then goalkeeper.save_style=(dive_in_motion or low) and state.style.reaching_catch or state.style.upright_catch
+	-- 11A86–11AD4 choose the approach once, even if the shot curves.
+	goalkeeper.shuffle_save=((shot_heading+32)&127)<64
+	if not goalkeeper.shuffle_save then goalkeeper.save_style=(dive_in_motion or low) and state.style.reaching_catch or state.style.upright_catch
 	elseif ((match.field_clock+match.tick)&1)==0 then goalkeeper.save_style=dive_in_motion and (low and state.style.low_diving_catch or state.style.high_diving_catch) or state.style.upright_catch
 	else goalkeeper.save_style=dive_in_motion and low and state.style.low_parry or state.style.high_parry end
 	return '/saving/approach'
@@ -111,10 +117,11 @@ end
 
 local skill<const>: *u8 = geo.keeper_skill
 
--- 11fba / 12044. A touch is conditional on the ball's live box and
--- vertical difference, not on completion of a jump or predicted arrival.
+-- 11FCA forbids a catch after the whistle. A committed punch (12044)
+-- goes straight to the contact box and can still deflect the dead ball.
 local contact<const> = function(match,goalkeeper,parry_only)
-	if goalkeeper.touched or match:has_tag('no_interception') or match.ball.flags&ball_flags.powered~=0 then return end
+	if goalkeeper.touched or match.ball.flags&ball_flags.powered~=0 then return end
+	if not parry_only and not match:has_tag('live_play') then return end
 	local ball<const> = match.ball
 	if (((ball.x//65536-goalkeeper.x)+64)&65535)>128 or (((ball.y//65536-goalkeeper.y)+48)&65535)>96 or
 		((ball.z//65536-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
@@ -136,10 +143,10 @@ local contact<const> = function(match,goalkeeper,parry_only)
 end
 
 
--- 11afc / 11bb2 / 11cd6: the ball must still be free and in flight
--- during the run, the line wait and the final wait before take-off.
+-- 11B76 / 11BCC: a line crossing ends the run or wait even while
+-- the ball is still airborne. A dive already in flight finishes.
 local interrupted<const> = function(ball)
-	return ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0)
+	return ball.flags&(ball_flags.held|ball_flags.boundary_mask)~=0 or (ball.vz<=0 and ball.z>>16==0)
 end
 
 -- 11AF0: until take-off the prediction can be overtaken by play. Both
@@ -151,7 +158,7 @@ local approach<const> = function(self)
 		self.run_ticks=self.run_ticks-1
 		motion.step(self,self.vx,self.vy)
 		self.gait=(self.gait+8)&65535
-		if ((ball.heading+32)&127)<64 then
+		if self.shuffle_save then
 			self.move_heading=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
 			self.facing=geo.turn_toward(self.facing,self.move_heading)
 			self.movement=state.movement.shuffling

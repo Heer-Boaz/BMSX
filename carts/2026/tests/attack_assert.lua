@@ -5,6 +5,52 @@ local match<const> = require('game/match')
 local kick<const> = require('game/kick')
 
 local rank<const> = require('game/relations').rank
+local take_contact<const> = require('services/possession').take_contact
+local dismiss<const> = require('services/roster').remove
+
+-- France's captain has a forward option and a backward one. In both
+-- situations the next pass under pressure should go to the forward.
+local next_pass<const> = function(turnover)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,4,3,0)
+	m.flow:transition_to('/open_play')
+	local ball<const>,captain<const>,forward<const> = m.ball,m.players[12],m.players[13]
+	for i=1,22 do
+		m.players[i].x,m.players[i].y=-0x1200,0xe80
+	end
+	if turnover then
+		-- He previously passed to this same forward, then had to defend.
+		captain.last_receiver=forward.role
+		m.owner,m.players[1].has_ball=m.players[1],true
+		ball.flags,m.history=0x8000,0
+		rank(m,m.ranks,0,0xe80,true)
+		captain:update(m,2691)
+	else
+		-- Both outlets for the defender are gone. He must carry before
+		-- the captain gets the ball in the same attack.
+		dismiss(m,m.players[16])
+		dismiss(m,m.players[17])
+		local defender<const> = m.players[18]
+		ball.flags,m.history=1,1
+		take_contact(defender,m)
+		rank(m,m.ranks,0,0xe80,true)
+		defender:update(m,2691)
+		assert(defender.has_ball)
+	end
+	m.players[1].x,m.players[1].y=0,0xf80
+	forward.x,m.players[15].x=0x400,-0x400
+	captain.x,captain.y,captain.facing,captain.target=0,0xe80,0,0
+	ball.x,ball.y,ball.z,ball.flags,ball.speed=0,0xe80<<16,0,m.history&1,26
+	take_contact(captain,m)
+	rank(m,m.ranks,0,0xe80,true)
+	for tick=2692,2705 do
+		captain:update(m,tick)
+		if tick<2705 then assert(captain.has_ball) end
+	end
+	assert(not captain.has_ball and ball.speed==36 and ball.heading==0
+		and math.abs(ball.land_x-forward.x)<=1 and ball.land_y==forward.y,
+		'expected forward pass, speed='..ball.speed..' x='..ball.land_x..' y='..ball.land_y)
+	m.scene:dispose()
+end
 
 -- The intended receiver and his marker are straight ahead. Only the
 -- third runner can get free; move him outside passing range for the lob.
@@ -33,6 +79,26 @@ local pressure_pass<const> = function(free)
 	else
 		assert(ball.speed==38 and ball.land_x==0xa7f and ball.land_y==0xe80,'pass did not clear the defence '..ball.land_x..','..ball.land_y..' speed '..ball.speed)
 	end
+end
+
+-- World 2700: the keeper screens the direct shot and the carrier
+-- crosses instead of targeting a teammate. Measure release, not AI state.
+local cross<const> = function(round,setup,expected)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,round,3,0)
+	m.flow:transition_to('/open_play')
+	local carrier<const>,keeper<const>,ball<const> = m.players[12],m.players[11],m.ball
+	keeper.x,keeper.y=setup.keeper_x,setup.keeper_y
+	carrier.x,carrier.y,carrier.facing,carrier.target=0x1600,setup.y,setup.incoming,setup.incoming
+	carrier.held_ticks,carrier.has_ball,carrier.new_turn=setup.held,true,setup.held==0
+	m.rng,m.owner=setup.rng,carrier
+	ball.x,ball.y,ball.z,ball.flags=carrier.x<<16,carrier.y<<16,0,0x8001
+	for elapsed=0,expected.delay do
+		carrier:update(m,2700+elapsed)
+		if elapsed<expected.delay then assert(carrier.has_ball,'premature cross') end
+	end
+	assert(not carrier.has_ball and ball.speed==expected.speed and ball.heading==expected.heading,
+		'wrong cross from Y='..setup.y..' speed='..ball.speed..' heading='..ball.heading)
+	m.scene:dispose()
 end
 
 -- Draw the keeper off the ground with a high shot. The rebound must
@@ -87,7 +153,26 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hp==poses,'attacking composites '..hp)
 end
 return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
+	long_cross_threshold=function()
+		-- One field unit changes the doubled span from 14FE to 1500.
+		local wing<const> = {y=0x502,keeper_x=0x1a00,keeper_y=0xc00,rng=0x101,incoming=64,held=0}
+		cross(2,wing,{delay=5,speed=34,heading=64})
+		wing.y=0x501
+		cross(2,wing,{delay=0,speed=63,heading=64})
+		wing.incoming=0
+		cross(2,wing,{delay=10,speed=63,heading=64})
+	end,
+	reverse_cross=function()
+		-- The target lies behind the carrier: the word span wraps.
+		local wing<const> = {y=0xf00,keeper_x=0x1a00,keeper_y=0xeff,rng=0x101,incoming=192,held=1}
+		cross(1,wing,{delay=5,speed=33,heading=192})
+		cross(2,wing,{delay=0,speed=63,heading=192})
+		local first_touch<const> = {y=0x1200,keeper_x=0x1900,keeper_y=0xf08,rng=0x2fe,incoming=192,held=0}
+		cross(2,first_touch,{delay=0,speed=63,heading=192})
+	end,
 	redirect_under_pressure=function() pressure_pass(true) end,
+	reuse_forward_after_turnover=function() next_pass(true) end,
+	pass_after_exhausted_options=function() next_pass(false) end,
 	clear_blocked_lanes=function() pressure_pass(false) end,
 	standing_shot_after_control=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)

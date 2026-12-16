@@ -2,6 +2,21 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local possession<const> = require('services/possession')
+local kick<const> = require('game/kick')
+local set_piece<const> = require('game/set_piece')
+
+local lob<const> = function(height)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.flow:transition_to('/open_play')
+	local keeper<const>,shooter<const>,ball<const> = m.players[11],m.players[12],m.ball
+	keeper.x,keeper.y=5500,0xe80
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.z=4096<<16,keeper.fy,height<<16
+	possession.claim(m,shooter)
+	kick.launch(m,shooter,0,54,34<<16)
+	return m,keeper,ball
+end
 
 -- The projector can reject a keeper without suspending his task. Fold
 -- exactly the ordered composites submitted to 2f7a, not a stale pose.
@@ -39,6 +54,74 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	assert(hb==eb,'ball through palm contact: '..hb)
 end
 return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
+	turn_after_deflected_lob=function()
+		local m<const>,keeper<const>,ball<const> = lob(100)
+		keeper.x,keeper.y=6100,0xfac
+		keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+		for tick=2700,2737 do
+			m.tick=tick-m.field_clock
+			keeper:update()
+			ball:advance(tick)
+			if tick==2729 then ball.heading=64 end
+			if tick==2736 then assert(keeper.x==6100 and keeper.facing==128) end
+		end
+		assert(keeper.x>6100 and keeper.y>0xe80 and keeper.facing==120,'keeper waited too long for the original shot')
+		m.scene:dispose()
+	end,
+	lob_over_crossbar=function()
+		local m<const>,keeper<const>,ball<const> = lob(650)
+		for tick=2700,2716 do
+			m.tick=tick-m.field_clock
+			keeper:update()
+			if tick==2711 then ball.x=0x19ff<<16 end
+			ball:advance(tick)
+			if tick==2711 then
+				assert(not ball:resolve_boundaries(true))
+				set_piece.resolve_exit(m)
+			elseif tick>2711 then
+				assert(keeper.x==5775 and keeper.z==0,'keeper continued running after the ball went out')
+			end
+		end
+		m.scene:dispose()
+	end,
+	whistle_before_takeoff=function()
+		-- Even launch: catch attempt. Odd launch: a punch can still
+		-- deflect the dead ball, but must never grant possession.
+		for start=2700,2701 do
+			local m<const>,keeper<const>,ball<const> = lob(650)
+			for tick=start,start+44 do
+				m.tick=tick-m.field_clock
+				keeper:update()
+				ball:advance(tick)
+				if tick==2743 then m:award_foul(m.players[13],m.players[1],0) end
+			end
+			assert(not keeper.has_ball and keeper.z==29)
+			assert(ball.speed==(start==2700 and 54 or 27),'wrong contact after whistle')
+			m.scene:dispose()
+		end
+	end,
+	descending_lob_on_the_line=function()
+		-- World 2701: the lob clears the keeper's first reach. At the
+		-- goal line only the middle trajectory needs no jump at all.
+		for height=736,738 do
+			local m<const>,keeper<const>,ball<const> = lob(height)
+			for tick=2701,2745 do
+				m.tick=tick-m.field_clock
+				keeper:update()
+				ball:advance(tick)
+			end
+			if height==737 then
+				m.tick=m.tick+1
+				keeper:update()
+				possession.resolve_contacts(m)
+				assert(keeper.z==0 and keeper.has_ball,'expected a standing reception')
+			else
+				assert(keeper.z==29 and ball.speed==27 and ball.x//65536<6472,
+					'low parry from '..height..': jump '..keeper.z..', ball speed '..ball.speed)
+			end
+			m.scene:dispose()
+		end
+	end,
 	open_play_both_goals=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e

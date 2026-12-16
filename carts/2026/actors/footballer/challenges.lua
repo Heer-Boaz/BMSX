@@ -179,7 +179,9 @@ local states<const> = function()
 				contact = {
 					def = pose.definition(moves.slide_rise, drift),
 					on_finished = function(self)
-						self.z, self.action = 0, 0
+						-- B3B2: only a completed slide lowers the feet. A hit
+						-- retains their height until field re-entry at 9DCE.
+						self.z=0
 						return '/ready'
 					end,
 				},

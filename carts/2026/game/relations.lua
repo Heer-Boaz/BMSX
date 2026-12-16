@@ -54,6 +54,22 @@ local available<const> = function(v)
 	return not v.sent_off and not committed(v) and not v.assignment
 end
 
+-- 75b8/75fa uses only the HIGH word of the squared distance, strict
+-- improvement in slot order and DBRA #8; the tenth outfielder is not scanned.
+local nearest<const> = function(match,side,x,y)
+	-- 75fe initializes A0 to the first slot even if no distance wins.
+	local best,dist=match.players[side*11+1],65535
+	for i=side*11+1,side*11+9 do
+		local footballer<const> = match.players[i]
+		if available(footballer) then
+			local dx<const>,dy<const> = footballer.x-x,footballer.y-y
+			local d<const> = (dx*dx+dy*dy)>>16
+			if d<dist then best,dist=footballer,d end
+		end
+	end
+	return best,dist~=65535
+end
+
 -- 76ca scans the ten positive opponents in slot order. No keeper or ball
 -- ownership test here: this hit box is shared by the kicking and paired moves.
 local opponent_at<const> = function(match,footballer,x,y)
@@ -93,4 +109,4 @@ local mark_pose<const> = function(player)
 	if mark==player.scene.members.match.ball then return mark.x//65536,mark.y//65536,mark.heading end
 	return mark.x,mark.y,mark.facing
 end
-return {mark_pose=mark_pose,rank=rank,backup=backup,scan=scan,sweep=sweep,committed=committed,available=available,opponent_at=opponent_at}
+return {nearest=nearest,mark_pose=mark_pose,rank=rank,backup=backup,scan=scan,sweep=sweep,committed=committed,available=available,opponent_at=opponent_at}

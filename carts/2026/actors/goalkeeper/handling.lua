@@ -8,6 +8,7 @@ local saves<const> = require('actors/goalkeeper/saves')
 local distribution<const> = require('actors/goalkeeper/distribution')
 local power_shots<const> = require('actors/goalkeeper/power_shots')
 
+local challenge<const> = require('actors/goalkeeper/challenge')
 local conceding<const> = require('actors/goalkeeper/conceding')
 local stoppage<const> = require('actors/goalkeeper/stoppage')
 local state<const> = require('actors/goalkeeper/states')
@@ -37,6 +38,7 @@ local track<const> = function(self)
 	elseif ball.flags&flags.held~=0 or ball.z>>16==0 then self.tracking_flight=false end
 	local defence<const> = self.defence
 	defence.evaluate(self,defence,defence.operand)
+	if self.challenge_target then return '/challenge' end
 end
 
 local register<const> = function()
@@ -56,6 +58,7 @@ local register<const> = function()
 		spectator={},
 		ready={update=function() return '/tracking' end},
 		tracking={entering_state=track,update=track},
+		challenge=challenge,
 		stoppage=stoppage.definition(),
 		conceding=conceding.definition(),
 		saving={tags={'saving'},on={goal='no_op',conceded='no_op'},states=saves.states()},

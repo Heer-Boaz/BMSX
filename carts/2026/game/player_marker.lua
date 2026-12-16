@@ -1,5 +1,11 @@
 local divs<const> = require('game/words').divs
 
+-- D718: both an immediate handoff and arrival after a flight restart
+-- the search at the nearest player with a fresh transfer interval.
+local settle<const> = function(pad)
+	pad.marker_flying, pad.rank, pad.switch_polls = false, 1, 50
+end
+
 -- D778 / D7B0: control changes immediately. Only the marker travels,
 -- and only after fifty polls without possession since the last switch.
 local transfer<const> = function(pad, previous)
@@ -25,7 +31,7 @@ local sample<const> = function(pad)
 				pad.marker_x = pad.marker_x + (divs(dx << 16, h) << 3)
 			end
 		else
-			pad.marker_flying = false
+			settle(pad)
 		end
 	end
 	if not pad.marker_flying then
@@ -50,4 +56,4 @@ local sample<const> = function(pad)
 	end
 end
 
-return {transfer=transfer, sample=sample}
+return {settle=settle, transfer=transfer, sample=sample}

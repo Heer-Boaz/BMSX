@@ -9,15 +9,21 @@ end
 
 -- The one-credit USA/France reference input (World 1f868 exit RNG 908e).
 -- Press both confirmations on the same arcade countdowns, not host deadlines.
-local start<const> = function(t,step_idle)
-	-- Close the coin switch before the first sample, like the cup tape.
-	-- The time of the first *presentation* depends on the opening uploads.
-	t:down('Digit5')
+local start<const> = function(t,step_idle,start_clock)
+	-- Wait for the coin to clear the contact before starting.
+	t:press('Digit5',2)
 	t:wait_until('credit accepted',function()
 		return tournament and tournament.credits==1 and not tournament.selection
 	end,100)
-	t:up('Digit5')
-	t:wait_until('start enabled',function() return tournament.current.tick>=3 end,40)
+	if step_idle then
+		-- World USA/France: field $092B has the same low ten bits as
+		-- the $052B recording used by the attack and keeper routes.
+		local press_at<const> = start_clock or 1027
+		t:at_boundary(world.request_mutation_boundary(),30)
+		while tournament.clock<press_at do step(tournament,0) end
+	else
+		t:wait_until('start enabled',function() return tournament:has_tag('await_start') end,40)
+	end
 	t:press('Digit1',4)
 	-- These scenarios test the field. Step idle cabinet ticks without
 	-- requiring an intermediate display publication for each; both boards

@@ -1,5 +1,5 @@
 -- World 2.2O, paid pre-match selection. Only cabinet switches are written.
--- IC94_SELECT: solo, chosen, versus, coop, early, late, right, timeout.
+-- IC94_SELECT: solo, chosen, versus, versus-c, coop, early, late, right, timeout.
 local m=manager.machine
 local sc=m.screens[':screen']
 local ram=m.devices[':maincpu'].spaces.program
@@ -10,7 +10,7 @@ for port=1,2 do
     local k=port==1 and 1 or 16
     for i,n in ipairs({'up','down','left','right'}) do fields[n..port]=ports[':IN.1']:field(k*2^(i-1)) end
     fields['start'..port]=ports[':IN.0']:field(port*4096)
-    fields['a'..port]=ports[':IN.0']:field(k)
+    fields['confirm'..port]=ports[':IN.0']:field(route=='versus-c' and 4*k or k)
 end
 local changes={}
 local function set(t,k,v)
@@ -26,10 +26,10 @@ if not single then tap(route=='early' and 1305 or route=='late' and 1510 or 1300
 if route~='timeout' then
     if route=='late' then tap(1540,'right1');tap(1560,'right1') end
     if route=='coop' then tap(1540,'right2') end
-    tap(1800,'a1');tap(1800,'a2')
+    tap(1800,'confirm1');tap(1800,'confirm2')
     if route=='coop' then for i=0,4 do tap(2040+i*14,'left2') end end
     if route=='late' then tap(2040,'down1');tap(2060,'down1');tap(2080,'right1');tap(2100,'right1') end
-    if single then tap(2100,'a1');tap(2400,'a1') else tap(2180,'a1');tap(2180,'a2') end
+    if single then tap(2100,'confirm1');tap(2400,'confirm1') else tap(2180,'confirm1');tap(2180,'confirm2') end
     if route=='chosen' then
         for i=0,4 do tap(2220+12*i,'right1') end
         tap(2300,'down1');tap(2315,'down1')

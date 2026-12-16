@@ -19,7 +19,7 @@ local draw<const> = function(match,batch,tick)
 		panel(batch,rom.image_order_time_addr,144,64,32,8,0)
 		if seconds>=10 then panel(batch,digits[seconds//10],152,72,8,8,0) end
 		panel(batch,digits[seconds%10],160,72,8,8,0)
-	elseif match.order_window and tick%60>=20 then
+	elseif match.order_prompt then
 		panel(batch,rom.image_order_prompt_addr,104,64,120,8,0)
 	end
 	for port=0,1 do

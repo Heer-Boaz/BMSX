@@ -49,7 +49,10 @@ local flight<const> = function(self, pose, clip, evaluation)
 	end
 	ball.x, ball.y = (x << 16) | (ball.x & 65535), (y << 16) | (ball.y & 65535)
 	ball.z = ((self.draw_z + clip.reach) << 16) | (ball.z & 65535)
-	if pose.kick then kick.launch(match, self, self.target, 63, 0x1a0000) end
+	if pose.kick then
+		if clip.twisting then self:add_tag('playing_ball') end -- B272
+		kick.launch(match, self, self.target, 63, 0x1a0000)
+	end
 end
 
 -- A884: carry the ball through the first drawing, then release on

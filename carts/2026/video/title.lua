@@ -3,6 +3,7 @@ local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local image<const> = require('cartlib/gx/image')
 local art<const> = require('video/indexed')
+local gp0<const> = require('cartlib/gx/gp0')
 local list<const> = require('cartlib/gx/command_list')
 local selection<const> = require('video/selection')
 local digits<const> = {
@@ -62,39 +63,65 @@ local year<const> = function(batch,tick)
 	end
 end
 
-local animation<const> = function(batch,cabinet)
+local animation<const> = function(batch,cabinet,tick)
 	if cabinet.selection then selection.draw(batch,cabinet);return end
 	if cabinet.credits~=0 then
+		if cabinet.tick<0 then return end
 		images.background(batch,cabinet.tick,0x152)
-		images.panel(batch,rom.image_menu_start_1_addr,88,112,160,8,0)
-		images.panel(batch,rom.image_menu_start_2_addr,88,128,160,8,0)
-		images.panel(batch,rom.image_menu_credit_addr,256,208,56,8,0)
-		images.panel(batch,digits[cabinet.credits],312,208,8,8,0)
+		if cabinet.tick<3 then return end
+		images.panel(batch,rom.image_menu_start_1_addr,88,116,160,8,0)
+		images.panel(batch,rom.image_menu_start_2_addr,88,132,160,8,0)
+		images.panel(batch,rom.image_menu_credit_addr,256,212,56,8,0)
+		images.panel(batch,digits[cabinet.credits],312,212,8,8,0)
 		return
 	end
-	local tick<const> = cabinet.tick
 	bands(batch,tick)
 	if tick<213 then return end
 	-- 3a51a: the player slides in behind the lettering.
 	if tick>278 then images.panel(batch,rom.image_title_player_addr,128+8*math.max(0,302-tick),15,192,208,0) end
 	heading(batch,tick-213)
-	if tick>=215 and tick<277 then stars.draw(batch,tick-213) end
+	if tick>=214 and tick<275 then stars.draw(batch,tick-213) end
 	year(batch,tick)
 	if tick<406 then return end
 	images.panel(batch,rom.image_title_publisher_addr,96,166,112,32,0)
 	images.panel(batch,rom.image_title_copyright_0_addr,40,200,224,8,0)
 	images.panel(batch,rom.image_title_copyright_1_addr,80,208,152,8,0)
 end
+-- 8A32: the PIC decoder fills the inverted picture from the bottom.
+-- Completed lines per World turn, before the 300-turn hold at 8A42.
+rodata revealed: u8[] = {
+	0,0,0,0,2,6,8,13,18,24,29,34,39,44,49,55,60,65,70,75,80,84,89,94,99,
+	105,109,114,118,123,127,132,137,142,147,152,158,163,168,172,177,182,187,192,197,202,208,213,219,
+}
+
 local draw<const> = function(batch,cabinet)
 	if cabinet:has_tag('publisher_intro') then
 		images.panel(batch,rom.image_publisher_addr,88,32,144,160,0,cabinet.publisher_tint)
 		return
 	end
 	if cabinet:has_tag('secret_picture') then
+		local age<const> = cabinet.timelines:get('selection_board').head
+		if age>=379 then return end
+		if age<49 then
+			animation(batch,cabinet,cabinet.tick-age)
+			local rows<const> = revealed[age]
+			if rows==0 then return end
+			-- Last layer of this frame: clip all texture pages with one command.
+			if batch.word_count==batch.word_capacity then list.submit(batch) end
+			local words<const>: *word = batch.words
+			words[batch.word_count]=gp0.drawing_area_top_left | batch.target_x | ((batch.target_y+8+224-rows)<<10)
+			batch.word_count=batch.word_count+1
+		end
 		images.panel(batch,rom.image_title_secret_addr,0,0,320,224,0)
+		-- 8A4C: FF080010 subtracts eight per channel on each turn.
+		if age>=349 then
+			if batch.word_count+4>batch.word_capacity then list.submit(batch) end
+			batch:mode(gp0.draw_mode_blend_subtract)
+			batch:semitransparent_rect(0,0,320,224,(age-348)*0x080808)
+		end
 		return
 	end
-	animation(batch,cabinet)
+	animation(batch,cabinet,cabinet.tick)
 	if cabinet:has_tag('title_visitor') then
 		local x<const> = math.max(224,352-4*(cabinet.tick-cabinet.visitor_start))
 		images.panel(batch,rom.image_title_visitor_addr,x,96,96,128,0)

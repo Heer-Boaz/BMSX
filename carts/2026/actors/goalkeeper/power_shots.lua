@@ -4,6 +4,7 @@ local animation<const> = require('actors/goalkeeper/animation')
 local ball_flags<const> = require('rules/ball_flags')
 local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
+local camera<const> = require('video/camera')
 local geo<const> = require('game/geometry')
 local random<const> = require('game/random')
 local sound<const> = require('game/sound')
@@ -27,11 +28,13 @@ local resolve<const> = function(self)
 		-- 11052 returns an ordinary loose ball, not keeper possession.
 		ball.flags=ball.flags&0xfeff
 		claim(match,self)
-		self.has_ball=false
-		ball.flags=ball.flags&0x7fff
-		ball.heading=(match.field_clock+match.tick+128)&255
+		ball:drop(match.owner,self)
+		ball.heading=(ball.heading&0xff00)|((match.field_clock+match.tick+128)&255)
 		ball.speed=ball.speed>>1
-		ball.vz=0x180000+((((random.advance(match)&255)~128)-128)<<4)
+		-- 11086: EXT.W leaves the upper half zero before LSL.L.
+		-- A negative byte therefore gives the higher of the two arcs.
+		local lift<const> = ((random.advance(match)&255)~128)-128
+		ball.vz=0x180000+((lift&65535)<<4)
 		sound.play(cues.keeper_parry)
 		return '/power/parry'
 	end
@@ -118,15 +121,22 @@ end
 local carry_step<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	self.carry_age=self.carry_age+1
-	if self.carry_age>=5 then
-		self.vz=math.max(-0x800000,self.vz-0x4000)
-		self.fz=self.fz+self.vz
-		if self.fz//65536==0 then self.vz=0 end
-	end
-	move(self,self.vx,self.vy)
-	self.z=self.fz//65536
-	self.draw_z=self.z
+	-- 12D84–12DC8: only a drawn spray yields a field turn. Outside
+	-- the viewport the keeper continues through the remaining spray poses.
+	repeat
+		if math.abs(self.x)>=0x1d80 then return '/power/rebound' end
+		self.carry_age=self.carry_age+1
+		if self.carry_age>=5 then
+			self.vz=math.max(-0x800000,self.vz-0x4000)
+			self.fz=self.fz+self.vz
+			if self.fz//65536==0 then self.vz=0 end
+		end
+		move(self,self.vx,self.vy)
+		self.z=self.fz//65536
+		self.draw_z=self.z
+		if self.carry_age<=5 or self.carry_age>16 then break end
+		camera.publish_actor(match,self)
+	until self.visible
 	match.net:carry(ball, self.x)
 	self.graphic=self.base+(self.carry_age>5 and 1 or 0)
 	self.layer2,self.plain=self.graphic+7,2
@@ -143,11 +153,6 @@ local carried<const> = function(self)
 	carry_step(self)
 end
 
-local carried_turn<const> = function(self)
-	if math.abs(self.x)>=0x1d80 then return '/power/rebound' end
-	carry_step(self)
-end
-
 local rebound_step<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.vz=math.max(-0x800000,self.vz-0x2c000)
@@ -156,8 +161,9 @@ local rebound_step<const> = function(self)
 	move(self,self.vx,0)
 	self.z=self.fz//65536
 	self.draw_z=self.z
-	match.ball:advance(match.field_clock+match.tick)
-	match.net:continue_impact(match.ball)
+	local tick<const> = match.field_clock+match.tick
+	match.ball:advance(tick)
+	match.ball:animate(match,tick)
 end
 
 local rebound<const> = function(self)
@@ -207,7 +213,7 @@ local states<const> = function()
 				on_finished = crushed,
 			} },
 		},
-		carried={entering_state=carried,update=carried_turn},
+		carried={entering_state=carried,update=carry_step},
 		rebound={
 			entering_state=rebound,
 			update=function(self)

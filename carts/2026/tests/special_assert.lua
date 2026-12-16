@@ -1,12 +1,14 @@
 require('tests/football_world')
+local camera<const> = require('video/camera')
 local entry<const> = require('tests/special_entry')
 local setup<const> = entry.pass
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
 
-local fire<const> = function(v,sec,tick)
+local fire<const> = function(v,sec,tick,move)
 	local m<const> = entry.open_goal(sec,tick,v==2)
+	if move then m.players[1].state_machines:dispatch(move) end
 	local goals<const> = m.score.goals
 	local home<const>,away<const> = goals[0],goals[1]
 	match.advance(m,40)
@@ -38,11 +40,93 @@ local fire<const> = function(v,sec,tick)
 	assert(b.flags&0x300==0 and not m.special)
 end
 
+-- World 2668: the same Hyper shot through the middle and against the post.
+local cross<const> = function(y)
+	local m<const> = setup(15,2668,false)
+	local b<const> = m.ball
+	m.owner.has_ball=false
+	b.x,b.y,b.z=-0x19e0<<16,y<<16,0x120<<16
+	b.flags,b.heading,b.speed=0x1300,128,64
+	match.advance(m,0)
+	-- Other players can still be kicking up turf after kickoff.
+	local effects<const> = m.field_effects
+	for i=1,effects.visible do
+		local particle<const> = effects.draws[i]
+		if particle.draw_x==b.x//65536 then return m,true end
+	end
+	return m,false
+end
+
+-- World 2668: centre the shot on the keeper. Only the random seed
+-- before his skill check differs between the two recorded parries.
+local parry<const> = function(seed,peak,landing)
+	local m<const>,keeper<const>,ball<const> = entry.keeper_contact(0)
+	keeper.x,keeper.y=-0x17ca,0xd2b
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.vz=keeper.fx,keeper.fy,0
+	m.teams[1].catch=4
+	m.field_clock=2669-m.tick
+	assert(possession.resolve_power_contact(m))
+	ball:advance(2668)
+	m.rng=seed
+	keeper:update()
+	assert(ball.heading==237 and ball.speed==32 and not keeper.has_ball)
+	local highest=0
+	for tick=2669,landing do
+		ball:advance(tick)
+		highest=math.max(highest,ball.z//65536)
+		if tick<landing then assert(ball.z>0,'early bounce') end
+	end
+	assert(highest==peak and ball.z==0 and ball.speed==24,'parry arc '..highest)
+	m.scene:dispose()
+end
+
+local offscreen_contact<const> = function()
+	local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2)
+	keeper.x,keeper.y=-0x17dd,0xd19
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	ball.x,ball.y,ball.z=keeper.fx,keeper.fy,0x120<<16
+	ball.vz=-0xd000
+	camera.cut(m,1,0x9c)
+	m.field_clock=2669-m.tick
+	assert(possession.resolve_power_contact(m))
+	return m,keeper,ball
+end
+
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
-	central_super=180000000,refusals=180000000,keeper_box=150000000},tests={
+	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
+	parry_recovery=function()
+		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(1)
+		ball.contact_delay=32
+		ball.x=keeper.fx
+		assert(possession.resolve_power_contact(m))
+		ball:advance(2668)
+		keeper:update()
+		local runner<const> = m.players[1]
+		runner.x,runner.y=ball.x//65536,ball.y//65536
+		possession.resolve_contacts(m)
+		assert(runner.has_ball,'pass protection must not block a rebound')
+		m.scene:dispose()
+	end,
+	high_parry=function() parry(0x1cef,694,2717) end,
+	low_parry=function() parry(0x90f3,430,2702) end,
+	hyper_net=function()
+		local m<const>,trail<const> = cross(0xe00)
+		assert(m.score.goals[0]==1 and trail)
+		local phase<const> = m.chroma
+		for i=1,8 do match.advance(m,0) end
+		assert(m.chroma==(phase+8)%31,'Hyper colours froze in the net')
+	end,
+	hyper_post=function()
+		local m<const>,trail<const> = cross(0xb10)
+		assert(m.score.goals[0]==0 and m.ball.heading==0)
+		assert(m.chroma==0 and not trail,'powered trail after hitting post')
+	end,
 	bicycle=function() fire(0,20,0xb6a) end,
 	overhead=function() fire(1,5,0xb6b) end,
 	hyper=function() fire(2,12,0xb70) end,
+	challenge=function() fire(0,15,0xb6a,'standing_strike') end,
+	follow=function() fire(1,15,0xb6b,'pass_follow') end,
 	central_super=function()
 		local m<const> = setup(20,0xb6a,false)
 		match.advance(m,40)
@@ -57,18 +141,57 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			'keeper comes out to parry the central Super')
 	end,
 	refusals=function()
-		for i=1,8 do
+		for i=1,9 do
 			local m<const> = setup(i==1 and 4 or (i==2 and 21 or 15),0xb6a,false)
 			local a<const>,r<const> = m.owner,m.players[1]
 			if i==3 then m.super_used=true
 			elseif i==4 then r.captain=false
 			elseif i==5 then r.x=-0x1200
 			elseif i==6 then r.y=0x1900
-			elseif i==7 then r.action=5 end
+			elseif i==7 then r.state_machines:dispatch('captain_strike')
+			elseif i==9 then r.state_machines:dispatch('receive_ball') end
 			kick.pass(m,a,a.x,a.y,i==8 and 32 or 35,i==8 and 0x800 or 0x1500)
 			assert(not m.special and m.ball.kicks~=0)
 			m.scene:dispose()
 		end
+	end,
+	-- World flank-shot: force the contact at 2668, then let both actors run.
+	hyper_full_field=function()
+		local m<const>,keeper<const>,ball<const> = offscreen_contact()
+		for tick=2669,2769 do
+			if tick==2674 then
+				for i=1,11 do m.field_effects:spray(i,0xe00,0) end
+			end
+			match.advance(m,0)
+			assert(m.net.graphic==0,'late second strike after the keeper hit the net')
+			if tick==2690 then assert(ball.x//65536==-0x1e00,'keeper rebound slowed by the mesh') end
+			if tick==2767 then assert(m.score.goals[0]==1 and ball.x//65536==-0x2806) end
+		end
+		m.scene:dispose()
+	end,
+	hyper_offscreen=function()
+		local m<const>,keeper<const>,ball<const> = offscreen_contact()
+		for tick=2669,2786 do
+			match.advance(m,0)
+			if tick==2674 then assert(keeper.x==-6925 and keeper.z==185,'offscreen carry') end
+			if tick==2689 then
+				assert(not ball.parked and keeper.z==398,'rebound')
+				assert(m.field_effects.visible==1 and m.net.graphic~=0,'only the net stretches on impact')
+			end
+			if tick==2690 then
+				local debris = false
+				for i=1,m.field_effects.visible do
+					if m.field_effects.draws[i].draw_x < -0x1e00 then debris=true end
+				end
+				assert(debris,'missing debris')
+			end
+			if tick==2689 or tick==2737 then assert(m.scroll_x==-284,'net shake') end
+			if tick==2766 then assert(keeper.z==0 and m.score.goals[0]==0) end
+			if tick==2767 then assert(m.score.goals[0]==1,'score after second landing') end
+			if tick==2785 then assert(m.scroll_x==-294,'camera moved during shake') end
+		end
+		assert(m.scroll_x==-306 and m.scroll_y==141,'camera did not resume')
+		m.scene:dispose()
 	end,
 	keeper_box=function()
 		for which=0,2 do

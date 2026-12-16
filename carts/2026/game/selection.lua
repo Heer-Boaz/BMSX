@@ -4,14 +4,11 @@ local random<const> = require('game/random').advance
 local cup<const> = require('game/cup')
 local motion<const> = require('content/selection_motion')
 
-local countdown<const>, input_delay<const> = 703, 15
-
 local join<const> = function(cabinet)
 	for port = 0, 1 do
 		local player<const> = cabinet.ports[port]
 		if not player.paid and cabinet.credits > 0 and (cabinet.pressed >> player.shift) & 128 ~= 0 then
-			player.paid = true
-			cabinet.credits = cabinet.credits - 1
+			player.state_machines:dispatch('admit')
 		end
 	end
 end
@@ -38,18 +35,11 @@ local members<const> = function(cabinet)
 	local done, active = 0, 0
 	for port = 0, 1 do
 		local player<const> = cabinet.ports[port]
-		if not player.paid then
-			player.blink = (player.blink - 1) & 127
-			if cabinet.timer < 0 or cabinet.credits == 0 or (cabinet.pressed >> player.shift) & 128 == 0 then goto next_pad end
-			player.paid = true
-			cabinet.credits = cabinet.credits - 1
-			cabinet.timer = countdown
-			player.unlock_at = cabinet.tick + input_delay
-		end
-		active = active + 1
 		player.director:update()
-		if player.director.current_id == 'chosen' then done = done + 1 end
-		::next_pad::
+		if player.paid then
+			active = active + 1
+			if player.director.current_id == 'chosen' then done = done + 1 end
+		end
 	end
 	if cabinet.timer >= 0 then cabinet.timer = cabinet.timer - 1 end
 	return done == active and (active == 2 or cabinet.timer < 0)
@@ -61,7 +51,7 @@ local countries<const> = function(cabinet)
 	for port = 0, 1 do
 		local player<const> = cabinet.ports[port]
 		if not player.paid then
-			player.blink = (player.blink - 1) & 127
+			player.director:update()
 		elseif player.director.active_frame_work then
 			-- A confirmation consumes its own turn. An expired countdown
 			-- can skip the rest of the flash only on the following turn.
@@ -77,6 +67,10 @@ end
 local animate_board<const> = function(cabinet)
 	cabinet:sample_menu()
 	sparks(cabinet)
+	for port = 0, 1 do
+		local player<const> = cabinet.ports[port]
+		if not player.paid then player.director:update() end
+	end
 	cabinet.timelines:advance('selection_board')
 end
 
@@ -96,19 +90,21 @@ local register_states<const> = function(states)
 		},
 		update = function(self)
 			self:sample_menu()
-			join(self) -- 1d8ce: the second seat can still join during the zoom.
+			-- 1B69E removes the shared Start reader three turns before
+			-- the member board takes over (1BE44).
+			if self.age < 63 then join(self) end
 			self.timelines:advance('selection_board')
 		end,
 	}
 	states.members = {
 		entering_state = function(self)
-			self.timer = countdown
+			self.timer = station.countdown - 1
 			for port = 0, 1 do
 				self.sparks[port].due = self.tick
-				self.ports[port].unlock_at = self.tick + input_delay
+				self.ports[port].unlock_at = self.tick + station.input_delay
 			end
 			-- The last opening turn is also the first member turn.
-			members(self)
+			sparks(self)
 		end,
 		update = function(self)
 			self:sample_menu()
@@ -123,7 +119,7 @@ local register_states<const> = function(states)
 	}
 	states.countries = {
 		entering_state = function(self)
-			self.timer, self.scroll = countdown, 512 << 16
+			self.timer, self.scroll = station.countdown, 512 << 16
 			for port = 0, 1 do
 				local player<const> = self.ports[port]
 				if player.paid then player.state_machines:dispatch('show_flags') end

@@ -191,6 +191,18 @@ end
 -- Entry consumes the first turn. Only admitted CPU turns count down;
 -- a duel, pivot or human controller can own the intervening frames.
 local carry_stride<const> = function(self)
+	-- 2EC92 / 2EDA0 call 2EFF6 on every stride. A touchline turn
+	-- becomes the new course, including for the own-goal check below.
+	local heading = self.target
+	if (self.y <= 0x2a0 and heading > 128) or (self.y >= 0x1760 and heading < 128) then
+		if (heading & 127) == 64 then heading = self.side == 0 and 128 or 0
+		else heading = (heading + 63) & 128 end
+	end
+	if (self.side == 0 and self.x >= 0x1860 and (heading < 64 or heading > 192)) or
+		(self.side == 1 and self.x <= -0x1860 and heading > 64 and heading < 192) then
+		heading = heading < 128 and 64 or 192
+	end
+	self.target = heading
 	self.boost = self.boost + self.carry_boost
 	stride(self)
 end

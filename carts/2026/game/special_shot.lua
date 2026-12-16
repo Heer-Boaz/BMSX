@@ -3,6 +3,7 @@ local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
+local available<const> = require('game/relations').available
 local claim<const> = require('services/possession').claim
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
@@ -103,6 +104,7 @@ local finish<const> = function(match)
 	-- Each advance follows its displayed pose, including the last one.
 	if shot.variant == 2 then player.x = player.x + shot.step_x end
 	player.z, player.draw_z, shot.graphic = 0, 0, 0
+	player.target, player.boost, player.primary_run = player.facing, 0, false -- 9DC4
 	unlock(match)
 	return '/idle'
 end
@@ -146,12 +148,15 @@ end
 -- route requires the captain bit. Ordinary players use costume row zero.
 local receive<const> = function(match,passer,variant,purchased)
 	local receiver<const> = match.landing[passer.side][1]
-	if not receiver or receiver == passer or (not purchased and not receiver.captain) or receiver.sent_off or receiver.duel.active_frame_work
-		or receiver.footwork.current_id == 'aerial' or receiver.action ~= 0 or receiver.assignment then return end
+	if not receiver or receiver == passer or (not purchased and not receiver.captain)
+		or not available(receiver) or receiver:has_tag('first_touch') then return end
 	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
 		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
 	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
 	if dx * dx + dy * dy >= 0x510000 then return end
+	-- D280/D292 permit a positive record even during a kick or challenge.
+	-- D304 replaces that field task; it must not resume after the shot.
+	receiver.state_machines:dispatch('interrupted')
 	match.ball.contact_delay = 60 -- D30A, until the receiver takes over
 	match.flow:transition_to('/super_shot_cutaway')
 	match.special = {

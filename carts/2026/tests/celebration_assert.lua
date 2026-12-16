@@ -83,6 +83,7 @@ local compare<const> = function(t,f,kind,prior)
 		-- At handoff the players still see the previous ball publication.
 		if i==f.start-1 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
 		b:advance(i);m.net:advance(b);m.state_machines:update_clock(clock.gameplay)
+		m.field_effects:advance()
 	end
 	assert(m:has_tag('scorer_released') and not m.restart.active)
 	local k<const> = f.camera

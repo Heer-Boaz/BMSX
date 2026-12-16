@@ -39,7 +39,7 @@ local compose<const> = function(game,batch,emit)
 	local holder<const>,impact<const> = game.owner,game.impact
 	local split<const> = holder and holder.is_goalkeeper and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = game.goal_line
-	local flags<const>,last_flag<const> = game.flags,28+game.flags.count
+	local flags<const>,last_flag<const> = game.flags,27+game.flags.count
 	local props<const>,last_staff<const> = game.field_effects,last_flag+staff.count
 	local piet<const> = game.piet
 	local last_effect<const> = last_staff+props.visible
@@ -63,8 +63,8 @@ local compose<const> = function(game,batch,emit)
 		elseif i==23 then
 			if not ball_lod then goto next_entity end
 			y,scale,sx,sy=by,bs,bcol,brow
-		elseif i==27 or i==28 then
-			local p<const> = posts[i-26]
+		elseif i==26 or i==27 then
+			local p<const> = posts[i-25]
 			if not p.visible then goto next_entity end
 			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
 		elseif i>last_effect and medics then
@@ -89,19 +89,16 @@ local compose<const> = function(game,batch,emit)
 		elseif i>last_flag then
 			local a<const> = staff[staff.order[i-last_flag]]
 			scale,sx,sy,y=a.scale,a.sx,a.sy,a.y
-		elseif i>28 then
-			local flag<const> = flags.visible[i-28]
+		elseif i>27 then
+			local flag<const> = flags.visible[i-27]
 			scale,sx,sy,y=flag.scale,flag.sx,flag.sy,flag.y
-		elseif i==26 then
-			if game.net.graphic==0 then goto next_entity end
-			y=0xb00;scale,sx,sy=camera.project(game,game.net.draw_x,y,0)
 		elseif i==25 then
 			if not split then goto next_entity end
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
 			y=game.referee.y//65536;scale,sx,sy=camera.project(game,game.referee.x//65536,y,0)
 		end
-		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) or (i>last_effect and medics) then
+		if (i==26 or i==27) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) or (i>last_effect and medics) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
 			local j=count+1
 			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
@@ -111,8 +108,8 @@ local compose<const> = function(game,batch,emit)
 	end
 	for j=1,count do
 		local i<const> = order[j]
-		if i==27 or i==28 then
-			stadium.draw_post(batch,variant,posts[i-26],emit)
+		if i==26 or i==27 then
+			stadium.draw_post(batch,variant,posts[i-25],emit)
 			goto next_draw
 		end
 		local torn_kit<const> = i<=22 and game.players[i].is_goalkeeper and game.players[i]:has_tag('torn_kit')
@@ -143,13 +140,13 @@ local compose<const> = function(game,batch,emit)
 			piet_art.draw(batch,piet,x,y,unit)
 		elseif i>last_staff then
 			local prop<const> = props.draws[i-last_staff]
-			emit(batch,prop.graphic+lod,prop.draw_kit and 2*prop.draw_kit or 0,x,y,unit,unit)
+			emit(batch,prop.graphic+lod,prop.draw_kit and 2*prop.draw_kit or 0,x,y,unit,unit,prop.mirror)
 		elseif i>last_flag then
 			local a<const> = staff[staff.order[i-last_flag]]
 			if a.double then emit(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
 			emit(batch,a.pose,a.kit*2,a.double and x-a.offset or x,y,unit,unit,a.mirror)
-		elseif i>28 then
-			emit(batch,flags.visible[i-28].pose,0,x,y,unit,unit)
+		elseif i>27 then
+			emit(batch,flags.visible[i-27].pose,0,x,y,unit,unit)
 		elseif i==24 then
 			local official<const> = game.referee
 			local facing_octant<const> = (official.facing+16)>>5&7
@@ -177,7 +174,6 @@ local compose<const> = function(game,batch,emit)
 			else
 				emit(batch,ref_kit.standing+facing_octant+lod,0,x,y,unit,unit)
 			end
-		elseif i==26 then emit(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
 		elseif i<=22 and (impact==game.players[i] or torn_kit) then
 			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit

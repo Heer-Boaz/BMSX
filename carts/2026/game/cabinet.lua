@@ -41,7 +41,7 @@ function cabinet.register()
 				self.director = self.state_machines:get_machine('cabinet')
 				self.tick = 0
 				self.redraw = true
-				if self.credits ~= 0 then return '/start' end
+				if self.credits ~= 0 then return '/paid_intro' end
 				cup.attract_draw(self)
 				-- 1a3a6: first loop and every fourth loop thereafter.
 				self.attract_cycle=(self.attract_cycle+1)&3
@@ -52,14 +52,13 @@ function cabinet.register()
 		title = title.title,
 		visitor = title.visitor,
 		secret = title.secret,
+		paid_intro = title.paid_intro,
+		paid_publisher = title.paid_publisher,
 		start = {
-			entering_state = function(self)
-				self.tick = 0
-				self:emit('credit_accepted')
-			end,
+			tags = {'await_start'},
 			update = function(self)
 				self:sample_menu()
-				if self.tick >= 3 and self.pressed & 0x8080 ~= 0 then
+				if self.pressed & 0x8080 ~= 0 then
 					return '/opening'
 				end
 			end,
