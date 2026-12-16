@@ -92,7 +92,45 @@ local penalty_return<const> = function(fraction,expected_y)
 	match.scene:dispose()
 end
 
+-- 11390: the whistle can precede the delivery. Keep the same stretch
+-- across that interval, then interrupt it on the actual pass.
+local restart_gesture<const> = function(delivery)
+	local match<const>,keeper<const>,carrier<const>,ball<const> = setup(3)
+	match.rng=0x803
+	match.flow:transition_to('/ball_out')
+	for turn=1,30 do keeper:update() end
+	ball.x,ball.y,ball.z=-0x1000<<16,0x1300<<16,0x120<<16
+	possession.claim(match,carrier)
+	if delivery=='early' then kick.pass_to(match,carrier,-0x1800,0xa00,36) end
+	keeper:update()
+	match.flow:transition_to('/open_play')
+	if delivery=='early' then
+		keeper:update()
+		assert(keeper.y<3353,'a pass already in flight prevents the stretch')
+		match.scene:dispose()
+		return
+	end
+	for turn=1,9 do keeper:update() end
+	assert(keeper.x==-6109 and keeper.y==3353,'whistle alone must not end the stretch')
+	if delivery then
+		kick.pass_to(match,carrier,-0x1800,0xa00,36)
+		keeper:update()
+		assert(keeper.x==-6109 and keeper.y==3353,'settle before pursuing the pass')
+		keeper:update()
+		assert(keeper.y<3353,'cover the landing point on the next turn')
+	else
+		for turn=10,37 do keeper:update() end
+		assert(keeper.x==-6109 and keeper.y==3353,'complete the gesture before moving')
+		keeper:update()
+		assert(keeper.x~=-6109 or keeper.y~=3353,'return to defence after the final stance')
+	end
+	match.scene:dispose()
+end
+
 return {kind='unit',tests={
+	pass_before_stretch=function() restart_gesture('early') end,
+	stretch_until_pass=function() restart_gesture('late') end,
+	stretch_without_pass=function() restart_gesture() end,
 	loose_ball_cover=function()
 		assert(loose_ball(4900,1024)==6008,'leave the ball to the covering defender')
 		assert(loose_ball(4900,1025)==5954,'rush out beyond the cover radius')
