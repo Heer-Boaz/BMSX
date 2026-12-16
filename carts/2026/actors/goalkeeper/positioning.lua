@@ -81,8 +81,9 @@ local cover_pass<const> = function(line,top,bottom,lead)
 	end
 end
 
--- 115ce: rush a loose ball in the pursuit zone. Beyond three body
--- lengths defer to any of the five rear players already close to it.
+-- 11612–1162E: from three body lengths out, rush only if all five
+-- rear players are active and distant. TST clears carry on a missing
+-- or downed player, ending DBCC just like a nearby defender.
 local sweep<const> = function(zone,pace,entering)
 	return function(self)
 		local match<const> = self.scene.members.match
@@ -96,7 +97,7 @@ local sweep<const> = function(zone,pace,entering)
 			local last<const> = self.side*11+10
 			for i=last,last-4,-1 do
 				local defender<const> = match.players[i]
-				if defender.distance<=0x400 and available(defender) then return result.failure end
+				if defender.distance<=0x400 or not available(defender) then return result.failure end
 			end
 		end
 		-- 112ae fixes the crossing on entry. 112de measures the remaining

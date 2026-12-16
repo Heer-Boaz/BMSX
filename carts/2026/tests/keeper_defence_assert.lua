@@ -3,6 +3,10 @@ local field<const> = require('tests/field_entry').players
 local kick<const> = require('game/kick')
 local cup<const> = require('game/cup')
 local possession<const> = require('services/possession')
+local rank<const> = require('game/relations').rank
+local dismiss<const> = require('services/roster').remove
+local hit<const> = require('actors/footballer/hit_reactions').hit
+local contact<const> = require('rules/contact')
 
 local setup<const> = function(round)
 	local match<const> = field(cup.new(0x13,0,0),6,round,3,0)
@@ -23,6 +27,26 @@ local anticipate<const> = function(round)
 	local y<const> = keeper.y
 	match.scene:dispose()
 	return y
+end
+
+-- A loose ball on the USA side. The last defender is far away;
+-- the next one can still get to the ball unless the keeper rushes out.
+local loose_ball<const> = function(x,distance,missing)
+	local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+	m.flow:transition_to('/open_play')
+	local keeper<const>,last<const> = m.players[11],m.players[10]
+	keeper.x,keeper.y=6000,0xe80
+	keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+	for i=6,10 do m.players[i].x,m.players[i].y=x-1600,keeper.y end
+	m.players[9].x=x-distance
+	if missing=='dismissed' then dismiss(m,last)
+	elseif missing=='down' then hit(last,m.players[12],contact.knockdown) end
+	m.ball.x,m.ball.y,m.ball.z,m.ball.speed,m.ball.flags=x<<16,keeper.fy,0,0,1
+	rank(m,m.ranks,x,keeper.y,true)
+	keeper:update()
+	local x<const> = keeper.x
+	m.scene:dispose()
+	return x
 end
 
 local challenge<const> = function()
@@ -64,6 +88,16 @@ local penalty_return<const> = function(fraction,expected_y)
 end
 
 return {kind='unit',tests={
+	loose_ball_cover=function()
+		assert(loose_ball(4900,1024)==6008,'leave the ball to the covering defender')
+		assert(loose_ball(4900,1025)==5954,'rush out beyond the cover radius')
+	end,
+	loose_ball_missing_defender=function()
+		assert(loose_ball(4900,1600,'dismissed')==6008,'keeper rushed out after a dismissal')
+		assert(loose_ball(4900,1600,'down')==6008,'keeper rushed out with a defender down')
+		assert(loose_ball(5232,1600,'dismissed')==6010,'keeper left the line at three body lengths')
+		assert(loose_ball(5233,1600,'dismissed')==5954,'keeper did not contest a close ball')
+	end,
 	penalty_return=function()
 		penalty_return(0xa970,0xe30)
 		penalty_return(0,0xe2f)
