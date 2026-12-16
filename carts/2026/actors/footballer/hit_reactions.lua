@@ -46,13 +46,15 @@ local react<const> = function(self)
 	local match<const> = self.scene.members.match
 	local effect = self.hit_flags
 	if effect==contact.flying_boot then
+		match.ball:drop(match.owner,self)
 		self:emit('boot_reaction')
 		self.facing,self.target,self.face=192,192,'hit'
 		return '/victim/boot_stagger'
 	end
 	if effect==contact.captain_sweep then
-		sound.play(cues.sweep)
+		self:emit('sweep_hit')
 		self.face='hit'
+		match.ball:drop(match.owner,self)
 		local heading<const> = self.attacker.facing
 		self.hit_heading=heading
 		if (self.facing-heading+64)&128~=0 then
@@ -319,7 +321,8 @@ local states<const> = function()
 			timelines = { contact = { def = pose.definition(moves.sweep_air, sweep_step, moves.leap_arc), on_finished = '/victim/sweep_landed' } },
 		},
 		sweep_landed = {
-			entering_state = function(self) self.draw_z = 0 end,
+			-- CB8C: only the airborne reaction has a landing impact.
+			entering_state = function(self) self.draw_z=0; self:emit('sweep_landing') end,
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.sweep_landed, skid), on_finished = '/victim/skid_recovery' } },
 		},

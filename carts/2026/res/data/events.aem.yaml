@@ -70,6 +70,14 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_2f } }
+    sweep_hit:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_1b } }
+    sweep_landing:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_25 } }
     boot_launch:
         channel: sfx
         rules:

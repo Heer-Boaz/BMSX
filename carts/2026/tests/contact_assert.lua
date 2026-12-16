@@ -3,6 +3,7 @@ local grapple<const> = require('actors/footballer/grappling')
 local moves<const> = require('content/grapples')
 local combat<const> = require('actors/footballer/duels')
 local hit<const> = require('actors/footballer/hit_reactions').hit
+local contact<const> = require('rules/contact')
 local cup<const> = require('game/cup')
 local players<const> = require('tests/field_entry').players
 
@@ -97,7 +98,32 @@ local finish_pair<const> = function(holder,carrier)
 	assert(not carrier.held_by and not carrier:resume_action() and not holder:resume_action())
 end
 
+-- C028: same impact, but a head-on sweep launches the carrier.
+local sweep<const> = function(facing)
+	local match<const>,defender<const>,carrier<const> = setup()
+	carrier.x,carrier.facing=0,facing
+	match.owner.has_ball=false
+	match.owner,carrier.has_ball=carrier,true
+	local tick,impact,landing=0,nil,nil
+	carrier:on({event='sweep_hit',handler=function() impact=tick end})
+	carrier:on({event='sweep_landing',handler=function() landing=tick end})
+	hit(carrier,defender,contact.keep_facing|contact.captain_sweep)
+	for i=0,22 do
+		tick=i
+		carrier:resume_action()
+	end
+	assert(not carrier.has_ball and impact==0)
+	if facing==128 then
+		assert(landing==22 and carrier.draw_z==0 and carrier.x==529,'first skid step on landing')
+	else
+		assert(not landing and carrier.draw_z==0,'no landing during a ground skid')
+	end
+	match.scene:dispose()
+end
+
 return {kind='unit',tests={
+	sweep_air=function() sweep(128) end,
+	sweep_ground=function() sweep(0) end,
 	western_wrench=function()
 		local match<const>,holder<const>,carrier<const> = setup()
 		match.referee.busy=true
