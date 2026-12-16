@@ -257,7 +257,7 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 		const CartManifest& manifest) {
 		test::Blua32TestImage code;
 		code.text.resize(3u * INSTRUCTION_BYTES);
-		writeAD(code.text, 0u, Bc::KSMI, 0u, value);
+		writeAD(code.text, 0u, Bc::KSHORT, 0u, value);
 		writeAD(code.text, 1u, Bc::HALT, 0, 0);
 		writeAJ(code.text, 2u, Bc::JMP, 0, -2);
 		code.functions = {{.firstWord = 0u, .wordCount = 3u}};

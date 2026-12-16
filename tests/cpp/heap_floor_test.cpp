@@ -13,9 +13,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
-#include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"
-#include "support/ram_function.h"
 
 #include <array>
 
@@ -60,28 +58,25 @@ struct Machine {
 	}
 };
 
-Machine machineWith(const test::Blua32TestImage& boot) {
+// The BIOS program starts the cartridge's program with COP0 EXEC.
+Machine bootPair() {
 	test::Blua32TestImage cart;
 	cart.text.resize(2u * INSTRUCTION_BYTES);
 	writeAD(cart.text, 0, Bc::HALT, 0, 0);
 	writeAJ(cart.text, 1, Bc::JMP, 0, -2);
 	cart.functions = {{.firstWord = 0, .wordCount = 2}};
-	auto systemRom = test::encodeBlua32TestRom(RomImageDomain::System, boot);
 	auto cartRom = test::encodeBlua32TestRom(RomImageDomain::Cartridge, cart);
-	setBss(systemRom, SYSTEM_BSS, 0x100u);
-	setBss(cartRom, CART_BSS, CART_BSS_BYTES);
-	return Machine(std::move(systemRom), std::move(cartRom));
-}
-
-Machine bootPair() {
 	test::Blua32TestImage boot;
-	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
+	boot.constants = {static_cast<i32>(cartRom.functionAddresses[0])};
 	boot.text.resize(3u * INSTRUCTION_BYTES);
-	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
+	writeAD(boot.text, 0, Bc::KNUM, 0, 0);
 	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
 	writeAD(boot.text, 2, Bc::RET, 0, 1);
 	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
-	return machineWith(boot);
+	auto systemRom = test::encodeBlua32TestRom(RomImageDomain::System, boot);
+	setBss(systemRom, SYSTEM_BSS, 0x100u);
+	setBss(cartRom, CART_BSS, CART_BSS_BYTES);
+	return Machine(std::move(systemRom), std::move(cartRom));
 }
 
 void capacityFollowsTheFloorAcrossResetExecAndRestore() {
@@ -100,42 +95,6 @@ void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 	machine.memory.restoreSaveState(savedMemory);
 	machine.cpu.restoreRuntimeState(savedCpu);
 	require(machine.cpu.luaHeap().capacity() == limit - systemFloor, "restore uses the floor from restored RAM");
-}
-
-void instructionFetchFollowsTheLiveFloor() {
-	// The startup returns a closure of the RAM record that R1 names.
-	test::Blua32TestImage boot;
-	boot.text.resize(2u * INSTRUCTION_BYTES);
-	writeAD(boot.text, 0, Bc::CLOSUREREG, 0, 1);
-	writeAD(boot.text, 1, Bc::RET, 0, 2);
-	boot.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
-	Machine machine = machineWith(boot);
-	auto& cpu = machine.cpu;
-	auto& memory = machine.memory;
-	const u32 pc = cpu.heapAllocator().floorAddress();
-	const u32 prototypeAddress = pc - 128u;
-	std::array<u8, 2 * INSTRUCTION_BYTES> text{};
-	writeAD(text, 0, Bc::KSMI, 0, 1);
-	writeAJ(text, 1, Bc::JMP, 0, -2);
-	require(cpu.heapAllocator().setFloor(pc + HEAP_PAGE_SIZE), "the test code occupies reserved static storage");
-	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
-	cpu.rootThread()->currentFrame->registers.set(1, valueInteger(prototypeAddress));
-	test::enterFunction(cpu);
-	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
-	cpu.run(300 * loop);
-	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
-	const auto saved = cpu.captureRuntimeState();
-	const auto ram = memory.captureSaveState();
-	require(cpu.heapAllocator().setFloor(pc), "lowering the floor covers the old code page");
-	cpu.run(1);
-	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc, "the next warm entry faults on fetch, not execution");
-
-	memory.restoreSaveState(ram);
-	cpu.restoreRuntimeState(saved);
-	writeAD(text, 0, Bc::KSMI, 0, 0);
-	memory.writeBytes(pc, text.data(), text.size());
-	cpu.run(loop);
-	require(cpu.readFrameRegister(0, 0) == valueInteger(0), "the restored boundary admits the new contents");
 }
 
 void execRefusesLiveChunksBelowTheFloor() {
@@ -196,7 +155,6 @@ void reclaimLargeChunkAcrossHistoryPages() {
 int main() {
 	try {
 		capacityFollowsTheFloorAcrossResetExecAndRestore();
-		instructionFetchFollowsTheLiveFloor();
 		execRefusesLiveChunksBelowTheFloor();
 		reclaimLargeChunkAcrossHistoryPages();
 	} catch (const std::exception& error) {

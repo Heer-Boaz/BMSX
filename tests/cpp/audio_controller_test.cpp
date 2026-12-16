@@ -33,7 +33,8 @@ void require(bool condition, const char* message) {
 }
 
 struct AudioHarness {
-	std::array<bmsx::u8, 4096> systemRom{{0xc0u, 0x80u, 0x80u, 0x80u}};
+	using SystemRom = std::array<bmsx::u8, 4096>;
+	SystemRom systemRom;
 	std::array<bmsx::u8, 4> cartRom{{0x40u, 0x80u, 0x80u, 0x80u}};
 	bmsx::Memory memory;
 	bmsx::IrqController irq;
@@ -44,8 +45,9 @@ struct AudioHarness {
 	bmsx::DmaController dma;
 	bmsx::AudioController audio;
 
-	AudioHarness()
-		: memory(bmsx::MemoryInit{
+	explicit AudioHarness(const SystemRom& rom = {{0xc0u, 0x80u, 0x80u, 0x80u}})
+		: systemRom(rom)
+		, memory(bmsx::MemoryInit{
 			{systemRom.data(), systemRom.size()},
 			bmsx::test::cartridge(cartRom)},
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
@@ -154,9 +156,10 @@ void endInterruptAfterSustain() {
 }
 
 void mixerGrantBoundaries() {
-	AudioHarness single, batch;
+	AudioHarness::SystemRom rom;
+	for (u32 i = 0; i < rom.size(); ++i) rom[i] = u8(i * 83 + i / 3);
+	AudioHarness single(rom), batch(rom);
 	for (auto* h : {&single, &batch}) {
-		for (u32 i = 0; i < h->systemRom.size(); ++i) h->systemRom[i] = u8(i * 83 + i / 3);
 		for (u32 slot = 0; slot < 2; ++slot) {
 			const auto d = slot << 5;
 			command(*h, d, slot ? 0xcb000000 : 0xc9000000);
@@ -214,12 +217,11 @@ void mixerGrantBoundaries() {
 }
 
 void gainRampBlockWidth() {
-	AudioHarness single, batch;
+	// Held PCM value -32768. The first block starts within the narrow
+	// mix bound but crosses it as the ramp rises.
+	const AudioHarness::SystemRom rom{{0u, 0x80u, 0x80u, 0x80u}};
+	AudioHarness single(rom), batch(rom);
 	for (auto* h : {&single, &batch}) {
-		// Held PCM value -32768. The first block starts within the narrow
-		// mix bound but crosses it as the ramp rises.
-		h->systemRom[0] = 0;
-		h->systemRom[1] = 0x80;
 		command(*h, 0, 0x83000000);
 		command(*h, 1, 2);
 		command(*h, 10, 0x40004000);

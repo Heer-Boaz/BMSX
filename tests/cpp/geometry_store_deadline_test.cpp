@@ -12,9 +12,8 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
-#include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"
-#include "support/ram_function.h"
+#include "support/host_entry.h"
 
 #include <array>
 #include <cstdio>
@@ -35,11 +34,10 @@ struct Result {
 };
 Result runCase(bool normal, bool crossing, bool doorbell = false) {
 	constexpr u32 record = (RAM_BASE + 0x10000u) + 0x1000u, vertex = (RAM_BASE + 0x10000u) + 0x2000u, matrix = (RAM_BASE + 0x10000u) + 0x3000u, output = (RAM_BASE + 0x10000u) + 0x4000u;
-	const u32 function = RAM_BASE + 0x8000u, entryPc = function + 0x40u;
-	test::Blua32TestImage image = test::ramFunctionHostImage(function);
 	std::array<u8, 2u * INSTRUCTION_BYTES> loop{};
 	writeABC(loop, 0, Bc::STU32, 1, 0, 0);
 	writeAJ(loop, 1, Bc::JMP, 0, -2);
+	test::Blua32TestImage image = test::hostEnteredImage(loop, 2);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - RAM_BASE);
 	IdleInput input;
@@ -49,7 +47,7 @@ Result runCase(bool normal, bool crossing, bool doorbell = false) {
 	auto& cpu = machine.cpu;
 	if (!normal) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& memory = machine.memory;
-	test::writeRamFunction(memory, function, entryPc, loop, {.maxStack = 2});
+	const u32 entryPc = rom.bodyPc(0);
 	test::enterFunction(cpu);
 	auto& frame = *cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(RAM_BASE + 0x4000u));

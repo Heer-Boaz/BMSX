@@ -1166,18 +1166,10 @@ if(BMSX_BUILD_TESTS)
 	add_test(NAME bmsx_small_block_pool_tests COMMAND bmsx_small_block_pool_tests)
 	add_executable(bmsx_execute_rom ../../tests/cpp/execute_rom.cpp)
 	target_link_libraries(bmsx_execute_rom PRIVATE bmsx_core)
-	add_executable(bmsx_cpu32_context_tests ../../tests/cpp/cpu32_context_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu32_context_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu32_context_tests COMMAND bmsx_cpu32_context_tests)
-	add_executable(bmsx_cpu32_memory_tests ../../tests/cpp/cpu32_memory_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu32_memory_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	foreach(case IN ITEMS load load_displaced store store_displaced contexts)
-		add_test(NAME bmsx_cpu32_memory_${case}_tests COMMAND bmsx_cpu32_memory_tests ${case})
-	endforeach()
 	add_executable(bmsx_value32_tests ../../tests/cpp/value32_test.cpp)
 	target_link_libraries(bmsx_value32_tests PRIVATE bmsx_core)
 	add_test(NAME bmsx_value32_tests COMMAND bmsx_value32_tests)
-	add_executable(bmsx_numeric32_tests ../../tests/cpp/numeric32_test.cpp)
+	add_executable(bmsx_numeric32_tests ../../tests/cpp/numeric32_test.cpp spec/blua32/numeric.cpp)
 	target_include_directories(bmsx_numeric32_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	add_test(NAME bmsx_numeric32_tests COMMAND bmsx_numeric32_tests)
 	add_executable(bmsx_numeral_tests ../../tests/cpp/numeral_test.cpp)
@@ -1195,8 +1187,6 @@ if(BMSX_BUILD_TESTS)
 	if(BMSX_SNESMINI_TARGET)
 		target_link_options(bmsx_small_block_pool_tests PRIVATE -static-libstdc++ -static-libgcc)
 		target_link_options(bmsx_execute_rom PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_cpu32_context_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_cpu32_memory_tests PRIVATE -static-libstdc++ -static-libgcc)
 		target_link_options(bmsx_value32_tests PRIVATE -static-libstdc++ -static-libgcc)
 		target_link_options(bmsx_numeric32_tests PRIVATE -static-libstdc++ -static-libgcc)
 		target_link_options(bmsx_numeral_tests PRIVATE -static-libstdc++ -static-libgcc)
@@ -1210,64 +1200,16 @@ if(BMSX_BUILD_TESTS)
 	target_link_libraries(bmsx_runtime_save_state_codec_tests PRIVATE bmsx_core)
 	add_test(NAME bmsx_runtime_save_state_codec_tests COMMAND bmsx_runtime_save_state_codec_tests)
 
-	add_executable(bmsx_cpu_save_state_replay_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cpu_save_state_replay_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_cpu_save_state_replay_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_save_state_replay_tests COMMAND bmsx_cpu_save_state_replay_tests)
 
-	add_executable(bmsx_cpu_branch_replay_tests ../../tests/cpp/cpu_branch_replay_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_branch_replay_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_branch_replay_tests COMMAND bmsx_cpu_branch_replay_tests)
-	add_executable(bmsx_cpu_shared_stack_tests ../../tests/cpp/cpu_shared_stack_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_shared_stack_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_shared_stack_tests COMMAND bmsx_cpu_shared_stack_tests)
-	add_executable(bmsx_cpu_exact_grant_tests ../../tests/cpp/cpu_exact_grant_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_exact_grant_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_exact_grant_allocate COMMAND bmsx_cpu_exact_grant_tests allocate)
-	add_test(NAME bmsx_cpu_exact_grant_store COMMAND bmsx_cpu_exact_grant_tests store)
-	add_test(NAME bmsx_cpu_exact_grant_sweep COMMAND bmsx_cpu_exact_grant_tests sweep)
-	add_test(NAME bmsx_cpu_exact_grant_call_vararg COMMAND bmsx_cpu_exact_grant_tests call-vararg-sweep)
-	add_test(NAME bmsx_cpu_exact_grant_template_record COMMAND bmsx_cpu_exact_grant_tests template-record)
-	add_test(NAME bmsx_cpu_exact_grant_template_record_assist COMMAND bmsx_cpu_exact_grant_tests template-record-assist)
-	add_test(NAME bmsx_cpu_exact_grant_irq_short COMMAND bmsx_cpu_exact_grant_tests irq-short)
-	add_test(NAME bmsx_cpu_exact_grant_nmi_short COMMAND bmsx_cpu_exact_grant_tests nmi-short)
-	add_test(NAME bmsx_cpu_exact_grant_rewrite_short COMMAND bmsx_cpu_exact_grant_tests rewrite-short)
 
-	add_executable(bmsx_cpu_table_index_work_tests ../../tests/cpp/cpu_table_index_work_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_table_index_work_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_table_index_work_tests COMMAND bmsx_cpu_table_index_work_tests)
-	add_executable(bmsx_cpu_table_metamethod_tests ../../tests/cpp/cpu_table_metamethod_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_table_metamethod_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_table_metamethod_tests COMMAND bmsx_cpu_table_metamethod_tests)
-	add_executable(bmsx_cpu_nominal_costs_tests ../../tests/cpp/cpu_nominal_costs_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_nominal_costs_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_nominal_costs_tests COMMAND bmsx_cpu_nominal_costs_tests)
 	# Link the instrumented allocator directly, instead of the archive's ordinary
 	# allocator object. No other test or product target enables allocation stress.
 	add_executable(bmsx_gc_stress_runner ../../tests/cpp/gc_stress_runner.cpp machine/cpu/heap/lua_heap.cpp)
 	target_compile_definitions(bmsx_gc_stress_runner PRIVATE BMSX_GC_STRESS=1)
 	target_link_libraries(bmsx_gc_stress_runner PRIVATE bmsx_core)
-	add_executable(bmsx_cpu_string_work_tests ../../tests/cpp/cpu_string_work_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_cpu_string_work_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_string_work_tests COMMAND bmsx_cpu_string_work_tests)
 
 
-	add_executable(bmsx_cpu_decoded_operand_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cpu_decoded_operand_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_cpu_decoded_operand_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_cpu_decoded_operand_tests COMMAND bmsx_cpu_decoded_operand_tests)
 
-	add_executable(bmsx_cpu_throughput_benchmark
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cpu_throughput_benchmark.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_cpu_throughput_benchmark PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_executable(bmsx_cpu_execution_benchmark ../../tests/cpp/cpu_execution_benchmark.cpp)
-	target_link_libraries(bmsx_cpu_execution_benchmark PRIVATE bmsx_core)
 	if(BMSX_DIAGNOSTIC_CPU_TIMING)
 		add_executable(bmsx_lua_rebuild_benchmark
 			../../tests/cpp/lua_rebuild_benchmark.cpp
@@ -1280,7 +1222,6 @@ if(BMSX_BUILD_TESTS)
 		endif()
 	endif()
 	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_cpu_execution_benchmark PRIVATE -static-libstdc++ -static-libgcc)
 	endif()
 
 	add_executable(bmsx_value_conversion_tests

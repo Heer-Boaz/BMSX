@@ -9,18 +9,24 @@
 #include "rompack/format.h"
 #include "rompack/manifest.h"
 
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 namespace bmsx::test {
 
 // The system image sits at its spec place; cart fixtures use the same offset.
 constexpr u32 BLUA32_TEST_IMAGE_OFFSET = SYSTEM_BLUA32_IMAGE_OFFSET;
-// Suites that generate instructions in main RAM place their code workspace
-// in the image's BSS, rather than borrowing the runtime's heap.
-constexpr u32 RAM_CODE_FIXTURE_BYTES = 0x10000u;
 
+// A collectable constant: a String, a child prototype (FNEW) or a template (TDUP).
+struct Blua32TestProto { u32 functionIndex = 0; };
+struct Blua32TestTemplate { u32 templateIndex = 0; };
+using Blua32TestKgc = std::variant<std::string, Blua32TestProto, Blua32TestTemplate>;
+
+// A function body in the image's text. The prototype header word (FUNCF or
+// FUNCV) is not part of it: the encoder puts it in front of the body.
 struct Blua32TestFunction {
 	u32 firstWord = 0;
 	u32 wordCount = 0;
@@ -29,7 +35,10 @@ struct Blua32TestFunction {
 	bool isVararg = false;
 	bool programEntry = true;
 	std::vector<Blua32UpvalueRecord> upvalues{};
-	std::optional<std::vector<Blua32EncodedConstant>> constants{};
+	// Default: every String of the image's constants, in order.
+	std::optional<std::vector<Blua32TestKgc>> kgc{};
+	// Default: every other constant of the image, in order.
+	std::optional<std::vector<Blua32EncodedConstant>> kn{};
 };
 
 // A TDUP template: positional constants, then keyed (key, value) pairs in
@@ -67,9 +76,11 @@ private:
 	i32 m_free;
 };
 
+// An FNEW word of the text: its D becomes the child prototype, appended to
+// the owning function's collectable constants.
 struct Blua32TestClosureRelocation {
 	u32 wordIndex = 0;
-	u32 functionAddress = 0;
+	u32 functionIndex = 0;
 };
 
 struct Blua32TestImage {
@@ -84,24 +95,23 @@ struct Blua32TestImage {
 	u32 startupFunctionIndex = 0;
 	u32 irqFunctionIndex = 0;
 	u32 exceptionFunctionIndex = 0;
-	u32 textAlignment = INSTRUCTION_BYTES;
 };
 
 struct Blua32TestRom {
 	std::vector<u8> bytes;
 	Blua32BootHeader boot;
+	// What a function value holds: the address of each function's header word.
 	std::vector<u32> functionAddresses;
+	std::vector<u32> templateAddresses;
 	u32 textAddress = 0;
 	// The String records of the image's directory, by text.
 	std::unordered_map<std::string, u32> strings;
-};
 
-constexpr auto blua32TestFunctionAddress(RomImageDomain domain, u32 functionIndex) -> u32 {
-	if (domain == RomImageDomain::System) return SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS + functionIndex * BLUA32_LFUNC_SIZE;
-	const u32 headerEnd = CART_ROM_BASE + BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_HEADER_SIZE;
-	const u32 table = (headerEnd + BLUA32_FUNCTION_ALIGNMENT - 1u) & ~(BLUA32_FUNCTION_ALIGNMENT - 1u);
-	return table + functionIndex * BLUA32_LFUNC_SIZE;
-}
+	// The address of word `word` of a function's body, behind its header word.
+	auto bodyPc(u32 functionIndex, u32 word = 0) const -> u32 {
+		return functionAddresses[functionIndex] + (1u + word) * INSTRUCTION_BYTES;
+	}
+};
 
 // A cart links against `bios`: a text the BIOS holds is its record. Without
 // one a cart still names the machine strings at their spec places. Name

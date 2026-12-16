@@ -1,4 +1,3 @@
-#include "support/cpu_execution_parity.h"
 #include "machine/devices/gx/gte.h"
 #include "spec/bmsx/io.h"
 #include "machine/cpu/cpu.h"
@@ -17,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <stdexcept>
@@ -31,7 +31,7 @@ constexpr uint32_t GTE_SF = 1u << 19u;
 auto makeGteTestImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(bmsx::INSTRUCTION_BYTES);
-	bmsx::writeAD(std::span<bmsx::u8>(image.text), 0, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(std::span<bmsx::u8>(image.text), 0, bmsx::Bc::RET0, 0, 1);
 	image.functions.push_back({
 		.firstWord = 0u,
 		.wordCount = 1u,
@@ -83,6 +83,11 @@ void require(bool condition, const char* message) {
 	}
 }
 
+// The heap lives in guest RAM: two runs that agree leave the same bytes.
+bool sameRam(const bmsx::Memory& left, const bmsx::Memory& right) {
+	return std::memcmp(left.ramData(), right.ramData(), left.ramByteCount()) == 0;
+}
+
 void completeGtePlus(GteHarness& harness, bmsx::i64 cycles) {
 	harness.scheduler.advanceTo(harness.scheduler.nowCycles() + cycles);
 	require(!harness.scheduler.hasDueTimer(), "GTE+ normal completion has no scheduler timer");
@@ -106,12 +111,12 @@ auto makeGtePlusBurstImage(
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(instructionCount * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
 	for (uint32_t index = 0u; index < words.size(); index += 1u) {
-		bmsx::writeAD(code, static_cast<int>(index + 1u), bmsx::Bc::LOADK, static_cast<bmsx::u8>(index + 1u), static_cast<bmsx::u8>(index + 1u));
+		bmsx::writeAD(code, static_cast<int>(index + 1u), bmsx::Bc::KNUM, static_cast<bmsx::u8>(index + 1u), static_cast<bmsx::u8>(index + 1u));
 	}
 	bmsx::writeABC(code, 10, bmsx::Bc::STWORDS, 1, 0, static_cast<bmsx::u8>(words.size()));
-	bmsx::writeAD(code, 11, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 11, bmsx::Bc::RET0, 0, 1);
 	image.constants.reserve(words.size() + 1u);
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GTE_PLUS_BASE));
 	for (uint32_t word : words) {
@@ -322,10 +327,10 @@ void testCommandObservationPreservesCpu() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(4u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KNUM, 1, 1);
 	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET0, 0, 1);
 	image.functions.push_back({.firstWord = 0u, .wordCount = 4u, .maxStack = 2u});
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GTE_COMMAND));
 	image.constants.emplace_back(static_cast<bmsx::i32>(GTE_SF | bmsx::GX_GTE_FN_RTPS));
@@ -335,7 +340,7 @@ void testCommandObservationPreservesCpu() {
 		harness->gte.writeDataRegister(0u, pack16(64u, 32u));
 		harness->gte.writeDataRegister(1u, 512u);
 	}
-	const auto expectedPc = observed.systemRom.textAddress + 2u * bmsx::INSTRUCTION_BYTES;
+	const auto expectedPc = observed.systemRom.bodyPc(0u, 2u);
 	int instructionObservations = 0;
 	bmsx::InstructionObserverBinding instructionObserver;
 	instructionObserver.points[0].insert(expectedPc);
@@ -374,7 +379,7 @@ void testCommandObservationPreservesCpu() {
 	require(observed.cpu.instructionBudgetRemaining == baseline.cpu.instructionBudgetRemaining, "observed CPU cycle budget matches baseline");
 	require(observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes(), "observed guest heap matches baseline");
 	const auto actual = observed.cpu.captureRuntimeState(), expected = baseline.cpu.captureRuntimeState();
-	require((actual == expected && bmsx::test::sameLanguageRam(observed.cpu, baseline.cpu)), "observed CPU heap and register snapshot matches baseline");
+	require((actual == expected && sameRam(observed.memory, baseline.memory)), "observed CPU heap and register snapshot matches baseline");
 	require(actual.lastPc == expected.lastPc && actual.lastExecutionDomainId == expected.lastExecutionDomainId
 		&& actual.completionValues == expected.completionValues, "observed CPU execution result matches baseline");
 	const auto actualGte = observed.gte.captureState(), expectedGte = baseline.gte.captureState();
@@ -700,11 +705,11 @@ void testPlusObservationPreservesCpuInterlock() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KNUM, 1, 1);
 	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
 	bmsx::writeABC(code, 3, bmsx::Bc::STU32, 1, 0, 0);
-	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET0, 0, 1);
 	image.functions.push_back({.firstWord = 0u, .wordCount = 5u, .maxStack = 2u});
 	const auto commandAddress = bmsx::IO_GX_GTE_PLUS_BASE + bmsx::GX_GTE_PLUS_COMMAND * bmsx::IO_WORD_SIZE;
 	image.constants.emplace_back(static_cast<bmsx::i32>(commandAddress));
@@ -744,7 +749,7 @@ void testPlusObservationPreservesCpuInterlock() {
 	require(observed.cpu.instructionBudgetRemaining == baseline.cpu.instructionBudgetRemaining
 		&& observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes(), "observed CPU budget and heap match baseline");
 	const auto actual = observed.cpu.captureRuntimeState(), expected = baseline.cpu.captureRuntimeState();
-	require((actual == expected && bmsx::test::sameLanguageRam(observed.cpu, baseline.cpu))
+	require((actual == expected && sameRam(observed.memory, baseline.memory))
 		&& actual.lastPc == expected.lastPc && actual.completionValues == expected.completionValues,
 		"observed CPU heap, registers and execution results match baseline");
 	const auto actualGte = observed.gte.captureState(), expectedGte = baseline.gte.captureState();
@@ -1626,11 +1631,11 @@ void testNormalCpuInstructionTiming() {
   image.text.resize(7 * bmsx::INSTRUCTION_BYTES);
   image.constants = {static_cast<bmsx::i32>(bmsx::IO_GX_GTE_COMMAND), static_cast<bmsx::i32>(bmsx::GX_GTE_FN_RTPT), static_cast<bmsx::i32>(bmsx::IO_GX_GTE_DATA0)};
   image.functions = {{.firstWord=0, .wordCount=7, .maxStack=5}};
-  bmsx::writeAD(image.text, 0, bmsx::Bc::LOADK, 0, 0);
-  bmsx::writeAD(image.text, 1, bmsx::Bc::LOADK, 1, 1);
-  bmsx::writeAD(image.text, 2, bmsx::Bc::LOADK, 2, 2);
+  bmsx::writeAD(image.text, 0, bmsx::Bc::KNUM, 0, 0);
+  bmsx::writeAD(image.text, 1, bmsx::Bc::KNUM, 1, 1);
+  bmsx::writeAD(image.text, 2, bmsx::Bc::KNUM, 2, 2);
   bmsx::writeABC(image.text, 3, bmsx::Bc::STW, 1, 0, 0);
-  bmsx::writeAD(image.text, 4, bmsx::Bc::KSMI, 3, 1);
+  bmsx::writeAD(image.text, 4, bmsx::Bc::KSHORT, 3, 1);
   bmsx::writeABC(image.text, 5, bmsx::Bc::LDW, 4, 2, 0);
   bmsx::writeAJ(image.text, 6, bmsx::Bc::JMP, 0, -7);
   const auto& prices = bmsx::BASE_CYCLES;
@@ -1646,7 +1651,7 @@ void testNormalCpuInstructionTiming() {
   for(int repeat=0;repeat<24;++repeat) {
    require(h.scheduler.runCpuSlice(grant)==bmsx::RunResult::Yielded, "one timed loop completes");
    require(h.cpu.instructionBudgetRemaining==0, "base instruction costs and outstanding GTE interval are charged");
-   require(h.cpu.activeThread()->currentFrame->pc()==h.systemRom.textAddress, "loop returns to its entry");
+   require(h.cpu.activeThread()->currentFrame->pc()==h.systemRom.bodyPc(0u), "loop returns to its entry");
    h.scheduler.advanceTo(h.scheduler.nowCycles()+grant);
    require(h.gte.captureState().normalPendingCycles==0, "CPU read discharged normal completion");
   }

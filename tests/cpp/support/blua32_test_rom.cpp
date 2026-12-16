@@ -63,7 +63,6 @@ auto encodeImage(
 	const Blua32TestImage& source,
 	Blua32TestRom& rom, u32 bssByteCount, const Blua32TestRom* bios
 ) -> std::vector<u8> {
-	std::vector<u32>& functionAddresses = rom.functionAddresses;
 	const u32 imageAddress = (domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE) + BLUA32_TEST_IMAGE_OFFSET;
 	// A system image declares the boot primitive slots reset fills, as every compiled system program does.
 	std::vector<std::string> systemGlobalNames = source.systemGlobalNames;
@@ -74,38 +73,36 @@ auto encodeImage(
 		}
 	}
 
-	const u32 functionTableOffset = blua32TestFunctionAddress(domain, 0) - imageAddress;
-	u32 offset = functionTableOffset
-		+ static_cast<u32>(source.functions.size()) * BLUA32_FUNCTION_RECORD_SIZE;
-	const u32 upvalueTableOffset = alignOffset(offset, imageAddress, BLUA32_UPVALUE_RECORD_SIZE);
-	u32 upvalueCount = 0;
-	for (const Blua32TestFunction& function : source.functions) {
-		upvalueCount += static_cast<u32>(function.upvalues.size());
-	}
-	offset = upvalueTableOffset + upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
-	// Like the TypeScript fixture link, each record owns its K table. The
-	// source pool supplies defaults, while a closure adds to its own table.
-	std::vector<Blua32EncodedConstant> constants;
-	std::vector<std::pair<u32, u32>> constantRanges;
-	constantRanges.reserve(source.functions.size());
-	std::vector<u8> text = source.text;
-	std::span<u8> textBytes(text);
-	for (const auto& function : source.functions) {
-		const u32 base = static_cast<u32>(constants.size());
-		const auto& values = function.constants ? *function.constants : source.constants;
-		constants.insert(constants.end(), values.begin(), values.end());
-		for (const auto& relocation : source.closureRelocations) {
-			if (relocation.wordIndex - function.firstWord >= function.wordCount) continue;
-			const u32 word = readInstructionWord(textBytes, relocation.wordIndex);
-			writeInstructionWord(textBytes, relocation.wordIndex,
-				instructionAD(static_cast<u8>(Bc::CLOSURE), instructionA(word), static_cast<u32>(constants.size()) - base));
-			constants.emplace_back(static_cast<i32>(relocation.functionAddress));
+	// Each prototype owns its constants. The image's constants supply the
+	// defaults; an FNEW relocation appends its child.
+	const size_t functionCount = source.functions.size();
+	std::vector<std::vector<Blua32TestKgc>> kgc(functionCount);
+	std::vector<std::vector<Blua32EncodedConstant>> kn(functionCount);
+	std::vector<std::vector<u32>> code(functionCount);
+	for (size_t index = 0; index < functionCount; ++index) {
+		const Blua32TestFunction& function = source.functions[index];
+		if (function.kgc) kgc[index] = *function.kgc;
+		if (function.kn) kn[index] = *function.kn;
+		for (const Blua32EncodedConstant& constant : source.constants) {
+			const auto* text = std::get_if<std::string>(&constant);
+			if (text != nullptr && !function.kgc) kgc[index].emplace_back(*text);
+			if (text == nullptr && !function.kn) kn[index].push_back(constant);
 		}
-		constantRanges.emplace_back(base, static_cast<u32>(constants.size()) - base);
+		code[index].push_back(instructionAD(static_cast<u8>(function.isVararg ? Bc::FUNCV : Bc::FUNCF), function.maxStack, 0u));
+		for (u32 word = 0; word < function.wordCount; ++word) {
+			const u32 sourceWord = function.firstWord + word;
+			u32 instruction = readInstructionWord(std::span<const u8>(source.text), sourceWord);
+			for (const auto& relocation : source.closureRelocations) {
+				if (relocation.wordIndex != sourceWord) continue;
+				instruction = instructionAD(static_cast<u8>(Bc::FNEW), instructionA(instruction), static_cast<u32>(kgc[index].size()));
+				kgc[index].emplace_back(Blua32TestProto{relocation.functionIndex});
+			}
+			code[index].push_back(instruction);
+		}
 	}
-	const u32 constantTableOffset = alignOffset(offset, imageAddress, BLUA32_CONSTANT_ALIGNMENT);
-	offset = constantTableOffset
-		+ static_cast<u32>(constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
+
+	// The machine strings directly follow a system image's header.
+	u32 offset = domain == RomImageDomain::System ? MACHINE_STRINGS_END_ADDRESS - imageAddress : BLUA32_IMAGE_HEADER_SIZE;
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = globalNameTableOffset
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
@@ -136,7 +133,11 @@ auto encodeImage(
 	const auto internConstant = [&](const Blua32EncodedConstant& constant) {
 		if (const auto* value = std::get_if<std::string>(&constant)) internString(*value);
 	};
-	for (const Blua32EncodedConstant& constant : constants) internConstant(constant);
+	for (const auto& constants : kgc) {
+		for (const Blua32TestKgc& constant : constants) {
+			if (const auto* value = std::get_if<std::string>(&constant)) internString(*value);
+		}
+	}
 	for (const auto& tableTemplate : source.tableTemplates) {
 		for (const auto& value : tableTemplate.array) internConstant(value);
 		for (const auto& [key, value] : tableTemplate.entries) { internConstant(key); internConstant(value); }
@@ -159,11 +160,23 @@ auto encodeImage(
 	linkedTemplates.reserve(source.tableTemplates.size());
 	for (const auto& tableTemplate : source.tableTemplates) {
 		linkedTemplates.emplace_back(static_cast<u32>(tableTemplate.array.size()), tableTemplate.keyedFields);
+		rom.templateAddresses.push_back(imageAddress + offset);
 		offset += linkedTemplates.back().byteCount();
 	}
-	const u32 textOffset = alignOffset(offset, imageAddress, source.textAlignment);
-	const u32 imageByteCount = textOffset + static_cast<u32>(source.text.size());
-	const u32 functionTableAddress = imageAddress + functionTableOffset;
+	// TEXT: each prototype with its bytecode, constants and upvalue list.
+	const u32 textOffset = alignOffset(offset, imageAddress, BLUA32_PROTO_ALIGNMENT);
+	std::vector<u32> protoOffsets(functionCount);
+	std::vector<Blua32ProtoLayout> protoLayouts(functionCount);
+	rom.functionAddresses.resize(functionCount);
+	u32 textByteCount = 0;
+	for (size_t index = 0; index < functionCount; ++index) {
+		protoLayouts[index] = blua32ProtoLayout(static_cast<u32>(code[index].size()), static_cast<u32>(kgc[index].size()),
+			static_cast<u32>(kn[index].size()), static_cast<u32>(source.functions[index].upvalues.size()));
+		protoOffsets[index] = textOffset + textByteCount;
+		rom.functionAddresses[index] = imageAddress + protoOffsets[index] + BLUA32_PROTO_SIZE;
+		textByteCount += protoLayouts[index].sizept;
+	}
+	const u32 imageByteCount = textOffset + textByteCount;
 	const u32 stringAddress = imageAddress + stringRecordOffset;
 	const auto stringRecordAddress = [&](std::string_view value) -> u32 {
 		const auto linked = baseStringAddressByValue.find(value);
@@ -171,46 +184,13 @@ auto encodeImage(
 	};
 	const u32 textAddress = imageAddress + textOffset;
 
-	functionAddresses.resize(source.functions.size());
-	for (u32 index = 0; index < functionAddresses.size(); ++index) {
-		functionAddresses[index] = functionTableAddress + index * BLUA32_LFUNC_SIZE;
-	}
-
 	std::vector<u8> bytes(imageByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
-		functionTableAddress
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET,
-		static_cast<u32>(source.functions.size())
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
-		imageAddress + constantTableOffset
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
-		static_cast<u32>(constants.size())
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
-		imageAddress + globalNameTableOffset
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
-		static_cast<u32>(source.globalNames.size())
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
-		imageAddress + systemGlobalNameTableOffset
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
-		static_cast<u32>(systemGlobalNames.size())
-	);
+	writeLE32(bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, imageAddress + globalNameTableOffset);
+	writeLE32(bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, static_cast<u32>(source.globalNames.size()));
+	writeLE32(bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, imageAddress + systemGlobalNameTableOffset);
+	writeLE32(bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET, static_cast<u32>(systemGlobalNames.size()));
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, imageAddress + tableTemplateOffset);
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, static_cast<u32>(source.tableTemplates.size()));
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, imageAddress + stringBucketOffset);
@@ -219,61 +199,13 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, 0u);
 	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET, textAddress);
 	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET, 0u);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_DATA_ADDRESS_OFFSET,
-		RAM_BASE
-	);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
-		RAM_BASE
-	);
+	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_ADDRESS_OFFSET, RAM_BASE);
+	writeLE32(bytes.data() + BLUA32_IMAGE_BSS_ADDRESS_OFFSET, RAM_BASE);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, bssByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, textAddress);
-	writeLE32(
-		bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
-		static_cast<u32>(text.size())
-	);
+	writeLE32(bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET, textByteCount);
 
-	u32 upvalueIndex = 0;
-	for (u32 index = 0; index < source.functions.size(); ++index) {
-		const Blua32TestFunction& function = source.functions[index];
-		u8* record = bytes.data() + functionTableOffset + source.functions.size() * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
-		writeLE32(
-			bytes.data() + functionTableOffset + index * BLUA32_LFUNC_SIZE,
-			textAddress + function.firstWord * INSTRUCTION_BYTES
-		);
-		writeLE32(
-			record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-			function.wordCount * INSTRUCTION_BYTES
-		);
-		writeLE32(record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, function.numParams);
-		writeLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET, function.maxStack);
-		writeLE32(
-			record + BLUA32_FUNCTION_FLAGS_OFFSET,
-			(function.isVararg ? BLUA32_FUNCTION_VARARG : 0u)
-				| (function.programEntry ? BLUA32_FUNCTION_PROGRAM_ENTRY : 0u)
-		);
-		writeLE32(
-			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-			imageAddress + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE
-		);
-		writeLE32(
-			record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-			static_cast<u32>(function.upvalues.size())
-		);
-		writeLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, constantRanges[index].first);
-		writeLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, constantRanges[index].second);
-		for (const Blua32UpvalueRecord& upvalue : function.upvalues) {
-			writeLE32(
-				bytes.data() + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE,
-				(upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0u)
-					| (upvalue.immutable ? BLUA32_UPVALUE_IMMUTABLE_MASK : 0u) | upvalue.index
-			);
-			upvalueIndex += 1u;
-		}
-	}
-
-	// Constant records and template values are Values with final String ids.
+	// Constants and template values are Values with final String ids.
 	const auto constantValue = [&](const Blua32EncodedConstant& constant) -> Value {
 		if (std::holds_alternative<std::monostate>(constant)) return valueNil();
 		if (const auto* boolean = std::get_if<bool>(&constant)) return valueFromTag(*boolean ? ValueTag::True : ValueTag::False);
@@ -284,8 +216,42 @@ auto encodeImage(
 		if (const auto* table = std::get_if<Blua32RomTableConstant>(&constant)) return valueFromTag(ValueTag::RomTable, table->address);
 		return valueString(stringRecordAddress(std::get<std::string>(constant)));
 	};
-	for (u32 index = 0; index < constants.size(); ++index) {
-		LinkedTableTemplate::writeValue(bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE, constantValue(constants[index]));
+	for (size_t index = 0; index < functionCount; ++index) {
+		const Blua32TestFunction& function = source.functions[index];
+		const Blua32ProtoLayout& layout = protoLayouts[index];
+		u8* proto = bytes.data() + protoOffsets[index];
+		const u32 protoAddress = imageAddress + protoOffsets[index];
+		writeLE32(proto, static_cast<u32>(ValueTag::Proto) | BLUA32_STRING_RECORD_ROM_FLAG);
+		proto[BLUA32_PROTO_NUMPARAMS_OFFSET] = static_cast<u8>(function.numParams);
+		proto[BLUA32_PROTO_FRAMESIZE_OFFSET] = static_cast<u8>(function.maxStack);
+		writeLE32(proto + BLUA32_PROTO_SIZEBC_OFFSET, static_cast<u32>(code[index].size()));
+		writeLE32(proto + BLUA32_PROTO_K_OFFSET, protoAddress + layout.k);
+		writeLE32(proto + BLUA32_PROTO_UV_OFFSET, protoAddress + layout.uv);
+		writeLE32(proto + BLUA32_PROTO_SIZEKGC_OFFSET, static_cast<u32>(kgc[index].size()));
+		writeLE32(proto + BLUA32_PROTO_SIZEKN_OFFSET, static_cast<u32>(kn[index].size()));
+		writeLE32(proto + BLUA32_PROTO_SIZEPT_OFFSET, layout.sizept);
+		proto[BLUA32_PROTO_SIZEUV_OFFSET] = static_cast<u8>(function.upvalues.size());
+		proto[BLUA32_PROTO_FLAGS_OFFSET] = static_cast<u8>((function.isVararg ? BLUA32_PROTO_VARARG : 0u)
+			| (function.programEntry ? BLUA32_PROTO_PROGRAM_ENTRY : 0u));
+		for (size_t word = 0; word < code[index].size(); ++word) {
+			writeLE32(proto + BLUA32_PROTO_SIZE + word * INSTRUCTION_BYTES, code[index][word]);
+		}
+		for (size_t constant = 0; constant < kgc[index].size(); ++constant) {
+			const Blua32TestKgc& value = kgc[index][constant];
+			const u32 word = std::holds_alternative<std::string>(value) ? stringRecordAddress(std::get<std::string>(value))
+				: std::holds_alternative<Blua32TestProto>(value) ? rom.functionAddresses[std::get<Blua32TestProto>(value).functionIndex] - BLUA32_PROTO_SIZE
+				: rom.templateAddresses[std::get<Blua32TestTemplate>(value).templateIndex];
+			writeLE32(proto + layout.k - BLUA32_KGC_SIZE * (constant + 1u), word);
+		}
+		for (size_t constant = 0; constant < kn[index].size(); ++constant) {
+			LinkedTableTemplate::writeValue(proto + layout.k + BLUA32_KN_SIZE * constant, constantValue(kn[index][constant]));
+		}
+		for (size_t upvalue = 0; upvalue < function.upvalues.size(); ++upvalue) {
+			const Blua32UpvalueRecord& record = function.upvalues[upvalue];
+			const u32 word = (record.inStack ? BLUA32_UV_LOCAL : 0u) | (record.immutable ? BLUA32_UV_IMMUTABLE : 0u) | record.index;
+			proto[layout.uv + BLUA32_UV_SIZE * upvalue] = static_cast<u8>(word);
+			proto[layout.uv + BLUA32_UV_SIZE * upvalue + 1u] = static_cast<u8>(word >> 8u);
+		}
 	}
 	u32 templateOffset = tableTemplateOffset;
 	for (size_t index = 0; index < source.tableTemplates.size(); ++index) {
@@ -320,7 +286,6 @@ auto encodeImage(
 		std::copy(value.begin(), value.end(), bytes.begin() + record + BLUA32_STRING_RECORD_HEADER_SIZE);
 		writeLE32(bucket, imageAddress + record);
 	}
-	std::copy(text.begin(), text.end(), bytes.begin() + textOffset);
 	return bytes;
 }
 
@@ -418,8 +383,8 @@ void LinkedTableTemplate::write(u8* record) const {
 }
 
 void LinkedTableTemplate::writeValue(u8* at, Value value) {
-	writeLE32(at + BLUA32_CONSTANT_PAYLOAD_OFFSET, valuePayload(value));
-	writeLE32(at + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(valueTag(value)));
+	writeLE32(at, valuePayload(value));
+	writeLE32(at + 4u, static_cast<u32>(valueTag(value)));
 }
 
 i32 LinkedTableTemplate::home(i32 slot) const {

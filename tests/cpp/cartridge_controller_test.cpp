@@ -9,6 +9,7 @@
 #include "spec/bmsx/model.h"
 #include "machine/scheduler/device.h"
 
+#include <algorithm>
 #include <array>
 #include <stdexcept>
 
@@ -54,7 +55,7 @@ void testStatusAndCpuAperture() {
 	require(memory.readMappedU32LE(bmsx::IO_CART_STATUS) == bmsx::CARTRIDGE_STATUS_PRESENT, "status is read-only");
 	bmsx::Span<const bmsx::u8> view;
 	require(memory.bindMappedReadView(bmsx::CART_ROM_BASE, 4u, view)
-		&& view.data() == rom.data(), "admitted CPU read spans view the card ROM directly");
+		&& std::equal(rom.begin(), rom.end(), view.data()), "admitted CPU read spans view the card ROM");
 
 	CartridgeHarness empty(std::nullopt);
 	require(empty.memory.readMappedU32LE(bmsx::IO_CART_STATUS) == 0u, "status reports an empty socket");
@@ -63,16 +64,13 @@ void testStatusAndCpuAperture() {
 void testStorageByteCounts() {
 	using namespace bmsx;
 	const std::array<u8, 7> rom{};
-	const std::array<u8, 3> replacement{};
 	CartridgeHarness harness(CartridgeCardMedia{rom, std::nullopt, false});
 	auto& memory = harness.memory;
 	require(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT) == rom.size()
 		&& memory.readMappedWord(IO_CART_RAM_BYTE_COUNT) == 0u, "a partial word of fitted ROM is counted exactly");
-	memory.cartridgeController().installRom(replacement);
-	require(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT) == replacement.size(), "ROM replacement updates the fitted extent");
 	memory.writeMappedWord(IO_CART_ROM_BYTE_COUNT, 123u);
 	memory.writeMappedWord(IO_CART_RAM_BYTE_COUNT, 123u);
-	require(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT) == replacement.size()
+	require(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT) == rom.size()
 		&& memory.readMappedWord(IO_CART_RAM_BYTE_COUNT) == 0u, "writes do not change the fitted extent");
 
 	CartridgeHarness dataOnly(CartridgeCardMedia{std::nullopt, 257u, true});

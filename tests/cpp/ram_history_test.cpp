@@ -13,38 +13,23 @@ using namespace bmsx;
 void require(bool value, const char* message) {
 	if (!value) throw std::runtime_error(message);
 }
-
-struct Watches final : MappedPageInvalidator {
-	int code = 0;
-	void invalidateMappedWords(u64, u32, u32) override { ++code; }
-	void invalidateMappedRange(u64, u64) override {}
-};
 }
 
 int main() {
 	const std::array<u8, 8> rom{1, 2, 3, 4, 5, 6, 7, 8};
 	Memory memory({rom, {}}, PSX_MACHINE_SPEC.ramBytes);
-	Watches counter;
-	memory.attachMappedPageInvalidator(counter);
 	auto& watches = memory.ramWriteWatches();
 	RamHistory archive;
 	RamHistory::PageMap first, second, branch;
 	archive.capture(memory, nullptr, first);
-	memory.clearMappedPageWriteWatches();
 	constexpr u32 code = 0x80u;
 	constexpr u32 dma = 0x3ffcu;
 	constexpr u32 mirror = 0x71f0u;
-	require(!watches.anyWatched() && !watches.anyWatched(code, 4), "history does not act as a code watch");
-	watches.armCodeRange(code, 8);
 	memory.writeU32(RAM_BASE + code + 8, 7);
-	require(counter.code == 0, "page write does not consume unrelated watched words");
 	writeLE32(memory.ramData() + code, 1);
 	memory.invalidateRamWrite(code, 4);
-	require(counter.code == 1 && !watches.anyWatched(code, 4) && watches.anyWatched(code + 4, 4),
-		"owner publication consumes its exact code word without consuming the adjacent watch");
 	memory.writeRamRecordByte(MAIN_RAM_SIZE + code, 1);
 	memory.writeU32(RAM_BASE + code + 4, 2);
-	require(counter.code == 2 && !watches.anyWatched(), "history remains armed after normal and mirrored writes consume the exact code watches");
 	memory.transferDmaBlock(0, RAM_BASE + dma, 2, 4, 4, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
 	memory.writeRamRecordByte(MAIN_RAM_SIZE + mirror, 9);
 	archive.capture(memory, &first, second);
@@ -81,8 +66,7 @@ int main() {
 	archive.capture(memory, nullptr, first);
 	ValueSpan privateValues(memory, boundary, slots);
 	privateValues.set(0, valueFloatBits(0x80000000u));
-	require(memory.readRamRecordWord(boundary) == 0x80000000u && counter.code == 2,
-		"private payload bits do not cause code invalidations");
+	require(memory.readRamRecordWord(boundary) == 0x80000000u, "a private value stores its payload bits");
 	require(dirty(boundary) && !dirty(boundary + page),
 		"a private value dirties its exact page");
 

@@ -26,7 +26,7 @@ test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	if (!includeSymbols) return source;
 
 	const u32 base = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-	const u32 functionAddress = test::blua32TestFunctionAddress(domain, 0);
+	const u32 functionAddress = test::encodeBlua32TestRom(domain, source).functionAddresses[0];
 	const auto range = std::make_shared<const SourceRange>(SourceRange{"fixture/entry.lua", {1, 1}, {1, 7}});
 	const auto noInlineCalls = std::make_shared<const std::vector<Blua32InlineCallSite>>();
 	Blua32SymbolsImage symbols;
@@ -73,7 +73,7 @@ void testExternalSymbolsForBothDomains() {
 					"tooling executable bytes borrow the ROM rather than the directory or a copied buffer");
 				require(layout.functions.size() == source.functions.size() && layout.functions[0].address == rom.functionAddresses[0]
 					&& layout.header.textAddress == rom.textAddress
-					&& std::equal(layout.textBytes.begin(), layout.textBytes.end(), source.text.begin(), source.text.end()),
+					&& std::equal(source.text.begin(), source.text.end(), layout.bytes.data() + (rom.bodyPc(0) - layout.address)),
 					"directory selection never changes decoded functions or instruction bytes");
 			}
 			if (includeSymbols) {

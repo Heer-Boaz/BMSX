@@ -22,6 +22,11 @@ struct Input final : InputControllerInputSource {
 	bool supervisorRequestLineHigh() const override { return false; }
 	void applyInputControllerVibrationEffect(i32, f64, f64) override {}
 };
+std::vector<u8> streamBytes(const std::vector<u32>& stream) {
+	std::vector<u8> bytes(stream.size() * 4);
+	for (size_t i = 0; i < stream.size(); ++i) writeLE32(bytes.data() + i * 4, stream[i]);
+	return bytes;
+}
 struct Harness {
 	std::vector<u8> rom;
 	Input input;
@@ -29,10 +34,9 @@ struct Harness {
 	Machine machine;
 	std::array<u32, DeviceServiceKindCount> services{};
 	Harness(const std::vector<u32>& stream, std::span<const u8> cartridgeRom = {})
-		: rom(stream.size() * 4),
+		: rom(streamBytes(stream)),
 		  memory(MemoryInit{{}, test::cartridge(cartridgeRom.empty() ? std::span<const u8>(rom) : cartridgeRom)}, PSX_MACHINE_SPEC.ramBytes),
 		  machine(memory, input, PSX_MACHINE_SPEC) {
-		for (size_t i = 0; i < stream.size(); ++i) writeLE32(rom.data() + i * 4, stream[i]);
 		machine.scheduler.reset();
 		machine.resetDevices();
 		const u32 address = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SMODE1_LOW);

@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
 		// This host root is outside the measurement and never read by the fixture.
 		cpu.setGlobalByKey(cpu.stringPool().intern("__bmsx_compare_benchmark"), benchmark);
 		const Value closure = benchmark;
-		const u32 benchmarkFunction = functionPrototype(cpu.memory(), valueTag(benchmark), valuePayload(benchmark));
+		const u32 benchmarkFunction = functionPc(cpu.memory(), benchmark);
 		std::vector<i64> warmupCycles(static_cast<size_t>(warmups));
 		Value expected = valueNil();
 		for (size_t warmup = 0; warmup < warmupCycles.size(); ++warmup) {

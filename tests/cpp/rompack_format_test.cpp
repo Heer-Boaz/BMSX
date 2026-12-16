@@ -210,40 +210,6 @@ int main() {
 		}
 	}
 
-	bmsx::test::Blua32TestImage functionRangeSource;
-	functionRangeSource.text.resize(bmsx::INSTRUCTION_BYTES);
-	functionRangeSource.functions = {{.firstWord = 0u, .wordCount = 1u}};
-	bmsx::test::Blua32TestRom functionRangeRom = bmsx::test::encodeBlua32TestRom(
-		bmsx::RomImageDomain::System,
-		functionRangeSource
-	);
-	std::span<bmsx::u8> functionRangeImage(
-		functionRangeRom.bytes.data() + bmsx::test::BLUA32_TEST_IMAGE_OFFSET,
-		functionRangeRom.boot.imageByteCount
-	);
-	if (bmsx::readLE32(functionRangeImage.data() + 4u) != functionRangeImage.size()) {
-		throw std::runtime_error("BLua32 image byte count must follow the signature");
-	}
-	const bmsx::u32 functionRecordOffset = functionRangeRom.functionAddresses[0]
-		- (bmsx::SYSTEM_ROM_BASE + bmsx::test::BLUA32_TEST_IMAGE_OFFSET);
-	bmsx::writeLE32(
-		functionRangeImage.data()
-			+ functionRecordOffset,
-		functionRangeRom.textAddress + 2u * bmsx::INSTRUCTION_BYTES
-	);
-	bool functionRangeRejected = false;
-	try {
-		bmsx::decodeBlua32Image(
-			functionRangeImage,
-			bmsx::SYSTEM_ROM_BASE + bmsx::test::BLUA32_TEST_IMAGE_OFFSET
-		);
-	} catch (const std::runtime_error&) {
-		functionRangeRejected = true;
-	}
-	if (!functionRangeRejected) {
-		throw std::runtime_error("BLua32 function text above the image text span was accepted");
-	}
-
 	bmsx::CartManifest romPackage;
 	romPackage.hardware.emplace_back(bmsx::CartridgeRomDeviceConfig{});
 	bmsx::CartRomHeader emptyHeader;

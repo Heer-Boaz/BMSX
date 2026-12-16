@@ -519,11 +519,11 @@ void cartLiteralsShareOneIdentity() {
 test::Blua32TestImage externalCallImage() {
 	test::Blua32TestImage image;
 	image.text.resize(3 * INSTRUCTION_BYTES);
-	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 0, Bc::FNEW, 0, 0);
 	writeAD(image.text, 1, Bc::RET, 0, 2);
 	writeAD(image.text, 2, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = MAX_FUNCTION_SLOTS, .programEntry = false}};
-	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.closureRelocations = {{0, 1}};
 	return image;
 }
 

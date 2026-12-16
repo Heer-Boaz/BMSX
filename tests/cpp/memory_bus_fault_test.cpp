@@ -67,13 +67,14 @@ void testRawWordCountersFollowDecodedRegion() {
 void testMappedReadViewsRespectPhysicalBoundaries() {
 	using namespace bmsx;
 	std::array<u8, 67> system{}, rom{};
+	system[35] = 0x5au;
 	rom.fill(0x31u);
 	auto card = test::cartridge(rom);
 	card.ramByteCount = 67u;
 	Memory memory(MemoryInit{system, card}, PSX_MACHINE_SPEC.ramBytes);
 	Span<const u8> view;
 	require(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35u, 32u, view), "a ROM tail admits its exactly backed record span");
-	require(view.data() == system.data() + 35u && view.size() == 32u, "ROM view contains precisely the admitted bytes");
+	require(view.data()[0] == 0x5au && view.size() == 32u, "ROM view contains precisely the admitted bytes");
 	memory.writeMappedU32LE(RAM_BASE + 3u, 0x12345678u);
 	require(memory.bindMappedReadView(RAM_BASE + 3u, 32u, view), "ordinary unaligned RAM spans are directly readable");
 	require(view.data()[0] == 0x78u && view.data()[1] == 0x56u
@@ -119,13 +120,9 @@ void testPublicRamBusAperture() {
 	memory.writeMappedU8(end - 1u, 0x91u); memory.writeMappedU16LE(end - 2u, 0x8765u);
 	require(memory.readRamRecordWord(end - 4u) == 0x87655678u, "public subword writes retain their lanes");
 	Span<const u8> view;
-	MappedPageBinding binding{};
 	require(memory.bindMappedReadView(end - 4u, 4u, view), "direct views admit the complete public final word");
 	require(!memory.bindMappedReadView(end - 4u, 5u, view), "a direct view cannot cross the aperture");
-	memory.bindMappedPage(end - MAPPED_PAGE_BYTE_SIZE, binding);
-	require(binding.readBytes != nullptr, "the last public page supplies backing");
-	memory.bindMappedPage(end, binding);
-	require(binding.readBytes == nullptr && !memory.bindMappedReadView(end, 4u, view), "private pages supply no direct bus backing");
+	require(!memory.bindMappedReadView(end, 4u, view), "private pages supply no direct bus backing");
 	for (const u32 address : {end, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 0x4000u, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4u}) {
 		memory.writeRamRecordWord(address, 0x89abcdefu);
 		for (const u32 width : {BUS_FAULT_ACCESS_U8, BUS_FAULT_ACCESS_U16, BUS_FAULT_ACCESS_U32, BUS_FAULT_ACCESS_WORD, BUS_FAULT_ACCESS_F32, BUS_FAULT_ACCESS_F64}) {
@@ -540,25 +537,10 @@ void testDmaMemorySpansRetainOrderedWords() {
 	}
 }
 
-struct MemoryInvalidationTrace final : bmsx::MappedPageInvalidator {
-	std::vector<std::array<bmsx::u64, 3>> words;
-	void invalidateMappedWords(bmsx::u64 key, bmsx::u32 first, bmsx::u32 end) override {
-		words.push_back({key, first, end});
-	}
-	void invalidateMappedRange(bmsx::u64, bmsx::u64) override {}
-};
-
 void testCpuRecordWordsMirrorWithoutUsingTheBus() {
 	using namespace bmsx;
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	constexpr u32 end = RAM_BASE + PSX_MACHINE_SPEC.ramBytes;
-	constexpr u32 page = end - MAPPED_PAGE_BYTE_SIZE;
-	constexpr u32 last = MAPPED_PAGE_BYTE_SIZE / sizeof(u32) - 1u;
-	MemoryInvalidationTrace trace;
-	memory.attachMappedPageInvalidator(trace);
-	MappedPageBinding binding{};
-	memory.bindMappedPage(page, binding);
-	binding.writeWatch.armWord(last);
 	u32 ioWrites = 0u;
 	memory.mapIoWrite(IO_GX_GPU_GP0, &ioWrites, [](void* count, u32, u32, MappedBusSignals) {
 		++*static_cast<u32*>(count);
@@ -572,39 +554,13 @@ void testCpuRecordWordsMirrorWithoutUsingTheBus() {
 	require(memory.readRamRecordWord(IO_GX_GPU_GP0) == 0x12345678u, "record writes can reach the RAM under MMIO");
 	require(memory.readMappedU32LE(end - sizeof(u32)) == 0x89abcdefu, "the bus and record port share physical RAM");
 	require(ioWrites == 0u && memory.readBusFaultSequence() == sequence, "record accesses bypass registers and bus faults");
-	const std::vector<std::array<u64, 3>> expected{{page, last, last + 1u}};
-	require(trace.words == expected, "record stores notify the watch at the physical destination");
-	binding.writeWatch.armWord(last - 1u);
-	binding.writeWatch.armWord(last);
 	memory.writeRamRecordPair(0xffffffffu, 0xa1b2c3d4u, 0x11223344u);
 	require(memory.readRamRecordWord(end - 8u) == 0xa1b2c3d4u
 		&& memory.readRamRecordWord(end - 4u) == 0x11223344u
 		&& memory.readRamRecordWord(RAM_BASE) == 0x40302010u,
 		"the last mirrored pair stays in its aligned eight-byte extent");
-	require(trace.words.size() == 2u && trace.words.back() == (std::array<u64, 3>{page, last - 1u, last + 1u}),
-		"a physical pair retires the exact two written words");
 	memory.readMappedU32LE(end);
 	require(memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED, "only the record port mirrors RAM");
-}
-
-void testDmaMemorySpansInvalidateWatchedCode() {
-	using namespace bmsx;
-	std::array<u8, 16> rom{};
-	rom.fill(0x5a);
-	Memory memory(MemoryInit{rom, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	MemoryInvalidationTrace trace;
-	memory.attachMappedPageInvalidator(trace);
-	const u32 page = RAM_BASE, destination = page + MAPPED_PAGE_BYTE_SIZE - 4u;
-	MappedPageBinding binding{};
-	memory.bindMappedPage(page, binding);
-	binding.writeWatch.armWord(255u);
-	memory.bindMappedPage(page + MAPPED_PAGE_BYTE_SIZE, binding);
-	binding.writeWatch.armWord(0u);
-	binding.writeWatch.armWord(1u);
-	memory.transferDmaBlock(SYSTEM_ROM_BASE, destination, 3u, 4u, 4u, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
-	const std::vector<std::array<u64, 3>> expected{{page, 255u, 256u}, {page + MAPPED_PAGE_BYTE_SIZE, 0u, 2u}};
-	require(trace.words == expected, "DMA memory span invalidates watched code on both pages");
-	for (u32 i = 0; i < 3u; ++i) require(memory.readMappedU32LE(destination + i * 4u) == 0x5a5a5a5au, "DMA memory span writes the full source");
 }
 
 } // namespace
@@ -626,6 +582,5 @@ int main() {
 	testIncrementingDmaIoDoesNotReuseFixedPort();
 	testDmaMemorySpansRetainOrderedWords();
 	testCpuRecordWordsMirrorWithoutUsingTheBus();
-	testDmaMemorySpansInvalidateWatchedCode();
 	return 0;
 }

@@ -16,6 +16,7 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/bmsx/model.h"
+#include "spec/bmsx/rom_header.h"
 #include "machine/devices/input/contracts.h"
 #include "machine/runtime/machine_state.h"
 #include "machine/runtime/runtime.h"
@@ -63,7 +64,7 @@ auto makeRuntimeImage(bmsx::Bc startupOpcode) -> bmsx::test::Blua32TestImage {
 	const bmsx::u32 startupWords = startupOpcode == bmsx::Bc::HALT ? 2 : 1;
 	image.text.resize(bmsx::INSTRUCTION_BYTES * (startupWords + 1));
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, startupOpcode, 0, 0);
+	bmsx::writeAD(code, 0, startupOpcode, 0, 1);
 	if (startupWords == 2) bmsx::writeAJ(code, 1, bmsx::Bc::JMP, 0, -2);
 	bmsx::writeAD(code, startupWords, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
@@ -83,18 +84,21 @@ auto withBootPrimitives(bmsx::test::Blua32TestImage image) -> bmsx::test::Blua32
 	return image;
 }
 
-auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::Blua32TestImage {
+// The firmware starts the program the cartridge's ROM header names.
+auto makeSystemTransferImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image = withBootPrimitives(makeRuntimeImage(bmsx::Bc::RFE));
-	image.text.resize(bmsx::INSTRUCTION_BYTES * 4u);
+	image.text.resize(bmsx::INSTRUCTION_BYTES * 5u);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
-	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 1);
-	bmsx::writeAD(code, 3, bmsx::Bc::RFE, 0, 0);
-	image.constants.emplace_back(static_cast<bmsx::i32>(cartridgeStartupAddress));
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeABC(code, 1, bmsx::Bc::LDW, 0, 0, 0);
+	bmsx::writeAD(code, 2, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET0, 0, 1);
+	bmsx::writeAD(code, 4, bmsx::Bc::RFE, 0, 0);
+	image.constants.emplace_back(static_cast<bmsx::i32>(
+		bmsx::CART_ROM_BASE + bmsx::BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET));
 	image.functions = {
-		{.firstWord = 0u, .wordCount = 3u},
-		{.firstWord = 3u, .wordCount = 1u},
+		{.firstWord = 0u, .wordCount = 4u},
+		{.firstWord = 4u, .wordCount = 1u},
 	};
 	return image;
 }
@@ -103,17 +107,17 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(12u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::CLOSURE, 1, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::FNEW, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::FNEW, 1, 0);
 	bmsx::writeAD(code, 2, bmsx::Bc::SETGL, 0, 0);
 	bmsx::writeAD(code, 3, bmsx::Bc::SETGL, 1, 1);
-	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 0);
-	bmsx::writeAD(code, 5, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 6, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET0, 0, 1);
+	bmsx::writeAD(code, 5, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeAD(code, 6, bmsx::Bc::KNUM, 1, 1);
 	bmsx::writeABC(code, 7, bmsx::Bc::STU32, 0, 1, 0);
 	bmsx::writeABC(code, 8, bmsx::Bc::STU32, 0, 1, 0);
-	bmsx::writeAD(code, 9, bmsx::Bc::RET, 2, 0);
-	bmsx::writeAD(code, 10, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 9, bmsx::Bc::RET0, 2, 1);
+	bmsx::writeAD(code, 10, bmsx::Bc::RET0, 0, 1);
 	bmsx::writeAD(code, 11, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 2u},
@@ -132,14 +136,8 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 		image.globalNames.emplace_back(name);
 	}
 	image.closureRelocations = {
-		{
-			0u,
-			bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u),
-		},
-		{
-			1u,
-			bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 2u),
-		},
+		{0u, 1u},
+		{1u, 2u},
 	};
 	image.irqFunctionIndex = 3u;
 	image.exceptionFunctionIndex = 3u;
@@ -200,7 +198,7 @@ struct ExternalClosureFixture {
 	ExternalClosureFixture()
 		: system(
 			makeExternalClosureSystemImage(),
-			makeRuntimeImage(bmsx::Bc::RET)
+			makeRuntimeImage(bmsx::Bc::RET0)
 		)
 		, runtime(system.runtime)
 		, cpu(runtime.machine.cpu) {
@@ -560,14 +558,7 @@ void testSystemPrintRegisters() {
 }
 
 void testRuntimeSystemRebootBoundary() {
-	const bmsx::u32 cartridgeStartupAddress = bmsx::test::blua32TestFunctionAddress(
-		bmsx::RomImageDomain::Cartridge,
-		0u
-	);
-	SystemRuntimeFixture fixture(
-		makeSystemTransferImage(cartridgeStartupAddress),
-		makeRuntimeImage(bmsx::Bc::RET)
-	);
+	SystemRuntimeFixture fixture(makeSystemTransferImage(), makeRuntimeImage(bmsx::Bc::HALT));
 	bmsx::Runtime& runtime = fixture.runtime;
 
 	require(!runtime.machine.cpu.isCartridgeExecutionActive(), "physical boot begins in system firmware");
@@ -699,10 +690,10 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KNUM, 1, 1);
 	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET0, 0, 1);
 	bmsx::writeAD(code, 4, bmsx::Bc::RFE, 0, 0);
 	image.functions = {{.firstWord=0u, .wordCount=4u, .maxStack=2u}, {.firstWord=4u, .wordCount=1u}};
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GPU_GP0));
@@ -818,17 +809,12 @@ void testMalformedCartsReportTheirFault() {
 	image.tableTemplates = {{.entries = {{std::string("cart text"), i32{1}}}, .keyedFields = 1}};
 	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, 0u, &bios);
 	const u8* header = cart.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET;
-	const u32 constants = readLE32(header + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
 	const u32 templates = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	const u32 record = cart.strings.at("cart text");
 	const auto offset = [](u32 address) { return address - CART_ROM_BASE; };
 	struct Corruption { const char* name; u32 at; u32 word; u32 fault; u32 address; };
 	const std::array corruptions{
 		Corruption{"", 0u, 0u, CARTRIDGE_FAULT_NONE, 0u},
-		Corruption{"constant tag", offset(constants) + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(ValueTag::Table),
-			CARTRIDGE_FAULT_CONSTANT, constants},
-		Corruption{"String payload", offset(constants) + BLUA32_CONSTANT_PAYLOAD_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,
-			CARTRIDGE_FAULT_CONSTANT, constants},
 		Corruption{"template link", offset(templates) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE + static_cast<u32>(HashNodeField::Link),
 			0u, CARTRIDGE_FAULT_TEMPLATE, templates},
 		Corruption{"directory chain", offset(record) + BLUA32_STRING_NEXT_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,

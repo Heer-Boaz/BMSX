@@ -106,7 +106,7 @@ struct Script {
 	void constant(unsigned reg, u32 word) {
 		const u32 index = static_cast<u32>(image.constants.size());
 		image.constants.emplace_back(static_cast<i32>(word));
-		code.push_back(instructionAD(u8(Bc::LOADK), reg, index));
+		code.push_back(instructionAD(u8(Bc::KNUM), reg, index));
 	}
 	void write(u32 address, u32 word) {
 		constant(0, word); constant(1, address);
@@ -137,7 +137,7 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 		script.constant(1, ResetMarker);
 		script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 		script.constant(3, 1u);
-		script.code.push_back(instructionABC(u8(Bc::EQVV), 0, 2, 3));
+		script.code.push_back(instructionAD(u8(Bc::ISEQV), 2, 3));
 		resetJump = script.code.size();
 		script.code.push_back(0u);
 	}

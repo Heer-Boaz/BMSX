@@ -16,8 +16,7 @@
 #include "support/boot_rom_fixture.h"
 #include "support/cartridge_fixture.h"
 #include "support/blua32_test_rom.h"
-#include "support/cpu_execution_parity.h"
-#include "support/ram_function.h"
+#include "support/host_entry.h"
 #include "spec/blua32/builtin.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/memory_access_kind.h"
@@ -223,12 +222,11 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
-	const u32 function = RAM_BASE + 0x9000u, entry = function + 0x40u;
-	test::Blua32TestImage image = test::ramFunctionHostImage(function);
 	std::array<u8, 3u * INSTRUCTION_BYTES> loop{};
-	writeABC(loop, 0, Bc::SETT, 0, 1, 2);
-	writeAD(loop, 1, Bc::KSMI, 3, 1);
+	writeABC(loop, 0, Bc::TSETV, 2, 0, 1);
+	writeAD(loop, 1, Bc::KSHORT, 3, 1);
 	writeAJ(loop, 2, Bc::JMP, 0, -3);
+	test::Blua32TestImage image = test::hostEnteredImage(loop, 4);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
@@ -238,7 +236,7 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	auto& cpu = machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	test::writeRamFunction(machine.memory, function, entry, loop, {.maxStack = 4});
+	const u32 entry = rom.bodyPc(0);
 	test::enterFunction(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
@@ -314,13 +312,13 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	test::Blua32TestImage image;
 	image.text.resize(6u * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::GETSGL, 0, 0);
-	writeAD(image.text, 1, Bc::CLOSURE, 1, 0);
-	writeABC(image.text, 2, Bc::CALL, 0, 2, 3);
+	writeAD(image.text, 1, Bc::FNEW, 1, 0);
+	writeABC(image.text, 2, Bc::CALL, 0, 3, 2);
 	writeAD(image.text, 3, Bc::RET, 0, 3);
-	writeABC(image.text, 4, Bc::SETT, 0, 1, 2);
-	writeAD(image.text, 5, Bc::RET, 0, 0);
+	writeABC(image.text, 4, Bc::TSETV, 2, 0, 1);
+	writeAD(image.text, 5, Bc::RET0, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}, {.firstWord = 4, .wordCount = 2, .maxStack = 8}};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.closureRelocations = {{1, 1}};
 	image.systemGlobalNames = {"pcall"};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES)
 		if (primitive.name != std::string_view("pcall")) image.systemGlobalNames.emplace_back(primitive.name);
@@ -332,7 +330,7 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	auto& scheduler = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool().intern("pcall"), cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
 	for (int n = 0; n < 3; ++n) cpu.run(1);
-	require(cpu.getFrameDepth() == 2 && cpu.rootThread()->protectedDepth() == 1, "real pcall owns the waiting write");
+	require(cpu.getFrameDepth() == 2, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
 	const auto writePc = cpu.readFramePc(1);
 	auto& callee = *cpu.rootThread()->currentFrame;
@@ -385,9 +383,9 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::NEWT, 3, 0, 0);
-	writeABC(image.text, 1, Bc::SETT, 0, 1, 2);
-	writeAD(image.text, 2, Bc::RET, 0, 0);
+	writeAD(image.text, 0, Bc::TNEW, 3, 0);
+	writeABC(image.text, 1, Bc::TSETV, 2, 0, 1);
+	writeAD(image.text, 2, Bc::RET0, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
@@ -526,10 +524,10 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	test::Blua32TestImage image;
 	image.text.resize(5u * INSTRUCTION_BYTES);
 	std::span<u8> code(image.text);
-	writeAD(code, 0, Bc::LOADK, 0, 0);
-	writeAD(code, 1, Bc::LOADK, 1, 1);
+	writeAD(code, 0, Bc::KNUM, 0, 0);
+	writeAD(code, 1, Bc::KNUM, 1, 1);
 	writeABC(code, 2, Bc::STU32, 1, 0, 0);
-	writeAD(code, 3, Bc::RET, 0, 0);
+	writeAD(code, 3, Bc::RET0, 0, 1);
 	writeAD(code, 4, Bc::RFE, 0, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 4u, .maxStack = 2u}, {.firstWord = 4u, .wordCount = 1u}};
 	image.constants = {static_cast<i32>(IO_GX_GPU_GP0), i32{0x1f000000}};

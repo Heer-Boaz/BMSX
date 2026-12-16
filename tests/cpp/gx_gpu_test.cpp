@@ -48,7 +48,6 @@ void require(bool condition, const char* message) {
 }
 
 struct GpuHarness {
-	std::array<uint8_t, 1> emptyRom{{0}};
 	bmsx::Memory memory;
 	bmsx::IrqController irq;
 	bmsx::ExecutionAddressSpace executionAddressSpace;
@@ -57,9 +56,9 @@ struct GpuHarness {
 	bmsx::DmaController dma;
 	bmsx::GxGpu gpu;
 
-	GpuHarness()
+	explicit GpuHarness(std::span<const bmsx::u8> systemRom = {})
 		: memory(
-			bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
+			bmsx::MemoryInit{ systemRom, std::nullopt },
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory)
 		, executionAddressSpace(memory)
@@ -1302,16 +1301,15 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(4u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 0, bmsx::Bc::KNUM, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KNUM, 1, 1);
 	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET0, 0, 1);
 	image.functions.push_back({ .firstWord = 0u, .wordCount = 4u, .maxStack = 2u });
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GPU_GP0));
 	image.constants.emplace_back(0x1f000000);
 	const auto rom = bmsx::test::encodeBlua32TestRom(bmsx::RomImageDomain::System, image);
-	GpuHarness original;
-	original.memory.installSystemRom(rom.bytes);
+	GpuHarness original(rom.bytes);
 	original.cpu.reset();
 	stopPcrtc(original);
 	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
@@ -1325,8 +1323,7 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	const auto gpuState = original.gpu.captureState();
 	const auto cpuState = original.cpu.captureRuntimeState();
 	const auto ramState = original.memory.captureSaveState();
-	GpuHarness restored;
-	restored.memory.installSystemRom(rom.bytes);
+	GpuHarness restored(rom.bytes);
 	restored.cpu.reset();
 	stopPcrtc(restored);
 	restored.scheduler.advanceTo(original.scheduler.nowCycles());

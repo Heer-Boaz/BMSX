@@ -1,5 +1,4 @@
 #include "machine/cpu/frames/upvalue.h"
-#include "support/cpu_execution_parity.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/values/value_storage.h"
 #include "machine/devices/irq/controller.h"
@@ -20,7 +19,7 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 test::Blua32TestImage program() {
 	test::Blua32TestImage image;
 	image.text.resize(5 * INSTRUCTION_BYTES);
-	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
+	writeAD(image.text, 0, Bc::FNEW, 1, 0);
 	writeAD(image.text, 1, Bc::HALT, 0, 0);
 	// Resumed, the function leaves the scope of r0 (closing its capture, LuaJIT UCLO) and returns.
 	writeAJ(image.text, 2, Bc::UCLO, 0, 0);
@@ -28,7 +27,7 @@ test::Blua32TestImage program() {
 	writeAD(image.text, 4, Bc::RET, 0, 1);
 	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},
 		{.firstWord=4, .wordCount=1, .maxStack=1, .programEntry=false, .upvalues={{true, 0}}}};
-	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.closureRelocations = {{0, 1}};
 	return image;
 }
 struct Machine {
@@ -149,11 +148,11 @@ void builtinIdentitiesStayOutsideTheGcHeap() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	auto functions = cpu.createTable(BUILTIN_FUNCTION_COUNT);
 	frame.registers.set(0,valueTable(functions.address())); frame.setTop(static_cast<bmsx::i32>(2));
-	const auto before = test::allocatedObjectRecords(cpu);
+	const auto before = cpu.luaHeap().usedBytes();
 	for (size_t i = 0; i < BUILTIN_FUNCTION_COUNT; ++i)
 		functions.setInteger(static_cast<int>(i + 1), cpu.createBuiltinFunction(static_cast<BuiltinFunctionId>(i)));
-	const auto after = test::allocatedObjectRecords(cpu);
-	require(before == after, "builtin functions have CPU-owned ids, not GC registrations");
+	const auto after = cpu.luaHeap().usedBytes();
+	require(before == after, "builtin functions have CPU-owned ids, not heap records");
 	cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	functions = asTable(cpu.rootThread()->currentFrame->registers.get(0),cpu.gcHeap());
 	for (size_t i = 0; i < BUILTIN_FUNCTION_COUNT; ++i)
