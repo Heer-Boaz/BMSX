@@ -13725,214 +13725,214 @@ sound,C10D92,rte,,bord,EN reset,hervat met vervangen SR en PC plus twee
 sound,C10D96,bra,C10D48,bord,EN 68000,foutcode 89 naar resetpad C10D48
 sound,C10D9A,bra,C10D48,bord,EN 68000,foutcode 8A naar resetpad C10D48
 sound,C10D9E,bra,C10D48,bord,EN 68000,foutcode 8B naar resetpad C10D48
-sound,C10DB0,beq,C10DC2,open,,
-sound,C10DB0,fallthrough,C10DB2,open,,
-sound,C10DBC,bhi,C10DC2,open,,
-sound,C10DBC,fallthrough,C10DBE,open,,
-sound,C10DCA,bcs,C10DAC,open,,
-sound,C10DCA,fallthrough,C10DCC,open,,
-sound,C10DD6,bcs,C10E06,open,,
-sound,C10DD6,fallthrough,C10DD8,open,,
-sound,C10DE4,beq,C10DFC,open,,
-sound,C10DE4,fallthrough,C10DE6,open,,
-sound,C10DEC,bne,C10DFC,open,,
-sound,C10DEC,fallthrough,C10DEE,open,,
-sound,C10DF6,jsr,indirect,open,,
-sound,C10E04,bcs,C10DE0,open,,
-sound,C10E04,fallthrough,C10E06,open,,
-sound,C10E0A,bmi,C10E14,open,,
-sound,C10E0A,fallthrough,C10E0E,open,,
-sound,C10E0E,jsr,C12E3E,open,,
-sound,C10E14,bsr,C11292,open,,
-sound,C10E18,jsr,C110C2,open,,
-sound,C10E1E,bra,C10F1A,open,,
-sound,C10E22,bsr,C10E7E,open,,
-sound,C10E2A,bsr,C10E86,open,,
-sound,C10E64,beq,C10E6A,open,,
-sound,C10E64,fallthrough,C10E66,open,,
-sound,C10E74,bsr,C10E7E,open,,
-sound,C10E7C,rts,,open,,
-sound,C10E84,rts,,open,,
-sound,C10E86,bsr,C10E7E,open,,
-sound,C10E9C,bne,C10EAA,open,,
-sound,C10E9C,fallthrough,C10E9E,open,,
-sound,C10EAA,rts,,open,,
-sound,C10ED2,bsr,C10E7E,open,,
-sound,C10EE0,rts,,open,,
-sound,C10EF2,bne,C10436,open,,
-sound,C10EF2,fallthrough,C10EF6,open,,
-sound,C10EFA,bne,C10F0E,open,,
-sound,C10EFA,fallthrough,C10EFC,open,,
-sound,C10F00,bne,C10F14,open,,
-sound,C10F00,fallthrough,C10F02,open,,
-sound,C10F06,bne,C10DA0,open,,
-sound,C10F06,fallthrough,C10F0A,open,,
-sound,C10F0C,trap,,open,,
-sound,C10F0E,jmp,C11322,open,,
-sound,C10F14,jmp,C112D8,open,,
-sound,C10F1E,rte,,open,,
-sound,C10F36,bne,C10F3C,open,,
-sound,C10F36,fallthrough,C10F38,open,,
-sound,C10F38,bsr,C10E22,open,,
-sound,C10F3C,bsr,C10F60,open,,
-sound,C10F3E,jsr,C11026,open,,
-sound,C10F44,jsr,C112FA,open,,
-sound,C10F4A,jsr,C1130C,open,,
-sound,C10F56,bsr,C10E74,open,,
-sound,C10F5E,rts,,open,,
-sound,C10FB4,bcc,C10FBC,open,,
-sound,C10FB4,fallthrough,C10FB6,open,,
-sound,C10FBC,rts,,open,,
-sound,C10FD0,bsr,C10FA8,open,,
-sound,C10FD4,rts,,open,,
-sound,C10FEE,bsr,C11026,open,,
-sound,C10FF6,bsr,C11284,open,,
-sound,C1100A,bsr,C0C7EE,open,,
-sound,C11016,bsr,C11284,open,,
-sound,C11020,bsr,C11068,open,,
-sound,C11022,bra,C111F0,open,,
-sound,C1102A,bne,C1103C,open,,
-sound,C1102A,fallthrough,C1102C,open,,
-sound,C1102C,bsr,C10EAC,open,,
-sound,C11030,bsr,C1117E,open,,
-sound,C11034,bsr,C1040C,open,,
-sound,C11038,bsr,C111A6,open,,
-sound,C1103C,rts,,open,,
-sound,C11070,bne,C11068,open,,
-sound,C11070,fallthrough,C11072,open,,
-sound,C11072,rts,,open,,
-sound,C110E2,bcc,C110D4,open,,
-sound,C110E2,fallthrough,C110E4,open,,
-sound,C110E8,beq,C11100,open,,
-sound,C110E8,fallthrough,C110EA,open,,
-sound,C110F2,trap,,open,,
-sound,C1110C,beq,C1117C,open,,
-sound,C1110C,fallthrough,C1110E,open,,
-sound,C1111A,trap,,open,,
-sound,C1117C,rts,,open,,
-sound,C11192,bsr,C11068,open,,
-sound,C1119A,bsr,C111D0,open,,
-sound,C111A2,bra,C11068,open,,
-sound,C111AA,bsr,C111D0,open,,
-sound,C111AE,bsr,C111D0,open,,
-sound,C111BC,bsr,C111D0,open,,
-sound,C111C4,bne,C111B8,open,,
-sound,C111C4,fallthrough,C111C6,open,,
-sound,C111CA,bsr,C111D0,open,,
-sound,C111E6,beq,C111E0,open,,
-sound,C111E6,fallthrough,C111E8,open,,
-sound,C111EE,rts,,open,,
-sound,C11200,bne,C111FA,open,,
-sound,C11200,fallthrough,C11202,open,,
-sound,C11202,rts,,open,,
-sound,C1120C,beq,C11232,open,,
-sound,C1120C,fallthrough,C1120E,open,,
-sound,C11214,bne,C1122E,open,,
-sound,C11214,fallthrough,C11216,open,,
-sound,C11226,bsr,C10FCE,open,,
-sound,C1122A,trap,,open,,
-sound,C1122E,bsr,C1123E,open,,
-sound,C11230,bra,C11208,open,,
-sound,C11238,rte,,open,,
-sound,C1123A,bsr,C1123E,open,,
-sound,C1123C,rte,,open,,
-sound,C11248,bcs,C11250,open,,
-sound,C11248,fallthrough,C1124A,open,,
-sound,C1124C,bsr,C10A82,open,,
-sound,C1125A,bcs,C11260,open,,
-sound,C1125A,fallthrough,C1125C,open,,
-sound,C11274,rts,,open,,
-sound,C11278,bsr,C111D0,open,,
-sound,C11280,bra,C11068,open,,
-sound,C11288,beq,C11290,open,,
-sound,C11288,fallthrough,C1128A,open,,
-sound,C1128C,bsr,C11276,open,,
-sound,C1128E,bra,C11284,open,,
-sound,C11290,rts,,open,,
-sound,C11296,beq,C112C0,open,,
-sound,C11296,fallthrough,C11298,open,,
-sound,C112A6,bcs,C112AC,open,,
-sound,C112A6,fallthrough,C112A8,open,,
-sound,C112B4,bne,C112BE,open,,
-sound,C112B4,fallthrough,C112B6,open,,
-sound,C112BC,bra,C112C0,open,,
-sound,C112BE,bra,C112C8,open,,
-sound,C112C8,rts,,open,,
-sound,C112DC,trap,,open,,
-sound,C112FC,rts,,open,,
-sound,C112FE,bsr,C11304,open,,
-sound,C11300,bra,C10F1A,open,,
-sound,C11308,bra,C10F1A,open,,
-sound,C11312,bsr,C11318,open,,
-sound,C11314,bra,C10E86,open,,
-sound,C11320,rts,,open,,
-sound,C11326,bne,C11336,open,,
-sound,C11326,fallthrough,C11328,open,,
-sound,C1132E,beq,C11336,open,,
-sound,C1132E,fallthrough,C11330,open,,
-sound,C11334,beq,C11350,open,,
-sound,C11334,fallthrough,C11336,open,,
-sound,C1133A,bne,C1134A,open,,
-sound,C1133A,fallthrough,C1133C,open,,
-sound,C1133C,trap,,open,,
-sound,C1134A,bsr,C1130C,open,,
-sound,C1134C,bra,C10F1A,open,,
-sound,C11358,bmi,C11360,open,,
-sound,C11358,fallthrough,C1135A,open,,
-sound,C1135E,jmp,indirect,open,,
-sound,C1136E,beq,C113FE,open,,
-sound,C1136E,fallthrough,C11372,open,,
-sound,C11388,bne,C11390,open,,
-sound,C11388,fallthrough,C1138A,open,,
-sound,C1138E,bra,C113E8,open,,
-sound,C11394,bne,C113A4,open,,
-sound,C11394,fallthrough,C11396,open,,
-sound,C1139A,bne,C112FE,open,,
-sound,C1139A,fallthrough,C1139E,open,,
-sound,C113A2,bra,C113E8,open,,
-sound,C113A8,bne,C113B6,open,,
-sound,C113A8,fallthrough,C113AA,open,,
-sound,C113AA,bsr,C11412,open,,
-sound,C113AC,bne,C112FE,open,,
-sound,C113AC,fallthrough,C113B0,open,,
-sound,C113B4,bra,C113E8,open,,
-sound,C113C2,bne,C113CA,open,,
-sound,C113C2,fallthrough,C113C4,open,,
-sound,C113C8,bra,C113E8,open,,
-sound,C113CE,bne,C113DE,open,,
-sound,C113CE,fallthrough,C113D0,open,,
-sound,C113D4,bcc,C112FE,open,,
-sound,C113D4,fallthrough,C113D8,open,,
-sound,C113DC,bra,C113E8,open,,
-sound,C113E6,bra,C113AA,open,,
-sound,C113FA,bra,C10F1A,open,,
-sound,C11410,jmp,indirect,open,,
-sound,C1141A,beq,C11420,open,,
-sound,C1141A,fallthrough,C1141C,open,,
-sound,C1142C,bne,C11440,open,,
-sound,C1142C,fallthrough,C1142E,open,,
-sound,C1143E,bra,C1144C,open,,
-sound,C1144A,bls,C11422,open,,
-sound,C1144A,fallthrough,C1144C,open,,
-sound,C1144C,rts,,open,,
-sound,C11A98,bcs,C11A92,open,,
-sound,C11A98,fallthrough,C11A9A,open,,
-sound,C11A9A,rts,,open,,
-sound,C11B5A,bsr,C11BAA,open,,
-sound,C11B64,bne,C11B50,open,,
-sound,C11B64,fallthrough,C11B66,open,,
-sound,C11B66,bsr,C11BEC,open,,
-sound,C11B6A,rts,,open,,
-sound,C11C0C,rts,,open,,
-sound,C11C10,bsr,C12372,open,,
-sound,C11C14,bsr,C11C1A,open,,
-sound,C11C18,rts,,open,,
-sound,C11C26,rts,,open,,
-sound,C11C3E,bsr,C11C0E,open,,
-sound,C11C44,counter expired,C11C48,open,,
-sound,C11C44,dbra,C11C3E,open,,
-sound,C11C48,rts,,open,,
-sound,C11C5C,rts,,open,,
+sound,C10DB0,beq,C10DC2,bord,EN timer,teller uit
+sound,C10DB0,fallthrough,C10DB2,bord,EN timer,verlaag tijdwoord
+sound,C10DBC,bhi,C10DC2,bord,EN timer,boven grens: wachtbit behouden
+sound,C10DBC,fallthrough,C10DBE,bord,EN timer,wis wachtbit nul
+sound,C10DCA,bcs,C10DAC,bord,EN timer,volgende taak
+sound,C10DCA,fallthrough,C10DCC,bord,EN timer,FB96 bereikt: tiendeler verhogen
+sound,C10DD6,bcs,C10E06,bord,EN timer,sla langzame timer over
+sound,C10DD6,fallthrough,C10DD8,bord,EN timer,tiende interrupt: tweede timerbank
+sound,C10DE4,beq,C10DFC,bord,EN timer,geen timer
+sound,C10DE4,fallthrough,C10DE6,bord,EN timer,verlaag timer
+sound,C10DEC,bne,C10DFC,bord,EN timer,nog niet verlopen
+sound,C10DEC,fallthrough,C10DEE,bord,EN timer,roep callback uit record +16
+sound,C10DF6,jsr,indirect,uitgesteld,EN timer,A1 uit FB96+16 initieel via C06FD6; latere schrijvers onderzoeken
+sound,C10E04,bcs,C10DE0,bord,EN timer,volgende timer tot FBB0
+sound,C10E04,fallthrough,C10E06,bord,EN timer,naar spoorcontrole
+sound,C10E0A,bmi,C10E14,uitgesteld,EN timer,CFE8 negatief blokkeert C12E3E; producent onderzoeken
+sound,C10E0A,fallthrough,C10E0E,uitgesteld,EN timer,CFE8 niet negatief laat spoorverwerking toe
+sound,C10E0E,jsr,C12E3E,uitgesteld,EN timer,timing van 6DFC-records vergelijken met en_score
+sound,C10E14,bsr,C11292,bord,EN timer,leeg seriele zendbuffer met hoogstens een byte
+sound,C10E18,jsr,C110C2,bord,EN timer,lees gedeeld geheugen 140000
+sound,C10E1E,bra,C10F1A,bord,EN timer,terug via interruptuitgang
+sound,C10E22,bsr,C10E7E,bord,EN DUART,poortbasis 280001
+sound,C10E2A,bsr,C10E86,bord,EN DUART,status kanaal A initialiseren
+sound,C10E64,beq,C10E6A,bord,EN DUART,D528 nul: deler 2500
+sound,C10E64,fallthrough,C10E66,bord,EN DUART,alternatieve deler 2000
+sound,C10E74,bsr,C10E7E,bord,EN DUART,poortbasis 280001
+sound,C10E7C,rts,,bord,EN DUART,interruptmasker 2B geplaatst
+sound,C10E84,rts,,bord,EN DUART,A0 wijst naar DUART
+sound,C10E86,bsr,C10E7E,bord,EN DUART,poortbasis 280001
+sound,C10E9C,bne,C10EAA,bord,EN DUART,bit zeven gezet: klaar
+sound,C10E9C,fallthrough,C10E9E,bord,EN DUART,extra opdrachten 20 en 01
+sound,C10EAA,rts,,bord,EN DUART,statusverwerking gereed
+sound,C10ED2,bsr,C10E7E,bord,EN DUART,poortbasis 280001
+sound,C10EE0,rts,,bord,EN DUART,kanaal B geconfigureerd
+sound,C10EF2,bne,C10436,bord,EN DUART,bit vijf: kanaal B
+sound,C10EF2,fallthrough,C10EF6,bord,EN DUART,controleer bits een en twee
+sound,C10EFA,bne,C10F0E,bord,EN DUART,status of ontvangst kanaal A
+sound,C10EFA,fallthrough,C10EFC,bord,EN DUART,controleer zender
+sound,C10F00,bne,C10F14,bord,EN DUART,zender naar C112D8
+sound,C10F00,fallthrough,C10F02,bord,EN DUART,controleer timer
+sound,C10F06,bne,C10DA0,bord,EN DUART,bit drie: timerinterrupt
+sound,C10F06,fallthrough,C10F0A,bord,EN DUART,onbekende bron
+sound,C10F0C,trap,,bord,EN DUART,trap nul met code 91
+sound,C10F0E,jmp,C11322,bord,EN DUART,ontvangparser
+sound,C10F14,jmp,C112D8,bord,EN DUART,zendinterrupt
+sound,C10F1E,rte,,bord,EN DUART,registers hersteld na interrupt
+sound,C10F36,bne,C10F3C,bord,EN DUART,D526 gezet: sla poortinitialisatie over
+sound,C10F36,fallthrough,C10F38,bord,EN DUART,configureer poort
+sound,C10F38,bsr,C10E22,bord,EN DUART,stel timer en kanaal A in
+sound,C10F3C,bsr,C10F60,uitgesteld,EN DUART,decoder stopt op C10F66 na SR en 0500
+sound,C10F3E,jsr,C11026,bord,EN DUART,start seriele verbinding
+sound,C10F44,jsr,C112FA,bord,EN DUART,statusvergelijking via C112FA
+sound,C10F4A,jsr,C1130C,bord,EN DUART,ontvangstcallback klaarzetten
+sound,C10F56,bsr,C10E74,bord,EN DUART,interruptmasker na stackwissel
+sound,C10F5E,rts,,bord,EN DUART,D526 gewist
+sound,C10FB4,bcc,C10FBC,bord,EN DUART,vanaf 50E4 bank C0
+sound,C10FB4,fallthrough,C10FB6,bord,EN DUART,onder 50E4 bank C1
+sound,C10FBC,rts,,bord,EN DUART,bankwoord op stack geplaatst
+sound,C10FD0,bsr,C10FA8,bord,EN DUART,bank voor A2 kiezen
+sound,C10FD4,rts,,bord,EN DUART,A2 hersteld
+sound,C10FEE,bsr,C11026,bord,EN DUART,seriele initialisatie voor foutmelding
+sound,C10FF6,bsr,C11284,bord,EN DUART,zend tekst vanaf C05D12
+sound,C1100A,bsr,C0C7EE,bord,EN DUART,formatteer foutbyte als drie cijfers
+sound,C11016,bsr,C11284,bord,EN DUART,zend foutnummer uit D600
+sound,C11020,bsr,C11068,bord,EN DUART,pauze A0000 iteraties
+sound,C11022,bra,C111F0,bord,EN DUART,kopieer standaardgegevens
+sound,C1102A,bne,C1103C,bord,EN DUART,D526 gezet: geen opstart
+sound,C1102A,fallthrough,C1102C,bord,EN DUART,begin opstart
+sound,C1102C,bsr,C10EAC,bord,EN DUART,stel kanaal B in
+sound,C11030,bsr,C1117E,bord,EN DUART,zendbuffer initialiseren
+sound,C11034,bsr,C1040C,bord,EN DUART,zend 94 en FF
+sound,C11038,bsr,C111A6,bord,EN DUART,zend opstartreeks
+sound,C1103C,rts,,bord,EN DUART,seriele opstart klaar
+sound,C11070,bne,C11068,bord,EN DUART,volgende wachtiteratie
+sound,C11070,fallthrough,C11072,bord,EN DUART,D3 nul
+sound,C11072,rts,,bord,EN DUART,terug uit wachtlus
+sound,C110E2,bcc,C110D4,bord,EN DUART,volgend register tot en met vier
+sound,C110E2,fallthrough,C110E4,bord,EN DUART,vier bytes naar 340000 geschreven
+sound,C110E8,beq,C11100,bord,EN DUART,geen reset: vergelijk ringposities
+sound,C110E8,fallthrough,C110EA,bord,EN DUART,wis 904 en 910
+sound,C110F2,trap,,bord,EN DUART,reserveer bericht na ringreset
+sound,C1110C,beq,C1117C,bord,EN DUART,ring leeg
+sound,C1110C,fallthrough,C1110E,bord,EN DUART,berichtbyte uitlezen
+sound,C1111A,trap,,bord,EN DUART,reserveer bericht voor ringbyte
+sound,C1117C,rts,,bord,EN DUART,klaar zonder ringbericht
+sound,C11192,bsr,C11068,bord,EN DUART,wacht 28B0A na bufferreset
+sound,C1119A,bsr,C111D0,bord,EN DUART,zend 80
+sound,C111A2,bra,C11068,bord,EN DUART,wacht 1F40
+sound,C111AA,bsr,C111D0,bord,EN DUART,zend 93
+sound,C111AE,bsr,C111D0,bord,EN DUART,zend 0C
+sound,C111BC,bsr,C111D0,bord,EN DUART,zend tabelbyte C0818A
+sound,C111C4,bne,C111B8,bord,EN DUART,volgende byte
+sound,C111C4,fallthrough,C111C6,bord,EN DUART,acht bytes verzonden
+sound,C111CA,bsr,C111D0,bord,EN DUART,zend 81 voor afsluitende 83
+sound,C111E6,beq,C111E0,bord,EN DUART,wacht op statusbit drie
+sound,C111E6,fallthrough,C111E8,bord,EN DUART,schakel zender uit
+sound,C111EE,rts,,bord,EN DUART,zendactie gereed
+sound,C11200,bne,C111FA,bord,EN DUART,volgende byte uit C1A932
+sound,C11200,fallthrough,C11202,bord,EN DUART,CA0E tot CF52 geladen
+sound,C11202,rts,,bord,EN DUART,standaardgebied geladen
+sound,C1120C,beq,C11232,bord,EN zendring,terminator 9F
+sound,C1120C,fallthrough,C1120E,bord,EN zendring,volgende byte
+sound,C11214,bne,C1122E,bord,EN zendring,gewoon teken
+sound,C11214,fallthrough,C11216,bord,EN zendring,9E verwijst naar C058C8
+sound,C11226,bsr,C10FCE,bord,EN zendring,bepaal bank van tekstverwijzing
+sound,C1122A,trap,,bord,EN zendring,trap B voor ingesloten reeks
+sound,C1122E,bsr,C1123E,bord,EN zendring,teken naar buffer
+sound,C11230,bra,C11208,bord,EN zendring,test volgend teken
+sound,C11238,rte,,bord,EN zendring,einde reeks met D682 nul
+sound,C1123A,bsr,C1123E,bord,EN zendring,enkel teken naar ring
+sound,C1123C,rte,,bord,EN zendring,terug uit tekentrap
+sound,C11248,bcs,C11250,bord,EN zendring,minder dan 32 bytes
+sound,C11248,fallthrough,C1124A,bord,EN zendring,volle ring
+sound,C1124C,bsr,C10A82,bord,EN zendring,wacht op ruimte met taakbit een
+sound,C1125A,bcs,C11260,bord,EN zendring,blijf onder D6A4
+sound,C1125A,fallthrough,C1125C,bord,EN zendring,schrijfpositie terug naar D684
+sound,C11274,rts,,bord,EN zendring,byte toegevoegd en zender aan
+sound,C11278,bsr,C111D0,bord,EN zendring,zend D2 direct
+sound,C11280,bra,C11068,bord,EN zendring,tussenpauze 500
+sound,C11288,beq,C11290,bord,EN zendring,stop op 9F
+sound,C11288,fallthrough,C1128A,bord,EN zendring,volgende byte
+sound,C1128C,bsr,C11276,bord,EN zendring,stuur teken met pauze
+sound,C1128E,bra,C11284,bord,EN zendring,test volgend teken
+sound,C11290,rts,,bord,EN zendring,einde directe reeks
+sound,C11296,beq,C112C0,bord,EN zendring,buffer leeg: zender uit
+sound,C11296,fallthrough,C11298,bord,EN zendring,byte naar 280017
+sound,C112A6,bcs,C112AC,bord,EN zendring,leespositie binnen ring
+sound,C112A6,fallthrough,C112A8,bord,EN zendring,terug naar D684
+sound,C112B4,bne,C112BE,bord,EN zendring,nog bytes over
+sound,C112B4,fallthrough,C112B6,bord,EN zendring,maak wachtende taak vrij
+sound,C112BC,bra,C112C0,bord,EN zendring,zender uit na laatste byte
+sound,C112BE,bra,C112C8,bord,EN zendring,zender blijft actief
+sound,C112C8,rts,,bord,EN zendring,einde timerverzending
+sound,C112DC,trap,,bord,EN zendring,trap vier voor bericht D8FC
+sound,C112FC,rts,,bord,EN ontvangst,terug met gelijkheidsvlag
+sound,C112FE,bsr,C11304,bord,EN ontvangst,sla vervolgadres op
+sound,C11300,bra,C10F1A,bord,EN ontvangst,terug via interruptuitgang
+sound,C11308,bra,C10F1A,bord,EN ontvangst,terug via interruptuitgang
+sound,C11312,bsr,C11318,bord,EN ontvangst,standaardvervolg C112FE instellen
+sound,C11314,bra,C10E86,bord,EN ontvangst,herinitialiseer kanaalstatus
+sound,C11320,rts,,bord,EN ontvangst,D900 ingesteld
+sound,C11326,bne,C11336,bord,EN ontvangst,bit twee: statuspad
+sound,C11326,fallthrough,C11328,bord,EN ontvangst,lees 280003
+sound,C1132E,beq,C11336,bord,EN ontvangst,status nul: statuspad
+sound,C1132E,fallthrough,C11330,bord,EN ontvangst,controleer hoge nibble
+sound,C11334,beq,C11350,bord,EN ontvangst,geen hoge statusbits: lees byte
+sound,C11334,fallthrough,C11336,bord,EN ontvangst,statuspad
+sound,C1133A,bne,C1134A,bord,EN ontvangst,D90F al gezet: reset parser
+sound,C1133A,fallthrough,C1133C,bord,EN ontvangst,nieuw statusbericht
+sound,C1133C,trap,,bord,EN ontvangst,trap drie reserveert bericht
+sound,C1134A,bsr,C1130C,bord,EN ontvangst,reset vervolgadres
+sound,C1134C,bra,C10F1A,bord,EN ontvangst,interrupt afsluiten
+sound,C11358,bmi,C11360,bord,EN ontvangst,commandobyte
+sound,C11358,fallthrough,C1135A,bord,EN ontvangst,databyte
+sound,C1135E,jmp,indirect,uitgesteld,EN ontvangst,D900 uit C11318 of C11820 of gestapeld vervolg; doelen open
+sound,C1136E,beq,C113FE,bord,EN ontvangst,klasse 70: systeemdispatch
+sound,C1136E,fallthrough,C11372,bord,EN ontvangst,kanaalnummer uit lage nibble
+sound,C11388,bne,C11390,bord,EN ontvangst,toets modus een
+sound,C11388,fallthrough,C1138A,bord,EN ontvangst,modus nul: D904 nul
+sound,C1138E,bra,C113E8,bord,EN ontvangst,kies vervolg op commandoklasse
+sound,C11394,bne,C113A4,bord,EN ontvangst,toets modus twee
+sound,C11394,fallthrough,C11396,bord,EN ontvangst,modus een vergelijkt CF5A
+sound,C1139A,bne,C112FE,bord,EN ontvangst,ander kanaal: verwerp
+sound,C1139A,fallthrough,C1139E,bord,EN ontvangst,acceptatie op kanaal nul
+sound,C113A2,bra,C113E8,bord,EN ontvangst,kanaal nul naar klassentabel
+sound,C113A8,bne,C113B6,bord,EN ontvangst,toets relatief kanaal
+sound,C113A8,fallthrough,C113AA,bord,EN ontvangst,modus twee zoekt in tabel
+sound,C113AA,bsr,C11412,bord,EN ontvangst,zoek kanaal in acht records
+sound,C113AC,bne,C112FE,bord,EN ontvangst,zoekstatus ongelijk: verwerp
+sound,C113AC,fallthrough,C113B0,bord,EN ontvangst,bewaar recordnummer
+sound,C113B4,bra,C113E8,bord,EN ontvangst,recordnummer naar klassentabel
+sound,C113C2,bne,C113CA,bord,EN ontvangst,gewone kanaalafstand
+sound,C113C2,fallthrough,C113C4,bord,EN ontvangst,afstand vijftien: zet D90E
+sound,C113C8,bra,C113E8,bord,EN ontvangst,bijzonder kanaal naar klassentabel
+sound,C113CE,bne,C113DE,bord,EN ontvangst,herstel absoluut kanaal
+sound,C113CE,fallthrough,C113D0,bord,EN ontvangst,modus drie toetst bereik
+sound,C113D4,bcc,C112FE,bord,EN ontvangst,afstand minstens acht: verwerp
+sound,C113D4,fallthrough,C113D8,bord,EN ontvangst,bewaar relatieve index
+sound,C113DC,bra,C113E8,bord,EN ontvangst,relatieve index naar klassentabel
+sound,C113E6,bra,C113AA,bord,EN ontvangst,zoek hersteld kanaal in tabel
+sound,C113FA,bra,C10F1A,bord,EN ontvangst,vervolg uit C11820 geplaatst
+sound,C11410,jmp,indirect,uitgesteld,EN ontvangst,zestien indirecte systeemdoelen via C11840 afzonderlijk beoordelen
+sound,C1141A,beq,C11420,bord,EN ontvangst,zoek vanaf 5146
+sound,C1141A,fallthrough,C1141C,bord,EN ontvangst,zoek vanaf 5306
+sound,C1142C,bne,C11440,bord,EN ontvangst,andere kanaalnibble: verder zoeken
+sound,C1142C,fallthrough,C1142E,bord,EN ontvangst,toets bits vier en vijf
+sound,C1143E,bra,C1144C,bord,EN ontvangst,terug met vergelijkingsstatus
+sound,C1144A,bls,C11422,bord,EN ontvangst,volgende kandidaat
+sound,C1144A,fallthrough,C1144C,bord,EN ontvangst,acht records uitgeput
+sound,C1144C,rts,,bord,EN ontvangst,einde kanaalzoekactie
+sound,C11A98,bcs,C11A92,bord,EN werkgeheugen,volgend ROM-woord vanaf C00134
+sound,C11A98,fallthrough,C11A9A,bord,EN werkgeheugen,einde bij 510E
+sound,C11A9A,rts,,bord,EN werkgeheugen,werkgebied geladen
+sound,C11B5A,bsr,C11BAA,bord,EN werkgeheugen,recordstandaarden via C11BAA
+sound,C11B64,bne,C11B50,bord,EN werkgeheugen,volgend record van 56 bytes
+sound,C11B64,fallthrough,C11B66,bord,EN werkgeheugen,einde bij 5D86
+sound,C11B66,bsr,C11BEC,bord,EN werkgeheugen,standaardvelden voor sluitrecord
+sound,C11B6A,rts,,bord,EN werkgeheugen,initialisatie recordlijst klaar
+sound,C11C0C,rts,,bord,EN werkgeheugen,recordvelden gezet en A1 terug
+sound,C11C10,bsr,C12372,bord,EN werkgeheugen,pas bankselectie toe op spoorindex
+sound,C11C14,bsr,C11C1A,bord,EN werkgeheugen,lees pointer uit 5DAA
+sound,C11C18,rts,,bord,EN werkgeheugen,D1 hersteld
+sound,C11C26,rts,,bord,EN werkgeheugen,A1 bevat recordadres
+sound,C11C3E,bsr,C11C0E,bord,EN werkgeheugen,selecteer record voor wissen van offset 24
+sound,C11C44,counter expired,C11C48,bord,EN werkgeheugen,index nul verwerkt
+sound,C11C44,dbra,C11C3E,bord,EN werkgeheugen,volgende lagere index
+sound,C11C48,rts,,bord,EN werkgeheugen,einde wisronde
+sound,C11C5C,rts,,bord,EN werkgeheugen,CF54 tot CF58 en CF8E ingesteld
 sound,C12376,bcs,C12386,open,,
 sound,C12376,fallthrough,C12378,open,,
 sound,C1237C,bhi,C12386,open,,
