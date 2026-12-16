@@ -55,6 +55,8 @@ local receive<const> = function(self)
 	ball.x,ball.y=(self.x<<16)|(ball.x&65535),(self.y<<16)|(ball.y&65535)
 	if not self.control and match.teams[self.side].count>0 then controls.receive(match,self) end
 	if self.command&0x30~=0x30 then return '/ready' end
+	-- C21A discards the interrupted move only when trapping the ball.
+	if self.duel.active_frame_work then self.duel:transition_to('/ready') end
 	-- C2A0 samples the contact height once, before the next bounce.
 	local height<const> = ball.z//65536
 	self.target,self.boost,self.primary_run=self.facing,0,false -- 9DC4 / 9DDA

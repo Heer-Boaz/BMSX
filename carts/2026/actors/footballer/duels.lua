@@ -126,15 +126,7 @@ local register<const> = function()
 			if probe(self.scene.members.match, self, 256, contact.knock_back) then sound.play(cues.strike_connects) end
 		end,
 		update = pose.advance,
-		timelines = {
-			contact = {
-				def = pose.definition(moves.standing_strike, strike),
-				on_finished = function(self)
-					self.action, self.pose_stride = 0, 8
-					return '/ready'
-				end,
-			},
-		},
+		timelines = { contact = { def = pose.definition(moves.standing_strike, strike), on_finished = '/ready' } },
 	}
 	-- B980 probes only after the two wind-up poses have finished.
 	challenges.trip = {
@@ -149,18 +141,7 @@ local register<const> = function()
 	}
 	challenges.trip_follow = {
 		update = pose.advance,
-		exiting_state = function(self) self.action=0 end,
 		timelines = { contact = { def = pose.definition(moves.trip_follow), on_finished = '/ready' } },
-	}
-	challenges.captain_strike = {
-		entering_state = function(self)
-			self.strike_base = moves.captain_strike_base + (self.facing >> 6)
-			self.pose_stride = 1
-			if probe(self.scene.members.match,self,256,contact.bounce) then sound.play(cues.captain_hit) end
-		end,
-		exiting_state = function(self) self.action,self.pose_stride=0,8 end,
-		update = pose.advance,
-		timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
 	}
 	-- The ordinary jump remains vulnerable; only the lift is a committed flight.
 	challenges.jump_slide = {
@@ -170,6 +151,26 @@ local register<const> = function()
 			def = pose.definition(moves.jump_slide, jump_step, moves.throw_arc),
 			on_finished = finish_evasion,
 		} },
+	}
+	-- B2A6 keeps the jumper vulnerable. B302 blocks a second touch,
+	-- not an opponent's challenge, through the landing.
+	challenges.header = {
+		entering_state = function(self) self.moving_jump=false end,
+		update = pose.advance,
+		timelines = { contact = {
+			def = pose.definition(moves.header, header, moves.throw_arc),
+			on_finished = function(self)
+				header_step(self)
+				sound.play(cues.body_lands)
+				self.z,self.draw_z=0,0
+				self.kick_graphic=0
+				return '/challenge/header_landing'
+			end,
+		} },
+	}
+	challenges.header_landing = {
+		update = pose.advance,
+		timelines = { contact = { def = pose.definition(moves.header_landing), on_finished = '/ready' } },
 	}
 	local flights<const> = {
 		lift_over_slide = {
@@ -191,25 +192,6 @@ local register<const> = function()
 				on_finished = finish_evasion,
 			} },
 		},
-		header = {
-			tags = {'contest_header'},
-			entering_state = function(self) self.moving_jump,self.headed=false,false end,
-			timelines = { contact = {
-				def = pose.definition(moves.header, header, moves.throw_arc),
-				on_finished = function(self)
-					header_step(self)
-					sound.play(cues.body_lands)
-					self.z,self.draw_z=0,0
-					self.kick_graphic=0
-					return '/flight/header_landing'
-				end,
-			} },
-		},
-		header_landing = {
-			tags = {'contest_header'},
-			exiting_state = function(self) self.action=0 end,
-			timelines = { contact = { def = pose.definition(moves.header_landing), on_finished = '/ready' } },
-		},
 		directional_leap = {
 			timelines = { contact = { def = pose.definition(moves.leap_directional, directional_leap, moves.leap_arc), on_finished = land } },
 		},
@@ -229,9 +211,9 @@ local register<const> = function()
 				self.kick_graphic, self.pair_graphic = 0, nil
 			end,
 			on = {
-				contest_header = '/flight/header',
+				contest_header = '/challenge/header',
 				trip = '/challenge/trip',
-				captain_strike = '/challenge/captain_strike',
+				captain_strike = '/captain_strike',
 				-- B352 tests captain status. Only D3CA forces the sweep.
 				slide = function(self, _, special)
 					self.sweep = special or not not self.captain
@@ -249,7 +231,26 @@ local register<const> = function()
 				directional_leap = '/flight/directional_leap',
 			},
 		},
-		challenge = { on = { interrupted = '/ready' }, states = challenges },
+		-- BAE4 sets the sign bit: unlike BB24 this strike commits the player.
+		captain_strike = {
+			entering_state = function(self)
+				self.strike_base = moves.captain_strike_base + (self.facing >> 6)
+				self.pose_stride = 1
+				if probe(self.scene.members.match,self,256,contact.bounce) then sound.play(cues.captain_hit) end
+			end,
+			exiting_state = function(self) self.action,self.pose_stride=0,8 end,
+			update = pose.advance,
+			timelines = { contact = { def = pose.definition(moves.captain_strike,strike), on_finished = '/ready' } },
+		},
+		challenge = {
+			tags = {'contest_ball'},
+			on = { interrupted = '/ready' },
+			exiting_state = function(self)
+				self.headed,self.draw_z=false,0
+				self.action,self.pose_stride=0,8
+			end,
+			states = challenges,
+		},
 		flight = { update = pose.advance, states = flights },
 
 		assist = assistance.states(),

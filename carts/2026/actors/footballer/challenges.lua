@@ -155,7 +155,6 @@ end
 local states<const> = function()
 	return {
 		slide = {
-			tags = {'sliding'},
 			entering_state = begin_slide,
 			update = function(self)
 				tackle(self, self.scene.members.match)
@@ -171,18 +170,18 @@ local states<const> = function()
 			},
 		},
 		slide_miss = {
-			tags = {'sliding'},
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
 		},
 		slide_rise = {
-			tags = {'sliding'},
 			update = pose.advance,
 			timelines = {
 				contact = {
 					def = pose.definition(moves.slide_rise, drift),
 					on_finished = function(self)
-						self.z, self.action = 0, 0
+						-- B3B2: only a completed slide lowers the feet. A hit
+						-- retains their height until field re-entry at 9DCE.
+						self.z=0
 						return '/ready'
 					end,
 				},
