@@ -1,14 +1,12 @@
 local aem<const> = require('cartlib/aem')
 local assets<const> = require('bmsx/assets')
-local start<const> = require('tests/cabinet_start').start
+local playing<const> = require('tests/cabinet_start').playing
 local entry<const> = require('tests/treatment_entry')
 
 local show<const> = function(t,red)
-	start(t,true)
-	t:wait_until('live field',function() return tournament.current:has_tag('live_play') end,460)
+	t:wait_until('world started',function() return tournament~=nil end,100)
 	local m<const> = entry.foul(19,red,21,t)
-	tournament.current.scene:dispose()
-	tournament.current=m
+	playing(m,t)
 	local victim<const> = m.players[21]
 	t:wait_until('card',function() return m.score.caption==(red and 12 or 11) end,280)
 	t:wait_until('medical music',function() return aem.current('music',assets.audio_treatment)~=nil end,620)

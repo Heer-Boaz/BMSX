@@ -1,13 +1,12 @@
-local start<const> = require('tests/cabinet_start').start
+local playing<const> = require('tests/cabinet_start').playing
 local entry<const> = require('tests/special_entry')
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
 
 local show<const> = function(t,variant)
-	start(t,true)
-	t:wait_until('live field',function() return tournament.current:has_tag('live_play') end,460)
+	t:wait_until('world started',function() return tournament~=nil end,100)
 	local m<const> = entry.open_goal(12,variant==2 and 0xb70 or 0xb6a+variant,variant==2,t)
-	tournament.current.scene:dispose();tournament.current=m
+	playing(m,t)
 	match.advance(m,40)
 	local g<const> = m.special
 	assert(g and g.variant==variant)
@@ -27,10 +26,9 @@ return {kind='integration',tests={
 	overhead=function(t) show(t,1) end,
 	hyper=function(t) show(t,2) end,
 	carry=function(t)
-		start(t,true)
-		t:wait_until('live field',function() return tournament.current:has_tag('live_play') end,460)
+		t:wait_until('world started',function() return tournament~=nil end,100)
 		local m<const>,keeper<const>,ball<const> = entry.keeper_contact(2,t)
-		tournament.current.scene:dispose();tournament.current=m
+		playing(m,t)
 		m.scroll_x=-384;m.scroll_y=128
 		ball.x=(keeper.x+39)<<16
 		assert(possession.resolve_power_contact(m))

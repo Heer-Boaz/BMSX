@@ -41,8 +41,15 @@ local start<const> = function(t,step_idle)
 end
 -- Admit a captured field at the cabinet's playing state without running
 -- the selection screens or constructing a throwaway opening fixture.
-local playing<const> = function(field)
-	local session<const> = world.spawn('session')
+local playing<const> = function(field, t)
+	local session
+	if t then
+		-- The integration cart already owns the session and its display.
+		t:at_boundary(world.request_mutation_boundary(),30)
+		session = tournament
+	else
+		session = world.spawn('session')
+	end
 	session.current = field
 	session.director:transition_to('/playing')
 	return session

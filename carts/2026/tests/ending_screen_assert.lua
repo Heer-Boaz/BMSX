@@ -1,13 +1,12 @@
-local start<const> = require('tests/cabinet_start').start
+local playing<const> = require('tests/cabinet_start').playing
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local finish<const> = require('game/full_time')
 
 local screen<const> = function(t,seed,kind)
-	start(t,true)
-	t:wait_until('live field',function() return tournament.current:has_tag('live_play') end,460)
+	t:wait_until('world started',function() return tournament~=nil end,100)
 	local m<const> = field(cup.new(0x13,0,0),0xb,7,21,2,t)
-	m.rng=seed;tournament.current.scene:dispose();tournament.current=m
+	m.rng=seed;playing(m,t)
 	finish.begin(m)
 	m.state_machines:transition_to('full_time:/credits_roll')
 	local f<const> = m.result

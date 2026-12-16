@@ -1,6 +1,6 @@
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
-local start<const> = require('tests/cabinet_start').start
+local playing<const> = require('tests/cabinet_start').playing
 local score<const> = require('game/score')
 local controls<const> = require('game/controls')
 local info<const> = require('game/player_info')
@@ -10,9 +10,9 @@ return {kind='integration',phase_cycles={kickoff_role_after_dismissal=406425600}
 	japanese_captain=function(t)
 		-- The same controlled entry as the World captain fixture. Actual
 		-- goal controller, FIX renderer and unsigned personal counters.
-		start(t,true)
+		t:wait_until('world started',function() return tournament~=nil end,100)
 		local m<const> = field_entry(cup.new(20,4,0),6,1,3,0,t)
-		tournament.current.scene:dispose();tournament.current=m
+		playing(m,t)
 		t:wait_until('live field',function() return m:has_tag('live_play') end,460)
 		local pad<const>,a<const> = m.cup.pads[0],m.players[1]
 		controls.assign(pad,m.players[2])
