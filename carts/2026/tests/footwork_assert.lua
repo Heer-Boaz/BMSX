@@ -1,4 +1,5 @@
 require('tests/football_world')
+local aem<const> = require('cartlib/aem')
 local assets<const> = require('bmsx/assets')
 local captains<const> = require('content/portraits').captains
 local field<const> = require('tests/field_entry').players
@@ -30,6 +31,27 @@ local first_touch<const> = function(heading, incoming, tick, duration, release, 
 		digest = ((digest ~ ball.heading) * 16777619 ~ ball.vz) * 16777619
 	end
 	error('first touch did not finish')
+end
+
+-- World 2.2O: at A2F0 vary D5 and the clock. CF10 samples parity
+-- at windup for the first two volleys, at contact for the others.
+local goal_mouth<const> = function(tick, incoming, contact, speed, heading, cpu)
+	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
+	local player<const>, ball<const> = match.players[cpu and 2 or 1], match.ball
+	match.owner, player.has_ball = player, true
+	player.x, player.y = -0x1400, 0x600
+	player.target, player.facing = 128, 144
+	ball.flags = 0x8000
+	match.field_clock = tick - match.tick
+	aerial.redirect(match, player, tick, incoming)
+	for turn = 1, contact do
+		assert(player.has_ball)
+		match.field_clock = match.field_clock + 1
+		player:resume_action()
+	end
+	assert(not player.has_ball and ball.speed == speed and ball.heading == heading,
+		'first touch: '..ball.speed..' at '..ball.heading)
+	return player
 end
 
 local advance<const> = require('game/match').advance
@@ -176,6 +198,28 @@ return { kind = 'unit', phase_cycles = {
 		player.command = 55
 		assert(not player:resume_action() and player.x == x - player.walk and player.turn_graphic == 0)
 	end,
+	volley_aim = function() goal_mouth(2624, 160, 8, 54, 110) end,
+	cpu_volley = function() goal_mouth(2624, 160, 8, 54, 128, true) end,
+	long_volley_aim = function() goal_mouth(2625, 160, 12, 54, 109) end,
+	header_aim = function()
+		local player<const> = goal_mouth(2624, 128, 15, 63, 109)
+		for turn = 16, 25 do player:resume_action() end
+		assert(player.x == -0x1671 and player.y == 0x600)
+		assert(aem.current('sfx', assets.audio_cue_25))
+	end,
+	turn_aim = function() goal_mouth(2624, 192, 10, 63, 110) end,
+	heel_aim = function() goal_mouth(2624, 0, 12, 63, 110) end,
+	falling_aim = function() goal_mouth(2625, 128, 5, 63, 110) end,
+	twist_aim = function() goal_mouth(2625, 192, 18, 63, 109) end,
+	scissors_aim = function() goal_mouth(2650, 0, 23, 63, 109) end,
+	overhead = function()
+		local player<const> = goal_mouth(2730, 0, 17, 63, 109)
+		for turn = 18, 24 do player:resume_action() end
+		assert(player.x == -0x1550 and player.y == 0x600)
+		assert(aem.current('sfx', assets.audio_cue_25))
+		for turn = 25, 108 do assert(player:resume_action()) end
+		assert(not player:resume_action())
+	end,
 	short_volley = function() first_touch(0, 32, 0, 32, 8, -780146847) end,
 	long_volley = function() first_touch(0, 32, 1, 41, 12, 1042905985) end,
 	header = function() first_touch(0, 0, 0, 25, 15, 1349431753) end,
@@ -183,7 +227,6 @@ return { kind = 'unit', phase_cycles = {
 	heel = function() first_touch(96, 224, 0, 110, 12, -594532798) end,
 	scissors_east = function() first_touch(32, 160, 90, 42, 23, 1401517114) end,
 	scissors_west = function() first_touch(128, 0, 90, 42, 23, -363312682) end,
-	overhead = function() first_touch(0, 128, 180, 109, 17, -1478842463) end,
 	turning = function() first_touch(0, 96, 0, 100, 10, 1638685926) end,
 	twisting = function() first_touch(0, 96, 1, 105, 18, 2081326353) end,
 } }

@@ -1,6 +1,9 @@
 local weight<const> = require('rules/highlights')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
+local stands<const> = require('game/stands')
+local sound<const> = require('game/sound')
+local cues<const> = require('audio/field_cues')
 local scan<const> = require('game/relations').scan
 local clips<const> = require('content/kick_poses')
 local pose<const> = require('actors/footballer/pose')
@@ -52,12 +55,27 @@ local align_boot<const> = function(self)
 	self.facing = self.target
 end
 
+-- AE62/AEBA save the corrected heading before the windup. ADDE and
+-- AF36 do the same work at contact, after the player has turned.
+local line_up<const> = function(self)
+	if stands.boot_lock then self:emit('crowd_boot_lock') end
+	local match<const> = self.scene.members.match
+	self.target = kick.aim(self, match.field_clock + match.tick)
+	self.facing = self.target
+end
+
 local release<const> = function(self, height, speed, lift)
 	local match<const> = self.scene.members.match
-	if match.owner ~= self then return end
 	local ball<const> = match.ball
 	ball.z = (height << 16) | (ball.z & 65535)
 	kick.launch(match, self, self.target, speed, lift)
+end
+
+-- CB8C/CC22: the landing belongs to the end of the arc, not to
+-- an interruption or to the end of the recovery animation.
+local land<const> = function(self)
+	pose.clear(self)
+	sound.play(cues.body_lands)
 end
 
 local takeoff<const> = function(self)
@@ -82,6 +100,7 @@ local state<const> = {
 	end,
 	states = {
 		short_volley = {
+			entering_state = line_up,
 			timelines = { kick_pose = { def = clips.short_windup, on_finished = '/aerial/short_follow' } },
 		},
 		short_follow = {
@@ -89,6 +108,7 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.short_follow, on_finished = '/ready' } },
 		},
 		long_volley = {
+			entering_state = line_up,
 			timelines = { kick_pose = { def = clips.long_windup, on_finished = '/aerial/long_follow' } },
 		},
 		long_follow = {
@@ -97,13 +117,19 @@ local state<const> = {
 		},
 		header = {
 			entering_state = function(self)
+				self.facing = self.target
+				if stands.boot_lock then self:emit('crowd_boot_lock') end
 				lock_ball(self)
 				takeoff(self)
 			end,
-			timelines = { kick_pose = { def = clips.header, on_finished = '/ready' } },
+			timelines = { kick_pose = { def = clips.header, on_finished = function()
+				sound.play(cues.body_lands)
+				return '/ready'
+			end } },
 		},
 		falling_volley = {
 			entering_state = function(self)
+				self.facing = self.target
 				lock_ball(self)
 				local ball<const> = self.scene.members.match.ball
 				ball.vx, ball.vy = 0, 0
@@ -111,7 +137,10 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.falling_windup, on_finished = '/aerial/falling_follow' } },
 		},
 		falling_follow = {
-			entering_state = function(self) release(self, 0xc0, 63, 0x1e0000) end,
+			entering_state = function(self)
+				line_up(self)
+				release(self, 0xc0, 63, 0x1e0000)
+			end,
 			timelines = { kick_pose = { def = clips.falling_follow, on_finished = '/aerial/fall' } },
 			exiting_state = pose.clear,
 		},
@@ -120,7 +149,7 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.falling, on_finished = '/aerial/get_up' } },
 		},
 		get_up = {
-			entering_state = pose.clear,
+			entering_state = land,
 			timelines = { kick_pose = { def = clips.get_up, on_finished = '/ready' } },
 		},
 		overhead = {
@@ -133,18 +162,25 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.overhead, on_finished = '/aerial/overhead_recovery' } },
 		},
 		overhead_recovery = {
-			entering_state = pose.clear,
+			entering_state = land,
 			timelines = { kick_pose = { def = clips.overhead_recovery, on_finished = '/ready' } },
 		},
 		turning_volley = {
-			entering_state = lock_ball,
+			entering_state = function(self)
+				self.facing = self.target
+				lock_ball(self)
+			end,
 			timelines = { kick_pose = { def = clips.turning_windup, on_finished = '/aerial/turn' } },
 			exiting_state = pose.clear,
 		},
 		turn = {
 			entering_state = function(self)
+				takeoff(self) -- B126 saves the travel direction before CF10.
+				local match<const> = self.scene.members.match
+				self.target = kick.aim(self, match.field_clock + match.tick)
+				self.facing = self.target
 				release(self, 0xc0, 63, 0x1e0000)
-				takeoff(self)
+				if stands.boot_lock then self:emit('crowd_boot_lock') end
 			end,
 			timelines = { kick_pose = { def = clips.turning, on_finished = '/aerial/get_up' } },
 		},
@@ -165,9 +201,7 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.twisting, on_finished = '/aerial/get_up' } },
 		},
 		heel_volley = {
-			entering_state = function(self)
-				align_boot(self)
-			end,
+			entering_state = align_boot,
 			timelines = { kick_pose = {
 				def = clips.heel_windup, play_options = heel_direction,
 				on_finished = '/aerial/heel_follow',
@@ -175,6 +209,7 @@ local state<const> = {
 		},
 		heel_follow = {
 			entering_state = function(self)
+				line_up(self)
 				release(self, 0x80, 63, 0x200000)
 			end,
 			timelines = { kick_pose = {
@@ -186,9 +221,7 @@ local state<const> = {
 			timelines = { kick_pose = { def = clips.knee_recovery, on_finished = '/ready' } },
 		},
 		scissors = {
-			entering_state = function(self)
-				align_boot(self)
-			end,
+			entering_state = align_boot,
 			timelines = { kick_pose = {
 				def = clips.scissors_windup, play_options = scissors_direction,
 				on_finished = '/aerial/scissors_follow',
@@ -197,7 +230,10 @@ local state<const> = {
 		scissors_follow = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
-				if match.owner == self then kick.launch(match, self, self.target, 63, 0x1e0000) end
+				self.target = kick.aim(self, match.field_clock + match.tick)
+				self.facing = self.target
+				kick.launch(match, self, self.target, 63, 0x1e0000)
+				if stands.boot_lock then self:emit('crowd_boot_lock') end
 			end,
 			timelines = { kick_pose = {
 				def = clips.scissors_follow, play_options = scissors_direction,

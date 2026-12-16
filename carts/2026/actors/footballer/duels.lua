@@ -109,7 +109,7 @@ local header<const> = function(self, graphic)
 	self.kick_graphic=(self:has_tag('playing_ball') and moves.header_contact or graphic)+(((self.facing+16)&255)>>5)
 	if self.has_ball then
 		local match<const> = self.scene.members.match
-		if self.control then self.target=kick.aim(self,match.tick+match.field_clock) end
+		self.target=kick.aim(self,match.tick+match.field_clock)
 		self.facing=self.target
 		kick.launch(match,self,self.target,36,0)
 		if stands.boot_lock then self:emit('crowd_boot_lock') end

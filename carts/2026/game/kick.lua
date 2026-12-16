@@ -18,6 +18,7 @@ end
 -- beyond the line), not the mirror of $f000. Midfield keeps stick aim.
 local aim<const> = function(kicker,tick)
 	local h=kicker.target
+	if not kicker.control then return h end -- CF10: CPU shots retain their chosen heading.
 	local right<const> = kicker.side==1
 	if kicker.y>=0x300 and kicker.y<=0x1700 and ((right and kicker.x>=0x2400 and ((h-64)&255)>128)
 		or (not right and kicker.x<=-0x1000 and ((h+64)&255)>128)) then

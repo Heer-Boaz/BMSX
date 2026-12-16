@@ -100,10 +100,7 @@ local register<const> = function()
 				on = {
 					first_touch = function(self, _, move)
 						-- B1AC waits until contact, unlike the other volleys.
-						if move ~= '/aerial/twisting_volley' then
-							self.facing = self.target
-							self:add_tag('playing_ball')
-						end
+						if move ~= '/aerial/twisting_volley' then self:add_tag('playing_ball') end
 						return move
 					end,
 					juggle = juggling.begin,

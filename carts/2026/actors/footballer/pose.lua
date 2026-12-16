@@ -1,4 +1,5 @@
 local geo<const> = require('game/geometry')
+local stands<const> = require('game/stands')
 local kick<const> = require('game/kick')
 
 -- CB0C / CB98: the body travels even if another player has won the ball.
@@ -50,8 +51,19 @@ local flight<const> = function(self, pose, clip, evaluation)
 	ball.x, ball.y = (x << 16) | (ball.x & 65535), (y << 16) | (ball.y & 65535)
 	ball.z = ((self.draw_z + clip.reach) << 16) | (ball.z & 65535)
 	if pose.kick then
-		if clip.twisting then self:add_tag('playing_ball') end -- B272
-		kick.launch(match, self, self.target, 63, 0x1a0000)
+		local heading<const> = kick.aim(self, match.field_clock + match.tick)
+		-- AD82 turns the head; B0F6 continues along the old body heading;
+		-- B264 keeps the twisting pose but changes the outgoing aim.
+		if pose.kick == 'header' then
+			self.target, self.facing = heading, heading
+		elseif pose.kick == 'overhead' then
+			self.target = self.facing
+		elseif pose.kick == 'twisting' then
+			self.target = heading
+			self:add_tag('playing_ball')
+		end
+		kick.launch(match, self, heading, 63, 0x1a0000)
+		if pose.kick ~= 'header' and stands.boot_lock then self:emit('crowd_boot_lock') end
 	end
 end
 
