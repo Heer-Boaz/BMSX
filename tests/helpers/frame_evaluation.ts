@@ -297,7 +297,6 @@ local b, _, bv = factory(20)
 assert(middle == nil and a() == 11 and b() == 21 and av == 11 and bv == 21)
 return true`,
 	diagnostic_primitive_windows: `
-local format<const> = require('bmsx/blua32')
 local make<const> = function(seed)
  local captured = seed
  return coroutine.create(function(value, ...)
@@ -313,10 +312,7 @@ assert(ok and value == 17)
 ok, value = coroutine.resume(b, 27)
 assert(ok and value == 27)
 assert(frame_count(a) == 1 and frame_count(b) == 1)
-local address<const> = frame_header(a, 0.0)
-local descriptor<const>: *word = address
-local reserved<const> = descriptor[format.function_max_stack_word_index]
-local captures<const> = descriptor[format.function_upvalue_count_word_index]
+local _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, reserved<const>, captures<const> = frame_header(a, 0.0)
 assert(reserved > 1 and captures == 1)
 assert(get_frame_register(a, 0, 0.0) == 17 and get_frame_register(b, 0, 0) == 27)
 -- The later select reserves more argument scratch than the already executed
