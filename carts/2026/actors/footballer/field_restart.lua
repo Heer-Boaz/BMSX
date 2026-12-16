@@ -35,7 +35,7 @@ end
 
 local begin<const> = function(self)
 	local match<const>,restart<const> = self.scene.members.match,self.assignment
-	possession.claim_for_restart(match,self)
+	possession.claim(match,self)
 	if restart.kind==restart_kind.foul then
 		-- 17EAA: return towards the play lens while still following the offender.
 		match.tracking.lens_target=views.play

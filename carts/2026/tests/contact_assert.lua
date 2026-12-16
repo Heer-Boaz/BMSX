@@ -166,6 +166,18 @@ return {kind='unit',tests={
 		assert(not carrier.has_ball and jumps==3 and not carrier:resume_action(),'bounces '..jumps)
 		assert(teammate.x<carrier.x and not teammate:resume_action(), "teammate came to help")
 	end,
+	late_ordinary_slide = function()
+		local match<const>, _, carrier<const> = setup()
+		local defender<const> = match.players[2]
+		defender.x,defender.y,defender.target=0,carrier.y,0
+		defender.has_ball,carrier.has_ball,match.owner=false,true,carrier
+		defender.state_machines:dispatch('slide')
+		for tick = 2,24 do defender:resume_action() end
+		carrier.x=defender.x+32
+		defender:resume_action()
+		assert(defender.has_ball and not carrier.has_ball)
+		assert(not carrier:resume_action() and carrier.draw_z==0,'last contact should leave the carrier standing')
+	end,
 	last_slide_contact = function()
 		local match<const>, defender<const>, carrier<const> = setup()
 		match.owner.has_ball = false

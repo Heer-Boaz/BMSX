@@ -1,6 +1,7 @@
 require('tests/football_world')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
+local controls<const> = require('game/controls')
 local actions<const> = require('rules/special_menu')
 local special<const> = 1<<16
 
@@ -59,14 +60,28 @@ return {kind='unit',tests={
 		assert(pad.points==0 and match.players[10].x<x)
 		match.scene:dispose()
 	end,
+	ordinary_slide_during_order=function()
+		local match<const>,pad<const> = choose(actions.slide,0)
+		match:advance(special)
+		local player<const> = match.players[2]
+		controls.assign(pad,player)
+		player.target=0
+		local x<const> = player.x
+		player.state_machines:dispatch('slide')
+		assert(player.x-x==46,'ordinary tackle must retain its normal reach')
+		match.scene:dispose()
+	end,
 	slide=function()
 		local match<const>,pad<const> = choose(actions.slide,0)
 		match.ball:drop(match.owner,match.owner)
 		match.ball.x=0x1000<<16
-		local player<const> = pad.actor
+		local player<const> = match.players[2]
+		controls.assign(pad,player)
+		player.target=0
 		local x<const>,y<const> = player.x,player.y
 		match:advance(special)
-		assert(pad.points==1 and math.abs(player.x-x)+math.abs(player.y-y)>40)
+		assert(pad.points==1 and player.x-x==61 and player.y==y)
+		assert(match.field_effects.visible>0, "the sliding trail must begin on the first step")
 		match.scene:dispose()
 	end,
 	overrun=function()

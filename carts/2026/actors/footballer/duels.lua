@@ -232,7 +232,11 @@ local register<const> = function()
 				contest_header = '/flight/header',
 				trip = '/challenge/trip',
 				captain_strike = '/challenge/captain_strike',
-				slide = '/challenge/slide',
+				-- B352 tests captain status. Only D3CA forces the sweep.
+				slide = function(self, _, special)
+					self.sweep = special or not not self.captain
+					return '/challenge/slide'
+				end,
 				jump_slide = '/challenge/jump_slide',
 				lift_over_slide = '/flight/lift_over_slide',
 				standing_strike = '/challenge/standing_strike',

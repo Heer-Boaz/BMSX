@@ -144,7 +144,7 @@ local activate<const> = function(match,player,tick,stick)
 				if player.boost<17 then player.boost=player.boost+7 end
 			else player.boost=math.max(10,player.boost-1) end
 		elseif choice==menu.slide and pad.special_pressed and not player.has_ball then
-			player.state_machines:dispatch('slide')
+			player.state_machines:dispatch('slide',true)
 			return true
 		end
 	elseif player.has_ball and pad.special_pressed then

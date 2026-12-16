@@ -123,7 +123,7 @@ function goalkeeper_actor:receive_restart(match)
 	self.fx,self.fy,self.fz=self.x<<16,self.y<<16,0
 	ball.x,ball.y,ball.z=self.fx,self.fy,0xc0<<16
 	ball.parked=true
-	possession.claim_for_restart(match,self)
+	possession.claim(match,self)
 	self.state_machines:dispatch('restart_in_hand')
 end
 

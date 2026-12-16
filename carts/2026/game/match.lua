@@ -203,40 +203,18 @@ function fixture:award_foul(offender,opponent,heading)
 	self.state_machines:dispatch('review_foul')
 end
 
-function fixture.advance(match,keys)
-	match.highlight=0
-	local pressed<const> = switches.sample(match,keys)
-	if match:has_tag('replay') then
-		local pad<const> = match.score.scorer_pad
-		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then
-			match.state_machines:dispatch('skip_replay')
-		else
-			match.state_machines:update_clock(clock.gameplay)
-		end
-		match.tick=match.tick+1
-		return true
-	end
-	if not match.result then
-		if orders.poll(match,keys,pressed) then return true end
-		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
-		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
-	end
-	local effects<const> = match.field_effects
-	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
+local advance_play<const> = function(match,keys,pressed)
 	if not match.shootout then match.crowd:advance() end
 	if match.result then
-		local redraw<const> = finish.advance(match,pressed)
-		match.tick=match.tick+1
-		return redraw
+		return finish.advance(match,pressed)
 	end
 	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then
-		finish.begin(match);match.tick=match.tick+1;return true
+		finish.begin(match);return true
 	end
 	if not match.shootout then camera.advance_scroll(match) end
 	if match.tick<0 then
 		if match.tick>=opening.flags_tick then score.flags(match.score) end
 		match.flow:update()
-		match.tick=match.tick+1
 		return true
 	end
 	if not match:has_tag('penalty_scene') then
@@ -251,7 +229,7 @@ function fixture.advance(match,keys)
 	-- the FSM update so later slots observe a foul or a catch immediately.
 	local field_turn<const> = match:has_tag('field_turn')
 	if match.flow.active_frame_work then match.flow:update() end
-	if not field_turn then match.tick=match.tick+1;return true end
+	if not field_turn then return true end
 	local ball<const> = match.ball
 	local restart<const> = match.set_piece
 	if not match:has_tag('await_kickoff') then
@@ -293,7 +271,7 @@ function fixture.advance(match,keys)
 		end
 		if footballer.control and match:has_tag('shot_cutaway') then
 			if match.special.actor.slot>footballer.slot then special.advance(match);special.publish(match) end
-			match.tick=match.tick+1;return true
+			return true
 		end
 		::next_slot::
 	end
@@ -335,6 +313,33 @@ function fixture.advance(match,keys)
 	elseif pending and match.restarts.active_frame_work then
 		match.restarts:update()
 	end
-	match.tick=match.tick+1;return true
+	return true
+end
+
+function fixture.advance(match,keys)
+	match.highlight=0
+	local pressed<const> = switches.sample(match,keys)
+	if match:has_tag('replay') then
+		local pad<const> = match.score.scorer_pad
+		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then
+			match.state_machines:dispatch('skip_replay')
+		else
+			match.state_machines:update_clock(clock.gameplay)
+		end
+		match.tick=match.tick+1
+		return true
+	end
+	if not match.result then
+		if orders.poll(match,keys,pressed) then return true end
+		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
+		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
+	end
+	local redraw<const> = advance_play(match,keys,pressed)
+	-- Task 40 (775A) samples the field after the players and ball.
+	-- New trails draw immediately; retiring slots are busy until this turn.
+	local effects<const> = match.field_effects
+	if effects.used ~= 0 or effects.visible ~= 0 then effects:advance() end
+	match.tick=match.tick+1
+	return redraw
 end
 return fixture

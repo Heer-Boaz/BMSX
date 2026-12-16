@@ -113,5 +113,5 @@ end
 return {
 	take_contact=take_contact,
 	resolve_contacts=resolve_contacts,resolve_power_contact=resolve_power_contact,
-	claim_for_restart=claim,catch_save=catch_save,
+	claim=claim,catch_save=catch_save,
 }

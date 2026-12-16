@@ -19,7 +19,7 @@ local begin<const> = function(self)
 	self.spot_x=restart.x<0 and -0x1900 or 0x1900
 	self.spot_y=restart.y>0xe80 and 0x1200 or 0xa00
 	self.approach_speed=self.walk*2
-	possession.claim_for_restart(match,self)
+	possession.claim(match,self)
 	match.tracking.lock,match.tracking.locked=match.ball,true
 	return '/goal_kick/approach'
 end
@@ -42,7 +42,7 @@ local place<const> = function(self)
 	ball.z=ball.z&65535
 	ball.speed,ball.vz,ball.parked=0,0,false
 	ball.flags=ball.flags&0xe41b
-	possession.claim_for_restart(match,self)
+	possession.claim(match,self)
 	self.x,self.y=self.fx//65536,self.fy//65536
 	self.movement=state.movement.ready
 	self.human_kick=match.teams[self.side].count>0

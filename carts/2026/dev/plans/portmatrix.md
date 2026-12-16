@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| B352–B3D2, D3CA, CD46–CDD6, 8578, BF0C, 2400C | Alleen de aanvoerder of expliciete speciale invoer doet de krachtige sliding. Laatste gewone contact neemt de bal af zonder val. | Twee gecontroleerde World-routes: 2 × 94/94 gelijke balticks en 2 × 49/49 gelijke speler- en effectmetingen. Zie hieronder. |
 | B376, AC66–ACBC, AAEE–AC64, BB92, DB9C, DC14 | Sliding waarschuwt de gemarkeerde speler. Uitwijkpas, sprong zonder of met bal, ook vanuit stilstand met bal. A722 → ACBC telt beide stappen voor het schot uit de loop. | VS–Frankrijk (World, MAME) ticks 2624–2699: 3 × 76/76 gelijk voor de zeven balwaarden. Gecontroleerde invoer, geen bewijs voor frequentie in vrij spel. |
 | 7B14–7B3E | Geen extra knockdown bij een snelle losse bal via deze route | BFINS schrijft de kant van de ontvanger vóór BFEXTU die met dezelfde speler vergelijkt. BEQ naar 7BBA; 7B40–7B8C niet via deze ingang. |
 | 9E8E, A1A2–A31A, A6A8, A820, A884, 7AD0 | Eerste balcontact met richting en A/B; hakbal met invoer op contact; korte sprongpass langs een verdediger met contactvertraging | Vijf fysieke routes VS–Frankrijk (World, MAME) ticks 2624–2699: 5 × 76/76 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Zie hieronder. |
@@ -33,6 +34,15 @@
 | 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Geen bewijs voor exacte achtervolgingstiming of uitwijzing. |
 | Top tien met naaminvoer, beide demowedstrijden en handmatig VTR-menu | Uitgesteld op verzoek | Geen implementatie in deze ronde |
+
+### Bal afpakken · World 2.2O
+
+VS–Frankrijk, rechts vanaf MAME-frame 2895 tot en met 2954. Vergelijking ticks 2624–2717: balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Ticks 2669–2717: X/Y van beide spelers, richting en Z van de verdediger en aantal bezette effectplaatsen. Geen pixel- of geluidsvergelijking.
+
+| Gecontroleerde wijziging na de aangegeven tick | Uitkomst |
+|---|---|
+| 2670: alle Franse veldspelers op Y=6000; 2693: de glijdende verdediger terug op X/Y van de dribbelaar | 2694: bal veroverd, 2695: Amerikaanse speler loopt alweer. CD70 wist bij onderloop ook het reactietype. |
+| 2669: aanvoerdersbit van de Franse verdediger gezet | Vanaf 2670 grondspoor, 2671 bal veroverd, 2672 begint de tegenstander te vallen. Effecttaak 775A volgt de spelers en de bal; het spoor begint niet een beurt later. |
 
 ### Sliding ontwijken · World 2.2O
 
@@ -93,7 +103,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 |---|---|---|
 | Buitenspel | Geen aangetoonde beslissing. Alle acht directe aanroepen van 2071A liggen in contactreacties C0EE, C198, C2F2, C376, C3FC, C450, C53E en C5BC. 207DA zet onderbreking 1. Ook bij de overige schrijvers van 1D5A geen toets van de ontvanger tegen bal én voorlaatste tegenstander op het passmoment gevonden. | Geen buitenspelregel in officiating, restarts of de passafhandeling. Geen bewezen portverschil. |
 | 0778E → 077B4, 07776 | Elf gedeelde records van 32 bytes, zes startadressen. | components/field_effects heeft elf plaatsen voor de deeltjes; de netvervorming wordt apart uitgevoerd. |
-| 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | spray bij versnelling via game/orders. |
+| 0 → 08658 | Onder andere 80AC, 8382, CD7A: richtinggebonden effect. | Grondspoor bij versnelling en krachtige sliding, stuit en krachtig schot. Zie game/orders, challenges en ball. |
 | 1 → 2C6F2 → 2C7A8 | 7E06 en 12D74: netreactie op positie, snelheid en balvlag. | goal_net en net_deformation. |
 | 2,3,4 → 10D08,10D10,10DD8 | 10EFC: twee tuimelende reeksen en een stijgende, knipperende variant. | net_debris en content/field_effects. |
 | 5 → 18248 | 17C2A na hoekschop óf via 18108 na vrije trap. Bewaarde onderbreking kleiner dan 7; klok & 31 moet nul zijn, bij spelerbyte +31 ≥ 5 mag ook 1. 17C6A vraagt onderbreking 7 aan, 17C72 reserveert effect 5. Bij succes pose 749 in plaats van 159. | Gedeelde beslissing in set_piece_actor.strike. Geen buitenspel: de beslissing volgt uit de hervatting, klok en spelerbyte. |

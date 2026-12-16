@@ -1,7 +1,6 @@
-local menu<const> = require('rules/special_menu')
+local possession<const> = require('services/possession')
 local pose<const> = require('actors/footballer/contact_pose')
 local cues<const> = require('audio/field_cues')
-local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local relations<const> = require('game/relations')
 local contact<const> = require('rules/contact')
@@ -119,7 +118,6 @@ local begin_slide<const> = function(self)
 	self.z,self.facing=1,self.target
 	self.pursuing = false
 	self.state_machines:dispatch('leave_position')
-	self.sweep=self.captain or (self.control and self.control.order==menu.slide and self.control.duration>0)
 	self.slide_speed=self.sweep and 124 or 94
 end
 
@@ -128,6 +126,11 @@ local drift<const> = function(self, frame)
 	local dx<const>,dy<const> = geo.vector(self.facing,self.slide_speed)
 	self.x=s16(self.x+dx//0x20000)
 	self.y=s16(self.y+dy//0x20000)
+	-- CD6C–CD80: subtraction below zero ends the trail. The last
+	-- positive step still raises spray, including during recovery.
+	if self.sweep and self.slide_speed>0 then
+		self.scene.members.match.field_effects:spray(self.x,self.y,self.facing)
+	end
 	self.slide_speed=math.max(0,self.slide_speed-4)
 end
 
@@ -138,12 +141,14 @@ local tackle<const> = function(self,match)
 	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or relations.committed(other) then return end
 	local dx<const>,dy<const> = geo.vector(self.facing,64)
 	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
-	reaction.hit(other,self,self.sweep and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
-	other.has_ball,self.has_ball,match.owner=false,true,self
-	match.history=((match.history<<1)|1)&65535
+	-- CD70 clears the whole D6 on underflow. The final ordinary
+	-- contact still wins the ball, but no longer knocks the carrier down.
+	local effect = contact.knockdown
+	if self.sweep then effect=contact.keep_facing|contact.captain_sweep
+	elseif self.slide_speed==0 then effect=contact.dispossessed end
+	reaction.hit(other,self,effect)
+	possession.claim(match,self)
 	self.new_turn=true
-	local ball<const> = match.ball
-	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(self.side<<14)|self.side
 	if stands.boot_lock then self:emit('crowd_boot_lock') end
 end
 
