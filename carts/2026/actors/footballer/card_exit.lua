@@ -28,6 +28,12 @@ local run<const> = function(player)
 	motion.stride(player, pace, kit.run, 80)
 end
 
+-- 246D6 advances the drawing alone, leaving the camera target at the exit.
+local beyond<const> = function(player)
+	player.air_x = player.air_x + (player.side == 0 and pace or -pace)
+	motion.stride(player, pace, kit.run, 80)
+end
+
 -- 246f2: the trip carries the running velocity through the airborne
 -- drawings. Once grounded, -1, 0 and +1 neither move nor decay.
 local stumble<const> = function(player, cel)
@@ -81,12 +87,20 @@ return {
 			} },
 			update = function(player) player.timelines:advance('reaction') end,
 		},
+		beyond = {
+			entering_state = function(player)
+				player.assignment.exited = true
+				player.air_x = player.x
+				beyond(player)
+			end,
+			update = beyond,
+			exiting_state = function(player) player.air_x = nil end,
+		},
 		tunnel = {
 			entering_state = run,
 			update = function(player)
 				if (player.side == 0 and player.x >= 0xd00) or (player.side == 1 and player.x < -0xd00) then
-					player.assignment.exited = true
-					return '/available'
+					return '/card/exit/beyond'
 				end
 				run(player)
 			end,

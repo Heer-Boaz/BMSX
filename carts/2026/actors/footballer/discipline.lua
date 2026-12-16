@@ -5,10 +5,13 @@ local reactions<const> = require('content/card_reactions')
 local exit<const> = require('actors/footballer/card_exit')
 
 local release<const> = function(player)
-	player.protest = nil
-	player.place, player.target = 0, player.facing
-	player.state_machines:dispatch('leave_position')
-	if not player.assignment.red or player~=player.assignment.offender then
+	-- 245DC queues task 8 after the last gesture. A cautioned player
+	-- (247A0) or a teammate inheriting a kickoff slot (D116) watches the ball.
+	if player.protest then
+		player.protest = nil
+		player.place = 1
+	else
+		player.state_machines:dispatch('leave_position')
 		formation.settle(player)
 	end
 end

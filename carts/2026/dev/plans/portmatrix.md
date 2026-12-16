@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 245D6–245EE → 1780A | Na rood lopen de protesterende spelers elk direct na hun laatste gebaar terug in formatie. Ze wachten niet op de vrije trap. | MAME World flank-shot met de Franse overtredingsteller op 2 vóór 1AF38. Spelers 16 en 17 vertrekken op 3436 en 3489. Op 3560 staan ze op (−272,1684) en (−338,3770), ook in de cart. discipline red_regroup. |
+| 246C4–246F0 → 1B17E → D0C6 | Bij het verlaten van het veld loopt alleen het beeld verder. De weggestuurde speler blijft buiten de hergroepering. | Zelfde proef: vanaf 3397 blijft X=−0D14 terwijl de tekening 28 per beurt opschuift. Op 3579 neemt een ploeggenoot de aftraprol over, op 3590 kijkt hij richting 96. discipline red_regroup. |
 | 7D80–7DAA, 7FF0–80AC | Kleurcyclus Hyper Shot loopt door in het doel. Bij paal of lat vervallen kleurcyclus en nieuw spoor meteen. | MAME World VS–Frankrijk, gecontroleerd op 2668: X=−19E0, Z=0120, snelheid 0040. Y=0E00: 804C t/m 2698 en 80AC op even beurten; Y=0B10: geen van beide, terug op X=−19FF. Cart: special hyper_net/hyper_post, special_screen. |
 | 18E4C–18F50, 81C8 | Strafschoppen: eigen rotatie vanaf 1, snelheid na afremmen, doordraaien in het net. 18F06 gebruikt dezelfde vier beelden als 81C8. | MAME World betaalde serie, 18F50: op 11341 en 11888 stilstaand 0054; 11344 en 11891 beginnen met 5C 59 5B 5C 54 5B 59. Snelheid 68 tot 11438, 1A vanaf 11439. Cart: shootout_screen met tijdelijke vergelijking van de getekende bal bij de eerste zeven vluchtbeurten; penalties. |
 | D262–D316 → 106D2, 9DC4 | Super/Hyper: een lopende trap of gewoon duel sluit ontvangst niet uit. De nieuwe actie vervangt de oude. | MAME World VS–Frankrijk, 2670, 15 seconden, gecontroleerde ontvanger op landingspunt: 0201 en 2201 starten de scène; 8201 en 0201 met +1C=2 niet. Cart: special challenge, follow, refusals. |
@@ -168,9 +170,9 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 |---|---|---|---|
 | 0 | 9D9E | footballer.lua | Deels · terugkeer na contact |
 | 1–2 | 24448 | discipline.lua · card_reactions.lua | Aanwezig · kaartreactie |
-| 3–5 | 24542 | discipline.lua · card_reactions.lua | Aanwezig · richting bij protest gecorrigeerd |
+| 3–5 | 24542 | discipline.lua · card_reactions.lua | Aanwezig · richting en individuele terugloop na protest |
 | 6 | 245F4 | card_exit.lua | Aanwezig · vertrek |
-| 7 | 247A0 | discipline.lua · release | Deels · kijkrichting |
+| 7 | 247A0 | discipline.lua · release | Aanwezig · na geel vanaf beurt 2998 naar de bal |
 | 8 | 1780A | formation.lua · restart_sequence.lua | Aanwezig · tweede oproep bij rood |
 | 9 | 17840 | field_restart.lua | Aanwezig · ingooi |
 | 10 | 17AE8 | field_restart.lua | Aanwezig · inclusief effect 5 |
@@ -541,7 +543,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 24448 | 1 | Aanwezig | Reactie op kaart. | discipline en card_reactions. |
 | 24542 | 1 | Aanwezig | Protest bij de arbiter. | discipline en card_reactions; protestas gecorrigeerd. |
 | 245F4–24706 | 2 | Aanwezig | Vertrek speler. | card_exit. |
-| 247A0–248AC | 5 | Deels | Terugkeer na kaart en beweging. | discipline; zie 9D9E. |
+| 247A0–248AC | 5 | Deels | Terugkeer na kaart en beweging. | 247A0 → 9D9E: discipline flank_free_kick, 2998 richting 72 en 3009 richting 144. Geen groepsbewijs voor de overige ingangen. |
 | 2491E–24A2C | 3 | Aanwezig | Tijdreeksen voor geluid bij vieringen. | Drie vieringsritmes via Timeline en AEM. |
 | 24A90–24AC6 | 2 | Aanwezig | Hoofdrol en keuze viering. | rules/celebration, lead en duet. |
 | 25044–251C6 | 7 | Aanwezig | Afronding en medespelers per variant. | goal_camera, celebration_motion en support. |

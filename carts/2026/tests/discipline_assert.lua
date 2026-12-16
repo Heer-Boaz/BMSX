@@ -161,7 +161,7 @@ local free_kick_menu<const> = function(close)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
+return {kind='unit',phase_cycles={red_regroup=300000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
 	left_wall=function() wall_at_end_line(0,3) end,
 	right_wall=function() wall_at_end_line(1,2) end,
 	nearby_offender=function()
@@ -255,6 +255,31 @@ return {kind='unit',phase_cycles={left_wall=240000000,right_wall=240000000,early
 	-- staging the foul, selecting the taker or moving the keeper.
 	early_choice=function() free_kick_menu(3352) end,
 	late_choice=function() free_kick_menu(3502) end,
+	-- Same flank contact, third French foul. The two protesters finish
+	-- their gestures separately and both move away before the free kick.
+	red_regroup=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		m.teams[1].fouls=2
+		local first<const>,second<const> = m.players[16],m.players[17]
+		local x,y
+		for tick=0x94e,3608 do
+			match.advance(m,flank_keys(tick))
+			if tick==3399 then
+				x,y=second.x,first.y
+			elseif tick==3436 then
+				assert(first.y<y and second.x==x,'the first protester should leave alone')
+			elseif tick==3489 then
+				assert(second.x>x,'the second protester did not leave')
+			elseif tick==3578 then
+				assert(m.players[12].y>pitch.playing_width+pitch.touchline,'sent-off player returned to the pitch')
+			elseif tick==3590 then
+				assert(m.players[12].facing==96,'replacement did not turn towards the ball')
+			end
+		end
+		assert(m.teams[1].outfield_count==9)
+		assert(first.y<y-0x400 and second.x>x+0x200,'protesters still around the referee')
+	end,
 	flank_free_kick=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
@@ -265,6 +290,7 @@ return {kind='unit',phase_cycles={left_wall=240000000,right_wall=240000000,early
 			elseif tick==2812 then defence_x=m.players[13].x
 			elseif tick==2814 then
 				assert(m.score.caption==11 and m.players[13].x>defence_x,'defence stood still during booking')
+			elseif tick==2998 then assert(m.players[12].facing==72,'booked player did not start turning')
 			elseif tick==3009 then
 				booking_pan=m.scroll_x
 				assert(m.players[12].facing==144,'booked player did not turn towards the ball')
