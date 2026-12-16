@@ -17,10 +17,11 @@ end
 local orbit_step<const> = function(player)
 	local match<const>, part<const> = player.scene.members.match, player.celebration
 	local group<const> = match.restart
-	local heading<const> = geo.polar(part.x - player.x, part.y - player.y) + part.turn
+	local inward<const> = geo.polar(part.x - player.x, part.y - player.y)
+	local heading<const> = inward + part.turn
 	local x<const> = group.x + s16(cosine[heading & 255]) * part.radius // 65536
 	local y<const> = group.y + s16(cosine[(heading + 192) & 255]) * part.radius // 65536
-	motion.chase(player, geo.polar(x - player.x, y - player.y), part.control, part.speed, true)
+	motion.chase(player, geo.polar(x - player.x, y - player.y), part.control, part.speed, true, part.face_mark and inward)
 	motion.advance(player, match)
 end
 
@@ -113,6 +114,10 @@ local register_states<const> = function(states)
 		entering_state = function(self)
 			local match<const>, part<const> = self.scene.members.match, self.celebration
 			local orbit<const> = match.restart.routine.orbit
+			-- 252D4 restarts the slide's five-step strip but keeps the
+			-- fractional stride. 25336 keeps the normal running animation.
+			part.face_mark = orbit.face_mark
+			if part.face_mark then self.scene_step = 0 end
 			part.radius = 0xd80 + (rng(match) & 511)
 			part.x, part.y = match.restart.x + part.dx, match.restart.y + part.dy
 			part.speed = orbit.speed + (rng(match) & 7)
@@ -126,6 +131,7 @@ local register_states<const> = function(states)
 			if not match.restart.active then return '/home' end
 			orbit_step(self)
 		end,
+		exiting_state = function(self) self.air_y = nil end,
 	}
 end
 

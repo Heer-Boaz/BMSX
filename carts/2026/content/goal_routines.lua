@@ -8,7 +8,7 @@ return {
 	},
 	slide = {
 		lead = '/run_to_mark', mark_x = -512, mark_y = 0x1400, finish = '/slide',
-		support = '/close_in', orbit = { speed = 20, control = 0x308, clockwise_side = 0 },
+		support = '/close_in', orbit = { speed = 20, control = 0x308, clockwise_side = 0, face_mark = true },
 		camera = 'closeup',
 	},
 	solo = {

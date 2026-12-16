@@ -136,6 +136,22 @@ local compare<const> = function(t,f,kind,prior)
 	for tick=f.start,e[4]+150 do
 		if (tick-f.start)%40==0 then t:wait_ticks(1) end
 		match.advance(m,0)
+		-- World 410068: only the slide changes from running to circling
+		-- while facing the scorer. The two duets keep the running cadence.
+		local runner<const> = m.players[12]
+		if kind==2 or kind==3 or kind==5 or kind==6 then
+			local circling<const> = runner.graphic>=kit.circle and runner.graphic<kit.look_back
+			assert(circling==(kind==2 and tick>=0x14f0 and tick<=0x162f),'unexpected circling pose at '..tick)
+		end
+		if kind==2 and tick==0x14f0 then
+			assert(runner.graphic==kit.circle+8+4,'slide: restart the circling gait on the approach beat')
+		elseif kind==2 and tick==0x14f8 then
+			assert(runner.graphic==kit.circle+32+3,'slide: look inward while running across the goal')
+		elseif kind==3 and tick==0x13d8 then
+			assert(runner.graphic==kit.run+1,'solo: teammates run around the scorer')
+		elseif (kind==5 or kind==6) and tick==0x14fc then
+			assert(runner.graphic==kit.run+32+4,'duet: keep running when the partner arrives')
+		end
 		if kind==5 or kind==6 then
 			if owner.prop then
 				prop_turns=prop_turns+1

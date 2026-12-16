@@ -15,11 +15,11 @@ end
 
 -- 24168/2417e/2512a: the animation accumulator is a word, distinct
 -- from the moving coordinates; 2512a shows a different five-step gait.
-local stride<const> = function(footballer,speed,base,limit)
+local stride<const> = function(footballer,speed,base,limit,look)
 	local n<const> = footballer.scene_frac+(speed<<16)//72
 	if n>=65536 then footballer.scene_step=(footballer.scene_step+8)%limit end
 	footballer.scene_frac=n&65535
-	local oct<const> = ((footballer.facing+16)&255)>>5
+	local oct<const> = (((look or footballer.facing)+16)&255)>>5
 	footballer.graphic=base+footballer.scene_step+oct
 end
 
@@ -45,7 +45,7 @@ local travel<const> = function(player,x,y,speed,control,quick,clamp)
 	local route<const> = player.route
 	route.x,route.y,route.speed=x,y,speed
 	route.quick,route.clamp=quick,clamp
-	route.control=control;route.orbit=false
+	route.control=control;route.look=nil
 	if control then
 		route.linear=false;route.remaining=0;route.allowance=96
 	else straight(player,route) end
@@ -69,10 +69,10 @@ end
 
 -- A chase samples one bend at a time; a new target and any random
 -- variation are chosen by the player only when this one has finished.
-local chase<const> = function(player,heading,control,speed,orbit)
+local chase<const> = function(player,heading,control,speed,orbit,look)
 	local route<const> = player.route
 	route.control=nil;route.linear=false;route.clamp=true
-	route.speed=speed;route.orbit=orbit
+	route.speed=speed;route.look=look
 	bend(player,route,heading,control,speed,orbit)
 end
 
@@ -103,9 +103,15 @@ local advance<const> = function(player,match)
 		end
 	else
 		player.x,player.y=player.x+route.vx,player.y+route.vy
-		if route.clamp and player.y>0x1980 then player.y=0x1980 end
-		if route.orbit then stride(player,route.speed,field_kit.circle,40)
-		else stride(player,route.speed,field_kit.run,80) end
+		if route.look then
+			-- 2512A clips the drawing only. 2434A reloads the actual
+			-- position, unlike 24168 which limits the run itself.
+			player.air_y=math.min(player.y&65535,0x19f0)
+			stride(player,route.speed,field_kit.circle,40,route.look)
+		else
+			if route.clamp and player.y>0x1980 then player.y=0x1980 end
+			stride(player,route.speed,field_kit.run,80)
+		end
 	end
 	return true
 end
