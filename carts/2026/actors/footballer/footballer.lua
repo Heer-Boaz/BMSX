@@ -114,8 +114,8 @@ function footballer_actor:spend_stamina(cost)
 	self.stamina=math.max(0,self.stamina-cost)
 	if self.stamina==0 then
 		self.walk,self.dribble=self.walk-2,self.dribble-2
-		self:reset_face()
 	end
+	self:reset_face()
 end
 
 -- Actions already in flight still own the actor at a stoppage.

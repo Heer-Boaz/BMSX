@@ -155,7 +155,11 @@ local receive<const> = function(match,passer,variant,purchased)
 	if (passer.side == 0 and receiver.x <= -0x1200) or (passer.side ~= 0 and receiver.x >= 0x1200)
 		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
 	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
-	if dx * dx + dy * dy >= 0x510000 then return end
+	if (dx * dx + dy * dy ~ 0x80000000) >= (0x510000 ~ 0x80000000) then return end
+	-- D2EE → 1AC50: a paid pass may finish after a whistle. Only an
+	-- accepted stoppage releases the ball lock and takes over the receiver.
+	if not match:has_tag('live_play') then return end
+	match.ball.flags = match.ball.flags & ~ball_flags.stopped
 	-- D280/D292 permit a positive record even during a kick or challenge.
 	-- D304 replaces that field task; it must not resume after the shot.
 	receiver.state_machines:dispatch('interrupted')
@@ -173,7 +177,7 @@ end
 -- this last-seconds captain rule. The two latches are independent.
 local on_pass<const> = function(match, passer)
 	local score<const> = match.score
-	if not match:has_tag('live_play') or score.minutes ~= 0 or score.seconds < 5 or score.seconds > 20 then return end
+	if score.minutes ~= 0 or score.seconds < 5 or score.seconds > 20 then return end
 	local tick<const> = match.field_clock + match.tick
 	local hyper<const> = score.goals[0] ~= 0 and score.goals[0] == score.goals[1] and not match.hyper_used and tick & 15 == 0
 	if not hyper and match.super_wait_periods>0 then return end

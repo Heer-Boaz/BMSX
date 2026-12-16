@@ -23,7 +23,8 @@ local adjust<const> = function(match,side,member,sign)
 		pace,bonus=speed,sign==1 and row[6] or 0
 		t.ref_bonus=t.ref_bonus+sign*row[3]
 	else
-		row=cup+96+5*match.difficulty
+		-- DBE6 bounds only the five-byte CPU tuning row, not the match level.
+		row=cup+96+5*math.min(32,match.difficulty&65535)
 		speed=sign*(((row[2]~128)-128)+cpu_speed)
 		pace,duel,bonus=speed//2,0,0
 	end

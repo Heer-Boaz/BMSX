@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.516 | 986 | 12.255 | 164 | 59 | 9 | 43 | 7,30% |
+| main | 13.516 | 1.708 | 11.455 | 176 | 85 | 17 | 75 | 12,64% |
 | sound | 513 | 0 | 513 | 0 | 0 | 0 | 0 | 0,00% |
-| Samen | 14.029 | 986 | 12.768 | 164 | 59 | 9 | 43 | 7,03% |
+| Samen | 14.029 | 1.708 | 11.968 | 176 | 85 | 17 | 75 | 12,17% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 09E6E, 0BCCE, 0D2C6–0D2F4, 0D380, 0DBE6 | Ook gekochte speciale schoten respecteren een lopende spelonderbreking. Afstand en sprint vergelijken ongetekend. Stamina-afschrijving herstelt het portret. Alleen de CPU-tabelindex stopt bij rij 32. | Bestaande speltests footwork, orders, contact, two_ports, special, restart_orders, pass_credit, attack en restart: 172/172. |
 | 09D18–0A5F0, 0BCF4–0BEE2 | Tegengestelde toetsen stoppen de stap maar gelden niet als neutraal. De eerste aanname respecteert 16-bit omloop en behoudt de lage tellerbits. Hooghouden controleert de besturing bij het wachten op de bal. | Bestaande speltests footwork, loose_ball, attack, contact, orders en duel: 143/143. |
 | 077B4, 18520–18552 | De vliegende schoen gebruikt zijn eigen 24 beelden zonder shirtkleur of afstandsvariant. De schaduw is steeds 9E met grondprojectie. | Gepakte frames gecontroleerd. happening, field_effects, score, title_codes, replay_history en special 54/54. |
 | 01878, 01A4E, 077B4 en acht effectvervolgen | Uitgebreide index: 610 extra instructies, 25 extra ingangen en 238 extra routes. | Beide listings bytegelijk aan de vorige. Alle 14.029 sleutels en 952 unieke ingangen gecontroleerd. |

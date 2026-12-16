@@ -2649,7 +2649,7 @@ main,009E16,bne,009E84,gekoppeld,orders.activate,speciale knop los: boost afbouw
 main,009E16,fallthrough,009E18,gekoppeld,orders.activate,knop vast: keuze lezen
 main,009E2A,bmi,009E84,gekoppeld,orders.activate,geen actie gekozen
 main,009E2A,fallthrough,009E2C,gekoppeld,orders.activate,keuze beschikbaar
-main,009E2E,jmp,indirect,open,,indirecte doelen D31A per actie vergelijken
+main,009E2E,jmp,indirect,gekoppeld,orders.activate,pad.order kiest één van zeven acties D31A–D332
 main,009E3E,bpl,009E84,gekoppeld,orders.activate,geen nieuwe druk: boost afbouwen
 main,009E3E,fallthrough,009E40,gekoppeld,orders.activate,nieuwe druk
 main,009E44,beq,009E8E,gekoppeld,orders.activate,stamina nul: sprint overslaan
@@ -2944,7 +2944,7 @@ main,00A58A,fallthrough,00A58C,gekoppeld,juggling.state,tijd op
 main,00A58C,bra,00A5DC,gekoppeld,juggling.state,hooghouden beëindigen
 main,00A590,counter expired,00A594,gekoppeld,juggling.state,wachten op daling
 main,00A590,dbra,00A564,gekoppeld,juggling.state,volgende van achttien beurten
-main,00A59A,jsr,00C6CE,open,,C6CE houding tijdens daling vergelijken
+main,00A59A,jsr,00C6CE,gekoppeld,movement.publish,na optik terug naar staande pose
 main,00A5A2,jsr,0008D8,gekoppeld,juggling.state,één beurt wachten op daling
 main,00A5AC,bpl,00A5C0,gekoppeld,juggling.state,niet dalend: invoer toetsen
 main,00A5AC,fallthrough,00A5AE,gekoppeld,juggling.state,dalend
@@ -3016,31 +3016,31 @@ main,00A86C,jsr,00CA84,open,,
 main,00A874,jsr,001884,open,,
 main,00A87A,jsr,00C69C,open,,
 main,00A882,rts,,open,,
-main,00A8DC,bne,00A900,open,,
-main,00A8DC,fallthrough,00A8DE,open,,
-main,00A8E6,bsr,00A900,open,,
-main,00A8F4,jsr,00D262,open,,
-main,00A8F8,bcc,00A8FE,open,,
-main,00A8F8,fallthrough,00A8FA,open,,
-main,00A8FE,rts,,open,,
-main,00A904,jsr,00A91A,open,,
-main,00A910,jsr,00C7FA,open,,
-main,00A918,rts,,open,,
-main,00A928,bpl,00A93C,open,,
-main,00A928,fallthrough,00A92A,open,,
-main,00A934,bne,00A93C,open,,
-main,00A934,fallthrough,00A936,open,,
-main,00A952,bcc,00A96C,open,,
-main,00A952,fallthrough,00A954,open,,
-main,00A95C,jsr,00202C,open,,
-main,00A966,jsr,002028,open,,
-main,00A96A,bra,00A99E,open,,
-main,00A974,jsr,00202C,open,,
-main,00A98A,jsr,002028,open,,
-main,00A9B8,jsr,008460,open,,
-main,00A9C4,bne,00D1FE,open,,
-main,00A9C4,fallthrough,00A9C8,open,,
-main,00A9C8,rts,,open,,
+main,00A8DC,bne,00A900,gekoppeld,kick.field_pass,gewone CPU-pass
+main,00A8DC,fallthrough,00A8DE,open,,CPU-actie 5 via spelersbyte 1A
+main,00A8E6,bsr,00A900,open,,CPU-superpass met vast bereik 1500h
+main,00A8F4,jsr,00D262,open,,ontvanger na CPU-superpass
+main,00A8F8,bcc,00A8FE,open,,CPU-actie behouden
+main,00A8F8,fallthrough,00A8FA,open,,CPU-actie wissen
+main,00A8FE,rts,,open,,CPU-superpass afgerond
+main,00A904,jsr,00A91A,gekoppeld,kick.field_pass,bereik en snelheid doorgeven aan kick.pass
+main,00A910,jsr,00C7FA,gekoppeld,footwork.register,pass_follow speelt clips.pass
+main,00A918,rts,,gekoppeld,footwork.register,na doorzwaai terug naar ready
+main,00A928,bpl,00A93C,gekoppeld,kick.field_pass,CPU behoudt gekozen snelheid en bereik
+main,00A928,fallthrough,00A92A,gekoppeld,kick.field_pass,bestuurde speler toetst stick
+main,00A934,bne,00A93C,gekoppeld,kick.field_pass,gericht: gekozen pass
+main,00A934,fallthrough,00A936,gekoppeld,kick.field_pass,neutraal: snelheid 32 en bereik 800h
+main,00A952,bcc,00A96C,gekoppeld,kick.pass,afstand² vanaf 1000h: bal voor voet leggen
+main,00A952,fallthrough,00A954,gekoppeld,kick.pass,bal blijft liggen
+main,00A95C,jsr,00202C,gekoppeld,kick.pass,doelvector X uit traprichting
+main,00A966,jsr,002028,gekoppeld,kick.pass,doelvector Y uit traprichting
+main,00A96A,bra,00A99E,gekoppeld,kick.pass,doel uitrekenen zonder balverplaatsing
+main,00A974,jsr,00202C,gekoppeld,kick.pass,X voor voet en passdoel
+main,00A98A,jsr,002028,gekoppeld,kick.pass,Y voor voet en passdoel
+main,00A9B8,jsr,008460,gekoppeld,kick.pass,hoogte wissen en pass_to uitvoeren
+main,00A9C4,bne,00D1FE,gekoppeld,kick.pass,geen korte pass: special_shot.on_pass
+main,00A9C4,fallthrough,00A9C8,gekoppeld,kick.pass,korte pass slaat automatische actie over
+main,00A9C8,rts,,gekoppeld,kick.pass,terug na korte pass
 main,00A9DC,jsr,00C73C,open,,
 main,00A9F6,jsr,00733C,open,,
 main,00A9FE,bpl,00AA04,open,,
@@ -3431,64 +3431,64 @@ main,00BB3C,bcc,00BB48,open,,
 main,00BB3C,fallthrough,00BB3E,open,,
 main,00BB42,jsr,001884,open,,
 main,00BB52,jmp,00C890,open,,
-main,00BB64,jmp,00C998,open,,
-main,00BB98,beq,00BBDC,open,,
-main,00BB98,fallthrough,00BB9A,open,,
-main,00BB9E,beq,00BBD4,open,,
-main,00BB9E,fallthrough,00BBA0,open,,
-main,00BBA4,beq,00BBD4,open,,
-main,00BBA4,fallthrough,00BBA6,open,,
-main,00BBB2,beq,00BBD4,open,,
-main,00BBB2,fallthrough,00BBB4,open,,
-main,00BBB8,beq,00BBD4,open,,
-main,00BBB8,fallthrough,00BBBA,open,,
-main,00BBC6,bls,00BBD4,open,,
-main,00BBC6,fallthrough,00BBC8,open,,
-main,00BBD0,beq,00AB9A,open,,
-main,00BBD0,fallthrough,00BBD4,open,,
-main,00BBEC,bcc,00BBFA,open,,
-main,00BBEC,fallthrough,00BBEE,open,,
-main,00BBF8,bne,00BC4A,open,,
-main,00BBF8,fallthrough,00BBFA,open,,
-main,00BC08,bhi,00BC86,open,,
-main,00BC08,fallthrough,00BC0A,open,,
-main,00BC18,bmi,00BC22,open,,
-main,00BC18,fallthrough,00BC1A,open,,
-main,00BC20,bcs,00BC2A,open,,
-main,00BC20,fallthrough,00BC22,open,,
-main,00BC26,beq,00BB60,open,,
-main,00BC26,fallthrough,00BC2A,open,,
-main,00BC2C,bne,00BC86,open,,
-main,00BC2C,fallthrough,00BC2E,open,,
-main,00BC36,beq,00BC3A,open,,
-main,00BC36,fallthrough,00BC38,open,,
-main,00BC3A,jsr,00CDE6,open,,
-main,00BC42,jsr,0008D8,open,,
-main,00BC48,rts,,open,,
-main,00BC58,jsr,00733C,open,,
-main,00BC5C,jsr,00BDCE,open,,
-main,00BC64,beq,00BC6E,open,,
-main,00BC64,fallthrough,00BC66,open,,
-main,00BC78,bcc,00BC80,open,,
-main,00BC78,fallthrough,00BC7A,open,,
-main,00BC80,jsr,00CDE6,open,,
-main,00BC84,bra,00BC8A,open,,
-main,00BC86,jsr,00C6CE,open,,
-main,00BC8E,jsr,0008D8,open,,
-main,00BC94,jmp,00BCB0,open,,
-main,00BCA2,jsr,00C73C,open,,
-main,00BCAA,jsr,0008D8,open,,
-main,00BCB8,beq,00BCBC,open,,
-main,00BCB8,fallthrough,00BCBA,open,,
-main,00BCBA,rts,,open,,
-main,00BCC2,bne,00BCE4,open,,
-main,00BCC2,fallthrough,00BCC4,open,,
-main,00BCC8,beq,00BCE4,open,,
-main,00BCC8,fallthrough,00BCCA,open,,
-main,00BCCE,bgt,00BCE0,open,,
-main,00BCCE,fallthrough,00BCD0,open,,
-main,00BCE0,jsr,00C69C,open,,
-main,00BCE4,rts,,open,,
+main,00BB64,jmp,00C998,gekoppeld,footwork.register,catch_breath via kick_pose
+main,00BB98,beq,00BBDC,gekoppeld,challenges.stationary,zonder bal: dekking toetsen
+main,00BB98,fallthrough,00BB9A,gekoppeld,challenges.stationary,met bal: kapitein toetsen
+main,00BB9E,beq,00BBD4,gekoppeld,challenges.stationary,gewone speler: bal afschermen
+main,00BB9E,fallthrough,00BBA0,gekoppeld,challenges.stationary,aanvoerder
+main,00BBA4,beq,00BBD4,gekoppeld,challenges.stationary,geen slidingdreiging
+main,00BBA4,fallthrough,00BBA6,gekoppeld,challenges.stationary,dreiging: ontwijken toetsen
+main,00BBB2,beq,00BBD4,gekoppeld,challenges.evade,sector 64: niet ontwijken
+main,00BBB2,fallthrough,00BBB4,gekoppeld,challenges.evade,andere sector
+main,00BBB8,beq,00BBD4,gekoppeld,challenges.evade,sector 192: niet ontwijken
+main,00BBB8,fallthrough,00BBBA,gekoppeld,challenges.evade,niet verticaal
+main,00BBC6,bls,00BBD4,gekoppeld,challenges.evade,ontwijken niet sterker dan tackle
+main,00BBC6,fallthrough,00BBC8,gekoppeld,challenges.evade,ontwijken sterker
+main,00BBD0,beq,00AB9A,gekoppeld,challenges.evade,klok deelbaar door vier: lift_over_slide
+main,00BBD0,fallthrough,00BBD4,gekoppeld,challenges.evade,bal afschermen
+main,00BBEC,bcc,00BBFA,gekoppeld,challenges.stationary,afstand² vanaf C4000h: staan
+main,00BBEC,fallthrough,00BBEE,gekoppeld,challenges.stationary,dichtbij
+main,00BBF8,bne,00BC4A,gekoppeld,challenges.stationary,dekking heeft bal: ernaar draaien
+main,00BBF8,fallthrough,00BBFA,gekoppeld,challenges.stationary,gewoon staan
+main,00BC08,bhi,00BC86,gekoppeld,movement.animate,stamina boven 48: gewone houding
+main,00BC08,fallthrough,00BC0A,gekoppeld,movement.animate,vermoeid
+main,00BC18,bmi,00BC22,gekoppeld,movement.animate,menselijke speler: rustfase toetsen
+main,00BC18,fallthrough,00BC1A,gekoppeld,movement.animate,CPU: afstand toetsen
+main,00BC20,bcs,00BC2A,gekoppeld,movement.animate,afstand onder 1280: geen adempauze
+main,00BC20,fallthrough,00BC22,gekoppeld,movement.animate,rustfase toetsen
+main,00BC26,beq,00BB60,gekoppeld,movement.animate,fase nul: catch_breath
+main,00BC26,fallthrough,00BC2A,gekoppeld,movement.animate,geen adempauze
+main,00BC2C,bne,00BC86,gekoppeld,movement.animate,stamina over: gewoon staan
+main,00BC2C,fallthrough,00BC2E,gekoppeld,movement.animate,uitgeput
+main,00BC36,beq,00BC3A,gekoppeld,movement.animate,fasebit 9 nul: exhausted
+main,00BC36,fallthrough,00BC38,gekoppeld,movement.animate,exhausted_alt
+main,00BC3A,jsr,00CDE6,gekoppeld,movement.animate,vermoeide pose publiceren
+main,00BC42,jsr,0008D8,gekoppeld,movement.animate,één veldbeurt wachten
+main,00BC48,rts,,gekoppeld,movement.animate,uitgeput: geen verdere afschrijving
+main,00BC58,jsr,00733C,gekoppeld,challenges.stationary / movement.approach,hoek naar doel bepalen
+main,00BC5C,jsr,00BDCE,gekoppeld,challenges.stationary / movement.approach,draaien naar doel
+main,00BC64,beq,00BC6E,gekoppeld,movement.ready,al in houding: teller behouden
+main,00BC64,fallthrough,00BC66,gekoppeld,movement.ready,uit beweging: beide tellers wissen
+main,00BC78,bcc,00BC80,gekoppeld,movement.ready,vanaf zeven: klaarstaan
+main,00BC78,fallthrough,00BC7A,gekoppeld,movement.ready,eerste zeven: naar bal kijken
+main,00BC80,jsr,00CDE6,gekoppeld,movement.ready,gekozen houding publiceren
+main,00BC84,bra,00BC8A,gekoppeld,movement.ready,wachten tot volgende beurt
+main,00BC86,jsr,00C6CE,gekoppeld,movement.publish,staande speler uit kijkrichting
+main,00BC8E,jsr,0008D8,gekoppeld,footballer.update,één beurt in houding
+main,00BC94,jmp,00BCB0,gekoppeld,footballer.update,periodieke stamina-afschrijving toetsen
+main,00BCA2,jsr,00C73C,gekoppeld,movement.animate / movement.publish,loopcyclus met richting
+main,00BCAA,jsr,0008D8,gekoppeld,footballer.update,één loopbeurt
+main,00BCB8,beq,00BCBC,gekoppeld,footballer.update,klok deelbaar door 32: één stamina besteden
+main,00BCB8,fallthrough,00BCBA,gekoppeld,footballer.update,andere beurt
+main,00BCBA,rts,,gekoppeld,footballer.update,geen stamina afschrijven
+main,00BCC2,bne,00BCE4,gekoppeld,footballer.spend_stamina,spelonderbreking: geen afschrijving
+main,00BCC2,fallthrough,00BCC4,gekoppeld,footballer.spend_stamina,actief spel
+main,00BCC8,beq,00BCE4,gekoppeld,footballer.spend_stamina,al uitgeput: niet nogmaals vertragen
+main,00BCC8,fallthrough,00BCCA,gekoppeld,footballer.spend_stamina,stamina besteden
+main,00BCCE,bgt,00BCE0,gekoppeld,footballer.spend_stamina,stamina over: gezicht herstellen zonder vertraging
+main,00BCCE,fallthrough,00BCD0,gekoppeld,footballer.spend_stamina,op nul: loop- en dribbelsnelheid min twee
+main,00BCE0,jsr,00C69C,gekoppeld,footballer.spend_stamina,uitgeput of normaal portret kiezen na afschrijving
+main,00BCE4,rts,,gekoppeld,footballer.spend_stamina,afschrijving voltooid
 main,00BCFA,bne,00BD0A,gekoppeld,movement.move,dribbelsnelheid plus boost
 main,00BCFA,fallthrough,00BCFC,gekoppeld,movement.move,loopsnelheid plus boost
 main,00BD04,jmp,indirect,gekoppeld,movement.move,directions met looptempo
@@ -3748,10 +3748,10 @@ main,00C664,jsr,00C7FA,open,,
 main,00C670,jsr,00C7FA,open,,
 main,00C680,jsr,00BCBE,open,,
 main,00C684,jmp,009D9E,open,,
-main,00C6A0,beq,00C6A8,open,,
-main,00C6A0,fallthrough,00C6A2,open,,
-main,00C6A6,rts,,open,,
-main,00C6AE,rts,,open,,
+main,00C6A0,beq,00C6A8,gekoppeld,footballer.reset_face,stamina nul: exhausted
+main,00C6A0,fallthrough,00C6A2,gekoppeld,footballer.reset_face,stamina over
+main,00C6A6,rts,,gekoppeld,footballer.reset_face,idle
+main,00C6AE,rts,,gekoppeld,footballer.reset_face,exhausted
 main,00C6BE,bcc,00C6CC,open,,
 main,00C6BE,fallthrough,00C6C0,open,,
 main,00C6C4,bcc,00C6CC,open,,
@@ -4144,425 +4144,425 @@ main,00D1F0,condition true,00D1F4,open,,
 main,00D1F0,counter expired,00D1F4,open,,
 main,00D1F0,dbge,00D1D8,open,,
 main,00D1F4,jmp,009D9E,open,,
-main,00D206,bhi,00D260,open,,
-main,00D206,fallthrough,00D208,open,,
-main,00D20C,bcs,00D260,open,,
-main,00D20C,fallthrough,00D20E,open,,
-main,00D212,beq,00D23E,open,,
-main,00D212,fallthrough,00D214,open,,
-main,00D218,bne,00D23E,open,,
-main,00D218,fallthrough,00D21A,open,,
-main,00D21E,bne,00D23E,open,,
-main,00D21E,fallthrough,00D220,open,,
-main,00D228,bne,00D23E,open,,
-main,00D228,fallthrough,00D22A,open,,
-main,00D230,jsr,00D266,open,,
-main,00D23C,rts,,open,,
-main,00D242,bne,00D260,open,,
-main,00D242,fallthrough,00D244,open,,
-main,00D250,jsr,00D266,open,,
-main,00D254,bcc,00D260,open,,
-main,00D254,fallthrough,00D256,open,,
-main,00D260,rts,,open,,
-main,00D264,bra,00D270,open,,
-main,00D26C,bpl,00D316,open,,
-main,00D26C,fallthrough,00D270,open,,
-main,00D274,beq,00D27C,open,,
-main,00D274,fallthrough,00D276,open,,
-main,00D27A,bra,00D280,open,,
-main,00D282,ble,00D316,open,,
-main,00D282,fallthrough,00D286,open,,
-main,00D288,beq,00D316,open,,
-main,00D288,fallthrough,00D28C,open,,
-main,00D28E,beq,00D316,open,,
-main,00D28E,fallthrough,00D292,open,,
-main,00D296,bne,00D316,open,,
-main,00D296,fallthrough,00D298,open,,
-main,00D2A2,beq,00D2AC,open,,
-main,00D2A2,fallthrough,00D2A4,open,,
-main,00D2A8,bge,00D316,open,,
-main,00D2A8,fallthrough,00D2AA,open,,
-main,00D2AA,bra,00D2B2,open,,
-main,00D2B0,ble,00D316,open,,
-main,00D2B0,fallthrough,00D2B2,open,,
-main,00D2C6,bcc,00D316,open,,
-main,00D2C6,fallthrough,00D2C8,open,,
-main,00D2CC,bpl,00D2D0,open,,
-main,00D2CC,fallthrough,00D2CE,open,,
-main,00D2D4,bcc,00D316,open,,
-main,00D2D4,fallthrough,00D2D6,open,,
-main,00D2DE,ble,00D316,open,,
-main,00D2DE,fallthrough,00D2E0,open,,
-main,00D2E4,bge,00D316,open,,
-main,00D2E4,fallthrough,00D2E6,open,,
-main,00D2EA,bne,00D316,open,,
-main,00D2EA,fallthrough,00D2EC,open,,
-main,00D2EE,jsr,01AC50,open,,
-main,00D2F4,beq,00D316,open,,
-main,00D2F4,fallthrough,00D2F6,open,,
-main,00D304,jsr,000AF4,open,,
-main,00D314,rts,,open,,
-main,00D318,rts,,open,,
-main,00D31A,table,00D336,open,,
-main,00D31E,table,00D3A2,open,,
-main,00D322,table,00D48A,open,,
-main,00D326,table,00D46E,open,,
-main,00D32A,table,00D43E,open,,
-main,00D32E,table,00D3D4,open,,
-main,00D332,table,00D3D4,open,,
-main,00D33A,bne,00D358,open,,
-main,00D33A,fallthrough,00D33C,open,,
-main,00D33C,jsr,00D4BA,open,,
-main,00D34C,beq,00D350,open,,
-main,00D34C,fallthrough,00D34E,open,,
-main,00D352,jsr,001884,open,,
-main,00D35C,beq,00D38C,open,,
-main,00D35C,fallthrough,00D35E,open,,
-main,00D360,jsr,00778E,open,,
-main,00D364,bne,00D36C,open,,
-main,00D364,fallthrough,00D366,open,,
-main,00D376,bpl,00D38C,open,,
-main,00D376,fallthrough,00D378,open,,
-main,00D380,bcc,00D388,open,,
-main,00D380,fallthrough,00D382,open,,
-main,00D388,jmp,009E8E,open,,
-main,00D396,bge,00D39A,open,,
-main,00D396,fallthrough,00D398,open,,
-main,00D39E,jmp,009E8E,open,,
-main,00D3A6,bne,00D3B2,open,,
-main,00D3A6,fallthrough,00D3A8,open,,
-main,00D3A8,jsr,00D4BA,open,,
-main,00D3BC,bpl,009E8E,open,,
-main,00D3BC,fallthrough,00D3C0,open,,
-main,00D3C6,bne,009E8E,open,,
-main,00D3C6,fallthrough,00D3CA,open,,
-main,00D3CC,jsr,00B360,open,,
-main,00D3D0,jmp,009DE6,open,,
-main,00D3DA,beq,009E8E,open,,
-main,00D3DA,fallthrough,00D3DE,open,,
-main,00D3E8,bpl,009E8E,open,,
-main,00D3E8,fallthrough,00D3EC,open,,
-main,00D3FC,jsr,00A900,open,,
-main,00D408,bne,00D436,open,,
-main,00D408,fallthrough,00D40A,open,,
-main,00D412,beq,00D41C,open,,
-main,00D412,fallthrough,00D414,open,,
-main,00D420,jsr,00D262,open,,
-main,00D424,bcc,00D436,open,,
-main,00D424,fallthrough,00D426,open,,
-main,00D42E,jsr,00D4BA,open,,
-main,00D432,jmp,009DE6,open,,
-main,00D43A,jmp,009DE6,open,,
-main,00D444,beq,009E8E,open,,
-main,00D444,fallthrough,00D448,open,,
-main,00D452,bpl,009E8E,open,,
-main,00D452,fallthrough,00D456,open,,
-main,00D45E,jsr,00A66A,open,,
-main,00D466,jsr,00D4BA,open,,
-main,00D46A,jmp,009DE6,open,,
-main,00D472,bne,009E8E,open,,
-main,00D472,fallthrough,00D476,open,,
-main,00D476,jsr,00D4BA,open,,
-main,00D486,jmp,009E8E,open,,
-main,00D48E,bne,009E8E,open,,
-main,00D48E,fallthrough,00D492,open,,
-main,00D492,jsr,00D4BA,open,,
-main,00D4A4,beq,00D4AA,open,,
-main,00D4A4,fallthrough,00D4A6,open,,
-main,00D4B2,counter expired,00D4B6,open,,
-main,00D4B2,dbra,00D4AC,open,,
-main,00D4B6,jmp,009E8E,open,,
-main,00D4C8,rts,,open,,
-main,00D4F6,beq,00D502,open,,
-main,00D4F6,fallthrough,00D4F8,open,,
-main,00D4FC,bra,00D502,open,,
-main,00D500,ble,00D4EA,open,,
-main,00D500,fallthrough,00D502,open,,
-main,00D504,beq,00D4EA,open,,
-main,00D504,fallthrough,00D506,open,,
-main,00D510,bcc,00D5DC,open,,
-main,00D510,fallthrough,00D514,open,,
-main,00D518,ble,00D538,open,,
-main,00D518,fallthrough,00D51C,open,,
-main,00D51E,bne,00D528,open,,
-main,00D51E,fallthrough,00D520,open,,
-main,00D524,bne,00D538,open,,
-main,00D524,fallthrough,00D526,open,,
-main,00D526,bra,00D53E,open,,
-main,00D52A,bmi,00D538,open,,
-main,00D52A,fallthrough,00D52C,open,,
-main,00D530,bmi,00D538,open,,
-main,00D530,fallthrough,00D532,open,,
-main,00D536,beq,00D55E,open,,
-main,00D536,fallthrough,00D538,open,,
-main,00D53C,rts,,open,,
-main,00D54A,bhi,00D538,open,,
-main,00D54A,fallthrough,00D54C,open,,
-main,00D558,bhi,00D538,open,,
-main,00D558,fallthrough,00D55A,open,,
-main,00D55C,rts,,open,,
-main,00D562,beq,00D570,open,,
-main,00D562,fallthrough,00D564,open,,
-main,00D56A,bcc,00D53E,open,,
-main,00D56A,fallthrough,00D56C,open,,
-main,00D56C,bra,00D5D8,open,,
-main,00D578,bcs,00D53E,open,,
-main,00D578,fallthrough,00D57A,open,,
-main,00D586,beq,00D58A,open,,
-main,00D586,fallthrough,00D588,open,,
-main,00D58E,bgt,00D5A4,open,,
-main,00D58E,fallthrough,00D590,open,,
-main,00D59A,bne,00D53E,open,,
-main,00D59A,fallthrough,00D59C,open,,
-main,00D5A2,beq,00D53E,open,,
-main,00D5A2,fallthrough,00D5A4,open,,
-main,00D5A8,bcs,00D5B6,open,,
-main,00D5A8,fallthrough,00D5AA,open,,
-main,00D5B2,bcs,00D53E,open,,
-main,00D5B2,fallthrough,00D5B4,open,,
-main,00D5B4,bra,00D5D8,open,,
-main,00D5C4,bmi,00D53E,open,,
-main,00D5C4,fallthrough,00D5C8,open,,
-main,00D5D4,bhi,00D538,open,,
-main,00D5D4,fallthrough,00D5D8,open,,
-main,00D5DA,rts,,open,,
-main,00D5E0,ble,00D600,open,,
-main,00D5E0,fallthrough,00D5E4,open,,
-main,00D5E6,bne,00D5F0,open,,
-main,00D5E6,fallthrough,00D5E8,open,,
-main,00D5EC,bne,00D600,open,,
-main,00D5EC,fallthrough,00D5EE,open,,
-main,00D5EE,bra,00D606,open,,
-main,00D5F2,bmi,00D600,open,,
-main,00D5F2,fallthrough,00D5F4,open,,
-main,00D5F8,bmi,00D600,open,,
-main,00D5F8,fallthrough,00D5FA,open,,
-main,00D5FE,beq,00D626,open,,
-main,00D5FE,fallthrough,00D600,open,,
-main,00D604,rts,,open,,
-main,00D612,bhi,00D600,open,,
-main,00D612,fallthrough,00D614,open,,
-main,00D620,bhi,00D600,open,,
-main,00D620,fallthrough,00D622,open,,
-main,00D624,rts,,open,,
-main,00D62E,bcc,00D606,open,,
-main,00D62E,fallthrough,00D630,open,,
-main,00D63C,bcc,00D606,open,,
-main,00D63C,fallthrough,00D63E,open,,
-main,00D646,bcs,00D606,open,,
-main,00D646,fallthrough,00D648,open,,
-main,00D64C,bcc,00D67C,open,,
-main,00D64C,fallthrough,00D64E,open,,
-main,00D656,bcs,00D606,open,,
-main,00D656,fallthrough,00D658,open,,
-main,00D664,beq,00D668,open,,
-main,00D664,fallthrough,00D666,open,,
-main,00D66C,bgt,00D67C,open,,
-main,00D66C,fallthrough,00D66E,open,,
-main,00D67A,beq,00D606,open,,
-main,00D67A,fallthrough,00D67C,open,,
-main,00D67E,rts,,open,,
-main,00D692,bpl,00D6A6,open,,
-main,00D692,fallthrough,00D694,open,,
-main,00D694,jsr,01E35C,open,,
-main,00D69A,jsr,00D902,open,,
-main,00D6A6,jsr,00DB5C,open,,
-main,00D6B4,beq,00D6BE,open,,
-main,00D6B4,fallthrough,00D6B6,open,,
-main,00D6BC,beq,00D6C4,open,,
-main,00D6BC,fallthrough,00D6BE,open,,
-main,00D6C2,bra,00D6B2,open,,
-main,00D6E0,beq,00D6EA,open,,
-main,00D6E0,fallthrough,00D6E2,open,,
-main,00D6E8,beq,00D6F0,open,,
-main,00D6E8,fallthrough,00D6EA,open,,
-main,00D6EE,bra,00D6DE,open,,
-main,00D702,jsr,0008D8,open,,
-main,00D70C,bmi,00D878,open,,
-main,00D70C,fallthrough,00D710,open,,
-main,00D716,bne,00D6FE,open,,
-main,00D716,fallthrough,00D718,open,,
-main,00D71E,beq,00D726,open,,
-main,00D71E,fallthrough,00D720,open,,
-main,00D730,jsr,02D8F2,open,,
-main,00D73E,jsr,00D998,open,,
-main,00D742,jsr,00DA52,open,,
-main,00D74E,jsr,0008D8,open,,
-main,00D758,bmi,00D878,open,,
-main,00D758,fallthrough,00D75C,open,,
-main,00D760,bmi,00D74A,open,,
-main,00D760,fallthrough,00D762,open,,
-main,00D768,bne,00D726,open,,
-main,00D768,fallthrough,00D76A,open,,
-main,00D76A,jsr,00D92A,open,,
-main,00D76E,bcs,00D778,open,,
-main,00D76E,fallthrough,00D770,open,,
-main,00D770,jsr,00D4FE,open,,
-main,00D774,bne,00D778,open,,
-main,00D774,fallthrough,00D776,open,,
-main,00D776,bra,00D726,open,,
-main,00D784,bcs,00D788,open,,
-main,00D784,fallthrough,00D786,open,,
-main,00D7B2,bne,00D718,open,,
-main,00D7B2,fallthrough,00D7B6,open,,
-main,00D7C6,bpl,00D7CA,open,,
-main,00D7C6,fallthrough,00D7C8,open,,
-main,00D7CC,bpl,00D7D0,open,,
-main,00D7CC,fallthrough,00D7CE,open,,
-main,00D7D4,bcc,00D7DE,open,,
-main,00D7D4,fallthrough,00D7D6,open,,
-main,00D7DA,bcs,00D718,open,,
-main,00D7DA,fallthrough,00D7DE,open,,
-main,00D7E2,bcc,00D718,open,,
-main,00D7E2,fallthrough,00D7E6,open,,
-main,00D7EA,bcc,00D718,open,,
-main,00D7EA,fallthrough,00D7EE,open,,
-main,00D7F0,bhi,00D812,open,,
-main,00D7F0,fallthrough,00D7F2,open,,
-main,00D7F8,bpl,00D7FE,open,,
-main,00D7F8,fallthrough,00D7FA,open,,
-main,00D810,bra,00D830,open,,
-main,00D818,bpl,00D81E,open,,
-main,00D818,fallthrough,00D81A,open,,
-main,00D840,jsr,00D998,open,,
-main,00D844,jsr,00DA52,open,,
-main,00D848,jsr,02D8F2,open,,
-main,00D858,jsr,0008D8,open,,
-main,00D862,bmi,00D878,open,,
-main,00D862,fallthrough,00D864,open,,
-main,00D864,jsr,00D92A,open,,
-main,00D868,bcs,00D778,open,,
-main,00D868,fallthrough,00D86C,open,,
-main,00D86C,jsr,00D4FE,open,,
-main,00D870,bne,00D778,open,,
-main,00D870,fallthrough,00D874,open,,
-main,00D874,bra,00D7BA,open,,
-main,00D87C,beq,00D89C,open,,
-main,00D87C,fallthrough,00D87E,open,,
-main,00D8AE,beq,00D8B2,open,,
-main,00D8AE,fallthrough,00D8B0,open,,
-main,00D8C0,jsr,00DA38,open,,
-main,00D8C4,jsr,00DB54,open,,
-main,00D8CA,jsr,01E35C,open,,
-main,00D8E0,jsr,0008D8,open,,
-main,00D8EA,bmi,00D900,open,,
-main,00D8EA,fallthrough,00D8EC,open,,
-main,00D8F0,bpl,00D8DC,open,,
-main,00D8F0,fallthrough,00D8F2,open,,
-main,00D8F2,jsr,00D902,open,,
-main,00D8F6,jsr,00DB5C,open,,
-main,00D8FC,bra,00D6AC,open,,
-main,00D900,bra,00D8CA,open,,
-main,00D902,jsr,00DCF6,open,,
-main,00D910,bne,00D928,open,,
-main,00D910,fallthrough,00D912,open,,
-main,00D914,jsr,00DBD2,open,,
-main,00D928,rts,,open,,
-main,00D92C,bpl,00D930,open,,
-main,00D92C,fallthrough,00D92E,open,,
-main,00D934,bne,00D986,open,,
-main,00D934,fallthrough,00D936,open,,
-main,00D940,bne,00D954,open,,
-main,00D940,fallthrough,00D942,open,,
-main,00D952,bne,00D984,open,,
-main,00D952,fallthrough,00D954,open,,
-main,00D95E,beq,00D984,open,,
-main,00D95E,fallthrough,00D960,open,,
-main,00D968,bne,00D984,open,,
-main,00D968,fallthrough,00D96A,open,,
-main,00D96C,bmi,00D984,open,,
-main,00D96C,fallthrough,00D96E,open,,
-main,00D972,bne,00D984,open,,
-main,00D972,fallthrough,00D974,open,,
-main,00D984,rts,,open,,
-main,00D98C,bra,00D978,open,,
-main,00D99C,beq,00D9E8,open,,
-main,00D99C,fallthrough,00D99E,open,,
-main,00D9A2,bmi,00D9E0,open,,
-main,00D9A2,fallthrough,00D9A4,open,,
-main,00D9A8,beq,00D9E0,open,,
-main,00D9A8,fallthrough,00D9AA,open,,
-main,00D9B6,beq,00D9E8,open,,
-main,00D9B6,fallthrough,00D9B8,open,,
-main,00D9C2,beq,00D9E8,open,,
-main,00D9C2,fallthrough,00D9C4,open,,
-main,00D9C4,bcs,00D9CE,open,,
-main,00D9C4,fallthrough,00D9C6,open,,
-main,00D9CA,bcs,00D9D4,open,,
-main,00D9CA,fallthrough,00D9CC,open,,
-main,00D9CC,bra,00D9D8,open,,
-main,00D9D2,bge,00D9D8,open,,
-main,00D9D2,fallthrough,00D9D4,open,,
-main,00D9D6,bra,00D9DA,open,,
-main,00D9DE,bra,00D9E8,open,,
-main,00D9EC,beq,00DA12,open,,
-main,00D9EC,fallthrough,00D9EE,open,,
-main,00D9F2,bne,00DA12,open,,
-main,00D9F2,fallthrough,00D9F4,open,,
-main,00D9F8,bne,00D9FE,open,,
-main,00D9F8,fallthrough,00D9FA,open,,
-main,00D9FA,jsr,00DA38,open,,
-main,00DA04,bne,00DA12,open,,
-main,00DA04,fallthrough,00DA06,open,,
-main,00DA0A,jsr,030280,open,,
-main,00DA34,jmp,002F7A,open,,
-main,00DA4C,counter expired,00DA50,open,,
-main,00DA4C,dbra,00DA46,open,,
-main,00DA50,rts,,open,,
-main,00DA54,beq,00DAA8,open,,
-main,00DA54,fallthrough,00DA56,open,,
-main,00DA5A,bne,00DAA8,open,,
-main,00DA5A,fallthrough,00DA5C,open,,
-main,00DA60,beq,00DAA8,open,,
-main,00DA60,fallthrough,00DA62,open,,
-main,00DA76,bcc,00DAA4,open,,
-main,00DA76,fallthrough,00DA78,open,,
-main,00DA82,bcc,00DAA4,open,,
-main,00DA82,fallthrough,00DA84,open,,
-main,00DAA0,jsr,002F7A,open,,
-main,00DAA8,rts,,open,,
-main,00DAB2,bsr,00DABC,open,,
-main,00DADA,beq,00DAF0,open,,
-main,00DADA,fallthrough,00DADC,open,,
-main,00DADE,bne,00DAF0,open,,
-main,00DADE,fallthrough,00DAE0,open,,
-main,00DAEA,bpl,00DAF0,open,,
-main,00DAEA,fallthrough,00DAEC,open,,
-main,00DB1E,counter expired,00DB22,open,,
-main,00DB1E,dbra,00DAF2,open,,
-main,00DB52,rts,,open,,
-main,00DB5A,bra,00DB62,open,,
-main,00DB8A,bpl,00DB9A,open,,
-main,00DB8A,fallthrough,00DB8C,open,,
-main,00DBBE,beq,00DBC4,open,,
-main,00DBBE,fallthrough,00DBC0,open,,
-main,00DBC8,counter expired,00DBCC,open,,
-main,00DBC8,dbra,00DB9C,open,,
-main,00DBD0,rts,,open,,
-main,00DBE6,bls,00DBEA,open,,
-main,00DBE6,fallthrough,00DBE8,open,,
-main,00DC06,beq,00DC12,open,,
-main,00DC06,fallthrough,00DC08,open,,
-main,00DC30,counter expired,00DC34,open,,
-main,00DC30,dbra,00DC14,open,,
-main,00DC52,rts,,open,,
-main,00DC5E,bsr,00DC6A,open,,
-main,00DC7A,bpl,00DC7E,open,,
-main,00DC7A,fallthrough,00DC7C,open,,
-main,00DCA0,counter expired,00DCA4,open,,
-main,00DCA0,dbra,00DC82,open,,
-main,00DCA4,rts,,open,,
-main,00DCB4,beq,00DCBE,open,,
-main,00DCB4,fallthrough,00DCB6,open,,
-main,00DCD2,bpl,00DCD6,open,,
-main,00DCD2,fallthrough,00DCD4,open,,
-main,00DCF4,rts,,open,,
-main,00DCFA,bsr,00DD00,open,,
-main,00DD08,bcc,00DD10,open,,
-main,00DD08,fallthrough,00DD0A,open,,
-main,00DD14,counter expired,00DD18,open,,
-main,00DD14,dbra,00DD02,open,,
-main,00DD18,rts,,open,,
+main,00D206,bhi,00D260,gekoppeld,special_shot.on_pass,meer dan twintig seconden: geen actie
+main,00D206,fallthrough,00D208,gekoppeld,special_shot.on_pass,hoogstens twintig seconden
+main,00D20C,bcs,00D260,gekoppeld,special_shot.on_pass,minder dan vijf seconden: geen actie
+main,00D20C,fallthrough,00D20E,gekoppeld,special_shot.on_pass,minstens vijf seconden
+main,00D212,beq,00D23E,gekoppeld,special_shot.on_pass,thuis nul: alleen Super mogelijk
+main,00D212,fallthrough,00D214,gekoppeld,special_shot.on_pass,thuis gescoord
+main,00D218,bne,00D23E,gekoppeld,special_shot.on_pass,ongelijke stand: alleen Super mogelijk
+main,00D218,fallthrough,00D21A,gekoppeld,special_shot.on_pass,gelijke stand
+main,00D21E,bne,00D23E,gekoppeld,special_shot.on_pass,Hyper al gebruikt: Super toetsen
+main,00D21E,fallthrough,00D220,gekoppeld,special_shot.on_pass,Hyper ongebruikt
+main,00D228,bne,00D23E,gekoppeld,special_shot.on_pass,klok niet deelbaar door zestien: Super toetsen
+main,00D228,fallthrough,00D22A,gekoppeld,special_shot.on_pass,Hyper kiezen
+main,00D230,jsr,00D266,gekoppeld,special_shot.on_pass,variant twee voor aanvoerder proberen
+main,00D23C,rts,,gekoppeld,special_shot.on_pass,Hyper alleen bij succes verbruikt
+main,00D242,bne,00D260,gekoppeld,special_shot.on_pass,wachttijd actief: geen Super
+main,00D242,fallthrough,00D244,gekoppeld,special_shot.on_pass,even of oneven variant uit klok
+main,00D250,jsr,00D266,gekoppeld,special_shot.on_pass,Super voor aanvoerder proberen
+main,00D254,bcc,00D260,gekoppeld,special_shot.on_pass,mislukt: wachttijd ongewijzigd
+main,00D254,fallthrough,00D256,gekoppeld,special_shot.on_pass,twee periodes wachttijd starten
+main,00D260,rts,,gekoppeld,special_shot.on_pass,einde automatische passkeuze
+main,00D264,bra,00D270,gekoppeld,special_shot.receive,gekochte actie zonder aanvoerdersvoorwaarde
+main,00D26C,bpl,00D316,open,,niet-negatieve spelmodus onderdrukt automatisch schot
+main,00D26C,fallthrough,00D270,open,,negatieve spelmodus laat schot toe
+main,00D274,beq,00D27C,gekoppeld,special_shot.receive,eerste landingskandidaat thuis
+main,00D274,fallthrough,00D276,gekoppeld,special_shot.receive,eerste landingskandidaat uit
+main,00D27A,bra,00D280,gekoppeld,special_shot.receive,gastkandidaat toetsen
+main,00D282,ble,00D316,gekoppeld,special_shot.receive,niet beschikbaar: afwijzen
+main,00D282,fallthrough,00D286,gekoppeld,special_shot.receive,positieve veldstatus
+main,00D288,beq,00D316,open,,bit 9 aanvoerder of bit 0 gekochte actie ontbreekt
+main,00D288,fallthrough,00D28C,open,,betekenis bit 0 bij gekochte actie bevestigen
+main,00D28E,beq,00D316,gekoppeld,special_shot.receive,aangever zelf afwijzen
+main,00D28E,fallthrough,00D292,gekoppeld,special_shot.receive,andere speler
+main,00D296,bne,00D316,open,,wachtend taakwoord 1C versus receiving
+main,00D296,fallthrough,00D298,open,,alle waarden van taakwoord 1C vergelijken
+main,00D2A2,beq,00D2AC,gekoppeld,special_shot.receive,thuis: linkergrens toetsen
+main,00D2A2,fallthrough,00D2A4,gekoppeld,special_shot.receive,uit: rechtergrens toetsen
+main,00D2A8,bge,00D316,gekoppeld,special_shot.receive,X vanaf 1200h: afwijzen
+main,00D2A8,fallthrough,00D2AA,gekoppeld,special_shot.receive,binnen rechtergrens
+main,00D2AA,bra,00D2B2,gekoppeld,special_shot.receive,afstand tot landingspunt toetsen
+main,00D2B0,ble,00D316,gekoppeld,special_shot.receive,X tot en met -1200h: afwijzen
+main,00D2B0,fallthrough,00D2B2,gekoppeld,special_shot.receive,binnen linkergrens
+main,00D2C6,bcc,00D316,gekoppeld,special_shot.receive,afstand² vanaf 510000h: afwijzen
+main,00D2C6,fallthrough,00D2C8,gekoppeld,special_shot.receive,binnen bereik
+main,00D2CC,bpl,00D2D0,gekoppeld,special_shot.receive,niet-negatieve X
+main,00D2CC,fallthrough,00D2CE,gekoppeld,special_shot.receive,absolute X
+main,00D2D4,bcc,00D316,gekoppeld,special_shot.receive,absolute X vanaf 1980h: afwijzen
+main,00D2D4,fallthrough,00D2D6,gekoppeld,special_shot.receive,binnen doelgrenzen
+main,00D2DE,ble,00D316,gekoppeld,special_shot.receive,Y tot en met 100h: afwijzen
+main,00D2DE,fallthrough,00D2E0,gekoppeld,special_shot.receive,voorbij bovenrand
+main,00D2E4,bge,00D316,gekoppeld,special_shot.receive,Y vanaf 1900h: afwijzen
+main,00D2E4,fallthrough,00D2E6,gekoppeld,special_shot.receive,binnen onderrand
+main,00D2EA,bne,00D316,gekoppeld,special_shot.receive,aangever niet meer eigenaar: afwijzen
+main,00D2EA,fallthrough,00D2EC,gekoppeld,special_shot.receive,aangever nog eigenaar
+main,00D2EE,jsr,01AC50,gekoppeld,special_shot.receive,spelonderbreking aanvragen vóór overname
+main,00D2F4,beq,00D316,gekoppeld,special_shot.receive,lopende onderbreking: weigeren
+main,00D2F4,fallthrough,00D2F6,gekoppeld,special_shot.receive,vrij spel: balblokkering opheffen
+main,00D304,jsr,000AF4,gekoppeld,special_shot.receive,lopende actie ontvanger onderbreken
+main,00D314,rts,,gekoppeld,special_shot.receive,contactblokkering 60 en speciale aanval geaccepteerd
+main,00D318,rts,,gekoppeld,special_shot.receive,afwijzing zonder kosten
+main,00D31A,table,00D336,gekoppeld,orders.activate,0 sprint
+main,00D31E,table,00D3A2,gekoppeld,orders.activate,1 speciale sliding
+main,00D322,table,00D48A,gekoppeld,orders.activate,2 aanvallende formatie
+main,00D326,table,00D46E,gekoppeld,orders.activate,3 lijfwachten
+main,00D32A,table,00D43E,gekoppeld,orders.activate,4 effectschot
+main,00D32E,table,00D3D4,gekoppeld,orders.activate,5 Super Shot
+main,00D332,table,00D3D4,gekoppeld,orders.activate,6 Hyper Shot
+main,00D33A,bne,00D358,gekoppeld,orders.activate,lopende sprint zonder nieuwe kosten
+main,00D33A,fallthrough,00D33C,gekoppeld,orders.activate,sprint starten
+main,00D33C,jsr,00D4BA,gekoppeld,orders.activate,sprintprijs aftrekken en duur 1800
+main,00D34C,beq,00D350,gekoppeld,orders.activate,dash_home
+main,00D34C,fallthrough,00D34E,gekoppeld,orders.activate,dash_away
+main,00D352,jsr,001884,gekoppeld,orders.activate,sprintgeluid bij starten
+main,00D35C,beq,00D38C,gekoppeld,orders.activate,neutraal: afbouwen
+main,00D35C,fallthrough,00D35E,gekoppeld,orders.activate,richting: spray
+main,00D360,jsr,00778E,gekoppeld,orders.activate,spray op spelerpositie
+main,00D364,bne,00D36C,gekoppeld,field_effects.spray,bezet: geen deeltje
+main,00D364,fallthrough,00D366,gekoppeld,field_effects.spray,richting aan deeltje geven
+main,00D376,bpl,00D38C,gekoppeld,orders.activate,vastgehouden: afbouwen
+main,00D376,fallthrough,00D378,gekoppeld,orders.activate,nieuwe druk: versnellen
+main,00D380,bcc,00D388,gekoppeld,orders.activate,boost vanaf 17 behouden
+main,00D380,fallthrough,00D382,gekoppeld,orders.activate,zeven toevoegen
+main,00D388,jmp,009E8E,gekoppeld,orders.activate,gewone veldbeurt na versnellen
+main,00D396,bge,00D39A,gekoppeld,orders.activate,afgebouwde boost vanaf tien behouden
+main,00D396,fallthrough,00D398,gekoppeld,orders.activate,minimaal tien
+main,00D39E,jmp,009E8E,gekoppeld,orders.activate,gewone veldbeurt na afbouw
+main,00D3A6,bne,00D3B2,gekoppeld,orders.activate,actieve sliding niet opnieuw betalen
+main,00D3A6,fallthrough,00D3A8,gekoppeld,orders.activate,sliding activeren
+main,00D3A8,jsr,00D4BA,gekoppeld,orders.activate,slidingprijs aftrekken en duur 1800
+main,00D3BC,bpl,009E8E,gekoppeld,orders.activate,geen nieuwe druk: gewone beurt
+main,00D3BC,fallthrough,00D3C0,gekoppeld,orders.activate,nieuwe druk
+main,00D3C6,bne,009E8E,gekoppeld,orders.activate,balbezit: gewone beurt
+main,00D3C6,fallthrough,00D3CA,gekoppeld,orders.activate,zonder bal speciale sliding
+main,00D3CC,jsr,00B360,gekoppeld,orders.activate,slide met speciale variant
+main,00D3D0,jmp,009DE6,gekoppeld,orders.activate,na sliding volgende beurt
+main,00D3DA,beq,009E8E,gekoppeld,orders.activate,zonder bal geen pass
+main,00D3DA,fallthrough,00D3DE,gekoppeld,orders.activate,met bal druk testen
+main,00D3E8,bpl,009E8E,gekoppeld,orders.activate,geen nieuwe druk: gewone beurt
+main,00D3E8,fallthrough,00D3EC,gekoppeld,orders.activate,speciale pass starten
+main,00D3FC,jsr,00A900,gekoppeld,orders.activate,gerichte pass ook bij neutrale stick
+main,00D408,bne,00D436,gekoppeld,orders.activate,automatisch aanvoerdersschot: geen kosten
+main,00D408,fallthrough,00D40A,gekoppeld,orders.activate,na pass_follow betaalde variant proberen
+main,00D412,beq,00D41C,gekoppeld,orders.finish_kick,Hyper variant twee
+main,00D412,fallthrough,00D414,gekoppeld,orders.finish_kick,Super via klokpariteit bij voltooiing
+main,00D420,jsr,00D262,gekoppeld,orders.finish_kick,ontvanger voor betaald schot toetsen
+main,00D424,bcc,00D436,gekoppeld,orders.finish_kick,geaccepteerd: keuze wissen
+main,00D424,fallthrough,00D426,gekoppeld,orders.finish_kick,afgewezen: keuze blijft
+main,00D42E,jsr,00D4BA,gekoppeld,orders.finish_kick,prijs afboeken bij oorspronkelijke stoel
+main,00D432,jmp,009DE6,gekoppeld,orders.finish_kick,einde betaalde actie
+main,00D43A,jmp,009DE6,gekoppeld,orders.finish_kick,terug zonder kosten
+main,00D444,beq,009E8E,gekoppeld,orders.activate,zonder bal geen effectschot
+main,00D444,fallthrough,00D448,gekoppeld,orders.activate,met bal druk testen
+main,00D452,bpl,009E8E,gekoppeld,orders.activate,geen nieuwe druk: gewone beurt
+main,00D452,fallthrough,00D456,gekoppeld,orders.activate,effectbesturing activeren
+main,00D45E,jsr,00A66A,gekoppeld,orders.activate,schot zonder aanloop
+main,00D466,jsr,00D4BA,gekoppeld,orders.finish_kick,effectschot na doorzwaai afrekenen
+main,00D46A,jmp,009DE6,gekoppeld,orders.finish_kick,terug naar spel
+main,00D472,bne,009E8E,gekoppeld,orders.activate,actieve bewaking behouden
+main,00D472,fallthrough,00D476,gekoppeld,orders.activate,bewaking starten
+main,00D476,jsr,00D4BA,gekoppeld,orders.activate,prijs aftrekken en richting vastleggen voor 1800 beurten
+main,00D486,jmp,009E8E,gekoppeld,orders.activate,door naar beweging
+main,00D48E,bne,009E8E,gekoppeld,orders.activate,actieve formatie behouden
+main,00D48E,fallthrough,00D492,gekoppeld,orders.activate,formatie starten
+main,00D492,jsr,00D4BA,gekoppeld,orders.activate,prijs aftrekken en duur 1800
+main,00D4A4,beq,00D4AA,gekoppeld,orders.activate,thuisformatie
+main,00D4A4,fallthrough,00D4A6,gekoppeld,orders.activate,uitformatie
+main,00D4B2,counter expired,00D4B6,gekoppeld,formation,alle tien gebruiken de alternatieve kolommen
+main,00D4B2,dbra,00D4AC,gekoppeld,formation,volgende veldspeler gebruikt dezelfde teamvlag overrun
+main,00D4B6,jmp,009E8E,gekoppeld,orders.activate,gewone beurt met alternatieve formatie
+main,00D4C8,rts,,gekoppeld,special_menu.cost / orders.activate / orders.finish_kick,punten min prijs uit 2E1D3 met stap twee
+main,00D4F6,beq,00D502,gekoppeld,controls.switch_player,thuisranglijst
+main,00D4F6,fallthrough,00D4F8,gekoppeld,controls.switch_player,uitranglijst
+main,00D4FC,bra,00D502,gekoppeld,controls.switch_player,vier posities opschuiven naar uit
+main,00D500,ble,00D4EA,gekoppeld,controls.switch_player,opnieuw vanaf rang één
+main,00D500,fallthrough,00D502,gekoppeld,controls.switch_player,volgende rang
+main,00D504,beq,00D4EA,gekoppeld,controls.switch_player,eerste lege plaats: herbeginnen
+main,00D504,fallthrough,00D506,gekoppeld,controls.switch_player,kandidaat gevonden
+main,00D510,bcc,00D5DC,gekoppeld,controls.switch_player,twee bestuurders: coöp
+main,00D510,fallthrough,00D514,gekoppeld,controls.switch_player,solo
+main,00D518,ble,00D538,gekoppeld,controls.switch_player,niet beschikbaar: rang verhogen
+main,00D518,fallthrough,00D51C,gekoppeld,controls.switch_player,actief
+main,00D51E,bne,00D528,gekoppeld,controls.switch_player,andere speler
+main,00D51E,fallthrough,00D520,gekoppeld,controls.switch_player,huidige speler
+main,00D524,bne,00D538,open,,veldstatus bit 5 bij huidige speler uitsluiten
+main,00D524,fallthrough,00D526,gekoppeld,controls.switch_player,gewone veldspeler
+main,00D526,bra,00D53E,gekoppeld,controls.switch_player,huidige speler behouden en veldgrenzen toetsen
+main,00D52A,bmi,00D538,gekoppeld,controls.switch_player,al bestuurd: rang verhogen
+main,00D52A,fallthrough,00D52C,gekoppeld,controls.switch_player,CPU
+main,00D530,bmi,00D538,open,,lage statusbyte bit 5 bij andere kandidaat
+main,00D530,fallthrough,00D532,gekoppeld,controls.switch_player,primaire loopactie toetsen
+main,00D536,beq,00D55E,gekoppeld,controls.switch_player,geen primaire run: wisselvoorwaarden
+main,00D536,fallthrough,00D538,gekoppeld,controls.switch_player,primaire run overslaan
+main,00D53C,rts,,gekoppeld,controls.switch_player,volgende rang bij volgende peiling
+main,00D54A,bhi,00D538,gekoppeld,controls.switch_player,voorbij doellijn: volgende rang
+main,00D54A,fallthrough,00D54C,gekoppeld,controls.switch_player,binnen lengte
+main,00D558,bhi,00D538,gekoppeld,controls.switch_player,voorbij zijlijn: volgende rang
+main,00D558,fallthrough,00D55A,gekoppeld,controls.switch_player,binnen breedte: rang één
+main,00D55C,rts,,gekoppeld,controls.switch_player,huidige speler behouden
+main,00D562,beq,00D570,open,,taakwoord nul versus duel.current_id
+main,00D562,fallthrough,00D564,open,,niet-nul taakwoord versus victim
+main,00D56A,bcc,00D53E,gekoppeld,controls.switch_player,kandidaat vanaf 1024: behouden
+main,00D56A,fallthrough,00D56C,gekoppeld,controls.switch_player,kandidaat dichtbij slachtoffer
+main,00D56C,bra,00D5D8,gekoppeld,controls.switch_player,onmiddellijk wisselen
+main,00D578,bcs,00D53E,gekoppeld,controls.switch_player,afstand onder 330h: behouden
+main,00D578,fallthrough,00D57A,gekoppeld,controls.switch_player,aanvalszone toetsen
+main,00D586,beq,00D58A,gekoppeld,controls.switch_player,thuis: X behouden
+main,00D586,fallthrough,00D588,gekoppeld,controls.switch_player,uit: X spiegelen
+main,00D58E,bgt,00D5A4,gekoppeld,controls.switch_player,voor -1200h: afstand toetsen
+main,00D58E,fallthrough,00D590,gekoppeld,controls.switch_player,diepe aanval
+main,00D59A,bne,00D53E,gekoppeld,controls.switch_player,laatste speler speelt bal: behouden
+main,00D59A,fallthrough,00D59C,gekoppeld,controls.switch_player,laatste ploeg toetsen
+main,00D5A2,beq,00D53E,gekoppeld,controls.switch_player,eigen ploeg: behouden
+main,00D5A2,fallthrough,00D5A4,gekoppeld,controls.switch_player,tegenstander aan bal
+main,00D5A8,bcs,00D5B6,gekoppeld,controls.switch_player,onder 680h: stick toetsen
+main,00D5A8,fallthrough,00D5AA,gekoppeld,controls.switch_player,automatisch afstandsverschil toetsen
+main,00D5B2,bcs,00D53E,gekoppeld,controls.switch_player,woordverschil onder 100h: behouden
+main,00D5B2,fallthrough,00D5B4,gekoppeld,controls.switch_player,voldoende voordeel
+main,00D5B4,bra,00D5D8,gekoppeld,controls.switch_player,wisselen op afstand
+main,00D5C4,bmi,00D53E,gekoppeld,controls.switch_player,geen selectiehoek: behouden
+main,00D5C4,fallthrough,00D5C8,gekoppeld,controls.switch_player,richting naar bal vergelijken
+main,00D5D4,bhi,00D538,gekoppeld,controls.switch_player,buiten ±40: volgende rang
+main,00D5D4,fallthrough,00D5D8,gekoppeld,controls.switch_player,binnen sector wisselen
+main,00D5DA,rts,,gekoppeld,controls.switch_player,solowissel goedgekeurd
+main,00D5E0,ble,00D600,gekoppeld,controls.switch_player,onbeschikbaar: volgende rang
+main,00D5E0,fallthrough,00D5E4,gekoppeld,controls.switch_player,actieve kandidaat
+main,00D5E6,bne,00D5F0,gekoppeld,controls.switch_player,andere speler
+main,00D5E6,fallthrough,00D5E8,gekoppeld,controls.switch_player,huidige speler
+main,00D5EC,bne,00D600,open,,lage statusbyte bit 5 bij huidige speler
+main,00D5EC,fallthrough,00D5EE,gekoppeld,controls.switch_player,gewone veldspeler
+main,00D5EE,bra,00D606,gekoppeld,controls.switch_player,huidige speler houden en veldgrenzen toetsen
+main,00D5F2,bmi,00D600,gekoppeld,controls.switch_player,bestuurd: volgende rang
+main,00D5F2,fallthrough,00D5F4,gekoppeld,controls.switch_player,CPU
+main,00D5F8,bmi,00D600,open,,lage statusbyte bit 5 bij andere kandidaat
+main,00D5F8,fallthrough,00D5FA,gekoppeld,controls.switch_player,primaire loopactie toetsen
+main,00D5FE,beq,00D626,gekoppeld,controls.switch_player,geen primaire run: schermtoets
+main,00D5FE,fallthrough,00D600,gekoppeld,controls.switch_player,primaire run overslaan
+main,00D604,rts,,gekoppeld,controls.switch_player,verder bij volgende rang
+main,00D612,bhi,00D600,gekoppeld,controls.switch_player,buiten doellijn: volgende rang
+main,00D612,fallthrough,00D614,gekoppeld,controls.switch_player,binnen lengte
+main,00D620,bhi,00D600,gekoppeld,controls.switch_player,buiten zijlijn: volgende rang
+main,00D620,fallthrough,00D622,gekoppeld,controls.switch_player,binnen breedte: rang één
+main,00D624,rts,,gekoppeld,controls.switch_player,coöp geen wissel
+main,00D62E,bcc,00D606,gekoppeld,controls.switch_player,scherm-Y buiten 0..199: behouden
+main,00D62E,fallthrough,00D630,gekoppeld,controls.switch_player,Y zichtbaar
+main,00D63C,bcc,00D606,gekoppeld,controls.switch_player,scherm-X buiten -192..191: behouden
+main,00D63C,fallthrough,00D63E,gekoppeld,controls.switch_player,X zichtbaar
+main,00D646,bcs,00D606,gekoppeld,controls.switch_player,onder 380h: behouden
+main,00D646,fallthrough,00D648,gekoppeld,controls.switch_player,verder weg
+main,00D64C,bcc,00D67C,gekoppeld,controls.switch_player,vanaf 900h direct wisselen
+main,00D64C,fallthrough,00D64E,gekoppeld,controls.switch_player,afstandsverschil toetsen
+main,00D656,bcs,00D606,gekoppeld,controls.switch_player,woordverschil onder 200h: behouden
+main,00D656,fallthrough,00D658,gekoppeld,controls.switch_player,voldoende voordeel
+main,00D664,beq,00D668,gekoppeld,controls.switch_player,thuis: X behouden
+main,00D664,fallthrough,00D666,gekoppeld,controls.switch_player,uit: X spiegelen
+main,00D66C,bgt,00D67C,gekoppeld,controls.switch_player,voor -1200h: wisselen
+main,00D66C,fallthrough,00D66E,gekoppeld,controls.switch_player,diepe aanval
+main,00D67A,beq,00D606,gekoppeld,controls.switch_player,eigen bal: behouden
+main,00D67A,fallthrough,00D67C,gekoppeld,controls.switch_player,tegenstander: wisselen
+main,00D67E,rts,,gekoppeld,controls.switch_player,coöpwissel goedgekeurd
+main,00D692,bpl,00D6A6,gekoppeld,controls.attach,bestaande stoel
+main,00D692,fallthrough,00D694,gekoppeld,controls.attach,late instapper
+main,00D694,jsr,01E35C,open,,1E35C instapvenster met join_station vergelijken
+main,00D69A,jsr,00D902,gekoppeld,controls.attach,stamina herstellen en CPU-bonus zo nodig verwijderen
+main,00D6A6,jsr,00DB5C,gekoppeld,controls.attach,rebuild past aanvoerdersbonus toe
+main,00D6B4,beq,00D6BE,gekoppeld,controls.attach,weggestuurd: volgend slot
+main,00D6B4,fallthrough,00D6B6,gekoppeld,controls.attach,actieve speler
+main,00D6BC,beq,00D6C4,gekoppeld,controls.attach,aanvoerder beschikbaar
+main,00D6BC,fallthrough,00D6BE,gekoppeld,controls.attach,al aanvoerder
+main,00D6C2,bra,00D6B2,gekoppeld,controls.attach,volgend slot voor aanvoerder
+main,00D6E0,beq,00D6EA,gekoppeld,controls.attach,weggestuurd: doorschuiven
+main,00D6E0,fallthrough,00D6E2,gekoppeld,controls.attach,actief
+main,00D6E8,beq,00D6F0,gekoppeld,controls.attach,vrij: besturing toewijzen
+main,00D6E8,fallthrough,00D6EA,gekoppeld,controls.attach,andere bestuurder
+main,00D6EE,bra,00D6DE,gekoppeld,controls.attach,volgend slot vanaf aanvoerder
+main,00D702,jsr,0008D8,open,,eerste peiling na één beurt
+main,00D70C,bmi,00D878,open,,afmelding vlak na toewijzing
+main,00D70C,fallthrough,00D710,open,,wachten op spelmodus
+main,00D716,bne,00D6FE,open,,wacht op FF
+main,00D716,fallthrough,00D718,open,,modus FF geeft besturing vrij
+main,00D71E,beq,00D726,open,,leeg slot bij markerstart
+main,00D71E,fallthrough,00D720,open,,markerbit zetten
+main,00D730,jsr,02D8F2,gekoppeld,orders.poll,actiemenu bij vaste aanwijzer
+main,00D73E,jsr,00D998,gekoppeld,orders.poll,actieve opdracht en aanwijzer bijwerken
+main,00D742,jsr,00DA52,gekoppeld,player_marker.sample,aanvoerdersmarkering naast vaste aanwijzer
+main,00D74E,jsr,0008D8,gekoppeld,controls.steer,volgende peiling per veldbeurt
+main,00D758,bmi,00D878,open,,uitstappen bij vaste aanwijzer
+main,00D758,fallthrough,00D75C,open,,actieve stoel
+main,00D760,bmi,00D74A,open,,blokkade 28CA bij onderbreking
+main,00D760,fallthrough,00D762,open,,peiling vrij
+main,00D768,bne,00D726,gekoppeld,controls.switch_player,bal vast: besturing behouden
+main,00D768,fallthrough,00D76A,gekoppeld,controls.switch_player,nieuwe peiling
+main,00D76A,jsr,00D92A,gekoppeld,controls.switch_player,ontvanger en balbezitter toetsen
+main,00D76E,bcs,00D778,gekoppeld,controls.switch_player,gedwongen wissel
+main,00D76E,fallthrough,00D770,gekoppeld,controls.switch_player,ranglijst gebruiken
+main,00D770,jsr,00D4FE,gekoppeld,controls.switch_player,één kandidaat uit ranglijst onderzoeken
+main,00D774,bne,00D778,gekoppeld,controls.switch_player,kandidaat aanvaard
+main,00D774,fallthrough,00D776,gekoppeld,controls.switch_player,geen wissel
+main,00D776,bra,00D726,gekoppeld,controls.switch_player,vaste aanwijzer behouden
+main,00D784,bcs,00D788,onbereikbaar,,D778 MOVEQ wist C en beide SUBA veranderen CCR niet
+main,00D784,fallthrough,00D786,gekoppeld,controls.assign,vorige speler krijgt 34 beurten wisselvertraging
+main,00D7B2,bne,00D718,gekoppeld,controls.switch_player,interval loopt nog: direct plaatsen
+main,00D7B2,fallthrough,00D7B6,gekoppeld,controls.switch_player,interval verstreken: aanwijzer vliegt
+main,00D7C6,bpl,00D7CA,gekoppeld,player_marker.sample,X-verschil niet negatief
+main,00D7C6,fallthrough,00D7C8,gekoppeld,player_marker.sample,absolute X
+main,00D7CC,bpl,00D7D0,gekoppeld,player_marker.sample,Y-verschil niet negatief
+main,00D7CC,fallthrough,00D7CE,gekoppeld,player_marker.sample,absolute Y
+main,00D7D4,bcc,00D7DE,gekoppeld,player_marker.sample,X vanaf zestien: afstand toetsen
+main,00D7D4,fallthrough,00D7D6,gekoppeld,player_marker.sample,X dichtbij
+main,00D7DA,bcs,00D718,gekoppeld,player_marker.sample,ook Y onder zestien: aankomst
+main,00D7DA,fallthrough,00D7DE,gekoppeld,player_marker.sample,Y vanaf zestien
+main,00D7E2,bcc,00D718,gekoppeld,player_marker.sample,X vanaf 768: direct plaatsen
+main,00D7E2,fallthrough,00D7E6,gekoppeld,player_marker.sample,X binnen bereik
+main,00D7EA,bcc,00D718,gekoppeld,player_marker.sample,Y vanaf 768: direct plaatsen
+main,00D7EA,fallthrough,00D7EE,gekoppeld,player_marker.sample,Y binnen bereik
+main,00D7F0,bhi,00D812,gekoppeld,player_marker.sample,verticale hoofdas
+main,00D7F0,fallthrough,00D7F2,gekoppeld,player_marker.sample,horizontale hoofdas inclusief gelijke afstand
+main,00D7F8,bpl,00D7FE,gekoppeld,player_marker.sample,X plus zestien
+main,00D7F8,fallthrough,00D7FA,gekoppeld,player_marker.sample,X min zestien
+main,00D810,bra,00D830,gekoppeld,player_marker.sample,Y-fractie via getekende deling
+main,00D818,bpl,00D81E,gekoppeld,player_marker.sample,Y plus zestien
+main,00D818,fallthrough,00D81A,gekoppeld,player_marker.sample,Y min zestien
+main,00D840,jsr,00D998,gekoppeld,player_marker.sample,zwevende aanwijzer en lopende opdracht
+main,00D844,jsr,00DA52,gekoppeld,player_marker.sample,aanvoerdersmarkering tijdens vlucht
+main,00D848,jsr,02D8F2,gekoppeld,orders.poll,actiemenu tijdens vlucht
+main,00D858,jsr,0008D8,gekoppeld,controls.steer,volgende veldbeurt tijdens vlucht
+main,00D862,bmi,00D878,open,,uitstappen tijdens vlucht
+main,00D862,fallthrough,00D864,open,,stoel actief tijdens vlucht
+main,00D864,jsr,00D92A,gekoppeld,controls.switch_player,ook bij balbezit peilen tijdens vlucht
+main,00D868,bcs,00D778,gekoppeld,controls.switch_player,gedwongen wissel tijdens vlucht
+main,00D868,fallthrough,00D86C,gekoppeld,controls.switch_player,ranglijst toetsen
+main,00D86C,jsr,00D4FE,gekoppeld,controls.switch_player,gerangschikte kandidaat tijdens vlucht
+main,00D870,bne,00D778,gekoppeld,controls.switch_player,wisselen en marker opnieuw richten
+main,00D870,fallthrough,00D874,gekoppeld,controls.switch_player,vlucht voortzetten
+main,00D874,bra,00D7BA,gekoppeld,controls.switch_player,doelpositie verversen
+main,00D87C,beq,00D89C,gekoppeld,controls.assign,geen gereserveerde ontvanger
+main,00D87C,fallthrough,00D87E,gekoppeld,controls.assign,besturing ontvanger eveneens loslaten
+main,00D8AE,beq,00D8B2,gekoppeld,controls.detach,thuistenue terug
+main,00D8AE,fallthrough,00D8B0,gekoppeld,controls.detach,uittenue terug
+main,00D8C0,jsr,00DA38,gekoppeld,controls.detach,lopende opdracht beëindigen
+main,00D8C4,jsr,00DB54,gekoppeld,controls.detach,aanvoerdersbonus verwijderen via rebuild
+main,00D8CA,jsr,01E35C,open,,1E35C venster voor terugkeer
+main,00D8E0,jsr,0008D8,open,,wachtbeurt na stoelkeuze
+main,00D8EA,bmi,00D900,open,,opnieuw instapvenster
+main,00D8EA,fallthrough,00D8EC,open,,spelmodus toetsen
+main,00D8F0,bpl,00D8DC,open,,niet-negatieve spelmodus wacht
+main,00D8F0,fallthrough,00D8F2,open,,negatieve spelmodus hervat
+main,00D8F2,jsr,00D902,gekoppeld,controls.attach,terugkerende stoel herstelt beide ploegen
+main,00D8F6,jsr,00DB5C,gekoppeld,controls.attach,aanvoerdersbonus opnieuw toepassen
+main,00D8FC,bra,00D6AC,gekoppeld,controls.attach,aanvoerder en bestuurder opnieuw zoeken
+main,00D900,bra,00D8CA,open,,terug naar 1E35C
+main,00D902,jsr,00DCF6,gekoppeld,controls.attach,beide ploegen minimaal 240 stamina
+main,00D910,bne,00D928,gekoppeld,controls.attach,al bezet of terugkeer: CPU-rij behouden
+main,00D910,fallthrough,00D912,gekoppeld,controls.attach,eerste speler bij CPU-ploeg
+main,00D914,jsr,00DBD2,gekoppeld,controls.attach,CPU-rij terugnemen en niveau acht
+main,00D928,rts,,gekoppeld,controls.attach,instapcorrectie afgerond
+main,00D92C,bpl,00D930,gekoppeld,controls.switch_player,aftellen tot nul
+main,00D92C,fallthrough,00D92E,gekoppeld,controls.switch_player,op nul houden
+main,00D934,bne,00D986,gekoppeld,controls.switch_player,gereserveerde ontvanger overnemen
+main,00D934,fallthrough,00D936,gekoppeld,controls.switch_player,eigenaar toetsen
+main,00D940,bne,00D954,gekoppeld,controls.switch_player,solo: altijd eigenaar toetsen
+main,00D940,fallthrough,00D942,gekoppeld,controls.switch_player,coöp: beurt toetsen
+main,00D952,bne,00D984,gekoppeld,controls.switch_player,andere poort aan de beurt
+main,00D952,fallthrough,00D954,gekoppeld,controls.switch_player,deze poort aan de beurt
+main,00D95E,beq,00D984,gekoppeld,controls.switch_player,geen balbezit: ranglijst
+main,00D95E,fallthrough,00D960,gekoppeld,controls.switch_player,eigenaar heeft bal
+main,00D968,bne,00D984,gekoppeld,controls.switch_player,andere ploeg: ranglijst
+main,00D968,fallthrough,00D96A,gekoppeld,controls.switch_player,eigen ploeg
+main,00D96C,bmi,00D984,gekoppeld,controls.switch_player,al bestuurd: ranglijst
+main,00D96C,fallthrough,00D96E,gekoppeld,controls.switch_player,onbestuurd
+main,00D972,bne,00D984,gekoppeld,controls.switch_player,primaire loper: ranglijst
+main,00D972,fallthrough,00D974,gekoppeld,controls.switch_player,eigenaar direct overnemen
+main,00D984,rts,,gekoppeld,controls.switch_player,resultaat directe wissel
+main,00D98C,bra,00D978,gekoppeld,controls.switch_player,ontvanger overnemen en ploegbeurt verhogen
+main,00D99C,beq,00D9E8,gekoppeld,orders.advance,geen effectbesturing: tijd toetsen
+main,00D99C,fallthrough,00D99E,gekoppeld,orders.advance,effectschot actief
+main,00D9A2,bmi,00D9E0,gekoppeld,orders.advance,bal in bezit: effect beëindigen
+main,00D9A2,fallthrough,00D9A4,gekoppeld,orders.advance,vrije bal
+main,00D9A8,beq,00D9E0,gekoppeld,orders.advance,snelheid nul: effect beëindigen
+main,00D9A8,fallthrough,00D9AA,gekoppeld,orders.advance,bewegende bal
+main,00D9B6,beq,00D9E8,gekoppeld,orders.advance,neutraal: richting behouden
+main,00D9B6,fallthrough,00D9B8,gekoppeld,orders.advance,stuurhoek uit curve
+main,00D9C2,beq,00D9E8,gekoppeld,orders.advance,richting bereikt
+main,00D9C2,fallthrough,00D9C4,gekoppeld,orders.advance,draairichting kiezen
+main,00D9C4,bcs,00D9CE,gekoppeld,orders.advance,negatieve aftrekking: getekende vergelijking
+main,00D9C4,fallthrough,00D9C6,gekoppeld,orders.advance,niet-negatieve aftrekking
+main,00D9CA,bcs,00D9D4,gekoppeld,orders.advance,verschil onder 128: plus twee
+main,00D9CA,fallthrough,00D9CC,gekoppeld,orders.advance,verschil vanaf 128
+main,00D9CC,bra,00D9D8,gekoppeld,orders.advance,min twee
+main,00D9D2,bge,00D9D8,gekoppeld,orders.advance,getekend verschil vanaf -128: min twee
+main,00D9D2,fallthrough,00D9D4,gekoppeld,orders.advance,onder -128: plus twee
+main,00D9D6,bra,00D9DA,gekoppeld,orders.advance,verhoogde richting opslaan
+main,00D9DE,bra,00D9E8,gekoppeld,orders.advance,richting als woord behouden
+main,00D9EC,beq,00DA12,gekoppeld,orders.advance,geen tijdactie
+main,00D9EC,fallthrough,00D9EE,gekoppeld,orders.advance,tijdactie actief
+main,00D9F2,bne,00DA12,gekoppeld,orders.advance,spelonderbreking: duur behouden
+main,00D9F2,fallthrough,00D9F4,gekoppeld,orders.advance,vrije beurt: duur min één
+main,00D9F8,bne,00D9FE,gekoppeld,orders.advance,tijd over
+main,00D9F8,fallthrough,00D9FA,gekoppeld,orders.advance,tijd verstreken
+main,00D9FA,jsr,00DA38,gekoppeld,orders.advance,controls.end_order
+main,00DA04,bne,00DA12,gekoppeld,orders.advance,geen bewaking
+main,00DA04,fallthrough,00DA06,gekoppeld,orders.advance,bewaking actief
+main,00DA0A,jsr,030280,gekoppeld,orders.advance,flankspelers aanwijzen
+main,00DA34,jmp,002F7A,gekoppeld,player_marker.sample / pitch_sprites,markering uit poort ploeg en aanvoerderschap met hoogtecorrectie
+main,00DA4C,counter expired,00DA50,gekoppeld,controls.end_order,alle tien weer gewone formatie
+main,00DA4C,dbra,00DA46,gekoppeld,controls.end_order,volgende veldspeler valt onder gewiste teamvlag
+main,00DA50,rts,,gekoppeld,controls.end_order,keuze en boost gewist
+main,00DA54,beq,00DAA8,gekoppeld,player_marker.sample / pitch_sprites,weggestuurde aanvoerder overslaan
+main,00DA54,fallthrough,00DA56,gekoppeld,player_marker.sample / pitch_sprites,actieve aanvoerder
+main,00DA5A,bne,00DAA8,gekoppeld,player_marker.sample / pitch_sprites,reeds vaste aanwijzer: overslaan
+main,00DA5A,fallthrough,00DA5C,gekoppeld,player_marker.sample / pitch_sprites,geen vaste aanwijzer
+main,00DA60,beq,00DAA8,gekoppeld,player_marker.sample / pitch_sprites,geen aanvoerder meer
+main,00DA60,fallthrough,00DA62,gekoppeld,player_marker.sample / pitch_sprites,aanvoerder tonen
+main,00DA76,bcc,00DAA4,gekoppeld,player_marker.sample / pitch_sprites,X buiten -224..223
+main,00DA76,fallthrough,00DA78,gekoppeld,player_marker.sample / pitch_sprites,X binnen venster
+main,00DA82,bcc,00DAA4,gekoppeld,player_marker.sample / pitch_sprites,Y buiten -128..255
+main,00DA82,fallthrough,00DA84,gekoppeld,player_marker.sample / pitch_sprites,Y binnen venster
+main,00DAA0,jsr,002F7A,gekoppeld,player_marker.sample / pitch_sprites,sprite 11F5h plus poort met eigen hoogtecorrectie
+main,00DAA8,rts,,gekoppeld,player_marker.sample / pitch_sprites,markeringen gereed
+main,00DAB2,bsr,00DABC,gekoppeld,teams.country,thuislandwaarden vóór uitlandwaarden
+main,00DADA,beq,00DAF0,open,,landcorrectiemasker 1B1E nul
+main,00DADA,fallthrough,00DADC,open,,herkomst masker 1B1E
+main,00DADE,bne,00DAF0,open,,land valt buiten correctie
+main,00DADE,fallthrough,00DAE0,open,,tackle ontwijken en vangen min één
+main,00DAEA,bpl,00DAF0,open,,positief masker
+main,00DAEA,fallthrough,00DAEC,open,,negatief masker verlaagt snelheden
+main,00DB1E,counter expired,00DB22,gekoppeld,footballer.initialize,tien veldspelers ingesteld
+main,00DB1E,dbra,00DAF2,gekoppeld,footballer.initialize,volgende veldspeler met landwaarden
+main,00DB52,rts,,gekoppeld,goalkeeper.initialize,keeper: snelheid min vijf en eigen vangwaarde en vertraging
+main,00DB5A,bra,00DB62,gekoppeld,teams.adjust,aanvoerdersbonus aftrekken
+main,00DB8A,bpl,00DB9A,gekoppeld,teams.adjust,bonus toevoegen
+main,00DB8A,fallthrough,00DB8C,gekoppeld,teams.adjust,bonus terugnemen zonder stamina af te trekken
+main,00DBBE,beq,00DBC4,gekoppeld,teams.adjust,keeper: geen extra stamina
+main,00DBBE,fallthrough,00DBC0,gekoppeld,teams.adjust,veldspeler: bonus optellen
+main,00DBC8,counter expired,00DBCC,gekoppeld,teams.adjust,keeper verwerkt
+main,00DBC8,dbra,00DB9C,gekoppeld,teams.adjust,volgende speler met aanvoerdersbonus
+main,00DBD0,rts,,gekoppeld,teams.adjust,ploegaanpassing klaar
+main,00DBE6,bls,00DBEA,gekoppeld,teams.adjust,CPU-rij 0 tot en met 32 behouden
+main,00DBE6,fallthrough,00DBE8,gekoppeld,teams.adjust,hogere woordwaarde kiest rij 32
+main,00DC06,beq,00DC12,gekoppeld,teams.adjust,CPU-bonus toepassen
+main,00DC06,fallthrough,00DC08,gekoppeld,teams.adjust,CPU-bonus terugnemen
+main,00DC30,counter expired,00DC34,gekoppeld,teams.adjust,keeper krijgt halve snelheidswijziging
+main,00DC30,dbra,00DC14,gekoppeld,teams.adjust,volgende van tien veldspelers
+main,00DC52,rts,,gekoppeld,teams.adjust,einde CPU-aanpassing
+main,00DC5E,bsr,00DC6A,gekoppeld,teams.select / footballer.initialize,thuisopstelling vóór uitopstelling
+main,00DC7A,bpl,00DC7E,gekoppeld,teams.select / footballer.initialize,eerste opstelling
+main,00DC7A,fallthrough,00DC7C,gekoppeld,teams.select / footballer.initialize,tweede opstelling
+main,00DCA0,counter expired,00DCA4,gekoppeld,teams.select / footballer.initialize,elf posities verdeeld
+main,00DCA0,dbra,00DC82,gekoppeld,teams.select / footballer.initialize,volgende rol en positie
+main,00DCA4,rts,,gekoppeld,teams.select / footballer.initialize,opstelling inclusief keeper gereed
+main,00DCB4,beq,00DCBE,gekoppeld,formation.home,thuisland en positieve X-factor
+main,00DCB4,fallthrough,00DCB6,gekoppeld,formation.home,uitland en negatieve X-factor
+main,00DCD2,bpl,00DCD6,gekoppeld,formation.home,eerste opstelling
+main,00DCD2,fallthrough,00DCD4,gekoppeld,formation.home,tweede opstelling volgens scorende ploeg en zijde
+main,00DCF4,rts,,gekoppeld,formation.home,thuispositie uit vast veldslot met gespiegelde X voor uit
+main,00DCFA,bsr,00DD00,gekoppeld,controls.attach,eerst thuisploeg aanvullen
+main,00DD08,bcc,00DD10,gekoppeld,controls.attach,stamina vanaf 240 behouden
+main,00DD08,fallthrough,00DD0A,gekoppeld,controls.attach,tot 240 aanvullen
+main,00DD14,counter expired,00DD18,gekoppeld,controls.attach,tien spelers aangevuld
+main,00DD14,dbra,00DD02,gekoppeld,controls.attach,volgende veldspeler
+main,00DD18,rts,,gekoppeld,controls.attach,herstel zonder keeper
 main,00E5EC,jsr,001898,open,,
 main,00E604,jsr,00099C,open,,
 main,00E616,jsr,001F86,open,,
@@ -11867,11 +11867,11 @@ main,02E34A,beq,02E352,open,,
 main,02E34A,fallthrough,02E34C,open,,
 main,02E34C,jsr,02E752,open,,
 main,02E350,bra,02E332,open,,
-main,02E35C,bne,02E362,open,,
-main,02E35C,fallthrough,02E35E,open,,
-main,02E366,bls,02E36A,open,,
-main,02E366,fallthrough,02E368,open,,
-main,02E380,rts,,open,,
+main,02E35C,bne,02E362,gekoppeld,off_ball_ai.advance,uit gebruikt thuisdoelpunten
+main,02E35C,fallthrough,02E35E,gekoppeld,off_ball_ai.advance,thuis gebruikt uitdoelpunten
+main,02E366,bls,02E36A,gekoppeld,off_ball_ai.advance,hoogstens acht tegendoelpunten behouden
+main,02E366,fallthrough,02E368,gekoppeld,off_ball_ai.advance,begrenzen op acht
+main,02E380,rts,,gekoppeld,off_ball_ai.advance,verdedigen als bal van tegenpartij is
 main,02E38A,bmi,02E4C6,open,,
 main,02E38A,fallthrough,02E38E,open,,
 main,02E394,beq,02E430,open,,
@@ -12778,122 +12778,122 @@ main,03007C,fallthrough,030080,open,,
 main,030094,jsr,02E7C2,open,,
 main,030098,jsr,02E712,open,,
 main,03009C,bra,02F7BE,open,,
-main,03028E,bne,030364,open,,
-main,03028E,fallthrough,030292,open,,
-main,030296,bne,030364,open,,
-main,030296,fallthrough,03029A,open,,
-main,0302A0,beq,030364,open,,
-main,0302A0,fallthrough,0302A4,open,,
-main,0302AE,beq,0302CA,open,,
-main,0302AE,fallthrough,0302B0,open,,
-main,0302B2,beq,0302C2,open,,
-main,0302B2,fallthrough,0302B4,open,,
-main,0302B6,beq,0302C2,open,,
-main,0302B6,fallthrough,0302B8,open,,
-main,0302BC,bmi,0302C2,open,,
-main,0302BC,fallthrough,0302BE,open,,
-main,0302C0,beq,030304,open,,
-main,0302C0,fallthrough,0302C2,open,,
-main,0302D6,beq,0302FC,open,,
-main,0302D6,fallthrough,0302D8,open,,
-main,0302DA,beq,0302FC,open,,
-main,0302DA,fallthrough,0302DC,open,,
-main,0302E0,bne,0302FC,open,,
-main,0302E0,fallthrough,0302E2,open,,
-main,0302FA,bra,030304,open,,
-main,030300,counter expired,030304,open,,
-main,030300,dbra,0302D4,open,,
-main,03030E,beq,03032A,open,,
-main,03030E,fallthrough,030310,open,,
-main,030312,beq,030322,open,,
-main,030312,fallthrough,030314,open,,
-main,030316,beq,030322,open,,
-main,030316,fallthrough,030318,open,,
-main,03031C,bmi,030322,open,,
-main,03031C,fallthrough,03031E,open,,
-main,030320,beq,030364,open,,
-main,030320,fallthrough,030322,open,,
-main,030336,beq,03035C,open,,
-main,030336,fallthrough,030338,open,,
-main,03033A,beq,03035C,open,,
-main,03033A,fallthrough,03033C,open,,
-main,030340,bne,03035C,open,,
-main,030340,fallthrough,030342,open,,
-main,03035A,bra,030364,open,,
-main,030360,counter expired,030364,open,,
-main,030360,dbra,030334,open,,
-main,03036C,beq,03038E,open,,
-main,03036C,fallthrough,03036E,open,,
-main,03036E,bmi,03037E,open,,
-main,03036E,fallthrough,030370,open,,
-main,030378,bls,03038A,open,,
-main,030378,fallthrough,03037A,open,,
-main,03037C,bra,03038A,open,,
-main,030384,bcc,03038A,open,,
-main,030384,fallthrough,030386,open,,
-main,03038E,rts,,open,,
-main,030394,beq,0303F8,open,,
-main,030394,fallthrough,030396,open,,
-main,0303A0,bne,0303D6,open,,
-main,0303A0,fallthrough,0303A2,open,,
-main,0303A6,beq,0303AE,open,,
-main,0303A6,fallthrough,0303A8,open,,
-main,0303AC,bne,0303D6,open,,
-main,0303AC,fallthrough,0303AE,open,,
-main,0303B2,bne,0303D6,open,,
-main,0303B2,fallthrough,0303B4,open,,
-main,0303BA,bne,0303D6,open,,
-main,0303BA,fallthrough,0303BC,open,,
-main,0303C0,bne,0303D6,open,,
-main,0303C0,fallthrough,0303C2,open,,
-main,0303C6,bmi,0303FC,open,,
-main,0303C6,fallthrough,0303C8,open,,
-main,0303CE,beq,0303FC,open,,
-main,0303CE,fallthrough,0303D0,open,,
-main,0303D4,ble,0303FC,open,,
-main,0303D4,fallthrough,0303D6,open,,
-main,0303FA,rts,,open,,
-main,03040A,bmi,030410,open,,
-main,03040A,fallthrough,03040C,open,,
-main,03040E,bra,030412,open,,
-main,030418,jmp,indirect,open,,
-main,030420,table,030428,open,,
-main,030424,table,0304CE,open,,
-main,03042E,jsr,002038,open,,
-main,030462,jsr,007416,open,,
-main,03046C,bls,0304A6,open,,
-main,03046C,fallthrough,03046E,open,,
-main,030478,bhi,030484,open,,
-main,030478,fallthrough,03047A,open,,
-main,03048C,jsr,00BDFE,open,,
-main,030492,jsr,00BE58,open,,
-main,030498,jsr,00BC98,open,,
-main,03049E,jsr,02E332,open,,
-main,0304A2,bra,030390,open,,
-main,0304B4,jsr,00BDCE,open,,
-main,0304BA,jsr,00BE58,open,,
-main,0304C0,jsr,00BC98,open,,
-main,0304C6,jsr,02E332,open,,
-main,0304CA,bra,030390,open,,
-main,0304E2,jsr,007416,open,,
-main,0304EC,bls,03057C,open,,
-main,0304EC,fallthrough,0304F0,open,,
-main,0304F6,jsr,002038,open,,
-main,03053E,beq,03055E,open,,
-main,03053E,fallthrough,030540,open,,
-main,030544,jsr,00BDCE,open,,
-main,03054A,jsr,00BE58,open,,
-main,030550,jsr,00BC98,open,,
-main,030556,jsr,02E332,open,,
-main,03055A,bra,030390,open,,
-main,030562,jsr,00BDCE,open,,
-main,030568,jsr,00BE58,open,,
-main,03056E,jsr,00BBFA,open,,
-main,030574,jsr,02E332,open,,
-main,030578,bra,030390,open,,
-main,030586,jsr,009ED6,open,,
-main,03058C,jsr,02E332,open,,
-main,030594,bra,030390,open,,
+main,03028E,bne,030364,open,,andere actie via demonstratie-ingang 8956
+main,03028E,fallthrough,030292,gekoppeld,orders.advance,bewaking activeert flankkeuze
+main,030296,bne,030364,open,,onderbreking via demonstratie-ingang 8956
+main,030296,fallthrough,03029A,gekoppeld,orders.advance,vrij spel
+main,0302A0,beq,030364,gekoppeld,orders.guards,geen bal: alleen richting volgen
+main,0302A0,fallthrough,0302A4,gekoppeld,orders.guards,balbezit: linkerflank toetsen
+main,0302AE,beq,0302CA,gekoppeld,orders.guards,links vrij: zoeken
+main,0302AE,fallthrough,0302B0,gekoppeld,orders.guards,huidige linker bewaker toetsen
+main,0302B2,beq,0302C2,gekoppeld,orders.guards,weggestuurd: vervangen
+main,0302B2,fallthrough,0302B4,gekoppeld,orders.guards,nog op veld
+main,0302B6,beq,0302C2,gekoppeld,orders.guards,bewaker zelf leider: vervangen
+main,0302B6,fallthrough,0302B8,gekoppeld,orders.guards,andere speler
+main,0302BC,bmi,0302C2,gekoppeld,orders.guards,bestuurd: vervangen
+main,0302BC,fallthrough,0302BE,gekoppeld,orders.guards,CPU
+main,0302C0,beq,030304,gekoppeld,orders.guards,zelfde leider: links behouden
+main,0302C0,fallthrough,0302C2,gekoppeld,orders.guards,nieuwe leider: links vervangen
+main,0302D6,beq,0302FC,gekoppeld,orders.guards,leeg veldslot overslaan
+main,0302D6,fallthrough,0302D8,gekoppeld,orders.guards,bezet slot
+main,0302DA,beq,0302FC,gekoppeld,orders.guards,leider overslaan
+main,0302DA,fallthrough,0302DC,open,,ROM sluit bij eerste keuze niet alle bestuurde ploeggenoten uit
+main,0302E0,bne,0302FC,gekoppeld,orders.guards,al bewaker: overslaan
+main,0302E0,fallthrough,0302E2,gekoppeld,orders.guards,vrij voor linkerflank
+main,0302FA,bra,030304,gekoppeld,orders.guards,links toegewezen met flankhoek 28
+main,030300,counter expired,030304,gekoppeld,orders.guards,tien slots doorlopen
+main,030300,dbra,0302D4,gekoppeld,orders.guards,vorig slot onderzoeken
+main,03030E,beq,03032A,gekoppeld,orders.guards,rechts vrij: zoeken
+main,03030E,fallthrough,030310,gekoppeld,orders.guards,huidige rechter bewaker toetsen
+main,030312,beq,030322,gekoppeld,orders.guards,weggestuurd: vervangen
+main,030312,fallthrough,030314,gekoppeld,orders.guards,nog op veld
+main,030316,beq,030322,gekoppeld,orders.guards,bewaker zelf leider: vervangen
+main,030316,fallthrough,030318,gekoppeld,orders.guards,andere speler
+main,03031C,bmi,030322,gekoppeld,orders.guards,bestuurd: vervangen
+main,03031C,fallthrough,03031E,gekoppeld,orders.guards,CPU
+main,030320,beq,030364,gekoppeld,orders.guards,zelfde leider: rechts behouden
+main,030320,fallthrough,030322,gekoppeld,orders.guards,nieuwe leider: rechts vervangen
+main,030336,beq,03035C,gekoppeld,orders.guards,leeg veldslot overslaan
+main,030336,fallthrough,030338,gekoppeld,orders.guards,bezet slot
+main,03033A,beq,03035C,gekoppeld,orders.guards,leider overslaan
+main,03033A,fallthrough,03033C,open,,zelfde verschil bij meerdere bestuurders als 302DA
+main,030340,bne,03035C,gekoppeld,orders.guards,al bewaker: overslaan
+main,030340,fallthrough,030342,gekoppeld,orders.guards,vrij voor rechterflank
+main,03035A,bra,030364,gekoppeld,orders.guards,rechts toegewezen met flankhoek -28
+main,030360,counter expired,030364,gekoppeld,orders.guards,tien slots doorlopen
+main,030360,dbra,030334,gekoppeld,orders.guards,vorig slot onderzoeken
+main,03036C,beq,03038E,gekoppeld,orders.guards,doelrichting bereikt: niet draaien
+main,03036C,fallthrough,03036E,gekoppeld,orders.guards,draairichting uit getekende byte
+main,03036E,bmi,03037E,gekoppeld,orders.guards,negatieve draai
+main,03036E,fallthrough,030370,gekoppeld,orders.guards,positieve draai
+main,030378,bls,03038A,gekoppeld,orders.guards,stap tot zes behouden
+main,030378,fallthrough,03037A,gekoppeld,orders.guards,stap boven zes begrenzen
+main,03037C,bra,03038A,gekoppeld,orders.guards,plus zes
+main,030384,bcc,03038A,gekoppeld,orders.guards,stap vanaf min zes behouden
+main,030384,fallthrough,030386,gekoppeld,orders.guards,stap begrenzen op min zes
+main,03038E,rts,,gekoppeld,orders.guards,richting modulo 256
+main,030394,beq,0303F8,gekoppeld,off_ball_ai.advance,zonder bewakingsopdracht: gewone AI
+main,030394,fallthrough,030396,gekoppeld,off_ball_ai.advance,bewaker: binding toetsen
+main,0303A0,bne,0303D6,gekoppeld,off_ball_ai.advance,opdracht vervallen: flank vrijgeven
+main,0303A0,fallthrough,0303A2,gekoppeld,off_ball_ai.advance,bewaking actief
+main,0303A6,beq,0303AE,gekoppeld,off_ball_ai.advance,toegewezen links
+main,0303A6,fallthrough,0303A8,gekoppeld,off_ball_ai.advance,rechterflank toetsen
+main,0303AC,bne,0303D6,gekoppeld,off_ball_ai.advance,geen van beide: opheffen
+main,0303AC,fallthrough,0303AE,gekoppeld,off_ball_ai.advance,toegewezen rechts
+main,0303B2,bne,0303D6,gekoppeld,off_ball_ai.advance,onderbreking: orders.advance maakt flanken vrij
+main,0303B2,fallthrough,0303B4,gekoppeld,off_ball_ai.advance,vrij spel
+main,0303BA,bne,0303D6,gekoppeld,off_ball_ai.advance,zelf bal: opheffen
+main,0303BA,fallthrough,0303BC,gekoppeld,off_ball_ai.advance,zonder bal
+main,0303C0,bne,0303D6,gekoppeld,off_ball_ai.advance,tegenpartij aan bal: opheffen
+main,0303C0,fallthrough,0303C2,gekoppeld,off_ball_ai.advance,eigen ploeg
+main,0303C6,bmi,0303FC,gekoppeld,off_ball_ai.advance,bal vast: escorteren
+main,0303C6,fallthrough,0303C8,gekoppeld,off_ball_ai.advance,losse bal
+main,0303CE,beq,0303FC,gekoppeld,off_ball_ai.advance,geen pass: escorteren
+main,0303CE,fallthrough,0303D0,gekoppeld,off_ball_ai.advance,pass onderweg
+main,0303D4,ble,0303FC,gekoppeld,off_ball_ai.advance,pass geland: escorteren
+main,0303D4,fallthrough,0303D6,gekoppeld,off_ball_ai.advance,pass nog onderweg: opheffen
+main,0303FA,rts,,gekoppeld,off_ball_ai.advance,door naar normale veldtaak
+main,03040A,bmi,030410,gekoppeld,off_ball_ai.escort,rechterflank min 28
+main,03040A,fallthrough,03040C,gekoppeld,off_ball_ai.escort,linkerflank
+main,03040E,bra,030412,gekoppeld,off_ball_ai.escort,plus 28
+main,030418,jmp,indirect,gekoppeld,off_ball_ai.escort,in_position kiest naderen of volgen
+main,030420,table,030428,gekoppeld,off_ball_ai.escort,nog niet op positie: flank opzoeken
+main,030424,table,0304CE,gekoppeld,off_ball_ai.escort,op positie: tegenstander toetsen
+main,03042E,jsr,002038,gekoppeld,off_ball_ai.escort,flankvector op 384 van leider
+main,030462,jsr,007416,gekoppeld,off_ball_ai.escort,koers en afstand tot flank
+main,03046C,bls,0304A6,gekoppeld,off_ball_ai.escort,hoogstens 64: op positie zetten
+main,03046C,fallthrough,03046E,gekoppeld,off_ball_ai.escort,naar flank lopen
+main,030478,bhi,030484,gekoppeld,off_ball_ai.escort,boven 2048: snelheid 56
+main,030478,fallthrough,03047A,gekoppeld,off_ball_ai.escort,snelheid verminderen naarmate flank dichterbij komt
+main,03048C,jsr,00BDFE,gekoppeld,off_ball_ai.escort,stap met aangepaste boost
+main,030492,jsr,00BE58,gekoppeld,off_ball_ai.escort,tegenstander scannen vanuit stap
+main,030498,jsr,00BC98,gekoppeld,off_ball_ai.escort,looppositie publiceren
+main,03049E,jsr,02E332,open,,gemeenschappelijk beurtvervolg 2E332 na naderen
+main,0304A2,bra,030390,gekoppeld,off_ball_ai.escort,volgende bewakingsbeurt
+main,0304B4,jsr,00BDCE,gekoppeld,off_ball_ai.escort,doelhoek van leider overnemen en draaien
+main,0304BA,jsr,00BE58,gekoppeld,off_ball_ai.escort,scannen vanaf flank
+main,0304C0,jsr,00BC98,gekoppeld,off_ball_ai.escort,looppositie op flank
+main,0304C6,jsr,02E332,open,,gemeenschappelijk beurtvervolg 2E332 na aankomst
+main,0304CA,bra,030390,gekoppeld,off_ball_ai.escort,volgende bewakingsbeurt
+main,0304E2,jsr,007416,gekoppeld,off_ball_ai.escort,koers en afstand tot gemarkeerde speler
+main,0304EC,bls,03057C,gekoppeld,off_ball_ai.escort,hoogstens 768: duel aangaan
+main,0304EC,fallthrough,0304F0,gekoppeld,off_ball_ai.escort,leider blijven volgen
+main,0304F6,jsr,002038,gekoppeld,off_ball_ai.escort,actuele flankvector op 384 van leider
+main,03053E,beq,03055E,gekoppeld,off_ball_ai.escort,neutrale leider: staan
+main,03053E,fallthrough,030540,gekoppeld,off_ball_ai.escort,bewegende leider: lopen
+main,030544,jsr,00BDCE,gekoppeld,off_ball_ai.escort,draaien naar doelhoek leider
+main,03054A,jsr,00BE58,gekoppeld,off_ball_ai.escort,scan bewegend
+main,030550,jsr,00BC98,gekoppeld,off_ball_ai.escort,looppositie van bewaker
+main,030556,jsr,02E332,open,,gemeenschappelijk beurtvervolg 2E332 na volgen
+main,03055A,bra,030390,gekoppeld,off_ball_ai.escort,volgende bewakingsbeurt
+main,030562,jsr,00BDCE,gekoppeld,off_ball_ai.escort,doelhoek leider bij stilstand
+main,030568,jsr,00BE58,gekoppeld,off_ball_ai.escort,scan stilstaand
+main,03056E,jsr,00BBFA,gekoppeld,off_ball_ai.escort,stilstaande pose
+main,030574,jsr,02E332,open,,gemeenschappelijk beurtvervolg 2E332 na stilstaan
+main,030578,bra,030390,gekoppeld,off_ball_ai.escort,volgende bewakingsbeurt
+main,030586,jsr,009ED6,gekoppeld,off_ball_ai.escort,CPU-stap en scan gevolgd door duel met bewegende passknop
+main,03058C,jsr,02E332,open,,gemeenschappelijk beurtvervolg 2E332 na duel
+main,030594,bra,030390,gekoppeld,off_ball_ai.escort,opnieuw flank opzoeken na duel
 main,030598,jsr,02E7D2,open,,
 main,03059C,jsr,02F07E,open,,
 main,0305A0,jsr,02E672,open,,

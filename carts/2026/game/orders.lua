@@ -111,7 +111,7 @@ local activate<const> = function(match,player,tick,stick)
 		if stick~=15 and player.stamina>0 then
 			player:spend_stamina(2)
 			if player.boost==0 then player:emit(player.side==0 and 'dash_home' or 'dash_away') end
-			if player.boost<15 then player.boost=player.boost+7
+			if (player.boost&65535)<15 then player.boost=player.boost+7
 			else match.field_effects:spray(player.x,player.y,player.facing) end
 		end
 		return
@@ -131,7 +131,7 @@ local activate<const> = function(match,player,tick,stick)
 		if choice==menu.dash then
 			if stick~=15 then match.field_effects:spray(player.x,player.y,player.facing) end
 			if stick~=15 and pad.special_pressed then
-				if player.boost<17 then player.boost=player.boost+7 end
+				if (player.boost&65535)<17 then player.boost=player.boost+7 end
 			else player.boost=math.max(10,player.boost-1) end
 		elseif choice==menu.slide and pad.special_pressed and not player.has_ball then
 			player.state_machines:dispatch('slide',true)
