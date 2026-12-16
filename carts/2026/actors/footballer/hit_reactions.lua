@@ -18,7 +18,7 @@ local interrupt<const> = function(self,challenger)
 	if self.footwork.active_frame_work or self.attack.active_frame_work or self.positioning.active_frame_work then self.state_machines:dispatch('interrupted') end
 	self.duel:transition_to('/victim')
 	self.action=0
-	self.kick_graphic=0;self.pose_stride=8;self.draw_z=0
+	self.kick_graphic=0;self.pose_stride=8;self.draw_z,self.shadowless=0,false
 end
 
 local hit<const> = function(self,challenger,effect)
@@ -118,6 +118,9 @@ local react<const> = function(self)
 		self.x=s16(self.x+direction*96)
 		return '/victim/stagger'
 	end
+	-- C472: the first push changes the field position before CA18
+	-- starts projecting the flight. The second push is on landing.
+	self.x=s16(self.x+direction*128)
 	self.release_y=self.y
 	return direction>0 and '/victim/thrown_east' or '/victim/thrown_west'
 end
@@ -146,9 +149,10 @@ end
 
 -- Only the projection moves before landing. The last horizontal increment
 -- belongs to the landing turn, which has no flight sample of its own.
-local thrown<const> = function(self,pose,tick)
-	self.air_x=self.x+self.hit_direction*(128+8*(tick+1))
-	self.kick_graphic=pose
+local thrown<const> = function(self,frame,tick)
+	self.air_x=s16(self.x+self.hit_direction*8*(tick+1))
+	self.shadowless=not frame.shadow
+	self.kick_graphic=frame.pose
 end
 
 local knocked_back<const> = function(self,pose,tick)
@@ -161,7 +165,8 @@ local land<const> = function(self)
 	local match<const> = self.scene.members.match
 	if self.hit_flags==contact.thrown then
 		sound.play(cues.body_lands) -- CA78 precedes the separate C51A cue
-		self.x=self.air_x+self.hit_direction*(8+128)
+		self.x=s16(self.air_x+self.hit_direction*(8+128))
+		self.shadowless=false
 		self.y,self.facing=self.release_y,self.facing~128
 	else
 		self.x=s16(self.air_x+self.hit_direction*32)

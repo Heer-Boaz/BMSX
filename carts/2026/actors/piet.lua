@@ -27,7 +27,7 @@ function piet:perform()
 	if player.held_by and self.tuck==0 then return end
 	player.layer2, player.layer3 = 0, 0
 	if self.toss ~= 0 then
-		player.graphic = self.throw.airborne[self.toss].value
+		player.graphic = self.throw.airborne[self.toss].value.pose
 	elseif self.braced then
 		player.graphic = kit.knockdown + self.octant
 	else

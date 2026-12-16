@@ -40,13 +40,16 @@ local compare_throw<const> = function(west)
 		thrower:resume_action()
 	end
 	assert(not thrower.gripped and not opponent.held_by and opponent.x==thrower.x)
-	for tick=0,25 do
-		assert(thrower.kick_graphic==(west and 0x309 or 0x304)+(tick>=20 and 1 or 0))
+	for tick=0,26 do
 		opponent:resume_action()
-		assert(opponent.x==thrower.x and opponent.air_x==thrower.x+direction*(128+8*(tick+1)))
+		assert(opponent.x==direction*128 and opponent.air_x==direction*(128+8*(tick+1)))
 		assert(opponent.kick_graphic==(west and 0x314 or 0x30e)+math.min(2,tick//12))
+		if tick==26 then break end
+		assert(thrower.kick_graphic==(west and 0x309 or 0x304)+(tick>=20 and 1 or 0))
 		thrower:resume_action()
 	end
+	opponent:resume_action()
+	assert(opponent.x==direction*480 and opponent.draw_z==0,'the second push lands the player beyond the arc')
 	assert(not thrower.duel.active_frame_work and thrower.kick_graphic==0)
 end
 

@@ -10,7 +10,7 @@ local east<const> = {
 			{hold=5, value={holder=0x303, opponent=0x30d}},
 		},
 		follow_through = {{hold=20, value={holder=0x304}}, {hold=6, value={holder=0x305}}},
-		airborne = {{hold=12,value=0x30e}, {hold=12,value=0x30f}, {value=0x310}},
+		airborne = {{hold=12,value={pose=0x30e,shadow=true}}, {hold=12,value={pose=0x30f,shadow=true}}, {value={pose=0x310}}},
 	},
 	-- B61E..B660: only the last reaching pose can acquire an opponent.
 	lunge = {
@@ -28,7 +28,7 @@ local west<const> = {
 			{hold=5, value={holder=0x308, opponent=0x313}},
 		},
 		follow_through = {{hold=20, value={holder=0x309}}, {hold=6, value={holder=0x30a}}},
-		airborne = {{hold=12,value=0x314}, {hold=12,value=0x315}, {value=0x316}},
+		airborne = {{hold=12,value={pose=0x314,shadow=true}}, {hold=12,value={pose=0x315,shadow=true}}, {value={pose=0x316}}},
 	},
 	lunge = {
 		reach = {{hold=5, value={holder=0x31b}}, {hold=5, value={holder=0x31c}}, {hold=5, value={holder=0x31d, can_grab=true}}},
