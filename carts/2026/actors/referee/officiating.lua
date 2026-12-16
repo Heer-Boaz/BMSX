@@ -65,7 +65,12 @@ end
 local register<const> = function()
 	library.register('officiating',{
 		initial='lineup',
-		on={line_up='/lineup',pursue_invader='/pursuit',invader_surprise='/startled',ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
+		-- 17F90 wakes the official even if an invasion took him away from the card.
+		on={
+			line_up='/lineup',pursue_invader='/pursuit',invader_surprise='/startled',
+			ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',
+			foul_seen='/await_decision',free_kick_ready='/called_to_kick',restart_ready='/return_to_play',
+		},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
 		states={
 			called_to_centre={update=function() return '/run_to_centre' end},
@@ -228,7 +233,6 @@ local register<const> = function()
 			},
 			await_restart={
 				entering_state=function(self) self.appearance='standing' end,
-				on={restart_ready='/return_to_play', free_kick_ready='/called_to_kick'},
 			},
 			called_to_kick={update=function() return '/run_to_free_kick' end},
 			run_to_free_kick=movement.run_to_free_kick,

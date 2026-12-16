@@ -17,13 +17,16 @@ local retake<const> = function(corner)
 	else
 		local offender<const>,victim<const> = m.players[3],m.players[15]
 		offender.x,offender.y,victim.x,victim.y=0x800,0xe00,0x800,0xe00
-		m:award_foul(offender,victim,0)
+		offender.screen_x,offender.screen_y=0,96
+		m.referee.busy=false
+		m.referee.x,m.referee.y,m.referee.facing=0x600<<16,0xe00<<16,0
+		m.referee:judge_contact(offender,victim)
 	end
 	local award<const> = m.set_piece
 	local x<const>,y<const>,side<const> = award.x,award.y,award.side
 	local kicks<const> = ball.kicks
 	local announced=false
-	m.field_clock=corner and 0x941 or 0x944
+	m.field_clock=corner and 0x941 or 0x94f
 	for i=1,1800 do
 		match.advance(m,0)
 		if m:has_tag('lost_boot') then

@@ -1,6 +1,5 @@
 local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
-local stands<const> = require('game/stands')
 local actor<const> = require('game/set_piece_actor')
 local rules<const> = require('rules/restarts')
 local restart_kind<const> = require('rules/restart_kind')
@@ -28,7 +27,6 @@ local resolve_exit<const> = function(match)
 		restart.y = y > pitch.restart_split and pitch.far_restart or pitch.near_restart
 		match.stop_x,match.stop_y=restart.x,restart.y
 	end
-	stands.interruption()
 	match:stop_for_restart('/ball_out',restart)
 	match.state_machines:dispatch('boundary_awarded')
 end

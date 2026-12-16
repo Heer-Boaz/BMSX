@@ -59,11 +59,6 @@ local regroup_defence<const> = function(match)
 	end
 end
 
-local release_cautioned_player<const> = function(match)
-	match.set_piece.release_actor=true
-	aem.stop('music')
-end
-
 local issue_card<const> = function(match)
 	local restart<const>, tracking<const> = match.set_piece, match.tracking
 	local offender<const> = restart.offender
@@ -86,11 +81,17 @@ local release_offender<const> = function(match)
 	restart.release_actor = true
 end
 
-local remove_player<const> = function(match)
-	local offender<const> = match.set_piece.offender
-	offender.restart_director:transition_to('/available')
-	roster.remove(match, offender)
+-- 1AFFC and 1B18E join at 1B190 before the invasion check.
+local finish_card<const> = function(match)
+	local restart<const> = match.set_piece
+	if restart.red then
+		restart.offender.restart_director:transition_to('/available')
+		roster.remove(match, restart.offender)
+	else
+		restart.release_actor=true
+	end
 	aem.stop('music')
+	return invader.due(match) and '/invasion' or '/card_pause'
 end
 
 -- The sign can finish while the group is still gathering or the player
@@ -115,6 +116,7 @@ local boundary_call<const> = {
 }
 
 local resume_boundary<const> = function(match)
+	stands.interruption()
 	local reason<const> = match.set_piece.kind
 	if reason~=kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
 	return boundary_call[reason]
@@ -155,10 +157,8 @@ local register<const> = function()
 					on_finished = function(match)
 						match.tracking.lock,match.tracking.locked=nil,false
 						if match.set_piece.kind==kind.corner then
-							stands.interruption()
 							match.flow:transition_to('/ball_out')
-							match.referee.state_machines:dispatch('ball_out')
-							return '/boundary/corner'
+							return resume_boundary(match)
 						end
 						match.flow:transition_to('/foul')
 						return '/resume'
@@ -205,9 +205,11 @@ local register<const> = function()
 			},
 			treatment = treatment,
 			caution_wait = {
-				listen = { release_cautioned_player = release_cautioned_player },
-				timelines = { restart_sign = { def = signs.caution_wait, on_finished = '/resume' } },
-				update = advance_sign,
+				timelines = { card_delay = {
+					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(60) },
+					on_finished = finish_card,
+				} },
+				update = advance_delay,
 			},
 			red = {
 				initial = 'announcement',
@@ -267,10 +269,7 @@ local register<const> = function()
 							play_options = function(match)
 								return exit_holds[match.set_piece.exit_wait]
 							end,
-							on_finished = function(match)
-								remove_player(match)
-								return invader.due(match) and '/invasion' or '/dismissal'
-							end,
+							on_finished = finish_card,
 						} },
 						update = advance_delay,
 					},
@@ -279,12 +278,11 @@ local register<const> = function()
 			invasion = invader.sequence,
 			restart_after_invasion = {
 				entering_state = function(match)
-					if match.set_piece.red then return '/dismissal' end
-					stands.interruption()
+					if match.set_piece.kind==kind.foul then return '/card_pause' end
 					return resume_boundary(match)
 				end,
 			},
-			dismissal = {
+			card_pause = {
 				timelines = { card_delay = {
 					def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(30) },
 					on_finished = '/resume',

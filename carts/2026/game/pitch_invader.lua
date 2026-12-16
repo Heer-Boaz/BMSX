@@ -1,3 +1,4 @@
+local kind<const> = require('rules/restart_kind')
 local views<const> = require('content/field_views')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
@@ -80,6 +81,10 @@ local clear<const> = function(match)
 	stands.start(stands.ambience)
 end
 
+-- 1AD5A: task 32 gets its first turn immediately after a card
+-- (controller 40CB6A), but next tick on a boundary call (40E76A).
+local card_lead<const>,boundary_lead<const> = {frame_count=40},{frame_count=41}
+
 local sequence<const> = {
 	tags={'pitch_invasion','defer_whistle'},
 	initial='wait',
@@ -96,9 +101,15 @@ local sequence<const> = {
 			initial='sign',
 			states={
 				-- 1ACAA waits for the sign before 1AD50's 40 turns.
-				sign={timelines={card_delay={def=signs.invasion,on_finished='../lead'}}},
+				sign={
+					timelines={card_delay={def=signs.invasion,on_finished='../lead'}},
+					exiting_state=function(match) match.score.caption=0 end,
+				},
 				lead={timelines={card_delay={
 					def={phase='physical',clock_source=clock.manual,frames=timeline.range(41)},
+					play_options=function(match)
+						return match.set_piece.kind==kind.foul and card_lead or boundary_lead
+					end,
 					on_finished='../arrival',
 				}}},
 				arrival={

@@ -199,7 +199,35 @@ local free_kick_menu<const> = function(close)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+-- World, USA–France: same flank foul, third offence for red. Use the
+-- recorded draw on task 32's first turn, not a prerecorded pursuit.
+local card_invasion<const> = function(red)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.rng=0x908e
+	if red then m.teams[1].fouls=2 end
+	m.cup.invader_rate,m.cup.invader_points=1,120
+	local arrival<const> = red and 0xedb or 0xc95
+	local reaction<const> = red and 0x1047 or 0xe27
+	local surprise
+	m:on({event='invader_surprise',handler=function() surprise=m.tick+0x94e end})
+	for tick=0x94e,(red and 0x141f or 0x120c) do
+		if tick==arrival then m.rng=red and 0x9c42 or 0x8628 end
+		m:advance(flank_keys(tick))
+		if tick==reaction then
+			assert(surprise==tick and m.score.caption==0,'unobstructed reaction after the card')
+			assert(m.referee.x//65536==(red and 250 or -95) and m.referee.y//65536==(red and 1520 or 1295))
+			assert(m.set_piece.side==0 and m.teams[1].outfield_count==(red and 9 or 10))
+		elseif tick==(red and 0x141e or 0x120b) then
+			assert(m.ball.speed==0 and not m:has_tag('live_play'),'premature free kick')
+		end
+	end
+	assert(m:has_tag('live_play') and m.ball.speed==44,'USA free kick after the invasion')
+	m.scene:dispose()
+end
+
+return {kind='unit',phase_cycles={yellow_invasion=600000000,red_invasion=600000000,red_regroup=300000000,late_wall=240000000,left_wall=240000000,right_wall=240000000,early_choice=240000000,late_choice=240000000,flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000,save_and_throw=190000000,miss_after_expiry=190000000},tests={
+	yellow_invasion=function() card_invasion(false) end,
+	red_invasion=function() card_invasion(true) end,
 	late_wall=function() wall_at_end_line(0,1,true) end,
 	left_wall=function() wall_at_end_line(0,3) end,
 	right_wall=function() wall_at_end_line(1,2) end,

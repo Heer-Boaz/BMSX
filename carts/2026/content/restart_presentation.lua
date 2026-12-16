@@ -62,10 +62,6 @@ return {
 			else sign(match,11,frame-yellow_at) end
 		end,
 	},
-	caution_wait={
-		phase='physical',clock_source=clock.manual,frames=timeline.range(90),
-		tracks={{kind='event',keys={{frame=60,event='release_cautioned_player',direction='forward'}}}},
-	},
 	red_card={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(red_at+122),
 		tracks={{kind='event',keys={
