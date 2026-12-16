@@ -221,8 +221,10 @@ local register<const> = function()
 					arrival = {
 						update = function(match)
 							local group<const> = match.set_piece
+							if group.protesters == group.group_size then return end
+							match.referee.state_machines:dispatch('protest_started')
 							if group.protesters == 0 then return after_card(match) end
-							if group.protesters < group.group_size then return '/red/gathering' end
+							return '/red/gathering'
 						end,
 					},
 					gathering = {

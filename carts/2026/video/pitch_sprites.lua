@@ -167,10 +167,9 @@ local compose<const> = function(game,batch,emit)
 				emit(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
 				emit(batch,official.pose+15+lod,0,x,y,unit,unit)
 			elseif official.appearance=='sidestep' then emit(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
-			elseif official.appearance=='card' then
+			elseif official.appearance=='card' or official.appearance=='protest' then
 				local n<const> = official.facing==192 and 4 or 0
 				local ink<const> = (game.set_piece.red and 0x165 or 0x164)-0x18
-				emit(batch,ref_kit.card_body+n+lod,ink,x,y,unit,unit)
 				emit(batch,official.pose+n+lod,ink,x,y,unit,unit)
 			elseif official.appearance=='point' then
 				local n<const> = official.facing==192 and 3 or 0

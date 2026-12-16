@@ -29,6 +29,11 @@ local show<const> = function(t,red)
 	assert(s.info.name and s.info.shirt==11-a.role and s.info.fouls==1)
 	t:capture(red and 'red' or 'yellow')
 	if red then
+		t:wait_until('referee answers the protest',function() return s.caption==0 and r.appearance=='protest' end,400)
+		t:capture('protest')
+		local pose<const> = r.pose
+		t:wait_until('next referee gesture',function() return r.appearance=='protest' and r.pose~=pose end,24)
+		t:capture('response')
 		t:wait_until('departure',function() return s.caption==13 and s.slide==0 end,500)
 		assert(s.info.name and aem.current('sfx',assets.audio_cue_4d))
 		t:capture('exit')

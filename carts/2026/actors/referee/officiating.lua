@@ -70,6 +70,7 @@ local register<const> = function()
 		on={
 			line_up='/lineup',pursue_invader='/pursuit',invader_surprise='/startled',
 			ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',
+			protest_started='/called_to_protest',
 			foul_seen='/await_decision',free_kick_ready='/called_to_kick',restart_ready='/return_to_play',
 		},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
@@ -235,6 +236,12 @@ local register<const> = function()
 			},
 			await_restart={
 				entering_state=function(self) self.appearance='standing' end,
+			},
+			called_to_protest={update=function() return '/answer_protest' end},
+			answer_protest={
+				entering_state=function(self) self.appearance='protest' end,
+				timelines={balance={def=poses.protest}},
+				update=hold_pose('balance'),
 			},
 			called_to_kick={update=function() return '/run_to_free_kick' end},
 			run_to_free_kick=movement.run_to_free_kick,

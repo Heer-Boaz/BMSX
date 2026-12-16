@@ -78,7 +78,7 @@ def pack_players(program, regions, out):
     # C2A0: the 24 poses between 355 and 36C receive moving balls at three heights.
     ids = {g + offset for g in range(0xA1, 0x69B) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
-    ref = [*range(0x11F9, 0x1290), *range(0x1298, 0x12B4)]
+    ref = range(0x11F9, 0x12B4)
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.
@@ -128,6 +128,12 @@ def pack_players(program, regions, out):
                 del poses[back], poses[back+8]
                 combined = back+16 if base == 0xa1 else back+8
                 poses[combined] = (back+16, back+8, back)
+    # 214DA / 2152A: card and protest each have a fixed body per direction.
+    for lod in (0, 0xBB):
+        for body in range(0x1288+lod, 0x1298+lod, 4):
+            del poses[body]
+            for pose in range(body+1, body+4):
+                poses[pose] = (body, pose)
     poses[0xa7] = (0xa7,)  # head over the sack
     # BB68: the tired player keeps the standing legs for all five gestures.
     for lod in (0, 0x6E6):

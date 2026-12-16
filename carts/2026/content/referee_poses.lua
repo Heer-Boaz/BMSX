@@ -9,6 +9,13 @@ local motion<const> = function(duration, poses, events)
 	return {phase='physical',clock_source=clock.manual,frames=timeline.range(duration),tracks=tracks}
 end
 
+-- 21518: the referee keeps answering the players until reassigned.
+local protest<const> = motion(44,{
+	{frame=0,value=0x1292},{frame=6,value=0x1291},
+	{frame=22,value=0x1292},{frame=28,value=0x1293},
+})
+protest.playback_mode='loop'
+
 -- 212FC/21326: the opening revolution precedes all six table entries.
 -- On the final octant 21344 already spends the first tick of the exit turn.
 local turns<const> = {}
@@ -84,5 +91,5 @@ return {
 		{frame=0,value=0x12af},{frame=16,value=0x12b0},
 	}),
 	standing=0x1201, whistle_body=0x1209, run=0x1211,
-	card_body=0x1288, gesture_body=0x12ae, pointing_body=0x12a8,
+	protest=protest, gesture_body=0x12ae, pointing_body=0x12a8,
 }
