@@ -16,7 +16,9 @@ return {kind='integration',tests={
 		t:wait_ticks(50)
 		local band<const> = aem.current('music', assets.audio_selection)
 		t:press('Digit6',3)
-		assert(tournament.current.credits==3 and (apu[13]&band.mask)~=0 and (apu[13]&~band.mask)~=0)
+		t:wait_until('second chime over music',function()
+			return tournament.current.credits==3 and (apu[13]&band.mask)~=0 and (apu[13]&~band.mask)~=0
+		end,40)
 		t:press('Digit2',4)
 		t:wait_until('player two selecting with music',function()
 			return tournament.ports and tournament.ports[1].paid and (apu[13]&band.mask)~=0

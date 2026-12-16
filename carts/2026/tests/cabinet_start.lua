@@ -10,13 +10,11 @@ end
 -- The one-credit USA/France reference input (World 1f868 exit RNG 908e).
 -- Press both confirmations on the same arcade countdowns, not host deadlines.
 local start<const> = function(t,step_idle,start_clock)
-	-- Close the coin switch before the first sample, like the cup tape.
-	-- The time of the first *presentation* depends on the opening uploads.
-	t:down('Digit5')
+	-- Wait for the coin to clear the contact before starting.
+	t:press('Digit5',2)
 	t:wait_until('credit accepted',function()
 		return tournament and tournament.credits==1 and not tournament.selection
 	end,100)
-	t:up('Digit5')
 	t:wait_until('start enabled',function() return tournament.current.tick>=3 end,40)
 	if start_clock then
 		t:at_boundary(world.request_mutation_boundary(),30)

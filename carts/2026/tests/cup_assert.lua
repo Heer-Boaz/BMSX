@@ -32,11 +32,12 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		step(session,64)
 		local second<const> = session.current
 		assert(second~=first and second.difficulty==32 and second.turf==1)
-		assert(second.tick==-69 and second.field_clock==0x278 and second.credits==1)
+		assert(second.tick==-69 and second.field_clock==0x278 and second.credits==0)
 		step(session,64)
-		assert(second.credits==1)
+		assert(second.credits==0)
 		step(session,0)
-		step(session,64)
+		assert(second.credits==1)
+		step(session,64);step(session,0)
 		assert(second.credits==2)
 	end,
 	short_cup_draws_once_then_awards_the_title=function()

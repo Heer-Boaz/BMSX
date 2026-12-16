@@ -44,9 +44,13 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(controller.captain == captain and not captain.control and captain.command == 63)
 		assert(receiver.command == 31)
 	end,
-	two_coin_closures_not_held_starts=function()
+	two_coin_releases_not_held_starts=function()
 		local c<const> = world.spawn('session')
-		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)
+		step(c,0x4040);step(c,0x4040)
+		assert(c.credits==0)
+		step(c,0x4000)
+		assert(c.credits==1)
+		step(c,0);step(c,0);step(c,0)
 		assert(c.credits==3)
 		step(c,0x8080)
 		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
@@ -64,7 +68,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local c<const> = world.spawn('session')
 		for i=1,4 do step(c,0x4000);step(c,0) end
 		assert(c.credits==8)
-		step(c,0x4000)
+		step(c,0x4000);step(c,0)
 		assert(c.credits==9)
 	end,
 	one_credit_simultaneous_start=function()
@@ -89,6 +93,27 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.credits==0 and m.score.minutes==1 and m.score.seconds==30)
 		match.advance(m,0)
 		assert(m.score.minutes==3 and m.score.seconds==0)
+	end,
+	start_on_first_coin_release=function()
+		local m<const> = start(1,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		match.advance(m,64)
+		match.advance(m,0x8000)
+		match.advance(m,0x8000)
+		assert(m.credits==1 and m.score.minutes==1,'held Start spent a new credit')
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0)
+		assert(m.credits==0 and m.score.minutes>=2)
+	end,
+	start_after_first_coin_release=function()
+		local m<const> = start(1,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		match.advance(m,64)
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0)
+		assert(m.credits==0 and m.score.minutes>=2)
 	end,
 	late_join_clock=function()
 		local m<const> = start(2,128)

@@ -4,17 +4,18 @@ local sound<const> = require('game/sound')
 -- Keep the physical switch latch across attract, the game and continue.
 local sample<const> = function(state,keys)
 	local changed<const> = keys~state.keys
-	local pressed<const> = keys&changed
+	-- 156A / 15E0: the active-low coin contact pays on reopening.
+	local released<const> = state.keys & changed
 	state.keys=keys
-	if pressed & 0x40 ~= 0 and state.credits < 9 then
+	if released & 0x40 ~= 0 and state.credits < 9 then
 		state.credits = state.credits + 1
 		sound.play(0x5f)
 	end
-	if pressed & 0x4000 ~= 0 and state.credits < 9 then
+	if released & 0x4000 ~= 0 and state.credits < 9 then
 		state.credits = math.min(9, state.credits + 2)
 		sound.play(0x5f)
 	end
-	return pressed,changed
+	return keys & changed,changed
 end
 -- 074E: the cabinet's $70 is A/B/C. The packed host input keeps
 -- coins at bits 6/14 and the two C buttons at 16/17.

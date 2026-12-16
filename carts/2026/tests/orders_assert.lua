@@ -132,6 +132,7 @@ return {kind='unit',tests={
 	join_during_choice=function()
 		local match<const> = board(0,false)
 		match:advance(0x4000)
+		match:advance(0)
 		match:advance(0x8000)
 		match:advance(0x1000)
 		match:advance(0)

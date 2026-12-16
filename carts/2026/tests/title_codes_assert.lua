@@ -33,6 +33,8 @@ return {kind='integration',tests={
 		assert(tournament:has_tag('title_visitor'))
 		t:capture('World visitor')
 		t:press('Digit5',4)
-		assert(tournament.credits==1 and not tournament:has_tag('title_visitor'))
+		t:wait_until('coin clears the visitor',function()
+			return tournament.credits==1 and not tournament:has_tag('title_visitor')
+		end,20)
 	end,
 }}

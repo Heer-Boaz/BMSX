@@ -310,6 +310,7 @@ end
 
 function fixture.advance(match,keys)
 	match.highlight=0
+	local had_credit<const> = match.credits > 0
 	local pressed<const>,changed<const> = switches.sample(match,keys)
 	if match:has_tag('replay') then
 		local pad<const> = match.score.scorer_pad
@@ -331,8 +332,8 @@ function fixture.advance(match,keys)
 			score.clock(timer)
 		end
 		local selecting<const> = orders.poll(match,keys,pressed,changed)
-		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
-		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed) end
+		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed,had_credit) end
+		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed,had_credit) end
 		-- 2DEEE holds the introduction only. During play the field keeps
 		-- running and the taker waits for both stations to finish.
 		if selecting and match:has_tag('await_kickoff') then

@@ -135,15 +135,16 @@ function station:bind()
 	self.director = self.state_machines:get_machine('join_station')
 end
 
-function station:advance(pressed)
+function station:advance(pressed, had_credit)
 	if self.director.active_frame_work then
 		self.pressed = pressed
 		self.remaining = self.remaining - 1
 		self.director:update()
-	elseif (pressed >> self.pad.shift) & start ~= 0 then
+	elseif had_credit and (pressed >> self.pad.shift) & start ~= 0 then
 		local match<const> = self.scene.members.match
 		-- D694 starts the vacant station at field turn zero. 1E38E waits
-		-- one turn for credit, then 1E46A samples the first Start edge.
+		-- one turn for credit, then 1E46A samples Start. The first
+		-- credit changes the prompt but cannot pay until the next turn.
 		if match.tick >= 2 and not match.shootout and match.credits > 0 then
 			self.state_machines:dispatch('join')
 		end
