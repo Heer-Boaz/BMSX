@@ -1119,8 +1119,9 @@ function tsEnumItems(file: string, symbol: string): string[] | null {
 	const openIndex = text.indexOf('{', enumIndex);
 	if (openIndex < 0) return null;
 	return readDelimitedBody(text, openIndex)
+		.replace(/\/\/.*$/gm, '')
 		.split(',')
-		.map((item) => stripLineComment(item).trim())
+		.map((item) => item.trim())
 		.filter((item) => item.length > 0)
 		.map((item) => item.split('=')[0].trim());
 }
@@ -1272,9 +1273,8 @@ function auditStrictBlua32IsaParity(manifest: Manifest): string[] {
 		}
 		for (const table of entry.string_tables) {
 			const tsItems = tsStringArrayLiteralItems(entry.ts_metadata, table);
-			// These two C++ tables stringify their instruction-list macros.
-			const cppItems = table === 'OPCODE_NAMES' ? cppOpcodeListItems(entry.cpp_opcode_list, 'OP')
-				: table === 'BC_NAMES' ? cppOpcodeListItems(entry.cpp_bytecode_list, 'BC')
+			// The C++ name table stringifies its instruction-list macro.
+			const cppItems = table === 'BC_NAMES' ? cppOpcodeListItems(entry.cpp_bytecode_list, 'BC')
 				: cppStringArrayLiteralItems(entry.cpp_metadata, table);
 			if (tsItems === null) {
 				errors.push(`${entry.ts_metadata}: string table ${table} missing (${entry.reason})`);

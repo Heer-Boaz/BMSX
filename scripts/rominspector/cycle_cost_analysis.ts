@@ -2,8 +2,9 @@
 
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { Bc, BC_COUNT, BC_CYCLES, BC_NAMES } from '../../machine/ts/spec/blua32/bytecode';
-import { bcCategory } from '../../toolchain/ts/lua/opcode_metadata';
+import { Bc, BC_COUNT, BC_CYCLES } from '../../machine/ts/spec/blua32/bytecode';
+import { BC_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
+import { bcCategory } from '../bc_category';
 import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 
 // Unassigned opcode bytes all use the same zero-cycle reserved dispatch.

@@ -1,5 +1,6 @@
-import { Bc, BC_COUNT, BC_CYCLES, BC_NAMES } from '../../machine/ts/spec/blua32/bytecode';
-import { bcCategory } from '../../toolchain/ts/lua/opcode_metadata';
+import { Bc, BC_COUNT, BC_CYCLES } from '../../machine/ts/spec/blua32/bytecode';
+import { BC_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
+import { bcCategory } from '../bc_category';
 import {
 	INSTRUCTION_BYTES,
 	instructionOp,

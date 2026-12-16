@@ -1,95 +1,18 @@
-import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
-// Names follow the enum order of opcode.ts (the compiler's operations).
-export const OPCODE_NAMES: ReadonlyArray<string> = [
-	'MOV',
-	'LOADK',
-	'LOADNIL',
-	'LOAD_MEM_D',
-	'TBC',
-	'KBOOL',
-	'SETLIST',
-	'ITERN',
-	'KSMI',
-	'STORE_MEM_D',
-	'ISNEXT',
-	'GETT',
-	'SETT',
-	'NEWT',
-	'ADD',
-	'SUB',
-	'MUL',
-	'DIV',
-	'MOD',
-	'FLOORDIV',
-	'POW',
-	'BAND',
-	'BOR',
-	'BXOR',
-	'SHL',
-	'SHR',
-	'CONCAT',
-	'CONCATN',
-	'UNM',
-	'NOT',
-	'LEN',
-	'BNOT',
-	'EQ',
-	'LT',
-	'LE',
-	'MFC0',
-	'MTC0',
-	'JMP',
-	'JMPIF',
-	'JMPIFNOT',
-	'CLOSURE',
-	'GETUP',
-	'SETUP',
-	'VARARG',
-	'CALL',
-	'RET',
-	'STORE_MEM_WORDS',
-	'RFE',
-	'LOADKR',
-	'FORPREP',
-	'FORLOOP',
-	'GETGL',
-	'SETGL',
-	'GETI',
-	'SETI',
-	'GETFIELD',
-	'SETFIELD',
-	'SELF',
-	'HALT',
-	'TDUP',
-	'ERRNNIL',
-	'ITERL',
-	'ABS', 'FLOOR', 'CEIL', 'ROUND', 'CALLT', 'UCLO',
+// Names follow the enum order of bytecode.ts (the executed words).
+export const BC_NAMES: ReadonlyArray<string> = [
+	'ISLT', 'ISGE', 'ISLE', 'ISGT', 'ISEQV', 'ISNEV', 'ISEQS', 'ISNES',
+	'ISEQN', 'ISNEN', 'ISEQP', 'ISNEP', 'ISTC', 'ISFC', 'IST', 'ISF',
+	'MOV', 'NOT', 'UNM', 'LEN', 'BNOT', 'ADDVN', 'SUBVN', 'MULVN',
+	'DIVVN', 'MODVN', 'IDIVVN', 'ADDNV', 'SUBNV', 'MULNV', 'DIVNV', 'MODNV',
+	'IDIVNV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV', 'POW',
+	'BAND', 'BOR', 'BXOR', 'SHL', 'SHR', 'CAT', 'KSTR', 'KSHORT',
+	'KNUM', 'KPRI', 'KNIL', 'UGET', 'USETV', 'USETS', 'USETN', 'USETP',
+	'UCLO', 'FNEW', 'TNEW', 'TDUP', 'TGETV', 'TGETS', 'TGETB', 'TSETV',
+	'TSETS', 'TSETB', 'TSETM', 'CALLM', 'CALL', 'CALLMT', 'CALLT', 'ITERN',
+	'VARG', 'ISNEXT', 'RETM', 'RET', 'RET0', 'RET1', 'FORI', 'FORL',
+	'ITERL', 'JMP', 'FUNCF', 'FUNCV', 'TBC', 'ERRNNIL', 'GETGL', 'SETGL',
+	'GETSGL', 'SETSGL', 'MOVFI', 'MOVIF', 'MOVIS', 'ABS', 'FLOOR', 'CEIL',
+	'ROUND', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32', 'LDF64', 'STW',
+	'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS', 'MFC0', 'MTC0',
+	'RFE', 'HALT',
 ];
-
-/** The reporting category of a bytecode, by its group in the Bc order. */
-export function bcCategory(bc: number): string {
-	if (bc <= Bc.ISF) return 'comparison';
-	if (bc === Bc.MOV) return 'load/move';
-	if (bc === Bc.NOT) return 'logical';
-	if (bc === Bc.LEN) return 'length';
-	if (bc === Bc.BNOT || (bc >= Bc.BAND && bc <= Bc.SHR)) return 'bitwise';
-	if (bc <= Bc.POW) return 'arithmetic';
-	if (bc === Bc.CAT) return 'string concat';
-	if (bc <= Bc.KNIL) return 'load/move';
-	if (bc <= Bc.USETP) return 'upvalue';
-	if (bc === Bc.UCLO) return 'branch/jump';
-	if (bc === Bc.FNEW) return 'closure creation';
-	if (bc <= Bc.TDUP) return 'table creation';
-	if (bc <= Bc.TSETM) return 'table get/set';
-	if (bc === Bc.VARG) return 'vararg';
-	if (bc === Bc.ISNEXT) return 'branch/jump';
-	if (bc <= Bc.RET1) return 'call/return';
-	if (bc <= Bc.JMP) return 'branch/jump';
-	if (bc <= Bc.FUNCV) return 'call/return';
-	if (bc <= Bc.ERRNNIL) return 'system control';
-	if (bc <= Bc.SETSGL) return 'global/sys access';
-	if (bc <= Bc.MOVIS) return 'load/move';
-	if (bc <= Bc.ROUND) return 'arithmetic';
-	if (bc <= Bc.STWORDS) return 'memory I/O';
-	return bc === Bc.HALT ? 'sleep/halt' : 'system control';
-}

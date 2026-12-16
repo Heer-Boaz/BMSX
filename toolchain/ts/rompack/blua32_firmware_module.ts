@@ -8,7 +8,8 @@ import {
 	MIN_INSTRUCTION_SD,
 } from '../../../machine/ts/spec/blua32/instruction_format';
 import { BLUA32_MAX_UPVALUES, BLUA32_UV_IMMUTABLE, BLUA32_UV_LOCAL } from '../../../machine/ts/spec/blua32/image_format';
-import { BC_ARITH_COUNT, BC_NAMES, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX } from '../../../machine/ts/spec/blua32/bytecode';
+import { BC_ARITH_COUNT, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX } from '../../../machine/ts/spec/blua32/bytecode';
+import { BC_NAMES } from '../lua/opcode_metadata';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value';
 
 // The BIOS compiler's view of the instruction set: every opcode of

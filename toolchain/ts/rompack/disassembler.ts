@@ -3,7 +3,8 @@ import {
 	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionSD,
 	readInstructionWord,
 } from '../../../machine/ts/spec/blua32/instruction_format';
-import { BC_MODE_A, BC_MODE_B, BC_MODE_CD, BC_NAMES, Bc, BcMode, bcHasB } from '../../../machine/ts/spec/blua32/bytecode';
+import { BC_MODE_A, BC_MODE_B, BC_MODE_CD, Bc, BcMode, bcHasB } from '../../../machine/ts/spec/blua32/bytecode';
+import { BC_NAMES } from '../lua/opcode_metadata';
 import { BLUA32_PROTO_SIZE } from '../../../machine/ts/spec/blua32/image_format';
 import { numberConstantText } from '../lua/number';
 import {

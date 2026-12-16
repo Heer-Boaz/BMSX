@@ -128,6 +128,11 @@
 	],
 	"cpp_patterns": [
 		{
+			"pattern": "machine/cpp/machine/memory/guest_space.*",
+			"category": "host",
+			"reason": "native_reservation_of_the_guest_range_that_ts_takes_from_a_wasm_memory"
+		},
+		{
 			"pattern": "machine/cpp/machine/devices/audio/diagnostic_timing.h",
 			"category": "host",
 			"reason": "native_only_instrumented_apu_wall_clock"
@@ -439,7 +444,6 @@
 			"ts": "machine/ts/spec/blua32/bytecode.ts",
 			"cpp": [
 				"machine/cpp/spec/blua32/bytecode.h",
-				"machine/cpp/spec/blua32/bytecode.cpp",
 				"machine/cpp/spec/blua32/bytecode_list.inl"
 			],
 			"reason": "blua32_executable_operand_layout_and_issue_tariff_contract"
@@ -777,9 +781,7 @@
 				"OPCODE_WRITES_REGISTER_A"
 			],
 			"string_tables": [
-				"OPCODE_NAMES",
-				"BC_NAMES",
-				"OPCODE_CATEGORY"
+				"BC_NAMES"
 			],
 			"reason": "blua32_wire_words_opcode_numbers_decode_tables_and_tooling_names_must_match_exactly"
 		}
@@ -1479,7 +1481,6 @@
 		{
 			"file": "machine/ts/machine/devices/cartridge/controller.ts",
 			"functions": [
-				"bindMappedPage",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -1505,7 +1506,6 @@
 		{
 			"file": "machine/cpp/machine/devices/cartridge/controller.cpp",
 			"functions": [
-				"bindMappedPage",
 				"routeCardEffects",
 				"publishDreqLines"
 			],
@@ -1514,7 +1514,6 @@
 		{
 			"file": "machine/ts/machine/devices/cartridge/card.ts",
 			"functions": [
-				"bindMappedPage",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -1529,7 +1528,6 @@
 		{
 			"file": "machine/cpp/machine/devices/cartridge/card.cpp",
 			"functions": [
-				"bindMappedPage",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -2173,10 +2171,6 @@
 				"machine/cpp/machine/devices/cartridge/card.cpp"
 			],
 			"methods": [
-				"installRom",
-				"attachMappedPageInvalidator",
-				"clearMappedPageWriteWatches",
-				"bindMappedPage",
 				"reset",
 				"captureState",
 				"restoreState",
@@ -2215,10 +2209,6 @@
 			],
 			"methods": [
 				"connect",
-				"installRom",
-				"attachMappedPageInvalidator",
-				"clearMappedPageWriteWatches",
-				"bindMappedPage",
 				"ramByteCount",
 				"reset",
 				"captureState",
