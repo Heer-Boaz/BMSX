@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2EC92–2ECAE, 2EDA0–2EDC0, 2EFF6–2F07C | AI controleert beide zijlijnen en eigen achterlijn bij elke dribbelstap, niet alleen bij de eerste. | MAME World VS–Frankrijk, idle, Franse aanvoerder. Gecontroleerde positie en looprichting bij eerste stap; bij korte dribbel ronde 2 en drukafstand 0230. Gewoon 2701→2702: (0063,1750)→(007C,1769), (0063,02B0)→(007C,0296). Kort 2700→2701: (0063,1750)→(007E,176B), (E7B0,0E00)→(E794,0DE4). Cart kiest de richting via verdedigers; 4/4 eindposities gelijk in positioning. |
 | 13558, 1133A–11346, 116B4, 11098 | Na de strafschop behouden beide keepers de fracties van hun veldpositie. De ontvangende keeper zet vóór de draai nog één stap naar de losse bal. | Zelfde World-proef als hieronder. 3781: D3=A9700E00, snelheid 24, stap +002FFFA0. Bij 123AC op 3782: Y=0E30. Met alleen D3-fractie op nul bij 116B4: Y=0E2F. Cart keeper_defence.penalty_return: beide gelijk. Andere keeper bij 13564: D3=5EDC0DCB → 5EDC0E80. |
 | 19186–19314, DC74, 123AC–12648 | Gemiste losse strafschop: veld en keeper hervatten tijdens de witte overgang. Na uitworp volgt de camera het spel. | MAME World VS–Frankrijk: op 3027 bij 17D50 alleen overtredingsplek naar (−1500h,E00h), A vanaf 3700. Mis 3568, veldherstel 3780 (+212), formatie 3781, keeper draait 3782, invoer 3812, 28CA vrij 3822. Cart discipline: +212, ploeg beweegt en camera volgt, één B-puls op +32 na veldherstel geeft uitworp, tijd verstreken: eindsignaal na +42. Geen volledige baanvergelijking. |
 | 11052–11094, 01FBC | Gewone Super: bij afweer geeft EXT.W vóór LSL.L twee verschillende bogen. | MAME World VS–Frankrijk, flank-shot: op 2668 bal op keeper (−6090,3371), Z=0120, snelheid 64, richting 128, vlaggen 1100. Vóór 11046 RNG=1CEF of 90F3. Hoogte, verticale snelheid en snelheid t/m de eerste stuit: 49/49 (top 694, stuit 2717) en 34/34 (top 430, stuit 2702) gelijk in de cart. special high_parry/low_parry. |
@@ -580,7 +581,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 2EA52–2EBBC | 2 | Aanwezig | Gewone pass en doelpoging. | attack_ai en attack. |
 | 2EC14 | 1 | Aanwezig | Eerste stuurpatroon bij druk. | positioning en geometry. |
 | 2ED32 | 1 | Aanwezig | Korte dribbel langs twee verdedigers. | attack_ai en positioning; tweede stuurreeks 2EDC4. |
-| 2EE44–2EFF6 | 7 | Aanwezig | Afdekken, richting, begrenzing en loopcorrecties. | positioning en off_ball_ai. |
+| 2EE44–2EFF6 | 7 | Aanwezig | Afdekken, richting, begrenzing en loopcorrecties. | positioning en off_ball_ai. Zie 2EFF6 per dribbelstap. |
 | 2F07E–2F2E6 | 10 | Aanwezig | Formatie, passdoel en willekeurige variatie. | formation en off_ball_ai, inclusief 2F35A bij keuze 2. |
 | 2F372–2F3CE | 3 | Aanwezig | Beginniveau, kwalificatie en herkansing. | rules/tournament: openingsniveau uit kastinstelling, 8 bij twee actieve ploegen. |
 | 2F7BE–2FA90 | 10 | Deels | Eerste landen-AI, met en zonder bal. | Zie P1 en de vergelijking van 315 instructies. |

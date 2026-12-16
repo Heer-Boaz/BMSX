@@ -126,7 +126,35 @@ local cut_back<const> = function(distance)
 	end
 end
 
+-- World, France: the first dribble step crosses a steering threshold.
+-- The next must run parallel to the line without a new passing decision.
+local carry_to_line<const> = function(round,x,y,facing,rng,finish_x,finish_y)
+	local match<const> = field(cup.new(19,0,0),6,round,3,0)
+	match.flow:transition_to('/open_play')
+	local carrier<const>,ball<const> = match.players[12],match.ball
+	carrier.x,carrier.y,carrier.facing,carrier.target=x,y,facing,facing
+	match.players[1].x,match.players[1].y=x+0x230,y
+	-- A second marker in the same lane forces a retreat.
+	if x<0 then match.players[2].x,match.players[2].y=x+0x240,y end
+	ball.x,ball.y,ball.z=x<<16,y<<16,0
+	possession.claim(match,carrier)
+	rank(match,match.ranks,x,y,true)
+	match.rng=rng
+	carrier:update(match,2701)
+	carrier:update(match,2702)
+	assert(carrier.x==finish_x and carrier.y==finish_y,'dribble from '..x..','..y..' ended at '..carrier.x..','..carrier.y)
+	match.scene:dispose()
+end
+
 return { kind = 'unit', tests = {
+	carry_touchlines = function()
+		carry_to_line(1,0x63,0x1750,24,0x100,0x7c,0x1769)
+		carry_to_line(1,0x63,0x2b0,216,0,0x7c,0x296)
+		carry_to_line(2,0x63,0x1750,24,0x100,0x7e,0x176b)
+	end,
+	carry_own_goal_line = function()
+		carry_to_line(2,-0x1850,0xe00,144,0,-0x186c,0xde4)
+	end,
 	near_cut_back = function() cut_back(768) end,
 	distant_cut_back = function() cut_back(1152) end,
 	score_pressure = function()
