@@ -75,22 +75,40 @@ Removed with this change because LuaJIT has no counterpart: the ARM
 `SPECIAL` row (fixed-call, GETUP/SETUP and register-chain variants) and
 the `REGISTER_BLOCK_WORDS` deadline rule.
 
+## Opcode set (compare `lj_bc.h` BCDEF)
+
+| BLua32 now | Becomes |
+|---|---|
+| `LOADK` | `KSTR`, `KNUM` |
+| `KSMI`, `KBOOL`, `LOADNIL` | `KSHORT`, `KPRI`, `KNIL` |
+| `GETUP`, `SETUP` | `UGET`, `USETV`, `USETS`, `USETN`, `USETP` |
+| `GETT`, `GETFIELD`, `GETI` | `TGETV`, `TGETS`, `TGETB` |
+| `SETT`, `SETFIELD`, `SETI` and their K forms | `TSETV`, `TSETS`, `TSETB` (value is a register) |
+| `SELF` | removed: `MOV` + `TGETS` |
+| `NEWT`, `TDUP`, `SETLIST` | `TNEW`, `TDUP` (kgc template), `TSETM` |
+| arithmetic VK, KV, VV for every operator | VN, NV, VV for add, sub, mul, div, mod, idiv; `POW` and bit operators VV only |
+| `CONCAT`, `CONCATN` | `CAT` |
+| EQ/LT/LE with VK, KV, VV, skip-next | `ISLT`, `ISGE`, `ISLE`, `ISGT`, `ISEQV/NEV`, `ISEQS/NES`, `ISEQN/NEN`, `ISEQP/NEP`, each fused with the following `JMP` |
+| `JMPIF`, `JMPIFNOT` | `IST`, `ISF`, `ISTC`, `ISFC` |
+| `FORPREP`, `FORLOOP` | `FORI`, `FORL` |
+| `CALL` with B = 0, `CALLT` | `CALL`, `CALLM`, `CALLT`, `CALLMT` |
+| `RET` | `RET`, `RETM`, `RET0`, `RET1` |
+| `VARARG` | `VARG` |
+| `CLOSURE` | `FNEW` (kgc prototype) |
+| `CLOSUREREG` | removed: the prototype primitive returns the root function, as `lua_load` does |
+| (none) | `FUNCF`, `FUNCV` |
+
+Unchanged, no LuaJIT counterpart: `MOVFI`, `MOVIF`, `TBC`, `ERRNNIL`
+(Lua 5.5), slot globals, `LD*`/`ST*`/`STWORDS`, `MFC0`, `MTC0`, `RFE`,
+`ABS`, `FLOOR`, `CEIL`, `ROUND`, `HALT`. Not taken: `LOOP` and the I/J
+forms (no trace compiler), `KCDATA`, `FUNCC` (builtins are not Lua
+frames). To check while implementing: `LOADKR`, `ISNEXT`/`ITERN`/`ITERL`
+against `ITERC`.
+
 ## Deviations from LuaJIT
 
 - Execution domain bits in the closure flags select globals and table
   templates per image. LuaJIT has one image.
-- Open-argument calls use `CALL` with B = 0, not `CALLM`. Open; outside
-  this change.
-
-## Must not exist afterwards (C++, ARM and TypeScript)
-
-`PreparedCode`, `ClosurePage`/`closurePages`, `bindClosure`,
-`retireClosure`, `ramCode`, `invalidateRamCode`, `framePcBias`,
-`closure_pc`, `load_funcpc`, latched closure prototypes, RAM code write
-watches, `compiler/arena.lua` with its 256 KiB reservation and weak owner
-table, the hidden constant-pool capture (`root_upvalues`,
-`owner_upvalue_index`), and the dispatch codes `Refresh`, `Observe`, `ObserveFault`,
-`ReservedInstruction` and `InvalidImageOperand`.
 
 ## Address-space gate
 
