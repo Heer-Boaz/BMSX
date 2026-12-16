@@ -1,7 +1,7 @@
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { HeapAllocator } from '../heap/heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameLinkRegister, FRAME_SLOT_CALLER_BASE, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameLinkRegister, frameLinkDelta, FRAME_SLOT_CONT, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../../common/endian';
 import { ValueSlots } from '../values/value_slots';
@@ -62,7 +62,7 @@ export class ThreadLayout {
  * (C++ FrameCursor). LuaJIT walks the same way (lj_frame.h frame_prevl, frame_prevd). A frame that
  * a CALL word entered finds its caller's base from the call register at PC-4. A detached frame
  * was placed above its caller's whole extent, which no link field spans, so it keeps the caller's
- * base in a control slot (FRAME_SLOT_CALLER_BASE).
+ * base in its link (frame_prevd).
  * A walk starts at the running frame (ThreadField.Base, StackTop) and ends at the thread's first
  * frame, whose detached link has caller base 0: one step further the cursor's base is 0, which no
  * frame has. No count is kept (LuaJIT's lj_debug_frame walks to the stack bottom the same way).
@@ -106,6 +106,8 @@ export class FrameCursor {
 	/** The frame's real slot: below a variadic window's supplied arguments. */
 	public get linkIndex(): number { return this.base - 1 - this.varargDistance; }
 	public get linkWord(): number { return this.tag(this.linkIndex); }
+	/** The header of the slot below the real slot: [cont|PC] of a detached frame. */
+	public get contWord(): number { return this.tag(this.linkIndex - FRAME_SLOT_CONT); }
 	/** The frame's function: the value in the slot below its window. */
 	public get functionWord(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
 	public get functionTag(): number { return frameFunctionTag(this.functionWord); }
@@ -115,7 +117,8 @@ export class FrameCursor {
 		const slot = this.linkIndex, link = this.tag(slot);
 		if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) {
 			this.end = slot - FRAME_DETACHED_SLOTS;
-			this.base = this.memory.readRamRecordWord(this.stack + (slot - FRAME_SLOT_CALLER_BASE) * THREAD_STACK_SLOT_BYTES);
+			const delta = frameLinkDelta(link);
+			this.base = delta ? slot - delta : 0;
 		} else {
 			this.end = (link & FRAME_TYPE_MASK) === FRAME_TYPE_PROTECTED ? slot - FRAME_SLOT_PROTECTED : slot;
 			this.base = slot - frameLinkRegister(this.memory, link);

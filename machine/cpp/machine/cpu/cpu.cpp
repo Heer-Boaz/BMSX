@@ -1012,7 +1012,7 @@ void CPU::unwindToBase(u32 base) {
 			const Value* slot = first.linkSlot();
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 			const Value function = survivor.function();
-			thread.setPc(frameResumePc(*slot, function));
+			thread.setPc(frameResumePc(slot, function));
 			const size_t extent = detached ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
 			thread.bindHandover(static_cast<i32>(survivor.base), extent);
 		}
@@ -1064,9 +1064,9 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 	const u32 depth = ThreadRecord::frameCount(m_memory, thread);
 	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
 	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
-	const Value link = *frame.linkSlot();
+	const Value* slot = frame.linkSlot();
 	frame.toCaller();
-	return frameResumePc(link, frame.function());
+	return frameResumePc(slot, frame.function());
 }
 
 // A leaving frame first hands the thread's position back to its caller, from
@@ -1088,12 +1088,12 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	const Value* slot = frame.linkSlot();
 	const bool detached = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 	const i32 linkIndex = static_cast<i32>(slot - thread.stack.slots());
-	const i32 base = detached ? static_cast<i32>(valuePayload(slot[-FrameControlSlot::CallerBase]))
-		: linkIndex - static_cast<i32>(frameLinkRegister(m_memory, link));
+	const i32 delta = static_cast<i32>(detached ? frameLinkDelta(link) : frameLinkRegister(m_memory, link));
+	const i32 base = detached && !delta ? 0 : linkIndex - delta;
 	// A thread's first frame: nothing to hand over to.
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
 	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
-	thread.setPc(frameResumePc(link, function));
+	thread.setPc(frameResumePc(slot, function));
 	const size_t extent = detached ? static_cast<size_t>(linkIndex - base) - FRAME_DETACHED_SLOTS : functionValueRegisterCapacity(function);
 	return &thread.bindHandover(base, extent);
 }
@@ -1112,9 +1112,9 @@ u32 CPU::readFramePc(int frameIndex) const {
 u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	FrameCursor frame = activeFrame(childFrameIndex);
 	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
-	const Value link = *frame.linkSlot();
+	const Value* slot = frame.linkSlot();
 	frame.toCaller();
-	const u32 callerPc = frameResumePc(link, frame.function());
+	const u32 callerPc = frameResumePc(slot, frame.function());
 	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
@@ -1224,18 +1224,14 @@ Value CPU::newLuaFunction(CPU& cpu, u32 proto, const ValueSpan& registers) {
 	return valueClosure(closure);
 }
 
-u32 CPU::frameResumePc(Value link, Value function) const {
-	if (!(valueHeader(link) & FRAME_DELTA)) return valueHeader(link) & ~FRAME_MARK;
+// The position the frame below resumes at, from the real slot of the frame
+// above it (LuaJIT frame_pc, frame_contpc).
+u32 CPU::frameResumePc(const Value* slot, Value function) const {
+	const u32 link = valueHeader(*slot);
+	if (!(link & FRAME_DELTA)) return link & ~FRAME_MARK;
+	if ((link & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED) return frameContPc(slot);
 	const u32 first = functionPc(m_memory, function);
-	return first + frameLinkIndex(link, first) * INSTRUCTION_BYTES;
-}
-
-// The running frame's published resume position inside its function: the link
-// of the activation being entered above it. 0 for a thread's first frame.
-u32 CPU::callerResumeIndex() {
-	CallFrame* caller = m_activeThread->currentFrame;
-	if (!caller) return 0u;
-	return (caller->pc() - caller->functionPc()) / INSTRUCTION_BYTES;
+	return first + frameLinkIndex(*slot, first) * INSTRUCTION_BYTES;
 }
 
 // The MULTRES a detached activation interrupted is put back when it is left.
@@ -1298,8 +1294,12 @@ ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResu
 	// which the callee's window then takes over in place.
 	const u32 slot = placement.argumentBase - 1;
 	auto& stack = m_activeThread->stack;
-	writeFrameControl(stack, slot, m_activeThread->base(), result, m_activeThread->multres());
-	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
+	const CallFrame* caller = m_activeThread->currentFrame;
+	const u32 callerBase = caller ? static_cast<u32>(m_activeThread->base()) : 0u;
+	const bool implicit = result.implicit();
+	writeFrameControl(stack, slot, (flags & FRAME_PROTECTED) != 0u ? static_cast<u32>(result.base) : result.continuation(),
+		caller ? caller->pc() : 0u, m_activeThread->multres());
+	stack.set(slot, frameDetachedSlotValue(function, flags | (implicit ? FRAME_IMPLICIT_RESULT : 0u), callerBase ? slot - callerBase : 0u));
 	frame->bindWindow(placement.stackBase, placement.capacity);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	m_activeThread->setPc(pc + INSTRUCTION_BYTES);

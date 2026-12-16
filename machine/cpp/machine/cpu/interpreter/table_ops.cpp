@@ -81,7 +81,9 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	ValueSpan frame(top, stackEnd - top);
 	if (!frame.containsRange(FRAME_DETACHED_SLOTS + 1, args.size())) return false;
 	// The entire stack is admitted for this rewind epoch.
-	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
+	// vmeta_binop stores the PC and the link.
+	top[0] = valueInteger(thread->multres());
+	top[1] = result.continuation();
 	top[FRAME_DETACHED_SLOTS] = method;
 	for (size_t i = 0; i < args.size(); ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
 	targetPc = functionPc(cpu->m_memory, method);

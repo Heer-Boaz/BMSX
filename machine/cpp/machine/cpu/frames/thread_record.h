@@ -58,11 +58,10 @@ struct ThreadStorageLayout {
 // the caller's base is the callee's frame slot minus the A operand of the
 // caller's CALL word; frame_prevd for a frame with a stored distance). A
 // frame that a CALL word entered finds its caller's base from the call
-// register in its link. A detached frame was placed above its caller's whole
-// extent, which no link field spans, so it keeps the caller's base in a
-// control slot (FrameControlSlot::CallerBase).
+// register in its link. A detached frame keeps the distance to its caller's
+// base in its link (frame_prevd).
 // A walk starts at the running frame (ThreadField::Base, StackTop) and ends
-// at the thread's first frame, whose detached link has caller base 0: one
+// at the thread's first frame, whose detached link has distance 0: one
 // step further the cursor's base is 0, which no frame has. No count is kept
 // (LuaJIT's lj_debug_frame walks to the stack bottom the same way). Reading
 // frame `index` is a walk: a loop over all frames advances one cursor.
@@ -92,7 +91,8 @@ struct FrameCursor {
 		const Value link = stack[slot];
 		if ((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED) {
 			end = slot - FRAME_DETACHED_SLOTS;
-			base = valuePayload(stack[slot - FrameControlSlot::CallerBase]);
+			const u32 delta = frameLinkDelta(link);
+			base = delta ? slot - delta : 0u;
 		} else {
 			end = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED ? slot - FrameControlSlot::Protected : slot;
 			base = slot - frameLinkRegister(*memory, link);

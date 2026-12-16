@@ -179,7 +179,13 @@ void ScalarWindow::emitOffsets() {
 	EQU(frame_cont, FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT));
 	EQU(frame_mark, FRAME_MARK);
 	EQU(frame_delta, FRAME_DELTA);
-	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
+	EQU(frame_control_slots, FRAME_DETACHED_SLOTS);
+	EQU(cont_multres, FrameControlSlot::EntryMultres * sizeof(Value));
+	static_assert(FrameControlSlot::Continuation == 1);
+	EQU(cont_ra, FrameCont::Ra);
+	EQU(cont_condt, FrameCont::CondT);
+	EQU(cont_condf, FrameCont::CondF);
+	static_assert(FrameCont::Nop < FrameCont::Ra && FrameCont::Cat > FrameCont::CondF && FrameCont::OperandShift == 8);
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
 	EQU(varg_count, VARG_COUNT);

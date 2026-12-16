@@ -31,17 +31,22 @@ export const FRAME_TYPE_MASK = 3, FRAME_TYPE_VARG = 1;
 // handler for xpcall, or an Integer for a runtime continuation.
 export const FRAME_TYPE_PROTECTED = 2;
 // No CALL word entered the activation: a thread's first frame, a host or exception entry and every
-// implicit invocation. It reserves FRAME_DETACHED_SLOTS Integer slots at the old top, below its
-// frame slot, and its link carries the FRAME_* kind in place of a call register (C++
-// FRAME_TYPE_DETACHED; LuaJIT's continuation frame, lj_meta.c mmcall).
+// implicit invocation. It is LuaJIT's continuation frame (lj_meta.c mmcall, lj_frame.h frame_prevd,
+// frame_contpc): the slot below the frame slot is [cont|PC], the link is the distance down to the
+// caller's base and carries the FRAME_* kind. A thread's first frame has distance 0 and no PC
+// (C++ FRAME_TYPE_DETACHED).
 export const FRAME_TYPE_DETACHED = 3;
-export const FRAME_DETACHED_SLOTS = 4;
-// Slots below a detached frame's slot, as distances down from it (C++ FrameControlSlot). The
-// receiver base of a protected target is its protected record index.
-export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_SLOT_ENTRY_MULTRES = 1;
-// The base of the frame below a detached one, 0 for a thread's first frame (C++
-// FrameControlSlot::CallerBase). A Lua frame derives it from A at PC-4.
-export const FRAME_SLOT_CALLER_BASE = 4;
+export const FRAME_DETACHED_SLOTS = 2;
+// Slots below a detached frame's slot, as distances down from it (C++ FrameControlSlot).
+// [cont|PC]: the payload is the continuation of an implicit invocation or the protected record
+// index of a protected target, the header is FRAME_MARK | the caller's resume PC. Below it the
+// MULTRES the activation interrupted (Lua 5.5 __close; LuaJIT has no counterpart).
+export const FRAME_SLOT_CONT = 1, FRAME_SLOT_ENTRY_MULTRES = 2;
+// vm_arm.dasc ->cont_nop, ->cont_ra, ->cont_condt, ->cont_condf, ->cont_cat. Each reads its
+// operands from the caller's instruction at PC-4. cont_cat keeps the length of the unread prefix
+// above the low byte (C++ FrameCont).
+export const FRAME_CONT_NOP = 0, FRAME_CONT_RA = 1, FRAME_CONT_CONDT = 2, FRAME_CONT_CONDF = 3, FRAME_CONT_CAT = 4;
+const FRAME_CONT_KIND_MASK = 0xff, FRAME_CONT_OPERAND_SHIFT = 8;
 // Below a FRAME_TYPE_PROTECTED slot.
 export const FRAME_SLOT_PROTECTED = 1;
 export function frameFunctionTag(address: number): ValueTag {
@@ -106,8 +111,16 @@ export const FRAME_PROTECTED = 1 << 4;
 // Kinds that put the interrupted MULTRES back (C++ FRAME_SPECIAL_RETURN).
 export const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 /** The tag word of a detached frame's slot (C++ frameDetachedSlotValue). */
-export function frameDetachedWord(flags: number, resumeIndex: number): number {
-	return frameDelta(resumeIndex, flags, FRAME_TYPE_DETACHED);
+export function frameDetachedWord(flags: number, delta: number): number {
+	return frameDelta(delta, flags, FRAME_TYPE_DETACHED);
+}
+/** frame_prevd: the distance from a detached frame's slot down to its caller's base. */
+export function frameLinkDelta(link: number): number { return (link & (FRAME_DELTA - 1)) >>> FRAME_LINK_INDEX_SHIFT; }
+/** The continuation that delivers a placement (C++ CallResultPlacement::continuation). */
+export function placementContinuation(base: number, word: number): number {
+	if (base & PREDICATE_RESULT_BASE) return base & 1 ? FRAME_CONT_CONDT : FRAME_CONT_CONDF;
+	if (base & CONCAT_RESULT_BASE) return FRAME_CONT_CAT | (((word >>> 16) & RESULT_FIELD_MASK) << FRAME_CONT_OPERAND_SHIFT);
+	return word === SINGLE_CALL_RESULT ? FRAME_CONT_RA : FRAME_CONT_NOP;
 }
 /** The FRAME_* kind of the frame whose real slot has this tag word (C++ frameLinkFlags). */
 export function frameLinkFlags(tagWord: number): number {
@@ -172,11 +185,28 @@ export class CallFrame {
 	public get numParams(): number { return protoNumParams(this.controlMemory.guestBytes, this.functionPc); }
 	public get varargBase(): number { return this.stackBase - this.varargDistance + this.numParams; }
 	public get varargCount(): number { return Math.max(this.varargDistance - 1 - this.numParams, 0); }
-	/** The receiver of a detached activation (C++ CallFrame::receiver). */
-	public get returnBase(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_RECEIVER_BASE); }
+	/** The receiver of a detached activation: its continuation applied to the caller's instruction
+	 * (vm_arm.dasc ->cont_dispatch, C++ CallFrame::receiver). */
+	private get continuation(): number { return this.registers.getPayload(-1 - this.varargDistance - FRAME_SLOT_CONT); }
+	private get callerInstruction(): number {
+		const pc = this.registers.getTag(-1 - this.varargDistance - FRAME_SLOT_CONT) & ~FRAME_MARK;
+		return this.controlMemory.guestWords[(pc - INSTRUCTION_BYTES) >>> 2];
+	}
+	public get returnBase(): number {
+		if ((this.controlFlags & FRAME_IMPLICIT_RESULT) === 0) return 0;
+		switch (this.continuation & FRAME_CONT_KIND_MASK) {
+			case FRAME_CONT_NOP: return 0;
+			case FRAME_CONT_CONDT: return PREDICATE_RESULT_BASE | 1;
+			case FRAME_CONT_CONDF: return PREDICATE_RESULT_BASE;
+			case FRAME_CONT_RA: return instructionA(this.callerInstruction);
+			default: { const ins = this.callerInstruction; return concatResultBase(instructionA(ins), instructionB(ins)); }
+		}
+	}
 	public get returnCount(): number {
-		const count = this.registers.getPayload(-1 - this.varargDistance - FRAME_SLOT_RECEIVER_WORD);
-		return (this.controlFlags & FRAME_IMPLICIT_RESULT) !== 0 ? count | CALL_RESULT_IMPLICIT : count;
+		if ((this.controlFlags & FRAME_IMPLICIT_RESULT) === 0) return 0;
+		const cont = this.continuation, kind = cont & FRAME_CONT_KIND_MASK;
+		return kind === FRAME_CONT_NOP ? DISCARD_CALL_RESULT
+			: kind === FRAME_CONT_CAT ? concatResultWord(cont >>> FRAME_CONT_OPERAND_SHIFT) : SINGLE_CALL_RESULT;
 	}
 	// top is LuaJIT's MULTRES (ThreadField.Multres), nothing else (C++ CallFrame::setTop):
 	// the end of the open values produced by the last open producer (CALL or
@@ -205,13 +235,12 @@ export class CallFrame {
 	public get protectedContinuationIndex(): number {
 		const link = this.linkWord, type = link & FRAME_TYPE_MASK, slot = -1 - this.varargDistance;
 		if (type === FRAME_TYPE_PROTECTED) return this.registers.getPayload(slot - FRAME_SLOT_PROTECTED);
-		return type === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_PROTECTED) !== 0 ? this.registers.getPayload(slot - FRAME_SLOT_RECEIVER_BASE) : -1;
+		return type === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_PROTECTED) !== 0 ? this.registers.getPayload(slot - FRAME_SLOT_CONT) : -1;
 	}
-	/** A thread's first frame: its detached link names no caller (caller base 0). */
+	/** A thread's first frame: its detached link names no caller (distance 0). */
 	public get isFirstFrame(): boolean {
-		const slot = -1 - this.varargDistance;
-		return (this.registers.getTag(slot) & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED
-			&& this.registers.getPayload(slot - FRAME_SLOT_CALLER_BASE) === 0;
+		const link = this.linkWord;
+		return (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED && frameLinkDelta(link) === 0;
 	}
 	public get returnToCompletionLatch(): boolean { return (this.controlFlags & FRAME_COMPLETION) !== 0; }
 	/** A detached activation of a kind that puts the interrupted MULTRES back (C++ CPU::restoreEntryMultres). */

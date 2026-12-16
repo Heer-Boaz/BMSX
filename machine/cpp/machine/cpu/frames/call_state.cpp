@@ -10,4 +10,15 @@ void CallFrame::growRegisterWindow(i32 capacity) {
 	if (this == thread->currentFrame) thread->setStackTop(base + capacity);
 }
 
+CallResultPlacement CallFrame::receiver(u32 flags) const {
+	if ((flags & FRAME_IMPLICIT_RESULT) == 0u) return {};
+	const Value* slot = linkSlot();
+	const u32 cont = valuePayload(slot[-FrameControlSlot::Continuation]), kind = cont & FrameCont::KindMask;
+	if (kind == FrameCont::Nop) return CallResultPlacement::discard();
+	if (kind != FrameCont::Ra && kind != FrameCont::Cat) return CallResultPlacement::predicate(kind == FrameCont::CondT);
+	const u32 ins = readLE32(controlMemory->guestBase() + frameContPc(slot) - INSTRUCTION_BYTES);
+	return kind == FrameCont::Ra ? CallResultPlacement::single(static_cast<i32>(instructionA(ins)))
+		: CallResultPlacement::concat(instructionA(ins), instructionB(ins), cont >> FrameCont::OperandShift);
+}
+
 } // namespace bmsx

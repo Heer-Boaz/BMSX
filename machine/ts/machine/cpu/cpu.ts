@@ -34,8 +34,8 @@ import { StringRange } from './builtins/string_library';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
-	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE,
-	FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, frameLinkIndex, frameLinkRegister, frameCallLink, FRAME_MARK, FRAME_DELTA,
+	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CONT, FRAME_SLOT_ENTRY_MULTRES, frameLinkDelta, placementContinuation,
+	frameDetachedWord, frameLinkIndex, frameLinkRegister, frameCallLink, FRAME_MARK, FRAME_DELTA,
 	frameFunctionTag, stackSlotTag, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
 	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
 	CALL_RESULT_IMPLICIT, COROUTINE_WRAP, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame, callReceiverBase, callReceiverWord,
@@ -472,9 +472,9 @@ export class CPU {
 		for (;;) {
 			visit(--index, frame, pc);
 			if (index === 0) return;
-			const link = frame.linkWord;
+			const link = frame.linkWord, cont = frame.contWord;
 			frame.toCaller();
-			pc = this.frameResumePc(link, frame.functionTag, frame.functionWord);
+			pc = this.frameResumePc(link, cont, frame.functionTag, frame.functionWord);
 		}
 	}
 	/** The FRAME_* kind of a frame, from the link on its real slot. */
@@ -496,8 +496,11 @@ export class CPU {
 		const frame = this.threadFrame(address, index);
 		return Closure.functionPc(this.memory, frame.functionTag, frame.functionWord);
 	}
-	private frameResumePc(link: number, tag: number, word: number): number {
+	/** The position the frame below resumes at, from the link of the frame above it and the header
+	 * of the slot below that link (LuaJIT frame_pc, frame_contpc). */
+	private frameResumePc(link: number, cont: number, tag: number, word: number): number {
 		if (!(link & FRAME_DELTA)) return link & ~FRAME_MARK;
+		if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) return (cont & ~FRAME_MARK) >>> 0;
 		const first = Closure.functionPc(this.memory, tag, word);
 		return (first + frameLinkIndex(link, first) * INSTRUCTION_BYTES) >>> 0;
 	}
@@ -511,9 +514,9 @@ export class CPU {
 	public readThreadFramePc(address: number, index: number): number {
 		const depth = this.readThreadFrameDepth(address);
 		if (index + 1 === depth) return this.memory.readRamRecordWord(address + ThreadField.Pc);
-		const frame = this.indexedFrame.toFrame(address, index + 1, depth), link = frame.linkWord;
+		const frame = this.indexedFrame.toFrame(address, index + 1, depth), link = frame.linkWord, cont = frame.contWord;
 		frame.toCaller();
-		return this.frameResumePc(link, frame.functionTag, frame.functionWord);
+		return this.frameResumePc(link, cont, frame.functionTag, frame.functionWord);
 	}
 	/** A leaving frame first hands the thread's position back to its caller, from its link, before
 	 * any result is placed (LuaJIT's BC_RET loads PC from the frame slot before it copies
@@ -531,11 +534,12 @@ export class CPU {
 		// lj_frame.h).
 		const slots = thread.stackRegisters, linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
 		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
-		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - frameLinkRegister(this.memory, link);
+		const delta = detached ? frameLinkDelta(link) : frameLinkRegister(this.memory, link);
+		const base = detached && delta === 0 ? 0 : linkIndex - delta;
 		// A thread's first frame: nothing to hand over to.
 		if (base === 0) { thread.releaseHandover(); return null; }
 		const word = slots.getPayload(base - 1), tag = frameFunctionTag(word);
-		thread.pc = this.frameResumePc(link, tag, word);
+		thread.pc = this.frameResumePc(link, slots.getTag(linkIndex - FRAME_SLOT_CONT), tag, word);
 		const extent = detached ? linkIndex - FRAME_DETACHED_SLOTS - base : this.functionValueRegisterCapacity(tag, word);
 		return thread.bindHandover(base, extent);
 	}
@@ -865,7 +869,7 @@ export class CPU {
 			if (survivor.base === 0) thread.releaseHandover();
 			else {
 				const tag = survivor.functionTag, word = survivor.functionWord;
-				thread.pc = this.frameResumePc(link, tag, word);
+				thread.pc = this.frameResumePc(link, slots.getTag(firstLink - FRAME_SLOT_CONT), tag, word);
 				const extent = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED
 					? survivor.end - survivor.base : this.functionValueRegisterCapacity(tag, word);
 				thread.bindHandover(survivor.base, extent);
@@ -1081,14 +1085,14 @@ export class CPU {
 			const link = frameCallLink(pc, firstPc, argBase - 1, protection === undefined ? 0 : FRAME_TYPE_PROTECTED);
 			thread.stackRegisters.setEncoded(argumentBase - 1, link, word);
 		} else if (!shared) {
-			// A detached activation: its receiver and the MULTRES it interrupts lie below its
-			// frame slot, its kind in the link (C++ writeFrameControl).
+			// A detached activation: [cont|PC] and the MULTRES it interrupts lie below its frame
+			// slot, the distance to the caller and its kind in the link (C++ writeFrameControl).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
-			slots.setInteger(slot - FRAME_SLOT_CALLER_BASE, callerBase);
-			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);
-			slots.setInteger(slot - FRAME_SLOT_RECEIVER_WORD, receiverWord & ~CALL_RESULT_IMPLICIT);
+			slots.setEncoded(slot - FRAME_SLOT_CONT, (FRAME_MARK | pc) >>> 0,
+				(kind & FRAME_PROTECTED) !== 0 ? receiverBase : placementContinuation(receiverBase, receiverWord));
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
-			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, (pc - firstPc) / INSTRUCTION_BYTES), word);
+			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind,
+				callerBase === 0 ? 0 : slot - callerBase), word);
 		}
 		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, frameVarargWord(stackBase - argumentBase), word);
 		// The entry is complete here, as after BC_FUNCF/BC_FUNCV: run from bc[1].

@@ -305,8 +305,7 @@ private:
 	void executeFunctionAddress(u32 pc);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
-	u32 callerResumeIndex();
-	u32 frameResumePc(Value link, Value function) const;
+	u32 frameResumePc(const Value* slot, Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
