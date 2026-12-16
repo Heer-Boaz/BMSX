@@ -229,7 +229,7 @@
 | 3E | 3A8A4 | Titelsterren via video/title_stars. |
 | 40 | 0775A | Effectrecords vanaf 1954 → field_effects. |
 | 41 | 2CCDE | Tien strafschopindicatoren vanaf 15E9 → score_art.py en video/penalties. |
-| 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Geen afzonderlijke visuele vergelijking. |
+| 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Zie de menukleuren bij 05CDE. |
 | 45 / 46 | 2671A / 26C60 | Drie eindfilms via 2864 → finale, ending_camera en medal_presenter; zie eindfilms.md. |
 | 47 | 24A2C | Vieringsgeluiden ontbreken in goal_presentation en goal_sequence. 24C52 → 24984: 77 na 65, 80, 80 ticks. 24E8C → 24946: 37 na 25, viermaal 24, viermaal 12, 24 en dan 77 na 24. 24FC4 → 249CC: 37 na 10 en 30, dan 77 na 30. Intervallen, geen absolute tijden. |
 | 48 | 0FEC8 | Automatische herhaling via game/replay; handmenu uitgesteld. |
@@ -377,7 +377,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 04018–04058 | 2 | Deels | Kastadministratie rond wedstrijd en einde. | session, controls; 3E1A gaat in de ROM vooraf aan de ranglijst. |
 | 04400–049D2 | 16 | Deels | Paletbanken, overgangen en lijnhelderheid. | team_colors.py, indexed en veldpresentatie. Geen algemene equivalentie van de fades. |
 | 04D5E | 1 | Bord | Monitor-, schakelaar-, geluidstest en fabrieksinstellingen. | Geen servicemenu. |
-| 05CDE | 1 | Deels | Cyclische kleurtransfers, ook bij continue via E896. | Beeld van continue aanwezig; afzonderlijke kleurcyclus niet bewezen. |
+| 05CDE | 1 | Aanwezig | E896 → taak 43: linksrotatie van zeven kleuren tijdens de keuze na een gelijkspel. | continue_cluts, continue_referee, full_time. result_screen: bij PK en NORMAL GAME verschillende fasen, pen 8 blijft vast. |
 | 05CFE–05ED4 | 5 | Bord | Vensters, invoer en tekst voor configuratiemenu. | Geen servicemenu. |
 | 05F42–06628 | 20 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
 | 06644–06A26 | 7 | Deels | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |

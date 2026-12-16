@@ -5,6 +5,7 @@ from itertools import chain
 
 from PIL import Image
 
+from finish_art import continue_cluts
 from selection_art import selection_cluts
 from title_art import title_cluts
 from illustrations import Illustrations
@@ -179,7 +180,7 @@ def pack_players(program, regions, out):
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
-    for bank,colors in chain(title_cluts(program),selection_cluts(program)):
+    for bank,colors in chain(title_cluts(program),selection_cluts(program),continue_cluts(program)):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
     pack_colors(program,palettes,out)

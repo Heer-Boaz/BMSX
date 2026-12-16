@@ -1,6 +1,7 @@
 """World 2.2O end-of-match assets: the 9a42 PIC stream and e984 text-layer digits."""
 import struct
 from field_hud import char_panel
+from f3_palette import packed_color
 
 
 def picture(rom, p):
@@ -49,6 +50,15 @@ def picture(rom, p):
                 else: break
                 follow+=width+dx
                 pens[follow]=pen
+
+
+def continue_cluts(rom):
+    # E896 starts task 43. 5CDE queues 32E0 with D3=5: six copies,
+    # then write the saved first pen to the seventh. Pen 8 stays fixed.
+    levels = rom[0x336e:0x338e]
+    pens = [packed_color(rom, 0x333d6+2*i, levels) for i in range(1, 9)]
+    for phase in range(7):
+        yield 0x180+phase, [0]+pens[phase:7]+pens[:phase]+pens[7:]
 
 
 def export_finish(art):

@@ -19,6 +19,9 @@ return {
 	},
 	choose = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(600),
+		apply = function(match, frame)
+			match.result.border_phase = frame % 7
+		end,
 	},
 	fold = {
 		phase = 'physical', clock_source = clock_source.manual, frames = timeline.range(16),
