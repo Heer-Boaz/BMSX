@@ -59,7 +59,7 @@ local compose<const> = function(game,batch,emit)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				emit(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
-			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
+			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.air_y or a.y
 		elseif i==23 then
 			if not ball_lod then goto next_entity end
 			y,scale,sx,sy=by,bs,bcol,brow

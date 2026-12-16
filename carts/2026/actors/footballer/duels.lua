@@ -48,6 +48,8 @@ end
 
 local lift_step<const> = function(self, frame)
 	jump_step(self, frame)
+	-- ABEE–ABF4: only the body moves behind the ball, not the shadow.
+	self.air_y = self.y - 16
 	if self.has_ball then
 		local ball<const> = self.scene.members.match.ball
 		ball.x = (self.x << 16) | (ball.x & 65535)
@@ -182,6 +184,7 @@ local register<const> = function()
 				ball.radius, ball.inner = 1, 0
 			end,
 			exiting_state = function(self)
+				self.air_y = nil
 				self:reset_face()
 				if self.has_ball then
 					local ball<const> = self.scene.members.match.ball

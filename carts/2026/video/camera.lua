@@ -47,7 +47,7 @@ end
 -- 6760/c73e: publish once. The previous projection is also read by
 -- field AI; projecting only at presentation would change its decisions.
 local publish_actor<const> = function(match,a)
-	local sc<const>,x<const>,y<const> = project(match,a.air_x or a.x,a.y,a.draw_z)
+	local sc<const>,x<const>,y<const> = project(match,a.air_x or a.x,a.air_y or a.y,a.draw_z)
 	a.scale,a.screen_x,a.screen_y=sc,x,y
 	a.visible=sc>0 and x>=-224 and x<224 and y>=-128 and y<256
 end
