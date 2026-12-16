@@ -74,7 +74,14 @@ end
 -- dribble step. Only the opposing side gets that one close-range check.
 local resolve_contacts<const> = function(match)
 	local ball<const> = match.ball
+	-- 7AD0: while the pass is protected, neither side can take it.
+	-- The landing countdown starts on the first contestable turn.
+	if ball.contact_delay>0 then
+		ball.contact_delay=ball.contact_delay-1
+		if ball.contact_delay>0 then return end
+	end
 	if ball.flags&ball_flags.held==0 then
+		if ball.flags&0x2000~=0 and not match:has_tag('keeper_service') then ball.land_ticks=ball.land_ticks-1 end
 		if ball.speed>40 then scan(match,1,22,64,48)
 		else scan(match,1,22,0x68,0x58) end
 		if ball.flags&ball_flags.held==0 then return end

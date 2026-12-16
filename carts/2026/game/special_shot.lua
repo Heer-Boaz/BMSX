@@ -25,6 +25,7 @@ local begin<const> = function(match)
 	local player<const> = shot.actor
 	camera.lock, camera.locked = player, true
 	align_ball(match.ball, player)
+	match.ball.contact_delay = 0 -- 106D8
 	match.ball.parked = true
 	if shot.variant == 2 then
 		player.facing = player.side == 0 and 128 or 0
@@ -151,6 +152,7 @@ local receive<const> = function(match,passer,variant,purchased)
 		or math.abs(receiver.x) >= 0x1980 or receiver.y <= 0x100 or receiver.y >= 0x1900 or passer ~= match.owner then return end
 	local dx<const>, dy<const> = receiver.x - match.ball.land_x, receiver.y - match.ball.land_y
 	if dx * dx + dy * dy >= 0x510000 then return end
+	match.ball.contact_delay = 60 -- D30A, until the receiver takes over
 	match.flow:transition_to('/super_shot_cutaway')
 	match.special = {
 		actor = receiver, variant = variant, graphic = 0, costume = shots.costume(variant, receiver.captain and receiver.captain.member or 0),

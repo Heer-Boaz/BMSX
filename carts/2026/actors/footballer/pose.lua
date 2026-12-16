@@ -52,11 +52,29 @@ local flight<const> = function(self, pose, clip, evaluation)
 	if pose.kick then kick.launch(match, self, self.target, 63, 0x1a0000) end
 end
 
+-- A884: carry the ball through the first drawing, then release on
+-- the first sample of the second. The player finishes the jump alone.
+local chip<const> = function(self, pose, clip, evaluation)
+	self.draw_z = clip.heights[evaluation.frame + 1]
+	self.x, self.y = self.x + self.air_dx, self.y + self.air_dy
+	self.action, self.pose_stride = pose.pose + self.chip_offset, 1
+	if not self.has_ball then return end
+	local match<const> = self.scene.members.match
+	local ball<const> = match.ball
+	ball.x = (self.x << 16) | (ball.x & 65535)
+	ball.y = (self.y << 16) | (ball.y & 65535)
+	ball.z = (self.draw_z << 16) | (ball.z & 65535)
+	if pose.kick then
+		kick.pass(match, self, self.x, self.y, 20, 0xa00)
+		ball.contact_delay = 32 -- A8AC
+	end
+end
+
 local clear_pose<const> = function(self)
 	self.action, self.pose_stride, self.draw_z, self.kick_graphic = 0, 8, 0, 0
 end
 
 return {
 	ground = ground, run = run, restart = restart, heel = heel,
-	scissors = scissors, flight = flight, clear = clear_pose,
+	chip = chip, scissors = scissors, flight = flight, clear = clear_pose,
 }

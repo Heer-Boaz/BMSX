@@ -64,9 +64,13 @@ return {kind='unit',tests={
 		local m<const>,runner<const> = reception(12,32)
 		assert(not runner.has_ball and m.ball.speed==32 and m.ball.kicks==1)
 	end,
-	direct_shot = function()
+	first_touch_header = function()
 		local m<const>,runner<const> = reception(12,20)
-		assert(not runner.has_ball and m.ball.speed==63 and m.ball.kicks==1)
+		for tick=1,15 do
+			assert(runner.has_ball and m.ball.kicks==0)
+			runner:update(m,tick)
+		end
+		assert(not runner.has_ball and m.ball.speed==63 and m.ball.kicks==1 and m.ball.z>0)
 	end,
 	run_on = function()
 		local m<const> = loose()

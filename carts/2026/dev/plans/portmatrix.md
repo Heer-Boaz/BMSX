@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 9E8E, A1A2–A31A, A6A8, A820, A884, 7AD0 | Eerste balcontact met richting en A/B; hakbal met invoer op contact; korte sprongpass langs een verdediger met contactvertraging | Vijf fysieke routes VS–Frankrijk (World, MAME) ticks 2624–2699: 5 × 76/76 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Zie hieronder. |
 | A4CC–A604, D72A | Hooghouden met schot zonder richting; vorige knopstand hoort bij de poort, niet bij de speler | VS–Frankrijk (World, MAME) ticks 2624–2749: 126/126 gelijk voor balvlaggen, X/Y/Z, snelheid, richting en verticale snelheid. Inclusief afpakken en heroveren. Tweede route met terugloop, ticks 2624–2821: 198/198 gelijk voor dezelfde zeven waarden, inclusief derde aanraking. |
 | D516, D5DE, 17A30, 247A6, A1DE, A606 | Geen wissel naar een bezette hervatter; na vrijgave meteen het veld in; doorschieten uit de loop na 15 dribbelstappen | flank-shot VS–Frankrijk (World, MAME) ticks 2624–3617: 994/994 gelijk voor scroll X/Y, brandpunt, hoek, scheidsrechter X/Y en richting, bal X/Y en RNG. Geen vergelijking van alle spelers. |
 | 1914A–19444 | Veldherstel na strafschop: na misser uitworp door keeper, na doelpunt opstelling, signaal en aftrap | discipline: raak, mis en verstreken tijd; penalties: serie. Geen tickvergelijking. |
@@ -30,6 +31,18 @@
 | 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
 | 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Geen bewijs voor exacte achtervolgingstiming of uitwijzing. |
 | Top tien met naaminvoer, beide demowedstrijden en handmatig VTR-menu | Uitgesteld op verzoek | Geen implementatie in deze ronde |
+
+### Eerste balcontact en pass · World 2.2O
+
+Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoer vanaf MAME-frame 2840; intervallen inclusief eindframe. A = schot, B = pass. De simulatie leest de schakelaars twee beelden later. Vergelijking beperkt tot de zeven balwaarden hierboven, niet de poses of het geluid.
+
+| Invoer vanaf 2840 | Uitkomst in ROM en cart |
+|---|---|
+| Links vasthouden, A 2840–2861 | Schot uit de eerste aanname op tick 2636, snelheid 63 |
+| Links vasthouden, B 2840–2861 | Zelfde uitkomst als A; geen gewone pass |
+| Links t/m 2899, rechts + B 2900–2903, daarna los | Hakbal vanaf 2666, bal los op 2678 met snelheid 32 |
+| Rechts vasthouden, B 2890–2893 | Gewone pass op 2656, snelheid 35 |
+| Rechts t/m 2889, dan omlaag vasthouden, B 2890–2893 | Sprongpass vanaf 2656, bal los op 2658 met snelheid 20, geen onderschepping op 2660 |
 
 ## Historische nulmeting (geen actuele werklijst)
 

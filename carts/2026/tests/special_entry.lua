@@ -14,6 +14,9 @@ local setup<const> = function(seconds,clock,tied,t)
 	a.x,a.y,a.facing,a.target=0x800,0xe00,128,128
 	r.x,r.y=-0x280,0xe00
 	b.x,b.y,b.z=a.x<<16,a.y<<16,0;b.flags=0x8000
+	-- Settle possession before the directional pass; on the first touch
+	-- either button would request an aerial finish instead.
+	match.advance(m,0)
 	m.field_clock=clock-m.tick
 	m.score.minutes=0;m.score.seconds=seconds;m.score.fraction=50
 	if tied then m.score.goals[0],m.score.goals[1]=1,1 end

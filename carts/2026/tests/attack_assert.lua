@@ -89,21 +89,21 @@ end
 return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
 	redirect_under_pressure=function() pressure_pass(true) end,
 	clear_blocked_lanes=function() pressure_pass(false) end,
-	-- CF10 -> A66A / A69E: a physical A + left in open play, then
-	-- observe the four composite bases and the first free actor tick.
-	human_shot_releases_actor=function()
+	standing_shot_after_control=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local kicker<const> = game.cup.pads[0].actor
 		game.flow:transition_to('/open_play');game.owner=kicker;kicker.has_ball=true;game.ball.flags=0x8000
-		kicker.x,kicker.y,kicker.facing=0,0xe00,128;kicker.command=63~24
+		kicker.x,kicker.y,kicker.facing=0,0xe00,128
+		kicker.command=63
 		kicker:update(game,0)
-		assert(game.ball.kicks==1 and not kicker.has_ball)
-		local start<const> = {0x171,0x179,0x181,0x189}
-		for tick=0,24 do
-			assert(kicker.action==start[1+math.min(tick//3,3)],'shot pose at '..tick)
-			assert(kicker:resume_action()==(tick~=24),'shot recovery at '..tick)
-		end
-		assert(kicker.action==0)
+		kicker.command=63~24
+		kicker:update(game,1)
+		assert(game.ball.kicks==1 and not kicker.has_ball and game.ball.heading==128 and game.ball.speed==63)
+		kicker.command=63~4
+		for tick=2,25 do kicker:update(game,tick) end
+		assert(kicker.x==0,'still following through')
+		kicker:update(game,26)
+		assert(kicker.x>0,'can move after the shot')
 	end,
 	-- World 2.2O: hold up for sixty turns, then leave the stick neutral.
 	-- The first recovery is a stationary ball, not a received pass.

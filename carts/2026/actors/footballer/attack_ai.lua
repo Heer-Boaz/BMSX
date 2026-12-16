@@ -59,7 +59,7 @@ local pass<const> = function(match, striker, tick, heading, reach, redirect)
 			kick.shoot(match,striker,heading,false)
 		end
 	elseif reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
-		striker.state_machines:dispatch('backheel')
+		kick.backheel(match,striker,striker.x,striker.y)
 	elseif turn > 64 then
 		striker.state_machines:dispatch('turn_to_pass')
 	else

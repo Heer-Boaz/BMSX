@@ -1,6 +1,7 @@
 -- Flight and scissors sequences. A final untimed pose lasts until landing.
 -- Named ball contact belongs to the pose; changing its art does not change the kick.
 return {
+	chip = {{pose=0x68b, ticks=2}, {pose=0x68c, ticks=4, kick=true}, {pose=0x68d, ticks=4}, {pose=0x68e}},
 	header = {{pose=0x527, ticks=5}, {pose=0x52f, ticks=5}, {pose=0x537, ticks=5}, {pose=0x53f, ticks=5, kick=true}, {pose=0x547}},
 	falling = {{pose=0x55f}},
 	overhead = {{pose=0x5c7, ticks=7}, {pose=0x5cf, kick=true}},

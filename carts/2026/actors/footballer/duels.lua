@@ -222,7 +222,7 @@ local tackle<const> = function(challenger,x,y)
 end
 
 local try_duel<const> = function(match,challenger,x,y,nibble)
-	for i=1,10 do relations.scan(match,challenger,x,y) end -- bece publishes all ten before selecting a technique
+	relations.sweep(match,challenger,x,y)
 	local mark_distance<const>,opponent<const> = challenger.mark_dist,challenger.mark
 	if (mark_distance~0x80000000)<(0x9000~0x80000000) then
 		if grapple.try_throw(challenger,x) then return true end -- b490 falls through to bb24 on refusal

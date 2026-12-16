@@ -14,6 +14,7 @@ local kick<const> = require('game/kick')
 local relations<const> = require('game/relations')
 local positioning<const> = require('actors/footballer/positioning')
 local outfield<const> = require('actors/footballer/off_ball_ai')
+local aerial<const> = require('actors/footballer/aerial')
 local footwork<const> = require('actors/footballer/footwork')
 local challenge<const> = require('actors/footballer/challenges')
 local combat<const> = require('actors/footballer/duels')
@@ -136,17 +137,25 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 	footballer.moving=moving
 	if footballer.has_ball then
 		relations.scan(match,footballer,x,y)
-		if keys&16~=0 then
+		footballer.held_ticks=footballer.held_ticks+1
+		-- A1B4: both buttons redirect the very first touch, before a
+		-- normal shot or pass. The angle is measured before the stick turn.
+		if footballer.held_ticks==1 and stick~=15 and keys&48~=0 then
+			aerial.redirect(match,footballer,field_clock,previous_facing)
+			return true
+		elseif keys&16~=0 then
 			if stick==15 then return footballer.state_machines:dispatch('juggle') end
 			-- A1DE: count dribble steps (+64), not time in possession (+44).
 			kick.shoot(match,footballer,kick.aim(footballer,field_clock),footballer.carry_steps>=15)
 		elseif keys&32~=0 then
-			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500)
-			footballer.state_machines:dispatch('pass_follow')
+			footwork.pass(footballer,match,x,y,stick,previous_facing)
 		elseif moving then
-			footballer.carry_steps=footballer.carry_steps+1
 			challenge.carry(match,footballer,x,y,previous_facing)
-		else relations.scan(match,footballer,x,y);footballer.x,footballer.y=x,y;ball.radius,ball.inner=0xe0,0x58 end
+		else
+			relations.scan(match,footballer,x,y)
+			footballer.x,footballer.y,footballer.carry_steps=x,y,0
+			ball.radius,ball.inner=0xe0,0x58
+		end
 	else
 		relations.scan(match,footballer,x,y)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true

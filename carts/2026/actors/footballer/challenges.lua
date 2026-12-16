@@ -31,6 +31,7 @@ local carry<const> = function(match,challenger,x,y,before)
 	if (challenger.mark_dist~0x80000000)>=(0x40000~0x80000000) and delta>32 and delta<224 then
 		-- a780/a7a0: the new stick octant is published immediately,
 		-- but the dribble task has not returned during the pivot.
+		challenger.carry_steps=challenger.carry_steps+1
 		pivot(challenger,before,delta==128)
 		return
 	end
@@ -39,18 +40,22 @@ local carry<const> = function(match,challenger,x,y,before)
 		if (x>mx)~=(challenger.side==0) then goto normal end
 		local aim<const> = geo.polar(mx-x,my-y)
 		if (challenger.mark_dist~0x80000000)<(0x9000~0x80000000) then
+			-- A9D2 shields the ball without advancing the running-shot counter.
 			challenger.stride=0x1c1
 			challenger.side_gait=challenger.side_gait+1
 			if challenger.side_gait>=24 then challenger.side_gait=0 end
 			challenger.overlay=(((aim-challenger.facing)&128)==0 and 0x191 or 0x1a9)+(challenger.side_gait&0x18)
 			return
-		elseif ((aim-challenger.target+16)&0xe0)~=128 then
+		end
+		if ((aim-challenger.target+16)&0xe0)~=128 then
+			challenger.carry_steps=challenger.carry_steps+1
 			match.ball.radius,match.ball.inner=12,8
 			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and field_kit.shadow_forward or field_kit.shadow_backward
 			return
 		end
 	end
 	::normal::
+	challenger.carry_steps=challenger.carry_steps+1
 	match.ball.radius,match.ball.inner=0xe0,0x58
 end
 

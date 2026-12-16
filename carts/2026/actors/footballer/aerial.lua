@@ -19,17 +19,20 @@ local choose<const> = function(aim, incoming, tick)
 	return tick & 1 == 0 and '/aerial/turning_volley' or '/aerial/twisting_volley'
 end
 
+local redirect<const> = function(match, striker, field_clock, incoming)
+	striker.held_ticks = 0x8001
+	striker.state_machines:dispatch('first_touch', choose(striker.target, incoming, field_clock))
+	match.highlight = weight.shot
+end
+
 local begin<const> = function(match, striker, field_clock, incoming, high)
-	local aim<const> = striker.target
-	local move = '/aerial/short_volley'
 	if high then
 		-- 9ed6: scan the proposed step without committing the position.
 		local x<const>, y<const> = striker:step_for_ai()
 		scan(match, striker, x, y)
-		striker.held_ticks = 0x8001
-		move = choose(aim, incoming, field_clock)
+		return redirect(match, striker, field_clock, incoming)
 	end
-	striker.state_machines:dispatch('first_touch', move)
+	striker.state_machines:dispatch('first_touch', '/aerial/short_volley')
 	match.highlight=weight.shot
 end
 
@@ -201,4 +204,4 @@ local state<const> = {
 	},
 }
 
-return { begin = begin, state = state }
+return { redirect = redirect, begin = begin, state = state }

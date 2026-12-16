@@ -24,7 +24,7 @@ end
 
 -- The final untimed drawing is held to landing. An airborne player
 -- publishes the first height on takeoff and never publishes a negative one.
-local flight<const> = function(poses, height, speed, reach, twisting)
+local flight<const> = function(poses, height, speed, reach, twisting, apply_pose)
 	local heights<const>, frames<const> = {}, {}
 	local index, elapsed = 1, 0
 	while height + speed >= 0 do
@@ -37,7 +37,7 @@ local flight<const> = function(poses, height, speed, reach, twisting)
 	end
 	return {
 		phase = 'physical', clock_source = clock.manual,
-		frames = frames, apply = apply.flight,
+		frames = frames, apply = apply_pose or apply.flight,
 		params = { heights = heights, reach = reach, twisting = twisting },
 	}
 end
@@ -87,6 +87,8 @@ local clips<const> = {
 	overhead_recovery = strip(kit.overhead_recovery, timing.overhead_get_up, 8),
 	turning_windup = strip(kit.turning_volley, timing.turning_windup, 8),
 	twisting_windup = strip(kit.twisting_volley, timing.twisting_windup, 4),
+	chip = flight(art.chip, 0, 28, 0, false, apply.chip),
+	chip_landing = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(7) },
 	header = flight(art.header, 0, 36, 0x80),
 	falling = flight(art.falling, 0xc0, 0, 0x80),
 	overhead = flight(art.overhead, 0x40, 16, 0x100),

@@ -32,13 +32,51 @@ end
 
 local advance<const> = require('game/match').advance
 
-return { kind = 'unit', phase_cycles = { keep_ups = 90000000, third_touch = 90000000 }, tests = {
-	keep_ups = function()
-		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
-		match.rng = 0x908e
+-- Physical USA/France switches from the World 2.2O captures. No
+-- placement or calls to the individual moves.
+local run_up<const> = function(direction, last)
+	local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
+	match.rng = 0x908e
+	for tick = 0x94e, last do advance(match, tick < 2606 and 0 or direction) end
+	return match
+end
+
+return { kind = 'unit', phase_cycles = {
+	keep_ups = 90000000, third_touch = 90000000, opening_volley = 90000000,
+	human_backheel = 90000000, chip_over_marker = 90000000,
+}, tests = {
+	opening_volley = function()
+		local match<const> = run_up(4 | 32, 2627)
 		local ball<const> = match.ball
-		for tick = 0x94e, 2749 do
-			advance(match, tick < 2606 and 0 or (tick < 2622 and 8 or 16))
+		for tick = 2628, 2635 do advance(match, 4) end
+		assert(match.owner.has_ball and ball.kicks == 0)
+		advance(match, 4)
+		assert(not match.owner.has_ball and ball.speed == 63 and ball.heading == 0 and ball.z > 0)
+	end,
+	human_backheel = function()
+		local match<const> = run_up(4, 2665)
+		local ball<const> = match.ball
+		for tick = 2666, 2677 do advance(match, tick < 2670 and (8 | 32) or 0) end
+		assert(match.owner.has_ball and ball.kicks == 0)
+		advance(match, 0)
+		assert(not match.owner.has_ball and ball.speed == 32 and ball.heading == 128)
+	end,
+	chip_over_marker = function()
+		local match<const> = run_up(8, 2655)
+		local ball<const> = match.ball
+		for tick = 2656, 2657 do advance(match, 2 | 32) end
+		assert(match.owner.has_ball)
+		advance(match, 2 | 32)
+		assert(not match.owner.has_ball and ball.speed == 20 and ball.heading == 192)
+		for tick = 2659, 2664 do advance(match, tick == 2659 and (2 | 32) or 2) end
+		assert(ball.kicks == 1 and not match.owner.has_ball and ball.z >> 16 > 300,
+			'the pass must clear the defender rather than being taken at his feet')
+	end,
+	keep_ups = function()
+		local match<const> = run_up(8, 2621)
+		local ball<const> = match.ball
+		for tick = 2622, 2749 do
+			advance(match, 16)
 			if tick == 2640 then
 				assert(match.owner.has_ball and match.owner.side == 0 and ball.z >> 16 == 257)
 			elseif tick == 2670 then
@@ -52,12 +90,9 @@ return { kind = 'unit', phase_cycles = { keep_ups = 90000000, third_touch = 9000
 		assert(match.owner.has_ball and match.owner.side == 0 and ball.z >> 16 > 256)
 	end,
 	third_touch = function()
-		local match<const> = field(cup.new(19, 0, 0), 6, 1, 3, 0)
-		match.rng = 0x908e
+		local match<const> = run_up(4, 2665)
 		local ball<const> = match.ball
-		for tick = 0x94e, 2723 do
-			advance(match, tick < 2606 and 0 or (tick < 2666 and 4 or 16))
-		end
+		for tick = 2666, 2723 do advance(match, 16) end
 		-- The third touch reverses the draw-back while retaining possession.
 		local before<const> = ball.x
 		assert(ball.vz < 0 and ball.vx < 0)

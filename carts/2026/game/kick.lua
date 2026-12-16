@@ -76,4 +76,12 @@ local pass<const> = function(match,kicker,x,y,speed,reach)
 	pass_to(match,kicker,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(match,kicker) end
 end
-return {aim=aim,launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}
+-- A6D8: plant the ball on the proposed step, without moving the player.
+local backheel<const> = function(match, kicker, x, y)
+	local ball<const> = match.ball
+	ball.x, ball.y = (x << 16) | (ball.x & 65535), (y << 16) | (ball.y & 65535)
+	ball.vx, ball.vy = 0, 0
+	kicker.state_machines:dispatch('backheel')
+end
+
+return {backheel=backheel,aim=aim,launch=launch,shoot=shoot,pass=pass,pass_to=pass_to}

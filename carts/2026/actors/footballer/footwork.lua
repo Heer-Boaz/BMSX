@@ -1,3 +1,10 @@
+local kick<const> = require('game/kick')
+local geo<const> = require('game/geometry')
+local relations<const> = require('game/relations')
+local flags<const> = require('rules/ball_flags')
+local sound<const> = require('game/sound')
+local stands<const> = require('game/stands')
+local cues<const> = require('audio/field_cues')
 local juggling<const> = require('actors/footballer/juggling')
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
@@ -55,6 +62,33 @@ local receive<const> = function(self)
 	return '/kick/trap'
 end
 
+-- A1FC..A2A4: the reversed pass takes precedence over pressure.
+local pass<const> = function(self, match, x, y, stick, before)
+	if stick ~= 15 and (before - self.target + 16) & 0xe0 == 128 then
+		kick.backheel(match, self, x, y)
+		return
+	end
+	relations.sweep(match, self, x, y)
+	if (self.mark_dist ~ 0x80000000) < (0x40000 ~ 0x80000000) and
+		-- DB06: the same team stat (+2B) also controls keeper catches.
+		(self.captain or match.teams[self.side].catch > 8) then
+		local mx<const>, my<const> = relations.mark_pose(self)
+		local bearing<const> = geo.polar(mx - x, my - y)
+		if (bearing - self.target + 32) & 0xc0 == 0 then
+			self.state_machines:dispatch('chip')
+			return
+		end
+	end
+	kick.pass(match, self, x, y, stick == 15 and 32 or 35, stick == 15 and 0x800 or 0x1500)
+	self.state_machines:dispatch('pass_follow')
+end
+
+local lock_boot<const> = function(self)
+	if stands.boot_lock then self:emit('crowd_boot_lock') end
+	local ball<const> = self.scene.members.match.ball
+	ball.flags = ball.flags | flags.stopped
+end
+
 local register<const> = function()
 	library.register('footwork', {
 		initial = 'ready',
@@ -70,8 +104,8 @@ local register<const> = function()
 					pass_follow = '/kick/pass',
 					shot_follow = '/kick/shot',
 					running_follow = '/kick/running',
-					heel_windup = '/kick/heel_windup',
-					heel_follow = '/kick/heel_follow',
+					backheel = '/kick/heel_windup',
+					chip = '/kick/chip',
 					pivot = '/pivot/regular',
 					heel_turn = '/pivot/heel',
 					look_back = '/look_back',
@@ -102,16 +136,51 @@ local register<const> = function()
 					shot = {
 						timelines = { kick_pose = { def = clips.shot, on_finished = '/ready' } },
 					},
+					chip = {
+						entering_state = function(self)
+							sound.play(cues.super_tech)
+							lock_boot(self)
+							self.facing = self.target
+							self.chip_offset = ((self.target + 64) & 128) == 0 and 4 or 0
+							local dx<const>, dy<const> = geo.vector(self.target, 16)
+							self.air_dx, self.air_dy = dx // 65536, dy // 65536
+						end,
+						timelines = { kick_pose = { def = clips.chip, on_finished = '/kick/chip_landing' } },
+					},
+					chip_landing = {
+						entering_state = function(self)
+							self.draw_z = 0
+							sound.play(cues.body_lands)
+						end,
+						timelines = { kick_pose = { def = clips.chip_landing, on_finished = '/ready' } },
+					},
 					heel_windup = {
 						entering_state = function(self)
+							lock_boot(self)
 							self.heel_west = ((self.target + 64) & 128) ~= 0
 						end,
 						timelines = { kick_pose = {
 							def = clips.backheel_windup, play_options = backheel_direction,
-							on_finished = '/ready',
+							on_finished = '/kick/heel_follow',
 						} },
 					},
 					heel_follow = {
+						entering_state = function(self)
+							-- A91A reads the stick at contact, not at windup.
+							local match<const> = self.scene.members.match
+							if match.owner == self then
+								local facing<const> = self.facing
+								local speed, reach = self.pass_speed, self.pass_reach
+								if self.control then
+									local neutral<const> = self.command & 15 == 15
+									speed, reach = neutral and 32 or 35, neutral and 0x800 or 0x1500
+								end
+								kick.pass(match, self, self.x, self.y, speed, reach)
+								self.facing = facing
+							end
+							sound.play(cues.super_tech)
+							sound.play(cues.fine_play)
+						end,
 						timelines = { kick_pose = {
 							def = clips.backheel_follow, play_options = backheel_direction,
 							on_finished = '/ready',
@@ -175,4 +244,4 @@ local register<const> = function()
 	})
 end
 
-return { register = register }
+return { register = register, pass = pass }

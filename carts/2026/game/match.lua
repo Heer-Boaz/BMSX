@@ -297,7 +297,6 @@ function fixture.advance(match,keys)
 	-- No decision reads these records before the end of the opening wait.
 	if not ball.parked then
 		if match.tick>=opening.release_tick-1 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
-		if ball.flags&0xa000==0x2000 and not match:has_tag('keeper_service') then ball.land_ticks=ball.land_ticks-1 end
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
 		elseif ball.flags & ball_flags.boundary_mask == 0 and not match:has_tag('regroup') then possession.resolve_contacts(match) end
 		if not ball.parked then
