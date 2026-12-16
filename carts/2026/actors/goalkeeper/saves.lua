@@ -71,10 +71,15 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	if intercept_height<=0 then return end
 	intercept_height=math.max(0,intercept_height-0x170)
 	if intercept_height>0x1b0 then
-		x,y=goalkeeper.line_x,goalkeeper.line_y;arrival_ticks,intercept_height=arrival(ball,x,y,ball_x,ball_y);intercept_height=math.min(0x1b0,intercept_height-0x170)
+		x,y=goalkeeper.line_x,goalkeeper.line_y
+		arrival_ticks,intercept_height=arrival(ball,x,y,ball_x,ball_y)
+		-- 118FC: unlike the first estimate, the line prediction keeps
+		-- negative clearance as the lob drops back within reach.
+		intercept_height=math.min(0x1b0,s16(intercept_height-0x170))
 	end
 	local dive_heading<const>,distance<const> = geo.polar(x-goalkeeper.x,y-goalkeeper.y)
-	local low<const> = intercept_height>0 and intercept_height<=0xef
+	-- 1193C / 11948: only zero skips the jump, then signed BGT.
+	local low<const> = intercept_height~=0 and intercept_height<=0xef
 	local data<const> = low and geo.low_dive or geo.high_dive
 	local jump_profile<const>: *word = data
 	local height_steps<const>: *u16 = data+8

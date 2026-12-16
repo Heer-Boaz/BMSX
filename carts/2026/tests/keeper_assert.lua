@@ -2,6 +2,8 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local possession<const> = require('services/possession')
+local kick<const> = require('game/kick')
 
 -- The projector can reject a keeper without suspending his task. Fold
 -- exactly the ordered composites submitted to 2f7a, not a stale pose.
@@ -39,6 +41,35 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	assert(hb==eb,'ball through palm contact: '..hb)
 end
 return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
+	descending_lob_on_the_line=function()
+		-- World 2701: the lob clears the keeper's first reach. At the
+		-- goal line only the middle trajectory needs no jump at all.
+		for height=736,738 do
+			local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+			m.flow:transition_to('/open_play')
+			local keeper<const>,shooter<const>,ball<const> = m.players[11],m.players[12],m.ball
+			keeper.x,keeper.y=5500,0xe80
+			keeper.fx,keeper.fy=keeper.x<<16,keeper.y<<16
+			ball.x,ball.y,ball.z=4096<<16,keeper.fy,height<<16
+			possession.claim(m,shooter)
+			kick.launch(m,shooter,0,54,34<<16)
+			for tick=2701,2745 do
+				m.tick=tick-m.field_clock
+				keeper:update()
+				ball:advance(tick)
+			end
+			if height==737 then
+				m.tick=m.tick+1
+				keeper:update()
+				possession.resolve_contacts(m)
+				assert(keeper.z==0 and keeper.has_ball,'expected a standing reception')
+			else
+				assert(keeper.z==29 and ball.speed==27 and ball.x//65536<6472,
+					'low parry from '..height..': jump '..keeper.z..', ball speed '..ball.speed)
+			end
+			m.scene:dispose()
+		end
+	end,
 	open_play_both_goals=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
