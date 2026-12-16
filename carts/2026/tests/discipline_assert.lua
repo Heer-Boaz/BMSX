@@ -203,6 +203,25 @@ return {kind='unit',phase_cycles={red_regroup=300000000,late_wall=240000000,left
 	late_wall=function() wall_at_end_line(0,1,true) end,
 	left_wall=function() wall_at_end_line(0,3) end,
 	right_wall=function() wall_at_end_line(1,2) end,
+	referee_footing=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local official<const> = game.referee
+		-- World 209CC at A67: starting at X=0, compare the field position
+		-- immediately before and after planting the foot in both directions.
+		local check<const> = function(facing,heading,turn,before,after)
+			official.x,official.facing=0,facing
+			game.ball.speed,game.ball.heading=24,heading
+			official.state_machines:dispatch('ball_contact')
+			for tick=0xa67,turn-1 do official.state_machines:update_clock(clock.gameplay) end
+			assert(official.x//65536==before,'before step: '..(official.x//65536))
+			official.state_machines:update_clock(clock.gameplay)
+			assert(official.x//65536==after,'after step: '..(official.x//65536))
+		end
+		check(0,128,0xb08,-295,-415)
+		check(128,0,0xb04,304,431)
+		check(0,0,0xab5,265,416)
+		check(128,128,0xab9,-256,-400)
+	end,
 	nearby_offender=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local official<const>,offender<const> = game.referee,game.players[3]

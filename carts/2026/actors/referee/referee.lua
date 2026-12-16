@@ -18,8 +18,10 @@ function referee_actor.register()
 end
 
 local plant_foot<const> = function(self)
-	local step<const> = self.backward and 0x88 or 0x90
-	self.x=self.x+((self.facing==0 and step or -step)<<16)
+	-- 211DA uses MOVEQ ($88 = -120), unlike MOVE.W at 210E4.
+	-- Both steps pass through 2125E with the remaining sideways speed.
+	local step<const> = self.backward and -120 or 144
+	self.x=self.x+((self.vx+(self.facing==0 and step or -step))<<16)
 end
 
 function referee_actor:bind()
