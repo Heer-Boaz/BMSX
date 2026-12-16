@@ -78,7 +78,7 @@ local animation<const> = function(batch,cabinet)
 	-- 3a51a: the player slides in behind the lettering.
 	if tick>278 then images.panel(batch,rom.image_title_player_addr,128+8*math.max(0,302-tick),15,192,208,0) end
 	heading(batch,tick-213)
-	if tick>=215 and tick<277 then stars.draw(batch,tick-213) end
+	if tick>=214 and tick<275 then stars.draw(batch,tick-213) end
 	year(batch,tick)
 	if tick<406 then return end
 	images.panel(batch,rom.image_title_publisher_addr,96,166,112,32,0)

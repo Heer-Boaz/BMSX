@@ -25,7 +25,8 @@ local launch<const> = function(cabinet)
 		local seed<const> = random(cabinet)
 		local birth<const> = (seed>>8)&31
 		local strip<const> = seed&3
-		star.first=birth+2
+		-- The first pose reaches the display one turn after the corresponding ball pose.
+		star.first=birth+1
 		star.last=star.first+programs[strip]
 		star.strip=4+96*strip
 		local spread<const> = random(cabinet)&255

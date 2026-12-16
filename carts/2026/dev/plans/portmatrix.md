@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 3A23A, 3A8DA–3A96E | Titel: de eerste sterpose volgt één beurt na de bijbehorende balpositie, niet twee. De afwijking bij het logo zat in de sterren. | MAME World koude start: 40E85C=3D2E vóór 1850. In de vergelijking dezelfde RNG-invoer na titelbeurt 171, niet in de cart vastgezet. MAME 1853, 1858, 1871, 1873, 1884, 1891, 1900, 1911, 1922, 1931 en 1933 tegen titelcaptures op frame −1640: elk 71680/71680 actieve pixels gelijk in RGB555. |
 | 265BA–26608, 16C42–16C66, 16D40–16D5C | Medailles en shirtwissel: de stap van het gevolgde punt (Q16) overschrijft niet langer de resterende veldverschuiving. Projectierijen ±256 keren ook tegen de vorige beweging in. | Vóór: camera naar de zijlijn vanaf beurt 1912 resp. 1130. Na: eindfilm 2, MAME p2 en cart, scroll X/Y 512/512 gelijk op 3155–3666; bij terugkeer van het podium −15, −28, −13, 0 op 3574–3577. Eindfilm 3: alle elf paren wisselen. |
 | 200A6, 200D0–20102, 25CD0–25D5E | YOU ARE SUPER HERO schuift tot +173. Foto en tekst verbleken samen; alle drie de eindfilms komen uit wit tevoorschijn. | MAME solo, frame 3450 ronde 7, 1–0, tijd nul; 20092 op 3930. +12 elke vier vanaf +250, wit op +322. Seeds 1/2/2A2F: veld vanaf filmbeurt 18, normale kleuren op 158. Cart cup_screen: stilstaand bord gelijk in RGB555, tussenfasen visueel gecontroleerd, GPU-kleurbenadering. |
 | 205D6, 20362–203B8, 1D216 | Tegenstanderloting: teller schuift mee naar binnen. Bij vertrek vergroten vlaggen, tekst en teller; de foto blijft op schaal. De kleuren vervagen naar wit behalve die van de teller. | MAME coop, zelfde 1–0-proef als hieronder: laatste vlag 4052, zoomregister vanaf 4128, +6 per twee beurten vanaf 4129, volledig wit op 4203. Cart cup_screen.shared_roulette: zoom en laatste fotofase visueel gecontroleerd, gekozen tegenstander in ronde 2 bevestigd. GPU-schaal en kleurbenadering, geen pixelpariteitsclaim. |
@@ -229,7 +230,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Attract · invoer | 87F0 → 895E–89B4 | 🟢 | 8A9E en 8AAE op het onbetaalde titelscherm in plaats van tijdens de uitgestelde demo’s. Begin boven, draai twee keer via links of rechts, laat na de laatste diagonaal los. |
 | Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA gedurende 300 ticks; title_codes controleert beide richtingen en muntinworp. |
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
-| Titel · bal en logo | 3A23A / 3A288 | 🟡 | Vóór de sterren, MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
+| Titel · bal en logo | 3A23A / 3A288 | 🟢 | MAME 1871 en 1884 met dezelfde RNG-invoer: beide 71680/71680 gelijk, inclusief sterren. |
 | Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🟢 | video/title_stars: 64 slots, vier strips, 16 sprites op één pagina. Vier paletten tegen MAME gecontroleerd. De RNG-fase verschilt zonder demo. |
 
 ## Actiekeuze | rules/cabinet.lua
@@ -412,7 +413,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 2F842,30628 | 2F84A/30630, elk acht posities | Eerste balcontact per ronde. Zie P1. |
 | 2FA6A,30856 | 2FA72/3085E, elk vier posities, tweede en vierde gedeeld | Keuze met bal per landengroep. |
 | 30418 | 30420 → 30428/304CE | Twee takken zonder bal; vergelijking met off_ball_ai apart van gelijkheid tussen ROM-groepen. |
-| 3A244,3A292,3A2C4,3A2DA | 3A1F2 zet A3 op 3A2E6 | Titelbal en logo, zie pixelverschil hierboven. |
+| 3A244,3A292,3A2C4,3A2DA | 3A1F2 zet A3 op 3A2E6 | Titelbal en logo, zie titelvergelijking hierboven. |
 
 | Sound PC | Bron van sprong of decoderstop | Vergelijking |
 |---|---|---|
