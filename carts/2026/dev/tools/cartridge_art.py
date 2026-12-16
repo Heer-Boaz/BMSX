@@ -153,8 +153,11 @@ def pack_players(program, regions, out):
 
     art = Illustrations(out, program, regions, {})
     frames = PoseSheet()
+    # Replay history counts original submissions, not packed GPU draws.
+    merged = bytearray(max(poses) + 1)
     banks_used = {0x8e, 0x90}  # 10cb6 boot ball and 8072 Hyper ball ink
     for graphic, layers in sorted(poses.items()):
+        merged[graphic] = len(layers) - 1
         left, top, bank, size, pixels, palette = art.sprite_group(layers)
         assert len(palette) == 64
         frames.add(graphic, left, top, bank, size, pixels)
@@ -170,6 +173,7 @@ def pack_players(program, regions, out):
         size, pixels = art.rectangle(ptr, flips=right)
         frames.add(0x1a30+index, 0 if right else -size[0], -160, 0x143, size, pixels)
     frames.write(out)
+    (out/'ic_replay_layers.bin').write_bytes(merged)
     levels = program[0x336E:0x338E]
     table = [packed_color(program,0x341d6+slot*2,levels) for slot in range(0x1000)]
     # 34d2 -> 32f0 rotates pens 1..31 in bank 8a. One 64-byte

@@ -18,31 +18,36 @@ struct replay_pose
 	height: u16
 end
 struct replay_picture
-	first: word
-	count: u16
+	back: u16
+	span: u16
 	scroll_x: i16
 	scroll_y: i16
 	raster_x: i16
 	raster_y: i16
 	split_y: i16
-	angle: u16
-	height: u16
+	angle: u8
+	height: u8
 	focal: u16
-	crowd: u16
+	crowd: u8
+	merged: u8
 	chroma: u8
 	light: u8
 	marker: u8
 	variant: u8
 end
-bss poses: replay_pose[8192]
-bss pictures: replay_picture[210]
+-- A picture header is two pose records. When it starts at 8191 its
+-- second half lives in the extra contiguous record instead of slot 0.
+-- The cursor still charges both records against the 8192-slot ring.
+bss poses: replay_pose[8193]
 
+local merged<const>: *u8 = rom.bin_ic_replay_layers_addr
 local append<const> = function(tape,graphic,ink,x,y,width,height,mirror)
 	local pose<const>: *replay_pose = &poses[tape.cursor&8191]
 	pose.x,pose.y,pose.graphic=x,y,graphic
 	pose.ink=ink|(mirror and 0x8000 or 0)
 	pose.width,pose.height=width,height
 	tape.cursor=tape.cursor+1
+	tape.merged=tape.merged+merged[graphic]
 end
 
 local record<const> = function(game)
@@ -51,9 +56,10 @@ local record<const> = function(game)
 	if game.tick<0 or game.result or game.shootout or game.piet.player or (game.special and game.special.light==0) then return end
 	if game:has_tag('goal_break') and game.tick-game.restart.goal_tick>10 then return end
 	tape.live=true
-	tape.last=tape.last+1
-	tape.first=math.max(tape.first,tape.last-209)
-	local frame<const>: *replay_picture = &pictures[tape.last%210]
+	local frame<const>: *replay_picture = &poses[tape.cursor&8191]
+	frame.back=tape.cursor-tape.last
+	tape.last=tape.cursor
+	tape.cursor=tape.cursor+2
 	local lens<const> = game.tracking
 	frame.scroll_x,frame.scroll_y=game.scroll_x,game.scroll_y
 	frame.raster_x,frame.raster_y,frame.split_y=lens.raster_x,lens.raster_y,lens.split_y
@@ -61,17 +67,46 @@ local record<const> = function(game)
 	frame.crowd,frame.chroma=game.crowd.frame,game.chroma
 	frame.light=game.special and game.special.light or 128
 	frame.marker=game.highlight
-	frame.first=tape.cursor
+	tape.merged=0
 	frame.variant=sprites.compose(game,tape,append)
-	frame.count=tape.cursor-frame.first
-	-- Each picture also occupied two records in the board's circular RAM.
-	tape.cursor=tape.cursor+2
-	while tape.cursor-pictures[tape.first%210].first>=8192 do tape.first=tape.first+1 end
+	frame.merged=tape.merged
+	frame.span=tape.cursor-tape.last
+end
+
+-- 1021C limits the decision to 210 pictures. FED0 instead plays from
+-- the oldest complete picture still in RAM, even on a sparse pitch.
+local select_start<const> = function(tape)
+	-- A baked stance costs one BMSX pose but three original records.
+	-- Keep the playback window independent of how art was packed.
+	local index,sum,remaining,space=tape.last,0,210,8191
+	local first
+	while index>=0 do
+		local frame<const>: *replay_picture = &poses[index&8191]
+		space=space-frame.span-frame.merged
+		if space<0 then break end
+		first=index
+		sum=sum+frame.marker
+		remaining=remaining-1
+		if remaining==0 and sum<0xa0 then return end
+		if frame.back>space then break end
+		index=index-frame.back
+	end
+	if sum>=0xa0 then return first end
+end
+
+local advance<const> = function(index)
+	local frame<const>: *replay_picture = &poses[index&8191]
+	return index+frame.span,frame.marker
+end
+
+local rewind<const> = function(index)
+	local frame<const>: *replay_picture = &poses[index&8191]
+	return index-frame.back
 end
 
 local draw_poses<const> = function(batch,index)
-	local frame<const>: *replay_picture = &pictures[index%210]
-	for i=frame.first,frame.first+frame.count-1 do
+	local frame<const>: *replay_picture = &poses[index&8191]
+	for i=index+2,index+frame.span-1 do
 		local pose<const>: *replay_pose = &poses[i&8191]
 		art.draw(batch,pose.graphic,pose.ink&32767,pose.x,pose.y,pose.width,pose.height,pose.ink&32768~=0)
 	end
@@ -99,7 +134,7 @@ end
 
 local draw<const> = function(match,batch)
 	local tape<const> = match.replay
-	local frame<const>: *replay_picture = &pictures[tape.head%210]
+	local frame<const>: *replay_picture = &poses[tape.head&8191]
 	local view<const> = tape.view
 	local lens<const> = view.tracking
 	view.scroll_x,view.scroll_y=frame.scroll_x,frame.scroll_y
@@ -117,5 +152,4 @@ local draw<const> = function(match,batch)
 	wipe(match,batch)
 end
 
-local marker<const> = function(index) return pictures[index%210].marker end
-return {record=record,marker=marker,draw=draw,draw_poses=draw_poses,wipe=wipe}
+return {record=record,select_start=select_start,advance=advance,rewind=rewind,draw=draw,draw_poses=draw_poses,wipe=wipe}

@@ -89,7 +89,6 @@ local draw<const> = function(component,batch)
 	if game.tick<0 then
 		scoreboard.draw(batch,game);return
 	end
-	local piet<const> = game.piet
 	local variant
 	if game.replay.live then
 		variant = replay.draw_poses(batch,game.replay.last)
@@ -97,21 +96,6 @@ local draw<const> = function(component,batch)
 		variant = sprites.compose(game,batch,art.draw)
 	end
 	goal_mesh(batch,variant,stadium.posts)
-	-- da12 uses the pitch side, the permanent member bit and the
-	-- physical port. A change of possession does not swap 1P and 2P.
-	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then
-		for port=0,1 do
-			local pad<const> = game.cup.pads[port]
-			if pad.actor then
-				if pad.marker_graphic then
-					local size<const> = pad.marker_flying and 128 or 256
-					art.draw(batch,pad.marker_graphic,0,
-						160-pad.marker_x//65536,240-pad.marker_y//65536-pad.marker_lift,size,size)
-				end
-				if pad.show_captain then art.draw(batch,0x11f5+port,0,160-pad.captain_x,240-pad.captain_y,256,256) end
-			end
-		end
-	end
 	if g then art.lighting(128);special.draw(batch,g) end
 	scoreboard.draw(batch,game,hud_tint)
 	if f then

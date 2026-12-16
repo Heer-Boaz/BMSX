@@ -224,6 +224,21 @@ local compose<const> = function(game,batch,emit)
 		end
 		::next_draw::
 	end
+	-- da12 uses the pitch side, the permanent member bit and the
+	-- physical port. A change of possession does not swap 1P and 2P.
+	if not piet.player and not game:has_tag('await_kickoff') and (not g or g.hud) then
+		for port=0,1 do
+			local pad<const> = game.cup.pads[port]
+			if pad.actor then
+				if pad.marker_graphic then
+					local size<const> = pad.marker_flying and 128 or 256
+					emit(batch,pad.marker_graphic,0,
+						160-pad.marker_x//65536,240-pad.marker_y//65536-pad.marker_lift,size,size)
+				end
+				if pad.show_captain then emit(batch,0x11f5+port,0,160-pad.captain_x,240-pad.captain_y,256,256) end
+			end
+		end
+	end
 	return variant
 end
 return {compose=compose}
