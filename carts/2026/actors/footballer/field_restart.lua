@@ -20,6 +20,7 @@ local release_throw<const> = function(taker)
 	local ball<const> = match.ball
 	local dx<const>,dy<const> = geo.vector(taker.facing,1)
 	ball.parked=false
+	taker:emit('ball_thrown')
 	pass(match,taker,taker.x+dx//32,taker.y+dy//32,32)
 	ball.flags=ball.flags|ball_flags.reentering
 end

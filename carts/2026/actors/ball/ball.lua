@@ -101,6 +101,7 @@ function ball_actor:resolve_boundaries(open_play)
 			and self.z // 65536 <= pitch.crossbar then
 			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
 				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then return true end
+			self:emit('goal_frame_hit')
 			self.flags = self.flags & ball_flags.clear_power
 			local inside<const> = pitch.goal_line - 1
 			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)

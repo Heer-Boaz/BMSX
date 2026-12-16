@@ -43,7 +43,6 @@ end
 -- a91a..a9be and 8460. A pass has a target point, not constant gravity
 -- plus a hardwired trajectory. The number of flight ticks sets its lift.
 local pass_to<const> = function(match,kicker,tx,ty,speed)
-	sound.play(cues.pass) -- 8460: audible even if possession changed before delivery
 	if kicker~=match.owner then return end -- 846a, before touching any flight word
 	local ball<const> = match.ball
 	local angle<const>,distance<const> = geo.polar(tx-ball.x//65536,ty-ball.y//65536)
@@ -65,6 +64,7 @@ local pass<const> = function(match,kicker,x,y,speed,reach)
 	end
 	kicker.facing=kicker.target
 	ball.z=ball.z&65535 -- a9b4 belongs to the field pass, not to the shared release
+	sound.play(cues.pass)
 	pass_to(match,kicker,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(match,kicker) end
 end

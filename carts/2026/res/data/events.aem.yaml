@@ -9,6 +9,39 @@ channels:
     break: { max_playbacks: 1 }
 
 events:
+    # 24A40: cue 6C, terrace gain 21/4096.
+    celebration_terrace:
+        channel: terrace
+        rules:
+            - go: { audio: { $asset: audio:crowd_terrace }, modulation_params: { volumeDelta: -45.8 } }
+    celebration_beat:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_37 } }
+    celebration_accent:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_77 } }
+    goal_frame_hit:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_21 } }
+    ball_thrown:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_29 } }
+    keeper_high_catch:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2c } }
+    keeper_punt:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2d } }
+    keeper_bounce:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2f } }
     boot_launch:
         channel: sfx
         rules:

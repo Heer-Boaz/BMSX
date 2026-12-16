@@ -93,6 +93,7 @@ local release<const> = function(self)
 	local rx<const>,ry<const> = rng(match),rng(match)
 	local tx<const> = (0x700+(rx&511))*(self.side==0 and 1 or -1)
 	local ty<const> = self.aim_row==2 and self.spot_y or ((self.aim_row==0 and 0x600 or 0x1400)+(ry&255)-128)
+	self:emit('keeper_punt')
 	kick.pass_to(match,self,tx,ty,action.speed)
 	set.whistle(match)
 end

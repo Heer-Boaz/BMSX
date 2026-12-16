@@ -1,3 +1,5 @@
+local sound<const> = require('game/sound')
+local cues<const> = require('audio/field_cues')
 local camera<const> = require('video/camera')
 local claim<const> = require('game/controls').claim
 local ball_flags<const> = require('rules/ball_flags')
@@ -31,6 +33,7 @@ end
 -- 17c2a/18108: only the original kick can lose a boot, not the retake.
 local strike<const> = function(match,taker)
 	local restart<const> = match.set_piece
+	sound.play(cues.pass)
 	match.ball.flags=match.ball.flags|ball_flags.reentering
 	whistle(match)
 	local phase<const> = (match.field_clock+match.tick)&31

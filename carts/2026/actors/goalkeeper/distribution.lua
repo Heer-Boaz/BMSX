@@ -66,6 +66,7 @@ local collect<const> = function(self)
 	local octant<const> = ((self.facing+16)&255)>>5
 	if ((ball.z//65536-self.z)&65535)>128 or ball.flags&ball_flags.power_mask~=0 then
 		ball.flags=ball.flags & ball_flags.clear_power
+		self:emit('keeper_high_catch')
 		stands.start(stands.reaction)
 		self.flash=15
 		self.base=kit.high_catch+6*octant
@@ -177,7 +178,10 @@ local catch_bounce<const> = function(self)
 		ball.parked=true
 		return '/service/bounce_repeat'
 	end
-	if ball.z//65536==0 then ball.vz=0x200000 end
+	if ball.z//65536==0 then
+		ball.vz=0x200000
+		self:emit('keeper_bounce')
+	end
 	self.graphic=self.base+(ball.z//65536<160 and 3 or 2)
 end
 
@@ -196,6 +200,7 @@ local throw_ball<const> = function(self)
 	ball.y=(self.y<<16)|(ball.y&65535)
 	ball.z=((self.z+strips.throw.height)<<16)|(ball.z&65535)
 	ball.parked=false
+	self:emit('ball_thrown')
 	deliver(match,self,strips.throw)
 	ball.flags=(ball.flags|ball_flags.reentering) & ball_flags.clear_end_plane
 end
@@ -222,7 +227,11 @@ local strike_punt<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
 	ball.flags=ball.flags&0xf7ff
-	if ball.heading==self.facing then deliver(match,self,strips.punt) end
+	if ball.heading==self.facing then
+		self:emit('keeper_punt')
+		sound.play(cues.pass) -- 12920 enters at 8460, unlike a goal kick.
+		deliver(match,self,strips.punt)
+	end
 	motion.step(self,self.vx,self.vy)
 end
 

@@ -108,4 +108,22 @@ local clips<const> = {
 	rise=strip({{8,kit.skid_recovery},{8,kit.skid_recovery+8}}),
 }
 
+-- Task 47 (24A2C): authored delays accumulate from the start of the
+-- lead pose. The terrace starts with the first beat, not on approach.
+local rhythm<const> = function(delays,accent)
+	local keys<const> = {{frame=delays[1],event='celebration_terrace',direction='forward'}}
+	local frame=0
+	for i=1,#delays do
+		frame=frame+delays[i]
+		keys[i+1]={frame=frame,event=i>=accent and 'celebration_accent' or 'celebration_beat',direction='forward'}
+	end
+	return {{kind='event',keys=keys}}
+end
+clips.quartet_lead.tracks=rhythm({65,80,80},1)
+clips.solo.tracks=rhythm({25,24,24,24,24,12,12,12,12,24,24},11)
+clips.lineup_lead={
+	phase='physical',clock_source=clock.manual,frames=clips.lineup.frames,
+	params=clips.lineup.params,apply=sample,tracks=rhythm({10,30,30},3),
+}
+
 return clips

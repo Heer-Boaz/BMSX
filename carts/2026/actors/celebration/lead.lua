@@ -7,6 +7,17 @@ local s16<const> = require('game/words').signed16
 local lineup_x<const>: *u16 = clips.lineup_x
 local quartet<const>: *u16 = clips.quartet_xy
 
+local lineup_pose<const> = function(def,exit)
+	return {
+		entering_state = function(self)
+			self.layer2, self.layer3 = 0, 0
+			self.celebration.base = kit.lineup
+		end,
+		timelines = { celebration = { def = def, on_finished = exit } },
+		update = function(self) self.timelines:advance('celebration') end,
+	}
+end
+
 -- 24f2a: claim marks in field-slot order. Each player's delay counts
 -- only after the last participant has reached the row and turned.
 local lineup<const> = {
@@ -44,25 +55,13 @@ local lineup<const> = {
 			update = function(self)
 				if self.scene.members.match.restart.barrier ~= 0 then return end
 				self.celebration.hold = self.celebration.hold - 1
-				if self.celebration.hold == 0 then return '/lineup/pose' end
+				if self.celebration.hold == 0 then
+					return self.x == 0 and '/lineup/centre' or '/lineup/pose'
+				end
 			end,
 		},
-		pose = {
-			entering_state = function(self)
-				self.layer2, self.layer3 = 0, 0
-				self.celebration.base = kit.lineup
-			end,
-			timelines = {
-				celebration = {
-					def = clips.lineup,
-					on_finished = function(self)
-						if self.x == 0 then return '/release' end
-						return '/home'
-					end,
-				},
-			},
-			update = function(self) self.timelines:advance('celebration') end,
-		},
+		pose = lineup_pose(clips.lineup,'/home'),
+		centre = lineup_pose(clips.lineup_lead,'/release'),
 	},
 }
 

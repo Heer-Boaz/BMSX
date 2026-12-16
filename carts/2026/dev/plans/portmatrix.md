@@ -17,6 +17,8 @@
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
 | 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
 | Geluid | 16 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
+| 24A2C, 24C52, 24E8C, 24FC4 | Drie ritmes op de leidende vieringspose via Timeline en AEM | celebration: 10 scenario’s; geen audiogolfvergelijking |
+| 7D88, 121BC, 125D6, 1291A, 1292A, 1322C, 179E8 | Doelkader, hoge vangbal, stuit, uittrap, worp en ingooi | keeper, distribution, setpiece, pass_credit |
 | Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
 ## Speloverzicht bij de nulmeting
