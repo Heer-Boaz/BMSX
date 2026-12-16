@@ -71,7 +71,7 @@ import type {
 } from './compiler/program';
 import { InlineBudget, type InlineCandidate, type InlineFrame } from './compiler/inlining';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
-import { optimizeInstructions, type Instruction, type OptimizationLevel } from './compiler/optimizer';
+import { JUMP_COPY_DEFINES, JUMP_COPY_KEEPS, optimizeInstructions, type Instruction, type OptimizationLevel } from './compiler/optimizer';
 import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { computeBlockLiveness } from './compiler/optimizer/liveness';
 import { allocateFrameSlots } from './compiler/optimizer/frame_slots';
@@ -5110,17 +5110,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private emitValueJump(expression: LuaExpression, jumpOnTruthy: boolean, result: { target: number } | undefined): number {
 		const op = jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT;
 		if (result === undefined) return this.emitJumpPlaceholder(op, this.compileExpression(expression, OperandUse.Immediate));
-		// A temporary target is dead until this expression writes it, so the copy
-		// may be skipped when the branch falls through. A local's old value can
-		// still be read by the other operand.
-		if (expression.kind !== LuaSyntaxKind.IdentifierExpression || result.target < this.localCount) {
+		if (expression.kind !== LuaSyntaxKind.IdentifierExpression) {
 			return this.emitJumpPlaceholder(op, this.compileExpression(expression, result.target));
 		}
 		const source = this.compileExpression(expression, OperandUse.Immediate);
 		const jump = this.emitJumpPlaceholder(op, result.target);
 		if (source !== result.target) {
 			this.code[jump].b = source;
-			this.code[jump].c = 1;
+			// A temporary target is written before it is read on either path. A
+			// local keeps its value when the branch falls through, where the other
+			// operand can still read it (`x = y or x + 1`).
+			this.code[jump].c = result.target >= this.localCount ? JUMP_COPY_DEFINES : JUMP_COPY_KEEPS;
 		}
 		return jump;
 	}

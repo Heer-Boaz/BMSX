@@ -128,8 +128,9 @@ Both compilers must emit these, end to end with the handlers (decided
 (lj_parse.c bcemit_store), `ISTC/ISFC` for `a and b` / `a or b` whose
 left operand is already in another register (lj_parse.c bcemit_branch,
 jmp_patchtestreg). TS compiler: done (b225ac11a) — SETUP with a constant
-in C, JMPIF/JMPIFNOT with C = 1 copying B to A; the copying form only for
-a temporary target, because liveness treats it as a definition of A.
+in C, JMPIF/JMPIFNOT with C != 0 copying B to A. Liveness knows both
+cases: a temporary target is a definition, a local target is also read
+(it keeps its value on the fall-through).
 BIOS: `compiler.lua` assignment (line ~650) and logical expression
 (line ~180-195).
 

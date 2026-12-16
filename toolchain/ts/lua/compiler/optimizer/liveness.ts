@@ -2,7 +2,7 @@ import { OpCode, decodeValueCount, varargResultCount } from '../../../../../mach
 import { nextSetBit } from '../../../../../machine/ts/common/bitset';
 import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
 import type { UpvalueLocation } from '../../../../../machine/ts/spec/blua32/image_format';
-import type { Instruction } from './index';
+import { JUMP_COPY_DEFINES, type Instruction } from './index';
 import { isRegisterOperand } from './instructions';
 
 const RK_B = 1;
@@ -66,10 +66,11 @@ export function visitInstructionUses<T>(
 		case OpCode.SETUP:
 			if ((instruction.rkMask & 2) === 0) visitRegister(state, visitor, instruction.a);
 			break;
-		// The copying form (C = 1) tests B and writes A.
+		// The copying form tests B; A is read when it keeps its value on the fall-through.
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
-			visitRegister(state, visitor, instruction.c === 1 ? instruction.b : instruction.a);
+			if (instruction.c !== JUMP_COPY_DEFINES) visitRegister(state, visitor, instruction.a);
+			if (instruction.c !== 0) visitRegister(state, visitor, instruction.b);
 			break;
 		case OpCode.SETGL:
 		case OpCode.ERRNNIL:
@@ -191,7 +192,7 @@ export function visitInstructionDefs<T>(
 	switch (instruction.op) {
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
-			if (instruction.c === 1) visitRegister(state, visitor, instruction.a);
+			if (instruction.c !== 0) visitRegister(state, visitor, instruction.a);
 			break;
 		case OpCode.MOV:
 

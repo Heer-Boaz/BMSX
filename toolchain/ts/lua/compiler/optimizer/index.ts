@@ -7,6 +7,11 @@ import { getJumpTarget, isJump, isSkipInstruction, remapInstructions } from '../
 
 export type InstructionFormat = 'ABC' | 'ABx' | 'AsBx';
 
+/** C of JMPIF/JMPIFNOT: the branch copies B to A (ISTC/ISFC). A falls through
+ * either dead (a definition) or with its old value (a read and a definition). */
+export const JUMP_COPY_DEFINES = 1;
+export const JUMP_COPY_KEEPS = 2;
+
 export type Instruction = {
 	op: OpCode;
 	a: number;

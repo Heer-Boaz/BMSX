@@ -43,7 +43,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
 				updateMax(instruction.a);
-				if (instruction.c === 1) updateMax(instruction.b);
+				if (instruction.c !== 0) updateMax(instruction.b);
 				break;
 			case OpCode.LOAD_MEM_D:
 			case OpCode.STORE_MEM_D:

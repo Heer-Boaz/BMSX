@@ -394,7 +394,7 @@ export function encodeFunctionBytecode(
 						throw new Error('[BytecodeEncoder] Unpatched jump instruction.');
 					}
 					// The copying form: ISTC/ISFC A,D copies D to A when it branches.
-					if (c === 1) emit(index, instructionAD(op === OpCode.JMPIF ? Bc.ISTC : Bc.ISFC, register(a), register(b)));
+					if (c !== 0) emit(index, instructionAD(op === OpCode.JMPIF ? Bc.ISTC : Bc.ISFC, register(a), register(b)));
 					else emit(index, instructionAD(op === OpCode.JMPIF ? Bc.IST : Bc.ISF, 0, register(a)));
 					branch(instruction.target);
 					break;
