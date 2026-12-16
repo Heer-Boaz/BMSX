@@ -35,6 +35,26 @@ local pressure_pass<const> = function(free)
 	end
 end
 
+-- World 2700: the keeper screens the direct shot and the carrier
+-- crosses instead of targeting a teammate. Measure release, not AI state.
+local cross<const> = function(round,setup,expected)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,round,3,0)
+	m.flow:transition_to('/open_play')
+	local carrier<const>,keeper<const>,ball<const> = m.players[12],m.players[11],m.ball
+	keeper.x,keeper.y=setup.keeper_x,setup.keeper_y
+	carrier.x,carrier.y,carrier.facing,carrier.target=0x1600,setup.y,setup.incoming,setup.incoming
+	carrier.held_ticks,carrier.has_ball,carrier.new_turn=setup.held,true,setup.held==0
+	m.rng,m.owner=setup.rng,carrier
+	ball.x,ball.y,ball.z,ball.flags=carrier.x<<16,carrier.y<<16,0,0x8001
+	for elapsed=0,expected.delay do
+		carrier:update(m,2700+elapsed)
+		if elapsed<expected.delay then assert(carrier.has_ball,'premature cross') end
+	end
+	assert(not carrier.has_ball and ball.speed==expected.speed and ball.heading==expected.heading,
+		'wrong cross from Y='..setup.y..' speed='..ball.speed..' heading='..ball.heading)
+	m.scene:dispose()
+end
+
 -- Draw the keeper off the ground with a high shot. The rebound must
 -- arrive during a real save, not a simulated keeper status bit.
 local draw_save<const> = function(m,keeper)
@@ -87,6 +107,23 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hp==poses,'attacking composites '..hp)
 end
 return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
+	long_cross_threshold=function()
+		-- One field unit changes the doubled span from 14FE to 1500.
+		local wing<const> = {y=0x502,keeper_x=0x1a00,keeper_y=0xc00,rng=0x101,incoming=64,held=0}
+		cross(2,wing,{delay=5,speed=34,heading=64})
+		wing.y=0x501
+		cross(2,wing,{delay=0,speed=63,heading=64})
+		wing.incoming=0
+		cross(2,wing,{delay=10,speed=63,heading=64})
+	end,
+	reverse_cross=function()
+		-- The target lies behind the carrier: the word span wraps.
+		local wing<const> = {y=0xf00,keeper_x=0x1a00,keeper_y=0xeff,rng=0x101,incoming=192,held=1}
+		cross(1,wing,{delay=5,speed=33,heading=192})
+		cross(2,wing,{delay=0,speed=63,heading=192})
+		local first_touch<const> = {y=0x1200,keeper_x=0x1900,keeper_y=0xf08,rng=0x2fe,incoming=192,held=0}
+		cross(2,first_touch,{delay=0,speed=63,heading=192})
+	end,
 	redirect_under_pressure=function() pressure_pass(true) end,
 	clear_blocked_lanes=function() pressure_pass(false) end,
 	standing_shot_after_control=function()

@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2EBBC–2EC10, 2EA92–2EB3A | Voorzet zonder vrij aanspeelpunt: vanaf ronde 2 gaat een ongekorte woordafstand ≥ 1500h naar de gewone schotroute, ook bij eerste contact. Een draai blijft mogelijk. | MAME World VS–Frankrijk, idle, gecontroleerde posities en invoer bij 2700, Franse aanvoerder X=1600h. Ronde 2: Y=0502h (14FEh) pass 34 op +5, Y=0501h (1500h) schot 63 op +0 of na draai +10, richting 64. Richting 192: FEFEh in ronde 1 pass 33 op +5, ronde 2 schot 63 op +0; FF04h eerste contact ook schot 63 op +0. Cart attack.long_cross_threshold en reverse_cross: 6/6 gelijk voor loslaattick, snelheid en richting. |
 | 2EC92–2ECAE, 2EDA0–2EDC0, 2EFF6–2F07C | AI controleert beide zijlijnen en eigen achterlijn bij elke dribbelstap, niet alleen bij de eerste. | MAME World VS–Frankrijk, idle, Franse aanvoerder. Gecontroleerde positie en looprichting bij eerste stap; bij korte dribbel ronde 2 en drukafstand 0230. Gewoon 2701→2702: (0063,1750)→(007C,1769), (0063,02B0)→(007C,0296). Kort 2700→2701: (0063,1750)→(007E,176B), (E7B0,0E00)→(E794,0DE4). Cart kiest de richting via verdedigers; 4/4 eindposities gelijk in positioning. |
 | 13558, 1133A–11346, 116B4, 11098 | Na de strafschop behouden beide keepers de fracties van hun veldpositie. De ontvangende keeper zet vóór de draai nog één stap naar de losse bal. | Zelfde World-proef als hieronder. 3781: D3=A9700E00, snelheid 24, stap +002FFFA0. Bij 123AC op 3782: Y=0E30. Met alleen D3-fractie op nul bij 116B4: Y=0E2F. Cart keeper_defence.penalty_return: beide gelijk. Andere keeper bij 13564: D3=5EDC0DCB → 5EDC0E80. |
 | 19186–19314, DC74, 123AC–12648 | Gemiste losse strafschop: veld en keeper hervatten tijdens de witte overgang. Na uitworp volgt de camera het spel. | MAME World VS–Frankrijk: op 3027 bij 17D50 alleen overtredingsplek naar (−1500h,E00h), A vanaf 3700. Mis 3568, veldherstel 3780 (+212), formatie 3781, keeper draait 3782, invoer 3812, 28CA vrij 3822. Cart discipline: +212, ploeg beweegt en camera volgt, één B-puls op +32 na veldherstel geeft uitworp, tijd verstreken: eindsignaal na +42. Geen volledige baanvergelijking. |
@@ -578,7 +579,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 2E332–2E7D2 | 13 | Aanwezig | AI, bal benaderen, speelrichting en loopdoelen. | positioning en off_ball_ai. |
 | 2E8A6–2E8EC | 4 | Aanwezig | Afstanden en teamselectie. | relations en attack_ai. |
 | 2E954 | 1 | Aanwezig | Drie alternatieven en uitwijkpass. | attack_ai; alternatieven en pass richting doel. |
-| 2EA52–2EBBC | 2 | Aanwezig | Gewone pass en doelpoging. | attack_ai en attack. |
+| 2EA52–2EBBC | 2 | Aanwezig | Gewone pass en doelpoging. | attack_ai en attack; zie 2EA92 voor lange voorzetten. |
 | 2EC14 | 1 | Aanwezig | Eerste stuurpatroon bij druk. | positioning en geometry. |
 | 2ED32 | 1 | Aanwezig | Korte dribbel langs twee verdedigers. | attack_ai en positioning; tweede stuurreeks 2EDC4. |
 | 2EE44–2EFF6 | 7 | Aanwezig | Afdekken, richting, begrenzing en loopcorrecties. | positioning en off_ball_ai. Zie 2EFF6 per dribbelstap. |

@@ -46,19 +46,26 @@ end
 local pass<const> = function(match, striker, tick, heading, reach, redirect)
 	local incoming<const> = striker.target
 	striker.facing, striker.target = incoming, heading
+	local turn<const> = (incoming - heading + 32) & 255
+	if not redirect and reach >= 0x1000 then
+		-- 2EAA0..2EB00: test the unsigned span before limiting a pass.
+		-- From round two a long cross skips even the first-touch volley.
+		local forced<const> = reach >= 0x1500 and match.round >= 2
+		local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
+		if forced or (tick & 15) + 1 < match.round + striker.conceded + bonus then
+			if not forced and striker.held_ticks == 0 then
+				aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
+			elseif turn > 64 then
+				striker.state_machines:dispatch('turn_to_shoot')
+			else
+				kick.shoot(match,striker,heading,false)
+			end
+			return
+		end
+	end
 	striker.pass_speed = 32 + match.round
 	striker.pass_reach = math.min(reach, 0x1500)
-	local turn<const> = (incoming - heading + 32) & 255
-	local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
-	if not redirect and reach >= 0x1000 and (tick & 15) + 1 < match.round + striker.conceded + bonus then
-		if striker.held_ticks == 0 then
-			aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
-		elseif turn > 64 then
-			striker.state_machines:dispatch('turn_to_shoot')
-		else
-			kick.shoot(match,striker,heading,false)
-		end
-	elseif reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
+	if reach <= 0x800 and (heading & 127) == 0 and ((incoming - heading + 0x90) & 255) <= 0x20 then
 		kick.backheel(match,striker,striker.x,striker.y)
 	elseif turn > 64 then
 		striker.state_machines:dispatch('turn_to_pass')
