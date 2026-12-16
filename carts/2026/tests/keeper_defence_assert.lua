@@ -51,7 +51,23 @@ local second_stride<const> = function(heading)
 	return facing
 end
 
+-- World 3781, France: the penalty restart rewrites the integer
+-- coordinates at 13558. A second run zeroed D3's fraction at 116B4.
+local penalty_return<const> = function(fraction,expected_y)
+	local match<const>,keeper<const>,_,ball<const> = setup(1)
+	keeper.fy=(keeper.y<<16)|fraction
+	ball.flags,ball.speed=0,0
+	keeper:receive_restart(match)
+	assert(keeper.has_ball and keeper.x==-0x1800 and keeper.y==expected_y,
+		'keeper should step into the catch before turning to distribute')
+	match.scene:dispose()
+end
+
 return {kind='unit',tests={
+	penalty_return=function()
+		penalty_return(0xa970,0xe30)
+		penalty_return(0,0xe2f)
+	end,
 	curve_during_save=function()
 		assert(second_stride(159)==80 and second_stride(161)==80,'the keeper must still turn toward the approaching ball')
 	end,

@@ -56,7 +56,7 @@ local restart_in_hand<const> = function(match,side)
 	claim(match,goalkeeper)
 	-- Normal tracking follows the holder, then the released ball.
 	match.tracking.lock=nil
-	match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.set_piece=nil
+	match.stop_x,match.stop_y=match.ball.x//65536,match.ball.y//65536;match.set_piece=nil
 	for i=1,22 do
 		local footballer<const> = match.players[i]
 		if not footballer.is_goalkeeper and not footballer.sent_off then footballer.place=1 end

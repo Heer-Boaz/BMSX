@@ -117,11 +117,23 @@ function goalkeeper_actor:update()
 	self.state_machines:update_clock(clock.gameplay)
 end
 
+-- 191BA / DC90 / 13558: both keepers reload the integer coordinates
+-- from the field records, retaining the fractional halves of D2-D4.
+function goalkeeper_actor:place_for_restart(x,y)
+	self.x,self.y,self.z,self.draw_z=x,y,0,0
+	self.fx,self.fy,self.fz=(x<<16)|(self.fx&65535),(y<<16)|(self.fy&65535),self.fz&65535
+	self.tracking_flight=false
+	self.defence:abort()
+end
+
 function goalkeeper_actor:receive_restart(match)
 	local ball<const> = match.ball
-	self.x,self.y,self.z=self.side==0 and 0x1800 or -0x1800,0xe00,0
-	self.fx,self.fy,self.fz=self.x<<16,self.y<<16,0
-	ball.x,ball.y,ball.z=self.fx,self.fy,0xc0<<16
+	self:place_for_restart(self.side==0 and 0x1800 or -0x1800,0xe00)
+	ball.x,ball.y,ball.z=self.x<<16,self.y<<16,0xc0<<16
+	-- Before 11098 takes the request, 1133A runs one loose-ball
+	-- pursuit step even when already at the ball's coordinates.
+	local defence<const> = self.defence
+	defence.evaluate(self,defence,defence.operand)
 	ball.parked=true
 	possession.claim(match,self)
 	self.state_machines:dispatch('restart_in_hand')

@@ -71,11 +71,12 @@ local penalty<const> = function(match)
 			local player<const> = match.players[i]
 			if player.sent_off then goto next_player end
 			if player~=match.owner then
-				player.x,player.y=formation_home(match,player)
-				player.z,player.draw_z=0,0
 				if player.is_goalkeeper then
-					player.fx,player.fy=player.x<<16,player.y<<16
+					player:place_for_restart(formation_home(match,player))
 					player.state_machines:dispatch('kickoff')
+				else
+					player.x,player.y=formation_home(match,player)
+					player.z,player.draw_z=0,0
 				end
 			end
 			camera.publish_actor(match,player)
