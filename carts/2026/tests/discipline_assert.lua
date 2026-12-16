@@ -214,9 +214,11 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 			elseif tick>=2646 and tick<3585 then keys=8
 			elseif tick>=3586 and tick<3590 then keys=25 end
 			match.advance(m,keys)
-			if tick==2812 then defence_x=m.players[13].x
+			if tick==2792 then assert(m.players[1].facing==224,'fouled player did not turn towards the ball')
+			elseif tick==2812 then defence_x=m.players[13].x
 			elseif tick==2814 then
 				assert(m.score.caption==11 and m.players[13].x>defence_x,'defence stood still during booking')
+			elseif tick==3009 then assert(m.players[12].facing==144,'booked player did not turn towards the ball')
 			elseif tick==3121 then
 				assert(m.ball.x//65536==-1266 and m.ball.y//65536==3292 and m.ball.speed==0)
 			elseif tick==3484 then

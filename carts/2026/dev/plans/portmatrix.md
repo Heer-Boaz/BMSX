@@ -54,7 +54,7 @@
 | P1 | 2EA24–2EA50 | Alternatief gevonden | Teamcursor +1 en pass zonder normale lange-passkeuze ontbreken | attack_ai.lua · pass |
 | P1 | 2E9D4–2EA20 | Geen alternatief | Geen gerichte pass naar het doel met bereik 1500 en snelheid 34 + ronde (decimaal) | attack_ai.lua · attack.lua |
 | P1 | 1B14A–1B178 | Na rode kaart | Tweede oproep 17554 vóór de vertrekpauze ontbreekt; alleen geel activeert regroup_defence | restart_sequence.lua · departure/disperse |
-| P2 | 9D9E → 9E9E / BC4A | Na duel of vrijgave kaart | Flank-shot: kijkrichting wijkt af bij speler 1 vanaf 2783 en speler 12 vanaf 2998 | footballer.lua · discipline.lua |
+| 🟢 | 9D9E → 9E9E / BC4A | Na duel of vrijgave kaart | Flank-shot World: speler 1 draait op 2783 naar 248 en op 2786 naar 224; speler 12 op 2998 naar 72 en op 3009 naar 144. Beide gelijk in de cart. | formation · hit_reactions · discipline |
 | P2 | 20948 / 20A3C | Scheidsrechter | X wijkt 2 veldeenheden af bij de kaart, 1 na uitwijken | referee/movement.lua |
 | P2 | 23334 | Bank, flank-shot | RNG-wijziging op 3055 in plaats van 3059; oorzaak open | touchline.lua |
 | P2 | 86AA–86FA / 870E | Titel zonder munt | Alleen RNG-verbruik, andere selectie en geen demonstratiewedstrijd | cabinet.lua · cup.lua |

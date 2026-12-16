@@ -40,6 +40,13 @@ local choose<const> = function(match,footballer,bx,by,keep)
 	footballer.aim_y=y
 end
 
+-- 9D9E → 9E9E: a released player has no run left to perform.
+-- BC4A tracks the ball, not the last formation anchor at 2924.
+local settle<const> = function(footballer)
+	footballer.place=3
+	footballer.gait,footballer.side_gait=0,0
+end
+
 local regroup<const> = function(match,footballer)
 	if footballer.place==1 then
 		choose(match,footballer,match.stop_x,match.stop_y,false)
@@ -49,9 +56,9 @@ local regroup<const> = function(match,footballer)
 	end
 	if footballer.place==2 then
 		if footballer:run_to_mark(footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end
-		footballer.gait=1;footballer.place=3
+		settle(footballer)
 	end
 	footballer.target=geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
 	footballer:turn_toward(footballer.target);footballer:set_ready_stance()
 end
-return {choose=choose,regroup=regroup}
+return {choose=choose,regroup=regroup,settle=settle}

@@ -1,3 +1,4 @@
+local formation<const> = require('game/formation')
 local motion<const> = require('game/celebration_motion')
 local rng<const> = require('game/random').advance
 local reactions<const> = require('content/card_reactions')
@@ -7,6 +8,12 @@ local release<const> = function(player)
 	player.protest = nil
 	player.place, player.target = 0, player.facing
 	player.state_machines:dispatch('leave_position')
+	if not player.assignment.red or player~=player.assignment.offender then
+		local match<const> = player.scene.members.match
+		formation.settle(player)
+		formation.regroup(match,player)
+		player:publish_pose()
+	end
 end
 
 local clear_layers<const> = function(player)

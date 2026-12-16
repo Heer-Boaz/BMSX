@@ -1,3 +1,4 @@
+local settle<const> = require('game/formation').settle
 local weight<const> = require('rules/highlights')
 local assistance<const> = require('actors/footballer/assistance')
 local pose<const> = require('actors/footballer/contact_pose')
@@ -116,6 +117,7 @@ end
 
 local recover<const> = function(self)
 	self:spend_stamina(32) -- C674, after the last recovery pose
+	if self.place==0 and self.scene.members.match.set_piece then settle(self) end
 	if self.hit_flags==contact.shoved then
 		self.hit_flags=0
 	else
@@ -360,10 +362,8 @@ local states<const> = function()
 				contact = {
 					def = pose.definition(recovery, rise),
 					on_finished = function(self)
-						self:spend_stamina(32)
-						self.target, self.face = self.facing, 'idle'
-						self.z, self.hit_flags = 0, 0
-						return '/ready'
+						self.hit_flags=0
+						return recover(self)
 					end,
 				},
 			},
