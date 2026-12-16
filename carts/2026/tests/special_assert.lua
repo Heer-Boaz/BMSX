@@ -5,8 +5,9 @@ local match<const> = require('game/match')
 local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
 
-local fire<const> = function(v,sec,tick)
+local fire<const> = function(v,sec,tick,move)
 	local m<const> = entry.open_goal(sec,tick,v==2)
+	if move then m.players[1].state_machines:dispatch(move) end
 	local goals<const> = m.score.goals
 	local home<const>,away<const> = goals[0],goals[1]
 	match.advance(m,40)
@@ -39,10 +40,12 @@ local fire<const> = function(v,sec,tick)
 end
 
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
-	central_super=180000000,refusals=180000000,keeper_box=150000000},tests={
+	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
 	bicycle=function() fire(0,20,0xb6a) end,
 	overhead=function() fire(1,5,0xb6b) end,
 	hyper=function() fire(2,12,0xb70) end,
+	challenge=function() fire(0,15,0xb6a,'standing_strike') end,
+	follow=function() fire(1,15,0xb6b,'pass_follow') end,
 	central_super=function()
 		local m<const> = setup(20,0xb6a,false)
 		match.advance(m,40)
@@ -57,14 +60,15 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			'keeper comes out to parry the central Super')
 	end,
 	refusals=function()
-		for i=1,8 do
+		for i=1,9 do
 			local m<const> = setup(i==1 and 4 or (i==2 and 21 or 15),0xb6a,false)
 			local a<const>,r<const> = m.owner,m.players[1]
 			if i==3 then m.super_used=true
 			elseif i==4 then r.captain=false
 			elseif i==5 then r.x=-0x1200
 			elseif i==6 then r.y=0x1900
-			elseif i==7 then r.action=5 end
+			elseif i==7 then r.state_machines:dispatch('captain_strike')
+			elseif i==9 then r.state_machines:dispatch('receive_ball') end
 			kick.pass(m,a,a.x,a.y,i==8 and 32 or 35,i==8 and 0x800 or 0x1500)
 			assert(not m.special and m.ball.kicks~=0)
 			m.scene:dispose()

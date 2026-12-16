@@ -130,7 +130,7 @@ local outside_net<const> = function(side,y,heading,high,wall,speed)
 	m.scene:dispose()
 end
 
-return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
+return {kind='unit',phase_cycles={cold_far_line=135475200,throw_after_challenge=135475200},tests={
 	near_side_net=function() outside_net(1,0xabc,32,false,0xb00,32) end,
 	far_side_net=function() outside_net(1,0x1144,224,false,0x1100,32) end,
 	net_roof=function() outside_net(1,0xe00,0,true,0xe00,32) end,
@@ -168,6 +168,21 @@ return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
 	-- No division of the task here: a pad held at kickoff drives all 22
 	-- actors, officials and the live ball. The full-field receiver/angle
 	-- difference after release is recorded in uitbal.md, not made a spec.
+	throw_after_challenge=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		for i=0x94e,0xac4 do match.advance(m,i>=0xa2e and 1 or 0) end
+		-- 177B0 prefers the second player within 0x500, even mid-strike.
+		local closest<const>,thrower<const> = m.players[12],m.players[13]
+		closest.x,closest.y=0x40,0x1980
+		thrower.x,thrower.y=0x40,0x1900
+		thrower.state_machines:dispatch('standing_strike')
+		for i=1,120 do
+			match.advance(m,0)
+			if m.ball.parked and m.owner==thrower and thrower.throw_strip then return end
+		end
+		error('second player did not take the throw')
+	end,
 	cold_far_line=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
