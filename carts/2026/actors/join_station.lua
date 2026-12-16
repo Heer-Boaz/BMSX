@@ -9,7 +9,8 @@ local sound<const> = require('game/sound')
 local station<const> = {}
 setmetatable(station, { __index = world_object })
 
-local start<const>, confirm<const>, directions<const> = 128, 48, 15
+local actions<const> = require('game/switches').actions
+local start<const>, directions<const> = 128, 15
 local up_or_left<const>, down_or_right<const> = 5, 10
 local selection_cue<const> = 0x2a
 
@@ -29,11 +30,11 @@ end
 local choose_member<const> = function(self)
 	if self.remaining == 0 then return '/team' end
 	local pad<const> = self.pad
-	if self.pressed & up_or_left ~= 0 then
+	if (self.pressed >> self.pad.shift) & up_or_left ~= 0 then
 		pad.member = (pad.member + 1) & 7
-	elseif self.pressed & down_or_right ~= 0 then
+	elseif (self.pressed >> self.pad.shift) & down_or_right ~= 0 then
 		pad.member = (pad.member - 1) & 7
-	elseif self.pressed & confirm ~= 0 then
+	elseif self.pressed & actions[self.port] ~= 0 then
 		return '/team'
 	else
 		return
@@ -82,9 +83,9 @@ local picker<const> = {
 			end,
 			update = function(self)
 				if self.remaining == 0 then return '/attach' end
-				if self.pressed & directions ~= 0 then
+				if (self.pressed >> self.pad.shift) & directions ~= 0 then
 					self.choice = 1 - self.choice
-				elseif self.pressed & confirm ~= 0 then
+				elseif self.pressed & actions[self.port] ~= 0 then
 					return '/confirming'
 				end
 			end,
@@ -128,7 +129,7 @@ function station:advance(pressed)
 		self.pressed = pressed
 		self.remaining = self.remaining - 1
 		self.director:update()
-	elseif pressed & start ~= 0 then
+	elseif (pressed >> self.pad.shift) & start ~= 0 then
 		local match<const> = self.scene.members.match
 		if not match.shootout and match.credits > 0 then self.state_machines:dispatch('join') end
 	end

@@ -15,7 +15,7 @@ local possession<const> = require('services/possession')
 local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
 local stands<const> = require('game/stands')
 local footballer_actor<const> = require('actors/footballer/footballer')
-local switches<const> = require('game/credit')
+local switches<const> = require('game/switches')
 local relations<const> = require('game/relations')
 local crowd<const> = require('components/crowd')
 local field_effects<const> = require('components/field_effects')
@@ -331,7 +331,7 @@ function fixture.advance(match,keys)
 	if not match.result then
 		local selecting<const> = orders.poll(match,keys,pressed,changed)
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
-		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
+		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed) end
 		-- 2DEEE holds the introduction only. During play the field keeps
 		-- running and the taker waits for both stations to finish.
 		if selecting and match:has_tag('await_kickoff') then

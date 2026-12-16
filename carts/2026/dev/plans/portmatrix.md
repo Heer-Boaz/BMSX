@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 074E, 1C082/246/350/55A, 1E5B0/672, 185E0, E704/E8E0, 20252, 2724A | Derde actieknop per poort bij aanvoerder, land, later instappen, strafschopkracht, continue, tegenstanderloting en aftiteling. Munt blijft afzonderlijk. | MAME capture_selection.lua versus en versus-c: 2251/2251 gelijke meetregels (1250–3500). Cart: beide routes op beurt 1026 naar landen 19/11. selection, two_ports, full_time, cup, penalties, orders: 77/77. |
 | 18578–18596, 18604, 2D1AE | Strafschop: één AEM-signaal op de eerste richtbeurt na vastzetten op 112. Geen signaal bij 111 of als de aanloop al begint. | Beide MAME-opnamen recorded-penalty en full-penalty: één CMD 2EA0 2A 1859A. Cart shoot_and_save_to_qualify: stil op 2E9F, signaal op 2EA0, geen herhaling tot contact en geen signaal bij de volgende zeven schoten. |
 | 115CE–11632, 112AE | Bij een vrije bal vanaf 768 eenheden komt de keeper alleen uit als alle vijf achterste veldspelers actief en verder dan 1024 van de bal zijn. Een afwezige of gevelde verdediger beëindigt de zoekslag. | MAME World VS–Frankrijk 2700, keeper X=6000. Bal X=4900, dekking op 1024/1025: X=6008/5954. Alle afstanden 1600 met laatste verdediger weg of neergehaald: X=6008. Zonder die verdediger bij bal X=5232/5233: X=6010/5954. Cart keeper_defence.loose_ball_cover en loose_ball_missing_defender: 6/6. |
 | 11B76, 11BCC → 1213E | Keeper breekt de aanloop of het wachten af zodra de bal buiten is. Bij een koerswijziging binnen de lijnen blijft de oorspronkelijke wachttijd gelden. | MAME World VS–Frankrijk: lob op 2700, op 2711 over de lat, keeper blijft op X=5775 t/m 2716. Tweede proef: richting 64 op 2729, wacht t/m 2736 en draait op 2737 naar 120. Cart keeper.lob_over_crossbar en turn_after_deflected_lob. |
@@ -440,11 +441,11 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 0035C–0037E | 2 | Deels | Wachten op beurt en kastkeuze via 1496. | cabinet, session; geen vier fysieke kastschema's. |
 | 00398–00442 | 5 | Bord | Kleurgeheugen, vaste tekens en F3-lijnen initialiseren. | prepare_cart.py, indexed.lua en field.lua leveren de beeldmiddelen vooraf. |
 | 00510–006EC | 6 | Bord | IRQ, beurtteller, beeldregisters en transfers. | session en video/pitch gebruiken de BMSX-presentatie; zie rendering. |
-| 0074E–0081E | 2 | Deels | Invoerrecords per poort en servicetoets. | credit, controls, join_station; geen F3-servicebediening. |
+| 0074E–0081E | 2 | Deels | Invoerrecords per poort en servicetoets. | switches, controls, join_station; geen F3-servicebediening. |
 | 0089A–00AF4 | 15 | Bord | Beurten, wachten, pauze, hervatten, verwijderen, plaatsen en vervangen. | FSM, Timeline en WorldObject; taakvolgorde is wel relevant, zie taakregister. |
 | 00DB4–00DB6 | 2 | Bord | Stackdoel of direct beëindigen. | Zie stackdoelen, geen twee ontbrekende scènes. |
 | 00DBC | 1 | Bord | Programmasom en RAM-patronen. | Geen opstartdiagnose van het arcadebord. |
-| 00F2C–01784 | 5 | Deels | Invoerfilters, muntverwerking en lock-out. | game/credit telt flanken op beide muntbits tot negen; geen volledige prijs- of muntkastconfiguratie. |
+| 00F2C–01784 | 5 | Deels | Invoerfilters, muntverwerking en lock-out. | game/switches telt flanken op beide muntbits tot negen; geen volledige prijs- of muntkastconfiguratie. |
 | 017A6–01A58 | 4 | Deels | Geluidsdirectory, voorwaardelijk en direct starten, stoppen. | game/sound, stands, events.aem.yaml. Zie 162 descriptoren en de extra aanroepen buiten statische flow. |
 | 01F86–01F94 | 3 | Bord | Woordvulling, wissen van geheugen en tekstvlakken. | Geen zelfstandig spelgedrag. |
 | 01FB6–01FBC | 2 | Aanwezig | EOR 9630, SUB 6553, ROL 2 op woord; lang gebruikt twee stappen. | game/random.advance en longword. Aanroepvolgorde kan verschillen. |

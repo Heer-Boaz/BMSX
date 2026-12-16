@@ -1,4 +1,4 @@
-local switches<const> = require('game/credit')
+local switches<const> = require('game/switches')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local world_object<const> = require('cartlib/world/world_object')

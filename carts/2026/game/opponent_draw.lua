@@ -2,6 +2,7 @@ local progression<const> = require('cartlib/progression')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local random<const> = require('game/random').advance
+local actions<const> = require('game/switches').actions
 local clips<const> = require('content/opponent_draw')
 
 local advance_flag<const> = function(match)
@@ -23,7 +24,7 @@ local enter<const> = function(match)
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
 		if pad.side>=0 and not pad.actor then controls.leave(match,pad) end
-		if pad.side>=0 then stop_buttons=stop_buttons|(0x30<<pad.shift) end
+		if pad.side>=0 then stop_buttons=stop_buttons|actions[port] end
 	end
 	draw.stop_buttons=stop_buttons
 	draw.next_round=progression.get(match,'round')

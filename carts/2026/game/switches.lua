@@ -12,4 +12,6 @@ local sample<const> = function(state,keys)
 	end
 	return pressed,changed
 end
-return {sample=sample}
+-- 074E: the cabinet's $70 is A/B/C. The packed host input keeps
+-- coins at bits 6/14 and the two C buttons at 16/17.
+return {sample=sample,actions={[0]=0x10030,0x23000}}

@@ -76,6 +76,18 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.players[2].stamina==240 and m.players[10].stamina==240,'restore the other team')
 		assert(m.players[13].stamina==480 and m.players[21].stamina==480,'add the captain bonus after recovery')
 	end,
+	third_button_joins_without_spending_another_coin=function()
+		local m<const> = start(2,128)
+		match.advance(m,0x8000)
+		match.advance(m,0x4000) -- coin, not the third action
+		match.advance(m,0x0400)
+		match.advance(m,1<<17)
+		match.advance(m,0)
+		match.advance(m,1<<17)
+		for tick=1,30 do match.advance(m,0) end
+		local guest<const> = m.cup.pads[1]
+		assert(guest.actor and guest.member==1 and guest.side==1 and m.credits==1)
+	end,
 	join_deadlines=function()
 		local field<const> = start(2,128)
 		local guest<const> = field.cup.pads[1]
@@ -160,10 +172,10 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local field_x<const>,field_y<const>,field_facing<const> = defender.fx,defender.fy,defender.facing
 		assert(p.goalkeeper==defender and defender==m.players[11])
 		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
-		m.keys=16
+		m.keys=(1<<16)|0x4000 -- P1 action and P2 coin must not lock P2 power
 		for i=1,229 do pk.advance(m) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
-		m.keys=0x1000;pk.advance(m)
+		m.keys=1<<17;pk.advance(m)
 		assert(p.locked and p.power==24)
 		for i=231,299 do
 			m.keys=i==272 and (4<<8) or (8<<8)

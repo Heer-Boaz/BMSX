@@ -6,7 +6,7 @@ local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local library<const> = require('cartlib/fsm/library')
 local motion<const> = require('content/selection_cursor')
 local countries<const>: *u8 = motion.countries
-local confirm<const> = 48
+local actions<const> = require('game/switches').actions
 
 local station<const> = {}
 setmetatable(station, { __index = world_object })
@@ -20,7 +20,7 @@ local choose_member<const> = function(self)
 		self.cursor = (self.cursor + self.dx) & 7
 		return '/member_step'
 	end
-	if edge & confirm ~= 0 or cabinet.timer < 0 then
+	if cabinet.pressed & actions[self.port] ~= 0 or cabinet.timer < 0 then
 		self.member = self.cursor
 		local other<const> = cabinet.ports[1 - self.port]
 		self.dye = other.member == self.member and 1 - other.dye or 0
@@ -38,7 +38,7 @@ end
 
 local ready<const> = function(self)
 	local cabinet<const> = self.cabinet
-	if cabinet.timer >= 0 and (cabinet.pressed >> self.shift) & confirm ~= 0 then
+	if cabinet.timer >= 0 and cabinet.pressed & actions[self.port] ~= 0 then
 		cabinet.timer = cabinet.timer & ~63
 	end
 end
@@ -59,7 +59,7 @@ local choose_country<const> = function(self)
 			self.cursor, self.dx, self.dy = column + row * 6, dx, dy
 			return '/flag_step'
 		end
-	elseif edge & confirm ~= 0 or cabinet.timer < 0 then
+	elseif cabinet.pressed & actions[self.port] ~= 0 or cabinet.timer < 0 then
 		self.country = countries[self.cursor]
 		self:emit('country_selected')
 		return '/flash'

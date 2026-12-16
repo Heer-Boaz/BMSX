@@ -27,7 +27,7 @@ local watch_route<const> = function(skip)
 	local last<const> = skip and 0x2a33 or 0x2e3f
 	for t=0x28ec,last+127+343 do
 		local keys=0
-		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
+		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=skip end
 		match.advance(m,keys)
 		if t==0x28f3 then assert(m.score.caption==6 and m.score.slide==320) end
 		if t==0x296e then assert(f.director.current_id=='offer' and not f.watch_on and f.age==0) end
@@ -87,7 +87,8 @@ end
 
 return {kind='unit',tests={
 	watch_runs_out=function() watch_route(false) end,
-	separate_button_edges_advance_watch=function() watch_route(true) end,
+	separate_button_edges_advance_watch=function() watch_route(16) end,
+	third_button_advances_watch=function() watch_route(1<<16) end,
 	referee_loop_continues_through_paid_choice = function()
 		local game<const> = ended(1, 1)
 		for tick = 1, 131 + 32 do match.advance(game, 0) end
@@ -120,7 +121,7 @@ return {kind='unit',tests={
 		match.advance(game, 0)
 		match.advance(game, 2)
 		assert(menu.choice == 1)
-		match.advance(game, 16)
+		match.advance(game, 1<<16)
 		for i = 0, 15 do
 			assert(menu.choice == 1 and menu.other_scale == 241 - i * 16)
 			match.advance(game, i == 0 and 1 or 0)

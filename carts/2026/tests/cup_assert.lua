@@ -139,7 +139,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		assert(m.result.director.current_id=='credits_roll')
 		for i=1,270 do
 			local keys=0
-			if i==212 then keys=16<<8 elseif i==230 then keys=16 elseif i==250 then keys=32<<8 end
+			if i==212 then keys=16<<8 elseif i==230 then keys=16 elseif i==250 then keys=1<<17 end
 			match.advance(m,keys)
 		end
 		-- 27220 ignores P2 before the task launches, and P1 is no
@@ -177,7 +177,7 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		match.advance(m,0)
 		assert(draw.timer==702 and draw.cursor==1 and draw.marker==0)
 		match.advance(m,0)
-		match.advance(m,32<<8)
+		match.advance(m,1<<17)
 		assert(draw.timer==700 and draw.cursor==1 and draw.marker==1)
 		-- The stop landed midway through a two-turn step. Finish that
 		-- step before holding the following flags for four and eight turns.

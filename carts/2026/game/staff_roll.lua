@@ -1,9 +1,10 @@
+local actions<const> = require('game/switches').actions
 local clips<const> = require('content/credits')
 local film<const> = require('game/ending_film')
 local random<const> = require('game/random').advance
 local next_turn<const> = { snap_to_start = false }
 
--- 27220 accepts either action, but only from a participating seat.
+-- 27220 accepts all three actions, but only from a participating seat.
 local skip<const> = function(match)
 	local scene<const> = match.result
 	if scene.pressed & scene.skip_buttons == 0 then return end
@@ -48,7 +49,7 @@ return {
 		scene.skip_buttons = 0
 		for port = 0, 1 do
 			local pad<const> = match.cup.pads[port]
-			if pad.actor then scene.skip_buttons = scene.skip_buttons | (0x30 << pad.shift) end
+			if pad.actor then scene.skip_buttons = scene.skip_buttons | actions[port] end
 		end
 		scene.age, scene.field_light, scene.credit_light = 0, clips.levels, 0
 		film.begin(match, scene, clips.lead_in[scene.ending].frame_count)
