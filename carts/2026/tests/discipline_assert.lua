@@ -246,6 +246,16 @@ return {kind='unit',phase_cycles={flank_comeback=1900000000,yellow_invasion=6000
 			end
 		end
 		assert(m.owner==m.players[9] and m.owner.has_ball,'USA recovered the ball on the right')
+		for tick=0x2f81,0x3188 do m:advance(0) end
+		-- The French runner finishes waiting for a pass after the US
+		-- regain possession. His first stride clears the carrier diagonally.
+		local runner<const> = m.players[12]
+		local x<const>,y<const> = runner.x,runner.y
+		m:advance(0)
+		assert(m.owner==m.players[9] and m.owner.has_ball)
+		assert(runner.y<y and runner.x-x>y-runner.y,'runner should move mostly upfield, not toward the sideline')
+		for tick=0x318a,0x3190 do m:advance(0) end
+		assert(m.result and m.score.goals[0]==1 and m.score.goals[1]==2)
 		m.scene:dispose()
 	end,
 	yellow_invasion=function() card_invasion(false) end,

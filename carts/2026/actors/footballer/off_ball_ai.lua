@@ -125,6 +125,25 @@ local defend<const> = function(match, player, tick)
 	return chase(player,held)
 end
 
+-- 2F7D0 / 2EEF8: clear the carrier's path, even if possession
+-- changed during the wait for a passing lane to close.
+local make_space<const> = function(match, player)
+	if match.ball.flags & ball_flags.held ~= 0 and player.distance <= 512 then
+		local heading<const> = (player.bearing + 128) & 255
+		if (player.side == 0 and heading >= 64 and heading <= 192) or
+			(player.side ~= 0 and (heading <= 64 or heading >= 192)) then
+			local dx<const>, dy<const> = geo.vector(heading, 1280)
+			player.aim_x = math.max(-0x1980, math.min(0x1980, match.owner.x + dx // 65536))
+			player.aim_y = math.max(0x180, math.min(0x1880, match.owner.y + dy // 65536))
+			player.boost = (player.defending and player.defend_bonus or player.attack_bonus) + ((player.screen_x < -232 or player.screen_x >= 232) and 10 or 0)
+			position(match, player, player.aim_x, player.aim_y, 32)
+			return
+		end
+		return '/hold_space'
+	end
+	formation(match, player)
+end
+
 -- Landing ranks and formation anchors are republished every turn.
 -- Do not latch either as a multi-turn pursuit.
 local offer_pass<const> = function(match, player)
@@ -164,20 +183,7 @@ local offer_pass<const> = function(match, player)
 		end
 	end
 	if player.pursuing then return '/release_lane' end
-	if ball.flags & ball_flags.held ~= 0 and player.distance <= 512 then
-		local heading<const> = (player.bearing + 128) & 255
-		if (player.side == 0 and heading >= 64 and heading <= 192) or
-			(player.side ~= 0 and (heading <= 64 or heading >= 192)) then
-			local dx<const>, dy<const> = geo.vector(heading, 1280)
-			player.aim_x = math.max(-0x1980, math.min(0x1980, match.owner.x + dx // 65536))
-			player.aim_y = math.max(0x180, math.min(0x1880, match.owner.y + dy // 65536))
-			player.boost = player.attack_bonus + ((player.screen_x < -232 or player.screen_x >= 232) and 10 or 0)
-			position(match, player, player.aim_x, player.aim_y, 32)
-			return
-		end
-		return '/hold_space'
-	end
-	formation(match, player)
+	return make_space(match, player)
 end
 
 -- 30390: join a flank before engaging. Once there, test the published
@@ -248,22 +254,19 @@ local advance<const> = function(match, player, tick)
 		player.defending = defending
 	end
 	local positioning<const> = player.positioning
+	local releasing<const> = positioning.current_id=='release_lane'
 	if positioning.active_frame_work then
-		local releasing<const> = positioning.current_id=='release_lane'
 		positioning:update()
 		-- Completing a run frees this same turn for a new decision.
 		if positioning.active_frame_work then return end
-		-- 2E4F2 returns to 2F7D0, not to the start of the chase selection.
-		-- On a loose ball take the formation step before ranking again.
-		if releasing and match.ball.flags&ball_flags.held==0 then
-			formation(match,player)
-			return
-		end
 	end
 	-- 2E352: each decision uses the other side's goals, not the margin.
 	player.conceded = math.min(8,match.score.goals[1-player.side])
 	local run
-	if player.has_ball then
+	-- 2E4F2 resumes at 2F7D0 before the next attack/defence decision.
+	if releasing then
+		run = make_space(match, player)
+	elseif player.has_ball then
 		player.pursuing=false
 		-- 2F7E8: a human team keeps formation until the stick transfers.
 		if match.teams[player.side].count>0 then
