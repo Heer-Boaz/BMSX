@@ -152,32 +152,54 @@ BIOS compiler (`machine/bios/compiler`), as `lj_parse.c`:
   functions pass it down through ordinary upvalue records. No constant
   pool, no hidden capture.
 
-Next, in order (changed 2026-12-16: C++ before TypeScript, it is the
-closest to LuaJIT's own code):
-1. C++ spec mirrors (`machine/cpp/spec/blua32`), host memory as one
-   reserved range with the ROMs mapped at their guest offsets (all hosts,
-   libretro included), portable interpreter, GC marking of `Proto`,
-   `__bmsx_closure`, ARM32 dasc (follow `vm_arm.dasc`), C++ tooling.
-   Delete: `PreparedCode`, closure pages, `bindClosure`/`retireClosure`,
-   RAM code watches, `verifyInstructionWord`, the Refresh/Observe dispatch
-   codes, the ARM `SPECIAL` row.
-2. TS machine memory: one `WebAssembly.Memory` over the guest range
+C++ machine (2026-12-16, `2896758bf`, `7eec0211f`): done except ARM32
+and the C++ tests.
+- One reserved guest range (`memory/guest_space`); `ip` is a host pointer
+  into it; function values hold the pc; the execution domain follows from
+  the pc (`pcDomain`), so closures and frames carry no image.
+- `PreparedCode`, closure pages, latches, RAM code watches,
+  `verifyInstructionWord`, Refresh/Observe codes are deleted. Observation
+  selects the instrumented loop (`runLoop<true>`).
+- `Proto` is a GC kind; `__bmsx_closure` is `builtins/prototype.cpp`.
+- Tooling (`rompack/tooling`) and the libretro error report read
+  prototypes in place.
+- Check used: `bmsx_libretro_host` with an input timeline that captures
+  frames 30/120/300/590, master against this branch. `cartlib_test`,
+  `bricklane`, `emptycart` are pixel-identical. `2024` is identical at 300
+  and 590; at 30 and 120 its typewriter text is a few characters behind
+  (boot takes more guest cycles; measure after the last phase).
+  `bmsx_program_runner` is not a cart harness: with the real BIOS it stops
+  as soon as the CPU waits for an interrupt with no deadline (on master at
+  frame 0).
+
+Next, in order (changed 2026-12-16: the TypeScript machine and the tests
+come before ARM32, so that `npm test -- machine` checks the C++ semantics
+on both machines before 5000 lines of assembly are written against them):
+1. TS machine memory: one `WebAssembly.Memory` over the guest range
    (measured in Node: 784 MiB, RSS 43 MB), RAM at `RAM_BASE`, ROMs copied
    to their guest addresses, one `Uint32Array`; PC is `address >>> 2`.
    Needs `dlmalloc_wasm` regenerated with `arena.ram = RAM_BASE`
    (`wasm_exports.c bind`); `clang-21` and `lld-21` are installed.
-3. TS machine: delete `image/prepared_code.ts`, most of
+2. TS machine: delete `image/prepared_code.ts`, most of
    `execution_image.ts`, closure latching and pages in `cpu.ts`; rewrite
-   `interpreter/opcodes.ts`, `calls.ts`, `dispatch.ts` for the new opcodes
-   (MULTRES as a count, compare reads the next JMP, no
-   `REGISTER_BLOCK_WORDS`); GC marks `Proto`; `__bmsx_closure`.
-4. Tests green (drop outdated and implementation-detail tests that fail).
-5. IDE, scripts, remaining tests; compare with LuaJIT.
+   `interpreter/opcodes.ts`, `calls.ts`, `dispatch.ts` like the C++ ones;
+   GC marks `Proto`; `__bmsx_closure`.
+3. Tests: `tests/helpers/blua32.ts`, `tests/machine`, then
+   `tests/cpp/support/blua32_test_rom` and the C++ tests that use it.
+   Hand-assembled CPU tests in the old ISA (`cpu32_test`, `cpu_exact_grant`,
+   `cpu_shared_stack`, `cpu_decoded_operand`, ...) are dropped, not ported;
+   device tests keep their small fixture programs. `bmsx_cpu32_tests` is
+   also the native runner of four TS files (`grant_schedules`,
+   `compiler_register_lifetimes`, `compiler32`, `recorder32`).
+4. ARM32 dasc (follow `vm_arm.dasc`); the `#ifdef BMSX_ARM32_DISPATCH`
+   C++ blocks still name removed concepts and do not compile.
+5. IDE, scripts, `core_parity_manifest.json`; compare with LuaJIT.
 
 ## Deviations from LuaJIT
 
-- Execution domain bits in the closure flags select globals and table
-  templates per image. LuaJIT has one image.
+- Two images (system, cart): globals and static tables are chosen by the
+  pc's address range. LuaJIT has one image.
+- MULTRES is the end register (top), not a count.
 
 ## Address-space gate
 
