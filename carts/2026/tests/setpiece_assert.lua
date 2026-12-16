@@ -136,6 +136,16 @@ return {kind='unit',phase_cycles={cold_far_line=135475200,throw_after_challenge=
 	net_roof=function() outside_net(1,0xe00,0,true,0xe00,32) end,
 	net_seam=function() outside_net(1,0xabc,32,true,0xb00,16) end,
 	left_net_seam=function() outside_net(-1,0xabc,96,true,0xb00,16) end,
+	dead_ball_hits_post_without_changing_restart=function()
+		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local ball<const> = field.ball
+		ball.x, ball.y, ball.z = 0x1a08 << 16, 0xb0a << 16, 0x40 << 16
+		ball.exit_x, ball.exit_y = 0x1a02, 0xabc
+		ball.flags, ball.heading = 0x1320, 0xc1
+		assert(not ball:resolve_boundaries(false))
+		assert(ball.x == 0x19ff << 16 and ball.heading == 0xbf and ball.flags == 0x1020)
+		assert(ball.exit_x == 0x1a02 and ball.exit_y == 0xabc)
+	end,
 	first_crossing_survives_wall_and_keeper_delay=function()
 		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		for tick=1,250 do match.advance(field,0) end

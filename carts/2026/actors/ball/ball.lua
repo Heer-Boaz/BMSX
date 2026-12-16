@@ -117,6 +117,17 @@ function ball_actor:resolve_boundaries(open_play)
 	local aperture = false
 	if depth > pitch.goal_line then
 		aperture = net:cross(self, depth < pitch.net_rear)
+		-- 7D80 precedes the restart gate: a dead ball still hits the frame.
+		if aperture and (y < pitch.near_post + pitch.frame_width or y > pitch.far_post - pitch.frame_width
+			or self.z // 65536 > pitch.crossbar - pitch.frame_width) then
+			self:emit('goal_frame_hit')
+			self.scene.members.match.highlight=weight.woodwork
+			self.flags = self.flags & ball_flags.clear_power
+			local inside<const> = pitch.goal_line - 1
+			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
+			self:reflect_x()
+			return false
+		end
 	elseif net.planes ~= 0 then
 		net.planes = 0
 	end
@@ -126,19 +137,9 @@ function ball_actor:resolve_boundaries(open_play)
 		elseif depth <= pitch.goal_line then
 			return false
 		elseif open_play and aperture then
-			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
-				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then
-				-- 7DC4 belongs to crossing the line, not scoring after a keeper impact.
-				self.flags = self.flags & ~ball_flags.in_net
-				return true
-			end
-			self:emit('goal_frame_hit')
-			self.scene.members.match.highlight=weight.woodwork
-			self.flags = self.flags & ball_flags.clear_power
-			local inside<const> = pitch.goal_line - 1
-			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
-			self:reflect_x()
-			return false
+			-- 7DC4 belongs to crossing the line, not scoring after a keeper impact.
+			self.flags = self.flags & ~ball_flags.in_net
+			return true
 		else
 			self.flags = self.flags | ball_flags.past_goal_line
 		end
