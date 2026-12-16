@@ -190,7 +190,37 @@ local carry_to_line<const> = function(round,x,y,facing,rng,finish_x,finish_y)
 	match.scene:dispose()
 end
 
+-- 2E56A: the recipient can have the ball before the stick changes hands.
+-- At bearing 18, leading a moving carrier rounds the run to a diagonal.
+local first_stride<const> = function(command)
+	local match<const> = field(cup.new(19,0,0),6,1,3,0)
+	match.flow:transition_to('/open_play')
+	local defender<const>,carrier<const> = match.players[12],match.players[2]
+	defender.x,defender.y,defender.screen_x=0,0xe80,0
+	carrier.x,carrier.y,carrier.command=2048,0xe80+960,command
+	match.ball.x,match.ball.y,match.ball.speed=carrier.x<<16,carrier.y<<16,0
+	possession.take_contact(carrier,match)
+	match.ranks[1][1]=defender
+	defender.bearing,defender.distance=polar(carrier.x,carrier.y-defender.y)
+	for tick=0,30 do
+		match.tick=tick
+		defender:update(match,match.field_clock+tick)
+		if defender.x>0 then
+			local dx<const>,dy<const> = defender.x,defender.y-0xe80
+			match.scene:dispose()
+			return dx,dy
+		end
+	end
+	error('defender did not close on the receiver')
+end
+
 return { kind = 'unit', tests = {
+	receiver_before_switch = function()
+		local x<const>,y<const> = first_stride(63)
+		assert(x>y and y>0,'close directly on the stationary receiver')
+		local dx<const>,dy<const> = first_stride(59)
+		assert(dx==dy,'lead the moving receiver diagonally')
+	end,
 	pursuit_radius = function()
 		assert(pursuit_limit(2560,513)==0,'on the formation radius the chase continues')
 		assert(pursuit_limit(2561,512)==0,'a close defender keeps pressing')

@@ -128,7 +128,8 @@ end
 local pursuit_heading<const> = function(self,match,lead)
 	local ball<const>, owner<const> = match.ball, match.owner
 	local speed = ball.speed
-	if ball.flags & flags.held ~= 0 and (not owner.control or owner.command & 15 ~= 15) then
+	-- 2E56A / 2E5BC test the team seat count, even before a stick transfer.
+	if ball.flags & flags.held ~= 0 and (match.teams[owner.side].count==0 or owner.command & 15 ~= 15) then
 		speed = owner.walk + owner.boost
 	end
 	if speed<=16 then return self.bearing end
