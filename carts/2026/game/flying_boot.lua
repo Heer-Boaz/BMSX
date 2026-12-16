@@ -1,19 +1,21 @@
 local geo<const> = require('game/geometry')
 local divs<const> = require('game/words').divs
 local random<const> = require('game/random').advance
-local committed<const> = require('game/relations').committed
+local available<const> = require('game/relations').available
 local contact<const> = require('rules/contact')
 local hit<const> = require('actors/footballer/hit_reactions').hit
 
--- 18248: the closest opponent inside the kick cone wins (last on ties).
+-- 1825A / 18294 / 18464: aim and collide on the kicking side.
+-- Task 40 picks the closest eligible teammate after all field turns (last on ties).
 -- The boot aims beyond him. Distance controls drag independently of velocity.
-local launch<const> = function(match,boot,taker)
+local launch<const> = function(match,boot)
+	local taker<const> = match.owner
 	local heading<const> = match.ball.heading
 	local target,distance=taker,0xffff
-	boot.first_opponent=(1-taker.side)*11+1
-	for slot=boot.first_opponent,boot.first_opponent+9 do
+	boot.first_player=(match.ball.flags&1)*11+1
+	for slot=boot.first_player,boot.first_player+9 do
 		local player<const> = match.players[slot]
-		if not player.sent_off and not committed(player) then
+		if available(player) and player.place~=2 then
 			local angle<const>,range<const> = geo.polar(player.x-boot.x,player.y-boot.y)
 			if ((angle-heading+32)&255)<=64 and range<=distance then
 				target,distance=player,range
@@ -25,7 +27,7 @@ local launch<const> = function(match,boot,taker)
 	boot.fx,boot.fy,boot.fz=boot.x<<16,boot.y<<16,taker.z<<16
 	boot.vx,boot.vy,boot.vz=divs(dx,60),divs(dy,60),0x30c000
 	boot.blink=boot.effect.blink
-	boot.speed,boot.facing,boot.kit=distance//60,angle,taker.kit
+	boot.speed,boot.kit=distance//60,taker.kit
 	boot.base=boot.effect.first+8*(random(match)%3)
 	boot.frame,boot.age,boot.hit=match.tick+match.field_clock,0,false
 	match.tracking.lock,match.tracking.locked=boot,true
@@ -41,7 +43,7 @@ end
 -- 18460: a boot can bounce off several players. Only the first impact
 -- redirects the camera and wakes the restart controller.
 local collide<const> = function(match,boot)
-	for slot=boot.first_opponent,boot.first_opponent+9 do
+	for slot=boot.first_player,boot.first_player+9 do
 		local player<const> = match.players[slot]
 		if not player.sent_off and player.hit_flags~=contact.flying_boot and
 			((boot.x-player.x+40)&65535)<80 and ((boot.y-player.y+32)&65535)<64 and

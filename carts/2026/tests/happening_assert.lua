@@ -41,7 +41,24 @@ local retake<const> = function(corner)
 	end
 	error('retake did not return the ball to play')
 end
-return {kind='unit',phase_cycles={invasion=420000000,corner=190000000,free_kick=240000000},tests={
+return {kind='unit',phase_cycles={flank_boot=240000000,invasion=420000000,corner=190000000,free_kick=240000000},tests={
+	-- World flank-shot: force only the lost-boot roll at the free kick.
+	-- The sixth US outfielder is hit 53 turns later, not a French defender.
+	flank_boot=function()
+		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		local hit,reaction
+		m:on({event='boot_hit',handler=function() hit=m.tick+0x94e end})
+		m.players[6]:on({event='boot_reaction',handler=function() reaction=m.tick+0x94e end})
+		for tick=0x94e,3538 do
+			local keys=tick<2606 and 0 or tick<2646 and 10 or tick>=2710 and tick<2734 and 9 or 8
+			if tick==3484 then m.field_clock=m.field_clock+4 end
+			m:advance(keys)
+			if tick==3484 then assert(m:has_tag('lost_boot')) end
+		end
+		assert(hit==3537 and reaction==3538,'teammate hit at '..tostring(hit)..', reaction at '..tostring(reaction))
+		m.scene:dispose()
+	end,
 	invasion=function()
 		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e

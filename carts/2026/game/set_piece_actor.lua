@@ -1,6 +1,7 @@
 local views<const> = require('content/field_views')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
+local boot<const> = require('content/field_effects').boot
 local claim<const> = require('game/controls').claim
 local ball_flags<const> = require('rules/ball_flags')
 local stands<const> = require('game/stands')
@@ -43,7 +44,7 @@ local strike<const> = function(match,taker)
 	restart.retake=true
 	match:stop_for_restart('/happening',restart)
 	match.state_machines:dispatch('boot_lost')
-	if match.field_effects:lose_boot(taker) then
+	if match.field_effects:reserve(boot,taker.x,taker.y) then
 		match.ball.speed,match.ball.vz=0,0
 		return '/lost_boot'
 	end

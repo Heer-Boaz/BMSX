@@ -43,14 +43,6 @@ function effects:reserve(effect, x, y)
 	end
 end
 
-function effects:lose_boot(taker)
-	local particle<const> = self:reserve(content.boot, taker.x, taker.y)
-	if not particle then return false end
-	particle.starting = false
-	boot.launch(self.owner, particle, taker)
-	return true
-end
-
 -- 838e writes the bounce heading into the word later used for the
 -- sprite base. 80aa (the powered trail) deliberately leaves it alone.
 function effects:spray(x,y,heading)
@@ -87,6 +79,8 @@ local launch<const> = function(match, particle, effect)
 		particle.base = effect.first + (((particle.base + 16) >> 3) & 28)
 		particle.y, particle.z = particle.y + 1, 0
 		particle.left = effect.duration
+	elseif effect == content.boot then
+		boot.launch(match, particle)
 	elseif effect == content.floating then
 		particle.z = 0x100 + (random(match) & 127)
 		particle.vx = (32 + (random(match) & 15)) * (particle.x < 0 and 1 or -1)
