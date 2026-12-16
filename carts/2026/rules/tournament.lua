@@ -3,11 +3,10 @@ local progression<const> = require('cartlib/progression')
 
 local base_level<const> = require('rules/cabinet').difficulty*3
 
--- 2f372: two opposing human sides, not merely two active ports.
-local opening_level<const> = function(cup)
-	local first<const>,second<const> = cup.pads[0].side,cup.pads[1].side
-	if first>=0 and second>=0 and first~=second then return 8 end
-	return base_level
+-- 3B2C runs before either team has been admitted. Only a late
+-- opponent (D922) or two opposing renewals (3D2E) select level 8.
+local field_level<const> = function(round,opposed)
+	return opposed and 8 or base_level+3*(round-1)
 end
 
 -- 2014a: the beaten country leaves the draw after the personal cards.
@@ -58,5 +57,5 @@ end
 -- One to seven fixtures: numbered introductions followed by FINAL.
 return {
 	standard = format(7), format = format,
-	opening_level = opening_level, advance = advance, retry = retry,
+	field_level = field_level, advance = advance, retry = retry,
 }

@@ -42,6 +42,8 @@ return {
 			{frame=0,value=2},{frame=5,value=3},{frame=10,value=4},{frame=15,value=5},
 		}}},
 	},
+	-- E7F2: a normal extension skips the 16+2 field transition.
+	extend = { frame_count = 180 },
 	accepted={
 		phase='physical',clock_source=clock_source.manual,frames=timeline.range(198),
 		apply=function(match,frame)

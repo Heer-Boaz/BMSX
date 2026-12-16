@@ -334,7 +334,9 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.credits==2)
 		match.advance(m,0x8000)
 		assert(m.credits==1)
-		for i=1,196 do match.advance(m,0) end
+		for i=1,177 do match.advance(m,0) end
+		assert(m.result and m.ball.x==x and m.ball.y==y)
+		match.advance(m,0)
 		assert(not m.result and m.teams[0].count==1 and m.teams[1].count==1)
 		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
 		assert(m.score.minutes==3 and m.score.seconds==0 and m.score.fraction==54)
@@ -345,12 +347,25 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 	away_port_pays_to_extend_a_versus_game=function()
 		local m<const> = start(2,0x8080)
 		while m.tick<300 do match.advance(m,0) end
+		local tired<const>,fresh<const> = m.players[2],m.players[13]
+		-- As in the board fixture, extend a third-round field with P2
+		-- alone. The computer taking over P1 gains one unit of pace.
+		m.round=3
+		local pace<const>,home_pace<const> = fresh.walk,tired.walk
+		tired:spend_stamina(tired.stamina)
+		fresh.stamina=600
 		m.score.goals[1]=1;m.score.minutes=0;m.score.seconds=0
 		match.advance(m,0)
 		for i=1,167 do match.advance(m,0) end
 		assert(m.result.director.current_id=='offer')
 		match.advance(m,0x4000);match.advance(m,0x8000)
-		for i=1,202 do match.advance(m,0) end
+		-- C7C to D30: the watch takes the payment one turn before
+		-- acceptance, then the original pitch resumes after 180 ticks.
+		for i=1,180 do match.advance(m,0) end
+		assert(m.result)
+		match.advance(m,0)
+		assert(tired.stamina==240 and tired.face~='exhausted' and tired.walk==home_pace+1)
+		assert(fresh.stamina==240 and fresh.walk==pace)
 		assert(not m.result and m.credits==1 and m.score.goals[1]==1)
 		assert(m.score.minutes==1 and m.teams[0].count==0 and m.teams[1].count==1 and m.cup.side==1)
 	end,

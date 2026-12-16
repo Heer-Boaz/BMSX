@@ -1,4 +1,6 @@
 local referee<const> = require('content/continue_referee')
+local rules<const> = require('rules/tournament')
+local teams<const> = require('game/teams')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local stands<const> = require('game/stands')
@@ -35,12 +37,17 @@ end
 local resume<const> = function(match)
 	local offer<const> = match.result
 	local pads<const> = match.cup.pads
+	-- 3D2E: recompute before the unpaid side receives its CPU row.
+	if offer.versus then
+		match.difficulty=rules.field_level(match.round,offer.paid==3)
+	end
 	for port=0,1 do
 		local pad<const> = pads[port]
 		if pad.side>=0 and offer.paid&(1<<port)==0 then controls.leave(match,pad) end
 	end
 	local first<const> = offer.paid&1~=0 and pads[0] or pads[1]
 	cup.represent(match,first.side)
+	if offer.versus then teams.renew(match) end
 	if offer.choice==0 then return '/penalties' end
 	if not offer.versus then return '/retry' end
 
@@ -165,7 +172,14 @@ local register_states<const> = function(states)
 			self.result.other_scale = 0
 		end,
 		timelines = {
-			offer_referee = { def = referee.accepted, on_finished = resume },
+			offer_referee = {
+				def = referee.accepted,
+				play_options = function(self)
+					local offer<const> = self.result
+					if offer.versus and offer.choice~=0 then return referee.extend end
+				end,
+				on_finished = resume,
+			},
 		},
 		update = function(self)
 			read_ports(self, false)

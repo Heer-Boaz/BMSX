@@ -68,7 +68,7 @@ function cabinet.register()
 				local season<const>, opponent<const> = selection.draw_field(self)
 				self.selection:dispose()
 				self.selection, self.ports, self.sparks = nil, nil, nil
-				open_field(self, season, opponent, 1, rules.opening_level(season), 0)
+				open_field(self, season, opponent, 1, rules.field_level(1,false), 0)
 				return '/playing'
 			end,
 		},

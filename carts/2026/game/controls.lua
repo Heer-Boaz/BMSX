@@ -3,6 +3,7 @@ local committed<const> = require('game/relations').committed
 local selection_heading<const>: *u16 = require('rules/field_input').selection_heading
 local marker<const> = require('game/player_marker')
 local portrait<const> = require('game/captain_portrait')
+local field_level<const> = require('rules/tournament').field_level
 local teams<const> = require('game/teams')
 
 -- A cabinet port, a team and a field record are three different identities.
@@ -71,7 +72,9 @@ local rebuild<const> = function(match,side,joining)
 		end
 	end
 	local walk<const>,dribble<const> = team.walk,team.dribble
-	local bonus<const> = teams.tune(team,first,second,match.difficulty,joining)
+	local stamina<const> = team.stamina
+	teams.tune(team,first,second,match.difficulty)
+	local bonus<const> = joining and team.stamina-stamina or 0
 	for j=side*11+1,side*11+10 do
 		local footballer<const> = match.players[j]
 		-- DBA4..DBC0: captain modifiers are additive to individual stats.
@@ -103,6 +106,9 @@ local attach<const> = function(match,controller,side)
 	while match.players[i].captain or match.players[i].sent_off do i=i+1 end
 	local captain<const> = match.players[i]
 	if controller.side<0 then
+		-- D922: taking over a CPU side changes the level; joining a
+		-- teammate does not.
+		if match.teams[side].count==0 then match.difficulty=field_level(match.round,true) end
 		-- D902 / DCF6: a late join replenishes both outfields before
 		-- DB5C adds the new captain's bonus. Keep existing surpluses.
 		for base=0,11,11 do
