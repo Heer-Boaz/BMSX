@@ -110,8 +110,8 @@ local draw<const> = function(component,batch)
 	if f then
 		if scene=='qualified' then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end
-		if game.whiteout>0 then whiteout(batch,game.whiteout) end
 	end
+	if game.whiteout>0 then whiteout(batch,game.whiteout) end
 	if game:has_tag('replay') then replay.wipe(game,batch) end
 end
 return {init=art.init,draw=draw}

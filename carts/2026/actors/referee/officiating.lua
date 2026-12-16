@@ -65,7 +65,7 @@ end
 local register<const> = function()
 	library.register('officiating',{
 		initial='lineup',
-		on={pursue_invader='/pursuit',invader_gone='/observe',ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
+		on={line_up='/lineup',pursue_invader='/pursuit',invader_gone='/observe',ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
 		states={
 			called_to_centre={update=function() return '/run_to_centre' end},

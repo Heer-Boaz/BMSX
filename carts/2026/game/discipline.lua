@@ -6,8 +6,6 @@ local stands<const> = require('game/stands')
 local free<const> = require('game/free_kick')
 local camera<const> = require('video/camera')
 local relations<const> = require('game/relations')
-local geo<const> = require('game/geometry')
-local formation_home<const> = require('game/celebration_motion').home
 local pk<const> = require('game/penalties')
 
 local decide<const> = function(match, restart)
@@ -48,19 +46,26 @@ local penalty<const> = function(match)
 		ball.x,ball.y,ball.z=0,0xe80<<16,0
 		camera.cut(match,0,160);tracking.lock=ball
 		match.flow:transition_to('/penalty_kickoff')
-		for i=1,22 do
-			local footballer<const> = match.players[i]
-			if not footballer.is_goalkeeper then
-				footballer.x,footballer.y=formation_home(match,footballer);footballer.facing=geo.polar(-footballer.x,0xe80-footballer.y)
-				footballer.target=footballer.facing;footballer.place=0;footballer.has_ball=false
-				footballer.state_machines:dispatch('leave_position')
-				footballer:stand(((footballer.facing+16)&255)>>5)
+		match.referee.state_machines:dispatch('line_up')
+		for side=0,1 do
+			local first<const> = side*11+1
+			for i=first,first+9 do
+				local player<const> = match.players[i]
+				if not player.sent_off then
+					player.state_machines:dispatch('penalty_lineup')
+					camera.publish_actor(match,player)
+				end
 			end
-			footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(match,footballer.x,footballer.y,0)
+			local keeper<const> = match.teams[side].goalkeeper
+			keeper.state_machines:dispatch('kickoff')
+			camera.publish_actor(match,keeper)
 		end
 		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
 		set.restart_in_hand(match, 1-restart.side)
+		for i=1,22 do camera.publish_actor(match,match.players[i]) end
+		match.owner:publish_pose()
+		match.flow:transition_to('/penalty_service')
 	end
 end
 return {decide=decide, restart_play=restart_play, penalty=penalty}

@@ -1,3 +1,4 @@
+local formation_home<const> = require('game/celebration_motion').home
 local discipline<const> = require('actors/footballer/discipline')
 local rules<const> = require('rules/restarts')
 local restart_kind<const> = require('rules/restart_kind')
@@ -184,6 +185,29 @@ local follow<const> = function(def)
 	}
 end
 
+-- 19444, 9D9E, 9E9E: the two teams take their kickoff places
+-- immediately, then turn in eight-unit steps rather than snapping to face.
+local lineup<const> = function(player)
+	local match<const> = player.scene.members.match
+	player.x,player.y=formation_home(match,player)
+	player.z,player.draw_z,player.place=0,0,0
+	player.moving,player.has_ball=false,false
+	player.gait,player.side_gait=0,0
+	player.target=geo.polar(-player.x,0xe80-player.y)
+	player.state_machines:dispatch('interrupted')
+end
+
+local face_spot<const> = function(player)
+	player:turn_toward(player.target)
+	local settled<const> = player.side_gait==7
+	player:set_ready_stance()
+	player:publish_pose()
+	if settled and player.facing==(player.target&0xf8) then
+		player:reset_turn()
+		return '/available'
+	end
+end
+
 local register<const> = function()
 	local approach_mark<const> = approach('/face')
 	local align_kick<const> = approach('/turn_to_target')
@@ -194,7 +218,7 @@ local register<const> = function()
 			available={
 				entering_state=function(self) self.assignment=nil end,
 				on = {
-					take_restart = '/appointed', join_wall = '/wall_assigned',
+					penalty_lineup = '/lineup', take_restart = '/appointed', join_wall = '/wall_assigned',
 					receive_card = '/card/summoned',
 					join_protest = function(player, _, position)
 						player.protest = position
@@ -212,6 +236,7 @@ local register<const> = function()
 					self.assignment, self.has_ball, self.sent_off = nil, false, true
 				end,
 			},
+			lineup={entering_state=lineup,update=face_spot},
 			appointed={entering_state=assigned,update=begin},
 			wall_assigned={entering_state=assigned,update=free_kick.join_wall},
 			approach={entering_state=approach_mark,update=approach_mark},

@@ -66,6 +66,10 @@ function footballer_actor:bind()
 	self.restart_director = self.state_machines:get_machine('field_restart')
 end
 
+function footballer_actor:unbind()
+	self.duel,self.positioning,self.attack,self.footwork,self.restart_director=nil,nil,nil,nil,nil
+end
+
 function footballer_actor:initialize()
 	self.route={}
 	local team<const> = self.scene.members.match.teams[self.side]

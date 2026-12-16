@@ -114,6 +114,17 @@ local register<const> = function()
 					score.flags(match.score)
 				end,
 			},
+			penalty_service = {
+				tags = {'defer_whistle','penalty_scene'},
+				timelines = {penalty_scene = {
+					def = penalty_presentation.keeper_return,
+					on_finished = '/keeper_possession',
+				}},
+				update = function(match)
+					match.timelines:advance('penalty_scene')
+					score.flags(match.score)
+				end,
+			},
 			penalty_kickoff = {
 				tags = {'defer_whistle', 'penalty_scene'},
 				timelines = {
@@ -126,7 +137,18 @@ local register<const> = function()
 					},
 				},
 				update = function(match)
-					match.timelines:advance('penalty_scene')
+					-- The longest BC4A turn takes sixteen steps. No pursuit,
+					-- ball or match clock update runs before the restart.
+					local scene<const> = match.timelines:advance('penalty_scene')
+					if scene.head<=16 then
+						for slot=1,22 do
+							local player<const> = match.players[slot]
+							if not player.is_goalkeeper and player.restart_director.active_frame_work then
+								player.restart_director:update()
+							end
+						end
+					end
+					match.referee.state_machines:update_clock(clock.gameplay)
 					score.flags(match.score)
 				end,
 			},

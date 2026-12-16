@@ -55,7 +55,7 @@ local restart_in_hand<const> = function(match,side)
 	goalkeeper:receive_restart(match)
 	claim(match,goalkeeper)
 	match.tracking.lock=goalkeeper;camera.cut(match,goalkeeper.x//16,160)
-	match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.flow:transition_to('/keeper_possession');match.set_piece=nil
+	match.stop_x,match.stop_y=goalkeeper.x,goalkeeper.y;match.set_piece=nil
 	for i=1,22 do
 		local footballer<const> = match.players[i]
 		if not footballer.is_goalkeeper and not footballer.sent_off then footballer.place=1 end

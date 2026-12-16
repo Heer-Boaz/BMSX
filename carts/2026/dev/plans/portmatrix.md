@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 1914A–19444 | Veldherstel na strafschop: na misser uitworp door keeper, na doelpunt opstelling, signaal en aftrap | discipline: raak, mis en verstreken tijd; penalties: serie. Geen tickvergelijking. |
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
 | 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
 | 25A3C–25C8A | Zes veldvlaggen, contact, knikken en afbreken, losse vlag met schaduw | field_flags: alle zes posities, snelle en vijfde botsing, uitblijven van contact na afbreken |
@@ -157,7 +158,7 @@
 | Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🟢 | Zes profielen vanaf 1B978: begrenzing per tien ticks in selection en illustrations. Alle 6 × 49 gebruikte waarden gecontroleerd. |
 | Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🟢 | Terug naar laatste contact, 35 extra terug, 95 vooruit, 95 terug en vertraagd vooruit. |
 | Herhaling · terugkeer | 1043A–1050E | 🟢 | Einde en afbreken komen samen op 1043A. De veldsimulatie blijft stilstaan tot de terugkeer. |
-| Herhaling · handmenu | 10010–10202 | Uitgesteld | STOP, RECORD, PLAY, PAUSE, FF, REW bedienen 1B30–1B35 en taak 48. Geen externe sprong in main.edges.csv. Het getal 00010010 op 28A2E overlapt twee elementen van de tabel op 28A28. Debugdoel niet bewezen. |
+| Herhaling · handmenu | 10010–10202 | Uitgesteld | STOP, RECORD, PLAY, PAUSE, FF, REW bedienen 1B30–1B35 en taak 48. 101FC roept dezelfde selectie 10204 aan als 17156 na een doelpunt. Geen externe sprong naar 10010 in main.edges.csv. Het getal 00010010 op 28A2E overlapt twee elementen van de tabel op 28A28. Debugdoel niet bewezen. |
 
 ## Geluid | nulmeting vóór de uitbreiding van de cartbank
 
@@ -224,7 +225,7 @@
 | 35 | 2C5CE | Tribunes → components/crowd en terrace, zie stadion.md. |
 | 38 | 0EA62 | Einde wedstrijd → full_time, zie eindsignaal.md. |
 | 3A / 3F | 2C938 / 2CA6E | Strafschop tijdens wedstrijd / serie → penalties en shootout. |
-| 3B / 3C / 3D | 18612 / 18824 / 18E4C | Nemer, keeper en bal → penalty_kick, goalkeeper/penalties en video/penalties; hervatting 1914A apart toetsen. |
+| 3B / 3C / 3D | 18612 / 18824 / 18E4C | Nemer, keeper en bal → penalty_kick, goalkeeper/penalties en video/penalties; hervatting 1914A via discipline en field_restart. |
 | 3E | 3A8A4 | Titelsterren via video/title_stars. |
 | 40 | 0775A | Effectrecords vanaf 1954 → field_effects. |
 | 41 | 2CCDE | Tien strafschopindicatoren vanaf 15E9 → score_art.py en video/penalties. |
@@ -445,7 +446,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 18570–1880A | 3 | Aanwezig | Strafschopnemer en aanloop. | penalty_kick en game/penalties. |
 | 18824–18E34 | 12 | Aanwezig | Keeper bij strafschop. | goalkeeper/penalties. |
 | 18E4C–190FA | 5 | Aanwezig | Bal, net, cameravlucht en terugloop. | penalty_presentation, video/penalties en actors/ball. |
-| 1914A–19444 | 4 | Deels | Losse strafschop: uitslag, geluid, veldherstel en aftrap. | penalties → discipline.penalty: mis naar keeper, raak naar E80. Cart plaatst de veldspelers direct terug, niet via de twee taakreeksen van 193AA. |
+| 1914A–19444 | 4 | Aanwezig | Losse strafschop: uitslag, geluid, veldherstel en aftrap. | penalties → discipline.penalty: mis naar keeper, raak naar E80. 193AA: beide ploegen nemen hun aftrapposities in en draaien naar de stip. |
 | 1945C–195EA | 5 | Aanwezig | Beslissing en reacties strafschoppenserie. | shootout en penalties. |
 | 1A3A6 | 1 | Aanwezig | Elke vierde cyclus vanaf de eerste: beeld 1A46C, twee fades en 120 ticks. | game/title en video/title, zonder demo’s. |
 | 1AB42 | 1 | Bord | Inleiding vóór de attractlus. | World slaat dit voorblad over via F6F[3] & 2 op 1AB46. |

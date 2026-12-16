@@ -25,6 +25,7 @@ local box<const> = function(side,score_goal,expired,red)
 	if expired then m.score.minutes,m.score.seconds=0,0 end
 	local entered,verdict,returned=false,0,false
 	local impact,field_return
+	local call,whistle=false,false
 	local clock<const> = m.score.fraction
 	for i=1,2400 do
 		local keys=0
@@ -47,6 +48,8 @@ local box<const> = function(side,score_goal,expired,red)
 		if entered and not m.shootout then
 			if not field_return then
 				field_return=i
+				m:on({event='kickoff_voice',handler=function() call=true end})
+				m.referee:on({event='blow_whistle',handler=function() whistle=true end})
 				assert(i-impact==(score_goal and 272 or 212))
 			end
 			local elapsed<const> = i-field_return
@@ -63,10 +66,22 @@ local box<const> = function(side,score_goal,expired,red)
 	if red then assert(m.teams[0].outfield_count==9) end
 	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
-	if not score_goal then
+	if score_goal then
+		assert(call and whistle and m.whiteout==0,'restart is visible, announced and whistled')
+		for i=1,22 do
+			local p<const> = m.players[i]
+			if not p.sent_off and not p.is_goalkeeper then
+				local dx<const>,dy<const> = -p.x,0xe80-p.y
+				local x<const>,y<const> = require('game/geometry').vector(p.facing,1)
+				assert(dx*x+dy*y>0,'field player not facing centre: '..i)
+			end
+		end
+	else
 		assert(m.stations[1].director.current_id=='idle')
 		match.advance(m,0x8000)
 		assert(m.credits==0 and m.stations[1].director.current_id=='member')
+		for turn=1,60 do match.advance(m,0) end
+		assert(m.whiteout==0 and m:has_tag('keeper_service') and m.owner.has_ball)
 	end
 	if expired then
 		match.advance(m,0)

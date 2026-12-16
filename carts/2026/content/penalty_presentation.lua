@@ -113,6 +113,12 @@ local react<const> = function(match,age,first,winning_side)
 	if age==0 or age==8 or age==16 then match.shootout.shooter_pose=first+(age>>3) end
 end
 
+-- 1922c / 7022: task 34 drives the field transition in four-turn
+-- steps. A series uses its own transition between pairs instead.
+local cover<const> = function(match,age)
+	if age>=0 and match.shootout.single_side then match.whiteout=math.min(8,age//4) end
+end
+
 -- 18782..18808: hold the follow-through until the net releases.
 local goal<const> = {
 	phase='physical', clock_source=clock.manual, frames=timeline.range(61+211),
@@ -120,6 +126,7 @@ local goal<const> = {
 		{frame=61, event='release_penalty_net', direction='forward'},
 	}}},
 	apply=function(match, frame)
+		cover(match,frame-211)
 		if frame>=61 and frame<=193 then publish_zoom(match.score,frame-61) end
 		-- 189b8: a standing keeper sinks to the ground as the net
 		-- releases. A keeper already in flight completes the dive.
@@ -142,9 +149,18 @@ local miss<const> = {
 	}}},
 	apply=function(match,frame)
 		local kick<const> = match.shootout
+		cover(match,frame-151)
 		react(match,frame-kick.miss_reaction,0x1560,1-kick.side)
 	end,
 }
+
+-- 19388 starts the reveal immediately; 19200 waits thirty turns
+-- for the keeper and field before the same 40000004 command.
+local field_reveal<const> = function(delay)
+	local keys<const> = {{frame=0,value=8}}
+	for i=1,7 do keys[i+1]={frame=delay+4*i,value=7-i} end
+	return {kind='value',interpolation='step',path={'whiteout'},keys=keys}
+end
 
 return {
 	opening=opening, next_pair=next_pair, goal=goal, follow_shot=follow_shot, project_net=project_net,
@@ -174,8 +190,16 @@ return {
 		phase='physical', clock_source=clock.manual, frames=timeline.range(112),apply=leave_pair,
 		tracks={{kind='event', keys={{frame=60, event='penalty_whistle', direction='forward'}}}},
 	},
+	keeper_return={
+		phase='physical',clock_source=clock.manual,frames=timeline.range(59),
+		tracks={field_reveal(30)},
+	},
 	kickoff={
 		phase='physical', clock_source=clock.manual, frames=timeline.range(185),
+		tracks={field_reveal(0),{kind='event',keys={
+			{frame=104,event='kickoff_voice',direction='forward'},
+			{frame=140,event='signal_kickoff',direction='forward'},
+		}}},
 		apply=function(match,frame)
 			if frame>=64 then
 				match.score.caption=2

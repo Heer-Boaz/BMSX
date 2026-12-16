@@ -117,6 +117,7 @@ local resume<const> = function(match)
 	for side=0,1 do match.teams[side].goalkeeper.state_machines:dispatch('kickoff') end
 	if match.teams[1-score.side].outfield_count == 0 then
 		set.restart_in_hand(match,1-score.side)
+		match.flow:transition_to('/keeper_possession')
 	else
 		match.flow:transition_to('/open_play')
 	end
