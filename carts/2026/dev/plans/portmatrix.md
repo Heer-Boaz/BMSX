@@ -6,11 +6,15 @@
 Alleen een koppeling met concrete code en effect telt; geen overerving van een groepsstatus.
 Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
-| CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.213 | 10.644 | 208 | 86 | 33 | 395 | 16,30% |
-| sound | 513 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.213 | 10.644 | 221 | 86 | 33 | 895 | 15,70% |
+| CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| main | 13.579 | 2.225 | 10.550 | 6 | 227 | 86 | 37 | 448 | 16,39% |
+| sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
+| Samen | 14.092 | 2.225 | 10.550 | 6 | 240 | 86 | 37 | 948 | 15,79% |
+
+| Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
+|---|---|---|
+| Zes routes, één verschil | World telt aanvragen voor 5F en laat vijf tussenbeurten vrij. | De cart speelt direct bij beide loslaatflanken. |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 

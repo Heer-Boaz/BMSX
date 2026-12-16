@@ -160,15 +160,15 @@ main,00073E,counter expired,000742,bord,F3 beeldinterrupt,derde blok klaar
 main,00073E,dbra,00073C,bord,F3 beeldinterrupt,volgend woord naar 62A600 plus offset
 main,000742,rts,,bord,F3 beeldinterrupt,drie blokken klaar
 main,00074C,rts,,bord,F3 beeldinterrupt,drie eindwoorden FFFF geplaatst
-main,000790,bne,000744,open,,
-main,000790,fallthrough,000792,open,,
-main,00081A,rts,,open,,
-main,00081C,rts,,open,,
-main,000826,bne,00081C,open,,
-main,000826,fallthrough,000828,open,,
-main,00082E,beq,00081C,open,,
-main,00082E,fallthrough,000830,open,,
-main,000830,trap,,open,,
+main,000790,bne,000744,bord,F3 kast,enkele invoerbank zet drie andere poorten in rust
+main,000790,fallthrough,000792,bord,F3 kast,lees resterende fysieke aansluitingen
+main,00081A,rts,,bord,F3 kast,vier actieve-lage poortbytes bijgewerkt
+main,00081C,rts,,bord,F3 kast,terug zonder servicetrap
+main,000826,bne,00081C,bord,F3 kast,service niet ingedrukt
+main,000826,fallthrough,000828,bord,F3 kast,toets blokkering 40F557
+main,00082E,beq,00081C,bord,F3 kast,geen service bij nul
+main,00082E,fallthrough,000830,bord,F3 kast,trap toegestaan
+main,000830,trap,,bord,F3 kast,trap tien zet SR op 2700
 main,0008A8,bpl,0008F4,bord,F3 taakverdeler,niet negatief: sla slot over
 main,0008A8,fallthrough,0008AA,bord,F3 taakverdeler,actief: laad stack
 main,0008AE,bcc,0008C4,bord,F3 taakverdeler,nieuwe taak starten
@@ -354,50 +354,50 @@ main,000EB4,dbra,000EB2,bord,F3 ROM- en RAM-proef,wis volgend teken
 main,000EC8,bne,000EC2,bord,F3 ROM- en RAM-proef,volgend foutteken
 main,000EC8,fallthrough,000ECA,bord,F3 ROM- en RAM-proef,einde fouttekst
 main,000ECE,jmp,0003D0,bord,F3 ROM- en RAM-proef,laad FIX-tekens via 3D0
-main,000F6A,jsr,00156A,open,,
-main,000F6E,rts,,open,,
-main,000F88,jsr,002760,open,,
-main,000F90,bra,000FBA,open,,
-main,000F96,jsr,002760,open,,
-main,000F9E,bra,000FBA,open,,
-main,000FA4,jsr,002760,open,,
-main,000FAC,bra,000FBA,open,,
-main,000FB2,jsr,002760,open,,
-main,000FC6,beq,00100E,open,,
-main,000FC6,fallthrough,000FC8,open,,
-main,000FD8,bsr,001784,open,,
-main,000FE2,bhi,000F84,open,,
-main,000FE2,fallthrough,000FE6,open,,
-main,000FEC,bhi,000F92,open,,
-main,000FEC,fallthrough,000FF0,open,,
-main,000FF6,bhi,000FA0,open,,
-main,000FF6,fallthrough,000FFA,open,,
-main,001000,bhi,000FAE,open,,
-main,001000,fallthrough,001004,open,,
-main,001004,bsr,00156A,open,,
-main,00100C,jmp,indirect,open,,
-main,00101E,rts,,open,,
-main,001590,bsr,0015E0,open,,
-main,00159C,bsr,0015E0,open,,
-main,0015A8,bsr,0015E0,open,,
-main,0015B6,bcs,0015BA,open,,
-main,0015B6,fallthrough,0015B8,open,,
-main,0015B8,rts,,open,,
-main,0015C2,bsr,0015E0,open,,
-main,0015CE,bsr,0015E0,open,,
-main,0015DA,bsr,0015E0,open,,
-main,0015DE,rts,,open,,
-main,0015E8,beq,0015EC,open,,
-main,0015E8,fallthrough,0015EA,open,,
-main,0015EE,bne,0015F2,open,,
-main,0015EE,fallthrough,0015F0,open,,
-main,0015F8,rts,,open,,
-main,001788,beq,0017A4,open,,
-main,001788,fallthrough,00178A,open,,
-main,00178E,bne,0017A0,open,,
-main,00178E,fallthrough,001790,open,,
-main,00179E,rts,,open,,
-main,0017A4,rts,,open,,
+main,000F6A,jsr,00156A,bord,F3 kast,initialiseer contacthistorie bij kaststart
+main,000F6E,rts,,bord,F3 kast,filter en variantgegevens klaar
+main,000F88,jsr,002760,bord,F3 kast,foutcode voor teller boven negen naar 2760
+main,000F90,bra,000FBA,bord,F3 kast,foutpad via FBA
+main,000F96,jsr,002760,bord,F3 kast,foutcode voor teller boven negen naar 2760
+main,000F9E,bra,000FBA,bord,F3 kast,foutpad via FBA
+main,000FA4,jsr,002760,bord,F3 kast,foutcode voor teller boven negen naar 2760
+main,000FAC,bra,000FBA,bord,F3 kast,foutpad via FBA
+main,000FB2,jsr,002760,bord,F3 kast,foutcode voor teller boven negen naar 2760
+main,000FC6,beq,00100E,bord,F3 kast,wis fysieke uitgangen als verwerking uitstaat
+main,000FC6,fallthrough,000FC8,bord,F3 kast,zet muntuitgangen en controleer tellers
+main,000FD8,bsr,001784,ontbreekt,F3 kast,geen beurtgestuurde wachtrij voor muntgeluid in switches.sample
+main,000FE2,bhi,000F84,bord,F3 munttellers,teller 1 boven negen naar foutcode 21
+main,000FE2,fallthrough,000FE6,bord,F3 munttellers,teller 1 binnen bereik
+main,000FEC,bhi,000F92,bord,F3 munttellers,teller 2 boven negen naar foutcode 22
+main,000FEC,fallthrough,000FF0,bord,F3 munttellers,teller 2 binnen bereik
+main,000FF6,bhi,000FA0,bord,F3 munttellers,teller 3 boven negen naar foutcode 23
+main,000FF6,fallthrough,000FFA,bord,F3 munttellers,teller 3 binnen bereik
+main,001000,bhi,000FAE,bord,F3 munttellers,teller 4 boven negen naar foutcode 24
+main,001000,fallthrough,001004,bord,F3 munttellers,teller 4 binnen bereik
+main,001004,bsr,00156A,gekoppeld,F3 kast,lees beide muntcontacten via switches.sample
+main,00100C,jmp,indirect,uitgesteld,F3 kast,World gedeelde credits via switches.sample; vier varianten van 1020 niet afzonderlijk getoetst
+main,00101E,rts,,bord,F3 kast,beide muntuitgangen nul
+main,001590,bsr,0015E0,gekoppeld,game/switches.sample,linkermunt op bit 6 van de cart
+main,00159C,bsr,0015E0,gekoppeld,game/switches.sample,rechtermunt op bit 14 van de cart
+main,0015A8,bsr,0015E0,bord,F3 kast,servicecontact bit een
+main,0015B6,bcs,0015BA,bord,F3 kast,extra aansluitingen bij kastschema een of twee
+main,0015B6,fallthrough,0015B8,bord,F3 kast,einde basisbank
+main,0015B8,rts,,bord,F3 kast,terug na twee muntcontacten en service
+main,0015C2,bsr,0015E0,bord,F3 kast,derde muntsleuf bit zes
+main,0015CE,bsr,0015E0,bord,F3 kast,vierde muntsleuf bit zeven
+main,0015DA,bsr,0015E0,bord,F3 kast,tweede servicecontact
+main,0015DE,rts,,bord,F3 kast,uitgebreide bank klaar
+main,0015E8,beq,0015EC,gekoppeld,game/switches.sample,vorig contact ingedrukt via state.keys
+main,0015E8,fallthrough,0015EA,gekoppeld,game/switches.sample,vorig contact in rust
+main,0015EE,bne,0015F2,gekoppeld,game/switches.sample,contact open: betaal bij loslaten
+main,0015EE,fallthrough,0015F0,gekoppeld,game/switches.sample,contact dicht: nog geen credit
+main,0015F8,rts,,gekoppeld,game/switches.sample,vorige en nieuwe stand verwerkt via changed
+main,001788,beq,0017A4,geen_effect,game/switches.sample,lege wachtrij vraagt geen cue aan
+main,001788,fallthrough,00178A,ontbreekt,game/switches.sample,aantal wachtende muntgeluiden niet bijgehouden
+main,00178E,bne,0017A0,ontbreekt,game/switches.sample,geen aftelling na vorig geluid
+main,00178E,fallthrough,001790,ontbreekt,game/switches.sample,geen scheiding van vijf wachtbeurten tussen twee muntgeluiden
+main,00179E,rts,,ontbreekt,game/switches.sample,cue 5F direct bij loslaten in plaats van verzoek voor hoofdloop
+main,0017A4,rts,,ontbreekt,game/switches.sample,geen afzonderlijke wachtteller voor meerdere munten
 main,0017B2,rts,,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,geluidsdirectory 7F948 tijdens extractie
 main,0017C2,bra,0017C8,bord,,EN-ringbuffer lengtebyte
 main,0017CE,counter expired,0017D2,bord,,bericht gekopieerd
@@ -415,12 +415,12 @@ main,001890,beq,001882,uitgesteld,,demogeluid uit
 main,001890,fallthrough,001892,uitgesteld,,demogeluid aan
 main,001896,bne,001882,uitgesteld,,demogeluid tijdens reset geblokkeerd
 main,001896,fallthrough,001898,uitgesteld,,speel demogeluid
-main,0018A0,bne,0018EA,open,,
-main,0018A0,fallthrough,0018A2,open,,
-main,0018A6,bmi,0018EA,open,,
-main,0018A6,fallthrough,0018A8,open,,
-main,0018B0,bgt,0018EA,open,,
-main,0018B0,fallthrough,0018B2,open,,
+main,0018A0,bne,0018EA,uitgesteld,game/sound.play,blokkering via E7C8 buiten CHEERS-masker onderzoeken
+main,0018A0,fallthrough,0018A2,uitgesteld,game/sound.play,controleer producent van E7C8
+main,0018A6,bmi,0018EA,uitgesteld,game/sound.play,negatieve cue bij directe EN-aanroep nog niet uitgesloten
+main,0018A6,fallthrough,0018A8,gekoppeld,game/sound.play,niet-negatieve cue indexeert effects
+main,0018B0,bgt,0018EA,uitgesteld,game/sound.play,oproepen boven laatste World-descriptor uitsluiten
+main,0018B0,fallthrough,0018B2,gekoppeld,game/sound.play,cue binnen directory via sound_bank
 main,0018C4,bne,0018D0,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,CHEERS WITH: nulmasker bij extractie
 main,0018C4,fallthrough,0018C6,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,CHEERS WITHOUT: ROM-masker in game/sound.enabled
 main,0018CE,bne,0018EA,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,blokkeer gemaskeerd geluid
@@ -440,52 +440,52 @@ main,00197C,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
 main,00198E,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
 main,0019A0,bsr,0017B4,onbereikbaar,,type 1 ontbreekt in World
 main,0019A4,rts,,onbereikbaar,,type 1 ontbreekt in World
-main,0019C6,beq,0019E4,open,,
-main,0019C6,fallthrough,0019C8,open,,
-main,0019CE,beq,0019E4,open,,
-main,0019CE,fallthrough,0019D0,open,,
-main,0019E0,bsr,0017B4,open,,
-main,0019FA,bsr,0017B4,open,,
-main,001A14,bsr,0017B4,open,,
-main,001A28,bmi,001A32,open,,
-main,001A28,fallthrough,001A2A,open,,
-main,001A2A,bne,001A2E,open,,controleer notenduur als veld 7 positief is
+main,0019C6,beq,0019E4,uitgesteld,sound_bank.pack_effects,geen vorige duur op EN-slot: directe start
+main,0019C6,fallthrough,0019C8,uitgesteld,sound_bank.pack_effects,oude duur actief: controleer vorige noot
+main,0019CE,beq,0019E4,uitgesteld,sound_bank.pack_effects,geen oude noot: geen stop
+main,0019CE,fallthrough,0019D0,uitgesteld,sound_bank.pack_effects,oude noot op gedeeld slot vergelijken met AEM
+main,0019E0,bsr,0017B4,uitgesteld,sound_bank.pack_effects,8F voor hergebruik van dezelfde EN-stem; verdringing via AEM apart toetsen
+main,0019FA,bsr,0017B4,bord,sound_bank.pack_effects,8D instrumentbericht naar EN-ring
+main,001A14,bsr,0017B4,bord,sound_bank.pack_effects,8E nootbericht naar EN-ring
+main,001A28,bmi,001A32,uitgesteld,sound_bank.pack_effects,FF houdt EN-slot bezet; vergelijk met einde sample
+main,001A28,fallthrough,001A2A,uitgesteld,sound_bank.pack_effects,positieve tijdcode niet als vaste gate verpakt
+main,001A2A,bne,001A2E,uitgesteld,sound_bank.pack_effects,3 5 of 7 maal 60 beurten voor EN-slot; niet hetzelfde als gate van cue 4A
 main,001A2A,fallthrough,001A2C,onbereikbaar,,duurbyte type 2 is 3 5 7 of FF en nooit 0
-main,001A34,rts,,open,,
+main,001A34,rts,,uitgesteld,sound_bank.pack_effects,EN-slotduur versus sampleduur per cue onderzoeken
 main,001A3A,bra,001A46,bord,,lengte van direct EN-bericht
 main,001A46,counter expired,001A4A,bord,,einde ringbufferkopie
 main,001A46,dbra,001A3C,bord,,volgende berichtbyte
 main,001A4A,rts,,bord,,einde van overdracht
 main,001A4C,rts,,onbereikbaar,,type 4 ontbreekt in World
-main,001A4E,table,001A8C,open,,
+main,001A4E,table,001A8C,uitgesteld,EN stopdispatch,type nul via kanaalstop; koppeling per score met AEM onderzoeken
 main,001A50,table,001A8C,onbereikbaar,,type 1 ontbreekt in World
-main,001A52,table,001AC4,open,,
+main,001A52,table,001AC4,uitgesteld,EN stopdispatch,type twee gebruikt nootstop per registerpaar; niet per AEM-kanaal
 main,001A54,table,001B00,geen_effect,,stop type 3 direct naar RTS
 main,001A56,table,001B00,onbereikbaar,,type 4 ontbreekt in World
-main,001A7C,jsr,indirect,open,,
+main,001A7C,jsr,indirect,bord,EN stopdispatch,dispatch via typewoord in tabel 1A4E
 main,001A8A,rts,,bord,,schrijfpositie dual-port RAM bijwerken
-main,001A9C,beq,001AC2,open,,
-main,001A9C,fallthrough,001A9E,open,,
-main,001AB0,bsr,0017B4,open,,
-main,001ABE,bsr,0017B4,open,,
-main,001AC2,rts,,open,,
-main,001ADA,beq,001AFE,open,,
-main,001ADA,fallthrough,001ADC,open,,
-main,001AE4,beq,001AFE,open,,
-main,001AE4,fallthrough,001AE6,open,,
-main,001AFA,bsr,0017B4,open,,
-main,001AFE,rts,,open,,
+main,001A9C,beq,001AC2,geen_effect,EN stopdispatch,geen geregistreerde reeks dus geen bericht
+main,001A9C,fallthrough,001A9E,uitgesteld,EN stopdispatch,actieve reeks wissen en kanaalstop vergelijken
+main,001AB0,bsr,0017B4,bord,EN stopdispatch,86 met volume nul
+main,001ABE,bsr,0017B4,bord,EN stopdispatch,82 met reeksnummer
+main,001AC2,rts,,bord,EN stopdispatch,terug naar bijwerken ringpositie
+main,001ADA,beq,001AFE,geen_effect,EN stopdispatch,duur nul: geen nootstop
+main,001ADA,fallthrough,001ADC,uitgesteld,EN stopdispatch,slot actief: eerder nootnummer terugzoeken
+main,001AE4,beq,001AFE,geen_effect,EN stopdispatch,noot nul: geen bericht
+main,001AE4,fallthrough,001AE6,uitgesteld,EN stopdispatch,wis duur en noot voor gerichte stop
+main,001AFA,bsr,0017B4,bord,EN stopdispatch,8F met opgeslagen noot
+main,001AFE,rts,,bord,EN stopdispatch,terug naar ring na type twee
 main,001B00,rts,,geen_effect,,stop van direct EN-bericht verandert niets
-main,001F8E,counter expired,001F92,open,,
-main,001F8E,dbra,001F8C,open,,
-main,001F92,rts,,open,,
-main,001FA2,counter expired,001FA6,open,,
-main,001FA2,dbra,001FA0,open,,
-main,001FAE,counter expired,001FB2,open,,
-main,001FAE,dbra,001F9C,open,,
-main,001FB4,rts,,open,,
-main,001FB6,jsr,001FBC,open,,
-main,001FCE,rts,,open,,
+main,001F8E,counter expired,001F92,bord,F3 geheugen,blok gereed
+main,001F8E,dbra,001F8C,bord,F3 geheugen,volgend woord vullen
+main,001F92,rts,,bord,F3 geheugen,terug na woordvulling
+main,001FA2,counter expired,001FA6,bord,F3 geheugen,rij klaar
+main,001FA2,dbra,001FA0,bord,F3 geheugen,wis volgend teken naar links
+main,001FAE,counter expired,001FB2,bord,F3 geheugen,alle rijen klaar
+main,001FAE,dbra,001F9C,bord,F3 geheugen,volgende rij 80 hex terug
+main,001FB4,rts,,bord,F3 geheugen,terug na rechthoek wissen
+main,001FB6,jsr,001FBC,gekoppeld,game/random,longword gebruikt advance voor bovenste woord
+main,001FCE,rts,,gekoppeld,game/random,advance bewaart XOR 9630 min 6553 geroteerd over twee bits
 main,002036,rts,,open,,
 main,00204E,rts,,open,,
 main,002276,jsr,0024B8,bord,F3 68020,taakruimte uitgeput: melding op tekstlaag
