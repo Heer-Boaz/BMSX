@@ -36,7 +36,38 @@ local reception<const> = function(speed,buttons)
 	return m,runner
 end
 
+-- D53E/D606: the nearest runner is already controlled. On the line
+-- the search stops; one unit beyond it the next runner can take over.
+local sideline<const> = function(coop)
+	local m<const> = loose()
+	local pad<const> = m.cup.pads[1]
+	controls.attach(m,pad,1)
+	local current<const>,next_runner<const> = m.players[12],m.players[13]
+	if coop then
+		local second<const> = m.cup.pads[0]
+		controls.detach(m,second)
+		controls.attach(m,second,1)
+		controls.assign(second,m.players[16])
+		second.actor.x,second.actor.y=0,0x100
+		possession.claim(m,second.actor)
+	end
+	current.x,current.y=0x680,0x100
+	next_runner.x,next_runner.y=0x681,0x100
+	next_runner.screen_x,next_runner.screen_y=0,100
+	rank(m,m.ranks,0,0x100,true)
+	-- In co-op the first poll skips the human ball carrier.
+	local polls<const> = coop and 2 or 1
+	for i=1,polls do controls.steer(m,0,true) end
+	current.y=0xff
+	for i=1,polls do controls.steer(m,0,true) end
+	assert(pad.actor==current,'standing on the line keeps the stick')
+	controls.steer(m,0,true)
+	assert(pad.actor==next_runner,'outside the line the next runner takes over even one unit farther away')
+end
+
 return {kind='unit',tests={
+	sideline_switch = function() sideline(false) end,
+	coop_sideline_switch = function() sideline(true) end,
 	contested_reception = function()
 		local m<const> = loose()
 		local receiver<const>,challenger<const> = m.players[1],m.players[12]

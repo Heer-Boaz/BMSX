@@ -1,3 +1,4 @@
+local pitch<const> = require('rules/pitch')
 local committed<const> = require('game/relations').committed
 local selection_heading<const>: *u16 = require('rules/field_input').selection_heading
 local marker<const> = require('game/player_marker')
@@ -121,7 +122,7 @@ end
 
 local solo_hold<const>, solo_auto_switch<const>, solo_advantage<const> = 0x330, 0x680, 0x100
 local coop_hold<const>, coop_auto_switch<const>, coop_advantage<const> = 0x380, 0x900, 0x200
-local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -0x1200, 0x400, 40
+local deep_attack<const>, victim_reach<const>, stick_tolerance<const> = -pitch.penalty_front, 0x400, 40
 
 -- d754..d7ae / d4ea..d5da. Inspect at most one ranked player per
 -- port per turn. The captain and portrait do not follow the joystick.
@@ -141,22 +142,35 @@ local switch_player<const> = function(match, controller, stick)
 		and (not coop or (controller.port + team.turn) & 1 == 0) then
 		team.turn = team.turn + 1
 	else
-		local rank<const> = controller.rank
-		candidate = match.ranks[side][rank]
+		-- D502: the first empty slot wraps directly to the first runner.
+		local order<const> = match.ranks[side]
+		local rank = controller.rank
+		candidate = order[rank]
+		if not candidate then
+			rank, candidate = 1, order[1]
+			if not candidate then return end -- before the opening ball publication
+		end
 		-- D516/D5DE: a field task is negative even when the candidate
 		-- is the current taker. Continue down the ranks during recovery.
-		if not candidate or candidate.assignment or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
+		if candidate.assignment or candidate.primary_run or committed(candidate) or candidate.sent_off or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1
 			return
 		end
-		controller.rank = 1
+		-- D53E / D606: a declined switch restarts at the nearest player
+		-- only on the pitch. Beyond either line keep looking next turn.
+		if math.abs(current.x) > pitch.goal_line or ((current.y-pitch.touchline)&65535) > pitch.playing_width then
+			controller.rank = (rank & 3) + 1
+		else
+			controller.rank = 1
+		end
 		if candidate == current then return end
+		-- D5AA / D64E: SUB.W wraps when a later runner is farther away.
 		local forward<const> = side == 0 and candidate.x or -candidate.x
 		if coop then
 			-- d5dc..d67c: a second joystick narrows the visible switch window.
 			if (candidate.screen_y & 65535) >= 200 or ((candidate.screen_x + 192) & 65535) >= 384
 				or current.distance < coop_hold then return end
-			if current.distance < coop_auto_switch and (current.distance - candidate.distance < coop_advantage
+			if current.distance < coop_auto_switch and (((current.distance - candidate.distance) & 65535) < coop_advantage
 				or forward <= deep_attack and (match.ball.flags & 1) == side) then return end
 		elseif not current.is_goalkeeper then
 			if current.duel.current_id == 'victim' then
@@ -164,7 +178,7 @@ local switch_player<const> = function(match, controller, stick)
 			elseif current.distance < solo_hold or (forward <= deep_attack and (match.ball.flags & 1) == side) then
 				return
 			elseif current.distance >= solo_auto_switch then
-				if current.distance - candidate.distance < solo_advantage then return end
+				if ((current.distance - candidate.distance) & 65535) < solo_advantage then return end
 			else
 				local heading<const> = selection_heading[stick]
 				if heading == 65535 then return end
