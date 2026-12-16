@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local pitch<const> = require('rules/pitch')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
@@ -33,6 +34,7 @@ local aim<const> = function(kicker,tick)
 end
 
 local shoot<const> = function(match,kicker,tick)
+	match.highlight=weight.shot
 	local ball<const> = match.ball
 	local h<const> = aim(kicker,tick)
 	-- a66a..a696 / 8520. The contact flag blocks re-capture by the shooter.
@@ -64,6 +66,7 @@ local pass<const> = function(match,kicker,x,y,speed,reach)
 	end
 	kicker.facing=kicker.target
 	ball.z=ball.z&65535 -- a9b4 belongs to the field pass, not to the shared release
+	match.highlight=weight.pass
 	sound.play(cues.pass)
 	pass_to(match,kicker,tx,ty,speed)
 	if reach~=0x800 or speed~=32 then special.on_pass(match,kicker) end

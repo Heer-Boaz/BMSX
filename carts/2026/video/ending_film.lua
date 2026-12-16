@@ -55,7 +55,7 @@ end
 
 local draw<const> = function(batch,match,f,level)
 	if bound~=f then bind(batch,match,f) end
-	stadium.boards(match,batch)
+	stadium.boards(match,batch,art.draw)
 	local posts<const>,variant<const> = stadium.posts,stadium.project_goals(match)
 	local count=0
 	for i=1,23 do
@@ -82,7 +82,7 @@ local draw<const> = function(batch,match,f,level)
 		local i<const> = order[j]
 		local a<const> = i==23 and f.marshal or match.players[i]
 		while post>0 and posts[post].depth>a.y do
-			if posts[post].visible then stadium.draw_post(batch,variant,posts[post]) end
+			if posts[post].visible then stadium.draw_post(batch,variant,posts[post],art.draw) end
 			post=post-1
 		end
 		local sc,lod,kit<const> = scales[i],0,a.kit*2
@@ -104,7 +104,7 @@ local draw<const> = function(batch,match,f,level)
 		end
 	end
 	for i=post,1,-1 do
-		if posts[i].visible then stadium.draw_post(batch,variant,posts[i]) end
+		if posts[i].visible then stadium.draw_post(batch,variant,posts[i],art.draw) end
 	end
 	goal_mesh(batch,variant,posts)
 	-- 273a6: indexed confetti in front of the brigades and behind PF0.

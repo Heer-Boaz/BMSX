@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local library<const> = require('cartlib/fsm/library')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
@@ -37,6 +38,7 @@ local strike<const> = function(self)
 	if match.owner == self then
 		match.ball.z = match.ball.z & 65535
 		kick.launch(match, self, self.target, 63, 0x220000)
+		match.highlight=weight.shot
 	end
 end
 

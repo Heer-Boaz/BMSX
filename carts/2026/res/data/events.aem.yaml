@@ -30,6 +30,10 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_77 } }
+    official_hit:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_31 } }
     goal_frame_hit:
         channel: sfx
         rules:

@@ -1,3 +1,4 @@
+local replay<const> = require('game/replay')
 local aem<const> = require('cartlib/aem')
 local library<const> = require('cartlib/fsm/library')
 local routines<const> = require('rules/celebration')
@@ -19,7 +20,7 @@ local begin<const> = function(match, _, tick)
 	match.flow:transition_to('/goal_celebration')
 	match.crowd:set_celebrating(true)
 	match.restart={
-		routine=routine,active=false,pending=0,raised=false,row=0,
+		goal_tick=match.tick,routine=routine,active=false,pending=0,raised=false,row=0,
 		x=0,y=0,spotted=false,partner_ready=false,encore=routine.encore,
 	}
 	match.referee.state_machines:dispatch('goal')
@@ -42,7 +43,9 @@ local await_scorer<const> = function(match)
 end
 
 local await_cast<const> = function(match)
-	if not match.restart.active then return '/return_to_pitch' end
+	if match.restart.active then return end
+	if replay.select_goal(match) then return '/replay' end
+	return '/return_to_pitch'
 end
 
 -- 17176..171da: start the music before the scorer crosses the line.
@@ -98,6 +101,7 @@ local resume<const> = function(match)
 		aem.stop('music')
 	end
 	score.powered=false
+	match.replay.first,match.replay.last,match.replay.cursor=0,-1,0
 	stands.resume();match.stand_zone=-1
 	ball.flags=ball.flags&0xf7fd
 	relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
@@ -159,6 +163,7 @@ local register<const> = function()
 				},
 			},
 			celebrate = presentation.celebration,
+			replay = replay.state,
 			await_cast = {
 				entering_state = await_cast,
 				update = await_cast,

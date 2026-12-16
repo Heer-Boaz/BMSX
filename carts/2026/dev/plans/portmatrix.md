@@ -20,6 +20,8 @@
 | Geluid | 16 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
 | 24A2C, 24C52, 24E8C, 24FC4 | Drie ritmes op de leidende vieringspose via Timeline en AEM | celebration: 10 scenario’s; geen audiogolfvergelijking |
 | 7D88, 121BC, 125D6, 1291A, 1292A, 1322C, 179E8 | Doelkader, hoge vangbal, stuit, uittrap, worp en ingooi | keeper, distribution, setpiece, pass_credit |
+| 30F0, 3184, 31C2, FED0, 10204–10550 | Automatische VTR-herhaling, ring, camera, contactherhaling en afbreken | replay: paal → goal, afbreken door juiste speler, terugspoelen na contact, speeltijd en stand. Geen framevergelijking. |
+| 7C82, 827E, 209CC, 212D0, 21410 | Scheidsrechter ontwijkt, draait of valt bij balcontact, met cue 31 | official_contact: twee treffers en hervatting van het volgen zonder spelonderbreking |
 | Top tien met naaminvoer en beide demowedstrijden | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
 ## Speloverzicht bij de nulmeting
@@ -117,16 +119,16 @@
 
 | Onderdeel | ROM | Status | Verschil of controle |
 |---|---|---|---|
-| Herhaling · spritehistorie | 30F0–3124 / 3184–31C2 | 🔴 | Directe én gesorteerde sprites ontbreken in de opname. ROM schrijft records van 8 bytes op 418000 met een 16-bits ringpositie. |
-| Herhaling · camera | 31C2–31FA | 🔴 | Twee records per beeld voor scroll, camera en actiemarkering ontbreken. |
-| Herhaling · opname stoppen | 17062–1706C / 30F6 / 317C | 🔴 | Na de goal nog tien ticks opnemen. MAME World 2.2O, flank-shot: goal op tick 3704, opname uit op 3714; ringpositie blijft 0x7448 tot tick 4414. |
-| Herhaling · actiemarkering | 7D8E / A91E / A606–B2A6 / C6C6 / 209F2 → 31DE–31E6 | 🔴 | Eén woord per beeld: 0xFF, 0x20, 0x40 of 0x80. De laatste schrijfopdracht bepaalt de waarde; na overname wordt 1B2C gewist. |
-| Herhaling · toelating | 17148–17156 / 10204–10208 | 🔴 | Ploegbyte +3 van de doelpuntenmaker moet ongelijk nul zijn en 40F557 negatief. MAME flank-shot, frame 3955: ploegbyte 410E73 = 0. De ring bevat 207 beelden met samen 0x40 + 0x40 + 0x20 = 0xA0, maar geen replaystart waargenomen. |
-| Herhaling · selectie | 17156 → 10204–10274 | 🔴 | Som over maximaal 210 beeldgrenzen, niet over 210 sprites. Stop bij de nulmarkering. Vereist som ≥ 0xA0 en 1B38 = 0; afwijzing op deze controle wist 1B38. |
-| Herhaling · start en einde | 10242–10268 / 3C52–3C58 / 10508 | 🔴 | Na selectie wachten tot 27C8 nul is. Daarna vraagt 1B37 de herhaling aan en wacht de doelpuntroutine tot de afspeeltaak die vlag wist. |
-| Herhaling · afspeelrichting | FFB0 / 1036A–1039E | 🔴 | Exact 0x40 zet 1B33 en 1B34; exact 0x80 activeert de terugspoelroute na de eindpauze. Geen bitmaskers: 0xFF doet geen van beide. |
-| Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🔴 | Geen lezer van de ring, pauze of dubbele stap in de cart. |
-| Herhaling · bediening | 1033C → 10512–10550 | 🔴 | Geen afbreken via bit 4 van de geselecteerde speler. |
+| Herhaling · spritehistorie | 30F0–3124 / 3184–31C2 | 🟢 | Eén compositie voor livebeeld en ring, 8192 posities. ROM schrijft records van 8 bytes op 418000 met een 16-bits ringpositie. |
+| Herhaling · camera | 31C2–31FA | 🟢 | Per beeld scroll, lens, raster, tribune, licht en actiemarkering. |
+| Herhaling · opname stoppen | 17062–1706C / 30F6 / 317C | 🟢 | Na de goal nog tien ticks opnemen. MAME World 2.2O, flank-shot: goal op tick 3704, opname uit op 3714; ringpositie blijft 0x7448 tot tick 4414. |
+| Herhaling · actiemarkering | 7D8E / A91E / A606–B2A6 / C6C6 / 209F2 → 31DE–31E6 | 🟢 | Eén woord per beeld: 0xFF, 0x20, 0x40 of 0x80. De laatste schrijfopdracht bepaalt de waarde; na overname wordt 1B2C gewist. |
+| Herhaling · toelating | 17148–17156 / 10204–10208 | 🟢 | Ploegbyte +3 van de doelpuntenmaker moet ongelijk nul zijn en 40F557 negatief. MAME flank-shot, frame 3955: ploegbyte 410E73 = 0. De ring bevat 207 beelden met samen 0x40 + 0x40 + 0x20 = 0xA0, maar geen replaystart waargenomen. |
+| Herhaling · selectie | 17156 → 10204–10274 | 🟢 | Som over maximaal 210 beeldgrenzen, niet over 210 sprites. Stop bij de nulmarkering. Vereist som ≥ 0xA0 en 1B38 = 0; afwijzing op deze controle wist 1B38. |
+| Herhaling · start en einde | 10242–10268 / 3C52–3C58 / 10508 | 🟢 | Na selectie wachten tot 27C8 nul is. Daarna vraagt 1B37 de herhaling aan en wacht de doelpuntroutine tot de afspeeltaak die vlag wist. |
+| Herhaling · afspeelrichting | FFB0 / 1036A–1039E | 🟢 | Exact 0x40 zet 1B33 en 1B34; exact 0x80 activeert de terugspoelroute na de eindpauze. Geen bitmaskers: 0xFF doet geen van beide. |
+| Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🟢 | Eigen camerabeeld, stilstand, normale en halve snelheid. Geen handmatige FF. |
+| Herhaling · bediening | 1033C → 10512–10550 | 🟢 | Schot van de doelpuntenmaker breekt de herhaling af. |
 | Attract · invoer | 87F0 → 895E–89B4 | 🟢 | 8A9E en 8AAE op het onbetaalde titelscherm in plaats van tijdens de uitgestelde demo’s. Begin boven, draai twee keer via links of rechts, laat na de laatste diagonaal los. |
 | Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA gedurende 300 ticks; title_codes controleert beide richtingen en muntinworp. |
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
@@ -156,8 +158,8 @@
 |---|---|---|---|
 | Startscherm · regelkleuren | 1B56E → 1CF6C / 1CFDA | 🟢 | title_art.py leest nu vanaf 1CF04; GPU groepeert rijen. |
 | Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🟢 | Zes profielen vanaf 1B978: begrenzing per tien ticks in selection en illustrations. Alle 6 × 49 gebruikte waarden gecontroleerd. |
-| Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🔴 | Terugstappen via beeldgrenzen en wisselen van afspeelrichting ontbreken ook in de automatische route. |
-| Herhaling · terugkeer | 1043A–1050E | 🔴 | Einde en afbreken komen samen op 1043A. Cameraterugkeer, herstart van taken 1F/25 en vrijgave van de ploeg ontbreken als replayfase. |
+| Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🟢 | Terug naar laatste contact, 35 extra terug, 95 vooruit, 95 terug en vertraagd vooruit. |
+| Herhaling · terugkeer | 1043A–1050E | 🟢 | Einde en afbreken komen samen op 1043A. De veldsimulatie blijft stilstaan tot de terugkeer. |
 | Herhaling · handmenu | 10010–10202 | ⚪ | STOP, RECORD, PLAY, PAUSE, FF, REW. Geen externe ingang aangetoond; niet verwarren met automatische taak 48 op FEC8. |
 
 ## Geluid | World 2.2O → cartbank

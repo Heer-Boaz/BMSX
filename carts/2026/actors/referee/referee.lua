@@ -18,7 +18,8 @@ function referee_actor.register()
 end
 
 local plant_foot<const> = function(self)
-	self.x=self.x+((self.facing==0 and 0x90 or -0x90)<<16)
+	local step<const> = self.backward and 0x88 or 0x90
+	self.x=self.x+((self.facing==0 and step or -step)<<16)
 end
 
 function referee_actor:bind()

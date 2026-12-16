@@ -137,6 +137,8 @@ def export_images(root, rom, regions, banks):
     export_stars(art)
     _, _, _, size, pixels, colors = art.sprite_group((0x1639,))
     art.save("title", "visitor", "title_visitor", size, pixels, colors)
+    w,h,pixels,colors = picture(rom,0x10652)
+    art.save("hud", "replay", "replay", (w,h), bytes(0 if pen==2 else pen for pen in reversed(pixels)), colors)
     w,h,pixels,colors = picture(rom,0x8cda)
     art.save("title", "secret", "title_secret", (w,h), pixels[::-1], colors)
     logo = picture(rom,0x3a9e8)

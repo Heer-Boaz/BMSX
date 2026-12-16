@@ -38,12 +38,14 @@ local award<const> = function(match,tick)
 	-- already latched 411d4a before its task cleared both ball bits.
 	if b.flags&ball_flags.power_mask~=0 then s.powered=true end
 	s.own_goal=match.owner.side~=side
+	s.scorer_pad=nil
 	if not s.own_goal then
 		match.owner.goals=(match.owner.goals+1)&255
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
 		local scorer
 		if b.flags&ball_flags.held~=0 then scorer=match.owner.control else scorer=b.released_by end
+		s.scorer_pad=scorer
 		if scorer then
 			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end

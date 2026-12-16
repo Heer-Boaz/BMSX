@@ -9,7 +9,40 @@ local motion<const> = function(duration, poses, events)
 	return {phase='physical',clock_source=clock.manual,frames=timeline.range(duration),tracks=tracks}
 end
 
+-- 212ac/212bc: six complete turns, slowing down by octant.
+local turns<const> = {}
+local turn_time=0
+for _,duration in ipairs({1,1,2,2,3,4}) do
+	for octant=1,8 do
+		turns[#turns+1]={frame=turn_time,value=octant}
+		turn_time=turn_time+duration
+	end
+end
+
+-- 213bc: the three-cel loop gives way to a second, two-layer fall.
+local fall<const> = {}
+for frame=0,58,4 do fall[#fall+1]={frame=frame,value=0x1262+(frame//4)%3} end
+local fall_time=59
+for i,hold in ipairs({4,4,4,5,5,5,5,5,5,8,12,14,18,22,26,30,72}) do
+	local pose<const> = i<=12 and 0x1264+i or 0x126e+math.abs((i-14)%4-2)
+	fall[#fall+1]={frame=fall_time,value=pose}
+	fall_time=fall_time+hold
+end
+
 return {
+	spin=motion(turn_time,turns),
+	fall=motion(fall_time,fall),
+	stand=motion(20,{{frame=0,value=0x1257},{frame=10,value=0x1258}}),
+	stumble=motion(19,{
+		{frame=0,value=0x1259},{frame=5,value=0x125a},{frame=10,value=0x125b},{frame=15,value=0x125c},
+	}),
+	stagger=motion(152,{
+		{frame=0,value=0x125d},{frame=36,value=0x125e},{frame=42,value=0x125f},
+		{frame=48,value=0x1260},{frame=54,value=0x125f},{frame=60,value=0x125e},
+		{frame=66,value=0x125f},{frame=72,value=0x1260},{frame=78,value=0x125f},
+		{frame=84,value=0x125e},{frame=90,value=0x125f},{frame=96,value=0x1260},
+		{frame=102,value=0x125f},{frame=122,value=0x1261},{frame=132,value=0x1257},{frame=142,value=0x1258},
+	},{{frame=132,event='plant_foot',direction='forward'}}),
 	whistle=motion(31,{
 		{frame=0,value=0x1298},{frame=7,value=0x12a0},
 	},{{frame=11,event='blow_whistle',direction='forward'}}),

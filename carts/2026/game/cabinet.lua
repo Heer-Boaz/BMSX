@@ -1,3 +1,4 @@
+local replay<const> = require('video/replay_buffer')
 local title<const> = require('game/title')
 local fsm_library<const> = require('cartlib/fsm/library')
 local match<const> = require('game/match')
@@ -64,6 +65,7 @@ function cabinet.register()
 			update = function(self)
 				local game<const> = self.current
 				self.redraw = game:advance(self.buttons)
+				replay.record(game)
 				if not game.result then return end
 				local outcome<const> = game.result.director.current_id
 				if outcome == 'attract' then return '/lobby' end

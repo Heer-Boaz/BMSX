@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
@@ -86,6 +87,7 @@ local release<const> = function(match)
 	sound.play(hyper and cues.hyper_release or cues.super_release)
 	ball.parked = false
 	ball:release(match.owner, player, heading, 64, 0)
+	match.highlight=weight.shot
 	if hyper then
 		unlock(match)
 		shot.step_x = player.side == 0 and -32 or 32

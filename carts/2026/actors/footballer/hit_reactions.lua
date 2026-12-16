@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local assistance<const> = require('actors/footballer/assistance')
 local pose<const> = require('actors/footballer/contact_pose')
 local grapples<const> = require('content/grapples')
@@ -30,6 +31,9 @@ end
 -- The effect is pending until the victim's own slot. In particular a
 -- captain's sweep compares headings here, not on the attacker's turn.
 local react<const> = function(self)
+	if (self.screen_x+144)&65535<288 and self.screen_y&65535<208 then
+		self.scene.members.match.highlight=weight.impact
+	end
 	if self.held_by then return end
 	local match<const> = self.scene.members.match
 	local effect = self.hit_flags

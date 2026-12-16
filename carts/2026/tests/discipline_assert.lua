@@ -95,6 +95,7 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	assert(not g.exited and a.x==final_x and a.y==0x1b60)
 	a.restart_director:update()
 	assert(g.exited and g.exit_wait==hold)
+	m.scene:dispose()
 end
 
 return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=190000000,field_discipline=2032128000,penalty_scored=190000000,red_penalty=190000000,penalty_after_expiry=190000000,penalty_missed=190000000},tests={
@@ -165,8 +166,10 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 		player.state_machines:dispatch('sent_off')
 		assert(player.sent_off and not player.assignment and not reaction.playing)
 	end,
-	two_world_exits=function()
+	short_exit=function()
 		walk_exit(-0xaf3,0x11be,0x2000,0x17c8-0x1786,0x18fe-0x1786,0xd15,60)
+	end,
+	long_exit=function()
 		walk_exit(0x3bb,0xd4e,0,0x2440-0x2396,0x252c-0x2396,0xd13,180)
 	end,
 	-- Let the official follow the opening attack. Stage a challenge

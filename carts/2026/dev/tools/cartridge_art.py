@@ -63,7 +63,7 @@ def pack_players(program, regions, out):
              (0x259, 80), (0x2A9, 0x439-0x2A9), (0x4C1, 16), (0x4D1, 0x62B-0x4D1), (0x62B, 96), (0x693, 8)]
     ids = {g + offset for start, n in bases for g in range(start, start + n) for offset in (0, 0x6E6)}
     # 20e48 / 20ef6: the referee uses his own 0xbb LOD displacement.
-    ref = [*range(0x11F9, 0x1259), *range(0x1288, 0x1290), *range(0x1298, 0x12B4)]
+    ref = [*range(0x11F9, 0x1290), *range(0x1298, 0x12B4)]
     ids.update(g + lod for g in ref for lod in (0, 0xBB))
     # Keepers use their own three-layer stance, running and side-step sprites,
     # with no outfielder LOD displacement at 12c54 / 13374 / 13434.

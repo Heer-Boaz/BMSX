@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local scan<const> = require('game/relations').scan
@@ -29,6 +30,7 @@ local begin<const> = function(match, striker, field_clock, incoming, high)
 		move = choose(aim, incoming, field_clock)
 	end
 	striker.state_machines:dispatch('first_touch', move)
+	match.highlight=weight.shot
 end
 
 local lock_ball<const> = function(self)

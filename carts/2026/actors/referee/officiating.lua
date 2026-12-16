@@ -1,3 +1,5 @@
+local weight<const> = require('rules/highlights')
+local held<const> = require('rules/ball_flags').held
 local publish<const> = require('video/camera').publish_official
 local library<const> = require('cartlib/fsm/library')
 local poses<const> = require('content/referee_poses')
@@ -17,7 +19,7 @@ end
 
 local brake<const> = function(self)
 	local drag<const> = self.vx//8
-	if drag==0 then return '/recover' end
+	if drag==0 then return self.backward and '/stagger' or '/recover' end
 	self.vx=self.vx-drag
 	self.x=self.x+(self.vx<<16)
 end
@@ -34,12 +36,36 @@ local whistle<const> = function(self)
 	self.timelines:advance('whistle')
 end
 
+-- 209cc: inspect possession and speed on the referee's turn.
+local contact<const> = function(self)
+	local match<const> = self.scene.members.match
+	local ball<const> = match.ball
+	if ball.flags&held~=0 or ball.speed<33 then
+		if (self.facing-ball.heading+64)&255<128 then return '/evade' end
+		return '/stumble'
+	end
+	self:emit('official_hit')
+	if match.owner.captain then
+		match.highlight=weight.impact
+		return '/fall'
+	end
+	return '/spin'
+end
+
+local sidestep<const> = function(self)
+	self.appearance='sidestep'
+	self.facing=(self.facing+64)&128
+end
+local drift<const> = function(self)
+	if not self.timelines:advance('balance').ended then self.x=self.x+(self.vx<<16) end
+end
+
 -- One turn per field slot. Requests made by a later task change the
 -- assignment now but do not move the official until his next turn.
 local register<const> = function()
 	library.register('officiating',{
 		initial='lineup',
-		on={goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
+		on={ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
 		states={
 			called_to_centre={update=function() return '/run_to_centre' end},
@@ -66,23 +92,71 @@ local register<const> = function()
 				timelines={gesture={def=poses.gesture,on_finished=movement.observe}},
 				update=hold_pose('gesture'),
 			},
+			contact={entering_state=function(self) self.busy=true end,update=contact},
+			spin={
+				entering_state=function(self)
+					self.appearance='spin'
+					self.spin_start=((self.facing+16)>>5)&7
+					self.spin_step=(self.facing+64)&128==0 and 1 or -1
+				end,
+				timelines={balance={def=poses.spin,on_finished='/dizzy'}},
+				update=hold_pose('balance'),
+			},
+			dizzy={
+				entering_state=function(self)
+					self.pose,self.turn_in=0,5
+					self.facing=self.spin_step==1 and 128 or 0
+				end,
+				update=function(self)
+					self.turn_in=self.turn_in-1
+					if self.turn_in==0 then
+						self.pose=self.pose+1
+						if (self.spin_start+self.pose*self.spin_step)&7==self.facing>>5 then return '/stumble' end
+						self.turn_in=5
+					end
+					publish(self)
+				end,
+			},
+			fall={
+				entering_state=function(self) sidestep(self);self.appearance='fall' end,
+				timelines={balance={def=poses.fall,on_finished='/stand'}},
+				update=hold_pose('balance'),
+			},
+			stand={
+				entering_state=sidestep,
+				timelines={balance={def=poses.stand,on_finished=movement.observe}},
+				update=hold_pose('balance'),
+			},
 			evade={
 				entering_state=function(self)
-					self.appearance='sidestep'
-					self.facing=(self.facing+64)&128
+					sidestep(self)
+					self.backward=false
 					self.vx=self.facing==0 and 13 or -13
 					self.x=self.x+(self.vx<<16)
 				end,
-				timelines={evade={def=poses.evade,on_finished='/brake'}},
-				update=function(self)
-					if not self.timelines:advance('evade').ended then self.x=self.x+(self.vx<<16) end
+				timelines={balance={def=poses.evade,on_finished='/brake'}},
+				update=drift,
+			},
+			stumble={
+				entering_state=function(self)
+					sidestep(self)
+					self.backward=true
+					self.vx=self.facing==0 and -13 or 13
+					self.x=self.x+(self.vx<<16)
 				end,
+				timelines={balance={def=poses.stumble,on_finished='/brake'}},
+				update=drift,
 			},
 			brake={entering_state=brake,update=brake},
+			stagger={
+				entering_state=publish,
+				timelines={balance={def=poses.stagger,on_finished=movement.observe}},
+				update=hold_pose('balance'),
+			},
 			recover={
 				entering_state=publish,
-				timelines={recover={def=poses.regain_balance,on_finished=movement.observe}},
-				update=hold_pose('recover'),
+				timelines={balance={def=poses.regain_balance,on_finished=movement.observe}},
+				update=hold_pose('balance'),
 			},
 			called_to_line={update=function() return '/run_to_line' end},
 			run_to_line=movement.run_to_line,

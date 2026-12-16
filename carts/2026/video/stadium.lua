@@ -1,10 +1,9 @@
 local rom<const> = require('bmsx/assets')
 local camera<const> = require('video/camera')
-local art<const> = require('video/indexed')
 local s16<const> = require('game/words').signed16
 local records<const>: *u16 = rom.bin_ic_touchline_addr
 
-local boards<const> = function(match,batch)
+local boards<const> = function(match,batch,emit)
 	-- 21b30: boards span 0x480 world units. The sprite is anchored at the
 	-- edge, not at the scene record's centre. Distant boards use separate art.
 	for i=0,51,3 do
@@ -20,7 +19,7 @@ local boards<const> = function(match,batch)
 		end
 		if graphic then
 			local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
-			art.draw(batch,graphic,0,160-sx,240-sy,unit,unit)
+			emit(batch,graphic,0,160-sx,240-sy,unit,unit)
 		end
 	end
 end
@@ -48,16 +47,16 @@ local project_goals<const> = function(match)
 	end
 	return records[i+2]
 end
-local draw_post<const> = function(batch,variant,p)
+local draw_post<const> = function(batch,variant,p,emit)
 	local unit<const> = 256-math.max(0,(0x40000-p.scale)//1024)
-	art.draw(batch,0x1472+variant,0,p.x,p.y,unit,p.h)
+	emit(batch,0x1472+variant,0,p.x,p.y,unit,p.h)
 end
-local bench<const> = function(match,batch)
+local bench<const> = function(match,batch,emit)
 	for i=1,6 do
 		local c<const> = match.bench[i]
 		if c.visible then
 			local u<const> = 256-math.max(0,(0x40000-c.scale)//1024)
-			art.draw(batch,c.pose,c.kit<<1,160-c.sx,240-c.sy,u,u)
+			emit(batch,c.pose,c.kit<<1,160-c.sx,240-c.sy,u,u)
 		end
 	end
 end

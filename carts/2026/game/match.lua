@@ -119,6 +119,8 @@ function fixture:initialize()
 	self.players = {}
 	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
+	self.replay={first=0,last=-1,cursor=0,previous=false,show=false,cover=0,
+		view={tracking=camera.new(),round=self.round,turf=self.turf,crowd={}}}
 	camera.cut(self,0,160)
 	self.flags={visible={},count=0,shadow={},cloth={}}
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
@@ -193,7 +195,18 @@ function fixture:award_foul(offender,opponent,heading)
 end
 
 function fixture.advance(match,keys)
+	match.highlight=0
 	local pressed<const> = switches.sample(match,keys)
+	if match:has_tag('replay') then
+		local pad<const> = match.score.scorer_pad
+		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then
+			match.state_machines:dispatch('skip_replay')
+		else
+			match.state_machines:update_clock(clock.gameplay)
+		end
+		match.tick=match.tick+1
+		return true
+	end
 	if not match.result then
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed >> 8) end
@@ -276,6 +289,14 @@ function fixture.advance(match,keys)
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
 		elseif ball.flags & ball_flags.boundary_mask == 0 and not match:has_tag('regroup') then possession.resolve_contacts(match) end
 		if not ball.parked then
+			-- 7c82/827e tests the ball before its travel; task 28
+			-- consumes the contact at its next field turn.
+			local official<const> = match.referee
+			if ball.speed>16 and not official.busy and (ball.z>>16)<448
+				and ((ball.x//65536-official.x//65536+40)&65535)<80
+				and ((ball.y//65536-official.y//65536+32)&65535)<64 then
+				official.state_machines:dispatch('ball_contact')
+			end
 			ball:advance(field_clock_tick)
 			if ball.flags&ball_flags.hyper~=0 then
 				local sc<const> = camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
