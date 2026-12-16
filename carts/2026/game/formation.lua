@@ -47,6 +47,18 @@ local settle<const> = function(footballer)
 	footballer.gait,footballer.side_gait=0,0
 end
 
+-- 17554 / 17500: a new formation order does not replace an assigned
+-- task, including a run towards a mark from an earlier order.
+local recall<const> = function(match,side)
+	for team=side or 0,side or 1 do
+		local first<const> = team*11+1
+		for i=first,first+9 do
+			local player<const> = match.players[i]
+			if not player.sent_off and not player.assignment and player.place~=2 then player.place=1 end
+		end
+	end
+end
+
 local regroup<const> = function(match,footballer)
 	if footballer.place==1 then
 		choose(match,footballer,match.stop_x,match.stop_y,false)
@@ -70,4 +82,4 @@ local home<const> = function(match,footballer)
 	local x<const>,y<const> = rows[idx+1],rows[idx+2]
 	return footballer.side==0 and x or -x,y
 end
-return {home=home,choose=choose,regroup=regroup,settle=settle}
+return {home=home,choose=choose,recall=recall,regroup=regroup,settle=settle}

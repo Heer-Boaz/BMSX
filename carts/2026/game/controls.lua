@@ -1,5 +1,5 @@
 local pitch<const> = require('rules/pitch')
-local committed<const> = require('game/relations').committed
+local available<const> = require('game/relations').available
 local selection_heading<const>: *u16 = require('rules/field_input').selection_heading
 local marker<const> = require('game/player_marker')
 local portrait<const> = require('game/captain_portrait')
@@ -190,9 +190,7 @@ local switch_player<const> = function(match, controller, stick)
 		-- D516/D5DE: a field task is negative even when the candidate
 		-- is the current taker. Continue down the ranks during recovery.
 		local part<const> = candidate.celebration
-		-- 1751E and 1780A keep the runner unavailable until 9DC0 at the mark.
-		if candidate.place==1 or candidate.place==2 or candidate.assignment or candidate.primary_run
-			or committed(candidate) or candidate.sent_off
+		if not available(candidate) or candidate.primary_run
 			or (part and (part.role or part.director.active_frame_work))
 			or (candidate.control and candidate ~= current) then
 			controller.rank = (rank & 3) + 1

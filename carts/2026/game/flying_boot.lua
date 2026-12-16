@@ -15,7 +15,7 @@ local launch<const> = function(match,boot)
 	boot.first_player=(match.ball.flags&1)*11+1
 	for slot=boot.first_player,boot.first_player+9 do
 		local player<const> = match.players[slot]
-		if available(player) and player.place~=2 then
+		if available(player) then
 			local angle<const>,range<const> = geo.polar(player.x-boot.x,player.y-boot.y)
 			if ((angle-heading+32)&255)<=64 and range<=distance then
 				target,distance=player,range

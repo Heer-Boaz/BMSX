@@ -1,3 +1,4 @@
+local recall<const> = require('game/formation').recall
 local rules<const> = require('rules/restarts')
 local pitch<const> = require('rules/pitch')
 local claim<const> = require('game/controls').claim
@@ -25,9 +26,6 @@ local begin<const> = function(match,restart)
 			p.state_machines:dispatch('join_wall');p.place=0
 		end
 	end
-	for i=1,22 do
-		local p<const> = match.players[i]
-		if not p.is_goalkeeper and not p.assignment and not p.sent_off then p.place=1 end
-	end
+	recall(match)
 end
 return {begin=begin}

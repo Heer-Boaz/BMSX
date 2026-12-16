@@ -1,3 +1,4 @@
+local recall<const> = require('game/formation').recall
 local orders<const> = require('game/orders')
 local field_flag<const> = require('actors/field_flag')
 local field_flags<const> = require('game/field_flags')
@@ -293,7 +294,7 @@ local advance_play<const> = function(match,keys)
 	end
 	if not serving and match:has_tag('keeper_service') then
 		match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
-		for i=1,22 do if not match.players[i].is_goalkeeper then match.players[i].place=1 end end
+		recall(match)
 	end
 	local pending<const> = match.set_piece
 	local foul<const> = pending and pending.kind==restart_kind.foul

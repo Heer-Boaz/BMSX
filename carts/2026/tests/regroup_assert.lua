@@ -2,6 +2,8 @@ require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local formation<const> = require('game/formation')
+local free_kick<const> = require('game/free_kick')
+local restart_kind<const> = require('rules/restart_kind')
 local dismiss<const> = require('services/roster').remove
 local s16<const> = require('game/words').signed16
 -- Inputs at 2f0dc, not destinations: original clock, slot, previous RNG,
@@ -29,6 +31,35 @@ local entries<const> = {
 	{0xe7d,0xa,0xa361,0x1641,0xbec,0xa0},
 }
 return {kind='unit',tests={
+	-- World BD3, 17E58: a returning defender crosses the wall midpoint.
+	-- France sends slots 7, 8, 6, 5 and 4, not the runner or slot 9.
+	wall_during_regroup=function()
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local positions<const> = {
+			-0x1500,0xe00, 0xa0a,0xfd4, 0x614,0x3ba, 0x63a,0x1232, -0x2c,0x652,
+			-0xc2,0xfd0, -0x81c,0x7c6, -0x984,0xb7e, -0x926,0x1320, -0x10b0,0xa0c,
+		}
+		for slot=0,9 do
+			local player<const> = m.players[12+slot]
+			player.x,player.y=positions[2*slot+1],positions[2*slot+2]
+		end
+		local runner<const> = m.players[12]
+		runner.place,runner.fx,runner.fy=2,runner.x<<16,runner.y<<16
+		runner.aim_x,runner.aim_y=-0x1700,runner.y
+		m.set_piece={kind=restart_kind.foul,side=0,x=-0x1000,y=0xe00}
+		free_kick.begin(m,m.set_piece)
+		for tick=1,32 do formation.regroup(m,runner) end
+		assert(runner.x==-0x1700 and runner.y==0xe00,"finish the original run during wall selection")
+		for slot=0,9 do
+			local player<const> = m.players[12+slot]
+			for tick=1,200 do
+				if not player.restart_director.active_frame_work or player:has_tag('in_wall') then break end
+				player.restart_director:update()
+			end
+			assert(player:has_tag('in_wall')==(slot>=4 and slot<=8),'wrong defender in wall: '..slot)
+		end
+		m.scene:dispose()
+	end,
 	replacement_covers_same_lane=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.stop_x,m.stop_y=0x17bc,0xceb

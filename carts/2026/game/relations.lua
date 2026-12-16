@@ -51,7 +51,8 @@ local committed<const> = function(footballer)
 end
 
 local available<const> = function(v)
-	return not v.sent_off and not committed(v) and not v.assignment
+	-- 1751E and 1780A keep a regrouping runner negative until 9DC0.
+	return not v.sent_off and not v.assignment and v.place~=1 and v.place~=2 and not committed(v)
 end
 
 -- 75b8/75fa uses only the HIGH word of the squared distance, strict

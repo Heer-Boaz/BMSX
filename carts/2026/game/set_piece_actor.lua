@@ -1,3 +1,4 @@
+local recall<const> = require('game/formation').recall
 local views<const> = require('content/field_views')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
@@ -17,7 +18,7 @@ local pick<const> = function(match,side,x,y,except)
 	local d1,d2=0x7fffffff,0x7fffffff
 	for i=start,start+9 do
 		local footballer<const> = match.players[i]
-		if footballer~=except and available(footballer) and footballer.place~=2 then
+		if footballer~=except and available(footballer) then
 			local dx<const>,dy<const> = s16(x-footballer.x),s16(y-footballer.y)
 			local d<const> = (dx*dx+dy*dy)~0x80000000
 			if d<d1 then second,d2=first,d1;first,d1=footballer,d
@@ -60,9 +61,6 @@ local restart_in_hand<const> = function(match,side)
 	-- Normal tracking follows the holder, then the released ball.
 	match.tracking.lock=nil
 	match.stop_x,match.stop_y=match.ball.x//65536,match.ball.y//65536;match.set_piece=nil
-	for i=1,22 do
-		local footballer<const> = match.players[i]
-		if not footballer.is_goalkeeper and not footballer.sent_off then footballer.place=1 end
-	end
+	recall(match)
 end
 return {strike=strike,pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}

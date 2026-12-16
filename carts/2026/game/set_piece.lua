@@ -1,3 +1,4 @@
+local recall<const> = require('game/formation').recall
 local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local actor<const> = require('game/set_piece_actor')
@@ -43,10 +44,7 @@ local appoint<const> = function(match)
 		restart.taker=actor.pick(match,restart.side,restart.x,restart.y)
 		restart.taker.state_machines:dispatch('take_restart')
 	end
-	for i=1,22 do
-		local footballer<const> = match.players[i]
-		if footballer~=restart.taker and not footballer.is_goalkeeper then footballer.place=1 end
-	end
+	recall(match)
 end
 
 return {resolve_exit=resolve_exit,appoint=appoint}
