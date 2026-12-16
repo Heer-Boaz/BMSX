@@ -38,10 +38,12 @@ local advance<const> = function(match,pad,keys,live)
 	if pad.curving then
 		if ball.flags&flags.held~=0 or ball.speed==0 then pad.curving,pad.order=false,nil
 		elseif keys&15~=0 then
+			-- D9C0: a borrow selects a signed word comparison against -128.
+			-- Steering retains the full word; only 2038 indexes by byte.
 			local delta<const> = curve[(~keys)&15]-ball.heading
 			if delta~=0 then
-				local turn<const> = (delta>0 and delta<128 or delta< -128) and 2 or -2
-				ball.heading=(ball.heading+turn)&255
+				local turn<const> = (delta>0 and delta<128 or delta>=-32768 and delta< -128) and 2 or -2
+				ball.heading=(ball.heading+turn)&65535
 			end
 		end
 	end

@@ -65,7 +65,7 @@ function ball_actor:advance(tick)
 			self.flags=self.flags & 0xefff
 			if hard then
 				self.vz=(-self.vz)>>1
-				if self.speed>32 or (self.vz>0x200000 and self.y//65536<=0x1a00) then
+				if self.speed>32 or (self.vz>0x200000 and (self.y>>16)<=0x1a00) then
 					self.scene.members.match.field_effects:spray(self.x//65536,self.y//65536,self.heading)
 				end
 			else self.vz=0 end
@@ -85,6 +85,15 @@ function ball_actor:advance(tick)
 	end
 	self.spin=(self.spin+self.speed)&65535
 	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then self.scene.members.match.field_effects:spray(self.x//65536,self.y//65536) end
+end
+
+-- 85f4 / 85ee reflect only the angle byte, not the turn accumulated by D998.
+function ball_actor:reflect_x()
+	self.heading = (self.heading & 0xff00) | ((128 - self.heading) & 255)
+end
+
+function ball_actor:reflect_y()
+	self.heading = (self.heading & 0xff00) | ((-self.heading) & 255)
 end
 
 -- 7d12..7dcc: only the open goal mouth scores. A frame hit returns the
@@ -107,7 +116,7 @@ function ball_actor:resolve_boundaries(open_play)
 			self.flags = self.flags & ball_flags.clear_power
 			local inside<const> = pitch.goal_line - 1
 			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
-			self.heading = (128 - self.heading) & 255
+			self:reflect_x()
 			return false
 		else
 			self.flags = self.flags | ball_flags.past_goal_line
@@ -117,7 +126,8 @@ function ball_actor:resolve_boundaries(open_play)
 	-- 7eb4: even after the first crossing the ball can reach the barrier.
 	if y <= 0 or y >= pitch.outer_wall then
 		self.y = ((y <= 0 and 0 or pitch.outer_wall) << 16) | (self.y & 65535)
-		self.heading, self.speed = (-self.heading) & 255, self.speed >> 1
+		self:reflect_y()
+		self.speed = self.speed >> 1
 	end
 	return false
 end

@@ -37,6 +37,18 @@ local run<const> = function(side, expected)
 end
 
 return {kind='unit',tests={
+	vertical_bounce = function()
+		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		local ball<const> = match.ball
+		ball.flags,ball.speed=0,0
+		for y=-1,0 do
+			ball.y,ball.z,ball.vz=y<<16,0,-0x400000
+			ball:advance(1)
+			match.field_effects:advance()
+			assert(match.field_effects.visible==y+1)
+		end
+		match.scene:dispose()
+	end,
 	reuse = function()
 		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
 		local pool<const> = match.field_effects

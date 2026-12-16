@@ -248,7 +248,7 @@ local register<const> = function()
 						-- 18ee4/85ee: reflect across the goal line. Preserve the
 						-- vertical velocity and the fractional contact position.
 						local ball<const> = match.ball
-						ball.heading=(-ball.heading)&255
+						ball:reflect_y()
 						ball.speed=ball.speed>>2
 						kick.net=resting_net
 						-- 1900c: follow a human scorer, otherwise return to

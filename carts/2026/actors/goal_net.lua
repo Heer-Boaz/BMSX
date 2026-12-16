@@ -58,7 +58,7 @@ local rebound<const> = function(net, ball)
 		ball.vz = ball.vz - (32 << 16)
 		ball.speed = (ball.speed - 10) & 65535
 		if s16(ball.speed) <= 0 then
-			ball.heading = (128 - ball.heading) & 255
+			ball:reflect_x()
 			ball.speed = (net.entry_speed >> 2) + 8
 			net.recoil = true
 		end
@@ -107,7 +107,8 @@ function goal_net:advance(ball)
 	-- be crossed again next turn. Keep the fractional position intact.
 	if y < near_post or y >= far_post then
 		ball.y = ((y < near_post and near_post or far_post) << 16) | (ball.y & 65535)
-		ball.speed, ball.heading = ball.speed >> 1, (-ball.heading) & 255
+		ball:reflect_y()
+		ball.speed = ball.speed >> 1
 	end
 	if z > roof then
 		ball.z = (roof << 16) | (ball.z & 65535)

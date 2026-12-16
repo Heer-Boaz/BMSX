@@ -86,7 +86,7 @@ local sweep<const> = function(zone,pace,entering)
 		if entering then
 			self.sweep_x=nil
 			if self.on_target and ball.speed>16 then
-				local h<const> = ball.heading
+				local h<const> = ball.heading & 255
 				local cx<const>,cy<const> = crossing(self,x,y,s16(cosine[h]),s16(cosine[(h+192)&255]))
 				if motion.in_penalty_area(cx,cy) then self.sweep_x,self.sweep_y=cx,cy end
 			end

@@ -211,6 +211,28 @@ return {kind='unit',tests={
 		assert(pad.points==1 and x-player.x>player.dribble)
 		match.scene:dispose()
 	end,
+	steer_across_east=function()
+		local match<const> = choose(actions.banana,1)
+		match:advance(special)
+		local ball<const> = match.ball
+		ball.heading=252
+		for i=1,2 do match:advance(4) end
+		local y<const> = ball.y
+		for i=1,2 do match:advance(4) end
+		assert(ball.y>y, 'steering through east must bend the flight south')
+		match.scene:dispose()
+	end,
+	steer_below_zero=function()
+		local match<const> = choose(actions.banana,1)
+		match:advance(special)
+		local ball<const> = match.ball
+		ball.heading=2
+		for i=1,2 do match:advance(2) end
+		local y<const> = ball.y
+		for i=1,2 do match:advance(4) end
+		assert(ball.y<y, 'after word underflow, east input must keep bending north')
+		match.scene:dispose()
+	end,
 	steer_shot=function()
 		local match<const>,pad<const> = choose(actions.banana,1)
 		match:advance(special)
