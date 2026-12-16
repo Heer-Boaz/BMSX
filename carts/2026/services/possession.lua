@@ -102,6 +102,7 @@ local claim<const> = function(match,footballer)
 	if changed then old.has_ball=false end
 	match.history=((match.history<<1)|(changed and 1 or 0))&65535
 	ball.flags=(ball.flags&0x37fe)|ball_flags.held|(footballer.side<<14)|footballer.side
+	ball.released_by=nil -- 85A2: a claim ends the previous delivery.
 	match.owner=footballer;footballer.has_ball=true
 end
 

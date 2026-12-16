@@ -45,12 +45,16 @@ end
 
 local await_cast<const> = function(match)
 	if match.restart.active then return end
+	-- 16FA6 jumps straight to 171FA, leaving the replay alternation untouched.
+	if match.score.own_goal then
+		match.score.info.name=nil
+		return '/formation'
+	end
 	if replay.select_goal(match) then return '/replay' end
 	return '/return_to_pitch'
 end
 
 -- 17176..171da: start the music before the scorer crosses the line.
--- Own goals skip both the cue and the subsequent 60-turn hold.
 local await_touchline<const> = function(match)
 	if match.owner.y<=0x1a00 then
 		match.score.info.name=nil
@@ -59,10 +63,6 @@ local await_touchline<const> = function(match)
 end
 
 local return_to_pitch<const> = function(match)
-	if match.score.own_goal then
-		match.score.info.name=nil
-		return '/formation'
-	end
 	aem.stop('cheer');aem.stop('play');stands.start(stands.field_play)
 	match:emit(match.restart.encore and 'goal_encore' or 'goal_fanfare')
 	return await_touchline(match)

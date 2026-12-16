@@ -313,7 +313,8 @@ function fixture.advance(match,keys)
 	local had_credit<const> = match.credits > 0
 	local pressed<const>,changed<const> = switches.sample(match,keys)
 	if match:has_tag('replay') then
-		local pad<const> = match.score.scorer_pad
+		-- 1051A: only the releasing controller can skip, not a dribbling scorer.
+		local pad<const> = match.ball.released_by
 		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then
 			match.state_machines:dispatch('skip_replay')
 		else

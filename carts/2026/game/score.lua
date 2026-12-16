@@ -38,7 +38,7 @@ end
 -- 17024 / 19338: the scoreboard and both personal counters are words.
 -- Only a field goal also credits a footballer's individual record.
 local credit<const> = function(score,side,scorer)
-	score.side,score.scorer_pad=side,scorer
+	score.side=side
 	score.goals[side]=(score.goals[side]+1)&65535
 	if scorer then
 		scorer.goals=(scorer.goals+1)&65535

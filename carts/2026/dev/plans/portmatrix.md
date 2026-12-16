@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 16FA6 → 171FA, 85A2, 17038, 1051A–10550 | Eigen doelpunt gaat direct naar de aftrapformatie, ook na paalcontact. Bij binnendribbel tellen de persoonlijke punten, maar kan niemand de herhaling overslaan. | MAME World VS–Frankrijk: eigen pass A66 → C46 zonder 10204. Gecontroleerd balbezit bij 16FAE en herhalingssom FF: 17038 → 1051E → 10550 zonder invoerlus. Beide BLua32-regressies faalden vóór de correctie. |
 | 127B6 → 852A, 12916 → 8460 | Uittrap: bij loslaten uit de handen geen trapgeluid 1A meer. | MAME World VS–Frankrijk, A bij 12642: los op 2777, pas bij voetcontact op 2801 opdrachten 2D en 19 (beide via stackwrites bevestigd). BLua32 keeper_punt: stille val, daarna beide cues en balsnelheid 40. |
 | 8578, 12002–12042, 12154–122B6, 122F0–123E0 | Keeper: balbezit bij vastpakken, veldgrens vóór het glijden en publieksreactie bij duik of na hoog opvangen. | MAME World VS–Frankrijk, CHEERS WITH: duik 2744; hoge bal 2713, draaien 2743; lage bal pas 2747. Beide X=170A na 12 stappen. Randproef X=1990→1980→1965, balhistorie 5→A→14. BLua32: beweging en AEM-kanalen met en zonder publiek getest. |
 | A820–A8B4, A91E–A93C, CA84–CB0A | Sprongpass: stick bij contact bepaalt de vlucht. Op de landing klinken 25 en 07 en hervat de speler direct, zonder zeven extra wachtbeurten. | MAME World VS–Frankrijk, rechts vanaf frame 2838, omlaag + B op 2890, B los op 2891. Stick los op 2891/2892: snelheid 32 bij contact (2658), hoogte 185 op 2676. Los op 2893 of vasthouden: 20 en 679. Landing op 2675, Y na de veldbeurt D38 neutraal of D1C bij vasthouden. Cart footwork 4/4 gelijk; beide cues gecontroleerd via AEM. |
@@ -238,12 +239,12 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Herhaling · camera | 31C2–31FA | 🟢 | Per beeld scroll, lens, raster, tribune, licht en actiemarkering. |
 | Herhaling · opname stoppen | 17062–1706C / 30F6 / 317C | 🟢 | Na de goal nog tien ticks opnemen. MAME World 2.2O, flank-shot: goal op tick 3704, opname uit op 3714; ringpositie blijft 0x7448 tot tick 4414. |
 | Herhaling · actiemarkering | 7D8E / A91E / A606–B2A6 / C6C6 / 209F2 → 31DE–31E6 | 🟢 | Eén woord per beeld: 0xFF, 0x20, 0x40 of 0x80. De laatste schrijfopdracht bepaalt de waarde; na overname wordt 1B2C gewist. |
-| Herhaling · toelating | 17148–17156 / 10204–10208 | 🟢 | Ploegbyte +3 van de doelpuntenmaker moet ongelijk nul zijn en 40F557 negatief. MAME flank-shot, frame 3955: ploegbyte 410E73 = 0. De ring bevat 207 beelden met samen 0x40 + 0x40 + 0x20 = 0xA0, maar geen replaystart waargenomen. |
+| Herhaling · toelating | 17148–17156 / 10204–10208 | 🟢 | Eigen doelpunten slaan de selectie over. Ploegbyte +3 van de doelpuntenmaker moet ongelijk nul zijn en 40F557 negatief. MAME flank-shot, frame 3955: ploegbyte 410E73 = 0. De ring bevat 207 beelden met samen 0x40 + 0x40 + 0x20 = 0xA0, maar geen replaystart waargenomen. |
 | Herhaling · selectie | 17156 → 10204–10274 | 🟢 | Som over maximaal 210 beeldgrenzen, niet over 210 sprites. Stop bij de nulmarkering. Vereist som ≥ 0xA0 en 1B38 = 0; afwijzing op deze controle wist 1B38. |
 | Herhaling · start en einde | 10242–10268 / 3C52–3C58 / 10508 | 🟢 | Na selectie wachten tot 27C8 nul is. Daarna vraagt 1B37 de herhaling aan en wacht de doelpuntroutine tot de afspeeltaak die vlag wist. |
 | Herhaling · afspeelrichting | FFB0 / 1036A–1039E | 🟢 | Exact 0x40 zet 1B33 en 1B34; exact 0x80 activeert de terugspoelroute na de eindpauze. Geen bitmaskers: 0xFF doet geen van beide. |
 | Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🟢 | Eigen camerabeeld, stilstand, normale en halve snelheid. Geen handmatige FF. |
-| Herhaling · bediening | 1033C → 10512–10550 | 🟢 | Schot van de doelpuntenmaker breekt de herhaling af. |
+| Herhaling · bediening | 1033C → 10512–10550 | 🟢 | Alleen de speler die de bal losliet (1AB8) kan met A afbreken. Na nieuw balbezit is die invoer niet beschikbaar. |
 | Attract · invoer | 87F0 → 895E–89B4 | 🟢 | 8A9E en 8AAE op het onbetaalde titelscherm in plaats van tijdens de uitgestelde demo’s. Begin boven, draai twee keer via links of rechts, laat na de laatste diagonaal los. |
 | Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA met opbouw, 300 ticks volledig beeld en uitloop; title_codes controleert beide richtingen en muntinworp. |
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
