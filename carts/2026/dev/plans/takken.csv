@@ -13626,7 +13626,7 @@ sound,C10440,fallthrough,C10442,bord,EN seriele poort,statusfout: poort herstart
 sound,C10442,bsr,C1040C,bord,EN seriele poort,initialiseer na fout
 sound,C10444,bra,C10F1A,bord,EN seriele poort,terug via interruptuitgang
 sound,C10452,bsr,C1045C,bord,EN seriele poort,poortpuls via 28001F en 28001D
-sound,C1045A,jmp,indirect,uitgesteld,EN seriele poort,vervolg via D518 initieel C105B8; andere callbacks open
+sound,C1045A,jmp,indirect,bord,EN seriele poort,DUART-vervolg via D518 initieel C105B8; C105D8 schrijft A0
 sound,C10472,rts,,bord,EN seriele poort,puls gereed
 sound,C1089A,bne,C10892,bord,EN reset,kopieer volgend vectorlongword
 sound,C1089A,fallthrough,C1089C,bord,EN reset,RAM-vectorgebied tot 134 gereed
@@ -13774,7 +13774,7 @@ sound,C10F1E,rte,,bord,EN DUART,registers hersteld na interrupt
 sound,C10F36,bne,C10F3C,bord,EN DUART,D526 gezet: sla poortinitialisatie over
 sound,C10F36,fallthrough,C10F38,bord,EN DUART,configureer poort
 sound,C10F38,bsr,C10E22,bord,EN DUART,stel timer en kanaal A in
-sound,C10F3C,bsr,C10F60,uitgesteld,EN DUART,decoder stopt op C10F66 na SR en 0500
+sound,C10F3C,bsr,C10F60,bord,EN DUART,A000 op C10F66 zet SR op 0500; wis 28000B en herstel SR via C10F72
 sound,C10F3E,jsr,C11026,bord,EN DUART,start seriele verbinding
 sound,C10F44,jsr,C112FA,bord,EN DUART,statusvergelijking via C112FA
 sound,C10F4A,jsr,C1130C,bord,EN DUART,ontvangstcallback klaarzetten
@@ -13879,7 +13879,7 @@ sound,C1134A,bsr,C1130C,bord,EN ontvangst,reset vervolgadres
 sound,C1134C,bra,C10F1A,bord,EN ontvangst,interrupt afsluiten
 sound,C11358,bmi,C11360,bord,EN ontvangst,commandobyte
 sound,C11358,fallthrough,C1135A,bord,EN ontvangst,databyte
-sound,C1135E,jmp,indirect,uitgesteld,EN ontvangst,D900 uit C11318 of C11820 of gestapeld vervolg; doelen open
+sound,C1135E,jmp,indirect,bord,EN ontvangst,DUART-databyte via D900 uit C11318 of C11820 of gestapeld vervolg
 sound,C1136E,beq,C113FE,bord,EN ontvangst,klasse 70: systeemdispatch
 sound,C1136E,fallthrough,C11372,bord,EN ontvangst,kanaalnummer uit lage nibble
 sound,C11388,bne,C11390,bord,EN ontvangst,toets modus een
@@ -13906,7 +13906,7 @@ sound,C113D4,fallthrough,C113D8,bord,EN ontvangst,bewaar relatieve index
 sound,C113DC,bra,C113E8,bord,EN ontvangst,relatieve index naar klassentabel
 sound,C113E6,bra,C113AA,bord,EN ontvangst,zoek hersteld kanaal in tabel
 sound,C113FA,bra,C10F1A,bord,EN ontvangst,vervolg uit C11820 geplaatst
-sound,C11410,jmp,indirect,uitgesteld,EN ontvangst,zestien indirecte systeemdoelen via C11840 afzonderlijk beoordelen
+sound,C11410,jmp,indirect,bord,EN ontvangst,DUART-systeemklasse via zestien slots op C11840
 sound,C1141A,beq,C11420,bord,EN ontvangst,zoek vanaf 5146
 sound,C1141A,fallthrough,C1141C,bord,EN ontvangst,zoek vanaf 5306
 sound,C1142C,bne,C11440,bord,EN ontvangst,andere kanaalnibble: verder zoeken
@@ -13933,98 +13933,98 @@ sound,C11C44,counter expired,C11C48,bord,EN werkgeheugen,index nul verwerkt
 sound,C11C44,dbra,C11C3E,bord,EN werkgeheugen,volgende lagere index
 sound,C11C48,rts,,bord,EN werkgeheugen,einde wisronde
 sound,C11C5C,rts,,bord,EN werkgeheugen,CF54 tot CF58 en CF8E ingesteld
-sound,C12376,bcs,C12386,open,,
-sound,C12376,fallthrough,C12378,open,,
-sound,C1237C,bhi,C12386,open,,
-sound,C1237C,fallthrough,C1237E,open,,
-sound,C12382,beq,C12386,open,,
-sound,C12382,fallthrough,C12384,open,,
-sound,C12386,rts,,open,,
-sound,C12E46,beq,C12EA6,open,,
-sound,C12E46,fallthrough,C12E48,open,,
-sound,C12E4E,beq,C12EA4,open,,
-sound,C12E4E,fallthrough,C12E50,open,,
-sound,C12E60,bcs,C12EA4,open,,
-sound,C12E60,fallthrough,C12E62,open,,
-sound,C12E72,bcs,C12EA0,open,,
-sound,C12E72,fallthrough,C12E74,open,,
-sound,C12E74,bne,C12E7A,open,,
-sound,C12E74,fallthrough,C12E76,open,,
-sound,C12E78,bra,C12E7C,open,,
-sound,C12E7C,trap,,open,,
-sound,C12EA4,bra,C12E42,open,,
-sound,C12EA6,rts,,open,,
-sound,C17B20,bne,C17B28,open,,
-sound,C17B20,fallthrough,C17B22,open,,
-sound,C17B26,bra,C17B2C,open,,
-sound,C17B34,counter expired,C17B38,open,,
-sound,C17B34,dbra,C17B32,open,,
-sound,C17B38,counter expired,C17B3C,open,,
-sound,C17B38,dbra,C17B0E,open,,
-sound,C17B44,counter expired,C17B48,open,,
-sound,C17B44,dbra,C17B44,open,,
-sound,C17B50,bne,C17B58,open,,
-sound,C17B50,fallthrough,C17B52,open,,
-sound,C17B58,rts,,open,,
-sound,C198AA,bsr,C19DDE,open,,
-sound,C198AE,bsr,C19D92,open,,
-sound,C198BE,bsr,C19D92,open,,
-sound,C198D2,bsr,C19D92,open,,
-sound,C198D6,bsr,C19960,open,,
-sound,C198DA,bsr,C19D92,open,,
-sound,C19900,bsr,C19D92,open,,
-sound,C19912,bls,C19906,open,,
-sound,C19912,fallthrough,C19914,open,,
-sound,C19916,bsr,C19D92,open,,
-sound,C19924,bne,C19916,open,,
-sound,C19924,fallthrough,C19926,open,,
-sound,C1992C,bsr,C1996C,open,,
-sound,C1992E,bsr,C19D92,open,,
-sound,C19948,bls,C1993E,open,,
-sound,C19948,fallthrough,C1994A,open,,
-sound,C1994E,bsr,C19D92,open,,
-sound,C1995C,bls,C1994E,open,,
-sound,C1995C,fallthrough,C1995E,open,,
-sound,C1995E,rts,,open,,
-sound,C19968,bra,C19D14,open,,
-sound,C19972,bsr,C19D14,open,,
-sound,C1997C,bne,C19970,open,,
-sound,C1997C,fallthrough,C1997E,open,,
-sound,C19980,rts,,open,,
-sound,C19CF4,rts,,open,,
-sound,C19D10,bra,C19D9A,open,,
-sound,C19D18,bmi,C19CF4,open,,
-sound,C19D18,fallthrough,C19D1A,open,,
-sound,C19D1E,bsr,C19D4C,open,,
-sound,C19D20,bsr,C19D92,open,,
-sound,C19D30,bsr,C19D9A,open,,
-sound,C19D32,bsr,C19D5A,open,,
-sound,C19D36,bsr,C19D62,open,,
-sound,C19D3C,beq,C19D48,open,,
-sound,C19D3C,fallthrough,C19D3E,open,,
-sound,C19D42,beq,C19DC8,open,,
-sound,C19D42,fallthrough,C19D46,open,,
-sound,C19D46,bra,C19D1E,open,,
-sound,C19D4A,rts,,open,,
-sound,C19D62,bsr,C19D4C,open,,
-sound,C19D68,bsr,C19D9A,open,,
-sound,C19D70,bsr,C19D5A,open,,
-sound,C19D72,bra,C19D08,open,,
-sound,C19D98,rts,,open,,
-sound,C19D9A,bsr,C19D92,open,,
-sound,C19DA8,bne,C19DB2,open,,
-sound,C19DA8,fallthrough,C19DAA,open,,
-sound,C19DB0,bcc,C19DAA,open,,
-sound,C19DB0,fallthrough,C19DB2,open,,
-sound,C19DBC,condition true,C19DC0,open,,
-sound,C19DBC,counter expired,C19DC0,open,,
-sound,C19DBC,dbeq,C19DB6,open,,
-sound,C19DC0,beq,C19DCE,open,,
-sound,C19DC0,fallthrough,C19DC2,open,,
-sound,C19DC4,counter expired,C19DC8,open,,
-sound,C19DC4,dbra,C19D9E,open,,
-sound,C19DCC,trap,,open,,
-sound,C19DCE,rts,,open,,
-sound,C19DF2,rts,,open,,
-sound,C1A466,rts,,open,,
-sound,C1A470,bra,C1A456,open,,
+sound,C12376,bcs,C12386,bord,EN recordbank,index nul blijft nul bij initialisatie
+sound,C12376,fallthrough,C12378,bord,EN recordbank,vanaf een bovengrens testen
+sound,C1237C,bhi,C12386,bord,EN recordbank,boven acht ongewijzigd
+sound,C1237C,fallthrough,C1237E,bord,EN recordbank,een tot acht: bankvlag testen
+sound,C12382,beq,C12386,bord,EN recordbank,D8E6 nul: eerste bank
+sound,C12382,fallthrough,C12384,bord,EN recordbank,D8E6 gezet: index plus acht
+sound,C12386,rts,,bord,EN recordbank,fysieke recordindex terug aan C11C14 voor pointerlijst 5DAA
+sound,C12E46,beq,C12EA6,bord,EN actieve records,lege lijst of eindwoord op 6DFC
+sound,C12E46,fallthrough,C12E48,uitgesteld,EN actieve records,eerste of volgende pointer; koppeling aan scorebron nagaan
+sound,C12E4E,beq,C12EA4,bord,EN actieve records,record met stap nul overslaan
+sound,C12E4E,fallthrough,C12E50,uitgesteld,EN actieve records,stap bij fasewoord optellen; geen bewezen relatie met scoretempo
+sound,C12E60,bcs,C12EA4,uitgesteld,EN actieve records,fase onder 625 blijft staan zonder stap
+sound,C12E60,fallthrough,C12E62,uitgesteld,EN actieve records,trek 625 af en verhoog positiewoord; vergelijking met en_music open
+sound,C12E72,bcs,C12EA0,uitgesteld,EN actieve records,positie onder limiet opslaan
+sound,C12E72,fallthrough,C12E74,uitgesteld,EN actieve records,limiet bereikt of gepasseerd
+sound,C12E74,bne,C12E7A,uitgesteld,EN actieve records,bij overschrijding D3 op een voor bericht
+sound,C12E74,fallthrough,C12E76,uitgesteld,EN actieve records,bij exacte grens D2 terug naar nul
+sound,C12E78,bra,C12E7C,uitgesteld,EN actieve records,nulpositie naar berichtpad
+sound,C12E7C,trap,,bord,EN actieve records,trap drie reserveert EN-bericht; vervolg na trap buiten statische route
+sound,C12EA4,bra,C12E42,bord,EN actieve records,volgende pointer in EN-lijst
+sound,C12EA6,rts,,bord,EN actieve records,interrupt vervolgt zendring na einde lijst
+sound,C17B20,bne,C17B28,bord,ES5505 opstart,stemmen 31 tot een: bit twee aan
+sound,C17B20,fallthrough,C17B22,bord,ES5505 opstart,stem nul: bit twee uit
+sound,C17B26,bra,C17B2C,bord,ES5505 opstart,stuurwoord voor stem nul schrijven
+sound,C17B34,counter expired,C17B38,bord,ES5505 opstart,elf registerwoorden klaar
+sound,C17B34,dbra,C17B32,bord,ES5505 opstart,volgend register uit C17B5C
+sound,C17B38,counter expired,C17B3C,bord,ES5505 opstart,alle 32 stemmen gevuld
+sound,C17B38,dbra,C17B0E,bord,ES5505 opstart,selecteer volgende lagere stem
+sound,C17B44,counter expired,C17B48,bord,ES5505 opstart,lees 1C opnieuw na wachttijd
+sound,C17B44,dbra,C17B44,bord,ES5505 opstart,volgende wachtiteratie
+sound,C17B50,bne,C17B58,bord,ES5505 opstart,D528 gezet: behoud 1F op 1A
+sound,C17B50,fallthrough,C17B52,bord,ES5505 opstart,schrijf 14 op 1A
+sound,C17B58,rts,,bord,ES5505 opstart,steminitialisatie afgerond
+sound,C198AA,bsr,C19DDE,bord,EN DSP opstart,poorten 28001F en 26003F initialiseren
+sound,C198AE,bsr,C19D92,bord,EN DSP opstart,basis voor 3E en 1C0
+sound,C198BE,bsr,C19D92,bord,EN DSP opstart,basis voor FF00 naar F4
+sound,C198D2,bsr,C19D92,bord,EN DSP opstart,DSP-basis voor opstartschrijven
+sound,C198D6,bsr,C19960,bord,EN DSP opstart,vul F5 met alle bits gezet
+sound,C198DA,bsr,C19D92,bord,EN DSP opstart,basis voor F8 en besturingsbytes
+sound,C19900,bsr,C19D92,bord,EN DSP opstart,basis voor vullen met FF
+sound,C19912,bls,C19906,bord,EN DSP opstart,volgende even offset tot 10
+sound,C19912,fallthrough,C19914,bord,EN DSP opstart,negen bytes gezet
+sound,C19916,bsr,C19D92,bord,EN DSP opstart,basis voor schrijven naar 1C0
+sound,C19924,bne,C19916,bord,EN DSP opstart,volgende opdrachtindex
+sound,C19924,fallthrough,C19926,bord,EN DSP opstart,A0 bereikt
+sound,C1992C,bsr,C1996C,bord,EN DSP opstart,initialiseer bereik A0 tot BF
+sound,C1992E,bsr,C19D92,bord,EN DSP opstart,basis voor F9
+sound,C19948,bls,C1993E,bord,EN DSP opstart,volgende even offset tot vier
+sound,C19948,fallthrough,C1994A,bord,EN DSP opstart,drie bytes nul
+sound,C1994E,bsr,C19D92,bord,EN DSP opstart,basis voor opdracht via 140
+sound,C1995C,bls,C1994E,bord,EN DSP opstart,volgende opdracht tot F1
+sound,C1995C,fallthrough,C1995E,bord,EN DSP opstart,reeks EA tot F1 gereed
+sound,C1995E,rts,,bord,EN DSP opstart,einde DSP-initialisatie; geen toets van effectretour
+sound,C19968,bra,C19D14,bord,EN DSP opstart,F5 schrijven via verificatiepad
+sound,C19972,bsr,C19D14,bord,EN DSP opstart,schrijf en controleer register D1
+sound,C1997C,bne,C19970,bord,EN DSP opstart,index verhogen tot exclusieve eindgrens
+sound,C1997C,fallthrough,C1997E,bord,EN DSP opstart,eindgrens bereikt
+sound,C19980,rts,,bord,EN DSP opstart,terug na bereik
+sound,C19CF4,rts,,bord,EN DSP registerbus,terug zonder schrijven bij negatieve 155
+sound,C19D10,bra,C19D9A,bord,EN DSP registerbus,synchroniseer C0 op poort 100
+sound,C19D18,bmi,C19CF4,bord,EN DSP registerbus,negatieve 155 slaat overdracht over
+sound,C19D18,fallthrough,C19D1A,bord,EN DSP registerbus,tien verificatiepogingen instellen
+sound,C19D1E,bsr,C19D4C,bord,EN DSP registerbus,bewaar SR en maskeer interrupts via A000
+sound,C19D20,bsr,C19D92,bord,EN DSP registerbus,basis voor MOVEP van 24 databits
+sound,C19D30,bsr,C19D9A,bord,EN DSP registerbus,stuur index via offset 140
+sound,C19D32,bsr,C19D5A,bord,EN DSP registerbus,herstel SR uit D8B8 via A000
+sound,C19D36,bsr,C19D62,bord,EN DSP registerbus,lees register voor verificatie
+sound,C19D3C,beq,C19D48,bord,EN DSP registerbus,teruggelezen waarde gelijk
+sound,C19D3C,fallthrough,C19D3E,bord,EN DSP registerbus,herstel waarde en verlaag pogingenteller
+sound,C19D42,beq,C19DC8,bord,EN DSP registerbus,geen pogingen meer: fout 21
+sound,C19D42,fallthrough,C19D46,bord,EN DSP registerbus,opnieuw schrijven
+sound,C19D46,bra,C19D1E,bord,EN DSP registerbus,herhaal gemaskeerde overdracht
+sound,C19D4A,rts,,bord,EN DSP registerbus,verificatie geslaagd
+sound,C19D62,bsr,C19D4C,bord,EN DSP registerbus,maskeer interrupts voor lezen
+sound,C19D68,bsr,C19D9A,bord,EN DSP registerbus,selecteer register via offset 100
+sound,C19D70,bsr,C19D5A,bord,EN DSP registerbus,herstel SR na MOVEP
+sound,C19D72,bra,C19D08,bord,EN DSP registerbus,afsluitende C0-opdracht
+sound,C19D98,rts,,bord,EN DSP registerbus,A0 wijst naar 260001
+sound,C19D9A,bsr,C19D92,bord,EN DSP registerbus,zet DSP-basis voor handdruk
+sound,C19DA8,bne,C19DB2,bord,EN DSP registerbus,D8C5 gezet: direct verzenden
+sound,C19DA8,fallthrough,C19DAA,bord,EN DSP registerbus,controleer offset 2C
+sound,C19DB0,bcc,C19DAA,bord,EN DSP registerbus,wacht zolang waarde minstens 28
+sound,C19DB0,fallthrough,C19DB2,bord,EN DSP registerbus,register beschikbaar
+sound,C19DBC,condition true,C19DC0,bord,EN DSP registerbus,bit twee vrij
+sound,C19DBC,counter expired,C19DC0,bord,EN DSP registerbus,laatste poll nog bezet
+sound,C19DBC,dbeq,C19DB6,bord,EN DSP registerbus,volgende poll op offset 24
+sound,C19DC0,beq,C19DCE,bord,EN DSP registerbus,gereed: keer terug
+sound,C19DC0,fallthrough,C19DC2,bord,EN DSP registerbus,bezet: controleer buitenste teller
+sound,C19DC4,counter expired,C19DC8,bord,EN DSP registerbus,beide pogingen uitgeput
+sound,C19DC4,dbra,C19D9E,bord,EN DSP registerbus,herhaal opdracht
+sound,C19DCC,trap,,bord,EN DSP registerbus,trap nul met foutcode 21
+sound,C19DCE,rts,,bord,EN DSP registerbus,opdracht gereed
+sound,C19DF2,rts,,bord,EN DSP registerbus,poortinitialisatie klaar en D8C5 gezet
+sound,C1A466,rts,,bord,EN DSP registerbus,beide verwijzingen naar C1A34C geplaatst
+sound,C1A470,bra,C1A456,bord,EN DSP registerbus,na initialisatie D8D6 ook D8DC en D8E0 vullen

@@ -9,8 +9,8 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 | CPU | Routes | Gekoppeld | Open | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | main | 13.516 | 1.708 | 11.455 | 176 | 85 | 17 | 75 | 12,64% |
-| sound | 513 | 0 | 95 | 8 | 0 | 0 | 410 | 0,00% |
-| Samen | 14.029 | 1.708 | 11.550 | 184 | 85 | 17 | 485 | 12,17% |
+| sound | 513 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
+| Samen | 14.029 | 1.708 | 11.455 | 189 | 85 | 17 | 575 | 12,17% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
