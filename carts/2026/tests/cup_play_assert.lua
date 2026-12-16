@@ -12,7 +12,7 @@ return {kind='unit',phase_cycles={natural_single_credit=2032128000},tests={
 		local m=director.current
 		for t=1,17000 do
 			-- Confirm the same member and country as the keyboard scenario.
-			local keys=t==2 and 64 or (t==7 and 128 or 0)
+			local keys=t==2 and 64 or (t==23 and 128 or 0)
 			if m~=director then
 				if m.tick>=244 then keys=driver.play(m,attack) end
 			elseif director.director.current_id=='members' and m.timer==270 then keys=16

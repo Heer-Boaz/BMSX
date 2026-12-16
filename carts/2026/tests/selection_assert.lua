@@ -8,7 +8,7 @@ local run<const> = function(t,route,buttons)
 	local m=world.spawn('session')
 	step(m,64);step(m,0)
 	if route==2 or route==3 or route==4 or route==5 or route==7 then step(m,0x4000);step(m,0) end
-	for i=1,3 do step(m,0) end
+	for i=1,14 do step(m,0) end
 	local keys=128
 	if route==2 or route==3 then keys=0x8080 elseif route==5 then keys=0x8000 end
 	step(m,keys)
@@ -43,9 +43,26 @@ local run<const> = function(t,route,buttons)
 end
 
 return {kind='unit',tests={
+	paid_start_edge=function()
+		for _,first in ipairs({12,15}) do
+			for delay=first-1,first do
+				local c<const> = world.spawn('session')
+				for turn=1,(first==12 and 90 or 300) do step(c,0) end
+				step(c,64);step(c,0)
+				for turn=1,delay-1 do step(c,0) end
+				step(c,128)
+				if delay<first then
+					step(c,128)
+					assert(c.credits==1 and not c.selection)
+					step(c,0);step(c,128)
+				end
+				assert(c.credits==0 and c.ports[0].paid)
+			end
+		end
+	end,
 	independent_cursor_and_confirmation_turns=function()
 		local session<const> = world.spawn('session',{credits=2})
-		for turn=1,3 do step(session,0) end
+		for turn=1,14 do step(session,0) end
 		step(session,0x8080)
 		for turn=1,66 do step(session,0) end
 		assert(session.director.current_id=='members')

@@ -66,7 +66,9 @@ end
 local animation<const> = function(batch,cabinet,tick)
 	if cabinet.selection then selection.draw(batch,cabinet);return end
 	if cabinet.credits~=0 then
+		if cabinet.tick<0 then return end
 		images.background(batch,cabinet.tick,0x152)
+		if cabinet.tick<3 then return end
 		images.panel(batch,rom.image_menu_start_1_addr,88,112,160,8,0)
 		images.panel(batch,rom.image_menu_start_2_addr,88,128,160,8,0)
 		images.panel(batch,rom.image_menu_credit_addr,256,208,56,8,0)

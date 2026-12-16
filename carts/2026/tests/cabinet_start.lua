@@ -15,10 +15,14 @@ local start<const> = function(t,step_idle,start_clock)
 	t:wait_until('credit accepted',function()
 		return tournament and tournament.credits==1 and not tournament.selection
 	end,100)
-	t:wait_until('start enabled',function() return tournament.current.tick>=3 end,40)
-	if start_clock then
+	if step_idle then
+		-- World USA/France: field $092B has the same low ten bits as
+		-- the $052B recording used by the attack and keeper routes.
+		local press_at<const> = start_clock or 1028
 		t:at_boundary(world.request_mutation_boundary(),30)
-		while tournament.clock<start_clock do step(tournament,0) end
+		while tournament.clock<press_at do step(tournament,0) end
+	else
+		t:wait_until('start enabled',function() return tournament:has_tag('await_start') end,40)
 	end
 	t:press('Digit1',4)
 	-- These scenarios test the field. Step idle cabinet ticks without

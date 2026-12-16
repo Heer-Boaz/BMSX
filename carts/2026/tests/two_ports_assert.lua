@@ -9,7 +9,7 @@ local kick<const> = require('game/kick')
 
 local start<const> = function(credits,keys)
 	local c<const> = world.spawn('session',{credits=credits})
-	for i=1,3 do step(c,0) end
+	for i=1,14 do step(c,0) end
 	step(c,keys)
 	for t=1,2300 do
 		step(c,t%60==20 and 0x1010 or 0)
@@ -50,7 +50,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(c.credits==0)
 		step(c,0x4000)
 		assert(c.credits==1)
-		step(c,0);step(c,0);step(c,0)
+		for i=1,15 do step(c,0) end
 		assert(c.credits==3)
 		step(c,0x8080)
 		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
@@ -60,7 +60,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 	right_coin_pays_for_both_players=function()
 		local c<const> = world.spawn('session')
 		step(c,0x4000)
-		step(c,0);step(c,0);step(c,0)
+		for i=1,15 do step(c,0) end
 		step(c,0x8080)
 		assert(c.ports[0].paid and c.ports[1].paid and c.credits==0)
 	end,

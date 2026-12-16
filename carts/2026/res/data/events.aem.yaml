@@ -118,7 +118,7 @@ events:
         channel: pa
         rules:
             - go: { audio: { $asset: audio:naar_spanje } }
-    credit_accepted:
+    selection_music:
         channel: music
         rules:
             - go: { audio: { $asset: audio:selection } }

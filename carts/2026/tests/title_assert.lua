@@ -15,7 +15,7 @@ return {kind='integration',tests={
 		assert(tournament.credits==0,'coin still in chute')
 		t:up('Digit5')
 		t:wait_until('credit on release',function() return tournament.credits==1 end,10)
-		t:wait_ticks(6)
+		t:wait_ticks(18)
 		assert(tournament.current==tournament and not tournament.selection)
 		t:capture('1 and 2 PLAYER PUSH BUTTON')
 		t:up('Digit1');t:wait_ticks(4)

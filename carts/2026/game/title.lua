@@ -23,7 +23,7 @@ end
 
 local advance<const> = function(self)
 	self:sample_menu()
-	if self.credits~=0 then return '/start' end
+	if self.credits~=0 then return '/paid_intro' end
 	-- 3a2d0, 39e8a: after the rebound, hold for 121 + 250 turns.
 	if self.tick>=293+121+250 then return '/lobby' end
 	if self.tick==211 then stars.launch(self);self:emit('title_stars') end
@@ -31,13 +31,37 @@ end
 
 local advance_board<const> = function(self)
 	self:sample_menu()
-	if self.credits~=0 then return '/start' end
+	if self.credits~=0 then return self:has_tag('publisher_intro') and '/paid_publisher' or '/paid_intro' end
 	self.timelines:advance('selection_board')
+end
+
+-- 3A84 → 1B4A2 → 1D8B2. Keep the last attract frame until blackout.
+-- The board clock starts at its first visible frame. The first Start
+-- edge is accepted two turns later, after the reader task has entered.
+local paid_intro<const> = function(blackout,music,board)
+	return {
+		entering_state=function(self)
+			self.tick=-board
+			self.redraw=false
+		end,
+		timelines={selection_board={
+			def={phase='physical',clock_source=clock.manual,frames=timeline.range(board+1),
+				tracks={{kind='event',keys={{frame=music,event='selection_music',direction='forward'}}}}},
+			on_finished='/start',
+		}},
+		update=function(self)
+			self:sample_menu()
+			if self.tick==blackout-board then self.redraw=true end
+			self.timelines:advance('selection_board')
+		end,
+	}
 end
 
 -- 490a: fifteen increments, four turns apart, then the 120-turn hold.
 local fade<const> = 14*4+1
 return {
+	paid_intro=paid_intro(7,9,13),
+	paid_publisher=paid_intro(6,7,10),
 	publisher={
 		tags={'publisher_intro'},
 		timelines={selection_board={
