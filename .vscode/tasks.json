@@ -363,10 +363,10 @@
 		},
 		{
 			"label": "DEPLOY · Azure Static Web Apps (production)",
-			"detail": "Build player, BIOS and both games. Push changed media to GitHub Pages and publish bmsx.boazpatel.com.",
+			"detail": "Publish selected carts to bmsx.boazpatel.com and keep all other games online.",
 			"type": "process",
 			"command": "bash",
-			"args": ["scripts/products/deploy_azure.sh"],
+			"args": ["scripts/products/deploy_azure.sh", "${input:azureCarts}"],
 			"problemMatcher": [],
 			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
@@ -376,7 +376,7 @@
 			"detail": "Build one Release game and install its ROM, cover, launcher and Clover entry. Requires matching BIOS.",
 			"type": "process",
 			"command": "node",
-			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:miniGame}"],
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:romtobuild}"],
 			"problemMatcher": [],
 			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
@@ -614,17 +614,19 @@
 	],
 	"inputs": [
 		{
-			"id": "miniGame",
+			"id": "azureCarts",
 			"type": "command",
 			"command": "extension.commandvariable.pickStringRemember",
 			"args": {
-				"description": "Deploy game to SNES Mini",
-				"key": "miniGame",
-				"fileName": "${workspaceFolder}/scripts/snesmini/deploy_profile.json",
-				"fileFormat": "json",
-				"jsonOption": {
-					"label": "content.games[__itemIdx__].title",
-					"value": "content.games[__itemIdx__].target"
+				"description": "Azure production: add or update carts (others stay online)",
+				"key": "azureCarts",
+				"multiPick": true,
+				"separator": ",",
+				"fileName": "${workspaceFolder}/.vscode/carts.txt",
+				"pattern": {
+					"regexp": "^\\s*([^#\\s]\\S*)\\s*$",
+					"label": "$1",
+					"value": "$1"
 				}
 			}
 		},
