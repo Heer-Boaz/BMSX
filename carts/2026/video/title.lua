@@ -1,3 +1,4 @@
+local stars<const> = require('video/title_stars')
 local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local image<const> = require('cartlib/gx/image')
@@ -61,10 +62,10 @@ local year<const> = function(batch,tick)
 	end
 end
 
-local draw<const> = function(batch,cabinet)
+local animation<const> = function(batch,cabinet)
 	if cabinet.selection then selection.draw(batch,cabinet);return end
 	if cabinet.credits~=0 then
-		images.background(batch,cabinet.tick)
+		images.background(batch,cabinet.tick,0x152)
 		images.panel(batch,rom.image_menu_start_1_addr,88,112,160,8,0)
 		images.panel(batch,rom.image_menu_start_2_addr,88,128,160,8,0)
 		images.panel(batch,rom.image_menu_credit_addr,256,208,56,8,0)
@@ -77,10 +78,22 @@ local draw<const> = function(batch,cabinet)
 	-- 3a51a: the player slides in behind the lettering.
 	if tick>278 then images.panel(batch,rom.image_title_player_addr,128+8*math.max(0,302-tick),15,192,208,0) end
 	heading(batch,tick-213)
+	if tick>=215 and tick<277 then stars.draw(batch,tick-213) end
 	year(batch,tick)
 	if tick<406 then return end
 	images.panel(batch,rom.image_title_publisher_addr,96,166,112,32,0)
 	images.panel(batch,rom.image_title_copyright_0_addr,40,200,224,8,0)
 	images.panel(batch,rom.image_title_copyright_1_addr,80,208,152,8,0)
+end
+local draw<const> = function(batch,cabinet)
+	if cabinet:has_tag('secret_picture') then
+		images.panel(batch,rom.image_title_secret_addr,0,0,320,224,0)
+		return
+	end
+	animation(batch,cabinet)
+	if cabinet:has_tag('title_visitor') then
+		local x<const> = math.max(224,352-4*(cabinet.tick-cabinet.visitor_start))
+		images.panel(batch,rom.image_title_visitor_addr,x,96,96,128,0)
+	end
 end
 return {draw=draw}

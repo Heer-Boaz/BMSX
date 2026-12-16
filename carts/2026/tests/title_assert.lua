@@ -1,7 +1,7 @@
 return {kind='integration',tests={
 	cold_title_coin_and_start=function(t)
 		t:wait_until('International Cup title',function() return tournament and tournament.current==tournament and tournament.credits==0 and not tournament.selection end,100)
-		for _,tick in ipairs({61,171,231,291,346,430}) do
+		for _,tick in ipairs({61,171,231,244,291,346,430}) do
 			t:wait_until('title sequence',function() return tournament.tick>=tick end,110)
 			assert(tournament.current==tournament and tournament.credits==0 and not tournament.selection)
 			t:capture('World title '..tick)

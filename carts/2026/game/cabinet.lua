@@ -1,8 +1,7 @@
+local title<const> = require('game/title')
 local fsm_library<const> = require('cartlib/fsm/library')
-local sound<const> = require('game/sound')
 local match<const> = require('game/match')
 local rules<const> = require('rules/tournament')
-local cup<const> = require('game/cup')
 local selection<const> = require('game/selection')
 
 local cabinet<const> = {}
@@ -37,14 +36,9 @@ function cabinet.register()
 				return '/title'
 			end,
 		},
-		title = {
-			entering_state = cup.attract_draw,
-			update = function(self)
-				self:sample_menu()
-				if self.credits ~= 0 then return '/start' end
-				if self.tick == 0xd3 then sound.play(0x34) end
-			end,
-		},
+		title = title.title,
+		visitor = title.visitor,
+		secret = title.secret,
 		start = {
 			entering_state = function(self)
 				self.tick = 0

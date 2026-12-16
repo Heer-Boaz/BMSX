@@ -9,6 +9,10 @@ channels:
     break: { max_playbacks: 1 }
 
 events:
+    title_stars:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_34 } }
     # 24A40: cue 6C, terrace gain 21/4096.
     celebration_terrace:
         channel: terrace

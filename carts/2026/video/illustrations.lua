@@ -75,7 +75,7 @@ struct ic_start_line
 	bank: u16
 end
 local lines<const>: *ic_start_line = rom.bin_ic_start_addr
-local background<const> = function(batch,tick)
+local background<const> = function(batch,tick,minimum_ink)
 	local ribbon<const>: *gx_image = image.acquire(batch,rom.image_menu_background_addr)
 	local first<const> = ribbon.tiles+sizeof(word)
 	local y=0
@@ -96,7 +96,7 @@ local background<const> = function(batch,tick)
 			local tile<const>: *gx_image = first+((u>>16)&1)*(sizeof(gx_image)+sizeof(word))
 			local page<const>: *gx_page = tile.page
 			art.quad(batch,(u-a)//du,(edge-a)//du,y,(u-b)//dv,(edge-b)//dv,bottom,
-				(u>>8)&255,((edge-1)>>8)&255,row,row+bottom-y-1,art.banks[middle.bank],page.mode)
+				(u>>8)&255,((edge-1)>>8)&255,row,row+bottom-y-1,art.banks[math.max(minimum_ink,middle.bank)],page.mode)
 			u=edge
 		end
 		y=bottom

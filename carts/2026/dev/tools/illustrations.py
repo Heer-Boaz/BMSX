@@ -11,7 +11,7 @@ from staff_roll import export_credits
 from playfield_tiles import tile_rectangle
 from arcade_hw.taito_f3 import decode_tile
 from indexed_art import sprite_record
-from title_art import title_pens
+from title_art import title_pens, export_stars
 from selection_art import export_selection
 
 
@@ -134,6 +134,11 @@ def export_images(root, rom, regions, banks):
     for name,ptr,addr in (('pattern',0x39af6,0x33e16),('logo',0x39b38,0x34c16),
                           ('player',0x379c0,0x34196),('year',0x39b64,0x34c96)):
         art.save('title', 'title', f'title_{name}', *art.rectangle(ptr), art.palette(addr))
+    export_stars(art)
+    _, _, _, size, pixels, colors = art.sprite_group((0x1639,))
+    art.save("title", "visitor", "title_visitor", size, pixels, colors)
+    w,h,pixels,colors = picture(rom,0x8cda)
+    art.save("title", "secret", "title_secret", (w,h), pixels[::-1], colors)
     logo = picture(rom,0x3a9e8)
     banks[0x148] = logo[3]
     for name,bank,w,h,pixels in title_pens(rom,logo):

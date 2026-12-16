@@ -126,11 +126,11 @@
 | Herhaling · afspeelrichting | FFB0 / 1036A–1039E | 🔴 | Exact 0x40 zet 1B33 en 1B34; exact 0x80 activeert de terugspoelroute na de eindpauze. Geen bitmaskers: 0xFF doet geen van beide. |
 | Herhaling · afspelen | 3C58 → 10276 / FED0–FF48 | 🔴 | Geen lezer van de ring, pauze of dubbele stap in de cart. |
 | Herhaling · bediening | 1033C → 10512–10550 | 🔴 | Geen afbreken via bit 4 van de geselecteerde speler. |
-| Attract · invoer | 87F0 → 895E–89B4 | 🔴 | Geen herkenning van de twee reeksen op 8A9E en 8AAE. |
-| Attract · verborgen beelden | 89B6 / 89DE | 🔴 | Inschuivende sprite 1639 en afzonderlijk scherm met 300 ticks wachttijd ontbreken. |
+| Attract · invoer | 87F0 → 895E–89B4 | 🟢 | 8A9E en 8AAE op het onbetaalde titelscherm in plaats van tijdens de uitgestelde demo’s. Begin boven, draai twee keer via links of rechts, laat na de laatste diagonaal los. |
+| Attract · verborgen beelden | 89B6 / 89DE | 🟢 | game/title, video/title: sprite 1639 en PIC 8CDA gedurende 300 ticks; title_codes controleert beide richtingen en muntinworp. |
 | Titel · stroken, speler en jaartal | 39F46 / 3A078 / 3A51A / 3A572 | 🟢 | video/title.lua · MAME 1811, 1931, 1986 en 2070: per beeld 71680/71680 actieve pixels gelijk in RGB555. |
-| Titel · bal en logo | 3A23A / 3A288 | 🟡 | MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
-| Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🔴 | 64 slots, vier animatiereeksen, eigen startvertraging, kleurwisseling en sprites vanaf 14C6 ontbreken. |
+| Titel · bal en logo | 3A23A / 3A288 | 🟡 | Vóór de sterren, MAME 1871: 70900/71680 gelijk; rechterdeel vanaf x=150 volledig gelijk. |
+| Titel · sterren | 3A214 → taak 3E → 3A8A4–3A9CE | 🟢 | video/title_stars: 64 slots, vier strips, 16 sprites op één pagina. Vier paletten tegen MAME gecontroleerd. De RNG-fase verschilt zonder demo. |
 
 ## Actiekeuze | in flank-shot uitgeschakeld | taak 7 → 2D8F2 → 9E2E
 
@@ -153,8 +153,8 @@
 
 | Onderdeel | ROM | Status | Verschil of controle |
 |---|---|---|---|
-| Startscherm · regelkleuren | 1B56E → 1CF6C / 1CFDA | 🟡 | 383B 4320 FF28: PC 1CFDC − D8 = 1CF04. title_art.py begint op 1CF02 (RTS). Bij dezelfde rij-index en CLUT-begrenzing wijken 62/224 bankkeuzes af vóór groepering door de renderer. |
-| Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🔴 | Zes profielen vanaf 1B978, stap 68 hex, elk 10 ticks. video/selection.lua schaalt de voorgrond; illustrations.background gebruikt steeds de vaste starttabel. |
+| Startscherm · regelkleuren | 1B56E → 1CF6C / 1CFDA | 🟢 | title_art.py leest nu vanaf 1CF04; GPU groepeert rijen. |
+| Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🟢 | Zes profielen vanaf 1B978: begrenzing per tien ticks in selection en illustrations. Alle 6 × 49 gebruikte waarden gecontroleerd. |
 | Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🔴 | Terugstappen via beeldgrenzen en wisselen van afspeelrichting ontbreken ook in de automatische route. |
 | Herhaling · terugkeer | 1043A–1050E | 🔴 | Einde en afbreken komen samen op 1043A. Cameraterugkeer, herstart van taken 1F/25 en vrijgave van de ploeg ontbreken als replayfase. |
 | Herhaling · handmenu | 10010–10202 | ⚪ | STOP, RECORD, PLAY, PAUSE, FF, REW. Geen externe ingang aangetoond; niet verwarren met automatische taak 48 op FEC8. |
@@ -225,7 +225,7 @@
 | 38 | 0EA62 | Einde wedstrijd → full_time, zie eindsignaal.md. |
 | 3A / 3F | 2C938 / 2CA6E | Strafschop tijdens wedstrijd / serie → penalties en shootout. |
 | 3B / 3C / 3D | 18612 / 18824 / 18E4C | Nemer, keeper en bal → penalty_kick, goalkeeper/penalties en video/penalties; hervatting 1914A apart toetsen. |
-| 3E | 3A8A4 | Titelsterren ontbreken. |
+| 3E | 3A8A4 | Titelsterren via video/title_stars. |
 | 40 | 0775A | Effectrecords vanaf 1954 → field_effects. |
 | 41 | 2CCDE | Tien strafschopindicatoren vanaf 15E9 → score_art.py en video/penalties. |
 | 42 / 43 | 02C7E / 05CDE | Uitgestelde 2C62 en cyclische kleurverwerking 440104. Geen afzonderlijke visuele vergelijking. |
@@ -290,7 +290,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 05D84,05E24 | Dienstmenu: 24-bits adres uit menu-item of A1 na invoercontrole | Geen service-interface in de cart. |
 | 0738A | 73B4: acht takken op 1952 | Richtingsberekening 733C, vergelijk game/geometry. |
 | 07776 | Functieadres in effectrecord vanaf 1954 | components/field_effects; niet alle effecten afgedekt door de netanimatie. |
-| 089B4 | 8988/8994 → 89DE/89B6 | Verborgen beelden ontbreken. |
+| 089B4 | 8988/8994 → 89DE/89B6 | game/title → video/title. |
 | 09A58,09A66,09A70,09A78,09A7C,09A98,09AA0,09B8C,09B9A,09BA2,09BAA,09C04,09C0C,09C3E,09C4A,09C52 | A5 = 9C60, 16 aanroepen naar dezelfde bitlezer | PIC-decodering bij extractie in finish_art.py, geen 16 ontbrekende beeldroutines. |
 | 09E2E | D31A, zeven acties waarvan laatste twee naar D3D4 | Zie actiekeuze. |
 | 0ACF4 | ACF8, vier getekende verplaatsingen t.o.v. dezelfde basis | Zie attract hierboven. |
@@ -390,7 +390,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 081EA–083A6 | 5 | Deels | Contactvensters, vrije of bezette bal, snelheidsgrens 40, baan en snijpunten. | possession en ball; 81F0 slaat in de eerste demo de ploeg met bit 0 over. |
 | 08460–08600 | 10 | Aanwezig | Pass, trap, uitgifte, loslaten, weerkaatsing en vastzetten. | kick, possession, ball, goalkeeper/handling. Zie contact-en-pass.md en uitworp.md. |
 | 086AA–088F2 | 3 | Deels | Twee verschillende demonstratiewedstrijden met titel ertussen. | cup.attract_draw verbruikt toeval maar speelt geen van beide. Zie attractdetails. |
-| 0895E–089DE | 3 | Ontbreekt | Twee geheime toetsenreeksen en bijbehorende beelden. | Geen invoerhandler in cabinet. |
+| 0895E–089DE | 3 | Aanwezig | Twee geheime toetsenreeksen en bijbehorende beelden. | game/title, tijdens de titel. |
 | 08ABE–08C48 | 2 | Bord | Regionale extra presentatie vereist 7FFFE = 1. World springt naar 8C1A. | De regionale inhoud is geen gemis voor World; de laagovergang hoort bij de ontbrekende cyclus. |
 | 08CC0 | 1 | Ontbreekt | Tijdcontrole na attract, met World-index 2 is de grens 1.296.000 op 408104. | Bij bereiken teller wissen en 408110 zetten. Geen duur in seconden verondersteld. |
 | 09A3A–09CD4 | 7 | Deels | PIC-bitlezer, kleuren en lijnvenster. | finish_art.py en title_art.py. Niet elk PIC-beeld wordt getoond. |
@@ -510,7 +510,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 3A124 | 1 | Deels | Bal en logo. | Zie verschil op beeld 1871. |
 | 3A51A–3A75A | 4 | Aanwezig | Titelspeler, jaartal en opschriften. | video/title. |
 | 3A7C0 | 1 | Deels | Regiokeuze en titelpaletten. | World-kleuren in title_art.py; niet alle paletovergangen vergeleken. |
-| 3A8A4–3A97A | 2 | Ontbreekt | 64 sterren en startvariatie. | Zie titel bij rendering. |
+| 3A8A4–3A97A | 2 | Aanwezig | 64 sterren en startvariatie. | Zie titel bij rendering. |
 | 3A9DC | 1 | Bord | Adresaanpassing en kopie via 1F88. | Schermopbouw via BMSX. |
 
 ## Ingangen | sound

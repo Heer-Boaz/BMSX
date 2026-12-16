@@ -110,7 +110,8 @@ local draw<const> = function(batch,cabinet)
 	local scene<const> = cabinet.director.current_id
 	local exit<const> = scene=='exit_zoom'
 	if exit and cabinet.age>=76 then batch:rect(0,0,320,224,0xffe4e4e4);return end
-	images.background(batch,cabinet.tick)
+	-- 1BBE8: each successive ten-turn profile lifts the darkest rows one step.
+	images.background(batch,cabinet.tick,exit and math.min(0x158,0x153+cabinet.age//10) or 0x152)
 	if scene=='opening' then
 		local zoom<const> = 0xfc02-math.min(63,cabinet.age)*0x3fe
 		people(batch,cabinet,0,65536//(256-(zoom>>8)))
