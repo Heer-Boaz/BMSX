@@ -37,7 +37,7 @@ function ball_actor:follow_boot(footballer)
 		if size<=8 then self.heading=footballer.facing
 		else
 			local step<const> = size>32 and 16 or 8
-			self.heading=(self.heading+(d<0 and step or -step))&255
+			self.heading=(self.heading&0xff00)|((self.heading+(d<0 and step or -step))&255)
 			dist=dist-(dist>>3)
 		end
 		reposition=true

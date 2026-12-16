@@ -233,7 +233,7 @@ local strike_punt<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
 	ball.flags=ball.flags&0xf7ff
-	if ball.heading==self.facing then
+	if (ball.heading~self.facing)&255==0 then -- 127EE: compare the direction byte
 		self:emit('keeper_punt')
 		sound.play(cues.pass) -- 12920 enters at 8460, unlike a goal kick.
 		deliver(match,self,strips.punt)

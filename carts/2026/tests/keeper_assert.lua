@@ -9,6 +9,8 @@ local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local possession<const> = require('services/possession')
 local kick<const> = require('game/kick')
+local orders<const> = require('game/orders')
+local actions<const> = require('rules/special_menu')
 local set_piece<const> = require('game/set_piece')
 
 local lob<const> = function(height,extend)
@@ -201,6 +203,30 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 		end
 		assert(keeper.has_ball and ball.parked,'missed diving catch')
 		assert((aem.current('break')~=nil)==enabled(stands.reaction))
+		m.scene:dispose()
+	end,
+	-- World 120A2 / D9C0: after steering through east, the parry
+	-- sends the lob north-west. Steering down still bends it north.
+	steer_parried_lob=function()
+		local m<const>,keeper<const>,ball<const> = lob(736)
+		ball.heading=256
+		for tick=2701,2746 do
+			m.tick=tick-m.field_clock
+			if tick==2745 then m.rng=5935 end
+			keeper:update()
+			ball:advance(tick)
+		end
+		assert(ball.speed==27 and ball.y//65536==3691,'lob did not rebound')
+		m.cup.special_menu=true
+		local pad<const> = m.cup.pads[0]
+		pad.order,pad.curving=actions.banana,true
+		for tick=2747,2750 do
+			m.tick=tick-m.field_clock
+			orders.poll(m,1,0,0)
+			keeper:update()
+			ball:advance(tick)
+		end
+		assert(ball.x//65536==6328 and ball.y//65536==3638,'rebound '..(ball.x//65536)..','..(ball.y//65536))
 		m.scene:dispose()
 	end,
 	turn_after_deflected_lob=function()

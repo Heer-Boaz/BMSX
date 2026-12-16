@@ -15,7 +15,7 @@ setmetatable(attendant, { __index = world_object })
 local contact<const> = function(self, ball)
 	if ((self.dx + 128) & 65535) >= 256 or ((self.dy + 64) & 65535) >= 192 or (ball.z >> 16) >= 200 then return end
 	ball.flags = ball.flags | flags.reflected
-	ball.heading = (ball.heading + 128) & 255
+	ball.heading = ball.heading ~ 128
 	ball.speed = ball.speed - (ball.speed >> 3)
 	return self.animated and '/stagger' or '/deflect'
 end
