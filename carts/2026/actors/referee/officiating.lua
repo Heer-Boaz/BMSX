@@ -42,6 +42,7 @@ local contact<const> = function(self)
 	local ball<const> = match.ball
 	if ball.flags&held~=0 or ball.speed<33 then
 		if (self.facing-ball.heading+64)&255<128 then return '/evade' end
+		self.vx=-13 -- 2117C: direct impact from behind
 		return '/stumble'
 	end
 	self:emit('official_hit')
@@ -109,7 +110,8 @@ local register<const> = function()
 			},
 			dizzy={
 				entering_state=function(self)
-					self.pose,self.turn_in=0,5
+					self.pose,self.turn_in=0,4
+					self.vx=0 -- 2134A enters 21180 without sideways momentum
 					self.facing=self.spin_step==1 and 128 or 0
 				end,
 				update=function(self)
@@ -146,7 +148,7 @@ local register<const> = function()
 				entering_state=function(self)
 					sidestep(self)
 					self.backward=true
-					self.vx=self.facing==0 and -13 or 13
+					if self.facing==128 then self.vx=-self.vx end
 					self.x=self.x+(self.vx<<16)
 				end,
 				timelines={balance={def=poses.stumble,on_finished='/brake'}},

@@ -9,10 +9,11 @@ local motion<const> = function(duration, poses, events)
 	return {phase='physical',clock_source=clock.manual,frames=timeline.range(duration),tracks=tracks}
 end
 
--- 212ac/212bc: six complete turns, slowing down by octant.
+-- 212FC/21326: the opening revolution precedes all six table entries.
+-- On the final octant 21344 already spends the first tick of the exit turn.
 local turns<const> = {}
 local turn_time=0
-for _,duration in ipairs({1,1,2,2,3,4}) do
+for _,duration in ipairs({1,1,2,2,3,4,5}) do
 	for octant=1,8 do
 		turns[#turns+1]={frame=turn_time,value=octant}
 		turn_time=turn_time+duration
@@ -54,7 +55,7 @@ surprise.apply=function(official,frame)
 end
 
 return {
-	spin=motion(turn_time,turns),
+	spin=motion(turn_time-1,turns),
 	fall=motion(fall_time,fall),
 	stand=motion(20,{{frame=0,value=0x1257},{frame=10,value=0x1258}}),
 	stumble=motion(19,{
