@@ -117,10 +117,11 @@ end
 
 local skill<const>: *u8 = geo.keeper_skill
 
--- 11fba / 12044. A touch is conditional on the ball's live box and
--- vertical difference, not on completion of a jump or predicted arrival.
+-- 11FCA forbids a catch after the whistle. A committed punch (12044)
+-- goes straight to the contact box and can still deflect the dead ball.
 local contact<const> = function(match,goalkeeper,parry_only)
-	if goalkeeper.touched or match:has_tag('no_interception') or match.ball.flags&ball_flags.powered~=0 then return end
+	if goalkeeper.touched or match.ball.flags&ball_flags.powered~=0 then return end
+	if not parry_only and not match:has_tag('live_play') then return end
 	local ball<const> = match.ball
 	if (((ball.x//65536-goalkeeper.x)+64)&65535)>128 or (((ball.y//65536-goalkeeper.y)+48)&65535)>96 or
 		((ball.z//65536-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
@@ -142,10 +143,10 @@ local contact<const> = function(match,goalkeeper,parry_only)
 end
 
 
--- 11afc / 11bb2 / 11cd6: the ball must still be free and in flight
--- during the run, the line wait and the final wait before take-off.
+-- 11B76 / 11BCC: a line crossing ends the run or wait even while
+-- the ball is still airborne. A dive already in flight finishes.
 local interrupted<const> = function(ball)
-	return ball.flags&ball_flags.held~=0 or (ball.vz<=0 and ball.z>>16==0)
+	return ball.flags&(ball_flags.held|ball_flags.boundary_mask)~=0 or (ball.vz<=0 and ball.z>>16==0)
 end
 
 -- 11AF0: until take-off the prediction can be overtaken by play. Both

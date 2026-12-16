@@ -60,7 +60,7 @@ end
 
 -- The flow owns the transitions. Tags describe the rules in force for
 -- the other actors, including rules shared across several stoppages.
-local service_tags<const> = {'field_turn', 'regroup', 'keeper_service', 'no_interception'}
+local service_tags<const> = {'field_turn', 'regroup', 'keeper_service'}
 local register<const> = function()
 	library.register('match_flow', {
 		initial = 'field_entry',
@@ -105,7 +105,7 @@ local register<const> = function()
 				tags = {'field_turn', 'regroup', 'boundary_restart'},
 			},
 			happening = {
-				tags = {'field_turn', 'regroup', 'defer_whistle', 'no_interception', 'lost_boot'},
+				tags = {'field_turn', 'regroup', 'defer_whistle', 'lost_boot'},
 			},
 			foul = {
 				tags = {'field_turn', 'regroup', 'hold_defence', 'defer_whistle'},
@@ -165,7 +165,7 @@ local register<const> = function()
 				end,
 			},
 			super_shot_cutaway = {
-				tags = {'defer_whistle', 'shot_cutaway', 'hold_defence', 'no_interception'},
+				tags = {'defer_whistle', 'shot_cutaway', 'hold_defence'},
 				update = receiver_shot,
 			},
 			keeper_impact = {
@@ -173,7 +173,7 @@ local register<const> = function()
 				update = keeper_impact,
 			},
 			goal_celebration = {
-				tags = {'await_kickoff', 'goal_break', 'no_interception'},
+				tags = {'await_kickoff', 'goal_break'},
 				update = restart.advance,
 			},
 			full_time = {},
