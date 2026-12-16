@@ -99,7 +99,7 @@ local states<const> = function()
 		assigned={update=begin},
 		approach={entering_state=approach,update=approach},
 		face={entering_state=face,update=face},
-		aim={tags={'await_delivery'},entering_state=place,update=aim},
+		aim={entering_state=place,update=aim},
 		angle={entering_state=angle,update=angle},
 		run_up={
 			entering_state=run_up,update=animation.advance,

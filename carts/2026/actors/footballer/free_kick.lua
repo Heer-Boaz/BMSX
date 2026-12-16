@@ -109,6 +109,6 @@ return {
 	wall={tags={'in_wall'},entering_state=hold_wall,update=leave_wall},
 	formation={entering_state=position,update=wait_for_formation},
 	announcement={on={aim_free_kick='/select_target'}},
-	select_target={tags={'await_delivery'},entering_state=prepare_aim,update=select_target},
+	select_target={tags={'free_kick_delivery'},entering_state=prepare_aim,update=select_target},
 	strike={entering_state=strike},
 }

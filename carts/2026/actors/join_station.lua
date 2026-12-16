@@ -69,7 +69,8 @@ local picker<const> = {
 			entering_state=function(self)
 				self.choice=menu.exit
 				-- 2D9BE / 2D64E: 21:00, then 20:59 on the first decrement.
-				self.scene.members.match.order_time=1201
+				local match<const> = self.scene.members.match
+				match.order_time,match.prompt_ticks=1201,60
 			end,
 			update=select_order,
 		},
@@ -135,7 +136,7 @@ end
 
 -- 2d4c4: a paid participant can exchange an additional credit
 -- for three units the first time, four thereafter.
-function station:order(pressed,changed)
+function station:order(window,pressed,changed)
 	local match<const>,pad<const> = self.scene.members.match,self.pad
 	if pressed&start~=0 and match.credits>0 and pad.points<65535 then
 		match.credits=match.credits-1
@@ -146,8 +147,14 @@ function station:order(pressed,changed)
 	if self:has_tag('choosing_order') then
 		-- 2DCA8 samples held U/D/C on either edge, including releases.
 		if changed or match.order_time==0 then self.director:update() end
-	elseif match.order_window and not pad.order and pad.points>0 and pad.special_pressed then
-		self.state_machines:dispatch('order')
+	elseif window and not pad.order and pad.points>0 then
+		if pad.special_pressed then
+			self.state_machines:dispatch('order')
+		elseif match.order_time==0 then
+			-- 2DB70: each eligible seat advances the shared invitation blink.
+			match.prompt_ticks=match.prompt_ticks<=1 and 60 or match.prompt_ticks-1
+			match.order_prompt=match.prompt_ticks>20
+		end
 	end
 end
 

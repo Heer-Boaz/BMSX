@@ -299,15 +299,13 @@ local states<const> = function()
 				on_finished = prepare_delivery,
 			} },
 		},
-		wait_for_input={tags={'await_delivery'},entering_state=wait_for_input,update=wait_for_input},
+		wait_for_input={entering_state=wait_for_input,update=wait_for_input},
 		bounce_start={
-			tags={'await_delivery'},
 			entering_state=poll,update=bounce_turn,
 			timelines=animation.strip(strips.bounce_start,bounce_pose,'/service/bouncing'),
 		},
-		bouncing={tags={'await_delivery'},entering_state=drop_bounce,update=catch_bounce},
+		bouncing={entering_state=drop_bounce,update=catch_bounce},
 		bounce_repeat={
-			tags={'await_delivery'},
 			entering_state=poll,update=bounce_turn,
 			timelines=animation.strip(strips.bounce_repeat,bounce_pose,'/service/bouncing'),
 		},

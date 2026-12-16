@@ -60,11 +60,19 @@ end
 -- Both stations share one countdown. The taker owns the restart clock.
 local poll<const> = function(match,keys,pressed,changed)
 	local enabled<const> = match.cup.special_menu
-	local selecting=false
+	local selecting,window=false,false
 	if enabled then
-		match.order_window=match.owner and match.owner:has_tag('await_delivery')
-			and not match:has_tag('await_restart_call')
-		if match.order_time>0 then match.order_time=match.order_time-1 end
+		-- 2D92E: the interruption admits C even outside the taker's input
+		-- loop. A committed delivery continues and cancels any open choice.
+		match.order_prompt=false
+		window=match:has_tag('keeper_service')
+			or (match:has_tag('boundary_restart') and not match:has_tag('await_restart_call')
+				and not match:has_tag('pitch_invasion'))
+			or (match.owner and match.owner:has_tag('free_kick_delivery'))
+		if match.order_time>0 then
+			if window or match:has_tag('await_kickoff') then match.order_time=match.order_time-1
+			else match.order_time=0 end
+		end
 	end
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
@@ -74,13 +82,13 @@ local poll<const> = function(match,keys,pressed,changed)
 			pad.special_held=keys&button~=0
 			if enabled then
 				local station<const> = match.stations[port]
-				station:order(pressed>>pad.shift,changed & (button | (3<<pad.shift)) ~= 0)
+				station:order(window,pressed>>pad.shift,changed & (button | (3<<pad.shift)) ~= 0)
 				if station:has_tag('choosing_order') then selecting=true end
 				if pad.order then advance(match,pad,keys>>pad.shift,match:has_tag('live_play')) end
 			end
 		end
 	end
-	if enabled and not selecting then match.order_time=0 end
+	if enabled and not selecting and match.order_time>0 then match.order_time=0 end
 	return selecting
 end
 

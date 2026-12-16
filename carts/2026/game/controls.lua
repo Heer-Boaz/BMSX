@@ -27,8 +27,8 @@ local assign<const> = function(controller, footballer)
 		-- former runner waiting. Only defensive support spends the delay.
 		if footballer then previous.switch_wait=0x22 end
 	end
-	controller.actor,controller.receiver,controller.rank=footballer,nil,1
-	controller.switch_polls,controller.marker_flying=50,false
+	controller.actor,controller.receiver=footballer,nil
+	marker.settle(controller)
 	if not footballer then return end
 	footballer.control, footballer.last_port = controller, controller.port
 	footballer.primary_run = false
