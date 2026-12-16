@@ -42,10 +42,14 @@ local advance<const> = function(match)
 	if group.flight.playing then match.timelines:advance('loose_flag') end
 	for i=1,6 do
 		local pole<const> = group[i]
+		-- 25B14–25B1A: the bend continues offscreen. Its final turn
+		-- re-enters 25A4C before this turn's visibility and contact test.
+		if pole.bend.playing then pole.timelines:advance('body') end
 		local base<const> = project(match,pole,pole.x,pole.y,0)
-		-- Once struck the strip continues even outside the camera (25b14).
-		if pole.director.active_frame_work and (base or pole.director.current_id=='struck') then pole.director:update() end
-		if base then pole.pose=base+pole.cell end
+		if base then
+			if pole.director.active_frame_work then pole.director:update() end
+			pole.pose=base+pole.cell
+		end
 	end
 end
 

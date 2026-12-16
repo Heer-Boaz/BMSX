@@ -7,6 +7,22 @@ local held<const> = require('rules/ball_flags').held
 -- Drive the six pitch markers with the same loose ball. A broken pole
 -- no longer makes a sound, and its neighbours keep their own durability.
 return {kind='unit',tests={
+	-- 25B1A returns straight to the contact test. Keep a slow ball
+	-- against the halfway pole until it breaks on the fifth knock.
+	repeated_contact=function()
+		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		match.scroll_x,match.scroll_y=0,320
+		local ball<const> = match.ball
+		ball.x,ball.y,ball.z=0,0x1980<<16,143<<16
+		ball.flags,ball.speed=0x20,41
+		local impacts=0
+		match.flags[3]:on({event='flag_struck',handler=function() impacts=impacts+1 end})
+		for tick=2624,2770 do
+			flags.advance(match)
+			assert(impacts==math.min(5,1+(tick-2624)//29),'flag contact at '..tick..': '..impacts)
+		end
+		match.scene:dispose()
+	end,
 	breakaway=function()
 		local match<const> = field(cup.new(0x13,0,0),6,1,3,0)
 		local ball<const> = match.ball

@@ -36,7 +36,6 @@ function flag.register(objects)
 			},
 			struck={
 				timelines={body={def=clips.flag_struck,on_finished='/waving'}},
-				update=function(self) self.timelines:advance('body') end,
 			},
 			broken={
 				entering_state=function(self)
@@ -68,6 +67,7 @@ end
 
 function flag:bind()
 	self.director=self.state_machines:get_machine('field_flag')
+	self.bend=self.timelines:get('body')
 end
 
 return flag
