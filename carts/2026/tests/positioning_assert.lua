@@ -161,9 +161,8 @@ return { kind = 'unit', tests = {
 		end
 		assert(first.x<400 and cover.x> -600,'two defenders close from opposite sides')
 	end,
-	pass_interception = function()
-		assert(receive_pass(3)< -384 and receive_pass(6)> -384)
-	end,
+	cut_passing_lane = function() assert(receive_pass(3)< -384) end,
+	contest_pass = function() assert(receive_pass(6)> -384) end,
 	close_challenge = function() close_down(31) end,
 	close_grapple = function() close_down(0) end,
 	wait_turnover = function() track(3, false, false, 35, 35) end,
