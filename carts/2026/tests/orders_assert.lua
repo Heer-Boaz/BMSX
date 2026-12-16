@@ -73,10 +73,12 @@ return {kind='unit',tests={
 		local match<const>,pad<const> = choose(actions.overrun,0)
 		local player<const> = match.players[8]
 		local choose_lane<const> = require('game/formation').choose
-		choose_lane(match,player,0x1000,0xe00,false)
+		choose_lane(match,player,-0x1700,0xe00,true)
+		choose_lane(match,player,0x1000,0xe00,true)
 		local ordinary<const> = player.aim_x
 		match:advance(special)
-		choose_lane(match,player,0x1000,0xe00,false)
+		choose_lane(match,player,-0x1700,0xe00,true)
+		choose_lane(match,player,0x1000,0xe00,true)
 		assert(pad.points==0 and player.aim_x<ordinary-512)
 		match.scene:dispose()
 	end,
