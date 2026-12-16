@@ -120,7 +120,7 @@ export class RomInspectorContentModel {
 		}
 		if (row.kind === 'function') {
 			const fn = row.image.layout.functions[row.functionIndex];
-			this.propertyRows.push({ warning: false, label: 'Function record / PC', value: `${formatNumberAsHex(fn.address, 8)} / ${formatNumberAsHex(fn.codeAddress, 8)}`, description: `${fn.numParams} parameters; ${fn.maxStack} registers; ${fn.upvalues.length} upvalues${fn.isVararg ? '; vararg' : ''}` });
+			this.propertyRows.push({ warning: false, label: 'Function record / PC', value: `${formatNumberAsHex(fn.address, 8)} / ${formatNumberAsHex(fn.address, 8)}`, description: `${fn.numParams} parameters; ${fn.maxStack} registers; ${fn.upvalues.length} upvalues${fn.isVararg ? '; vararg' : ''}` });
 		}
 		return this.propertyRows;
 	}

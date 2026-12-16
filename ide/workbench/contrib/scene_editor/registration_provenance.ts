@@ -1,6 +1,6 @@
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
-import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
+import { Bc } from '../../../../machine/ts/spec/blua32/bytecode';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
@@ -14,7 +14,7 @@ export type ScenePlanRegistration = {
 	readonly calls: readonly SourceRange[];
 };
 
-const PLAN_STORES = new Set([OpCode.SETT, OpCode.SETFIELD, OpCode.SETI]);
+const PLAN_STORES = new Set([Bc.TSETV, Bc.TSETS, Bc.TSETB]);
 
 /** Same-build cartlib registration observation. No guest roots, rewritten Lua,
  * function-entry guesses or registration-name identity survive this boundary. */
@@ -28,8 +28,8 @@ export class SceneRegistrationProvenance implements InstructionObserverBinding {
 	}
 	public observe(_domain: ExecutionDomainId, pc: number, registers: ValueSlots): void {
 		const instruction = this.stores!.get(pc)!;
-		// The stored value operand is a register: c >= 0 in the semantic operand model.
-		const plan = registers.getPayload(instruction.c);
+		// TSETx A,B,C: B[key] = A.
+		const plan = registers.getPayload(instruction.a);
 		const calls: SourceRange[] = [];
 		let callPc = pc;
 		for (let frame = this.cpu.getFrameDepth() - 1; frame >= 0; frame--) {

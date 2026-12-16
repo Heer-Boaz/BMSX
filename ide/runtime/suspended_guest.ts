@@ -1,6 +1,6 @@
 import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { type Value, valuePayload, valueTag, ValueTag, valueTagIsLuaFunction } from '../../machine/ts/spec/blua32/value';
-import { functionValueDomain, functionValuePrototype } from '../../machine/ts/machine/cpu/frames/closure';
+import { functionValuePc, pcDomain } from '../../machine/ts/machine/cpu/frames/closure';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { StringId, StringPool } from '../../machine/ts/machine/cpu/values/string_pool';
@@ -222,7 +222,7 @@ export class SuspendedGuestSession {
 	/** A closure carries the execution domain in which its function record was bound. */
 	public functionLocation(value: SuspendedGuestValue, target?: RuntimeFunctionLocationBuffer): RuntimeFunctionLocation | undefined {
 		if (!valueTagIsLuaFunction(valueTag(value))) return undefined;
-		const address = functionValuePrototype(this.cpu.memory, value), domain = functionValueDomain(this.cpu.memory, value);
+		const address = functionValuePc(this.cpu.memory, value), domain = pcDomain(address);
 		if (target === undefined) return { domain, address };
 		target.domain = domain; target.address = address;
 		return target;

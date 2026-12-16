@@ -74,7 +74,6 @@ export type HeadlessIdeHeapStats = {
 	tracked: number;
 	moduleFunctions: number;
 	functions: number;
-	constants: number;
 	codeBytes: number;
 	globals: number;
 };
@@ -158,7 +157,6 @@ export function createHeadlessIdeHarness(
 				tracked: cpu.luaHeap.usedBytes(),
 				moduleFunctions: executable.symbols!.moduleFunctions.length,
 				functions: executable.layout.functions.length,
-				constants: executable.layout.constants.length,
 				codeBytes: executable.layout.header.textByteCount,
 				globals: cpu.globalSlotCount,
 			};

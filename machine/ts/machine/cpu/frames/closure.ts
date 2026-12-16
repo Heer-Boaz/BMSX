@@ -4,7 +4,7 @@ import { CART_ROM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_m
 import type { Memory } from '../../memory/memory';
 import {
 	BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET, BLUA32_PROTO_NUMPARAMS_OFFSET,
-	BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEKGC_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET,
+	BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEBC_OFFSET, BLUA32_PROTO_SIZEKGC_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET,
 	BLUA32_PROTO_UV_OFFSET, BLUA32_PROTO_VARARG,
 } from '../../../spec/blua32/image_format';
 import { CART_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
@@ -18,6 +18,7 @@ export function protoFrameSize(bytes: Uint8Array, pc: number): number { return b
 export function protoFlags(bytes: Uint8Array, pc: number): number { return bytes[pc - BLUA32_PROTO_SIZE + BLUA32_PROTO_FLAGS_OFFSET]; }
 export function protoVararg(bytes: Uint8Array, pc: number): boolean { return (protoFlags(bytes, pc) & BLUA32_PROTO_VARARG) !== 0; }
 export function protoSizeUv(bytes: Uint8Array, pc: number): number { return bytes[pc - BLUA32_PROTO_SIZE + BLUA32_PROTO_SIZEUV_OFFSET]; }
+export function protoSizeBc(words: Uint32Array, pc: number): number { return words[(pc - BLUA32_PROTO_SIZE + BLUA32_PROTO_SIZEBC_OFFSET) >>> 2]; }
 export function protoSizeKgc(words: Uint32Array, pc: number): number { return words[(pc - BLUA32_PROTO_SIZE + BLUA32_PROTO_SIZEKGC_OFFSET) >>> 2]; }
 export function protoSizePt(words: Uint32Array, pc: number): number { return words[(pc - BLUA32_PROTO_SIZE + BLUA32_PROTO_SIZEPT_OFFSET) >>> 2]; }
 // KBASE as a word index: kgc entry i is word k - 1 - i, kn Value i the words k + 2i (payload) and k + 2i + 1 (tag).

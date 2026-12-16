@@ -1,11 +1,12 @@
 import { valueTagIsLuaFunction } from '../../../../machine/ts/spec/blua32/value';
-import { functionPrototype } from '../../../../machine/ts/machine/cpu/frames/closure';
+import { functionPc } from '../../../../machine/ts/machine/cpu/frames/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import { numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
+import { Bc } from '../../../../machine/ts/spec/blua32/bytecode';
+import { blua32FunctionIndexAtPc } from '../../../../toolchain/ts/rompack/disassembler';
 import type { ResourceDomain } from '../../../common/resource';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
@@ -15,9 +16,10 @@ import { bindFunctionInstructions } from '../../../runtime/instruction_probe';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { ActorRenderGeometry, type ActorVisualKind } from './render_geometry';
 
-const CALLS = new Set([OpCode.CALL]);
-const STORES = new Set([OpCode.SETFIELD]);
-const RETURNS = new Set([OpCode.RET]);
+const CALLS = new Set([Bc.CALL, Bc.CALLM]);
+// TSETS A,B,C: B[kgc(C)] = A.
+const STORES = new Set([Bc.TSETS]);
+const RETURNS = new Set([Bc.RETM, Bc.RET, Bc.RET0, Bc.RET1]);
 const VISUALS = [
 	['cartlib/component/surface_component', 'surface_component.draw_visual', 'surface'],
 	['cartlib/component/surface_component', 'surface_component.draw_image_visual', 'surface'],
@@ -62,7 +64,8 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		}
 		const stores = bindFunctionInstructions(image, 'cartlib/gx/command_list', 'command_list.begin', STORES)!;
 		for (const [pc, instruction] of stores) {
-			if (image.layout.constants[instruction.b] !== 'drawing_offset') continue;
+			const layout = image.layout, key = layout.functions[blua32FunctionIndexAtPc(layout, pc)].kgc[instruction.c];
+			if (layout.strings.get(key) !== 'drawing_offset') continue;
 			const chain = blua32InlineCallSitesAtPc(symbols, image.layout.header.textAddress, instruction.pc);
 			this.stores.set(pc, { instruction, inBuild: chain.some(site => site.calleeFunctionId === buildId) });
 			this.points[domain + 1].add(pc);
@@ -104,7 +107,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			if (call !== undefined) {
 				const tag = registers.getTag(call.a);
 				if (!valueTagIsLuaFunction(tag)) return;
-				pending.kind = this.visualKinds.get(functionPrototype(this.cpu.memory, tag, registers.getPayload(call.a)));
+				pending.kind = this.visualKinds.get(functionPc(this.cpu.memory, tag, registers.getPayload(call.a)));
 				pending.pc = call.pc + INSTRUCTION_BYTES; pending.thread = this.cpu.activeThread.address; pending.register = call.a + 1;
 				return;
 			}
@@ -112,7 +115,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		const store = this.stores.get(pc);
 		if (store === undefined) return;
 		if (!this.insideBuild(store.inBuild)) return;
-		const draw = registers.get(store.instruction.a);
+		const draw = registers.get(store.instruction.b);
 		const x = numberToHost(this.guest.readStringMember(draw, 'target_x')), y = numberToHost(this.guest.readStringMember(draw, 'target_y'));
 		let page: RenderPage | undefined;
 		for (let i = 0; i < this.pages.length; i++) if (this.pages[i].x === x && this.pages[i].y === y) { page = this.pages[i]; break; }

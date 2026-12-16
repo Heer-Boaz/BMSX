@@ -12,7 +12,7 @@ export type SourceLocationPcs = readonly [ReadonlyMap<number, number>, ReadonlyM
 export function bindSourceBreakpoints(image: Blua32ToolingImage,
 	modules: ReadonlyMap<string, ReadonlyMap<number, SourceBreakpoint>>, pcs: Map<number, number>): void {
 	for (let fn = 0; fn < image.layout.functions.length; fn++) {
-		const address = image.layout.functions[fn].codeAddress;
+		const address = image.layout.functions[fn].address;
 		for (const point of image.symbols!.metadata.statementPointsByFunction[fn]) {
 			const requested = modules.get(point.range.path)?.get(point.range.start.line);
 			if (requested === undefined) continue;

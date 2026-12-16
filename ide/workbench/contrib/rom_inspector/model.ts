@@ -124,8 +124,8 @@ export class RomInspectorModel {
 		this.functions = code.layout.functions.map<RomInspectorFunctionRow>((fn, functionIndex) => {
 			const label = code.symbols === null ? formatNumberAsHex(fn.address, 8) : code.symbols.metadata.functionIds[functionIndex];
 			const sourceModule = code.symbols === null ? undefined : code.symbols.metadata.functionDefinitions[functionIndex]?.path;
-			return { kind: 'function', image: code, label, type: 'function', category: ROM_CATEGORIES.blua32, byteLength: fn.codeByteCount, start: fn.codeAddress - base, end: fn.codeAddress + fn.codeByteCount - base,
-				ranges: [{ kind: 'instructions', start: fn.codeAddress - base, end: fn.codeAddress + fn.codeByteCount - base }],
+			return { kind: 'function', image: code, label, type: 'function', category: ROM_CATEGORIES.blua32, byteLength: fn.codeByteCount, start: fn.address - base, end: fn.address + fn.codeByteCount - base,
+				ranges: [{ kind: 'instructions', start: fn.address - base, end: fn.address + fn.codeByteCount - base }],
 				functionIndex, sourceModule, searchText: `${label} ${sourceModule ?? ''}`.toLowerCase(), sizeText: formatByteSize(fn.codeByteCount) };
 		});
 	}

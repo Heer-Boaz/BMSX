@@ -1,5 +1,5 @@
-import type { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { blua32FunctionIndexAtPc, decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from '../../toolchain/ts/rompack/disassembler';
+import type { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from '../../toolchain/ts/rompack/disassembler';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
@@ -29,7 +29,7 @@ function instructionsByOwner(image: Blua32ToolingImage, symbols: Blua32SymbolsIm
 /** Bind physical operations, not statement points pretending to be function entries.
  * Operands belong to the decoded instruction, independently of debug-local liveness. */
 export function bindFunctionInstructions(image: Blua32ToolingImage, modulePath: string, name: string,
-	opcodes: ReadonlySet<OpCode>): ReadonlyMap<number, DecodedInstruction> | undefined {
+	opcodes: ReadonlySet<Bc>): ReadonlyMap<number, DecodedInstruction> | undefined {
 	const symbols = image.symbols;
 	if (symbols === null) return;
 	const metadata = symbols.metadata;
@@ -43,9 +43,8 @@ export function bindFunctionInstructions(image: Blua32ToolingImage, modulePath: 
 	if (matches.length !== 1) throw new Error(`Instruction owner '${modulePath}:${name}' is not uniquely available.`);
 	const result = new Map<number, DecodedInstruction>();
 	for (const pc of instructionsByOwner(image, symbols).get(metadata.functionIds[matches[0]]) ?? []) {
-		const constantBase = image.layout.functions[blua32FunctionIndexAtPc(image.layout, pc)].constantBase;
-		const instruction = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, pc, constantBase);
-		if (opcodes.has(instruction.op)) result.set(pc, instruction);
+		const instruction = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, pc);
+		if (opcodes.has(instruction.bc)) result.set(pc, instruction);
 	}
 	if (result.size === 0) throw new Error(`Instruction owner '${modulePath}:${name}' has no matching operations.`);
 	return result;

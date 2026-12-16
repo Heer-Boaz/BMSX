@@ -51,7 +51,7 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 		return [{ kind: 'locals', status }, { kind: 'upvalues', status }, { kind: 'statics', status }];
 	}
 	const metadata = symbols.metadata;
-	const codeAddress = image.layout.functions[functionIndex].codeAddress;
+	const codeAddress = image.layout.functions[functionIndex].address;
 	const scopes: RuntimeLuaFrameScope[] = [];
 	const range = blua32SourceRangeAtPc(symbols, image.layout.header.textAddress, frame.tracePc);
 	const inlineSites = blua32InlineCallSitesAtPc(symbols, image.layout.header.textAddress, frame.tracePc);
@@ -391,7 +391,7 @@ export function readRuntimeLuaValue(
 			// redirect the read to an older recursive call with the same declaration.
 			if (context === null || context.path !== definition.path
 				|| !sourcePositionInRange(context.start.line, context.start.column, slot.scope)
-				|| !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].codeAddress, pc)) return NOT_IN_SCOPE;
+				|| !blua32SlotLiveAtPc(slot.liveWordRanges, image.layout.functions[functionIndex].address, pc)) return NOT_IN_SCOPE;
 			if (captured !== undefined) return readCapturedPath(captured, captured.registers[slot.registerIndex], parts);
 			return guest.readStringPath(cpu.readFrameRegister(frameIndex, slot.registerIndex), parts, 1);
 		}

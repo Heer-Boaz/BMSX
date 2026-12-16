@@ -167,7 +167,7 @@ export class SourceDebugger {
 			const image = blua32ToolingImageForDomain(this.media, (index - 1) as ExecutionDomainId);
 			if (image === null || image.symbols === null) continue;
 			for (let fn = 0; fn < image.layout.functions.length; fn++) {
-				const address = image.layout.functions[fn].codeAddress;
+				const address = image.layout.functions[fn].address;
 				for (const point of image.symbols.metadata.statementPointsByFunction[fn]) target.set(address + point.wordOffset * INSTRUCTION_BYTES, point.inlineCallSites.length);
 			}
 		}

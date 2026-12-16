@@ -26,8 +26,8 @@ function formatInstructionOperandDebug(
 	operand: InstructionOperandDebugInfo,
 	registers: ReadonlyArray<ValueSnapshot>,
 ): string {
-	let text = `${operand.label}=${operand.text}`;
-	if (operand.registerIndex >= 0 && operand.registerIndex < registers.length) {
+	let text = `${operand.field}=${operand.text}`;
+	if (operand.registerIndex !== undefined && operand.registerIndex < registers.length) {
 		text += `(${formatValueSnapshot(registers[operand.registerIndex])})`;
 	}
 	return text;

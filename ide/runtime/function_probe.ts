@@ -25,7 +25,7 @@ export function bindFunctionProbe(image: Blua32ToolingImage, modulePath: string,
 	const target = functions[0], id = metadata.functionIds[target], points: FunctionProbe[] = [];
 	for (let fn = 0; fn < metadata.functionIds.length; fn++) {
 		const seen: (readonly InlineCallSite[])[] = [];
-		const address = image.layout.functions[fn].codeAddress;
+		const address = image.layout.functions[fn].address;
 		for (const point of metadata.statementPointsByFunction[fn]) {
 			const chain = point.inlineCallSites;
 			if ((chain.length === 0 ? metadata.functionIds[fn] : chain[chain.length - 1].calleeFunctionId) !== id) continue;

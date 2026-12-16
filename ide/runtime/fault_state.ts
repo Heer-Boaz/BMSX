@@ -34,8 +34,8 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 } from '../../machine/ts/spec/bmsx/io';
-import { readLatchedEntry } from '../../machine/ts/machine/cpu/frames/closure';
-import { valuePayload } from '../../machine/ts/spec/blua32/value';
+import { protoSizeBc } from '../../machine/ts/machine/cpu/frames/closure';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 
 type RuntimeErrorLocation = {
 	resource: ResourceIdentity | undefined;
@@ -145,7 +145,6 @@ function captureRuntimeCpuFaultFrames(
 	const snapshot = new GuestValueSnapshot(cpu.stringPool, cpu.gc);
 	snapshot.begin();
 	const slot = new ValueSlots(1);
-	const binding = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, constantBase: 0, constantCount: 0, poolCell: 0 };
 	// Spend the bounded table/string preview budget at the fault site first.
 	for (let frameIndex = frameDepth - 1; frameIndex >= 0; frameIndex--) {
 		const executionDomainId = cpu.readFrameExecutionDomain(frameIndex);
@@ -155,13 +154,10 @@ function captureRuntimeCpuFaultFrames(
 		}
 		const functionAddress = cpu.readFrameFunctionAddress(frameIndex);
 		const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
-		// A load() function retains its original binding even if the BIOS
-		// has since reused the record. ROM entries belong to the linked image.
-		if (functionIndex < 0) {
-			const fn = cpu.readThreadFrameFunction(cpu.activeThread.address, frameIndex);
-			readLatchedEntry(memory, valuePayload(fn), binding);
-		}
-		const { codeAddress, codeByteCount } = functionIndex < 0 ? binding : image.layout.functions[functionIndex];
+		// A load() function is a heap prototype, read in place. ROM entries belong to the linked image.
+		const codeAddress = functionAddress;
+		const codeByteCount = functionIndex < 0 ? protoSizeBc(memory.guestWords, functionAddress) * INSTRUCTION_BYTES
+			: image.layout.functions[functionIndex].codeByteCount;
 		const registerCount = cpu.getFrameRegisterCount(frameIndex);
 		const registers = new Array<ValueSnapshot>(registerCount);
 		for (let registerIndex = 0; registerIndex < registerCount; registerIndex += 1) {
