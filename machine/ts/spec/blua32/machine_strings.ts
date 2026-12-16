@@ -1,6 +1,6 @@
 import { SYSTEM_BLUA32_IMAGE_ADDRESS } from '../bmsx/memory_map';
 import {
-	BLUA32_FUNCTION_ALIGNMENT, BLUA32_IMAGE_HEADER_SIZE, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
+	BLUA32_IMAGE_HEADER_SIZE, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
 } from './image_format';
 import { OpCode } from './opcode';
 import { ValueTag } from './value';
@@ -68,9 +68,6 @@ for (let index = 0, address = MACHINE_STRINGS_ADDRESS; index <= MachineString.Co
 }
 export function machineString(name: MachineString): number { return machineStringAddresses[name]; }
 export const MACHINE_STRINGS_END_ADDRESS = machineStringAddresses[MachineString.Count];
-// The system function table follows the machine strings, so the BIOS export
-// addresses the cart links against stay at one place.
-export const SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS = alignAddress(MACHINE_STRINGS_END_ADDRESS, BLUA32_FUNCTION_ALIGNMENT);
 
 export const INDEX_KEY = machineString(MachineString.IndexKey);
 export const NEW_INDEX_KEY = machineString(MachineString.NewIndexKey);

@@ -103,7 +103,6 @@ export const eliminateDeadStores = (
 			firstOpenState.index = index;
 			visitInstructionOpenUpvalueRegisters(
 				instructions[index],
-				maxRegister,
 				resolveClosureUpvalues,
 				firstOpenState,
 				recordFirstOpen,

@@ -148,17 +148,17 @@ export type ProgramModuleProto = {
 };
 
 /**
- * One entry of a function's own constant table (LuaJIT `KBASE`). K operands
- * index it; the linker lays it out as the function's range of the image pool.
- * Function constants resolve to function record addresses (LuaJIT `FNEW` D).
+ * One entry of a prototype's constants (lj_obj.h GCproto `k`). A `value` String, a
+ * `proto`, a `module_init` and a `template` are collectable constants (kgc); a
+ * `value` number and every reference value are Values (kn).
  */
 export type ProgramFunctionConstant =
 	| { kind: 'value'; constIndex: number }
 	| { kind: 'proto'; protoIndex: number }
-	// TDUP's template (LuaJIT KGC table): resolves to the template's ordinal.
+	// TDUP's template (LuaJIT KGC table): resolves to the template's record address.
 	| { kind: 'template'; templateIndex: number }
 	| { kind: 'module_init'; symbol: string }
-	// LOADK of a function value or a ROM table.
+	// KNUM of a function value or a ROM table.
 	| ProgramReferenceValue;
 
 export type Proto = {
@@ -168,6 +168,7 @@ export type Proto = {
 	isVararg: boolean;
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
-	constants: ProgramFunctionConstant[];
+	kgc: ProgramFunctionConstant[];
+	kn: ProgramFunctionConstant[];
 	programEntry: boolean;
 };

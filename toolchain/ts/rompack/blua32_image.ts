@@ -2,26 +2,14 @@ import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/commo
 import type { ProgramConstant, ProgramLinkedReference } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
-import { ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { VALUE_TAG_OFFSET, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import { HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD } from '../../../machine/ts/spec/blua32/table_format';
 import {
-	BLUA32_CONSTANT_ALIGNMENT,
-	BLUA32_CONSTANT_PAYLOAD_OFFSET,
-	BLUA32_CONSTANT_RECORD_SIZE,
-	BLUA32_CONSTANT_TAG_OFFSET,
-	BLUA32_FUNCTION_ALIGNMENT,
-	BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE,
-	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
-	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
-	BLUA32_FUNCTION_FLAGS_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_PROGRAM_ENTRY,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_VARARG,
+	BLUA32_KGC_SIZE, BLUA32_KN_SIZE,
+	BLUA32_PROTO_ALIGNMENT, BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET,
+	BLUA32_PROTO_NUMPARAMS_OFFSET, BLUA32_PROTO_PROGRAM_ENTRY, BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEBC_OFFSET,
+	BLUA32_PROTO_SIZEKGC_OFFSET, BLUA32_PROTO_SIZEKN_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET,
+	BLUA32_PROTO_UV_OFFSET, BLUA32_PROTO_VARARG, BLUA32_UV_IMMUTABLE, BLUA32_UV_INDEX_MASK, BLUA32_UV_LOCAL, BLUA32_UV_SIZE,
 	BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
@@ -31,14 +19,10 @@ import {
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
-	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
-	BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_DATA_ADDRESS_OFFSET,
 	BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET,
 	BLUA32_IMAGE_FLAGS_OFFSET,
-	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET,
-	BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
@@ -68,11 +52,7 @@ import {
 	BLUA32_TABLE_TEMPLATE_NODE_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
 	blua32TableTemplateBytes,
-	BLUA32_UPVALUE_INDEX_MASK,
-	BLUA32_UPVALUE_IN_STACK_MASK,
-	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	type UpvalueDesc,
-	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
 	BMSX_ROM_BOOT_HEADER_SIZE,
@@ -164,10 +144,6 @@ export function blua32ImageBase(system: Blua32ImageLayout): Blua32ImageBase {
 export type Blua32ImageHeader = {
 	imageByteCount: number;
 	flags: number;
-	functionTableAddress: number;
-	functionCount: number;
-	constantTableAddress: number;
-	constantCount: number;
 	globalNameTableAddress: number;
 	globalNameCount: number;
 	systemGlobalNameTableAddress: number;
@@ -188,19 +164,20 @@ export type Blua32ImageHeader = {
 	moduleTableAddress: number;
 };
 
+/** A prototype of the image's TEXT. */
 export type Blua32FunctionRecord = {
+	/** The address of bc[0]: what a function value holds. */
 	address: number;
-	codeAddress: number;
+	/** Bytes of bytecode, the header word included. */
 	codeByteCount: number;
 	numParams: number;
 	maxStack: number;
 	flags: number;
-	upvalueTableAddress: number;
-	/** This function's K operands index constants[constantBase + k]. */
-	constantBase: number;
-	constantCount: number;
 	isVararg: boolean;
 	programEntry: boolean;
+	/** Collectable constants as their words: a String id, a prototype or a static table record address. */
+	kgc: number[];
+	kn: Blua32EncodedConstant[];
 	upvalues: UpvalueDesc[];
 };
 
@@ -221,8 +198,8 @@ export type Blua32ImageLayout = {
 	address: number;
 	bytes: Uint8Array;
 	header: Blua32ImageHeader;
+	/** In address order. */
 	functions: Blua32FunctionRecord[];
-	constants: Blua32EncodedConstant[];
 	tableTemplates: Blua32TableTemplate[];
 	/** The image's own String records by id. */
 	strings: Map<number, string>;
@@ -236,19 +213,18 @@ export type Blua32ImageLayout = {
 	textBytes: Uint8Array;
 };
 
-// Runtime-compiled function records are ordinary mapped-memory records rather
-// than members of the linked ROM table. Return -1 when the physical address
-// therefore has no linked function index.
+// The index of the image's function at this address, or -1: a function
+// compiled at run time lives in the heap.
 export function blua32FunctionIndexAtAddress(image: Blua32ImageLayout, functionAddress: number): number {
-	const tableOffset = functionAddress - image.header.functionTableAddress;
-	if (tableOffset < 0
-		|| tableOffset >= image.header.functionCount * BLUA32_LFUNC_SIZE
-		|| tableOffset % BLUA32_LFUNC_SIZE !== 0) {
-		return -1;
+	const functions = image.functions;
+	let low = 0, high = functions.length - 1;
+	while (low <= high) {
+		const mid = (low + high) >>> 1, address = functions[mid].address;
+		if (address === functionAddress) return mid;
+		if (address < functionAddress) low = mid + 1; else high = mid - 1;
 	}
-	return tableOffset / BLUA32_LFUNC_SIZE;
+	return -1;
 }
-
 
 export function alignBlua32ImageOffset(offset: number, baseAddress: number, alignment: number): number {
 	return ((baseAddress + offset + alignment - 1) & ~(alignment - 1)) - baseAddress;
@@ -271,10 +247,6 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 	const header: Blua32ImageHeader = {
 		imageByteCount: readLE32(bytes, BLUA32_IMAGE_BYTE_COUNT_OFFSET),
 		flags: readLE32(bytes, BLUA32_IMAGE_FLAGS_OFFSET),
-		functionTableAddress: readLE32(bytes, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET),
-		functionCount: readLE32(bytes, BLUA32_IMAGE_FUNCTION_COUNT_OFFSET),
-		constantTableAddress: readLE32(bytes, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET),
-		constantCount: readLE32(bytes, BLUA32_IMAGE_CONSTANT_COUNT_OFFSET),
 		globalNameTableAddress: readLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET),
 		globalNameCount: readLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET),
 		systemGlobalNameTableAddress: readLE32(bytes, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET),
@@ -297,23 +269,12 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 	if (header.imageByteCount !== bytes.byteLength) {
 		throw new Error('BLua32 image byte count does not match its ROM record.');
 	}
-	if ((header.functionTableAddress & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0) {
-		throw new Error('BLua32 function table is not aligned.');
+	if ((header.textAddress & (BLUA32_PROTO_ALIGNMENT - 1)) !== 0 || (header.textByteCount & (BLUA32_PROTO_ALIGNMENT - 1)) !== 0) {
+		throw new Error('BLua32 text is not aligned.');
 	}
-	if ((header.textAddress & 3) !== 0 || (header.textByteCount & 3) !== 0) {
-		throw new Error('BLua32 text is not word aligned.');
+	if ((header.tableTemplateAddress & (BLUA32_TABLE_TEMPLATE_ALIGNMENT - 1)) !== 0) {
+		throw new Error('BLua32 template table is not aligned.');
 	}
-	const functionTableOffset = imageOffset(
-		header.functionTableAddress,
-		header.functionCount * BLUA32_FUNCTION_RECORD_SIZE,
-		imageAddress,
-		header.imageByteCount,
-	);
-	if ((header.constantTableAddress & (BLUA32_CONSTANT_ALIGNMENT - 1)) !== 0
-		|| (header.tableTemplateAddress & (BLUA32_TABLE_TEMPLATE_ALIGNMENT - 1)) !== 0) {
-		throw new Error('BLua32 constant or template table is not aligned.');
-	}
-	imageOffset(header.constantTableAddress, header.constantCount * BLUA32_CONSTANT_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.globalNameTableAddress, header.globalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
 	imageOffset(header.systemGlobalNameTableAddress, header.systemGlobalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
 	if ((header.stringBucketAddress & 3) !== 0 || header.stringBucketCount === 0
@@ -326,56 +287,6 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 	const textOffset = imageOffset(header.textAddress, header.textByteCount, imageAddress, header.imageByteCount);
 
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-	const functions = new Array<Blua32FunctionRecord>(header.functionCount);
-	for (let index = 0; index < functions.length; index += 1) {
-		const offset = functionTableOffset + header.functionCount * BLUA32_LFUNC_SIZE + index * BLUA32_PROTOTYPE_SIZE;
-		const address = header.functionTableAddress + index * BLUA32_LFUNC_SIZE;
-		const codeAddress = view.getUint32(functionTableOffset + index * BLUA32_LFUNC_SIZE, true);
-		const codeByteCount = view.getUint32(offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, true);
-		const flags = view.getUint32(offset + BLUA32_FUNCTION_FLAGS_OFFSET, true);
-		const upvalueTableAddress = view.getUint32(offset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, true);
-		const upvalueCount = view.getUint32(offset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, true);
-		if ((codeAddress & 3) !== 0 || (codeByteCount & 3) !== 0
-			|| codeAddress < header.textAddress
-			|| codeAddress + codeByteCount > header.textAddress + header.textByteCount) {
-			throw new Error('BLua32 function text range is invalid.');
-		}
-		const constantBase = view.getUint32(offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, true);
-		const constantCount = view.getUint32(offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, true);
-		if (constantBase > header.constantCount || constantCount > header.constantCount - constantBase) {
-			throw new Error('BLua32 function constant range is invalid.');
-		}
-		const upvalueTableOffset = imageOffset(
-			upvalueTableAddress,
-			upvalueCount * BLUA32_UPVALUE_RECORD_SIZE,
-			imageAddress,
-			header.imageByteCount,
-		);
-		const upvalues = new Array<UpvalueDesc>(upvalueCount);
-		for (let upvalueIndex = 0; upvalueIndex < upvalueCount; upvalueIndex += 1) {
-			const word = view.getUint32(upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE, true);
-			upvalues[upvalueIndex] = {
-				inStack: (word & BLUA32_UPVALUE_IN_STACK_MASK) !== 0,
-				immutable: (word & BLUA32_UPVALUE_IMMUTABLE_MASK) !== 0,
-				index: word & BLUA32_UPVALUE_INDEX_MASK,
-			};
-		}
-		functions[index] = {
-			address,
-			codeAddress,
-			codeByteCount,
-			numParams: view.getUint8(offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
-			maxStack: view.getUint8(offset + BLUA32_FUNCTION_MAX_STACK_OFFSET),
-			flags,
-			upvalueTableAddress,
-			constantBase,
-			constantCount,
-			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
-			programEntry: (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) !== 0,
-			upvalues,
-		};
-	}
-
 	const strings = new Map<number, string>();
 	const bucketOffset = header.stringBucketAddress - imageAddress;
 	for (let bucket = 0; bucket < header.stringBucketCount; bucket += 1) {
@@ -396,8 +307,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 	const decodeString = (id: number): string => strings.get(id) ?? base.stringAt(id);
 
 	const decodeConstant = (offset: number): Blua32EncodedConstant => {
-		const payload = view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true);
-		switch (view.getUint32(offset + BLUA32_CONSTANT_TAG_OFFSET, true)) {
+		const payload = view.getUint32(offset, true);
+		switch (view.getUint32(offset + VALUE_TAG_OFFSET, true)) {
 			case ValueTag.Nil: return null;
 			case ValueTag.False: return false;
 			case ValueTag.True: return true;
@@ -411,10 +322,41 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		throw new Error('BLua32 constant tag is invalid.');
 	};
 
-	const constantTableOffset = header.constantTableAddress - imageAddress;
-	const constants = new Array<Blua32EncodedConstant>(header.constantCount);
-	for (let index = 0; index < constants.length; index += 1) {
-		constants[index] = decodeConstant(constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE);
+	const functions: Blua32FunctionRecord[] = [];
+	for (let offset = textOffset; offset < textOffset + header.textByteCount;) {
+		const sizebc = view.getUint32(offset + BLUA32_PROTO_SIZEBC_OFFSET, true);
+		const sizekgc = view.getUint32(offset + BLUA32_PROTO_SIZEKGC_OFFSET, true);
+		const sizekn = view.getUint32(offset + BLUA32_PROTO_SIZEKN_OFFSET, true);
+		const sizeuv = view.getUint8(offset + BLUA32_PROTO_SIZEUV_OFFSET);
+		const flags = view.getUint8(offset + BLUA32_PROTO_FLAGS_OFFSET);
+		const k = view.getUint32(offset + BLUA32_PROTO_K_OFFSET, true) - imageAddress;
+		const uv = view.getUint32(offset + BLUA32_PROTO_UV_OFFSET, true) - imageAddress;
+		const kgc = new Array<number>(sizekgc);
+		for (let index = 0; index < sizekgc; index += 1) kgc[index] = view.getUint32(k - BLUA32_KGC_SIZE * (index + 1), true);
+		const kn = new Array<Blua32EncodedConstant>(sizekn);
+		for (let index = 0; index < sizekn; index += 1) kn[index] = decodeConstant(k + BLUA32_KN_SIZE * index);
+		const upvalues = new Array<UpvalueDesc>(sizeuv);
+		for (let index = 0; index < sizeuv; index += 1) {
+			const word = view.getUint16(uv + BLUA32_UV_SIZE * index, true);
+			upvalues[index] = {
+				inStack: (word & BLUA32_UV_LOCAL) !== 0,
+				immutable: (word & BLUA32_UV_IMMUTABLE) !== 0,
+				index: word & BLUA32_UV_INDEX_MASK,
+			};
+		}
+		functions.push({
+			address: imageAddress + offset + BLUA32_PROTO_SIZE,
+			codeByteCount: 4 * sizebc,
+			numParams: view.getUint8(offset + BLUA32_PROTO_NUMPARAMS_OFFSET),
+			maxStack: view.getUint8(offset + BLUA32_PROTO_FRAMESIZE_OFFSET),
+			flags,
+			isVararg: (flags & BLUA32_PROTO_VARARG) !== 0,
+			programEntry: (flags & BLUA32_PROTO_PROGRAM_ENTRY) !== 0,
+			kgc,
+			kn,
+			upvalues,
+		});
+		offset += view.getUint32(offset + BLUA32_PROTO_SIZEPT_OFFSET, true);
 	}
 
 	const tableTemplates = new Array<Blua32TableTemplate>(header.tableTemplateCount);
@@ -464,7 +406,6 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		bytes,
 		header,
 		functions,
-		constants,
 		tableTemplates,
 		strings,
 		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount, base.globalNames),

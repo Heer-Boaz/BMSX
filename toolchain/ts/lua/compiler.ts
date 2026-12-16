@@ -76,7 +76,7 @@ import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { computeBlockLiveness } from './compiler/optimizer/liveness';
 import { allocateFrameSlots } from './compiler/optimizer/frame_slots';
 import { staticLuaTableFieldName } from './syntax/table_fields';
-import type { CallValueEntry, FunctionValueFlowEntry } from './semantic/value_graph';
+import type { FunctionValueFlowEntry } from './semantic/value_graph';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -953,7 +953,8 @@ class ProgramBuilder {
 				isVararg: proto.isVararg,
 				maxStack: proto.maxStack,
 				upvalueDescs: proto.upvalueDescs,
-				constants: proto.constants,
+				kgc: proto.kgc,
+				kn: proto.kn,
 				programEntry: proto.programEntry,
 			};
 			fullCode.set(chunk, targetOffsetBytes);
@@ -1082,7 +1083,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private finalizedRanges: Array<SourceRange | null> | null = null;
 	private finalizedInlineCallSites: Array<ReadonlyArray<InlineCallSite>> | null = null;
 	private finalizedGlobalSlotRelocs: ProgramGlobalSlotReloc[] | null = null;
-	private finalizedConstants: ProgramFunctionConstant[] | null = null;
+	private finalizedConstants: { kgc: ProgramFunctionConstant[]; kn: ProgramFunctionConstant[] } | null = null;
+	private isVararg = false;
+	private numParams = 0;
 	private finalizedStatementPoints: ProgramStatementPoint[] | null = null;
 	private finalizedLocalSlots: LocatedLocalSlotDebug[] | null = null;
 	private readonly localBindings = new Map<string, LocalBinding>();
@@ -1152,17 +1155,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		};
 	}
 
-	private bindFunctionBody(root: LuaChunk | LuaBlock, calls: readonly CallValueEntry[]): void {
-		// Only a call in this body can expose its physical frame to an
-		// indirect closure descriptor. Child calls belong to child frames.
-		for (const { expression } of calls) {
-			const callee = expression.callee;
-			if (expression.method === null && callee.kind === LuaSyntaxKind.MemberExpression
-				&& callee.member.name === 'closure' && this.isBlua32Intrinsic(callee.base)) {
-				this.reuseScopedRegisters = false;
-				break;
-			}
-		}
+	private bindFunctionBody(root: LuaChunk | LuaBlock): void {
 		this.jumpBindings = getLuaJumpBindings(root.body);
 	}
 
@@ -1173,7 +1166,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileChunk(chunk: LuaChunk): void {
-		this.bindFunctionBody(chunk, this.frontend.snapshot.getFileData(this.environment.moduleId)!.callValues);
+		this.bindFunctionBody(chunk);
 		this.pushScope(chunk.locations.range(chunk.span));
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			this.compileStatement(cursor.statement);
@@ -1333,7 +1326,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.parent!.publishDeclarations();
 		const range = this.environment.semantics.locations.range(expression.span);
 		const source = this.environment.bindingUses.functions.get(expression)!;
-		this.bindFunctionBody(expression.body, source.calls);
+		this.isVararg = expression.hasVararg;
+		this.numParams = source.parameters.length;
+		this.bindFunctionBody(expression.body);
 		this.emitBoundBody(source, range);
 		this.patchGotos();
 		const body = expression.body.body;
@@ -1536,7 +1531,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return this.finalizedGlobalSlotRelocs!;
 	}
 
-	public getConstants(): ProgramFunctionConstant[] {
+	public getConstants(): { kgc: ProgramFunctionConstant[]; kn: ProgramFunctionConstant[] } {
 		this.finalizeCode();
 		return this.finalizedConstants!;
 	}
@@ -1569,11 +1564,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (const instruction of this.code) {
 			if (instruction.op === OpCode.TBC) closesLocals = true;
 			if (instruction.op !== OpCode.CLOSURE) continue;
-			if (instruction.closureAddressRegister) {
-				closesLocals = true;
-				reservation = Math.max(reservation, this.maxStack);
-				continue;
-			}
 			for (const capture of this.program.protos[instruction.b].upvalueDescs) {
 				if (capture.inStack) {
 					closesLocals = true;
@@ -1605,7 +1595,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const instructions = allocation === undefined ? this.code : allocation.instructions;
 		const ranges = this.ranges;
-		const encoded = encodeFunctionBytecode(instructions, this.maxStack);
+		const encoded = encodeFunctionBytecode(instructions, this.maxStack, this.program.constPool, this.isVararg, this.numParams);
 		this.maxStack = encoded.maxStack;
 		const code = encoded.code;
 		const instrStartIndex = encoded.instructionStart;
@@ -1622,7 +1612,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.finalizedRanges = finalRanges;
 		this.finalizedInlineCallSites = finalInlineCallSites;
 		this.finalizedGlobalSlotRelocs = encoded.globalSlotRelocs;
-		this.finalizedConstants = encoded.constants;
+		this.finalizedConstants = { kgc: encoded.kgc, kn: encoded.kn };
 		this.finalizedStatementPoints = buildProgramStatementPoints(
 			instructions,
 			instrStartIndex,
@@ -2391,22 +2381,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			rkMask: 0,
 			target: null,
 			symbolicReloc,
-			statementRange: this.currentStatementRange,
-			inlineCallSites: this.inline?.sites,
-		});
-		this.ranges.push(this.currentRange);
-	}
-
-	private emitClosureAddressRegister(target: number, addressRegister: number): void {
-		this.code.push({
-			op: OpCode.CLOSURE,
-			a: target,
-			b: addressRegister,
-			c: 0,
-			format: 'ABx',
-			rkMask: 0,
-			target: null,
-			closureAddressRegister: true,
 			statementRange: this.currentStatementRange,
 			inlineCallSites: this.inline?.sites,
 		});
@@ -5401,14 +5375,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
 			return true;
 		}
-		if (callee.member.name !== 'closure') {
-			throw new Error(`Unknown blua32 operation '${callee.member.name}'.`);
-		}
-		if (expression.arguments.length !== 1) {
-			throw new Error('blua32.closure expects one function-record address.');
-		}
-		const addressRegister = this.compileExpression(expression.arguments[0], OperandUse.Immediate);
-		this.emitClosureAddressRegister(target, addressRegister);
+		throw new Error(`Unknown blua32 operation '${callee.member.name}'.`);
 		if (resultCount > 1) {
 			this.emitLoadNil(target + 1, resultCount - 1);
 		}
@@ -5693,7 +5660,7 @@ function compileFunctionExpression(
 		numParams: source.body.parameters.length,
 			isVararg: expression.hasVararg,
 			maxStack: builder.getMaxStack(),
-			constants: builder.getConstants(),
+			...builder.getConstants(),
 			upvalueDescs: builder.getUpvalueDescs(),
 			programEntry: false,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), protoId, functionDisplayName, source, semantics.locations.range(expression.span));
@@ -5720,7 +5687,7 @@ function compileSectionInitProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
+		...builder.getConstants(),
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5753,7 +5720,7 @@ function compileStartupProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
+		...builder.getConstants(),
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5780,7 +5747,7 @@ function compileInterruptProto(
 		numParams: 0,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
+		...builder.getConstants(),
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5807,7 +5774,7 @@ function compileExceptionProto(
 		numParams: 1,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
+		...builder.getConstants(),
 		upvalueDescs: [],
 		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName);
@@ -5986,7 +5953,7 @@ export function compileLuaChunkToProgram(
 			numParams: 0,
 			isVararg: false,
 			maxStack: entryBuilder.getMaxStack(),
-			constants: entryBuilder.getConstants(),
+			...entryBuilder.getConstants(),
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
 			programEntry: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry');
@@ -6023,7 +5990,7 @@ export function compileLuaChunkToProgram(
 				numParams: 0,
 				isVararg: false,
 				maxStack: builder.getMaxStack(),
-				constants: builder.getConstants(),
+				...builder.getConstants(),
 				upvalueDescs: builder.getUpvalueDescs(),
 				programEntry: false,
 			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module');

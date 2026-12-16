@@ -1,6 +1,5 @@
 import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
 import { instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
@@ -10,7 +9,7 @@ import {
 } from '../../../machine/ts/spec/blua32/image_format';
 import { staticTableGet } from '../../../machine/ts/spec/blua32/static_table';
 import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../machine/ts/spec/blua32/value';
-import { integerConstant, type NumberConstant } from '../lua/number';
+import { integerConstant } from '../lua/number';
 import {
 	ProgramStaticTable,
 	type ProgramSystemView,
@@ -105,7 +104,8 @@ class SystemImageView implements ProgramSystemView {
 		for (let i = 0; i < fn.numParams; ++i) parameters.set(i, i);
 		const ctor: RecordConstructor = { array: [], fields: [], parameters: [] };
 		let result: number | undefined;
-		for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount; pc += INSTRUCTION_BYTES) {
+		// bc[0] is the function header.
+		for (let pc = fn.address + INSTRUCTION_BYTES; pc < fn.address + fn.codeByteCount; pc += INSTRUCTION_BYTES) {
 			const word = this.words[(pc - image.address) >>> 2];
 			const a = instructionA(word);
 			switch (instructionOp(word)) {
@@ -115,14 +115,14 @@ class SystemImageView implements ProgramSystemView {
 					parameters.set(a, parameter);
 					break;
 				}
-				case Bc.NEWT:
+				case Bc.TNEW:
 				case Bc.TDUP: {
 					if (result !== undefined) return undefined;
 					result = a;
 					parameters.delete(a);
-					if (instructionOp(word) === Bc.NEWT) break;
-					const ordinal = image.constants[fn.constantBase + instructionD(word)] as NumberConstant;
-					const template = image.tableTemplates[ordinal.word];
+					if (instructionOp(word) === Bc.TNEW) break;
+					const record = fn.kgc[instructionD(word)];
+					const template = image.tableTemplates.find(candidate => candidate.address === record)!;
 					for (const value of template.array) ctor.array.push(this.constant(value));
 					for (let i = 0; i < template.entries.length; i += 2) {
 						const key = this.constant(template.entries[i]) as StaticKey;
@@ -131,15 +131,16 @@ class SystemImageView implements ProgramSystemView {
 					}
 					break;
 				}
-				case Bc.SETFIELD: {
-					const index = parameters.get(instructionC(word));
-					if (a !== result || index === undefined) return undefined;
-					const key = this.constant(image.constants[fn.constantBase + instructionB(word)]) as StaticKey;
+				// TSETS A,B,C: B[K(C)] = A.
+				case Bc.TSETS: {
+					const index = parameters.get(a);
+					if (instructionB(word) !== result || index === undefined) return undefined;
+					const key: StaticKey = { kind: 'string', value: this.base.stringAt(fn.kgc[instructionC(word)]) };
 					ctor.parameters.push({ key, index });
 					break;
 				}
-				case Bc.RET:
-					return a === result && instructionD(word) === encodeFixedValueCount(1) ? ctor : undefined;
+				case Bc.RET1:
+					return a === result ? ctor : undefined;
 				default: return undefined;
 			}
 		}

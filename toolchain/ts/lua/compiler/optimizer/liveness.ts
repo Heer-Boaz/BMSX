@@ -26,16 +26,11 @@ function visitRegisterRange<T>(state: T, visitor: RegisterVisitor<T>, base: numb
 
 export function visitInstructionOpenUpvalueRegisters<T>(
 	instruction: Instruction,
-	maxRegister: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
 	state: T,
 	visitor: RegisterVisitor<T>,
 ): void {
 	if (instruction.op !== OpCode.CLOSURE) {
-		return;
-	}
-	if (instruction.closureAddressRegister) {
-		visitRegisterRange(state, visitor, 0, maxRegister + 1);
 		return;
 	}
 	const upvalues = resolveClosureUpvalues(instruction.b);
@@ -154,7 +149,6 @@ export function visitInstructionUses<T>(
 		case OpCode.CLOSURE:
 			visitInstructionOpenUpvalueRegisters(
 				instruction,
-				maxRegister,
 				resolveClosureUpvalues,
 				state,
 				visitor,
@@ -416,7 +410,6 @@ export function computeBlockOpenUpvaluesIn(
 		for (let index = block.start; index < block.end; index += 1) {
 			visitInstructionOpenUpvalueRegisters(
 				instructions[index],
-				maxRegister,
 				resolveClosureUpvalues,
 				opens,
 				markRegisterBit,

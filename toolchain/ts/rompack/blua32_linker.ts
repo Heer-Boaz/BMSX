@@ -10,23 +10,12 @@ import {
 	writeInstructionWord,
 } from '../../../machine/ts/spec/blua32/instruction_format';
 import {
-	BLUA32_CONSTANT_ALIGNMENT,
-	BLUA32_CONSTANT_PAYLOAD_OFFSET,
-	BLUA32_CONSTANT_RECORD_SIZE,
-	BLUA32_CONSTANT_TAG_OFFSET,
-	BLUA32_FUNCTION_ALIGNMENT,
-	BLUA32_LFUNC_SIZE, BLUA32_PROTOTYPE_SIZE,
-	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
-	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
-	BLUA32_FUNCTION_FLAGS_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_PROGRAM_ENTRY,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_VARARG,
+	BLUA32_KGC_SIZE, BLUA32_KN_SIZE,
+	BLUA32_PROTO_ALIGNMENT, BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET,
+	BLUA32_PROTO_NUMPARAMS_OFFSET, BLUA32_PROTO_PROGRAM_ENTRY, BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEBC_OFFSET,
+	BLUA32_PROTO_SIZEKGC_OFFSET, BLUA32_PROTO_SIZEKN_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET,
+	BLUA32_PROTO_UV_OFFSET, BLUA32_PROTO_VARARG, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_UV_IMMUTABLE, BLUA32_UV_LOCAL, BLUA32_UV_SIZE,
+	blua32ProtoLayout,
 	BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
@@ -34,18 +23,13 @@ import {
 	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
 	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
-	BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET,
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
-	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
-	BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_DATA_ADDRESS_OFFSET,
 	BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET,
 	BLUA32_IMAGE_FLAGS_OFFSET,
-	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET,
-	BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
@@ -68,9 +52,6 @@ import {
 	BLUA32_TABLE_TEMPLATE_NODE_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
 	blua32TableTemplateBytes,
-	BLUA32_UPVALUE_IN_STACK_MASK,
-	BLUA32_UPVALUE_IMMUTABLE_MASK,
-	BLUA32_UPVALUE_RECORD_SIZE,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
 	alignBlua32ImageOffset,
@@ -80,7 +61,7 @@ import {
 	type Blua32ImageLayout,
 } from './blua32_image';
 import { TableTemplateBuilder } from './blua32_table_template';
-import { ValueTag, canonicalTableKey, valueFromTag, type Value } from '../../../machine/ts/spec/blua32/value';
+import { VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, valueFromTag, type Value } from '../../../machine/ts/spec/blua32/value';
 import { staticTableNode } from '../../../machine/ts/spec/blua32/static_table';
 import { tableHashCapacity } from '../../../machine/ts/spec/blua32/table_format';
 import {
@@ -114,7 +95,7 @@ import { writeLE32 } from '../../../machine/ts/common/endian';
 import { fmix32, hashText } from '../../../machine/ts/common/hash';
 import { Blua32RomStringLayout } from './blua32_rom_strings';
 import { blua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
-import { SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
+import { MACHINE_STRINGS_END_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 
 type LinkedValueReloc = { kind: 'value' | 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
@@ -334,12 +315,10 @@ type FunctionConstantAddresses = {
 	functionAddressByProtoIndex: ReadonlyArray<number>;
 	functionAddressByProtoId: ReadonlyMap<string, number>;
 	localModuleAddressByPath: ReadonlyMap<string, number>;
-	templateOrdinalByIndex: ReadonlyMap<number, number>;
 	templateAddressByIndex: ReadonlyMap<number, number>;
 };
 
-// A function constant is its function record address (LuaJIT FNEW's D names
-// the child prototype the same way).
+// A kn constant as a linked Value.
 function resolveFunctionConstant(
 	constant: ProgramFunctionConstant,
 	constants: ReadonlyArray<ObjectConstant>,
@@ -348,17 +327,8 @@ function resolveFunctionConstant(
 	switch (constant.kind) {
 		case 'value':
 			return constants[constant.constIndex];
-		case 'proto':
-			return integerConstant(addresses.functionAddressByProtoIndex[constant.protoIndex]);
-		case 'module_init': {
-			const address = addresses.localModuleAddressByPath.get(constant.symbol);
-			if (address === undefined) {
-				throw new Error(`BLua32 module initializer '${constant.symbol}' is not part of this executable image.`);
-			}
-			return integerConstant(address);
-		}
-		case 'template':
-			return integerConstant(addresses.templateOrdinalByIndex.get(constant.templateIndex)!);
+		case 'proto': case 'module_init': case 'template':
+			throw new Error('A collectable constant is not a Value.');
 		case 'rom_function':
 			return { kind: 'rom_function', address: addresses.functionAddressByProtoId.get(constant.protoId)! };
 		case 'builtin':
@@ -411,32 +381,15 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const bss = object.sections.bss;
 	const globalNameLayout = layoutGlobalNames(input.globalNames, input.base.globalNames);
 	const systemGlobalNameLayout = layoutGlobalNames(input.systemGlobalNames, input.base.systemGlobalNames);
-	// Function records in prototype order: slot n holds prototype n.
+	// Prototypes in order: function n is prototype n.
 	const functionCount = text.protos.length;
 
-	// Image constant pool: constants LOADKR reaches through rodata words, then
-	// each function's own table (lj_bcwrite writes one table per prototype;
-	// equal constants of two functions stay two entries).
-	const poolEntries: ProgramFunctionConstant[] = [];
-	const rodataConstantIndex = new Map<number, number>();
-	for (const reloc of object.link.storageRelocs) {
-		if (reloc.kind === 'string' && !rodataConstantIndex.has(reloc.constIndex)) {
-			rodataConstantIndex.set(reloc.constIndex, poolEntries.length);
-			poolEntries.push({ kind: 'value', constIndex: reloc.constIndex });
-		}
-	}
-	const constantBaseBySlot = new Uint32Array(functionCount);
-	const constantCountBySlot = new Uint32Array(functionCount);
-	for (let slot = 0; slot < functionCount; slot += 1) {
-		const functionConstants = text.protos[slot].constants;
-		constantBaseBySlot[slot] = poolEntries.length;
-		constantCountBySlot[slot] = functionConstants.length;
-		for (const constant of functionConstants) poolEntries.push(constant);
-	}
 	// Static table records: TDUP's templates (LuaJIT KGC tables) and the ROM
 	// tables the image's constants, linked names and module table reach, with
 	// the ROM tables those hold, in first-reached order.
 	const templateOrdinalByIndex = new Map<number, number>();
+	const functionConstants: ProgramFunctionConstant[] = [];
+	for (const proto of text.protos) functionConstants.push(...proto.kgc, ...proto.kn);
 	const templates: ProgramTableTemplate[] = [];
 	const templateIndices: number[] = [];
 	const reachTemplate = (templateIndex: number): void => {
@@ -449,7 +402,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			for (const value of values) if (typeof value !== 'number' && value.kind === 'rom_table') reachTemplate(value.templateIndex);
 		}
 	};
-	for (const entry of poolEntries) {
+	for (const entry of functionConstants) {
 		if (entry.kind === 'template' || entry.kind === 'rom_table') reachTemplate(entry.templateIndex);
 	}
 	const constGlobals = object.link.symbols.constGlobals;
@@ -462,30 +415,20 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const stringIndex = object.link.symbols.stringIndex;
 	if (stringIndex !== null) reachTemplate(stringIndex);
 
-	let offset = BLUA32_IMAGE_HEADER_SIZE;
-	let rodataOffset = 0;
-	let dataLoadOffset = 0;
-	if (input.domain === 'cart') {
-		rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
-		offset = rodataOffset + rodata.bytes.byteLength;
-		dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
-		offset = dataLoadOffset + data.bytes.byteLength;
-	}
-	const functionTableOffset = input.domain === 'system'
-		? SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS - input.loadAddress
-		: alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
-	offset = functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE;
-	if (input.domain === 'system') {
-		rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
-		offset = rodataOffset + rodata.bytes.byteLength;
-		dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
-		offset = dataLoadOffset + data.bytes.byteLength;
-	}
+	// The system image's machine strings follow its header.
+	let offset = input.domain === 'system' ? MACHINE_STRINGS_END_ADDRESS - input.loadAddress : BLUA32_IMAGE_HEADER_SIZE;
+	const rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
+	offset = rodataOffset + rodata.bytes.byteLength;
+	const dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
+	offset = dataLoadOffset + data.bytes.byteLength;
 	const strings = new Blua32RomStringLayout(input.loadAddress + offset, input.base, input.domain === 'system');
-	for (const entry of poolEntries) {
+	for (const entry of functionConstants) {
 		if (entry.kind !== 'value') continue;
 		const value = rodata.constPool[entry.constIndex];
 		if (typeof value === 'string') strings.add(value);
+	}
+	for (const reloc of object.link.storageRelocs) {
+		if (reloc.kind === 'string') strings.add(rodata.constPool[reloc.constIndex] as string);
 	}
 	for (const template of templates) {
 		for (const values of [template.array, template.entries]) {
@@ -521,19 +464,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		templateOffsets[ordinal] = templateByteCount;
 		templateByteCount += blua32TableTemplateBytes(templates[ordinal].array.length, tableHashCapacity(templates[ordinal].keyedFields));
 	}
-	const upvalueTableOffset = alignBlua32ImageOffset(
-		offset,
-		input.loadAddress,
-		BLUA32_UPVALUE_RECORD_SIZE,
-	);
-	let upvalueTableBytes = 0;
-	for (let slot = 0; slot < functionCount; slot += 1) {
-		const proto = text.protos[slot];
-		upvalueTableBytes += proto.upvalueDescs.length * BLUA32_UPVALUE_RECORD_SIZE;
-	}
-	offset = upvalueTableOffset + upvalueTableBytes;
-	const constantTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_CONSTANT_ALIGNMENT);
-	offset = constantTableOffset + poolEntries.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const tableTemplateOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_TABLE_TEMPLATE_ALIGNMENT);
 	offset = tableTemplateOffset + templateByteCount;
 	const globalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
@@ -543,14 +473,22 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const stringBucketOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 	const stringBucketCount = strings.bucketCount();
 	offset = stringBucketOffset + 4 * stringBucketCount;
-	const textOffset = alignBlua32ImageOffset(offset, input.loadAddress, INSTRUCTION_BYTES);
-	const imageByteCount = textOffset + text.code.byteLength;
-
-	const functionTableAddress = input.loadAddress + functionTableOffset;
+	// TEXT: each prototype with its bytecode, constants and upvalue list (lj_parse.c fs_finish).
+	const textOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_PROTO_ALIGNMENT);
+	const protoOffsets = new Array<number>(functionCount);
+	const protoLayouts = new Array<ReturnType<typeof blua32ProtoLayout>>(functionCount);
 	const functionAddresses = new Array<number>(functionCount);
+	let textByteCount = 0;
 	for (let slot = 0; slot < functionCount; slot += 1) {
-		functionAddresses[slot] = functionTableAddress + slot * BLUA32_LFUNC_SIZE;
+		const proto = text.protos[slot];
+		const layout = blua32ProtoLayout(proto.codeLen / INSTRUCTION_BYTES, proto.kgc.length, proto.kn.length, proto.upvalueDescs.length);
+		protoOffsets[slot] = textOffset + textByteCount;
+		protoLayouts[slot] = layout;
+		functionAddresses[slot] = input.loadAddress + protoOffsets[slot] + BLUA32_PROTO_SIZE;
+		textByteCount += layout.sizept;
 	}
+	const imageByteCount = textOffset + textByteCount;
+
 	const moduleFunctions = new Array<Blua32ModuleFunction>(rodata.moduleProtos.length);
 	for (let index = 0; index < moduleFunctions.length; index += 1) {
 		const entry = rodata.moduleProtos[index];
@@ -591,7 +529,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		functionAddressByProtoIndex: functionAddresses,
 		functionAddressByProtoId: localFunctionAddressById,
 		localModuleAddressByPath,
-		templateOrdinalByIndex,
 		templateAddressByIndex,
 	};
 	const linkValueByObjectIndex = new Map<number, Extract<ProgramConstValueReloc, { kind: 'link_value' }>>();
@@ -602,10 +539,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		const reloc = linkValueByObjectIndex.get(objectIndex);
 		if (reloc !== undefined) linkValueRelocs.push({ kind: 'value', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression });
 	};
-	const constants = poolEntries.map((entry, constIndex) => {
-		if (entry.kind === 'value') recordLinkValue(entry.constIndex, constantTableOffset + constIndex * BLUA32_CONSTANT_RECORD_SIZE);
-		return resolveFunctionConstant(entry, objectConstants, functionConstantAddresses);
-	});
 	// The records in their table storage layout, with final String ids and addresses.
 	const templateValue = (value: ProgramTemplateValue): Value => constantValue(typeof value === 'number'
 		? objectConstants[value]
@@ -636,10 +569,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes, BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_FLAGS_OFFSET, 0);
-	writeLE32(bytes, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET, functionTableAddress);
-	writeLE32(bytes, BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, functionCount);
-	writeLE32(bytes, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET, input.loadAddress + constantTableOffset);
-	writeLE32(bytes, BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, constants.length);
 	writeLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, input.loadAddress + globalNameTableOffset);
 	writeLE32(bytes, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, ownGlobalNames.length);
 	writeLE32(bytes, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, input.loadAddress + systemGlobalNameTableOffset);
@@ -654,43 +583,70 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_BSS_ADDRESS_OFFSET, input.bssAddress);
 	writeLE32(bytes, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, bss.byteCount);
 	writeLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, input.loadAddress + textOffset);
-	writeLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET, code.byteLength);
+	writeLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET, textByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, input.loadAddress + tableTemplateOffset);
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, templates.length);
 	writeLE32(bytes, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET, moduleTable === null ? 0 : templateAddressByIndex.get(moduleTable)!);
 	writeLE32(bytes, BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET, stringIndex === null ? 0 : templateAddressByIndex.get(stringIndex)!);
 
-	let upvalueOffset = upvalueTableOffset;
-	for (let slot = 0; slot < functionCount; slot += 1) {
-		const proto = text.protos[slot];
-		const upvalues = proto.upvalueDescs;
-		const recordOffset = functionTableOffset + functionCount * BLUA32_LFUNC_SIZE + slot * BLUA32_PROTOTYPE_SIZE;
-		writeLE32(bytes, functionTableOffset + slot * BLUA32_LFUNC_SIZE, input.loadAddress + textOffset + proto.entryPC);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, proto.codeLen);
-		bytes[recordOffset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET] = proto.numParams;
-		bytes[recordOffset + BLUA32_FUNCTION_MAX_STACK_OFFSET] = proto.maxStack;
-		writeLE32(
-			bytes,
-			recordOffset + BLUA32_FUNCTION_FLAGS_OFFSET,
-			(proto.isVararg ? BLUA32_FUNCTION_VARARG : 0)
-				| (proto.programEntry ? BLUA32_FUNCTION_PROGRAM_ENTRY : 0),
-		);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + upvalueOffset);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, constantBaseBySlot[slot]);
-		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, constantCountBySlot[slot]);
-		for (let upvalueIndex = 0; upvalueIndex < upvalues.length; upvalueIndex += 1) {
-			const upvalue = upvalues[upvalueIndex];
-			writeLE32(bytes, upvalueOffset, (upvalue.inStack ? BLUA32_UPVALUE_IN_STACK_MASK : 0)
-				| (upvalue.immutable ? BLUA32_UPVALUE_IMMUTABLE_MASK : 0) | upvalue.index);
-			upvalueOffset += BLUA32_UPVALUE_RECORD_SIZE;
+	const writeValue = (valueOffset: number, value: Value): void => {
+		writeLE32(bytes, valueOffset, value >>> 0);
+		writeLE32(bytes, valueOffset + VALUE_TAG_OFFSET, (value - (value >>> 0)) / 0x1_0000_0000);
+	};
+	// A collectable constant: a String id, a prototype or a static table record.
+	const kgcWord = (constant: ProgramFunctionConstant): number => {
+		switch (constant.kind) {
+			case 'value': return strings.addressOf(objectConstants[constant.constIndex] as string);
+			case 'proto': return functionAddresses[constant.protoIndex] - BLUA32_PROTO_SIZE;
+			case 'module_init': {
+				const address = localModuleAddressByPath.get(constant.symbol);
+				if (address === undefined) {
+					throw new Error(`BLua32 module initializer '${constant.symbol}' is not part of this executable image.`);
+				}
+				return address - BLUA32_PROTO_SIZE;
+			}
+			case 'template': return templateAddressByIndex.get(constant.templateIndex)!;
+			default: throw new Error('A Value constant is not collectable.');
 		}
-	}
-
-	for (let index = 0; index < constants.length; index += 1) {
-		const record = constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE, value = constantValue(constants[index]);
-		writeLE32(bytes, record + BLUA32_CONSTANT_PAYLOAD_OFFSET, value >>> 0);
-		writeLE32(bytes, record + BLUA32_CONSTANT_TAG_OFFSET, (value - (value >>> 0)) / 0x1_0000_0000);
+	};
+	const debugWords = imageByteCount / INSTRUCTION_BYTES - textOffset / INSTRUCTION_BYTES;
+	const debugRanges = new Array<ProgramMetadata['debugRanges'][number]>(debugWords).fill(null);
+	const debugInlineCallSites = new Array<ProgramMetadata['debugInlineCallSites'][number]>(debugWords).fill([]);
+	for (let slot = 0; slot < functionCount; slot += 1) {
+		const proto = text.protos[slot], layout = protoLayouts[slot], at = protoOffsets[slot];
+		const sizebc = proto.codeLen / INSTRUCTION_BYTES;
+		writeLE32(bytes, at, ValueTag.Proto | BLUA32_STRING_RECORD_ROM_FLAG);
+		bytes[at + BLUA32_PROTO_NUMPARAMS_OFFSET] = proto.numParams;
+		bytes[at + BLUA32_PROTO_FRAMESIZE_OFFSET] = proto.maxStack;
+		writeLE32(bytes, at + BLUA32_PROTO_SIZEBC_OFFSET, sizebc);
+		writeLE32(bytes, at + BLUA32_PROTO_K_OFFSET, input.loadAddress + at + layout.k);
+		writeLE32(bytes, at + BLUA32_PROTO_UV_OFFSET, input.loadAddress + at + layout.uv);
+		writeLE32(bytes, at + BLUA32_PROTO_SIZEKGC_OFFSET, proto.kgc.length);
+		writeLE32(bytes, at + BLUA32_PROTO_SIZEKN_OFFSET, proto.kn.length);
+		writeLE32(bytes, at + BLUA32_PROTO_SIZEPT_OFFSET, layout.sizept);
+		bytes[at + BLUA32_PROTO_SIZEUV_OFFSET] = proto.upvalueDescs.length;
+		bytes[at + BLUA32_PROTO_FLAGS_OFFSET] = (proto.isVararg ? BLUA32_PROTO_VARARG : 0)
+			| (proto.programEntry ? BLUA32_PROTO_PROGRAM_ENTRY : 0);
+		bytes.set(code.subarray(proto.entryPC, proto.entryPC + proto.codeLen), at + BLUA32_PROTO_SIZE);
+		for (let index = 0; index < proto.kgc.length; index += 1) {
+			writeLE32(bytes, at + layout.k - BLUA32_KGC_SIZE * (index + 1), kgcWord(proto.kgc[index]));
+		}
+		for (let index = 0; index < proto.kn.length; index += 1) {
+			const entry = proto.kn[index], valueOffset = at + layout.k + BLUA32_KN_SIZE * index;
+			if (entry.kind === 'value') recordLinkValue(entry.constIndex, valueOffset);
+			writeValue(valueOffset, constantValue(resolveFunctionConstant(entry, objectConstants, functionConstantAddresses)));
+		}
+		for (let index = 0; index < proto.upvalueDescs.length; index += 1) {
+			const upvalue = proto.upvalueDescs[index], uvOffset = at + layout.uv + BLUA32_UV_SIZE * index;
+			const word = (upvalue.inStack ? BLUA32_UV_LOCAL : 0) | (upvalue.immutable ? BLUA32_UV_IMMUTABLE : 0) | upvalue.index;
+			bytes[uvOffset] = word & 0xff;
+			bytes[uvOffset + 1] = word >>> 8;
+		}
+		const debugBase = (at + BLUA32_PROTO_SIZE - textOffset) / INSTRUCTION_BYTES, objectBase = proto.entryPC / INSTRUCTION_BYTES;
+		for (let word = 0; word < sizebc; word += 1) {
+			debugRanges[debugBase + word] = input.metadata.debugRanges[objectBase + word];
+			debugInlineCallSites[debugBase + word] = input.metadata.debugInlineCallSites[objectBase + word];
+		}
 	}
 	for (let ordinal = 0; ordinal < linkedTemplates.length; ordinal += 1) {
 		linkedTemplates[ordinal].write(bytes, tableTemplateOffset + templateOffsets[ordinal]);
@@ -705,8 +661,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_FLAGS_OFFSET, linked === null ? BLUA32_GLOBAL_CONST : BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED);
 			if (linked === null) continue;
 			const value = constantValue(resolveFunctionConstant(linked, objectConstants, functionConstantAddresses));
-			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET, value >>> 0);
-			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET, (value - (value >>> 0)) / 0x1_0000_0000);
+			writeValue(recordOffset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET, value);
 		}
 	};
 	writeNames(globalNameTableOffset, ownGlobalNames, constGlobals);
@@ -716,7 +671,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	bytes.set(data.bytes, dataLoadOffset);
 	for (const reloc of object.link.storageRelocs) {
 		if (reloc.kind === 'string') {
-			writeLE32(bytes, rodataOffset + reloc.byteOffset, rodataConstantIndex.get(reloc.constIndex)!);
+			// A string field holds its String id (MOVIS).
+			writeLE32(bytes, rodataOffset + reloc.byteOffset, strings.addressOf(rodata.constPool[reloc.constIndex] as string));
 		} else {
 			const valueOffset = (reloc.section === '.data' ? dataLoadOffset : rodataOffset) + reloc.byteOffset;
 			if (reloc.kind === 'word') {
@@ -730,10 +686,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			}
 		}
 	}
-	bytes.set(code, textOffset);
 
 	const debugInlineCallSiteTable = buildDebugInlineCallSiteTable(
-		input.metadata.debugInlineCallSites,
+		debugInlineCallSites,
 	);
 	const metadata: Blua32DebugMetadata = {
 		staticScopes: {
@@ -757,7 +712,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		functionDefinitions: input.metadata.functionDefinitionsByProto,
 		globalNames: globalNameLayout.names,
 		systemGlobalNames: systemGlobalNameLayout.names,
-		debugRanges: input.metadata.debugRanges,
+		debugRanges,
 		debugInlineCallSiteChains: debugInlineCallSiteTable.debugInlineCallSiteChains,
 		debugInlineCallSiteChainIds: debugInlineCallSiteTable.debugInlineCallSiteChainIds,
 		statementPointsByFunction: input.metadata.statementPointsByProto,
@@ -859,8 +814,8 @@ function writeLinkValue(bytes: Uint8Array, reloc: LinkedValueReloc, values?: Rea
 		writeLE32(bytes, reloc.valueOffset, word);
 		return;
 	}
-	writeLE32(bytes, reloc.valueOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET, value.word);
-	writeLE32(bytes, reloc.valueOffset + BLUA32_CONSTANT_TAG_OFFSET, value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float);
+	writeLE32(bytes, reloc.valueOffset, value.word);
+	writeLE32(bytes, reloc.valueOffset + VALUE_TAG_OFFSET, value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float);
 }
 
 export function applyBlua32LinkValues(

@@ -16,7 +16,6 @@ export type Instruction = {
 	format: InstructionFormat;
 	rkMask: number;
 	target: number | null;
-	closureAddressRegister?: boolean;
 	mayCallBuiltin?: boolean;
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }

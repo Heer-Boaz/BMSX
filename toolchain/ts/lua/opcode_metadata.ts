@@ -1,5 +1,4 @@
-// Names follow the enum order of opcode.ts (semantic operations) and
-// bytecode.ts (executable opcodes).
+// Names follow the enum order of opcode.ts (the compiler's operations).
 export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'MOV',
 	'LOADK',
@@ -64,24 +63,6 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'ERRNNIL',
 	'ITERL',
 	'ABS', 'FLOOR', 'CEIL', 'ROUND', 'CALLT', 'UCLO',
-];
-
-export const BC_NAMES: ReadonlyArray<string> = [
-	'MOV', 'MOVFI', 'MOVIF', 'LOADK', 'KSMI', 'KBOOL', 'LOADNIL', 'LOADKR',
-	'GETGL', 'SETGL', 'GETSGL', 'SETSGL', 'GETUP', 'SETUP', 'GETT', 'GETFIELD',
-	'GETI', 'SELF', 'SETT', 'SETTK', 'SETFIELD', 'SETFIELDK', 'SETI', 'SETIK',
-	'NEWT', 'TDUP', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
-	'POWVK', 'BANDVK', 'BORVK', 'BXORVK', 'SHLVK', 'SHRVK', 'ADDKV', 'SUBKV',
-	'MULKV', 'DIVKV', 'MODKV', 'IDIVKV', 'POWKV', 'BANDKV', 'BORKV', 'BXORKV',
-	'SHLKV', 'SHRKV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV',
-	'POWVV', 'BANDVV', 'BORVV', 'BXORVV', 'SHLVV', 'SHRVV', 'UNM', 'NOT',
-	'LEN', 'BNOT', 'CONCAT', 'CONCATN', 'EQVK', 'NEVK', 'LTVK', 'NLTVK',
-	'LEVK', 'NLEVK', 'EQKV', 'NEKV', 'LTKV', 'NLTKV', 'LEKV', 'NLEKV',
-	'EQVV', 'NEVV', 'LTVV', 'NLTVV', 'LEVV', 'NLEVV', 'JMP', 'JMPIF',
-	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'ITERL', 'CALL', 'RET', 'VARARG',
-	'TBC', 'ERRNNIL', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
-	'LDF64', 'STW', 'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS',
-	'MFC0', 'MTC0', 'RFE', 'ABS', 'FLOOR', 'CEIL', 'ROUND', 'UCLO', 'CALLT', 'HALT',
 ];
 
 export const OPCODE_CATEGORY: ReadonlyArray<string> = [

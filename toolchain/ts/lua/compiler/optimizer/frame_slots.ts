@@ -55,8 +55,7 @@ export function allocateFrameSlots(
 		const { op, a, b, c } = instruction;
 		switch (op) {
 			case OpCode.CLOSURE:
-				if (instruction.closureAddressRegister) return undefined;
-				visitInstructionOpenUpvalueRegisters(instruction, maxStack - 1, resolveClosure, pinned, pinSlot);
+				visitInstructionOpenUpvalueRegisters(instruction, resolveClosure, pinned, pinSlot);
 				break;
 			case OpCode.CALL: case OpCode.CALLT:
 				bands[a] = 1;

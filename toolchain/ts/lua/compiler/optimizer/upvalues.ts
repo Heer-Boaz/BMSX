@@ -27,10 +27,6 @@ export function compactUnusedUpvalues(
 			default:
 				continue;
 		}
-		if (instruction.closureAddressRegister) {
-			// An indirectly addressed function record can capture any upvalue in the creating frame.
-			return;
-		}
 		const protoIndex = instruction.b;
 		childProtos.add(protoIndex);
 		const childDescriptors = closureUpvalues(protoIndex);

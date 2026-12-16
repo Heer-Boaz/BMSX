@@ -41,7 +41,7 @@ export function blua32StartupSourcePath(
 ): string | undefined {
 	if (image === null || image.symbols === null) return undefined;
 	const fn = image.layout.functions[blua32FunctionIndexAtAddress(image.layout, startupFunctionAddress)];
-	return blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, fn.codeAddress)!.path;
+	return blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, fn.address)!.path;
 }
 
 export function blua32ToolingImageForDomain(
