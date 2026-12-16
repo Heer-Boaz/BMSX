@@ -88,6 +88,10 @@ def pack_players(program, regions, out):
     # 10858, 10bfc: big actors do NOT use the 6e6 field LOD. World
     # stores four adjacent costume strips for each of the two pose programs.
     fixed = set(range(0x1642,0x16af))
+    for base in (0x14d6,0x14ff):  # 25A2C: waving, impact, detached flag, shadow and base
+        fixed.update(range(base,base+22))
+        fixed.update(range(base+28,base+38))
+        fixed.add(base+40)
     fixed.update(range(0x70,0x9d))  # 802c/8056 powered ball, three sizes
     fixed.update(range(0x136f,0x138f))  # 8658: ground spray in eight directions
     fixed.update(range(0x16af,0x16bf))  # 10d08/10d10/10dd8: torn goalmouth equipment

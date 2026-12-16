@@ -9,6 +9,10 @@ channels:
     break: { max_playbacks: 1 }
 
 events:
+    flag_struck:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_27 } }
     title_stars:
         channel: sfx
         rules:

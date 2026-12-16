@@ -43,4 +43,5 @@ return {
 	deflect = strip(frames[52], 0, true),
 	gesture = strip(frames[53], 0),
 	stagger = strip(frames[54], 0, true),
+	flag_struck = strip(frames[55], 1),
 }

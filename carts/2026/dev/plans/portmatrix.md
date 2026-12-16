@@ -16,6 +16,7 @@
 |---|---|---|
 | 2E954, 2ED32, 2F834–2FA16, 3061A–30802, 1B14A | Aanval en hergroepering bij rood verwerkt in 9f3a576ae | attack, opposition, discipline, regroup, restart |
 | 17C2A, 18108, 18248–18520, BF80 | HAPPENING bij hoekschop en vrije trap, vlucht, contactreactie, camera, geluid en herneming | happening: beide hervattingen terug in open spel. Beeld en mix niet differentieel vergeleken. |
+| 25A3C–25C8A | Zes veldvlaggen, contact, knikken en afbreken, losse vlag met schaduw | field_flags: alle zes posities, snelle en vijfde botsing, uitblijven van contact na afbreken |
 | Geluid | 16 extra effecten uit de bordopnamen in effects.csv | Bankdekking is geen bewijs van aanroep of mix. |
 | 24A2C, 24C52, 24E8C, 24FC4 | Drie ritmes op de leidende vieringspose via Timeline en AEM | celebration: 10 scenario’s; geen audiogolfvergelijking |
 | 7D88, 121BC, 125D6, 1291A, 1292A, 1322C, 179E8 | Doelkader, hoge vangbal, stuit, uittrap, worp en ingooi | keeper, distribution, setpiece, pass_credit |
@@ -239,8 +240,8 @@
 | Prio | ROM | Cart | Vastgesteld |
 |---|---|---|---|
 | P1 | 24542–24582 | actors/footballer/discipline.lua · approach | X en Y worden onafhankelijk gespiegeld. 24568 springt **naar** de vergelijking op 2456C, niet eroverheen. Staat de speler rechts van de arbiter en kijkt die in richting 80–FF, dan loopt de cart naar +Y in plaats van −Y. Voor protestposities 0/1/2 scheelt dit 224/448/544 veldeenheden. |
-| P2 | 21C10 → 25A3C–25AB6 | prepare_cart.py, video/stadium.lua | Zes veldvlaggen ontbreken: X = −1A80, 0, +1A80; Y = 0080 of 1980. Zichtbare vlaggen doorlopen 12 poses, 4 beurten per pose. Twee beeldgroottes vanaf 14D6 en 14FF. |
-| P2 | 25A50–25B60 | Geen botsing of cue 27 in de cartbank | Vrije bal, X/Y elk in [−96,96), hoogte onder 144 en snelheid niet nul. Gewone treffer: animatie via 25AC6. Vanaf snelheid 42 of bij de vijfde geldige treffer: voet blijft staan op pose 40, los deel vliegt weg. |
+| P2 | 21C10 → 25A3C–25AB6 | prepare_cart.py, video/stadium.lua | Zes veldvlaggen geïmplementeerd: X = −1A80, 0, +1A80; Y = 0080 of 1980. Zichtbare vlaggen doorlopen 12 poses, 4 beurten per pose. Twee beeldgroottes vanaf 14D6 en 14FF. |
+| P2 | 25A50–25B60 | Botsing en cue 27 via flag_struck | Vrije bal, X/Y elk in [−96,96), hoogte onder 144 en snelheid niet nul. Gewone treffer: animatie via 25AC6. Vanaf snelheid 42 of bij de vijfde geldige treffer: voet blijft staan op pose 40, los deel vliegt weg. |
 | P2 | 25B6E–25C2C | Geen gedeeld los onderdeel | Eén plaats voor alle zes vlaggen. Horizontale stap +2/0/−2 volgens kolom, Y +4, verticale teller start op 64. Vijf vliegende poses vanaf 14F7 of 1520. |
 | Optie | 1759E / 1B194 → 1ACD0 | Geen afzonderlijke teller in de hervattingen | Betaald spel: bits 6–5 van 4114A1 kiezen een woord op 1ACCA. Bij spelerbyte +31 ≥ 5 telt dit viervoudig. Drempel 120 op 40F560. In de gemeten World-instelling 8D is de bijdrage **nul**. Niet als standaard ontbrekende blessure tellen. |
 | Optie | 1AD04–1AD96 → taak 32 | Niet game/treatment.lua | Na drempel: 60 ticks, 45/67/3C/6B, melding 15, nog 40 ticks, apart cameradoel en acteur. 20FCE wist bit 0 van 27E8, 25660 de hele byte. Daarna 9A en 130 ticks. De brancard loopt via 1AD98 en taken 2A–2C. |
@@ -256,8 +257,8 @@
 | 18–19 | E2C8 | Doelen, palen en net in stadium.lua en goal_net.lua. |
 | 20 | 72BE | Zichtbaarheidsafhankelijke publieksteller in components/crowd.lua. |
 | 21 | 10F2E | Vereist woord 1 op 7FFFE. World heeft 3, dus 10F58 deactiveert het object. Geen World-tekort. |
-| 22 | 25B6E | Reserveert de vliegende vlag via 27EA; niet aanwezig. |
-| 23–28 | 25A3C | Zes actieve vlaggen; niet aanwezig. |
+| 22 | 25B6E | Gedeelde vlucht via loose_flag op de wedstrijdtijdlijn. |
+| 23–28 | 25A3C | Zes actieve veldvlaggen via actors/field_flag en game/field_flags. |
 | 29–34 | 221E0 × 2, 2326E × 4 | Coaches en reserves in touchline.lua. |
 | 35–50 | 22AEA | Zestien objecten achter de doellijn, goal_line.lua. |
 

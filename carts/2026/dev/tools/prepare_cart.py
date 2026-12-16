@@ -133,8 +133,8 @@ sideline += program[0x222F2:0x22308] + program[0x2330E:0x23328]
 # 22c6a, 22cd2) share 22422 and 223f6. Keep byte branches as encoded.
 reactions=bytearray()
 for begin,end in ((0x2235f,0x22368),(0x2236d,0x22372),(0x22377,0x22385),(0x2238e,0x22397),
-                  (0x22bc4,0x22bcc),(0x22c60,0x22c6a),(0x22ca4,0x22cb0)):
-    sideline.append(55+len(reactions))
+                  (0x22bc4,0x22bcc),(0x22c60,0x22c6a),(0x22ca4,0x22cb0),(0x25ac6,0x25ae4)):
+    sideline.append(56+len(reactions))
     reactions+=program[begin:end]
 (out / 'ic_touchline.bin').write_bytes(sideline+reactions)
 

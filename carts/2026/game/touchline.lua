@@ -1,3 +1,4 @@
+local flags<const> = require('game/field_flags')
 local camera<const> = require('video/camera')
 local member<const> = require('actors/bench')
 local s16<const> = require('game/words').signed16
@@ -23,6 +24,7 @@ end
 -- 2220c / 23292: only actors admitted by the original near/far projector
 -- advance. They consume the same RNG as the field players, in scene order.
 local advance<const> = function(match)
+	flags.advance(match)
 	for i=1,6 do
 		local attendant<const> = match.bench[i]
 		local sc<const>,sx<const>,sy<const> = camera.project(match,attendant.x,attendant.y,0)

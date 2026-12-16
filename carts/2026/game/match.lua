@@ -1,3 +1,5 @@
+local field_flag<const> = require('actors/field_flag')
+local field_flags<const> = require('game/field_flags')
 local contact<const> = require('rules/contact')
 local portrait<const> = require('game/captain_portrait')
 local progression<const> = require('cartlib/progression')
@@ -94,6 +96,7 @@ function fixture.register()
 			}
 		end
 	end
+	field_flag.register(objects)
 	touchline.register(objects)
 	goal_line.register(objects)
 	scene_library.register('fixture', {objects=objects})
@@ -117,6 +120,7 @@ function fixture:initialize()
 	self.stations = {}
 	self.score,self.tracking = score.new(),camera.new()
 	camera.cut(self,0,160)
+	self.flags={visible={},count=0,shadow={},cloth={}}
 	self.bench,self.goal_line = {coaches={}},{order={},count=0}
 	self.ranks,self.landing = {[0]={},[1]={}},{[0]={},[1]={}}
 	self.rank_dist,self.pass_cursor = {},{[0]=0,[1]=0}
@@ -134,6 +138,7 @@ function fixture:bind()
 	progression.mount(self,format.program,self.cup.progression)
 	if not progression.get(self,'round') then progression.set(self,'round',self.round) end
 	self.is_final=progression.matches(self,format.final)
+	self.flags.flight=self.timelines:register('loose_flag',field_flags.flight)
 	self.restart_sign = self.timelines:get('restart_sign')
 	self.timelines:register('goal_pan', goal_camera.centre)
 end
