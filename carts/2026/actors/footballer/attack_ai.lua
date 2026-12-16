@@ -9,20 +9,21 @@ local aerial<const> = require('actors/footballer/aerial')
 local choose_receiver<const> = function(match, striker)
 	local choices<const>: *u8 = striker.receivers
 	local history<const> = match.history & 3
-	local cursor = match.pass_cursor[striker.side]
-	if history == 1 or history == 2 then cursor = cursor + 1 end
+	local start<const> = match.pass_cursor[striker.side] + ((history == 1 or history == 2) and 1 or 0)
+	local cursor
 	striker.receiver = nil
+	-- 2E932: DBRA advances only between attempts. Even on failure
+	-- the next carrier inherits the fourth choice, not the fifth.
 	for i = 0, 3 do
-		cursor = cursor & 7
+		cursor = (start + i) & 7
 		local slot<const> = choices[cursor]
 		local candidate<const> = match.players[striker.side * 11 + slot + 1]
 		if candidate ~= striker and candidate.duel.current_id ~= 'victim' and not candidate.sent_off then
 			striker.receiver = candidate
 			break
 		end
-		cursor = cursor + 1
 	end
-	match.pass_cursor[striker.side] = cursor & 7
+	match.pass_cursor[striker.side] = cursor
 	striker.held_ticks = 0
 	striker.new_turn = false
 end

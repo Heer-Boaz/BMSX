@@ -242,6 +242,8 @@ local advance<const> = function(match, player, tick)
 	local defending<const> = player.side ~= (match.ball.flags & 1)
 	player.boost = 0
 	if player.defending ~= defending then
+		-- 2FC14 / 30A20: the previous pass only limits this attack.
+		if defending then player.last_receiver = -1 end
 		player.pursuing = false
 		player.defending = defending
 	end

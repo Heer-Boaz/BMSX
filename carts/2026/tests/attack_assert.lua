@@ -5,6 +5,52 @@ local match<const> = require('game/match')
 local kick<const> = require('game/kick')
 
 local rank<const> = require('game/relations').rank
+local take_contact<const> = require('services/possession').take_contact
+local dismiss<const> = require('services/roster').remove
+
+-- France's captain has a forward option and a backward one. In both
+-- situations the next pass under pressure should go to the forward.
+local next_pass<const> = function(turnover)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,4,3,0)
+	m.flow:transition_to('/open_play')
+	local ball<const>,captain<const>,forward<const> = m.ball,m.players[12],m.players[13]
+	for i=1,22 do
+		m.players[i].x,m.players[i].y=-0x1200,0xe80
+	end
+	if turnover then
+		-- He previously passed to this same forward, then had to defend.
+		captain.last_receiver=forward.role
+		m.owner,m.players[1].has_ball=m.players[1],true
+		ball.flags,m.history=0x8000,0
+		rank(m,m.ranks,0,0xe80,true)
+		captain:update(m,2691)
+	else
+		-- Both outlets for the defender are gone. He must carry before
+		-- the captain gets the ball in the same attack.
+		dismiss(m,m.players[16])
+		dismiss(m,m.players[17])
+		local defender<const> = m.players[18]
+		ball.flags,m.history=1,1
+		take_contact(defender,m)
+		rank(m,m.ranks,0,0xe80,true)
+		defender:update(m,2691)
+		assert(defender.has_ball)
+	end
+	m.players[1].x,m.players[1].y=0,0xf80
+	forward.x,m.players[15].x=0x400,-0x400
+	captain.x,captain.y,captain.facing,captain.target=0,0xe80,0,0
+	ball.x,ball.y,ball.z,ball.flags,ball.speed=0,0xe80<<16,0,m.history&1,26
+	take_contact(captain,m)
+	rank(m,m.ranks,0,0xe80,true)
+	for tick=2692,2705 do
+		captain:update(m,tick)
+		if tick<2705 then assert(captain.has_ball) end
+	end
+	assert(not captain.has_ball and ball.speed==36 and ball.heading==0
+		and math.abs(ball.land_x-forward.x)<=1 and ball.land_y==forward.y,
+		'expected forward pass, speed='..ball.speed..' x='..ball.land_x..' y='..ball.land_y)
+	m.scene:dispose()
+end
 
 -- The intended receiver and his marker are straight ahead. Only the
 -- third runner can get free; move him outside passing range for the lob.
@@ -125,6 +171,8 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,
 		cross(2,first_touch,{delay=0,speed=63,heading=192})
 	end,
 	redirect_under_pressure=function() pressure_pass(true) end,
+	reuse_forward_after_turnover=function() next_pass(true) end,
+	pass_after_exhausted_options=function() next_pass(false) end,
 	clear_blocked_lanes=function() pressure_pass(false) end,
 	standing_shot_after_control=function()
 		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
