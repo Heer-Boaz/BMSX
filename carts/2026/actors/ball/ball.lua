@@ -3,6 +3,7 @@ local pitch<const> = require('rules/pitch')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
 local ball_flags<const> = require('rules/ball_flags')
+local camera<const> = require('video/camera')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local ball_actor<const> = {}
@@ -83,8 +84,19 @@ function ball_actor:advance(tick)
 		if ((self.y//65536-pitch.touchline)&65535)<=pitch.playing_width then self.flags=self.flags & ball_flags.clear_touchline end
 		if self.flags & ball_flags.boundary_mask==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
+end
+
+-- 7FF0–80AC: sample the outgoing speed and power bits after collisions.
+-- A direct goal keeps cycling the Hyper palette; woodwork cancels it.
+function ball_actor:animate(match,tick)
 	self.spin=(self.spin+self.speed)&65535
-	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then self.scene.members.match.field_effects:spray(self.x//65536,self.y//65536) end
+	if self.flags&ball_flags.power_mask==0 then return end
+	local x<const>,y<const> = self.x//65536,self.y//65536
+	if self.flags&ball_flags.hyper~=0 then
+		local scale<const> = camera.project(match,x,y,self.z//65536)
+		if scale>=0 and scale<=0x80000 then match.chroma=(match.chroma+1)%31 end
+	end
+	if tick&1==0 then match.field_effects:spray(x,y) end
 end
 
 -- 85f4 / 85ee reflect only the angle byte, not the turn accumulated by D998.

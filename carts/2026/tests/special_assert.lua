@@ -39,8 +39,37 @@ local fire<const> = function(v,sec,tick,move)
 	assert(b.flags&0x300==0 and not m.special)
 end
 
+-- World 2668: the same Hyper shot through the middle and against the post.
+local cross<const> = function(y)
+	local m<const> = setup(15,2668,false)
+	local b<const> = m.ball
+	m.owner.has_ball=false
+	b.x,b.y,b.z=-0x19e0<<16,y<<16,0x120<<16
+	b.flags,b.heading,b.speed=0x1300,128,64
+	match.advance(m,0)
+	-- Other players can still be kicking up turf after kickoff.
+	local effects<const> = m.field_effects
+	for i=1,effects.visible do
+		local particle<const> = effects.draws[i]
+		if particle.draw_x==b.x//65536 then return m,true end
+	end
+	return m,false
+end
+
 return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180000000,
 	challenge=180000000,follow=180000000,central_super=180000000,refusals=220000000,keeper_box=150000000},tests={
+	hyper_net=function()
+		local m<const>,trail<const> = cross(0xe00)
+		assert(m.score.goals[0]==1 and trail)
+		local phase<const> = m.chroma
+		for i=1,8 do match.advance(m,0) end
+		assert(m.chroma==(phase+8)%31,'Hyper colours froze in the net')
+	end,
+	hyper_post=function()
+		local m<const>,trail<const> = cross(0xb10)
+		assert(m.score.goals[0]==0 and m.ball.heading==0)
+		assert(m.chroma==0 and not trail,'powered trail after hitting post')
+	end,
 	bicycle=function() fire(0,20,0xb6a) end,
 	overhead=function() fire(1,5,0xb6b) end,
 	hyper=function() fire(2,12,0xb70) end,

@@ -23,6 +23,7 @@ local run<const> = function(side, expected)
 			ball.flags = tick % 5 == 0 and 0 or flags.powered
 			ball.vz, ball.speed, ball.heading = -0x200000, 64, tick & 255
 			ball:advance(tick)
+			ball:animate(match,tick)
 		end
 		peak = math.max(peak, pool.used)
 		signature = (signature * 31 + match.rng) * 31 + pool.visible

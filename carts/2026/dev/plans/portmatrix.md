@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 7D80–7DAA, 7FF0–80AC | Kleurcyclus Hyper Shot loopt door in het doel. Bij paal of lat vervallen kleurcyclus en nieuw spoor meteen. | MAME World VS–Frankrijk, gecontroleerd op 2668: X=−19E0, Z=0120, snelheid 0040. Y=0E00: 804C t/m 2698 en 80AC op even beurten; Y=0B10: geen van beide, terug op X=−19FF. Cart: special hyper_net/hyper_post, special_screen. |
+| 18E4C–18F50, 81C8 | Strafschoppen: eigen rotatie vanaf 1, snelheid na afremmen, doordraaien in het net. 18F06 gebruikt dezelfde vier beelden als 81C8. | MAME World betaalde serie, 18F50: op 11341 en 11888 stilstaand 0054; 11344 en 11891 beginnen met 5C 59 5B 5C 54 5B 59. Snelheid 68 tot 11438, 1A vanaf 11439. Cart: shootout_screen met tijdelijke vergelijking van de getekende bal bij de eerste zeven vluchtbeurten; penalties. |
 | D262–D316 → 106D2, 9DC4 | Super/Hyper: een lopende trap of gewoon duel sluit ontvangst niet uit. De nieuwe actie vervangt de oude. | MAME World VS–Frankrijk, 2670, 15 seconden, gecontroleerde ontvanger op landingspunt: 0201 en 2201 starten de scène; 8201 en 0201 met +1C=2 niet. Cart: special challenge, follow, refusals. |
 | 177B0–17808, 17500, 17554 | Inworp en corner: positieve veldspelers meetellen ongeacht pose. Binnen 0500 krijgt de tweede de voorkeur. | Assembly; setpiece throw_after_challenge, touch_aim en corner. |
 | 75B8–7620, 17E08–17E74, D148–D154 | Vrije trap, muur en hulp aan een ploeggenoot gebruiken dezelfde negen kandidaten. Bij hulp pas ná selectie controleren op openstaand balcontact. | Assembly; discipline left_wall/right_wall en contact captain_counter. |

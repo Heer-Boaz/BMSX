@@ -290,10 +290,6 @@ local advance_play<const> = function(match,keys,pressed)
 				official.state_machines:dispatch('ball_contact')
 			end
 			ball:advance(field_clock_tick)
-			if ball.flags&ball_flags.hyper~=0 then
-				local sc<const> = camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
-				if sc>0 and sc<=0x80000 then match.chroma=(match.chroma+1)%31 end
-			end
 		end
 	end
 	if not serving and match:has_tag('keeper_service') then
@@ -302,10 +298,13 @@ local advance_play<const> = function(match,keys,pressed)
 	end
 	local pending<const> = match.set_piece
 	local foul<const> = pending and pending.kind==restart_kind.foul
-	if not ball.parked and not foul then
-		local live<const> = match:has_tag('live_play')
-		if live then stands.zone(match) end
-		if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
+	if not ball.parked then
+		if not foul then
+			local live<const> = match:has_tag('live_play')
+			if live then stands.zone(match) end
+			if ball:resolve_boundaries(live) then score.award(match, field_clock_tick) end
+		end
+		ball:animate(match,field_clock_tick)
 	end
 	-- A crossing during 1217e waits for the keeper to release at 12a34.
 	if ball.exit_x and match:has_tag('live_play') then

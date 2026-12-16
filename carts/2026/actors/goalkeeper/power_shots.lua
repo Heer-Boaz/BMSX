@@ -156,7 +156,9 @@ local rebound_step<const> = function(self)
 	move(self,self.vx,0)
 	self.z=self.fz//65536
 	self.draw_z=self.z
-	match.ball:advance(match.field_clock+match.tick)
+	local tick<const> = match.field_clock+match.tick
+	match.ball:advance(tick)
+	match.ball:animate(match,tick)
 	match.net:continue_impact(match.ball)
 end
 
