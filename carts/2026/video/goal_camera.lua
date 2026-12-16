@@ -27,7 +27,7 @@ end
 local return_to_centre<const> = function(match,scorer)
 	local group<const>,tracking<const> = match.restart,match.tracking
 	group.framing=nil
-	if not group.routine.straight_return then tracking.angle,tracking.focal=192,600 end
+	if not group.straight_return then tracking.angle,tracking.focal=192,600 end
 	match.ball.parked=true
 	group.from_angle,group.from_focal=tracking.angle<<16,tracking.focal<<16
 	group.from_x,group.from_y=scorer.x<<16,scorer.y<<16

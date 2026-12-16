@@ -1,4 +1,5 @@
 local panels<const> = require('game/coach_panels')
+local replay<const> = require('game/replay')
 local actors<const> = require('game/goal_actors')
 local stands<const> = require('game/stands')
 local info<const> = require('game/player_info')
@@ -94,7 +95,7 @@ local celebration<const> = {
 		double_hat_trick = milestone(clips.double_hat_trick),
 		scoreboard = {
 			timelines = {
-				goal_board = { def = clips.scoreboard, on_finished = '/await_cast' },
+				goal_board = { def = clips.scoreboard, on_finished = replay.after_scoreboard },
 			},
 			update = function(self) self.timelines:advance('goal_board') end,
 			exiting_state = function(self) self.score.large = false end,

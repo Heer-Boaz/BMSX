@@ -1,25 +1,42 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
+local actors<const> = require('game/goal_actors')
 local marker<const> = require('video/replay_buffer').marker
 local weight<const> = require('rules/highlights')
 
--- 10204: only a paid side may request a replay. Never show two in a row.
-local select_goal<const> = function(match)
-	if match.teams[match.owner.side].count==0 then return false end
+-- 17156 requests the replay before 1715C waits for the cast.
+-- 10250 waits for the scoreboard, not for the scorer to leave the sideline.
+local after_scoreboard<const> = function(match)
+	if match.score.own_goal or match.teams[match.owner.side].count==0 then return '/await_cast' end
 	local tape<const> = match.replay
 	local sum=0
-	for i=tape.last,tape.first,-1 do sum=sum+marker(i) end
-	tape.previous=not tape.previous and sum>=0xa0
-	return tape.previous
+	if not tape.previous then
+		for i=tape.last,tape.first,-1 do
+			sum=sum+marker(i)
+			if sum>=0xa0 then
+				tape.previous=true
+				return '/replay'
+			end
+		end
+	end
+	tape.previous=false
+	return '/await_cast'
 end
 
--- 105b2/105ea: cover the camera switch, hold two turns, reveal.
-local cut<const> = function(match,frame)
-	local tape<const> = match.replay
-	local progress<const> = math.min(frame,43-frame,20)
-	tape.cover=(frame<21) == tape.show and -progress or progress
-	if frame==21 then tape.show=not tape.show end
+-- 10276 / 1043A: the pitch keeps moving while visible. Switch the
+-- picture under full cover; issue the return orders before revealing it.
+local enter<const> = function(match,frame)
+	match.replay.cover=math.min(frame,44-frame,20)
+	if frame==22 then match.replay.show=true end
 end
+local leave<const> = function(match,frame)
+	match.replay.cover=-math.min(frame,43-frame,20)
+	if frame==23 then
+		match.replay.show=false
+		actors.return_from_replay(match)
+	end
+end
+
 local delay<const> = function(turns,target,apply)
 	return {
 		timelines={goal_board={
@@ -70,7 +87,7 @@ local state<const> = {
 		tape.head,tape.wait,tape.slow,tape.contact=tape.first,false,false,nil
 	end,
 	states={
-		enter=delay(44,'/replay/play',cut),
+		enter=delay(45,'/replay/play',enter),
 		play={
 			tags={'replay_skippable'},
 			on={skip_replay='/replay/leave'},
@@ -90,7 +107,7 @@ local state<const> = {
 				end_hold=delay(40,'/replay/leave'),
 			},
 		},
-		leave=delay(44,'/return_to_pitch',cut),
+		leave=delay(44,'/await_cast',leave),
 	},
 }
-return {state=state,select_goal=select_goal}
+return {state=state,after_scoreboard=after_scoreboard}

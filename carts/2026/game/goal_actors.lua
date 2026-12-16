@@ -39,4 +39,23 @@ local cast<const> = function(match)
 	if not score.own_goal then match.owner.state_machines:dispatch('perform') end
 end
 
-return {cast=cast}
+-- 104C0–104F2: order 20 replaces the scoring outfield's current actions
+-- under the wipe. A player already home rejoins the formation barrier.
+local return_from_replay<const> = function(match)
+	local group<const> = match.restart
+	group.straight_return = false
+	local first<const> = match.owner.side * 11 + 1
+	for index = first, first + 9 do
+		local player<const> = match.players[index]
+		if not player.sent_off then
+			local part<const> = player.celebration
+			if not part.role and not part.director.active_frame_work then group.pending = group.pending + 1 end
+			part.role = nil
+			player.y = math.min(player.y, 0x1980)
+			player.z, player.draw_z, player.layer2, player.layer3 = 0, 0, 0, 0
+			part.director:transition_to(player == match.owner and '/release' or '/home')
+		end
+	end
+end
+
+return {cast=cast, return_from_replay=return_from_replay}

@@ -312,7 +312,8 @@ function fixture.advance(match,keys)
 	match.highlight=0
 	local had_credit<const> = match.credits > 0
 	local pressed<const>,changed<const> = switches.sample(match,keys)
-	if match:has_tag('replay') then
+	-- The live field keeps moving under both wipes until the tape owns the picture.
+	if match.replay.show then
 		-- 1051A: only the releasing controller can skip, not a dribbling scorer.
 		local pad<const> = match.ball.released_by
 		if pad and pressed&(16<<pad.shift)~=0 and match:has_tag('replay_skippable') then

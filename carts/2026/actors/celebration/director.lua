@@ -53,7 +53,7 @@ local register<const> = function()
 				local match<const> = self.scene.members.match
 				local x<const>, y<const> = formation.home(match, self)
 				self.scene_step, self.scene_frac = 0, 0
-				local straight<const> = match.restart.routine.straight_return
+				local straight<const> = match.restart.straight_return
 				motion.travel(self, x, y, 28, not straight and 0x308, true, not straight and self ~= match.owner)
 				motion.advance(self, match)
 			end,

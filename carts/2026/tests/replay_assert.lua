@@ -10,6 +10,12 @@ local rebound<const> = function(t,mode)
 	local match<const> = tournament.current
 	t:wait_until('live kickoff',function() return match:has_tag('live_play') end,600)
 	t:at_boundary(world.request_mutation_boundary(),30)
+	-- At A66 the World scorer is still celebrating on the touchline
+	-- when the scoreboard clears. The replay interrupts that run.
+	if mode=='shot' or mode=='jump' then
+		local goal<const> = mode=='shot' and 0xa66 or 0xa65
+		while (match.tick+match.field_clock+1)%6~=goal%6 do step(tournament,0) end
+	end
 	local ball<const>,scorer<const>,score<const> = match.ball,match.owner,match.score
 	if mode=='impact' then
 		scorer.captain=match.cup.pads[0]
@@ -36,7 +42,7 @@ local rebound<const> = function(t,mode)
 		step(tournament,0)
 	end
 	assert(score.goals[own and 1 or 0]==1)
-	local seconds<const> = score.seconds
+	local seconds<const>,goal_tick<const> = score.seconds,match.tick-1
 	local deadline<const> = match.tick+1300
 	if own then
 		repeat
@@ -50,6 +56,10 @@ local rebound<const> = function(t,mode)
 	while not match:has_tag('replay_skippable') do
 		assert(match.tick<deadline,'no replay after a rebound goal')
 		step(tournament,0)
+	end
+	if mode=='shot' then
+		assert(match.tick-goal_tick==336,'waited for the scorer before replay: '..(match.tick-goal_tick))
+		assert(scorer.y>0x1980,'scorer already left the touchline')
 	end
 	t:capture('rebound replay')
 	t:at_boundary(world.request_mutation_boundary(),30)
@@ -66,20 +76,27 @@ local rebound<const> = function(t,mode)
 			assert(match.tick-start<1200,'automatic replay did not end')
 		end
 		assert(match.tick-start>350,'missing second view of contact')
-		assert(score.seconds==seconds and score.goals[0]==1 and score.goals[1]==0)
-		return
+	else
+		step(tournament,16<<8)
+		for i=1,60 do step(tournament,0) end
+		assert(match:has_tag('replay'),'opponent skipped replay')
+		step(tournament,16)
+		for i=1,50 do step(tournament,0) end
+		assert(not match:has_tag('replay'),'scorer could not skip replay')
 	end
-	step(tournament,16<<8)
-	for i=1,60 do step(tournament,0) end
-	assert(match:has_tag('replay'),'opponent skipped replay')
-	step(tournament,16)
-	for i=1,50 do step(tournament,0) end
-	assert(not match:has_tag('replay'),'scorer could not skip replay')
+	assert(scorer.y<=0x1980,'scorer still celebrating outside the field')
+	assert(not scorer.prop and scorer.draw_z==0,'celebration still visible after replay')
 	assert(score.seconds==seconds and score.goals[0]==1 and score.goals[1]==0)
+	local kickoff_deadline<const> = match.tick+800
+	while not match:has_tag('live_play') do
+		assert(match.tick<kickoff_deadline,'kickoff blocked after replay')
+		step(tournament,0)
+	end
 end
 
 return {kind='integration',tests={
 	rebound_goal=function(t) rebound(t,'shot') end,
+	jump_interrupted=function(t) rebound(t,'jump') end,
 	own_goal_off_post=function(t) rebound(t,'own') end,
 	dribbled_rebound=function(t) rebound(t,'dribble') end,
 	replay_contact=function(t) rebound(t,'impact') end,

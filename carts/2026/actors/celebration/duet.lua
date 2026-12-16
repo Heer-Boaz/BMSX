@@ -92,11 +92,11 @@ local duet<const> = {
 			end,
 		},
 		jump = {
+			exiting_state = function(self) self.prop = nil end,
 			timelines = {
 				reaction = {
 					def = clips.jump,
 					on_finished = function(self)
-						self.prop = nil
 						self.scene_frac, self.scene_step = 0, 16
 						self.celebration.laps = self.celebration.laps - 1
 						if self.celebration.laps > 0 then return '/duet/run_up' end

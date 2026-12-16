@@ -14,6 +14,7 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 17156, 10250, 104C0–10508, 25044 | Herhaling na het scorebord, ook midden in een viering. Bij terugkeer breken de veldspelers van de scorende ploeg hun actie af en keren ze terug naar de opstelling. | MAME World VS–Frankrijk, pass bij A66 met selectiesom FF: B89 overgang, BB6 bediening (+336). Opdracht 20 bij D4F, bij afbreken op BF4 al bij C0C. BLua32 paal → goal: bediening na 336 i.p.v. 439 ticks; aftrap getest na afbreken en automatisch einde. |
 | 16FA6 → 171FA, 85A2, 17038, 1051A–10550 | Eigen doelpunt gaat direct naar de aftrapformatie, ook na paalcontact. Bij binnendribbel tellen de persoonlijke punten, maar kan niemand de herhaling overslaan. | MAME World VS–Frankrijk: eigen pass A66 → C46 zonder 10204. Gecontroleerd balbezit bij 16FAE en herhalingssom FF: 17038 → 1051E → 10550 zonder invoerlus. Beide BLua32-regressies faalden vóór de correctie. |
 | 127B6 → 852A, 12916 → 8460 | Uittrap: bij loslaten uit de handen geen trapgeluid 1A meer. | MAME World VS–Frankrijk, A bij 12642: los op 2777, pas bij voetcontact op 2801 opdrachten 2D en 19 (beide via stackwrites bevestigd). BLua32 keeper_punt: stille val, daarna beide cues en balsnelheid 40. |
 | 8578, 12002–12042, 12154–122B6, 122F0–123E0 | Keeper: balbezit bij vastpakken, veldgrens vóór het glijden en publieksreactie bij duik of na hoog opvangen. | MAME World VS–Frankrijk, CHEERS WITH: duik 2744; hoge bal 2713, draaien 2743; lage bal pas 2747. Beide X=170A na 12 stappen. Randproef X=1990→1980→1965, balhistorie 5→A→14. BLua32: beweging en AEM-kanalen met en zonder publiek getest. |
@@ -268,7 +269,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Startscherm · regelkleuren | 1B56E → 1CF6C / 1CFDA | 🟢 | title_art.py leest nu vanaf 1CF04; GPU groepeert rijen. |
 | Landenkeuze · uitzoom | 1B8D4 → 1BBE8–1BC32 | 🟢 | Zes profielen vanaf 1B978: begrenzing per tien ticks in selection en illustrations. Alle 6 × 49 gebruikte waarden gecontroleerd. |
 | Herhaling · achteruit | FFB6–FFFA / 1039A–10410 | 🟢 | Terug naar laatste contact, 35 extra terug, 95 vooruit, 95 terug en vertraagd vooruit. |
-| Herhaling · terugkeer | 1043A–1050E | 🟢 | Einde en afbreken komen samen op 1043A. De veldsimulatie blijft stilstaan tot de terugkeer. |
+| Herhaling · terugkeer | 1043A–1050E | 🟢 | Einde en afbreken komen samen op 1043A. Het veld beweegt tijdens de zichtbare delen van beide overgangen. Onder volledige afdekking hervat opdracht 20 de terugloop en de camera. |
 | Herhaling · handmenu | 10010–10202 | Uitgesteld | STOP, RECORD, PLAY, PAUSE, FF, REW bedienen 1B30–1B35 en taak 48. 101FC roept dezelfde selectie 10204 aan als 17156 na een doelpunt. Geen externe sprong naar 10010 in main.edges.csv. Het getal 00010010 op 28A2E overlapt twee elementen van de tabel op 28A28. Debugdoel niet bewezen. |
 
 ## Geluid | nulmeting vóór de uitbreiding van de cartbank
