@@ -3291,7 +3291,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				} else if (target.kind === 'local' && canWriteLocalDirectly(value)) {
 					this.compileExpression(value, target.reg);
 				} else {
-					const operand = target.kind === 'table' ? this.compileRKOperand(value, OperandUse.Immediate)
+					const operand = target.kind === 'table' || target.kind === 'upvalue' ? this.compileRKOperand(value, OperandUse.Immediate)
 						: this.compileExpression(value, OperandUse.Immediate);
 					this.assignTarget(target, operand);
 				}
@@ -3474,7 +3474,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitABC(OpCode.MOV, target.reg, valueReg, 0);
 				return;
 			case 'upvalue':
-				this.emitABC(OpCode.SETUP, valueReg, target.upvalue, 0);
+				// A constant is stored directly (lj_parse.c bcemit_store: USETS, USETN, USETP).
+				if (valueReg < 0) this.emitABC(OpCode.SETUP, 0, target.upvalue, valueReg, RK_C);
+				else this.emitABC(OpCode.SETUP, valueReg, target.upvalue, 0);
 				return;
 			case 'global':
 				this.emitABx(OpCode.SETGL, valueReg, target.operand);
@@ -5088,20 +5090,39 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					case LuaBinaryOperator.GreaterEqual:
 						this.emitComparison(OpCode.LE, binary.left, binary.right, jumpOnTruthy, true);
 						break;
-					default: {
-						const conditionReg = this.compileExpression(expression, result?.target ?? OperandUse.Immediate);
-						jumps.push(this.emitJumpPlaceholder(jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT, conditionReg));
+					default:
+						jumps.push(this.emitValueJump(expression, jumpOnTruthy, result));
 						return;
-					}
 				}
 				booleanJumps.push(this.emitJumpPlaceholder());
 				return;
 			}
 
-			const conditionReg = this.compileExpression(expression, result?.target ?? OperandUse.Immediate);
-			jumps.push(this.emitJumpPlaceholder(jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT, conditionReg));
+			jumps.push(this.emitValueJump(expression, jumpOnTruthy, result));
 		});
 		this.tempTop = tempBase;
+	}
+
+	// The branch of `a and b` / `a or b` that keeps a's value. A value already in
+	// a register is tested there and copied only when the branch is taken
+	// (lj_parse.c jmp_patchtestreg: ISTC/ISFC); any other value is computed in
+	// the target.
+	private emitValueJump(expression: LuaExpression, jumpOnTruthy: boolean, result: { target: number } | undefined): number {
+		const op = jumpOnTruthy ? OpCode.JMPIF : OpCode.JMPIFNOT;
+		if (result === undefined) return this.emitJumpPlaceholder(op, this.compileExpression(expression, OperandUse.Immediate));
+		// A temporary target is dead until this expression writes it, so the copy
+		// may be skipped when the branch falls through. A local's old value can
+		// still be read by the other operand.
+		if (expression.kind !== LuaSyntaxKind.IdentifierExpression || result.target < this.localCount) {
+			return this.emitJumpPlaceholder(op, this.compileExpression(expression, result.target));
+		}
+		const source = this.compileExpression(expression, OperandUse.Immediate);
+		const jump = this.emitJumpPlaceholder(op, result.target);
+		if (source !== result.target) {
+			this.code[jump].b = source;
+			this.code[jump].c = 1;
+		}
+		return jump;
 	}
 
 	private compileLogicalExpression(expression: LuaBinaryExpression, target: number): void {

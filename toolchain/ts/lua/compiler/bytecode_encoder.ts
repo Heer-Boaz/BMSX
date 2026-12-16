@@ -304,7 +304,14 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				case OpCode.GETUP: emit(index, instructionAD(Bc.UGET, register(a), b)); break;
-				case OpCode.SETUP: emit(index, instructionAD(Bc.USETV, b, register(a))); break;
+				case OpCode.SETUP:
+					if (isRkConstant(instruction, RK_C)) {
+						const constIndex = rkConstIndex(c);
+						if (isString(constIndex)) emit(index, instructionAD(Bc.USETS, b, str(constIndex)));
+						else if (isNumber(constIndex)) emit(index, instructionAD(Bc.USETN, b, num(constIndex)));
+						else emit(index, instructionAD(Bc.USETP, b, pri(constIndex)));
+					} else emit(index, instructionAD(Bc.USETV, b, register(a)));
+					break;
 				case OpCode.GETT: {
 					const key = isRkConstant(instruction, RK_C) ? shortStr(rkConstIndex(c)) : -1;
 					emit(index, key >= 0 ? instructionABC(Bc.TGETS, register(a), register(b), key)
@@ -386,7 +393,9 @@ export function encodeFunctionBytecode(
 					if (instruction.target === null) {
 						throw new Error('[BytecodeEncoder] Unpatched jump instruction.');
 					}
-					emit(index, instructionAD(op === OpCode.JMPIF ? Bc.IST : Bc.ISF, 0, register(a)));
+					// The copying form: ISTC/ISFC A,D copies D to A when it branches.
+					if (c === 1) emit(index, instructionAD(op === OpCode.JMPIF ? Bc.ISTC : Bc.ISFC, register(a), register(b)));
+					else emit(index, instructionAD(op === OpCode.JMPIF ? Bc.IST : Bc.ISF, 0, register(a)));
 					branch(instruction.target);
 					break;
 				case OpCode.JMP: case OpCode.UCLO:

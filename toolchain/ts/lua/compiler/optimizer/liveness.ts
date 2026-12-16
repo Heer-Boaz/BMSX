@@ -62,11 +62,17 @@ export function visitInstructionUses<T>(
 			visitRegister(state, visitor, instruction.b);
 			break;
 
-		case OpCode.SETGL:
-		case OpCode.ERRNNIL:
+		// SETUP of a constant reads no register.
 		case OpCode.SETUP:
+			if ((instruction.rkMask & 2) === 0) visitRegister(state, visitor, instruction.a);
+			break;
+		// The copying form (C = 1) tests B and writes A.
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:
+			visitRegister(state, visitor, instruction.c === 1 ? instruction.b : instruction.a);
+			break;
+		case OpCode.SETGL:
+		case OpCode.ERRNNIL:
 		case OpCode.MTC0:
 			visitRegister(state, visitor, instruction.a);
 			break;
@@ -183,6 +189,10 @@ export function visitInstructionDefs<T>(
 	visitor: RegisterVisitor<T>,
 ): void {
 	switch (instruction.op) {
+		case OpCode.JMPIF:
+		case OpCode.JMPIFNOT:
+			if (instruction.c === 1) visitRegister(state, visitor, instruction.a);
+			break;
 		case OpCode.MOV:
 
 		case OpCode.KBOOL:

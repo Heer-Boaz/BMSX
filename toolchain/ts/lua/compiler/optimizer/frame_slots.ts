@@ -220,7 +220,8 @@ export function allocateFrameSlots(
 		const reads = OPCODE_SCALAR_REGISTER_READS[instruction.op];
 		const a = (reads & REGISTER_OPERAND_A) !== 0 || OPCODE_WRITES_REGISTER_A[instruction.op] !== 0
 			? slots[instruction.a] : instruction.a;
-		const b = (reads & REGISTER_OPERAND_B) !== 0 && instruction.b >= 0 ? slots[instruction.b] : instruction.b;
+		const copies = (instruction.op === OpCode.JMPIF || instruction.op === OpCode.JMPIFNOT) && instruction.c === 1;
+		const b = ((reads & REGISTER_OPERAND_B) !== 0 || copies) && instruction.b >= 0 ? slots[instruction.b] : instruction.b;
 		const c = (reads & REGISTER_OPERAND_C) !== 0 && instruction.c >= 0 ? slots[instruction.c] : instruction.c;
 		return a === instruction.a && b === instruction.b && c === instruction.c
 			? instruction : { ...instruction, a, b, c };
