@@ -82,7 +82,7 @@ the `REGISTER_BLOCK_WORDS` deadline rule.
 | `LOADK` | `KSTR`, `KNUM` |
 | `LOADKR` | `MOVIS` (word to String); a rodata string field holds the String address |
 | `KSMI`, `KBOOL`, `LOADNIL` | `KSHORT`, `KPRI`, `KNIL` |
-| `GETUP`, `SETUP` | `UGET`, `USETV` |
+| `GETUP`, `SETUP` | `UGET`, `USETV`, `USETS`, `USETN`, `USETP` |
 | `GETT`, `GETFIELD`, `GETI` | `TGETV`, `TGETS`, `TGETB` |
 | `SETT`, `SETFIELD`, `SETI` and their K forms | `TSETV`, `TSETS`, `TSETB` (value is a register) |
 | `SELF` | removed: `MOV` + `TGETS` |
@@ -90,7 +90,7 @@ the `REGISTER_BLOCK_WORDS` deadline rule.
 | arithmetic VK, KV, VV for every operator | VN, NV, VV for add, sub, mul, div, mod, idiv; `POW` and bit operators VV only |
 | `CONCAT`, `CONCATN` | `CAT` |
 | EQ/LT/LE with VK, KV, VV, skip-next | `ISLT`, `ISGE`, `ISLE`, `ISGT`, `ISEQV/NEV`, `ISEQS/NES`, `ISEQN/NEN`, `ISEQP/NEP`, each fused with the following `JMP` |
-| `JMPIF`, `JMPIFNOT` | `IST`, `ISF` |
+| `JMPIF`, `JMPIFNOT` | `IST`, `ISF`, `ISTC`, `ISFC` |
 | `FORPREP`, `FORLOOP` | `FORI`, `FORL` |
 | `CALL` with B = 0, `CALLT` | `CALL`, `CALLM`, `CALLT`, `CALLMT` |
 | `RET` | `RET`, `RETM`, `RET0`, `RET1` |
@@ -103,10 +103,9 @@ Unchanged, no LuaJIT counterpart: `MOVFI`, `MOVIF`, `TBC`, `ERRNNIL`
 (Lua 5.5), slot globals, `LD*`/`ST*`/`STWORDS`, `MFC0`, `MTC0`, `RFE`,
 `ABS`, `FLOOR`, `CEIL`, `ROUND`, `HALT`. Not taken: `LOOP` and the I/J
 forms (no trace compiler), `KCDATA`, `FUNCC` (builtins are not Lua
-frames). Not taken until a compiler emits them: `USETS/USETN/USETP`,
-`ISTC/ISFC`. `ISNEXT`/`ITERN`/`ITERL` keep their run-time check: LuaJIT
+frames). `ISNEXT`/`ITERN`/`ITERL` keep their run-time check: LuaJIT
 despecializes by patching the bytecode, which ROM does not allow.
-`TSETM` D is the literal start index, not a `knum` index. `kn` holds any
+`kn` holds any
 non-collectable Value (numbers, ROM functions, builtins, ROM tables).
 
 ## Status (update at every checkpoint)
@@ -123,6 +122,15 @@ non-collectable Value (numbers, ROM functions, builtins, ROM tables).
 - rompack: `blua32_linker.ts` writes prototypes into TEXT, rodata string
   fields hold String ids; `blua32_image.ts` walks TEXT; `disassembler.ts`
   is BCMode-driven; `blua32_firmware_module.ts` exports every opcode.
+
+Both compilers must emit these, end to end with the handlers (decided
+2026-12-16): `USETS/USETN/USETP` when an upvalue is assigned a constant
+(lj_parse.c bcemit_store), `ISTC/ISFC` for `a and b` / `a or b` whose
+left operand is already in another register (lj_parse.c bcemit_branch,
+jmp_patchtestreg). TS: the IR needs a constant form of SETUP and a
+copying form of JMPIF/JMPIFNOT, with the optimizer's read/write tables.
+BIOS: `compiler.lua` assignment (line ~650) and logical expression
+(line ~180-195).
 
 Next, in order:
 1. TS machine memory: one `WebAssembly.Memory` over the guest range

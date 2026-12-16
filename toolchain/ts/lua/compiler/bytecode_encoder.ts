@@ -61,6 +61,7 @@ function memoryVariant(kind: MemoryAccessKind): number {
 function functionConstantKey(constant: ProgramFunctionConstant): string {
 	switch (constant.kind) {
 		case 'value': return `v${constant.constIndex}`;
+		case 'integer': return `i${constant.value}`;
 		case 'proto': return `p${constant.protoIndex}`;
 		case 'template': return `t${constant.templateIndex}`;
 		case 'module_init': return `m${constant.symbol}`;
@@ -346,9 +347,9 @@ export function encodeFunctionBytecode(
 					break;
 				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), intern(kgc, { kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST:
-					// TSETM A,D: the MULTRES values from A go into table A-1 from array index D.
+					// TSETM A,D: the MULTRES values from A go into table A-1 from array index kn(D).
 					if (fixedCount(index, a + 1) !== 0) throw new Error('[BytecodeEncoder] SETLIST values are not the open results.');
-					emit(index, instructionAD(Bc.TSETM, register(a + 1), b + 1));
+					emit(index, instructionAD(Bc.TSETM, register(a + 1), intern(kn, { kind: 'integer', value: b + 1 })));
 					break;
 				case OpCode.ABS: emit(index, instructionAD(Bc.ABS, register(a), register(b))); break;
 				case OpCode.FLOOR: emit(index, instructionAD(Bc.FLOOR, register(a), register(b))); break;

@@ -3,7 +3,7 @@ import { F64_ACCESS_EXTRA_CYCLES, MemoryAccessKind } from './memory_access_kind'
 
 // BLua32 opcodes: LuaJIT's lj_bc.h BCDEF, in its order, plus the Lua 5.5 and
 // hardware instructions LuaJIT has no counterpart for. Operand kinds are part
-// of the opcode. A comparison, IST and ISF are always followed by a JMP that
+// of the opcode. A comparison and a unary test are always followed by a JMP that
 // the handler itself takes or skips. A function's bc[0] is FUNCF or FUNCV.
 //
 // Constants are split as in GCproto: `str`, `func` and `tab` operands index
@@ -14,8 +14,8 @@ export const enum Bc {
 	// Comparisons. ORDER OPR.
 	ISLT, ISGE, ISLE, ISGT,
 	ISEQV, ISNEV, ISEQS, ISNES, ISEQN, ISNEN, ISEQP, ISNEP,
-	// Unary test.
-	IST, ISF,
+	// Unary test and copy.
+	ISTC, ISFC, IST, ISF,
 	// Unary operations.
 	MOV, NOT, UNM, LEN, BNOT,
 	// Binary operations. ORDER ARITH: VN, NV, VV.
@@ -27,7 +27,7 @@ export const enum Bc {
 	// Constants.
 	KSTR, KSHORT, KNUM, KPRI, KNIL,
 	// Upvalues and functions.
-	UGET, USETV, UCLO, FNEW,
+	UGET, USETV, USETS, USETN, USETP, UCLO, FNEW,
 	// Tables.
 	TNEW, TDUP,
 	TGETV, TGETS, TGETB,
@@ -111,6 +111,8 @@ row(Bc.ISEQN, 'ISEQN', reg, none, num, price(OpCode.EQ));
 row(Bc.ISNEN, 'ISNEN', reg, none, num, price(OpCode.EQ));
 row(Bc.ISEQP, 'ISEQP', reg, none, pri, price(OpCode.EQ));
 row(Bc.ISNEP, 'ISNEP', reg, none, pri, price(OpCode.EQ));
+row(Bc.ISTC, 'ISTC', dst, none, reg, price(OpCode.JMPIF));
+row(Bc.ISFC, 'ISFC', dst, none, reg, price(OpCode.JMPIFNOT));
 row(Bc.IST, 'IST', none, none, reg, price(OpCode.JMPIF));
 row(Bc.ISF, 'ISF', none, none, reg, price(OpCode.JMPIFNOT));
 row(Bc.MOV, 'MOV', dst, none, reg, price(OpCode.MOV));
@@ -138,6 +140,9 @@ row(Bc.KPRI, 'KPRI', dst, none, pri, price(OpCode.KBOOL));
 row(Bc.KNIL, 'KNIL', base, none, base, price(OpCode.LOADNIL));
 row(Bc.UGET, 'UGET', dst, none, uv, price(OpCode.GETUP));
 row(Bc.USETV, 'USETV', uv, none, reg, price(OpCode.SETUP));
+row(Bc.USETS, 'USETS', uv, none, str, price(OpCode.SETUP));
+row(Bc.USETN, 'USETN', uv, none, num, price(OpCode.SETUP));
+row(Bc.USETP, 'USETP', uv, none, pri, price(OpCode.SETUP));
 row(Bc.UCLO, 'UCLO', rbase, none, jump, price(OpCode.UCLO));
 row(Bc.FNEW, 'FNEW', dst, none, func, price(OpCode.CLOSURE));
 row(Bc.TNEW, 'TNEW', dst, none, lit, price(OpCode.NEWT));
@@ -148,7 +153,7 @@ row(Bc.TGETB, 'TGETB', dst, reg, lit, price(OpCode.GETI));
 row(Bc.TSETV, 'TSETV', reg, reg, reg, price(OpCode.SETT));
 row(Bc.TSETS, 'TSETS', reg, reg, str, price(OpCode.SETFIELD));
 row(Bc.TSETB, 'TSETB', reg, reg, lit, price(OpCode.SETI));
-row(Bc.TSETM, 'TSETM', base, none, lit, price(OpCode.SETLIST));
+row(Bc.TSETM, 'TSETM', base, none, num, price(OpCode.SETLIST));
 row(Bc.CALLM, 'CALLM', base, lit, lit, price(OpCode.CALL));
 row(Bc.CALL, 'CALL', base, lit, lit, price(OpCode.CALL));
 row(Bc.CALLMT, 'CALLMT', base, none, lit, price(OpCode.CALLT));

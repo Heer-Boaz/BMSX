@@ -327,6 +327,8 @@ function resolveFunctionConstant(
 	switch (constant.kind) {
 		case 'value':
 			return constants[constant.constIndex];
+		case 'integer':
+			return integerConstant(constant.value);
 		case 'proto': case 'module_init': case 'template':
 			throw new Error('A collectable constant is not a Value.');
 		case 'rom_function':

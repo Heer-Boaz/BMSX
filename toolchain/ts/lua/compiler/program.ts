@@ -158,6 +158,8 @@ export type ProgramFunctionConstant =
 	// TDUP's template (LuaJIT KGC table): resolves to the template's record address.
 	| { kind: 'template'; templateIndex: number }
 	| { kind: 'module_init'; symbol: string }
+	// TSETM's first array index (lj_parse.c expr_table).
+	| { kind: 'integer'; value: number }
 	// KNUM of a function value or a ROM table.
 	| ProgramReferenceValue;
 
