@@ -172,28 +172,59 @@ and the C++ tests.
   as soon as the CPU waits for an interrupt with no deadline (on master at
   frame 0).
 
-Next, in order (changed 2026-12-16: the TypeScript machine and the tests
-come before ARM32, so that `npm test -- machine` checks the C++ semantics
-on both machines before 5000 lines of assembly are written against them):
-1. TS machine memory: one `WebAssembly.Memory` over the guest range
-   (measured in Node: 784 MiB, RSS 43 MB), RAM at `RAM_BASE`, ROMs copied
-   to their guest addresses, one `Uint32Array`; PC is `address >>> 2`.
-   Needs `dlmalloc_wasm` regenerated with `arena.ram = RAM_BASE`
-   (`wasm_exports.c bind`); `clang-21` and `lld-21` are installed.
-2. TS machine: delete `image/prepared_code.ts`, most of
-   `execution_image.ts`, closure latching and pages in `cpu.ts`; rewrite
-   `interpreter/opcodes.ts`, `calls.ts`, `dispatch.ts` like the C++ ones;
-   GC marks `Proto`; `__bmsx_closure`.
-3. Tests: `tests/helpers/blua32.ts`, `tests/machine`, then
-   `tests/cpp/support/blua32_test_rom` and the C++ tests that use it.
-   Hand-assembled CPU tests in the old ISA (`cpu32_test`, `cpu_exact_grant`,
-   `cpu_shared_stack`, `cpu_decoded_operand`, ...) are dropped, not ported;
-   device tests keep their small fixture programs. `bmsx_cpu32_tests` is
-   also the native runner of four TS files (`grant_schedules`,
-   `compiler_register_lifetimes`, `compiler32`, `recorder32`).
-4. ARM32 dasc (follow `vm_arm.dasc`); the `#ifdef BMSX_ARM32_DISPATCH`
-   C++ blocks still name removed concepts and do not compile.
-5. IDE, scripts, `core_parity_manifest.json`; compare with LuaJIT.
+TS machine, IDE, tests, scripts (2026-12-16, through `d00e57a4e`): done.
+- Checks that ran green: `npm test -- lua` (machine 908, toolchain 174,
+  rompacker 305, hosts 62, studio 335), CTest in `build-cpp-tests` (73),
+  the conformance suites `terminal-parity`, `frame-evaluation-parity`,
+  `bios-float-parity`, `pow-parity`, `heap-allocator-parity`,
+  `symbols-parity`, `geometry-parity`, `geometry-runtime-migration`,
+  `coroutines`, `gc-stress`, `gc-pressure`, `table-iteration`,
+  `runtime-replay`. `tsc --build .` is clean.
+- `scripts/audit_core_parity.ts` is red on master too (179 lines); on this
+  branch it reports fewer findings and none that this work adds.
+- Mini: a static ARM `bmsx_execute_rom` of the portable interpreter
+  (`build-arm-tests`, host `arm-linux-gnueabihf-g++`, `-static`,
+  `-DBMSX_ENABLE_ZLIB=OFF -DBMSX_ENABLE_GLES2=OFF`) reserves the guest
+  range and gives the x86 output for the BIOS ROM. The libretro core in
+  RetroArch is not checked yet.
+- Tests dropped (old ISA or implementation detail): `tests/cpp/cpu32_test`,
+  `cpu32_context`, `cpu32_memory`, `cpu_branch_replay`,
+  `cpu_decoded_operand`, `cpu_exact_grant`, `cpu_nominal_costs`,
+  `cpu_save_state_replay`, `cpu_shared_stack`, `cpu_string_work`,
+  `cpu_table_index_work`, `cpu_table_metamethod`, the two CPU benchmarks,
+  `support/cpu_execution_parity.h`, `ram_function.h`,
+  `number32_cpu_fixture.h`; `tests/machine/grant_schedules`,
+  `ram_instruction_watch_retirement`; mapped-page binding, invalidator and
+  code-watch cases in `cartridge_card` (TS and C++), `ram_history`,
+  `memory_bus_fault`; `heap_floor` "instruction fetch follows the live
+  floor"; constant-table corruptions in `rom_image_validation` and
+  `system_controller`; "function text above the text span" in
+  `rompack_format` and `blua32_image.decode`; `cpu_interrupt_state`
+  "unmapped CLOSURE records hard-halt" and "register block retires across
+  GPUREAD"; the price pin in `module_export_lowering`; the
+  `protectedDepth() == 1` assert in `frame_scheduler` (pcall of a Lua
+  function is a frame type, there is no record until it fails).
+- Failures that master has too and that are fixed here: `debugger.test`
+  (a frame behind a tail call), `terminal-parity` (a third cart frame),
+  `bmsx_numeric32_tests` (did not link `numeric.cpp`).
+
+Next:
+1. ARM32 dasc (follow `vm_arm.dasc`): the Mini Release build sets
+   `BMSX_ARM32_DISPATCH=ON` (`Makefile`), and the `#ifdef
+   BMSX_ARM32_DISPATCH` C++ blocks still name removed concepts and do not
+   compile. Master cannot take this branch before that builds. Check on
+   the Mini with `bmsx_execute_rom` against the x86 output, then with the
+   libretro core (stop Clover first, `uistart` afterwards).
+2. Cleanup candidates: `OpCode` in C++ is only a price class now
+   (`OPCODE_SCALAR_REGISTER_READS`, `OPCODE_WRITES_REGISTER_A` have no C++
+   reader; the TS compiler still uses the TS ones as its IR);
+   `CARTRIDGE_FAULT_FUNCTION_DIRECTORY` now means "TEXT not backed or not
+   aligned" (TS, C++, BIOS text); `CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR`
+   has no raiser; `MappedPageWriteWatches` only serves rewind history;
+   RomTables through `guestBase`; the `shrinkStack` callback.
+3. Measure `2024` boot timing and per-frame host cost against master;
+   check the guest-range reservation in browsers.
+4. Compare with LuaJIT and justify every deviation; merge to master.
 
 ## Deviations from LuaJIT
 
