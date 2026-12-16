@@ -33,6 +33,7 @@ local register<const> = function()
 				perform = function(self)
 					local role<const> = self.celebration.role
 					self.celebration.role = nil
+					self.moving = false
 					self.scene_frac, self.scene_step, self.layer2, self.layer3, self.draw_z = 0, 0, 0, 0, 0
 					return role
 				end,

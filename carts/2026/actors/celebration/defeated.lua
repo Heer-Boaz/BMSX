@@ -1,42 +1,23 @@
 local formation<const> = require('game/formation')
-local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 
--- 173d4..174d0: the conceding side steers towards its formation with
--- signed subpixel origins and turns towards the centre, not the live ball.
+-- 174A2 → 13738: double travel speed, ordinary field running poses.
+-- Face the centre spot even when the ball is still on its way back.
 local retreat<const> = function(player)
-	local match<const>, part<const> = player.scene.members.match, player.celebration
-	local speed<const> = player.walk*2
-	local dx<const>,dy<const> = part.home_x-player.x,part.home_y-player.y
-	if math.abs(dx)>speed or math.abs(dy)>speed then
-		local heading<const> = geo.polar(dx,dy)
-		player.facing=geo.turn_toward(player.facing,heading)
-		local vx<const>,vy<const> = geo.vector(heading,speed)
-		part.fx,part.fy=part.fx+vx,part.fy+vy
-		player.x,player.y=part.fx//65536,part.fy//65536
-		motion.stride(player,speed,kit.run,80)
-		return
-	end
-	player.x,player.y=part.home_x,part.home_y
-	local heading<const> = (geo.polar(player.x,player.y-0xe80)+128)&255
-	if ((heading-player.facing+8)&255)>16 then
-		player.facing=(player.facing+(((heading-player.facing)&255)<128 and 8 or -8))&255
-		player:stand(((player.facing+16)&255)>>5)
-		return
-	end
-	player.facing=heading
-	return '/complete'
+	if player:run_to_mark(player.mark_x,player.mark_y,player.walk*2) then return end
+	player.moving=false
+	if not player:face_restart(player.restart_heading) then return '/complete' end
 end
 
 local leave_pitch_pose<const> = function(player)
-	local match<const>, part<const> = player.scene.members.match, player.celebration
-	-- 17494 ORs C0 into the camera command. The centre lock set by 17210 survives the rise.
-	player.layer2,player.layer3=0,0
-	part.home_x,part.home_y=formation.home(match,player)
-	part.fx,part.fy=(player.x<<16)|(player.x<0 and 65535 or 0),(player.y<<16)|(player.y<0 and 65535 or 0)
+	local match<const> = player.scene.members.match
+	player.layer2,player.layer3,player.idle,player.overlay=0,0,0,0
+	player.mark_x,player.mark_y=formation.home(match,player)
+	player.restart_heading=(geo.polar(player.mark_x,player.mark_y-0xe80)+128)&255
+	player.fx,player.fy=(player.x<<16)|(player.x<0 and 65535 or 0),(player.y<<16)|(player.y<0 and 65535 or 0)
 	return retreat(player)
 end
 

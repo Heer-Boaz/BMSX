@@ -190,6 +190,13 @@ local compare<const> = function(t,f,kind,prior)
 			end
 		end
 		if f==france and kind==4 then
+			-- 136B6 → BC98: the fourth USA player runs back off camera.
+			-- His first ten visible steps use the normal field gait.
+			if tick>=0x16a5 and tick<=0x16ae then
+				local runner<const> = m.players[4]
+				local step<const> = tick<0x16a7 and 0 or tick<0x16a9 and 8 or tick<0x16ac and 16 or 24
+				assert(runner.visible and runner.graphic==kit.run+step+5,'returning USA player at '..tick..': '..runner.graphic)
+			end
 			-- 17118 / 171da on a paid World game. Neither boundary
 			-- coincides with starting or stopping the large score slide.
 			assert((s.info.name~=nil)==(tick>=0x145b and tick<0x1686),'French scorer FIX at '..tick)

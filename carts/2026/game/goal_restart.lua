@@ -14,8 +14,9 @@ local ready<const> = function(match,footballer,pending)
 		positioning_task:update()
 	elseif pending and not footballer.control then
 		-- 2e346 -> 2e712 reads the last published bearing, before ball travel.
-		footballer.idle=0
+		footballer.idle,footballer.boost=0,0
 		positioning.stand(footballer)
+		footballer:animate(match)
 	else
 		positioning_task:transition_to('/watch_ball')
 		positioning_task:update()
@@ -38,6 +39,7 @@ local advance<const> = function(match)
 		local footballer<const> = match.players[index]
 		local part<const> = footballer.celebration
 		if footballer.sent_off then goto next_slot end
+		local running=false
 		if footballer.is_goalkeeper then
 			footballer.state_machines:update_clock(clock.gameplay)
 			if footballer:has_tag('finishing_action') then footballer:publish_pose() end
@@ -49,6 +51,7 @@ local advance<const> = function(match)
 			else footballer.state_machines:dispatch('perform') end
 		elseif part and part.director.active_frame_work then
 			part.director:update()
+			running=footballer.moving
 			-- 174d0 -> 9d9e: the field task resumes before the next yield.
 			if not part.director.active_frame_work then ready(match,footballer,pending) end
 		else
@@ -61,6 +64,11 @@ local advance<const> = function(match)
 			end
 		end
 		camera.publish_actor(match,footballer)
+		-- C73E: only a visible field run advances the gait.
+		if running then
+			footballer:animate(match)
+			footballer:publish_pose()
+		end
 		::next_slot::
 	end
 	-- 25554 suspends the ball task, including its 80D0 ranking pass.
