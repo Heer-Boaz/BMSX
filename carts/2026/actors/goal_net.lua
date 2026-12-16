@@ -13,13 +13,14 @@ setmetatable(goal_net, { __index = world_object })
 
 local goal_line<const>, rear<const> = pitch.goal_line, pitch.net_rear
 local near_post<const>, far_post<const>, roof<const> = pitch.near_post, pitch.far_post, pitch.crossbar
+local before_rear<const>, between_posts<const>, below_roof<const>, enclosed<const> = 4, 2, 1, 7
 
 -- Only the defending end participates in a goal. A keeper carried over
 -- the line by a Hyper shot can hit this same net before the goal is awarded.
 function goal_net.register()
 	prefab.define({
 		def_id = 'goal_net', class = goal_net, components = {timeline_component.new},
-		defaults = { inside = false, graphic = 0, x = 0, draw_x = 0, mirror = false },
+		defaults = { planes = 0, graphic = 0, x = 0, draw_x = 0, mirror = false },
 	})
 end
 
@@ -31,7 +32,7 @@ function goal_net:bind()
 end
 
 function goal_net:enter_goal(ball)
-	self.inside = true
+	self.planes = enclosed
 	ball.flags = ball.flags & ~flags.in_net
 end
 
@@ -95,25 +96,47 @@ function goal_net:carry(ball, keeper_x)
 	end
 end
 
+-- 7D04–7D5E / 7E58–7EB0: crossing from the field into all three
+-- planes is a shot at goal. Entering from the side or above is a miss.
+-- A bounce leaves the ball on its original side of each struck plane.
+function goal_net:cross(ball, within_depth)
+	local y<const> = ball.y // 65536
+	local previous<const> = self.planes
+	local planes = (within_depth and before_rear or 0)
+		| (y >= near_post and y < far_post and between_posts or 0)
+		| (ball.z // 65536 <= roof and below_roof or 0)
+	if planes == enclosed and (previous == 0 or previous == enclosed) then
+		self.planes = enclosed
+		return true
+	end
+	if planes == enclosed or previous == enclosed then
+		local crossed<const> = planes ~ previous
+		if crossed & between_posts ~= 0 then
+			planes = planes ~ between_posts
+			local post<const> = y <= pitch.restart_split and near_post or far_post
+			ball.y = (post << 16) | (ball.y & 65535)
+			ball:reflect_y()
+			ball.speed = ball.speed >> 1
+		end
+		if crossed & below_roof ~= 0 then
+			planes = planes ~ below_roof
+			ball.z = (roof << 16) | (ball.z & 65535)
+			ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
+		end
+	end
+	self.planes = planes
+	return false
+end
+
 function goal_net:advance(ball)
 	local depth<const> = math.abs(ball.x // 65536)
-	if depth <= goal_line then self.inside = false end
-	if not self.inside then return self:continue_impact(ball) end
+	if depth <= goal_line then self.planes = 0 end
+	if self.planes ~= enclosed then return self:continue_impact(ball) end
 
-	-- 7E8C / 7EB0 halve the speed before the net task samples it at 2C798.
-	local y<const>, z<const> = ball.y // 65536, ball.z // 65536
+	-- Inside the goal the deforming rear mesh follows the ball (7DDE,
+	-- 7E40). Resolve the sides and roof before sampling impact speed.
 	local hit<const> = depth >= rear and ball.flags & flags.in_net == 0
-	-- Both clamps return the ball inside the mesh, so each plane can
-	-- be crossed again next turn. Keep the fractional position intact.
-	if y < near_post or y >= far_post then
-		ball.y = ((y < near_post and near_post or far_post) << 16) | (ball.y & 65535)
-		ball:reflect_y()
-		ball.speed = ball.speed >> 1
-	end
-	if z > roof then
-		ball.z = (roof << 16) | (ball.z & 65535)
-		ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
-	end
+	self:cross(ball, true)
 	if hit then
 		strike(self, ball, cues.net_impact)
 		rebound(self, ball)

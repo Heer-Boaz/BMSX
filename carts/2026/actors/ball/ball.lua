@@ -99,16 +99,21 @@ end
 -- 7d12..7dcc: only the open goal mouth scores. A frame hit returns the
 -- centre one unit inside the pitch without disturbing the fraction.
 function ball_actor:resolve_boundaries(open_play)
-	local y<const> = self.y // 65536
+	local x<const>, y<const> = self.x // 65536, self.y // 65536
+	local depth<const> = math.abs(x)
+	local net<const> = self.scene.members.net
+	local aperture = false
+	if depth > pitch.goal_line then
+		aperture = net:cross(self, depth < pitch.net_rear)
+	elseif net.planes ~= 0 then
+		net.planes = 0
+	end
 	if self.flags & ball_flags.boundary_mask == 0 then
-		local x<const> = self.x // 65536
-		local depth<const> = math.abs(x)
 		if ((y - pitch.touchline) & 65535) > pitch.playing_width then
 			self.flags = self.flags | ball_flags.past_touchline
 		elseif depth <= pitch.goal_line then
 			return false
-		elseif open_play and depth < pitch.net_rear and y >= pitch.near_post and y < pitch.far_post
-			and self.z // 65536 <= pitch.crossbar then
+		elseif open_play and aperture then
 			if y >= pitch.near_post + pitch.frame_width and y <= pitch.far_post - pitch.frame_width
 				and self.z // 65536 <= pitch.crossbar - pitch.frame_width then return true end
 			self:emit('goal_frame_hit')

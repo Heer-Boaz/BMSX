@@ -108,7 +108,34 @@ local goal_lines<const> = function(last)
 	end
 end
 
+-- World 2721: a miss travels behind the line before it meets the net.
+-- The second field turn is already part of the restart announcement.
+local outside_net<const> = function(side,y,heading,high,wall,speed)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	for i=1,250 do match.advance(m,0) end
+	local ball<const> = m.ball
+	ball.flags,ball.speed,ball.heading=0x1000,64,heading
+	ball.x,ball.y=(side*0x19f0)<<16,y<<16
+	ball.z,ball.vz=(high and 0x270 or 0x80)<<16,high and -0x5ffff or 0
+	match.advance(m,0)
+	local award<const> = side==1 and restart_kind.corner or restart_kind.goal_kick
+	assert(m.set_piece.kind==award and ball.speed==64,'miss before net contact')
+	match.advance(m,0)
+	assert(ball.speed==speed,'net contact speed '..ball.speed)
+	assert(ball.y//65536==wall and ball.heading==((-heading)&255),'side net did not return the ball')
+	if high then assert(ball.z//65536==0x260 and ball.vz==0x4dfff,'roof did not return the ball') end
+	match.advance(m,0)
+	assert(ball.speed==speed and m.set_piece.kind==award and m.set_piece.side==1)
+	assert(m.score.goals[0]==0 and m.score.goals[1]==0)
+	m.scene:dispose()
+end
+
 return {kind='unit',phase_cycles={cold_far_line=135475200},tests={
+	near_side_net=function() outside_net(1,0xabc,32,false,0xb00,32) end,
+	far_side_net=function() outside_net(1,0x1144,224,false,0x1100,32) end,
+	net_roof=function() outside_net(1,0xe00,0,true,0xe00,32) end,
+	net_seam=function() outside_net(1,0xabc,32,true,0xb00,16) end,
+	left_net_seam=function() outside_net(-1,0xabc,96,true,0xb00,16) end,
 	first_crossing_survives_wall_and_keeper_delay=function()
 		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		for tick=1,250 do match.advance(field,0) end
