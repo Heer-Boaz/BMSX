@@ -15,16 +15,6 @@ local start<const>, directions<const> = 128, 15
 local up_or_left<const>, down_or_right<const> = 5, 10
 local selection_cue<const> = 0x2a
 
--- 1e50c / 1f5a2: charge once on entry, not again on team confirmation.
-local begin_selection<const> = function(self)
-	local match<const> = self.scene.members.match
-	match.credits = match.credits - 1
-	match.score.fraction = paid_entry
-	self.pad.member = 0
-	match.roster_revision = match.roster_revision + 1
-	self.remaining = 481
-end
-
 -- 1e4ea..1e69c: expiry beats movement, movement beats confirmation.
 local choose_member<const> = function(self)
 	if self.remaining == 0 then return '/team' end
@@ -81,7 +71,29 @@ local picker<const> = {
 			end,
 			update=select_order,
 		},
-		member = { entering_state = begin_selection, update = choose_member },
+		-- 1E544 / 1E770: a seat sitting out this extension already has
+		-- a member and country. D8DC waits one turn before reattachment.
+		reserved = {
+			entering_state = function(self)
+				self.choice = self.pad.side
+				controls.detach(self.scene.members.match,self.pad)
+				self.pad.side = -1
+			end,
+			on = { join = '/returning' },
+		},
+		returning = {
+			entering_state = function(self) self.remaining = 1 end,
+			update = function() return '/attach' end,
+		},
+		member = {
+			entering_state = function(self)
+				self.pad.member = 0
+				local match<const> = self.scene.members.match
+				match.roster_revision = match.roster_revision + 1
+				self.remaining = 481
+			end,
+			update = choose_member,
+		},
 		team = {
 			entering_state = function(self)
 				self.choice, self.remaining = self.port, 480
@@ -146,6 +158,9 @@ function station:advance(pressed, had_credit)
 		-- one turn for credit, then 1E46A samples Start. The first
 		-- credit changes the prompt but cannot pay until the next turn.
 		if match.tick >= 2 and not match.shootout and match.credits > 0 then
+			-- 1E50C / 1F5A2: charge before either selection or return.
+			match.credits = match.credits - 1
+			match.score.fraction = paid_entry
 			self.state_machines:dispatch('join')
 		end
 	end

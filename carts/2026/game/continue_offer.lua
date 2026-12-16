@@ -44,7 +44,13 @@ local resume<const> = function(match)
 	end
 	for port=0,1 do
 		local pad<const> = pads[port]
-		if pad.side>=0 and offer.paid&(1<<port)==0 then controls.leave(match,pad) end
+		if offer.paid&(1<<port)==0 then
+			if offer.versus and offer.choice~=0 then
+				match.stations[port].director:transition_to('/reserved')
+			else
+				controls.leave(match,pad)
+			end
+		end
 	end
 	local first<const> = offer.paid&1~=0 and pads[0] or pads[1]
 	cup.represent(match,first.side)
@@ -99,6 +105,15 @@ local register_states<const> = function(states)
 				states = {
 					show_watch = {
 						entering_state = function(self)
+							-- E688 -> D8BC: even the renewing player loses the old action.
+							for port=0,1 do
+								local pad<const> = self.cup.pads[port]
+								if pad.actor then
+									controls.end_order(self,pad)
+									self.stations[port].director:transition_to('/idle')
+								end
+							end
+							self.order_time = 0
 							self.result.watch_on = true
 							self.result.sign = self.credits == 0
 						end,

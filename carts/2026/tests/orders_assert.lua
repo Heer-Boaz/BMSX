@@ -11,7 +11,10 @@ local special<const> = 1<<16
 local board<const> = function(credits,versus)
 	local season<const> = cup.new(0x13,0,0)
 	season.special_menu=true
-	if versus then controls.admit(season.pads[1]);season.pads[1].side=1 end
+	if versus then
+		controls.admit(season.pads[1])
+		season.pads[1].side,season.pads[1].member=1,7
+	end
 	local match<const> = field(season,6,1,3,0)
 	local pad<const> = season.pads[0]
 	match.credits=credits
@@ -178,6 +181,35 @@ return {kind='unit',tests={
 		assert(not m.result and pad.points==11 and m.credits==1)
 		m:advance(128)
 		assert(pad.points==14 and m.credits==0)
+		m.scene:dispose()
+	end,
+	return_after_extension=function()
+		local m<const>,home<const> = board(0,true)
+		local away<const> = m.cup.pads[1]
+		local member<const>,country<const> = away.member,m.teams[1].id
+		m.credits=3
+		m:advance(0x8002)
+		m:advance(0)
+		m:advance(0x8000)
+		m:advance(special | (special<<1))
+		while not m:has_tag('live_play') do m:advance(0) end
+		m:advance(0)
+		m:advance(special | 8)
+		assert(home.points==1 and away.points==9)
+		m.score.minutes,m.score.seconds,m.score.goals[1]=0,0,1
+		for i=1,168 do m:advance(0) end
+		m:advance(0x8080)
+		for i=1,181 do m:advance(0) end
+		assert(home.actor and not away.actor and home.points==3 and m.credits==0)
+		m:advance(special|8)
+		assert(home.actor.boost==0,'the old sprint cannot restart')
+		m:advance(0x40)
+		m:advance(0)
+		m:advance(0x8000)
+		assert(m.credits==0 and not away.actor)
+		m:advance(0)
+		assert(away.actor.side==1 and away.member==member and m.teams[1].id==country)
+		assert(away.points==11 and m.score.minutes==3 and m.score.seconds==0)
 		m.scene:dispose()
 	end,
 	join_during_choice=function()

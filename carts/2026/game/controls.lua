@@ -98,6 +98,7 @@ end
 -- every expired order clears the formation of all ten teammates.
 local end_order<const> = function(match,controller)
 	controller.order,controller.duration,controller.curving=nil,0,false
+	controller.left,controller.right,controller.leader=nil,nil,nil
 	controller.actor.boost=0
 	match.teams[controller.side].overrun=false
 end

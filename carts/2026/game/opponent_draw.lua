@@ -23,7 +23,7 @@ local enter<const> = function(match)
 	local stop_buttons=0
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
-		if pad.side>=0 and not pad.actor then controls.leave(match,pad) end
+		if not pad.actor then controls.leave(match,pad) end
 		if pad.side>=0 then
 			stop_buttons=stop_buttons|switches.actions[port]
 			-- 204CA: P1 alone uses border 6, P2 and co-op use 9.
