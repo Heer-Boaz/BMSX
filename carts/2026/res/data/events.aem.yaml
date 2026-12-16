@@ -85,7 +85,11 @@ events:
     boot_landing:
         channel: sfx
         rules:
-            - go: { audio: { $asset: audio:cue_5a } }
+            # CA78 returns to BFBE on the same turn.
+            - go:
+                  sequence:
+                      - audio: { $asset: audio:cue_25 }
+                      - audio: { $asset: audio:cue_5a }
     happening:
         channel: sfx
         rules:

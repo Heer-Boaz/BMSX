@@ -25,6 +25,12 @@ local boundary<const> = function(caption,event)
 	}
 end
 
+-- 17CC2 → 23D72: the same HAPPENING sign runs for both interruptions.
+-- Only the lost boot waits another 30 turns before the retake (17CE2).
+local happening<const> = function(match,frame)
+	if frame>=3 and frame<=124 then sign(match,21,frame-3) end
+end
+
 local yellow_at<const>,red_at<const> = 126,124
 return {
 	goal_kick = boundary(3, 'goal_kick_call'),
@@ -42,13 +48,11 @@ return {
 	},
 	invasion={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(124),
-		apply=function(match,frame)
-			if frame>=3 then sign(match,21,frame-3) end
-		end,
+		apply=happening,
 	},
 	happening={
-		phase='physical',clock_source=clock.manual,frames=timeline.range(151),
-		apply=function(match,frame) sign(match,21,frame) end,
+		phase='physical',clock_source=clock.manual,frames=timeline.range(124+30),
+		apply=happening,
 	},
 	yellow_card={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(249),

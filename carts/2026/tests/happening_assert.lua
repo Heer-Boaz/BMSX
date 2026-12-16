@@ -1,7 +1,10 @@
 require('tests/football_world')
+local aem<const> = require('cartlib/aem')
+local assets<const> = require('bmsx/assets')
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
+local flank_keys<const> = require('tests/discipline_driver').flank_keys
 local set<const> = require('game/set_piece')
 
 -- Phase the field clock so the first kick lands on a multiple of 32.
@@ -50,13 +53,24 @@ return {kind='unit',phase_cycles={flank_boot=240000000,invasion=420000000,corner
 		local hit,reaction
 		m:on({event='boot_hit',handler=function() hit=m.tick+0x94e end})
 		m.players[6]:on({event='boot_reaction',handler=function() reaction=m.tick+0x94e end})
-		for tick=0x94e,3538 do
-			local keys=tick<2606 and 0 or tick<2646 and 10 or tick>=2710 and tick<2734 and 9 or 8
+		local retake,delivery
+		for tick=0x94e,4121 do
 			if tick==3484 then m.field_clock=m.field_clock+4 end
-			m:advance(keys)
-			if tick==3484 then assert(m:has_tag('lost_boot')) end
+			m:advance(flank_keys(tick))
+			if tick==3484 then assert(m:has_tag('lost_boot'))
+			elseif tick==3661 then
+				assert(not aem.current('sfx',assets.audio_cue_25) and not aem.current('sfx',assets.audio_cue_5a),'sound before landing')
+			elseif tick==3662 then
+				assert(aem.current('sfx',assets.audio_cue_25),'missing landing impact')
+				assert(aem.current('sfx',assets.audio_cue_5a),'missing landing reaction')
+			elseif tick>3662 and not m:has_tag('lost_boot') then
+				if not retake then retake=tick end
+				if m:has_tag('live_play') then delivery=tick;break end
+			end
 		end
 		assert(hit==3537 and reaction==3538,'teammate hit at '..tostring(hit)..', reaction at '..tostring(reaction))
+		assert(retake==3691 and delivery==4121,'retake '..tostring(retake)..', delivery '..tostring(delivery))
+		assert(m.ball.speed==44,'long free kick after the retake')
 		m.scene:dispose()
 	end,
 	invasion=function()

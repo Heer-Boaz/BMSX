@@ -172,13 +172,7 @@ local wall_at_end_line<const> = function(side,expected,late)
 	m.scene:dispose()
 end
 
-local flank_keys<const> = function(tick)
-	if tick>=2606 and tick<2646 then return 10 end
-	if tick>=2710 and tick<2734 or tick==3585 then return 9 end
-	if tick>=2646 and tick<3585 then return 8 end
-	if tick>=3586 and tick<3590 then return 25 end
-	return 0
-end
+local flank_keys<const> = require('tests/discipline_driver').flank_keys
 
 -- World: enable orders after the foul so the opening remains identical.
 local free_kick_menu<const> = function(close)

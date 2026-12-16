@@ -29,4 +29,12 @@ local play<const> = function(m)
 	return keys
 end
 
-return {play=play}
+local flank_keys<const> = function(tick)
+	if tick>=2606 and tick<2646 then return 10 end
+	if tick>=2710 and tick<2734 or tick==3585 then return 9 end
+	if tick>=2646 and tick<3585 then return 8 end
+	if tick>=3586 and tick<3590 then return 25 end
+	return 0
+end
+
+return {play=play,flank_keys=flank_keys}
