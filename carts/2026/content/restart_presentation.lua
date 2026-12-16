@@ -40,6 +40,12 @@ return {
 			match.score.slide=(match.set_piece.side==0 and 1 or -1)*slide(frame)
 		end,
 	},
+	invasion={
+		phase='physical',clock_source=clock.manual,frames=timeline.range(124),
+		apply=function(match,frame)
+			if frame>=3 then sign(match,21,frame-3) end
+		end,
+	},
 	happening={
 		phase='physical',clock_source=clock.manual,frames=timeline.range(151),
 		apply=function(match,frame) sign(match,21,frame) end,

@@ -121,6 +121,8 @@ end
 local place<const> = function(taker)
 	local match<const>,restart<const> = taker.scene.members.match,taker.assignment
 	local camera<const>,ball<const> = match.tracking,match.ball
+	-- 17ACE: go high once the taker reaches the flag or touchline.
+	camera.lens_target=views.set_piece
 	camera.offset_y=taker.y>0xe80 and -40 or 0
 	if restart.kind==restart_kind.throw_in then
 		ball.x=(taker.x<<16)|(ball.x&65535);ball.y=(taker.y<<16)|(ball.y&65535);ball.z=(448<<16)|(ball.z&65535)

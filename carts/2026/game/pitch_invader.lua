@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local aem<const> = require('cartlib/aem')
@@ -32,33 +33,36 @@ local arrive<const> = function(match)
 	local y<const> = target==match.ball and target.y//65536 or target.y
 	local direction<const> = x>=0 and 1 or -1
 	local focus<const> = {x=x-2048*direction,y=(y<0xe80 and 0x300 or 0x1500)+(random(match)&511),facing=0}
-	match.invader={x=focus.x-1024*direction,y=focus.y,direction=direction,focus=focus}
+	match.invader={x=focus.x-1024*direction,y=focus.y,direction=direction,focus=focus,run_frame=0}
 	match.tracking.lock,match.tracking.locked,match.tracking.offset_y=focus,true,32
+	match.tracking.lens_target=views.close_up
 	match.referee.state_machines:dispatch('pursue_invader')
 end
 
-local run<const> = function(match,frame)
+local run<const> = function(match)
 	local actor<const> = match.invader
 	actor.x=actor.x+12*actor.direction
 	actor.focus.x=actor.x
-	actor.graphic=0x149c+6+(frame//8)%6
+	actor.run_frame=actor.run_frame+1
+	actor.graphic=0x149c+6+(actor.run_frame//8)%6
 end
 
 -- 258b8: turn, surprise, then four waves. The last two poses alternate
 -- with no further sound requests.
 local poses<const> = timeline.build_frame_sequence({
-	{hold=79,value=26},{hold=8,value=27},{hold=8,value=28},
-	{hold=39,value=29},{hold=99,value=30},{hold=12,value=31},{hold=12,value=32},
-	{hold=12,value=31},{hold=12,value=32},{hold=12,value=31},{hold=12,value=32},
-	{hold=12,value=31},{hold=12,value=32},
+	{hold=79,value=26},{hold=10,value=27},{hold=80,value=28},
+	{hold=8,value=29},{hold=8,value=30},{hold=138,value=31},
+	{hold=12,value=32},{hold=12,value=33},{hold=12,value=32},{hold=12,value=33},
+	{hold=12,value=32},{hold=12,value=33},{hold=12,value=32},{hold=12,value=33},
 })
 local perform<const> = function(match,frame)
 	local actor<const> = match.invader
 	actor.graphic=0x149c+poses[frame+1]
-	if frame==95 then
+	if frame==185 then
 		actor.x=actor.x+96*actor.direction
 		match:emit('invader_surprise')
-	elseif frame==134 then stands.start(stands.applause) end
+		match.referee.state_machines:dispatch('invader_surprise')
+	elseif frame==224 then stands.start(stands.applause) end
 end
 
 local leave<const> = function(match,frame)
@@ -71,8 +75,6 @@ end
 
 local clear<const> = function(match)
 	match.invader=nil
-	match.tracking.lock,match.tracking.locked,match.tracking.offset_y=nil,false,0
-	match.referee.state_machines:dispatch('invader_gone')
 	aem.stop('music')
 	match:emit('silence_cheer')
 	stands.start(stands.ambience)
@@ -82,7 +84,6 @@ local sequence<const> = {
 	tags={'pitch_invasion','defer_whistle'},
 	initial='wait',
 	update=function(match)
-		if match.restart_sign.playing then match.timelines:advance('restart_sign') end
 		match.timelines:advance('card_delay')
 	end,
 	states={
@@ -92,15 +93,22 @@ local sequence<const> = {
 		}}},
 		show={
 			entering_state=announce,
-			timelines={restart_sign={def=signs.happening}},
-			initial='lead',
+			initial='sign',
 			states={
+				-- 1ACAA waits for the sign before 1AD50's 40 turns.
+				sign={timelines={card_delay={def=signs.invasion,on_finished='../lead'}}},
 				lead={timelines={card_delay={
-					def={phase='physical',clock_source=clock.manual,frames=timeline.range(40)},
-					on_finished='../run',
+					def={phase='physical',clock_source=clock.manual,frames=timeline.range(41)},
+					on_finished='../arrival',
 				}}},
-				run={
+				arrival={
 					entering_state=arrive,
+					timelines={card_delay={
+						def={phase='physical',clock_source=clock.manual,frames=timeline.range(3)},
+						on_finished='../run',
+					}},
+				},
+				run={
 					timelines={card_delay={
 						def={phase='physical',clock_source=clock.manual,frames=timeline.range(180),apply=run},
 						on_finished='../perform',
@@ -108,6 +116,8 @@ local sequence<const> = {
 					on={invader_reached='../caught'},
 				},
 				caught={timelines={card_delay={
+					-- The referee requests the change before this turn's run.
+					play_options={snap_to_start=false},
 					def={phase='physical',clock_source=clock.manual,frames=timeline.range(70),apply=run},
 					on_finished='../perform',
 				}}},

@@ -9,7 +9,7 @@ from finish_art import continue_cluts
 from selection_art import selection_cluts
 from title_art import title_cluts
 from illustrations import Illustrations
-from f3_palette import packed_color
+from f3_palette import channels, packed_color, rgb555
 from team_colors import pack_colors
 
 
@@ -56,6 +56,22 @@ class PoseSheet:
             stream.write(self.pixels)
 
 
+def referee_blush(program, levels):
+    # 21126 / 21166: move each DAC channel by four every four turns.
+    # The return trip is not the reverse of the same ramp: channels
+    # that reached their targets early immediately start moving back.
+    normal = [channels(program, 0x344d6+2*i, levels) for i in range(32)]
+    blush = [channels(program, 0x20b3e+2*i, levels) for i in range(32)]
+    for base, start, end in ((0x1a0, normal, blush), (0x1af, blush, normal)):
+        for n in range(15):
+            step = 4*(n+1)
+            row = [0]
+            for source, target in zip(start[1:], end[1:]):
+                r, g, b = (max(a-step, min(a+step, b)) for a, b in zip(source, target))
+                row.append(0x8000 | rgb555((r << 16) | (g << 8) | b))
+            yield base+n, row
+
+
 def pack_players(program, regions, out):
     # c6ce/c73e/cde6 + 68ca use both art sets, not just fixed overhead LOD0.
     # Only pack graphics selected by this cartridge.
@@ -81,7 +97,7 @@ def pack_players(program, regions, out):
     ids.update(range(0x140F, 0x141B))  # 232f4: the four substitutes on the benches
     ids.update(range(0x141b,0x1472))  # 22da8..2320c: medical crew, stretcher and patient
     # World task 32 starts at 25868, bypassing the alternate entrance.
-    for first, stop in ((6,12), (26,33), (34,40)):
+    for first, stop in ((6,12), (26,40)):
         ids.update(range(0x149c+first,0x149c+stop))
     ids.update(range(0x1528,0x154c))  # 17a36 overhead throws: close and distant use the same composites
     ids.update(range(0x1596,0x15a3))  # 2c7d4 net bulge, three sections and the full-width pose
@@ -178,7 +194,8 @@ def pack_players(program, regions, out):
             addrs[25:]=[0x13974+2*i for i in range(7)]
         pal=[packed_color(program,a,levels) for a in addrs[1:]]
         palettes+=struct.pack('<I64H',bank,0,*pal,*([0]*32))
-    for bank,colors in chain(title_cluts(program),selection_cluts(program),continue_cluts(program)):
+    for bank,colors in chain(title_cluts(program),selection_cluts(program),continue_cluts(program),
+                             referee_blush(program, levels)):
         palettes+=struct.pack('<I64H',bank,*colors,*([0]*(64-len(colors))))
     (out/'ic_cluts.bin').write_bytes(palettes)
     pack_colors(program,palettes,out)

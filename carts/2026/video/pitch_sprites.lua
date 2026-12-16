@@ -76,7 +76,7 @@ local compose<const> = function(game,batch,emit)
 			elseif medic.visible then scale,sx,sy=medic.scale,medic.sx,medic.sy
 			else goto next_entity end
 		elseif i>last_effect and invader then
-			if invader.departed then goto next_entity end
+			if not invader.graphic or invader.departed then goto next_entity end
 			y=invader.y;scale,sx,sy=camera.project(game,invader.x,y,0)
 		elseif i>last_effect then
 			y=piet.y;scale,sx,sy=camera.project(game,piet.x,y,0)
@@ -154,6 +154,12 @@ local compose<const> = function(game,batch,emit)
 				local n<const> = official.appearance=='whistle' and facing_octant or (official.facing==192 and 3 or 0)
 				emit(batch,(official.appearance=='whistle' and ref_kit.whistle_body or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
 				emit(batch,official.pose+n+lod,0,x,y,unit,unit)
+			elseif official.appearance=='surprise' then
+				if official.pose==0 then
+					emit(batch,ref_kit.standing+facing_octant+lod,official.blush,x,y,unit,unit)
+				else
+					emit(batch,official.pose+lod,official.blush,x,y,unit,unit,official.facing==128)
+				end
 			elseif official.appearance=='spin' then
 				local turn<const> = (official.spin_start+official.pose*official.spin_step+1)&7
 				emit(batch,0x1280+turn+lod,0,x,y,unit,unit)

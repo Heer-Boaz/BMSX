@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local animation<const> = require('actors/goalkeeper/animation')
 local kit<const> = require('content/goalkeeper_poses')
 local state<const> = require('actors/goalkeeper/states')
@@ -21,6 +22,7 @@ local begin<const> = function(self)
 	self.approach_speed=self.walk*2
 	possession.claim(match,self)
 	match.tracking.lock,match.tracking.locked=match.ball,true
+	match.tracking.lens_target=views.play
 	return '/goal_kick/approach'
 end
 

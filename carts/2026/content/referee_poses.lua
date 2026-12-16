@@ -29,6 +29,30 @@ for i,hold in ipairs({4,4,4,5,5,5,5,5,5,8,12,14,18,22,26,30,72}) do
 	fall_time=fall_time+hold
 end
 
+local stagger<const> = {
+	{frame=0,value=0x125d},{frame=36,value=0x125e},{frame=42,value=0x125f},
+	{frame=48,value=0x1260},{frame=54,value=0x125f},{frame=60,value=0x125e},
+	{frame=66,value=0x125f},{frame=72,value=0x1260},{frame=78,value=0x125f},
+	{frame=84,value=0x125e},{frame=90,value=0x125f},{frame=96,value=0x1260},
+	{frame=102,value=0x125f},{frame=122,value=0x1261},{frame=132,value=0x1257},{frame=142,value=0x1258},
+}
+
+-- 21126: watch for 69 turns, reel for 140, then finish with the same
+-- stagger as a ball contact. The colour returns while he is still down.
+local startled<const> = {
+	{frame=0,value=0},{frame=69,value=0x1259},{frame=81,value=0x125a},
+	{frame=89,value=0x125b},{frame=93,value=0x125c},{frame=105,value=0x125d},
+}
+for _,key in ipairs(stagger) do
+	startled[#startled+1]={frame=209+key.frame,value=key.value}
+end
+local surprise<const> = motion(209+152,startled,{{frame=209+132,event='plant_foot',direction='forward'}})
+surprise.apply=function(official,frame)
+	if frame==69 then official.facing=(official.facing+64)&128 end
+	local bank<const> = frame<210 and 0x1a0+math.min(14,frame//4) or 0x1af+math.min(14,(frame-210)//4)
+	official.blush=bank-0x18
+end
+
 return {
 	spin=motion(turn_time,turns),
 	fall=motion(fall_time,fall),
@@ -36,13 +60,8 @@ return {
 	stumble=motion(19,{
 		{frame=0,value=0x1259},{frame=5,value=0x125a},{frame=10,value=0x125b},{frame=15,value=0x125c},
 	}),
-	stagger=motion(152,{
-		{frame=0,value=0x125d},{frame=36,value=0x125e},{frame=42,value=0x125f},
-		{frame=48,value=0x1260},{frame=54,value=0x125f},{frame=60,value=0x125e},
-		{frame=66,value=0x125f},{frame=72,value=0x1260},{frame=78,value=0x125f},
-		{frame=84,value=0x125e},{frame=90,value=0x125f},{frame=96,value=0x1260},
-		{frame=102,value=0x125f},{frame=122,value=0x1261},{frame=132,value=0x1257},{frame=142,value=0x1258},
-	},{{frame=132,event='plant_foot',direction='forward'}}),
+	stagger=motion(152,stagger,{{frame=132,event='plant_foot',direction='forward'}}),
+	surprise=surprise,
 	whistle=motion(31,{
 		{frame=0,value=0x1298},{frame=7,value=0x12a0},
 	},{{frame=11,event='blow_whistle',direction='forward'}}),

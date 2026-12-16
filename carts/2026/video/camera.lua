@@ -57,9 +57,10 @@ end
 local publish_official<const> = function(official)
 	local match<const> = official.scene.members.match
 	local x<const>,y<const> = official.x//65536,official.y//65536
-	local scale<const> = project(match,x,y,0)
+	local scale<const>,sx<const>,sy<const> = project(match,x,y,0)
 	local dx<const> = x-(match.scroll_x<<4)
 	official.x,official.y=(x<<16)|(((dx*scale)>>4)&65535),y<<16
+	return sx,sy
 end
 
 -- 6a26 walks up the raster until the first inverse-projected texel
@@ -182,7 +183,8 @@ end
 -- the preceding projection, then publish the new lens for the field slots.
 local track_field<const> = function(match)
 	local lens<const> = match.tracking
-	local target<const> = lens.lens_target
+	-- 70F8 and 7164 yield inside the pan; the lens task resumes afterwards.
+	local target<const> = lens.pan_dx==0 and lens.lens_target
 	if target then
 		lens.angle = lens.angle + math.max(-2, math.min(2, target.angle - lens.angle))
 		lens.height = lens.height + math.max(-1, math.min(1, target.height - lens.height))

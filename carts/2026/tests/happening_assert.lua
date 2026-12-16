@@ -38,7 +38,32 @@ local retake<const> = function(corner)
 	end
 	error('retake did not return the ball to play')
 end
-return {kind='unit',phase_cycles={corner=190000000,free_kick=240000000},tests={
+return {kind='unit',phase_cycles={invasion=420000000,corner=190000000,free_kick=240000000},tests={
+	invasion=function()
+		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		m.rng=0x908e
+		m.cup.invader_rate,m.cup.invader_points=1,120
+		local surprise
+		m:on({event='invader_surprise',handler=function() surprise=m.tick+0x94e end})
+		local official<const> = m.referee
+		-- World corner, USA–France. Supply the measured random word at
+		-- entry to task 32; the runner's lane determines the pursuit.
+		for tick=0x94e,0x10b4 do
+			if tick==0xde4 then m.rng=0xd5df end
+			local stick<const> = tick<2606 and 0 or tick<2686 and 5 or tick<3366 and 4 or 0
+			m:advance(stick)
+			if tick==0xe1f then
+				assert(official.x//65536==0xf0e and official.y//65536==0x1562,'interception')
+			elseif tick==0xf5e then
+				assert(surprise==tick and m.invader.x==0x1448,'surprise beside the referee')
+				assert(official.x//65536==0x1292 and official.y//65536==0x1574,'end of pursuit')
+			elseif tick==0x10b3 then
+				assert(official.x//65536==0x1292,'referee still down')
+			end
+		end
+		assert(official.x//65536==0x120a,'referee back on his feet')
+		m.scene:dispose()
+	end,
 	corner=function() retake(true) end,
 	free_kick=function() retake(false) end,
 }}

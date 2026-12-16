@@ -1,5 +1,6 @@
 require('tests/football_world')
 local field<const> = require('tests/field_entry').players
+local camera<const> = require('video/camera')
 local cup<const> = require('game/cup')
 local actions<const> = require('rules/special_menu')
 
@@ -42,7 +43,12 @@ local play<const> = function(route,open,close,release,speed,resume,blocked)
 			elseif tick==release then
 				assert(m.ball.speed==speed,'no delivery at '..tick)
 			end
-			if tick==resume then assert(m:has_tag('live_play'),'play did not resume at '..tick) end
+			if tick==resume-1 and (route==corner or route==home_line or route==far_line) then
+			-- 17ACE: the high view covers more ground at the same screen width.
+			local scale<const> = camera.project(m,m.scroll_x<<4,(m.scroll_y+16)<<4,0)
+			assert(scale==(344<<16)//152,'high view before delivery: '..scale)
+		end
+		if tick==resume then assert(m:has_tag('live_play'),'play did not resume at '..tick) end
 		end
 	end
 	if not close then assert(not pad.order and pad.points==5) end

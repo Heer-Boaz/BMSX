@@ -67,46 +67,85 @@ local approach<const> = function(self,x,y,dx,dy,speed)
 	self.busy=true
 	self.aim=(heading+16)&0xe0
 	self.x,self.y=x<<16,y<<16
-	return dx,dy,distance//speed
+	local duration<const> = distance//speed
+	self.steps_left=duration-1
+	if duration==0 then self.vx,self.vy=dx<<16,dy<<16
+	else self.vx,self.vy=divs(dx<<16,duration),divs(dy<<16,duration) end
 end
 
--- 20f82 / 2103c: close on the moving camera target, then keep
--- following until the actor has left the pitch.
+local gait<const> = function(self,stride)
+	self.stride=self.stride+stride
+	if self.stride>=65536 then
+		self.stride=self.stride-65536
+		self.cycle=(self.cycle+4)&31
+	end
+end
+
+-- 2103C: the same asymmetric box gates approach, escape and recapture.
+local within_reach<const> = function(dx,dy)
+	return dx>=-384 and dx<384 and dy>=-768 and dy<768
+end
+
+-- 20F82: run at the last sampled target, not its new position every
+-- tick. Beyond the camera the same vector advances twice (20F2A).
 local chase<const> = function(self)
 	local match<const> = self.scene.members.match
 	local target<const> = match.invader.focus
-	local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
-	if dx>=-384 and dx<384 and dy>=-768 and dy<768 then
-		match.state_machines:dispatch('invader_reached')
-		return '/escort'
+	local x<const>,y<const> = self.x//65536,self.y//65536
+	local dx<const>,dy<const> = target.x-x,target.y-y
+	-- 20F96 tests reach before 20F9C renews the exhausted vector.
+	local reached<const> = within_reach(dx,dy)
+	if self.steps_left<0 or (self.steps_left==0 and not reached) then
+		approach(self,x,y,dx,dy,20)
 	end
-	self.aim=geo.polar(dx,dy)
+	if reached then
+		self.appearance,self.check_in='standing',0
+		return '/wait_for_invader'
+	end
+	self.steps_left=self.steps_left-1
 	turn(self,8)
-	local vx<const>,vy<const> = geo.vector(self.facing,20)
-	self.x,self.y=self.x+vx,self.y+vy
-	self.cycle=(self.cycle+1)&31
+	self.x,self.y=self.x+self.vx,self.y+self.vy
+	gait(self,23405)
+	local run_x<const>,run_y<const> = self.x,self.y
+	local sx<const>,sy<const> = publish(self)
+	if self.steps_left>0 and (sx< -192 or sx>=192 or sy< -64 or sy>=240) then
+		self.steps_left=self.steps_left-1
+		self.x,self.y=run_x+self.vx,run_y+self.vy
+	end
+end
+
+-- 20FA8–21024: once close, wait for the invader to pass. That edge
+-- starts the final 70 running turns. Reassess the gap every fourth turn.
+local wait_for_invader<const> = function(self)
+	if self.check_in==0 then
+		local target<const> = self.scene.members.match.invader.focus
+		local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
+		if not within_reach(dx,dy) then return '/escort' end
+		self.aim=geo.polar(dx,dy)
+	end
+	self.check_in=(self.check_in+1)&3
+	turn(self,8)
 	publish(self)
 end
 
 local escort<const> = function(self)
 	local target<const> = self.scene.members.match.invader.focus
 	local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
-	if dx>=-384 and dx<384 and dy>=-768 and dy<768 then
-		self.appearance='standing'
-	else
-		self.appearance='running'
-		self.x=self.x+((dx<0 and -12 or 12)<<16)
-		if dy~=0 then self.y=self.y+((dy<0 and -2 or 2)<<16) end
-		self.cycle=(self.cycle+1)&31
+	if self.check_in==0 then
+		if within_reach(dx,dy) then return '/watch_invader' end
+		self.aim=geo.polar(dx,dy)
 	end
-	self.aim=geo.polar(dx,dy)
+	self.check_in=(self.check_in+1)&3
 	turn(self,8)
+	self.x=self.x+((dx<0 and -12 or 12)<<16)
+	if dy~=0 then self.y=self.y+((dy<0 and -2 or 2)<<16) end
+	gait(self,14043)
 	publish(self)
 end
 
 local centre_run<const> = function(self)
 	local x<const>,y<const> = self.x//65536,self.y//65536
-	return approach(self,x,y,-x,0x1000-y,36)
+	approach(self,x,y,-x,0x1000-y,36)
 end
 
 -- 20a98 / 20ae0: take the last step short of the crossing and turn
@@ -119,14 +158,14 @@ local line_run<const> = function(self)
 	self.mirror=left
 	local dx<const> = restart.x+(left and 256 or -256)-x
 	local dy<const> = restart.y-y+(throwing and 0 or (restart.y>=0xe80 and 64 or -64))
-	return approach(self,x,y,dx,dy,36)
+	approach(self,x,y,dx,dy,36)
 end
 
 -- 20948: approach one body length short of the offender.
 local card_run<const> = function(self)
 	local offender<const> = self.scene.members.match.set_piece.offender
 	local x<const>,y<const> = self.x//65536,self.y//65536
-	return approach(self,x,y,offender.x-x,offender.y-y+(offender.y>=y and -256 or 256),32)
+	approach(self,x,y,offender.x-x,offender.y-y+(offender.y>=y and -256 or 256),32)
 end
 
 -- 20a3c: step perpendicular to the shot line, away from the nearer
@@ -138,7 +177,7 @@ local free_kick_run<const> = function(self)
 	local quarter<const> = restart.side==0 and -64 or 64
 	local dx<const>,dy<const> = geo.vector(angle+(restart.y<pitch.restart_split and -quarter or quarter),0x300)
 	local x<const>,y<const> = self.x//65536,self.y//65536
-	return approach(self,x,y,restart.x+dx//65536-x,restart.y+dy//65536-y,20)
+	approach(self,x,y,restart.x+dx//65536-x,restart.y+dy//65536-y,20)
 end
 
 local run<const> = function(plan,stride,arrival)
@@ -146,22 +185,14 @@ local run<const> = function(plan,stride,arrival)
 		if self.steps_left<=0 then return arrival end
 		self.steps_left=self.steps_left-1
 		self.x,self.y=self.x+self.vx,self.y+self.vy
-		self.stride=self.stride+stride
-		if self.stride>=65536 then
-			self.stride=self.stride-65536
-			self.cycle=(self.cycle+4)&31
-		end
+		gait(self,stride)
 		turn(self,8)
 		publish(self)
 	end
 	return {
 		entering_state=function(self)
-			local dx<const>,dy<const>,duration<const> = plan(self)
+			plan(self)
 			self.appearance,self.cycle,self.stride='running',0,0
-			self.steps_left=duration-1
-			if self.steps_left>0 then
-				self.vx,self.vy=divs(dx<<16,duration),divs(dy<<16,duration)
-			end
 			return step(self)
 		end,
 		update=step,
@@ -169,7 +200,7 @@ local run<const> = function(plan,stride,arrival)
 end
 
 return {
-	chase=chase, escort=escort,
+	chase=chase, wait_for_invader=wait_for_invader, escort=escort,
 	observe=observe,
 	watch=track('/watch','standing'),
 	turn_to_ball=track('/turn_to_ball','standing',function(self) turn(self,4) end),

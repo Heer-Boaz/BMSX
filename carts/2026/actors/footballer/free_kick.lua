@@ -60,7 +60,7 @@ end
 local position<const> = function(self)
 	local camera<const> = self.scene.members.match.tracking
 	-- 17EEA: the high view tracks the taker only after the approach.
-	camera.lock,camera.locked,camera.lens_target=self,true,views.free_kick
+	camera.lock,camera.locked,camera.lens_target=self,true,views.set_piece
 	local vx<const>,vy<const> = geo.vector(self.assignment.base,1)
 	camera.offset_x,camera.offset_y=vx*0xa0//131072,vy*0x60//131072
 	self:stand(((self.facing+16)&255)>>5)
@@ -100,7 +100,6 @@ local strike<const> = function(self)
 	pass(match,self,math.max(-0x1980,math.min(0x1980,restart.x+dx//65536)),
 		math.max(0x180,math.min(0x1880,restart.y+dy//65536)),kick.speed)
 	match.referee.busy=false
-	match.tracking.lens_target = views.play
 	return set.strike(match,self)
 end
 

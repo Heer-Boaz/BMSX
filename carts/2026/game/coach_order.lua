@@ -20,7 +20,7 @@ end
 
 local summon<const> = function(match)
 	local player<const>, lens<const> = match.piet.player, match.tracking
-	lens.lock, lens.locked, lens.offset_y, lens.lens_target = player, true, 28, views.card
+	lens.lock, lens.locked, lens.offset_y, lens.lens_target = player, true, 28, views.close_up
 	panels.cue(match, 1-player.side, reactions.summon)
 	panels.cue(match, player.side, reactions.protest)
 end

@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
 local claim<const> = require('game/controls').claim
@@ -27,6 +28,7 @@ end
 
 local whistle<const> = function(match)
 	local c<const> = match.tracking
+	c.lens_target=views.play
 	match.ball.flags=match.ball.flags&(0xffff~ball_flags.stopped);c.lock=nil;c.offset_x,c.offset_y=0,0;c.locked=false
 	stands.resume();match.stand_zone=-1;match.flow:transition_to('/open_play');match.score.caption=0;match.set_piece=nil
 end

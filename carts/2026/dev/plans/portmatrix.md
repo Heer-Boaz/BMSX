@@ -14,6 +14,9 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 17AAA–17AE2, 17A6C, 16A6C | Hoge camera vanaf de plaatsing bij hoekschop en inworp. Terug naar de speellens op het fluitsignaal. | MAME World VS–Frankrijk zonder veldbestormer: D95 en DB5 hoek 40, hoogte 98, brandpunt 158; DE5 terug op 80/78/158. BLua32 restart_orders: schaal bij hoekschop en beide inworpen gecontroleerd. |
+| 1ACAA, 25772, 20F64–2105A, 70F8/7164 | De veldbestormer wacht op de melding; close-up en achtervolging volgen het cameradoel. Buiten beeld loopt de scheidsrechter twee stappen, tijdens een lopende horizontale pan wacht de zoom. | MAME World hoekschop, teller op 120; BLua32 met het gemeten lotingswoord D5DF op DE4. E1F arbiter F0E/1562; F5E arbiter 1292/1574 en veldbestormer X=1448. Geen bewijs voor identiek toevalsverloop vóór DE4. |
+| 258B8–259A2, 20B7E, 21126–2117A | Twee ontbrekende aanloopposes, vier zwaaibewegingen inclusief pose 33. De scheidsrechter bloost, valt en krabbelt overeind. | MAME EA5 → F5E: 185 ticks tot cue 62, niet 95. BLua32 op 10B4 weer op X=120A; 258 kleurmetingen uit de ROM-uitvoering gelijk na BGR555-omzetting. Invasion-integratietest tot hervatting van het spel. |
 | 1C3E8, E896 → 5CDE | Landenkeuze en continue-kader delen geen paletnummers meer. De laatste zes stappen van de vlagverduistering werden door kaderkleuren vervangen. | Gegenereerde bank: 139 unieke nummers, twaalf verschillende aflopende vlagpaletten en zeven correcte kaderrotaties. selection_screen en result_screen geslaagd. |
 | 209CC, 210E0–210F2, 211D6–211E6, 2125E | Scheidsrechter na balcontact: achterwaartse stap −120 in plaats van +136, in beide richtingen inclusief de uitloopsnelheid. | MAME World vanaf A67, snelheid 24, X=0. Achteruit B08: −295 → −415, B04: 304 → 431; vooruit AB5: 265 → 416, AB9: −256 → −400. BLua32 referee_footing voorheen −159 op B08, nu alle vier gelijk. |
 | 17F16–17F76, 13650, 136E6 → 13730, 18172–18194 | Vrije trap na de opstellimiet: achterblijvers stoppen bij spelhervatting waar ze zijn, nemen de eindrichting aan en verlaten de muur. | BLua32 late_wall via de scheidsrechter: één verdediger op tijd. Vóór de correctie bleef verdediger 1 onderweg; nu zijn alle tien veldspelers binnen twee ticks beschikbaar. Ook links en rechts met normale loopsnelheid gecontroleerd. |
@@ -107,7 +110,7 @@
 | 7C82, 827E, 209CC, 212D0, 21410 | Scheidsrechter ontwijkt, draait of valt bij balcontact, met cue 31 | official_contact: twee treffers en hervatting van het volgen zonder spelonderbreking |
 | 1E794, 2D4C4, 2D8F2, D336–D4BA, 30280 | Actieknop en optioneel puntenbord per deelnemer | orders, orders_screen, two_ports, cup; niet alle looptijden en combinaties vergeleken |
 | 1A3A6, 1AB42 | Uitgeversbeeld met fades, 120 ticks en elke vierde titelronde. World 7FFFE=3 → F6F[3]=0B: bit 1 slaat de regiowaarschuwing over. | title, title_codes, selection_screen, cup; rondes zonder demo of ranglijst |
-| 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Geen bewijs voor exacte achtervolgingstiming of uitwijzing. |
+| 1759E, 1B194, 1ACD0, 20F64 en 256F0 | Veldbestormer bij de optionele kastinstelling invader_rate (0, 1, 2). World start bij 25868, niet 257D0. | invasion: melding, muziek, effect 62, acteur, hervatting via corner. Achtervolging bij hoekschop zie 20F64 hierboven; de route na uitwijzing is niet gemeten. |
 | Top tien met naaminvoer, beide demowedstrijden en handmatig VTR-menu | Uitgesteld op verzoek | Geen implementatie in deze ronde |
 
 ### Bal afpakken · World 2.2O

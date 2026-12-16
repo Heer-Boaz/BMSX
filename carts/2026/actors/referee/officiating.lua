@@ -19,7 +19,7 @@ end
 
 local brake<const> = function(self)
 	local drag<const> = self.vx//8
-	if drag==0 then return self.backward and '/stagger' or '/recover' end
+	if drag==0 then publish(self);return self.backward and '/stagger' or '/recover' end
 	self.vx=self.vx-drag
 	self.x=self.x+(self.vx<<16)
 end
@@ -65,7 +65,7 @@ end
 local register<const> = function()
 	library.register('officiating',{
 		initial='lineup',
-		on={line_up='/lineup',pursue_invader='/pursuit',invader_gone='/observe',ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
+		on={line_up='/lineup',pursue_invader='/pursuit',invader_surprise='/startled',ball_contact='/contact',goal='/called_to_centre',ball_out='/called_to_line',foul_seen='/await_decision'},
 		timelines={whistle={def=poses.whistle,autoplay=false}},
 		states={
 			called_to_centre={update=function() return '/run_to_centre' end},
@@ -149,20 +149,38 @@ local register<const> = function()
 			},
 			brake={entering_state=brake,update=brake},
 			stagger={
-				entering_state=publish,
 				timelines={balance={def=poses.stagger,on_finished=movement.observe}},
 				update=hold_pose('balance'),
 			},
 			recover={
-				entering_state=publish,
 				timelines={balance={def=poses.regain_balance,on_finished=movement.observe}},
 				update=hold_pose('balance'),
 			},
 			pursuit={
-				entering_state=function(self) self.busy,self.appearance,self.cycle=true,'running',0 end,
+				entering_state=function(self) self.busy,self.appearance,self.cycle,self.stride,self.steps_left=true,'running',0,0,-1 end,
 				update=movement.chase,
 			},
-			escort={update=movement.escort},
+			wait_for_invader={entering_state=movement.wait_for_invader,update=movement.wait_for_invader},
+			escort={
+				entering_state=function(self)
+					self.scene.members.match.state_machines:dispatch('invader_reached')
+					-- 20FB0 and 20FDE both advance the phase on this turn.
+					self.appearance,self.check_in='running',1
+					return movement.escort(self)
+				end,
+				update=movement.escort,
+			},
+			watch_invader={entering_state=function(self) self.appearance='standing';publish(self) end},
+			startled={update=function() return '/surprise' end},
+			surprise={
+				entering_state=function(self)
+					self.appearance,self.backward='surprise',true
+					-- 211E6 adds the integer part of the pursuit velocity.
+					self.vx=self.vx//65536
+				end,
+				timelines={balance={def=poses.surprise,on_finished=movement.observe}},
+				update=hold_pose('balance'),
+			},
 			called_to_line={update=function() return '/run_to_line' end},
 			run_to_line=movement.run_to_line,
 			face_line={
