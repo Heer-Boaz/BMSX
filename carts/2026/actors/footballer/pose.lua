@@ -38,8 +38,12 @@ end
 local flight<const> = function(self, pose, clip, evaluation)
 	self.draw_z = clip.heights[evaluation.frame + 1]
 	self.x, self.y = self.x + self.air_dx // 65536, self.y + self.air_dy // 65536
-	local octant<const> = ((self.facing + 16) & 255) >> 5
-	self.kick_graphic = pose.pose + (clip.twisting and octant >> 1 or octant)
+	-- CB3E precedes CE26: resolve the octant at publication, after
+	-- contact can turn the head. CB52 / CBEA use the drawing's shadow
+	-- flag even when the last flight sample is at ground level.
+	self.action, self.pose_stride = pose.pose, clip.twisting and 4 or 8
+	self.shadowless = pose.shadowless
+	self.shadow_y = not pose.shadowless and self.y
 	if not self.has_ball then return end
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
@@ -87,6 +91,7 @@ end
 
 local clear_pose<const> = function(self)
 	self.action, self.pose_stride, self.draw_z, self.kick_graphic = 0, 8, 0, 0
+	self.shadowless, self.shadow_y = false, nil
 end
 
 return {

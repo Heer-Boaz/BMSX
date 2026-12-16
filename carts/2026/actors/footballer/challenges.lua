@@ -139,7 +139,7 @@ end
 -- carrier can lose possession, even if another player is closer.
 local tackle<const> = function(self,match)
 	local other<const> = match.owner
-	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or relations.committed(other) then return end
+	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or not relations.available(other) then return end
 	local dx<const>,dy<const> = geo.vector(self.facing,64)
 	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
 	-- CD70 clears the whole D6 on underflow. The final ordinary

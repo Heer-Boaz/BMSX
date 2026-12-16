@@ -218,6 +218,19 @@ return {kind='unit',tests={
 		assert(not carrier.has_ball and jumps==3 and not carrier:resume_action(),'bounces '..jumps)
 		assert(teammate.x<carrier.x and not teammate:resume_action(), "teammate came to help")
 	end,
+	-- 1751E makes a recalled player unavailable before his first
+	-- step. A slide already in progress cannot steal the restart.
+	slide_during_recall = function()
+		local match<const>,defender<const>,carrier<const> = setup()
+		match.owner.has_ball=false
+		match.owner,carrier.has_ball=carrier,true
+		defender.state_machines:dispatch('slide')
+		carrier.x=defender.x+32
+		require('game/formation').recall(match,carrier.side)
+		defender:resume_action()
+		assert(carrier.has_ball and not defender.has_ball,'slide took possession after the recall')
+		match.scene:dispose()
+	end,
 	late_ordinary_slide = function()
 		local match<const>, _, carrier<const> = setup()
 		local defender<const> = match.players[2]

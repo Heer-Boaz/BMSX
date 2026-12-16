@@ -1,3 +1,4 @@
+local weight<const> = require('rules/highlights')
 local ball_flags<const> = require('rules/ball_flags')
 local assistance<const> = require('actors/footballer/assistance')
 local field_kit<const> = require('content/footballer_poses')
@@ -157,7 +158,10 @@ local register<const> = function()
 	-- B2A6 keeps the jumper vulnerable. B302 blocks a second touch,
 	-- not an opponent's challenge, through the landing.
 	challenges.header = {
-		entering_state = function(self) self.moving_jump=false end,
+		entering_state = function(self)
+			self.scene.members.match.highlight=weight.shot
+			self.moving_jump=false
+		end,
 		update = pose.advance,
 		timelines = { contact = {
 			def = pose.definition(moves.header, header, moves.throw_arc),

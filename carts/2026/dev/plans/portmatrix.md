@@ -14,6 +14,8 @@
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 07622–07758 | Teruggeroepen balbezitter uitgesloten van sliding. | slide_during_recall faalde vóór de wijziging. contact 28/28. |
+| B2A6, CB3E / CE26, CB52 / CBEA | Afzet bij kopduel telt mee voor de herhaling. Richting na balcontact; schaduw volgt pose. | replay_history, footwork, clearance, attack, duel, discipline en replay 107/107. |
 | 2EB1C / 2EB8A → A66A / A91A, A6EE, 846A / 852A | Bij balverlies tijdens de draai of hakbal gaat het voetcontact door. Alleen het vrijgeven van de bal vereist nog bezit. | World met eigenaarswissel: schot A4A → 500,1100,0; pass A4A en hakbal A4C → 3F,E00,0. Snelheid 25 en richting 33 blijven behouden. Cart: late_shot en late_pass faalden voordien, nu inclusief late_backheel geslaagd. attack, footwork, delivery, pass_credit, special, replay_history 92/92. |
 | BF50 → C028 / C646 / C5A8 / C4AA / C436, C6B0, 1022A | Een greep telt niet tijdens het vasthouden. De speciale sliding en gewone val geven geen extra herhaling; struikelen, wegslaan en werpen tellen bij zichtbaar contact. | World: vijf gecontroleerde uitkomsten op A4F. Geen markering bij 5 en 8; 80 bij 7, 9 en A. Cart: twee foutieve herhalingen vóór herstel, na herstel beide weg en tweede weergave bij wegslaan behouden. replay_history, replay, contact en duel 43/43. |
 | 1131C / 1134E → 115CE → 113E4 → 1147E | Tijdens het uitkomen voor een losse bal blijft een nieuwe pass wachten. Zodra de bal de achtervolgingszone verlaat beoordeelt de keeper de pass in dezelfde beurt. | MAME World met gecontroleerde pass: A66 X=E852, pass A67 verder naar E881, bal buiten zone A68 → 1147E en terug naar E86B. Headless pass_during_rush controleert beide richtingen. keeper_defence, keeper, attack, setpiece en discipline 95/95. |
@@ -568,7 +570,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 0733C–07416 | 10 | Aanwezig | Octant, richting en afstand via acht spiegelingen. | game/geometry.polar en tabel uit prepare_cart.py. |
 | 07460–075A6 | 8 | Deels | Snijpunt, deling, richting aanpassen en verplaatsen. | goalkeeper/saves, movement, geometry en celebration_motion. Afronding per aanroep vergelijken. |
 | 075B8–075FA | 2 | Aanwezig | Kandidaten op afstand rangschikken. | free_kick en assistance; onderscheid DBRA-limiet en hoge woord van het kwadraat. |
-| 07622–0770E | 4 | Deels | Positief veldrecord in volgorde, gewoon vak ±192 en balbezittervak ±128, bovengrens exclusief. | duels, challenges en relations. De vier vroege returns bij 1B11 ontbreken met de demonstratie. |
+| 07622–0770E | 4 | Aanwezig | Positief veldrecord in volgorde, gewoon vak ±192 en balbezittervak ±128, bovengrens exclusief. | 7622/76CA → duels.probe en relations.opponent_at; 7692/770E → challenges.tackle en relations.available. 1B11 uitgesteld met de demo. |
 | 0775A–0778E | 2 | Aanwezig | Effecten bijwerken en plaatsen. | components/field_effects en content/field_effects. Zie ook keeperimpact en net. |
 | 079CC–079E4 | 3 | Aanwezig | Goniometrie voor beeldprojectie. | video/camera en geometry. |
 | 07A08–080F8 | 2 | Aanwezig | Balbeurt, doelvlak, uitbal, aanraking, presentatielagen. | actors/ball, score, field_effects en stands; inclusief 21 en vlagreacties. |
@@ -583,7 +585,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 09F10 | 1 | Deels | Balbezit en verdedigende invoer, afzonderlijke route bij 1B11. | footwork, juggling, duels en attack; geen 9F18–A1A0-demobesturing. |
 | 0A606–0A7A0 | 3 | Aanwezig | Schot, trapaanloop en contact. | kick, attack en challenges; markering 40. |
 | 0A900–0AB70 | 5 | Aanwezig | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
-| 0AE4E–0B2A6 | 3 | Deels | Schotvarianten en inzet zonder bezit. | attack, aerial, duels; geen keuze via attractvariant 1B11. |
+| 0AE4E–0B2A6 | 3 | Aanwezig | Korte en lange aanloop en kopduel zonder bezit. | AE4E/AEA6 → aerial, action_timing en kick_poses; B2A6 → duels, contact_poses en markering voor herhaling bij afzet. 1B11 uitgesteld met de demo. |
 | 0B352–0BBFA | 4 | Aanwezig | Sliding en vervolgaanvallen. | challenges, duels, grappling en keuze 1 via game/orders. Demo-invoer via +1A uitgesteld. |
 | 0BC4A–0BECE | 19 | Deels | Stand, richtingsrooster, lopen en per beurt één tegenstander aftasten. | movement en relations. Herstel na duel en kaart gecontroleerd op flank-shot. |
 | 0BEE4–0C646 | 15 | Deels | Slachtofferdispatcher en reacties. | rules/contact en hit_reactions dekken onder meer vegen, grijpen, werpen en vastpinnen. Niet alle zestien slots als zelfstandig effect, zie BF0C. |

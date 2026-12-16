@@ -54,6 +54,12 @@ local goal_mouth<const> = function(tick, incoming, contact, speed, heading, cpu)
 	return player
 end
 
+local sprites<const> = require('video/pitch_sprites')
+local kit<const> = require('content/footballer_poses')
+local count_shadow<const> = function(picture,graphic)
+	if graphic==kit.ground_shadow then picture.count=picture.count+1 end
+end
+
 local advance<const> = require('game/match').advance
 
 -- Physical USA/France switches from the World 2.2O captures. No
@@ -243,14 +249,31 @@ return { kind = 'unit', phase_cycles = {
 	long_volley_aim = function() goal_mouth(2625, 160, 12, 54, 109) end,
 	header_aim = function()
 		local player<const> = goal_mouth(2624, 128, 15, 63, 109)
-		for turn = 16, 25 do player:resume_action() end
+		-- World AD82 → CE32: the contact picture already looks down the shot line.
+		player:publish_pose()
+		assert(player.graphic==0x542,'header facing changed after contact')
+		local picture<const> = {count=0}
+		for turn=15,24 do
+			sprites.compose(player.scene.members.match,picture,count_shadow)
+			player:resume_action()
+		end
+		assert(picture.count==5,'last header pose should have no ground shadow')
 		assert(player.x == -0x1671 and player.y == 0x600)
 		assert(aem.current('sfx', assets.audio_cue_25))
 	end,
 	turn_aim = function() goal_mouth(2624, 192, 10, 63, 110) end,
 	heel_aim = function() goal_mouth(2624, 0, 12, 63, 110) end,
 	falling_aim = function() goal_mouth(2625, 128, 5, 63, 110) end,
-	twist_aim = function() goal_mouth(2625, 192, 18, 63, 109) end,
+	twist_aim = function()
+		local player<const> = goal_mouth(2625, 192, 18, 63, 109)
+		for turn=19,36 do player:resume_action() end
+		local picture<const> = {count=0}
+		sprites.compose(player.scene.members.match,picture,count_shadow)
+		assert(picture.count==1,'missing shadow at the bottom of the twist')
+		player:resume_action()
+		sprites.compose(player.scene.members.match,picture,count_shadow)
+		assert(picture.count==1,'twist shadow survived landing')
+	end,
 	scissors_aim = function() goal_mouth(2650, 0, 23, 63, 109) end,
 	overhead = function()
 		local player<const> = goal_mouth(2730, 0, 17, 63, 109)
