@@ -174,7 +174,29 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hb==f[8],'attack: ball '..hb)
 	assert(hp==poses,'attacking composites '..hp)
 end
+-- 2EB1C / 2EB8A: possession changes during the pivot. Contact
+-- still places the ball but must not redirect the new owner's flight.
+local late_contact<const> = function(action,turns,x,y)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	m.flow:transition_to('/open_play')
+	local player<const>,ball<const> = m.players[12],m.ball
+	player.x,player.y,player.facing,player.target=0,0xe00,128,0
+	player.pass_speed,player.pass_reach=33,0x1000
+	m.owner,player.has_ball=player,true
+	player.state_machines:dispatch(action)
+	m.owner,player.has_ball=m.players[1],false
+	ball.x,ball.y,ball.z=0x500<<16,0x1100<<16,0x123<<16
+	ball.speed,ball.heading=0x25,0x33
+	for turn=1,turns do player:update(m,0xa40+turn) end
+	assert(ball.z==0 and ball.x==x<<16 and ball.y==y<<16,'missing contact after turnover')
+	assert(ball.speed==0x25 and ball.heading==0x33 and m.owner==m.players[1],'redirected the new flight')
+	m.scene:dispose()
+end
+
 return {kind='unit',phase_cycles={french_attack_before_and_after_goal=635040000,loose_recovery_and_french_rebounds=635040000},tests={
+	late_pass=function() late_contact('turn_to_pass',10,0x3f,0xe00) end,
+	late_shot=function() late_contact('turn_to_shoot',10,0x500,0x1100) end,
+	late_backheel=function() late_contact('backheel',12,0x3f,0xe00) end,
 	long_cross_threshold=function()
 		-- One field unit changes the doubled span from 14FE to 1500.
 		local wing<const> = {y=0x502,keeper_x=0x1a00,keeper_y=0xc00,rng=0x101,incoming=64,held=0}

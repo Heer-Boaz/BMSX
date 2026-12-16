@@ -48,10 +48,7 @@ local register<const> = function()
 			},
 			pass = {
 				entering_state = function(self)
-					local match<const> = self.scene.members.match
-					if match.owner == self then
-						kick.pass(match, self, self.x, self.y, self.pass_speed, self.pass_reach)
-					end
+					kick.pass(self.scene.members.match, self, self.x, self.y, self.pass_speed, self.pass_reach)
 					self.state_machines:dispatch('pass_follow')
 					return '/ready'
 				end,

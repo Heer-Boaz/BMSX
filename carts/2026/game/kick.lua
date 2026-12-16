@@ -35,16 +35,14 @@ local aim<const> = function(kicker,tick)
 	return h
 end
 
--- A606 / A66A: same launch, different follow-through. A lost
--- possession during a pivot leaves the kick animation but not a shot.
+-- A606 / A66A mark the shot and ground the ball before 852A checks
+-- possession. Only the owner can change the flight at release.
 local shoot<const> = function(match,kicker,heading,running)
 	kicker.target,kicker.facing=heading,heading
 	if running and stands.boot_lock then kicker:emit('crowd_boot_lock') end
-	if match.owner==kicker then
-		match.highlight=weight.shot
-		match.ball.z=match.ball.z&65535
-		launch(match,kicker,heading,63,0x220000)
-	end
+	match.highlight=weight.shot
+	match.ball.z=match.ball.z&65535
+	launch(match,kicker,heading,63,0x220000)
 	kicker.state_machines:dispatch(running and 'running_follow' or 'shot_follow')
 end
 

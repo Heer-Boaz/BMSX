@@ -188,12 +188,9 @@ local register<const> = function()
 					heel_follow = {
 						entering_state = function(self)
 							-- A91A reads the stick at contact, not at windup.
-							local match<const> = self.scene.members.match
-							if match.owner == self then
-								local facing<const> = self.facing
-								kick.field_pass(match, self, self.x, self.y)
-								self.facing = facing
-							end
+							local facing<const> = self.facing
+							kick.field_pass(self.scene.members.match, self, self.x, self.y)
+							self.facing = facing
 							sound.play(cues.super_tech)
 							sound.play(cues.fine_play)
 						end,
