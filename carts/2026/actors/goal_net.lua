@@ -98,20 +98,41 @@ function goal_net:carry(ball, keeper_x)
 	end
 end
 
--- 7D04–7D5E / 7E58–7EB0: crossing from the field into all three
--- planes is a shot at goal. Entering from the side or above is a miss.
--- A bounce leaves the ball on its original side of each struck plane.
-function goal_net:cross(ball, within_depth)
-	local y<const> = ball.y // 65536
+-- 7DAE latches entry before the scoring gate. Even a dead ball can
+-- stretch the back of the net; only a fresh crossing tests the frame.
+function goal_net:advance(ball)
+	local depth<const> = math.abs(ball.x // 65536)
+	if depth <= goal_line then
+		self.planes = 0
+		return false
+	end
 	local previous<const> = self.planes
-	local planes = (within_depth and before_rear or 0)
+	local inside<const> = previous == enclosed
+
+	-- 7E06–7E44: without a free field effect the ball reflects immediately,
+	-- one unit inside the rear plane. The impact sound plays in either case.
+	if inside and depth >= rear and ball.flags & flags.in_net == 0 then
+		if self.scene.members.match.field_effects:reserve(self, ball.x // 65536, ball.y // 65536) then
+			ball.flags = ball.flags | flags.in_net
+		else
+			local edge<const> = ball.x < 0 and 1 - rear or rear - 1
+			ball.x = (edge << 16) | (ball.x & 65535)
+			ball.speed = ball.speed >> 2
+			ball:reflect_x()
+		end
+		sound.play(cues.net_impact)
+	end
+
+	-- 7E58: a side or roof bounce keeps the ball on its original side.
+	local y<const> = ball.y // 65536
+	local planes = ((inside or depth < rear) and before_rear or 0)
 		| (y >= near_post and y < far_post and between_posts or 0)
 		| (ball.z // 65536 <= roof and below_roof or 0)
-	if planes == enclosed and (previous == 0 or previous == enclosed) then
+	if planes == enclosed and previous == 0 then
 		self.planes = enclosed
 		return true
 	end
-	if planes == enclosed or previous == enclosed then
+	if planes == enclosed or inside then
 		local crossed<const> = planes ~ previous
 		if crossed & between_posts ~= 0 then
 			planes = planes ~ between_posts
@@ -128,27 +149,6 @@ function goal_net:cross(ball, within_depth)
 	end
 	self.planes = planes
 	return false
-end
-
-function goal_net:advance(ball)
-	local depth<const> = math.abs(ball.x // 65536)
-	if depth <= goal_line then self.planes = 0 end
-	if self.planes ~= enclosed then return end
-
-	-- 7E06–7E44: without a free field effect the ball reflects immediately,
-	-- one unit inside the rear plane. The impact sound plays in either case.
-	if depth >= rear and ball.flags & flags.in_net == 0 then
-		if self.scene.members.match.field_effects:reserve(self, ball.x // 65536, ball.y // 65536) then
-			ball.flags = ball.flags | flags.in_net
-		else
-			local edge<const> = ball.x < 0 and 1 - rear or rear - 1
-			ball.x = (edge << 16) | (ball.x & 65535)
-			ball.speed = ball.speed >> 2
-			ball:reflect_x()
-		end
-		sound.play(cues.net_impact)
-	end
-	self:cross(ball, true)
 end
 
 return goal_net

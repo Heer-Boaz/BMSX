@@ -148,6 +148,28 @@ return {kind='unit',phase_cycles={cold_far_line=135475200,throw_after_challenge=
 	net_roof=function() outside_net(1,0xe00,0,true,0xe00,32) end,
 	net_seam=function() outside_net(1,0xabc,32,true,0xb00,16) end,
 	left_net_seam=function() outside_net(-1,0xabc,96,true,0xb00,16) end,
+	dead_ball_hits_rear_net_without_changing_restart=function()
+		for side=-1,1,2 do
+			local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+			local ball<const> = field.ball
+			ball.x,ball.y,ball.z=side*0x1af0<<16,0xe00<<16,0x100<<16
+			ball.exit_x,ball.exit_y=side*0x1a02,0xabc
+			ball.flags,ball.heading,ball.speed,ball.vz=0x20,side==1 and 0 or 128,64,0
+			assert(not ball:resolve_boundaries(false))
+			-- World 2.2O, 7CAC at 2624: force the crossing after the
+			-- end-line call. Both nets slow the same shot on 2625..2627.
+			for i,speed in ipairs({54,44,34}) do
+				ball:advance(2624+i)
+				assert(not ball:resolve_boundaries(false))
+				field.field_effects:advance()
+				assert(field.net.graphic~=0 and ball.speed==speed)
+				assert(ball.exit_x==side*0x1a02 and ball.exit_y==0xabc)
+			end
+			set.resolve_exit(field)
+			assert(field.set_piece.kind==(side==1 and restart_kind.corner or restart_kind.goal_kick))
+			field.scene:dispose()
+		end
+	end,
 	dead_ball_hits_post_without_changing_restart=function()
 		local field<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		local ball<const> = field.ball

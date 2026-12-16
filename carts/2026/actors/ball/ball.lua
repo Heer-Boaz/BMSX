@@ -129,13 +129,14 @@ function ball_actor:resolve_boundaries(open_play)
 	local net<const> = self.scene.members.net
 	local aperture = false
 	if depth > pitch.goal_line then
-		aperture = net:cross(self, depth < pitch.net_rear)
+		aperture = net:advance(self)
 		-- 7D80 precedes the restart gate: a dead ball still hits the frame.
 		if aperture and (y < pitch.near_post + pitch.frame_width or y > pitch.far_post - pitch.frame_width
 			or self.z // 65536 > pitch.crossbar - pitch.frame_width) then
 			self:emit('goal_frame_hit')
 			self.scene.members.match.highlight=weight.woodwork
 			self.flags = self.flags & ball_flags.clear_power
+			net.planes = 0
 			local inside<const> = pitch.goal_line - 1
 			self.x = ((x < 0 and -inside or inside) << 16) | (self.x & 65535)
 			self:reflect_x()

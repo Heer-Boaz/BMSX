@@ -97,10 +97,14 @@ return {kind='unit',tests={
 		local ball<const> = field.ball
 		for side=-1,1,2 do
 			local crossing<const> = ((side * 0x1a01) << 16) | 0xabcd
-			ball.x, ball.y, ball.z = crossing, 0xb20 << 16, 0x240 << 16
-			assert(ball:resolve_boundaries(true))
-			ball.y = 0x10e0 << 16
-			assert(ball:resolve_boundaries(true))
+			for _,y in ipairs({0xb20,0x10e0}) do
+				ball.x, ball.y, ball.z = side*0x19ff << 16, y << 16, 0x240 << 16
+				assert(not ball:resolve_boundaries(true))
+				ball.x = crossing
+				assert(ball:resolve_boundaries(true))
+			end
+			ball.x = side*0x19ff << 16
+			assert(not ball:resolve_boundaries(true))
 			for _, hit in ipairs({{0xb1f, 0}, {0x10e1, 0}, {0xe00, 0x241}}) do
 				ball.x, ball.y, ball.z = crossing, hit[1] << 16, hit[2] << 16
 				ball.flags, ball.heading = 0x301, 193
