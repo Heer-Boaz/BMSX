@@ -1,14 +1,18 @@
 local sound<const> = require('game/sound')
--- World cabinet fdc / 12e0: accept one coin on closure, up to nine.
+-- World 6172 / 1030 / 11F8 / 1230: the two chutes share the counter.
+-- A coin buys one credit on the left, two on the right, with one chime.
 -- Keep the physical switch latch across attract, the game and continue.
 local sample<const> = function(state,keys)
 	local changed<const> = keys~state.keys
 	local pressed<const> = keys&changed
 	state.keys=keys
-	for bit=6,14,8 do
-		if pressed&(1<<bit)~=0 and state.credits<9 then
-			state.credits=state.credits+1;sound.play(0x5f) -- accepted pulse, 0296
-		end
+	if pressed & 0x40 ~= 0 and state.credits < 9 then
+		state.credits = state.credits + 1
+		sound.play(0x5f)
+	end
+	if pressed & 0x4000 ~= 0 and state.credits < 9 then
+		state.credits = math.min(9, state.credits + 2)
+		sound.play(0x5f)
 	end
 	return pressed,changed
 end

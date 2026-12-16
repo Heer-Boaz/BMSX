@@ -47,11 +47,25 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 	two_coin_closures_not_held_starts=function()
 		local c<const> = world.spawn('session')
 		step(c,0x4040);step(c,0x4040);step(c,0);step(c,0)
-		assert(c.credits==2)
+		assert(c.credits==3)
 		step(c,0x8080)
-		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
 		for i=1,5 do step(c,0x8080) end
-		assert(c.credits==0 and c.ports[0].paid and c.ports[1].paid)
+		assert(c.credits==1 and c.ports[0].paid and c.ports[1].paid)
+	end,
+	right_coin_pays_for_both_players=function()
+		local c<const> = world.spawn('session')
+		step(c,0x4000)
+		step(c,0);step(c,0);step(c,0)
+		step(c,0x8080)
+		assert(c.ports[0].paid and c.ports[1].paid and c.credits==0)
+	end,
+	right_coin_at_eight_credits=function()
+		local c<const> = world.spawn('session')
+		for i=1,4 do step(c,0x4000);step(c,0) end
+		assert(c.credits==8)
+		step(c,0x4000)
+		assert(c.credits==9)
 	end,
 	one_credit_simultaneous_start=function()
 		local one<const> = start(1,0x8080)
@@ -136,7 +150,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		match.advance(m,1<<17)
 		for tick=1,30 do match.advance(m,0) end
 		local guest<const> = m.cup.pads[1]
-		assert(guest.actor and guest.member==1 and guest.side==1 and m.credits==1)
+		assert(guest.actor and guest.member==1 and guest.side==1 and m.credits==2)
 	end,
 	join_deadlines=function()
 		local field<const> = start(2,128)
@@ -250,11 +264,11 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		match.advance(m,0x4040)
 		match.advance(m,0x80)
 		match.advance(m,0)
-		assert(m.credits==1 and m.result.director.current_id=='accepted')
+		assert(m.credits==2 and m.result.director.current_id=='accepted')
 		match.advance(m,0x80)
-		assert(m.credits==1)
+		assert(m.credits==2)
 		match.advance(m,0x8000)
-		assert(m.credits==0)
+		assert(m.credits==1)
 		for i=1,196 do match.advance(m,0) end
 		assert(not m.result and m.teams[0].count==1 and m.teams[1].count==1)
 		assert(m.ball.x==x and m.ball.y==y and m.score.goals[0]==1)
@@ -272,7 +286,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(m.result.director.current_id=='offer')
 		match.advance(m,0x4000);match.advance(m,0x8000)
 		for i=1,202 do match.advance(m,0) end
-		assert(not m.result and m.credits==0 and m.score.goals[1]==1)
+		assert(not m.result and m.credits==1 and m.score.goals[1]==1)
 		assert(m.score.minutes==1 and m.teams[0].count==0 and m.teams[1].count==1 and m.cup.side==1)
 	end,
 }}

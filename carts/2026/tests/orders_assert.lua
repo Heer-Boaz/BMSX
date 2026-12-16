@@ -137,7 +137,7 @@ return {kind='unit',tests={
 		match:advance(0)
 		match:advance(0x1000)
 		for i=1,30 do match:advance(0) end
-		assert(match.cup.pads[1].actor and match.credits==0)
+		assert(match.cup.pads[1].actor and match.credits==1)
 		assert(match.stations[0]:has_tag('choosing_order') and not match.stations[1]:has_tag('choosing_order'))
 		match:advance(special)
 		for i=1,130 do match:advance(0) end

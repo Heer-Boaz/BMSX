@@ -112,15 +112,15 @@ return {kind='unit',tests={
 	end,
 	second_credit_on_member_screen=function(t)
 		local m<const> = run(t,4)
-		assert(m.teams[0].id==16 and m.teams[1].id==11 and m.cup.pads[0].member==2 and m.rng==0x6ef9 and m.credits==0)
+		assert(m.teams[0].id==16 and m.teams[1].id==11 and m.cup.pads[0].member==2 and m.rng==0x6ef9 and m.credits==1)
 	end,
 	second_start_during_zoom=function(t)
 		local m<const> = run(t,7)
-		assert(m.teams[0].id==19 and m.teams[1].id==11 and m.cup.pads[1].member==7 and m.rng==0x6ef9 and m.credits==0)
+		assert(m.teams[0].id==19 and m.teams[1].id==11 and m.cup.pads[1].member==7 and m.rng==0x6ef9 and m.credits==1)
 	end,
 	right_starts_alone=function(t)
 		local m<const> = run(t,5)
-		assert(m.cup.side==1 and m.cup.country==11 and m.cup.pads[1].member==7 and m.credits==1 and m.teams[0].id==4 and m.rng==0xde84)
+		assert(m.cup.side==1 and m.cup.country==11 and m.cup.pads[1].member==7 and m.credits==2 and m.teams[0].id==4 and m.rng==0xde84)
 	end,
 	both_countdowns_without_input=function(t)
 		local m<const> = run(t,6)

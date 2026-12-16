@@ -283,7 +283,7 @@ return {kind='unit',tests={
 			assert(m.result.choice==nil and m.result.director.current_id~='penalties')
 			if session.current ~= m then
 				local next<const> = session.current
-				assert(next.credits==0 and next.score.minutes==1 and next.score.seconds==30)
+				assert(next.credits==1 and next.score.minutes==1 and next.score.seconds==30)
 				assert(not c.pads[0].actor and c.pads[1].side==1 and c.pads[1].captain and next.cup.country==0x0b)
 				return
 			end
