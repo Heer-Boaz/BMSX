@@ -11,6 +11,7 @@ local lineup_pose<const> = function(def,exit)
 	return {
 		entering_state = function(self)
 			self.layer2, self.layer3 = 0, 0
+			self.scene_step, self.scene_frac = 0, 0
 			self.celebration.base = kit.lineup
 		end,
 		timelines = { reaction = { def = def, on_finished = exit } },
@@ -97,6 +98,7 @@ local group_pose<const> = {
 				match.restart.barrier = match.restart.barrier + 1
 				local lead<const> = self == match.owner
 				local left<const> = (lead and self.x < 0) or (not lead and self.x > 0x100 * self.celebration.sign)
+				self.scene_step, self.scene_frac = 0, 0
 				self.celebration.base = left and kit.quartet_left or kit.quartet_right
 				self.graphic = self.celebration.base
 			end,
@@ -165,6 +167,7 @@ local register_states<const> = function(states)
 	states.slide = {
 		entering_state = function(self)
 			local left<const> = self.route.vx < 0
+			self.scene_step, self.scene_frac = 0, 0
 			self.celebration.base = left and kit.slide_left or kit.slide_right
 			self.facing = left and 64 or 32
 			self.route.vy = clips.slide_lift
@@ -175,6 +178,7 @@ local register_states<const> = function(states)
 	}
 	states.solo = {
 		entering_state = function(self)
+			self.scene_step, self.scene_frac = 0, 0
 			self.celebration.base = self.route.vx < 0 and kit.solo_left or kit.solo_right
 		end,
 		timelines = { reaction = { def = clips.solo, on_finished = '/release' } },

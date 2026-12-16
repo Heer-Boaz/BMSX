@@ -147,7 +147,10 @@ local duet<const> = {
 		pair = {
 			entering_state = function(self)
 				-- 24D3E: the shared pose replaces the partner's standing sprite.
-				self.scene.members.match.restart.partner.held_by = self
+				local partner<const> = self.scene.members.match.restart.partner
+				partner.held_by = self
+				partner.scene_step, partner.scene_frac = 0, 0
+				self.scene_step, self.scene_frac = 0, 0
 				self.x, self.y, self.z, self.draw_z = self.celebration.land_x, self.celebration.land_y, 0, 0
 				self.layer2, self.layer3 = 0, 0
 			end,

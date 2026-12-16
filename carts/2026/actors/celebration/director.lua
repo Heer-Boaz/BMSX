@@ -52,7 +52,8 @@ local register<const> = function()
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
 				local x<const>, y<const> = formation.home(match, self)
-				self.scene_step, self.scene_frac = 0, 0
+				-- 250AE changes the destination, not the stride. Static poses
+				-- and the replay cut end the previous run at their own boundary.
 				local straight<const> = match.restart.straight_return
 				motion.travel(self, x, y, 28, not straight and 0x308, true, not straight and self ~= match.owner)
 				motion.advance(self, match)

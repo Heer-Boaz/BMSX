@@ -48,6 +48,7 @@ local return_from_replay<const> = function(match)
 			local part<const> = player.celebration
 			if not part.role and not part.director.active_frame_work then group.pending = group.pending + 1 end
 			part.role = nil
+			player.scene_step, player.scene_frac = 0, 0 -- 25044
 			player.y = math.min(player.y, 0x1980)
 			player.z, player.draw_z, player.layer2, player.layer3 = 0, 0, 0, 0
 			part.director:transition_to(player == match.owner and '/release' or '/home')

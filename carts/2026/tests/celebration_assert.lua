@@ -152,6 +152,20 @@ local compare<const> = function(t,f,kind,prior)
 		elseif (kind==5 or kind==6) and tick==0x14fc then
 			assert(runner.graphic==kit.run+32+4,'duet: keep running when the partner arrives')
 		end
+		-- 250AE: a change of destination does not restart the running
+		-- cycle. Only players who stopped to pose start on the first step.
+		if kind==2 and tick==0x1630 then
+			assert(runner.graphic==kit.run+8+3,'keep the last circling beat on the run home')
+		elseif kind==4 and tick==0x161f then
+			assert(owner.graphic==kit.run+4,'start a fresh stride after the group pose')
+		elseif kind==4 and tick==0x1671 then
+			assert(owner.graphic==kit.run+16+4,'keep the scorer in stride when turning home')
+		elseif kind==5 and tick==0x16a6 then
+			assert(runner.graphic==kit.run+40+6,'keep running after the jumping duet')
+		elseif kind==6 and tick==0x16a8 then
+			assert(runner.graphic==kit.run+48+6,'keep running after the waving duet')
+			assert(owner.graphic==kit.run+6 and m.players[17].graphic==kit.run+5,'both partners start afresh')
+		end
 		if kind==5 or kind==6 then
 			if owner.prop then
 				prop_turns=prop_turns+1
