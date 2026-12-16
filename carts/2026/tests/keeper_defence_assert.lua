@@ -35,7 +35,26 @@ local challenge<const> = function()
 	return match,keeper,carrier,ball
 end
 
+-- Two otherwise identical flights. On the second stride a banana shot
+-- turns from 159 to 161. Both World keepers turn from 88 to 80.
+local second_stride<const> = function(heading)
+	local match<const>,keeper<const>,carrier<const>,ball<const> = setup(1)
+	ball.x,ball.y,ball.z=-5100<<16,0x1300<<16,40<<16
+	possession.claim(match,carrier)
+	kick.launch(match,carrier,159,54,40<<16)
+	keeper:update()
+	ball:advance(1)
+	ball.heading=heading
+	keeper:update()
+	local facing<const> = keeper.facing
+	match.scene:dispose()
+	return facing
+end
+
 return {kind='unit',tests={
+	curve_during_save=function()
+		assert(second_stride(159)==80 and second_stride(161)==80,'the keeper must still turn toward the approaching ball')
+	end,
 	anticipate_delivery=function()
 		assert(anticipate(2)>3353 and anticipate(3)<3353)
 	end,

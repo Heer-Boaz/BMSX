@@ -102,8 +102,9 @@ local plan_save<const> = function(goalkeeper,match,ball)
 	goalkeeper.facing=dive_heading;goalkeeper.jump_heading=dive_heading;goalkeeper.run_ticks=run_ticks;goalkeeper.wait_ticks=wait_ticks;goalkeeper.jump_ticks=jump_ticks;goalkeeper.jump_stride=stride
 	goalkeeper.diving=dive_in_motion;goalkeeper.touched=false;goalkeeper.low_jump=low;goalkeeper.jump_vz=jump_profile[0];goalkeeper.gravity=jump_profile[1]
 	goalkeeper.vx,goalkeeper.vy=geo.vector(dive_heading,sprint and stride or speed)
-	local near_axis<const> = ((shot_heading+32)&127)<64
-	if not near_axis then goalkeeper.save_style=(dive_in_motion or low) and state.style.reaching_catch or state.style.upright_catch
+	-- 11A86–11AD4 choose the approach once, even if the shot curves.
+	goalkeeper.shuffle_save=((shot_heading+32)&127)<64
+	if not goalkeeper.shuffle_save then goalkeeper.save_style=(dive_in_motion or low) and state.style.reaching_catch or state.style.upright_catch
 	elseif ((match.field_clock+match.tick)&1)==0 then goalkeeper.save_style=dive_in_motion and (low and state.style.low_diving_catch or state.style.high_diving_catch) or state.style.upright_catch
 	else goalkeeper.save_style=dive_in_motion and low and state.style.low_parry or state.style.high_parry end
 	return '/saving/approach'
@@ -151,7 +152,7 @@ local approach<const> = function(self)
 		self.run_ticks=self.run_ticks-1
 		motion.step(self,self.vx,self.vy)
 		self.gait=(self.gait+8)&65535
-		if ((ball.heading+32)&127)<64 then
+		if self.shuffle_save then
 			self.move_heading=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
 			self.facing=geo.turn_toward(self.facing,self.move_heading)
 			self.movement=state.movement.shuffling
