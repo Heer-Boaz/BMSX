@@ -224,6 +224,26 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		kick.launch(m,a,0,63,0x220000);controls.assign(q,m.players[13]);score.award(m,0x1600)
 		assert(m.score.goals[1]==1 and q.goals==1 and q.total==1 and p.goals==0 and m.ball.released_by==q)
 	end,
+	regulation_penalty_score=function()
+		local m<const> = start(2,0x8080)
+		local taker<const> = m.cup.pads[0]
+		pk.begin(m,0)
+		local attempt<const> = m.shootout
+		for tick=1,400 do
+			m.keys=not attempt.locked and attempt.power==104 and 0x18 or 8
+			pk.advance(m)
+			if attempt.resolved~=0 then break end
+		end
+		assert(attempt.resolved==pk.scored)
+		-- World: the net takes the ball on 3383, the score changes on 3444.
+		for age=0,60 do
+			assert(m.score.goals[0]==0 and taker.goals==0 and taker.total==0,'early penalty credit at '..age)
+			pk.advance(m)
+		end
+		assert(m.score.goals[0]==1 and taker.goals==1 and taker.total==1)
+		while not attempt.finished do pk.advance(m) end
+		assert(m.score.goals[0]==1 and m.score.goals[1]==0 and taker.goals==1 and taker.total==1)
+	end,
 	penalty_dive_deadline=function()
 		local m<const> = start(2,0x8080)
 		-- P2 drives low and high into both corners. P1 chooses the same corner

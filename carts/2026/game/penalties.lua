@@ -6,6 +6,7 @@ local portrait<const> = require('game/captain_portrait')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
 local rules<const> = require('rules/penalty_kick')
+local score<const> = require('game/score')
 local series<const> = require('rules/shootout')
 local resting_net<const> = 3
 local missed<const>,scored<const> = 2,3
@@ -121,9 +122,8 @@ local attempt<const> = function(match)
 	if shootout.resolved==missed then return '/miss' end
 end
 
--- 19552: credit the result once, before the reaction hold. A regulation
--- penalty counts on the match clock's scoreboard, never on the series board.
-local credit<const> = function(match)
+-- 19552 / 2CD5C: the crowd and shootout board react at impact.
+local verdict<const> = function(match)
 	local kick<const> = match.shootout
 	local goal<const> = kick.resolved==scored
 	-- 18788 samples the result after the last drawing of the run.
@@ -135,17 +135,7 @@ local credit<const> = function(match)
 		if stands.penalty_setback then match:emit('crowd_penalty_setback') end
 	else stands.start(stands.applause) end
 
-	if not kick.single_side then
-		series.record(kick,goal)
-	elseif goal then
-		local score<const>,side<const> = match.score,kick.single_side
-		score.side=side
-		score.goals[side]=(score.goals[side]+1)&65535
-		if kick.taker then
-			kick.taker.goals=kick.taker.goals+1
-			kick.taker.total=kick.taker.total+1
-		end
-	end
+	if not kick.single_side then series.record(kick,goal) end
 end
 
 local follow_through<const> = function(match)
@@ -241,7 +231,7 @@ local register<const> = function()
 				update=attempt,
 			},
 			goal={
-				entering_state=credit,
+				entering_state=verdict,
 				timelines={penalty_scene={
 					def=clips.goal, on_finished=after_attempt,
 					play_options=function(match)
@@ -251,6 +241,9 @@ local register<const> = function()
 				listen={
 					release_penalty_net=function(match)
 						local kick<const> = match.shootout
+						-- 2CA42 → 1914A → 19316: only now does a regulation
+						-- goal appear on the scoreboard and the taker's record.
+						if kick.single_side then score.credit(match.score,kick.single_side,kick.taker) end
 						-- 18ee4/85ee: reflect across the goal line. Preserve the
 						-- vertical velocity and the fractional contact position.
 						local ball<const> = match.ball
@@ -271,7 +264,7 @@ local register<const> = function()
 				update=follow_through,
 			},
 			miss={
-				entering_state=credit,
+				entering_state=verdict,
 				timelines={penalty_scene={
 					def=clips.miss, on_finished=after_attempt,
 					play_options=function(match)
