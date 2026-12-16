@@ -10,8 +10,11 @@ no implementation yet.
 1. A prototype and its bytecode are one allocation in guest memory.
    `IFUNCF/V` is `bc[0]`. The ROM linker and the BIOS compiler emit the
    final words, including `RET0/1`. The machine keeps no second copy.
-2. `LFUNC.pc` is the guest address of `bc[0]`. C++ and ARM translate it
-   with one fixed base. Frames keep guest PCs, never host pointers.
+2. `LFUNC.pc` is the guest address of `bc[0]`. Guest memory is one
+   contiguous host range, so C++ and ARM translate with one fixed base
+   and PC is a pointer, as in LuaJIT. Hosts place system ROM, RAM and
+   cart ROM inside that range; no per-region table. Frames keep guest
+   PCs, never host pointers.
 3. ROM and RAM functions use the same entry and return path.
 4. Bytecode is trusted, as in LuaJIT. No per-word runtime verification.
    Malformed ROM or overwritten RAM code may crash the host (accepted).
@@ -27,6 +30,52 @@ no implementation yet.
    to allocate a prototype (compare `lj_parse.c:fs_finish`).
 
 Cycle budgets and grants remain: BMSX can stop inside Lua code.
+
+## Formats (follow `lj_obj.h` and `lj_parse.c:fs_finish`)
+
+Prototype, identical in ROM and RAM, one 8-aligned block:
+
+| Offset | Field | LuaJIT |
+|---|---|---|
+| 0 | GC header word, GC link | `GCHeader` |
+| 8 | `numparams` u8, `framesize` u8, 2 pad | same |
+| 12 | `sizebc` (words, including `bc[0]`) | same |
+| 16 | `gclist` | same |
+| 20 | `k` (guest address of the constants) | same |
+| 24 | `uv` (guest address of the upvalue list) | same |
+| 28 | `sizek` | `sizekgc`, `sizekn` |
+| 32 | `sizept` | same |
+| 36 | `sizeuv` u8, `flags` u8, 2 pad | same, `trace` unused |
+| 40 | `bc[0..sizebc)` | `proto_bc` |
+| then | constants, 8 bytes each | kgc, knum |
+| then | upvalue list, u16 each: `slot|0x8000` (`|0x4000` immutable) or parent index | same |
+
+- `bc[0]` is `FUNCF` or `FUNCV` with A = framesize. `RET0` and `RET1`
+  are emitted by the compilers. All four are ordinary ISA opcodes.
+- A function value holds `pc`; `funcproto = pc - 40`. ROM function
+  values need no directory. The image has no function table, no shared
+  constant table and no upvalue table: every prototype carries its own.
+- `ValueTag.Proto` is the GC kind of a RAM prototype and the tag of a
+  child prototype constant. The collector marks a prototype from a
+  closure and its constants from the prototype.
+- The BIOS linker builds a prototype with one atomic host primitive.
+
+Removed with this change because LuaJIT has no counterpart: the ARM
+`SPECIAL` row (fixed-call, GETUP/SETUP and register-chain variants) and
+the `REGISTER_BLOCK_WORDS` deadline rule.
+
+## Deviations from LuaJIT
+
+- TypeScript cannot reserve address space without allocating it. There
+  PC is a word index inside a region; guest formats and control flow are
+  the same as C++.
+- Constants are one array of tagged 8-byte values, not split `kgc` and
+  `knum`. This follows BMSX's value representation. Open; outside this
+  change.
+- Execution domain bits in the closure flags select globals and table
+  templates per image. LuaJIT has one image.
+- Open-argument calls use `CALL` with B = 0, not `CALLM`. Open; outside
+  this change.
 
 ## Must not exist afterwards (C++, ARM and TypeScript)
 
@@ -44,4 +93,5 @@ Physical SNES Mini, Linux 3.4, standalone static ARM binary. Reserve
 0x31000000 bytes `PROT_NONE`, then map 4 MiB RAM and the 22,114,648-byte
 Pietious ROM at their guest offsets and touch every page. Passed. VmSize
 803 MB, VmRSS 25.9 MB, page tables 36 kB. A second equal reservation also
-fit. Not tested inside the libretro host with its libraries loaded.
+fit. Not tested inside the libretro host with its libraries loaded; the
+core must map the ROM file at its guest offset itself there.
