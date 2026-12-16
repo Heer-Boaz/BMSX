@@ -13,19 +13,20 @@ local start<const> = function(credits,keys)
 	step(c,keys)
 	for t=1,2300 do
 		step(c,t%60==20 and 0x1010 or 0)
-		if c.current~=c then return c.current end
+		if c.current~=c then
+			while c.current.tick<2 do match.advance(c.current,0) end
+			return c.current
+		end
 	end
 	error('no paid field')
 end
-local choose<const> = function(m,side)
+local confirm_team<const> = function(m,side)
 	-- P2's live two-flag chooser defaults to the right-hand field team.
 	match.advance(m,0x1000);match.advance(m,0)
 	if side==0 then match.advance(m,0x0400);match.advance(m,0) end
 	match.advance(m,0x2000)
 	for tick=1,29 do match.advance(m,0) end
 	assert(not m.cup.pads[1].actor)
-	match.advance(m,0)
-	assert(m.cup.pads[1].actor)
 end
 
 return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_never_share_an_actor=190000000},tests={
@@ -60,18 +61,67 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		local right<const> = start(1,0x8000)
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
 	end,
+	opening_join_window=function()
+		local field<const> = require('tests/field_entry').players
+		local cup<const> = require('game/cup')
+		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		m.credits=1
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		match.advance(m,0x8000)
+		assert(m.credits==1,'held Start carried into the vacant station')
+		match.advance(m,0)
+		match.advance(m,0x8000)
+		assert(m.credits==0 and m.score.minutes==1 and m.score.seconds==30)
+		match.advance(m,0)
+		assert(m.score.minutes==3 and m.score.seconds==0)
+	end,
+	late_join_clock=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		local timer<const> = m.score
+		timer.minutes,timer.seconds,timer.fraction=1,28,22
+		match.advance(m,0x8000)
+		assert(m.credits==0 and timer.minutes==1 and timer.seconds==28)
+		for elapsed=1,55 do
+			match.advance(m,0)
+			assert(timer.minutes==2 and timer.seconds==58,'first paid second ended early')
+		end
+		match.advance(m,0)
+		assert(timer.seconds==57)
+	end,
+	last_tick_cannot_extend_play=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		m.score.minutes,m.score.seconds,m.score.fraction=0,1,0
+		match.advance(m,0x8000)
+		assert(m.credits==0 and m.score.minutes==0 and m.score.seconds==0)
+		match.advance(m,0)
+		assert(m.result and not m.cup.pads[1].actor)
+	end,
+	no_admission_after_zero=function()
+		local m<const> = start(2,128)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		m.score.minutes,m.score.seconds=0,0
+		match.advance(m,0x8000)
+		assert(m.result and m.credits==1 and not m.cup.pads[1].actor)
+	end,
 	late_join_replenishes_both_sides=function()
 		local m<const> = start(2,128)
 		match.advance(m,0x8000)
 		match.advance(m,0x0400) -- member 1 grants the joining side 240 extra
 		match.advance(m,0)
+		confirm_team(m,1)
+		-- As in the board capture, seed stamina one turn before admission:
+		-- the field consumes stamina during the confirmation hold.
 		for side=0,1 do
 			local first<const> = side*11+1
 			m.players[first].stamina=300
 			m.players[first+1].stamina=0
 			m.players[first+9].stamina=219
 		end
-		choose(m,1)
+		match.advance(m,0)
+		assert(m.cup.pads[1].actor)
 		assert(m.players[1].stamina==300 and m.players[12].stamina==540,'keep existing surplus')
 		assert(m.players[2].stamina==240 and m.players[10].stamina==240,'restore the other team')
 		assert(m.players[13].stamina==480 and m.players[21].stamina==480,'add the captain bonus after recovery')
@@ -118,7 +168,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 	end,
 	two_members_one_team_never_share_an_actor=function()
 		local m<const> = start(2,128)
-		match.advance(m,0x8000);choose(m,0)
+		match.advance(m,0x8000);confirm_team(m,0);match.advance(m,0)
 		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
 		assert(m.teams[0].count==2 and m.teams[1].count==0 and p.captain==m.players[1] and q.captain==m.players[2])
 		assert(p.member==q.member and p.dye==0 and q.dye==1)

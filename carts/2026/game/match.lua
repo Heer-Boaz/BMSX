@@ -203,14 +203,7 @@ function fixture:award_foul(offender,opponent,heading)
 	self.state_machines:dispatch('review_foul')
 end
 
-local advance_play<const> = function(match,keys,pressed)
-	if not match.shootout then match.crowd:advance() end
-	if match.result then
-		return finish.advance(match,pressed)
-	end
-	if match.score.minutes==0 and match.score.seconds==0 and not match:has_tag('defer_whistle') then
-		finish.begin(match);return true
-	end
+local advance_play<const> = function(match,keys)
 	if not match.shootout then camera.advance_scroll(match) end
 	if match.tick<0 then
 		if match.tick>=opening.flags_tick then score.flags(match.score) end
@@ -328,7 +321,15 @@ function fixture.advance(match,keys)
 		match.tick=match.tick+1
 		return true
 	end
-	if not match.result then
+	local timer<const> = match.score
+	local expired<const> = timer.minutes==0 and timer.seconds==0 and not match:has_tag('defer_whistle')
+	if not match.result and not expired then
+		-- 1F5D0 runs before the stations. The opening whistle (3C40)
+		-- spends the first tick; a paid entry also runs during a stoppage.
+		if timer.fraction==score.paid_entry or (match.ball.flags&ball_flags.powered==0
+			and (match.tick==opening.release_tick or match:has_tag('live_play'))) then
+			score.clock(timer)
+		end
 		local selecting<const> = orders.poll(match,keys,pressed,changed)
 		if match.cup.pads[0].side < 0 then match.stations[0]:advance(pressed) end
 		if match.cup.pads[1].side < 0 then match.stations[1]:advance(pressed) end
@@ -339,7 +340,16 @@ function fixture.advance(match,keys)
 			return true
 		end
 	end
-	local redraw<const> = advance_play(match,keys,pressed)
+	if not match.shootout then match.crowd:advance() end
+	local redraw
+	if match.result then
+		redraw=finish.advance(match,pressed)
+	elseif expired then
+		finish.begin(match)
+		redraw=true
+	else
+		redraw=advance_play(match,keys)
+	end
 	-- Task 40 (775A) samples the field after the players and ball.
 	-- New trails draw immediately; retiring slots are busy until this turn.
 	local effects<const> = match.field_effects

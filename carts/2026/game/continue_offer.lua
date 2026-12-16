@@ -2,7 +2,7 @@ local referee<const> = require('content/continue_referee')
 local controls<const> = require('game/controls')
 local cup<const> = require('game/cup')
 local stands<const> = require('game/stands')
-local flags<const> = require('game/score').flags
+local scoreboard<const> = require('game/score')
 local actions<const> = require('game/switches').actions
 local start<const>, up_or_down<const> = 0x80, 0x03
 -- The watch counts ten-thousandths. A button edge spends a whole second.
@@ -21,7 +21,7 @@ local read_ports<const> = function(match, paid_only)
 			if edge & start ~= 0 and offer.paid & seat == 0 and match.credits ~= 0 then
 				match.credits = match.credits - 1
 				offer.paid = offer.paid | seat
-				match.score.fraction = 255
+				match.score.fraction = scoreboard.paid_entry
 			end
 			if not paid_only or offer.paid & seat ~= 0 then
 				confirm = confirm or edge & start ~= 0 or offer.pressed & actions[port] ~= 0
@@ -58,7 +58,7 @@ end
 
 local advance_referee<const> = function(match)
 	match.result.age = match.result.age + 1
-	flags(match.score)
+	scoreboard.flags(match.score)
 	match.timelines:advance('offer_referee')
 end
 

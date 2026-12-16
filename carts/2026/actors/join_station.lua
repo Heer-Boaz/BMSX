@@ -1,3 +1,4 @@
+local paid_entry<const> = require('game/score').paid_entry
 local menu<const> = require('rules/special_menu')
 local world_object<const> = require('cartlib/world/world_object')
 local prefab<const> = require('cartlib/world/prefab')
@@ -18,9 +19,7 @@ local selection_cue<const> = 0x2a
 local begin_selection<const> = function(self)
 	local match<const> = self.scene.members.match
 	match.credits = match.credits - 1
-	local score<const> = match.score
-	local seconds<const> = score.seconds + 90
-	score.minutes, score.seconds, score.fraction = score.minutes + seconds // 60, seconds % 60, 54
+	match.score.fraction = paid_entry
 	self.pad.member = 0
 	match.roster_revision = match.roster_revision + 1
 	self.remaining = 481
@@ -131,7 +130,11 @@ function station:advance(pressed)
 		self.director:update()
 	elseif (pressed >> self.pad.shift) & start ~= 0 then
 		local match<const> = self.scene.members.match
-		if not match.shootout and match.credits > 0 then self.state_machines:dispatch('join') end
+		-- D694 starts the vacant station at field turn zero. 1E38E waits
+		-- one turn for credit, then 1E46A samples the first Start edge.
+		if match.tick >= 2 and not match.shootout and match.credits > 0 then
+			self.state_machines:dispatch('join')
+		end
 	end
 end
 

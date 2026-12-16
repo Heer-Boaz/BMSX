@@ -20,8 +20,16 @@ local flags<const> = function(s)
 	s.flag_fraction=next&65535
 end
 
+-- 1E50C posts FF after the clock task. On the next turn 1F5DA tests
+-- expiry before 1F5A2 grants time, even while the field is stopped.
+local paid_entry<const> = 0xff
 local clock<const> = function(s)
 	if s.minutes==0 and s.seconds==0 then return end
+	if s.fraction==paid_entry then
+		local seconds<const> = s.seconds+90
+		s.minutes,s.seconds,s.fraction=s.minutes+seconds//60,seconds%60,54
+		return
+	end
 	if s.fraction~=0 then s.fraction=s.fraction-1;return end
 	s.fraction=54
 	if s.seconds~=0 then s.seconds=s.seconds-1 else s.minutes=s.minutes-1;s.seconds=59 end
@@ -54,4 +62,4 @@ local award<const> = function(match,tick)
 	match.state_machines:dispatch('goal_scored',tick)
 end
 
-return {new=new,flags=flags,clock=clock,award=award}
+return {new=new,flags=flags,clock=clock,paid_entry=paid_entry,award=award}

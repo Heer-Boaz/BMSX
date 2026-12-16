@@ -2,7 +2,6 @@ local library<const> = require('cartlib/fsm/library')
 local clock<const> = require('cartlib/clock')
 local opening<const> = require('content/match_opening')
 local stands<const> = require('game/stands')
-local flags<const> = require('rules/ball_flags')
 local score<const> = require('game/score')
 local coach<const> = require('game/coach_order')
 local discipline<const> = require('game/discipline')
@@ -15,11 +14,6 @@ local camera<const> = require('video/camera')
 local touchline<const> = require('game/touchline')
 local goal_line<const> = require('game/goal_line')
 
-local play_clock<const> = function(match)
-	if match.ball.flags & flags.powered == 0 then score.clock(match.score) end
-end
-
--- 3be6..3c34: the first live turn already spends one clock tick.
 local kickoff<const> = function(match)
 	for i = 1, 22 do
 		local player<const> = match.players[i]
@@ -27,7 +21,6 @@ local kickoff<const> = function(match)
 			player.target, player.last_face = player.facing, player.facing
 		end
 	end
-	play_clock(match)
 	return '/open_play'
 end
 
@@ -95,7 +88,6 @@ local register<const> = function()
 			open_play = {
 				tags = {'field_turn', 'live_play'},
 				on = { coach_order = coach.request },
-				update = play_clock,
 			},
 			send_to_spain = coach.trip,
 			keeper_possession = {
