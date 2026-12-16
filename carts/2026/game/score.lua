@@ -6,12 +6,21 @@ local panel<const> = function(channel)
 	return p
 end
 
--- 1f53e/1f57e: one player, default cabinet time, USA v France.
-local new<const> = function()
-	return {goals={[0]=0,0},minutes=1,seconds=30,fraction=54,own_goal=false,
+-- 1F53E counts seats, not teams. Renewing a versus match replaces
+-- the expired clock without clearing either team's goals.
+local start_period<const> = function(s,pads)
+	local seats<const> = pads[0].side>=0 and pads[1].side>=0 and 2 or 1
+	local duration<const> = seats*s.seconds_per_credit
+	s.minutes,s.seconds,s.fraction=duration//60,duration%60,54
+end
+
+local new<const> = function(season)
+	local s<const> = {goals={[0]=0,0},seconds_per_credit=season.seconds_per_credit,own_goal=false,
 		flag=0,flag_fraction=65535,info={issue=0},powered=false,
 		zoom=-1,last_zoom=-1,slide=0,caption=0,large=false,
 		panels={[0]=panel('home_coach'),panel('away_coach')}}
+	start_period(s,season.pads)
+	return s
 end
 
 local flags<const> = function(s)
@@ -26,7 +35,7 @@ local paid_entry<const> = 0xff
 local clock<const> = function(s)
 	if s.minutes==0 and s.seconds==0 then return end
 	if s.fraction==paid_entry then
-		local seconds<const> = s.seconds+90
+		local seconds<const> = s.seconds+s.seconds_per_credit
 		s.minutes,s.seconds,s.fraction=s.minutes+seconds//60,seconds%60,54
 		return
 	end
@@ -68,4 +77,4 @@ local award<const> = function(match,tick)
 	match.state_machines:dispatch('goal_scored',tick)
 end
 
-return {new=new,flags=flags,clock=clock,paid_entry=paid_entry,credit=credit,award=award}
+return {new=new,start_period=start_period,flags=flags,clock=clock,paid_entry=paid_entry,credit=credit,award=award}

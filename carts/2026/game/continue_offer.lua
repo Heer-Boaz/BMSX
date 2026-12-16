@@ -51,12 +51,7 @@ local resume<const> = function(match)
 	if offer.choice==0 then return '/penalties' end
 	if not offer.versus then return '/retry' end
 
-	-- 3d18..3d78: extend this field with its score and ball. Only the
-	-- paying ports return; two players buy three minutes rather than 90s.
-	local score<const> = match.score
-	score.minutes=pads[0].actor and pads[1].actor and 3 or 1
-	score.seconds=score.minutes==3 and 0 or 30
-	score.fraction=54
+	scoreboard.start_period(match.score,pads)
 	match.flow:transition_to(offer.field_state)
 	match.result=nil
 	stands.opening()

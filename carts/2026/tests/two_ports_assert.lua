@@ -2,6 +2,8 @@ require('tests/football_world')
 local world<const> = require('cartlib/world/world')
 local step<const> = require('tests/cabinet_start').step
 local match<const> = require('game/match')
+local field_entry<const> = require('tests/field_entry').players
+local cup<const> = require('game/cup')
 local controls<const> = require('game/controls')
 local pk<const> = require('game/penalties')
 local score<const> = require('game/score')
@@ -80,9 +82,7 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		assert(right.cup.pads[1].actor==right.players[12] and not right.cup.pads[0].actor and right.cup.side==1)
 	end,
 	opening_join_window=function()
-		local field<const> = require('tests/field_entry').players
-		local cup<const> = require('game/cup')
-		local m<const> = field(cup.new(0x13,0,0),6,1,3,0)
+		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.credits=1
 		match.advance(m,0)
 		match.advance(m,0x8000)
@@ -114,6 +114,40 @@ return {kind='unit',phase_cycles={join_deadlines=190000000,two_members_one_team_
 		match.advance(m,0x8000)
 		match.advance(m,0)
 		assert(m.credits==0 and m.score.minutes>=2)
+	end,
+	-- 1F514 / 1F5A2: short and long cabinets. On the World capture
+	-- P2 pays after four seconds have already been spent.
+	operator_match_time=function()
+		for minutes=1,2 do
+			local season<const> = cup.new(0x13,0,0)
+			season.seconds_per_credit=minutes*60
+			local m<const> = field_entry(season,6,1,3,0)
+			local timer<const> = m.score
+			assert(timer.minutes==minutes and timer.seconds==0)
+			m.credits=1
+			while not m:has_tag('live_play') do match.advance(m,0) end
+			timer.minutes,timer.seconds,timer.fraction=minutes-1,56,22
+			match.advance(m,0x8000)
+			match.advance(m,0)
+			assert(m.credits==0 and timer.minutes==2*minutes-1 and timer.seconds==56)
+			m.scene:dispose()
+		end
+	end,
+	extended_match_time=function()
+		local season<const> = cup.new(0x13,0,0)
+		season.seconds_per_credit=120
+		season.pads[1].side=1
+		local m<const> = field_entry(season,6,1,3,0)
+		assert(m.score.minutes==4 and m.score.seconds==0)
+		while not m:has_tag('live_play') do match.advance(m,0) end
+		m.score.goals[1],m.score.minutes,m.score.seconds=1,0,0
+		m.credits=1
+		for i=1,168 do match.advance(m,0) end
+		match.advance(m,0x8000)
+		for i=1,181 do match.advance(m,0) end
+		assert(not m.result and m.credits==0 and m.score.goals[1]==1)
+		assert(m.score.minutes==2 and m.score.seconds==0)
+		m.scene:dispose()
 	end,
 	late_join_clock=function()
 		local m<const> = start(2,128)

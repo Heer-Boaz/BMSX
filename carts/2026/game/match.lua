@@ -119,7 +119,7 @@ function fixture:initialize()
 	}
 	self.players = {}
 	self.stations = {}
-	self.score,self.tracking = score.new(),camera.new()
+	self.score,self.tracking = score.new(cup),camera.new()
 	self.replay={first=0,last=-1,cursor=0,previous=false,show=false,cover=0,
 		view={tracking=camera.new(),round=self.round,turf=self.turf,crowd={}}}
 	camera.cut(self,0,160)
@@ -175,7 +175,6 @@ function fixture:onspawn()
 		controller.goals=0;controller.fouls=0
 		if controller.side>=0 then controls.attach(self,controller,controller.side) end
 	end
-	if cup.pads[0].actor and cup.pads[1].actor then self.score.minutes=3;self.score.seconds=0 end
 end
 
 -- Boundary calls and fouls both take the ball out of play immediately,

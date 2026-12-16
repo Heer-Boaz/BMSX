@@ -229,7 +229,7 @@ return {kind='unit',tests={
 		assert(not s.large and s.seconds==53 and s.fraction==36,'clock or presentation still advancing')
 	end,
 	countdown_crosses_minute_and_stops_at_zero=function()
-		local s<const> = score.new()
+		local s<const> = score.new(cup.new(0x13,0,0))
 		for i=1,55*30 do score.clock(s) end
 		assert(s.minutes==1 and s.seconds==0 and s.fraction==54)
 		for i=1,55 do score.clock(s) end
