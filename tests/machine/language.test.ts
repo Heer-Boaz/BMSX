@@ -141,6 +141,23 @@ check('metatables', [
 	__len = function() return 9 end, __call = function(self, x) return x end, __concat = function() return 'joined' end }
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
 return a == b, a ~= b, a < b, a <= b, #a, a(5), a .. 'x', 'x' .. a`, [true, false, true, false, 9, 5, 'joined', 'joined']],
+	["a metamethod's result reaches the operation that asked for it, and a tail-called builtin returns to the caller", `local mt = {}
+mt.__add = function(a, b) return a.v + b.v end
+mt.__lt = function(a, b) return a.v < b.v end
+mt.__concat = function(a, b)
+	local l = type(a) == 'table' and a.v or a
+	local r = type(b) == 'table' and b.v or b
+	return l .. '|' .. r
+end
+local function new(v) return setmetatable({ v = v }, mt) end
+local a, b = new(3), new(5)
+local function kind(x) return type(x) end
+local function count(...) return select('#', ...) end
+local less, sum = 0, 0
+if a < b then less = less + 1 end
+if b < a then less = less + 10 end
+for i = 1, 3 do sum = sum + (a + b) end
+return less, sum, 'x' .. a .. 'y' .. b .. 'z', kind(a), count(1, 2, 3), (kind(1))`, [1, 24, 'x3|y5|z', 'table', 3, 'number']],
 	['callable iterators and chained receivers preserve open arguments and results', `local step = setmetatable({limit=3}, {
 	__call = function(self, delta, i) if i < self.limit then return i + 1, i + delta end end
 })
