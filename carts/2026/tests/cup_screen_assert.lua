@@ -22,7 +22,17 @@ return {kind='integration',phase_cycles={single_paid_cup_to_championship=4064256
 		t:press('KeyG',4)
 		t:up('KeyR');t:up('KeyZ')
 		t:wait_until('new button selects the next team',function() return m.result.next_team~=nil end,170)
-		assert(m.result.next_team~=season.country)
+		local opponent<const> = m.result.next_team
+		assert(opponent~=season.country)
+		t:wait_until('roulette zoom',function() return m.result.age>=31 end,40)
+		t:capture('opponent board zoom and countdown')
+		t:wait_until('roulette cleared',function() return m.result.age>=66 end,42)
+		t:capture('result photograph fading without flags')
+		t:wait_until('next round',function()
+			local next<const> = tournament.current
+			return next and next.active and next.round==2
+		end,30)
+		assert(tournament.current.teams[1].id==opponent)
 	end,
 	single_paid_cup_to_championship=function(t)
 		start(t,true)

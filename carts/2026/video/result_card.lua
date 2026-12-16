@@ -24,30 +24,36 @@ rodata slot_x: u16[] = {160,112,64,32,32,32,64,112,160,208,256,288,288,288,256,2
 rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,213}
 -- 20444: the FIX name is anchored to its flag, on the line under
 -- the marker. 20502 draws the border independently of PF scrolling.
+local frame<const> = images.frame
 local opponent<const> = function(batch,f)
 	local offset<const> = f.board_offset
 	if not offset then return end
+	local age<const> = f.next_team and f.age or 0
+	-- 2038A: after the zoom word carries only the photographs remain.
+	if age>=64 then images.lighten(batch,age+1);return end
+	local unit<const> = 65536//(256-((0x80+age*0x3fe)>>8))
 	for i=0,15 do
-		images.panel(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,0)
+		frame(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,unit,0)
 	end
-	images.panel(batch,rom.image_opponent_title_addr,80+offset,95,176,16,0)
-	images.panel(batch,board.rounds[f.next_round],144+offset,63,32,16,0)
-	if f.timer then
-		local x<const>,y<const> = 320-slot_x[f.cursor],240-slot_y[f.cursor]
-		if not f.next_team then
-			images.panel(batch,board.cursors[f.marker_port],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
-			images.panel(batch,board.names[f.deck[f.cursor]],x-8,y-3,32,8,0)
-		end
-		local sec<const> = f.timer==0 and 0 or (f.timer-1)//64
-		if sec>=10 then images.panel(batch,board.countdown[1],144+offset,127,16,32,0) end
-		images.panel(batch,board.countdown[sec%10],160+offset,127,16,32,0)
+	frame(batch,rom.image_opponent_title_addr,80+offset,95,176,16,unit,0)
+	frame(batch,board.rounds[f.next_round],144+offset,63,32,16,unit,0)
+	if f.timer and not f.next_team then
+		images.panel(batch,board.cursors[f.marker_port],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
+		images.panel(batch,board.names[f.deck[f.cursor]],312-slot_x[f.cursor],237-slot_y[f.cursor],32,8,0)
 	end
+	-- 205D6: ten is already on the incoming board. The clock shares
+	-- its zoom but not the 206D6 palette fade.
+	if age>0 then images.lighten(batch,age+1) end
+	local sec<const> = not f.timer and 10 or math.max(0,f.timer-1)//64
+	if sec>=10 then frame(batch,board.countdown[1],144+offset,127,16,32,unit,0) end
+	frame(batch,board.countdown[sec%10],160+offset,127,16,32,unit,0)
 end
 
 local draw<const> = function(batch,match)
 	local f<const>,s<const>,round<const> = match.result,match.score,match.round
 	local scene<const> = f.director.current_id
 	local reveal<const> = f.reveal
+	if f.next_team and f.age>=75 then batch:rect(0,0,320,224,0xffe4e4e4);return end
 	if reveal>0 then
 		images.panel(batch,(round==1 or round==5) and rom.image_result_opening_addr or rom.image_result_round_addr,0,0,320,224,0,nil,nil,reveal)
 	end
