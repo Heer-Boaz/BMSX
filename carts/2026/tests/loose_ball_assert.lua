@@ -66,6 +66,24 @@ local sideline<const> = function(coop)
 end
 
 return {kind='unit',tests={
+	slide_interception = function()
+		local m<const> = loose()
+		local runner<const>,ball<const> = m.players[12],m.ball
+		runner.mark=ball
+		runner.state_machines:dispatch('slide',true)
+		runner:update(m,1)
+		local start<const> = runner.x
+		ball.x,ball.speed,ball.flags=(start+48)<<16,30,1
+		for _,height in ipairs({0,449,448}) do
+			ball.z=height<<16
+			possession.resolve_contacts(m)
+			if height~=448 then assert(not runner.has_ball,'below or above the sliding player') end
+		end
+		assert(runner.has_ball and ball.speed==34,'intercept the descending ball in mid-slide')
+		runner:update(m,2)
+		assert(runner.has_ball and runner.x>start and ball.speed==0,'settle it without interrupting the slide')
+		m.scene:dispose()
+	end,
 	sideline_switch = function() sideline(false) end,
 	coop_sideline_switch = function() sideline(true) end,
 	contested_reception = function()

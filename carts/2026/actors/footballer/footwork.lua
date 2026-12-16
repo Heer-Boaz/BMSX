@@ -112,7 +112,7 @@ local register<const> = function()
 					catch_breath = '/catch_breath',
 				},
 			},
-			receiving = { update = receive },
+			receiving = { tags = {'first_touch'}, update = receive },
 			juggling = juggling.state,
 			aerial = aerial.state,
 			kick = {

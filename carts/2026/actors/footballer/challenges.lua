@@ -155,6 +155,7 @@ end
 local states<const> = function()
 	return {
 		slide = {
+			tags = {'sliding'},
 			entering_state = begin_slide,
 			update = function(self)
 				tackle(self, self.scene.members.match)
@@ -170,10 +171,12 @@ local states<const> = function()
 			},
 		},
 		slide_miss = {
+			tags = {'sliding'},
 			update = pose.advance,
 			timelines = { contact = { def = pose.definition(moves.slide_miss, drift), on_finished = '/challenge/slide_rise' } },
 		},
 		slide_rise = {
+			tags = {'sliding'},
 			update = pose.advance,
 			timelines = {
 				contact = {

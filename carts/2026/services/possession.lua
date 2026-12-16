@@ -60,8 +60,10 @@ local scan<const> = function(match,first,last,half_width,half_depth)
 			and ((z-player.z)&65535)<0x1c0 and not player.sent_off and (player~=match.owner or ball.flags&0x1000==0) then
 			if player.is_goalkeeper then
 				if player.actioneffects:trigger(keeper_effects.pickup,match) then return end
-			-- 8216: B302 excludes a second touch only after a successful header.
+			-- B352 leaves contact enabled at z=1 until the player stands.
+			-- B302 excludes a second touch after a successful header.
 			elseif not player.assignment and ((player.action==0 and not player.duel.active_frame_work)
+				or player:has_tag('sliding')
 				or (not player.headed and player:has_tag('contest_header'))) then
 				take_contact(player,match)
 				break
