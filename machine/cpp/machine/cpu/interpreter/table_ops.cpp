@@ -66,34 +66,25 @@ const Value* ScalarWindow::metaGet(ScalarWindow& window, const Value& table, con
 	return nullptr;
 }
 
+// BC_TDUP: the kgc entry names a static table record.
+u32 ScalarWindow::duplicateTable(GcHeap& heap, u32 record) {
+	return TableRecord::duplicate(heap, heap.romTables.tableTemplate(record));
+}
+
 // lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
 // above the caller. No allocation between here and vmeta_binop linking
-// the frame. A published caller already belongs to the runtime.
+// the frame; the method's bc[0] admits its own frame. A published caller
+// already belongs to the runtime.
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
 	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
-	auto* targetCode = cpu->codeForFunction(method);
-	targetPc = &targetCode->header;
-
 	Value* top = regs.slots() + regs.size();
-	const bool vararg = instructionOp(targetCode->header) == dispatchByte(DispatchOp::IFUNCV);
-	const size_t prefix = FRAME_DETACHED_SLOTS + 1 + (vararg ? args.size() + 1 : 0);
 	ValueSpan frame(top, stackEnd - top);
-	if (!frame.containsRange(prefix, instructionA(targetCode->header))) return false;
-
-	// cont_cat can call another method without issuing CAT again.
-	// Keep RET as the predecessor if the callee cannot start yet;
-	// otherwise its first word takes over from RET.
-	if (runStart) {
-		if (remaining <= 0 || instructionOp(targetCode->words()[0]) == dispatchByte(DispatchOp::Refresh)) return false;
-		runStart = nullptr;
-	}
-
-	// The entire stack is admitted for this rewind epoch. A fixed callee
-	// need not have space for arguments it does not receive.
+	if (!frame.containsRange(FRAME_DETACHED_SLOTS + 1, args.size())) return false;
+	// The entire stack is admitted for this rewind epoch.
 	writeFrameControl(frame, FRAME_DETACHED_SLOTS, regs.slots() - thread->stack.slots(), result, thread->multres());
 	top[FRAME_DETACHED_SLOTS] = method;
-	const size_t count = vararg ? args.size() : std::min<size_t>(targetCode->entry.numParams, args.size());
-	for (size_t i = 0; i < count; ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
+	for (size_t i = 0; i < args.size(); ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
+	targetPc = functionPc(cpu->m_memory, method);
 	return true;
 }
 #endif

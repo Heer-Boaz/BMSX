@@ -46,7 +46,7 @@
 |  beq >1
 |  cmp CARG2, #tag_rom_table
 |  bne ->fff_fallback
-|  rom_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG2, [RB, #rom_array]
 |  b >2
 |1:
@@ -142,7 +142,7 @@
 |  beq ->iter_ram
 |  cmp CARG4, #tag_rom_table
 |  bne ->iterator_call
-|  rom_record CARG3, RC
+|  guest_record CARG3, RC
 |  ldr CARG2, [RC, #rom_array]
 |->iter_rom_start:
 |  cmp CARG1, CARG2
@@ -225,7 +225,7 @@
 |  str CARG1, [RA, #-8]
 |7:
 |  strd CARG1, [RA]
-|  ubfx RB, INS, #16, #7
+|  lsr RB, INS, #24
 |  cmp RB, #3
 |  blo >9
 |  strd CARG3, [RA, #8]
@@ -246,7 +246,7 @@
 |  ldr RC, [PC], #4
 |  eor RB, RC, INS
 |  uxth RB, RB
-|  cmp RB, #(iter_call ^ op_iterl)
+|  cmp RB, #(op_itern ^ op_iterl)
 |  bne >1
 |  cmp CARG2, #0                 // No key: fall through to ITERL+1.
 |  beq >2
@@ -269,4 +269,5 @@
 |  strd CARG1, [RC, #16]
 |  ldrd CARG1, [RC, #-24]
 |  strd CARG1, [RC]
+|   ubfx CARG4, INS, #16, #7
 |  b ->check_call

@@ -23,30 +23,25 @@
 |  cmp CARG1, #cart_base
 |  bhs >2
 |  ldr CARG2, [DISPATCH, #run_ramEnd]
-|  ldr RB, [DISPATCH, #run_ram]
 |  sub CARG2, CARG2, #width
 |  cmp CARG1, CARG2
 |  bhi ->done
-|  sub CARG1, CARG1, #ram_base
 |  b >4
 |1:
-|  cmp CARG1, #bios_size
-|  bhs ->done
-|  ldr CARG3, [DISPATCH, #run_bios]
+|  ldr CARG2, [DISPATCH, #run_systemRomSize]
+|  add CARG3, CARG1, #width
 |  b >3
 |2:
-|  ldr CARG3, [DISPATCH, #run_cart]
-|  sub CARG1, CARG1, #cart_base
+|  ldr CARG2, [DISPATCH, #run_cartRomSize]
+|  sub CARG3, CARG1, #cart_base
+|  add CARG3, CARG3, #width
 |3:
-|  ldr CARG2, [CARG3, #span_length]
-|  ldr RB, [CARG3, #span_data]
-|  add CARG3, CARG1, #width
 |  cmp CARG3, CARG2
 |  bhi ->done
 |4:
+|  ldr RB, [DISPATCH, #run_guest]
 |.if width == 8
-|// F64 is two word transfers, only word-aligned. The ROM
-|// owner's host byte span itself need not be double aligned.
+|// F64 is two word transfers, only word-aligned.
 |  add RB, RB, CARG1
 |  ldr CARG1, [RB]
 |  ldr CARG2, [RB, #4]

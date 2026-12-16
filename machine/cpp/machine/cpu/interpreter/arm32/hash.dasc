@@ -16,11 +16,9 @@
 |  uxtb CARG1, INS
 |  cmp CARG1, #op_call
 |  beq ->raw_integer
-|  cmp CARG1, #get_index
-|  beq ->GETT_integer
-|  cmp CARG1, #set_index_k
-|  beq ->SETTK_integer
-|  b ->SETT_integer
+|  cmp CARG1, #op_tgetv
+|  beq ->TGETV_integer
+|  b ->TSETV_integer
 |->ram_sparse:
 |  add CARG2, CARG2, #1
 |  mov CARG4, #tag_int
@@ -111,8 +109,8 @@
 |  beq ->insert_key
 |  b >2
 |1:
-|  cmp RB, #get_index
-|  cmpne RB, #get_immediate
+|  cmp RB, #op_tgetv
+|  cmpne RB, #op_tgetb
 |  bne ->insert_key
 |2:
 |  mov CARG3, #0
@@ -124,17 +122,14 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->hash_call
-|  cmp RB, #get_index
-|  cmpne RB, #get_immediate
+|  cmp RB, #op_tgetv
+|  cmpne RB, #op_tgetb
 |  beq ->hash_read
 |// Keep the probed node for insertion or revival. In particular,
 |// a non-string key cannot invalidate the metamethod cache.
 |  cmp CARG4, #0
 |  beq ->vmeta_tset
-|  cmp RB, #set_index_k
-|  cmpne RB, #set_immediate_k
-|  beq ->SETFIELDK_value
-|  b ->SETFIELD_value
+|  b ->TSETS_value
 |// CALL uses this same probe for next, rawget and rawset.
 |// next consumes the position even when the value was deleted.
 |->hash_call:
@@ -156,11 +151,11 @@
 |->hash_read:
 |  decode_RA8 RA, INS
 |  cmp CARG4, #0
-|  bne ->GETT_place
+|  bne ->TGETV_place
 |  lsr CARG1, INS, #24
 |  add CARG1, BASE, CARG1, lsl #3
 |  ldrb CARG1, [CARG1, #4]
 |  cmp CARG1, #tag_rom_table
-|  beq ->GETT_place
+|  beq ->TGETV_place
 |  check_method RC, CARG1, mm_index, ->vmeta_tget
-|  b ->GETT_place
+|  b ->TGETV_place

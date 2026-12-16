@@ -1,25 +1,22 @@
 |// BC_TNEW / BC_TDUP. Only the allocator decides when to run GC.
-|=>BC_NEWT:
+|// D holds the array size and the hash size's log2.
+|=>BC_TNEW:
 |  ldr CARG1, [DISPATCH, #run_heap]
-|   lsr CARG2, RC, #8
-|   and CARG3, RC, #255
-|  sub BUDGET, BUDGET, #cost_NEWT
+|   lsl CARG2, RC, #21
+|    lsrs CARG3, RC, #11
+|   lsr CARG2, CARG2, #21
+|    movne RB, #1
+|    lslne CARG3, RB, CARG3
+|  sub BUDGET, BUDGET, #cost_TNEW
 |  save_vm
 |  bl extern tab_new
 |  b >1
 |
+|// The kgc entry names the static table record to copy.
 |=>BC_TDUP:
-|  ldr CARG4, [DISPATCH, #run_entryPc]
-|  ldr CARG4, [CARG4, #code_pc]
-|  sub CARG1, CARG4, #ram_base
-|  cmp CARG1, #(cart_base - ram_base)
-|  blo ->done
-|  rom_bank CARG4, RB
-|  ldr CARG2, [KBASE, RC, lsl #3]
-|   ldr RB, [RB, #bank_templates]
-|    mov CARG4, #template_bytes
+|  mvn RC, RC
 |  ldr CARG1, [DISPATCH, #run_heap]
-|   mla CARG2, CARG4, CARG2, RB
+|  ldr CARG2, [KBASE, RC, lsl #2]
 |  sub BUDGET, BUDGET, #cost_TDUP
 |  save_vm
 |  bl extern tab_dup
@@ -69,7 +66,7 @@
 |
 |// vm_arm.dasc BC_TGETV / BC_TGETB. BLua array slots start at one.
 |// Get the table and the key in separate register pairs before testing tags.
-|=>BC_GETT:
+|=>BC_TGETV:
 |  decode_RB8 RB, INS
 |   decode_RC8 RC, INS
 |  ldrd CARG12, [BASE, RB]
@@ -85,9 +82,9 @@
 |   mov CARG2, CARG3
 |  cmp CARG4, #tag_int
 |  bne ->ram_key
-|  b ->GETT_integer
+|  b ->TGETV_integer
 |
-|=>BC_GETI:
+|=>BC_TGETB:
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
@@ -96,7 +93,7 @@
 |  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, RC
 |  add RC, RB, CARG1, lsl #2
-|->GETT_integer:
+|->TGETV_integer:
 |  ldr CARG3, [RC, #tab_array]
 |   ldr CARG4, [RC, #tab_values]
 |  sub CARG2, CARG2, #1
@@ -108,31 +105,29 @@
 |  ldrd CARG34, [CARG4, CARG2]
 |  cmp CARG4, #0
 |  beq >5
-|->GETT_place:
-|  ins_next1 cost_GETT
+|->TGETV_place:
+|  ins_next1 cost_TGETV
 |  ins_next2
 |   strd CARG34, [BASE, RA]
 |  ins_next3
 |5:
 |  check_method RC, CARG1, mm_index, ->vmeta_tget
-|  b ->GETT_place
+|  b ->TGETV_place
 |
 |// BC_TGETS. INS is the current node, RB the table and RC the string.
 |// Links are signed indices, not pointers: keep node[0] in CARG3 until
-|// the key matches. Only SELF and the metamethod path need INS again.
-|.macro tgets, name, self
-|=>BC_..name:
+|// the key matches. Only the metamethod path needs INS again.
+|=>BC_TGETS:
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
 |    ldr RB, [DISPATCH, #run_ram]
+|   mvn RC, RC
 |  checktab CARG2, ->read_rom
 |  ubfx CARG1, CARG1, #2, #19
-|   ldr RC, [KBASE, RC, lsl #3]
+|   ldr RC, [KBASE, RC, lsl #2]
 |  add CARG1, RB, CARG1, lsl #2
-|.if self == 0
 |->BC_TGETS_Z:
-|.endif
 |  ldr CARG4, [CARG1, #tab_hash]
 |   ldr CARG3, [CARG1, #tab_nodes]
 |  subs CARG4, CARG4, #1
@@ -152,21 +147,10 @@
 |  ldrd CARG34, [INS]
 |  ands CARG4, CARG4, #255
 |  beq >5
-|->name.._place:
-|.if self
-|  ldrb RB, [PC, #-1]
-|  add RA, BASE, RA
-|  lsl RB, RB, #3
-|  ldrd CARG12, [BASE, RB]
-|  strd CARG12, [RA, #8]
-|.endif
-|  ins_next1 cost_..name
+|->TGETS_place:
+|  ins_next1 cost_TGETS
 |  ins_next2
-|.if self
-|   strd CARG34, [RA]
-|.else
 |   strd CARG34, [BASE, RA]
-|.endif
 |  ins_next3
 |4:
 |  cmp CARG4, #0
@@ -175,43 +159,33 @@
 |  check_method RB, CARG1, mm_index, ->vmeta_tgets
 |  mov CARG3, #0
 |  mov CARG4, #0
-|  b ->name.._place
-|.endmacro
-|  tgets GETFIELD, 0
-|  tgets SELF, 1
+|  b ->TGETS_place
 |
 |.code_sub
 |->vmeta_tgets:
-|  reload_ins INS, RB
+|  ldr INS, [PC, #-4]
 |// vm_arm.dasc vmeta_tget{v,s,b}. finishIndex follows __index up
 |// to a value, a call or a fault. Only a call/fault publishes BASE.
 |->vmeta_tget:
 |  lsr CARG2, INS, #24
 |  add CARG2, BASE, CARG2, lsl #3
 |  uxtb RB, INS
-|  cmp RB, #get_self
-|  bne >3
-|  ldrd CARG34, [CARG2]
-|  add CARG1, BASE, RA
-|  strd CARG34, [CARG1, #8]
-|3:
 |  ubfx CARG3, INS, #16, #7
-|  cmp RB, #get_immediate
-|  beq >1
-|  cmp RB, #get_index
-|  movne CARG1, KBASE
-|  moveq CARG1, BASE
-|  add CARG3, CARG1, CARG3, lsl #3
-|  b >2
-|1:
+|  cmp RB, #op_tgetv
+|  addeq CARG3, BASE, CARG3, lsl #3
+|  beq >2
+|  cmp RB, #op_tgetb
 |  mov CARG1, #tag_int
+|  mvnne CARG3, CARG3
+|  movne CARG1, #tag_string
+|  ldrne CARG3, [KBASE, CARG3, lsl #2]
 |  str CARG3, [DISPATCH, #run_tmpkey]
 |  str CARG1, [DISPATCH, #(run_tmpkey+4)]
 |  sub CARG3, DISPATCH, #(0 - run_tmpkey)
 |2:
 |  sub CARG1, DISPATCH, #dispatch_offset
 |  lsr CARG4, RA, #3
-|  sub BUDGET, BUDGET, #cost_GETT
+|  sub BUDGET, BUDGET, #cost_TGETV
 |  save_vm
 |  bl extern meta_tget
 |  cmp CRET1, #0
@@ -228,16 +202,17 @@
 |->read_rom:
 |  cmp CARG2, #tag_rom_table
 |  bne ->vmeta_tget
-|  rom_record CARG1, RC
+|  guest_record CARG1, RC
 |  uxtb CARG1, INS
 |  ubfx CARG2, INS, #16, #7
 |  ldr CARG3, [RC, #rom_array]
 |  add RB, RC, #rom_header
-|  cmp CARG1, #get_immediate
+|  cmp CARG1, #op_tgetb
 |  beq ->rom_get_array
-|  cmp CARG1, #get_index
+|  cmp CARG1, #op_tgetv
 |  beq ->rom_key
-|  ldr CARG2, [KBASE, CARG2, lsl #3]
+|  mvn CARG2, CARG2
+|  ldr CARG2, [KBASE, CARG2, lsl #2]
 |  b ->rom_field
 |->rom_key:
 |  lsl CARG4, CARG2, #3
@@ -258,7 +233,7 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->raw_pair
-|  b ->GETT_place
+|  b ->TGETV_place
 |->rom_field:
 |  rom_string_node CARG1, >3
 |  ldrd CARG3, [CARG1]
@@ -270,21 +245,23 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->raw_pair
-|  cmp RB, #get_self
-|  beq ->SELF_place
-|  b ->GETFIELD_place
+|  b ->TGETS_place
 |->raw_pair:
 |  mov CARG1, CARG3
 |  mov CARG2, CARG4
 |  b ->raw_result
 |
-|// BC_TSETV / BC_TSETB / BC_TSETS. With a variable key use the
-|// same entry points as a literal key. Keep the node index in RA:
-|// the runtime consumes it for __newindex and watched writes.
-|.macro tset, variable, immediate, field, constant
-|=>BC_..variable:
-|   decode_RB8 RC, INS
-|  ldrd CARG12, [BASE, RA]
+|// BC_TSETV / BC_TSETB / BC_TSETS: B[key] = A. With a variable key
+|// use the same entry points as a literal key. Keep the node index in
+|// RA: the runtime consumes it for __newindex and watched writes.
+|.macro tset_value
+|  decode_RA8 CARG2, INS
+|  ldrd CARG34, [BASE, CARG2]
+|.endmacro
+|=>BC_TSETV:
+|  decode_RB8 RB, INS
+|   decode_RC8 RC, INS
+|  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
 |    ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->vmeta_tset
@@ -292,19 +269,20 @@
 |   mov CARG2, CARG3
 |  add RC, RB, CARG1, lsl #2
 |   cmp CARG4, #tag_string
-|   beq ->field.._key
+|   beq ->TSETS_key
 |  cmp CARG4, #tag_int
 |  bne ->ram_key
-|  b ->variable.._integer
+|  b ->TSETV_integer
 |
-|=>BC_..immediate:
-|  ldrd CARG12, [BASE, RA]
+|=>BC_TSETB:
+|  decode_RB8 RB, INS
+|  ldrd CARG12, [BASE, RB]
 |   ldr RB, [DISPATCH, #run_ram]
 |  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
-|   lsr CARG2, INS, #24
+|   ubfx CARG2, INS, #16, #7
 |  add RC, RB, CARG1, lsl #2
-|->variable.._integer:
+|->TSETV_integer:
 |  ldr CARG3, [RC, #tab_array]
 |   ldr CARG4, [RC, #tab_values]
 |  sub CARG2, CARG2, #1
@@ -317,8 +295,8 @@
 |  cmp CARG2, #0
 |  beq >5
 |3:
-|  tset_value constant
-|4:
+|  tset_value
+|->tset_store:
 |  cmp CARG4, #tag_float
 |  bls >6
 |  ldrb CARG2, [RC, #gc_color]
@@ -327,40 +305,31 @@
 |6:
 |  strd CARG34, [CARG1]
 |  private_write
-|  ins_next cost_..variable
+|  ins_next cost_TSETV
 |5:
 |  check_method RC, CARG2, mm_newindex, ->vmeta_tset
 |  b <3
 |
-|=>BC_..field:
-|  ldrd CARG12, [BASE, RA]
-|   lsr RC, INS, #24
+|=>BC_TSETS:
+|  decode_RB8 RB, INS
+|   ubfx RC, INS, #16, #7
+|  ldrd CARG12, [BASE, RB]
 |    ldr RB, [DISPATCH, #run_ram]
+|   mvn RC, RC
 |  checktab CARG2, ->vmeta_tset
 |  ubfx CARG1, CARG1, #2, #19
-|   ldr CARG2, [KBASE, RC, lsl #3]
+|   ldr CARG2, [KBASE, RC, lsl #2]
 |  add RC, RB, CARG1, lsl #2
-|->field.._key:
+|->TSETS_key:
 |  string_node RA, ->new_string, RC
-|->field.._value:
-|  tset_value constant
+|->TSETS_value:
+|  tset_value
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
 |  beq ->revive_field
 |  cmp CARG4, #0
 |  beq ->remove_field
-|  b <4
-|.endmacro
-|.macro tset_value, constant
-|  decode_RC8 CARG2, INS
-|.if constant
-|  ldrd CARG34, [KBASE, CARG2]
-|.else
-|  ldrd CARG34, [BASE, CARG2]
-|.endif
-|.endmacro
-|  tset SETT, SETI, SETFIELD, 0
-|  tset SETTK, SETIK, SETFIELDK, 1
+|  b ->tset_store
 |
 |// vm_arm.dasc BC_TSETS labels 5/6. A true miss has no node
 |// to revive. Only an absent __newindex permits insertion.
@@ -384,20 +353,14 @@
 |  beq ->new_raw
 |  check_method RC, CARG1, mm_newindex, ->vmeta_tset
 |  mov CARG3, CARG2
-|  uxtb RB, INS
-|  cmp RB, #set_field_k
-|  cmpne RB, #set_index_k
-|  cmpne RB, #set_immediate_k
-|  moveq CARG1, KBASE
-|  movne CARG1, BASE
-|  decode_RC8 RA, INS
-|  add RA, CARG1, RA
+|  decode_RA8 RA, INS
+|  add RA, BASE, RA
 |  ldrd RA, [RA]
 |  cmp RC, #0
 |  beq ->field_done
-|  decode_RA8 CARG2, INS
+|  decode_RB8 CARG2, INS
 |  ldr CARG2, [BASE, CARG2]
-|  sub BUDGET, BUDGET, #cost_SETT
+|  sub BUDGET, BUDGET, #cost_TSETV
 |  b >1
 |->new_raw:
 |  tst PC, #FF_P
@@ -474,7 +437,7 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq ->raw_stored
-|  ins_next cost_SETT
+|  ins_next cost_TSETV
 |
 |.code_sub
 |// vm_arm.dasc vmeta_tset{v,s,b}. Pass the already probed hash
@@ -486,33 +449,25 @@
 |->vmeta_tset:
 |  str RA, [sp]
 |  decode_RA8 RA, INS
-|  add CARG2, BASE, RA
+|  lsr CARG2, INS, #24
+|  add CARG2, BASE, CARG2, lsl #3
 |  uxtb RB, INS
-|  lsr CARG3, INS, #24
-|  cmp RB, #set_immediate
-|  cmpne RB, #set_immediate_k
-|  beq >1
-|  cmp RB, #set_index
-|  cmpne RB, #set_index_k
-|  moveq CARG1, BASE
-|  movne CARG1, KBASE
-|  add CARG3, CARG1, CARG3, lsl #3
-|  b >2
-|1:
+|  ubfx CARG3, INS, #16, #7
+|  cmp RB, #op_tsetv
+|  addeq CARG3, BASE, CARG3, lsl #3
+|  beq >2
+|  cmp RB, #op_tsetb
 |  mov CARG1, #tag_int
+|  mvnne CARG3, CARG3
+|  movne CARG1, #tag_string
+|  ldrne CARG3, [KBASE, CARG3, lsl #2]
 |  str CARG3, [DISPATCH, #run_tmpkey]
 |  str CARG1, [DISPATCH, #(run_tmpkey+4)]
 |  sub CARG3, DISPATCH, #(0 - run_tmpkey)
 |2:
-|  cmp RB, #set_field_k
-|  cmpne RB, #set_index_k
-|  cmpne RB, #set_immediate_k
-|  moveq CARG1, KBASE
-|  movne CARG1, BASE
-|  ubfx CARG4, INS, #16, #7
-|  add CARG4, CARG1, CARG4, lsl #3
+|  add CARG4, BASE, RA
 |  ldr CARG1, [DISPATCH, #run_cpu]
-|  sub BUDGET, BUDGET, #cost_SETT
+|  sub BUDGET, BUDGET, #cost_TSETV
 |  save_vm
 |  bl extern meta_tset
 |  cmp CRET1, #0
@@ -523,14 +478,14 @@
 |// BC_TSETM: copy the open results without consuming MULTRES.
 |// Resize, barrierback and bulk rewind tracking must see the
 |// original array, so admit the whole range before any store.
-|=>BC_SETLIST:
+|=>BC_TSETM:
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  add RA, BASE, RA
-|  ldrd CARG1, [RA], #8
-|  cmp CARG2, #tag_table
-|  bne ->done
-|  sub BUDGET, BUDGET, #cost_SETLIST
+|  ldr RC, [KBASE, RC, lsl #3]
+|  ldr CARG1, [RA, #-8]
+|  sub RC, RC, #1
+|  sub BUDGET, BUDGET, #cost_TSETM
 |  add CARG4, BASE, CARG4, lsl #3
 |  subs CARG3, CARG4, RA
 |  bls >2

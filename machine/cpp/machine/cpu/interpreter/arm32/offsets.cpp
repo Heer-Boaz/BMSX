@@ -15,24 +15,22 @@ namespace bmsx {
 
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
-	static_assert(sizeof(PreparedCode::Function) == BLUA32_LFUNC_SIZE);
+	static_assert(GC_RECORD_SHIFT == 3 && MAIN_RAM_SIZE == (1u << 22) && RAM_BASE % MAIN_RAM_SIZE == 0);
+	static_assert(MAPPED_PAGE_BYTE_SHIFT == 10);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
-	static_assert(sizeof(std::unique_ptr<ClosurePage>) == 4 && offsetof(ClosurePage, pcs) == 0);
-	static_assert(MAPPED_PAGE_BYTE_SHIFT == 10 && GC_RECORD_SHIFT == 3 && MAIN_RAM_SIZE == (1u << 22));
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
+	static_assert(BLUA32_KGC_SIZE == 4 && TNEW_ARRAY_BITS == 11);
 
-	static_assert(BC_CYCLES[u8(Bc::CLOSURE)] == BC_CYCLES[u8(Bc::CLOSUREREG)]);
-	// Dynamic and sparse keys join the corresponding hash handlers.
-	static_assert(BC_CYCLES[u8(Bc::UNM)] == BC_CYCLES[u8(Bc::BNOT)]);
-	static_assert(BC_CYCLES[u8(Bc::GETI)] == BC_CYCLES[u8(Bc::GETT)]);
-	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::GETFIELD)]);
-	static_assert(BC_CYCLES[u8(Bc::GETT)] == BC_CYCLES[u8(Bc::SELF)]);
-	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
-	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETTK)]);
-	static_assert(BC_CYCLES[u8(Bc::SETT)] == BC_CYCLES[u8(Bc::SETFIELD)]);
-	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETFIELDK)]);
-	static_assert(BC_CYCLES[u8(Bc::SETTK)] == BC_CYCLES[u8(Bc::SETT)]);
+	// Handlers that join one body charge one tariff.
+#define SAME_COST(a, b) static_assert(BC_CYCLES[u8(Bc::a)] == BC_CYCLES[u8(Bc::b)])
+	SAME_COST(UNM, BNOT);
+	SAME_COST(TGETV, TGETS); SAME_COST(TGETV, TGETB);
+	SAME_COST(TSETV, TSETS); SAME_COST(TSETV, TSETB);
+	SAME_COST(CALL, CALLM); SAME_COST(CALL, CALLT); SAME_COST(CALL, CALLMT);
+	SAME_COST(RET, RETM); SAME_COST(RET, RET0); SAME_COST(RET, RET1);
+	SAME_COST(USETV, USETS); SAME_COST(USETV, USETN); SAME_COST(USETV, USETP);
+#undef SAME_COST
 
 	// Bind assembly constants to the compiler's target layout and tariffs.
 #define EQU(name, value) asm volatile("#define " #name " %c0" :: "i" (value))
@@ -43,25 +41,13 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(entryPc); FIELD(targetPc); FIELD(next); FIELD(remaining); FIELD(tmpkey);
-	FIELD(observedWord); FIELD(exitRequested);
+	FIELD(kbase); FIELD(targetPc); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
-	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(sourcePc); FIELD(history); FIELD(threadRecord);
-	FIELD(thread); FIELD(threadAddress); FIELD(rootThread);
-	FIELD(ramEnd); FIELD(watches); FIELD(bios); FIELD(cart);
+	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(history); FIELD(threadRecord);
+	FIELD(threadAddress); FIELD(rootThread);
+	FIELD(guest); FIELD(ram); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(watches); FIELD(gcControl); FIELD(stackEnd);
 	FIELD(globals); FIELD(systemGlobals);
-	static_assert(SYSTEM_EXECUTION_DOMAIN_ID == -1 && CART_EXECUTION_DOMAIN_ID == 0);
-	EQU(run_systemBank, WINDOW(banks[0]));
-	EQU(run_cartBank, WINDOW(banks[1]));
-	static_assert(offsetof(RomBank, framePcBias) == offsetof(RomBank, functionBias) + 4);
-	EQU(run_systemFunctions, WINDOW(banks[0].functionBias));
-	EQU(run_cartFunctions, WINDOW(banks[1].functionBias));
-	EQU(bank_pool, offsetof(RomBank, pool));
-	EQU(bank_poolSize, offsetof(RomBank, poolSize));
 	EQU(empty_string, EMPTY_STRING);
-	EQU(bank_templates, offsetof(RomBank, templates));
-	EQU(template_bytes, sizeof(TableTemplate));
-	FIELD(ram); FIELD(ramTextBias); FIELD(closurePages); FIELD(gcControl); FIELD(stackEnd);
 #undef FIELD
 #undef WINDOW
 #define BC(name) EQU(cost_##name, static_cast<u32>(BC_CYCLES[u8(Bc::name)]));
@@ -74,21 +60,14 @@ void ScalarWindow::emitOffsets() {
 #include "spec/blua32/builtin_list.inl"
 #undef BUILTIN
 	static_assert(SYSTEM_ROM_BASE == 0 && SYSTEM_ROM_SIZE <= IO_BASE);
-	EQU(bios_size, SYSTEM_ROM_SIZE);
 	EQU(ram_base, RAM_BASE);
 	EQU(cart_base, CART_ROM_BASE);
 	EQU(page_shift, MAPPED_PAGE_BYTE_SHIFT);
-	EQU(span_data, offsetof(Span<const u8>, data_));
-	EQU(span_length, offsetof(Span<const u8>, size_));
 	// vm_arm.dasc PC2PROTO: every field is relative to bc[0].
-	constexpr int header = offsetof(PreparedCode, header);
-	EQU(code_words, INSTRUCTION_BYTES);
-	EQU(code_header, header);
-	EQU(code_bias, int(offsetof(PreparedCode, framePcBias)) - header);
-	EQU(code_k, int(offsetof(PreparedCode, constants)) - header);
-	EQU(code_capacity, 1);
-	EQU(code_pc, int(offsetof(PreparedCode, entry) + offsetof(FunctionEntry, codeAddress)) - header);
-	EQU(code_params, int(offsetof(PreparedCode, entry) + offsetof(FunctionEntry, numParams)) - header);
+#define PROTO(name, field) EQU(proto_##name, int(BLUA32_PROTO_##field##_OFFSET) - int(BLUA32_PROTO_SIZE))
+	PROTO(k, K); PROTO(params, NUMPARAMS); PROTO(framesize, FRAMESIZE);
+#undef PROTO
+	EQU(closure_pc, CLOSURE_PC);
 	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
 	static_assert(ValueTag::Nil == ValueTag{} && VALUE_HEADER_BYTE_OFFSET == 4);
 	EQU(tag_false, static_cast<int>(ValueTag::False));
@@ -126,30 +105,26 @@ void ScalarWindow::emitOffsets() {
 	EQU(mark_again, static_cast<u32>(GcPhase::MarkAgain));
 	EQU(tag_buffer, static_cast<int>(ValueTag::Buffer));
 	static_assert(GC_RECORD_LINK + sizeof(u32) <= GC_RECORD_ALIGNMENT);
-	static_assert(BC_CYCLES[u8(Bc::SETI)] == BC_CYCLES[u8(Bc::SETT)]);
-	static_assert(BC_CYCLES[u8(Bc::SETIK)] == BC_CYCLES[u8(Bc::SETT)]);
-	EQU(watch_groups, MAPPED_WATCH_GROUP_MASK);
 	EQU(tag_key, static_cast<int>(ValueTag::KeyIndex));
 	EQU(tag_rom_table, static_cast<int>(ValueTag::RomTable));
 	EQU(tag_builtin, static_cast<int>(ValueTag::BuiltinFunction));
 	EQU(name_integer, machineString(MachineString::TypeInteger));
 	EQU(name_float, machineString(MachineString::TypeFloat));
-	EQU(op_concatn, static_cast<int>(Bc::CONCATN));
-	EQU(op_call, static_cast<int>(Bc::CALL));
-	static_assert(BC_CYCLES[u8(Bc::CALL)] == BC_CYCLES[u8(Bc::CALLT)]);
-	EQU(op_callt, static_cast<int>(Bc::CALLT));
+#define ARITH(name) EQU(arith_##name, static_cast<int>(OpCode::name))
+	ARITH(ADD); ARITH(SUB); ARITH(MUL); ARITH(DIV); ARITH(MOD); ARITH(FLOORDIV); ARITH(POW);
+	ARITH(BAND); ARITH(BOR); ARITH(BXOR); ARITH(SHL); ARITH(SHR); ARITH(UNM); ARITH(BNOT);
+#undef ARITH
+#define OPC(name, bc) EQU(op_##name, static_cast<int>(Bc::bc))
+	OPC(call, CALL); OPC(callm, CALLM); OPC(callt, CALLT); OPC(callmt, CALLMT);
+	OPC(itern, ITERN); OPC(iterl, ITERL); OPC(jmp, JMP); OPC(ret, RET);
+	OPC(tgetv, TGETV); OPC(tgets, TGETS); OPC(tgetb, TGETB);
+	OPC(tsetv, TSETV); OPC(tsets, TSETS); OPC(tsetb, TSETB);
+	OPC(funcf, FUNCF); OPC(funcv, FUNCV);
+#undef OPC
 	EQU(meta_key, METATABLE_KEY);
 	EQU(rawset_builtin, static_cast<int>(BuiltinFunctionId::RawSet));
 	EQU(rawget_builtin, static_cast<int>(BuiltinFunctionId::RawGet));
 	EQU(next_builtin, static_cast<int>(BuiltinFunctionId::Next));
-	EQU(get_index, u8(Bc::GETT));
-	EQU(get_immediate, u8(Bc::GETI));
-	EQU(get_self, u8(Bc::SELF));
-	EQU(set_index, u8(Bc::SETT));
-	EQU(set_immediate, u8(Bc::SETI));
-	EQU(set_field_k, u8(Bc::SETFIELDK));
-	EQU(set_index_k, u8(Bc::SETTK));
-	EQU(set_immediate_k, u8(Bc::SETIK));
 	EQU(hash_rot, 32 - TABLE_HASH_ROTATE);
 	EQU(hash_shift, TABLE_HASH_SHIFT);
 	EQU(ref_rot1, 32 - TABLE_REF_ROT1);
@@ -178,14 +153,12 @@ void ScalarWindow::emitOffsets() {
 	EQU(tab_meta, static_cast<int>(TableHeader::Metatable));
 	EQU(node_key, offsetof(TableNode, key));
 	EQU(node_next, offsetof(TableNode, next));
-	EQU(closure_count, CLOSURE_COUNT_BEFORE);
 	EQU(closure_words, CLOSURE_CAPTURE_WORDS);
 	EQU(cell_ref, UPVALUE_REF);
 	EQU(cell_flags, UPVALUE_FLAGS);
 	EQU(cell_open, UPVALUE_OPEN);
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
-	EQU(thread_stack, static_cast<u32>(ThreadField::StackBlock));
 	EQU(thread_status, static_cast<u32>(ThreadField::Status));
 	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
 	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
@@ -206,28 +179,13 @@ void ScalarWindow::emitOffsets() {
 	EQU(frame_cont, FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT));
 	EQU(frame_mark, FRAME_MARK);
 	EQU(frame_delta, FRAME_DELTA);
-	EQU(receiver_base, FrameControlSlot::ReceiverBase * sizeof(Value));
-	EQU(receiver_word, FrameControlSlot::ReceiverWord * sizeof(Value));
-	EQU(entry_multres, FrameControlSlot::EntryMultres * sizeof(Value));
-	EQU(predicate_base, CallResultPlacement::predicateBase);
-	EQU(concat_base, CallResultPlacement::concatBase);
 	EQU(caller_base, FrameControlSlot::CallerBase * sizeof(Value));
 	EQU(frame_varg, FRAME_TYPE_VARG);
 	EQU(frame_protected, FRAME_TYPE_PROTECTED);
-	EQU(vararg_count, VARARG_COUNT);
+	EQU(varg_count, VARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
-	EQU(op_ret, static_cast<int>(Bc::RET));
-	EQU(op_jmp, static_cast<int>(Bc::JMP));
-	EQU(iter_call, static_cast<int>(Bc::ITERN));
-	EQU(op_iterl, static_cast<int>(Bc::ITERL));
-	EQU(observe, int(dispatchByte(DispatchOp::Observe)));
-	EQU(refresh, dispatchByte(DispatchOp::Refresh));
 #undef EQU
-	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
-	asm volatile("|.define protected_entry, %c0" :: "X" (&ScalarWindow::protectedEntry));
-	asm volatile("|.define bind_closure, %c0" :: "X" (&CPU::bindClosure));
 	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
-	asm volatile("|.define state_growstack, %c0" :: "X" (&ScalarWindow::growStack));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
 	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
@@ -249,7 +207,7 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define str_new, %c0" :: "X" (&StringPool::internBytes));
 	asm volatile("|.define tab_reasize, %c0" :: "X" (&TableRecord::writableArray));
 	asm volatile("|.define tab_new, %c0" :: "X" (&TableRecord::create));
-	asm volatile("|.define tab_dup, %c0" :: "X" (&TableRecord::duplicate));
+	asm volatile("|.define tab_dup, %c0" :: "X" (&ScalarWindow::duplicateTable));
 	asm volatile("|.define tab_len, %c0" :: "X" (&TableRecord::length));
 	asm volatile("|.define meta_tget, %c0" :: "X" (&ScalarWindow::metaGet));
 	asm volatile("|.define meta_tset, %c0" :: "X" (&CPU::storeTableIndex));

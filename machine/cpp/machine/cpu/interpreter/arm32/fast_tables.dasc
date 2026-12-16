@@ -136,7 +136,7 @@
 |  b ->fff_restv
 |->raw_rom:
 |  ldrd CARG3, [RC, #16]
-|  rom_record CARG1, RC
+|  guest_record CARG1, RC
 |  mov CARG2, CARG3
 |  ldr CARG3, [RC, #rom_array]
 |  add RB, RC, #rom_header

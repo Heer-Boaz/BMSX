@@ -12,93 +12,61 @@
 |  ins_next3
 |.endmacro
 |
-|// Chained register words use LuaJIT's unconditional ins_NEXT.
-|// Charge the same tariff, but don't test it until the last word.
-|.macro reg_result, cost, chain
-|.if chain
-|  ldrb RB, [PC]
-|  ldr INS, [PC], #4
-|  sub BUDGET, BUDGET, #cost
-|  strd CARG1, [BASE, RA]
-|  ins_decode
-|.else
-|  result cost
-|.endif
-|.endmacro
 |// BC_MOV / BC_KNUM. Start fetching before the value load.
-|.macro reg_load, name, src, chain, bias
-|=>bias+BC_..name:
+|.macro reg_load, name, src
+|=>BC_..name:
 |  lsl RC, RC, #3
-|.if chain
-|   ldrb OP, [PC]
-|  ldrd CARG12, [src, RC]
-|   ldr INS, [PC], #4
-|  sub BUDGET, BUDGET, #cost_..name
-|  strd CARG12, [BASE, RA]
-|   ins_decode
-|.else
 |   ins_next1 cost_..name
 |  ldrd CARG12, [src, RC]
 |   ins_next2
 |  strd CARG12, [BASE, RA]
 |   ins_next3
-|.endif
 |.endmacro
-|.macro register_ops, chain, bias
-|  reg_load MOV, BASE, chain, bias
-|  reg_load LOADK, KBASE, chain, bias
-|=>bias+BC_GETGL:
+|  reg_load MOV, BASE
+|  reg_load KNUM, KBASE
+|=>BC_KSTR:
+|  mvn RC, RC
+|  ldr CARG1, [KBASE, RC, lsl #2]
+|  mov CARG2, #tag_string
+|  result cost_KSTR
+|=>BC_KSHORT:
+|  asr CARG1, INS, #16
+|  mov CARG2, #tag_int
+|  result cost_KSHORT
+|// D is the tag of nil, false or true.
+|=>BC_KPRI:
+|  mov CARG1, #0
+|  mov CARG2, RC
+|  result cost_KPRI
+|// BC_KNIL: A through D.
+|=>BC_KNIL:
+|  add RA, BASE, RA
+|  add RC, BASE, RC, lsl #3
+|  mov CARG1, #0
+|  mov CARG2, #0
+|1:
+|  strd CARG1, [RA], #8
+|  cmp RA, RC
+|  bls <1
+|  ins_next cost_KNIL
+|=>BC_GETGL:
 |  ldr RB, [DISPATCH, #run_globals]
 |  lsl RC, RC, #3
 |  ldrd CARG1, [RB, RC]
-|  reg_result cost_GETGL, chain
-|=>bias+BC_GETSGL:
+|  result cost_GETGL
+|=>BC_GETSGL:
 |  ldr RB, [DISPATCH, #run_systemGlobals]
 |  lsl RC, RC, #3
 |  ldrd CARG1, [RB, RC]
-|  reg_result cost_GETSGL, chain
-|=>bias+BC_KSMI:
-|  asr CARG1, INS, #16
-|  mov CARG2, #tag_int
-|  reg_result cost_KSMI, chain
-|=>bias+BC_KBOOL:
-|  cmp RC, #0
-|  mov CARG1, #0
-|  moveq CARG2, #tag_false
-|  movne CARG2, #tag_true
-|  reg_result cost_KBOOL, chain
-|=>bias+BC_LOADNIL:
-|  add RB, BASE, RA
-|  mov CARG1, #0
-|  mov CARG2, #0
-|  cmp RC, #0
-|  beq >2
-|1:
-|  subs RC, RC, #1
-|  strd CARG1, [RB], #8
-|  bgt <1
-|2:
-|.if chain
-|  ldrb RB, [PC]
-|  ldr INS, [PC], #4
-|  sub BUDGET, BUDGET, #cost_LOADNIL
-|  ins_decode
-|.else
-|  ins_next cost_LOADNIL
-|.endif
-|
-|=>bias+BC_NOT:
+|  result cost_GETSGL
+|=>BC_NOT:
 |  add RB, BASE, RC, lsl #3
 |  ldrb CARG2, [RB, #4]
 |  mov CARG1, #0
 |  cmp CARG2, #tag_false
 |  movls CARG2, #tag_true
 |  movhi CARG2, #tag_false
-|  reg_result cost_NOT, chain
-|
-|.endmacro
-|  register_ops 0, 0
-|  register_ops 1, SPECIAL
+|  result cost_NOT
 |
 |=>BC_LEN:
 |  lsl RC, RC, #3
@@ -111,11 +79,11 @@
 |  beq ->table_length
 |  cmp CARG2, #tag_rom_table
 |  bne ->op_fallback
-|  rom_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG1, [RB, #rom_border]
 |  b >2
 |3:
-|  string_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG1, [RB, #string_length]
 |2:
 |  mov CARG2, #tag_int
@@ -150,6 +118,8 @@
 |.endmacro
 |  retag MOVIF, tag_int, tag_float
 |  retag MOVFI, tag_float, tag_int
+|// The word in D is a String id, as a rodata string field holds it.
+|  retag MOVIS, tag_int, tag_string
 |
 |// valueTagHasGcEdge. ROM records, primitives and builtins do not
 |// participate in the guest collector.
@@ -178,63 +148,46 @@
 |  global SETGL, run_globals
 |  global SETSGL, run_systemGlobals
 |
-|=>BC_LOADKR:
-|// A rodata index names the image pool, not this function's K.
-|  lsl RC, RC, #3
-|  ldrd CARG1, [BASE, RC]
-|  cmp CARG2, #tag_int
-|  bne ->done
-|// A RAM function inherits its image, not its PC's bank.
-|  ldr CARG4, [DISPATCH, #run_entryPc]
-|  ldr CARG4, [CARG4, #code_pc]
-|  sub CARG3, CARG4, #ram_base
-|  cmp CARG3, #(cart_base - ram_base)
-|  blo ->done
-|  rom_bank CARG4, RB
-|  ldr CARG3, [RB, #bank_poolSize]
-|  ldr RB, [RB, #bank_pool]
-|  cmp CARG1, CARG3
-|  bhs ->done
-|  lsl RC, CARG1, #3
-|  ldrd CARG1, [RB, RC]
-|  result cost_LOADKR
 |// vm_arm.dasc BC_UGET / BC_USETV. A bound uvptr is one word
 |// in the closure. uv->v is the same RAM offset for either load
 |// or store, whether it points into the stack or into the cell.
-|.macro upvalue, name
-|=>BC_..name:
+|// CARG3 = cell, CARG1 = its value's RAM offset, RB = RAM.
+|.macro upvalue, index, shift
 |  ldr CARG1, [BASE, #-8]
-|  sub CARG2, CARG1, #ram_base
-|  ldr RB, [DISPATCH, #run_ram]
-|  cmp CARG2, #(cart_base - ram_base)
-|  bhs ->done
-|  add CARG1, RB, CARG2
-|  ldr CARG3, [CARG1, #-closure_count]
-|  cmp RC, CARG3
-|  bhs ->done
-|  b >1
-|=>SPECIAL+BC_..name:
-|  ldr CARG1, [BASE, #-8]
-|  sub CARG2, CARG1, #ram_base
-|  ldr RB, [DISPATCH, #run_ram]
-|// Program and exception entries have no captures, even when
-|// a vector points at a prototype with upvalue descriptors.
-|  cmp CARG2, #(cart_base - ram_base)
-|  bhs ->done
-|  add CARG1, RB, CARG2
-|1:
-|  add CARG1, CARG1, RC, lsl #2
+|   ldr RB, [DISPATCH, #run_ram]
+|  sub CARG1, CARG1, #ram_base
+|  add CARG1, RB, CARG1
+|  add CARG1, CARG1, index, shift
 |  ldr CARG1, [CARG1, #closure_words]
 |  ubfx CARG1, CARG1, #3, #18
 |  add CARG3, RB, CARG1, lsl #3
 |  ldr CARG1, [CARG3, #cell_ref]
 |.endmacro
-|  upvalue GETUP
+|=>BC_UGET:
+|  upvalue RC, lsl #2
 |  ldrd CARG12, [CARG1, RB]
-|  result cost_GETUP
-|  upvalue SETUP
-|  add RA, BASE, RA
+|  result cost_UGET
+|// BC_USETV/S/N/P: upvalue A takes the Value in RA:RC.
+|=>BC_USETS:
+|  upvalue RA, lsr #1
+|  mvn RC, RC
+|  ldr RA, [KBASE, RC, lsl #2]
+|  mov RC, #tag_string
+|  b ->uset
+|=>BC_USETN:
+|  upvalue RA, lsr #1
+|  add RA, KBASE, RC, lsl #3
 |  ldrd RA, [RA]
+|  b ->uset
+|=>BC_USETP:
+|  upvalue RA, lsr #1
+|  mov RA, #0
+|  b ->uset
+|=>BC_USETV:
+|  upvalue RA, lsr #1
+|  add RA, BASE, RC, lsl #3
+|  ldrd RA, [RA]
+|->uset:
 |  add CARG1, RB, CARG1
 |  strd RA, [CARG1]
 |  private_write
@@ -252,7 +205,7 @@
 |  mov CARG4, RC
 |  bl extern gc_barrieruv
 |1:
-|  ins_next cost_SETUP
+|  ins_next cost_USETV
 |
 |// CALL and the corresponding unary opcode enter with the
 |// same operand and destination, but different guest tariffs.
@@ -268,14 +221,14 @@
 |.endmacro
 |
 |  unary BNOT, 0
-|  bne ->vmeta_unary
+|  bne ->vmeta_bnot
 |  mvn CARG1, CARG1
 |  result cost_BNOT
 |  unary UNM, 0
 |  rsbeq CARG1, CARG1, #0
 |  beq >1
 |  cmp CARG2, #tag_float
-|  bne ->vmeta_unary
+|  bne ->vmeta_unm
 |  eor CARG1, CARG1, #0x80000000
 |1:
 |  result cost_UNM
@@ -359,17 +312,18 @@
 |  math_round ROUND
 |
 |// ins_arithpre: two complete Values in CARG1:CARG2 and CARG3:CARG4.
+|// lj_bc.h ADDVN/ADDNV/ADDVV: the number constant is the right or the left operand.
 |.macro ins_arithpre, form
 |  decode_RB8 RB, INS
 |   decode_RC8 RC, INS
-|.if "form" == "KV"
-|  ldrd CARG12, [KBASE, RB]
-|.else
+|.if "form" == "NV"
+|  ldrd CARG12, [KBASE, RC]
+|   ldrd CARG34, [BASE, RB]
+|.elif "form" == "VN"
 |  ldrd CARG12, [BASE, RB]
-|.endif
-|.if "form" == "VK"
 |   ldrd CARG34, [KBASE, RC]
 |.else
+|  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
 |.endif
 |.endmacro
@@ -480,70 +434,78 @@
 |  op CARG1, CARG1, CARG3
 |.endmacro
 |
-|.macro binary_form, name, form, body, arg, arg2
-|=>BC_..name..form:
+|// The slow path names the arithmetic event in TMPD.
+|.macro binary_form, label, event, form, body, arg, arg2
+|=>BC_..label:
 |  ins_arithpre form
 |  body arg, arg2
-|  result cost_..name..form
+|  result cost_..label
 |9:
-|  sub BUDGET, BUDGET, #cost_..name..form
+|  mov CARG1, #arith_..event
+|  sub BUDGET, BUDGET, #cost_..label
 |  b ->vmeta_arith_..form
 |.endmacro
-|.macro binary, name, body, arg, arg2
-|  binary_form name, VK, body, arg, arg2
-|  binary_form name, KV, body, arg, arg2
-|  binary_form name, VV, body, arg, arg2
+|.macro binary, name, event, body, arg, arg2
+|  binary_form name..VN, event, VN, body, arg, arg2
+|  binary_form name..NV, event, NV, body, arg, arg2
+|  binary_form name..VV, event, VV, body, arg, arg2
 |.endmacro
-|  binary ADD, numeric, add, 0
-|  binary SUB, numeric, sub, 0
-|  binary MUL, numeric, mul, 0
+|  binary ADD, ADD, numeric, add, 0
+|  binary SUB, SUB, numeric, sub, 0
+|  binary MUL, MUL, numeric, mul, 0
 |.if HAS_FPU
-|  binary DIV, numeric, div, 0
-|  binary POW, numeric, extern, number_pow
+|  binary DIV, DIV, numeric, div, 0
+|  binary_form POW, POW, VV, numeric, extern, number_pow
 |.endif
 |.if HAS_IDIV
-|  binary IDIV, divide, IDIV, number_idiv
-|  binary MOD, divide, MOD, number_mod
+|  binary IDIV, FLOORDIV, divide, IDIV, number_idiv
+|  binary MOD, MOD, divide, MOD, number_mod
 |.endif
-|  binary BAND, bitwise, and, 0
-|  binary BOR, bitwise, orr, 0
-|  binary BXOR, bitwise, eor, 0
-|  binary SHL, shift, lsl, lsr
-|  binary SHR, shift, lsr, lsl
-
+|  binary_form BAND, BAND, VV, bitwise, and, 0
+|  binary_form BOR, BOR, VV, bitwise, orr, 0
+|  binary_form BXOR, BXOR, VV, bitwise, eor, 0
+|  binary_form SHL, SHL, VV, shift, lsl, lsr
+|  binary_form SHR, SHR, VV, shift, lsr, lsl
+|
 |// vm_arm.dasc vmeta_arith_vn/nv/vv. Pass the original operands,
-|// not their numeric conversions. The fifth argument is the issuing
-|// word: BLua32 names the destination and the arithmetic event in it.
+|// not their numeric conversions, the event and the destination.
 |.macro meta_operands, form, left, right
-|  decode_RB8 RC, INS
-|.if "form" == "KV"
+|  decode_RB8 RB, INS
+|   decode_RC8 RC, INS
+|.if "form" == "NV"
 |  add left, KBASE, RC
+|   add right, BASE, RB
+|.elif "form" == "VN"
+|  add left, BASE, RB
+|   add right, KBASE, RC
 |.else
-|  add left, BASE, RC
-|.endif
-|  decode_RC8 RC, INS
-|.if "form" == "VK"
-|  add right, KBASE, RC
-|.else
-|  add right, BASE, RC
+|  add left, BASE, RB
+|   add right, BASE, RC
 |.endif
 |.endmacro
 |.code_sub
-|->vmeta_unary:
+|->vmeta_bnot:
+|  mov CARG1, #arith_BNOT
+|  b >1
+|->vmeta_unm:
+|  mov CARG1, #arith_UNM
+|1:
 |  sub BUDGET, BUDGET, #cost_UNM
 |  add CARG3, BASE, RC
 |  mov CARG4, CARG3
 |  b ->vmeta_arith
-|->vmeta_arith_VK:
-|  meta_operands VK, CARG3, CARG4
+|->vmeta_arith_VN:
+|  meta_operands VN, CARG3, CARG4
 |  b ->vmeta_arith
-|->vmeta_arith_KV:
-|  meta_operands KV, CARG3, CARG4
+|->vmeta_arith_NV:
+|  meta_operands NV, CARG3, CARG4
 |  b ->vmeta_arith
 |->vmeta_arith_VV:
 |  meta_operands VV, CARG3, CARG4
 |->vmeta_arith:
-|  str INS, [sp]
+|  str CARG1, [sp]
+|  lsr CARG1, RA, #3
+|  str CARG1, [sp, #4]
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  sub CARG2, DISPATCH, #(0 - run_regs)
 |  save_vm
@@ -564,3 +526,4 @@
 |  cmp CRET1, #0
 |  bne ->vmeta_binop
 |  resume_vm
+|.code_op

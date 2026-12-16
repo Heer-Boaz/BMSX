@@ -21,6 +21,9 @@ struct ScalarWindow {
 	u8* guest;
 	u8* ram;
 	u32 ramEnd;
+	// The bytes each ROM owner exposes to the data bus.
+	u32 systemRomSize;
+	u32 cartRomSize;
 	u32 gcControl;
 	const u32* watches;
 	Value* globals;
@@ -28,7 +31,9 @@ struct ScalarWindow {
 	const Value* stackEnd;
 	u32 history;
 
-	// Destination function (guest pc) across vmeta_binop, protected entry or RET growth.
+	// KBASE of the running prototype, across an entry or exit of the ARM loop.
+	const u8* kbase;
+	// The method (guest pc of its bc[0]) that vmeta_binop enters.
 	u32 targetPc;
 	const u32* next;
 	int remaining;
@@ -36,9 +41,8 @@ struct ScalarWindow {
 	Value tmpkey;
 	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
-	static u32 metaCall(ScalarWindow& window, u32 word);
-	static Value* protectedEntry(ScalarWindow& window, u32 word, u32 callee, u32 nargs);
-	static u32 growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta);
+	static u32 metaCall(ScalarWindow& window, u32 word, u32 count);
+	static u32 duplicateTable(GcHeap& heap, u32 record);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);
 	void resumeFrame(Thread& active);

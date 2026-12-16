@@ -282,7 +282,7 @@
 |// RB = receiver, RA = source, CARG4 = produced. An open byte
 |// range can grow the frame. Copy only the requested prefix.
 |.macro ff_results, bytes
-|  ubfx CARG3, INS, #16, #7
+|  lsr CARG3, INS, #24
 |  subs CARG3, CARG3, #1
 |.if bytes
 |  bhs >1
@@ -292,7 +292,7 @@
 |  tst PC, #FF_P
 |  addne CARG1, CARG1, #1
 |  cmp CARG1, CARG2
-|  bhi ->fff_grow_range
+|  bhi ->fff_fallback
 |1:
 |.endif
 |  sub BUDGET, BUDGET, RC
@@ -316,7 +316,7 @@
 |  bne <2
 |9:
 |  mov RA, CARG3
-|  decode_RC8 RB, INS
+|  decode_RB8 RB, INS
 |  b ->fff_res
 |.endmacro
 |
@@ -360,7 +360,7 @@
 |  mov RC, #cost_ff_Select
 |  ff_results 0
 |3:
-|  string_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG1, [RB, #string_length]
 |  cmp CARG1, #0
 |  beq ->fff_fallback
@@ -426,7 +426,7 @@
 |  bhi ->ff_byte_range
 |  cmp CARG2, #tag_string
 |  bne ->fff_fallback
-|  string_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG3, [RB, #string_length]
 |  mov RC, #cost_ff_StringByte
 |  cmp CARG3, #0
@@ -435,7 +435,7 @@
 |  bne ->fff_restv
 |  sub BUDGET, BUDGET, RC
 |  mov RC, #(0+1)*8
-|  decode_RC8 RB, INS
+|  decode_RB8 RB, INS
 |  add RA, BASE, RA
 |  b ->fff_res
 |
@@ -481,7 +481,7 @@
 |->ff_sub_range:
 |.endif
 |  mov CARG2, CARG1
-|  string_record CARG2, RA
+|  guest_record CARG2, RA
 |  ldr CARG2, [RA, #string_length]
 |  // CARG1 = str, CARG2 = str->len, CARG3 = start, RB = end
 |  add CARG4, CARG2, #1
@@ -553,7 +553,7 @@
 |// ff_next two-slot result path for ipairs_aux and coroutine.running.
 |.macro ff_tuple, count
 |  decode_RA8 RA, INS
-|  decode_RC8 RB, INS
+|  decode_RB8 RB, INS
 |  cmp RB, #0
 |  bne >1
 |  ldr RB, [DISPATCH, #run_capacity]
@@ -562,7 +562,7 @@
 |  addeq RA, RA, #count
 |  addne RA, RA, #(count+1)
 |  cmp RA, RB
-|  bhi ->vm_growstack_c
+|  bhi ->fff_fallback
 |  decode_RA8 RA, INS
 |  mov RB, #0
 |1:
@@ -641,7 +641,7 @@
 |2:
 |  cmp CARG2, #tag_rom_table
 |  bne ->fff_fallback
-|  rom_record CARG1, RB
+|  guest_record CARG1, RB
 |  ldr CARG2, [RB, #rom_array]
 |  cmp CARG3, CARG2
 |  bhs ->fff_fallback
@@ -763,7 +763,7 @@
 |->fff_restv:
 |  sub BUDGET, BUDGET, RC
 |1:
-|  decode_RC8 RB, INS
+|  decode_RB8 RB, INS
 |  add RA, BASE, RA
 |  cmp RB, #8                       // A discard leaves the function intact.
 |  strdne CARG12, [RA]
@@ -813,7 +813,7 @@
 |  subeq BUDGET, BUDGET, #(cost_ff_PCall-cost_CALL)
 |  subne BUDGET, BUDGET, #(cost_ff_XPCall-cost_CALL)
 |  bic PC, PC, #(FF_P+FF_X)
-|  decode_RC8 RB, INS
+|  decode_RB8 RB, INS
 |  mov CARG1, #0
 |  mov CARG2, #tag_true
 |  cmp RB, #8
@@ -836,25 +836,25 @@
 |  beq ->vmeta_call
 |  cmp RB, #tag_builtin
 |  bne ->done
+|// From this point the builtin owns the call, including fallback, and
+|// the word is a CALL with a fixed count. BC_ITERC pays just the
+|// difference here; the caller's ITERN word and PC stay intact.
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|// BC_ITERC enters the same fast functions as BC_CALL. From this
-|// point the builtin owns the call, including fallback. Pay just the
-|// difference here; leave the caller's ITERN word and PC intact.
-|  eorne INS, INS, #(iter_call ^ op_call)
-|  subne BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
-|->fff_retry:
-|  lsrs CARG4, INS, #24
-|  bne >1
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  ldr CARG4, [RB, #thread_multres]
-|  subs CARG4, CARG4, RA, lsr #3
-|  movle CARG4, #1
-|1:
+|  beq ->fff_check
+|  cmp RB, #op_itern
+|  eoreq INS, INS, #(op_itern ^ op_call)
+|  subeq BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
+|  beq ->fff_check
+|  cmp CARG4, #255
+|  bhi ->fff_runtime                 // Preserve the full count in CARG4.
+|  mov RB, #op_call
+|  bfi INS, RB, #0, #7
+|  bfi INS, CARG4, #16, #23
 |->fff_check:
 |  ldr RB, [DISPATCH, #run_capacity]
 |  sub RB, RB, RA, lsr #3
-|  ubfx CARG3, INS, #16, #7
+|  lsr CARG3, INS, #24
 |  cmp RB, CARG4
 |  add RB, RB, #1
 |  cmphs RB, CARG3
@@ -862,30 +862,6 @@
 |->vm_call_dispatch_f:
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
-|
-|// vm_arm.dasc vm_growstack_c / fff_fallback label 5. Only an open
-|// range or pair can exceed an admitted window. The original operands
-|// are still live. Retry the fast function, not __call or the ITERN copy.
-|->fff_grow_range:
-|  mov RA, CARG1
-|->vm_growstack_c:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
-|  sub CARG1, DISPATCH, #dispatch_offset
-|  mov CARG2, RA
-|  mov CARG3, INS
-|  mov CARG4, #0
-|  mov RC, INS
-|  save_vm
-|  bl extern state_growstack
-|  ldr BASE, [DISPATCH, #run_base]
-|  mov INS, RC
-|  cmp CRET1, #0
-|  beq ->fff_fallback
-|  decode_RA8 RA, INS
-|  add RC, BASE, RA
-|  ldr CARG1, [RC]
-|  b ->fff_retry
 |
 |// vm_arm.dasc fff_fallback. Only a direct runtime entry still has
 |// the argument count and function id. A protected call instead
@@ -904,12 +880,7 @@
 |2:
 |  decode_RA8 RA, INS
 |  ldr CARG1, [BASE, RA]
-|  lsrs CARG4, INS, #24
-|  bne >1
-|  ldr RB, [DISPATCH, #run_threadRecord]
-|  ldr CARG4, [RB, #thread_multres]
-|  subs CARG4, CARG4, RA, lsr #3
-|  movle CARG4, #1
+|  ubfx CARG4, INS, #16, #7
 |1:
 |  sub BUDGET, BUDGET, #cost_CALL
 |  mov CARG3, CARG1
@@ -927,5 +898,5 @@
 |   decode_RA8 RA, INS
 |   add RA, BASE, RA
 |   ldr BUDGET, [DISPATCH, #run_remaining]
-|   decode_RC8 RB, INS
+|   decode_RB8 RB, INS
 |  b ->fff_res

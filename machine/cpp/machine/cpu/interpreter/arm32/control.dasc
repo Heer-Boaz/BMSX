@@ -1,39 +1,28 @@
-|// Keep the source in PC until dispatch commits the destination
-|// in CARG1. Only a grant stop or a fetch that can fault needs the
-|// actual predecessor. CALL and RET also switch prototypes.
-|.macro branch_target, cost, call
+|// A transfer keeps the source in PC until the destination in CARG1
+|// is admitted: a grant stop there publishes the issuing word as the
+|// predecessor of the destination (CPU::publishScalarFrontier).
+|.macro branch_target, cost
 |  subs BUDGET, BUDGET, #cost
-|  ldrbgt RB, [CARG1]
-|  movle RB, #refresh
-|  cmp RB, #refresh
-|.if call
-|  beq ->call_exit
-|  str CARG3, [DISPATCH, #run_entryPc]
-|.else
-|  beq ->branch_exit
-|.endif
-|  ldr INS, [CARG1]
+|  ble ->branch_exit
+|  ldrb OP, [CARG1]
+|   ldr INS, [CARG1]
 |  add PC, CARG1, #4
-|.if call
-|  ldr KBASE, [CARG3, #code_k]
-|.endif
 |.endmacro
-|
-|// BC_ISLT / BC_ISEQV: a plain JMP supplies D. UCLO,
-|// observer or any other word goes through ordinary dispatch.
-|.macro ins_compare
-|  uxtb CARG1, INS
-|  cmp CARG1, #op_jmp
-|  lsreq RC, INS, #16
-|  beq ->jump
-|  ins_decode
-|.endmacro
-|
-|.code_op
 |.macro transfer, cost
 |  add CARG1, PC, RC, lsl #2
 |  sub CARG1, CARG1, #0x20000
-|  branch_target cost, 0
+|  branch_target cost
+|  ins_decode
+|.endmacro
+|
+|// A comparison or test and the JMP after it are one issue (lj_bc.h,
+|// vm_arm.dasc `ldrh RB, [PC, #2]`): take its jump or step over it.
+|.macro ins_branch, cond, cost
+|  ldrh RB, [PC, #2]
+|   add CARG1, PC, #4
+|  add..cond CARG1, CARG1, RB, lsl #2
+|  sub..cond CARG1, CARG1, #0x20000
+|  branch_target cost
 |  ins_decode
 |.endmacro
 |
@@ -57,11 +46,41 @@
 |  vcmp.f64 d0, d1
 |  vmrs
 |.endmacro
-|.macro compare_form, name, form, condition, fpcondition, equality
-|=>BC_..name..form:
-|  ins_arithpre form
-|.if equality
-|// Floats require numeric equality, distinct tables can call __eq.
+|// BC_ISLT .. BC_ISGT: A and D are registers.
+|.macro order, name, condition, fpcondition
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG12, [BASE, RA]
+|   ldrd CARG34, [BASE, RC]
+|  cmp CARG2, #tag_int
+|  cmpeq CARG4, #tag_int
+|  bne >6
+|  cmp CARG1, CARG3
+|  ins_branch condition, cost_..name
+|6:
+|.if HAS_FPU
+|  numeric_compare >9             // Ordering may require a method.
+|  ins_branch fpcondition, cost_..name
+|.else
+|  b ->done
+|.endif
+|9:
+|  sub BUDGET, BUDGET, #cost_..name
+|  b ->vmeta_comp
+|.endmacro
+|// For unordered operands VFP sets C and V, clears N and Z.
+|  order ISLT, lt, mi
+|  order ISGE, ge, pl
+|  order ISLE, le, ls
+|  order ISGT, gt, hi
+|
+|// BC_ISEQV / BC_ISNEV. Floats require numeric equality, distinct
+|// tables can call __eq (Lua 5.5: from either operand).
+|.macro equal_v, name, condition
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG12, [BASE, RA]
+|   ldrd CARG34, [BASE, RC]
 |  cmp CARG2, #tag_float
 |  cmpne CARG4, #tag_float
 |  beq >6
@@ -72,7 +91,6 @@
 |  cmp CARG2, #tag_table
 |  cmpeq CARG4, #tag_table
 |  bne >2
-|// Lua 5.5 can take __eq from either operand.
 |  ldr RB, [DISPATCH, #run_ram]
 |  ubfx CARG2, CARG1, #2, #19
 |  ubfx CARG4, CARG3, #2, #19
@@ -84,98 +102,108 @@
 |  b >2
 |1:
 |  cmp CARG2, CARG4
-|.else
-|  cmp CARG2, #tag_int
-|  cmpeq CARG4, #tag_int
-|  bne >6
-|  cmp CARG1, CARG3
-|.endif
 |2:
-|  b..condition >3
-|4:
-|  add CARG1, PC, #4
-|  branch_target cost_..name..form, 0
-|  ins_decode
-|3:
-|  ins_next1 cost_..name..form
-|  ins_next2
-|  ble ->done
-|  ins_compare
+|  ins_branch condition, cost_..name
 |6:
 |.if HAS_FPU
-|.if equality
 |  numeric_compare <2             // Different types: Z is clear.
-|.else
-|  numeric_compare >9             // Ordering may require a method.
-|.endif
-|  b..fpcondition <3
-|  b <4
+|  b <2
 |.else
 |  b ->done
 |.endif
 |9:
-|  sub BUDGET, BUDGET, #cost_..name..form
-|  b ->vmeta_comp_..form
+|  sub BUDGET, BUDGET, #cost_..name
+|  b ->vmeta_comp
 |.endmacro
-|.macro comparison, name, condition, fpcondition, equality
-|  compare_form name, VK, condition, fpcondition, equality
-|  compare_form name, KV, condition, fpcondition, equality
-|  compare_form name, VV, condition, fpcondition, equality
+|  equal_v ISEQV, eq
+|  equal_v ISNEV, ne
+|
+|// BC_ISEQS / BC_ISNES: strings are interned.
+|.macro equal_s, name, condition
+|=>BC_..name:
+|  ldrd CARG12, [BASE, RA]
+|   mvn RC, RC
+|   ldr CARG3, [KBASE, RC, lsl #2]
+|  cmp CARG2, #tag_string
+|  cmpeq CARG1, CARG3
+|  ins_branch condition, cost_..name
 |.endmacro
-|// For unordered operands VFP sets C and V, clears N and Z.
-|  comparison EQ, eq, eq, 1
-|  comparison NE, ne, ne, 1
-|  comparison LT, lt, mi, 0
-|  comparison NLT, ge, pl, 0
-|  comparison LE, le, ls, 0
-|  comparison NLE, gt, hi, 0
+|  equal_s ISEQS, eq
+|  equal_s ISNES, ne
+|
+|// BC_ISEQN / BC_ISNEN: an Integer and a Float compare by value.
+|.macro equal_n, name, condition
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG12, [BASE, RA]
+|   ldrd CARG34, [KBASE, RC]
+|  cmp CARG2, CARG4
+|  bne >6
+|  cmp CARG2, #tag_int
+|  bne >6
+|  cmp CARG1, CARG3
+|2:
+|  ins_branch condition, cost_..name
+|6:
+|.if HAS_FPU
+|  numeric_compare <2
+|  b <2
+|.else
+|  b ->done
+|.endif
+|.endmacro
+|  equal_n ISEQN, eq
+|  equal_n ISNEN, ne
+|
+|// BC_ISEQP / BC_ISNEP: D is the primitive's tag.
+|.macro equal_p, name, condition
+|=>BC_..name:
+|  add RB, BASE, RA
+|  ldrb CARG2, [RB, #4]
+|  cmp CARG2, RC
+|  ins_branch condition, cost_..name
+|.endmacro
+|  equal_p ISEQP, eq
+|  equal_p ISNEP, ne
+|
+|// BC_ISTC / BC_ISFC copy D to A when the jump is taken; BC_IST / BC_ISF only test.
+|.macro test, name, condition, copy
+|=>BC_..name:
+|  lsl RC, RC, #3
+|  ldrd CARG34, [BASE, RC]
+|  cmp CARG4, #tag_false
+|.if copy
+|  strd..condition CARG34, [BASE, RA]
+|.endif
+|  ins_branch condition, cost_..name
+|.endmacro
+|  test ISTC, hi, 1
+|  test ISFC, ls, 1
+|  test IST, hi, 0
+|  test ISF, ls, 0
 |
 |.code_sub
-|->call_exit:
-|  ldr CARG2, [DISPATCH, #run_entryPc]
-|  str CARG3, [DISPATCH, #run_entryPc]
-|  b >1
+|// A grant stop at a transfer: nothing was fetched at the destination.
 |->branch_exit:
-|  ldr CARG2, [DISPATCH, #run_entryPc]
-|1:
-|  str CARG2, [DISPATCH, #run_sourcePc]
 |  sub PC, PC, #4
 |  str PC, [DISPATCH, #run_runSource]
 |  str CARG1, [DISPATCH, #run_runStart]
-|  cmp BUDGET, #0
 |  mov PC, CARG1
-|  ldrgt INS, [PC], #4
 |  b ->done
 |
-|// vm_arm.dasc vmeta_comp / vmeta_equal. Only a Lua method
-|// transfers the predicate to the caller's continuation. A primitive
-|// match issues the following word; a mismatch skips it, even if it
-|// is not a JMP. The successor has its own guest debit.
-|->vmeta_comp_VK:
-|  meta_operands VK, CARG2, CARG3
-|  b ->vmeta_comp
-|->vmeta_comp_KV:
-|  meta_operands KV, CARG2, CARG3
-|  b ->vmeta_comp
-|->vmeta_comp_VV:
-|  meta_operands VV, CARG2, CARG3
+|// vm_arm.dasc vmeta_comp / vmeta_equal. Only a Lua method transfers
+|// the predicate to the caller's continuation; a primitive answer takes
+|// the JMP or steps over it here.
 |->vmeta_comp:
+|  add CARG2, BASE, RA
+|  add CARG3, BASE, RC
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  decode_OP CARG4, INS
 |  save_vm
 |  bl extern meta_comp
 |  cmp CRET1, #1
 |  bhi ->vmeta_binop
-|  beq >1
-|  add CARG1, PC, #4
-|  branch_target 0, 0
-|  ins_decode
-|1:
-|  ins_next1 0
-|  ins_next2
-|  ble ->done
-|->cont_jump:
-|  ins_compare
+|  ins_branch eq, 0
 |
 |.code_op
 |=>BC_UCLO:
@@ -183,26 +211,19 @@
 |  check_open CARG2, 1, ->done
 |  transfer cost_UCLO
 |=>BC_JMP:
-|->jump:
 |  transfer cost_JMP
-|
-|.macro branch, name, limit, untaken
-|=>BC_..name:
+|=>BC_ITERL:
 |  add RB, BASE, RA
 |  ldrb CARG1, [RB, #4]
-|  cmp CARG1, #limit
-|  b..untaken >1
-|  transfer cost_..name
+|  cmp CARG1, #0
+|  beq >1
+|  transfer cost_ITERL
 |1:
-|  ins_next cost_..name
-|.endmacro
-|  branch JMPIF, tag_false, ls
-|  branch JMPIFNOT, tag_false, hi
-|  branch ITERL, 0, eq
+|  ins_next cost_ITERL
 |
 |// BC_FORI / BC_IFORL. The sign of the stride selects the order.
 |// Mixed operands need the language conversions in prepareNumericFor.
-|=>BC_FORPREP:
+|=>BC_FORI:
 |  add RA, BASE, RA
 |  ldrd CARG1, [RA]
 |  ldrd CARG3, [RA, #8]
@@ -223,9 +244,9 @@
 |  cmp CARG1, CARG3
 |  bge >3
 |2:
-|  transfer cost_FORPREP
+|  transfer cost_FORI
 |3:
-|  ins_next cost_FORPREP
+|  ins_next cost_FORI
 |4:
 |.if HAS_FPU
 |  cmp CARG2, #tag_float
@@ -253,7 +274,7 @@
 |  sub CARG1, DISPATCH, #(0 - run_regs)
 |  decode_RA CARG2, INS
 |  ldr CARG3, [DISPATCH, #run_strings]
-|  sub BUDGET, BUDGET, #cost_FORPREP
+|  sub BUDGET, BUDGET, #cost_FORI
 |  save_vm
 |  bl extern meta_for
 |  cmp CRET1, #0
@@ -264,7 +285,7 @@
 |
 |.code_op
 |// Integer overflow terminates. BLua has no separate FOR_EXT slot.
-|=>BC_FORLOOP:
+|=>BC_FORL:
 |  add RA, BASE, RA
 |  ldrd CARG1, [RA]
 |  ldr CARG3, [RA, #16]
@@ -283,9 +304,9 @@
 |  blt >2
 |3:
 |  strd CARG1, [RA]
-|  transfer cost_FORLOOP
+|  transfer cost_FORL
 |2:
-|  ins_next cost_FORLOOP
+|  ins_next cost_FORL
 |4:
 |.if HAS_FPU
 |  vmov s0, CARG1

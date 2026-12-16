@@ -94,29 +94,8 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
-	window.image = executionImageForDomain(PreparedCode::fromPc(window.entryPc)->executionDomainId);
 	publishScalarFrontier(window, window.next, window.remaining);
-	// A continuation is still part of RET. Keep that predecessor for
-	// lastPc, but attribute a fault in the unread prefix to CONCATN.
-	if (window.runStart) {
-		m_currentInstructionPc = PreparedCode::fromPc(window.entryPc)->pcOf(window.next - 1);
-		window.runStart = nullptr;
-	}
 	window.next = nullptr;
-}
-
-// lj_dispatch_ins. Observe the word already admitted, even if the
-// observer invalidates that address. A signal takes effect after it.
-void ScalarWindow::dispatchIns(ScalarWindow& window) {
-	CPU& cpu = *window.cpu;
-	const u32* next = window.next;
-	cpu.fixArmStack();
-	const u32 pc = cpu.lastPc;
-	window.observedWord = readLE32(cpu.instructionSource(*window.image, pc));
-	cpu.m_instructionObserver.observe(cpu.m_instructionObserver.context, window.image->executionDomainId, pc, window.regs);
-	window.rebindStack(*window.thread);
-	window.exitRequested = cpu.m_runSignals != 0u || cpu.canAcceptMaskableInterruptLine()
-		|| cpu.m_heap.finalMarkPending() || instructionOp(next[-1]) != dispatchByte(DispatchOp::Observe);
 }
 
 void ScalarWindow::bindThread(Thread& active) {
@@ -143,15 +122,11 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	regs = frame.registers;
 	// A synchronous builtin may have returned into another method.
 	remaining = cpu->instructionBudgetRemaining;
-	image = frame.executionImage;
-	entryPc = frame.code ? &frame.code->header : nullptr;
-	// A restored thread may not have a prepared instruction stream. Fetch
-	// at the published PC in that case, just as on entry to a new grant.
-	runStart = nullptr;
-	if (entryPc && !cpu->m_heap.finalMarkPending()) {
-		runStart = frame.code->words() + (frame.pc() - frame.code->entry.codeAddress) / INSTRUCTION_BYTES;
-		runSource = nullptr;
-	}
+	kbase = Proto::k(guest, frame.functionPc());
+	// A pending atomic remark needs a new grant admission; otherwise the
+	// ARM loop continues at the published PC.
+	runStart = cpu->m_heap.finalMarkPending() ? nullptr : reinterpret_cast<const u32*>(guest + frame.pc());
+	runSource = nullptr;
 }
 
 // The guest resumer link replaces the live C frame of lj_vm_resume.
@@ -185,19 +160,18 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 		const u32 word = next[-1];
 		const auto base = instructionA(word);
 		const bool wrapped = asBuiltinFunctionId(window.regs.get(base)) == BuiltinFunctionId::CoroutineWrapAux;
-		cpu.enterCoroutine(target, {static_cast<i32>(base), instructionC(word) | (wrapped ? CallResultPlacement::wrapBit : 0u)});
+		cpu.enterCoroutine(target, {static_cast<i32>(base), instructionB(word) | (wrapped ? CallResultPlacement::wrapBit : 0u)});
 		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
 		target.setEntry(valueNil());
 	} else {
 		cpu.m_activeThread = &target;
-		cpu.resumeFrameBank();
 		if (leaving != ThreadStatus::Normal) {
 			// coroutine_resume_wrap, label 9. A growing receiver can collect
 			// or fault. Publish the transfer before reservation and keep the
 			// source stack live until the result pointers are stable.
 			if (leaving == ThreadStatus::Suspended) {
 				const u32 word = next[-1];
-				window.thread->setTransferResult({static_cast<i32>(instructionA(word)), instructionC(word)});
+				window.thread->setTransferResult({static_cast<i32>(instructionA(word)), instructionB(word)});
 			}
 			window.thread->setStatus(leaving);
 			target.setStatus(ThreadStatus::Running);
@@ -216,16 +190,16 @@ const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, Threa
 
 // lj_meta_call. CALL and ITERN have already put the arguments in
 // place. Re-enter check_call with the effective B, leaving guest code alone.
-u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
+u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word, u32 supplied) {
 	CPU& cpu = *window.cpu;
 	window.remaining -= BC_CYCLES[instructionOp(word)];
 	cpu.fixArmStack();
 	Thread& thread = *window.thread;
 	CallFrame& frame = *thread.currentFrame;
-	const u32 count = cpu.prepareTableCall(frame, instructionA(word), instructionB(word));
+	const u32 count = cpu.prepareTableCall(frame, instructionA(word), supplied);
 	// A full MULTRES list plus receivers need not fit the byte operand.
 	// Finish this call on the published frame without repeating resolution.
-	if (count > MAX_INSTRUCTION_B || cpu.m_heap.finalMarkPending()) {
+	if (count > MAX_INSTRUCTION_C || cpu.m_heap.finalMarkPending()) {
 		if (cpu.executeCall(frame, word, count - 1)) window.resumeFrame(thread);
 		return 0;
 	}
@@ -233,73 +207,6 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word) {
 	return count;
 }
 
-// vm_call_dispatch for a protected Lua target. The handler is still
-// in the argument window until the real link can replace it. A RAM
-// pool fault or stack overflow must unwind to this call, not its parent.
-Value* ScalarWindow::protectedEntry(ScalarWindow& window, u32 word, u32* callee, u32 nargs) {
-	auto& cpu = *window.cpu;
-	auto& thread = *window.thread;
-	const int a = instructionA(word);
-	const auto id = asBuiltinFunctionId(window.regs.get(a));
-	const bool xp = id == BuiltinFunctionId::XPCall;
-	const Value target = window.regs.get(a + 1);
-	const auto kind = xp ? ProtectedCallKind::XPCallBody : ProtectedCallKind::PCall;
-	const Value handler = xp ? window.regs.get(a + 2) : valueNil();
-	window.remaining -= BC_CYCLES[u8(Bc::CALL)] + BUILTIN_CYCLES[static_cast<size_t>(id)];
-	try {
-		window.targetPc = callee ? callee : &cpu.codeForFunction(target)->header;
-		const int base = static_cast<int>(window.regs.slots() - thread.stack.slots()) + a + (xp ? 3 : 2);
-		const auto placement = ArgumentPlacement::forEntry(base, nargs - 1, *PreparedCode::fromPc(window.targetPc));
-		if (!placement) throw LuaOutOfMemorySignal{};
-		if (placement->stackEnd() > thread.stackCapacity) {
-			cpu.fixArmStack();
-			thread.reserveFrame(placement->stackEnd(), target);
-			window.rebindStack(thread);
-			if (cpu.m_heap.finalMarkPending()) return nullptr;
-		}
-		return thread.stack.slots() + placement->stackBase;
-	} catch (const LuaExecutionError&) {
-		cpu.fixArmStack();
-		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
-		throw;
-	} catch (const LuaOutOfMemorySignal&) {
-		cpu.fixArmStack();
-		thread.pushProtectedCall(kind, false, {a, instructionC(word)}, handler);
-		throw;
-	}
-}
-
-// lj_state_growstack. BASE still names the issuing frame. The fault
-// site needs the debit here; ARM charges its live budget on completion.
-// Pass the new BASE as a slot delta, separately from the full u32
-// frame size. Return the admitted extent, or zero at an atomic boundary.
-u32 ScalarWindow::growStack(ScalarWindow& window, u32 extent, u32 word, i32 baseDelta) {
-	const u8 op = instructionOp(word);
-	window.remaining -= BC_CYCLES[op];
-	// A fast function grows its own result window, not a Lua callee.
-	// An allocation fault must include its tariff, just as on entry to C.
-	bool builtin = false;
-	if (op == u8(Bc::CALL)) {
-		const Value fn = window.regs.get(instructionA(word));
-		builtin = valueIsBuiltinFunction(fn);
-		if (builtin) window.remaining -= BUILTIN_CYCLES[static_cast<size_t>(asBuiltinFunctionId(fn))];
-	}
-	window.cpu->fixArmStack();
-	Thread& thread = *window.thread;
-	CallFrame& frame = *thread.currentFrame;
-	if (op == u8(Bc::RET)) {
-		// The caller has no live view yet. Its base can move along with ours.
-		extent = thread.reserveRegisterWindow(frame.stackBase() + baseDelta, extent, valueNil());
-	} else if (op == u8(Bc::VARARG) || builtin) {
-		extent = window.cpu->ensureRegisterCapacity(frame, static_cast<int>(extent) - 1).size();
-	} else {
-		const u32 base = frame.stackBase() + baseDelta;
-		if (base > MAX_THREAD_VALUE_SLOTS || extent > MAX_THREAD_VALUE_SLOTS - base) throw LuaOutOfMemorySignal{};
-		thread.reserveFrame(base + extent, frame.registers.get(instructionA(word)));
-	}
-	window.rebindStack(thread);
-	return window.cpu->m_heap.finalMarkPending() ? 0 : extent;
-}
 #endif
 
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc),
@@ -496,6 +403,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.strings = &m_stringPool;
 	window.guest = m_memory.guestBase();
 	window.ram = m_memory.ramData();
+	window.systemRomSize = static_cast<u32>(m_memory.systemRomStorage().size());
+	const auto* cartRom = m_memory.cartridgeController().romStorage();
+	window.cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
 	window.gcControl = m_heap.controlOffset();
 	window.watches = m_memory.ramWriteWatches().groupData();
 #define BIND_RUN() do { \
@@ -691,6 +601,7 @@ dispatch_word: __attribute__((unused));
 				// The ARM row owns fetch and dispatch. Only a grant stop or
 				// an unissued runtime operation reaches C++ from here.
 				m_armWindow = &window;
+				window.kbase = kbase;
 				word = bmsx_vm_arm(m_arm.dispatch, budget, ip);
 				m_armWindow = nullptr;
 				if (!window.next) {
@@ -701,6 +612,7 @@ dispatch_word: __attribute__((unused));
 				}
 				ip = window.next;
 				budget = window.remaining;
+				kbase = window.kbase;
 				// vm_resume can change the active thread. Its RAM code retains
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;
