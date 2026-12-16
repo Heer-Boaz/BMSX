@@ -127,8 +127,9 @@ Both compilers must emit these, end to end with the handlers (decided
 2026-12-16): `USETS/USETN/USETP` when an upvalue is assigned a constant
 (lj_parse.c bcemit_store), `ISTC/ISFC` for `a and b` / `a or b` whose
 left operand is already in another register (lj_parse.c bcemit_branch,
-jmp_patchtestreg). TS: the IR needs a constant form of SETUP and a
-copying form of JMPIF/JMPIFNOT, with the optimizer's read/write tables.
+jmp_patchtestreg). TS compiler: done (b225ac11a) — SETUP with a constant
+in C, JMPIF/JMPIFNOT with C = 1 copying B to A; the copying form only for
+a temporary target, because liveness treats it as a definition of A.
 BIOS: `compiler.lua` assignment (line ~650) and logical expression
 (line ~180-195).
 
