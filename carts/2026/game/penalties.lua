@@ -21,7 +21,9 @@ local setup<const> = function(match,shootout)
 		if pad.actor then portrait.update(match.timelines,pad,'idle') end
 	end
 	local ball<const> = match.ball
-	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
+	-- 18E4C owns D2-D4 until the field task wakes. Velocity and
+	-- heading are shared; a kick never moves the suspended field ball.
+	shootout.x,shootout.y,shootout.z=0x200<<16,0x1080<<16,0
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy=0,0,0,-1,0,0
 	-- 18E4C leaves the rotation word intact. Both sides start 18F3C at 1.
 	shootout.spin=1
@@ -106,14 +108,14 @@ local attempt<const> = function(match)
 	local tick<const> = (match.field_clock+match.tick)&65535
 	shootout.goalkeeper:defend_penalty(match,shootout,tick)
 	clips.follow_shot(match,shootout)
-	if ball.y//65536<=0x300 then
+	if shootout.y//65536<=0x300 then
 		shootout.resolved=scored
 		shootout.net=shootout.target
 		sound.play(cues.net_impact) -- 18ec6
 	else
-		ball:advance(tick)
-		if ball.z//65536==0 then ball.speed=ball.speed>>1 end
-		if shootout.goalkeeper:try_save_penalty(shootout,ball) or (ball.speed==0 and ball.z//65536==0) then
+		ball:advance_flight(shootout,tick)
+		if shootout.z//65536==0 then ball.speed=ball.speed>>1 end
+		if shootout.goalkeeper:try_save_penalty(shootout) or (ball.speed==0 and shootout.z//65536==0) then
 			shootout.resolved=missed
 		end
 	end
@@ -149,7 +151,7 @@ local follow_through<const> = function(match)
 	if not released or stance.takeoff~=0 then
 		kick.goalkeeper:defend_penalty(match,kick,tick)
 	end
-	if released then match.ball:advance(tick) end
+	if released then match.ball:advance_flight(kick,tick) end
 	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
 end

@@ -68,7 +68,7 @@ local box<const> = function(side,score_goal,expired,red)
 	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
 	if red then assert(m.teams[0].outfield_count==9) end
-	if score_goal then assert(verdict==3 and m.ball.x==0 and m.ball.y==0xe80<<16 and not m.ball.parked,'no goal and centre restart')
+	if score_goal then assert(verdict==3 and m.ball.x//65536==0 and m.ball.y//65536==0xe80 and not m.ball.parked,'no goal and centre restart')
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
 	if score_goal then
 		assert(call and whistle and m.whiteout==0,'restart is visible, announced and whistled')
@@ -557,12 +557,14 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 			m:advance(tick==3301 and 24 or flank_keys(tick))
 			if tick==3444 then assert(m.score.goals[0]==1,'penalty not credited')
 			elseif tick==3657 then
-				assert(m.ball.x==0 and m.scroll_x<0,'camera missed the return pan')
+				assert(m.ball.x//65536==0 and m.scroll_x<0,'camera missed the return pan')
 			elseif tick==3843 then
 				assert(not m.set_piece and m.tracking.focal==432,'field lens changed before kickoff')
+			elseif tick==3844 then
+				assert(m.ball.x//65536==28 and m.ball.y//65536==3670,'first touch after penalty goal')
 			end
 		end
-		assert(m.tracking.focal==344 and m.ball.x~=0,'play did not resume')
+		assert(m.tracking.focal==344 and m.ball.x//65536~=0,'play did not resume')
 		m.scene:dispose()
 	end,
 	-- Same foul, same power, straight down the middle. Task 28 whistles
@@ -585,7 +587,12 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 				if tick<3754 then assert(m.ball.speed==0,'early distribution') end
 			end
 		end
+		assert(m.ball.x//65536==-6077 and m.ball.y//65536==3565,'drop after penalty save')
 		assert(m.ball.speed==30 and m.ball.vx>0 and m.ball.vy<0,'expected a diagonal punt')
+		for tick=3755,3830 do m:advance(0) end
+		local ball<const> = m.ball
+		assert(ball.x//65536==-3857 and ball.y//65536==1929 and ball.z//65536==1784,
+			'keeper pass trajectory '..(ball.x//65536)..','..(ball.y//65536)..','..(ball.z//65536))
 		m.scene:dispose()
 	end,
 	red_penalty_miss=function() box(1,false,false,true) end,

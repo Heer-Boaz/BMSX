@@ -42,7 +42,7 @@ local marker<const> = function(batch,pad,sx,sy,scale,tint)
 end
 
 local draw<const> = function(batch,match,tint)
-	local shootout<const>,ball<const> = match.shootout,match.ball
+	local shootout<const> = match.shootout
 	local stance<const> = shootout.goalkeeper.penalty
 	-- 18e0e / 18f52: project both shadows at ground height before the actors.
 	local pose<const> = stance.sprite-keeper.penalty_ready
@@ -53,8 +53,8 @@ local draw<const> = function(batch,match,tint)
 		local unit<const> = math.min(256,(scale+1023)//1024)
 		art.draw(batch,shadow,0,160-sx,240-sy,unit,unit)
 	end
-	if not stance.saved and ball.z//65536~=0 then
-		local floor_sc,sx<const>,sy<const> = camera.project(match,ball.x//65536,ball.y//65536,0)
+	if not stance.saved and shootout.z//65536~=0 then
+		local floor_sc,sx<const>,sy<const> = camera.project(match,shootout.x//65536,shootout.y//65536,0)
 		floor_sc=floor_sc*2//3
 		local id=0x9f
 		if floor_sc>=0x20000 then floor_sc=floor_sc>>1;id=0xa0 end
@@ -79,7 +79,7 @@ local draw<const> = function(batch,match,tint)
 	art.draw(batch,stance.sprite,2*shootout.goalkeeper.side,160-sx,240-sy,unit,unit)
 	if not shootout.locked then marker(batch,stance.controller,sx,sy,sc,tint) end
 	if not stance.saved then
-		sc,sx,sy=camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
+		sc,sx,sy=camera.project(match,shootout.x//65536,shootout.y//65536,shootout.z//65536)
 		sc=sc*2//3
 		local base=0x51
 		if sc>=0x20000 then sc=sc>>1;base=0x62 end

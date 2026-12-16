@@ -304,9 +304,9 @@ return {kind='unit',phase_cycles={separate_card_tallies=203212800,join_deadlines
 		local kick<const>,ball<const> = m.shootout,m.ball
 		local keeper<const> = kick.goalkeeper
 		-- Put the ball in reach to isolate the takeoff and landing boundaries.
-		ball.y,ball.vx=0x500<<16,1<<16
 		m.keys=4
 		for height=0,1 do
+			kick.y,ball.vx=0x500<<16,1<<16
 			keeper:prepare_penalty(m.cup.pads[0])
 			local reaction<const> = height==0 and 6 or 4
 			local takeoff<const> = height==0 and 16 or 8
@@ -314,17 +314,17 @@ return {kind='unit',phase_cycles={separate_card_tallies=203212800,join_deadlines
 			for age=0,takeoff+reaction-1 do
 				kick.flight_age=age
 				keeper:defend_penalty(m,kick,age)
-				assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+				assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick))
 			end
 			kick.flight_age=takeoff+reaction
 			keeper:defend_penalty(m,kick,kick.flight_age)
 			assert(keeper.penalty.z>0)
 			kick.power=112
-			assert(not keeper:try_save_penalty(kick,ball))
+			assert(not keeper:try_save_penalty(kick))
 			kick.power=90
-			assert(keeper:try_save_penalty(kick,ball))
+			assert(keeper:try_save_penalty(kick))
 			for tick=1,48 do keeper:defend_penalty(m,kick,tick) end
-			assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick,ball))
+			assert(keeper.penalty.z==0 and not keeper:try_save_penalty(kick))
 		end
 	end,
 	taker_and_keeper_use_different_ports=function()

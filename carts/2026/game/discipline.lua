@@ -33,7 +33,7 @@ end
 local penalty<const> = function(match)
 	local restart<const>,ball<const> = match.set_piece,match.ball
 	if not pk.advance(match) then return end
-	local outcome<const> = match.shootout.resolved
+	local kick<const> = match.shootout
 	match.shootout=nil;match.score.caption=0
 	local tracking<const> = match.tracking
 	-- 192A8 / 193AA: restart the field pan, not the lens.
@@ -42,10 +42,10 @@ local penalty<const> = function(match)
 	touchline.reset(match)
 	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false
 	if match.owner then match.owner.has_ball=false end
-	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false
-	if outcome==pk.scored and match.teams[1-restart.side].outfield_count>0 then
+	if kick.resolved==pk.scored and match.teams[1-restart.side].outfield_count>0 then
 		-- The camera and keepers see the shot before the centre spot.
+		ball:spot(kick.x//65536,kick.y//65536,kick.z//65536)
 		tracking.lock=ball
 		camera.follow(match)
 		match.flow:transition_to('/penalty_kickoff')
@@ -64,7 +64,7 @@ local penalty<const> = function(match)
 			keeper.state_machines:dispatch('kickoff')
 			camera.publish_actor(match,keeper)
 		end
-		ball.x,ball.y,ball.z=0,0xe80<<16,0
+		ball:spot(0,0xe80,0)
 		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
 		-- 192A8 / DC74: reload the last kickoff formation. Unlike a

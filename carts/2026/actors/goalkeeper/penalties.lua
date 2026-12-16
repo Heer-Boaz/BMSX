@@ -115,10 +115,11 @@ local defend<const> = function(goalkeeper,match,kick,tick)
 end
 
 -- 18b30: resolve the catch after the ball's step and before the goal-line verdict.
-local try_save<const> = function(goalkeeper,kick,ball)
+local try_save<const> = function(goalkeeper,kick)
 	local stance<const> = goalkeeper.penalty
-	if not stance.can_reach or kick.power==rules.full_power or ball.y//65536>0x500 then return false end
+	if not stance.can_reach or kick.power==rules.full_power or kick.y//65536>0x500 then return false end
 	if stance.landed_at or stance.dive_ticks<stance.takeoff then return false end
+	kick.y=0x501<<16 -- 18B16: stop just beyond the catch plane.
 	stance.saved,stance.caught_at=true,stance.dive_ticks
 	sound.play(cues.keeper_catch)
 	return true

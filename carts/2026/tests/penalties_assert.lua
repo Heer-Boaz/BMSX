@@ -156,12 +156,12 @@ local route<const> = function(played,wrong_way)
 			local b<const> = m.ball
 			if tick==12780 then
 				assert(b.heading==204 and b.speed==104 and m.scroll_y==24)
-				assert(b.x//65536==1568 and b.y//65536==740 and b.z//65536==218)
+				assert(p.x//65536==1568 and p.y//65536==740 and p.z//65536==218)
 			elseif tick==12781 then
-				assert(b.x//65536==1576 and b.y//65536==765 and b.z//65536==191)
+				assert(p.x//65536==1576 and p.y//65536==765 and p.z//65536==191)
 				assert(b.heading==52 and b.speed==26 and m.scroll_y==28)
 			elseif tick==13985 then
-				assert(b.x//65536==-553 and b.y//65536==765 and b.z//65536==911)
+				assert(p.x//65536==-553 and p.y//65536==765 and p.z//65536==911)
 				assert(b.heading==76 and b.speed==26)
 			end
 		end

@@ -57,7 +57,7 @@ end
 local restart_in_hand<const> = function(match,side)
 	local goalkeeper<const> = match.teams[side].goalkeeper
 	local ball<const> = match.ball
-	ball.x,ball.y,ball.z=(side==0 and 0x1800 or -0x1800)<<16,0xe00<<16,0xc0<<16
+	ball:spot(side==0 and 0x1800 or -0x1800,0xe00,0xc0)
 	match.set_piece=nil
 	if match:has_tag('penalty_scene') then
 		-- 191E2: the old field tasks wake before the keeper claims the

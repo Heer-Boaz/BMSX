@@ -96,8 +96,7 @@ end
 local spot_ball<const> = function(match)
 	local ball<const> = match.ball
 	match.crowd:set_celebrating(false)
-	ball.x,ball.y,ball.z=ball.x&65535,(0xe80<<16)|(ball.y&65535),0
-	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
+	ball:spot(0,0xe80,0)
 	ball:drop(match.owner,match.owner)
 	ball.flags=ball.flags&0x641b
 	match.restart.spotted=true

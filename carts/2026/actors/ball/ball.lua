@@ -52,31 +52,44 @@ end
 
 -- 82b0..83a4 applies gravity first. Soft and hard contacts both clear
 -- bit 12; the soft branch decays ground speed only on even game ticks.
-function ball_actor:advance(tick)
+function ball_actor:advance_flight(position,tick)
 	if self.old_speed~=self.speed or self.old_heading~=self.heading then
 		self.old_speed,self.old_heading=self.speed,self.heading
 		self.vx,self.vy=geo.vector(self.heading,s16(self.speed))
 	end
-	self.x,self.y=self.x+self.vx,self.y+self.vy
+	position.x,position.y=position.x+self.vx,position.y+self.vy
 	if (self.flags & ball_flags.powered)==0 then
 		self.vz=math.max(-0x800000,self.vz-((self.flags & 0x2000)~=0 and 0x1a000 or 0x1e000))
-		self.z=self.z+self.vz
-		if self.z<0 then
+		position.z=position.z+self.vz
+		if position.z<0 then
 			local hard<const> = self.vz < -0xd0000
 			self.flags=self.flags & 0xefff
 			if hard then
 				self.vz=(-self.vz)>>1
-				if self.speed>32 or (self.vz>0x200000 and (self.y>>16)<=0x1a00) then
-					self.scene.members.match.field_effects:spray(self.x//65536,self.y//65536,self.heading)
+				if self.speed>32 or (self.vz>0x200000 and (position.y>>16)<=0x1a00) then
+					self.scene.members.match.field_effects:spray(position.x//65536,position.y//65536,self.heading)
 				end
 			else self.vz=0 end
-			self.z=0
+			position.z=0
 			if hard or tick&1==0 then
 				self.speed=self.speed-(self.speed>>2)
 				if self.speed<=4 then self.speed=0 end
 			end
 		end
 	end
+end
+
+-- 181C6 / 191CA: a new spot replaces the integer coordinates, not
+-- the field task's subpixel position.
+function ball_actor:spot(x,y,z)
+	self.x=(x<<16)|(self.x&65535)
+	self.y=(y<<16)|(self.y&65535)
+	self.z=(z<<16)|(self.z&65535)
+	self.speed,self.vz,self.vx,self.vy,self.old_speed=0,0,0,0,0
+end
+
+function ball_actor:advance(tick)
+	self:advance_flight(self,tick)
 	-- 7cb4..7cf6: on service re-entry clear only the out flags
 	-- whose plane is actually back in bounds.
 	if self.flags&ball_flags.reentering~=0 then
