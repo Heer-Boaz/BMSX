@@ -1,5 +1,6 @@
 local world<const> = require('cartlib/world/world')
-local start<const> = require('tests/cabinet_start').start
+local cabinet<const> = require('tests/cabinet_start')
+local start<const>, step<const> = cabinet.start, cabinet.step
 local driver<const> = require('tests/field_driver')
 local controls<const> = {'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyX'}
 return {kind='integration',tests={
@@ -38,9 +39,15 @@ return {kind='integration',tests={
 		end,300)
 		t:capture('scorer and teammates at one-nil')
 		local game<const>,seconds<const>,minutes<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.minutes
-		t:wait_until('players ready for the conceding kickoff',function()
-			return game.score.caption==2
-		end,2600)
+		-- The celebration can outlast the integration display budget.
+		-- Run all idle field turns, just as in cabinet_start, then resume
+		-- display-paced input for the conceding team's first touch.
+		t:at_boundary(world.request_mutation_boundary(),30)
+		local deadline<const> = game.tick + 2600
+		while game.score.caption~=2 do
+			assert(game.tick<deadline,'players did not return for kickoff')
+			step(tournament,0)
+		end
 		assert(game.ball.x//65536==0 and game.ball.y//65536==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
 		t:wait_until('France plays the first ball',function() return game.ball.flags&0x8000~=0 end,430)
 		assert(tournament.current==game and game.owner.side==1 and game.owner.slot==0 and game.score.goals[0]==1 and game.score.goals[1]==0,

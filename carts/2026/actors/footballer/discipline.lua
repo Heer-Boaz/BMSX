@@ -57,7 +57,7 @@ local approach<const> = function(player)
 	local index<const> = player.protest * 2
 	player.scene_step, player.scene_frac = 0, 0
 	motion.travel(player, x + protest_offset[index] * (x < player.x and 1 or -1),
-		y + protest_offset[index + 1] * (x >= player.x and official.facing >= 128 and -1 or 1), 24)
+		y + protest_offset[index + 1] * (official.facing >= 128 and -1 or 1), 24)
 	motion.advance(player, match)
 end
 

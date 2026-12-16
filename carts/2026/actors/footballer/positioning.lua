@@ -190,6 +190,11 @@ end
 
 -- Entry consumes the first turn. Only admitted CPU turns count down;
 -- a duel, pivot or human controller can own the intervening frames.
+local carry_stride<const> = function(self)
+	self.boost = self.boost + self.carry_boost
+	stride(self)
+end
+
 local register<const> = function()
 	library.register('positioning', {
 		initial = 'shape',
@@ -270,11 +275,11 @@ local register<const> = function()
 			},
 			cover = { entering_state = screen_goal, update = screen_goal },
 			carry = {
-				entering_state = stride,
+				entering_state = carry_stride,
 				update = function(self)
 					if self.defending or self.run_left == 0 then return '/shape' end
 					self.run_left = self.run_left - 1
-					stride(self)
+					carry_stride(self)
 				end,
 			},
 			recover = recovery(11),

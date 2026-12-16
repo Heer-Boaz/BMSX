@@ -4,6 +4,37 @@ local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local kick<const> = require('game/kick')
 
+local rank<const> = require('game/relations').rank
+
+-- The intended receiver and his marker are straight ahead. Only the
+-- third runner can get free; move him outside passing range for the lob.
+local pressure_pass<const> = function(free)
+	local m<const> = field_entry(cup.new(0x13,0,0),6,4,12,0)
+	m.flow:transition_to('/open_play')
+	local ball<const>, carrier<const> = m.ball,m.players[12]
+	for i=1,22 do
+		m.players[i].x,m.players[i].y=-0x1200,0xe80
+	end
+	m.players[1].x,m.players[2].x,m.players[2].y=0x100,0,0xb80
+	m.players[13].x=0x400
+	m.players[14].x,m.players[14].y=0,free and 0x1380 or 0x1800
+	carrier.x,carrier.y,carrier.facing,carrier.target=0,0xe80,0,0
+	carrier.receiver,carrier.last_receiver,carrier.new_turn=m.players[13],-1,false
+	carrier.held_ticks,carrier.has_ball,m.owner=0,true,carrier
+	ball.x,ball.y,ball.z,ball.flags=0,0xe80<<16,0,0x8001
+	rank(m,m.ranks,0,0xe80,true)
+	for tick=1,12 do
+		carrier:update(m,tick)
+		if not carrier.has_ball then break end
+	end
+	assert(not carrier.has_ball and ball.land_ticks>0,'carrier did not release a pass')
+	if free then
+		assert(ball.speed==36 and ball.land_x==0 and math.abs(ball.land_y-0x1380)<=1,'pass missed the open runner '..ball.land_x..','..ball.land_y..' speed '..ball.speed)
+	else
+		assert(ball.speed==38 and ball.land_x==0xa7f and ball.land_y==0xe80,'pass did not clear the defence '..ball.land_x..','..ball.land_y..' speed '..ball.speed)
+	end
+end
+
 -- Draw the keeper off the ground with a high shot. The rebound must
 -- arrive during a real save, not a simulated keeper status bit.
 local draw_save<const> = function(m,keeper)
@@ -56,6 +87,8 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hp==poses,'attacking composites '..hp)
 end
 return {kind='unit',phase_cycles={french_attack_before_and_after_goal=550368000,loose_recovery_and_french_rebounds=635040000},tests={
+	redirect_under_pressure=function() pressure_pass(true) end,
+	clear_blocked_lanes=function() pressure_pass(false) end,
 	-- CF10 -> A66A / A69E: a physical A + left in open play, then
 	-- observe the four composite bases and the first free actor tick.
 	human_shot_releases_actor=function()

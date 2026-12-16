@@ -216,12 +216,15 @@ local register<const> = function()
 						end,
 					},
 					disperse = {
+						listen = { regroup_defence = regroup_defence },
 						entering_state = function(match)
 							clear_offender(match)
 							match.set_piece.leave_group = true
 						end,
 						timelines = { card_delay = {
-							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(reactions.walk_hold + 2) },
+							def = { phase = 'physical', clock_source = clock.manual, frames = timeline.range(reactions.walk_hold + 2),
+								tracks = {{kind='event', keys={{frame=2, event='regroup_defence', direction='forward'}}}},
+							},
 							play_options = function(match)
 								return exit_holds[match.set_piece.exit_wait]
 							end,

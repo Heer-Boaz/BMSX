@@ -28,7 +28,7 @@ end
 local deliver<const> = function(self)
 	local match<const> = self.scene.members.match
 	if match.owner == self then
-		kick.pass(match, self, self.x, self.y, 32 + match.round, self.pass_reach)
+		kick.pass(match, self, self.x, self.y, self.pass_speed, self.pass_reach)
 	end
 end
 

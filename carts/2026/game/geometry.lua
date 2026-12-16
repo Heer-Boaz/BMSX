@@ -57,4 +57,4 @@ local approach_mark<const> = function(actor,x,y,speed)
 	return true
 end
 return {approach_mark=approach_mark,turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,lane_x=address+580,evade=address+628,
-	ref_step=address+756,intercept=address+820,high_dive=address+836,low_dive=address+872,keeper_skill=address+912}
+	ref_step=address+756,intercept=address+820,high_dive=address+836,low_dive=address+872,keeper_skill=address+912,close_evade=address+920}

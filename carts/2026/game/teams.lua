@@ -6,7 +6,7 @@ local cup<const> = rom.bin_ic_cup_addr
 -- member rows. Recompute only when the roster changes, never per actor tick.
 local tune<const> = function(t,first,second,difficulty,joining)
 	local stamina=0
-	local raw<const>: *u8 = base+20*t.id+12
+	local raw<const>: *u8 = base+22*t.id+12
 	local speed,challenge,catch,duel=0,0,0,0
 	if first then
 		local row<const>: *u8 = cup+40+7*first.member
@@ -28,10 +28,10 @@ local tune<const> = function(t,first,second,difficulty,joining)
 end
 
 local select<const> = function(id,side,difficulty)
-	local record<const>: *u16 = base+20*id
-	local raw<const>: *u8 = base+20*id+12
+	local record<const>: *u16 = base+22*id
+	local raw<const>: *u8 = base+22*id+12
 	local t<const> = {turn=0,fouls=0,outfield_count=10,id=id,formation=base+record[side],reverse=base+record[1-side],
-		lanes=base+record[2],receivers=base+record[3],attack=record[4],defend=record[5],coach=raw[7]}
+		lanes=base+record[2],receivers=base+record[3],attack=record[4],defend=record[5],coach=raw[7],carry_role_limit=record[10]}
 	tune(t,nil,nil,difficulty)
 	return t
 end

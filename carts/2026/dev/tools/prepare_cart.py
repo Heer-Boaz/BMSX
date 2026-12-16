@@ -96,7 +96,8 @@ for addr, count in ((0x1182e,12),(0x11850,15)):
     geom += struct.pack('<iiH', vz,gravity,n)
     geom += struct.pack(f'<{count}H',*struct.unpack_from(f'>{count}H',program,addr+10))
     if len(geom) % 4: geom += bytes(4-len(geom)%4)
-geom += program[0x1111A:0x11121]
+geom += program[0x1111A:0x11121] + bytes(1)
+geom += struct.pack('<64H', *struct.unpack_from('>64H', program, 0x2EDC4))
 # 79cc/79d8 use a quarter-wave at 256 subangles (not 2038's direction table).
 (out/'ic_lens.bin').write_bytes(struct.pack('<256H', *struct.unpack_from('>256H', program, 0x77cc)))
 (out / 'ic_geometry.bin').write_bytes(geom)

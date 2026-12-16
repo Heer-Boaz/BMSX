@@ -6,7 +6,7 @@ import struct
 def pack_teams(rom, out):
     # Directory first; offsets point directly to mapped, little-endian arrays.
     # Multiple countries share a formation, lane map or receiver program.
-    buf = bytearray(40 * 20)
+    buf = bytearray(40 * 22)
     offsets = {}
 
     def array(data):
@@ -18,7 +18,7 @@ def pack_teams(rom, out):
 
     # 2e28a dispatches by country. Both attacks call 2e8ec, but load A1
     # from different PC-relative directories at 2f7fc and 305e2.
-    receiver_tables = {0x2f7be: 0x300a0, 0x305a4: 0x30eac}
+    receiver_tables = {0x2f7be: (0x300a0, 3), 0x305a4: (0x30eac, 2)}
     for team in range(40):
         formations = []
         for side in range(2):
@@ -27,11 +27,12 @@ def pack_teams(rom, out):
             formations.append(array(struct.pack('<33H', *struct.unpack_from('>33H', rom, data))))
         lane, = struct.unpack_from('>I', rom, 0x2f246 + 4*team)
         attack, = struct.unpack_from('>I', rom, 0x2e292 + 4*team)
-        choices, = struct.unpack_from('>I', rom, receiver_tables[attack] + 4*team)
+        directory, carry_role_limit = receiver_tables[attack]
+        choices, = struct.unpack_from('>I', rom, directory + 4*team)
         passer = bytes(v >> 8 for v in struct.unpack_from('>80H', rom, choices))
-        struct.pack_into('<6H7sB', buf, 20*team, *formations, array(rom[lane:lane+120]),
+        struct.pack_into('<6H7sBH', buf, 22*team, *formations, array(rom[lane:lane+120]),
                          array(passer), *struct.unpack_from('>2H', rom, 0x2e806 + 4*team),
-                         rom[0xdd1a+7*team:0xdd21+7*team], rom[0x225b8+team])
+                         rom[0xdd1a+7*team:0xdd21+7*team], rom[0x225b8+team], carry_role_limit)
     (out/'ic_teams.bin').write_bytes(buf)
     # 1f868 selects the World table; seven-byte member and five-byte CPU tuning rows.
     roster, = struct.unpack_from('>I', rom, 0x1f854+4*struct.unpack_from('>H', rom, 0x7fffe)[0])
