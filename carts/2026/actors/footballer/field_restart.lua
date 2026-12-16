@@ -1,3 +1,4 @@
+local views<const> = require('content/field_views')
 local formation_home<const> = require('game/celebration_motion').home
 local discipline<const> = require('actors/footballer/discipline')
 local rules<const> = require('rules/restarts')
@@ -35,13 +36,15 @@ end
 local begin<const> = function(self)
 	local match<const>,restart<const> = self.scene.members.match,self.assignment
 	possession.claim_for_restart(match,self)
-	match.tracking.lock,match.tracking.locked=self,true
 	if restart.kind==restart_kind.foul then
+		-- 17EAA: return towards the play lens while still following the offender.
+		match.tracking.lens_target=views.play
 		self.fx,self.fy=self.x<<16,self.y<<16
 		local dx<const>,dy<const> = geo.vector(restart.base+128,0x80)
 		self.mark_x,self.mark_y=restart.x+dx//65536,restart.y+dy//65536
 		self.restart_heading=restart.base
 	else
+		match.tracking.lock,match.tracking.locked=self,true
 		self.fx=(self.x<<16)|(self.x<0 and 65535 or 0)
 		self.fy=(self.y<<16)|(self.y<0 and 65535 or 0)
 		if self.footwork.active_frame_work then self.state_machines:dispatch('interrupted') end

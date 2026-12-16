@@ -55,8 +55,8 @@
 | P1 | 2E9D4–2EA20 | Geen alternatief | Geen gerichte pass naar het doel met bereik 1500 en snelheid 34 + ronde (decimaal) | attack_ai.lua · attack.lua |
 | P1 | 1B14A–1B178 | Na rode kaart | Tweede oproep 17554 vóór de vertrekpauze ontbreekt; alleen geel activeert regroup_defence | restart_sequence.lua · departure/disperse |
 | 🟢 | 9D9E → 9E9E / BC4A | Na duel of vrijgave kaart | Flank-shot World: speler 1 draait op 2783 naar 248 en op 2786 naar 224; speler 12 op 2998 naar 72 en op 3009 naar 144. Beide gelijk in de cart. | formation · hit_reactions · discipline |
-| P2 | 20948 / 20A3C | Scheidsrechter | X wijkt 2 veldeenheden af bij de kaart, 1 na uitwijken | referee/movement.lua |
-| P2 | 23334 | Bank, flank-shot | RNG-wijziging op 3055 in plaats van 3059; oorzaak open | touchline.lua |
+| 🟢 | 1AF28 / 17EAA / 17EEA / 20948 / 20A3C | Kaart en vrije trap | Volg de overtreder met gewone pan. Eerst terug naar de speellens; pas na de aanloop vergrendelen op de nemer. Flank-shot 2624–3617: scroll X/Y, brandpuntsafstand, hoek, arbiter X/Y en richting en bal X/Y gelijk op 994/994 ticks. | restart_sequence · field_restart · free_kick |
+| 🟢 | 23334 | Bank, flank-shot | Door de gewijzigde camera op 3059 weer gelijk aan World. De RNG komt overeen van tick 2624 t/m 3503; vanaf 3504 verschil na hervatting. | touchline.lua |
 | P2 | 86AA–86FA / 870E | Titel zonder munt | Alleen RNG-verbruik, andere selectie en geen demonstratiewedstrijd | cabinet.lua · cup.lua |
 | P2 | 3077A / 309B2 / 309EA / 30A04 | Tweede AI, 1B11 ≠ 0 in attract | Omzeilt korte dribbel en selecteert AEA6 bij bepaalde schoten; niet als betaalde spelregel invoeren | cabinet.lua · attack_ai.lua |
 
@@ -403,7 +403,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 0A900–0AB70 | 5 | Aanwezig | Pass, baldoel, voetwerk en getimede poses. | kick, footwork en movement; markering 20. A8D6 hoort bij demo-invoer. |
 | 0AE4E–0B2A6 | 3 | Deels | Schotvarianten en inzet zonder bezit. | attack, aerial, duels; geen keuze via attractvariant 1B11. |
 | 0B352–0BBFA | 4 | Aanwezig | Sliding en vervolgaanvallen. | challenges, duels, grappling en keuze 1 via game/orders. Demo-invoer via +1A uitgesteld. |
-| 0BC4A–0BECE | 19 | Deels | Stand, richtingsrooster, lopen en per beurt één tegenstander aftasten. | movement en relations. Afwijking na duel en kaart beschreven bij P2. |
+| 0BC4A–0BECE | 19 | Deels | Stand, richtingsrooster, lopen en per beurt één tegenstander aftasten. | movement en relations. Herstel na duel en kaart gecontroleerd op flank-shot. |
 | 0BEE4–0C646 | 15 | Deels | Slachtofferdispatcher en reacties. | rules/contact en hit_reactions dekken onder meer vegen, grijpen, werpen en vastpinnen. Niet alle zestien slots als zelfstandig effect, zie BF0C. |
 | 0C69C–0C95C | 11 | Deels | Stand, loopsprites, samengestelde poses, nabij/veraf en staptiming. | pose, contact_pose, footballer_poses. Vergelijk zichtbare actie, niet F3-spriteaantal. |
 | 0CA18–0CD46 | 9 | Aanwezig | Sprongen met actiecallback, landing, terugval en sliding. | aerial, duels, challenges en hit_reactions. Zie onderschepping.md. |
@@ -464,7 +464,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 1F932–1FD30 | 4 | Aanwezig | Uitslag en achtergrondkeuze bij kwalificatie. | result_card en cup_art.py; zie wereldbeker.md. |
 | 1FDBA–206D6 | 10 | Aanwezig | Uitslag per deelnemer en bijbehorende beelden. | result_card; zie winstkaart.md. |
 | 2071A | 1 | Aanwezig | Zicht van de scheidsrechter bij overtreding. | officiating. |
-| 20874–217A0 | 20 | Deels | Scheidsrechter volgt actie, wijkt uit en geeft kaarten. | referee en referee_poses; gemeten positieverschillen bij P2. |
+| 20874–217A0 | 20 | Deels | Scheidsrechter volgt actie, wijkt uit en geeft kaarten. | referee en referee_poses; positieverschillen bij kaart en uitwijken opgelost op flank-shot. |
 | 21BA4–21C26 | 3 | Deels | Stadionobjecten en contact aan veldrand. | touchline en goal_line; zie de 51 objecten. |
 | 225E0–229E6 | 10 | Aanwezig | Coachbeelden, kanten en kleuren. | coach_panels en coach_reactions. |
 | 22A42–22AA8 | 3 | Aanwezig | Continue-kader. | continue_offer en continue_referee. |
@@ -475,7 +475,7 @@ Ingangen uit de oorspronkelijke index; status bijgewerkt voor de overgezette ond
 | 24448 | 1 | Aanwezig | Reactie op kaart. | discipline en card_reactions. |
 | 24542 | 1 | Aanwezig | Protest bij de arbiter. | discipline en card_reactions; protestas gecorrigeerd. |
 | 245F4–24706 | 2 | Aanwezig | Vertrek speler. | card_exit. |
-| 247A0–248AC | 5 | Deels | Terugkeer na kaart en beweging. | discipline; zie P2. |
+| 247A0–248AC | 5 | Deels | Terugkeer na kaart en beweging. | discipline; zie 9D9E. |
 | 2491E–24A2C | 3 | Aanwezig | Tijdreeksen voor geluid bij vieringen. | Drie vieringsritmes via Timeline en AEM. |
 | 24A90–24AC6 | 2 | Aanwezig | Hoofdrol en keuze viering. | rules/celebration, lead en duet. |
 | 25044–251C6 | 7 | Aanwezig | Afronding en medespelers per variant. | goal_camera, celebration_motion en support. |

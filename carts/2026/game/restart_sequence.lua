@@ -69,7 +69,7 @@ local issue_card<const> = function(match)
 	local offender<const> = restart.offender
 	if not relations.available(offender) then return end
 	discipline.decide(match, restart)
-	tracking.lock, tracking.locked, tracking.offset_y = offender, true, 48
+	tracking.lock, tracking.locked, tracking.offset_y = offender, false, 48
 	tracking.lens_target = views.card
 	offender.state_machines:dispatch('receive_card')
 	match.referee.state_machines:dispatch('card_decided')

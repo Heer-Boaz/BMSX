@@ -57,6 +57,8 @@ end
 
 local position<const> = function(self)
 	local camera<const> = self.scene.members.match.tracking
+	-- 17EEA: the high view tracks the taker only after the approach.
+	camera.lock,camera.locked,camera.lens_target=self,true,views.free_kick
 	local vx<const>,vy<const> = geo.vector(self.assignment.base,1)
 	camera.offset_x,camera.offset_y=vx*0xa0//131072,vy*0x60//131072
 	self:stand(((self.facing+16)&255)>>5)

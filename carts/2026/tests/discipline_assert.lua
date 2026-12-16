@@ -206,7 +206,7 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 	flank_free_kick=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e
-		local defence_x
+		local defence_x,booking_pan
 		for tick=0x94e,3617 do
 			local keys=0
 			if tick>=2606 and tick<2646 then keys=10
@@ -218,7 +218,13 @@ return {kind='unit',phase_cycles={flank_free_kick=240000000,follow_play=19000000
 			elseif tick==2812 then defence_x=m.players[13].x
 			elseif tick==2814 then
 				assert(m.score.caption==11 and m.players[13].x>defence_x,'defence stood still during booking')
-			elseif tick==3009 then assert(m.players[12].facing==144,'booked player did not turn towards the ball')
+			elseif tick==3009 then
+				booking_pan=m.scroll_x
+				assert(m.players[12].facing==144,'booked player did not turn towards the ball')
+			elseif tick==3040 then
+				assert(m.scroll_x>booking_pan,'camera left the booked player before the taker reached the spot')
+			elseif tick==3060 then
+				assert(m.scroll_x<booking_pan,'camera did not follow the free kick')
 			elseif tick==3121 then
 				assert(m.ball.x//65536==-1266 and m.ball.y//65536==3292 and m.ball.speed==0)
 			elseif tick==3484 then
