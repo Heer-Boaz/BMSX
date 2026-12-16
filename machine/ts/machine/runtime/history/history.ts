@@ -107,7 +107,7 @@ export class RuntimeHistory {
 		this.checkpoints.length = 0;
 		this.ramHistory.clear();
 		this.ramBaseSlot = -1;
-		this.runtime.machine.memory.ramWriteWatches().disarmHistoryWrites();
+		this.runtime.machine.memory.ramHistoryPages().disarmHistoryWrites();
 		this.count = 0;
 		this.firstCheckpoint = 0;
 		this.endCycles = 0;

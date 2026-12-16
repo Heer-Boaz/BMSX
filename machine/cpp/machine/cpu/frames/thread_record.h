@@ -165,13 +165,8 @@ bool resizeStackBacking(GcHeap&, u32 address, u32 capacity);
 // The protected-call records: the only control block a thread still has.
 u32 growProtected(GcHeap&, u32 address, u32 capacity);
 // A return gives a suspended frame its function's registers again
-// (CPU::publishCaller), so the stack keeps room for them. The function record
-// belongs to the CPU's published images (CPU::functionValueRegisterCapacity).
-struct FrameCapacities {
-	const void* owner;
-	u32 (*read)(const void* owner, Value function);
-};
-u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout, FrameCapacities);
+// (CPU::publishCaller), so the stack keeps room for its framesize.
+u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout);
 }
 
 } // namespace bmsx

@@ -171,7 +171,6 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->globalNames = reinterpret_cast<const u8*>(validator.romWords(validator.globalNameTableAddress));
 	image->globalNameBase = globalNameBase;
 	image->globalNameCount = validator.globalNameCount;
-	m_heap.romTables.bind(boot.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID, validator.rom());
 	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) {
 		m_heap.romTables.stringIndex = validator.stringIndexAddress;
 		validator.systemTextAddress = validator.textAddress;

@@ -110,8 +110,8 @@ private:
 		std::fill_n(m_slots + first, count, valueNil());
 	}
 	void reportWrite(size_t first, size_t extent) {
-		if (!m_ram || extent == 0 || !m_ram->ramWriteWatches().historyWritesArmed()) return;
-		m_ram->ramWriteWatches().consumeHistoryWrites(slotAddress() + first * sizeof(Value), extent * sizeof(Value));
+		if (!m_ram || extent == 0 || !m_ram->ramHistoryPages().historyWritesArmed()) return;
+		m_ram->ramHistoryPages().consumeHistoryWrites(slotAddress() + first * sizeof(Value), extent * sizeof(Value));
 	}
 	Slot* m_slots = nullptr;
 	size_t m_size = 0;

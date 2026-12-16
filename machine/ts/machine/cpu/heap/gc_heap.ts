@@ -685,7 +685,7 @@ export class GcHeap {
 			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return GC_SWEEP_COST;
 			const layout = this.threadLayout;
 			this.threads.readLayout(address, layout);
-			const retained = this.threads.shrinkStack(address, layout, this.cpu);
+			const retained = this.threads.shrinkStack(address, layout);
 			// Rebind the tag plane and reservations. Sweep charges retained extents, not host copies.
 			if (retained !== 0) this.cpu.rebindRelocatedThread(address);
 			return GC_SWEEP_COST + 2 * ceilDiv4(retained);

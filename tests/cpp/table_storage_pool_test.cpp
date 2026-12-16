@@ -97,13 +97,13 @@ void fullByteChainsWidenOnRehash(bmsx::CPU& cpu) {
 
 void tableSlotWritesMarkTheirHistoryPage(bmsx::CPU& cpu) {
 	using namespace bmsx;
-	constexpr u32 capacity = 2 * MAPPED_PAGE_BYTE_SIZE / sizeof(Value);
+	constexpr u32 capacity = 2 * HISTORY_PAGE_BYTE_SIZE / sizeof(Value);
 	auto table = cpu.createTable(capacity, 0);
 	table.setInteger(1, valueInteger(7));
 	const u32 word = table.arrayAddress() & RAM_RECORD_WORD_MASK;
-	const u32 wordPage = word >> MAPPED_PAGE_BYTE_SHIFT;
-	const u32 lastPage = (word + (capacity - 1) * sizeof(Value)) >> MAPPED_PAGE_BYTE_SHIFT;
-	auto& watches = cpu.memory().ramWriteWatches();
+	const u32 wordPage = word >> HISTORY_PAGE_BYTE_SHIFT;
+	const u32 lastPage = (word + (capacity - 1) * sizeof(Value)) >> HISTORY_PAGE_BYTE_SHIFT;
+	auto& watches = cpu.memory().ramHistoryPages();
 	watches.armHistoryWrites();
 	table.setInteger(1, valueBool(false));
 	require(watches.historyPageDirty(wordPage, wordPage + 1) && !watches.historyPageDirty(lastPage, lastPage + 1),
@@ -118,10 +118,10 @@ void rebuildingHashMarksAllDestinationPages(bmsx::CPU& cpu) {
 	auto table = cpu.createTable(capacity * 4, capacity);
 	for (i32 i = 1; i <= 4 * capacity; ++i) table.setInteger(i, valueInteger(i));
 	const u32 array = table.arrayAddress();
-	const u32 middlePage = ((array & RAM_RECORD_WORD_MASK) + 2 * MAPPED_PAGE_BYTE_SIZE) >> MAPPED_PAGE_BYTE_SHIFT;
+	const u32 middlePage = ((array & RAM_RECORD_WORD_MASK) + 2 * HISTORY_PAGE_BYTE_SIZE) >> HISTORY_PAGE_BYTE_SHIFT;
 	for (i32 i = 1; i <= capacity; ++i) table.setInteger(-i, valueInteger(i));
 	const u32 oldStorage = table.hashAddress();
-	auto& watches = cpu.memory().ramWriteWatches();
+	auto& watches = cpu.memory().ramHistoryPages();
 	watches.armHistoryWrites();
 	table.setInteger(-capacity - 1, valueBool(false));
 	require(table.hashAddress() != oldStorage && table.hashSlots() > capacity, "the insertion replaces the full hash");
@@ -129,7 +129,7 @@ void rebuildingHashMarksAllDestinationPages(bmsx::CPU& cpu) {
 		"rehashing does not write the retained array payload");
 	const u32 begin = table.hashAddress() & RAM_RECORD_WORD_MASK;
 	const u32 end = begin + TableRecord::storageBytes(0, table.hashSlots());
-	for (u32 page = begin >> MAPPED_PAGE_BYTE_SHIFT; page <= (end - 1u) >> MAPPED_PAGE_BYTE_SHIFT; ++page)
+	for (u32 page = begin >> HISTORY_PAGE_BYTE_SHIFT; page <= (end - 1u) >> HISTORY_PAGE_BYTE_SHIFT; ++page)
 		require(watches.historyPageDirty(page, page + 1), "rebuilding marks the full destination for rewind");
 	watches.disarmHistoryWrites();
 	for (i32 i = 1; i <= capacity; ++i)

@@ -20,7 +20,6 @@ import type { ResourceIdentity } from '../common/resource';
 import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
-	CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
 	CPU_CAUSE_CODE_MASK,
@@ -263,9 +262,6 @@ function recordCpuFault(fault: RuntimeFaultState, sources: RuntimeInstalledSourc
 			break;
 		case CPU_CAUSE_CODE_ADDRESS_ERROR_STORE:
 			message = `Address error store at ${formatNumberAsHex(badAddress, 8)}.`;
-			break;
-		case CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR:
-			message = 'Instruction bus error.';
 			break;
 		case CPU_CAUSE_CODE_DATA_BUS_ERROR:
 			message = 'Data bus error.';

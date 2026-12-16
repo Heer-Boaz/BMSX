@@ -110,13 +110,13 @@ void ScalarWindow::bindThread(Thread& active) {
 void ScalarWindow::rebindStack(Thread& active) {
 	regs = active.currentFrame->registers;
 	stackEnd = active.stack.slots() + active.stackCapacity;
-	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+	active.recordWindowWrites(cpu->m_memory.ramHistoryPages());
 }
 
 // A detached method or resumed guest has an installed frame. Reload
 // BASE, KBASE and PC without starting another interpreter invocation.
 void ScalarWindow::resumeFrame(Thread& active) {
-	active.recordWindowWrites(cpu->m_memory.ramWriteWatches());
+	active.recordWindowWrites(cpu->m_memory.ramHistoryPages());
 	bindThread(active);
 	auto& frame = *active.currentFrame;
 	regs = frame.registers;
@@ -407,13 +407,13 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	const auto* cartRom = m_memory.cartridgeController().romStorage();
 	window.cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
 	window.gcControl = m_heap.controlOffset();
-	window.watches = m_memory.ramWriteWatches().groupData();
+	window.historyPages = m_memory.ramHistoryPages().pageData();
 #define BIND_RUN() do { \
 	window.bindThread(*thread); \
 	window.ramEnd = m_memory.ramBusEnd(); \
 	window.globals = m_globalBank.values().slots(); \
 	window.systemGlobals = m_systemGlobalBank.values().slots(); \
-	window.history = m_memory.ramWriteWatches().historyWritesArmed(); \
+	window.history = m_memory.ramHistoryPages().historyWritesArmed(); \
 } while (0)
 #else
 #define BIND_RUN() ((void)0)
@@ -457,7 +457,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		ENTER_PUBLISHED_PC(); \
 		budget = instructionBudgetRemaining; \
 		pending = true; \
-		frame->thread->recordWindowWrites(m_memory.ramWriteWatches()); \
+		frame->thread->recordWindowWrites(m_memory.ramHistoryPages()); \
 		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
 	} \
 } while (0)
@@ -589,7 +589,7 @@ dispatch_fetch: {
 				// changed. It stays valid until a helper runs: helpers that can
 				// move the stack (resetting Thread::recordedWriteEpoch) or start
 				// a history epoch return through RESUME, which records again.
-				frame->thread->recordWindowWrites(m_memory.ramWriteWatches());
+				frame->thread->recordWindowWrites(m_memory.ramHistoryPages());
 				ENTER_SCALAR_DISPATCH();
 			}
 			}

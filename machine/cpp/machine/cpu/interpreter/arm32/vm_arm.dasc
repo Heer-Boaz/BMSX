@@ -161,7 +161,7 @@ enum { FF_P = 1, FF_X = 2 };
 |
 |// A record-port store to a page with a history mark takes the runtime.
 |.macro unwatched, record, mark, tmp, slow
-|  ldr tmp, [DISPATCH, #run_watches]
+|  ldr tmp, [DISPATCH, #run_historyPages]
 |  ldr mark, [DISPATCH, #run_ram]
 |  sub mark, record, mark
 |  lsr mark, mark, #page_shift
@@ -271,7 +271,7 @@ enum { FF_P = 1, FF_X = 2 };
 |  cmp CARG2, #0
 |  beq >9
 |  ldr RB, [DISPATCH, #run_ram]
-|  ldr CARG2, [DISPATCH, #run_watches]
+|  ldr CARG2, [DISPATCH, #run_historyPages]
 |  sub CARG1, CARG1, RB
 |  lsr CARG1, CARG1, #page_shift
 |  mov RB, #0

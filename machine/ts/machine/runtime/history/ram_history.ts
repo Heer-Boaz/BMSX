@@ -1,4 +1,4 @@
-import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SHIFT } from '../../memory/mapped_page';
+import { HISTORY_PAGE_BYTE_MASK, HISTORY_PAGE_BYTE_SHIFT } from '../../memory/history_pages';
 import type { Memory } from '../../memory/memory';
 
 const PAGE_BYTES = 4096;
@@ -56,11 +56,11 @@ export class RamHistory {
 	}
 
 	public capture(memory: Memory, baseline: Uint32Array | null, destination: Uint32Array = new Uint32Array(this.livePages.length)): Uint32Array {
-		const watches = memory.ramWriteWatches();
+		const watches = memory.ramHistoryPages();
 		for (let index = 0; index < destination.length; ++index) {
 			const id = destination[index], live = this.livePages[index], offset = index * PAGE_BYTES;
-			if (baseline !== null && !watches.historyPageDirty(offset >>> MAPPED_PAGE_BYTE_SHIFT,
-				(offset + live.length + MAPPED_PAGE_BYTE_MASK) >>> MAPPED_PAGE_BYTE_SHIFT)) {
+			if (baseline !== null && !watches.historyPageDirty(offset >>> HISTORY_PAGE_BYTE_SHIFT,
+				(offset + live.length + HISTORY_PAGE_BYTE_MASK) >>> HISTORY_PAGE_BYTE_SHIFT)) {
 				const shared = baseline[index];
 				if (id !== shared) {
 					++this.versions[shared - 1].references;
@@ -79,11 +79,11 @@ export class RamHistory {
 	}
 
 	public restore(memory: Memory, baseline: Uint32Array, source: Uint32Array): void {
-		const watches = memory.ramWriteWatches();
+		const watches = memory.ramHistoryPages();
 		for (let index = 0; index < source.length; ++index) {
 			const live = this.livePages[index], offset = index * PAGE_BYTES;
-			if (baseline[index] !== source[index] || watches.historyPageDirty(offset >>> MAPPED_PAGE_BYTE_SHIFT,
-				(offset + live.length + MAPPED_PAGE_BYTE_MASK) >>> MAPPED_PAGE_BYTE_SHIFT)) {
+			if (baseline[index] !== source[index] || watches.historyPageDirty(offset >>> HISTORY_PAGE_BYTE_SHIFT,
+				(offset + live.length + HISTORY_PAGE_BYTE_MASK) >>> HISTORY_PAGE_BYTE_SHIFT)) {
 				const bytes = this.versions[source[index] - 1].bytes;
 				live.set(live.length === PAGE_BYTES ? bytes : bytes.subarray(0, live.length));
 			}

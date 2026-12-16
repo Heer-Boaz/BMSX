@@ -6,14 +6,12 @@ import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../../spec/blua32/cop0';
 import { staticTableGet, staticTableNode } from '../../../spec/blua32/static_table';
 import { HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD } from '../../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, canonicalTableKey, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import { LuaExecutionError } from '../errors';
 import type { StringId } from './string_pool';
 import type { StoredEntryVisitor, TableTemplate } from './table';
 import { isNil, valueInteger, valueString } from './value';
 import type { ValueWriteTarget } from './value_slots';
 
-const EMPTY_WORDS: Uint32Array = new Uint32Array(0);
 const HEADER_WORDS = BLUA32_TABLE_TEMPLATE_HEADER_SIZE >>> 2;
 const ARRAY_SIZE = BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET >>> 2, HASH_SIZE = BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET >>> 2;
 const FREE = BLUA32_TABLE_TEMPLATE_FREE_OFFSET >>> 2, BORDER = BLUA32_TABLE_TEMPLATE_BORDER_OFFSET >>> 2;
@@ -22,34 +20,20 @@ const NODE_VALUE_WORD = HASH_NODE_VALUE_WORD >>> 2, NODE_VALUE_TAG = HASH_NODE_V
 const NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2, NODE_KEY_TAG = HASH_NODE_KEY_TAG >>> 2;
 
 /**
- * A RomTable reads its static table record (image_format) in place, in the ROM
- * of the image that holds it: the system ROM below CART_ROM_BASE, the cart ROM
- * above. The validator admitted every record a RomTable can name, so a read
+ * A RomTable reads its static table record (image_format) in place, at its
+ * guest address. The validator admitted every record a RomTable can name, so a read
  * checks nothing.
  */
 export class RomTables {
-	private systemWords: Uint32Array = EMPTY_WORDS;
-	private cartWords: Uint32Array = EMPTY_WORDS;
 	/** The published system image's string index record (the methods of every string), or 0. */
 	public stringIndex = 0;
 
-	/** The words of a published image's ROM. */
-	public bind(cart: boolean, rom: Uint8Array): void {
-		const words = new Uint32Array(rom.buffer, rom.byteOffset, rom.byteLength >>> 2);
-		if (cart) this.cartWords = words; else this.systemWords = words;
-	}
-
-	private words(record: number): Uint32Array {
-		return record >= CART_ROM_BASE ? this.cartWords : this.systemWords;
-	}
-
-	private header(record: number): number {
-		return (record - (record >= CART_ROM_BASE ? CART_ROM_BASE : SYSTEM_ROM_BASE)) >>> 2;
-	}
+	/** Guest address A is word A >>> 2 of `words`: a record is read in place. */
+	public constructor(private readonly words: Uint32Array) {}
 
 	/** The value of a canonical, non-nil key. */
 	public get(record: number, key: Value): Value {
-		const words = this.words(record), header = this.header(record);
+		const words = this.words, header = record >>> 2;
 		const arraySize = words[header + ARRAY_SIZE], array = header + HEADER_WORDS;
 		return staticTableGet(words, array, arraySize, words, array + arraySize * VALUE_WORDS, words[header + HASH_SIZE], key);
 	}
@@ -60,12 +44,12 @@ export class RomTables {
 
 	/** `#t`: the border the linker stored. */
 	public length(record: number): number {
-		return this.words(record)[this.header(record) + BORDER];
+		return this.words[(record >>> 2) + BORDER];
 	}
 
 	public next(record: number, rawAfter: Value, target: ValueWriteTarget, destination: number): void {
 		const after = canonicalTableKey(rawAfter);
-		const words = this.words(record), header = this.header(record);
+		const words = this.words, header = record >>> 2;
 		const arraySize = words[header + ARRAY_SIZE];
 		let position = 0;
 		if (!isNil(after)) {
@@ -81,7 +65,7 @@ export class RomTables {
 	}
 
 	public nextStoredEntry(record: number, position: number, target: ValueWriteTarget, destination: number, wantsValue: boolean): number {
-		const words = this.words(record), header = this.header(record);
+		const words = this.words, header = record >>> 2;
 		const arraySize = words[header + ARRAY_SIZE], array = header + HEADER_WORDS;
 		for (; position < arraySize; ++position) {
 			const at = array + position * VALUE_WORDS, tag = words[at + 1];
@@ -104,7 +88,7 @@ export class RomTables {
 
 	/** Every live entry, array part first: the debugger's view of a table. */
 	public forEachStoredEntry(record: number, visitor: StoredEntryVisitor): void {
-		const words = this.words(record), header = this.header(record);
+		const words = this.words, header = record >>> 2;
 		const arraySize = words[header + ARRAY_SIZE], array = header + HEADER_WORDS;
 		for (let slot = 0; slot < arraySize; ++slot) {
 			const at = array + slot * VALUE_WORDS, tag = words[at + 1];
@@ -119,7 +103,7 @@ export class RomTables {
 
 	/** The record as a TDUP template, for a copy (table.copy): views, no copy. */
 	public template(record: number): TableTemplate {
-		const words = this.words(record), header = this.header(record);
+		const words = this.words, header = record >>> 2;
 		const arraySize = words[header + ARRAY_SIZE], hashSize = words[header + HASH_SIZE];
 		const array = header + HEADER_WORDS, nodes = array + arraySize * VALUE_WORDS;
 		return {

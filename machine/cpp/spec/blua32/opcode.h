@@ -93,13 +93,6 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	12u, // CALLT
 	2u, // UCLO
 };
-// Scalar register operands only; register/count ranges are interpreted by their operation.
-inline constexpr uint8_t REGISTER_OPERAND_A = 1u;
-inline constexpr uint8_t REGISTER_OPERAND_B = 2u;
-inline constexpr uint8_t REGISTER_OPERAND_C = 4u;
-extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS;
-extern const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A;
-
 inline constexpr int encodeFixedValueCount(int count) { return count + 1; }
 
 // VARARG A,0xffff returns the excess argument count in A without opening a tuple.

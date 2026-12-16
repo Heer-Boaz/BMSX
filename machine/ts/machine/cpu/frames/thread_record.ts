@@ -44,7 +44,6 @@ export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) 
 export const THREAD_INITIAL_VALUES = 8;
 export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
-export interface FrameCapacities { functionValueRegisterCapacity(tag: number, word: number): number; }
 export class ThreadLayout {
 	public block = 0;
 	public offset = 0;
@@ -298,16 +297,15 @@ export class ThreadRecords {
 		return bytes;
 	}
 	/** A return gives a suspended frame its function's registers again (CPU.publishCaller), so the
-	 * stack keeps room for them, as lj_state_shrinkstack keeps the largest frame + framesize. The
-	 * function record belongs to the CPU's published images (C++ FrameCapacities). */
-	public shrinkStack(address: number, layout: ThreadLayout, capacities: FrameCapacities): number {
+	 * stack keeps room for them, as lj_state_shrinkstack keeps the largest frame + framesize. */
+	public shrinkStack(address: number, layout: ThreadLayout): number {
 		let retained = 0;
 		if (layout.capacity > 16) {
 			let used = layout.top;
 			if (layout.base !== 0) {
 				const frame = this.cursor.toRunning(address);
 				for (frame.toCaller(); frame.base !== 0 && used * 3 < layout.capacity; frame.toCaller())
-					used = Math.max(used, frame.base + capacities.functionValueRegisterCapacity(frame.functionTag, frame.functionWord));
+					used = Math.max(used, frame.base + Closure.protoFrameSize(this.memory.guestBytes, Closure.functionPc(this.memory, frame.functionTag, frame.functionWord)));
 			}
 			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;

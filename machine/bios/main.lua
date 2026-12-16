@@ -37,7 +37,7 @@ local ascii_zero<const> = 0x30
 
 -- The checks of reset's cart validation, by IO_CART_FAULT code.
 local cart_fault_names<const> = {
-	'IMAGE HEADER', 'STRING DIRECTORY', 'GLOBAL NAME', 'FUNCTION DIRECTORY',
+	'IMAGE HEADER', 'STRING DIRECTORY', 'GLOBAL NAME', 'TEXT',
 	'CONSTANT', 'TEMPLATE',
 }
 

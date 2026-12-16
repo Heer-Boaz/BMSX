@@ -18,7 +18,7 @@ void require(bool value, const char* message) {
 int main() {
 	const std::array<u8, 8> rom{1, 2, 3, 4, 5, 6, 7, 8};
 	Memory memory({rom, {}}, PSX_MACHINE_SPEC.ramBytes);
-	auto& watches = memory.ramWriteWatches();
+	auto& watches = memory.ramHistoryPages();
 	RamHistory archive;
 	RamHistory::PageMap first, second, branch;
 	archive.capture(memory, nullptr, first);
@@ -54,12 +54,12 @@ int main() {
 	archive.restore(memory, branch, second);
 	require(memory.readRamRecordWord(code) == 4, "the recycled slot is independently restorable");
 	watches.disarmHistoryWrites();
-	require(watches.groupData()[code >> MAPPED_PAGE_BYTE_SHIFT] == 0, "stopping rewind removes the write admission");
+	require(watches.pageData()[code >> HISTORY_PAGE_BYTE_SHIFT] == 0, "stopping rewind removes the write admission");
 
-	constexpr u32 page = MAPPED_PAGE_BYTE_SIZE;
+	constexpr u32 page = HISTORY_PAGE_BYTE_SIZE;
 	constexpr u32 boundary = MAIN_RAM_SIZE - 8u * page, slots = page / sizeof(Value);
 	const auto dirty = [&](u32 offset) {
-		const auto index = offset >> MAPPED_PAGE_BYTE_SHIFT;
+		const auto index = offset >> HISTORY_PAGE_BYTE_SHIFT;
 		return watches.historyPageDirty(index, index + 1u);
 	};
 	memory.setRamBusEnd(RAM_BASE + boundary);

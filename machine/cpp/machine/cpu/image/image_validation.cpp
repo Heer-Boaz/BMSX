@@ -58,7 +58,7 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 	}
 	if ((textAddress & (BLUA32_PROTO_ALIGNMENT - 1u)) != 0u || !inRom(textAddress, textByteCount)) {
 		fail(textAddress, "BLua32 text is not backed by its ROM.");
-		return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
+		return CARTRIDGE_FAULT_TEXT;
 	}
 	if (!readTables()) return CARTRIDGE_FAULT_TEMPLATE;
 	if (m_moduleTableAddress != 0u && !((m_system || m_moduleTableAddress >= CART_ROM_BASE) && isRomTable(m_moduleTableAddress))) {

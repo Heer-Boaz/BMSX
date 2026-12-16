@@ -31,7 +31,6 @@ public:
 	// The validated image's ROM words from `address` on, in host order.
 	const u32* romWords(u32 address) const { return reinterpret_cast<const u32*>(m_rom + (address - m_romBase)); }
 	// The validated image's ROM, from its base on.
-	const u8* rom() const { return m_rom; }
 
 	ExecutionImageFault fault{};
 	u32 globalNameTableAddress = 0, globalNameCount = 0;

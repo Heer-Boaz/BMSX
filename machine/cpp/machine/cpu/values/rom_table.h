@@ -12,15 +12,14 @@
 
 namespace bmsx {
 
-// A RomTable reads its static table record (image_format) in place, in the ROM
-// of the image that holds it: the system ROM below CART_ROM_BASE, the cart ROM
-// above. The validator admitted every record a RomTable can name, so a read
+// A RomTable reads its static table record (image_format) in place, at its
+// guest address. The validator admitted every record a RomTable can name, so a read
 // checks nothing. (TS: RomTables in rom_table.ts, owned by TableRecords; C++
 // has no table collection object, so the heap owns it.)
 class RomTables {
 public:
-	// The ROM of a published image, from its base on.
-	void bind(bool cart, const u8* rom) { (cart ? m_cart : m_system) = rom; }
+	// Guest address A is at guest + A: a record is read in place.
+	explicit RomTables(const u8* guest) : m_guest(guest) {}
 	// The published system image's string index record (the methods of every string), or 0.
 	u32 stringIndex = 0;
 
@@ -71,9 +70,7 @@ public:
 
 private:
 	struct Parts { const Value* array; const TableNode* nodes; u32 arraySize, hashSize; };
-	const u8* header(u32 record) const {
-		return record >= CART_ROM_BASE ? m_cart + (record - CART_ROM_BASE) : m_system + (record - SYSTEM_ROM_BASE);
-	}
+	const u8* header(u32 record) const { return m_guest + record; }
 	Parts parts(u32 record) const {
 		const u8* h = header(record);
 		const u32 arraySize = readLE32(h + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
@@ -98,8 +95,7 @@ private:
 		return 0;
 	}
 
-	const u8* m_system = nullptr;
-	const u8* m_cart = nullptr;
+	const u8* m_guest;
 };
 
 } // namespace bmsx

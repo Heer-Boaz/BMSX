@@ -155,7 +155,7 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 	return bytes;
 }
 
-u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, FrameCapacities capacities) {
+u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
 	auto& memory = heap.memory;
 	u32 used = read(memory, address, ThreadField::StackTop);
 	u32 retained = 0;
@@ -165,7 +165,7 @@ u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, Fr
 		if (read(memory, address, ThreadField::Base)) {
 			FrameCursor frame = runningFrame(memory, address);
 			for (frame.toCaller(); frame.base != 0u && static_cast<u64>(used) * 3 < layout.valueCapacity; frame.toCaller())
-				used = std::max(used, frame.base + capacities.read(capacities.owner, frame.function()));
+				used = std::max(used, frame.base + Proto::frameSize(memory.guestBase(), functionPc(memory, frame.function())));
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;

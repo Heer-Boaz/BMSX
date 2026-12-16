@@ -25,7 +25,7 @@ struct ScalarWindow {
 	u32 systemRomSize;
 	u32 cartRomSize;
 	u32 gcControl;
-	const u32* watches;
+	const u32* historyPages;
 	Value* globals;
 	Value* systemGlobals;
 	const Value* stackEnd;

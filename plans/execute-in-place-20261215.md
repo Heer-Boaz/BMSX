@@ -2,8 +2,8 @@
 
 Decided 2026-12-15. Base: `0aacd978c`. Reference: `third_party/luajit/src/`
 `lj_obj.h` (GCproto, GCfuncL, MRef), `lj_parse.c`, `lj_func.c`,
-`lj_dispatch.c` and `vm_arm.dasc`. Status: address-space gate passed;
-no implementation yet.
+`lj_dispatch.c` and `vm_arm.dasc`. Status: implemented on TS, C++ and
+ARM32 and merged; see Status and Open below.
 
 ## Contract
 
@@ -241,20 +241,41 @@ ARM32 (2026-12-16, `89f23a217`, `c5ed0393b`): done.
   70 test files give the same outcome per file on master and here
   (38 pass, 32 fail on both).
 
+Continuation frames and cleanup (2026-12-17, branch
+`feature/eip-arm-cleanup-20261216`):
+- A metamethod's frame is LuaJIT's continuation frame on TS, C++ and ARM:
+  the slot below the frame slot is `[cont|PC]` (payload = continuation,
+  header = `FRAME_MARK | pc`), the link is the distance to the caller's
+  base (`frame_prevd`, `frame_contpc`). The continuations `cont_nop`,
+  `cont_ra`, `cont_condt`, `cont_condf`, `cont_cat` read their operands
+  from the caller's instruction at PC-4. The stored receiver placement
+  (two slots) and the absolute caller base are gone.
+- ARM: `->cont_dispatch` with the five continuations, `vmeta_binop`
+  linking `[cont|PC]`, and `BC_CALLT` label 5 (tail call of a builtin with a
+  Lua frame below) are translated from `vm_arm.dasc`.
+- Still handed to the portable handlers (`->done`), as LuaJIT calls C for
+  the same: stack growth (`lj_state_growstack`), a window that must grow
+  on return, faults, `TBC`/closing scopes, bus and MMIO accesses, returns
+  into runtime-owned frames (host completion, exception, protected
+  record), and a builtin tail call from a frame with such a link.
+- Removed or renamed: the C++ `OPCODE_SCALAR_REGISTER_READS` and
+  `OPCODE_WRITES_REGISTER_A` tables (`opcode.cpp`; the TS compiler keeps
+  its own), `CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR` (no raiser),
+  `CARTRIDGE_FAULT_FUNCTION_DIRECTORY` -> `CARTRIDGE_FAULT_TEXT` (BIOS
+  text `TEXT`), `MappedPageWriteWatches` -> `HistoryPageWrites`
+  (`history_pages`), `RomTables` reads at guest + address without a
+  per-image bind, `shrinkStack` reads the framesize itself (no callback).
+- ARM coverage: the machine contract tests (`tests/machine/language`,
+  `language_extensions`, `bios_*`, `cpu_exceptions`, `rom_table`,
+  `rom_data`, `memory`, `system`) run their programs on the ARM VM on the
+  Mini through the ssh bridge, next to the conformance suites. A language
+  case covers metamethod continuations and builtin tail calls.
+
 Open:
-1. Cleanup candidates: `OpCode` in C++ is only a price class now
-   (`OPCODE_SCALAR_REGISTER_READS`, `OPCODE_WRITES_REGISTER_A` have no C++
-   reader; the TS compiler still uses the TS ones as its IR);
-   `CARTRIDGE_FAULT_FUNCTION_DIRECTORY` now means "TEXT not backed or not
-   aligned" (TS, C++, BIOS text); `CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR`
-   has no raiser; `MappedPageWriteWatches` only serves rewind history;
-   RomTables through `guestBase`; the `shrinkStack` callback.
-2. Measure `2024` boot timing and per-frame host cost against master on
+1. Measure `2024` boot timing and per-frame host cost against master on
    the Mini (several runs each); check the guest-range reservation in
    browsers and in RetroArch.
-3. ARM: continuation returns (`cont_ra`, `cont_cond`) and the builtin tail
-   call (`BC_CALLT` label 5) in assembly.
-4. Save-state codec review once the format settles.
+2. Save-state codec review once the format settles.
 
 ## Deviations from LuaJIT
 
@@ -269,9 +290,12 @@ Open:
   in one. A protected or detached link names the resume position as an
   index from the caller's bc[0] plus the receiver slot, because a
   metamethod or host entry has no CALL word at PC-4.
-- A detached frame keeps four Integer control slots below its frame slot
-  where LuaJIT keeps one continuation slot: a receiver here is a
-  placement, not a code address.
+- A continuation frame keeps one slot more than LuaJIT's `[cont|PC]`: the
+  MULTRES it interrupted, because a Lua 5.5 `__close` can run between an
+  open producer and its consumer. `cont_cat` keeps the length of the
+  unread prefix beside the continuation; LuaJIT takes it from the frame's
+  position on the operands, and a BMSX frame lies above the caller's
+  registers.
 - Every instruction is charged against the grant (`ins_next cost`); the
   grant stop replaces LuaJIT's hook check. Observation and single step run
   the instrumented portable loop, not a second dispatch table.

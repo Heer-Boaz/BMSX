@@ -1,5 +1,5 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
+import { HISTORY_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/history_pages';
 import { MAX_FUNCTION_SLOTS } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { IO_IRQ_MASK } from '../../machine/ts/spec/bmsx/io';
@@ -195,7 +195,7 @@ return t.a, t.b`;
 	}
 	for (const wordCount of [16, 128, MAX_FUNCTION_SLOTS - 8]) {
 		const loops = Math.max(64, Math.trunc(iterations / wordCount));
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+		const text = new Uint8Array(HISTORY_PAGE_BYTE_SIZE);
 		writeAD(text, 0, Bc.KNUM, 1, 0);
 		writeAD(text, 1, Bc.KSHORT, 2, 0);
 		writeAD(text, 2, Bc.KSHORT, 3, 1);

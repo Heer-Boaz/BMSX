@@ -28,7 +28,7 @@ import {
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag } from '../../../spec/blua32/value';
 import { staticTableBorder } from '../../../spec/blua32/static_table';
 import {
-	CARTRIDGE_FAULT_CONSTANT, CARTRIDGE_FAULT_FUNCTION_DIRECTORY, CARTRIDGE_FAULT_GLOBAL_NAME, CARTRIDGE_FAULT_IMAGE_HEADER,
+	CARTRIDGE_FAULT_CONSTANT, CARTRIDGE_FAULT_TEXT, CARTRIDGE_FAULT_GLOBAL_NAME, CARTRIDGE_FAULT_IMAGE_HEADER,
 	CARTRIDGE_FAULT_NONE, CARTRIDGE_FAULT_STRING_DIRECTORY, CARTRIDGE_FAULT_TEMPLATE,
 } from '../../../spec/bmsx/cartridge';
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../../spec/bmsx/memory_map';
@@ -80,7 +80,7 @@ export class ExecutionImageValidator {
 	private templateAddress = 0;
 	private templateCount = 0;
 	/** The validated image's ROM. */
-	public rom: Uint8Array = new Uint8Array(0);
+	private rom: Uint8Array = new Uint8Array(0);
 	private romBase = 0;
 	private system = true;
 	// Scratch of the node and name checks, kept across images.
@@ -109,7 +109,7 @@ export class ExecutionImageValidator {
 		}
 		if ((this.textAddress & (BLUA32_PROTO_ALIGNMENT - 1)) !== 0 || !this.inRom(this.textAddress, this.textByteCount)) {
 			this.fail(this.textAddress, 'BLua32 text is not backed by its ROM.');
-			return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
+			return CARTRIDGE_FAULT_TEXT;
 		}
 		if (!this.readTables()) return CARTRIDGE_FAULT_TEMPLATE;
 		if (this.moduleTableAddress !== 0 && !((this.system || this.moduleTableAddress >= CART_ROM_BASE) && this.isRomTable(this.moduleTableAddress))) {

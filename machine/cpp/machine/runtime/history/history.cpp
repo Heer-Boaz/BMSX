@@ -47,7 +47,7 @@ void RuntimeHistory::stop() {
 	checkpoints.clear();
 	ramHistory.clear();
 	ramBaseSlot.reset();
-	runtime.machine.memory.ramWriteWatches().disarmHistoryWrites();
+	runtime.machine.memory.ramHistoryPages().disarmHistoryWrites();
 	count = 0;
 	firstCheckpoint = 0;
 	endCycles = 0;

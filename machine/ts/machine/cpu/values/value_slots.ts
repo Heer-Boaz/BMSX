@@ -43,7 +43,7 @@ export class ValueSlots implements ValueWriteTarget {
 			if (this.words === words) words.copyWithin(base, this.base, this.base + kept);
 			else words.set(this.words.subarray(this.base, this.base + kept), base);
 			words.fill(0, base + kept, base + size * VALUE_SLOT_WORDS);
-			const watches = memory.ramWriteWatches();
+			const watches = memory.ramHistoryPages();
 			if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(offset, size * VALUE_SLOT_BYTES);
 		}
 		this.words = words; this.floats = memory.ramFloats;
@@ -51,11 +51,11 @@ export class ValueSlots implements ValueWriteTarget {
 	}
 	private reportWrite(first: number, count: number): void {
 		if (this.ram === null) return;
-		const watches = this.ram.ramWriteWatches();
+		const watches = this.ram.ramHistoryPages();
 		if (watches.historyEpoch() & 1) watches.consumeHistoryWrites((this.base + first * VALUE_SLOT_WORDS) * 4, count * VALUE_SLOT_BYTES);
 	}
 	private reportSlotWrite(index: number): void {
-		if (this.ram !== null) this.ram.ramWriteWatches().recordPrivateValueWrite((this.base + index * VALUE_SLOT_WORDS) * 4);
+		if (this.ram !== null) this.ram.ramHistoryPages().recordPrivateValueWrite((this.base + index * VALUE_SLOT_WORDS) * 4);
 	}
 	public rebind(source: ValueSlots, base: number, size: number): void {
 		this.storage = null; this.ram = source.ram;

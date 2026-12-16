@@ -305,7 +305,7 @@ void templateCopiesRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 	require(storedEntries(table).empty(), "rewind crosses construction back to the original empty table");
 	archive.restore(memory, before, filled);
 	require(storedEntries(table) == entries, "forward restore recovers all constructor writes");
-	memory.ramWriteWatches().disarmHistoryWrites();
+	memory.ramHistoryPages().disarmHistoryWrites();
 	cpu.gcHeap().collect(valueTable(table.address()));
 	require(asTable(table.getStringKey(keys[2]), cpu.gcHeap()).getInteger(1) == valueInteger(73),
 		"constructed references keep their target reachable after restoration");

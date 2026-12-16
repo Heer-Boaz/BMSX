@@ -121,7 +121,7 @@ struct Thread {
 	// the frame views are rebound (thread.cpp), because the recorded ranges
 	// moved; callers therefore record again after anything that can grow the
 	// stack. Protected handling uses the record owner.
-	void recordWindowWrites(MappedPageWriteWatches& watches) {
+	void recordWindowWrites(HistoryPageWrites& watches) {
 		const u32 epoch = watches.historyEpoch();
 		if (recordedWriteEpoch == epoch) return;
 		recordedWriteEpoch = epoch;
@@ -195,7 +195,7 @@ private:
 	void publishFrame(i32 top, i32 base) {
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(base));
-		recordWindowWrites(memory.ramWriteWatches());
+		recordWindowWrites(memory.ramHistoryPages());
 	}
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }

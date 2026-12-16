@@ -229,7 +229,6 @@ add_library(bmsx_binary_codec STATIC
 add_library(bmsx_number_format STATIC common/number_format.cpp)
 
 add_library(bmsx_blua32_spec STATIC
-	spec/blua32/opcode.cpp
 	spec/blua32/instruction_format.cpp
 )
 
@@ -335,7 +334,7 @@ add_library(bmsx_core STATIC
 	machine/runtime/vblank.cpp
 	machine/memory/memory.cpp
 	machine/memory/guest_space.cpp
-	machine/memory/mapped_page.cpp
+	machine/memory/history_pages.cpp
 	machine/devices/gx/gpu.cpp
 	machine/devices/gx/gpu_pcrtc.cpp
 	machine/devices/gx/gpu_command_timing.cpp

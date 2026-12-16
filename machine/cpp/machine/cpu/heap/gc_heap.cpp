@@ -16,7 +16,7 @@
 namespace bmsx {
 
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
-	: budget(budget), memory(memory), arena(arena)
+	: budget(budget), memory(memory), arena(arena), romTables(memory.guestBase())
 	, m_cpu(cpu), m_stringPool(strings)
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
 
@@ -753,8 +753,7 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 	if (!garbage) {
 		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return GC_SWEEP_COST;
 		const auto layout = ThreadRecord::storageLayout(memory, address);
-		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout,
-			{&m_cpu, [](const void* cpu, Value function) { return static_cast<const CPU*>(cpu)->functionValueRegisterCapacity(function); }});
+		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout);
 		if (retained != 0u) m_cpu.rebindRelocatedThread(address);
 		return GC_SWEEP_COST + 2 * ceilDiv4(retained);
 	}

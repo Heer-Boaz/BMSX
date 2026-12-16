@@ -114,5 +114,5 @@ export function store(heap: GcHeap, address: number, tag: ValueTag, word: number
 	heap.writeUpvalue(cell, tag, word);
 	const slot = words[(cell + UPVALUE_REF) >>> 2];
 	words[slot >>> 2] = word; words[(slot >>> 2) + 1] = tag;
-	memory.ramWriteWatches().recordPrivateValueWrite(slot);
+	memory.ramHistoryPages().recordPrivateValueWrite(slot);
 }

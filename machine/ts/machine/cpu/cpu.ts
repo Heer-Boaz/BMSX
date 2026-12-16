@@ -417,7 +417,6 @@ export class CPU {
 			globalNameBase,
 		};
 		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
-		this.gc.tables.rom.bind(boot.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID, validator.rom);
 		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
 			this.gc.tables.rom.stringIndex = validator.stringIndexAddress;
 			validator.systemTextAddress = validator.textAddress;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
 import { MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signals';
-import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
+import { HISTORY_PAGE_BYTE_SHIFT, HISTORY_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/history_pages';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -11,7 +11,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 test('rewind shares clean pages, tracks DMA and mirrors, and branches from the installed version', () => {
 	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	const watches = memory.ramWriteWatches(), archive = new RamHistory();
+	const watches = memory.ramHistoryPages(), archive = new RamHistory();
 	archive.start(memory);
 	const first = archive.capture(memory, null);
 	const code = 0x80;
@@ -42,15 +42,15 @@ test('rewind shares clean pages, tracks DMA and mirrors, and branches from the i
 	archive.restore(memory, branch, second);
 	assert.equal(memory.readRamRecordWord(code), 4);
 	watches.disarmHistoryWrites();
-	assert.equal(watches.groupData()[code >>> MAPPED_PAGE_BYTE_SHIFT], 0);
+	assert.equal(watches.pageData()[code >>> HISTORY_PAGE_BYTE_SHIFT], 0);
 });
 
 test('a private slot preserves numeric bits through copy and rewind', () => {
 	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	const page = MAPPED_PAGE_BYTE_SIZE, boundary = MAIN_RAM_SIZE - 8 * page, slots = page / 8;
+	const page = HISTORY_PAGE_BYTE_SIZE, boundary = MAIN_RAM_SIZE - 8 * page, slots = page / 8;
 	memory.setRamBusEnd(RAM_BASE + boundary);
-	const watches = memory.ramWriteWatches();
-	const dirty = (offset: number) => watches.historyPageDirty(offset >>> MAPPED_PAGE_BYTE_SHIFT, (offset >>> MAPPED_PAGE_BYTE_SHIFT) + 1);
+	const watches = memory.ramHistoryPages();
+	const dirty = (offset: number) => watches.historyPageDirty(offset >>> HISTORY_PAGE_BYTE_SHIFT, (offset >>> HISTORY_PAGE_BYTE_SHIFT) + 1);
 	const registers = new ValueSlots(0);
 	const archive = new RamHistory();
 	archive.start(memory);

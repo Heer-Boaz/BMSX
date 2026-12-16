@@ -9,14 +9,14 @@
 namespace bmsx {
 namespace {
 constexpr u32 PAGE_MASK = HEAP_PAGE_SIZE - 1u;
-static_assert(MAPPED_PAGE_BYTE_SHIFT == BMSX_DLMALLOC_WATCH_SHIFT);
-static_assert(MAPPED_WATCH_HISTORY_CLEAN == BMSX_DLMALLOC_HISTORY_CLEAN);
+static_assert(HISTORY_PAGE_BYTE_SHIFT == BMSX_DLMALLOC_WATCH_SHIFT);
+static_assert(HISTORY_PAGE_CLEAN == BMSX_DLMALLOC_HISTORY_CLEAN);
 }
 
 HeapAllocator::HeapAllocator(Memory& memory)
 	: m_memory(memory)
 	, m_management((static_cast<u32>(memory.ramByteCount()) & ~PAGE_MASK) - RUNTIME_MANAGEMENT_SIZE)
-	, m_arena{memory.ramData(), m_management + BMSX_DLMALLOC_STATE_OFFSET, memory.ramWriteWatches().groupData()} {
+	, m_arena{memory.ramData(), m_management + BMSX_DLMALLOC_STATE_OFFSET, memory.ramHistoryPages().pageData()} {
 	reset(RAM_BASE);
 }
 

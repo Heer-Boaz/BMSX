@@ -31,15 +31,15 @@ void RamHistory::release(u32 id) {
 }
 
 void RamHistory::capture(Memory& memory, const PageMap* baseline, PageMap& destination) {
-	auto& watches = memory.ramWriteWatches();
+	auto& watches = memory.ramHistoryPages();
 	const size_t ramBytes = memory.ramByteCount();
 	destination.resize((ramBytes + pageBytes - 1u) / pageBytes);
 	for (size_t index = 0; index < destination.size(); ++index) {
 		auto& id = destination[index];
 		const size_t offset = index * pageBytes;
 		const size_t length = std::min(pageBytes, ramBytes - offset);
-		if (baseline && !watches.historyPageDirty(offset >> MAPPED_PAGE_BYTE_SHIFT,
-			(offset + length + MAPPED_PAGE_BYTE_MASK) >> MAPPED_PAGE_BYTE_SHIFT)) {
+		if (baseline && !watches.historyPageDirty(offset >> HISTORY_PAGE_BYTE_SHIFT,
+			(offset + length + HISTORY_PAGE_BYTE_MASK) >> HISTORY_PAGE_BYTE_SHIFT)) {
 			const auto shared = (*baseline)[index];
 			if (id != shared) {
 				++page(shared).references;
@@ -56,13 +56,13 @@ void RamHistory::capture(Memory& memory, const PageMap* baseline, PageMap& desti
 }
 
 void RamHistory::restore(Memory& memory, const PageMap& baseline, const PageMap& source) const {
-	auto& watches = memory.ramWriteWatches();
+	auto& watches = memory.ramHistoryPages();
 	const size_t ramBytes = memory.ramByteCount();
 	for (size_t index = 0; index < source.size(); ++index) {
 		const size_t offset = index * pageBytes;
 		const size_t length = std::min(pageBytes, ramBytes - offset);
-		if (baseline[index] != source[index] || watches.historyPageDirty(offset >> MAPPED_PAGE_BYTE_SHIFT,
-			(offset + length + MAPPED_PAGE_BYTE_MASK) >> MAPPED_PAGE_BYTE_SHIFT))
+		if (baseline[index] != source[index] || watches.historyPageDirty(offset >> HISTORY_PAGE_BYTE_SHIFT,
+			(offset + length + HISTORY_PAGE_BYTE_MASK) >> HISTORY_PAGE_BYTE_SHIFT))
 			std::memcpy(memory.ramData() + offset, page(source[index]).bytes.data(), length);
 	}
 	watches.armHistoryWrites();

@@ -55,8 +55,9 @@ export class TableRecords {
 	static readonly HEADER_BYTES = 32;
 	private static readonly MAX_COLO_BYTES = 16 * VALUE_BYTES;
 	/** The RomTables of the published images. */
-	public readonly rom = new RomTables();
+	public readonly rom: RomTables;
 	public constructor(private readonly heap: GcHeap) {
+		this.rom = new RomTables(heap.memory.guestWords);
 	}
 	// lj_tab.c newtab: one small vector can follow the table in the
 	// same chunk. With no array, use that same byte budget for nodes.
@@ -304,7 +305,7 @@ export class TableRecords {
 		this.heap.writeTableAssignment(record, tag, word, insertedKey);
 		memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
 		memory.ramData()[node + HASH_NODE_VALUE_TAG] = tag;
-		const watches = memory.ramWriteWatches();
+		const watches = memory.ramHistoryPages();
 		if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(node + HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG - HASH_NODE_VALUE_WORD + 1);
 	}
 	public getStringKey(record: number, key: StringId): Value {
