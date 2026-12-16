@@ -51,6 +51,7 @@ local meter<const> = function(match,kick)
 		kick.locked=(kick.aim_full and power==full-2) or (kick.timer<0 and power>=56)
 	end
 	if kick.locked then
+		kick.timer=0 -- 18604: next stance turn confirms the latched power.
 		-- af4 / 2d1ae: the lock strobe adds one step. A full-power
 		-- attempt can finish one unit short depending on the low bits.
 		power=power+2

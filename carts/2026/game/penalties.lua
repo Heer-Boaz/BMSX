@@ -87,6 +87,10 @@ local aim<const> = function(match)
 	if not kick.locked then
 		shooter.meter(match,kick)
 		match.timelines:advance('penalty_scene')
+	elseif kick.timer==0 then
+		-- 18578–18596: only the first locked turn, never during the run-up.
+		kick.timer=-1
+		if kick.power==rules.full_power then match:emit('penalty_full_power') end
 	end
 	-- The taker finishes the current sway before the run-up.
 	if match.timelines:advance('penalty_motion').wrapped and kick.locked then

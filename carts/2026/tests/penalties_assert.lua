@@ -69,10 +69,18 @@ local route<const> = function(played,wrong_way)
 		-- 2d234: the locking turn still submits the 110-unit bar.
 		if played and tick==0x2e9f then
 			assert(p.locked and p.power==112 and p.fill==110 and p.show_prompts)
+			assert(not aem.current('sfx',assets.audio_cue_2a))
 		elseif played and tick>=0x2ea0 and tick<=0x2eef then
 			assert(not p.show_prompts and p.power==112 and p.fill==(tick&1)*112)
+			if tick==0x2ea0 then
+				assert(aem.current('sfx',assets.audio_cue_2a),'maximum penalty power')
+				aem.stop('sfx')
+			elseif tick<=0x2ecd then
+				assert(not aem.current('sfx',assets.audio_cue_2a))
+			end
 		end
 		if p.flight_age==1 and p.resolved==0 then
+			if p.power<112 then assert(not aem.current('sfx',assets.audio_cue_2a)) end
 			local i<const> = p.kicks+1
 			assert(p.power==powers[i] and p.target==targets[i],'strike '..i..' '..tick..' '..p.power..' '..p.target)
 			assert(tick==impacts[i],'impact '..i..' '..tick..' expected '..impacts[i])

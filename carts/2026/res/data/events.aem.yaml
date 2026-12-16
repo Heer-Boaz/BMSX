@@ -193,6 +193,10 @@ events:
         channel: sfx
         rules:
             - go: { audio: { $asset: audio:cue_22 } }
+    penalty_full_power:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
     crowd_boot_lock:
         channel: reactions
         rules:
