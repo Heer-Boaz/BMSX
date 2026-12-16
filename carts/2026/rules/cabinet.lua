@@ -2,4 +2,8 @@
 -- points board at restarts; WITHOUT uses button C for stamina bursts.
 -- 1acca: pitch invasion points per stoppage (0, 1 or 2).
 -- 1F514: 60, 90 or 120 seconds for each paid seat.
-return {special_menu=false,difficulty=1,invader_rate=0,seconds_per_credit=90}
+-- 3CD2: with bit 2 clear the winner of a versus game keeps playing.
+return {
+	special_menu=false,difficulty=1,invader_rate=0,
+	seconds_per_credit=90,winner_stays=false,
+}

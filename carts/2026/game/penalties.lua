@@ -1,7 +1,7 @@
 local aem<const> = require('cartlib/aem')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
-local detach<const> = require('game/controls').detach
+local retain_winner<const> = require('game/controls').retain_winner
 local portrait<const> = require('game/captain_portrait')
 local stands<const> = require('game/stands')
 local library<const> = require('cartlib/fsm/library')
@@ -177,10 +177,7 @@ end
 local announce<const> = function(match)
 	local kick<const> = match.shootout
 	if not kick.winning_side then return end
-	for port=0,1 do
-		local pad<const> = match.cup.pads[port]
-		if pad.actor and pad.side~=kick.winning_side then detach(match,pad) end -- 194b4
-	end
+	retain_winner(match,kick.winning_side)
 	aem.fade('music')
 end
 
@@ -188,8 +185,7 @@ local final_whistle<const> = function(match)
 	aem.stop('terrace')
 	aem.stop('cheer')
 	if not match.shootout.winning_side then
-		-- 19538: both lose their field records.
-		for port=0,1 do detach(match,match.cup.pads[port]) end
+		retain_winner(match,nil)
 		return '/leave_series'
 	end
 end

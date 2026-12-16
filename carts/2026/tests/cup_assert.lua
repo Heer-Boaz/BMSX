@@ -20,6 +20,41 @@ end
 
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
 return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600,credits_end_without_input_and_return_unspent_coins=406425600},tests={
+	winner_stays_on_either_side=function()
+		for winner=0,1 do
+			local season<const> = cup.new(0x13,0,0)
+			season.winner_stays=true
+			season.pads[1].side,season.pads[1].member=1,7
+			local m<const> = field_entry(season,0x0b,1,3,0)
+			local country<const> = m.teams[winner].id
+			local session<const> = playing(m)
+			full_time(m,1-winner,winner)
+			for i=1,131 do step(session,0) end
+			local panels<const> = m.result.panels
+			assert(#panels==2 and panels[winner+1].expression=='win' and panels[2-winner].expression=='loss')
+			for i=1,1500 do
+				step(session,0)
+				if session.current~=m then break end
+			end
+			local next<const> = session.current
+			assert(next~=m and next.round==2 and next.credits==0)
+			assert(next.teams[winner].id==country and next.teams[winner].count==1)
+			assert(next.teams[1-winner].count==0 and next.score.minutes==1 and next.score.seconds==30)
+			assert(season.pads[winner].actor.side==winner and not season.pads[1-winner].actor)
+			next.scene:dispose()
+		end
+	end,
+	winner_stays_draw_still_requires_payment=function()
+		local season<const> = cup.new(0x13,0,0)
+		season.winner_stays=true
+		season.pads[1].side=1
+		local m<const> = field_entry(season,0x0b,1,3,0)
+		full_time(m,1,1)
+		for i=1,167 do match.advance(m,0) end
+		assert(m.result.watch_on and m.result.sign and m.credits==0)
+		assert(season.pads[0].actor and season.pads[1].actor)
+		m.scene:dispose()
+	end,
 	round_handoff_keeps_coin_edge_and_wrapped_clock=function()
 		local first<const> = field_entry(cup.new(0x13,0,0),6,1,29,0)
 		first.rng, first.field_clock = entry[0], 0xff00

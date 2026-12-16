@@ -87,14 +87,21 @@ local rebuild<const> = function(match,side,joining)
 	match.roster_revision=match.roster_revision+1
 end
 
--- The PK referee can take the field record away while the cabinet still
--- remembers the selected side/member for a paid retry (194b4 / 1953e).
+-- The personal scorecard or paid retry still needs the detached seat.
 local detach<const> = function(match,controller)
 	local side<const> = controller.side
 	assign(controller,nil)
 	if controller.captain.captain==controller then controller.captain.captain=nil;controller.captain.kit=side end
 	controller.captain=nil;rebuild(match,side)
 end
+-- 3CE8 / 194B4 / 19538. A drawn two-player shootout has no winner.
+local retain_winner<const> = function(match,winner)
+	for port=0,1 do
+		local pad<const> = match.cup.pads[port]
+		if pad.actor and pad.side~=winner then detach(match,pad) end
+	end
+end
+
 local leave<const> = function(match,controller)
 	if controller.actor then detach(match,controller) end
 	controller.side=-1;controller.total=0;controller.fouls=0;controller.goals=0
@@ -236,4 +243,4 @@ local steer<const> = function(match, keys, allow_switch)
 	end
 end
 
-return {receive=receive,pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,leave=leave,steer=steer}
+return {receive=receive,pad=pad,assign=assign,claim=claim,attach=attach,detach=detach,retain_winner=retain_winner,leave=leave,steer=steer}

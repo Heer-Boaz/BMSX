@@ -3,6 +3,7 @@ local stands<const> = require('game/stands')
 local flags<const> = require('game/score').flags
 local shootout<const> = require('game/penalties')
 local staff<const> = require('game/staff_roll')
+local retain_winner<const> = require('game/controls').retain_winner
 local cup<const> = require('game/cup')
 local card<const> = require('game/result_card')
 local draw<const> = require('game/opponent_draw')
@@ -20,6 +21,21 @@ local begin<const> = function(match)
 	match.state_machines:dispatch('time_expired')
 end
 
+-- 3CC2–3D18: a tie always goes to the watch. With winner-stays
+-- enabled both scorecards are shown, but only the winner keeps a seat.
+local verdict<const> = function(match)
+	local season<const>,goals<const> = match.cup,match.score.goals
+	if match.result.versus then
+		if not season.winner_stays or goals[0]==goals[1] then return '/offer' end
+		local winner<const> = goals[0]>goals[1] and 0 or 1
+		retain_winner(match,winner)
+		cup.represent(match,winner)
+	elseif goals[season.side]<=goals[1-season.side] then
+		return '/offer'
+	end
+	return '/qualified'
+end
+
 -- The boards between the whistle and the return to play or attract
 -- mode are mutually exclusive. Credits, portraits and performers have
 -- their own playheads: they can keep running over a board transition.
@@ -33,11 +49,7 @@ local register<const> = function()
 			timelines = {
 				post_match = {
 					def = clips.time_up,
-					on_finished = function(self)
-						local side<const>, goals<const> = self.cup.side, self.score.goals
-						if not self.result.versus and goals[side] > goals[1 - side] then return '/qualified' end
-						return '/offer'
-					end,
+					on_finished = verdict,
 				},
 			},
 			update = function(self)
