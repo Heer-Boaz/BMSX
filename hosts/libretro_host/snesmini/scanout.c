@@ -33,9 +33,7 @@ enum {
 	LAYER_INFO_WINDOW = 3,
 	LAYER_INFO_ADDRESS = 7,
 	LAYER_INFO_FRAMEBUFFER_SIZE = 10,
-	LAYER_INFO_FORMAT = 12,
 	LAYER_INFO_CROP = 20,
-	DISP_FORMAT_RGB_565 = 10,
 };
 
 static int display_layer_command(int display, unsigned command, unsigned* info) {
@@ -239,7 +237,7 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
 		ScanoutBuffer* buffer = &scanout->buffers[index];
-		struct ion_allocation allocation = {(size_t)width * height * 2u, 4096u, ION_HEAP_CMA_MASK, 0u, 0u};
+		struct ion_allocation allocation = {(size_t)width * height * 4u, 4096u, ION_HEAP_CMA_MASK, 0u, 0u};
 		if (ioctl(scanout->ion, ION_IOC_ALLOC, &allocation) != 0) {
 			host_fatal("ION allocation of %ux%u failed: %s", width, height, strerror(errno));
 		}
@@ -254,7 +252,7 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 			.handle = allocation.handle,
 			.fd = share.fd,
 			.address = physical.phys_addr,
-			.pixmap = {height, width, 2u, 16u, 5u, 6u, 5u, 0u, 0u, FBDEV_PIXMAP_DMA_BUF,
+			.pixmap = {height, width, 4u, 32u, 8u, 8u, 8u, 8u, 0u, FBDEV_PIXMAP_DMA_BUF,
 				(unsigned short*)(intptr_t)share.fd, 0u},
 			.fence = EGL_NO_SYNC_KHR,
 		};
@@ -263,11 +261,10 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 		if (buffer->image == EGL_NO_IMAGE_KHR) host_fatal("Mali refused the scanout buffer as an EGLImage");
 		images[index] = buffer->image;
 	}
-	// The scanout keeps the console layer's blending.
+	// The scanout keeps the console layer's format and blending.
 	memcpy(scanout->layer, scanout->console, sizeof(scanout->layer));
 	unsigned* layer = scanout->layer;
 	layer[LAYER_INFO_MODE] = LAYER_WORK_MODE_SCALER;
-	layer[LAYER_INFO_FORMAT] = DISP_FORMAT_RGB_565;
 	layer[LAYER_INFO_FRAMEBUFFER_SIZE + 0] = width;
 	layer[LAYER_INFO_FRAMEBUFFER_SIZE + 1] = height;
 	layer[LAYER_INFO_CROP + 0] = 0u;
