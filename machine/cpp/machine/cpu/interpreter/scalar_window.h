@@ -33,8 +33,6 @@ struct ScalarWindow {
 
 	// KBASE of the running prototype, across an entry or exit of the ARM loop.
 	const u8* kbase;
-	// NARGS of the fast function that runs: its window when the runtime takes over.
-	u32 nargs;
 	const u32* next;
 	int remaining;
 	bool exitRequested;

@@ -784,22 +784,12 @@
 |  cmp RB, RC
 |  bhi <1
 |  b <4
-|7:  // An open CALL: the results are MULTRES values in the caller's window.
-|  decode_RA CARG1, INS
-|  ldr CARG2, [DISPATCH, #run_capacity]
-|  add CARG1, CARG1, RC, lsr #3
-|  sub CARG1, CARG1, #1
-|  cmp CARG1, CARG2
-|  bhi >8
+|7:  // An open CALL: the results are MULTRES values.
 |  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  lsr CARG1, RC, #3
 |  sub CARG1, CARG1, #1
 |  str CARG1, [CARG2, #thread_multres]
 |  b <4
-|8:  // The caller's window must grow: its link, PC unchanged.
-|  ldr RB, [DISPATCH, #run_guest]
-|  sub RB, PC, RB
-|  orr RB, RB, #frame_mark
 |// A link the handler does not take itself, or a published frame: the
 |// runtime returns (CPU::returnValues).
 |->ff_return:

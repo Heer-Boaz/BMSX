@@ -39,9 +39,10 @@ void ScalarWindow::emitOffsets() {
 	EQU(dispatch_offset, dispatch);
 #define WINDOW(name) (static_cast<int>(offsetof(ScalarWindow, name)) - dispatch)
 #define FIELD(name) EQU(run_##name, WINDOW(name))
-	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
+	// The size is NARGS at a function's entry; the ARM loop keeps no top.
+	EQU(run_nargs, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(kbase); FIELD(nargs); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(kbase); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(history); FIELD(threadRecord);
 	FIELD(threadAddress); FIELD(rootThread);
@@ -172,7 +173,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(frame_cont, FRAME_TYPE_DETACHED | (FRAME_IMPLICIT_RESULT << FRAME_LINK_SLOT_SHIFT));
 	EQU(frame_mark, FRAME_MARK);
 	EQU(frame_delta, FRAME_DELTA);
-	EQU(frame_control_slots, FRAME_DETACHED_SLOTS);
 	EQU(cont_multres, FrameControlSlot::EntryMultres * sizeof(Value));
 	static_assert(FrameControlSlot::Continuation == 1);
 	EQU(cont_ra, FrameCont::Ra);

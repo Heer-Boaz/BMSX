@@ -316,6 +316,9 @@ private:
 	u32 leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 count, const u8*& kbase);
 	void executeVararg(CallFrame& frame, int first, int operand, u32 numParams);
 	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());
+#ifdef BMSX_ARM32_DISPATCH
+	size_t armTopSlot(const ScalarWindow& window, const u32* at) const;
+#endif
 	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
 	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);
 	void executeMemoryLoad(CallFrame& frame, int destination, MemoryAccessKind kind, u32 address);

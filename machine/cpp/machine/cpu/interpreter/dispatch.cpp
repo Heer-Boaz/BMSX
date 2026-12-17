@@ -94,8 +94,35 @@ ArmState::ArmState() {
 void CPU::fixArmStack() {
 	auto& window = *m_armWindow;
 	if (!window.next) return;
+	window.regs.setSize(armTopSlot(window, window.next - 1));
 	publishScalarFrontier(window, window.next, window.remaining);
 	window.next = nullptr;
+}
+
+// lj_dispatch.c cur_topslot. The ARM loop keeps no top: it follows from the
+// word the frame is at, the one in progress or the next to issue. An open
+// consumer's values lie above the frame. A fast function's extent is its
+// arguments, as an entered function's is until its bc[0] ran (NARGS).
+// Lua 5.5: a return that closes values is a UCLO to its RET (fs_fixup_ret),
+// and __close runs with the open results in place: the RET names them.
+size_t CPU::armTopSlot(const ScalarWindow& window, const u32* at) const {
+	const Value* const slots = window.regs.slots();
+	u32 word = *at;
+	Bc op = static_cast<Bc>(instructionOp(word));
+	if (frameIsBuiltin(slots[-1]) || op == Bc::FUNCF || op == Bc::FUNCV) return window.regs.size();
+	if (op == Bc::UCLO) {
+		word = at[1 + instructionJ(word)];
+		op = static_cast<Bc>(instructionOp(word));
+	}
+	const size_t frameSize = Proto::frameSize(m_memory.guestBase(), functionPc(m_memory, frameSlotFunction(slots[-1])));
+	const size_t open = static_cast<size_t>(window.thread->multres());
+	switch (op) {
+		case Bc::CALLM: return std::max(frameSize, instructionA(word) + instructionC(word) + open + 1u);
+		case Bc::CALLMT: return std::max(frameSize, instructionA(word) + instructionD(word) + open + 1u);
+		case Bc::RETM: return std::max(frameSize, instructionA(word) + instructionD(word) + open);
+		case Bc::TSETM: return std::max(frameSize, instructionA(word) + open);
+		default: return frameSize;
+	}
 }
 
 void ScalarWindow::bindThread(Thread& active) {
@@ -150,7 +177,11 @@ void ScalarWindow::fallback(ScalarWindow& window) {
 // `count` results lie from the frame slot up, which held `link`.
 void ScalarWindow::fastReturn(ScalarWindow& window, u32 count, u32 link) {
 	CPU& cpu = *window.cpu;
-	cpu.fixArmStack();
+	// The results lie over the frame slot; the window is still the arguments.
+	if (window.next) {
+		cpu.publishScalarFrontier(window, window.next, window.remaining);
+		window.next = nullptr;
+	}
 	const i32 slot = static_cast<i32>(cpu.m_activeThread->base()) - 1;
 	cpu.returnValues({static_cast<Value>(link) << VALUE_HEADER_SHIFT, slot, slot, static_cast<int>(count)});
 	resume(window);
@@ -186,11 +217,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 	const ValueSpan& regs = window.regs;
 	const u8* const guest = m_memory.guestBase();
 	CallFrame& frame = *m_activeThread->currentFrame;
-	size_t size = regs.size();
-#ifdef BMSX_ARM32_DISPATCH
-	// A fast function's window is its arguments.
-	if (frameIsBuiltin(regs.slots()[-1])) size = window.nargs;
-#endif
+	const size_t size = regs.size();
 	if (frame.registers.slots() != regs.slots() || frame.registers.size() != size) {
 		Thread& thread = *frame.thread;
 		const i32 base = static_cast<i32>(regs.slots() - thread.stack.slots());
@@ -589,6 +616,9 @@ dispatch_word: __attribute__((unused));
 				ip = window.next;
 				budget = window.remaining;
 				kbase = window.kbase;
+				// An exhausted grant stops before the word at ip; otherwise
+				// the word before it is the unissued one.
+				regs.setSize(armTopSlot(window, budget > 0 ? ip - 1 : ip));
 				// vm_resume can change the active thread. Its RAM code retains
 				// the selected bank; ROM transfers select their own.
 				thread = window.thread;

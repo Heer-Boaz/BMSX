@@ -85,9 +85,6 @@
 |.endif
 |  cmp CARG3, #0
 |  bne ->done
-|  ldr CARG2, [DISPATCH, #run_capacity]
-|  cmp RA, CARG2, lsl #3
-|  bhs ->done
 |  ldrd CARG3, [BASE, RA]
 |  ldr RB, [DISPATCH, #run_ram]
 |.if fp

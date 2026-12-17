@@ -57,37 +57,6 @@
 |  add CARG3, CARG1, CARG3
 |.endmacro
 |
-|// The CALL selects the results: RB = placed, INS = copied. Both
-|// windows must fit before MULTRES or either frame can change.
-|.macro ret_admit, returnp
-|  str CARG2, [sp]
-|  add CARG2, RC, RB
-|  lsr KBASE, CARG4, #24
-|  subs RB, KBASE, #1
-|  movlo RB, INS
-|  cmp INS, RB
-|  movhi INS, RB
-|  ldr CARG1, [DISPATCH, #run_capacity]
-|  add CARG4, INS, RA, lsr #3
-|.if returnp
-|  sub CARG4, CARG4, #1            // true takes the slot below A.
-|  cmp CARG4, CARG1
-|  bgt ->ret_runtime
-|.else
-|  cmp CARG4, CARG1
-|  bhi ->ret_runtime
-|.endif
-|  ldrb CARG1, [CARG3, #proto_framesize]
-|  sub CARG4, CARG2, RC
-|  add CARG4, RB, CARG4, lsr #3
-|  cmp CARG4, CARG1
-|  bhi ->ret_runtime
-|  cmp KBASE, #0
-|  ldreq CARG1, [DISPATCH, #run_threadRecord]
-|  streq RB, [CARG1, #thread_multres]
-|  mov KBASE, CARG3
-|.endmacro
-|
 |.code_sub
 |// vm_arm.dasc vmeta_binop. lj_meta_* linked the method's frame on the
 |// published stack (lj_meta.c mmcall). Run what the runtime owns on top of
@@ -186,7 +155,7 @@
 |  bne ->done
 |// vm_arm.dasc BC_CALLT label 5: tailcall to a fast function. It takes the
 |// frame's real slot and keeps its link. A Lua frame below gets its KBASE
-|// and window back now: ->fff_res returns straight into it.
+|// back now: ->fff_res returns straight into it.
 |  ldr CARG2, [BASE, #-4]
 |  mov RA, RC                      // The function and its arguments.
 |  sub RC, BASE, #8
@@ -224,9 +193,7 @@
 |  ldr CARG3, [CARG3, #-8]
 |  func_bc0 CARG3, RA
 |  ldr KBASE, [CARG3, #proto_k]
-|  ldrb RB, [CARG3, #proto_framesize]
 |  add KBASE, KBASE, RA
-|  str RB, [DISPATCH, #run_capacity]
 |4:
 |  mov RB, #op_call
 |  bfi INS, RB, #0, #7
@@ -279,21 +246,20 @@
 |  bx OP
 |
 |.code_sub
-|// The window of an entered function is its arguments until bc[0] ran.
+|// A function that is entered but has not run its bc[0] leaves with NARGS.
 |->call_exit:
-|  str CARG4, [DISPATCH, #run_capacity]
+|  str CARG4, [DISPATCH, #run_nargs]
 |  mov CARG1, CARG3
 |  b ->branch_exit
 |->func_grow:
-|  str CARG4, [DISPATCH, #run_capacity]
+|  str CARG4, [DISPATCH, #run_nargs]
 |  b ->done
 |.code_op
 |
-|// vm_arm.dasc BC_FUNCF. NARGS is the window's size, in CARG4 when
-|// BC_CALL enters. Check the stack for the frame, nil the missing
-|// parameters, load KBASE.
+|// vm_arm.dasc BC_FUNCF. NARGS is in CARG4 when BC_CALL enters. Check
+|// the stack for the frame, nil the missing parameters, load KBASE.
 |=>BC_FUNCF:
-|  ldr CARG4, [DISPATCH, #run_capacity]
+|  ldr CARG4, [DISPATCH, #run_nargs]
 |=>BC_IFUNCF:
 |  ldr CARG1, [DISPATCH, #run_stackEnd]
 |   add RB, BASE, RA
@@ -302,8 +268,6 @@
 |  bhi ->func_grow
 |  ldrb RB, [PC, #(proto_params-4)]
 |   ldr CARG1, [DISPATCH, #run_guest]
-|  lsr RA, RA, #3
-|  str RA, [DISPATCH, #run_capacity]
 |   add KBASE, KBASE, CARG1
 |  cmp CARG4, RB
 |  blo >2
@@ -325,7 +289,7 @@
 |// Copy the parameters up, leave the extras below. BLua nil clears
 |// the payload too.
 |=>BC_FUNCV:
-|  ldr CARG4, [DISPATCH, #run_capacity]
+|  ldr CARG4, [DISPATCH, #run_nargs]
 |=>BC_IFUNCV:
 |  add RC, BASE, CARG4, lsl #3
 |   ldr CARG1, [DISPATCH, #run_stackEnd]
@@ -340,8 +304,6 @@
 |  strd CARG12, [RC, #-8]
 |   ldr KBASE, [PC, #(proto_k-4)]
 |   ldr CARG1, [DISPATCH, #run_guest]
-|  lsr RA, RA, #3
-|  str RA, [DISPATCH, #run_capacity]
 |   add KBASE, KBASE, CARG1
 |  ldrb RA, [PC, #(proto_params-4)]
 |  mov RB, BASE
@@ -386,9 +348,10 @@
 |  subs RB, RC, #1
 |  movlo RB, CARG1
 |  add RB, RB, RA, lsr #3
-|  ldr CARG2, [DISPATCH, #run_capacity]
-|  cmp RB, CARG2
-|  cmphi RB, RA, lsr #3
+|  ldr CARG2, [DISPATCH, #run_stackEnd]
+|  add INS, BASE, RB, lsl #3
+|  cmp INS, CARG2
+|  ldrhi INS, [PC, #-4]
 |  bhi ->done                     // vm_growstack: both BASE and vtop can move.
 |  cmp RC, #0
 |  bne >1
@@ -444,11 +407,9 @@
 |  str CARG4, [BASE, #-4]
 |// RC = the caller's BASE, CARG3 its bc[0], CARG2 the resume PC.
 |->ret_enter:
-|  ldrb RB, [CARG3, #proto_framesize]
 |   ldr KBASE, [CARG3, #proto_k]
 |   ldr CARG1, [DISPATCH, #run_guest]
 |  mov BASE, RC
-|  str RB, [DISPATCH, #run_capacity]
 |   add KBASE, KBASE, CARG1
 |  mov CARG1, CARG2
 |  branch_target cost_RET
@@ -478,8 +439,20 @@
 |  tst CARG4, #(frame_delta+frame_type)
 |  bne ->ret_special
 |  frame_lua
+|// The CALL selects the results: RB = placed, INS = copied. They move
+|// down the stack, so nothing needs admission (vm_arm.dasc BC_RET).
 |->ret_adjust:
-|  ret_admit 0
+|  str CARG2, [sp]
+|  add CARG2, RC, RB
+|  lsr KBASE, CARG4, #24
+|  subs RB, KBASE, #1
+|  movlo RB, INS
+|  cmp INS, RB
+|  movhi INS, RB
+|  cmp KBASE, #0
+|  ldreq CARG1, [DISPATCH, #run_threadRecord]
+|  streq RB, [CARG1, #thread_multres]
+|  mov KBASE, CARG3
 |  add RA, BASE, RA
 |// CARG2 = the first destination, RB = placed there, INS = copied,
 |// RA = the source, KBASE = the caller's bc[0], RC its BASE.
@@ -509,21 +482,21 @@
 |  beq ->cont_dispatch
 |// vm_arm.dasc vm_returnp. The pcall frame's own link takes the results
 |// with true prepended. true may land on the returning frame's slot, so
-|// it is written once the return is admitted.
+|// that link is read first.
 |  ubfx RB, CARG4, #10, #19
 |  sub RC, RC, RB, lsl #3          // The pcall's frame slot
 |  ldr CARG4, [RC, #4]             // and its link.
 |  tst CARG4, #(frame_delta+frame_type)
 |  bne ->ret_runtime
 |  frame_lua
+|  sub RA, RA, #8
+|  add CARG1, BASE, RA
+|  mov KBASE, #0
+|  str KBASE, [CARG1]
+|  mov KBASE, #tag_true
+|  str KBASE, [CARG1, #4]
 |  add INS, INS, #1
-|  ret_admit 1
-|  add RA, BASE, RA
-|  mov CARG1, #0
-|  mov CARG3, #tag_true
-|  str CARG1, [RA, #-8]!
-|  str CARG3, [RA, #4]
-|  b ->ret_copy
+|  b ->ret_adjust
 |// vm_arm.dasc cont_dispatch. CARG4 = the link, RC = the frame slot,
 |// INS = the result count, RA = the first result. [cont|PC] lies below
 |// the slot, the link is the distance to the caller's BASE. The caller's
@@ -535,10 +508,6 @@
 |  ldr RB, [RC, #-8]
 |  cmp RB, #cont_cat
 |  bhi ->ret_runtime               // The unwind goes on in the runtime.
-|  ldr RB, [DISPATCH, #run_capacity]
-|  add CARG1, INS, RA, lsr #3
-|  cmp CARG1, RB
-|  bhi ->ret_runtime
 |  cmp INS, #0
 |  add RA, BASE, RA
 |  mov CARG1, #0                   // Ensure one valid result.
@@ -551,8 +520,6 @@
 |  ldr CARG3, [RC, #-8]            // Get continuation.
 |  ldr CARG4, [RC, #-4]            // Restore PC from [cont|PC].
 |  sub BASE, RC, RB, lsl #3        // Restore caller BASE.
-|  sub RB, RB, #frame_control_slots
-|  str RB, [DISPATCH, #run_capacity]
 |  ldr RB, [BASE, #-8]
 |  func_bc0 RB, KBASE
 |  bic CARG4, CARG4, #frame_mark
@@ -588,10 +555,6 @@
 |// The frame lay on the operand pair: the result takes the left
 |// operand's slot, and BC_CAT goes on from B to there.
 |->cont_cat:
-|  ldr RB, [BASE, #-8]
-|  func_bc0 RB, CARG3
-|  ldrb RB, [RB, #proto_framesize]
-|  str RB, [DISPATCH, #run_capacity]
 |  sub RC, RC, #frame_control_bytes
 |  lsr RB, INS, #24
 |  add RB, BASE, RB, lsl #3
@@ -605,7 +568,7 @@
 |  sub BUDGET, BUDGET, #cost_RET
 |  decode_RA8 RA, INS
 |  b ->BC_CAT_Z
-|// A window that must grow, or a link the runtime owns.
+|// A link the runtime owns.
 |->ret_runtime:
 |  ldr INS, [PC, #-4]
 |  b ->done
