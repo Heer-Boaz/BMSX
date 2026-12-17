@@ -227,6 +227,10 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	open_device(&scanout->ion, "/dev/ion");
 	open_device(&scanout->display, "/dev/disp");
 	open_device(&scanout->framebuffer, "/dev/fb0");
+	// Read the console layout before anything can fail: the restore at exit
+	// writes it back.
+	memset(scanout->console, 0, sizeof(scanout->console));
+	display_layer_console(scanout->console, scanout->display, scanout->framebuffer);
 	if (!g_restore_registered) {
 		atexit(snesmini_scanout_restore_display);
 		g_restore_registered = true;
@@ -258,8 +262,6 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 		images[index] = buffer->image;
 	}
 	// The scanout keeps the console layer's format and blending.
-	memset(scanout->console, 0, sizeof(scanout->console));
-	display_layer_console(scanout->console, scanout->display, scanout->framebuffer);
 	memcpy(scanout->layer, scanout->console, sizeof(scanout->layer));
 	unsigned* layer = scanout->layer;
 	layer[LAYER_INFO_MODE] = LAYER_WORK_MODE_SCALER;
