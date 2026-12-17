@@ -76,8 +76,7 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
 // KBASE live in registers. Return 0 for the general executeCall/executeReturn
-// paths. Difference from LuaJIT: the left frame slot becomes the plain
-// function again: a register holds a value, never link bits.
+// paths.
 
 // ins_call: link the frame and make the `nargs` arguments the window; the
 // callee's bc[0] completes the entry. Returns LFUNC->pc. A real CALL link is
@@ -117,24 +116,19 @@ BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a,
 	const u32 frameSize = Proto::frameSize(guest, callerPc);
 	const u32 wanted = instructionB(site);
 	u32 placed = wanted - 1u;
-	// The CALL selects the results. A discard reads no source at all.
-	// One fixed result replaces the link directly.
-	if (wanted == 1u) {
-		*slot = frameSlotFunction(link);
-	} else if (count == 1u && wanted == 2u) [[likely]] {
+	// The CALL selects the results. A discard reads no source and leaves
+	// the slot as it is (BC_RET). One fixed result replaces the link directly.
+	if (count == 1u && wanted == 2u) [[likely]] {
 		if (receiver >= frameSize) [[unlikely]] return 0u;
 		*slot = base[a];
-	} else {
+	} else if (wanted != 1u) {
 		if (wanted == 0u) placed = count;
 		const u32 copied = std::min(count, placed);
 		if (a + copied > capacity || receiver + placed > frameSize) [[unlikely]] return 0u;
-		if (placed == 0u) *slot = frameSlotFunction(link);
 		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
 		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
 		if (wanted == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
 	}
-	// The variadic link only survives if the results did not reach it.
-	if (slot != base - 1 && slot + placed < base) [[unlikely]] base[-1] = frameSlotFunction(link);
 	regs.rebase(callerWindow, frameSize);
 	kbase = Proto::k(guest, callerPc);
 	return resume;

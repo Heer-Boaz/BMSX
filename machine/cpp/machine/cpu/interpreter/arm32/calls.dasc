@@ -38,16 +38,6 @@
 |  add CARG3, CARG3, CARG1
 |.endmacro
 |
-|// A frame slot holds the function's address and a link, not its tag:
-|// the address tells a Closure record from a RomFunction.
-|.macro frame_tag, dst, slot
-|  ldr dst, slot
-|  sub dst, dst, #ram_base
-|  cmp dst, #(cart_base - ram_base)
-|  movlo dst, #tag_closure
-|  movhs dst, #tag_rom
-|.endmacro
-|
 |// BC_RET: the frame below an ordinary link. RC is the real frame slot
 |// and CARG4 its link. Out: CARG2 = resume PC, CARG3 = the caller's
 |// bc[0], CARG4 = its CALL word, RB = that word's A as a slot offset,
@@ -509,8 +499,6 @@
 |  cmp CARG1, #1
 |  movne INS, #0
 |  bne ->ret_adjust
-|  frame_tag CARG1, [BASE, #-8]
-|  str CARG1, [BASE, #-4]
 |  b ->ret_enter
 |=>BC_RET1:
 |  ldr CARG4, [BASE, #-4]
@@ -589,12 +577,6 @@
 |  streq CARG4, [CARG1, #thread_multres]
 |  mov KBASE, CARG3
 |  add RA, BASE, RA
-|// A discard leaves a plain function in the real slot.
-|  cmp RB, #0
-|  bne >1
-|  frame_tag CARG1, [CARG2]
-|  str CARG1, [CARG2, #4]
-|1:
 |// CARG2 = the first destination, RB = placed there, INS = copied,
 |// RA = the source, KBASE = the caller's bc[0], RC its BASE.
 |->ret_copy:
@@ -611,12 +593,6 @@
 |  cmp CARG2, RB
 |  strdlo CARG34, [CARG2], #8
 |  blo <3
-|// So does a variadic slot the results did not reach.
-|  cmp CARG2, BASE
-|  bhs >4
-|  frame_tag CARG1, [BASE, #-8]
-|  str CARG1, [BASE, #-4]
-|4:
 |  ldr CARG2, [sp]
 |  mov CARG3, KBASE
 |  b ->ret_enter
@@ -671,9 +647,7 @@
 |  mov RC, KBASE
 |  mov KBASE, CARG3
 |  b ->ret_copy
-|8:  // The CALL discards: a plain function in the real slot.
-|  frame_tag CARG1, [RC]
-|  str CARG1, [RC, #4]
+|8:  // The CALL discards.
 |  mov CARG2, RC
 |  mov RB, #0
 |  mov INS, #0

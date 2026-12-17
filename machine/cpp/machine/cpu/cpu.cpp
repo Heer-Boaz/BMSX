@@ -1015,7 +1015,7 @@ void CPU::unwindToBase(u32 base) {
 			const size_t extent = detached && !frameIsConcat(slot) ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
 			thread.bindHandover(static_cast<i32>(survivor.base), extent);
 		}
-		thread.discardFrames(static_cast<u32>(count));
+		thread.discardFrames();
 	}
 	u32 depth = thread.protectedDepth();
 	while (depth > 0 && thread.protectedWord(depth - 1, ProtectedField::Caller) > thread.base()) --depth;

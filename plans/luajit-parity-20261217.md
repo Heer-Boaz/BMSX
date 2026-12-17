@@ -100,7 +100,7 @@ assembly VM stays the executor.
 the dialect has a dynamic global table at all; if not, slot globals are a
 language property and stay.
 
-### 7. Frame-slot retag on return
+### 7. Frame-slot retag on return — done
 
 Check whether anything reads a returned-from frame slot as a value; if not,
 drop the retag.
@@ -115,3 +115,8 @@ drop the retag.
   (`frameIsConcat`), because the extent doubles as NARGS between CALL and FUNCF.
   Ran: `npm test -- lua` (0 fail), CTest x86 80/80, ARM on the Mini: 12 machine contract test
   files and 7 conformance suites, all pass.
+- 2026-12-17: step 7 done. Both compilers treat a CALL as killing A and up, the GC reads a link
+  slot as its function (`stackSlotValue`), nothing else reads a left frame slot. The retag is
+  gone on return (C++/TS `leaveLuaCall`, ARM `BC_RET0`, `->ret_adjust`, `->ret_copy`,
+  `->ret_special`) and on frame discard (`unlinkFrameSlot`, `frame_tag`). Same test set as step 1,
+  all pass.

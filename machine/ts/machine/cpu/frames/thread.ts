@@ -2,7 +2,7 @@ import { valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/
 import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, FRAME_MARK, frameFunctionTag, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
@@ -263,20 +263,6 @@ export class Thread {
 		}
 	}
 
-	/** Clear the link bits of a discarded frame's slots: they become plain closures again. A
-	 * result already placed on one has no link bits. */
-	private unlinkFrameSlot(slot: number): void {
-		const slots = this.stackRegisters, linked = slots.getTag(slot);
-		if (!(linked & FRAME_MARK)) return;
-		slots.setEncoded(slot, frameFunctionTag(slots.getPayload(slot)), slots.getPayload(slot));
-		// A variadic window: the real slot below its arguments as well.
-		const distance = frameVarargDistance(linked);
-		if (distance !== 0) {
-			const real = slots.getTag(slot - distance);
-			if (real & FRAME_MARK) slots.setEncoded(slot - distance, frameFunctionTag(slots.getPayload(slot - distance)), slots.getPayload(slot - distance));
-		}
-	}
-
 	/** The hand-over view (the survivor) becomes the running one, or none when no frame is left. */
 	private retire(): void {
 		// A thread's first frame has no caller to hand over to (CPU.publishCaller), and an unwind
@@ -302,22 +288,14 @@ export class Thread {
 		Thread.releaseFrameView(this.running);
 	}
 
-	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close
-	 * upvalues; RET consumes its results before this. */
+	/** A departed activation leaves nothing to retire. Scope exits close upvalues; RET consumes
+	 * its results before this. */
 	public leaveFrame(): void {
-		this.unlinkFrameSlot(this.running.stackBase - 1);
 		this.retire();
 	}
 
-	/** Discard `count` frames whose results nobody takes (C++ Thread::discardFrames). */
-	public discardFrames(count: number): void {
-		const frame = this.cursor.toRunning(this.address);
-		for (let left = count; left !== 0; --left) {
-			const slot = frame.base - 1;
-			// Follow the link before unlinking erases the caller and vararg distance.
-			if (left > 1) frame.toCaller();
-			this.unlinkFrameSlot(slot);
-		}
+	/** Discard the frames above the hand-over, whose results nobody takes (C++ Thread::discardFrames). */
+	public discardFrames(): void {
 		this.retire();
 	}
 

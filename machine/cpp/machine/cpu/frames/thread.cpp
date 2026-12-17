@@ -163,14 +163,7 @@ void Thread::bindFrameViews() {
 	currentFrame = &m_running;
 }
 
-void Thread::discardFrames(u32 count) {
-	FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address);
-	for (u32 left = count; left != 0u; --left) {
-		const auto slot = static_cast<size_t>(frame.base) - 1u;
-		// Follow the link before unlinking erases the caller and vararg distance.
-		if (left > 1u) frame.toCaller();
-		unlinkFrameSlot(slot);
-	}
+void Thread::discardFrames() {
 	// The survivor was bound as the hand-over (CPU::unwindToBase); none when every frame goes.
 	if (!m_handoverBound) {
 		currentFrame = nullptr;

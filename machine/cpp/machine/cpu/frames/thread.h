@@ -56,10 +56,6 @@ struct Thread {
 		releaseFrameView(m_running);
 	}
 	void leaveFrame() {
-		auto* frame = currentFrame;
-		// The frame slot becomes the plain closure again. A result already
-		// placed on it has no link bits.
-		unlinkFrameSlot(static_cast<size_t>(frame->stackBase()) - 1u);
 		// A thread's first frame has no caller to hand over to (CPU::publishCaller).
 		if (!m_handoverBound) {
 			currentFrame = nullptr;
@@ -76,7 +72,7 @@ struct Thread {
 	// Discard `count` frames whose results nobody takes: their frame slots
 	// become plain closures, and the hand-over view (the survivor, or none
 	// when every frame goes) becomes the running one.
-	void discardFrames(u32 count);
+	void discardFrames();
 	void detachFrameViews();
 	void bindFrameViews();
 	// How many frames the thread has: a walk of the links, for debugger readers and tests.
@@ -156,17 +152,6 @@ private:
 		m_running.registers = m_handover.registers;
 		releaseFrameView(m_handover);
 		m_handoverBound = false;
-	}
-	// Clear the link bits of a discarded frame's slots.
-	void unlinkFrameSlot(size_t slot) {
-		if (const Value linked = stack.get(slot); valueHeader(linked) & FRAME_MARK) {
-			stack.set(slot, frameSlotFunction(linked));
-			// A variadic window: the real slot below its arguments as well.
-			if (const u32 distance = frameVarargDistance(linked)) {
-				const Value real = stack.get(slot - distance);
-				if (valueHeader(real) & FRAME_MARK) stack.set(slot - distance, frameSlotFunction(real));
-			}
-		}
 	}
 	static void releaseFrameView(CallFrame& frame) {
 		frame.registers = {};

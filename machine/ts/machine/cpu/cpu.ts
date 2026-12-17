@@ -875,7 +875,7 @@ export class CPU {
 					? survivor.end - survivor.base : this.functionValueRegisterCapacity(tag, word);
 				thread.bindHandover(survivor.base, extent);
 			}
-			thread.discardFrames(count);
+			thread.discardFrames();
 		}
 		let records = thread.protectedDepth;
 		while (records > 0 && thread.protectedWord(records - 1, ProtectedField.Caller) > thread.base) --records;

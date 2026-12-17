@@ -64,11 +64,6 @@ export function executeCall(cpu: CPU, frame: CallFrame, word: number, argCount: 
 // continues at LFUNC->pc; BC_FUNCF checks maxstack and nils the missing parameters; BC_RET tests
 // the link's type bits, copies the results and takes the caller's base from the CALL word's A.
 // None of them calls the runtime. Return 0 for the general executeCall/executeReturn paths.
-// Differences from LuaJIT:
-//  - a frame slot must not be an open capture (CPU.pushFrame), so the highest open capture is
-//    compared;
-//  - the left frame slot becomes the plain function again: a register holds a value, never
-//    link bits.
 
 // ins_call: link the frame and make the `nargs` arguments the window; the callee's bc[0]
 // completes the entry. Returns LFUNC->pc. A real CALL link is never zero; CALLT inherits its
@@ -101,21 +96,16 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, count: numbe
 	let placed = wanted - 1;
 	// The CALL selects the results. A discard reads no source at all. One fixed result
 	// replaces the link directly.
-	if (wanted === 1) {
-		slots.setEncoded(slot, frameFunctionTag(slots.getPayload(slot)), slots.getPayload(slot));
-	} else if (count === 1 && wanted === 2) {
+	if (count === 1 && wanted === 2) {
 		if (receiver >= frameSize) return 0;
 		slots.copySlotFrom(registers, slot, a);
-	} else {
+	} else if (wanted !== 1) {
 		if (wanted === 0) placed = count;
 		const copied = Math.min(count, placed);
 		if (a + copied > registers.capacity() || receiver + placed > frameSize) return 0;
-		if (placed === 0) slots.setEncoded(slot, frameFunctionTag(slots.getPayload(slot)), slots.getPayload(slot));
-		else registers.copyRangeTo(slots, slot, a, copied, placed - copied);
+		registers.copyRangeTo(slots, slot, a, copied, placed - copied);
 		if (wanted === 0) thread.multres = receiver + placed;
 	}
-	// The variadic link only survives if the results did not reach it.
-	if (distance !== 0 && placed <= distance) registers.setEncoded(-1, frameFunctionTag(registers.getPayload(-1)), registers.getPayload(-1));
 	frame.stackBase = base;
 	registers.rebase(slots, base, frameSize);
 	return resume;
