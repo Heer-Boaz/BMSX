@@ -82,6 +82,8 @@ local kick_pose<const> = function(self,sample)
 	self.graphic=self.base+sample.pose
 	if sample.stride then
 		self.facing=geo.turn_toward(self.facing,self.kick_heading)
+		-- 131CA uses 135C2 even while the kick hides the running pose.
+		self.gait=(self.gait+8)&65535
 		motion.step(self,self.run_dx,self.run_dy)
 	end
 end

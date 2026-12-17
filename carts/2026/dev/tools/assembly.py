@@ -109,6 +109,14 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
+        # 110B8 uses the selected word as its own displacement base.
+        # Entry zero doubles as the BRA.W displacement at 110D0.
+        reserve(0x110d4, 0x110d8, 'offsets')
+        for slot in range(0x110d2, 0x110d8, 2):
+            displacement, = struct.unpack_from('>h', data, slot)
+            transfer(slot, slot+displacement, 'table')
+        # 1110A indexes the seven round skills starting at 11119 + 1.
+        reserve(0x1111a, 0x11122, 'skills')
         # 16FDC indexes the team score modulo three, followed by padding.
         reserve(0x16faa, 0x16fae, 'cues')
         # 17484 and 17C84 supply C7FA with DBRA counters and a negative end word.

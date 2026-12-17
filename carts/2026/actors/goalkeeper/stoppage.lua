@@ -29,7 +29,8 @@ local waiting<const> = function(stance,action,next_stance)
 			end
 			self.movement=stance
 			if self.timelines:advance('pause').playing then return end
-			if rng(match)&3==0 then
+			-- 11384 skips the gesture draw altogether when out of shot.
+			if self.visible and rng(match)&3==0 then
 				if self.seen_kick~=match.ball.kicks then return next_stance end
 				return action
 			end

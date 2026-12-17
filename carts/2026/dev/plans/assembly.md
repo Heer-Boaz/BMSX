@@ -20,10 +20,14 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 35008 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1168 | 83 |
+| Instructies via statische paden | 35207 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1172 | 83 |
 | Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 339 | 38 |
+| Niet ingedeelde intervallen | 336 | 38 |
+
+110B8 gebruikt drie relatieve woorden vanaf 110D2. Het eerste woord is
+tegelijk de verplaatsing van BRA.W op 110D0. Alleen de twee afzonderlijke
+woorden op 110D4 en 110D6 zijn data buiten de instructiestroom.
 
 208CE hervat taak 28 op 206FA + D7.W. De 33 bereikbare faseopdrachten
 leveren ook 210F6 en 211E8 op na de twee verschillende voetstappen.

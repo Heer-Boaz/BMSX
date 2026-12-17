@@ -43,9 +43,12 @@ function goalkeeper_actor:apply_team_skills()
 	local team<const> = match.teams[self.side]
 	local goals<const> = match.score.goals
 	local own<const>,other<const> = goals[self.side],goals[1-self.side]
-	local lead<const> = own-other
-	local reach<const> = math.min(4,math.max(0,(other>>8)-(own>>8)))*16
-		+math.max(0,15-team.catch)+32-match.difficulty
+	local lead<const> = s16(own-other)
+	-- 11760 and 11778 test the sign bit after byte subtraction.
+	local deficit<const> = (((other>>8)-(own>>8)+128)&255)-128
+	local catch_gap<const> = ((15-team.catch+128)&255)-128
+	local reach<const> = math.min(4,math.max(0,deficit))*16
+		+math.max(0,catch_gap)+32-match.difficulty
 	self.arc_x,self.arc_y=0x340+reach*8,0x600+reach*4
 	self.walk=self.opening_walk-math.min(4,math.max(-4,lead))
 	local lag<const> = math.min(8,math.max(0,lead*2))
