@@ -108,6 +108,23 @@ local advance_scroll<const> = function(match)
 	c.pending_x,c.raster_y=match.scroll_x,match.scroll_y
 end
 
+-- 6D78–6E2E: raise and tilt the lens while the round sign enters.
+-- For angles 0..126 the high product at 6DA6 is -78..0, so the high
+-- word after adding 4EB4A0 is always 78. MOVEQ B4 starts at -76.
+local opening<const> = function(match,frame)
+	local lens<const> = match.tracking
+	local angle<const> = frame*2
+	if angle==views.play.angle then
+		lens.angle,lens.height=views.play.angle,views.play.height
+		match.scroll_y=160
+	else
+		lens.angle,lens.height=angle,math.min(2+angle,views.play.height)
+		local offset<const> = words.divs(0xa57e0000,table_base[255-angle])
+		match.scroll_y=160+((65536+offset)*112)//65536
+	end
+	latch(lens)
+end
+
 -- 70F8/7164: a field pan spends at most 15 horizontal units per
 -- turn. Finish that pan, including its vertical step, before retargeting.
 local pan<const> = function(match,c,dx,dy)
@@ -197,4 +214,4 @@ local track_field<const> = function(match)
 	if target or lens.projected_height ~= lens.height then latch(lens) end
 end
 
-return {project=project,project_relative=project_relative,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow}
+return {project=project,project_relative=project_relative,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow,opening=opening}

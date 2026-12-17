@@ -4,6 +4,7 @@ local title<const> = require('game/title')
 local fsm_library<const> = require('cartlib/fsm/library')
 local match<const> = require('game/match')
 local rules<const> = require('rules/tournament')
+local first_round<const> = require('rules/cabinet').first_round
 local selection<const> = require('game/selection')
 
 local cabinet<const> = {}
@@ -70,7 +71,7 @@ function cabinet.register()
 				local season<const>, opponent<const> = selection.draw_field(self)
 				self.selection:dispose()
 				self.selection, self.ports, self.sparks = nil, nil, nil
-				open_field(self, season, opponent, 1, rules.field_level(1,false), 0)
+				open_field(self, season, opponent, first_round, rules.field_level(first_round,false), 0)
 				return '/playing'
 			end,
 		},

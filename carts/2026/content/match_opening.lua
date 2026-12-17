@@ -1,11 +1,13 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local slide<const> = require('content/announcements').slide
+local camera<const> = require('video/camera')
 
 -- 3be6/3c34: tick zero is the first field turn, during the round sign.
 -- Timeline frames start earlier, on admission of the match scene.
 local entry_tick<const> = -69
 local round_sign<const> = 3
+local camera_start<const> = round_sign + 1 -- 6CBC: wait one turn before the tilt
 local kickoff_sign<const> = 118 - entry_tick
 local release_tick<const> = entry_tick + kickoff_sign + 124
 local sign_length<const> = 121
@@ -31,6 +33,9 @@ return {
 			} },
 		},
 		apply = function(match, frame)
+			if frame >= camera_start and frame <= camera_start + 64 then
+				camera.opening(match, frame - camera_start)
+			end
 			local score<const> = match.score
 			if frame >= round_sign and frame < round_sign + sign_length then
 				score.caption, score.slide = 1, slide(frame - round_sign)

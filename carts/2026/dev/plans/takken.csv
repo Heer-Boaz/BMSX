@@ -1133,7 +1133,7 @@ main,003ACA,jsr,004400,bord,F3 opstart,wis paletmarkeringen
 main,003AD8,jsr,001F86,bord,F3 opstart,wis 19F0 bytes vóór betaalde selectie
 main,003B0E,jsr,01B4A2,gekoppeld,game/cabinet.lobby + game/title.paid_intro,betaald voorportaal via selectie en startbord
 main,003B1E,beq,003B26,gekoppeld,game/cabinet.open_field,zonder servicekeuze beginnen op ronde één
-main,003B1E,fallthrough,003B20,ontbreekt,game/cabinet.open_field,neem gekozen ronde uit -AA6 over in -AA4 in plaats van vaste één
+main,003B1E,fallthrough,003B20,gekoppeld,rules/cabinet.first_round + game/cabinet.start_cup,gekozen ronde bepaalt de eerste wedstrijd en het bijbehorende niveau
 main,003B26,jsr,01F868,gekoppeld,game/cup + rules/tournament,loting tegenstander uit regionale landenlijst
 main,003B2C,jsr,02F372,gekoppeld,game/cup + rules/tournament,startniveau vóór toelating van beide ploegen
 main,003B32,jsr,002A7E,bord,F3 opstart,wis PF1 vóór veld
@@ -2268,7 +2268,7 @@ main,006C94,jsr,0009E6,open,,
 main,006C9E,jsr,00094A,open,,
 main,006CA8,jsr,0009E6,open,,
 main,006CB2,jsr,000A56,open,,
-main,006CBC,jsr,0008D8,open,,
+main,006CBC,jsr,0008D8,gekoppeld,content/match_opening + video/camera.opening,één beurt na rondebord tot camerastart
 main,006CC2,jsr,006D1C,open,,
 main,006CCA,bmi,006D1A,open,,
 main,006CCA,fallthrough,006CCC,open,,
@@ -2282,9 +2282,9 @@ main,006CEC,jsr,0009E6,open,,
 main,006CF6,jsr,0009E6,open,,
 main,006D00,jsr,0009E6,open,,
 main,006D0A,jsr,0009E6,open,,
-main,006D14,bne,006D1A,open,,
-main,006D14,fallthrough,006D16,open,,
-main,006D16,jsr,006D78,open,,
+main,006D14,bne,006D1A,open,,28CA bij hervatting zonder nieuwe openingsrit nog te vergelijken
+main,006D14,fallthrough,006D16,gekoppeld,content/match_opening + video/camera.opening,gewone veldstart met openingsrit
+main,006D16,jsr,006D78,gekoppeld,content/match_opening + video/camera.opening,lensbeweging tijdens het rondebord
 main,006D1A,rts,,open,,
 main,006D22,bne,006D42,open,,
 main,006D22,fallthrough,006D24,open,,
@@ -2297,41 +2297,41 @@ main,006D68,jsr,00723A,open,,
 main,006D72,counter expired,006D76,open,,
 main,006D72,dbra,006D5E,open,,
 main,006D76,rts,,open,,
-main,006D82,beq,006D8C,open,,
-main,006D82,fallthrough,006D84,open,,
-main,006D8A,bra,006D92,open,,
-main,006D96,bmi,006E0E,open,,
-main,006D96,fallthrough,006D98,open,,
-main,006DA2,jsr,0079E4,open,,
-main,006DBE,jsr,0079D8,open,,
-main,006DE8,jsr,0008D8,open,,
-main,006DF2,bge,006DF6,open,,
-main,006DF2,fallthrough,006DF4,open,,
-main,006DFA,beq,006E06,open,,
-main,006DFA,fallthrough,006DFC,open,,
-main,006E02,bcs,006D9C,open,,
-main,006E02,fallthrough,006E04,open,,
-main,006E04,bra,006E0E,open,,
-main,006E0C,bcs,006D9C,open,,
-main,006E0C,fallthrough,006E0E,open,,
-main,006E12,beq,006E22,open,,
-main,006E12,fallthrough,006E14,open,,
-main,006E20,rts,,open,,
-main,006E2E,rts,,open,,
+main,006D82,beq,006D8C,gekoppeld,content/match_opening + video/camera.opening,brandpuntsafstand 344 bij betaald spel
+main,006D82,fallthrough,006D84,uitgesteld,,tweede demo gebruikt 576
+main,006D8A,bra,006D92,uitgesteld,,demo naar verkorte camerarit
+main,006D96,bmi,006E0E,open,,rechtstreekse ingang 25DE8 voor aftiteling met veldtype twee nog vergelijken
+main,006D96,fallthrough,006D98,gekoppeld,content/match_opening + video/camera.opening,gewone openingshoek nul en beginhoogte twee
+main,006DA2,jsr,0079E4,geen_effect,,79E4 levert op hoek 0..126 een hoog product tussen -78 en nul; hoog woord na optellen blijft 78
+main,006DBE,jsr,0079D8,gekoppeld,content/match_opening + video/camera.opening,cosinus uit ic_lens voor verticale scroll
+main,006DE8,jsr,0008D8,gekoppeld,content/match_opening + video/camera.opening,één tijdlijnframe per hoekstap
+main,006DF2,bge,006DF6,gekoppeld,content/match_opening + video/camera.opening,hoogte 120 behouden vanaf stap 59
+main,006DF2,fallthrough,006DF4,gekoppeld,content/match_opening + video/camera.opening,volgende stap twee hoger
+main,006DFA,beq,006E06,gekoppeld,content/match_opening + video/camera.opening,normaal twee hoekeenheden tot 128
+main,006DFA,fallthrough,006DFC,uitgesteld,,tweede demonstratie tot 32
+main,006E02,bcs,006D9C,uitgesteld,,volgende stap tweede demonstratie
+main,006E02,fallthrough,006E04,uitgesteld,,einde na zestien stappen
+main,006E04,bra,006E0E,uitgesteld,,verkorte openingsrit afronden
+main,006E0C,bcs,006D9C,gekoppeld,content/match_opening + video/camera.opening,volgende hoek binnen 64 stappen
+main,006E0C,fallthrough,006E0E,gekoppeld,content/match_opening + video/camera.opening,over naar gewone veldlens
+main,006E12,beq,006E22,gekoppeld,content/match_opening + video/camera.opening,betaald spel kiest vaste eindlens
+main,006E12,fallthrough,006E14,uitgesteld,,tweede demo kiest lagere camera
+main,006E20,rts,,uitgesteld,,tweede demonstratie hoek 192 hoogte 96
+main,006E2E,rts,,gekoppeld,content/match_opening + video/camera.opening,veldhoek 128 hoogte 120
 main,006E34,bne,006EA0,open,,
 main,006E34,fallthrough,006E36,open,,
-main,006E3C,beq,006E58,open,,
-main,006E3C,fallthrough,006E3E,open,,
-main,006E3E,jsr,001FBC,open,,
-main,006E4C,bne,006E58,open,,
-main,006E4C,fallthrough,006E4E,open,,
-main,006E54,ble,006E58,open,,
-main,006E54,fallthrough,006E56,open,,
-main,006E72,jsr,00331E,open,,
-main,006E82,jsr,00331E,open,,
-main,006E8E,jsr,0044A4,open,,
-main,006E98,jsr,004574,open,,
-main,006EA0,rts,,open,,
+main,006E3C,beq,006E58,onbereikbaar,,enige aanroep 3DE6 volgt op ophogen van ronde minimaal één bij 3DD4
+main,006E3C,fallthrough,006E3E,gekoppeld,rules/tournament.advance,vanaf tweede ronde andere grasmat
+main,006E3E,jsr,001FBC,gekoppeld,rules/tournament.advance,game/random.advance levert het woord voor drie varianten
+main,006E4C,bne,006E58,gekoppeld,rules/tournament.advance,andere tint behouden
+main,006E4C,fallthrough,006E4E,gekoppeld,rules/tournament.advance,zelfde tint één opschuiven
+main,006E54,ble,006E58,gekoppeld,rules/tournament.advance,tint een of twee behouden
+main,006E54,fallthrough,006E56,gekoppeld,rules/tournament.advance,na twee terug naar nul
+main,006E72,jsr,00331E,gekoppeld,dev/tools/pitch_art.py + video/field.select_pitch,eerste 32 paletwoorden vanaf 6EA2 plus 128 per tint
+main,006E82,jsr,00331E,gekoppeld,dev/tools/pitch_art.py + video/field.select_pitch,volgende 32 paletwoorden vanaf 6EE2 plus 128 per tint
+main,006E8E,jsr,0044A4,bord,,F3 overdracht naar paletbank 11C
+main,006E98,jsr,004574,bord,,F3 markering van twee paletblokken vanaf 11C
+main,006EA0,rts,,gekoppeld,dev/tools/pitch_art.py + video/field.select_pitch,geselecteerde grasmat beschikbaar
 main,007026,bne,00707E,open,,
 main,007026,fallthrough,007028,open,,
 main,00702C,bpl,007030,open,,
@@ -2572,10 +2572,10 @@ main,0077C4,table,010DD8,gekoppeld,field_effects.reserve,content.floating
 main,0077C8,table,018248,gekoppeld,field_effects.reserve,content.boot
 main,0079D6,rts,,gekoppeld,video/camera.latch + advance_scroll,sinus uit oplopende kwartgolftabel
 main,0079E2,rts,,gekoppeld,video/camera.latch + advance_scroll,cosinus via 255 min hoek
-main,0079F8,beq,007A00,open,,
-main,0079F8,fallthrough,0079FA,open,,
-main,0079FE,rts,,open,,
-main,007A06,rts,,open,,
+main,0079F8,beq,007A00,onbereikbaar,,enige aanroep 6DA2 gebruikt even hoeken 0..126 met positieve cosinus
+main,0079F8,fallthrough,0079FA,geen_effect,,tangens verandert hoog woord van hoogte niet op 6DB4
+main,0079FE,rts,,geen_effect,,6DA6 en 6DAE laten het gehele deel van de basis op 78
+main,007A06,rts,,onbereikbaar,,79F8 kan met de hoeken van 6DA2 geen nulcosinus krijgen
 main,007A18,counter expired,007A1C,open,,
 main,007A18,dbra,007A16,open,,
 main,007A68,counter expired,007A6C,gekoppeld,fixture.onspawn,eerste vier spelers ploeg 0 klaar
@@ -13042,22 +13042,22 @@ main,02F322,bra,02F32C,open,,
 main,02F332,beq,02F336,open,,
 main,02F332,fallthrough,02F334,open,,
 main,02F340,rts,,open,,
-main,02F376,beq,02F386,open,,
-main,02F376,fallthrough,02F378,open,,
-main,02F37C,beq,02F386,open,,
-main,02F37C,fallthrough,02F37E,open,,
-main,02F384,rts,,open,,
-main,02F3A2,rts,,open,,
-main,02F3B2,bpl,02F3B6,open,,
-main,02F3B2,fallthrough,02F3B4,open,,
-main,02F3BA,bls,02F3BE,open,,
-main,02F3BA,fallthrough,02F3BC,open,,
-main,02F3C4,bls,02F3C8,open,,
-main,02F3C4,fallthrough,02F3C6,open,,
-main,02F3CC,rts,,open,,
-main,02F3EA,ble,02F3F0,open,,
-main,02F3EA,fallthrough,02F3EC,open,,
-main,02F3F0,rts,,open,,
+main,02F376,beq,02F386,gekoppeld,rules/tournament.field_level + game/continue_offer,zonder deelnemers links niveau uit ronde
+main,02F376,fallthrough,02F378,gekoppeld,rules/tournament.field_level + game/continue_offer,links bezet dus test rechts
+main,02F37C,beq,02F386,gekoppeld,rules/tournament.field_level + game/continue_offer,geen deelnemers rechts niveau uit ronde
+main,02F37C,fallthrough,02F37E,gekoppeld,rules/tournament.field_level + game/continue_offer,twee betaalde zijden na verlenging
+main,02F384,rts,,gekoppeld,rules/tournament.field_level + game/continue_offer,beide zijden niveau acht
+main,02F3A2,rts,,gekoppeld,rules/tournament.field_level + game/continue_offer,driemaal kastniveau plus drie per voorgaande ronde
+main,02F3B2,bpl,02F3B6,gekoppeld,rules/tournament.advance,niet-negatief doelsaldo behouden
+main,02F3B2,fallthrough,02F3B4,gekoppeld,rules/tournament.advance,negatief doelsaldo omkeren
+main,02F3BA,bls,02F3BE,gekoppeld,rules/tournament.advance,verschil hoogstens acht
+main,02F3BA,fallthrough,02F3BC,gekoppeld,rules/tournament.advance,doelsaldo begrenzen tot acht
+main,02F3C4,bls,02F3C8,gekoppeld,rules/tournament.advance,niveau hoogstens 32
+main,02F3C4,fallthrough,02F3C6,gekoppeld,rules/tournament.advance,afkappen op 32
+main,02F3CC,rts,,gekoppeld,rules/tournament.advance,nieuw niveau na winst
+main,02F3EA,ble,02F3F0,gekoppeld,rules/tournament.retry,vier niveaus lager blijft boven of op ondergrens
+main,02F3EA,fallthrough,02F3EC,gekoppeld,rules/tournament.retry,herstel minimum van kastniveau plus twee per voorgaande ronde
+main,02F3F0,rts,,gekoppeld,rules/tournament.retry,niveau voor betaalde herkansing
 main,02F7B2,jsr,02E7D2,open,,
 main,02F7B6,jsr,02F07E,open,,
 main,02F7BA,jsr,02E672,open,,
