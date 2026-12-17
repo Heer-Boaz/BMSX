@@ -73,8 +73,9 @@ def analyze(data, base, mode, vectors, tables, out):
         # 12BB0 / 12BBA: stretch poses and DBRA counters; 12C04: folded arms.
         reserve(0x12bde, 0x12bf2, 'poses')
         reserve(0x12c2e, 0x12c34, 'poses')
-        # Ceremony dispatchers branch past the two spare task exits.
-        pending.extend((0x26730, 0x26c74))
+        # The shirt clock loops past a spare sleep; the ceremony
+        # dispatchers branch past two spare task exits.
+        pending.extend((0x26016, 0x26730, 0x26c74))
         # Five-word lens keys: victory lap, medal ceremony and shirt exchange.
         reserve(0x2618e, 0x261c0, 'lens')
         reserve(0x26294, 0x262d0, 'lens')

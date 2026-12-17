@@ -12407,133 +12407,134 @@ main,025C74,fallthrough,025C76,gekoppeld,game/field_flags.project,nabije Y binne
 main,025C7A,jsr,0068CA,gekoppeld,game/field_flags.flight,video/pitch_sprites schaalt doek
 main,025C86,jmp,002F7A,gekoppeld,game/field_flags.flight,plaats doek op dezelfde diepte als schaduw
 main,025C8A,rts,,gekoppeld,game/field_flags.flight,geen doek buiten zichtvenster
-main,025C92,jsr,001FBC,open,,
-main,025CA6,task vector,025DA0,open,,
-main,025CAC,jsr,000AE8,open,,
-main,025CDA,jsr,000A56,open,,
-main,025CE6,jsr,0008D8,open,,
-main,025CF2,jsr,000908,open,,
-main,025CFA,jsr,004414,open,,
-main,025CFE,jsr,000442,open,,
-main,025D02,jsr,002A7E,open,,
-main,025D06,jsr,002BEE,open,,
-main,025D0A,jsr,002C22,open,,
-main,025D12,jsr,01D35A,open,,
-main,025D1C,jsr,00443C,open,,
-main,025D2E,jsr,027F54,open,,
-main,025D40,jsr,027F54,open,,
-main,025D50,jsr,027F2A,open,,
-main,025D5E,jsr,000A56,open,,
-main,025D66,task 7,02617C,open,,
-main,025D70,jsr,0009F0,open,,
-main,025D78,task 7,0273A6,open,,
-main,025D82,jsr,000A60,open,,
-main,025D8A,jsr,0260B8,open,,
-main,025D94,beq,025DC4,open,,
-main,025D94,fallthrough,025D96,open,,
-main,025D98,beq,025E8E,open,,
-main,025D98,fallthrough,025D9C,open,,
-main,025D9C,bra,025F74,open,,
-main,025DA0,jsr,000A90,open,,
-main,025DAA,jsr,001A58,open,,
-main,025DB6,jsr,001A58,open,,
-main,025DC2,rts,,open,,
-main,025DC8,jsr,00099C,open,,
-main,025DD6,jsr,006C12,open,,
-main,025DE0,jsr,0009E6,open,,
-main,025DE8,jsr,006D78,open,,
-main,025DF2,jsr,00099C,open,,
-main,025DFE,jsr,0008D8,open,,
-main,025E06,task 8,027220,open,,
-main,025E10,jsr,0009E6,open,,
-main,025E18,task 4E,027494,open,,
-main,025E22,jsr,000A60,open,,
-main,025E2A,task 4E,027C46,open,,
-main,025E34,jsr,000A60,open,,
-main,025E40,jsr,0008D8,open,,
-main,025E56,jsr,0008D8,open,,
-main,025E62,bne,025E52,open,,
-main,025E62,fallthrough,025E64,open,,
-main,025E74,jsr,0008D8,open,,
-main,025E80,bne,025E70,open,,
-main,025E80,fallthrough,025E82,open,,
-main,025E86,jsr,00094A,open,,
-main,025E92,bcc,025E96,open,,
-main,025E92,fallthrough,025E94,open,,
-main,025E9A,jsr,006C12,open,,
-main,025EAA,jsr,00099C,open,,
-main,025EB6,jsr,00099C,open,,
-main,025EC2,jsr,0009E6,open,,
-main,025ECE,jsr,0008D8,open,,
-main,025ED6,task 8,027220,open,,
-main,025EE0,jsr,0009E6,open,,
-main,025EE8,task 4E,027494,open,,
-main,025EF2,jsr,000A60,open,,
-main,025EFA,task 4E,027C46,open,,
-main,025F04,jsr,000A60,open,,
-main,025F1A,jsr,0008D8,open,,
-main,025F26,bne,025F16,open,,
-main,025F26,fallthrough,025F28,open,,
-main,025F2C,jsr,000A56,open,,
-main,025F34,task 7,0270A8,open,,
-main,025F3E,jsr,0009F0,open,,
-main,025F4A,jsr,0008D8,open,,
-main,025F56,beq,025F46,open,,
-main,025F56,fallthrough,025F58,open,,
-main,025F5C,jsr,0008D8,open,,
-main,025F6C,jsr,00094A,open,,
-main,025F78,jsr,00099C,open,,
-main,025F86,jsr,006C12,open,,
-main,025F90,jsr,0009E6,open,,
-main,025F9C,jsr,00099C,open,,
-main,025FAC,jsr,026022,open,,
-main,025FB4,jsr,026022,open,,
-main,025FBC,jsr,0008D8,open,,
-main,025FC4,task 8,027220,open,,
-main,025FCE,jsr,0009E6,open,,
-main,025FD6,task 4E,027494,open,,
-main,025FE0,jsr,000A60,open,,
-main,025FE8,task 4E,027C46,open,,
-main,025FF2,jsr,000A60,open,,
-main,026008,jsr,0008D8,open,,
-main,026014,bra,026004,open,,
-main,02603C,beq,026040,open,,
-main,02603C,fallthrough,02603E,open,,
-main,02605C,bra,02606A,open,,
-main,026062,jsr,0008D8,open,,
-main,02606A,jsr,003436,open,,
-main,02606E,bne,02605E,open,,
-main,02606E,fallthrough,026070,open,,
-main,02607A,bra,026088,open,,
-main,026080,jsr,0008D8,open,,
-main,026088,jsr,003436,open,,
-main,02608C,bne,02607C,open,,
-main,02608C,fallthrough,02608E,open,,
-main,026096,beq,02609A,open,,
-main,026096,fallthrough,026098,open,,
-main,0260A8,counter expired,0260AC,open,,
-main,0260A8,dbra,026024,open,,
-main,0260B4,jmp,004566,open,,
-main,0260B8,task 8,02617A,open,,
-main,0260C2,jsr,0009F0,open,,
-main,0260CA,task 8,02617A,open,,
-main,0260D4,jsr,0009F0,open,,
-main,0260DC,task 8,02617A,open,,
-main,0260E6,jsr,0009F0,open,,
-main,0260EE,task 8,02617A,open,,
-main,0260F8,jsr,0009F0,open,,
-main,026110,beq,026114,open,,
-main,026110,fallthrough,026112,open,,
-main,02611C,jsr,026136,open,,
-main,026124,jsr,026136,open,,
-main,02612C,jsr,000908,open,,
-main,026134,rts,,open,,
-main,02613E,bcs,026144,open,,
-main,02613E,fallthrough,026140,open,,
-main,026152,jsr,0009F0,open,,
-main,02616E,counter expired,026172,open,,
-main,02616E,dbra,026148,open,,
-main,02617A,rts,,open,,
+main,025C92,jsr,001FBC,gekoppeld,game/staff_roll.entering_state,random.advance modulo drie plus één
+main,025CA6,task vector,025DA0,gekoppeld,game/staff_roll.entering_state,exiting_state beëindigt beide muziekroutes
+main,025CAC,jsr,000AE8,gekoppeld,game/staff_roll.entering_state,beëindiging gekoppeld aan verlaten credits_roll
+main,025CDA,jsr,000A56,gekoppeld,game/staff_roll.entering_state,openingsflits naar wit
+main,025CE6,jsr,0008D8,gekoppeld,game/staff_roll.entering_state,eerste twee witte beelden via video/pitch
+main,025CF2,jsr,000908,bord,,F3 taak 34 verwijderen na openingsflits
+main,025CFA,jsr,004414,bord,,palettaken van de kast stoppen
+main,025CFE,jsr,000442,bord,,F3 lijnregisters wissen
+main,025D02,jsr,002A7E,bord,,PF1 wissen
+main,025D06,jsr,002BEE,bord,,scrollregisters terugzetten
+main,025D0A,jsr,002C22,bord,,F3 spritelijst leegmaken
+main,025D12,jsr,01D35A,bord,,lijnmodus 4444
+main,025D1C,jsr,00443C,bord,,paletgroep zes activeren
+main,025D2E,jsr,027F54,gekoppeld,dev/tools/staff_roll,staff_blue en zes glansniveaus vanaf 33996
+main,025D40,jsr,027F54,ontbreekt,,34056 alleen als basiskleur gepakt; geen zes afgeleide banken
+main,025D50,jsr,027F2A,gekoppeld,dev/tools/staff_roll,ink E0 vanaf 34096
+main,025D5E,jsr,000A56,gekoppeld,game/ending_film.begin,content/credits.opening laat wit in stappen van twintig beurten verdwijnen
+main,025D66,task 7,02617C,gekoppeld,game/ending_film.begin,ending_camera voor de gekozen film
+main,025D70,jsr,0009F0,gekoppeld,game/ending_film.begin,camera voor de spelers laten draaien
+main,025D78,task 7,0273A6,gekoppeld,game/ending_film.begin,video/ending_film.draw confetti
+main,025D82,jsr,000A60,gekoppeld,game/ending_film.begin,confetti zichtbaar vanaf eerste veldbeeld
+main,025D8A,jsr,0260B8,gekoppeld,game/ending_film.begin,beide elftallen opstellen
+main,025D94,beq,025DC4,gekoppeld,game/ending_film.begin,ereronde
+main,025D94,fallthrough,025D96,gekoppeld,game/ending_film.begin,geen ereronde
+main,025D98,beq,025E8E,gekoppeld,game/ending_film.begin,medailles
+main,025D98,fallthrough,025D9C,gekoppeld,game/ending_film.begin,geen medailles
+main,025D9C,bra,025F74,gekoppeld,game/ending_film.begin,shirtwissel
+main,025DA0,jsr,000A90,bord,,taakcontext opruimen
+main,025DAA,jsr,001A58,gekoppeld,game/staff_roll.exiting_state,credits_finished stopt muziek op gedeeld kanaal inclusief 53
+main,025DB6,jsr,001A58,gekoppeld,game/staff_roll.exiting_state,credits_finished stopt eindmuziek 7B
+main,025DC2,rts,,gekoppeld,game/staff_roll.exiting_state,terug naar game_over
+main,025DC8,jsr,00099C,gekoppeld,game/ending_film.begin,content/credits.opening witte laag ereronde
+main,025DD6,jsr,006C12,gekoppeld,game/ending_film.begin,camera.cut centraal
+main,025DE0,jsr,0009E6,gekoppeld,game/ending_film.begin,video/ending_film.draw borden en doelen met gewone tribune
+main,025DE8,jsr,006D78,gekoppeld,game/ending_film.begin,ererondelens via ending_camera.lap
+main,025DF2,jsr,00099C,gekoppeld,game/ending_film.begin,game/ending_film.step start camera.follow
+main,025DFE,jsr,0008D8,gekoppeld,game/ending_film.begin,200 veldbeurten in lead_in 218
+main,025E06,task 8,027220,gekoppeld,game/staff_roll.rolling,skip en veldverduistering ereronde
+main,025E10,jsr,0009E6,gekoppeld,game/staff_roll.rolling,watching accepteert actieknoppen
+main,025E18,task 4E,027494,gekoppeld,game/staff_roll.rolling,content/credits.roll muziektijdlijn
+main,025E22,jsr,000A60,gekoppeld,game/staff_roll.rolling,credits_roll muziek starten
+main,025E2A,task 4E,027C46,gekoppeld,game/staff_roll.rolling,content/credits.roll tekstsporen
+main,025E34,jsr,000A60,gekoppeld,game/staff_roll.rolling,namen en koppen op dezelfde klok
+main,025E40,jsr,0008D8,gekoppeld,game/staff_roll.rolling,cast_turn dertig beurten na begin aftiteling
+main,025E56,jsr,0008D8,gekoppeld,game/staff_roll.rolling,volgende beurt bij verzamelen
+main,025E62,bne,025E52,gekoppeld,game/staff_roll.rolling,waiting niet nul
+main,025E62,fallthrough,025E64,gekoppeld,game/staff_roll.rolling,elf spelers bijeen
+main,025E74,jsr,0008D8,gekoppeld,game/staff_roll.rolling,wacht op groet
+main,025E80,bne,025E70,gekoppeld,game/staff_roll.rolling,posing niet nul
+main,025E80,fallthrough,025E82,gekoppeld,game/staff_roll.rolling,laatste speler poseert
+main,025E86,jsr,00094A,gekoppeld,game/staff_roll.rolling,wacht op einde via camera en aftiteling
+main,025E92,bcc,025E96,gekoppeld,game/ending_film.begin,eerste ploeg camera X 416
+main,025E92,fallthrough,025E94,gekoppeld,game/ending_film.begin,tweede ploeg X −416
+main,025E9A,jsr,006C12,gekoppeld,game/ending_film.begin,camera.cut met Y 110h
+main,025EAA,jsr,00099C,gekoppeld,game/ending_film.begin,camera.follow volgt zesde winnaar
+main,025EB6,jsr,00099C,gekoppeld,game/ending_film.begin,content/credits.opening witte laag medailles
+main,025EC2,jsr,0009E6,gekoppeld,game/ending_film.begin,video/ending_film.draw borden en doelen met gewone tribune
+main,025ECE,jsr,0008D8,gekoppeld,game/ending_film.begin,200 veldbeurten in lead_in 218
+main,025ED6,task 8,027220,gekoppeld,game/staff_roll.rolling,skip en veldverduistering medailles
+main,025EE0,jsr,0009E6,gekoppeld,game/staff_roll.rolling,watching accepteert actieknoppen
+main,025EE8,task 4E,027494,gekoppeld,game/staff_roll.rolling,content/credits.roll muziektijdlijn
+main,025EF2,jsr,000A60,gekoppeld,game/staff_roll.rolling,credits_roll muziek starten
+main,025EFA,task 4E,027C46,gekoppeld,game/staff_roll.rolling,content/credits.roll tekstsporen
+main,025F04,jsr,000A60,gekoppeld,game/staff_roll.rolling,namen en koppen op dezelfde klok
+main,025F1A,jsr,0008D8,gekoppeld,game/staff_roll.rolling,wachten op opstelling
+main,025F26,bne,025F16,gekoppeld,game/staff_roll.rolling,waiting niet nul
+main,025F26,fallthrough,025F28,gekoppeld,game/staff_roll.rolling,laatste speler activeert present_medals
+main,025F2C,jsr,000A56,gekoppeld,game/medal_presenter.ready,crowd:set_celebrating start juichende tribune bij opstelling
+main,025F34,task 7,0270A8,gekoppeld,game/medal_presenter.ready,present_medals activeert uitreiker
+main,025F3E,jsr,0009F0,gekoppeld,game/medal_presenter.ready,uitreiker loopt voor de spelersbeurt
+main,025F4A,jsr,0008D8,gekoppeld,game/staff_roll.rolling,wachten op medals_presented
+main,025F56,beq,025F46,gekoppeld,game/staff_roll.rolling,uitreiking bezig
+main,025F56,fallthrough,025F58,gekoppeld,game/staff_roll.rolling,medal_hold
+main,025F5C,jsr,0008D8,gekoppeld,game/staff_roll.rolling,vijftig beurten voor veldverduistering
+main,025F6C,jsr,00094A,gekoppeld,game/staff_roll.rolling,wacht op einde via aftiteling
+main,025F78,jsr,00099C,gekoppeld,game/ending_film.begin,content/credits.opening witte laag shirtwissel
+main,025F86,jsr,006C12,gekoppeld,game/ending_film.begin,camera.cut midden op X
+main,025F90,jsr,0009E6,gekoppeld,game/ending_film.begin,video/ending_film.draw borden en doelen met gewone tribune
+main,025F9C,jsr,00099C,gekoppeld,game/ending_film.begin,camera.follow volgt balpositie
+main,025FAC,jsr,026022,gekoppeld,game/ending_film.begin,video/ending_film.bind shirtpaletten eerste ploeg
+main,025FB4,jsr,026022,gekoppeld,game/ending_film.begin,video/ending_film.bind shirtpaletten tweede ploeg
+main,025FBC,jsr,0008D8,gekoppeld,game/ending_film.begin,200 veldbeurten in lead_in 222
+main,025FC4,task 8,027220,gekoppeld,game/staff_roll.rolling,skip en veldverduistering shirtwissel
+main,025FCE,jsr,0009E6,gekoppeld,game/staff_roll.rolling,watching accepteert actieknoppen
+main,025FD6,task 4E,027494,gekoppeld,game/staff_roll.rolling,content/credits.roll muziektijdlijn
+main,025FE0,jsr,000A60,gekoppeld,game/staff_roll.rolling,credits_roll muziek starten
+main,025FE8,task 4E,027C46,gekoppeld,game/staff_roll.rolling,content/credits.roll tekstsporen
+main,025FF2,jsr,000A60,gekoppeld,game/staff_roll.rolling,namen en koppen op dezelfde klok
+main,026008,jsr,0008D8,gekoppeld,game/staff_roll.rolling,volgende shirtbeurt
+main,026014,bra,026004,gekoppeld,game/staff_roll.rolling,actors/celebration/finale vergelijkt age met cast_turn plus spelervertraging
+main,02601A,jsr,00094A,onbereikbaar,,26014 springt altijd naar 26004 en geen bekende ingang op 26016
+main,02603C,beq,026040,gekoppeld,video/ending_film.bind,veldspeler basis 8
+main,02603C,fallthrough,02603E,gekoppeld,video/ending_film.bind,keeper basis 14
+main,02605C,bra,02606A,bord,,eerste overdracht zonder wachttijd proberen
+main,026062,jsr,0008D8,bord,,wacht op ruimte voor eerste kopie
+main,02606A,jsr,003436,bord,,F3 paletkopie 32 pennen
+main,02606E,bne,02605E,bord,,opnieuw aanbieden
+main,02606E,fallthrough,026070,bord,,eerste kopie gereed
+main,02607A,bra,026088,bord,,tweede kopie zonder wachttijd proberen
+main,026080,jsr,0008D8,bord,,wacht op ruimte voor tweede kopie
+main,026088,jsr,003436,bord,,F3 paletkopie met afstand 1000h
+main,02608C,bne,02607C,bord,,opnieuw aanbieden
+main,02608C,fallthrough,02608E,bord,,tweede kopie gereed
+main,026096,beq,02609A,gekoppeld,video/ending_film.bind,veldspeler eigen palet
+main,026096,fallthrough,026098,gekoppeld,video/ending_film.bind,keeper eigen palet
+main,0260A8,counter expired,0260AC,gekoppeld,video/ending_film.bind,elf paletten gereed
+main,0260A8,dbra,026024,gekoppeld,video/ending_film.bind,volgende speler binnen ploeg
+main,0260B4,jmp,004566,gekoppeld,video/ending_film.bind,traded_kits per speler beschikbaar
+main,0260B8,task 8,02617A,bord,,eerste lege taak wijst naar RTS
+main,0260C2,jsr,0009F0,bord,,eerste tijdelijke taak 8
+main,0260CA,task 8,02617A,bord,,tweede lege taak wijst naar RTS
+main,0260D4,jsr,0009F0,bord,,tweede tijdelijke taak 8
+main,0260DC,task 8,02617A,bord,,derde lege taak wijst naar RTS
+main,0260E6,jsr,0009F0,bord,,derde tijdelijke taak 8
+main,0260EE,task 8,02617A,bord,,vierde lege taak wijst naar RTS
+main,0260F8,jsr,0009F0,bord,,vierde tijdelijke taak 8
+main,026110,beq,026114,gekoppeld,game/ending_film.step,eerste ploeg wint
+main,026110,fallthrough,026112,gekoppeld,game/ending_film.step,ploegen omwisselen
+main,02611C,jsr,026136,gekoppeld,game/ending_film.step,winnaars eerst
+main,026124,jsr,026136,gekoppeld,game/ending_film.step,verliezers daarna
+main,02612C,jsr,000908,bord,,tijdelijke taken 8 opruimen
+main,026134,rts,,gekoppeld,game/ending_film.step,beide ploegen opgesteld
+main,02613E,bcs,026144,gekoppeld,game/ending_film.step,speler eerste ploeg
+main,02613E,fallthrough,026140,gekoppeld,game/ending_film.step,speler tweede ploeg
+main,026152,jsr,0009F0,gekoppeld,game/ending_film.step,take_places naar celebration per speler
+main,02616E,counter expired,026172,gekoppeld,game/ending_film.step,elfde is keeper
+main,02616E,dbra,026148,gekoppeld,game/ending_film.step,volgende speler
+main,02617A,rts,,gekoppeld,game/ending_film.step,einde opstelling per ploeg
 main,026182,beq,0261C0,gekoppeld,game/ending_camera.register,film_lap
 main,026182,fallthrough,026184,gekoppeld,game/ending_camera.register,geen ereronde
 main,026186,beq,0262D0,gekoppeld,game/ending_camera.register,film_medals
@@ -12892,46 +12893,46 @@ main,02714C,jsr,0008D8,gekoppeld,game/medal_presenter.walk,volgende beurt vóór
 main,027158,bgt,027142,gekoppeld,game/medal_presenter.walk,nog onderweg
 main,027158,fallthrough,02715A,gekoppeld,game/medal_presenter.walk,medals_presented
 main,02715E,jsr,000A82,gekoppeld,game/medal_presenter.walk,uitreiker verbergen en idle
-main,02722A,jsr,0008D8,open,,
-main,02723E,bmi,027252,open,,
-main,02723E,fallthrough,027240,open,,
-main,02724E,bne,02730A,open,,
-main,02724E,fallthrough,027252,open,,
-main,027256,counter expired,02725A,open,,
-main,027256,dbra,02723A,open,,
-main,02725E,beq,027226,open,,
-main,02725E,fallthrough,027260,open,,
-main,027262,bne,027226,open,,
-main,027262,fallthrough,027264,open,,
-main,027270,bne,0272EC,open,,
-main,027270,fallthrough,027272,open,,
-main,02727E,jsr,000908,open,,
-main,02728A,jsr,000908,open,,
-main,027296,jsr,000908,open,,
-main,0272A2,jsr,000908,open,,
-main,0272AE,jsr,000908,open,,
-main,0272BA,jsr,000908,open,,
-main,0272C6,jsr,000908,open,,
-main,0272E4,counter expired,0272E8,open,,
-main,0272E4,dbra,0272E2,open,,
-main,0272E8,bra,027226,open,,
-main,0272F0,jsr,0049D2,open,,
-main,0272F4,bra,027226,open,,
-main,027302,jsr,0008D8,open,,
-main,02730C,bne,0272FE,open,,
-main,02730C,fallthrough,02730E,open,,
-main,02731A,bne,02731E,open,,
-main,02731A,fallthrough,02731C,open,,
-main,027324,bne,02732A,open,,
-main,027324,fallthrough,027326,open,,
-main,027330,bne,02735E,open,,
-main,027330,fallthrough,027332,open,,
-main,027348,counter expired,02734C,open,,
-main,027348,dbra,027346,open,,
-main,027350,jsr,000AF4,open,,
-main,027358,jsr,000A82,open,,
-main,027362,jsr,0049D2,open,,
-main,027366,bra,0272FE,open,,
+main,02722A,jsr,0008D8,gekoppeld,game/staff_roll.skip,eenmaal per beurt toetsen
+main,02723E,bmi,027252,gekoppeld,game/staff_roll.skip,niet deelnemende poort overslaan
+main,02723E,fallthrough,027240,gekoppeld,game/staff_roll.skip,actieve speler
+main,02724E,bne,02730A,gekoppeld,game/staff_roll.skip,actieflank begint afbreken
+main,02724E,fallthrough,027252,gekoppeld,game/staff_roll.skip,geen actieflank
+main,027256,counter expired,02725A,gekoppeld,game/staff_roll.skip,beide poorten getoetst
+main,027256,dbra,02723A,gekoppeld,game/staff_roll.skip,volgende poort
+main,02725E,beq,027226,gekoppeld,game/staff_roll.skip,wacht op leave_field of medal_hold
+main,02725E,fallthrough,027260,gekoppeld,game/staff_roll.skip,veld uitfaden
+main,027262,bne,027226,gekoppeld,game/staff_roll.skip,lichtniveau vasthouden
+main,027262,fallthrough,027264,gekoppeld,game/staff_roll.skip,volgende stap
+main,027270,bne,0272EC,gekoppeld,game/staff_roll.skip,veld nog zichtbaar
+main,027270,fallthrough,027272,gekoppeld,game/staff_roll.skip,verduistering voltooid
+main,02727E,jsr,000908,bord,,taakgroep 6 beëindigen
+main,02728A,jsr,000908,gekoppeld,game/ending_film.stop,end_film stopt cameraregie en uitreiker
+main,027296,jsr,000908,gekoppeld,game/ending_film.stop,geen camera.follow meer
+main,0272A2,jsr,000908,gekoppeld,game/ending_film.stop,juichen tribune stoppen
+main,0272AE,jsr,000908,gekoppeld,game/ending_film.stop,geen borden en doelen meer in beeld
+main,0272BA,jsr,000908,gekoppeld,game/ending_film.stop,end_film naar winnaars
+main,0272C6,jsr,000908,gekoppeld,game/ending_film.stop,end_film naar verliezers
+main,0272E4,counter expired,0272E8,bord,,224 lijnen gewist
+main,0272E4,dbra,0272E2,bord,,volgende F3 lijn
+main,0272E8,bra,027226,gekoppeld,game/ending_film.stop,credits_only blijft bediening lezen
+main,0272F0,jsr,0049D2,gekoppeld,content/credits.dim_field,field_light één niveau lager
+main,0272F4,bra,027226,gekoppeld,content/credits.dim_field,invoer ook tijdens dimmen
+main,027302,jsr,0008D8,gekoppeld,content/credits.dim_both,houd huidig niveau vast
+main,02730C,bne,0272FE,gekoppeld,content/credits.dim_both,nog geen lichtstap
+main,02730C,fallthrough,02730E,gekoppeld,content/credits.dim_both,volgende stap
+main,02731A,bne,02731E,gekoppeld,content/credits.dim_both,credit_light verlagen
+main,02731A,fallthrough,02731C,gekoppeld,content/credits.dim_both,credit_light op nul
+main,027324,bne,02732A,gekoppeld,content/credits.dim_both,field_light verlagen
+main,027324,fallthrough,027326,gekoppeld,content/credits.dim_both,field_light op nul houden
+main,027330,bne,02735E,gekoppeld,content/credits.dim_both,aftiteling nog zichtbaar
+main,027330,fallthrough,027332,gekoppeld,content/credits.dim_both,laatste zwarte beeld
+main,027348,counter expired,02734C,bord,,alle 224 lijnen naar 55
+main,027348,dbra,027346,bord,,volgende F3 lijn
+main,027350,jsr,000AF4,gekoppeld,content/credits.dim_both,black eindigt credits_roll
+main,027358,jsr,000A82,gekoppeld,content/credits.dim_both,einde dimtijdlijn
+main,027362,jsr,0049D2,gekoppeld,content/credits.dim_both,lichtwaarden voor film en tekst toepassen
+main,027366,bra,0272FE,gekoppeld,content/credits.dim_both,wacht tot volgend niveau
 main,027394,jsr,0038FA,open,,
 main,0273A0,counter expired,0273A4,open,,
 main,0273A0,dbra,02738E,open,,

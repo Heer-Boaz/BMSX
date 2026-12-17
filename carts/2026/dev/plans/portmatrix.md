@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 16.017 | 10.551 | 2.136 | 65 | 995 | 262 | 80 | 1.928 | 65,87% |
+| main | 16.018 | 10.684 | 1.969 | 66 | 995 | 263 | 80 | 1.961 | 66,70% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.530 | 10.551 | 2.136 | 65 | 1.008 | 262 | 80 | 2.428 | 63,83% |
+| Samen | 16.531 | 10.684 | 1.969 | 66 | 1.008 | 263 | 80 | 2.461 | 64,63% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 354 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 353 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 25C90–2617A en 27220–27366 | 168 routes: 133 gekoppeld, 33 bord, 1 onbereikbaar, 1 ontbreekt (25D40, extra paletbanken). | Juichende tribune vanaf de medailleopstelling tot het veld verdwijnt. ending_film, ending_screen en penalties: 19 geslaagd. Losse proef na zes strafschoppen met directe overgang van qualified naar medaillefilm: alle acht juichbeelden. |
 | 2617C–26718 | Camera van de drie eindfilms: 104 gekoppeld, 0 open. | Lensgegevens apart geïndexeerd; beweging, wachtvoorwaarden en ploegspiegeling statisch vergeleken met ending_camera en ending_lens. |
 | 2671A–2715E | Eindfilms: 251 gekoppeld, 3 onbereikbaar via bekende ingangen, 0 open. 267D8 volgt 241FA en daarna 24296. | Tekenmarges en dieptevolgorde van uitreiker, shirts en medailles gecorrigeerd. ending_film en ending_screen: 8 geslaagd. |
 | 1101A–1363E | Keeper: 1.380 routes, 1.323 gekoppeld, 36 onbereikbaar via bekende ingangen, 7 demo, 7 zonder effect, 6 bord, 1 ontbreekt, 0 open. 131C2 gebruikt bij de doeltrap ook register D1 uit de spritevolgorde; de cart draait naar kick_heading. | Hervatting via whistle, klok tijdens melding, grondcontact bij Super Shot, netcontact vóór zichttoets, richtingsbyte na Hyper Shot en woordomloop van de pas. keeper, keeper_defence, special, setpiece, restart_orders, goal_restart, coach_rules, penalties: 91 geslaagd. |
