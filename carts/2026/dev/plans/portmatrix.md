@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 6.247 | 6.774 | 64 | 379 | 195 | 57 | 1.912 | 39,97% |
+| main | 15.628 | 6.568 | 6.434 | 64 | 394 | 198 | 58 | 1.912 | 42,03% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 6.247 | 6.774 | 64 | 392 | 195 | 57 | 2.412 | 38,70% |
+| Samen | 16.141 | 6.568 | 6.434 | 64 | 407 | 198 | 58 | 2.412 | 40,69% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2E252–2E952, 2EEF8–2EFC8, 2F7B2–2F810, 30280–305F6 | Landenkeuze AI, looplijnen en druk. Bewakers per flank vervangen, tweede joystick bij eerste selectie toegestaan, wisselblokkering en loopbonus hersteld. Rustpose tijdens veldinvasie behalve bij de melding. | 340 routes gesloten. 2E75C blijft open vóór taakvervanging. invasion, orders, two_ports, positioning, opposition, attack, pass_credit: 98 geslaagd. |
 | 2D4C4–2E11A | Actiemenu: gedeelde deadline bij EXIT en heropenen, cursor bij toetreding, teamkop, bevestiging bij hoog saldo, coach en actie-HUD. | 364 routes: 265 gekoppeld, 6 ontbrekend (kastindelingen), 34 bord, 19 onbereikbaar, 40 demo. orders, orders_screen, two_ports, cup, special, special_screen: 89 geslaagd. |
 | 2C938–2D45A | 169 extra routes beoordeeld. De twee rijen bewaren afzonderlijk hun volgende poort, ook tussen losse strafschoppen. Bij de overgang stopt cue 37 met de andere reacties. Vierpoorts bordkeuze 2D3C0 ontbreekt nog. | Eenmalige coöpproef: vóór correctie steeds P1, na correctie P1 en P2 afwisselend als nemer en keeper. score_audio, goal_audio, celebration, penalties, two_ports en discipline: 83/83. |
 | 18E4C–19550 · 2CA58–2CA6C · 2CBDC–2CBE6 | 217 routes beoordeeld. Na een zwakke misser loopt de verticale stuit door zonder tweede uitslag. 1914A/19154 (parallelle cameraterugloop) en 1939C (vrijgave 28CA) blijven open. | Eenmalige proef met kracht nul: vóór fix bal bevroren, erna volgende stuit en één misser. penalties, two_ports, discipline en keeper_defence: 79/79. |

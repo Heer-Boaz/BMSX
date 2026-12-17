@@ -8,27 +8,35 @@ local special<const> = require('game/special_shot')
 -- D989: active-low UDLR. D9B2 excludes the neutral nibble.
 rodata curve: u8[] = {28,34,64,96,234,160,96,128,0,224,32,0,0,192,64}
 
--- 30280: reserve the last two available field slots, not the two
--- nearest players. A new ball carrier changes the point of reference.
+-- 302A4 / 30304: finish replacing the left flank before examining
+-- the right. Only retention checks human control; the descending
+-- search excludes the leader, not the other joystick (302DA/3033A).
+local assign_guard<const> = function(match,pad,leader,guard,flank)
+	if guard then
+		if pad.leader==leader and guard~=leader and not guard.sent_off and not guard.control then
+			return guard
+		end
+		guard.escort=nil
+	end
+	for i=10,1,-1 do
+		local player<const> = match.players[11*leader.side+i]
+		if player~=leader and not player.sent_off and not player.escort then
+			player.escort,player.in_position,player.flank=pad,false,flank
+			player.primary_run=true -- 302E8 / 30348: exclude from joystick transfer
+			return player
+		end
+	end
+end
+
 local guards<const> = function(match,pad,leader)
-	local previous<const> = pad.leader
+	if leader.has_ball then
+		pad.left=assign_guard(match,pad,leader,pad.left,28)
+		pad.right=assign_guard(match,pad,leader,pad.right,-28)
+	end
 	pad.leader=leader
 	local delta<const> = ((leader.target-leader.guard_heading+128)&255)-128
 	local step<const> = delta>0 and math.min(6,delta//8+1) or math.max(-6,delta//8)
 	leader.guard_heading=(leader.guard_heading+step)&255
-	if not leader.has_ball then return end
-	if pad.left and (previous~=leader or pad.left.sent_off or pad.left.control) then pad.left.escort=nil;pad.left=nil end
-	if pad.right and (previous~=leader or pad.right.sent_off or pad.right.control) then pad.right.escort=nil;pad.right=nil end
-	if pad.left and pad.right then return end
-	for i=10,1,-1 do
-		local player<const> = match.players[11*leader.side+i]
-		if not player.sent_off and not player.control and not player.escort then
-			player.escort,player.in_position=pad,false
-			if not pad.left then pad.left=player;player.flank=28
-			else pad.right=player;player.flank=-28 end
-			if pad.left and pad.right then break end
-		end
-	end
 end
 
 local advance<const> = function(match,pad,keys,live)
