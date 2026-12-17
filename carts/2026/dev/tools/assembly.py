@@ -109,6 +109,10 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
+        # 2422E and 24344 invoke the gait stored at +78(A2).
+        for store in (0x241fa, 0x24296, 0x251bc, 0x251d8, 0x252d6, 0x25438):
+            target, = struct.unpack_from('>I', data, store+2)
+            transfer(store, target, 'gait callback')
         # Task 31 loads one of four scroll callbacks into A4 before the
         # two directional loops. LEA displacement is relative to its word.
         for load in (0x23c48, 0x23c52, 0x23c70, 0x23c7a):
@@ -233,7 +237,7 @@ def analyze(data, base, mode, vectors, tables, out):
                if kind in ('vector', 'table', 'boot continuation', 'task vector',
                            'task 7', 'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
-                           'scene phase', 'scroll callback', 'jsr', 'bsr')]
+                           'scene phase', 'gait callback', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

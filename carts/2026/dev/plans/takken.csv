@@ -10693,144 +10693,150 @@ main,024000,table,019444,open,,
 main,024004,table,025044,open,,
 main,024008,table,02548A,open,,
 main,02401A,jmp,indirect,open,,
-main,024022,bcc,024028,open,,
-main,024022,fallthrough,024024,open,,
-main,02402E,beq,024040,open,,
-main,02402E,fallthrough,024030,open,,
-main,024036,bne,024040,open,,
-main,024036,fallthrough,024038,open,,
-main,02403A,bge,024040,open,,
-main,02403A,fallthrough,02403C,open,,
-main,02403E,rts,,open,,
-main,024044,counter expired,024048,open,,
-main,024044,dbra,02402A,open,,
-main,02404A,rts,,open,,
-main,02406C,bcs,024072,open,,
-main,02406C,fallthrough,02406E,open,,
-main,024074,bmi,024088,open,,
-main,024074,fallthrough,024076,open,,
-main,02407C,bcs,024088,open,,
-main,02407C,fallthrough,02407E,open,,
-main,024082,beq,024088,open,,
-main,024082,fallthrough,024084,open,,
-main,024094,bmi,0240B2,open,,
-main,024094,fallthrough,024096,open,,
-main,02409C,beq,0240B2,open,,
-main,02409C,fallthrough,02409E,open,,
-main,0240A4,bcc,0240AC,open,,
-main,0240A4,fallthrough,0240A6,open,,
-main,0240AA,bra,0240B2,open,,
-main,0240B6,counter expired,0240BA,open,,
-main,0240B6,dbra,024090,open,,
-main,0240BC,rts,,open,,
-main,0240C6,beq,0240F0,open,,
-main,0240C6,fallthrough,0240C8,open,,
-main,0240CC,bcc,0240E0,open,,
-main,0240CC,fallthrough,0240CE,open,,
-main,0240D4,bcc,0240F0,open,,
-main,0240D4,fallthrough,0240D6,open,,
-main,0240DE,rts,,open,,
-main,0240E6,bcc,0240F0,open,,
-main,0240E6,fallthrough,0240E8,open,,
-main,0240F0,rts,,open,,
-main,0240F8,beq,0240FC,open,,
-main,0240F8,fallthrough,0240FA,open,,
-main,024104,rts,,open,,
-main,02410E,jsr,007416,open,,
-main,02411C,beq,024140,open,,
-main,02411C,fallthrough,02411E,open,,
-main,02413E,bra,02414A,open,,
-main,02415E,bvc,024162,open,,
-main,02415E,fallthrough,024160,open,,
-main,024166,rts,,open,,
-main,024182,bcc,02418E,open,,
-main,024182,fallthrough,024184,open,,
-main,02418A,bcs,02418E,open,,
-main,02418A,fallthrough,02418C,open,,
-main,024198,bne,0241A6,open,,
-main,024198,fallthrough,02419A,open,,
-main,0241A0,jmp,00CDE6,open,,
-main,0241AE,jsr,006760,open,,
-main,0241C4,bcc,0241EC,open,,
-main,0241C4,fallthrough,0241C6,open,,
-main,0241D0,bcc,0241EC,open,,
-main,0241D0,fallthrough,0241D2,open,,
-main,0241D2,jsr,0068CA,open,,
-main,0241E8,jmp,002F7A,open,,
-main,0241EE,rts,,open,,
-main,0241F6,beq,0241FA,open,,
-main,0241F6,fallthrough,0241F8,open,,
-main,02420A,jsr,024106,open,,
-main,024212,jsr,0240BE,open,,
-main,02422E,jsr,indirect,open,,
-main,02423A,bne,024252,open,,
-main,02423A,fallthrough,02423C,open,,
-main,024244,jsr,0008D8,open,,
-main,02424C,counter expired,024250,open,,
-main,02424C,dbra,024212,open,,
-main,024250,rts,,open,,
-main,02425A,bcc,024266,open,,
-main,02425A,fallthrough,02425C,open,,
-main,024264,bcs,02423C,open,,
-main,024264,fallthrough,024266,open,,
-main,024268,beq,02423C,open,,
-main,024268,fallthrough,02426A,open,,
-main,024288,jsr,0008D8,open,,
-main,024290,counter expired,024294,open,,
-main,024290,dbra,024212,open,,
-main,024294,rts,,open,,
-main,0242A6,jsr,024156,open,,
-main,0242C0,bcs,0242F4,open,,
-main,0242C0,fallthrough,0242C2,open,,
-main,0242C8,jsr,024302,open,,
-main,0242CC,bcc,0242B8,open,,
-main,0242CC,fallthrough,0242CE,open,,
-main,0242EC,jsr,007460,open,,
-main,0242F0,bra,024112,open,,
-main,0242FC,bra,024202,open,,
-main,024300,rts,,open,,
-main,024306,jsr,00733C,open,,
-main,02431A,bcc,024326,open,,
-main,02431A,fallthrough,02431C,open,,
-main,02431E,bcs,024300,open,,
-main,02431E,fallthrough,024320,open,,
-main,024324,bra,02432E,open,,
-main,024328,bcs,024300,open,,
-main,024328,fallthrough,02432A,open,,
-main,02432E,jsr,02440E,open,,
-main,024344,jsr,indirect,open,,
-main,024356,jsr,0008D8,open,,
-main,02435E,counter expired,024362,open,,
-main,02435E,dbra,024338,open,,
-main,024362,rts,,open,,
-main,024368,jsr,00733C,open,,
-main,02437C,bcc,02438A,open,,
-main,02437C,fallthrough,02437E,open,,
-main,024380,bcs,024394,open,,
-main,024380,fallthrough,024384,open,,
-main,024388,bra,02432E,open,,
-main,02438C,bcs,024394,open,,
-main,02438C,fallthrough,02438E,open,,
-main,024392,bra,02432E,open,,
-main,02439E,bra,02432E,open,,
-main,0243A4,jsr,00733C,open,,
-main,0243B0,bpl,0243B8,open,,
-main,0243B0,fallthrough,0243B2,open,,
-main,0243BE,jsr,002028,open,,
-main,0243C6,jsr,00202C,open,,
-main,0243DC,jsr,00733C,open,,
-main,0243EC,bcc,0243FA,open,,
-main,0243EC,fallthrough,0243EE,open,,
-main,0243F0,bcs,024406,open,,
-main,0243F0,fallthrough,0243F2,open,,
-main,0243F6,bra,02432E,open,,
-main,0243FC,bcs,024406,open,,
-main,0243FC,fallthrough,0243FE,open,,
-main,024402,bra,02432E,open,,
-main,02440A,bra,02432E,open,,
-main,024416,jsr,00202C,open,,
-main,024428,jsr,002028,open,,
-main,024436,rts,,open,,
+main,024022,bcc,024028,gekoppeld,actors/celebration/duet.choose_partner,zoek in tweede ploeg
+main,024022,fallthrough,024024,gekoppeld,actors/celebration/duet.choose_partner,zoek in eerste ploeg
+main,02402E,beq,024040,gekoppeld,actors/celebration/duet.choose_partner,sla afwezige of weggestuurde speler over
+main,02402E,fallthrough,024030,gekoppeld,actors/celebration/duet.choose_partner,toets aanvoerder
+main,024036,bne,024040,gekoppeld,actors/celebration/duet.choose_partner,sla aanvoerder over
+main,024036,fallthrough,024038,gekoppeld,actors/celebration/duet.choose_partner,toets slotvolgorde
+main,02403A,bge,024040,gekoppeld,actors/celebration/duet.choose_partner,eigen of eerder slot overslaan
+main,02403A,fallthrough,02403C,gekoppeld,actors/celebration/duet.choose_partner,eerste latere beschikbare partner
+main,02403E,rts,,gekoppeld,actors/celebration/duet.choose_partner,geef partner terug
+main,024044,counter expired,024048,gekoppeld,actors/celebration/duet.choose_partner,tien veldslots uitgeput
+main,024044,dbra,02402A,gekoppeld,actors/celebration/duet.choose_partner,volgende kandidaat
+main,02404A,rts,,gekoppeld,actors/celebration/duet.choose_partner,geen partner beschikbaar
+main,02406C,bcs,024072,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,saldo eerste ploeg
+main,02406C,fallthrough,02406E,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,keer saldo om voor tweede ploeg
+main,024074,bmi,024088,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,achterstand: win en idle
+main,024074,fallthrough,024076,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,test gelijkspel
+main,02407C,bcs,024088,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,gelijk: cheer en idle
+main,02407C,fallthrough,02407E,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,test minimale voorsprong
+main,024082,beq,024088,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,één voor: win en knockdown
+main,024082,fallthrough,024084,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,ruim voor: cheer en loss
+main,024094,bmi,0240B2,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,onbezette poort overslaan
+main,024094,fallthrough,024096,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,zoek aanvoerder
+main,02409C,beq,0240B2,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,geen toegewezen aanvoerder
+main,02409C,fallthrough,02409E,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,kies gezicht per zijde
+main,0240A4,bcc,0240AC,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,tweede ploeg krijgt eigen expressie
+main,0240A4,fallthrough,0240A6,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,eerste ploeg krijgt eigen expressie
+main,0240AA,bra,0240B2,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,vervolg na eerste ploeg
+main,0240B6,counter expired,0240BA,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,alle poorten behandeld
+main,0240B6,dbra,024090,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,volgende poort
+main,0240BC,rts,,gekoppeld,rules/celebration.captains + game/goal_presentation.cast,hervat viering na gezichtstoewijzing
+main,0240C6,beq,0240F0,gekoppeld,game/celebration_motion.turn,al gericht
+main,0240C6,fallthrough,0240C8,gekoppeld,game/celebration_motion.turn,kies draairichting
+main,0240CC,bcc,0240E0,gekoppeld,game/celebration_motion.turn,verschil minstens 128 draait positief
+main,0240CC,fallthrough,0240CE,gekoppeld,game/celebration_motion.turn,draai negatief
+main,0240D4,bcc,0240F0,gekoppeld,game/celebration_motion.turn,volledige stap min acht
+main,0240D4,fallthrough,0240D6,gekoppeld,game/celebration_motion.turn,reststap kleiner dan acht
+main,0240DE,rts,,gekoppeld,game/celebration_motion.turn,eindig exact op doelbyte na aftrekken
+main,0240E6,bcc,0240F0,gekoppeld,game/celebration_motion.turn,volledige stap plus acht
+main,0240E6,fallthrough,0240E8,gekoppeld,game/celebration_motion.turn,bereik doel via byteomloop
+main,0240F0,rts,,gekoppeld,game/celebration_motion.turn,geef actuele kijkrichting door
+main,0240F8,beq,0240FC,gekoppeld,actors/celebration/lead + duet,behoud X van groepsdoel
+main,0240F8,fallthrough,0240FA,gekoppeld,actors/celebration/lead + duet,spiegel groepsdoel via celebration.sign
+main,024104,rts,,gekoppeld,actors/celebration/lead + duet,deel groepsdoel via match.restart.x en y
+main,02410E,jsr,007416,gekoppeld,game/celebration_motion.leg + straight + advance,bepaal richting en afstand via geo.polar
+main,02411C,beq,024140,gekoppeld,game/celebration_motion.leg + straight + advance,nul stappen: één stap met verwisselde woorddelta’s
+main,02411C,fallthrough,02411E,gekoppeld,game/celebration_motion.leg + straight + advance,bereken beide vaste snelheden
+main,02413E,bra,02414A,gekoppeld,game/celebration_motion.leg + straight + advance,zet fracties op nul na getekende deling
+main,02415E,bvc,024162,gekoppeld,game/celebration_motion.leg + straight + advance,stapfractie via snelheid maal 65536 gedeeld door 72
+main,02415E,fallthrough,024160,uitgesteld,game/celebration_motion.leg + straight + advance,DIVU-overloop vanaf snelheid 72: tabelgestuurde eindfilmsnelheden nog begrenzen in analyse
+main,024166,rts,,gekoppeld,game/celebration_motion.leg + straight + advance,stapfractie beschikbaar voor stride
+main,02416E,beq,02417E,gekoppeld,game/celebration_motion.leg + straight + advance,ongeklemde route
+main,02416E,fallthrough,024170,gekoppeld,game/celebration_motion.leg + straight + advance,toets veldgrens bij clamp
+main,024174,ble,02417E,gekoppeld,game/celebration_motion.leg + straight + advance,Y hoogstens 1980
+main,024174,fallthrough,024176,gekoppeld,game/celebration_motion.leg + straight + advance,beperk speler en tekening tot 1980
+main,024182,bcc,02418E,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,behoud loopcel
+main,024182,fallthrough,024184,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,volgende octetreeks
+main,02418A,bcs,02418E,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,index onder 80
+main,02418A,fallthrough,02418C,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,herbegin na tien loopcellen
+main,024198,bne,0241A6,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,keeper gebruikt basis F0D in eindfilm
+main,024198,fallthrough,02419A,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,veldspeler gebruikt B9
+main,0241A0,jmp,00CDE6,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,veldloop met octant en schaalvariant
+main,0241AE,jsr,006760,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,projecteer keeper op grondhoogte
+main,0241C4,bcc,0241EC,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,horizontaal buiten −208..207
+main,0241C4,fallthrough,0241C6,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,toets verticale grens
+main,0241D0,bcc,0241EC,ontbreekt,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,keeperloop test −80..271 maar ending_film accepteert ook −88..−81
+main,0241D0,fallthrough,0241D2,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,teken binnen verticale marge
+main,0241D2,jsr,0068CA,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,bereken schaal zonder verre veldspelerstrook
+main,0241E8,jmp,002F7A,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,teken keeper met loopcel en octant
+main,0241EE,rts,,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,geen sprite buiten projectievenster
+main,0241F6,beq,0241FA,gekoppeld,actors/celebration/lead + duet,rechte route zonder spiegeling
+main,0241F6,fallthrough,0241F8,gekoppeld,actors/celebration/lead + duet,spiegel X vóór motion.travel
+main,0241FA,gait callback,02417E,gekoppeld,game/celebration_motion.leg + straight + advance,gewone loop zonder Y-begrenzing via 2417E
+main,02420A,jsr,024106,gekoppeld,game/celebration_motion.leg + straight + advance,bereken rechte route
+main,024212,jsr,0240BE,gekoppeld,game/celebration_motion.leg + straight + advance,draai vóór iedere gewone stap
+main,02422E,jsr,indirect,gekoppeld,game/celebration_motion.leg + straight + advance,kies gewone of begrensde loop via route.clamp
+main,02423A,bne,024252,gekoppeld,game/celebration_motion.leg + straight + advance,quick controleert zichtbaarheid
+main,02423A,fallthrough,02423C,gekoppeld,game/celebration_motion.leg + straight + advance,één stap per beurt
+main,024244,jsr,0008D8,gekoppeld,game/celebration_motion.leg + straight + advance,wacht één veldbeurt na stap
+main,02424C,counter expired,024250,gekoppeld,game/celebration_motion.leg + straight + advance,bereikt eindpositie
+main,02424C,dbra,024212,gekoppeld,game/celebration_motion.leg + straight + advance,volgende stap met draaien
+main,024250,rts,,gekoppeld,game/celebration_motion.leg + straight + advance,route voltooid zonder vastklikken op doel
+main,02425A,bcc,024266,gekoppeld,game/celebration_motion.leg + straight + advance,buiten horizontale marge
+main,02425A,fallthrough,02425C,gekoppeld,game/celebration_motion.leg + straight + advance,toets verticale marge
+main,024264,bcs,02423C,gekoppeld,game/celebration_motion.leg + straight + advance,binnen projectievenster
+main,024264,fallthrough,024266,gekoppeld,game/celebration_motion.leg + straight + advance,buiten verticale marge
+main,024268,beq,02423C,gekoppeld,game/celebration_motion.leg + straight + advance,geen stap over
+main,024268,fallthrough,02426A,gekoppeld,game/celebration_motion.leg + straight + advance,extra verplaatsing zonder nieuwe pose
+main,024288,jsr,0008D8,gekoppeld,game/celebration_motion.leg + straight + advance,wacht één beurt na dubbele stap
+main,024290,counter expired,024294,gekoppeld,game/celebration_motion.leg + straight + advance,tweede stap voltooit route
+main,024290,dbra,024212,gekoppeld,game/celebration_motion.leg + straight + advance,vervolg met gewone stap
+main,024294,rts,,gekoppeld,game/celebration_motion.leg + straight + advance,versnelde route voltooid
+main,024296,gait callback,024168,gekoppeld,game/celebration_motion.leg + straight + advance,kies begrensbare loop via 24168
+main,0242A6,jsr,024156,gekoppeld,game/celebration_motion.leg + straight + advance,stel loopfrequentie in vóór bocht
+main,0242C0,bcs,0242F4,gekoppeld,game/celebration_motion.leg + straight + advance,stuurreserve vanaf 96 uitgeput
+main,0242C0,fallthrough,0242C2,gekoppeld,game/celebration_motion.leg + straight + advance,proberen bij te draaien
+main,0242C8,jsr,024302,gekoppeld,game/celebration_motion.leg + straight + advance,bemonster nieuwe richting naar doel
+main,0242CC,bcc,0242B8,gekoppeld,game/celebration_motion.leg + straight + advance,volgende bocht na bewegingsgroep
+main,0242CC,fallthrough,0242CE,gekoppeld,game/celebration_motion.leg + straight + advance,richting bereikt: schakel naar rechte lijn
+main,0242EC,jsr,007460,gekoppeld,game/celebration_motion.leg + straight + advance,herbereken afstand voor resterende rechte lijn
+main,0242F0,bra,024112,gekoppeld,game/celebration_motion.leg + straight + advance,vervolg via rechte stappendeling
+main,0242FC,bra,024202,gekoppeld,game/celebration_motion.leg + straight + advance,herbereken rechte route na uitgeputte reserve
+main,024300,rts,,gekoppeld,game/celebration_motion.leg + straight + advance,resterende hoek valt binnen stap
+main,024306,jsr,00733C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,geo.polar naar vast doel
+main,02431A,bcc,024326,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,draai negatief
+main,02431A,fallthrough,02431C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,test positieve resthoek
+main,02431E,bcs,024300,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,stap te groot: rechte lijn
+main,02431E,fallthrough,024320,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verhoog kijkrichting
+main,024324,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,begin bewegingsgroep na positieve stap
+main,024328,bcs,024300,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,negatieve resthoek bereikt: rechte lijn
+main,024328,fallthrough,02432A,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verlaag kijkrichting
+main,02432E,jsr,02440E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,bereken vaste snelheid voor huidige groep
+main,024344,jsr,indirect,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,kies begrensde loop of cirkelpose via look
+main,024356,jsr,0008D8,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,één beurt per verplaatsing
+main,02435E,counter expired,024362,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,groep voltooid
+main,02435E,dbra,024338,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,hergebruik huidige vector
+main,024362,rts,,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,volgende bemonstering toegestaan
+main,024368,jsr,00733C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,geo.polar naar achtervolgd doel
+main,02437C,bcc,02438A,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,negatieve draai
+main,02437C,fallthrough,02437E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,positieve draai
+main,024380,bcs,024394,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,zet direct op doelhoek
+main,024380,fallthrough,024384,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verhoog met stuurstap
+main,024388,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik verhoogde hoek
+main,02438C,bcs,024394,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,zet direct op doelhoek
+main,02438C,fallthrough,02438E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verlaag met stuurstap
+main,024392,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik verlaagde hoek
+main,02439E,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik exacte doelhoek
+main,0243A4,jsr,00733C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,orbit_step bepaalt richting naar eigen markering
+main,0243B0,bpl,0243B8,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,positieve straal draait +64
+main,0243B0,fallthrough,0243B2,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,negatieve straal draait −64
+main,0243BE,jsr,002028,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,bereken verticale straalcomponent
+main,0243C6,jsr,00202C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,bereken horizontale straalcomponent
+main,0243DC,jsr,00733C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,geo.polar naar verschoven groepsdoel
+main,0243EC,bcc,0243FA,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,negatieve bocht
+main,0243EC,fallthrough,0243EE,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,positieve bocht
+main,0243F0,bcs,024406,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik positieve restcorrectie
+main,0243F0,fallthrough,0243F2,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verhoog kijkrichting
+main,0243F6,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,begin groep met verhoogde hoek
+main,0243FC,bcs,024406,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik negatieve restcorrectie
+main,0243FC,fallthrough,0243FE,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verlaag kijkrichting
+main,024402,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,begin groep met verlaagde hoek
+main,02440A,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,gebruik resterend byteverschil na stuurstap
+main,024416,jsr,00202C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verdubbel hoogwoord van cosinus maal snelheid
+main,024428,jsr,002028,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verdubbel hoogwoord van sinus maal snelheid
+main,024436,rts,,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,beide stapcomponenten beschikbaar
 main,02445C,bmi,024460,open,,
 main,02445C,fallthrough,02445E,open,,
 main,02446A,jsr,0240BE,open,,
@@ -11115,6 +11121,15 @@ main,025110,jsr,0008D8,open,,
 main,02511C,bne,0250FA,open,,
 main,02511C,fallthrough,02511E,open,,
 main,025124,jmp,009D9E,open,,
+main,025130,beq,02513C,uitgesteld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,zonder bit 2 geen tekenbegrenzing; bereikbaarheid bij face_mark nog toetsen
+main,025130,fallthrough,025132,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,toets unsigned Y van cirkelloop
+main,025136,bls,02513C,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,behoud tekenhoogte
+main,025136,fallthrough,025138,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,beperk alleen air_y tot 19F0
+main,025140,bcc,02514C,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,behoud cirkelcel
+main,025140,fallthrough,025142,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,volgende octetreeks
+main,025148,bcs,02514C,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,index onder 40
+main,025148,fallthrough,02514A,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,herbegin na vijf cirkelcellen
+main,025160,jmp,00CE48,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,gebruik circle met octant van blikrichting
 main,02516A,jsr,024156,open,,
 main,02516E,bra,0243A0,open,,
 main,025194,jsr,001FBC,open,,
@@ -11122,9 +11137,11 @@ main,0251A6,jsr,024156,open,,
 main,0251AA,bra,024364,open,,
 main,0251AE,jsr,001FBC,open,,
 main,0251BA,rts,,open,,
+main,0251BC,gait callback,02417E,gekoppeld,game/celebration_motion.leg + straight + advance,gewone loop zonder Y-begrenzing via 2417E
 main,0251C4,bra,0251A2,open,,
 main,0251C6,task vector,00BEE4,open,,
 main,0251CC,jsr,000AE8,open,,
+main,0251D8,gait callback,024168,gekoppeld,game/celebration_motion.leg + straight + advance,kies begrensbare loop via 24168
 main,0251F4,beq,025216,open,,
 main,0251F4,fallthrough,0251F6,open,,
 main,0251F8,beq,02525C,open,,
@@ -11160,6 +11177,7 @@ main,0252C8,bpl,0252CC,open,,
 main,0252C8,fallthrough,0252CA,open,,
 main,0252D2,bcc,025296,open,,
 main,0252D2,fallthrough,0252D4,open,,
+main,0252D6,gait callback,02512A,gekoppeld,game/celebration_motion.stride + video/ending_film.draw + video/pitch_sprites,cirkelloop met blik naar markering
 main,0252E8,jsr,001FBC,open,,
 main,0252FA,bne,0252FE,open,,
 main,0252FA,fallthrough,0252FC,open,,
@@ -11197,6 +11215,7 @@ main,02541E,bra,025336,open,,
 main,025422,bra,024F2A,open,,
 main,025426,task vector,00BEE4,open,,
 main,02542C,jsr,000AE8,open,,
+main,025438,gait callback,024168,gekoppeld,game/celebration_motion.leg + straight + advance,kies begrensbare loop via 24168
 main,025454,jsr,001FBC,open,,
 main,025460,jsr,001FBC,open,,
 main,025474,jsr,025192,open,,
