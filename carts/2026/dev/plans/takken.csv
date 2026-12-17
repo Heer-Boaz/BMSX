@@ -10916,58 +10916,58 @@ main,024796,bpl,02475A,gekoppeld,actors/footballer/card_exit + game/restart_sequ
 main,024796,fallthrough,024798,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,eindmarkering
 main,02479E,rts,,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,hervat normale loopsnelheid richting tunnel
 main,0247A6,jmp,009D9E,gekoppeld,actors/footballer/discipline + content/card_reactions,na geel naar normale beurt via formation.settle
-main,0247BE,jsr,024834,open,,
-main,0247C6,jsr,0008D8,open,,
-main,0247D2,bne,0247BC,open,,
-main,0247D2,fallthrough,0247D4,open,,
-main,0247E0,bpl,0247E4,open,,
-main,0247E0,fallthrough,0247E2,open,,
-main,0247FA,jsr,02485E,open,,
-main,024802,jsr,0008D8,open,,
-main,02480E,bpl,0247F4,open,,
-main,02480E,fallthrough,024810,open,,
-main,024816,bmi,024830,open,,
-main,024816,fallthrough,024818,open,,
-main,02481A,jsr,02485E,open,,
-main,024822,jsr,0008D8,open,,
-main,02482E,bra,024812,open,,
-main,024832,rts,,open,,
-main,024838,bcc,024844,open,,
-main,024838,fallthrough,02483A,open,,
-main,024840,bcs,024844,open,,
-main,024840,fallthrough,024842,open,,
-main,024850,jsr,00CDE6,open,,
-main,02485C,rts,,open,,
-main,02486A,jsr,00CDDE,open,,
-main,02487E,jsr,002F7A,open,,
-main,02488C,bne,024892,open,,
-main,02488C,fallthrough,02488E,open,,
-main,024892,rts,,open,,
-main,0248C0,bpl,0248C6,open,,
-main,0248C0,fallthrough,0248C2,open,,
-main,0248D2,bcc,0248DE,open,,
-main,0248D2,fallthrough,0248D4,open,,
-main,0248DA,bcs,0248DE,open,,
-main,0248DA,fallthrough,0248DC,open,,
-main,0248EA,jsr,00CDE6,open,,
-main,0248FA,jsr,002F7A,open,,
-main,024908,jsr,0008D8,open,,
-main,024914,bne,0248CC,open,,
-main,024914,fallthrough,024916,open,,
-main,02491A,bpl,0248CC,open,,
-main,02491A,fallthrough,02491C,open,,
-main,02491C,rts,,open,,
-main,024932,jsr,00CE48,open,,
-main,02493E,bne,024944,open,,
-main,02493E,fallthrough,024940,open,,
-main,024944,rts,,open,,
-main,024A06,jsr,00CE48,open,,
-main,024A10,jsr,0008D8,open,,
-main,024A22,bne,024A02,open,,
-main,024A22,fallthrough,024A24,open,,
-main,024A28,bpl,024A02,open,,
-main,024A28,fallthrough,024A2A,open,,
-main,024A2A,rts,,open,,
+main,0247BE,jsr,024834,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,run_up verplaatst één horizontale stap met loopcel
+main,0247C6,jsr,0008D8,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,één beurt per aanloopstap
+main,0247D2,bne,0247BC,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,doorlopen tot scene_step 8
+main,0247D2,fallthrough,0247D4,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,start sprong
+main,0247E0,bpl,0247E4,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,jump_prop_right
+main,0247E0,fallthrough,0247E2,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,jump_prop_left
+main,0247FA,jsr,02485E,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,toon stijgende sprong met attribuut
+main,024802,jsr,0008D8,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,één beurt per stijgstap
+main,02480E,bpl,0247F4,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,verder tot verticale stap nul
+main,02480E,fallthrough,024810,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,wissel naar dalende pose
+main,024816,bmi,024830,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,negatieve hoogte beëindigt boog
+main,024816,fallthrough,024818,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,toon daling tot en met grond
+main,02481A,jsr,02485E,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,dalende sprong met tweede lichaamspose
+main,024822,jsr,0008D8,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,één beurt per daalstap
+main,02482E,bra,024812,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,bereken volgende hoogte
+main,024832,rts,,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,scene_frac nul en scene_step 16 na landing
+main,024838,bcc,024844,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,behoud pas
+main,024838,fallthrough,02483A,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,volgende octetreeks via motion.stride
+main,024840,bcs,024844,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,index onder 80
+main,024840,fallthrough,024842,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,herbegin na tien passen
+main,024850,jsr,00CDE6,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,kit.run met stap en octant
+main,02485C,rts,,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,terug naar aanloop
+main,02486A,jsr,00CDDE,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,kit.lap plus 8 of 16 en octant
+main,02487E,jsr,002F7A,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,pitch_sprites tekent afzonderlijk sprongattribuut in teamkleuren
+main,02488C,bne,024892,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,houd attribuutcel
+main,02488C,fallthrough,02488E,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,volgende sleutel op eigen tijdlijn
+main,024892,rts,,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,volgende sprongbeurt
+main,0248C0,bpl,0248C6,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,attribuut ongespiegeld
+main,0248C0,fallthrough,0248C2,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,prop_mirror bij negatieve stap
+main,0248D2,bcc,0248DE,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,behoud pas
+main,0248D2,fallthrough,0248D4,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,volgende octetreeks via motion.stride
+main,0248DA,bcs,0248DE,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,index onder 80
+main,0248DA,fallthrough,0248DC,gekoppeld,actors/celebration/duet + content/celebrations.jump_step,herbegin na tien passen
+main,0248EA,jsr,00CDE6,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,kit.lap met afstandsafhankelijke pas
+main,0248FA,jsr,002F7A,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,pitch_sprites tekent wave_prop plus sleutel
+main,024908,jsr,0008D8,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,één beurt per stap
+main,024914,bne,0248CC,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,huidige attribuutcel behouden
+main,024914,fallthrough,024916,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,volgende sleutel lezen
+main,02491A,bpl,0248CC,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,volgende cel
+main,02491A,fallthrough,02491C,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,einde van deze ronde
+main,02491C,rts,,gekoppeld,content/celebrations.wave_step + actors/celebration/duet.wave,ronde voltooid
+main,024932,jsr,00CE48,gekoppeld,content/celebrations.sample + actors/celebration/lead,toon slide-cel bij actuele groepspositie
+main,02493E,bne,024944,gekoppeld,content/celebrations.sample + actors/celebration/lead,houd cel
+main,02493E,fallthrough,024940,gekoppeld,content/celebrations.sample + actors/celebration/lead,wissel na ingestelde duur
+main,024944,rts,,gekoppeld,content/celebrations.sample + actors/celebration/lead,terug naar glijbeweging
+main,024A06,jsr,00CE48,gekoppeld,content/celebrations.sample + actors/celebration/lead,toon vaste basistekening plus pose
+main,024A10,jsr,0008D8,gekoppeld,content/celebrations.sample + actors/celebration/lead,één beurt per pose-evaluatie
+main,024A22,bne,024A02,gekoppeld,content/celebrations.sample + actors/celebration/lead,huidige pose behouden
+main,024A22,fallthrough,024A24,gekoppeld,content/celebrations.sample + actors/celebration/lead,volgende sleutel
+main,024A28,bpl,024A02,gekoppeld,content/celebrations.sample + actors/celebration/lead,speel volgende pose
+main,024A28,fallthrough,024A2A,gekoppeld,content/celebrations.sample + actors/celebration/lead,strip afgelopen
+main,024A2A,rts,,gekoppeld,content/celebrations.sample + actors/celebration/lead,vervolg via on_finished
 main,024A38,jsr,0008D8,gekoppeld,content/celebrations.rhythm,eerste vertraging vanaf lead-pose
 main,024A44,jsr,001884,gekoppeld,content/celebrations.rhythm,celebration_terrace op eerste tel via events.aem.yaml
 main,024A4E,jsr,001884,gekoppeld,content/celebrations.rhythm,eerste slag 77 bij quartet of 37 bij solo en lineup
@@ -10980,132 +10980,132 @@ main,024A72,fallthrough,024A74,gekoppeld,content/celebrations.rhythm,solo of lin
 main,024A78,jsr,0008D8,gekoppeld,content/celebrations.rhythm,wacht laatste 24 of 30 beurten
 main,024A82,jsr,001884,gekoppeld,content/celebrations.rhythm,laatste celebration_accent gebruikt cue 77
 main,024A8A,jsr,000A82,gekoppeld,content/celebrations.rhythm,geen sleutels na laatste slag
-main,024AA4,jsr,00CE48,open,,
-main,024AAE,jsr,0008D8,open,,
-main,024AC2,bne,024AA0,open,,
-main,024AC2,fallthrough,024AC4,open,,
-main,024AC4,rts,,open,,
-main,024AC6,task vector,00BEE4,open,,
-main,024ACC,jsr,000AE8,open,,
-main,024AEC,jsr,024058,open,,
-main,024B0A,beq,024EC6,open,,
-main,024B0A,fallthrough,024B0E,open,,
-main,024B10,beq,024DC6,open,,
-main,024B10,fallthrough,024B14,open,,
-main,024B16,beq,024E6A,open,,
-main,024B16,fallthrough,024B1A,open,,
-main,024B20,beq,024B84,open,,
-main,024B20,fallthrough,024B22,open,,
-main,024B24,beq,024F20,open,,
-main,024B24,fallthrough,024B28,open,,
-main,024B38,jsr,000A60,open,,
-main,024B46,bne,024B84,open,,
-main,024B46,fallthrough,024B48,open,,
-main,024B4E,beq,024B84,open,,
-main,024B4E,fallthrough,024B50,open,,
-main,024B50,jsr,02401C,open,,
-main,024B54,bcs,024B84,open,,
-main,024B54,fallthrough,024B56,open,,
-main,024B70,jsr,000AF4,open,,
-main,024B7C,jsr,0008D8,open,,
-main,024B90,jsr,0240F2,open,,
-main,024B94,jsr,0241FA,open,,
-main,024BA4,jsr,0241F0,open,,
-main,024BB2,beq,024C20,open,,
-main,024BB2,fallthrough,024BB4,open,,
-main,024BB6,beq,024BEE,open,,
-main,024BB6,fallthrough,024BB8,open,,
-main,024BC0,jsr,0240F2,open,,
-main,024BD0,jsr,0241F0,open,,
-main,024BDA,jsr,0248AC,open,,
-main,024BDE,jsr,0248AC,open,,
-main,024BE2,jsr,0248AC,open,,
-main,024BE6,jsr,0248AC,open,,
-main,024BEA,bra,024C7C,open,,
-main,024BF6,jsr,0240F2,open,,
-main,024C06,jsr,0241F0,open,,
-main,024C10,jsr,0247B6,open,,
-main,024C14,jsr,0247B6,open,,
-main,024C18,jsr,0247B6,open,,
-main,024C1C,bra,024C6C,open,,
-main,024C28,jsr,0240F2,open,,
-main,024C38,jsr,0241F0,open,,
-main,024C46,bpl,024C4A,open,,
-main,024C46,fallthrough,024C48,open,,
-main,024C4E,jsr,024A90,open,,
-main,024C5C,jsr,000A56,open,,
-main,024C64,jsr,0249F2,open,,
-main,024C78,jsr,0241F0,open,,
-main,024C84,bpl,02505C,open,,
-main,024C84,fallthrough,024C88,open,,
-main,024C98,bpl,024C9E,open,,
-main,024C98,fallthrough,024C9A,open,,
-main,024CB0,jsr,024296,open,,
-main,024CBA,bpl,024CC2,open,,
-main,024CBA,fallthrough,024CBC,open,,
-main,024D18,jsr,00CE40,open,,
-main,024D22,jsr,0008D8,open,,
-main,024D2E,counter expired,024D32,open,,
-main,024D2E,dbra,024CFA,open,,
-main,024D42,jsr,00094A,open,,
-main,024D4E,jsr,0249F2,open,,
-main,024D5C,bpl,024D60,open,,
-main,024D5C,fallthrough,024D5E,open,,
-main,024D80,jsr,000AF4,open,,
-main,024D8C,bra,02505C,open,,
-main,024DD6,jsr,0240F2,open,,
-main,024DDA,jsr,0241FA,open,,
-main,024DF4,bpl,024DFC,open,,
-main,024DF4,fallthrough,024DF6,open,,
-main,024E30,jsr,02491E,open,,
-main,024E38,jsr,0008D8,open,,
-main,024E40,counter expired,024E44,open,,
-main,024E40,dbra,024E0C,open,,
-main,024E4A,bra,024E58,open,,
-main,024E50,jsr,0008D8,open,,
-main,024E58,jsr,02491E,open,,
-main,024E5C,bpl,024E4C,open,,
-main,024E5C,fallthrough,024E5E,open,,
-main,024E66,bra,02505C,open,,
-main,024E7A,jsr,0240F2,open,,
-main,024E7E,jsr,0241FA,open,,
-main,024E88,bpl,024E8C,open,,
-main,024E88,fallthrough,024E8A,open,,
-main,024E96,jsr,000A56,open,,
-main,024EA2,jsr,0249F2,open,,
-main,024EAA,bra,02505C,open,,
-main,024EE6,bcs,024EF0,open,,
-main,024EE6,fallthrough,024EE8,open,,
-main,024EFC,jsr,00C890,open,,
-main,024F06,bra,02505C,open,,
-main,024F46,beq,024F4A,open,,
-main,024F46,fallthrough,024F48,open,,
-main,024F52,jsr,0241FA,open,,
-main,024F62,jsr,00C6CE,open,,
-main,024F6C,jsr,0008D8,open,,
-main,024F74,jsr,0240BE,open,,
-main,024F78,bne,024F5C,open,,
-main,024F78,fallthrough,024F7A,open,,
-main,024F88,beq,024F94,open,,
-main,024F88,fallthrough,024F8A,open,,
-main,024F8A,jsr,001FBC,open,,
-main,024F9A,jsr,00C6CE,open,,
-main,024FA4,jsr,0008D8,open,,
-main,024FB0,bne,024F94,open,,
-main,024FB0,fallthrough,024FB2,open,,
-main,024FB2,counter expired,024FB6,open,,
-main,024FB2,dbra,024F94,open,,
-main,024FC2,bne,024FD6,open,,
-main,024FC2,fallthrough,024FC4,open,,
-main,024FCE,jsr,000A56,open,,
-main,024FDA,jsr,0249F2,open,,
-main,024FE2,bne,025024,open,,
-main,024FE2,fallthrough,024FE4,open,,
-main,024FE8,jsr,00094A,open,,
-main,025006,jsr,000A60,open,,
-main,025028,jsr,00DCA6,open,,
-main,02503C,jsr,0241FA,open,,
-main,025040,bra,0250CC,open,,
+main,024AA4,jsr,00CE48,gekoppeld,content/celebrations.sample + actors/celebration/lead,quartet.ready houdt openingspose
+main,024AAE,jsr,0008D8,gekoppeld,content/celebrations.sample + actors/celebration/lead,één beurt wachten op andere spelers
+main,024AC2,bne,024AA0,gekoppeld,content/celebrations.sample + actors/celebration/lead,barrier niet nul: blijven staan
+main,024AC2,fallthrough,024AC4,gekoppeld,content/celebrations.sample + actors/celebration/lead,start kwartet
+main,024AC4,rts,,gekoppeld,content/celebrations.sample + actors/celebration/lead,vervolg met groepsanimatie
+main,024AC6,task vector,00BEE4,bord,content/celebrations.sample + actors/celebration/lead,BEE4 als onderbrekingsvector van veldspeler
+main,024ACC,jsr,000AE8,bord,content/celebrations.sample + actors/celebration/lead,AE8 schrijft vector
+main,024AEC,jsr,024058,gekoppeld,content/celebrations.sample + actors/celebration/lead,game/goal_presentation.cast kiest gezichten via rules.captains
+main,024B0A,beq,024EC6,gekoppeld,content/celebrations.sample + actors/celebration/lead,1 late_lead
+main,024B0A,fallthrough,024B0E,gekoppeld,content/celebrations.sample + actors/celebration/lead,test slide
+main,024B10,beq,024DC6,gekoppeld,content/celebrations.sample + actors/celebration/lead,2 slide
+main,024B10,fallthrough,024B14,gekoppeld,content/celebrations.sample + actors/celebration/lead,test solo
+main,024B16,beq,024E6A,gekoppeld,content/celebrations.sample + actors/celebration/lead,3 solo
+main,024B16,fallthrough,024B1A,gekoppeld,content/celebrations.sample + actors/celebration/lead,test kwartet
+main,024B20,beq,024B84,gekoppeld,content/celebrations.sample + actors/celebration/lead,4 kwartet zonder partnerkeuze
+main,024B20,fallthrough,024B22,gekoppeld,content/celebrations.sample + actors/celebration/lead,test opstelling
+main,024B24,beq,024F20,gekoppeld,content/celebrations.sample + actors/celebration/lead,7 lineup
+main,024B24,fallthrough,024B28,gekoppeld,content/celebrations.sample + actors/celebration/lead,zijlijn met optionele partner
+main,024B38,jsr,000A60,gekoppeld,content/celebrations.sample + actors/celebration/lead,video/goal_camera.after_field activeert zijlijncamera
+main,024B46,bne,024B84,gekoppeld,content/celebrations.sample + actors/celebration/lead,aanvoerder krijgt geen partner
+main,024B46,fallthrough,024B48,gekoppeld,content/celebrations.sample + actors/celebration/lead,test pariteit
+main,024B4E,beq,024B84,gekoppeld,content/celebrations.sample + actors/celebration/lead,even: zonder partner
+main,024B4E,fallthrough,024B50,gekoppeld,content/celebrations.sample + actors/celebration/lead,oneven: zoek partner
+main,024B50,jsr,02401C,gekoppeld,content/celebrations.sample + actors/celebration/lead,duet.choose_partner kiest later veldslot
+main,024B54,bcs,024B84,gekoppeld,content/celebrations.sample + actors/celebration/lead,geen kandidaat
+main,024B54,fallthrough,024B56,gekoppeld,content/celebrations.sample + actors/celebration/lead,kandidaat gevonden
+main,024B70,jsr,000AF4,gekoppeld,content/celebrations.sample + actors/celebration/lead,activeer partner via game/goal_actors
+main,024B7C,jsr,0008D8,gekoppeld,content/celebrations.sample + actors/celebration/lead,partner één beurt voorsprong
+main,024B90,jsr,0240F2,gekoppeld,content/celebrations.sample + actors/celebration/lead,zijlijnmarkering −C00 maal teken en 1A80
+main,024B94,jsr,0241FA,gekoppeld,content/celebrations.sample + actors/celebration/lead,ren naar gedeelde markering
+main,024BA4,jsr,0241F0,gekoppeld,content/celebrations.sample + actors/celebration/lead,rail naar −B00 maal teken en 1B60
+main,024BB2,beq,024C20,gekoppeld,content/celebrations.sample + actors/celebration/lead,kwartet
+main,024BB2,fallthrough,024BB4,gekoppeld,content/celebrations.sample + actors/celebration/lead,test sprong
+main,024BB6,beq,024BEE,gekoppeld,content/celebrations.sample + actors/celebration/lead,springende variant
+main,024BB6,fallthrough,024BB8,gekoppeld,content/celebrations.sample + actors/celebration/lead,zwaaiende variant
+main,024BC0,jsr,0240F2,gekoppeld,actors/celebration/duet + content/celebrations,zet groepsdoel B00 maal teken en 1980
+main,024BD0,jsr,0241F0,gekoppeld,actors/celebration/duet + content/celebrations,loop naar −A00 maal teken en 1B60
+main,024BDA,jsr,0248AC,gekoppeld,actors/celebration/duet + content/celebrations,eerste van vier wave-ronden
+main,024BDE,jsr,0248AC,gekoppeld,actors/celebration/duet + content/celebrations,tweede wave-ronde
+main,024BE2,jsr,0248AC,gekoppeld,actors/celebration/duet + content/celebrations,derde wave-ronde
+main,024BE6,jsr,0248AC,gekoppeld,actors/celebration/duet + content/celebrations,vierde wave-ronde
+main,024BEA,bra,024C7C,gekoppeld,actors/celebration/duet + content/celebrations,direct naar meet
+main,024BF6,jsr,0240F2,gekoppeld,actors/celebration/duet + content/celebrations,zet groepsdoel B00 maal teken en 1980
+main,024C06,jsr,0241F0,gekoppeld,actors/celebration/duet + content/celebrations,loop naar −A00 maal teken en 1B60
+main,024C10,jsr,0247B6,gekoppeld,actors/celebration/duet + content/celebrations,eerste aanloop en sprong
+main,024C14,jsr,0247B6,gekoppeld,actors/celebration/duet + content/celebrations,tweede aanloop en sprong
+main,024C18,jsr,0247B6,gekoppeld,actors/celebration/duet + content/celebrations,derde aanloop en sprong
+main,024C1C,bra,024C6C,gekoppeld,actors/celebration/duet + content/celebrations,ga naar cross
+main,024C28,jsr,0240F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,groepsdoel kwartet op 100 maal teken en 1A00
+main,024C38,jsr,0241F0,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,leider naar 100 maal teken en 1B60
+main,024C46,bpl,024C4A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,quartet_right
+main,024C46,fallthrough,024C48,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,quartet_left
+main,024C4E,jsr,024A90,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,wacht als leider op groepsleden
+main,024C5C,jsr,000A56,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,start ritme quartet_lead
+main,024C64,jsr,0249F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,kwartetstrip vanaf tweede sleutel
+main,024C78,jsr,0241F0,gekoppeld,actors/celebration/duet + content/celebrations,cross of quartet.exit naar A00 maal teken en 1B60
+main,024C84,bpl,02505C,gekoppeld,actors/celebration/duet + content/celebrations,geen gereedstaande partner: release
+main,024C84,fallthrough,024C88,gekoppeld,actors/celebration/duet + content/celebrations,partner gereed: encore en meet
+main,024C98,bpl,024C9E,gekoppeld,actors/celebration/duet + content/celebrations,benader van X min 1E0
+main,024C98,fallthrough,024C9A,gekoppeld,actors/celebration/duet + content/celebrations,benader van X plus 1E0
+main,024CB0,jsr,024296,gekoppeld,actors/celebration/duet + content/celebrations,bocht met stuurwoord 30A naar partner
+main,024CBA,bpl,024CC2,gekoppeld,actors/celebration/duet + content/celebrations,pair_right met start X plus 128
+main,024CBA,fallthrough,024CBC,gekoppeld,actors/celebration/duet + content/celebrations,pair_left met start X min 128
+main,024D18,jsr,00CE40,gekoppeld,actors/celebration/duet + content/celebrations,teken sprong met vaste duo-basis
+main,024D22,jsr,0008D8,gekoppeld,actors/celebration/duet + content/celebrations,één beurt per sprongstap
+main,024D2E,counter expired,024D32,gekoppeld,actors/celebration/duet + content/celebrations,na 24 stappen op partnerpositie zetten
+main,024D2E,dbra,024CFA,gekoppeld,actors/celebration/duet + content/celebrations,vervolg boog met vaste horizontale snelheid
+main,024D42,jsr,00094A,gekoppeld,actors/celebration/duet + content/celebrations,verberg losse partner via held_by
+main,024D4E,jsr,0249F2,gekoppeld,actors/celebration/duet + content/celebrations,gezamenlijke pose via clips.pair
+main,024D5C,bpl,024D60,gekoppeld,actors/celebration/duet + content/celebrations,partner kijkt naar 96
+main,024D5C,fallthrough,024D5E,gekoppeld,actors/celebration/duet + content/celebrations,partner kijkt naar 160
+main,024D80,jsr,000AF4,gekoppeld,actors/celebration/duet + content/celebrations,partner vrijgeven voor terugloop naar home
+main,024D8C,bra,02505C,gekoppeld,actors/celebration/duet + content/celebrations,scorer naar release
+main,024DD6,jsr,0240F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,slide-doel −200 maal teken en 1400
+main,024DDA,jsr,0241FA,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,aanloop snelheid 28
+main,024DF4,bpl,024DFC,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,positieve snelheid: slide_right richting 32
+main,024DF4,fallthrough,024DF6,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,negatief: slide_left richting 64
+main,024E30,jsr,02491E,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,pose en volgdoel tijdens glijden
+main,024E38,jsr,0008D8,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,één beurt per geremde stap
+main,024E40,counter expired,024E44,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,activeer raised na stap 48
+main,024E40,dbra,024E0C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,volgende stap met 1/32 vertraging
+main,024E4A,bra,024E58,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,vervolg zonder verplaatsing
+main,024E50,jsr,0008D8,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,wacht één stilstaande beurt
+main,024E58,jsr,02491E,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,speel resterende glijposes
+main,024E5C,bpl,024E4C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,verder binnen strip
+main,024E5C,fallthrough,024E5E,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,eindmarkering
+main,024E66,bra,02505C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,verwijder raised en ga naar release
+main,024E7A,jsr,0240F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,solodoel X nul en Y 1600
+main,024E7E,jsr,0241FA,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,soloaanloop snelheid 28
+main,024E88,bpl,024E8C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,solo_right
+main,024E88,fallthrough,024E8A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,solo_left
+main,024E96,jsr,000A56,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,start ritme solo
+main,024EA2,jsr,0249F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,speel solostrip
+main,024EAA,bra,02505C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,solo naar release
+main,024EE6,bcs,024EF0,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,late_right richting 224
+main,024EE6,fallthrough,024EE8,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,late_left richting 160
+main,024EFC,jsr,00C890,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,speel late_lead
+main,024F06,bra,02505C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,late_lead naar release
+main,024F46,beq,024F4A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,gebruik lineup_x
+main,024F46,fallthrough,024F48,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,spiegel lineup_x
+main,024F52,jsr,0241FA,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,volgorde op veldslot naar rij op Y 100
+main,024F62,jsr,00C6CE,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,toon stand in huidige draairichting
+main,024F6C,jsr,0008D8,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,één beurt per draai
+main,024F74,jsr,0240BE,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,draai naar 192
+main,024F78,bne,024F5C,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,verder draaien
+main,024F78,fallthrough,024F7A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,verminder barrier en zet exact op plaats
+main,024F88,beq,024F94,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,midden zonder extra wachttijd
+main,024F88,fallthrough,024F8A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,overige spelers krijgen extra vertraging
+main,024F8A,jsr,001FBC,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,tel lage drie toevalsbits bij 68
+main,024F9A,jsr,00C6CE,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,stand in octant zes
+main,024FA4,jsr,0008D8,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,wacht één beurt
+main,024FB0,bne,024F94,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,andere spelers nog onderweg
+main,024FB0,fallthrough,024FB2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,eigen timer loopt
+main,024FB2,counter expired,024FB6,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,pose starten
+main,024FB2,dbra,024F94,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,volgende wachtbeurt
+main,024FC2,bne,024FD6,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,gewone deelnemer zonder ritme
+main,024FC2,fallthrough,024FC4,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,centrum activeert ritme
+main,024FCE,jsr,000A56,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,start lineup_lead-ritme
+main,024FDA,jsr,0249F2,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,speel opstellingsstrip
+main,024FE2,bne,025024,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,buiten midden naar home
+main,024FE2,fallthrough,024FE4,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,midden naar release
+main,024FE8,jsr,00094A,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,zet bal stil voor cameraterugloop
+main,025006,jsr,000A60,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,video/goal_camera.return_to_centre start goal_pan
+main,025028,jsr,00DCA6,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,formation.home bepaalt aftrapplaats
+main,02503C,jsr,0241FA,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,rechte snelle terugloop via director.home
+main,025040,bra,0250CC,gekoppeld,actors/celebration/lead + content/celebrations + content/goal_routines,draai naar bal via face_ball
 main,02504C,ble,025056,open,,
 main,02504C,fallthrough,02504E,open,,
 main,02505A,bne,0250AE,open,,
