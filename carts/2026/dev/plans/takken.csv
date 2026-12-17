@@ -2184,84 +2184,84 @@ main,006620,dbra,006620,bord,F3 EEPROM seriële poort,herhaal na watchdogschrijf
 main,006626,rts,,bord,F3 EEPROM seriële poort,herstel D0 na vertraging
 main,006628,jsr,0024B8,bord,F3 EEPROM instellingen,toon bouwdatum en tijd op FIX
 main,006642,rts,,bord,F3 EEPROM instellingen,terug na versievermelding
-main,006666,jsr,0008D8,open,,
-main,00667C,bne,0066A4,open,,
-main,00667C,fallthrough,00667E,open,,
-main,006682,bne,0066A4,open,,
-main,006682,fallthrough,006684,open,,
-main,006688,bne,0066A4,open,,
-main,006688,fallthrough,00668A,open,,
-main,00668C,bne,0066A0,open,,
-main,00668C,fallthrough,00668E,open,,
-main,006692,bne,0066C8,open,,
-main,006692,fallthrough,006694,open,,
-main,006698,beq,006662,open,,
-main,006698,fallthrough,00669A,open,,
-main,00669E,bra,0066CE,open,,
-main,0066A2,bra,0066A8,open,,
-main,0066A8,jsr,0068E4,open,,
-main,0066C6,bra,006662,open,,
-main,0066D4,jsr,0079CC,open,,
-main,0066E0,jsr,0079D8,open,,
-main,006722,bcs,00674E,open,,
-main,006722,fallthrough,006724,open,,
-main,006728,bcc,0066AC,open,,
-main,006728,fallthrough,00672C,open,,
-main,00673A,jsr,00690E,open,,
-main,00674A,bra,0066AC,open,,
-main,006752,bcs,006758,open,,
-main,006752,fallthrough,006754,open,,
-main,006756,bra,00672C,open,,
-main,00675A,bcc,00672C,open,,
-main,00675A,fallthrough,00675C,open,,
-main,00675E,bra,00672C,open,,
-main,006788,ble,0067CA,open,,
-main,006788,fallthrough,00678A,open,,
-main,006794,bmi,0067A0,open,,
-main,006794,fallthrough,006796,open,,
-main,006798,bmi,0067CA,open,,
-main,006798,fallthrough,00679A,open,,
-main,00679E,bcs,0067AA,open,,
-main,00679E,fallthrough,0067A0,open,,
-main,0067A8,bra,0067B0,open,,
-main,0067B6,bvs,0067C2,open,,
-main,0067B6,fallthrough,0067B8,open,,
-main,0067C0,rts,,open,,
-main,0067C8,rts,,open,,
-main,0067D0,rts,,open,,
-main,0067D4,beq,006760,open,,
-main,0067D4,fallthrough,0067D6,open,,
-main,006810,ble,0067CA,open,,
-main,006810,fallthrough,006812,open,,
-main,006826,jmp,0067B0,open,,
-main,0068D6,bmi,0068E0,open,,
-main,0068D6,fallthrough,0068D8,open,,
-main,0068DE,rts,,open,,
-main,0068E2,rts,,open,,
-main,0068EA,jsr,0079CC,open,,
-main,0068F6,jsr,0079D8,open,,
-main,006924,jsr,006A26,open,,
-main,006992,bcs,0069E8,open,,
-main,006992,fallthrough,006994,open,,
-main,006998,blt,0069A0,open,,
-main,006998,fallthrough,00699A,open,,
-main,0069C2,beq,0069E0,open,,
-main,0069C2,fallthrough,0069C4,open,,
-main,0069E4,counter expired,0069E8,open,,
-main,0069E4,dbra,0069B0,open,,
-main,0069FE,bcs,006A24,open,,
-main,0069FE,fallthrough,006A00,open,,
-main,006A20,counter expired,006A24,open,,
-main,006A20,dbra,006A06,open,,
-main,006A24,rts,,open,,
-main,006A40,beq,006A68,open,,
-main,006A40,fallthrough,006A42,open,,
-main,006A50,bge,006A68,open,,
-main,006A50,fallthrough,006A52,open,,
-main,006A60,counter expired,006A64,open,,
-main,006A60,dbra,006A32,open,,
-main,006A66,rts,,open,,
-main,006A76,rts,,open,,
+main,006666,jsr,0008D8,gekoppeld,video/camera.latch + advance_scroll,volgende projectiebeurt met vertraagde scroll
+main,00667C,bne,0066A4,gekoppeld,video/camera.latch + advance_scroll,hoek gewijzigd vernieuw projectie
+main,00667C,fallthrough,00667E,gekoppeld,video/camera.latch + advance_scroll,vergelijk brandpuntsafstand
+main,006682,bne,0066A4,gekoppeld,video/camera.latch + advance_scroll,brandpuntsafstand gewijzigd
+main,006682,fallthrough,006684,gekoppeld,video/camera.latch + advance_scroll,vergelijk hoogte
+main,006688,bne,0066A4,gekoppeld,video/camera.latch + advance_scroll,hoogte gewijzigd
+main,006688,fallthrough,00668A,gekoppeld,video/camera.latch + advance_scroll,lens gelijk
+main,00668C,bne,0066A0,bord,video/camera.latch + advance_scroll,herhaal volledige opbouw voor tweede lijnbuffer
+main,00668C,fallthrough,00668E,gekoppeld,video/camera.latch + advance_scroll,controleer verticale scroll
+main,006692,bne,0066C8,gekoppeld,video/camera.latch + advance_scroll,verticale positie gewijzigd
+main,006692,fallthrough,006694,gekoppeld,video/camera.latch + advance_scroll,ongewijzigde positie
+main,006698,beq,006662,gekoppeld,video/camera.latch + advance_scroll,hergebruik bestaande veldgrens
+main,006698,fallthrough,00669A,bord,video/camera.latch + advance_scroll,tweede lijnbuffer bijwerken
+main,00669E,bra,0066CE,bord,video/camera.latch + advance_scroll,ververs resterende scrollbuffer
+main,0066A2,bra,0066A8,bord,video/camera.latch + advance_scroll,ververs resterende lensbuffer
+main,0066A8,jsr,0068E4,gekoppeld,video/camera.latch + advance_scroll,herbereken coëfficiënten na lenswijziging
+main,0066C6,bra,006662,gekoppeld,video/camera.latch + advance_scroll,schuif vorige scroll door naar split_y
+main,0066D4,jsr,0079CC,gekoppeld,video/camera.latch + advance_scroll,sinus uit ic_lens
+main,0066E0,jsr,0079D8,gekoppeld,video/camera.latch + advance_scroll,cosinus uit omgekeerde lensindex
+main,006722,bcs,00674E,gekoppeld,video/camera.latch + advance_scroll,oude grens binnen beeld
+main,006722,fallthrough,006724,gekoppeld,video/camera.latch + advance_scroll,vorige grens op of boven laatste regel
+main,006728,bcc,0066AC,gekoppeld,video/camera.latch + advance_scroll,bij beide grenzen buiten beeld behoud volledig veld
+main,006728,fallthrough,00672C,gekoppeld,video/camera.latch + advance_scroll,herbereken vanaf zichtbare grens
+main,00673A,jsr,00690E,gekoppeld,video/camera.latch + advance_scroll,video/field.project_ground verwerkt veranderd bereik
+main,00674A,bra,0066AC,bord,video/camera.latch + advance_scroll,herstel volledig werkbereik 0 tot 223
+main,006752,bcs,006758,gekoppeld,video/camera.latch + advance_scroll,beide grenzen zichtbaar kies laagste
+main,006752,fallthrough,006754,gekoppeld,video/camera.latch + advance_scroll,alleen vorige grens zichtbaar
+main,006756,bra,00672C,gekoppeld,video/camera.latch + advance_scroll,herzien vanaf vorige grens
+main,00675A,bcc,00672C,gekoppeld,video/camera.latch + advance_scroll,nieuwe grens niet hoger dan oude
+main,00675A,fallthrough,00675C,gekoppeld,video/camera.latch + advance_scroll,oude grens lager
+main,00675E,bra,00672C,gekoppeld,video/camera.latch + advance_scroll,herzien vanaf laagste van beide
+main,006788,ble,0067CA,gekoppeld,video/camera.project_relative,niet-positieve grondnoemer verwerpt projectie
+main,006788,fallthrough,00678A,gekoppeld,video/camera.project_relative,deel verticale grondterm
+main,006794,bmi,0067A0,gekoppeld,video/camera.project_relative,negatieve rij via extrapolatie
+main,006794,fallthrough,006796,gekoppeld,video/camera.project_relative,controleer teken van volledig quotiënt
+main,006798,bmi,0067CA,uitgesteld,video/camera.project_relative,negatief lang resultaat met niet-negatief laag woord niet afzonderlijk afgewezen in Lua; bereik bepalen
+main,006798,fallthrough,00679A,gekoppeld,video/camera.project_relative,controleer rij tegen 224
+main,00679E,bcs,0067AA,gekoppeld,video/camera.project_relative,schaal uit lineaire veldreeks binnen beeld
+main,00679E,fallthrough,0067A0,gekoppeld,video/camera.project_relative,extrapoleer na laatste lijn
+main,0067A8,bra,0067B0,gekoppeld,video/camera.project_relative,zelfde basis en helling buiten raster
+main,0067B6,bvs,0067C2,gekoppeld,video/camera.project_relative,horizontaal product buiten getekend langwoord
+main,0067B6,fallthrough,0067B8,gekoppeld,video/camera.project_relative,geldig product normaliseren
+main,0067C0,rts,,gekoppeld,video/camera.project_relative,schaal en schermpositie met Y-offset zestien
+main,0067C8,rts,,gekoppeld,video/camera.project_relative,bij overflow schaal nul en rij 256
+main,0067D0,rts,,gekoppeld,video/camera.project_relative,bij ongeldige diepte schaal nul en rij min 256
+main,0067D4,beq,006760,gekoppeld,video/camera.project_relative,nulhoogte gebruikt grondpad
+main,0067D4,fallthrough,0067D6,gekoppeld,video/camera.project_relative,projecteer met Z-term
+main,006810,ble,0067CA,gekoppeld,video/camera.project_relative,niet-positieve noemer verwerpt luchtpositie
+main,006810,fallthrough,006812,gekoppeld,video/camera.project_relative,bereken luchtpositie en schaal zonder Z in noemer
+main,006826,jmp,0067B0,gekoppeld,video/camera.project_relative,deel horizontale projectie met grondpad
+main,0068D6,bmi,0068E0,gekoppeld,video/pitch_sprites.compose,negatieve zoomreductie naar volledige grootte
+main,0068D6,fallthrough,0068D8,gekoppeld,video/pitch_sprites.compose,zelfde reductie in beide assen
+main,0068DE,rts,,gekoppeld,video/pitch_sprites.compose,symmetrische schaaleenheid na omzetting
+main,0068E2,rts,,gekoppeld,video/pitch_sprites.compose,volle grootte 256 bij F3-zoom nul
+main,0068EA,jsr,0079CC,gekoppeld,video/camera.latch + advance_scroll,sinus uit ic_lens
+main,0068F6,jsr,0079D8,gekoppeld,video/camera.latch + advance_scroll,cosinus uit omgekeerde lensindex
+main,006924,jsr,006A26,gekoppeld,video/field.project_ground + video/camera.field_edge,bepaal laatste veldlijn met inverse projectie
+main,006992,bcs,0069E8,bord,video/field.project_ground + video/camera.field_edge,geen veldregels in gevraagde deelupdate
+main,006992,fallthrough,006994,gekoppeld,video/field.project_ground + video/camera.field_edge,werk veldregels bij
+main,006998,blt,0069A0,bord,video/field.project_ground + video/camera.field_edge,werk tot berekende grens
+main,006998,fallthrough,00699A,bord,video/field.project_ground + video/camera.field_edge,beperk tot aangevraagde hoogte
+main,0069C2,beq,0069E0,gekoppeld,video/field.project_ground + video/camera.field_edge,gelijke horizontale stap behoud oorsprong
+main,0069C2,fallthrough,0069C4,gekoppeld,video/field.project_ground + video/camera.field_edge,bereken nieuwe horizontale oorsprong
+main,0069E4,counter expired,0069E8,gekoppeld,video/field.project_ground + video/camera.field_edge,laatste veldlijn
+main,0069E4,dbra,0069B0,gekoppeld,video/field.project_ground + video/camera.field_edge,volgende schaal via helling
+main,0069FE,bcs,006A24,bord,video/field.project_ground + video/camera.field_edge,geen resterende regels in deelupdate
+main,0069FE,fallthrough,006A00,gekoppeld,video/field.project_ground + video/camera.field_edge,bereken tribune vanaf grens
+main,006A20,counter expired,006A24,gekoppeld,video/field.project_ground + video/camera.field_edge,tribune volledig
+main,006A20,dbra,006A06,gekoppeld,video/field.project_ground + video/camera.field_edge,stadium_planes.terrace gebruikt vaste verticale stap over resterende lijnen
+main,006A24,rts,,gekoppeld,video/field.project_ground + video/camera.field_edge,veld en eventuele tribune gereed
+main,006A40,beq,006A68,gekoppeld,video/field.project_ground + video/camera.field_edge,horizon bij deler nul beëindigt veld
+main,006A40,fallthrough,006A42,gekoppeld,video/field.project_ground + video/camera.field_edge,bereken inverse afstand
+main,006A50,bge,006A68,gekoppeld,video/field.project_ground + video/camera.field_edge,rand bereikt
+main,006A50,fallthrough,006A52,gekoppeld,video/field.project_ground + video/camera.field_edge,lijn ligt nog op veld
+main,006A60,counter expired,006A64,gekoppeld,video/field.project_ground + video/camera.field_edge,alle 224 lijnen liggen op veld
+main,006A60,dbra,006A32,gekoppeld,video/field.project_ground + video/camera.field_edge,zoek volgende grens via monotone deling
+main,006A66,rts,,gekoppeld,video/field.project_ground + video/camera.field_edge,rand op laatste zichtbare veldlijn
+main,006A76,rts,,gekoppeld,video/field.project_ground + video/camera.field_edge,laatste veldlijn vóór tribune
 main,006C78,bne,006C8A,open,,
 main,006C78,fallthrough,006C7A,open,,
 main,006C94,jsr,0009E6,open,,
@@ -2570,8 +2570,8 @@ main,0077BC,table,010D08,gekoppeld,field_effects.reserve,content.debris 1
 main,0077C0,table,010D10,gekoppeld,field_effects.reserve,content.debris 2
 main,0077C4,table,010DD8,gekoppeld,field_effects.reserve,content.floating
 main,0077C8,table,018248,gekoppeld,field_effects.reserve,content.boot
-main,0079D6,rts,,open,,
-main,0079E2,rts,,open,,
+main,0079D6,rts,,gekoppeld,video/camera.latch + advance_scroll,sinus uit oplopende kwartgolftabel
+main,0079E2,rts,,gekoppeld,video/camera.latch + advance_scroll,cosinus via 255 min hoek
 main,0079F8,beq,007A00,open,,
 main,0079F8,fallthrough,0079FA,open,,
 main,0079FE,rts,,open,,
