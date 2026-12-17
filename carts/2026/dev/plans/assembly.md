@@ -23,7 +23,7 @@ en en_sound_map). De resultaten blijven lokaal.
 | Instructies via statische paden | 35002 | 985 |
 | Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1135 | 83 |
 | Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 353 | 38 |
+| Niet ingedeelde intervallen | 351 | 38 |
 
 22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
 van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.

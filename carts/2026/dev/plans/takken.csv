@@ -7237,7 +7237,7 @@ main,016F3E,jsr,0008D8,open,,
 main,016F44,bra,016F1E,open,,
 main,016F4A,counter expired,016F4E,open,,
 main,016F4A,dbra,016F24,open,,
-main,016F50,jsr,017562,open,,
+main,016F50,jsr,017562,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,keeper maakt eigen doelpunt: wacht vóór cast
 main,016F54,bra,016F5C,open,,
 main,016F58,jsr,017500,open,,
 main,016F60,jsr,017554,open,,
@@ -7287,7 +7287,7 @@ main,0170A2,jsr,000AF4,open,,
 main,0170C2,jsr,0008D8,open,,
 main,0170CC,jsr,017554,open,,
 main,0170D4,jsr,017554,open,,
-main,0170DA,jsr,017562,open,,
+main,0170DA,jsr,017562,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,gewoon doelpunt: wacht na start veldspelers
 main,0170DE,jsr,017310,open,,
 main,0170E4,jsr,0172E6,open,,
 main,0170EC,bpl,017102,open,,
@@ -7432,258 +7432,258 @@ main,0174F2,jsr,0008D8,open,,
 main,0174FC,bne,0174E2,open,,
 main,0174FC,fallthrough,0174FE,open,,
 main,0174FE,bra,0174A2,open,,
-main,017504,bne,017548,open,,
-main,017504,fallthrough,017506,open,,
-main,01750A,beq,017548,open,,
-main,01750A,fallthrough,01750C,open,,
-main,01750C,bmi,01752E,open,,
-main,01750C,fallthrough,01750E,open,,
-main,017512,bne,01752E,open,,
-main,017512,fallthrough,017514,open,,
-main,017518,jsr,000AF4,open,,
-main,01752C,bra,01753A,open,,
-main,017548,rts,,open,,
-main,017556,bsr,017500,open,,
-main,01755C,counter expired,017560,open,,
-main,01755C,dbra,017556,open,,
-main,017560,rts,,open,,
-main,017566,ble,017574,open,,
-main,017566,fallthrough,017568,open,,
-main,01756C,jsr,0008D8,open,,
-main,017572,bra,017562,open,,
-main,017574,bra,017500,open,,
-main,017580,jsr,00099C,open,,
-main,017590,beq,017778,open,,
-main,017590,fallthrough,017594,open,,
-main,01759E,jsr,01ACD0,open,,
-main,0175AA,beq,0176F2,open,,
-main,0175AA,fallthrough,0175AE,open,,
-main,0175BE,bpl,017650,open,,
-main,0175BE,fallthrough,0175C2,open,,
-main,0175CA,bpl,017602,open,,
-main,0175CA,fallthrough,0175CC,open,,
-main,0175D8,bcc,0175E4,open,,
-main,0175D8,fallthrough,0175DA,open,,
-main,0175DE,jsr,001884,open,,
-main,0175E8,jsr,001884,open,,
-main,0175F2,jsr,001A58,open,,
-main,0175FC,jsr,001884,open,,
-main,017604,jsr,01777C,open,,
-main,01760C,jsr,0008D8,open,,
-main,01761C,bpl,017622,open,,
-main,01761C,fallthrough,01761E,open,,
-main,017636,bpl,017640,open,,
-main,017636,fallthrough,017638,open,,
-main,017640,jsr,01779C,open,,
-main,017648,jsr,017562,open,,
-main,01764C,bra,017778,open,,
-main,01765A,bpl,01767A,open,,
-main,01765A,fallthrough,01765C,open,,
-main,017660,jsr,001884,open,,
-main,01766A,jsr,001A58,open,,
-main,017674,jsr,001884,open,,
-main,01768C,bpl,01769A,open,,
-main,01768C,fallthrough,01768E,open,,
-main,0176A8,ble,0176B0,open,,
-main,0176A8,fallthrough,0176AA,open,,
-main,0176C4,jsr,000AF4,open,,
-main,0176CC,jsr,01777C,open,,
-main,0176D4,jsr,0008D8,open,,
-main,0176E0,jsr,0177B0,open,,
-main,0176EA,jsr,017796,open,,
-main,0176EE,bra,017778,open,,
-main,0176FA,bpl,01771A,open,,
-main,0176FA,fallthrough,0176FC,open,,
-main,017700,jsr,001884,open,,
-main,01770A,jsr,001A58,open,,
-main,017714,jsr,001884,open,,
-main,017724,jsr,000AF4,open,,
-main,01772C,jsr,01777C,open,,
-main,017734,jsr,0008D8,open,,
-main,017744,ble,01774A,open,,
-main,017744,fallthrough,017746,open,,
-main,01775E,bne,017768,open,,
-main,01775E,fallthrough,017760,open,,
-main,01776E,jsr,0177B0,open,,
-main,017774,jsr,017796,open,,
-main,017778,jsr,000A82,open,,
-main,017782,bne,017786,open,,
-main,017782,fallthrough,017784,open,,
-main,01778E,jsr,0009E6,open,,
-main,017794,rts,,open,,
-main,017798,jsr,017500,open,,
-main,0177A2,jsr,017554,open,,
-main,0177AC,bra,017554,open,,
-main,0177C6,ble,0177F0,open,,
-main,0177C6,fallthrough,0177C8,open,,
-main,0177DC,bcc,0177E8,open,,
-main,0177DC,fallthrough,0177DE,open,,
-main,0177E6,bra,0177F0,open,,
-main,0177EA,bcc,0177F0,open,,
-main,0177EA,fallthrough,0177EC,open,,
-main,0177F4,counter expired,0177F8,open,,
-main,0177F4,dbra,0177C2,open,,
-main,0177FE,bls,017802,open,,
-main,0177FE,fallthrough,017800,open,,
-main,017808,rts,,open,,
-main,017816,jsr,02F0DC,open,,
-main,017830,jsr,013640,open,,
-main,01783A,jmp,009D9E,open,,
-main,017850,jsr,008578,open,,
-main,017860,bge,017864,open,,
-main,017860,fallthrough,017862,open,,
-main,017864,jsr,017AAA,open,,
-main,017886,jsr,00099C,open,,
-main,017890,jsr,00094A,open,,
-main,01789A,bpl,0178FE,open,,
-main,01789A,fallthrough,01789C,open,,
-main,0178B0,beq,0178CE,open,,
-main,0178B0,fallthrough,0178B2,open,,
-main,0178C6,bne,0178CA,open,,
-main,0178C6,fallthrough,0178C8,open,,
-main,0178CE,jsr,017A36,open,,
-main,0178D6,bne,0178A0,open,,
-main,0178D6,fallthrough,0178D8,open,,
-main,0178D8,bsr,0178EE,open,,
-main,0178DA,bne,0178A0,open,,
-main,0178DA,fallthrough,0178DC,open,,
-main,0178E6,condition true,0178EA,open,,
-main,0178E6,counter expired,0178EA,open,,
-main,0178E6,dbne,0178A0,open,,
-main,0178EA,bra,01798A,open,,
-main,0178F2,beq,0178FC,open,,
-main,0178F2,fallthrough,0178F4,open,,
-main,0178F6,bgt,0178FC,open,,
-main,0178F6,fallthrough,0178F8,open,,
-main,0178FC,rts,,open,,
-main,017904,bne,017974,open,,
-main,017904,fallthrough,017906,open,,
-main,017906,jsr,001FBC,open,,
-main,017918,jsr,002038,open,,
-main,017932,beq,017938,open,,
-main,017932,fallthrough,017934,open,,
-main,01793A,jsr,0177B0,open,,
-main,01794C,jsr,00733C,open,,
-main,01795E,bcc,017966,open,,
-main,01795E,fallthrough,017960,open,,
-main,017964,bra,017974,open,,
-main,01796A,jsr,007538,open,,
-main,017974,jsr,017A36,open,,
-main,01797C,bne,017974,open,,
-main,01797C,fallthrough,01797E,open,,
-main,01797E,jsr,0178EE,open,,
-main,017982,bne,017900,open,,
-main,017982,fallthrough,017986,open,,
-main,017986,counter expired,01798A,open,,
-main,017986,dbra,017900,open,,
-main,01798A,jsr,017A6C,open,,
-main,01799E,bls,0179B4,open,,
-main,01799E,fallthrough,0179A0,open,,
-main,0179A8,bpl,0179AC,open,,
-main,0179A8,fallthrough,0179AA,open,,
-main,0179AC,jsr,0134EA,open,,
-main,0179B2,bra,0179FA,open,,
-main,0179B4,beq,0179BE,open,,
-main,0179B4,fallthrough,0179B6,open,,
-main,0179B6,jsr,013526,open,,
-main,0179BC,bra,0179FA,open,,
-main,0179BE,jsr,013526,open,,
-main,0179C8,jsr,00099C,open,,
-main,0179D2,jsr,002038,open,,
-main,0179E8,jsr,001884,open,,
-main,0179EE,jsr,00846A,open,,
-main,0179FA,counter expired,0179FE,open,,
-main,0179FA,dbra,017990,open,,
-main,017A04,jsr,013526,open,,
-main,017A0A,counter expired,017A0E,open,,
-main,017A0A,dbra,017A02,open,,
-main,017A16,jsr,00C6CE,open,,
-main,017A20,jsr,0008D8,open,,
-main,017A26,counter expired,017A2A,open,,
-main,017A26,dbra,017A10,open,,
-main,017A30,jmp,009D9E,open,,
-main,017A4C,bls,017A50,open,,
-main,017A4C,fallthrough,017A4E,open,,
-main,017A66,jmp,0134EA,open,,
-main,017A70,bpl,017A86,open,,
-main,017A70,fallthrough,017A72,open,,
-main,017A76,jsr,001A58,open,,
-main,017A80,jsr,001884,open,,
-main,017AA8,rts,,open,,
-main,017AC6,jsr,013738,open,,
-main,017ADA,ble,017AE2,open,,
-main,017ADA,fallthrough,017ADC,open,,
-main,017AE2,rts,,open,,
-main,017AF4,jsr,008578,open,,
-main,017B06,jsr,017AAA,open,,
-main,017B16,ble,017B1E,open,,
-main,017B16,fallthrough,017B18,open,,
-main,017B22,ble,017B28,open,,
-main,017B22,fallthrough,017B24,open,,
-main,017B32,jsr,002038,open,,
-main,017B5E,bpl,017BC6,open,,
-main,017B5E,fallthrough,017B60,open,,
-main,017B6E,jsr,01819A,open,,
-main,017B72,bmi,017B94,open,,
-main,017B72,fallthrough,017B74,open,,
-main,017B78,beq,017B94,open,,
-main,017B78,fallthrough,017B7A,open,,
-main,017B7E,beq,017B94,open,,
-main,017B7E,fallthrough,017B80,open,,
-main,017B9A,jsr,00C6CE,open,,
-main,017BA4,jsr,0008D8,open,,
-main,017BAE,bne,017B64,open,,
-main,017BAE,fallthrough,017BB0,open,,
-main,017BB0,jsr,0178EE,open,,
-main,017BB4,bne,017B64,open,,
-main,017BB4,fallthrough,017BB6,open,,
-main,017BC0,condition true,017BC4,open,,
-main,017BC0,counter expired,017BC4,open,,
-main,017BC0,dbne,017B64,open,,
-main,017BC4,bra,017C0A,open,,
-main,017BCE,bne,017BE4,open,,
-main,017BCE,fallthrough,017BD0,open,,
-main,017BD2,jsr,001FBC,open,,
-main,017BEA,jsr,00C6CE,open,,
-main,017BF4,jsr,0008D8,open,,
-main,017BFE,bne,017BE4,open,,
-main,017BFE,fallthrough,017C00,open,,
-main,017C00,jsr,0178EE,open,,
-main,017C04,bne,017BCA,open,,
-main,017C04,fallthrough,017C06,open,,
-main,017C06,counter expired,017C0A,open,,
-main,017C06,dbra,017BCA,open,,
-main,017C0E,jsr,002038,open,,
-main,017C24,jsr,008460,open,,
-main,017C3A,jsr,017A6C,open,,
-main,017C4C,bpl,017C84,open,,
-main,017C4C,fallthrough,017C4E,open,,
-main,017C5C,bcs,017C60,open,,
-main,017C5C,fallthrough,017C5E,open,,
-main,017C62,bne,017C84,open,,
-main,017C62,fallthrough,017C64,open,,
-main,017C6A,jsr,01AC50,open,,
-main,017C72,jsr,00778E,open,,
-main,017C76,bne,017C84,open,,
-main,017C76,fallthrough,017C78,open,,
-main,017C88,jsr,00C7FA,open,,
-main,017C8E,bra,017A0E,open,,
-main,017C9A,task vector,017CB8,open,,
-main,017CA0,jsr,000AE8,open,,
-main,017CAE,jsr,0008D8,open,,
-main,017CB4,counter expired,017CB8,open,,
-main,017CB4,dbra,017CAA,open,,
-main,017CBC,jsr,000AE8,open,,
-main,017CCC,jsr,0009E6,open,,
-main,017CD6,jsr,0008D8,open,,
-main,017CE0,bne,017CD2,open,,
-main,017CE0,fallthrough,017CE2,open,,
-main,017CE6,jsr,0008D8,open,,
-main,017CF0,bmi,017D0E,open,,
-main,017CF0,fallthrough,017CF2,open,,
-main,017CFC,bpl,017D04,open,,
-main,017CFC,fallthrough,017CFE,open,,
-main,017D0A,bra,017578,open,,
+main,017504,bne,017548,gekoppeld,game/formation.recall + actors/footballer/field_restart,bezette opdracht niet vervangen
+main,017504,fallthrough,017506,gekoppeld,game/formation.recall + actors/footballer/field_restart,vrije positie op aanwezigheid toetsen
+main,01750A,beq,017548,gekoppeld,game/formation.recall + actors/footballer/field_restart,lege of verwijderde positie overslaan
+main,01750A,fallthrough,01750C,gekoppeld,game/formation.recall + actors/footballer/field_restart,actieve speler beoordelen
+main,01750C,bmi,01752E,open,,negatief veldrecord bewaart +FA en +FC; controleer hervatting via veldtaak; geen directe lezers +FA of +FC gevonden
+main,01750C,fallthrough,01750E,gekoppeld,game/formation.recall + actors/footballer/field_restart,positief veldrecord: toets huidige actie
+main,017512,bne,01752E,open,,opdracht naast actie +1C: herstel na afloop vergelijken
+main,017512,fallthrough,017514,gekoppeld,game/formation.recall + actors/footballer/field_restart,gewone veldspeler onderbreken
+main,017518,jsr,000AF4,gekoppeld,game/formation.recall + actors/footballer/field_restart,appoint of regroup onderbreekt normale veldbeurt
+main,01752C,bra,01753A,gekoppeld,game/formation.recall + actors/footballer/field_restart,nieuwe opdracht zonder voorgaande taak
+main,017548,rts,,gekoppeld,game/formation.recall + actors/footballer/field_restart,terug na toewijzing of bezet slot
+main,017556,bsr,017500,gekoppeld,game/formation.recall + actors/footballer/field_restart,toets bezetting per veldspeler
+main,01755C,counter expired,017560,gekoppeld,game/formation.recall + actors/footballer/field_restart,tien posities van deze ploeg verwerkt
+main,01755C,dbra,017556,gekoppeld,game/formation.recall + actors/footballer/field_restart,volgende veldspeler
+main,017560,rts,,gekoppeld,game/formation.recall + actors/footballer/field_restart,ploegopdracht afgerond
+main,017566,ble,017574,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,geland: geef keeper opdracht
+main,017566,fallthrough,017568,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,keeper nog boven de grond
+main,01756C,jsr,0008D8,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,wacht een veldbeurt zonder overige spelers te blokkeren
+main,017572,bra,017562,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,toets hoogte opnieuw
+main,017574,bra,017500,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,dispatch goal_kick of conceded na landing
+main,017580,jsr,00099C,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,hervat baltaak: uitsluitend geparkeerde bal blijft staan
+main,017590,beq,017778,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,lijnbits al gewist: trek aanvraag in
+main,017590,fallthrough,017594,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,uit of achter: onderbreek wedstrijd
+main,01759E,jsr,01ACD0,gekoppeld,game/restart_sequence.award_boundary,pitch_invader.due vóór publieksreactie en aankondiging
+main,0175AA,beq,0176F2,gekoppeld,rules/restarts.boundary,zijlijn: inworp voor andere ploeg
+main,0175AA,fallthrough,0175AE,gekoppeld,rules/restarts.boundary,achterlijn: vergelijk speelhelft en laatste ploeg
+main,0175BE,bpl,017650,gekoppeld,rules/restarts.boundary,verdediger laatst aan bal: corner
+main,0175BE,fallthrough,0175C2,gekoppeld,rules/restarts.boundary,aanvaller laatst aan bal: doeltrap
+main,0175CA,bpl,017602,uitgesteld,,demo zonder stadionwissel bij doeltrap
+main,0175CA,fallthrough,0175CC,gekoppeld,game/set_piece.resolve_exit + game/restart_sequence.resume_boundary,betaald: toets hoe ver bal naast doel ging
+main,0175D8,bcc,0175E4,gekoppeld,game/set_piece.resolve_exit + game/restart_sequence.resume_boundary,buiten 580h tot 1580h: geen reactie
+main,0175D8,fallthrough,0175DA,gekoppeld,game/set_piece.resolve_exit + game/restart_sequence.resume_boundary,binnen inclusief randen: activeer bijna-doelpunt
+main,0175DE,jsr,001884,gekoppeld,game/set_piece.resolve_exit + game/restart_sequence.resume_boundary,crowd_setback na eventuele veldbestorming
+main,0175E8,jsr,001884,gekoppeld,game/stands.interruption,doeltrap: start tribune 3C
+main,0175F2,jsr,001A58,gekoppeld,game/stands.interruption,doeltrap: stop veldspel 6B
+main,0175FC,jsr,001884,gekoppeld,game/stands.interruption,doeltrap: start reactie 3E
+main,017604,jsr,01777C,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,start GOAL KICK
+main,01760C,jsr,0008D8,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,benoem nemer na dertig beurten
+main,01761C,bpl,017622,geen_effect,,positief hulpanker 1700h op 1F92; formatie leest 2924 en volgende overtreding schrijft 20832
+main,01761C,fallthrough,01761E,geen_effect,,negatief hulpanker op 1F92; doeltrap gebruikt zijde van 1B02
+main,017636,bpl,017640,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,positieve achterlijn: thuiskeeper
+main,017636,fallthrough,017638,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,negatieve achterlijn: uitkeeper
+main,017640,jsr,01779C,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,formatie van beide ploegen vóór landing keeper
+main,017648,jsr,017562,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,wacht op keeper via await_landing
+main,01764C,bra,017778,gekoppeld,content/restart_presentation.goal_kick + game/set_piece.appoint,doeltrap overgedragen aan keeper
+main,01765A,bpl,01767A,uitgesteld,,demo zonder stadionwissel bij corner
+main,01765A,fallthrough,01765C,gekoppeld,game/stands.interruption,betaald: tribune onderbreken bij corner
+main,017660,jsr,001884,gekoppeld,game/stands.interruption,corner: start tribune 3C
+main,01766A,jsr,001A58,gekoppeld,game/stands.interruption,corner: stop veldspel 6B
+main,017674,jsr,001884,gekoppeld,game/stands.interruption,corner: start reactie 3E
+main,01768C,bpl,01769A,gekoppeld,game/set_piece.resolve_exit,positieve X: uit trapt vanaf 1A80h
+main,01768C,fallthrough,01768E,gekoppeld,game/set_piece.resolve_exit,negatieve X: thuis trapt vanaf -1A80h en laagste kwadrantbit gezet
+main,0176A8,ble,0176B0,gekoppeld,game/set_piece.resolve_exit,Y maximaal E80h: hoek op 80h
+main,0176A8,fallthrough,0176AA,gekoppeld,game/set_piece.resolve_exit,Y hoger: hoek op 1980h en kwadrant plus twee
+main,0176C4,jsr,000AF4,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.corner,scheidsrechter ontvangt ball_out bij corner
+main,0176CC,jsr,01777C,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.corner,start CORNER KICK
+main,0176D4,jsr,0008D8,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.corner,wacht dertig beurten voor aanwijzing
+main,0176E0,jsr,0177B0,gekoppeld,game/set_piece.appoint,kies nemer bij hoekvlag via actor.pick
+main,0176EA,jsr,017796,gekoppeld,game/set_piece.appoint,take_restart voor corner en beide ploegen hergroeperen
+main,0176EE,bra,017778,gekoppeld,game/set_piece.appoint,regie overgedragen aan nemer
+main,0176FA,bpl,01771A,uitgesteld,,demo zonder stadionwissel bij inworp
+main,0176FA,fallthrough,0176FC,gekoppeld,game/stands.interruption,betaald: tribune onderbreken bij inworp
+main,017700,jsr,001884,gekoppeld,game/stands.interruption,inworp: start tribune 3C
+main,01770A,jsr,001A58,gekoppeld,game/stands.interruption,inworp: stop veldspel 6B
+main,017714,jsr,001884,gekoppeld,game/stands.interruption,inworp: start reactie 3E
+main,017724,jsr,000AF4,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.throw_in,scheidsrechter ontvangt ball_out bij inworp
+main,01772C,jsr,01777C,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.throw_in,start THROW IN
+main,017734,jsr,0008D8,gekoppeld,game/restart_sequence.resume_boundary + content/restart_presentation.throw_in,wacht dertig beurten voor aanwijzing
+main,017744,ble,01774A,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,lage zijlijn: Y wordt 80h
+main,017744,fallthrough,017746,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,hoge zijlijn: Y wordt 1980h
+main,01775E,bne,017768,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,uit raakte laatst: thuis gooit
+main,01775E,fallthrough,017760,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,thuis raakte laatst: uit gooit
+main,01776E,jsr,0177B0,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,kies inwerper bij aangepaste positie
+main,017774,jsr,017796,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,take_restart voor ingooi en beide ploegen hergroeperen
+main,017778,jsr,000A82,gekoppeld,game/set_piece.appoint + rules/restarts.boundary,einde toewijzing; spelers voeren zelf de opdracht uit
+main,017782,bne,017786,onbereikbaar,,taak 30 start via A36 met A2 nul; 17604 en 176CC en 1772C lezen ROM-byte 000000=00 vóór eerste spelerkeuze
+main,017782,fallthrough,017784,gekoppeld,content/restart_presentation.boundary,negatieve melding voor alle drie de lijnhervattingen onafhankelijk van ploeg
+main,01778E,jsr,0009E6,gekoppeld,content/restart_presentation.boundary,start restart_sign met aankondiging en stem
+main,017794,rts,,gekoppeld,content/restart_presentation.boundary,benoeming loopt door tijdens aankondiging
+main,017798,jsr,017500,gekoppeld,game/set_piece.appoint + game/formation.recall,reserveer nemer vóór hergroepering
+main,0177A2,jsr,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,hergroepeer thuis zonder aangewezen speler
+main,0177AC,bra,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,hergroepeer uit zonder aangewezen speler
+main,0177C6,ble,0177F0,gekoppeld,game/set_piece_actor.pick,niet beschikbaar: overslaan
+main,0177C6,fallthrough,0177C8,gekoppeld,game/set_piece_actor.pick,beschikbaar: kwadratische afstand
+main,0177DC,bcc,0177E8,gekoppeld,game/set_piece_actor.pick,geen strikt betere eerste: vergelijk tweede
+main,0177DC,fallthrough,0177DE,gekoppeld,game/set_piece_actor.pick,eerste schuift naar tweede en kandidaat wordt eerste
+main,0177E6,bra,0177F0,gekoppeld,game/set_piece_actor.pick,ga na nieuwe eerste naar volgend slot
+main,0177EA,bcc,0177F0,gekoppeld,game/set_piece_actor.pick,tweede minstens zo dichtbij: behoud volgorde
+main,0177EA,fallthrough,0177EC,gekoppeld,game/set_piece_actor.pick,kandidaat vervangt tweede
+main,0177F4,counter expired,0177F8,gekoppeld,game/set_piece_actor.pick,tien veldposities vergeleken
+main,0177F4,dbra,0177C2,gekoppeld,game/set_piece_actor.pick,volgende veldpositie
+main,0177FE,bls,017802,gekoppeld,game/set_piece_actor.pick,tweede binnen of op 500h: kies tweede
+main,0177FE,fallthrough,017800,gekoppeld,game/set_piece_actor.pick,tweede verder weg: kies eerste
+main,017808,rts,,gekoppeld,game/set_piece_actor.pick,lever aangewezen veldspeler
+main,017816,jsr,02F0DC,gekoppeld,game/formation.regroup,kies verse baan vanuit stop_x en stop_y
+main,017830,jsr,013640,gekoppeld,game/formation.regroup,loop met anderhalve wandelsnelheid naar markering
+main,01783A,jmp,009D9E,gekoppeld,game/formation.regroup,settle beëindigt loop; draai naar bal
+main,017850,jsr,008578,gekoppeld,actors/footballer/field_restart.begin,possession.claim voor inwerper
+main,017860,bge,017864,gekoppeld,actors/footballer/field_restart.begin,hoge zijlijn: kijkrichting 192
+main,017860,fallthrough,017862,gekoppeld,actors/footballer/field_restart.begin,lage zijlijn: kijkrichting 64
+main,017864,jsr,017AAA,gekoppeld,actors/footballer/field_restart.begin,volg inwerper naar zijlijn via approach
+main,017886,jsr,00099C,gekoppeld,actors/footballer/field_restart.place,bal boven hoofd op hoogte 448 geplaatst
+main,017890,jsr,00094A,gekoppeld,actors/footballer/field_restart.place,parkeer bal tijdens richten en aanloop worp
+main,01789A,bpl,0178FE,gekoppeld,actors/footballer/field_restart.place,CPU: zestig beurten
+main,01789A,fallthrough,01789C,gekoppeld,actors/footballer/field_restart.place,mens: 240 beurten
+main,0178B0,beq,0178CE,gekoppeld,actors/footballer/field_restart.steer,neutrale horizontale invoer: basisrichting
+main,0178B0,fallthrough,0178B2,gekoppeld,actors/footballer/field_restart.steer,zijwaartse invoer: wijk 32 af
+main,0178C6,bne,0178CA,gekoppeld,actors/footballer/field_restart.steer,basis 64: behoud afwijking
+main,0178C6,fallthrough,0178C8,gekoppeld,actors/footballer/field_restart.steer,basis 192: spiegel afwijking
+main,0178CE,jsr,017A36,gekoppeld,actors/footballer/field_restart.steer,toon inwerper met bal boven hoofd
+main,0178D6,bne,0178A0,gekoppeld,rules/restarts.delivery_due,aankondiging actief: blijf richten
+main,0178D6,fallthrough,0178D8,gekoppeld,rules/restarts.delivery_due,begin met aftellen
+main,0178D8,bsr,0178EE,gekoppeld,rules/restarts.delivery_due,test actiemenu tijdens menselijke worp
+main,0178DA,bne,0178A0,gekoppeld,rules/restarts.delivery_due,menu houdt worp tegen
+main,0178DA,fallthrough,0178DC,gekoppeld,rules/restarts.delivery_due,controleer tijd en knoppen
+main,0178E6,condition true,0178EA,gekoppeld,rules/restarts.delivery_due,knop geeft worp vrij
+main,0178E6,counter expired,0178EA,gekoppeld,rules/restarts.delivery_due,automatische worp bij nul
+main,0178E6,dbne,0178A0,gekoppeld,rules/restarts.delivery_due,geen knop en tijd over: richt verder
+main,0178EA,bra,01798A,gekoppeld,rules/restarts.delivery_due,begin werpbeweging
+main,0178F2,beq,0178FC,gekoppeld,rules/restarts.delivery_due,menu dicht: invoer mogelijk
+main,0178F2,fallthrough,0178F4,gekoppeld,rules/restarts.delivery_due,menu open: verbruik wachttijd
+main,0178F6,bgt,0178FC,gekoppeld,rules/restarts.delivery_due,teller blijft positief
+main,0178F6,fallthrough,0178F8,gekoppeld,rules/restarts.delivery_due,teller blijft op nul tot sluiting
+main,0178FC,rts,,gekoppeld,rules/restarts.delivery_due,geef blokkade door aan worp of corner
+main,017904,bne,017974,gekoppeld,actors/footballer/field_restart.steer,teller niet 29: behoud richting
+main,017904,fallthrough,017906,gekoppeld,actors/footballer/field_restart.steer,CPU kiest richting bij 29
+main,017906,jsr,001FBC,gekoppeld,actors/footballer/field_restart.steer,zoekhoek uit lage zes toevalsbits maal twee minus 64
+main,017918,jsr,002038,gekoppeld,actors/footballer/field_restart.steer,zoekpunt rond inwerper via Q15-vector
+main,017932,beq,017938,gekoppeld,actors/footballer/field_restart.steer,zoek ploeggenoot thuis
+main,017932,fallthrough,017934,gekoppeld,actors/footballer/field_restart.steer,zoek ploeggenoot uit
+main,01793A,jsr,0177B0,gekoppeld,actors/footballer/field_restart.steer,kies ontvanger naast inwerper via set.pick
+main,01794C,jsr,00733C,gekoppeld,actors/footballer/field_restart.steer,geo.polar naar ontvanger
+main,01795E,bcc,017966,gekoppeld,actors/footballer/field_restart.steer,buiten boog: begrens
+main,01795E,fallthrough,017960,gekoppeld,actors/footballer/field_restart.steer,binnen inclusief 32: neem exacte hoek
+main,017964,bra,017974,gekoppeld,actors/footballer/field_restart.steer,gebruik richting ontvanger
+main,01796A,jsr,007538,gekoppeld,actors/footballer/field_restart.steer,begrens tot min of plus 32 volgens teken
+main,017974,jsr,017A36,gekoppeld,actors/footballer/field_restart.steer,toon werphouding CPU
+main,01797C,bne,017974,gekoppeld,rules/restarts.delivery_due,wacht op melding
+main,01797C,fallthrough,01797E,gekoppeld,rules/restarts.delivery_due,controleer menu
+main,01797E,jsr,0178EE,gekoppeld,rules/restarts.delivery_due,menucontrole CPU-worp
+main,017982,bne,017900,gekoppeld,rules/restarts.delivery_due,menu open: wacht verder
+main,017982,fallthrough,017986,gekoppeld,rules/restarts.delivery_due,menu dicht: toets teller
+main,017986,counter expired,01798A,gekoppeld,rules/restarts.delivery_due,CPU voert worp uit
+main,017986,dbra,017900,gekoppeld,rules/restarts.delivery_due,CPU wacht verder
+main,01798A,jsr,017A6C,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,fluit vrij vóór werpbeweging
+main,01799E,bls,0179B4,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,laatste vier beurten zonder balcomposiet
+main,01799E,fallthrough,0179A0,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,eerste acht beurten met balcomposiet
+main,0179A8,bpl,0179AC,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,richting onder 128: lichaam eerst
+main,0179A8,fallthrough,0179AA,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,richting vanaf 128: omgekeerde laagvolgorde
+main,0179AC,jsr,0134EA,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,show toont lichaam plus bal
+main,0179B2,bra,0179FA,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,vervolg drietraps worp
+main,0179B4,beq,0179BE,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,teller drie: bal los
+main,0179B4,fallthrough,0179B6,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,resterende beurten na loslaten
+main,0179B6,jsr,013526,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,derde tekening na loslaten
+main,0179BC,bra,0179FA,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,terug naar worpteller
+main,0179BE,jsr,013526,gekoppeld,actors/footballer/field_restart.deliver_throw + content/throw_in.delivery,derde tekening bij loslaten
+main,0179C8,jsr,00099C,gekoppeld,actors/footballer/field_restart.release_throw,bal weer actief
+main,0179D2,jsr,002038,gekoppeld,actors/footballer/field_restart.release_throw,doelpositie van worp uit richting en Q15-vector
+main,0179E8,jsr,001884,gekoppeld,actors/footballer/field_restart.release_throw,ball_thrown speelt cue 29
+main,0179EE,jsr,00846A,gekoppeld,actors/footballer/field_restart.release_throw,pass_to met snelheid 32 en reentering
+main,0179FA,counter expired,0179FE,gekoppeld,content/throw_in.delivery,na twaalf beurten naar vierde tekening
+main,0179FA,dbra,017990,gekoppeld,content/throw_in.delivery,volgende beurt van eerste twaalf
+main,017A04,jsr,013526,gekoppeld,content/throw_in.delivery,vierde tekening zonder bal
+main,017A0A,counter expired,017A0E,gekoppeld,content/throw_in.delivery,dertig beurten voltooid
+main,017A0A,dbra,017A02,gekoppeld,content/throw_in.delivery,houd laatste pose
+main,017A16,jsr,00C6CE,gekoppeld,actors/footballer/field_restart.recover + actors/footballer/field_restart.resume,staande pose in laatste richting
+main,017A20,jsr,0008D8,gekoppeld,actors/footballer/field_restart.recover + actors/footballer/field_restart.resume,wacht een veldbeurt
+main,017A26,counter expired,017A2A,gekoppeld,actors/footballer/field_restart.recover + actors/footballer/field_restart.resume,dertig beurten verstreken
+main,017A26,dbra,017A10,gekoppeld,actors/footballer/field_restart.recover + actors/footballer/field_restart.resume,blijf in herstel
+main,017A30,jmp,009D9E,gekoppeld,actors/footballer/field_restart.recover + actors/footballer/field_restart.resume,release en hervat gewone spelersbeurt
+main,017A4C,bls,017A50,gekoppeld,content/throw_in.overhead,octant 1 tot 3: eerste drie stroken
+main,017A4C,fallthrough,017A4E,gekoppeld,content/throw_in.overhead,octant 5 tot 7: sla ontbrekende horizontale richting over
+main,017A66,jmp,0134EA,gekoppeld,content/throw_in.overhead,lichaam met balbeeld op basis plus vier
+main,017A70,bpl,017A86,uitgesteld,,demo zonder publiekswisseling
+main,017A70,fallthrough,017A72,gekoppeld,game/set_piece_actor.whistle + game/stands.resume,betaald: hervat veldgeluid
+main,017A76,jsr,001A58,gekoppeld,game/set_piece_actor.whistle + game/stands.resume,stop reactie 3E
+main,017A80,jsr,001884,gekoppeld,game/set_piece_actor.whistle + game/stands.resume,start veldspel 6B
+main,017AA8,rts,,gekoppeld,game/set_piece_actor.whistle + game/stands.resume,wis stilstand en cameravergrendeling; terug naar open_play
+main,017AC6,jsr,013738,gekoppeld,actors/footballer/field_restart,approach en face op dubbele wandelsnelheid
+main,017ADA,ble,017AE2,gekoppeld,actors/footballer/field_restart,lage zijlijn: camera zonder Y-offset
+main,017ADA,fallthrough,017ADC,gekoppeld,actors/footballer/field_restart,hoge zijlijn: camera Y min 40
+main,017AE2,rts,,gekoppeld,actors/footballer/field_restart,hoge lens en nemer gereed
+main,017AF4,jsr,008578,gekoppeld,actors/footballer/field_restart,possession.claim bij corner
+main,017B06,jsr,017AAA,gekoppeld,actors/footballer/field_restart,loop met corner_facing naar bijbehorende hoek
+main,017B16,ble,017B1E,gekoppeld,actors/footballer/field_restart,lage hoek: horizontale offset 128
+main,017B16,fallthrough,017B18,gekoppeld,actors/footballer/field_restart,hoge hoek: horizontale offset 88
+main,017B22,ble,017B28,gekoppeld,actors/footballer/field_restart,negatieve speelhelft: kijk naar rechts
+main,017B22,fallthrough,017B24,gekoppeld,actors/footballer/field_restart,positieve speelhelft: kijk naar links
+main,017B32,jsr,002038,gekoppeld,actors/footballer/field_restart,bal 256 eenheden naar binnen langs basisrichting met behoud fracties
+main,017B5E,bpl,017BC6,gekoppeld,actors/footballer/field_restart,CPU kiest corner
+main,017B5E,fallthrough,017B60,gekoppeld,actors/footballer/field_restart,mens richt corner
+main,017B6E,jsr,01819A,gekoppeld,actors/footballer/field_restart.steer,tabel directions voor UDLR
+main,017B72,bmi,017B94,gekoppeld,actors/footballer/field_restart.steer,negatieve code: behoud basis
+main,017B72,fallthrough,017B74,gekoppeld,actors/footballer/field_restart.steer,geldige koers: vergelijk afwijking
+main,017B78,beq,017B94,gekoppeld,actors/footballer/field_restart.steer,gelijke richting: geen afwijking
+main,017B78,fallthrough,017B7A,gekoppeld,actors/footballer/field_restart.steer,toets tegenovergestelde richting
+main,017B7E,beq,017B94,gekoppeld,actors/footballer/field_restart.steer,exact tegengesteld: behoud basis
+main,017B7E,fallthrough,017B80,gekoppeld,actors/footballer/field_restart.steer,wijk min 16 of plus 15 af
+main,017B9A,jsr,00C6CE,gekoppeld,actors/footballer/field_restart.steer,staande pose volgens gekozen octant
+main,017BA4,jsr,0008D8,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,wacht één beurt
+main,017BAE,bne,017B64,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,aankondiging actief: richt verder
+main,017BAE,fallthrough,017BB0,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,start menutoets
+main,017BB0,jsr,0178EE,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,controleer actiemenu
+main,017BB4,bne,017B64,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,menu open: geen trap
+main,017BB4,fallthrough,017BB6,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,menu dicht: toets knoppen
+main,017BC0,condition true,017BC4,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,knop geeft corner vrij
+main,017BC0,counter expired,017BC4,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,tijd verstreken: automatische corner
+main,017BC0,dbne,017B64,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,geen knop en tijd over: richt verder
+main,017BC4,bra,017C0A,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,trap corner
+main,017BCE,bne,017BE4,gekoppeld,actors/footballer/field_restart.steer,behoud richting buiten keuzebeurt
+main,017BCE,fallthrough,017BD0,gekoppeld,actors/footballer/field_restart.steer,CPU kiest afwijking bij teller 29
+main,017BD2,jsr,001FBC,gekoppeld,actors/footballer/field_restart.steer,toevalsrest modulo drie geeft min 16 of nul of plus 16
+main,017BEA,jsr,00C6CE,gekoppeld,actors/footballer/field_restart.steer,staande pose CPU
+main,017BF4,jsr,0008D8,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,wacht één beurt
+main,017BFE,bne,017BE4,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,wacht op aankondiging
+main,017BFE,fallthrough,017C00,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,controleer menu
+main,017C00,jsr,0178EE,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,menutoets CPU-corner
+main,017C04,bne,017BCA,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,menu open: wacht verder
+main,017C04,fallthrough,017C06,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,menu dicht: toets teller
+main,017C06,counter expired,017C0A,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,CPU trapt
+main,017C06,dbra,017BCA,gekoppeld,actors/footballer/field_restart.aim + rules/restarts.delivery_due,CPU wacht verder
+main,017C0E,jsr,002038,gekoppeld,actors/footballer/field_restart.corner,doelvector Q15 gedeeld door acht vanaf bal
+main,017C24,jsr,008460,gekoppeld,actors/footballer/field_restart.corner,pass_to met snelheid 48
+main,017C3A,jsr,017A6C,gekoppeld,game/set_piece_actor.strike,bal weer in spel en camera vrij via whistle
+main,017C4C,bpl,017C84,gekoppeld,game/set_piece_actor.strike,overtrap uitgesloten van schoenverlies
+main,017C4C,fallthrough,017C4E,gekoppeld,game/set_piece_actor.strike,eerste poging: controleer veldklok
+main,017C5C,bcs,017C60,gekoppeld,game/set_piece_actor.strike,niveau onder vijf: alleen fase nul
+main,017C5C,fallthrough,017C5E,gekoppeld,game/set_piece_actor.strike,niveau vanaf vijf: ook fase één
+main,017C62,bne,017C84,gekoppeld,game/set_piece_actor.strike,normale trap
+main,017C62,fallthrough,017C64,gekoppeld,game/set_piece_actor.strike,activeer schoenincident
+main,017C6A,jsr,01AC50,gekoppeld,game/set_piece_actor.strike,onderbreek hervatting via boot_lost
+main,017C72,jsr,00778E,gekoppeld,game/set_piece_actor.strike,gedeelde effectlijst reserveert vliegende schoen
+main,017C76,bne,017C84,gekoppeld,game/set_piece_actor.strike,lijst vol: normale traptekening
+main,017C76,fallthrough,017C78,gekoppeld,game/set_piece_actor.strike,schoen beschikbaar: stop bal en gebruik lost_boot
+main,017C88,jsr,00C7FA,gekoppeld,actors/footballer/field_restart.follow + content/kick_poses,drie poses van vijf plus vijf plus 21 beurten
+main,017C8E,bra,017A0E,gekoppeld,actors/footballer/field_restart.follow + content/kick_poses,naar recover na afloop
+main,017C9A,task vector,017CB8,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,boot_settled kan wachtperiode eerder beëindigen
+main,017CA0,jsr,000AE8,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,flight accepteert boot_settled van schoen
+main,017CAE,jsr,0008D8,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,card_delay één beurt verder
+main,017CB4,counter expired,017CB8,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,na 300 beurten automatisch naar happening
+main,017CB4,dbra,017CAA,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,wacht op schoen
+main,017CBC,jsr,000AE8,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,verlaat flight en luister niet meer naar boot_settled
+main,017CCC,jsr,0009E6,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,start HAPPENING
+main,017CD6,jsr,0008D8,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,werk restart_sign bij
+main,017CE0,bne,017CD2,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,wacht op bord
+main,017CE0,fallthrough,017CE2,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,bord voorbij: start extra wachttijd
+main,017CE6,jsr,0008D8,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,dertig extra beurten voor overtrap
+main,017CF0,bmi,017D0E,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,overtrap vrije trap
+main,017CF0,fallthrough,017CF2,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,overtrap corner
+main,017CFC,bpl,017D04,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,rechterhoek behoudt uit als nemer
+main,017CFC,fallthrough,017CFE,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,linkerhoek behoudt thuis als nemer
+main,017D0A,bra,017578,gekoppeld,game/restart_sequence.happening + content/restart_presentation.happening,opnieuw naar award_boundary inclusief veldbestormingscontrole
 main,017D18,bne,017D1E,gekoppeld,game/restart_sequence + game/discipline.restart_play,overtrap door uit: behoud toegekende kant 1
 main,017D18,fallthrough,017D1A,gekoppeld,game/restart_sequence + game/discipline.restart_play,overtrap door thuis: behoud toegekende kant 0
 main,017D26,jsr,00099C,gekoppeld,game/match.advance_play,baltaak blijft actief tijdens de hervatting; alleen geparkeerde bal slaat beurt over
@@ -8569,12 +8569,12 @@ main,01AC6A,rts,,open,,
 main,01AC6E,rts,,open,,
 main,01AC70,table,01AC94,open,,
 main,01AC72,table,01AEC0,open,,
-main,01AC74,table,017578,open,,
+main,01AC74,table,017578,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,eerste geregistreerde lijnoverschrijding start afhandeling
 main,01AC76,table,016E28,open,,
 main,01AC78,table,0173AC,open,,
 main,01AC7A,table,0193AA,open,,
 main,01AC7C,table,01AC94,open,,
-main,01AC7E,table,017C9A,open,,
+main,01AC7E,table,017C9A,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,boot_lost activeert wachttijd
 main,01AC80,table,01AC94,open,,
 main,01AC82,table,01AC94,open,,
 main,01AC84,table,01AC94,open,,
@@ -8682,7 +8682,7 @@ main,01AFA0,jsr,001884,open,,
 main,01AFA8,jsr,01ACAA,open,,
 main,01AFB6,bcs,01AFBA,open,,
 main,01AFB6,fallthrough,01AFB8,open,,
-main,01AFBC,jsr,017554,open,,
+main,01AFBC,jsr,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,verdedigende ploeg na geel via restart_sequence.regroup_defence
 main,01AFC4,jsr,01ACAA,open,,
 main,01AFC8,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,einde gele kaart verwijdert het paneel
 main,01AFCE,jsr,01AD98,open,,
@@ -8732,7 +8732,7 @@ main,01B14E,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,na vertrek
 main,01B158,jsr,0008D8,open,,
 main,01B168,bcs,01B16C,open,,
 main,01B168,fallthrough,01B16A,open,,
-main,01B16E,jsr,017554,open,,
+main,01B16E,jsr,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,verdedigende ploeg na rood via restart_sequence.regroup_defence
 main,01B178,jsr,0008D8,open,,
 main,01B180,jsr,00D0C6,gekoppeld,restart_sequence.finish_card,roster.remove voor bestrafte speler
 main,01B18A,jsr,001A58,open,,

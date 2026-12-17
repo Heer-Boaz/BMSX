@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 7.728 | 4.685 | 64 | 966 | 212 | 61 | 1.912 | 49,45% |
+| main | 15.628 | 7.977 | 4.429 | 64 | 970 | 213 | 63 | 1.912 | 51,04% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 7.728 | 4.685 | 64 | 979 | 212 | 61 | 2.412 | 47,88% |
+| Samen | 16.141 | 7.977 | 4.429 | 64 | 983 | 213 | 63 | 2.412 | 49,42% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 391 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 389 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 17500–17D0A · 1AC74 · 1AC7E | Inworp, corner, doeltrap en schoenverlies. Over te nemen corner toetst opnieuw de veldbestorming. Reactie op bijna-doelpunt volgt pas daarna. 17AE4 en 17C92 zijn richtingen en posewachttijden. | 256 routes beoordeeld; 1750C en 17512 blijven open. 61 bestaande tests groen (happening, setpiece, restart_orders, invasion, discipline). Extra proef: schoenverlies → veldbestorming → tweede corner vanaf dezelfde plek → spel hervat. |
 | 17D18–181A4 · 1B1B2 | Vrije trap, strafschopbeslissing, muur, invoer en traprichting. 181A6–181C5 zijn zestien richtingswoorden, geen instructies. | 155 routes beoordeeld. Open: 17F34 bij overtrap na schoentreffer. 18102 wist een al leeg paneel. |
 | 281C8–2A314 · 86FA · spelerspaneel | Ranglijst: 441 routes uitsluitend na afloop, 103 gedeeld met attract, 5 bij initialisatie en één attractaanroep. Alle 550 uitgesteld. | Spelerspaneel: 39 gekoppeld, twee buiten de World-landenkeuze, één dubbele wisactie zonder effect. |
 | 2E954–2F340, 2F814–3009C, 305FA–30EA8 | Beide landengroepen vergeleken: 278 overeenkomstige aanvalsposities met afzonderlijke rolgrenzen en 12 extra demoposities in groep twee; 315 verdedigingsposities per groep. Na kopduel opnieuw reageren. Alleen voltooide achtervolgingen bepalen de remhoek. | 1.002 routes gesloten, waarvan 970 gekoppeld. Open in 2E000–30EAC: 2E75C en 2F0FA. positioning, attack, clearance, opposition, loose_ball, orders, two_ports, regroup: 131 geslaagd. |

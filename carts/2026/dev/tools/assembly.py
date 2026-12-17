@@ -109,6 +109,8 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
+        # 17C84 supplies C7FA with three DBRA counters and a negative end word.
+        reserve(0x17c92, 0x17c9a, 'poses')
         # Card pose durations and the protest offsets, facings, graphics
         # and four timing strips indexed by 2454E through 245C6.
         reserve(0x24438, 0x24448, 'poses')
@@ -135,6 +137,8 @@ def analyze(data, base, mode, vectors, tables, out):
             transfer(load, load+2+displacement, 'airborne callback')
         # 8988/8994 select A4 after matching one of the two sequences.
         reserve(0x8a9e, 0x8abe, 'inputs')
+        # 17B00 indexes one heading byte per corner (X sign and Y half).
+        reserve(0x17ae4, 0x17ae8, 'inputs')
         # 1819A masks UDLR to four bits; 1819E indexes sixteen signed
         # heading words relative to the extension word at 181A0.
         reserve(0x181a6, 0x181c6, 'inputs')

@@ -3,7 +3,6 @@ local pitch<const> = require('rules/pitch')
 local ball_flags<const> = require('rules/ball_flags')
 local actor<const> = require('game/set_piece_actor')
 local rules<const> = require('rules/restarts')
-local stands<const> = require('game/stands')
 local restart_kind<const> = require('rules/restart_kind')
 
 -- 17578: remember where the ball went OUT, not where it rolls to later.
@@ -17,17 +16,14 @@ local resolve_exit<const> = function(match)
 	end
 	local x, y<const> = ball.exit_x, ball.exit_y
 	local kind, side<const> = rules.boundary(x, ball.flags)
-	-- 175CC: CHEERS reacts to a near miss, not every goal kick.
-	-- Unlike the penalty decision, both edges of this band count.
-	if kind==restart_kind.goal_kick and stands.setback and y>=pitch.penalty_near and y<=pitch.penalty_far then
-		match:emit('crowd_setback')
-	end
+	-- 175CC: both edges count. A keeper-only restart below is not a miss.
+	local near_miss<const> = kind==restart_kind.goal_kick and y>=pitch.penalty_near and y<=pitch.penalty_far
 	-- A lone keeper restarts from his own goal area, even after a throw or corner.
 	if match.teams[side].outfield_count == 0 then
 		kind = restart_kind.goal_kick
 		x = side == 0 and pitch.goal_line or -pitch.goal_line
 	end
-	local restart<const> = {kind=kind,side=side,x=x,y=y}
+	local restart<const> = {kind=kind,side=side,x=x,y=y,near_miss=near_miss}
 	if kind==restart_kind.corner then
 		restart.quadrant=(x<0 and 1 or 0)+(y>pitch.restart_split and 2 or 0)
 		restart.x = x < 0 and -pitch.corner_x or pitch.corner_x
