@@ -3,6 +3,7 @@ import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
 } from '../../../spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
 import { MemoryAccessKind, MEMORY_ACCESS_KIND_ALIGNMENT_MASKS } from '../../../spec/blua32/memory_access_kind';
 import { luaFloatResultBits } from '../../../spec/blua32/numeric';
 import { ValueTag, valuePayload } from '../../../spec/blua32/value';
@@ -101,8 +102,8 @@ export function resumePendingMemoryOperation(cpu: CPU): void {
 	const kind = operation.kind, accessKind = operation.accessKind;
 	const address = operation.address, registerIndex = operation.registerIndex, wordCount = operation.wordCount;
 	const frame = cpu.activeThread.currentFrame!;
-	cpu.currentInstructionPc = operation.instructionPc;
-	frame.pc = operation.nextPc;
+	// The frame waited at the store.
+	frame.pc += INSTRUCTION_BYTES;
 	operation.kind = PendingMemoryKind.None;
 	if (kind === PendingMemoryKind.Store) continueMemoryStore(cpu, frame, registerIndex, accessKind, address);
 	else continueWordStores(cpu, frame, address, registerIndex, wordCount);

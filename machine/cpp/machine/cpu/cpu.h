@@ -87,8 +87,6 @@ struct CpuRuntimeState {
 	u32 activeThreadAddress = 0;
 	u32 completionThreadAddress = 0;
 	std::vector<Value> completionValues;
-	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	u32 lastPc = 0;
 	// HALT executed and no interrupt has been accepted since.
 	bool waitingForInterrupt = false;
 	bool interruptEventPending = false;
@@ -219,9 +217,7 @@ public:
 	// How many frames the active thread has: a walk of its links, for debugger readers.
 	int getFrameDepth() const { return static_cast<int>(m_activeThread->frameDepth()); }
 	ExecutionDomainId readFrameExecutionDomain(int frameIndex) const;
-	ExecutionDomainId readLastExecutionDomain() const;
 	// Instruction start (including WIDE), inspected only during CPU execution.
-	u32 readCurrentInstructionPc() const;
 	u32 readFrameFunctionAddress(int frameIndex) const;
 	u32 readFramePc(int frameIndex) const;
 	u32 readFrameCallSitePc(int childFrameIndex) const;
@@ -244,7 +240,6 @@ public:
 
 	// Current run grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
-	u32 lastPc = 0;
 
 private:
 	friend class GcHeap;
@@ -341,10 +336,10 @@ private:
 
 	void skipNextInstruction(CallFrame& frame);
 	void clearHaltAfterAcceptedInterrupt();
-	CallFrame* enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord);
+	void enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, BuiltinArgsView args = {});
 	void returnFromException(CallFrame& frame);
 	void enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address);
-	CallFrame* enterException(u32 pc, u32 causeWord, u32 epcWord);
+	void enterException(u32 pc, u32 causeWord, u32 epcWord, BuiltinArgsView args);
 	void enterLuaFaultException(u32 reason, Value errorValue);
 	void hardHalt();
 	void blockMappedWrite(CallFrame& frame, uint32_t address);
@@ -375,7 +370,6 @@ private:
 	// Return scratch between placing a method result and leaving its call frame.
 	std::string m_concatBuffer;
 	bool m_grantActive = false;
-	u32 m_currentInstructionPc = 0;
 	std::array<u32, COP0_EXEC + 1u> m_cop0Words{};
 	u32 m_exceptionDomainWord = 0;
 	u32 m_nmiReturnCauseWord = 0;

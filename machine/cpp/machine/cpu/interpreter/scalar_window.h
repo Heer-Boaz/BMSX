@@ -35,9 +35,10 @@ struct ScalarWindow {
 	const u8* kbase;
 	const u32* next;
 	int remaining;
-	// lj_vm_inshook: the word issued before the one a hook stands at, where
-	// the loop knows it, and a hook's stop.
-	const u32* previous;
+	// ->vm_resume: where the frame the runtime installed goes on; null
+	// leaves the loop for a new admission.
+	const u32* resumeAt;
+	// lj_vm_inshook: a hook's stop.
 	bool stopped;
 	Value tmpkey;
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
@@ -53,8 +54,6 @@ struct ScalarWindow {
 	static void emitOffsets();
 #endif
 	ValueSpan regs;
-	const u32* runStart;
-	const u32* runSource;
 	TableLookupResult lookup;
 };
 

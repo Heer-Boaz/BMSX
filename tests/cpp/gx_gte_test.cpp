@@ -360,9 +360,7 @@ void testCommandObservationPreservesCpu() {
 			auto& position = *static_cast<Position*>(context);
 			auto& harness = position.harness;
 			require(bus == bmsx::MAPPED_BUS_MASTER_CPU && harness.scheduler.isCpuSliceActive(), "source attribution observes an actual CPU store");
-			require(harness.cpu.readCurrentInstructionPc() == position.expectedPc, "the storing instruction's PC");
-			require(harness.cpu.lastPc == position.expectedPc, "lastPc identifies the storing instruction");
-			require(harness.cpu.readLastExecutionDomain() == bmsx::SYSTEM_EXECUTION_DOMAIN_ID, "issuing CPU execution domain");
+			require(harness.cpu.readFramePc(harness.cpu.getFrameDepth() - 1) - bmsx::INSTRUCTION_BYTES == position.expectedPc, "the storing instruction's PC");
 			position.cycles = harness.scheduler.currentNowCycles();
 			position.observations++;
 		}
@@ -380,8 +378,7 @@ void testCommandObservationPreservesCpu() {
 	require(observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes(), "observed guest heap matches baseline");
 	const auto actual = observed.cpu.captureRuntimeState(), expected = baseline.cpu.captureRuntimeState();
 	require((actual == expected && sameRam(observed.memory, baseline.memory)), "observed CPU heap and register snapshot matches baseline");
-	require(actual.lastPc == expected.lastPc && actual.lastExecutionDomainId == expected.lastExecutionDomainId
-		&& actual.completionValues == expected.completionValues, "observed CPU execution result matches baseline");
+	require(actual.completionValues == expected.completionValues, "observed CPU execution result matches baseline");
 	const auto actualGte = observed.gte.captureState(), expectedGte = baseline.gte.captureState();
 	require(actualGte.dataRegisterWords == expectedGte.dataRegisterWords && actualGte.controlRegisterWords == expectedGte.controlRegisterWords
 		&& actualGte.lastCycles == expectedGte.lastCycles, "observed GTE result matches baseline");
@@ -750,7 +747,7 @@ void testPlusObservationPreservesCpuInterlock() {
 		&& observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes(), "observed CPU budget and heap match baseline");
 	const auto actual = observed.cpu.captureRuntimeState(), expected = baseline.cpu.captureRuntimeState();
 	require((actual == expected && sameRam(observed.memory, baseline.memory))
-		&& actual.lastPc == expected.lastPc && actual.completionValues == expected.completionValues,
+		&& actual.completionValues == expected.completionValues,
 		"observed CPU heap, registers and execution results match baseline");
 	const auto actualGte = observed.gte.captureState(), expectedGte = baseline.gte.captureState();
 	require(actualGte.plusRegisterWords == expectedGte.plusRegisterWords && actualGte.plusPendingCycles == expectedGte.plusPendingCycles

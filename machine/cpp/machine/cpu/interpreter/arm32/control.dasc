@@ -185,9 +185,6 @@
 |.code_sub
 |// A grant stop at a transfer: nothing was fetched at the destination.
 |->branch_exit:
-|  sub PC, PC, #4
-|  str PC, [DISPATCH, #run_runSource]
-|  str CARG1, [DISPATCH, #run_runStart]
 |  mov PC, CARG1
 |  b ->done
 |

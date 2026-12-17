@@ -42,6 +42,7 @@ import {
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { completeEntry } from '../helpers/cpu_execution';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
@@ -357,6 +358,7 @@ test('a TNEW with refused backing recovers inside the instruction before VBlank,
 		supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const { cpu, scheduler, memory } = runtime.machine;
 	const fs = runtime.frameScheduler;
 	const initial = captureRuntimeSaveState(runtime);
@@ -401,7 +403,6 @@ test('a TNEW with refused backing recovers inside the instruction before VBlank,
 		assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed, 'the refused NEWT collects and retires inside its own instruction');
 		const table = valuePayload(cpu.readFrameRegister(0, 0));
 		assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
-		assert.equal(cpu.lastPc, entry);
 		assert.equal(scheduler.nowCycles, edge - 1 + cycles);
 		assert.equal(fs.lastTickCpuUsedCycles, cycles);
 		assert.equal(samples, 1);
@@ -441,6 +442,7 @@ test('a physically refused TSETV recovers before queued VBlank, even after a che
 		supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const { cpu, scheduler, memory } = runtime.machine;
 	const fs = runtime.frameScheduler;
 	const initial = captureRuntimeSaveState(runtime);
@@ -493,7 +495,6 @@ test('a physically refused TSETV recovers before queued VBlank, even after a che
 		assert.equal(tables.getInteger(owner, 512), valueInteger(512));
 		assert.equal(tables.getInteger(payload, 1), valueInteger(73));
 		assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
-		assert.equal(cpu.lastPc, entry);
 		assert.equal(scheduler.nowCycles, edge - 1 + charge);
 		assert.equal(fs.lastTickSequence, 1);
 		assert.equal(fs.lastTickBudgetGranted, 1);
@@ -528,6 +529,7 @@ test('a table write refused during marking keeps its weak receiver and descendan
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const { cpu } = runtime.machine;
 	const { gc, heapAllocator: arena, luaHeap: budget } = cpu;
 	const scheduler = runtime.frameScheduler, tables = gc.tables;
@@ -601,7 +603,8 @@ test('a refused TSETV faults once through pcall after its current and fresh coll
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
 	for (let n = 0; n < 3; ++n) cpu.run(1);
 	assert.equal(cpu.getFrameDepth(), 3);
-	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(2);
+	completeEntry(cpu);
+	const callerPc = cpu.readFramePc(0);
 	const callee = cpu.rootThread.currentFrame!;
 	const tables = cpu.gc.tables, budget = cpu.luaHeap, arena = cpu.heapAllocator;
 	budget.setCollectionTarget(budget.capacity());
@@ -619,7 +622,6 @@ test('a refused TSETV faults once through pcall after its current and fresh coll
 	const protectedFault = () => {
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.readFramePc(0), callerPc);
-		assert.equal(cpu.lastPc, writePc);
 		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
 		const regs = cpu.rootThread.currentFrame!.registers;
 		assert.equal(valueTag(regs.get(0)), ValueTag.False);

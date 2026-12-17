@@ -46,4 +46,4 @@ assert.equal(state.cpuState.hardHalted, false); assert.equal(state.cpuState.memo
 writeFileSync(statePath, encodeRuntimeSaveState(state));
 console.log(JSON.stringify({ backend: 'ts-interpreter', activeCycles: cycles, idleCycles: 0, milliseconds, megahertz: cycles / milliseconds / 1000,
 	warmupPasses, firstPassMilliseconds, slices, maxDeadlineOverrunCycles,
-	remainingCycles: cpu.instructionBudgetRemaining, currentPc: cpu.readCurrentInstructionPc(), lastPc: cpu.lastPc }));
+	remainingCycles: cpu.instructionBudgetRemaining }));

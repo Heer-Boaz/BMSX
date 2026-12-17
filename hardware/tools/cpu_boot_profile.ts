@@ -109,7 +109,7 @@ function main(): void {
 			snapshots.push({ frame, systemCycles: runtime.machine.scheduler.nowCycles,
 				occupiedHeapBytes: arena.occupiedBytes(),
 				ordinaryGlobals: state.globals.count, systemGlobals: state.systemGlobals.count,
-				lastExecutionDomainId: state.lastExecutionDomainId, activeExecutionDomainId: state.executionCartridgeSlot,
+				activeExecutionDomainId: state.executionCartridgeSlot,
 				executionResidencyMask: state.executionResidencyMask, hardHalted: state.hardHalted,
 				totalFrames, totalReservedStackSlots, protectedCalls,
 				objects, arraySlots, hashSlots, canonicalClosures, closureUpvalueSlots, ramStringBytes });

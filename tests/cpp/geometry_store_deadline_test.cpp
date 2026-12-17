@@ -45,10 +45,10 @@ Result runCase(bool normal, bool crossing, bool doorbell = false) {
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
-	if (!normal) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& memory = machine.memory;
 	const u32 entryPc = rom.bodyPc(0);
 	test::enterFunction(cpu);
+	if (!normal) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& frame = *cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));

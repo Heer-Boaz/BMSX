@@ -316,8 +316,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 		if (m_executionImagesByDomain[index]) state.executionResidencyMask |= 1u << index;
 	}
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
-	state.lastExecutionDomainId = pcDomain(lastPc);
-	state.lastPc = lastPc;
 	state.waitingForInterrupt = (m_runSignals & RunWaitingInterrupt) != 0u;
 	state.interruptEventPending = m_interruptEventPending;
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
@@ -371,7 +369,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_completionValues.reserveCapacity(state.completionValues.size());
 	for (Value value : state.completionValues) m_completionValues.set(m_completionValueCount++, value);
 	m_programExecutionDomainId = state.programExecutionDomainId;
-	lastPc = state.lastPc;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
@@ -680,27 +677,15 @@ void CPU::enterFrame(i32 slot, int nargs) {
 	else enterLuaFrame(slot, nargs);
 }
 
-// vm_arm.dasc BC_FUNCF / BC_FUNCV: the frame slot is linked and the arguments
-// lie above it. A variadic window moves above them.
+// lj_vm_call: the frame slot is linked and the arguments lie above it. The
+// window is the arguments (its size is NARGS) and the function's bc[0]
+// completes the entry, as after ins_call.
 CallFrame* CPU::enterLuaFrame(i32 slot, int argCount) {
 	Thread& thread = *m_activeThread;
-	const Value function = frameSlotFunction(thread.stack.get(slot));
-	const u32 pc = functionPc(m_memory, function);
-	const auto admitted = ArgumentPlacement::forEntry(slot + 1, argCount, m_memory.guestBase(), pc);
-	if (!admitted) throw LuaOutOfMemorySignal{};
-	const auto& placement = *admitted;
-	thread.reserveFrame(placement.stackEnd(), function);
-	if (placement.relocatesFormals) thread.stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	// The entry is complete here, as after BC_FUNCF/BC_FUNCV: run from bc[1].
-	thread.setPc(pc + INSTRUCTION_BYTES);
+	thread.setPc(functionPc(m_memory, frameSlotFunction(thread.stack.get(slot))));
 	auto* frame = thread.acquireFrame();
-	frame->bindWindow(placement.stackBase, placement.capacity);
-	const auto [copied, padded] = placement.formals;
-	if (placement.relocatesFormals) {
-		frame->registers.copyFrom(thread.stack, 0, placement.argumentBase, copied, padded);
-		thread.stack.clear(placement.argumentBase, copied);
-	} else frame->registers.clear(copied, padded);
-	thread.enterFrame(frame, static_cast<int>(placement.stackEnd()));
+	frame->bindWindow(slot + 1, static_cast<size_t>(argCount));
+	thread.enterFrame(frame, slot + 1 + argCount);
 	return frame;
 }
 
@@ -830,7 +815,6 @@ void CPU::returnValues(Returning r) {
 				// cont_cat: the result replaces the operand pair; CAT goes on with the prefix.
 				const int right = top - caller->stackBase(), left = static_cast<int>(instructionB(ins));
 				caller->registers.set(right, value);
-				m_currentInstructionPc = pc - INSTRUCTION_BYTES;
 				if (right == left) caller->registers.set(instructionA(ins), value);
 				else concatOperands(caller->registers, instructionA(ins), left, right - 1, caller->registers.get(right - 1), value);
 				break;
@@ -876,11 +860,7 @@ bool CPU::enterPendingInterrupt() {
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 		const u32 returnLuaFaultReasonWord = m_cop0Words[COP0_LUA_FAULT_REASON];
 		const u32 returnExceptionDomainWord = m_exceptionDomainWord;
-		enterException(
-			m_systemExceptionFunctionAddress,
-			CPU_CAUSE_NMI,
-			m_activeThread->currentFrame->pc()
-		);
+		enterException(m_systemExceptionFunctionAddress, CPU_CAUSE_NMI, m_activeThread->currentFrame->pc(), {});
 		m_nmiReturnCauseWord = returnCauseWord;
 		m_nmiReturnEpcWord = returnEpcWord;
 		m_nmiReturnBadAddressWord = returnBadAddressWord;
@@ -892,16 +872,18 @@ bool CPU::enterPendingInterrupt() {
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
 		const bool hadHaltLatch = isHaltedUntilIrq();
-		enterException(image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
+		enterException(image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc(), {});
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
 	}
 	return false;
 }
 
-CallFrame* CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord) {
-	interruptedFrame.setPc(m_currentInstructionPc);
-	return enterException(m_systemExceptionFunctionAddress, causeWord, m_currentInstructionPc);
+void CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, BuiltinArgsView args) {
+	// The frame goes back to the instruction; EPC names it.
+	const u32 pc = interruptedFrame.pc() - INSTRUCTION_BYTES;
+	interruptedFrame.setPc(pc);
+	enterException(m_systemExceptionFunctionAddress, causeWord, pc, args);
 }
 
 void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address) {
@@ -911,8 +893,8 @@ void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 caus
 
 void CPU::enterLuaFaultException(u32 reason, Value errorValue) {
 	m_cop0Words[COP0_LUA_FAULT_REASON] = reason;
-	if (auto* frame = enterSynchronousException(*m_activeThread->currentFrame, CPU_CAUSE_CODE_TRAP))
-		frame->registers.set(0, errorValue);
+	// The error value is the vector's argument.
+	enterSynchronousException(*m_activeThread->currentFrame, CPU_CAUSE_CODE_TRAP, {&errorValue, 1});
 }
 
 void CPU::returnFromException(CallFrame& frame) {
@@ -942,7 +924,7 @@ void CPU::returnFromException(CallFrame& frame) {
 }
 
 // `pc` is a vector of a published ROM image: a prototype without upvalues.
-CallFrame* CPU::enterException(u32 pc, u32 causeWord, u32 epcWord) {
+void CPU::enterException(u32 pc, u32 causeWord, u32 epcWord, BuiltinArgsView args) {
 	m_exceptionDomainWord = static_cast<u32>(activeExecutionDomain());
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
@@ -950,11 +932,13 @@ CallFrame* CPU::enterException(u32 pc, u32 causeWord, u32 epcWord) {
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	clearHaltAfterAcceptedInterrupt();
 	try {
-		return pushFrame(valueRomFunction(pc), {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		// The vector's frame is admitted whole or the CPU stops: its entry
+		// word cannot trap, so the vector starts behind it.
+		CallFrame* const frame = pushFrame(valueRomFunction(pc), args, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		completeEntry(*frame);
+		frame->setPc(pc + INSTRUCTION_BYTES);
 	} catch (const LuaOutOfMemorySignal&) {
-		// Failure to admit an exception vector cannot recursively trap.
 		hardHalt();
-		return nullptr;
 	}
 }
 
@@ -963,7 +947,8 @@ void CPU::clearHaltAfterAcceptedInterrupt() {
 }
 
 void CPU::blockMappedWrite(CallFrame& frame, uint32_t address) {
-	frame.setPc(m_currentInstructionPc);
+	// The frame waits at the store.
+	frame.setPc(frame.pc() - INSTRUCTION_BYTES);
 	m_runSignals = (m_runSignals & ~RunYield) | RunMemoryBlocked;
 	m_memoryWriteBlockedAddress = address;
 }
@@ -1054,14 +1039,6 @@ FrameCursor CPU::activeFrame(int frameIndex) const {
 
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
 	return pcDomain(activeFrame(frameIndex).code());
-}
-
-ExecutionDomainId CPU::readLastExecutionDomain() const {
-	return pcDomain(lastPc);
-}
-
-u32 CPU::readCurrentInstructionPc() const {
-	return m_currentInstructionPc;
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {

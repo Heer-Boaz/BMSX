@@ -75,10 +75,11 @@ export class CodeEditorHoverController {
 		const cpu = this.runtime.machine.cpu;
 		const executionCycles = this.runtime.machine.scheduler.currentNowCycles();
 		const media = this.sources.currentBlua32Media;
-		const executionPc = this.fault.faultSnapshot === null ? cpu.lastPc : this.fault.lastCpuFaultPc;
 		const executionFrameDepth = this.fault.faultSnapshot === null
 			? cpu.getFrameDepth()
 			: this.fault.lastCpuFaultSnapshot.length;
+		const executionPc = this.fault.faultSnapshot !== null ? this.fault.lastCpuFaultPc
+			: executionFrameDepth > 0 ? cpu.readFramePc(executionFrameDepth - 1) : 0;
 		const semanticProject = getOrCreateSemanticProject(editorTextModelService, this.code.model.resource.contextId);
 		semanticProject.synchronizeSources(this.sources.catalog);
 		const semanticSnapshot = semanticProject.getSnapshot();

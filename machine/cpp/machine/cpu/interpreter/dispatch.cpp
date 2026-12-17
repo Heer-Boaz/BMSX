@@ -104,14 +104,8 @@ void ArmState::hook(bool hooked) {
 // stands before. A stop consumes it.
 u32 ScalarWindow::dispatchIns(ScalarWindow& window) {
 	CPU& cpu = *window.cpu;
-	// A taken branch does not lie next to its target: the loop names the
-	// word issued before this one, or the published one stands.
-	const u32 last = window.previous
-		? static_cast<u32>(reinterpret_cast<const u8*>(window.previous) - window.guest) : cpu.lastPc;
 	window.regs.setSize(cpu.armTopSlot(window, window.next));
 	cpu.publishScalarFrontier(window, window.next, window.remaining);
-	cpu.m_currentInstructionPc = cpu.lastPc = last;
-	window.previous = window.next;
 	if (!cpu.dispatchIns(*window.thread->currentFrame)) return 0;
 	window.next = nullptr;
 	window.stopped = true;
@@ -183,9 +177,7 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	kbase = Proto::k(guest, frame.functionPc());
 	// A pending atomic remark needs a new grant admission; otherwise the
 	// ARM loop continues at the published PC.
-	runStart = cpu->m_heap.finalMarkPending() ? nullptr : reinterpret_cast<const u32*>(guest + frame.pc());
-	runSource = nullptr;
-	previous = nullptr;
+	resumeAt = cpu->m_heap.finalMarkPending() ? nullptr : reinterpret_cast<const u32*>(guest + frame.pc());
 }
 
 // The runtime changed the frames under the ARM loop: run the builtin frames
@@ -195,7 +187,7 @@ void ScalarWindow::resume(ScalarWindow& window) {
 	cpu.settle();
 	Thread& active = *cpu.m_activeThread;
 	if (active.currentFrame) window.resumeFrame(active);
-	else window.runStart = nullptr;
+	else window.resumeAt = nullptr;
 }
 
 // vm_arm.dasc ->fff_fallback: the handler declined. Its frame is complete, so
@@ -258,9 +250,6 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 	}
 	instructionBudgetRemaining = budget;
 	// Only publication needs a guest PC: PC is a pointer into guest memory.
-	if (ip != window.runStart) lastPc = static_cast<u32>(reinterpret_cast<const u8*>(ip - 1) - guest);
-	else if (window.runSource) lastPc = static_cast<u32>(reinterpret_cast<const u8*>(window.runSource) - guest);
-	m_currentInstructionPc = lastPc;
 	frame.setPc(static_cast<u32>(reinterpret_cast<const u8*>(ip) - guest));
 }
 
@@ -287,15 +276,10 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     where they are published (publishScalarFrontier). The old
 //     shuffle cost five stack spills per instruction on Thumb-2.
 //
-//  2. A per-instruction store of the previously issued PC. lastPc stays exact
-//     through branch tracking: a control transfer (TRANSFER_WORDS) records the
-//     issuing word in window.runSource and the first word of the new straight-line
-//     run in window.runStart.
-//     Within a run, the predecessor of word w is w - 1; at the start of a run
-//     it is window.runSource, or lastPc after ENTER_PUBLISHED_PC.
-//     The portable loop starts runs in TRANSFER_WORDS, ENTER_PUBLISHED_PC
-//     and dispatch_enter_window. ARM keeps the source in PC until the target
-//     is fetched. Only a stop or Refresh at that target needs a saved run.
+//  2. A store of the previously issued PC, per instruction or per transfer.
+//     The machine keeps no history: the instruction in the runtime is the
+//     word before the published frame PC, so a handler that can fault
+//     publishes before it transfers.
 //
 //  3. A per-instruction flag test for leaving the loop (the old
 //     `canReuseFrame`). An exit request (observer, pending final GC mark)
@@ -385,8 +369,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// this the only per-instruction state: dispatch_word is `word = *ip++`,
 	// which compiles to one post-indexed load on ARM. Rule 1 above.
 	const u32* ip = nullptr;
-	// Branch tracking for an exact lastPc (rule 2 above) lives in
-	// the window. Fetch, taken branches and calls set the start of a run.
 	u32 word = 0;
 	u8 op = 0;
 	// The grant of the scalar loop (rule 8). LuaJIT's interpreter has no
@@ -436,23 +418,19 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #else
 #define BIND_RUN() ((void)0)
 #endif
-	// Continue at a published frame PC. The run starts there, and lastPc (the
-	// member) is by contract the instruction issued before it, so it becomes
-	// the branch source. Used at fetch and by every RESUME: a helper may have
-	// changed the frame PC (calls, faults, observers), so ip is re-derived.
+	// Continue at a published frame PC. Used at fetch and by every RESUME: a
+	// helper may have changed the frame PC (calls, faults, observers), so ip
+	// is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
 	ip = reinterpret_cast<const u32*>(guest + frame->pc()); \
 	kbase = Proto::k(guest, frame->functionPc()); \
 	regs = frame->registers; \
 	BIND_RUN(); \
-	window.runStart = ip; \
-	window.runSource = nullptr; \
 } while (0)
 	// Helpers, faults, observers and grant exits see a published frontier:
-	// every instruction before ip was issued. Published lastPc is
-	// the last issued word and the frame PC is ip's guest PC. Inside a handler
-	// that is "this instruction issued, continue at its successor"; after
-	// TRANSFER_WORDS it is "this instruction issued, continue at the target".
+	// every instruction before ip was issued and the frame PC is ip's guest
+	// PC. Inside a handler that is "this instruction issued, continue at its
+	// successor"; after TRANSFER_WORDS it is "continue at the target".
 	// pending means "the loop holds unpublished state" (the
 	// frontier); it is set only at fetch and RESUME, and every
 	// PUBLISH in a handler is followed by DISPATCH_CONTINUE or a RESUME.
@@ -462,8 +440,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 		pending = false; \
 	} \
 } while (0)
-	// Take the frontier back after a helper published it. Re-derives ip and
-	// the branch state from the frame (the helper may have moved the PC),
+	// Take the frontier back after a helper published it. Re-derives ip
+	// from the frame (the helper may have moved the PC),
 	// reloads Top, re-records the window for rewind history (the helper may
 	// have moved the stack, which resets the thread's recorded epoch, or a
 	// new history epoch may have started; admitted stores are only valid
@@ -598,8 +576,6 @@ dispatch_word:
 			// stop or an unissued runtime operation reaches C++ from here.
 			m_armWindow = &window;
 			window.kbase = kbase;
-			// The word issued before ip: next to it, or the source of its run.
-			window.previous = ip != window.runStart ? ip - 1 : window.runSource;
 			word = bmsx_vm_arm(m_arm.dispatch, budget, ip);
 			m_armWindow = nullptr;
 			if (!window.next) {
@@ -648,16 +624,9 @@ dispatch_word:
 #define STORE_PRIMITIVE(index, tag) regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag))
 // No register extent is tracked per store (rule 7): ThreadField::Multres is MULTRES.
 #define SET_REGISTER_FAST(index, valueExpr) STORE_REGISTER(index, valueExpr)
-// Rule 2: every taken transfer must go through here. It records the issuing
-// PC as the predecessor of the new straight-line run, which is what keeps the
-// published lastPc exact without a per-instruction store. J counts words from
-// the successor (lj_bc.h), which ip already names, so the target is ip + J.
-// Do not assign ip anywhere else in a handler.
-#define TRANSFER_WORDS(words) do { \
-	window.runSource = ip - 1; \
-	ip += (words); \
-	window.runStart = ip; \
-} while (0)
+// J counts words from the successor (lj_bc.h), which ip already names, so the
+// target is ip + J.
+#define TRANSFER_WORDS(words) (ip += (words))
 #define DISPATCH_JUMP() TRANSFER_WORDS(instructionJ(word))
 // A comparison or test and the JMP after it are one issue (lj_bc.h: "the
 // following JMP"; vm_arm.dasc reads it with `ldrh RB, [PC, #2]`): take its
@@ -706,9 +675,8 @@ dispatch_exit:
 			// ->vm_inshook runs before the hooked instruction. The word was
 			// fetched (ip advanced) but not issued and not charged (charges are
 			// at handler labels), so step ip back and publish the frontier in
-			// front of it: the preceding word is known even if this word
-			// starts a run (ip == window.runStart). The outer loop then re-enters
-			// at the fetch, which restores the ordinary or the hook row.
+			// front of it. The outer loop then re-enters at the fetch, which
+			// restores the ordinary or the hook row.
 			--ip;
 			PUBLISH_SCALAR_FRONTIER();
 			goto dispatch_continue;
@@ -729,14 +697,10 @@ dispatch_block_end:
 dispatch_enter_window: __attribute__((unused));
 			// Continue in another window of this thread (CPU::enterLuaCall,
 			// leaveLuaCall) at enteredPc: the callee's bc[0] or the word after
-			// the caller's CALL. The issuing CALL or RET becomes lastPc, as a
-			// published frontier would have made it, and the run starts at
-			// the entered word. The frontier stays unpublished and the grant
+			// the caller's CALL. The frontier stays unpublished and the grant
 			// in its register. One shared block: assigning loop state in CALL
 			// and RET made GCC 10 move frame out of its register in every handler.
-			window.runSource = ip - 1;
 			ip = reinterpret_cast<const u32*>(guest + enteredPc);
-			window.runStart = ip;
 			DISPATCH_NEXT();
 
 dispatch_rebind_frame:

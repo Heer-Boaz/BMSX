@@ -1,3 +1,4 @@
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import type { IDisposable } from '../common/lifecycle';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { GX_GTE_PLUS_COMMAND, GX_GTE_PLUS_CYCLES, GX_GTE_PLUS_CYCLES_BUSY, GX_GTE_PLUS_REGISTER_COUNT as PLUS_REGISTER_COUNT,
@@ -175,7 +176,9 @@ export class RuntimeGteHistory implements GxGteCommandObserver, GxGtePlusObserve
 		record.domain = undefined; record.pc = undefined; record.image = null;
 		record.acceptedSequence = undefined; record.acceptedCycles = undefined; record.deadlineCycles = undefined;
 		if (kind !== 'plus-published' && (busSignals & MAPPED_BUS_MASTER_DMA) === 0 && this.runtime.machine.scheduler.isCpuSliceActive()) {
-			record.domain = cpu.readLastExecutionDomain(); record.pc = cpu.readCurrentInstructionPc();
+			// The storing instruction is the word before the running frame's published PC.
+			const top = cpu.getFrameDepth() - 1;
+			record.domain = cpu.readFrameExecutionDomain(top); record.pc = cpu.readFramePc(top) - INSTRUCTION_BYTES;
 			const image = record.domain === -1 ? this.sources.currentBlua32Media.system
 				: this.sources.currentBlua32Media.cartridge;
 			// Domain ownership also covers dynamically loaded RAM code, not just installed text.

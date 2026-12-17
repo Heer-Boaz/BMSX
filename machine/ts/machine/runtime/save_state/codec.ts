@@ -1127,17 +1127,13 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.completionThreadAddress);
 	writer.u32(state.completionValues.length);
 	for (const value of state.completionValues) writer.u64(value);
-	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
 	writer.bool(state.hardHalted);
-	writer.u32(state.lastPc);
 	writer.bool(state.waitingForInterrupt);
 	writer.bool(state.interruptEventPending);
 	writer.bool(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
 	writer.u32(state.pendingMemory.kind);
-	writer.u32(state.pendingMemory.instructionPc);
-	writer.u32(state.pendingMemory.nextPc);
 	writer.u32(state.pendingMemory.address);
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
@@ -1167,17 +1163,15 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		activeThreadAddress: reader.u32(),
 		completionThreadAddress: reader.u32(),
 		completionValues: reader.u64s(reader.u32()) as Value[],
-		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
 		hardHalted: reader.bool(),
-		lastPc: reader.u32(),
 		waitingForInterrupt: reader.bool(),
 		interruptEventPending: reader.bool(),
 		memoryWriteBlocked: reader.bool(),
 		memoryWriteBlockedAddress: reader.u32(),
 		pendingMemory: {
 			kind: reader.u32() as PendingMemoryKind,
-			instructionPc: reader.u32(), nextPc: reader.u32(), address: reader.u32(),
+			address: reader.u32(),
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},

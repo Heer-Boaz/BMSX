@@ -50,6 +50,7 @@ import {
 } from '../../machine/ts/spec/bmsx/model';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { completeEntry } from '../helpers/cpu_execution';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_PENDING, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
@@ -140,6 +141,7 @@ function createTickRuntime(input = new TickInputSource(), cartridge: CartridgeCa
 		machineModel: PSX_MACHINE_SPEC,
 	}, input);
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	return { input, runtime };
 }
 
@@ -430,6 +432,7 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 }, 2 * 256 * IO_WORD_SIZE);
 	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const { memory, cpu, dmaController } = runtime.machine;
 	const source = RAM_BASE, target = source + 256 * IO_WORD_SIZE;
 	memory.writeMappedU32LE(source, 0x12345678);
@@ -467,6 +470,7 @@ test('MMIO starts DMA, yields the bus, and resumes only after real burst complet
 	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null,
 		machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const source = RAM_BASE, target = source + 256 * IO_WORD_SIZE;
 	const entry = system.image.functions[0].address + INSTRUCTION_BYTES;
 	const storeCycles = 5 * BASE_CYCLES[OpCode.STORE_MEM_D];

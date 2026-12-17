@@ -278,7 +278,7 @@ static void build_backend(dasm_State **Dst)
 |  ldrb OP, [PC]
 |   ldr INS, [PC], #4
 |  mov CARG1, #0                   // The first word now owns the PC.
-|  str CARG1, [DISPATCH, #run_runStart]
+|  str CARG1, [DISPATCH, #run_resumeAt]
 |  ins_decode
 |
 |.include scalar.dasc
@@ -321,7 +321,7 @@ static void build_backend(dasm_State **Dst)
 |  ldr BUDGET, [DISPATCH, #run_remaining]
 |  cmp BUDGET, #0
 |  ble ->vm_leave
-|  ldr PC, [DISPATCH, #run_runStart]
+|  ldr PC, [DISPATCH, #run_resumeAt]
 |  cmp PC, #0
 |  beq ->vm_leave
 |  b ->vm_enter

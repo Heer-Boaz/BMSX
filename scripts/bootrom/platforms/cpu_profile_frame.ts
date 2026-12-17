@@ -58,14 +58,15 @@ export function runCpuProfileHostFrame(
 	if (action === HostFrameAction.Execute) {
 		const previousTickSequence = runtime.frameScheduler.lastTickSequence;
 		let stepDeltaMs = frameSession.execution.consumeElapsedTime(hostDeltaMs);
+		const cpu = runtime.machine.cpu;
 		while (true) {
+			// The word the step issues: the running frame stands in front of it.
+			const top = cpu.getFrameDepth() - 1;
+			const domain = top < 0 ? 0 : cpu.readFrameExecutionDomain(top), pc = top < 0 ? 0 : cpu.readFramePc(top);
 			const result = runtime.frameScheduler.stepInstruction(stepDeltaMs);
 			stepDeltaMs = 0;
 			if (result === InstructionStepResult.Executed) {
-				session.recordInstruction(
-					runtime.machine.cpu.readLastExecutionDomain(),
-					runtime.machine.cpu.lastPc,
-				);
+				session.recordInstruction(domain, pc);
 				continue;
 			}
 			if (result === InstructionStepResult.Advanced) {

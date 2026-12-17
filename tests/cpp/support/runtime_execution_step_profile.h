@@ -22,7 +22,8 @@ struct RuntimeStepBoundary {
 	i64 cycleBudgetGranted;
 	i64 cycleBudgetRemaining;
 	ExecutionDomainId executionDomain;
-	u32 instructionPc;
+	// The running frame's published PC; 0 without a frame.
+	u32 pc;
 	bool frameActive;
 	bool haltedUntilIrq;
 	bool memoryWriteBlocked;
@@ -46,7 +47,8 @@ struct RuntimeStepBoundary {
 		return {deviceScheduler.nowCycles(), scheduler.lastTickSequence,
 			scheduler.lastTickCpuUsedCycles, scheduler.lastTickBudgetGranted, scheduler.lastTickBudgetRemaining,
 			frame.activeCpuUsedCycles, frame.cycleBudgetGranted, frame.cycleBudgetRemaining,
-			runtime.machine.cpu.activeExecutionDomain(), runtime.machine.cpu.readCurrentInstructionPc(),
+			runtime.machine.cpu.activeExecutionDomain(),
+			runtime.machine.cpu.getFrameDepth() ? runtime.machine.cpu.readFramePc(runtime.machine.cpu.getFrameDepth() - 1) : 0u,
 			runtime.frameLoop.frameActive, runtime.machine.cpu.isHaltedUntilIrq(),
 			runtime.machine.cpu.isMemoryWriteBlocked(), runtime.machine.dmaController.cpuBusHeld(),
 			runtime.machine.systemController.cpuHeld(),
@@ -86,7 +88,7 @@ inline void writeRuntimeStepRecords(const char* path, std::span<const RuntimeSte
 			<< ",\"activeCpuUsedCycles\":" << point.activeCpuUsedCycles
 			<< ",\"cycleBudgetGranted\":" << point.cycleBudgetGranted
 			<< ",\"cycleBudgetRemaining\":" << point.cycleBudgetRemaining
-			<< ",\"executionDomain\":" << point.executionDomain << ",\"instructionPc\":" << point.instructionPc
+			<< ",\"executionDomain\":" << point.executionDomain << ",\"pc\":" << point.pc
 			<< ",\"haltedUntilIrq\":" << point.haltedUntilIrq
 			<< ",\"memoryWriteBlocked\":" << point.memoryWriteBlocked
 			<< ",\"dmaBusHeld\":" << point.dmaBusHeld

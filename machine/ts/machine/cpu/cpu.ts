@@ -79,8 +79,6 @@ export type CpuRuntimeState = {
 	activeThreadAddress: number;
 	completionThreadAddress: number;
 	completionValues: Value[];
-	lastExecutionDomainId: ExecutionDomainId;
-	lastPc: number;
 	/** HALT executed and no interrupt has been accepted since. */
 	waitingForInterrupt: boolean;
 	interruptEventPending: boolean;
@@ -142,7 +140,6 @@ function coroutineTransfer(id: BuiltinFunctionId): boolean {
 export class CPU {
 	/** Current run grant; consumed by the caller, not checkpoint state. */
 	public instructionBudgetRemaining: number = 0;
-	public lastPc: number = 0;
 	public readonly rootThread: Thread;
 	public activeThread: Thread;
 	private readonly threadBanks: readonly Thread[];
@@ -164,8 +161,7 @@ export class CPU {
 	private grantActive = false;
 	/** @internal */ public readonly concatBuffer = new ConcatBuffer();
 	// Transient handoff while unwinding a method; never guest execution state.
-	/** @internal */ public readonly pendingMemory: PendingMemoryOperation = { kind: PendingMemoryKind.None, instructionPc: 0, nextPc: 0, address: 0, accessKind: MemoryAccessKind.Word, registerIndex: 0, wordCount: 0 };
-	/** @internal */ public currentInstructionPc = 0;
+	/** @internal */ public readonly pendingMemory: PendingMemoryOperation = { kind: PendingMemoryKind.None, address: 0, accessKind: MemoryAccessKind.Word, registerIndex: 0, wordCount: 0 };
 	/** @internal */ public readonly cop0Words = new Uint32Array(COP0_EXEC + 1);
 	private exceptionDomainWord = 0;
 	private nmiReturnCauseWord = 0;
@@ -693,13 +689,12 @@ export class CPU {
 		address: number, accessKind: MemoryAccessKind, registerIndex: number, wordCount: number): void {
 		const operation = this.pendingMemory;
 		operation.kind = kind;
-		operation.instructionPc = this.currentInstructionPc;
-		operation.nextPc = frame.pc;
 		operation.address = address;
 		operation.accessKind = accessKind;
 		operation.registerIndex = registerIndex;
 		operation.wordCount = wordCount;
-		frame.pc = this.currentInstructionPc;
+		// The frame waits at the store.
+		frame.pc -= INSTRUCTION_BYTES;
 		this.runSignals = (this.runSignals & ~RunSignal.Yield) | RunSignal.MemoryBlocked;
 		this.memoryWriteBlockedAddress = blockedAddress;
 	}
@@ -747,6 +742,7 @@ export class CPU {
 				this.systemExceptionFunctionAddress,
 				CPU_CAUSE_NMI,
 				this.activeThread.currentFrame!.pc,
+				EMPTY_CALL_ARGS,
 			);
 			this.nmiReturnCauseWord = returnCauseWord;
 			this.nmiReturnEpcWord = returnEpcWord;
@@ -763,6 +759,7 @@ export class CPU {
 				image.irqFunctionAddress,
 				CPU_CAUSE_IRQ,
 				this.activeThread.currentFrame!.pc,
+				EMPTY_CALL_ARGS,
 			);
 			if (!hadHaltLatch) this.interruptEventPending = true;
 			return true;
@@ -770,9 +767,11 @@ export class CPU {
 		return false;
 	}
 
-	/** @internal */ public enterSynchronousException(interruptedFrame: CallFrame, causeWord: number): CallFrame | null {
-		interruptedFrame.pc = this.currentInstructionPc;
-		return this.enterException(this.systemExceptionFunctionAddress, causeWord, this.currentInstructionPc);
+	/** @internal */ public enterSynchronousException(interruptedFrame: CallFrame, causeWord: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
+		// The frame goes back to the instruction; EPC names it.
+		const pc = interruptedFrame.pc - INSTRUCTION_BYTES;
+		interruptedFrame.pc = pc;
+		this.enterException(this.systemExceptionFunctionAddress, causeWord, pc, args);
 	}
 
 	/** @internal */ public enterSynchronousAddressException(interruptedFrame: CallFrame, causeWord: number, address: number): void {
@@ -782,8 +781,8 @@ export class CPU {
 
 	/** @internal */ public enterLuaFaultException(reason: number, error: Value): void {
 		this.cop0Words[COP0_LUA_FAULT_REASON] = reason;
-		const frame = this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP);
-		if (frame !== null) frame.registers.set(0, error);
+		// The error value is the vector's argument.
+		this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP, [error]);
 	}
 
 	/** @internal */ public returnFromException(frame: CallFrame): void {
@@ -815,7 +814,7 @@ export class CPU {
 	}
 
 	// `pc` is a vector of a published ROM image: a prototype without upvalues.
-	private enterException(pc: number, causeWord: number, epcWord: number): CallFrame | null {
+	private enterException(pc: number, causeWord: number, epcWord: number, args: ReadonlyArray<Value>): void {
 		this.exceptionDomainWord = this.activeExecutionDomain() >>> 0;
 		this.cop0Words[COP0_EPC] = epcWord >>> 0;
 		this.cop0Words[COP0_CAUSE] = causeWord >>> 0;
@@ -823,12 +822,14 @@ export class CPU {
 			| ((this.cop0Words[COP0_STATUS] << 2) & CPU_STATUS_MODE_STACK_MASK)) >>> 0;
 		this.clearHaltAfterAcceptedInterrupt();
 		try {
-			return this.pushHostFrame(valueRomFunction(pc), EMPTY_CALL_ARGS, causeWord === CPU_CAUSE_NMI ? FRAME_EXCEPTION | FRAME_NMI : FRAME_EXCEPTION);
+			// The vector's frame is admitted whole or the CPU stops: its entry word cannot trap, so
+			// the vector starts behind it.
+			const frame = this.pushHostFrame(valueRomFunction(pc), args, causeWord === CPU_CAUSE_NMI ? FRAME_EXCEPTION | FRAME_NMI : FRAME_EXCEPTION);
+			completeEntry(this, frame);
+			frame.pc = pc + INSTRUCTION_BYTES;
 		} catch (error) {
-			// Failure to admit an exception vector cannot recursively trap.
 			if (error !== LUA_OUT_OF_MEMORY_SIGNAL) throw error;
 			this.hardHalt();
-			return null;
 		}
 	}
 
@@ -889,15 +890,6 @@ export class CPU {
 
 	public readFrameExecutionDomain(frameIndex: number): ExecutionDomainId {
 		return this.readThreadFrameExecutionDomain(this.activeThread.address, frameIndex);
-	}
-
-	public readLastExecutionDomain(): ExecutionDomainId {
-		return Closure.pcDomain(this.lastPc);
-	}
-
-	/** Instruction start (including WIDE), inspected only during CPU execution. */
-	public readCurrentInstructionPc(): number {
-		return this.currentInstructionPc;
 	}
 
 	public readFrameFunctionAddress(frameIndex: number): number {
@@ -1052,15 +1044,15 @@ export class CPU {
 		else this.enterLuaFrame(slot, nargs);
 	}
 
-	/** vm_arm.dasc BC_FUNCF / BC_FUNCV: the frame slot is linked and the arguments lie above it
+	/** lj_vm_call: the frame slot is linked and the arguments lie above it. The window is the
+	 * arguments (its size is NARGS) and the function's bc[0] completes the entry, as after ins_call
 	 * (C++ CPU::enterLuaFrame). */
 	private enterLuaFrame(slot: number, argCount: number): CallFrame {
 		const thread = this.activeThread, word = thread.stackRegisters.getPayload(slot);
 		const frame = thread.acquireFrame();
 		frame.bindWindow(slot + 1, argCount);
-		// The entry is complete after it, as after BC_FUNCF/BC_FUNCV: run from bc[1].
-		thread.pc = Closure.functionPc(this.memory, frameFunctionTag(word), word) + INSTRUCTION_BYTES;
-		completeEntry(this, frame);
+		thread.pc = Closure.functionPc(this.memory, frameFunctionTag(word), word);
+		thread.enterFrame(frame);
 		return frame;
 	}
 
@@ -1464,7 +1456,6 @@ export class CPU {
 					// cont_cat: the result replaces the operand pair; CAT goes on with the prefix.
 					const right = top - caller.stackBase, left = instructionB(ins);
 					caller.registers.set(right, value);
-					this.currentInstructionPc = pc - INSTRUCTION_BYTES;
 					if (right === left) caller.registers.set(instructionA(ins), value);
 					else concatOperands(this, caller, instructionA(ins), left, right - 1, caller.registers.get(right - 1), value);
 					break;
@@ -1500,8 +1491,6 @@ export class CPU {
 			activeThreadAddress: this.activeThread.address,
 			completionThreadAddress: this.completionThread,
 			completionValues,
-			lastExecutionDomainId: Closure.pcDomain(this.lastPc),
-			lastPc: this.lastPc,
 			waitingForInterrupt: (this.runSignals & RunSignal.WaitingInterrupt) !== 0,
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: (this.runSignals & RunSignal.MemoryBlocked) !== 0,
@@ -1565,7 +1554,6 @@ export class CPU {
 			this.completionValueSlots.set(index, state.completionValues[index]);
 		this.completionValueCount = state.completionValues.length;
 		this.programExecutionDomainId = state.programExecutionDomainId;
-		this.lastPc = state.lastPc;
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 		Object.assign(this.pendingMemory, state.pendingMemory);

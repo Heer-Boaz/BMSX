@@ -7,8 +7,9 @@
 //  - `word` is the issuing word and ip already points past it. Use
 //    CURRENT_PC when a guest PC is needed; it is derived, there is no `pc`
 //    variable.
-//  - Change control only with DISPATCH_JUMP / DISPATCH_BRANCH (they record
-//    the branch source for lastPc). Never assign ip directly.
+//  - Change control only with DISPATCH_JUMP / DISPATCH_BRANCH, after any
+//    helper that can fault: the faulting instruction is the word before the
+//    published PC.
 //  - Write registers with SET_REGISTER_FAST / STORE_REGISTER / STORE_PRIMITIVE
 //    on the fast path (admitted, typed stores). Not frame->registers.set().
 //  - Before calling any helper that can fault, allocate, call out, read the
@@ -432,12 +433,12 @@ DISPATCH_LABEL(ISNEXT) {
 	const Value closing = REG(a);
 	STORE_REGISTER(a, REG(a - 1));
 	STORE_REGISTER(a - 1, closing);
-	DISPATCH_JUMP();
 	if (valueTag(closing) > ValueTag::False) {
 		PUBLISH_SCALAR_FRONTIER();
 		registerClosingSlot(FRAME, a - 1, closing);
-		DISPATCH_CONTINUE();
+		RESUME_SCALAR_FRONTIER();
 	}
+	DISPATCH_JUMP();
 	// Without a closing value, its slot can hold a traversal position.
 	if (isNil(closing) && REGS.tag(a) == ValueTag::Nil && REG(a - 3) == valueBuiltinFunction(BuiltinFunctionId::Next)
 		&& (REGS.tag(a - 2) == ValueTag::Table || REGS.tag(a - 2) == ValueTag::RomTable)) {

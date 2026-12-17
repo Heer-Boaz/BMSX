@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { CPU, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/interpreter/memory_operation';
+import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 /** Test observation, not a canonicalization of CPU registers or checkpoints. */
 export function publishedValue(value: Value): Value {
 	const tag = valueTag(value);
@@ -27,7 +29,6 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		hardHalted: state.hardHalted,
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
 		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues.map(publishedValue),
-		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,
 		waitingForInterrupt: state.waitingForInterrupt,
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
@@ -108,4 +109,13 @@ export function callGuestClosure(runtime: Runtime, closure: Value, args: Readonl
 	runtime.machine.cpu.beginCompletionCall(closure, args);
 	advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES);
 	return runtime.readCompletionValues();
+}
+
+/** Issues the bc[0] of the function the running frame has just entered: the frame then stands at
+ * its first authored word, with its registers. The entry word costs no cycles. */
+export function completeEntry(cpu: CPU): void {
+	const body = cpu.activeThread.currentFrame!.pc + INSTRUCTION_BYTES;
+	cpu.setExecutionHook((_domain, pc) => pc === body, ALL_EXECUTION_DOMAINS_MASK, 0);
+	assert.equal(cpu.run(1), RunResult.ExecutionStopped);
+	cpu.setExecutionHook(null, 0, 0);
 }

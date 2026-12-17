@@ -234,9 +234,6 @@
 |->enter_callee:
 |  cmp BUDGET, #0
 |  ble ->call_exit
-|// A protected call or a metamethod is a runtime entry on the portable
-|// side: its frame is complete before the grant is tested, at bc[1].
-|->enter_frame:
 |  ldrb OP, [CARG3]
 |   ldr INS, [CARG3]
 |  add OP, OP, #(BC_IFUNCF - BC_FUNCF)

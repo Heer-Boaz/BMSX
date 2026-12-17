@@ -89,6 +89,7 @@ struct TickRuntimeFixture {
 			input
 		) {
 		runtime.boot();
+		bmsx::test::completeEntry(runtime.machine.cpu);
 	}
 };
 
@@ -235,9 +236,9 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
-	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	const u32 entry = rom.bodyPc(0);
 	test::enterFunction(cpu);
+	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
@@ -286,7 +287,7 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 			"the physically refused SETT recovers inside its own instruction");
 		require(owner.getInteger(512) == valueInteger(512) && owner.getInteger(513) == valueTable(payload.address())
 			&& payload.getInteger(1) == valueInteger(73)
-			&& cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry,
+			&& cpu.readFramePc(0) == entry + INSTRUCTION_BYTES,
 			"the weakly forwarded receiver survives recovery and the store retires once");
 		require(machine.scheduler.nowCycles() == edge - 1 + charge && scheduler.lastTickSequence == 1
 			&& scheduler.lastTickBudgetGranted == 1 && scheduler.lastTickCpuUsedCycles == charge
@@ -333,8 +334,6 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	require(cpu.getFrameDepth() == 3, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
 	auto& callee = *cpu.rootThread()->currentFrame;
-	// The store is the target's bc[1]; the grant may end before its bc[0].
-	const auto writePc = callee.functionPc() + INSTRUCTION_BYTES;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
 	auto owner = cpu.createTable(512, 0);
@@ -353,7 +352,7 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
 	const auto protectedFault = [&] {
 		require(cpu.getFrameDepth() == 1 && cpu.rootThread()->protectedDepth() == 0 && cpu.readFramePc(0) == callerPc
-			&& cpu.lastPc == writePc && isNil(owner.getInteger(513)),
+			&& isNil(owner.getInteger(513)),
 			"pcall restores the original caller at the original fault frontier, without a store");
 		const auto regs = cpu.rootThread()->currentFrame->registers;
 		require(valueTag(regs.get(0)) == ValueTag::False && valueIsString(regs.get(1)),
@@ -392,6 +391,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	TickInputSource input;
 	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
+	test::completeEntry(runtime.machine.cpu);
 	auto& cpu = runtime.machine.cpu;
 	auto& heap = cpu.gcHeap();
 	auto& arena = cpu.heapAllocator();

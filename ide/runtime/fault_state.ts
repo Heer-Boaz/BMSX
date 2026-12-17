@@ -137,8 +137,6 @@ function captureRuntimeCpuFaultFrames(
 	sources: RuntimeInstalledSourceState,
 	runtime: Runtime,
 	frameDepth: number,
-	lastExecutionDomainId: ExecutionDomainId,
-	lastPc: number,
 ): RuntimeCpuFaultFrame[] {
 	const cpu = runtime.machine.cpu;
 	const memory = runtime.machine.memory;
@@ -182,11 +180,8 @@ function captureRuntimeCpuFaultFrames(
 			codeByteCount,
 			tracePc: frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
 				? cpu.readFrameCallSitePc(frameIndex + 1)
-				: lastExecutionDomainId === executionDomainId
-					&& lastPc >= codeAddress
-					&& lastPc < codeAddress + codeByteCount
-					? lastPc
-					: cpu.readFramePc(frameIndex),
+				// The interrupted frame stands at the instruction EPC names.
+				: cpu.readFramePc(frameIndex),
 			registers,
 			tables: snapshot.tables,
 			upvalues,
@@ -253,8 +248,6 @@ function recordCpuFault(fault: RuntimeFaultState, sources: RuntimeInstalledSourc
 		sources,
 		runtime,
 		exceptionFrameIndex,
-		executionDomainId,
-		pc,
 	);
 	const stack = buildLuaStackFrames(fault.lastCpuFaultSnapshot);
 	fault.lastLuaCallStack = stack.frames;

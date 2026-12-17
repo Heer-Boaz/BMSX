@@ -107,46 +107,27 @@ void reportLibretroRuntimeError(
 			CART_ROM_BASE, std::nullopt, &toolingMedia.system->layout);
 	}
 	const int frameDepth = cpu.getFrameDepth();
+	if (frameDepth == 0) return;
 	const int topFrameIndex = frameDepth - 1;
-	const int executionDomainId = cpu.readLastExecutionDomain();
-	const Blua32ToolingImage& toolingImage =
-		*blua32ToolingImageForDomain(toolingMedia, executionDomainId);
-	const Blua32ImageLayout& image = toolingImage.layout;
+	// The running frame's published position.
+	const int executionDomainId = cpu.readFrameExecutionDomain(topFrameIndex);
+	const u32 currentPc = cpu.readFramePc(topFrameIndex);
+	const Blua32ImageLayout& image = blua32ToolingImageForDomain(toolingMedia, executionDomainId)->layout;
 	const auto position = [&](int domain, u32 pc) {
 		return blua32DiagnosticPosition(domain == SYSTEM_EXECUTION_DOMAIN_ID ? systemRom
 			: RomImage{cartridgePackage->bytes, cartridgePackage->header}, pc);
 	};
-	// The image function at this address whose bytecode holds the faulting
-	// pc, or nullptr; a function compiled at run time lives in the heap.
-	const auto functionAtLastPc = [&](const Blua32ImageLayout& layout, u32 functionAddress) -> const Blua32FunctionRecord* {
-		const i32 functionIndex = blua32FunctionIndexAtAddress(layout, functionAddress);
-		if (functionIndex < 0) return nullptr;
-		const Blua32FunctionRecord& function = layout.functions[static_cast<size_t>(functionIndex)];
-		return cpu.lastPc - function.address < function.codeByteCount ? &function : nullptr;
-	};
-	if (cpu.lastPc - image.header.textAddress < image.header.textByteCount) {
-		const InstructionDebugInfo instruction = describeBlua32InstructionAtPc(
-			image,
-			nullptr,
-			cpu.lastPc
-		);
-		int instructionFrameIndex = -1;
-		for (int frameIndex = topFrameIndex; frameIndex >= 0; --frameIndex) {
-			if (functionAtLastPc(image, cpu.readFrameFunctionAddress(frameIndex))) {
-				instructionFrameIndex = frameIndex;
-				break;
-			}
-		}
-		const int registerCount = instructionFrameIndex >= 0
-			? cpu.getFrameRegisterCount(instructionFrameIndex)
-			: 0;
+	// A function compiled at run time lives in the heap, outside the image.
+	if (currentPc - image.header.textAddress < image.header.textByteCount) {
+		const InstructionDebugInfo instruction = describeBlua32InstructionAtPc(image, nullptr, currentPc);
+		const int registerCount = cpu.getFrameRegisterCount(topFrameIndex);
 		std::ostringstream summary;
 		summary << "debug: pc=" << instruction.pcText << " op=" << instruction.opName;
 		for (const InstructionOperandDebugInfo& operand : instruction.operands) {
 			summary << ' ' << operand.field << '=' << operand.text;
 			if (operand.registerIndex && *operand.registerIndex < registerCount) {
 				summary << '(' << valueToString(
-					cpu.readFrameRegister(instructionFrameIndex, *operand.registerIndex),
+					cpu.readFrameRegister(topFrameIndex, *operand.registerIndex),
 					cpu.stringPool()
 				) << ')';
 			}
@@ -157,23 +138,9 @@ void reportLibretroRuntimeError(
 			"debug: instr=" + instruction.pcText + ": " + instruction.instructionText;
 		logging.log(RETRO_LOG_ERROR, "%s", instructionText.c_str());
 	}
-	const auto range = position(executionDomainId, cpu.lastPc);
-	if (range) {
+	if (const auto range = position(executionDomainId, currentPc)) {
 		logging.log(RETRO_LOG_ERROR, "debug: source=%.*s:%u:%u", static_cast<int>(range->path.size()),
 			range->path.data(), range->line, range->column);
-	}
-
-	if (frameDepth == 0) {
-		std::ostringstream frame;
-		if (range) {
-			frame << "  at <current> (" << range->path << ':'
-				<< range->line << ':' << range->column << ')';
-		} else {
-			frame << "  at <current> (pc=0x" << std::hex << cpu.lastPc << ')';
-		}
-		const std::string frameText = frame.str();
-		logging.log(RETRO_LOG_ERROR, "%s", frameText.c_str());
-		return;
 	}
 
 	for (int frameIndex = 0; frameIndex < frameDepth; ++frameIndex) {
@@ -181,9 +148,7 @@ void reportLibretroRuntimeError(
 		const u32 functionAddress = cpu.readFrameFunctionAddress(frameIndex);
 		const u32 pc = frameIndex + 1 < frameDepth && !cpu.readFrameReturnsToCompletionLatch(frameIndex + 1)
 			? cpu.readFrameCallSitePc(frameIndex + 1)
-			: functionAtLastPc(blua32ToolingImageForDomain(toolingMedia, frameDomainId)->layout, functionAddress)
-				? cpu.lastPc
-				: cpu.readFramePc(frameIndex);
+			: cpu.readFramePc(frameIndex);
 		std::ostringstream frame;
 		frame << "  at function@0x" << std::hex << functionAddress << std::dec;
 		if (const auto location = position(frameDomainId, pc)) {

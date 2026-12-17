@@ -97,7 +97,7 @@ fault_workspace[0] = 2`,
 			assert.equal(machine.systemController.cpuHeld(), true);
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);
 			assert.equal(readSupervisorFaultReport(runtime), undefined);
-			const frameState = runtime.frameLoop.captureState(), pc = cpu.readCurrentInstructionPc();
+			const frameState = runtime.frameLoop.captureState(), pc = cpu.readFramePc(cpu.getFrameDepth() - 1);
 			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.commandCount;
 			let advanced = 0;
 			for (let grant = 0; execution.active && machine.systemController.cpuHeld() && grant < 1000; grant++) {
@@ -108,7 +108,7 @@ fault_workspace[0] = 2`,
 				const consumed = machine.scheduler.nowCycles - before;
 				assert.ok(consumed >= 0 && consumed <= DEFAULT_TEST_BUDGETS.quantumCycles);
 				assert.equal(execution.phaseCycles - phaseBefore, consumed);
-				assert.equal(cpu.readCurrentInstructionPc(), pc, 'device grants never execute or admit a guest call');
+				assert.equal(cpu.readFramePc(cpu.getFrameDepth() - 1), pc, 'device grants never execute or admit a guest call');
 				advanced += consumed;
 			}
 			assert.equal(machine.systemController.cpuHeld(), false, 'bounded device grants finish supervisor quiescence');

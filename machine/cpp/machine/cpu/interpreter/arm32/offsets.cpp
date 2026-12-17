@@ -45,7 +45,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
 	FIELD(kbase); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
-	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(history); FIELD(threadRecord);
+	FIELD(typeNames); FIELD(resumeAt); FIELD(history); FIELD(threadRecord);
 	FIELD(threadAddress); FIELD(rootThread);
 	FIELD(guest); FIELD(ram); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(historyPages); FIELD(gcControl); FIELD(stackEnd);
 	FIELD(globals); FIELD(systemGlobals);

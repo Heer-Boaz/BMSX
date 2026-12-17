@@ -61,10 +61,10 @@ try {
 					const state = decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 					// Host grants may end after different bounded segments. Compare
 					// the complete guest work, not the final host grant's unused tail.
-					const execution = { activeCycles: result.activeCycles, currentPc: result.currentPc, lastPc: result.lastPc };
+					const execution = { activeCycles: result.activeCycles };
 					if (expectedState === null) { expectedState = state; expectedExecution = execution; }
 					else {
-						assert.deepEqual(execution, expectedExecution, `${workload.name}/${backend}/grant=${grant}: consumed guest cycles and exact completion PC`);
+						assert.deepEqual(execution, expectedExecution, `${workload.name}/${backend}/grant=${grant}: consumed guest cycles`);
 						assert.ok(isDeepStrictEqual(state, expectedState), `${workload.name}/${backend}/grant=${grant}: entire runtime state, including RAM, must match`);
 					}
 					const record = { workload: workload.name, iterations: workload.iterations, wordCount: workload.wordCount,

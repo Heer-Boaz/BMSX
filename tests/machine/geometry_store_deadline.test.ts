@@ -7,6 +7,7 @@ import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import * as geo from '../../machine/ts/machine/devices/geometry/contracts';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { completeEntry } from '../helpers/cpu_execution';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import * as io from '../../machine/ts/spec/bmsx/io';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -36,6 +37,7 @@ function observe(crossing: boolean, doorbell = false) {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
+	completeEntry(runtime.machine.cpu);
 	const { memory, scheduler, cpu, geometryController: geoController } = runtime.machine;
 	const frame = cpu.activeThread.currentFrame!;
 	const entry = frame.pc;

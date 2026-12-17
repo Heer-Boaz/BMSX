@@ -254,10 +254,10 @@ export class CpuProfilerSession {
 		}
 	}
 
-	public recordInstruction(executionDomainId: ExecutionDomainId, lastPc: number): void {
+	public recordInstruction(executionDomainId: ExecutionDomainId, pc: number): void {
 		const domainIndex = executionDomainId + 1;
 		const wordIndex = this.wordBaseByDomain[domainIndex]
-			+ (lastPc - this.textAddressByDomain[domainIndex]) / INSTRUCTION_BYTES;
+			+ (pc - this.textAddressByDomain[domainIndex]) / INSTRUCTION_BYTES;
 		const opcode = this.opcodeByWord[wordIndex];
 		this.totalInstructions += 1;
 		this.opcodeCounts[opcode] += 1;
