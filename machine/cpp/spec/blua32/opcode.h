@@ -6,7 +6,6 @@
 
 namespace bmsx {
 
-enum class ValueMoveKind : uint32_t { Copy = 0, FloatBits = 1, FloatFromBits = 2 };
 
 // Semantic operations: the compiler and disassembler operand model.
 // Decoded value references name a register when nonnegative and an image

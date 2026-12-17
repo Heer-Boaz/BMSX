@@ -1,4 +1,4 @@
-import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import type { InlineCallSite, ProgramReferenceValue } from '../program';
 import type { ClosureUpvalueResolver } from './liveness';
@@ -56,7 +56,7 @@ const removeNoOps = (set: InstructionSet): InstructionSet => {
 			continue;
 		}
 		const instruction = instructions[i];
-		if (instruction.op === OpCode.MOV && instruction.c === ValueMoveKind.Copy && instruction.a === instruction.b) {
+		if (instruction.op === OpCode.MOV && instruction.a === instruction.b) {
 			keep[i] = false;
 			removed += 1;
 			continue;

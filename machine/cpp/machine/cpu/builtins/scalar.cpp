@@ -12,6 +12,13 @@
 
 namespace bmsx {
 
+// The word of a Float as an Integer, and back: no conversion.
+template<ValueTag from, ValueTag to>
+static Value wordCast(CPU&, const BuiltinArgsView& args) {
+	if (valueTag(args[0]) != from) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	return valueFromTag(to, valuePayload(args[0]));
+}
+
 template<double (*function)(double)>
 static Value mathExtern(CPU& cpu, const BuiltinArgsView& args) {
 	return valueFloat(static_cast<float>(function(libraryNumber(args[0], cpu.stringPool()))));
@@ -92,6 +99,8 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 	row[size_t(Id::Sqrt)] = [](CPU& cpu, const BuiltinArgsView& args) {
 		return valueFloat(std::sqrt(libraryNumber(args[0], cpu.stringPool())));
 	};
+	row[size_t(Id::FloatBits)] = wordCast<ValueTag::Float, ValueTag::Integer>;
+	row[size_t(Id::FloatFromBits)] = wordCast<ValueTag::Integer, ValueTag::Float>;
 	row[size_t(Id::Ldexp)] = [](CPU& cpu, const BuiltinArgsView& args) {
 		const float x = libraryNumber(args[0], cpu.stringPool());
 		return valueFloat(std::ldexp(x, libraryInteger(args[1], cpu.stringPool())));

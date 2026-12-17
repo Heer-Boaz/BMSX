@@ -75,6 +75,8 @@ export const enum BuiltinFunctionId {
 	Frexp = 72,
 	Ldexp = 73,
 	Closure = 74,
+	FloatBits = 75,
+	FloatFromBits = 76,
 }
 
 export const BUILTIN_CYCLES = new Uint8Array([
@@ -87,7 +89,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 75, 48, 52, 48, 48, 52,
 	52, 64, 111, 111, 111, 48, 48, 48,
 	48, 48, 48, 48, 48, 48, 48, 64,
-	48, 48, 255,
+	48, 48, 255, 48, 48,
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
@@ -175,4 +177,6 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_tonumber', id: BuiltinFunctionId.ToNumber },
 	{ name: '__bmsx_scalar_literal', id: BuiltinFunctionId.ScalarLiteral },
+	{ name: '__bmsx_float_bits', id: BuiltinFunctionId.FloatBits },
+	{ name: '__bmsx_float_from_bits', id: BuiltinFunctionId.FloatFromBits },
 ];

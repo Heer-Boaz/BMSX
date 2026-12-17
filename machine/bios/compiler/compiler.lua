@@ -172,13 +172,6 @@ end
 -- MULTRES values to C fixed arguments. CALLT and CALLMT keep the count in D.
 local emit_call_expression<const> = function(state, words, expression, target, target_is_temporary, result_operand)
 	local temporary_base<const> = state.free_register
-	if expression.word_move ~= nil then
-		local source<const> = emit_value(state, words, expression.arguments[1], target, target_is_temporary)
-		local op<const> = expression.word_move == 'float_bits' and isa.op_movfi or isa.op_movif
-		emit_ad(words, op, target, source)
-		state.free_register = temporary_base
-		return target
-	end
 	local use_target<const> = target_is_temporary
 		and target >= state.temporary_register_base
 		and target + 1 == temporary_base
@@ -432,7 +425,7 @@ local emit_adjusted<const> = function(state, words, expressions, wanted, base)
 			supplied = supplied + 1
 		else
 			local discard<const> = reserve_register(state)
-			if exp.kind == syntax.call_expression and exp.word_move == nil then
+			if exp.kind == syntax.call_expression then
 				emit_call_expression(state, words, exp, discard, true, 1)
 			else
 				emit_value(state, words, exp, discard, true)

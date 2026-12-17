@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OpCode, ValueMoveKind } from '../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph } from '../../toolchain/ts/lua/compiler/control_flow';
 import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
 import { computeBlockLiveness, computeBlockOpenUpvaluesIn, computeInstructionLivenessAt } from '../../toolchain/ts/lua/compiler/optimizer/liveness';
@@ -13,9 +13,9 @@ test('register liveness joins both diamond arms and carries loop inputs across w
 	const instructions = [
 		row(OpCode.EQ, 0, 0, -1, { rkMask: 2 }),
 		row(OpCode.JMP, 0, 0, 0, { format: 'AsBx', target: 4 }),
-		row(OpCode.MOV, 64, 31, ValueMoveKind.Copy),
+		row(OpCode.MOV, 64, 31, 0),
 		row(OpCode.JMP, 0, 0, 0, { format: 'AsBx', target: 5 }),
-		row(OpCode.MOV, 64, 32, ValueMoveKind.Copy),
+		row(OpCode.MOV, 64, 32, 0),
 		row(OpCode.ADD, 95, 64, 63),
 		row(OpCode.LT, 0, 95, 127),
 		row(OpCode.JMP, 0, 0, 0, { format: 'AsBx', target: 0 }),

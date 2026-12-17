@@ -1,4 +1,4 @@
-import { OpCode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import {
 	Bc,
 	BC_ARITH_OPERATIONS,
@@ -253,11 +253,7 @@ export function encodeFunctionBytecode(
 			if (!fused) branch(index + 2);
 		} else {
 			switch (op) {
-				case OpCode.MOV: {
-					const bc = c === ValueMoveKind.Copy ? Bc.MOV : c === ValueMoveKind.FloatBits ? Bc.MOVFI : Bc.MOVIF;
-					emit(index, instructionAD(bc, register(a), register(b)));
-					break;
-				}
+				case OpCode.MOV: emit(index, instructionAD(Bc.MOV, register(a), register(b))); break;
 				case OpCode.LOADK:
 					if (isFunctionValueLoad(instruction)) emit(index, instructionAD(Bc.KNUM, register(a), intern(kn, closureConstant(instruction))));
 					else loadInto(register(a), b);

@@ -569,18 +569,6 @@ DISPATCH_LABEL(SETSGL) {
 	DISPATCH_NEXT();
 }
 
-#define DISPATCH_NUMERIC_MOVE(label, from, to) \
-	DISPATCH_LABEL(label) { \
-		const Value value = REG(OP_D); \
-		if (valueTag(value) != ValueTag::from) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT); \
-		SET_REGISTER_FAST(OP_A, valueFromTag(ValueTag::to, valuePayload(value))); \
-		DISPATCH_NEXT(); \
-	}
-
-DISPATCH_NUMERIC_MOVE(MOVFI, Float, Integer)
-DISPATCH_NUMERIC_MOVE(MOVIF, Integer, Float)
-#undef DISPATCH_NUMERIC_MOVE
-
 // The word in D is a String id, as a rodata string field holds it.
 DISPATCH_LABEL(MOVIS) {
 	SET_REGISTER_FAST(OP_A, valueString(wordOperand(REG(OP_D))));

@@ -4,7 +4,7 @@ import {
 	BC_ARITH_COUNT, BC_ARITH_OPERATIONS, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX,
 } from '../../../spec/blua32/bytecode';
 import {
-	LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
+	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
 } from '../../../spec/blua32/cop0';
 import { INSTRUCTION_JUMP_BIAS } from '../../../spec/blua32/instruction_format';
 import { NumericOrder } from '../../../spec/blua32/numeric';
@@ -395,12 +395,6 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 			case Bc.SETGL: globals.writeSlot(word >>> 16, registers.get(a)); break;
 			case Bc.GETSGL: registers.set(a, systemGlobals.readSlot(word >>> 16)); break;
 			case Bc.SETSGL: systemGlobals.writeSlot(word >>> 16, registers.get(a)); break;
-			case Bc.MOVFI: case Bc.MOVIF: {
-				const d = word >>> 16, source = op === Bc.MOVFI ? ValueTag.Float : ValueTag.Integer;
-				if (registers.getTag(d) !== source) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				registers.setEncoded(a, source === ValueTag.Float ? ValueTag.Integer : ValueTag.Float, registers.getPayload(d));
-				break;
-			}
 			// The word in D is a String id, as a rodata string field holds it.
 			case Bc.MOVIS: registers.setString(a, wordOperand(registers.get(word >>> 16))); break;
 			// Displaced memory access: address = reg[B] + C words.

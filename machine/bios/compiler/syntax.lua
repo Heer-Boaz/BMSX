@@ -28,6 +28,8 @@ local syntax<const> = {
 	generated_symbol = 26,
 	local_variable = 27,
 	upvalue = 28,
+	-- A value the compiler holds: a fast function.
+	host_literal_expression = 29,
 
 	unary_negate = 1,
 	unary_not = 2,

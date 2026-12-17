@@ -215,6 +215,17 @@
 |  math_minmax Min, gt, gt
 |  math_minmax Max, lt, lo
 |
+|// The word of a Float as an Integer, and back: no conversion.
+|.macro word_cast, name, from, to
+|  ffunc name, 1
+|  cmp CARG2, #from
+|  bne ->fff_fallback
+|  mov CARG2, #to
+|  b ->fff_restv
+|.endmacro
+|  word_cast FloatBits, tag_float, tag_int
+|  word_cast FloatFromBits, tag_int, tag_float
+|
 |  ffunc Abs, 1
 |  b ->math_ABS
 |  ffunc Floor, 1

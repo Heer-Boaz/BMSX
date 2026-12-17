@@ -1,4 +1,4 @@
-import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { Instruction } from './index';
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>
@@ -147,7 +147,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 
 // A dead result is not permission to remove an instruction that can raise a Lua fault.
 export const isPureInstruction = (instruction: Instruction): boolean => {
-	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
 	switch (instruction.op) {
 		case OpCode.MOV:
 

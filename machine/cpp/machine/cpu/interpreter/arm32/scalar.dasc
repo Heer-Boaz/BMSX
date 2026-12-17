@@ -116,8 +116,6 @@
 |  mov CARG2, #to
 |  result cost_..name
 |.endmacro
-|  retag MOVIF, tag_int, tag_float
-|  retag MOVFI, tag_float, tag_int
 |// The word in D is a String id, as a rodata string field holds it.
 |  retag MOVIS, tag_int, tag_string
 |

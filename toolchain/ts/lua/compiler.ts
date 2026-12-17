@@ -46,7 +46,8 @@ import {
 	type LuaWhileStatement,
 	type LuaGotoStatement,
 } from './syntax/ast';
-import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
+import { OpCode, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
 import type {
@@ -92,6 +93,7 @@ import { buildModuleInitializedSlotName } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
 import { toLuaModulePath } from './module_path';
 import {
+	BinarySelection,
 	ProgramStaticTable,
 	canonicalStaticKey,
 	type StaticConstant,
@@ -1027,6 +1029,11 @@ class ProgramBuilder {
 }
 
 const STATIC_NIL: StaticValue = { kind: 'nil' };
+
+const BLUA32_FUNCTIONS: ReadonlyMap<string, BuiltinFunctionId> = new Map([
+	['float_bits', BuiltinFunctionId.FloatBits],
+	['float_from_bits', BuiltinFunctionId.FloatFromBits],
+]);
 
 /** A global that holds a known function or ROM table from reset: a boot primitive of the system program, or a linked BIOS global of a cart. */
 function globalStaticValue(domain: ProgramCompileDomain, system: ProgramSystemView, name: string): StaticReference | undefined {
@@ -2038,6 +2045,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			case LuaSyntaxKind.MemberExpression: {
 				const member = expression as LuaMemberExpression;
+				// The functions of the blua32 namespace are fast functions.
+				if (this.isBlua32Intrinsic(member.base)) {
+					const id = BLUA32_FUNCTIONS.get(member.member.name);
+					return id === undefined ? undefined : { kind: 'function', value: { kind: 'builtin', id } };
+				}
 				const table = this.resolveStaticTable(member.base);
 				return table === undefined ? undefined : table.get({ kind: 'string', value: member.member.name }) ?? STATIC_NIL;
 			}
@@ -5274,16 +5286,41 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		frame.exits.push(this.emitJumpPlaceholder());
 	}
 
+	// math.min and math.max of two single values: a comparison and a move.
+	private scalarCallOperation(expression: LuaCallExpression): BinarySelection | undefined {
+		if (expression.method !== null) return undefined;
+		const args = expression.arguments;
+		if (args.length !== 2 || this.isMultiReturnExpression(args[1])) return undefined;
+		const callee = this.resolveStaticValue(expression.callee);
+		if (callee?.kind !== 'function' || callee.value.kind !== 'builtin') return undefined;
+		return callee.value.id === BuiltinFunctionId.Min ? BinarySelection.Min
+			: callee.value.id === BuiltinFunctionId.Max ? BinarySelection.Max : undefined;
+	}
+
 	private compileCallExpression(expression: LuaCallExpression, target: number, resultOperand: number): Instruction | undefined {
 		const resultCount = decodeValueCount(resultOperand, 0);
+		if (this.program.optLevel >= 2 && resultCount === 1) {
+			const op = this.scalarCallOperation(expression);
+			if (op !== undefined) {
+				this.releaseOperandSlot(target);
+				// Keep both arguments live across a possible __lt call. A tie
+				// leaves the first value in place, without a numeric conversion.
+				const first = this.allocTemp();
+				this.compileExpression(expression.arguments[0], first, 1);
+				const second = this.compileExpression(expression.arguments[1], OperandUse.AcrossExpression);
+				const min = op === BinarySelection.Min;
+				this.emitABC(OpCode.LT, 1, min ? second : first, min ? first : second);
+				this.emitABC(OpCode.MOV, first, second, 0);
+				if (target !== first) this.emitABC(OpCode.MOV, target, first, 0);
+				return;
+			}
+		}
 		const required = this.resolveRequiredModule(expression);
 		if (required !== undefined) {
 			this.compileRequireExpression(required, target, resultCount);
 			return;
 		}
-		if (this.compileBlua32ValueCall(expression, target, resultCount)) {
-			return;
-		}
+		this.checkBlua32ValueCall(expression);
 		const methodName = expression.method?.name;
 		const argCount = expression.arguments.length;
 		const lastArg = argCount > 0 ? expression.arguments[argCount - 1] : null;
@@ -5335,34 +5372,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	private compileBlua32ValueCall(
-		expression: LuaCallExpression,
-		target: number,
-		resultCount: number,
-	): boolean {
-		if (expression.method !== null
-			|| expression.callee.kind !== LuaSyntaxKind.MemberExpression) {
-			return false;
-		}
+	// A blua32 member in a value call is one of its functions.
+	private checkBlua32ValueCall(expression: LuaCallExpression): void {
+		if (expression.method !== null || expression.callee.kind !== LuaSyntaxKind.MemberExpression) return;
 		const callee = expression.callee as LuaMemberExpression;
-		if (!this.isBlua32Intrinsic(callee.base)) {
-			return false;
-		}
+		if (!this.isBlua32Intrinsic(callee.base) || BLUA32_FUNCTIONS.has(callee.member.name)) return;
 		if (callee.member.name === 'trace' || callee.member.name === 'trace_sink') {
 			throw new Error(`blua32.${callee.member.name} is a statement-only compiler intrinsic.`);
 		}
-		if (callee.member.name === 'float_bits' || callee.member.name === 'float_from_bits') {
-			if (expression.arguments.length !== 1) throw new Error(`blua32.${callee.member.name} expects one argument.`);
-			this.compileExpression(expression.arguments[0], target, 1);
-			this.emitABC(OpCode.MOV, target, target, callee.member.name === 'float_bits' ? ValueMoveKind.FloatBits : ValueMoveKind.FloatFromBits);
-			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
-			return true;
-		}
 		throw new Error(`Unknown blua32 operation '${callee.member.name}'.`);
-		if (resultCount > 1) {
-			this.emitLoadNil(target + 1, resultCount - 1);
-		}
-		return true;
 	}
 
 	private encodeConstOperand(constIndex: number): number {
@@ -5380,9 +5398,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.kind === LuaSyntaxKind.VarargExpression) return true;
 		if (expression.kind !== LuaSyntaxKind.CallExpression) return false;
 		if (this.resolveRequiredModule(expression) !== undefined) return false;
-		if (expression.method === null && expression.callee.kind === LuaSyntaxKind.MemberExpression
-			&& this.isBlua32Intrinsic(expression.callee.base)) return false;
 		if (this.program.optLevel >= 2) {
+			if (this.scalarCallOperation(expression) !== undefined) return false;
 			const protoIndex = this.resolveCallProtoIndex(expression);
 			if (protoIndex !== null && this.program.protoSource(protoIndex)?.resultCount === 1) {
 				return false;

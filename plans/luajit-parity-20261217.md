@@ -391,9 +391,26 @@ Checks on `5117ae7ef`: `npx tsc --build .` clean; `npm test -- lua` 2359 pass, 0
 QEMU; ARM CTest 64 run with the same 2 environmental failures; cpu.cpp, dispatch.cpp and the
 save-state codec pass `-fsyntax-only` with GCC 10.2.
 
-Open for a decision: `MOVFI`/`MOVIF` (the `blua32.float_bits`/`float_from_bits` intrinsics, used
-by the BIOS number/string code only) and `MOVIS` (struct string field load) are opcodes for
-extension syntax that only the toolchain compiler knows, so the same source never compiles two
-ways. LuaJIT would make the first two fast functions.
+## Second follow-up (2026-12-17)
+
+- `MOVFI`/`MOVIF` are gone from the ISA, the three interpreters and the move-kind operand of the
+  toolchain's `MOV`. `blua32.float_bits` and `blua32.float_from_bits` are the fast functions
+  `FloatBits`/`FloatFromBits` (boot primitives `__bmsx_float_bits`, `__bmsx_float_from_bits`;
+  TS, C++ and ARM `ffunc`). Both compilers resolve the member to the function value: the TS
+  compiler as a static builtin, the BIOS compiler as a host literal (an upvalue of the loaded
+  chunk). The call itself is an ordinary call; the member is also a value now.
+- `MOVIS` stays: it is the only operation that makes a String value of a string id read from
+  memory (struct string field: `LDW` then `MOVIS`). A string load kind of the memory opcodes
+  would fold the pair into one instruction; not done.
+- `math.min`/`math.max` of two single values compile to a comparison and a move again in the
+  TS compiler (O2 and up). It emits ordinary opcodes, so every host runs the same ROM; the
+  BIOS compiler does not do it yet. The counting `VARG` stays removed.
+- Exception vectors (bc[1], admitted whole): same code on TS and C++ (ARM enters vectors
+  through C++), the entry is `completeEntry`, the slow path of `FUNCF`/`FUNCV` itself, so there
+  is no second prologue. The manual does not state this entry rule yet.
+
+Checks: `npx tsc --build .` clean; `npm test -- lua` 2359 pass, 0 fail; x86 CTest 80/80; the 12
+contract files and 7 conformance suites on x86 and on ARM under QEMU; ARM CTest 64 run, the same
+2 environmental failures; scalar.cpp, dispatch.cpp and cpu.cpp pass `-fsyntax-only` with GCC 10.2.
 
 Still not done: production core (LTO) build and a run of `2024` on the Mini; measurement.

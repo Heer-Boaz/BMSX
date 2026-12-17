@@ -1,6 +1,6 @@
 import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
-import { type Value, ValueTag, canonicalTableKey } from '../../../spec/blua32/value';
+import { type Value, ValueTag, canonicalTableKey, valueFromTag } from '../../../spec/blua32/value';
 import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
@@ -91,6 +91,15 @@ SCALAR_BUILTINS[Id.Log] = (cpu, registers, base, length) => {
 	return valueFloat(Math.fround(luaLog(x)) / Math.fround(luaLog(b)));
 };
 SCALAR_BUILTINS[Id.Sqrt] = mathExtern(Math.sqrt);
+// The word of a Float as an Integer, and back: no conversion.
+function wordCast(from: ValueTag, to: ValueTag): ScalarBuiltin {
+	return (_cpu, registers, base, length) => {
+		if (!length || registers.getTag(base) !== from) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		return valueFromTag(to, registers.getPayload(base));
+	};
+}
+SCALAR_BUILTINS[Id.FloatBits] = wordCast(ValueTag.Float, ValueTag.Integer);
+SCALAR_BUILTINS[Id.FloatFromBits] = wordCast(ValueTag.Integer, ValueTag.Float);
 SCALAR_BUILTINS[Id.Ldexp] = (cpu, registers, base, length) => {
 	const x = libraryNumber(length ? registers.get(base) : valueNil(), cpu.stringPool);
 	const exponent = libraryInteger(length > 1 ? registers.get(base + 1) : valueNil(), cpu.stringPool);

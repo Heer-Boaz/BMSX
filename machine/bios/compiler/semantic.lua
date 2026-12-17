@@ -2,7 +2,8 @@ module<const>
 local syntax<const> = require('compiler/syntax')
 
 local semantic<const> = {}
-local numeric_word_moves<const> = { float_bits = true, float_from_bits = true }
+-- The functions of the blua32 namespace are fast functions.
+local blua32_functions<const> = { float_bits = __bmsx_float_bits, float_from_bits = __bmsx_float_from_bits }
 
 local fail<const> = function(state, message, node)
 	-- Generated syntax has one source position for the whole chunk.
@@ -169,7 +170,18 @@ bind_value = function(state, expression)
 	local kind<const> = expression.kind
 	if kind == syntax.identifier_expression or kind == syntax.generated_symbol
 		or kind == syntax.member_expression or kind == syntax.index_expression then
-		return bind_path(state, expression)
+		local path<const> = bind_path(state, expression)
+		if kind == syntax.member_expression then
+			local base<const> = path.base
+			if base.kind == syntax.identifier_expression
+				and (base.global_key == 'blua32' or base.environment_key == 'blua32') then
+				local fast_function<const> = blua32_functions[path.key_value]
+				if fast_function then
+					return { kind = syntax.host_literal_expression, constant_value = fast_function, line = path.line, column = path.column }
+				end
+			end
+		end
+		return path
 	elseif kind == syntax.table_expression then
 		for i = 1, #expression.fields do
 			local field<const> = expression.fields[i]
@@ -189,16 +201,6 @@ bind_value = function(state, expression)
 		local callee<const> = bind_value(state, expression.callee)
 		expression.callee = callee
 		bind_values(state, expression.arguments)
-		if expression.method_name == nil and callee.kind == syntax.member_expression then
-			local base<const> = callee.base
-			if base.kind == syntax.identifier_expression
-				and (base.global_key == 'blua32' or base.environment_key == 'blua32')
-				and numeric_word_moves[callee.key_value] then
-				if #expression.arguments ~= 1 then fail(state, 'numeric word move expects one argument', expression) end
-				expression.word_move = callee.key_value
-				expression.expands_results = false
-			end
-		end
 	elseif kind == syntax.unary_expression then
 		if expression.operator == syntax.unary_negate and expression.operand.kind == syntax.number_literal_expression then
 			expression.constant_value = -expression.operand.constant_value
@@ -338,7 +340,7 @@ bind_statement = function(state, statement)
 		bind_values(state, statement.expressions)
 		local call<const> = statement.expressions[1]
 		if not state.inside_tbc and #statement.expressions == 1 and call.kind == syntax.call_expression
-			and call.expands_results and not call.word_move then call.tail = true end
+			and call.expands_results then call.tail = true end
 	elseif kind == syntax.block then
 		bind_block(state, statement)
 	elseif kind == syntax.if_statement then

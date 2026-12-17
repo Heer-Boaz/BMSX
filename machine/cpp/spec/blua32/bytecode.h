@@ -158,8 +158,6 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::SETGL, var, none, lit, price(OpCode::SETGL));
 	row(Bc::GETSGL, dst, none, lit, price(OpCode::GETGL));
 	row(Bc::SETSGL, var, none, lit, price(OpCode::SETGL));
-	row(Bc::MOVFI, dst, none, var, price(OpCode::MOV));
-	row(Bc::MOVIF, dst, none, var, price(OpCode::MOV));
 	row(Bc::MOVIS, dst, none, var, price(OpCode::MOV));
 	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
 		row(static_cast<Bc>(BC_LOAD_FIRST + i), dst, var, lit, price(OpCode::LOAD_MEM_D));

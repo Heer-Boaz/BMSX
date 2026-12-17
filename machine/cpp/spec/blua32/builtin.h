@@ -104,6 +104,8 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
 	{ "__bmsx_tonumber", BuiltinFunctionId::ToNumber },
 	{ "__bmsx_scalar_literal", BuiltinFunctionId::ScalarLiteral },
+	{ "__bmsx_float_bits", BuiltinFunctionId::FloatBits },
+	{ "__bmsx_float_from_bits", BuiltinFunctionId::FloatFromBits },
 }};
 
 } // namespace bmsx

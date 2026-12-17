@@ -9,7 +9,6 @@
 // iterator, state and control (B is always 3). ITERL A,sBx loops while A is not nil.
 // ERRNNIL A faults unless A is nil: a global declaration's initialization
 // meets a defined global (Lua 5.5 OP_ERRNNIL).
-export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
 
 // Semantic operations: the compiler and disassembler operand model.
 // Decoded value references name a register when nonnegative and a constant
