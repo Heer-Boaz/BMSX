@@ -444,10 +444,7 @@ export class CPU {
 		for (const bank of this.threadBanks) if (bank.address === address) bank.bindAddress(0);
 	}
 	public readThreadStatus(address: number): ThreadStatus { return this.memory.readRamRecordWord(address + ThreadField.Status); }
-	public readThreadResumer(address: number): number {
-		const resumer = this.memory.readRamRecordWord(address + ThreadField.Resumer);
-		return resumer === 0 ? 0 : this.gc.threadRecordAddress(resumer);
-	}
+	public readThreadResumer(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.Resumer); }
 	/** How many frames a thread has: a walk of its links (LuaJIT's lj_debug_frame), for the debugger
 	 * readers. The run loop keeps no count. */
 	public readThreadFrameDepth(address: number): number { return this.countedFrame.count(address); }
@@ -1216,7 +1213,7 @@ export class CPU {
 		const closing = id === BuiltinFunctionId.CoroutineClose;
 		const selfClose = closing && nargs === 0;
 		const targetAddress = selfClose ? thread.address : nargs && source.getTag(base) === ValueTag.Thread
-			? source.getThread(base, this.gc) : 0;
+			? source.getPayload(base) : 0;
 		if (!targetAddress) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (closing && targetAddress === thread.address) {
 			if (thread === this.rootThread || this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION))
@@ -1598,7 +1595,7 @@ export class CPU {
 	}
 
 	public markRootThreads(heap: GcHeap): void {
-		heap.markThread(this.rootThread.address); heap.markThread(this.activeThread.address); heap.markThread(this.completionThread);
+		heap.markRecord(this.rootThread.address); heap.markRecord(this.activeThread.address); heap.markRecord(this.completionThread);
 	}
 
 }

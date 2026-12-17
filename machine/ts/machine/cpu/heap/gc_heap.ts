@@ -8,7 +8,7 @@ import { BLUA32_PROTO_SIZE } from '../../../spec/blua32/image_format';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
-import { GC_BLACK, GC_GRAY, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_OBJECT_PREFIX, GC_RECORD_LINK, GC_RECORD_MASK } from './gc_object';
+import { GC_BLACK, GC_GRAY, GC_COLOR_OFFSET, GC_OBJECT_LINK_BEFORE, GC_RECORD_LINK } from './gc_object';
 import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
@@ -102,23 +102,6 @@ export class GcHeap {
 			visit(context, address);
 		}
 	}
-	private objectRecordAddress(address: number, kind: number): number {
-		const offset = address & GC_RECORD_MASK;
-		return this.memory.readRamRecordByte(offset) === kind
-			&& this.arena.issuedObjectStart(offset - GC_OBJECT_PREFIX) ? RAM_BASE + offset : 0;
-	}
-	public tableRecordAddress(address: number): number {
-		return this.objectRecordAddress(address, ValueTag.Table);
-	}
-	public cellRecordAddress(address: number): number {
-		return this.objectRecordAddress(address, UPVALUE_RECORD_KIND);
-	}
-	public closureRecordAddress(address: number): number {
-		return this.objectRecordAddress(address, ValueTag.Closure);
-	}
-	public threadRecordAddress(address: number): number {
-		return this.objectRecordAddress(address, THREAD_RECORD_KIND);
-	}
 	public active(): boolean { return this.phase() !== GcPhase.Pause; }
 	public finalMarkPending(): boolean { return this.phase() === GcPhase.Atomic; }
 	public isAlive(address: number): boolean { return this.markColor(address) !== this.white(); }
@@ -158,8 +141,7 @@ export class GcHeap {
 			return;
 		}
 		// Atomic is pending until grant admission detaches the dirty list.
-		this.markRecord(word, tag === ValueTag.Thread ? THREAD_RECORD_KIND : tag,
-			phase === GcPhase.Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
+		this.markRecord(word, phase === GcPhase.Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 	}
 	// lj_gc_anybarriert: any store into a black table regrays it. During the
 	// second pass, trace the new edge without rescanning its owner.
@@ -191,18 +173,11 @@ export class GcHeap {
 		this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, 0);
 		if (this.markColor(table) === GC_BLACK) this.enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-	public markThread(address: number): boolean {
-		return this.markRecord(address, THREAD_RECORD_KIND);
-	}
-	private markTable(address: number): boolean {
-		return this.markRecord(address, ValueTag.Table);
-	}
-	private markRecord(address: number, kind: number, queue = GC_TRACE_HEAD): boolean {
-		const offset = address & GC_RECORD_MASK;
-		const header = this.memory.readRamRecordWord(offset);
-		if ((header & 0xff) !== kind || ((header >>> 8) & 0xff) !== this.white()) return false;
-		if (!this.arena.issuedObjectStart(offset - GC_OBJECT_PREFIX)) return false;
-		this.enqueue(RAM_BASE + offset, GC_RECORD_LINK, queue);
+	// lj_gc.c gc_markobj: a Table, Closure, Thread or Proto reference names a
+	// RAM heap record (ROM tables and functions have their own tags).
+	public markRecord(address: number, queue = GC_TRACE_HEAD): boolean {
+		if (this.markColor(address) !== this.white()) return false;
+		this.enqueue(address, GC_RECORD_LINK, queue);
 		return true;
 	}
 	private markCell(cell: number): number {
@@ -211,9 +186,6 @@ export class GcHeap {
 		this.markValue(Upvalue.load(this.memory, cell));
 		return UPVALUE_RECORD_BYTES >>> 2;
 	}
-	public markClosure(address: number): boolean {
-		return this.markRecord(address, ValueTag.Closure);
-	}
 	private markBuffer(address: number): boolean {
 		if (this.markColor(address) !== this.white()) return false;
 		this.setColor(address, GC_BLACK); return true; // Leaf: no edges to enqueue.
@@ -221,10 +193,7 @@ export class GcHeap {
 	public markValue(value: Value): boolean {
 		switch (valueTag(value)) {
 			case ValueTag.Buffer: return this.markBuffer(valuePayload(value));
-			case ValueTag.Table: return this.markTable(valuePayload(value));
-			case ValueTag.Closure: return this.markClosure(valuePayload(value));
-			case ValueTag.Proto: return this.markRecord(valuePayload(value), ValueTag.Proto);
-			case ValueTag.Thread: return this.markThread(valuePayload(value));
+			case ValueTag.Table: case ValueTag.Closure: case ValueTag.Proto: case ValueTag.Thread: return this.markRecord(valuePayload(value));
 			case ValueTag.String: this.markString(valuePayload(value)); break;
 		}
 		return false;
@@ -252,7 +221,7 @@ export class GcHeap {
 			for (let index = 0; index < count; ++index) {
 				const object = words[k - 1 - index];
 				if ((object - RAM_BASE >>> 0) >= MAIN_RAM_SIZE) continue;
-				if (this.memory.readRamRecordByte(object) === ValueTag.Proto) this.markRecord(object, ValueTag.Proto);
+				if (this.memory.readRamRecordByte(object) === ValueTag.Proto) this.markRecord(object);
 				else this.markString(object);
 			}
 			return 3 + count;
@@ -260,7 +229,7 @@ export class GcHeap {
 		if (kind === ValueTag.Closure) {
 			// lj_gc.c gc_traverse_func: the prototype, then the upvalues.
 			const pc = Closure.closurePc(this.memory, address);
-			if ((pc - RAM_BASE >>> 0) < MAIN_RAM_SIZE) this.markRecord(pc - BLUA32_PROTO_SIZE, ValueTag.Proto);
+			if ((pc - RAM_BASE >>> 0) < MAIN_RAM_SIZE) this.markRecord(pc - BLUA32_PROTO_SIZE);
 			const count = Closure.captureCount(this.memory, address);
 			// A capture word can discover a cell and one String.
 			if (3 + (2 + (UPVALUE_RECORD_BYTES >>> 2)) * count > limit) return this.traceCaptures(address, 0, count, 3, limit);
@@ -277,7 +246,8 @@ export class GcHeap {
 		if (!resumed) {
 			if (!atomic) this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 			else if (memory.readRamRecordWord(address + ThreadField.OpenHead)) this.trackOpenThread(address);
-			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
+			const resumer = memory.readRamRecordWord(address + ThreadField.Resumer);
+			if (resumer !== 0) this.markRecord(resumer);
 			this.markValue(valueFromTag(memory.readRamRecordWord(address + ThreadField.EntryTag), memory.readRamRecordWord(address + ThreadField.Entry)));
 			this.markValue(valueFromTag(memory.readRamRecordByte(address + ThreadField.ErrorKind), memory.readRamRecordWord(address + ThreadField.ErrorWord)));
 			work = (THREAD_HEAP_BYTES >>> 2) + strings.takeMarkWork();
@@ -393,7 +363,7 @@ export class GcHeap {
 				probe.node = modeNode;
 				probe.value = valueNil();
 			} else {
-				this.markTable(meta);
+				this.markRecord(meta);
 				this.tables.beginStringProbe(meta, MODE_KEY, probe);
 			}
 			work += this.tables.advanceStringProbe(meta, MODE_KEY, probe, Math.max(0, limit - work));

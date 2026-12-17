@@ -55,10 +55,6 @@ public:
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);
 	void visitObjectRecords(void* context, ObjectVisitor visit) const;
-	u32 tableRecordAddress(u32 address) const;
-	u32 cellRecordAddress(u32 address) const;
-	u32 closureRecordAddress(u32 address) const;
-	u32 threadRecordAddress(u32 address) const;
 	u32 controlOffset() const { return m_controlOffset; }
 	GcPhase phase() const { return static_cast<GcPhase>(memory.readRamRecordByte(m_controlOffset)); }
 	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u); }
@@ -88,7 +84,9 @@ public:
 	void collect(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	void markString(StringId id) { m_stringPool.markReachable(id); }
 	bool markValue(Value value, u32 queue = GC_TRACE_HEAD);
-	bool markThread(u32 address, u32 queue = GC_TRACE_HEAD);
+	// lj_gc.c gc_markobj: a Table, Closure, Thread or Proto reference names a
+	// RAM heap record (ROM tables and functions have their own tags).
+	bool markRecord(u32 address, u32 queue = GC_TRACE_HEAD);
 	// Insertion barrier for strong edges in global banks.
 	static void writeRoot(GcHeap& heap, Value reference);
 	void writeBarrier(u32 address, u32 link) {
@@ -112,9 +110,7 @@ private:
 		const u32 lane = address + GC_COLOR_OFFSET;
 		memory.writeRamRecordByte(lane, mark);
 	}
-	bool markClosure(u32 address, u32 queue = GC_TRACE_HEAD);
 	void creditBarrierMarks();
-	bool markTable(u32 address, u32 queue = GC_TRACE_HEAD);
 	size_t traceTable(u32 address, size_t limit, i32 modeNode = -1);
 	size_t convergeEphemerons();
 	u8 traceEphemeronNodes(const TableRecord& table, u32 first, u32 end, bool reverse);
@@ -135,8 +131,6 @@ private:
 	size_t stepWork(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit);
 	size_t remarkOpenValues();
 	size_t clearWeak(u32 queue);
-	u32 objectRecordAddress(u32 address, u8 kind) const;
-	bool markRecord(u32 address, u8 kind, u32 queue);
 	size_t sweepObjects(size_t allowance, u32 growingThread, bool compactThreads);
 	void beginPaceCredit(u32 estimate, u32 runway);
 	void deductSwept(size_t usedBefore);
@@ -147,5 +141,4 @@ private:
 	const u32 m_controlOffset;
 };
 
-inline u32 asThread(Value value, const GcHeap& heap) { return heap.threadRecordAddress(valuePayload(value)); }
 } // namespace bmsx

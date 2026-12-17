@@ -1,10 +1,10 @@
-import { type Value } from '../../machine/ts/spec/blua32/value';
+import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { generateUuid } from '../common/uuid';
 import { FsmTransitionObservation } from './observations/fsm_transition';
 import { ActionEffectObservation } from './observations/actioneffect';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 
-import { asStringId, asThread, valueString, valueToString } from '../../machine/ts/machine/cpu/values/value';
+import { asStringId, valueString, valueToString } from '../../machine/ts/machine/cpu/values/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';
@@ -141,7 +141,7 @@ export class TestExecution implements FixtureOutput {
 			}
 			else {
 				if (outcome === 'failed') {
-					this.results.recordFailure(this.result, this.failure(asThread(values[1], cpu.gc), valueToString(values[2], cpu.stringPool)));
+					this.results.recordFailure(this.result, this.failure(valuePayload(values[1]), valueToString(values[2], cpu.stringPool)));
 				}
 				if (this.phase === 'setup' && outcome === 'returned') this.nextPhase('body');
 				else if (this.phase !== 'teardown' && this.program.suite.teardown) this.nextPhase('teardown');

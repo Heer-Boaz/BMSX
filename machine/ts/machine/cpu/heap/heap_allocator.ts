@@ -49,10 +49,9 @@ export class HeapAllocator {
 	public occupiedBytes(): number { return this.arena.occupiedBytes(); }
 	public unoccupiedBytes(): number { return this.capacityBytes() - this.occupiedBytes(); }
 	public allocationBytes(address: number): number { return this.arena.allocationBytes(address - RAM_BASE); }
-	public issuedObjectStart(offset: number): boolean { return this.arena.isObject(offset) !== 0; }
 
-	public allocate(byteCount: number, owned: boolean): number {
-		const offset = this.arena.allocate(byteCount, +!owned);
+	public allocate(byteCount: number): number {
+		const offset = this.arena.allocate(byteCount);
 		return offset !== 0 ? RAM_BASE + offset : 0;
 	}
 

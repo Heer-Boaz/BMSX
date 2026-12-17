@@ -278,11 +278,11 @@ void stringDirectoryGrowthDoesNotForceCollection() {
 	for (u32 i = 0; i < remaining; ++i) pool.intern("grow filler " + std::to_string(i));
 	require(read(4u) == capacity && read(8u) == capacity, "another String crosses the directory growth threshold");
 	const u32 base = read(0u);
-	const u32 spare = arena.allocate(BLUA32_STRING_RECORD_HEADER_SIZE + static_cast<u32>(text.size()), true);
+	const u32 spare = arena.allocate(BLUA32_STRING_RECORD_HEADER_SIZE + static_cast<u32>(text.size()));
 	require(spare != 0u, "reserve space for the String record independently of its directory");
-	while (arena.allocate(4088u, true) != 0u) {}
+	while (arena.allocate(4088u) != 0u) {}
 	arena.free(spare);
-	require(arena.allocate(8u * capacity, true) == 0u, "the replacement directory cannot fit");
+	require(arena.allocate(8u * capacity) == 0u, "the replacement directory cannot fit");
 
 	// The String still fits its own chunk, not a replacement directory.
 	text.back() = 'b';

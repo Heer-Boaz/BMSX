@@ -21,7 +21,7 @@ enum {
 void bmsx_dlmalloc_reset(bmsx_dlmalloc_arena, uint32_t floor, uint32_t limit);
 int bmsx_dlmalloc_set_floor(bmsx_dlmalloc_arena, uint32_t floor);
 uint32_t bmsx_dlmalloc_floor(bmsx_dlmalloc_arena);
-uint32_t bmsx_dlmalloc_allocate(bmsx_dlmalloc_arena, uint32_t bytes, int object);
+uint32_t bmsx_dlmalloc_allocate(bmsx_dlmalloc_arena, uint32_t bytes);
 void bmsx_dlmalloc_free(bmsx_dlmalloc_arena, uint32_t offset);
 // Resize a nonempty backing allocation. On failure the old offset is still live.
 uint32_t bmsx_dlmalloc_resize_backing(bmsx_dlmalloc_arena, uint32_t offset, uint32_t bytes);
@@ -29,7 +29,6 @@ uint32_t bmsx_dlmalloc_resize_backing(bmsx_dlmalloc_arena, uint32_t offset, uint
 void bmsx_dlmalloc_shrink(bmsx_dlmalloc_arena, uint32_t offset, uint32_t bytes);
 uint32_t bmsx_dlmalloc_allocation_bytes(bmsx_dlmalloc_arena, uint32_t offset);
 uint32_t bmsx_dlmalloc_occupied_bytes(bmsx_dlmalloc_arena);
-int bmsx_dlmalloc_is_object(bmsx_dlmalloc_arena, uint32_t offset);
 
 #ifdef __cplusplus
 }

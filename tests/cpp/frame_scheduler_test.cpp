@@ -265,11 +265,11 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	frame.registers.set(3, valueTable(cpu.createTable(225280, 0).address()));
 	cpu.createTable(1024, 0); // Unreachable, with room for the replacement backing.
 	auto& arena = cpu.heapAllocator();
-	const u32 spare = arena.allocate(4088u, true);
+	const u32 spare = arena.allocate(4088u);
 	require(spare != 0u, "reserve a smaller chunk before exhausting the arena");
-	while (arena.allocate(4088u, true)) {}
+	while (arena.allocate(4088u)) {}
 	arena.free(spare);
-	require(!arena.allocate(5120u, true)
+	require(!arena.allocate(5120u)
 		&& budget.usedBytes() + 2560u < budget.capacity(), "real physical miss, not logical exhaustion");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
@@ -342,11 +342,11 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	callee.registers.set(1, valueInteger(513));
 	callee.registers.set(2, valueInteger(42));
 	auto& arena = cpu.heapAllocator();
-	const u32 spare = arena.allocate(4088u, true);
+	const u32 spare = arena.allocate(4088u);
 	require(spare != 0u, "reserve a smaller chunk before exhausting the arena");
-	while (arena.allocate(4088u, true)) {}
+	while (arena.allocate(4088u)) {}
 	arena.free(spare);
-	require(!arena.allocate(5120u, true), "the replacement cannot fit before entering its real recovery path");
+	require(!arena.allocate(5120u), "the replacement cannot fit before entering its real recovery path");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	const auto before = captureRuntimeSaveState(runtime);
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
@@ -415,11 +415,11 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	frame.registers.set(1, valueInteger(513));
 	frame.registers.set(2, valueInteger(23));
 	cpu.createTable(1024, 0); // Release a sufficiently large body during the stopped collection.
-	const u32 spare = arena.allocate(4088u, true);
+	const u32 spare = arena.allocate(4088u);
 	require(spare != 0u, "reserve a small chunk for NEWT");
-	while (arena.allocate(4088u, true)) {}
+	while (arena.allocate(4088u)) {}
 	arena.free(spare);
-	require(!arena.allocate(5120u, true), "the replacement cannot allocate before collection");
+	require(!arena.allocate(5120u), "the replacement cannot allocate before collection");
 
 	for (int step = 0; heap.phase() != GcPhase::MarkAgain && step < 1024; ++step)
 		heap.step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
@@ -490,7 +490,7 @@ void testPhysicalCollectionUsesCompletedVblank() {
 	frame.registers.set(0, valueTable(retained.address()));
 	cpu.collectHeap();
 	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
-		require(arena.allocate(4088u, true) != 0u, "the physical pressure fixture reserves live chunks");
+		require(arena.allocate(4088u) != 0u, "the physical pressure fixture reserves live chunks");
 	const u32 workAddress = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_MARK_WORK;
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto pulse = [&] {

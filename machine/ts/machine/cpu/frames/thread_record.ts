@@ -149,7 +149,7 @@ export class ThreadRecords {
 		const { registers, base, length } = args, memory = this.memory;
 		if (length === 0 || registers.getTag(base) !== ValueTag.Thread)
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const thread = registers.getThread(base, heap);
+		const thread = registers.getPayload(base);
 		const depth = this.cursor.count(thread);
 		if (id === BuiltinFunctionId.FrameCount) {
 			out.push(valueInteger(depth));
@@ -265,7 +265,7 @@ export class ThreadRecords {
 		const memory = this.memory, ram = memory.ramData();
 		const oldBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
 		const bytes = capacity * PROTECTED_CALL_BYTES;
-		const block = oldBlock !== 0 ? this.arena.resizeBacking(oldBlock, bytes) : this.arena.allocate(bytes, true);
+		const block = oldBlock !== 0 ? this.arena.resizeBacking(oldBlock, bytes) : this.arena.allocate(bytes);
 		if (block === 0) return 0;
 		const offset = block & RAM_RECORD_WORD_MASK;
 		const oldCapacity = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;

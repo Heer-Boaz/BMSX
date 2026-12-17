@@ -21,8 +21,8 @@ int set_heap_floor(uint32_t floor) {
 }
 
 __attribute__((export_name("allocate")))
-uint32_t allocate_chunk(uint32_t bytes, int object) {
-	return bmsx_dlmalloc_allocate(arena, bytes, object);
+uint32_t allocate_chunk(uint32_t bytes) {
+	return bmsx_dlmalloc_allocate(arena, bytes);
 }
 
 __attribute__((export_name("free")))
@@ -53,9 +53,4 @@ uint32_t heap_floor(void) {
 __attribute__((export_name("occupiedBytes")))
 uint32_t occupied_bytes(void) {
 	return bmsx_dlmalloc_occupied_bytes(arena);
-}
-
-__attribute__((export_name("isObject")))
-int is_object(uint32_t offset) {
-	return bmsx_dlmalloc_is_object(arena, offset);
 }

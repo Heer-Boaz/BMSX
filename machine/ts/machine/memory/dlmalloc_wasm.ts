@@ -7,14 +7,13 @@ export { DLMALLOC_WASM_PAGE_COUNT } from './dlmalloc_wasm.generated';
 export interface DlmallocArena {
 	reset(floor: number, limit: number): void;
 	setFloor(floor: number): number;
-	allocate(bytes: number, object: number): number;
+	allocate(bytes: number): number;
 	free(offset: number): void;
 	resizeBacking(offset: number, bytes: number): number;
 	shrink(offset: number, bytes: number): void;
 	allocationBytes(offset: number): number;
 	floor(): number;
 	occupiedBytes(): number;
-	isObject(offset: number): number;
 }
 
 interface DlmallocModuleExports extends DlmallocArena {

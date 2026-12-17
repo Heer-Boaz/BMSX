@@ -33,7 +33,7 @@ function churn(steps: number): void {
 			const cmd = before.length === 0 ? 'A' : bytes <= before.length ? 'T' : 'G';
 			script.push(`${cmd} ${id} ${bytes}`);
 			let addr = addresses[id];
-			if (cmd === 'A') addr = heap.allocate(bytes, true);
+			if (cmd === 'A') addr = heap.allocate(bytes);
 			else if (cmd === 'G') addr = heap.resizeBacking(addr, bytes);
 			else heap.shrinkInPlace(addr, bytes);
 			assert.notEqual(addr, 0);
@@ -92,14 +92,14 @@ seed = savedSeed;
 churn(600); checkPayloads();
 assert.ok(addresses.some(address => address !== 0));
 assert.equal(heap.setFloor(RAM_BASE + heap.managementOffset()), false);
-assert.equal(heap.allocate(PSX_MACHINE_SPEC.ramBytes, false), 0);
+assert.equal(heap.allocate(PSX_MACHINE_SPEC.ramBytes), 0);
 checkPayloads();
 for (const address of addresses) if (address !== 0) heap.free(address);
 assert.equal(heap.occupiedBytes(), 0);
 assert.ok(heap.setFloor(RAM_BASE + heap.managementOffset()));
-assert.equal(heap.allocate(8, false), 0);
+assert.equal(heap.allocate(8), 0);
 assert.ok(heap.setFloor(RAM_BASE));
-assert.notEqual(heap.allocate(2 * 1024 * 1024, true), 0);
+assert.notEqual(heap.allocate(2 * 1024 * 1024), 0);
 script.push('M');
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-heap-allocator-'));
 try {

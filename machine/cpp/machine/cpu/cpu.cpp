@@ -492,8 +492,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, i32 base, int nargs) {
 	const bool closing = id == BuiltinFunctionId::CoroutineClose;
 	const bool selfClose = closing && !nargs;
 	if (!selfClose && !valueIsThread(targetValue)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 targetAddress = selfClose ? thread->address : asThread(targetValue, m_heap);
-	if (targetAddress == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 targetAddress = selfClose ? thread->address : valuePayload(targetValue);
 	if (closing && targetAddress == thread->address) {
 		if (thread == &m_rootView || ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION))
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -1310,9 +1309,9 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 }
 
 void CPU::markRootThreads(GcHeap& heap) {
-	heap.markThread(m_rootView.address);
-	if (m_activeThread) heap.markThread(m_activeThread->address);
-	heap.markThread(m_completionThreadAddress);
+	heap.markRecord(m_rootView.address);
+	if (m_activeThread) heap.markRecord(m_activeThread->address);
+	heap.markRecord(m_completionThreadAddress);
 }
 
 // end repeated-sequence-acceptable

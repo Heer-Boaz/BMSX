@@ -258,7 +258,7 @@ void StringPool::prepareInsert(Value root) {
 		} else if (metadata(USED) >= count) {
 			// The directory is optional; only the String record may trigger
 			// emergency collection, which can change the current directory.
-			if (const u32 nextBase = m_arena.allocate(8u * count, true)) {
+			if (const u32 nextBase = m_arena.allocate(8u * count)) {
 				writeMetadata(REHASH_BASE, nextBase);
 				writeMetadata(CAPACITY, count | RAM_BUCKET_REHASH);
 				rehashStep(count, nextBase, INTERN_REHASH_WORK);

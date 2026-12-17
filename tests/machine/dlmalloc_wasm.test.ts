@@ -9,14 +9,14 @@ test('a heap without BSS can free and reuse its lowest large chunk', () => {
 	const arena = memory.bindDlmalloc(HEAP_PAGE_SIZE);
 	arena.reset(0, HEAP_PAGE_SIZE);
 	// Keep the next chunk live so freeing the lowest one must use a tree bin.
-	const next = arena.allocate(60, 0);
+	const next = arena.allocate(60);
 	const available = next - 8;
-	assert.equal(arena.allocate(available - 4, 0), 0, 'offset zero is the null tree link');
+	assert.equal(arena.allocate(available - 4), 0, 'offset zero is the null tree link');
 	const bytes = available - 8 - 4;
-	const first = arena.allocate(bytes, 0);
+	const first = arena.allocate(bytes);
 	assert.notEqual(first, 0);
 	arena.free(first);
-	assert.equal(arena.allocate(bytes, 0), first);
+	assert.equal(arena.allocate(bytes), first);
 });
 
 test('Wasm allocator uses the installed RAM extent and rewinds with RAM', () => {
@@ -37,13 +37,12 @@ test('Wasm allocator uses the installed RAM extent and rewinds with RAM', () => 
 	const history = new RamHistory();
 	history.start(source);
 	const before = history.capture(null);
-	const offset = allocator.allocate(73, 1);
+	const offset = allocator.allocate(73);
 	assert.ok(offset >= floor && offset + 73 <= limit);
-	assert.equal(allocator.isObject(offset), 1);
 	history.capture(before);
 	history.restore(before);
 	assert.equal(allocator.occupiedBytes(), 0);
-	assert.equal(allocator.allocate(73, 1), offset);
+	assert.equal(allocator.allocate(73), offset);
 
 	// The new instance receives only guest bytes, not their Wasm backing tail.
 	const restored = new Memory(init, ramBytes);
@@ -51,7 +50,7 @@ test('Wasm allocator uses the installed RAM extent and rewinds with RAM', () => 
 	restored.restoreSaveState(source.captureSaveState());
 	assert.equal(second.floor(), floor);
 	assert.equal(second.allocationBytes(offset), allocator.allocationBytes(offset));
-	assert.equal(second.allocate(180, 0), allocator.allocate(180, 0));
+	assert.equal(second.allocate(180), allocator.allocate(180));
 	second.free(offset);
-	assert.equal(allocator.isObject(offset), 1, 'instance storage is independent');
+	assert.ok(second.occupiedBytes() < allocator.occupiedBytes(), 'instance storage is independent');
 });

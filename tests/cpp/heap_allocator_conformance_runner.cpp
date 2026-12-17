@@ -26,10 +26,10 @@ int main(int argc, char** argv) {
 		else if (op == 'U') { memory.restoreSaveState(saved); live = savedLive; }
 		else if (op == 'M') {
 			const auto limit = RAM_BASE + heap.managementOffset();
-			if (heap.setFloor(limit) || heap.allocate(PSX_MACHINE_SPEC.ramBytes, false)) return 1;
+			if (heap.setFloor(limit) || heap.allocate(PSX_MACHINE_SPEC.ramBytes)) return 1;
 			for (const auto block : live) if (block.bytes) heap.free(block.address);
-			if (heap.occupiedBytes() || !heap.setFloor(limit) || heap.allocate(8, false)
-				|| !heap.setFloor(RAM_BASE) || !heap.allocate(2 * 1024 * 1024, true)) return 1;
+			if (heap.occupiedBytes() || !heap.setFloor(limit) || heap.allocate(8)
+				|| !heap.setFloor(RAM_BASE) || !heap.allocate(2 * 1024 * 1024)) return 1;
 		} else if (op == 'H') {
 			u32 expected, hash = 0x811c9dc5u;
 			input >> expected;
@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
 			switch (op) {
 				case 'A': case 'G': case 'T':
 					input >> n;
-					if (op == 'A') b.address = heap.allocate(n, true);
+					if (op == 'A') b.address = heap.allocate(n);
 					else if (op == 'G') b.address = heap.resizeBacking(b.address, n);
 					else heap.shrinkInPlace(b.address, n);
 					b.bytes = n;

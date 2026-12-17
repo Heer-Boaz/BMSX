@@ -1,6 +1,5 @@
 import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../../spec/blua32/value';
 import type { StringId } from './string_pool';
-import type { GcHeap } from '../heap/gc_heap';
 import type { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import { luaFloatResultBits } from '../../../spec/blua32/numeric';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS, ValueStorage } from './value_storage';
@@ -118,7 +117,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public getStringId(index: number): StringId { return this.getPayload(index); }
 	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
 	public getClosure(index: number): number { return this.getPayload(index); }
-	public getThread(index: number, heap: GcHeap): number { return heap.threadRecordAddress(this.getPayload(index)); }
 	public isTruthy(index: number): boolean { return this.getTag(index) > ValueTag.False; }
 	public get(index: number): Value { return valueFromTag(this.getTag(index), this.getPayload(index)); }
 	public set(index: number, value: Value): void { this.setEncoded(index, valueTag(value), valuePayload(value)); }

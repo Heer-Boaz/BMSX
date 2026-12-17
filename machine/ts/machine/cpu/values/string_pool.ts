@@ -309,7 +309,7 @@ export class StringPool {
 			} else if (this.metadata(USED) >= count) {
 				// Directory growth is optional. It must not collect and resize the
 				// published directory underneath this growth decision.
-				const nextBase = this.arena.allocate(8 * count, true);
+				const nextBase = this.arena.allocate(8 * count);
 				if (nextBase !== 0) {
 					this.writeMetadata(REHASH_BASE, nextBase);
 					this.writeMetadata(CAPACITY, count | RAM_BUCKET_REHASH);

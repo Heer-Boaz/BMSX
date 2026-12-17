@@ -29,7 +29,7 @@ typedef uint32_t u32;
 
 /* Four-byte in-use overhead: prev_foot belongs to the previous payload
  * while PINUSE is set. The exported payload address is always chunk + 8. */
-enum { PINUSE = 1u, CINUSE = 2u, OBJECT = 4u, FLAGS = 7u, MIN_CHUNK = 16u, MIN_LARGE = 256u };
+enum { PINUSE = 1u, CINUSE = 2u, FLAGS = 7u, MIN_CHUNK = 16u, MIN_LARGE = 256u };
 
 #if defined(_MSC_VER)
 #include <intrin.h>
@@ -399,10 +399,7 @@ static u32 mspace_malloc(bmsx_dlmalloc_arena a, u32 bytes)
 static void dispose_chunk(bmsx_dlmalloc_arena a, u32 p, u32 psize)
 {
   const u32 next = p + psize;
-  const u32 head = HEAD(p);
-  if (!(head & PINUSE)) {
-    /* Coalescing backward leaves the old head inside a free chunk. */
-    if (head & OBJECT) SET_HEAD(p, head & ~OBJECT);
+  if (!(HEAD(p) & PINUSE)) {
     const u32 prevsize = PREV_FOOT(p);
     p -= prevsize;
     psize += prevsize;
@@ -557,13 +554,11 @@ int bmsx_dlmalloc_set_floor(bmsx_dlmalloc_arena a, u32 floor)
 u32 bmsx_dlmalloc_floor(bmsx_dlmalloc_arena a) { return FLOOR; }
 u32 bmsx_dlmalloc_occupied_bytes(bmsx_dlmalloc_arena a) { return OCCUPIED; }
 
-u32 bmsx_dlmalloc_allocate(bmsx_dlmalloc_arena a, u32 bytes, int object)
+u32 bmsx_dlmalloc_allocate(bmsx_dlmalloc_arena a, u32 bytes)
 {
   const u32 payload = allocate_from_ram(a, bytes);
   if (payload) {
-    const u32 p = payload - 8, head = HEAD(p);
-    SET_OCCUPIED(OCCUPIED + (head & ~FLAGS));
-    if (object) SET_HEAD(p, head | OBJECT);
+    SET_OCCUPIED(OCCUPIED + (HEAD(payload - 8) & ~FLAGS));
   }
   return payload;
 }
@@ -582,8 +577,8 @@ void bmsx_dlmalloc_shrink(bmsx_dlmalloc_arena a, u32 offset, u32 bytes)
   const u32 remainder = chunksize(a, p) - size;
   if (remainder < MIN_CHUNK) return;
   const u32 tail = p + size;
-  /* The prefix retains its object bit. The tail ends at the original
-   * successor, which already has PINUSE set. */
+  /* The prefix keeps its flags. The tail ends at the original successor,
+   * which already has PINUSE set. */
   SET_HEAD(p, size | (HEAD(p) & FLAGS));
   inuse_head(a, tail, remainder);
   SET_OCCUPIED(OCCUPIED - remainder);
@@ -630,7 +625,7 @@ u32 bmsx_dlmalloc_resize_backing(bmsx_dlmalloc_arena a, u32 offset, u32 bytes)
       return offset;
     }
   }
-  const u32 dest = bmsx_dlmalloc_allocate(a, bytes, 0);
+  const u32 dest = bmsx_dlmalloc_allocate(a, bytes);
   if (!dest) return 0;
   /* The next chunk's prev_foot belongs to this in-use payload. */
   const u32 retained = old - 4;
@@ -643,10 +638,4 @@ u32 bmsx_dlmalloc_resize_backing(bmsx_dlmalloc_arena a, u32 offset, u32 bytes)
 u32 bmsx_dlmalloc_allocation_bytes(bmsx_dlmalloc_arena a, u32 offset)
 {
   return chunksize(a, offset - 8);
-}
-
-int bmsx_dlmalloc_is_object(bmsx_dlmalloc_arena a, u32 offset)
-{
-  return offset >= SEGMENT + 8 && offset < LIMIT &&
-    (HEAD(offset - 8) & (CINUSE | OBJECT)) == (CINUSE | OBJECT);
 }

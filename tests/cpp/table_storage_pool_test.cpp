@@ -255,9 +255,8 @@ int main() {
 		require(cpu.luaHeap().usedBytes() == before.first + 32,
 			"cleared tables retain only the table header charge");
 		const u32 clearedHeader = arena.allocationBytes(first.address() - GC_OBJECT_PREFIX);
-		require(arena.occupiedBytes() == physicalBefore + clearedHeader && clearedHeader < firstHeader
-			&& arena.issuedObjectStart(first.address() - GC_OBJECT_PREFIX - RAM_BASE),
-			"clearing retires the inline slots without losing object identity");
+		require(arena.occupiedBytes() == physicalBefore + clearedHeader && clearedHeader < firstHeader,
+			"clearing retires the inline slots and keeps the table header");
 		auto second = cpu.createTable(2, 4);
 		const u32 secondHeader = arena.allocationBytes(second.address() - GC_OBJECT_PREFIX);
 		require(second.trackedHeapBytes() == secondHeader + arena.allocationBytes(second.hashAddress()),
@@ -271,7 +270,6 @@ int main() {
 			require(second.getInteger(index) == valueInteger(index), "repeated backing growth preserves entries");
 		require(second.getStringKey(key) == valueInteger(73), "mixed array/hash growth preserves the hash entry");
 		require(second.arrayAddress() != second.address() + TableRecord::HEADER_BYTES
-			&& arena.issuedObjectStart(second.address() - GC_OBJECT_PREFIX - RAM_BASE)
 			&& second.trackedHeapBytes() == clearedHeader + arena.allocationBytes(second.hashAddress()) + arena.allocationBytes(second.arrayAddress()),
 			"growth separates only the array and keeps its owner");
 		second.clear();

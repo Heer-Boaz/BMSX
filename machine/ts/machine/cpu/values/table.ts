@@ -638,13 +638,13 @@ export class TableRecords {
 		const oldArray = this.arrayCapacity(record), oldHash = this.hashSize(record);
 		const oldWords = this.hashAddress(record);
 		const memory = this.heap.memory, arena = this.heap.arena;
-		const storage = keepHash ? oldWords : hash ? arena.allocate(TableRecords.hashStorageBytes(hash), true) : 0;
+		const storage = keepHash ? oldWords : hash ? arena.allocate(TableRecords.hashStorageBytes(hash)) : 0;
 		if (hash && !storage) return RESIZE_FAILED;
 		const oldBase = this.arrayAddress(record);
 		const colocated = oldBase === record + TableRecords.HEADER_BYTES;
 		let base = oldBase;
 		if (array > oldArray) {
-			base = oldBase && !colocated ? arena.resizeBacking(oldBase, array * VALUE_BYTES) : arena.allocate(array * VALUE_BYTES, true);
+			base = oldBase && !colocated ? arena.resizeBacking(oldBase, array * VALUE_BYTES) : arena.allocate(array * VALUE_BYTES);
 			if (!base) {
 				if (storage && !keepHash) arena.free(storage);
 				return RESIZE_FAILED;

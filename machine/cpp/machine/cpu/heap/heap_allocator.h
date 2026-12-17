@@ -29,9 +29,8 @@ public:
 	u32 occupiedBytes() const;
 	u32 unoccupiedBytes() const { return capacityBytes() - occupiedBytes(); }
 	u32 allocationBytes(u32 address) const;
-	bool issuedObjectStart(u32 offset) const;
 	// Returns the guest address, or zero if no chunk can fit the request.
-	u32 allocate(u32 byteCount, bool owned);
+	u32 allocate(u32 byteCount);
 	void free(u32 address);
 	u32 resizeBacking(u32 address, u32 bytes);
 	void shrinkInPlace(u32 address, u32 retainedBytes);

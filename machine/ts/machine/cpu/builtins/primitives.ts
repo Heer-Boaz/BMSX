@@ -297,7 +297,7 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 		case BuiltinFunctionId.CoroutineStatus:
 		case BuiltinFunctionId.CoroutineIsYieldable: {
 			const address = args.length === 0 && id === BuiltinFunctionId.CoroutineIsYieldable ? cpu.activeThread.address
-				: args.length > 0 && args.registers.getTag(args.base) === ValueTag.Thread ? args.registers.getThread(args.base, cpu.gc) : 0;
+				: args.length > 0 && args.registers.getTag(args.base) === ValueTag.Thread ? args.registers.getPayload(args.base) : 0;
 			if (address === 0) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			if (id === BuiltinFunctionId.CoroutineIsYieldable) out.push(valueBool(cpu.coroutineYieldable(address)));
 			else out.push(valueInteger(cpu.readThreadStatus(address)));

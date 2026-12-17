@@ -103,7 +103,7 @@ void execRefusesLiveChunksBelowTheFloor() {
 	const u32 floor = heap.floorAddress();
 	const u32 cartFloor = pageRound(CART_BSS + CART_BSS_BYTES);
 	u32 claimed;
-	do { claimed = heap.allocate(4088u, true); } while (claimed >= cartFloor);
+	do { claimed = heap.allocate(4088u); } while (claimed >= cartFloor);
 	require(claimed >= CART_BSS, "the new static region overlaps a live allocation");
 	machine.memory.writeRamRecordWord(claimed, 0x5eed5eedu);
 	machine.cpu.run(100);
@@ -118,10 +118,10 @@ void reclaimLargeChunkAcrossHistoryPages() {
 	constexpr u32 bytes = 400u * HEAP_PAGE_SIZE - 8;
 	require(heap.setFloor(RAM_BASE + heap.managementOffset() - 404u * HEAP_PAGE_SIZE),
 		"the arena has room for the large chunk and its two smaller companions");
-	const u32 high = heap.allocate(2u * HEAP_PAGE_SIZE - 8u, true);
-	const u32 run = heap.allocate(bytes, false);
-	const u32 low = heap.allocate(4088u, true);
-	require(high && run && low && !heap.allocate(HEAP_PAGE_SIZE, true),
+	const u32 high = heap.allocate(2u * HEAP_PAGE_SIZE - 8u);
+	const u32 run = heap.allocate(bytes);
+	const u32 low = heap.allocate(4088u);
+	require(high && run && low && !heap.allocate(HEAP_PAGE_SIZE),
 		"the three live chunks do not leave room for an additional page of payload");
 	memory.writeRamRecordWord(run, 0xe8d1caffu);
 	memory.writeRamRecordWord(run + bytes - sizeof(u32), 0xcabbeedd);
@@ -137,16 +137,16 @@ void reclaimLargeChunkAcrossHistoryPages() {
 	const auto releasedRam = memory.captureSaveState().ram;
 	archive.capture(memory, &allocated, freed);
 	archive.restore(memory, allocated);
-	require(heap.occupiedBytes() == occupied && heap.issuedObjectStart(run - RAM_BASE)
+	require(heap.occupiedBytes() == occupied
 		&& memory.readRamRecordWord(run) == 0xe8d1caffu
 		&& memory.readRamRecordWord(run + bytes - sizeof(u32)) == 0xcabbeedd
-		&& !heap.allocate(HEAP_PAGE_SIZE, true), "rewind restores the live chunk and its payload");
+		&& !heap.allocate(HEAP_PAGE_SIZE), "rewind restores the live chunk and its payload");
 
 	archive.restore(memory, freed);
 	require(memory.captureSaveState().ram == releasedRam, "forward history reproduces the chunk metadata verbatim");
-	require(heap.occupiedBytes() == occupied - runExtent && !heap.issuedObjectStart(run - RAM_BASE)
-		&& !heap.allocate(bytes + HEAP_PAGE_SIZE, true), "the freed chunk leaves both other allocations in use");
-	require(heap.allocate(bytes, false) != 0 && memory.readRamRecordWord(high) == 0x11223344u
+	require(heap.occupiedBytes() == occupied - runExtent
+		&& !heap.allocate(bytes + HEAP_PAGE_SIZE), "the freed chunk leaves both other allocations in use");
+	require(heap.allocate(bytes) != 0 && memory.readRamRecordWord(high) == 0x11223344u
 		&& memory.readRamRecordWord(low) == 0x55667788u, "the large request can reuse free storage without changing either live payload");
 }
 

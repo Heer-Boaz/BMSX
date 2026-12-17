@@ -14,7 +14,7 @@ namespace bmsx::ThreadRecord {
 void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
 	auto& memory = heap.memory;
 	if (!valueIsThread(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 thread = asThread(args[0], heap);
+	const u32 thread = valuePayload(args[0]);
 	const u32 depth = frameCount(memory, thread);
 	if (id == BuiltinFunctionId::FrameCount) {
 		out.push(valueInteger(depth));
@@ -126,7 +126,7 @@ u32 growProtected(GcHeap& heap, u32 address, u32 capacity) {
 	const u32 previous = count(memory, address, ThreadField::ProtectedCapacity);
 	const u32 oldBlock = read(memory, address, ThreadField::ProtectedBlock);
 	const u32 bytes = capacity * PROTECTED_CALL_BYTES;
-	const u32 block = oldBlock ? heap.arena.resizeBacking(oldBlock, bytes) : heap.arena.allocate(bytes, true);
+	const u32 block = oldBlock ? heap.arena.resizeBacking(oldBlock, bytes) : heap.arena.allocate(bytes);
 	if (!block) return 0;
 	const u32 offset = block & RAM_RECORD_WORD_MASK;
 	const u32 occupied = count(memory, address, ThreadField::ProtectedDepth) * PROTECTED_CALL_BYTES;

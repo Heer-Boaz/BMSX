@@ -72,14 +72,14 @@ LuaAllocationRecovery LuaHeap::admit(size_t byteCount, size_t reservation, Value
 u32 LuaHeap::reserveRecord(u32 bytes, bool object, u32 backingBytes, u32 backingField, u32 charged, u32 secondBytes, u32 secondField) {
 	const u32 prefix = object ? GC_OBJECT_PREFIX : 0u;
 	auto& arena = m_cpu.heapAllocator();
-	const u32 block = arena.allocate(bytes + prefix, !object);
+	const u32 block = arena.allocate(bytes + prefix);
 	if (!block) return 0u;
-	const u32 backing = backingBytes ? arena.allocate(backingBytes, true) : 0u;
+	const u32 backing = backingBytes ? arena.allocate(backingBytes) : 0u;
 	if (backingBytes && !backing) {
 		arena.free(block);
 		return 0u;
 	}
-	const u32 second = secondBytes ? arena.allocate(secondBytes, true) : 0u;
+	const u32 second = secondBytes ? arena.allocate(secondBytes) : 0u;
 	if (secondBytes && !second) {
 		if (backing) arena.free(backing);
 		arena.free(block);
@@ -109,7 +109,7 @@ u32 LuaHeap::tryAllocateChildObject(u32 bytes, u32 charge) {
 u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root1, Value root2, u32 previous) {
 	auto recovery = admit(logicalBytes, bytes, root0, root1, root2);
 	for (;;) {
-		if (const u32 block = previous ? m_cpu.heapAllocator().resizeBacking(previous, bytes) : m_cpu.heapAllocator().allocate(bytes, true)) return block;
+		if (const u32 block = previous ? m_cpu.heapAllocator().resizeBacking(previous, bytes) : m_cpu.heapAllocator().allocate(bytes)) return block;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root0, root1, root2);
 	}
 }
@@ -121,8 +121,8 @@ u32 LuaHeap::allocateThreadRecord(Value entry) {
 
 	auto& arena = m_cpu.heapAllocator();
 	for (;;) {
-		if (const u32 block = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false)) {
-			if (const u32 values = arena.allocate(valueBytes, true)) {
+		if (const u32 block = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX)) {
+			if (const u32 values = arena.allocate(valueBytes)) {
 				const u32 address = block + GC_OBJECT_PREFIX;
 				auto& gc = m_cpu.gcHeap();
 				ThreadRecord::initialize(gc, address, values, entry);

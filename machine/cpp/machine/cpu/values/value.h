@@ -92,7 +92,6 @@ inline bool valuesEqual(Value left, Value right) {
 struct ValueEq {
 	bool operator()(Value left, Value right) const { return canonicalTableKey(left) == canonicalTableKey(right); }
 };
-uint32_t asThread(Value value, const GcHeap& heap);
 
 // The caller owns MAX_NUMBER_TEXT_BYTES writable bytes.
 std::string_view writeNumberText(char* out, Value number);

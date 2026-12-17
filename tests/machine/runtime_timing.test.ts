@@ -42,7 +42,7 @@ import {
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { completeEntry } from '../helpers/cpu_execution';
+import { allocatedObjectRecords, completeEntry } from '../helpers/cpu_execution';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
@@ -379,15 +379,15 @@ test('a TNEW with refused backing recovers inside the instruction before VBlank,
 	cpu.createTable(1024, 0); // Leaves collectable backing.
 	const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
 	const backing = TableRecords.storageBytes(0, tableHashCapacity(2));
-	const spare = arena.allocate(header, true);
+	const spare = arena.allocate(header);
 	assert.notEqual(spare, 0);
-	while (arena.allocate(4088, true) !== 0) {}
-	while (arena.allocate(header, true) !== 0) {}
-	while (arena.allocate(backing, true) !== 0) {}
+	while (arena.allocate(4088) !== 0) {}
+	while (arena.allocate(header) !== 0) {}
+	while (arena.allocate(backing) !== 0) {}
 	arena.free(spare);
-	const partial = arena.allocate(header, false);
+	const partial = arena.allocate(header);
 	assert.notEqual(partial, 0);
-	assert.equal(arena.allocate(backing, true), 0);
+	assert.equal(arena.allocate(backing), 0);
 	arena.free(partial);
 	const charged = budget.usedBytes();
 	const tableCharge = TableRecords.HEADER_BYTES + TableRecords.storageBytes(0, 2);
@@ -477,7 +477,7 @@ test('a physically refused TSETV recovers before queued VBlank, even after a che
 	frame.registers.set(1, valueInteger(513));
 	frame.registers.set(3, valueTable(cpu.createTable(225_280, 0)));
 	cpu.createTable(1024, 0); // Unreachable backing that can admit the replacement after collection.
-	while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}
+	while (arena.allocate(TableRecords.storageBytes(1024, 0)) !== 0) {}
 	assert.ok(budget.usedBytes() + 2560 < budget.capacity());
 	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
@@ -549,11 +549,11 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	frame.registers.setInteger(2, 23);
 	frame.top = 3;
 	cpu.createTable(1024, 0);
-	const spare = arena.allocate(4088, true);
+	const spare = arena.allocate(4088);
 	assert.notEqual(spare, 0);
-	while (arena.allocate(4088, true) !== 0) {}
+	while (arena.allocate(4088) !== 0) {}
 	arena.free(spare);
-	assert.equal(arena.allocate(TableRecords.storageBytes(1024, 0), true), 0, 'the replacement cannot allocate before collection');
+	assert.equal(arena.allocate(TableRecords.storageBytes(1024, 0)), 0, 'the replacement cannot allocate before collection');
 
 	for (let i = 0; gc.phase() !== GcPhase.MarkAgain && i < 1024; ++i) gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 	assert.equal(gc.phase(), GcPhase.MarkAgain);
@@ -564,7 +564,7 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	const finish = () => {
 		assert.equal(scheduler.runCyclesToNextLogicalTick(BASE_CYCLES[OpCode.SETT]), false);
 		assert.equal(cpu.readFramePc(0), writePc + INSTRUCTION_BYTES, 'the store retires inside its own instruction');
-		assert.equal(gc.tableRecordAddress(child), child, 'recovery does not lose the weak receiver’s child');
+		assert.ok(allocatedObjectRecords(cpu).includes(child), 'recovery does not lose the weak receiver’s child');
 		assert.equal(tables.getInteger(owner, 1), valueTable(child));
 		assert.equal(tables.getInteger(child, 1), valueInteger(73));
 		assert.equal(tables.getInteger(owner, 513), valueInteger(23));
@@ -614,7 +614,7 @@ test('a refused TSETV faults once through pcall after its current and fresh coll
 	callee.registers.set(1, valueInteger(513));
 	callee.registers.set(2, valueInteger(42));
 	callee.top = 3;
-	while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}
+	while (arena.allocate(TableRecords.storageBytes(1024, 0)) !== 0) {}
 	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
 	const before = captureRuntimeSaveState(runtime);

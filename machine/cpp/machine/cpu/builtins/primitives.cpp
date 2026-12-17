@@ -308,7 +308,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 		case BuiltinFunctionId::CoroutineStatus:
 		case BuiltinFunctionId::CoroutineIsYieldable: {
 			const u32 address = args.empty() && id == BuiltinFunctionId::CoroutineIsYieldable ? m_activeThread->address
-				: !args.empty() && valueIsThread(args[0]) ? asThread(args[0], m_heap) : 0u;
+				: !args.empty() && valueIsThread(args[0]) ? valuePayload(args[0]) : 0u;
 			if (address == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			if (id == BuiltinFunctionId::CoroutineIsYieldable) out.push(valueBool(coroutineYieldable(address)));
 			else out.push(valueInteger(ThreadRecord::read(m_memory, address, ThreadField::Status)));

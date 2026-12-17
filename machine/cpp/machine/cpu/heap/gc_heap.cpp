@@ -83,14 +83,8 @@ enum class ThreadTraceStage : u32 { Protected, Values, Clear };
 }
 bool GcHeap::markValue(Value v, u32 queue) {
 	switch (valueTag(v)) {
-		case ValueTag::Thread:
-			return markThread(valuePayload(v), queue);
-		case ValueTag::Table:
-			return markTable(valuePayload(v), queue);
-		case ValueTag::Closure:
-			return markClosure(valuePayload(v), queue);
-		case ValueTag::Proto:
-			return markRecord(valuePayload(v), static_cast<u8>(ValueTag::Proto), queue);
+		case ValueTag::Thread: case ValueTag::Table: case ValueTag::Closure: case ValueTag::Proto:
+			return markRecord(valuePayload(v), queue);
 		case ValueTag::Buffer:
 			if (markColor(valuePayload(v)) == white()) { color(valuePayload(v), GC_BLACK); return true; }
 			return false;
@@ -172,47 +166,10 @@ void GcHeap::visitObjectRecords(void* context, ObjectVisitor visit) const {
 	}
 }
 
-u32 GcHeap::objectRecordAddress(u32 address, u8 kind) const {
-	const u32 offset = address & GC_RECORD_MASK;
-	return memory.readRamRecordByte(offset) == kind
-		&& arena.issuedObjectStart(offset - GC_OBJECT_PREFIX) ? RAM_BASE + offset : 0u;
-}
-
-bool GcHeap::markRecord(u32 address, u8 kind, u32 queue) {
-	const u32 offset = address & GC_RECORD_MASK;
-	const u32 header = memory.readRamRecordWord(offset);
-	if (static_cast<u8>(header) != kind || static_cast<u8>(header >> 8u) != white()) return false;
-	if (!arena.issuedObjectStart(offset - GC_OBJECT_PREFIX)) return false;
-	enqueue(RAM_BASE + offset, GC_RECORD_LINK, queue);
+bool GcHeap::markRecord(u32 address, u32 queue) {
+	if (markColor(address) != white()) return false;
+	enqueue(address, GC_RECORD_LINK, queue);
 	return true;
-}
-
-u32 GcHeap::threadRecordAddress(u32 address) const {
-	return objectRecordAddress(address, THREAD_RECORD_KIND);
-}
-
-bool GcHeap::markThread(u32 address, u32 queue) {
-	return markRecord(address, THREAD_RECORD_KIND, queue);
-}
-
-u32 GcHeap::closureRecordAddress(u32 address) const {
-	return objectRecordAddress(address, static_cast<u8>(ValueTag::Closure));
-}
-
-bool GcHeap::markClosure(u32 address, u32 queue) {
-	return markRecord(address, static_cast<u8>(ValueTag::Closure), queue);
-}
-
-u32 GcHeap::tableRecordAddress(u32 address) const {
-	return objectRecordAddress(address, tableRecordKind);
-}
-
-u32 GcHeap::cellRecordAddress(u32 address) const {
-	return objectRecordAddress(address, UPVALUE_RECORD_KIND);
-}
-
-bool GcHeap::markTable(u32 address, u32 queue) {
-	return markRecord(address, tableRecordKind, queue);
 }
 
 size_t GcHeap::markCell(u32 cell) {
@@ -250,7 +207,7 @@ size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 		for (u32 index = 0; index < count; ++index) {
 			const u32 object = Proto::kgc(k, index);
 			if (object - RAM_BASE >= MAIN_RAM_SIZE) continue;
-			if (memory.readRamRecordByte(object) == static_cast<u8>(ValueTag::Proto)) markRecord(object, static_cast<u8>(ValueTag::Proto), GC_TRACE_HEAD);
+			if (memory.readRamRecordByte(object) == static_cast<u8>(ValueTag::Proto)) markRecord(object);
 			else markString(object);
 		}
 		return 3u + count;
@@ -258,7 +215,7 @@ size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 	if (kind == static_cast<u8>(ValueTag::Closure)) {
 		// lj_gc.c gc_traverse_func: the prototype, then the upvalues.
 		if (const u32 pc = ClosureRecord::pc(memory, address); pc - RAM_BASE < MAIN_RAM_SIZE)
-			markRecord(pc - BLUA32_PROTO_SIZE, static_cast<u8>(ValueTag::Proto), GC_TRACE_HEAD);
+			markRecord(pc - BLUA32_PROTO_SIZE);
 		const u32 count = ClosureRecord::captureCount(memory, address);
 		// A capture word can discover a cell and one String.
 		if (3u + (2u + UPVALUE_RECORD_BYTES / sizeof(u32)) * count > limit) return traceCaptures(address, 0u, count, 3u, limit);
@@ -275,7 +232,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 	if (!resumed) {
 		if (!atomic) enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);
 		else if (ThreadRecord::read(memory, address, ThreadField::OpenHead)) trackOpenThread(address);
-		markThread(ThreadRecord::read(memory, address, ThreadField::Resumer));
+		if (const u32 resumer = ThreadRecord::read(memory, address, ThreadField::Resumer)) markRecord(resumer);
 		markValue(ThreadRecord::entry(memory, address));
 		markValue(ThreadRecord::error(memory, address));
 		work = THREAD_HEAP_BYTES / sizeof(u32) + m_stringPool.takeMarkWork();
@@ -391,27 +348,25 @@ size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
 void GcHeap::prefetchGrayAhead(u32 address) {
 #if defined(__GNUC__) || defined(__clang__)
 	constexpr u32 EDGE_NODES = 8;
-	const u8* ram = memory.ramData();
-	const u32 next = address & GC_RECORD_MASK;
-	const u8* nextRecord = ram + next;
+	// Gray links and edge words are guest addresses of RAM records.
+	const u8* guest = memory.guestBase();
 	// Only a Table carries its gray link at GC_RECORD_LINK with nodes behind it.
-	if (next == 0u || nextRecord[0] != tableRecordKind) return;
-	const TableRecord nextTable(*this, RAM_BASE + next);
-	const u8* nodes = ram + (nextTable.hashAddress() & RAM_RECORD_WORD_MASK);
+	if (address == 0u || guest[address] != tableRecordKind) return;
+	const TableRecord nextTable(*this, address);
+	const u8* nodes = guest + nextTable.hashAddress();
 	const u32 slots = std::min(nextTable.hashSlots(), EDGE_NODES);
 	for (u32 slot = 0; slot < slots; ++slot) {
 		const u8* node = nodes + slot * HASH_NODE_BYTES;
 		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
 		if (valueTagHasGcEdge(tag) && tag != ValueTag::String)
-			__builtin_prefetch(ram + (readLE32(node + static_cast<u32>(HashNodeField::ValueWord)) & GC_RECORD_MASK));
+			__builtin_prefetch(guest + readLE32(node + static_cast<u32>(HashNodeField::ValueWord)));
 	}
-	const u32 second = readLE32(nextRecord + GC_RECORD_LINK) & GC_RECORD_MASK;
-	const u8* secondRecord = ram + second;
-	if (second == 0u || secondRecord[0] != tableRecordKind) return;
-	const u8* secondNodes = ram + (TableRecord(*this, RAM_BASE + second).hashAddress() & RAM_RECORD_WORD_MASK);
+	const u32 second = readLE32(guest + address + GC_RECORD_LINK);
+	if (second == 0u || guest[second] != tableRecordKind) return;
+	const u8* secondNodes = guest + TableRecord(*this, second).hashAddress();
 	__builtin_prefetch(secondNodes);
 	__builtin_prefetch(secondNodes + 4u * HASH_NODE_BYTES - 1u);
-	__builtin_prefetch(ram + (readLE32(secondRecord + GC_RECORD_LINK) & GC_RECORD_MASK));
+	__builtin_prefetch(guest + readLE32(guest + second + GC_RECORD_LINK));
 #else
 	(void)address;
 #endif
@@ -440,7 +395,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 	if (meta) {
 		const TableRecord metatable(*this, meta);
 		const bool sameProbe = resumingMode && memory.readRamRecordWord(m_controlOffset + GC_MODE_META) == meta;
-		if (!sameProbe) markTable(meta);
+		if (!sameProbe) markRecord(meta);
 		auto probe = sameProbe ? TableStringProbe{modeNode} : metatable.beginStringProbe(MODE_KEY);
 		work += metatable.advanceStringProbe(MODE_KEY, probe, work < limit ? limit - work : 0u);
 		if (probe.node >= 0) {
@@ -492,12 +447,12 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 	constexpr u32 ARRAY_PREFETCH_SLOTS = 8;
 	if (values) for (u32 slot = first; slot < std::min(array, end); ++slot) {
 #if defined(__GNUC__) || defined(__clang__)
-		if (slot + ARRAY_PREFETCH_SLOTS < array)
-			__builtin_prefetch(memory.ramData() + (valuePayload(elements[slot + ARRAY_PREFETCH_SLOTS]) & GC_RECORD_MASK));
+		if (slot + ARRAY_PREFETCH_SLOTS < array && valueTagHasGcEdge(valueTag(elements[slot + ARRAY_PREFETCH_SLOTS])))
+			__builtin_prefetch(memory.guestBase() + valuePayload(elements[slot + ARRAY_PREFETCH_SLOTS]));
 #endif
 		if (valueTagHasGcEdge(valueTag(elements[slot]))) markValue(elements[slot]);
 	}
-	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
+	const u8* nodes = memory.guestBase() + table.hashAddress();
 	const u32 start = std::max(first, array), last = std::min(array + hash, end);
 	if (mode == kTableWeakKeys) {
 		if (start < last) traceEphemeronNodes(table, start - array, last - array, false);
@@ -533,7 +488,7 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 }
 
 u8 GcHeap::traceEphemeronNodes(const TableRecord& table, u32 first, u32 end, bool reverse) {
-	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);
+	const u8* nodes = memory.guestBase() + table.hashAddress();
 	u8 result = 0;
 	for (u32 i = first; i < end; ++i) {
 		const u32 slot = reverse ? end - 1u - i : i;

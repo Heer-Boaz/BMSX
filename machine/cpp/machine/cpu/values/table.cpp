@@ -208,13 +208,13 @@ int TableRecord::growForNewKey(Value key) {
 
 int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, u32 previous, u32 requested) {
 	const u32 oldArraySize = arrayCapacity(), oldHashSize = hashSlots(), oldStorage = hashAddress();
-	const u32 storage = keepHash ? oldStorage : newHashSize ? m_heap->arena.allocate(hashStorageBytes(newHashSize), true) : 0u;
+	const u32 storage = keepHash ? oldStorage : newHashSize ? m_heap->arena.allocate(hashStorageBytes(newHashSize)) : 0u;
 	if (newHashSize && !storage) return RESIZE_FAILED;
 	const u32 oldBase = arrayAddress();
 	const bool colocated = oldBase == m_address + HEADER_BYTES;
 	u32 base = oldBase;
 	if (newArraySize > oldArraySize) {
-		base = oldBase && !colocated ? m_heap->arena.resizeBacking(base, newArraySize * sizeof(Value)) : m_heap->arena.allocate(newArraySize * sizeof(Value), true);
+		base = oldBase && !colocated ? m_heap->arena.resizeBacking(base, newArraySize * sizeof(Value)) : m_heap->arena.allocate(newArraySize * sizeof(Value));
 		if (!base) {
 			if (storage && !keepHash) m_heap->arena.free(storage);
 			return RESIZE_FAILED;

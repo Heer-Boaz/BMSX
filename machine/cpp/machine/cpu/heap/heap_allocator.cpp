@@ -45,10 +45,9 @@ u32 HeapAllocator::floorAddress() const { return m_memory.ramBusEnd(); }
 u32 HeapAllocator::capacityBytes() const { return RAM_BASE + m_management - floorAddress(); }
 u32 HeapAllocator::occupiedBytes() const { return bmsx_dlmalloc_occupied_bytes(m_arena); }
 u32 HeapAllocator::allocationBytes(u32 address) const { return bmsx_dlmalloc_allocation_bytes(m_arena, address - RAM_BASE); }
-bool HeapAllocator::issuedObjectStart(u32 offset) const { return bmsx_dlmalloc_is_object(m_arena, offset) != 0; }
 
-u32 HeapAllocator::allocate(u32 byteCount, bool owned) {
-	const u32 offset = bmsx_dlmalloc_allocate(m_arena, byteCount, !owned);
+u32 HeapAllocator::allocate(u32 byteCount) {
+	const u32 offset = bmsx_dlmalloc_allocate(m_arena, byteCount);
 	return offset != 0u ? RAM_BASE + offset : 0u;
 }
 

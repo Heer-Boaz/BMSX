@@ -39,36 +39,19 @@ struct Machine {
 	Machine() { cpu.reset(); require(cpu.run(1000) == RunResult::Halted, "fixture reaches HALT"); }
 };
 
-void checkReferences(CPU& cpu) {
-	cpu.gcHeap().visitObjectRecords(&cpu, [](void* context, u32 address) {
-		auto& cpu = *static_cast<CPU*>(context);
-		auto& heap = cpu.gcHeap();
-		switch (cpu.memory().readRamRecordByte(address)) {
-			case static_cast<u8>(ValueTag::Table):
-				require(heap.tableRecordAddress(address) == address, "an issued table is decoded by its RAM header");
-				break;
-			case static_cast<u8>(ValueTag::Closure):
-				require(heap.closureRecordAddress(address) == address, "an issued closure is decoded by its RAM header");
-				break;
-			case UPVALUE_RECORD_KIND:
-				require(heap.cellRecordAddress(address) == address, "an issued cell is decoded by its RAM header");
-				break;
-			case THREAD_RECORD_KIND:
-				require(heap.threadRecordAddress(address) == address, "an issued Thread is decoded by its RAM header");
-				break;
-		}
+// An address is issued while the collector's inventory lists it.
+bool issued(CPU& cpu, u32 address) {
+	struct Search { u32 address; bool found; } search{address, false};
+	cpu.gcHeap().visitObjectRecords(&search, [](void* context, u32 record) {
+		auto& target = *static_cast<Search*>(context);
+		target.found |= record == target.address;
 	});
+	return search.found;
 }
 
 void liveReferencesAndReclamation() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	static_assert(sizeof(decltype(cpu.rootThread()->address)) == sizeof(u32));
-	const Value captured = frame.registers.get(1);
-	const u32 closure = valuePayload(captured);
-	const u32 cell = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
-	require(valuePayload(captured) == closure, "the register contains the raw closure address");
-	require(cpu.gcHeap().closureRecordAddress(cell) == 0u, "a cell address cannot resolve to a closure");
-	checkReferences(cpu);
 	auto roots = cpu.createTable(512);
 	frame.registers.set(0,valueTable(roots.address()));
 	ValueStorage slots(400);
@@ -78,12 +61,11 @@ void liveReferencesAndReclamation() {
 	}
 	cpu.collectHeap();
 	for (size_t i = 0; i < slots.capacity(); ++i)
-		require(cpu.gcHeap().tableRecordAddress(valuePayload(slots.slots()[i])) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
-	checkReferences(cpu);
+		require(slots.slots()[i] == roots.getInteger(static_cast<int>(i + 1)) && issued(cpu, valuePayload(slots.slots()[i])), "32-bit payloads survive allocation growth and collection");
 	const auto dead = cpu.createTable().address();
 	const auto occupied = cpu.heapAllocator().occupiedBytes();
 	cpu.collectHeap();
-	require(cpu.gcHeap().tableRecordAddress(dead) == 0u && cpu.heapAllocator().occupiedBytes() < occupied,
+	require(!issued(cpu, dead) && cpu.heapAllocator().occupiedBytes() < occupied,
 		"an unrooted table is reclaimed and releases heap space");
 }
 
@@ -109,8 +91,7 @@ void restoreRebindsWithoutRetainingDiscardedFutures() {
 		require(valuePayload(restoredRoots) == rootsRef &&
 			asTable(restoredRoots, cpu.gcHeap()).getInteger(4) == fourth,
 			"raw reference words still bind the restored table and its entries");
-		for (const u32 address : future) require(cpu.gcHeap().tableRecordAddress(address) == 0u, "discarded addresses have no issued Table header");
-		checkReferences(cpu);
+		for (const u32 address : future) require(!issued(cpu, address), "discarded addresses are not issued");
 		const auto restored = cpu.captureRuntimeState();
 		require(saved == restored,
 			"restore preserves physical record identities");
@@ -132,9 +113,9 @@ void incrementalRestore() {
 	}
 	std::unordered_set<GcPhase> phases;
 	for (int step = 0; step < 1000; ++step) {
-		cpu.gcHeap().step(valueNil(), valueNil(), valueNil()); checkReferences(cpu);
+		cpu.gcHeap().step(valueNil(), valueNil(), valueNil());
 		const auto saved = cpu.captureRuntimeState(); phases.insert(cpu.gcHeap().phase());
-		cpu.restoreRuntimeState(saved); checkReferences(cpu);
+		cpu.restoreRuntimeState(saved);
 		const auto restored = cpu.captureRuntimeState();
 		require(saved == restored,
 			"restoring a partial collection preserves CPU latches");
@@ -214,7 +195,7 @@ void droppingClosurePreservesLiveLocal() {
 	cpu.collectHeap();
 	require(asTable(frame.registers.get(0), cpu.gcHeap()).getInteger(1) == valueInteger(73), "a still-live local outlives the discarded closure");
 	frame.registers.set(0, valueNil()); cpu.collectHeap();
-	require(!cpu.gcHeap().tableRecordAddress(local.address()), "the released local can be collected");
+	require(!issued(cpu, local.address()), "the released local can be collected");
 }
 
 void sweepResumesAfterPublishingAndRestoring() {
@@ -228,16 +209,16 @@ void sweepResumesAfterPublishingAndRestoring() {
 	while (gc.phase() != GcPhase::Sweep) gc.step(valueNil(), valueNil(), valueNil());
 
 	gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-	require(gc.tableRecordAddress(dead) == dead, "one step stops after the newest retained record");
+	require(issued(cpu, dead), "one step stops after the newest retained record");
 
 	const auto oldRam = cpu.memory().captureSaveState();
 	const auto oldState = cpu.captureRuntimeState();
 	const auto finish = [&] {
 		const auto fresh = cpu.createTable().address();
 		gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
-		require(gc.tableRecordAddress(dead) == 0u && gc.tableRecordAddress(older) == older, "a new head does not disturb the suspended sweep cursor");
+		require(!issued(cpu, dead) && issued(cpu, older), "a new head does not disturb the suspended sweep cursor");
 		while (gc.active()) gc.step(valueNil(), valueNil(), valueNil());
-		require(gc.tableRecordAddress(fresh) == fresh && gc.tableRecordAddress(keep.address()) == keep.address(),
+		require(issued(cpu, fresh) && issued(cpu, keep.address()),
 			"a surviving predecessor and a new allocation both remain in the inventory");
 		return fresh;
 	};

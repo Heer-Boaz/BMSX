@@ -66,14 +66,14 @@ export class LuaHeap {
 	private reserveRecord(bytes: number, object: boolean, backingBytes: number, backingField: number, charged: number, secondBytes: number, secondField: number): number {
 		const prefix = object ? GC_OBJECT_PREFIX : 0;
 		const arena = this.cpu.heapAllocator;
-		const base = arena.allocate(bytes + prefix, !object);
+		const base = arena.allocate(bytes + prefix);
 		if (base === 0) return 0;
-		const backing = backingBytes === 0 ? 0 : arena.allocate(backingBytes, true);
+		const backing = backingBytes === 0 ? 0 : arena.allocate(backingBytes);
 		if (backingBytes !== 0 && backing === 0) {
 			arena.free(base);
 			return 0;
 		}
-		const second = secondBytes === 0 ? 0 : arena.allocate(secondBytes, true);
+		const second = secondBytes === 0 ? 0 : arena.allocate(secondBytes);
 		if (secondBytes !== 0 && second === 0) {
 			if (backing !== 0) arena.free(backing);
 			arena.free(base);
@@ -106,7 +106,7 @@ export class LuaHeap {
 	public reserveBacking(bytes: number, logicalBytes: number, root0 = valueNil(), root1 = valueNil(), root2 = valueNil(), previous = 0): number {
 		let recovery = this.admit(logicalBytes, bytes, root0, root1, root2);
 		for (;;) {
-			const block = previous ? this.cpu.heapAllocator.resizeBacking(previous, bytes) : this.cpu.heapAllocator.allocate(bytes, true);
+			const block = previous ? this.cpu.heapAllocator.resizeBacking(previous, bytes) : this.cpu.heapAllocator.allocate(bytes);
 			if (block !== 0) return block;
 			recovery = this.cpu.gc.recoverAllocation(recovery, root0, root1, root2);
 		}
@@ -119,9 +119,9 @@ export class LuaHeap {
 
 		const arena = this.cpu.heapAllocator;
 		for (;;) {
-			const base = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false);
+			const base = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX);
 			if (base !== 0) {
-				const values = arena.allocate(valueBytes, true);
+				const values = arena.allocate(valueBytes);
 				if (values !== 0) {
 					const address = base + GC_OBJECT_PREFIX;
 					this.cpu.gc.threads.initializeRecord(address, values, entry, this.cpu.gc.white());
