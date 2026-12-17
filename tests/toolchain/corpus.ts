@@ -1397,11 +1397,16 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 		['a trace channel that is not a literal', 'local ch = "c"\nblua32.trace(1, ch)', [['intrinsic', 'program', 2, 17, 2, 18]]],
 		['a trace used as a value', 'local result = blua32.trace({}, "sample", 1)\nreturn result', [['intrinsic', 'program', 1, 16, 1, 27]]],
 	]],
-	['register limit', [
+	// The limits of the ISA: a frame of 248 registers, 65,536 constants of a kind per function, jumps of ±32,768 words.
+	['limits', [
 		['a local past the registers of a function', Array.from({ length: 249 }, (_, i) => `local v${i} = ${i}`).join('\n') + '\nreturn v0',
 			[['register-limit', 'program', 249, 7, 249, 10]]],
 		['a call with more arguments than registers', `return select('#', ${Array.from({ length: 260 }, (_, i) => i).join(', ')})`,
 			[['register-limit', 'program', 1, 8, 1, 1208]]],
+		['a constant past the constants of a function', 'local t = {}\n' + Array.from({ length: 65_537 }, (_, i) => `t[1] = ${i}.5`).join('\n') + '\nreturn t',
+			[['constant-limit', 'program', 65_538, 1, 65_538, 14]]],
+		['a loop whose body is too long to jump across', 'local x = 0\nwhile x < 1 do\n' + Array.from({ length: 34_000 }, () => 'x = x + 1').join('\n') + '\nend\nreturn x',
+			[['jump-distance', 'program', 2, 7, 2, 11]]],
 	]],
 	// The linker places `len`; an operation on it is refused where it is written.
 	['link values', [

@@ -125,8 +125,15 @@ Still open in the machine area:
     250 less the encoder's two operand scratch registers), as LuaJIT's
     `bcreg_bump` does: a local at its declaration, a temporary at the
     expression being compiled; the inliner keeps to the same limit. Locals in
-    ended scopes give their registers back. Still a plain `Error`: a function
-    past 2^20 instruction words ("function too long").
+    ended scopes give their registers back. The other ISA limits are refusals
+    as well: a function past 2^20 instruction words (`function-length`, at the
+    function, checked in `finalizeCode` once the words are final), a 65,537th
+    constant of a kind (`constant-limit`), a jump past ±32,768 words
+    (`jump-distance`) and a 65,537th global name (`global-limit`), the last
+    three at the instruction's syntax in the encoder. The corpus has cases for
+    the register, constant and jump limits; the function length and global
+    limits are not reachable within the test memory limit or with plain
+    global assignments. Those two cases cost about 2 s summed.
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
   - **Contract 10 is done** (2026-12-17). The corpus states build options
     (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,

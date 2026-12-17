@@ -51,7 +51,11 @@ export type LuaDiagnosticCode =
 	| 'cop0'
 	| 'intrinsic'
 	| 'link-value'
-	| 'register-limit';
+	| 'register-limit'
+	| 'function-length'
+	| 'constant-limit'
+	| 'global-limit'
+	| 'jump-distance';
 
 /**
  * One refusal of an authored program. The range is the responsible syntax as

@@ -12,7 +12,6 @@ import {
 	MAX_FUNCTION_SLOTS,
 	MAX_INSTRUCTION_C,
 	MAX_INSTRUCTION_D,
-	MAX_FUNCTION_INSTRUCTIONS,
 	MAX_INSTRUCTION_J,
 	MAX_INSTRUCTION_SD,
 	MIN_INSTRUCTION_J,
@@ -28,6 +27,8 @@ import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { ProgramConstant, ProgramFunctionConstant } from './program';
 import type { ProgramGlobalSlotReloc } from './program_object';
 import type { Instruction } from './optimizer';
+import { compileError } from '../errors';
+import type { SourceRange } from '../source_range';
 
 /** IR tag on a GETGL/SETGL slot operand: the slot names a system global. */
 export const IR_SYSTEM_GLOBAL_SLOT = 1 << 16;
@@ -121,6 +122,8 @@ export const MAX_FRAME_SLOTS = MAX_FUNCTION_SLOTS - OPERAND_SCRATCH_SLOTS;
 
 export function encodeFunctionBytecode(
 	instructions: ReadonlyArray<Instruction>,
+	/** The syntax of each instruction: a limit an instruction passes is refused there. */
+	ranges: ReadonlyArray<SourceRange | null>,
 	frameSlots: number,
 	constPool: ReadonlyArray<ProgramConstant>,
 	isVararg: boolean,
@@ -128,13 +131,14 @@ export function encodeFunctionBytecode(
 ): EncodedFunction {
 	const kgc: ProgramFunctionConstant[] = [], kn: ProgramFunctionConstant[] = [];
 	const indexByKey = new Map<string, number>();
+	let current = 0; // The instruction whose constants are being interned.
 	const intern = (list: ProgramFunctionConstant[], constant: ProgramFunctionConstant): number => {
 		const key = functionConstantKey(constant);
 		let index = indexByKey.get(key);
 		if (index === undefined) {
 			index = list.length;
 			if (index > MAX_INSTRUCTION_D) {
-				throw new Error('function has more than 65536 constants');
+				throw compileError('constant-limit', `This function has more than ${MAX_INSTRUCTION_D + 1} constants of this kind.`, ranges[current]!);
 			}
 			list.push(constant);
 			indexByKey.set(key, index);
@@ -155,7 +159,8 @@ export function encodeFunctionBytecode(
 	};
 
 	// 8-bit positions first, in first use order (lj_parse.c keeps no other order).
-	for (const instruction of instructions) {
+	for (; current < instructions.length; current += 1) {
+		const instruction = instructions[current];
 		const op = instruction.op;
 		if (op === OpCode.GETFIELD || op === OpCode.SELF) {
 			str(instruction.c);
@@ -186,6 +191,7 @@ export function encodeFunctionBytecode(
 	for (let index = 0; index < instructions.length; index += 1) {
 		const instruction = instructions[index];
 		const { op, a, b, c } = instruction;
+		current = index;
 		instructionStart[index] = words.length;
 		let scratch = 0;
 		const temp = (): number => {
@@ -274,7 +280,7 @@ export function encodeFunctionBytecode(
 					const system = (b & IR_SYSTEM_GLOBAL_SLOT) !== 0;
 					const slot = b & ~IR_SYSTEM_GLOBAL_SLOT;
 					if (slot > MAX_INSTRUCTION_D) {
-						throw new Error('too many global names');
+						throw compileError('global-limit', `The program has more than ${MAX_INSTRUCTION_D + 1} global names.`, ranges[index]!);
 					}
 					const bc = op === OpCode.GETGL ? (system ? Bc.GETSGL : Bc.GETGL) : (system ? Bc.SETSGL : Bc.SETGL);
 					emit(index, instructionAD(bc, a, slot), -1, b);
@@ -413,9 +419,6 @@ export function encodeFunctionBytecode(
 		scratchUsed = Math.max(scratchUsed, scratch);
 	}
 	instructionStart[instructions.length] = words.length;
-	if (words.length > MAX_FUNCTION_INSTRUCTIONS) {
-		throw new Error('function too long');
-	}
 	// The compiler keeps a frame within MAX_FRAME_SLOTS, so its scratch stays within the ISA's limit.
 	const maxStack = frameSlots + scratchUsed;
 	words[0].word = instructionAD(isVararg ? Bc.FUNCV : Bc.FUNCF, maxStack, 0);
@@ -429,7 +432,7 @@ export function encodeFunctionBytecode(
 		if (entry.jumpTarget >= 0) {
 			const j = instructionStart[entry.jumpTarget] - (wordIndex + 1);
 			if (j < MIN_INSTRUCTION_J || j > MAX_INSTRUCTION_J) {
-				throw new Error('control structure too long');
+				throw compileError('jump-distance', 'This control structure is too long for a jump to cross.', ranges[entry.instruction]!);
 			}
 			word = instructionAJ(word & 0xff, (word >>> 8) & 0xff, j);
 		}

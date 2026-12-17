@@ -121,7 +121,7 @@ import {
 	type ProgramLinkValueExpression,
 	type ProgramSystemObjectImage,
 } from './compiler/program_object';
-import { INSTRUCTION_BYTES, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from '../../../machine/ts/spec/blua32/instruction_format';
 import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT, MAX_FRAME_SLOTS } from './compiler/bytecode_encoder';
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
@@ -1110,6 +1110,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
 	private readonly forwardProtoIds = new Map<LuaFunctionExpression, string>();
 	private currentRange: SourceRange | null = null;
+	/** The function this builder compiles, refused as a whole when its code passes the ISA's length. */
+	private declaration!: LuaSourceRange;
 	private currentStatementRange: SourceRange | undefined;
 	private localCount = 0;
 	private tempTop = 0;
@@ -1167,6 +1169,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileChunk(chunk: LuaChunk): void {
+		this.declaration = chunk.locations.range(chunk.span);
 		this.bindFunctionBody(chunk);
 		this.pushScope(chunk.locations.range(chunk.span));
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
@@ -1321,6 +1324,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileFunctionExpression(expression: LuaFunctionExpression): FunctionSource {
+		this.declaration = this.environment.semantics.locations.range(expression.span);
 		// The outer scope of a function is its parent's declarations visible at its
 		// definition: everything the parent declared so far.
 		this.parent!.requiresFrame = true;
@@ -1358,6 +1362,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileSectionInit(range: LuaSourceRange): void {
+		this.declaration = range;
 		this.withRange(range, () => {
 			const dataByteCount = this.program.getDataByteCount();
 			const dataInit = this.program.dataInitBinding();
@@ -1425,6 +1430,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		entryProtoIndex: number,
 		clearBootPrimitives: boolean,
 	): void {
+		this.declaration = range;
 		this.withRange(range, () => {
 			const callReg = this.allocTemp();
 			this.emitABx(OpCode.CLOSURE, callReg, sectionInitProtoIndex);
@@ -1466,6 +1472,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileInterruptEntry(range: LuaSourceRange): void {
+		this.declaration = range;
 		this.withRange(range, () => {
 			const addrReg = this.allocTemp();
 			const flagsReg = this.allocTemp();
@@ -1485,6 +1492,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileExceptionEntry(range: LuaSourceRange): void {
+		this.declaration = range;
 		this.withRange(range, () => {
 			this.reserveTempRange(0, 1);
 			const callBase = this.allocTempBlock(2);
@@ -1614,11 +1622,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const instructions = allocation === undefined ? this.code : allocation.instructions;
 		const ranges = this.ranges;
-		const encoded = encodeFunctionBytecode(instructions, this.maxStack, this.program.constPool, this.isVararg, this.numParams);
+		const encoded = encodeFunctionBytecode(instructions, ranges, this.maxStack, this.program.constPool, this.isVararg, this.numParams);
 		this.maxStack = encoded.maxStack;
 		const code = encoded.code;
 		const instrStartIndex = encoded.instructionStart;
 		const wordCount = encoded.wordInstruction.length;
+		if (wordCount > MAX_FUNCTION_INSTRUCTIONS) {
+			throw compileError('function-length', `This function compiles to more than ${MAX_FUNCTION_INSTRUCTIONS} instruction words.`, this.declaration);
+		}
 		const finalRanges: Array<SourceRange | null> = new Array(wordCount);
 		const finalInlineCallSites: Array<ReadonlyArray<InlineCallSite>> = new Array(wordCount);
 		for (let word = 0; word < wordCount; word += 1) {
