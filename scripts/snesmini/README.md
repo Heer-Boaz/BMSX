@@ -123,6 +123,16 @@ Rebuild the BIOS and cartridges with the current toolchain when updating the cor
 the shared activation-stack call ABI requires matching program images. The deploy
 script's `--build` route builds the selected carts and BIOS together with the core.
 
+## Measuring games
+
+`build_set.sh` builds a Release core, host, BIOS and carts from one checkout
+(a worktree too: pass the main checkout's SDK sysroot with `--sysroot`) into one
+directory, with an input timeline per game. `paced_runs.sh` runs each game from
+such a set at real speed with its input, between the checks of `measure.sh`, and
+prints `timing_summary.py` (avg, p99, p99.9, max, and PMU counts per frame when a
+counter is preloaded). Read the tails first. Tails from a freshly booted Mini and
+from a Mini after a long session cannot be compared.
+
 ## Integrated GLES2 draw-target comparison
 
 In hardware-drawing builds (`BMSX_GLES2_SOFTWARE_GX=OFF`), the libretro core reads

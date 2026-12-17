@@ -1,6 +1,6 @@
 # Table access, upvalues and RAM history: result (2026-12-17)
 
-Branch `feature/table-access-20261217`, on top of master `00a94cdeb`.
+Branch `feature/table-access-20261217`, rebased onto master `f773a5982` (written on `00a94cdeb`).
 Goal: every instruction left on the TGETS/TSETS/UGET hit paths has a
 functional reason.
 
@@ -8,12 +8,12 @@ functional reason.
 
 | Commit | Change |
 |---|---|
-| 49674152d | One `add` per guest reference (`run_guest`; this also fixes a 2 MiB mask on 4 MiB RAM); a nil store writes the value (`remove_field` is gone) |
-| 223e8d5f5 | `hmask` in the table header and a shared nil node (`g->nilnode`) |
-| fdd41be05 | Upvalue references and capture words hold guest addresses; cells reach the GC queues as guest addresses |
-| ed430dbee | RAM history compares pages at a checkpoint; the machine tracks no writes (`private_write`, `unwatched`, `HistoryPageWrites` are gone) |
-| 702b28e01 | Table stores follow `lj_meta_tset`: one barrier, no revive path, no value-type filter |
-| (next) | `markRecord` is `gc_markobj`; no record lookups, no `GC_RECORD_MASK`, no dlmalloc object bit; GC prefetches use guest addresses |
+| 7540f967b | One `add` per guest reference (`run_guest`; this also fixes a 2 MiB mask on 4 MiB RAM); a nil store writes the value (`remove_field` is gone) |
+| e9bacca1b | `hmask` in the table header and a shared nil node (`g->nilnode`) |
+| 9a57bddd7 | Upvalue references and capture words hold guest addresses; cells reach the GC queues as guest addresses |
+| 3ba944d28 | RAM history compares pages at a checkpoint; the machine tracks no writes (`private_write`, `unwatched`, `HistoryPageWrites` are gone) |
+| 3bc617429 | Table stores follow `lj_meta_tset`: one barrier, no revive path, no value-type filter |
+| 5198c5ca4 | `markRecord` is `gc_markobj`; no record lookups, no `GC_RECORD_MASK`, no dlmalloc object bit; GC prefetches use guest addresses |
 
 ## ARM instructions (QEMU, Cortex-A7, Thumb-2)
 
@@ -130,6 +130,35 @@ store instead. The price: asm cannot mark forward inline, so while MarkAgain
 runs, every store into a black table without a metatable takes the C++ path. The
 trade between the length of the atomic pause and mutator cost during MarkAgain
 is a question of measurement, not of correctness. The invariant was not changed.
+
+## SNES Mini: paced runs with input
+
+Production core and host (GCC 10.2, Release, LTO), BIOS and ROMs from `5198c5ca4` before its rebase onto the two CRT commits of master,
+built with `scripts/snesmini/build_set.sh` and run with `scripts/snesmini/paced_runs.sh`
+(one run per game). The timelines, frame counts and PMU counter are the same as in
+`plans/luajit-parity-measurement-20261217.md`. `core_without_present`, ms; the
+"before" columns are the parity branch (now master) from that report.
+
+| Game | avg | p99 | p99.9 | max | >15 ms | instr/frame | L1I refills/frame |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pietious (2150) | 3.38 (4.25) | 5 (7) | 11 (25) | 13.0 (41.2) | 0 (12) | 1.17 M (1.15 M) | 9,720 (9,538) |
+| Nemesis S (1000) | 3.13 (3.18) | 6 (6) | 12 (28) | 12.1 (28.6) | 0 (5) | 0.76 M (0.76 M) | 10,328 (10,255) |
+| 2025 (2000) | 3.69 (3.57) | 5 (5) | 9 (22) | 10.5 (23.8) | 0 (4) | 1.07 M (1.08 M) | 9,842 (9,556) |
+| 2026 field (2200) | 9.43 (18.06) | 14 (32) | 15 (43) | 16.6 (49.7) | 26 (1692) | 3.44 M (3.43 M) | 10,974 (9,968) |
+
+No faults; all four carts booted; one ALSA underrun per run, outside the timed window.
+The measure.sh checks passed before and after.
+
+- Instructions per frame are unchanged within 2% in all four games. The table and
+  upvalue paths are not a large enough share of a game frame to show here.
+- The tails and 2026's average are much better than in the earlier series, but
+  the guest executes the same instructions. The difference is in the device: the
+  Mini had just been rebooted, and no start-up frame exceeded 15 ms. Earlier, the
+  slow frames were the main thread waiting for other threads. This round cannot
+  rank the builds on tails. It does say that 2026 field play holds real time on a
+  freshly booted Mini: max 16.6 ms against a 16.97 ms period, 0 deadlines missed.
+- L1I refills are 2-10% higher (2026 the most). One run per game cannot separate
+  this from run-to-run variation, and frame times show no cost from it.
 
 ## Tests run
 
