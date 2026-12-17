@@ -10670,29 +10670,29 @@ main,023F7C,jsr,003460,bord,content/goal_presentation.zoom + video/scoreboard.dr
 main,023F84,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,laatste publicatiebeurt vóór afsluiting
 main,023F8E,jsr,000A82,bord,content/goal_presentation.zoom + video/scoreboard.draw,taak 31 vrijgeven
 main,023FAE,jmp,01D216,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,zoom rond 149 en 128 met vertraagde X via last_zoom
-main,023FB4,table,009D9E,open,,
-main,023FB8,table,024448,open,,
-main,023FBC,table,024448,open,,
-main,023FC0,table,024542,open,,
-main,023FC4,table,024542,open,,
-main,023FC8,table,024542,open,,
-main,023FCC,table,0245F4,open,,
-main,023FD0,table,0247A0,open,,
-main,023FD4,table,01780A,open,,
-main,023FD8,table,017840,open,,
-main,023FDC,table,017AE8,open,,
-main,023FE0,table,017E9E,open,,
-main,023FE4,table,01810C,open,,
-main,023FE8,table,0173D4,open,,
-main,023FEC,table,024AC6,open,,
-main,023FF0,table,025426,open,,
-main,023FF4,table,0251C6,open,,
-main,023FF8,table,0174DC,open,,
-main,023FFC,table,00D174,open,,
-main,024000,table,019444,open,,
-main,024004,table,025044,open,,
-main,024008,table,02548A,open,,
-main,02401A,jmp,indirect,open,,
+main,023FB4,table,009D9E,gekoppeld,actors/footballer/field_restart + actors/celebration/director,actors/footballer/footballer.update hervat normale beurt
+main,023FB8,table,024448,gekoppeld,actors/footballer/field_restart + actors/celebration/director,receive_card naar summoned voor geel
+main,023FBC,table,024448,gekoppeld,actors/footballer/field_restart + actors/celebration/director,receive_card naar summoned voor rood
+main,023FC0,table,024542,gekoppeld,actors/footballer/field_restart + actors/celebration/director,join_protest positie nul
+main,023FC4,table,024542,gekoppeld,actors/footballer/field_restart + actors/celebration/director,join_protest positie één
+main,023FC8,table,024542,gekoppeld,actors/footballer/field_restart + actors/celebration/director,join_protest positie twee
+main,023FCC,table,0245F4,gekoppeld,actors/footballer/field_restart + actors/celebration/director,card/exit naar zijlijn
+main,023FD0,table,0247A0,gekoppeld,actors/footballer/field_restart + actors/celebration/director,discipline.release na geel
+main,023FD4,table,01780A,gekoppeld,actors/footballer/field_restart + actors/celebration/director,footballer.update naar regroup bij place 1
+main,023FD8,table,017840,gekoppeld,actors/footballer/field_restart + actors/celebration/director,appointed naar ingooi en release_throw
+main,023FDC,table,017AE8,gekoppeld,actors/footballer/field_restart + actors/celebration/director,appointed naar hoekschop met corner_facing
+main,023FE0,table,017E9E,gekoppeld,actors/footballer/field_restart + actors/celebration/director,begin aanloop vrije trap vanuit restart.base
+main,023FE4,table,01810C,gekoppeld,actors/footballer/field_restart + actors/celebration/director,wall_assigned naar free_kick.join_wall
+main,023FE8,table,0173D4,gekoppeld,actors/footballer/field_restart + actors/celebration/director,defeated voor verliezende partij
+main,023FEC,table,024AC6,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/lead kiest programma uit rules/celebration
+main,023FF0,table,025426,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/support loopt in groep met nieuwe snelheid per bocht
+main,023FF4,table,0251C6,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/support kiest rol volgens groepsroutine
+main,023FF8,table,0174DC,uitgesteld,actors/footballer/field_restart + actors/celebration/director,174DC wacht staand op 27D1; afzonderlijke wachttoestand voor beide aanmelders nog herleiden
+main,023FFC,table,00D174,gekoppeld,actors/footballer/field_restart + actors/celebration/director,actors/footballer/assistance loopt naar gevallen ploeggenoot
+main,024000,table,019444,gekoppeld,actors/footballer/field_restart + actors/celebration/director,penalty_lineup naar aftrappositie en draaien naar stip
+main,024004,table,025044,gekoppeld,actors/footballer/field_restart + actors/celebration/director,home en face_ball na viering
+main,024008,table,02548A,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/duet.partner loopt met snelheid 32 naar afspraak
+main,02401A,jmp,indirect,gekoppeld,actors/footballer/field_restart + actors/celebration/director,kies spelerstaak via veldopdracht of vieringsrol; 22 tabelposities vanaf 23FB4
 main,024022,bcc,024028,gekoppeld,actors/celebration/duet.choose_partner,zoek in tweede ploeg
 main,024022,fallthrough,024024,gekoppeld,actors/celebration/duet.choose_partner,zoek in eerste ploeg
 main,02402E,beq,024040,gekoppeld,actors/celebration/duet.choose_partner,sla afwezige of weggestuurde speler over
@@ -10837,85 +10837,85 @@ main,02440A,bra,02432E,gekoppeld,game/celebration_motion.bend + advance + actors
 main,024416,jsr,00202C,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verdubbel hoogwoord van cosinus maal snelheid
 main,024428,jsr,002028,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,verdubbel hoogwoord van sinus maal snelheid
 main,024436,rts,,gekoppeld,game/celebration_motion.bend + advance + actors/celebration/support,beide stapcomponenten beschikbaar
-main,02445C,bmi,024460,open,,
-main,02445C,fallthrough,02445E,open,,
-main,02446A,jsr,0240BE,open,,
-main,02446E,beq,02448A,open,,
-main,02446E,fallthrough,024470,open,,
-main,024476,jsr,00C6CE,open,,
-main,024480,jsr,0008D8,open,,
-main,024488,bra,02446A,open,,
-main,02448E,bne,0244AA,open,,
-main,02448E,fallthrough,024490,open,,
-main,024496,jsr,00C6CE,open,,
-main,0244A0,jsr,0008D8,open,,
-main,0244A8,bra,02448A,open,,
-main,0244AA,task vector,00BEE4,open,,
-main,0244B0,jsr,000AE8,open,,
-main,0244C2,beq,0244E4,open,,
-main,0244C2,fallthrough,0244C4,open,,
-main,0244D0,bcs,0244D4,open,,
-main,0244D0,fallthrough,0244D2,open,,
-main,0244D8,jsr,00C890,open,,
-main,0244E2,bra,0244D8,open,,
-main,0244F0,bcs,0244F4,open,,
-main,0244F0,fallthrough,0244F2,open,,
-main,0244F8,jsr,00C890,open,,
-main,024568,bmi,02456C,open,,
-main,024568,fallthrough,02456A,open,,
-main,024572,bmi,024576,open,,
-main,024572,fallthrough,024574,open,,
-main,024582,jsr,0241FA,open,,
-main,024598,bpl,02459C,open,,
-main,024598,fallthrough,02459A,open,,
-main,0245A0,bpl,0245A4,open,,
-main,0245A0,fallthrough,0245A2,open,,
-main,0245B6,jsr,001FBC,open,,
-main,0245C6,jsr,00C890,open,,
-main,0245DA,bne,0245B2,open,,
-main,0245DA,fallthrough,0245DC,open,,
-main,0245EE,jmp,009D9E,open,,
-main,024610,jsr,0241F0,open,,
-main,024620,jsr,0241F0,open,,
-main,024630,jsr,0241F0,open,,
-main,024644,beq,02464E,open,,
-main,024644,fallthrough,024646,open,,
-main,024664,jsr,0240BE,open,,
-main,024668,jsr,02417E,open,,
-main,024676,jsr,0008D8,open,,
-main,024686,bpl,02465A,open,,
-main,024686,fallthrough,024688,open,,
-main,024688,jsr,001FBC,open,,
-main,02468E,bmi,024694,open,,
-main,02468E,fallthrough,024690,open,,
-main,024690,jsr,024706,open,,
-main,02469E,jsr,0240BE,open,,
-main,0246A2,jsr,02417E,open,,
-main,0246B0,jsr,0008D8,open,,
-main,0246C2,bpl,024694,open,,
-main,0246C2,fallthrough,0246C4,open,,
-main,0246C8,task vector,009D9E,open,,
-main,0246CE,jsr,000AE8,open,,
-main,0246DC,jsr,02417E,open,,
-main,0246E8,jsr,0008D8,open,,
-main,0246F0,bra,0246D6,open,,
-main,024710,jsr,001884,open,,
-main,024734,jsr,00CDE6,open,,
-main,02473E,jsr,0008D8,open,,
-main,024750,bne,02472C,open,,
-main,024750,fallthrough,024752,open,,
-main,024756,bpl,02472C,open,,
-main,024756,fallthrough,024758,open,,
-main,024760,bls,024772,open,,
-main,024760,fallthrough,024762,open,,
-main,024774,jsr,00CDE6,open,,
-main,02477E,jsr,0008D8,open,,
-main,024790,bne,02475A,open,,
-main,024790,fallthrough,024792,open,,
-main,024796,bpl,02475A,open,,
-main,024796,fallthrough,024798,open,,
-main,02479E,rts,,open,,
-main,0247A6,jmp,009D9E,open,,
+main,02445C,bmi,024460,gekoppeld,actors/footballer/discipline + content/card_reactions,boven arbiter: doelrichting 64
+main,02445C,fallthrough,02445E,gekoppeld,actors/footballer/discipline + content/card_reactions,op of onder arbiter: doelrichting 192
+main,02446A,jsr,0240BE,gekoppeld,actors/footballer/discipline + content/card_reactions,draai in stappen van acht naar scheidsrechter
+main,02446E,beq,02448A,gekoppeld,actors/footballer/discipline + content/card_reactions,doelrichting bereikt: controleer kaart
+main,02446E,fallthrough,024470,gekoppeld,actors/footballer/discipline + content/card_reactions,toon tussenrichting
+main,024476,jsr,00C6CE,gekoppeld,actors/footballer/discipline + content/card_reactions,stand met afgerond octant
+main,024480,jsr,0008D8,gekoppeld,actors/footballer/discipline + content/card_reactions,één beurt per draai
+main,024488,bra,02446A,gekoppeld,actors/footballer/discipline + content/card_reactions,herhaal tot gericht
+main,02448E,bne,0244AA,gekoppeld,actors/footballer/discipline + content/card_reactions,raised start kaartreactie
+main,02448E,fallthrough,024490,gekoppeld,actors/footballer/discipline + content/card_reactions,blijf staan tot kaart omhoog gaat
+main,024496,jsr,00C6CE,gekoppeld,actors/footballer/discipline + content/card_reactions,toon gerichte stand
+main,0244A0,jsr,0008D8,gekoppeld,actors/footballer/discipline + content/card_reactions,wacht één beurt op raised
+main,0244A8,bra,02448A,gekoppeld,actors/footballer/discipline + content/card_reactions,toets opnieuw
+main,0244AA,task vector,00BEE4,gekoppeld,actors/footballer/discipline + content/card_reactions,registreer speler voor onderbreking door volgende opdracht via release_actor
+main,0244B0,jsr,000AE8,bord,actors/footballer/discipline + content/card_reactions,AE8 schrijft BEE4 in taakvector
+main,0244C2,beq,0244E4,gekoppeld,actors/footballer/discipline + content/card_reactions,rood naar dismissal
+main,0244C2,fallthrough,0244C4,gekoppeld,actors/footballer/discipline + content/card_reactions,geel naar caution
+main,0244D0,bcs,0244D4,gekoppeld,actors/footballer/discipline + content/card_reactions,geel begint bij 4D1
+main,0244D0,fallthrough,0244D2,gekoppeld,actors/footballer/discipline + content/card_reactions,geel begint bij 4D4
+main,0244D8,jsr,00C890,gekoppeld,actors/footballer/discipline + content/card_reactions,negen beurten per cel voor geel
+main,0244E2,bra,0244D8,gekoppeld,actors/footballer/discipline + content/card_reactions,herhaal alleen laatste twee cellen via caution_idle
+main,0244F0,bcs,0244F4,gekoppeld,actors/footballer/discipline + content/card_reactions,rood begint bij 4D7
+main,0244F0,fallthrough,0244F2,gekoppeld,actors/footballer/discipline + content/card_reactions,rood begint bij 4DB
+main,0244F8,jsr,00C890,gekoppeld,actors/footballer/discipline + content/card_reactions,drie poses van acht beurten en vierde vasthouden tot release_actor
+main,024568,bmi,02456C,gekoppeld,actors/footballer/discipline + content/card_reactions,arbiter links: tel X-offset op
+main,024568,fallthrough,02456A,gekoppeld,actors/footballer/discipline + content/card_reactions,trek X-offset af
+main,024572,bmi,024576,gekoppeld,actors/footballer/discipline + content/card_reactions,richting onder 128: tel Y-offset op
+main,024572,fallthrough,024574,gekoppeld,actors/footballer/discipline + content/card_reactions,trek Y-offset af
+main,024582,jsr,0241FA,gekoppeld,actors/footballer/discipline + content/card_reactions,loop naar protestplek met snelheid 24
+main,024598,bpl,02459C,gekoppeld,actors/footballer/discipline + content/card_reactions,rechts of gelijk: bit nul vrij
+main,024598,fallthrough,02459A,gekoppeld,actors/footballer/discipline + content/card_reactions,links: zet bit nul
+main,0245A0,bpl,0245A4,gekoppeld,actors/footballer/discipline + content/card_reactions,onder of gelijk: bit één vrij
+main,0245A0,fallthrough,0245A2,gekoppeld,actors/footballer/discipline + content/card_reactions,boven: zet bit één
+main,0245B6,jsr,001FBC,gekoppeld,actors/footballer/discipline + content/card_reactions,kies één van vier protesten met RNG-bits 1 en 2
+main,0245C6,jsr,00C890,gekoppeld,actors/footballer/discipline + content/card_reactions,speel vier poses van de gekozen reeks
+main,0245DA,bne,0245B2,gekoppeld,actors/footballer/discipline + content/card_reactions,groep actief: kies nieuw gebaar
+main,0245DA,fallthrough,0245DC,gekoppeld,actors/footballer/discipline + content/card_reactions,leave_group na volledig gebaar
+main,0245EE,jmp,009D9E,gekoppeld,actors/footballer/discipline + content/card_reactions,place 1 hervat via regroup
+main,024610,jsr,0241F0,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,eerste doel gespiegeld op −B00 en 1900
+main,024620,jsr,0241F0,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,tweede doel op dezelfde X bij 1A80
+main,024630,jsr,0241F0,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,bocht naar −A00 en 1B60 vóór spiegeling
+main,024644,beq,02464E,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,eerste zijde: loop naar D00
+main,024644,fallthrough,024646,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,tweede zijde: keer richting en snelheid om
+main,024664,jsr,0240BE,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,draai richting uitgang
+main,024668,jsr,02417E,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,toon loopcyclus met snelheid 28
+main,024676,jsr,0008D8,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,één beurt per loopstap
+main,024686,bpl,02465A,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,zelfde kant van middenlijn: loop door
+main,024686,fallthrough,024688,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,middenlijn gepasseerd
+main,024688,jsr,001FBC,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,één trekking na oversteken
+main,02468E,bmi,024694,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,hoog bit gezet: rechtstreeks naar tunnel
+main,02468E,fallthrough,024690,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,anders struikelen
+main,024690,jsr,024706,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,speel trip en verkort wachttijd naar 60
+main,02469E,jsr,0240BE,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,draai richting uitgang
+main,0246A2,jsr,02417E,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,toon loopcyclus met snelheid 28
+main,0246B0,jsr,0008D8,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,één beurt per loopstap
+main,0246C2,bpl,024694,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,uitgang nog niet gepasseerd
+main,0246C2,fallthrough,0246C4,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,markeer exited
+main,0246C8,task vector,009D9E,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,taakvector naar 9D9E voor terugkeer uit vertrek; disperse verwijdert speler
+main,0246CE,jsr,000AE8,bord,actors/footballer/card_exit + game/restart_sequence.departure,AE8 installeert taakvector
+main,0246DC,jsr,02417E,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,extra loopcel met air_x zonder verplaatsing cameradoel
+main,0246E8,jsr,0008D8,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,één beurt tussen extra cellen
+main,0246F0,bra,0246D6,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,blijf buiten beeld doorlopen tot sent_off
+main,024710,jsr,001884,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,body_hit 1E bij struikelen
+main,024734,jsr,00CDE6,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,knockdown met octant en luchtpose
+main,02473E,jsr,0008D8,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,toon luchtpose één beurt
+main,024750,bne,02472C,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,blijf in dezelfde luchtpose
+main,024750,fallthrough,024752,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,volgende pose
+main,024756,bpl,02472C,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,volgende luchtpose
+main,024756,fallthrough,024758,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,negatieve markering start grondfase
+main,024760,bls,024772,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,snelheid −1 tot 1: positie en snelheid onveranderd
+main,024760,fallthrough,024762,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,verplaats en verminder met een achtste
+main,024774,jsr,00CDE6,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,knockdown met grondpose
+main,02477E,jsr,0008D8,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,toon grondpose één beurt
+main,024790,bne,02475A,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,herhaal grondpose
+main,024790,fallthrough,024792,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,volgende pose
+main,024796,bpl,02475A,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,volgende grondpose
+main,024796,fallthrough,024798,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,eindmarkering
+main,02479E,rts,,gekoppeld,actors/footballer/card_exit + game/restart_sequence.departure,hervat normale loopsnelheid richting tunnel
+main,0247A6,jmp,009D9E,gekoppeld,actors/footballer/discipline + content/card_reactions,na geel naar normale beurt via formation.settle
 main,0247BE,jsr,024834,open,,
 main,0247C6,jsr,0008D8,open,,
 main,0247D2,bne,0247BC,open,,

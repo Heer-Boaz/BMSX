@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.914 | 5.487 | 6.965 | 57 | 326 | 174 | 57 | 1.848 | 36,79% |
+| main | 14.914 | 5.586 | 6.863 | 57 | 327 | 174 | 57 | 1.850 | 37,45% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.427 | 5.487 | 6.965 | 57 | 339 | 174 | 57 | 2.348 | 35,57% |
+| Samen | 15.427 | 5.586 | 6.863 | 57 | 340 | 174 | 57 | 2.350 | 36,21% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 380 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 378 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -24,7 +24,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 | Controle | Bereik | Uitkomst |
 |---|---|---|
 | CPU-index | 1.040/1.040 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.123 |
+| Indirect en decoderstops | 91/91 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.123 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -540,7 +540,6 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 23CA8,23CAE,23CCC,23D12,23D20,23D26,23D40,23DA6,23DAC,23DCC,23E12,23E20,23E26,23E42 | 23C48–23C7A kiezen 23B22/23AD2/23B00/23AB0 | 14 aanroepen bij bewegende meldingen. announcements.slide beschrijft één traject; vier tekenroutes zijn niet vier meldingen. |
 | 2401A | 23FB4 + taakoffset | Zie 22 veldtaken. |
 | 2422E,24344 | +78 van de speler: 2417E/24168/2512A | Drie bewegingsvarianten in celebration_motion.lua. Keeperloop 241D0 sluit Y −88..−81 uit, ending_film.draw niet. Zichtbaar effect niet gemeten. |
-| 24514 | Data: 245AC leest vier posebasissen vanaf 24512. De lineaire doorval na 244F8 negeert de laatste rode pose (7FFF op 24446) en taakvervanging op 1B124–1B134 | 04E7/04EB/04E3/04DF en de vier reeksen op 2451A staan in card_reactions.lua. Geen onbekende opcode nodig voor deze data. |
 | 257CA | 2560A + D7, start 25E → 25868 | Apart optioneel programma, zie taak 32. |
 | 267D8 | 267B2 zet A0 op 241FA | Ereronde, zie eindfilms.md. |
 | 2E28A | 2E292 | Twee groepen, 40 landenposities. |
@@ -567,7 +566,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 342 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 340 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 

@@ -109,6 +109,10 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
+        # Card pose durations and the protest offsets, facings, graphics
+        # and four timing strips indexed by 2454E through 245C6.
+        reserve(0x24438, 0x24448, 'poses')
+        reserve(0x244fe, 0x24542, 'protest')
         # 2422E and 24344 invoke the gait stored at +78(A2).
         for store in (0x241fa, 0x24296, 0x251bc, 0x251d8, 0x252d6, 0x25438):
             target, = struct.unpack_from('>I', data, store+2)
@@ -197,6 +201,10 @@ def analyze(data, base, mode, vectors, tables, out):
                         transfer(pc-10, entry, 'task 7')
                     # Task exit branches to 8f4 and switches stacks, never returns here.
                     if target == 0xa82:
+                        break
+                    # Red card: C890 holds the fourth pose for 0x8000 turns.
+                    # 1B124 replaces the task before it can return to 244FE.
+                    if pc == 0x244f8:
                         break
                     # Both printers consume a NUL-terminated string via the saved return PC.
                     if op == 'jsr' and target in (0x24b8, 0x29a24):

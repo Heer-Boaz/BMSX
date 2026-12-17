@@ -20,10 +20,10 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 33456 | 985 |
+| Instructies via statische paden | 33450 | 985 |
 | Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1040 | 83 |
-| Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 342 | 38 |
+| Indirecte of niet gedecodeerde locaties | 91 | 7 |
+| Niet ingedeelde intervallen | 340 | 38 |
 
 22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
 van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.
@@ -35,6 +35,10 @@ leveren de A4-doelen voor de veertien indirecte aanroepen van taak 31.
 
 De zes toewijzingen aan +78(A2) leveren de drie loopvarianten voor
 2422E en 24344: 2417E, 24168 en 2512A.
+
+24438–24447 en 244FE–24541 zijn kaart- en protesttabellen. C890 houdt
+de vierde rode pose met teller 7FFF vast. 1B124–1B134 vervangt de taak
+ruim vóór terugkeer; 24514 is daarom geen decoderstop.
 
 De 33 aanroepen van AE8 schrijven de taakvector op +6. De index volgt de 29
 PEA-adressen (ook de twee met een tussenliggende NOP). Vier PEA 0.w wissen
