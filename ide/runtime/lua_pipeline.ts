@@ -1,7 +1,9 @@
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
+import { collectProgramSources, collectInstalledProgramSources, programSourceTexts, type ProgramSourceModule, type ProgramSources } from './program_sources';
+import { compileCartBlua32Image, compileSystemBlua32Image, type ProgramCheck } from './program_check';
+import type { LuaSourceRecord } from './source_registry';
+import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -16,8 +18,6 @@ import {
 } from './sources';
 import {
 	applyBlua32LinkValues,
-	linkCartBlua32Image,
-	linkSystemBlua32Image,
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 	type LinkedSystemBlua32Image,
@@ -42,7 +42,7 @@ import {
 	SYSTEM_ASSET_SYMBOL_MODULE_PATH,
 	SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
@@ -187,6 +187,54 @@ function applyLinkedAssetModule(
 	});
 }
 
+const checkAssetModules = new WeakMap<RomToolingLayer, { readonly imageByteCount: number; readonly module: RomAssetSymbolModule }>();
+
+/** The asset symbol module a program of this ROM compiles against, its assets laid out after an image of this size. */
+function checkAssetModule(rom: RomToolingLayer, imageByteCount: number): RomAssetSymbolModule {
+	const cached = checkAssetModules.get(rom);
+	if (cached?.imageByteCount === imageByteCount) return cached.module;
+	const module = buildRelocatableRomAssetSymbolModule(layoutBlua32PublicAssets(rom, imageByteCount).entries, rom.id, rom.header.blua32ImageOffset);
+	checkAssetModules.set(rom, { imageByteCount, module });
+	return module;
+}
+
+/**
+ * The program a context's build compiles, with the given open documents, for the Studio's problems:
+ * the installed program's entry and options when the context has one installed, else its entry
+ * module. `text` gives a document's current text. Null when the context has no program to check.
+ */
+export function describeProgramCheck(sources: RuntimeSourceState, contextId: string, ramByteCount: number,
+	open: readonly LuaSourceRecord[], text: (record: LuaSourceRecord) => string): ProgramCheck | null {
+	const context = sources.catalog.getContext(contextId);
+	const registry = context.luaSources;
+	const system = contextId === sources.systemContextId;
+	const cartridge = !system && sources.cartridge?.contextId === contextId ? sources.cartridge : null;
+	if (!system && sources.currentBlua32Media.system === null) return null;
+	const installed = system ? sources.currentBlua32Media.system : cartridge === null ? null : sources.currentBlua32Media.cartridge;
+	const metadata = installed?.symbols?.metadata;
+	const rom: RomToolingLayer | null = system ? sources.systemRom : cartridge?.rom ?? context.previewRom;
+	const texts = programSourceTexts(registry, text);
+	if (rom !== null) {
+		const module = checkAssetModule(rom, installed?.layout.bytes.byteLength ?? 0);
+		const path = system ? SYSTEM_ASSET_SYMBOL_MODULE_PATH : ROM_ASSET_SYMBOL_MODULE_PATH;
+		texts.set(path, { path, sourcePath: system ? SYSTEM_ASSET_SYMBOL_SOURCE_PATH : ROM_ASSET_SYMBOL_SOURCE_PATH,
+			source: module.source, role: 'generated', linkValues: module.linkValues });
+	}
+	const preloadModules = metadata?.preloadModules ?? [];
+	return {
+		domain: system ? 'system' : 'cart',
+		entry: metadata?.compiledModulePaths[0] ?? registry.path2lua[registry.entrySourcePath]?.module_path,
+		roots: system ? [...preloadModules, ...BIOS_PUBLIC_MODULES] : preloadModules,
+		sources: [...texts.values()],
+		open: open.map(record => ({ path: record.module_path, source: text(record) })),
+		optLevel: metadata?.optLevel ?? 0,
+		traceStatements: metadata?.traceStatements ?? 'erase',
+		preloadModules,
+		ramByteCount,
+		loadAddress: CART_ROM_BASE + (rom === null ? 0 : rom.header.blua32ImageOffset),
+	};
+}
+
 /**
  * Compile and link the requested images. The BIOS links against nothing and
  * the cart against the BIOS: the rebuilt one, or else the installed one.
@@ -207,7 +255,7 @@ export function buildBlua32Media(
 		const imageOffset = sources.systemRom.header.blua32ImageOffset;
 		const metadata = installedSystem.symbols!.metadata;
 		const selected = request.system === 'workspace'
-			? collectProgramSources(systemRegistry, metadata.compiledModulePaths[0],
+			? collectProgramSources(programSourceTexts(systemRegistry), metadata.compiledModulePaths[0],
 				[...metadata.preloadModules, ...BIOS_PUBLIC_MODULES])
 			: collectInstalledProgramSources(installedSystem.sources, metadata.compiledModulePaths);
 		const assetChanges: Blua32PublicAssetChanges = request.system === 'workspace'
@@ -228,24 +276,9 @@ export function buildBlua32Media(
 				imageOffset,
 			),
 		);
-		const compiled = compileLuaChunkToProgram(
-			programSources.entry.chunk,
-			programSources.modules,
-			{
-				optLevel: metadata.optLevel,
-				entrySource: programSources.entry.source,
-				programDomain: 'system',
-				publicModules: BIOS_PUBLIC_MODULES,
-				stringIndexModule: BIOS_STRING_INDEX_MODULE,
-				traceStatements: metadata.traceStatements,
-				preloadModules: metadata.preloadModules,
-			},
-		);
-		const linked = linkSystemBlua32Image(
-			encodeCompiledProgramObject(compiled),
-			compiled.metadata,
-			ramByteCount,
-		);
+		const { linked } = compileSystemBlua32Image(programSources.entry, programSources.modules, {
+			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
+		});
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
 			programSources.modules,
@@ -284,7 +317,7 @@ export function buildBlua32Media(
 			const entryModule = entry !== undefined
 				? entry.sourcePath === undefined ? undefined : registry.path2lua[entry.sourcePath].module_path
 				: metadata.compiledModulePaths[0];
-			selected = collectProgramSources(registry, entryModule, metadata.preloadModules);
+			selected = collectProgramSources(programSourceTexts(registry), entryModule, metadata.preloadModules);
 		} else selected = collectInstalledProgramSources(installed.sources, metadata.compiledModulePaths);
 		const assetChanges: Blua32PublicAssetChanges = sourceSelection === 'workspace'
 			? buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed, assetEdits?.[1])
@@ -304,25 +337,9 @@ export function buildBlua32Media(
 				imageOffset,
 			),
 		);
-		const compiled = compileLuaChunkToProgram(
-			programSources.entry.chunk,
-			programSources.modules,
-			{
-				optLevel: metadata.optLevel,
-				entrySource: programSources.entry.source,
-				system: biosImports.system,
-				programDomain: 'cart',
-				traceStatements: metadata.traceStatements,
-				preloadModules: metadata.preloadModules,
-			},
-		);
-		const linked = linkCartBlua32Image(
-			biosImports,
-			encodeCompiledProgramObject(compiled),
-			compiled.metadata,
-			CART_ROM_BASE + imageOffset,
-			ramByteCount,
-		);
+		const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
+			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
+		}, biosImports, CART_ROM_BASE + imageOffset);
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,
 			linked.bytes.byteLength,

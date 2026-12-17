@@ -10,6 +10,8 @@ import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
 import { createTestRuntime, createTestRuntimeRomPayload } from '../../helpers/runtime_sources';
 import { createRuntimeInspectionFixture } from '../../helpers/runtime_inspection';
 import { TextFileSaveService } from '../../../ide/workbench/services/working_copy/text_file_save';
+import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { createTestProgramCheckEngine } from '../../helpers/program_check';
 
 // Explicit tool admission/preview size probe, not inference, frame time or a before/after claim.
 async function main(): Promise<void> {
@@ -21,7 +23,7 @@ async function main(): Promise<void> {
 		const guest = new SuspendedGuestSession(runtime);
 		const { presenter } = createRuntimeInspectionFixture(runtime, sources, guest);
 		const saves = new TextFileSaveService(models, new VirtualHeadlessClock(), sources.catalog);
-		const diagnostics = new ResourceDiagnosticsService(models, sources.catalog, new VirtualHeadlessClock());
+		const diagnostics = new ResourceDiagnosticsService(models, sources, new VirtualHeadlessClock(), PSX_MACHINE_SPEC.ramBytes, createTestProgramCheckEngine);
 		const model = models.retain(sources.catalog.luaResources[0], 'lua', source.src);
 		let reads = 0;
 		const getText = model.buffer.getText.bind(model.buffer);

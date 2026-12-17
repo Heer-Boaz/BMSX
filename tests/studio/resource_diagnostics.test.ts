@@ -1,265 +1,204 @@
-import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
-import { CodeEditorInput } from '../../ide/workbench/contrib/code_editor/editor_input';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test, type TestContext } from 'node:test';
+import { CodeEditorInput } from '../../ide/workbench/contrib/code_editor/editor_input';
 import { EditorTextModelService, editorTextModelService as models } from '../../ide/editor/model/model_service';
-import { getOrCreateSemanticProject, resetSemanticProjects } from '../../ide/editor/contrib/intellisense/semantic/workspace/state';
 import { ResourceDiagnosticsService } from '../../ide/workbench/services/diagnostics/resource_diagnostics';
-import { createProblemsPanelFixture } from '../helpers/problems_panel';
+import type { ProgramCheckEngineFactory } from '../../ide/workbench/services/diagnostics/program_check_engine';
 import { registerLuaSourceRecord, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { setWorkspaceLuaSourceOverride, deleteWorkspaceLuaSourceOverride } from '../../ide/workspace/cache';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
-import { clearBackgroundTasks, runBackgroundTasks } from '../../ide/common/background_tasks';
-import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { createTestRuntimeSourceState } from '../helpers/runtime_sources';
-import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from '../helpers/runtime_sources';
+import { createTestProgramCheckEngine } from '../helpers/program_check';
+import { createProblemsPanelFixture } from '../helpers/problems_panel';
 import { afterTest } from '../helpers/test_cleanup';
 
-function fixture(t: TestContext) {
-	models.clear(); resetSemanticProjects(models); clearBackgroundTasks();
-	const registries: LuaSourceRegistry[] = [-1, 0, 1].map(() => ({ records: [], path2lua: {}, module2lua: {},
-		entrySourcePath: 'entry.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 }));
-	const sources = createTestRuntimeSourceState(registries[0], registries[1], 0, undefined, registries[2]);
+// Contract 9, language help: the Problems of open documents. A document's problems are what the
+// compiler refuses in its context's program (tests/studio/problems.test.ts checks them against the
+// corpus); this file checks when they are computed, published and withdrawn.
 
+const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.debug.rom');
+
+function fixture(t: TestContext, createEngine: ProgramCheckEngineFactory = createTestProgramCheckEngine, owner: EditorTextModelService = models) {
+	const sources = createTestBiosRuntimeSourceState(SYSTEM_ROM);
 	const clock = new VirtualHeadlessClock();
-	const service = new ResourceDiagnosticsService(models, sources.catalog, clock);
-	afterTest(t, () => { service.dispose(); resetSemanticProjects(models); models.clear(); clearBackgroundTasks(); });
-	const retain = (contextId: string, path: string, source: string) => models.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId, path,
-		source: { type: 'lua', resid: path } }, 'lua', source);
-	return { service, clock, retain, registries };
+	let checks = 0;
+	const service = new ResourceDiagnosticsService(owner, sources, clock, PSX_MACHINE_SPEC.ramBytes, () => {
+		const engine = createEngine();
+		return { check: (check, rom) => { checks++; return engine.check(check, rom); }, dispose: () => engine.dispose() };
+	});
+	afterTest(t, () => { service.dispose(); owner.clear(); });
+	/** A cart project whose entry is program.lua, with these saved files. */
+	const project = (contextId: string, files: Readonly<Record<string, string>>): LuaSourceRegistry => {
+		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
+		for (const [path, text] of Object.entries(files)) add(registry, path, text);
+		admitTestCartridgeContext(sources.catalog, contextId, registry);
+		return registry;
+	};
+	const open = (contextId: string, path: string, text: string) => owner.retain(sources.catalog.resolveResource({ contextId, path })!, 'lua', text);
+	return { service, clock, sources, project, open, checks: () => checks };
 }
 
-test('boot primitive globals are known only in BIOS diagnostics, not either cartridge domain', t => {
-	const { service, retain } = fixture(t);
-	const source = LUA_BOOT_PRIMITIVES.map(primitive => `local capture_${primitive.id} = ${primitive.name}`).join('\n');
-	const bios = retain(TEST_SYSTEM_CONTEXT_ID, 'capture.lua', source);
-	const carts = [retain(TEST_CARTRIDGE_CONTEXT_ID, 'capture.lua', source), retain(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'capture.lua', source)];
-	service.computePending();
-	assert.equal(service.get(bios)!.status, 'ready');
-	assert.deepEqual(service.diagnostics.filter(diagnostic => diagnostic.model === bios), []);
-	for (const cart of carts) {
-		const diagnostics = service.diagnostics.filter(diagnostic => diagnostic.model === cart);
-		assert.equal(diagnostics.length, LUA_BOOT_PRIMITIVES.length);
-		assert.deepEqual(diagnostics.map(diagnostic => diagnostic.row), LUA_BOOT_PRIMITIVES.map((_, row) => row));
-	}
+function add(registry: LuaSourceRegistry, path: string, text: string): void {
+	registerLuaSourceRecord(registry, { resid: path, type: 'lua', src: text, base_src: text, base_update_timestamp: 0, source_path: path,
+		normalized_source_path: path, module_path: path.slice(0, -4), update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
+}
 
-	// An ordinary authored declaration remains legal; only ambient boot names
-	// are domain-specific. It must not change the other cartridge's diagnostics.
-	carts[0].pushEditOperations([{ offset: 0, deleteLength: 0, text: '__bmsx_next = 42\n' }]);
-	service.computePending();
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[0]).length, LUA_BOOT_PRIMITIVES.length - 1);
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[1]).length, LUA_BOOT_PRIMITIVES.length);
-	carts[0].undo();
-	service.computePending();
-	assert.equal(service.diagnostics.filter(diagnostic => diagnostic.model === carts[0]).length, LUA_BOOT_PRIMITIVES.length);
-});
+const messages = (service: ResourceDiagnosticsService) => service.diagnostics.map(({ model, row, message }) => `${model.identity.path}:${row} ${message}`);
 
-test('diagnostics cover retained resources without code inputs; unknown and unsupported coverage is not a clean result', t => {
-	const { service, retain } = fixture(t);
-	const model = retain(TEST_CARTRIDGE_CONTEXT_ID, 'visual.lua', 'return missing_from_visual_source');
-	const yaml = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'level.yaml', location: { kind: 'workspace' as const, path: 'level.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'level.yaml', source: { type: 'data', resid: 'level' } }, 'yaml', 'level: one');
-	assert.equal(service.get(model)!.status, 'pending');
+test('open documents get the refusals of their program; other modes are unsupported coverage, not a clean result', async t => {
+	const { service, project, open } = fixture(t);
+	project('cart', { 'program.lua': 'require("helper")\nreturn missing_entry', 'helper.lua': 'return missing_helper' });
+	const program = open('cart', 'program.lua', 'require("helper")\nreturn missing_entry');
+	const helper = open('cart', 'helper.lua', 'return missing_helper');
+	const yaml = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'level.yaml', location: { kind: 'workspace' as const, path: 'level.yaml' },
+		contextId: 'cart', path: 'level.yaml', source: { type: 'data', resid: 'level' } }, 'yaml', 'level: one');
+	assert.equal(service.get(program)!.status, 'pending');
 	assert.equal(service.get(yaml)!.status, 'unsupported');
-	assert.equal('byRow' in service.get(yaml)!, false);
-	assert.equal(models.get({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'unopened.lua' }), undefined);
-	service.computePending();
-	assert.deepEqual(service.coverage, { ready: 1, pending: 0, unsupported: 1, failed: 0 });
-	const diagnostic = service.diagnostics.find(item => item.message.includes('missing_from_visual_source'))!;
-	assert.equal(diagnostic.model, model);
-	assert.equal(diagnostic.version, model.version);
+	await service.computePending();
+	assert.deepEqual(service.coverage, { ready: 2, pending: 0, unsupported: 1, failed: 0 });
+	assert.deepEqual(messages(service), ["program.lua:1 'missing_entry' is not defined.", "helper.lua:0 'missing_helper' is not defined."]);
+	for (const diagnostic of service.diagnostics) assert.equal(diagnostic.version, diagnostic.model.version);
+	assert.equal(service.get(helper)!.status, 'ready');
 });
 
-test('resource diagnostics never import matching working copies from another model owner', t => {
-	const f = fixture(t);
-	f.retain(TEST_CARTRIDGE_CONTEXT_ID, 'provider.lua', 'foreign_workspace_global = 1');
-	const ownedModels = new EditorTextModelService();
-	const sources = createScenarioTestSourceState([createScenarioTestSourceRecord('provider.lua', 1, 'owned_global = 1'),
-		createScenarioTestSourceRecord('reader.lua', 1, 'return owned_global')]);
-
-	const service = new ResourceDiagnosticsService(ownedModels, sources.catalog, new VirtualHeadlessClock());
-	afterTest(t, () => { service.dispose(); ownedModels.clear(); });
-	const reader = ownedModels.retain(sources.catalog.luaResources.find(resource => resource.path === 'reader.lua')!, 'lua', 'return owned_global');
-	service.computePending();
-	assert.equal(service.get(reader)!.status, 'ready');
-	assert.deepEqual(service.diagnostics, [], 'unopened dependencies belong to this workspace, not the global editor model service');
+test('a document outside the program has its syntax checked, and nothing else', async t => {
+	const { service, project, open } = fixture(t);
+	project('cart', { 'program.lua': 'return 1', 'notes.lua': 'return missing', 'broken.lua': 'local x =' });
+	open('cart', 'notes.lua', 'return missing');
+	open('cart', 'broken.lua', 'local x =');
+	await service.computePending();
+	assert.equal(service.diagnostics.length, 1);
+	assert.equal(service.diagnostics[0].model.identity.path, 'broken.lua');
 });
 
-test('dependency edits invalidate same-project diagnostics even when the consumer version did not change', t => {
-	const { service, retain } = fixture(t);
-	const reader = retain(TEST_CARTRIDGE_CONTEXT_ID, 'reader.lua', 'return shared.value');
-	const provider = retain(TEST_CARTRIDGE_CONTEXT_ID, 'provider.lua', 'shared = { value = 1 }');
-	service.computePending();
-	assert.equal(service.diagnostics.some(item => item.message.includes("'shared' is not defined")), false);
-	const first = service.get(reader);
-	provider.pushEditOperations([{ offset: 0, deleteLength: 6, text: 'other' }]);
-	assert.equal(reader.version, 1);
-	assert.notEqual(service.get(reader), first);
-	assert.equal(service.get(reader)!.status, 'pending');
-	assert.deepEqual(service.diagnostics, [], 'old markers disappear at invalidation, not after the next query');
-	service.computePending();
-	assert.ok(service.diagnostics.some(item => item.model === reader && item.message.includes("'shared' is not defined")));
-	provider.undo(); service.computePending();
-	assert.equal(service.diagnostics.some(item => item.message.includes("'shared' is not defined")), false);
-});
-
-test('unopened source discovery and registry overrides retire dependent results without a code-tab or model event', t => {
-	const { service, retain, registries } = fixture(t);
-	const reader = retain(TEST_CARTRIDGE_CONTEXT_ID, 'reader.lua', 'return discovered');
-	const registry = registries[1];
-	service.computePending();
-	assert.ok(service.diagnostics.some(item => item.message.includes("'discovered' is not defined")));
-	registerLuaSourceRecord(registry, { resid: 'provider', type: 'lua', source_path: 'provider.lua',
-		normalized_source_path: 'provider.lua', module_path: 'provider', src: 'discovered = 1', base_src: 'discovered = 1',
-		base_update_timestamp: 0, update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
-	assert.equal(service.get(reader)!.status, 'pending');
-	service.computePending();
-	assert.deepEqual(service.diagnostics, []);
+test('the working copy is checked, unopened modules come from the project, and a source change retires the results', async t => {
+	const { service, project, open } = fixture(t);
+	const registry = project('cart', { 'program.lua': 'require("provider")\nreturn shared', 'provider.lua': 'shared = 1' });
+	const program = open('cart', 'program.lua', 'require("provider")\nreturn shared');
+	await service.computePending();
+	assert.deepEqual(messages(service), []);
 	setWorkspaceLuaSourceOverride(registry, 'provider.lua', 'renamed = 1');
-	assert.equal(service.get(reader)!.status, 'pending');
-	service.computePending();
-	assert.ok(service.diagnostics.some(item => item.message.includes("'discovered' is not defined")));
+	assert.equal(service.get(program)!.status, 'pending', 'a saved source change retires the context\'s results');
+	await service.computePending();
+	assert.deepEqual(messages(service), ["program.lua:1 'shared' is not defined."]);
+	const provider = open('cart', 'provider.lua', 'shared = 2');
+	await service.computePending();
+	assert.deepEqual(messages(service), [], 'the working copy shadows the saved source');
+	provider.pushEditOperations([{ offset: 0, deleteLength: 6, text: 'other' }]);
+	assert.equal(service.get(program)!.status, 'pending', 'an edit of a module retires its dependants\' results at once');
+	assert.deepEqual(messages(service), []);
+	await service.computePending();
+	assert.deepEqual(messages(service), ["program.lua:1 'shared' is not defined."]);
 	deleteWorkspaceLuaSourceOverride(registry, 'provider.lua');
-	service.computePending();
-	assert.deepEqual(service.diagnostics, []);
-	const provider = retain(TEST_CARTRIDGE_CONTEXT_ID, 'provider.lua', 'discovered = 2');
-	service.computePending();
-	const result = service.get(reader);
-	setWorkspaceLuaSourceOverride(registry, 'provider.lua', 'older_saved_source = 1');
-	assert.equal(service.get(reader), result, 'working copies shadow saved or installed source');
-	assert.equal(service.get(provider)!.status, 'ready');
-	deleteWorkspaceLuaSourceOverride(registry, 'provider.lua');
 });
 
-test('socket identity is retained and system source edits invalidate both dependent domains', t => {
-	const { service, retain } = fixture(t);
-	const system = retain(TEST_SYSTEM_CONTEXT_ID, 'globals.lua', 'shared = 1');
-	const first = retain(TEST_CARTRIDGE_CONTEXT_ID, 'same.lua', 'return shared');
-	const second = retain(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'same.lua', 'return shared');
-	service.computePending();
-	const oldSecond = service.get(second);
-	first.pushEditOperations([{ offset: first.buffer.length, deleteLength: 0, text: '\nend end' }]);
-	assert.equal(service.get(second), oldSecond, 'unrelated socket results retain identity');
-	service.computePending();
-	assert.equal(service.diagnostics[0].model, first);
-	first.undo();
-	system.pushEditOperations([{ offset: 0, deleteLength: 6, text: 'other' }]);
-	assert.equal(service.get(first)!.status, 'pending');
-	assert.equal(service.get(second)!.status, 'pending');
-	service.computePending();
-	assert.deepEqual(service.diagnostics.filter(item => item.message.includes("'shared' is not defined")).map(item => item.model), [first, second]);
+test('an edit made during a check is not overwritten by that check\'s result', async t => {
+	const { service, project, open } = fixture(t);
+	project('cart', { 'program.lua': 'return missing' });
+	const program = open('cart', 'program.lua', 'return missing');
+	const pending = service.computePending();
+	program.pushEditOperations([{ offset: 0, deleteLength: program.buffer.length, text: 'return 1' }]);
+	await pending;
+	const result = service.get(program)!;
+	assert.ok(result.status === 'ready' && result.version === program.version);
+	assert.deepEqual(result.diagnostics, []);
 });
 
-test('unchanged reads and visibility transitions retain results without parsing or recomputing', t => {
-	const { service, clock, retain } = fixture(t);
-	const model = retain(TEST_CARTRIDGE_CONTEXT_ID, 'stable.lua', 'return 1');
-	const parse = t.mock.method(LuaParser.prototype, 'parseChunkWithRecovery');
-	service.computePending();
-	const result = service.get(model), diagnostics = service.diagnostics, calls = parse.mock.callCount();
-	let changes = 0; service.onDidChange(() => changes++);
-	for (let index = 0; index < 100; index++) {
-		service.setEnabled(true); clock.advance(1000); runBackgroundTasks(clock); service.setEnabled(false);
-		service.computePending();
-		assert.equal(service.get(model), result);
-		assert.equal(service.diagnostics, diagnostics);
-	}
-	assert.equal(changes, 0);
-	assert.equal(parse.mock.callCount(), calls);
-});
-
-test('hiding cancels queued work but keeps pending source; workspace disposal prevents late results or revived coverage', t => {
-	const { service, clock, retain } = fixture(t);
-	const model = retain(TEST_CARTRIDGE_CONTEXT_ID, 'retired.lua', 'return 1');
-	service.setEnabled(true); clock.advance(200); service.setEnabled(false);
-	runBackgroundTasks(clock);
-	assert.equal(service.get(model)!.status, 'pending');
-	service.setEnabled(true); clock.advance(200); runBackgroundTasks(clock);
-	assert.equal(service.get(model)!.status, 'ready');
-	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: 'end end\n' }]);
-	clock.advance(1000);
-	service.dispose(); models.clear();
-	const reopened = retain(TEST_CARTRIDGE_CONTEXT_ID, 'retired.lua', 'return 1');
-	runBackgroundTasks(clock); clock.advance(1000);
-	assert.equal(service.get(reopened), undefined);
-	assert.deepEqual(service.diagnostics, []);
-	assert.throws(() => service.computePending(), /disposal/);
-});
-
-test('provider failure is explicit coverage and a later source change can be analyzed normally', t => {
-	const { service, retain } = fixture(t);
-	const model = retain(TEST_CARTRIDGE_CONTEXT_ID, 'failed.lua', 'return missing_before_failure');
-	service.computePending();
-	const ready = service.get(model)!;
-	assert.ok(ready.status === 'ready' && ready.byRow.size > 0);
-	const error = new Error('semantic query failed');
-	const method = t.mock.method(getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_ID), 'getSnapshot', () => { throw error; });
-	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: '\n-- changed' }]);
-	service.computePending();
-	assert.deepEqual(service.get(model), { status: 'failed', model, version: model.version, error });
-	assert.equal(service.coverage.failed, 1);
-	assert.equal('byRow' in service.get(model)!, false);
-	method.mock.restore();
-	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: '\n-- retry' }]);
-	service.computePending();
-	assert.equal(service.get(model)!.status, 'ready');
-});
-
-
-test('new retained source pending publication cannot replace the Problems semantic selection with the first resource', t => {
-	const { service, retain } = fixture(t), panel = createProblemsPanelFixture(t).controller;
-	const unsubscribe = service.onDidChange(() => panel.setDiagnostics(service.diagnostics, service.coverage));
-	afterTest(t, unsubscribe);
-	retain(TEST_CARTRIDGE_CONTEXT_ID, 'cart.lua', '9return 1'); const intro = retain(TEST_CARTRIDGE_CONTEXT_ID, 'intro.lua', '9return 1');
-	service.computePending(); panel.setSelectionIndex(1);
-	assert.ok(panel.selectedDiagnostic!.model === intro);
-	const previous = panel.selectedDiagnostic;
-	retain(TEST_CARTRIDGE_CONTEXT_ID, 'new.lua', 'return 1');
-	assert.ok(service.coverage.pending > 0); assert.equal(service.diagnostics.length, 0);
-	assert.equal(panel.selectedDiagnostic, undefined); assert.equal(panel.focusTarget.clipboard!.copy(), null);
-	service.computePending(); const result = service.get(intro)!;
-	assert.ok(result.status === 'ready' && panel.selectedDiagnostic === result.diagnostics[0],
-		'actual pending-to-ready source publication reconnects the selected marker to its fresh producer row');
-	assert.ok(panel.selectedDiagnostic !== previous); assert.equal(panel.selectedDiagnostic!.version, intro.version);
-});
-
-
-test('canonical row indexes isolate models and are shared by independent views until source invalidation', t => {
-	const { service, retain } = fixture(t);
-	const first = retain(TEST_CARTRIDGE_CONTEXT_ID, 'same.lua', 'return missing_first');
-	const second = retain(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'same.lua', 'return missing_second');
-	service.computePending();
-	const firstResult = service.get(first)!, secondResult = service.get(second)!;
+test('contexts are checked apart; repeated reads and visibility changes do not check again', async t => {
+	const { service, clock, project, open, checks } = fixture(t);
+	project('first', { 'same.lua': 'return missing_first', 'program.lua': 'require("same")' });
+	project('second', { 'same.lua': 'return missing_second', 'program.lua': 'require("same")' });
+	const first = open('first', 'same.lua', 'return missing_first'), second = open('second', 'same.lua', 'return missing_second');
+	await service.computePending();
+	const firstResult = service.get(first)!, secondResult = service.get(second)!, count = checks();
 	assert.ok(firstResult.status === 'ready' && secondResult.status === 'ready');
-	assert.notEqual(firstResult.byRow, secondResult.byRow);
 	assert.deepEqual(firstResult.byRow.get(0), firstResult.diagnostics);
-	assert.deepEqual(secondResult.byRow.get(0), secondResult.diagnostics);
-	for (const diagnostic of firstResult.byRow.get(0)!) assert.equal(diagnostic.model, first);
-	for (const diagnostic of secondResult.byRow.get(0)!) assert.equal(diagnostic.model, second);
-
-	const firstView = new CodeEditorInput(first), siblingView = new CodeEditorInput(first);
-	afterTest(t, () => siblingView.dispose());
-	assert.notEqual(firstView.context.view, siblingView.context.view);
-	assert.equal(service.get(firstView.workingCopy), service.get(siblingView.workingCopy));
-	firstView.dispose();
-	assert.equal(service.get(siblingView.workingCopy), firstResult, 'closing a view does not retire canonical markers');
-	for (let read = 0; read < 100; read++) assert.equal(service.get(first), firstResult);
-
+	assert.notEqual(firstResult.byRow, secondResult.byRow);
+	const view = new CodeEditorInput(first), sibling = new CodeEditorInput(first);
+	afterTest(t, () => sibling.dispose());
+	view.dispose();
+	assert.equal(service.get(sibling.workingCopy), firstResult, 'closing a view does not retire the document\'s problems');
+	let changes = 0; service.onDidChange(() => changes++);
+	for (let index = 0; index < 10; index++) {
+		service.setEnabled(true); clock.advance(1000); service.setEnabled(false);
+		await service.computePending();
+	}
+	assert.equal(checks(), count);
+	assert.equal(changes, 0);
 	first.pushEditOperations([{ offset: 0, deleteLength: first.buffer.length, text: 'return 1' }]);
-	const pending = service.get(first)!;
-	assert.equal(pending.status, 'pending');
-	assert.equal('byRow' in pending, false, 'invalidation withdraws the previous row index immediately');
-	assert.equal(service.get(second), secondResult);
-	service.computePending();
+	assert.equal(service.get(second), secondResult, 'another context keeps its results');
+	await service.computePending();
 	const fresh = service.get(first)!;
 	assert.ok(fresh.status === 'ready');
-	assert.notEqual(fresh, firstResult);
-	assert.equal(fresh.byRow.size, 0);
 	assert.deepEqual(fresh.diagnostics, []);
 	assert.equal(service.get(second), secondResult);
-
 	models.clear();
-	assert.equal(service.get(first), undefined);
-	assert.equal(service.get(second), undefined);
 	assert.deepEqual(service.coverage, { ready: 0, pending: 0, unsupported: 0, failed: 0 });
+});
+
+test('a scheduled check runs while the workbench shows it; after disposal nothing is checked or published', async t => {
+	const { service, clock, project, open, checks } = fixture(t);
+	project('cart', { 'program.lua': 'return 1' });
+	const program = open('cart', 'program.lua', 'return 1');
+	service.setEnabled(true); clock.advance(100); service.setEnabled(false); clock.advance(1000);
+	assert.equal(checks(), 0, 'hiding cancels the scheduled check');
+	assert.equal(service.get(program)!.status, 'pending');
+	service.setEnabled(true); clock.advance(1000);
+	await service.computePending();
+	assert.equal(checks(), 1);
+	assert.equal(service.get(program)!.status, 'ready');
+	service.dispose(); models.clear();
+	const reopened = open('cart', 'program.lua', 'return 1');
+	clock.advance(1000);
+	assert.equal(service.get(reopened), undefined);
+	await assert.rejects(service.computePending(), /disposal/);
+});
+
+test('an internal compiler fault is the documents\' failed status, and the next check reports again', async t => {
+	const fault = new Error('Internal compiler error: test');
+	let failing = true;
+	const { service, project, open } = fixture(t, () => {
+		const engine = createTestProgramCheckEngine();
+		return { check: (check, rom) => failing ? Promise.reject(fault) : engine.check(check, rom), dispose: () => engine.dispose() };
+	});
+	project('cart', { 'program.lua': 'return missing' });
+	const program = open('cart', 'program.lua', 'return missing');
+	await service.computePending();
+	assert.deepEqual(service.get(program), { status: 'failed', model: program, version: program.version, error: fault });
+	assert.equal(service.coverage.failed, 1);
+	failing = false;
+	program.pushEditOperations([{ offset: program.buffer.length, deleteLength: 0, text: '\n-- retry' }]);
+	await service.computePending();
+	assert.deepEqual(messages(service), ["program.lua:0 'missing' is not defined."]);
+});
+
+test('working copies of another model service are not this workspace\'s sources', async t => {
+	const owned = new EditorTextModelService();
+	const { service, sources, project, open } = fixture(t, createTestProgramCheckEngine, owned);
+	project('cart', { 'program.lua': 'require("provider")\nreturn owned_global', 'provider.lua': 'owned_global = 1' });
+	models.retain(sources.catalog.resolveResource({ contextId: 'cart', path: 'provider.lua' })!, 'lua', 'foreign = 1');
+	afterTest(t, () => models.clear());
+	open('cart', 'program.lua', 'require("provider")\nreturn owned_global');
+	await service.computePending();
+	assert.deepEqual(messages(service), []);
+});
+
+test('a newly opened document cannot move the Problems selection to the first resource', async t => {
+	const { service, project, open } = fixture(t), panel = createProblemsPanelFixture(t).controller;
+	const unsubscribe = service.onDidChange(() => panel.setDiagnostics(service.diagnostics, service.coverage));
+	afterTest(t, unsubscribe);
+	project('cart', { 'program.lua': 'require("intro")\nreturn missing_cart', 'intro.lua': 'return missing_intro', 'new.lua': 'return 1' });
+	open('cart', 'program.lua', 'require("intro")\nreturn missing_cart'); const intro = open('cart', 'intro.lua', 'return missing_intro');
+	await service.computePending(); panel.setSelectionIndex(1);
+	assert.ok(panel.selectedDiagnostic!.model === intro);
+	const previous = panel.selectedDiagnostic;
+	open('cart', 'new.lua', 'return 1');
+	assert.ok(service.coverage.pending > 0); assert.equal(service.diagnostics.length, 0);
+	assert.equal(panel.selectedDiagnostic, undefined); assert.equal(panel.focusTarget.clipboard!.copy(), null);
+	await service.computePending(); const result = service.get(intro)!;
+	assert.ok(result.status === 'ready' && panel.selectedDiagnostic === result.diagnostics[0],
+		'the fresh result reconnects the selected marker to its new row');
+	assert.ok(panel.selectedDiagnostic !== previous); assert.equal(panel.selectedDiagnostic!.version, intro.version);
 });

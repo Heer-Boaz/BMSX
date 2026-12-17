@@ -1,4 +1,5 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { createTestProgramCheckEngine } from './program_check';
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import assert from 'node:assert/strict';
@@ -81,7 +82,7 @@ export async function createLiveStudioFixture(t: TestContext, { presentation = '
 	const ide = new RuntimeIdeState(runtime, presenter, { capture: externalWork }, externalWork,
 		display,
 		new WorkbenchPreferences(new MemoryStorage()), input, audio, tasks, execution, rewind, clock, new HeadlessClipboard(), new IdeMicrotaskQueue(), log,
-		{ width: 800, height: 360 }, sources, new Map(), externalWork, externalWork, externalWork);
+		{ width: 800, height: 360 }, sources, new Map(), externalWork, createTestProgramCheckEngine, externalWork, externalWork);
 	const editor = ide.editor;
 	let hostMenu: HostOverlayMenu | undefined;
 	if (presentation === 'workbench') {

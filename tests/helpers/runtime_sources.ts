@@ -9,7 +9,7 @@ import {
 	enterSystemSources,
 	type RuntimeSourceState,
 } from '../../ide/runtime/sources';
-import type { LuaSourceRecord, LuaSourceRegistry, LuaSourceRoot } from '../../ide/runtime/source_registry';
+import { createLuaSourceRegistry, type LuaSourceRecord, type LuaSourceRegistry, type LuaSourceRoot } from '../../ide/runtime/source_registry';
 import { WorkspaceSourceCatalog } from '../../ide/workspace/source_catalog';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
@@ -206,6 +206,13 @@ export function createTestSystemImageRuntimeSourceState(systemRom: Uint8Array, s
 	sources.systemInstalledBlua32Sources = installedSources(systemLuaSources);
 	sources.systemSourceRevision = 0;
 	return sources;
+}
+
+/** A Studio on a BIOS image: the system context holds no sources; carts are admitted with admitTestCartridgeContext. */
+export function createTestBiosRuntimeSourceState(systemRom: Uint8Array): RuntimeSourceState {
+	const layer = createTestRomToolingLayer('system', '', systemRom);
+	const catalog = admitFixtureContexts(layer, null, createLuaSourceRegistry('', ''), null, { system: [], cartridge: [] });
+	return createRuntimeSourceState(layer, null, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextId: null });
 }
 
 /** Real ROM fixture admission: seed authored contexts once, then attach their exact images. */

@@ -1,4 +1,5 @@
 import { studioTestMedia } from './rom_artifact';
+import { createTestProgramCheckEngine } from './program_check';
 import type { TestContext } from 'node:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -92,6 +93,7 @@ export async function startStudio(t: TestContext, {
 			engines.push(engine);
 			return engine;
 		},
+		createProgramCheckEngine: createTestProgramCheckEngine,
 		layoutDisplay() { display.workspace.layout(WINDOW_WIDTH, WINDOW_HEIGHT, 1); },
 		beforeFrame() {},
 		afterFrame() {},

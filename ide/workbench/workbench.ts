@@ -1,4 +1,5 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import type { HostAudioOutput } from '../../hosts/common/audio_output';
@@ -63,6 +64,7 @@ export type StudioWorkbenchOptions = {
 	readonly gameCapture: GameImageCapture;
 	readonly createTestTarget: TestTargetFactory;
 	readonly createPlaySession: PlaySessionFactory;
+	readonly createProgramCheckEngine: ProgramCheckEngineFactory;
 };
 
 /** One workspace and physical target. Frontends observe it; they do not own its services. */
@@ -138,7 +140,7 @@ export class StudioWorkbench {
 		this.textFileSaves = new TextFileSaveService(models, clock, sources.catalog);
 		this.directories = options.workspaceFiles === undefined ? undefined : new WorkspaceDirectoryModel(options.workspaceFiles, sources.catalog);
 		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput, workspaceDirtyRecords);
-		this.diagnostics = new ResourceDiagnosticsService(models, sources.catalog, clock);
+		this.diagnostics = new ResourceDiagnosticsService(models, sources, clock, runtime.model.ramBytes, options.createProgramCheckEngine);
 		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.frameNavigation = new RuntimeFrameNavigation(runtime, execution, rewind, runtimeTasks, this.debugger, this.fault, this.guest);

@@ -496,32 +496,6 @@ test('queued edits for multiple models publish one workspace batch and full-sour
 	assert.equal(project.getFileData({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'left.lua' })!.source, 'return 4', 'model deltas are not applied to an explicit replacement baseline');
 });
 
-test('diagnostics consume model deltas without replacing incremental baselines with explicit strings', async t => {
-	const { editorTextModelService } = await import('../../ide/editor/model/model_service');
-	const { resetSemanticProject, resetSemanticProjects } = await import('../../ide/editor/contrib/intellisense/semantic/workspace/state');
-	const { computeResourceDiagnostics } = await import('../../ide/workbench/services/diagnostics/lua');
-
-
-
-	const path = 'diagnostics_incremental.lua';
-	const source = Array.from({ length: 90 }, (_, index) => `local value_${index} = ${index}\n`).join('') + 'return value_89';
-	const model = editorTextModelService.retain(resource(TEST_CARTRIDGE_CONTEXT_ID, path), 'lua', source);
-	const project = resetSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID);
-	const sources = sourceCatalog(sourceRegistry([['system.lua', 'return 0']]), sourceRegistry([[path, source]]));
-
-	afterTest(t, () => { resetSemanticProjects(editorTextModelService); editorTextModelService.clear(); });
-	project.synchronizeSources(sources);
-	const before = project.getFileData({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path })!;
-	const retained = before.chunk.tokens.get(before.chunk.tokens.length - 2);
-	const explicit = t.mock.method(project, 'updateDocuments');
-	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- diagnostics\n' }]);
-	computeResourceDiagnostics(editorTextModelService, sources, [model]);
-	assert.equal(explicit.mock.callCount(), 0);
-	assert.ok(Array.from(project.getFileData({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path })!.chunk.tokens).includes(retained));
-	computeResourceDiagnostics(editorTextModelService, sources, [model]);
-	assert.equal(explicit.mock.callCount(), 0, 'repeated diagnostics preserve the model-owned baseline');
-});
-
 test('scheduled syntax highlighting consumes current model deltas and invalidates a superseded request', async t => {
 	const { editorTextModelService } = await import('../../ide/editor/model/model_service');
 	const { resetSemanticProject, resetSemanticProjects } = await import('../../ide/editor/contrib/intellisense/semantic/workspace/state');

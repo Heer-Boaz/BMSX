@@ -4,7 +4,7 @@ import { resolveLuaEntryModuleIndex } from '../../toolchain/ts/lua/entry_module'
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import type { LuaSourceRegistry } from './source_registry';
+import type { LuaSourceRecord, LuaSourceRegistry } from './source_registry';
 
 export type ProgramSourceModule = {
 	path: string;
@@ -14,6 +14,15 @@ export type ProgramSourceModule = {
 	linkValues?: ReadonlyMap<string, number>;
 };
 
+/** A module a program may include, by its text: project modules always count, library modules once required. */
+export type ProgramSourceText = {
+	readonly path: string;
+	readonly sourcePath: string;
+	readonly source: string;
+	readonly role: 'project' | 'library' | 'generated';
+	readonly linkValues?: ReadonlyMap<string, number>;
+};
+
 export type ProgramSources = {
 	entry: ProgramSourceModule;
 	modules: ProgramSourceModule[];
@@ -21,31 +30,40 @@ export type ProgramSources = {
 	parsed: ReadonlyMap<string, ProgramSourceModule>;
 };
 
+/** The modules of a context a program may include, by module path; `text` gives an open document's text. */
+export function programSourceTexts(registry: LuaSourceRegistry, text: (record: LuaSourceRecord) => string = record => readWorkspaceLuaSourceText(registry, record)): Map<string, ProgramSourceText> {
+	const available = new Map<string, ProgramSourceText>();
+	for (const record of registry.records) {
+		if (record.sourceKind === 'source-only') continue;
+		available.set(record.module_path, { path: record.module_path, sourcePath: record.source_path, source: text(record),
+			role: record.generated ? 'generated' : record.sourceKind === 'project' ? 'project' : 'library' });
+	}
+	return available;
+}
+
 /** Workspace membership is not executable membership. Libraries are parsed only on demand. */
 export function collectProgramSources(
-	registry: LuaSourceRegistry,
+	available: ReadonlyMap<string, ProgramSourceText>,
 	entryModulePath: string | undefined, moduleRoots: readonly string[],
 ): ProgramSources {
-	const available = new Map(registry.records.filter(record => record.sourceKind !== 'source-only').map(record => [record.module_path, record]));
 	const parsed = new Map<string, ProgramSourceModule>();
 	const load = (path: string): ProgramSourceModule => {
 		let module = parsed.get(path);
 		if (module !== undefined) return module;
-		const record = available.get(path);
-		if (record === undefined) throw new Error(`Program module '${path}' is not available in this workspace.`);
-		const source = readWorkspaceLuaSourceText(registry, record);
-		module = { path, sourcePath: record.source_path, source, chunk: parseLuaChunk(source, path).chunk };
+		const text = available.get(path);
+		if (text === undefined) throw new Error(`Program module '${path}' is not available in this workspace.`);
+		module = { path, sourcePath: text.sourcePath, source: text.source, chunk: parseLuaChunk(text.source, path).chunk, linkValues: text.linkValues };
 		parsed.set(path, module);
 		return module;
 	};
 	const project: ProgramSourceModule[] = [];
-	for (const record of available.values()) {
-		if (record.sourceKind === 'project') project.push(load(record.module_path));
+	for (const text of available.values()) {
+		if (text.role === 'project') project.push(load(text.path));
 	}
 	const entry = entryModulePath === undefined
 		? project[resolveLuaEntryModuleIndex(project)] : load(entryModulePath);
 	const roots = [...moduleRoots];
-	for (const record of available.values()) if (record.generated) roots.push(record.module_path);
+	for (const text of available.values()) if (text.role === 'generated') roots.push(text.path);
 	const included = new Set(collectLuaModuleDependencyClosure(
 		[entry.chunk, ...roots.map(path => load(path).chunk)], new Set(available.keys()), path => load(path).chunk,
 	));

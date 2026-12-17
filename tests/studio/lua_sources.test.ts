@@ -25,7 +25,7 @@ import { buildLuaSources, captureInstalledLuaSources } from '../../ide/runtime/s
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
-import { collectProgramSources } from '../../ide/runtime/program_sources';
+import { collectProgramSources, programSourceTexts } from '../../ide/runtime/program_sources';
 
 const textEncoder = new TextEncoder();
 
@@ -170,7 +170,7 @@ test('packed Scenario sources in the library tree keep their source-only role', 
 	});
 	const registry = buildLuaSources(source, source, makeIndex([entry, scenario]), 'cart', 'entry', []);
 	assert.equal(registry.path2lua[testPath].sourceKind, 'source-only');
-	const selected = collectProgramSources(registry, 'entry', []);
+	const selected = collectProgramSources(programSourceTexts(registry), 'entry', []);
 	assert.equal(selected.parsed.has('cartlib/example_assert'), false);
 });
 

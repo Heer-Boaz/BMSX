@@ -1,4 +1,5 @@
 import { FONT_VARIANTS } from '../../machine/ts/render/shared/bmsx_font';
+import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import type { WorkbenchPreferences } from './services/preferences/preferences';
 import { openHome } from './contrib/home/editor_input';
 import type { StudioSourceContext } from '../../hosts/common/studio_projects';
@@ -74,6 +75,7 @@ export async function initializeIdeFeatures(
 	viewport: Viewport,
 	sources: RuntimeSourceState,
 	createGraphLayoutEngine: GraphLayoutEngineFactory,
+	createProgramCheckEngine: ProgramCheckEngineFactory,
 	createTestTarget: TestTargetFactory,
 	createPlaySession: PlaySessionFactory,
 	connectAssistant?: AssistantConnectionFactory,
@@ -122,6 +124,7 @@ export async function initializeIdeFeatures(
 		sources,
 		workspaceDirtyRecords,
 		createGraphLayoutEngine,
+		createProgramCheckEngine,
 		createTestTarget,
 		createPlaySession,
 		connectAssistant,

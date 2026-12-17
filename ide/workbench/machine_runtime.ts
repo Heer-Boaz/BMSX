@@ -1,4 +1,5 @@
 import type { WorkbenchPreferences } from './services/preferences/preferences';
+import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import type { ConversationObserverFactory } from '../../hosts/common/conversation_observer';
 import type { StudioSourceContext } from '../../hosts/common/studio_projects';
 import { GameCaptureService } from '../../hosts/common/game_capture';
@@ -54,6 +55,7 @@ export async function prepareWorkbenchRuntime(
 	microtasks: MicrotaskQueue,
 	logOutput: LogOutput,
 	createGraphLayoutEngine: GraphLayoutEngineFactory,
+	createProgramCheckEngine: ProgramCheckEngineFactory,
 	connectAssistant?: AssistantConnectionFactory,
 	observeConversation?: ConversationObserverFactory,
 	startupSource: 'workspace' | 'installed' = 'workspace',
@@ -87,6 +89,7 @@ export async function prepareWorkbenchRuntime(
 		{ width: viewport.x, height: viewport.y },
 		sources,
 		createGraphLayoutEngine,
+		createProgramCheckEngine,
 		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input),
 		(systemRom, cartridgeRom, model, input, program) => new PlayRuntimeSession(
 			new OffscreenMachine(systemRom, cartridgeRom, model, input), program, audioOutput.device, logOutput),

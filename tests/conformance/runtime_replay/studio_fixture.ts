@@ -1,4 +1,5 @@
 import { BrowserInputHub } from '../../../hosts/browser/input';
+import { BrowserProgramCheckEngine } from '../../../ide/browser/program_check';
 import { BrowserTextInput } from '../../../hosts/browser/text_input';
 import { HOST_SUPERVISOR_KEY_CODE } from '../../../hosts/common/input/shortcuts';
 import { decodeImage, encodePngImage } from '../../../hosts/browser/image';
@@ -35,6 +36,7 @@ export async function createStudioFixture(canvas: HTMLCanvasElement, backend: GP
 		}, clock, input, display, backend, clipboard: browserClipboard ?? new HeadlessClipboard(), storage: localStorage,
 		workspace: new HttpWorkspaceRecordProvider(), encodePngImage, decodeImage,
 		createGraphLayoutEngine: () => new BrowserGraphLayoutEngine(new Worker('/graph-layout.worker.js')),
+		createProgramCheckEngine: () => new BrowserProgramCheckEngine(new Worker('/program-check.worker.js')),
 		attach(ide) {
 			if (browserInput === undefined) return;
 			textInput = new BrowserTextInput(canvas, display.geometry, ide.editor);

@@ -102,13 +102,15 @@ export async function buildNodeHeadlessTooling(options: NodeProductBuildOptions)
 		javascriptProductFilename('node-headless-tooling', options.debug),
 	);
 	if (!options.force && !await productNeedsRebuild(outPath, NODE_TOOLING_SOURCE_ROOTS)
-		&& !await productNeedsRebuild('dist/graph-layout.node-worker.cjs', ['ide/node/graph_layout_worker.cjs', 'package-lock.json'])) {
+		&& !await productNeedsRebuild('dist/graph-layout.node-worker.cjs', ['ide/node/graph_layout_worker.cjs', 'package-lock.json'])
+		&& !await productNeedsRebuild('dist/program-check.node-worker.cjs', NODE_TOOLING_SOURCE_ROOTS)) {
 		return;
 	}
 
 	await mkdir(join(process.cwd(), 'dist'), { recursive: true });
 	await build({ entryPoints: ['ide/node/graph_layout_worker.cjs'], outfile: 'dist/graph-layout.node-worker.cjs',
 		bundle: true, platform: 'node', target: 'node22', format: 'cjs', legalComments: 'eof' });
+	await buildNodeBundle('ide/node/program_check_worker.ts', 'dist/program-check.node-worker.cjs', 'headless', options.debug);
 	await copyFile('node_modules/elkjs/LICENSE.md', 'dist/elkjs.LICENSE.txt');
 	await copyFile('ide/common/third_party_notices.md', 'dist/studio.THIRD_PARTY_NOTICES.txt');
 	const inputs = await buildNodeBundle(

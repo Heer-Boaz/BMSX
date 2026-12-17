@@ -143,7 +143,7 @@ export class WorkspaceSourceTools {
 			case 'studio_read_diagnostics': {
 				const receipt = this.receipts.get(request.receipt);
 				if (!receipt) throw new StudioToolInputError('Diagnostics require a receipt read in this source context');
-				this.diagnostics.computePending();
+				await this.diagnostics.computePending();
 				this.assertReading();
 				const entry = this.diagnostics.get(receipt.captured.model)!;
 				if (receipt.diagnostics?.entry !== entry) {

@@ -128,16 +128,19 @@ export async function buildBrowserStudio(options: BrowserProductBuildOptions): P
 	const filename = javascriptProductFilename('browser-studio', options.debug);
 	const distPath = `./dist/${filename}`;
 	const workerPath = './dist/graph-layout.worker.js';
+	const programCheckPath = './dist/program-check.worker.js';
 	if (!options.force && !await productNeedsRebuild(distPath, BROWSER_STUDIO_SOURCE_ROOTS)
-		&& !await productNeedsRebuild(workerPath, BROWSER_STUDIO_SOURCE_ROOTS)) {
+		&& !await productNeedsRebuild(workerPath, BROWSER_STUDIO_SOURCE_ROOTS)
+		&& !await productNeedsRebuild(programCheckPath, BROWSER_STUDIO_SOURCE_ROOTS)) {
 		return;
 	}
 
 	await ensureBrowserOutputDirectories();
 	const inputs = await buildBrowserBundle('./ide/browser/studio.ts', distPath, options.debug, 'iife');
 	assertStudioBundleBoundary('Browser Studio UI', inputs);
-	// Standalone worker asset: the layout engine must not enter the Studio UI bundle.
+	// Standalone worker assets: the layout engine and the program checks run off the Studio UI thread.
 	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', workerPath);
+	await buildBrowserBundle('./ide/browser/program_check_worker.ts', programCheckPath, options.debug, 'iife');
 	await copyFile('./node_modules/elkjs/LICENSE.md', './dist/elkjs.LICENSE.txt');
 	await copyFile('./ide/common/third_party_notices.md', './dist/studio.THIRD_PARTY_NOTICES.txt');
 }

@@ -16,6 +16,7 @@ import { StudioServerConnection } from './server_connection';
 import { WorkspaceEditReviewInput } from '../workbench/contrib/edit_review/editor_input';
 import { StudioHttpSession } from './http_session';
 import { BrowserGraphLayoutEngine } from './graph_layout';
+import { BrowserProgramCheckEngine } from './program_check';
 import { HostExecutionControl } from '../../hosts/common/execution_control';
 import { HostRewind } from '../../hosts/common/rewind';
 import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
@@ -184,6 +185,7 @@ async function startBrowserStudio(): Promise<void> {
 			new IdeMicrotaskQueue(),
 			options.logOutput,
 			() => new BrowserGraphLayoutEngine(new Worker(new URL('./graph-layout.worker.js', document.baseURI))),
+			() => new BrowserProgramCheckEngine(new Worker(new URL('./program-check.worker.js', document.baseURI))),
 			configuration.assistant === undefined ? undefined : (signal, onEvent) => AssistantHttpConnection.open(httpSession(configuration.assistant), signal, onEvent),
 			configuration.conversations === undefined ? undefined : (signal, onEvent) => HttpConversationObserver.open(httpSession(configuration.conversations), signal, onEvent),
 			buildRequest === null ? 'workspace' : 'installed',

@@ -1,11 +1,16 @@
 import { EMPTY_DIAGNOSTICS_BY_ROW, type EditorDiagnosticsByRow } from '../../../editor/contrib/diagnostics/model';
-import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { HostClock, TimerHandle } from '../../../../hosts/common/clock';
-import { enqueueBackgroundTask, type BackgroundTask } from '../../../common/background_tasks';
 import type { EditorDiagnostic } from '../../../common/models';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';
-import { computeResourceDiagnostics } from './lua';
+import { getTextSnapshot } from '../../../editor/text/source_text';
+import type { LuaDiagnostic } from '../../../../toolchain/ts/lua/errors';
+import type { RuntimeSourceState } from '../../../runtime/sources';
+import type { LuaSourceRecord } from '../../../runtime/source_registry';
+import { describeProgramCheck } from '../../../runtime/lua_pipeline';
+import { readWorkspaceLuaSourceText } from '../../../workspace/files';
+import type { IDisposable } from '../../../common/lifecycle';
+import type { ProgramCheckEngine, ProgramCheckEngineFactory } from './program_check_engine';
 
 export type ResourceDiagnostics = { readonly model: EditorTextModel; readonly version: number } & (
 	| { readonly status: 'pending' | 'unsupported' }
@@ -24,14 +29,20 @@ const EMPTY_DIAGNOSTICS: readonly EditorDiagnostic[] = [];
 const DEBOUNCE_MS = 200;
 const MIN_INTERVAL_MS = 600;
 
-/** Session-owned resource results. A missing entry means unrequested coverage, never a clean file. */
+/**
+ * Session-owned resource results. A missing entry means unrequested coverage, never a clean file.
+ * A document's problems are what the compiler refuses in its context's program, compiled off the
+ * UI thread; a document outside the program has its syntax checked.
+ */
 export class ResourceDiagnosticsService {
 	private readonly entries = new Map<EditorTextModel, ResourceDiagnostics>();
 	private readonly dirty = new Set<EditorTextModel>();
 	private readonly listeners = new Set<() => void>();
 	private readonly subscriptions: (() => void)[];
+	/** Started at the first check. */
+	private engine: (ProgramCheckEngine & IDisposable) | undefined;
 	private timer: TimerHandle | null = null;
-	private queued: BackgroundTask | null = null;
+	private running: Promise<void> | null = null;
 	private enabled = false;
 	private disposed = false;
 	private lastRun = -MIN_INTERVAL_MS;
@@ -40,9 +51,12 @@ export class ResourceDiagnosticsService {
 
 	public constructor(
 		private readonly models: EditorTextModelService,
-		private readonly catalog: WorkspaceSourceCatalog,
+		private readonly sources: RuntimeSourceState,
 		private readonly clock: HostClock,
+		private readonly ramByteCount: number,
+		private readonly createEngine: ProgramCheckEngineFactory,
 	) {
+		const catalog = sources.catalog;
 		this.subscriptions = [
 			models.onDidAddModel(model => { this.add(model); this.publish(); this.schedule(); }),
 			models.onDidApplyChanges(model => {
@@ -87,7 +101,7 @@ export class ResourceDiagnosticsService {
 		// Lua files may publish globals, not just imports. Revalidate retained
 		// consumers in the affected project; the semantic owner reuses syntax.
 		for (const [model, entry] of this.entries) {
-			if (model.mode !== 'lua' || !this.catalog.getSourceContexts(model.identity.contextId).some(context => context.id === contextId)) continue;
+			if (model.mode !== 'lua' || !this.sources.catalog.getSourceContexts(model.identity.contextId).some(context => context.id === contextId)) continue;
 			if (entry.status !== 'pending' || entry.version !== model.version) {
 				this.entries.set(model, { model, version: model.version, status: 'pending' });
 			}
@@ -99,55 +113,83 @@ export class ResourceDiagnosticsService {
 	public setEnabled(enabled: boolean): void {
 		this.enabled = enabled;
 		this.timer?.cancel(); this.timer = null;
-		this.queued = null;
 		if (enabled) this.schedule();
 	}
 
 	private schedule(): void {
-		if (!this.enabled || this.disposed || this.dirty.size === 0 || this.queued !== null) return;
+		if (!this.enabled || this.disposed || this.dirty.size === 0 || this.running !== null) return;
 		this.timer?.cancel();
 		const delay = Math.max(DEBOUNCE_MS, this.lastRun + MIN_INTERVAL_MS - this.clock.now());
 		this.timer = this.clock.scheduleOnce(delay, () => {
 			this.timer = null;
-			const task = () => {
-				if (this.queued !== task) return false;
-				this.queued = null;
-				this.computePending();
-				return false;
-			};
-			this.queued = task;
-			enqueueBackgroundTask(task);
+			void this.computePending();
 		});
 	}
 
 	/** Explicit context/diagnostic requests use the same retained resource results, without a code tab. */
-	public computePending(): void {
+	public async computePending(): Promise<void> {
 		if (this.disposed) throw new Error('Cannot compute diagnostics after workbench disposal.');
 		this.timer?.cancel(); this.timer = null;
-		this.queued = null;
-		if (this.dirty.size === 0) return;
+		// Edits made during a check make their documents dirty again: they are checked next.
+		while (this.running !== null || this.dirty.size > 0) {
+			this.running ??= this.run().finally(() => { this.running = null; });
+			await this.running;
+		}
+	}
+
+	private async run(): Promise<void> {
 		const batch = [...this.dirty];
 		this.dirty.clear();
-		try {
-			const diagnostics = computeResourceDiagnostics(this.models, this.catalog, batch);
-			const byModel = new Map<EditorTextModel, { diagnostics: EditorDiagnostic[]; byRow: Map<number, EditorDiagnostic[]> }>();
-			for (const diagnostic of diagnostics) {
-				let result = byModel.get(diagnostic.model);
-				if (result === undefined) byModel.set(diagnostic.model, result = { diagnostics: [], byRow: new Map() });
-				result.diagnostics.push(diagnostic);
-				let row = result.byRow.get(diagnostic.row);
-				if (row === undefined) result.byRow.set(diagnostic.row, row = []);
-				row.push(diagnostic);
-			}
-			for (const model of batch) {
-				const result = byModel.get(model);
-				this.entries.set(model, { model, version: model.version, status: 'ready',
-					diagnostics: result === undefined ? EMPTY_DIAGNOSTICS : result.diagnostics,
-					byRow: result === undefined ? EMPTY_DIAGNOSTICS_BY_ROW : result.byRow });
-			}
-		} catch (error) {
-			for (const model of batch) this.entries.set(model, { model, version: model.version, status: 'failed', error });
+		const versions = new Map(batch.map(model => [model, model.version]));
+		const results = new Map<EditorTextModel, ResourceDiagnostics>();
+		const contexts = new Map<string, EditorTextModel[]>();
+		for (const model of batch) {
+			let context = contexts.get(model.identity.contextId);
+			if (context === undefined) contexts.set(model.identity.contextId, context = []);
+			context.push(model);
 		}
+		for (const [contextId, models] of contexts) {
+			const byModule = new Map<string, EditorTextModel>();
+			const records: LuaSourceRecord[] = [];
+			for (const model of models) {
+				const record = this.sources.catalog.resolveLuaSource(model.identity)?.record;
+				if (record === undefined) results.set(model, { model, version: model.version, status: 'unsupported' });
+				else { records.push(record); byModule.set(record.module_path, model); }
+			}
+			const registry = this.sources.catalog.getContext(contextId).luaSources;
+			const text = (record: LuaSourceRecord): string => {
+				const open = this.models.get({ contextId, path: record.source_path });
+				return open === undefined ? readWorkspaceLuaSourceText(registry, record) : getTextSnapshot(open.buffer);
+			};
+			const check = describeProgramCheck(this.sources, contextId, this.ramByteCount, records, text);
+			if (check === null) {
+				for (const model of byModule.values()) results.set(model, { model, version: model.version, status: 'unsupported' });
+				continue;
+			}
+			// disable-next-line silent_catch_fallback_pattern -- a failed check is reported as the documents' status.
+			try {
+				const diagnostics = await (this.engine ??= this.createEngine()).check(check, check.domain === 'cart' ? this.sources.systemRom.bytes : null);
+				const byModel = new Map<EditorTextModel, EditorDiagnostic[]>();
+				for (const diagnostic of diagnostics) {
+					const model = byModule.get(diagnostic.range.path);
+					if (model === undefined) continue;
+					let list = byModel.get(model);
+					if (list === undefined) byModel.set(model, list = []);
+					list.push(toEditorDiagnostic(diagnostic, model));
+				}
+				for (const model of byModule.values()) {
+					const list = byModel.get(model);
+					results.set(model, list === undefined
+						? { model, version: model.version, status: 'ready', diagnostics: EMPTY_DIAGNOSTICS, byRow: EMPTY_DIAGNOSTICS_BY_ROW }
+						: { model, version: model.version, status: 'ready', diagnostics: list, byRow: diagnosticsByRow(list) });
+				}
+			} catch (error) {
+				for (const model of byModule.values()) results.set(model, { model, version: model.version, status: 'failed', error });
+			}
+		}
+		if (this.disposed) return;
+		// A document edited during the check is pending again; its result is not published.
+		for (const [model, result] of results) if (model.version === versions.get(model) && !this.dirty.has(model)) this.entries.set(model, result);
 		this.lastRun = this.clock.now();
 		this.publish();
 	}
@@ -171,9 +213,29 @@ export class ResourceDiagnosticsService {
 	public dispose(): void {
 		this.disposed = true;
 		this.setEnabled(false);
+		this.engine?.dispose();
 		for (const unsubscribe of this.subscriptions) unsubscribe();
 		this.dirty.clear(); this.entries.clear();
 		this.publish();
 		this.listeners.clear();
 	}
+}
+
+function diagnosticsByRow(diagnostics: readonly EditorDiagnostic[]): Map<number, EditorDiagnostic[]> {
+	const byRow = new Map<number, EditorDiagnostic[]>();
+	for (const diagnostic of diagnostics) {
+		let row = byRow.get(diagnostic.row);
+		if (row === undefined) byRow.set(diagnostic.row, row = []);
+		row.push(diagnostic);
+	}
+	return byRow;
+}
+
+/** The editor underlines one row: a range that crosses rows marks its first column. */
+function toEditorDiagnostic(diagnostic: LuaDiagnostic, model: EditorTextModel): EditorDiagnostic {
+	const { start, end } = diagnostic.range;
+	const startColumn = start.column - 1;
+	return { model, version: model.version, row: start.line - 1, startColumn,
+		endColumn: end.line === start.line && end.column > startColumn ? end.column : startColumn + 1,
+		message: diagnostic.message, severity: 'error' };
 }

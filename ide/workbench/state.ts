@@ -1,4 +1,5 @@
 import type { WorkbenchPreferences } from './services/preferences/preferences';
+import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import type { ConversationObserverFactory } from '../../hosts/common/conversation_observer';
 import type { GameImageCapture, ImageDecoder } from '../../hosts/common/image';
 import type { AssistantConnectionFactory } from '../../hosts/common/assistant_protocol';
@@ -54,6 +55,7 @@ export class RuntimeIdeState extends StudioWorkbench {
 		sources: RuntimeSourceState,
 		workspaceDirtyRecords: ReadonlyMap<string, WorkspaceRecord>,
 		createGraphLayoutEngine: GraphLayoutEngineFactory,
+		createProgramCheckEngine: ProgramCheckEngineFactory,
 		createTestTarget: TestTargetFactory,
 		createPlaySession: PlaySessionFactory,
 		connectAssistant?: AssistantConnectionFactory,
@@ -61,7 +63,7 @@ export class RuntimeIdeState extends StudioWorkbench {
 		workspaceFiles?: WorkspaceRecords,
 	) {
 		super({ runtime, input, audioOutput, runtimeTasks, execution, rewind, clock, microtasks, logOutput, sources,
-			models: editorTextModelService, workspaceDirtyRecords, workspaceFiles, gameCapture, createTestTarget, createPlaySession });
+			models: editorTextModelService, workspaceDirtyRecords, workspaceFiles, gameCapture, createTestTarget, createPlaySession, createProgramCheckEngine });
 		this.overlayRenderer = new OverlayRenderer(presenter.hostOverlayQueue, viewport);
 		this.editor = new RuntimeCartEditor(
 			this, presenter, display, preferences, input, clock, clipboard, logOutput,

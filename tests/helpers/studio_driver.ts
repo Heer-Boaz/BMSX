@@ -1,4 +1,5 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import type { ProgramCheckEngineFactory } from '../../ide/workbench/services/diagnostics/program_check_engine';
 import { asInteger } from '../../machine/ts/machine/cpu/values/value';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { mapDisplayPointToViewport, type VideoOutput } from '../../machine/ts/render/video_output';
@@ -70,6 +71,7 @@ export type StudioHost = {
 	readonly encodePngImage: PngImageEncoder;
 	readonly decodeImage: ImageDecoder;
 	readonly createGraphLayoutEngine: GraphLayoutEngineFactory;
+	readonly createProgramCheckEngine: ProgramCheckEngineFactory;
 	readonly connectAssistant?: AssistantConnectionFactory;
 	/** Publishes the host window to the new presenter, before the workbench reads its viewport. */
 	layoutDisplay(): void;
@@ -112,7 +114,7 @@ export async function createStudioDriver(host: StudioHost) {
 	const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, [{ admission: context, layer: media.cartridge! }]);
 	const ide = await prepareWorkbenchRuntime(media, runtime, presenter, screen, host.encodePngImage, host.decodeImage, display, new WorkbenchPreferences(host.storage), input,
 		audio, tasks, execution, rewind, menu, host.storage, context, { catalog, systemContextId: system.id, cartridgeContextId: context.id }, 'runtime-replay-session',
-		host.workspace, clock, clipboard, new IdeMicrotaskQueue(), log, host.createGraphLayoutEngine, host.connectAssistant);
+		host.workspace, clock, clipboard, new IdeMicrotaskQueue(), log, host.createGraphLayoutEngine, host.createProgramCheckEngine, host.connectAssistant);
 	const remote = new RemoteInput(input, clock, input.dispatchEditingKey.bind(input),
 		event => ide.editor.dispatchPointer(event), event => ide.editor.dispatchWheel(event));
 	host.attach?.(ide);

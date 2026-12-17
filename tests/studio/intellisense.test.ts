@@ -52,7 +52,6 @@ const workspaceModulePromise = import('../../ide/editor/contrib/intellisense/sem
 const workspaceStateModulePromise = import('../../ide/editor/contrib/intellisense/semantic/workspace/state');
 const referenceNavigationModulePromise = import('../../ide/editor/contrib/references/lookup');
 const intellisenseEngineModulePromise = import('../../ide/editor/contrib/intellisense/engine');
-const editorDiagnosticsModulePromise = import('../../ide/workbench/services/diagnostics/lua');
 
 const EMPTY_ROM_PAYLOAD = createTestRuntimeRomPayload();
 const runtimeResource = { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'cart.lua' } as const;
@@ -298,70 +297,6 @@ test('intellisense rejects host-published machine word globals', async () => {
 	assert.equal(diagnostics[0].message, `'sys_boot_cart' is not defined.`);
 	assert.equal(diagnostics[1].message, `'cart_manifest' is not defined.`);
 	assert.equal(diagnostics[2].message, `'sys_vdp_stream_base' is not defined.`);
-});
-
-test('editor diagnostics share one retained project snapshot across open documents', async () => {
-	const { computeResourceDiagnostics } = await editorDiagnosticsModulePromise;
-	const { getOrCreateSemanticProject, resetSemanticProject } = await workspaceStateModulePromise;
-	const readerSource = 'return shared.value';
-	const declarationSource = 'shared = { value = 1 }';
-	const bridge = createIntellisenseSources({
-		'reader.lua': readerSource,
-		'declaration.lua': declarationSource,
-	});
-	resetSemanticProject(editorTextModelService, TEST_SYSTEM_CONTEXT_ID);
-	const contexts = Object.entries({ 'reader.lua': readerSource, 'declaration.lua': declarationSource }).map(([path, source]) =>
-		new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_SYSTEM_CONTEXT_ID, path, source: { resid: path, type: 'lua' } }, 'lua', source));
-
-	const initial = computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts);
-	assert.ok(!initial.some(diagnostic => diagnostic.message.includes("'shared' is not defined")));
-	const project = getOrCreateSemanticProject(editorTextModelService, TEST_SYSTEM_CONTEXT_ID);
-	const initialSnapshot = project.getSnapshot();
-
-	computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts);
-	assert.equal(project.getSnapshot(), initialSnapshot, 'unchanged diagnostic pass retains the program snapshot');
-
-	contexts[1].pushEditOperations([{ offset: 0, deleteLength: contexts[1].buffer.length, text: 'replacement = { value = 1 }' }]);
-	const updated = computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts);
-	assert.ok(updated.some(diagnostic => diagnostic.message.includes("'shared' is not defined")));
-});
-
-test('diagnostics over more than 24 documents parse each generation once, including recovery', async t => {
-	const { computeResourceDiagnostics } = await editorDiagnosticsModulePromise;
-	const { resetSemanticProject } = await workspaceStateModulePromise;
-	const files: Record<string, string> = {};
-	const contexts: EditorTextModel[] = [];
-	for (let index = 0; index < 40; index++) {
-		const path = `document_${index}.lua`;
-		const source = `return ${index}`;
-		files[path] = source;
-		contexts.push(new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_SYSTEM_CONTEXT_ID, path, source: { resid: path, type: 'lua' } }, 'lua', source));
-	}
-	const bridge = createIntellisenseSources(files);
-	const project = resetSemanticProject(editorTextModelService, TEST_SYSTEM_CONTEXT_ID);
-	const parse = t.mock.method(LuaParser.prototype, 'parseChunkWithRecovery');
-	assert.deepEqual(computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts), []);
-	assert.equal(parse.mock.callCount(), contexts.length);
-	const old = project.getSnapshot();
-	for (let pass = 0; pass < 3; pass++) assert.deepEqual(computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts), []);
-	assert.equal(parse.mock.callCount(), contexts.length, 'document lifetime, not cache capacity, determines reuse');
-	assert.equal(project.getSnapshot(), old);
-	contexts[0].pushEditOperations([{ offset: 0, deleteLength: contexts[0].buffer.length, text: 'local value =' }]);
-	const diagnostics = computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts);
-	assert.equal(diagnostics.length, 1);
-	assert.equal(diagnostics[0].model, contexts[0]);
-	assert.equal(parse.mock.callCount(), contexts.length + 1);
-	const invalid = project.getFileData(contexts[0].identity)!;
-	assert.equal(invalid.syntaxError, invalid.chunk.syntaxError);
-	assert.equal(invalid.chunk.source, contexts[0].buffer.getText());
-	computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts);
-	assert.equal(project.getFileData(contexts[0].identity)!.chunk, invalid.chunk);
-	assert.equal(parse.mock.callCount(), contexts.length + 1, 'incomplete source is retained, not reparsed on each diagnostic read');
-	contexts[0].pushEditOperations([{ offset: 0, deleteLength: contexts[0].buffer.length, text: files[contexts[0].identity.path] }]);
-	assert.deepEqual(computeResourceDiagnostics(editorTextModelService, bridge.catalog, contexts), []);
-	assert.equal(parse.mock.callCount(), contexts.length + 2);
-	assert.equal(old.getFileData(resourceIdentityKey(contexts[0].identity))!.chunk.source, contexts[0].buffer.getText());
-	assert.equal(old.getFileData(resourceIdentityKey(contexts[0].identity))!.syntaxError, null);
 });
 
 test('static definition lookup preserves one-based source coordinates at an identifier boundary', async () => {

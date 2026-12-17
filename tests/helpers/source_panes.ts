@@ -1,4 +1,5 @@
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
+import { createTestProgramCheckEngine } from './program_check';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
 import { afterTest } from './test_cleanup';
@@ -48,7 +49,7 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: externalWork }, externalWork,
 		Object.assign(new OffscreenVideoOutput(384, 288), { measureDisplay: () => ({ left: 0, top: 0, width: editorViewState.viewportWidth, height: editorViewState.viewportHeight }) }),
 		new WorkbenchPreferences(new MemoryStorage()), host.input, host.audio, host.tasks, host.execution, host.rewind, host.clock, clipboard,
-		new IdeMicrotaskQueue(), { log() {} }, { width: 800, height: 320 }, sources, new Map(), createGraphLayoutEngine ?? externalWork, externalWork, externalWork,
+		new IdeMicrotaskQueue(), { log() {} }, { width: 800, height: 320 }, sources, new Map(), createGraphLayoutEngine ?? externalWork, createTestProgramCheckEngine, externalWork, externalWork,
 		undefined, undefined, workspaceFiles);
 	const editor = ide.editor;
 	const firstBounds = { left: 0, top: 32, right: 384, bottom: 290 };

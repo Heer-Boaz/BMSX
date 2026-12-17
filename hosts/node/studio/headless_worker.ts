@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path';
+import { NodeProgramCheckEngine } from '../../../ide/node/program_check';
 import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
 import { parentPort, workerData, Worker } from 'node:worker_threads';
@@ -105,6 +106,7 @@ class HeadlessStudioRuntime {
 			options.recoveryIdentity, new WorkerWorkspaceRecordProvider(parentPort!), this.clock, new HeadlessClipboard(),
 			new IdeMicrotaskQueue(), this.log,
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../../../ide/node/graph_layout_worker.cjs', import.meta.url))),
+			() => new NodeProgramCheckEngine(new Worker(new URL('../../../ide/node/program_check_worker.mjs', import.meta.url))),
 			undefined, undefined, 'installed');
 		const editor = this.workbench.editor;
 		this.ui = new StudioUiService(() => capturePresentedImage(this.backend), this.presenter.canvasSize, this.videoOutput,

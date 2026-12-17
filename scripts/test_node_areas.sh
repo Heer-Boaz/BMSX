@@ -82,6 +82,7 @@ if [[ $1 == browser-platform ]]; then
 else
 	readonly compiled="$reports/js"
 	node scripts/build_node_tests.mjs "$compiled" "${files[@]}"
+	export BMSX_PROGRAM_CHECK_WORKER="$compiled/ide/node/program_check_worker.mjs"
 
 	case $1 in
 		all|headless)

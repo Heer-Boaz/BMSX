@@ -1,4 +1,5 @@
 import { HostAudioDevice } from '../../../hosts/common/audio_device';
+import { NodeProgramCheckEngine } from '../../../ide/node/program_check';
 import { randomUUID } from 'node:crypto';
 import { decodeImage, encodePngImage } from '../../../hosts/node/headless/screenshot';
 import { runGuestTests } from './hostrunner/test_runner';
@@ -230,6 +231,7 @@ async function main(): Promise<void> {
 					new MemoryStorage(), context, sourceBindings, randomUUID(), new DiskWorkspaceRecordProvider(workspaceRoot), clock,
 					clipboard, new IdeMicrotaskQueue(), logOutput,
 					() => new NodeGraphLayoutEngine(new Worker(path.join(__dirname, 'graph-layout.node-worker.cjs'))),
+					() => new NodeProgramCheckEngine(new Worker(path.join(__dirname, 'program-check.node-worker.cjs'))),
 				);
 			}
 			if (ide) {
@@ -330,6 +332,7 @@ async function main(): Promise<void> {
 						microtasks,
 						logOutput,
 						() => new NodeGraphLayoutEngine(new Worker(path.join(__dirname, 'graph-layout.node-worker.cjs'))),
+						() => new NodeProgramCheckEngine(new Worker(path.join(__dirname, 'program-check.node-worker.cjs'))),
 					);
 					const controlInput = new RemoteInput(input, clock, input.dispatchEditingKey.bind(input),
 						event => ide.editor.dispatchPointer(event), event => ide.editor.dispatchWheel(event));
