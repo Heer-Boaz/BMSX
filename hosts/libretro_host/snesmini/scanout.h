@@ -27,7 +27,9 @@ typedef struct SnesminiScanoutStatistics {
 	uint64_t fence_wait_max_ns;
 } SnesminiScanoutStatistics;
 
-// Allocates the buffers at the given size and returns their EGLImages.
+// Allocates the buffers at the given size and returns their EGLImages. They
+// hold RGB565: the guest's RGB555 colours fit exactly, and four buffers at the
+// presentation target's size fit the CMA heap the kernel gives the display.
 void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, void* images[SNESMINI_SCANOUT_BUFFERS]);
 // Stops presenting, shows the console framebuffer again and frees every buffer.
 void snesmini_scanout_close(SnesminiScanoutStatistics* statistics);
