@@ -35,10 +35,14 @@ struct ScalarWindow {
 	const u8* kbase;
 	const u32* next;
 	int remaining;
-	bool exitRequested;
+	// lj_vm_inshook: the word issued before the one a hook stands at, where
+	// the loop knows it, and a hook's stop.
+	const u32* previous;
+	bool stopped;
 	Value tmpkey;
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word, u32 count);
+	static u32 dispatchIns(ScalarWindow& window);
 	static u32 duplicateTable(GcHeap& heap, u32 record);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);
@@ -58,9 +62,13 @@ struct ScalarWindow {
 // lj_dispatch.h: GG_State. All VM fields are at fixed offsets immediately
 // below DISPATCH. One table per CPU, not per thread or interpreter entry.
 struct ArmState {
+	// The dynamic entries of the opcodes and fast functions, then the static
+	// opcode entries behind them (GG_DISP2STATIC).
+	static constexpr size_t DYNAMIC = 256 + BUILTIN_FUNCTION_COUNT;
 	ScalarWindow window{};
-	uintptr_t dispatch[256 + BUILTIN_FUNCTION_COUNT];
+	uintptr_t dispatch[DYNAMIC + 256];
 	ArmState();
+	void hook(bool hooked);
 };
 extern "C" u32 bmsx_vm_arm(const uintptr_t* dispatch, int budget, const u32* ip);
 #endif

@@ -293,6 +293,28 @@ static void build_backend(dasm_State **Dst)
 |.include calls.dasc
 |
 |.code_sub
+|// vm_arm.dasc ->vm_callhook / ->vm_inshook: every dynamic opcode entry
+|// while a hook or an observer is bound (lj_dispatch_update). INS is the
+|// word, fetched and not issued; BC_CALL's entry has NARGS in CARG4.
+|// lj_dispatch_ins sees the frame in front of the word, which then issues
+|// from the static entries.
+|->vm_callhook:
+|  str CARG4, [DISPATCH, #run_nargs]
+|->vm_inshook:
+|  sub PC, PC, #4
+|  save_vm
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  bl extern dispatch_ins
+|  cmp CRET1, #0
+|  bne ->vm_leave
+|  ldrb OP, [PC]
+|   ldr INS, [PC], #4
+|  add OP, DISPATCH, OP, lsl #2
+|  ldr OP, [OP, #disp2static]
+|   decode_RA8 RA, INS
+|   decode_RD RC, INS
+|  bx OP
+|
 |// A consumed SAVE_PC either installed the next Lua frame or needs
 |// runtime admission. An ordinary grant enters vm_fetch directly.
 |->vm_resume:

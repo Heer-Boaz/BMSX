@@ -6,7 +6,7 @@ import { valueFromTag, type Value } from '../../../spec/blua32/value';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import { frameIsBuiltin, frameVarargWord, type CallFrame } from '../frames/call_state';
-import { pcDomain, protoFrameSize, protoNumParams, protoVararg } from '../frames/closure';
+import { protoFrameSize, protoNumParams, protoVararg } from '../frames/closure';
 import { MAX_THREAD_VALUE_SLOTS } from '../frames/thread_record';
 import { RunResult } from '../run_result';
 import { valueString } from '../values/value';
@@ -86,14 +86,8 @@ function admitGrant(cpu: CPU): RunResult | null {
 	return null;
 }
 
-// lj_dispatch.c lj_dispatch_update: stepping, hooks and observers select the instrumented
-// loop, which issues one instruction per admission (C++ CPU::runLoop<Instrumented>).
-export function runLoop(cpu: CPU, instructionBudget: number, instrumented: boolean): RunResult {
+export function runLoop(cpu: CPU, instructionBudget: number): RunResult {
 	cpu.instructionBudgetRemaining = instructionBudget;
-	const hook = cpu.executionHook;
-	const domainMask = cpu.executionHookDomainMask;
-	const preIrqMask = cpu.preMaskableInterruptExecutionHookDomainMask;
-	const observer = cpu.observing ? cpu.instructionObserver : null;
 	// A coroutine transfer selects another stack within this grant.
 	while (cpu.activeThread.currentFrame !== null) {
 		try {
@@ -109,19 +103,13 @@ export function runLoop(cpu: CPU, instructionBudget: number, instrumented: boole
 			const frame = cpu.activeThread.currentFrame!;
 			const interrupt = cpu.peekPendingInterrupt();
 			if (interrupt !== AcceptedInterruptKind.None) {
-				if (hook && interrupt === AcceptedInterruptKind.Maskable
-					&& (preIrqMask & executionDomainBit(cpu.activeExecutionDomain())) !== 0
-					&& hook(cpu.activeExecutionDomain(), frame.pc)) return RunResult.ExecutionStopped;
+				if (interrupt === AcceptedInterruptKind.Maskable
+					&& (cpu.preMaskableInterruptExecutionHookDomainMask & executionDomainBit(cpu.activeExecutionDomain())) !== 0
+					&& cpu.executionHook!(cpu.activeExecutionDomain(), frame.pc)) return RunResult.ExecutionStopped;
 				cpu.enterPendingInterrupt();
 				continue;
 			}
-			if (instrumented) {
-				const pc = frame.pc, domain = pcDomain(pc);
-				if (hook && (domainMask & executionDomainBit(domain)) !== 0 && hook(domain, pc)) return RunResult.ExecutionStopped;
-				// lj_dispatch_ins: the observer sees the frame before the word issues.
-				if (observer !== null && observer.points[domain + 1].has(pc)) observer.observe(domain, pc, frame.registers);
-			}
-			executeCode(cpu, frame, instrumented);
+			if (executeCode(cpu, frame)) return RunResult.ExecutionStopped;
 		} catch (error) {
 			handleRunLoopError(cpu, error);
 		}

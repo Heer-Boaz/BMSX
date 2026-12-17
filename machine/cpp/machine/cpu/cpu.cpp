@@ -975,19 +975,40 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 	m_instructionObserver = std::move(binding);
-	m_observing = false;
-	for (const auto& points : m_instructionObserver.points) m_observing |= !points.empty();
+	updateDispatch();
 }
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
 	m_executionHookBinding = binding;
+	updateDispatch();
 }
 
-RunResult CPU::run(int instructionBudget, bool singleStep) {
+// lj_dispatch.c lj_dispatch_update: a hook or an observer with points puts
+// lj_vm_inshook in front of every word.
+void CPU::updateDispatch() {
+	m_hooked = m_executionHookBinding.hook != nullptr;
+	for (const auto& points : m_instructionObserver.points) m_hooked |= !points.empty();
+#ifdef BMSX_ARM32_DISPATCH
+	m_arm.hook(m_hooked);
+#endif
+}
+
+// lj_dispatch.c lj_dispatch_ins: the published frame stands before its next
+// word. True: the hook stops the run there.
+bool CPU::dispatchIns(const CallFrame& frame) {
+	const u32 pc = frame.pc();
+	const auto domain = pcDomain(pc);
+	const auto& hook = m_executionHookBinding;
+	if ((hook.domainMask & executionDomainBit(domain)) != 0u && hook.hook(hook.context, domain, pc)) return true;
+	const auto& observer = m_instructionObserver;
+	if (observer.points[static_cast<size_t>(domain + 1)].contains(pc)) observer.observe(observer.context, domain, pc, frame.registers);
+	return false;
+}
+
+RunResult CPU::run(int instructionBudget) {
 	m_grantActive = true;
 	ScopeExit endGrant([this] { m_grantActive = false; });
-	// lj_dispatch_update: stepping, hooks and observers select the instrumented loop.
-	return singleStep || m_executionHookBinding.hook || m_observing ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
+	return runLoop(instructionBudget);
 }
 
 // Discard every frame above the one with this base (0: every frame), and the

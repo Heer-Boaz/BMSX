@@ -79,12 +79,43 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCy
 
 #ifdef BMSX_ARM32_DISPATCH
 extern "C" const u16 bmsx_bc_ofs[];
+extern "C" void bmsx_vm_inshook();
+extern "C" void bmsx_vm_callhook();
 
 // lj_dispatch.c: lj_dispatch_init. Build absolute entries once from the
 // host assembler's halfword offsets; no per-handler ELF relocations.
 ArmState::ArmState() {
 	const auto base = reinterpret_cast<uintptr_t>(&bmsx_vm_arm);
-	for (size_t i = 0; i < std::size(dispatch); ++i) dispatch[i] = base + bmsx_bc_ofs[i];
+	for (size_t i = 0; i < DYNAMIC; ++i) dispatch[i] = base + bmsx_bc_ofs[i];
+	for (size_t i = 0; i < 256; ++i) dispatch[DYNAMIC + i] = dispatch[i];
+}
+
+// lj_dispatch.c: lj_dispatch_update. Hooked, every opcode's dynamic entry is
+// lj_vm_inshook; BC_CALL's entries into a function are lj_vm_callhook, which
+// keeps NARGS. The fast functions keep theirs.
+void ArmState::hook(bool hooked) {
+	for (size_t i = 0; i < 256; ++i) {
+		dispatch[i] = !hooked ? dispatch[DYNAMIC + i]
+			: reinterpret_cast<uintptr_t>(i == BC_COUNT || i == BC_COUNT + 1u ? &bmsx_vm_callhook : &bmsx_vm_inshook);
+	}
+}
+
+// vm_arm.dasc ->vm_inshook into lj_dispatch_ins: SAVE_PC is the word the hook
+// stands before. A stop consumes it.
+u32 ScalarWindow::dispatchIns(ScalarWindow& window) {
+	CPU& cpu = *window.cpu;
+	// A taken branch does not lie next to its target: the loop names the
+	// word issued before this one, or the published one stands.
+	const u32 last = window.previous
+		? static_cast<u32>(reinterpret_cast<const u8*>(window.previous) - window.guest) : cpu.lastPc;
+	window.regs.setSize(cpu.armTopSlot(window, window.next));
+	cpu.publishScalarFrontier(window, window.next, window.remaining);
+	cpu.m_currentInstructionPc = cpu.lastPc = last;
+	window.previous = window.next;
+	if (!cpu.dispatchIns(*window.thread->currentFrame)) return 0;
+	window.next = nullptr;
+	window.stopped = true;
+	return 1;
 }
 
 // DISPATCH addresses the live ARM window. A collecting call saves the
@@ -154,6 +185,7 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	// ARM loop continues at the published PC.
 	runStart = cpu->m_heap.finalMarkPending() ? nullptr : reinterpret_cast<const u32*>(guest + frame.pc());
 	runSource = nullptr;
+	previous = nullptr;
 }
 
 // The runtime changed the frames under the ARM loop: run the builtin frames
@@ -297,7 +329,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     max-tracking cost a compare and select on every register write.
 //
 //  8. The grant in memory. The scalar loop charges a loop-local `budget`
-//     (CHARGE_BUDGET/BUDGET), which on ARM lives in a callee-saved register
+//     (CHARGE_BUDGET), which on ARM lives in a callee-saved register
 //     (fp): a charge is one subtract, and no store (rule 6 or not) can alias
 //     it. On x86-64 GCC spills it (one memory RMW, as the member was). The member
 //     instructionBudgetRemaining is its published copy, with the same
@@ -305,7 +337,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     RESUME load it. Every path that lets a helper read or debit the grant
 //     (builtins, metamethods, CALL/RET, STWORDS, faults)
 //     publishes first, so the member is current exactly while the loop holds
-//     no frontier. The instrumented loop charges the member directly.
+//     no frontier.
 //     Rejected earlier on Thumb-2 (the eight callee-saved registers were taken,
 //     the local spilled); kept since the loop is ARM code (CMakeLists.txt):
 //     Cortex-A7 actor_update_calls 7.31 -> 7.24 s, field_loop 2.78 -> 2.73 s
@@ -326,30 +358,20 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     field_loop         987,452    727,688     689,754     682,069  (-31%)
 //     actor_update_calls 28.08 M    24.34 M     23.18 M     23.14 M  (-18%)
 // ============================================================================
-template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
 	// CALL, iterator calls and RET already attempted native admission
 	// before an ARM handoff, except when an observer requested a stop.
 #ifdef BMSX_ARM32_DISPATCH
 	constexpr bool PortableTransfers = false;
-	// An observed ITERN still needs to place the iterator call.
-#define ARM_HANDOFF (!Instrumented && !SCALAR_EXIT_REQUESTED)
+#define ARM_HANDOFF (!SCALAR_EXIT_REQUESTED)
+	ScalarWindow& window = m_arm.window;
 #else
-	constexpr bool PortableTransfers = !Instrumented;
+	constexpr bool PortableTransfers = true;
 #define ARM_HANDOFF false
+	ScalarWindow window{};
 #endif
-	ExecutionHookBinding hookBinding;
-	if constexpr (Instrumented) {
-		hookBinding = m_executionHookBinding;
-	}
 	CallFrame* frame = nullptr;
-	ScalarWindow local{};
-#ifdef BMSX_ARM32_DISPATCH
-	ScalarWindow& window = Instrumented ? local : m_arm.window;
-#else
-	ScalarWindow& window = local;
-#endif
 	auto& regs = window.regs;
 	// Guest address A is guest + A (Memory::guestBase): one fixed base, as
 	// LuaJIT's PC is a plain pointer.
@@ -372,13 +394,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// lj_dispatch.c lj_dispatch_update); the BMSX grant is a guest tariff, so
 	// its cheapest form is a register. The member is the published copy:
 	// publishScalarFrontier stores it, fetch and RESUME load it.
-	[[maybe_unused]] int budget = 0;
-// Never through a pointer or reference: an address-taken local stays in memory.
-#define BUDGET (Instrumented ? instructionBudgetRemaining : budget)
-#define CHARGE_BUDGET(cycles) do { \
-	if constexpr (Instrumented) instructionBudgetRemaining -= (cycles); \
-	else budget -= (cycles); \
-} while (0)
+	// Never through a pointer or reference: an address-taken local stays in memory.
+	int budget = 0;
+#define CHARGE_BUDGET(cycles) (budget -= (cycles))
 	bool pending = false;
 	// The guest pc a CALL or RET continues at in another window of this thread.
 	[[maybe_unused]] u32 enteredPc = 0;
@@ -387,9 +405,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// register planes as loop locals. Loaded wherever ip is re-derived
 	// (ENTER_PUBLISHED_PC: fetch, RESUME, frame continuation), which is also
 	// the only place a helper's stack move becomes visible to the loop, so a
-	// handler never reloads the planes through frame. The instrumented loop
-	// does not RESUME after its helpers and keeps reading the frame.
-#define REGS (Instrumented ? frame->registers : regs)
+	// handler never reloads the planes through frame.
+#define REGS regs
 // Guest PC of a word pointer.
 #define PC_OF(word) static_cast<u32>(reinterpret_cast<const u8*>(word) - guest)
 // The issuing instruction, valid until its handler transfers control (after
@@ -426,7 +443,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define ENTER_PUBLISHED_PC() do { \
 	ip = reinterpret_cast<const u32*>(guest + frame->pc()); \
 	kbase = Proto::k(guest, frame->functionPc()); \
-	if constexpr (!Instrumented) { regs = frame->registers; BIND_RUN(); } \
+	regs = frame->registers; \
+	BIND_RUN(); \
 	window.runStart = ip; \
 	window.runSource = nullptr; \
 } while (0)
@@ -439,11 +457,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// frontier); it is set only at fetch and RESUME, and every
 	// PUBLISH in a handler is followed by DISPATCH_CONTINUE or a RESUME.
 #define PUBLISH_SCALAR_FRONTIER() do { \
-	if constexpr (!Instrumented) { \
-		if (pending) { \
-			publishScalarFrontier(window, ip, budget); \
-			pending = false; \
-		} \
+	if (pending) { \
+		publishScalarFrontier(window, ip, budget); \
+		pending = false; \
 	} \
 } while (0)
 	// Take the frontier back after a helper published it. Re-derives ip and
@@ -454,62 +470,66 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	// after this, rule 5), and turns a pending final mark into an exit request
 	// (rule 3) instead of testing it per instruction.
 #define RESUME_SCALAR_FRONTIER() do { \
-	if constexpr (!Instrumented) { \
-		ENTER_PUBLISHED_PC(); \
-		budget = instructionBudgetRemaining; \
-		pending = true; \
-		frame->thread->recordWindowWrites(m_memory.ramHistoryPages()); \
-		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
-	} \
+	ENTER_PUBLISHED_PC(); \
+	budget = instructionBudgetRemaining; \
+	pending = true; \
+	frame->thread->recordWindowWrites(m_memory.ramHistoryPages()); \
+	if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
+} while (0)
+	// lj_vm_inshook: the word is fetched but not issued. lj_dispatch_ins sees
+	// the frontier in front of it; the word then issues from the ordinary row.
+#define DISPATCH_HOOK() do { \
+	--ip; \
+	PUBLISH_SCALAR_FRONTIER(); \
+	if (dispatchIns(*frame)) return RunResult::ExecutionStopped; \
+	pending = true; \
+	++ip; \
 } while (0)
 #if defined(__GNUC__) && !defined(_MSC_VER) && !defined(BMSX_ARM32_DISPATCH)
 #define BMSX_COMPUTED_DISPATCH 1
 	// Rule 3: an exit request selects a dispatch row whose every entry leaves
-	// the loop before the next word issues (lj_dispatch_update installs
+	// the loop before the next word issues, and a hook or observer selects a
+	// row whose every entry runs it first (lj_dispatch_update installs
 	// lj_vm_inshook in every dynamic entry the same way). DISPATCH_NEXT
 	// therefore tests only the grant, and no handler ever polls a flag.
 	//   REQUEST_SCALAR_EXIT   leave before the next fetched word issues.
-	//   ENTER_SCALAR_DISPATCH back to the ordinary row; only at fetch, i.e.
-	//                         after the loop has left and re-entered.
+	//   ENTER_SCALAR_DISPATCH back to the ordinary or the hook row; only at
+	//                         fetch, i.e. after the loop has left and re-entered.
 	//   SCALAR_EXIT_REQUESTED cold test (frame rebind) whether a request is
 	//                         pending.
-	const void* const* ordinaryTargets = nullptr;
-	const void* const* exitTargets = nullptr;
-	if constexpr (!Instrumented) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #define BC(name) &&op_##name,
-		static constexpr std::array<const void*, BC_COUNT> targets[] = {
-			{
+	static constexpr auto filled = [](const void* target) constexpr {
+		std::array<const void*, BC_COUNT> row{};
+		row.fill(target);
+		return row;
+	};
+	static constexpr std::array<const void*, BC_COUNT> targets[] = {
+		{
 #include "spec/blua32/bytecode_list.inl"
-			},
-			[](const void* exit) constexpr {
-				std::array<const void*, BC_COUNT> row{};
-				row.fill(exit);
-				return row;
-			}(&&dispatch_exit)
-		};
-		ordinaryTargets = targets[0].data();
+		},
+		filled(&&dispatch_exit),
+		filled(&&dispatch_hook),
+	};
 #undef BC
 #pragma GCC diagnostic pop
-		exitTargets = targets[1].data();
-	}
+	const void* const* const ordinaryTargets = targets[0].data();
+	const void* const* const exitTargets = targets[1].data();
+	const void* const* const hookTargets = targets[2].data();
 	const void* const* scalarDispatch = ordinaryTargets;
 #define REQUEST_SCALAR_EXIT() (scalarDispatch = exitTargets)
-#define ENTER_SCALAR_DISPATCH() (scalarDispatch = ordinaryTargets)
+#define ENTER_SCALAR_DISPATCH() (scalarDispatch = m_hooked ? hookTargets : ordinaryTargets)
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
-#define DISPATCH_CONTINUES() (BUDGET > 0)
+#define DISPATCH_CONTINUES() (budget > 0)
 #else
-#ifdef BMSX_ARM32_DISPATCH
-	// vm_inshook hands the admitted word back to C++ on a stop.
-	bool& scalarExitRequested = window.exitRequested;
-#else
+	// A switch has no row to swap: these builds keep a flag. The ARM row
+	// dispatches itself and hooks through its own table (->vm_inshook).
 	bool scalarExitRequested = false;
-#endif
 #define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
 #define SCALAR_EXIT_REQUESTED scalarExitRequested
-#define DISPATCH_CONTINUES() (!scalarExitRequested && BUDGET > 0)
+#define DISPATCH_CONTINUES() (!scalarExitRequested && budget > 0)
 #endif
 	auto publishFault = [&] {
 #ifdef BMSX_ARM32_DISPATCH
@@ -545,96 +565,73 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			}
 			frame = thread->currentFrame;
 
-			if constexpr (Instrumented) {
-				if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
-					enterPendingInterrupt();
-					continue;
-				}
-				if ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
-					&& m_irqController.hasAssertedMaskableInterruptLine()) {
-					CallFrame* interruptedFrame = thread->currentFrame;
-					if ((hookBinding.preMaskableInterruptDomainMask
-						& executionDomainBit(activeExecutionDomain())) != 0u
-						&& hookBinding.hook(hookBinding.context, activeExecutionDomain(), interruptedFrame->pc())) {
-						return RunResult::ExecutionStopped;
-					}
-					enterPendingInterrupt();
-					continue;
-				}
-			} else {
-				if ((m_runSignals & RunNonMaskableInterrupt) != 0u
-					|| ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
-						&& m_irqController.hasAssertedMaskableInterruptLine())) {
-					enterPendingInterrupt();
-					continue;
-				}
+			if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
+				enterPendingInterrupt();
+				continue;
 			}
-
-dispatch_fetch: {
-			if constexpr (Instrumented) {
-				const u32 pc = frame->pc();
-				const auto domain = pcDomain(pc);
-				if ((hookBinding.domainMask & executionDomainBit(domain)) != 0u
-					&& hookBinding.hook(hookBinding.context, domain, pc)) {
+			if ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
+				&& m_irqController.hasAssertedMaskableInterruptLine()) {
+				const auto& hook = m_executionHookBinding;
+				if ((hook.preMaskableInterruptDomainMask & executionDomainBit(activeExecutionDomain())) != 0u
+					&& hook.hook(hook.context, activeExecutionDomain(), frame->pc())) {
 					return RunResult::ExecutionStopped;
 				}
-				// lj_dispatch_ins: the observer sees the frame before the word issues.
-				if (m_observing && m_instructionObserver.points[static_cast<size_t>(domain + 1)].contains(pc))
-					m_instructionObserver.observe(m_instructionObserver.context, domain, pc, frame->registers);
-			}
-			ENTER_PUBLISHED_PC();
-			if constexpr (!Instrumented) {
-				budget = instructionBudgetRemaining;
-				pending = true;
-				// Rule 5: record this thread's whole window for rewind history
-				// once per epoch, so the handlers' register stores need no
-				// history test. This is a cheap epoch compare when nothing
-				// changed. It stays valid until a helper runs: helpers that can
-				// move the stack (resetting Thread::recordedWriteEpoch) or start
-				// a history epoch return through RESUME, which records again.
-				frame->thread->recordWindowWrites(m_memory.ramHistoryPages());
-				ENTER_SCALAR_DISPATCH();
-			}
+				enterPendingInterrupt();
+				continue;
 			}
 
-// Reached only from scalar handlers; the instrumented instantiation has none.
-dispatch_word: __attribute__((unused));
+			ENTER_PUBLISHED_PC();
+			budget = instructionBudgetRemaining;
+			pending = true;
+			// Rule 5: record this thread's whole window for rewind history
+			// once per epoch, so the handlers' register stores need no
+			// history test. This is a cheap epoch compare when nothing
+			// changed. It stays valid until a helper runs: helpers that can
+			// move the stack (resetting Thread::recordedWriteEpoch) or start
+			// a history epoch return through RESUME, which records again.
+			frame->thread->recordWindowWrites(m_memory.ramHistoryPages());
+			ENTER_SCALAR_DISPATCH();
+
+dispatch_word:
 #ifdef BMSX_ARM32_DISPATCH
-			if constexpr (!Instrumented) {
-				// The ARM row owns fetch and dispatch. Only a grant stop or
-				// an unissued runtime operation reaches C++ from here.
-				m_armWindow = &window;
-				window.kbase = kbase;
-				word = bmsx_vm_arm(m_arm.dispatch, budget, ip);
-				m_armWindow = nullptr;
-				if (!window.next) {
-					// A runtime call consumed the saved PC: collection,
-					// transfer to a method, or HALT. Re-enter on the live frame.
-					pending = false;
-					goto dispatch_continue;
+			// The ARM row owns fetch and dispatch. Only a grant stop, a hook's
+			// stop or an unissued runtime operation reaches C++ from here.
+			m_armWindow = &window;
+			window.kbase = kbase;
+			// The word issued before ip: next to it, or the source of its run.
+			window.previous = ip != window.runStart ? ip - 1 : window.runSource;
+			word = bmsx_vm_arm(m_arm.dispatch, budget, ip);
+			m_armWindow = nullptr;
+			if (!window.next) {
+				// A runtime call consumed the saved PC: collection,
+				// transfer to a method, a hook's stop or HALT.
+				pending = false;
+				if (window.stopped) {
+					window.stopped = false;
+					return RunResult::ExecutionStopped;
 				}
-				ip = window.next;
-				budget = window.remaining;
-				kbase = window.kbase;
-				// An exhausted grant stops before the word at ip; otherwise
-				// the word before it is the unissued one.
-				regs.setSize(armTopSlot(window, budget > 0 ? ip - 1 : ip));
-				// vm_resume can change the active thread. Its RAM code retains
-				// the selected bank; ROM transfers select their own.
-				thread = window.thread;
-				frame = thread->currentFrame;
-				if (budget <= 0) goto dispatch_block_end;
-				op = instructionOp(word);
-			} else
-#endif
-			{
-				word = *ip++;
-				op = instructionOp(word);
-				if constexpr (Instrumented) {
-					m_currentInstructionPc = lastPc = CURRENT_PC;
-					frame->setPc(PC_OF(ip));
-				}
+				// Re-enter on the live frame.
+				goto dispatch_continue;
 			}
+			ip = window.next;
+			budget = window.remaining;
+			kbase = window.kbase;
+			// An exhausted grant stops before the word at ip; otherwise
+			// the word before it is the unissued one.
+			regs.setSize(armTopSlot(window, budget > 0 ? ip - 1 : ip));
+			// vm_resume can change the active thread. Its RAM code retains
+			// the selected bank; ROM transfers select their own.
+			thread = window.thread;
+			frame = thread->currentFrame;
+			if (budget <= 0) goto dispatch_block_end;
+			op = instructionOp(word);
+#else
+			word = *ip++;
+			op = instructionOp(word);
+#ifndef BMSX_COMPUTED_DISPATCH
+			if (m_hooked) DISPATCH_HOOK();
+#endif
+#endif
 
 #define FRAME (*frame)
 #define REG(index) REGS.get(static_cast<size_t>(index))
@@ -644,18 +641,11 @@ dispatch_word: __attribute__((unused));
 // AdmittedWord/AdmittedTag, so GCC may keep instructionBudgetRemaining and the
 // register-plane pointers in registers across them. Do not replace them with
 // frame->registers.set() on a hot path: set() tests the history mode and uses
-// memcpy/byte stores, which alias everything. An instrumented run records each
-// store instead (it never takes the admitted path).
+// memcpy/byte stores, which alias everything.
 // Stores made inside helpers (calls, tables, numeric for, ...) still use set();
 // that is correct, only slower.
-#define STORE_REGISTER(index, valueExpr) do { \
-	if constexpr (Instrumented) frame->registers.set(static_cast<size_t>(index), (valueExpr)); \
-	else regs.setAdmitted(static_cast<size_t>(index), (valueExpr)); \
-} while (0)
-#define STORE_PRIMITIVE(index, tag) do { \
-	if constexpr (Instrumented) frame->registers.setPrimitive(static_cast<size_t>(index), (tag)); \
-	else regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
-} while (0)
+#define STORE_REGISTER(index, valueExpr) regs.setAdmitted(static_cast<size_t>(index), (valueExpr))
+#define STORE_PRIMITIVE(index, tag) regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag))
 // No register extent is tracked per store (rule 7): ThreadField::Multres is MULTRES.
 #define SET_REGISTER_FAST(index, valueExpr) STORE_REGISTER(index, valueExpr)
 // Rule 2: every taken transfer must go through here. It records the issuing
@@ -667,7 +657,6 @@ dispatch_word: __attribute__((unused));
 	window.runSource = ip - 1; \
 	ip += (words); \
 	window.runStart = ip; \
-	if constexpr (Instrumented) FRAME.setPc(PC_OF(ip)); \
 } while (0)
 #define DISPATCH_JUMP() TRANSFER_WORDS(instructionJ(word))
 // A comparison or test and the JMP after it are one issue (lj_bc.h: "the
@@ -683,11 +672,8 @@ dispatch_word: __attribute__((unused));
 // is a dispatch-row swap (dispatch_exit), never a flag tested here (except in
 // switch builds, which have no row; see DISPATCH_CONTINUES).
 #define DISPATCH_NEXT() do { \
-	if constexpr (!Instrumented) { \
-		if (DISPATCH_CONTINUES()) goto dispatch_word; \
-		goto dispatch_block_end; \
-	} \
-	goto dispatch_continue; \
+	if (DISPATCH_CONTINUES()) goto dispatch_word; \
+	goto dispatch_block_end; \
 } while (0)
 #define DISPATCH_BLOCKED() do { return RunResult::Halted; } while (0)
 // Rule 4: the issue tariff is a constant of the handler (an immediate), not a
@@ -699,60 +685,45 @@ dispatch_word: __attribute__((unused));
 } while (0)
 
 #if defined(BMSX_COMPUTED_DISPATCH)
-			if constexpr (!Instrumented) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-				goto *scalarDispatch[op];
+			goto *scalarDispatch[op];
 #pragma GCC diagnostic pop
-			}
-#endif
-			// A plain if, not if constexpr: the row jumps (dispatch_select)
-			// enter the handler labels below, and C++ forbids jumping into a
-			// constexpr-if branch. The copy without an entry is dropped.
-			if (Instrumented) {
-#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
-				switch (op) {
-#include "machine/cpu/interpreter/opcodes.inl"
-				}
-#undef DISPATCH_LABEL
-			} else {
-#if defined(BMSX_COMPUTED_DISPATCH)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
-				goto *ordinaryTargets[op];
-#pragma GCC diagnostic pop
-				// The instrumented instantiation keeps these labels without entries.
-#define DISPATCH_LABEL(name) op_##name: __attribute__((unused)); DISPATCH_CHARGE(name);
-				{
+#define DISPATCH_LABEL(name) op_##name: DISPATCH_CHARGE(name);
+			{
 #else
 #define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
-				switch (op) {
+			switch (op) {
 #endif
 #include "machine/cpu/interpreter/opcodes.inl"
 #undef DISPATCH_LABEL
-				}
 			}
 			goto dispatch_continue;
 
 #if defined(BMSX_COMPUTED_DISPATCH)
-dispatch_exit: __attribute__((unused));
+dispatch_exit:
 			// Every entry of the exit row lands here, before its word, as
 			// ->vm_inshook runs before the hooked instruction. The word was
 			// fetched (ip advanced) but not issued and not charged (charges are
 			// at handler labels), so step ip back and publish the frontier in
 			// front of it: the preceding word is known even if this word
 			// starts a run (ip == window.runStart). The outer loop then re-enters
-			// at dispatch_fetch, which restores the ordinary row.
-			if constexpr (!Instrumented) {
-				--ip;
-				PUBLISH_SCALAR_FRONTIER();
-			}
+			// at the fetch, which restores the ordinary or the hook row.
+			--ip;
+			PUBLISH_SCALAR_FRONTIER();
 			goto dispatch_continue;
+
+dispatch_hook:
+			DISPATCH_HOOK();
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+			goto *ordinaryTargets[op];
+#pragma GCC diagnostic pop
 #endif
 
 
-dispatch_block_end: __attribute__((unused));
-			if constexpr (!Instrumented) PUBLISH_SCALAR_FRONTIER();
+dispatch_block_end:
+			PUBLISH_SCALAR_FRONTIER();
 			goto dispatch_continue;
 
 dispatch_enter_window: __attribute__((unused));
@@ -763,15 +734,12 @@ dispatch_enter_window: __attribute__((unused));
 			// the entered word. The frontier stays unpublished and the grant
 			// in its register. One shared block: assigning loop state in CALL
 			// and RET made GCC 10 move frame out of its register in every handler.
-			if constexpr (!Instrumented) {
-				window.runSource = ip - 1;
-				ip = reinterpret_cast<const u32*>(guest + enteredPc);
-				window.runStart = ip;
-				DISPATCH_NEXT();
-			}
+			window.runSource = ip - 1;
+			ip = reinterpret_cast<const u32*>(guest + enteredPc);
+			window.runStart = ip;
+			DISPATCH_NEXT();
 
 dispatch_rebind_frame:
-			if constexpr (Instrumented) goto dispatch_continue;
 			// A helper entered or left a frame of this thread and published
 			// it: RESUME re-derives ip, BASE, KBASE, the grant, history and
 			// the final-mark exit; the grant test and the exit row are
@@ -819,6 +787,7 @@ dispatch_continue:
 	}
 }
 
+#undef DISPATCH_HOOK
 #undef RESUME_SCALAR_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
 #undef ENTER_PUBLISHED_PC
@@ -827,12 +796,6 @@ dispatch_continue:
 #undef PC_OF
 #undef BMSX_COMPUTED_DISPATCH
 #undef CHARGE_BUDGET
-#undef BUDGET
-
-// Keep both dispatch loops in this translation unit: its ARM code generation
-// flags do not apply to the CPU's grant entry point.
-template RunResult CPU::runLoop<false>(int);
-template RunResult CPU::runLoop<true>(int);
 
 // end repeated-sequence-acceptable
 

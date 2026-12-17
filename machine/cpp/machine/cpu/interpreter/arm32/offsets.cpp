@@ -37,6 +37,7 @@ void ScalarWindow::emitOffsets() {
 	static_assert(offsetof(ArmState, window) == 0);
 	constexpr int dispatch = offsetof(ArmState, dispatch);
 	EQU(dispatch_offset, dispatch);
+	EQU(disp2static, ArmState::DYNAMIC * sizeof(uintptr_t));
 #define WINDOW(name) (static_cast<int>(offsetof(ScalarWindow, name)) - dispatch)
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	// The size is NARGS at a function's entry; the ARM loop keeps no top.
@@ -188,6 +189,7 @@ void ScalarWindow::emitOffsets() {
 	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define meta_call, %c0" :: "X" (&ScalarWindow::metaCall));
+	asm volatile("|.define dispatch_ins, %c0" :: "X" (&ScalarWindow::dispatchIns));
 	asm volatile("|.define ff_fallback, %c0" :: "X" (&ScalarWindow::fallback));
 	asm volatile("|.define ff_return, %c0" :: "X" (&ScalarWindow::fastReturn));
 	asm volatile("|.define vm_settle, %c0" :: "X" (&ScalarWindow::resume));

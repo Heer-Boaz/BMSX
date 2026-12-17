@@ -53,10 +53,9 @@ function publishScalarFrontier(cpu: CPU, frame: CallFrame, ip: number, runStart:
  *
  * Before any helper that can fault, allocate, call out or move the stack the frontier is
  * published; a helper that keeps control in this frame is followed by a resume, any other by a
- * return to the grant loop. An instrumented run (step, hook, observer) issues one instruction
- * and takes calls and returns through the runtime.
+ * return to the grant loop. True: a hook stopped the run before its word.
  */
-export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): void {
+export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 	const memory = cpu.memory, words = memory.guestWords, bytes = memory.guestBytes;
 	const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
 	const globals = cpu.globalBank, systemGlobals = cpu.systemGlobalBank, tables = cpu.gc.tables, strings = cpu.stringPool;
@@ -66,9 +65,17 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 	let runStart = ip, runSource = -1;
 	// pending: the loop holds unpublished state. keep: no exit was requested (a pending final
 	// mark leaves before the next word issues, as lj_dispatch_update swaps the dispatch table).
-	let pending = true, keep = !instrumented;
+	let pending = true, keep = true;
+	// lj_dispatch_update: a switch has no dispatch row to swap (C++ switch builds).
+	const hooked = cpu.hooked;
 	try {
 		for (;;) {
+			// lj_vm_inshook: lj_dispatch_ins sees the frontier in front of the word, which
+			// then issues (C++ DISPATCH_HOOK).
+			if (hooked) {
+				publishScalarFrontier(cpu, frame, ip, runStart, runSource);
+				if (cpu.dispatchIns(frame)) return true;
+			}
 			const word = words[ip++], op = word & 0xff, a = (word >>> 8) & 0xff;
 			cpu.instructionBudgetRemaining -= BC_CYCLES[op];
 			switch (op) {
@@ -300,12 +307,10 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 					runStart = ip; runSource = -1;
 					if (cpu.gc.finalMarkPending()) keep = false;
 				}
-				if (!instrumented) {
-					const entered = enterLuaCall(cpu, frame, a, nargs, tail ? 0 : (FRAME_MARK | (ip * 4)) >>> 0);
-					if (entered) {
-						runSource = ip - 1; ip = entered >>> 2; runStart = ip;
-						break;
-					}
+				const entered = enterLuaCall(cpu, frame, a, nargs, tail ? 0 : (FRAME_MARK | (ip * 4)) >>> 0);
+				if (entered) {
+					runSource = ip - 1; ip = entered >>> 2; runStart = ip;
+					break;
 				}
 				publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
 				executeCall(cpu, frame, word, nargs);
@@ -339,13 +344,11 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 			// vm_arm.dasc BC_RET: `count` results from A.
 			case Bc.RETM: case Bc.RET: case Bc.RET0: case Bc.RET1: {
 				const count = op === Bc.RETM ? (word >>> 16) + frame.multres : op === Bc.RET ? (word >>> 16) - 1 : op - Bc.RET0;
-				if (!instrumented) {
-					const resume = leaveLuaCall(cpu, frame, a, count);
-					if (resume) {
-						runSource = ip - 1; ip = resume >>> 2; runStart = ip;
-						k = Closure.protoK(words, frame.functionPc);
-						break;
-					}
+				const resume = leaveLuaCall(cpu, frame, a, count);
+				if (resume) {
+					runSource = ip - 1; ip = resume >>> 2; runStart = ip;
+					k = Closure.protoK(words, frame.functionPc);
+					break;
 				}
 				publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
 				executeReturn(cpu, frame, a, count);

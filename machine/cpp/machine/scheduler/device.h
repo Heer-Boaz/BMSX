@@ -49,7 +49,7 @@ public:
 		m_activeSliceTargetCycle = m_schedulerNowCycles + sliceBudget;
 	}
 	void endCpuSlice() { m_schedulerSliceActive = false; }
-	RunResult runCpuSlice(int sliceBudget, bool singleStep = false);
+	RunResult runCpuSlice(int sliceBudget);
 	void advanceTo(i64 nowCycles);
 	i64 nextDeadline() const;
 	bool hasDueTimer() const;

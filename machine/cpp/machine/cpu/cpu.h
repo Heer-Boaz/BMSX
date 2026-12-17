@@ -189,7 +189,7 @@ public:
 	// the VM at a FRAME_C link (vm_arm.dasc ->vm_return). Halted: the thread has
 	// no frame, or the CPU halted. Returned: a completion frame returned to a
 	// live caller.
-	RunResult run(int instructionBudget, bool singleStep = false);
+	RunResult run(int instructionBudget);
 	void collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	size_t stepHeap(Value root0, Value root1, Value root2, u32 growingThread = 0u);
 	bool collecting() const { return m_heap.active(); }
@@ -259,8 +259,9 @@ private:
 	void fixArmStack();
 #endif
 	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
-	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);
+	bool dispatchIns(const CallFrame& frame);
+	void updateDispatch();
 	// The values of a frame being left: its link and the slot that held it,
 	// and `count` values at stack slot `src`. A count below zero: none.
 	struct Returning { Value link; i32 slot, src; int count; };
@@ -403,8 +404,9 @@ private:
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;
-	// The observer has points: runs take the instrumented loop.
-	bool m_observing = false;
+	// A hook is bound or the observer has points: every word dispatches
+	// through lj_dispatch_ins first.
+	bool m_hooked = false;
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;

@@ -10,7 +10,7 @@ import {
 	LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION,
 } from '../../spec/blua32/cop0';
 import {
-	CART_EXECUTION_DOMAIN_ID, EXECUTION_DOMAIN_COUNT, SYSTEM_EXECUTION_DOMAIN_ID,
+	CART_EXECUTION_DOMAIN_ID, EXECUTION_DOMAIN_COUNT, SYSTEM_EXECUTION_DOMAIN_ID, executionDomainBit,
 	type ExecutionDomainId, type ExecutionDomainMask,
 } from '../../spec/blua32/execution_domain';
 import {
@@ -176,7 +176,9 @@ export class CPU {
 	private systemExceptionFunctionAddress = 0;
 	/** @internal */ public executionHook: ExecutionHook | null = null;
 	/** @internal */ public instructionObserver: InstructionObserverBinding | null = null;
-	/** @internal */ public observing = false;
+	/** A hook is bound or the observer has points: every word dispatches through
+	 * lj_dispatch_ins first. @internal */
+	public hooked = false;
 	/** @internal */ public executionHookDomainMask: ExecutionDomainMask = 0;
 	/** @internal */ public preMaskableInterruptExecutionHookDomainMask: ExecutionDomainMask = 0;
 	private readonly registerBuiltinArgsScratch = new ScratchBuffer<BuiltinArgsView>(
@@ -617,7 +619,23 @@ export class CPU {
 
 	public setInstructionObserver(binding: InstructionObserverBinding | null): void {
 		this.instructionObserver = binding;
-		this.observing = binding !== null && binding.points[0].size + binding.points[1].size !== 0;
+		this.updateDispatch();
+	}
+
+	/** lj_dispatch.c lj_dispatch_update (C++ CPU::updateDispatch). */
+	private updateDispatch(): void {
+		const observer = this.instructionObserver;
+		this.hooked = this.executionHook !== null || (observer !== null && observer.points[0].size + observer.points[1].size !== 0);
+	}
+
+	/** lj_dispatch.c lj_dispatch_ins: the published frame stands before its next word. True: the
+	 * hook stops the run there (C++ CPU::dispatchIns). @internal */
+	public dispatchIns(frame: CallFrame): boolean {
+		const pc = frame.pc, domain = Closure.pcDomain(pc);
+		if ((this.executionHookDomainMask & executionDomainBit(domain)) !== 0 && this.executionHook!(domain, pc)) return true;
+		const observer = this.instructionObserver;
+		if (observer !== null && observer.points[domain + 1].has(pc)) observer.observe(domain, pc, frame.registers);
+		return false;
 	}
 
 	public setExecutionHook(
@@ -628,6 +646,7 @@ export class CPU {
 		this.executionHook = hook;
 		this.executionHookDomainMask = domainMask;
 		this.preMaskableInterruptExecutionHookDomainMask = preMaskableInterruptDomainMask;
+		this.updateDispatch();
 	}
 
 	public haltUntilIrq(): void {
@@ -829,11 +848,10 @@ export class CPU {
 	 * ends where a boundary frame returns, as LuaJIT leaves the VM at a FRAME_C link (vm_arm.dasc
 	 * ->vm_return). Halted: the thread has no frame, or the CPU halted. Returned: a completion
 	 * frame returned to a live caller (C++ CPU::run). */
-	public run(instructionBudget: number, singleStep = false): RunResult {
+	public run(instructionBudget: number): RunResult {
 		this.grantActive = true;
 		try {
-			// lj_dispatch_update: stepping, hooks and observers select the instrumented loop.
-			return runLoop(this, instructionBudget, singleStep || this.executionHook !== null || this.observing);
+			return runLoop(this, instructionBudget);
 		} finally {
 			this.grantActive = false;
 		}

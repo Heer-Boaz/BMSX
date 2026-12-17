@@ -186,7 +186,7 @@ export class CpuExecutionState {
 				}
 			}
 			const resumingStore = cpu.pendingMemory.kind !== PendingMemoryKind.None;
-			const result = scheduler.runCpuSlice(sliceBudget, singleStep);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
 				// Device timers publish this frame's remainder at the VBlank edge.

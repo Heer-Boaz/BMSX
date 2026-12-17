@@ -332,8 +332,9 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	// The program, pcall's own frame and its target.
 	require(cpu.getFrameDepth() == 3, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
-	const auto writePc = cpu.readFramePc(2);
 	auto& callee = *cpu.rootThread()->currentFrame;
+	// The store is the target's bc[1]; the grant may end before its bc[0].
+	const auto writePc = callee.functionPc() + INSTRUCTION_BYTES;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
 	auto owner = cpu.createTable(512, 0);

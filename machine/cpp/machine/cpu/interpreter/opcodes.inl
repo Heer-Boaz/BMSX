@@ -404,7 +404,7 @@ DISPATCH_LABEL(ITERN) {
 			if (count > placed) REGS.clear(a + placed, count - placed);
 			STORE_REGISTER(a - 1, valueFromTag(ValueTag::KeyIndex, cursor));
 			// vm_IITERN: consume ITERL A directly if it can issue.
-			if (!Instrumented && budget > 0 && !SCALAR_EXIT_REQUESTED
+			if (budget > 0 && !SCALAR_EXIT_REQUESTED
 				&& static_cast<u16>(word ^ *ip) == (u8(Bc::ITERN) ^ u8(Bc::ITERL))) {
 				word = *ip++;
 				DISPATCH_CHARGE(ITERL);
@@ -487,7 +487,7 @@ DISPATCH_LABEL(JMP) {
 // BC_FUNCF: the window is the supplied arguments (its size is NARGS). Check
 // the stack for the frame, nil the missing parameters, load KBASE.
 DISPATCH_LABEL(FUNCF) {
-	if constexpr (!Instrumented) {
+	{
 		const u32 nargs = static_cast<u32>(regs.size()), frameSize = static_cast<u32>(OP_A);
 		Value* const base = regs.slots();
 		if (base + frameSize <= thread->stack.slots() + thread->stackCapacity) [[likely]] {
@@ -507,7 +507,7 @@ DISPATCH_LABEL(FUNCF) {
 // BC_FUNCV: the window moves above the arguments; the slot below it names
 // the distance down to the frame's real slot.
 DISPATCH_LABEL(FUNCV) {
-	if constexpr (!Instrumented) {
+	{
 		const u32 nargs = static_cast<u32>(regs.size()), frameSize = static_cast<u32>(OP_A);
 		Value* const args = regs.slots();
 		Value* const base = args + nargs + 1;
