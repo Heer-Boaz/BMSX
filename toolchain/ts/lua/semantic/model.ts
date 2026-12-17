@@ -24,6 +24,7 @@ import {
 	type LuaAssignableExpression,
 	type LuaIdentifierExpression,
 	type LuaMemberExpression,
+	type LuaOffsetOfExpression,
 	type LuaIndexExpression,
 	type LuaCallExpression,
 	type LuaFunctionExpression,
@@ -116,8 +117,10 @@ export type Ref = {
 	target?: SymbolID;
 	isWrite: boolean;
 	isCall: boolean;
-	referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type';
+	referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type' | 'field';
 	receiverScope?: ScopeID;
+	/** How the name may select a struct field: a member of a base that may be typed, or an offsetof path. */
+	fieldOf?: LuaMemberExpression | LuaOffsetOfExpression;
 	/** Identifier storage, independent of a written declaration/navigation target. */
 	binding?: FunctionSemanticValueSource;
 	staticExpressionPath: string | null;
@@ -144,6 +147,7 @@ export type LuaCallSite = {
 const EMPTY_MISSING_MEMBERS: readonly MissingMember[] = [];
 export type MissingMember = {
 	readonly span: LuaSyntaxSpan;
+	readonly base: LuaExpression;
 	readonly receiver: SemanticValueSource;
 	readonly operator: LuaMemberOperator;
 	readonly namePath: readonly string[] | null;
@@ -1056,18 +1060,18 @@ class SemanticBuilder {
 			}
 			case LuaSyntaxKind.ForNumericStatement: {
 				const forNumeric = statement;
+				const blockStart = { unit: forNumeric.block.span.unit, offset: forNumeric.block.startInclusive };
+				// The loop scope holds the whole statement, so its variable is declared in source order;
+				// it becomes visible in the block only.
+				this.enterScope({ unit: forNumeric.span.unit, offset: forNumeric.span.start }, { unit: forNumeric.block.span.unit, offset: forNumeric.block.endExclusive }, 'loop');
+				const variable = this.declareLocal(forNumeric.variable, 'constant', false);
 				this.visitExpression(forNumeric.start, { tableBaseDecl: null, tableBasePath: null });
 				this.visitExpression(forNumeric.limit, { tableBaseDecl: null, tableBasePath: null });
 				if (forNumeric.step) {
 					this.visitExpression(forNumeric.step, { tableBaseDecl: null, tableBasePath: null });
 				}
 				this.conditionalDepth++;
-				this.enterScope(
-					{ unit: forNumeric.block.span.unit, offset: forNumeric.block.startInclusive },
-					{ unit: forNumeric.block.span.unit, offset: forNumeric.block.endExclusive },
-					'loop',
-				);
-				const variable = this.declareLocal(forNumeric.variable, 'constant', true);
+				this.activateDecl(variable, blockStart);
 				this.unknownValueDeclarations.add(variable.id);
 				this.setDeclarationValue(variable, unknownValueSource(), statement, 0);
 				this.visitBlock(forNumeric.block);
@@ -1077,18 +1081,19 @@ class SemanticBuilder {
 			}
 			case LuaSyntaxKind.ForGenericStatement: {
 				const forGeneric = statement;
+				const blockStart = { unit: forGeneric.block.span.unit, offset: forGeneric.block.startInclusive };
+				// The loop scope holds the whole statement, so its variables are declared in source order;
+				// they become visible in the block only.
+				this.enterScope({ unit: forGeneric.span.unit, offset: forGeneric.span.start }, { unit: forGeneric.block.span.unit, offset: forGeneric.block.endExclusive }, 'loop');
+				const variables = forGeneric.variables.map((variable, index) => this.declareLocal(variable, index === 0 ? 'constant' : 'local', false));
 				for (let index = 0; index < forGeneric.iterators.length; index += 1) {
 					this.visitExpression(forGeneric.iterators[index], { tableBaseDecl: null, tableBasePath: null });
 				}
 				const iterator = this.resolveGenericForTableSource(forGeneric);
 				this.conditionalDepth++;
-				this.enterScope(
-					{ unit: forGeneric.block.span.unit, offset: forGeneric.block.startInclusive },
-					{ unit: forGeneric.block.span.unit, offset: forGeneric.block.endExclusive },
-					'loop',
-				);
-				for (let index = 0; index < forGeneric.variables.length; index += 1) {
-					const variable = this.declareLocal(forGeneric.variables[index], index === 0 ? 'constant' : 'local', true);
+				for (let index = 0; index < variables.length; index += 1) {
+					const variable = variables[index];
+					this.activateDecl(variable, blockStart);
 					if (index === 0) {
 						this.unknownValueDeclarations.add(variable.id);
 					}
@@ -1121,7 +1126,10 @@ class SemanticBuilder {
 			case LuaSyntaxKind.StructDeclarationStatement: {
 				const structDeclaration = statement as LuaStructDeclarationStatement;
 				this.declareType(structDeclaration.name);
-				for (const field of structDeclaration.fields) this.visitTypeReference(field.typeRef);
+				for (const field of structDeclaration.fields) {
+					this.declareField(structDeclaration.name, field.name);
+					this.visitTypeReference(field.typeRef);
+				}
 				break;
 			}
 			case LuaSyntaxKind.BssDeclarationStatement: {
@@ -1319,6 +1327,9 @@ class SemanticBuilder {
 				return UNKNOWN_EXPRESSION_VALUE;
 			case LuaSyntaxKind.OffsetOfExpression:
 				this.recordTypeName(expression.typeName);
+				for (const field of expression.fieldPath) {
+					this.recordReference({ syntax: field, namePath: [field.name], name: field.name, isWrite: false, referenceKind: 'field', staticExpressionPath: null, fieldOf: expression });
+				}
 				return UNKNOWN_EXPRESSION_VALUE;
 			case LuaSyntaxKind.VarargExpression:
 				return UNKNOWN_EXPRESSION_VALUE;
@@ -1604,7 +1615,7 @@ class SemanticBuilder {
 		const baseInfo = this.visitExpression(member.base, { tableBaseDecl: null, tableBasePath: null });
 		if (member.member.kind === LuaSyntaxKind.MissingIdentifier) {
 			(this.missingMembers ??= []).push({
-				span: member.member.span, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
+				span: member.member.span, base: member.base, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
 			});
 			return { decl: null, namePath: null, path: null };
 		}
@@ -1628,6 +1639,7 @@ class SemanticBuilder {
 			staticExpressionPath: resolveStaticLuaExpressionPath(member),
 			memberOperator: member.operator,
 			receiverValue: baseInfo.valueSource,
+			fieldOf: member,
 		});
 		return {
 			decl,
@@ -1750,7 +1762,7 @@ class SemanticBuilder {
 		const baseInfo = this.visitExpression(member.base, context, true);
 		if (member.member.kind === LuaSyntaxKind.MissingIdentifier) {
 			(this.missingMembers ??= []).push({
-				span: member.member.span, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
+				span: member.member.span, base: member.base, receiver: baseInfo.valueSource, operator: member.operator, namePath: baseInfo.namePath,
 			});
 			return UNKNOWN_EXPRESSION_VALUE;
 		}
@@ -1767,6 +1779,7 @@ class SemanticBuilder {
 			memberOperator: member.operator,
 			receiverValue: baseInfo.valueSource,
 			isCall,
+			fieldOf: member,
 		});
 		return {
 			namePath,
@@ -1843,6 +1856,20 @@ class SemanticBuilder {
 		});
 		scope.bindings.set(decl.name, decl);
 		return decl;
+	}
+
+	/** A struct field is no name in scope: the struct layout selects it. */
+	private declareField(structName: LuaIdentifierExpression, name: LuaIdentifierExpression): void {
+		this.createDecl({
+			syntax: name,
+			namePath: [structName.name, name.name],
+			name: name.name,
+			kind: 'field',
+			scopeRef: this.currentScope(),
+			isGlobal: false,
+			active: false,
+			lexical: false,
+		});
 	}
 
 	private declareBss(name: LuaIdentifierExpression): InternalDecl {
@@ -2022,12 +2049,13 @@ class SemanticBuilder {
 		name: string;
 		target?: SymbolID;
 		isWrite: boolean;
-		referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type';
+		referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type' | 'field';
 		binding?: FunctionSemanticValueSource;
 		staticExpressionPath: string | null;
 		memberOperator?: LuaMemberOperator;
 		receiverValue?: SemanticValueSource;
 		isCall?: boolean;
+		fieldOf?: LuaMemberExpression | LuaOffsetOfExpression;
 	}): Ref {
 		const ref: Ref = {
 			file: this.path,
@@ -2045,6 +2073,9 @@ class SemanticBuilder {
 		};
 		if (options.target) {
 			ref.target = options.target;
+		}
+		if (options.fieldOf) {
+			ref.fieldOf = options.fieldOf;
 		}
 		this.refs.push(ref);
 		if (options.syntax.kind === LuaSyntaxKind.IdentifierExpression) {

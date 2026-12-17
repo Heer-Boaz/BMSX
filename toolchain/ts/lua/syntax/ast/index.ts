@@ -264,7 +264,7 @@ export type LuaTypeReference = {
 };
 
 export type LuaStructFieldDeclaration = {
-	readonly name: string;
+	readonly name: LuaIdentifierExpression;
 	readonly typeRef: LuaTypeReference;
 	readonly span: LuaSyntaxSpan;
 };
@@ -480,7 +480,7 @@ export type LuaSizeOfExpression = LuaNode & {
 export type LuaOffsetOfExpression = LuaNode & {
 	readonly kind: LuaSyntaxKind.OffsetOfExpression;
 	readonly typeName: LuaIdentifierExpression;
-	readonly fieldPath: ReadonlyArray<string>;
+	readonly fieldPath: ReadonlyArray<LuaIdentifierExpression>;
 };
 
 export type LuaAssignableExpression = LuaIdentifierExpression | LuaMemberExpression | LuaIndexExpression | LuaUnaryExpression;

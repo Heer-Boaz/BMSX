@@ -31,14 +31,14 @@ return sizeof(shape)`);
 	assert.equal(declarations.typeAt(file, 'shape', uses[1].span), outer);
 	const stored = file.decls.find(declaration => declaration.name === 'stored')!;
 	assert.equal(declarations.storage(stored).name.name, 'stored');
-	assert.equal(declarations.struct(outer).fields[0].name, 'x');
-	assert.equal(declarations.struct(inner).fields[0].name, 'y');
+	assert.equal(declarations.struct(outer).fields[0].name.name, 'x');
+	assert.equal(declarations.struct(inner).fields[0].name.name, 'y');
 	const coldLookups = lookup.mock.callCount();
 	assert.equal(coldLookups, 3);
 	for (let repeat = 0; repeat < 100; repeat++) {
 		assert.equal(declarations.typeAt(file, 'shape', uses[0].span), inner);
 		assert.equal(declarations.typeAt(file, 'shape', uses[1].span), outer);
-		assert.equal(declarations.struct(outer).fields[0].name, 'x');
+		assert.equal(declarations.struct(outer).fields[0].name.name, 'x');
 		assert.equal(declarations.storage(stored).name.name, 'stored');
 	}
 	assert.equal(lookup.mock.callCount(), coldLookups);
@@ -93,7 +93,7 @@ test('global type publication follows immutable file precedence across replaceme
 	const current = workspace.getSnapshot().symbolResolver.staticDeclarations;
 	assert.equal(current.typeAt(reader, 'shape', reader.chunk.span), secondType);
 	assert.equal(prior.typeAt(reader, 'shape', reader.chunk.span), firstType);
-	assert.equal(prior.struct(firstType).fields[0].name, 'x');
+	assert.equal(prior.struct(firstType).fields[0].name.name, 'x');
 	workspace.updateFiles([], ['second.lua']);
 	assert.equal(workspace.getSnapshot().symbolResolver.staticDeclarations.typeAt(reader, 'shape', reader.chunk.span), undefined);
 	assert.equal(current.typeAt(reader, 'shape', reader.chunk.span), secondType);

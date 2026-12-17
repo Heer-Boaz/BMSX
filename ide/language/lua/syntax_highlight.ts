@@ -283,6 +283,7 @@ function resolveColorForSemanticSymbolKind(kind: SemanticSymbolKind): number {
 		case 'global':
 			return constants.COLOR_SYNTAX_HIGHLIGHTS.COLOR_GLOBAL_VARIABLE;
 		case 'property':
+		case 'field':
 			return constants.COLOR_SYNTAX_HIGHLIGHTS.COLOR_LOCAL_TABLE_FIELD;
 		case 'module':
 			return constants.COLOR_SYNTAX_HIGHLIGHTS.COLOR_MODULE;

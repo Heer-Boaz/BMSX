@@ -25,7 +25,8 @@ export type StructResolvedType = {
 	dimensions: readonly number[];
 };
 
-type StructFieldLayout = {
+export type StructFieldLayout = {
+	declaration: Decl;
 	name: string;
 	type: StructResolvedType;
 	offset: number;
@@ -130,22 +131,29 @@ export class StructTypes {
 	}
 
 	public offsetOf(path: string, expression: LuaOffsetOfExpression): number {
+		let offset = 0;
+		for (const field of this.selectFields(path, expression)) offset += field.offset;
+		return offset;
+	}
+
+	/** The fields the first `count` names of an offsetof path select, in path order. */
+	public selectFields(path: string, expression: LuaOffsetOfExpression, count = expression.fieldPath.length): StructFieldLayout[] {
 		const file = this.snapshot.getFileData(path)!;
 		let layout = this.layout(file, expression.typeName.name, expression.span);
-		let offset = 0;
-		for (let index = 0; index < expression.fieldPath.length; index++) {
-			const name = expression.fieldPath[index];
+		const fields: StructFieldLayout[] = [];
+		for (let index = 0; index < count; index++) {
+			const name = expression.fieldPath[index].name;
 			const field = layout.fields.get(name);
 			if (field === undefined) throw compileError('struct-field', `Unknown field '${name}' on struct '${layout.name}'.`, file.chunk.locations.range(expression.span));
-			offset += field.offset;
-			if (index + 1 < expression.fieldPath.length) {
+			fields.push(field);
+			if (index + 1 < count) {
 				if (field.type.struct === null) {
-					throw compileError('struct-field', `offsetof cannot select '${expression.fieldPath[index + 1]}' through non-struct type '${field.type.name}'.`, file.chunk.locations.range(expression.span));
+					throw compileError('struct-field', `offsetof cannot select '${expression.fieldPath[index + 1].name}' through non-struct type '${field.type.name}'.`, file.chunk.locations.range(expression.span));
 				}
 				layout = field.type.struct;
 			}
 		}
-		return offset;
+		return fields;
 	}
 
 	private layout(file: FileSemanticData, name: string, span: LuaSyntaxSpan): StructLayout {
@@ -159,11 +167,14 @@ export class StructTypes {
 		try {
 			let offset = 0, alignment = 1;
 			const fields = new Map<string, StructFieldLayout>();
+			const declarationFile = this.snapshot.getFileData(declaration.file)!;
 			for (const field of declarations.struct(declaration).fields) {
-				if (fields.has(field.name)) throw compileError('struct-layout', `Duplicate field '${field.name}' in struct '${name}'.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(field.span));
+				const fieldName = field.name.name;
+				if (fields.has(fieldName)) throw compileError('struct-layout', `Duplicate field '${fieldName}' in struct '${name}'.`, declarationFile.chunk.locations.range(field.span));
 				const type = this.resolve(declaration.file, field.typeRef);
 				offset = (offset + type.alignment - 1) & ~(type.alignment - 1);
-				fields.set(field.name, { name: field.name, type, offset, size: type.size, access: type.access });
+				fields.set(fieldName, { declaration: this.snapshot.symbolResolver.getDeclaration(declarationFile.declarationIdsBySyntax.get(field.name)!),
+					name: fieldName, type, offset, size: type.size, access: type.access });
 				offset += type.size;
 				alignment = Math.max(alignment, type.alignment);
 			}

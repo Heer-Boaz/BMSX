@@ -1,6 +1,6 @@
 import type { ScopeID } from './scope_facts';
 import type { LuaSourceLocations } from '../syntax/source_locations';
-import type { LuaChunk, LuaIdentifierExpression, LuaSourceRange } from '../syntax/ast';
+import { LuaSyntaxKind, type LuaChunk, type LuaExpression, type LuaIdentifierExpression, type LuaSourceRange } from '../syntax/ast';
 import type { LuaBuiltinDescriptor, LuaSymbolEntry } from '../semantic_contracts';
 import { getLuaBuiltinDescriptorLookup } from '../builtin_descriptors';
 import type { ParsedLuaChunk } from '../analysis/parse';
@@ -17,7 +17,8 @@ import {
 	computeLuaDiagnosticsFromAnalysis,
 	getDefaultLuaBuiltinDescriptors,
 } from './diagnostics';
-import type { LuaDiagnostic } from '../errors';
+import { LuaCompileError, type LuaDiagnostic } from '../errors';
+import type { StructLayout } from '../static/struct_types';
 import {
 	compareSourcePosition,
 	findOrderedSourceSpanEntryAtPosition,
@@ -455,7 +456,8 @@ function createBoundFile(
 		},
 		// disable-next-line single_line_method_pattern -- the bound frontend resolves retained semantic receivers against its immutable workspace snapshot.
 		getMemberCompletionDeclarations(context: LuaMemberCompletionContext): readonly Decl[] {
-			return snapshot.symbolResolver.getMembers(context.receiver);
+			const struct = context.base === undefined ? null : typedStruct(snapshot, source, context.base);
+			return struct === null ? snapshot.symbolResolver.getMembers(context.receiver) : Array.from(struct.fields.values(), field => field.declaration);
 		},
 		findModuleCompletionRangeAt(line: number, column: number): LuaSourceRange | null {
 			const reference = findOrderedSourceSpanEntryAtPosition(source.moduleReferences, source.chunk.locations, line, column);
@@ -505,6 +507,17 @@ function findPositionSymbols(
 	if (occurrence === null) {
 		return null;
 	}
+	// A struct field is what the compiler selects; a write through a typed base declares no member.
+	const selection = occurrence.kind === 'reference' ? occurrence.reference
+		: occurrence.declaration.kind === 'property' ? findOrderedSourceSpanEntryAtPosition(source.refs, source.chunk.locations, line, column) : undefined;
+	const field = selection?.fieldOf === undefined ? undefined : selectedStructField(snapshot, source, selection);
+	if (field !== undefined) {
+		return {
+			origin: source.chunk.locations.range(selection!.span),
+			label: field.symbolKey,
+			targets: [{ id: field.id, declaration: field, range: snapshot.getFileData(field.file)!.chunk.locations.range(field.span) }],
+		};
+	}
 	if (occurrence.kind === 'declaration') {
 		const decl = occurrence.declaration;
 		const origin = source.chunk.locations.range(decl.span);
@@ -536,6 +549,26 @@ function findPositionSymbols(
 		label: semanticOccurrenceLabel(ref.symbolKey, ref.name, ref.referenceKind === 'method'),
 		targets,
 	};
+}
+
+/** The struct a typed expression has, as the compiler types it; null for an untyped one. */
+function typedStruct(snapshot: LuaSemanticWorkspaceSnapshot, source: FileSemanticData, expression: LuaExpression): StructLayout | null {
+	const read = snapshot.staticSourceReads.read(source, expression);
+	return read?.kind === 'typed' ? read.type.struct : null;
+}
+
+/** The field a reference selects: a member of a typed base, or a name of an offsetof path. */
+function selectedStructField(snapshot: LuaSemanticWorkspaceSnapshot, source: FileSemanticData, ref: Ref): Decl | undefined {
+	const selection = ref.fieldOf!;
+	if (selection.kind === LuaSyntaxKind.MemberExpression) return typedStruct(snapshot, source, selection.base)?.fields.get(ref.name)?.declaration;
+	const count = selection.fieldPath.findIndex(name => name.span === ref.span) + 1;
+	try {
+		return snapshot.staticSourceReads.types.selectFields(source.file, selection, count)[count - 1].declaration;
+	} catch (error) {
+		// A path the compiler refuses selects no field.
+		if (error instanceof LuaCompileError) return undefined;
+		throw error;
+	}
 }
 
 function semanticOccurrenceLabel(

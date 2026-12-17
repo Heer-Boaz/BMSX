@@ -481,7 +481,7 @@ export class LuaParser {
 			this.consume(LuaTokenType.Colon, 'Expected ":" after struct field name.');
 			const typeRef = this.parseTypeReference();
 			fields.push({
-				name: fieldToken.lexeme,
+				name: this.createIdentifierExpression(fieldToken),
 				typeRef,
 				span: this.createSpan(this.spanStart(fieldToken), this.spanEnd(typeRef.span)),
 			});
@@ -1439,14 +1439,11 @@ export class LuaParser {
 		const offsetofToken = this.advance();
 		this.consume(LuaTokenType.LeftParen, 'Expected "(" after offsetof.');
 		const typeToken = this.consume(LuaTokenType.Identifier, 'Expected struct type name in offsetof.');
-		const fieldPath: string[] = [];
+		const fieldPath: LuaIdentifierExpression[] = [];
 		this.consume(LuaTokenType.Dot, 'Expected "." after offsetof struct type.');
-		const firstField = this.consume(LuaTokenType.Identifier, 'Expected field name in offsetof.');
-		fieldPath.push(firstField.lexeme);
-		while (this.match(LuaTokenType.Dot)) {
-			const fieldToken = this.consume(LuaTokenType.Identifier, 'Expected field name in offsetof.');
-			fieldPath.push(fieldToken.lexeme);
-		}
+		do {
+			fieldPath.push(this.createIdentifierExpression(this.consume(LuaTokenType.Identifier, 'Expected field name in offsetof.')));
+		} while (this.match(LuaTokenType.Dot));
 		const rightParen = this.consume(LuaTokenType.RightParen, 'Expected ")" after offsetof path.');
 		return {
 			kind: LuaSyntaxKind.OffsetOfExpression,

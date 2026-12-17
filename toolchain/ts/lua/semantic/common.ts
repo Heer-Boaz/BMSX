@@ -9,6 +9,7 @@ const RESERVED_LUA_INTRINSIC_NAME_SET = new Set<string>(RESERVED_LUA_INTRINSIC_N
 export function semanticSymbolKindToLuaSymbolKind(kind: SemanticSymbolKind): LuaSymbolKind {
 	switch (kind) {
 		case 'property':
+		case 'field':
 			return 'table_field';
 		case 'function':
 			return 'function';

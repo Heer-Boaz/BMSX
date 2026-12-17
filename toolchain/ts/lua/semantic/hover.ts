@@ -143,6 +143,7 @@ function declarationKindLabel(declaration: Decl): string {
 		case 'parameter':
 			return 'parameter';
 		case 'property':
+		case 'field':
 			return 'field';
 		case 'bss':
 			return 'bss';

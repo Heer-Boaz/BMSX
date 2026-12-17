@@ -19,5 +19,6 @@ export type SemanticSymbolKind =
 	| 'property'
 	| 'module'
 	| 'type'
+	| 'field'
 	| 'label'
 	| 'keyword';

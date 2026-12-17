@@ -353,7 +353,8 @@ export class WorkspaceSymbolResolver {
 	}
 
 	private resolveReferenceTargetsUncached(ref: Ref): readonly SymbolID[] {
-		if (ref.call?.module !== undefined) return EMPTY_SYMBOLS;
+		// A field is selected by the struct layout, which the static source reads own.
+		if (ref.call?.module !== undefined || ref.referenceKind === 'field') return EMPTY_SYMBOLS;
 		if (ref.referenceKind === 'type') {
 			const declaration = this.staticDeclarations.typeAt(this.dataByPath.get(ref.file)!, ref.name, ref.span);
 			return declaration === undefined ? EMPTY_SYMBOLS : [declaration.id];

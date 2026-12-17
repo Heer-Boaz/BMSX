@@ -44,7 +44,9 @@ export function getLuaSemanticAnnotations(file: FileSemanticData): SemanticAnnot
 	});
 	file.referencesBySyntax.forEach((ref, node) => {
 		const member = ref.referenceKind === 'member' || ref.referenceKind === 'method';
-		const kind = ref.target === undefined ? (ref.namePath.length > 1 ? 'property' : 'global') : kinds.get(ref.target)!;
+		const kind = ref.target !== undefined ? kinds.get(ref.target)!
+			: ref.referenceKind === 'type' || ref.referenceKind === 'field' ? ref.referenceKind
+			: ref.namePath.length > 1 ? 'property' : 'global';
 		const definition = ref.isWrite && (member ||
 			(ref.referenceKind === 'identifier' && ref.binding === undefined && ref.target !== undefined));
 		emit(ref.span, node.name.length, kind, definition ? 'definition' : 'usage');

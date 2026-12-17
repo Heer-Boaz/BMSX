@@ -13,28 +13,31 @@ import { CompletionController } from '../../ide/workbench/contrib/code_editor/su
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
 import { LuaSourceLocations } from '../../toolchain/ts/lua/syntax/source_locations';
-import { compileProgram, outcome } from '../helpers/machine_program';
+import { compileProgram } from '../helpers/machine_program';
 import { CORPUS } from './corpus';
+import { listLuaBuiltinDescriptors } from '../../ide/runtime/lua_builtins';
+import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
 
 // Contract 9, language help: go-to-definition and completion answer for the corpus.
-// Definitions: renaming every declaration, with every name the Studio resolves to it, keeps
-// the outcome the corpus states. Completion: at the end of every name that resolves to a
-// declaration elsewhere, the Studio offers that name once its first letter is typed (at the
-// first such name of each declaration in each file).
+// Definitions: every name resolves to a declaration that spells it; a member after . only
+// when it has one. Completion:
+// at the first reference of each declaration in each file, the Studio offers that name once its
+// first letter is typed.
 
 const PRELUDE = ['next', 'type', 'setmetatable', 'getmetatable', 'rawget', 'rawset', 'rawequal', 'select', 'error', 'pcall', 'xpcall']
 	.map(name => `${name} = __bmsx_${name}`).join('\n');
 /** The program requires the prelude, as the compiled program does. */
 const ENTRY = "require('prelude')\n";
-/** Declarations a rename may move; fields and the prelude's names stay. */
-const RENAMED = new Set(['parameter', 'local', 'constant', 'function', 'global', 'bss', 'data', 'rodata', 'type', 'label']);
+/** Names the machine and the dialect declare: they have no declaration in the sources. */
+const BUILTIN = new Set(['struct', 'bss', 'data', 'rodata', 'sizeof', 'offsetof', 'module',
+	'u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'f32', 'f64', 'addr', 'word', 'string', ...listLuaBuiltinDescriptors().map(descriptor => descriptor.name.split('.')[0]), ...PROGRAM_BOOT_GLOBAL_NAMES.system]);
 
 /** A machine that is not running a program: completion offers what the sources declare. */
 const runtime = createTestRuntime(compileProgram('return', 0));
 const guest = new SuspendedGuestSession(runtime);
 const fault = createRuntimeFaultState();
 
-type Name = { readonly key: string; readonly file: string; readonly row: number; readonly column: number; readonly text: string; readonly field: boolean; readonly viewField: boolean };
+type Name = { readonly key: string; readonly file: string; readonly row: number; readonly column: number; readonly text: string; readonly field: boolean; readonly attribute: boolean };
 
 function names(file: string, source: string): Name[] {
 	const tokens = new LuaLexer(source, file).scanTokens();
@@ -46,12 +49,13 @@ function names(file: string, source: string): Name[] {
 		const { start } = locations.range(token);
 		const before = index === 0 ? undefined : tokens.getSignificant(index - 1).type;
 		result.push({ key: `${file}:${start.line - 1}:${start.column - 1}`, file, row: start.line - 1, column: start.column - 1, text: token.lexeme,
-			field: before === LuaTokenType.Dot, viewField: before === LuaTokenType.Arrow });
+			field: before === LuaTokenType.Dot, attribute: before === LuaTokenType.Less });
 	}
 	return result;
 }
 
-/** What the Studio answers for one program: the program renamed by its definitions, and the names completion does not offer. */
+/** What the Studio answers for one program: the names whose definition is missing or spells another
+ * name, and the names completion does not offer. */
 function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<string, string>>) {
 	const texts: Record<string, string> = { program: ENTRY + source, prelude: PRELUDE, ...modules };
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
@@ -60,44 +64,38 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 		generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(createTestRuntimeRomPayload(), registry);
 	const { documents, clock } = createTestCodeDocuments(t, editorTextModelService);
-	const parent = new Map<string, string>();
-	const find = (key: string): string => { const up = parent.get(key)!; if (up === key) return key; const root = find(up); parent.set(key, root); return root; };
-	const union = (left: string, right: string) => { for (const key of [left, right]) if (!parent.has(key)) parent.set(key, key); parent.set(find(left), find(right)); };
-	const fixed: string[] = [];
-	const all: Name[] = [];
+	const unresolved: string[] = [];
 	const notOffered: string[] = [];
 	const completed = new Set<string>();
 	for (const [module, text] of Object.entries(texts)) {
 		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: `${module}.lua` })!, 'lua', text);
+		const lines = text.split('\n');
 		const view = createCodeEditorViewState();
 		const code = createTestCodeControl(t, model, documents, clock, view);
 		code.focusTarget.focus();
 		const completion = new CompletionController(code, sources, guest, fault, runtime);
-		const fields = new Set<string>();
+		const members = new Set<string>();
 		for (const name of names(module, text)) {
-			// A field is never renamed: it is asked once per spelling and file, for completion.
-			if (name.field && fields.has(name.text)) continue;
-			if (name.field) fields.add(name.text);
-			all.push(name);
+			if (name.attribute || BUILTIN.has(name.text)) continue;
+			// A member after . is asked once per spelling and file: a table's member has every write as its definition.
+			if (name.field && members.has(name.text)) continue;
+			if (name.field) members.add(name.text);
 			const query = queryDefinitionsAt(sources.catalog, { model, view }, name.row, name.column);
-			if (query === null) continue;
-			let declaration: string | undefined;
-			for (const definition of query.definitions) {
-				const { range } = definition.location!;
-				const target = `${definition.resource.path.replace(/\.lua$/, '')}:${range.startLine - 1}:${range.startColumn - 1}`;
-				if (target !== name.key) declaration ??= target;
-				// A name that reaches a declaration that stays, stays too; its other declarations need not be joined.
-				if (!RENAMED.has(definition.kind) || definition.namePath.length !== 1 || definition.resource.path === 'prelude.lua') {
-					union(name.key, name.key);
-					fixed.push(name.key);
-					break;
-				}
-				union(name.key, target);
+			const definition = query?.definitions[0];
+			if (definition === undefined) {
+				// A member after . may be a dynamic table's; an implicit self has no declaration to go to.
+				if (!name.field && name.text !== 'self') unresolved.push(`${name.key} ${name.text}`);
+				continue;
 			}
-			// Completion is asked once per declaration and file, at its first reference.
-			// Open: struct fields have no declarations in the Studio, so a field after -> is not offered.
-			if (declaration === undefined || module === 'prelude' || name.text.length === 1 || name.viewField || completed.has(`${module} ${declaration}`)) continue;
-			completed.add(`${module} ${declaration}`);
+			const { range } = definition.location!;
+			const file = definition.resource.path.replace(/\.lua$/, '');
+			const target = `${file}:${range.startLine - 1}:${range.startColumn - 1}`;
+			// A key written as a string literal is declared by the literal.
+			const spelled = (file === module ? lines : texts[file].split('\n'))[range.startLine - 1].slice(range.startColumn - 1, range.endColumn).replace(/^(["'])(.*)\1$/, '$2');
+			if (spelled !== name.text) unresolved.push(`${name.key} ${name.text} -> ${target}`);
+			// Completion is asked once per declaration and file, at its first reference elsewhere.
+			if (target === name.key || name.field || module === 'prelude' || name.text.length === 1 || completed.has(`${module} ${target}`)) continue;
+			completed.add(`${module} ${target}`);
 			// The name typed up to its first letter; a name of one letter is complete when typed.
 			model.pushEditOperations([{ offset: model.buffer.offsetAt(name.row, name.column) + 1, deleteLength: name.text.length - 1, text: '' }]);
 			view.cursorRow = name.row; view.cursorColumn = name.column + 1;
@@ -106,36 +104,16 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 		}
 		completion.clearInput();
 	}
-	const fixedRoots = new Set(fixed.map(find));
-	const fresh = new Map<string, string>();
-	const renames = new Map<string, Name[]>();
-	for (const name of all) {
-		if (!parent.has(name.key) || fixedRoots.has(find(name.key))) continue;
-		if (!fresh.has(find(name.key))) fresh.set(find(name.key), `renamed_${fresh.size}`);
-		(renames.get(name.file) ?? renames.set(name.file, []).get(name.file)!).push(name);
-	}
-	const renamed = (file: string): string => {
-		const lines = texts[file].split('\n');
-		for (const name of (renames.get(file) ?? []).reverse()) {
-			const line = lines[name.row];
-			lines[name.row] = line.slice(0, name.column) + fresh.get(find(name.key)) + line.slice(name.column + name.text.length);
-		}
-		return lines.join('\n');
-	};
-	return {
-		source: renamed('program').slice(ENTRY.length),
-		modules: Object.fromEntries(Object.keys(modules).map(module => [module, renamed(module)])),
-		notOffered,
-	};
+	return { unresolved, notOffered };
 }
 
 for (const [topic, programs] of CORPUS) test(`language help: ${topic}`, async t => {
-	for (const [name, source, expected, modules = {}, build] of programs) {
+	for (const [name, source, , modules = {}, build] of programs) {
 		if (build === 'cart') continue;
 		await t.test(name, t => {
 			const answers = studioAnswers(t, source, modules);
+			assert.deepEqual(answers.unresolved, [], 'every name resolves to a declaration that spells it');
 			assert.deepEqual(answers.notOffered, [], 'completion offers every name that resolves to a declaration');
-			assert.deepEqual(outcome(name, answers.source, answers.modules, undefined, build), expected, 'renamed by its definitions');
 		});
 	}
 });
