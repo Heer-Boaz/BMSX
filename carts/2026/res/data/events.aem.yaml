@@ -294,6 +294,34 @@ events:
         channel: music
         rules:
             - go: { audio: { $asset: audio:exit } }
+    shot_focus:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_61 } }
+    shot_freeze:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_2a } }
+    super_call:
+        channel: pa
+        rules:
+            - go: { audio: { $asset: audio:cue_91 } }
+    hyper_call:
+        channel: pa
+        rules:
+            - go: { audio: { $asset: audio:cue_92 } }
+    shot_call_finished:
+        channel: pa
+        rules:
+            - go: { stop: {} }
+    super_release:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5e } }
+    hyper_release:
+        channel: sfx
+        rules:
+            - go: { audio: { $asset: audio:cue_5d } }
     super_goal_call:
         channel: music
         rules:

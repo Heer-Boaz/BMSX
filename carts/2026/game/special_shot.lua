@@ -5,8 +5,6 @@ local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local available<const> = require('game/relations').available
 local claim<const> = require('services/possession').claim
-local sound<const> = require('game/sound')
-local cues<const> = require('audio/field_cues')
 local library<const> = require('cartlib/fsm/library')
 local shots<const> = require('content/special_shots')
 
@@ -15,9 +13,9 @@ local align_ball<const> = function(ball, player)
 	ball.y = (player.y << 16) | (ball.y & 65535)
 end
 
-local focus<const> = function(shot)
-	sound.play(cues.shot_focus)
-	shot.zoom_tick = 0
+local focus<const> = function(match)
+	match:emit('shot_focus')
+	match.special.zoom_tick = 0
 end
 
 -- Start on the receiver's field turn, which can still be the pass turn.
@@ -34,7 +32,7 @@ local begin<const> = function(match)
 		player.z = 0
 		return '/aura'
 	end
-	focus(shot)
+	focus(match)
 	if shot.variant == 0 then
 		player.z = 0x50
 		return '/bicycle'
@@ -49,7 +47,7 @@ local leap<const> = function(match)
 	shot.aura, shot.graphic = nil, 0
 	local player<const> = shot.actor
 	player.layer2, player.layer3, player.plain = 0, 0, 0
-	focus(shot)
+	focus(match)
 	local dx<const>, dy<const> = geo.vector(player.facing, 64)
 	shot.step_x, shot.step_y = dx // 131072, dy // 131072
 end
@@ -69,17 +67,18 @@ end
 
 local freeze<const> = function(match)
 	match.special.still = true
-	sound.play(cues.shot_freeze)
+	match:emit('shot_freeze')
 end
 
 local announce<const> = function(match)
-	sound.play(match.special.variant == 2 and cues.hyper_call or cues.super_call)
+	match:emit(match.special.variant == 2 and 'hyper_call' or 'super_call')
 end
 
 local unlock<const> = function(match)
 	local tracking<const> = match.tracking
 	tracking.offset_y, tracking.lock, tracking.locked = 0, nil, false
 	match.special.hud = true
+	match:emit('shot_call_finished')
 end
 
 local release<const> = function(match)
@@ -90,7 +89,7 @@ local release<const> = function(match)
 	ball.flags = ball.flags | (hyper and ball_flags.power_mask or ball_flags.powered)
 	claim(match, player)
 	local heading<const> = geo.polar((player.side == 0 and -pitch.goal_line or pitch.goal_line) - player.x, 0xe00 - player.y)
-	sound.play(hyper and cues.hyper_release or cues.super_release)
+	match:emit(hyper and 'hyper_release' or 'super_release')
 	ball.parked = false
 	ball:release(match.owner, player, heading, 64, 0)
 	match.highlight=weight.shot
@@ -106,11 +105,12 @@ local finish<const> = function(match)
 	local shot<const> = match.special
 	local player<const> = shot.actor
 	-- Each advance follows its displayed pose, including the last one.
-	if shot.variant == 2 then player.x = player.x + shot.step_x end
+	-- 1082E unlocks before the Hyper follow-through; 10944 and 10A18
+	-- unlock after it. Never cancel a later call during the Hyper flight.
+	if shot.variant == 2 then player.x = player.x + shot.step_x else unlock(match) end
 	player.z, player.draw_z, shot.graphic = 0, 0, 0
 	player.target, player.boost, player.primary_run = player.facing, 0, false -- 9DC4
 	player:reset_face()
-	unlock(match)
 	return '/idle'
 end
 
@@ -196,12 +196,14 @@ local advance<const> = function(match)
 	if shot.director.current_id ~= 'idle' then shot.director:update() end
 	if shot.out_tick then
 		shot.out_tick = shot.out_tick + 1
-		tracking.height = math.min(120, 32 + 3 * shot.out_tick)
+		-- 10C5E and 10C46 yield before testing the limit. Both final
+		-- steps are visible for one turn (122 outward, 30 inward).
+		tracking.height = shot.out_tick <= 30 and 32 + 3 * shot.out_tick or 120
 		shot.light = math.min(128, shot.out_tick * 8)
 		if shot.director.current_id == 'idle' and tracking.height == 120 then match.special = nil end
 	elseif shot.zoom_tick then
 		local tick<const> = shot.zoom_tick
-		if tick >= 15 then tracking.height = math.max(32, 120 - 6 * (tick - 14)) end
+		if tick >= 15 then tracking.height = tick < 30 and 120 - 6 * (tick - 14) or 32 end
 		if shot.variant == 2 then tracking.offset_y = math.min(112, 4 * tick) end
 		shot.light = math.max(0, math.min(128, (30 - tick) * 8))
 		shot.zoom_tick = tick + 1

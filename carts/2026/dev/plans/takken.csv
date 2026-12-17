@@ -5658,168 +5658,170 @@ main,010644,dbra,010638,gekoppeld,video/replay_buffer.wipe,verticale omvang via 
 main,01064C,counter expired,010650,gekoppeld,video/replay_buffer.wipe,tweede horizontale rand voltooid
 main,01064C,dbra,01064A,gekoppeld,video/replay_buffer.wipe,doorlopende tweede rand
 main,010650,rts,,gekoppeld,video/replay_buffer.wipe,afdekking klaar
-main,0106EC,jmp,indirect,open,,
-main,0106F2,table,0108CC,open,,
-main,0106F6,table,01099A,open,,
-main,0106FA,table,0106FE,open,,
-main,0106FE,jsr,010A64,open,,
-main,01071E,jsr,0067D2,open,,
-main,010732,jsr,0068CA,open,,
-main,01073E,jsr,002F7A,open,,
-main,010748,jsr,00C6CE,open,,
-main,010756,jsr,0034D2,open,,
-main,01075E,jsr,0008D8,open,,
-main,01076C,bcs,010770,open,,
-main,01076C,fallthrough,01076E,open,,
-main,010770,counter expired,010774,open,,
-main,010770,dbra,010718,open,,
-main,010774,jsr,010AF0,open,,
-main,010778,task 7,01089E,open,,
-main,010782,jsr,0009F0,open,,
+main,0106EC,jmp,0106FE,gekoppeld,game/special_shot.begin,variant 2 aura
+main,0106EC,jmp,0108CC,gekoppeld,game/special_shot.begin,variant 0 bicycle
+main,0106EC,jmp,01099A,gekoppeld,game/special_shot.begin,variant 1 overhead
+main,0106F2,table,0108CC,gekoppeld,game/special_shot.begin,bicycle bij eerste tabelwoord
+main,0106F6,table,01099A,gekoppeld,game/special_shot.begin,overhead bij tweede tabelwoord
+main,0106FA,table,0106FE,gekoppeld,game/special_shot.begin,aura bij derde tabelwoord
+main,0106FE,jsr,010A64,gekoppeld,game/special_shot.begin,Hyper zet veld stil en richt speler naar doel
+main,01071E,jsr,0067D2,gekoppeld,content/special_shots.aura,game/special_shot.publish projecteert speler
+main,010732,jsr,0068CA,gekoppeld,content/special_shots.aura,video/special_shot.draw schaal van één tot volledige projectie plus één
+main,01073E,jsr,002F7A,gekoppeld,content/special_shots.aura,aura 1654 tot 1656
+main,010748,jsr,00C6CE,gekoppeld,content/special_shots.aura,video/pitch_sprites.compose laat speler zichtbaar
+main,010756,jsr,0034D2,gekoppeld,content/special_shots.aura,draai 31 kleuren via video/indexed.cycle
+main,01075E,jsr,0008D8,gekoppeld,content/special_shots.aura,één beurt per aurastap
+main,01076C,bcs,010770,gekoppeld,content/special_shots.aura,fase onder 300h
+main,01076C,fallthrough,01076E,gekoppeld,content/special_shots.aura,fase na 22 beurten terug op nul
+main,010770,counter expired,010774,gekoppeld,content/special_shots.aura,41 beurten klaar
+main,010770,dbra,010718,gekoppeld,content/special_shots.aura,volgende groeibeurt
+main,010774,jsr,010AF0,gekoppeld,game/special_shot.leap,focus bij afzet
+main,010778,task 7,01089E,gekoppeld,game/special_shot.leap,verticale camerataak voor Hyper
+main,010782,jsr,0009F0,gekoppeld,game/special_shot.leap,advance telt vanaf afzet
 main,01079A,airborne callback,01089C,geen_effect,,Hyper kiest lege 1089C
 main,01079E,jsr,00CB0C,gekoppeld,content/special_shots.jump,zes veldticks impuls 18 stap 32 via 54F en 557
-main,0107B8,task 7,010C6E,open,,
-main,0107C2,jsr,0009F0,open,,
-main,0107CE,beq,0107D4,open,,
-main,0107CE,fallthrough,0107D0,open,,
-main,0107D8,jsr,010858,open,,
-main,0107DC,counter expired,0107E0,open,,
-main,0107DC,dbra,0107D8,open,,
-main,0107E4,jsr,000972,open,,
-main,0107EC,jsr,001884,open,,
-main,0107F6,jsr,0008D8,open,,
-main,0107FE,jsr,010CE8,open,,
-main,01080A,jsr,0009C8,open,,
-main,01081A,jsr,0009E6,open,,
-main,010826,jsr,00490A,open,,
-main,01082A,jsr,010B6A,open,,
-main,01082E,jsr,010B14,open,,
-main,010834,jsr,010858,open,,
-main,010848,counter expired,01084C,open,,
-main,010848,dbra,010834,open,,
-main,010852,jmp,009D9E,open,,
-main,01085E,jsr,0067D2,open,,
-main,010864,jsr,0068CA,open,,
-main,010872,jsr,002F7A,open,,
-main,010880,jsr,002F7A,open,,
-main,010888,jsr,0008D8,open,,
-main,010896,bcs,01089A,open,,
-main,010896,fallthrough,010898,open,,
-main,01089A,rts,,open,,
+main,0107B8,task 7,010C6E,gekoppeld,game/special_shot.contact,bal boven voet op hoogte 1C0
+main,0107C2,jsr,0009F0,gekoppeld,game/special_shot.contact,laat bal naast speler zakken
+main,0107CE,beq,0107D4,gekoppeld,game/special_shot.contact,video/special_shot.draw zonder spiegel
+main,0107CE,fallthrough,0107D0,gekoppeld,game/special_shot.contact,beide lagen horizontaal spiegelen
+main,0107D8,jsr,010858,gekoppeld,game/special_shot.contact,content/special_shots.spin dubbele pose
+main,0107DC,counter expired,0107E0,gekoppeld,game/special_shot.contact,31 contactbeurten klaar
+main,0107DC,dbra,0107D8,gekoppeld,game/special_shot.contact,volgende contactbeurt
+main,0107E4,jsr,000972,gekoppeld,game/special_shot.register,freeze houdt projectie vast
+main,0107EC,jsr,001884,gekoppeld,game/special_shot.register,shot_freeze op sfx
+main,0107F6,jsr,0008D8,gekoppeld,game/special_shot.register,wachttijd binnen freeze van 42 beurten
+main,0107FE,jsr,010CE8,gekoppeld,game/special_shot.register,caption met Hyper en Shoot
+main,01080A,jsr,0009C8,gekoppeld,game/special_shot.register,release hervat veld
+main,01081A,jsr,0009E6,gekoppeld,game/special_shot.register,out_tick voor uitzoomen
+main,010826,jsr,00490A,gekoppeld,game/special_shot.register,veldlicht terug via advance
+main,01082A,jsr,010B6A,gekoppeld,game/special_shot.register,release met power_mask
+main,01082E,jsr,010B14,gekoppeld,game/special_shot.register,unlock voor vervolgbeweging
+main,010834,jsr,010858,gekoppeld,game/special_shot.register,hyper_follow gebruikt doorlopende spin
+main,010848,counter expired,01084C,gekoppeld,game/special_shot.register,na 21 beurten laatste stap via finish
+main,010848,dbra,010834,gekoppeld,game/special_shot.register,volgende stap van 32
+main,010852,jmp,009D9E,gekoppeld,game/special_shot.register,finish terug naar veld met z nul
+main,01085E,jsr,0067D2,gekoppeld,video/special_shot.draw,game/special_shot.publish projecteert Hyper
+main,010864,jsr,0068CA,gekoppeld,video/special_shot.draw,halve schaal zonder veld-LOD
+main,010872,jsr,002F7A,gekoppeld,video/special_shot.draw,eerste laag vanaf 164E
+main,010880,jsr,002F7A,gekoppeld,video/special_shot.draw,tweede laag vanaf 1642
+main,010888,jsr,0008D8,gekoppeld,content/special_shots.spin,één beurt per pose
+main,010896,bcs,01089A,gekoppeld,content/special_shots.spin,fase blijft onder 300h
+main,010896,fallthrough,010898,gekoppeld,content/special_shots.spin,fase terug op nul bij 318h
+main,01089A,rts,,gekoppeld,content/special_shots.spin,contact of vervolg hervatten
 main,01089C,rts,,geen_effect,,geen extra actie tijdens Hyper-sprong
-main,0108A4,jsr,0008D8,open,,
-main,0108B0,bne,0108BE,open,,
-main,0108B0,fallthrough,0108B2,open,,
-main,0108BC,bcs,0108A0,open,,
-main,0108BC,fallthrough,0108BE,open,,
-main,0108BE,jsr,000A82,open,,
-main,0108CC,jsr,010A64,open,,
-main,0108D0,jsr,010AF0,open,,
-main,0108DE,jsr,010BD0,open,,
-main,0108E2,task 7,010C9A,open,,
-main,0108EC,jsr,0009F0,open,,
-main,0108F2,jsr,010BD0,open,,
-main,0108FA,jsr,000972,open,,
-main,010902,jsr,001884,open,,
-main,01090C,jsr,0008D8,open,,
-main,010914,jsr,010CE8,open,,
-main,010920,jsr,0009C8,open,,
-main,01092C,jsr,0009E6,open,,
-main,010938,jsr,00490A,open,,
-main,01093C,jsr,010B7C,open,,
-main,010940,jsr,010BD0,open,,
-main,010944,jsr,010B14,open,,
-main,01094E,jmp,009D9E,open,,
-main,01099A,jsr,010A64,open,,
-main,01099E,jsr,010AF0,open,,
-main,0109B2,jsr,010BE6,open,,
-main,0109B6,task 7,010C7C,open,,
-main,0109C0,jsr,0009F0,open,,
-main,0109C6,jsr,010BE6,open,,
-main,0109CE,jsr,000972,open,,
-main,0109D6,jsr,001884,open,,
-main,0109E0,jsr,0008D8,open,,
-main,0109E8,jsr,010CE8,open,,
-main,0109F4,jsr,0009C8,open,,
-main,010A00,jsr,0009E6,open,,
-main,010A0C,jsr,00490A,open,,
-main,010A10,jsr,010B7C,open,,
-main,010A14,jsr,010BE6,open,,
-main,010A18,jsr,010B14,open,,
-main,010A1C,jmp,009D9E,open,,
-main,010A82,jsr,003436,open,,
-main,010A8A,jsr,00094A,open,,
-main,010A94,jsr,00094A,open,,
-main,010AA4,jsr,001F94,open,,
-main,010AAE,jsr,002C52,open,,
-main,010ABC,jsr,001F94,open,,
-main,010AD0,jsr,00094A,open,,
-main,010AEE,rts,,open,,
-main,010AF4,jsr,001884,open,,
-main,010B00,jsr,00490A,open,,
-main,010B0C,jsr,0009E6,open,,
-main,010B12,rts,,open,,
+main,0108A4,jsr,0008D8,gekoppeld,game/special_shot.advance,verticale stap per zoombeurt
+main,0108B0,bne,0108BE,onbereikbaar,,Hyper bereikt 112 na 28 stappen vóór vrijgave na sprong en 31 contactbeurten
+main,0108B0,fallthrough,0108B2,gekoppeld,game/special_shot.advance,bal nog niet los
+main,0108BC,bcs,0108A0,gekoppeld,game/special_shot.advance,offset_y vier hoger
+main,0108BC,fallthrough,0108BE,gekoppeld,game/special_shot.advance,112 bereikt
+main,0108BE,jsr,000A82,gekoppeld,game/special_shot.advance,offset_y blijft 112 tot unlock
+main,0108CC,jsr,010A64,gekoppeld,game/special_shot.register,begin met speler op 50h
+main,0108D0,jsr,010AF0,gekoppeld,game/special_shot.register,focus bij eerste bicycle-beeld
+main,0108DE,jsr,010BD0,gekoppeld,game/special_shot.register,shots.bicycle.windup
+main,0108E2,task 7,010C9A,gekoppeld,game/special_shot.register,bal recht boven speler vanaf 160h
+main,0108EC,jsr,0009F0,gekoppeld,game/special_shot.register,contact start val
+main,0108F2,jsr,010BD0,gekoppeld,game/special_shot.register,shots.bicycle.contact
+main,0108FA,jsr,000972,gekoppeld,game/special_shot.register,freeze houdt laatste projectie vast
+main,010902,jsr,001884,gekoppeld,game/special_shot.register,shot_freeze op sfx
+main,01090C,jsr,0008D8,gekoppeld,game/special_shot.register,wachttijd binnen freeze
+main,010914,jsr,010CE8,gekoppeld,game/special_shot.register,caption met Super en Shoot
+main,010920,jsr,0009C8,gekoppeld,game/special_shot.register,release hervat veld
+main,01092C,jsr,0009E6,gekoppeld,game/special_shot.register,out_tick voor uitzoomen
+main,010938,jsr,00490A,gekoppeld,game/special_shot.register,veldlicht terug via advance
+main,01093C,jsr,010B7C,gekoppeld,game/special_shot.register,release met powered
+main,010940,jsr,010BD0,gekoppeld,game/special_shot.register,shots.bicycle.follow
+main,010944,jsr,010B14,gekoppeld,game/special_shot.register,unlock na vervolg
+main,01094E,jmp,009D9E,gekoppeld,game/special_shot.register,finish met z nul
+main,01099A,jsr,010A64,gekoppeld,game/special_shot.register,begin met camera-offset 50h en speler op grond
+main,01099E,jsr,010AF0,gekoppeld,game/special_shot.register,focus bij eerste overhead-beeld
+main,0109B2,jsr,010BE6,gekoppeld,game/special_shot.register,shots.overhead.windup
+main,0109B6,task 7,010C7C,gekoppeld,game/special_shot.register,bal naast speler vanaf 160h
+main,0109C0,jsr,0009F0,gekoppeld,game/special_shot.register,contact start val
+main,0109C6,jsr,010BE6,gekoppeld,game/special_shot.register,shots.overhead.contact
+main,0109CE,jsr,000972,gekoppeld,game/special_shot.register,freeze houdt laatste projectie vast
+main,0109D6,jsr,001884,gekoppeld,game/special_shot.register,shot_freeze op sfx
+main,0109E0,jsr,0008D8,gekoppeld,game/special_shot.register,wachttijd binnen freeze
+main,0109E8,jsr,010CE8,gekoppeld,game/special_shot.register,caption met Super en Shoot
+main,0109F4,jsr,0009C8,gekoppeld,game/special_shot.register,release hervat veld
+main,010A00,jsr,0009E6,gekoppeld,game/special_shot.register,out_tick voor uitzoomen
+main,010A0C,jsr,00490A,gekoppeld,game/special_shot.register,veldlicht terug via advance
+main,010A10,jsr,010B7C,gekoppeld,game/special_shot.register,release met powered
+main,010A14,jsr,010BE6,gekoppeld,game/special_shot.register,shots.overhead.follow
+main,010A18,jsr,010B14,gekoppeld,game/special_shot.register,unlock na vervolg
+main,010A1C,jmp,009D9E,gekoppeld,game/special_shot.register,finish terug naar veld
+main,010A82,jsr,003436,gekoppeld,game/special_shot.begin,video/special_shot.draw leest 32 actieve tenue-kleuren rechtstreeks
+main,010A8A,jsr,00094A,gekoppeld,game/special_shot.begin,score.clock stil tijdens cutaway
+main,010A94,jsr,00094A,geen_effect,,taak 25 komt direct uit bij DB6 en verlaat via A82
+main,010AA4,jsr,001F94,gekoppeld,game/special_shot.begin,video/scoreboard.draw verbergt klok tijdens opname
+main,010AAE,jsr,002C52,gekoppeld,game/special_shot.begin,video/scoreboard.draw onderdrukt vaste HUD-sprites
+main,010ABC,jsr,001F94,gekoppeld,game/special_shot.begin,video/scoreboard.draw verbergt score
+main,010AD0,jsr,00094A,gekoppeld,game/special_shot.begin,ball.parked onderbreekt normale baltaak
+main,010AEE,rts,,gekoppeld,game/special_shot.begin,camera.lock op ontvanger
+main,010AF4,jsr,001884,gekoppeld,game/special_shot.focus,shot_focus speelt 61
+main,010B00,jsr,00490A,gekoppeld,game/special_shot.focus,veld verduistert via advance
+main,010B0C,jsr,0009E6,gekoppeld,game/special_shot.focus,zoom_tick start inwaartse beweging
+main,010B12,rts,,gekoppeld,game/special_shot.focus,terug naar windup of sprong
 main,010B2E,jsr,01F668,gekoppeld,video/scoreboard.draw,klok terug na speciale opname
-main,010B38,jsr,00099C,open,,
+main,010B38,jsr,00099C,gekoppeld,game/special_shot.unlock,reguliere klok via game/match.advance
 main,010B3E,jsr,01F67C,gekoppeld,video/scoreboard.draw,score terug na speciale opname
-main,010B44,jsr,01F788,open,,
-main,010B4E,jsr,0009E6,open,,
-main,010B58,jsr,001A58,open,,
-main,010B62,jsr,001A58,open,,
-main,010B68,rts,,open,,
-main,010B6E,jsr,001884,open,,
-main,010B7A,bra,010B8C,open,,
-main,010B80,jsr,001884,open,,
-main,010B8C,jsr,008578,open,,
-main,010B96,jsr,00099C,open,,
-main,010BA4,bne,010BA8,open,,
-main,010BA4,fallthrough,010BA6,open,,
-main,010BB4,jsr,00733C,open,,
-main,010BBE,jsr,00852A,open,,
-main,010BC4,rts,,open,,
-main,010BDA,bra,010BF0,open,,
-main,010BF4,beq,010BFA,open,,
-main,010BF4,fallthrough,010BF6,open,,
-main,010C02,jsr,0067D2,open,,
-main,010C08,jsr,0068CA,open,,
-main,010C12,jsr,002F7A,open,,
-main,010C1A,jsr,0008D8,open,,
-main,010C20,counter expired,010C24,open,,
-main,010C20,dbra,010BFC,open,,
-main,010C28,bpl,010BFC,open,,
-main,010C28,fallthrough,010C2A,open,,
-main,010C2A,rts,,open,,
-main,010C32,bpl,010C56,open,,
-main,010C32,fallthrough,010C34,open,,
-main,010C38,jsr,0008D8,open,,
-main,010C46,jsr,0008D8,open,,
-main,010C4E,bcs,010C40,open,,
-main,010C4E,fallthrough,010C50,open,,
-main,010C52,jsr,000A82,open,,
-main,010C5E,jsr,0008D8,open,,
-main,010C66,bcc,010C58,open,,
-main,010C66,fallthrough,010C68,open,,
-main,010C6A,jsr,000A82,open,,
-main,010C7A,bra,010C88,open,,
-main,010C8C,beq,010C94,open,,
-main,010C8C,fallthrough,010C8E,open,,
-main,010C92,bra,010C98,open,,
-main,010C98,bra,010CA2,open,,
-main,010CAC,jsr,0067D2,open,,
-main,010CB2,jsr,0068CA,open,,
-main,010CC0,jsr,002F7A,open,,
-main,010CC8,jsr,0008D8,open,,
-main,010CD4,bne,010CE4,open,,
-main,010CD4,fallthrough,010CD6,open,,
-main,010CDA,bgt,010CA6,open,,
-main,010CDA,fallthrough,010CDC,open,,
-main,010CE2,bra,010CA6,open,,
-main,010CE4,jsr,000A82,open,,
-main,010CF0,jsr,0009E6,open,,
-main,010CFA,jsr,0008D8,open,,
-main,010D04,bne,010CF6,open,,
-main,010D04,fallthrough,010D06,open,,
-main,010D06,rts,,open,,
+main,010B44,jsr,01F788,geen_effect,,1F788 is RTS
+main,010B4E,jsr,0009E6,geen_effect,,taak 25 verlaat direct via DB6
+main,010B58,jsr,001A58,gekoppeld,game/special_shot.unlock,shot_call_finished stopt 91 op pa
+main,010B62,jsr,001A58,gekoppeld,game/special_shot.unlock,dezelfde stop geldt voor 92 bij Hyper
+main,010B68,rts,,gekoppeld,game/special_shot.unlock,HUD zichtbaar en doelvolging vrij
+main,010B6E,jsr,001884,gekoppeld,game/special_shot.release,hyper_release speelt 5D
+main,010B7A,bra,010B8C,gekoppeld,game/special_shot.release,power_mask vóór gedeeld schot
+main,010B80,jsr,001884,gekoppeld,game/special_shot.release,super_release speelt 5E
+main,010B8C,jsr,008578,gekoppeld,game/special_shot.release,services/possession.claim voor laatste aanraking
+main,010B96,jsr,00099C,gekoppeld,game/special_shot.release,ball.parked uit
+main,010BA4,bne,010BA8,gekoppeld,game/special_shot.release,doel op positieve X
+main,010BA4,fallthrough,010BA6,gekoppeld,game/special_shot.release,doel op negatieve X
+main,010BB4,jsr,00733C,gekoppeld,game/special_shot.release,geo.polar naar doellijn en Y 0E00
+main,010BBE,jsr,00852A,gekoppeld,game/special_shot.release,ball:release met snelheid 64
+main,010BC4,rts,,gekoppeld,game/special_shot.release,begin vervolgbeweging
+main,010BDA,bra,010BF0,gekoppeld,content/special_shots,costume uit eerste tabel voor bicycle
+main,010BF4,beq,010BFA,gekoppeld,content/special_shots,video/special_shot.draw zonder spiegel
+main,010BF4,fallthrough,010BF6,gekoppeld,content/special_shots,tweede ploeg gespiegeld
+main,010C02,jsr,0067D2,gekoppeld,content/special_shots,game/special_shot.publish positie op veld
+main,010C08,jsr,0068CA,gekoppeld,content/special_shots,video/special_shot.draw halve schaal
+main,010C12,jsr,002F7A,gekoppeld,content/special_shots,pose telt tenue-offset op bij grafisch nummer
+main,010C1A,jsr,0008D8,gekoppeld,content/special_shots,handmatige tijdlijn één beurt verder
+main,010C20,counter expired,010C24,gekoppeld,content/special_shots,laatste beurt van pose
+main,010C20,dbra,010BFC,gekoppeld,content/special_shots,extra beurten zelfde pose
+main,010C28,bpl,010BFC,gekoppeld,content/special_shots,volgende pose
+main,010C28,fallthrough,010C2A,gekoppeld,content/special_shots,FFFF beëindigt strip
+main,010C2A,rts,,gekoppeld,content/special_shots,on_finished naar volgende fase
+main,010C32,bpl,010C56,gekoppeld,game/special_shot.advance,uitzoomen bij vrijgave
+main,010C32,fallthrough,010C34,gekoppeld,game/special_shot.advance,inzoomen bij focus
+main,010C38,jsr,0008D8,gekoppeld,game/special_shot.advance,vijftien beurten voor inzoomen
+main,010C46,jsr,0008D8,gekoppeld,game/special_shot.advance,één beurt na verlaging met zes
+main,010C4E,bcs,010C40,gekoppeld,game/special_shot.advance,hoogte boven 32 dus verder inzoomen
+main,010C4E,fallthrough,010C50,gekoppeld,game/special_shot.advance,na laatste beeld op 30 terug naar 32
+main,010C52,jsr,000A82,gekoppeld,game/special_shot.advance,hoogte 32 tot uitzoomen
+main,010C5E,jsr,0008D8,gekoppeld,game/special_shot.advance,één beurt na verhoging met drie
+main,010C66,bcc,010C58,gekoppeld,game/special_shot.advance,hoogte hoogstens 120 dus verder uitzoomen
+main,010C66,fallthrough,010C68,gekoppeld,game/special_shot.advance,na laatste beeld op 122 terug naar 120
+main,010C6A,jsr,000A82,gekoppeld,game/special_shot.advance,uitzoomen klaar
+main,010C7A,bra,010C88,gekoppeld,game/special_shot.advance,Hyper start op 1C0 met drempel 140
+main,010C8C,beq,010C94,gekoppeld,game/special_shot.advance,contact schuift bal naar negatieve X
+main,010C8C,fallthrough,010C8E,gekoppeld,game/special_shot.advance,contact schuift bal naar positieve X
+main,010C92,bra,010C98,gekoppeld,game/special_shot.advance,plus A0 naar valtraject
+main,010C98,bra,010CA2,gekoppeld,game/special_shot.advance,val naast speler starten
+main,010CAC,jsr,0067D2,gekoppeld,game/special_shot.advance,publish projecteert zakkende bal
+main,010CB2,jsr,0068CA,gekoppeld,game/special_shot.advance,video/special_shot.draw halve balschaal
+main,010CC0,jsr,002F7A,gekoppeld,game/special_shot.advance,video/special_shot.draw sprite 51 palet 8A
+main,010CC8,jsr,0008D8,gekoppeld,game/special_shot.advance,volgende beurt zolang boot actief en niet bevroren
+main,010CD4,bne,010CE4,gekoppeld,game/special_shot.advance,release stopt val
+main,010CD4,fallthrough,010CD6,gekoppeld,game/special_shot.advance,val blijft actief
+main,010CDA,bgt,010CA6,gekoppeld,game/special_shot.advance,hoogte onder drempel vasthouden
+main,010CDA,fallthrough,010CDC,gekoppeld,game/special_shot.advance,nog één stap van 20h omlaag
+main,010CE2,bra,010CA6,gekoppeld,game/special_shot.advance,volgende projectie met lagere bal
+main,010CE4,jsr,000A82,gekoppeld,game/special_shot.advance,boot uit bij vrijgave
+main,010CF0,jsr,0009E6,gekoppeld,game/special_shot.register,caption en announce voor Super of Hyper
+main,010CFA,jsr,0008D8,gekoppeld,game/special_shot.register,volgende beurt van aankondiging
+main,010D04,bne,010CF6,gekoppeld,game/special_shot.register,melding loopt nog
+main,010D04,fallthrough,010D06,gekoppeld,game/special_shot.register,clear voorbij
+main,010D06,rts,,gekoppeld,game/special_shot.register,release na laatste lege beurt
 main,010D0E,bra,010D16,gekoppeld,field_effects.launch,eerste strip vanaf 16AF
 main,010D1A,jsr,001884,gekoppeld,field_effects.launch,tumbling_gear
 main,010D24,jsr,001FB6,gekoppeld,field_effects.launch,random voor horizontale snelheid

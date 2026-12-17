@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 16.292 | 10.952 | 1.915 | 66 | 995 | 316 | 81 | 1.967 | 67,22% |
+| main | 16.294 | 11.107 | 1.758 | 66 | 995 | 317 | 84 | 1.967 | 68,17% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.805 | 10.952 | 1.915 | 66 | 1.008 | 316 | 81 | 2.467 | 65,17% |
+| Samen | 16.807 | 11.107 | 1.758 | 66 | 1.008 | 317 | 84 | 2.467 | 66,09% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 345 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 339 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -24,7 +24,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 | Controle | Bereik | Uitkomst |
 |---|---|---|
 | CPU-index | 1.208/1.208 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 90/90 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.291 |
+| Indirect en decoderstops | 89/89 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.291 |
 | Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 106D2–10D06 | Speciale schoten: drie doelen van 106EC, 158 gekoppeld, 5 zonder effect en 1 onbereikbaar. Geen open routes. | Laatste zoomstap op hoogte 30 en 122 behouden. AEM stopt 91/92 bij terugkeer HUD; Hyper vóór en Super na vervolgpose. special, special_screen, orders, goal_audio, score_audio: 55 geslaagd. Extra APU-proef voor drie varianten: PA actief tijdens tekst en stil 24 beurten na lancering. |
 | 27164–28122 en 1D310 | 143 opdrachten via 27C90, twaalf doelen. 25C90–28122 samen: 754 gekoppeld, 37 bord, 57 onbereikbaar via bekende ingangen, 1 zonder effect, 1 ontbreekt (25D40), 0 open. | PRESENTED BY en uitgeverslogo gebruiken nu de afwisselende beeldlijnen van 27D64 en 27D8E. ending_film en ending_screen: 8 geslaagd. Extra cartopnamen ereronde op 4977, 5100, 5231 en 5350: beide overgangen en beide eindbeelden zichtbaar. |
 | 25C90–2617A en 27220–27366 | 168 routes: 133 gekoppeld, 33 bord, 1 onbereikbaar, 1 ontbreekt (25D40, extra paletbanken). | Juichende tribune vanaf de medailleopstelling tot het veld verdwijnt. ending_film, ending_screen en penalties: 19 geslaagd. Losse proef na zes strafschoppen met directe overgang van qualified naar medaillefilm: alle acht juichbeelden. |
 | 2617C–26718 | Camera van de drie eindfilms: 104 gekoppeld, 0 open. | Lensgegevens apart geïndexeerd; beweging, wachtvoorwaarden en ploegspiegeling statisch vergeleken met ending_camera en ending_lens. |
@@ -538,7 +539,6 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 0BD04,0BD12,0BED8 | BD18, zestien richtingsposities; BED0 zet A3 op BE58 | Beweging met en zonder bal, bijwerken van looprichting. |
 | 0BF50 | BF0C, zestien reacties van 2400C t/m slot 15 → 106D2 | hit_reactions en special_shot. 1BF0C in de tekstlisting is geen tweede tabel. |
 | 0CA64,0CAB6,0CB3E,0CBCC | A4 van de actie; o.a. A884, AD64, AE34, B0B6 en B18C | Speler en bal tijdens de sprong, niet alleen spriteweergave. Zie aerial en attack. |
-| 106EC | 106F2 → 108CC/1099A/106FE | Drie routes bij speciale actie; zie superschot.md. |
 | 10F4E | 10F12: zeven langwoorden vanaf ronde twee | Slot 21 vereist regio één; World keert via 10F58 terug. |
 | 110C0 | 110D2 + 2 × opdracht, getekende offset t.o.v. gekozen woord: 11110/1303C/1324C | Gewone keeper, doeltrap, reactie op tegendoelpunt. |
 | 1217C | 12172–1217C haalt terugkeeradres van stack | Uitgang, geen zevende reddingsstijl. |

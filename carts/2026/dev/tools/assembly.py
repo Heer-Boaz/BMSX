@@ -54,6 +54,14 @@ def analyze(data, base, mode, vectors, tables, out):
             if target:
                 transfer(slot, target, 'table')
     if mode == cs.CS_MODE_M68K_020:
+        # Replay PIC, Hyper jump, the two sets of three Super strips
+        # and their byte-sized costume offsets (FF terminator).
+        reserve(0x10652, 0x106d2, 'picture')
+        reserve(0x108c2, 0x108cc, 'poses')
+        reserve(0x10954, 0x1099a, 'poses')
+        reserve(0x10a22, 0x10a64, 'poses')
+        reserve(0x10bc6, 0x10bd0, 'costumes')
+        reserve(0x10bdc, 0x10be6, 'costumes')
         # Isolated keeper code between returns and the next decoded routine.
         # Index its branches without inventing calls from the live keeper task.
         pending.extend((0x11634, 0x1210e, 0x12a58))
@@ -290,6 +298,11 @@ def analyze(data, base, mode, vectors, tables, out):
                 elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_SHORT:
                     target, = struct.unpack_from('>h', data, offset+2)
                     target &= 0xffffffff
+                elif pc == 0x106ec:
+                    # The receiver variant indexes the longwords after JMP.
+                    for entry in struct.unpack_from('>3I', data, end):
+                        transfer(pc, entry, op)
+                    target = None
                 elif pc == 0x27c90:
                     for handler in sorted(credit_handlers):
                         transfer(pc, handler, 'jsr')

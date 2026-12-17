@@ -22,8 +22,8 @@ en en_sound_map). De resultaten blijven lokaal.
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
 | Instructies via statische paden | 36062 | 985 |
 | Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1208 | 83 |
-| Indirecte of niet gedecodeerde locaties | 90 | 7 |
-| Niet ingedeelde intervallen | 307 | 38 |
+| Indirecte of niet gedecodeerde locaties | 89 | 7 |
+| Niet ingedeelde intervallen | 301 | 38 |
 
 27C62 zet 27C88 op de stack vóór de sprong naar de titelprinter. Vanaf
 275CC telt de index 143 relatieve opdrachtwoorden tot en met 27C44.
