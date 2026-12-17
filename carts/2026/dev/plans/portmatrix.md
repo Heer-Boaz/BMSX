@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 7.538 | 5.432 | 64 | 414 | 209 | 59 | 1.912 | 48,23% |
+| main | 15.628 | 7.577 | 4.840 | 64 | 964 | 211 | 60 | 1.912 | 48,48% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 7.538 | 5.432 | 64 | 427 | 209 | 59 | 2.412 | 46,70% |
+| Samen | 16.141 | 7.577 | 4.840 | 64 | 977 | 211 | 60 | 2.412 | 46,94% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 281C8–2A314 · 86FA · spelerspaneel | Ranglijst: 441 routes uitsluitend na afloop, 103 gedeeld met attract, 5 bij initialisatie en één attractaanroep. Alle 550 uitgesteld. | Spelerspaneel: 39 gekoppeld, twee buiten de World-landenkeuze, één dubbele wisactie zonder effect. 18102 blijft open bij de overtrap. |
 | 2E954–2F340, 2F814–3009C, 305FA–30EA8 | Beide landengroepen vergeleken: 278 overeenkomstige aanvalsposities met afzonderlijke rolgrenzen en 12 extra demoposities in groep twee; 315 verdedigingsposities per groep. Na kopduel opnieuw reageren. Alleen voltooide achtervolgingen bepalen de remhoek. | 1.002 routes gesloten, waarvan 970 gekoppeld. Open in 2E000–30EAC: 2E75C en 2F0FA. positioning, attack, clearance, opposition, loose_ball, orders, two_ports, regroup: 131 geslaagd. |
 | 2E252–2E952, 2EEF8–2EFC8, 2F7B2–2F810, 30280–305F6 | Landenkeuze AI, looplijnen en druk. Bewakers per flank vervangen, tweede joystick bij eerste selectie toegestaan, wisselblokkering en loopbonus hersteld. Rustpose tijdens veldinvasie behalve bij de melding. | 340 routes gesloten. 2E75C blijft open vóór taakvervanging. invasion, orders, two_ports, positioning, opposition, attack, pass_credit: 98 geslaagd. |
 | 2D4C4–2E11A | Actiemenu: gedeelde deadline bij EXIT en heropenen, cursor bij toetreding, teamkop, bevestiging bij hoog saldo, coach en actie-HUD. | 364 routes: 265 gekoppeld, 6 ontbrekend (kastindelingen), 34 bord, 19 onbereikbaar, 40 demo. orders, orders_screen, two_ports, cup, special, special_screen: 89 geslaagd. |

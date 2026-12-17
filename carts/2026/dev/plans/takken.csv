@@ -2992,7 +2992,7 @@ main,0086E4,jsr,039E28,gekoppeld,cabinet.lobby,title.title
 main,0086EE,jsr,00870E,uitgesteld,,tweede demonstratie
 main,0086F2,jsr,008ABE,bord,,regionale selectie 8ABE
 main,0086F6,jsr,008CC0,bord,,bordtimer 8CC0
-main,0086FA,jsr,029040,open,,TOP OF PLAYERS na demonstraties: los van interactieve invoer
+main,0086FA,jsr,029040,uitgesteld,,TOP OF PLAYERS na tweede demonstratie
 main,008700,jsr,004502,bord,,F3-palet na ranglijst
 main,008704,jsr,004400,bord,,F3-lagen na ranglijst
 main,00870C,bra,0086B4,gekoppeld,cabinet.lobby,volgende attract_cycle
@@ -7298,7 +7298,7 @@ main,017106,beq,017114,open,,
 main,017106,fallthrough,017108,open,,
 main,01710C,jsr,0008D8,open,,
 main,017112,bra,017102,open,,
-main,017118,jsr,02A148,open,,
+main,017118,jsr,02A148,gekoppeld,game/goal_presentation,publiceer de maker bij de doelpuntviering
 main,017122,bpl,017128,open,,
 main,017122,fallthrough,017124,open,,
 main,017126,bra,017130,open,,
@@ -7329,7 +7329,7 @@ main,0171CC,bls,0171DA,open,,
 main,0171CC,fallthrough,0171CE,open,,
 main,0171D2,jsr,0008D8,open,,
 main,0171D8,bra,0171C6,open,,
-main,0171DA,jsr,02A252,open,,
+main,0171DA,jsr,02A252,gekoppeld,game/goal_sequence.await_touchline,paneel verdwijnt zodra de maker terug is over de lijn
 main,0171E4,beq,0171F0,open,,
 main,0171E4,fallthrough,0171E6,open,,
 main,0171EA,jsr,001A58,open,,
@@ -8684,7 +8684,7 @@ main,01AFB6,bcs,01AFBA,open,,
 main,01AFB6,fallthrough,01AFB8,open,,
 main,01AFBC,jsr,017554,open,,
 main,01AFC4,jsr,01ACAA,open,,
-main,01AFC8,jsr,02A252,open,,
+main,01AFC8,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,einde gele kaart verwijdert het paneel
 main,01AFCE,jsr,01AD98,open,,
 main,01AFD6,jsr,0008D8,open,,
 main,01AFEC,jsr,000AF4,open,,
@@ -8728,7 +8728,7 @@ main,01B134,jsr,000AF4,open,,
 main,01B13E,jsr,0008D8,open,,
 main,01B148,bne,01B13A,open,,
 main,01B148,fallthrough,01B14A,open,,
-main,01B14E,jsr,02A252,open,,
+main,01B14E,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,na vertrek van de weggestuurde speler verdwijnt het paneel
 main,01B158,jsr,0008D8,open,,
 main,01B168,bcs,01B16C,open,,
 main,01B168,fallthrough,01B16A,open,,
@@ -8739,7 +8739,7 @@ main,01B18A,jsr,001A58,open,,
 main,01B194,jsr,01ACD0,open,,
 main,01B19C,jsr,0008D8,open,,
 main,01B1A6,jsr,001A58,open,,
-main,01B1AC,jsr,02A252,open,,
+main,01B1AC,jsr,02A252,geen_effect,,tweede wisactie na geel (1AFC8) of rood (1B14E); geen nieuwe publicatie tussendoor
 main,01B1B2,bra,017D1E,open,,
 main,01B49C,jsr,000A82,open,,
 main,01B4A8,bne,01B4B6,open,,
@@ -10083,7 +10083,7 @@ main,020944,jsr,021588,open,,
 main,02095C,bpl,020960,open,,
 main,02095C,fallthrough,02095E,open,,
 main,020966,jsr,020E8C,open,,
-main,020986,jsr,02A148,open,,
+main,020986,jsr,02A148,gekoppeld,actors/referee/officiating,publiceer de overtreder bij het opsteken van de kaart
 main,02098E,task vector,0208D4,open,,
 main,020992,jsr,000AE8,open,,
 main,02099E,bne,0209B6,open,,
@@ -12597,591 +12597,591 @@ main,0280B6,rts,,open,,
 main,02811A,counter expired,02811E,open,,
 main,02811A,dbra,0280CA,open,,
 main,028122,rts,,open,,
-main,0281CC,jsr,02823C,open,,
-main,0281D0,jsr,029F9C,open,,
-main,0281D6,beq,0281EE,open,,
-main,0281D6,fallthrough,0281D8,open,,
-main,0281DE,jsr,00490A,open,,
-main,0281E4,jsr,0049BE,open,,
-main,0281EA,bra,028FD8,open,,
-main,0281EE,jsr,02827E,open,,
-main,0281F8,jsr,00490A,open,,
-main,0281FE,jmp,0283EC,open,,
-main,028248,counter expired,02824C,open,,
-main,028248,dbra,028246,open,,
-main,028254,jsr,002C22,open,,
-main,02825A,jsr,002BA0,open,,
-main,028260,jsr,002B4E,open,,
-main,028278,jsr,029C30,open,,
-main,02827C,rts,,open,,
-main,0282A0,counter expired,0282A4,open,,
-main,0282A0,dbra,02829E,open,,
-main,0282CA,beq,0282CE,open,,
-main,0282CA,fallthrough,0282CC,open,,
-main,0282DA,jsr,0009E6,open,,
-main,02831E,counter expired,028322,open,,
-main,02831E,dbra,028316,open,,
-main,02834A,bra,028350,open,,
-main,028354,counter expired,028358,open,,
-main,028354,dbra,028350,open,,
-main,028384,bra,02838A,open,,
-main,02838E,counter expired,028392,open,,
-main,02838E,dbra,02838A,open,,
-main,0283AC,bne,0283B4,open,,
-main,0283AC,fallthrough,0283AE,open,,
-main,0283B8,jsr,0008D8,open,,
-main,0283C4,jsr,02973C,open,,
-main,0283D2,jsr,029D0E,open,,
-main,0283EA,rts,,open,,
-main,0283F8,bge,028406,open,,
-main,0283F8,fallthrough,0283FA,open,,
-main,0283FE,jsr,001884,open,,
-main,028404,bra,028410,open,,
-main,02840A,jsr,001884,open,,
-main,028414,jsr,001884,open,,
-main,02842A,bne,028442,open,,
-main,02842A,fallthrough,02842C,open,,
-main,028430,beq,028442,open,,
-main,028430,fallthrough,028432,open,,
-main,02843A,jsr,01DA42,open,,
-main,02844A,bne,02847A,open,,
-main,02844A,fallthrough,02844C,open,,
-main,028450,beq,02847A,open,,
-main,028450,fallthrough,028452,open,,
-main,02845E,jsr,01DA42,open,,
-main,02846E,condition true,028472,open,,
-main,02846E,counter expired,028472,open,,
-main,02846E,dbeq,02845A,open,,
-main,028496,jsr,002D14,open,,
-main,0284AA,jsr,002D14,open,,
-main,0284BC,jsr,002D14,open,,
-main,0284C4,jsr,002C62,open,,
-main,0284D0,jsr,02973C,open,,
-main,0284E2,jsr,0008D8,open,,
-main,0284EA,counter expired,0284EE,open,,
-main,0284EA,dbra,028422,open,,
-main,0284EE,jsr,002AF0,open,,
-main,028514,counter expired,028518,open,,
-main,028514,dbra,028512,open,,
-main,028518,jsr,029EB6,open,,
-main,028528,bne,0288A4,open,,
-main,028528,fallthrough,02852C,open,,
-main,028532,bne,0288A4,open,,
-main,028532,fallthrough,028536,open,,
-main,02853C,bne,0288A4,open,,
-main,02853C,fallthrough,028540,open,,
-main,028546,bne,0288A4,open,,
-main,028546,fallthrough,02854A,open,,
-main,028550,bne,0288A4,open,,
-main,028550,fallthrough,028554,open,,
-main,028558,bne,0288A4,open,,
-main,028558,fallthrough,02855C,open,,
-main,028576,beq,0285A6,open,,
-main,028576,fallthrough,028578,open,,
-main,02857E,bgt,02859E,open,,
-main,02857E,fallthrough,028580,open,,
-main,028586,bgt,02859E,open,,
-main,028586,fallthrough,028588,open,,
-main,02859A,bra,0288A4,open,,
-main,0285A4,bra,0285B0,open,,
-main,0285AE,bne,0285E6,open,,
-main,0285AE,fallthrough,0285B0,open,,
-main,0285B4,bne,0285CC,open,,
-main,0285B4,fallthrough,0285B6,open,,
-main,0285BA,bge,0285CC,open,,
-main,0285BA,fallthrough,0285BC,open,,
-main,0285CA,bra,0285E6,open,,
-main,0285D0,bne,0285E6,open,,
-main,0285D0,fallthrough,0285D2,open,,
-main,0285D6,ble,0285E6,open,,
-main,0285D6,fallthrough,0285D8,open,,
-main,0285EE,bne,028616,open,,
-main,0285EE,fallthrough,0285F0,open,,
-main,0285F6,bne,0285FE,open,,
-main,0285F6,fallthrough,0285F8,open,,
-main,0285FC,bra,028602,open,,
-main,028604,bge,028616,open,,
-main,028604,fallthrough,028606,open,,
-main,028614,bra,028630,open,,
-main,02861A,bne,028630,open,,
-main,02861A,fallthrough,02861C,open,,
-main,028620,ble,028630,open,,
-main,028620,fallthrough,028622,open,,
-main,028636,beq,028864,open,,
-main,028636,fallthrough,02863A,open,,
-main,02866A,blt,028766,open,,
-main,02866A,fallthrough,02866E,open,,
-main,028672,beq,02885A,open,,
-main,028672,fallthrough,028676,open,,
-main,02867A,beq,028790,open,,
-main,02867A,fallthrough,02867E,open,,
-main,028684,bne,0288A4,open,,
-main,028684,fallthrough,028688,open,,
-main,0286D2,jsr,029D42,open,,
-main,0286F2,jsr,01DA42,open,,
-main,028718,beq,028724,open,,
-main,028718,fallthrough,02871A,open,,
-main,02871C,bne,028722,open,,
-main,02871C,fallthrough,02871E,open,,
-main,028720,bra,028724,open,,
-main,028732,blt,028748,open,,
-main,028732,fallthrough,028734,open,,
-main,028738,jsr,001884,open,,
-main,028742,jsr,001884,open,,
-main,028752,blt,0288A4,open,,
-main,028752,fallthrough,028756,open,,
-main,028762,bra,0288A4,open,,
-main,02877E,jsr,001884,open,,
-main,028788,jsr,001884,open,,
-main,02878E,bra,028728,open,,
-main,028798,blt,0288A4,open,,
-main,028798,fallthrough,02879C,open,,
-main,0287CA,blt,0288A4,open,,
-main,0287CA,fallthrough,0287CE,open,,
-main,0287FE,beq,028812,open,,
-main,0287FE,fallthrough,028800,open,,
-main,028802,bne,02880C,open,,
-main,028802,fallthrough,028804,open,,
-main,02880A,bra,028812,open,,
-main,028816,bne,02881A,open,,
-main,028816,fallthrough,028818,open,,
-main,028848,jsr,01DA42,open,,
-main,028852,jsr,001884,open,,
-main,028858,bra,0288A4,open,,
-main,028860,bra,0288A4,open,,
-main,02886C,blt,0288A4,open,,
-main,02886C,fallthrough,028870,open,,
-main,028880,bra,0288A4,open,,
-main,0288A8,bgt,0288D6,open,,
-main,0288A8,fallthrough,0288AA,open,,
-main,0288B4,bgt,0288D6,open,,
-main,0288B4,fallthrough,0288B6,open,,
-main,0288C6,bgt,0288D6,open,,
-main,0288C6,fallthrough,0288C8,open,,
-main,0288CE,bgt,0288D6,open,,
-main,0288CE,fallthrough,0288D0,open,,
-main,0288E0,jsr,0024B8,open,,
-main,0288F6,jsr,0024FE,open,,
-main,028912,beq,02891E,open,,
-main,028912,fallthrough,028914,open,,
-main,02891A,bne,028990,open,,
-main,02891A,fallthrough,02891E,open,,
-main,028924,bne,028A48,open,,
-main,028924,fallthrough,028928,open,,
-main,02892E,bne,028AB4,open,,
-main,02892E,fallthrough,028932,open,,
-main,028938,bne,0289F2,open,,
-main,028938,fallthrough,02893C,open,,
-main,028940,bne,02899C,open,,
-main,028940,fallthrough,028942,open,,
-main,028942,jsr,02900E,open,,
-main,02895C,jsr,002D14,open,,
-main,02896E,jsr,002D14,open,,
-main,028980,jsr,002D14,open,,
-main,028986,bra,028B4A,open,,
-main,028990,jsr,02900E,open,,
-main,028998,bra,028AFC,open,,
-main,0289A4,bgt,028AFC,open,,
-main,0289A4,fallthrough,0289A8,open,,
-main,0289A8,jsr,02900E,open,,
-main,0289B4,bgt,028AFC,open,,
-main,0289B4,fallthrough,0289B8,open,,
-main,0289C0,bra,028AFC,open,,
-main,028A00,bgt,028AFC,open,,
-main,028A00,fallthrough,028A04,open,,
-main,028A0C,bgt,028AFC,open,,
-main,028A0C,fallthrough,028A10,open,,
-main,028A22,bra,028AFC,open,,
-main,028A4E,bne,028942,open,,
-main,028A4E,fallthrough,028A52,open,,
-main,028A56,bge,028A5E,open,,
-main,028A56,fallthrough,028A58,open,,
-main,028A5C,bra,028AB4,open,,
-main,028A66,bgt,028B30,open,,
-main,028A66,fallthrough,028A6A,open,,
-main,028A72,bgt,028B30,open,,
-main,028A72,fallthrough,028A76,open,,
-main,028A8A,bra,0288FC,open,,
-main,028ABC,bgt,028B30,open,,
-main,028ABC,fallthrough,028ABE,open,,
-main,028AC6,bgt,028B30,open,,
-main,028AC6,fallthrough,028AC8,open,,
-main,028AE0,bra,028B30,open,,
-main,028B02,beq,028B14,open,,
-main,028B02,fallthrough,028B04,open,,
-main,028B08,jsr,001884,open,,
-main,028B1A,beq,028B2C,open,,
-main,028B1A,fallthrough,028B1C,open,,
-main,028B20,jsr,001884,open,,
-main,028B44,jsr,002D14,open,,
-main,028B4C,jsr,002C62,open,,
-main,028B58,jsr,02973C,open,,
-main,028B62,beq,028C98,open,,
-main,028B62,fallthrough,028B66,open,,
-main,028B6A,ble,028BFC,open,,
-main,028B6A,fallthrough,028B6E,open,,
-main,028B92,beq,028BA8,open,,
-main,028B92,fallthrough,028B94,open,,
-main,028B94,bgt,028BA0,open,,
-main,028B94,fallthrough,028B96,open,,
-main,028B9E,bra,028BA8,open,,
-main,028BAC,bne,028BB0,open,,
-main,028BAC,fallthrough,028BAE,open,,
-main,028BB6,beq,028BC4,open,,
-main,028BB6,fallthrough,028BB8,open,,
-main,028BD0,jsr,00202C,open,,
-main,028BD6,bpl,028BDA,open,,
-main,028BD6,fallthrough,028BD8,open,,
-main,028BDC,bne,028C44,open,,
-main,028BDC,fallthrough,028BDE,open,,
-main,028BF4,jsr,01DA42,open,,
-main,028BFA,bra,028C44,open,,
-main,028C06,jsr,01DA42,open,,
-main,028C22,bne,028C30,open,,
-main,028C22,fallthrough,028C24,open,,
-main,028C28,jsr,001884,open,,
-main,028C2E,bra,028C44,open,,
-main,028C34,jsr,001884,open,,
-main,028C3E,jsr,001884,open,,
-main,028C92,beq,028C98,open,,
-main,028C92,fallthrough,028C94,open,,
-main,028C94,jsr,029D42,open,,
-main,028C9E,bne,028CC8,open,,
-main,028C9E,fallthrough,028CA0,open,,
-main,028CB0,bge,028CBA,open,,
-main,028CB0,fallthrough,028CB2,open,,
-main,028CB8,bra,028CC4,open,,
-main,028CBE,jsr,01DA42,open,,
-main,028CC4,counter expired,028CC8,open,,
-main,028CC4,dbra,028CAC,open,,
-main,028CC8,bra,028CEA,open,,
-main,028CEA,jsr,0297B6,open,,
-main,028CF2,jsr,0008D8,open,,
-main,028CFC,bgt,028518,open,,
-main,028CFC,fallthrough,028D00,open,,
-main,028D06,bne,028518,open,,
-main,028D06,fallthrough,028D0A,open,,
-main,028D0A,bra,028D0E,open,,
-main,028D34,ble,028D60,open,,
-main,028D34,fallthrough,028D36,open,,
-main,028D4C,counter expired,028D50,open,,
-main,028D4C,dbra,028D4A,open,,
-main,028D5C,counter expired,028D60,open,,
-main,028D5C,dbra,028D30,open,,
-main,028D62,blt,028DF8,open,,
-main,028D62,fallthrough,028D66,open,,
-main,028D8A,counter expired,028D8E,open,,
-main,028D8A,dbra,028D88,open,,
-main,028D92,jsr,029A56,open,,
-main,028DA0,beq,028DAE,open,,
-main,028DA0,fallthrough,028DA2,open,,
-main,028DA4,beq,028DAA,open,,
-main,028DA4,fallthrough,028DA6,open,,
-main,028DA8,bra,028D9E,open,,
-main,028DB2,jsr,029A82,open,,
-main,028DBA,bra,028DF8,open,,
-main,028DFC,jsr,001884,open,,
-main,028E06,jsr,001884,open,,
-main,028E10,jsr,001A58,open,,
-main,028E30,bgt,028E7C,open,,
-main,028E30,fallthrough,028E32,open,,
-main,028E3A,bgt,028E7C,open,,
-main,028E3A,fallthrough,028E3C,open,,
-main,028E48,bra,028EBE,open,,
-main,028E94,jsr,002D14,open,,
-main,028E9C,jsr,002C62,open,,
-main,028EA8,jsr,02973C,open,,
-main,028EB0,jsr,0008D8,open,,
-main,028EBA,bra,028E22,open,,
-main,028EBE,jsr,002B4E,open,,
-main,028EEE,jsr,002D14,open,,
-main,028EF6,jsr,002C62,open,,
-main,028F02,jsr,02973C,open,,
-main,028F14,jsr,0008D8,open,,
-main,028F1A,counter expired,028F1E,open,,
-main,028F1A,dbra,028ED8,open,,
-main,028F2A,bne,028F2E,open,,
-main,028F2A,fallthrough,028F2C,open,,
-main,028F36,bne,028F4C,open,,
-main,028F36,fallthrough,028F38,open,,
-main,028F48,counter expired,028F4C,open,,
-main,028F48,dbra,028F40,open,,
-main,028F62,jsr,002D14,open,,
-main,028F6A,jsr,002C62,open,,
-main,028F76,jsr,02973C,open,,
-main,028F88,jsr,0008D8,open,,
-main,028F8E,counter expired,028F92,open,,
-main,028F8E,dbra,028F22,open,,
-main,028F92,jsr,002C22,open,,
-main,028F98,jsr,002A5A,open,,
-main,028F9E,jsr,002AA2,open,,
-main,028FA4,jsr,002AF0,open,,
-main,028FAE,jsr,0008D8,open,,
-main,028FB8,jsr,029040,open,,
-main,028FD4,counter expired,028FD8,open,,
-main,028FD4,dbra,028FD2,open,,
-main,028FE8,bge,028FF6,open,,
-main,028FE8,fallthrough,028FEA,open,,
-main,028FEE,jsr,001A58,open,,
-main,028FF4,bra,029000,open,,
-main,028FFA,jsr,001A58,open,,
-main,029004,jsr,000908,open,,
-main,02900C,rts,,open,,
-main,02901C,beq,029034,open,,
-main,02901C,fallthrough,02901E,open,,
-main,029022,bne,029028,open,,
-main,029022,fallthrough,029024,open,,
-main,029026,bra,02902A,open,,
-main,029032,bra,02903A,open,,
-main,02903E,rts,,open,,
-main,029048,ble,029056,open,,
-main,029048,fallthrough,02904A,open,,
-main,029050,jsr,0049D2,open,,
-main,02907A,blt,029086,open,,
-main,02907A,fallthrough,02907C,open,,
-main,029080,jsr,0009E6,open,,
-main,02908A,jsr,0008D8,open,,
-main,0290B0,counter expired,0290B4,open,,
-main,0290B0,dbra,0290AE,open,,
-main,0290CA,jsr,029C30,open,,
-main,0290DA,jsr,0044A4,open,,
-main,0290EC,jsr,0044A4,open,,
-main,029100,jsr,029A24,open,,
-main,02911E,jsr,029A24,open,,
-main,029130,jsr,029A24,open,,
-main,029142,jsr,029A24,open,,
-main,02915A,jsr,01DA42,open,,
-main,029164,jsr,029A24,open,,
-main,029172,blt,02914E,open,,
-main,029172,fallthrough,029174,open,,
-main,02917E,jsr,029A24,open,,
-main,0291C0,jsr,0038FA,open,,
-main,0291D2,bgt,029190,open,,
-main,0291D2,fallthrough,0291D4,open,,
-main,0291F8,bge,029202,open,,
-main,0291F8,fallthrough,0291FA,open,,
-main,029200,bra,02920C,open,,
-main,029206,jsr,01DA42,open,,
-main,02920C,counter expired,029210,open,,
-main,02920C,dbra,0291F4,open,,
-main,029218,bgt,0291D8,open,,
-main,029218,fallthrough,02921A,open,,
-main,02923A,beq,02924A,open,,
-main,02923A,fallthrough,02923C,open,,
-main,029242,jsr,01DA42,open,,
-main,029248,bra,029250,open,,
-main,029258,jsr,01DA42,open,,
-main,029266,bgt,029220,open,,
-main,029266,fallthrough,029268,open,,
-main,02926C,ble,02927A,open,,
-main,02926C,fallthrough,02926E,open,,
-main,029274,jsr,00490A,open,,
-main,029280,bge,029288,open,,
-main,029280,fallthrough,029282,open,,
-main,029290,bra,0292BE,open,,
-main,0292C2,blt,0292FC,open,,
-main,0292C2,fallthrough,0292C4,open,,
-main,0292EE,jsr,0008D8,open,,
-main,0292F8,bgt,0292C8,open,,
-main,0292F8,fallthrough,0292FA,open,,
-main,0292FA,bra,0292BE,open,,
-main,029300,bge,0293A0,open,,
-main,029300,fallthrough,029304,open,,
-main,029310,bge,02931E,open,,
-main,029310,fallthrough,029312,open,,
-main,029316,jsr,001884,open,,
-main,02931C,bra,029328,open,,
-main,029322,jsr,001884,open,,
-main,029344,counter expired,029348,open,,
-main,029344,dbra,029340,open,,
-main,029352,counter expired,029356,open,,
-main,029352,dbra,02934E,open,,
-main,02936A,bne,02936E,open,,
-main,02936A,fallthrough,02936C,open,,
-main,029372,counter expired,029376,open,,
-main,029372,dbra,029362,open,,
-main,029384,bne,029388,open,,
-main,029384,fallthrough,029386,open,,
-main,02938C,counter expired,029390,open,,
-main,02938C,dbra,02937C,open,,
-main,029394,jsr,0008D8,open,,
-main,02939A,counter expired,02939E,open,,
-main,02939A,dbra,029358,open,,
-main,0293A4,jsr,0008D8,open,,
-main,0293AE,ble,0293D4,open,,
-main,0293AE,fallthrough,0293B0,open,,
-main,0293B6,jsr,00490A,open,,
-main,0293BC,jsr,0049BE,open,,
-main,0293C2,jsr,002BA0,open,,
-main,0293CE,jsr,0049D2,open,,
-main,0293EC,counter expired,0293F0,open,,
-main,0293EC,dbra,0293EA,open,,
-main,0293F4,jsr,000908,open,,
-main,029400,rts,,open,,
-main,029752,bgt,029776,open,,
-main,029752,fallthrough,029754,open,,
-main,029768,bge,029772,open,,
-main,029768,fallthrough,02976A,open,,
-main,0297A6,jsr,0038FA,open,,
-main,0297B4,rts,,open,,
-main,0297E2,bra,029810,open,,
-main,029812,blt,02983E,open,,
-main,029812,fallthrough,029814,open,,
-main,029820,bne,029834,open,,
-main,029820,fallthrough,029822,open,,
-main,02982C,blt,029810,open,,
-main,02982C,fallthrough,02982E,open,,
-main,02982E,counter expired,029832,open,,
-main,02982E,dbra,029828,open,,
-main,029832,bra,02981A,open,,
-main,029838,counter expired,02983C,open,,
-main,029838,dbra,02981A,open,,
-main,02983C,bra,029810,open,,
-main,029842,rts,,open,,
-main,029A2E,beq,029A48,open,,
-main,029A2E,fallthrough,029A30,open,,
-main,029A32,bne,029A3C,open,,
-main,029A32,fallthrough,029A34,open,,
-main,029A34,jsr,01DA42,open,,
-main,029A3A,bra,029A26,open,,
-main,029A42,bne,029A30,open,,
-main,029A42,fallthrough,029A44,open,,
-main,029A46,bra,029A26,open,,
-main,029A54,rts,,open,,
-main,029A60,blt,029A72,open,,
-main,029A60,fallthrough,029A62,open,,
-main,029A66,bgt,029A72,open,,
-main,029A66,fallthrough,029A68,open,,
-main,029A70,bra,029A76,open,,
-main,029A78,counter expired,029A7C,open,,
-main,029A78,dbra,029A5E,open,,
-main,029A80,rts,,open,,
-main,029A90,bne,029A96,open,,
-main,029A90,fallthrough,029A92,open,,
-main,029A94,bra,029AA6,open,,
-main,029A98,bne,029AA4,open,,
-main,029A98,fallthrough,029A9A,open,,
-main,029AA2,bra,029AA6,open,,
-main,029AA4,bra,029A8E,open,,
-main,029AA8,counter expired,029AAC,open,,
-main,029AA8,dbra,029A8A,open,,
-main,029AB0,rts,,open,,
-main,029C54,counter expired,029C58,open,,
-main,029C54,dbra,029C48,open,,
-main,029C68,jsr,0038FA,open,,
-main,029C86,jsr,01D3BA,open,,
-main,029CA6,jsr,0038FA,open,,
-main,029CC4,jsr,01D3BA,open,,
-main,029CE4,jsr,0038FA,open,,
-main,029D02,jsr,01D3BA,open,,
-main,029D0C,rts,,open,,
-main,029D24,jsr,0038FA,open,,
-main,029D30,rts,,open,,
-main,029D54,bne,029D5E,open,,
-main,029D54,fallthrough,029D56,open,,
-main,029DB6,counter expired,029DBA,open,,
-main,029DB6,dbra,029DB2,open,,
-main,029DDA,bne,029DE0,open,,
-main,029DDA,fallthrough,029DDC,open,,
-main,029DDE,bra,029DEE,open,,
-main,029DF8,bne,029DFE,open,,
-main,029DF8,fallthrough,029DFA,open,,
-main,029DFC,bra,029E16,open,,
-main,029E08,bvc,029E10,open,,
-main,029E08,fallthrough,029E0A,open,,
-main,029E0E,bra,029E16,open,,
-main,029E1A,bne,029E1E,open,,
-main,029E1A,fallthrough,029E1C,open,,
-main,029E2C,ble,029E40,open,,
-main,029E2C,fallthrough,029E2E,open,,
-main,029E38,counter expired,029E3C,open,,
-main,029E38,dbra,029E30,open,,
-main,029E44,bge,029E5C,open,,
-main,029E44,fallthrough,029E46,open,,
-main,029E4C,ble,029E98,open,,
-main,029E4C,fallthrough,029E4E,open,,
-main,029E5A,bra,029E6E,open,,
-main,029E6A,ble,029E98,open,,
-main,029E6A,fallthrough,029E6C,open,,
-main,029E7E,blt,029E82,open,,
-main,029E7E,fallthrough,029E80,open,,
-main,029E92,bge,029EAE,open,,
-main,029E92,fallthrough,029E94,open,,
-main,029E94,counter expired,029E98,open,,
-main,029E94,dbra,029E6E,open,,
-main,029E9C,bge,029EAE,open,,
-main,029E9C,fallthrough,029E9E,open,,
-main,029EAC,blt,029EA2,open,,
-main,029EAC,fallthrough,029EAE,open,,
-main,029EB4,rts,,open,,
-main,029EBA,beq,029ECA,open,,
-main,029EBA,fallthrough,029EBC,open,,
-main,029EC0,beq,029ECA,open,,
-main,029EC0,fallthrough,029EC2,open,,
-main,029ECE,beq,029EDE,open,,
-main,029ECE,fallthrough,029ED0,open,,
-main,029ED4,beq,029EDE,open,,
-main,029ED4,fallthrough,029ED6,open,,
-main,029EE8,rts,,open,,
-main,029FC2,bhi,02A00E,open,,
-main,029FC2,fallthrough,029FC4,open,,
-main,029FCE,bgt,029FDE,open,,
-main,029FCE,fallthrough,029FD0,open,,
-main,029FD0,blt,02A00E,open,,
-main,029FD0,fallthrough,029FD2,open,,
-main,029FDC,bge,02A00E,open,,
-main,029FDC,fallthrough,029FDE,open,,
-main,02A014,bcs,029FB4,open,,
-main,02A014,fallthrough,02A016,open,,
-main,02A01A,bne,02A020,open,,
-main,02A01A,fallthrough,02A01C,open,,
-main,02A01E,rts,,open,,
-main,02A038,bge,02A040,open,,
-main,02A038,fallthrough,02A03A,open,,
-main,02A03E,bge,02A02E,open,,
-main,02A03E,fallthrough,02A040,open,,
-main,02A04C,rts,,open,,
-main,02A08A,counter expired,02A08E,open,,
-main,02A08A,dbra,02A088,open,,
-main,02A090,counter expired,02A094,open,,
-main,02A090,dbra,02A070,open,,
-main,02A09C,rts,,open,,
-main,02A14C,jsr,02A2AA,open,,
-main,02A15A,jsr,0024B8,open,,
-main,02A170,jsr,0024B8,open,,
-main,02A188,jsr,0024B8,open,,
-main,02A19C,jsr,0024B8,open,,
-main,02A1BE,beq,02A1C4,open,,
-main,02A1BE,fallthrough,02A1C0,open,,
-main,02A1D0,jsr,02A248,open,,
-main,02A1E2,jsr,0024FE,open,,
-main,02A1EC,jsr,0024B8,open,,
-main,02A200,jsr,02A248,open,,
-main,02A20E,jsr,0024B8,open,,
-main,02A220,jsr,0024FE,open,,
-main,02A22C,jsr,0024B8,open,,
-main,02A23C,jsr,0024FE,open,,
-main,02A246,rts,,open,,
-main,02A24A,bne,02A24E,open,,
-main,02A24A,fallthrough,02A24C,open,,
-main,02A24C,rts,,open,,
-main,02A250,bra,02A248,open,,
-main,02A258,jsr,0024B8,open,,
-main,02A26E,jsr,0024B8,open,,
-main,02A286,jsr,0024B8,open,,
-main,02A29A,jsr,0024B8,open,,
-main,02A2A8,rts,,open,,
-main,02A2B6,beq,02A2BC,open,,
-main,02A2B6,fallthrough,02A2B8,open,,
-main,02A2C8,beq,02A2EA,open,,
-main,02A2C8,fallthrough,02A2CA,open,,
-main,02A2DA,bne,02A2DE,open,,
-main,02A2DA,fallthrough,02A2DC,open,,
-main,02A2E8,bra,02A30E,open,,
-main,02A2F2,ble,02A2FA,open,,
-main,02A2F2,fallthrough,02A2F4,open,,
-main,02A2F8,bra,02A312,open,,
-main,02A314,rts,,open,,
+main,0281CC,jsr,02823C,uitgesteld,,Kwalificatie top tien: Werkruimte ranglijst
+main,0281D0,jsr,029F9C,uitgesteld,,Kwalificatie top tien: Topscorer selecteren
+main,0281D6,beq,0281EE,uitgesteld,,Kwalificatie top tien: geplaatst: invoerscherm
+main,0281D6,fallthrough,0281D8,uitgesteld,,Kwalificatie top tien: niet geplaatst: uitfaden
+main,0281DE,jsr,00490A,uitgesteld,,Kwalificatie top tien: fade starten
+main,0281E4,jsr,0049BE,uitgesteld,,Kwalificatie top tien: fade afwachten
+main,0281EA,bra,028FD8,uitgesteld,,Kwalificatie top tien: naar Ranglijst afsluiten
+main,0281EE,jsr,02827E,uitgesteld,,Kwalificatie top tien: Invoerscherm
+main,0281F8,jsr,00490A,uitgesteld,,Kwalificatie top tien: fade starten
+main,0281FE,jmp,0283EC,uitgesteld,,Kwalificatie top tien: naar Intro naaminvoer
+main,028248,counter expired,02824C,uitgesteld,,Werkruimte ranglijst: teller verstreken
+main,028248,dbra,028246,uitgesteld,,Werkruimte ranglijst: volgende iteratie d0
+main,028254,jsr,002C22,uitgesteld,,Werkruimte ranglijst: spritelijst initialiseren
+main,02825A,jsr,002BA0,uitgesteld,,Werkruimte ranglijst: beeldlaag wissen
+main,028260,jsr,002B4E,uitgesteld,,Werkruimte ranglijst: beeldlaag wissen
+main,028278,jsr,029C30,uitgesteld,,Werkruimte ranglijst: Ranglijstdecor
+main,02827C,rts,,uitgesteld,,Werkruimte ranglijst: terug naar aanroeper
+main,0282A0,counter expired,0282A4,uitgesteld,,Invoerscherm: teller verstreken
+main,0282A0,dbra,02829E,uitgesteld,,Invoerscherm: volgende iteratie d1
+main,0282CA,beq,0282CE,uitgesteld,,"Invoerscherm: btst.b #$0, $0(a0) → bit vrij"
+main,0282CA,fallthrough,0282CC,uitgesteld,,"Invoerscherm: btst.b #$0, $0(a0) → bit gezet"
+main,0282DA,jsr,0009E6,uitgesteld,,Invoerscherm: taak 6
+main,02831E,counter expired,028322,uitgesteld,,Invoerscherm: teller verstreken
+main,02831E,dbra,028316,uitgesteld,,Invoerscherm: volgende iteratie d2
+main,02834A,bra,028350,uitgesteld,,"Invoerscherm: naar move.w d0, (a0)+"
+main,028354,counter expired,028358,uitgesteld,,Invoerscherm: teller verstreken
+main,028354,dbra,028350,uitgesteld,,Invoerscherm: volgende iteratie d2
+main,028384,bra,02838A,uitgesteld,,"Invoerscherm: naar move.w d0, (a0)+"
+main,02838E,counter expired,028392,uitgesteld,,Invoerscherm: teller verstreken
+main,02838E,dbra,02838A,uitgesteld,,Invoerscherm: volgende iteratie d2
+main,0283AC,bne,0283B4,uitgesteld,,Invoerscherm: tst.w d5 → niet nul
+main,0283AC,fallthrough,0283AE,uitgesteld,,Invoerscherm: tst.w d5 → nul
+main,0283B8,jsr,0008D8,uitgesteld,,Invoerscherm: wacht op volgende beurt #$2
+main,0283C4,jsr,02973C,uitgesteld,,Invoerscherm: Invoerbeeld
+main,0283D2,jsr,029D0E,uitgesteld,,Invoerscherm: Landbeeld
+main,0283EA,rts,,uitgesteld,,Invoerscherm: terug naar aanroeper
+main,0283F8,bge,028406,uitgesteld,,Intro naaminvoer: tst.b $20(a0) → ≥ 0
+main,0283F8,fallthrough,0283FA,uitgesteld,,Intro naaminvoer: tst.b $20(a0) → < 0
+main,0283FE,jsr,001884,uitgesteld,,Intro naaminvoer: start geluid #$64
+main,028404,bra,028410,uitgesteld,,"Intro naaminvoer: naar move.w #$3c, -(a7)"
+main,02840A,jsr,001884,uitgesteld,,Intro naaminvoer: start geluid #$69
+main,028414,jsr,001884,uitgesteld,,Intro naaminvoer: start geluid #$3c
+main,02842A,bne,028442,uitgesteld,,"Introletters: andi.w #$f, d0 → niet nul"
+main,02842A,fallthrough,02842C,uitgesteld,,"Introletters: andi.w #$f, d0 → nul"
+main,028430,beq,028442,uitgesteld,,"Introletters: move.b (a2), d0 → nul"
+main,028430,fallthrough,028432,uitgesteld,,"Introletters: move.b (a2), d0 → niet nul"
+main,02843A,jsr,01DA42,uitgesteld,,Introletters: teken plaatsen
+main,02844A,bne,02847A,uitgesteld,,"Introletters: andi.w #$1f, d0 → niet nul"
+main,02844A,fallthrough,02844C,uitgesteld,,"Introletters: andi.w #$1f, d0 → nul"
+main,028450,beq,02847A,uitgesteld,,"Introletters: move.b (a4), d0 → nul"
+main,028450,fallthrough,028452,uitgesteld,,"Introletters: move.b (a4), d0 → niet nul"
+main,02845E,jsr,01DA42,uitgesteld,,Introletters: teken plaatsen
+main,02846E,condition true,028472,uitgesteld,,Introletters: nulbyte bereikt
+main,02846E,counter expired,028472,uitgesteld,,Introletters: teller verstreken
+main,02846E,dbeq,02845A,uitgesteld,,Introletters: volgende iteratie d3
+main,028496,jsr,002D14,uitgesteld,,Introsprites: sprite toevoegen
+main,0284AA,jsr,002D14,uitgesteld,,Introsprites: sprite toevoegen
+main,0284BC,jsr,002D14,uitgesteld,,Introsprites: sprite toevoegen
+main,0284C4,jsr,002C62,uitgesteld,,Introsprites: restsprites wissen
+main,0284D0,jsr,02973C,uitgesteld,,Introsprites: Invoerbeeld
+main,0284E2,jsr,0008D8,uitgesteld,,Introsprites: wacht op volgende beurt #$1
+main,0284EA,counter expired,0284EE,uitgesteld,,Introsprites: teller verstreken
+main,0284EA,dbra,028422,uitgesteld,,Introsprites: volgende iteratie d5
+main,0284EE,jsr,002AF0,uitgesteld,,Initialen wissen: beeldlaag wissen
+main,028514,counter expired,028518,uitgesteld,,Initialen wissen: teller verstreken
+main,028514,dbra,028512,uitgesteld,,Initialen wissen: volgende iteratie d1
+main,028518,jsr,029EB6,uitgesteld,,Invoerblokkering: Spelerinvoer
+main,028528,bne,0288A4,uitgesteld,,"Invoerblokkering: btst.b #$5, -$10(a6) → bit gezet"
+main,028528,fallthrough,02852C,uitgesteld,,"Invoerblokkering: btst.b #$5, -$10(a6) → bit vrij"
+main,028532,bne,0288A4,uitgesteld,,"Invoerblokkering: btst.b #$1, -$10(a6) → bit gezet"
+main,028532,fallthrough,028536,uitgesteld,,"Invoerblokkering: btst.b #$1, -$10(a6) → bit vrij"
+main,02853C,bne,0288A4,uitgesteld,,"Invoerblokkering: btst.b #$2, -$10(a6) → bit gezet"
+main,02853C,fallthrough,028540,uitgesteld,,"Invoerblokkering: btst.b #$2, -$10(a6) → bit vrij"
+main,028546,bne,0288A4,uitgesteld,,"Invoerblokkering: btst.b #$6, -$10(a6) → bit gezet"
+main,028546,fallthrough,02854A,uitgesteld,,"Invoerblokkering: btst.b #$6, -$10(a6) → bit vrij"
+main,028550,bne,0288A4,uitgesteld,,"Invoerblokkering: btst.b #$7, -$10(a6) → bit gezet"
+main,028550,fallthrough,028554,uitgesteld,,"Invoerblokkering: btst.b #$7, -$10(a6) → bit vrij"
+main,028558,bne,0288A4,uitgesteld,,Invoerblokkering: tst.l -$1e(a6) → niet nul
+main,028558,fallthrough,02855C,uitgesteld,,Invoerblokkering: tst.l -$1e(a6) → nul
+main,028576,beq,0285A6,uitgesteld,,"Automatische cursor: btst.b #$4, -$10(a6) → bit vrij"
+main,028576,fallthrough,028578,uitgesteld,,"Automatische cursor: btst.b #$4, -$10(a6) → bit gezet"
+main,02857E,bgt,02859E,uitgesteld,,Automatische cursor: -$7ebc(a5) > #$78
+main,02857E,fallthrough,028580,uitgesteld,,Automatische cursor: -$7ebc(a5) ≤ #$78
+main,028586,bgt,02859E,uitgesteld,,Automatische cursor: -$7ec4(a5) > #$8
+main,028586,fallthrough,028588,uitgesteld,,Automatische cursor: -$7ec4(a5) ≤ #$8
+main,02859A,bra,0288A4,uitgesteld,,Automatische cursor: naar Invoertijd
+main,0285A4,bra,0285B0,uitgesteld,,Automatische cursor: naar Verticale keuze
+main,0285AE,bne,0285E6,uitgesteld,,"Verticale keuze: btst.b #$0, -$10(a6) → bit gezet"
+main,0285AE,fallthrough,0285B0,uitgesteld,,"Verticale keuze: btst.b #$0, -$10(a6) → bit vrij"
+main,0285B4,bne,0285CC,uitgesteld,,"Verticale keuze: btst.b #$0, d0 → bit gezet"
+main,0285B4,fallthrough,0285B6,uitgesteld,,"Verticale keuze: btst.b #$0, d0 → bit vrij"
+main,0285BA,bge,0285CC,uitgesteld,,Verticale keuze: d2 ≥ #$68
+main,0285BA,fallthrough,0285BC,uitgesteld,,Verticale keuze: d2 < #$68
+main,0285CA,bra,0285E6,uitgesteld,,Verticale keuze: naar swap d2
+main,0285D0,bne,0285E6,uitgesteld,,"Verticale keuze: btst.b #$1, d0 → bit gezet"
+main,0285D0,fallthrough,0285D2,uitgesteld,,"Verticale keuze: btst.b #$1, d0 → bit vrij"
+main,0285D6,ble,0285E6,uitgesteld,,Verticale keuze: d2 ≤ #$8
+main,0285D6,fallthrough,0285D8,uitgesteld,,Verticale keuze: d2 > #$8
+main,0285EE,bne,028616,uitgesteld,,"Horizontale keuze: btst.b #$2, d0 → bit gezet"
+main,0285EE,fallthrough,0285F0,uitgesteld,,"Horizontale keuze: btst.b #$2, d0 → bit vrij"
+main,0285F6,bne,0285FE,uitgesteld,,"Horizontale keuze: btst.b #$0, -$10(a6) → bit gezet"
+main,0285F6,fallthrough,0285F8,uitgesteld,,"Horizontale keuze: btst.b #$0, -$10(a6) → bit vrij"
+main,0285FC,bra,028602,uitgesteld,,"Horizontale keuze: naar cmp.w d3, d2"
+main,028604,bge,028616,uitgesteld,,Horizontale keuze: d2 ≥ d3
+main,028604,fallthrough,028606,uitgesteld,,Horizontale keuze: d2 < d3
+main,028614,bra,028630,uitgesteld,,Horizontale keuze: naar not.b d0
+main,02861A,bne,028630,uitgesteld,,"Horizontale keuze: btst.b #$3, d0 → bit gezet"
+main,02861A,fallthrough,02861C,uitgesteld,,"Horizontale keuze: btst.b #$3, d0 → bit vrij"
+main,028620,ble,028630,uitgesteld,,Horizontale keuze: d2 ≤ #$78
+main,028620,fallthrough,028622,uitgesteld,,Horizontale keuze: d2 > #$78
+main,028636,beq,028864,uitgesteld,,"Teken bevestigen: andi.b #$30, d0 → nul"
+main,028636,fallthrough,02863A,uitgesteld,,"Teken bevestigen: andi.b #$30, d0 → niet nul"
+main,02866A,blt,028766,uitgesteld,,"Teken bevestigen: move.b d0, -$f(a6) → < 0"
+main,02866A,fallthrough,02866E,uitgesteld,,"Teken bevestigen: move.b d0, -$f(a6) → ≥ 0"
+main,028672,beq,02885A,uitgesteld,,Teken bevestigen: END gekozen
+main,028672,fallthrough,028676,uitgesteld,,Teken bevestigen: controleer wissen
+main,02867A,beq,028790,uitgesteld,,Teken bevestigen: wissen gekozen
+main,02867A,fallthrough,02867E,uitgesteld,,Teken bevestigen: gewone letter
+main,028684,bne,0288A4,uitgesteld,,"Teken bevestigen: btst.b #$0, -$10(a6) → bit gezet"
+main,028684,fallthrough,028688,uitgesteld,,"Teken bevestigen: btst.b #$0, -$10(a6) → bit vrij"
+main,0286D2,jsr,029D42,uitgesteld,,Teken bevestigen: Letterpositie
+main,0286F2,jsr,01DA42,uitgesteld,,Teken bevestigen: teken plaatsen
+main,028718,beq,028724,uitgesteld,,"Teken bevestigen: move.b -$e(a6), d1 → nul"
+main,028718,fallthrough,02871A,uitgesteld,,"Teken bevestigen: move.b -$e(a6), d1 → niet nul"
+main,02871C,bne,028722,uitgesteld,,"Teken bevestigen: subq.b #$2, d1 → niet nul"
+main,02871C,fallthrough,02871E,uitgesteld,,"Teken bevestigen: subq.b #$2, d1 → nul"
+main,028720,bra,028724,uitgesteld,,"Teken bevestigen: naar move.w d2, -$3e(a6)"
+main,028732,blt,028748,uitgesteld,,"Teken bevestigen: move.b d0, -$d(a6, d1.w) → < 0"
+main,028732,fallthrough,028734,uitgesteld,,"Teken bevestigen: move.b d0, -$d(a6, d1.w) → ≥ 0"
+main,028738,jsr,001884,uitgesteld,,Teken bevestigen: start geluid #$1a
+main,028742,jsr,001884,uitgesteld,,Teken bevestigen: start geluid #$3a
+main,028752,blt,0288A4,uitgesteld,,Naam voltooien: -$e(a6) < #$3
+main,028752,fallthrough,028756,uitgesteld,,Naam voltooien: -$e(a6) ≥ #$3
+main,028762,bra,0288A4,uitgesteld,,Naam voltooien: naar Invoertijd
+main,02877E,jsr,001884,uitgesteld,,Naam voltooien: start geluid #$30
+main,028788,jsr,001884,uitgesteld,,Naam voltooien: start geluid #$37
+main,02878E,bra,028728,uitgesteld,,Naam voltooien: naar Teken bevestigen
+main,028798,blt,0288A4,uitgesteld,,"Teken wissen: subq.b #$1, d1 → < 0"
+main,028798,fallthrough,02879C,uitgesteld,,"Teken wissen: subq.b #$1, d1 → ≥ 0"
+main,0287CA,blt,0288A4,uitgesteld,,"Teken wissen: move.b d0, -$f(a6) → < 0"
+main,0287CA,fallthrough,0287CE,uitgesteld,,"Teken wissen: move.b d0, -$f(a6) → ≥ 0"
+main,0287FE,beq,028812,uitgesteld,,Teken wissen: tst.b d1 → nul
+main,0287FE,fallthrough,028800,uitgesteld,,Teken wissen: tst.b d1 → niet nul
+main,028802,bne,02880C,uitgesteld,,"Teken wissen: subq.b #$2, d1 → niet nul"
+main,028802,fallthrough,028804,uitgesteld,,"Teken wissen: subq.b #$2, d1 → nul"
+main,02880A,bra,028812,uitgesteld,,Teken wissen: naar tst.b -$7ef6(a5)
+main,028816,bne,02881A,uitgesteld,,Teken wissen: tst.b -$7ef6(a5) → niet nul
+main,028816,fallthrough,028818,uitgesteld,,Teken wissen: tst.b -$7ef6(a5) → nul
+main,028848,jsr,01DA42,uitgesteld,,Teken wissen: teken plaatsen
+main,028852,jsr,001884,uitgesteld,,Teken wissen: start geluid #$29
+main,028858,bra,0288A4,uitgesteld,,Teken wissen: naar Invoertijd
+main,028860,bra,0288A4,uitgesteld,,Teken wissen: naar Invoertijd
+main,02886C,blt,0288A4,uitgesteld,,"Cursorvertraging: move.w $28884(pc, d1.w), d1 → < 0"
+main,02886C,fallthrough,028870,uitgesteld,,"Cursorvertraging: move.w $28884(pc, d1.w), d1 → ≥ 0"
+main,028880,bra,0288A4,uitgesteld,,Cursorvertraging: naar Invoertijd
+main,0288A8,bgt,0288D6,uitgesteld,,"Invoertijd: subq.b #$1, -$11(a6) → > 0"
+main,0288A8,fallthrough,0288AA,uitgesteld,,"Invoertijd: subq.b #$1, -$11(a6) → ≤ 0"
+main,0288B4,bgt,0288D6,uitgesteld,,"Invoertijd: subq.b #$1, -$12(a6) → > 0"
+main,0288B4,fallthrough,0288B6,uitgesteld,,"Invoertijd: subq.b #$1, -$12(a6) → ≤ 0"
+main,0288C6,bgt,0288D6,uitgesteld,,Invoertijd: -$7ebc(a5) > #$78
+main,0288C6,fallthrough,0288C8,uitgesteld,,Invoertijd: -$7ebc(a5) ≤ #$78
+main,0288CE,bgt,0288D6,uitgesteld,,Invoertijd: -$7ec4(a5) > #$8
+main,0288CE,fallthrough,0288D0,uitgesteld,,Invoertijd: -$7ec4(a5) ≤ #$8
+main,0288E0,jsr,0024B8,uitgesteld,,Invoertijd: vaste tekst
+main,0288F6,jsr,0024FE,uitgesteld,,Invoertijd: getal
+main,028912,beq,02891E,uitgesteld,,"Selectiesprites: cmpi.w #$6, -$26(a6) → nul"
+main,028912,fallthrough,028914,uitgesteld,,"Selectiesprites: cmpi.w #$6, -$26(a6) → niet nul"
+main,02891A,bne,028990,uitgesteld,,"Selectiesprites: btst.b #$1, -$10(a6) → bit gezet"
+main,02891A,fallthrough,02891E,uitgesteld,,"Selectiesprites: btst.b #$1, -$10(a6) → bit vrij"
+main,028924,bne,028A48,uitgesteld,,"Selectiesprites: btst.b #$6, -$10(a6) → bit gezet"
+main,028924,fallthrough,028928,uitgesteld,,"Selectiesprites: btst.b #$6, -$10(a6) → bit vrij"
+main,02892E,bne,028AB4,uitgesteld,,"Selectiesprites: btst.b #$7, -$10(a6) → bit gezet"
+main,02892E,fallthrough,028932,uitgesteld,,"Selectiesprites: btst.b #$7, -$10(a6) → bit vrij"
+main,028938,bne,0289F2,uitgesteld,,"Selectiesprites: btst.b #$2, -$10(a6) → bit gezet"
+main,028938,fallthrough,02893C,uitgesteld,,"Selectiesprites: btst.b #$2, -$10(a6) → bit vrij"
+main,028940,bne,02899C,uitgesteld,,Selectiesprites: tst.l -$1e(a6) → niet nul
+main,028940,fallthrough,028942,uitgesteld,,Selectiesprites: tst.l -$1e(a6) → nul
+main,028942,jsr,02900E,uitgesteld,,Selectiesprites: Cursoranimatie
+main,02895C,jsr,002D14,uitgesteld,,Selectiesprites: sprite toevoegen
+main,02896E,jsr,002D14,uitgesteld,,Selectiesprites: sprite toevoegen
+main,028980,jsr,002D14,uitgesteld,,Selectiesprites: sprite toevoegen
+main,028986,bra,028B4A,uitgesteld,,Selectiesprites: naar Spritelijst invoer
+main,028990,jsr,02900E,uitgesteld,,Selectiesprites: Cursoranimatie
+main,028998,bra,028AFC,uitgesteld,,Selectiesprites: naar Letteranimatie
+main,0289A4,bgt,028AFC,uitgesteld,,"Keuzeanimatie: subq.w #$1, -$22(a6) → > 0"
+main,0289A4,fallthrough,0289A8,uitgesteld,,"Keuzeanimatie: subq.w #$1, -$22(a6) → ≤ 0"
+main,0289A8,jsr,02900E,uitgesteld,,Keuzeanimatie: Cursoranimatie
+main,0289B4,bgt,028AFC,uitgesteld,,"Keuzeanimatie: move.l $289c6(pc, d2.w), -$24(a6) → > 0"
+main,0289B4,fallthrough,0289B8,uitgesteld,,"Keuzeanimatie: move.l $289c6(pc, d2.w), -$24(a6) → ≤ 0"
+main,0289C0,bra,028AFC,uitgesteld,,Keuzeanimatie: naar Letteranimatie
+main,028A00,bgt,028AFC,uitgesteld,,"Keuzeanimatie: subq.w #$1, -$22(a6) → > 0"
+main,028A00,fallthrough,028A04,uitgesteld,,"Keuzeanimatie: subq.w #$1, -$22(a6) → ≤ 0"
+main,028A0C,bgt,028AFC,uitgesteld,,"Keuzeanimatie: move.l $28a28(pc, d2.w), -$24(a6) → > 0"
+main,028A0C,fallthrough,028A10,uitgesteld,,"Keuzeanimatie: move.l $28a28(pc, d2.w), -$24(a6) → ≤ 0"
+main,028A22,bra,028AFC,uitgesteld,,Keuzeanimatie: naar Letteranimatie
+main,028A4E,bne,028942,uitgesteld,,"Letteranimatie: btst.b #$5, -$10(a6) → bit gezet"
+main,028A4E,fallthrough,028A52,uitgesteld,,"Letteranimatie: btst.b #$5, -$10(a6) → bit vrij"
+main,028A56,bge,028A5E,uitgesteld,,"Letteranimatie: move.b -$f(a6), d0 → ≥ 0"
+main,028A56,fallthrough,028A58,uitgesteld,,"Letteranimatie: move.b -$f(a6), d0 → < 0"
+main,028A5C,bra,028AB4,uitgesteld,,"Letteranimatie: naar move.w $28ae2(pc), d0"
+main,028A66,bgt,028B30,uitgesteld,,"Letteranimatie: subq.w #$1, -$22(a6) → > 0"
+main,028A66,fallthrough,028A6A,uitgesteld,,"Letteranimatie: subq.w #$1, -$22(a6) → ≤ 0"
+main,028A72,bgt,028B30,uitgesteld,,"Letteranimatie: move.l $28a90(pc, d2.w), -$24(a6) → > 0"
+main,028A72,fallthrough,028A76,uitgesteld,,"Letteranimatie: move.l $28a90(pc, d2.w), -$24(a6) → ≤ 0"
+main,028A8A,bra,0288FC,uitgesteld,,Letteranimatie: naar Selectiesprites
+main,028ABC,bgt,028B30,uitgesteld,,"Letteranimatie: subq.w #$1, -$22(a6) → > 0"
+main,028ABC,fallthrough,028ABE,uitgesteld,,"Letteranimatie: subq.w #$1, -$22(a6) → ≤ 0"
+main,028AC6,bgt,028B30,uitgesteld,,"Letteranimatie: move.l $28ae4(pc, d2.w), -$24(a6) → > 0"
+main,028AC6,fallthrough,028AC8,uitgesteld,,"Letteranimatie: move.l $28ae4(pc, d2.w), -$24(a6) → ≤ 0"
+main,028AE0,bra,028B30,uitgesteld,,Letteranimatie: naar Spritelijst invoer
+main,028B02,beq,028B14,uitgesteld,,"Animatiegeluid: btst.b #$6, -$24(a6) → bit vrij"
+main,028B02,fallthrough,028B04,uitgesteld,,"Animatiegeluid: btst.b #$6, -$24(a6) → bit gezet"
+main,028B08,jsr,001884,uitgesteld,,Animatiegeluid: start geluid #$16
+main,028B1A,beq,028B2C,uitgesteld,,"Animatiegeluid: btst.b #$5, -$24(a6) → bit vrij"
+main,028B1A,fallthrough,028B1C,uitgesteld,,"Animatiegeluid: btst.b #$5, -$24(a6) → bit gezet"
+main,028B20,jsr,001884,uitgesteld,,Animatiegeluid: start geluid #$17
+main,028B44,jsr,002D14,uitgesteld,,Spritelijst invoer: sprite toevoegen
+main,028B4C,jsr,002C62,uitgesteld,,Spritelijst invoer: restsprites wissen
+main,028B58,jsr,02973C,uitgesteld,,Spritelijst invoer: Invoerbeeld
+main,028B62,beq,028C98,uitgesteld,,"Letterverplaatsing: btst.b #$5, -$10(a6) → bit vrij"
+main,028B62,fallthrough,028B66,uitgesteld,,"Letterverplaatsing: btst.b #$5, -$10(a6) → bit gezet"
+main,028B6A,ble,028BFC,uitgesteld,,"Letterverplaatsing: subq.w #$1, -$4e(a6) → ≤ 0"
+main,028B6A,fallthrough,028B6E,uitgesteld,,"Letterverplaatsing: subq.w #$1, -$4e(a6) → > 0"
+main,028B92,beq,028BA8,uitgesteld,,"Letterverplaatsing: move.w -$3e(a6), d0 → nul"
+main,028B92,fallthrough,028B94,uitgesteld,,"Letterverplaatsing: move.w -$3e(a6), d0 → niet nul"
+main,028B94,bgt,028BA0,uitgesteld,,"Letterverplaatsing: move.w -$3e(a6), d0 → > 0"
+main,028B94,fallthrough,028B96,uitgesteld,,"Letterverplaatsing: move.w -$3e(a6), d0 → ≤ 0"
+main,028B9E,bra,028BA8,uitgesteld,,Letterverplaatsing: naar tst.b -$7ef6(a5)
+main,028BAC,bne,028BB0,uitgesteld,,Letterverplaatsing: tst.b -$7ef6(a5) → niet nul
+main,028BAC,fallthrough,028BAE,uitgesteld,,Letterverplaatsing: tst.b -$7ef6(a5) → nul
+main,028BB6,beq,028BC4,uitgesteld,,"Letterverplaatsing: btst.b #$6, -$10(a6) → bit vrij"
+main,028BB6,fallthrough,028BB8,uitgesteld,,"Letterverplaatsing: btst.b #$6, -$10(a6) → bit gezet"
+main,028BD0,jsr,00202C,uitgesteld,,Letterverplaatsing: vectorcomponent berekenen
+main,028BD6,bpl,028BDA,uitgesteld,,Letterverplaatsing: jsr $202c.l → niet negatief
+main,028BD6,fallthrough,028BD8,uitgesteld,,Letterverplaatsing: jsr $202c.l → negatief
+main,028BDC,bne,028C44,uitgesteld,,Letterverplaatsing: tst.w d0 → niet nul
+main,028BDC,fallthrough,028BDE,uitgesteld,,Letterverplaatsing: tst.w d0 → nul
+main,028BF4,jsr,01DA42,uitgesteld,,Letterverplaatsing: teken plaatsen
+main,028BFA,bra,028C44,uitgesteld,,"Letterverplaatsing: naar lea.l $624600.l, a0"
+main,028C06,jsr,01DA42,uitgesteld,,Letterverplaatsing: teken plaatsen
+main,028C22,bne,028C30,uitgesteld,,"Letterverplaatsing: btst.b #$6, -$10(a6) → bit gezet"
+main,028C22,fallthrough,028C24,uitgesteld,,"Letterverplaatsing: btst.b #$6, -$10(a6) → bit vrij"
+main,028C28,jsr,001884,uitgesteld,,Letterverplaatsing: start geluid #$26
+main,028C2E,bra,028C44,uitgesteld,,"Letterverplaatsing: naar lea.l $624600.l, a0"
+main,028C34,jsr,001884,uitgesteld,,Letterverplaatsing: start geluid #$1d
+main,028C3E,jsr,001884,uitgesteld,,Letterverplaatsing: start geluid #$3b
+main,028C92,beq,028C98,uitgesteld,,"Letterverplaatsing: btst.b #$5, -$10(a6) → bit vrij"
+main,028C92,fallthrough,028C94,uitgesteld,,"Letterverplaatsing: btst.b #$5, -$10(a6) → bit gezet"
+main,028C94,jsr,029D42,uitgesteld,,Letterverplaatsing: Letterpositie
+main,028C9E,bne,028CC8,uitgesteld,,"Initialen tonen: btst.b #$3, -$10(a6) → bit gezet"
+main,028C9E,fallthrough,028CA0,uitgesteld,,"Initialen tonen: btst.b #$3, -$10(a6) → bit vrij"
+main,028CB0,bge,028CBA,uitgesteld,,"Initialen tonen: move.b (a1)+, d0 → ≥ 0"
+main,028CB0,fallthrough,028CB2,uitgesteld,,"Initialen tonen: move.b (a1)+, d0 → < 0"
+main,028CB8,bra,028CC4,uitgesteld,,"Initialen tonen: naar dbra d7, $28cac"
+main,028CBE,jsr,01DA42,uitgesteld,,Initialen tonen: teken plaatsen
+main,028CC4,counter expired,028CC8,uitgesteld,,Initialen tonen: teller verstreken
+main,028CC4,dbra,028CAC,uitgesteld,,Initialen tonen: volgende iteratie d7
+main,028CC8,bra,028CEA,uitgesteld,,Initialen tonen: naar Einde invoerbeurt
+main,028CEA,jsr,0297B6,uitgesteld,,Einde invoerbeurt: Invoereffect
+main,028CF2,jsr,0008D8,uitgesteld,,Einde invoerbeurt: wacht op volgende beurt #$1
+main,028CFC,bgt,028518,uitgesteld,,Einde invoerbeurt: tst.b -$12(a6) → > 0
+main,028CFC,fallthrough,028D00,uitgesteld,,Einde invoerbeurt: tst.b -$12(a6) → ≤ 0
+main,028D06,bne,028518,uitgesteld,,"Einde invoerbeurt: btst.b #$4, -$10(a6) → bit gezet"
+main,028D06,fallthrough,028D0A,uitgesteld,,"Einde invoerbeurt: btst.b #$4, -$10(a6) → bit vrij"
+main,028D0A,bra,028D0E,uitgesteld,,Einde invoerbeurt: naar Ranglijst opschuiven
+main,028D34,ble,028D60,uitgesteld,,Ranglijst opschuiven: d0 ≤ -$6(a6)
+main,028D34,fallthrough,028D36,uitgesteld,,Ranglijst opschuiven: d0 > -$6(a6)
+main,028D4C,counter expired,028D50,uitgesteld,,Ranglijst opschuiven: teller verstreken
+main,028D4C,dbra,028D4A,uitgesteld,,Ranglijst opschuiven: volgende iteratie d3
+main,028D5C,counter expired,028D60,uitgesteld,,Ranglijst opschuiven: teller verstreken
+main,028D5C,dbra,028D30,uitgesteld,,Ranglijst opschuiven: volgende iteratie d1
+main,028D62,blt,028DF8,uitgesteld,,Nieuw record: d2 < d0
+main,028D62,fallthrough,028D66,uitgesteld,,Nieuw record: d2 ≥ d0
+main,028D8A,counter expired,028D8E,uitgesteld,,Nieuw record: teller verstreken
+main,028D8A,dbra,028D88,uitgesteld,,Nieuw record: volgende iteratie d0
+main,028D92,jsr,029A56,uitgesteld,,Nieuw record: Naam omzetten
+main,028DA0,beq,028DAE,uitgesteld,,"Nieuw record: move.l (a1)+, d1 → nul"
+main,028DA0,fallthrough,028DA2,uitgesteld,,"Nieuw record: move.l (a1)+, d1 → niet nul"
+main,028DA4,beq,028DAA,uitgesteld,,"Nieuw record: cmp.l d1, d0 → nul"
+main,028DA4,fallthrough,028DA6,uitgesteld,,"Nieuw record: cmp.l d1, d0 → niet nul"
+main,028DA8,bra,028D9E,uitgesteld,,"Nieuw record: naar move.l (a1)+, d1"
+main,028DB2,jsr,029A82,uitgesteld,,Nieuw record: Naam terugvertalen
+main,028DBA,bra,028DF8,uitgesteld,,Nieuw record: naar Afsluitanimatie
+main,028DFC,jsr,001884,uitgesteld,,Afsluitanimatie: start geluid #$8
+main,028E06,jsr,001884,uitgesteld,,Afsluitanimatie: start geluid #$38
+main,028E10,jsr,001A58,uitgesteld,,Afsluitanimatie: stop geluid #$3c
+main,028E30,bgt,028E7C,uitgesteld,,"Afsluitanimatie: subq.w #$1, -$22(a6) → > 0"
+main,028E30,fallthrough,028E32,uitgesteld,,"Afsluitanimatie: subq.w #$1, -$22(a6) → ≤ 0"
+main,028E3A,bgt,028E7C,uitgesteld,,"Afsluitanimatie: move.l $28e4c(pc, d2.w), -$24(a6) → > 0"
+main,028E3A,fallthrough,028E3C,uitgesteld,,"Afsluitanimatie: move.l $28e4c(pc, d2.w), -$24(a6) → ≤ 0"
+main,028E48,bra,028EBE,uitgesteld,,Afsluitanimatie: naar Uitloop invoerscherm
+main,028E94,jsr,002D14,uitgesteld,,Afsluitanimatie: sprite toevoegen
+main,028E9C,jsr,002C62,uitgesteld,,Afsluitanimatie: restsprites wissen
+main,028EA8,jsr,02973C,uitgesteld,,Afsluitanimatie: Invoerbeeld
+main,028EB0,jsr,0008D8,uitgesteld,,Afsluitanimatie: wacht op volgende beurt #$1
+main,028EBA,bra,028E22,uitgesteld,,"Afsluitanimatie: naar move.w -$50(a6), d0"
+main,028EBE,jsr,002B4E,uitgesteld,,Uitloop invoerscherm: beeldlaag wissen
+main,028EEE,jsr,002D14,uitgesteld,,Uitloop invoerscherm: sprite toevoegen
+main,028EF6,jsr,002C62,uitgesteld,,Uitloop invoerscherm: restsprites wissen
+main,028F02,jsr,02973C,uitgesteld,,Uitloop invoerscherm: Invoerbeeld
+main,028F14,jsr,0008D8,uitgesteld,,Uitloop invoerscherm: wacht op volgende beurt #$1
+main,028F1A,counter expired,028F1E,uitgesteld,,Uitloop invoerscherm: teller verstreken
+main,028F1A,dbra,028ED8,uitgesteld,,Uitloop invoerscherm: volgende iteratie d5
+main,028F2A,bne,028F2E,uitgesteld,,"Uitloop invoerscherm: andi.b #$f, d0 → niet nul"
+main,028F2A,fallthrough,028F2C,uitgesteld,,"Uitloop invoerscherm: andi.b #$f, d0 → nul"
+main,028F36,bne,028F4C,uitgesteld,,"Uitloop invoerscherm: andi.b #$1f, d0 → niet nul"
+main,028F36,fallthrough,028F38,uitgesteld,,"Uitloop invoerscherm: andi.b #$1f, d0 → nul"
+main,028F48,counter expired,028F4C,uitgesteld,,Uitloop invoerscherm: teller verstreken
+main,028F48,dbra,028F40,uitgesteld,,Uitloop invoerscherm: volgende iteratie d3
+main,028F62,jsr,002D14,uitgesteld,,Uitloop invoerscherm: sprite toevoegen
+main,028F6A,jsr,002C62,uitgesteld,,Uitloop invoerscherm: restsprites wissen
+main,028F76,jsr,02973C,uitgesteld,,Uitloop invoerscherm: Invoerbeeld
+main,028F88,jsr,0008D8,uitgesteld,,Uitloop invoerscherm: wacht op volgende beurt #$1
+main,028F8E,counter expired,028F92,uitgesteld,,Uitloop invoerscherm: teller verstreken
+main,028F8E,dbra,028F22,uitgesteld,,Uitloop invoerscherm: volgende iteratie d5
+main,028F92,jsr,002C22,uitgesteld,,Overgang naar top tien: spritelijst initialiseren
+main,028F98,jsr,002A5A,uitgesteld,,Overgang naar top tien: beeldlaag wissen
+main,028F9E,jsr,002AA2,uitgesteld,,Overgang naar top tien: beeldlaag wissen
+main,028FA4,jsr,002AF0,uitgesteld,,Overgang naar top tien: beeldlaag wissen
+main,028FAE,jsr,0008D8,uitgesteld,,Overgang naar top tien: wacht op volgende beurt #$1
+main,028FB8,jsr,029040,uitgesteld,,Overgang naar top tien: TOP OF PLAYERS openen
+main,028FD4,counter expired,028FD8,uitgesteld,,Overgang naar top tien: teller verstreken
+main,028FD4,dbra,028FD2,uitgesteld,,Overgang naar top tien: volgende iteratie d1
+main,028FE8,bge,028FF6,uitgesteld,,Ranglijst afsluiten: tst.b $20(a0) → ≥ 0
+main,028FE8,fallthrough,028FEA,uitgesteld,,Ranglijst afsluiten: tst.b $20(a0) → < 0
+main,028FEE,jsr,001A58,uitgesteld,,Ranglijst afsluiten: stop geluid #$64
+main,028FF4,bra,029000,uitgesteld,,"Ranglijst afsluiten: naar move.w #$6, -(a7)"
+main,028FFA,jsr,001A58,uitgesteld,,Ranglijst afsluiten: stop geluid #$69
+main,029004,jsr,000908,uitgesteld,,Ranglijst afsluiten: beëindig taak 6
+main,02900C,rts,,uitgesteld,,Ranglijst afsluiten: terug naar aanroeper
+main,02901C,beq,029034,uitgesteld,,"Cursoranimatie: sub.w d1, d0 → nul"
+main,02901C,fallthrough,02901E,uitgesteld,,"Cursoranimatie: sub.w d1, d0 → niet nul"
+main,029022,bne,029028,uitgesteld,,"Cursoranimatie: andi.w #$4, d0 → niet nul"
+main,029022,fallthrough,029024,uitgesteld,,"Cursoranimatie: andi.w #$4, d0 → nul"
+main,029026,bra,02902A,uitgesteld,,"Cursoranimatie: naar andi.w #$7, d1"
+main,029032,bra,02903A,uitgesteld,,"Cursoranimatie: naar movem.l (a7)+, d0-d1"
+main,02903E,rts,,uitgesteld,,Cursoranimatie: terug naar aanroeper
+main,029048,ble,029056,uitgesteld,,TOP OF PLAYERS openen: tst.b -$aa9(a5) → ≤ 0
+main,029048,fallthrough,02904A,uitgesteld,,TOP OF PLAYERS openen: tst.b -$aa9(a5) → > 0
+main,029050,jsr,0049D2,uitgesteld,,TOP OF PLAYERS openen: fade instellen
+main,02907A,blt,029086,uitgesteld,,TOP OF PLAYERS openen: tst.b $28b4(a5) → < 0
+main,02907A,fallthrough,02907C,uitgesteld,,TOP OF PLAYERS openen: tst.b $28b4(a5) → ≥ 0
+main,029080,jsr,0009E6,uitgesteld,,TOP OF PLAYERS openen: taak 6
+main,02908A,jsr,0008D8,uitgesteld,,TOP OF PLAYERS openen: wacht op volgende beurt #$2
+main,0290B0,counter expired,0290B4,uitgesteld,,TOP OF PLAYERS openen: teller verstreken
+main,0290B0,dbra,0290AE,uitgesteld,,TOP OF PLAYERS openen: volgende iteratie d1
+main,0290CA,jsr,029C30,uitgesteld,,TOP OF PLAYERS openen: Ranglijstdecor
+main,0290DA,jsr,0044A4,uitgesteld,,Ranglijstkop: palet instellen
+main,0290EC,jsr,0044A4,uitgesteld,,Ranglijstkop: palet instellen
+main,029100,jsr,029A24,uitgesteld,,Ranglijstkop: Ranglijsttekst
+main,02911E,jsr,029A24,uitgesteld,,Ranglijstkop: Ranglijsttekst
+main,029130,jsr,029A24,uitgesteld,,Ranglijstkop: Ranglijsttekst
+main,029142,jsr,029A24,uitgesteld,,Ranglijstkop: Ranglijsttekst
+main,02915A,jsr,01DA42,uitgesteld,,Plaatsnummers: teken plaatsen
+main,029164,jsr,029A24,uitgesteld,,Plaatsnummers: Ranglijsttekst
+main,029172,blt,02914E,uitgesteld,,Plaatsnummers: d3 < #$a
+main,029172,fallthrough,029174,uitgesteld,,Plaatsnummers: d3 ≥ #$a
+main,02917E,jsr,029A24,uitgesteld,,Plaatsnummers: Ranglijsttekst
+main,0291C0,jsr,0038FA,uitgesteld,,Ranglijstbeelden: beeld opbouwen
+main,0291D2,bgt,029190,uitgesteld,,Ranglijstbeelden: d4 > #$f600
+main,0291D2,fallthrough,0291D4,uitgesteld,,Ranglijstbeelden: d4 ≤ #$f600
+main,0291F8,bge,029202,uitgesteld,,"Initialen per plaats: move.b (a1)+, d0 → ≥ 0"
+main,0291F8,fallthrough,0291FA,uitgesteld,,"Initialen per plaats: move.b (a1)+, d0 → < 0"
+main,029200,bra,02920C,uitgesteld,,"Initialen per plaats: naar dbra d7, $291f4"
+main,029206,jsr,01DA42,uitgesteld,,Initialen per plaats: teken plaatsen
+main,02920C,counter expired,029210,uitgesteld,,Initialen per plaats: teller verstreken
+main,02920C,dbra,0291F4,uitgesteld,,Initialen per plaats: volgende iteratie d7
+main,029218,bgt,0291D8,uitgesteld,,Initialen per plaats: d2 > #$f600
+main,029218,fallthrough,02921A,uitgesteld,,Initialen per plaats: d2 ≤ #$f600
+main,02923A,beq,02924A,uitgesteld,,"Doelpunten per plaats: divu.w #$a, d3 → nul"
+main,02923A,fallthrough,02923C,uitgesteld,,"Doelpunten per plaats: divu.w #$a, d3 → niet nul"
+main,029242,jsr,01DA42,uitgesteld,,Doelpunten per plaats: teken plaatsen
+main,029248,bra,029250,uitgesteld,,Doelpunten per plaats: naar swap d3
+main,029258,jsr,01DA42,uitgesteld,,Doelpunten per plaats: teken plaatsen
+main,029266,bgt,029220,uitgesteld,,Doelpunten per plaats: d2 > #$f600
+main,029266,fallthrough,029268,uitgesteld,,Doelpunten per plaats: d2 ≤ #$f600
+main,02926C,ble,02927A,uitgesteld,,Ranglijst onthullen: tst.b -$aa9(a5) → ≤ 0
+main,02926C,fallthrough,02926E,uitgesteld,,Ranglijst onthullen: tst.b -$aa9(a5) → > 0
+main,029274,jsr,00490A,uitgesteld,,Ranglijst onthullen: fade starten
+main,029280,bge,029288,uitgesteld,,Ranglijst onthullen: tst.b $28b4(a5) → ≥ 0
+main,029280,fallthrough,029282,uitgesteld,,Ranglijst onthullen: tst.b $28b4(a5) → < 0
+main,029290,bra,0292BE,uitgesteld,,Ranglijst onthullen: naar Ranglijstanimatie
+main,0292C2,blt,0292FC,uitgesteld,,"Ranglijstanimatie: move.l (a0)+, (a1)+ → < 0"
+main,0292C2,fallthrough,0292C4,uitgesteld,,"Ranglijstanimatie: move.l (a0)+, (a1)+ → ≥ 0"
+main,0292EE,jsr,0008D8,uitgesteld,,Ranglijstanimatie: wacht op volgende beurt #$1
+main,0292F8,bgt,0292C8,uitgesteld,,"Ranglijstanimatie: subq.w #$1, -$e(a6) → > 0"
+main,0292F8,fallthrough,0292FA,uitgesteld,,"Ranglijstanimatie: subq.w #$1, -$e(a6) → ≤ 0"
+main,0292FA,bra,0292BE,uitgesteld,,"Ranglijstanimatie: naar movea.l a4, a1"
+main,029300,bge,0293A0,uitgesteld,,Ranglijstaccent: tst.b $28b4(a5) → ≥ 0
+main,029300,fallthrough,029304,uitgesteld,,Ranglijstaccent: tst.b $28b4(a5) → < 0
+main,029310,bge,02931E,uitgesteld,,Ranglijstaccent: tst.b $20(a0) → ≥ 0
+main,029310,fallthrough,029312,uitgesteld,,Ranglijstaccent: tst.b $20(a0) → < 0
+main,029316,jsr,001884,uitgesteld,,Ranglijstaccent: start geluid #$99
+main,02931C,bra,029328,uitgesteld,,"Ranglijstaccent: naar link.w a6, #$ffcc"
+main,029322,jsr,001884,uitgesteld,,Ranglijstaccent: start geluid #$9c
+main,029344,counter expired,029348,uitgesteld,,Ranglijstaccent: teller verstreken
+main,029344,dbra,029340,uitgesteld,,Ranglijstaccent: volgende iteratie d0
+main,029352,counter expired,029356,uitgesteld,,Ranglijstaccent: teller verstreken
+main,029352,dbra,02934E,uitgesteld,,Ranglijstaccent: volgende iteratie d0
+main,02936A,bne,02936E,uitgesteld,,"Ranglijstaccent: btst.b #$0, d1 → bit gezet"
+main,02936A,fallthrough,02936C,uitgesteld,,"Ranglijstaccent: btst.b #$0, d1 → bit vrij"
+main,029372,counter expired,029376,uitgesteld,,Ranglijstaccent: teller verstreken
+main,029372,dbra,029362,uitgesteld,,Ranglijstaccent: volgende iteratie d2
+main,029384,bne,029388,uitgesteld,,"Ranglijstaccent: btst.b #$0, d1 → bit gezet"
+main,029384,fallthrough,029386,uitgesteld,,"Ranglijstaccent: btst.b #$0, d1 → bit vrij"
+main,02938C,counter expired,029390,uitgesteld,,Ranglijstaccent: teller verstreken
+main,02938C,dbra,02937C,uitgesteld,,Ranglijstaccent: volgende iteratie d2
+main,029394,jsr,0008D8,uitgesteld,,Ranglijstaccent: wacht op volgende beurt #$1
+main,02939A,counter expired,02939E,uitgesteld,,Ranglijstaccent: teller verstreken
+main,02939A,dbra,029358,uitgesteld,,Ranglijstaccent: volgende iteratie d1
+main,0293A4,jsr,0008D8,uitgesteld,,TOP OF PLAYERS sluiten: wacht op volgende beurt #$78
+main,0293AE,ble,0293D4,uitgesteld,,TOP OF PLAYERS sluiten: tst.b -$aa9(a5) → ≤ 0
+main,0293AE,fallthrough,0293B0,uitgesteld,,TOP OF PLAYERS sluiten: tst.b -$aa9(a5) → > 0
+main,0293B6,jsr,00490A,uitgesteld,,TOP OF PLAYERS sluiten: fade starten
+main,0293BC,jsr,0049BE,uitgesteld,,TOP OF PLAYERS sluiten: fade afwachten
+main,0293C2,jsr,002BA0,uitgesteld,,TOP OF PLAYERS sluiten: beeldlaag wissen
+main,0293CE,jsr,0049D2,uitgesteld,,TOP OF PLAYERS sluiten: fade instellen
+main,0293EC,counter expired,0293F0,uitgesteld,,TOP OF PLAYERS sluiten: teller verstreken
+main,0293EC,dbra,0293EA,uitgesteld,,TOP OF PLAYERS sluiten: volgende iteratie d1
+main,0293F4,jsr,000908,uitgesteld,,TOP OF PLAYERS sluiten: beëindig taak 6
+main,029400,rts,,uitgesteld,,TOP OF PLAYERS sluiten: terug naar aanroeper
+main,029752,bgt,029776,uitgesteld,,"Invoerbeeld: subq.w #$1, -$4c(a6) → > 0"
+main,029752,fallthrough,029754,uitgesteld,,"Invoerbeeld: subq.w #$1, -$4c(a6) → ≤ 0"
+main,029768,bge,029772,uitgesteld,,"Invoerbeeld: move.w (a1, d0.w * 2), d0 → ≥ 0"
+main,029768,fallthrough,02976A,uitgesteld,,"Invoerbeeld: move.w (a1, d0.w * 2), d0 → < 0"
+main,0297A6,jsr,0038FA,uitgesteld,,Invoerbeeld: beeld opbouwen
+main,0297B4,rts,,uitgesteld,,Invoerbeeld: terug naar aanroeper
+main,0297E2,bra,029810,uitgesteld,,"Invoereffect: naar move.l (a2)+, d0"
+main,029812,blt,02983E,uitgesteld,,"Invoereffect: move.l (a2)+, d0 → < 0"
+main,029812,fallthrough,029814,uitgesteld,,"Invoereffect: move.l (a2)+, d0 → ≥ 0"
+main,029820,bne,029834,uitgesteld,,"Invoereffect: cmpi.w #$ffff, d0 → niet nul"
+main,029820,fallthrough,029822,uitgesteld,,"Invoereffect: cmpi.w #$ffff, d0 → nul"
+main,02982C,blt,029810,uitgesteld,,"Invoereffect: subq.w #$1, d2 → < 0"
+main,02982C,fallthrough,02982E,uitgesteld,,"Invoereffect: subq.w #$1, d2 → ≥ 0"
+main,02982E,counter expired,029832,uitgesteld,,Invoereffect: teller verstreken
+main,02982E,dbra,029828,uitgesteld,,Invoereffect: volgende iteratie d3
+main,029832,bra,02981A,uitgesteld,,"Invoereffect: naar move.w (a1)+, d0"
+main,029838,counter expired,02983C,uitgesteld,,Invoereffect: teller verstreken
+main,029838,dbra,02981A,uitgesteld,,Invoereffect: volgende iteratie d2
+main,02983C,bra,029810,uitgesteld,,"Invoereffect: naar move.l (a2)+, d0"
+main,029842,rts,,uitgesteld,,Invoereffect: terug naar aanroeper
+main,029A2E,beq,029A48,uitgesteld,,"Ranglijsttekst: move.b (a1)+, d2 → nul"
+main,029A2E,fallthrough,029A30,uitgesteld,,"Ranglijsttekst: move.b (a1)+, d2 → niet nul"
+main,029A32,bne,029A3C,uitgesteld,,"Ranglijsttekst: cmp.b (a2)+, d2 → niet nul"
+main,029A32,fallthrough,029A34,uitgesteld,,"Ranglijsttekst: cmp.b (a2)+, d2 → nul"
+main,029A34,jsr,01DA42,uitgesteld,,Ranglijsttekst: teken plaatsen
+main,029A3A,bra,029A26,uitgesteld,,"Ranglijsttekst: naar lea.l $29ab2(pc), a2"
+main,029A42,bne,029A30,uitgesteld,,Ranglijsttekst: tst.b -$1(a2) → niet nul
+main,029A42,fallthrough,029A44,uitgesteld,,Ranglijsttekst: tst.b -$1(a2) → nul
+main,029A46,bra,029A26,uitgesteld,,"Ranglijsttekst: naar lea.l $29ab2(pc), a2"
+main,029A54,rts,,uitgesteld,,Ranglijsttekst: terug naar aanroeper
+main,029A60,blt,029A72,uitgesteld,,"Naam omzetten: move.b (a1), d1 → < 0"
+main,029A60,fallthrough,029A62,uitgesteld,,"Naam omzetten: move.b (a1), d1 → ≥ 0"
+main,029A66,bgt,029A72,uitgesteld,,Naam omzetten: d1 > #$2b
+main,029A66,fallthrough,029A68,uitgesteld,,Naam omzetten: d1 ≤ #$2b
+main,029A70,bra,029A76,uitgesteld,,"Naam omzetten: naar move.b d1, (a1)+"
+main,029A78,counter expired,029A7C,uitgesteld,,Naam omzetten: teller verstreken
+main,029A78,dbra,029A5E,uitgesteld,,Naam omzetten: volgende iteratie d2
+main,029A80,rts,,uitgesteld,,Naam omzetten: terug naar aanroeper
+main,029A90,bne,029A96,uitgesteld,,"Naam terugvertalen: move.b (a0)+, d1 → niet nul"
+main,029A90,fallthrough,029A92,uitgesteld,,"Naam terugvertalen: move.b (a0)+, d1 → nul"
+main,029A94,bra,029AA6,uitgesteld,,"Naam terugvertalen: naar move.b d1, (a1)+"
+main,029A98,bne,029AA4,uitgesteld,,"Naam terugvertalen: cmp.b (a1), d1 → niet nul"
+main,029A98,fallthrough,029A9A,uitgesteld,,"Naam terugvertalen: cmp.b (a1), d1 → nul"
+main,029AA2,bra,029AA6,uitgesteld,,"Naam terugvertalen: naar move.b d1, (a1)+"
+main,029AA4,bra,029A8E,uitgesteld,,"Naam terugvertalen: naar move.b (a0)+, d1"
+main,029AA8,counter expired,029AAC,uitgesteld,,Naam terugvertalen: teller verstreken
+main,029AA8,dbra,029A8A,uitgesteld,,Naam terugvertalen: volgende iteratie d2
+main,029AB0,rts,,uitgesteld,,Naam terugvertalen: terug naar aanroeper
+main,029C54,counter expired,029C58,uitgesteld,,Ranglijstdecor: teller verstreken
+main,029C54,dbra,029C48,uitgesteld,,Ranglijstdecor: volgende iteratie d0
+main,029C68,jsr,0038FA,uitgesteld,,Ranglijstdecor: beeld opbouwen
+main,029C86,jsr,01D3BA,uitgesteld,,Ranglijstdecor: beeld plaatsen
+main,029CA6,jsr,0038FA,uitgesteld,,Ranglijstdecor: beeld opbouwen
+main,029CC4,jsr,01D3BA,uitgesteld,,Ranglijstdecor: beeld plaatsen
+main,029CE4,jsr,0038FA,uitgesteld,,Ranglijstdecor: beeld opbouwen
+main,029D02,jsr,01D3BA,uitgesteld,,Ranglijstdecor: beeld plaatsen
+main,029D0C,rts,,uitgesteld,,Ranglijstdecor: terug naar aanroeper
+main,029D24,jsr,0038FA,uitgesteld,,Landbeeld: beeld opbouwen
+main,029D30,rts,,uitgesteld,,Landbeeld: terug naar aanroeper
+main,029D54,bne,029D5E,uitgesteld,,Letterpositie: tst.b -$7ef6(a5) → niet nul
+main,029D54,fallthrough,029D56,uitgesteld,,Letterpositie: tst.b -$7ef6(a5) → nul
+main,029DB6,counter expired,029DBA,uitgesteld,,Letterpositie: teller verstreken
+main,029DB6,dbra,029DB2,uitgesteld,,Letterpositie: volgende iteratie d2
+main,029DDA,bne,029DE0,uitgesteld,,"Lettervervorming: move.w d1, d0 → niet nul"
+main,029DDA,fallthrough,029DDC,uitgesteld,,"Lettervervorming: move.w d1, d0 → nul"
+main,029DDE,bra,029DEE,uitgesteld,,Lettervervorming: naar swap d1
+main,029DF8,bne,029DFE,uitgesteld,,"Lettervervorming: move.w d6, d0 → niet nul"
+main,029DF8,fallthrough,029DFA,uitgesteld,,"Lettervervorming: move.w d6, d0 → nul"
+main,029DFC,bra,029E16,uitgesteld,,"Lettervervorming: naar move.w -$7ef6(a5), d5"
+main,029E08,bvc,029E10,uitgesteld,,"Lettervervorming: divu.w d1, d0 → geen overflow"
+main,029E08,fallthrough,029E0A,uitgesteld,,"Lettervervorming: divu.w d1, d0 → overflow"
+main,029E0E,bra,029E16,uitgesteld,,"Lettervervorming: naar move.w -$7ef6(a5), d5"
+main,029E1A,bne,029E1E,uitgesteld,,"Lettervervorming: move.w -$7ef6(a5), d5 → niet nul"
+main,029E1A,fallthrough,029E1C,uitgesteld,,"Lettervervorming: move.w -$7ef6(a5), d5 → nul"
+main,029E2C,ble,029E40,uitgesteld,,"Lettervervorming: move.w -$4(a6), d1 → ≤ 0"
+main,029E2C,fallthrough,029E2E,uitgesteld,,"Lettervervorming: move.w -$4(a6), d1 → > 0"
+main,029E38,counter expired,029E3C,uitgesteld,,Lettervervorming: teller verstreken
+main,029E38,dbra,029E30,uitgesteld,,Lettervervorming: volgende iteratie d1
+main,029E44,bge,029E5C,uitgesteld,,"Lettervervorming: move.w -$4(a6), d1 → ≥ 0"
+main,029E44,fallthrough,029E46,uitgesteld,,"Lettervervorming: move.w -$4(a6), d1 → < 0"
+main,029E4C,ble,029E98,uitgesteld,,"Lettervervorming: add.w d1, d4 → ≤ 0"
+main,029E4C,fallthrough,029E4E,uitgesteld,,"Lettervervorming: add.w d1, d4 → > 0"
+main,029E5A,bra,029E6E,uitgesteld,,"Lettervervorming: naar move.l -$c(a6), d1"
+main,029E6A,ble,029E98,uitgesteld,,"Lettervervorming: move.w -$6(a6), d4 → ≤ 0"
+main,029E6A,fallthrough,029E6C,uitgesteld,,"Lettervervorming: move.w -$6(a6), d4 → > 0"
+main,029E7E,blt,029E82,uitgesteld,,Lettervervorming: tst.b d5 → < 0
+main,029E7E,fallthrough,029E80,uitgesteld,,Lettervervorming: tst.b d5 → ≥ 0
+main,029E92,bge,029EAE,uitgesteld,,Lettervervorming: d2 ≥ #$e0
+main,029E92,fallthrough,029E94,uitgesteld,,Lettervervorming: d2 < #$e0
+main,029E94,counter expired,029E98,uitgesteld,,Lettervervorming: teller verstreken
+main,029E94,dbra,029E6E,uitgesteld,,Lettervervorming: volgende iteratie d4
+main,029E9C,bge,029EAE,uitgesteld,,Lettervervorming: d2 ≥ #$e0
+main,029E9C,fallthrough,029E9E,uitgesteld,,Lettervervorming: d2 < #$e0
+main,029EAC,blt,029EA2,uitgesteld,,Lettervervorming: d2 < #$e0
+main,029EAC,fallthrough,029EAE,uitgesteld,,Lettervervorming: d2 ≥ #$e0
+main,029EB4,rts,,uitgesteld,,Lettervervorming: terug naar aanroeper
+main,029EBA,beq,029ECA,uitgesteld,,"Spelerinvoer: move.l -$16(a6), d0 → nul"
+main,029EBA,fallthrough,029EBC,uitgesteld,,"Spelerinvoer: move.l -$16(a6), d0 → niet nul"
+main,029EC0,beq,029ECA,uitgesteld,,Spelerinvoer: tst.w -$1c(a6) → nul
+main,029EC0,fallthrough,029EC2,uitgesteld,,Spelerinvoer: tst.w -$1c(a6) → niet nul
+main,029ECE,beq,029EDE,uitgesteld,,"Spelerinvoer: move.l -$1a(a6), d0 → nul"
+main,029ECE,fallthrough,029ED0,uitgesteld,,"Spelerinvoer: move.l -$1a(a6), d0 → niet nul"
+main,029ED4,beq,029EDE,uitgesteld,,Spelerinvoer: tst.w -$1e(a6) → nul
+main,029ED4,fallthrough,029ED6,uitgesteld,,Spelerinvoer: tst.w -$1e(a6) → niet nul
+main,029EE8,rts,,uitgesteld,,Spelerinvoer: terug naar aanroeper
+main,029FC2,bhi,02A00E,uitgesteld,,Topscorer selecteren: land boven 39 overslaan
+main,029FC2,fallthrough,029FC4,uitgesteld,,Topscorer selecteren: land 0–39 vergelijken
+main,029FCE,bgt,029FDE,uitgesteld,,Topscorer selecteren: meer goals: kandidaat vervangen
+main,029FCE,fallthrough,029FD0,uitgesteld,,Topscorer selecteren: niet meer goals: toets gelijkspel
+main,029FD0,blt,02A00E,uitgesteld,,Topscorer selecteren: minder goals: overslaan
+main,029FD0,fallthrough,029FD2,uitgesteld,,Topscorer selecteren: gelijk: vergelijk veld 0D
+main,029FDC,bge,02A00E,uitgesteld,,Topscorer selecteren: 0D niet lager: behoud kandidaat
+main,029FDC,fallthrough,029FDE,uitgesteld,,Topscorer selecteren: 0D lager: vervang kandidaat
+main,02A014,bcs,029FB4,uitgesteld,,Topscorer selecteren: volgende deelnemer (+38h)
+main,02A014,fallthrough,02A016,uitgesteld,,Topscorer selecteren: vier deelnemers onderzocht
+main,02A01A,bne,02A020,uitgesteld,,Topscorer selecteren: score niet nul: rang bepalen
+main,02A01A,fallthrough,02A01C,uitgesteld,,Topscorer selecteren: nul goals: geen invoer
+main,02A01E,rts,,uitgesteld,,Topscorer selecteren: terug naar aanroeper
+main,02A038,bge,02A040,uitgesteld,,Invoegpositie: achter gelijke of hogere score
+main,02A038,fallthrough,02A03A,uitgesteld,,Invoegpositie: lagere score: zoek verder terug
+main,02A03E,bge,02A02E,uitgesteld,,Invoegpositie: vergelijk vorige plaats
+main,02A03E,fallthrough,02A040,uitgesteld,,Invoegpositie: eerste plaats bereikt
+main,02A04C,rts,,uitgesteld,,Invoegpositie: terug naar aanroeper
+main,02A08A,counter expired,02A08E,uitgesteld,,Top tien initialiseren: teller verstreken
+main,02A08A,dbra,02A088,uitgesteld,,Top tien initialiseren: volgende iteratie d2
+main,02A090,counter expired,02A094,uitgesteld,,Top tien initialiseren: teller verstreken
+main,02A090,dbra,02A070,uitgesteld,,Top tien initialiseren: volgende iteratie d1
+main,02A09C,rts,,uitgesteld,,Top tien initialiseren: terug naar aanroeper
+main,02A14C,jsr,02A2AA,gekoppeld,game/player_info.publish,selecteer naam en rol voor de publicatie
+main,02A15A,jsr,0024B8,gekoppeld,video/player_info.draw,nieuwe publicatie vervangt vorige regel land en nummer
+main,02A170,jsr,0024B8,gekoppeld,video/player_info.draw,nieuwe publicatie vervangt vorige naam
+main,02A188,jsr,0024B8,gekoppeld,video/player_info.draw,nieuwe publicatie vervangt vorige score
+main,02A19C,jsr,0024B8,gekoppeld,video/player_info.draw,nieuwe publicatie vervangt vorig foutenaantal
+main,02A1BE,beq,02A1C4,gekoppeld,game/player_info.publish,land van thuisploeg
+main,02A1BE,fallthrough,02A1C0,gekoppeld,game/player_info.publish,land van uitploeg
+main,02A1D0,jsr,02A248,gekoppeld,video/player_info.draw,drie letters uit paneellandentabel
+main,02A1E2,jsr,0024FE,gekoppeld,video/player_info.draw,rugnummer 11 min rol als unsigned byte
+main,02A1EC,jsr,0024B8,gekoppeld,video/player_info.draw,gouden No. voor rugnummer
+main,02A200,jsr,02A248,gekoppeld,video/player_info.draw,witte spelersnaam inclusief spatieposities
+main,02A20E,jsr,0024B8,gekoppeld,video/player_info.draw,gouden SCORE:
+main,02A220,jsr,0024FE,gekoppeld,video/player_info.draw,doelpunten als unsigned byte rechts uitgelijnd
+main,02A22C,jsr,0024B8,gekoppeld,video/player_info.draw,gouden FOUL:
+main,02A23C,jsr,0024FE,gekoppeld,video/player_info.draw,overtredingen als unsigned byte rechts uitgelijnd
+main,02A246,rts,,gekoppeld,video/player_info.draw,vier regels van dezelfde publicatie getekend
+main,02A24A,bne,02A24E,gekoppeld,dev/tools/team_data.pack_player_info + video/player_info.line,teken binnen veld van drie of dertien posities
+main,02A24A,fallthrough,02A24C,gekoppeld,dev/tools/team_data.pack_player_info + video/player_info.line,einde veld ligt bij ingepakte lengte
+main,02A24C,rts,,gekoppeld,dev/tools/team_data.pack_player_info + video/player_info.line,na laatste positie geen terminator tekenen
+main,02A250,bra,02A248,gekoppeld,dev/tools/team_data.pack_player_info + video/player_info.line,volgende positie inclusief spaties
+main,02A258,jsr,0024B8,gekoppeld,video/scoreboard.draw,zonder naam vervalt ook de landregel
+main,02A26E,jsr,0024B8,gekoppeld,video/scoreboard.draw,zonder naam vervalt de naamregel
+main,02A286,jsr,0024B8,gekoppeld,video/scoreboard.draw,zonder naam vervalt de scoreregel
+main,02A29A,jsr,0024B8,gekoppeld,video/scoreboard.draw,zonder naam vervalt de foutenregel
+main,02A2A8,rts,,gekoppeld,video/scoreboard.draw,geen paneel meer in de nieuwe tekenlijst
+main,02A2B6,beq,02A2BC,gekoppeld,game/player_info.publish,thuisselectie voor naam
+main,02A2B6,fallthrough,02A2B8,gekoppeld,game/player_info.publish,uitselectie voor naam
+main,02A2C8,beq,02A2EA,gekoppeld,game/player_info.publish,gewone speler via ploeg en rol
+main,02A2C8,fallthrough,02A2CA,gekoppeld,game/player_info.publish,aanvoerder via gekozen lid
+main,02A2DA,bne,02A2DE,gekoppeld,game/player_info.publish,gewone aanvoerdersvariant
+main,02A2DA,fallthrough,02A2DC,gekoppeld,game/player_info.publish,Japan (20) kiest tweede variant
+main,02A2E8,bra,02A30E,gekoppeld,game/player_info.publish,naam uit aanvoerdersblok in plaats van rollenlijst
+main,02A2F2,ble,02A2FA,gekoppeld,game/player_info.publish,naam uit een van elf rollen per land
+main,02A2F2,fallthrough,02A2F4,onbereikbaar,,World-landenkeuze en cup.draw_countries leveren geen spelend land boven 39
+main,02A2F8,bra,02A312,onbereikbaar,,generieke naam vereist spelend land boven 39
+main,02A314,rts,,gekoppeld,game/player_info.publish,gekozen naam en rol beschikbaar voor paneel
 main,02C5CE,task vector,02C634,gekoppeld,game/goal_sequence + components/crowd,set_celebrating(false) geeft publiek weer vrij
 main,02C5D2,jsr,000AE8,gekoppeld,game/goal_sequence + components/crowd,afbreken via spot_ball
 main,02C5F0,bgt,02C60E,gekoppeld,game/goal_sequence + components/crowd,juichhouding nog niet publiceren
