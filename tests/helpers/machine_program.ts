@@ -59,17 +59,21 @@ function compileSystemProgram(source: string, optLevel: OptimizationLevel, modul
 }
 
 /** What the compiler refuses in a program at one optimisation level; the program is the entry as written. */
-export function refusals(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): readonly LuaDiagnostic[] {
+/** `linkValues` names, per module, the exports the linker places; the program is compiled and linked as a build does. */
+export function refusals(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {},
+	linkValues: Readonly<Record<string, Readonly<Record<string, number>>>> = {}): readonly LuaDiagnostic[] {
 	let entry: LuaChunk;
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
 	try { entry = parseLuaChunk(source, 'program').chunk; } catch (error) {
 		if (!(error instanceof LuaSyntaxError)) throw error;
 		return [syntaxDiagnostic(error)];
 	}
-	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
+	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk,
+		linkValues: linkValues[path] === undefined ? undefined : new Map(Object.entries(linkValues[path])) }));
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
-	try { compileLuaChunkToProgram(entry, linked, { entrySource: source, optLevel, programDomain: 'system' }); } catch (error) {
+	try { linkTestSystemBlua32(compileLuaChunkToProgram(entry, linked, { entrySource: source, optLevel, programDomain: 'system' })); } catch (error) {
 		if (!(error instanceof LuaCompileError)) throw error;
+		if (error.internalFault !== undefined) throw error.internalFault; // A refused program must not crash the compiler.
 		return error.diagnostics;
 	}
 	return [];

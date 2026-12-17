@@ -51,6 +51,7 @@ function formatLuaCompileError(error: LuaCompileError, assets: readonly RomAsset
 		const line = file.source.split(/\r\n|\r|\n/)[start.line - 1];
 		lines.push(line, `${line.slice(0, start.column - 1).replace(/[^\t]/g, ' ')}^`);
 	}
+	if (error.internalFault !== undefined) lines.push('', 'Internal compiler error after these refusals:', error.internalFault.stack!);
 	return lines.join('\n');
 }
 

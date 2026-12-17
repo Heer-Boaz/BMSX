@@ -49,7 +49,8 @@ export type LuaDiagnosticCode =
 	| 'require'
 	| 'const-module'
 	| 'cop0'
-	| 'intrinsic';
+	| 'intrinsic'
+	| 'link-value';
 
 /**
  * One refusal of an authored program. The range is the responsible syntax as
@@ -61,10 +62,15 @@ export type LuaDiagnostic = {
 	readonly range: LuaSourceRange;
 };
 
-/** The compiler refused the program. Anything else a compiler throws is an internal fault. */
+/**
+ * The compiler refused the program. Anything else a compiler throws is an
+ * internal fault; one that follows a refusal travels here with its stack, so
+ * the author sees the refusals and the defect is still reported.
+ */
 export class LuaCompileError extends Error {
-	public constructor(public readonly diagnostics: readonly LuaDiagnostic[]) {
-		super(diagnostics.map(formatLuaDiagnostic).join('\n'));
+	public constructor(public readonly diagnostics: readonly LuaDiagnostic[], public readonly internalFault?: Error) {
+		super(diagnostics.map(formatLuaDiagnostic).join('\n')
+			+ (internalFault === undefined ? '' : `\nInternal compiler error after these refusals: ${internalFault.message}`));
 		this.name = 'LuaCompileError';
 	}
 }

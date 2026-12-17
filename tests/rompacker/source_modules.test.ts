@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
+import { LuaCompileError } from '../../toolchain/ts/lua/errors';
 import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import { parseBlua32SourceModules } from '../../toolchain/ts/rompack/blua32_image_builder';
 
@@ -26,11 +26,12 @@ for (const optLevel of [3] as const) test(`Build sources recompile without persi
 		compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [], options));
 });
 
-test('program source syntax errors retain the authored filename for build diagnostics', () => {
+test('program source syntax errors name the module the build maps to its authored file', () => {
 	assert.throws(() => parseBlua32SourceModules([{
 		resid: 'broken', type: 'lua', program_module: true,
 		source_path: 'nested/broken.lua', buffer: Buffer.from('module<entry>\nreturn ('),
-	}]), (error: LuaSyntaxError) => error instanceof LuaSyntaxError && error.path === 'nested/broken.lua' && error.line === 2);
+	}]), (error: unknown) => error instanceof LuaCompileError
+		&& error.diagnostics.map(({ code, range }) => [code, range.path, range.start.line]).join() === 'syntax,nested/broken,2');
 });
 
 test('empty sources remain outside physical assets', () => {

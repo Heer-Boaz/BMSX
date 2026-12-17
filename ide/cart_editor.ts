@@ -115,7 +115,7 @@ import type { Input } from '../hosts/common/input/manager';
 import type { Runtime } from '../machine/ts/machine/runtime/runtime';
 import type { Clipboard, ClipboardTarget } from '../hosts/common/clipboard';
 import type { HostClock } from '../hosts/common/clock';
-import type { LogOutput } from '../hosts/common/log';
+import { LogLevel, type LogOutput } from '../hosts/common/log';
 import type { VideoPresenter } from '../machine/ts/render/video_presenter';
 import { runtimeSourcesSupportIde, type RuntimeSourceState } from './runtime/sources';
 import { blua32ToolingImageForDomain } from '../toolchain/ts/rompack/blua32_media';
@@ -419,7 +419,7 @@ export class RuntimeCartEditor implements CartEditor {
 		input: Input,
 		clock: HostClock,
 		clipboard: Clipboard,
-		logOutput: LogOutput,
+		private readonly logOutput: LogOutput,
 		viewport: Viewport,
 		overlayRenderer: OverlayRenderer,
 		decodeImage: ImageDecoder,
@@ -1129,6 +1129,7 @@ export class RuntimeCartEditor implements CartEditor {
 		const resource = this.sources.catalog.resolveModule(contextId, path)!;
 		const message = diagnostics.length === 1 ? diagnostics[0].message : `${diagnostics[0].message} (+${diagnostics.length - 1} more)`;
 		this.showRuntimeErrorInChunk({ contextId: resource.contextId, path: resource.path }, start.line, start.column, message);
+		if (error.internalFault !== undefined) this.logOutput.log(LogLevel.Error, `Internal compiler error after the refusals: ${error.internalFault.stack}`);
 	}
 
 	public renderFaultOverlay(): void {

@@ -1553,6 +1553,18 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.finalizedCode) {
 			return;
 		}
+		// A refused program yields no image: after a refusal, functions are compiled only to find further
+		// refusals, and a refused statement may have left its function's code unfinished.
+		if (this.program.diagnostics.length > 0) {
+			this.finalizedCode = new Uint8Array(0);
+			this.finalizedRanges = [];
+			this.finalizedInlineCallSites = [];
+			this.finalizedGlobalSlotRelocs = [];
+			this.finalizedConstants = { kgc: [], kn: [] };
+			this.finalizedStatementPoints = [];
+			this.finalizedLocalSlots = [];
+			return;
+		}
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		if (this.program.optLevel > 0) {
 			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, resolveClosure);
@@ -2728,19 +2740,21 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return this.program.types.offsetOf(this.environment.moduleId, expression);
 	}
 
-	public numericLinkUnary(operator: LuaUnaryOperator.Negate | LuaUnaryOperator.BitwiseNot, operand: CompileTimeLinkValue): CompileTimeLinkValue {
-		return { kind: 'link_value', modulePath: operand.modulePath,
-			expression: { kind: 'unary', operator, operand: operand.expression } };
+	public numericLinkUnary(expression: LuaUnaryExpression, operator: LuaUnaryOperator.Negate | LuaUnaryOperator.BitwiseNot,
+		operand: CompileTimeLinkValue): CompileTimeLinkValue {
+		return { kind: 'link_value', modulePath: operand.modulePath, expression: { kind: 'unary', operator, operand: operand.expression,
+			range: this.environment.semantics.locations.range(expression.span) } };
 	}
 
-	public numericLinkBinary(operator: LuaBinaryOperator, link: CompileTimeLinkValue, other: CompileTimeNumericValue,
+	public numericLinkBinary(expression: LuaBinaryExpression, link: CompileTimeLinkValue, other: CompileTimeNumericValue,
 		linkOnLeft: boolean): CompileTimeLinkValue | undefined {
 		if (other.kind === 'link_value' && other.modulePath !== link.modulePath) return;
-		const numericOperator = resolveCompileTimeNumberBinaryOperator(operator);
-		if (numericOperator === undefined) return;
+		const operator = resolveCompileTimeNumberBinaryOperator(expression.operator);
+		if (operator === undefined) return;
 		const otherExpression = other.kind === 'number' ? { kind: 'number' as const, value: other.value } : other.expression;
-		return { kind: 'link_value', modulePath: link.modulePath, expression: { kind: 'binary', operator: numericOperator,
-			left: linkOnLeft ? link.expression : otherExpression, right: linkOnLeft ? otherExpression : link.expression } };
+		return { kind: 'link_value', modulePath: link.modulePath, expression: { kind: 'binary', operator,
+			left: linkOnLeft ? link.expression : otherExpression, right: linkOnLeft ? otherExpression : link.expression,
+			range: this.environment.semantics.locations.range(expression.span) } };
 	}
 
 	private evaluateCompileTimeNumberBinaryInto(expression: LuaBinaryExpression): boolean {
@@ -3042,7 +3056,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const numeric = evaluateStaticNumeric(this, undefined, expression);
 		if (numeric?.kind !== 'number' && (access.memoryKind === MemoryAccessKind.Word || access.memoryKind === MemoryAccessKind.U32LE)) {
 			if (numeric?.kind === 'link_value') {
-				storageRelocs.push({ kind: 'word', section: sectionName, byteOffset, modulePath: numeric.modulePath, expression: numeric.expression });
+				storageRelocs.push({ kind: 'word', section: sectionName, byteOffset, modulePath: numeric.modulePath, expression: numeric.expression,
+					range: this.environment.semantics.locations.range(expression.span) });
 				return;
 			}
 			const target = expression.kind === LuaSyntaxKind.IdentifierExpression
@@ -5480,12 +5495,12 @@ const buildAssignmentHint = (path: ReadonlyArray<string>): string =>
 
 /**
  * Refusals accumulate across modules; any other throw is an internal compiler
- * fault. After a refusal, a fault is taken to follow from the skipped code and
- * the refusals are what the author sees.
+ * fault. After a refusal the author sees the refusals, and the fault goes with
+ * them: it is a compiler defect whatever the program.
  */
 function collectDiagnostics(error: unknown, diagnostics: LuaDiagnostic[]): void {
 	if (error instanceof LuaCompileError) diagnostics.push(...error.diagnostics);
-	else if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
+	else if (diagnostics.length > 0) throw new LuaCompileError(diagnostics, error as Error);
 	else throw error;
 }
 

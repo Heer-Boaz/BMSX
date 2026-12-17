@@ -54,6 +54,7 @@ function typeValueDiagnostic(path: string, line: number, column: number): LuaDia
 function refusedWith(expected: readonly LuaDiagnostic[]): (error: unknown) => boolean {
 	return error => {
 		assert.ok(error instanceof LuaCompileError);
+		assert.equal(error.internalFault, undefined);
 		assert.deepEqual(error.diagnostics, expected);
 		return true;
 	};
