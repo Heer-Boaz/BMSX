@@ -205,3 +205,52 @@ ExecutionStopped. On ARM builds `runLoop<true>` is then not instantiated.
   producer for a RET or CALLT moved behind the code by the `UCLO` rewrite, hidden while the
   interpreters ignored the operand). Tests: `npm test -- lua`, CTest x86 80/80, ARM VM on the
   Mini (12 machine contract files, 7 conformance suites), all pass.
+
+## Step 2+3 implementation design (2026-12-17, decided after reading the C++ path)
+
+Frames
+- A builtin called by a CALL word gets a Lua-type link on slot A, as any callee. Its frame is told
+  apart by the payload: a builtin id is below 256, no bc[0] lies there (`frame_isff`).
+  BASE = its arguments, top = BASE + nargs. The scalar fast path in `CALL` stays linkless.
+- PCALL link (type 2) = delta only: 1 for pcall, 2 for xpcall (handler at the pcall frame's
+  BASE[0], function swapped to BASE[1], `ff_xpcall`). No control slot, no record index.
+  A non-callable target gets a dummy frame with that link before the error is raised
+  (`lj_err_optype_call`), so the pcall catches it.
+- CONT link (type 3) as now. New continuation kinds `ErrHandler`, `CloseUnwind`, `CloseThread`:
+  the error in flight sits in the EntryMultres slot (MULTRES is dead while unwinding).
+  `FRAME_PROTECTED` goes. `CloseJump` is not needed: UCLO calls `__close` with a Nop
+  continuation whose PC is the UCLO itself, so the word runs again for the next value.
+
+One return path: `returnValues(link, slot, src, count)` loops on the link of the frame being
+left; results always move down (dst <= src), so a return never grows the stack.
+- Lua link: place per the CALL word's A/B, bind the caller view, done.
+- PCALL: write true at src-1, base -= delta, go on with the pcall frame's link.
+- CONT: Nop/Ra/CondT/CondF/Cat as now; ErrHandler: result is the error, go on unwinding;
+  CloseUnwind/CloseThread: go on closing; completion: host values; a thread's first frame:
+  thread dead, values (with true, not for wrap) are copied to the resumer's `resume` frame
+  and the loop goes on there in the resumer.
+- No host recursion: `returnValues` and the unwinder only *enter* frames. `settle()` runs a
+  builtin frame that is the running frame of the active thread, until a Lua frame (or none)
+  runs. pcall retags and enters its target; resume/yield switch threads and deliver through
+  the waiting builtin frame (`resume` frame in the resumer, `yield` frame on top of the
+  suspended thread). `FFH_TAILCALL` replaces the function in the frame slot and enters the
+  BIOS Lua function in place. A builtin tail call copies down and keeps the frame's link,
+  whatever its type.
+- Builtin results: written from BASE-1 up (LuaJIT fast functions), first result held back
+  until the builtin is done so a late error still finds the link.
+
+Errors (`lj_err.c err_unwind`): walk frames from the running one. Completion/exception frame:
+uncaught. `ErrHandler` frames passed count handler nesting. `CloseThread` frame: the thread
+close catches. PCALL link: xpcall handler (unless OOM, already handled, or nesting limit) runs
+as an ErrHandler frame on top; else unwind: close TBC entries of frames above the pcall frame
+top-down (each `__close` a CloseUnwind frame on its owner), then false+error at the pcall
+frame's BASE and `returnValues` through its link. Uncaught in a coroutine with a resumer:
+thread Failed, false+error through the `resume` frame (wrap: tail call the BIOS wrap-error
+function in the wrap frame). Otherwise the fault exception, after leaving a running builtin
+frame.
+
+Goes: `ProtectedCallKind` except the TBC entry, `ProtectedField::Wanted`/parent flag/handler
+depth, `CallResultPlacement` (mmcall takes the continuation kind), `CallValueSource`,
+`DetachedValues`, `writeReturnValues*`, `transferResult`/`ThreadField::CallBase/ReturnCount`,
+`FRAME_PROTECTED`, `FrameControlSlot::Protected`, `frameCallLink` index encoding,
+`FF_COROUTINE_ENTRY`.
