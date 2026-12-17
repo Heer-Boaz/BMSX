@@ -109,6 +109,11 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
+        # Task 31 loads one of four scroll callbacks into A4 before the
+        # two directional loops. LEA displacement is relative to its word.
+        for load in (0x23c48, 0x23c52, 0x23c70, 0x23c7a):
+            displacement, = struct.unpack_from('>h', data, load+2)
+            transfer(load, load+2+displacement, 'scroll callback')
         # 7776 calls the first longword of each effect. The effects
         # themselves replace it with a new entry for the next field turn.
         for store in (0x8672, 0x10d56, 0x10e00, 0x10e34, 0x18350, 0x1836e, 0x18398, 0x2c6f2):
@@ -228,7 +233,7 @@ def analyze(data, base, mode, vectors, tables, out):
                if kind in ('vector', 'table', 'boot continuation', 'task vector',
                            'task 7', 'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
-                           'scene phase', 'jsr', 'bsr')]
+                           'scene phase', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

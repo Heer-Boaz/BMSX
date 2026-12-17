@@ -20,15 +20,18 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 33378 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1032 | 83 |
+| Instructies via statische paden | 33432 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1038 | 83 |
 | Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 345 | 38 |
+| Niet ingedeelde intervallen | 344 | 38 |
 
 22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
 van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.
 Ook 257CA gebruikt D7, maar vanaf 2560A: de zeven fasen van taak 32
 beginnen bij 25868. Er is geen gevolgde overgang naar 257D0 of 258D8.
+
+De vier PC-relatieve LEA-instructies op 23C48, 23C52, 23C70 en 23C7A
+leveren de A4-doelen voor de veertien indirecte aanroepen van taak 31.
 
 De 33 aanroepen van AE8 schrijven de taakvector op +6. De index volgt de 29
 PEA-adressen (ook de twee met een tussenliggende NOP). Vier PEA 0.w wissen

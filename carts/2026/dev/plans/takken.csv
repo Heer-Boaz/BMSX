@@ -10411,8 +10411,8 @@ main,02387C,bpl,023882,open,,
 main,02387C,fallthrough,02387E,open,,
 main,023896,beq,023EA0,open,,
 main,023896,fallthrough,02389A,open,,
-main,0238A4,beq,023914,open,,
-main,0238A4,fallthrough,0238A8,open,,
+main,0238A4,beq,023914,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,code 12 bouwt grote score
+main,0238A4,fallthrough,0238A8,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,overige meldingen gebruiken geen dynamische score
 main,0238AC,beq,0238EA,open,,
 main,0238AC,fallthrough,0238B0,open,,
 main,0238B4,beq,02399E,open,,
@@ -10434,16 +10434,16 @@ main,023904,fallthrough,023906,open,,
 main,02390C,bmi,023910,open,,
 main,02390C,fallthrough,02390E,open,,
 main,023912,bra,0238C0,open,,
-main,02392A,bls,02392E,open,,
-main,02392A,fallthrough,02392C,open,,
-main,023932,bcs,023946,open,,
-main,023932,fallthrough,023934,open,,
-main,023944,bra,02394E,open,,
-main,02395E,bls,023962,open,,
-main,02395E,fallthrough,023960,open,,
-main,023966,bcs,023972,open,,
-main,023966,fallthrough,023968,open,,
-main,023982,bra,0238C0,open,,
+main,02392A,bls,02392E,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,laat thuisscore tot 99 staan
+main,02392A,fallthrough,02392C,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,toon maximaal 99 zonder score te wijzigen
+main,023932,bcs,023946,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,sla eerste tiental over
+main,023932,fallthrough,023934,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,toon eerste tiental
+main,023944,bra,02394E,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,eenheden na tiental
+main,02395E,bls,023962,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,laat uitscore tot 99 staan
+main,02395E,fallthrough,023960,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,toon maximaal 99 zonder score te wijzigen
+main,023966,bcs,023972,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,alleen eenheden na scheidingsteken
+main,023966,fallthrough,023968,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,tiental en eenheden na scheidingsteken
+main,023982,bra,0238C0,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,stuur grote score naar schuiftraject
 main,02398A,bmi,02398E,open,,
 main,02398A,fallthrough,02398C,open,,
 main,02399A,jmp,003460,open,,
@@ -10479,50 +10479,72 @@ main,023A8C,jsr,023992,open,,
 main,023A94,jsr,0008D8,open,,
 main,023A9E,jsr,001A58,open,,
 main,023AAC,jsr,000A82,open,,
-main,023B6A,counter expired,023B6E,open,,
-main,023B6A,dbra,023B54,open,,
-main,023B6E,rts,,open,,
+main,023AB4,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,eerste beurt −8 vanaf rechts
+main,023AC4,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,tweede beurt −8 vanaf rechts
+main,023AD0,rts,,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee stappen naar links voltooid
+main,023AD2,jsr,023AD6,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,voer eerste van twee lijnstappen naar links uit
+main,023ADA,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,één beurt per stap van −8
+main,023AEC,bpl,023AF0,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,normaal teken van F3-lijnwaarde
+main,023AEC,fallthrough,023AEE,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,omgekeerd teken bij spiegelregister
+main,023AF8,jsr,003460,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,schrijf F3-lijnscroll via 3460
+main,023AFE,rts,,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,einde van één lijnstap
+main,023B04,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,eerste beurt +8 vanaf links
+main,023B14,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,tweede beurt +8 vanaf links
+main,023B20,rts,,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee stappen naar rechts voltooid
+main,023B22,jsr,023B26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,voer eerste van twee lijnstappen naar rechts uit
+main,023B2A,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,één beurt per stap van +8
+main,023B3C,bpl,023B40,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,normaal teken van F3-lijnwaarde
+main,023B3C,fallthrough,023B3E,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,omgekeerd teken bij spiegelregister
+main,023B48,jsr,003460,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,schrijf F3-lijnscroll via 3460
+main,023B4E,rts,,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,einde van één lijnstap
+main,023B6A,counter expired,023B6E,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,alle bronposities gewist
+main,023B6A,dbra,023B54,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis volgend blok van twee bij drie
+main,023B6E,rts,,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,terug na wissen tegelblokken
 main,023BA6,bcc,023BDA,open,,
 main,023BA6,fallthrough,023BA8,open,,
-main,023BAA,beq,023BD6,open,,
-main,023BAA,fallthrough,023BAC,open,,
-main,023BCC,jsr,01DB5C,open,,
-main,023BD4,bra,023BE0,open,,
+main,023BAA,beq,023BD6,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,gewone tekenreeks
+main,023BAA,fallthrough,023BAC,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,grote cijfers en scheidingsteken
+main,023BCC,jsr,01DB5C,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,toon groot teken via digits of score_separator
+main,023BD4,bra,023BE0,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,lees volgende teken na groot cijfer
 main,023BDA,jsr,01DAE8,open,,
 main,023BE2,bpl,023BA2,open,,
 main,023BE2,fallthrough,023BE4,open,,
 main,023BE4,counter expired,023BE8,open,,
 main,023BE4,dbra,023B86,open,,
-main,023BEC,beq,023C58,open,,
-main,023BEC,fallthrough,023BEE,open,,
-main,023C26,bmi,023C2A,open,,
-main,023C26,fallthrough,023C28,open,,
-main,023C2A,jsr,003460,open,,
+main,023BEC,beq,023C58,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,globale verschuiving zoals grote score
+main,023BEC,fallthrough,023BEE,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijnverschuiving zoals vrije trap
+main,023C26,bmi,023C2A,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,omgekeerd scherm behoudt initiële lijnwaarde
+main,023C26,fallthrough,023C28,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,normale stand keert initiële lijnwaarde om
+main,023C2A,jsr,003460,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,initialiseer F3-lijnbuffer
 main,023C32,bne,023C48,open,,
 main,023C32,fallthrough,023C34,open,,
 main,023C38,bne,023C48,open,,
 main,023C38,fallthrough,023C3A,open,,
-main,023C3E,jsr,01F67C,open,,
-main,023C4E,bmi,023D7E,open,,
-main,023C4E,fallthrough,023C52,open,,
-main,023C56,bra,023C7E,open,,
-main,023C76,bmi,023D7E,open,,
-main,023C76,fallthrough,023C7A,open,,
-main,023CA6,bmi,023CAE,open,,
-main,023CA6,fallthrough,023CA8,open,,
-main,023CA8,jsr,indirect,open,,
-main,023CAA,counter expired,023CAE,open,,
-main,023CAA,dbra,023CA8,open,,
-main,023CAE,jsr,indirect,open,,
-main,023CC0,counter expired,023CC4,open,,
-main,023CC0,dbra,023CB8,open,,
-main,023CC4,counter expired,023CC8,open,,
-main,023CC4,dbra,023CAE,open,,
-main,023CCA,bmi,023CD2,open,,
-main,023CCA,fallthrough,023CCC,open,,
-main,023CCC,jsr,indirect,open,,
-main,023CCE,counter expired,023CD2,open,,
-main,023CCE,dbra,023CCC,open,,
+main,023C3E,jsr,01F67C,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,toon HUD-cijfers via video/scoreboard.draw
+main,023C48,scroll callback,023B22,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijntraject vanaf links via 23B22
+main,023C4E,bmi,023D7E,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,negatieve start gebruikt 23B22
+main,023C4E,fallthrough,023C52,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,positieve start vervangt callback
+main,023C52,scroll callback,023AD2,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijntraject vanaf rechts via 23AD2
+main,023C56,bra,023C7E,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,naar inschuiven vanaf rechts
+main,023C70,scroll callback,023B00,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,globaal traject vanaf links via 23B00
+main,023C76,bmi,023D7E,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,negatieve start gebruikt 23B00
+main,023C76,fallthrough,023C7A,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,positieve start vervangt callback
+main,023C7A,scroll callback,023AB0,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,globaal traject vanaf rechts via 23AB0
+main,023CA6,bmi,023CAE,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen aanloopmarge
+main,023CA6,fallthrough,023CA8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin met lege marge
+main,023CA8,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar links via 23AD2 of 23AB0
+main,023CAA,counter expired,023CAE,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin zichtbare kolommen
+main,023CAA,dbra,023CA8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende margestap
+main,023CAE,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar links via 23AD2 of 23AB0
+main,023CC0,counter expired,023CC4,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,tegelkolom gekopieerd
+main,023CC0,dbra,023CB8,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,kopieer volgende tegelrij naar tweede F3-gebied
+main,023CC4,counter expired,023CC8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,breedte doorlopen
+main,023CC4,dbra,023CAE,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende kolom van 16 pixels
+main,023CCA,bmi,023CD2,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen eindmarge
+main,023CCA,fallthrough,023CCC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,vul traject tot 40 beurten
+main,023CCC,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar links via 23AD2 of 23AB0
+main,023CCE,counter expired,023CD2,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,melding gecentreerd
+main,023CCE,dbra,023CCC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende stap eindmarge
 main,023CD6,beq,023CF0,open,,
 main,023CD6,fallthrough,023CD8,open,,
 main,023CDC,bne,023CE8,open,,
@@ -10534,49 +10556,49 @@ main,023CF8,beq,023E80,open,,
 main,023CF8,fallthrough,023CFC,open,,
 main,023D00,beq,023E80,open,,
 main,023D00,fallthrough,023D04,open,,
-main,023D08,jsr,0008D8,open,,
-main,023D0E,jsr,023B50,open,,
-main,023D12,jsr,indirect,open,,
-main,023D1E,bmi,023D26,open,,
-main,023D1E,fallthrough,023D20,open,,
-main,023D20,jsr,indirect,open,,
-main,023D22,counter expired,023D26,open,,
-main,023D22,dbra,023D20,open,,
-main,023D26,jsr,indirect,open,,
-main,023D34,counter expired,023D38,open,,
-main,023D34,dbra,023D2E,open,,
-main,023D38,counter expired,023D3C,open,,
-main,023D38,dbra,023D26,open,,
-main,023D3E,bmi,023D46,open,,
-main,023D3E,fallthrough,023D40,open,,
-main,023D40,jsr,indirect,open,,
-main,023D42,counter expired,023D46,open,,
-main,023D42,dbra,023D40,open,,
-main,023D48,beq,023D64,open,,
-main,023D48,fallthrough,023D4A,open,,
-main,023D4E,jsr,0008D8,open,,
-main,023D5E,jsr,003460,open,,
-main,023D62,bcs,023D4A,open,,
-main,023D62,fallthrough,023D64,open,,
+main,023D08,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,houd melding 40 beurten in midden
+main,023D0E,jsr,023B50,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis opgeslagen F3-bronposities
+main,023D12,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,eerste uitgaande stap naar links via 23AD2 of 23AB0
+main,023D1E,bmi,023D26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen beginmarge bij vertrek
+main,023D1E,fallthrough,023D20,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,schuif door beginmarge
+main,023D20,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar links via 23AD2 of 23AB0
+main,023D22,counter expired,023D26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin kolommen te verwijderen
+main,023D22,dbra,023D20,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende margestap
+main,023D26,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar links via 23AD2 of 23AB0
+main,023D34,counter expired,023D38,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,tegelkolom gewist
+main,023D34,dbra,023D2E,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis volgende tegelrij
+main,023D38,counter expired,023D3C,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,alle kolommen buiten beeld
+main,023D38,dbra,023D26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,schuif volgende kolom uit
+main,023D3E,bmi,023D46,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen eindmarge bij vertrek
+main,023D3E,fallthrough,023D40,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,resterende marge uitschuiven
+main,023D40,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar links via 23AD2 of 23AB0
+main,023D42,counter expired,023D46,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,einde vertrek
+main,023D42,dbra,023D40,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende stap buiten beeld
+main,023D48,beq,023D64,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,globale positie behoeft geen lijnreset
+main,023D48,fallthrough,023D4A,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijnbuffer herstellen
+main,023D4E,jsr,0008D8,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wacht op beurt voor lijnreset
+main,023D5E,jsr,003460,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,vul F3-lijnbuffer met nul
+main,023D62,bcs,023D4A,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,herhaal bij carry
+main,023D62,fallthrough,023D64,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,reset voltooid
 main,023D68,beq,023D72,open,,
 main,023D68,fallthrough,023D6A,open,,
 main,023D6C,jsr,001A58,open,,
-main,023D7A,jsr,000A82,open,,
-main,023DA4,bmi,023DAC,open,,
-main,023DA4,fallthrough,023DA6,open,,
-main,023DA6,jsr,indirect,open,,
-main,023DA8,counter expired,023DAC,open,,
-main,023DA8,dbra,023DA6,open,,
-main,023DAC,jsr,indirect,open,,
-main,023DBE,counter expired,023DC2,open,,
-main,023DBE,dbra,023DB6,open,,
-main,023DC4,counter expired,023DC8,open,,
-main,023DC4,dbra,023DAC,open,,
-main,023DCA,bmi,023DD2,open,,
-main,023DCA,fallthrough,023DCC,open,,
-main,023DCC,jsr,indirect,open,,
-main,023DCE,counter expired,023DD2,open,,
-main,023DCE,dbra,023DCC,open,,
+main,023D7A,jsr,000A82,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,taak 31 vrijgeven via A82
+main,023DA4,bmi,023DAC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen aanloopmarge
+main,023DA4,fallthrough,023DA6,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin met lege marge
+main,023DA6,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar rechts via 23B22 of 23B00
+main,023DA8,counter expired,023DAC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin zichtbare kolommen
+main,023DA8,dbra,023DA6,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende margestap
+main,023DAC,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar rechts via 23B22 of 23B00
+main,023DBE,counter expired,023DC2,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,tegelkolom gekopieerd
+main,023DBE,dbra,023DB6,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,kopieer volgende tegelrij naar tweede F3-gebied
+main,023DC4,counter expired,023DC8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,breedte doorlopen
+main,023DC4,dbra,023DAC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende kolom van 16 pixels
+main,023DCA,bmi,023DD2,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen eindmarge
+main,023DCA,fallthrough,023DCC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,vul traject tot 40 beurten
+main,023DCC,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten inschuiven naar rechts via 23B22 of 23B00
+main,023DCE,counter expired,023DD2,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,melding gecentreerd
+main,023DCE,dbra,023DCC,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende stap eindmarge
 main,023DD6,beq,023DF0,open,,
 main,023DD6,fallthrough,023DD8,open,,
 main,023DDC,bne,023DE8,open,,
@@ -10588,37 +10610,37 @@ main,023DF8,beq,023E80,open,,
 main,023DF8,fallthrough,023DFC,open,,
 main,023E00,beq,023E80,open,,
 main,023E00,fallthrough,023E04,open,,
-main,023E08,jsr,0008D8,open,,
-main,023E0E,jsr,023B50,open,,
-main,023E12,jsr,indirect,open,,
-main,023E1E,bmi,023E26,open,,
-main,023E1E,fallthrough,023E20,open,,
-main,023E20,jsr,indirect,open,,
-main,023E22,counter expired,023E26,open,,
-main,023E22,dbra,023E20,open,,
-main,023E26,jsr,indirect,open,,
-main,023E34,counter expired,023E38,open,,
-main,023E34,dbra,023E2E,open,,
-main,023E3A,counter expired,023E3E,open,,
-main,023E3A,dbra,023E26,open,,
-main,023E40,bmi,023E48,open,,
-main,023E40,fallthrough,023E42,open,,
-main,023E42,jsr,indirect,open,,
-main,023E44,counter expired,023E48,open,,
-main,023E44,dbra,023E42,open,,
-main,023E4A,beq,023E66,open,,
-main,023E4A,fallthrough,023E4C,open,,
-main,023E50,jsr,0008D8,open,,
-main,023E60,jsr,003460,open,,
-main,023E64,bcs,023E4C,open,,
-main,023E64,fallthrough,023E66,open,,
+main,023E08,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,houd melding 40 beurten in midden
+main,023E0E,jsr,023B50,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis opgeslagen F3-bronposities
+main,023E12,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,eerste uitgaande stap naar rechts via 23B22 of 23B00
+main,023E1E,bmi,023E26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen beginmarge bij vertrek
+main,023E1E,fallthrough,023E20,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,schuif door beginmarge
+main,023E20,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar rechts via 23B22 of 23B00
+main,023E22,counter expired,023E26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,begin kolommen te verwijderen
+main,023E22,dbra,023E20,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende margestap
+main,023E26,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar rechts via 23B22 of 23B00
+main,023E34,counter expired,023E38,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,tegelkolom gewist
+main,023E34,dbra,023E2E,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis volgende tegelrij
+main,023E3A,counter expired,023E3E,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,alle kolommen buiten beeld
+main,023E3A,dbra,023E26,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,schuif volgende kolom uit
+main,023E40,bmi,023E48,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,geen eindmarge bij vertrek
+main,023E40,fallthrough,023E42,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,resterende marge uitschuiven
+main,023E42,jsr,indirect,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee beurten uitschuiven naar rechts via 23B22 of 23B00
+main,023E44,counter expired,023E48,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,einde vertrek
+main,023E44,dbra,023E42,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,volgende stap buiten beeld
+main,023E4A,beq,023E66,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,globale positie behoeft geen lijnreset
+main,023E4A,fallthrough,023E4C,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijnbuffer herstellen
+main,023E50,jsr,0008D8,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wacht op beurt voor lijnreset
+main,023E60,jsr,003460,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,vul F3-lijnbuffer met nul
+main,023E64,bcs,023E4C,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,herhaal bij carry
+main,023E64,fallthrough,023E66,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,reset voltooid
 main,023E6A,beq,023E74,open,,
 main,023E6A,fallthrough,023E6C,open,,
 main,023E6E,jsr,001A58,open,,
-main,023E7C,jsr,000A82,open,,
+main,023E7C,jsr,000A82,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,taak 31 vrijgeven via A82
 main,023E84,jsr,0008D8,open,,
 main,023E8E,jsr,001A58,open,,
-main,023E9C,jsr,000A82,open,,
+main,023E9C,jsr,000A82,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,taak 31 vrijgeven via A82
 main,023EA0,jsr,002A5A,open,,
 main,023EC2,jsr,003460,open,,
 main,023ECA,jsr,0008D8,open,,
