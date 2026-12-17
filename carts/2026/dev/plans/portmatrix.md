@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 16.018 | 10.684 | 1.969 | 66 | 995 | 263 | 80 | 1.961 | 66,70% |
+| main | 16.292 | 10.952 | 1.915 | 66 | 995 | 316 | 81 | 1.967 | 67,22% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.531 | 10.684 | 1.969 | 66 | 1.008 | 263 | 80 | 2.461 | 64,63% |
+| Samen | 16.805 | 10.952 | 1.915 | 66 | 1.008 | 316 | 81 | 2.467 | 65,17% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 353 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 345 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.187/1.187 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 90/90 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.270 |
+| CPU-index | 1.208/1.208 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 90/90 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.291 |
 | Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 27164–28122 en 1D310 | 143 opdrachten via 27C90, twaalf doelen. 25C90–28122 samen: 754 gekoppeld, 37 bord, 57 onbereikbaar via bekende ingangen, 1 zonder effect, 1 ontbreekt (25D40), 0 open. | PRESENTED BY en uitgeverslogo gebruiken nu de afwisselende beeldlijnen van 27D64 en 27D8E. ending_film en ending_screen: 8 geslaagd. Extra cartopnamen ereronde op 4977, 5100, 5231 en 5350: beide overgangen en beide eindbeelden zichtbaar. |
 | 25C90–2617A en 27220–27366 | 168 routes: 133 gekoppeld, 33 bord, 1 onbereikbaar, 1 ontbreekt (25D40, extra paletbanken). | Juichende tribune vanaf de medailleopstelling tot het veld verdwijnt. ending_film, ending_screen en penalties: 19 geslaagd. Losse proef na zes strafschoppen met directe overgang van qualified naar medaillefilm: alle acht juichbeelden. |
 | 2617C–26718 | Camera van de drie eindfilms: 104 gekoppeld, 0 open. | Lensgegevens apart geïndexeerd; beweging, wachtvoorwaarden en ploegspiegeling statisch vergeleken met ending_camera en ending_lens. |
 | 2671A–2715E | Eindfilms: 251 gekoppeld, 3 onbereikbaar via bekende ingangen, 0 open. 267D8 volgt 241FA en daarna 24296. | Tekenmarges en dieptevolgorde van uitreiker, shirts en medailles gecorrigeerd. ending_film en ending_screen: 8 geslaagd. |
@@ -707,7 +708,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 1BE28–1BFDE | 11 | Spel | Selectieplaats, betaalstatus en uitnodigingen. | selection_station en selection. |
 | 1C15C–1C570 | 16 | Spel | Aanvoerder, land en bevestiging per plaats. | selection_station en selection_cursor. |
 | 1C842–1C9B8 | 7 | Spel | Selectiebeelden en kleuren. | video/selection en selection_art.py. |
-| 1CA42–1D3BA | 25 | Spel | Selectiebeweging, schermlagen, portretten en sterren. | selection_motion, portraits en selection; niet alle bewegingen vergeleken. |
+| 1CA42–1D3BA | 26 | Spel | Selectiebeweging, schermlagen, portretten en sterren. | selection_motion, portraits en selection; niet alle bewegingen vergeleken. |
 | 1D450–1D558 | 7 | Spel | Selectiesterren en opruimen van spriterecords. | video/selection en F3. |
 | 1D798–1DC36 | 13 | Spel | Landen- en deelnemersbeelden op meerdere schermen. | selection, scoreboard, result_card; ranglijst ontbreekt. |
 | 1DC46–1EEBE | 10 | Spel | HUD, spelersgegevens en aanwijzingen. | scoreboard en player_info. Zie de aparte actiekeuze. |
@@ -742,7 +743,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 259D4–25B8E | 8 | Spel | Vlag, botsing, losse vlag en voet. | field_flags, field_flag en stadium. |
 | 25DA0–26704 | 13 | Spel | Opbouw eindfilm, neventaken, camera en objecten. | ending_film, ending_camera, ending_cast. |
 | 2671A–27062 | 8 | Spel | Finalespelers, partners en uitreiking. | celebration/finale en medal_presenter; zie eindfilms.md. |
-| 270A8–280B8 | 12 | Spel | Aftiteling en presentatie rond de eindfilms. | staff_roll, credits en ending_film. |
+| 270A8–280B8 | 32 | Spel | Aftiteling en presentatie rond de eindfilms. | staff_roll, credits en ending_film. |
 | 281C8–2827E | 3 | Uitgesteld | Na afloop: selectie, invoerscherm en interactieve naaminvoer. | Geen ranglijst na de uitslag in cabinet. |
 | 2900E–297B6 | 4 | Uitgesteld | Invoereffecten, TOP OF PLAYERS en presentatie. | Niet hetzelfde als de individuele result_card. |
 | 29A24–29EB6 | 7 | Uitgesteld | Naamconversie en presentatie van records. | Geen overeenkomstige invoer in selection of staff_roll. |

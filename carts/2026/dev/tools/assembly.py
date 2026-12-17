@@ -87,6 +87,38 @@ def analyze(data, base, mode, vectors, tables, out):
         reserve(0x26ee2, 0x26f50, 'poses')
         reserve(0x26f50, 0x26f64, 'medals')
         reserve(0x27054, 0x27062, 'poses')
+        reserve(0x27368, 0x2738c, 'confetti')
+        # Two 96-byte character maps at 27E62 and 27E20.
+        reserve(0x274dc, 0x2759c, 'glyphs')
+        reserve(0x2759c, 0x275cc, 'text')
+        # 27C62 pushes the dispatcher continuation before drawing the
+        # regional title. 27C90 calls relative to each command word in A4.
+        transfer(0x27c62, 0x27c88, 'credit return')
+        credit_handlers = set()
+        slot = 0x275cc
+        while slot < 0x27c46:
+            displacement, = struct.unpack_from('>h', data, slot)
+            handler = slot + displacement
+            transfer(slot, handler, 'credit command')
+            credit_handlers.add(handler)
+            end = slot + 2
+            if handler == 0x27e0a:
+                end = data.index(0, end+2) + 2
+            elif handler in (0x27eb0, 0x27ece, 0x27ee0):
+                end += 4
+            elif handler in (0x27c9a, 0x27cc0, 0x27d64, 0x27de4, 0x27e78):
+                end += 2
+            reserve(slot, end, 'credits')
+            slot = end
+        # Unused wait, detached sweep, alternate font. No World command
+        # selects these three adjacent handlers.
+        pending.extend((0x27ca6, 0x27cb4, 0x27e4c))
+        # Isolated fade, alternate confetti and colour transforms.
+        pending.extend((0x27164, 0x27420, 0x27fae, 0x27ffa))
+        for push in (0x27d8e, 0x27e7c, 0x27eb4, 0x27ed4, 0x27f68):
+            transfer(push, push, 'credit return')
+        # The last outward zoom replaces its stacked return with PF clear.
+        transfer(0x27ec2, 0x2a5a, 'credit return')
         # 18DC / 1A78 scale the descriptor byte by two. The JSR uses
         # the table base; 1AC8C instead adds the offset to its own slot.
         for table, count in ((0x1878, 5), (0x1a4e, 5), (0x1ac70, 12)):
@@ -155,6 +187,8 @@ def analyze(data, base, mode, vectors, tables, out):
         # 17484 and 17C84 supply C7FA with DBRA counters and a negative end word.
         reserve(0x174d6, 0x174dc, 'poses')
         reserve(0x17c92, 0x17c9a, 'poses')
+        # 1D31C / 1D33C: mirrored and ordinary raster pivot offsets.
+        reserve(0x1d300, 0x1d310, 'offsets')
         # 1F54C/1F576: three minute:second words for each of four seat counts.
         reserve(0x1f514, 0x1f52c, 'clock')
         # Referee: 21126 blush palette, 20D40/20D44 motion vectors,
@@ -256,6 +290,10 @@ def analyze(data, base, mode, vectors, tables, out):
                 elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_SHORT:
                     target, = struct.unpack_from('>h', data, offset+2)
                     target &= 0xffffffff
+                elif pc == 0x27c90:
+                    for handler in sorted(credit_handlers):
+                        transfer(pc, handler, 'jsr')
+                    target = None
                 elif pc == 0x267d8:
                     # A0 starts with straight travel; every subsequent
                     # lap marker uses the turning approach loaded at 267DC.
@@ -347,7 +385,8 @@ def analyze(data, base, mode, vectors, tables, out):
                            'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
                            'scene phase', 'referee phase', 'selection phase', 'selection return',
-                           'save style', 'gait callback', 'scroll callback', 'jsr', 'bsr')]
+                           'save style', 'gait callback', 'scroll callback', 'credit command',
+                           'credit return', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

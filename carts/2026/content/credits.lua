@@ -103,9 +103,12 @@ section(rom.image_credit_director_addr,48,{
 key(headings,false)
 key(names,false)
 key(lens,false)
+-- 27C14 / 27C38: both closing rows enter with the alternating
+-- scanlines of a name page, but neither starts a palette sweep.
 frame=frame+2
-key(headings,{image=rom.image_credit_presented_by_addr,y=64,h=32})
+key(headings,{image=rom.image_credit_presented_by_addr,y=64,h=32,start=frame})
 frame=frame+254
+key(names,{image=rom.image_credit_publisher_addr,x=32,y=112,w=112,h=32,start=frame})
 
 -- 27494: the score outlives the last page. Its fade still fires if a
 -- player has already started dimming the picture.
@@ -121,9 +124,6 @@ local roll<const> = {
 		{kind='value',interpolation='step',path={'result','names'},keys=names},
 		{kind='value',interpolation='step',path={'result','lens_start'},keys=lens},
 		{kind='value',interpolation='linear',path={'result','heading_step'},keys=heading_step},
-		{kind='value',interpolation='step',path={'result','publisher'},keys={
-			{frame=0,value=false},{frame=frame,value=true},
-		}},
 	},
 }
 

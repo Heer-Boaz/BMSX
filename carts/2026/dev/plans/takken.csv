@@ -9687,6 +9687,10 @@ main,01D2F2,rts,,open,,
 main,01D2F6,counter expired,01D2FA,open,,
 main,01D2F6,dbra,01D2CA,open,,
 main,01D2FE,rts,,open,,
+main,01D314,bpl,01D336,bord,,normale kastoriëntatie gebruikt offsets 1D308
+main,01D314,fallthrough,01D316,gekoppeld,video/staff_roll.entrance,omgekeerd veld met draaipunten 332 en 13
+main,01D334,rts,,gekoppeld,video/staff_roll.entrance,verschuiving per even of oneven beeldlijn
+main,01D358,rts,,bord,,terug met lijnwaarde voor niet-omgekeerde kast
 main,01D36E,counter expired,01D372,open,,
 main,01D36E,dbra,01D36C,open,,
 main,01D372,rts,,open,,
@@ -12893,6 +12897,30 @@ main,02714C,jsr,0008D8,gekoppeld,game/medal_presenter.walk,volgende beurt vóór
 main,027158,bgt,027142,gekoppeld,game/medal_presenter.walk,nog onderweg
 main,027158,fallthrough,02715A,gekoppeld,game/medal_presenter.walk,medals_presented
 main,02715E,jsr,000A82,gekoppeld,game/medal_presenter.walk,uitreiker verbergen en idle
+main,02716A,bne,0271C0,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; bne 0271C0
+main,02716A,fallthrough,02716C,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,027172,jsr,0049D2,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 0049D2
+main,027180,jsr,027208,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 027208
+main,027198,counter expired,02719C,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,027198,dbra,027196,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; dbra 027196
+main,0271AE,bmi,0271AC,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; bmi 0271AC
+main,0271AE,fallthrough,0271B0,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,0271BC,counter expired,0271C0,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,0271BC,dbra,0271BA,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; dbra 0271BA
+main,0271CC,jsr,000A56,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 000A56
+main,0271D8,bpl,0271DC,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; bpl 0271DC
+main,0271D8,fallthrough,0271DA,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,0271E0,jsr,0008D8,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 0008D8
+main,0271E8,counter expired,0271EC,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,0271E8,dbra,0271DC,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; dbra 0271DC
+main,0271F0,bne,027204,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; bne 027204
+main,0271F0,fallthrough,0271F2,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,0271F2,jsr,002AF0,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 002AF0
+main,027200,jsr,027208,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; jsr 027208
+main,027206,rts,,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; rts
+main,02721A,counter expired,02721E,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; doorval
+main,02721A,dbra,027218,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; dbra 027218
+main,02721E,rts,,onbereikbaar,,2715E sluit taak af; geen ingang naar losse laagovergang 27164; rts
 main,02722A,jsr,0008D8,gekoppeld,game/staff_roll.skip,eenmaal per beurt toetsen
 main,02723E,bmi,027252,gekoppeld,game/staff_roll.skip,niet deelnemende poort overslaan
 main,02723E,fallthrough,027240,gekoppeld,game/staff_roll.skip,actieve speler
@@ -12933,60 +12961,306 @@ main,027350,jsr,000AF4,gekoppeld,content/credits.dim_both,black eindigt credits_
 main,027358,jsr,000A82,gekoppeld,content/credits.dim_both,einde dimtijdlijn
 main,027362,jsr,0049D2,gekoppeld,content/credits.dim_both,lichtwaarden voor film en tekst toepassen
 main,027366,bra,0272FE,gekoppeld,content/credits.dim_both,wacht tot volgend niveau
-main,027394,jsr,0038FA,open,,
-main,0273A0,counter expired,0273A4,open,,
-main,0273A0,dbra,02738E,open,,
-main,0273A4,rts,,open,,
-main,0273BA,jsr,002028,open,,
-main,0273CA,counter expired,0273CE,open,,
-main,0273CA,dbra,0273B6,open,,
-main,0273DE,jsr,02738C,open,,
-main,0273E8,jsr,02738C,open,,
-main,0273F2,jsr,02738C,open,,
-main,0273FC,jsr,02738C,open,,
-main,027412,jsr,0008D8,open,,
-main,02741A,counter expired,02741E,open,,
-main,02741A,dbra,027406,open,,
-main,02741E,bra,027400,open,,
-main,027498,jsr,001884,open,,
-main,0274A4,jsr,0008D8,open,,
-main,0274B0,jsr,001884,open,,
-main,0274BC,jsr,0008D8,open,,
-main,0274C4,task 8,0272F8,open,,
-main,0274CE,jsr,0009E6,open,,
-main,0274D6,jsr,000A82,open,,
-main,027C5A,jsr,0008D8,open,,
-main,027C72,bne,027E0A,open,,
-main,027C72,fallthrough,027C76,open,,
-main,027C7C,bne,027E0A,open,,
-main,027C7C,fallthrough,027C80,open,,
-main,027C84,bra,027E0A,open,,
-main,027E1E,bra,027E42,open,,
-main,027E26,bpl,027E3C,open,,
-main,027E26,fallthrough,027E28,open,,
-main,027E32,jsr,01DA58,open,,
-main,027E3A,bra,027E42,open,,
-main,027E3C,jsr,01DA82,open,,
-main,027E46,bne,027E20,open,,
-main,027E46,fallthrough,027E48,open,,
-main,027E4A,rts,,open,,
-main,027F2E,jsr,0008D8,open,,
-main,027F42,jsr,00331E,open,,
-main,027F4A,counter expired,027F4E,open,,
-main,027F4A,dbra,027F3C,open,,
-main,027F52,rts,,open,,
-main,027F64,jsr,027F86,open,,
-main,027F70,jsr,0008D8,open,,
-main,027F7C,bcc,027F86,open,,
-main,027F7C,fallthrough,027F7E,open,,
-main,027F84,rts,,open,,
-main,027F8A,jsr,028082,open,,
-main,027F98,jsr,0280B8,open,,
-main,027FAA,jmp,0034BA,open,,
-main,0280B6,rts,,open,,
-main,02811A,counter expired,02811E,open,,
-main,02811A,dbra,0280CA,open,,
-main,028122,rts,,open,,
+main,027394,jsr,0038FA,gekoppeld,dev/tools/film_art.pack_confetti,tegelrechthoek 379B2 met palet 430
+main,0273A0,counter expired,0273A4,gekoppeld,dev/tools/film_art.pack_confetti,zeven paren in 224 regels
+main,0273A0,dbra,02738E,gekoppeld,dev/tools/film_art.pack_confetti,volgende strokenpaar
+main,0273A4,rts,,gekoppeld,dev/tools/film_art.pack_confetti,terug naar strookopbouw
+main,0273BA,jsr,002028,gekoppeld,dev/tools/film_art.pack_confetti,sinus vanaf 206A met fase per regel
+main,0273CA,counter expired,0273CE,gekoppeld,dev/tools/film_art.pack_confetti,laatste van 224 regels
+main,0273CA,dbra,0273B6,gekoppeld,dev/tools/film_art.pack_confetti,volgende regel plus 276h
+main,0273DE,jsr,02738C,gekoppeld,dev/tools/film_art.pack_confetti,eerste tegelkolom voor eerste naad
+main,0273E8,jsr,02738C,gekoppeld,dev/tools/film_art.pack_confetti,tweede kolom overlapt na veertien tegels
+main,0273F2,jsr,02738C,gekoppeld,dev/tools/film_art.pack_confetti,tweede naad linkerkolom
+main,0273FC,jsr,02738C,gekoppeld,dev/tools/film_art.pack_confetti,tweede naad rechterkolom
+main,027412,jsr,0008D8,gekoppeld,dev/tools/film_art.pack_confetti,scrollpositie drie beurten
+main,02741A,counter expired,02741E,gekoppeld,dev/tools/film_art.pack_confetti,negen posities klaar
+main,02741A,dbra,027406,gekoppeld,dev/tools/film_art.pack_confetti,volgende scrollpositie
+main,02741E,bra,027400,gekoppeld,dev/tools/film_art.pack_confetti,video/ending_film.draw herhaalt na 27 beelden
+main,027430,jsr,0038FA,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; jsr 0038FA
+main,02743C,jsr,0008D8,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; jsr 0008D8
+main,027468,counter expired,02746C,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; doorval
+main,027468,dbra,027464,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; dbra 027464
+main,027476,counter expired,02747A,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; doorval
+main,027476,dbra,027472,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; dbra 027472
+main,02747E,counter expired,027482,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; doorval
+main,02747E,dbra,027460,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; dbra 027460
+main,027486,jsr,0008D8,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; jsr 0008D8
+main,02748E,counter expired,027492,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; doorval
+main,02748E,dbra,02744C,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; dbra 02744C
+main,027492,bra,027444,onbereikbaar,,2741E herhaalt 27400; geen ingang naar alternatieve confetti 27420; bra 027444
+main,027498,jsr,001884,gekoppeld,content/credits.roll,credits_roll stuurt muziek 7B
+main,0274A4,jsr,0008D8,gekoppeld,content/credits.roll,4980 beurten tot fade
+main,0274B0,jsr,001884,gekoppeld,content/credits.roll,credits_fade stuurt 9E
+main,0274BC,jsr,0008D8,gekoppeld,content/credits.roll,coda van 540 beurten
+main,0274C4,task 8,0272F8,gekoppeld,content/credits.roll,timeout kiest dim_both
+main,0274CE,jsr,0009E6,gekoppeld,content/credits.roll,handmatige skip vervangen door automatische afsluiting
+main,0274D6,jsr,000A82,gekoppeld,content/credits.roll,einde muziekregie
+main,0275CC,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_project via dev/tools/staff_roll.export_credits
+main,0275E6,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_project via dev/tools/staff_roll.export_credits
+main,027600,credit command,027ECE,gekoppeld,content/credits.roll,project inzoomen
+main,027606,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 300 beurten
+main,02760A,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027610,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_planner via dev/tools/staff_roll.export_credits
+main,02762A,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 140
+main,02762E,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 7 over 2 regels
+main,027632,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_planner_names via dev/tools/staff_roll.export_credits
+main,02764C,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,02764E,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,027652,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027656,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,02765C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_characters via dev/tools/staff_roll.export_credits
+main,027676,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 156
+main,02767A,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 8 over 6 regels
+main,02767E,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_characters_a via dev/tools/staff_roll.export_credits
+main,027698,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_characters_a via dev/tools/staff_roll.export_credits
+main,0276B2,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_characters_a via dev/tools/staff_roll.export_credits
+main,0276CC,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,0276CE,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 8 over 6 regels
+main,0276D2,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,0276D6,credit command,027DE4,gekoppeld,content/credits.roll,oude pagina wissen vanaf rij 8 over 6 regels
+main,0276DA,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 8 over 6 regels
+main,0276DE,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_characters_b via dev/tools/staff_roll.export_credits
+main,0276F8,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_characters_b via dev/tools/staff_roll.export_credits
+main,027712,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_characters_b via dev/tools/staff_roll.export_credits
+main,02772C,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,02772E,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 8 over 6 regels
+main,027732,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027736,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,02773C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_software via dev/tools/staff_roll.export_credits
+main,027756,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 188
+main,02775A,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 11 over 10 regels
+main,02775E,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_software_a via dev/tools/staff_roll.export_credits
+main,027778,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_software_a via dev/tools/staff_roll.export_credits
+main,027792,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_software_a via dev/tools/staff_roll.export_credits
+main,0277AC,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 4 van credit_software_a via dev/tools/staff_roll.export_credits
+main,0277C6,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 5 van credit_software_a via dev/tools/staff_roll.export_credits
+main,0277E0,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,0277E2,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 11 over 10 regels
+main,0277E6,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,0277EA,credit command,027DE4,gekoppeld,content/credits.roll,oude pagina wissen vanaf rij 11 over 10 regels
+main,0277EE,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 11 over 10 regels
+main,0277F2,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_software_b via dev/tools/staff_roll.export_credits
+main,02780C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_software_b via dev/tools/staff_roll.export_credits
+main,027826,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_software_b via dev/tools/staff_roll.export_credits
+main,027840,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027842,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 4 regels
+main,027846,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,02784A,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027850,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_design via dev/tools/staff_roll.export_credits
+main,02786A,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 156
+main,02786E,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 9 over 4 regels
+main,027872,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_design_names via dev/tools/staff_roll.export_credits
+main,02788C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_design_names via dev/tools/staff_roll.export_credits
+main,0278A6,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,0278A8,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 9 over 4 regels
+main,0278AC,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,0278B0,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,0278B6,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_sound via dev/tools/staff_roll.export_credits
+main,0278D0,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 140
+main,0278D4,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 7 over 4 regels
+main,0278D8,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_sound_names via dev/tools/staff_roll.export_credits
+main,0278F2,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_sound_names via dev/tools/staff_roll.export_credits
+main,02790C,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,02790E,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,027912,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027916,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,02791C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_hardware via dev/tools/staff_roll.export_credits
+main,027936,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 140
+main,02793A,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 7 over 2 regels
+main,02793E,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_hardware_names via dev/tools/staff_roll.export_credits
+main,027958,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,02795A,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,02795E,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027962,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027968,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_cast via dev/tools/staff_roll.export_credits
+main,027982,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 172
+main,027986,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 9 over 4 regels
+main,02798A,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_players via dev/tools/staff_roll.export_credits
+main,0279A4,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_players via dev/tools/staff_roll.export_credits
+main,0279BE,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,0279C0,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,0279C4,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,0279C8,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 9 over 6 regels
+main,0279CC,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_manager via dev/tools/staff_roll.export_credits
+main,0279E6,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_manager via dev/tools/staff_roll.export_credits
+main,027A00,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_manager via dev/tools/staff_roll.export_credits
+main,027A1A,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027A1C,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 4 regels
+main,027A20,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027A24,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 10 over 8 regels
+main,027A28,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_officials via dev/tools/staff_roll.export_credits
+main,027A42,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_officials via dev/tools/staff_roll.export_credits
+main,027A5C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_officials via dev/tools/staff_roll.export_credits
+main,027A76,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 4 van credit_officials via dev/tools/staff_roll.export_credits
+main,027A90,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027A92,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 8 over 6 regels
+main,027A96,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027A9A,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 10 over 8 regels
+main,027A9E,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_medics via dev/tools/staff_roll.export_credits
+main,027AB8,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_medics via dev/tools/staff_roll.export_credits
+main,027AD2,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 3 van credit_medics via dev/tools/staff_roll.export_credits
+main,027AEC,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 4 van credit_medics via dev/tools/staff_roll.export_credits
+main,027B06,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027B08,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 8 over 6 regels
+main,027B0C,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027B10,credit command,027DE4,gekoppeld,content/credits.roll,oude pagina wissen vanaf rij 10 over 8 regels
+main,027B14,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 9 over 4 regels
+main,027B18,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_stunt via dev/tools/staff_roll.export_credits
+main,027B32,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_stunt via dev/tools/staff_roll.export_credits
+main,027B4C,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027B4E,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,027B52,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027B56,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027B5C,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_assistant via dev/tools/staff_roll.export_credits
+main,027B76,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 140
+main,027B7A,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 7 over 2 regels
+main,027B7E,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_assistant_names via dev/tools/staff_roll.export_credits
+main,027B98,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027B9A,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 7 over 2 regels
+main,027B9E,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027BA2,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027BA8,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_director via dev/tools/staff_roll.export_credits
+main,027BC2,credit command,027E78,gekoppeld,content/credits.roll,kop verticaal schalen rond Y 156
+main,027BC6,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 8 over 4 regels
+main,027BCA,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_director_names via dev/tools/staff_roll.export_credits
+main,027BE4,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 2 van credit_director_names via dev/tools/staff_roll.export_credits
+main,027BFE,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027C00,credit command,027CC0,gekoppeld,content/credits.roll,glans over namen vanaf rij 8 over 4 regels
+main,027C04,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 145 beurten
+main,027C08,credit command,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027C0E,credit command,027EE0,gekoppeld,content/credits.roll,neutrale lens voor uitgever
+main,027C14,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 10 over 2 regels
+main,027C18,credit command,027E0A,gekoppeld,content/credits.roll,tekstregel 1 van credit_presented_by via dev/tools/staff_roll.export_credits
+main,027C32,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027C34,credit command,027C9A,gekoppeld,content/credits.roll,beeld vasthouden 210 beurten
+main,027C38,credit command,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden vanaf rij 7 over 2 regels
+main,027C3C,credit command,027F10,gekoppeld,content/credits.roll,uitgeverslogo
+main,027C3E,credit command,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027C40,credit command,027C9A,geen_effect,,130 beurten tot tekentaak eindigt; laatst geplaatste tegelbeeld blijft staan tot muziekafloop
+main,027C44,credit command,027C94,gekoppeld,content/credits.roll,beeldopdrachten stoppen
+main,027C5A,jsr,0008D8,gekoppeld,content/credits.roll,twee beurten tot project
+main,027C62,credit return,027C88,gekoppeld,content/credits.roll,na titel start de reeks op 275CC
+main,027C72,bne,027E0A,onbereikbaar,,World woord 7FFFE is 3
+main,027C72,fallthrough,027C76,gekoppeld,content/credits.roll,World bekijkt versiewoord
+main,027C7C,bne,027E0A,onbereikbaar,,World woord 7FFFA is nul
+main,027C7C,fallthrough,027C80,gekoppeld,content/credits.roll,World kiest titel 2759C
+main,027C84,bra,027E0A,gekoppeld,content/credits.roll,dev/tools/staff_roll.export_credits gebruikt titelrij van project
+main,027C90,jsr,027C94,gekoppeld,content/credits.roll,beeldopdrachten stoppen
+main,027C90,jsr,027C9A,gekoppeld,content/credits.roll,beeld vasthouden
+main,027C90,jsr,027CC0,gekoppeld,content/credits.roll,glans over namen
+main,027C90,jsr,027D64,gekoppeld,content/credits.roll,lijnprofiel voorbereiden
+main,027C90,jsr,027D8E,gekoppeld,content/credits.roll,binnenkomst per lijn
+main,027C90,jsr,027DE4,gekoppeld,content/credits.roll,oude pagina wissen
+main,027C90,jsr,027E0A,gekoppeld,content/credits.roll,tekstregel
+main,027C90,jsr,027E78,gekoppeld,content/credits.roll,kop verticaal schalen
+main,027C90,jsr,027EB0,gekoppeld,content/credits.roll,sectie uitzoomen
+main,027C90,jsr,027ECE,gekoppeld,content/credits.roll,project inzoomen
+main,027C90,jsr,027EE0,gekoppeld,content/credits.roll,neutrale lens voor uitgever
+main,027C90,jsr,027F10,gekoppeld,content/credits.roll,uitgeverslogo
+main,027C92,bra,027C8C,gekoppeld,content/credits.roll,volgende opdracht op de tijdlijn
+main,027C94,jsr,000A82,gekoppeld,content/credits.roll,geen nieuwe beelden na uitgeverslogo
+main,027C9C,jsr,0008D8,gekoppeld,content/credits.roll,duur uit opdracht in hold of afsluitende wachttijd
+main,027CA4,rts,,gekoppeld,content/credits.roll,volgende sleutel na wachttijd
+main,027CAA,jsr,0008D8,onbereikbaar,,geen van 143 opdrachten kiest losse wacht- of glanstaak; jsr 0008D8
+main,027CB2,rts,,onbereikbaar,,geen van 143 opdrachten kiest losse wacht- of glanstaak; rts
+main,027CB6,jsr,027CC0,onbereikbaar,,geen van 143 opdrachten kiest losse wacht- of glanstaak; jsr 027CC0
+main,027CBA,jsr,000A82,onbereikbaar,,geen van 143 opdrachten kiest losse wacht- of glanstaak; jsr 000A82
+main,027CF0,jsr,027D38,gekoppeld,video/staff_roll.sweep,eerste regel van voorwaartse band
+main,027CFA,beq,027D20,onbereikbaar,,alle vijftien glansopdrachten hebben even hoogte
+main,027CFA,fallthrough,027CFC,gekoppeld,video/staff_roll.sweep,tweede regel zelfde richting
+main,027CFC,jsr,027D38,gekoppeld,video/staff_roll.sweep,tweede voorwaartse regel
+main,027D06,beq,027D20,gekoppeld,video/staff_roll.sweep,klaar na voorwaartse band
+main,027D06,fallthrough,027D08,gekoppeld,video/staff_roll.sweep,begin teruggaande band
+main,027D08,jsr,027D4E,gekoppeld,video/staff_roll.sweep,eerste regel teruggaande band
+main,027D12,beq,027D20,onbereikbaar,,even hoogte kan niet eindigen na drie regels
+main,027D12,fallthrough,027D14,gekoppeld,video/staff_roll.sweep,tweede teruggaande regel
+main,027D14,jsr,027D4E,gekoppeld,video/staff_roll.sweep,tweede regel teruggaande band
+main,027D1E,bne,027CF0,gekoppeld,video/staff_roll.sweep,volgend paar banden
+main,027D1E,fallthrough,027D20,gekoppeld,video/staff_roll.sweep,alle banden belicht
+main,027D28,jsr,0008D8,gekoppeld,video/staff_roll.sweep,glans twee beurten per stap
+main,027D32,counter expired,027D36,gekoppeld,video/staff_roll.sweep,32 stappen klaar
+main,027D32,dbra,027CE0,gekoppeld,video/staff_roll.sweep,volgende kolom
+main,027D36,rts,,gekoppeld,video/staff_roll.sweep,normale kleuren herstellen
+main,027D3E,counter expired,027D42,gekoppeld,video/staff_roll.sweep,zes stijgende kolommen
+main,027D3E,dbra,027D3A,gekoppeld,video/staff_roll.sweep,stijgend niveau in voorwaartse band
+main,027D48,counter expired,027D4C,gekoppeld,video/staff_roll.sweep,zes dalende kolommen
+main,027D48,dbra,027D44,gekoppeld,video/staff_roll.sweep,dalend niveau in voorwaartse band
+main,027D4C,rts,,gekoppeld,video/staff_roll.sweep,volgende regel
+main,027D54,counter expired,027D58,gekoppeld,video/staff_roll.sweep,zes stijgende kolommen
+main,027D54,dbra,027D50,gekoppeld,video/staff_roll.sweep,oplopende glans naar links
+main,027D5E,counter expired,027D62,gekoppeld,video/staff_roll.sweep,zes dalende kolommen
+main,027D5E,dbra,027D5A,gekoppeld,video/staff_roll.sweep,aflopende glans naar links
+main,027D62,rts,,gekoppeld,video/staff_roll.sweep,volgende teruggaande regel
+main,027D8C,bra,027D9C,gekoppeld,video/staff_roll.entrance,eerste lijnprofiel vóór het afbeelden van de letters
+main,027D8E,credit return,027D8E,gekoppeld,video/staff_roll.entrance,volgende profiel via retouradres
+main,027D96,bcc,027D9C,gekoppeld,video/staff_roll.entrance,stap zes verder
+main,027D96,fallthrough,027D98,gekoppeld,video/staff_roll.entrance,normale breedte na 43 beurten
+main,027DA0,jsr,01D310,gekoppeld,video/staff_roll.entrance,eerste horizontale spil
+main,027DAE,jsr,01D310,gekoppeld,video/staff_roll.entrance,tweede horizontale spil
+main,027DBC,jsr,003466,gekoppeld,video/staff_roll.entrance,even en oneven lijnen vanuit verschillende oorsprong
+main,027DD2,jsr,003466,gekoppeld,video/staff_roll.entrance,horizontale textuurstap per regel
+main,027DDA,jsr,0008D8,gekoppeld,video/staff_roll.entrance,één beurt per breedtestap
+main,027DE2,rts,,gekoppeld,video/staff_roll.entrance,terug naar profiel of naar tijdlijn
+main,027DFC,counter expired,027E00,gekoppeld,content/credits.section,twintig kolommen gewist
+main,027DFC,dbra,027DFA,gekoppeld,content/credits.section,volgende kolom oude pagina
+main,027E04,counter expired,027E08,gekoppeld,content/credits.section,einde vorige pagina
+main,027E04,dbra,027DF8,gekoppeld,content/credits.section,volgende regel in gap
+main,027E08,rts,,gekoppeld,content/credits.section,gereed voor nieuwe pagina
+main,027E1E,bra,027E42,gekoppeld,dev/tools/staff_roll.export_credits,begin rij met opgegeven kleur
+main,027E26,bpl,027E3C,gekoppeld,dev/tools/staff_roll.export_credits,lettercode
+main,027E26,fallthrough,027E28,gekoppeld,dev/tools/staff_roll.export_credits,cijfer of lege cel
+main,027E32,jsr,01DA58,gekoppeld,dev/tools/staff_roll.export_credits,cijfers 0 tot 9 of transparante cel
+main,027E3A,bra,027E42,gekoppeld,dev/tools/staff_roll.export_credits,hervat met rijkleur
+main,027E3C,jsr,01DA82,gekoppeld,dev/tools/staff_roll.export_credits,bovenste en onderste tegel van letter
+main,027E46,bne,027E20,gekoppeld,dev/tools/staff_roll.export_credits,volgend teken
+main,027E46,fallthrough,027E48,gekoppeld,dev/tools/staff_roll.export_credits,nulsluiting
+main,027E4A,rts,,gekoppeld,dev/tools/staff_roll.export_credits,volgende opdracht na tekst
+main,027E60,bra,027E6E,onbereikbaar,,geen van 143 opdrachten kiest letterroutine 27E4C; bra 027E6E
+main,027E68,jsr,01DA42,onbereikbaar,,geen van 143 opdrachten kiest letterroutine 27E4C; jsr 01DA42
+main,027E72,bne,027E62,onbereikbaar,,geen van 143 opdrachten kiest letterroutine 27E4C; bne 027E62
+main,027E72,fallthrough,027E74,onbereikbaar,,geen van 143 opdrachten kiest letterroutine 27E4C; doorval
+main,027E76,rts,,onbereikbaar,,geen van 143 opdrachten kiest letterroutine 27E4C; rts
+main,027E7C,credit return,027E7C,gekoppeld,content/credits.section,volgende verticale stap van kop
+main,027E88,bcs,027E90,gekoppeld,content/credits.section,stap kleiner dan 128
+main,027E88,fallthrough,027E8A,gekoppeld,content/credits.section,volledige hoogte bereikt
+main,027E9C,jsr,01D216,gekoppeld,content/credits.section,video/staff_roll.draw schaalt kop om basislijn
+main,027EA6,jsr,0008D8,gekoppeld,content/credits.section,één beurt per stap
+main,027EAE,rts,,gekoppeld,content/credits.section,volgende stap of begin namen
+main,027EB4,credit return,027EB4,gekoppeld,content/credits.projection,verder uitzoomen via retouradres
+main,027EC0,bcs,027EE2,gekoppeld,content/credits.projection,uitgaande stap met acht verhogen
+main,027EC0,fallthrough,027EC2,gekoppeld,content/credits.projection,laatste uitgaande stap
+main,027EC2,credit return,002A5A,gekoppeld,content/credits.projection,nieuwe sectie vervangt tekst van PF0
+main,027ECC,bra,027EE2,gekoppeld,content/credits.projection,begrens uitgaande zoom op 255 in video/staff_roll.block
+main,027ED4,credit return,027ED4,gekoppeld,content/credits.projection,volgende inkomende stap
+main,027EDC,bcc,027EE2,gekoppeld,content/credits.projection,inkomende stap min acht
+main,027EDC,fallthrough,027EDE,gekoppeld,content/credits.projection,laatste nulstap
+main,027EFC,jsr,01D216,gekoppeld,content/credits.projection,verticale scroll één beurt eerder dan horizontale stap
+main,027F06,jsr,0008D8,gekoppeld,content/credits.projection,projectie één beurt tonen
+main,027F0E,rts,,gekoppeld,content/credits.projection,verder zoomen of volgende sleutel
+main,027F20,jsr,0038FA,gekoppeld,content/credits.roll,uitgeversbeeld vanaf 38712 op X 32
+main,027F28,rts,,gekoppeld,content/credits.roll,uitgeversbeeld blijft na binnenkomst staan
+main,027F2E,jsr,0008D8,bord,,wacht voor F3-paletoverdracht
+main,027F42,jsr,00331E,gekoppeld,dev/tools/staff_roll.export_credits,basiskleur E0 uit 34096
+main,027F4A,counter expired,027F4E,bord,,acht banken gevuld
+main,027F4A,dbra,027F3C,bord,,volgende F3-bank met stap 80h
+main,027F52,rts,,gekoppeld,dev/tools/staff_roll.export_credits,basiskleur beschikbaar voor teksten
+main,027F64,jsr,027F86,gekoppeld,dev/tools/staff_roll.staff_blue,eerste blauwe palet zonder wit
+main,027F68,credit return,027F68,gekoppeld,dev/tools/staff_roll.staff_blue,volgende paletstap via retouradres
+main,027F70,jsr,0008D8,bord,,wacht op F3 paletschrijver
+main,027F7C,bcc,027F86,gekoppeld,dev/tools/staff_roll.staff_blue,gewicht plus 2A voor volgend niveau
+main,027F7C,fallthrough,027F7E,gekoppeld,dev/tools/staff_roll.staff_blue,gewicht loopt over na niveau zes
+main,027F84,rts,,gekoppeld,dev/tools/staff_roll.staff_blue,zeven niveaus inclusief basis
+main,027F8A,jsr,028082,gekoppeld,dev/tools/staff_roll.staff_blue,witte component en resterend aandeel
+main,027F98,jsr,0280B8,gekoppeld,dev/tools/staff_roll.staff_blue,RGB van iedere pen inclusief blauwe bitafwijking
+main,027FAA,jmp,0034BA,gekoppeld,dev/tools/staff_roll.staff_blue,pack_film slaat glanspaletten op voor video/staff_roll
+main,027FF8,rts,,onbereikbaar,,27FAA springt naar 34BA; geen ingang naar kleurfuncties 27FAE en 27FFA; rts
+main,028078,counter expired,02807C,onbereikbaar,,27FAA springt naar 34BA; geen ingang naar kleurfuncties 27FAE en 27FFA; doorval
+main,028078,dbra,02800C,onbereikbaar,,27FAA springt naar 34BA; geen ingang naar kleurfuncties 27FAE en 27FFA; dbra 02800C
+main,028080,rts,,onbereikbaar,,27FAA springt naar 34BA; geen ingang naar kleurfuncties 27FAE en 27FFA; rts
+main,0280B6,rts,,gekoppeld,dev/tools/staff_roll.staff_blue,gewichten per kanaal bepaald
+main,02811A,counter expired,02811E,gekoppeld,dev/tools/staff_roll.staff_blue,32 pennen inclusief transparante nul
+main,02811A,dbra,0280CA,gekoppeld,dev/tools/staff_roll.staff_blue,volgende pen
+main,028122,rts,,gekoppeld,dev/tools/staff_roll.staff_blue,terug met RGB-waarden
 main,0281CC,jsr,02823C,uitgesteld,,Kwalificatie top tien: Werkruimte ranglijst
 main,0281D0,jsr,029F9C,uitgesteld,,Kwalificatie top tien: Topscorer selecteren
 main,0281D6,beq,0281EE,uitgesteld,,Kwalificatie top tien: geplaatst: invoerscherm

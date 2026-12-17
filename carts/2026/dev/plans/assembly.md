@@ -20,10 +20,19 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 35652 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1187 | 83 |
+| Instructies via statische paden | 36062 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1208 | 83 |
 | Indirecte of niet gedecodeerde locaties | 90 | 7 |
-| Niet ingedeelde intervallen | 315 | 38 |
+| Niet ingedeelde intervallen | 307 | 38 |
+
+27C62 zet 27C88 op de stack vóór de sprong naar de titelprinter. Vanaf
+275CC telt de index 143 relatieve opdrachtwoorden tot en met 27C44.
+Iedere opdracht staat op haar eigen adres in de matrix. Daarnaast staat
+voor elk van de twaalf verschillende handlers de aanroep vanaf 27C90
+in de matrix. Deze twee tellingen beschrijven opdrachtkeuze en indirecte
+sprong, niet 155 uitgevoerde opdrachten. Ook de herhaalde retouradressen
+van de lijn-, zoom- en paleteffecten zijn opgenomen. 27164, 27420, 27CA6,
+27CB4, 27E4C, 27FAE en 27FFA hebben geen bekende actieve ingang.
 
 De keepersectie 1101A–1363E bevat ook geïsoleerde code. 11634, 1210E en
 12A58 volgen direct op RTS, RTS en BRA zonder inkomende verbinding uit de
