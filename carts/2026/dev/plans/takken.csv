@@ -10402,29 +10402,29 @@ main,023372,fallthrough,023374,gekoppeld,game/touchline + actors/bench.substitut
 main,02337E,beq,02332C,gekoppeld,game/touchline + actors/bench.substitute,na first start second
 main,02337E,fallthrough,023380,gekoppeld,game/touchline + actors/bench.substitute,na second terug naar first
 main,023380,bra,023328,gekoppeld,game/touchline + actors/bench.substitute,selecteer eerste strip
-main,023860,jsr,000A82,open,,
-main,02386A,beq,023860,open,,
-main,02386A,fallthrough,02386C,open,,
-main,02387A,beq,023860,open,,
-main,02387A,fallthrough,02387C,open,,
-main,02387C,bpl,023882,open,,
-main,02387C,fallthrough,02387E,open,,
-main,023896,beq,023EA0,open,,
-main,023896,fallthrough,02389A,open,,
+main,023860,jsr,000A82,bord,content/announcements + video/scoreboard.draw,einde zonder nieuw bord via A82
+main,02386A,beq,023860,gekoppeld,content/announcements + video/scoreboard.draw,64 reserveert zonder bord bij onderbreking
+main,02386A,fallthrough,02386C,gekoppeld,content/announcements + video/scoreboard.draw,behandel meldingscode
+main,02387A,beq,023860,gekoppeld,content/announcements + video/scoreboard.draw,nul toont geen melding
+main,02387A,fallthrough,02387C,gekoppeld,content/announcements + video/scoreboard.draw,bepaal schuifrichting
+main,02387C,bpl,023882,gekoppeld,content/announcements + video/scoreboard.draw,positieve code vanaf rechts
+main,02387C,fallthrough,02387E,gekoppeld,content/announcements + video/scoreboard.draw,negatieve code vanaf links
+main,023896,beq,023EA0,gekoppeld,content/announcements + video/scoreboard.draw,0C naar GOAL-zoom
+main,023896,fallthrough,02389A,gekoppeld,content/announcements + video/scoreboard.draw,kies tekstprogramma
 main,0238A4,beq,023914,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,code 12 bouwt grote score
 main,0238A4,fallthrough,0238A8,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,overige meldingen gebruiken geen dynamische score
-main,0238AC,beq,0238EA,open,,
-main,0238AC,fallthrough,0238B0,open,,
-main,0238B4,beq,02399E,open,,
-main,0238B4,fallthrough,0238B8,open,,
-main,0238BC,beq,02399E,open,,
-main,0238BC,fallthrough,0238C0,open,,
-main,0238C2,bne,0238E0,open,,
-main,0238C2,fallthrough,0238C4,open,,
-main,0238CC,jsr,0008D8,open,,
-main,0238D2,jsr,002A5A,open,,
-main,0238DC,bra,023B70,open,,
-main,0238E6,bra,023B70,open,,
+main,0238AC,beq,0238EA,uitgesteld,taak 31,0D selecteert WIN per poort; 3CB0 en 3EB6 geven 0E en 10 door. Bron van 0D nog niet vastgesteld.
+main,0238AC,fallthrough,0238B0,gekoppeld,content/announcements + video/scoreboard.draw,overige tekst of speciaal schot
+main,0238B4,beq,02399E,gekoppeld,content/announcements + video/scoreboard.draw,0B naar HYPER SHOOT
+main,0238B4,fallthrough,0238B8,gekoppeld,content/announcements + video/scoreboard.draw,test SUPER
+main,0238BC,beq,02399E,gekoppeld,content/announcements + video/scoreboard.draw,0A naar SUPER SHOOT
+main,0238BC,fallthrough,0238C0,gekoppeld,content/announcements + video/scoreboard.draw,lees vlaktype
+main,0238C2,bne,0238E0,gekoppeld,content/announcements + video/scoreboard.draw,lijntraject vanaf tweede vlak
+main,0238C2,fallthrough,0238C4,gekoppeld,content/announcements + video/scoreboard.draw,globale verschuiving op eerste vlak
+main,0238CC,jsr,0008D8,gekoppeld,content/announcements + video/scoreboard.draw,twee beurten voorbereiding vóór eerste globale verschuiving zoals scoreboard.sign_lead
+main,0238D2,jsr,002A5A,bord,content/announcements + video/scoreboard.draw,wis PF via 2A5A
+main,0238DC,bra,023B70,gekoppeld,content/announcements + video/scoreboard.draw,globaal vlak naar tekenopbouw
+main,0238E6,bra,023B70,gekoppeld,content/announcements + video/scoreboard.draw,lijnvlak naar tekenopbouw
 main,0238F0,bpl,0238F8,open,,
 main,0238F0,fallthrough,0238F2,open,,
 main,0238FC,beq,023910,open,,
@@ -10444,41 +10444,41 @@ main,02395E,fallthrough,023960,gekoppeld,video/scoreboard.draw + content/goal_pr
 main,023966,bcs,023972,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,alleen eenheden na scheidingsteken
 main,023966,fallthrough,023968,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,tiental en eenheden na scheidingsteken
 main,023982,bra,0238C0,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,stuur grote score naar schuiftraject
-main,02398A,bmi,02398E,open,,
-main,02398A,fallthrough,02398C,open,,
-main,02399A,jmp,003460,open,,
-main,0239B2,counter expired,0239B6,open,,
-main,0239B2,dbra,0239B0,open,,
-main,0239BA,jsr,0008D8,open,,
-main,0239CC,jsr,01DAE8,open,,
-main,0239D4,bpl,0239CC,open,,
-main,0239D4,fallthrough,0239D6,open,,
-main,0239DE,jsr,01DAE8,open,,
-main,0239E6,bpl,0239DE,open,,
-main,0239E6,fallthrough,0239E8,open,,
-main,0239EC,jsr,001884,open,,
-main,023A0A,jsr,023986,open,,
-main,023A12,jsr,0008D8,open,,
-main,023A18,counter expired,023A1C,open,,
-main,023A18,dbra,023A06,open,,
-main,023A20,jsr,0008D8,open,,
-main,023A30,jsr,023986,open,,
-main,023A38,jsr,0008D8,open,,
-main,023A3E,counter expired,023A42,open,,
-main,023A3E,dbra,023A2C,open,,
-main,023A48,jsr,0008D8,open,,
-main,023A56,jsr,023986,open,,
-main,023A60,jsr,023986,open,,
-main,023A68,jsr,0008D8,open,,
-main,023A6E,counter expired,023A72,open,,
-main,023A6E,dbra,023A50,open,,
-main,023A7E,counter expired,023A82,open,,
-main,023A7E,dbra,023A7C,open,,
-main,023A84,jsr,023992,open,,
-main,023A8C,jsr,023992,open,,
-main,023A94,jsr,0008D8,open,,
-main,023A9E,jsr,001A58,open,,
-main,023AAC,jsr,000A82,open,,
+main,02398A,bmi,02398E,bord,content/special_shots.caption + video/special_shot.draw,gespiegelde F3-richting
+main,02398A,fallthrough,02398C,bord,content/special_shots.caption + video/special_shot.draw,keer lijnverschuiving om vóór XOR
+main,02399A,jmp,003460,bord,content/special_shots.caption + video/special_shot.draw,vul 48 lijnen via 3460
+main,0239B2,counter expired,0239B6,bord,content/special_shots.caption + video/special_shot.draw,352 lange woorden gewist
+main,0239B2,dbra,0239B0,bord,content/special_shots.caption + video/special_shot.draw,wis volgend PF-woordpaar
+main,0239BA,jsr,0008D8,uitgesteld,content/special_shots.caption + video/special_shot.draw,twee voorbereidingsbeurten t.o.v. einde freeze nog uitlijnen
+main,0239CC,jsr,01DAE8,gekoppeld,content/special_shots.caption + video/special_shot.draw,eerste rij SUPER of HYPER uit paneel
+main,0239D4,bpl,0239CC,gekoppeld,content/special_shots.caption + video/special_shot.draw,volgende letter eerste rij
+main,0239D4,fallthrough,0239D6,gekoppeld,content/special_shots.caption + video/special_shot.draw,begin afzonderlijke tweede rij
+main,0239DE,jsr,01DAE8,gekoppeld,content/special_shots.caption + video/special_shot.draw,tweede rij SHOOT uit paneel
+main,0239E6,bpl,0239DE,gekoppeld,content/special_shots.caption + video/special_shot.draw,volgende letter SHOOT
+main,0239E6,fallthrough,0239E8,gekoppeld,content/special_shots.caption + video/special_shot.draw,start stem
+main,0239EC,jsr,001884,gekoppeld,content/special_shots.caption + video/special_shot.draw,game/special_shot.announce kiest 91 of 92
+main,023A0A,jsr,023986,gekoppeld,content/special_shots.caption + video/special_shot.draw,bovenste rij schuift 16 naar links
+main,023A12,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,één beurt per stap SUPER of HYPER
+main,023A18,counter expired,023A1C,gekoppeld,content/special_shots.caption + video/special_shot.draw,eerste rij na 18 stappen op plaats
+main,023A18,dbra,023A06,gekoppeld,content/special_shots.caption + video/special_shot.draw,volgende stap bovenste rij
+main,023A20,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,tien beurten tussen beide inschuifbewegingen
+main,023A30,jsr,023986,gekoppeld,content/special_shots.caption + video/special_shot.draw,SHOOT schuift 16 naar rechts
+main,023A38,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,één beurt per stap SHOOT
+main,023A3E,counter expired,023A42,gekoppeld,content/special_shots.caption + video/special_shot.draw,tweede rij na 18 stappen op plaats
+main,023A3E,dbra,023A2C,gekoppeld,content/special_shots.caption + video/special_shot.draw,volgende stap onderste rij
+main,023A48,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,houd beide rijen 52 beurten tot n=98
+main,023A56,jsr,023986,gekoppeld,content/special_shots.caption + video/special_shot.draw,onderste rij schuift naar rechts uit
+main,023A60,jsr,023986,gekoppeld,content/special_shots.caption + video/special_shot.draw,bovenste rij schuift naar links uit
+main,023A68,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,gedeelde beurt voor beide rijen
+main,023A6E,counter expired,023A72,gekoppeld,content/special_shots.caption + video/special_shot.draw,beide rijen weg bij n=110
+main,023A6E,dbra,023A50,gekoppeld,content/special_shots.caption + video/special_shot.draw,volgende van twaalf vertrekstappen
+main,023A7E,counter expired,023A82,bord,content/special_shots.caption + video/special_shot.draw,beide tekstgebieden gewist
+main,023A7E,dbra,023A7C,bord,content/special_shots.caption + video/special_shot.draw,wis volgend PF-woordpaar
+main,023A84,jsr,023992,bord,content/special_shots.caption + video/special_shot.draw,eerste lijngebied terug naar nul
+main,023A8C,jsr,023992,bord,content/special_shots.caption + video/special_shot.draw,tweede lijngebied terug naar nul
+main,023A94,jsr,0008D8,gekoppeld,content/special_shots.caption + video/special_shot.draw,clear met twee wachtbeurten vóór vrijgave
+main,023A9E,jsr,001A58,uitgesteld,content/special_shots.caption + video/special_shot.draw,91 en 92 type nul op 7FF89 en 7FF8C: kanaalstop via 1A8C tegenover duur van sound.play
+main,023AAC,jsr,000A82,bord,content/special_shots.caption + video/special_shot.draw,taak 31 gereed na wissen
 main,023AB4,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,eerste beurt −8 vanaf rechts
 main,023AC4,jsr,0008D8,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,tweede beurt −8 vanaf rechts
 main,023AD0,rts,,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,twee stappen naar links voltooid
@@ -10500,17 +10500,17 @@ main,023B4E,rts,,gekoppeld,content/announcements.slide + content/goal_presentati
 main,023B6A,counter expired,023B6E,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,alle bronposities gewist
 main,023B6A,dbra,023B54,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,wis volgend blok van twee bij drie
 main,023B6E,rts,,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,terug na wissen tegelblokken
-main,023BA6,bcc,023BDA,open,,
-main,023BA6,fallthrough,023BA8,open,,
+main,023BA6,bcc,023BDA,bord,content/announcements + video/scoreboard.draw,spatiecode 29 of hoger zonder wisadres
+main,023BA6,fallthrough,023BA8,bord,content/announcements + video/scoreboard.draw,teken met opgeslagen wisadres
 main,023BAA,beq,023BD6,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,gewone tekenreeks
 main,023BAA,fallthrough,023BAC,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,grote cijfers en scheidingsteken
 main,023BCC,jsr,01DB5C,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,toon groot teken via digits of score_separator
 main,023BD4,bra,023BE0,gekoppeld,video/scoreboard.draw + content/goal_presentation.scoreboard,lees volgende teken na groot cijfer
-main,023BDA,jsr,01DAE8,open,,
-main,023BE2,bpl,023BA2,open,,
-main,023BE2,fallthrough,023BE4,open,,
-main,023BE4,counter expired,023BE8,open,,
-main,023BE4,dbra,023B86,open,,
+main,023BDA,jsr,01DAE8,bord,content/announcements + video/scoreboard.draw,schrijf F3-teken via 1DAE8
+main,023BE2,bpl,023BA2,bord,content/announcements + video/scoreboard.draw,volgende teken in rij
+main,023BE2,fallthrough,023BE4,bord,content/announcements + video/scoreboard.draw,einde van tekenrij
+main,023BE4,counter expired,023BE8,bord,content/announcements + video/scoreboard.draw,alle rijen klaar
+main,023BE4,dbra,023B86,bord,content/announcements + video/scoreboard.draw,lees volgende rijpositie
 main,023BEC,beq,023C58,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,globale verschuiving zoals grote score
 main,023BEC,fallthrough,023BEE,gekoppeld,content/announcements.slide + content/goal_presentation + content/restart_presentation,lijnverschuiving zoals vrije trap
 main,023C26,bmi,023C2A,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,omgekeerd scherm behoudt initiële lijnwaarde
@@ -10641,35 +10641,35 @@ main,023E7C,jsr,000A82,bord,content/announcements.slide + content/goal_presentat
 main,023E84,jsr,0008D8,open,,
 main,023E8E,jsr,001A58,open,,
 main,023E9C,jsr,000A82,bord,content/announcements.slide + content/goal_presentation + content/restart_presentation,taak 31 vrijgeven via A82
-main,023EA0,jsr,002A5A,open,,
-main,023EC2,jsr,003460,open,,
-main,023ECA,jsr,0008D8,open,,
-main,023EE0,jsr,0038FA,open,,
-main,023EEE,jsr,023F92,open,,
-main,023EF6,jsr,0008D8,open,,
-main,023EFE,bcc,023EEE,open,,
-main,023EFE,fallthrough,023F00,open,,
-main,023F06,jsr,0008D8,open,,
-main,023F12,jsr,023F92,open,,
-main,023F1A,jsr,0008D8,open,,
-main,023F22,counter expired,023F26,open,,
-main,023F22,dbra,023F12,open,,
-main,023F28,jsr,023F92,open,,
-main,023F30,jsr,0008D8,open,,
-main,023F38,counter expired,023F3C,open,,
-main,023F38,dbra,023F28,open,,
-main,023F3C,counter expired,023F40,open,,
-main,023F3C,dbra,023F10,open,,
-main,023F40,jsr,023F92,open,,
-main,023F48,jsr,0008D8,open,,
-main,023F50,bcc,023F40,open,,
-main,023F50,fallthrough,023F52,open,,
-main,023F5E,jsr,0225E0,open,,
-main,023F66,jsr,023F92,open,,
-main,023F7C,jsr,003460,open,,
-main,023F84,jsr,0008D8,open,,
-main,023F8E,jsr,000A82,open,,
-main,023FAE,jmp,01D216,open,,
+main,023EA0,jsr,002A5A,bord,content/goal_presentation.zoom + video/scoreboard.draw,maak PF vrij voor GOAL via 2A5A
+main,023EC2,jsr,003460,bord,content/goal_presentation.zoom + video/scoreboard.draw,zet 224 lijnen op 700F
+main,023ECA,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,voorbereiding vóór eerste zoom op frame 3
+main,023EE0,jsr,0038FA,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,GOAL-afbeelding voor zoom
+main,023EEE,jsr,023F92,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,publiceer beginzoom 254 min acht per stap
+main,023EF6,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,één beurt per beginstap
+main,023EFE,bcc,023EEE,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,volgende zoom tot en met zes
+main,023EFE,fallthrough,023F00,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,houd zes vast
+main,023F06,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,twintig beurten vasthouden op frames 35–54
+main,023F12,jsr,023F92,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,eerste helft stuiter met stap zes
+main,023F1A,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,één beurt per stijgende stap
+main,023F22,counter expired,023F26,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,na elf stappen terug vanaf 66
+main,023F22,dbra,023F12,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,volgende stijgende stap
+main,023F28,jsr,023F92,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,tweede helft stuiter vanaf 66
+main,023F30,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,één beurt per dalende stap
+main,023F38,counter expired,023F3C,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,na elf stappen weer nul
+main,023F38,dbra,023F28,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,volgende dalende stap
+main,023F3C,counter expired,023F40,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,beide cycli voltooid
+main,023F3C,dbra,023F10,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,herhaal cyclus van 22
+main,023F40,jsr,023F92,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,eindzoom vanaf frame 99 met stap acht
+main,023F48,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,één beurt per eindstap
+main,023F50,bcc,023F40,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,vervolg tot 248
+main,023F50,fallthrough,023F52,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,na byte-overloop verwijder GOAL
+main,023F5E,jsr,0225E0,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,verberg paneel bij negatieve zoom vanaf frame 131
+main,023F66,jsr,023F92,bord,content/goal_presentation.zoom + video/scoreboard.draw,herstel PF-zoom na wissen van GOAL
+main,023F7C,jsr,003460,bord,content/goal_presentation.zoom + video/scoreboard.draw,herstel lijnmodus 700D over 224 lijnen
+main,023F84,jsr,0008D8,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,laatste publicatiebeurt vóór afsluiting
+main,023F8E,jsr,000A82,bord,content/goal_presentation.zoom + video/scoreboard.draw,taak 31 vrijgeven
+main,023FAE,jmp,01D216,gekoppeld,content/goal_presentation.zoom + video/scoreboard.draw,zoom rond 149 en 128 met vertraagde X via last_zoom
 main,023FB4,table,009D9E,open,,
 main,023FB8,table,024448,open,,
 main,023FBC,table,024448,open,,
