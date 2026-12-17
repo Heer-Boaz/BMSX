@@ -146,6 +146,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let presentCanvasPipeline: GPURenderPipeline;
 	let crtPipeline: GPURenderPipeline;
 	let sampler: GPUSampler;
+	let crtSampler: GPUSampler;
 	let uniformBuffer: GPUBuffer;
 	let noiseTexture: GPUTexture;
 	let noiseView: GPUTextureView;
@@ -172,6 +173,8 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		presentCanvasPipeline = createPresentPipeline(wgpu.device, presentLayout, wgpu.canvasFormat);
 		crtPipeline = createCrtPipeline(wgpu.device, crtLayout, 'bgra8unorm');
 		sampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+		// The blur tap magnifies linearly; the CRT shader biases its nearest taps into minification.
+		crtSampler = wgpu.device.createSampler({ magFilter: 'linear', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 	};
 
@@ -256,7 +259,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 				noiseTexture = wgpu.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
 				noiseView = noiseTexture.createView();
 			}
-			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, sampler, crtCache, state.colorTex as GPUTexture, noiseView);
+			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, noiseView);
 			renderFullscreen(backend, crtPipeline, bindGroup, quadrantTexture, QUADRANT_CLEAR);
 			const upscaleBindGroup = presentBindGroupForTexture(wgpu.device, presentLayout, sampler, upscaleCache, quadrantTexture);
 			renderFullscreen(backend, presentCanvasPipeline, upscaleBindGroup, wgpu.context.getCurrentTexture());

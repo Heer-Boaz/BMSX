@@ -254,7 +254,12 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			gl.bindFramebuffer(gl.FRAMEBUFFER, quadrantFramebuffer);
 			// A tiler reloads a target it was not told to drop.
 			gl.clear(gl.COLOR_BUFFER_BIT);
+			// The blur tap magnifies with LINEAR filtering; every other reader of
+			// the presented frame samples it NEAREST.
+			be.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
 			renderFullscreenToFramebuffer(crtQuad, quadrantFramebuffer, state.srcWidth * 2, state.srcHeight * 2);
+			gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 			be.useProgram(upscaleProgram.backendData as WebGLProgram);
 			be.setUniform2f('u_resolution', state.width, state.height);
 			be.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);

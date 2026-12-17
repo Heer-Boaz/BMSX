@@ -34,8 +34,6 @@ constexpr f32 kFringingOffset = 0.5f;
 constexpr f32 kBlackCutoff = 0.015f;
 constexpr f32 kBlackSoft = 0.060f;
 
-constexpr f32 kKernelNorm = 1.0f / 256.0f;
-
 inline f32 smoothstep(f32 edge0, f32 edge1, f32 x) {
 	const f32 t = clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
 	return t * t * (3.0f - 2.0f * t);
@@ -91,98 +89,40 @@ struct SampleAxis {
 	i32 before;
 	i32 center;
 	i32 after;
-	f32 blurBefore;
-	f32 blurAfter;
-	f32 contrastBefore;
-	f32 contrastAfter;
+	bool upperHalf;
 };
 
-// Nearest sampling merges the half-pixel five-tap axis into three source
-// pixels; the subpixel phase selects the exact combined weights.
+// Nearest sampling places each output pixel in one half of a source pixel per
+// axis; the neighbour on that side is the one the kernels weigh.
 inline SampleAxis collapsedKernelAxis(f32 coordinate, i32 size) {
 	const f32 nearestCoordinate = coordinate + 0.5f;
 	const i32 center = static_cast<i32>(nearestCoordinate);
-	const bool upperHalf = nearestCoordinate - static_cast<f32>(center) >= 0.5f;
 	return {
 		clamp(center - 1, 0, size - 1),
 		center,
 		clamp(center + 1, 0, size - 1),
-		upperHalf ? 1.0f : 5.0f,
-		upperHalf ? 5.0f : 1.0f,
-		upperHalf ? 0.0f : 1.0f,
-		upperHalf ? 1.0f : 0.0f,
+		nearestCoordinate - static_cast<f32>(center) >= 0.5f,
 	};
 }
 
-struct CollapsedKernelRow {
-	LinearRgb center;
-	LinearRgb blurred;
-	LinearRgb neighborhood;
-};
-
-inline CollapsedKernelRow collapseKernelRow(
-	const u32* row,
-	const SampleAxis& x,
-	const std::array<f32, 256>& table) {
-	const LinearRgb before = unpackLinear(row[x.before], table);
-	const LinearRgb center = unpackLinear(row[x.center], table);
-	const LinearRgb after = unpackLinear(row[x.after], table);
-	return {
-		center,
-		{
-			before.r * x.blurBefore + center.r * 10.0f + after.r * x.blurAfter,
-			before.g * x.blurBefore + center.g * 10.0f + after.g * x.blurAfter,
-			before.b * x.blurBefore + center.b * 10.0f + after.b * x.blurAfter,
-		},
-		{
-			before.r * x.contrastBefore + center.r * 2.0f + after.r * x.contrastAfter,
-			before.g * x.contrastBefore + center.g * 2.0f + after.g * x.contrastAfter,
-			before.b * x.contrastBefore + center.b * 2.0f + after.b * x.contrastAfter,
-		},
-	};
-}
-
-inline BlurContrast applyBlurAndContrast(
-	const u32* topRow,
-	const u32* middleRow,
-	const u32* bottomRow,
-	const SampleAxis& x,
-	const SampleAxis& y,
-	const std::array<f32, 256>& table) {
-	const CollapsedKernelRow top = collapseKernelRow(topRow, x, table);
-	const CollapsedKernelRow middle = collapseKernelRow(middleRow, x, table);
-	const CollapsedKernelRow bottom = collapseKernelRow(bottomRow, x, table);
-	const LinearRgb neighborhood = {
-		top.neighborhood.r * y.contrastBefore + middle.neighborhood.r * 2.0f + bottom.neighborhood.r * y.contrastAfter - middle.center.r,
-		top.neighborhood.g * y.contrastBefore + middle.neighborhood.g * 2.0f + bottom.neighborhood.g * y.contrastAfter - middle.center.g,
-		top.neighborhood.b * y.contrastBefore + middle.neighborhood.b * 2.0f + bottom.neighborhood.b * y.contrastAfter - middle.center.b,
-	};
-	return {
-		middle.center,
-		{
-			(top.blurred.r * y.blurBefore + middle.blurred.r * 10.0f + bottom.blurred.r * y.blurAfter) * kKernelNorm,
-			(top.blurred.g * y.blurBefore + middle.blurred.g * 10.0f + bottom.blurred.g * y.blurAfter) * kKernelNorm,
-			(top.blurred.b * y.blurBefore + middle.blurred.b * 10.0f + bottom.blurred.b * y.blurAfter) * kKernelNorm,
-		},
-		std::abs(luminance(middle.center) - luminance(neighborhood) * 0.125f),
-	};
-}
-
-// Match the four nonzero taps without evaluating the unused blur result.
-inline BlurContrast applyContrast(const u32* top, const u32* middle, const u32* bottom,
+// Per axis, the contrast kernel weighs the neighbour on the pixel's side and
+// the centre 1:2. The GPU passes read that weighted neighbourhood with one
+// LINEAR tap and use it as the blur as well.
+inline BlurContrast applyBlurAndContrast(const u32* top, const u32* middle, const u32* bottom,
 	const SampleAxis& x, const SampleAxis& y, const std::array<f32, 256>& table) {
-	const u32* sideRow = y.contrastBefore != 0.0f ? top : bottom;
-	const i32 sideX = x.contrastBefore != 0.0f ? x.before : x.after;
+	const u32* sideRow = y.upperHalf ? bottom : top;
+	const i32 sideX = x.upperHalf ? x.after : x.before;
 	const auto center = unpackLinear(middle[x.center], table);
 	const auto horizontal = unpackLinear(middle[sideX], table);
 	const auto vertical = unpackLinear(sideRow[x.center], table);
 	const auto diagonal = unpackLinear(sideRow[sideX], table);
-	const LinearRgb neighborhood{
-		(diagonal.r + vertical.r * 2.0f) + (horizontal.r + center.r * 2.0f) * 2.0f - center.r,
-		(diagonal.g + vertical.g * 2.0f) + (horizontal.g + center.g * 2.0f) * 2.0f - center.g,
-		(diagonal.b + vertical.b * 2.0f) + (horizontal.b + center.b * 2.0f) * 2.0f - center.b,
+	const LinearRgb near{
+		((diagonal.r + vertical.r * 2.0f) + (horizontal.r + center.r * 2.0f) * 2.0f) * (1.0f / 9.0f),
+		((diagonal.g + vertical.g * 2.0f) + (horizontal.g + center.g * 2.0f) * 2.0f) * (1.0f / 9.0f),
+		((diagonal.b + vertical.b * 2.0f) + (horizontal.b + center.b * 2.0f) * 2.0f) * (1.0f / 9.0f),
 	};
-	return {center, center, std::abs(luminance(center) - luminance(neighborhood) * 0.125f)};
+	const LinearRgb neighborhood{near.r * 9.0f - center.r, near.g * 9.0f - center.g, near.b * 9.0f - center.b};
+	return {center, near, std::abs(luminance(center) - luminance(neighborhood) * 0.125f)};
 }
 
 } // namespace
@@ -233,9 +173,7 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			BlurContrast bc;
 			if (usesCollapsedKernel) {
 				const SampleAxis kernelX = collapsedKernelAxis(srcX, srcWidth);
-				bc = options.applyBlur
-					? applyBlurAndContrast(topRow, middleRow, bottomRow, kernelX, kernelY, table)
-					: applyContrast(topRow, middleRow, bottomRow, kernelX, kernelY, table);
+				bc = applyBlurAndContrast(topRow, middleRow, bottomRow, kernelX, kernelY, table);
 			} else {
 				bc.center = sampleLinear(sampleSource, srcWidth, srcHeight, srcX, srcY, table);
 				bc.blurred = bc.center;

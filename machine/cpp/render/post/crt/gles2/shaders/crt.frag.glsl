@@ -23,9 +23,9 @@ const float FRINGING_CONTRAST_COEF = 0.4;
 const float FRINGING_MIX           = 0.11;
 
 const float FRINGING_OFFSET = 0.5;
-const float K_NORM = 1.0 / 256.0;
 const float ONE_THIRD = 1.0 / 3.0;
 const float TWO_THIRDS = 2.0 / 3.0;
+const float ONE_TWELFTH = 1.0 / 12.0;
 
 const float BLACK_CUTOFF = 0.015;
 const float BLACK_SOFT   = 0.060;
@@ -35,59 +35,24 @@ varying vec2 v_texcoord;
 
 struct BlurContrast { vec3 center; vec3 blurred; float contrast; };
 
-// Nearest filtering collapses the half-texel 5x5 binomial taps into these
-// exact 3x3 phase-dependent weights.
+// The source magnifies with LINEAR filtering. NEAREST_BIAS lifts a tap into
+// minification, where the NEAREST filter reads the texel under it.
+const float NEAREST_BIAS = 2.0;
+
+// Per axis, the blur kernel weighs the neighbour on the quadrant's side, the
+// centre and the far neighbour 5:10:1, and the contrast kernel 1:2:0. One
+// LINEAR tap a third of a texel from the centre towards the quadrant's side
+// weighs centre and neighbour 2:1 in both axes: it is the contrast
+// neighbourhood exactly and it stands in for the blur without the far
+// neighbour's 1/16. The quadrant centre lies a quarter texel from the centre,
+// so that tap is a twelfth of a texel away from it.
 BlurContrast applyBlurAndContrast(vec2 uv, vec2 sourcePixel){
-	vec2 upperHalf = step(vec2(0.5), fract(sourcePixel));
-	vec2 blurBefore = mix(vec2(5.0), vec2(1.0), upperHalf);
-	vec2 blurAfter = mix(vec2(1.0), vec2(5.0), upperHalf);
-	vec2 contrastBefore = vec2(1.0) - upperHalf;
-	vec2 contrastAfter = upperHalf;
-	vec3 blurred = vec3(0.0);
-	vec3 neighborhood = vec3(0.0);
-	vec3 left;
-	vec3 center;
-	vec3 right;
-
-	left = texture2D(u_texture, uv - u_srcTexel).rgb;
-	center = texture2D(u_texture, uv + vec2(0.0, -u_srcTexel.y)).rgb;
-	right = texture2D(u_texture, uv + vec2(u_srcTexel.x, -u_srcTexel.y)).rgb;
-	blurred += (left * blurBefore.x + center * 10.0 + right * blurAfter.x) * blurBefore.y;
-	neighborhood += (left * contrastBefore.x + center * 2.0 + right * contrastAfter.x) * contrastBefore.y;
-
-	left = texture2D(u_texture, uv + vec2(-u_srcTexel.x, 0.0)).rgb;
-	center = texture2D(u_texture, uv).rgb;
-	vec3 centerColor = center;
-	right = texture2D(u_texture, uv + vec2(u_srcTexel.x, 0.0)).rgb;
-	blurred += (left * blurBefore.x + center * 10.0 + right * blurAfter.x) * 10.0;
-	neighborhood += (left * contrastBefore.x + center * 2.0 + right * contrastAfter.x) * 2.0;
-
-	left = texture2D(u_texture, uv + vec2(-u_srcTexel.x, u_srcTexel.y)).rgb;
-	center = texture2D(u_texture, uv + vec2(0.0, u_srcTexel.y)).rgb;
-	right = texture2D(u_texture, uv + u_srcTexel).rgb;
-	blurred += (left * blurBefore.x + center * 10.0 + right * blurAfter.x) * blurAfter.y;
-	neighborhood += (left * contrastBefore.x + center * 2.0 + right * contrastAfter.x) * contrastAfter.y;
-
+	vec2 side = step(vec2(0.5), fract(sourcePixel)) * 2.0 - 1.0;
+	vec2 nearUv = uv + side * u_srcTexel * ONE_TWELFTH;
 	BlurContrast bc;
-	bc.center = centerColor;
-	bc.blurred = blurred * K_NORM;
-	bc.contrast = abs(dot(centerColor, LUMA) - dot(neighborhood - centerColor, LUMA) * 0.125);
-	return bc;
-}
-
-// Only four taps of the contrast kernel have nonzero weights in each
-// nearest-sampling phase. Blur itself still uses the original nine taps.
-BlurContrast applyContrast(vec2 uv, vec2 sourcePixel) {
-	vec2 side = (step(vec2(0.5), fract(sourcePixel)) * 2.0 - 1.0) * u_srcTexel;
-	vec3 center = texture2D(u_texture, uv).rgb;
-	vec3 horizontal = texture2D(u_texture, uv + vec2(side.x, 0.0)).rgb;
-	vec3 vertical = texture2D(u_texture, uv + vec2(0.0, side.y)).rgb;
-	vec3 diagonal = texture2D(u_texture, uv + side).rgb;
-	vec3 neighborhood = (diagonal + vertical * 2.0) + (horizontal + center * 2.0) * 2.0;
-	BlurContrast bc;
-	bc.center = center;
-	bc.blurred = center;
-	bc.contrast = abs(dot(center, LUMA) - dot(neighborhood - center, LUMA) * 0.125);
+	bc.center = texture2D(u_texture, uv, NEAREST_BIAS).rgb;
+	bc.blurred = texture2D(u_texture, nearUv).rgb;
+	bc.contrast = abs(dot(bc.center, LUMA) - dot(bc.blurred * 9.0 - bc.center, LUMA) * 0.125);
 	return bc;
 }
 
@@ -130,8 +95,8 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 
 	vec2 shiftUV = dir * (shiftPx * u_srcTexel);
 
-	float r = texture2D(u_texture, uv + shiftUV).r;
-	float b = texture2D(u_texture, uv - shiftUV).b;
+	float r = texture2D(u_texture, uv + shiftUV, NEAREST_BIAS).r;
+	float b = texture2D(u_texture, uv - shiftUV, NEAREST_BIAS).b;
 	vec3 fringed = vec3(r, centerGreen, b);
 
 	return mix(color, fringed, mixAmount);
@@ -153,12 +118,10 @@ vec3 applyNoise(vec3 color, vec2 sourcePixel){
 void main(){
 	vec2 sourcePixel = v_texcoord * u_srcResolution;
 	BlurContrast bc;
-	if (u_enableBlur) {
+	if (u_enableBlur || u_enableFringing || u_enableAperture || u_enableScanlines) {
 		bc = applyBlurAndContrast(v_texcoord, sourcePixel);
-	} else if (u_enableFringing || u_enableAperture || u_enableScanlines) {
-		bc = applyContrast(v_texcoord, sourcePixel);
 	} else {
-		bc.center = texture2D(u_texture, v_texcoord).rgb;
+		bc.center = texture2D(u_texture, v_texcoord, NEAREST_BIAS).rgb;
 		bc.blurred = bc.center;
 		bc.contrast = 0.0;
 	}

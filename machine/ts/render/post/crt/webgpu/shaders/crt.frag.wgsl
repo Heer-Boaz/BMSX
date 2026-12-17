@@ -19,9 +19,9 @@ const FRINGING_QUAD_COEF = 2.5;
 const FRINGING_CONTRAST_COEF = 0.4;
 const FRINGING_MIX = 0.11;
 const FRINGING_OFFSET = 0.5;
-const K_NORM = 1.0 / 256.0;
 const ONE_THIRD = 1.0 / 3.0;
 const TWO_THIRDS = 2.0 / 3.0;
+const ONE_TWELFTH = 1.0 / 12.0;
 const BLACK_CUTOFF = 0.015;
 const BLACK_SOFT = 0.060;
 const SCANLINE_DEPTH = 0.07;
@@ -36,61 +36,27 @@ fn enabled(flag: f32) -> bool {
 	return flag != 0.0;
 }
 
+// The source magnifies with linear filtering. NEAREST_BIAS lifts a tap into
+// minification, where the nearest filter reads the texel under it.
+const NEAREST_BIAS = 2.0;
+
 fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
-	return textureSample(u_texture, u_sampler, uv).rgb;
+	return textureSampleBias(u_texture, u_sampler, uv, NEAREST_BIAS).rgb;
 }
 
-// Nearest filtering collapses the half-texel 5x5 binomial taps into these
-// exact 3x3 phase-dependent weights.
+// Per axis, the blur kernel weighs the neighbour on the quadrant's side, the
+// centre and the far neighbour 5:10:1, and the contrast kernel 1:2:0. One
+// linear tap a third of a texel from the centre towards the quadrant's side
+// weighs centre and neighbour 2:1 in both axes: it is the contrast
+// neighbourhood exactly and it stands in for the blur without the far
+// neighbour's 1/16. The quadrant centre lies a quarter texel from the centre,
+// so that tap is a twelfth of a texel away from it.
 fn applyBlurAndContrast(uv: vec2<f32>, sourcePixel: vec2<f32>) -> BlurContrast {
-	let upperHalf = step(vec2<f32>(0.5), fract(sourcePixel));
-	let blurBefore = mix(vec2<f32>(5.0), vec2<f32>(1.0), upperHalf);
-	let blurAfter = mix(vec2<f32>(1.0), vec2<f32>(5.0), upperHalf);
-	let contrastBefore = vec2<f32>(1.0) - upperHalf;
-	let contrastAfter = upperHalf;
-	var blurred = vec3<f32>(0.0);
-	var neighborhood = vec3<f32>(0.0);
-
-	{
-		let left = sampleColor(uv - u.src.zw);
-		let center = sampleColor(uv + vec2<f32>(0.0, -u.src.w));
-		let right = sampleColor(uv + vec2<f32>(u.src.z, -u.src.w));
-		blurred += (left * blurBefore.x + center * 10.0 + right * blurAfter.x) * blurBefore.y;
-		neighborhood += (left * contrastBefore.x + center * 2.0 + right * contrastAfter.x) * contrastBefore.y;
-	}
-
-	let centerColor = sampleColor(uv);
-	{
-		let left = sampleColor(uv + vec2<f32>(-u.src.z, 0.0));
-		let right = sampleColor(uv + vec2<f32>(u.src.z, 0.0));
-		blurred += (left * blurBefore.x + centerColor * 10.0 + right * blurAfter.x) * 10.0;
-		neighborhood += (left * contrastBefore.x + centerColor * 2.0 + right * contrastAfter.x) * 2.0;
-	}
-
-	{
-		let left = sampleColor(uv + vec2<f32>(-u.src.z, u.src.w));
-		let center = sampleColor(uv + vec2<f32>(0.0, u.src.w));
-		let right = sampleColor(uv + u.src.zw);
-		blurred += (left * blurBefore.x + center * 10.0 + right * blurAfter.x) * blurAfter.y;
-		neighborhood += (left * contrastBefore.x + center * 2.0 + right * contrastAfter.x) * contrastAfter.y;
-	}
-
-	return BlurContrast(
-		centerColor,
-		blurred * K_NORM,
-		abs(dot(centerColor, LUMA) - dot(neighborhood - centerColor, LUMA) * 0.125),
-	);
-}
-
-// Four nonzero contrast taps; the blur kernel is unchanged.
-fn applyContrast(uv: vec2<f32>, sourcePixel: vec2<f32>) -> BlurContrast {
-	let side = (step(vec2<f32>(0.5), fract(sourcePixel)) * 2.0 - vec2<f32>(1.0)) * u.src.zw;
+	let side = step(vec2<f32>(0.5), fract(sourcePixel)) * 2.0 - vec2<f32>(1.0);
+	let nearUv = uv + side * u.src.zw * ONE_TWELFTH;
 	let center = sampleColor(uv);
-	let horizontal = sampleColor(uv + vec2<f32>(side.x, 0.0));
-	let vertical = sampleColor(uv + vec2<f32>(0.0, side.y));
-	let diagonal = sampleColor(uv + side);
-	let neighborhood = (diagonal + vertical * 2.0) + (horizontal + center * 2.0) * 2.0;
-	return BlurContrast(center, center, abs(dot(center, LUMA) - dot(neighborhood - center, LUMA) * 0.125));
+	let near = textureSample(u_texture, u_sampler, nearUv).rgb;
+	return BlurContrast(center, near, abs(dot(center, LUMA) - dot(near * 9.0 - center, LUMA) * 0.125));
 }
 
 fn applyScanlines(colorLinear: vec3<f32>, sourceY: f32) -> vec3<f32> {
@@ -145,10 +111,8 @@ fn applyNoise(color: vec3<f32>, sourcePixel: vec2<f32>) -> vec3<f32> {
 fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
 	let sourcePixel = uv * u.src.xy;
 	var bc: BlurContrast;
-	if (enabled(u.flags1.x)) {
+	if (enabled(u.flags1.x) || enabled(u.flags1.z) || enabled(u.flags1.w) || enabled(u.flags0.w)) {
 		bc = applyBlurAndContrast(uv, sourcePixel);
-	} else if (enabled(u.flags1.z) || enabled(u.flags1.w) || enabled(u.flags0.w)) {
-		bc = applyContrast(uv, sourcePixel);
 	} else {
 		let center = sampleColor(uv);
 		bc = BlurContrast(center, center, 0.0);
