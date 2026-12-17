@@ -56,8 +56,6 @@ public:
 	bool sweeping() const;
 
 private:
-	Span<const u8> romStorage(u32 address) const;
-	u32 readWord(u32 base, u32 displacement = 0) const;
 	u32 metadata(u32 field) const;
 	void writeMetadata(u32 field, u32 word);
 	u32 lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const;

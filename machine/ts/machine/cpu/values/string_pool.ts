@@ -34,9 +34,6 @@ const RAM_BUCKET_REHASH = 0x80000000;
 const RAM_BUCKET_SHRINK = 0x40000000;
 
 export function isRamStringId(address: StringId): boolean { return address >= RAM_BASE && address < CART_ROM_BASE; }
-function storageOffset(address: number): number {
-	return address < CART_ROM_BASE ? address : address - CART_ROM_BASE;
-}
 
 type InternSource = string | Uint8Array;
 
@@ -62,40 +59,32 @@ export class StringPool {
 
 	private metadata(field: number): number { return this.memory.readRamRecordWord(this.metadataAddress + field); }
 	private writeMetadata(field: number, word: number): void { this.memory.writeRamRecordWord(this.metadataAddress + field, word); }
-	private storage(address: number): Uint8Array {
-		if (address < RAM_BASE) return this.memory.systemRomStorage().bytes;
-		if (address < CART_ROM_BASE) return this.memory.guestBytes;
-		return this.memory.cartridgeController.romStorage()!.bytes;
-	}
-	private readWord(base: number, displacement = 0): number {
-		if (isRamStringId(base)) return this.memory.readRamRecordWord(base + displacement);
-		return readLE32(this.storage(base), storageOffset(base) + displacement);
-	}
 
+	// A String record in ROM or RAM is at its guest address.
 	public byteLength(id: StringId): number {
-		return this.readWord(id, BLUA32_STRING_LENGTH_OFFSET);
+		return readLE32(this.memory.guestBytes, id + BLUA32_STRING_LENGTH_OFFSET);
 	}
 	public byteAt(id: StringId, index: number): number {
-		return this.storage(id)[storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + index];
+		return this.memory.guestBytes[id + BLUA32_STRING_RECORD_HEADER_SIZE + index];
 	}
 
 	public bytes(id: StringId, length = this.byteLength(id)): string {
-		return byteStringFromBytes(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length);
+		return byteStringFromBytes(this.memory.guestBytes, id + BLUA32_STRING_RECORD_HEADER_SIZE, length);
 	}
 	public number(id: StringId, length = this.byteLength(id), radix = 0): Value {
-		const start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
-		return scanNumeral(this.storage(id), start, start + length, radix);
+		const start = id + BLUA32_STRING_RECORD_HEADER_SIZE;
+		return scanNumeral(this.memory.guestBytes, start, start + length, radix);
 	}
 	public toString(id: StringId): string { return byteStringToText(this.bytes(id)); }
 
 	public compare(left: StringId, right: StringId): number {
 		if (left === right) return 0;
 		const ln = this.byteLength(left), rn = this.byteLength(right), count = Math.min(ln, rn);
-		const a = this.storage(left), b = this.storage(right);
-		const ai = storageOffset(left) + BLUA32_STRING_RECORD_HEADER_SIZE;
-		const bi = storageOffset(right) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		const guest = this.memory.guestBytes;
+		const ai = left + BLUA32_STRING_RECORD_HEADER_SIZE;
+		const bi = right + BLUA32_STRING_RECORD_HEADER_SIZE;
 		for (let i = 0; i < count; ++i) {
-			const delta = a[ai + i] - b[bi + i];
+			const delta = guest[ai + i] - guest[bi + i];
 			if (delta !== 0) return delta;
 		}
 		return ln - rn;
@@ -159,13 +148,12 @@ export class StringPool {
 		const count = this.metadata(table + 4);
 		if (count === 0) return 0;
 		const bucket = this.metadata(table) + 4 * (hash & (count - 1));
-		const rom = this.storage(bucket);
-		let record = readLE32(rom, storageOffset(bucket));
+		const guest = this.memory.guestBytes;
+		let record = readLE32(guest, bucket);
 		while (record !== 0) {
-			const at = storageOffset(record);
-			if (readLE32(rom, at + BLUA32_STRING_HASH_OFFSET) === hash && readLE32(rom, at + BLUA32_STRING_LENGTH_OFFSET) === length
-				&& matchesBytes(rom, at + BLUA32_STRING_RECORD_HEADER_SIZE, source, offset, length)) return record;
-			record = readLE32(rom, at + BLUA32_STRING_NEXT_OFFSET);
+			if (readLE32(guest, record + BLUA32_STRING_HASH_OFFSET) === hash && readLE32(guest, record + BLUA32_STRING_LENGTH_OFFSET) === length
+				&& matchesBytes(guest, record + BLUA32_STRING_RECORD_HEADER_SIZE, source, offset, length)) return record;
+			record = readLE32(guest, record + BLUA32_STRING_NEXT_OFFSET);
 		}
 		return 0;
 	}
@@ -252,18 +240,18 @@ export class StringPool {
 
 	// Borrow the raw string just like StringPool::bytes in C++.
 	public bindBytes(id: StringId, view: MemoryByteView): void {
-		view.bytes = this.storage(id);
-		view.byteOffset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		view.bytes = this.memory.guestBytes;
+		view.byteOffset = id + BLUA32_STRING_RECORD_HEADER_SIZE;
 		view.byteLength = this.byteLength(id);
 	}
 
 	public copyBytes(id: StringId, first: number, count: number, target: Uint8Array, offset: number): void {
-		const source = this.storage(id), start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first;
+		const source = this.memory.guestBytes, start = id + BLUA32_STRING_RECORD_HEADER_SIZE + first;
 		for (let i = 0; i < count; ++i) target[offset + i] = source[start + i];
 	}
 
 	public placeByteIntegers(id: StringId, first: number, target: ValueSlots, destination: number, count: number, padded: number): void {
-		target.placeByteIntegers(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first, destination, count, padded);
+		target.placeByteIntegers(this.memory.guestBytes, id + BLUA32_STRING_RECORD_HEADER_SIZE + first, destination, count, padded);
 	}
 
 	public internBytes({ bytes, byteOffset, byteLength }: MemoryByteView): StringId {
@@ -271,7 +259,7 @@ export class StringPool {
 	}
 
 	public internSlice(id: StringId, first: number, count: number): StringId {
-		const source = this.storage(id), start = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + first;
+		const source = this.memory.guestBytes, start = id + BLUA32_STRING_RECORD_HEADER_SIZE + first;
 		return this.internSource(hashBytes(source, start, count), source, start, count, id);
 	}
 

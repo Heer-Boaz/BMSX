@@ -32,9 +32,6 @@ constexpr u32 MAX_RAM_RECORDS = MAIN_RAM_SIZE / BLUA32_STRING_RECORD_HEADER_SIZE
 constexpr u32 RAM_BUCKET_EXTENT_MASK = 2u * MAX_RAM_RECORDS - 1u;
 constexpr u32 RAM_BUCKET_REHASH = 0x80000000u;
 constexpr u32 RAM_BUCKET_SHRINK = 0x40000000u;
-constexpr u32 romOffset(u32 address) {
-	return address < RAM_BASE ? address : address - CART_ROM_BASE;
-}
 }
 
 StringPool::StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena)
@@ -43,28 +40,17 @@ StringPool::StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena)
 u32 StringPool::metadata(u32 field) const { return m_memory.readRamRecordWord(m_metadata + field); }
 void StringPool::writeMetadata(u32 field, u32 word) { m_memory.writeRamRecordWord(m_metadata + field, word); }
 
-Span<const u8> StringPool::romStorage(u32 address) const {
-	if (address < RAM_BASE) return m_memory.systemRomStorage();
-	return *m_memory.cartridgeController().romStorage();
-}
-
-u32 StringPool::readWord(u32 base, u32 displacement) const {
-	if (isRamStringId(base)) return m_memory.readRamRecordWord(base + displacement);
-	const auto rom = romStorage(base);
-	return readLE32(rom.data() + romOffset(base) + displacement);
-}
-
+// A String record in ROM or RAM is at its guest address.
 int StringPool::byteLength(StringId id) const {
-	return static_cast<int>(readWord(id, BLUA32_STRING_LENGTH_OFFSET));
+	return static_cast<int>(readLE32(m_memory.guestBase() + id + BLUA32_STRING_LENGTH_OFFSET));
 }
 
 u32 StringPool::byteAt(StringId id, size_t index) const {
-	if (isRamStringId(id)) return m_memory.guestBase()[id + BLUA32_STRING_RECORD_HEADER_SIZE + index];
-	return romStorage(id)[romOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + index];
+	return m_memory.guestBase()[id + BLUA32_STRING_RECORD_HEADER_SIZE + index];
 }
 
 std::string_view StringPool::readBytes(StringId id, size_t start, size_t length) const {
-	const u8* record = isRamStringId(id) ? m_memory.guestBase() + id : romStorage(id).data() + romOffset(id);
+	const u8* record = m_memory.guestBase() + id;
 	return {reinterpret_cast<const char*>(record + BLUA32_STRING_RECORD_HEADER_SIZE + start), length};
 }
 
@@ -137,10 +123,10 @@ u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes) const
 	const u32 count = metadata(table + 4u);
 	if (count == 0u) return 0;
 	const u32 bucket = metadata(table) + 4u * (hash & (count - 1u));
-	const u8* rom = romStorage(bucket).data();
-	u32 record = readLE32(rom + romOffset(bucket));
+	const u8* guest = m_memory.guestBase();
+	u32 record = readLE32(guest + bucket);
 	while (record != 0u) {
-		const u8* at = rom + romOffset(record);
+		const u8* at = guest + record;
 		if (readLE32(at + BLUA32_STRING_HASH_OFFSET) == hash && readLE32(at + BLUA32_STRING_LENGTH_OFFSET) == bytes.size()
 			&& bytesEqual(reinterpret_cast<const char*>(at + BLUA32_STRING_RECORD_HEADER_SIZE), bytes.data(), bytes.size())) return record;
 		record = readLE32(at + BLUA32_STRING_NEXT_OFFSET);
