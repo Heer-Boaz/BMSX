@@ -645,92 +645,92 @@ main,002C90,jsr,000A82,bord,F3 laaggeheugen,stop taak 42
 main,002CA0,jsr,0024B8,bord,F3 laaggeheugen,druk foutmelding op 61C12E
 main,002CBA,jsr,002544,bord,F3 laaggeheugen,toon foutwoord in hex
 main,002CBE,bra,002CBE,bord,F3 laaggeheugen,stilstand na spriteprobleem
-main,002D1C,bcc,002C94,open,,
-main,002D1C,fallthrough,002D20,open,,
-main,002D36,bmi,002E62,open,,
-main,002D36,fallthrough,002D3A,open,,
-main,002D50,beq,002D58,open,,
-main,002D50,fallthrough,002D52,open,,
-main,002D68,beq,002D70,open,,
-main,002D68,fallthrough,002D6A,open,,
-main,002D88,bhi,002DA4,open,,
-main,002D88,fallthrough,002D8A,open,,
-main,002D8E,bne,002DB0,open,,
-main,002D8E,fallthrough,002D90,open,,
-main,002D92,bpl,002DE6,open,,
-main,002D92,fallthrough,002D94,open,,
-main,002DA2,rts,,open,,
-main,002DAE,rts,,open,,
-main,002DB2,bpl,002E16,open,,
-main,002DB2,fallthrough,002DB4,open,,
-main,002DD0,counter expired,002DD4,open,,
-main,002DD0,dbra,002DC4,open,,
-main,002DE4,rts,,open,,
-main,002E00,counter expired,002E04,open,,
-main,002E00,dbra,002DF4,open,,
-main,002E14,rts,,open,,
-main,002E2C,bra,002E3C,open,,
-main,002E48,counter expired,002E4C,open,,
-main,002E48,dbra,002E3C,open,,
-main,002E4C,counter expired,002E50,open,,
-main,002E4C,dbra,002E2E,open,,
-main,002E60,rts,,open,,
-main,002E8A,beq,002E92,open,,
-main,002E8A,fallthrough,002E8C,open,,
-main,002EA2,beq,002EAA,open,,
-main,002EA2,fallthrough,002EA4,open,,
-main,002EC2,bhi,002F0E,open,,
-main,002EC2,fallthrough,002EC4,open,,
-main,002EC8,bne,002ED4,open,,
-main,002EC8,fallthrough,002ECA,open,,
-main,002ECC,bpl,002DE6,open,,
-main,002ECC,fallthrough,002ED0,open,,
-main,002ED0,bra,002D94,open,,
-main,002ED6,bpl,002F1A,open,,
-main,002ED6,fallthrough,002ED8,open,,
-main,002EF8,counter expired,002EFC,open,,
-main,002EF8,dbra,002EEC,open,,
-main,002F0C,rts,,open,,
-main,002F18,rts,,open,,
-main,002F40,bra,002F52,open,,
-main,002F5E,counter expired,002F62,open,,
-main,002F5E,dbra,002F52,open,,
-main,002F62,counter expired,002F66,open,,
-main,002F62,dbra,002F42,open,,
-main,002F78,rts,,open,,
-main,002F7E,bcc,003074,open,,
-main,002F7E,fallthrough,002F82,open,,
-main,002F86,bne,002FC6,open,,
-main,002F86,fallthrough,002F88,open,,
-main,002F92,beq,002FC8,open,,
-main,002F92,fallthrough,002F94,open,,
-main,002F9C,bgt,002FCE,open,,
-main,002F9C,fallthrough,002F9E,open,,
-main,002FA2,bne,002F94,open,,
-main,002FA2,fallthrough,002FA4,open,,
-main,002FAE,bcc,002FF6,open,,
-main,002FAE,fallthrough,002FB0,open,,
-main,002FC6,rts,,open,,
-main,002FCC,bra,002FB0,open,,
-main,002FDA,bcc,002FF4,open,,
-main,002FDA,fallthrough,002FDC,open,,
-main,002FF2,rts,,open,,
-main,003000,jsr,0024B8,open,,
-main,003020,jsr,0024B8,open,,
-main,003034,jsr,002544,open,,
-main,00303A,jsr,002544,open,,
-main,003044,jsr,0024B8,open,,
-main,003056,jsr,002544,open,,
-main,00305E,jsr,002544,open,,
-main,00306C,jsr,0008D8,open,,
-main,003072,bra,003068,open,,
-main,003080,jsr,0024B8,open,,
-main,0030A0,jsr,0024B8,open,,
-main,0030AA,jsr,002544,open,,
-main,0030B2,jsr,002544,open,,
-main,0030BC,jsr,0024B8,open,,
-main,0030C6,jsr,002544,open,,
-main,0030D0,rts,,open,,
+main,002D1C,bcc,002C94,bord,video/indexed.draw + indexed_art.sprite_record,ongeldige graphic vanaf 1721 naar FIX-foutlus
+main,002D1C,fallthrough,002D20,gekoppeld,video/indexed.draw + indexed_art.sprite_record,lees record van acht bytes
+main,002D36,bmi,002E62,gekoppeld,video/indexed.draw + indexed_art.sprite_record,spiegelstand na optelling stuurwoord
+main,002D36,fallthrough,002D3A,gekoppeld,video/indexed.draw + indexed_art.sprite_record,gewone kolomvolgorde
+main,002D50,beq,002D58,gekoppeld,video/indexed.draw + indexed_art.sprite_record,ongeschaalde X-offset
+main,002D50,fallthrough,002D52,gekoppeld,video/indexed.draw + indexed_art.sprite_record,schaal X-offset
+main,002D68,beq,002D70,gekoppeld,video/indexed.draw + indexed_art.sprite_record,ongeschaalde Y-offset
+main,002D68,fallthrough,002D6A,gekoppeld,video/indexed.draw + indexed_art.sprite_record,schaal Y-offset
+main,002D88,bhi,002DA4,bord,video/indexed.draw + indexed_art.sprite_record,F3-keten boven slot 325 afkappen
+main,002D88,fallthrough,002D8A,gekoppeld,video/indexed.draw + indexed_art.sprite_record,composiet past in spritebank
+main,002D8E,bne,002DB0,gekoppeld,dev/tools/indexed_art.sprite_record,meerdere kolommen
+main,002D8E,fallthrough,002D90,gekoppeld,dev/tools/indexed_art.sprite_record,één kolom
+main,002D92,bpl,002DE6,gekoppeld,dev/tools/indexed_art.sprite_record,verticale strip
+main,002D92,fallthrough,002D94,gekoppeld,dev/tools/indexed_art.sprite_record,één tegel
+main,002DA2,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,enkel tegelrecord gereed
+main,002DAE,rts,,bord,video/indexed.draw + indexed_art.sprite_record,retour met verzadigde F3-slotcursor 325
+main,002DB2,bpl,002E16,gekoppeld,dev/tools/indexed_art.sprite_record,rechthoekig raster
+main,002DB2,fallthrough,002DB4,gekoppeld,dev/tools/indexed_art.sprite_record,horizontale strip
+main,002DD0,counter expired,002DD4,gekoppeld,dev/tools/indexed_art.sprite_record,laatste tegel van rij
+main,002DD0,dbra,002DC4,gekoppeld,dev/tools/indexed_art.sprite_record,volgende tegel van rij
+main,002DE4,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,rij gereed
+main,002E00,counter expired,002E04,gekoppeld,dev/tools/indexed_art.sprite_record,laatste tegel van kolom
+main,002E00,dbra,002DF4,gekoppeld,dev/tools/indexed_art.sprite_record,volgende tegel in kolom
+main,002E14,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,kolom gereed
+main,002E2C,bra,002E3C,gekoppeld,dev/tools/indexed_art.sprite_record,eerste kolom vanaf tweede tegel vervolgen
+main,002E48,counter expired,002E4C,gekoppeld,dev/tools/indexed_art.sprite_record,kolom compleet
+main,002E48,dbra,002E3C,gekoppeld,dev/tools/indexed_art.sprite_record,volgende rij in kolom
+main,002E4C,counter expired,002E50,gekoppeld,dev/tools/indexed_art.sprite_record,raster compleet
+main,002E4C,dbra,002E2E,gekoppeld,dev/tools/indexed_art.sprite_record,begin volgende kolom
+main,002E60,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,raster gereed
+main,002E8A,beq,002E92,gekoppeld,video/indexed.draw + indexed_art.sprite_record,gespiegelde linkerzijde zonder zoom
+main,002E8A,fallthrough,002E8C,gekoppeld,video/indexed.draw + indexed_art.sprite_record,schaal offset inclusief volle breedte
+main,002EA2,beq,002EAA,gekoppeld,video/indexed.draw + indexed_art.sprite_record,ongeschaalde Y-offset
+main,002EA2,fallthrough,002EA4,gekoppeld,video/indexed.draw + indexed_art.sprite_record,schaal Y-offset
+main,002EC2,bhi,002F0E,bord,video/indexed.draw + indexed_art.sprite_record,F3-keten boven slot 325 afkappen
+main,002EC2,fallthrough,002EC4,gekoppeld,video/indexed.draw + indexed_art.sprite_record,composiet past in spritebank
+main,002EC8,bne,002ED4,gekoppeld,dev/tools/indexed_art.sprite_record,meerdere kolommen
+main,002EC8,fallthrough,002ECA,gekoppeld,dev/tools/indexed_art.sprite_record,één kolom
+main,002ECC,bpl,002DE6,gekoppeld,dev/tools/indexed_art.sprite_record,verticale strip
+main,002ECC,fallthrough,002ED0,gekoppeld,dev/tools/indexed_art.sprite_record,één tegel
+main,002ED0,bra,002D94,gekoppeld,dev/tools/indexed_art.sprite_record,enkele tegel met omgekeerde X-flip
+main,002ED6,bpl,002F1A,gekoppeld,dev/tools/indexed_art.sprite_record,rechthoekig raster
+main,002ED6,fallthrough,002ED8,gekoppeld,dev/tools/indexed_art.sprite_record,horizontale strip
+main,002EF8,counter expired,002EFC,gekoppeld,dev/tools/indexed_art.sprite_record,einde gespiegeld rijrecord
+main,002EF8,dbra,002EEC,gekoppeld,dev/tools/indexed_art.sprite_record,vorige tegel in bronrij
+main,002F0C,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,gespiegelde rij gereed
+main,002F18,rts,,bord,video/indexed.draw + indexed_art.sprite_record,retour met verzadigde F3-slotcursor 325
+main,002F40,bra,002F52,gekoppeld,dev/tools/indexed_art.sprite_record,rechter bronkolom vanaf tweede tegel vervolgen
+main,002F5E,counter expired,002F62,gekoppeld,dev/tools/indexed_art.sprite_record,gespiegelde kolom compleet
+main,002F5E,dbra,002F52,gekoppeld,dev/tools/indexed_art.sprite_record,volgende rij in dezelfde bronkolom
+main,002F62,counter expired,002F66,gekoppeld,dev/tools/indexed_art.sprite_record,gespiegelde raster compleet
+main,002F62,dbra,002F42,gekoppeld,dev/tools/indexed_art.sprite_record,ga één bronkolom terug
+main,002F78,rts,,gekoppeld,dev/tools/indexed_art.sprite_record,gespiegeld raster gereed
+main,002F7E,bcc,003074,bord,video/pitch_sprites + video/replay_buffer,graphic vanaf 1721 naar FIX-diagnose
+main,002F7E,fallthrough,002F82,gekoppeld,video/pitch_sprites + video/replay_buffer,geldige graphic naar afspeeltest
+main,002F86,bne,002FC6,gekoppeld,video/pitch_sprites + video/replay_buffer,tijdens afspelen geen live inzending
+main,002F86,fallthrough,002F88,gekoppeld,video/pitch_sprites + video/replay_buffer,sorteer live inzending
+main,002F92,beq,002FC8,gekoppeld,video/pitch_sprites + video/replay_buffer,eerste zichtbare object
+main,002F92,fallthrough,002F94,gekoppeld,video/pitch_sprites + video/replay_buffer,vergelijk met bestaande dieptes
+main,002F9C,bgt,002FCE,gekoppeld,video/pitch_sprites + video/replay_buffer,grotere diepte vóór bestaande inzending
+main,002F9C,fallthrough,002F9E,gekoppeld,video/pitch_sprites + video/replay_buffer,kleiner of gelijk behoudt onderlinge volgorde
+main,002FA2,bne,002F94,gekoppeld,video/pitch_sprites + video/replay_buffer,vergelijk volgend object
+main,002FA2,fallthrough,002FA4,gekoppeld,video/pitch_sprites + video/replay_buffer,achteraan invoegen
+main,002FAE,bcc,002FF6,bord,video/pitch_sprites + video/replay_buffer,F3-lijst vol bij toevoegen achteraan
+main,002FAE,fallthrough,002FB0,gekoppeld,video/pitch_sprites + video/replay_buffer,voeg laatste object toe
+main,002FC6,rts,,gekoppeld,video/pitch_sprites + video/replay_buffer,klaar na toevoegen achteraan of overslaan bij afspelen
+main,002FCC,bra,002FB0,gekoppeld,video/pitch_sprites + video/replay_buffer,plaats eerste object op lege lijst
+main,002FDA,bcc,002FF4,bord,video/pitch_sprites + video/replay_buffer,F3-lijst vol bij tussenvoegen
+main,002FDA,fallthrough,002FDC,gekoppeld,video/pitch_sprites + video/replay_buffer,schuif minder diepe objecten op
+main,002FF2,rts,,gekoppeld,video/pitch_sprites + video/replay_buffer,tussenvoeging klaar
+main,003000,jsr,0024B8,bord,F3 FIX spritefout,meld volle sorteerlijst
+main,003020,jsr,0024B8,bord,F3 FIX spritefout,label voor A2
+main,003034,jsr,002544,bord,F3 FIX spritefout,hoog respectievelijk laag woord van A2
+main,00303A,jsr,002544,bord,F3 FIX spritefout,hoog respectievelijk laag woord van A2
+main,003044,jsr,0024B8,bord,F3 FIX spritefout,label retouradres
+main,003056,jsr,002544,bord,F3 FIX spritefout,hoog woord retouradres
+main,00305E,jsr,002544,bord,F3 FIX spritefout,laag woord retouradres
+main,00306C,jsr,0008D8,bord,F3 FIX spritefout,wacht één tick
+main,003072,bra,003068,bord,F3 FIX spritefout,herhaal foutwachtlus
+main,003080,jsr,0024B8,bord,F3 FIX spritefout,meld ongeldige gesorteerde graphic
+main,0030A0,jsr,0024B8,bord,F3 FIX spritefout,label retouradres
+main,0030AA,jsr,002544,bord,F3 FIX spritefout,hoog woord retouradres
+main,0030B2,jsr,002544,bord,F3 FIX spritefout,laag woord retouradres
+main,0030BC,jsr,0024B8,bord,F3 FIX spritefout,label graphic
+main,0030C6,jsr,002544,bord,F3 FIX spritefout,toon graphicnummer in hex
+main,0030D0,rts,,bord,F3 FIX spritefout,terug na diagnose
 main,0030F4,bne,003130,gekoppeld,video/replay_buffer.record,geen live poses tijdens afspelen
 main,0030F4,fallthrough,0030F6,gekoppeld,video/replay_buffer.record,controleer opnamefase
 main,0030FA,beq,003124,gekoppeld,video/replay_buffer.record,live tekenen zonder opname
