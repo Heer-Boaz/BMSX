@@ -12,7 +12,7 @@ from intcup94 import load_regions
 # Longword directories in the 68020 image; sizes count slots, not unique handlers.
 MAIN_TABLES = {
     0xc70: 81, 0x1020: 4, 0x73b4: 8, 0x77b4: 6, 0xbd18: 16, 0xbf0c: 16, 0xd31a: 7,
-    0x106f2: 3, 0x169f2: 8, 0x23fb4: 22,
+    0x106f2: 3, 0x10f12: 7, 0x169f2: 8, 0x23fb4: 22,
     0x2e292: 40, 0x2f0fa: 9, 0x2f132: 4, 0x30420: 2,
     0x2f84a: 8, 0x2fa72: 4, 0x30630: 8, 0x3085e: 4,
 }
@@ -75,6 +75,35 @@ def analyze(data, base, mode, vectors, tables, out):
                     transfer(slot, handler & 0xffffff, 'menu draw' if handler >> 24 else 'menu action')
                 label = slot+4
             reserve(menu, label, 'menu')
+        # 21BBC copies sixteen-byte scene records. The last longword
+        # becomes +4 in the live object; 21C10 dispatches through it.
+        last, = struct.unpack_from('>H', data, 0x21ca4)
+        end = 0x21ca6 + (last+1)*16
+        reserve(0x21ca4, end, 'objects')
+        for slot in range(0x21ca6+12, end, 16):
+            target, = struct.unpack_from('>I', data, slot)
+            transfer(slot, target, 'scene object')
+        # Object entry replacements at +4, including the flag's shared
+        # detached part (25B4A stores through A0 instead of A2).
+        for store in (0xe2ea, 0x22202, 0x22af6, 0x23288, 0x25a44, 0x25b00,
+                      0x25b4a, 0x25b58, 0x25b86):
+            target, = struct.unpack_from('>I', data, store+2)
+            transfer(store, target, 'scene continuation')
+        # Coaches, goal-line staff and substitutes dispatch on +8(A6).
+        # The two zoom paths in each family share the same jump base.
+        reserve(0x221d4, 0x221e0, 'offsets')
+        for slot in range(0x221d6, 0x221e0, 2):
+            offset, = struct.unpack_from('>H', data, slot)
+            transfer(slot, 0x21fd6+offset, 'scene phase')
+        for origin, stores in (
+            (0x21fd6, (0x221fc, 0x222e4, 0x22328, 0x22344, 0x223ca)),
+            (0x22aea, (0x22b04, 0x22b0c, 0x22baa, 0x22bbc, 0x22bf6, 0x22c02,
+                       0x22c3c, 0x22c4e, 0x22c58, 0x22c72, 0x22c84, 0x22cdc, 0x22cf2)),
+            (0x2324e, (0x23282, 0x2333e, 0x2335c, 0x23368)),
+        ):
+            for store in stores:
+                offset, = struct.unpack_from('>H', data, store+2)
+                transfer(store, origin+offset, 'scene phase')
         # 7776 calls the first longword of each effect. The effects
         # themselves replace it with a new entry for the next field turn.
         for store in (0x8672, 0x10d56, 0x10e00, 0x10e34, 0x18350, 0x1836e, 0x18398, 0x2c6f2):
@@ -183,7 +212,8 @@ def analyze(data, base, mode, vectors, tables, out):
     entries = [(target, source, kind) for source, target, kind in edges
                if kind in ('vector', 'table', 'boot continuation', 'referee task',
                            'task 7', 'input handler', 'effect continuation', 'airborne callback',
-                           'menu draw', 'menu action', 'jsr', 'bsr')]
+                           'menu draw', 'menu action', 'scene object', 'scene continuation',
+                           'scene phase', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

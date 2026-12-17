@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.180 | 3.403 | 8.595 | 1 | 299 | 121 | 47 | 1.714 | 24,00% |
+| main | 14.681 | 3.403 | 9.096 | 1 | 299 | 121 | 47 | 1.714 | 23,18% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.693 | 3.403 | 8.595 | 1 | 312 | 121 | 47 | 2.214 | 23,16% |
+| Samen | 15.194 | 3.403 | 9.096 | 1 | 312 | 121 | 47 | 2.214 | 22,40% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 954/954 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.037 |
+| CPU-index | 1.007/1.007 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.090 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -517,6 +517,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 0BF50 | BF0C, zestien reacties van 2400C t/m slot 15 → 106D2 | hit_reactions en special_shot. 1BF0C in de tekstlisting is geen tweede tabel. |
 | 0CA64,0CAB6,0CB3E,0CBCC | A4 van de actie; o.a. A884, AD64, AE34, B0B6 en B18C | Speler en bal tijdens de sprong, niet alleen spriteweergave. Zie aerial en attack. |
 | 106EC | 106F2 → 108CC/1099A/106FE | Drie routes bij speciale actie; zie superschot.md. |
+| 10F4E | 10F12: zeven langwoorden vanaf ronde twee | Slot 21 vereist regio één; World keert via 10F58 terug. |
 | 110C0 | 110D2 + 2 × opdracht, getekende offset t.o.v. gekozen woord: 11110/1303C/1324C | Gewone keeper, doeltrap, reactie op tegendoelpunt. |
 | 11C02 | 11AF0 slaat 11C08/11D6C/11E02/11E64/11EE0/11F40 op | saves.lua kiest zes stijlen met richting, klokpariteit, duik en hoogte. Geen bewijs voor identieke landingstiming. |
 | 1217C | 12172–1217C haalt terugkeeradres van stack | Uitgang, geen zevende reddingsstijl. |
@@ -526,7 +527,10 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 1FDFE | 1FD98 levert 146 en 192 t.o.v. 1FDBA → 1FF00/1FF4C | Uitslagkaart, zie winstkaart.md. |
 | 208CE | 206FA + D7, start 4B2 → 20BAC | Arbiterbeweging en beslissingen; aparte interactie met taak 32. |
 | 21C10 | Scènerecord +4, aanvankelijk 21CA6 + 16 × slot + 12 | Zie alle 51 objecten hierboven. |
+| 2226E,222BC | 21FD6 + fase op 8(A6), inclusief 221D6–221DE | Coach aan de zijlijn in twee groottes. |
+| 22B68,22B92 | 22AEA + fase op 8(A6) | Personeel achter de doellijn, inclusief botsingen. |
 | 22E42,22FBE | Beide 22D88 + D7; startwaarden F8 en 3A4 | Verzorgers en brancard, game/treatment.lua. |
+| 232CA,232EE | 2324E + fase op 8(A6) | Reserves vanaf 23282 met fase DA. |
 | 23CA8,23CAE,23CCC,23D12,23D20,23D26,23D40,23DA6,23DAC,23DCC,23E12,23E20,23E26,23E42 | 23C48–23C7A kiezen 23B22/23AD2/23B00/23AB0 | 14 aanroepen bij bewegende meldingen. announcements.slide beschrijft één traject; vier tekenroutes zijn niet vier meldingen. |
 | 2401A | 23FB4 + taakoffset | Zie 22 veldtaken. |
 | 2422E,24344 | +78 van de speler: 2417E/24168/2512A | Drie bewegingsvarianten in celebration_motion.lua. |
@@ -557,7 +561,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 331 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 344 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -583,7 +587,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 024B8–02544 | 7 | Spel | Tekst, decimale en diagnostische cijferweergave. | Vooraf gepakte panelen en scorecijfers; geen algemene F3-tekstconsole. |
 | 0265A | 1 | Bord | Volle en gedeeltelijke balktekens voor de geluidstest. | Geen service-interface. |
 | 02678–028C6 | 10 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
-| 02A5A–02C7E | 15 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
+| 02A5A–02C7E | 16 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
 | 02D14–02F7A | 2 | Spel | Directe en geordende composieten. | video/pitch_sprites → video/replay_buffer en video/indexed. |
 | 030F0–03132 | 2 | Spel | Ordening met opname, ring starten. | video/replay_buffer, inclusief 31C2–31FA. |
 | 03240–034D2 | 15 | Bord | Overdrachtslijsten en conversies van pixels en kleuren. | GPU-opdrachten en atlasuploads, niet de F3-lijst nabouwen. |
@@ -600,9 +604,10 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 05CFE–05ED4 | 5 | Bord | Vensters, invoer en tekst voor configuratiemenu. | Geen servicemenu. |
 | 05F42–060B6 | 2 | Bord → spel | Servicereeks 60C8 of 60E0 binnen 181 ticks opent rondekeuze 1–7. | 3B1E→3B20 neemt -AA6 over in -AA4. game/cabinet opent de eerste wedstrijd altijd met ronde 1 en field_level(1,false). |
 | 06118–06628 | 19 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
-| 06644–06A26 | 7 | Spel | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |
+| 06644–06A26 | 8 | Spel | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |
 | 06C12–070E0 | 6 | Spel | Veldopbouw, lagen, startcamera en overgangen. | video/field, camera, match_opening. Geen overeenkomst voor alle lijntransities aangetoond. |
 | 07120–0723A | 8 | Spel | Scroll bijwerken en beeldgrenzen. | camera.advance_scroll, follow, field_edge en video/replay_buffer. |
+| 072BE | 1 | Spel | Gewone publieksteller en kolommen. | components/crowd en stadium_art.py. |
 | 0733C–07416 | 10 | Spel | Octant, richting en afstand via acht spiegelingen. | game/geometry.polar en tabel uit prepare_cart.py. |
 | 07460–075A6 | 8 | Spel | Snijpunt, deling, richting aanpassen en verplaatsen. | goalkeeper/saves, movement, geometry en celebration_motion. Afronding per aanroep vergelijken. |
 | 075B8–075FA | 2 | Spel | Kandidaten op afstand rangschikken. | free_kick en assistance; onderscheid DBRA-limiet en hoge woord van het kwadraat. |
@@ -636,6 +641,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 0D336–0D4BA | 7 | Spel | Zeven keuzes en puntenafschrijving. | game/orders, rules/special_menu en actors/join_station. |
 | 0D4FE–0DA52 | 7 | Spel | Toewijzing besturing, aanwijzer, spelerwissel en aflopende keuze. | controls, player_marker, pitch, selection_station, field_input, game/orders (begeleiding). |
 | 0DAAA–0DD00 | 11 | Spel | Ploeggegevens, startposities en formatie opvragen. | formation.home, roster. Controle per hervatting nodig. |
+| 0E2C8–0E2F4 | 2 | Spel | Doelobject bij beide achterlijnen. | stadium en goal_net. |
 | 0E5E2–0EA18 | 11 | Spel | Continue, keuze na gelijkspel, aftellen, cijfers en opruimen. | continue_offer, continue_referee; muziek 68 en fade 9B via AEM. |
 | 0EA62 | 1 | Spel | Einde wedstrijd met tekenen van de reactie. | full_time en content/full_time, zie eindsignaal.md. |
 | 0ED80 | 1 | Bord | Regionale PIC op EDE4, alleen 7FFFE = 2. | Niet voor deze World-ROM. |
@@ -645,6 +651,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 106D2–10CE8 | 19 | Spel | Ontvanger, drie speciale acties, close-up, vlucht, camera en aankondiging. | special_shot, special_shots en video/special_shot. Zie superschot.md. De extra manieren om ze te activeren staan bij D262. |
 | 10D08–10E3C | 6 | Spel | Drie soorten losse uitrusting en hun vervolgfasen. | field_effects.launch, tumble en rise. |
 | 10E7C–10EE4 | 2 | Spel | Doelschok in twee reeksen met 24 tussenbeurten en losse delen. | field_effects en goal_restart. |
+| 10F2E–10F80 | 5 | Bord | Regiogebonden object in slot 21. | World kiest uitschakelen. |
 | 110D8–113AC | 3 | Spel | Keepertaak, positie en doeltrap. | goalkeeper, positioning, goal_kick. |
 | 11422–116B4 | 9 | Spel | Loopactie en balbehandeling. | movement, handling en states. |
 | 116D0 | 1 | Spel | Onderschepping op de lijn. | goalkeeper en positioning. |
@@ -688,11 +695,15 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 1FDBA–206D6 | 10 | Spel | Uitslag per deelnemer en bijbehorende beelden. | result_card; zie winstkaart.md. |
 | 2071A | 1 | Spel | Zicht van de scheidsrechter bij overtreding. | officiating. |
 | 20874–217A0 | 20 | Spel | Scheidsrechter volgt actie, wijkt uit en geeft kaarten. | referee en referee_poses; positieverschillen bij kaart en uitwijken opgelost op flank-shot. |
+| 21B30 | 1 | Spel | Reclame langs het veld. | stadium.boards. |
 | 21BA4–21C26 | 3 | Spel | Stadionobjecten en contact aan veldrand. | touchline en goal_line; zie de 51 objecten. |
+| 221E0–22422 | 13 | Spel | Coachbewegingen, fasen en gezamenlijke poselezer. | touchline en coach_reactions. |
 | 225E0–229E6 | 10 | Spel | Coachbeelden, kanten en kleuren. | coach_panels en coach_reactions. |
 | 22A42–22AA8 | 3 | Spel | Continue-kader. | continue_offer en continue_referee. |
+| 22AEA–22D5A | 15 | Spel | Doellijnpersoneel, balcontact en animatie. | goal_line en pitch_sprites. |
 | 22DA8–22F24 | 3 | Spel | Brancarddragers en slachtoffer. | attendant en treatment. |
 | 2320E–2322E | 2 | Spel | Zoom in en uit in 32 stappen van 6 en 2. | goal_camera gebruikt elders stappen van 8 en 2. Geen directe activering van deze twee taken gevonden. |
+| 2326E–2336E | 6 | Spel | Reserves op de bank. | touchline en stadium. |
 | 23864–23F92 | 5 | Spel | Meldingen, landbeelden en geluid. | announcements, restart_presentation en AEM; zie ontbrekende geluiden. |
 | 2400C–2440E | 13 | Spel | Veldtaakselectie, loopdoelen en partnerkeuze. | footballer, celebration_motion en celebration/duet; zie de 22 posities. |
 | 24448 | 1 | Spel | Reactie op kaart. | discipline en card_reactions. |
@@ -704,6 +715,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 25044–251C6 | 7 | Spel | Afronding en medespelers per variant. | goal_camera, celebration_motion en support. |
 | 25426–2548A | 2 | Spel | Groepsloop en partner op afgesproken positie. | support, duet en celebrations. |
 | 256F0 | 1 | Spel | Optionele acteur, taak 32. | game/pitch_invader, referee/movement en pitch_sprites, inclusief 62. |
+| 259D4–25B8E | 8 | Spel | Vlag, botsing, losse vlag en voet. | field_flags, field_flag en stadium. |
 | 26022–26704 | 11 | Spel | Opbouw eindfilm, neventaken, camera en objecten. | ending_film, ending_camera, ending_cast. |
 | 2671A–27062 | 8 | Spel | Finalespelers, partners en uitreiking. | celebration/finale en medal_presenter; zie eindfilms.md. |
 | 270A8–280B8 | 6 | Spel | Aftiteling en presentatie rond de eindfilms. | staff_roll, credits en ending_film. |

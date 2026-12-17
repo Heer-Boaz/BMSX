@@ -20,10 +20,16 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 32045 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 954 | 83 |
-| Indirecte of niet gedecodeerde locaties | 85 | 7 |
-| Niet ingedeelde intervallen | 331 | 38 |
+| Instructies via statische paden | 33045 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1007 | 83 |
+| Indirecte of niet gedecodeerde locaties | 92 | 7 |
+| Niet ingedeelde intervallen | 344 | 38 |
+
+21BBC leest 51 records vanaf 21CA6. De index volgt de laatste vier bytes
+van ieder record naar de ingang voor 21C10, plus negen latere toewijzingen
+aan objectveld +4. Voor coaches, doelpersoneel en reserves is +8(A6) een
+relatieve fase, niet het objectadres. De zeven tabelwoorden op 10F12 zijn
+langwoorden voor slot 21; de regiotest op 10F3C sluit ze in World uit.
 
 De zes menuveldenreeksen vanaf 4E64, 4EF0, 50F2, 51EC, 5560 en 5630 bevatten
 39 regels met 36 niet-nulle verwijzingen. 5D84 roept een tekenfunctie aan
