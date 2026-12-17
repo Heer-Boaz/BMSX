@@ -77,7 +77,7 @@ libretro-host-snesmini-build-inner:
 		-DBMSX_BUILD_LIBRETRO_HOST=ON \
 		-DBMSX_ENABLE_GLES2=OFF \
 		-DBMSX_ENABLE_ZLIB=ON
-	cmake --build "$(SNESMINI_BUILD_DIR_HOST)" --config "$(SNESMINI_BUILD_TYPE)" --parallel "$$(nproc)" --target bmsx_libretro_host bmsx_snesmini_input
+	cmake --build "$(SNESMINI_BUILD_DIR_HOST)" --config "$(SNESMINI_BUILD_TYPE)" --parallel "$$(nproc)" --target bmsx_libretro_host bmsx_snesmini_input bmsx_snesmini_display_restore
 
 .PHONY: libretro-host-snesmini-audit-inner
 libretro-host-snesmini-audit-inner:

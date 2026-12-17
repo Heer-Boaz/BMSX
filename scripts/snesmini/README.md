@@ -133,6 +133,14 @@ prints `timing_summary.py` (avg, p99, p99.9, max, and PMU counts per frame when 
 counter is preloaded). Read the tails first. Tails from a freshly booted Mini and
 from a Mini after a long session cannot be compared.
 
+## Display
+
+The host renders each frame into a buffer the display engine scans out and
+scales, and gives the display back to the console framebuffer when it exits.
+A host killed with `kill -9` cannot: Clover's menu then shows scaled and cut
+off. `restore_display.sh --ssh USER@HOST` puts the console framebuffer back
+(it needs the Mini host build).
+
 ## Integrated GLES2 draw-target comparison
 
 In hardware-drawing builds (`BMSX_GLES2_SOFTWARE_GX=OFF`), the libretro core reads

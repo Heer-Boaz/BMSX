@@ -13,26 +13,9 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "display_layer.h"
 #include "host_fatal.h"
 #include "video_context.h"
-
-// Nintendo's sunxi disp2 layer ABI: arguments are {screen, layer, &info, 0}.
-// A layer in normal mode repeats its source over a larger window; in scaler
-// mode it scales, once enabling the layer has given it a scaler.
-enum {
-	DISP_LAYER_ENABLE = 0x40,
-	DISP_LAYER_DISABLE = 0x41,
-	DISP_LAYER_SET_INFO = 0x42,
-	DISP_LAYER_GET_INFO = 0x43,
-	DISPLAY_LAYER = 0,
-	LAYER_WORK_MODE_SCALER = 4,
-	LAYER_INFO_WORDS = 64,
-	LAYER_INFO_MODE = 0,
-	LAYER_INFO_WINDOW = 3,
-	LAYER_INFO_ADDRESS = 7,
-	LAYER_INFO_FRAMEBUFFER_SIZE = 10,
-	LAYER_INFO_CROP = 20,
-};
 
 // The kernel's ION ABI; heap 4 is the contiguous CMA heap the display reads.
 enum { ION_HEAP_CMA_MASK = 1u << 4, SUNXI_ION_PHYS_ADDR = 7 };
@@ -109,11 +92,6 @@ static uint64_t monotonic_ns(void) {
 	return (uint64_t)time.tv_sec * 1000000000ull + (uint64_t)time.tv_nsec;
 }
 
-static int layer_command(unsigned command, unsigned layer, unsigned* info) {
-	unsigned long arguments[4] = {0, layer, (unsigned long)info, 0};
-	return ioctl(g_scanout.display, command, arguments);
-}
-
 #define ASSIGN_PROC(destination, name) do { \
 	void* address = bmsx_video_context_get_gl_proc(name); \
 	if (!address) host_fatal("SNES Mini scanout needs %s", name); \
@@ -125,15 +103,9 @@ static void open_device(int* fd, const char* path) {
 	if (*fd < 0) host_fatal("Failed to open %s: %s", path, strerror(errno));
 }
 
-static void configure_layer(unsigned* info) {
-	layer_command(DISP_LAYER_SET_INFO, DISPLAY_LAYER, info);
-	layer_command(DISP_LAYER_DISABLE, DISPLAY_LAYER, NULL);
-	layer_command(DISP_LAYER_ENABLE, DISPLAY_LAYER, NULL);
-}
-
 void snesmini_scanout_restore_display(void) {
 	if (g_scanout.display < 0) return;
-	configure_layer(g_scanout.console);
+	display_layer_configure(g_scanout.display, g_scanout.console);
 }
 
 static void* present_main(void* argument) {
@@ -165,9 +137,9 @@ static void* present_main(void* argument) {
 		layer[LAYER_INFO_WINDOW + 3] = (unsigned)window.height;
 		layer[LAYER_INFO_ADDRESS] = buffer->address;
 		if (scanout->scaling) {
-			layer_command(DISP_LAYER_SET_INFO, DISPLAY_LAYER, layer);
+			display_layer_command(scanout->display, DISP_LAYER_SET_INFO, layer);
 		} else {
-			configure_layer(layer);
+			display_layer_configure(scanout->display, layer);
 			scanout->scaling = true;
 		}
 		// The replaced buffer is read until the display latches the new address.
@@ -233,7 +205,7 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	}
 	// The scanout keeps the console layer's format and blending.
 	memset(scanout->console, 0, sizeof(scanout->console));
-	layer_command(DISP_LAYER_GET_INFO, DISPLAY_LAYER, scanout->console);
+	display_layer_console(scanout->console, scanout->display, scanout->framebuffer);
 	memcpy(scanout->layer, scanout->console, sizeof(scanout->layer));
 	unsigned* layer = scanout->layer;
 	layer[LAYER_INFO_MODE] = LAYER_WORK_MODE_SCALER;
