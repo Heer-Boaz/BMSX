@@ -131,6 +131,8 @@ void ScalarWindow::emitOffsets() {
 	EQU(ref_rot12, 32 - TABLE_REF_ROT12);
 	EQU(ref_rot3, 32 - TABLE_REF_ROT3);
 #define HASH_WORD(name, value) EQU(name##_lo, (value) & 0xffffu); EQU(name##_hi, (value) >> 16)
+	HASH_WORD(pcall_link, framePcallLink(1));
+	HASH_WORD(xpcall_link, framePcallLink(2));
 	HASH_WORD(ref_bias, TABLE_REF_HASH_BIAS);
 	HASH_WORD(hash_mul, TABLE_HASH_MULTIPLIER);
 	HASH_WORD(hash_false, hashCanonicalTableKey(valueBool(false)));

@@ -247,6 +247,53 @@
 |
 |.include fast_tables.dasc
 |
+|// vm_arm.dasc ff_pcall / ff_xpcall into a Lua function: its frame lies on
+|// the pcall frame's arguments, linked by the distance to that frame's
+|// slot. Anything else to call is the runtime's.
+|.macro ff_target
+|  cmp CARG2, #tag_rom
+|   ldr CARG3, [DISPATCH, #run_guest]
+|  beq >8
+|  cmp CARG2, #tag_closure
+|  bne ->fff_fallback
+|  add CARG1, CARG3, CARG1
+|  ldr CARG1, [CARG1, #closure_pc]
+|8:
+|  add CARG3, CARG3, CARG1
+|.endmacro
+|=>FF_PCall:
+|  cmp CARG4, #2
+|  blo ->fff_fallback
+|  ldrd CARG12, [BASE]
+|  ff_target
+|  sub BUDGET, BUDGET, #cost_ff_PCall
+|  hash_word RB, pcall_link
+|  str RB, [BASE, #4]
+|  add BASE, BASE, #8
+|  sub CARG4, CARG4, #2
+|  b ->enter_callee
+|=>FF_XPCall:
+|  cmp CARG4, #3
+|  blo ->fff_fallback
+|  ldr RB, [BASE, #12]
+|  cmp RB, #tag_rom
+|  cmpne RB, #tag_closure
+|  cmpne RB, #tag_builtin
+|  bne ->fff_fallback
+|  ldrd CARG12, [BASE]
+|  ff_target
+|  sub BUDGET, BUDGET, #cost_ff_XPCall
+|  ldr CARG1, [BASE]
+|  ldr RA, [BASE, #8]
+|  str RA, [BASE]                  // The handler goes below the function.
+|  str RB, [BASE, #4]
+|  hash_word RB, xpcall_link
+|  str CARG1, [BASE, #8]
+|  str RB, [BASE, #12]
+|  add BASE, BASE, #16
+|  sub CARG4, CARG4, #3
+|  b ->enter_callee
+|
 |=>FF_CoroutineRunning:
 |  ldr CARG1, [DISPATCH, #run_threadAddress]
 |  ldr RB, [DISPATCH, #run_rootThread]

@@ -57,6 +57,37 @@
 |  add CARG3, CARG1, CARG3
 |.endmacro
 |
+|// The CALL selects the results: RB = placed, INS = copied. Both
+|// windows must fit before MULTRES or either frame can change.
+|.macro ret_admit, returnp
+|  str CARG2, [sp]
+|  add CARG2, RC, RB
+|  lsr KBASE, CARG4, #24
+|  subs RB, KBASE, #1
+|  movlo RB, INS
+|  cmp INS, RB
+|  movhi INS, RB
+|  ldr CARG1, [DISPATCH, #run_capacity]
+|  add CARG4, INS, RA, lsr #3
+|.if returnp
+|  sub CARG4, CARG4, #1            // true takes the slot below A.
+|  cmp CARG4, CARG1
+|  bgt ->ret_runtime
+|.else
+|  cmp CARG4, CARG1
+|  bhi ->ret_runtime
+|.endif
+|  ldrb CARG1, [CARG3, #proto_framesize]
+|  sub CARG4, CARG2, RC
+|  add CARG4, RB, CARG4, lsr #3
+|  cmp CARG4, CARG1
+|  bhi ->ret_runtime
+|  cmp KBASE, #0
+|  ldreq CARG1, [DISPATCH, #run_threadRecord]
+|  streq RB, [CARG1, #thread_multres]
+|  mov KBASE, CARG3
+|.endmacro
+|
 |.code_sub
 |// vm_arm.dasc vmeta_binop. lj_meta_* linked the method's frame on the
 |// published stack (lj_meta.c mmcall). Run what the runtime owns on top of
@@ -447,29 +478,8 @@
 |  tst CARG4, #(frame_delta+frame_type)
 |  bne ->ret_special
 |  frame_lua
-|// The CALL selects the results: RB = placed, INS = copied. Both
-|// windows must fit before MULTRES or either frame can change.
 |->ret_adjust:
-|  str CARG2, [sp]
-|  add CARG2, RC, RB
-|  lsr KBASE, CARG4, #24
-|  subs RB, KBASE, #1
-|  movlo RB, INS
-|  cmp INS, RB
-|  movhi INS, RB
-|  ldr CARG1, [DISPATCH, #run_capacity]
-|  add CARG4, INS, RA, lsr #3
-|  cmp CARG4, CARG1
-|  bhi ->ret_runtime
-|  ldrb CARG1, [CARG3, #proto_framesize]
-|  sub CARG4, CARG2, RC
-|  add CARG4, RB, CARG4, lsr #3
-|  cmp CARG4, CARG1
-|  bhi ->ret_runtime
-|  cmp KBASE, #0
-|  ldreq CARG1, [DISPATCH, #run_threadRecord]
-|  streq RB, [CARG1, #thread_multres]
-|  mov KBASE, CARG3
+|  ret_admit 0
 |  add RA, BASE, RA
 |// CARG2 = the first destination, RB = placed there, INS = copied,
 |// RA = the source, KBASE = the caller's bc[0], RC its BASE.
@@ -496,7 +506,24 @@
 |->ret_special:
 |  and RB, CARG4, #frame_type
 |  cmp RB, #frame_detached
-|  bne ->ret_runtime               // A pcall's target: the runtime's vm_returnp.
+|  beq ->cont_dispatch
+|// vm_arm.dasc vm_returnp. The pcall frame's own link takes the results
+|// with true prepended. true may land on the returning frame's slot, so
+|// it is written once the return is admitted.
+|  ubfx RB, CARG4, #10, #19
+|  sub RC, RC, RB, lsl #3          // The pcall's frame slot
+|  ldr CARG4, [RC, #4]             // and its link.
+|  tst CARG4, #(frame_delta+frame_type)
+|  bne ->ret_runtime
+|  frame_lua
+|  add INS, INS, #1
+|  ret_admit 1
+|  add RA, BASE, RA
+|  mov CARG1, #0
+|  mov CARG3, #tag_true
+|  str CARG1, [RA, #-8]!
+|  str CARG3, [RA, #4]
+|  b ->ret_copy
 |// vm_arm.dasc cont_dispatch. CARG4 = the link, RC = the frame slot,
 |// INS = the result count, RA = the first result. [cont|PC] lies below
 |// the slot, the link is the distance to the caller's BASE. The caller's
