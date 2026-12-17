@@ -54,6 +54,9 @@ def analyze(data, base, mode, vectors, tables, out):
             if target:
                 transfer(slot, target, 'table')
     if mode == cs.CS_MODE_M68K_020:
+        # Isolated keeper code between returns and the next decoded routine.
+        # Index its branches without inventing calls from the live keeper task.
+        pending.extend((0x11634, 0x1210e, 0x12a58))
         # 11934 / 11950: two jump profiles, each ending in height words.
         reserve(0x1182e, 0x11850, 'jump_profile')
         reserve(0x11850, 0x11878, 'jump_profile')
@@ -61,6 +64,15 @@ def analyze(data, base, mode, vectors, tables, out):
         for start, end in ((0x11c56, 0x11c66), (0x11d34, 0x11d6c),
                            (0x11dfc, 0x11e02), (0x11e60, 0x11e64)):
             reserve(start, end, 'catch_order')
+        # 1231C: low catch; 12890: stick nibble; 127F4 / 129F8:
+        # two range/speed pairs; 1296E: three layer orders per octant.
+        reserve(0x122b8, 0x122f0, 'catch_order')
+        reserve(0x128cc, 0x128dc, 'directions')
+        reserve(0x12936, 0x1293e, 'delivery')
+        reserve(0x1293e, 0x12956, 'throw_order')
+        # 12BB0 / 12BBA: stretch poses and DBRA counters; 12C04: folded arms.
+        reserve(0x12bde, 0x12bf2, 'poses')
+        reserve(0x12c2e, 0x12c34, 'poses')
         # 18DC / 1A78 scale the descriptor byte by two. The JSR uses
         # the table base; 1AC8C instead adds the offset to its own slot.
         for table, count in ((0x1878, 5), (0x1a4e, 5), (0x1ac70, 12)):

@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.984 | 9.645 | 3.046 | 64 | 993 | 228 | 80 | 1.928 | 60,34% |
+| main | 16.014 | 10.196 | 2.491 | 65 | 995 | 259 | 80 | 1.928 | 63,67% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.497 | 9.645 | 3.046 | 64 | 1.006 | 228 | 80 | 2.428 | 58,47% |
+| Samen | 16.527 | 10.196 | 2.491 | 65 | 1.008 | 259 | 80 | 2.428 | 61,69% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 372 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 363 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.186/1.186 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 91/91 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.269 |
+| CPU-index | 1.187/1.187 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 91/91 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.270 |
 | Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,8 +35,9 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 1101A–1363E | Keeper: 1.380 routes, 1.323 gekoppeld, 36 onbereikbaar via bekende ingangen, 7 demo, 7 zonder effect, 6 bord, 1 ontbreekt, 0 open. 131C2 gebruikt bij de doeltrap ook register D1 uit de spritevolgorde; de cart draait naar kick_heading. | Hervatting via whistle, klok tijdens melding, grondcontact bij Super Shot, netcontact vóór zichttoets, richtingsbyte na Hyper Shot en woordomloop van de pas. keeper, keeper_defence, special, setpiece, restart_orders, goal_restart, coach_rules, penalties: 91 geslaagd. |
 | 11880–1217C · 8600 | Zes reddingsstijlen via 11C02: 375 routes in 11880–1217C, 366 gekoppeld, vier demo, vier bord, één zonder effect. Krachtcontact tijdens bestaande redding volgt 11FDC/12058. | Statische ROM-index en takken vergeleken. keeper, keeper_defence, special, setpiece, goal_restart: 70 geslaagd; geen afzonderlijke proef voor een tweede schot tijdens de sprong. |
-| 1101A–1182C · 1303C–132F6 | 421 routes, 406 gekoppeld. Open: 131C2 (D1 bij draaien in aanloop). | 110D2–110D6 voegt 199 instructies en 83 routes toe. Geen gebaarloting buiten beeld, byte- en woordverschillen voor keepersvaardigheid, loopfase tijdens doeltrap. Zes BLua32-suites: 98 geslaagd. |
+| 1101A–1182C · 1303C–132F6 | 421 routes, 406 gekoppeld. Afwijking 131C2: draai bij vaste trapbeelden. | 110D2–110D6 voegt 199 instructies en 83 routes toe. Geen gebaarloting buiten beeld, byte- en woordverschillen voor keepersvaardigheid, loopfase tijdens doeltrap. Zes BLua32-suites: 98 geslaagd. |
 | 2071A–217B6 | 486 routes, 470 gekoppeld. Open: 2093A (geen overtreding) en 2093C. | Fluit bij inworp en hoekschop vóór de aanloop; tekenbereik volgens houding. 33 faseadressen en 8 nieuwe vervolgtakken. BLua32: 31 bestaande tests en drie gerichte geluidsproeven geslaagd. |
 | 1AC50–1B1B2 · 17184 | Onderbrekingen, kaarten, protest, behandeling en veldbestormer | 1B0D4 wacht ook bij gelijktijdige aankomst één beurt. Cue 38: 53.798 bronwoorden zonder lus bij 29.761 Hz en stap 40.448 Q16; afgelopen vóór 17184 en 1B1A6. |
 | 16E28–174FE · 1F52C–1F714 | Doelpunten, viering en scorebord | Veldopdracht 08 loopt door; bij een eigen doelpunt van de keeper wacht de camera op aankomst. Geen persoonlijke score voor een ploeg zonder menselijke spelers. Open: 17230 en 1727C. |
@@ -672,11 +673,11 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 116D0 | 1 | Spel | Onderschepping op de lijn. | goalkeeper en positioning. |
 | 1174A–117A6 | 2 | Spel | Reikwijdte en reactie met verschillende scorebreedtes. | goalkeeper onderscheidt hoge bytes en volledige woorden. |
 | 11A46–12160 | 16 | Spel | Duiken, reddingen en afloop. | saves en goalkeeper_actions. |
-| 12218–1237C | 5 | Spel | Vangpose en volgorde speler/bal. | catch_pose, goalkeeper_poses. |
+| 12218–1237C | 5 | Spel | Vangpose en volgorde speler/bal. | distribution, ball_pose, goalkeeper_poses. |
 | 1261E–128DC | 4 | Spel | Uitworp en uittrap. | distribution, zie uitworp.md. |
 | 12AFC–12C54 | 4 | Spel | Duel en keeperanimatie. | challenge, animation en goalkeeper_poses. |
 | 1300E–1324C | 4 | Spel | Reactie op krachtig schot, doeltrap en tegendoelpunt. | power_shots, goal_kick en conceding. |
-| 1334E–135D8 | 17 | Spel | Keeperpositie, projectie en verplaatsing. | movement, animation, camera. |
+| 1334E–135D8 | 18 | Spel | Keeperpositie, projectie en verplaatsing. | movement, animation, camera. |
 | 135E4–13738 | 5 | Spel | Posities met fracties, ook bij hervatting. | movement, geometry en field_restart. |
 | 13744–14190 | 5 | Spel | Kleurverwerking. | Cart gebruikt voorbereide paletten; niet iedere F3-kleurschakeling aangetoond. |
 | 16A12–16B78 | 9 | Spel | Camera tijdens normaal spel. | video/camera; herhaling apart. |

@@ -20,10 +20,17 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 35571 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1186 | 83 |
+| Instructies via statische paden | 35647 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1187 | 83 |
 | Indirecte of niet gedecodeerde locaties | 91 | 7 |
-| Niet ingedeelde intervallen | 334 | 38 |
+| Niet ingedeelde intervallen | 325 | 38 |
+
+De keepersectie 1101A–1363E bevat ook geïsoleerde code. 11634, 1210E en
+12A58 volgen direct op RTS, RTS en BRA zonder inkomende verbinding uit de
+bekende ingangen. De index volgt ook deze fragmenten (inclusief 13566 en
+13584), maar maakt er geen oproep vanuit een actieve keeper van. De takken
+staan als onbereikbaar in de matrix. 11C02 volgt zes adressen uit de zeven
+LEA-instructies die A0 leveren aan 11AF0.
 
 110B8 gebruikt drie relatieve woorden vanaf 110D2. Het eerste woord is
 tegelijk de verplaatsing van BRA.W op 110D0. Alleen de twee afzonderlijke

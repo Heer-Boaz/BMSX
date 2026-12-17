@@ -280,7 +280,7 @@ local landing_pose<const> = function(self,stage)
 end
 
 local finish_save<const> = function(self)
-	if self.has_ball and self.scene.members.match:has_tag('keeper_service') then return '/service/turn' end
+	if self.has_ball then return '/service/turn' end
 	return '/tracking'
 end
 

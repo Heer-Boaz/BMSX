@@ -74,6 +74,7 @@ local push<const> = function(self)
 end
 
 local pushed<const> = function(self)
+	self.z,self.fz,self.draw_z=0,0,0 -- 12EF2 also grounds a keeper hit mid-save.
 	self.base=self.side==1 and kit.flattened_west_goal or kit.flattened_east_goal
 	self.vx,self.vy=geo.vector(self.side==1 and 128 or 0,32)
 	sound.play(cues.keeper_crushed)
@@ -131,12 +132,13 @@ local carry_step<const> = function(self)
 			if self.fz//65536==0 then self.vz=0 end
 		end
 		move(self,self.vx,self.vy)
+		-- 12D4E precedes the visibility check, including skipped spray poses.
+		match.net:carry(ball,self.x)
 		self.z=self.fz//65536
 		self.draw_z=self.z
 		if self.carry_age<=5 or self.carry_age>16 then break end
 		camera.publish_actor(match,self)
 	until self.visible
-	match.net:carry(ball, self.x)
 	self.graphic=self.base+(self.carry_age>5 and 1 or 0)
 	self.layer2,self.plain=self.graphic+7,2
 	local spray<const> = self.carry_age-5
@@ -172,7 +174,9 @@ local rebound<const> = function(self)
 	self.x=self.side==1 and -0x1d80 or 0x1d80
 	self.fx=(self.x<<16)|(self.fx&65535)
 	ball.flags=(ball.flags & ball_flags.clear_power) | ball_flags.keeper_impact
-	ball.heading,ball.parked=(128-self.facing)&255,false
+	ball.heading=self.facing
+	ball:reflect_x() -- 12DFC / 85F4: reflect only the low byte.
+	ball.parked=false
 	ball.x=(self.x<<16)|(ball.x&65535)
 	ball.y=(self.y<<16)|(ball.y&65535)
 	ball.z=(self.z<<16)|(ball.z&65535)

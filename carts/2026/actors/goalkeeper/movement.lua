@@ -16,7 +16,7 @@ local clamp<const> = function(goalkeeper)
 end
 local run_to_mark<const> = function(goalkeeper,x,y,speed)
 	if not geometry.approach_mark(goalkeeper,x,y,speed) then return false end
-	goalkeeper.gait=goalkeeper.gait+8
+	goalkeeper.gait=(goalkeeper.gait+8)&65535
 	goalkeeper.movement=state.movement.running
 	return true
 end

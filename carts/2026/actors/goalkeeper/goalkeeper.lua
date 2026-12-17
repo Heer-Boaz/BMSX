@@ -118,7 +118,8 @@ function goalkeeper_actor:publish_pose()
 	local facing_octant<const> = ((self.facing+16)&255)>>5
 	self.layer2,self.layer3=0,0
 	if self.movement==state.movement.shuffling then
-		if self.gait>=160 then self.gait=self.gait>=320 and 0 or self.gait-160 end
+		-- 13488 branches on the sign of the word difference, not borrow.
+		if self.gait>=160 then self.gait=s16(self.gait-320)<0 and self.gait-160 or 0 end
 		self.graphic=kit.shuffle+facing_octant+((self.gait>>2)&0x38)+(((self.facing-self.move_heading)&128)~=0 and 40 or 0)
 	else
 		if self.gait>=320 then self.gait=self.gait>640 and 0 or self.gait-320 end
