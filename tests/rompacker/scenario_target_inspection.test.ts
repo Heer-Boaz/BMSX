@@ -87,6 +87,11 @@ return { kind = 'unit',
 			&& frame.resource.contextId === module.resource.contextId && frame.resource.path === module.resource.path);
 		assert.ok(frames.length > 0); assert.ok(frames.every(frame => frame.domain === 0));
 		// The builtin raise has a system-domain frame of its own, without source; its BIOS caller has source.
+		// The builtin raise stays on the stack by name: it has no position, source or scopes.
+		const raise = stack.data.frames[0];
+		assert.deepEqual([raise.kind, raise.functionName, 'pc' in raise, 'instructionAddress' in raise], ['builtin', '__bmsx_error', false, false]);
+		const raiseScopes = await tools.execute('studio_read_test_frame_scopes', { frame: raise.reference }); assert.ok(raiseScopes.kind === 'test-frame-scopes');
+		assert.deepEqual(raiseScopes.data.scopes, []);
 		const bios = stack.data.frames.find(frame => frame.domain === -1 && frame.kind === 'source')!;
 		const biosSource = await tools.execute('studio_read_test_frame_source', { frame: bios.reference }); assert.ok(biosSource.kind === 'test-frame-source');
 		assert.equal(biosSource.data.status, 'available'); assert.match(biosSource.data.text!, /raise\(message\)/);
@@ -126,6 +131,8 @@ return { kind = 'unit',
 	const root = model.tree.roots[0]; assert.equal(root.expandable, true); assert.equal(root.children.length, 0);
 	root.collapsed = false; model.resolve(root); assert.ok(root.children.length > 0);
 	// The running frame is the builtin raise, which has no scopes; its BIOS caller has.
+	const raiseNode = root.children.find(node => node.element.label === '__bmsx_error')!;
+	assert.deepEqual([raiseNode.element.value, raiseNode.expandable], ['builtin', false]);
 	const uiFrame = root.children.find(node => node.element.frame !== undefined && node.element.label === 'error')!;
 	uiFrame.collapsed = false; model.resolve(uiFrame); assert.equal(uiFrame.children.length, 3);
 	const scopeNode = uiFrame.children.find(node => node.expandable)!;

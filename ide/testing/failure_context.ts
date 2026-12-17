@@ -2,6 +2,7 @@ import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { ScenarioRunFailure } from './scenario/result_service';
 import { TestStack } from './stack';
+import { formatRuntimeStackFrame } from '../runtime/error_format';
 
 /** A failure keeps its own phase thread and compiled stack, not the active/authoring CPU. */
 export class TestFailureContext {
@@ -23,7 +24,7 @@ export class TestFailureContext {
 			location: source?.kind === 'source' ? { resource: source.resource, line: source.line, column: source.column } : undefined,
 			stackTrace: this.stack.frames.map(frame => frame.kind === 'source'
 				? `${frame.workspacePath}:${frame.line}:${frame.column} (${frame.functionName})`
-				: `${frame.functionName}@${frame.instructionAddress.toString(16)}`).join('\n'),
+				: formatRuntimeStackFrame(frame)).join('\n'),
 		};
 	}
 }

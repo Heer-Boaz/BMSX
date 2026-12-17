@@ -44,6 +44,7 @@ export function describeScenarioMessageDetails(row: ScenarioLabMessageRow): Scen
 		items.push({
 			label: `FRAME ${index + 1}: ${frame.functionName}`,
 			value: frame.kind === 'source' ? `${frame.workspacePath}:${frame.line}:${frame.column}`
+				: frame.kind === 'builtin' ? 'builtin'
 				: `domain ${frame.executionDomainId} / pc 0x${frame.instructionAddress.toString(16)}`,
 			description: '',
 			location: frame.kind === 'source' ? { resource: frame.resource, line: frame.line, column: frame.column } : undefined,

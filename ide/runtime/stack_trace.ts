@@ -30,7 +30,14 @@ export type InstructionStackTraceFrame = {
 	readonly functionName: string;
 };
 
-export type StackTraceFrame = SourceStackTraceFrame | InstructionStackTraceFrame;
+/** A builtin runs no bytecode: it has a name and a domain, no instruction address and no source. */
+export type BuiltinStackTraceFrame = {
+	readonly kind: 'builtin';
+	readonly executionDomainId: ExecutionDomainId;
+	readonly functionName: string;
+};
+
+export type StackTraceFrame = SourceStackTraceFrame | InstructionStackTraceFrame | BuiltinStackTraceFrame;
 
 export type RuntimeStackFrame = {
 	readonly executionDomainId: ExecutionDomainId;
@@ -91,14 +98,18 @@ export function buildLuaStackFrames(faultFrames: readonly RuntimeStackFrame[]): 
 	for (let index = faultFrames.length - 1; index >= 0; index -= 1) {
 		const entry = faultFrames[index];
 		const image = entry.toolingImage;
+		if (entry.functionAddress === 0) {
+			frames.push({ physicalFrameIndex: index, inlineDepth: 0, kind: 'builtin', executionDomainId: entry.executionDomainId,
+				functionName: LUA_BOOT_PRIMITIVES.find(primitive => primitive.id === valuePayload(entry.function))!.name });
+			continue;
+		}
 		if (entry.functionIndex < 0 || image.symbols === null) {
 			frames.push({
 				physicalFrameIndex: index, inlineDepth: 0,
 				kind: 'instruction',
 				executionDomainId: entry.executionDomainId,
 				instructionAddress: entry.tracePc,
-				functionName: entry.functionAddress === 0 ? LUA_BOOT_PRIMITIVES.find(primitive => primitive.id === valuePayload(entry.function))!.name
-					: `function@${entry.functionAddress.toString(16)}`,
+				functionName: `function@${entry.functionAddress.toString(16)}`,
 			});
 			continue;
 		}

@@ -45,6 +45,7 @@ const GLOBAL_SCOPE_START: SourcePosition = { line: -1, column: -1 };
 
 /** Installed locations for one logical frame, not a name lookup across recursive invocations. */
 export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: number, visible?: Map<string, RuntimeLuaFrameBinding>): RuntimeLuaFrameScope[] {
+	if (frame.functionAddress === 0) return []; // A builtin has no locals, captures or statics.
 	const image = frame.toolingImage, symbols = image.symbols, functionIndex = frame.functionIndex;
 	if (symbols === null || functionIndex < 0) {
 		const status = symbols === null ? 'symbols-unavailable' : 'function-unmapped';

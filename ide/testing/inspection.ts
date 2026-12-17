@@ -10,7 +10,7 @@ import { SuspendedGuestSession } from '../runtime/suspended_guest';
 import type { TestStack } from './stack';
 
 type FrameScope = { readonly kind: RuntimeLuaFrameScope['kind']; readonly status: RuntimeLuaFrameScope['status']; readonly reference?: string; readonly count?: number };
-type InspectedTestFrame = RuntimeStackTraceFrame & { readonly reference: string; readonly domain: ResourceDomain; readonly pc: number; readonly functionAddress: number };
+type InspectedTestFrame = RuntimeStackTraceFrame & { readonly reference: string; readonly domain: ResourceDomain };
 type FrameEntry = { thread: number; frameIndex: number; physical: RuntimeStackFrame; trace: InspectedTestFrame; source?: Blua32CompiledSource; scopes?: readonly FrameScope[] };
 
 /** Owns borrowed test stacks, frames and stored values for one attachment lifetime. */
@@ -62,8 +62,7 @@ export abstract class TestInspection {
 		if (entry.frames === undefined) entry.frames = entry.context.frames.map(frame => {
 			const physical = entry.context.physical[frame.physicalFrameIndex];
 			const reference = `${this.id}/frame/${this.frames.size}`;
-			const trace: InspectedTestFrame = { ...frame, reference, domain: physical.executionDomainId,
-				pc: physical.tracePc, functionAddress: physical.functionAddress };
+			const trace: InspectedTestFrame = { ...frame, reference, domain: physical.executionDomainId };
 			this.frames.set(reference, { thread: entry.context.thread, frameIndex: frame.physicalFrameIndex, physical, trace,
 				source: frame.kind === 'source' ? entry.context.sources.get(frame) : undefined });
 			return trace;

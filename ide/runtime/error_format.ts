@@ -21,9 +21,8 @@ export function formatRuntimeErrorLocation(path: string, line: number, column: n
 }
 
 export function formatRuntimeStackFrame(frame: StackTraceFrame): string {
-	if (frame.kind === 'instruction') {
-		return frame.functionName;
-	}
+	if (frame.kind === 'builtin') return frame.functionName;
+	if (frame.kind === 'instruction') return `${frame.functionName}@${frame.instructionAddress.toString(16)}`;
 	const source = frame.workspacePath;
 	let location = source ? ensureWorkspaceRelativePath(source) : '';
 	if (frame.line) {

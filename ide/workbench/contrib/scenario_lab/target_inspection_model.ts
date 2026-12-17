@@ -43,10 +43,14 @@ export class TestTargetInspectionModel {
 		switch (load.kind) {
 			case 'stack': {
 				const page = this.inspection.readStack(load.reference, load.start, PAGE_SIZE);
-				for (const frame of page.frames) this.append(node, frame.functionName,
-					frame.kind === 'source' ? `${frame.workspacePath}:${frame.line}:${frame.column}` : `PC ${frame.pc.toString(16)}`,
-					`Physical domain ${frame.domain}, frame ${frame.physicalFrameIndex}, inline depth ${frame.inlineDepth}. Enter: compiled source.`,
-					{ kind: 'frame', reference: frame.reference }, frame.reference);
+				for (const frame of page.frames) {
+					// A builtin runs no bytecode: no position, no scopes to open.
+					if (frame.kind === 'builtin') this.append(node, frame.functionName, 'builtin', `Physical domain ${frame.domain}, frame ${frame.physicalFrameIndex}.`);
+					else this.append(node, frame.functionName,
+						frame.kind === 'source' ? `${frame.workspacePath}:${frame.line}:${frame.column}` : `PC ${frame.instructionAddress.toString(16)}`,
+						`Physical domain ${frame.domain}, frame ${frame.physicalFrameIndex}, inline depth ${frame.inlineDepth}. Enter: compiled source.`,
+						{ kind: 'frame', reference: frame.reference }, frame.reference);
+				}
 				this.more(node, load, page.total);
 				break;
 			}

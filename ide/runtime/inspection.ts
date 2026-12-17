@@ -18,7 +18,7 @@ import { buildLuaStackFrames, readRuntimeStackFrames, type RuntimeStackFrame, ty
 import { runtimeLuaFrameScopes, type RuntimeLuaFrameScope } from './lua_inspection';
 
 type InspectedFrameScope = { readonly kind: RuntimeLuaFrameScope['kind']; readonly status: RuntimeLuaFrameScope['status']; readonly reference?: string; readonly count?: number };
-type InspectedFrame = RuntimeStackTraceFrame & { readonly reference: string; readonly functionAddress: number; readonly pc: number; readonly domain: ResourceDomain };
+type InspectedFrame = RuntimeStackTraceFrame & { readonly reference: string; readonly domain: ResourceDomain };
 export type InspectionScope = {
 	readonly domain: ResourceDomain;
 	readonly status: 'available' | 'not-loaded' | 'symbols-unavailable';
@@ -173,7 +173,7 @@ export class RuntimeInspection {
 				.map((frame, index): InspectedFrame => {
 					const location = physical[frame.physicalFrameIndex];
 					const reference = `${this.id}/frame/${index}`;
-					const trace = { ...frame, reference, domain: location.executionDomainId, pc: location.tracePc, functionAddress: location.functionAddress };
+					const trace = { ...frame, reference, domain: location.executionDomainId };
 					this.frames.set(reference, { physical: location, thread: this.runtime.machine.cpu.activeThread.address, frameIndex: frame.physicalFrameIndex, trace });
 					return trace;
 				});
