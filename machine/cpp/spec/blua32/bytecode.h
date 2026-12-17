@@ -212,7 +212,4 @@ constexpr uint32_t tnewOperand(uint32_t arraySize, uint32_t hashBits) {
 	return (arraySize < TNEW_ARRAY_MAX ? arraySize : TNEW_ARRAY_MAX) | (hashBits << TNEW_ARRAY_BITS);
 }
 
-// VARG B: write the number of extra arguments instead of the arguments.
-inline constexpr uint32_t VARG_COUNT = 0xffu;
-
 } // namespace bmsx

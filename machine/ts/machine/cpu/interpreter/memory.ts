@@ -50,7 +50,6 @@ function continueMemoryStore(cpu: CPU, frame: CallFrame, source: number, kind: M
 		cpu.blockMappedWrite(frame, address, PendingMemoryKind.Store, address, kind, source, 0);
 		return;
 	}
-	if (source >= frame.registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const value = frame.registers.get(source);
 	const faultSequence = cpu.memory.readBusFaultSequence();
 	switch (kind) {
@@ -86,9 +85,8 @@ function continueWordStores(cpu: CPU, frame: CallFrame, addr: number, valueBase:
 	}
 	cpu.instructionBudgetRemaining -= valueCount;
 	const faultSequence = cpu.memory.readBusFaultSequence();
-	const available = Math.max(0, Math.min(valueCount, frame.registers.capacity() - valueBase));
 	let writeAddr = addr;
-	for (let offset = 0; offset < available; offset += 1) {
+	for (let offset = 0; offset < valueCount; offset += 1) {
 		cpu.memory.writeMappedWord(writeAddr, wordOperand(frame.registers.get(valueBase + offset)));
 		if (cpu.memory.readBusFaultSequence() !== faultSequence) {
 			cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -96,7 +94,6 @@ function continueWordStores(cpu: CPU, frame: CallFrame, addr: number, valueBase:
 		}
 		writeAddr = (writeAddr + 4) >>> 0;
 	}
-	if (available !== valueCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 }
 
 export function resumePendingMemoryOperation(cpu: CPU): void {

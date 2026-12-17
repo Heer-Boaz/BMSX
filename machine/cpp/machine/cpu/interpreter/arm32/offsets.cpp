@@ -182,7 +182,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(cont_cat, FrameCont::Cat);
 	static_assert(FrameCont::Nop < FrameCont::Ra && FrameCont::Cat > FrameCont::CondF);
 	EQU(frame_varg, FRAME_TYPE_VARG);
-	EQU(varg_count, VARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 #undef EQU
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));

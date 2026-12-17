@@ -600,7 +600,7 @@ void CPU::settle() {
 }
 
 // A fast function (vm_arm.dasc ff_*, fff_fallback): BASE is its arguments.
-// Its results lie from BASE-1 up and leave through its frame's link.
+// Its results leave through its frame's link.
 void CPU::runBuiltin(BuiltinFunctionId id, i32 base, int nargs) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (protectedBuiltin(id)) { startProtectedCall(id == BuiltinFunctionId::XPCall, base, nargs); return; }
@@ -615,12 +615,14 @@ void CPU::runBuiltin(BuiltinFunctionId id, i32 base, int nargs) {
 		returnValues({link, base - 1, base - 1, slice.count});
 		return;
 	}
-	// A fixed tuple may exceed the callable and its arguments.
+	// The most results: a fixed tuple may exceed the callable and its arguments.
 	const int extent = id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
 		: id == BuiltinFunctionId::CoroutineRunning ? 2 : id == BuiltinFunctionId::Pairs ? 4
 		: id == BuiltinFunctionId::IPairs ? 3 : nargs + 1;
-	thread.reserveFrame(static_cast<size_t>(base - 1 + extent));
-	BuiltinResults out(thread.stack, base - 1);
+	const i32 top = base + nargs;
+	thread.reserveFrame(static_cast<size_t>(top + extent));
+	thread.setStackTop(top + extent);
+	BuiltinResults out(thread.stack, top);
 	const int forwarded = callBuiltinFunction(id, BuiltinArgsView(thread.stack.subspan(base, nargs)), out);
 	if (forwarded == FFH_TAILCALL) {
 		// lj_lib.h FFH_TAILCALL: the BIOS function takes over the frame.
@@ -631,7 +633,7 @@ void CPU::runBuiltin(BuiltinFunctionId id, i32 base, int nargs) {
 	}
 	// lib_base.c assert/select: the trailing arguments are the results.
 	if (forwarded) returnValues({link, base - 1, base + nargs - forwarded, forwarded});
-	else returnValues({link, base - 1, base - 1, out.finish()});
+	else returnValues({link, base - 1, top, out.count()});
 }
 
 // vm_arm.dasc ff_pcall / ff_xpcall: the target becomes a frame on the pcall

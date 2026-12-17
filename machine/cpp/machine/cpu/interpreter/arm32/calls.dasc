@@ -343,8 +343,6 @@
 |  subs CARG1, CARG4, CARG3
 |  movlo CARG1, #0
 |  lsr CARG1, CARG1, #3
-|  cmp RC, #varg_count
-|  beq >4
 |  subs RB, RC, #1
 |  movlo RB, CARG1
 |  add RB, RB, RA, lsr #3
@@ -369,9 +367,6 @@
 |  movhs CARG2, #0
 |  strd CARG12, [RA], #8
 |  b <2
-|4:
-|  mov CARG2, #tag_int
-|  strd CARG1, [BASE, RA]
 |5:
 |  ins_next cost_VARG
 |

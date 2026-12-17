@@ -1302,7 +1302,7 @@ export class CPU {
 	}
 
 	/** A fast function (vm_arm.dasc ff_*, fff_fallback): BASE is its arguments. Its results lie
-	 * from BASE-1 up and leave through its frame's link (C++ CPU::runBuiltin). */
+	 * leave through its frame's link (C++ CPU::runBuiltin). */
 	private runBuiltin(id: BuiltinFunctionId, base: number, nargs: number): void {
 		this.charge(BUILTIN_CYCLES[id]);
 		if (protectedBuiltin(id)) { this.startProtectedCall(id === BuiltinFunctionId.XPCall, base, nargs); return; }
@@ -1318,16 +1318,18 @@ export class CPU {
 			this.returnValues(link, base - 1, base - 1, range.count);
 			return;
 		}
-		// A fixed tuple may exceed the callable and its arguments.
+		// The most results: a fixed tuple may exceed the callable and its arguments.
 		const extent = id === BuiltinFunctionId.FrameHeader ? BuiltinResults.frameHeaderCount
 			: id === BuiltinFunctionId.CoroutineRunning ? 2 : id === BuiltinFunctionId.Pairs ? 4
 			: id === BuiltinFunctionId.IPairs ? 3 : nargs + 1;
-		thread.reserveFrame(base - 1 + extent, valueNil());
+		const top = base + nargs;
+		thread.reserveFrame(top + extent, valueNil());
+		thread.stackTop = top + extent;
 		const builtinArgs = this.acquireRegisterBuiltinArgs();
 		const results = this.acquireBuiltinResults();
 		try {
 			builtinArgs.bind(slots, base, nargs);
-			results.bind(slots, base - 1);
+			results.bind(slots, top);
 			const forwarded = callBuiltinFunction(this, id, builtinArgs, results);
 			if (forwarded === FFH_TAILCALL) {
 				// lj_lib.h FFH_TAILCALL: the BIOS function takes over the frame.
@@ -1337,7 +1339,7 @@ export class CPU {
 			}
 			// lib_base.c assert/select: the trailing arguments are the results.
 			if (forwarded) this.returnValues(link, base - 1, base + nargs - forwarded, forwarded);
-			else this.returnValues(link, base - 1, base - 1, results.finish());
+			else this.returnValues(link, base - 1, top, results.count);
 		} finally {
 			this.releaseRegisterBuiltinArgs(builtinArgs);
 			this.releaseBuiltinResults(results);
@@ -1586,9 +1588,6 @@ export class CPU {
 	}
 
 	public markScopedRoots(heap: GcHeap): void {
-		for (let i = 0; i < this.builtinResultsScratchIndex; ++i) {
-			this.builtinResultsScratch.peek(i).markHeld(heap);
-		}
 		for (const value of this.localRoots) heap.markValue(value);
 	}
 

@@ -1,11 +1,10 @@
-import { OpCode, ValueMoveKind, VARARG_COUNT } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, ValueMoveKind } from '../../../../machine/ts/spec/blua32/opcode';
 import {
 	Bc,
 	BC_ARITH_OPERATIONS,
 	BC_LOAD_FIRST,
 	BC_MEMORY_KINDS,
 	BC_STORE_FIRST,
-	VARG_COUNT,
 	tnewOperand,
 } from '../../../../machine/ts/spec/blua32/bytecode';
 import {
@@ -394,7 +393,7 @@ export function encodeFunctionBytecode(
 						: instructionAD(b === 1 ? Bc.RET0 : b === 2 ? Bc.RET1 : Bc.RET, register(a), b));
 					break;
 				// VARG A,B,C: B results + 1 (0: MULTRES), C the fixed parameter count.
-				case OpCode.VARARG: emit(index, instructionABC(Bc.VARG, register(a), b === VARARG_COUNT ? VARG_COUNT : b, numParams)); break;
+				case OpCode.VARARG: emit(index, instructionABC(Bc.VARG, register(a), b, numParams)); break;
 				case OpCode.TBC: emit(index, instructionAD(Bc.TBC, register(a), 0)); break;
 				case OpCode.ERRNNIL: emit(index, instructionAD(Bc.ERRNNIL, register(a), 0)); break;
 				case OpCode.LOAD_MEM_D:

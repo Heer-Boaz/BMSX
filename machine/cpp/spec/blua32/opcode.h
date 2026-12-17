@@ -90,9 +90,6 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 };
 inline constexpr int encodeFixedValueCount(int count) { return count + 1; }
 
-// VARARG A,0xffff returns the excess argument count in A without opening a tuple.
-inline constexpr int VARARG_COUNT = 0xffff;
-
 inline constexpr int decodeValueCount(int operand, int openCount) {
 	return operand == 0 ? openCount : operand - 1;
 }

@@ -1,6 +1,4 @@
-import type { GcHeap } from '../heap/gc_heap';
-import { ValueTag, valueFromTag, type Value } from '../../../spec/blua32/value';
-import { valueNil } from '../values/value';
+import { ValueTag, type Value } from '../../../spec/blua32/value';
 import { ValueSlots } from '../values/value_slots';
 
 export const FFH_TAILCALL = -1;
@@ -27,18 +25,17 @@ export class BuiltinArgsView {
 		this.registers = EMPTY_VALUE_SLOTS; this.base = 0; this.length = 0;
 	}
 }
-// fff_res: a fast function's results lie from BASE-1 up, over its own frame slot. The first one is
-// held back until the builtin is done, so that an error after it still finds the frame's link
-// (C++ BuiltinResults).
+// As a LuaJIT library function pushes its results at L->top, a builtin's results lie above its
+// arguments until its frame returns them: on the stack the collector scans, with the frame's link
+// and the arguments intact (C++ BuiltinResults).
 export class BuiltinResults {
 	public static readonly frameHeaderCount = 9;
 	private registers: ValueSlots | null = null;
 	private base = 0;
-	private count = 0;
-	private first = valueNil();
-	public bind(registers: ValueSlots, base: number): void {
+	public count = 0;
+	public bind(registers: ValueSlots, top: number): void {
 		this.registers = registers;
-		this.base = base;
+		this.base = top;
 		this.count = 0;
 	}
 	public clear(): void {
@@ -46,25 +43,14 @@ export class BuiltinResults {
 		this.count = 0;
 	}
 	public push(value: Value): void {
-		if (this.count) this.registers!.set(this.base + this.count, value);
-		else this.first = value;
-		++this.count;
+		this.registers!.set(this.base + this.count++, value);
 	}
 	// ValueWriteTarget: table traversal writes a key/value pair by index.
 	public setEncoded(index: number, tag: ValueTag, word: number): void {
-		if (index) this.registers!.setEncoded(this.base + index, tag, word);
-		else this.first = valueFromTag(tag, word);
+		this.registers!.setEncoded(this.base + index, tag, word);
 		if (index >= this.count) this.count = index + 1;
 	}
 	public setInteger(index: number, value: number): void { this.setEncoded(index, ValueTag.Integer, value >>> 0); }
 	public setFloatBits(index: number, bits: number): void { this.setEncoded(index, ValueTag.Float, bits); }
 	public setNil(index: number): void { this.setEncoded(index, ValueTag.Nil, 0); }
-	/** The builtin is done: the result count. */
-	public finish(): number {
-		if (this.count) this.registers!.set(this.base, this.first);
-		return this.count;
-	}
-	public markHeld(heap: GcHeap): void {
-		if (this.count) heap.markValue(this.first);
-	}
 }

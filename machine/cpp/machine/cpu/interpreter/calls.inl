@@ -102,10 +102,6 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int count) {
 inline void CPU::executeVararg(CallFrame& frame, int a, int operand, u32 numParams) {
 	const u32 distance = frame.varargDistance();
 	const int available = frameVarargCount(distance, numParams);
-	if (operand == static_cast<int>(VARG_COUNT)) {
-		frame.registers.set(a, valueInteger(available));
-		return;
-	}
 	const auto placement = ValuePlacement::fit(available, decodeValueCount(operand, available));
 	const int count = placement.count();
 	if (count != 0) {

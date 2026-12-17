@@ -1,5 +1,5 @@
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../../spec/blua32/cop0';
-import { Bc, VARG_COUNT } from '../../../spec/blua32/bytecode';
+import { Bc } from '../../../spec/blua32/bytecode';
 import { INSTRUCTION_BYTES, instructionA, instructionB, instructionOp } from '../../../spec/blua32/instruction_format';
 import { decodeValueCount } from '../../../spec/blua32/opcode';
 import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
@@ -92,10 +92,6 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, count: numb
 // locates.
 export function executeVararg(cpu: CPU, frame: CallFrame, a: number, operand: number, numParams: number): void {
 	const distance = frame.varargDistance, available = Math.max(distance - 1 - numParams, 0);
-	if (operand === VARG_COUNT) {
-		frame.registers.setInteger(a, available);
-		return;
-	}
 	const count = decodeValueCount(operand, available);
 	if (count !== 0) {
 		const registers = cpu.ensureRegisterCapacity(frame, a + count - 1);
