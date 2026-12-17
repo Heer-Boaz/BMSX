@@ -82,7 +82,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.BXOR:
 			case OpCode.SHL:
 			case OpCode.SHR:
-			case OpCode.CONCAT:
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
@@ -108,7 +107,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				updateMax(instruction.a + 1);
 				updateMax(instruction.b);
 				break;
-			case OpCode.CONCATN:
+			case OpCode.CONCAT:
 				updateMax(instruction.a);
 				updateMax(instruction.b);
 				updateMax(lastRegisterInRange(instruction.b, instruction.c));

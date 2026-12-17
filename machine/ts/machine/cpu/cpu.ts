@@ -34,10 +34,10 @@ import { StringRange } from './builtins/string_library';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import {
 	FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags,
-	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CONT, FRAME_SLOT_ENTRY_MULTRES, frameLinkDelta, placementContinuation,
+	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CONT, FRAME_CONT_CAT, FRAME_SLOT_ENTRY_MULTRES, frameLinkDelta, placementContinuation,
 	frameDetachedWord, frameLinkIndex, frameLinkRegister, frameCallLink, FRAME_MARK, FRAME_DELTA,
 	frameFunctionTag, stackSlotTag, FRAME_SLOT_PROTECTED, FRAME_TYPE_PROTECTED, FRAME_PROTECTED, frameVarargWord, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION,
-	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE,
+	ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, RESULT_FIELD_MASK,
 	CALL_RESULT_IMPLICIT, COROUTINE_WRAP, DISCARD_CALL_RESULT, selectedCallResultCount, CallFrame, callReceiverBase, callReceiverWord,
 } from './frames/call_state';
 import * as Closure from './frames/closure';
@@ -539,7 +539,9 @@ export class CPU {
 		if (base === 0) { thread.releaseHandover(); return null; }
 		const word = slots.getPayload(base - 1), tag = frameFunctionTag(word);
 		thread.pc = this.frameResumePc(link, slots.getTag(linkIndex - FRAME_SLOT_CONT), tag, word);
-		const extent = detached ? linkIndex - FRAME_DETACHED_SLOTS - base : this.functionValueRegisterCapacity(tag, word);
+		// A detached frame starts at the caller's top, a __concat frame on its operands.
+		const extent = detached && !this.frameIsConcat(slots, linkIndex, link)
+			? linkIndex - FRAME_DETACHED_SLOTS - base : this.functionValueRegisterCapacity(tag, word);
 		return thread.bindHandover(base, extent);
 	}
 	/** Leave the running frame without results. */
@@ -869,7 +871,7 @@ export class CPU {
 			else {
 				const tag = survivor.functionTag, word = survivor.functionWord;
 				thread.pc = this.frameResumePc(link, slots.getTag(firstLink - FRAME_SLOT_CONT), tag, word);
-				const extent = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED
+				const extent = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED && !this.frameIsConcat(slots, firstLink, link)
 					? survivor.end - survivor.base : this.functionValueRegisterCapacity(tag, word);
 				thread.bindHandover(survivor.base, extent);
 			}
@@ -1024,6 +1026,11 @@ export class CPU {
 		return slot === undefined ? valueNil() : this.globalBank.slots.get(slot);
 	}
 
+	/** A __concat frame: the only detached frame that does not start at its caller's top. */
+	private frameIsConcat(slots: ValueSlots, slot: number, link: number): boolean {
+		return (frameLinkFlags(link) & FRAME_IMPLICIT_RESULT) !== 0 && slots.getPayload(slot - FRAME_SLOT_CONT) === FRAME_CONT_CAT;
+	}
+
 	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	/** @internal */ public pushFrame(
 		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
@@ -1047,7 +1054,10 @@ export class CPU {
 		// are detached or come from another thread. A variadic activation puts a
 		// second slot after the supplied arguments and its window above that
 		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
-		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : thread.stackTop + 1 + FRAME_DETACHED_SLOTS;
+		// A __concat frame lies on its operand pair (lj_meta.c lj_meta_cat).
+		const top = (receiverBase & CONCAT_RESULT_BASE) !== 0
+			? callerBase + (receiverBase & RESULT_FIELD_MASK) + ((receiverWord >>> 16) & RESULT_FIELD_MASK) : thread.stackTop;
+		const argumentBase = tail ? caller!.stackBase - caller!.varargDistance : shared ? first : top + 1 + FRAME_DETACHED_SLOTS;
 		const vararg = Closure.protoVararg(guest, codeAddress);
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;

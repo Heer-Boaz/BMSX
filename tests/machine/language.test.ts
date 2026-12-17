@@ -158,6 +158,15 @@ if a < b then less = less + 1 end
 if b < a then less = less + 10 end
 for i = 1, 3 do sum = sum + (a + b) end
 return less, sum, 'x' .. a .. 'y' .. b .. 'z', kind(a), count(1, 2, 3), (kind(1))`, [1, 24, 'x3|y5|z', 'table', 3, 'number']],
+	['a __concat call leaves the locals above its operands alone', `local mt = { __concat = function(a, b)
+	local p, q, r, s = 1, 2, 3, 4
+	return (type(a) == 'table' and a.v or a) .. '+' .. (type(b) == 'table' and b.v or b)
+end }
+local a = setmetatable({ v = 'a' }, mt)
+local b, c, d = 'b', 7, 'd'
+local two = a .. b
+local three = c .. a .. b
+return two, three, 1 .. a .. 2 .. a .. 3, b, c, d`, ['a+b', '7a+b', '1a+2a+3', 'b', 7, 'd']],
 	['callable iterators and chained receivers preserve open arguments and results', `local step = setmetatable({limit=3}, {
 	__call = function(self, delta, i) if i < self.limit then return i + 1, i + delta end end
 })

@@ -129,11 +129,12 @@ constexpr ptrdiff_t Protected = 1;
 // vm_arm.dasc ->cont_nop, ->cont_ra, ->cont_condt, ->cont_condf, ->cont_cat.
 // Each reads its operands from the caller's instruction at PC-4: A is the
 // destination, a comparison's JMP follows it, CAT's B starts the operands.
-// cont_cat keeps the length of the unread prefix above the low byte (LuaJIT
-// takes it from the frame's position on the operands).
+// A __concat frame lies on its operand pair (lj_meta.c lj_meta_cat), so
+// cont_cat takes the unread prefix from the frame's position:
+//   [B ...][multres][cont|PC][mo|delta][o1][o2]
+// The result goes to the multres slot; CAT goes on from B to there.
 namespace FrameCont {
 constexpr u32 Nop = 0u, Ra = 1u, CondT = 2u, CondF = 3u, Cat = 4u;
-constexpr u32 KindMask = 0xffu, OperandShift = 8u;
 }
 constexpr Value frameVarargSlotValue(Value function, u32 distance) {
 	return frameSlotValue(function, FRAME_MARK | (distance << 3) | FRAME_TYPE_VARG);
@@ -167,6 +168,10 @@ constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 delta) {
 constexpr u32 frameLinkDelta(Value link) { return (valueHeader(link) & (FRAME_DELTA - 1u)) >> FRAME_LINK_INDEX_SHIFT; }
 // frame_contpc.
 constexpr u32 frameContPc(const Value* slot) { return valueHeader(slot[-FrameControlSlot::Continuation]) & ~FRAME_MARK; }
+// A __concat frame: the only detached frame that does not start at its caller's top.
+constexpr bool frameIsConcat(const Value* slot) {
+	return (frameDeltaSlot(*slot) & FRAME_IMPLICIT_RESULT) != 0u && valuePayload(slot[-FrameControlSlot::Continuation]) == FrameCont::Cat;
+}
 // The FRAME_* kind of the frame whose real slot holds `link`.
 constexpr u32 frameLinkFlags(Value link) {
 	const u32 header = valueHeader(link), type = header & FRAME_TYPE_MASK;
@@ -221,7 +226,7 @@ struct CallResultPlacement {
 	// argument of mmcall).
 	constexpr u32 continuation() const {
 		if (isPredicate()) return (base & 1) != 0 ? FrameCont::CondT : FrameCont::CondF;
-		if (isConcat()) return FrameCont::Cat | (static_cast<u32>(concatUnread()) << FrameCont::OperandShift);
+		if (isConcat()) return FrameCont::Cat;
 		return implicit() && limit() == 1 ? FrameCont::Ra : FrameCont::Nop;
 	}
 	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }

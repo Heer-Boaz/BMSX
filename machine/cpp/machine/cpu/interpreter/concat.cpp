@@ -50,9 +50,8 @@ bool CPU::concatOperands(ValueSpan& registers, int dest, int base, int end, Valu
 	if (isNil(method) && right != left && valueIsTable(right))
 		method = TableRecord(m_heap, valuePayload(right)).metatableField(CONCAT_KEY);
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const auto result = end == base ? CallResultPlacement::single(dest) : CallResultPlacement::concat(dest, base, end - base);
 	const Value args[] = {left, right};
-	invokeImplicit(result, method, args);
+	invokeImplicit(CallResultPlacement::concat(dest, base, end - base), method, args);
 	return true;
 }
 
@@ -64,7 +63,8 @@ void CPU::finishConcatReturns() {
 		auto& frame = *m_activeThread->currentFrame;
 		m_currentInstructionPc = frame.pc() - INSTRUCTION_BYTES;
 		const int first = result.concatFirst(), right = first + result.concatUnread();
-		concatOperands(frame.registers, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
+		if (right == first) frame.registers.set(result.concatDestination(), frame.registers.get(first));
+		else concatOperands(frame.registers, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
 	}
 }
 

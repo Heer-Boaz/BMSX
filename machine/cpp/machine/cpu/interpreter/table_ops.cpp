@@ -72,12 +72,12 @@ u32 ScalarWindow::duplicateTable(GcHeap& heap, u32 record) {
 }
 
 // lj_meta.c mmcall. Prepare [cont][func][a][b] (and [v] for __newindex)
-// above the caller. No allocation between here and vmeta_binop linking
+// above the caller, or on a CAT's operand pair (lj_meta_cat). No allocation between here and vmeta_binop linking
 // the frame; the method's bc[0] admits its own frame. A published caller
 // already belongs to the runtime.
 bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<const Value> args) {
 	if (!next || !valueTagIsLuaFunction(valueTag(method))) return false;
-	Value* top = regs.slots() + regs.size();
+	Value* top = regs.slots() + (result.isConcat() ? result.concatFirst() + result.concatUnread() : regs.size());
 	ValueSpan frame(top, stackEnd - top);
 	if (!frame.containsRange(FRAME_DETACHED_SLOTS + 1, args.size())) return false;
 	// The entire stack is admitted for this rewind epoch.
@@ -86,6 +86,7 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 	top[1] = result.continuation();
 	top[FRAME_DETACHED_SLOTS] = method;
 	for (size_t i = 0; i < args.size(); ++i) top[FRAME_DETACHED_SLOTS + 1 + i] = args[i];
+	metaFrame = top + FRAME_DETACHED_SLOTS;
 	targetPc = functionPc(cpu->m_memory, method);
 	return true;
 }

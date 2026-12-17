@@ -144,9 +144,7 @@
 |  ldr RB, [DISPATCH, #run_next]
 |  cmp RB, #0
 |  beq ->vm_resume
-|  ldr RC, [DISPATCH, #run_capacity]
-|  add RC, BASE, RC, lsl #3
-|  add RC, RC, #frame_control_bytes
+|  ldr RC, [DISPATCH, #run_metaFrame]
 |  ldr CARG1, [DISPATCH, #run_guest]
 |  sub CARG2, PC, CARG1
 |  orr CARG2, CARG2, #frame_mark
@@ -713,7 +711,7 @@
 |  ldr RB, [RB, #proto_k]
 |  add KBASE, KBASE, RB
 |  ldr INS, [CARG4, #-4]
-|  and RB, CARG3, #255
+|  mov RB, CARG3
 |  cmp RB, #cont_ra
 |  blo ->cont_nop
 |  beq ->cont_ra
@@ -738,13 +736,22 @@
 |1:
 |  branch_target cost_RET
 |  ins_decode
-|// The result joins the unread prefix B .. B+n-1 and BC_CAT goes on.
+|// The frame lay on the operand pair: the result takes the left
+|// operand's slot, and BC_CAT goes on from B to there.
 |->cont_cat:
+|  ldr RB, [BASE, #-8]
+|  func_bc0 RB, CARG3
+|  ldrb RB, [RB, #proto_framesize]
+|  str RB, [DISPATCH, #run_capacity]
+|  sub RC, RC, #frame_control_bytes
 |  lsr RB, INS, #24
-|  add RB, RB, CARG3, lsr #8
-|  bfi INS, RB, #16, #23
 |  add RB, BASE, RB, lsl #3
-|  strd CARG12, [RB]
+|  cmp RC, RB
+|  beq ->cont_ra
+|  strd CARG12, [RC]
+|  sub RB, RC, BASE
+|  lsr RB, RB, #3
+|  bfi INS, RB, #16, #23
 |  mov PC, CARG4
 |  sub BUDGET, BUDGET, #cost_RET
 |  decode_RA8 RA, INS

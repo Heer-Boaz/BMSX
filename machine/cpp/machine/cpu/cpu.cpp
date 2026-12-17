@@ -1012,7 +1012,7 @@ void CPU::unwindToBase(u32 base) {
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
 			const Value function = survivor.function();
 			thread.setPc(frameResumePc(slot, function));
-			const size_t extent = detached ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
+			const size_t extent = detached && !frameIsConcat(slot) ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
 			thread.bindHandover(static_cast<i32>(survivor.base), extent);
 		}
 		thread.discardFrames(static_cast<u32>(count));
@@ -1093,7 +1093,8 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
 	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
 	thread.setPc(frameResumePc(slot, function));
-	const size_t extent = detached ? static_cast<size_t>(linkIndex - base) - FRAME_DETACHED_SLOTS : functionValueRegisterCapacity(function);
+	// A detached frame starts at the caller's top, a __concat frame on its operands.
+	const size_t extent = detached && !frameIsConcat(slot) ? static_cast<size_t>(linkIndex - base) - FRAME_DETACHED_SLOTS : functionValueRegisterCapacity(function);
 	return &thread.bindHandover(base, extent);
 }
 
@@ -1275,8 +1276,9 @@ ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResu
 	const u32 pc = functionPc(m_memory, function);
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
-	// frame slot are reserved at the old top.
-	const int argumentBase = m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
+	// frame slot are reserved at the old top, or on a CAT's operand pair.
+	const int top = result.isConcat() ? m_activeThread->base() + result.concatFirst() + result.concatUnread() : m_activeThread->stackTop();
+	const int argumentBase = top + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, m_memory.guestBase(), pc);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;

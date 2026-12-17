@@ -76,11 +76,8 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 // type bits, copies the results and takes the caller's base from the CALL
 // word's A. None of them calls the runtime or stores L->base: BASE, PC and
 // KBASE live in registers. Return 0 for the general executeCall/executeReturn
-// paths. Differences from LuaJIT:
-//  - a frame slot must not be an open capture (CPU::pushFrame), so the
-//    highest open capture is compared;
-//  - the left frame slot becomes the plain function again: a register holds
-//    a value, never link bits.
+// paths. Difference from LuaJIT: the left frame slot becomes the plain
+// function again: a register holds a value, never link bits.
 
 // ins_call: link the frame and make the `nargs` arguments the window; the
 // callee's bc[0] completes the entry. Returns LFUNC->pc. A real CALL link is

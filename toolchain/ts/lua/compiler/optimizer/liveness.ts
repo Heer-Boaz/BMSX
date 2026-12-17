@@ -124,7 +124,6 @@ export function visitInstructionUses<T>(
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
-		case OpCode.CONCAT:
 		case OpCode.EQ:
 		case OpCode.LT:
 		case OpCode.LE:
@@ -135,7 +134,7 @@ export function visitInstructionUses<T>(
 				visitRegister(state, visitor, instruction.c);
 			}
 			break;
-		case OpCode.CONCATN:
+		case OpCode.CONCAT:
 			visitRegisterRange(state, visitor, instruction.b, instruction.c);
 			break;
 		case OpCode.TBC:
@@ -221,7 +220,6 @@ export function visitInstructionDefs<T>(
 		case OpCode.SHL:
 		case OpCode.SHR:
 		case OpCode.CONCAT:
-		case OpCode.CONCATN:
 		case OpCode.ABS:
 		case OpCode.FLOOR:
 		case OpCode.CEIL:

@@ -130,7 +130,7 @@ row(Bc.BOR, dst, reg, reg, price(OpCode.BOR));
 row(Bc.BXOR, dst, reg, reg, price(OpCode.BXOR));
 row(Bc.SHL, dst, reg, reg, price(OpCode.SHL));
 row(Bc.SHR, dst, reg, reg, price(OpCode.SHR));
-row(Bc.CAT, dst, rbase, rbase, price(OpCode.CONCATN));
+row(Bc.CAT, dst, rbase, rbase, price(OpCode.CONCAT));
 row(Bc.KSTR, dst, none, str, price(OpCode.LOADK));
 row(Bc.KSHORT, dst, none, lits, price(OpCode.KSMI));
 row(Bc.KNUM, dst, none, num, price(OpCode.LOADK));

@@ -112,7 +112,7 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::BXOR, dst, var, var, price(OpCode::BXOR));
 	row(Bc::SHL, dst, var, var, price(OpCode::SHL));
 	row(Bc::SHR, dst, var, var, price(OpCode::SHR));
-	row(Bc::CAT, dst, rbase, rbase, price(OpCode::CONCATN));
+	row(Bc::CAT, dst, rbase, rbase, price(OpCode::CONCAT));
 	row(Bc::KSTR, dst, none, str, price(OpCode::LOADK));
 	row(Bc::KSHORT, dst, none, lits, price(OpCode::KSMI));
 	row(Bc::KNUM, dst, none, num, price(OpCode::LOADK));

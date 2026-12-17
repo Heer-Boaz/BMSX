@@ -5147,10 +5147,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			right = right.right;
 		}
 		operands.push(right);
-		if (operands.length === 2) {
-			this.compileArithmetic(OpCode.CONCAT, operands[0], operands[1], target);
-			return;
-		}
 		const tempBase = this.tempTop;
 		const useTarget = target >= this.localCount && target === tempBase;
 		const base = useTarget ? target : this.allocTempBlock(operands.length);
@@ -5160,7 +5156,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (let index = 0; index < operands.length; index += 1) {
 			this.compileExpression(operands[index], base + index, 1);
 		}
-		this.emitABC(OpCode.CONCATN, target, base, operands.length);
+		this.emitABC(OpCode.CONCAT, target, base, operands.length);
 		if (!useTarget) {
 			this.tempTop = tempBase;
 		}

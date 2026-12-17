@@ -35,6 +35,8 @@ struct ScalarWindow {
 	const u8* kbase;
 	// The method (guest pc of its bc[0]) that vmeta_binop enters.
 	u32 targetPc;
+	// Its frame slot (the lj_meta_* return value, less one slot).
+	Value* metaFrame;
 	const u32* next;
 	int remaining;
 	bool exitRequested;

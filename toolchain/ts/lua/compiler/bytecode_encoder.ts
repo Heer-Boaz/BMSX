@@ -372,21 +372,8 @@ export function encodeFunctionBytecode(
 					emit(index, instructionABC(bc, register(a), left, operandRegister(c, RK_C)));
 					break;
 				}
-				case OpCode.CONCAT: {
-					// CAT A,B,C concatenates the range B..C.
-					if (!isRkConstant(instruction, RK_B) && !isRkConstant(instruction, RK_C) && c === b + 1) {
-						emit(index, instructionABC(Bc.CAT, register(a), register(b), register(c)));
-						break;
-					}
-					const left = temp(), right = temp();
-					if (isRkConstant(instruction, RK_B)) loadInto(left, rkConstIndex(b));
-					else emit(index, instructionAD(Bc.MOV, left, register(b)));
-					if (isRkConstant(instruction, RK_C)) loadInto(right, rkConstIndex(c));
-					else emit(index, instructionAD(Bc.MOV, right, register(c)));
-					emit(index, instructionABC(Bc.CAT, register(a), left, right));
-					break;
-				}
-				case OpCode.CONCATN: emit(index, instructionABC(Bc.CAT, register(a), register(b), register(b + c - 1))); break;
+				// CAT A,B,C concatenates the range B..C.
+				case OpCode.CONCAT: emit(index, instructionABC(Bc.CAT, register(a), register(b), register(b + c - 1))); break;
 				case OpCode.JMPIF:
 				case OpCode.JMPIFNOT:
 					if (instruction.target === null) {

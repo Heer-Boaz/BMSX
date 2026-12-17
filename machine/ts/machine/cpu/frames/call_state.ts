@@ -43,10 +43,10 @@ export const FRAME_DETACHED_SLOTS = 2;
 // MULTRES the activation interrupted (Lua 5.5 __close; LuaJIT has no counterpart).
 export const FRAME_SLOT_CONT = 1, FRAME_SLOT_ENTRY_MULTRES = 2;
 // vm_arm.dasc ->cont_nop, ->cont_ra, ->cont_condt, ->cont_condf, ->cont_cat. Each reads its
-// operands from the caller's instruction at PC-4. cont_cat keeps the length of the unread prefix
-// above the low byte (C++ FrameCont).
+// operands from the caller's instruction at PC-4. A __concat frame lies on its operand pair
+// (lj_meta.c lj_meta_cat), so cont_cat takes the unread prefix from the frame's position
+// (C++ FrameCont).
 export const FRAME_CONT_NOP = 0, FRAME_CONT_RA = 1, FRAME_CONT_CONDT = 2, FRAME_CONT_CONDF = 3, FRAME_CONT_CAT = 4;
-const FRAME_CONT_KIND_MASK = 0xff, FRAME_CONT_OPERAND_SHIFT = 8;
 // Below a FRAME_TYPE_PROTECTED slot.
 export const FRAME_SLOT_PROTECTED = 1;
 export function frameFunctionTag(address: number): ValueTag {
@@ -119,7 +119,7 @@ export function frameLinkDelta(link: number): number { return (link & (FRAME_DEL
 /** The continuation that delivers a placement (C++ CallResultPlacement::continuation). */
 export function placementContinuation(base: number, word: number): number {
 	if (base & PREDICATE_RESULT_BASE) return base & 1 ? FRAME_CONT_CONDT : FRAME_CONT_CONDF;
-	if (base & CONCAT_RESULT_BASE) return FRAME_CONT_CAT | (((word >>> 16) & RESULT_FIELD_MASK) << FRAME_CONT_OPERAND_SHIFT);
+	if (base & CONCAT_RESULT_BASE) return FRAME_CONT_CAT;
 	return word === SINGLE_CALL_RESULT ? FRAME_CONT_RA : FRAME_CONT_NOP;
 }
 /** The FRAME_* kind of the frame whose real slot has this tag word (C++ frameLinkFlags). */
@@ -194,7 +194,7 @@ export class CallFrame {
 	}
 	public get returnBase(): number {
 		if ((this.controlFlags & FRAME_IMPLICIT_RESULT) === 0) return 0;
-		switch (this.continuation & FRAME_CONT_KIND_MASK) {
+		switch (this.continuation) {
 			case FRAME_CONT_NOP: return 0;
 			case FRAME_CONT_CONDT: return PREDICATE_RESULT_BASE | 1;
 			case FRAME_CONT_CONDF: return PREDICATE_RESULT_BASE;
@@ -204,9 +204,10 @@ export class CallFrame {
 	}
 	public get returnCount(): number {
 		if ((this.controlFlags & FRAME_IMPLICIT_RESULT) === 0) return 0;
-		const cont = this.continuation, kind = cont & FRAME_CONT_KIND_MASK;
-		return kind === FRAME_CONT_NOP ? DISCARD_CALL_RESULT
-			: kind === FRAME_CONT_CAT ? concatResultWord(cont >>> FRAME_CONT_OPERAND_SHIFT) : SINGLE_CALL_RESULT;
+		const kind = this.continuation;
+		if (kind !== FRAME_CONT_CAT) return kind === FRAME_CONT_NOP ? DISCARD_CALL_RESULT : SINGLE_CALL_RESULT;
+		const delta = frameLinkDelta(this.registers.getTag(-1 - this.varargDistance));
+		return concatResultWord(delta - FRAME_DETACHED_SLOTS - instructionB(this.callerInstruction));
 	}
 	// top is LuaJIT's MULTRES (ThreadField.Multres), nothing else (C++ CallFrame::setTop):
 	// the end of the open values produced by the last open producer (CALL or

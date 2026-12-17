@@ -14,7 +14,7 @@ constexpr size_t kMediaIdentityOffset = 2u * sizeof(u32);
 constexpr size_t kSaveStateBasePayloadCapacityBytes = 0x01000000u;
 
 size_t saveStatePayloadCapacityBytes(const Runtime& runtime) {
-	// An in-flight CONCATN adds the sampled prefix and one (Value, length)
+	// An in-flight CONCAT adds the sampled prefix and one (Value, length)
 	// per nonempty source of the widest encoded C field.
 	constexpr size_t concatCapacity = MAIN_RAM_SIZE + 12u * MAX_INSTRUCTION_C + 10u * sizeof(u32) + 1u;
 	return kSaveStateBasePayloadCapacityBytes + concatCapacity

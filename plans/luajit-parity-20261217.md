@@ -1,0 +1,117 @@
+# LuaJIT parity of the call core
+
+Started 2026-12-17 on `feature/luajit-parity-20261217`. Reference:
+`third_party/luajit/src/` (`vm_arm.dasc`, `lj_meta.c`, `lj_err.c`,
+`lj_dispatch.c`, `lj_frame.h`). Follows `execute-in-place-20261215.md`.
+
+The rule: state the LuaJIT layout and control flow first, then write BMSX
+to it. Existing BMSX code is not a reason to deviate. A deviation needs a
+language (Lua 5.5), guest-machine (budgeted run, save at any instruction,
+no host-stack recursion into the guest) or representation reason, written
+here.
+
+## Steps
+
+Each step lands on TS, C++ and ARM32 and keeps `npm test -- lua`, CTest and
+the ARM bridge green.
+
+### 0. Open-capture guard on calls — done (`898aca7e0`)
+
+Both compilers emit `UCLO` before `CALLT`; the guard had no case left.
+
+### 1. `cont_cat` on the operands — done
+
+`lj_meta_cat`: the `__concat` frame is built on the operand pair, so the
+continuation derives the unread prefix from its own position.
+
+```
+before:   [B ... ][o1    ][o2      ]
+frame:    [B ... ][multres][cont|PC][mo|delta][o1][o2]
+result:   [B ... ][result ]          -> CAT A,B,(slot of result) goes on,
+                                        or MOV A when the slot is B
+```
+
+One slot shifted against LuaJIT because of the EntryMultres slot (Lua 5.5
+`__close`, accepted 2026-12-17). Needs the LuaJIT compiler guarantee that
+CAT operands are the top registers: the BIOS compiler has it; the TS
+compiler loses it in the two-operand form `OpCode.CONCAT` (arbitrary RK
+operands). That IR opcode goes; every concat is `CONCATN` on a temp block.
+`FrameCont::OperandShift` and the stored prefix length go.
+
+### 2. Builtins get a frame (fast functions)
+
+LuaJIT: `ins_call` stores the link in the function slot for every callee;
+a fast function runs on BASE = its arguments, leaves results from BASE-1
+and ends in `->fff_res`, which dispatches on the link type exactly like
+`BC_RET` (`->vm_return`, `->vm_returnp`, `->cont_dispatch`).
+
+BMSX now: a builtin borrows the caller's slots and gets a
+`CallResultPlacement` telling it where results go; every non-CALL caller
+(metamethod, protected call, coroutine, host) has its own delivery code.
+
+Target: one return path. `CallResultPlacement`, `CallValueSource` detached
+variants, `DetachedValues`, `writeReturnValues*`, `m_returnedConcat`,
+`finishOperatorResult`, `CallFrame::receiver` go. A builtin tail call is
+the fast function running in the frame CALLT left (`->vm_call_tail`).
+The portable runtime runs continuations itself (point 4 of the audit).
+
+Kept deviation: a builtin is a tagged id, not a GCfunc with a pc; CALL
+tests the tag. (Representation; revisit separately.)
+
+### 3. pcall / xpcall as frames
+
+`ff_pcall`: the callee's frame gets link `delta | FRAME_PCALL`; the pcall
+frame below it is an ordinary fast-function frame. `->vm_returnp` prepends
+true and returns through the pcall frame's own link. Errors unwind by
+walking frames (`lj_err.c err_unwind`) to the nearest FRAME_PCALL, then
+`->vm_unwind_ff`: false + error at BASE-1, `->vm_returnc`.
+
+Goes: protected records (`pushProtectedCall`, `ProtectedField`,
+`PROTECTED_CALL_PARENT`, `finishProtected*`), the index-in-link encoding.
+
+Guest-machine deviation: LuaJIT calls an xpcall handler and (5.5) `__close`
+methods by recursing on the C stack. BMSX runs them as continuation frames
+whose continuation resumes the unwind; the error value in flight lives in
+that frame's slots.
+
+Coroutines stay thread switches (no host-stack `lj_vm_resume`); `resume`
+is a fast-function frame in the resumer that the yield or return of the
+target completes through `fff_res`.
+
+### 4. No window model
+
+LuaJIT: BASE and maxstack only. BC_RET checks nothing; BC_FUNCF/VARG and
+`fff_res` nil-fill compare against maxstack; the top of a frame is computed
+when needed (`lj_dispatch.c cur_topslot`: framesize, or MULTRES for
+CALLM/CALLMT/RETM/TSETM). MULTRES is (count+1)*8.
+
+Goes: `run_capacity`, `ensureRegisterCapacity`, `containsRange` checks on
+return, `growRegisterWindow`, `->ret_runtime`, StackTop as a per-frame
+extent. GC and exception entry compute the top as `cur_topslot` does.
+
+### 5. Observation on ARM through the dispatch table
+
+`lj_dispatch_update` / `->vm_inshook`: hooks swap the dispatch table; the
+assembly VM stays the executor.
+
+### 6. Opcodes LuaJIT does not have
+
+`ABS`/`FLOOR`/`CEIL`/`ROUND` become fast functions. Globals: check whether
+the dialect has a dynamic global table at all; if not, slot globals are a
+language property and stay.
+
+### 7. Frame-slot retag on return
+
+Check whether anything reads a returned-from frame slot as a value; if not,
+drop the retag.
+
+## Log
+
+- 2026-12-17: plan written; step 0 done.
+- 2026-12-17: step 1 done. `OpCode.CONCAT` (two RK operands) removed from the IR; `CONCATN` renamed
+  `CONCAT`. The frame lies on the operand pair on TS, C++ and ARM; `ScalarWindow::metaFrame` is the
+  lj_meta_* return value that `->vmeta_binop` enters. Transitional, until step 4: the caller's
+  window extent after a detached return is position-derived except for a __concat frame
+  (`frameIsConcat`), because the extent doubles as NARGS between CALL and FUNCF.
+  Ran: `npm test -- lua` (0 fail), CTest x86 80/80, ARM on the Mini: 12 machine contract test
+  files and 7 conformance suites, all pass.

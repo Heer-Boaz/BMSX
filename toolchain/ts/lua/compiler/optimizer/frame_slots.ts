@@ -97,7 +97,7 @@ export function allocateFrameSlots(
 				bands[a] = 1;
 				fixed.fill(1, a - 3, a + Math.max(3, decodeValueCount(c, 0)));
 				break;
-			case OpCode.CONCATN:
+			case OpCode.CONCAT:
 				fixed[a] = 1;
 				fixed.fill(1, b, b + c);
 				break;
@@ -159,7 +159,7 @@ export function allocateFrameSlots(
 		} else {
 			// These instructions own an implicit register range. Treat the
 			// destination as busy for the whole operation.
-			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCATN) ends.at -= 1;
+			if (instruction.op === OpCode.SELF || instruction.op === OpCode.CONCAT) ends.at -= 1;
 			visitInstructionDefs(instruction, maxStack - 1, ends, markInterval);
 		}
 		ends.at = index * 2;
