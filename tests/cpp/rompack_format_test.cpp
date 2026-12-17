@@ -223,17 +223,20 @@ int main() {
 			static_cast<size_t>(bmsx::CART_ROM_SIZE) + 1u,
 			emptyHeader,
 			{});
-		bool formatLimitRejected = false;
-		try {
-			bmsx::assertCartridgePackageFitsHardware(
-				static_cast<size_t>(bmsx::CART_PACKAGE_MAX_BYTE_COUNT) + 1u,
-				emptyHeader,
-				{});
-		} catch (const std::runtime_error&) {
-			formatLimitRejected = true;
-		}
-		if (!formatLimitRejected) {
-			throw std::runtime_error("Package beyond the 32-bit format limit was accepted");
+		// A package past the 32-bit format limit exists only on a 64-bit host.
+		if constexpr (sizeof(size_t) > sizeof(bmsx::u32)) {
+			bool formatLimitRejected = false;
+			try {
+				bmsx::assertCartridgePackageFitsHardware(
+					static_cast<size_t>(bmsx::CART_PACKAGE_MAX_BYTE_COUNT) + 1u,
+					emptyHeader,
+					{});
+			} catch (const std::runtime_error&) {
+				formatLimitRejected = true;
+			}
+			if (!formatLimitRejected) {
+				throw std::runtime_error("Package beyond the 32-bit format limit was accepted");
+			}
 		}
 		bmsx::CartRomHeader executableHeader;
 		executableHeader.blua32ImageOffset = bmsx::CART_ROM_HEADER_SIZE;

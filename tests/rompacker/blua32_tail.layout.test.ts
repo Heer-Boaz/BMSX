@@ -7,7 +7,6 @@ import { test } from 'node:test';
 
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import {
 	parseCartHeader,

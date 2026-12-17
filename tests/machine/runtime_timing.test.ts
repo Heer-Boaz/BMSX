@@ -376,7 +376,6 @@ test('a TNEW with refused backing recovers inside the instruction before VBlank,
 	frame.registers.setInteger(0, 73);
 	frame.registers.setInteger(1, 31);
 	frame.registers.setInteger(2, 57);
-	frame.top = 3;
 	cpu.createTable(1024, 0); // Leaves collectable backing.
 	const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
 	const backing = TableRecords.storageBytes(0, tableHashCapacity(2));
@@ -463,7 +462,6 @@ test('a physically refused TSETV recovers before queued VBlank, even after a che
 	frame.registers.set(0, valueTable(owner));
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload));
-	frame.top = 4;
 	assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
 	tables.setInteger(owner, 1, valueInteger(1));
 	// This weak forwarding path does not itself retain the final receiver.
@@ -548,7 +546,6 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	frame.registers.setTable(0, receiver);
 	frame.registers.setInteger(1, 513);
 	frame.registers.setInteger(2, 23);
-	frame.top = 3;
 	cpu.createTable(1024, 0);
 	const spare = arena.allocate(4088);
 	assert.notEqual(spare, 0);
@@ -614,7 +611,6 @@ test('a refused TSETV faults once through pcall after its current and fresh coll
 	callee.registers.set(0, valueTable(owner));
 	callee.registers.set(1, valueInteger(513));
 	callee.registers.set(2, valueInteger(42));
-	callee.top = 3;
 	while (arena.allocate(TableRecords.storageBytes(1024, 0)) !== 0) {}
 	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 

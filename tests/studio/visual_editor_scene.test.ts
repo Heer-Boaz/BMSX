@@ -14,7 +14,6 @@ test('the Scene editor shows the members of the source and writes each edit back
 	const { tool } = f;
 	await f.waitForTestFrame();
 	const group = () => f.ide.editor.editorParts.activeGroup.model;
-	const picker = () => f.ide.editor.quickInput.visible ? f.ide.editor.quickInput : f.ide.editor.editorParts.activePart.quickInput;
 	const type = async (typed: string) => { await f.clipboard.writeText(typed); await f.press('ControlLeft', 'KeyV'); };
 	f.harness.openLuaSource('scenes/live.lua'); await f.frame();
 	await f.clickTab(group().activeTab.id);

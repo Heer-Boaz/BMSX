@@ -80,7 +80,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
 	afterTest(t, async () => { models.clear(); authoring.dispose(); await closeWorkspaceRecords(); });
 	const source = "return { kind = 'unit', tests = { first = function() assert(2 + 2 == 4) end } }";
-	const resource = await createTextResource(new VirtualHeadlessClock(), sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'first_assert.lua', contents: source });
+	await createTextResource(new VirtualHeadlessClock(), sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'first_assert.lua', contents: source });
 	models.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' })!, 'lua',
 		'end end -- unit compilation must not rebuild an unrelated gameplay entry');
 	const installed = sources.currentBlua32Media;

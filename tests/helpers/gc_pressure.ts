@@ -122,7 +122,6 @@ export function exerciseGcPressure(cpu: CPU): void {
 	};
 	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify();
 	const finished = observe(), remaining = cpu.instructionBudgetRemaining;
-	const finalPages = history.capture(midPages);
 	history.restore(midPages); cpu.restoreRuntimeState(state);
 	assert.deepEqual(observe(), parked, 'collector frontier, retained values and allocation target rewind together');
 	cpu.clearHaltUntilIrq();
