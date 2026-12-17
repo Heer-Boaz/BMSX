@@ -45,6 +45,9 @@ python3 scripts/snesmini/control.py --ssh root@169.254.13.37 reset
 python3 scripts/snesmini/control.py --ssh root@169.254.13.37 keyboard
 ```
 
+`scripts/snesmini/keyboard.sh` starts the keyboard control in one step; it
+takes the Mini's `user@address`, default `root@169.254.13.37`.
+
 Buttons are named by the SNES controller labels: `a`, `b`, `x`, `y`, `l`, `r`,
 `select`, `start`, `left`, `right`, `up`, `down` and `reset`. Give multiple
 names to press them together; controller buttons are sent in one input report.
