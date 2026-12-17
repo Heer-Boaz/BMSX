@@ -128,9 +128,9 @@ Still open in the machine area:
     in both source orders. Asset references of the wrong kind are in
     `tests/toolchain/rom_assets.test.ts`. `preload_module`, `trace_statement`
     and `rom_data` are gone; their byte-equality checks were implementation
-    detail. The plan's note on "capital letters in names are refused" has no
-    rule behind it in the compiler, the manual or the test history: open
-    question for the user.
+    detail. Capital letters in code are refused by the cart linter
+    (`uppercase_code_pattern`), not the compiler, which accepts them on
+    purpose; no compiler contract covers it.
     Finding: no product build sets a trace channel list or preloads except the
     scenario test-cart builder (`'emit'`, its own preloads). The channel-list
     form of `TraceStatementSelection` and `rombuilder`'s `traceStatements` /
