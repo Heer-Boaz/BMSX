@@ -103,6 +103,8 @@ def analyze(data, base, mode, vectors, tables, out):
             (0x22d88, (0x22e2a, 0x22ef4, 0x22f0a, 0x22f98, 0x23184, 0x231aa,
                        0x231ca, 0x23200)),
             (0x2324e, (0x23282, 0x2333e, 0x2335c, 0x23368)),
+            # Task 32: 257CA dispatches from 2560A, not the nearby 257D0.
+            (0x2560a, (0x2576a, 0x2587c, 0x2588c, 0x25926, 0x25966, 0x25988, 0x259b4)),
         ):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
