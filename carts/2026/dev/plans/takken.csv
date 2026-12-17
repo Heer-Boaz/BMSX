@@ -9945,93 +9945,93 @@ main,021FA2,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doell
 main,021FB2,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6814/880 met periode 13 (slot 48)
 main,021FC2,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6812/704 met periode 17 (slot 49)
 main,021FD2,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6804/512 met periode 31 (slot 50)
-main,0221D6,scene phase,0222C2,open,,
-main,0221D8,scene phase,022398,open,,
-main,0221DA,scene phase,0223A2,open,,
-main,0221DC,scene phase,0223AC,open,,
-main,0221DE,scene phase,0223B6,open,,
-main,0221E4,bmi,0221F2,open,,
-main,0221E4,fallthrough,0221E6,open,,
-main,0221F0,bra,0221FC,open,,
-main,0221FC,scene phase,0222C2,open,,
-main,022202,scene continuation,02220C,open,,
-main,02220A,rts,,open,,
-main,022216,jsr,006760,open,,
-main,022220,bhi,022276,open,,
-main,022220,fallthrough,022222,open,,
-main,02222C,bcc,022274,open,,
-main,02222C,fallthrough,02222E,open,,
-main,022238,bcc,022274,open,,
-main,022238,fallthrough,02223A,open,,
-main,02223E,bne,02224C,open,,
-main,02223E,fallthrough,022240,open,,
-main,022244,beq,022260,open,,
-main,022244,fallthrough,022246,open,,
-main,02224A,bra,022256,open,,
-main,022250,beq,022260,open,,
-main,022250,fallthrough,022252,open,,
-main,02226E,jmp,indirect,open,,
-main,022274,rts,,open,,
-main,022280,bcc,022274,open,,
-main,022280,fallthrough,022282,open,,
-main,02228C,bcc,022274,open,,
-main,02228C,fallthrough,02228E,open,,
-main,022292,bne,0222A0,open,,
-main,022292,fallthrough,022294,open,,
-main,022298,beq,0222B4,open,,
-main,022298,fallthrough,02229A,open,,
-main,02229E,bra,0222AA,open,,
-main,0222A4,beq,0222B4,open,,
-main,0222A4,fallthrough,0222A6,open,,
-main,0222BC,jmp,indirect,open,,
-main,0222C2,jsr,001FBC,open,,
-main,0222D4,bmi,0222DE,open,,
-main,0222D4,fallthrough,0222D6,open,,
-main,0222DC,bra,0222E4,open,,
-main,0222E4,scene phase,0222EA,open,,
-main,0222EC,bmi,022308,open,,
-main,0222EC,fallthrough,0222EE,open,,
-main,0222EE,bra,0223D8,open,,
-main,022308,jsr,001FBC,open,,
-main,022318,bmi,022320,open,,
-main,022318,fallthrough,02231A,open,,
-main,02231E,bra,022324,open,,
-main,022324,jsr,022422,open,,
-main,022328,scene phase,02232E,open,,
-main,02232E,jsr,0223F6,open,,
-main,022332,bne,0223D8,open,,
-main,022332,fallthrough,022336,open,,
-main,022338,beq,022340,open,,
-main,022338,fallthrough,02233A,open,,
-main,02233E,bra,022324,open,,
-main,022340,jsr,022422,open,,
-main,022344,scene phase,02234A,open,,
-main,02234A,jsr,0223F6,open,,
-main,02234E,bne,0223D8,open,,
-main,02234E,fallthrough,022352,open,,
-main,022352,bra,0222C2,open,,
-main,0223A0,bra,0223BE,open,,
-main,0223AA,bra,0223BE,open,,
-main,0223B4,bra,0223BE,open,,
-main,0223C2,bpl,0223C6,open,,
-main,0223C2,fallthrough,0223C4,open,,
-main,0223C6,jsr,022422,open,,
-main,0223CA,scene phase,0223D0,open,,
-main,0223D0,jsr,0223F6,open,,
-main,0223D4,bra,0223D8,open,,
-main,0223E2,jsr,0068CA,open,,
-main,0223F2,jmp,002F7A,open,,
-main,0223FA,beq,022418,open,,
-main,0223FA,fallthrough,0223FC,open,,
-main,022402,bne,022418,open,,
-main,022402,fallthrough,022404,open,,
-main,02240A,bmi,02241A,open,,
-main,02240A,fallthrough,02240C,open,,
-main,022418,rts,,open,,
-main,022420,bra,022408,open,,
-main,022424,beq,022428,open,,
-main,022424,fallthrough,022426,open,,
-main,022434,rts,,open,,
+main,0221D6,scene phase,0222C2,gekoppeld,game/touchline + actors/bench.coach,start watch met nieuwe wachttijd
+main,0221D8,scene phase,022398,gekoppeld,game/touchline + actors/bench.coach,reactie concede
+main,0221DA,scene phase,0223A2,gekoppeld,game/touchline + actors/bench.coach,reactie disappointed
+main,0221DC,scene phase,0223AC,gekoppeld,game/touchline + actors/bench.coach,reactie goal met eindhouding
+main,0221DE,scene phase,0223B6,gekoppeld,game/touchline + actors/bench.coach,reactie celebrate
+main,0221E4,bmi,0221F2,gekoppeld,game/touchline + actors/bench.coach,wis uitreactie en kies verre toeslag 15
+main,0221E4,fallthrough,0221E6,gekoppeld,game/touchline + actors/bench.coach,wis thuisreactie en kies verre toeslag 14
+main,0221F0,bra,0221FC,gekoppeld,game/touchline + actors/bench.coach,thuis naar gedeelde startfase
+main,0221FC,scene phase,0222C2,gekoppeld,game/touchline + actors/bench.coach,start watch met nieuwe wachttijd
+main,022202,scene continuation,02220C,gekoppeld,game/touchline + actors/bench.coach,coach vanaf volgende beurt projecteren
+main,02220A,rts,,gekoppeld,game/touchline + actors/bench.coach,klaar zonder gebaar
+main,022216,jsr,006760,gekoppeld,game/touchline + actors/bench.coach,projecteer zitplaats op grondhoogte
+main,022220,bhi,022276,gekoppeld,game/touchline + actors/bench.coach,nabije coach
+main,022220,fallthrough,022222,gekoppeld,game/touchline + actors/bench.coach,verre coach
+main,02222C,bcc,022274,gekoppeld,game/touchline + actors/bench.coach,buiten horizontaal
+main,02222C,fallthrough,02222E,gekoppeld,game/touchline + actors/bench.coach,test verticale grens vanaf −48
+main,022238,bcc,022274,gekoppeld,game/touchline + actors/bench.coach,buiten verticaal
+main,022238,fallthrough,02223A,gekoppeld,game/touchline + actors/bench.coach,lees verre reactie
+main,02223E,bne,02224C,gekoppeld,game/touchline + actors/bench.coach,uitcoach leest 273B
+main,02223E,fallthrough,022240,gekoppeld,game/touchline + actors/bench.coach,thuiscoach leest 273A
+main,022244,beq,022260,gekoppeld,game/touchline + actors/bench.coach,bestaande thuisfase
+main,022244,fallthrough,022246,gekoppeld,game/touchline + actors/bench.coach,verbruik thuisreactie
+main,02224A,bra,022256,gekoppeld,game/touchline + actors/bench.coach,selecteer nieuwe thuisfase
+main,022250,beq,022260,gekoppeld,game/touchline + actors/bench.coach,bestaande uitfase
+main,022250,fallthrough,022252,gekoppeld,game/touchline + actors/bench.coach,verbruik uitreactie
+main,02226E,jmp,indirect,gekoppeld,game/touchline + actors/bench.coach,verre coachfase met dubbele schaal en kittoeslag
+main,022274,rts,,gekoppeld,game/touchline + actors/bench.coach,geen zichtbare beurt of reactieconsumptie
+main,022280,bcc,022274,gekoppeld,game/touchline + actors/bench.coach,buiten horizontaal
+main,022280,fallthrough,022282,gekoppeld,game/touchline + actors/bench.coach,test verticale grens vanaf −112
+main,02228C,bcc,022274,gekoppeld,game/touchline + actors/bench.coach,buiten verticaal
+main,02228C,fallthrough,02228E,gekoppeld,game/touchline + actors/bench.coach,lees nabije reactie
+main,022292,bne,0222A0,gekoppeld,game/touchline + actors/bench.coach,uitcoach leest 273B
+main,022292,fallthrough,022294,gekoppeld,game/touchline + actors/bench.coach,thuiscoach leest 273A
+main,022298,beq,0222B4,gekoppeld,game/touchline + actors/bench.coach,bestaande thuisfase
+main,022298,fallthrough,02229A,gekoppeld,game/touchline + actors/bench.coach,verbruik thuisreactie
+main,02229E,bra,0222AA,gekoppeld,game/touchline + actors/bench.coach,selecteer nieuwe thuisfase
+main,0222A4,beq,0222B4,gekoppeld,game/touchline + actors/bench.coach,bestaande uitfase
+main,0222A4,fallthrough,0222A6,gekoppeld,game/touchline + actors/bench.coach,verbruik uitreactie
+main,0222BC,jmp,indirect,gekoppeld,game/touchline + actors/bench.coach,nabije coachfase zonder toeslag
+main,0222C2,jsr,001FBC,gekoppeld,game/touchline + actors/bench.coach,watch trekt 90 plus laagste byte
+main,0222D4,bmi,0222DE,gekoppeld,game/touchline + actors/bench.coach,basiscel 28 uit
+main,0222D4,fallthrough,0222D6,gekoppeld,game/touchline + actors/bench.coach,basiscel nul thuis
+main,0222DC,bra,0222E4,gekoppeld,game/touchline + actors/bench.coach,gedeelde wachtteller
+main,0222E4,scene phase,0222EA,gekoppeld,game/touchline + actors/bench.coach,hervat watch
+main,0222EC,bmi,022308,gekoppeld,game/touchline + actors/bench.coach,begin gebaar na wachten
+main,0222EC,fallthrough,0222EE,gekoppeld,game/touchline + actors/bench.coach,behoud rustcel
+main,0222EE,bra,0223D8,gekoppeld,game/touchline + actors/bench.coach,toon rustcel
+main,022308,jsr,001FBC,gekoppeld,game/touchline + actors/bench.coach,trek drie tot zes herhalingen
+main,022318,bmi,022320,gekoppeld,game/touchline + actors/bench.coach,away-strip
+main,022318,fallthrough,02231A,gekoppeld,game/touchline + actors/bench.coach,home-strip
+main,02231E,bra,022324,gekoppeld,game/touchline + actors/bench.coach,start thuisgebaar
+main,022324,jsr,022422,gekoppeld,game/touchline + actors/bench.coach,start gebaar of herhaald paar
+main,022328,scene phase,02232E,gekoppeld,game/touchline + actors/bench.coach,vervolg via sequence
+main,02232E,jsr,0223F6,gekoppeld,game/touchline + actors/bench.coach,werk gebaar bij
+main,022332,bne,0223D8,gekoppeld,game/touchline + actors/bench.coach,toon lopend gebaar
+main,022332,fallthrough,022336,gekoppeld,game/touchline + actors/bench.coach,tel voltooid paar
+main,022338,beq,022340,gekoppeld,game/touchline + actors/bench.coach,begin afsluiting
+main,022338,fallthrough,02233A,gekoppeld,game/touchline + actors/bench.coach,herhaal vanaf tweede cel
+main,02233E,bra,022324,gekoppeld,game/touchline + actors/bench.coach,start repeat_pair
+main,022340,jsr,022422,gekoppeld,game/touchline + actors/bench.coach,start finish
+main,022344,scene phase,02234A,gekoppeld,game/touchline + actors/bench.coach,hervat afsluiting
+main,02234A,jsr,0223F6,gekoppeld,game/touchline + actors/bench.coach,werk finish bij
+main,02234E,bne,0223D8,gekoppeld,game/touchline + actors/bench.coach,toon afsluiting
+main,02234E,fallthrough,022352,gekoppeld,game/touchline + actors/bench.coach,terug naar watch
+main,022352,bra,0222C2,gekoppeld,game/touchline + actors/bench.coach,trek nieuwe wachttijd
+main,0223A0,bra,0223BE,gekoppeld,game/touchline + actors/bench.coach,reactie concede
+main,0223AA,bra,0223BE,gekoppeld,game/touchline + actors/bench.coach,reactie disappointed
+main,0223B4,bra,0223BE,gekoppeld,game/touchline + actors/bench.coach,reactie goal met eindhouding
+main,0223C2,bpl,0223C6,onbereikbaar,game/touchline + actors/bench.coach,21C04 laat alleen actieve negatieve objectbyte door
+main,0223C2,fallthrough,0223C4,gekoppeld,game/touchline + actors/bench.coach,gebruik tweede reactiestrip via EXG
+main,0223C6,jsr,022422,gekoppeld,game/touchline + actors/bench.coach,start gekozen reactie
+main,0223CA,scene phase,0223D0,gekoppeld,game/touchline + actors/bench.coach,hervat reactie tot nieuw commando
+main,0223D0,jsr,0223F6,gekoppeld,game/touchline + actors/bench.coach,werk reactietijdlijn bij
+main,0223D4,bra,0223D8,gekoppeld,game/touchline + actors/bench.coach,toon reactiecel
+main,0223E2,jsr,0068CA,gekoppeld,game/touchline + actors/bench.coach,projecteer coacheschaal
+main,0223F2,jmp,002F7A,gekoppeld,game/touchline + actors/bench.coach,stuur kit en pose vanaf 13A3 naar sprite-uitvoer
+main,0223FA,beq,022418,gekoppeld,content/sideline.strip + actors/bench.sequence,eindcel vasthouden
+main,0223FA,fallthrough,0223FC,gekoppeld,content/sideline.strip + actors/bench.sequence,verlaag resterende duur
+main,022402,bne,022418,gekoppeld,content/sideline.strip + actors/bench.sequence,huidige cel blijft
+main,022402,fallthrough,022404,gekoppeld,content/sideline.strip + actors/bench.sequence,lees volgende sleutel
+main,02240A,bmi,02241A,gekoppeld,content/sideline.strip + actors/bench.sequence,negatieve lusafstand
+main,02240A,fallthrough,02240C,gekoppeld,content/sideline.strip + actors/bench.sequence,laad duur en cel
+main,022418,rts,,gekoppeld,content/sideline.strip + actors/bench.sequence,lever resterende duur aan sequentie
+main,022420,bra,022408,gekoppeld,content/sideline.strip + actors/bench.sequence,herneem eerste sleutel van lus
+main,022424,beq,022428,gekoppeld,content/sideline.strip + actors/bench.sequence,nulduur blijft eindcel
+main,022424,fallthrough,022426,gekoppeld,content/sideline.strip + actors/bench.sequence,extra tel bij start voor directe afname
+main,022434,rts,,gekoppeld,content/sideline.strip + actors/bench.sequence,eerste cel en duur actief
 main,0225EA,counter expired,0225EE,open,,
 main,0225EA,dbra,0225E8,open,,
 main,0225F4,counter expired,0225F8,open,,
@@ -10283,48 +10283,48 @@ main,023234,jsr,0008D8,open,,
 main,023244,counter expired,023248,open,,
 main,023244,dbra,023230,open,,
 main,023248,jsr,000A82,open,,
-main,023272,bmi,02327C,open,,
-main,023272,fallthrough,023274,open,,
-main,02327A,bra,023282,open,,
-main,023282,scene phase,023328,open,,
-main,023288,scene continuation,023292,open,,
-main,023290,rts,,open,,
-main,02329C,jsr,006760,open,,
-main,0232A6,bhi,0232CE,open,,
-main,0232A6,fallthrough,0232A8,open,,
-main,0232B2,bcc,023290,open,,
-main,0232B2,fallthrough,0232B4,open,,
-main,0232BE,bcc,023290,open,,
-main,0232BE,fallthrough,0232C0,open,,
-main,0232CA,jmp,indirect,open,,
-main,0232D8,bcc,023290,open,,
-main,0232D8,fallthrough,0232DA,open,,
-main,0232E4,bcc,023290,open,,
-main,0232E4,fallthrough,0232E6,open,,
-main,0232EE,jmp,indirect,open,,
-main,0232F6,jsr,0068CA,open,,
-main,02330A,jmp,002F7A,open,,
-main,02332C,jsr,022422,open,,
-main,023330,jsr,001FBC,open,,
-main,02333E,scene phase,023344,open,,
-main,023344,jsr,0223F6,open,,
-main,023348,bne,0232F4,open,,
-main,023348,fallthrough,02334A,open,,
-main,02334C,beq,023358,open,,
-main,02334C,fallthrough,02334E,open,,
-main,023352,jsr,022422,open,,
-main,023356,bra,0232F4,open,,
-main,023358,jsr,022422,open,,
-main,02335C,scene phase,023362,open,,
-main,023362,jsr,0223F6,open,,
-main,023366,bne,0232F4,open,,
-main,023366,fallthrough,023368,open,,
-main,023368,scene phase,02336E,open,,
-main,023372,bne,0232F4,open,,
-main,023372,fallthrough,023374,open,,
-main,02337E,beq,02332C,open,,
-main,02337E,fallthrough,023380,open,,
-main,023380,bra,023328,open,,
+main,023272,bmi,02327C,gekoppeld,game/touchline + actors/bench.substitute,negatieve X kiest kit 1
+main,023272,fallthrough,023274,gekoppeld,game/touchline + actors/bench.substitute,overige X kiest kit 0
+main,02327A,bra,023282,gekoppeld,game/touchline + actors/bench.substitute,initialiseer eerste oefening
+main,023282,scene phase,023328,gekoppeld,game/touchline + actors/bench.substitute,ready naar first
+main,023288,scene continuation,023292,gekoppeld,game/touchline + actors/bench.substitute,projecteer wissel vanaf volgende beurt
+main,023290,rts,,gekoppeld,game/touchline + actors/bench.substitute,geen oefenstap
+main,02329C,jsr,006760,gekoppeld,game/touchline + actors/bench.coach,projecteer zitplaats op grondhoogte
+main,0232A6,bhi,0232CE,gekoppeld,game/touchline + actors/bench.substitute,nabij
+main,0232A6,fallthrough,0232A8,gekoppeld,game/touchline + actors/bench.substitute,ver
+main,0232B2,bcc,023290,gekoppeld,game/touchline + actors/bench.substitute,buiten horizontaal
+main,0232B2,fallthrough,0232B4,gekoppeld,game/touchline + actors/bench.substitute,test verticale grens vanaf −28
+main,0232BE,bcc,023290,gekoppeld,game/touchline + actors/bench.substitute,buiten verticaal
+main,0232BE,fallthrough,0232C0,gekoppeld,game/touchline + actors/bench.substitute,verdubbel schaal en kies toeslag zes
+main,0232CA,jmp,indirect,gekoppeld,game/touchline + actors/bench.substitute,voer verre oefenfase uit
+main,0232D8,bcc,023290,gekoppeld,game/touchline + actors/bench.substitute,buiten horizontaal
+main,0232D8,fallthrough,0232DA,gekoppeld,game/touchline + actors/bench.substitute,test verticale grens vanaf −72
+main,0232E4,bcc,023290,gekoppeld,game/touchline + actors/bench.substitute,buiten verticaal
+main,0232E4,fallthrough,0232E6,gekoppeld,game/touchline + actors/bench.substitute,directe schaal zonder toeslag
+main,0232EE,jmp,indirect,gekoppeld,game/touchline + actors/bench.substitute,voer nabije oefenfase uit
+main,0232F6,jsr,0068CA,gekoppeld,game/touchline + actors/bench.substitute,projecteer schaal wissel
+main,02330A,jmp,002F7A,gekoppeld,game/touchline + actors/bench.substitute,teken kit en pose vanaf 140F
+main,02332C,jsr,022422,gekoppeld,game/touchline + actors/bench.substitute,start gekozen oefening
+main,023330,jsr,001FBC,gekoppeld,game/touchline + actors/bench.substitute,één trekking voor herhalingen en rust
+main,02333E,scene phase,023344,gekoppeld,game/touchline + actors/bench.substitute,vervolg bewegingsstrip
+main,023344,jsr,0223F6,gekoppeld,game/touchline + actors/bench.substitute,werk oefencel bij
+main,023348,bne,0232F4,gekoppeld,game/touchline + actors/bench.substitute,toon beweging
+main,023348,fallthrough,02334A,gekoppeld,game/touchline + actors/bench.substitute,tel herhaling af
+main,02334C,beq,023358,gekoppeld,game/touchline + actors/bench.substitute,begin herstel
+main,02334C,fallthrough,02334E,gekoppeld,game/touchline + actors/bench.substitute,herneem paar
+main,023352,jsr,022422,gekoppeld,game/touchline + actors/bench.substitute,start paar met extra tel
+main,023356,bra,0232F4,gekoppeld,game/touchline + actors/bench.substitute,toon herstartcel
+main,023358,jsr,022422,gekoppeld,game/touchline + actors/bench.substitute,begin finish
+main,02335C,scene phase,023362,gekoppeld,game/touchline + actors/bench.substitute,vervolg herstel
+main,023362,jsr,0223F6,gekoppeld,game/touchline + actors/bench.substitute,werk herstelcel bij
+main,023366,bne,0232F4,gekoppeld,game/touchline + actors/bench.substitute,toon herstel
+main,023366,fallthrough,023368,gekoppeld,game/touchline + actors/bench.substitute,begin rust met directe afname
+main,023368,scene phase,02336E,gekoppeld,game/touchline + actors/bench.substitute,hervat rust
+main,023372,bne,0232F4,gekoppeld,game/touchline + actors/bench.substitute,toon rustcel
+main,023372,fallthrough,023374,gekoppeld,game/touchline + actors/bench.substitute,wissel oefening
+main,02337E,beq,02332C,gekoppeld,game/touchline + actors/bench.substitute,na first start second
+main,02337E,fallthrough,023380,gekoppeld,game/touchline + actors/bench.substitute,na second terug naar first
+main,023380,bra,023328,gekoppeld,game/touchline + actors/bench.substitute,selecteer eerste strip
 main,023860,jsr,000A82,open,,
 main,02386A,beq,023860,open,,
 main,02386A,fallthrough,02386C,open,,
