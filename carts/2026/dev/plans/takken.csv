@@ -872,7 +872,7 @@ main,002B4C,rts,,bord,F3 laaggeheugen,einde maskering
 main,002B5C,jsr,001F94,bord,F3 laaggeheugen,wis 40 bij 28 tekens
 main,002B60,jsr,002BBC,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
 main,002B64,rts,,bord,F3 laaggeheugen,terug na wissen FIX
-main,002B84,jmp,001F86,open,,
+main,002B84,jmp,001F86,bord,F3 laaggeheugen,wis 1000 hex bytes vanaf 615000
 main,002B8A,jsr,002A5A,bord,F3 laaggeheugen,wis PF0 vanaf 610000
 main,002B8E,jsr,002A7E,bord,F3 laaggeheugen,wis PF1 vanaf 611000
 main,002B92,jsr,002AA2,bord,F3 laaggeheugen,wis PF2 vanaf 612000
@@ -5872,34 +5872,34 @@ main,010EE6,jsr,001FB6,gekoppeld,field_effects.scatter,random hoogte op veld
 main,010EF0,jsr,001FB6,gekoppeld,field_effects.scatter,random keuze uit drie
 main,010EFC,jsr,00778E,gekoppeld,field_effects.scatter,reserveer plaats
 main,010F02,rts,,gekoppeld,field_effects.scatter,oorsprong blijft gelijk
-main,010F12,table,010F5C,open,,
-main,010F16,table,010F58,open,,
-main,010F1A,table,010F6E,open,,
-main,010F1E,table,010F58,open,,
-main,010F22,table,010F80,open,,
-main,010F26,table,010F58,open,,
-main,010F2A,table,010F58,open,,
-main,010F32,bpl,010F58,open,,
-main,010F32,fallthrough,010F34,open,,
-main,010F3C,bne,010F58,open,,
-main,010F3C,fallthrough,010F3E,open,,
-main,010F44,bcs,010F58,open,,
-main,010F44,fallthrough,010F46,open,,
-main,010F4E,jmp,indirect,open,,
-main,010F56,bcs,010F5A,open,,
-main,010F56,fallthrough,010F58,open,,
-main,010F5A,rts,,open,,
-main,010F6A,jmp,010F90,open,,
-main,010F7C,jmp,010F90,open,,
-main,010F96,jsr,006760,open,,
-main,010FA4,bcc,010F50,open,,
-main,010FA4,fallthrough,010FA6,open,,
-main,010FB0,bcc,010F50,open,,
-main,010FB0,fallthrough,010FB2,open,,
-main,010FC0,jsr,0068CA,open,,
-main,010FCE,bcs,010FD2,open,,
-main,010FCE,fallthrough,010FD0,open,,
-main,010FDC,jmp,002F7A,open,,
+main,010F12,table,010F5C,onbereikbaar,World 7FFFE=3 bij 10F3C,regio één ronde twee naar 10F5C
+main,010F16,table,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale tabel kiest uitschakelen buiten World
+main,010F1A,table,010F6E,onbereikbaar,World 7FFFE=3 bij 10F3C,regio één ronde vier naar 10F6E
+main,010F1E,table,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale tabel kiest uitschakelen buiten World
+main,010F22,table,010F80,onbereikbaar,World 7FFFE=3 bij 10F3C,regio één ronde zes naar 10F80
+main,010F26,table,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale tabel kiest uitschakelen buiten World
+main,010F2A,table,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale tabel kiest uitschakelen buiten World
+main,010F32,bpl,010F58,geen_effect,World 7FFFE=3 bij 10F3C,niet-negatieve kastfase schakelt object uit
+main,010F32,fallthrough,010F34,geen_effect,World 7FFFE=3 bij 10F3C,negatieve fase eindigt in World bij regiocontrole
+main,010F3C,bne,010F58,geen_effect,World 7FFFE=3 bij 10F3C,World schakelt object uit
+main,010F3C,fallthrough,010F3E,onbereikbaar,World 7FFFE=3 bij 10F3C,regiocode één vereist
+main,010F44,bcs,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,ronde onder twee alleen getest na regiocode één
+main,010F44,fallthrough,010F46,onbereikbaar,World 7FFFE=3 bij 10F3C,alleen regio één gebruikt rondetabel
+main,010F4E,jmp,indirect,onbereikbaar,World 7FFFE=3 bij 10F3C,indirect via 10F12 buiten World
+main,010F56,bcs,010F5A,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale duur onder 300
+main,010F56,fallthrough,010F58,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale duur verstreken
+main,010F5A,rts,,geen_effect,World 7FFFE=3 bij 10F3C,terug na uitschakeling
+main,010F6A,jmp,010F90,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale stilstaande variant
+main,010F7C,jmp,010F90,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale variant met negatieve X-stap
+main,010F96,jsr,006760,onbereikbaar,World 7FFFE=3 bij 10F3C,projectie enkel na selectie regio één
+main,010FA4,bcc,010F50,onbereikbaar,World 7FFFE=3 bij 10F3C,regionaal object horizontaal buiten beeld
+main,010FA4,fallthrough,010FA6,onbereikbaar,World 7FFFE=3 bij 10F3C,regionaal object horizontaal zichtbaar
+main,010FB0,bcc,010F50,onbereikbaar,World 7FFFE=3 bij 10F3C,regionaal object verticaal buiten beeld
+main,010FB0,fallthrough,010FB2,onbereikbaar,World 7FFFE=3 bij 10F3C,regionaal object verticaal zichtbaar
+main,010FC0,jsr,0068CA,onbereikbaar,World 7FFFE=3 bij 10F3C,schaal maal anderhalf van regionaal object
+main,010FCE,bcs,010FD2,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale animatiefase binnen reeks
+main,010FCE,fallthrough,010FD0,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale reeks terug naar nul
+main,010FDC,jmp,002F7A,onbereikbaar,World 7FFFE=3 bij 10F3C,regionale pose naar sorteerlijst
 main,01102E,beq,011098,open,,
 main,01102E,fallthrough,011030,open,,
 main,011036,bne,012CB2,open,,
@@ -9831,97 +9831,97 @@ main,0217AC,fallthrough,0217AE,open,,
 main,0217AE,jsr,021750,open,,
 main,0217B2,bra,020E28,open,,
 main,0217B6,rts,,open,,
-main,021B3C,jsr,006760,open,,
-main,021B46,bhi,021B72,open,,
-main,021B46,fallthrough,021B48,open,,
-main,021B50,bcc,021B9C,open,,
-main,021B50,fallthrough,021B52,open,,
-main,021B5C,bcc,021B9C,open,,
-main,021B5C,fallthrough,021B5E,open,,
-main,021B60,jsr,0068CA,open,,
-main,021B6E,jmp,002F7A,open,,
-main,021B7C,bcc,021B9C,open,,
-main,021B7C,fallthrough,021B7E,open,,
-main,021B88,bcc,021B9C,open,,
-main,021B88,fallthrough,021B8A,open,,
-main,021B8A,jsr,0068CA,open,,
-main,021B98,jmp,002F7A,open,,
-main,021B9C,rts,,open,,
-main,021BAA,bra,021BB2,open,,
-main,021BD8,counter expired,021BDC,open,,
-main,021BD8,dbra,021BBC,open,,
-main,021BE6,counter expired,021BEA,open,,
-main,021BE6,dbra,021BE4,open,,
-main,021BEE,jsr,0008D8,open,,
-main,021C04,bpl,021C14,open,,
-main,021C04,fallthrough,021C06,open,,
-main,021C06,jsr,021C26,open,,
-main,021C10,jsr,indirect,open,,
-main,021C1E,bpl,021C00,open,,
-main,021C1E,fallthrough,021C20,open,,
-main,021C22,bra,021BEA,open,,
-main,021C24,rts,,open,,
-main,021C2A,beq,021C24,open,,
-main,021C2A,fallthrough,021C2C,open,,
-main,021C36,jsr,0024B8,open,,
-main,021C6E,jsr,002544,open,,
-main,021C78,jsr,002544,open,,
-main,021C80,jsr,002544,open,,
-main,021C8A,jsr,002544,open,,
-main,021C90,jsr,002544,open,,
-main,021C9A,jsr,002544,open,,
-main,021CA0,jmp,002544,open,,
-main,021CB2,scene object,021B30,open,,
-main,021CC2,scene object,021B30,open,,
-main,021CD2,scene object,021B30,open,,
-main,021CE2,scene object,021B30,open,,
-main,021CF2,scene object,021B30,open,,
-main,021D02,scene object,021B30,open,,
-main,021D12,scene object,021B30,open,,
-main,021D22,scene object,021B30,open,,
-main,021D32,scene object,021B30,open,,
-main,021D42,scene object,021B30,open,,
-main,021D52,scene object,021B30,open,,
-main,021D62,scene object,021B30,open,,
-main,021D72,scene object,021B30,open,,
-main,021D82,scene object,021B30,open,,
-main,021D92,scene object,021B30,open,,
-main,021DA2,scene object,021B30,open,,
-main,021DB2,scene object,021B30,open,,
-main,021DC2,scene object,021B30,open,,
-main,021DD2,scene object,00E2C8,open,,
-main,021DE2,scene object,00E2C8,open,,
-main,021DF2,scene object,0072BE,open,,
-main,021E02,scene object,010F2E,open,,
-main,021E12,scene object,025B6E,open,,
-main,021E22,scene object,025A3C,open,,
-main,021E32,scene object,025A3C,open,,
-main,021E42,scene object,025A3C,open,,
-main,021E52,scene object,025A3C,open,,
-main,021E62,scene object,025A3C,open,,
-main,021E72,scene object,025A3C,open,,
-main,021E82,scene object,0221E0,open,,
-main,021E92,scene object,02326E,open,,
-main,021EA2,scene object,02326E,open,,
-main,021EB2,scene object,0221E0,open,,
-main,021EC2,scene object,02326E,open,,
-main,021ED2,scene object,02326E,open,,
-main,021EE2,scene object,022AEA,open,,
-main,021EF2,scene object,022AEA,open,,
-main,021F02,scene object,022AEA,open,,
-main,021F12,scene object,022AEA,open,,
-main,021F22,scene object,022AEA,open,,
-main,021F32,scene object,022AEA,open,,
-main,021F42,scene object,022AEA,open,,
-main,021F52,scene object,022AEA,open,,
-main,021F62,scene object,022AEA,open,,
-main,021F72,scene object,022AEA,open,,
-main,021F82,scene object,022AEA,open,,
-main,021F92,scene object,022AEA,open,,
-main,021FA2,scene object,022AEA,open,,
-main,021FB2,scene object,022AEA,open,,
-main,021FC2,scene object,022AEA,open,,
-main,021FD2,scene object,022AEA,open,,
+main,021B3C,jsr,006760,gekoppeld,video/stadium.boards,projecteer anker X min 240 hex op grond
+main,021B46,bhi,021B72,gekoppeld,video/stadium.boards,nabije variant boven 20000
+main,021B46,fallthrough,021B48,gekoppeld,video/stadium.boards,verre variant
+main,021B50,bcc,021B9C,gekoppeld,video/stadium.boards,verre Y buiten min 8 tot 239
+main,021B50,fallthrough,021B52,gekoppeld,video/stadium.boards,verre X toetsen
+main,021B5C,bcc,021B9C,gekoppeld,video/stadium.boards,verre X buiten min 304 tot 159
+main,021B5C,fallthrough,021B5E,gekoppeld,video/stadium.boards,verdubbel schaal
+main,021B60,jsr,0068CA,gekoppeld,video/stadium.boards,verre zoom op dubbele schaal
+main,021B6E,jmp,002F7A,gekoppeld,video/stadium.boards,verre reclame vanaf 1399
+main,021B7C,bcc,021B9C,gekoppeld,video/stadium.boards,nabije Y buiten min 32 tot 239
+main,021B7C,fallthrough,021B7E,gekoppeld,video/stadium.boards,nabije X toetsen
+main,021B88,bcc,021B9C,gekoppeld,video/stadium.boards,nabije X buiten min 448 tot 159
+main,021B88,fallthrough,021B8A,gekoppeld,video/stadium.boards,nabije schaal behouden
+main,021B8A,jsr,0068CA,gekoppeld,video/stadium.boards,nabije zoom
+main,021B98,jmp,002F7A,gekoppeld,video/stadium.boards,nabije reclame vanaf 138F
+main,021B9C,rts,,gekoppeld,video/stadium.boards,niet zichtbaar dus geen inzending
+main,021BAA,bra,021BB2,uitgesteld,game/match + dev/tools/prepare_cart,taak 44 beperkt tot eerste 22 objecten; eindfilm apart vergelijken
+main,021BD8,counter expired,021BDC,gekoppeld,game/match + dev/tools/prepare_cart,objecten voor scène samengesteld
+main,021BD8,dbra,021BBC,gekoppeld,game/match + dev/tools/prepare_cart,volgende positie uit 21CA6
+main,021BE6,counter expired,021BEA,bord,game/match + dev/tools/prepare_cart,312 bytes werkruimte gewist
+main,021BE6,dbra,021BE4,bord,game/match + dev/tools/prepare_cart,wis volgend langwoord
+main,021BEE,jsr,0008D8,gekoppeld,game/match + dev/tools/prepare_cart,volgende scènebeurt
+main,021C04,bpl,021C14,gekoppeld,game/match + dev/tools/prepare_cart,inactief object overslaan zoals losse vlag
+main,021C04,fallthrough,021C06,gekoppeld,game/match + dev/tools/prepare_cart,actief object bijwerken
+main,021C06,jsr,021C26,bord,game/match + dev/tools/prepare_cart,controleer diagnosevlag 1F9E
+main,021C10,jsr,indirect,gekoppeld,game/match + dev/tools/prepare_cart,werk stadiumobject bij volgens slot en fase
+main,021C1E,bpl,021C00,gekoppeld,game/match + dev/tools/prepare_cart,volgende positie
+main,021C1E,fallthrough,021C20,gekoppeld,game/match + dev/tools/prepare_cart,laatste positie verwerkt
+main,021C22,bra,021BEA,gekoppeld,game/match + dev/tools/prepare_cart,herhaal op volgende beurt
+main,021C24,rts,,bord,F3 objectdiagnose,terug zonder objectmelding
+main,021C2A,beq,021C24,bord,F3 objectdiagnose,vlag gewist bij 21BB2
+main,021C2A,fallthrough,021C2C,bord,F3 objectdiagnose,debugmelding ingeschakeld
+main,021C36,jsr,0024B8,bord,F3 objectdiagnose,schrijf diagnoselabel
+main,021C6E,jsr,002544,bord,F3 objectdiagnose,toon objectnummer
+main,021C78,jsr,002544,bord,F3 objectdiagnose,hoog woord van functieadres
+main,021C80,jsr,002544,bord,F3 objectdiagnose,laag woord van functieadres
+main,021C8A,jsr,002544,bord,F3 objectdiagnose,hoog woord van objectadres
+main,021C90,jsr,002544,bord,F3 objectdiagnose,laag woord van objectadres
+main,021C9A,jsr,002544,bord,F3 objectdiagnose,hoog woord van werkadres
+main,021CA0,jmp,002544,bord,F3 objectdiagnose,laag woord van werkadres
+main,021CB2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 3 op X 10880 (slot 0)
+main,021CC2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 5 op X 9728 (slot 1)
+main,021CD2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 9 op X 8576 (slot 2)
+main,021CE2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 7 op X 7424 (slot 3)
+main,021CF2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 0 op X 6272 (slot 4)
+main,021D02,scene object,021B30,gekoppeld,video/stadium.boards,reclame 8 op X 5120 (slot 5)
+main,021D12,scene object,021B30,gekoppeld,video/stadium.boards,reclame 1 op X 3968 (slot 6)
+main,021D22,scene object,021B30,gekoppeld,video/stadium.boards,reclame 6 op X 1728 (slot 7)
+main,021D32,scene object,021B30,gekoppeld,video/stadium.boards,reclame 2 op X 576 (slot 8)
+main,021D42,scene object,021B30,gekoppeld,video/stadium.boards,reclame 4 op X -576 (slot 9)
+main,021D52,scene object,021B30,gekoppeld,video/stadium.boards,reclame 3 op X -1728 (slot 10)
+main,021D62,scene object,021B30,gekoppeld,video/stadium.boards,reclame 5 op X -3968 (slot 11)
+main,021D72,scene object,021B30,gekoppeld,video/stadium.boards,reclame 9 op X -5120 (slot 12)
+main,021D82,scene object,021B30,gekoppeld,video/stadium.boards,reclame 7 op X -6272 (slot 13)
+main,021D92,scene object,021B30,gekoppeld,video/stadium.boards,reclame 0 op X -7424 (slot 14)
+main,021DA2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 8 op X -8576 (slot 15)
+main,021DB2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 1 op X -9728 (slot 16)
+main,021DC2,scene object,021B30,gekoppeld,video/stadium.boards,reclame 6 op X -10880 (slot 17)
+main,021DD2,scene object,00E2C8,gekoppeld,video/stadium.project_goals,doelvariant 0 vanaf 6656/2816 (slot 18)
+main,021DE2,scene object,00E2C8,gekoppeld,video/stadium.project_goals,doelvariant 1 vanaf -6912/2816 (slot 19)
+main,021DF2,scene object,0072BE,gekoppeld,components/crowd.advance,gewone tribune (slot 20)
+main,021E02,scene object,010F2E,geen_effect,World 10F3C,regionaal object schakelt zichzelf uit in World (slot 21)
+main,021E12,scene object,025B6E,gekoppeld,game/field_flags.flight,reserveer gedeelde losse vlag (slot 22)
+main,021E22,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op 6784/6528 met drift 2 (slot 23)
+main,021E32,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op 6784/128 met drift 2 (slot 24)
+main,021E42,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op 0/6528 met drift 0 (slot 25)
+main,021E52,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op 0/128 met drift 0 (slot 26)
+main,021E62,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op -6784/6528 met drift -2 (slot 27)
+main,021E72,scene object,025A3C,gekoppeld,actors/field_flag.register,vlag op -6784/128 met drift -2 (slot 28)
+main,021E82,scene object,0221E0,gekoppeld,game/touchline.register,coach op -3712/6816 (slot 29)
+main,021E92,scene object,02326E,gekoppeld,game/touchline.register,reserve op -4000/7040 (slot 30)
+main,021EA2,scene object,02326E,gekoppeld,game/touchline.register,reserve op -4256/7040 (slot 31)
+main,021EB2,scene object,0221E0,gekoppeld,game/touchline.register,coach op 3712/6816 (slot 32)
+main,021EC2,scene object,02326E,gekoppeld,game/touchline.register,reserve op 4000/7040 (slot 33)
+main,021ED2,scene object,02326E,gekoppeld,game/touchline.register,reserve op 4256/7040 (slot 34)
+main,021EE2,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6816/5888 met periode 11 (slot 35)
+main,021EF2,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6784/5760 met periode 9 (slot 36)
+main,021F02,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6824/5600 met periode 12 (slot 37)
+main,021F12,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6800/5376 met periode 19 (slot 38)
+main,021F22,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6808/5232 met periode 17 (slot 39)
+main,021F32,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6816/5120 met periode 13 (slot 40)
+main,021F42,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6812/4992 met periode 17 (slot 41)
+main,021F52,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6804/4736 met periode 31 (slot 42)
+main,021F62,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6818/2080 met periode 11 (slot 43)
+main,021F72,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6792/1840 met periode 9 (slot 44)
+main,021F82,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6816/1664 met periode 12 (slot 45)
+main,021F92,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6800/1360 met periode 19 (slot 46)
+main,021FA2,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6824/1136 met periode 17 (slot 47)
+main,021FB2,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6814/880 met periode 13 (slot 48)
+main,021FC2,scene object,022AEA,gekoppeld,game/goal_line.register,bewegend doellijnobject op 6812/704 met periode 17 (slot 49)
+main,021FD2,scene object,022AEA,gekoppeld,game/goal_line.register,vast doellijnobject op 6804/512 met periode 31 (slot 50)
 main,0221D6,scene phase,0222C2,open,,
 main,0221D8,scene phase,022398,open,,
 main,0221DA,scene phase,0223A2,open,,
@@ -11104,99 +11104,99 @@ main,0257A4,beq,0257AC,open,,
 main,0257A4,fallthrough,0257A6,open,,
 main,0257B0,jsr,0008D8,open,,
 main,0257CA,jmp,indirect,open,,
-main,0259DC,jsr,006760,open,,
-main,0259E6,bhi,025A08,open,,
-main,0259E6,fallthrough,0259E8,open,,
-main,0259F2,bcc,025A26,open,,
-main,0259F2,fallthrough,0259F4,open,,
-main,0259FE,bcc,025A26,open,,
-main,0259FE,fallthrough,025A00,open,,
-main,025A06,rts,,open,,
-main,025A12,bcc,025A26,open,,
-main,025A12,fallthrough,025A14,open,,
-main,025A1E,bcc,025A26,open,,
-main,025A1E,fallthrough,025A20,open,,
-main,025A24,rts,,open,,
-main,025A2A,rts,,open,,
-main,025A2C,jsr,0068CA,open,,
-main,025A38,jmp,002F7A,open,,
-main,025A44,scene continuation,025A4C,open,,
-main,025A4C,jsr,0259D4,open,,
-main,025A54,bmi,025A9C,open,,
-main,025A54,fallthrough,025A56,open,,
-main,025A66,bcc,025A9C,open,,
-main,025A66,fallthrough,025A68,open,,
-main,025A78,bcc,025A9C,open,,
-main,025A78,fallthrough,025A7A,open,,
-main,025A82,bcc,025A9C,open,,
-main,025A82,fallthrough,025A84,open,,
-main,025A88,beq,025A9C,open,,
-main,025A88,fallthrough,025A8A,open,,
-main,025A8E,bcc,025B28,open,,
-main,025A8E,fallthrough,025A92,open,,
-main,025A94,bmi,025B28,open,,
-main,025A94,fallthrough,025A98,open,,
-main,025A98,bra,025AEA,open,,
-main,025AA2,bcc,025AB6,open,,
-main,025AA2,fallthrough,025AA4,open,,
-main,025AAE,bcs,025AB6,open,,
-main,025AAE,fallthrough,025AB0,open,,
-main,025AB6,bra,025A2C,open,,
-main,025AEE,bra,025AF4,open,,
-main,025AF8,jsr,001884,open,,
-main,025B00,scene continuation,025B14,open,,
-main,025B0A,jsr,022422,open,,
-main,025B10,bra,025A2C,open,,
-main,025B16,jsr,0223F6,open,,
-main,025B1A,beq,025A40,open,,
-main,025B1A,fallthrough,025B1E,open,,
-main,025B20,jsr,0259D4,open,,
-main,025B24,bra,025A2C,open,,
-main,025B2C,jsr,001884,open,,
-main,025B4A,scene continuation,025B78,open,,
-main,025B58,scene continuation,025B60,open,,
-main,025B60,jsr,0259D4,open,,
-main,025B6A,bra,025A2C,open,,
-main,025B76,rts,,open,,
-main,025B86,scene continuation,025B8E,open,,
-main,025B98,bcs,025B9E,open,,
-main,025B98,fallthrough,025B9A,open,,
-main,025BAA,bpl,025BB6,open,,
-main,025BAA,fallthrough,025BAC,open,,
-main,025BAE,bpl,025BB6,open,,
-main,025BAE,fallthrough,025BB0,open,,
-main,025BB4,rts,,open,,
-main,025BCA,bne,025BB4,open,,
-main,025BCA,fallthrough,025BCC,open,,
-main,025BD4,jsr,006760,open,,
-main,025BDE,bhi,025C00,open,,
-main,025BDE,fallthrough,025BE0,open,,
-main,025BEA,bcc,025C2C,open,,
-main,025BEA,fallthrough,025BEC,open,,
-main,025BF6,bcc,025C2C,open,,
-main,025BF6,fallthrough,025BF8,open,,
-main,025BFE,bra,025C1C,open,,
-main,025C0A,bcc,025C2C,open,,
-main,025C0A,fallthrough,025C0C,open,,
-main,025C16,bcc,025C2C,open,,
-main,025C16,fallthrough,025C18,open,,
-main,025C1C,jsr,0068CA,open,,
-main,025C28,jsr,002F7A,open,,
-main,025C32,jsr,0067D2,open,,
-main,025C3C,bhi,025C5E,open,,
-main,025C3C,fallthrough,025C3E,open,,
-main,025C48,bcc,025C8A,open,,
-main,025C48,fallthrough,025C4A,open,,
-main,025C54,bcc,025C8A,open,,
-main,025C54,fallthrough,025C56,open,,
-main,025C5C,bra,025C7A,open,,
-main,025C68,bcc,025C8A,open,,
-main,025C68,fallthrough,025C6A,open,,
-main,025C74,bcc,025C8A,open,,
-main,025C74,fallthrough,025C76,open,,
-main,025C7A,jsr,0068CA,open,,
-main,025C86,jmp,002F7A,open,,
-main,025C8A,rts,,open,,
+main,0259DC,jsr,006760,gekoppeld,game/field_flags.project,grondprojectie van vlag
+main,0259E6,bhi,025A08,gekoppeld,game/field_flags.project,dichtbij boven 20000
+main,0259E6,fallthrough,0259E8,gekoppeld,game/field_flags.project,veraf tot en met 20000
+main,0259F2,bcc,025A26,gekoppeld,game/field_flags.project,verre X buiten min 176 tot 175
+main,0259F2,fallthrough,0259F4,gekoppeld,game/field_flags.project,verre X binnen venster
+main,0259FE,bcc,025A26,gekoppeld,game/field_flags.project,verre Y buiten min 12 tot 243
+main,0259FE,fallthrough,025A00,gekoppeld,game/field_flags.project,verre Y binnen venster
+main,025A06,rts,,gekoppeld,game/field_flags.project,verre basis 14FF met dubbele schaal
+main,025A12,bcc,025A26,gekoppeld,game/field_flags.project,nabije X buiten min 192 tot 191
+main,025A12,fallthrough,025A14,gekoppeld,game/field_flags.project,nabije X binnen venster
+main,025A1E,bcc,025A26,gekoppeld,game/field_flags.project,nabije Y buiten min 40 tot 247
+main,025A1E,fallthrough,025A20,gekoppeld,game/field_flags.project,nabije Y binnen venster
+main,025A24,rts,,gekoppeld,game/field_flags.project,nabije basis 14D6
+main,025A2A,rts,,gekoppeld,game/field_flags.project,sla onzichtbare vlag over zonder contact
+main,025A2C,jsr,0068CA,gekoppeld,game/field_flags.project,video/pitch_sprites rekent vlagzoom uit
+main,025A38,jmp,002F7A,gekoppeld,game/field_flags.project,plaats basis plus huidige cel in dieptevolgorde
+main,025A44,scene continuation,025A4C,gekoppeld,actors/field_flag + game/field_flags.advance,start wapperen met nulstand en vier lichte treffers beschikbaar
+main,025A4C,jsr,0259D4,gekoppeld,actors/field_flag + game/field_flags.advance,test zichtbaarheid voor contact en wapperen
+main,025A54,bmi,025A9C,gekoppeld,actors/field_flag + game/field_flags.advance,bal vast dus alleen wapperen
+main,025A54,fallthrough,025A56,gekoppeld,actors/field_flag + game/field_flags.advance,vrije bal
+main,025A66,bcc,025A9C,gekoppeld,actors/field_flag + game/field_flags.advance,X buiten min 96 tot 95
+main,025A66,fallthrough,025A68,gekoppeld,actors/field_flag + game/field_flags.advance,X nabij vlag
+main,025A78,bcc,025A9C,gekoppeld,actors/field_flag + game/field_flags.advance,Y buiten min 96 tot 95
+main,025A78,fallthrough,025A7A,gekoppeld,actors/field_flag + game/field_flags.advance,Y nabij vlag
+main,025A82,bcc,025A9C,gekoppeld,actors/field_flag + game/field_flags.advance,hoogte vanaf 144 geen treffer
+main,025A82,fallthrough,025A84,gekoppeld,actors/field_flag + game/field_flags.advance,lage bal
+main,025A88,beq,025A9C,gekoppeld,actors/field_flag + game/field_flags.advance,stilstaande bal
+main,025A88,fallthrough,025A8A,gekoppeld,actors/field_flag + game/field_flags.advance,bewegende bal
+main,025A8E,bcc,025B28,gekoppeld,actors/field_flag + game/field_flags.advance,snelheid vanaf 42 breekt vlag
+main,025A8E,fallthrough,025A92,gekoppeld,actors/field_flag + game/field_flags.advance,lichte treffer
+main,025A94,bmi,025B28,gekoppeld,actors/field_flag + game/field_flags.advance,vijfde treffer breekt vlag
+main,025A94,fallthrough,025A98,gekoppeld,actors/field_flag + game/field_flags.advance,nog intact
+main,025A98,bra,025AEA,gekoppeld,actors/field_flag + game/field_flags.advance,start buiging
+main,025AA2,bcc,025AB6,gekoppeld,actors/field_flag + game/field_flags.advance,behoud cel tot vierde zichtbare beurt
+main,025AA2,fallthrough,025AA4,gekoppeld,actors/field_flag + game/field_flags.advance,volgende cel
+main,025AAE,bcs,025AB6,gekoppeld,actors/field_flag + game/field_flags.advance,cel onder twaalf
+main,025AAE,fallthrough,025AB0,gekoppeld,actors/field_flag + game/field_flags.advance,cyclus terug naar nul
+main,025AB6,bra,025A2C,gekoppeld,actors/field_flag + game/field_flags.advance,toon wapperende pose
+main,025AEE,bra,025AF4,gekoppeld,actors/field_flag + game/field_flags.advance,gebruik strook 25AC6
+main,025AF8,jsr,001884,gekoppeld,actors/field_flag + game/field_flags.advance,flag_struck geluid 27
+main,025B00,scene continuation,025B14,gekoppeld,actors/field_flag + game/field_flags.advance,schakel over naar struck
+main,025B0A,jsr,022422,gekoppeld,actors/field_flag + game/field_flags.advance,initialiseer content/sideline.flag_struck
+main,025B10,bra,025A2C,gekoppeld,actors/field_flag + game/field_flags.advance,teken eerste buigpose
+main,025B16,jsr,0223F6,gekoppeld,actors/field_flag + game/field_flags.advance,buiging vordert ook buiten beeld
+main,025B1A,beq,025A40,gekoppeld,actors/field_flag + game/field_flags.advance,animatie klaar herneem contact deze beurt
+main,025B1A,fallthrough,025B1E,gekoppeld,actors/field_flag + game/field_flags.advance,buiging nog bezig
+main,025B20,jsr,0259D4,gekoppeld,actors/field_flag + game/field_flags.advance,projecteer buigende vlag
+main,025B24,bra,025A2C,gekoppeld,actors/field_flag + game/field_flags.advance,toon buigpose
+main,025B2C,jsr,001884,gekoppeld,actors/field_flag + game/field_flags.advance,flag_struck geluid 27
+main,025B4A,scene continuation,025B78,gekoppeld,actors/field_flag + game/field_flags.advance,start gedeelde loose_flag vanaf geraakte vlag
+main,025B58,scene continuation,025B60,gekoppeld,actors/field_flag + game/field_flags.advance,laat vaste voet achter in broken
+main,025B60,jsr,0259D4,gekoppeld,actors/field_flag + game/field_flags.advance,projecteer voet op oorspronkelijke plaats
+main,025B6A,bra,025A2C,gekoppeld,actors/field_flag + game/field_flags.advance,toon cel 40
+main,025B76,rts,,gekoppeld,game/field_flags.flight,gedeelde vlucht staat stil tot eerste breuk
+main,025B86,scene continuation,025B8E,gekoppeld,game/field_flags.flight,start vlucht met verticale teller 64 en uitlooptijd 40
+main,025B98,bcs,025B9E,gekoppeld,game/field_flags.flight,volgende van vijf poses
+main,025B98,fallthrough,025B9A,gekoppeld,game/field_flags.flight,terug naar nul
+main,025BAA,bpl,025BB6,gekoppeld,game/field_flags.flight,eerste 64 beurten
+main,025BAA,fallthrough,025BAC,gekoppeld,game/field_flags.flight,tel uitlooptijd af
+main,025BAE,bpl,025BB6,gekoppeld,game/field_flags.flight,nog binnen veertig uitloopbeurten
+main,025BAE,fallthrough,025BB0,gekoppeld,game/field_flags.flight,beëindig vlucht
+main,025BB4,rts,,gekoppeld,game/field_flags.flight,geen inzending bij knipperen of einde vlucht
+main,025BCA,bne,025BB4,gekoppeld,game/field_flags.flight,oneven uitloopbeurt onzichtbaar
+main,025BCA,fallthrough,025BCC,gekoppeld,game/field_flags.flight,projecteer schaduw en doek
+main,025BD4,jsr,006760,gekoppeld,game/field_flags.flight,projecteer schaduw op grond
+main,025BDE,bhi,025C00,gekoppeld,game/field_flags.project,dichtbij boven 20000
+main,025BDE,fallthrough,025BE0,gekoppeld,game/field_flags.project,veraf tot en met 20000
+main,025BEA,bcc,025C2C,gekoppeld,game/field_flags.project,verre X buiten min 176 tot 175
+main,025BEA,fallthrough,025BEC,gekoppeld,game/field_flags.project,verre X binnen venster
+main,025BF6,bcc,025C2C,gekoppeld,game/field_flags.project,verre Y buiten min 12 tot 243
+main,025BF6,fallthrough,025BF8,gekoppeld,game/field_flags.project,verre Y binnen venster
+main,025BFE,bra,025C1C,gekoppeld,game/field_flags.flight,schaduwbasis 1520 met dubbele schaal
+main,025C0A,bcc,025C2C,gekoppeld,game/field_flags.project,nabije X buiten min 192 tot 191
+main,025C0A,fallthrough,025C0C,gekoppeld,game/field_flags.project,nabije X binnen venster
+main,025C16,bcc,025C2C,gekoppeld,game/field_flags.project,nabije Y buiten min 40 tot 247
+main,025C16,fallthrough,025C18,gekoppeld,game/field_flags.project,nabije Y binnen venster
+main,025C1C,jsr,0068CA,gekoppeld,game/field_flags.flight,video/pitch_sprites schaalt schaduw
+main,025C28,jsr,002F7A,gekoppeld,game/field_flags.flight,plaats schaduw op gronddiepte
+main,025C32,jsr,0067D2,gekoppeld,game/field_flags.flight,projecteer doek met hoogte uit som van verticale stappen
+main,025C3C,bhi,025C5E,gekoppeld,game/field_flags.project,dichtbij boven 20000
+main,025C3C,fallthrough,025C3E,gekoppeld,game/field_flags.project,veraf tot en met 20000
+main,025C48,bcc,025C8A,gekoppeld,game/field_flags.project,verre X buiten min 176 tot 175
+main,025C48,fallthrough,025C4A,gekoppeld,game/field_flags.project,verre X binnen venster
+main,025C54,bcc,025C8A,gekoppeld,game/field_flags.project,verre Y buiten min 12 tot 243
+main,025C54,fallthrough,025C56,gekoppeld,game/field_flags.project,verre Y binnen venster
+main,025C5C,bra,025C7A,gekoppeld,game/field_flags.flight,doekbasis 151B met dubbele schaal
+main,025C68,bcc,025C8A,gekoppeld,game/field_flags.project,nabije X buiten min 192 tot 191
+main,025C68,fallthrough,025C6A,gekoppeld,game/field_flags.project,nabije X binnen venster
+main,025C74,bcc,025C8A,gekoppeld,game/field_flags.project,nabije Y buiten min 40 tot 247
+main,025C74,fallthrough,025C76,gekoppeld,game/field_flags.project,nabije Y binnen venster
+main,025C7A,jsr,0068CA,gekoppeld,game/field_flags.flight,video/pitch_sprites schaalt doek
+main,025C86,jmp,002F7A,gekoppeld,game/field_flags.flight,plaats doek op dezelfde diepte als schaduw
+main,025C8A,rts,,gekoppeld,game/field_flags.flight,geen doek buiten zichtvenster
 main,025C92,jsr,001FBC,open,,
 main,025CAC,jsr,000AE8,open,,
 main,025CDA,jsr,000A56,open,,
