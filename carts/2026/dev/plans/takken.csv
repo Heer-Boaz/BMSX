@@ -542,12 +542,12 @@ main,00255E,fallthrough,002560,open,,
 main,002564,counter expired,002568,open,,
 main,002564,dbra,00254E,open,,
 main,00256C,rts,,open,,
-main,00265C,bcs,002668,open,,
-main,00265C,fallthrough,00265E,open,,
-main,002666,bra,00265A,open,,
-main,002672,counter expired,002676,open,,
-main,002672,dbra,002670,open,,
-main,002676,rts,,open,,
+main,00265C,bcs,002668,bord,F3 servicevenster,resterend deel kleiner dan acht
+main,00265C,fallthrough,00265E,bord,F3 servicevenster,vol balkteken
+main,002666,bra,00265A,bord,F3 servicevenster,volgende groep van acht
+main,002672,counter expired,002676,bord,F3 servicevenster,resterende breedte gewist
+main,002672,dbra,002670,bord,F3 servicevenster,wis volgend vak
+main,002676,rts,,bord,F3 servicevenster,balk gereed
 main,00268A,bcs,002694,bord,F3 seriele uitgang,zet databit bij carry
 main,00268A,fallthrough,00268C,bord,F3 seriele uitgang,wis databit bij nul
 main,002692,bra,00269A,bord,F3 seriele uitgang,klok na nulbit
@@ -1312,16 +1312,16 @@ main,004DD6,jsr,0024B8,open,,
 main,004E1A,jsr,006628,open,,
 main,004E2A,jsr,005CFE,open,,
 main,004E2E,trap,,open,,
-main,004E86,menu action,00566C,open,,
-main,004E96,menu action,0057F2,open,,
-main,004EA6,menu action,004EE2,open,,
-main,004EB8,menu action,0050D6,open,,
-main,004ECC,menu action,005620,open,,
+main,004E86,menu action,00566C,bord,F3 servicevenster,monitorproef
+main,004E96,menu action,0057F2,bord,F3 servicevenster,poortproef
+main,004EA6,menu action,004EE2,bord,F3 servicevenster,geluidsmenu
+main,004EB8,menu action,0050D6,bord,F3 servicevenster,kies regionale configuratietabel
+main,004ECC,menu action,005620,bord,F3 servicevenster,bevestiging fabrieksinstellingen
 main,004EEC,jmp,005CFE,open,,
-main,004F0C,menu draw,004F3A,open,,
-main,004F1C,menu draw,004FBE,open,,
-main,004F2C,menu draw,00505C,open,,
-main,004F36,menu action,00554E,open,,
+main,004F0C,menu draw,004F3A,bord,F3 servicevenster,geluidscode
+main,004F1C,menu draw,004FBE,bord,F3 servicevenster,volumebalk
+main,004F2C,menu draw,00505C,bord,F3 servicevenster,balansbalk
+main,004F36,menu action,00554E,bord,F3 servicevenster,vraag wijzigingen op te slaan
 main,004F3E,bne,004F5C,open,,
 main,004F3E,fallthrough,004F40,open,,
 main,004F40,jsr,005E46,open,,
@@ -1396,31 +1396,31 @@ main,0050D4,bra,005072,open,,
 main,0050E8,bne,0050EE,open,,
 main,0050E8,fallthrough,0050EA,open,,
 main,0050EE,jmp,005CFE,open,,
-main,00511A,menu draw,00550C,open,,
-main,00512E,menu draw,005422,open,,
-main,005142,menu draw,00543E,open,,
-main,005156,menu draw,005458,open,,
-main,00516A,menu draw,005480,open,,
-main,00517E,menu draw,0054B4,open,,
-main,005192,menu draw,0054CE,open,,
-main,0051A6,menu draw,0054EC,open,,
-main,0051BA,menu draw,00549A,open,,
-main,0051C6,menu draw,0052C0,open,,
-main,0051CC,menu draw,0052DA,open,,
-main,0051D8,menu draw,0052BA,open,,
-main,0051DE,menu draw,0052D4,open,,
-main,0051E8,menu action,00554E,open,,
-main,005214,menu draw,00550C,open,,
-main,005228,menu draw,005422,open,,
-main,00523C,menu draw,00543E,open,,
-main,005250,menu draw,005458,open,,
-main,005264,menu draw,005480,open,,
-main,005278,menu draw,0054B4,open,,
-main,00528C,menu draw,0054CE,open,,
-main,005298,menu draw,00531C,open,,
-main,00529E,menu draw,0052F4,open,,
-main,0052AC,menu draw,00532C,open,,
-main,0052B6,menu action,00554E,open,,
+main,00511A,menu draw,00550C,bord,F3 servicevenster,spelstijl
+main,00512E,menu draw,005422,bord,F3 servicevenster,monitorstand
+main,005142,menu draw,00543E,bord,F3 servicevenster,geluid tijdens attract
+main,005156,menu draw,005458,bord,F3 servicevenster,moeilijkheid
+main,00516A,menu draw,005480,bord,F3 servicevenster,doorgaan na verlies
+main,00517E,menu draw,0054B4,bord,F3 servicevenster,speciaal menu
+main,005192,menu draw,0054CE,bord,F3 servicevenster,wedstrijdklok
+main,0051A6,menu draw,0054EC,bord,F3 servicevenster,veldbestormer
+main,0051BA,menu draw,00549A,bord,F3 servicevenster,publieksgeluid
+main,0051C6,menu draw,0052C0,bord,F3 servicevenster,munt A eerste regel
+main,0051CC,menu draw,0052DA,bord,F3 servicevenster,munt A tweede regel
+main,0051D8,menu draw,0052BA,bord,F3 servicevenster,munt B eerste regel
+main,0051DE,menu draw,0052D4,bord,F3 servicevenster,munt B tweede regel
+main,0051E8,menu action,00554E,bord,F3 servicevenster,vraag wijzigingen op te slaan
+main,005214,menu draw,00550C,bord,F3 servicevenster,spelstijl
+main,005228,menu draw,005422,bord,F3 servicevenster,monitorstand
+main,00523C,menu draw,00543E,bord,F3 servicevenster,geluid tijdens attract
+main,005250,menu draw,005458,bord,F3 servicevenster,moeilijkheid
+main,005264,menu draw,005480,bord,F3 servicevenster,doorgaan na verlies
+main,005278,menu draw,0054B4,bord,F3 servicevenster,speciaal menu
+main,00528C,menu draw,0054CE,bord,F3 servicevenster,wedstrijdklok
+main,005298,menu draw,00531C,bord,F3 servicevenster,regio twee munt A eerste regel
+main,00529E,menu draw,0052F4,bord,F3 servicevenster,regio twee munt A tweede regel
+main,0052AC,menu draw,00532C,bord,F3 servicevenster,regio twee voortzettingstarief
+main,0052B6,menu action,00554E,bord,F3 servicevenster,vraag wijzigingen op te slaan
 main,0052BE,bra,0052C4,open,,
 main,0052C4,jsr,0053CC,open,,
 main,0052C8,jsr,0024B8,open,,
@@ -1500,7 +1500,7 @@ main,005510,jsr,0055AE,open,,
 main,005514,rts,,open,,
 main,005558,jsr,005CFE,open,,
 main,00555C,jmp,005ECE,open,,
-main,00557A,menu action,005586,open,,
+main,00557A,menu action,005586,bord,F3 servicevenster,schrijf instellingen na bevestiging
 main,005590,jsr,0024B8,open,,
 main,0055A4,jsr,00629C,open,,
 main,0055AA,jmp,005ECE,open,,
@@ -1528,7 +1528,7 @@ main,00561C,bra,005612,open,,
 main,00561E,rts,,open,,
 main,00562A,jsr,005CFE,open,,
 main,00562E,rts,,open,,
-main,005640,menu action,00564C,open,,
+main,005640,menu action,00564C,bord,F3 servicevenster,herstel fabrieksinstellingen na bevestiging
 main,005656,jsr,0024B8,open,,
 main,005662,jsr,00637E,open,,
 main,005668,jmp,005ECE,open,,
@@ -1660,83 +1660,83 @@ main,005C9E,rts,,open,,
 main,005CD8,counter expired,005CDC,open,,
 main,005CD8,dbra,005CD6,open,,
 main,005CDC,rts,,open,,
-main,005CE2,jsr,004566,open,,
-main,005CEE,jsr,0034CA,open,,
-main,005CF6,jsr,0008D8,open,,
-main,005CFC,bra,005CE6,open,,
-main,005D10,counter expired,005D14,open,,
-main,005D10,dbra,005D0E,open,,
-main,005D1A,jsr,0008D8,open,,
-main,005D24,jsr,005ED4,open,,
-main,005D52,counter expired,005D56,open,,
-main,005D52,dbra,005D4E,open,,
-main,005D5A,jsr,005E8E,open,,
-main,005D5E,jsr,005EAA,open,,
-main,005D68,jsr,005E8E,open,,
-main,005D74,bcs,005D8A,open,,
-main,005D74,fallthrough,005D76,open,,
-main,005D84,jsr,indirect,open,,
-main,005D92,bls,005D68,open,,
-main,005D92,fallthrough,005D94,open,,
-main,005D9E,counter expired,005DA2,open,,
-main,005D9E,dbra,005D9A,open,,
-main,005DC2,counter expired,005DC6,open,,
-main,005DC2,dbra,005DBE,open,,
-main,005DCA,jsr,0008D8,open,,
-main,005DD0,jsr,005E46,open,,
-main,005DD8,beq,005E3C,open,,
-main,005DD8,fallthrough,005DDA,open,,
-main,005DDE,beq,005E2C,open,,
-main,005DDE,fallthrough,005DE0,open,,
-main,005DE6,beq,005DC6,open,,
-main,005DE6,fallthrough,005DE8,open,,
-main,005DF2,bne,005DF0,open,,
-main,005DF2,fallthrough,005DF4,open,,
-main,005E00,counter expired,005E04,open,,
-main,005E00,dbra,005DF0,open,,
-main,005E06,bne,005E12,open,,
-main,005E06,fallthrough,005E08,open,,
-main,005E0C,beq,005DC6,open,,
-main,005E0C,fallthrough,005E0E,open,,
-main,005E0E,bra,005ECE,open,,
-main,005E18,bcc,005EC2,open,,
-main,005E18,fallthrough,005E1C,open,,
-main,005E20,beq,005DC6,open,,
-main,005E20,fallthrough,005E22,open,,
-main,005E24,jsr,indirect,open,,
-main,005E28,bra,005EC2,open,,
-main,005E30,bls,005E34,open,,
-main,005E30,fallthrough,005E32,open,,
-main,005E38,bra,005D62,open,,
-main,005E3E,bcc,005E34,open,,
-main,005E3E,fallthrough,005E40,open,,
-main,005E42,bra,005E34,open,,
-main,005E52,beq,005E8A,open,,
-main,005E52,fallthrough,005E54,open,,
-main,005E58,beq,005E8A,open,,
-main,005E58,fallthrough,005E5A,open,,
-main,005E5E,beq,005E8A,open,,
-main,005E5E,fallthrough,005E60,open,,
-main,005E64,beq,005E8A,open,,
-main,005E64,fallthrough,005E66,open,,
-main,005E6E,beq,005E76,open,,
-main,005E6E,fallthrough,005E70,open,,
-main,005E74,rts,,open,,
-main,005E7A,beq,005E70,open,,
-main,005E7A,fallthrough,005E7C,open,,
-main,005E86,bcs,005E8A,open,,
-main,005E86,fallthrough,005E88,open,,
-main,005E88,rts,,open,,
-main,005E8C,rts,,open,,
-main,005E8E,jsr,005EAA,open,,
-main,005E98,beq,005E9E,open,,
-main,005E98,fallthrough,005E9A,open,,
-main,005E9C,bra,005E96,open,,
-main,005EA8,rts,,open,,
-main,005EBA,rts,,open,,
-main,005ECA,bra,005D22,open,,
-main,005EE0,jsr,001F94,open,,
-main,005EEA,rts,,open,,
+main,005CE2,jsr,004566,bord,content/continue_referee + video/full_time + finish_art.continue_cluts,markeer F3-paletbank vier via 122E
+main,005CEE,jsr,0034CA,gekoppeld,content/continue_referee + video/full_time + finish_art.continue_cluts,cyclische verschuiving van zeven kleuren van het keuzekader
+main,005CF6,jsr,0008D8,gekoppeld,content/continue_referee + video/full_time + finish_art.continue_cluts,één beurt per kleurstap
+main,005CFC,bra,005CE6,gekoppeld,content/continue_referee + video/full_time + finish_art.continue_cluts,hervat kleurcyclus modulo zeven
+main,005D10,counter expired,005D14,bord,F3 servicevenster,1600 FIX-woorden gemaskeerd
+main,005D10,dbra,005D0E,bord,F3 servicevenster,volgend woord AND 81FF
+main,005D1A,jsr,0008D8,bord,F3 servicevenster,wacht één tick vóór menuopbouw
+main,005D24,jsr,005ED4,bord,F3 servicevenster,wis venster met behoud van selectie
+main,005D52,counter expired,005D56,bord,F3 servicevenster,bovenrand compleet
+main,005D52,dbra,005D4E,bord,F3 servicevenster,volgend teken 881C
+main,005D5A,jsr,005E8E,bord,F3 servicevenster,titelregel
+main,005D5E,jsr,005EAA,bord,F3 servicevenster,lege tussenregel
+main,005D68,jsr,005E8E,bord,F3 servicevenster,teken label
+main,005D74,bcs,005D8A,bord,F3 servicevenster,geen tekenfunctie bij ongetagd adres
+main,005D74,fallthrough,005D76,bord,F3 servicevenster,maskeer adres op 24 bits
+main,005D84,jsr,indirect,bord,F3 servicevenster,roep tekenfunctie aan met Z voor geselecteerde rij
+main,005D92,bls,005D68,bord,F3 servicevenster,nog een rij
+main,005D92,fallthrough,005D94,bord,F3 servicevenster,naar onderrand
+main,005D9E,counter expired,005DA2,bord,F3 servicevenster,onderrand gereed
+main,005D9E,dbra,005D9A,bord,F3 servicevenster,volgend teken 881D
+main,005DC2,counter expired,005DC6,bord,F3 servicevenster,selectie gemarkeerd
+main,005DC2,dbra,005DBE,bord,F3 servicevenster,verhoog kleurwoord met 200
+main,005DCA,jsr,0008D8,bord,F3 servicevenster,wacht één tick op invoer
+main,005DD0,jsr,005E46,bord,F3 servicevenster,lees gefilterde richting en toetsen
+main,005DD8,beq,005E3C,bord,F3 servicevenster,vorige rij
+main,005DD8,fallthrough,005DDA,bord,F3 servicevenster,test volgende rij
+main,005DDE,beq,005E2C,bord,F3 servicevenster,volgende rij
+main,005DDE,fallthrough,005DE0,bord,F3 servicevenster,test overige toetsen
+main,005DE6,beq,005DC6,bord,F3 servicevenster,geen actie wacht verder
+main,005DE6,fallthrough,005DE8,bord,F3 servicevenster,zoek geselecteerde record
+main,005DF2,bne,005DF0,bord,F3 servicevenster,lees tot teken nul
+main,005DF2,fallthrough,005DF4,bord,F3 servicevenster,lijn verwijzing uit
+main,005E00,counter expired,005E04,bord,F3 servicevenster,geselecteerde verwijzing gevonden
+main,005E00,dbra,005DF0,bord,F3 servicevenster,sla volgende label over
+main,005E06,bne,005E12,bord,F3 servicevenster,niet-nulle verwijzing naar typecontrole
+main,005E06,fallthrough,005E08,bord,F3 servicevenster,controleer sluittoets
+main,005E0C,beq,005DC6,bord,F3 servicevenster,wacht zonder bevestiging
+main,005E0C,fallthrough,005E0E,bord,F3 servicevenster,sluit venster
+main,005E0E,bra,005ECE,bord,F3 servicevenster,herstel registers en wis venster
+main,005E18,bcc,005EC2,bord,F3 servicevenster,getagde rij opnieuw tekenen
+main,005E18,fallthrough,005E1C,bord,F3 servicevenster,ongemarkeerde actie
+main,005E20,beq,005DC6,bord,F3 servicevenster,wacht zonder bevestiging
+main,005E20,fallthrough,005E22,bord,F3 servicevenster,voer actie uit
+main,005E24,jsr,indirect,bord,F3 servicevenster,roep menuactie aan met bewaarde rij
+main,005E28,bra,005EC2,bord,F3 servicevenster,bouw na actie venster opnieuw op
+main,005E30,bls,005E34,bord,F3 servicevenster,rij binnen bereik
+main,005E30,fallthrough,005E32,bord,F3 servicevenster,terug naar bovenste rij
+main,005E38,bra,005D62,bord,F3 servicevenster,herteken met nieuwe keuze
+main,005E3E,bcc,005E34,bord,F3 servicevenster,vorige rij geldig
+main,005E3E,fallthrough,005E40,bord,F3 servicevenster,onderloop kies laatste rij
+main,005E42,bra,005E34,bord,F3 servicevenster,herteken met laatste rij
+main,005E52,beq,005E8A,bord,F3 servicevenster,negeer richting A
+main,005E52,fallthrough,005E54,bord,F3 servicevenster,vergelijk met 9
+main,005E58,beq,005E8A,bord,F3 servicevenster,negeer richting 9
+main,005E58,fallthrough,005E5A,bord,F3 servicevenster,vergelijk met 6
+main,005E5E,beq,005E8A,bord,F3 servicevenster,negeer richting 6
+main,005E5E,fallthrough,005E60,bord,F3 servicevenster,vergelijk met 5
+main,005E64,beq,005E8A,bord,F3 servicevenster,negeer richting 5
+main,005E64,fallthrough,005E66,bord,F3 servicevenster,vergelijk vorig monster
+main,005E6E,beq,005E76,bord,F3 servicevenster,gelijke invoer naar herhaling
+main,005E6E,fallthrough,005E70,bord,F3 servicevenster,wis herhaalteller bij wijziging
+main,005E74,rts,,bord,F3 servicevenster,geef ingang met gewiste teller
+main,005E7A,beq,005E70,bord,F3 servicevenster,FF wist teller
+main,005E7A,fallthrough,005E7C,bord,F3 servicevenster,verhoog teller
+main,005E86,bcs,005E8A,bord,F3 servicevenster,minder dan 25 gelijke monsters onderdrukken
+main,005E86,fallthrough,005E88,bord,F3 servicevenster,herhaal invoer
+main,005E88,rts,,bord,F3 servicevenster,geef vastgehouden toets
+main,005E8C,rts,,bord,F3 servicevenster,geef FF voor genegeerde invoer
+main,005E8E,jsr,005EAA,bord,F3 servicevenster,teken zijranden
+main,005E98,beq,005E9E,bord,F3 servicevenster,tekst klaar
+main,005E98,fallthrough,005E9A,bord,F3 servicevenster,schrijf teken
+main,005E9C,bra,005E96,bord,F3 servicevenster,volgend teken
+main,005EA8,rts,,bord,F3 servicevenster,vervolg op even adres
+main,005EBA,rts,,bord,F3 servicevenster,beide zijranden gereed
+main,005ECA,bra,005D22,bord,F3 servicevenster,behoud D7 als keuze bij herbouw
+main,005EE0,jsr,001F94,bord,F3 servicevenster,wis rechthoek met marge 3 bij 5
+main,005EEA,rts,,bord,F3 servicevenster,terug met oorspronkelijke vensteradressen
 main,005F40,rts,,bord,F3 service: rondekeuze,normale start zonder rondekeuze
 main,005F50,beq,005F60,bord,F3 service: rondekeuze,ingang bit 1 laag kiest 11
 main,005F50,fallthrough,005F52,bord,F3 service: rondekeuze,test ingang bit 2
@@ -1869,7 +1869,7 @@ main,006358,fallthrough,00635A,bord,F3 EEPROM instellingen,bit 1 laag beëindigt
 main,00635A,jsr,002B4E,bord,F3 EEPROM instellingen,wis FIX na bevestiging
 main,006366,jsr,0024B8,bord,F3 EEPROM instellingen,teken vervolgbericht
 main,00637C,rts,,bord,F3 EEPROM instellingen,terug met 148A gezet
-main,006380,bra,006384,open,,
+main,006380,bra,006384,bord,F3 servicevenster,gebruik één voor 14A2 bij handmatige reset
 main,006390,counter expired,006394,bord,F3 EEPROM instellingen,zestien woorden standaardwaarden gekopieerd
 main,006390,dbra,00638E,bord,F3 EEPROM instellingen,kopieer volgend woord vanaf 60F8
 main,0063A6,bne,0063BA,bord,F3 EEPROM instellingen,behoud standaardvelden buiten regio drie
