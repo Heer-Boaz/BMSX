@@ -225,13 +225,11 @@ Run render parity through the TypeScript and C++ headless runtimes:
 npm test -- render-parity
 ```
 
-Use the affected test file for the local edit/test loop. Add the Node
-test-loader used by the area suites for tests that import Studio or rendering
-modules:
+Use the affected test file for the local edit/test loop:
 
 ```bash
-npm test -- --import ./tests/helpers/test_setup.ts tests/studio/actor_runtime_tools.test.ts
-npm test -- --test-name-pattern='Visual placement composes physical' tests/machine/affine_visuals.test.ts
+npm test -- tests/machine/cartridge.test.ts
+npm test -- --test-name-pattern='the mailbox' tests/machine/cartridge.test.ts
 ```
 
 Live Studio fixtures use the installed debug BIOS and `studio_test` cartridge.
