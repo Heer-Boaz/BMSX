@@ -227,12 +227,12 @@ void snesmini_scanout_open(void* egl_display, unsigned width, unsigned height, v
 	open_device(&scanout->ion, "/dev/ion");
 	open_device(&scanout->display, "/dev/disp");
 	open_device(&scanout->framebuffer, "/dev/fb0");
-	// Read the console layout before anything can fail: the restore at exit
-	// writes it back.
+	// Read the console layout before anything can fail: the restore after a
+	// fatal error writes it back.
 	memset(scanout->console, 0, sizeof(scanout->console));
 	display_layer_console(scanout->console, scanout->display, scanout->framebuffer);
 	if (!g_restore_registered) {
-		atexit(snesmini_scanout_restore_display);
+		at_quick_exit(snesmini_scanout_restore_display);
 		g_restore_registered = true;
 	}
 	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
