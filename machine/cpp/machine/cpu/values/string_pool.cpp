@@ -251,7 +251,6 @@ void StringPool::prepareInsert(Value root) {
 		const u32 base = m_heap.reserveBacking(4u * INITIAL_BUCKETS, 0u, root);
 		const u32 offset = base - RAM_BASE;
 		std::memset(m_memory.ramData() + offset, 0, 4u * INITIAL_BUCKETS);
-		m_memory.invalidateRamWrite(offset, 4u * INITIAL_BUCKETS);
 		m_memory.writeRamRecordPair(m_metadata + BUCKETS, base, INITIAL_BUCKETS);
 	} else if (!sweeping()) {
 		if ((control & RAM_BUCKET_REHASH) != 0u) {
@@ -282,7 +281,6 @@ StringId StringPool::internBytes(StringPool& pool, const char* data, size_t leng
 	if (size != 0) {
 		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
 		std::memcpy(pool.m_memory.ramData() + offset, data, size);
-		pool.m_memory.invalidateRamWrite(offset, size);
 	}
 	return pool.publish(id, hash, size);
 }

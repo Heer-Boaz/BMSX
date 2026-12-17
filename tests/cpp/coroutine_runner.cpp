@@ -92,18 +92,18 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	captureRuntimeCheckpointState(runtime, finalState);
 	history.capture(memory, &midPages, finalPages);
 
-	history.restore(memory, finalPages, midPages);
+	history.restore(memory, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin::HistorySeek);
 	if (observe() != middle) throw std::runtime_error("rewind must reinstate the active child bank");
-	history.restore(memory, midPages, finalPages);
+	history.restore(memory, finalPages);
 	applyRuntimeCheckpointState(runtime, finalState, RuntimeRestoreOrigin::HistorySeek);
 	if (observe() != final) throw std::runtime_error("forward restore must reinstate root completion");
 
-	history.restore(memory, finalPages, midPages);
+	history.restore(memory, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin::HistorySeek);
 	do { result = step(); } while (result == RunResult::Yielded && cpu.getGlobalByKey(marker) == std::get<3>(middle));
 	if (result != RunResult::Yielded) throw std::runtime_error("the uncaptured prefix must write the guest marker");
-	history.restore(memory, midPages, midPages);
+	history.restore(memory, midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin::HistorySeek);
 	if (observe() != middle) throw std::runtime_error("same-map rewind must restore the uncaptured guest write");
 	result = RunResult::Yielded;

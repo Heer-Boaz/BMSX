@@ -63,16 +63,12 @@ static inline u32 read_word(bmsx_dlmalloc_arena a, u32 offset)
   return result;
 }
 
-/* Private RAM cannot alias public decoded code. Only consume the existing
- * history bit, without touching other watch state or public RAM. */
 static inline void store_word(bmsx_dlmalloc_arena a, u32 offset, u32 value)
 {
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
   value = __builtin_bswap32(value);
 #endif
   copy_word((void*)((uintptr_t)a.ram + offset), &value, sizeof(value));
-  u32* group = a.watched_groups + (offset >> BMSX_DLMALLOC_WATCH_SHIFT);
-  if (*group & BMSX_DLMALLOC_HISTORY_CLEAN) *group &= ~BMSX_DLMALLOC_HISTORY_CLEAN;
 }
 
 #define WORD(o) read_word(a, (o))
@@ -640,9 +636,6 @@ u32 bmsx_dlmalloc_resize_backing(bmsx_dlmalloc_arena a, u32 offset, u32 bytes)
   const u32 retained = old - 4;
   copy_word((void*)((uintptr_t)a.ram + dest),
             (const void*)((uintptr_t)a.ram + offset), retained);
-  for (u32 g = dest >> BMSX_DLMALLOC_WATCH_SHIFT;
-       g <= (dest + retained - 1u) >> BMSX_DLMALLOC_WATCH_SHIFT; ++g)
-    a.watched_groups[g] &= ~BMSX_DLMALLOC_HISTORY_CLEAN;
   bmsx_dlmalloc_free(a, offset);
   return dest;
 }

@@ -9,7 +9,7 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 	const { cpu, memory } = runtime.machine;
 	const root = cpu.rootThread.address, marker = cpu.stringPool.find('nested_progress')!;
 	const history = new RamHistory(); history.start(memory);
-	const initialPages = history.capture(memory, null);
+	const initialPages = history.capture(null);
 	const observe = () => {
 		const depth = cpu.getFrameDepth();
 		return { active: cpu.activeThread.address, depth, pc: depth === 0 ? 0 : cpu.readFramePc(depth - 1),
@@ -36,7 +36,7 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 	assert.equal(result, RunResult.Yielded);
 	assert.equal(threads.size, 3, 'all three coroutine records execute before the first restore');
 	assert.notEqual(cpu.activeThread.address, root);
-	const middle = observe(), midState = captureRuntimeCheckpointState(runtime), midPages = history.capture(memory, initialPages);
+	const middle = observe(), midState = captureRuntimeCheckpointState(runtime), midPages = history.capture(initialPages);
 
 	const finish = () => {
 		while (result === RunResult.Yielded) result = step();
@@ -47,20 +47,20 @@ export function exerciseNestedHistory(runtime: Runtime): void {
 	};
 	finish();
 	const remaining = cpu.instructionBudgetRemaining;
-	const final = observe(), finalState = captureRuntimeCheckpointState(runtime), finalPages = history.capture(memory, midPages);
+	const final = observe(), finalState = captureRuntimeCheckpointState(runtime), finalPages = history.capture(midPages);
 
-	history.restore(memory, finalPages, midPages);
+	history.restore(midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin.HistorySeek);
 	assert.deepEqual(observe(), middle, 'rewind reinstates the active child bank');
-	history.restore(memory, midPages, finalPages);
+	history.restore(finalPages);
 	applyRuntimeCheckpointState(runtime, finalState, RuntimeRestoreOrigin.HistorySeek);
 	assert.deepEqual(observe(), final, 'forward restore reinstates root completion');
 
-	history.restore(memory, finalPages, midPages);
+	history.restore(midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin.HistorySeek);
 	do { result = step(); } while (result === RunResult.Yielded && cpu.getGlobalByKey(marker) === middle.progress);
 	assert.equal(result, RunResult.Yielded, 'an uncaptured prefix writes the guest marker while the child runs');
-	history.restore(memory, midPages, midPages);
+	history.restore(midPages);
 	applyRuntimeCheckpointState(runtime, midState, RuntimeRestoreOrigin.HistorySeek);
 	assert.deepEqual(observe(), middle, 'same-map rewind restores the uncaptured guest write');
 	result = RunResult.Yielded;

@@ -30,42 +30,39 @@ void RamHistory::release(u32 id) {
 	m_firstFree = id;
 }
 
-void RamHistory::capture(Memory& memory, const PageMap* baseline, PageMap& destination) {
-	auto& watches = memory.ramHistoryPages();
+// A page equal to the previous checkpoint's version shares that version.
+// The machine tracks no writes: the comparison is the whole cost.
+void RamHistory::capture(const Memory& memory, const PageMap* baseline, PageMap& destination) {
 	const size_t ramBytes = memory.ramByteCount();
 	destination.resize((ramBytes + pageBytes - 1u) / pageBytes);
 	for (size_t index = 0; index < destination.size(); ++index) {
 		auto& id = destination[index];
 		const size_t offset = index * pageBytes;
 		const size_t length = std::min(pageBytes, ramBytes - offset);
-		if (baseline && !watches.historyPageDirty(offset >> HISTORY_PAGE_BYTE_SHIFT,
-			(offset + length + HISTORY_PAGE_BYTE_MASK) >> HISTORY_PAGE_BYTE_SHIFT)) {
-			const auto shared = (*baseline)[index];
-			if (id != shared) {
-				++page(shared).references;
-				release(id);
-				id = shared;
+		const u8* live = memory.ramData() + offset;
+		if (baseline) {
+			const u32 shared = (*baseline)[index];
+			if (std::memcmp(page(shared).bytes.data(), live, length) == 0) {
+				if (id != shared) {
+					++page(shared).references;
+					release(id);
+					id = shared;
+				}
+				continue;
 			}
-		} else {
-			release(id);
-			id = allocate();
-			std::memcpy(page(id).bytes.data(), memory.ramData() + offset, length);
 		}
+		release(id);
+		id = allocate();
+		std::memcpy(page(id).bytes.data(), live, length);
 	}
-	watches.armHistoryWrites();
 }
 
-void RamHistory::restore(Memory& memory, const PageMap& baseline, const PageMap& source) const {
-	auto& watches = memory.ramHistoryPages();
+void RamHistory::restore(Memory& memory, const PageMap& source) const {
 	const size_t ramBytes = memory.ramByteCount();
 	for (size_t index = 0; index < source.size(); ++index) {
 		const size_t offset = index * pageBytes;
-		const size_t length = std::min(pageBytes, ramBytes - offset);
-		if (baseline[index] != source[index] || watches.historyPageDirty(offset >> HISTORY_PAGE_BYTE_SHIFT,
-			(offset + length + HISTORY_PAGE_BYTE_MASK) >> HISTORY_PAGE_BYTE_SHIFT))
-			std::memcpy(memory.ramData() + offset, page(source[index]).bytes.data(), length);
+		std::memcpy(memory.ramData() + offset, page(source[index]).bytes.data(), std::min(pageBytes, ramBytes - offset));
 	}
-	watches.armHistoryWrites();
 }
 
 void RamHistory::clear() {

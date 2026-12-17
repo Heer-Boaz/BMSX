@@ -8,17 +8,14 @@ extern "C" {
 #endif
 
 // Native pointers are only views; all persistent words contain RAM offsets.
-// The caller supplies the private metadata area and existing rewind groups.
+// The caller supplies the private metadata area.
 typedef struct {
 	unsigned char* ram;
 	uint32_t state;
-	uint32_t* watched_groups;
 } bmsx_dlmalloc_arena;
 
 enum {
 	BMSX_DLMALLOC_STATE_OFFSET = 0x400,
-	BMSX_DLMALLOC_WATCH_SHIFT = 10,
-	BMSX_DLMALLOC_HISTORY_CLEAN = 1u << 8,
 };
 
 void bmsx_dlmalloc_reset(bmsx_dlmalloc_arena, uint32_t floor, uint32_t limit);

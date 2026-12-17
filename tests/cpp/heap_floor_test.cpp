@@ -136,13 +136,13 @@ void reclaimLargeChunkAcrossHistoryPages() {
 	heap.free(run);
 	const auto releasedRam = memory.captureSaveState().ram;
 	archive.capture(memory, &allocated, freed);
-	archive.restore(memory, freed, allocated);
+	archive.restore(memory, allocated);
 	require(heap.occupiedBytes() == occupied && heap.issuedObjectStart(run - RAM_BASE)
 		&& memory.readRamRecordWord(run) == 0xe8d1caffu
 		&& memory.readRamRecordWord(run + bytes - sizeof(u32)) == 0xcabbeedd
 		&& !heap.allocate(HEAP_PAGE_SIZE, true), "rewind restores the live chunk and its payload");
 
-	archive.restore(memory, allocated, freed);
+	archive.restore(memory, freed);
 	require(memory.captureSaveState().ram == releasedRam, "forward history reproduces the chunk metadata verbatim");
 	require(heap.occupiedBytes() == occupied - runExtent && !heap.issuedObjectStart(run - RAM_BASE)
 		&& !heap.allocate(bytes + HEAP_PAGE_SIZE, true), "the freed chunk leaves both other allocations in use");

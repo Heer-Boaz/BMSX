@@ -99,7 +99,6 @@ export class Thread {
 		writeLE32(ram, address + ProtectedField.Caller, this.base);
 		writeLE32(ram, address + ProtectedField.Base, slot);
 		writeLE32(ram, address + ProtectedField.ValueWord, valuePayload(value));
-		memory.invalidateRamWrite(address, PROTECTED_CALL_BYTES);
 		this.protectedDepth = index + 1;
 	}
 
@@ -183,7 +182,6 @@ export class Thread {
 		this.stackTop = top;
 		const memory = this.heap.memory, ram = memory.ramData(), record = this.address & RAM_RECORD_WORD_MASK;
 		writeLE32(ram, record + ThreadField.Base, base);
-		memory.invalidateRamWrite(record + ThreadField.Base, 4);
 	}
 
 	public detachFrameViews(): void {

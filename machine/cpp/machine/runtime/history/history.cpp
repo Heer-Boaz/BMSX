@@ -47,7 +47,6 @@ void RuntimeHistory::stop() {
 	checkpoints.clear();
 	ramHistory.clear();
 	ramBaseSlot.reset();
-	runtime.machine.memory.ramHistoryPages().disarmHistoryWrites();
 	count = 0;
 	firstCheckpoint = 0;
 	endCycles = 0;
@@ -105,7 +104,7 @@ void RuntimeHistory::beginSeek(i64 cycles) {
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-	ramHistory.restore(runtime.machine.memory, checkpoints[*ramBaseSlot]->ram, checkpoint.ram);
+	ramHistory.restore(runtime.machine.memory, checkpoint.ram);
 	ramBaseSlot = slot;
 	applyRuntimeCheckpointState(runtime, checkpoint.state, RuntimeRestoreOrigin::HistorySeek);
 	resetFrameAdmission();

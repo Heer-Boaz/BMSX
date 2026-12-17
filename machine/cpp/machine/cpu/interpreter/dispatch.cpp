@@ -157,18 +157,15 @@ void ScalarWindow::bindThread(Thread& active) {
 	stackEnd = active.stack.slots() + active.stackCapacity;
 }
 
-// A stack resize moves BASE and maxstack together, and invalidates
-// the previous rewind admission even if the executing frame is unchanged.
+// A stack resize moves BASE and maxstack together.
 void ScalarWindow::rebindStack(Thread& active) {
 	regs = active.currentFrame->registers;
 	stackEnd = active.stack.slots() + active.stackCapacity;
-	active.recordWindowWrites(cpu->m_memory.ramHistoryPages());
 }
 
 // A detached method or resumed guest has an installed frame. Reload
 // BASE, KBASE and PC without starting another interpreter invocation.
 void ScalarWindow::resumeFrame(Thread& active) {
-	active.recordWindowWrites(cpu->m_memory.ramHistoryPages());
 	bindThread(active);
 	auto& frame = *active.currentFrame;
 	regs = frame.registers;
@@ -292,10 +289,9 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     subtracts its own constexpr BC_CYCLES entry (DISPATCH_CHARGE), so the
 //     charge is an immediate.
 //
-//  5. A rewind-history test on each register store. The thread's whole window
-//     is recorded once per history epoch (Thread::recordWindowWrites, at fetch
-//     and at every RESUME), and fast stores use the admitted ValueSpan stores
-//     (STORE_REGISTER / STORE_PRIMITIVE / SET_REGISTER_FAST).
+//  5. A rewind-history test on any store. The machine tracks no writes:
+//     rewind compares RAM pages with the previous checkpoint when it takes
+//     one (RamHistory::capture).
 //
 //  6. Byte or memcpy stores into registers on the hot path. A char-typed store
 //     may modify any object, which forces GCC to reload the grant
@@ -396,7 +392,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 #define CURRENT_PC PC_OF(ip - 1)
 #ifdef BMSX_ARM32_DISPATCH
 	// Rebind storage after helpers: a stack or global bank may have moved,
-	// the active image changed or rewind history started a new epoch.
+	// or the active image changed.
 	window.cpu = this;
 	window.rootThread = m_rootView.address;
 	window.heap = &m_heap;
@@ -407,13 +403,11 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	const auto* cartRom = m_memory.cartridgeController().romStorage();
 	window.cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
 	window.gcControl = m_heap.controlOffset();
-	window.historyPages = m_memory.ramHistoryPages().pageData();
 #define BIND_RUN() do { \
 	window.bindThread(*thread); \
 	window.ramEnd = m_memory.ramBusEnd(); \
 	window.globals = m_globalBank.values().slots(); \
 	window.systemGlobals = m_systemGlobalBank.values().slots(); \
-	window.history = m_memory.ramHistoryPages().historyWritesArmed(); \
 } while (0)
 #else
 #define BIND_RUN() ((void)0)
@@ -442,16 +436,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 } while (0)
 	// Take the frontier back after a helper published it. Re-derives ip
 	// from the frame (the helper may have moved the PC),
-	// reloads Top, re-records the window for rewind history (the helper may
-	// have moved the stack, which resets the thread's recorded epoch, or a
-	// new history epoch may have started; admitted stores are only valid
-	// after this, rule 5), and turns a pending final mark into an exit request
+	// reloads Top, and turns a pending final mark into an exit request
 	// (rule 3) instead of testing it per instruction.
 #define RESUME_SCALAR_FRONTIER() do { \
 	ENTER_PUBLISHED_PC(); \
 	budget = instructionBudgetRemaining; \
 	pending = true; \
-	frame->thread->recordWindowWrites(m_memory.ramHistoryPages()); \
 	if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
 } while (0)
 	// lj_vm_inshook: the word is fetched but not issued. lj_dispatch_ins sees
@@ -561,13 +551,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 			ENTER_PUBLISHED_PC();
 			budget = instructionBudgetRemaining;
 			pending = true;
-			// Rule 5: record this thread's whole window for rewind history
-			// once per epoch, so the handlers' register stores need no
-			// history test. This is a cheap epoch compare when nothing
-			// changed. It stays valid until a helper runs: helpers that can
-			// move the stack (resetting Thread::recordedWriteEpoch) or start
-			// a history epoch return through RESUME, which records again.
-			frame->thread->recordWindowWrites(m_memory.ramHistoryPages());
 			ENTER_SCALAR_DISPATCH();
 
 dispatch_word:
@@ -611,15 +594,10 @@ dispatch_word:
 
 #define FRAME (*frame)
 #define REG(index) REGS.get(static_cast<size_t>(index))
-// Rules 5 and 6: register stores of the scalar loop are admitted stores. They
-// skip the rewind-history test (the window was recorded for this epoch by
-// Thread::recordWindowWrites at fetch/RESUME) and they store through
-// AdmittedWord/AdmittedTag, so GCC may keep instructionBudgetRemaining and the
-// register-plane pointers in registers across them. Do not replace them with
-// frame->registers.set() on a hot path: set() tests the history mode and uses
-// memcpy/byte stores, which alias everything.
-// Stores made inside helpers (calls, tables, numeric for, ...) still use set();
-// that is correct, only slower.
+// Rule 6: register stores of the scalar loop are admitted stores. They store
+// through AdmittedWord/AdmittedTag, so GCC may keep instructionBudgetRemaining
+// and the register-plane pointers in registers across them. Stores made inside
+// helpers (calls, tables, numeric for, ...) use set().
 #define STORE_REGISTER(index, valueExpr) regs.setAdmitted(static_cast<size_t>(index), (valueExpr))
 #define STORE_PRIMITIVE(index, tag) regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag))
 // No register extent is tracked per store (rule 7): ThreadField::Multres is MULTRES.
@@ -705,7 +683,7 @@ dispatch_enter_window: __attribute__((unused));
 
 dispatch_rebind_frame:
 			// A helper entered or left a frame of this thread and published
-			// it: RESUME re-derives ip, BASE, KBASE, the grant, history and
+			// it: RESUME re-derives ip, BASE, KBASE, the grant and
 			// the final-mark exit; the grant test and the exit row are
 			// DISPATCH_NEXT's. No boundary is tested here: a boundary frame's
 			// return is the special return's, which does not rebind (LuaJIT's

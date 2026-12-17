@@ -334,7 +334,6 @@ add_library(bmsx_core STATIC
 	machine/runtime/vblank.cpp
 	machine/memory/memory.cpp
 	machine/memory/guest_space.cpp
-	machine/memory/history_pages.cpp
 	machine/devices/gx/gpu.cpp
 	machine/devices/gx/gpu_pcrtc.cpp
 	machine/devices/gx/gpu_command_timing.cpp

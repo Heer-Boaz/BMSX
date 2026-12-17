@@ -43,19 +43,9 @@ export class ValueSlots implements ValueWriteTarget {
 			if (this.words === words) words.copyWithin(base, this.base, this.base + kept);
 			else words.set(this.words.subarray(this.base, this.base + kept), base);
 			words.fill(0, base + kept, base + size * VALUE_SLOT_WORDS);
-			const watches = memory.ramHistoryPages();
-			if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(offset, size * VALUE_SLOT_BYTES);
 		}
 		this.words = words; this.floats = memory.ramFloats;
 		this.storage = null; this.ram = memory; this.size = size; this.base = base;
-	}
-	private reportWrite(first: number, count: number): void {
-		if (this.ram === null) return;
-		const watches = this.ram.ramHistoryPages();
-		if (watches.historyEpoch() & 1) watches.consumeHistoryWrites((this.base + first * VALUE_SLOT_WORDS) * 4, count * VALUE_SLOT_BYTES);
-	}
-	private reportSlotWrite(index: number): void {
-		if (this.ram !== null) this.ram.ramHistoryPages().recordPrivateValueWrite((this.base + index * VALUE_SLOT_WORDS) * 4);
 	}
 	public rebind(source: ValueSlots, base: number, size: number): void {
 		this.storage = null; this.ram = source.ram;
@@ -75,7 +65,6 @@ export class ValueSlots implements ValueWriteTarget {
 		if (count === 0) return;
 		const first = this.base + offset * VALUE_SLOT_WORDS;
 		this.words.fill(0, first, first + count * VALUE_SLOT_WORDS);
-		this.reportWrite(offset, count);
 	}
 	public reserveCapacity(capacity: number): void {
 		if (capacity > this.size) this.resizeCapacity(Math.max(capacity, this.size * 2, 8));
@@ -92,12 +81,10 @@ export class ValueSlots implements ValueWriteTarget {
 	public copySlot(destination: number, source: number): void {
 		const to = this.base + destination * VALUE_SLOT_WORDS, from = this.base + source * VALUE_SLOT_WORDS;
 		this.words[to] = this.words[from]; this.words[to + 1] = this.words[from + 1];
-		this.reportSlotWrite(destination);
 	}
 	public copySlotFrom(source: ValueSlots, destination: number, first: number): void {
 		const to = this.base + destination * VALUE_SLOT_WORDS, from = source.base + first * VALUE_SLOT_WORDS;
 		this.words[to] = source.words[from]; this.words[to + 1] = source.words[from + 1];
-		this.reportSlotWrite(destination);
 	}
 	public copyRangeTo(target: ValueSlots, destination: number, first: number, count: number, padded = 0): void {
 		const to = target.base + destination * VALUE_SLOT_WORDS, from = this.base + first * VALUE_SLOT_WORDS;
@@ -108,7 +95,6 @@ export class ValueSlots implements ValueWriteTarget {
 			else target.words.set(this.words.subarray(from, from + copied), to);
 		}
 		if (padded !== 0) target.words.fill(0, to + copied, to + copied + padded * VALUE_SLOT_WORDS);
-		target.reportWrite(destination, count + padded);
 	}
 	public placeByteIntegers(bytes: Uint8Array, start: number, destination: number, count: number, padded: number): void {
 		const to = this.base + destination * VALUE_SLOT_WORDS;
@@ -117,7 +103,6 @@ export class ValueSlots implements ValueWriteTarget {
 			this.words[to + i * VALUE_SLOT_WORDS + 1] = ValueTag.Integer;
 		}
 		if (padded) this.words.fill(0, to + count * VALUE_SLOT_WORDS, to + (count + padded) * VALUE_SLOT_WORDS);
-		this.reportWrite(destination, count + padded);
 	}
 	public copyWithin(destination: number, source: number, count: number): void {
 		this.copyRangeTo(this, destination, source, count);
@@ -140,7 +125,6 @@ export class ValueSlots implements ValueWriteTarget {
 	public setEncoded(index: number, tag: ValueTag, word: number): void {
 		const slot = this.base + index * VALUE_SLOT_WORDS;
 		this.words[slot] = word; this.words[slot + 1] = tag;
-		this.reportSlotWrite(index);
 	}
 	// A primitive (nil, boolean) has no payload: the whole slot is written.
 	public setPrimitive(index: number, type: ValueTag): void {

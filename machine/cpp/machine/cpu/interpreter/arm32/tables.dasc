@@ -291,7 +291,6 @@
 |  beq ->black_table
 |6:
 |  strd CARG34, [CARG1]
-|  private_write
 |  ins_next cost_TSETV
 |5:
 |  check_method RC, CARG2, mm_newindex, ->vmeta_tset
@@ -362,7 +361,6 @@
 |  save_vm
 |  bl extern new_key
 |  strd RA, [CRET1]
-|  private_write
 |  ldr INS, [sp]
 |  uxtb RB, INS
 |  cmp RB, #op_call
@@ -389,7 +387,6 @@
 |  ldrb CARG2, [RC, #tab_nomm]
 |  cmp CARG2, #0
 |  beq ->field_store
-|  unwatched RC, CARG2, RB, ->vmeta_store
 |2:
 |  mov CARG2, #0
 |  strb CARG2, [RC, #tab_nomm]
@@ -405,7 +402,6 @@
 |  barrierback RC, CARG2, RB, field, ->vmeta_store
 |->field_store:
 |  strd CARG3, [CARG1]
-|  private_write
 |->field_done:
 |  uxtb RB, INS
 |  cmp RB, #op_call
@@ -449,8 +445,8 @@
 |
 |.code_op
 |// BC_TSETM: copy the open results without consuming MULTRES.
-|// Resize, barrierback and bulk rewind tracking must see the
-|// original array, so admit the whole range before any store.
+|// Resize and barrierback must see the original array, so admit
+|// the whole range before any store.
 |=>BC_TSETM:
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
@@ -469,9 +465,6 @@
 |  cmp CARG3, CARG2
 |  bhi >5
 |  ldrb CARG2, [CARG1, #gc_color]
-|  ldr CARG3, [DISPATCH, #run_history]
-|  cmp CARG3, #0
-|  bne >5
 |  cmp CARG2, #gc_black
 |  bne >3
 |  barrierback CARG1, CARG2, CARG3, list, >5

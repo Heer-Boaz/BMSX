@@ -55,7 +55,6 @@ export function initializeRecord(memory: Memory, address: number, pc: number, wh
 	if (count) {
 		const slots = (address + CLOSURE_CAPTURE_WORDS) & RAM_RECORD_WORD_MASK;
 		memory.ramData().fill(0, slots, slots + count * 4);
-		memory.invalidateRamWrite(slots, count * 4);
 	}
 }
 

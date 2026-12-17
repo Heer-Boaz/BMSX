@@ -1,4 +1,3 @@
-import { HISTORY_PAGE_BYTE_MASK, HISTORY_PAGE_BYTE_SHIFT } from '../../memory/history_pages';
 import type { Memory } from '../../memory/memory';
 
 const PAGE_BYTES = 4096;
@@ -6,6 +5,7 @@ const SLAB_PAGES = 16;
 
 type Page = {
 	bytes: Uint8Array;
+	words: Int32Array;
 	references: number;
 	nextFree: number;
 };
@@ -14,17 +14,22 @@ type Page = {
 export class RamHistory {
 	private readonly versions: Page[] = [];
 	private readonly livePages: Uint8Array[] = [];
+	private readonly liveWords: Int32Array[] = [];
 	private firstFree = 0;
 
 	public start(memory: Memory): void {
 		const ram = memory.ramData();
-		for (let offset = 0; offset < ram.length; offset += PAGE_BYTES)
-			this.livePages.push(ram.subarray(offset, offset + PAGE_BYTES));
+		for (let offset = 0; offset < ram.length; offset += PAGE_BYTES) {
+			const page = ram.subarray(offset, offset + PAGE_BYTES);
+			this.livePages.push(page);
+			this.liveWords.push(new Int32Array(page.buffer, page.byteOffset, page.length >>> 2));
+		}
 	}
 
 	public clear(): void {
 		this.versions.length = 0;
 		this.livePages.length = 0;
+		this.liveWords.length = 0;
 		this.firstFree = 0;
 	}
 
@@ -35,6 +40,7 @@ export class RamHistory {
 			for (let i = 0; i < SLAB_PAGES; ++i) {
 				this.versions.push({
 					bytes: slab.subarray(i * PAGE_BYTES, (i + 1) * PAGE_BYTES),
+					words: new Int32Array(slab.buffer, i * PAGE_BYTES, PAGE_BYTES >>> 2),
 					references: 0,
 					nextFree: i + 1 < SLAB_PAGES ? first + i + 1 : 0,
 				});
@@ -55,39 +61,40 @@ export class RamHistory {
 		this.firstFree = id;
 	}
 
-	public capture(memory: Memory, baseline: Uint32Array | null, destination: Uint32Array = new Uint32Array(this.livePages.length)): Uint32Array {
-		const watches = memory.ramHistoryPages();
+	/** A page equal to the previous checkpoint's version shares that version.
+	 * The machine tracks no writes: the comparison is the whole cost. */
+	public capture(baseline: Uint32Array | null, destination: Uint32Array = new Uint32Array(this.livePages.length)): Uint32Array {
 		for (let index = 0; index < destination.length; ++index) {
-			const id = destination[index], live = this.livePages[index], offset = index * PAGE_BYTES;
-			if (baseline !== null && !watches.historyPageDirty(offset >>> HISTORY_PAGE_BYTE_SHIFT,
-				(offset + live.length + HISTORY_PAGE_BYTE_MASK) >>> HISTORY_PAGE_BYTE_SHIFT)) {
+			const id = destination[index];
+			if (baseline !== null) {
 				const shared = baseline[index];
-				if (id !== shared) {
-					++this.versions[shared - 1].references;
-					this.release(id);
-					destination[index] = shared;
+				if (samePage(this.versions[shared - 1].words, this.liveWords[index])) {
+					if (id !== shared) {
+						++this.versions[shared - 1].references;
+						this.release(id);
+						destination[index] = shared;
+					}
+					continue;
 				}
-			} else {
-				this.release(id);
-				const next = this.allocate();
-				this.versions[next - 1].bytes.set(live);
-				destination[index] = next;
 			}
+			this.release(id);
+			const next = this.allocate();
+			this.versions[next - 1].bytes.set(this.livePages[index]);
+			destination[index] = next;
 		}
-		watches.armHistoryWrites();
 		return destination;
 	}
 
-	public restore(memory: Memory, baseline: Uint32Array, source: Uint32Array): void {
-		const watches = memory.ramHistoryPages();
+	public restore(source: Uint32Array): void {
 		for (let index = 0; index < source.length; ++index) {
-			const live = this.livePages[index], offset = index * PAGE_BYTES;
-			if (baseline[index] !== source[index] || watches.historyPageDirty(offset >>> HISTORY_PAGE_BYTE_SHIFT,
-				(offset + live.length + HISTORY_PAGE_BYTE_MASK) >>> HISTORY_PAGE_BYTE_SHIFT)) {
-				const bytes = this.versions[source[index] - 1].bytes;
-				live.set(live.length === PAGE_BYTES ? bytes : bytes.subarray(0, live.length));
-			}
+			const live = this.livePages[index], bytes = this.versions[source[index] - 1].bytes;
+			live.set(live.length === PAGE_BYTES ? bytes : bytes.subarray(0, live.length));
 		}
-		watches.armHistoryWrites();
 	}
+}
+
+function samePage(version: Int32Array, live: Int32Array): boolean {
+	for (let index = 0; index < live.length; ++index)
+		if (version[index] !== live[index]) return false;
+	return true;
 }

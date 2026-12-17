@@ -32,7 +32,6 @@ export class HeapAllocator {
 	public reset(floorAddress: number): void {
 		this.memory.ramData().fill(0, this.management, this.management + RUNTIME_MANAGEMENT_SIZE);
 		this.memory.ramWords[(this.management + HEAP_NIL_NODE_OFFSET + HASH_NODE_LINK) >>> 2] = -1;
-		this.memory.invalidateRamWrite(this.management, RUNTIME_MANAGEMENT_SIZE);
 		const floor = this.floorOffset(floorAddress);
 		this.arena.reset(floor, this.management);
 		this.memory.setRamBusEnd(RAM_BASE + floor);

@@ -64,7 +64,6 @@ function buildPrototype(cpu: CPU, description: Value): number {
 		bytes[at] = word; bytes[at + 1] = word >>> 8;
 	}
 	cpu.localRoots.length = firstChild;
-	memory.invalidateRamWrite(offset, layout.sizept);
 	cpu.gc.publishObject(address);
 	return address;
 }

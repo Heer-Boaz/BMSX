@@ -18,7 +18,6 @@ void require(bool value, const char* message) {
 int main() {
 	const std::array<u8, 8> rom{1, 2, 3, 4, 5, 6, 7, 8};
 	Memory memory({rom, {}}, PSX_MACHINE_SPEC.ramBytes);
-	auto& watches = memory.ramHistoryPages();
 	RamHistory archive;
 	RamHistory::PageMap first, second, branch;
 	archive.capture(memory, nullptr, first);
@@ -27,7 +26,6 @@ int main() {
 	constexpr u32 mirror = 0x71f0u;
 	memory.writeU32(RAM_BASE + code + 8, 7);
 	writeLE32(memory.ramData() + code, 1);
-	memory.invalidateRamWrite(code, 4);
 	memory.writeRamRecordByte(MAIN_RAM_SIZE + code, 1);
 	memory.writeU32(RAM_BASE + code + 4, 2);
 	memory.transferDmaBlock(0, RAM_BASE + dma, 2, 4, 4, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
@@ -35,47 +33,39 @@ int main() {
 	archive.capture(memory, &first, second);
 	for (size_t index = 0; index < first.size(); ++index) {
 		const bool written = index == code / 4096 || index == dma / 4096 || index == (dma + 4) / 4096 || index == mirror / 4096;
-		require((first[index] != second[index]) == written, "only physical pages written by each port are copied");
+		require((first[index] != second[index]) == written, "only pages written through any path are copied");
 	}
-	archive.restore(memory, second, first);
+	archive.restore(memory, first);
 	require(memory.readRamRecordWord(dma) == 0 && memory.readRamRecordWord(dma + 4) == 0 && memory.readRamRecordByte(mirror) == 0,
 		"DMA and the mirrored record write are undone");
 	memory.writeRamRecordWord(code, 3);
 	archive.capture(memory, &first, branch);
 	require(branch[dma / 4096] == first[dma / 4096], "branch shares with the installed checkpoint, not the discarded future");
-	archive.restore(memory, branch, second);
+	archive.restore(memory, second);
 	require(memory.readRamRecordWord(code) == 1 && memory.readRamRecordWord(dma) == 0x04030201u
 		&& memory.readRamRecordWord(dma + 4) == 0x08070605u && memory.readRamRecordByte(mirror) == 9,
 		"the old future kept its independent page versions");
 	memory.writeRamRecordWord(code, 4);
 	archive.capture(memory, &second, second); // Reuse even if the ring has just one slot.
-	archive.restore(memory, second, branch);
+	archive.restore(memory, branch);
 	require(memory.readRamRecordWord(code) == 3, "recycling a dirty slot did not mutate another branch");
-	archive.restore(memory, branch, second);
+	archive.restore(memory, second);
 	require(memory.readRamRecordWord(code) == 4, "the recycled slot is independently restorable");
-	watches.disarmHistoryWrites();
-	require(watches.pageData()[code >> HISTORY_PAGE_BYTE_SHIFT] == 0, "stopping rewind removes the write admission");
 
-	constexpr u32 page = HISTORY_PAGE_BYTE_SIZE;
+	constexpr u32 page = 4096u;
 	constexpr u32 boundary = MAIN_RAM_SIZE - 8u * page, slots = page / sizeof(Value);
-	const auto dirty = [&](u32 offset) {
-		const auto index = offset >> HISTORY_PAGE_BYTE_SHIFT;
-		return watches.historyPageDirty(index, index + 1u);
-	};
 	memory.setRamBusEnd(RAM_BASE + boundary);
 	archive.capture(memory, nullptr, first);
 	ValueSpan privateValues(memory, boundary, slots);
 	privateValues.set(0, valueFloatBits(0x80000000u));
 	require(memory.readRamRecordWord(boundary) == 0x80000000u, "a private value stores its payload bits");
-	require(dirty(boundary) && !dirty(boundary + page),
-		"a private value dirties its exact page");
 
 	constexpr u32 copy = boundary + 3u * page;
 	ValueSpan copied(memory, copy, slots);
 	copied.copyFrom(privateValues, 0, 0, 1);
 	archive.capture(memory, &first, second);
-	archive.restore(memory, second, first);
+	archive.restore(memory, first);
 	require(isNil(copied.get(0)), "rewind restores the original tag");
-	archive.restore(memory, first, second);
+	archive.restore(memory, second);
 	require(copied.get(0) == valueFloatBits(0x80000000u), "redo restores both copied lanes");
 }

@@ -135,7 +135,6 @@
 |  ldr CARG1, [DISPATCH, #bank]
 |  add CARG1, CARG1, RC, lsl #3
 |  strd CARG34, [CARG1]
-|  private_write
 |  check_gc_edge CARG4, >1
 |  ldr CARG1, [DISPATCH, #run_heap]
 |  bl extern gc_root
@@ -185,7 +184,6 @@
 |->uset:
 |  add CARG1, RB, CARG1
 |  strd RA, [CARG1]
-|  private_write
 |  ldrb RB, [CARG3, #gc_color]
 |  ldrb CARG4, [CARG3, #cell_flags]
 |  cmp RB, #gc_black

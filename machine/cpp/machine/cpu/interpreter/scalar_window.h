@@ -25,11 +25,9 @@ struct ScalarWindow {
 	u32 systemRomSize;
 	u32 cartRomSize;
 	u32 gcControl;
-	const u32* historyPages;
 	Value* globals;
 	Value* systemGlobals;
 	const Value* stackEnd;
-	u32 history;
 
 	// KBASE of the running prototype, across an entry or exit of the ARM loop.
 	const u8* kbase;

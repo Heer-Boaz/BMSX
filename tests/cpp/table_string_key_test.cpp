@@ -297,15 +297,14 @@ void templateCopiesRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 	table.setStringKey(keys[0], valueInteger(91));
 	table.setStringKey(keys[1], valueInteger(92));
 	archive.capture(memory, &filled, changed);
-	archive.restore(memory, changed, filled);
+	archive.restore(memory, filled);
 	require(storedEntries(table) == entries, "rewind restores a constructed table's values and visible order");
 	for (u32 at = 0; at < bytes.size(); ++at)
 		require(memory.readRamRecordByte(table.hashAddress() + at) == bytes[at], "restore retains this snapshot's exact private backing");
-	archive.restore(memory, filled, before);
+	archive.restore(memory, before);
 	require(storedEntries(table).empty(), "rewind crosses construction back to the original empty table");
-	archive.restore(memory, before, filled);
+	archive.restore(memory, filled);
 	require(storedEntries(table) == entries, "forward restore recovers all constructor writes");
-	memory.ramHistoryPages().disarmHistoryWrites();
 	cpu.gcHeap().collect(valueTable(table.address()));
 	require(asTable(table.getStringKey(keys[2]), cpu.gcHeap()).getInteger(1) == valueInteger(73),
 		"constructed references keep their target reachable after restoration");

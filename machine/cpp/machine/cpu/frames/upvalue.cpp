@@ -48,7 +48,6 @@ u32 Upvalue::closed(GcHeap& heap, Value value, Value root) {
 			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8), 0u);
 			memory.writeRamRecordPair(cell + UPVALUE_REF, cell + UPVALUE_VALUE, 0u);
 			*reinterpret_cast<Value*>(memory.guestBase() + cell + UPVALUE_VALUE) = value;
-			memory.invalidateRamWrite(cell - RAM_BASE + UPVALUE_VALUE, sizeof(Value));
 			heap.publishObject(cell);
 			return cell;
 		}
@@ -74,7 +73,6 @@ void Upvalue::close(GcHeap& heap, u32 address) {
 	record[UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
 	*reinterpret_cast<Value*>(record + UPVALUE_VALUE) = captured;
 	writeLE32(record + UPVALUE_REF, address + UPVALUE_VALUE);
-	memory.invalidateRamWrite(address - RAM_BASE, UPVALUE_RECORD_BYTES);
 	if (valueTagHasGcEdge(valueTag(captured))) heap.writeBarrier(address, UPVALUE_NEXT);
 }
 
@@ -84,6 +82,5 @@ void Upvalue::store(GcHeap& heap, u32 address, Value value) {
 	u8* guest = memory.guestBase();
 	auto* slot = reinterpret_cast<Value*>(guest + readLE32(guest + address + UPVALUE_REF));
 	*slot = value;
-	memory.recordPrivateValueWrite(slot);
 }
 } // namespace bmsx

@@ -207,9 +207,7 @@ export class ThreadRecords {
 		writeLE32(ram, offset + ThreadField.OpenThreadsNext, address);
 		writeLE32(ram, offset + ThreadField.StackBlock, block);
 		writeLE32(ram, offset + ThreadField.StackCapacity, THREAD_INITIAL_VALUES);
-		memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
 		ram.fill(0, start, start + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
-		memory.invalidateRamWrite(start, THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
 	}
 	public readLayout(address: number, target: ThreadLayout): void {
 		const memory = this.memory;
@@ -237,7 +235,6 @@ export class ThreadRecords {
 	public clearStackRange(layout: ThreadLayout, first: number, end: number): void {
 		const start = layout.offset + first * THREAD_STACK_SLOT_BYTES, bytes = (end - first) * THREAD_STACK_SLOT_BYTES;
 		this.memory.ramData().fill(0, start, start + bytes);
-		this.memory.invalidateRamWrite(start, bytes);
 	}
 	public resizeStackBacking(address: number, capacity: number): boolean {
 		const memory = this.memory;
@@ -251,7 +248,6 @@ export class ThreadRecords {
 		if (capacity > previous) {
 			const added = offset + previous * THREAD_STACK_SLOT_BYTES;
 			memory.ramData().fill(0, added, offset + bytes);
-			memory.invalidateRamWrite(added, offset + bytes - added);
 		}
 		if (capacity < previous) this.arena.shrinkInPlace(old, bytes);
 		// A moved block moves the open cells' slots with it.
@@ -275,7 +271,6 @@ export class ThreadRecords {
 		const oldCapacity = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;
 		const occupied = (memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK) * PROTECTED_CALL_BYTES;
 		ram.fill(0, offset + occupied, offset + bytes);
-		memory.invalidateRamWrite(offset + occupied, bytes - occupied);
 		memory.writeRamRecordWord(address + ThreadField.ProtectedBlock, block);
 		memory.writeRamRecordWord(address + ThreadField.ProtectedCapacity, capacity);
 		this.budget.resizeRecordCharge(oldCapacity * PROTECTED_CALL_BYTES, bytes);
@@ -287,7 +282,6 @@ export class ThreadRecords {
 		const next = capacity >>> 1, bytes = next * stride;
 		const start = block & RAM_RECORD_WORD_MASK, spare = start + depth * stride;
 		this.memory.ramData().fill(0, spare, start + bytes);
-		this.memory.invalidateRamWrite(spare, bytes - depth * stride);
 		this.arena.shrinkInPlace(block, bytes);
 		this.memory.writeRamRecordWord(address + ThreadField.ProtectedCapacity, next);
 		this.budget.resizeRecordCharge(capacity * stride, bytes);

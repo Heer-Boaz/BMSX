@@ -76,7 +76,6 @@ void TableRecord::copyIntoStorage(u32 address, const void* source, u32 bytes) {
 	if (!bytes) return;
 	const u32 target = address & RAM_RECORD_WORD_MASK;
 	std::memcpy(m_memory->ramData() + target, source, bytes);
-	m_memory->invalidateRamWrite(target, bytes);
 }
 
 // The parts are image constants and the table is white: no barrier.
@@ -109,7 +108,6 @@ Value* TableRecord::writableArray(GcHeap& heap, u32 address, u32 first, u32 coun
 	}
 	heap.writeBarrier(address, GC_RECORD_LINK);
 	const u32 offset = (table.arrayAddress() & RAM_RECORD_WORD_MASK) + first * sizeof(Value);
-	heap.memory.invalidateRamWrite(offset, count * sizeof(Value));
 	return reinterpret_cast<Value*>(heap.memory.ramData() + offset);
 }
 
@@ -117,7 +115,6 @@ void TableRecord::setArraySlot(size_t slot, const Value& value) {
 	m_heap->writeTableValue(m_address, value);
 	auto& element = values()[slot];
 	element = value;
-	m_memory->recordPrivateValueWrite(&element);
 }
 
 u32 TableRecord::storageBytes(size_t arraySize, size_t hashSize) {
@@ -130,8 +127,7 @@ int TableRecord::findNodeIndex(const Value& key) const {
 		: hashBody(count).findNode(key, hashCanonicalTableKey(key) & (count - 1u));
 }
 
-template<bool BulkWrite>
-int TableRecord::HashStorage<BulkWrite>::findFreeIndex(int first) const {
+int TableRecord::HashBody::findFreeIndex(int first) const {
 	for (int i = first; i >= 0; --i) {
 		const u32 keySlot = static_cast<u32>(i);
 		if (isNil(nodes[keySlot].key)) {
@@ -232,7 +228,7 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 	// can intervene while the old live entries move into their new positions.
 	m_heap->tableEntriesMoved(m_address);
 	const auto oldValues = hashBodyAt(oldStorage, oldHashSize).nodes;
-	const auto body = hashBodyAt<true>(storage, newHashSize);
+	const auto body = hashBodyAt(storage, newHashSize);
 	writeHeader(TableHeader::Array, newArraySize);
 	writeHeader(TableHeader::ArrayStorage, base);
 	if (!keepHash) { bindHash(newHashSize, storage); initializeHash(storage, newHashSize); }
@@ -282,14 +278,12 @@ void TableRecord::initializeArray(u32 address, u32 capacity, u32 retained) {
 	const u32 start = (address & RAM_RECORD_WORD_MASK) + retained * sizeof(Value);
 	const u32 bytes = (capacity - retained) * sizeof(Value);
 	std::memset(m_memory->ramData() + start, 0, bytes);
-	m_memory->invalidateRamWrite(start, bytes);
 }
 
 void TableRecord::initializeHash(u32 address, u32 count) {
 	if (!count) return;
-	auto* nodes = hashBodyAt<true>(address, count).nodes;
+	auto* nodes = hashBodyAt(address, count).nodes;
 	for (u32 i = 0; i < count; ++i) nodes[i] = {valueNil(), valueNil(), TABLE_NODE_CHAIN_END};
-	m_memory->invalidateRamWrite(address & RAM_RECORD_WORD_MASK, hashStorageBytes(count));
 }
 
 bool TableRecord::freeSeparateStorage() {
@@ -316,7 +310,7 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key,
 	const int mainIndex = static_cast<int>(mainSlot);
 	auto& head = nodes[mainSlot];
 	if (isNil(head.value)) {
-		body.write(head.key, key);
+		head.key = key;
 		return mainIndex;
 	}
 	const int freeIndex = takeFree();
@@ -326,14 +320,14 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key,
 	const int mainIndexOfOccupied = static_cast<int>(hashCanonicalTableKey(mainKey) & (count - 1u));
 	if (mainIndexOfOccupied != mainIndex) {
 		move();
-		body.write(nodes[freeKey].key, mainKey);
-		body.write(nodes[freeKey].value, head.value);
+		nodes[freeKey].key = mainKey;
+		nodes[freeKey].value = head.value;
 		body.setNext(freeSlot, body.next(mainSlot));
 		int prev = mainIndexOfOccupied;
 		while (body.next(static_cast<u32>(prev)) != mainIndex) prev = body.next(static_cast<u32>(prev));
 		body.setNext(static_cast<u32>(prev), freeIndex);
 		body.setNext(mainSlot, TABLE_NODE_CHAIN_END);
-		body.write(head.value, valueNil());
+		head.value = valueNil();
 		// lj_tab_newkey: a reused dead main slot can be the anchor for
 		// other live keys. Moving its occupant must retain their chains.
 		u32 anchor = freeSlot;
@@ -359,10 +353,10 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key,
 			}
 			break;
 		}
-		body.write(head.key, key);
+		head.key = key;
 		return mainIndex;
 	}
-	body.write(nodes[freeKey].key, key);
+	nodes[freeKey].key = key;
 	body.setNext(freeSlot, body.next(mainSlot));
 	body.setNext(mainSlot, freeIndex);
 	return freeIndex;
@@ -372,7 +366,7 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key,
 
 // The resize owns the destination layout and has already invalidated the
 // collector's scan cursor. Only the triggering assignment installs new edges.
-int TableRecord::reinsertMapping(std::span<Value> array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept {
+int TableRecord::reinsertMapping(std::span<Value> array, const HashBody& body, int& nextFree, Value key, Value value) noexcept {
 	if (valueIsInteger(key)) {
 		const u32 index = arraySlot(asInteger(key));
 		if (index < array.size()) {
@@ -497,7 +491,6 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	}
 	Value* slot = newKeyAtHome(body, home, key, value);
 	*slot = value;
-	m_memory->recordPrivateValueWrite(slot);
 	if (valueIsInteger(key) && valuePayload(key) - 1u < arrayCapacity()) return -1;
 	return static_cast<int>(reinterpret_cast<TableNode*>(slot) - hashBody(hashSlots()).nodes);
 }
@@ -712,7 +705,7 @@ void TableRecord::clearWeakEntries(u32 first, u32 end) {
 	auto slots = values(array);
 	for (u32 slot = first; slot < std::min(array, end); ++slot) {
 		const Value value = slots[slot];
-		if (m_heap->mayClear(value)) { slots[slot] = valueNil(); m_memory->recordPrivateValueWrite(&slots[slot]); }
+		if (m_heap->mayClear(value)) slots[slot] = valueNil();
 	}
 	const auto body = hashBody(hash);
 	for (u32 slot = std::max(first, array); slot < std::min(array + hash, end); ++slot) {

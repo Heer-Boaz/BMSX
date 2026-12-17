@@ -260,7 +260,7 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 	};
 	const auto expected = finish();
 	archive.capture(memory, &checkpoint, collected);
-	archive.restore(memory, collected, checkpoint);
+	archive.restore(memory, checkpoint);
 	require(finish() == expected, "rewind restores a partial merge, its links and allocator metadata byte-for-byte");
 }
 
@@ -373,7 +373,7 @@ void rehashCollisionAcrossSweepAndRewind() {
 	};
 	const auto expected = finish();
 	archive.capture(memory, &checkpoint, collected);
-	archive.restore(memory, collected, checkpoint);
+	archive.restore(memory, checkpoint);
 	cpu.restoreRuntimeState(state);
 	require(finish() == expected, "rewind reproduces the old and new chain frontiers and allocation bytes");
 }

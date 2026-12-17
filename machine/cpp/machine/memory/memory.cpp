@@ -111,7 +111,6 @@ inline bool addressRangeWithin(uint32_t addr, uint32_t base, size_t size, size_t
 Memory::Memory(const MemoryInit& init, u32 ramByteCount)
 	: m_ramByteCount(ramByteCount), m_ram(m_space.commit(RAM_BASE, ramByteCount + RAM_HOST_TAIL_BYTES))
 	, m_ramBusEnd(RAM_BASE + ramByteCount)
-	, m_ramHistoryPages(ramByteCount)
 	, m_systemRom(installRom(SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, init.systemRom))
 	, m_cartridgeController(installCartridge(init.cartridge))
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
@@ -277,7 +276,6 @@ bool Memory::writeRamU8(uint32_t addr, u8 value) {
 	if (!isRamRange(addr, 1u)) return false;
 	const size_t offset = addr - RAM_BASE;
 	m_ram[offset] = value;
-	m_ramHistoryPages.consumeHistoryWrites(offset, 1u);
 	return true;
 }
 
@@ -289,7 +287,6 @@ bool Memory::writeRamWordLE(uint32_t addr, size_t byteLength, uint32_t value) {
 	} else {
 		writeLE32(m_ram + offset, value);
 	}
-	m_ramHistoryPages.consumeHistoryWrites(offset, byteLength);
 	return true;
 }
 
@@ -536,7 +533,6 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 			for (size_t offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
 				writeLE32(destination + offset, readLE32(source.data_ + offset));
 			}
-			m_ramHistoryPages.consumeHistoryWrites(destinationOffset, bytes);
 			return;
 		}
 	}
@@ -663,7 +659,6 @@ void Memory::writeBytes(uint32_t addr, const u8* data, size_t length) {
 	if (isRamRange(addr, length)) {
 		const size_t offset = addr - RAM_BASE;
 		std::memcpy(m_ram + offset, data, length);
-		m_ramHistoryPages.consumeHistoryWrites(offset, length);
 		return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U8);

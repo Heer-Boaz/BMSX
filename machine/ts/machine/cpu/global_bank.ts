@@ -68,7 +68,6 @@ export class GlobalBank {
 		const ram = this.memory.ramData();
 		ram.fill(0, offset, offset + 12 * capacity);
 		ram.copyWithin(offset, source, source + 4 * this.count);
-		this.memory.invalidateRamWrite(offset, 12 * capacity);
 		this.base = base; this.capacity = capacity;
 		this.slots.bindRam(this.memory, offset + 12 * capacity, capacity, true);
 		for (let slot = 0; slot < this.count; ++slot) this.writeBucket(this.bucketFor(this.name(slot)), slot);

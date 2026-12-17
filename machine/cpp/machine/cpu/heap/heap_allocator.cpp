@@ -12,14 +12,12 @@
 namespace bmsx {
 namespace {
 constexpr u32 PAGE_MASK = HEAP_PAGE_SIZE - 1u;
-static_assert(HISTORY_PAGE_BYTE_SHIFT == BMSX_DLMALLOC_WATCH_SHIFT);
-static_assert(HISTORY_PAGE_CLEAN == BMSX_DLMALLOC_HISTORY_CLEAN);
 }
 
 HeapAllocator::HeapAllocator(Memory& memory)
 	: m_memory(memory)
 	, m_management((static_cast<u32>(memory.ramByteCount()) & ~PAGE_MASK) - RUNTIME_MANAGEMENT_SIZE)
-	, m_arena{memory.ramData(), m_management + BMSX_DLMALLOC_STATE_OFFSET, memory.ramHistoryPages().pageData()} {
+	, m_arena{memory.ramData(), m_management + BMSX_DLMALLOC_STATE_OFFSET} {
 	reset(RAM_BASE);
 }
 
@@ -31,7 +29,6 @@ u32 HeapAllocator::floorOffset(u32 address) const {
 void HeapAllocator::reset(u32 floorAddress) {
 	std::memset(m_memory.ramData() + m_management, 0, RUNTIME_MANAGEMENT_SIZE);
 	writeLE32(m_memory.ramData() + m_management + HEAP_NIL_NODE_OFFSET + static_cast<u32>(HashNodeField::Link), static_cast<u32>(TABLE_NODE_CHAIN_END));
-	m_memory.invalidateRamWrite(m_management, RUNTIME_MANAGEMENT_SIZE);
 	const u32 floor = floorOffset(floorAddress);
 	bmsx_dlmalloc_reset(m_arena, floor, m_management);
 	m_memory.setRamBusEnd(RAM_BASE + floor);

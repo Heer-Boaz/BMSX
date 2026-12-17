@@ -24,7 +24,6 @@ void Thread::select(u32 selected) {
 	stack = {};
 	stackCapacity = 0;
 	boundProtectedOffset = 0;
-	recordedWriteEpoch = 0;
 }
 
 ThreadStatus Thread::status() const { return static_cast<ThreadStatus>(read(ThreadField::Status)); }
@@ -79,12 +78,10 @@ void Thread::pushClosing(u32 slot, Value value) {
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), base());
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), slot);
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
-	memory.invalidateRamWrite(addr, PROTECTED_CALL_BYTES);
 	setProtectedDepth(index + 1);
 }
 
 void Thread::bindStack() {
-	recordedWriteEpoch = 0;
 	const auto layout = ThreadRecord::storageLayout(heap.memory, address);
 	stackCapacity = layout.valueCapacity;
 	boundProtectedOffset = layout.protectedAddress(0);
@@ -106,7 +103,6 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	stackCapacity = capacity;
 	stack = ValueSpan(heap.memory, offset, capacity);
 	rebindRegisters();
-	recordedWriteEpoch = 0;
 }
 
 void Thread::growStack(size_t valueEnd, Value root) {

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 
-import { HISTORY_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/history_pages';
 import { AcceptedInterruptKind } from '../../machine/ts/machine/cpu/cpu';
 import type {
 	InputControllerInputSource,
@@ -457,7 +456,7 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 });
 
 test('MMIO starts DMA, yields the bus, and resumes only after real burst completion', () => {
-	const code = new Uint8Array(HISTORY_PAGE_BYTE_SIZE);
+	const code = new Uint8Array(1024);
 	for (let word = 0; word < 5; ++word) {
 		writeABC(code, word, Bc.STU32, word, 5, word === 4 ? 5 : word);
 	}

@@ -42,7 +42,6 @@ struct JoinBuffer {
 		}
 		const u32 pos = data - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE + used;
 		std::memcpy(mem.ramData() + pos, suffix.data(), suffix.size());
-		mem.invalidateRamWrite(pos, suffix.size());
 		mem.writeRamRecordWord(box + Length, needed);
 		return box;
 	}

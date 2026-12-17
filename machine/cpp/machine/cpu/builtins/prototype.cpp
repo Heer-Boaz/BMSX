@@ -52,7 +52,6 @@ u32 CPU::buildPrototype(Value description) {
 		reinterpret_cast<Value*>(proto + layout.k)[index] = TableRecord(m_heap, kn).get(valueInteger(index + 1));
 	for (u32 index = 0; index < sizeuv; ++index)
 		writeLE16(proto + layout.uv + BLUA32_UV_SIZE * index, static_cast<u16>(valuePayload(TableRecord(m_heap, uv).get(valueInteger(index + 1)))));
-	m_memory.invalidateRamWrite(offset, layout.sizept);
 	m_heap.publishObject(address);
 	return address;
 }

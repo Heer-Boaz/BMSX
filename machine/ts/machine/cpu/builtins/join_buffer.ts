@@ -42,7 +42,7 @@ function appendJoinBuffer(heap: GcHeap, box: number, tail: ConcatBuffer, method:
 		}
 	}
 	const pos = data - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE + used;
-	ram.set(tail.bytes.subarray(0, n), pos); mem.invalidateRamWrite(pos, n);
+	ram.set(tail.bytes.subarray(0, n), pos);
 	mem.writeRamRecordWord(box + LENGTH, needed);
 	return box;
 }

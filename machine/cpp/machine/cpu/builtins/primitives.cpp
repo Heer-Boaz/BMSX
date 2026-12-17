@@ -255,7 +255,6 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 				out.push(isTruthy(args[1]) ? valueFloat(static_cast<float>(bits >> 40) * 0x1p-24f)
 					: valueInteger(static_cast<i32>(bits)));
 			}
-			m_memory.invalidateRamWrite(offset, LuaRandom::stateBytes);
 			break;
 		}
 		case BuiltinFunctionId::StringReplacement: {

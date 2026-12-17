@@ -53,7 +53,6 @@
 |  mov CARG4, CARG1
 |  add CARG1, CARG2, #tab_meta
 |  str CARG3, [CARG1]
-|  private_write
 |  mov CARG1, CARG4
 |  mov CARG2, #tag_table
 |  b ->fff_restv

@@ -15,7 +15,6 @@ void initialize(Memory& memory, u32 address, u32 pc, u8 white, u32 count) {
 	if (count) {
 		const u32 slots = captureWordAddress(address, 0) & RAM_RECORD_WORD_MASK;
 		std::memset(memory.ramData() + slots, 0, count * sizeof(u32));
-		memory.invalidateRamWrite(slots, count * sizeof(u32));
 	}
 }
 

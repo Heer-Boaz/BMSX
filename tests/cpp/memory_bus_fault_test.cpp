@@ -110,7 +110,7 @@ void testPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
 	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	const u32 end = RAM_BASE + 2u * HISTORY_PAGE_BYTE_SIZE;
+	const u32 end = RAM_BASE + 2u * 1024u;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4u, 0x12345678u);
 	require(memory.readMappedU8(end - 1u) == 0x12u && memory.readMappedU16LE(end - 2u) == 0x1234u
@@ -162,7 +162,7 @@ void testPublicRamBusAperture() {
 	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_F64, end);
 	require(memory.readRamRecordWord(end - 4u) == 0u && memory.readRamRecordWord(end) == 0x89abcdefu,
 		"F64 retains its admitted first cycle but cannot write its private second cycle");
-	memory.setRamBusEnd(end + HISTORY_PAGE_BYTE_SIZE); memory.clearBusFault();
+	memory.setRamBusEnd(end + 1024u); memory.clearBusFault();
 	require(memory.readMappedU32LE(end) == 0x89abcdefu, "a larger live end exposes newly assigned static RAM");
 	memory.setRamBusEnd(end); memory.clearBusFault();
 	require(memory.readMappedU32LE(end) == 0u, "shrinking the end revokes ordinary RAM access");
@@ -175,7 +175,7 @@ void testDmaPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
 	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
-	const u32 end = RAM_BASE + 2u * HISTORY_PAGE_BYTE_SIZE, publicWords = RAM_BASE + 0x80u;
+	const u32 end = RAM_BASE + 2u * 1024u, publicWords = RAM_BASE + 0x80u;
 	const MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4u, 0x12345678u); memory.writeRamRecordWord(end, 0x89abcdefu);
@@ -188,7 +188,7 @@ void testDmaPublicRamBusAperture() {
 	require(memory.readRamRecordWord(end - 4u) == 0x12345678u && memory.readRamRecordWord(end) == 0x89abcdefu,
 		"DMA preserves its public destination prefix without modifying a private destination");
 	requireBusFault(memory, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U32, end);
-	memory.clearBusFault(); memory.setRamBusEnd(end + HISTORY_PAGE_BYTE_SIZE);
+	memory.clearBusFault(); memory.setRamBusEnd(end + 1024u);
 	memory.transferDmaBlock(publicWords, end - 4u, 2u, 4u, 4u, signals, signals);
 	require(memory.readRamRecordWord(end) == 0x76543210u && memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_NONE,
 		"the DMA span fast path uses the current enlarged public aperture");

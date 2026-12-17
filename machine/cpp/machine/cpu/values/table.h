@@ -188,22 +188,12 @@ private:
 	bool freeSeparateStorage();
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }
-	template<bool BulkWrite> struct HashStorage {
-		Memory* memory;
+	struct HashBody {
 		TableNode* nodes;
 		u32 count, storage;
 		int findFreeIndex(int first) const;
 		i32 next(u32 slot) const { return nodes[slot].next; }
-		void setNext(u32 slot, i32 next) const {
-			nodes[slot].next = next;
-			if constexpr (!BulkWrite)
-				memory->recordPrivateValueWrite(&nodes[slot].next);
-		}
-		void write(Value& slot, Value v) const {
-			slot = v;
-			if constexpr (!BulkWrite)
-				memory->recordPrivateValueWrite(&slot);
-		}
+		void setNext(u32 slot, i32 next) const { nodes[slot].next = next; }
 		BMSX_ALWAYS_INLINE int findNode(Value key, u32 home) const {
 			i32 i = static_cast<i32>(home);
 			do {
@@ -213,17 +203,13 @@ private:
 			return -1;
 		}
 	};
-	using HashBody = HashStorage<false>;
-	using RebuildBody = HashStorage<true>;
-	template<bool BulkWrite = false>
-	HashStorage<BulkWrite> hashBody(u32 count) const { return hashBodyAt<BulkWrite>(hashAddress(), count); }
-	template<bool BulkWrite = false>
-	HashStorage<BulkWrite> hashBodyAt(u32 storage, u32 count) const {
-		return {m_memory, reinterpret_cast<TableNode*>(m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK)), count, storage};
+	HashBody hashBody(u32 count) const { return hashBodyAt(hashAddress(), count); }
+	HashBody hashBodyAt(u32 storage, u32 count) const {
+		return {reinterpret_cast<TableNode*>(m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK)), count, storage};
 	}
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;
-	static int reinsertMapping(std::span<Value> array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
+	static int reinsertMapping(std::span<Value> array, const HashBody& body, int& nextFree, Value key, Value value) noexcept;
 	int insertHashWithoutGrowth(const HashBody& body, u32 home, const Value& key) noexcept;
 	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
@@ -243,13 +229,11 @@ private:
 	BMSX_ALWAYS_INLINE void overwriteNode(u8* node, Value value) {
 		m_heap->writeTableValue(m_address, value);
 		*reinterpret_cast<Value*>(node) = value;
-		m_memory->recordPrivateValueWrite(node);
 	}
 	// A revived key becomes a live edge again, even for a scalar value.
 	void reviveNode(u8* node, Value key, Value value) {
 		m_heap->writeTableEntry(m_address, key, value);
 		*reinterpret_cast<Value*>(node) = value;
-		m_memory->recordPrivateValueWrite(node);
 		invalidateMetamethod(key);
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);

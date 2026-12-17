@@ -9,7 +9,6 @@
 #include "machine/devices/cartridge/controller.h"
 #include "machine/memory/bus_signals.h"
 #include "machine/memory/guest_space.h"
-#include "machine/memory/history_pages.h"
 #include "machine/memory/word_counters.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/memory_map.h"
@@ -62,37 +61,20 @@ public:
 	u8* ramData() { return m_ram; }
 	const u8* ramData() const { return m_ram; }
 	size_t ramByteCount() const { return m_ramByteCount; }
-	HistoryPageWrites& ramHistoryPages() { return m_ramHistoryPages; }
-	const HistoryPageWrites& ramHistoryPages() const { return m_ramHistoryPages; }
 	// The CPU record port addresses physical RAM, including bytes under MMIO.
 	u32 readRamRecordWord(u32 address) const {
 		return readLE32(m_ram + (address & RAM_RECORD_WORD_MASK));
 	}
 	void writeRamRecordWord(u32 address, u32 value) {
-		const u32 offset = address & RAM_RECORD_WORD_MASK;
-		writeLE32(m_ram + offset, value);
-		m_ramHistoryPages.pageData()[offset >> HISTORY_PAGE_BYTE_SHIFT] = 0u;
+		writeLE32(m_ram + (address & RAM_RECORD_WORD_MASK), value);
 	}
 	void writeRamRecordPair(u32 address, u32 first, u32 second) {
 		const u32 offset = address & (MAIN_RAM_SIZE - 2 * sizeof(u32));
 		writeLE32(m_ram + offset, first);
 		writeLE32(m_ram + offset + sizeof(u32), second);
-		m_ramHistoryPages.pageData()[offset >> HISTORY_PAGE_BYTE_SHIFT] = 0u;
 	}
 	u8 readRamRecordByte(u32 address) const { return m_ram[address & (MAIN_RAM_SIZE - 1u)]; }
-	void writeRamRecordByte(u32 address, u8 value) {
-		const u32 offset = address & (MAIN_RAM_SIZE - 1u);
-		m_ram[offset] = value;
-		m_ramHistoryPages.pageData()[offset >> HISTORY_PAGE_BYTE_SHIFT] = 0u;
-	}
-	// A physical RAM write outside the record port: rewind sees its pages.
-	void invalidateRamWrite(size_t offset, size_t byteLength) {
-		m_ramHistoryPages.consumeHistoryWrites(offset, byteLength);
-	}
-	// One aligned slot (a whole Value, or one of its words) cannot straddle a page.
-	void recordPrivateValueWrite(const void* slot) {
-		m_ramHistoryPages.pageData()[(reinterpret_cast<const u8*>(slot) - m_ram) >> HISTORY_PAGE_BYTE_SHIFT] = 0u;
-	}
+	void writeRamRecordByte(u32 address, u8 value) { m_ram[address & (MAIN_RAM_SIZE - 1u)] = value; }
 	const Span<const u8>& systemRomStorage() const { return m_systemRom; }
 	u32 ramBusEnd() const { return m_ramBusEnd; }
 	void setRamBusEnd(u32 end);
@@ -188,7 +170,6 @@ private:
 	size_t m_ramByteCount;
 	u8* m_ram;
 	u32 m_ramBusEnd;
-	HistoryPageWrites m_ramHistoryPages;
 	Span<const u8> m_systemRom;
 	CartridgeController m_cartridgeController;
 	mutable std::vector<u32> m_ioSlots;

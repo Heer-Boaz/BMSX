@@ -72,21 +72,8 @@
 |  sub CARG2, CARG2, #width
 |  cmp CARG1, CARG2
 |  bhi ->done
-|  sub CARG1, CARG1, #ram_base
-|// A nonzero watch group means code or a clean rewind page.
-|// The C++ store must see the first write, never a partial one.
-|  ldr RB, [DISPATCH, #run_historyPages]
-|  lsr CARG2, CARG1, #page_shift
-|  ldr CARG3, [RB, CARG2, lsl #2]
-|.if width == 8
-|  add CARG4, CARG1, #4
-|  cmp CARG2, CARG4, lsr #page_shift
-|  bne ->done
-|.endif
-|  cmp CARG3, #0
-|  bne ->done
 |  ldrd CARG3, [BASE, RA]
-|  ldr RB, [DISPATCH, #run_ram]
+|  ldr RB, [DISPATCH, #run_guest]
 |.if fp
 |  cmp CARG4, #tag_float
 |  beq >1

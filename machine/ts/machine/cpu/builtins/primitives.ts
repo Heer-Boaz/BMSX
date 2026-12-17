@@ -242,7 +242,6 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 				if (length < 3) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				seedRandom(cpu.memory.ramWords, word, integerOperand(registers.get(base + 1)), integerOperand(registers.get(base + 2)));
 			} else out.push(drawRandom(cpu.memory.ramWords, word, length > 1 && registers.isTruthy(base + 1)));
-			cpu.memory.invalidateRamWrite(offset, LUA_RANDOM_STATE_BYTES);
 			break;
 		}
 		case BuiltinFunctionId.StringReplacement: {

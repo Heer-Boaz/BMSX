@@ -95,43 +95,17 @@ void fullByteChainsWidenOnRehash(bmsx::CPU& cpu) {
 	copy.clear();
 }
 
-void tableSlotWritesMarkTheirHistoryPage(bmsx::CPU& cpu) {
-	using namespace bmsx;
-	constexpr u32 capacity = 2 * HISTORY_PAGE_BYTE_SIZE / sizeof(Value);
-	auto table = cpu.createTable(capacity, 0);
-	table.setInteger(1, valueInteger(7));
-	const u32 word = table.arrayAddress() & RAM_RECORD_WORD_MASK;
-	const u32 wordPage = word >> HISTORY_PAGE_BYTE_SHIFT;
-	const u32 lastPage = (word + (capacity - 1) * sizeof(Value)) >> HISTORY_PAGE_BYTE_SHIFT;
-	auto& watches = cpu.memory().ramHistoryPages();
-	watches.armHistoryWrites();
-	table.setInteger(1, valueBool(false));
-	require(watches.historyPageDirty(wordPage, wordPage + 1) && !watches.historyPageDirty(lastPage, lastPage + 1),
-		"changing one table value dirties its page, not the untouched tail");
-	watches.disarmHistoryWrites();
-	table.clear();
-}
-
-void rebuildingHashMarksAllDestinationPages(bmsx::CPU& cpu) {
+void rebuildingHashKeepsEveryEntry(bmsx::CPU& cpu) {
 	using namespace bmsx;
 	constexpr i32 capacity = 1024;
 	auto table = cpu.createTable(capacity * 4, capacity);
 	for (i32 i = 1; i <= 4 * capacity; ++i) table.setInteger(i, valueInteger(i));
 	const u32 array = table.arrayAddress();
-	const u32 middlePage = ((array & RAM_RECORD_WORD_MASK) + 2 * HISTORY_PAGE_BYTE_SIZE) >> HISTORY_PAGE_BYTE_SHIFT;
 	for (i32 i = 1; i <= capacity; ++i) table.setInteger(-i, valueInteger(i));
 	const u32 oldStorage = table.hashAddress();
-	auto& watches = cpu.memory().ramHistoryPages();
-	watches.armHistoryWrites();
 	table.setInteger(-capacity - 1, valueBool(false));
 	require(table.hashAddress() != oldStorage && table.hashSlots() > capacity, "the insertion replaces the full hash");
-	require(table.arrayAddress() == array && !watches.historyPageDirty(middlePage, middlePage + 1),
-		"rehashing does not write the retained array payload");
-	const u32 begin = table.hashAddress() & RAM_RECORD_WORD_MASK;
-	const u32 end = begin + TableRecord::storageBytes(0, table.hashSlots());
-	for (u32 page = begin >> HISTORY_PAGE_BYTE_SHIFT; page <= (end - 1u) >> HISTORY_PAGE_BYTE_SHIFT; ++page)
-		require(watches.historyPageDirty(page, page + 1), "rebuilding marks the full destination for rewind");
-	watches.disarmHistoryWrites();
+	require(table.arrayAddress() == array, "rehashing retains the array part");
 	for (i32 i = 1; i <= capacity; ++i)
 		require(table.getInteger(-i) == valueInteger(i), "reinserted hash entries remain reachable through collisions");
 	require(valueTag(table.getInteger(-capacity - 1)) == ValueTag::False, "the triggering assignment remains present");
@@ -257,8 +231,7 @@ int main() {
 		mixedGrowthKeepsUnchangedStorage(cpu);
 		firstIntegerPlacement(cpu);
 		partialArrayDensity(cpu);
-		tableSlotWritesMarkTheirHistoryPage(cpu);
-		rebuildingHashMarksAllDestinationPages(cpu);
+		rebuildingHashKeepsEveryEntry(cpu);
 		hashBudgetFollowsReservedSlots(cpu);
 		reservedHashSurvivesDeletionAndRestore(cpu);
 		mixedArrayMigrationPreservesRawValues(cpu);

@@ -16,7 +16,6 @@ namespace bmsx {
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(GC_RECORD_SHIFT == 3 && MAIN_RAM_SIZE == (1u << 22) && RAM_BASE % MAIN_RAM_SIZE == 0);
-	static_assert(HISTORY_PAGE_BYTE_SHIFT == 10);
 	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
@@ -45,9 +44,9 @@ void ScalarWindow::emitOffsets() {
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
 	FIELD(kbase); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
-	FIELD(typeNames); FIELD(resumeAt); FIELD(history); FIELD(threadRecord);
+	FIELD(typeNames); FIELD(resumeAt); FIELD(threadRecord);
 	FIELD(threadAddress); FIELD(rootThread);
-	FIELD(guest); FIELD(ram); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(historyPages); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(guest); FIELD(ram); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(gcControl); FIELD(stackEnd);
 	FIELD(globals); FIELD(systemGlobals);
 	EQU(empty_string, EMPTY_STRING);
 #undef FIELD
@@ -64,7 +63,6 @@ void ScalarWindow::emitOffsets() {
 	static_assert(SYSTEM_ROM_BASE == 0 && SYSTEM_ROM_SIZE <= IO_BASE);
 	EQU(ram_base, RAM_BASE);
 	EQU(cart_base, CART_ROM_BASE);
-	EQU(page_shift, HISTORY_PAGE_BYTE_SHIFT);
 	// vm_arm.dasc PC2PROTO: every field is relative to bc[0].
 #define PROTO(name, field) EQU(proto_##name, int(BLUA32_PROTO_##field##_OFFSET) - int(BLUA32_PROTO_SIZE))
 	PROTO(k, K); PROTO(params, NUMPARAMS); PROTO(framesize, FRAMESIZE);

@@ -96,7 +96,6 @@ import {
 	MAPPED_BUS_DMA_BLOCK_END,
 	type MappedBusSignals,
 } from './bus_signals';
-import { HISTORY_PAGE_BYTE_SHIFT, HistoryPageWrites } from './history_pages';
 
 export const enum MemoryRegionKind { Ram, SystemRom, Cartridge, Io, Other }
 
@@ -237,7 +236,6 @@ export class Memory {
 	// Same physical bytes through the aligned native word port.
 	public readonly ramWords: Uint32Array;
 	public readonly ramFloats: Float32Array;
-	private readonly historyPages: HistoryPageWrites;
 	private readonly ioSlots: Uint32Array;
 	private readonly ioReadContexts: unknown[];
 	private readonly ioWriteContexts: unknown[];
@@ -263,7 +261,7 @@ export class Memory {
 
 	public constructor(init: MemoryInit, ramByteCount: number) {
 		// The allocator and CPU view the same fixed backing. The page after the
-		// guest range is only for host write watches and Wasm execution.
+		// guest range is only for Wasm execution.
 		this.guestBacking = new WebAssembly.Memory({ initial: DLMALLOC_WASM_PAGE_COUNT, maximum: DLMALLOC_WASM_PAGE_COUNT });
 		const buffer = this.guestBacking.buffer;
 		this.guestBytes = new Uint8Array(buffer, 0, CART_BUS_END);
@@ -276,7 +274,6 @@ export class Memory {
 		this.ramView = new DataView(buffer, RAM_BASE, ramByteCount);
 		this.ramWords = new Uint32Array(buffer, RAM_BASE, ramByteCount >>> 2);
 		this.ramFloats = new Float32Array(buffer, RAM_BASE, ramByteCount >>> 2);
-		this.historyPages = new HistoryPageWrites(ramByteCount, buffer, CART_BUS_END);
 		this.ioSlots = new Uint32Array(IO_SLOT_COUNT);
 		this.ioReadContexts = new Array<unknown>(IO_SLOT_COUNT);
 		this.ioWriteContexts = new Array<unknown>(IO_SLOT_COUNT);
@@ -307,17 +304,13 @@ export class Memory {
 		return bindDlmalloc(this.guestBacking, stateOffset);
 	}
 
-	public ramHistoryPages(): HistoryPageWrites { return this.historyPages; }
-
 	// The CPU record port addresses physical RAM, including bytes under MMIO.
 	public readRamRecordWord(address: number): number {
 		return this.ramWords[(address & RAM_RECORD_WORD_MASK) >>> 2];
 	}
 
 	public writeRamRecordWord(address: number, value: number): void {
-		const offset = address & RAM_RECORD_WORD_MASK;
-		this.ramWords[offset >>> 2] = value;
-		this.historyPages.pageData()[offset >>> HISTORY_PAGE_BYTE_SHIFT] = 0;
+		this.ramWords[(address & RAM_RECORD_WORD_MASK) >>> 2] = value;
 	}
 
 	public writeRamRecordPair(address: number, first: number, second: number): void {
@@ -325,21 +318,13 @@ export class Memory {
 		const word = offset >>> 2;
 		this.ramWords[word] = first;
 		this.ramWords[word + 1] = second;
-		this.historyPages.pageData()[offset >>> HISTORY_PAGE_BYTE_SHIFT] = 0;
 	}
 
 	public readRamRecordByte(address: number): number {
 		return this.ram[address & (MAIN_RAM_SIZE - 1)];
 	}
 	public writeRamRecordByte(address: number, value: number): void {
-		const offset = address & (MAIN_RAM_SIZE - 1);
-		this.ram[offset] = value;
-		this.historyPages.pageData()[offset >>> HISTORY_PAGE_BYTE_SHIFT] = 0;
-	}
-
-	// A physical RAM write outside the record port: rewind sees its pages.
-	public invalidateRamWrite(offset: number, byteLength: number): void {
-		this.historyPages.consumeHistoryWrites(offset, byteLength);
+		this.ram[address & (MAIN_RAM_SIZE - 1)] = value;
 	}
 
 	public systemRomStorage(): RomStorage { return this.systemRom; }
@@ -507,7 +492,6 @@ export class Memory {
 		if (!this.isRamRange(addr, 1)) return false;
 		const offset = addr - RAM_BASE;
 		this.ram[offset] = value & 0xff;
-		this.historyPages.consumeHistoryWrites(offset, 1);
 		return true;
 	}
 
@@ -519,7 +503,6 @@ export class Memory {
 		} else {
 			writeLE32(this.ram, offset, value);
 		}
-		this.historyPages.consumeHistoryWrites(offset, byteLength);
 		return true;
 	}
 
@@ -752,7 +735,6 @@ export class Memory {
 				for (let offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
 					writeLE32(this.ram, destination + offset, readLE32(view.bytes, view.byteOffset + offset));
 				}
-				this.historyPages.consumeHistoryWrites(destination, bytes);
 				return;
 			}
 		}
@@ -973,7 +955,6 @@ export class Memory {
 		if (this.isRamRange(addr, bytes.byteLength)) {
 			const offset = addr - RAM_BASE;
 			this.ram.set(bytes, offset);
-			this.historyPages.consumeHistoryWrites(offset, bytes.byteLength);
 			return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U8);
@@ -983,7 +964,6 @@ export class Memory {
 		if (this.isRamRange(dstAddr, length)) {
 			const offset = dstAddr - RAM_BASE;
 			this.ram.set(src.subarray(srcOffset, srcOffset + length), offset);
-			this.historyPages.consumeHistoryWrites(offset, length);
 			return;
 		}
 		this.raiseBusFault(BUS_FAULT_UNMAPPED, dstAddr, BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_U8);

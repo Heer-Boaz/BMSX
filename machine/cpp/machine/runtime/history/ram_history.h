@@ -15,8 +15,8 @@ class Memory;
 class RamHistory {
 public:
 	using PageMap = std::vector<u32>;
-	void capture(Memory& memory, const PageMap* baseline, PageMap& destination);
-	void restore(Memory& memory, const PageMap& baseline, const PageMap& source) const;
+	void capture(const Memory& memory, const PageMap* baseline, PageMap& destination);
+	void restore(Memory& memory, const PageMap& source) const;
 	void clear();
 
 private:

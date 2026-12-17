@@ -52,7 +52,6 @@ public:
 	Value get(size_t index) const { return m_slots[index]; }
 	void set(size_t index, Value value) requires (!Constant) {
 		m_slots[index] = value;
-		if (m_ram) m_ram->recordPrivateValueWrite(m_slots + index);
 	}
 	void setEncoded(size_t index, ValueTag tag, u32 payload) requires (!Constant) {
 		set(index, valueFromTag(tag, payload));
@@ -66,19 +65,16 @@ public:
 	void clear(size_t first, size_t count) requires (!Constant) {
 		if (count == 0) return;
 		clearLinear(first, count);
-		reportWrite(first, count);
 	}
 	void copyFrom(BasicValueSpan<true> source, size_t destination, size_t first, size_t count, size_t padded = 0) requires (!Constant) {
 		if (count != 0) copyLinearFrom(destination, source, first, count);
 		if (padded != 0) clearLinear(destination + count, padded);
-		reportWrite(destination, count + padded);
 	}
 	void placeByteIntegers(size_t destination, std::string_view bytes, size_t padded) requires (!Constant) {
 		const size_t copied = bytes.size();
 		for (size_t i = 0; i < copied; ++i)
 			m_slots[destination + i] = valueFromTag(ValueTag::Integer, static_cast<u8>(bytes[i]));
 		if (padded) clearLinear(destination + copied, padded);
-		reportWrite(destination, copied + padded);
 	}
 	BasicValueSpan subspan(size_t first, size_t count) const {
 		BasicValueSpan result(m_slots + first, count);
@@ -86,13 +82,7 @@ public:
 		return result;
 	}
 	// Writes inside the executing thread's register window: the "admitted"
-	// stores of the interpreter.
-	// Precondition: the owning thread recorded its window for the current
-	// rewind-history epoch (Thread::recordWindowWrites) and has not moved its
-	// stack since. Then these stores need neither the per-store history test
-	// of set() nor any bus call. Violating the precondition loses rewind
-	// history for the written page; it does not affect execution. Use set()
-	// everywhere else.
+	// stores of the interpreter, typed so frame fields stay in registers.
 	void setAdmitted(size_t index, Value value) requires (!Constant) {
 		reinterpret_cast<AdmittedValue*>(m_slots)[index].value = value;
 	}
@@ -108,10 +98,6 @@ private:
 	}
 	void clearLinear(size_t first, size_t count) requires (!Constant) {
 		std::fill_n(m_slots + first, count, valueNil());
-	}
-	void reportWrite(size_t first, size_t extent) {
-		if (!m_ram || extent == 0 || !m_ram->ramHistoryPages().historyWritesArmed()) return;
-		m_ram->ramHistoryPages().consumeHistoryWrites(slotAddress() + first * sizeof(Value), extent * sizeof(Value));
 	}
 	Slot* m_slots = nullptr;
 	size_t m_size = 0;

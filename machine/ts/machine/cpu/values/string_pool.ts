@@ -302,7 +302,6 @@ export class StringPool {
 			const base = this.heap.reserveBacking(4 * INITIAL_BUCKETS, 0, root);
 			const offset = storageOffset(base);
 			memory.ramData().fill(0, offset, offset + 4 * INITIAL_BUCKETS);
-			memory.invalidateRamWrite(offset, 4 * INITIAL_BUCKETS);
 			memory.writeRamRecordPair(this.metadataOffset + BUCKETS, base, INITIAL_BUCKETS);
 		} else if (!this.sweeping()) {
 			if ((control & RAM_BUCKET_REHASH) !== 0) {
@@ -343,7 +342,6 @@ export class StringPool {
 			} else {
 				ram.set(start === 0 && length === source.length ? source : source.subarray(start, start + length), offset);
 			}
-			memory.invalidateRamWrite(offset, length);
 		}
 		return this.publish(id, hash, length);
 	}

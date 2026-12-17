@@ -94,13 +94,13 @@ void exercisePressure(bmsx::CPU& cpu) {
 	const auto finished = observe();
 	const int remaining = cpu.instructionBudgetRemaining;
 	history.capture(memory, &midPages, finalPages);
-	history.restore(memory, finalPages, midPages); cpu.restoreRuntimeState(state);
+	history.restore(memory, midPages); cpu.restoreRuntimeState(state);
 	require(observe() == parked, "collector frontier, retained values and allocation target rewind together");
 	cpu.clearHaltUntilIrq();
 	for (int step = 0; global("pressure") == std::get<2>(parked) && step < 16; ++step)
 		require(cpu.run(2048) == RunResult::Yielded, "the uncaptured suffix has not completed");
 	require(global("pressure") != std::get<2>(parked), "the uncaptured prefix writes a fresh pressure object");
-	history.restore(memory, midPages, midPages); cpu.restoreRuntimeState(state);
+	history.restore(memory, midPages); cpu.restoreRuntimeState(state);
 	require(observe() == parked, "same-map seek restores the uncaptured allocation");
 	cpu.clearHaltUntilIrq();
 	require(runPressureStage(cpu) > 0, "rewind repeats scheduled final marking");

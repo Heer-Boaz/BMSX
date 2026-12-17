@@ -3,14 +3,13 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { HISTORY_PAGE_BYTE_SHIFT } from '../machine/ts/machine/memory/history_pages';
-import { CART_BUS_END, MAIN_RAM_SIZE } from '../machine/ts/spec/bmsx/memory_map';
+import { CART_BUS_END } from '../machine/ts/spec/bmsx/memory_map';
 
 // The fixed Wasm backing is the guest's address space and one host page
-// after it. The beginning of that page is Memory's rewind-watch group plane.
+// after it for the module's own data and stack.
 const pageCount = (CART_BUS_END >>> 16) + 1;
 const memoryBytes = pageCount * 0x10000;
-const globalBase = CART_BUS_END + (MAIN_RAM_SIZE >>> HISTORY_PAGE_BYTE_SHIFT) * Uint32Array.BYTES_PER_ELEMENT;
+const globalBase = CART_BUS_END;
 const stackBytes = 16 * 1024;
 
 const root = resolve(import.meta.dirname, '..');

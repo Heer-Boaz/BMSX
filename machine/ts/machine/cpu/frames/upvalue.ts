@@ -90,7 +90,6 @@ export function close(heap: GcHeap, address: number): void {
 	memory.ramData()[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
 	words[to] = words[from]; words[to + 1] = tag;
 	words[(offset + UPVALUE_REF) >>> 2] = address + UPVALUE_VALUE;
-	memory.invalidateRamWrite(offset, UPVALUE_RECORD_BYTES);
 	if (valueTagHasGcEdge(tag)) heap.writeBarrier(address, UPVALUE_NEXT);
 }
 
@@ -109,7 +108,6 @@ export function loadInto(memory: Memory, address: number, registers: ValueSlots,
 export function store(heap: GcHeap, address: number, tag: ValueTag, word: number): void {
 	const memory = heap.memory, words = memory.ramWords;
 	heap.writeUpvalue(address, tag, word);
-	const slot = words[(address - RAM_BASE + UPVALUE_REF) >>> 2] - RAM_BASE;
-	words[slot >>> 2] = word; words[(slot >>> 2) + 1] = tag;
-	memory.ramHistoryPages().recordPrivateValueWrite(slot);
+	const slot = (words[(address - RAM_BASE + UPVALUE_REF) >>> 2] - RAM_BASE) >>> 2;
+	words[slot] = word; words[slot + 1] = tag;
 }

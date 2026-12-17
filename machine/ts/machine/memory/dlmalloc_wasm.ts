@@ -1,4 +1,4 @@
-import { CART_BUS_END, RAM_BASE } from '../../spec/bmsx/memory_map';
+import { RAM_BASE } from '../../spec/bmsx/memory_map';
 import { DLMALLOC_WASM_BASE64 } from './dlmalloc_wasm.generated';
 
 export { DLMALLOC_WASM_PAGE_COUNT } from './dlmalloc_wasm.generated';
@@ -18,7 +18,7 @@ export interface DlmallocArena {
 }
 
 interface DlmallocModuleExports extends DlmallocArena {
-	bind(ram: number, state: number, watchGroups: number): void;
+	bind(ram: number, state: number): void;
 }
 
 let compiledModule: WebAssembly.Module | undefined;
@@ -26,6 +26,6 @@ let compiledModule: WebAssembly.Module | undefined;
 export function bindDlmalloc(memory: WebAssembly.Memory, state: number): DlmallocArena {
 	compiledModule ??= new WebAssembly.Module(Uint8Array.from(atob(DLMALLOC_WASM_BASE64), byte => byte.charCodeAt(0)));
 	const arena = new WebAssembly.Instance(compiledModule, { env: { memory } }).exports as unknown as DlmallocModuleExports;
-	arena.bind(RAM_BASE, state, CART_BUS_END);
+	arena.bind(RAM_BASE, state);
 	return arena;
 }

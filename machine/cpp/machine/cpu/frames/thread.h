@@ -97,27 +97,7 @@ struct Thread {
 	u32 reserveRegisterWindow(size_t base, size_t needed, Value root);
 	void bindStack();
 	u32 stackOffset() const;
-	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 	void setAdmittedMultres(i32 count) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(count)); }
-	// Rewind history is a mode, not a per-store test (the same idea as
-	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
-	// instruction). Once per history epoch the whole window is marked written:
-	// the value stack and this Thread's record. After
-	// that, admitted stores of the scalar interpreter (interpreter/dispatch.cpp: fetch and RESUME_SCALAR_FRONTIER) write Values and the top/base words
-	// without a history test. The cost is that untouched stack pages
-	// count as dirty in that epoch; a per-store test cost five instructions on
-	// every register write. recordedWriteEpoch is reset whenever the stack or
-	// the frame views are rebound (thread.cpp), because the recorded ranges
-	// moved; callers therefore record again after anything that can grow the
-	// stack. Protected handling uses the record owner.
-	void recordWindowWrites(HistoryPageWrites& watches) {
-		const u32 epoch = watches.historyEpoch();
-		if (recordedWriteEpoch == epoch) return;
-		recordedWriteEpoch = epoch;
-		if ((epoch & 1u) == 0u) return;
-		watches.consumeHistoryWrites(stackOffset(), stackByteLength());
-		watches.consumeHistoryWrites(address & RAM_RECORD_WORD_MASK, THREAD_HEAP_BYTES);
-	}
 	u32 protectedDepth() const;
 	int closingIndex(u32 base, u32 level) const;
 	void setProtectedDepth(u32 depth);
@@ -161,21 +141,15 @@ private:
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
 	// Frame entry and exit store the stack top and the running
-	// frame's base as plain stores. All of them lie in the
-	// window recordWindowWrites marks once per history epoch, and none is bus
-	// RAM, so one epoch test after the stores replaces a write-watch or
-	// history test per word. Marks are per epoch, so
-	// recording after the stores in the same call is equivalent.
+	// frame's base as plain stores.
 	void publishFrame(i32 top, i32 base) {
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(base));
-		recordWindowWrites(memory.ramHistoryPages());
 	}
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 	u32 boundProtectedOffset = 0;
-	u32 recordedWriteEpoch = 0;
 	GcHeap& heap;
 	Memory& memory;
 };

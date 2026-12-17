@@ -60,7 +60,6 @@ void GlobalBank::grow(u32 base, u32 capacity) {
 	if (old.count != 0u) {
 		std::memcpy(m_memory.ramData() + offset, m_memory.ramData() + (old.base & RAM_RECORD_WORD_MASK), 4u * old.count);
 	}
-	m_memory.invalidateRamWrite(offset, 12u * capacity);
 	bind({base, capacity, old.count});
 	m_values.copyFrom(prior, 0, 0, old.count);
 	m_values.clear(old.count, capacity - old.count);

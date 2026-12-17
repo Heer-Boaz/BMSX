@@ -90,7 +90,6 @@ void initialize(GcHeap& heap, u32 address, u32 valueBlock, Value entry) {
 	writeLE32(record + static_cast<u32>(ThreadField::StackBlock), valueBlock);
 	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), THREAD_INITIAL_VALUES);
 	const ThreadStorageLayout layout{valueBlock, THREAD_INITIAL_VALUES, 0u, 0u};
-	memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
 	layout.slots(memory).clear(0, THREAD_INITIAL_VALUES);
 }
 
@@ -109,7 +108,6 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 	// realloc keeps the slots; new ones are nil (the all-zero Value).
 	if (capacity > previous) {
 		std::memset(data + previous * sizeof(Value), 0, (capacity - previous) * sizeof(Value));
-		memory.invalidateRamWrite(offset + previous * sizeof(Value), (capacity - previous) * sizeof(Value));
 	}
 	if (capacity < previous) heap.arena.shrinkInPlace(old, bytes);
 	// A moved block moves the open cells' slots with it.
@@ -133,7 +131,6 @@ u32 growProtected(GcHeap& heap, u32 address, u32 capacity) {
 	const u32 offset = block & RAM_RECORD_WORD_MASK;
 	const u32 occupied = count(memory, address, ThreadField::ProtectedDepth) * PROTECTED_CALL_BYTES;
 	std::memset(memory.ramData() + offset + occupied, 0, bytes - occupied);
-	memory.invalidateRamWrite(offset + occupied, bytes - occupied);
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedBlock), block);
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedCapacity), capacity);
 	heap.budget.resizeRecordCharge(previous * PROTECTED_CALL_BYTES, bytes);
@@ -148,7 +145,6 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 	const u32 next = capacity / 2, bytes = next * stride;
 	const u32 spare = (block & RAM_RECORD_WORD_MASK) + depth * stride;
 	std::memset(heap.memory.ramData() + spare, 0, bytes - depth * stride);
-	heap.memory.invalidateRamWrite(spare, bytes - depth * stride);
 	heap.arena.shrinkInPlace(block, bytes);
 	heap.memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedCapacity), next);
 	heap.budget.resizeRecordCharge(capacity * stride, bytes);

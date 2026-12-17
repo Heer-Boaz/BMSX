@@ -110,7 +110,7 @@ export function exerciseGcPressure(cpu: CPU): void {
 	};
 	const parked = observe(), state = cpu.captureRuntimeState();
 	const history = new RamHistory(); history.start(cpu.memory);
-	const midPages = history.capture(cpu.memory, null);
+	const midPages = history.capture(null);
 	const verify = () => {
 		assert.deepEqual(oldNames.map(global), oldValues, 'retained identities do not move');
 		assert.equal(cpu.gc.tables.getStringKey(owner, childKey), child);
@@ -122,14 +122,14 @@ export function exerciseGcPressure(cpu: CPU): void {
 	};
 	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify();
 	const finished = observe(), remaining = cpu.instructionBudgetRemaining;
-	const finalPages = history.capture(cpu.memory, midPages);
-	history.restore(cpu.memory, finalPages, midPages); cpu.restoreRuntimeState(state);
+	const finalPages = history.capture(midPages);
+	history.restore(midPages); cpu.restoreRuntimeState(state);
 	assert.deepEqual(observe(), parked, 'collector frontier, retained values and allocation target rewind together');
 	cpu.clearHaltUntilIrq();
 	for (let step = 0; global('pressure') === parked.pressure && step < 16; ++step)
 		assert.equal(cpu.run(2048), RunResult.Yielded);
 	assert.notEqual(global('pressure'), parked.pressure, 'the uncaptured prefix writes a fresh pressure object');
-	history.restore(cpu.memory, midPages, midPages); cpu.restoreRuntimeState(state);
+	history.restore(midPages); cpu.restoreRuntimeState(state);
 	assert.deepEqual(observe(), parked, 'same-map seek restores the uncaptured allocation');
 	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify();
 	assert.deepEqual(observe(), finished, 'the allocation suffix reproduces the observed heap and caller');

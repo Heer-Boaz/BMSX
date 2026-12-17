@@ -112,7 +112,6 @@ export class TableRecords {
 		if (!source.length) return;
 		const target = address & RAM_RECORD_WORD_MASK, memory = this.heap.memory;
 		memory.ramWords.set(source, target >>> 2);
-		memory.invalidateRamWrite(target, source.length << 2);
 	}
 	public copyOwn(source: number): number {
 		const array = this.arrayCapacity(source), hash = this.hashSize(source);
@@ -133,7 +132,6 @@ export class TableRecords {
 		if (!bytes) return;
 		const start = src & RAM_RECORD_WORD_MASK, target = dst & RAM_RECORD_WORD_MASK;
 		this.heap.memory.ramData().copyWithin(target, start, start + bytes);
-		this.heap.memory.invalidateRamWrite(target, bytes);
 	}
 	public static hashStorageBytes(count: number): number { return count * HASH_NODE_BYTES; }
 	private hashNext(nodes: number, node: number): number {
@@ -179,7 +177,6 @@ export class TableRecords {
 		const memory = this.heap.memory, start = (address & RAM_RECORD_WORD_MASK) + retained * VALUE_BYTES;
 		const bytes = (capacity - retained) * VALUE_BYTES;
 		memory.ramData().fill(0, start, start + bytes);
-		memory.invalidateRamWrite(start, bytes);
 	}
 	private initializeHash(address: number, count: number): void {
 		if (!count) return;
@@ -189,7 +186,6 @@ export class TableRecords {
 		for (let node = base; node < base + bytes; node += HASH_NODE_BYTES) {
 			writeLE32(ram, node + HASH_NODE_LINK, TABLE_HASH_NEXT_END);
 		}
-		memory.invalidateRamWrite(base, bytes);
 	}
 	private freeSeparateStorage(record: number): boolean {
 		const hash = this.hashAddress(record), array = this.arrayAddress(record), tail = record + TableRecords.HEADER_BYTES;
@@ -312,8 +308,6 @@ export class TableRecords {
 		this.heap.writeTableAssignment(record, tag, word, insertedKey);
 		memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
 		memory.ramData()[node + HASH_NODE_VALUE_TAG] = tag;
-		const watches = memory.ramHistoryPages();
-		if (watches.historyEpoch() & 1) watches.consumeHistoryWrites(node + HASH_NODE_VALUE_WORD, HASH_NODE_VALUE_TAG - HASH_NODE_VALUE_WORD + 1);
 	}
 	public getStringKey(record: number, key: StringId): Value {
 		const node = this.stringNode(record, key), memory = this.heap.memory;
@@ -708,7 +702,6 @@ export class TableRecords {
 			words[at] = slots.getPayload(first + i);
 			words[at + 1] = slots.getTag(first + i);
 		}
-		memory.invalidateRamWrite(address, count * VALUE_BYTES);
 	}
 	public length(record: number): number {
 		let high = this.arrayCapacity(record), low = 0;
