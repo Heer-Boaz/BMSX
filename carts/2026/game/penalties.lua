@@ -151,7 +151,12 @@ local follow_through<const> = function(match)
 	if not released or stance.takeoff~=0 then
 		kick.goalkeeper:defend_penalty(match,kick,tick)
 	end
-	if released then match.ball:advance_flight(kick,tick) end
+	-- 18EA4 / 18EB8: zero ground speed settles the verdict, not the
+	-- bounce. Only a catch removes the ball from the flight task.
+	local ball<const> = match.ball
+	if released or (kick.resolved==missed and not stance.saved and (ball.vz~=0 or kick.z~=0)) then
+		ball:advance_flight(kick,tick)
+	end
 	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
 end

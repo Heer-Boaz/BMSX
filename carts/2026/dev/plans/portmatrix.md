@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.895 | 4.924 | 7.581 | 56 | 321 | 159 | 54 | 1.800 | 33,06% |
+| main | 14.895 | 5.127 | 7.364 | 56 | 321 | 165 | 57 | 1.805 | 34,42% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.408 | 4.924 | 7.581 | 56 | 334 | 159 | 54 | 2.300 | 31,96% |
+| Samen | 15.408 | 5.127 | 7.364 | 56 | 334 | 165 | 57 | 2.305 | 33,27% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 18E4C–19550 · 2CA58–2CA6C · 2CBDC–2CBE6 | 217 routes beoordeeld. Na een zwakke misser loopt de verticale stuit door zonder tweede uitslag. 1914A/19154 (parallelle cameraterugloop) en 1939C (vrijgave 28CA) blijven open. | Eenmalige proef met kracht nul: vóór fix bal bevroren, erna volgende stuit en één misser. penalties, two_ports, discipline en keeper_defence: 79/79. |
 | 18824–18E4A | Strafschopkeeper: 239 routes beoordeeld. 236 gekoppeld, twee zonder effect, één onbereikbaar. LSR.B #8 wist de byte, dus de vaardigheidsvergelijking bij 188F0 kan niet lenen. | penalties en two_ports: 38/38. Statische controle van alle 15.332 routesleutels. |
 | 18570–1881A · 19552–19604 · 2CB70–2CCAE · 2D186–2D45A | Strafschoppen: 245 routes beoordeeld, waarvan 239 gekoppeld, vijf uitgesloten en één ontbrekende vierpoorts bordkeuze. Poortrotatie nog open. | 11 bestaande strafschoptests geslaagd. Tabel 2CCB0 en beslisformule gelijk voor alle 2.854 bereikbare uitslagreeksen t/m poging 12. |
 | 072BE · 16E52 · 171FE · 2C5CE–2C670 | Publiek en doelpuntviering | Eerste juichhouding op stadionbeurt acht; gewone animatie wacht tijdens het stilgezette speciale schot. De taakvector 2C634 geeft de tribune weer vrij. |
