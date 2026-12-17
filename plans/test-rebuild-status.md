@@ -73,7 +73,8 @@ The runners take, besides a ROM and input: the card's RAM size and mailbox
 request line per VBlank (`monitorOutcome`) and a host cycle grant
 (`levelOutcomes`). A tick a system RESET abandons does not end a run.
 
-Behaviour adopted where it differs from the manual (the manual is out of date):
+Behaviour adopted where it differed from the manual; the manual now states it
+(`docs/book1/geo.md`, `docs/book3/cartridge.md`):
 
 - SAT2 faults with DESCRIPTOR_KIND only when neither polygon has an edge of
   non-zero length; one degenerate polygon is tested on the other's axes.
@@ -98,25 +99,24 @@ Still open in the machine area:
 ## Open: other areas
 
 - **Compiler and language help (8–10).** Contract 8 is done (see above). Open:
-  - **Contract 9 is blocked on a product change.** "The right error at the right
-    place" needs every compile error to carry its source position. Only syntax
-    errors and static-layout errors do; about 70 user errors in
-    `toolchain/ts/lua/compiler.ts` and 15 in `compiler/passes/const_module.ts` are
-    plain `Error`s without one (const assignment, machine builtins, storage misuse,
-    `break` outside a loop, const-module rules, require rules, ...). Placing them
-    at their AST node comes first. Cases collected from the removed files, to
-    go into the corpus as invalid programs:
-    - assigning a numeric or generic for variable, also from a nested function;
-    - assigning a machine builtin (`__bmsx_type = nil`), also from a nested function;
-    - whole-struct assignment; `*address` on an untyped local (2:1 and 2:8, already placed);
-    - a block struct type used outside its block; a recursive layout, also through `sizeof`;
-    - struct dimensions that are not positive compile-time integers (a call result,
-      a mutable local, 0, 1.5, a comparison with a relocated address);
-    - a const module with top-level code, a side effect, a recursive constructor or
-      a non-constant export;
-    - `require` of a dynamic name, of a missing module, and a require cycle;
-    - a fractional initializer for integer storage; a write to rodata;
-    - a link value that makes a closed expression fault (`1 // assets.start` with 0).
+  - **Contract 9 is done** (2026-12-17). A refused program throws
+    `LuaCompileError` with `LuaDiagnostic` records (`toolchain/ts/lua/errors.ts`):
+    a stable `code`, the message and the range of the responsible node, whose
+    path names the source (the module path; presenters map it to the authored
+    file). The semantic frontend produces the same records, so the Studio and
+    the CLI read one representation; anything else thrown is an internal fault.
+    Compilation recovers per statement and per module and reports every refusal
+    it reaches; after a refusal, an internal fault is reported as the refusals
+    collected so far. `REFUSED` in `tests/toolchain/corpus.ts` checks code,
+    source and range at O0 and O3 for the collected cases.
+    Not yet placed:
+    - a link value that makes a closed expression fault (`1 // assets.start`
+      with 0) faults in the linker, after the syntax is gone; placing it needs
+      source ranges on link-value relocations in the program object;
+    - `ide/testing/run.ts` (scenario run preparation) places only `LuaError`; a
+      compile refusal there shows its message without a location.
+    Recovery can give a follow-on refusal: a refused storage declaration leaves
+    its name unbound, so a later `*name` is refused too.
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
   - **Contract 10.** `tests/machine/preload_module`, `trace_statement` and
     `rom_data` depend on build options (preloads, trace channels) or packed
@@ -175,3 +175,20 @@ Written as `todo` tests unless noted.
 - No test: a bus fault on `memf32le` reports access U32 (`0x401`); the manual
   says F32 (`0x1001`).
 - No test: breakpoints in code inlined at O3 (open since the Studio rebuild).
+
+## Order of the remaining work (2026-12-17)
+
+1. Contract 10: build options (preloads, trace channels) and packed assets in
+   the corpus; then `preload_module`, `trace_statement` and `rom_data` go. The
+   62 language-help files in `tests/studio/` answer for the corpus programs.
+2. The BIOS monitor on the full BIOS build.
+3. Cartlib contracts (11), in test carts on the real BIOS.
+4. Host contracts.
+5. C++ and conformance inventory: every test is in a suite that runs or is
+   deleted, including the four conformance directories no suite runs.
+
+No machine contract does not mean no product contract. The inventory checks
+that what the removed runtime and host tests guarded as product behaviour is
+covered elsewhere: save-state round trip, rewind, allocator correctness. Old
+tests do not come back for coverage's sake; a missing product contract gets a
+new test at its owner.
