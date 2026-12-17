@@ -35,9 +35,7 @@ const RAM_BUCKET_SHRINK = 0x40000000;
 
 export function isRamStringId(address: StringId): boolean { return address >= RAM_BASE && address < CART_ROM_BASE; }
 function storageOffset(address: number): number {
-	if (address < RAM_BASE) return address;
-	if (address < CART_ROM_BASE) return address - RAM_BASE;
-	return address - CART_ROM_BASE;
+	return address < CART_ROM_BASE ? address : address - CART_ROM_BASE;
 }
 
 type InternSource = string | Uint8Array;
@@ -55,18 +53,18 @@ function matchesBytes(candidate: Uint8Array, start: number, source: InternSource
 export class StringPool {
 	private readonly localRoots: StringId[] = [];
 	private readonly localRootBases: number[] = [];
-	private readonly metadataOffset: number;
+	private readonly metadataAddress: number;
 	private markWork = 0;
 
 	public constructor(private readonly heap: LuaHeap, private readonly memory: Memory, private readonly arena: HeapAllocator) {
-		this.metadataOffset = arena.managementOffset() + HEAP_STRING_METADATA_OFFSET;
+		this.metadataAddress = arena.managementAddress() + HEAP_STRING_METADATA_OFFSET;
 	}
 
-	private metadata(field: number): number { return this.memory.readRamRecordWord(this.metadataOffset + field); }
-	private writeMetadata(field: number, word: number): void { this.memory.writeRamRecordWord(this.metadataOffset + field, word); }
+	private metadata(field: number): number { return this.memory.readRamRecordWord(this.metadataAddress + field); }
+	private writeMetadata(field: number, word: number): void { this.memory.writeRamRecordWord(this.metadataAddress + field, word); }
 	private storage(address: number): Uint8Array {
 		if (address < RAM_BASE) return this.memory.systemRomStorage().bytes;
-		if (address < CART_ROM_BASE) return this.memory.ramData();
+		if (address < CART_ROM_BASE) return this.memory.guestBytes;
 		return this.memory.cartridgeController.romStorage()!.bytes;
 	}
 	private readWord(base: number, displacement = 0): number {
@@ -116,12 +114,12 @@ export class StringPool {
 
 	private lookupRamChain(bucket: number, hash: number, source: InternSource, offset: number, length: number): number {
 		const memory = this.memory;
-		const ram = memory.ramData();
+		const ram = memory.guestBytes;
 		let record = memory.readRamRecordWord(bucket);
 		while (record !== 0) {
 			if (memory.readRamRecordWord(record + BLUA32_STRING_HASH_OFFSET) === hash
 				&& memory.readRamRecordWord(record + BLUA32_STRING_LENGTH_OFFSET) === length) {
-				const start = record - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
+				const start = record + BLUA32_STRING_RECORD_HEADER_SIZE;
 				if (matchesBytes(ram, start, source, offset, length)) return record;
 			}
 			record = memory.readRamRecordWord(record + BLUA32_STRING_NEXT_OFFSET);
@@ -208,7 +206,7 @@ export class StringPool {
 			if (ready === oldCount) {
 				this.writeMetadata(BUCKETS, nextBase);
 				this.writeMetadata(CAPACITY, count);
-				memory.writeRamRecordPair(this.metadataOffset + REHASH_BASE, 0, 0);
+				memory.writeRamRecordPair(this.metadataAddress + REHASH_BASE, 0, 0);
 				this.heap.replaceRecord(oldBase, 0, 0);
 				return work;
 			}
@@ -280,7 +278,7 @@ export class StringPool {
 	// On success the intern table consumes this header-prefixed backing, even
 	// when there is already an equal string in ROM or RAM.
 	public internBuffer(record: number, length: number, capacity: number, owner: Value): StringId {
-		const ram = this.memory.ramData(), start = storageOffset(record) + BLUA32_STRING_RECORD_HEADER_SIZE;
+		const ram = this.memory.guestBytes, start = record + BLUA32_STRING_RECORD_HEADER_SIZE;
 		const hash = hashBytes(ram, start, length), match = this.lookup(hash, ram, start, length);
 		if (match) {
 			this.heap.releaseRecord(record, capacity);
@@ -300,9 +298,8 @@ export class StringPool {
 		const memory = this.memory;
 		if (count === 0) {
 			const base = this.heap.reserveBacking(4 * INITIAL_BUCKETS, 0, root);
-			const offset = storageOffset(base);
-			memory.ramData().fill(0, offset, offset + 4 * INITIAL_BUCKETS);
-			memory.writeRamRecordPair(this.metadataOffset + BUCKETS, base, INITIAL_BUCKETS);
+			memory.guestBytes.fill(0, base, base + 4 * INITIAL_BUCKETS);
+			memory.writeRamRecordPair(this.metadataAddress + BUCKETS, base, INITIAL_BUCKETS);
 		} else if (!this.sweeping()) {
 			if ((control & RAM_BUCKET_REHASH) !== 0) {
 				this.rehashStep(count, this.metadata(REHASH_BASE), INTERN_REHASH_WORK);
@@ -334,8 +331,8 @@ export class StringPool {
 		// An unrepresentable length requests the full bank and fails fixed admission.
 		const id = this.heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + Math.min(length, MAIN_RAM_SIZE), false, 0, 0, root);
 		if (length !== 0) {
-			const offset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
-			const ram = memory.ramData();
+			const offset = id + BLUA32_STRING_RECORD_HEADER_SIZE;
+			const ram = memory.guestBytes;
 			if (typeof source === 'string') writeByteString(ram, offset, source);
 			else if (source === ram) {
 				ram.copyWithin(offset, start, start + length);
@@ -399,7 +396,7 @@ export class StringPool {
 	public beginSweep(): void {
 		const ready = this.metadata(REHASH_READY);
 		this.writeMetadata(SWEEP, Math.max(1, ready));
-		this.memory.writeRamRecordPair(this.metadataOffset + SWEEP_LINK, 0, 0);
+		this.memory.writeRamRecordPair(this.metadataAddress + SWEEP_LINK, 0, 0);
 	}
 	public sweeping(): boolean { return this.metadata(SWEEP) !== 0; }
 	public estimateSweepWork(): number {
@@ -447,7 +444,7 @@ export class StringPool {
 				link = remaining = 0; ++index;
 			}
 			this.writeMetadata(USED, used);
-			memory.writeRamRecordPair(this.metadataOffset + SWEEP_LINK, link, remaining);
+			memory.writeRamRecordPair(this.metadataAddress + SWEEP_LINK, link, remaining);
 			if (index < end) {
 				this.writeMetadata(SWEEP, index + 1);
 				return work;

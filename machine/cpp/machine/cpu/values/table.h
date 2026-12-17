@@ -47,7 +47,7 @@ public:
 	// valid. A table without a hash part has mask zero and the shared nil node.
 	u32 hashMask() const { return readHeader(TableHeader::Hash); }
 	u32 hashSlots() const { const u32 mask = hashMask(); return mask ? mask + 1u : 0u; }
-	u32 nilNode() const { return RAM_BASE + m_heap->arena.managementOffset() + HEAP_NIL_NODE_OFFSET; }
+	u32 nilNode() const { return m_heap->arena.managementAddress() + HEAP_NIL_NODE_OFFSET; }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 
 	Value get(const Value& key) const;
@@ -57,11 +57,12 @@ public:
 	// store into the returned slot without an intervening guest call or GC step.
 	static Value* newKey(GcHeap* heap, u32 address, Value key);
 	int findNodeIndex(const Value& key) const;
-	static u32 fastMetatable(const u8* ram, u32 record, u8 bit) {
-		const u32 meta = metatableAddress(ram, record);
-		return meta && (ram[(meta & RAM_RECORD_WORD_MASK) + TABLE_NOMM_OFFSET] & bit) ? 0u : meta;
+	// `guest` is Memory::guestBase(): guest address A is at guest + A.
+	static u32 fastMetatable(const u8* guest, u32 record, u8 bit) {
+		const u32 meta = metatableAddress(guest, record);
+		return meta && (guest[meta + TABLE_NOMM_OFFSET] & bit) ? 0u : meta;
 	}
-	u32 fastMetatable(u8 bit) const { return fastMetatable(m_memory->ramData(), m_address, bit); }
+	u32 fastMetatable(u8 bit) const { return fastMetatable(m_memory->guestBase(), m_address, bit); }
 	bool setIntegerArrayKey(int key, const Value& value) {
 		const u32 slot = arraySlot(key);
 		if (slot >= arrayCapacity()) {
@@ -73,7 +74,7 @@ public:
 	// lj_tab_dup: copy both parts with no cached metamethods.
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
-		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};
+		return {reinterpret_cast<Value*>(m_memory->guestBase() + arrayAddress()), capacity};
 	}
 	static Value* writableArray(GcHeap& heap, u32 address, u32 first, u32 count);
 	void setInteger(int index, const Value& value);
@@ -159,10 +160,10 @@ public:
 	void nextEntry(const Value& after, Value& key, Value& value) const;
 	[[nodiscard]] u32 nextStoredEntry(u32 position, Value& key, Value& value) const;
 	size_t trackedHeapBytes() const;
-	static u32 metatableAddress(const u8* ram, u32 record) {
-		return readLE32(ram + (record & RAM_RECORD_WORD_MASK) + static_cast<u32>(TableHeader::Metatable));
+	static u32 metatableAddress(const u8* guest, u32 record) {
+		return readLE32(guest + record + static_cast<u32>(TableHeader::Metatable));
 	}
-	u32 metatableAddress() const { return metatableAddress(m_memory->ramData(), m_address); }
+	u32 metatableAddress() const { return metatableAddress(m_memory->guestBase(), m_address); }
 	void setMetatableAddress(u32 address);
 
 private:
@@ -204,7 +205,7 @@ private:
 	};
 	HashBody hashBody(u32 count) const { return hashBodyAt(hashAddress(), count); }
 	HashBody hashBodyAt(u32 storage, u32 count) const {
-		return {reinterpret_cast<TableNode*>(m_memory->ramData() + (storage & RAM_RECORD_WORD_MASK)), count, storage};
+		return {reinterpret_cast<TableNode*>(m_memory->guestBase() + storage), count, storage};
 	}
 	static bool loadHashEntry(const HashBody& body, u32 slot, Value& key, Value& value);
 	u32 nextStoredEntry(const HashBody& body, u32 position, Value& key, Value& value) const;

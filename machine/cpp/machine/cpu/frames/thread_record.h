@@ -43,12 +43,11 @@ struct ThreadStorageLayout {
 	u32 protectedCapacity;
 	u32 protectedBlock;
 
-	u32 offset() const { return block & RAM_RECORD_WORD_MASK; }
 	u32 valueBytes() const { return valueCapacity * THREAD_STACK_SLOT_BYTES; }
 	u32 protectedBytes() const { return protectedCapacity * PROTECTED_CALL_BYTES; }
-	u32 protectedAddress(u32 index) const { return (protectedBlock & RAM_RECORD_WORD_MASK) + index * PROTECTED_CALL_BYTES; }
+	u32 protectedAddress(u32 index) const { return protectedBlock + index * PROTECTED_CALL_BYTES; }
 	ValueSpan slots(Memory& memory) const {
-		return {memory, offset(), valueCapacity};
+		return {memory, block, valueCapacity};
 	}
 };
 
@@ -73,8 +72,8 @@ struct FrameCursor {
 	// detached one.
 	u32 end;
 
-	static FrameCursor running(const Memory& memory, u32 stackOffset, u32 base, u32 stackTop) {
-		return {&memory, reinterpret_cast<const Value*>(memory.ramData() + stackOffset), base, stackTop};
+	static FrameCursor running(const Memory& memory, u32 stackBlock, u32 base, u32 stackTop) {
+		return {&memory, reinterpret_cast<const Value*>(memory.guestBase() + stackBlock), base, stackTop};
 	}
 	// 0, or a variadic window's distance from the slot below it to its real frame slot.
 	u32 varargDistance() const { return frameVarargDistance(stack[base - 1u]); }
@@ -131,7 +130,7 @@ inline ThreadStorageLayout storageLayout(const Memory& memory, u32 address) {
 }
 // A cursor starting at the running frame (base zero for an empty thread).
 inline FrameCursor runningFrame(const Memory& memory, u32 address) {
-	return FrameCursor::running(memory, read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK,
+	return FrameCursor::running(memory, read(memory, address, ThreadField::StackBlock),
 		read(memory, address, ThreadField::Base), read(memory, address, ThreadField::StackTop));
 }
 // Every frame of a thread, from the running one down.

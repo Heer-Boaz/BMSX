@@ -18,8 +18,6 @@ constexpr uint32_t IO_BASE = 0x08000000u;
 constexpr uint32_t IO_WORD_SIZE = 4;
 constexpr uint32_t RAM_BASE = 0x0c000000u;
 constexpr uint32_t MAIN_RAM_SIZE = 0x00400000u;
-// The CPU record port decodes only the installed RAM's aligned word address.
-constexpr uint32_t RAM_RECORD_WORD_MASK = MAIN_RAM_SIZE - 4u;
 
 constexpr uint32_t CART_ROM_BASE = 0x10000000u;
 constexpr uint32_t CART_ROM_SIZE = 0x20000000u; // 512 MB address window

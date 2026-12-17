@@ -23,7 +23,7 @@ import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
 import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
 import {
-	MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK,
+	MAIN_RAM_SIZE, RAM_BASE,
 } from '../../spec/bmsx/memory_map';
 import type { IrqController } from '../devices/irq/controller';
 import { ExecutionAddressSpace, type Blua32ExecutionBoot } from '../execution_address_space';
@@ -472,7 +472,7 @@ export class CPU {
 	public readThreadFrameFlags(address: number, index: number): number { return this.threadFrame(address, index).flags; }
 	public readThreadRegister(address: number, frameIndex: number, registerIndex: number): Value {
 		const slot = this.threadFrame(address, frameIndex).base + registerIndex;
-		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
+		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock);
 		const at = block + slot * VALUE_SLOT_BYTES;
 		// A live frame slot reads as its function, without the link.
 		const word = this.memory.readRamRecordWord(at);

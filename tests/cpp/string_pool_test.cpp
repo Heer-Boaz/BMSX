@@ -171,7 +171,7 @@ void stringAdmissionStartsSweepDuringUnchargedRehash() {
 	constexpr u32 capacity = 8192;
 	auto roots = cpu.createTable(capacity, 0);
 	cpu.setGlobalByKey(pool.intern("String growth root"), valueTable(roots.address()));
-	const u32 metadata = cpu.heapAllocator().managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const u32 metadata = cpu.heapAllocator().managementAddress() + HEAP_STRING_METADATA_OFFSET;
 	const auto read = [&](u32 field) { return memory.readRamRecordWord(metadata + field); };
 	const u32 count = capacity - read(8u);
 	const auto name = [](u32 index) { return "fill:" + std::to_string(index); };
@@ -206,7 +206,7 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 	auto& pool = cpu.stringPool();
 	auto& memory = machine.memory;
 	constexpr u32 capacity = 2u * HEAP_PAGE_SIZE / sizeof(u32), half = capacity / 2u;
-	const u32 metadata = cpu.heapAllocator().managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const u32 metadata = cpu.heapAllocator().managementAddress() + HEAP_STRING_METADATA_OFFSET;
 	const auto read = [&](u32 field) { return memory.readRamRecordWord(metadata + field); };
 	for (u32 i = 0; read(4u) != capacity && i < capacity; ++i) pool.intern("shrink filler " + std::to_string(i));
 	require(read(4u) == capacity, "a full-size String directory has already been published");
@@ -270,7 +270,7 @@ void stringDirectoryGrowthDoesNotForceCollection() {
 	auto& pool = cpu.stringPool();
 	auto& arena = cpu.heapAllocator();
 	constexpr u32 capacity = 2048u;
-	const u32 metadata = arena.managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const u32 metadata = arena.managementAddress() + HEAP_STRING_METADATA_OFFSET;
 	const auto read = [&](u32 field) { return machine.memory.readRamRecordWord(metadata + field); };
 	std::string text(60, 'a');
 	const auto original = pool.intern(text);
@@ -302,7 +302,7 @@ void rehashCollisionAcrossSweepAndRewind() {
 	constexpr u32 capacity = 4096u;
 	auto roots = cpu.createTable(4, 0);
 	cpu.setGlobalByKey(pool.intern("collision rehash root"), valueTable(roots.address()));
-	const u32 metadata = cpu.heapAllocator().managementOffset() + HEAP_STRING_METADATA_OFFSET;
+	const u32 metadata = cpu.heapAllocator().managementAddress() + HEAP_STRING_METADATA_OFFSET;
 	const auto read = [&](u32 field) { return memory.readRamRecordWord(metadata + field); };
 	u32 candidate = 0;
 	const auto collision = [&]() {

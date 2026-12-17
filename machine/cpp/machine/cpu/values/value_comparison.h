@@ -12,11 +12,11 @@ namespace bmsx {
 // owns Lua method calls, faults and their continuations.
 inline constexpr u32 DEFERRED_COMPARISON = 2;
 
-inline u32 testValueEquality(const Value (&operands)[2], const u8* ram) {
+inline u32 testValueEquality(const Value (&operands)[2], const u8* guest) {
 	const auto [left, right] = operands;
 	if (valuesEqual(left, right)) return true;
 	if (valueIsTable(left) && valueIsTable(right)
-		&& (TableRecord::fastMetatable(ram, valuePayload(left), MM_EQUAL) || TableRecord::fastMetatable(ram, valuePayload(right), MM_EQUAL)))
+		&& (TableRecord::fastMetatable(guest, valuePayload(left), MM_EQUAL) || TableRecord::fastMetatable(guest, valuePayload(right), MM_EQUAL)))
 		return DEFERRED_COMPARISON;
 	return false;
 }

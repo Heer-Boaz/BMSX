@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
 		if (op == 'C') { saved = memory.captureSaveState(); savedLive = live; }
 		else if (op == 'U') { memory.restoreSaveState(saved); live = savedLive; }
 		else if (op == 'M') {
-			const auto limit = RAM_BASE + heap.managementOffset();
+			const auto limit = heap.managementAddress();
 			if (heap.setFloor(limit) || heap.allocate(PSX_MACHINE_SPEC.ramBytes)) return 1;
 			for (const auto block : live) if (block.bytes) heap.free(block.address);
 			if (heap.occupiedBytes() || !heap.setFloor(limit) || heap.allocate(8)
@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
 					else heap.shrinkInPlace(b.address, n);
 					b.bytes = n;
 					if ((b.address & 7) || b.address < heap.floorAddress()
-						|| b.address + n > RAM_BASE + heap.managementOffset()) return 1;
+						|| b.address + n > heap.managementAddress()) return 1;
 					for (const auto& other : live) {
 						if (&other != &b && other.bytes && b.address < other.address + other.bytes && other.address < b.address + n)
 							return 1;

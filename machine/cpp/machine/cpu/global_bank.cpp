@@ -55,10 +55,10 @@ std::optional<u32> GlobalBank::find(StringId key) const {
 void GlobalBank::grow(u32 base, u32 capacity) {
 	const auto old = m_state;
 	const ConstValueSpan prior = m_values;
-	const u32 offset = base & RAM_RECORD_WORD_MASK;
-	std::memset(m_memory.ramData() + offset, 0, 12u * capacity);
+	u8* const guest = m_memory.guestBase();
+	std::memset(guest + base, 0, 12u * capacity);
 	if (old.count != 0u) {
-		std::memcpy(m_memory.ramData() + offset, m_memory.ramData() + (old.base & RAM_RECORD_WORD_MASK), 4u * old.count);
+		std::memcpy(guest + base, guest + old.base, 4u * old.count);
 	}
 	bind({base, capacity, old.count});
 	m_values.copyFrom(prior, 0, 0, old.count);

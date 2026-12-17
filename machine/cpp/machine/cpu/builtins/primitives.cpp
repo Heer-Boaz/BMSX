@@ -246,8 +246,7 @@ int CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builtin
 			const auto address = static_cast<u32>(integerOperand(args[0]));
 			if ((address & 3u) || !m_memory.isRamRange(address, LuaRandom::stateBytes))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const u32 offset = address - RAM_BASE;
-			u8* p = m_memory.ramData() + offset;
+			u8* p = m_memory.guestBase() + address;
 			if (id == BuiltinFunctionId::RandomSeed) {
 				LuaRandom::seed(p, integerOperand(args[1]), integerOperand(args[2]));
 			} else {

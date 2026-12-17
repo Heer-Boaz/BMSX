@@ -116,7 +116,7 @@ void reclaimLargeChunkAcrossHistoryPages() {
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	HeapAllocator heap(memory);
 	constexpr u32 bytes = 400u * HEAP_PAGE_SIZE - 8;
-	require(heap.setFloor(RAM_BASE + heap.managementOffset() - 404u * HEAP_PAGE_SIZE),
+	require(heap.setFloor(heap.managementAddress() - 404u * HEAP_PAGE_SIZE),
 		"the arena has room for the large chunk and its two smaller companions");
 	const u32 high = heap.allocate(2u * HEAP_PAGE_SIZE - 8u);
 	const u32 run = heap.allocate(bytes);

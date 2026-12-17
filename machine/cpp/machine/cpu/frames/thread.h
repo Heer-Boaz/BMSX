@@ -45,7 +45,7 @@ struct Thread {
 	}
 	static void closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level);
 	void closeUpvalues(u32 firstSlot) {
-		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, RAM_BASE + stack.slotAddress() + firstSlot * sizeof(Value));
+		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, stack.slotAddress() + firstSlot * sizeof(Value));
 	}
 	// Close the captures of every frame above the one with this base (0: of all frames).
 	void closeUpvaluesAbove(u32 base);
@@ -96,7 +96,6 @@ struct Thread {
 	}
 	u32 reserveRegisterWindow(size_t base, size_t needed, Value root);
 	void bindStack();
-	u32 stackOffset() const;
 	void setAdmittedMultres(i32 count) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(count)); }
 	u32 protectedDepth() const;
 	int closingIndex(u32 base, u32 level) const;
@@ -149,7 +148,7 @@ private:
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
-	u32 boundProtectedOffset = 0;
+	u32 boundProtected = 0;
 	GcHeap& heap;
 	Memory& memory;
 };

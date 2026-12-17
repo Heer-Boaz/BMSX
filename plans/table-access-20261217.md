@@ -87,10 +87,47 @@ kgc entries and a closure's `pc`, and both sites test the range explicitly.
 - The prefetches use `guestBase() + address`. The array prefetch starts a load
   only for a GC reference, not for numbers.
 
-Still masked: `RAM_RECORD_WORD_MASK` in the record port (`Memory::readRamRecordWord`
-and similar) and in table/thread/closure helpers. That port accepts RAM offsets
-and guest addresses alike. Making it take one kind is a separate change to the
-port's contract, and none of these sites is on the interpreter path.
+## Record port: one representation
+
+`RAM_RECORD_WORD_MASK` is gone. The record port (`readRamRecordWord` and the
+rest, C++ and TS) used to mask with `MAIN_RAM_SIZE - 4`. So it took RAM offsets
+and guest addresses alike, and folded IO addresses onto RAM. Now there are four
+kinds of value:
+
+| Kind | Used for |
+|---|---|
+| Guest address | Every object reference and machine address. The record port takes only this. |
+| RAM offset | Indexing the physical RAM buffer: the dlmalloc ABI (`HeapAllocator` converts at its edge), the bus decode in `Memory`, save states, RAM history. |
+| Record offset | A field's position inside a record (`ThreadField`, `HASH_NODE_*`, ...). |
+| Host pointer | `guestBase() + address` in C++; `guestBytes`/`guestWords`/`guestFloats[address]` in TS. |
+
+- The port reads and writes `guestBase() + address` (TS: the guest views). There
+  is no normalization and no second accepted form.
+- Fields renamed from offsets to addresses:
+  - `managementAddress()`
+  - GC `control`
+  - string-pool metadata
+  - `boundProtected`
+  - `ValueSlots.slotAddress()`
+- Removed:
+  - TS `ThreadLayout.offset`/`protectedOffset`.
+  - TS `Memory.ramView`/`ramWords`/`ramFloats`. `guestFloats` replaces the
+    last; C++ had none of them.
+  - C++ `ThreadStorageLayout::offset()` and `Thread::stackOffset()`.
+  - `ScalarWindow::ram` (asm `barrierback` loads `run_guest`).
+- TS `stringNode`/`newKey` returned RAM offsets that later went back through the
+  port. They now return addresses.
+- How it was checked: a temporary trap in both ports (an address outside
+  `[RAM_BASE, RAM_BASE + RAM size)` aborted). The trap ran against x86 CTest,
+  `lua`, all native conformance suites, `runtime-replay`, and ARM CTest, suites
+  and machine contract under QEMU. It was removed before the commit.
+- The trap found one real defect, in both languages. `shrinkStack` took the
+  closure PC of every frame below the running one. For a builtin's frame it read
+  a "closure PC" at builtin-id + 8, which the mask turned into a RAM word. The
+  framesize it got could only prevent a shrink, never cause a wrong one. It now
+  follows `gc_traverse_frames`: only a Lua frame adds its framesize
+  (`FrameCursor::code()` is 0 for a builtin).
+- The other traps were all tests that handed RAM offsets to the port.
 
 ## MarkAgain and revived keys
 
@@ -175,3 +212,17 @@ After the history and TSETS commits, also:
 - `runtime-replay` and `heap-allocator-parity`.
 - Under QEMU: ram_history, table_storage_pool, table_string_key,
   memory_bus_fault, heap_floor and string_pool.
+
+Record port, with the trap in place and again after removing it:
+- x86 CTest: 80/80.
+- `npm test -- lua`.
+- On x86 and on ARM under QEMU: coroutines, frame-evaluation-parity,
+  table-iteration, bios-float-parity, gc-stress, gc-pressure and terminal-parity.
+  The trap rounds ran all seven on both. After the trap was removed, x86 reran
+  coroutines, gc-stress and frame-evaluation-parity, and ARM reran coroutines,
+  gc-stress and table-iteration.
+- On x86 only: `runtime-replay` and `heap-allocator-parity`.
+- ARM CTest under QEMU: 62/64. The two failures are environmental: libretro
+  host audio needs ALSA, and the rompack format test assumes a 64-bit `size_t`.
+- The ARM machine contract under QEMU (every test using `machine_program`, plus
+  `compiler32`): 554/554.

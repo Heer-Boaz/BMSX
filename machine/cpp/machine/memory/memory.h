@@ -61,20 +61,17 @@ public:
 	u8* ramData() { return m_ram; }
 	const u8* ramData() const { return m_ram; }
 	size_t ramByteCount() const { return m_ramByteCount; }
-	// The CPU record port addresses physical RAM, including bytes under MMIO.
-	u32 readRamRecordWord(u32 address) const {
-		return readLE32(m_ram + (address & RAM_RECORD_WORD_MASK));
-	}
-	void writeRamRecordWord(u32 address, u32 value) {
-		writeLE32(m_ram + (address & RAM_RECORD_WORD_MASK), value);
-	}
+	// The CPU record port takes the guest address of a field in a RAM record.
+	// It reaches all of RAM, above the bus end too, and bypasses the bus: no
+	// device registers, no bus faults.
+	u32 readRamRecordWord(u32 address) const { return readLE32(guestBase() + address); }
+	void writeRamRecordWord(u32 address, u32 value) { writeLE32(guestBase() + address, value); }
 	void writeRamRecordPair(u32 address, u32 first, u32 second) {
-		const u32 offset = address & (MAIN_RAM_SIZE - 2 * sizeof(u32));
-		writeLE32(m_ram + offset, first);
-		writeLE32(m_ram + offset + sizeof(u32), second);
+		writeLE32(guestBase() + address, first);
+		writeLE32(guestBase() + address + sizeof(u32), second);
 	}
-	u8 readRamRecordByte(u32 address) const { return m_ram[address & (MAIN_RAM_SIZE - 1u)]; }
-	void writeRamRecordByte(u32 address, u8 value) { m_ram[address & (MAIN_RAM_SIZE - 1u)] = value; }
+	u8 readRamRecordByte(u32 address) const { return guestBase()[address]; }
+	void writeRamRecordByte(u32 address, u8 value) { guestBase()[address] = value; }
 	const Span<const u8>& systemRomStorage() const { return m_systemRom; }
 	u32 ramBusEnd() const { return m_ramBusEnd; }
 	void setRamBusEnd(u32 end);

@@ -32,18 +32,20 @@ export class ValueSlots implements ValueWriteTarget {
 	/** The same slots with another extent (C++ BasicValueSpan::setSize). */
 	public setSize(size: number): void { this.size = size; }
 	public byteLength(): number { return this.size * VALUE_SLOT_BYTES; }
-	public ramOffset(): number { return this.base * 4; }
-	public bindRam(memory: Memory, offset: number, size: number, relocate = false): void {
-		const base = offset >>> 2;
+	/** The guest address of slot 0 (C++ BasicValueSpan::slotAddress). */
+	public slotAddress(): number { return this.base * 4; }
+	/** Bind to `size` slots at a guest address in RAM. */
+	public bindRam(memory: Memory, address: number, size: number, relocate = false): void {
+		const base = address >>> 2;
 		if (!relocate && this.ram === memory && this.base === base && this.size === size) return;
-		const words = memory.ramWords;
+		const words = memory.guestWords;
 		if (relocate) {
 			const kept = Math.min(this.size, size) * VALUE_SLOT_WORDS;
 			if (this.words === words) words.copyWithin(base, this.base, this.base + kept);
 			else words.set(this.words.subarray(this.base, this.base + kept), base);
 			words.fill(0, base + kept, base + size * VALUE_SLOT_WORDS);
 		}
-		this.words = words; this.floats = memory.ramFloats;
+		this.words = words; this.floats = memory.guestFloats;
 		this.storage = null; this.ram = memory; this.size = size; this.base = base;
 	}
 	public rebind(source: ValueSlots, base: number, size: number): void {

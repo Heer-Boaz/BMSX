@@ -38,7 +38,7 @@ constexpr u32 romOffset(u32 address) {
 }
 
 StringPool::StringPool(LuaHeap& heap, Memory& memory, HeapAllocator& arena)
-	: m_heap(heap), m_memory(memory), m_arena(arena), m_metadata(arena.managementOffset() + HEAP_STRING_METADATA_OFFSET) {}
+	: m_heap(heap), m_memory(memory), m_arena(arena), m_metadata(arena.managementAddress() + HEAP_STRING_METADATA_OFFSET) {}
 
 u32 StringPool::metadata(u32 field) const { return m_memory.readRamRecordWord(m_metadata + field); }
 void StringPool::writeMetadata(u32 field, u32 word) { m_memory.writeRamRecordWord(m_metadata + field, word); }
@@ -59,12 +59,12 @@ int StringPool::byteLength(StringId id) const {
 }
 
 u32 StringPool::byteAt(StringId id, size_t index) const {
-	if (isRamStringId(id)) return m_memory.ramData()[id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE + index];
+	if (isRamStringId(id)) return m_memory.guestBase()[id + BLUA32_STRING_RECORD_HEADER_SIZE + index];
 	return romStorage(id)[romOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + index];
 }
 
 std::string_view StringPool::readBytes(StringId id, size_t start, size_t length) const {
-	const u8* record = isRamStringId(id) ? m_memory.ramData() + (id - RAM_BASE) : romStorage(id).data() + romOffset(id);
+	const u8* record = isRamStringId(id) ? m_memory.guestBase() + id : romStorage(id).data() + romOffset(id);
 	return {reinterpret_cast<const char*>(record + BLUA32_STRING_RECORD_HEADER_SIZE + start), length};
 }
 
@@ -249,8 +249,7 @@ void StringPool::prepareInsert(Value root) {
 	const u32 control = metadata(CAPACITY), count = control & RAM_BUCKET_EXTENT_MASK;
 	if (count == 0u) {
 		const u32 base = m_heap.reserveBacking(4u * INITIAL_BUCKETS, 0u, root);
-		const u32 offset = base - RAM_BASE;
-		std::memset(m_memory.ramData() + offset, 0, 4u * INITIAL_BUCKETS);
+		std::memset(m_memory.guestBase() + base, 0, 4u * INITIAL_BUCKETS);
 		m_memory.writeRamRecordPair(m_metadata + BUCKETS, base, INITIAL_BUCKETS);
 	} else if (!sweeping()) {
 		if ((control & RAM_BUCKET_REHASH) != 0u) {
@@ -279,8 +278,7 @@ StringId StringPool::internBytes(StringPool& pool, const char* data, size_t leng
 	const u32 size = static_cast<u32>(std::min(length, size_t(MAIN_RAM_SIZE)));
 	const u32 id = pool.m_heap.allocateRecord(BLUA32_STRING_RECORD_HEADER_SIZE + size, false, 0, 0, root);
 	if (size != 0) {
-		const u32 offset = id - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE;
-		std::memcpy(pool.m_memory.ramData() + offset, data, size);
+		std::memcpy(pool.m_memory.guestBase() + id + BLUA32_STRING_RECORD_HEADER_SIZE, data, size);
 	}
 	return pool.publish(id, hash, size);
 }

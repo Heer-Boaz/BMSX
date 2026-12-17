@@ -80,8 +80,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 
 void initialize(GcHeap& heap, u32 address, u32 valueBlock, Value entry) {
 	auto& memory = heap.memory;
-	const u32 offset = address & RAM_RECORD_WORD_MASK;
-	auto* record = memory.ramData() + offset;
+	auto* record = memory.guestBase() + address;
 	std::fill_n(record, THREAD_HEAP_BYTES, u8{0});
 	writeLE32(record, THREAD_RECORD_KIND | (static_cast<u32>(heap.white()) << 8u));
 	writeLE32(record + static_cast<u32>(ThreadField::Entry), valuePayload(entry));
@@ -103,8 +102,7 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 		block = heap.arena.resizeBacking(old, bytes);
 		if (!block) return false;
 	}
-	const u32 offset = block & RAM_RECORD_WORD_MASK;
-	auto* data = memory.ramData() + offset;
+	auto* data = memory.guestBase() + block;
 	// realloc keeps the slots; new ones are nil (the all-zero Value).
 	if (capacity > previous) {
 		std::memset(data + previous * sizeof(Value), 0, (capacity - previous) * sizeof(Value));
@@ -128,9 +126,8 @@ u32 growProtected(GcHeap& heap, u32 address, u32 capacity) {
 	const u32 bytes = capacity * PROTECTED_CALL_BYTES;
 	const u32 block = oldBlock ? heap.arena.resizeBacking(oldBlock, bytes) : heap.arena.allocate(bytes);
 	if (!block) return 0;
-	const u32 offset = block & RAM_RECORD_WORD_MASK;
 	const u32 occupied = count(memory, address, ThreadField::ProtectedDepth) * PROTECTED_CALL_BYTES;
-	std::memset(memory.ramData() + offset + occupied, 0, bytes - occupied);
+	std::memset(memory.guestBase() + block + occupied, 0, bytes - occupied);
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedBlock), block);
 	memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedCapacity), capacity);
 	heap.budget.resizeRecordCharge(previous * PROTECTED_CALL_BYTES, bytes);
@@ -143,8 +140,7 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 	constexpr u32 stride = PROTECTED_CALL_BYTES;
 	if (capacity <= 4 || depth * 3 >= capacity) return 0;
 	const u32 next = capacity / 2, bytes = next * stride;
-	const u32 spare = (block & RAM_RECORD_WORD_MASK) + depth * stride;
-	std::memset(heap.memory.ramData() + spare, 0, bytes - depth * stride);
+	std::memset(heap.memory.guestBase() + block + depth * stride, 0, bytes - depth * stride);
 	heap.arena.shrinkInPlace(block, bytes);
 	heap.memory.writeRamRecordWord(address + static_cast<u32>(ThreadField::ProtectedCapacity), next);
 	heap.budget.resizeRecordCharge(capacity * stride, bytes);
@@ -157,11 +153,12 @@ u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
 	u32 retained = 0;
 	if (layout.valueCapacity > 16) {
 		// As lj_state_shrinkstack keeps the largest frame + framesize
-		// (lj_gc.c gc_traverse_frames). The running frame ends at StackTop.
+		// (lj_gc.c gc_traverse_frames). The running frame ends at StackTop; a
+		// builtin's frame has no framesize, as a C frame there.
 		if (read(memory, address, ThreadField::Base)) {
 			FrameCursor frame = runningFrame(memory, address);
 			for (frame.toCaller(); frame.base != 0u && static_cast<u64>(used) * 3 < layout.valueCapacity; frame.toCaller())
-				used = std::max(used, frame.base + Proto::frameSize(memory.guestBase(), functionPc(memory, frame.function())));
+				if (const u32 pc = frame.code()) used = std::max(used, frame.base + Proto::frameSize(memory.guestBase(), pc));
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;

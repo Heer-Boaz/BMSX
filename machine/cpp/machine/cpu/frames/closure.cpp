@@ -13,8 +13,7 @@ void initialize(Memory& memory, u32 address, u32 pc, u8 white, u32 count) {
 	memory.writeRamRecordWord(address + CLOSURE_PC, pc);
 	// Emergency collection may trace the closure before the last cell is bound.
 	if (count) {
-		const u32 slots = captureWordAddress(address, 0) & RAM_RECORD_WORD_MASK;
-		std::memset(memory.ramData() + slots, 0, count * sizeof(u32));
+		std::memset(memory.guestBase() + captureWordAddress(address, 0), 0, count * sizeof(u32));
 	}
 }
 

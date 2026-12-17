@@ -159,7 +159,7 @@
 |// Keep the original guest reference, not the host pointer.
 |.macro barrierback, tab, mark, tmp, owner, slow
 |  ldr tmp, [DISPATCH, #run_gcControl]
-|  ldr mark, [DISPATCH, #run_ram]
+|  ldr mark, [DISPATCH, #run_guest]
 |  add tmp, mark, tmp
 |.if "owner" == "field"
 |// During remark a strong table marks the new edge instead.

@@ -85,12 +85,12 @@ DISPATCH_COMPARISON(ISLT, true, REG(OP_D), testValueOrder<OpCode::LT>(operands))
 DISPATCH_COMPARISON(ISGE, false, REG(OP_D), testValueOrder<OpCode::LT>(operands))
 DISPATCH_COMPARISON(ISLE, true, REG(OP_D), testValueOrder<OpCode::LE>(operands))
 DISPATCH_COMPARISON(ISGT, false, REG(OP_D), testValueOrder<OpCode::LE>(operands))
-DISPATCH_COMPARISON(ISEQV, true, REG(OP_D), testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(ISNEV, false, REG(OP_D), testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(ISEQS, true, KSTRING(OP_D), testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(ISNES, false, KSTRING(OP_D), testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(ISEQN, true, KNUM(OP_D), testValueEquality(operands, m_memory.ramData()))
-DISPATCH_COMPARISON(ISNEN, false, KNUM(OP_D), testValueEquality(operands, m_memory.ramData()))
+DISPATCH_COMPARISON(ISEQV, true, REG(OP_D), testValueEquality(operands, m_memory.guestBase()))
+DISPATCH_COMPARISON(ISNEV, false, REG(OP_D), testValueEquality(operands, m_memory.guestBase()))
+DISPATCH_COMPARISON(ISEQS, true, KSTRING(OP_D), testValueEquality(operands, m_memory.guestBase()))
+DISPATCH_COMPARISON(ISNES, false, KSTRING(OP_D), testValueEquality(operands, m_memory.guestBase()))
+DISPATCH_COMPARISON(ISEQN, true, KNUM(OP_D), testValueEquality(operands, m_memory.guestBase()))
+DISPATCH_COMPARISON(ISNEN, false, KNUM(OP_D), testValueEquality(operands, m_memory.guestBase()))
 #undef DISPATCH_COMPARISON
 
 // BC_ISEQP / BC_ISNEP: D is the primitive's tag. No metamethod applies.

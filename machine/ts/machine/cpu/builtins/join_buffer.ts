@@ -1,7 +1,7 @@
 import { EMPTY_STRING } from '../../../spec/blua32/machine_strings';
 import { valueFromTag, valuePayload, valueTag, VALUE_BYTES, ValueTag, type Value } from '../../../spec/blua32/value';
 import { BLUA32_STRING_RECORD_HEADER_SIZE } from '../../../spec/blua32/image_format';
-import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
 import { LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP } from '../../../spec/blua32/cop0';
 import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
 import type { ConcatBuffer } from '../interpreter/concat_buffer';
@@ -19,7 +19,7 @@ export const JOIN_BUFFER_BYTES = 16;
 function appendJoinBuffer(heap: GcHeap, box: number, tail: ConcatBuffer, method: Value, receiver: Value, final = false): number {
 	const n = tail.byteLength;
 	if (!n) return box;
-	const mem = heap.memory, ram = mem.ramData();
+	const mem = heap.memory;
 	const used = box ? mem.readRamRecordWord(box + LENGTH) : 0, needed = used + n;
 	const required = BLUA32_STRING_RECORD_HEADER_SIZE + needed;
 	if (required >= MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
@@ -41,8 +41,7 @@ function appendJoinBuffer(heap: GcHeap, box: number, tail: ConcatBuffer, method:
 			mem.writeRamRecordPair(box + DATA, next, size); data = next;
 		}
 	}
-	const pos = data - RAM_BASE + BLUA32_STRING_RECORD_HEADER_SIZE + used;
-	ram.set(tail.bytes.subarray(0, n), pos);
+	mem.guestBytes.set(tail.bytes.subarray(0, n), data + BLUA32_STRING_RECORD_HEADER_SIZE + used);
 	mem.writeRamRecordWord(box + LENGTH, needed);
 	return box;
 }

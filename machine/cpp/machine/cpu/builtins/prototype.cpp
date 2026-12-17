@@ -25,8 +25,7 @@ u32 CPU::buildPrototype(Value description) {
 	}
 	const auto layout = blua32ProtoLayout(sizebc, sizekgc, sizekn, sizeuv);
 	const u32 address = m_luaHeap.allocateRecord(layout.sizept, true, 0, 0);
-	const u32 offset = address & RAM_RECORD_WORD_MASK;
-	u8* const proto = m_memory.ramData() + offset;
+	u8* const proto = m_memory.guestBase() + address;
 	const u32 header = valuePayload(TableRecord(m_heap, words).get(valueInteger(1)));
 	writeLE32(proto, static_cast<u32>(ValueTag::Proto) | (static_cast<u32>(m_heap.white()) << 8));
 	writeLE32(proto + GC_RECORD_LINK, 0u);

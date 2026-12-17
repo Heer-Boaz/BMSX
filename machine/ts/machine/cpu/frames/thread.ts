@@ -6,7 +6,6 @@ import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedFi
 import type { GcHeap } from '../heap/gc_heap';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
-import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { ValueSlots } from '../values/value_slots';
 import * as Upvalue from './upvalue';
 
@@ -29,8 +28,8 @@ export class Thread {
 	private readonly running: CallFrame;
 	private readonly handover: CallFrame;
 	private handoverBound = false;
-	private boundProtectedOffset = 0;
-	private recordWordOffset = 0;
+	private boundProtected = 0;
+	private recordWord = 0;
 	private readonly cursor: FrameCursor;
 	private readonly counter: FrameCursor;
 	public address = 0;
@@ -43,11 +42,11 @@ export class Thread {
 	public bindAddress(address: number): void {
 		this.detachFrameViews();
 		this.stackRegisters.unbind();
-		this.boundProtectedOffset = 0;
+		this.boundProtected = 0;
 		this.address = address;
-		this.recordWordOffset = (address & RAM_RECORD_WORD_MASK) >>> 2;
+		this.recordWord = address >>> 2;
 	}
-	private read(field: ThreadField): number { return this.heap.memory.ramWords[this.recordWordOffset + (field >>> 2)]; }
+	private read(field: ThreadField): number { return this.heap.memory.guestWords[this.recordWord + (field >>> 2)]; }
 	private write(field: ThreadField, word: number): void { this.heap.memory.writeRamRecordWord(this.address + field, word); }
 
 	public get status(): ThreadStatus { return this.read(ThreadField.Status); }
@@ -62,12 +61,11 @@ export class Thread {
 		this.heap.memory.writeRamRecordPair(this.address + ThreadField.ErrorWord, valuePayload(value), valueTag(value));
 	}
 
-	public stackOffset(): number { return this.stackRegisters.ramOffset(); }
 	private get protectedCapacity(): number { return this.read(ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
 	public get protectedDepth(): number { return this.read(ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
 	public set protectedDepth(depth: number) { this.write(ThreadField.ProtectedDepth, depth); }
 	private protectedAddress(index: number): number {
-		return this.boundProtectedOffset + index * PROTECTED_CALL_BYTES;
+		return this.boundProtected + index * PROTECTED_CALL_BYTES;
 	}
 	public protectedWord(index: number, field: ProtectedField): number {
 		return this.heap.memory.readRamRecordWord(this.protectedAddress(index) + field);
@@ -88,10 +86,10 @@ export class Thread {
 		if (index === reserved) {
 			const capacity = reserved === 0 ? 1 : reserved * 2;
 			const block = this.heap.budget.reserveThreadProtected(this.address, capacity, reserved, value);
-			this.boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
+			this.boundProtected = block;
 		}
 		const address = this.protectedAddress(index);
-		const memory = this.heap.memory, ram = memory.ramData();
+		const ram = this.heap.memory.guestBytes;
 		writeLE32(ram, address + ProtectedField.Flags, valueTag(value) << PROTECTED_VALUE_TAG_SHIFT);
 		writeLE32(ram, address + ProtectedField.Caller, this.base);
 		writeLE32(ram, address + ProtectedField.Base, slot);
@@ -101,8 +99,8 @@ export class Thread {
 
 	public bindStack(): void {
 		const capacity = this.read(ThreadField.StackCapacity);
-		const block = this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		this.boundProtectedOffset = this.read(ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
+		const block = this.read(ThreadField.StackBlock);
+		this.boundProtected = this.read(ThreadField.ProtectedBlock);
 		this.stackRegisters.bindRam(this.heap.memory, block, capacity);
 		this.rebindFrames();
 	}
@@ -128,7 +126,7 @@ export class Thread {
 		if (capacity === previous) return;
 		if (capacity < previous) this.heap.threads.resizeStackBacking(this.address, capacity);
 		else this.heap.budget.reserveThreadStack(this.address, capacity, root);
-		this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, capacity);
+		this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock), capacity);
 		this.rebindFrames();
 	}
 
@@ -177,8 +175,7 @@ export class Thread {
 
 	private publishFrame(top: number, base: number): void {
 		this.stackTop = top;
-		const memory = this.heap.memory, ram = memory.ramData(), record = this.address & RAM_RECORD_WORD_MASK;
-		writeLE32(ram, record + ThreadField.Base, base);
+		writeLE32(this.heap.memory.guestBytes, this.address + ThreadField.Base, base);
 	}
 
 	public detachFrameViews(): void {
@@ -207,7 +204,7 @@ export class Thread {
 		if (this.protectedDepth !== 0) return true;
 		const head = this.read(ThreadField.OpenHead);
 		return head !== 0
-			&& this.heap.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) >= RAM_BASE + this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
+			&& this.heap.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) >= this.stackRegisters.slotAddress() + firstSlot * THREAD_STACK_SLOT_BYTES;
 	}
 	public closeUpvalues(firstSlot: number): void {
 		const head = this.read(ThreadField.OpenHead);
@@ -227,7 +224,7 @@ export class Thread {
 	public get base(): number { return this.read(ThreadField.Base); }
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
-		const level = RAM_BASE + this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
+		const level = this.stackRegisters.slotAddress() + firstSlot * THREAD_STACK_SLOT_BYTES;
 		let cell = head;
 		do {
 			if (memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) < level) break;

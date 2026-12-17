@@ -516,7 +516,7 @@ test('runtime checkpoint storage reuses owner buffers without consuming independ
 	const vram = new Uint8Array(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	for (let pass = 1; pass <= 4; pass += 1) {
 		const word = (0xfedcba00 | pass) >>> 0;
-		memory.writeRamRecordWord(PSX_MACHINE_SPEC.ramBytes - 4, word);
+		memory.writeRamRecordWord(RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4, word);
 		memory.writeMappedU32LE(CART_RAM_BASE + regions[3].byteLength - 4, word);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_ADDRESS, APU_SAMPLE_RAM_BYTES - 4);
 		memory.writeMappedU32LE(IO_APU_XFER_COUNT, 1);

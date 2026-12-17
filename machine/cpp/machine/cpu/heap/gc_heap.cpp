@@ -18,7 +18,7 @@ namespace bmsx {
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
 	: budget(budget), memory(memory), arena(arena), romTables(memory.guestBase())
 	, m_cpu(cpu), m_stringPool(strings)
-	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
+	, m_control(arena.managementAddress() + HEAP_GC_CONTROL_OFFSET) {}
 
 namespace {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
@@ -97,9 +97,9 @@ bool GcHeap::markValue(Value v, u32 queue) {
 }
 
 void GcHeap::enqueue(u32 address, u32 link, u32 queue) {
-	memory.writeRamRecordWord(address + link, memory.readRamRecordWord(m_controlOffset + queue));
+	memory.writeRamRecordWord(address + link, memory.readRamRecordWord(m_control + queue));
 	color(address, GC_GRAY);
-	memory.writeRamRecordWord(m_controlOffset + queue, address);
+	memory.writeRamRecordWord(m_control + queue, address);
 }
 
 void GcHeap::creditBarrierMarks() {
@@ -139,28 +139,28 @@ void GcHeap::writeBlackClosedValue(GcHeap& heap, u32 cell, Value value) {
 }
 
 void GcHeap::tableEntriesMoved(u32 address) {
-	const u32 table = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD);
-	if (table != address && memory.readRamRecordWord(m_controlOffset + GC_MODE_META) != address) return;
+	const u32 table = memory.readRamRecordWord(m_control + GC_TRACE_RECORD);
+	if (table != address && memory.readRamRecordWord(m_control + GC_MODE_META) != address) return;
 	// An unvisited entry may now be behind the cursor. Revisit the record in
 	// the next pass rather than retrying it indefinitely under the mutator.
-	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
-	memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
+	memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, 0u, 0u);
+	memory.writeRamRecordWord(m_control + GC_MODE_META, 0u);
 	if (markColor(table) == GC_BLACK) enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 }
 
 void GcHeap::publishObject(u32 address) {
-	const u32 head = m_controlOffset + GC_OBJECTS;
+	const u32 head = m_control + GC_OBJECTS;
 	const u32 link = address - GC_OBJECT_LINK_BEFORE;
 	memory.writeRamRecordWord(link, memory.readRamRecordWord(head));
 	// A new object is already current-white. Keep an untouched sweep
 	// frontier on the old list rather than making it revisit new births.
-	const u32 sweep = m_controlOffset + GC_SWEEP_LINK;
+	const u32 sweep = m_control + GC_SWEEP_LINK;
 	if (memory.readRamRecordWord(sweep) == head) memory.writeRamRecordWord(sweep, link);
 	memory.writeRamRecordPair(head, address, memory.readRamRecordWord(head + sizeof(u32)) + 1u);
 }
 
 void GcHeap::visitObjectRecords(void* context, ObjectVisitor visit) const {
-	for (u32 address = memory.readRamRecordWord(m_controlOffset + GC_OBJECTS); address != 0u;
+	for (u32 address = memory.readRamRecordWord(m_control + GC_OBJECTS); address != 0u;
 		address = memory.readRamRecordWord(address - GC_OBJECT_LINK_BEFORE)) {
 		visit(context, address);
 	}
@@ -191,7 +191,7 @@ size_t GcHeap::trace(u32 address, bool atomic, size_t limit) {
 	const u32 link = kind == UPVALUE_RECORD_KIND ? UPVALUE_NEXT : GC_RECORD_LINK;
 	const u32 next = memory.readRamRecordWord(address + link);
 	prefetchGrayAhead(next);
-	memory.writeRamRecordWord(m_controlOffset + GC_TRACE_HEAD, next);
+	memory.writeRamRecordWord(m_control + GC_TRACE_HEAD, next);
 	color(address, GC_BLACK);
 	if (kind == tableRecordKind) return traceTable(address, limit);
 	if (kind == UPVALUE_RECORD_KIND) {
@@ -301,11 +301,11 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 	}
 	if (complete) {
 		if (resumed) {
-			memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
+			memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, 0u, 0u);
 		}
 		return work;
 	}
-	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, (static_cast<u32>(stage) << TRACE_CURSOR_BITS) | next);
+	memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, address, (static_cast<u32>(stage) << TRACE_CURSOR_BITS) | next);
 	return work;
 }
 
@@ -316,13 +316,13 @@ size_t GcHeap::traceCaptures(u32 closure, u32 next, u32 count, size_t work, size
 	}
 	// The capture lanes do not move after construction. The saved position
 	// and the queued edges share the same RAM snapshot as the values.
-	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD,
+	memory.writeRamRecordPair(m_control + GC_TRACE_RECORD,
 		next < count ? closure : 0u, next < count ? next : 0u);
 	return work;
 }
 
 size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
-	const u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_TRACE_CURSOR);
+	const u32 cursor = memory.readRamRecordWord(m_control + GC_TRACE_CURSOR);
 	switch (memory.readRamRecordByte(record)) {
 	case tableRecordKind: {
 		if ((cursor & ~TRACE_CURSOR_MASK) == TABLE_MODE_PENDING) return traceTable(record, limit, cursor & TRACE_CURSOR_MASK);
@@ -373,12 +373,12 @@ void GcHeap::prefetchGrayAhead(u32 address) {
 }
 
 size_t GcHeap::traceQuantum(bool atomic, size_t limit, size_t work) {
-	if (const u32 record = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD)) {
+	if (const u32 record = memory.readRamRecordWord(m_control + GC_TRACE_RECORD)) {
 		work += resumeTrace(record, atomic, limit - work);
-		if (memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) != 0u) return work;
+		if (memory.readRamRecordWord(m_control + GC_TRACE_RECORD) != 0u) return work;
 	}
 	while (work < limit) {
-		const u32 address = memory.readRamRecordWord(m_controlOffset + GC_TRACE_HEAD);
+		const u32 address = memory.readRamRecordWord(m_control + GC_TRACE_HEAD);
 		if (!address) break;
 		work += trace(address, atomic, limit - work);
 		work += m_stringPool.takeMarkWork();
@@ -394,13 +394,13 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 	u8 weakMode = 0;
 	if (meta) {
 		const TableRecord metatable(*this, meta);
-		const bool sameProbe = resumingMode && memory.readRamRecordWord(m_controlOffset + GC_MODE_META) == meta;
+		const bool sameProbe = resumingMode && memory.readRamRecordWord(m_control + GC_MODE_META) == meta;
 		if (!sameProbe) markRecord(meta);
 		auto probe = sameProbe ? TableStringProbe{modeNode} : metatable.beginStringProbe(MODE_KEY);
 		work += metatable.advanceStringProbe(MODE_KEY, probe, work < limit ? limit - work : 0u);
 		if (probe.node >= 0) {
-			memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, meta);
-			memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | static_cast<u32>(probe.node));
+			memory.writeRamRecordWord(m_control + GC_MODE_META, meta);
+			memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | static_cast<u32>(probe.node));
 			return work;
 		}
 		if (valueIsString(probe.value)) {
@@ -411,7 +411,7 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 			}
 		}
 	}
-	if (resumingMode) memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, 0u);
+	if (resumingMode) memory.writeRamRecordWord(m_control + GC_MODE_META, 0u);
 	if (weakMode != 0u) {
 		// A popped record owns its link. A barrier during a suspended mode
 		// probe may already have put it on the next pass.
@@ -422,12 +422,12 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 			enqueue(address, GC_RECORD_LINK, GC_EPHEMERON_HEAD);
 			const u32 array = table.arrayCapacity();
 			traceTableEdges(table, 0u, 0u, array);
-			if (resumingMode) memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
+			if (resumingMode) memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, 0u, 0u);
 			return work + array;
 		} else enqueue(address, GC_RECORD_LINK, GC_WEAK_VALUES);
 	}
 	if (weakMode == (kTableWeakKeys | kTableWeakValues)) {
-		if (resumingMode) memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, 0u, 0u);
+		if (resumingMode) memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, 0u, 0u);
 		return work;
 	}
 	// Weak array values have no key edge. The final weak pass owns their visits.
@@ -482,7 +482,7 @@ size_t GcHeap::traceTableEntries(const TableRecord& table, u8 mode, u32 next, si
 		work += (stop - next) * entryWords + m_stringPool.takeMarkWork();
 		next = stop;
 	}
-	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, next < end ? table.address() : 0u,
+	memory.writeRamRecordPair(m_control + GC_TRACE_RECORD, next < end ? table.address() : 0u,
 		next < end ? (u32{mode} << TRACE_CURSOR_BITS) | next : 0u);
 	return work;
 }
@@ -510,7 +510,7 @@ u8 GcHeap::traceEphemeronNodes(const TableRecord& table, u32 first, u32 end, boo
 size_t GcHeap::convergeEphemerons() {
 	size_t work = 0;
 	bool reverse = false;
-	const u32 head = m_controlOffset + GC_EPHEMERON_HEAD;
+	const u32 head = m_control + GC_EPHEMERON_HEAD;
 	while (u32 address = memory.readRamRecordWord(head)) {
 		memory.writeRamRecordWord(head, 0u);
 		bool marked = false;
@@ -534,7 +534,7 @@ size_t GcHeap::convergeEphemerons() {
 }
 
 size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
-	const u32 cursor = memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR);
+	const u32 cursor = memory.readRamRecordWord(m_control + GC_ROOT_CURSOR);
 	u32 kind = cursor >> ROOT_CURSOR_BITS;
 	size_t next = cursor & ROOT_CURSOR_MASK;
 	for (; kind < static_cast<u32>(GcRootBank::End); ++kind, next = 0u) {
@@ -544,7 +544,7 @@ size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 		const size_t words = globals ? 3u : 1u, worst = words + (globals ? 2u : 1u);
 		while (next < end) {
 			if (work >= limit) {
-				memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | static_cast<u32>(next));
+				memory.writeRamRecordWord(m_control + GC_ROOT_CURSOR, (kind << ROOT_CURSOR_BITS) | static_cast<u32>(next));
 				return work;
 			}
 			const size_t count = std::min(end - next, std::max(size_t{1}, (limit - work) / worst));
@@ -553,7 +553,7 @@ size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 			next += count;
 		}
 	}
-	memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, 0u);
+	memory.writeRamRecordWord(m_control + GC_ROOT_CURSOR, 0u);
 	m_cpu.markRootThreads(*this);
 	return work;
 }
@@ -561,13 +561,13 @@ size_t GcHeap::traceRootBanks(size_t limit, size_t work) {
 // Threads, weak tables and barriered owners are already gray. Detach in
 // constant time. Global banks have insertion barriers; completion does not.
 void GcHeap::beginRemark() {
-	memory.writeRamRecordPair(m_controlOffset + GC_TRACE_HEAD, memory.readRamRecordWord(m_controlOffset + GC_CHANGED_HEAD), 0u);
-	memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::Completion) << ROOT_CURSOR_BITS);
+	memory.writeRamRecordPair(m_control + GC_TRACE_HEAD, memory.readRamRecordWord(m_control + GC_CHANGED_HEAD), 0u);
+	memory.writeRamRecordWord(m_control + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::Completion) << ROOT_CURSOR_BITS);
 }
 
 size_t GcHeap::drainGray() {
 	size_t work = 0;
-	while (memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD) || memory.readRamRecordWord(m_controlOffset + GC_TRACE_HEAD))
+	while (memory.readRamRecordWord(m_control + GC_TRACE_RECORD) || memory.readRamRecordWord(m_control + GC_TRACE_HEAD))
 		work += traceQuantum(true, GC_STEP_WORDS, 0u);
 	return work;
 }
@@ -589,7 +589,7 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	m_stringPool.markLocalRoots();
 	markValue(root0); markValue(root1); markValue(root2);
 	size_t work = m_stringPool.takeMarkWork();
-	do { work += traceRootBanks(GC_STEP_WORDS, 0u); } while (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR));
+	do { work += traceRootBanks(GC_STEP_WORDS, 0u); } while (memory.readRamRecordWord(m_control + GC_ROOT_CURSOR));
 	work += remarkOpenValues();
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 	measure.phase(profile.traceNanoseconds);
@@ -602,13 +602,13 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 	work += clearWeak(GC_WEAK_VALUES);
 	work += clearWeak(GC_WEAK_KEYS);
 	work += clearWeak(GC_EPHEMERON_HEAD);
-	memory.writeRamRecordByte(m_controlOffset + 1u, white() ^ 1u);
-	memory.writeRamRecordWord(m_controlOffset + GC_SWEEP_LINK, m_controlOffset + GC_OBJECTS);
-	memory.writeRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE, static_cast<u32>(budget.usedBytes()));
+	memory.writeRamRecordByte(m_control + 1u, white() ^ 1u);
+	memory.writeRamRecordWord(m_control + GC_SWEEP_LINK, m_control + GC_OBJECTS);
+	memory.writeRamRecordWord(m_control + GC_LIVE_ESTIMATE, static_cast<u32>(budget.usedBytes()));
 	// Reclamation makes the room it would be priced against: charge it per
 	// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
 	// within a small growth instead of across the remaining room.
-	const u32 estimate = memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) * GC_SWEEP_COST + m_stringPool.estimateSweepWork();
+	const u32 estimate = memory.readRamRecordWord(m_control + GC_OBJECT_COUNT) * GC_SWEEP_COST + m_stringPool.estimateSweepWork();
 	beginPaceCredit(estimate, arena.unoccupiedBytes());
 	setPhase(GcPhase::Sweep);
 	return work;
@@ -618,13 +618,13 @@ size_t GcHeap::finishFinalMark(Value root0, Value root1, Value root2) {
 void GcHeap::trackOpenThread(u32 address) {
 	const u32 link = address + static_cast<u32>(ThreadField::OpenThreadsNext);
 	if (memory.readRamRecordWord(link) != address) return;
-	const u32 head = m_controlOffset + GC_OPEN_THREADS;
+	const u32 head = m_control + GC_OPEN_THREADS;
 	memory.writeRamRecordWord(link, memory.readRamRecordWord(head));
 	memory.writeRamRecordWord(head, address);
 }
 
 size_t GcHeap::remarkOpenValues() {
-	u32 link = m_controlOffset + GC_OPEN_THREADS;
+	u32 link = m_control + GC_OPEN_THREADS;
 	size_t work = 0;
 	while (const u32 thread = memory.readRamRecordWord(link)) {
 		const u32 next = thread + static_cast<u32>(ThreadField::OpenThreadsNext);
@@ -643,7 +643,7 @@ size_t GcHeap::remarkOpenValues() {
 }
 
 size_t GcHeap::clearWeak(u32 queue) {
-	const u32 head = m_controlOffset + queue;
+	const u32 head = m_control + queue;
 	u32 address = memory.readRamRecordWord(head);
 	size_t work = 0;
 	if (address) memory.writeRamRecordWord(head, 0u);
@@ -658,7 +658,7 @@ size_t GcHeap::clearWeak(u32 queue) {
 }
 
 size_t GcHeap::sweepObjects(size_t allowance, u32 growingThread, bool compactThreads) {
-	const u32 cursor = m_controlOffset + GC_SWEEP_LINK;
+	const u32 cursor = m_control + GC_SWEEP_LINK;
 	u32 link = memory.readRamRecordWord(cursor);
 	if (link == 0u) return 0;
 	u32 address = memory.readRamRecordWord(link);
@@ -680,7 +680,7 @@ size_t GcHeap::sweepObjects(size_t allowance, u32 growingThread, bool compactThr
 		address = next;
 	}
 	if (removed != 0u) {
-		const u32 count = m_controlOffset + GC_OBJECT_COUNT;
+		const u32 count = m_control + GC_OBJECT_COUNT;
 		memory.writeRamRecordWord(count, memory.readRamRecordWord(count) - removed);
 	}
 	memory.writeRamRecordWord(cursor, address != 0u ? link : 0u);
@@ -732,14 +732,14 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 }
 
 void GcHeap::accountMarkWork(size_t work) {
-	const u32 mark = m_controlOffset + GC_MARK_WORK;
+	const u32 mark = m_control + GC_MARK_WORK;
 	memory.writeRamRecordWord(mark, memory.readRamRecordWord(mark) + static_cast<u32>(work));
 }
 
 void GcHeap::assistPhysicalPressureAtTick() {
 	const u32 occupied = arena.occupiedBytes();
-	const u32 previousOccupied = memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
-	if (occupied != previousOccupied) memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
+	const u32 previousOccupied = memory.readRamRecordWord(m_control + GC_PHYSICAL_OCCUPIED_AT_TICK);
+	if (occupied != previousOccupied) memory.writeRamRecordWord(m_control + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
 	// Grant admission finishes the final mark: it owns atomic work.
 	const auto current = phase();
 	if (current == GcPhase::Atomic) return;
@@ -758,12 +758,12 @@ void GcHeap::beginPaceCredit(u32 estimate, u32 runway) {
 	const u32 credit = runway >= static_cast<u64>(estimate) * GC_WORK_CREDIT_BYTES
 		? GC_STEP_WORDS * GC_WORK_CREDIT_BYTES
 		: static_cast<u32>(static_cast<u64>(runway) * GC_STEP_WORDS / estimate);
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_CREDIT, credit);
+	memory.writeRamRecordWord(m_control + GC_PACE_CREDIT, credit);
 	// The first mark quantum runs now. Sweep begins at the atomic handoff
 	// with no work due yet: collect its first batch as allocation accrues.
 	const u32 due = phase() == GcPhase::Atomic
 		? static_cast<u32>(std::min<size_t>(estimate, GC_STEP_WORDS) * credit / GC_STEP_WORDS) : 0u;
-	memory.writeRamRecordWord(m_controlOffset + GC_PACE_PAY_AT, arena.occupiedBytes() + due);
+	memory.writeRamRecordWord(m_control + GC_PACE_PAY_AT, arena.occupiedBytes() + due);
 }
 
 size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bool compactThreads, size_t limit) {
@@ -780,9 +780,9 @@ size_t GcHeap::step(Value root0, Value root1, Value root2, u32 growingThread, bo
 	if (current != GcPhase::Pause && current != GcPhase::Atomic) {
 		// One work payment covers both limits, including work at VBlank.
 		// Move the physical frontier with the bytes reclaimed during sweep.
-		const u32 credit = memory.readRamRecordWord(m_controlOffset + GC_PACE_CREDIT);
+		const u32 credit = memory.readRamRecordWord(m_control + GC_PACE_CREDIT);
 		const u32 paid = static_cast<u32>(static_cast<u64>(credit) * work / GC_STEP_WORDS);
-		const u32 frontier = m_controlOffset + GC_PACE_PAY_AT;
+		const u32 frontier = m_control + GC_PACE_PAY_AT;
 		const i64 next = static_cast<i64>(memory.readRamRecordWord(frontier)) + paid + arena.occupiedBytes() - occupied;
 		memory.writeRamRecordWord(frontier, static_cast<u32>(std::clamp<i64>(next, 0, MAIN_RAM_SIZE)));
 		if (current <= GcPhase::MarkAgain) budget.setCollectionTarget(budget.collectionTarget() + paid);
@@ -806,17 +806,17 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 #endif
 			setPhase(GcPhase::Mark);
 			m_stringPool.beginReachabilityEpoch();
-			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
+			memory.writeRamRecordWord(m_control + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
 			// Price only the previous incremental mark. Sweep is priced from
 			// its own census, not again on the next mark. Use one unit per
 			// occupied word before a cycle has completed. Half of the room
 			// stays for growth across the final mark and for reclamation.
-			const u32 previous = memory.readRamRecordWord(m_controlOffset + GC_MARK_WORK);
-			memory.writeRamRecordWord(m_controlOffset + GC_MARK_WORK, 0u);
+			const u32 previous = memory.readRamRecordWord(m_control + GC_MARK_WORK);
+			memory.writeRamRecordWord(m_control + GC_MARK_WORK, 0u);
 			beginPaceCredit(previous != 0u ? previous : std::max(arena.occupiedBytes() >> 2u, 1u),
 				arena.unoccupiedBytes() >> 1u);
 		}
-		if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) != 0u) {
+		if (memory.readRamRecordWord(m_control + GC_ROOT_CURSOR) != 0u) {
 			work += m_stringPool.takeMarkWork();
 			if (work < limit) work = traceRootBanks(limit, work);
 		}
@@ -853,8 +853,8 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 				const size_t used = budget.usedBytes();
 				work += sweepObjects(limit - work, growingThread, compactThreads);
 				deductSwept(used);
-				if (work < limit && memory.readRamRecordWord(m_controlOffset + GC_SWEEP_LINK) == 0u) {
-					memory.writeRamRecordWord(m_controlOffset + GC_CHANGED_HEAD, 0u);
+				if (work < limit && memory.readRamRecordWord(m_control + GC_SWEEP_LINK) == 0u) {
+					memory.writeRamRecordWord(m_control + GC_CHANGED_HEAD, 0u);
 					setPhase(GcPhase::Strings);
 					m_stringPool.beginSweep();
 				}
@@ -869,7 +869,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 				deductSwept(used);
 				if (!m_stringPool.sweeping()) {
 					setPhase(GcPhase::Pause);
-					budget.finishCollection(memory.readRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE));
+					budget.finishCollection(memory.readRamRecordWord(m_control + GC_LIVE_ESTIMATE));
 				}
 				return work;
 			}
@@ -882,7 +882,7 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 // lj_gc.c gc_onestep: a sweep quantum takes what it reclaimed off the
 // estimate. The mutator's allocations between quanta never enter it.
 void GcHeap::deductSwept(size_t usedBefore) {
-	const u32 estimate = m_controlOffset + GC_LIVE_ESTIMATE;
+	const u32 estimate = m_control + GC_LIVE_ESTIMATE;
 	memory.writeRamRecordWord(estimate, static_cast<u32>(memory.readRamRecordWord(estimate) + budget.usedBytes() - usedBefore));
 }
 

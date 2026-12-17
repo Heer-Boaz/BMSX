@@ -7,7 +7,6 @@ import {
 } from '../../../spec/blua32/image_format';
 import { instructionA, instructionOp } from '../../../spec/blua32/instruction_format';
 import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
-import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import * as Closure from '../frames/closure';
 import * as Upvalue from '../frames/upvalue';
@@ -31,14 +30,13 @@ function buildPrototype(cpu: CPU, description: Value): number {
 	}
 	const layout = blua32ProtoLayout(sizebc, sizekgc, sizekn, sizeuv);
 	const address = cpu.luaHeap.allocateRecord(layout.sizept, true, 0, 0);
-	const offset = address & RAM_RECORD_WORD_MASK;
-	const bytes = memory.ramData(), ram = memory.ramWords, proto = offset >>> 2;
+	const bytes = memory.guestBytes, ram = memory.guestWords, proto = address >>> 2;
 	const header = valuePayload(tables.getInteger(words, 1));
 	ram[proto] = ValueTag.Proto | (cpu.gc.white() << 8);
 	ram[proto + (GC_RECORD_LINK >>> 2)] = 0;
 	ram[proto + (BLUA32_PROTO_NUMPARAMS_OFFSET >>> 2)] = 0;
-	bytes[offset + BLUA32_PROTO_NUMPARAMS_OFFSET] = valuePayload(tables.getInteger(source, 5));
-	bytes[offset + BLUA32_PROTO_FRAMESIZE_OFFSET] = instructionA(header);
+	bytes[address + BLUA32_PROTO_NUMPARAMS_OFFSET] = valuePayload(tables.getInteger(source, 5));
+	bytes[address + BLUA32_PROTO_FRAMESIZE_OFFSET] = instructionA(header);
 	ram[proto + (BLUA32_PROTO_SIZEBC_OFFSET >>> 2)] = sizebc;
 	ram[proto + (BLUA32_PROTO_GCLIST_OFFSET >>> 2)] = 0;
 	ram[proto + (BLUA32_PROTO_K_OFFSET >>> 2)] = address + layout.k;
@@ -47,8 +45,8 @@ function buildPrototype(cpu: CPU, description: Value): number {
 	ram[proto + (BLUA32_PROTO_SIZEKN_OFFSET >>> 2)] = sizekn;
 	ram[proto + (BLUA32_PROTO_SIZEPT_OFFSET >>> 2)] = layout.sizept;
 	ram[proto + (BLUA32_PROTO_SIZEUV_OFFSET >>> 2)] = 0;
-	bytes[offset + BLUA32_PROTO_SIZEUV_OFFSET] = sizeuv;
-	bytes[offset + BLUA32_PROTO_FLAGS_OFFSET] = instructionOp(header) === Bc.FUNCV ? BLUA32_PROTO_VARARG : 0;
+	bytes[address + BLUA32_PROTO_SIZEUV_OFFSET] = sizeuv;
+	bytes[address + BLUA32_PROTO_FLAGS_OFFSET] = instructionOp(header) === Bc.FUNCV ? BLUA32_PROTO_VARARG : 0;
 	for (let index = 0; index < sizebc; ++index) ram[proto + (BLUA32_PROTO_SIZE >>> 2) + index] = valuePayload(tables.getInteger(words, index + 1));
 	const k = proto + (layout.k >>> 2);
 	for (let index = 0, child = firstChild; index < sizekgc; ++index) {
@@ -60,7 +58,7 @@ function buildPrototype(cpu: CPU, description: Value): number {
 		ram[k + 2 * index] = valuePayload(number); ram[k + 2 * index + 1] = valueTag(number);
 	}
 	for (let index = 0; index < sizeuv; ++index) {
-		const word = valuePayload(tables.getInteger(uv, index + 1)), at = offset + layout.uv + BLUA32_UV_SIZE * index;
+		const word = valuePayload(tables.getInteger(uv, index + 1)), at = address + layout.uv + BLUA32_UV_SIZE * index;
 		bytes[at] = word; bytes[at + 1] = word >>> 8;
 	}
 	cpu.localRoots.length = firstChild;

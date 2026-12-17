@@ -9,8 +9,6 @@ import {
 	IO_BASE,
 	IO_WORD_SIZE,
 	RAM_BASE,
-	RAM_RECORD_WORD_MASK,
-	MAIN_RAM_SIZE,
 	SYSTEM_ROM_BASE,
 	SYSTEM_ROM_SIZE,
 } from '../../spec/bmsx/memory_map';
@@ -229,13 +227,9 @@ export class Memory {
 	private readonly guestBacking: WebAssembly.Memory;
 	public readonly guestBytes: Uint8Array;
 	public readonly guestWords: Uint32Array;
+	public readonly guestFloats: Float32Array;
 	private readonly ram: Uint8Array;
 	private busEnd: number;
-	public readonly ramView: DataView;
-	// Little-endian word view of the same storage for runtime-owned RAM records.
-	// Same physical bytes through the aligned native word port.
-	public readonly ramWords: Uint32Array;
-	public readonly ramFloats: Float32Array;
 	private readonly ioSlots: Uint32Array;
 	private readonly ioReadContexts: unknown[];
 	private readonly ioWriteContexts: unknown[];
@@ -266,14 +260,12 @@ export class Memory {
 		const buffer = this.guestBacking.buffer;
 		this.guestBytes = new Uint8Array(buffer, 0, CART_BUS_END);
 		this.guestWords = new Uint32Array(buffer, 0, CART_BUS_END >>> 2);
+		this.guestFloats = new Float32Array(buffer, 0, CART_BUS_END >>> 2);
 		this.systemRom = new RomStorage(this.guestBytes.subarray(SYSTEM_ROM_BASE, SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE), init.systemRom);
 		this.dmaRomView = { bytes: this.systemRom.bytes, byteOffset: 0, byteLength: 0 };
 		this.cartridgeController = new CartridgeController(init.cartridge, this.guestBytes.subarray(CART_ROM_BASE, CART_ROM_END));
 		this.ram = new Uint8Array(buffer, RAM_BASE, ramByteCount);
 		this.busEnd = RAM_BASE + ramByteCount;
-		this.ramView = new DataView(buffer, RAM_BASE, ramByteCount);
-		this.ramWords = new Uint32Array(buffer, RAM_BASE, ramByteCount >>> 2);
-		this.ramFloats = new Float32Array(buffer, RAM_BASE, ramByteCount >>> 2);
 		this.ioSlots = new Uint32Array(IO_SLOT_COUNT);
 		this.ioReadContexts = new Array<unknown>(IO_SLOT_COUNT);
 		this.ioWriteContexts = new Array<unknown>(IO_SLOT_COUNT);
@@ -304,27 +296,28 @@ export class Memory {
 		return bindDlmalloc(this.guestBacking, stateOffset);
 	}
 
-	// The CPU record port addresses physical RAM, including bytes under MMIO.
+	// The CPU record port takes the guest address of a field in a RAM record.
+	// It reaches all of RAM, above the bus end too, and bypasses the bus: no
+	// device registers, no bus faults.
 	public readRamRecordWord(address: number): number {
-		return this.ramWords[(address & RAM_RECORD_WORD_MASK) >>> 2];
+		return this.guestWords[address >>> 2];
 	}
 
 	public writeRamRecordWord(address: number, value: number): void {
-		this.ramWords[(address & RAM_RECORD_WORD_MASK) >>> 2] = value;
+		this.guestWords[address >>> 2] = value;
 	}
 
 	public writeRamRecordPair(address: number, first: number, second: number): void {
-		const offset = address & (MAIN_RAM_SIZE - 8);
-		const word = offset >>> 2;
-		this.ramWords[word] = first;
-		this.ramWords[word + 1] = second;
+		const word = address >>> 2;
+		this.guestWords[word] = first;
+		this.guestWords[word + 1] = second;
 	}
 
 	public readRamRecordByte(address: number): number {
-		return this.ram[address & (MAIN_RAM_SIZE - 1)];
+		return this.guestBytes[address];
 	}
 	public writeRamRecordByte(address: number, value: number): void {
-		this.ram[address & (MAIN_RAM_SIZE - 1)] = value;
+		this.guestBytes[address] = value;
 	}
 
 	public systemRomStorage(): RomStorage { return this.systemRom; }

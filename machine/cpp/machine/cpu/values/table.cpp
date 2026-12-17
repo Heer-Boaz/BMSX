@@ -60,9 +60,9 @@ TableRecord TableRecord::copyOwn() const {
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 target = reserve(*m_heap, array, hash, valueTable(m_address));
 	TableRecord copy(*m_heap, target);
-	const u8* ram = m_memory->ramData();
-	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);
-	copy.copyIntoStorage(copy.hashAddress(), ram + (hashAddress() & RAM_RECORD_WORD_MASK), hashStorageBytes(hash));
+	const u8* guest = m_memory->guestBase();
+	copy.copyIntoStorage(copy.arrayAddress(), guest + arrayAddress(), sizeof(Value) * array);
+	copy.copyIntoStorage(copy.hashAddress(), guest + hashAddress(), hashStorageBytes(hash));
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	copy.writeHeader(TableHeader::Metatable, 0u);
@@ -74,8 +74,7 @@ TableRecord TableRecord::copyOwn() const {
 
 void TableRecord::copyIntoStorage(u32 address, const void* source, u32 bytes) {
 	if (!bytes) return;
-	const u32 target = address & RAM_RECORD_WORD_MASK;
-	std::memcpy(m_memory->ramData() + target, source, bytes);
+	std::memcpy(m_memory->guestBase() + address, source, bytes);
 }
 
 // The parts are image constants and the table is white: no barrier.
@@ -107,8 +106,7 @@ Value* TableRecord::writableArray(GcHeap& heap, u32 address, u32 first, u32 coun
 			recovery = heap.recoverAllocation(recovery, owner);
 	}
 	heap.writeBarrier(address, GC_RECORD_LINK);
-	const u32 offset = (table.arrayAddress() & RAM_RECORD_WORD_MASK) + first * sizeof(Value);
-	return reinterpret_cast<Value*>(heap.memory.ramData() + offset);
+	return reinterpret_cast<Value*>(heap.memory.guestBase() + table.arrayAddress()) + first;
 }
 
 void TableRecord::setArraySlot(size_t slot, const Value& value) {
@@ -220,7 +218,7 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 			return RESIZE_FAILED;
 		}
 		if (colocated) {
-			copyIntoStorage(base, m_memory->ramData() + (oldBase & RAM_RECORD_WORD_MASK), oldArraySize * sizeof(Value));
+			copyIntoStorage(base, m_memory->guestBase() + oldBase, oldArraySize * sizeof(Value));
 			m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
 		}
 	}
@@ -275,9 +273,7 @@ void TableRecord::writeSizes(u32 array, u32 hash) {
 
 void TableRecord::initializeArray(u32 address, u32 capacity, u32 retained) {
 	if (capacity == retained) return;
-	const u32 start = (address & RAM_RECORD_WORD_MASK) + retained * sizeof(Value);
-	const u32 bytes = (capacity - retained) * sizeof(Value);
-	std::memset(m_memory->ramData() + start, 0, bytes);
+	std::memset(reinterpret_cast<Value*>(m_memory->guestBase() + address) + retained, 0, (capacity - retained) * sizeof(Value));
 }
 
 void TableRecord::initializeHash(u32 address, u32 count) {

@@ -15,30 +15,30 @@ test('rewind shares unchanged pages, sees every write, and branches from the ins
 	const first = archive.capture(null);
 	const code = 0x80;
 	const dma = 0x3ffc;
-	const mirror = 0x71f0;
-	memory.ramView.setUint32(code, 1, true);
-	memory.writeRamRecordByte(MAIN_RAM_SIZE + code, 1);
+	const record = 0x71f0;
+	memory.writeRamRecordWord(RAM_BASE + code, 1);
+	memory.writeRamRecordByte(RAM_BASE + code, 1);
 	memory.writeU32(RAM_BASE + code + 4, 2);
 	memory.transferDmaBlock(0, RAM_BASE + dma, 2, 4, 4, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
-	memory.writeRamRecordByte(MAIN_RAM_SIZE + mirror, 9);
+	memory.writeRamRecordByte(RAM_BASE + record, 9);
 	const second = archive.capture(first);
-	const changed = new Set([code, dma, dma + 4, mirror].map(offset => offset >>> 12));
+	const changed = new Set([code, dma, dma + 4, record].map(offset => offset >>> 12));
 	for (let index = 0; index < first.length; ++index)
 		assert.equal(first[index] !== second[index], changed.has(index), `checkpoint page ${index}`);
 	archive.restore(first);
-	assert.deepEqual([memory.readRamRecordWord(dma), memory.readRamRecordWord(dma + 4), memory.readRamRecordByte(mirror)], [0, 0, 0]);
-	memory.writeRamRecordWord(code, 3);
+	assert.deepEqual([memory.readRamRecordWord(RAM_BASE + dma), memory.readRamRecordWord(RAM_BASE + dma + 4), memory.readRamRecordByte(RAM_BASE + record)], [0, 0, 0]);
+	memory.writeRamRecordWord(RAM_BASE + code, 3);
 	const branch = archive.capture(first);
 	assert.equal(branch[dma >>> 12], first[dma >>> 12]);
 	archive.restore(second);
-	assert.deepEqual([memory.readRamRecordWord(code), memory.readRamRecordWord(dma), memory.readRamRecordWord(dma + 4),
-		memory.readRamRecordByte(mirror)], [1, 0x04030201, 0x08070605, 9]);
-	memory.writeRamRecordWord(code, 4);
+	assert.deepEqual([memory.readRamRecordWord(RAM_BASE + code), memory.readRamRecordWord(RAM_BASE + dma), memory.readRamRecordWord(RAM_BASE + dma + 4),
+		memory.readRamRecordByte(RAM_BASE + record)], [1, 0x04030201, 0x08070605, 9]);
+	memory.writeRamRecordWord(RAM_BASE + code, 4);
 	archive.capture(second, second);
 	archive.restore(branch);
-	assert.equal(memory.readRamRecordWord(code), 3);
+	assert.equal(memory.readRamRecordWord(RAM_BASE + code), 3);
 	archive.restore(second);
-	assert.equal(memory.readRamRecordWord(code), 4);
+	assert.equal(memory.readRamRecordWord(RAM_BASE + code), 4);
 });
 
 test('a private slot preserves numeric bits through copy and rewind', () => {
@@ -49,11 +49,11 @@ test('a private slot preserves numeric bits through copy and rewind', () => {
 	const archive = new RamHistory();
 	archive.start(memory);
 	const before = archive.capture(null);
-	registers.bindRam(memory, boundary, slots);
+	registers.bindRam(memory, RAM_BASE + boundary, slots);
 	registers.setFloatBits(0, 0x80000000);
-	assert.equal(memory.readRamRecordWord(boundary), 0x80000000);
+	assert.equal(memory.readRamRecordWord(RAM_BASE + boundary), 0x80000000);
 	const copy = new ValueSlots(0);
-	copy.bindRam(memory, boundary + 3 * page, slots);
+	copy.bindRam(memory, RAM_BASE + boundary + 3 * page, slots);
 	copy.copySlotFrom(registers, 0, 0);
 	const after = archive.capture(before);
 	archive.restore(before);

@@ -16,7 +16,6 @@ namespace bmsx {
 void ScalarWindow::emitOffsets() {
 	static_assert(std::endian::native == std::endian::little && sizeof(Value) == 8);
 	static_assert(GC_RECORD_SHIFT == 3 && MAIN_RAM_SIZE == (1u << 22) && RAM_BASE % MAIN_RAM_SIZE == 0);
-	static_assert(RAM_RECORD_WORD_MASK == 0x3ffffc);
 	static_assert(FRAME_LINK_SLOT_SHIFT == 2 && FRAME_LINK_INDEX_SHIFT == 10);
 	static_assert(INSTRUCTION_JUMP_BIAS == 0x8000 && INSTRUCTION_BYTES == 4);
 	static_assert(BLUA32_KGC_SIZE == 4 && TNEW_ARRAY_BITS == 11);
@@ -46,7 +45,7 @@ void ScalarWindow::emitOffsets() {
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(resumeAt); FIELD(threadRecord);
 	FIELD(threadAddress); FIELD(rootThread);
-	FIELD(guest); FIELD(ram); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(gcControl); FIELD(stackEnd);
+	FIELD(guest); FIELD(ramEnd); FIELD(systemRomSize); FIELD(cartRomSize); FIELD(gcControl); FIELD(stackEnd);
 	FIELD(globals); FIELD(systemGlobals);
 	EQU(empty_string, EMPTY_STRING);
 #undef FIELD

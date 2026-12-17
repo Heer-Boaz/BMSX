@@ -55,9 +55,9 @@ public:
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);
 	void visitObjectRecords(void* context, ObjectVisitor visit) const;
-	u32 controlOffset() const { return m_controlOffset; }
-	GcPhase phase() const { return static_cast<GcPhase>(memory.readRamRecordByte(m_controlOffset)); }
-	u8 white() const { return memory.readRamRecordByte(m_controlOffset + 1u); }
+	u32 controlAddress() const { return m_control; }
+	GcPhase phase() const { return static_cast<GcPhase>(memory.readRamRecordByte(m_control)); }
+	u8 white() const { return memory.readRamRecordByte(m_control + 1u); }
 	bool active() const { return phase() != GcPhase::Pause; }
 	bool finalMarkPending() const { return phase() == GcPhase::Atomic; }
 	bool sweepGarbage(u32 address) const {
@@ -136,9 +136,9 @@ private:
 	void deductSwept(size_t usedBefore);
 	size_t sweepRecord(u32 address, u32 header, bool garbage, u8 white, u32 growingThread, bool compactThreads);
 	CPU& m_cpu;
-	void setPhase(GcPhase phase) { memory.writeRamRecordByte(m_controlOffset, static_cast<u8>(phase)); }
+	void setPhase(GcPhase phase) { memory.writeRamRecordByte(m_control, static_cast<u8>(phase)); }
 	StringPool& m_stringPool;
-	const u32 m_controlOffset;
+	const u32 m_control;
 };
 
 } // namespace bmsx

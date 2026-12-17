@@ -6,7 +6,6 @@ import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
 } from '../../../spec/blua32/value';
-import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { HEAP_NIL_NODE_OFFSET } from '../heap/heap_allocator';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
 import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
@@ -110,8 +109,7 @@ export class TableRecords {
 	}
 	private copyIntoStorage(address: number, source: Uint32Array): void {
 		if (!source.length) return;
-		const target = address & RAM_RECORD_WORD_MASK, memory = this.heap.memory;
-		memory.ramWords.set(source, target >>> 2);
+		this.heap.memory.guestWords.set(source, address >>> 2);
 	}
 	public copyOwn(source: number): number {
 		const array = this.arrayCapacity(source), hash = this.hashSize(source);
@@ -130,8 +128,7 @@ export class TableRecords {
 	}
 	private copyStorage(dst: number, src: number, bytes: number): void {
 		if (!bytes) return;
-		const start = src & RAM_RECORD_WORD_MASK, target = dst & RAM_RECORD_WORD_MASK;
-		this.heap.memory.ramData().copyWithin(target, start, start + bytes);
+		this.heap.memory.guestBytes.copyWithin(dst, src, src + bytes);
 	}
 	public static hashStorageBytes(count: number): number { return count * HASH_NODE_BYTES; }
 	private hashNext(nodes: number, node: number): number {
@@ -158,7 +155,7 @@ export class TableRecords {
 	// valid. A table without a hash part has mask zero and the shared nil node.
 	private hashMask(record: number): number { return this.readHeader(record, TableHeader.Hash); }
 	public hashSize(record: number): number { const mask = this.hashMask(record); return mask ? mask + 1 : 0; }
-	private nilNode(): number { return RAM_BASE + this.heap.arena.managementOffset() + HEAP_NIL_NODE_OFFSET; }
+	private nilNode(): number { return this.heap.arena.managementAddress() + HEAP_NIL_NODE_OFFSET; }
 	// The array size and hmask of a record whose storage reserve() placed.
 	private writeSizes(record: number, array: number, hash: number): void {
 		this.heap.memory.writeRamRecordPair(record + TableHeader.Array, array, hash ? hash - 1 : 0);
@@ -174,16 +171,15 @@ export class TableRecords {
 	}
 	private initializeArray(address: number, capacity: number, retained: number): void {
 		if (capacity === retained) return;
-		const memory = this.heap.memory, start = (address & RAM_RECORD_WORD_MASK) + retained * VALUE_BYTES;
+		const memory = this.heap.memory, start = address + retained * VALUE_BYTES;
 		const bytes = (capacity - retained) * VALUE_BYTES;
-		memory.ramData().fill(0, start, start + bytes);
+		memory.guestBytes.fill(0, start, start + bytes);
 	}
 	private initializeHash(address: number, count: number): void {
 		if (!count) return;
-		const memory = this.heap.memory, ram = memory.ramData(), base = address & RAM_RECORD_WORD_MASK;
-		const bytes = TableRecords.hashStorageBytes(count);
-		ram.fill(0, base, base + bytes);
-		for (let node = base; node < base + bytes; node += HASH_NODE_BYTES) {
+		const ram = this.heap.memory.guestBytes, bytes = TableRecords.hashStorageBytes(count);
+		ram.fill(0, address, address + bytes);
+		for (let node = address; node < address + bytes; node += HASH_NODE_BYTES) {
 			writeLE32(ram, node + HASH_NODE_LINK, TABLE_HASH_NEXT_END);
 		}
 	}
@@ -199,7 +195,7 @@ export class TableRecords {
 		this.heap.budget.releaseObject(record, TableRecords.HEADER_BYTES + storage);
 	}
 	public readValue(address: number): Value {
-		const words = this.heap.memory.ramWords, i = (address & RAM_RECORD_WORD_MASK) >>> 2;
+		const words = this.heap.memory.guestWords, i = address >>> 2;
 		return valueFromTag(words[i + 1], words[i]);
 	}
 	// Callers normalize the key once before lookup/insertion. Integral Float
@@ -216,11 +212,11 @@ export class TableRecords {
 		return this.probeHash(key, home, words);
 	}
 	private probeHash(key: Value, home: number, nodes: number): number {
-		const memory = this.heap.memory, bytes = memory.ramData(), words = memory.ramWords;
-		const base = nodes & RAM_RECORD_WORD_MASK, tag = valueTag(key), payload = valuePayload(key);
+		const memory = this.heap.memory, bytes = memory.guestBytes, words = memory.guestWords;
+		const tag = valueTag(key), payload = valuePayload(key);
 		let index = home;
 		do {
-			const n = base + (index * HASH_NODE_BYTES);
+			const n = nodes + (index * HASH_NODE_BYTES);
 			if (bytes[n + HASH_NODE_KEY_TAG] === tag && words[(n + HASH_NODE_KEY_WORD) >>> 2] === payload) return index;
 			index = words[(n + HASH_NODE_LINK) >>> 2] | 0;
 		} while (index >= 0);
@@ -264,9 +260,9 @@ export class TableRecords {
 	}
 	public setInteger(record: number, index: number, value: Value): void { this.set(record, valueInteger(index), value); }
 	public storeInteger(record: number, index: number, tag: ValueTag, word: number): void { this.set(record, valueInteger(index), valueFromTag(tag, word)); }
-	// A byte offset in this table's current RAM vector, never a site prediction.
+	// The guest address of the key's node in this table's current hash part, or 0.
 	public stringNode(record: number, key: StringId): number {
-		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
+		const nodes = this.hashAddress(record), string = valueString(key);
 		const slot = this.probeHash(string, hashCanonicalTableKey(string) & this.hashMask(record), nodes);
 		return slot < 0 ? 0 : nodes + (slot * HASH_NODE_BYTES);
 	}
@@ -286,11 +282,11 @@ export class TableRecords {
 			memory.writeRamRecordPair(address, word, tag);
 			return true;
 		}
-		const hash = this.hashSize(record), nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
+		const hash = this.hashSize(record), nodes = this.hashAddress(record);
 		const slot = hash ? this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), nodes) : -1;
 		if (slot < 0) { result.slot = slot; return isNil(value) && !this.fastMetatable(record, MM_NEW_INDEX); }
 		const node = nodes + (slot * HASH_NODE_BYTES);
-		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] === ValueTag.Nil) {
+		if (this.heap.memory.guestBytes[node + HASH_NODE_VALUE_TAG] === ValueTag.Nil) {
 			if (this.fastMetatable(record, MM_NEW_INDEX)) { result.slot = slot; return false; }
 			this.reviveNode(record, key);
 		}
@@ -306,12 +302,12 @@ export class TableRecords {
 	private overwriteNode(record: number, node: number, value: Value): void {
 		const memory = this.heap.memory, tag = valueTag(value), word = valuePayload(value);
 		this.heap.writeTableAssignment(record, tag, word);
-		memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
-		memory.ramData()[node + HASH_NODE_VALUE_TAG] = tag;
+		memory.guestWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
+		memory.guestBytes[node + HASH_NODE_VALUE_TAG] = tag;
 	}
 	public getStringKey(record: number, key: StringId): Value {
 		const node = this.stringNode(record, key), memory = this.heap.memory;
-		return node ? valueFromTag(memory.ramData()[node + HASH_NODE_VALUE_TAG], memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2]) : valueNil();
+		return node ? valueFromTag(memory.guestBytes[node + HASH_NODE_VALUE_TAG], memory.guestWords[(node + HASH_NODE_VALUE_WORD) >>> 2]) : valueNil();
 	}
 	public beginStringProbe(record: number, key: StringId, probe: TableStringProbe): void {
 		const count = this.hashSize(record);
@@ -467,13 +463,13 @@ export class TableRecords {
 		if (index >= 0) {
 			const slot = words + index * HASH_NODE_BYTES;
 			if (memory.readRamRecordByte(slot + HASH_NODE_VALUE_TAG) === ValueTag.Nil) this.reviveNode(record, key);
-			this.overwriteNode(record, slot & RAM_RECORD_WORD_MASK, value);
+			this.overwriteNode(record, slot, value);
 			return index;
 		}
 		const slot = this.newKey(record, key, value, hash, words, home);
 		memory.writeRamRecordPair(slot, word, tag);
 		if (valueTag(key) === ValueTag.Integer && (asInteger(key) - 1 >>> 0) < this.arrayCapacity(record)) return -1;
-		return (slot - (this.hashAddress(record) & RAM_RECORD_WORD_MASK)) / HASH_NODE_BYTES;
+		return (slot - this.hashAddress(record)) / HASH_NODE_BYTES;
 	}
 
 	// lj_tab_newkey: no GC step between returning a TValue address and HSTORE.
@@ -486,8 +482,8 @@ export class TableRecords {
 		}
 		this.invalidateMetamethod(record, key);
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
-		return node < 0 ? (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + (asInteger(key) - 1) * VALUE_BYTES
-			: (this.hashAddress(record) & RAM_RECORD_WORD_MASK) + node * HASH_NODE_BYTES;
+		return node < 0 ? this.arrayAddress(record) + (asInteger(key) - 1) * VALUE_BYTES
+			: this.hashAddress(record) + node * HASH_NODE_BYTES;
 	}
 
 	public store(record: number, keyTag: ValueTag, keyWord: number, tag: ValueTag, word: number): void {
@@ -592,7 +588,7 @@ export class TableRecords {
 			plan.pureArrayGrowth = inArray;
 			return;
 		}
-		const ram = this.heap.memory.ramData(), tags = (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + VALUE_TAG_OFFSET;
+		const ram = this.heap.memory.guestBytes, tags = this.arrayAddress(record) + VALUE_TAG_OFFSET;
 		const bins = TableRecords.rehashIntegerCounts;
 		bins.fill(0);
 		let integers = 0;
@@ -606,7 +602,7 @@ export class TableRecords {
 		}
 		const arrayLive = integers;
 		let total = arrayLive + 1;
-		const words = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
+		const words = this.hashAddress(record);
 		// counthash: integer keys in the hash count toward their array band.
 		for (let i = 0; i < hash; ++i) {
 			const node = words + (i * HASH_NODE_BYTES);
@@ -693,8 +689,8 @@ export class TableRecords {
 				recovery = this.heap.recoverAllocation(recovery, owner);
 		}
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
-		const memory = this.heap.memory, words = memory.ramWords;
-		const address = (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + start * VALUE_BYTES;
+		const memory = this.heap.memory, words = memory.guestWords;
+		const address = this.arrayAddress(record) + start * VALUE_BYTES;
 		for (let i = 0, at = address >>> 2; i < count; ++i, at += 2) {
 			words[at] = slots.getPayload(first + i);
 			words[at + 1] = slots.getTag(first + i);

@@ -18,7 +18,7 @@ export class LuaHeap {
 	private readonly gcControlAddress: number;
 
 	public constructor(private readonly cpu: CPU) {
-		const management = cpu.heapAllocator.managementOffset();
+		const management = cpu.heapAllocator.managementAddress();
 		this.targetAddress = management + HEAP_COLLECTION_TARGET_OFFSET;
 		this.occupiedAddress = management + HEAP_LOGICAL_OCCUPIED_OFFSET;
 		this.gcControlAddress = management + HEAP_GC_CONTROL_OFFSET;

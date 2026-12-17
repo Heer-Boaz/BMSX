@@ -491,7 +491,7 @@ void testPhysicalCollectionUsesCompletedVblank() {
 	cpu.collectHeap();
 	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
 		require(arena.allocate(4088u) != 0u, "the physical pressure fixture reserves live chunks");
-	const u32 workAddress = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET + GC_MARK_WORK;
+	const u32 workAddress = arena.managementAddress() + HEAP_GC_CONTROL_OFFSET + GC_MARK_WORK;
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto pulse = [&] {
 		const auto now = runtime.machine.scheduler.nowCycles();
@@ -1304,7 +1304,7 @@ void testRuntimeCheckpointStorage() {
 	std::vector<bmsx::u8> vram(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	for (bmsx::u32 pass = 1; pass <= 4; ++pass) {
 		const bmsx::u32 word = 0xfedcba00u | pass;
-		memory.writeRamRecordWord(bmsx::PSX_MACHINE_SPEC.ramBytes - 4, word);
+		memory.writeRamRecordWord(bmsx::RAM_BASE + bmsx::PSX_MACHINE_SPEC.ramBytes - 4, word);
 		memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.card->ram->size() - 4, word);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_ADDRESS, bmsx::APU_SAMPLE_RAM_BYTES - 4);
 		memory.writeMappedU32LE(bmsx::IO_APU_XFER_COUNT, 1);

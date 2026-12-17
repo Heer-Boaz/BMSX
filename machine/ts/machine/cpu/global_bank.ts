@@ -1,5 +1,4 @@
 import { hashCanonicalTableKey, valuePayload, valueTag, ValueTag, type Value } from '../../spec/blua32/value';
-import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './heap/gc_heap';
 import type { StringId } from './values/string_pool';
@@ -32,7 +31,7 @@ export class GlobalBank {
 	public bind(state: GlobalBankState): void {
 		this.base = state.base; this.capacity = state.capacity; this.count = state.count;
 		if (state.capacity === 0) this.slots.unbind();
-		else this.slots.bindRam(this.memory, (state.base + 12 * state.capacity) & RAM_RECORD_WORD_MASK, state.capacity);
+		else this.slots.bindRam(this.memory, state.base + 12 * state.capacity, state.capacity);
 	}
 
 	public clear(): void {
@@ -64,12 +63,11 @@ export class GlobalBank {
 	}
 
 	private grow(base: number, capacity: number): void {
-		const offset = base & RAM_RECORD_WORD_MASK, source = this.base & RAM_RECORD_WORD_MASK;
-		const ram = this.memory.ramData();
-		ram.fill(0, offset, offset + 12 * capacity);
-		ram.copyWithin(offset, source, source + 4 * this.count);
+		const guest = this.memory.guestBytes;
+		guest.fill(0, base, base + 12 * capacity);
+		guest.copyWithin(base, this.base, this.base + 4 * this.count);
 		this.base = base; this.capacity = capacity;
-		this.slots.bindRam(this.memory, offset + 12 * capacity, capacity, true);
+		this.slots.bindRam(this.memory, base + 12 * capacity, capacity, true);
 		for (let slot = 0; slot < this.count; ++slot) this.writeBucket(this.bucketFor(this.name(slot)), slot);
 	}
 

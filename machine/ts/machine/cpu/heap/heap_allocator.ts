@@ -1,5 +1,6 @@
 import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../../spec/bmsx/memory_map';
 import { HASH_NODE_LINK } from '../../../spec/blua32/table_format';
+import { writeLE32 } from '../../../common/endian';
 import type { DlmallocArena } from '../../memory/dlmalloc_wasm';
 import type { Memory } from '../../memory/memory';
 
@@ -23,7 +24,7 @@ export class HeapAllocator {
 		this.reset(RAM_BASE);
 	}
 
-	public managementOffset(): number { return this.management; }
+	public managementAddress(): number { return RAM_BASE + this.management; }
 	private floorOffset(address: number): number {
 		const offset = Math.min(Math.max(address, RAM_BASE) - RAM_BASE, this.management);
 		return (offset + PAGE_MASK) & ~PAGE_MASK;
@@ -31,7 +32,7 @@ export class HeapAllocator {
 
 	public reset(floorAddress: number): void {
 		this.memory.ramData().fill(0, this.management, this.management + RUNTIME_MANAGEMENT_SIZE);
-		this.memory.ramWords[(this.management + HEAP_NIL_NODE_OFFSET + HASH_NODE_LINK) >>> 2] = -1;
+		writeLE32(this.memory.ramData(), this.management + HEAP_NIL_NODE_OFFSET + HASH_NODE_LINK, -1);
 		const floor = this.floorOffset(floorAddress);
 		this.arena.reset(floor, this.management);
 		this.memory.setRamBusEnd(RAM_BASE + floor);

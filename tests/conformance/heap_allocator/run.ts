@@ -38,7 +38,7 @@ function churn(steps: number): void {
 			else heap.shrinkInPlace(addr, bytes);
 			assert.notEqual(addr, 0);
 			assert.equal(addr & 7, 0);
-			assert.ok(addr >= heap.floorAddress() && addr + bytes <= RAM_BASE + heap.managementOffset());
+			assert.ok(addr >= heap.floorAddress() && addr + bytes <= heap.managementAddress());
 			for (let other = 0; other < handles; ++other) {
 				if (id !== other && addresses[other] !== 0)
 					assert.ok(addr + bytes <= addresses[other] || addresses[other] + payloads[other].length <= addr);
@@ -91,12 +91,12 @@ checkPayloads();
 seed = savedSeed;
 churn(600); checkPayloads();
 assert.ok(addresses.some(address => address !== 0));
-assert.equal(heap.setFloor(RAM_BASE + heap.managementOffset()), false);
+assert.equal(heap.setFloor(heap.managementAddress()), false);
 assert.equal(heap.allocate(PSX_MACHINE_SPEC.ramBytes), 0);
 checkPayloads();
 for (const address of addresses) if (address !== 0) heap.free(address);
 assert.equal(heap.occupiedBytes(), 0);
-assert.ok(heap.setFloor(RAM_BASE + heap.managementOffset()));
+assert.ok(heap.setFloor(heap.managementAddress()));
 assert.equal(heap.allocate(8), 0);
 assert.ok(heap.setFloor(RAM_BASE));
 assert.notEqual(heap.allocate(2 * 1024 * 1024), 0);

@@ -537,7 +537,7 @@ void testDmaMemorySpansRetainOrderedWords() {
 	}
 }
 
-void testCpuRecordWordsMirrorWithoutUsingTheBus() {
+void testCpuRecordWordsBypassTheBus() {
 	using namespace bmsx;
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	constexpr u32 end = RAM_BASE + PSX_MACHINE_SPEC.ramBytes;
@@ -546,21 +546,18 @@ void testCpuRecordWordsMirrorWithoutUsingTheBus() {
 		++*static_cast<u32*>(count);
 	});
 	const u32 sequence = memory.readBusFaultSequence();
-	memory.writeRamRecordWord(0xffffffffu, 0x89abcdefu);
-	memory.writeRamRecordWord(end, 0x40302010u);
-	memory.writeRamRecordWord(IO_GX_GPU_GP0 + PSX_MACHINE_SPEC.ramBytes + 3u, 0x12345678u);
-	require(memory.readRamRecordWord(end - 1u) == 0x89abcdefu, "record word decoding aligns the last byte");
-	require(memory.readRamRecordWord(RAM_BASE) == 0x40302010u, "the next record word mirrors to RAM offset zero");
-	require(memory.readRamRecordWord(IO_GX_GPU_GP0) == 0x12345678u, "record writes can reach the RAM under MMIO");
-	require(memory.readMappedU32LE(end - sizeof(u32)) == 0x89abcdefu, "the bus and record port share physical RAM");
+	memory.writeRamRecordWord(RAM_BASE, 0x40302010u);
+	memory.writeRamRecordPair(end - 8u, 0xa1b2c3d4u, 0x11223344u);
+	require(memory.readMappedU32LE(RAM_BASE) == 0x40302010u
+		&& memory.readMappedU32LE(end - 8u) == 0xa1b2c3d4u && memory.readMappedU32LE(end - 4u) == 0x11223344u,
+		"the bus and record port share physical RAM");
 	require(ioWrites == 0u && memory.readBusFaultSequence() == sequence, "record accesses bypass registers and bus faults");
-	memory.writeRamRecordPair(0xffffffffu, 0xa1b2c3d4u, 0x11223344u);
-	require(memory.readRamRecordWord(end - 8u) == 0xa1b2c3d4u
-		&& memory.readRamRecordWord(end - 4u) == 0x11223344u
-		&& memory.readRamRecordWord(RAM_BASE) == 0x40302010u,
-		"the last mirrored pair stays in its aligned eight-byte extent");
-	memory.readMappedU32LE(end);
-	require(memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED, "only the record port mirrors RAM");
+	memory.setRamBusEnd(end - 8u);
+	memory.writeRamRecordWord(end - 4u, 0x12345678u);
+	require(memory.readRamRecordWord(end - 4u) == 0x12345678u && memory.readBusFaultSequence() == sequence,
+		"the record port reaches RAM above the bus end");
+	memory.readMappedU32LE(end - 4u);
+	require(memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED, "the bus stops at its end");
 }
 
 } // namespace
@@ -581,6 +578,6 @@ int main() {
 	testMappedDmaPrefixesRespectPermissionsAndRebinding();
 	testIncrementingDmaIoDoesNotReuseFixedPort();
 	testDmaMemorySpansRetainOrderedWords();
-	testCpuRecordWordsMirrorWithoutUsingTheBus();
+	testCpuRecordWordsBypassTheBus();
 	return 0;
 }

@@ -12,8 +12,6 @@ export const IO_BASE = 0x08000000;
 export const IO_WORD_SIZE = 4;
 export const RAM_BASE = 0x0c000000;
 export const MAIN_RAM_SIZE = 0x00400000;
-// The CPU record port decodes only the installed RAM's aligned word address.
-export const RAM_RECORD_WORD_MASK = MAIN_RAM_SIZE - 4;
 
 export const CART_ROM_BASE = 0x10000000;
 export const CART_ROM_SIZE = 0x20000000; // 512 MB address window

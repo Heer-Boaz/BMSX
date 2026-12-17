@@ -1,6 +1,6 @@
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
-import { CART_ROM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
 import type { Memory } from '../../memory/memory';
 import {
 	BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET, BLUA32_PROTO_NUMPARAMS_OFFSET,
@@ -53,8 +53,8 @@ export function initializeRecord(memory: Memory, address: number, pc: number, wh
 	memory.writeRamRecordWord(address + CLOSURE_PC, pc);
 	// Emergency collection may trace the closure before the last cell is bound.
 	if (count) {
-		const slots = (address + CLOSURE_CAPTURE_WORDS) & RAM_RECORD_WORD_MASK;
-		memory.ramData().fill(0, slots, slots + count * 4);
+		const slots = address + CLOSURE_CAPTURE_WORDS;
+		memory.guestBytes.fill(0, slots, slots + count * 4);
 	}
 }
 

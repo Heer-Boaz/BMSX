@@ -19,7 +19,6 @@ struct ScalarWindow {
 	u32 rootThread;
 	// Guest address A is guest + A: PC is a pointer into it (vm_arm.dasc PC).
 	u8* guest;
-	u8* ram;
 	u32 ramEnd;
 	// The bytes each ROM owner exposes to the data bus.
 	u32 systemRomSize;

@@ -40,6 +40,7 @@ import {
 	GxGpuPcrtc,
 } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { allocatedObjectRecords, completeEntry } from '../helpers/cpu_execution';
@@ -100,7 +101,7 @@ function cancelAudioServices(runtime: Runtime): void {
 test('runtime checkpoints require a published CPU and scheduler state before changing any owner', () => {
 	const runtime = createTimingRuntime(), { scheduler, memory } = runtime.machine;
 	const saved = captureRuntimeSaveState(runtime);
-	memory.writeRamRecordByte(128, 37);
+	memory.writeRamRecordByte(RAM_BASE + 128, 37);
 	runtime.history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 	runtime.history.captureCheckpoint();
 	const count = runtime.history.checkpointCount, mode = runtime.history.mode;
@@ -108,7 +109,7 @@ test('runtime checkpoints require a published CPU and scheduler state before cha
 	assert.throws(() => captureRuntimeSaveState(runtime), /published|active/i);
 	assert.throws(() => applyRuntimeSaveState(runtime, saved), /published|active/i);
 	assert.throws(() => runtime.history.beginSeek(runtime.history.latestCycles), /published|active/i);
-	assert.equal(memory.readRamRecordByte(128), 37);
+	assert.equal(memory.readRamRecordByte(RAM_BASE + 128), 37);
 	assert.equal(runtime.history.checkpointCount, count);
 	assert.equal(runtime.history.mode, mode);
 	assert.equal(scheduler.isCpuSliceActive(), true);

@@ -35,13 +35,13 @@ public:
 	static constexpr size_t sizeOffset() { return offsetof(BasicValueSpan, m_size); }
 	BasicValueSpan() = default;
 	BasicValueSpan(Slot* slots, size_t size) : m_slots(slots), m_size(size) {}
-	// A window of a stack record in guest RAM, by its RAM address.
+	// A window of a stack record in guest RAM, by the guest address of its first slot.
 	BasicValueSpan(Memory& ram, u32 slotStart, size_t size)
-		: m_slots(reinterpret_cast<Slot*>(ram.ramData() + (slotStart & RAM_RECORD_WORD_MASK))), m_size(size), m_ram(&ram) {}
+		: m_slots(reinterpret_cast<Slot*>(ram.guestBase() + slotStart)), m_size(size), m_ram(&ram) {}
 	template<bool Other> BasicValueSpan(const BasicValueSpan<Other>& other) requires (Constant && !Other)
 		: m_slots(other.slots()), m_size(other.size()), m_ram(other.ram()) {}
 	Memory* ram() const { return m_ram; }
-	u32 slotAddress() const { return static_cast<u32>(reinterpret_cast<const u8*>(m_slots) - m_ram->ramData()); }
+	u32 slotAddress() const { return static_cast<u32>(reinterpret_cast<const u8*>(m_slots) - m_ram->guestBase()); }
 	size_t size() const { return m_size; }
 	// The same slots with another extent.
 	void setSize(size_t size) { m_size = size; }

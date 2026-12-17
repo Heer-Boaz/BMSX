@@ -27,9 +27,6 @@ test('Wasm allocator uses the installed RAM extent and rewinds with RAM', () => 
 	const init = { systemRom: new Uint8Array(0), cartridge: null };
 	const source = new Memory(init, ramBytes);
 	assert.equal(source.ramData().byteLength, ramBytes);
-	assert.equal(source.ramView.byteLength, ramBytes);
-	assert.equal(source.ramWords.byteLength, ramBytes);
-	assert.equal(source.ramFloats.byteLength, ramBytes);
 
 	source.setRamBusEnd(RAM_BASE + floor);
 	const allocator = source.bindDlmalloc(state);

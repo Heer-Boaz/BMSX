@@ -13,7 +13,7 @@ import { numberHighWord } from '../../../common/float64';
 import { formatFloatLiteral } from '../../../common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { checkMathNumber, integerOperand } from '../values/value_arithmetic';
-import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
 import type { StringId } from '../values/string_pool';
 import { libraryString, libraryInteger, libraryNumber } from './string_library';
 import { putTable } from './join_buffer';
@@ -237,11 +237,11 @@ export function callBuiltinFunction(cpu: CPU, id: BuiltinFunctionId, args: Built
 			const address = integerOperand(length ? registers.get(base) : valueNil()) >>> 0;
 			if ((address & 3) || !cpu.memory.isRamRange(address, LUA_RANDOM_STATE_BYTES))
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const offset = address - RAM_BASE, word = offset >>> 2;
+			const word = address >>> 2;
 			if (id === BuiltinFunctionId.RandomSeed) {
 				if (length < 3) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				seedRandom(cpu.memory.ramWords, word, integerOperand(registers.get(base + 1)), integerOperand(registers.get(base + 2)));
-			} else out.push(drawRandom(cpu.memory.ramWords, word, length > 1 && registers.isTruthy(base + 1)));
+				seedRandom(cpu.memory.guestWords, word, integerOperand(registers.get(base + 1)), integerOperand(registers.get(base + 2)));
+			} else out.push(drawRandom(cpu.memory.guestWords, word, length > 1 && registers.isTruthy(base + 1)));
 			break;
 		}
 		case BuiltinFunctionId.StringReplacement: {

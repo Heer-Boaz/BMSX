@@ -2,6 +2,7 @@
 
 #include "common/dlmalloc/dlmalloc.h"
 #include "common/primitives.h"
+#include "spec/bmsx/memory_map.h"
 
 namespace bmsx {
 
@@ -21,7 +22,7 @@ class HeapAllocator {
 public:
 	explicit HeapAllocator(Memory& memory);
 
-	u32 managementOffset() const { return m_management; }
+	u32 managementAddress() const { return RAM_BASE + m_management; }
 	void reset(u32 floorAddress);
 	bool setFloor(u32 floorAddress);
 	u32 floorAddress() const;

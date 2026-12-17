@@ -1,5 +1,4 @@
 import { type Value, type ValueTag, valueFromTag } from '../../../spec/blua32/value';
-import { RAM_BASE } from '../../../spec/bmsx/memory_map';
 import type { Memory } from '../../memory/memory';
 import type { GcHeap } from '../heap/gc_heap';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../heap/gc_object';
@@ -83,31 +82,30 @@ export function isOpen(memory: Memory, address: number): boolean {
 }
 
 export function close(heap: GcHeap, address: number): void {
-	const memory = heap.memory, words = memory.ramWords;
-	const offset = address - RAM_BASE;
-	const from = (words[(offset + UPVALUE_REF) >>> 2] - RAM_BASE) >>> 2, to = (offset + UPVALUE_VALUE) >>> 2;
+	const memory = heap.memory, words = memory.guestWords;
+	const from = words[(address + UPVALUE_REF) >>> 2] >>> 2, to = (address + UPVALUE_VALUE) >>> 2;
 	const tag: ValueTag = words[from + 1];
-	memory.ramData()[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
+	memory.guestBytes[address + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
 	words[to] = words[from]; words[to + 1] = tag;
-	words[(offset + UPVALUE_REF) >>> 2] = address + UPVALUE_VALUE;
+	words[(address + UPVALUE_REF) >>> 2] = address + UPVALUE_VALUE;
 	if (valueTagHasGcEdge(tag)) heap.writeBarrier(address, UPVALUE_NEXT);
 }
 
 // The reference is a guest address: a stack slot when open, the cell's own
 // Value when closed.
 export function load(memory: Memory, address: number): Value {
-	const words = memory.ramWords, slot = (words[(address - RAM_BASE + UPVALUE_REF) >>> 2] - RAM_BASE) >>> 2;
+	const words = memory.guestWords, slot = words[(address + UPVALUE_REF) >>> 2] >>> 2;
 	return valueFromTag(words[slot + 1], words[slot]);
 }
 
 export function loadInto(memory: Memory, address: number, registers: ValueSlots, index: number): void {
-	const words = memory.ramWords, slot = (words[(address - RAM_BASE + UPVALUE_REF) >>> 2] - RAM_BASE) >>> 2;
+	const words = memory.guestWords, slot = words[(address + UPVALUE_REF) >>> 2] >>> 2;
 	registers.setEncoded(index, words[slot + 1], words[slot]);
 }
 
 export function store(heap: GcHeap, address: number, tag: ValueTag, word: number): void {
-	const memory = heap.memory, words = memory.ramWords;
+	const words = heap.memory.guestWords;
 	heap.writeUpvalue(address, tag, word);
-	const slot = (words[(address - RAM_BASE + UPVALUE_REF) >>> 2] - RAM_BASE) >>> 2;
+	const slot = words[(address + UPVALUE_REF) >>> 2] >>> 2;
 	words[slot] = word; words[slot + 1] = tag;
 }

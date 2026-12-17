@@ -398,11 +398,10 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	window.heap = &m_heap;
 	window.strings = &m_stringPool;
 	window.guest = m_memory.guestBase();
-	window.ram = m_memory.ramData();
 	window.systemRomSize = static_cast<u32>(m_memory.systemRomStorage().size());
 	const auto* cartRom = m_memory.cartridgeController().romStorage();
 	window.cartRomSize = cartRom ? static_cast<u32>(std::min<size_t>(cartRom->size(), CART_ROM_SIZE)) : 0u;
-	window.gcControl = m_heap.controlOffset();
+	window.gcControl = m_heap.controlAddress();
 #define BIND_RUN() do { \
 	window.bindThread(*thread); \
 	window.ramEnd = m_memory.ramBusEnd(); \

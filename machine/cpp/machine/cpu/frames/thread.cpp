@@ -7,7 +7,7 @@
 
 namespace bmsx {
 Thread::Thread(GcHeap& heap, u32 address) : address(address),
-	nativeRecord(address != 0u ? heap.memory.ramData() + (address & RAM_RECORD_WORD_MASK) : nullptr), heap(heap), memory(heap.memory) {
+	nativeRecord(address != 0u ? heap.memory.guestBase() + address : nullptr), heap(heap), memory(heap.memory) {
 	for (CallFrame* view : {&m_running, &m_handover}) {
 		view->thread = this;
 		view->controlMemory = &heap.memory;
@@ -16,14 +16,14 @@ Thread::Thread(GcHeap& heap, u32 address) : address(address),
 
 void Thread::select(u32 selected) {
 	address = selected;
-	nativeRecord = selected != 0u ? heap.memory.ramData() + (selected & RAM_RECORD_WORD_MASK) : nullptr;
+	nativeRecord = selected != 0u ? heap.memory.guestBase() + selected : nullptr;
 	currentFrame = nullptr;
 	releaseFrameView(m_running);
 	releaseFrameView(m_handover);
 	m_handoverBound = false;
 	stack = {};
 	stackCapacity = 0;
-	boundProtectedOffset = 0;
+	boundProtected = 0;
 }
 
 ThreadStatus Thread::status() const { return static_cast<ThreadStatus>(read(ThreadField::Status)); }
@@ -39,12 +39,11 @@ void Thread::setError(Value value) {
 
 Thread::~Thread() = default;
 
-u32 Thread::stackOffset() const { return stack.slotAddress(); }
 u32 Thread::protectedCapacity() const { return read(ThreadField::ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
 u32 Thread::protectedDepth() const { return read(ThreadField::ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
 void Thread::setProtectedDepth(u32 depth) { write(ThreadField::ProtectedDepth, depth); }
 u32 Thread::protectedAddress(u32 index) const {
-	return boundProtectedOffset + index * PROTECTED_CALL_BYTES;
+	return boundProtected + index * PROTECTED_CALL_BYTES;
 }
 u32 Thread::protectedWord(u32 index, ProtectedField field) const {
 	return heap.memory.readRamRecordWord(protectedAddress(index) + static_cast<u32>(field));
@@ -66,22 +65,22 @@ void Thread::pushClosing(u32 slot, Value value) {
 	if (index == reserved) {
 		const u32 capacity = reserved == 0 ? 1 : reserved * 2;
 		const u32 block = heap.budget.reserveThreadProtected(address, capacity, reserved, value);
-		boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
+		boundProtected = block;
 	}
 	const u32 addr = protectedAddress(index);
 	auto& memory = heap.memory;
-	auto* ram = memory.ramData();
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags), static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT);
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), base());
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), slot);
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
+	u8* const continuation = memory.guestBase() + addr;
+	writeLE32(continuation + static_cast<u32>(ProtectedField::Flags), static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT);
+	writeLE32(continuation + static_cast<u32>(ProtectedField::Caller), base());
+	writeLE32(continuation + static_cast<u32>(ProtectedField::Base), slot);
+	writeLE32(continuation + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
 	setProtectedDepth(index + 1);
 }
 
 void Thread::bindStack() {
 	const auto layout = ThreadRecord::storageLayout(heap.memory, address);
 	stackCapacity = layout.valueCapacity;
-	boundProtectedOffset = layout.protectedAddress(0);
+	boundProtected = layout.protectedBlock;
 	stack = layout.slots(heap.memory);
 	rebindRegisters();
 }
@@ -96,9 +95,8 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	if (capacity == stackCapacity) return;
 	if (capacity < stackCapacity) ThreadRecord::resizeStackBacking(heap, address, static_cast<u32>(capacity));
 	else heap.budget.reserveThreadStack(address, static_cast<u32>(capacity), root);
-	const u32 offset = read(ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
 	stackCapacity = capacity;
-	stack = ValueSpan(heap.memory, offset, capacity);
+	stack = ValueSpan(heap.memory, read(ThreadField::StackBlock), capacity);
 	rebindRegisters();
 }
 
@@ -148,7 +146,7 @@ void Thread::closeUpvaluesAbove(u32 base) {
 		// The lowest frame above that base: its window and everything above it.
 		u32 first = 0u;
 		if (this->base()) for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) first = frame.base;
-		closeOpenPrefix(heap, address, head, RAM_BASE + stack.slotAddress() + first * sizeof(Value));
+		closeOpenPrefix(heap, address, head, stack.slotAddress() + first * sizeof(Value));
 	}
 }
 
