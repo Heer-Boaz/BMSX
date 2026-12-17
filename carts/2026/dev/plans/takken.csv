@@ -10032,139 +10032,139 @@ main,022420,bra,022408,gekoppeld,content/sideline.strip + actors/bench.sequence,
 main,022424,beq,022428,gekoppeld,content/sideline.strip + actors/bench.sequence,nulduur blijft eindcel
 main,022424,fallthrough,022426,gekoppeld,content/sideline.strip + actors/bench.sequence,extra tel bij start voor directe afname
 main,022434,rts,,gekoppeld,content/sideline.strip + actors/bench.sequence,eerste cel en duur actief
-main,0225EA,counter expired,0225EE,open,,
-main,0225EA,dbra,0225E8,open,,
-main,0225F4,counter expired,0225F8,open,,
-main,0225F4,dbra,0225E4,open,,
-main,0225F8,rts,,open,,
+main,0225EA,counter expired,0225EE,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,rij klaar
+main,0225EA,dbra,0225E8,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,wis volgend tegelpaar door portret weg te laten
+main,0225F4,counter expired,0225F8,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,portret gewist
+main,0225F4,dbra,0225E4,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,volgende rij valt eveneens weg
+main,0225F8,rts,,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,einde portretverwijdering
 main,022602,jsr,02260A,gekoppeld,dev/tools/team_colors + video/scoreboard,eerste land uit E6A gevolgd door tweede uit E72
 main,02261A,counter expired,02261E,gekoppeld,dev/tools/team_colors + video/scoreboard,32 kleuren voor één ploeg verwerkt
 main,02261A,dbra,022618,gekoppeld,dev/tools/team_colors + video/scoreboard,volgend paar uit 14BF2 plus land maal 64
 main,02261E,rts,,gekoppeld,dev/tools/team_colors + video/scoreboard,gereed met palet van één ploeg
-main,022620,jsr,000A82,open,,
-main,02264C,beq,022620,open,,
-main,02264C,fallthrough,02264E,open,,
-main,022658,jsr,0228C2,open,,
+main,022620,jsr,000A82,bord,game/coach_panels + content/coach_reactions + video/scoreboard,taak wacht via A82 op nieuwe opdracht
+main,02264C,beq,022620,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,geen actie aan beide kanten dus geen vensters
+main,02264C,fallthrough,02264E,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,start gezamenlijk tonen
+main,022658,jsr,0228C2,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),dubbel FIX-openingskader vóór portretten ontbreekt
 main,02266E,jsr,0044A4,gekoppeld,dev/tools/team_colors + video/scoreboard,zet 3C en 3D op wit voor eerste coach
 main,02267C,jsr,0044A4,gekoppeld,dev/tools/team_colors + video/scoreboard,zet 3E en 3F op wit voor tweede coach
 main,022680,jsr,0225FA,gekoppeld,dev/tools/team_colors + video/scoreboard,kies doelpaletten van beide deelnemende landen
 main,022692,jsr,0045D8,gekoppeld,dev/tools/team_colors + video/scoreboard,vier banken vanaf 3C in stappen van 16 per drie ticks
-main,0226C4,beq,022714,open,,
-main,0226C4,fallthrough,0226C6,open,,
-main,0226C8,bne,022714,open,,
-main,0226C8,fallthrough,0226CA,open,,
-main,0226E2,bne,0226EA,open,,
-main,0226E2,fallthrough,0226E4,open,,
-main,02270C,jsr,0038FA,open,,
-main,022716,beq,02276A,open,,
-main,022716,fallthrough,022718,open,,
-main,02271A,bne,02276A,open,,
-main,02271A,fallthrough,02271C,open,,
-main,022734,bne,02273C,open,,
-main,022734,fallthrough,022736,open,,
-main,022760,jsr,01D3BA,open,,
-main,02276E,jsr,0008D8,open,,
-main,022778,bne,0226C2,open,,
-main,022778,fallthrough,02277C,open,,
-main,022782,jsr,0225E0,open,,
-main,02278E,jsr,0225E0,open,,
-main,022792,jsr,022906,open,,
-main,022796,jsr,000A82,open,,
-main,0228C6,bra,0228D2,open,,
-main,0228CC,jsr,0008D8,open,,
-main,0228D4,ble,0228E4,open,,
-main,0228D4,fallthrough,0228D6,open,,
-main,0228DA,bne,0228E4,open,,
-main,0228DA,fallthrough,0228DC,open,,
-main,0228DE,jsr,0229AE,open,,
-main,0228E8,beq,0228F2,open,,
-main,0228E8,fallthrough,0228EA,open,,
-main,0228EC,bmi,0228F2,open,,
-main,0228EC,fallthrough,0228EE,open,,
-main,0228EE,jsr,022956,open,,
-main,0228F4,counter expired,0228F8,open,,
-main,0228F4,dbra,0228E6,open,,
-main,0228FE,bne,0228C8,open,,
-main,0228FE,fallthrough,022900,open,,
-main,022902,bra,0229AE,open,,
-main,02290A,bra,022916,open,,
-main,022910,jsr,0008D8,open,,
-main,02291A,bcc,02292A,open,,
-main,02291A,fallthrough,02291C,open,,
-main,022922,bne,022928,open,,
-main,022922,fallthrough,022924,open,,
-main,022924,jsr,0229AE,open,,
-main,02292E,beq,02293A,open,,
-main,02292E,fallthrough,022930,open,,
-main,022934,bgt,02293A,open,,
-main,022934,fallthrough,022936,open,,
-main,022936,jsr,02294E,open,,
-main,02293C,counter expired,022940,open,,
-main,02293C,dbra,02292C,open,,
-main,022946,bne,02290C,open,,
-main,022946,fallthrough,022948,open,,
-main,02294A,bra,0229AE,open,,
-main,022950,bpl,022968,open,,
-main,022950,fallthrough,022952,open,,
-main,022954,rts,,open,,
-main,022958,beq,022962,open,,
-main,022958,fallthrough,02295A,open,,
-main,02295E,bcc,022952,open,,
-main,02295E,fallthrough,022960,open,,
-main,022960,bra,022968,open,,
-main,022966,bcc,022952,open,,
-main,022966,fallthrough,022968,open,,
-main,02298C,jsr,0229E6,open,,
-main,0229A2,jsr,0229E6,open,,
-main,0229AC,rts,,open,,
-main,0229C6,jsr,0229E6,open,,
-main,0229DA,jsr,0229E6,open,,
-main,0229E4,rts,,open,,
-main,0229F6,bmi,0229FE,open,,
-main,0229F6,fallthrough,0229F8,open,,
-main,0229FA,counter expired,0229FE,open,,
-main,0229FA,dbra,0229F8,open,,
-main,022A06,bmi,022A10,open,,
-main,022A06,fallthrough,022A08,open,,
-main,022A0C,counter expired,022A10,open,,
-main,022A0C,dbra,022A08,open,,
-main,022A16,bmi,022A1E,open,,
-main,022A16,fallthrough,022A18,open,,
-main,022A1A,counter expired,022A1E,open,,
-main,022A1A,dbra,022A18,open,,
-main,022A24,bmi,022A2E,open,,
-main,022A24,fallthrough,022A26,open,,
-main,022A2A,counter expired,022A2E,open,,
-main,022A2A,dbra,022A26,open,,
-main,022A34,rts,,open,,
-main,022A46,bra,022A52,open,,
-main,022A4C,jsr,0008D8,open,,
-main,022A54,ble,022A64,open,,
-main,022A54,fallthrough,022A56,open,,
-main,022A5A,bne,022A64,open,,
-main,022A5A,fallthrough,022A5C,open,,
-main,022A5E,jsr,022A82,open,,
-main,022A68,beq,022A72,open,,
-main,022A68,fallthrough,022A6A,open,,
-main,022A6C,bmi,022A72,open,,
-main,022A6C,fallthrough,022A6E,open,,
-main,022A6E,jsr,022AA8,open,,
-main,022A74,counter expired,022A78,open,,
-main,022A74,dbra,022A66,open,,
-main,022A7E,bne,022A48,open,,
-main,022A7E,fallthrough,022A80,open,,
-main,022A98,jsr,0229E6,open,,
-main,022AA2,rts,,open,,
-main,022AA6,rts,,open,,
-main,022AAA,beq,022AB4,open,,
-main,022AAA,fallthrough,022AAC,open,,
-main,022AB0,bcc,022AA4,open,,
-main,022AB0,fallthrough,022AB2,open,,
-main,022AB2,bra,022ABA,open,,
-main,022AB8,bcc,022AA4,open,,
-main,022AB8,fallthrough,022ABA,open,,
-main,022ADE,jsr,0229E6,open,,
-main,022AE8,rts,,open,,
+main,0226C4,beq,022714,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,nulduur houdt eindpose vast
+main,0226C4,fallthrough,0226C6,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,werk onafhankelijke duur bij
+main,0226C8,bne,022714,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,behoud huidige pose
+main,0226C8,fallthrough,0226CA,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,volgende sleutel uit reactieclip
+main,0226E2,bne,0226EA,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,standaard rechthoek
+main,0226E2,fallthrough,0226E4,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,celebrate verschuift volgens coachklasse
+main,02270C,jsr,0038FA,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,plaats eerste coachportret
+main,022716,beq,02276A,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,nulduur houdt eindpose vast
+main,022716,fallthrough,022718,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,werk onafhankelijke duur bij
+main,02271A,bne,02276A,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,behoud huidige pose
+main,02271A,fallthrough,02271C,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,volgende sleutel uit reactieclip
+main,022734,bne,02273C,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,standaard rechthoek
+main,022734,fallthrough,022736,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,celebrate verschuift volgens coachklasse
+main,022760,jsr,01D3BA,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,plaats tweede portret gespiegeld
+main,02276E,jsr,0008D8,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,één beurt tussen pose-updates
+main,022778,bne,0226C2,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,vervolg beide clips
+main,022778,fallthrough,02277C,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,hide stopt beide kanalen
+main,022782,jsr,0225E0,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,wis eerste portret via frame −1
+main,02278E,jsr,0225E0,gekoppeld,game/coach_panels + content/coach_reactions + video/scoreboard,wis tweede portret via frame −1
+main,022792,jsr,022906,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),dubbel FIX-sluitkader na portretten ontbreekt
+main,022796,jsr,000A82,bord,game/coach_panels + content/coach_reactions + video/scoreboard,na sluiten terug naar A82
+main,0228C6,bra,0228D2,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),open direct met D5 op −12
+main,0228CC,jsr,0008D8,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wacht één beurt tussen uitbreidingen
+main,0228D4,ble,0228E4,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),nog geen binnenrand wissen
+main,0228D4,fallthrough,0228D6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),test vierstapsgrens
+main,0228DA,bne,0228E4,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),binnenrand behouden
+main,0228DA,fallthrough,0228DC,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis vorige ring
+main,0228DE,jsr,0229AE,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis beide binnenranden op D5−4
+main,0228E8,beq,0228F2,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),sla voltooide ring over
+main,0228E8,fallthrough,0228EA,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),toets startvertraging
+main,0228EC,bmi,0228F2,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),ring nog niet gestart
+main,0228EC,fallthrough,0228EE,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),open ring
+main,0228EE,jsr,022956,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken uitgaande ring op beide panelen
+main,0228F4,counter expired,0228F8,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),vier ringen verwerkt
+main,0228F4,dbra,0228E6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),volgende ring vier stappen verder
+main,0228FE,bne,0228C8,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),open verder
+main,0228FE,fallthrough,022900,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),laatste buitenrand opruimen
+main,022902,bra,0229AE,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis beide kaders op stap 21
+main,02290A,bra,022916,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),sluit direct vanaf 33
+main,022910,jsr,0008D8,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wacht één beurt tussen inkrimpingen
+main,02291A,bcc,02292A,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),geen buitenrand wissen
+main,02291A,fallthrough,02291C,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),test stap plus één
+main,022922,bne,022928,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),behoud rand tussen vierstapsgrenzen
+main,022922,fallthrough,022924,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis buitenrand
+main,022924,jsr,0229AE,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis beide buitenranden op stap plus één
+main,02292E,beq,02293A,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),sla gesloten ring over
+main,02292E,fallthrough,022930,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),toets buitengrens
+main,022934,bgt,02293A,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),ring nog buiten
+main,022934,fallthrough,022936,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),verklein ring
+main,022936,jsr,02294E,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),behandel inkomende ring
+main,02293C,counter expired,022940,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),vier ringen verwerkt
+main,02293C,dbra,02292C,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),volgende ring vier stappen kleiner
+main,022946,bne,02290C,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),sluit verder
+main,022946,fallthrough,022948,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),centrum opruimen
+main,02294A,bra,0229AE,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis beide centra op stap nul
+main,022950,bpl,022968,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken niet-negatieve sluitstap
+main,022950,fallthrough,022952,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),schakel gesloten ring uit
+main,022954,rts,,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),retour na wissen van actiefbit
+main,022958,beq,022962,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),voorste ring heeft aparte limiet
+main,022958,fallthrough,02295A,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),volgring
+main,02295E,bcc,022952,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),stop volgring vanaf 20
+main,02295E,fallthrough,022960,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),volgring binnen bereik
+main,022960,bra,022968,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken volgring
+main,022966,bcc,022952,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),stop voorste ring vanaf 21
+main,022966,fallthrough,022968,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken voorste ring
+main,02298C,jsr,0229E6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken rand eerste venster
+main,0229A2,jsr,0229E6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),teken rand tweede venster
+main,0229AC,rts,,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),herstel ringstap na tekenen
+main,0229C6,jsr,0229E6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis rand eerste venster
+main,0229DA,jsr,0229E6,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),wis rand tweede venster
+main,0229E4,rts,,ontbreekt,video/scoreboard + game/coach_panels (alleen portretten),herstel ringstap na wissen
+main,0229F6,bmi,0229FE,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),geen tussenstukken onder
+main,0229F6,fallthrough,0229F8,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),onderrand tussen hoeken
+main,0229FA,counter expired,0229FE,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),linkerhoek bereikt
+main,0229FA,dbra,0229F8,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),vul onderrand naar links
+main,022A06,bmi,022A10,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),geen tussenstukken links
+main,022A06,fallthrough,022A08,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),linkerrand tussen hoeken
+main,022A0C,counter expired,022A10,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),bovenhoek bereikt
+main,022A0C,dbra,022A08,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),vul linkerrand omhoog
+main,022A16,bmi,022A1E,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),geen tussenstukken boven
+main,022A16,fallthrough,022A18,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),bovenrand tussen hoeken
+main,022A1A,counter expired,022A1E,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),rechterhoek bereikt
+main,022A1A,dbra,022A18,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),vul bovenrand naar rechts
+main,022A24,bmi,022A2E,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),geen tussenstukken rechts
+main,022A24,fallthrough,022A26,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),rechterrand tussen hoeken
+main,022A2A,counter expired,022A2E,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),rand volledig
+main,022A2A,dbra,022A26,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),vul rechterrand omlaag
+main,022A34,rts,,gekoppeld,video/full_time.approach (gedeeld FIX-kader 229E6),vier randen via rect in plaats van FIX-tegels
+main,022A46,bra,022A52,gekoppeld,video/full_time.approach,begin met vier vertraagde ringen
+main,022A4C,jsr,0008D8,gekoppeld,video/full_time.approach,volgende leeftijd van aanbod
+main,022A54,ble,022A64,gekoppeld,video/full_time.approach,geen oude binnenrand
+main,022A54,fallthrough,022A56,gekoppeld,video/full_time.approach,test wissen vorige stap
+main,022A5A,bne,022A64,gekoppeld,video/full_time.approach,geen ring te wissen
+main,022A5A,fallthrough,022A5C,gekoppeld,video/full_time.approach,oude binnenrand vervalt bij hertekenen
+main,022A5E,jsr,022A82,gekoppeld,video/full_time.approach,verwijder oude ring door nieuwe lijst per beurt
+main,022A68,beq,022A72,gekoppeld,video/full_time.approach,voltooide ring overslaan
+main,022A68,fallthrough,022A6A,gekoppeld,video/full_time.approach,bereken vertraagde straal
+main,022A6C,bmi,022A72,gekoppeld,video/full_time.approach,nog niet actief
+main,022A6C,fallthrough,022A6E,gekoppeld,video/full_time.approach,zichtbare ring
+main,022A6E,jsr,022AA8,gekoppeld,video/full_time.approach,pas buitengrens toe
+main,022A74,counter expired,022A78,gekoppeld,video/full_time.approach,vier ringen afgehandeld
+main,022A74,dbra,022A66,gekoppeld,video/full_time.approach,vier beurten verschil naar volgende
+main,022A7E,bne,022A48,gekoppeld,video/full_time.approach,verder uitbreiden
+main,022A7E,fallthrough,022A80,gekoppeld,video/full_time.approach,einde met portret
+main,022A98,jsr,0229E6,gekoppeld,video/full_time.approach,vorige omtrek niet opnieuw indienen
+main,022AA2,rts,,gekoppeld,video/full_time.approach,einde wissen
+main,022AA6,rts,,gekoppeld,video/full_time.approach,afgelopen ring niet meer tekenen
+main,022AAA,beq,022AB4,gekoppeld,video/full_time.approach,voorste ring
+main,022AAA,fallthrough,022AAC,gekoppeld,video/full_time.approach,volgring
+main,022AB0,bcc,022AA4,gekoppeld,video/full_time.approach,volgring stopt bij straal 42
+main,022AB0,fallthrough,022AB2,gekoppeld,video/full_time.approach,volgring nog zichtbaar
+main,022AB2,bra,022ABA,gekoppeld,video/full_time.approach,teken volgring
+main,022AB8,bcc,022AA4,gekoppeld,video/full_time.approach,voorste ring stopt met groeien
+main,022AB8,fallthrough,022ABA,gekoppeld,video/full_time.approach,teken tot en met straal 42
+main,022ADE,jsr,0229E6,gekoppeld,video/full_time.approach,teken vier zijden
+main,022AE8,rts,,gekoppeld,video/full_time.approach,einde omtrek
 main,022AF6,scene continuation,022B14,gekoppeld,game/goal_line.advance + actors/attendant,stel zichtbaarheidsroutine in en herstel rustfase buiten beeld
 main,022B02,bmi,022B0C,gekoppeld,game/goal_line.advance + actors/attendant,geanimeerde variant bij negatief woord
 main,022B02,fallthrough,022B04,gekoppeld,game/goal_line.advance + actors/attendant,vaste variant

@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.742 | 4.127 | 8.339 | 2 | 314 | 152 | 52 | 1.756 | 27,99% |
+| main | 14.742 | 4.198 | 8.214 | 54 | 314 | 152 | 52 | 1.758 | 28,48% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.255 | 4.127 | 8.339 | 2 | 327 | 152 | 52 | 2.256 | 27,05% |
+| Samen | 15.255 | 4.198 | 8.214 | 54 | 327 | 152 | 52 | 2.258 | 27,52% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -700,8 +700,8 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 21B30 | 1 | Spel | Reclame langs het veld. | stadium.boards. |
 | 21BA4–21C26 | 3 | Spel | Stadionobjecten en contact aan veldrand. | touchline en goal_line; zie de 51 objecten. |
 | 221E0–22422 | 13 | Spel | Coachbewegingen, fasen en gezamenlijke poselezer. | touchline en coach_reactions. |
-| 225E0–229E6 | 10 | Spel | Coachbeelden, kanten en kleuren. | coach_panels en coach_reactions. |
-| 22A42–22AA8 | 3 | Spel | Continue-kader. | continue_offer en continue_referee. |
+| 225E0–229E6 | 10 | Spel | Coachbeelden, kanten en kleuren. | coach_panels en coach_reactions. De twee FIX-kaders die vóór de portretten openen (22658 → 228C2) en erna sluiten (22792 → 22906) ontbreken in scoreboard. Alleen full_time.approach tekent een enkel kader voor continue. |
+| 22A42–22AA8 | 3 | Spel | Continue-kader. | video/full_time.approach. |
 | 22AEA–22D5A | 15 | Spel | Doellijnpersoneel, balcontact en animatie. | goal_line en pitch_sprites. |
 | 22DA8–22F24 | 3 | Spel | Brancarddragers en slachtoffer. | attendant en treatment. |
 | 2320E–2322E | 2 | Spel | Zoom in en uit in 32 stappen van 6 en 2. | goal_camera gebruikt elders stappen van 8 en 2. Geen directe activering van deze twee taken gevonden. |
