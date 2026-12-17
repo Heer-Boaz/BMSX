@@ -83,6 +83,7 @@ void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
 void initCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
 	logFramebufferDitherState();
 	createFullscreenQuad(backend.drawState, pipeline.quad);
+	initPresentGLES2(backend, pipeline.upscale);
 }
 
 static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pipeline, u32 effects) {
@@ -127,6 +128,12 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 
 void shutdownCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
 	if (pipeline.noiseTexture != nullptr) backend.destroyTexture(pipeline.noiseTexture.release());
+	if (pipeline.quadrantTexture != nullptr) {
+		backend.drawState.invalidate();
+		glDeleteFramebuffers(1, &pipeline.quadrantFramebuffer);
+		backend.destroyTexture(pipeline.quadrantTexture.release());
+	}
+	shutdownPresentGLES2(backend, pipeline.upscale);
 	for (const auto& program : pipeline.programs)
 		if (program.program != 0) {
 			backend.drawState.forgetProgram(program.program);
@@ -209,20 +216,38 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 						static_cast<unsigned>(srcTex->id), state.width,
 						state.height, state.srcWidth, state.srcHeight);
 	}
+	const i32 quadrantWidth = state.srcWidth * 2;
+	const i32 quadrantHeight = state.srcHeight * 2;
+	if (pipeline.quadrantTexture == nullptr
+		|| pipeline.quadrantTexture->width != quadrantWidth
+		|| pipeline.quadrantTexture->height != quadrantHeight) {
+		if (pipeline.quadrantTexture != nullptr) {
+			backend.drawState.invalidate();
+			glDeleteFramebuffers(1, &pipeline.quadrantFramebuffer);
+			backend.destroyTexture(pipeline.quadrantTexture.release());
+		}
+		pipeline.quadrantTexture.reset(OpenGLES2Backend::asTexture(
+			backend.createTexture(nullptr, quadrantWidth, quadrantHeight, RGBA8_LINEAR_TEXTURE_PARAMS)));
+		glGenFramebuffers(1, &pipeline.quadrantFramebuffer);
+		backend.drawState.bindFramebuffer(pipeline.quadrantFramebuffer);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, pipeline.quadrantTexture->id, 0);
+	}
 	beginFullscreenPostProcessDraw(
 		backend,
 		pipeline.quad,
 		program.program,
 		program.attrib_pos,
 		program.attrib_uv,
-		backend.backbuffer(),
-		state.width,
-		state.height);
-	glUniform2f(program.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
-	glUniform1f(program.uniform_scale, 1.0f);
+		pipeline.quadrantFramebuffer,
+		quadrantWidth,
+		quadrantHeight);
+	// A tiler reloads a target it was not told to drop.
+	glClear(GL_COLOR_BUFFER_BIT);
 	if (program.source_width != state.srcWidth || program.source_height != state.srcHeight) {
 		program.source_width = state.srcWidth;
 		program.source_height = state.srcHeight;
+		glUniform2f(program.uniform_resolution, static_cast<float>(quadrantWidth), static_cast<float>(quadrantHeight));
+		glUniform1f(program.uniform_scale, 1.0f);
 		glUniform2f(program.uniform_src_resolution, static_cast<float>(state.srcWidth), static_cast<float>(state.srcHeight));
 		glUniform2f(program.uniform_src_texel, 1.0f / static_cast<float>(state.srcWidth), 1.0f / static_cast<float>(state.srcHeight));
 	}
@@ -253,6 +278,15 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 	backend.bindTexture2D(state.colorTex);
 
 	glDrawArrays(GL_TRIANGLES, 0, 6);
+
+	const PresentPipelineState upscale{
+		.width = state.width,
+		.height = state.height,
+		.srcWidth = quadrantWidth,
+		.srcHeight = quadrantHeight,
+		.colorTex = pipeline.quadrantTexture.get(),
+	};
+	renderPresentTextureGLES2State(backend, pipeline.upscale, backend.backbuffer(), upscale);
 }
 
 

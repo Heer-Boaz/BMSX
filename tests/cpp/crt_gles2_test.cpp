@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
 	for (const u8 value : CRTPipeline::noiseTextureBytes()) fingerprint = fmix32(fingerprint ^ value);
 	require(fingerprint == 0xa0a78f1au, "shared TS/C++ grain corpus fingerprint");
 	bool framebuffer = false, measure = false;
-	i32 width = 320, height = 240;
+	i32 width = 320, height = 240, targetWidth = 0, targetHeight = 0;
 	const char* output = nullptr;
 	const char* reference = nullptr;
 	for (int index = 1; index < argc; ++index) {
@@ -47,7 +47,15 @@ int main(int argc, char** argv) {
 			width = std::stoi(argv[++index]);
 			height = std::stoi(argv[++index]);
 		}
+		else if (std::strcmp(argv[index], "--target") == 0) {
+			targetWidth = std::stoi(argv[++index]);
+			targetHeight = std::stoi(argv[++index]);
+		}
 		else throw std::runtime_error("unknown CRT test argument");
+	}
+	if (targetWidth == 0) {
+		targetWidth = width;
+		targetHeight = height;
 	}
 	EGLDisplay display = EGL_NO_DISPLAY;
 	EGLSurface surface = EGL_NO_SURFACE;
@@ -63,7 +71,7 @@ int main(int argc, char** argv) {
 			EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_NONE};
 		EGLConfig config; EGLint count;
 		require(eglChooseConfig(display, attributes, &config, 1, &count) && count == 1, "choose GLES config");
-		const EGLint dimensions[]{EGL_WIDTH, width, EGL_HEIGHT, height, EGL_NONE};
+		const EGLint dimensions[]{EGL_WIDTH, targetWidth, EGL_HEIGHT, targetHeight, EGL_NONE};
 		surface = eglCreatePbufferSurface(display, config, dimensions);
 		const EGLint contextAttributes[]{EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
 		context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttributes);
@@ -72,14 +80,16 @@ int main(int argc, char** argv) {
 	std::ofstream images;
 	if (output) images.open(output, std::ios::binary);
 	{
-		OpenGLES2Backend backend(width, height, false, PSX_MACHINE_SPEC.gxGpuVramBytes);
+		OpenGLES2Backend backend(targetWidth, targetHeight, false, PSX_MACHINE_SPEC.gxGpuVramBytes);
 		backend.setContextCallbacks([]() -> uintptr_t { return presentationFramebuffer; }, eglGetProcAddress);
 		backend.onContextReset();
 		RenderPassLibrary library(&backend, nullptr);
 		auto& state = library.getStateRef<CRTPipelineState>("crt");
-		state.width = state.srcWidth = width;
-		state.height = state.srcHeight = height;
-		std::vector<u8> source(width * height * 4), pixels(source.size()), repeated(source.size());
+		state.width = targetWidth;
+		state.height = targetHeight;
+		state.srcWidth = width;
+		state.srcHeight = height;
+		std::vector<u8> source(width * height * 4), pixels(targetWidth * targetHeight * 4), repeated(pixels.size());
 		for (i32 y = 0; y < height; ++y) for (i32 x = 0; x < width; ++x) {
 			const size_t at = (y * width + x) * 4;
 			source[at] = x < width / 2 ? 128u : static_cast<u8>(x * 37u);
@@ -89,7 +99,7 @@ int main(int argc, char** argv) {
 		}
 		state.colorTex = backend.createTexture(source.data(), width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
 		// The custom host supplies a native-sized texture FBO, not its 720p window.
-		const auto destination = backend.createTexture(nullptr, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
+		const auto destination = backend.createTexture(nullptr, targetWidth, targetHeight, RGBA8_LINEAR_TEXTURE_PARAMS);
 		void* target = backend.createRenderTarget(destination, nullptr);
 		presentationFramebuffer = backend.framebufferName(target);
 		GLuint referenceProgram = 0;
@@ -102,9 +112,9 @@ int main(int argc, char** argv) {
 			referencePosition = glGetAttribLocation(referenceProgram, "a_position");
 			referenceUv = glGetAttribLocation(referenceProgram, "a_texcoord");
 			createFullscreenQuad(backend.drawState, referenceQuad);
-			updateFullscreenQuad(backend.drawState, referenceQuad, width, height);
+			updateFullscreenQuad(backend.drawState, referenceQuad, targetWidth, targetHeight);
 			backend.drawState.useProgram(referenceProgram);
-			glUniform2f(glGetUniformLocation(referenceProgram, "u_resolution"), width, height);
+			glUniform2f(glGetUniformLocation(referenceProgram, "u_resolution"), targetWidth, targetHeight);
 			glUniform1f(glGetUniformLocation(referenceProgram, "u_scale"), 1);
 			glUniform2f(glGetUniformLocation(referenceProgram, "u_srcResolution"), width, height);
 			glUniform2f(glGetUniformLocation(referenceProgram, "u_srcTexel"), 1.0f / width, 1.0f / height);
@@ -114,12 +124,12 @@ int main(int argc, char** argv) {
 		}
 		test::GpuOutputFixture fixture;
 		backend.beginFrame();
-		backend.setRenderTarget(presentationFramebuffer, width, height);
+		backend.setRenderTarget(presentationFramebuffer, targetWidth, targetHeight);
 		backend.drawState.viewport(7, 9, 11, 13);
-		backend.setRenderTarget(presentationFramebuffer, width, height);
+		backend.setRenderTarget(presentationFramebuffer, targetWidth, targetHeight);
 		std::array<GLint, 4> restoredViewport{};
 		glGetIntegerv(GL_VIEWPORT, restoredViewport.data());
-		require(restoredViewport == std::array<GLint, 4>{0, 0, width, height},
+		require(restoredViewport == std::array<GLint, 4>{0, 0, targetWidth, targetHeight},
 			"binding the same target extent restores a preceding copy's sub-viewport");
 		for (const u32 flags : {0u, 1u, 2u, 4u, 8u, 16u, 32u, 64u, 17u, 3u, 18u, 54u, 55u, 118u, 119u, 63u})
 		for (const u32 phase : {49152u, 0u, 131071u}) {
@@ -142,7 +152,7 @@ int main(int argc, char** argv) {
 				glUniform3fv(glGetUniformLocation(referenceProgram, "u_colorBleed"), 1, state.options.colorBleed.data());
 				glUniform1f(glGetUniformLocation(referenceProgram, "u_blurIntensity"), state.options.blurIntensity);
 				glUniform3fv(glGetUniformLocation(referenceProgram, "u_glowColor"), 1, state.options.glowColor.data());
-				backend.setRenderTarget(presentationFramebuffer, width, height);
+				backend.setRenderTarget(presentationFramebuffer, targetWidth, targetHeight);
 				backend.setActiveTextureUnit(3);
 				backend.bindTexture2D(state.colorTex);
 				bindFullscreenQuad(backend.drawState, referenceQuad, referencePosition, referenceUv);
@@ -156,11 +166,11 @@ int main(int argc, char** argv) {
 				}
 				const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / samples;
 				std::printf("CRT reference flags=%u avg_ms=%.3f\n", flags, elapsed);
-				glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
+				glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
 				if (flags == 1u) {
 					std::array<bool, 256> levels{};
-					for (i32 y = 0; y < height; ++y) for (i32 x = 0; x < width / 2; ++x)
-						levels[repeated[(y * width + x) * 4]] = true;
+					for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x)
+						levels[repeated[(y * targetWidth + x) * 4]] = true;
 					std::printf("CRT reference noise grey_levels=%zu\n", static_cast<size_t>(std::count(levels.begin(), levels.end(), true)));
 				}
 			}
@@ -173,11 +183,11 @@ int main(int argc, char** argv) {
 				glClear(GL_COLOR_BUFFER_BIT); library.execute("crt", nullptr, {fixture.output.pcrtcScanout, fixture.output.vramReplacementSerial}); glFinish();
 			}
 			const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / samples;
-			glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+			glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 			if (reference && (flags & 1u) == 0u) require(pixels == repeated, "non-noise effects preserve reference shader pixels");
-			if (flags == 1u || flags == 3u || flags == 17u) {
+			if ((flags == 1u || flags == 3u || flags == 17u) && targetWidth == width && targetHeight == height) {
 				const auto noise = CRTPipeline::noiseTextureBytes();
-				for (i32 y = 0; y < height; ++y) for (i32 x = 0; x < width / 2; ++x) {
+				for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x) {
 					const u32 nx = (x + (state.noisePhase & 511u)) & 511u;
 					const u32 ny = (y + state.noisePhase / 512u) & 255u;
 					const size_t at = (ny * 512u + nx) * 4u;
@@ -195,7 +205,7 @@ int main(int argc, char** argv) {
 						* state.options.noiseIntensity * (1.0f - 0.8f * lum);
 					for (u32 c = 0; c < 3u; ++c) {
 						const int expected = static_cast<int>(color[c] * (1.0f + amplitude) * 255.0f + 0.5f);
-						const int actual = pixels[(y * width + x) * 4u + c];
+						const int actual = pixels[(y * targetWidth + x) * 4u + c];
 						if (std::abs(actual - expected) > 1)
 							throw std::runtime_error("CRT grain flags=" + std::to_string(flags) + " x=" + std::to_string(x)
 								+ " y=" + std::to_string(y) + " channel=" + std::to_string(c)
@@ -205,11 +215,11 @@ int main(int argc, char** argv) {
 			}
 			glClear(GL_COLOR_BUFFER_BIT);
 			library.execute("crt", nullptr, {fixture.output.pcrtcScanout, fixture.output.vramReplacementSerial});
-			glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
+			glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
 			require(pixels == repeated, "identical CRT state produces identical output");
 			std::array<bool, 256> levels{};
-			for (i32 y = 0; y < height; ++y) for (i32 x = 0; x < width / 2; ++x)
-				levels[pixels[(y * width + x) * 4]] = true;
+			for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x)
+				levels[pixels[(y * targetWidth + x) * 4]] = true;
 			std::printf("CRT flags=%u avg_ms=%.3f grey_levels=%zu\n", flags, elapsed,
 				static_cast<size_t>(std::count(levels.begin(), levels.end(), true)));
 			if (output) images.write(reinterpret_cast<const char*>(pixels.data()), pixels.size());

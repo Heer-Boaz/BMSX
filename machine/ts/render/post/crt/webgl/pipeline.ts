@@ -1,7 +1,7 @@
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../backend/texture_params';
 import type { RenderPassLibrary } from '../../../backend/pass/library';
-import type { RenderPassStateRegistry } from '../../../backend/backend';
+import type { RenderPassInstanceHandle, RenderPassStateRegistry } from '../../../backend/backend';
 import type { WebGLBackend } from '../../../backend/webgl/backend';
 import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, shouldExecuteAutoPresentPass, shouldUpdatePresentationHistoryA, shouldUpdatePresentationHistoryB, writeCrtPassState, writePresentationHistoryPassState, writePresentPassState } from '../state';
 import { TEXTURE_UNIT_POST_PROCESSING_SOURCE, TEXTURE_UNIT_CRT_NOISE } from '../../../backend/webgl/constants';
@@ -39,14 +39,27 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let crtBackend: WebGLBackend;
 	let crtSourceWidth = 0;
 	let crtSourceHeight = 0;
+	// Nearest sampling makes every CRT term except fringing constant within a
+	// source-pixel quadrant: the CRT program shades a 2x source-resolution
+	// target once per quadrant and a nearest present draw scales it to the output.
+	let quadrantTexture: WebGLTexture;
+	let quadrantFramebuffer: WebGLFramebuffer;
+	let upscaleProgram: RenderPassInstanceHandle;
+	let upscaleQuad: FullscreenQuad;
 	const crtColorBleedScratch = new Float32Array(3);
 	const crtGlowColorScratch = new Float32Array(3);
 	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {
-		backend.setUniform2f('u_resolution', state.width, state.height);
-		backend.setUniform1f('u_scale', 1.0);
 		if (crtSourceWidth !== state.srcWidth || crtSourceHeight !== state.srcHeight) {
 			crtSourceWidth = state.srcWidth;
 			crtSourceHeight = state.srcHeight;
+			if (quadrantTexture !== undefined) {
+				backend.destroyRenderTarget(quadrantFramebuffer);
+				backend.destroyTexture(quadrantTexture);
+			}
+			quadrantTexture = backend.createColorTexture({ width: state.srcWidth * 2, height: state.srcHeight * 2 });
+			quadrantFramebuffer = backend.createRenderTarget(quadrantTexture) as WebGLFramebuffer;
+			backend.setUniform2f('u_resolution', state.srcWidth * 2, state.srcHeight * 2);
+			backend.setUniform1f('u_scale', 1.0);
 			backend.setUniform2f('u_srcResolution', state.srcWidth, state.srcHeight);
 			backend.setUniform2f('u_srcTexel', 1 / state.srcWidth, 1 / state.srcHeight);
 		}
@@ -208,13 +221,45 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			createFullscreenQuad(crtQuad);
 			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 			webgl.setUniform1i('u_noise', TEXTURE_UNIT_CRT_NOISE);
+			upscaleProgram = webgl.createRenderPassInstance({ label: 'CRTUpscale', vsCode: vertexShaderCRTCode, fsCode: fragmentShaderPresentCode });
+			webgl.useProgram(upscaleProgram.backendData as WebGLProgram);
+			upscaleQuad = {
+				backend: webgl,
+				positionBuffer: null,
+				texcoordBuffer: null,
+				positionAttrib: -1,
+				texcoordAttrib: -1,
+				width: -1,
+				height: -1,
+				texcoords: POST_PROCESS_TEXCOORDS,
+				positions: new Float32Array(12),
+				label: 'CRTUpscale',
+			};
+			createFullscreenQuad(upscaleQuad);
+			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+			webgl.setUniform1f('u_scale', 1.0);
 		},
 		teardown: () => {
 			destroyFullscreenQuad(crtQuad);
+			destroyFullscreenQuad(upscaleQuad);
+			crtBackend.destroyRenderPassInstance(upscaleProgram);
+			if (quadrantTexture !== undefined) {
+				crtBackend.destroyRenderTarget(quadrantFramebuffer);
+				crtBackend.destroyTexture(quadrantTexture);
+			}
 			if (crtNoiseTexture !== undefined) crtBackend.destroyTexture(crtNoiseTexture);
 		},
-		exec: (_be: WebGLBackend, _fbo, state: RenderPassStateRegistry['crt']) => {
-			renderFullscreenToFramebuffer(crtQuad, null, state.width, state.height);
+		exec: (be: WebGLBackend, _fbo, state: RenderPassStateRegistry['crt']) => {
+			const gl = be.gl;
+			gl.bindFramebuffer(gl.FRAMEBUFFER, quadrantFramebuffer);
+			// A tiler reloads a target it was not told to drop.
+			gl.clear(gl.COLOR_BUFFER_BIT);
+			renderFullscreenToFramebuffer(crtQuad, quadrantFramebuffer, state.srcWidth * 2, state.srcHeight * 2);
+			be.useProgram(upscaleProgram.backendData as WebGLProgram);
+			be.setUniform2f('u_resolution', state.width, state.height);
+			be.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
+			be.bindTexture2D(quadrantTexture);
+			renderFullscreenToFramebuffer(upscaleQuad, null, state.width, state.height);
 		},
 		prepare: (be: WebGLBackend, state: RenderPassStateRegistry['crt']) => {
 			bindCRTUniforms(be, state);
