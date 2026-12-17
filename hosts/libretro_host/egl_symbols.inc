@@ -3,6 +3,7 @@ BMSX_RUNTIME_SYMBOL(eglBindAPI);
 BMSX_RUNTIME_SYMBOL(eglInitialize);
 BMSX_RUNTIME_SYMBOL(eglChooseConfig);
 BMSX_RUNTIME_SYMBOL(eglCreateWindowSurface);
+BMSX_RUNTIME_SYMBOL(eglCreatePbufferSurface);
 BMSX_RUNTIME_SYMBOL(eglCreateContext);
 BMSX_RUNTIME_SYMBOL(eglMakeCurrent);
 BMSX_RUNTIME_SYMBOL(eglSwapInterval);

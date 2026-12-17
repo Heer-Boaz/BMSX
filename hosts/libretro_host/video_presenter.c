@@ -13,6 +13,9 @@
 #include "screenshot.h"
 #include "software_frame_blitter.h"
 #include "video_pixels.h"
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+#include "snesmini/scanout.h"
+#endif
 
 #ifndef GL_APIENTRYP
 #define GL_APIENTRYP GL_APIENTRY *
@@ -79,6 +82,16 @@ typedef struct VideoPresenter {
 	GLint blit_texcoord_attribute;
 	GLint blit_texture_uniform;
 	GLint blit_flip_uniform;
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	// The core renders straight into the buffer the display engine scans out.
+	unsigned scanout_width;
+	unsigned scanout_height;
+	unsigned scanout_buffer;
+	unsigned scanout_presented;
+	bool scanout_has_frame;
+	GLuint scanout_textures[SNESMINI_SCANOUT_BUFFERS];
+	GLuint scanout_framebuffers[SNESMINI_SCANOUT_BUFFERS];
+#endif
 	VideoMessage message;
 } VideoPresenter;
 
@@ -129,6 +142,11 @@ typedef void (GL_APIENTRYP PFNGLVERTEXATTRIBPOINTERPROC)(GLuint index, GLint siz
 typedef void (GL_APIENTRYP PFNGLVIEWPORTPROC)(GLint x, GLint y, GLsizei width, GLsizei height);
 typedef GLenum (GL_APIENTRYP PFNGLCHECKFRAMEBUFFERSTATUSPROC)(GLenum target);
 typedef void (GL_APIENTRYP BmsxGlReadPixelsProc)(GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type, void* pixels);
+
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+typedef void (GL_APIENTRYP BmsxGlEglImageTargetTexture2DProc)(GLenum target, void* image);
+static BmsxGlEglImageTargetTexture2DProc glEGLImageTargetTexture2DOES_ptr = NULL;
+#endif
 
 static VideoPresenter g_presenter = {
 	.blit_position_attribute = -1,
@@ -181,6 +199,7 @@ static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus_ptr = NULL;
 static BmsxGlReadPixelsProc glReadPixels_ptr = NULL;
 
 static void message_rebuild_surface(void);
+static void message_mark_dirty(void);
 
 #define ASSIGN_PROC(destination, source) do { \
 	void* proc_value = (source); \
@@ -364,6 +383,7 @@ static bool hw_init_blitter(void) {
 	return true;
 }
 
+#ifndef BMSX_LIBRETRO_HOST_SNESMINI
 static bool hw_ensure_framebuffer(unsigned width, unsigned height) {
 	VideoPresenter* presenter = &g_presenter;
 	if (presenter->hw_texture &&
@@ -409,7 +429,72 @@ static bool hw_ensure_framebuffer(unsigned width, unsigned height) {
 	fprintf(stderr, "[libretro-host] hw render target %ux%u\n", width, height);
 	return true;
 }
+#endif
 
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+static void scanout_close(void) {
+	VideoPresenter* presenter = &g_presenter;
+	glDeleteFramebuffers_ptr(SNESMINI_SCANOUT_BUFFERS, presenter->scanout_framebuffers);
+	glDeleteTextures_ptr(SNESMINI_SCANOUT_BUFFERS, presenter->scanout_textures);
+	SnesminiScanoutStatistics statistics;
+	snesmini_scanout_close(&statistics);
+	fprintf(stderr,
+			"[libretro-host] scanout %ux%u shown=%llu replaced=%llu fence_wait_avg_us=%llu fence_wait_max_us=%llu\n",
+			presenter->scanout_width,
+			presenter->scanout_height,
+			(unsigned long long)statistics.shown,
+			(unsigned long long)statistics.replaced,
+			(unsigned long long)(statistics.shown ? statistics.fence_wait_ns / statistics.shown / 1000u : 0u),
+			(unsigned long long)(statistics.fence_wait_max_ns / 1000u));
+	presenter->scanout_width = 0;
+	presenter->scanout_height = 0;
+	presenter->scanout_has_frame = false;
+}
+
+static void scanout_open(unsigned width, unsigned height) {
+	VideoPresenter* presenter = &g_presenter;
+	void* images[SNESMINI_SCANOUT_BUFFERS];
+	snesmini_scanout_open(bmsx_video_context_egl_display(), width, height, images);
+	glGenTextures_ptr(SNESMINI_SCANOUT_BUFFERS, presenter->scanout_textures);
+	glGenFramebuffers_ptr(SNESMINI_SCANOUT_BUFFERS, presenter->scanout_framebuffers);
+	for (unsigned index = 0; index < SNESMINI_SCANOUT_BUFFERS; ++index) {
+		glBindTexture_ptr(GL_TEXTURE_2D, presenter->scanout_textures[index]);
+		glEGLImageTargetTexture2DOES_ptr(GL_TEXTURE_2D, images[index]);
+		gl_set_nearest_clamp_texture_2d();
+		glBindFramebuffer_ptr(GL_FRAMEBUFFER, presenter->scanout_framebuffers[index]);
+		glFramebufferTexture2D_ptr(
+				GL_FRAMEBUFFER,
+				GL_COLOR_ATTACHMENT0,
+				GL_TEXTURE_2D,
+				presenter->scanout_textures[index],
+				0);
+		if (glCheckFramebufferStatus_ptr(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+			host_fatal("Scanout buffer %u is not a complete framebuffer", index);
+		}
+	}
+	presenter->scanout_width = width;
+	presenter->scanout_height = height;
+	presenter->scanout_buffer = snesmini_scanout_acquire();
+	message_mark_dirty();
+	fprintf(stderr, "[libretro-host] scanout %ux%u\n", width, height);
+}
+
+static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
+	VideoPresenter* presenter = &g_presenter;
+	if (presenter->render_target_dirty ||
+			presenter->scanout_width != presenter->render_target_width ||
+			presenter->scanout_height != presenter->render_target_height) {
+		if (presenter->scanout_width) {
+			scanout_close();
+		}
+		scanout_open(presenter->render_target_width, presenter->render_target_height);
+		presenter->render_target_dirty = false;
+	}
+	const GLuint framebuffer = presenter->scanout_framebuffers[presenter->scanout_buffer];
+	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
+	return (uintptr_t)framebuffer;
+}
+#else
 static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 	VideoPresenter* presenter = &g_presenter;
 	if (presenter->render_target_dirty ||
@@ -426,6 +511,7 @@ static uintptr_t RETRO_CALLCONV hw_get_current_framebuffer(void) {
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, presenter->hw_framebuffer);
 	return (uintptr_t)presenter->hw_framebuffer;
 }
+#endif
 
 static retro_proc_address_t RETRO_CALLCONV hw_get_proc_address(const char* symbol) {
 	void* source_proc = bmsx_video_context_get_gl_proc(symbol);
@@ -730,6 +816,29 @@ static void message_blit_software(void) {
 	}
 }
 
+// The message draws into the frame the display shows: on the SNES Mini the
+// scanout buffer at the core's size, elsewhere the host surface.
+static void message_target_size(int* width, int* height) {
+	VideoPresenter* presenter = &g_presenter;
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	if (presenter->uses_hw_render) {
+		*width = (int)presenter->scanout_width;
+		*height = (int)presenter->scanout_height;
+		return;
+	}
+#endif
+	*width = presenter->surface->width;
+	*height = presenter->surface->height;
+}
+
+static bool message_target_top_down(void) {
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	return g_presenter.uses_hw_render;
+#else
+	return false;
+#endif
+}
+
 static void hw_begin_blit(GLuint texture, float flip_y) {
 	VideoPresenter* presenter = &g_presenter;
 	glUseProgram_ptr(presenter->blit_program);
@@ -767,10 +876,12 @@ static void hw_enable_blit_attributes(void) {
 	}
 }
 
+#ifndef BMSX_LIBRETRO_HOST_SNESMINI
 static void hw_bind_static_blit_vertex_buffer(void) {
 	glBindBuffer_ptr(GL_ARRAY_BUFFER, g_presenter.blit_vertex_buffer);
 	hw_enable_blit_attributes();
 }
+#endif
 
 static void message_update_gl_texture(void) {
 	VideoMessage* message = &g_presenter.message;
@@ -807,15 +918,19 @@ static void message_update_gl_vertex_buffer(void) {
 	if (!message->vertex_buffer) {
 		glGenBuffers_ptr(1, &message->vertex_buffer);
 	}
-	const float left = ((float)message->x / (float)presenter->surface->width) * 2.0f - 1.0f;
+	int target_width, target_height;
+	message_target_size(&target_width, &target_height);
+	// A window surface holds GL's bottom row first, a scanout buffer its top row.
+	const float row_direction = message_target_top_down() ? -1.0f : 1.0f;
+	const float left = ((float)message->x / (float)target_width) * 2.0f - 1.0f;
 	const float right =
 			((float)(message->x + message->surface_width) /
-				(float)presenter->surface->width) * 2.0f - 1.0f;
-	const float top = 1.0f -
-			((float)message->y / (float)presenter->surface->height) * 2.0f;
-	const float bottom = 1.0f -
+				(float)target_width) * 2.0f - 1.0f;
+	const float top = row_direction * (1.0f -
+			((float)message->y / (float)target_height) * 2.0f);
+	const float bottom = row_direction * (1.0f -
 			((float)(message->y + message->surface_height) /
-				(float)presenter->surface->height) * 2.0f;
+				(float)target_height) * 2.0f);
 	const float quad[] = {
 		left,  bottom, 0.0f, 0.0f,
 		right, bottom, 1.0f, 0.0f,
@@ -844,7 +959,9 @@ static void message_render_hardware(void) {
 	} else {
 		glBindBuffer_ptr(GL_ARRAY_BUFFER, message->vertex_buffer);
 	}
-	glViewport_ptr(0, 0, presenter->surface->width, presenter->surface->height);
+	int target_width, target_height;
+	message_target_size(&target_width, &target_height);
+	glViewport_ptr(0, 0, target_width, target_height);
 	glDisable_ptr(GL_DEPTH_TEST);
 	glDisable_ptr(GL_CULL_FACE);
 	glEnable_ptr(GL_BLEND);
@@ -946,10 +1063,11 @@ static void message_build_lines(int maximum_characters) {
 static void message_rebuild_surface(void) {
 	VideoPresenter* presenter = &g_presenter;
 	VideoMessage* message = &presenter->message;
-	BmsxVideoSurface* output = presenter->surface;
+	int output_width, output_height;
+	message_target_size(&output_width, &output_height);
 	int scale = 2;
 	const int padding = 6;
-	const int maximum_width = output->width - 24;
+	const int maximum_width = output_width - 24;
 	if (maximum_width < 40) {
 		return;
 	}
@@ -975,11 +1093,11 @@ static void message_rebuild_surface(void) {
 	const int line_height = 7 * scale + 2;
 	int surface_width = maximum_line_length * 6 * scale + padding * 2;
 	int surface_height = message->line_count * line_height + padding * 2;
-	if (surface_width > output->width - 8) {
-		surface_width = output->width - 8;
+	if (surface_width > output_width - 8) {
+		surface_width = output_width - 8;
 	}
-	if (surface_height > output->height - 8) {
-		surface_height = output->height - 8;
+	if (surface_height > output_height - 8) {
+		surface_height = output_height - 8;
 	}
 	if (surface_width < 1 || surface_height < 1) {
 		return;
@@ -1000,7 +1118,7 @@ static void message_rebuild_surface(void) {
 		message->surface_stride = surface_width * 4;
 	}
 	message->x = 8;
-	message->y = output->height - message->surface_height - 12;
+	message->y = output_height - message->surface_height - 12;
 	if (message->y < 0) message->y = 0;
 	message_draw_rect(
 			message->surface,
@@ -1112,6 +1230,7 @@ static uint8_t* capture_hardware_pixels(unsigned width, unsigned height, GLuint 
 	return pixels;
 }
 
+#ifndef BMSX_LIBRETRO_HOST_SNESMINI
 // The window surface holds GL's bottom row first.
 static uint8_t* capture_surface_pixels(unsigned width, unsigned height) {
 	uint8_t* pixels = capture_hardware_pixels(width, height, 0);
@@ -1127,9 +1246,49 @@ static uint8_t* capture_surface_pixels(unsigned width, unsigned height) {
 	}
 	return pixels;
 }
+#endif
+
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+// Interactive coordinates refer to the screen: the capture scales the scanout
+// buffer into its window the way the display engine does.
+static uint8_t* capture_screen_pixels(GLuint framebuffer, unsigned width, unsigned height) {
+	VideoPresenter* presenter = &g_presenter;
+	uint8_t* frame = (uint8_t*)malloc((size_t)width * height * 4u);
+	if (!frame) {
+		host_fatal("Screen capture allocation failed for %ux%u", width, height);
+	}
+	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
+	glReadPixels_ptr(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, frame);
+	const int screen_width = presenter->surface->width, screen_height = presenter->surface->height;
+	uint32_t* screen = (uint32_t*)capture_pixels((size_t)screen_width * screen_height * 4u);
+	const uint32_t* source = (const uint32_t*)frame;
+	for (int y = 0; y < screen_height; ++y) {
+		uint32_t* row = screen + (size_t)y * screen_width;
+		const int window_y = y - presenter->destination_y;
+		const bool inside_y = window_y >= 0 && window_y < presenter->destination_height;
+		const uint32_t* source_row = source + (size_t)(inside_y ? window_y * (int)height / presenter->destination_height : 0) * width;
+		for (int x = 0; x < screen_width; ++x) {
+			const int window_x = x - presenter->destination_x;
+			row[x] = inside_y && window_x >= 0 && window_x < presenter->destination_width
+				? source_row[window_x * (int)width / presenter->destination_width]
+				: 0xff000000u;
+		}
+	}
+	free(frame);
+	return (uint8_t*)screen;
+}
+#endif
 
 bool video_presenter_save_screenshot(const char* path) {
 	VideoPresenter* presenter = &g_presenter;
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	if (presenter->uses_hw_render) {
+		if (!presenter->scanout_has_frame) return false;
+		const unsigned width = presenter->scanout_width, height = presenter->scanout_height;
+		return screenshot_save_png(path, width, height, capture_hardware_pixels(width, height,
+				presenter->scanout_framebuffers[presenter->scanout_presented]));
+	}
+#endif
 	if (presenter->uses_hw_render) {
 		if (!presenter->hw_texture) return false;
 		const unsigned width = presenter->hw_texture_width, height = presenter->hw_texture_height;
@@ -1162,7 +1321,7 @@ static void capture_software_frame(void) {
 	else if (!saved) host_fatal("Screenshot save failed: %s", filename);
 }
 
-static void capture_hardware_frame(unsigned width, unsigned height) {
+static void capture_hardware_frame(GLuint framebuffer, unsigned width, unsigned height) {
 	VideoPresenter* presenter = &g_presenter;
 	uint64_t capture_frame;
 	const bool controlled = host_control_capture_pending();
@@ -1174,9 +1333,15 @@ static void capture_hardware_frame(unsigned width, unsigned height) {
 		width = (unsigned)presenter->surface->width;
 		height = (unsigned)presenter->surface->height;
 	}
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	uint8_t* pixels = controlled
+			? capture_screen_pixels(framebuffer, presenter->scanout_width, presenter->scanout_height)
+			: capture_hardware_pixels(width, height, framebuffer);
+#else
 	uint8_t* pixels = controlled
 			? capture_surface_pixels(width, height)
-			: capture_hardware_pixels(width, height, presenter->hw_framebuffer);
+			: capture_hardware_pixels(width, height, framebuffer);
+#endif
 	char filename[128];
 	if (!controlled) snprintf(filename, sizeof(filename), "frame_%05llu.png", (unsigned long long)capture_frame);
 	const char* capture_filename = controlled ? host_control_capture_filename() : filename;
@@ -1185,6 +1350,39 @@ static void capture_hardware_frame(unsigned width, unsigned height) {
 	else if (!saved) host_fatal("Screenshot save failed: %s", filename);
 }
 
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+static bool present_hardware_frame(void) {
+	VideoPresenter* presenter = &g_presenter;
+	const uint64_t timing_start_ns =
+			presenter->frame_timing->record_frame ? presenter_monotonic_ns() : 0u;
+	if (!presenter->scanout_width) {
+		return false;
+	}
+	if (presenter->layout_dirty) {
+		presenter_update_layout();
+	}
+	const unsigned buffer = presenter->scanout_buffer;
+	const GLuint framebuffer = presenter->scanout_framebuffers[buffer];
+	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
+	message_render_hardware();
+	capture_hardware_frame(framebuffer, presenter->scanout_width, presenter->scanout_height);
+	snesmini_scanout_queue(buffer, (SnesminiScanoutWindow){
+		presenter->destination_x,
+		presenter->destination_y,
+		presenter->destination_width,
+		presenter->destination_height,
+	});
+	presenter->scanout_presented = buffer;
+	presenter->scanout_has_frame = true;
+	presenter->scanout_buffer = snesmini_scanout_acquire();
+	if (presenter->frame_timing->record_frame) {
+		presenter->frame_timing->current_blit_ns +=
+				presenter_monotonic_ns() - timing_start_ns;
+		presenter->frame_timing->current_blit_ran = true;
+	}
+	return true;
+}
+#else
 static bool present_hardware_frame(void) {
 	VideoPresenter* presenter = &g_presenter;
 	const uint64_t timing_start_ns =
@@ -1214,6 +1412,7 @@ static bool present_hardware_frame(void) {
 	glDrawArrays_ptr(GL_TRIANGLE_STRIP, 0, 4);
 	message_render_hardware();
 	capture_hardware_frame(
+			presenter->hw_framebuffer,
 			presenter->hw_texture_width,
 			presenter->hw_texture_height);
 	if (presenter->frame_timing->record_frame) {
@@ -1223,6 +1422,7 @@ static bool present_hardware_frame(void) {
 	}
 	return true;
 }
+#endif
 
 void video_presenter_open(
 		BmsxVideoSurface* surface,
@@ -1245,6 +1445,11 @@ void video_presenter_open(
 
 void video_presenter_close(void) {
 	VideoPresenter* presenter = &g_presenter;
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	if (presenter->scanout_width) {
+		scanout_close();
+	}
+#endif
 	if (presenter->uses_hw_render) {
 		const GLuint buffers[] = {
 			presenter->blit_vertex_buffer,
@@ -1301,6 +1506,12 @@ bool video_presenter_negotiate_hw_render(
 			!hw_init_blitter()) {
 		return false;
 	}
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	ASSIGN_PROC(glEGLImageTargetTexture2DOES_ptr, bmsx_video_context_get_gl_proc("glEGLImageTargetTexture2DOES"));
+	if (!glEGLImageTargetTexture2DOES_ptr) {
+		host_fatal("The SNES Mini scanout needs glEGLImageTargetTexture2DOES");
+	}
+#endif
 	callback->get_current_framebuffer = hw_get_current_framebuffer;
 	callback->get_proc_address = hw_get_proc_address;
 	g_presenter.hw_render = *callback;
@@ -1385,6 +1596,9 @@ void video_presenter_refresh(
 		if (present_hardware_frame()) {
 			presenter->presented_frame = true;
 		}
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+		return;
+#endif
 		const uint64_t swap_start_ns =
 				presenter->frame_timing->record_frame
 					? presenter_monotonic_ns()

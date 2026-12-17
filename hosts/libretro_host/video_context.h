@@ -24,6 +24,7 @@ void bmsx_video_context_close(void);
 
 bool bmsx_video_context_enable_gles2(void);
 void* bmsx_video_context_get_gl_proc(const char* name);
+void* bmsx_video_context_egl_display(void);
 void bmsx_video_context_swap_buffers(void);
 
 #ifdef BMSX_LIBRETRO_HOST_SDL

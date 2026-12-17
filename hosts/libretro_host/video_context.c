@@ -33,6 +33,7 @@ typedef EGLBoolean (EGLAPIENTRYP PFNEGLBINDAPI)(EGLenum api);
 typedef EGLBoolean (EGLAPIENTRYP PFNEGLINITIALIZE)(EGLDisplay dpy, EGLint* major, EGLint* minor);
 typedef EGLBoolean (EGLAPIENTRYP PFNEGLCHOOSECONFIG)(EGLDisplay dpy, const EGLint* attrib_list, EGLConfig* configs, EGLint config_size, EGLint* num_config);
 typedef EGLSurface (EGLAPIENTRYP PFNEGLCREATEWINDOWSURFACE)(EGLDisplay dpy, EGLConfig config, EGLNativeWindowType win, const EGLint* attrib_list);
+typedef EGLSurface (EGLAPIENTRYP PFNEGLCREATEPBUFFERSURFACE)(EGLDisplay dpy, EGLConfig config, const EGLint* attrib_list);
 typedef EGLContext (EGLAPIENTRYP PFNEGLCREATECONTEXT)(EGLDisplay dpy, EGLConfig config, EGLContext share_context, const EGLint* attrib_list);
 typedef EGLBoolean (EGLAPIENTRYP PFNEGLMAKECURRENT)(EGLDisplay dpy, EGLSurface draw, EGLSurface read, EGLContext ctx);
 typedef EGLBoolean (EGLAPIENTRYP PFNEGLSWAPINTERVAL)(EGLDisplay dpy, EGLint interval);
@@ -76,6 +77,7 @@ static PFNEGLBINDAPI eglBindAPI_ptr = NULL;
 static PFNEGLINITIALIZE eglInitialize_ptr = NULL;
 static PFNEGLCHOOSECONFIG eglChooseConfig_ptr = NULL;
 static PFNEGLCREATEWINDOWSURFACE eglCreateWindowSurface_ptr = NULL;
+static PFNEGLCREATEPBUFFERSURFACE eglCreatePbufferSurface_ptr = NULL;
 static PFNEGLCREATECONTEXT eglCreateContext_ptr = NULL;
 static PFNEGLMAKECURRENT eglMakeCurrent_ptr = NULL;
 static PFNEGLSWAPINTERVAL eglSwapInterval_ptr = NULL;
@@ -173,6 +175,7 @@ static void egl_unload(void) {
 	eglInitialize_ptr = NULL;
 	eglChooseConfig_ptr = NULL;
 	eglCreateWindowSurface_ptr = NULL;
+	eglCreatePbufferSurface_ptr = NULL;
 	eglCreateContext_ptr = NULL;
 	eglMakeCurrent_ptr = NULL;
 	eglSwapInterval_ptr = NULL;
@@ -233,8 +236,15 @@ static bool egl_open(void) {
 		return false;
 	}
 
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	// The frame goes to the display engine from scanout buffers (snesmini/scanout.c);
+	// the context draws to no surface of its own.
+	const EGLint surface_type = EGL_PBUFFER_BIT;
+#else
+	const EGLint surface_type = EGL_WINDOW_BIT;
+#endif
 	const EGLint config_attributes[] = {
-		EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+		EGL_SURFACE_TYPE, surface_type,
 		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
 		EGL_RED_SIZE, 8,
 		EGL_GREEN_SIZE, 8,
@@ -250,6 +260,10 @@ static bool egl_open(void) {
 		return false;
 	}
 
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	const EGLint pbuffer_attributes[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+	context->egl_surface = eglCreatePbufferSurface_ptr(context->egl_display, config, pbuffer_attributes);
+#else
 	context->framebuffer_window.width = (uint16_t)context->surface.width;
 	context->framebuffer_window.height = (uint16_t)context->surface.height;
 	context->egl_surface = eglCreateWindowSurface_ptr(
@@ -257,9 +271,10 @@ static bool egl_open(void) {
 			config,
 			(EGLNativeWindowType)&context->framebuffer_window,
 			NULL);
+#endif
 	if (context->egl_surface == EGL_NO_SURFACE) {
 		fprintf(stderr,
-				"[libretro-host] eglCreateWindowSurface failed (0x%04x)\n",
+				"[libretro-host] EGL surface creation failed (0x%04x)\n",
 				eglGetError_ptr());
 		return false;
 	}
@@ -463,6 +478,10 @@ void* bmsx_video_context_get_gl_proc(const char* name) {
 		ASSIGN_EGL_PROC(proc, eglGetProcAddress_ptr(name));
 	}
 	return proc;
+}
+
+void* bmsx_video_context_egl_display(void) {
+	return g_video_context.egl_display;
 }
 
 void bmsx_video_context_swap_buffers(void) {

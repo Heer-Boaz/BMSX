@@ -15,6 +15,9 @@
 #include "libretro.h"
 #include "audio_output.h"
 #include "snesmini/clover.h"
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+#include "snesmini/scanout.h"
+#endif
 #include "core_session.h"
 #include "core_options.h"
 #include "frame_pacer.h"
@@ -50,6 +53,9 @@ static void crash_handler(int sig, siginfo_t* si, void* ctx_) {
 #endif
 
 	fflush(stderr);
+#ifdef BMSX_LIBRETRO_HOST_SNESMINI
+	snesmini_scanout_restore_display();
+#endif
 	_Exit(128 + sig);
 }
 

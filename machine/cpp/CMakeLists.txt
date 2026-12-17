@@ -646,6 +646,7 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 	)
 
 	if(BMSX_SNESMINI_TARGET)
+		target_sources(bmsx_libretro_host PRIVATE ${BMSX_LIBRETRO_HOST_DIR}/snesmini/scanout.c)
 		target_compile_definitions(bmsx_libretro_host PRIVATE BMSX_LIBRETRO_HOST_SNESMINI=1)
 	endif()
 
