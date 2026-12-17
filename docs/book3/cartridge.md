@@ -186,8 +186,11 @@ addresses.
 ### Devices and blocks {#sec-cartridge-dma-block-operation}
 
 ROM and RAM need no request. For the device area, the cartridge must set
-DREQ_READ to be read and DREQ_WRITE to be written. Blocks to devices are at
-most 16 words. While the channel is busy its registers cannot be changed. Do
+DREQ_READ to be read and DREQ_WRITE to be written; while the bit is 0 the
+transfer waits. The device area is addressed like memory: a block of N words
+covers the N registers from its address on. To pass several words through
+DATA, transfer them one word at a time. Blocks to devices are at most 16
+words. While the channel is busy its registers cannot be changed. Do
 not change the source until the end of the transfer. See [DMA](../book1/dma.md).
 
 ### Example settings {#sec-cartridge-dma-control-example}

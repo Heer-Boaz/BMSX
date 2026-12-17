@@ -570,9 +570,10 @@ Example: two overlapping squares (all 8 edges tested), all data in main RAM:
 | Descriptor flags not 1, or word +12 not 0 | DESCRIPTOR_KIND |
 | vertex_count below 3 or above 64 | BAD_VERTEX_COUNT |
 | vertex_offset_bytes not a multiple of 4 | BAD_RECORD_ALIGNMENT |
-| All edges have zero length | DESCRIPTOR_KIND |
+| Neither polygon has an edge of non-zero length | DESCRIPTOR_KIND |
 
-A pair with a fault writes no result.
+A pair with a fault writes no result. If only one polygon has no edge of
+non-zero length, the pair is tested on the edges of the other alone.
 
 ### Example {#sec-geo-worked-pair-and-output-interpretation}
 
@@ -671,7 +672,8 @@ main RAM. The addresses need not be aligned.
 For each pair:
 
 1. The pair is tested only if `maskA & layerB` and `maskB & layerA` are both
-   non-zero. Such a pair is counted in `box_tests`.
+   non-zero. Such a pair is counted in `box_tests` once both shapes have been
+   read; a pair whose shape gives a fault is not counted.
 2. If the bounding boxes are separate, the pair is finished. Touching boxes
    count as overlapping. Otherwise the pair is counted in `exact_tests`.
 3. Each part of A is tested against each part of B. Of all overlapping parts,
