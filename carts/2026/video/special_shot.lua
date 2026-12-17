@@ -7,7 +7,7 @@ local draw<const> = function(batch,g)
 	local a<const> = g.actor
 	if g.graphic~=0 and g.scale>0 then
 		local sc=g.scale>>1
-		if g.aura then sc=(g.scale*g.aura)//40+1 elseif g.field_pose then sc=g.scale end
+		if g.aura then sc=(g.scale*g.aura)//40+1 end
 		local u<const> = math.min(256,(sc+1023)//1024)
 		local x<const>,y<const> = 160-g.col,240-g.row
 		local mirror<const> = a.side~=0
@@ -16,7 +16,6 @@ local draw<const> = function(batch,g)
 			-- contains only those pens: sample the active source CLUT.
 			art.draw(batch,g.graphic,8+2*a.kit-0x8c,x,y,u,u,mirror)
 		elseif g.aura then art.draw(batch,g.graphic,0,x,y,u,u)
-		elseif g.field_pose then art.draw(batch,g.graphic,a.kit*2,x,y,u,u)
 		else
 			art.draw(batch,g.graphic+12,0,x,y,u,u,mirror)
 			art.draw(batch,g.graphic,0,x,y,u,u,mirror)

@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.476 | 10.141 | 6 | 235 | 87 | 41 | 593 | 18,23% |
+| main | 13.579 | 2.732 | 9.856 | 6 | 239 | 88 | 41 | 617 | 20,12% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.476 | 10.141 | 6 | 248 | 87 | 41 | 1.093 | 17,57% |
+| Samen | 14.092 | 2.732 | 9.856 | 6 | 252 | 88 | 41 | 1.117 | 19,39% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
@@ -39,6 +39,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 0ADC0–0B214 · 0CA18–0CC2C · 1079E | Volleys, schaar, sprongbanen en Hyper Shot | 108C2 duurt 3+3 veldticks met schaduw en eindigt zonder landingsgeluid. Nu via de veldspeler en replay, niet als losse schermlaag. |
 | 0A606–0AD62 · 0C836–0CA16 · 0CF10–0CFFA | Schot, lob, draai, afschermen, sprong en poseweergave | A85C kiest nu 68B bij BPL en anders 68F. CPU-actie 5 en treffer bij liftlanding blijven open. |
 | CA64, CAB6, CB3E, CBCC; BEE4–C6CC; CE98; D130–D1F4 | Veertien A4-toewijzingen geven dertien sprongcallbacks en via A884 de extra passingang A91E. Bij zijwaarts contact volgen pose en doel dezelfde hoek. Na opstaan vervalt de oude boost. | 100 extra instructies, 63 extra routes. Beide listings bytegelijk; 966 ingangen gecontroleerd. contact, official_contact, footwork, loose_ball, flight, duel, boot, orders en two_ports: 159/159. |
 | 09E6E, 0BCCE, 0D2C6–0D2F4, 0D380, 0DBE6 | Ook gekochte speciale schoten respecteren een lopende spelonderbreking. Afstand en sprint vergelijken ongetekend. Stamina-afschrijving herstelt het portret. Alleen de CPU-tabelindex stopt bij rij 32. | Bestaande speltests footwork, orders, contact, two_ports, special, restart_orders, pass_credit, attack en restart: 172/172. |

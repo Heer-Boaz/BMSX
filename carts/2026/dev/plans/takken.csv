@@ -3154,60 +3154,60 @@ main,00AD80,fallthrough,00AD82,gekoppeld,pose.flight,453F: kopbal
 main,00AD82,jsr,00CF10,gekoppeld,pose.flight,kick.aim bij raken
 main,00AD90,jsr,008520,gekoppeld,pose.flight,richting volgen en loslaten met snelheid 63 en verticale impuls 26
 main,00AD96,rts,,gekoppeld,pose.flight,volgende kopbalpose
-main,00ADD2,jsr,00C7FA,open,,
-main,00ADDA,jsr,001884,open,,
-main,00ADE0,jsr,00CF10,open,,
-main,00ADF4,jsr,008520,open,,
-main,00ADFE,jsr,00C7FA,open,,
+main,00ADD2,jsr,00C7FA,gekoppeld,aerial.state,falling_windup pose 54F vijf ticks
+main,00ADDA,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock na aanloop
+main,00ADE0,jsr,00CF10,gekoppeld,aerial.state,line_up richt bij balcontact
+main,00ADF4,jsr,008520,gekoppeld,aerial.state,release hoogte C0 snelheid 63 lift 30
+main,00ADFE,jsr,00C7FA,gekoppeld,aerial.state,falling_follow pose 557 vijf ticks
 main,00AE18,airborne callback,00AE34,geen_effect,,val na volley kiest AE34 zonder extra actie
-main,00AE20,jsr,00CB0E,open,,
-main,00AE2C,jsr,00C7FA,open,,
+main,00AE20,jsr,00CB0E,gekoppeld,aerial.state,falling begint op hoogte C0 zonder opwaartse snelheid
+main,00AE2C,jsr,00C7FA,gekoppeld,aerial.state,get_up vanaf 2C9 met houdtijden 36/8/8/8/8
 main,00AE34,rts,,gekoppeld,aerial.state,einde vallende volley en lege sprongcallback
-main,00AE5C,jsr,001884,open,,
-main,00AE62,jsr,00CF10,open,,
-main,00AE70,jsr,00C95C,open,,
-main,00AE84,jsr,008520,open,,
-main,00AE8E,jsr,00C95C,open,,
-main,00AE96,rts,,open,,
-main,00AEB4,jsr,001884,open,,
-main,00AEBA,jsr,00CF10,open,,
-main,00AEC8,jsr,00C95C,open,,
-main,00AEDC,jsr,008520,open,,
-main,00AEE6,jsr,00C95C,open,,
-main,00AEEE,rts,,open,,
-main,00AF12,jsr,00CEAE,open,,
-main,00AF1E,bmi,00AF22,open,,
-main,00AF1E,fallthrough,00AF20,open,,
-main,00AF28,jsr,00C890,open,,
-main,00AF30,jsr,001884,open,,
-main,00AF36,jsr,00CF10,open,,
-main,00AF4A,jsr,008520,open,,
-main,00AF54,jsr,00C890,open,,
-main,00AF60,jsr,00C7FA,open,,
-main,00AF68,rts,,open,,
-main,00AF9A,jsr,00CEAE,open,,
-main,00AFA6,bpl,00AFAE,open,,
-main,00AFA6,fallthrough,00AFA8,open,,
-main,00AFB0,bmi,00B00E,open,,
-main,00AFB0,fallthrough,00AFB2,open,,
-main,00AFC4,beq,00AFD2,open,,
-main,00AFC4,fallthrough,00AFC6,open,,
-main,00AFD4,jsr,00CE48,open,,
-main,00AFDC,jsr,0008D8,open,,
-main,00AFE2,counter expired,00AFE6,open,,
-main,00AFE2,dbra,00AFB2,open,,
-main,00AFEA,bne,00AFAE,open,,
-main,00AFEA,fallthrough,00AFEC,open,,
-main,00AFEE,jsr,00CF10,open,,
-main,00AFFC,jsr,008520,open,,
-main,00B006,jsr,001884,open,,
-main,00B00C,bra,00AFAE,open,,
-main,00B012,rts,,open,,
-main,00B084,jsr,00C7FA,open,,
+main,00AE5C,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock voor korte volley
+main,00AE62,jsr,00CF10,gekoppeld,aerial.state,line_up bewaart richting vóór aanloop
+main,00AE70,jsr,00C95C,gekoppeld,aerial.state,short_windup twee poses van vier ticks
+main,00AE84,jsr,008520,gekoppeld,aerial.state,release vanaf grond snelheid 54 lift 42
+main,00AE8E,jsr,00C95C,gekoppeld,aerial.state,short_follow 4/15/5
+main,00AE96,rts,,gekoppeld,aerial.state,playing_ball vrij na korte volley
+main,00AEB4,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock voor lange volley
+main,00AEBA,jsr,00CF10,gekoppeld,aerial.state,line_up bewaart richting vóór lange aanloop
+main,00AEC8,jsr,00C95C,gekoppeld,aerial.state,long_windup drie poses van vier ticks
+main,00AEDC,jsr,008520,gekoppeld,aerial.state,release vanaf grond snelheid 54 lift 42
+main,00AEE6,jsr,00C95C,gekoppeld,aerial.state,long_follow 4/15/5/5
+main,00AEEE,rts,,gekoppeld,aerial.state,playing_ball vrij na lange volley
+main,00AF12,jsr,00CEAE,gekoppeld,aerial.state,align_boot voor hielvolley
+main,00AF1E,bmi,00AF22,gekoppeld,aerial.state,west vanaf 597
+main,00AF1E,fallthrough,00AF20,gekoppeld,aerial.state,oost vanaf 59D
+main,00AF28,jsr,00C890,gekoppeld,aerial.state,heel_windup 4/4/4
+main,00AF30,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock na aanloop hielvolley
+main,00AF36,jsr,00CF10,gekoppeld,aerial.state,line_up bij balcontact
+main,00AF4A,jsr,008520,gekoppeld,aerial.state,release hoogte 80h snelheid 63 lift 32
+main,00AF54,jsr,00C890,gekoppeld,aerial.state,heel_follow drie poses verder 8/5/5
+main,00AF60,jsr,00C7FA,gekoppeld,aerial.state,knee_recovery vanaf 2B9
+main,00AF68,rts,,gekoppeld,aerial.state,playing_ball vrij na opstaan
+main,00AF9A,jsr,00CEAE,gekoppeld,aerial.state,align_boot voor schaar
+main,00AFA6,bpl,00AFAE,gekoppeld,aerial.state,oost 16 vooruit
+main,00AFA6,fallthrough,00AFA8,gekoppeld,aerial.state,west 16 achteruit
+main,00AFB0,bmi,00B00E,gekoppeld,aerial.state,eindmarkering naar ready
+main,00AFB0,fallthrough,00AFB2,gekoppeld,aerial.state,pose vanaf B014 of B040
+main,00AFC4,beq,00AFD2,gekoppeld,pose.scissors,zonder bal alleen lichaam
+main,00AFC4,fallthrough,00AFC6,gekoppeld,pose.scissors,bal mee op hoogte 100h
+main,00AFD4,jsr,00CE48,gekoppeld,pose.scissors,kick_graphic voor gekozen richting
+main,00AFDC,jsr,0008D8,gekoppeld,content/kick_poses.scissors,één tick van pose
+main,00AFE2,counter expired,00AFE6,gekoppeld,content/kick_poses.scissors,pose verstreken
+main,00AFE2,dbra,00AFB2,gekoppeld,content/kick_poses.scissors,herhaal verplaatsing en pose
+main,00AFEA,bne,00AFAE,gekoppeld,content/kick_poses.scissors,door naar volgende pose of einde
+main,00AFEA,fallthrough,00AFEC,gekoppeld,content/kick_poses.scissors,nulmarkering naar scissors_follow
+main,00AFEE,jsr,00CF10,gekoppeld,aerial.state,kick.aim bij overgang naar scissors_follow
+main,00AFFC,jsr,008520,gekoppeld,aerial.state,schot snelheid 63 lift 30
+main,00B006,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock bij afgifte
+main,00B00C,bra,00AFAE,gekoppeld,aerial.state,vervolgschaar 3/3/3/3/7
+main,00B012,rts,,gekoppeld,aerial.state,playing_ball vrij na schaar
+main,00B084,jsr,00C7FA,gekoppeld,aerial.state,overhead_windup twee poses van vijf ticks
 main,00B08C,airborne callback,00B0B6,gekoppeld,pose.flight,omhaalcontact B0B6
-main,00B0A0,jsr,00CB0E,open,,
-main,00B0AC,jsr,00C7FA,open,,
-main,00B0B4,rts,,open,,
+main,00B0A0,jsr,00CB0E,gekoppeld,aerial.state,bicycle vanaf hoogte 64 impuls 16 snelheid 24
+main,00B0AC,jsr,00C7FA,gekoppeld,aerial.state,overhead_recovery vanaf 5D7 16/61/8
+main,00B0B4,rts,,gekoppeld,aerial.state,playing_ball vrij na omhaal
 main,00B0BC,beq,00B0FE,gekoppeld,pose.flight,zonder bal geen contact
 main,00B0BC,fallthrough,00B0BE,gekoppeld,pose.flight,bal op spronghoogte plus 256
 main,00B0D2,bne,00B0FE,gekoppeld,pose.flight,niet 45CF: meenemen
@@ -3216,22 +3216,22 @@ main,00B0D8,jsr,00CF10,gekoppeld,pose.flight,schotrichting via kick.aim
 main,00B0E6,jsr,008520,gekoppeld,pose.flight,snelheid 63 en verticale impuls 26
 main,00B0F0,jsr,001884,gekoppeld,pose.flight,crowd_boot_lock volgens geluidsmasker
 main,00B0FE,rts,,gekoppeld,pose.flight,lichaamsrichting behouden na omhaal
-main,00B138,jsr,00C7FA,open,,
-main,00B13C,jsr,00CF10,open,,
-main,00B150,jsr,008520,open,,
-main,00B15A,jsr,001884,open,,
+main,00B138,jsr,00C7FA,gekoppeld,aerial.state,turning_windup 5/5
+main,00B13C,jsr,00CF10,gekoppeld,aerial.state,kick.aim na vastleggen bewegingsrichting
+main,00B150,jsr,008520,gekoppeld,aerial.state,release hoogte C0 snelheid 63 lift 30
+main,00B15A,jsr,001884,gekoppeld,aerial.state,crowd_boot_lock na draaien
 main,00B172,airborne callback,00B18C,geen_effect,,draaiende volley kiest B18C zonder extra actie
-main,00B176,jsr,00CB0C,open,,
-main,00B182,jsr,00C7FA,open,,
-main,00B18A,rts,,open,,
+main,00B176,jsr,00CB0C,gekoppeld,aerial.state,turning impuls 32 langs oorspronkelijke richting
+main,00B182,jsr,00C7FA,gekoppeld,aerial.state,get_up vanaf 2C9 na draai
+main,00B18A,rts,,gekoppeld,aerial.state,playing_ball vrij na draai
 main,00B18C,rts,,geen_effect,,lege sprongcallback
-main,00B1CE,bcs,00B1D4,open,,
-main,00B1CE,fallthrough,00B1D0,open,,
-main,00B1E0,jsr,00C95C,open,,
+main,00B1CE,bcs,00B1D4,gekoppeld,aerial.state,gemiddelde richting behouden
+main,00B1CE,fallthrough,00B1D0,gekoppeld,aerial.state,halve draai toevoegen voor kortste boog
+main,00B1E0,jsr,00C95C,gekoppeld,aerial.state,twisting_windup 6/6 in vier richtingen
 main,00B1FC,airborne callback,00B216,gekoppeld,pose.flight,draaiend contact B216
-main,00B200,jsr,00CB98,open,,
-main,00B20C,jsr,00C7FA,open,,
-main,00B214,rts,,open,,
+main,00B200,jsr,00CB98,gekoppeld,aerial.state,twisting impuls 36 na lock_ball
+main,00B20C,jsr,00C7FA,gekoppeld,aerial.state,get_up vanaf 2C9 na gedraaide trap
+main,00B214,rts,,gekoppeld,aerial.state,playing_ball vrij na gedraaide trap
 main,00B21C,beq,00B286,gekoppeld,pose.flight,geen bal: alleen pose
 main,00B21C,fallthrough,00B21E,gekoppeld,pose.flight,bal voor voet plaatsen
 main,00B222,jsr,002028,gekoppeld,pose.flight,Y-projectie 80 vooruit
@@ -3279,27 +3279,27 @@ main,00B3BC,bne,009D9E,open,,
 main,00B3BC,fallthrough,00B3C0,open,,
 main,00B3C0,rts,,open,,
 main,00B3D2,bra,00B39E,open,,
-main,00B3F4,jsr,00CE98,open,,
-main,00B400,bpl,00B406,open,,
-main,00B400,fallthrough,00B402,open,,
+main,00B3F4,jsr,00CE98,gekoppeld,duels.tackle,face_sideways na vastleggen bewegingsrichting
+main,00B400,bpl,00B406,gekoppeld,duels.tackle,leap_east 436
+main,00B400,fallthrough,00B402,gekoppeld,duels.tackle,leap_west 433
 main,00B40C,airborne callback,00B422,gekoppeld,duels.leap,horizontale sprong toetst tegenstander
-main,00B410,jsr,00CA84,open,,
-main,00B41C,bne,009D9E,open,,
-main,00B41C,fallthrough,00B420,open,,
-main,00B420,rts,,open,,
+main,00B410,jsr,00CA84,gekoppeld,duels.tackle,horizontale sprong impuls 32 langs oorspronkelijke stick
+main,00B41C,bne,009D9E,open,,trefferwoord 1C bij einde horizontale sprong
+main,00B41C,fallthrough,00B420,gekoppeld,duels.tackle,normale landing
+main,00B420,rts,,gekoppeld,duels.tackle,land naar ready
 main,00B426,jsr,007622,gekoppeld,duels.leap,probe met bereik 64 en knockdown
 main,00B42A,bcs,00B42E,gekoppeld,duels.leap,geraakt: draai slachtoffer terug
 main,00B42A,fallthrough,00B42C,gekoppeld,duels.leap,geen contact
 main,00B42C,rts,,gekoppeld,duels.leap,verder springen zonder treffer
 main,00B43A,rts,,gekoppeld,duels.leap,tegenstander kijkt dezelfde kant op
-main,00B458,beq,00B45E,open,,
-main,00B458,fallthrough,00B45A,open,,
-main,00B45A,bra,00B352,open,,
+main,00B458,beq,00B45E,gekoppeld,duels.tackle,wedstrijd met richtingssprong
+main,00B458,fallthrough,00B45A,uitgesteld,,demo kiest sliding
+main,00B45A,bra,00B352,uitgesteld,,demo naar B352
 main,00B472,airborne callback,00B422,gekoppeld,duels.leap,gerichte sprong gebruikt hetzelfde contact
-main,00B476,jsr,00CB0C,open,,
-main,00B482,bne,009D9E,open,,
-main,00B482,fallthrough,00B486,open,,
-main,00B486,rts,,open,,
+main,00B476,jsr,00CB0C,gekoppeld,duels.tackle,directional_leap impuls 32 met octantpose
+main,00B482,bne,009D9E,open,,trefferwoord 1C bij einde richtingssprong
+main,00B482,fallthrough,00B486,gekoppeld,duels.tackle,normale landing
+main,00B486,rts,,gekoppeld,duels.tackle,land naar ready na richtingssprong
 main,00B494,beq,00B49A,open,,
 main,00B494,fallthrough,00B496,open,,
 main,00B496,bra,00B352,open,,
@@ -3345,17 +3345,17 @@ main,00B60C,jsr,00C890,open,,
 main,00B618,bne,009D9E,open,,
 main,00B618,fallthrough,00B61C,open,,
 main,00B61C,rts,,open,,
-main,00B66A,beq,00B670,open,,
-main,00B66A,fallthrough,00B66C,open,,
-main,00B66C,bra,00B352,open,,
-main,00B674,jsr,00CE98,open,,
-main,00B680,bpl,00B688,open,,
-main,00B680,fallthrough,00B682,open,,
+main,00B66A,beq,00B670,gekoppeld,duels.try_duel,wedstrijd met zijtrap
+main,00B66A,fallthrough,00B66C,uitgesteld,,demo kiest sliding
+main,00B66C,bra,00B352,uitgesteld,,demo naar B352
+main,00B674,jsr,00CE98,gekoppeld,duels.try_duel,face_sideways voor zijtrap
+main,00B680,bpl,00B688,gekoppeld,duels.register,side_kick_east stap 20
+main,00B680,fallthrough,00B682,gekoppeld,duels.register,side_kick_west stap -20
 main,00B68C,airborne callback,00B6A8,gekoppeld,duels.side_kick,zijtrap toetst elk beeld
-main,00B690,jsr,00CA18,open,,
-main,00B6A2,bne,009D9E,open,,
-main,00B6A2,fallthrough,00B6A6,open,,
-main,00B6A6,rts,,open,,
+main,00B690,jsr,00CA18,gekoppeld,duels.register,zijtrap impuls 32
+main,00B6A2,bne,009D9E,open,,trefferwoord 1C bij einde zijtrap
+main,00B6A2,fallthrough,00B6A6,gekoppeld,duels.register,normale landing
+main,00B6A6,rts,,gekoppeld,duels.register,land_side_kick na laatste horizontale stap
 main,00B6B0,jsr,007622,gekoppeld,duels.side_kick,probe op -128 met knock_back
 main,00B6B4,bcc,00B6C0,gekoppeld,duels.side_kick,gemist: stil
 main,00B6B4,fallthrough,00B6B6,gekoppeld,duels.side_kick,geraakt
@@ -3853,13 +3853,13 @@ main,00C7CE,jmp,002F7A,open,,
 main,00C7F0,bcc,00C7F6,open,,
 main,00C7F0,fallthrough,00C7F2,open,,
 main,00C7F6,jmp,002F7A,open,,
-main,00C816,jsr,00C836,open,,
-main,00C81E,jsr,0008D8,open,,
-main,00C82A,counter expired,00C82E,open,,
-main,00C82A,dbra,00C816,open,,
-main,00C832,bpl,00C816,open,,
-main,00C832,fallthrough,00C834,open,,
-main,00C834,rts,,open,,
+main,00C816,jsr,00C836,gekoppeld,movement.publish,octant bij grondpose met stride 8
+main,00C81E,jsr,0008D8,gekoppeld,content/kick_poses.strip,grondpose één tick
+main,00C82A,counter expired,00C82E,gekoppeld,content/kick_poses.strip,houdtijd verstreken
+main,00C82A,dbra,00C816,gekoppeld,content/kick_poses.strip,huidige tekening herhalen
+main,00C832,bpl,00C816,gekoppeld,content/kick_poses.strip,volgende tekening met stap acht
+main,00C832,fallthrough,00C834,gekoppeld,content/kick_poses.strip,einde strip
+main,00C834,rts,,gekoppeld,content/kick_poses.strip,terug na laatste grondpose
 main,00C836,jsr,006760,gekoppeld,camera.publish_actor,camera.project levert schaal en schermpositie
 main,00C844,bcc,00C884,gekoppeld,video/pitch_sprites,x buiten [-224;224) overslaan
 main,00C844,fallthrough,00C846,gekoppeld,video/pitch_sprites,x binnen bereik toets y
@@ -3927,74 +3927,74 @@ main,00CA06,dbra,00C9AA,gekoppeld,footwork.register,pose vasthouden
 main,00CA14,bpl,00C9AA,gekoppeld,footwork.register,volgende rustpose
 main,00CA14,fallthrough,00CA16,gekoppeld,footwork.register,eindmarkering na vijf poses
 main,00CA16,rts,,gekoppeld,footwork.register,finish_turn wist rustpose
-main,00CA26,bmi,00CA78,open,,
-main,00CA26,fallthrough,00CA2A,open,,
-main,00CA36,jsr,00CE40,open,,
-main,00CA40,beq,00CA60,open,,
-main,00CA40,fallthrough,00CA42,open,,
-main,00CA50,jsr,006760,open,,
-main,00CA54,jsr,0068CA,open,,
-main,00CA5C,jsr,0030F0,open,,
+main,00CA26,bmi,00CA78,gekoppeld,contact_pose.definition,negatieve hoogte eindigt vlucht
+main,00CA26,fallthrough,00CA2A,gekoppeld,contact_pose.definition,volgende hoogte met zwaartekracht 3
+main,00CA36,jsr,00CE40,gekoppeld,contact_pose.definition,vaste vliegende pose via kick_graphic
+main,00CA40,beq,00CA60,gekoppeld,video/pitch_sprites,worp eindigt zonder schaduw bij 310 of 316
+main,00CA40,fallthrough,00CA42,gekoppeld,video/pitch_sprites,schaduw bij gemarkeerde vluchtpose
+main,00CA50,jsr,006760,gekoppeld,video/pitch_sprites,grondprojectie onder horizontale vlucht
+main,00CA54,jsr,0068CA,gekoppeld,video/pitch_sprites,schaduwschaal op grondniveau
+main,00CA5C,jsr,0030F0,gekoppeld,video/pitch_sprites,ground_shadow 154C voor speler tekenen
 main,00CA64,jsr,indirect,gekoppeld,duels.side_kick,B6A8 bij zijtrap; BFE2 C15C C490 doen niets
-main,00CA6A,jsr,0008D8,open,,
-main,00CA70,counter expired,00CA74,open,,
-main,00CA70,dbra,00CA22,open,,
-main,00CA76,bra,00CA20,open,,
-main,00CA7C,jsr,001884,open,,
-main,00CA82,rts,,open,,
-main,00CA8A,bmi,00CB00,open,,
-main,00CA8A,fallthrough,00CA8C,open,,
-main,00CA98,jsr,00202C,open,,
-main,00CAA4,jsr,002028,open,,
+main,00CA6A,jsr,0008D8,gekoppeld,contact_pose.definition,contact één tick
+main,00CA70,counter expired,00CA74,gekoppeld,contact_pose.definition,houdtijd voorbij
+main,00CA70,dbra,00CA22,gekoppeld,contact_pose.definition,tekening herhalen
+main,00CA76,bra,00CA20,gekoppeld,contact_pose.definition,volgende vluchttekening
+main,00CA7C,jsr,001884,gekoppeld,duels.land / hit_reactions.states,body_lands bij zijtrap worp en stuiter; boot_landing begint met cue 25
+main,00CA82,rts,,gekoppeld,duels.land / hit_reactions.states,terug na impactgeluid
+main,00CA8A,bmi,00CB00,gekoppeld,content/kick_poses.flight / contact_pose.definition,negatieve hoogte eindigt lob of sprong
+main,00CA8A,fallthrough,00CA8C,gekoppeld,content/kick_poses.flight / contact_pose.definition,hoogte geldig zwaartekracht 3
+main,00CA98,jsr,00202C,gekoppeld,content/kick_poses.flight / contact_pose.definition,horizontale stap via geo.vector x
+main,00CAA4,jsr,002028,gekoppeld,content/kick_poses.flight / contact_pose.definition,verticale veldstap via geo.vector y
 main,00CAB6,jsr,indirect,gekoppeld,pose.chip / duels.leap,A884 bij lob of B422 bij sprong
-main,00CAC0,jsr,00CE40,open,,
-main,00CACA,beq,00CAEC,open,,
-main,00CACA,fallthrough,00CACC,open,,
-main,00CADC,jsr,006760,open,,
-main,00CAE0,jsr,0068CA,open,,
-main,00CAE8,jsr,0030F0,open,,
-main,00CAF2,jsr,0008D8,open,,
-main,00CAF8,counter expired,00CAFC,open,,
-main,00CAF8,dbra,00CA88,open,,
-main,00CAFE,bra,00CA86,open,,
-main,00CB04,jsr,001884,open,,
-main,00CB0A,rts,,open,,
-main,00CB12,bmi,00CB8C,open,,
-main,00CB12,fallthrough,00CB14,open,,
-main,00CB20,jsr,00202C,open,,
-main,00CB2C,jsr,002028,open,,
+main,00CAC0,jsr,00CE40,gekoppeld,content/kick_poses.flight / contact_pose.definition,vaste tekening via pose.chip of duels.leap
+main,00CACA,beq,00CAEC,gekoppeld,video/pitch_sprites,eerste sprongpose 433 of 436 zonder schaduw
+main,00CACA,fallthrough,00CACC,gekoppeld,video/pitch_sprites,lob en latere sprongposes met schaduw
+main,00CADC,jsr,006760,gekoppeld,video/pitch_sprites,grondprojectie onder lob of sprong
+main,00CAE0,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal voor grondschaduw
+main,00CAE8,jsr,0030F0,gekoppeld,video/pitch_sprites,ground_shadow 154C onder lob of sprong
+main,00CAF2,jsr,0008D8,gekoppeld,content/kick_poses.flight / contact_pose.definition,één tick vlucht
+main,00CAF8,counter expired,00CAFC,gekoppeld,content/kick_poses.flight / contact_pose.definition,houdtijd voorbij
+main,00CAF8,dbra,00CA88,gekoppeld,content/kick_poses.flight / contact_pose.definition,tekening herhalen
+main,00CAFE,bra,00CA86,gekoppeld,content/kick_poses.flight / contact_pose.definition,volgende tekening tot landing
+main,00CB04,jsr,001884,gekoppeld,footwork.register / duels.land,body_lands na lob of horizontale sprong
+main,00CB0A,rts,,gekoppeld,footwork.register / duels.land,terug na impact
+main,00CB12,bmi,00CB8C,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,negatieve hoogte naar landing
+main,00CB12,fallthrough,00CB14,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,hoogte geldig zwaartekracht 3
+main,00CB20,jsr,00202C,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,vaste stap x via geo.vector bij afzet
+main,00CB2C,jsr,002028,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,vaste stap y via geo.vector bij afzet
 main,00CB3E,jsr,indirect,gekoppeld,pose.flight / duels.leap,AD64 kopbal B0B6 omhaal B422 sprong; AE34 B18C C0A2 1089C leeg
-main,00CB48,jsr,00CDDE,open,,
-main,00CB52,beq,00CB74,open,,
-main,00CB52,fallthrough,00CB54,open,,
-main,00CB64,jsr,006760,open,,
-main,00CB68,jsr,0068CA,open,,
-main,00CB70,jsr,0030F0,open,,
-main,00CB7A,jsr,0008D8,open,,
-main,00CB80,counter expired,00CB84,open,,
-main,00CB80,dbra,00CB10,open,,
-main,00CB88,bne,00CB10,open,,
-main,00CB88,fallthrough,00CB8A,open,,
-main,00CB8A,rts,,open,,
-main,00CB90,jsr,001884,open,,
-main,00CB96,rts,,open,,
-main,00CB9E,bmi,00CC22,open,,
-main,00CB9E,fallthrough,00CBA2,open,,
-main,00CBAE,jsr,00202C,open,,
-main,00CBBA,jsr,002028,open,,
+main,00CB48,jsr,00CDDE,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,vluchtpose volgens actuele octant
+main,00CB52,beq,00CB74,gekoppeld,video/pitch_sprites,laatste kopbalpose 547 zonder schaduw
+main,00CB52,fallthrough,00CB54,gekoppeld,video/pitch_sprites,gemarkeerde vluchtpose met schaduw
+main,00CB64,jsr,006760,gekoppeld,video/pitch_sprites,grondprojectie onder octantpose
+main,00CB68,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal grondschaduw onder octantpose
+main,00CB70,jsr,0030F0,gekoppeld,video/pitch_sprites,ground_shadow 154C bij octantpose
+main,00CB7A,jsr,0008D8,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,één tick van vluchtpose
+main,00CB80,counter expired,00CB84,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,houdtijd voorbij
+main,00CB80,dbra,00CB10,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,pose herhalen
+main,00CB88,bne,00CB10,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,volgende pose of vasthouden tot landing
+main,00CB88,fallthrough,00CB8A,gekoppeld,content/kick_poses.flight / contact_pose.definition / content/special_shots.jump,108CA nul na zes ticks Hyper Shot
+main,00CB8A,rts,,gekoppeld,game/special_shot.contact,Hyper Shot gaat zonder landing door op huidige hoogte plus 100h
+main,00CB90,jsr,001884,gekoppeld,aerial.land / duels.land / hit_reactions.states,body_lands of sweep_landing bij negatieve hoogte
+main,00CB96,rts,,gekoppeld,aerial.land / duels.land / hit_reactions.states,einde vlucht na impact
+main,00CB9E,bmi,00CC22,gekoppeld,content/kick_poses.flight,negatieve hoogte gedraaide trap naar landing
+main,00CB9E,fallthrough,00CBA2,gekoppeld,content/kick_poses.flight,hoogte geldig zwaartekracht 3
+main,00CBAE,jsr,00202C,gekoppeld,content/kick_poses.flight,x via geo.vector bij afzet gedraaide trap
+main,00CBBA,jsr,002028,gekoppeld,content/kick_poses.flight,y via geo.vector bij afzet gedraaide trap
 main,00CBCC,jsr,indirect,gekoppeld,pose.flight,B216 bij draaiende trap
-main,00CBE0,jsr,00CE40,open,,
-main,00CBEA,beq,00CC0C,open,,
-main,00CBEA,fallthrough,00CBEC,open,,
-main,00CBFC,jsr,006760,open,,
-main,00CC00,jsr,0068CA,open,,
-main,00CC08,jsr,0030F0,open,,
-main,00CC12,jsr,0008D8,open,,
-main,00CC18,counter expired,00CC1C,open,,
-main,00CC18,dbra,00CB9C,open,,
-main,00CC1E,bra,00CB9A,open,,
-main,00CC26,jsr,001884,open,,
-main,00CC2C,rts,,open,,
+main,00CBE0,jsr,00CE40,gekoppeld,pose.flight,pose_stride 4 voegt halve octant toe
+main,00CBEA,beq,00CC0C,onbereikbaar,,B28E bevat uitsluitend 461F 4623 4627 alle met schaduw
+main,00CBEA,fallthrough,00CBEC,gekoppeld,pose.flight,shadow_y op grondhoogte ook bij laatste sample
+main,00CBFC,jsr,006760,gekoppeld,video/pitch_sprites,grondprojectie onder gedraaide trap
+main,00CC00,jsr,0068CA,gekoppeld,video/pitch_sprites,schaduwschaal op grondniveau
+main,00CC08,jsr,0030F0,gekoppeld,video/pitch_sprites,ground_shadow 154C bij gedraaide trap
+main,00CC12,jsr,0008D8,gekoppeld,content/kick_poses.flight,één tick gedraaide trap
+main,00CC18,counter expired,00CC1C,gekoppeld,content/kick_poses.flight,houdtijd voorbij
+main,00CC18,dbra,00CB9C,gekoppeld,content/kick_poses.flight,tekening herhalen
+main,00CC1E,bra,00CB9A,gekoppeld,content/kick_poses.flight,volgende pose tot landing
+main,00CC26,jsr,001884,gekoppeld,aerial.land,body_lands na gedraaide trap
+main,00CC2C,rts,,gekoppeld,aerial.land,naar get_up na landing
 main,00CC3E,bpl,00CC46,open,,
 main,00CC3E,fallthrough,00CC40,open,,
 main,00CC42,bmi,00CC4C,open,,
@@ -4068,49 +4068,49 @@ main,00CDD0,bpl,00CD4C,open,,
 main,00CDD0,fallthrough,00CDD4,open,,
 main,00CDD6,rts,,open,,
 main,00CDDA,bra,00CD4A,open,,
-main,00CDE0,jsr,0067D2,open,,
-main,00CDE4,bra,00CDEC,open,,
-main,00CDE8,jsr,006760,open,,
-main,00CDF6,bcc,00CE36,open,,
-main,00CDF6,fallthrough,00CDF8,open,,
-main,00CE02,bcc,00CE36,open,,
-main,00CE02,fallthrough,00CE04,open,,
-main,00CE0E,bcc,00CE16,open,,
-main,00CE0E,fallthrough,00CE10,open,,
-main,00CE16,jsr,0068CA,open,,
-main,00CE32,jmp,002F7A,open,,
-main,00CE3E,rts,,open,,
-main,00CE42,jsr,0067D2,open,,
-main,00CE46,bra,00CE4E,open,,
-main,00CE4A,jsr,006760,open,,
-main,00CE58,bcc,00CE8E,open,,
-main,00CE58,fallthrough,00CE5A,open,,
-main,00CE64,bcc,00CE8E,open,,
-main,00CE64,fallthrough,00CE66,open,,
-main,00CE70,bcc,00CE78,open,,
-main,00CE70,fallthrough,00CE72,open,,
-main,00CE78,jsr,0068CA,open,,
-main,00CE8A,jmp,002F7A,open,,
-main,00CE96,rts,,open,,
+main,00CDE0,jsr,0067D2,gekoppeld,camera.publish_actor,verhoogde projectie van richtingpose
+main,00CDE4,bra,00CDEC,gekoppeld,camera.publish_actor,naar zichtbaarheidstoets
+main,00CDE8,jsr,006760,gekoppeld,camera.publish_actor,grondprojectie van richtingpose
+main,00CDF6,bcc,00CE36,gekoppeld,video/pitch_sprites,x buiten [-224;224) overslaan
+main,00CDF6,fallthrough,00CDF8,gekoppeld,video/pitch_sprites,binnen bereik toets y
+main,00CE02,bcc,00CE36,gekoppeld,video/pitch_sprites,y buiten [-128;256) overslaan
+main,00CE02,fallthrough,00CE04,gekoppeld,video/pitch_sprites,binnen bereik toets schaal
+main,00CE0E,bcc,00CE16,gekoppeld,video/pitch_sprites,normale strip
+main,00CE0E,fallthrough,00CE10,gekoppeld,video/pitch_sprites,verre strip plus 6E6 schaal dubbel
+main,00CE16,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal omzetten voor gerichte pose
+main,00CE32,jmp,002F7A,gekoppeld,video/pitch_sprites,octantpose tekenen met eigen tenue
+main,00CE3E,rts,,gekoppeld,video/pitch_sprites,buiten beeld niet tekenen
+main,00CE42,jsr,0067D2,gekoppeld,camera.publish_actor,verhoogde projectie van vaste pose
+main,00CE46,bra,00CE4E,gekoppeld,camera.publish_actor,naar zichtbaarheidstoets
+main,00CE4A,jsr,006760,gekoppeld,camera.publish_actor,grondprojectie van vaste pose
+main,00CE58,bcc,00CE8E,gekoppeld,video/pitch_sprites,x buiten [-224;224) overslaan
+main,00CE58,fallthrough,00CE5A,gekoppeld,video/pitch_sprites,binnen bereik toets y
+main,00CE64,bcc,00CE8E,gekoppeld,video/pitch_sprites,y buiten [-128;256) overslaan
+main,00CE64,fallthrough,00CE66,gekoppeld,video/pitch_sprites,binnen bereik toets schaal
+main,00CE70,bcc,00CE78,gekoppeld,video/pitch_sprites,vaste pose normaal
+main,00CE70,fallthrough,00CE72,gekoppeld,video/pitch_sprites,verre pose plus 6E6 schaal dubbel
+main,00CE78,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal omzetten voor vaste pose
+main,00CE8A,jmp,002F7A,gekoppeld,video/pitch_sprites,vaste pose tekenen met eigen tenue
+main,00CE96,rts,,gekoppeld,video/pitch_sprites,buiten beeld niet tekenen
 main,00CEAC,rts,,gekoppeld,footballer.face_sideways,doel en pose gelijk op 0 of 128
-main,00CEB2,bmi,00CEE2,open,,
-main,00CEB2,fallthrough,00CEB4,open,,
-main,00CEB8,bls,00CEDA,open,,
-main,00CEB8,fallthrough,00CEBA,open,,
-main,00CEBE,bls,00CED4,open,,
-main,00CEBE,fallthrough,00CEC0,open,,
-main,00CEC4,bcc,00CECC,open,,
-main,00CEC4,fallthrough,00CEC6,open,,
-main,00CED2,rts,,open,,
-main,00CEE0,rts,,open,,
-main,00CEE6,bcc,00CF08,open,,
-main,00CEE6,fallthrough,00CEE8,open,,
-main,00CEEC,bcc,00CF02,open,,
-main,00CEEC,fallthrough,00CEEE,open,,
-main,00CEF2,bls,00CEFA,open,,
-main,00CEF2,fallthrough,00CEF4,open,,
-main,00CF00,rts,,open,,
-main,00CF0E,rts,,open,,
+main,00CEB2,bmi,00CEE2,gekoppeld,aerial.align_boot,doel 128–255
+main,00CEB2,fallthrough,00CEB4,gekoppeld,aerial.align_boot,doel 0–127
+main,00CEB8,bls,00CEDA,gekoppeld,aerial.align_boot,tot 32 oost ongewijzigd
+main,00CEB8,fallthrough,00CEBA,gekoppeld,aerial.align_boot,boven 32 toets 64
+main,00CEBE,bls,00CED4,gekoppeld,aerial.align_boot,tot 64 afbuigen naar 32
+main,00CEBE,fallthrough,00CEC0,gekoppeld,aerial.align_boot,boven 64 toets 96
+main,00CEC4,bcc,00CECC,gekoppeld,aerial.align_boot,vanaf 96 west ongewijzigd
+main,00CEC4,fallthrough,00CEC6,gekoppeld,aerial.align_boot,65–95 naar 96
+main,00CED2,rts,,gekoppeld,aerial.align_boot,westwaartse pose 96–127
+main,00CEE0,rts,,gekoppeld,aerial.align_boot,oostwaartse pose 0–32
+main,00CEE6,bcc,00CF08,gekoppeld,aerial.align_boot,vanaf 224 oost ongewijzigd
+main,00CEE6,fallthrough,00CEE8,gekoppeld,aerial.align_boot,onder 224 toets 192
+main,00CEEC,bcc,00CF02,gekoppeld,aerial.align_boot,vanaf 192 afbuigen naar 224
+main,00CEEC,fallthrough,00CEEE,gekoppeld,aerial.align_boot,onder 192 toets 160
+main,00CEF2,bls,00CEFA,gekoppeld,aerial.align_boot,tot 160 west ongewijzigd
+main,00CEF2,fallthrough,00CEF4,gekoppeld,aerial.align_boot,161–191 naar 160
+main,00CF00,rts,,gekoppeld,aerial.align_boot,westwaartse pose 128–160
+main,00CF0E,rts,,gekoppeld,aerial.align_boot,oostwaartse pose 224–255
 main,00CF14,bpl,00CFF0,gekoppeld,kick.aim,computer behoudt richting
 main,00CF14,fallthrough,00CF18,gekoppeld,kick.aim,mens toets y
 main,00CF22,bhi,00CFF0,gekoppeld,kick.aim,boven 1700h geen correctie
@@ -4978,7 +4978,7 @@ main,010774,jsr,010AF0,open,,
 main,010778,task 7,01089E,open,,
 main,010782,jsr,0009F0,open,,
 main,01079A,airborne callback,01089C,geen_effect,,Hyper kiest lege 1089C
-main,01079E,jsr,00CB0C,open,,
+main,01079E,jsr,00CB0C,gekoppeld,content/special_shots.jump,zes veldticks impuls 18 stap 32 via 54F en 557
 main,0107B8,task 7,010C6E,open,,
 main,0107C2,jsr,0009F0,open,,
 main,0107CE,beq,0107D4,open,,

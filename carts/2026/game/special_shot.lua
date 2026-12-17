@@ -45,9 +45,12 @@ end
 
 local leap<const> = function(match)
 	local shot<const> = match.special
-	shot.aura, shot.field_pose = nil, true
+	-- 1079E uses the field player, not the enlarged cutaway layer.
+	shot.aura, shot.graphic = nil, 0
+	local player<const> = shot.actor
+	player.layer2, player.layer3, player.plain = 0, 0, 0
 	focus(shot)
-	local dx<const>, dy<const> = geo.vector(shot.actor.facing, 64)
+	local dx<const>, dy<const> = geo.vector(player.facing, 64)
 	shot.step_x, shot.step_y = dx // 131072, dy // 131072
 end
 
@@ -56,7 +59,7 @@ local contact<const> = function(match)
 	local shot<const>, ball<const> = match.special, match.ball
 	local player<const> = shot.actor
 	if shot.variant == 2 then
-		shot.field_pose = false
+		player.draw_z = 0
 		player.z = player.z + 0x100
 		align_ball(ball, player)
 	end

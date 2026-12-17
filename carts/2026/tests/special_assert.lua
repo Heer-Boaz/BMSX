@@ -17,17 +17,16 @@ local fire<const> = function(v,sec,tick,move)
 	match.advance(m,40)
 	local g<const>,b<const> = m.special,m.ball
 	assert(g and g.actor==m.players[1] and g.variant==v)
-	local first,caption,total=0,0,0
+	local caption,total=0,0
 	local clock<const> = m.score.fraction
 	repeat
 		match.advance(m,0)
 		if total==4 then assert(captains[m.cup.pads[0].portrait]==assets.image_captain_0_knockdown_0_addr) end
-		if g.graphic~=0 then first=first+1 end
 		if g.caption~=0 then caption=caption+1 end
 		assert(m.score.fraction==clock and m.score.seconds==sec,'clock during special')
 		total=total+1
 	until b.flags&0x100~=0 or total>300
-	assert(first==(v==0 and 195 or (v==1 and 221 or 234)) and caption==110,'World cut to kick: '..first..' / '..caption)
+	assert(total==(v==0 and 195 or (v==1 and 221 or 234)) and caption==110,'World cut to kick: '..total..' / '..caption)
 	assert(not b.parked and m.owner==g.actor and not g.actor.has_ball)
 	assert(b.speed==64 and b.heading==128 and b.flags&0x300==(v==2 and 0x300 or 0x100))
 	assert(b.z//65536==(v==1 and 0x60 or 0x120))

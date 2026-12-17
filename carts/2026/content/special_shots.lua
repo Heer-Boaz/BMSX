@@ -1,5 +1,6 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
+local kit<const> = require('content/footballer_poses')
 local data<const> = require('bmsx/assets').bin_ic_special_addr
 local poses<const>: *u16 = data
 local costumes<const>: *u8 = data + 136
@@ -43,7 +44,8 @@ local jump<const> = function(match, tick)
 	player.z = player.z + 18 - 3 * tick
 	player.x = player.x + shot.step_x
 	player.y = player.y + shot.step_y
-	shot.graphic = (tick < 3 and 0x54f or 0x557) + (((player.facing + 16) & 255) >> 5)
+	player.draw_z = player.z
+	player.graphic = (tick < 3 and kit.falling_windup or kit.falling_follow) + (((player.facing + 16) & 255) >> 5)
 end
 
 local spin<const> = function(match, tick)
