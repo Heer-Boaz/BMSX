@@ -362,7 +362,7 @@ test('parses pointer local types while preserving unary ampersand', () => {
 	const localStatement = path.body.get(0)! as LuaLocalAssignmentStatement;
 	const pointerTypeRef = localStatement.pointerTypeRefs[0];
 	assert.notEqual(pointerTypeRef, null);
-	assert.equal(pointerTypeRef!.name, 'tri');
+	assert.equal(pointerTypeRef!.name.name, 'tri');
 	assert.equal((pointerTypeRef!.arrayLengths[0] as LuaIdentifierExpression).name, 'count');
 	assert.equal((localStatement.values[0] as LuaIdentifierExpression).name, 'base');
 

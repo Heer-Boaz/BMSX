@@ -258,7 +258,7 @@ export type LuaHaltUntilIrqStatement = LuaNode & {
 };
 
 export type LuaTypeReference = {
-	readonly name: string;
+	readonly name: LuaIdentifierExpression;
 	readonly arrayLengths: ReadonlyArray<LuaExpression | null>;
 	readonly span: LuaSyntaxSpan;
 };
@@ -479,7 +479,7 @@ export type LuaSizeOfExpression = LuaNode & {
 
 export type LuaOffsetOfExpression = LuaNode & {
 	readonly kind: LuaSyntaxKind.OffsetOfExpression;
-	readonly typeName: string;
+	readonly typeName: LuaIdentifierExpression;
 	readonly fieldPath: ReadonlyArray<string>;
 };
 

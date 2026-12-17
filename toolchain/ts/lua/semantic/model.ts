@@ -116,7 +116,7 @@ export type Ref = {
 	target?: SymbolID;
 	isWrite: boolean;
 	isCall: boolean;
-	referenceKind: 'identifier' | 'self' | 'member' | 'method';
+	referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type';
 	receiverScope?: ScopeID;
 	/** Identifier storage, independent of a written declaration/navigation target. */
 	binding?: FunctionSemanticValueSource;
@@ -785,11 +785,7 @@ class SemanticBuilder {
 					const pointerTypeRef = localAssignment.pointerTypeRefs[index];
 					if (pointerTypeRef !== null) {
 						decl.pointerType = pointerTypeRef;
-						for (const lengthExpression of pointerTypeRef.arrayLengths) {
-							if (lengthExpression) {
-								this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-							}
-						}
+						this.visitTypeReference(pointerTypeRef);
 					}
 				}
 				if (isRecursiveConstClosureDeclaration(localAssignment)) {
@@ -1125,44 +1121,26 @@ class SemanticBuilder {
 			case LuaSyntaxKind.StructDeclarationStatement: {
 				const structDeclaration = statement as LuaStructDeclarationStatement;
 				this.declareType(structDeclaration.name);
-				for (const field of structDeclaration.fields) {
-					for (const lengthExpression of field.typeRef.arrayLengths) {
-						if (lengthExpression) {
-							this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-						}
-					}
-				}
+				for (const field of structDeclaration.fields) this.visitTypeReference(field.typeRef);
 				break;
 			}
 			case LuaSyntaxKind.BssDeclarationStatement: {
 				const bssDeclaration = statement as LuaBssDeclarationStatement;
 				this.declareBss(bssDeclaration.name);
-				for (const lengthExpression of bssDeclaration.typeRef.arrayLengths) {
-					if (lengthExpression) {
-						this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-					}
-				}
+				this.visitTypeReference(bssDeclaration.typeRef);
 				break;
 			}
 			case LuaSyntaxKind.DataDeclarationStatement: {
 				const dataDeclaration = statement as LuaDataDeclarationStatement;
 				this.declareData(dataDeclaration.name);
-				for (const lengthExpression of dataDeclaration.typeRef.arrayLengths) {
-					if (lengthExpression) {
-						this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-					}
-				}
+				this.visitTypeReference(dataDeclaration.typeRef);
 				this.visitExpression(dataDeclaration.initializer, { tableBaseDecl: null, tableBasePath: null });
 				break;
 			}
 			case LuaSyntaxKind.RodataDeclarationStatement: {
 				const rodataDeclaration = statement as LuaRodataDeclarationStatement;
 				this.declareRodata(rodataDeclaration.name);
-				for (const lengthExpression of rodataDeclaration.typeRef.arrayLengths) {
-					if (lengthExpression) {
-						this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-					}
-				}
+				this.visitTypeReference(rodataDeclaration.typeRef);
 				this.visitExpression(rodataDeclaration.initializer, { tableBaseDecl: null, tableBasePath: null });
 				break;
 			}
@@ -1336,15 +1314,11 @@ class SemanticBuilder {
 				this.visitExpression(expression.operand, context, expression.operator === LuaUnaryOperator.Length);
 				return UNKNOWN_EXPRESSION_VALUE;
 			}
-			case LuaSyntaxKind.SizeOfExpression: {
-				for (const lengthExpression of expression.typeRef.arrayLengths) {
-					if (lengthExpression) {
-						this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
-					}
-				}
+			case LuaSyntaxKind.SizeOfExpression:
+				this.visitTypeReference(expression.typeRef);
 				return UNKNOWN_EXPRESSION_VALUE;
-			}
 			case LuaSyntaxKind.OffsetOfExpression:
+				this.recordTypeName(expression.typeName);
 				return UNKNOWN_EXPRESSION_VALUE;
 			case LuaSyntaxKind.VarargExpression:
 				return UNKNOWN_EXPRESSION_VALUE;
@@ -2030,13 +2004,25 @@ class SemanticBuilder {
 		return decl;
 	}
 
+	private visitTypeReference(typeRef: LuaTypeReference): void {
+		this.recordTypeName(typeRef.name);
+		for (const lengthExpression of typeRef.arrayLengths) {
+			if (lengthExpression) this.visitExpression(lengthExpression, { tableBaseDecl: null, tableBasePath: null });
+		}
+	}
+
+	/** A type name is resolved in its scope by the static declarations, as the compiler resolves it. */
+	private recordTypeName(name: LuaIdentifierExpression): void {
+		this.recordReference({ syntax: name, namePath: [name.name], name: name.name, isWrite: false, referenceKind: 'type', staticExpressionPath: null });
+	}
+
 	private recordReference(options: {
 		syntax: LuaIdentifierExpression | LuaStringLiteralExpression;
 		namePath: readonly string[];
 		name: string;
 		target?: SymbolID;
 		isWrite: boolean;
-		referenceKind: 'identifier' | 'self' | 'member' | 'method';
+		referenceKind: 'identifier' | 'self' | 'member' | 'method' | 'type';
 		binding?: FunctionSemanticValueSource;
 		staticExpressionPath: string | null;
 		memberOperator?: LuaMemberOperator;

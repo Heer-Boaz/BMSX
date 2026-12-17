@@ -507,11 +507,13 @@ function findPositionSymbols(
 	}
 	if (occurrence.kind === 'declaration') {
 		const decl = occurrence.declaration;
-		const range = source.chunk.locations.range(decl.span);
+		const origin = source.chunk.locations.range(decl.span);
+		const id = snapshot.symbolResolver.resolveDeclaration(decl);
+		const declaration = snapshot.symbolResolver.getDeclaration(id);
 		return {
-			origin: range,
+			origin,
 			label: semanticOccurrenceLabel(decl.symbolKey, decl.name, false),
-			targets: [{ id: decl.id, declaration: decl, range }],
+			targets: [{ id, declaration, range: id === decl.id ? origin : snapshot.getFileData(declaration.file)!.chunk.locations.range(declaration.span) }],
 		};
 	}
 	const ref = occurrence.reference;

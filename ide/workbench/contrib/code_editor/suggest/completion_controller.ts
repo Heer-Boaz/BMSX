@@ -424,17 +424,10 @@ export class CompletionController {
 		if (member === null && replaceFromColumn > operatorEndColumn + 1) {
 			member = semanticFile.findMemberCompletionContextAt(row + 1, operatorEndColumn + 2);
 		}
-		if (member) {
-			return {
-				kind: 'member',
-				member,
-				prefix,
-				row,
-				replaceFromColumn,
-				replaceToColumn,
-			};
-		}
-		return null;
+		// A colon that is no member access opens a type annotation: a name goes there.
+		return member === null
+			? { kind: 'global', prefix, row, replaceFromColumn, replaceToColumn }
+			: { kind: 'member', member, prefix, row, replaceFromColumn, replaceToColumn };
 	}
 
 	private getSharedCompletionEntries(): LuaCompletionItem[] {
@@ -666,6 +659,7 @@ export class CompletionController {
 			case 'constant':
 			case 'function':
 			case 'parameter':
+			case 'type':
 				return true;
 			default:
 				return false;

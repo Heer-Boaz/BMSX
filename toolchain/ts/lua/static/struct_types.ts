@@ -82,8 +82,9 @@ export class StructTypes {
 
 	public resolve(path: string, typeRef: LuaTypeReference, inferredOuterLength?: number): StructResolvedType {
 		const file = this.snapshot.getFileData(path)!;
-		const primitive = PRIMITIVE_STRUCT_TYPES.get(typeRef.name);
-		const layout = primitive === undefined ? this.layout(file, typeRef.name, typeRef.span) : null;
+		const name = typeRef.name.name;
+		const primitive = PRIMITIVE_STRUCT_TYPES.get(name);
+		const layout = primitive === undefined ? this.layout(file, name, typeRef.span) : null;
 		const dimensions: number[] = [];
 		for (let index = 0; index < typeRef.arrayLengths.length; index++) {
 			const expression = typeRef.arrayLengths[index];
@@ -100,7 +101,7 @@ export class StructTypes {
 				dimensions.push(numberConstantValue(value.value));
 			}
 		}
-		return makeStructResolvedType(typeRef.name, primitive === undefined ? layout!.size : primitive.size,
+		return makeStructResolvedType(name, primitive === undefined ? layout!.size : primitive.size,
 			primitive === undefined ? layout!.alignment : primitive.alignment, primitive === undefined ? null : primitive.access, layout, dimensions);
 	}
 
@@ -130,7 +131,7 @@ export class StructTypes {
 
 	public offsetOf(path: string, expression: LuaOffsetOfExpression): number {
 		const file = this.snapshot.getFileData(path)!;
-		let layout = this.layout(file, expression.typeName, expression.span);
+		let layout = this.layout(file, expression.typeName.name, expression.span);
 		let offset = 0;
 		for (let index = 0; index < expression.fieldPath.length; index++) {
 			const name = expression.fieldPath[index];

@@ -138,7 +138,7 @@ return address[0]`);
 	assert.equal(outer.pointerType, outerSyntax.pointerTypeRefs[0]);
 	assert.equal(inner.pointerType, body.pointerTypeRefs[0]);
 	assert.equal(alias.pointerType, undefined);
-	assert.equal(outer.pointerType!.name, 'word'); assert.equal(inner.pointerType!.name, 'u8');
+	assert.equal(outer.pointerType!.name.name, 'word'); assert.equal(inner.pointerType!.name.name, 'u8');
 	assert.deepEqual(resolver.getSemanticQueryMetrics(), metrics, 'view syntax does not activate value inference');
 });
 
@@ -157,11 +157,11 @@ return read`;
 	for (const file of [prior, current]) {
 		const declaration = file.decls.find(declaration => declaration.name === 'view')!;
 		const type = declaration.pointerType!;
-		assert.equal(type.name, 'word');
+		assert.equal(type.name.name, 'word');
 		assert.equal(file.chunk.locations.range(type.span).path, file.file);
 	}
 	workspace.updateFile('views.lua', source.replace(': *word', ': *u8'));
 	const changed = workspace.getSnapshot(), declaration = changed.getFileData('views.lua')!.decls.find(declaration => declaration.name === 'view')!;
-	assert.equal(declaration.pointerType!.name, 'u8');
-	assert.equal(prior.decls.find(declaration => declaration.name === 'view')!.pointerType!.name, 'word');
+	assert.equal(declaration.pointerType!.name.name, 'u8');
+	assert.equal(prior.decls.find(declaration => declaration.name === 'view')!.pointerType!.name.name, 'word');
 });

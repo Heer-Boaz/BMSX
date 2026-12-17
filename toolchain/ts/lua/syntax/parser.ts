@@ -1451,7 +1451,7 @@ export class LuaParser {
 		return {
 			kind: LuaSyntaxKind.OffsetOfExpression,
 			span: this.spanFromTokenAndToken(offsetofToken, rightParen),
-			typeName: typeToken.lexeme,
+			typeName: this.createIdentifierExpression(typeToken),
 			fieldPath,
 		};
 	}
@@ -1503,7 +1503,7 @@ export class LuaParser {
 			end = this.tokenEndOffset(rightBracket);
 		}
 		return {
-			name: nameToken.lexeme,
+			name: this.createIdentifierExpression(nameToken),
 			arrayLengths,
 			span: this.createSpan(this.spanStart(nameToken), end),
 		};

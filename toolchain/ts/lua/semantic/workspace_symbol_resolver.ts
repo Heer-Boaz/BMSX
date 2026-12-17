@@ -149,11 +149,17 @@ export class WorkspaceSymbolResolver {
 		// lowering need no navigation target list or retained per-reference array.
 		if (ref.referenceKind === 'identifier' || ref.referenceKind === 'self') {
 			if (ref.call?.module !== undefined) return undefined;
-			if (ref.target !== undefined) return ref.target;
-			return ref.referenceKind === 'identifier' ? this.globals.get(ref.symbolKey) : undefined;
+			if (ref.target === undefined) return ref.referenceKind === 'identifier' ? this.globals.get(ref.symbolKey) : undefined;
+			return this.resolveDeclaration(this.declarations.get(ref.target)!);
 		}
 		const targets = this.resolveReferenceTargets(ref);
 		return targets.length === 1 ? targets[0] : undefined;
+	}
+
+	/** A write of a free name declares nothing of its own: it writes the one global variable. */
+	public resolveDeclaration(declaration: Decl): SymbolID {
+		return declaration.isGlobal && (declaration.kind === 'global' || declaration.kind === 'function')
+			? this.globals.get(declaration.symbolKey)! : declaration.id;
 	}
 
 	public resolveReferenceTargets(ref: Ref): readonly SymbolID[] {
@@ -348,6 +354,10 @@ export class WorkspaceSymbolResolver {
 
 	private resolveReferenceTargetsUncached(ref: Ref): readonly SymbolID[] {
 		if (ref.call?.module !== undefined) return EMPTY_SYMBOLS;
+		if (ref.referenceKind === 'type') {
+			const declaration = this.staticDeclarations.typeAt(this.dataByPath.get(ref.file)!, ref.name, ref.span);
+			return declaration === undefined ? EMPTY_SYMBOLS : [declaration.id];
+		}
 		if (ref.referenceKind === 'member' || ref.referenceKind === 'method') {
 			const declarations = this.definitionTypes.lookupMember(this.definitionTypes.shapesOf(ref.receiverValue), ref.name);
 			const targets = declarations.map(declaration => declaration.id);
