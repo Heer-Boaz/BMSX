@@ -32,6 +32,14 @@ export function toLuaModulePath(sourcePath: string): string {
 	return path;
 }
 
+/** The module a `require` argument names: the module of that exact path, else the module of the
+ * argument read as a file path. */
+export function resolveLuaRequirePath(modulePaths: Pick<ReadonlySet<string>, 'has'>, name: string): string | undefined {
+	if (modulePaths.has(name)) return name;
+	const path = toLuaModulePath(name);
+	return modulePaths.has(path) ? path : undefined;
+}
+
 export const buildModuleExportPathKey = (path: ReadonlyArray<string>): string =>
 	path.join('.');
 
@@ -42,20 +50,5 @@ const sanitizeModuleSlotSegment = (value: string): string =>
 	value.replace(/[^A-Za-z0-9_]/g, '_');
 
 /** The global slot that holds the export of a module whose body runs. */
-export function buildModuleSlotName(modulePath: string): string {
-	const compactPath = toLuaModulePath(modulePath);
-	const parts = compactPath.split('/');
-	let out = '';
-	for (let index = 0; index < parts.length; index += 1) {
-		const part = parts[index];
-		if (part.length > 0) {
-			out += out.length === 0
-				? sanitizeModuleSlotSegment(part)
-				: `__${sanitizeModuleSlotSegment(part)}`;
-		}
-	}
-	if (out.length === 0) {
-		out = sanitizeModuleSlotSegment(compactPath);
-	}
-	return out;
-}
+export const buildModuleSlotName = (modulePath: string): string =>
+	modulePath.split('/').map(sanitizeModuleSlotSegment).join('__');

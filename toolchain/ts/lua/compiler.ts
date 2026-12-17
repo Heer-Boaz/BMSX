@@ -83,16 +83,14 @@ import {
 	buildModuleCompileContext,
 	buildModuleProtoId,
 	buildModuleRootId,
-	resolveProgramModulePath,
 	type ModuleCompileContext,
 	type ModuleCompileInfo,
 	type ProgramModule,
 } from './compiler/passes/module_contract';
 import { requiredModuleName, type ConstModule } from './compiler/passes/const_module';
 import { extractAssignmentPath } from './compiler/passes/expression_paths';
-import { buildModuleInitializedSlotName } from './module_path';
+import { buildModuleInitializedSlotName, resolveLuaRequirePath } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
-import { toLuaModulePath } from './module_path';
 import {
 	BinarySelection,
 	ProgramStaticTable,
@@ -2031,12 +2029,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const name = requiredModuleName(expression as LuaCallExpression, this.environment.semantics);
 		if (name === undefined) return undefined;
 		const context = this.moduleCompileContext!;
-		const modulePath = resolveProgramModulePath(context.modulePaths, name);
+		const modulePath = resolveLuaRequirePath(context.modulePaths, name);
 		if (modulePath === undefined) {
-			const path = toLuaModulePath(name);
-			const value = this.program.system.module(path);
-			if (value === undefined) throw this.refuse('require', `Compile-time require module '${name}' was not provided to the program compiler.`, expression);
-			return { kind: 'const', modulePath: path, value };
+			const system = this.program.system;
+			const path = resolveLuaRequirePath({ has: path => system.module(path) !== undefined }, name);
+			if (path === undefined) throw this.refuse('require', `Compile-time require module '${name}' was not provided to the program compiler.`, expression);
+			return { kind: 'const', modulePath: path, value: system.module(path)! };
 		}
 		const info = context.modulesByPath.get(modulePath);
 		if (info === undefined) return { kind: 'plain', modulePath };
@@ -5529,51 +5527,19 @@ function requireModuleSource(module: ProgramModule): string {
 	return module.source;
 }
 
-function canonicalizeProgramModules(modules: ReadonlyArray<ProgramModule>, label: string): ReadonlyArray<ProgramModule> {
-	if (modules.length === 0) {
-		return modules;
+/** The program's modules in module path order, so the program does not depend on the order it is given in. */
+function sortProgramModules(modules: ReadonlyArray<ProgramModule>): ReadonlyArray<ProgramModule> {
+	let sorted = modules;
+	for (let index = 1; index < modules.length; index += 1) {
+		if (modules[index].path < modules[index - 1].path) {
+			sorted = modules.slice().sort((left, right) => left.path < right.path ? -1 : 1);
+			break;
+		}
 	}
-	const seenPaths = new Set<string>();
-	let canonicalModules: ProgramModule[] | null = null;
-	let sorted = true;
-	let previousPath = '';
-	for (let index = 0; index < modules.length; index += 1) {
-		const module = modules[index];
-		const path = toLuaModulePath(module.path);
-		if (seenPaths.has(path)) {
-			throw new Error(`[ProgramCompiler] Duplicate ${label} module path '${path}'.`);
-		}
-		seenPaths.add(path);
-		if (index !== 0 && path < previousPath) {
-			sorted = false;
-		}
-		previousPath = path;
-		if (path === module.path) {
-			if (canonicalModules !== null) {
-				canonicalModules.push(module);
-			}
-			continue;
-		}
-		if (canonicalModules === null) {
-			canonicalModules = modules.slice(0, index);
-		}
-		const canonicalModule: ProgramModule = {
-			path,
-			chunk: module.chunk,
-		};
-		if (module.source !== undefined) {
-			canonicalModule.source = module.source;
-		}
-		if (module.linkValues) {
-			canonicalModule.linkValues = module.linkValues;
-		}
-		canonicalModules.push(canonicalModule);
+	for (let index = 1; index < sorted.length; index += 1) {
+		if (sorted[index].path === sorted[index - 1].path) throw new Error(`[ProgramCompiler] Duplicate program module path '${sorted[index].path}'.`);
 	}
-	const canonical = canonicalModules ?? modules;
-	if (sorted) {
-		return canonical;
-	}
-	return canonical.slice().sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
+	return sorted;
 }
 
 function buildCompilerSemanticFrontend(
@@ -5606,7 +5572,7 @@ function buildCompilerSemanticFrontend(
 	const moduleBindings = new Map(moduleFiles);
 	for (const source of sources) {
 		for (const reference of source.analysis.moduleReferences) {
-			const target = moduleFiles.get(reference.value) ?? moduleFiles.get(toLuaModulePath(reference.value));
+			const target = resolveLuaRequirePath(moduleFiles, reference.value);
 			if (target !== undefined) moduleBindings.set(reference.value, target);
 		}
 	}
@@ -5790,17 +5756,17 @@ export function compileLuaChunkToProgram(
 	const programDomain: ProgramCompileDomain = options.programDomain === 'system'
 		? 'system'
 		: 'cart';
-	const canonicalModules = canonicalizeProgramModules(modules, 'program');
-	const compiledModulePaths = new Array<string>(canonicalModules.length + 1);
-	compiledModulePaths[0] = toLuaModulePath(chunk.locations.path);
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		compiledModulePaths[index + 1] = canonicalModules[index].path;
+	const programModules = sortProgramModules(modules);
+	const compiledModulePaths = new Array<string>(programModules.length + 1);
+	compiledModulePaths[0] = chunk.locations.path;
+	for (let index = 0; index < programModules.length; index += 1) {
+		compiledModulePaths[index + 1] = programModules[index].path;
 	}
-	const frontend = buildCompilerSemanticFrontend(chunk, canonicalModules, options, programDomain);
+	const frontend = buildCompilerSemanticFrontend(chunk, programModules, options, programDomain);
 	const semanticDiagnostics = collectSemanticDiagnostics(frontend);
 	if (semanticDiagnostics.length > 0) throw new LuaCompileError(semanticDiagnostics);
 	const system = options.system ?? EMPTY_SYSTEM_VIEW;
-	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend, {
+	const moduleCompileContext = buildModuleCompileContext(programModules, frontend, {
 		globalValue: name => globalStaticValue(programDomain, system, name),
 		system,
 	});
@@ -5817,8 +5783,8 @@ export function compileLuaChunkToProgram(
 	for (const info of moduleCompileContext.modulesByPath.values()) {
 		if (info.constModule === null) programBuilder.recordModuleRootSlot(info.rootSlot);
 	}
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
+	for (let index = 0; index < programModules.length; index += 1) {
+		const module = programModules[index];
 		const info = moduleCompileContext.modulesByPath.get(module.path);
 		if (info === undefined || !info.staticStorage) {
 			continue;
@@ -5842,7 +5808,7 @@ export function compileLuaChunkToProgram(
 	// A const module's functions compile once its static values are known, each
 	// as a ROM function: it may capture nothing, whatever it executes. Inlining
 	// needs compiled callees, so dependencies compile first.
-	const constFunctionModules = canonicalModules.filter(module => {
+	const constFunctionModules = programModules.filter(module => {
 		const constModule = moduleCompileContext.modulesByPath.get(module.path)?.constModule;
 		return constModule !== null && constModule !== undefined && constModule.functions.length > 0;
 	});
@@ -5946,8 +5912,8 @@ export function compileLuaChunkToProgram(
 	} catch (error) {
 		collectDiagnostics(error, diagnostics);
 	}
-	for (let i = 0; i < canonicalModules.length; i += 1) {
-		const module = canonicalModules[i];
+	for (let i = 0; i < programModules.length; i += 1) {
+		const module = programModules[i];
 		// A const module's body never runs: its value is static, its functions
 		// compiled above.
 		const moduleInfo = moduleCompileContext.modulesByPath.get(module.path);
@@ -5991,8 +5957,8 @@ export function compileLuaChunkToProgram(
 	irqProtoIndex = compileInterruptProto(programBuilder, moduleId, chunk.locations.range(chunk.span), entrySemantics, frontend);
 	exceptionProtoIndex = compileExceptionProto(programBuilder, moduleId, chunk.locations.range(chunk.span), entrySemantics, frontend);
 	if (programDomain === 'system') {
-		for (let index = 0; index < canonicalModules.length; index += 1) {
-			entryBuilder.markStaticModulePath(canonicalModules[index].path);
+		for (let index = 0; index < programModules.length; index += 1) {
+			entryBuilder.markStaticModulePath(programModules[index].path);
 		}
 	}
 	startupProtoIndex = compileStartupProto(

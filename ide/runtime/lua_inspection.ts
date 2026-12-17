@@ -1,6 +1,6 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
-import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
@@ -178,7 +178,7 @@ export function readRuntimeLuaModuleStaticWord(
 		const statics = new Map<string, Map<string, number>>();
 		for (const declaration of image.symbols.metadata.staticScopes.declarations) {
 			if (declaration.address === undefined) continue;
-			const path = toLuaModulePath(declaration.definition.path);
+			const path = declaration.definition.path;
 			let names = statics.get(path);
 			if (names === undefined) statics.set(path, names = new Map());
 			names.set(declaration.name, declaration.address);
@@ -207,7 +207,7 @@ export function capturedLuaSourceAtPc(image: Blua32SourceImage, pc: number): Cap
 	if (image.symbols === null) return undefined;
 	const range = blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, pc);
 	if (range === null) return undefined;
-	const source = image.sources.get(toLuaModulePath(range.path));
+	const source = image.sources.get(range.path);
 	if (source === undefined) return undefined;
 	return { resource: { contextId: image.sourceContextId, path: source.displayPath },
 		range: { path: source.displayPath, start: range.start, end: range.end }, installedSource: readBlua32CompiledSource(source) };
@@ -266,7 +266,7 @@ export function runtimeLuaFunctionSource(sources: RuntimeInstalledSourceState, g
 	if (index < 0) return undefined;
 	const definition = image.symbols.metadata.functionDefinitions[index];
 	if (definition === null) return undefined;
-	const record = image.sources.get(toLuaModulePath(definition.path))!;
+	const record = image.sources.get(definition.path)!;
 	return { executionDomain: domain, resource: { contextId: image.sourceContextId, path: record.displayPath }, range: { ...definition, path: record.displayPath },
 		installedSource: readBlua32CompiledSource(record) };
 }

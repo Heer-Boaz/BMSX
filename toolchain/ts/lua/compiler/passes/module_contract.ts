@@ -3,7 +3,7 @@ import { compileError } from '../../errors';
 import type { LuaSemanticFrontend } from '../../semantic/frontend';
 import { findLuaModuleExport } from '../../semantic/module_bindings';
 import { collectStaticStorageDeclarations } from './static_storage';
-import { buildModuleSlotName, toLuaModulePath } from '../../module_path';
+import { buildModuleSlotName, resolveLuaRequirePath } from '../../module_path';
 import { collectLuaModuleDependencies, type LuaModuleDependency } from '../module_graph';
 import type { ProgramSystemView, StaticReference, StaticValue } from '../static_value';
 import { evaluateConstModule, type ConstModule, type ConstModuleScope } from './const_module';
@@ -41,13 +41,6 @@ export type ModuleCompileEnvironment = {
 
 export const buildModuleRootId = (moduleId: string): string => `module:${moduleId}`;
 export const buildModuleProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/module`;
-
-/** A module name as `require` gives it: the program's module of that path, or undefined. */
-export function resolveProgramModulePath(modulePaths: ReadonlySet<string>, name: string): string | undefined {
-	if (modulePaths.has(name)) return name;
-	const canonical = toLuaModulePath(name);
-	return modulePaths.has(canonical) ? canonical : undefined;
-}
 
 export const buildModuleCompileContext = (
 	modules: ReadonlyArray<ProgramModule>,
@@ -96,12 +89,15 @@ export const buildModuleCompileContext = (
 		system: environment.system,
 		constructors: new Map(),
 		moduleValue(name: string, at: LuaSourceRange): StaticValue | undefined {
-			const path = resolveProgramModulePath(modulePaths, name);
-			if (path === undefined) return environment.system.module(toLuaModulePath(name));
+			const path = resolveLuaRequirePath(modulePaths, name);
+			if (path === undefined) {
+				const system = resolveLuaRequirePath({ has: path => environment.system.module(path) !== undefined }, name);
+				return system === undefined ? undefined : environment.system.module(system);
+			}
 			return info(moduleByPath.get(path)!, at)?.constModule?.value;
 		},
 		runtimeModule(name: string, at: LuaSourceRange): string | undefined {
-			const path = resolveProgramModulePath(modulePaths, name);
+			const path = resolveLuaRequirePath(modulePaths, name);
 			if (path === undefined) return undefined;
 			const result = info(moduleByPath.get(path)!, at);
 			return result !== undefined && result.constModule === null ? path : undefined;

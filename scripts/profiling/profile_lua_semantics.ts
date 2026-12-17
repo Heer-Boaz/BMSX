@@ -9,7 +9,7 @@ import {
 } from '../../toolchain/ts/lua/semantic/model';
 import { buildLuaSemanticFrontendFromSnapshot } from '../../toolchain/ts/lua/semantic/frontend';
 import { parseLuaChunkWithRecovery } from '../../toolchain/ts/lua/analysis/parse';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { resolveLuaRequirePath, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 type LuaSource = {
 	path: string;
@@ -141,8 +141,8 @@ const moduleFiles = new Map(sources.map(source => [source.modulePath, source.pat
 const modules = new Map(moduleFiles);
 for (const file of analyses) {
 	for (const reference of file.moduleReferences) {
-		const target = moduleFiles.get(reference.value) ?? moduleFiles.get(toLuaModulePath(reference.value));
-		if (target !== undefined) modules.set(reference.value, target);
+		const path = resolveLuaRequirePath(moduleFiles, reference.value);
+		if (path !== undefined) modules.set(reference.value, moduleFiles.get(path)!);
 	}
 }
 const workspace = new LuaSemanticWorkspace(new Map(sources.map(source => [source.path, modules])));

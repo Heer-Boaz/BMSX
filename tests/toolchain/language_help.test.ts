@@ -14,7 +14,8 @@ import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
 import { LuaSourceLocations } from '../../toolchain/ts/lua/syntax/source_locations';
 import { compileProgram } from '../helpers/machine_program';
-import { CORPUS } from './corpus';
+import { CORPUS, corpusFile } from './corpus';
+import { resolveLuaRequirePath } from '../../toolchain/ts/lua/module_path';
 import { listLuaBuiltinDescriptors } from '../../ide/runtime/lua_builtins';
 import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
 
@@ -70,11 +71,13 @@ function requires(file: string, source: string): Name[] {
 
 /** What the Studio answers for one program: the names whose definition is missing or spells another
  * name, and the names completion does not offer. */
-function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<string, string>>, requirePaths: boolean) {
+function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<string, string>>) {
 	const texts: Record<string, string> = { program: ENTRY + source, prelude: PRELUDE, ...modules };
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
-	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: `${module}.lua`, type: 'lua', src: text, base_src: text,
-		base_update_timestamp: 0, source_path: `${module}.lua`, normalized_source_path: `${module}.lua`, module_path: module, update_timestamp: 0,
+	const modulePaths = new Set(Object.keys(texts));
+	const moduleOf = new Map([...modulePaths].map(module => [corpusFile(module), module]));
+	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: corpusFile(module), type: 'lua', src: text, base_src: text,
+		base_update_timestamp: 0, source_path: corpusFile(module), normalized_source_path: corpusFile(module), module_path: module, update_timestamp: 0,
 		generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(createTestRuntimeRomPayload(), registry);
 	const { documents, clock } = createTestCodeDocuments(t, editorTextModelService);
@@ -82,7 +85,7 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 	const notOffered: string[] = [];
 	const completed = new Set<string>();
 	for (const [module, text] of Object.entries(texts)) {
-		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: `${module}.lua` })!, 'lua', text);
+		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: corpusFile(module) })!, 'lua', text);
 		const lines = text.split('\n');
 		const view = createCodeEditorViewState();
 		const code = createTestCodeControl(t, model, documents, clock, view);
@@ -102,7 +105,7 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 				continue;
 			}
 			const { range } = definition.location!;
-			const file = definition.resource.path.replace(/\.lua$/, '');
+			const file = moduleOf.get(definition.resource.path)!;
 			const target = `${file}:${range.startLine - 1}:${range.startColumn - 1}`;
 			// A key written as a string literal is declared by the literal.
 			const spelled = (file === module ? lines : texts[file].split('\n'))[range.startLine - 1].slice(range.startColumn - 1, range.endColumn).replace(/^(["'])(.*)\1$/, '$2');
@@ -116,10 +119,12 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 			if (!completion.listCompletionCandidates()?.filteredItems.some(item => item.insertText === name.text)) notOffered.push(`${name.key} ${name.text}`);
 			model.undo();
 		}
-		if (requirePaths) for (const path of requires(module, text)) {
+		for (const path of requires(module, text)) {
+			// The module the spelling names, offered once its first letter is typed.
+			const required = resolveLuaRequirePath(modulePaths, path.text);
 			model.pushEditOperations([{ offset: model.buffer.offsetAt(path.row, path.column) + 1, deleteLength: path.text.length - 1, text: '' }]);
 			view.cursorRow = path.row; view.cursorColumn = path.column + 1;
-			if (!completion.listCompletionCandidates()?.filteredItems.some(item => item.insertText === path.text)) notOffered.push(`${path.key} require ${path.text}`);
+			if (!completion.listCompletionCandidates()?.filteredItems.some(item => item.insertText === required)) notOffered.push(`${path.key} require ${path.text}`);
 			model.undo();
 		}
 		completion.clearInput();
@@ -127,15 +132,11 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 	return { unresolved, notOffered };
 }
 
-// Open: module paths have two representations (a file path converted by the compiler, a module path
-// in the Studio), so the paths of res/res/foo.lua and foo.lua are not the paths their requires spell.
-const OPEN = /^require paths bind the exact module/;
-
 for (const [topic, programs] of CORPUS) test(`language help: ${topic}`, async t => {
 	for (const [name, source, , modules = {}, build] of programs) {
 		if (build === 'cart') continue;
 		await t.test(name, t => {
-			const answers = studioAnswers(t, source, modules, !OPEN.test(name));
+			const answers = studioAnswers(t, source, modules);
 			assert.deepEqual(answers.unresolved, [], 'every name resolves to a declaration that spells it');
 			assert.deepEqual(answers.notOffered, [], 'completion offers every name that resolves to a declaration');
 		});

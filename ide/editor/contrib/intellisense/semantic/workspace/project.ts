@@ -1,4 +1,4 @@
-import { toLuaModulePath } from '../../../../../../toolchain/ts/lua/module_path';
+import { resolveLuaRequirePath } from '../../../../../../toolchain/ts/lua/module_path';
 import { SourceChangeMap } from '../../../../../../toolchain/ts/text/source_changes';
 import { updateLuaChunk, type ParsedLuaChunk } from '../../../../../../toolchain/ts/lua/analysis/parse';
 import {
@@ -299,11 +299,10 @@ export class EditorLuaSemanticProject {
 			if (cached === undefined || cached.analysis !== analysis || cached.scope !== scope) {
 				let aliases: Map<string, string> | undefined;
 				if (analysis !== undefined) for (const reference of analysis.moduleReferences) {
-					if (scope.has(reference.value)) continue;
-					const target = scope.get(toLuaModulePath(reference.value));
-					if (target === undefined) continue;
+					const path = resolveLuaRequirePath(scope, reference.value);
+					if (path === undefined || path === reference.value) continue;
 					if (aliases === undefined) aliases = new Map(scope);
-					aliases.set(reference.value, target);
+					aliases.set(reference.value, scope.get(path)!);
 				}
 				cached = { analysis, scope, bindings: aliases === undefined ? scope : aliases };
 				this.fileModuleBindings.set(address, cached);

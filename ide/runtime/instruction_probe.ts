@@ -2,7 +2,6 @@ import type { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from '../../toolchain/ts/rompack/disassembler';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 // Ownership of every instruction is fixed for an image. Index it once instead
 // of decoding the whole image for each bound function.
@@ -37,7 +36,7 @@ export function bindFunctionInstructions(image: Blua32ToolingImage, modulePath: 
 	const matches: number[] = [];
 	for (let index = 0; index < definitions.length; index++) {
 		const definition = definitions[index];
-		if (definition !== null && toLuaModulePath(definition.path) === modulePath && metadata.functionDisplayNames[index] === name) matches.push(index);
+		if (definition !== null && definition.path === modulePath && metadata.functionDisplayNames[index] === name) matches.push(index);
 	}
 	if (matches.length === 0) return;
 	if (matches.length !== 1) throw new Error(`Instruction owner '${modulePath}:${name}' is not uniquely available.`);

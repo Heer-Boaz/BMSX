@@ -1,7 +1,6 @@
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { inlineCallSiteChainsEqual } from '../../toolchain/ts/lua/compiler/inline_debug';
 import type { InlineCallSite } from '../../toolchain/ts/lua/compiler/program';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 
@@ -18,7 +17,7 @@ export function bindFunctionProbe(image: Blua32ToolingImage, modulePath: string,
 	const functions: number[] = [];
 	for (let i = 0; i < metadata.functionIds.length; i++) {
 		const definition = metadata.functionDefinitions[i];
-		if (definition !== null && toLuaModulePath(definition.path) === modulePath && metadata.functionDisplayNames[i] === name) functions.push(i);
+		if (definition !== null && definition.path === modulePath && metadata.functionDisplayNames[i] === name) functions.push(i);
 	}
 	if (functions.length === 0) return { status: 'function-unavailable' };
 	if (functions.length !== 1) return { status: 'ambiguous-function' };

@@ -1,7 +1,6 @@
 import { valuePayload, ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../../../machine/ts/machine/cpu/cpu';
 import { asInteger, isNil } from '../../../../machine/ts/machine/cpu/values/value';
-import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import { sourceRangesEqual } from '../../../../toolchain/ts/lua/source_range';
 import type { ResourceDomain } from '../../../common/resource';
 import { editorTextModelService } from '../../../editor/model/model_service';
@@ -76,7 +75,7 @@ export class SceneLiveService {
 			const observation = this.observations[installation.domain + 1];
 			if (observation === undefined) continue;
 			const plans = new Set<number>();
-			for (const registration of observation.plans.values()) if (registration.calls.some(range => toLuaModulePath(range.path) === modulePath
+			for (const registration of observation.plans.values()) if (registration.calls.some(range => range.path === modulePath
 				&& sourceRangesEqual({ ...range, path: subject.registrationRange.path }, subject.registrationRange))) plans.add(registration.planHashId);
 			if (plans.size === 0) continue;
 			status = 'not-live';
@@ -121,7 +120,7 @@ export class SceneLiveService {
 		const contextId = domain === -1 ? this.sources.systemContextId : this.sources.cartridge!.contextId;
 		let result: SceneLiveSource | undefined;
 		for (const call of registration.calls) {
-			const resource = this.sources.catalog.resolveModule(contextId, toLuaModulePath(call.path));
+			const resource = this.sources.catalog.resolveModule(contextId, call.path);
 			if (resource === undefined) continue;
 			const model = resolveLuaTextFileModel(editorTextModelService, this.sources.catalog, resource);
 			if (!getTextFileRuntimeSourceInstallations(this.sources, model).some(item => item.domain === domain && item.status === 'applied')) continue;

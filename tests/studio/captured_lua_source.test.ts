@@ -13,13 +13,12 @@ import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { CapturedLuaSourceBinding } from '../../ide/workbench/services/working_copy/captured_lua_source';
 import { setWorkspaceLuaSourceOverride, releaseWorkspaceSourceOverrides } from '../../ide/workspace/cache';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { linkRawTestSystemBlua32 } from '../helpers/blua32';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const TEXT = 'local value = 7\nreturn value\n';
-const RANGE = { path: 'modules/logic.lua', start: { line: 2, column: 1 }, end: { line: 2, column: 13 } };
+const RANGE = { path: 'modules/logic', start: { line: 2, column: 1 }, end: { line: 2, column: 13 } };
 const linked = linkRawTestSystemBlua32({ text: new Uint8Array(8), functions: [{ firstWord: 0, wordCount: 2 }], debugRanges: [RANGE, null] });
 
 /** The first authored word of the image: bc[1] of its first function. */
@@ -33,7 +32,7 @@ function fixture(t: TestContext, domain: ResourceDomain = 0) {
 	const resource = sources.catalog.registerLuaResource(contextId, record);
 	const models = new EditorTextModelService();
 	const compiled: Blua32CompiledSource = { displayPath: resource.path, content: { kind: 'utf8', bytes: new TextEncoder().encode(TEXT) } };
-	const captured = createBlua32SourceImage(linked.image, linked.symbols, new Map([[toLuaModulePath(RANGE.path), compiled]]), contextId);
+	const captured = createBlua32SourceImage(linked.image, linked.symbols, new Map([[RANGE.path, compiled]]), contextId);
 	const pc = FIRST_WORD(linked.image), binding = new CapturedLuaSourceBinding(models, sources.catalog);
 	afterTest(t, () => { binding.clear(); models.clear(); releaseWorkspaceSourceOverrides(registry); });
 	return { record, sources, registry, resource, models, compiled, captured, pc, binding };
@@ -67,7 +66,7 @@ test('without an open model the registry publication owns source comparison, whi
 	f.binding.update(); assert.equal(f.binding.status, 'changed'); assert.equal(f.binding.location, location);
 	setWorkspaceLuaSourceOverride(f.registry, f.record.source_path, TEXT);
 	f.binding.update(); assert.equal(f.binding.status, 'available');
-	const newer = createBlua32SourceImage(linked.image, linked.symbols, new Map([[toLuaModulePath(RANGE.path),
+	const newer = createBlua32SourceImage(linked.image, linked.symbols, new Map([[RANGE.path,
 		{ displayPath: f.resource.path, content: { kind: 'text', text: '-- different installation\n' + TEXT } } as Blua32CompiledSource]]), TEST_CARTRIDGE_CONTEXT_ID);
 	f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, cartridge: newer };
 	f.binding.update(); assert.equal(f.binding.status, 'available'); assert.equal(f.binding.location, location);

@@ -3,7 +3,6 @@ import {
 	blua32InlineCallSitesAtPc,
 	blua32SourceRangeAtPc,
 } from '../../toolchain/ts/rompack/blua32_symbols';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -81,7 +80,7 @@ export function buildLuaStackFrames(faultFrames: readonly RuntimeStackFrame[]): 
 	const sources = new Map<SourceStackTraceFrame, Blua32CompiledSource>();
 	const appendSourceFrame = (image: Blua32SourceImage, range: SourceRange,
 		functionName: string, physicalFrameIndex: number, inlineDepth: number): void => {
-		const record = image.sources.get(toLuaModulePath(range.path));
+		const record = image.sources.get(range.path);
 		if (record === undefined) {
 			// Symbols without retained source bytes identify instructions, not an authored file.
 			const physical = faultFrames[physicalFrameIndex];

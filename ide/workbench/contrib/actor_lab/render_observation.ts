@@ -11,7 +11,6 @@ import type { ResourceDomain } from '../../../common/resource';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
 import type { DecodedInstruction } from '../../../../toolchain/ts/rompack/disassembler';
-import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import { bindFunctionInstructions } from '../../../runtime/instruction_probe';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { ActorRenderGeometry, type ActorVisualKind } from './render_geometry';
@@ -58,7 +57,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		for (let i = 0; i < metadata.functionDefinitions.length; i++) {
 			const definition = metadata.functionDefinitions[i];
 			if (definition === null) continue;
-			const path = toLuaModulePath(definition.path), name = metadata.functionDisplayNames[i];
+			const path = definition.path, name = metadata.functionDisplayNames[i];
 			if (path === 'cartlib/world/world' && name === 'build_render_commands') buildId = metadata.functionIds[i];
 			for (const [module, draw, kind] of VISUALS) if (path === module && name === draw) this.visualKinds.set(symbols.functionAddresses[i], kind);
 		}

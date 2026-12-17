@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CORPUS, REFUSED } from '../toolchain/corpus';
+import { CORPUS, REFUSED, corpusFile } from '../toolchain/corpus';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from '../helpers/runtime_sources';
 import { createTestProgramCheckEngine } from '../helpers/program_check';
 import { afterTest } from '../helpers/test_cleanup';
@@ -15,7 +15,6 @@ import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic }
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
 // Contract 9, language help: the Studio's problems are the compiler's refusals. Every program of
 // the corpus, as a cart on the BIOS with its modules open, has in the Studio exactly the problems
@@ -30,19 +29,13 @@ type Problem = readonly [path: string, row: number, column: number, message: str
 const sorted = (problems: Problem[]) => problems.sort((left, right) => left.join('\0') < right.join('\0') ? -1 : 1);
 
 /** What the compiler and linker refuse in the cart, as the build compiles it. */
-/** The file a corpus module is in: its module path names the file, as in a workspace. */
-const fileOf = (module: string) => module.endsWith('.lua') ? module : `${module}.lua`;
-
 function compilerProblems(source: string, modules: Readonly<Record<string, string>>): Problem[] {
 	let diagnostics: readonly LuaDiagnostic[] = [];
-	const files = new Map(Object.keys({ program: source, ...modules }).map(module => [toLuaModulePath(fileOf(module)), fileOf(module)]));
+	const files = new Map(Object.keys({ program: source, ...modules }).map(module => [module, corpusFile(module)]));
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is the oracle's result.
 	try {
 		const entry = { path: 'program', sourcePath: 'program.lua', source, chunk: parseLuaChunk(source, 'program').chunk };
-		const linked = Object.entries(modules).map(([module, text]) => {
-			const path = toLuaModulePath(fileOf(module));
-			return { path, sourcePath: fileOf(module), source: text, chunk: parseLuaChunk(text, path).chunk };
-		});
+		const linked = Object.entries(modules).map(([path, text]) => ({ path, sourcePath: corpusFile(path), source: text, chunk: parseLuaChunk(text, path).chunk }));
 		compileCartBlua32Image(entry, linked, { optLevel: 0, traceStatements: 'erase', preloadModules: [], ramByteCount: RAM }, BIOS, CART_ROM_BASE);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics = [syntaxDiagnostic(error)];
@@ -52,13 +45,9 @@ function compilerProblems(source: string, modules: Readonly<Record<string, strin
 	return sorted(diagnostics.map(({ message, range: { path, start } }) => [files.get(path)!, start.line - 1, start.column - 1, message]));
 }
 
-// Open: the compiler takes ProgramModule.path for a file path and converts it once more, so a
-// workspace module res/res/foo.lua (module res/foo) collides with foo.lua as module 'foo'.
-const OPEN = /^require paths bind the exact module/;
-
 const programs: [string, string, Readonly<Record<string, string>>][] = [
 	...REFUSED.flatMap(([, list]) => list.map(([name, source, , modules = {}]) => [name, source, modules] as [string, string, Readonly<Record<string, string>>])),
-	...CORPUS.flatMap(([, list]) => list.filter(program => program[4] !== 'cart' && !OPEN.test(program[0]))
+	...CORPUS.flatMap(([, list]) => list.filter(program => program[4] !== 'cart')
 		.map(([name, source, , modules = {}]) => [name, source, modules] as [string, string, Readonly<Record<string, string>>])),
 ];
 
@@ -70,12 +59,12 @@ test('the Studio shows the compiler\'s refusals for every corpus program', async
 		const contextId = `problems-${index}`;
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
 		const texts: Record<string, string> = { program: source, ...modules };
-		for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: fileOf(module), type: 'lua', src: text, base_src: text,
-			base_update_timestamp: 0, source_path: fileOf(module), normalized_source_path: fileOf(module), module_path: toLuaModulePath(fileOf(module)),
+		for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: corpusFile(module), type: 'lua', src: text, base_src: text,
+			base_update_timestamp: 0, source_path: corpusFile(module), normalized_source_path: corpusFile(module), module_path: module,
 			update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 		admitTestCartridgeContext(sources.catalog, contextId, registry);
 		const open = Object.entries(texts).map(([module, text]) =>
-			models.retain(sources.catalog.resolveResource({ contextId, path: fileOf(module) })!, 'lua', text));
+			models.retain(sources.catalog.resolveResource({ contextId, path: corpusFile(module) })!, 'lua', text));
 		await service.computePending();
 		for (const model of open) {
 			const entry = service.get(model)!;

@@ -7,7 +7,7 @@ import {
 	type LuaStringLiteralExpression,
 } from '../syntax/ast';
 import { visitCallExpressionsInStatements } from '../syntax/calls';
-import { toLuaModulePath } from '../module_path';
+import { resolveLuaRequirePath } from '../module_path';
 
 /** A module a chunk requires, with the `require` call that names it. */
 export type LuaModuleDependency = {
@@ -30,8 +30,8 @@ export function collectLuaModuleDependencies(
 			return;
 		}
 		const literalPath = (call.arguments[0] as LuaStringLiteralExpression).value;
-		const modulePath = toLuaModulePath(literalPath);
-		if (!modulePaths.has(modulePath) || seen.has(modulePath)) {
+		const modulePath = resolveLuaRequirePath(modulePaths, literalPath);
+		if (modulePath === undefined || seen.has(modulePath)) {
 			return;
 		}
 		seen.add(modulePath);

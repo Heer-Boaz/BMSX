@@ -159,14 +159,15 @@ Still open in the machine area:
     What was left of `intellisense` is live inspection and the inline
     debugger (contract 14), now `runtime_inspection.test.ts`.
     Open:
-    - Module paths have two representations. The compiler converts
-      `ProgramModule.path` with `toLuaModulePath` as if it were a file path,
-      while the Studio and the ROM packer already pass module paths; a
-      workspace module `res/res/foo.lua` (module `res/foo`) then collides
-      with `foo.lua` as module `foo` ("Duplicate program module path").
-      `problems.test.ts` and the require completion leave the program
-      "require paths bind the exact module" out until the compiler takes
-      module paths only.
+    - Module paths (done 2026-12-18): `ProgramModule.path`, chunk paths,
+      debug-symbol paths and diagnostic paths are module paths; only a file
+      path is converted, once, with `toLuaModulePath` where a file becomes a
+      module (workspace, ROM packer, registry). The compiler, the module slot
+      name, the module graph and ten IDE readers of symbol paths no longer
+      convert again. `require` has one rule, `resolveLuaRequirePath`: the
+      exact module path, else the argument read as a file path (also for
+      BIOS modules). Corpus modules are keyed by module path;
+      `corpusFile` gives the Studio file of one.
     - The asset symbol module of a check is built from the installed layout
       when no asset changed; its link values can differ slightly from a
       real build.
@@ -258,13 +259,15 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Module paths: the compiler takes `ProgramModule.path` as a module path
-   only (see contract 9, open).
-2. The BIOS monitor on the full BIOS build.
-3. Cartlib contracts (11), in test carts on the real BIOS.
-4. Host contracts.
-5. C++ and conformance inventory: every test is in a suite that runs or is
-   deleted, including the four conformance directories no suite runs.
+1. The BIOS monitor on the full BIOS build.
+2. Cartlib contracts (11), in test carts on the real BIOS.
+3. Host contracts.
+4. C++ and conformance inventory: every test is in a suite that runs or is
+   deleted, including the four conformance directories no suite runs. Check
+   there that highlighting and call hierarchy are covered as product
+   behaviour where we promise them.
+5. Compiler front end and Studio memory: one Studio holds about 300 MB and
+   2.4M objects; look at allocation and retention with the front-end work.
 
 No machine contract does not mean no product contract. The inventory checks
 that what the removed runtime and host tests guarded as product behaviour is

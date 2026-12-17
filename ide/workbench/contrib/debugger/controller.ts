@@ -9,7 +9,6 @@ import type { CodeEditorControl } from '../../../editor/ui/code_editor_control';
 import {
 	blua32SourceRangeAtPc,
 } from '../../../../toolchain/ts/rompack/blua32_symbols';
-import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { focusCapturedRuntimeSource, setExecutionStopHighlightForCurrentContext } from '../../../runtime_error/navigation';
 import { editorTextModelService } from '../../../editor/model/model_service';
@@ -52,7 +51,7 @@ export async function presentRuntimeDebuggerStop(
 		image.layout.header.textAddress,
 		stop.pc,
 	)!;
-	const source = image.sources.get(toLuaModulePath(range.path));
+	const source = image.sources.get(range.path);
 	if (source === undefined) {
 		showEditorMessage('Paused without retained source text.', 'info', 1.4);
 		return;
