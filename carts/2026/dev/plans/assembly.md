@@ -20,10 +20,10 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 35647 | 985 |
+| Instructies via statische paden | 35649 | 985 |
 | Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1187 | 83 |
-| Indirecte of niet gedecodeerde locaties | 91 | 7 |
-| Niet ingedeelde intervallen | 325 | 38 |
+| Indirecte of niet gedecodeerde locaties | 90 | 7 |
+| Niet ingedeelde intervallen | 319 | 38 |
 
 De keepersectie 1101A–1363E bevat ook geïsoleerde code. 11634, 1210E en
 12A58 volgen direct op RTS, RTS en BRA zonder inkomende verbinding uit de

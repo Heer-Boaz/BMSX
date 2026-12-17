@@ -12638,257 +12638,260 @@ main,02670C,jsr,0008D8,open,,
 main,026714,counter expired,026718,open,,
 main,026714,dbra,026704,open,,
 main,026718,rts,,open,,
-main,026722,beq,02674E,open,,
-main,026722,fallthrough,026726,open,,
-main,026728,beq,0268B0,open,,
-main,026728,fallthrough,02672C,open,,
-main,02672C,bra,026B26,open,,
-main,026762,beq,026766,open,,
-main,026762,fallthrough,026764,open,,
-main,026782,jsr,0008D8,open,,
-main,02678A,jsr,02703A,open,,
-main,026792,beq,02677E,open,,
-main,026792,fallthrough,026794,open,,
-main,026794,counter expired,026798,open,,
-main,026794,dbra,02677E,open,,
-main,02679C,jsr,0008D8,open,,
-main,0267B8,jsr,001FBC,open,,
-main,0267D8,jsr,indirect,open,,
-main,0267E4,bne,0267B8,open,,
-main,0267E4,fallthrough,0267E6,open,,
-main,0267FA,jsr,024296,open,,
-main,026800,jsr,02703A,open,,
-main,02680E,jsr,0008D8,open,,
-main,026816,jsr,02703A,open,,
-main,02681A,jsr,0240BE,open,,
-main,026820,bne,02680A,open,,
-main,026820,fallthrough,026822,open,,
-main,02682A,jsr,0008D8,open,,
-main,026832,jsr,02703A,open,,
-main,02683A,bne,026826,open,,
-main,02683A,fallthrough,02683C,open,,
-main,02684C,jsr,0008D8,open,,
-main,026854,jsr,02703A,open,,
-main,026858,counter expired,02685C,open,,
-main,026858,dbra,026848,open,,
-main,02686E,jsr,0008D8,open,,
-main,026880,jsr,026F64,open,,
-main,026884,bcc,02686A,open,,
-main,026884,fallthrough,026886,open,,
-main,026894,jsr,026F74,open,,
-main,02689C,jsr,0008D8,open,,
-main,0268AA,jsr,026F74,open,,
-main,0268AE,bra,026898,open,,
-main,0268B0,jsr,001FBC,open,,
-main,0268D4,beq,0268DE,open,,
-main,0268D4,fallthrough,0268D6,open,,
-main,0268F0,jsr,0008D8,open,,
-main,0268FC,beq,0268EC,open,,
-main,0268FC,fallthrough,0268FE,open,,
-main,0268FE,jsr,001FBC,open,,
-main,026916,jsr,0008D8,open,,
-main,02692E,jsr,0251BC,open,,
-main,026938,beq,02691E,open,,
-main,026938,fallthrough,02693A,open,,
-main,026944,jsr,024296,open,,
-main,02694A,jsr,02703A,open,,
-main,026958,jsr,0008D8,open,,
-main,026960,jsr,02703A,open,,
-main,026964,jsr,0240BE,open,,
-main,02696A,bne,026954,open,,
-main,02696A,fallthrough,02696C,open,,
-main,026974,jsr,0008D8,open,,
-main,02697C,jsr,02703A,open,,
-main,026984,beq,026970,open,,
-main,026984,fallthrough,026986,open,,
-main,02699C,jsr,0008D8,open,,
-main,0269AA,jsr,026F64,open,,
-main,0269AE,bcc,026998,open,,
-main,0269AE,fallthrough,0269B0,open,,
-main,0269B8,jsr,026F74,open,,
-main,0269C0,jsr,0008D8,open,,
-main,0269CE,jsr,026F74,open,,
-main,0269D2,bra,0269BC,open,,
-main,026B2A,jsr,0008D8,open,,
-main,026B36,beq,026B26,open,,
-main,026B36,fallthrough,026B38,open,,
-main,026B4C,beq,026B58,open,,
-main,026B4C,fallthrough,026B4E,open,,
-main,026B50,jsr,0008D8,open,,
-main,026B7A,beq,026B84,open,,
-main,026B7A,fallthrough,026B7C,open,,
-main,026B9A,jsr,0241FA,open,,
-main,026BAC,jsr,02703A,open,,
-main,026BB4,jsr,0008D8,open,,
-main,026BC0,bhi,026BA6,open,,
-main,026BC0,fallthrough,026BC2,open,,
-main,026BD0,bne,026BD6,open,,
-main,026BD0,fallthrough,026BD2,open,,
-main,026BDC,beq,026BE2,open,,
-main,026BDC,fallthrough,026BDE,open,,
-main,026BEE,jsr,026FC8,open,,
-main,026BF2,bcs,026C02,open,,
-main,026BF2,fallthrough,026BF4,open,,
-main,026BF8,jsr,0008D8,open,,
-main,026C00,bra,026BE8,open,,
-main,026C1C,counter expired,026C20,open,,
-main,026C1C,dbra,026C1A,open,,
-main,026C34,counter expired,026C38,open,,
-main,026C34,dbra,026C32,open,,
-main,026C46,jsr,026FC8,open,,
-main,026C4A,bcs,026C5A,open,,
-main,026C4A,fallthrough,026C4C,open,,
-main,026C50,jsr,0008D8,open,,
-main,026C58,bra,026C40,open,,
-main,026C5A,jsr,000A82,open,,
-main,026C68,beq,026C7A,open,,
-main,026C68,fallthrough,026C6A,open,,
-main,026C6C,beq,026CFC,open,,
-main,026C6C,fallthrough,026C70,open,,
-main,026C70,bra,026DB6,open,,
-main,026C8E,beq,026C92,open,,
-main,026C8E,fallthrough,026C90,open,,
-main,026CA8,jsr,0008D8,open,,
-main,026CB6,jsr,02703A,open,,
-main,026CBE,beq,026CA4,open,,
-main,026CBE,fallthrough,026CC0,open,,
-main,026CC4,jsr,0008D8,open,,
-main,026CD2,jsr,02703A,open,,
-main,026CDE,bcc,026CEA,open,,
-main,026CDE,fallthrough,026CE0,open,,
-main,026CE8,bcs,026CC0,open,,
-main,026CE8,fallthrough,026CEA,open,,
-main,026CEA,jsr,000A82,open,,
-main,026D00,jsr,0008D8,open,,
-main,026D0C,beq,026CFC,open,,
-main,026D0C,fallthrough,026D0E,open,,
-main,026D1C,beq,026D20,open,,
-main,026D1C,fallthrough,026D1E,open,,
-main,026D32,jsr,0008D8,open,,
-main,026D3E,jsr,001FBC,open,,
-main,026D52,beq,026D56,open,,
-main,026D52,fallthrough,026D54,open,,
-main,026D5A,jsr,024106,open,,
-main,026D60,jsr,026D92,open,,
-main,026D66,bne,026D3E,open,,
-main,026D66,fallthrough,026D68,open,,
-main,026D7C,jsr,024106,open,,
-main,026D82,jsr,026D92,open,,
-main,026D8C,jsr,000A82,open,,
-main,026D96,jsr,0008D8,open,,
-main,026DB0,counter expired,026DB4,open,,
-main,026DB0,dbra,026D92,open,,
-main,026DB4,rts,,open,,
-main,026DBA,jsr,0008D8,open,,
-main,026DC6,beq,026DB6,open,,
-main,026DC6,fallthrough,026DC8,open,,
-main,026DDC,beq,026DE8,open,,
-main,026DDC,fallthrough,026DDE,open,,
-main,026DE0,jsr,0008D8,open,,
-main,026E08,bne,026E14,open,,
-main,026E08,fallthrough,026E0A,open,,
-main,026E2A,jsr,0241FA,open,,
-main,026E3C,jsr,02703A,open,,
-main,026E44,jsr,0008D8,open,,
-main,026E50,bhi,026E36,open,,
-main,026E50,fallthrough,026E52,open,,
-main,026E60,bne,026E66,open,,
-main,026E60,fallthrough,026E62,open,,
-main,026E6C,beq,026E72,open,,
-main,026E6C,fallthrough,026E6E,open,,
-main,026E7E,jsr,026FC8,open,,
-main,026E82,bcs,026E92,open,,
-main,026E82,fallthrough,026E84,open,,
-main,026E88,jsr,0008D8,open,,
-main,026E90,bra,026E78,open,,
-main,026EA0,jsr,026FC8,open,,
-main,026EA4,bcs,026EB4,open,,
-main,026EA4,fallthrough,026EA6,open,,
-main,026EAA,jsr,0008D8,open,,
-main,026EB2,bra,026E9A,open,,
-main,026EC8,jsr,026FC8,open,,
-main,026ECC,bcs,026EDC,open,,
-main,026ECC,fallthrough,026ECE,open,,
-main,026ED2,jsr,0008D8,open,,
-main,026EDA,bra,026EC2,open,,
-main,026EDC,jsr,000A82,open,,
-main,026F66,bgt,026F74,open,,
-main,026F66,fallthrough,026F68,open,,
-main,026F6E,bpl,026F74,open,,
-main,026F6E,fallthrough,026F70,open,,
-main,026F72,rts,,open,,
-main,026F74,jsr,006760,open,,
-main,026F82,bcc,026FC4,open,,
-main,026F82,fallthrough,026F84,open,,
-main,026F8E,bcc,026FC4,open,,
-main,026F8E,fallthrough,026F90,open,,
-main,026F90,jsr,0068CA,open,,
-main,026FAA,beq,026FAE,open,,
-main,026FAA,fallthrough,026FAC,open,,
-main,026FAE,jsr,002F7A,open,,
-main,026FBA,bmi,026FC4,open,,
-main,026FBA,fallthrough,026FBC,open,,
-main,026FC0,jsr,002F7A,open,,
-main,026FC6,rts,,open,,
-main,026FCA,bgt,026FD8,open,,
-main,026FCA,fallthrough,026FCC,open,,
-main,026FD2,bpl,026FD8,open,,
-main,026FD2,fallthrough,026FD4,open,,
-main,026FD6,rts,,open,,
-main,026FD8,jsr,006760,open,,
-main,026FE6,bcc,027036,open,,
-main,026FE6,fallthrough,026FE8,open,,
-main,026FF2,bcc,027036,open,,
-main,026FF2,fallthrough,026FF4,open,,
-main,026FF4,jsr,0068CA,open,,
-main,027000,bpl,027006,open,,
-main,027000,fallthrough,027002,open,,
-main,02700A,bcs,027012,open,,
-main,02700A,fallthrough,02700C,open,,
-main,02701A,jsr,002F7A,open,,
-main,027030,beq,027036,open,,
-main,027030,fallthrough,027032,open,,
-main,027032,jsr,002F7A,open,,
-main,027038,rts,,open,,
-main,027046,beq,02704E,open,,
-main,027046,fallthrough,027048,open,,
-main,027048,jmp,013374,open,,
-main,02704E,jmp,00C6CE,open,,
-main,027064,bgt,027070,open,,
-main,027064,fallthrough,027066,open,,
-main,02706A,bpl,027070,open,,
-main,02706A,fallthrough,02706C,open,,
-main,02706E,rts,,open,,
-main,027074,jsr,006760,open,,
-main,027082,bcc,0270A2,open,,
-main,027082,fallthrough,027084,open,,
-main,02708E,bcc,0270A2,open,,
-main,02708E,fallthrough,027090,open,,
-main,027090,jsr,0068CA,open,,
-main,02709E,jsr,002F7A,open,,
-main,0270A6,rts,,open,,
-main,0270D8,jsr,027062,open,,
-main,0270DC,bcs,0270D4,open,,
-main,0270DC,fallthrough,0270DE,open,,
-main,0270E2,jsr,0008D8,open,,
-main,0270F2,bgt,0270D8,open,,
-main,0270F2,fallthrough,0270F4,open,,
-main,0270F8,beq,027104,open,,
-main,0270F8,fallthrough,0270FA,open,,
-main,02711C,jsr,027062,open,,
-main,027124,jsr,0008D8,open,,
-main,02712C,jsr,027062,open,,
-main,027130,bcc,027120,open,,
-main,027130,fallthrough,027132,open,,
-main,027134,counter expired,027138,open,,
-main,027134,dbra,0270D2,open,,
-main,027142,jsr,027062,open,,
-main,027146,bcs,02713E,open,,
-main,027146,fallthrough,027148,open,,
-main,02714C,jsr,0008D8,open,,
-main,027158,bgt,027142,open,,
-main,027158,fallthrough,02715A,open,,
-main,02715E,jsr,000A82,open,,
+main,026722,beq,02674E,gekoppeld,actors/celebration/finale.start,ereronde
+main,026722,fallthrough,026726,gekoppeld,actors/celebration/finale.start,andere eindfilm
+main,026728,beq,0268B0,gekoppeld,actors/celebration/finale.start,medailles
+main,026728,fallthrough,02672C,gekoppeld,actors/celebration/finale.start,shirtwissel
+main,02672C,bra,026B26,gekoppeld,actors/celebration/finale.start,shirtwissel winnende ploeg
+main,026730,jsr,000A82,onbereikbaar,,2672C springt altijd naar 26B26; geen ingang naar losse taakuitgang
+main,026762,beq,026766,gekoppeld,actors/celebration/finale.places,opstelling positieve X
+main,026762,fallthrough,026764,gekoppeld,actors/celebration/finale.places,spiegel voor tweede ploeg
+main,026782,jsr,0008D8,gekoppeld,actors/celebration/finale.places,game/ending_film.step wacht op start
+main,02678A,jsr,02703A,gekoppeld,actors/celebration/finale.places,stand vóór vertrek
+main,026792,beq,02677E,gekoppeld,actors/celebration/finale.places,tableau aanhouden
+main,026792,fallthrough,026794,gekoppeld,actors/celebration/finale.places,begin_ceremony activeert vertraging
+main,026794,counter expired,026798,gekoppeld,actors/celebration/finale.places,speler mag vertrekken
+main,026794,dbra,02677E,gekoppeld,actors/celebration/finale.places,acht beurten per volgnummer plus aanloop
+main,02679C,jsr,0008D8,gekoppeld,actors/celebration/finale.places,laatste beurt vóór eerste markering
+main,0267B8,jsr,001FBC,gekoppeld,actors/celebration/finale.lap_leg,random.advance bepaalt afwijking X en Y
+main,0267D8,jsr,0241FA,gekoppeld,actors/celebration/finale.lap_leg,eerste markering rechtuit via motion.travel
+main,0267D8,jsr,024296,gekoppeld,actors/celebration/finale.lap_leg,overige vier markeringen met stuurwoord 304h
+main,0267E4,bne,0267B8,gekoppeld,actors/celebration/finale.lap_leg,volgende willekeurige markering
+main,0267E4,fallthrough,0267E6,gekoppeld,actors/celebration/finale.lap_leg,vijf markeringen klaar
+main,0267FA,jsr,024296,gekoppeld,actors/celebration/finale.lap_leg,naar eigen rijpositie met vorige richting
+main,026800,jsr,02703A,gekoppeld,actors/celebration/finale.face_crowd,stand bij aankomst
+main,02680E,jsr,0008D8,gekoppeld,actors/celebration/finale.face_crowd,volgende draaibeurt
+main,026816,jsr,02703A,gekoppeld,actors/celebration/finale.face_crowd,stand vóór draaien
+main,02681A,jsr,0240BE,gekoppeld,actors/celebration/finale.face_crowd,motion.turn naar 192
+main,026820,bne,02680A,gekoppeld,actors/celebration/finale.face_crowd,nog draaien
+main,026820,fallthrough,026822,gekoppeld,actors/celebration/finale.face_crowd,film.waiting verlagen
+main,02682A,jsr,0008D8,gekoppeld,actors/celebration/finale.assembled,volgende beurt op rij
+main,026832,jsr,02703A,gekoppeld,actors/celebration/finale.assembled,staande pose behouden
+main,02683A,bne,026826,gekoppeld,actors/celebration/finale.assembled,wachten op ploeggenoten
+main,02683A,fallthrough,02683C,gekoppeld,actors/celebration/finale.assembled,groet inplannen
+main,02684C,jsr,0008D8,gekoppeld,actors/celebration/finale.assembled,uitstel per speler
+main,026854,jsr,02703A,gekoppeld,actors/celebration/finale.assembled,staand wachten op groet
+main,026858,counter expired,02685C,gekoppeld,actors/celebration/finale.assembled,groet starten
+main,026858,dbra,026848,gekoppeld,actors/celebration/finale.assembled,zes beurten per volgnummer plus vaste vertraging
+main,02686E,jsr,0008D8,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,reactieklok voortzetten
+main,026880,jsr,026F64,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,groetpose vanaf 140F
+main,026884,bcc,02686A,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,volgende groetbeurt
+main,026884,fallthrough,026886,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,film.posing verlagen
+main,026894,jsr,026F74,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,laatste pose behouden
+main,02689C,jsr,0008D8,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,idle tot end_film
+main,0268AA,jsr,026F74,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,laatste pose opnieuw tekenen
+main,0268AE,bra,026898,gekoppeld,actors/celebration/finale.salute + content/ending_cast.salute,pose blijft zichtbaar zonder actieve klok
+main,0268B0,jsr,001FBC,gekoppeld,actors/celebration/finale.places,random.advance voor beginpositie winnaar
+main,0268D4,beq,0268DE,gekoppeld,actors/celebration/finale.places,start rechts partner plus elf
+main,0268D4,fallthrough,0268D6,gekoppeld,actors/celebration/finale.places,links partner min elf
+main,0268F0,jsr,0008D8,gekoppeld,actors/celebration/finale.places,tableau vóór medailles
+main,0268FC,beq,0268EC,gekoppeld,actors/celebration/finale.places,wacht op startsein
+main,0268FC,fallthrough,0268FE,gekoppeld,actors/celebration/finale.places,stagger kiezen
+main,0268FE,jsr,001FBC,gekoppeld,actors/celebration/finale.start,extra uitstel nul tot 31
+main,026916,jsr,0008D8,gekoppeld,actors/celebration/finale.start,wacht 40 plus zestien per volgnummer plus worp
+main,02692E,jsr,0251BC,gekoppeld,actors/celebration/finale.chase,pursue volgt bewegend doel met 308h
+main,026938,beq,02691E,gekoppeld,actors/celebration/finale.chase,partner nog onderweg
+main,026938,fallthrough,02693A,gekoppeld,actors/celebration/finale.chase,partner staat op plaats
+main,026944,jsr,024296,gekoppeld,actors/celebration/finale.chase,motion.travel met snelheid 24 naar rij
+main,02694A,jsr,02703A,gekoppeld,actors/celebration/finale.face_crowd,staande pose bij aankomst
+main,026958,jsr,0008D8,gekoppeld,actors/celebration/finale.face_crowd,volgende draaibeurt
+main,026960,jsr,02703A,gekoppeld,actors/celebration/finale.face_crowd,stand vóór draaien
+main,026964,jsr,0240BE,gekoppeld,actors/celebration/finale.face_crowd,motion.turn naar publiek
+main,02696A,bne,026954,gekoppeld,actors/celebration/finale.face_crowd,nog draaien
+main,02696A,fallthrough,02696C,gekoppeld,actors/celebration/finale.face_crowd,film.waiting verlagen
+main,026974,jsr,0008D8,gekoppeld,actors/celebration/finale.await_medal,volgende beurt in rij
+main,02697C,jsr,02703A,gekoppeld,actors/celebration/finale.await_medal,staande pose behouden
+main,026984,beq,026970,gekoppeld,actors/celebration/finale.await_medal,wachten op film_ready
+main,026984,fallthrough,026986,gekoppeld,actors/celebration/finale.await_medal,medaille ontvangen
+main,02699C,jsr,0008D8,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,reactieklok voortzetten
+main,0269AA,jsr,026F64,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,lichaam en apart medaillebeeld
+main,0269AE,bcc,026998,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,volgende beurt
+main,0269AE,fallthrough,0269B0,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,laatste pose vasthouden
+main,0269B8,jsr,026F74,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,laatste medaillebeeld behouden
+main,0269C0,jsr,0008D8,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,idle tot end_film
+main,0269CE,jsr,026F74,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,lichaam en medaille blijven zichtbaar
+main,0269D2,bra,0269BC,gekoppeld,actors/celebration/finale.medal + content/ending_cast.medal,aanhouden zonder actieve klok
+main,026B2A,jsr,0008D8,gekoppeld,actors/celebration/finale.start,wacht op begin_ceremony
+main,026B36,beq,026B26,gekoppeld,actors/celebration/finale.start,wachten
+main,026B36,fallthrough,026B38,gekoppeld,actors/celebration/finale.start,starttijd winnaar lezen
+main,026B4C,beq,026B58,gekoppeld,actors/celebration/finale.start,geen vertraging direct exchange
+main,026B4C,fallthrough,026B4E,gekoppeld,actors/celebration/finale.start,uitstel uit paartabel
+main,026B50,jsr,0008D8,gekoppeld,actors/celebration/finale.start,stagger tot startmoment
+main,026B7A,beq,026B84,gekoppeld,actors/celebration/finale.exchange,winnaar rechts starten
+main,026B7A,fallthrough,026B7C,gekoppeld,actors/celebration/finale.exchange,spiegel start en bestemming
+main,026B9A,jsr,0241FA,gekoppeld,actors/celebration/finale.exchange,motion.travel naar plus 160 t.o.v. ontmoetingspunt
+main,026BAC,jsr,02703A,gekoppeld,actors/celebration/finale.exchange,stand bij aankomst
+main,026BB4,jsr,0008D8,gekoppeld,actors/celebration/finale.exchange,volgende beurt meeting
+main,026BC0,bhi,026BA6,gekoppeld,actors/celebration/finale.exchange,wacht tot winnaar aan de beurt is
+main,026BC0,fallthrough,026BC2,gekoppeld,actors/celebration/finale.exchange,shirt aanbieden
+main,026BD0,bne,026BD6,gekoppeld,actors/celebration/finale.exchange,eerste reeks
+main,026BD0,fallthrough,026BD2,gekoppeld,actors/celebration/finale.exchange,tweede reeks plus veertien
+main,026BDC,beq,026BE2,gekoppeld,actors/celebration/finale.exchange,veldspeler
+main,026BDC,fallthrough,026BDE,gekoppeld,actors/celebration/finale.exchange,keeper plus 28
+main,026BEE,jsr,026FC8,gekoppeld,actors/celebration/finale.offer,clips.offer toont shirt
+main,026BF2,bcs,026C02,gekoppeld,actors/celebration/finale.offer,shirt overhandigen
+main,026BF2,fallthrough,026BF4,gekoppeld,actors/celebration/finale.offer,aanbod voortzetten
+main,026BF8,jsr,0008D8,gekoppeld,actors/celebration/finale.offer,volgende beurt
+main,026C00,bra,026BE8,gekoppeld,actors/celebration/finale.offer,herhaal tot einde offer
+main,026C1C,counter expired,026C20,gekoppeld,video/ending_film.bind + actors/celebration/finale.handover,eerste ruilpalet gereed
+main,026C1C,dbra,026C1A,gekoppeld,video/ending_film.bind + actors/celebration/finale.handover,vijf kleuren tweede ploeg naar eerste via CLUT
+main,026C34,counter expired,026C38,gekoppeld,video/ending_film.bind + actors/celebration/finale.handover,beide paletten beschikbaar bij traded
+main,026C34,dbra,026C32,gekoppeld,video/ending_film.bind + actors/celebration/finale.handover,vijf kleuren eerste ploeg naar tweede via CLUT
+main,026C46,jsr,026FC8,gekoppeld,actors/celebration/finale.accept,na wachttijd clips.accept
+main,026C4A,bcs,026C5A,gekoppeld,actors/celebration/finale.accept,laatste beeld verlopen
+main,026C4A,fallthrough,026C4C,gekoppeld,actors/celebration/finale.accept,acceptatie voortzetten
+main,026C50,jsr,0008D8,gekoppeld,actors/celebration/finale.accept,volgende beurt
+main,026C58,bra,026C40,gekoppeld,actors/celebration/finale.accept,herhaal tot einde accept
+main,026C5A,jsr,000A82,gekoppeld,actors/celebration/finale.accept,hide beëindigt taak
+main,026C68,beq,026C7A,gekoppeld,actors/celebration/finale.start,toeschouwer ereronde
+main,026C68,fallthrough,026C6A,gekoppeld,actors/celebration/finale.start,andere eindfilm
+main,026C6C,beq,026CFC,gekoppeld,actors/celebration/finale.start,onzichtbare partner medailles
+main,026C6C,fallthrough,026C70,gekoppeld,actors/celebration/finale.start,shirtwissel
+main,026C70,bra,026DB6,gekoppeld,actors/celebration/finale.start,shirtwissel andere ploeg
+main,026C74,jsr,000A82,onbereikbaar,,26C70 springt altijd naar 26DB6; geen ingang naar losse taakuitgang
+main,026C8E,beq,026C92,gekoppeld,actors/celebration/finale.places,positieve startpositie
+main,026C8E,fallthrough,026C90,gekoppeld,actors/celebration/finale.places,spiegel tweede ploeg
+main,026CA8,jsr,0008D8,gekoppeld,actors/celebration/finale.places,wacht op begin_ceremony
+main,026CB6,jsr,02703A,gekoppeld,actors/celebration/finale.places,stand andere ploeg
+main,026CBE,beq,026CA4,gekoppeld,actors/celebration/finale.places,tableau aanhouden
+main,026CBE,fallthrough,026CC0,gekoppeld,actors/celebration/finale.places,toeschouwer volgen
+main,026CC4,jsr,0008D8,gekoppeld,actors/celebration/finale.spectator,volgende toeschouwersbeurt
+main,026CD2,jsr,02703A,gekoppeld,actors/celebration/finale.spectator,stand tot uit beeld
+main,026CDE,bcc,026CEA,gekoppeld,actors/celebration/finale.spectator,X buiten min 208 tot 207
+main,026CDE,fallthrough,026CE0,gekoppeld,actors/celebration/finale.spectator,Y toetsen
+main,026CE8,bcs,026CC0,gekoppeld,actors/celebration/finale.spectator,Y binnen min 80 tot 255 blijven staan
+main,026CE8,fallthrough,026CEA,gekoppeld,actors/celebration/finale.spectator,uit beeld
+main,026CEA,jsr,000A82,gekoppeld,actors/celebration/finale.spectator,hide verbergt toeschouwer
+main,026D00,jsr,0008D8,gekoppeld,actors/celebration/finale.start,wacht op begin_ceremony
+main,026D0C,beq,026CFC,gekoppeld,actors/celebration/finale.start,wachten
+main,026D0C,fallthrough,026D0E,gekoppeld,actors/celebration/finale.start,start onzichtbare partner
+main,026D1C,beq,026D20,gekoppeld,actors/celebration/finale.start,positieve X
+main,026D1C,fallthrough,026D1E,gekoppeld,actors/celebration/finale.start,spiegel tweede ploeg
+main,026D32,jsr,0008D8,gekoppeld,actors/celebration/finale.start,zestien beurten per volgnummer plus één
+main,026D3E,jsr,001FBC,gekoppeld,actors/celebration/finale.partner_leg,random.advance voor doelafwijking
+main,026D52,beq,026D56,gekoppeld,actors/celebration/finale.partner_leg,positieve X
+main,026D52,fallthrough,026D54,gekoppeld,actors/celebration/finale.partner_leg,spiegel inclusief afwijking
+main,026D5A,jsr,024106,gekoppeld,actors/celebration/finale.partner_leg,motion.travel snelheid 27
+main,026D60,jsr,026D92,gekoppeld,actors/celebration/finale.partner_leg,partner.update zonder pose of draai
+main,026D66,bne,026D3E,gekoppeld,actors/celebration/finale.partner_leg,volgende markering
+main,026D66,fallthrough,026D68,gekoppeld,actors/celebration/finale.partner_leg,beide markeringen klaar
+main,026D7C,jsr,024106,gekoppeld,actors/celebration/finale.partner_leg,motion.travel snelheid 24 naar eigen rijpositie
+main,026D82,jsr,026D92,gekoppeld,actors/celebration/finale.partner_leg,partner.update laatste etappe
+main,026D8C,jsr,000A82,gekoppeld,actors/celebration/finale.partner_leg,film_ready en idle
+main,026D96,jsr,0008D8,gekoppeld,actors/celebration/finale.partner,verplaatsen na wachten
+main,026DB0,counter expired,026DB4,gekoppeld,actors/celebration/finale.partner,etappe klaar
+main,026DB0,dbra,026D92,gekoppeld,actors/celebration/finale.partner,volgende stap met fracties
+main,026DB4,rts,,gekoppeld,actors/celebration/finale.partner,kies volgende etappe of meld aankomst
+main,026DBA,jsr,0008D8,gekoppeld,actors/celebration/finale.start,wacht op begin_ceremony
+main,026DC6,beq,026DB6,gekoppeld,actors/celebration/finale.start,wachten
+main,026DC6,fallthrough,026DC8,gekoppeld,actors/celebration/finale.start,starttijd tegenstander lezen
+main,026DDC,beq,026DE8,gekoppeld,actors/celebration/finale.start,direct exchange
+main,026DDC,fallthrough,026DDE,gekoppeld,actors/celebration/finale.start,uitstel uit paartabel
+main,026DE0,jsr,0008D8,gekoppeld,actors/celebration/finale.start,stagger tot startmoment
+main,026E08,bne,026E14,gekoppeld,actors/celebration/finale.exchange,start links
+main,026E08,fallthrough,026E0A,gekoppeld,actors/celebration/finale.exchange,spiegel start en bestemming
+main,026E2A,jsr,0241FA,gekoppeld,actors/celebration/finale.exchange,motion.travel naar min 160 t.o.v. ontmoetingspunt
+main,026E3C,jsr,02703A,gekoppeld,actors/celebration/finale.exchange,stand bij aankomst
+main,026E44,jsr,0008D8,gekoppeld,actors/celebration/finale.exchange,volgende beurt meeting
+main,026E50,bhi,026E36,gekoppeld,actors/celebration/finale.exchange,wacht op tijd tegenstander
+main,026E50,fallthrough,026E52,gekoppeld,actors/celebration/finale.exchange,ontvang shirt
+main,026E60,bne,026E66,gekoppeld,actors/celebration/finale.exchange,eerste reeks
+main,026E60,fallthrough,026E62,gekoppeld,actors/celebration/finale.exchange,tweede reeks plus veertien
+main,026E6C,beq,026E72,gekoppeld,actors/celebration/finale.exchange,veldspeler
+main,026E6C,fallthrough,026E6E,gekoppeld,actors/celebration/finale.exchange,keeper plus 28
+main,026E7E,jsr,026FC8,gekoppeld,actors/celebration/finale.receive,clips.receive
+main,026E82,bcs,026E92,gekoppeld,actors/celebration/finale.receive,handover naar trading
+main,026E82,fallthrough,026E84,gekoppeld,actors/celebration/finale.receive,ontvangst voortzetten
+main,026E88,jsr,0008D8,gekoppeld,actors/celebration/finale.receive,volgende beurt
+main,026E90,bra,026E78,gekoppeld,actors/celebration/finale.receive,herhaal tot einde receive
+main,026EA0,jsr,026FC8,gekoppeld,actors/celebration/finale.change,clips.change na eigen uitstel
+main,026EA4,bcs,026EB4,gekoppeld,actors/celebration/finale.change,shirt tonen
+main,026EA4,fallthrough,026EA6,gekoppeld,actors/celebration/finale.change,omkleden voortzetten
+main,026EAA,jsr,0008D8,gekoppeld,actors/celebration/finale.change,volgende beurt
+main,026EB2,bra,026E9A,gekoppeld,actors/celebration/finale.change,herhaal tot einde change
+main,026EC8,jsr,026FC8,gekoppeld,actors/celebration/finale.display,film_shirt basis plus dertien en clips.display
+main,026ECC,bcs,026EDC,gekoppeld,actors/celebration/finale.display,laatste beeld verlopen
+main,026ECC,fallthrough,026ECE,gekoppeld,actors/celebration/finale.display,shirt tonen
+main,026ED2,jsr,0008D8,gekoppeld,actors/celebration/finale.display,volgende beurt
+main,026EDA,bra,026EC2,gekoppeld,actors/celebration/finale.display,herhaal tot einde display
+main,026EDC,jsr,000A82,gekoppeld,actors/celebration/finale.display,hide beëindigt taak
+main,026F66,bgt,026F74,gekoppeld,content/ending_cast.strip,pose aanhouden
+main,026F66,fallthrough,026F68,gekoppeld,content/ending_cast.strip,volgende pose en medaille
+main,026F6E,bpl,026F74,gekoppeld,content/ending_cast.strip,geldige pose
+main,026F6E,fallthrough,026F70,gekoppeld,content/ending_cast.strip,FF eindmarkering
+main,026F72,rts,,gekoppeld,content/ending_cast.strip,Timeline voltooid
+main,026F74,jsr,006760,gekoppeld,video/ending_film.draw,camera.project voor groet en medaille
+main,026F82,bcc,026FC4,gekoppeld,video/ending_film.draw,buiten X min 192 tot 191
+main,026F82,fallthrough,026F84,gekoppeld,video/ending_film.draw,Y toetsen
+main,026F8E,bcc,026FC4,gekoppeld,video/ending_film.draw,buiten Y min 88 tot 247
+main,026F8E,fallthrough,026F90,gekoppeld,video/ending_film.draw,tekenen
+main,026F90,jsr,0068CA,gekoppeld,video/ending_film.draw,schaal uit projectie
+main,026FAA,beq,026FAE,gekoppeld,video/ending_film.draw,veldspeler
+main,026FAA,fallthrough,026FAC,gekoppeld,video/ending_film.draw,keeper krijgt zes extra via ending_cast
+main,026FAE,jsr,002F7A,gekoppeld,video/ending_film.draw,lichaam op eigen diepte
+main,026FBA,bmi,026FC4,gekoppeld,video/ending_film.draw,geen attribuut bij negatief orderbyte
+main,026FBA,fallthrough,026FBC,gekoppeld,video/ending_film.draw,medaille 1612 plus pen
+main,026FC0,jsr,002F7A,gekoppeld,video/ending_film.draw,film_prop één diepte vóór lichaam
+main,026FC6,rts,,gekoppeld,video/ending_film.draw,klok loopt ook buiten beeld
+main,026FCA,bgt,026FD8,gekoppeld,content/ending_cast.strip,duur inclusief ingevoegde wachttijd
+main,026FCA,fallthrough,026FCC,gekoppeld,content/ending_cast.strip,volgende shirtpose
+main,026FD2,bpl,026FD8,gekoppeld,content/ending_cast.strip,geldige pose
+main,026FD2,fallthrough,026FD4,gekoppeld,content/ending_cast.strip,FF eindmarkering
+main,026FD6,rts,,gekoppeld,content/ending_cast.strip,Timeline klaar
+main,026FD8,jsr,006760,gekoppeld,video/ending_film.draw,camera.project voor shirtwissel
+main,026FE6,bcc,027036,gekoppeld,video/ending_film.draw,X buiten bereik
+main,026FE6,fallthrough,026FE8,gekoppeld,video/ending_film.draw,Y toetsen
+main,026FF2,bcc,027036,gekoppeld,video/ending_film.draw,Y buiten bereik
+main,026FF2,fallthrough,026FF4,gekoppeld,video/ending_film.draw,tekenen
+main,026FF4,jsr,0068CA,gekoppeld,video/ending_film.draw,schaal uit projectie
+main,027000,bpl,027006,gekoppeld,video/ending_film.draw,alle getoonde shirtposes 0..13
+main,027000,fallthrough,027002,onbereikbaar,,26A84 en 26AD4 bevatten alleen poses 0..13 en FF dat op 26FD2 stopt
+main,02700A,bcs,027012,gekoppeld,video/ending_film.draw,origineel palet tot pose tien
+main,02700A,fallthrough,02700C,gekoppeld,video/ending_film.draw,ruilpalet vanaf elf
+main,02701A,jsr,002F7A,gekoppeld,video/ending_film.draw,lichaam met gekozen palet
+main,027030,beq,027036,gekoppeld,video/ending_film.draw,geen los shirt
+main,027030,fallthrough,027032,gekoppeld,video/ending_film.draw,extra shirtlaag
+main,027032,jsr,002F7A,gekoppeld,video/ending_film.draw,film_shirt één diepte vóór lichaam met ruilkleuren
+main,027038,rts,,gekoppeld,video/ending_film.draw,tijd loopt door buiten beeld
+main,027046,beq,02704E,gekoppeld,actors/celebration/finale.stand,veldspeler
+main,027046,fallthrough,027048,gekoppeld,actors/celebration/finale.stand,keeper
+main,027048,jmp,013374,gekoppeld,actors/celebration/finale.stand,goalkeeper.stand ready
+main,02704E,jmp,00C6CE,gekoppeld,actors/celebration/finale.stand,footballer.stand per octant
+main,027064,bgt,027070,gekoppeld,content/ending_cast.strip,uitreiker houdt pose
+main,027064,fallthrough,027066,gekoppeld,content/ending_cast.strip,volgende pose
+main,02706A,bpl,027070,gekoppeld,content/ending_cast.strip,geldige pose
+main,02706A,fallthrough,02706C,gekoppeld,content/ending_cast.strip,FF eindmarkering
+main,02706E,rts,,gekoppeld,content/ending_cast.strip,einde uitreikclip
+main,027074,jsr,006760,gekoppeld,video/ending_film.draw,camera.project voor uitreiker
+main,027082,bcc,0270A2,gekoppeld,video/ending_film.draw,X buiten bereik
+main,027082,fallthrough,027084,gekoppeld,video/ending_film.draw,Y toetsen
+main,02708E,bcc,0270A2,gekoppeld,video/ending_film.draw,Y buiten bereik
+main,02708E,fallthrough,027090,gekoppeld,video/ending_film.draw,tekenen
+main,027090,jsr,0068CA,gekoppeld,video/ending_film.draw,schaal uit projectie
+main,02709E,jsr,002F7A,gekoppeld,video/ending_film.draw,marshal op diepte Y min acht met pose vanaf 1602
+main,0270A6,rts,,gekoppeld,video/ending_film.draw,tijd loopt door buiten beeld
+main,0270D8,jsr,027062,gekoppeld,game/medal_presenter.walk,clips.walk
+main,0270DC,bcs,0270D4,gekoppeld,game/medal_presenter.walk,loopclip herhalen
+main,0270DC,fallthrough,0270DE,gekoppeld,game/medal_presenter.walk,pose aanhouden
+main,0270E2,jsr,0008D8,gekoppeld,game/medal_presenter.walk,volgende beurt vóór stap van vier
+main,0270F2,bgt,0270D8,gekoppeld,game/medal_presenter.walk,nog onderweg
+main,0270F2,fallthrough,0270F4,gekoppeld,game/medal_presenter.walk,ontvanger vrijgeven
+main,0270F8,beq,027104,gekoppeld,game/medal_presenter.walk,camera volgt niet
+main,0270F8,fallthrough,0270FA,gekoppeld,game/medal_presenter.walk,tracking.lock op ontvanger
+main,02711C,jsr,027062,gekoppeld,game/medal_presenter.register,clips.present bij aankomst
+main,027124,jsr,0008D8,gekoppeld,game/medal_presenter.register,volgende uitreikbeurt
+main,02712C,jsr,027062,gekoppeld,game/medal_presenter.register,presenter tijdlijn voortzetten
+main,027130,bcc,027120,gekoppeld,game/medal_presenter.register,nog bezig
+main,027130,fallthrough,027132,gekoppeld,game/medal_presenter.register,next_player
+main,027134,counter expired,027138,gekoppeld,game/medal_presenter.register,extra 280h naar uitgang
+main,027134,dbra,0270D2,gekoppeld,game/medal_presenter.register,volgende van elf
+main,027142,jsr,027062,gekoppeld,game/medal_presenter.walk,clips.walk naar uitgang
+main,027146,bcs,02713E,gekoppeld,game/medal_presenter.walk,loopclip herhalen
+main,027146,fallthrough,027148,gekoppeld,game/medal_presenter.walk,pose aanhouden
+main,02714C,jsr,0008D8,gekoppeld,game/medal_presenter.walk,volgende beurt vóór stap van vier
+main,027158,bgt,027142,gekoppeld,game/medal_presenter.walk,nog onderweg
+main,027158,fallthrough,02715A,gekoppeld,game/medal_presenter.walk,medals_presented
+main,02715E,jsr,000A82,gekoppeld,game/medal_presenter.walk,uitreiker verbergen en idle
 main,02722A,jsr,0008D8,open,,
 main,02723E,bmi,027252,open,,
 main,02723E,fallthrough,027240,open,,

@@ -73,6 +73,15 @@ def analyze(data, base, mode, vectors, tables, out):
         # 12BB0 / 12BBA: stretch poses and DBRA counters; 12C04: folded arms.
         reserve(0x12bde, 0x12bf2, 'poses')
         reserve(0x12c2e, 0x12c34, 'poses')
+        # Ceremony dispatchers branch past the two spare task exits.
+        pending.extend((0x26730, 0x26c74))
+        reserve(0x26736, 0x2674e, 'lap_marks')
+        reserve(0x269d4, 0x26a84, 'shirt_pairs')
+        reserve(0x26a84, 0x26b26, 'poses')
+        reserve(0x26cf0, 0x26cfc, 'partner_marks')
+        reserve(0x26ee2, 0x26f50, 'poses')
+        reserve(0x26f50, 0x26f64, 'medals')
+        reserve(0x27054, 0x27062, 'poses')
         # 18DC / 1A78 scale the descriptor byte by two. The JSR uses
         # the table base; 1AC8C instead adds the offset to its own slot.
         for table, count in ((0x1878, 5), (0x1a4e, 5), (0x1ac70, 12)):
@@ -242,6 +251,13 @@ def analyze(data, base, mode, vectors, tables, out):
                 elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_SHORT:
                     target, = struct.unpack_from('>h', data, offset+2)
                     target &= 0xffffffff
+                elif pc == 0x267d8:
+                    # A0 starts with straight travel; every subsequent
+                    # lap marker uses the turning approach loaded at 267DC.
+                    for load in (0x267b2, 0x267dc):
+                        entry, = struct.unpack_from('>I', data, load+2)
+                        transfer(pc, entry, 'jsr')
+                    target = None
                 elif pc == 0x11c02:
                     # 11AF0 saves A0 in (A6). Two paths select the same parry.
                     targets = set()

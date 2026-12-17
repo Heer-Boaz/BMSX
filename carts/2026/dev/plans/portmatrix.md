@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 16.014 | 10.196 | 2.491 | 65 | 995 | 259 | 80 | 1.928 | 63,67% |
+| main | 16.017 | 10.447 | 2.240 | 65 | 995 | 262 | 80 | 1.928 | 65,22% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.527 | 10.196 | 2.491 | 65 | 1.008 | 259 | 80 | 2.428 | 61,69% |
+| Samen | 16.530 | 10.447 | 2.240 | 65 | 1.008 | 262 | 80 | 2.428 | 63,20% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 363 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 357 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -24,7 +24,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 | Controle | Bereik | Uitkomst |
 |---|---|---|
 | CPU-index | 1.187/1.187 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 91/91 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.270 |
+| Indirect en decoderstops | 90/90 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.270 |
 | Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2671A–2715E | Eindfilms: 251 gekoppeld, 3 onbereikbaar via bekende ingangen, 0 open. 267D8 volgt 241FA en daarna 24296. | Tekenmarges en dieptevolgorde van uitreiker, shirts en medailles gecorrigeerd. ending_film en ending_screen: 8 geslaagd. |
 | 1101A–1363E | Keeper: 1.380 routes, 1.323 gekoppeld, 36 onbereikbaar via bekende ingangen, 7 demo, 7 zonder effect, 6 bord, 1 ontbreekt, 0 open. 131C2 gebruikt bij de doeltrap ook register D1 uit de spritevolgorde; de cart draait naar kick_heading. | Hervatting via whistle, klok tijdens melding, grondcontact bij Super Shot, netcontact vóór zichttoets, richtingsbyte na Hyper Shot en woordomloop van de pas. keeper, keeper_defence, special, setpiece, restart_orders, goal_restart, coach_rules, penalties: 91 geslaagd. |
 | 11880–1217C · 8600 | Zes reddingsstijlen via 11C02: 375 routes in 11880–1217C, 366 gekoppeld, vier demo, vier bord, één zonder effect. Krachtcontact tijdens bestaande redding volgt 11FDC/12058. | Statische ROM-index en takken vergeleken. keeper, keeper_defence, special, setpiece, goal_restart: 70 geslaagd; geen afzonderlijke proef voor een tweede schot tijdens de sprong. |
 | 1101A–1182C · 1303C–132F6 | 421 routes, 406 gekoppeld. Afwijking 131C2: draai bij vaste trapbeelden. | 110D2–110D6 voegt 199 instructies en 83 routes toe. Geen gebaarloting buiten beeld, byte- en woordverschillen voor keepersvaardigheid, loopfase tijdens doeltrap. Zes BLua32-suites: 98 geslaagd. |
@@ -552,7 +553,6 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 2401A | 23FB4 + taakoffset | Zie 22 veldtaken. |
 | 2422E,24344 | +78 van de speler: 2417E/24168/2512A | Drie bewegingsvarianten in celebration_motion.lua. Keeperloop 241D0 sluit Y −88..−81 uit, ending_film.draw niet. Zichtbaar effect niet gemeten. |
 | 257CA | 2560A + D7, start 25E → 25868 | Apart optioneel programma, zie taak 32. |
-| 267D8 | 267B2 zet A0 op 241FA | Ereronde, zie eindfilms.md. |
 | 2E28A | 2E292 | Twee groepen, 40 landenposities. |
 | 2F0F2,2F12A | 2F0FA (9) en 2F132 (4) | Hergroepering, zie assembly.md en verschil na rood. |
 | 2F842,30628 | 2F84A/30630, elk acht posities | Eerste balcontact per ronde. Zie P1. |
