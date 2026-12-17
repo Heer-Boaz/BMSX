@@ -86,7 +86,8 @@ return { kind = 'unit',
 		const frames = stack.data.frames.filter(frame => frame.kind === 'source'
 			&& frame.resource.contextId === module.resource.contextId && frame.resource.path === module.resource.path);
 		assert.ok(frames.length > 0); assert.ok(frames.every(frame => frame.domain === 0));
-		const bios = stack.data.frames.find(frame => frame.domain === -1)!;
+		// The builtin raise has a system-domain frame of its own, without source; its BIOS caller has source.
+		const bios = stack.data.frames.find(frame => frame.domain === -1 && frame.kind === 'source')!;
 		const biosSource = await tools.execute('studio_read_test_frame_source', { frame: bios.reference }); assert.ok(biosSource.kind === 'test-frame-source');
 		assert.equal(biosSource.data.status, 'available'); assert.match(biosSource.data.text!, /raise\(message\)/);
 		let foundSame = false;
@@ -124,7 +125,8 @@ return { kind = 'unit',
 	const ordinary = service.inspect(result), model = new TestTargetInspectionModel(ordinary);
 	const root = model.tree.roots[0]; assert.equal(root.expandable, true); assert.equal(root.children.length, 0);
 	root.collapsed = false; model.resolve(root); assert.ok(root.children.length > 0);
-	const uiFrame = root.children.find(node => node.element.frame !== undefined)!;
+	// The running frame is the builtin raise, which has no scopes; its BIOS caller has.
+	const uiFrame = root.children.find(node => node.element.frame !== undefined && node.element.label === 'error')!;
 	uiFrame.collapsed = false; model.resolve(uiFrame); assert.equal(uiFrame.children.length, 3);
 	const scopeNode = uiFrame.children.find(node => node.expandable)!;
 	scopeNode.collapsed = false; model.resolve(scopeNode); assert.ok(scopeNode.children.length > 0);
