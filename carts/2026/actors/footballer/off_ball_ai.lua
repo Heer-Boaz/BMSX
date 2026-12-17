@@ -81,7 +81,9 @@ local defend<const> = function(match, player, tick)
 	-- 2fd6a: only the nearest defender contests a high loose ball.
 	if first and not held and match.round>=2 and player.distance<=0xa0
 		and ball.z>=0x1000000 and ball.z<0x3010000 then
-		player.target=player.bearing
+		-- 2FD9E returns through 2FC14, not the pursuit continuation
+		-- at 2FC1E. A missed header starts a new reaction window.
+		player.target,player.pursuing=player.bearing,false
 		player.state_machines:dispatch('contest_header')
 		return
 	end

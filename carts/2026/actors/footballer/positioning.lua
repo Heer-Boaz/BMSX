@@ -174,7 +174,11 @@ end
 
 local pursue<const> = function(self)
 	if not self.defending then return '/recover' end
-	if self.run_left == 0 then return '/shape' end
+	if self.run_left == 0 then
+		-- 2FEB8 records only completed runs, including support runs.
+		self.pursuit_heading=self.target
+		return '/shape'
+	end
 	self.run_left = self.run_left - 1
 	stride(self)
 end
@@ -275,11 +279,7 @@ local register<const> = function()
 					brake(self)
 				end,
 			},
-			press = {
-				entering_state = press,
-				update = pursue,
-				exiting_state = function(self) self.pursuit_heading=self.target end,
-			},
+			press = { entering_state = press, update = pursue },
 			intercept = { entering_state = intercept_pass, update = pursue },
 			cover_delay = {
 				entering_state = function(self)

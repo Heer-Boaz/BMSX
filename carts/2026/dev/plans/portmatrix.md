@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 6.568 | 6.434 | 64 | 394 | 198 | 58 | 1.912 | 42,03% |
+| main | 15.628 | 7.538 | 5.432 | 64 | 414 | 209 | 59 | 1.912 | 48,23% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 6.568 | 6.434 | 64 | 407 | 198 | 58 | 2.412 | 40,69% |
+| Samen | 16.141 | 7.538 | 5.432 | 64 | 427 | 209 | 59 | 2.412 | 46,70% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2E954–2F340, 2F814–3009C, 305FA–30EA8 | Beide landengroepen vergeleken: 278 overeenkomstige aanvalsposities met afzonderlijke rolgrenzen en 12 extra demoposities in groep twee; 315 verdedigingsposities per groep. Na kopduel opnieuw reageren. Alleen voltooide achtervolgingen bepalen de remhoek. | 1.002 routes gesloten, waarvan 970 gekoppeld. Open in 2E000–30EAC: 2E75C en 2F0FA. positioning, attack, clearance, opposition, loose_ball, orders, two_ports, regroup: 131 geslaagd. |
 | 2E252–2E952, 2EEF8–2EFC8, 2F7B2–2F810, 30280–305F6 | Landenkeuze AI, looplijnen en druk. Bewakers per flank vervangen, tweede joystick bij eerste selectie toegestaan, wisselblokkering en loopbonus hersteld. Rustpose tijdens veldinvasie behalve bij de melding. | 340 routes gesloten. 2E75C blijft open vóór taakvervanging. invasion, orders, two_ports, positioning, opposition, attack, pass_credit: 98 geslaagd. |
 | 2D4C4–2E11A | Actiemenu: gedeelde deadline bij EXIT en heropenen, cursor bij toetreding, teamkop, bevestiging bij hoog saldo, coach en actie-HUD. | 364 routes: 265 gekoppeld, 6 ontbrekend (kastindelingen), 34 bord, 19 onbereikbaar, 40 demo. orders, orders_screen, two_ports, cup, special, special_screen: 89 geslaagd. |
 | 2C938–2D45A | 169 extra routes beoordeeld. De twee rijen bewaren afzonderlijk hun volgende poort, ook tussen losse strafschoppen. Bij de overgang stopt cue 37 met de andere reacties. Vierpoorts bordkeuze 2D3C0 ontbreekt nog. | Eenmalige coöpproef: vóór correctie steeds P1, na correctie P1 en P2 afwisselend als nemer en keeper. score_audio, goal_audio, celebration, penalties, two_ports en discipline: 83/83. |
@@ -313,7 +314,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 
 | ROM | Selectie | Cart | Bewijsgrens |
 |---|---|---|---|
-| 2F8C0 / 306A6 | Spelersbyte +1A = 0 of 3 | Geen uitsluiting van drukberekening | +1A was FF in alle 22 slots van drie flank-shot RAM-opnamen |
+| 2F8C0 / 306A6 | Spelersbyte +1A = 0 of 3 | Drukberekening blijft actief bij betaald spel | 8924 schrijft de demoactie naar alle veldslots. D336 en D46E wijzigen alleen de duur en respectievelijk snelheid of bewakingsrichting, niet +1A. |
 | 30000 / 30E0C | +1A = 1 | Rechtstreeks BE58 → B352 ontbreekt; sliding zelf bestaat | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
 | 2F312–2F324 | +1A = 2, open spel | game/formation selecteert tweede X-tabel 2F35A; 11/12 waarden verschillen | D48A → D4AC schrijft 2 na selectie; orders.overrun controleert de gewijzigde veldpositie |
 | A8D6–A900 | +1A = 5 | Afzonderlijke passvariant ontbreekt | Automatische variant uit demo 08924; betaald via C en game/orders, niet via +1A |
