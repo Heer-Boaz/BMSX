@@ -193,12 +193,17 @@ def analyze(data, base, mode, vectors, tables, out):
                         elif data.startswith(b'\x48\x79', arg_end-6):
                             entry, = struct.unpack_from('>I', data, arg_end-4)
                             transfer(base+arg_end-6, entry, 'task vector')
-                    # Task 7 starts at the longword pushed before its slot ID:
-                    # move.l #entry,-(a7); move.w #7,-(a7); jsr 9f0.w
-                    if (target == 0x9f0 and data.startswith(b'\x3f\x3c\x00\x07', offset-4)
+                    # Both task allocators end at A12, which places the
+                    # argument after the slot handler. DB4 is RTS, so only
+                    # those slots consume this longword as a continuation.
+                    if (target in (0x9e6, 0x9f0, 0xa56, 0xa60)
+                            and data.startswith(b'\x3f\x3c', offset-4)
                             and data.startswith(b'\x2f\x3c', offset-10)):
-                        entry, = struct.unpack_from('>I', data, offset-8)
-                        transfer(pc-10, entry, 'task 7')
+                        slot, = struct.unpack_from('>H', data, offset-2)
+                        handler, = struct.unpack_from('>I', data, 0xc70+4*slot)
+                        if handler == 0xdb4:
+                            entry, = struct.unpack_from('>I', data, offset-8)
+                            transfer(pc-10, entry, f'task {slot:X}')
                     # Task exit branches to 8f4 and switches stacks, never returns here.
                     if target == 0xa82:
                         break
@@ -242,8 +247,8 @@ def analyze(data, base, mode, vectors, tables, out):
             pc = end
 
     entries = [(target, source, kind) for source, target, kind in edges
-               if kind in ('vector', 'table', 'boot continuation', 'task vector',
-                           'task 7', 'input handler', 'effect continuation', 'airborne callback',
+               if kind.startswith('task ') or kind in ('vector', 'table', 'boot continuation',
+                           'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
                            'scene phase', 'gait callback', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
