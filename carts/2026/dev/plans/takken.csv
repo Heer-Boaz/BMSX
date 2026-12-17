@@ -1294,108 +1294,108 @@ main,004A02,jsr,0008D8,open,,
 main,004A0A,bne,0049FE,open,,
 main,004A0A,fallthrough,004A0C,open,,
 main,004A0C,rts,,open,,
-main,004D5E,jsr,003F9E,open,,
-main,004D6A,bmi,004D76,open,,
-main,004D6A,fallthrough,004D6C,open,,
-main,004D6E,jsr,001A58,open,,
-main,004D74,bra,004D68,open,,
-main,004D88,counter expired,004D8C,open,,
-main,004D88,dbra,004D86,open,,
-main,004D8C,counter expired,004D90,open,,
-main,004D8C,dbra,004D82,open,,
-main,004D94,jsr,0009E6,open,,
-main,004DA6,beq,004DD0,open,,
-main,004DA6,fallthrough,004DA8,open,,
-main,004DAE,jsr,0024B8,open,,
-main,004DCE,bra,004DF8,open,,
-main,004DD6,jsr,0024B8,open,,
-main,004E1A,jsr,006628,open,,
-main,004E2A,jsr,005CFE,open,,
-main,004E2E,trap,,open,,
+main,004D5E,jsr,003F9E,bord,F3 servicestart,ruim lopende geluiden op
+main,004D6A,bmi,004D76,bord,F3 servicestart,negatieve lijstterminator naar tegelvulling
+main,004D6A,fallthrough,004D6C,bord,F3 servicestart,volgende stopcode
+main,004D6E,jsr,001A58,bord,F3 servicestart,stop geluid uit tabel 4D3E
+main,004D74,bra,004D68,bord,F3 servicestart,lees volgend woord
+main,004D88,counter expired,004D8C,bord,F3 servicestart,acht kopieën gereed
+main,004D88,dbra,004D86,bord,F3 servicestart,herhaal patroonwoord
+main,004D8C,counter expired,004D90,bord,F3 servicestart,acht patronen gereed
+main,004D8C,dbra,004D82,bord,F3 servicestart,vorig bronpatroon vanaf 4E60
+main,004D94,jsr,0009E6,bord,F3 servicestart,start taak 43
+main,004DA6,beq,004DD0,bord,F3 servicestart,regio drie International Cup
+main,004DA6,fallthrough,004DA8,bord,F3 servicestart,andere regio Hat Trick Hero
+main,004DAE,jsr,0024B8,bord,F3 servicestart,titel Hat Trick Hero
+main,004DCE,bra,004DF8,bord,F3 servicestart,vul gedeelde versievelden
+main,004DD6,jsr,0024B8,bord,F3 servicestart,titel International Cup
+main,004E1A,jsr,006628,bord,F3 servicestart,bouwdatum en tijd
+main,004E2A,jsr,005CFE,bord,F3 servicestart,servicehoofdmenu 4E64
+main,004E2E,trap,,bord,F3 servicestart,trap A na afsluiten
 main,004E86,menu action,00566C,bord,F3 servicevenster,monitorproef
 main,004E96,menu action,0057F2,bord,F3 servicevenster,poortproef
 main,004EA6,menu action,004EE2,bord,F3 servicevenster,geluidsmenu
 main,004EB8,menu action,0050D6,bord,F3 servicevenster,kies regionale configuratietabel
 main,004ECC,menu action,005620,bord,F3 servicevenster,bevestiging fabrieksinstellingen
-main,004EEC,jmp,005CFE,open,,
+main,004EEC,jmp,005CFE,bord,F3 geluidstest,open venster 4EF0
 main,004F0C,menu draw,004F3A,bord,F3 servicevenster,geluidscode
 main,004F1C,menu draw,004FBE,bord,F3 servicevenster,volumebalk
 main,004F2C,menu draw,00505C,bord,F3 servicevenster,balansbalk
 main,004F36,menu action,00554E,bord,F3 servicevenster,vraag wijzigingen op te slaan
-main,004F3E,bne,004F5C,open,,
-main,004F3E,fallthrough,004F40,open,,
-main,004F40,jsr,005E46,open,,
-main,004F48,beq,004F6A,open,,
-main,004F48,fallthrough,004F4A,open,,
-main,004F4E,beq,004F80,open,,
-main,004F4E,fallthrough,004F50,open,,
-main,004F54,beq,004F92,open,,
-main,004F54,fallthrough,004F56,open,,
-main,004F5A,beq,004FAA,open,,
-main,004F5A,fallthrough,004F5C,open,,
-main,004F62,jsr,002536,open,,
-main,004F68,rts,,open,,
-main,004F78,bcc,004F5C,open,,
-main,004F78,fallthrough,004F7A,open,,
-main,004F7E,bra,004F5C,open,,
-main,004F84,bcc,004F5C,open,,
-main,004F84,fallthrough,004F86,open,,
-main,004F90,bra,004F5C,open,,
-main,004F96,jsr,001A58,open,,
-main,004FA2,jsr,001898,open,,
-main,004FA8,bra,004F5C,open,,
-main,004FAE,jsr,001A58,open,,
-main,004FB6,jsr,001A58,open,,
-main,004FBC,bra,004F5C,open,,
-main,004FC2,bne,004FD4,open,,
-main,004FC2,fallthrough,004FC4,open,,
-main,004FC4,jsr,005E46,open,,
-main,004FCC,beq,005008,open,,
-main,004FCC,fallthrough,004FCE,open,,
-main,004FD2,beq,004FFC,open,,
-main,004FD2,fallthrough,004FD4,open,,
-main,004FE4,jsr,00265A,open,,
-main,004FF2,jsr,0024B8,open,,
-main,004FFA,rts,,open,,
-main,005004,bcs,00500E,open,,
-main,005004,fallthrough,005006,open,,
-main,005006,bra,005010,open,,
-main,00500C,bcs,005010,open,,
-main,00500C,fallthrough,00500E,open,,
-main,005010,bsr,005016,open,,
-main,005012,bra,004FD4,open,,
-main,005034,bsr,00504A,open,,
-main,005040,bsr,00504A,open,,
-main,005048,rts,,open,,
-main,00504C,bmi,005058,open,,
-main,00504C,fallthrough,00504E,open,,
-main,005052,bls,005056,open,,
-main,005052,fallthrough,005054,open,,
-main,005056,rts,,open,,
-main,00505A,rts,,open,,
-main,005060,bne,005072,open,,
-main,005060,fallthrough,005062,open,,
-main,005062,jsr,005E46,open,,
-main,00506A,beq,0050B4,open,,
-main,00506A,fallthrough,00506C,open,,
-main,005070,beq,0050C0,open,,
-main,005070,fallthrough,005072,open,,
-main,005086,jsr,00265A,open,,
-main,005094,jsr,0024B8,open,,
-main,0050A0,bpl,0050AA,open,,
-main,0050A0,fallthrough,0050A2,open,,
-main,0050AC,jsr,002536,open,,
-main,0050B2,rts,,open,,
-main,0050BC,blt,0050CA,open,,
-main,0050BC,fallthrough,0050BE,open,,
-main,0050BE,bra,0050CC,open,,
-main,0050C8,ble,0050CC,open,,
-main,0050C8,fallthrough,0050CA,open,,
-main,0050CE,bsr,005016,open,,
-main,0050D4,bra,005072,open,,
-main,0050E8,bne,0050EE,open,,
-main,0050E8,fallthrough,0050EA,open,,
-main,0050EE,jmp,005CFE,open,,
+main,004F3E,bne,004F5C,bord,F3 geluidstest,niet geselecteerd alleen tekenen
+main,004F3E,fallthrough,004F40,bord,F3 geluidstest,lees bediening geluidscode
+main,004F40,jsr,005E46,bord,F3 geluidstest,filter invoer
+main,004F48,beq,004F6A,bord,F3 geluidstest,verhoog code
+main,004F48,fallthrough,004F4A,bord,F3 geluidstest,test verlagen
+main,004F4E,beq,004F80,bord,F3 geluidstest,verlaag code
+main,004F4E,fallthrough,004F50,bord,F3 geluidstest,test starten
+main,004F54,beq,004F92,bord,F3 geluidstest,start gekozen geluid
+main,004F54,fallthrough,004F56,bord,F3 geluidstest,test stoppen
+main,004F5A,beq,004FAA,bord,F3 geluidstest,stop geluid
+main,004F5A,fallthrough,004F5C,bord,F3 geluidstest,toon huidige waarde
+main,004F62,jsr,002536,bord,F3 geluidstest,toon hexcode
+main,004F68,rts,,bord,F3 geluidstest,einde coderegel
+main,004F78,bcc,004F5C,bord,F3 geluidstest,binnen maximum 7FBD0
+main,004F78,fallthrough,004F7A,bord,F3 geluidstest,overschrijding terug naar nul
+main,004F7E,bra,004F5C,bord,F3 geluidstest,teken nul
+main,004F84,bcc,004F5C,bord,F3 geluidstest,geen onderloop
+main,004F84,fallthrough,004F86,bord,F3 geluidstest,neem maximumcode
+main,004F90,bra,004F5C,bord,F3 geluidstest,teken maximum
+main,004F96,jsr,001A58,bord,F3 geluidstest,stop eerder gekozen code 1482 vóór starten
+main,004FA2,jsr,001898,bord,F3 geluidstest,start nieuwe code via 1898
+main,004FA8,bra,004F5C,bord,F3 geluidstest,teken na start
+main,004FAE,jsr,001A58,bord,F3 geluidstest,stop eerder gespeelde code
+main,004FB6,jsr,001A58,bord,F3 geluidstest,stop huidige keuze
+main,004FBC,bra,004F5C,bord,F3 geluidstest,teken na stoppen
+main,004FC2,bne,004FD4,bord,F3 geluidstest,teken zonder volume-invoer
+main,004FC2,fallthrough,004FC4,bord,F3 geluidstest,geselecteerd lees toetsen
+main,004FC4,jsr,005E46,bord,F3 geluidstest,filter volumetoetsen
+main,004FCC,beq,005008,bord,F3 geluidstest,volume omlaag
+main,004FCC,fallthrough,004FCE,bord,F3 geluidstest,test omhoog
+main,004FD2,beq,004FFC,bord,F3 geluidstest,volume omhoog
+main,004FD2,fallthrough,004FD4,bord,F3 geluidstest,teken bestaand volume
+main,004FE4,jsr,00265A,bord,F3 geluidstest,teken acht vakken volumebalk
+main,004FF2,jsr,0024B8,bord,F3 geluidstest,label MAX
+main,004FFA,rts,,bord,F3 geluidstest,einde volumeregel
+main,005004,bcs,00500E,bord,F3 geluidstest,sla volume onder 64 op
+main,005004,fallthrough,005006,bord,F3 geluidstest,limiet bereikt
+main,005006,bra,005010,bord,F3 geluidstest,pas bestaand volume toe op bovengrens
+main,00500C,bcs,005010,bord,F3 geluidstest,behoud bij onderloop
+main,00500C,fallthrough,00500E,bord,F3 geluidstest,sla lager volume op
+main,005010,bsr,005016,bord,F3 geluidstest,schrijf vier kanalen
+main,005012,bra,004FD4,bord,F3 geluidstest,teken aangepast volume
+main,005034,bsr,00504A,bord,F3 geluidstest,begrens volume min balansbijdrage
+main,005040,bsr,00504A,bord,F3 geluidstest,begrens volume plus balansbijdrage
+main,005048,rts,,bord,F3 geluidstest,niveaus C007F8–FB geschreven
+main,00504C,bmi,005058,bord,F3 geluidstest,negatief wordt nul
+main,00504C,fallthrough,00504E,bord,F3 geluidstest,toets bovengrens
+main,005052,bls,005056,bord,F3 geluidstest,geldig bereik
+main,005052,fallthrough,005054,bord,F3 geluidstest,verzadig op 63
+main,005056,rts,,bord,F3 geluidstest,geef niet-negatief niveau
+main,00505A,rts,,bord,F3 geluidstest,geef nul
+main,005060,bne,005072,bord,F3 geluidstest,alleen balans tekenen
+main,005060,fallthrough,005062,bord,F3 geluidstest,lees bediening
+main,005062,jsr,005E46,bord,F3 geluidstest,filter balanstoetsen
+main,00506A,beq,0050B4,bord,F3 geluidstest,balans plus twee
+main,00506A,fallthrough,00506C,bord,F3 geluidstest,test min twee
+main,005070,beq,0050C0,bord,F3 geluidstest,balans min twee
+main,005070,fallthrough,005072,bord,F3 geluidstest,teken bestaand niveau
+main,005086,jsr,00265A,bord,F3 geluidstest,teken balk op halve omgekeerde schaal
+main,005094,jsr,0024B8,bord,F3 geluidstest,label R met minteken
+main,0050A0,bpl,0050AA,bord,F3 geluidstest,behoud minteken
+main,0050A0,fallthrough,0050A2,bord,F3 geluidstest,toon plus en neem absolute waarde
+main,0050AC,jsr,002536,bord,F3 geluidstest,toon halve grootte hexadecimaal
+main,0050B2,rts,,bord,F3 geluidstest,einde balansregel
+main,0050BC,blt,0050CA,bord,F3 geluidstest,sla verhoging onder 64 op
+main,0050BC,fallthrough,0050BE,bord,F3 geluidstest,bovengrens bereikt
+main,0050BE,bra,0050CC,bord,F3 geluidstest,behoud balans op bovengrens
+main,0050C8,ble,0050CC,bord,F3 geluidstest,behoud bij min 64 of lager
+main,0050C8,fallthrough,0050CA,bord,F3 geluidstest,sla vermindering op
+main,0050CE,bsr,005016,bord,F3 geluidstest,herbereken kanalen vanaf volumebyte
+main,0050D4,bra,005072,bord,F3 geluidstest,teken balans opnieuw
+main,0050E8,bne,0050EE,bord,F3 munttarieven,configuratie 50F2
+main,0050E8,fallthrough,0050EA,bord,F3 munttarieven,regio twee gebruikt 51EC
+main,0050EE,jmp,005CFE,bord,F3 munttarieven,open gekozen configuratievenster
 main,00511A,menu draw,00550C,bord,F3 servicevenster,spelstijl
 main,00512E,menu draw,005422,bord,F3 servicevenster,monitorstand
 main,005142,menu draw,00543E,bord,F3 servicevenster,geluid tijdens attract
@@ -1421,245 +1421,245 @@ main,005298,menu draw,00531C,bord,F3 servicevenster,regio twee munt A eerste reg
 main,00529E,menu draw,0052F4,bord,F3 servicevenster,regio twee munt A tweede regel
 main,0052AC,menu draw,00532C,bord,F3 servicevenster,regio twee voortzettingstarief
 main,0052B6,menu action,00554E,bord,F3 servicevenster,vraag wijzigingen op te slaan
-main,0052BE,bra,0052C4,open,,
-main,0052C4,jsr,0053CC,open,,
-main,0052C8,jsr,0024B8,open,,
-main,0052D2,rts,,open,,
-main,0052D8,bra,0052DE,open,,
-main,0052E2,jsr,0053B6,open,,
-main,0052E6,jsr,0024B8,open,,
-main,0052F2,rts,,open,,
-main,0052F4,bsr,0052DA,open,,
-main,0052FC,beq,00531A,open,,
-main,0052FC,fallthrough,0052FE,open,,
-main,005310,bcc,005318,open,,
-main,005310,fallthrough,005312,open,,
-main,00531A,rts,,open,,
-main,00531C,bsr,0052C0,open,,
-main,005324,beq,00532A,open,,
-main,005324,fallthrough,005326,open,,
-main,00532A,rts,,open,,
-main,005342,bne,00539C,open,,
-main,005342,fallthrough,005344,open,,
-main,005354,bne,00537A,open,,
-main,005354,fallthrough,005356,open,,
-main,005356,jsr,005E46,open,,
-main,00535E,bne,005362,open,,
-main,00535E,fallthrough,005360,open,,
-main,005366,bne,00536A,open,,
-main,005366,fallthrough,005368,open,,
-main,00536C,blt,005376,open,,
-main,00536C,fallthrough,00536E,open,,
-main,005370,bcs,00537A,open,,
-main,005370,fallthrough,005372,open,,
-main,005374,bra,00537A,open,,
-main,005386,beq,00539E,open,,
-main,005386,fallthrough,005388,open,,
-main,00538A,beq,00539E,open,,
-main,00538A,fallthrough,00538C,open,,
-main,00538C,jsr,005410,open,,
-main,005390,jsr,0024B8,open,,
-main,00539A,rts,,open,,
-main,0053A2,jsr,0024B8,open,,
-main,0053B4,rts,,open,,
-main,0053C2,bsr,0053E6,open,,
-main,0053CA,rts,,open,,
-main,0053DA,bsr,0053E6,open,,
-main,0053E4,rts,,open,,
-main,0053E6,beq,0053EC,open,,
-main,0053E6,fallthrough,0053E8,open,,
-main,0053EA,bra,00540E,open,,
-main,0053EC,jsr,005E46,open,,
-main,0053F4,bne,0053F8,open,,
-main,0053F4,fallthrough,0053F6,open,,
-main,0053FC,bne,005400,open,,
-main,0053FC,fallthrough,0053FE,open,,
-main,005402,ble,00540C,open,,
-main,005402,fallthrough,005404,open,,
-main,005406,bls,00540E,open,,
-main,005406,fallthrough,005408,open,,
-main,00540A,bra,00540E,open,,
-main,005420,rts,,open,,
-main,005426,jsr,0055AE,open,,
-main,00542A,rts,,open,,
-main,005442,jsr,0055AE,open,,
-main,005446,rts,,open,,
-main,00545C,jsr,0055AE,open,,
-main,005460,rts,,open,,
-main,005484,jsr,0055AE,open,,
-main,005488,rts,,open,,
-main,00549E,jsr,0055AE,open,,
-main,0054A2,rts,,open,,
-main,0054B8,jsr,0055AE,open,,
-main,0054BC,rts,,open,,
-main,0054D2,jsr,0055AE,open,,
-main,0054D6,rts,,open,,
-main,0054F0,jsr,0055AE,open,,
-main,0054F4,rts,,open,,
-main,005510,jsr,0055AE,open,,
-main,005514,rts,,open,,
-main,005558,jsr,005CFE,open,,
-main,00555C,jmp,005ECE,open,,
+main,0052BE,bra,0052C4,bord,F3 munttarieven,kies munt B voor aantal munten
+main,0052C4,jsr,0053CC,bord,F3 munttarieven,wijzig hoge nibble
+main,0052C8,jsr,0024B8,bord,F3 munttarieven,label munten
+main,0052D2,rts,,bord,F3 munttarieven,muntenregel klaar
+main,0052D8,bra,0052DE,bord,F3 munttarieven,kies munt B voor aantal credits
+main,0052E2,jsr,0053B6,bord,F3 munttarieven,wijzig lage nibble
+main,0052E6,jsr,0024B8,bord,F3 munttarieven,label credits
+main,0052F2,rts,,bord,F3 munttarieven,creditregel klaar
+main,0052F4,bsr,0052DA,bord,F3 munttarieven,regio twee wijzig credits A
+main,0052FC,beq,00531A,bord,F3 munttarieven,geen tariefinvoer
+main,0052FC,fallthrough,0052FE,bord,F3 munttarieven,vergelijk hoge nibbles
+main,005310,bcc,005318,bord,F3 munttarieven,direct naar wissen 1499
+main,005310,fallthrough,005312,bord,F3 munttarieven,vervang hoge nibble vóór wissen 1499
+main,00531A,rts,,bord,F3 munttarieven,einde creditwijziging regio twee
+main,00531C,bsr,0052C0,bord,F3 munttarieven,regio twee wijzig muntental A
+main,005324,beq,00532A,bord,F3 munttarieven,geen tariefinvoer
+main,005324,fallthrough,005326,bord,F3 munttarieven,wis 1499
+main,00532A,rts,,bord,F3 munttarieven,einde muntwijziging regio twee
+main,005342,bne,00539C,bord,F3 munttarieven,credits niet één wis vervolgtarief
+main,005342,fallthrough,005344,bord,F3 munttarieven,afzonderlijk tarief mogelijk
+main,005354,bne,00537A,bord,F3 munttarieven,niet geselecteerd behoud tarief
+main,005354,fallthrough,005356,bord,F3 munttarieven,lees bediening
+main,005356,jsr,005E46,bord,F3 munttarieven,filter tarieftoetsen
+main,00535E,bne,005362,bord,F3 munttarieven,niet verhogen
+main,00535E,fallthrough,005360,bord,F3 munttarieven,verhoog
+main,005366,bne,00536A,bord,F3 munttarieven,niet verlagen
+main,005366,fallthrough,005368,bord,F3 munttarieven,verlaag
+main,00536C,blt,005376,bord,F3 munttarieven,onderloop naar standaardprijs min één
+main,00536C,fallthrough,00536E,bord,F3 munttarieven,toets prijsgrens
+main,005370,bcs,00537A,bord,F3 munttarieven,onder standaardprijs
+main,005370,fallthrough,005372,bord,F3 munttarieven,begin opnieuw bij nul
+main,005374,bra,00537A,bord,F3 munttarieven,verwerk nulprijs
+main,005386,beq,00539E,bord,F3 munttarieven,nul betekent standaardtarief
+main,005386,fallthrough,005388,bord,F3 munttarieven,vergelijk met spelprijs
+main,00538A,beq,00539E,bord,F3 munttarieven,gelijk toon standaardtarief
+main,00538A,fallthrough,00538C,bord,F3 munttarieven,toon eigen prijs
+main,00538C,jsr,005410,bord,F3 munttarieven,teken vervolgcijfer
+main,005390,jsr,0024B8,bord,F3 munttarieven,label COIN
+main,00539A,rts,,bord,F3 munttarieven,einde eigen prijs
+main,0053A2,jsr,0024B8,bord,F3 munttarieven,label SAME AS PLAY
+main,0053B4,rts,,bord,F3 munttarieven,einde standaardprijs
+main,0053C2,bsr,0053E6,bord,F3 munttarieven,kies één tot zes credits
+main,0053CA,rts,,bord,F3 munttarieven,lage nibble bijgewerkt
+main,0053DA,bsr,0053E6,bord,F3 munttarieven,kies één tot vier munten
+main,0053E4,rts,,bord,F3 munttarieven,hoge nibble bijgewerkt
+main,0053E6,beq,0053EC,bord,F3 munttarieven,geselecteerd lees toetsen
+main,0053E6,fallthrough,0053E8,bord,F3 munttarieven,zet niet actief
+main,0053EA,bra,00540E,bord,F3 munttarieven,toon bestaand cijfer
+main,0053EC,jsr,005E46,bord,F3 munttarieven,filter toetsen voor waarde
+main,0053F4,bne,0053F8,bord,F3 munttarieven,geen verhoging
+main,0053F4,fallthrough,0053F6,bord,F3 munttarieven,verhoog waarde
+main,0053FC,bne,005400,bord,F3 munttarieven,geen verlaging
+main,0053FC,fallthrough,0053FE,bord,F3 munttarieven,verlaag waarde
+main,005402,ble,00540C,bord,F3 munttarieven,nul of kleiner naar maximum
+main,005402,fallthrough,005404,bord,F3 munttarieven,toets bovengrens
+main,005406,bls,00540E,bord,F3 munttarieven,binnen maximum
+main,005406,fallthrough,005408,bord,F3 munttarieven,terug naar één
+main,00540A,bra,00540E,bord,F3 munttarieven,teken één
+main,005420,rts,,bord,F3 munttarieven,cijfer met kleur 8400 klaar
+main,005426,jsr,0055AE,bord,F3 configuratie,bewerk veld monitor via 55AE
+main,00542A,rts,,bord,F3 configuratie,einde rij monitor
+main,005442,jsr,0055AE,bord,F3 configuratie,bewerk veld attractgeluid via 55AE
+main,005446,rts,,bord,F3 configuratie,einde rij attractgeluid
+main,00545C,jsr,0055AE,bord,F3 configuratie,bewerk veld moeilijkheid via 55AE
+main,005460,rts,,bord,F3 configuratie,einde rij moeilijkheid
+main,005484,jsr,0055AE,bord,F3 configuratie,bewerk veld doorgaan via 55AE
+main,005488,rts,,bord,F3 configuratie,einde rij doorgaan
+main,00549E,jsr,0055AE,bord,F3 configuratie,bewerk veld publiek via 55AE
+main,0054A2,rts,,bord,F3 configuratie,einde rij publiek
+main,0054B8,jsr,0055AE,bord,F3 configuratie,bewerk veld speciaal menu via 55AE
+main,0054BC,rts,,bord,F3 configuratie,einde rij speciaal menu
+main,0054D2,jsr,0055AE,bord,F3 configuratie,bewerk veld klok via 55AE
+main,0054D6,rts,,bord,F3 configuratie,einde rij klok
+main,0054F0,jsr,0055AE,bord,F3 configuratie,bewerk veld veldbestormer via 55AE
+main,0054F4,rts,,bord,F3 configuratie,einde rij veldbestormer
+main,005510,jsr,0055AE,bord,F3 configuratie,bewerk veld spelstijl via 55AE
+main,005514,rts,,bord,F3 configuratie,einde rij spelstijl
+main,005558,jsr,005CFE,bord,F3 configuratie,bevestiging schrijven naar EEPROM
+main,00555C,jmp,005ECE,bord,F3 configuratie,sluit bovenliggend venster
 main,00557A,menu action,005586,bord,F3 servicevenster,schrijf instellingen na bevestiging
-main,005590,jsr,0024B8,open,,
-main,0055A4,jsr,00629C,open,,
-main,0055AA,jmp,005ECE,open,,
-main,0055C8,bne,0055F0,open,,
-main,0055C8,fallthrough,0055CA,open,,
-main,0055CA,jsr,005E46,open,,
-main,0055D2,bne,0055D6,open,,
-main,0055D2,fallthrough,0055D4,open,,
-main,0055DA,bne,0055DE,open,,
-main,0055DA,fallthrough,0055DC,open,,
-main,0055F6,beq,005612,open,,
-main,0055F6,fallthrough,0055F8,open,,
-main,0055FA,bne,0055F8,open,,
-main,0055FA,fallthrough,0055FC,open,,
-main,0055FE,bne,0055F8,open,,
-main,0055FE,fallthrough,005600,open,,
-main,005602,bne,005612,open,,
-main,005602,fallthrough,005604,open,,
-main,00560C,beq,0055DE,open,,
-main,00560C,fallthrough,00560E,open,,
-main,005610,bra,0055DE,open,,
-main,005618,beq,00561E,open,,
-main,005618,fallthrough,00561A,open,,
-main,00561C,bra,005612,open,,
-main,00561E,rts,,open,,
-main,00562A,jsr,005CFE,open,,
-main,00562E,rts,,open,,
+main,005590,jsr,0024B8,bord,F3 configuratie,meld schrijven instellingen
+main,0055A4,jsr,00629C,bord,F3 configuratie,schrijf configuratie met controlesom
+main,0055AA,jmp,005ECE,bord,F3 configuratie,sluit bevestigingsvenster
+main,0055C8,bne,0055F0,bord,F3 configuratie,alleen gekozen tekst tonen
+main,0055C8,fallthrough,0055CA,bord,F3 configuratie,geselecteerd wijzig veld
+main,0055CA,jsr,005E46,bord,F3 configuratie,lees gefilterde invoer
+main,0055D2,bne,0055D6,bord,F3 configuratie,geen verhoging
+main,0055D2,fallthrough,0055D4,bord,F3 configuratie,volgende optie
+main,0055DA,bne,0055DE,bord,F3 configuratie,geen verlaging
+main,0055DA,fallthrough,0055DC,bord,F3 configuratie,vorige optie
+main,0055F6,beq,005612,bord,F3 configuratie,eerste tekst
+main,0055F6,fallthrough,0055F8,bord,F3 configuratie,zoek gekozen tekst
+main,0055FA,bne,0055F8,bord,F3 configuratie,volgend teken
+main,0055FA,fallthrough,0055FC,bord,F3 configuratie,tekstterminator bereikt
+main,0055FE,bne,0055F8,bord,F3 configuratie,sla nog een tekst over
+main,0055FE,fallthrough,005600,bord,F3 configuratie,controleer gekozen tekst
+main,005602,bne,005612,bord,F3 configuratie,toon niet-lege optie
+main,005602,fallthrough,005604,bord,F3 configuratie,sla lege optie over
+main,00560C,beq,0055DE,bord,F3 configuratie,ga vooruit bij lege optie
+main,00560C,fallthrough,00560E,bord,F3 configuratie,ga achteruit
+main,005610,bra,0055DE,bord,F3 configuratie,pas vorige optie gemaskeerd toe
+main,005618,beq,00561E,bord,F3 configuratie,einde optie
+main,005618,fallthrough,00561A,bord,F3 configuratie,schrijf teken
+main,00561C,bra,005612,bord,F3 configuratie,volgende letter
+main,00561E,rts,,bord,F3 configuratie,waarde getekend
+main,00562A,jsr,005CFE,bord,F3 configuratie,vraag bevestiging fabrieksinstellingen
+main,00562E,rts,,bord,F3 configuratie,terug naar hoofdmenu
 main,005640,menu action,00564C,bord,F3 servicevenster,herstel fabrieksinstellingen na bevestiging
-main,005656,jsr,0024B8,open,,
-main,005662,jsr,00637E,open,,
-main,005668,jmp,005ECE,open,,
-main,005678,jsr,005CBC,open,,
-main,005682,jsr,005CBC,open,,
-main,00569C,counter expired,0056A0,open,,
-main,00569C,dbra,005694,open,,
-main,0056AE,counter expired,0056B2,open,,
-main,0056AE,dbra,0056A6,open,,
-main,0056B6,counter expired,0056BA,open,,
-main,0056B6,dbra,005690,open,,
-main,0056D0,jsr,0057AC,open,,
-main,0056D4,jsr,002B4E,open,,
-main,0056F4,jsr,001F88,open,,
-main,00571C,jsr,005CBC,open,,
-main,005728,bne,00571C,open,,
-main,005728,fallthrough,00572A,open,,
-main,00572E,bne,005706,open,,
-main,00572E,fallthrough,005730,open,,
-main,005742,bsr,00575A,open,,
-main,005746,bsr,00575A,open,,
-main,005748,counter expired,00574C,open,,
-main,005748,dbra,005740,open,,
-main,00574C,jsr,0057AC,open,,
-main,005750,jsr,002C22,open,,
-main,005756,bra,00566C,open,,
-main,005778,counter expired,00577C,open,,
-main,005778,dbra,00575E,open,,
-main,005780,rts,,open,,
-main,0057B6,jsr,0024B8,open,,
-main,0057DA,jsr,0008D8,open,,
-main,0057EE,beq,0057D6,open,,
-main,0057EE,fallthrough,0057F0,open,,
-main,0057F0,rts,,open,,
-main,0057F2,jsr,002BA0,open,,
-main,0057F8,jsr,00037E,open,,
-main,00580C,jsr,0024B8,open,,
-main,005822,jsr,0024B8,open,,
-main,005852,jsr,0024B8,open,,
-main,00588E,jsr,0024B8,open,,
-main,00589E,bsr,005C7A,open,,
-main,0058A8,jsr,0024B8,open,,
-main,0058B8,bsr,005C7A,open,,
-main,0058C2,jsr,0024B8,open,,
-main,0058D2,bsr,005C7A,open,,
-main,0058DC,jsr,0024B8,open,,
-main,0058EC,bsr,005C7A,open,,
-main,0058F6,jsr,0024B8,open,,
-main,005908,bsr,005C7A,open,,
-main,005912,jsr,0024B8,open,,
-main,005924,bsr,005C7A,open,,
-main,00592E,jsr,0024B8,open,,
-main,005940,bsr,005C7A,open,,
-main,00594A,jsr,0024B8,open,,
-main,005958,bsr,005C7A,open,,
-main,00596A,jsr,0024B8,open,,
-main,005978,bsr,005C7A,open,,
-main,005982,jsr,0024B8,open,,
-main,005990,bsr,005C7A,open,,
-main,00599A,jsr,0024B8,open,,
-main,0059A8,bsr,005C7A,open,,
-main,0059B2,jsr,0024B8,open,,
-main,0059C0,bsr,005C7A,open,,
-main,0059CA,jsr,0024B8,open,,
-main,0059D8,bsr,005C7A,open,,
-main,0059E2,jsr,0024B8,open,,
-main,0059F0,bsr,005C7A,open,,
-main,0059FA,jsr,0024B8,open,,
-main,005A08,bsr,005C7A,open,,
-main,005A12,jsr,0024B8,open,,
-main,005A20,bsr,005C7A,open,,
-main,005A2A,jsr,0024B8,open,,
-main,005A38,bsr,005C7A,open,,
-main,005A42,jsr,0024B8,open,,
-main,005A50,bsr,005C7A,open,,
-main,005A5A,jsr,0024B8,open,,
-main,005A68,bsr,005C7A,open,,
-main,005A72,jsr,0024B8,open,,
-main,005A80,bsr,005C7A,open,,
-main,005A8A,jsr,0024B8,open,,
-main,005A98,bsr,005C7A,open,,
-main,005AA2,jsr,0024B8,open,,
-main,005AB0,bsr,005C7A,open,,
-main,005ABA,jsr,0024B8,open,,
-main,005AC8,bsr,005C7A,open,,
-main,005AD2,jsr,0024B8,open,,
-main,005AE0,bsr,005C7A,open,,
-main,005AF2,jsr,0024B8,open,,
-main,005B00,bsr,005C7A,open,,
-main,005B0A,jsr,0024B8,open,,
-main,005B18,bsr,005C7A,open,,
-main,005B22,jsr,0024B8,open,,
-main,005B30,bsr,005C7A,open,,
-main,005B3A,jsr,0024B8,open,,
-main,005B48,bsr,005C7A,open,,
-main,005B52,jsr,0024B8,open,,
-main,005B60,bsr,005C7A,open,,
-main,005B6A,jsr,0024B8,open,,
-main,005B78,bsr,005C7A,open,,
-main,005B82,jsr,0024B8,open,,
-main,005B90,bsr,005C7A,open,,
-main,005B9A,jsr,0024B8,open,,
-main,005BA8,bsr,005C7A,open,,
-main,005BB2,jsr,0024B8,open,,
-main,005BC0,bsr,005C7A,open,,
-main,005BCA,jsr,0024B8,open,,
-main,005BD8,bsr,005C7A,open,,
-main,005BE2,jsr,0024B8,open,,
-main,005BF0,bsr,005C7A,open,,
-main,005BFA,jsr,0024B8,open,,
-main,005C08,bsr,005C7A,open,,
-main,005C12,jsr,0024B8,open,,
-main,005C20,bsr,005C7A,open,,
-main,005C2A,jsr,0024B8,open,,
-main,005C38,bsr,005C7A,open,,
-main,005C42,jsr,0024B8,open,,
-main,005C50,bsr,005C7A,open,,
-main,005C5A,jsr,0024B8,open,,
-main,005C68,bsr,005C7A,open,,
-main,005C70,jsr,0008D8,open,,
-main,005C76,bra,005872,open,,
-main,005C7A,bne,005C94,open,,
-main,005C7A,fallthrough,005C7C,open,,
-main,005C7C,jsr,0024B8,open,,
-main,005C86,jsr,0024B8,open,,
-main,005C92,rts,,open,,
-main,005C94,jsr,0024B8,open,,
-main,005C9E,rts,,open,,
-main,005CD8,counter expired,005CDC,open,,
-main,005CD8,dbra,005CD6,open,,
-main,005CDC,rts,,open,,
+main,005656,jsr,0024B8,bord,F3 configuratie,meld schrijven standaardwaarden
+main,005662,jsr,00637E,bord,F3 configuratie,herstel via 637E met 14A2 op één
+main,005668,jmp,005ECE,bord,F3 configuratie,sluit resetvenster
+main,005678,jsr,005CBC,bord,F3 monitortest,witte testbank
+main,005682,jsr,005CBC,bord,F3 monitortest,rode testbank
+main,00569C,counter expired,0056A0,bord,F3 monitortest,eerste rasterrij gereed
+main,00569C,dbra,005694,bord,F3 monitortest,volgend paar 501 en 401
+main,0056AE,counter expired,0056B2,bord,F3 monitortest,tweede rasterrij gereed
+main,0056AE,dbra,0056A6,bord,F3 monitortest,volgend paar 8501 en 8401
+main,0056B6,counter expired,0056BA,bord,F3 monitortest,veertien rijparen gereed
+main,0056B6,dbra,005690,bord,F3 monitortest,volgend rijpaar
+main,0056D0,jsr,0057AC,bord,F3 monitortest,wacht na uitlijning hoeken
+main,0056D4,jsr,002B4E,bord,F3 monitortest,wis FIX
+main,0056F4,jsr,001F88,bord,F3 monitortest,vul lijnblok met 4444
+main,00571C,jsr,005CBC,bord,F3 monitortest,schrijf bank voor huidige RGB-stap
+main,005728,bne,00571C,bord,F3 monitortest,volgende van zestien tinten
+main,005728,fallthrough,00572A,bord,F3 monitortest,kleurreeks compleet
+main,00572E,bne,005706,bord,F3 monitortest,volgende RGB-reeks
+main,00572E,fallthrough,005730,bord,F3 monitortest,zeven reeksen compleet
+main,005742,bsr,00575A,bord,F3 monitortest,eerste rij van kleurpaar
+main,005746,bsr,00575A,bord,F3 monitortest,tweede rij met dezelfde startbank
+main,005748,counter expired,00574C,bord,F3 monitortest,zeven rijparen gereed
+main,005748,dbra,005740,bord,F3 monitortest,volgend rijpaar
+main,00574C,jsr,0057AC,bord,F3 monitortest,wacht na kleurenbeeld
+main,005750,jsr,002C22,bord,F3 monitortest,wis testobjecten
+main,005756,bra,00566C,bord,F3 monitortest,terug naar rasterproef
+main,005778,counter expired,00577C,bord,F3 monitortest,zestien kleurvakken klaar
+main,005778,dbra,00575E,bord,F3 monitortest,volgend vak zestien pixels verder
+main,005780,rts,,bord,F3 monitortest,geef volgende rijhoogte terug
+main,0057B6,jsr,0024B8,bord,F3 monitortest,toon terugkeerinstructie
+main,0057DA,jsr,0008D8,bord,F3 monitortest,wacht één tick
+main,0057EE,beq,0057D6,bord,F3 monitortest,geen nieuwe druk op hoge vier bits
+main,0057EE,fallthrough,0057F0,bord,F3 monitortest,laat test wisselen
+main,0057F0,rts,,bord,F3 monitortest,terug na toetsflank
+main,0057F2,jsr,002BA0,bord,F3 schakelaartest,wis speelvelden en tekst
+main,0057F8,jsr,00037E,bord,F3 schakelaartest,stel kastpoorten in
+main,00580C,jsr,0024B8,bord,F3 schakelaartest,titel schakelaartest
+main,005822,jsr,0024B8,bord,F3 schakelaartest,vier kolomkoppen
+main,005852,jsr,0024B8,bord,F3 schakelaartest,terugkeerinstructie
+main,00588E,jsr,0024B8,bord,F3 schakelaartest,label munt A
+main,00589E,bsr,005C7A,bord,F3 schakelaartest,toon munt A via bit 4
+main,0058A8,jsr,0024B8,bord,F3 schakelaartest,label munt B
+main,0058B8,bsr,005C7A,bord,F3 schakelaartest,toon munt B via bit 5
+main,0058C2,jsr,0024B8,bord,F3 schakelaartest,label munt C
+main,0058D2,bsr,005C7A,bord,F3 schakelaartest,toon munt C via bit 6
+main,0058DC,jsr,0024B8,bord,F3 schakelaartest,label munt D
+main,0058EC,bsr,005C7A,bord,F3 schakelaartest,toon munt D via bit 7
+main,0058F6,jsr,0024B8,bord,F3 schakelaartest,label service 1
+main,005908,bsr,005C7A,bord,F3 schakelaartest,toon service 1 via bit 1
+main,005912,jsr,0024B8,bord,F3 schakelaartest,label service 2
+main,005924,bsr,005C7A,bord,F3 schakelaartest,toon service 2 via bit 2
+main,00592E,jsr,0024B8,bord,F3 schakelaartest,label service 3
+main,005940,bsr,005C7A,bord,F3 schakelaartest,toon service 3 via bit 3
+main,00594A,jsr,0024B8,bord,F3 schakelaartest,label tilt
+main,005958,bsr,005C7A,bord,F3 schakelaartest,toon tilt via bit 0
+main,00596A,jsr,0024B8,bord,F3 schakelaartest,label P1 selectie
+main,005978,bsr,005C7A,bord,F3 schakelaartest,toon P1 selectie via bit 7
+main,005982,jsr,0024B8,bord,F3 schakelaartest,label P2 selectie
+main,005990,bsr,005C7A,bord,F3 schakelaartest,toon P2 selectie via bit 7
+main,00599A,jsr,0024B8,bord,F3 schakelaartest,label P1 knop 1
+main,0059A8,bsr,005C7A,bord,F3 schakelaartest,toon P1 knop 1 via bit 4
+main,0059B2,jsr,0024B8,bord,F3 schakelaartest,label P1 knop 2
+main,0059C0,bsr,005C7A,bord,F3 schakelaartest,toon P1 knop 2 via bit 5
+main,0059CA,jsr,0024B8,bord,F3 schakelaartest,label P1 knop 3
+main,0059D8,bsr,005C7A,bord,F3 schakelaartest,toon P1 knop 3 via bit 6
+main,0059E2,jsr,0024B8,bord,F3 schakelaartest,label P1 omhoog
+main,0059F0,bsr,005C7A,bord,F3 schakelaartest,toon P1 omhoog via bit 0
+main,0059FA,jsr,0024B8,bord,F3 schakelaartest,label P1 omlaag
+main,005A08,bsr,005C7A,bord,F3 schakelaartest,toon P1 omlaag via bit 1
+main,005A12,jsr,0024B8,bord,F3 schakelaartest,label P1 links
+main,005A20,bsr,005C7A,bord,F3 schakelaartest,toon P1 links via bit 2
+main,005A2A,jsr,0024B8,bord,F3 schakelaartest,label P1 rechts
+main,005A38,bsr,005C7A,bord,F3 schakelaartest,toon P1 rechts via bit 3
+main,005A42,jsr,0024B8,bord,F3 schakelaartest,label P2 knop 1
+main,005A50,bsr,005C7A,bord,F3 schakelaartest,toon P2 knop 1 via bit 4
+main,005A5A,jsr,0024B8,bord,F3 schakelaartest,label P2 knop 2
+main,005A68,bsr,005C7A,bord,F3 schakelaartest,toon P2 knop 2 via bit 5
+main,005A72,jsr,0024B8,bord,F3 schakelaartest,label P2 knop 3
+main,005A80,bsr,005C7A,bord,F3 schakelaartest,toon P2 knop 3 via bit 6
+main,005A8A,jsr,0024B8,bord,F3 schakelaartest,label P2 omhoog
+main,005A98,bsr,005C7A,bord,F3 schakelaartest,toon P2 omhoog via bit 0
+main,005AA2,jsr,0024B8,bord,F3 schakelaartest,label P2 omlaag
+main,005AB0,bsr,005C7A,bord,F3 schakelaartest,toon P2 omlaag via bit 1
+main,005ABA,jsr,0024B8,bord,F3 schakelaartest,label P2 links
+main,005AC8,bsr,005C7A,bord,F3 schakelaartest,toon P2 links via bit 2
+main,005AD2,jsr,0024B8,bord,F3 schakelaartest,label P2 rechts
+main,005AE0,bsr,005C7A,bord,F3 schakelaartest,toon P2 rechts via bit 3
+main,005AF2,jsr,0024B8,bord,F3 schakelaartest,label P3 selectie
+main,005B00,bsr,005C7A,bord,F3 schakelaartest,toon P3 selectie via bit 7
+main,005B0A,jsr,0024B8,bord,F3 schakelaartest,label P4 selectie
+main,005B18,bsr,005C7A,bord,F3 schakelaartest,toon P4 selectie via bit 7
+main,005B22,jsr,0024B8,bord,F3 schakelaartest,label P3 knop 1
+main,005B30,bsr,005C7A,bord,F3 schakelaartest,toon P3 knop 1 via bit 4
+main,005B3A,jsr,0024B8,bord,F3 schakelaartest,label P3 knop 2
+main,005B48,bsr,005C7A,bord,F3 schakelaartest,toon P3 knop 2 via bit 5
+main,005B52,jsr,0024B8,bord,F3 schakelaartest,label P3 knop 3
+main,005B60,bsr,005C7A,bord,F3 schakelaartest,toon P3 knop 3 via bit 6
+main,005B6A,jsr,0024B8,bord,F3 schakelaartest,label P3 omhoog
+main,005B78,bsr,005C7A,bord,F3 schakelaartest,toon P3 omhoog via bit 0
+main,005B82,jsr,0024B8,bord,F3 schakelaartest,label P3 omlaag
+main,005B90,bsr,005C7A,bord,F3 schakelaartest,toon P3 omlaag via bit 1
+main,005B9A,jsr,0024B8,bord,F3 schakelaartest,label P3 links
+main,005BA8,bsr,005C7A,bord,F3 schakelaartest,toon P3 links via bit 2
+main,005BB2,jsr,0024B8,bord,F3 schakelaartest,label P3 rechts
+main,005BC0,bsr,005C7A,bord,F3 schakelaartest,toon P3 rechts via bit 3
+main,005BCA,jsr,0024B8,bord,F3 schakelaartest,label P4 knop 1
+main,005BD8,bsr,005C7A,bord,F3 schakelaartest,toon P4 knop 1 via bit 4
+main,005BE2,jsr,0024B8,bord,F3 schakelaartest,label P4 knop 2
+main,005BF0,bsr,005C7A,bord,F3 schakelaartest,toon P4 knop 2 via bit 5
+main,005BFA,jsr,0024B8,bord,F3 schakelaartest,label P4 knop 3
+main,005C08,bsr,005C7A,bord,F3 schakelaartest,toon P4 knop 3 via bit 6
+main,005C12,jsr,0024B8,bord,F3 schakelaartest,label P4 omhoog
+main,005C20,bsr,005C7A,bord,F3 schakelaartest,toon P4 omhoog via bit 0
+main,005C2A,jsr,0024B8,bord,F3 schakelaartest,label P4 omlaag
+main,005C38,bsr,005C7A,bord,F3 schakelaartest,toon P4 omlaag via bit 1
+main,005C42,jsr,0024B8,bord,F3 schakelaartest,label P4 links
+main,005C50,bsr,005C7A,bord,F3 schakelaartest,toon P4 links via bit 2
+main,005C5A,jsr,0024B8,bord,F3 schakelaartest,label P4 rechts
+main,005C68,bsr,005C7A,bord,F3 schakelaartest,toon P4 rechts via bit 3
+main,005C70,jsr,0008D8,bord,F3 schakelaartest,wacht één tick na tonen ingangen
+main,005C76,bra,005872,bord,F3 schakelaartest,lees poorten opnieuw
+main,005C7A,bne,005C94,bord,F3 schakelaartest,hoog is uit
+main,005C7A,fallthrough,005C7C,bord,F3 schakelaartest,laag is aan
+main,005C7C,jsr,0024B8,bord,F3 schakelaartest,scheidingsteken
+main,005C86,jsr,0024B8,bord,F3 schakelaartest,markeer ON met kleur 8400
+main,005C92,rts,,bord,F3 schakelaartest,herstel normale tekstkleur
+main,005C94,jsr,0024B8,bord,F3 schakelaartest,toon OFF
+main,005C9E,rts,,bord,F3 schakelaartest,einde niet-actieve ingang
+main,005CD8,counter expired,005CDC,bord,F3 monitortest,31 pennen gevuld
+main,005CD8,dbra,005CD6,bord,F3 monitortest,herhaal kleurwoord
+main,005CDC,rts,,bord,F3 monitortest,volgende bank na overslaan pen nul
 main,005CE2,jsr,004566,bord,content/continue_referee + video/full_time + finish_art.continue_cluts,markeer F3-paletbank vier via 122E
 main,005CEE,jsr,0034CA,gekoppeld,content/continue_referee + video/full_time + finish_art.continue_cluts,cyclische verschuiving van zeven kleuren van het keuzekader
 main,005CF6,jsr,0008D8,gekoppeld,content/continue_referee + video/full_time + finish_art.continue_cluts,één beurt per kleurstap
