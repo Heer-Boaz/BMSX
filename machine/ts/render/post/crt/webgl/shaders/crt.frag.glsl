@@ -37,7 +37,8 @@ const float BLACK_CUTOFF = 0.015;
 const float BLACK_SOFT   = 0.060;
 
 in vec2 v_texcoord;
-in vec2 v_nearTexcoord;
+in vec2 v_nearBefore;
+in vec2 v_nearAfter;
 out vec4 outputColor;
 
 
@@ -49,12 +50,16 @@ struct BlurContrast { vec3 center; vec3 blurred; float contrast; };
 const float NEAREST_BIAS = 2.0;
 const float LINEAR_BIAS = -2.0;
 
-// Per axis, the blur kernel weighs the centre, the next neighbour and the far
-// neighbour 10:5:1, and the contrast kernel 2:1:0. The CRT shades one fragment
-// per source pixel, so one LINEAR tap a third of a texel from the centre weighs
-// centre and next neighbour 2:1 in both axes: it is the contrast neighbourhood
-// exactly and it stands in for the blur without the far neighbour's 1/16.
-BlurContrast applyBlurAndContrast(vec2 uv, vec2 nearUv){
+// Per axis, the blur kernel weighs the centre, the neighbour on the fragment's
+// side of the source pixel and the far neighbour 10:5:1, and the contrast
+// kernel 2:1:0. The CRT shades two fragments per source pixel and axis, so one
+// LINEAR tap a third of a texel from the centre towards the fragment's side
+// weighs centre and that neighbour 2:1 in both axes: it is the contrast
+// neighbourhood exactly and it stands in for the blur without the far
+// neighbour's 1/16.
+BlurContrast applyBlurAndContrast(vec2 uv, vec2 sourcePixel){
+	vec2 after = step(vec2(0.5), fract(sourcePixel));
+	vec2 nearUv = vec2(after.x > 0.0 ? v_nearAfter.x : v_nearBefore.x, after.y > 0.0 ? v_nearAfter.y : v_nearBefore.y);
 	BlurContrast bc;
 	bc.center = texture(u_texture, uv, NEAREST_BIAS).rgb;
 	bc.blurred = texture(u_texture, nearUv, LINEAR_BIAS).rgb;
@@ -64,8 +69,9 @@ BlurContrast applyBlurAndContrast(vec2 uv, vec2 nearUv){
 
 const float SCANLINE_DEPTH = 0.07;
 
+// The beam lights the upper half of each source line; the lower half is the gap.
 vec3 applyScanlines(vec3 colorLinear, float sourceY){
-	float phase = 1.0 - 2.0 * step(0.5, fract(sourceY * 0.5));
+	float phase = 1.0 - 2.0 * step(0.5, fract(sourceY));
 
 	float lum = dot(colorLinear, LUMA);
 	float A   = mix(SCANLINE_DEPTH, 0.12, lum);
@@ -77,8 +83,9 @@ vec3 applyScanlines(vec3 colorLinear, float sourceY){
 	return colorLinear * (1.0 + k * (m - 1.0));
 }
 
+// A triad spans three target pixels: one and a half source pixels.
 vec3 applyApertureMask(vec3 colorLinear, float sourceX){
-	float p = fract(sourceX * ONE_THIRD);
+	float p = fract(sourceX * TWO_THIRDS);
 	float greenOrBlue = step(ONE_THIRD, p);
 	float blue = step(TWO_THIRDS, p);
 	vec3 apertureChannel = vec3(1.0 - greenOrBlue, greenOrBlue - blue, blue);
@@ -111,7 +118,8 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 }
 
 vec3 applyNoise(vec3 color, vec2 sourcePixel){
-	ivec2 coord = ivec2(sourcePixel) + ivec2(u_noiseOffset);
+	// One grain per target pixel.
+	ivec2 coord = ivec2(sourcePixel * 2.0) + ivec2(u_noiseOffset);
 	coord -= (coord / ivec2(512, 256)) * ivec2(512, 256);
 	vec2 grain = texture(u_noise, (vec2(coord) + vec2(0.5)) / vec2(512.0, 256.0)).rg - vec2(0.5);
 	float lum      = dot(color, LUMA);
@@ -125,7 +133,7 @@ void main(){
 	vec2 sourcePixel = v_texcoord * u_srcResolution;
 	BlurContrast bc;
 	if (u_enableBlur || u_enableFringing || u_enableAperture || u_enableScanlines) {
-		bc = applyBlurAndContrast(v_texcoord, v_nearTexcoord);
+		bc = applyBlurAndContrast(v_texcoord, sourcePixel);
 	} else {
 		bc.center = texture(u_texture, v_texcoord, NEAREST_BIAS).rgb;
 		bc.blurred = bc.center;

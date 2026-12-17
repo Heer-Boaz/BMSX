@@ -171,7 +171,11 @@ export class BrowserVideoOutput implements VideoOutput {
 		const { left, top, right, bottom } = this.availableBounds;
 		const width = right - left, height = bottom - top;
 		const workspace = this.workspace.active;
-		const renderWidth = this.geometry.targetWidth, renderHeight = this.geometry.targetHeight;
+		// The workspace maps raster pixels to device pixels; the game frame fits
+		// its scanout size, whatever raster the presentation target holds.
+		const geometry = this.geometry;
+		const renderWidth = workspace ? geometry.targetWidth : geometry.viewportWidth;
+		const renderHeight = workspace ? geometry.targetHeight : geometry.viewportHeight;
 		const presentationHeight = workspace ? renderHeight : renderWidth * GX_GPU_DISPLAY_ASPECT_HEIGHT / GX_GPU_DISPLAY_ASPECT_WIDTH;
 		const overscan = !workspace && this.selectedScreenFit === 'overscan';
 		const visibleFraction = overscan ? OVERSCAN_VISIBLE_FRACTION : 1;

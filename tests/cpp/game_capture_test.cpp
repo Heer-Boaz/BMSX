@@ -45,15 +45,15 @@ static RgbaImage capture(std::unique_ptr<GPUBackend> backend) {
 			"native capture must not gamma-encode or include CRT effects");
 	}
 	// Held presentation changes host size and paints an opaque overlay, but not history.
-	presenter.setFixedRenderTargetSize(130, 6, 130, 6);
-	require(presenter.canvasSize.x == 65 && presenter.canvasSize.y == 3, "size selection does not allocate between presentations");
+	presenter.setFixedRenderTargetSize(195, 9, 195, 9);
+	require(presenter.canvasSize.x == 130 && presenter.canvasSize.y == 6, "size selection does not allocate between presentations");
 	require(video.visibleViewportBounds.right == 65 && video.visibleViewportBounds.bottom == 3, "display geometry still describes the drawn target");
 	RectRenderSubmission fill;
-	fill.kind = RectRenderKind::Fill; fill.area = {.left = 0, .top = 0, .right = 130, .bottom = 6};
+	fill.kind = RectRenderKind::Fill; fill.area = {.left = 0, .top = 0, .right = 195, .bottom = 9};
 	fill.color = 0xffffffff;
 	const Host2DKind kind = Host2DKind::Rect;
 	const Host2DRef ref{.rect = &fill};
-	presenter.hostOverlayQueue.publishOverlayFrame({130, 6, &kind, &ref, 1});
+	presenter.hostOverlayQueue.publishOverlayFrame({195, 9, &kind, &ref, 1});
 	fixture.scanout.backgroundColor = 0x00665544;
 	fixture.scanout.revision += 1;
 	presenter.configurePresentation(VideoPresenter::PresentationMode::Partial, false);
@@ -62,7 +62,7 @@ static RgbaImage capture(std::unique_ptr<GPUBackend> backend) {
 		presenter.backend().executeGxGpuPresentation(deviceOutput);
 		presenter.present({deviceOutput.pcrtcScanout, deviceOutput.vramReplacementSerial}, 0, 0);
 	}
-	require(presenter.canvasSize.x == 130 && presenter.canvasSize.y == 6, "presentation allocates the selected size before drawing");
+	require(presenter.canvasSize.x == 195 && presenter.canvasSize.y == 9, "presentation allocates the selected size before drawing");
 	require(presenter.gameFrameSequence() == sequence, "UI repaint must not advance game-frame identity");
 	require(presenter.captureGameFrame().pixels == first.pixels, "overlay/partial frame must not contaminate completed history");
 	presenter.configurePresentation(VideoPresenter::PresentationMode::Completed, true);

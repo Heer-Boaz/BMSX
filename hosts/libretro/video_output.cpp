@@ -3,6 +3,7 @@
 #include "audio_output.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
+#include "render/video_presenter.h"
 #include "spec/bmsx/model.h"
 
 namespace bmsx {
@@ -19,7 +20,7 @@ void LibretroVideoOutput::resetAvInfo() {
 	m_avInfo.geometry.max_height = 1080u;
 	const i32 width = gxGpuDisplayModeScreenWidth(GX_GPU_RESET_DISPLAY_MODE_WORD);
 	const i32 height = gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD);
-	stageDisplaySize(width, height, width, height);
+	stageScanoutSize(width, height);
 	m_avInfo.timing.sample_rate = DEFAULT_LIBRETRO_AUDIO_SAMPLE_RATE;
 	setFrameRate(GX_GPU_PCRTC_RESET_REFRESH_UFPS_SCALED);
 }
@@ -47,6 +48,10 @@ void LibretroVideoOutput::stageDisplaySize(i32 width, i32 height, i32 viewportWi
 	if (geometry.base_height > geometry.max_height) {
 		geometry.max_height = geometry.base_height;
 	}
+}
+
+void LibretroVideoOutput::stageScanoutSize(i32 width, i32 height) {
+	stageDisplaySize(width * PRESENTATION_TARGET_SCALE, height * PRESENTATION_TARGET_SCALE, width, height);
 }
 
 void LibretroVideoOutput::setDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {

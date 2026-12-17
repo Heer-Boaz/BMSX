@@ -10,7 +10,9 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 /** Exercise the real final-pass bindings, including changing frame phases. */
 export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webgl2' | 'webgpu') {
-	const width = canvas.width = 320, height = canvas.height = 240;
+	// The presenter draws the CRT at twice its source size; one grain per target pixel.
+	const sourceWidth = 320, sourceHeight = 240;
+	const width = canvas.width = sourceWidth * 2, height = canvas.height = sourceHeight * 2;
 	const gpu = kind === 'webgpu' ? await createWebGPUBackend(canvas, (await navigator.gpu.requestAdapter())!, PSX_MACHINE_SPEC.gxGpuVramBytes) : undefined;
 	const gl = kind === 'webgl2' ? createWebGLBackend(canvas, PSX_MACHINE_SPEC.gxGpuVramBytes) : undefined;
 	const backend = gpu === undefined ? gl! : gpu;
@@ -21,17 +23,19 @@ export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webg
 		gpu.context.configure({ device: gpu.device, format: gpu.canvasFormat, alphaMode: 'opaque',
 			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
 	}
-	const presenter = new VideoPresenter(new BrowserVideoOutput(canvas, null, 'fit'), backend, width, height);
+	const presenter = new VideoPresenter(new BrowserVideoOutput(canvas, null, 'fit'), backend, sourceWidth, sourceHeight);
 	const library = new RenderPassLibrary(backend, presenter);
 	const state = library.getState('crt');
-	state.width = state.srcWidth = width;
-	state.height = state.srcHeight = height;
-	const source = new Uint8Array(width * height * 4);
+	state.width = width;
+	state.height = height;
+	state.srcWidth = sourceWidth;
+	state.srcHeight = sourceHeight;
+	const source = new Uint8Array(sourceWidth * sourceHeight * 4);
 	for (let at = 0; at < source.length; at += 4) {
 		source[at] = source[at + 1] = source[at + 2] = 128;
 		source[at + 3] = 255;
 	}
-	state.colorTex = backend.createTexture(source, width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
+	state.colorTex = backend.createTexture(source, sourceWidth, sourceHeight, RGBA8_LINEAR_TEXTURE_PARAMS);
 	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes), {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	}, PSX_MACHINE_SPEC);
@@ -53,7 +57,7 @@ export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webg
 		let pixels: Uint8Array;
 		if (gpu !== undefined) pixels = await gpu.readColorTexture(target!, width, height);
 		else {
-			pixels = new Uint8Array(source.length);
+			pixels = new Uint8Array(width * height * 4);
 			gl!.gl.readPixels(0, 0, width, height, gl!.gl.RGBA, gl!.gl.UNSIGNED_BYTE, pixels);
 		}
 		const color = [128 / 255, 128 / 255, 128 / 255];

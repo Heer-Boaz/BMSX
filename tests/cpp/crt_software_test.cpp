@@ -16,14 +16,17 @@ static void require(bool condition, const char* message) {
 }
 
 static void testNoise() {
-	constexpr i32 width = 13, height = 11;
+	// One grain per target pixel, at twice the source size.
+	constexpr i32 sourceWidth = 13, sourceHeight = 11, width = sourceWidth * 2, height = sourceHeight * 2;
 	SoftwareBackend backend(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend.resizePresentationTarget(width, height);
-	std::vector<u8> bytes(width * height * 4, 128u);
-	const auto source = backend.createTexture(bytes.data(), width, height, RGBA8_LINEAR_TEXTURE_PARAMS);
+	std::vector<u8> bytes(sourceWidth * sourceHeight * 4, 128u);
+	const auto source = backend.createTexture(bytes.data(), sourceWidth, sourceHeight, RGBA8_LINEAR_TEXTURE_PARAMS);
 	CRTPipelineState state;
-	state.width = state.srcWidth = width;
-	state.height = state.srcHeight = height;
+	state.width = width;
+	state.srcWidth = sourceWidth;
+	state.height = height;
+	state.srcHeight = sourceHeight;
 	state.colorTex = source;
 	state.options.applyNoise = true;
 	state.options.applyColorBleed = state.options.applyGlow = state.options.applyBlur = false;

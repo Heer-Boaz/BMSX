@@ -82,16 +82,16 @@ struct BlurContrast {
 	f32 contrast = 0.0f;
 };
 
-// Per axis, the contrast kernel weighs the centre and the next source pixel
-// 2:1. The GPU passes read that weighted neighbourhood with one LINEAR tap a
-// third of a texel on and use it as the blur as well; at the last pixel the
-// clamped tap reads the pixel itself.
-inline BlurContrast applyBlurAndContrast(const u32* row, const u32* nextRow, i32 x, i32 nextX,
+// Per axis, the contrast kernel weighs the centre and the source pixel on the
+// output pixel's side 2:1. The GPU passes read that weighted neighbourhood with
+// one LINEAR tap a third of a texel towards that side and use it as the blur as
+// well; at the edge the clamped tap reads the pixel itself.
+inline BlurContrast applyBlurAndContrast(const u32* row, const u32* nearRow, i32 x, i32 nearX,
 	const std::array<f32, 256>& table) {
 	const auto center = unpackLinear(row[x], table);
-	const auto horizontal = unpackLinear(row[nextX], table);
-	const auto vertical = unpackLinear(nextRow[x], table);
-	const auto diagonal = unpackLinear(nextRow[nextX], table);
+	const auto horizontal = unpackLinear(row[nearX], table);
+	const auto vertical = unpackLinear(nearRow[x], table);
+	const auto diagonal = unpackLinear(nearRow[nearX], table);
 	const LinearRgb near{
 		((diagonal.r + vertical.r * 2.0f) + (horizontal.r + center.r * 2.0f) * 2.0f) * (1.0f / 9.0f),
 		((diagonal.g + vertical.g * 2.0f) + (horizontal.g + center.g * 2.0f) * 2.0f) * (1.0f / 9.0f),
@@ -131,19 +131,27 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 		const f32 uvY = (static_cast<f32>(y) + 0.5f) * invOutH;
 		u32* dstRow = dst + y * dstPixelsPerRow;
 		// Nearest filtering reads the source pixel under the output pixel's centre.
-		const i32 sourceRow = static_cast<i32>(uvY * srcHf);
+		const f32 sourceY = uvY * srcHf;
+		const i32 sourceRow = static_cast<i32>(sourceY);
+		// The lower half of a source line blurs towards the line below and is
+		// the scanline gap; the upper half blurs towards the line above.
+		const bool lowerHalf = sourceY - static_cast<f32>(sourceRow) >= 0.5f;
 		const u32* row = sampleSource + sourceRow * srcWidth;
-		const u32* nextRow = sampleSource + std::min(sourceRow + 1, srcHeight - 1) * srcWidth;
-		const f32 scanlinePhase = (sourceRow & 1) == 0 ? 1.0f : -1.0f;
-		const u32 noiseRow = ((static_cast<u32>(sourceRow) + noiseY) & (NOISE_HEIGHT - 1u)) * NOISE_WIDTH * 4u;
+		const u32* nearRow = sampleSource + (lowerHalf ? std::min(sourceRow + 1, srcHeight - 1) : std::max(sourceRow - 1, 0)) * srcWidth;
+		const f32 scanlinePhase = lowerHalf ? -1.0f : 1.0f;
+		// One grain per half source pixel.
+		const u32 noiseRow = ((static_cast<u32>(sourceY * 2.0f) + noiseY) & (NOISE_HEIGHT - 1u)) * NOISE_WIDTH * 4u;
 		const f32 lineNoise = options.applyNoise ? static_cast<f32>(noise[noiseRow + 1u]) / 255.0f - 0.5f : 0.0f;
 		for (i32 x = 0; x < dstWidth; ++x) {
 			const f32 uvX = (static_cast<f32>(x) + 0.5f) * invOutW;
-			const i32 sourceColumn = static_cast<i32>(uvX * srcWf);
+			const f32 sourceX = uvX * srcWf;
+			const i32 sourceColumn = static_cast<i32>(sourceX);
+			const i32 halfColumn = static_cast<i32>(sourceX * 2.0f);
+			const i32 nearColumn = (halfColumn & 1) != 0 ? std::min(sourceColumn + 1, srcWidth - 1) : std::max(sourceColumn - 1, 0);
 
 			BlurContrast bc;
 			if (usesCollapsedKernel) {
-				bc = applyBlurAndContrast(row, nextRow, sourceColumn, std::min(sourceColumn + 1, srcWidth - 1), table);
+				bc = applyBlurAndContrast(row, nearRow, sourceColumn, nearColumn, table);
 			} else {
 				bc.center = unpackLinear(row[sourceColumn], table);
 				bc.blurred = bc.center;
@@ -212,7 +220,8 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyAperture) {
-				const i32 aperturePhase = sourceColumn % 3;
+				// A triad spans one and a half source pixels.
+				const i32 aperturePhase = halfColumn % 3;
 				const f32 r = aperturePhase == 0 ? 1.0f : 0.0f;
 				const f32 g = aperturePhase == 1 ? 1.0f : 0.0f;
 				const f32 b = aperturePhase == 2 ? 1.0f : 0.0f;
@@ -240,7 +249,7 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyNoise) {
-				const u32 pixelX = (static_cast<u32>(sourceColumn) + noiseX) & (NOISE_WIDTH - 1u);
+				const u32 pixelX = (static_cast<u32>(halfColumn) + noiseX) & (NOISE_WIDTH - 1u);
 				const f32 pixNoise = static_cast<f32>(noise[noiseRow + pixelX * 4u]) / 255.0f - 0.5f;
 				const f32 lum = luminance(color);
 				const f32 n = pixNoise * 0.65f + lineNoise * 0.35f;

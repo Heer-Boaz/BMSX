@@ -1542,9 +1542,7 @@ bool retro_unserialize(const void* data, size_t size) {
 			auto& runtime = g_content->runtime;
 			const auto& scanout = runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout;
 			if (scanout.outputActive) {
-				const auto width = static_cast<bmsx::i32>(scanout.outputWidth);
-				const auto height = static_cast<bmsx::i32>(scanout.outputHeight);
-				g_video_output.stageDisplaySize(width, height, width, height);
+				g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanout.outputWidth), static_cast<bmsx::i32>(scanout.outputHeight));
 			}
 			sync_current_av_info(runtime.timing.ufpsScaled);
 			sync_runtime_timing(runtime);

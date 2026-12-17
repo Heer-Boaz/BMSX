@@ -136,6 +136,10 @@ int main() {
 		presenter.backend().executeGxGpuPresentation(deviceOutput);
 		presenter.present({deviceOutput.pcrtcScanout, deviceOutput.vramReplacementSerial}, 0, 0);
 	}
+	require(software.width() == 512 && software.height() == 384 && video.width == 512 && video.height == 384
+		&& presenter.displayedViewportSize.x == 256 && presenter.displayedViewportSize.y == 192,
+		"the presentation target holds twice the scanout size; coordinates stay in scanout pixels");
+	video.changes = 0;
 	const auto* initialPixels = software.framebuffer();
 	const u32 initialPixel = initialPixels[0];
 	const auto sequence = presenter.gameFrameSequence();
@@ -145,7 +149,7 @@ int main() {
 	presenter.setFixedRenderTargetSize(384, 288, 384, 288);
 	require(software.framebuffer() == initialPixels && initialPixels[0] == initialPixel && video.changes == 0,
 		"size selection retains the displayed pixels and does not publish an undrawn target");
-	require(presenter.viewportSize.x == 384 && presenter.canvasSize.x == 256,
+	require(presenter.viewportSize.x == 384 && presenter.canvasSize.x == 512,
 		"logical selection and actual allocation remain distinct until presentation");
 	presenter.configurePresentation(VideoPresenter::PresentationMode::Completed, false);
 	{
@@ -177,7 +181,7 @@ int main() {
 		presenter.backend().executeGxGpuPresentation(deviceOutput);
 		presenter.present({deviceOutput.pcrtcScanout, deviceOutput.vramReplacementSerial}, 0, 0);
 	}
-	require(software.width() == 320 && software.height() == 240 && video.width == 320 && video.height == 240, "backend and video output share the selected target");
+	require(software.width() == 640 && software.height() == 480 && video.width == 640 && video.height == 480, "backend and video output share the selected target");
 	presenter.setFixedRenderTargetSize(384, 288, 384, 288);
 	presenter.useScanoutRenderTargetSize();
 	{
@@ -196,14 +200,14 @@ int main() {
 		presenter.backend().executeGxGpuPresentation(deviceOutput);
 		presenter.present({deviceOutput.pcrtcScanout, deviceOutput.vramReplacementSerial}, 0, 0);
 	}
-	require(software.width() == 256 && software.height() == 192, "fixed-size changes do not overwrite scanout size");
+	require(software.width() == 512 && software.height() == 384, "fixed-size changes do not overwrite scanout size");
 	presenter.setScanoutSize(320, 240);
 	{
 		const auto& deviceOutput = fixture.output;
 		presenter.backend().executeGxGpuPresentation(deviceOutput);
 		presenter.present({deviceOutput.pcrtcScanout, deviceOutput.vramReplacementSerial}, 0, 0);
 	}
-	require(software.width() == 320 && software.height() == 240, "normal gameplay continues following scanout");
+	require(software.width() == 640 && software.height() == 480, "normal gameplay continues following scanout");
 	std::cout << "VIDEO-PRESENTER-SIZING:PASS\n";
 	// Complete frame coordinates survive a different destination allocation.
 	const HostOverlayTransform transform{0.5F, 1, 0.5F};

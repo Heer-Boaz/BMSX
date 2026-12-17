@@ -458,8 +458,8 @@ int main() {
 	retro_run();
 	insideRetroRun = false;
 	require(systemAvNotifications == 1u && geometryNotifications == 0u, "raw output beyond the current envelope should publish one system AV update");
-	require(lastSystemAvInfo.geometry.base_width == 1921u && lastSystemAvInfo.geometry.base_height == 1081u, "the system AV update should publish restored raw PCRTC geometry");
-	require(lastSystemAvInfo.geometry.max_width == 1921u && lastSystemAvInfo.geometry.max_height == 1081u, "the system AV update should expand the libretro output envelope");
+	require(lastSystemAvInfo.geometry.base_width == 3842u && lastSystemAvInfo.geometry.base_height == 2162u, "the system AV update should publish restored raw PCRTC geometry");
+	require(lastSystemAvInfo.geometry.max_width == 3842u && lastSystemAvInfo.geometry.max_height == 2162u, "the system AV update should expand the libretro output envelope");
 	require(lastSystemAvNotificationSequence < lastVideoSequence, "the frontend must receive an expanded AV envelope before the software frame");
 	require(!lastVideoWasNull, "a software frame remains valid after a synchronous system AV update");
 
@@ -484,7 +484,7 @@ int main() {
 	retro_run();
 	insideRetroRun = false;
 	require(geometryNotifications == 1u, "retro_run should publish the reset geometry queued outside the frame");
-	require(lastGeometry.base_width == 320u && lastGeometry.base_height == 240u, "the reset geometry notification should expose the GPU reset output");
+	require(lastGeometry.base_width == 640u && lastGeometry.base_height == 480u, "the reset geometry notification should expose the GPU reset output");
 	require(lastGeometryNotificationSequence < lastVideoSequence, "queued reset geometry should be published before the next frame");
 
 	const unsigned notificationsBeforeRestore = geometryNotifications + systemAvNotifications;
@@ -494,7 +494,7 @@ int main() {
 	retro_run();
 	insideRetroRun = false;
 	require(geometryNotifications == 2u && systemAvNotifications == 1u, "restored geometry inside the current envelope should use one geometry notification");
-	require(lastGeometry.base_width == 1921u && lastGeometry.base_height == 1081u, "the restored geometry notification should expose raw PCRTC output");
+	require(lastGeometry.base_width == 3842u && lastGeometry.base_height == 2162u, "the restored geometry notification should expose raw PCRTC output");
 	require(lastGeometryNotificationSequence < lastVideoSequence, "restored geometry should reach the frontend before its software frame");
 	require(!environmentNotificationOutsideRun, "libretro video environment notifications must only occur inside retro_run");
 	retro_deinit();

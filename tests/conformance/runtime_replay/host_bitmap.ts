@@ -20,6 +20,8 @@ export async function createHostBitmapTest(kind: StudioRendererKind, canvas: HTM
 	const target = new OffscreenMachine(new Uint8Array(await (await fetch('/bios.rom')).arrayBuffer()), null, PSX_MACHINE_SPEC, new TestInput());
 	const backend: GPUBackend = renderer.backend;
 	const presenter = new VideoPresenter(new OffscreenVideoOutput(16, 8), backend, 16, 8);
+	// The host overlay draws on a raster of its own, as in the workspace.
+	presenter.setFixedRenderTargetSize(16, 8, 16, 8);
 	backend.resizePresentationTarget(16, 8);
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	presenter.crt_postprocessing_enabled = false;

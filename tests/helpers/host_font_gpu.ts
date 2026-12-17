@@ -36,6 +36,8 @@ export async function renderHostFontCases(canvas: HTMLCanvasElement, kind: 'webg
 	gpu?.device.addEventListener('uncapturederror', event => errors.push(event.error.message));
 	gpu?.device.pushErrorScope('validation');
 	const presenter = new VideoPresenter(new OffscreenVideoOutput(width, height), backend, width, height);
+	// The host overlay draws on a raster of its own, as in the workspace.
+	presenter.setFixedRenderTargetSize(width, height, width, height);
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	const bootAtlasUploads = [...atlasUploads.values()].reduce((sum, count) => sum + count, 0);
 	presenter.crt_postprocessing_enabled = false;

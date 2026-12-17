@@ -40,14 +40,15 @@ try {
 	const base = PNG.sync.read(fs.readFileSync(basePath));
 	let printChanges = 0;
 	let printTailChanges = 0;
-	for (let y = 6; y < 24; y += 1) {
+	// The presentation holds two pixels per scanout pixel.
+	for (let y = 12; y < 48; y += 1) {
 		for (let x = 0; x < frame.width; x += 1) {
 			const offset = (y * frame.width + x) * 4;
 			if (frame.data[offset] !== base.data[offset]
 				|| frame.data[offset + 1] !== base.data[offset + 1]
 				|| frame.data[offset + 2] !== base.data[offset + 2]) {
-				if (y < 12) {
-					if (x < 80) printChanges += 1;
+				if (y < 24) {
+					if (x < 160) printChanges += 1;
 					else printTailChanges += 1;
 				}
 			}

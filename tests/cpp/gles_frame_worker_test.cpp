@@ -633,9 +633,9 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		if (frontendGeometrySequence != 0u) {
 			require(frontendGeometrySequence < frontendFramebufferSequence,
 				"guest-programmed geometry reaches the frontend before its first framebuffer acquisition");
-			require(frontendTargetWidth == 256u && frontendTargetHeight == 256u && frontendVideoWidth == 256u && frontendVideoHeight == 256u,
-				"the first guest-programmed attachment and callback use the selected 256x256 extent");
-			const size_t tailPixel = (64u * 256u + 4u) * 4u;
+			require(frontendTargetWidth == 512u && frontendTargetHeight == 512u && frontendVideoWidth == 512u && frontendVideoHeight == 512u,
+				"the first guest-programmed attachment and callback use twice the selected 256x256 extent");
+			const size_t tailPixel = (128u * 512u + 8u) * 4u;
 			require(frontendPixels[tailPixel] == 255u && frontendPixels[tailPixel + 1u] == 0u && frontendPixels[tailPixel + 2u] == 0u,
 				"the first guest-programmed framebuffer contains the guest's trailing red primitive");
 			programmedGeometryPresented = true;
@@ -711,7 +711,7 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		retro_init();
 		retro_get_system_av_info(&av);
 		frontendGeometry = av.geometry;
-		require(frontendGeometry.base_width == 320u && frontendGeometry.base_height == 240u, "a fresh frontend begins with reset geometry");
+		require(frontendGeometry.base_width == 640u && frontendGeometry.base_height == 480u, "a fresh frontend begins with reset geometry");
 		require(retro_load_game(&game), "fresh core admits the saved scene's cartridge");
 		frontendHardware.context_reset();
 		frontendSequence = frontendGeometrySequence = frontendFramebufferSequence = 0u;
@@ -730,11 +730,11 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		frontendCapture = frontendInsideRun = false;
 		require(frontendGeometrySequence != 0u && frontendGeometrySequence < frontendFramebufferSequence,
 			"restored geometry reaches the frontend before its first framebuffer acquisition");
-		require(frontendTargetWidth == 256u && frontendTargetHeight == 192u && frontendVideoWidth == 256u && frontendVideoHeight == 192u,
-			"the first restored attachment and video callback both use the saved 256x192 extent");
-		for (u32 y = 0u; y < 192u; ++y) for (u32 x = 0u; x < 256u; ++x) {
-			const size_t at = (y * 256u + x) * 4u;
-			require(std::equal(expectedPixels.begin() + at, expectedPixels.begin() + at + 4u, frontendPixels.begin() + at),
+		require(frontendTargetWidth == 512u && frontendTargetHeight == 384u && frontendVideoWidth == 512u && frontendVideoHeight == 384u,
+			"the first restored attachment and video callback both use twice the saved 256x192 extent");
+		for (u32 y = 0u; y < 384u; ++y) for (u32 x = 0u; x < 512u; ++x) {
+			const size_t at = ((y / 2u) * 256u + x / 2u) * 4u;
+			require(std::equal(expectedPixels.begin() + at, expectedPixels.begin() + at + 4u, frontendPixels.begin() + (y * 512u + x) * 4u),
 				"the first restored presentation contains every saved pattern pixel in the correct orientation");
 		}
 		require(!frontendShutdown, "restored geometry retains the hardware context");

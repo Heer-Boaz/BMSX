@@ -18,6 +18,13 @@ import type { RectBounds } from '../common/rect';
 /** Published completed image only; held/partial repaints do not notify. */
 export type GameFrameObserver = { committed(sequence: number): void };
 
+/**
+ * The presentation target holds two pixels per scanout pixel on each axis, so
+ * the CRT can shape the inside of a source pixel: a scanline's beam and gap, a
+ * blur towards the nearer neighbour.
+ */
+export const PRESENTATION_TARGET_SCALE = 2;
+
 export class VideoPresenter {
 	private gameFrameObserver: GameFrameObserver | null = null;
 	public accessor default_font: BFont;
@@ -66,7 +73,7 @@ export class VideoPresenter {
 		this.backend = backend;
 		this.nativeCtx = backend.context;
 		this.viewportSize = { x: viewportWidth, y: viewportHeight };
-		this.targetSize = { x: viewportWidth, y: viewportHeight };
+		this.targetSize = { x: viewportWidth * PRESENTATION_TARGET_SCALE, y: viewportHeight * PRESENTATION_TARGET_SCALE };
 		this.displayedViewportSize = { x: viewportWidth, y: viewportHeight };
 		this.visibleViewportBounds = output.visibleViewportBounds;
 		this.canvasSize = { x: viewportWidth, y: viewportHeight };
@@ -122,8 +129,8 @@ export class VideoPresenter {
 		if (!this.fixedRenderTargetSize) {
 			this.viewportSize.x = width;
 			this.viewportSize.y = height;
-			this.targetSize.x = width;
-			this.targetSize.y = height;
+			this.targetSize.x = width * PRESENTATION_TARGET_SCALE;
+			this.targetSize.y = height * PRESENTATION_TARGET_SCALE;
 		}
 		if (this.offscreenCanvasSize.x === width && this.offscreenCanvasSize.y === height) return;
 		this.offscreenCanvasSize.x = width;
@@ -144,8 +151,8 @@ export class VideoPresenter {
 		this.fixedRenderTargetSize = false;
 		this.viewportSize.x = this.offscreenCanvasSize.x;
 		this.viewportSize.y = this.offscreenCanvasSize.y;
-		this.targetSize.x = this.offscreenCanvasSize.x;
-		this.targetSize.y = this.offscreenCanvasSize.y;
+		this.targetSize.x = this.offscreenCanvasSize.x * PRESENTATION_TARGET_SCALE;
+		this.targetSize.y = this.offscreenCanvasSize.y * PRESENTATION_TARGET_SCALE;
 	}
 
 	public mapDisplayPointToViewport(screenX: number, screenY: number, target: vec2): boolean {

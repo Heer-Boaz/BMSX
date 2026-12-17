@@ -25,13 +25,14 @@ function countPixels(png, left, top, right, bottom, predicate) {
 
 const game = frame(120);
 const menu = frame(129);
-assert.equal(game.width, 320);
-assert.equal(game.height, 240);
+// The presentation holds two pixels per scanout pixel.
+assert.equal(game.width, 640);
+assert.equal(game.height, 480);
 assert.equal(menu.width, game.width);
 assert.equal(menu.height, game.height);
 
-const menuTextPixels = countPixels(menu, 88, 72, 220, 184, (red, green, blue) => red === green && green === blue && red > 150);
-const menuTitlePixels = countPixels(menu, 80, 32, 220, 70, (red, green, blue) => red > 80 && red < 110 && green > 180 && green < 215 && blue > 240);
+const menuTextPixels = countPixels(menu, 176, 144, 440, 368, (red, green, blue) => red === green && green === blue && red > 150);
+const menuTitlePixels = countPixels(menu, 160, 64, 440, 140, (red, green, blue) => red > 80 && red < 110 && green > 180 && green < 215 && blue > 240);
 assert(menuTextPixels > 100, `quick menu option text is missing: ${menuTextPixels} pixels`);
 assert(menuTitlePixels > 30, `quick menu title is missing: ${menuTitlePixels} pixels`);
 
