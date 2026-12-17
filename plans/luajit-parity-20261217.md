@@ -347,15 +347,53 @@ stood before `FUNCF`; the test now names the target's bc[1].
 Not done: production core (LTO) build and a run of `2024` on the Mini; save-state codec review
 (the thread record lost two words); measurement.
 
-Left as is, on purpose or for a later decision:
-- The portable C++ loop and TS keep the window model on their own side (`leaveLuaCall` capacity
-  compares, `ensureRegisterCapacity`, `bindHandover`). ARM does not.
-- Portable `pcall` enters its target at bc[1] (runtime entry); ARM at bc[0] like LuaJIT. `FUNCF`
-  is free, so only a debugger at a grant boundary can tell.
-- The ARM memory opcodes do not test the source register against the window; the portable
-  handler still faults INVALID_ARGUMENT there (memory.inl).
-- TS-compiler-only `math.min/max` inlining and `select('#', ...)` -> VARG; `MOVFI/MOVIF/MOVIS`.
-- `lastPc` is kept exact through `runStart`/`runSource` (and `previous` under an ARM hook). Its
-  readers are the save state, fault reports and the Studio hover; whether all of these need the
-  last issued word, not the frame PC, is an open question.
-- `BuiltinResults` GC-root check of the held first value (C++).
+## Follow-up decisions (2026-12-17)
+
+The "left as is" list of the first result was decided point by point.
+
+- Window model on the portable C++ loop and in TS (`leaveLuaCall` capacity compares,
+  `ensureRegisterCapacity`, `bindHandover`): kept, a host implementation detail.
+- `0fc7d0678`: bytecode is trusted. The portable memory opcodes no longer test the source
+  register (nor clamp STWORDS); code built in RAM may make the emulator fail.
+- `0fc7d0678`: the TS compiler no longer compiles `math.min/max` to a compare-select or
+  `select('#', ...)` to a counting `VARG`; that `VARG` form is gone from the ISA and the three
+  interpreters. Both compilers give the same call for the same source.
+- `0fc7d0678`: builtin results lie above the arguments on the guest stack (`BuiltinResults(stack,
+  top)`); no held first value, no GC-root hook for it.
+- `5117ae7ef`: every Lua entry is `lj_vm_call`: pcall target, metamethod, coroutine body and host
+  call start at bc[0] with the arguments as the window, on all hosts. An exception vector is the
+  one exception: it is admitted whole (`completeEntry`, then bc[1]) so that its entry cannot
+  trap; a full stack hard-halts with the original fault reason. The error value is the vector's
+  argument.
+- `5117ae7ef`: no PC history. `lastPc`, `runStart`/`runSource` (portable C++ and TS), the ARM
+  window's `previous`, `m_currentInstructionPc` and the pending store's `instructionPc`/`nextPc`
+  are gone; ARM keeps `resumeAt`, the address `->vm_resume` continues at. The instruction in the
+  runtime is the word before the published frame PC, so EPC and a blocked store derive it and
+  `ISNEXT` registers its closing value before it jumps. A tail-called builtin that faults now
+  reports the frame it returns to, not a PC of the replaced frame. Save state: `lastPc`,
+  `lastExecutionDomainId` and the two pending-store PCs removed (TS and C++ codecs).
+  Consumers on frame PCs: Studio hover and fault frames, GTE history, libretro error report,
+  boot profiler script.
+
+Tests changed or dropped in the follow-up:
+- dropped `tests/machine/compiler_call_abi.test.ts` 'a known select counts the open varargs
+  without copying or calling' (asserted the removed `VARG` form);
+- `lastPc` assertions removed from `tests/machine/runtime_timing.test.ts`,
+  `tests/cpp/frame_scheduler_test.cpp`, `tests/cpp/gx_gte_test.cpp`; the benchmark runner no
+  longer reports `currentPc`/`lastPc`;
+- fixtures that write registers into a just-entered frame first issue its entry word
+  (`completeEntry` in `tests/helpers/cpu_execution.ts` and `tests/cpp/support/host_entry.h`):
+  runtime_timing, geometry_store_deadline, studio/frame_scheduler and their C++ twins;
+- save-state codec tests follow the removed fields.
+
+Checks on `5117ae7ef`: `npx tsc --build .` clean; `npm test -- lua` 2359 pass, 0 fail; x86 CTest
+80/80; the 12 machine contract files and 7 conformance suites against x86 and against ARM under
+QEMU; ARM CTest 64 run with the same 2 environmental failures; cpu.cpp, dispatch.cpp and the
+save-state codec pass `-fsyntax-only` with GCC 10.2.
+
+Open for a decision: `MOVFI`/`MOVIF` (the `blua32.float_bits`/`float_from_bits` intrinsics, used
+by the BIOS number/string code only) and `MOVIS` (struct string field load) are opcodes for
+extension syntax that only the toolchain compiler knows, so the same source never compiles two
+ways. LuaJIT would make the first two fast functions.
+
+Still not done: production core (LTO) build and a run of `2024` on the Mini; measurement.
