@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 7.977 | 4.429 | 64 | 970 | 213 | 63 | 1.912 | 51,04% |
+| main | 15.628 | 8.250 | 4.140 | 64 | 982 | 214 | 66 | 1.912 | 52,79% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 7.977 | 4.429 | 64 | 983 | 213 | 63 | 2.412 | 49,42% |
+| Samen | 16.141 | 8.250 | 4.140 | 64 | 995 | 214 | 66 | 2.412 | 51,11% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 389 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 387 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 16E28–174FE · 1F52C–1F714 | Doelpunten, viering en scorebord | Veldopdracht 08 loopt door; bij een eigen doelpunt van de keeper wacht de camera op aankomst. Geen persoonlijke score voor een ploeg zonder menselijke spelers. Open: 17184, 17230 en 1727C. |
 | 17500–17D0A · 1AC74 · 1AC7E | Inworp, corner, doeltrap en schoenverlies. Over te nemen corner toetst opnieuw de veldbestorming. Reactie op bijna-doelpunt volgt pas daarna. 17AE4 en 17C92 zijn richtingen en posewachttijden. | 256 routes beoordeeld; 1750C en 17512 blijven open. 61 bestaande tests groen (happening, setpiece, restart_orders, invasion, discipline). Extra proef: schoenverlies → veldbestorming → tweede corner vanaf dezelfde plek → spel hervat. |
 | 17D18–181A4 · 1B1B2 | Vrije trap, strafschopbeslissing, muur, invoer en traprichting. 181A6–181C5 zijn zestien richtingswoorden, geen instructies. | 155 routes beoordeeld. Open: 17F34 bij overtrap na schoentreffer. 18102 wist een al leeg paneel. |
 | 281C8–2A314 · 86FA · spelerspaneel | Ranglijst: 441 routes uitsluitend na afloop, 103 gedeeld met attract, 5 bij initialisatie en één attractaanroep. Alle 550 uitgesteld. | Spelerspaneel: 39 gekoppeld, twee buiten de World-landenkeuze, één dubbele wisactie zonder effect. |
@@ -344,7 +345,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 14 | 24AC6 | rules/celebration.lua · celebration/lead.lua | Aanwezig · vieringskeuze |
 | 15 | 25426 | celebration/support.lua | Aanwezig · groepsloop |
 | 16 | 251C6 | celebration/ | Aanwezig · 170CA → 17554; 251EE kiest op 27D1, zie goal_routines en support |
-| 17 | 174DC | Wachten op 27D1 | 16F5E → 17554 en 1772A → 1777C; in de cart gekoppeld aan viering en hervatting |
+| 17 | 174DC | Wachten op 27D1 | 16F5E → 17554: ploeggenoten eigen doelpuntenmaker via defeated.watch. 1772A roept 1777C voor het inworpbord en is geen veldopdracht. |
 | 18 | D174 | footballer/assistance.lua | Aanwezig · ploeggenoot helpt |
 | 19 | 19444 | game/discipline.lua | Aanwezig · hervatting na strafschop |
 | 20 | 25044 | celebration_motion.lua | 24D76 geeft de partner slot 20; Y-grens 1980 en cameraterugloop in goal_camera |

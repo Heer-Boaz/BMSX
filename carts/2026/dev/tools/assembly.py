@@ -109,8 +109,13 @@ def analyze(data, base, mode, vectors, tables, out):
             for store in stores:
                 offset, = struct.unpack_from('>H', data, store+2)
                 transfer(store, origin+offset, 'scene phase')
-        # 17C84 supplies C7FA with three DBRA counters and a negative end word.
+        # 16FDC indexes the team score modulo three, followed by padding.
+        reserve(0x16faa, 0x16fae, 'cues')
+        # 17484 and 17C84 supply C7FA with DBRA counters and a negative end word.
+        reserve(0x174d6, 0x174dc, 'poses')
         reserve(0x17c92, 0x17c9a, 'poses')
+        # 1F54C/1F576: three minute:second words for each of four seat counts.
+        reserve(0x1f514, 0x1f52c, 'clock')
         # Card pose durations and the protest offsets, facings, graphics
         # and four timing strips indexed by 2454E through 245C6.
         reserve(0x24438, 0x24448, 'poses')

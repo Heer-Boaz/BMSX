@@ -5759,9 +5759,9 @@ main,010AF4,jsr,001884,open,,
 main,010B00,jsr,00490A,open,,
 main,010B0C,jsr,0009E6,open,,
 main,010B12,rts,,open,,
-main,010B2E,jsr,01F668,open,,
+main,010B2E,jsr,01F668,gekoppeld,video/scoreboard.draw,klok terug na speciale opname
 main,010B38,jsr,00099C,open,,
-main,010B3E,jsr,01F67C,open,,
+main,010B3E,jsr,01F67C,gekoppeld,video/scoreboard.draw,score terug na speciale opname
 main,010B44,jsr,01F788,open,,
 main,010B4E,jsr,0009E6,open,,
 main,010B58,jsr,001A58,open,,
@@ -7204,234 +7204,234 @@ main,016E12,bra,016E1A,gekoppeld,video/camera.follow,einde positieve Y-stap
 main,016E14,jsr,0071E8,gekoppeld,video/camera.follow,pan met aflopende scroll_y
 main,016E1E,jsr,0008D8,gekoppeld,video/camera.follow,één beurt per volgstap
 main,016E24,bra,016BA6,gekoppeld,video/camera.follow,volgende beurt onderwerp opnieuw bepalen
-main,016E2C,jsr,00099C,open,,
-main,016E48,beq,016E4E,open,,
-main,016E48,fallthrough,016E4A,open,,
+main,016E2C,jsr,00099C,gekoppeld,game/goal_sequence.begin + game/goal_restart.advance,taak bal actief tot retourpan
+main,016E48,beq,016E4E,gekoppeld,game/score.award,geen powerbits: behoud eerder keepercontact
+main,016E48,fallthrough,016E4A,gekoppeld,game/score.award,directe Super of Hyper kruising: powered vastleggen
 main,016E52,jsr,0009E6,gekoppeld,game/goal_sequence + components/crowd,start juichen na doelpunt
-main,016E5C,bpl,016E68,open,,
-main,016E5C,fallthrough,016E5E,open,,
-main,016E62,jsr,001884,open,,
-main,016E72,jsr,000AF4,open,,
-main,016E90,bmi,016E9A,open,,
-main,016E90,fallthrough,016E92,open,,
-main,016E9E,bne,016EA4,open,,
-main,016E9E,fallthrough,016EA0,open,,
-main,016EA8,jsr,01F67C,open,,
-main,016EC8,bne,016EDA,open,,
-main,016EC8,fallthrough,016ECA,open,,
-main,016ED0,bhi,016EDA,open,,
-main,016ED0,fallthrough,016ED2,open,,
-main,016ED8,bra,016EEC,open,,
-main,016EFE,beq,016FAE,open,,
-main,016EFE,fallthrough,016F02,open,,
-main,016F10,jsr,0008D8,open,,
-main,016F1C,beq,016F56,open,,
-main,016F1C,fallthrough,016F1E,open,,
-main,016F28,beq,016F46,open,,
-main,016F28,fallthrough,016F2A,open,,
-main,016F30,bne,016F46,open,,
-main,016F30,fallthrough,016F32,open,,
-main,016F38,bne,016F46,open,,
-main,016F38,fallthrough,016F3A,open,,
-main,016F3E,jsr,0008D8,open,,
-main,016F44,bra,016F1E,open,,
-main,016F4A,counter expired,016F4E,open,,
-main,016F4A,dbra,016F24,open,,
+main,016E5C,bpl,016E68,uitgesteld,,geen tribune tijdens demo
+main,016E5C,fallthrough,016E5E,gekoppeld,game/goal_presentation.announce,betaalde goal: sfeer hervatten
+main,016E62,jsr,001884,gekoppeld,game/goal_presentation.announce,start tribunespoor 3C ook bij eigen doelpunt
+main,016E72,jsr,000AF4,gekoppeld,game/goal_sequence.begin,scheidsrechter ontvangt goal en loopt naar midden
+main,016E90,bmi,016E9A,gekoppeld,game/score.award,negatieve X: thuis scoort
+main,016E90,fallthrough,016E92,gekoppeld,game/score.award,positieve X: uit scoort
+main,016E9E,bne,016EA4,uitgesteld,,demo 1B11 onderdrukt teamdoelpunt
+main,016E9E,fallthrough,016EA0,gekoppeld,game/score.award,teamteller plus één modulo 65536
+main,016EA8,jsr,01F67C,gekoppeld,game/score.award,video/scoreboard.draw vernieuwt beide teamscores
+main,016EC8,bne,016EDA,gekoppeld,rules/celebration.choose,verschil niet één: draaiende reeks
+main,016EC8,fallthrough,016ECA,gekoppeld,rules/celebration.choose,één voor: toets resterende speeltijd
+main,016ED0,bhi,016EDA,gekoppeld,rules/celebration.choose,meer dan dertig seconden: kies veldklok modulo zes
+main,016ED0,fallthrough,016ED2,gekoppeld,rules/celebration.choose,hoogstens dertig seconden: late_lead
+main,016ED8,bra,016EEC,gekoppeld,rules/celebration.choose,sla gewone rotatie over
+main,016EFE,beq,016FAE,gekoppeld,game/score.award + game/goal_sequence,laatste aanraking door scorende ploeg: persoonlijk doelpunt
+main,016EFE,fallthrough,016F02,gekoppeld,game/score.award + game/goal_sequence,laatste aanraking door tegenpartij: eigen doelpunt zonder individuele credit
+main,016F10,jsr,0008D8,gekoppeld,game/score.award + game/goal_sequence,wacht dertig beurten met clips.net
+main,016F1C,beq,016F56,gekoppeld,game/score.award + game/goal_sequence,eigen doelpunt veldspeler: naar cast
+main,016F1C,fallthrough,016F1E,gekoppeld,game/score.award + game/goal_sequence,eigen doelpunt keeper: wacht op hergroepering
+main,016F28,beq,016F46,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,verwijderd slot telt niet mee
+main,016F28,fallthrough,016F2A,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,actief slot: toets keeper
+main,016F30,bne,016F46,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,keeper telt niet mee als veldloper
+main,016F30,fallthrough,016F32,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,veldspeler: controleer opdracht 08
+main,016F38,bne,016F46,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,geen hergroepering: volgende speler
+main,016F38,fallthrough,016F3A,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,place 1 of 2: laat opdracht aflopen
+main,016F3E,jsr,0008D8,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,geef loper volgende beurt via formation.regroup
+main,016F44,bra,016F1E,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,hercontroleer alle posities vóór keeperreactie
+main,016F4A,counter expired,016F4E,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,geen lopers meer: toets keeperhoogte
+main,016F4A,dbra,016F24,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,volgende veldpositie
 main,016F50,jsr,017562,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,keeper maakt eigen doelpunt: wacht vóór cast
-main,016F54,bra,016F5C,open,,
-main,016F58,jsr,017500,open,,
-main,016F60,jsr,017554,open,,
-main,016F68,jsr,017554,open,,
-main,016F6C,jsr,017310,open,,
-main,016F74,jsr,0008D8,open,,
-main,016F88,jsr,0008D8,open,,
-main,016F90,jsr,0172E6,open,,
-main,016F98,beq,016FA6,open,,
-main,016F98,fallthrough,016F9A,open,,
-main,016F9E,jsr,0008D8,open,,
-main,016FA4,bra,016F94,open,,
-main,016FA6,bra,0171FA,open,,
-main,016FCE,bpl,016FF8,open,,
-main,016FCE,fallthrough,016FD0,open,,
-main,016FE4,beq,016FF0,open,,
-main,016FE4,fallthrough,016FE6,open,,
-main,016FEA,jsr,001884,open,,
-main,016FF2,jsr,001884,open,,
-main,016FFC,beq,01700E,open,,
-main,016FFC,fallthrough,016FFE,open,,
-main,017002,jsr,001884,open,,
-main,01700C,bra,017024,open,,
-main,01701E,jsr,001884,open,,
-main,017030,beq,017062,open,,
-main,017030,fallthrough,017032,open,,
-main,017036,bpl,017040,open,,
-main,017036,fallthrough,017038,open,,
-main,01703C,bmi,017062,open,,
-main,01703C,fallthrough,01703E,open,,
-main,01703E,bra,017046,open,,
-main,017044,bmi,017062,open,,
-main,017044,fallthrough,017046,open,,
-main,01705C,beq,017062,open,,
-main,01705C,fallthrough,01705E,open,,
-main,017066,jsr,0008D8,open,,
-main,017074,jsr,0008D8,open,,
-main,017084,bne,017092,open,,
-main,017084,fallthrough,017086,open,,
-main,01708A,bmi,017092,open,,
-main,01708A,fallthrough,01708C,open,,
-main,017090,beq,01709E,open,,
-main,017090,fallthrough,017092,open,,
-main,017096,jsr,0008D8,open,,
-main,01709C,bra,017080,open,,
-main,0170A2,jsr,000AF4,open,,
-main,0170C2,jsr,0008D8,open,,
-main,0170CC,jsr,017554,open,,
-main,0170D4,jsr,017554,open,,
+main,016F54,bra,016F5C,gekoppeld,game/goal_sequence.await_keeper + game/goal_restart.advance,na landing geen veldspeler als maker aanstellen
+main,016F58,jsr,017500,gekoppeld,game/goal_actors.cast + content/goal_routines.own_goal,maker krijgt defeated in plaats van watch
+main,016F60,jsr,017554,gekoppeld,game/goal_actors.cast + content/goal_routines.own_goal,ploeggenoten van eigen doelpuntenmaker krijgen defeated/watch
+main,016F68,jsr,017554,gekoppeld,game/goal_actors.cast + content/goal_routines.own_goal,begunstigde ploeg krijgt wander
+main,016F6C,jsr,017310,gekoppeld,game/goal_presentation + content/goal_presentation.own_goal,beide coaches reageren op nieuwe stand
+main,016F74,jsr,0008D8,gekoppeld,game/goal_presentation + content/goal_presentation.own_goal,178 beurten tot reset_benches
+main,016F88,jsr,0008D8,gekoppeld,game/goal_presentation + content/goal_presentation.own_goal,twee resterende beurten zonder nieuwe reactie
+main,016F90,jsr,0172E6,gekoppeld,game/goal_presentation + content/goal_presentation.own_goal,toon grote stand zonder GOAL of spelerspaneel
+main,016F98,beq,016FA6,gekoppeld,game/goal_sequence.await_cast,klaar: naar middenstip
+main,016F98,fallthrough,016F9A,gekoppeld,game/goal_sequence.await_cast,wacht tot maker reactie vrijgeeft
+main,016F9E,jsr,0008D8,gekoppeld,game/goal_sequence.await_cast,veldspelers en keeper krijgen volgende beurt
+main,016FA4,bra,016F94,gekoppeld,game/goal_sequence.await_cast,controleer active opnieuw
+main,016FA6,bra,0171FA,gekoppeld,game/goal_sequence.await_cast,sla herhaling en fanfare over; direct naar formation
+main,016FCE,bpl,016FF8,uitgesteld,,demogoal zonder tribunevariant
+main,016FCE,fallthrough,016FD0,gekoppeld,game/goal_presentation.announce,kies 3F of 3D of 38 volgens teamtotaal modulo drie
+main,016FE4,beq,016FF0,gekoppeld,game/goal_presentation.announce,rest één: alleen applaus
+main,016FE4,fallthrough,016FE6,gekoppeld,game/goal_presentation.announce,andere rest: applaus vóór extra reactie
+main,016FEA,jsr,001884,gekoppeld,game/goal_presentation.announce,start 3D vóór 3F of 38
+main,016FF2,jsr,001884,gekoppeld,game/goal_presentation.announce,rest nul goal_swell; rest één applause; rest twee crowd_goal
+main,016FFC,beq,01700E,gekoppeld,game/goal_presentation.announce,gewone goal: kies op pariteit
+main,016FFC,fallthrough,016FFE,gekoppeld,game/goal_presentation.announce,powered: speciale omroep
+main,017002,jsr,001884,gekoppeld,game/goal_presentation.announce,super_goal_call speelt 7F
+main,01700C,bra,017024,gekoppeld,game/goal_presentation.announce,geen tweede roep bij powered
+main,01701E,jsr,001884,gekoppeld,game/goal_presentation.announce,oneven goal_call 7D of even even_goal_call 7E
+main,017030,beq,017062,gekoppeld,game/score.award + game/score.credit,ploeg zonder menselijke deelnemers: geen padcredit
+main,017030,fallthrough,017032,gekoppeld,game/score.award + game/score.credit,menselijke ploeg: kies actuele of eerdere bestuurder
+main,017036,bpl,017040,gekoppeld,game/score.award + game/score.credit,vrije bal: released_by
+main,017036,fallthrough,017038,gekoppeld,game/score.award + game/score.credit,bal aan voet: huidige controller
+main,01703C,bmi,017062,gekoppeld,game/score.award + game/score.credit,geen huidige controller: alleen team en speler
+main,01703C,fallthrough,01703E,gekoppeld,game/score.award + game/score.credit,controller: verhoog beide persoonlijke woorden
+main,01703E,bra,017046,gekoppeld,game/score.award + game/score.credit,gebruik huidige bestuurder in plaats van schutter bij loslaten
+main,017044,bmi,017062,gekoppeld,game/score.award + game/score.credit,geen bestuurder bij loslaten: geen padcredit
+main,017044,fallthrough,017046,gekoppeld,game/score.award + game/score.credit,verhoog goals en total van gelatchte bestuurder
+main,01705C,beq,017062,gekoppeld,game/score.award + game/score.credit,geen derde goal: geen ranglijstvlag
+main,01705C,fallthrough,01705E,uitgesteld,,derde goal markeert deelnemersrecord +20 voor muziekkeuze naaminvoer 283F4 en 2930C
+main,017066,jsr,0008D8,gekoppeld,video/replay_buffer.record + content/goal_presentation.net,opname loopt door tot tien beelden na doelpunt
+main,017074,jsr,0008D8,gekoppeld,video/replay_buffer.record + content/goal_presentation.net,nog twintig beurten zonder opname tot netfase eindigt
+main,017084,bne,017092,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,opdracht bij maker: wacht op afloop
+main,017084,fallthrough,017086,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,geen opdracht: controleer veldrecord
+main,01708A,bmi,017092,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,niet vrij door lopende actie
+main,01708A,fallthrough,01708C,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,controleer actiecode
+main,017090,beq,01709E,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,vrije maker: onderbreek gewone voetbeweging
+main,017090,fallthrough,017092,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,vastgelegde actie loopt door
+main,017096,jsr,0008D8,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,wacht één beurt terwijl actie wordt uitgevoerd
+main,01709C,bra,017080,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,hercontroleer maker
+main,0170A2,jsr,000AF4,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,dispatch interrupted bij vrijgave
+main,0170C2,jsr,0008D8,gekoppeld,game/goal_sequence.await_scorer + game/goal_restart.advance,eerste beurt maker vóór overige vierders
+main,0170CC,jsr,017554,gekoppeld,game/goal_actors.cast,overige scorende spelers krijgen rollen volgens gekozen routine
+main,0170D4,jsr,017554,gekoppeld,game/goal_actors.cast,verliezende veldspelers zakken op knieën
 main,0170DA,jsr,017562,gekoppeld,game/restart_sequence.await_landing + game/goal_sequence.await_keeper,gewoon doelpunt: wacht na start veldspelers
-main,0170DE,jsr,017310,open,,
-main,0170E4,jsr,0172E6,open,,
-main,0170EC,bpl,017102,open,,
-main,0170EC,fallthrough,0170EE,open,,
-main,0170F2,jsr,0008D8,open,,
-main,0170FC,jsr,001884,open,,
-main,017106,beq,017114,open,,
-main,017106,fallthrough,017108,open,,
-main,01710C,jsr,0008D8,open,,
-main,017112,bra,017102,open,,
+main,0170DE,jsr,017310,gekoppeld,game/goal_presentation + content/goal_presentation.goal,opdracht coachportretten en bankreacties voor beide ploegen
+main,0170E4,jsr,0172E6,gekoppeld,game/goal_presentation + content/goal_presentation.goal,start GOAL met zoom
+main,0170EC,bpl,017102,gekoppeld,game/goal_presentation + content/goal_presentation.goal,oneven of powered: geen vervolg
+main,0170EC,fallthrough,0170EE,gekoppeld,game/goal_presentation + content/goal_presentation.goal,even gewone goal: tweede roep
+main,0170F2,jsr,0008D8,gekoppeld,game/goal_presentation + content/goal_presentation.goal,check_followup_call op frame dertig
+main,0170FC,jsr,001884,gekoppeld,game/goal_presentation + content/goal_presentation.goal,goal_call na even_goal_call
+main,017106,beq,017114,gekoppeld,game/goal_presentation + content/goal_presentation.goal,GOAL klaar: publiceer maker
+main,017106,fallthrough,017108,gekoppeld,game/goal_presentation + content/goal_presentation.goal,wacht tot letters verdwenen zijn
+main,01710C,jsr,0008D8,gekoppeld,game/goal_presentation + content/goal_presentation.goal,volgende beeldbeurt via advance_with_coaches
+main,017112,bra,017102,gekoppeld,game/goal_presentation + content/goal_presentation.goal,blijf in GOAL tot show_scorer
 main,017118,jsr,02A148,gekoppeld,game/goal_presentation,publiceer de maker bij de doelpuntviering
-main,017122,bpl,017128,open,,
-main,017122,fallthrough,017124,open,,
-main,017126,bra,017130,open,,
-main,01712C,bpl,017134,open,,
-main,01712C,fallthrough,01712E,open,,
-main,017130,jsr,0172E6,open,,
-main,01713C,jsr,0008D8,open,,
-main,017144,jsr,0172E6,open,,
-main,017154,beq,01715C,open,,
-main,017154,fallthrough,017156,open,,
-main,017156,jsr,010204,open,,
-main,017160,bne,01716A,open,,
-main,017160,fallthrough,017162,open,,
-main,017168,beq,017176,open,,
-main,017168,fallthrough,01716A,open,,
-main,01716E,jsr,0008D8,open,,
-main,017174,bra,01715C,open,,
-main,01717A,jsr,000908,open,,
-main,017184,jsr,001A58,open,,
-main,01718E,jsr,001A58,open,,
-main,017198,jsr,001A58,open,,
-main,0171A2,jsr,001A58,open,,
-main,0171AC,bpl,0171C2,open,,
-main,0171AC,fallthrough,0171AE,open,,
-main,0171B2,jsr,001884,open,,
-main,0171BC,jsr,001884,open,,
-main,0171CC,bls,0171DA,open,,
-main,0171CC,fallthrough,0171CE,open,,
-main,0171D2,jsr,0008D8,open,,
-main,0171D8,bra,0171C6,open,,
+main,017122,bpl,017128,gekoppeld,game/goal_presentation + content/goal_presentation.goal,geen derde persoonlijke treffer: toets zes
+main,017122,fallthrough,017124,gekoppeld,game/goal_presentation + content/goal_presentation.goal,derde persoonlijke treffer: hat_trick
+main,017126,bra,017130,gekoppeld,game/goal_presentation + content/goal_presentation.goal,sla controle zes over
+main,01712C,bpl,017134,gekoppeld,game/goal_presentation + content/goal_presentation.goal,niet zes: direct naar scoreboard
+main,01712C,fallthrough,01712E,gekoppeld,game/goal_presentation + content/goal_presentation.goal,zes: double_hat_trick
+main,017130,jsr,0172E6,gekoppeld,game/goal_presentation + content/goal_presentation.goal,speel gekozen mijlpaal met eigen geluid
+main,01713C,jsr,0008D8,gekoppeld,game/goal_presentation + content/goal_presentation.goal,twee voorloopbeurten tussen paneel en grote stand
+main,017144,jsr,0172E6,gekoppeld,game/goal_presentation + content/goal_presentation.goal,start scoreboard na eventueel extra bord
+main,017154,beq,01715C,gekoppeld,game/replay.after_scoreboard,CPU-ploeg: laat afwisseling ongemoeid
+main,017154,fallthrough,017156,gekoppeld,game/replay.after_scoreboard,ploeg met deelnemer: beoordeel herhaling
+main,017156,jsr,010204,gekoppeld,game/replay.after_scoreboard,selecteer opname via select_start en previous
+main,017160,bne,01716A,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,viering loopt nog: wacht
+main,017160,fallthrough,017162,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,viering klaar: wacht ook op scoreboard
+main,017168,beq,017176,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,beide gereed: keer terug naar veld
+main,017168,fallthrough,01716A,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,scorebord nog actief: laat timeline aflopen
+main,01716E,jsr,0008D8,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,wacht een beurt met lopende viering of groot scorebord
+main,017174,bra,01715C,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,controleer na volgende veldbeurt
+main,01717A,jsr,000908,gekoppeld,game/goal_sequence.return_to_pitch,einde ritmespoor van de hoofdrol via content/celebrations.rhythm
+main,017184,jsr,001A58,open,,stop 38: duur cue_38 op gedeeld reactions-kanaal toetsen vóór einde viering
+main,01718E,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop applaudisserende tribune 3D op cheer
+main,017198,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop zwelgeluid 3F op play
+main,0171A2,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop alternatief 6C op hetzelfde cheer-kanaal als 3D
+main,0171AC,bpl,0171C2,uitgesteld,,demo zonder fanfare
+main,0171AC,fallthrough,0171AE,gekoppeld,game/goal_sequence.return_to_pitch,betaald: start stadion en muziek
+main,0171B2,jsr,001884,gekoppeld,game/goal_sequence.return_to_pitch,start veldspel 6B
+main,0171BC,jsr,001884,gekoppeld,game/goal_sequence.return_to_pitch,goal_fanfare 54 of goal_encore 79
+main,0171CC,bls,0171DA,gekoppeld,game/goal_sequence.await_touchline,unsigned Y hoogstens 1A00h: paneel weg
+main,0171CC,fallthrough,0171CE,gekoppeld,game/goal_sequence.await_touchline,buiten lijn: wacht
+main,0171D2,jsr,0008D8,gekoppeld,game/goal_sequence.await_touchline,veldbeurt tijdens terugkeer maker
+main,0171D8,bra,0171C6,gekoppeld,game/goal_sequence.await_touchline,toets Y opnieuw
 main,0171DA,jsr,02A252,gekoppeld,game/goal_sequence.await_touchline,paneel verdwijnt zodra de maker terug is over de lijn
-main,0171E4,beq,0171F0,open,,
-main,0171E4,fallthrough,0171E6,open,,
-main,0171EA,jsr,001A58,open,,
-main,0171F4,jsr,0008D8,open,,
+main,0171E4,beq,0171F0,gekoppeld,game/goal_sequence.await_touchline,geen hattrick: sla stop 64 over
+main,0171E4,fallthrough,0171E6,gekoppeld,game/goal_sequence.await_touchline,derde treffer: via hold verder zonder ranglijstmuziek
+main,0171EA,jsr,001A58,geen_effect,,cue 64 start alleen bij uitgestelde naaminvoer 283FE; niet tijdens de wedstrijd
+main,0171F4,jsr,0008D8,gekoppeld,game/goal_sequence,hold van zestig beurten
 main,0171FE,jsr,000AF4,gekoppeld,game/goal_sequence + components/crowd,stop juichen bij terugleggen bal
-main,01720A,jsr,0181C6,open,,
-main,017228,beq,017244,open,,
-main,017228,fallthrough,01722A,open,,
-main,017230,bne,017244,open,,
-main,017230,fallthrough,017232,open,,
-main,017236,beq,017244,open,,
-main,017236,fallthrough,017238,open,,
-main,01723C,jsr,0008D8,open,,
-main,017242,bra,01721E,open,,
-main,017248,counter expired,01724C,open,,
-main,017248,dbra,017224,open,,
-main,017252,bne,01725E,open,,
-main,017252,fallthrough,017254,open,,
-main,017258,jsr,0008D8,open,,
-main,01726E,jsr,000A56,open,,
-main,01727C,jsr,000AF4,open,,
-main,017284,jsr,0172E6,open,,
-main,01728C,beq,01729A,open,,
-main,01728C,fallthrough,01728E,open,,
-main,017292,jsr,0008D8,open,,
-main,017298,bra,017288,open,,
-main,01729E,jsr,001A58,open,,
-main,0172A8,jsr,001A58,open,,
-main,0172B2,jsr,001A58,open,,
-main,0172BC,bpl,0172CC,open,,
-main,0172BC,fallthrough,0172BE,open,,
-main,0172C2,bmi,0172CC,open,,
-main,0172C2,fallthrough,0172C4,open,,
-main,0172C6,jsr,001A58,open,,
-main,0172D0,jsr,017A6C,open,,
-main,0172E2,jsr,000A82,open,,
-main,0172EA,beq,0172F8,open,,
-main,0172EA,fallthrough,0172EC,open,,
-main,0172F0,jsr,0008D8,open,,
-main,0172F6,bra,0172E6,open,,
-main,0172FC,bpl,017300,open,,
-main,0172FC,fallthrough,0172FE,open,,
-main,017308,jsr,0009E6,open,,
-main,01730E,rts,,open,,
-main,017320,jsr,017348,open,,
-main,017334,jsr,017348,open,,
-main,017340,jsr,000A56,open,,
-main,017346,rts,,open,,
-main,01734A,bgt,017382,open,,
-main,01734A,fallthrough,01734C,open,,
-main,017350,bpl,01735C,open,,
-main,017350,fallthrough,017352,open,,
-main,01735A,rts,,open,,
-main,01737A,beq,017380,open,,
-main,01737A,fallthrough,01737C,open,,
-main,017380,rts,,open,,
-main,017386,bmi,017392,open,,
-main,017386,fallthrough,017388,open,,
-main,017390,rts,,open,,
-main,017396,bne,0173A2,open,,
-main,017396,fallthrough,017398,open,,
-main,0173A0,rts,,open,,
-main,0173AA,rts,,open,,
-main,0173C2,jsr,017554,open,,
-main,0173CC,jsr,017554,open,,
-main,0173D0,jsr,000A82,open,,
-main,0173DE,bne,0173EA,open,,
-main,0173DE,fallthrough,0173E0,open,,
-main,0173EA,jsr,001FBC,open,,
-main,0173FE,jsr,00C6CE,open,,
-main,017408,jsr,0008D8,open,,
-main,01740E,counter expired,017412,open,,
-main,01740E,dbra,0173F8,open,,
-main,01741C,bls,017420,open,,
-main,01741C,fallthrough,01741E,open,,
-main,017426,jsr,00CDE6,open,,
-main,017430,jsr,0008D8,open,,
-main,017436,counter expired,01743A,open,,
-main,017436,dbra,017414,open,,
-main,01744A,beq,01744E,open,,
-main,01744A,fallthrough,01744C,open,,
-main,01745A,jsr,00CDE6,open,,
-main,017464,jsr,0008D8,open,,
-main,01746E,bne,01747A,open,,
-main,01746E,fallthrough,017470,open,,
-main,017472,bpl,017452,open,,
-main,017472,fallthrough,017474,open,,
-main,017478,bra,017480,open,,
-main,01747E,bne,017452,open,,
-main,01747E,fallthrough,017480,open,,
-main,017488,jsr,00C7FA,open,,
-main,017492,bne,0174A2,open,,
-main,017492,fallthrough,017494,open,,
-main,0174A2,jsr,00DCA6,open,,
-main,0174B0,jsr,00733C,open,,
-main,0174CA,jsr,013738,open,,
-main,0174D0,jmp,009D9E,open,,
-main,0174E8,jsr,00C6CE,open,,
-main,0174F2,jsr,0008D8,open,,
-main,0174FC,bne,0174E2,open,,
-main,0174FC,fallthrough,0174FE,open,,
-main,0174FE,bra,0174A2,open,,
+main,01720A,jsr,0181C6,gekoppeld,game/goal_sequence,spot_ball op middenstip 0:E80 zonder nieuwe aanraking
+main,017228,beq,017244,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,weggestuurde speler telt niet mee
+main,017228,fallthrough,01722A,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,actieve speler beoordelen
+main,017230,bne,017244,open,,keeper uitgesloten van wachtlus; toets pending bij keeper als gewone doelpuntenmaker
+main,017230,fallthrough,017232,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,veldspeler telt mee tot complete
+main,017236,beq,017244,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,rol voltooid: pending afgenomen
+main,017236,fallthrough,017238,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,lopende rol houdt aftrap tegen
+main,01723C,jsr,0008D8,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,geef veldrollen volgende beurt
+main,017242,bra,01721E,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,controleer resterende rollen opnieuw
+main,017248,counter expired,01724C,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,alle posities afgehandeld
+main,017248,dbra,017224,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,volgende positie in cast
+main,017252,bne,01725E,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,gewone terugkeer naar kickoff
+main,017252,fallthrough,017254,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,lange fanfare: extra wachttijd
+main,017258,jsr,0008D8,gekoppeld,game/goal_actors.cast + game/goal_sequence.await_formation,encore wacht negentig beurten
+main,01726E,jsr,000A56,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,cue kickoff voor beide coaches en portretten
+main,01727C,jsr,000AF4,open,,taak 28 wordt gewekt vóór aftrapbord; timing tegenover opening_signal op frame 79 vergelijken
+main,017284,jsr,0172E6,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,aftrapbord uit tegenovergestelde richting van scorebord
+main,01728C,beq,01729A,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,bord klaar: hervatten
+main,01728C,fallthrough,01728E,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,aftrapbord nog actief
+main,017292,jsr,0008D8,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,advance_with_coaches volgende beurt
+main,017298,bra,017288,gekoppeld,game/goal_presentation.kickoff + content/goal_presentation.kickoff,wacht tot afloop van aftrapbord
+main,01729E,jsr,001A58,gekoppeld,game/goal_sequence.resume,stop pa na gewone goal
+main,0172A8,jsr,001A58,gekoppeld,game/goal_sequence.resume,even_goal_call op music vervangen door fanfare en gestopt bij aftrap
+main,0172B2,jsr,001A58,gekoppeld,game/goal_sequence.resume,super_goal_call op music vervangen door fanfare en gestopt bij aftrap
+main,0172BC,bpl,0172CC,uitgesteld,,demo zonder sluitsignaal voor fanfare
+main,0172BC,fallthrough,0172BE,gekoppeld,game/goal_sequence.resume,betaalde wedstrijd controleert muziek
+main,0172C2,bmi,0172CC,gekoppeld,game/goal_sequence.resume,eigen doelpunt zonder fanfare
+main,0172C2,fallthrough,0172C4,gekoppeld,game/goal_sequence.resume,normale goal met fanfare
+main,0172C6,jsr,001A58,gekoppeld,game/goal_sequence.resume,stop music vóór vrijgave veld
+main,0172D0,jsr,017A6C,gekoppeld,game/goal_sequence.resume,stands.resume en cameravergrendeling opheffen
+main,0172E2,jsr,000A82,gekoppeld,game/goal_sequence.resume,goal_sequence naar idle
+main,0172EA,beq,0172F8,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,geen lopend bord: start volgende
+main,0172EA,fallthrough,0172EC,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,ordening na vorige timeline
+main,0172F0,jsr,0008D8,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,beurt op vorige melding
+main,0172F6,bra,0172E6,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,wacht op on_finished van vorig bord
+main,0172FC,bpl,017300,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,uit scoorde: behoud teken
+main,0172FC,fallthrough,0172FE,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,thuis scoorde: spiegel richting
+main,017308,jsr,0009E6,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,start gekozen goal_board op gedeelde timeline
+main,01730E,rts,,gekoppeld,game/goal_presentation.celebration + content/goal_presentation,bord loopt onafhankelijk van spelerstaken
+main,017320,jsr,017348,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,thuiscoach op basis van thuis min uit
+main,017334,jsr,017348,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,uitcoach op basis van uit min thuis
+main,017340,jsr,000A56,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,coachvensters via panels.show
+main,017346,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,beide reacties klaargezet
+main,01734A,bgt,017382,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,ploeg leidt: bepaal wie scoorde
+main,01734A,fallthrough,01734C,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,gelijk of achter: bepaal wie scoorde
+main,017350,bpl,01735C,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,tegenstander scoorde: kies verliesreactie
+main,017350,fallthrough,017352,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,zelf gescoord: goal ook bij achterstand
+main,01735A,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,goal op paneel en bank
+main,01737A,beq,017380,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,meer dan twee achter: concede
+main,01737A,fallthrough,01737C,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,twee achter: two_down; anders disappointed
+main,017380,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,verliesreactie klaar
+main,017386,bmi,017392,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,gescoord en voor: toets marge
+main,017386,fallthrough,017388,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,tegentreffer maar nog voor: concede
+main,017390,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,concede op paneel en bank
+main,017396,bne,0173A2,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,meer dan één voor: celebrate
+main,017396,fallthrough,017398,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,één voor: goal
+main,0173A0,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,goal bij voorsprong van één
+main,0173AA,rts,,gekoppeld,game/goal_presentation.cast + rules/celebration.coach,celebrate bij grotere voorsprong
+main,0173C2,jsr,017554,gekoppeld,game/match.advance_play + game/formation.recall,stuur thuisploeg naar nieuwe formatie
+main,0173CC,jsr,017554,gekoppeld,game/match.advance_play + game/formation.recall,stuur uitploeg naar nieuwe formatie
+main,0173D0,jsr,000A82,gekoppeld,game/match.advance_play + game/formation.recall,na recall zijn veldspelers zelf aan zet
+main,0173DE,bne,0173EA,gekoppeld,actors/celebration/defeated.reaction,niet de maker: camera ongemoeid
+main,0173DE,fallthrough,0173E0,gekoppeld,actors/celebration/defeated.reaction,eigen doelpuntenmaker: vergrendel camera op hem
+main,0173EA,jsr,001FBC,gekoppeld,actors/celebration/defeated.reaction,wachttijd dertien plus lage vijf toevalsbits
+main,0173FE,jsr,00C6CE,gekoppeld,actors/celebration/defeated.reaction,staande pose in laatste richting
+main,017408,jsr,0008D8,gekoppeld,actors/celebration/defeated.reaction,wacht één veldbeurt
+main,01740E,counter expired,017412,gekoppeld,actors/celebration/defeated.reaction,begin neerzakken
+main,01740E,dbra,0173F8,gekoppeld,actors/celebration/defeated.reaction,blijf staan
+main,01741C,bls,017420,gekoppeld,actors/celebration/defeated.sink + content/celebrations,teller vanaf vijftien: eerste pose
+main,01741C,fallthrough,01741E,onbereikbaar,,DBRA start op vijftien en verlaat lus bij onderloop; geen hogere waarde
+main,017426,jsr,00CDE6,gekoppeld,actors/celebration/defeated.sink + content/celebrations,skid_recovery met richtingsindex
+main,017430,jsr,0008D8,gekoppeld,actors/celebration/defeated.sink + content/celebrations,volgende beurt van pose
+main,017436,counter expired,01743A,gekoppeld,actors/celebration/defeated.sink + content/celebrations,na zestien beurten naar kneel
+main,017436,dbra,017414,gekoppeld,actors/celebration/defeated.sink + content/celebrations,houd pose vast
+main,01744A,beq,01744E,gekoppeld,actors/celebration/defeated.kneel,even veldklok plus taaknummer: eerste variant
+main,01744A,fallthrough,01744C,gekoppeld,actors/celebration/defeated.kneel,oneven: tweede variant met offset acht
+main,01745A,jsr,00CDE6,gekoppeld,actors/celebration/defeated.kneel,teleurgestelde pose in laatste richting
+main,017464,jsr,0008D8,gekoppeld,actors/celebration/defeated.kneel,volgende veldbeurt
+main,01746E,bne,01747A,gekoppeld,actors/celebration/defeated.kneel,ploeggenoot wacht op vrijgave
+main,01746E,fallthrough,017470,gekoppeld,actors/celebration/defeated.kneel,maker beheert wachttijd
+main,017472,bpl,017452,gekoppeld,actors/celebration/defeated.kneel,maker blijft op knieën
+main,017472,fallthrough,017474,gekoppeld,actors/celebration/defeated.kneel,420 beurten verstreken
+main,017478,bra,017480,gekoppeld,actors/celebration/defeated.kneel,maak restart.active onwaar en sta op
+main,01747E,bne,017452,gekoppeld,actors/celebration/defeated.kneel,andere speler blijft op knieën
+main,01747E,fallthrough,017480,gekoppeld,actors/celebration/defeated.kneel,vrijgegeven: sta op
+main,017488,jsr,00C7FA,gekoppeld,actors/celebration/defeated + content/celebrations,rise met tweemaal acht beurten
+main,017492,bne,0174A2,gekoppeld,actors/celebration/defeated + content/celebrations,geen camerawijziging voor ploeggenoot
+main,017492,fallthrough,017494,gekoppeld,actors/celebration/defeated + content/celebrations,eigen doelpuntenmaker: goal_sequence.spot_ball heeft camera op bal gezet
+main,0174A2,jsr,00DCA6,gekoppeld,actors/celebration/defeated + content/celebrations,formation.home kiest aftrappositie
+main,0174B0,jsr,00733C,gekoppeld,actors/celebration/defeated + content/celebrations,richting naar middenstip uit omgekeerde poolhoek
+main,0174CA,jsr,013738,gekoppeld,actors/celebration/defeated + content/celebrations,retreat op dubbele snelheid en draai naar doelrichting
+main,0174D0,jmp,009D9E,gekoppeld,actors/celebration/defeated + content/celebrations,complete geeft veldtaak terug
+main,0174E8,jsr,00C6CE,gekoppeld,actors/celebration/defeated + content/celebrations,watch toont staande ploeggenoot van eigen doelpuntenmaker
+main,0174F2,jsr,0008D8,gekoppeld,actors/celebration/defeated + content/celebrations,wacht een spelersbeurt
+main,0174FC,bne,0174E2,gekoppeld,actors/celebration/defeated + content/celebrations,wacht zolang maker reageert
+main,0174FC,fallthrough,0174FE,gekoppeld,actors/celebration/defeated + content/celebrations,reactie voorbij: naar aftrappositie
+main,0174FE,bra,0174A2,gekoppeld,actors/celebration/defeated + content/celebrations,dezelfde retreat zonder opstaan
 main,017504,bne,017548,gekoppeld,game/formation.recall + actors/footballer/field_restart,bezette opdracht niet vervangen
 main,017504,fallthrough,017506,gekoppeld,game/formation.recall + actors/footballer/field_restart,vrije positie op aanwezigheid toetsen
 main,01750A,beq,017548,gekoppeld,game/formation.recall + actors/footballer/field_restart,lege of verwijderde positie overslaan
@@ -8570,8 +8570,8 @@ main,01AC6E,rts,,open,,
 main,01AC70,table,01AC94,open,,
 main,01AC72,table,01AEC0,open,,
 main,01AC74,table,017578,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,eerste geregistreerde lijnoverschrijding start afhandeling
-main,01AC76,table,016E28,open,,
-main,01AC78,table,0173AC,open,,
+main,01AC76,table,016E28,gekoppeld,game/goal_sequence.begin + game/goal_restart.advance,goal_scored neemt veld over
+main,01AC78,table,0173AC,gekoppeld,game/match.advance_play + game/formation.recall,keeper_service start hergroepering rond balpositie
 main,01AC7A,table,0193AA,open,,
 main,01AC7C,table,01AC94,open,,
 main,01AC7E,table,017C9A,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,boot_lost activeert wachttijd
@@ -9645,72 +9645,72 @@ main,01EEF2,bgt,01EEF6,open,,
 main,01EEF2,fallthrough,01EEF4,open,,
 main,01EF08,jsr,0038FA,open,,
 main,01EF10,rts,,open,,
-main,01F530,jsr,01F53E,open,,
-main,01F534,jsr,01F60C,open,,
-main,01F53C,rts,,open,,
-main,01F55C,bmi,01F560,open,,
-main,01F55C,fallthrough,01F55E,open,,
-main,01F564,counter expired,01F568,open,,
-main,01F564,dbra,01F558,open,,
-main,01F56A,bpl,01F56E,open,,
-main,01F56A,fallthrough,01F56C,open,,
-main,01F57C,rts,,open,,
-main,01F582,beq,01F588,open,,
-main,01F582,fallthrough,01F584,open,,
-main,01F584,jsr,000A82,open,,
-main,01F58E,jsr,01F53E,open,,
-main,01F592,jsr,01F60C,open,,
-main,01F59C,bne,01F5D0,open,,
-main,01F59C,fallthrough,01F59E,open,,
-main,01F59E,jsr,000A82,open,,
-main,01F5BE,blt,01F5C4,open,,
-main,01F5BE,fallthrough,01F5C0,open,,
-main,01F5CC,jsr,01F60C,open,,
-main,01F5D4,jsr,0008D8,open,,
-main,01F5DE,beq,01F5D0,open,,
-main,01F5DE,fallthrough,01F5E0,open,,
-main,01F5E4,bmi,01F5A2,open,,
-main,01F5E4,fallthrough,01F5E6,open,,
-main,01F5EA,bmi,01F5D0,open,,
-main,01F5EA,fallthrough,01F5EC,open,,
-main,01F5F0,bpl,01F5D0,open,,
-main,01F5F0,fallthrough,01F5F2,open,,
-main,01F600,bpl,01F636,open,,
-main,01F600,fallthrough,01F602,open,,
-main,01F61C,jsr,01DC36,open,,
-main,01F630,jsr,01DC36,open,,
-main,01F64C,jsr,01DC36,open,,
-main,01F660,jsr,01DC36,open,,
-main,01F666,rts,,open,,
-main,01F672,bne,01F67A,open,,
-main,01F672,fallthrough,01F674,open,,
-main,01F67A,bra,01F60C,open,,
-main,01F680,beq,01F684,open,,
-main,01F680,fallthrough,01F682,open,,
-main,01F682,rts,,open,,
-main,01F688,beq,01F68C,open,,
-main,01F688,fallthrough,01F68A,open,,
-main,01F68A,rts,,open,,
-main,01F694,bcs,01F698,open,,
-main,01F694,fallthrough,01F696,open,,
-main,01F69E,blt,01F6A8,open,,
-main,01F69E,fallthrough,01F6A0,open,,
-main,01F6A6,bra,01F69A,open,,
-main,01F6AA,beq,01F6BE,open,,
-main,01F6AA,fallthrough,01F6AC,open,,
-main,01F6B6,jsr,01DBEE,open,,
-main,01F6C8,jsr,01DBEE,open,,
-main,01F6D6,bcs,01F6DA,open,,
-main,01F6D6,fallthrough,01F6D8,open,,
-main,01F6E0,blt,01F6EA,open,,
-main,01F6E0,fallthrough,01F6E2,open,,
-main,01F6E8,bra,01F6DC,open,,
-main,01F6EC,beq,01F70A,open,,
-main,01F6EC,fallthrough,01F6EE,open,,
-main,01F6F4,beq,01F70A,open,,
-main,01F6F4,fallthrough,01F6F6,open,,
-main,01F700,jsr,01DBEE,open,,
-main,01F714,jmp,01DBEE,open,,
+main,01F530,jsr,01F53E,gekoppeld,game/score.start_period + video/scoreboard.draw,verlenging herberekent duur aan de hand van deelnemende plaatsen
+main,01F534,jsr,01F60C,gekoppeld,game/score.start_period + video/scoreboard.draw,teken nieuwe speeltijd
+main,01F53C,rts,,gekoppeld,game/score.start_period + video/scoreboard.draw,vervolg wedstrijd zonder stand te wissen
+main,01F55C,bmi,01F560,gekoppeld,game/score.start_period + video/scoreboard.draw,niet deelnemende positie telt niet mee
+main,01F55C,fallthrough,01F55E,gekoppeld,game/score.start_period + video/scoreboard.draw,deelnemende positie verhoogt duur met een credit
+main,01F564,counter expired,01F568,gekoppeld,game/score.start_period + video/scoreboard.draw,aantal actieve plaatsen bekend
+main,01F564,dbra,01F558,gekoppeld,game/score.start_period + video/scoreboard.draw,volgende deelnemerspositie; alleen twee bestuurbare pads in cart
+main,01F56A,bpl,01F56E,gekoppeld,game/score.start_period + video/scoreboard.draw,minstens één betalende speler bepaalt duur
+main,01F56A,fallthrough,01F56C,uitgesteld,,geen spelers: demonstratieduur van twee plaatsen
+main,01F57C,rts,,gekoppeld,game/score.start_period + video/scoreboard.draw,minuten en seconden uit gekozen duur; fractie 54
+main,01F582,beq,01F588,gekoppeld,game/score.start_period + video/scoreboard.draw,wedstrijd met klok
+main,01F582,fallthrough,01F584,uitgesteld,,demonstratie zonder getekende klok
+main,01F584,jsr,000A82,uitgesteld,,kloktaak stopt tijdens eerste demonstratie
+main,01F58E,jsr,01F53E,gekoppeld,game/score.start_period + video/scoreboard.draw,nieuwe periode via score.new
+main,01F592,jsr,01F60C,gekoppeld,game/score.start_period + video/scoreboard.draw,beginstand klok in HUD
+main,01F59C,bne,01F5D0,gekoppeld,game/score.start_period + video/scoreboard.draw,gewone wedstrijd klok loopt per beurt
+main,01F59C,fallthrough,01F59E,uitgesteld,,attractmodus 2: eenmalige klok
+main,01F59E,jsr,000A82,uitgesteld,,kloktaak stopt na eenmalige weergave
+main,01F5BE,blt,01F5C4,gekoppeld,game/score.clock + game/match,som seconden onder zestig behouden
+main,01F5BE,fallthrough,01F5C0,gekoppeld,game/score.clock + game/match,zet volle minuut over naar minutenveld
+main,01F5CC,jsr,01F60C,gekoppeld,game/score.clock + game/match,publiceer verlengde tijd bij instap
+main,01F5D4,jsr,0008D8,gekoppeld,game/score.clock + game/match,één klokbeurt per speltick
+main,01F5DE,beq,01F5D0,gekoppeld,game/score.clock + game/match,nul blijft nul vóór creditcontrole
+main,01F5DE,fallthrough,01F5E0,gekoppeld,game/score.clock + game/match,tijd beschikbaar: controleer betaalde instap
+main,01F5E4,bmi,01F5A2,gekoppeld,game/score.clock + game/match,paid_entry voegt tijd toe
+main,01F5E4,fallthrough,01F5E6,gekoppeld,game/score.clock + game/match,geen instap: controleer spelstilstand
+main,01F5EA,bmi,01F5D0,gekoppeld,game/score.clock + game/match,klok gepauzeerd buiten open spel of bij krachtig schot
+main,01F5EA,fallthrough,01F5EC,gekoppeld,game/score.clock + game/match,lopende klok verbruikt fractie
+main,01F5F0,bpl,01F5D0,gekoppeld,game/score.clock + game/match,fractie ten minste nul na aftellen
+main,01F5F0,fallthrough,01F5F2,gekoppeld,game/score.clock + game/match,onderloop: herlaad 54 en trek seconde af
+main,01F600,bpl,01F636,gekoppeld,game/score.clock + game/match,seconde niet negatief: alleen seconden wijzigen
+main,01F600,fallthrough,01F602,gekoppeld,game/score.clock + game/match,minuut lenen en seconden op 59
+main,01F61C,jsr,01DC36,gekoppeld,video/scoreboard.draw,minutencijfer
+main,01F630,jsr,01DC36,gekoppeld,video/scoreboard.draw,dubbele punt
+main,01F64C,jsr,01DC36,gekoppeld,video/scoreboard.draw,tientallen seconden
+main,01F660,jsr,01DC36,gekoppeld,video/scoreboard.draw,eenheden seconden
+main,01F666,rts,,gekoppeld,video/scoreboard.draw,weergave van tijd voltooid
+main,01F672,bne,01F67A,geen_effect,,A0 voor 38580 wordt in 1F612 overschreven
+main,01F672,fallthrough,01F674,geen_effect,,A0 voor 38590 wordt in 1F612 overschreven
+main,01F67A,bra,01F60C,gekoppeld,video/scoreboard.draw,hervat klokaanduiding
+main,01F680,beq,01F684,gekoppeld,video/scoreboard.draw,gewone wedstrijd: toets HUD
+main,01F680,fallthrough,01F682,uitgesteld,,demo met 1B11 zonder score
+main,01F682,rts,,uitgesteld,,geen cijferweergave bij eerste demo
+main,01F688,beq,01F68C,gekoppeld,video/scoreboard.draw,toon score wanneer HUD actief
+main,01F688,fallthrough,01F68A,gekoppeld,video/scoreboard.draw,verberg score tijdens speciale opname
+main,01F68A,rts,,gekoppeld,video/scoreboard.draw,geen scorepanelen bij uitgeschakelde HUD
+main,01F694,bcs,01F698,gekoppeld,video/scoreboard.draw,thuisscore onder honderd
+main,01F694,fallthrough,01F696,gekoppeld,video/scoreboard.draw,toon hoogstens 99 thuis zonder scorewijziging
+main,01F69E,blt,01F6A8,gekoppeld,video/scoreboard.draw,eenheden thuis bepaald
+main,01F69E,fallthrough,01F6A0,gekoppeld,video/scoreboard.draw,tiental thuis apart nemen
+main,01F6A6,bra,01F69A,gekoppeld,video/scoreboard.draw,resterende eenheden modulo tien
+main,01F6AA,beq,01F6BE,gekoppeld,video/scoreboard.draw,enkel cijfer thuis
+main,01F6AA,fallthrough,01F6AC,gekoppeld,video/scoreboard.draw,twee cijfers thuis
+main,01F6B6,jsr,01DBEE,gekoppeld,video/scoreboard.draw,binnenste cijfer thuis bij dubbele score
+main,01F6C8,jsr,01DBEE,gekoppeld,video/scoreboard.draw,buitenste cijfer thuis
+main,01F6D6,bcs,01F6DA,gekoppeld,video/scoreboard.draw,uitscore onder honderd
+main,01F6D6,fallthrough,01F6D8,gekoppeld,video/scoreboard.draw,toon hoogstens 99 uit zonder scorewijziging
+main,01F6E0,blt,01F6EA,gekoppeld,video/scoreboard.draw,eenheden uit bepaald
+main,01F6E0,fallthrough,01F6E2,gekoppeld,video/scoreboard.draw,tiental uit apart nemen
+main,01F6E8,bra,01F6DC,gekoppeld,video/scoreboard.draw,resterende eenheden uit modulo tien
+main,01F6EC,beq,01F70A,gekoppeld,video/scoreboard.draw,enkel cijfer uit
+main,01F6EC,fallthrough,01F6EE,gekoppeld,video/scoreboard.draw,twee cijfers uit
+main,01F6F4,beq,01F70A,onbereikbaar,,D5 niet nul na 1F6EC en ongewijzigd tot MOVE in D0
+main,01F6F4,fallthrough,01F6F6,gekoppeld,video/scoreboard.draw,tiental uit aanwezig
+main,01F700,jsr,01DBEE,gekoppeld,video/scoreboard.draw,binnenste cijfer uit bij dubbele score
+main,01F714,jmp,01DBEE,gekoppeld,video/scoreboard.draw,buitenste cijfer uit
 main,01F732,rts,,open,,
 main,01F788,rts,,open,,
 main,01F87E,counter expired,01F882,open,,
@@ -11286,7 +11286,7 @@ main,023FE8,table,0173D4,gekoppeld,actors/footballer/field_restart + actors/cele
 main,023FEC,table,024AC6,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/lead kiest programma uit rules/celebration
 main,023FF0,table,025426,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/support loopt in groep met nieuwe snelheid per bocht
 main,023FF4,table,0251C6,gekoppeld,actors/footballer/field_restart + actors/celebration/director,celebration/support kiest rol volgens groepsroutine
-main,023FF8,table,0174DC,uitgesteld,actors/footballer/field_restart + actors/celebration/director,174DC wacht staand op 27D1; afzonderlijke wachttoestand voor beide aanmelders nog herleiden
+main,023FF8,table,0174DC,gekoppeld,game/goal_actors.role + actors/celebration/defeated.watch,16F5E reserveert wachtende ploeggenoten; 1772A geeft bordcode 11 aan 1777C en is geen veldopdracht
 main,023FFC,table,00D174,gekoppeld,actors/footballer/field_restart + actors/celebration/director,actors/footballer/assistance loopt naar gevallen ploeggenoot
 main,024000,table,019444,gekoppeld,actors/footballer/field_restart + actors/celebration/director,penalty_lineup naar aftrappositie en draaien naar stip
 main,024004,table,025044,gekoppeld,actors/footballer/field_restart + actors/celebration/director,home en face_ball na viering
@@ -14437,7 +14437,7 @@ main,02F0F2,jmp,indirect,gekoppeld,game/formation.choose,Kies afwijking volgens 
 main,02F0FA,table,02F1C6,open,,Controleer taak 08 die na vrijgave 17E96 nog in modus nul begint
 main,02F0FE,table,02F142,gekoppeld,game/formation.choose,Overtreding bewaak vrije straal
 main,02F102,table,02F11E,gekoppeld,game/formation.choose,Bal uit kies hervatting
-main,02F106,table,02F1C6,onbereikbaar,,Doelpunt gebruikt taken 11 en F of 10 en D via 16F60 en 170CC in plaats van taak 08
+main,02F106,table,02F1C6,gekoppeld,game/formation.choose + game/goal_restart.advance,reeds geplande opdracht 08 kiest in doelmodus geen keeperoffset vóór de viering
 main,02F10A,table,02F1A0,gekoppeld,game/formation.choose,Keeper in bezit verschuif beide teams
 main,02F10E,table,02F1C6,onbereikbaar,,Modus 5 roept taak 13 aan via 193BE en 193CA in plaats van taak 08
 main,02F112,table,02F1C6,onbereikbaar,,Modus 6 via D2EE start schotopname zonder opdracht 08
