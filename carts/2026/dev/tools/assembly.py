@@ -116,6 +116,18 @@ def analyze(data, base, mode, vectors, tables, out):
         reserve(0x17c92, 0x17c9a, 'poses')
         # 1F54C/1F576: three minute:second words for each of four seat counts.
         reserve(0x1f514, 0x1f52c, 'clock')
+        # Referee: 21126 blush palette, 20D40/20D44 motion vectors,
+        # 2137A spin octants and 2132C turn durations.
+        reserve(0x20b3e, 0x20b7e, 'palette')
+        reserve(0x20cea, 0x20d2a, 'steps')
+        reserve(0x212ac, 0x212ca, 'spin')
+        # 216C6/2169A read duration and pose pairs. A negative duration
+        # loops; a terminal zero may still have a held pose after it.
+        for start, end in ((0x21100, 0x21126), (0x211f0, 0x2125e),
+                           (0x213bc, 0x21410), (0x214c4, 0x214da),
+                           (0x21518, 0x2152a), (0x2157a, 0x21588),
+                           (0x215ce, 0x215d8), (0x2160c, 0x2161c)):
+            reserve(start, end, 'poses')
         # Card pose durations and the protest offsets, facings, graphics
         # and four timing strips indexed by 2454E through 245C6.
         reserve(0x24438, 0x24448, 'poses')
@@ -165,6 +177,11 @@ def analyze(data, base, mode, vectors, tables, out):
                 break
             covered[offset:end-base] = bytes([1])*ins.size
             instructions[pc] = (end, ins.mnemonic + ' ' + ins.op_str)
+            # Task 28 resumes through 208CE: PC + signed displacement
+            # FE2A + D7.W. Follow only reachable MOVE.W #phase,D7 writes.
+            if 0x20874 <= pc < 0x217aa and data.startswith(b'\x3e\x3c', offset):
+                phase, = struct.unpack_from('>h', data, offset+2)
+                transfer(pc, 0x206fa+phase, 'referee phase')
             # 1BE22 dispatches each station; 1BE3E then dispatches the
             # board. Both use a word relative to 1B234 in the A6 record.
             if (pc in (0x1b746, 0x1b752, 0x1b758, 0x1b760, 0x1b766, 0x1b76c, 0x1b772)
@@ -272,7 +289,7 @@ def analyze(data, base, mode, vectors, tables, out):
                if kind.startswith('task ') or kind in ('vector', 'table', 'boot continuation',
                            'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
-                           'scene phase', 'selection phase', 'selection return',
+                           'scene phase', 'referee phase', 'selection phase', 'selection return',
                            'gait callback', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),

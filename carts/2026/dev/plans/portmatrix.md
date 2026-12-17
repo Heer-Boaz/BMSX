@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 8.402 | 3.971 | 64 | 987 | 219 | 72 | 1.913 | 53,76% |
+| main | 15.669 | 8.871 | 3.529 | 64 | 988 | 223 | 73 | 1.921 | 56,61% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 8.402 | 3.971 | 64 | 1.000 | 219 | 72 | 2.413 | 52,05% |
+| Samen | 16.182 | 8.871 | 3.529 | 64 | 1.001 | 223 | 73 | 2.421 | 54,82% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 387 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 377 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.135/1.135 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.218 |
+| CPU-index | 1.168/1.168 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.251 |
 | Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2071A–217B6 | 486 routes, 470 gekoppeld. Open: 2093A (geen overtreding) en 2093C. | Fluit bij inworp en hoekschop vóór de aanloop; tekenbereik volgens houding. 33 faseadressen en 8 nieuwe vervolgtakken. BLua32: 31 bestaande tests en drie gerichte geluidsproeven geslaagd. |
 | 1AC50–1B1B2 · 17184 | Onderbrekingen, kaarten, protest, behandeling en veldbestormer | 1B0D4 wacht ook bij gelijktijdige aankomst één beurt. Cue 38: 53.798 bronwoorden zonder lus bij 29.761 Hz en stap 40.448 Q16; afgelopen vóór 17184 en 1B1A6. |
 | 16E28–174FE · 1F52C–1F714 | Doelpunten, viering en scorebord | Veldopdracht 08 loopt door; bij een eigen doelpunt van de keeper wacht de camera op aankomst. Geen persoonlijke score voor een ploeg zonder menselijke spelers. Open: 17230 en 1727C. |
 | 17500–17D0A · 1AC74 · 1AC7E | Inworp, corner, doeltrap en schoenverlies. Over te nemen corner toetst opnieuw de veldbestorming. Reactie op bijna-doelpunt volgt pas daarna. 17AE4 en 17C92 zijn richtingen en posewachttijden. | 256 routes beoordeeld; 1750C en 17512 blijven open. 61 bestaande tests groen (happening, setpiece, restart_orders, invasion, discipline). Extra proef: schoenverlies → veldbestorming → tweede corner vanaf dezelfde plek → spel hervat. |
@@ -539,7 +540,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 1AC92 | 1AC70: 1AC94/1AEC0/17578/16E28/173AC/193AA/1AC94/17C9A en viermaal 1AC94 | Zes posities stoppen direct. De andere zes leiden naar wedstrijdonderbrekingen, niet alleen kaarten. |
 | 1BE22,1BE3E | 1B234 + toestand uit de selectierecords op 1D84 en gedeeld bord op 1DC4 | game/selection, zie landkeuze.md. |
 | 1FDFE | 1FD98 levert 146 en 192 t.o.v. 1FDBA → 1FF00/1FF4C | Uitslagkaart, zie winstkaart.md. |
-| 208CE | 206FA + D7, start 4B2 → 20BAC | Arbiterbeweging en beslissingen; aparte interactie met taak 32. |
+| 208CE | 206FA + D7, 33 faseopdrachten, start 4B2 → 20BAC | Arbiterbeweging en beslissingen; aparte interactie met taak 32. |
 | 21C10 | Scènerecord +4, aanvankelijk 21CA6 + 16 × slot + 12 | Zie alle 51 objecten hierboven. |
 | 2226E,222BC | 21FD6 + fase op 8(A6), inclusief 221D6–221DE | Coach aan de zijlijn in twee groottes. |
 | 22B68,22B92 | 22AEA + fase op 8(A6) | Personeel achter de doellijn, inclusief botsingen. |
@@ -712,7 +713,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 1F932–1FD30 | 4 | Spel | Uitslag en achtergrondkeuze bij kwalificatie. | result_card en cup_art.py; zie wereldbeker.md. |
 | 1FDBA–206D6 | 14 | Spel | Uitslag per deelnemer en bijbehorende beelden. | result_card; zie winstkaart.md. |
 | 2071A | 1 | Spel | Zicht van de scheidsrechter bij overtreding. | officiating. |
-| 20874–217A0 | 20 | Spel | Scheidsrechter volgt actie, wijkt uit en geeft kaarten. | referee en referee_poses; positieverschillen bij kaart en uitwijken opgelost op flank-shot. |
+| 20874–217A4 | 53 | Spel | Scheidsrechter volgt actie, wijkt uit en geeft kaarten. | referee en referee_poses; positieverschillen bij kaart en uitwijken opgelost op flank-shot. |
 | 21B30 | 1 | Spel | Reclame langs het veld. | stadium.boards. |
 | 21BA4–21C26 | 3 | Spel | Stadionobjecten en contact aan veldrand. | touchline en goal_line; zie de 51 objecten. |
 | 221E0–22422 | 13 | Spel | Coachbewegingen, fasen en gezamenlijke poselezer. | touchline en coach_reactions. |

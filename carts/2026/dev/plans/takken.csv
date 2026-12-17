@@ -10008,451 +10008,492 @@ main,0206E6,fallthrough,0206E8,open,,
 main,0206EC,jsr,0008D8,open,,
 main,0206F4,bra,0206DE,open,,
 main,0206F8,rts,,open,,
-main,02071E,bne,02086A,open,,
-main,02071E,fallthrough,020722,open,,
-main,020728,bne,02086A,open,,
-main,020728,fallthrough,02072C,open,,
-main,020730,bne,02086C,open,,
-main,020730,fallthrough,020734,open,,
-main,02073A,bne,02086A,open,,
-main,02073A,fallthrough,02073E,open,,
-main,02074A,bcc,02086C,open,,
-main,02074A,fallthrough,02074E,open,,
-main,02075A,bcc,02086C,open,,
-main,02075A,fallthrough,02075E,open,,
-main,02076E,bcc,02086C,open,,
-main,02076E,fallthrough,020772,open,,
-main,020782,bcc,02086C,open,,
-main,020782,fallthrough,020786,open,,
-main,02078E,beq,0207A0,open,,
-main,02078E,fallthrough,020790,open,,
-main,020794,bne,02086A,open,,
-main,020794,fallthrough,020798,open,,
-main,02079C,bne,02086A,open,,
-main,02079C,fallthrough,0207A0,open,,
-main,0207B0,jsr,00733C,open,,
-main,0207C2,bcc,02086C,open,,
-main,0207C2,fallthrough,0207C6,open,,
-main,0207CA,bne,02086C,open,,
-main,0207CA,fallthrough,0207CE,open,,
-main,0207D2,jsr,0009E6,open,,
-main,0207FA,bne,02080C,open,,
-main,0207FA,fallthrough,0207FC,open,,
-main,020806,beq,020816,open,,
-main,020806,fallthrough,020808,open,,
-main,02080A,bra,020816,open,,
-main,02084A,bcc,02086C,open,,
-main,02084A,fallthrough,02084C,open,,
-main,020850,bpl,02086A,open,,
-main,020850,fallthrough,020852,open,,
-main,02085C,bcc,02086A,open,,
-main,02085C,fallthrough,02085E,open,,
-main,020868,bcc,02086E,open,,
-main,020868,fallthrough,02086A,open,,
-main,02086C,rts,,open,,
-main,020872,rts,,open,,
-main,02088E,task vector,0208D4,open,,
-main,020894,jsr,000AE8,open,,
-main,0208BA,jsr,0008D8,open,,
-main,0208CE,jmp,indirect,open,,
-main,0208EA,bcs,020BEE,open,,
-main,0208EA,fallthrough,0208EE,open,,
-main,0208F0,bcs,020926,open,,
-main,0208F0,fallthrough,0208F2,open,,
-main,0208F4,bcs,020A14,open,,
-main,0208F4,fallthrough,0208F8,open,,
-main,0208FA,bcs,020A98,open,,
-main,0208FA,fallthrough,0208FE,open,,
-main,020900,bcs,020AE0,open,,
-main,020900,fallthrough,020904,open,,
-main,020906,bcs,0209CC,open,,
-main,020906,fallthrough,02090A,open,,
-main,02090C,bcs,020A2A,open,,
-main,02090C,fallthrough,020910,open,,
-main,020912,bcs,020BEE,open,,
-main,020912,fallthrough,020916,open,,
-main,020918,bcs,020B34,open,,
-main,020918,fallthrough,02091C,open,,
-main,02091E,bcs,020B7E,open,,
-main,02091E,fallthrough,020922,open,,
-main,020922,bra,020BC8,open,,
-main,02093A,beq,02093E,open,,
-main,02093A,fallthrough,02093C,open,,
-main,02093C,rts,,open,,
-main,020944,jsr,021588,open,,
-main,02095C,bpl,020960,open,,
-main,02095C,fallthrough,02095E,open,,
-main,020966,jsr,020E8C,open,,
+main,02071E,bne,02086A,gekoppeld,rules/officiating.visible_foul,onderbreking sluit overtreding uit
+main,02071E,fallthrough,020722,gekoppeld,rules/officiating.visible_foul,live_play
+main,020728,bne,02086A,gekoppeld,rules/officiating.visible_foul,powered blokkeert overtreding
+main,020728,fallthrough,02072C,gekoppeld,rules/officiating.visible_foul,gewone bal
+main,020730,bne,02086C,gekoppeld,actors/referee/referee.judge_contact,arbiter bezig
+main,020730,fallthrough,020734,gekoppeld,actors/referee/referee.judge_contact,arbiter beschikbaar
+main,02073A,bne,02086A,gekoppeld,rules/officiating.visible_foul,keeper vrijgesteld
+main,02073A,fallthrough,02073E,gekoppeld,rules/officiating.visible_foul,veldspeler toetsen
+main,02074A,bcc,02086C,gekoppeld,rules/officiating.visible_foul,buiten horizontaal schermvak
+main,02074A,fallthrough,02074E,gekoppeld,rules/officiating.visible_foul,X van -176 t/m 175
+main,02075A,bcc,02086C,gekoppeld,rules/officiating.visible_foul,buiten verticaal schermvak
+main,02075A,fallthrough,02075E,gekoppeld,rules/officiating.visible_foul,Y van -32 t/m 447
+main,02076E,bcc,02086C,gekoppeld,rules/officiating.visible_foul,buiten X-bereik arbiter
+main,02076E,fallthrough,020772,gekoppeld,rules/officiating.visible_foul,relatieve X van -1216 t/m 1215
+main,020782,bcc,02086C,gekoppeld,rules/officiating.visible_foul,buiten Y-bereik arbiter
+main,020782,fallthrough,020786,gekoppeld,rules/officiating.visible_foul,relatieve Y van -1216 t/m 1215
+main,02078E,beq,0207A0,gekoppeld,rules/officiating.visible_foul,CPU zonder vrijstelling
+main,02078E,fallthrough,020790,gekoppeld,rules/officiating.visible_foul,menselijke ploeg toetst bonussen
+main,020794,bne,02086A,gekoppeld,rules/officiating.visible_foul,ref_bonus voorkomt kaart
+main,020794,fallthrough,020798,gekoppeld,rules/officiating.visible_foul,geen bonus
+main,02079C,bne,02086A,gekoppeld,rules/officiating.visible_foul,begeleider vrijgesteld
+main,02079C,fallthrough,0207A0,gekoppeld,rules/officiating.visible_foul,speler niet vrijgesteld
+main,0207B0,jsr,00733C,gekoppeld,rules/officiating.visible_foul,geometry.polar van arbiter naar overtreder
+main,0207C2,bcc,02086C,gekoppeld,rules/officiating.visible_foul,achter arbiter of exact +64
+main,0207C2,fallthrough,0207C6,gekoppeld,rules/officiating.visible_foul,voorste sector inclusief -64
+main,0207CA,bne,02086C,onbereikbaar,,2071E al gepasseerd en 733C verandert 1D5A niet
+main,0207CA,fallthrough,0207CE,gekoppeld,rules/officiating.visible_foul,wedstrijd nog live
+main,0207D2,jsr,0009E6,gekoppeld,game/match.award_foul,start review_foul en leg richting in acht sectoren vast
+main,0207FA,bne,02080C,gekoppeld,game/match.award_foul,poort via last_port
+main,0207FA,fallthrough,0207FC,gekoppeld,game/match.award_foul,CPU bewaart ploegrecord
+main,020806,beq,020816,gekoppeld,game/match.award_foul,thuisrecord voor CPU
+main,020806,fallthrough,020808,gekoppeld,game/match.award_foul,uitrecord voor CPU
+main,02080A,bra,020816,gekoppeld,game/match.award_foul,uitploeg bereikt registratie
+main,02084A,bcc,02086C,gekoppeld,rules/officiating.injury_due,middelpunt buiten centraal vak telt niet
+main,02084A,fallthrough,02084C,gekoppeld,rules/officiating.injury_due,X van -1200h tot 11FFh
+main,020850,bpl,02086A,uitgesteld,,demo zonder blessuretelling
+main,020850,fallthrough,020852,gekoppeld,rules/officiating.injury_due,betaalde wedstrijd
+main,02085C,bcc,02086A,gekoppeld,rules/officiating.injury_due,slachtofferploeg al vier spelers kwijt
+main,02085C,fallthrough,02085E,gekoppeld,rules/officiating.injury_due,verhoog toernooiteller
+main,020868,bcc,02086E,gekoppeld,rules/officiating.injury_due,vanaf twintig blessure mogelijk
+main,020868,fallthrough,02086A,gekoppeld,rules/officiating.injury_due,nog geen twintig
+main,02086C,rts,,gekoppeld,actors/referee/referee.judge_contact,geen brancard bij afwijzing of te lage teller
+main,020872,rts,,gekoppeld,actors/referee/referee.judge_contact,hard landend slachtoffer mag worden afgevoerd
+main,02088E,task vector,0208D4,gekoppeld,actors/referee/officiating.register,officiating luistert op machinewortel
+main,020894,jsr,000AE8,bord,,AE8 zet taakvector naar 208D4
+main,0208AC,referee phase,020BAC,gekoppeld,actors/referee/officiating.register,lineup begint op middenlijn
+main,0208BA,jsr,0008D8,gekoppeld,actors/referee/officiating.register,één update per veldbeurt via game/match
+main,0208CE,jmp,indirect,gekoppeld,actors/referee/officiating.register,actieve toestand hervat beurt via D7; zie referee phase per toewijzing
+main,0208EA,bcs,020BEE,gekoppeld,actors/referee/officiating.register,goal naar called_to_centre via 20C02
+main,0208EA,fallthrough,0208EE,gekoppeld,actors/referee/officiating.register,geen terugroep naar middenstip
+main,0208F0,bcs,020926,gekoppeld,actors/referee/officiating.register,kaart via called_to_card
+main,0208F0,fallthrough,0208F2,gekoppeld,actors/referee/officiating.register,geen kaartbeslissing
+main,0208F4,bcs,020A14,gekoppeld,actors/referee/officiating.register,protest_started naar called_to_protest
+main,0208F4,fallthrough,0208F8,gekoppeld,actors/referee/officiating.register,geen protest
+main,0208FA,bcs,020A98,gekoppeld,actors/referee/officiating.register,ball_out bij inworp naar called_to_line
+main,0208FA,fallthrough,0208FE,gekoppeld,actors/referee/officiating.register,geen inworp
+main,020900,bcs,020AE0,gekoppeld,actors/referee/officiating.register,ball_out bij hoekschop naar called_to_line
+main,020900,fallthrough,020904,gekoppeld,actors/referee/officiating.register,geen hoekschop
+main,020906,bcs,0209CC,gekoppeld,actors/referee/officiating.register,ball_contact naar contact
+main,020906,fallthrough,02090A,gekoppeld,actors/referee/officiating.register,geen botsing
+main,02090C,bcs,020A2A,gekoppeld,actors/referee/officiating.register,free_kick_ready naar called_to_kick
+main,02090C,fallthrough,020910,gekoppeld,actors/referee/officiating.register,geen vrije trap
+main,020912,bcs,020BEE,gekoppeld,actors/referee/officiating.register,return_to_play via restart_ready
+main,020912,fallthrough,020916,gekoppeld,actors/referee/officiating.register,geen vrijgave
+main,020918,bcs,020B34,gekoppeld,actors/referee/officiating.register,pursue_invader naar pursuit
+main,020918,fallthrough,02091C,gekoppeld,actors/referee/officiating.register,geen achtervolging
+main,02091E,bcs,020B7E,gekoppeld,actors/referee/officiating.register,invader_surprise naar startled
+main,02091E,fallthrough,020922,gekoppeld,actors/referee/officiating.register,geen verrassing
+main,020922,bra,020BC8,gekoppeld,actors/referee/officiating.register,na herstart zonder bijzondere opdracht naar aftrap
+main,02093A,beq,02093E,gekoppeld,actors/referee/officiating.register,card_decided in await_decision
+main,02093A,fallthrough,02093C,open,,zoek weksignaal met bit 14 buiten overtreding
+main,02093C,rts,,open,,terug naar 20BEE bij verouderde kaartopdracht
+main,020944,jsr,021588,gekoppeld,actors/referee/officiating.register,foul_whistle speelt poses.whistle richting overtreder
+main,02095C,bpl,020960,gekoppeld,actors/referee/movement.card_run,doel 256 vóór overtreder bij positieve of nul Y-afstand
+main,02095C,fallthrough,02095E,gekoppeld,actors/referee/movement.card_run,doel 256 onder overtreder bij negatieve Y-afstand
+main,020966,jsr,020E8C,gekoppeld,actors/referee/movement.card_run,nader overtreder met snelheid 32
 main,020986,jsr,02A148,gekoppeld,actors/referee/officiating,publiceer de overtreder bij het opsteken van de kaart
-main,02098E,task vector,0208D4,open,,
-main,020992,jsr,000AE8,open,,
-main,02099E,bne,0209B6,open,,
-main,02099E,fallthrough,0209A0,open,,
-main,0209B2,bra,0214DA,open,,
-main,0209C8,bra,0214DA,open,,
-main,0209DA,bmi,0209FC,open,,
-main,0209DA,fallthrough,0209DC,open,,
-main,0209E2,bcs,0209FC,open,,
-main,0209E2,fallthrough,0209E4,open,,
-main,0209EE,beq,0212D0,open,,
-main,0209EE,fallthrough,0209F2,open,,
-main,0209F8,bra,021410,open,,
-main,020A0C,bcs,021082,open,,
-main,020A0C,fallthrough,020A10,open,,
-main,020A10,bra,02117C,open,,
-main,020A18,task vector,0208D4,open,,
-main,020A1C,jsr,000AE8,open,,
-main,020A26,bra,02152A,open,,
-main,020A2E,task vector,0208D4,open,,
-main,020A32,jsr,000AE8,open,,
-main,020A56,beq,020A5C,open,,
-main,020A56,fallthrough,020A58,open,,
-main,020A5E,bge,020A62,open,,
-main,020A5E,fallthrough,020A60,open,,
-main,020A66,jsr,00733C,open,,
-main,020A6E,jsr,002028,open,,
-main,020A7A,jsr,00202C,open,,
-main,020A90,jsr,020E8C,open,,
-main,020A94,bra,020BEE,open,,
-main,020A9C,jsr,001884,open,,
-main,020AA8,task vector,0208D4,open,,
-main,020AAC,jsr,000AE8,open,,
-main,020AC4,bge,020ACA,open,,
-main,020AC4,fallthrough,020AC6,open,,
-main,020AD8,jsr,020E8C,open,,
-main,020ADC,bra,02161C,open,,
-main,020AE4,jsr,001884,open,,
-main,020AF0,task vector,0208D4,open,,
-main,020AF4,jsr,000AE8,open,,
-main,020B0E,bpl,020B14,open,,
-main,020B0E,fallthrough,020B10,open,,
-main,020B18,bge,020B1C,open,,
-main,020B18,fallthrough,020B1A,open,,
-main,020B2C,jsr,020E8C,open,,
-main,020B30,bra,02161C,open,,
-main,020B3A,bra,020F64,open,,
-main,020B8E,jsr,021126,open,,
-main,020B92,bra,020BEE,open,,
-main,020BA8,jsr,020E8C,open,,
-main,020BC4,bra,020E28,open,,
-main,020BE6,bpl,020E28,open,,
-main,020BE6,fallthrough,020BEA,open,,
-main,020BEA,jsr,021588,open,,
-main,020BF2,task vector,0208D4,open,,
-main,020BF6,jsr,000AE8,open,,
-main,020C02,bmi,020B96,open,,
-main,020C02,fallthrough,020C04,open,,
-main,020C2A,jsr,00733C,open,,
-main,020C50,bne,020CA6,open,,
-main,020C50,fallthrough,020C52,open,,
-main,020C58,beq,020C60,open,,
-main,020C58,fallthrough,020C5A,open,,
-main,020C5E,bne,020C76,open,,
-main,020C5E,fallthrough,020C60,open,,
-main,020C60,jsr,001FBC,open,,
-main,020C68,bcc,020C76,open,,
-main,020C68,fallthrough,020C6A,open,,
-main,020C6E,jsr,0215D8,open,,
-main,020C72,bra,020BEE,open,,
-main,020C80,bcc,020CBC,open,,
-main,020C80,fallthrough,020C82,open,,
-main,020C8A,bcc,020CBC,open,,
-main,020C8A,fallthrough,020C8C,open,,
-main,020C9E,bmi,020C1A,open,,
-main,020C9E,fallthrough,020CA2,open,,
-main,020CA2,bra,020E28,open,,
-main,020CAC,bmi,020C1A,open,,
-main,020CAC,fallthrough,020CB0,open,,
-main,020CB0,jsr,021778,open,,
-main,020CB4,bra,020E28,open,,
-main,020CC0,bne,020CD4,open,,
-main,020CC0,fallthrough,020CC2,open,,
-main,020CC2,jsr,001FBC,open,,
-main,020CCA,bcc,020CD4,open,,
-main,020CCA,fallthrough,020CCC,open,,
-main,020CCC,jsr,021082,open,,
-main,020CD0,bra,020BEE,open,,
-main,020CDA,bmi,020C1A,open,,
-main,020CDA,fallthrough,020CDE,open,,
-main,020CDE,jsr,021778,open,,
-main,020CE2,jsr,020D2A,open,,
-main,020CE6,bra,020EA8,open,,
-main,020D50,rts,,open,,
-main,020E28,jsr,006760,open,,
-main,020E36,bcc,0208B0,open,,
-main,020E36,fallthrough,020E3A,open,,
-main,020E44,bcc,0208B0,open,,
-main,020E44,fallthrough,020E48,open,,
-main,020E5C,bhi,020E64,open,,
-main,020E5C,fallthrough,020E5E,open,,
-main,020E64,jsr,0068CA,open,,
-main,020E70,jsr,002F7A,open,,
-main,020E7A,jsr,002F7A,open,,
-main,020E84,jsr,002F7A,open,,
-main,020E88,bra,0208B0,open,,
-main,020E8C,jsr,0216DA,open,,
-main,020E9E,bmi,020EA6,open,,
-main,020E9E,fallthrough,020EA0,open,,
-main,020EA0,jsr,021750,open,,
-main,020EA4,bra,020EA8,open,,
-main,020EA6,rts,,open,,
-main,020EC8,bcc,020ED4,open,,
-main,020EC8,fallthrough,020ECA,open,,
-main,020EDA,jsr,006760,open,,
-main,020EE8,bcc,020F2A,open,,
-main,020EE8,fallthrough,020EEA,open,,
-main,020EF4,bcc,020F2A,open,,
-main,020EF4,fallthrough,020EF6,open,,
-main,020F0A,bhi,020F12,open,,
-main,020F0A,fallthrough,020F0C,open,,
-main,020F12,jsr,0068CA,open,,
-main,020F22,jsr,002F7A,open,,
-main,020F26,bra,0208B0,open,,
-main,020F30,beq,0208B0,open,,
-main,020F30,fallthrough,020F34,open,,
-main,020F36,beq,0208B0,open,,
-main,020F36,fallthrough,020F3A,open,,
-main,020F60,bra,0208B0,open,,
-main,020F76,task vector,0208D4,open,,
-main,020F7A,jsr,000AE8,open,,
-main,020F8E,jsr,0216DA,open,,
-main,020F96,jsr,02103C,open,,
-main,020F9A,bcs,020FA8,open,,
-main,020F9A,fallthrough,020F9C,open,,
-main,020F9E,bmi,020F82,open,,
-main,020F9E,fallthrough,020FA0,open,,
-main,020FA0,jsr,021750,open,,
-main,020FA4,bra,020EA8,open,,
-main,020FB4,bcc,020FC0,open,,
-main,020FB4,fallthrough,020FB6,open,,
-main,020FB6,jsr,02103C,open,,
-main,020FBA,bcc,020FC8,open,,
-main,020FBA,fallthrough,020FBC,open,,
-main,020FBC,jsr,021024,open,,
-main,020FC0,jsr,021750,open,,
-main,020FC4,bra,020E28,open,,
-main,020FD6,jsr,02173E,open,,
-main,020FE2,bcc,020FEE,open,,
-main,020FE2,fallthrough,020FE4,open,,
-main,020FE4,jsr,02103C,open,,
-main,020FE8,bcs,02101C,open,,
-main,020FE8,fallthrough,020FEA,open,,
-main,020FEA,jsr,021024,open,,
-main,020FEE,jsr,021750,open,,
-main,020FFA,bpl,020FFE,open,,
-main,020FFA,fallthrough,020FFC,open,,
-main,02100A,beq,020EC0,open,,
-main,02100A,fallthrough,02100E,open,,
-main,02100E,bpl,021012,open,,
-main,02100E,fallthrough,021010,open,,
-main,021018,bra,020EC0,open,,
-main,021020,bra,020E28,open,,
-main,021030,jsr,00733C,open,,
-main,02103A,rts,,open,,
-main,021050,bcc,02105A,open,,
-main,021050,fallthrough,021052,open,,
-main,02105A,rts,,open,,
-main,02106C,bcs,021070,open,,
-main,02106C,fallthrough,02106E,open,,
-main,021080,rts,,open,,
-main,021086,jsr,02105C,open,,
-main,02109E,jsr,0216C6,open,,
-main,0210A6,jsr,02169A,open,,
-main,0210AA,bne,02125E,open,,
-main,0210AA,fallthrough,0210AE,open,,
-main,0210B8,beq,0210C6,open,,
-main,0210B8,fallthrough,0210BA,open,,
-main,0210BE,jsr,02169A,open,,
-main,0210C2,bra,02125E,open,,
-main,0210CA,jsr,0216C6,open,,
-main,0210D2,jsr,02169A,open,,
-main,0210DC,bne,021266,open,,
-main,0210DC,fallthrough,0210E0,open,,
-main,0210EC,bpl,0210F0,open,,
-main,0210EC,fallthrough,0210EE,open,,
-main,0210F2,bra,02125E,open,,
-main,021134,jsr,004582,open,,
-main,021142,bpl,020E28,open,,
-main,021142,fallthrough,021146,open,,
-main,021146,jsr,02105C,open,,
-main,021156,jsr,0216C6,open,,
-main,02115E,jsr,02169A,open,,
-main,021162,bne,021266,open,,
-main,021162,fallthrough,021166,open,,
-main,021176,jsr,004582,open,,
-main,02117A,bra,0211BC,open,,
-main,021180,jsr,02105C,open,,
-main,021198,jsr,0216C6,open,,
-main,0211A0,jsr,02169A,open,,
-main,0211A4,bne,02125E,open,,
-main,0211A4,fallthrough,0211A8,open,,
-main,0211B2,beq,0211BC,open,,
-main,0211B2,fallthrough,0211B4,open,,
-main,0211B8,bra,02125E,open,,
-main,0211C0,jsr,0216C6,open,,
-main,0211C8,jsr,02169A,open,,
-main,0211D2,bne,021266,open,,
-main,0211D2,fallthrough,0211D6,open,,
-main,0211E0,bpl,0211E4,open,,
-main,0211E0,fallthrough,0211E2,open,,
-main,0211E6,bra,02125E,open,,
-main,021266,jsr,006760,open,,
-main,021274,bcc,0208B0,open,,
-main,021274,fallthrough,021278,open,,
-main,021282,bcc,0208B0,open,,
-main,021282,fallthrough,021286,open,,
-main,021290,bhi,021298,open,,
-main,021290,fallthrough,021292,open,,
-main,021298,jsr,0068CA,open,,
-main,0212A4,jsr,002F7A,open,,
-main,0212A8,bra,0208B0,open,,
-main,0212D4,jsr,001884,open,,
-main,0212EE,bcs,0212F4,open,,
-main,0212EE,fallthrough,0212F0,open,,
-main,021320,jsr,021350,open,,
-main,021324,bne,02136E,open,,
-main,021324,fallthrough,021326,open,,
-main,021328,bmi,02133A,open,,
-main,021328,fallthrough,02132A,open,,
-main,021338,bra,02136E,open,,
-main,021344,jsr,021350,open,,
-main,021348,bne,02136E,open,,
-main,021348,fallthrough,02134A,open,,
-main,02134C,bra,021180,open,,
-main,021354,bne,02136C,open,,
-main,021354,fallthrough,021356,open,,
-main,02136C,rts,,open,,
-main,021380,jsr,006760,open,,
-main,02138E,bcc,0208B0,open,,
-main,02138E,fallthrough,021392,open,,
-main,02139C,bcc,0208B0,open,,
-main,02139C,fallthrough,0213A0,open,,
-main,0213A6,bhi,0213AE,open,,
-main,0213A6,fallthrough,0213A8,open,,
-main,0213AE,jsr,0068CA,open,,
-main,0213B4,jsr,002F7A,open,,
-main,0213B8,bra,0208B0,open,,
-main,021414,jsr,001884,open,,
-main,02141C,jsr,02105C,open,,
-main,02142C,jsr,0216C6,open,,
-main,02143A,bmi,021444,open,,
-main,02143A,fallthrough,02143C,open,,
-main,02143C,jsr,02169A,open,,
-main,021440,bra,02146E,open,,
-main,021448,jsr,0216C6,open,,
-main,021450,jsr,02169A,open,,
-main,021454,bne,02146E,open,,
-main,021454,fallthrough,021458,open,,
-main,02145C,jsr,0216C6,open,,
-main,021464,jsr,02169A,open,,
-main,021468,bne,021266,open,,
-main,021468,fallthrough,02146C,open,,
-main,02146C,rts,,open,,
-main,02147E,jsr,006760,open,,
-main,02148C,bcc,0208B0,open,,
-main,02148C,fallthrough,021490,open,,
-main,02149A,bcc,0208B0,open,,
-main,02149A,fallthrough,02149E,open,,
-main,0214A4,bhi,0214B0,open,,
-main,0214A4,fallthrough,0214A6,open,,
-main,0214B0,jsr,0068CA,open,,
-main,0214B6,jsr,002F7A,open,,
-main,0214BC,jsr,002F7A,open,,
-main,0214C0,bra,0208B0,open,,
-main,0214DE,jsr,02155C,open,,
-main,0214EE,jsr,0216C6,open,,
-main,0214F6,jsr,02169A,open,,
-main,0214FA,beq,021510,open,,
-main,0214FA,fallthrough,0214FC,open,,
-main,02150C,bra,02147E,open,,
-main,021514,bra,020E28,open,,
-main,02152A,jsr,02155C,open,,
-main,02153A,jsr,0216C6,open,,
-main,021542,jsr,02169A,open,,
-main,021546,beq,021536,open,,
-main,021546,fallthrough,021548,open,,
-main,021558,bra,02147E,open,,
-main,021566,bcs,02156A,open,,
-main,021566,fallthrough,021568,open,,
-main,021578,rts,,open,,
-main,02158C,jsr,0216C6,open,,
-main,021594,jsr,02169A,open,,
-main,021598,beq,0215CC,open,,
-main,021598,fallthrough,02159A,open,,
-main,0215A0,bne,0215AE,open,,
-main,0215A0,fallthrough,0215A2,open,,
-main,0215A6,jsr,001884,open,,
-main,0215C8,bra,02147E,open,,
-main,0215CC,rts,,open,,
-main,0215D8,jsr,02155C,open,,
-main,0215E8,jsr,0216C6,open,,
-main,0215F0,jsr,02169A,open,,
-main,0215F4,beq,02160A,open,,
-main,0215F4,fallthrough,0215F6,open,,
-main,021606,bra,02147E,open,,
-main,02160A,rts,,open,,
-main,021620,beq,020BEE,open,,
-main,021620,fallthrough,021624,open,,
-main,02163A,bge,021644,open,,
-main,02163A,fallthrough,02163C,open,,
-main,021642,bra,02164A,open,,
-main,02164A,jsr,0217A0,open,,
-main,021652,bge,02165C,open,,
-main,021652,fallthrough,021654,open,,
-main,02165A,bra,021662,open,,
-main,021666,jsr,0216C6,open,,
-main,02166E,jsr,02169A,open,,
-main,021672,beq,02168C,open,,
-main,021672,fallthrough,021674,open,,
-main,021688,bra,02147E,open,,
-main,021690,beq,020BEE,open,,
-main,021690,fallthrough,021694,open,,
-main,021698,bra,021666,open,,
-main,02169E,beq,0216BC,open,,
-main,02169E,fallthrough,0216A0,open,,
-main,0216A6,bne,0216BC,open,,
-main,0216A6,fallthrough,0216A8,open,,
-main,0216AE,bmi,0216BE,open,,
-main,0216AE,fallthrough,0216B0,open,,
-main,0216BC,rts,,open,,
-main,0216C4,bra,0216AC,open,,
-main,0216C8,beq,0216CC,open,,
-main,0216C8,fallthrough,0216CA,open,,
-main,0216D8,rts,,open,,
-main,0216E2,jsr,007416,open,,
-main,0216F8,beq,021720,open,,
-main,0216F8,fallthrough,0216FA,open,,
-main,02171E,bra,021732,open,,
-main,021746,bvc,02174A,open,,
-main,021746,fallthrough,021748,open,,
-main,02174E,rts,,open,,
-main,02175A,beq,021776,open,,
-main,02175A,fallthrough,02175C,open,,
-main,02175C,bmi,021768,open,,
-main,02175C,fallthrough,02175E,open,,
-main,021760,bcs,021772,open,,
-main,021760,fallthrough,021762,open,,
-main,021766,rts,,open,,
-main,02176A,bcs,021772,open,,
-main,02176A,fallthrough,02176C,open,,
-main,021770,rts,,open,,
-main,021776,rts,,open,,
-main,021782,beq,02179E,open,,
-main,021782,fallthrough,021784,open,,
-main,021784,bmi,021790,open,,
-main,021784,fallthrough,021786,open,,
-main,021788,bcs,02179A,open,,
-main,021788,fallthrough,02178A,open,,
-main,02178E,rts,,open,,
-main,021792,bcs,02179A,open,,
-main,021792,fallthrough,021794,open,,
-main,021798,rts,,open,,
-main,02179E,rts,,open,,
-main,0217AC,beq,0217B6,open,,
-main,0217AC,fallthrough,0217AE,open,,
-main,0217AE,jsr,021750,open,,
-main,0217B2,bra,020E28,open,,
-main,0217B6,rts,,open,,
+main,02098E,task vector,0208D4,gekoppeld,actors/referee/officiating.register,nieuwe opdracht kan kaartanimatie vervangen
+main,020992,jsr,000AE8,bord,,AE8 herstelt taakvector 208D4
+main,02099E,bne,0209B6,gekoppeld,video/pitch_sprites,rode kaartbank 165
+main,02099E,fallthrough,0209A0,gekoppeld,video/pitch_sprites,gele kaartbank 164
+main,0209B2,bra,0214DA,gekoppeld,actors/referee/officiating.register,poses.card bij geel
+main,0209C8,bra,0214DA,gekoppeld,actors/referee/officiating.register,poses.card bij rood
+main,0209DA,bmi,0209FC,gekoppeld,actors/referee/officiating.contact,bal in bezit leidt tot richtingstoets
+main,0209DA,fallthrough,0209DC,gekoppeld,actors/referee/officiating.contact,vrije bal toetst snelheid
+main,0209E2,bcs,0209FC,gekoppeld,actors/referee/officiating.contact,snelheid onder 33 leidt tot richtingstoets
+main,0209E2,fallthrough,0209E4,gekoppeld,actors/referee/officiating.contact,harde treffer
+main,0209EE,beq,0212D0,gekoppeld,actors/referee/officiating.contact,speler zonder aanvoerdersbit laat arbiter draaien
+main,0209EE,fallthrough,0209F2,gekoppeld,actors/referee/officiating.contact,aanvoerder veroorzaakt val
+main,0209F8,bra,021410,gekoppeld,actors/referee/officiating.contact,impact markeert hoogtepunt en start fall
+main,020A0C,bcs,021082,gekoppeld,actors/referee/officiating.contact,richting voorwaarts naar evade
+main,020A0C,fallthrough,020A10,gekoppeld,actors/referee/officiating.contact,richting achterwaarts
+main,020A10,bra,02117C,gekoppeld,actors/referee/officiating.contact,stumble met beginsnelheid -13
+main,020A18,task vector,0208D4,gekoppeld,actors/referee/officiating.register,nieuwe opdracht tijdens protest toegestaan
+main,020A1C,jsr,000AE8,bord,,AE8 herstelt vector bij protest
+main,020A26,bra,02152A,gekoppeld,actors/referee/officiating.register,answer_protest activeert poses.protest
+main,020A2E,task vector,0208D4,gekoppeld,actors/referee/officiating.register,vrije trap blijft onder opdrachten van officiating
+main,020A32,jsr,000AE8,bord,,AE8 herstelt vector bij vrije trap
+main,020A56,beq,020A5C,gekoppeld,actors/referee/movement.free_kick_run,ploeg nul: doel links en kwartslag -64
+main,020A56,fallthrough,020A58,gekoppeld,actors/referee/movement.free_kick_run,ploeg één: doel rechts en kwartslag +64
+main,020A5E,bge,020A62,gekoppeld,actors/referee/movement.free_kick_run,vanaf E80 behoud kwartslag
+main,020A5E,fallthrough,020A60,gekoppeld,actors/referee/movement.free_kick_run,onder E80 draai kwartslag om
+main,020A66,jsr,00733C,gekoppeld,actors/referee/movement.free_kick_run,geometry.polar van doel naar bal
+main,020A6E,jsr,002028,gekoppeld,actors/referee/movement.free_kick_run,geometry.vector X via cosinus
+main,020A7A,jsr,00202C,gekoppeld,actors/referee/movement.free_kick_run,geometry.vector Y via kwartslag
+main,020A90,jsr,020E8C,gekoppeld,actors/referee/movement.free_kick_run,nader dwarse positie met snelheid 20
+main,020A94,bra,020BEE,gekoppeld,actors/referee/movement.free_kick_run,na lopen weer bal volgen
+main,020A9C,jsr,001884,gekoppeld,actors/referee/officiating.register,called_to_line fluit bij inworp vóór aanloop
+main,020AA8,task vector,0208D4,gekoppeld,actors/referee/officiating.register,nieuwe opdracht tijdens lijnactie
+main,020AAC,jsr,000AE8,bord,,AE8 herstelt vector bij inworp
+main,020AC4,bge,020ACA,gekoppeld,actors/referee/movement.line_run,kruising rechts of gelijk: min 256
+main,020AC4,fallthrough,020AC6,gekoppeld,actors/referee/movement.line_run,kruising links: plus 256 en spiegel
+main,020AD8,jsr,020E8C,gekoppeld,actors/referee/movement.line_run,loop naar inworp met snelheid 36
+main,020ADC,bra,02161C,gekoppeld,actors/referee/movement.line_run,face_line en point bij inworp
+main,020AE4,jsr,001884,gekoppeld,actors/referee/officiating.register,called_to_line fluit bij corner vóór aanloop
+main,020AF0,task vector,0208D4,gekoppeld,actors/referee/officiating.register,nieuwe opdracht tijdens hoekschop
+main,020AF4,jsr,000AE8,bord,,AE8 herstelt vector bij corner
+main,020B0E,bpl,020B14,gekoppeld,actors/referee/movement.line_run,niet-negatieve X: min 256
+main,020B0E,fallthrough,020B10,gekoppeld,actors/referee/movement.line_run,negatieve X: plus 256 en spiegel
+main,020B18,bge,020B1C,gekoppeld,actors/referee/movement.line_run,Y vanaf E80: plus 64
+main,020B18,fallthrough,020B1A,gekoppeld,actors/referee/movement.line_run,Y onder E80: min 64
+main,020B2C,jsr,020E8C,gekoppeld,actors/referee/movement.line_run,loop naar hoekschop met snelheid 36
+main,020B30,bra,02161C,gekoppeld,actors/referee/movement.line_run,face_line en point bij corner
+main,020B3A,bra,020F64,gekoppeld,actors/referee/officiating.register,pursuit start achtervolging
+main,020B8E,jsr,021126,gekoppeld,actors/referee/officiating.register,surprise met blozen en vallen
+main,020B92,bra,020BEE,gekoppeld,actors/referee/officiating.register,observe na opstaan
+main,020BA8,jsr,020E8C,gekoppeld,actors/referee/movement.centre_run,naar X nul en Y 1000h met snelheid 36
+main,020BC0,referee phase,020BC4,gekoppeld,actors/referee/officiating.line_up,lineup blijft op middenlijn
+main,020BC4,bra,020E28,gekoppeld,actors/referee/officiating.line_up,stilstaande pose richting 192
+main,020BE0,referee phase,020BE4,gekoppeld,actors/referee/officiating.register + game/match_flow,aftrapwacht via service_wait of signal_kickoff
+main,020BE6,bpl,020E28,gekoppeld,actors/referee/officiating.register + game/match_flow,blijf opgesteld tot signaal
+main,020BE6,fallthrough,020BEA,gekoppeld,actors/referee/officiating.register + game/match_flow,begin fluitbeweging
+main,020BEA,jsr,021588,gekoppeld,actors/referee/officiating.register + game/match_flow,kickoff met poses.whistle
+main,020BF2,task vector,0208D4,gekoppeld,actors/referee/officiating.register + game/match_flow,officiating herneemt opdrachten bij bal volgen
+main,020BF6,jsr,000AE8,bord,,AE8 herstelt vector voor veldspel
+main,020C02,bmi,020B96,gekoppeld,actors/referee/officiating.register + game/match_flow,terug naar middenstip na goal
+main,020C02,fallthrough,020C04,gekoppeld,actors/referee/officiating.register + game/match_flow,observe geeft arbiter vrij
+main,020C2A,jsr,00733C,gekoppeld,actors/referee/movement.observe,geometry.polar naar bal
+main,020C50,bne,020CA6,gekoppeld,actors/referee/movement.observe,andere octant vraagt draaien
+main,020C50,fallthrough,020C52,gekoppeld,actors/referee/movement.observe,zelfde octant
+main,020C58,beq,020C60,gekoppeld,actors/referee/movement.observe,richting 64 toetst gebaar
+main,020C58,fallthrough,020C5A,gekoppeld,actors/referee/movement.observe,toets richting 192
+main,020C5E,bne,020C76,gekoppeld,actors/referee/movement.observe,niet verticaal dus geen gebaar
+main,020C5E,fallthrough,020C60,gekoppeld,actors/referee/movement.observe,192 toetst gebaar
+main,020C60,jsr,001FBC,gekoppeld,actors/referee/movement.observe,verbruik toevalswoord alleen verticaal
+main,020C68,bcc,020C76,gekoppeld,actors/referee/movement.observe,waarde vanaf 255 geen gebaar
+main,020C68,fallthrough,020C6A,gekoppeld,actors/referee/movement.observe,waarde onder 255 gebaar
+main,020C6E,jsr,0215D8,gekoppeld,actors/referee/movement.observe,gesture start poses.gesture
+main,020C72,bra,020BEE,gekoppeld,actors/referee/movement.observe,na gebaar weer observeren
+main,020C80,bcc,020CBC,gekoppeld,actors/referee/movement.observe,X buiten -1152 tot 1151 dus volgen of uitwijken
+main,020C80,fallthrough,020C82,gekoppeld,actors/referee/movement.observe,X dichtbij
+main,020C8A,bcc,020CBC,gekoppeld,actors/referee/movement.observe,Y buiten -1152 tot 1151 dus volgen of uitwijken
+main,020C8A,fallthrough,020C8C,gekoppeld,actors/referee/movement.observe,stilstaan en cyclus nul
+main,020C98,referee phase,020C9C,gekoppeld,actors/referee/movement.track,hervat watch
+main,020C9E,bmi,020C1A,gekoppeld,actors/referee/movement.track,zeven beurten voorbij: positie opnieuw beoordelen
+main,020C9E,fallthrough,020CA2,gekoppeld,actors/referee/movement.track,blijf staan
+main,020CA2,bra,020E28,gekoppeld,actors/referee/movement.track,publiceer stilstaande pose
+main,020CA6,referee phase,020CAA,gekoppeld,actors/referee/movement.track,hervat turn_to_ball
+main,020CAC,bmi,020C1A,gekoppeld,actors/referee/movement.track,na zeven beurten herbeoordelen
+main,020CAC,fallthrough,020CB0,gekoppeld,actors/referee/movement.track,draai verder
+main,020CB0,jsr,021778,gekoppeld,actors/referee/movement.track,draai hoogstens vier eenheden
+main,020CB4,bra,020E28,gekoppeld,actors/referee/movement.track,publiceer gedraaide pose
+main,020CC0,bne,020CD4,gekoppeld,actors/referee/movement.observe,niet horizontaal dus volgen
+main,020CC0,fallthrough,020CC2,gekoppeld,actors/referee/movement.observe,horizontaal kans op zijstap
+main,020CC2,jsr,001FBC,gekoppeld,actors/referee/movement.observe,verbruik toevalswoord voor zijstap
+main,020CCA,bcc,020CD4,gekoppeld,actors/referee/movement.observe,vanaf 192 gewoon volgen
+main,020CCA,fallthrough,020CCC,gekoppeld,actors/referee/movement.observe,onder 192 uitwijken
+main,020CCC,jsr,021082,gekoppeld,actors/referee/movement.observe,evade met poses.evade
+main,020CD0,bra,020BEE,gekoppeld,actors/referee/movement.observe,na uitwijken weer observeren
+main,020CD4,referee phase,020CD8,gekoppeld,actors/referee/movement.track,hervat follow
+main,020CDA,bmi,020C1A,gekoppeld,actors/referee/movement.track,na zeven beurten herbeoordelen
+main,020CDA,fallthrough,020CDE,gekoppeld,actors/referee/movement.track,loop door
+main,020CDE,jsr,021778,gekoppeld,actors/referee/movement.follow,draai maximaal vier
+main,020CE2,jsr,020D2A,gekoppeld,actors/referee/movement.follow,lees X en Y uit ref_step
+main,020CE6,bra,020EA8,gekoppeld,actors/referee/movement.follow,verplaats en werk loopcyclus bij
+main,020D50,rts,,gekoppeld,actors/referee/movement.follow,X uit octant en Y uit index twaalf stappen verder
+main,020E28,jsr,006760,gekoppeld,video/camera.publish_official + video/pitch_sprites,projecteer stilstaande arbiter
+main,020E36,bcc,0208B0,gekoppeld,video/camera.publish_official + video/pitch_sprites,buiten -192..191 geen staande pose
+main,020E36,fallthrough,020E3A,gekoppeld,video/camera.publish_official + video/pitch_sprites,X zichtbaar
+main,020E44,bcc,0208B0,gekoppeld,video/camera.publish_official + video/pitch_sprites,buiten -64..239 geen staande pose
+main,020E44,fallthrough,020E48,gekoppeld,video/camera.publish_official + video/pitch_sprites,Y zichtbaar
+main,020E5C,bhi,020E64,gekoppeld,video/camera.publish_official + video/pitch_sprites,boven 20000h normale pose
+main,020E5C,fallthrough,020E5E,gekoppeld,video/camera.publish_official + video/pitch_sprites,verre pose plus BB met dubbele schaal
+main,020E64,jsr,0068CA,gekoppeld,video/camera.publish_official + video/pitch_sprites,bereken tekenschaal
+main,020E70,jsr,002F7A,gekoppeld,dev/tools/cartridge_art.pack_players + video/pitch_sprites,staande laag 1209 in composiet 1201
+main,020E7A,jsr,002F7A,gekoppeld,dev/tools/cartridge_art.pack_players + video/pitch_sprites,middelste laag 1201 in composiet
+main,020E84,jsr,002F7A,gekoppeld,dev/tools/cartridge_art.pack_players + video/pitch_sprites,laatste laag 11F9 in composiet
+main,020E88,bra,0208B0,gekoppeld,dev/tools/cartridge_art.pack_players + video/pitch_sprites,terug naar wachtende arbiter
+main,020E8C,jsr,0216DA,gekoppeld,actors/referee/movement.run,approach berekent richting en looptijd
+main,020E98,referee phase,020E9C,gekoppeld,actors/referee/movement.run,hervat gerichte aanloop
+main,020E9E,bmi,020EA6,gekoppeld,actors/referee/movement.run,aankomst zonder verdere loopstap
+main,020E9E,fallthrough,020EA0,gekoppeld,actors/referee/movement.run,nog minstens één stap
+main,020EA0,jsr,021750,gekoppeld,actors/referee/movement.run,draai maximaal acht
+main,020EA4,bra,020EA8,gekoppeld,actors/referee/movement.run,verplaats arbiter naar doel
+main,020EA6,rts,,gekoppeld,actors/referee/movement.run,overgang naar aankomsttoestand
+main,020EC8,bcc,020ED4,gekoppeld,actors/referee/movement.gait + actors/referee/movement.follow,behoud pose tot overloop
+main,020EC8,fallthrough,020ECA,gekoppeld,actors/referee/movement.gait + actors/referee/movement.follow,volgende pose bij overloop
+main,020EDA,jsr,006760,gekoppeld,video/camera.publish_official + video/pitch_sprites,projecteer rennende arbiter
+main,020EE8,bcc,020F2A,gekoppeld,video/camera.publish_official + video/pitch_sprites,buiten -192..191 geen loopbeeld en toets inhaalstap
+main,020EE8,fallthrough,020EEA,gekoppeld,video/camera.publish_official + video/pitch_sprites,X zichtbaar
+main,020EF4,bcc,020F2A,gekoppeld,video/camera.publish_official + video/pitch_sprites,buiten -64..239 geen loopbeeld en toets inhaalstap
+main,020EF4,fallthrough,020EF6,gekoppeld,video/camera.publish_official + video/pitch_sprites,Y zichtbaar
+main,020F0A,bhi,020F12,gekoppeld,video/camera.publish_official + video/pitch_sprites,normale looppose
+main,020F0A,fallthrough,020F0C,gekoppeld,video/camera.publish_official + video/pitch_sprites,verre looppose plus BB met dubbele schaal
+main,020F12,jsr,0068CA,gekoppeld,video/camera.publish_official + video/pitch_sprites,schaal loopbeeld
+main,020F22,jsr,002F7A,gekoppeld,video/camera.publish_official + video/pitch_sprites,loopbeeld 1211 plus fase en octant
+main,020F26,bra,0208B0,gekoppeld,video/camera.publish_official + video/pitch_sprites,volgende beurt na zichtbare stap
+main,020F30,beq,0208B0,gekoppeld,actors/referee/movement.chase,geen dubbele stap buiten pursuit
+main,020F30,fallthrough,020F34,gekoppeld,actors/referee/movement.chase,achtervolging buiten beeld
+main,020F36,beq,0208B0,gekoppeld,actors/referee/movement.chase,laatste stap niet verdubbelen
+main,020F36,fallthrough,020F3A,gekoppeld,actors/referee/movement.chase,stap over
+main,020F60,bra,0208B0,gekoppeld,actors/referee/movement.chase,buiten beeld tweede verplaatsing zonder extra draai
+main,020F76,task vector,0208D4,gekoppeld,actors/referee/movement.chase,pursuit blijft onder opdrachten van officiating
+main,020F7A,jsr,000AE8,bord,,AE8 herstelt taakvector bij achtervolging
+main,020F8E,jsr,0216DA,gekoppeld,actors/referee/movement.chase,approach naar laatst gemeten focus met snelheid 20
+main,020F92,referee phase,020F96,gekoppeld,actors/referee/movement.chase,hervat pursuit
+main,020F96,jsr,02103C,gekoppeld,actors/referee/movement.chase,toets within_reach vóór nieuwe loopvector
+main,020F9A,bcs,020FA8,gekoppeld,actors/referee/movement.chase,bereikt dus wachten
+main,020F9A,fallthrough,020F9C,gekoppeld,actors/referee/movement.chase,nog onderweg
+main,020F9E,bmi,020F82,gekoppeld,actors/referee/movement.chase,vector uitgeput dus herberekenen
+main,020F9E,fallthrough,020FA0,gekoppeld,actors/referee/movement.chase,nog stappen
+main,020FA0,jsr,021750,gekoppeld,actors/referee/movement.chase,draai maximaal acht
+main,020FA4,bra,020EA8,gekoppeld,actors/referee/movement.chase,loopstap en cyclus
+main,020FAC,referee phase,020FB0,gekoppeld,actors/referee/movement.wait_for_invader,hervat wait_for_invader
+main,020FB4,bcc,020FC0,gekoppeld,actors/referee/movement.wait_for_invader,tussenbeurt zonder doeltoets
+main,020FB4,fallthrough,020FB6,gekoppeld,actors/referee/movement.wait_for_invader,vierde beurt doel toetsen
+main,020FB6,jsr,02103C,gekoppeld,actors/referee/movement.wait_for_invader,within_reach bij afwachten
+main,020FBA,bcc,020FC8,gekoppeld,actors/referee/movement.wait_for_invader,ontsnapt dus escort
+main,020FBA,fallthrough,020FBC,gekoppeld,actors/referee/movement.wait_for_invader,nog dichtbij
+main,020FBC,jsr,021024,gekoppeld,actors/referee/movement.wait_for_invader,nieuwe kijkrichting
+main,020FC0,jsr,021750,gekoppeld,actors/referee/movement.wait_for_invader,draai maximaal acht
+main,020FC4,bra,020E28,gekoppeld,actors/referee/movement.wait_for_invader,staande pose
+main,020FD6,jsr,02173E,gekoppeld,actors/referee/movement.escort,pasritme 14043 bij snelheid 12
+main,020FDA,referee phase,020FDE,gekoppeld,actors/referee/movement.escort,hervat escort
+main,020FE2,bcc,020FEE,gekoppeld,actors/referee/movement.escort,tussenbeurt zonder doeltoets
+main,020FE2,fallthrough,020FE4,gekoppeld,actors/referee/movement.escort,controleer afstand
+main,020FE4,jsr,02103C,gekoppeld,actors/referee/movement.escort,within_reach tijdens meelopen
+main,020FE8,bcs,02101C,gekoppeld,actors/referee/movement.escort,ingehaald dus watch_invader
+main,020FE8,fallthrough,020FEA,gekoppeld,actors/referee/movement.escort,blijf meelopen
+main,020FEA,jsr,021024,gekoppeld,actors/referee/movement.escort,nieuwe kijkrichting
+main,020FEE,jsr,021750,gekoppeld,actors/referee/movement.escort,draai maximaal acht
+main,020FFA,bpl,020FFE,gekoppeld,actors/referee/movement.escort,X plus twaalf
+main,020FFA,fallthrough,020FFC,gekoppeld,actors/referee/movement.escort,X min twaalf
+main,02100A,beq,020EC0,gekoppeld,actors/referee/movement.escort,bij gelijke Y uitsluitend X-stap
+main,02100A,fallthrough,02100E,gekoppeld,actors/referee/movement.escort,verticale correctie
+main,02100E,bpl,021012,gekoppeld,actors/referee/movement.escort,Y plus twee
+main,02100E,fallthrough,021010,gekoppeld,actors/referee/movement.escort,Y min twee
+main,021018,bra,020EC0,gekoppeld,actors/referee/movement.escort,publiceer loopstap
+main,02101C,referee phase,021020,gekoppeld,actors/referee/officiating.register,watch_invader blijft staan
+main,021020,bra,020E28,gekoppeld,actors/referee/officiating.register,publiceer staande toeschouwer
+main,021030,jsr,00733C,gekoppeld,actors/referee/movement.wait_for_invader + actors/referee/movement.escort,geometry.polar naar focus
+main,02103A,rts,,gekoppeld,actors/referee/movement.wait_for_invader + actors/referee/movement.escort,nieuwe aim bepaald
+main,021050,bcc,02105A,gekoppeld,actors/referee/movement.within_reach,X buiten -384 tot 383
+main,021050,fallthrough,021052,gekoppeld,actors/referee/movement.within_reach,controleer Y
+main,02105A,rts,,gekoppeld,actors/referee/movement.within_reach,alleen binnen als ook Y van -768 t/m 767
+main,02106C,bcs,021070,gekoppeld,actors/referee/officiating.sidestep,draai naar nul
+main,02106C,fallthrough,02106E,gekoppeld,actors/referee/officiating.sidestep,draai naar 128
+main,021080,rts,,gekoppeld,actors/referee/officiating.sidestep,horizontale kijkrichting bepaalt spiegeling
+main,021086,jsr,02105C,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,sidestep kiest teken van snelheid 13
+main,02109E,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,start drie ontwijkposes
+main,0210A2,referee phase,0210A6,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,hervat evade
+main,0210A6,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,advance balance
+main,0210AA,bne,02125E,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,schuif door
+main,0210AA,fallthrough,0210AE,gekoppeld,actors/referee/officiating.register + content/referee_poses.evade,naar remmen
+main,0210AE,referee phase,0210B2,gekoppeld,actors/referee/officiating.brake,hervat remmen na ontwijking
+main,0210B8,beq,0210C6,gekoppeld,actors/referee/officiating.brake,deling door acht nul dus herstellen
+main,0210B8,fallthrough,0210BA,gekoppeld,actors/referee/officiating.brake,verminder snelheid
+main,0210BE,jsr,02169A,geen_effect,,1253 heeft al duur nul; blijft staan tijdens afremmen
+main,0210C2,bra,02125E,gekoppeld,actors/referee/officiating.brake,verschuif met resterende snelheid
+main,0210CA,jsr,0216C6,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,start 1254
+main,0210CE,referee phase,0210D2,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,hervat recover
+main,0210D2,jsr,02169A,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,volgende hersteltick
+main,0210DC,bne,021266,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,gewone pose vóór stap
+main,0210DC,fallthrough,0210E0,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,1255 start plant_foot
+main,0210E0,referee phase,0210F6,gekoppeld,content/referee_poses.regain_balance + actors/referee/officiating.register,vervolg na voetstap
+main,0210EC,bpl,0210F0,gekoppeld,actors/referee/referee.plant_foot,rechts plus 144
+main,0210EC,fallthrough,0210EE,gekoppeld,actors/referee/referee.plant_foot,links min 144
+main,0210F2,bra,02125E,gekoppeld,actors/referee/referee.plant_foot,restbeweging optellen
+main,0210F6,jsr,02169A,gekoppeld,actors/referee/officiating.hold_pose,vervolg van herstel
+main,0210FA,bne,021266,gekoppeld,actors/referee/officiating.hold_pose,volgende houding
+main,0210FA,fallthrough,0210FE,gekoppeld,actors/referee/officiating.hold_pose,einde herstel
+main,0210FE,rts,,gekoppeld,actors/referee/officiating.hold_pose,observe na recover
+main,021134,jsr,004582,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,opbouw blooskleur uit 20B3E
+main,02113C,referee phase,021140,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,hervat verbaasde stilstand
+main,021142,bpl,020E28,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,eerste 69 beurten stil
+main,021142,fallthrough,021146,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,begin wankelen
+main,021146,jsr,02105C,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,horizontale richting vanaf 69
+main,021156,jsr,0216C6,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,begin reeks 1259–125D
+main,02115A,referee phase,02115E,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,hervat verbazing na stilstand
+main,02115E,jsr,02169A,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,volgende wankelpose
+main,021162,bne,021266,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,blijf wankelen
+main,021162,fallthrough,021166,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,einde op 209
+main,021176,jsr,004582,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,herstel basiskleur uit 344D6
+main,02117A,bra,0211BC,gekoppeld,content/referee_poses.surprise + dev/tools/cartridge_art.referee_blush,verder met gedeelde stagger-reeks
+main,021180,jsr,02105C,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,sidestep spiegelt achterwaartse snelheid
+main,021198,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,begin struikelposes
+main,02119C,referee phase,0211A0,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,hervat stumble
+main,0211A0,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,advance balance
+main,0211A4,bne,02125E,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,verplaats met beginsnelheid
+main,0211A4,fallthrough,0211A8,gekoppeld,actors/referee/officiating.register + content/referee_poses.stumble,naar afremmen
+main,0211A8,referee phase,0211AC,gekoppeld,actors/referee/officiating.brake,hervat afremmen achterwaarts
+main,0211B2,beq,0211BC,gekoppeld,actors/referee/officiating.brake,stap nul dus stagger
+main,0211B2,fallthrough,0211B4,gekoppeld,actors/referee/officiating.brake,verminder snelheid
+main,0211B8,bra,02125E,gekoppeld,actors/referee/officiating.brake,verschuif met resterende snelheid
+main,0211C0,jsr,0216C6,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,start 125D
+main,0211C4,referee phase,0211C8,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,hervat stagger
+main,0211C8,jsr,02169A,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,volgende houding
+main,0211D2,bne,021266,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,nog vóór voetstap
+main,0211D2,fallthrough,0211D6,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,1257 start plant_foot
+main,0211D6,referee phase,0211E8,gekoppeld,content/referee_poses.stagger + actors/referee/officiating.register,vervolg na achterwaartse voetstap
+main,0211E0,bpl,0211E4,gekoppeld,actors/referee/referee.plant_foot,rechts min 120
+main,0211E0,fallthrough,0211E2,gekoppeld,actors/referee/referee.plant_foot,links plus 120
+main,0211E6,bra,02125E,gekoppeld,actors/referee/referee.plant_foot,restbeweging optellen
+main,0211E8,jsr,02169A,gekoppeld,actors/referee/officiating.hold_pose,vervolg na plaatsen voet
+main,0211EC,bne,021266,gekoppeld,actors/referee/officiating.hold_pose,volgende houding
+main,0211EC,fallthrough,0211EE,gekoppeld,actors/referee/officiating.hold_pose,einde struikelen
+main,0211EE,rts,,gekoppeld,actors/referee/officiating.hold_pose,observe na stagger
+main,021266,jsr,006760,gekoppeld,video/pitch_sprites,projecteer zijwaartse pose
+main,021274,bcc,0208B0,gekoppeld,video/pitch_sprites,X buiten -240..239
+main,021274,fallthrough,021278,gekoppeld,video/pitch_sprites,X zichtbaar
+main,021282,bcc,0208B0,gekoppeld,video/pitch_sprites,Y buiten -64..239
+main,021282,fallthrough,021286,gekoppeld,video/pitch_sprites,Y zichtbaar
+main,021290,bhi,021298,gekoppeld,video/pitch_sprites,normale pose
+main,021290,fallthrough,021292,gekoppeld,video/pitch_sprites,verre pose plus BB
+main,021298,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal zijwaartse houding
+main,0212A4,jsr,002F7A,gekoppeld,video/pitch_sprites,spiegel volgens horizontale richting
+main,0212A8,bra,0208B0,gekoppeld,video/pitch_sprites,einde zijwaartse beurt
+main,0212D4,jsr,001884,gekoppeld,actors/referee/officiating.contact,official_hit bij harde treffer
+main,0212EE,bcs,0212F4,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,positieve spin_step en eindrichting 128
+main,0212EE,fallthrough,0212F0,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,negatieve spin_step en eindrichting nul
+main,02131C,referee phase,021320,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,hervat spin
+main,021320,jsr,021350,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,draai voort met duur per octant
+main,021324,bne,02136E,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,nog geen omwenteling
+main,021324,fallthrough,021326,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,omwenteling voltooid
+main,021328,bmi,02133A,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,na zeven rondes uitdraaien
+main,021328,fallthrough,02132A,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,haal volgende duur uit 212BC
+main,021338,bra,02136E,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,pose met nieuw tempo
+main,021340,referee phase,021344,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,hervat dizzy
+main,021344,jsr,021350,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,uitlopen naar horizontale eindrichting
+main,021348,bne,02136E,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,nog niet uitgedraaid
+main,021348,fallthrough,02134A,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,einde rotatie
+main,02134C,bra,021180,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,stumble zonder zijwaartse snelheid
+main,021354,bne,02136C,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,behoud octant
+main,021354,fallthrough,021356,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,stap naar volgende octant
+main,02136C,rts,,gekoppeld,actors/referee/officiating.register + content/referee_poses.spin,einde stap bij bereikte richting
+main,021380,jsr,006760,gekoppeld,video/pitch_sprites,projecteer draaiende arbiter
+main,02138E,bcc,0208B0,gekoppeld,video/pitch_sprites,X buiten -208..207
+main,02138E,fallthrough,021392,gekoppeld,video/pitch_sprites,X zichtbaar
+main,02139C,bcc,0208B0,gekoppeld,video/pitch_sprites,Y buiten -64..239
+main,02139C,fallthrough,0213A0,gekoppeld,video/pitch_sprites,Y zichtbaar
+main,0213A6,bhi,0213AE,gekoppeld,video/pitch_sprites,normale draaipose
+main,0213A6,fallthrough,0213A8,gekoppeld,video/pitch_sprites,verre pose plus BB
+main,0213AE,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal draaibeeld
+main,0213B4,jsr,002F7A,gekoppeld,video/pitch_sprites,octant via 1281–1287 en 1280
+main,0213B8,bra,0208B0,gekoppeld,video/pitch_sprites,einde draaibeurt
+main,021414,jsr,001884,gekoppeld,actors/referee/officiating.contact,official_hit bij treffer van aanvoerder
+main,02141C,jsr,02105C,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,sidestep bepaalt spiegeling
+main,02142C,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,start herhalende val
+main,021434,referee phase,021438,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,hervat begin val
+main,02143A,bmi,021444,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,na 59 beurten tweede deel
+main,02143A,fallthrough,02143C,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,herhaal drie poses
+main,02143C,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,doorloop 1262–1264
+main,021440,bra,02146E,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,teken beide vallagen
+main,021448,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,val verder met 1265
+main,02144C,referee phase,021450,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,hervat tweede deel
+main,021450,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,doorloop zeventien houdingen
+main,021454,bne,02146E,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,val nog bezig
+main,021454,fallthrough,021458,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,begin opstaan
+main,02145C,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,stand met 1257 en 1258
+main,021460,referee phase,021464,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,hervat stand
+main,021464,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,volgende opstapose
+main,021468,bne,021266,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,zijwaartse pose
+main,021468,fallthrough,02146C,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,einde opstaan
+main,02146C,rts,,gekoppeld,actors/referee/officiating.register + content/referee_poses.fall,observe na val
+main,02147E,jsr,006760,gekoppeld,video/pitch_sprites,projecteer tweelaagse pose
+main,02148C,bcc,0208B0,gekoppeld,video/pitch_sprites,X buiten -208..207
+main,02148C,fallthrough,021490,gekoppeld,video/pitch_sprites,X zichtbaar
+main,02149A,bcc,0208B0,gekoppeld,video/pitch_sprites,Y buiten -64..239
+main,02149A,fallthrough,02149E,gekoppeld,video/pitch_sprites,Y zichtbaar
+main,0214A4,bhi,0214B0,gekoppeld,video/pitch_sprites,normale poses
+main,0214A4,fallthrough,0214A6,gekoppeld,video/pitch_sprites,verre poses plus BB
+main,0214B0,jsr,0068CA,gekoppeld,video/pitch_sprites,schaal beide lagen
+main,0214B6,jsr,002F7A,gekoppeld,video/pitch_sprites,basislaag van gebaar of val; kaart via composiet
+main,0214BC,jsr,002F7A,gekoppeld,video/pitch_sprites,bewegende laag van gebaar of val; kaart via composiet
+main,0214C0,bra,0208B0,gekoppeld,video/pitch_sprites,einde beurt met twee lagen
+main,0214DE,jsr,02155C,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,raise_card richt naar overtreder
+main,0214EE,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,begin kaartbeweging
+main,0214F2,referee phase,0214F6,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,hervat raise_card
+main,0214F6,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,doorloop kaartposes
+main,0214FA,beq,021510,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,na 88 beurten wachten
+main,0214FA,fallthrough,0214FC,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,kaart nog zichtbaar
+main,02150C,bra,02147E,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,lichaam en kaart via pitch_sprites
+main,021510,referee phase,020E28,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,await_restart blijft staan
+main,021514,bra,020E28,gekoppeld,actors/referee/officiating.register + content/referee_poses.card,staande pose na kaart
+main,02152A,jsr,02155C,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,behoud verticale richting van kaart
+main,02153A,jsr,0216C6,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,start protestlus
+main,02153E,referee phase,021542,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,hervat answer_protest
+main,021542,jsr,02169A,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,doorloop protestposes
+main,021546,beq,021536,onbereikbaar,,FFF8 herhaalt 21518 zonder nulduur
+main,021546,fallthrough,021548,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,protest blijft lopen tot nieuwe opdracht
+main,021558,bra,02147E,gekoppeld,actors/referee/officiating.register + content/referee_poses.protest,protestcomposiet via pitch_sprites
+main,021566,bcs,02156A,gekoppeld,actors/referee/officiating.register,onder 128 naar 64
+main,021566,fallthrough,021568,gekoppeld,actors/referee/officiating.register,vanaf 128 naar 192
+main,021578,rts,,gekoppeld,actors/referee/officiating.register,richting voor kaart of gebaar gekozen
+main,02158C,jsr,0216C6,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,start 1298
+main,021590,referee phase,021594,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,hervat fluitbeweging
+main,021594,jsr,02169A,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,volgende fluitpose
+main,021598,beq,0215CC,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,einde na 31 beurten
+main,021598,fallthrough,02159A,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,beweging loopt
+main,0215A0,bne,0215AE,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,geen fluitsignaal op andere tijden
+main,0215A0,fallthrough,0215A2,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,tweede 12A0 begint op frame 11
+main,0215A6,jsr,001884,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,blow_whistle speelt cue 22
+main,0215C8,bra,02147E,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,lichaam en fluit naar octant
+main,0215CC,rts,,gekoppeld,content/referee_poses.whistle + actors/referee/officiating.register,vervolg kaart of veldobservatie
+main,0215D8,jsr,02155C,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,verticale richting voor gebaar
+main,0215E8,jsr,0216C6,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,begin 12A9
+main,0215EC,referee phase,0215F0,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,hervat gesture
+main,0215F0,jsr,02169A,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,doorloop gebaar
+main,0215F4,beq,02160A,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,na 56 beurten klaar
+main,0215F4,fallthrough,0215F6,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,gebaar bezig
+main,021606,bra,02147E,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,lichaam en gebaar met richtingsoffset
+main,02160A,rts,,gekoppeld,content/referee_poses.gesture + actors/referee/officiating.register,observe na gebaar
+main,021620,beq,020BEE,gekoppeld,actors/referee/officiating.face_line,spel hervat dus observe
+main,021620,fallthrough,021624,gekoppeld,actors/referee/officiating.face_line,nog lijnonderbreking
+main,02163A,bge,021644,gekoppeld,actors/referee/officiating.face_line,vanaf E80 naar 192
+main,02163A,fallthrough,02163C,gekoppeld,actors/referee/officiating.face_line,onder E80 naar 64
+main,021642,bra,02164A,gekoppeld,actors/referee/officiating.face_line,draai naar 64
+main,02164A,jsr,0217A0,gekoppeld,actors/referee/officiating.face_line,draai tot doelrichting
+main,021652,bge,02165C,gekoppeld,video/pitch_sprites,bij 192 wissel naar tweede drietal
+main,021652,fallthrough,021654,gekoppeld,video/pitch_sprites,bij 64 eerste drietal
+main,02165A,bra,021662,gekoppeld,video/pitch_sprites,offset nul bij 64
+main,021666,jsr,0216C6,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,begin wijzen of blijf laatste pose vasthouden
+main,02166A,referee phase,02166E,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,hervat point of hold_signal
+main,02166E,jsr,02169A,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,doorloop wijzen
+main,021672,beq,02168C,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,pose afgelopen dus spelstatus toetsen
+main,021672,fallthrough,021674,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,wijs door
+main,021688,bra,02147E,gekoppeld,content/referee_poses.point + actors/referee/officiating.register,spiegel lichaam volgens lijnzijde
+main,021690,beq,020BEE,gekoppeld,actors/referee/officiating.check_restart,spel hervat dus observe
+main,021690,fallthrough,021694,gekoppeld,actors/referee/officiating.check_restart,acht beurten langer wijzen
+main,021698,bra,021666,gekoppeld,actors/referee/officiating.check_restart,blijf laatste pose tonen
+main,02169E,beq,0216BC,gekoppeld,content/referee_poses.motion + cartlib/timeline,eindpose behouden bij stilstaande afremfase
+main,02169E,fallthrough,0216A0,gekoppeld,content/referee_poses.motion + cartlib/timeline,pose met teller
+main,0216A6,bne,0216BC,gekoppeld,content/referee_poses.motion + cartlib/timeline,blijf op huidige pose
+main,0216A6,fallthrough,0216A8,gekoppeld,content/referee_poses.motion + cartlib/timeline,volgende sleutel
+main,0216AE,bmi,0216BE,gekoppeld,content/referee_poses.motion + cartlib/timeline,herhaal protest of eerste valreeks
+main,0216AE,fallthrough,0216B0,gekoppeld,content/referee_poses.motion + cartlib/timeline,volgende duur en pose
+main,0216BC,rts,,gekoppeld,content/referee_poses.motion + cartlib/timeline,lever pose of eindmelding
+main,0216C4,bra,0216AC,gekoppeld,content/referee_poses.motion + cartlib/timeline,lus via protest.playback_mode of uitgewerkte valreeks
+main,0216C8,beq,0216CC,onbereikbaar,,geen van de aangeroepen reeksen begint met nul
+main,0216C8,fallthrough,0216CA,gekoppeld,content/referee_poses.motion + cartlib/timeline,eerste pose telt vanaf startbeurt
+main,0216D8,rts,,gekoppeld,content/referee_poses.motion + cartlib/timeline,eerste sleutel actief
+main,0216E2,jsr,007416,gekoppeld,actors/referee/movement.approach,geometry.polar richting en afstand
+main,0216F8,beq,021720,gekoppeld,actors/referee/movement.approach,duur nul zonder verdere loopstap
+main,0216F8,fallthrough,0216FA,gekoppeld,actors/referee/movement.approach,deel verplaatsing door duur
+main,02171E,bra,021732,gekoppeld,actors/referee/movement.approach,stel stappen in op duur min één
+main,021746,bvc,02174A,gekoppeld,actors/referee/movement.run + actors/referee/movement.chase + actors/referee/movement.escort,stapritme snelheid maal 65536 gedeeld door 56
+main,021746,fallthrough,021748,onbereikbaar,,snelheden 12 20 32 en 36 passen in quotient
+main,02174E,rts,,gekoppeld,actors/referee/movement.run + actors/referee/movement.chase + actors/referee/movement.escort,stapritme vastgelegd per loopopdracht
+main,02175A,beq,021776,gekoppeld,actors/referee/movement.turn,doelrichting al bereikt
+main,02175A,fallthrough,02175C,gekoppeld,actors/referee/movement.turn,draai nodig
+main,02175C,bmi,021768,gekoppeld,actors/referee/movement.turn,negatief verschil dus optellen
+main,02175C,fallthrough,02175E,gekoppeld,actors/referee/movement.turn,positief dus aftrekken
+main,021760,bcs,021772,gekoppeld,actors/referee/movement.turn,minder dan acht tot doel
+main,021760,fallthrough,021762,gekoppeld,actors/referee/movement.turn,acht of meer
+main,021766,rts,,gekoppeld,actors/referee/movement.turn,min acht
+main,02176A,bcs,021772,gekoppeld,actors/referee/movement.turn,binnen acht van doel
+main,02176A,fallthrough,02176C,gekoppeld,actors/referee/movement.turn,meer dan acht
+main,021770,rts,,gekoppeld,actors/referee/movement.turn,plus acht
+main,021776,rts,,gekoppeld,actors/referee/movement.turn,richting bereikt
+main,021782,beq,02179E,gekoppeld,actors/referee/movement.turn,doel bij langzaam draaien bereikt
+main,021782,fallthrough,021784,gekoppeld,actors/referee/movement.turn,draai nodig
+main,021784,bmi,021790,gekoppeld,actors/referee/movement.turn,negatief verschil dus optellen
+main,021784,fallthrough,021786,gekoppeld,actors/referee/movement.turn,positief dus aftrekken
+main,021788,bcs,02179A,gekoppeld,actors/referee/movement.turn,minder dan vier tot doel
+main,021788,fallthrough,02178A,gekoppeld,actors/referee/movement.turn,vier of meer
+main,02178E,rts,,gekoppeld,actors/referee/movement.turn,min vier
+main,021792,bcs,02179A,gekoppeld,actors/referee/movement.turn,binnen vier van doel
+main,021792,fallthrough,021794,gekoppeld,actors/referee/movement.turn,meer dan vier
+main,021798,rts,,gekoppeld,actors/referee/movement.turn,plus vier
+main,02179E,rts,,gekoppeld,actors/referee/movement.turn,langzame draai bereikt doel
+main,0217A0,referee phase,0217A4,gekoppeld,actors/referee/officiating.face_line,hervat draaien naar lijn
+main,0217AC,beq,0217B6,gekoppeld,actors/referee/officiating.face_line,doel bereikt start wijzen
+main,0217AC,fallthrough,0217AE,gekoppeld,actors/referee/officiating.face_line,draai verder
+main,0217AE,jsr,021750,gekoppeld,actors/referee/officiating.face_line,draai maximaal acht
+main,0217B2,bra,020E28,gekoppeld,actors/referee/officiating.face_line,staande pose tijdens draaien
+main,0217B6,rts,,gekoppeld,actors/referee/officiating.face_line,overgang naar point
 main,021B3C,jsr,006760,gekoppeld,video/stadium.boards,projecteer anker X min 240 hex op grond
 main,021B46,bhi,021B72,gekoppeld,video/stadium.boards,nabije variant boven 20000
 main,021B46,fallthrough,021B48,gekoppeld,video/stadium.boards,verre variant

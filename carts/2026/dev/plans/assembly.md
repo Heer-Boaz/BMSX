@@ -20,10 +20,14 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 35002 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1135 | 83 |
+| Instructies via statische paden | 35008 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1168 | 83 |
 | Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 349 | 38 |
+| Niet ingedeelde intervallen | 339 | 38 |
+
+208CE hervat taak 28 op 206FA + D7.W. De 33 bereikbare faseopdrachten
+leveren ook 210F6 en 211E8 op na de twee verschillende voetstappen.
+De invoerlus bij 20D52 heeft geen aangetoonde ingang.
 
 22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
 van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.
