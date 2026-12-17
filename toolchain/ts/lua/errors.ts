@@ -50,7 +50,8 @@ export type LuaDiagnosticCode =
 	| 'const-module'
 	| 'cop0'
 	| 'intrinsic'
-	| 'link-value';
+	| 'link-value'
+	| 'register-limit';
 
 /**
  * One refusal of an authored program. The range is the responsible syntax as

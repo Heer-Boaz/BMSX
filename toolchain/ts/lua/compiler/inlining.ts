@@ -1,4 +1,4 @@
-import { MAX_FUNCTION_SLOTS } from '../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_FRAME_SLOTS } from './bytecode_encoder';
 import type { FunctionValueFlowEntry } from '../semantic/value_graph';
 import type { InlineCallSite } from './program';
 import { inlineCallChainContainsFunction } from './inline_debug';
@@ -27,7 +27,7 @@ export class InlineBudget {
 
 	public admit(source: InlineCandidate, caller: string, sites: readonly InlineCallSite[], inLoop: boolean, base: number): boolean {
 		if (source.cost > (inLoop ? 96 : 48) || source.cost > this.remaining || this.applications === 0
-			|| base + source.slots > MAX_FUNCTION_SLOTS || sites.length >= 8
+			|| base + source.slots > MAX_FRAME_SLOTS || sites.length >= 8
 			|| source.id === caller || inlineCallChainContainsFunction(sites, source.id)) return false;
 		// Check the expanded body against both limits, but charge its nested
 		// applications when the caller emits them, not twice.

@@ -1278,6 +1278,11 @@ return left.get(), right.get()`, values(5, 17), {
 			right: 'data buffer: word = 17\nreturn { get = function() return *buffer end, set = function(value) *buffer = value end }',
 		}],
 	]],
+	// A frame has 248 registers; a local whose scope has ended gives its register back.
+	['register limit', [
+		['locals in consecutive scopes reuse their registers', 'local s = 0\n'
+			+ Array.from({ length: 300 }, (_, i) => `do local x = ${i}; s = s + x end`).join('\n') + '\nreturn s', values(44850)],
+	]],
 	// Contract 10: a built cart boots on the BIOS it was linked against, with what its build put in.
 	['builds', [
 		['preloaded modules start before the entry, in order, each once', `local game<const> = require('game')
@@ -1391,6 +1396,12 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 		['an unknown blua32 operation', 'return blua32.nothing(1)', [['intrinsic', 'program', 1, 15, 1, 21]]],
 		['a trace channel that is not a literal', 'local ch = "c"\nblua32.trace(1, ch)', [['intrinsic', 'program', 2, 17, 2, 18]]],
 		['a trace used as a value', 'local result = blua32.trace({}, "sample", 1)\nreturn result', [['intrinsic', 'program', 1, 16, 1, 27]]],
+	]],
+	['register limit', [
+		['a local past the registers of a function', Array.from({ length: 249 }, (_, i) => `local v${i} = ${i}`).join('\n') + '\nreturn v0',
+			[['register-limit', 'program', 249, 7, 249, 10]]],
+		['a call with more arguments than registers', `return select('#', ${Array.from({ length: 260 }, (_, i) => i).join(', ')})`,
+			[['register-limit', 'program', 1, 8, 1, 1208]]],
 	]],
 	// The linker places `len`; an operation on it is refused where it is written.
 	['link values', [

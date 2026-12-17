@@ -120,10 +120,13 @@ Still open in the machine area:
     checks code, source and range at O0 and O3.
     Recovery can give a follow-on refusal: a refused storage declaration leaves
     its name unbound, so a later `*name` is refused too. Accepted for now.
-    Open: a function past the register limit (for example 1000 top-level
-    `local function`s; PUC Lua stops at 200 locals) fails in
-    `encodeFunctionBytecode` with a plain `Error` ("function or expression
-    too complex"), not a diagnostic at the local that exceeds the limit.
+    The register limit is a refusal too (code `register-limit`): code
+    generation refuses where the frame would pass `MAX_FRAME_SLOTS` (the ISA's
+    250 less the encoder's two operand scratch registers), as LuaJIT's
+    `bcreg_bump` does: a local at its declaration, a temporary at the
+    expression being compiled; the inliner keeps to the same limit. Locals in
+    ended scopes give their registers back. Still a plain `Error`: a function
+    past 2^20 instruction words ("function too long").
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
   - **Contract 10 is done** (2026-12-17). The corpus states build options
     (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,

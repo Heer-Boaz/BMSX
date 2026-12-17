@@ -114,6 +114,11 @@ function isArithmetic(op: OpCode): boolean {
  * that instruction land on its first operand load. A comparison and a truth
  * test are followed by the JMP they take (`bcemit_branch`).
  */
+/** Registers above the frame that load the operands an instruction cannot hold in place: two at most. */
+export const OPERAND_SCRATCH_SLOTS = 2;
+/** The registers a frame may use, so that its operand scratch stays within the ISA's limit. */
+export const MAX_FRAME_SLOTS = MAX_FUNCTION_SLOTS - OPERAND_SCRATCH_SLOTS;
+
 export function encodeFunctionBytecode(
 	instructions: ReadonlyArray<Instruction>,
 	frameSlots: number,
@@ -176,12 +181,6 @@ export function encodeFunctionBytecode(
 	const emit = (instruction: number, word: number, jumpTarget = -1, globalSlot = -1): void => {
 		words.push({ instruction, word, jumpTarget, globalSlot });
 	};
-	const register = (slot: number): number => {
-		if (slot < 0 || slot >= MAX_FUNCTION_SLOTS) {
-			throw new Error('function or expression too complex');
-		}
-		return slot;
-	};
 	// The header's A is patched with the final frame size.
 	emit(0, instructionAD(isVararg ? Bc.FUNCV : Bc.FUNCF, 0, 0));
 	for (let index = 0; index < instructions.length; index += 1) {
@@ -192,7 +191,7 @@ export function encodeFunctionBytecode(
 		const temp = (): number => {
 			const slot = scratchBase + scratch;
 			scratch += 1;
-			return register(slot);
+			return slot;
 		};
 		// expr_toreg of a constant: KSTR, KNUM or KPRI by its type.
 		const loadInto = (slot: number, constIndex: number): void => {
@@ -206,7 +205,7 @@ export function encodeFunctionBytecode(
 			return slot;
 		};
 		const operandRegister = (operand: number, rk: number): number =>
-			isRkConstant(instruction, rk) ? load(rkConstIndex(operand)) : register(operand);
+			isRkConstant(instruction, rk) ? load(rkConstIndex(operand)) : operand;
 		// A constant of the given kind at an 8-bit position, or -1.
 		const shortStr = (constIndex: number): number => {
 			if (!isString(constIndex)) return -1;
@@ -221,17 +220,17 @@ export function encodeFunctionBytecode(
 		const branch = (target: number): void => emit(index, instructionAD(Bc.JMP, 0, 0), target);
 
 		if (isClosureLoad(instruction)) {
-			emit(index, instructionAD(Bc.FNEW, register(a), intern(kgc, closureConstant(instruction))));
+			emit(index, instructionAD(Bc.FNEW, a, intern(kgc, closureConstant(instruction))));
 		} else if (isArithmetic(op)) {
 			const variant = BC_ARITH_OPERATIONS.indexOf(op);
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
 			const right = cConst && !bConst ? shortNum(rkConstIndex(c)) : -1;
 			const left = bConst && !cConst ? shortNum(rkConstIndex(b)) : -1;
-			if (right >= 0) emit(index, instructionABC(Bc.ADDVN + variant, register(a), register(b), right));
-			else if (left >= 0) emit(index, instructionABC(Bc.ADDNV + variant, register(a), register(c), left));
+			if (right >= 0) emit(index, instructionABC(Bc.ADDVN + variant, a, b, right));
+			else if (left >= 0) emit(index, instructionABC(Bc.ADDNV + variant, a, c, left));
 			else {
 				const leftRegister = operandRegister(b, RK_B);
-				emit(index, instructionABC(Bc.ADDVV + variant, register(a), leftRegister, operandRegister(c, RK_C)));
+				emit(index, instructionABC(Bc.ADDVV + variant, a, leftRegister, operandRegister(c, RK_C)));
 			}
 		} else if (isCompare(op)) {
 			// IR: skip the successor unless the comparison equals A. A successor JMP
@@ -240,7 +239,7 @@ export function encodeFunctionBytecode(
 			const taken = fused ? a !== 0 : a === 0;
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
 			if (op === OpCode.EQ && bConst !== cConst) {
-				const constIndex = rkConstIndex(bConst ? b : c), variable = register(bConst ? c : b);
+				const constIndex = rkConstIndex(bConst ? b : c), variable = bConst ? c : b;
 				if (isString(constIndex)) emit(index, instructionAD(taken ? Bc.ISEQS : Bc.ISNES, variable, str(constIndex)));
 				else if (isNumber(constIndex)) emit(index, instructionAD(taken ? Bc.ISEQN : Bc.ISNEN, variable, num(constIndex)));
 				else emit(index, instructionAD(taken ? Bc.ISEQP : Bc.ISNEP, variable, pri(constIndex)));
@@ -253,23 +252,23 @@ export function encodeFunctionBytecode(
 			if (!fused) branch(index + 2);
 		} else {
 			switch (op) {
-				case OpCode.MOV: emit(index, instructionAD(Bc.MOV, register(a), register(b))); break;
+				case OpCode.MOV: emit(index, instructionAD(Bc.MOV, a, b)); break;
 				case OpCode.LOADK:
-					if (isFunctionValueLoad(instruction)) emit(index, instructionAD(Bc.KNUM, register(a), intern(kn, closureConstant(instruction))));
-					else loadInto(register(a), b);
+					if (isFunctionValueLoad(instruction)) emit(index, instructionAD(Bc.KNUM, a, intern(kn, closureConstant(instruction))));
+					else loadInto(a, b);
 					break;
 				case OpCode.KSMI:
 					if (b < MIN_INSTRUCTION_SD || b > MAX_INSTRUCTION_SD) {
 						throw new Error(`[BytecodeEncoder] KSMI operand exceeds range: ${b}`);
 					}
-					emit(index, instructionASD(Bc.KSHORT, register(a), b));
+					emit(index, instructionASD(Bc.KSHORT, a, b));
 					break;
-				case OpCode.KBOOL: emit(index, instructionAD(Bc.KPRI, register(a), b !== 0 ? ValueTag.True : ValueTag.False)); break;
+				case OpCode.KBOOL: emit(index, instructionAD(Bc.KPRI, a, b !== 0 ? ValueTag.True : ValueTag.False)); break;
 				case OpCode.LOADNIL:
-					emit(index, b === 1 ? instructionAD(Bc.KPRI, register(a), ValueTag.Nil)
-						: instructionAD(Bc.KNIL, register(a), register(a + b - 1)));
+					emit(index, b === 1 ? instructionAD(Bc.KPRI, a, ValueTag.Nil)
+						: instructionAD(Bc.KNIL, a, a + b - 1));
 					break;
-				case OpCode.LOADKR: emit(index, instructionAD(Bc.MOVIS, register(a), register(b))); break;
+				case OpCode.LOADKR: emit(index, instructionAD(Bc.MOVIS, a, b)); break;
 				case OpCode.GETGL:
 				case OpCode.SETGL: {
 					const system = (b & IR_SYSTEM_GLOBAL_SLOT) !== 0;
@@ -278,84 +277,84 @@ export function encodeFunctionBytecode(
 						throw new Error('too many global names');
 					}
 					const bc = op === OpCode.GETGL ? (system ? Bc.GETSGL : Bc.GETGL) : (system ? Bc.SETSGL : Bc.SETGL);
-					emit(index, instructionAD(bc, register(a), slot), -1, b);
+					emit(index, instructionAD(bc, a, slot), -1, b);
 					break;
 				}
-				case OpCode.GETUP: emit(index, instructionAD(Bc.UGET, register(a), b)); break;
+				case OpCode.GETUP: emit(index, instructionAD(Bc.UGET, a, b)); break;
 				case OpCode.SETUP:
 					if (isRkConstant(instruction, RK_C)) {
 						const constIndex = rkConstIndex(c);
 						if (isString(constIndex)) emit(index, instructionAD(Bc.USETS, b, str(constIndex)));
 						else if (isNumber(constIndex)) emit(index, instructionAD(Bc.USETN, b, num(constIndex)));
 						else emit(index, instructionAD(Bc.USETP, b, pri(constIndex)));
-					} else emit(index, instructionAD(Bc.USETV, b, register(a)));
+					} else emit(index, instructionAD(Bc.USETV, b, a));
 					break;
 				case OpCode.GETT: {
 					const key = isRkConstant(instruction, RK_C) ? shortStr(rkConstIndex(c)) : -1;
-					emit(index, key >= 0 ? instructionABC(Bc.TGETS, register(a), register(b), key)
-						: instructionABC(Bc.TGETV, register(a), register(b), operandRegister(c, RK_C)));
+					emit(index, key >= 0 ? instructionABC(Bc.TGETS, a, b, key)
+						: instructionABC(Bc.TGETV, a, b, operandRegister(c, RK_C)));
 					break;
 				}
 				case OpCode.GETFIELD: {
 					const key = shortStr(c);
-					emit(index, key >= 0 ? instructionABC(Bc.TGETS, register(a), register(b), key)
-						: instructionABC(Bc.TGETV, register(a), register(b), load(c)));
+					emit(index, key >= 0 ? instructionABC(Bc.TGETS, a, b, key)
+						: instructionABC(Bc.TGETV, a, b, load(c)));
 					break;
 				}
-				case OpCode.GETI: emit(index, instructionABC(Bc.TGETB, register(a), register(b), c)); break;
+				case OpCode.GETI: emit(index, instructionABC(Bc.TGETB, a, b, c)); break;
 				case OpCode.SELF: {
 					// R(A+1) = R(B); R(A) = R(A+1)[K] (lj_parse.c bcemit_method).
-					emit(index, instructionAD(Bc.MOV, register(a + 1), register(b)));
+					emit(index, instructionAD(Bc.MOV, a + 1, b));
 					const key = shortStr(c);
-					emit(index, key >= 0 ? instructionABC(Bc.TGETS, register(a), register(a + 1), key)
-						: instructionABC(Bc.TGETV, register(a), register(a + 1), load(c)));
+					emit(index, key >= 0 ? instructionABC(Bc.TGETS, a, a + 1, key)
+						: instructionABC(Bc.TGETV, a, a + 1, load(c)));
 					break;
 				}
 				// TSETx A,B,C: B[C] = A.
 				case OpCode.SETT: {
 					const value = operandRegister(c, RK_C);
 					const key = isRkConstant(instruction, RK_B) ? shortStr(rkConstIndex(b)) : -1;
-					emit(index, key >= 0 ? instructionABC(Bc.TSETS, value, register(a), key)
-						: instructionABC(Bc.TSETV, value, register(a), operandRegister(b, RK_B)));
+					emit(index, key >= 0 ? instructionABC(Bc.TSETS, value, a, key)
+						: instructionABC(Bc.TSETV, value, a, operandRegister(b, RK_B)));
 					break;
 				}
 				case OpCode.SETFIELD: {
 					const value = operandRegister(c, RK_C);
 					const key = shortStr(b);
-					emit(index, key >= 0 ? instructionABC(Bc.TSETS, value, register(a), key)
-						: instructionABC(Bc.TSETV, value, register(a), load(b)));
+					emit(index, key >= 0 ? instructionABC(Bc.TSETS, value, a, key)
+						: instructionABC(Bc.TSETV, value, a, load(b)));
 					break;
 				}
-				case OpCode.SETI: emit(index, instructionABC(Bc.TSETB, operandRegister(c, RK_C), register(a), b)); break;
+				case OpCode.SETI: emit(index, instructionABC(Bc.TSETB, operandRegister(c, RK_C), a, b)); break;
 				case OpCode.NEWT:
-					emit(index, instructionAD(Bc.TNEW, register(a), tnewOperand(b, c === 0 ? 0 : 32 - Math.clz32(Math.max(c, 2) - 1))));
+					emit(index, instructionAD(Bc.TNEW, a, tnewOperand(b, c === 0 ? 0 : 32 - Math.clz32(Math.max(c, 2) - 1))));
 					break;
-				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), intern(kgc, { kind: 'template', templateIndex: b }))); break;
+				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, a, intern(kgc, { kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST:
 					// TSETM A,D: the MULTRES values from A go into table A-1 from array index kn(D).
-					emit(index, instructionAD(Bc.TSETM, register(a + 1), intern(kn, { kind: 'integer', value: b + 1 })));
+					emit(index, instructionAD(Bc.TSETM, a + 1, intern(kn, { kind: 'integer', value: b + 1 })));
 					break;
-				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
-				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, register(a), register(b))); break;
-				case OpCode.LEN: emit(index, instructionAD(Bc.LEN, register(a), register(b))); break;
-				case OpCode.BNOT: emit(index, instructionAD(Bc.BNOT, register(a), register(b))); break;
+				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, a, b)); break;
+				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, a, b)); break;
+				case OpCode.LEN: emit(index, instructionAD(Bc.LEN, a, b)); break;
+				case OpCode.BNOT: emit(index, instructionAD(Bc.BNOT, a, b)); break;
 				case OpCode.POW: case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR: case OpCode.SHL: case OpCode.SHR: {
 					const bc = op === OpCode.POW ? Bc.POW : op === OpCode.BAND ? Bc.BAND : op === OpCode.BOR ? Bc.BOR
 						: op === OpCode.BXOR ? Bc.BXOR : op === OpCode.SHL ? Bc.SHL : Bc.SHR;
 					const left = operandRegister(b, RK_B);
-					emit(index, instructionABC(bc, register(a), left, operandRegister(c, RK_C)));
+					emit(index, instructionABC(bc, a, left, operandRegister(c, RK_C)));
 					break;
 				}
 				// CAT A,B,C concatenates the range B..C.
-				case OpCode.CONCAT: emit(index, instructionABC(Bc.CAT, register(a), register(b), register(b + c - 1))); break;
+				case OpCode.CONCAT: emit(index, instructionABC(Bc.CAT, a, b, b + c - 1)); break;
 				case OpCode.JMPIF:
 				case OpCode.JMPIFNOT:
 					if (instruction.target === null) {
 						throw new Error('[BytecodeEncoder] Unpatched jump instruction.');
 					}
 					// The copying form: ISTC/ISFC A,D copies D to A when it branches.
-					if (c !== 0) emit(index, instructionAD(op === OpCode.JMPIF ? Bc.ISTC : Bc.ISFC, register(a), register(b)));
-					else emit(index, instructionAD(op === OpCode.JMPIF ? Bc.IST : Bc.ISF, 0, register(a)));
+					if (c !== 0) emit(index, instructionAD(op === OpCode.JMPIF ? Bc.ISTC : Bc.ISFC, a, b));
+					else emit(index, instructionAD(op === OpCode.JMPIF ? Bc.IST : Bc.ISF, 0, a));
 					branch(instruction.target);
 					break;
 				case OpCode.JMP: case OpCode.UCLO:
@@ -372,26 +371,26 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				// As CALL: B results + 1, C arguments + 1.
-				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), c, b)); break;
+				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, a, c, b)); break;
 				case OpCode.CALLT:
-					emit(index, b === 0 ? instructionAD(Bc.CALLMT, register(a), instruction.fixed!)
-						: instructionAD(Bc.CALLT, register(a), b));
+					emit(index, b === 0 ? instructionAD(Bc.CALLMT, a, instruction.fixed!)
+						: instructionAD(Bc.CALLT, a, b));
 					// lparser.c retstat: only a C target can need the resume RETURN.
-					if (instruction.mayCallBuiltin) emit(index, instructionAD(Bc.RETM, register(a), 0));
+					if (instruction.mayCallBuiltin) emit(index, instructionAD(Bc.RETM, a, 0));
 					break;
 				// CALL A,B,C: B results + 1 (0: MULTRES), C arguments + 1. CALLM: C fixed arguments.
 				case OpCode.CALL:
-					emit(index, b === 0 ? instructionABC(Bc.CALLM, register(a), c, instruction.fixed!)
-						: instructionABC(Bc.CALL, register(a), c, b));
+					emit(index, b === 0 ? instructionABC(Bc.CALLM, a, c, instruction.fixed!)
+						: instructionABC(Bc.CALL, a, c, b));
 					break;
 				case OpCode.RET:
-					emit(index, b === 0 ? instructionAD(Bc.RETM, register(a), instruction.fixed!)
-						: instructionAD(b === 1 ? Bc.RET0 : b === 2 ? Bc.RET1 : Bc.RET, register(a), b));
+					emit(index, b === 0 ? instructionAD(Bc.RETM, a, instruction.fixed!)
+						: instructionAD(b === 1 ? Bc.RET0 : b === 2 ? Bc.RET1 : Bc.RET, a, b));
 					break;
 				// VARG A,B,C: B results + 1 (0: MULTRES), C the fixed parameter count.
-				case OpCode.VARARG: emit(index, instructionABC(Bc.VARG, register(a), b, numParams)); break;
-				case OpCode.TBC: emit(index, instructionAD(Bc.TBC, register(a), 0)); break;
-				case OpCode.ERRNNIL: emit(index, instructionAD(Bc.ERRNNIL, register(a), 0)); break;
+				case OpCode.VARARG: emit(index, instructionABC(Bc.VARG, a, b, numParams)); break;
+				case OpCode.TBC: emit(index, instructionAD(Bc.TBC, a, 0)); break;
+				case OpCode.ERRNNIL: emit(index, instructionAD(Bc.ERRNNIL, a, 0)); break;
 				case OpCode.LOAD_MEM_D:
 				case OpCode.STORE_MEM_D: {
 					const disp = instruction.disp ?? 0;
@@ -399,12 +398,12 @@ export function encodeFunctionBytecode(
 						throw new Error(`[BytecodeEncoder] Displacement operand exceeds range: ${disp}`);
 					}
 					const first = op === OpCode.LOAD_MEM_D ? BC_LOAD_FIRST : BC_STORE_FIRST;
-					emit(index, instructionABC(first + memoryVariant(c as MemoryAccessKind), register(a), register(b), disp));
+					emit(index, instructionABC(first + memoryVariant(c as MemoryAccessKind), a, b, disp));
 					break;
 				}
-				case OpCode.STORE_MEM_WORDS: emit(index, instructionABC(Bc.STWORDS, register(a), register(b), c)); break;
-				case OpCode.MFC0: emit(index, instructionAD(Bc.MFC0, register(a), b)); break;
-				case OpCode.MTC0: emit(index, instructionAD(Bc.MTC0, register(a), b)); break;
+				case OpCode.STORE_MEM_WORDS: emit(index, instructionABC(Bc.STWORDS, a, b, c)); break;
+				case OpCode.MFC0: emit(index, instructionAD(Bc.MFC0, a, b)); break;
+				case OpCode.MTC0: emit(index, instructionAD(Bc.MTC0, a, b)); break;
 				case OpCode.RFE: emit(index, instructionAD(Bc.RFE, 0, 0)); break;
 				case OpCode.HALT: emit(index, instructionAD(Bc.HALT, 0, 0)); break;
 				default:
@@ -417,10 +416,8 @@ export function encodeFunctionBytecode(
 	if (words.length > MAX_FUNCTION_INSTRUCTIONS) {
 		throw new Error('function too long');
 	}
+	// The compiler keeps a frame within MAX_FRAME_SLOTS, so its scratch stays within the ISA's limit.
 	const maxStack = frameSlots + scratchUsed;
-	if (maxStack > MAX_FUNCTION_SLOTS) {
-		throw new Error('function or expression too complex');
-	}
 	words[0].word = instructionAD(isVararg ? Bc.FUNCV : Bc.FUNCF, maxStack, 0);
 
 	const code = new Uint8Array(words.length * INSTRUCTION_BYTES);

@@ -122,7 +122,7 @@ import {
 	type ProgramSystemObjectImage,
 } from './compiler/program_object';
 import { INSTRUCTION_BYTES, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from '../../../machine/ts/spec/blua32/instruction_format';
-import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT } from './compiler/bytecode_encoder';
+import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT, MAX_FRAME_SLOTS } from './compiler/bytecode_encoder';
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
 import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BOOT_PRIMITIVE_NAMES, SYSTEM_ROM_VECTOR_HANDLER_NAME_SET, type ProgramCompileDomain } from './compiler/system_boot_symbols';
@@ -1112,7 +1112,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private currentRange: SourceRange | null = null;
 	private currentStatementRange: SourceRange | undefined;
 	private localCount = 0;
-	private reuseScopedRegisters = true;
 	private tempTop = 0;
 	private maxStack = 1;
 	private compileTimeValue: ProgramConstant = null;
@@ -1339,7 +1338,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		// A source return ending in a call can become fixed once the callee
 		// is bound. Carry that adjustment up through chains of tail calls.
 		const fixedOne = this.scalarReturns && source.completion === LuaCompletion.None && source.returns.length !== 0;
-		const physical = this.requiresFrame || !this.reuseScopedRegisters || this.closesForValue
+		const physical = this.requiresFrame || this.closesForValue
 			|| expression.hasVararg || this.gotoJumps.length !== 0 || this.labelPositions.size !== 0;
 		let constants: Map<string, LocalBinding> | undefined;
 		if (!physical && this.program.optLevel === 3 && source.outer) {
@@ -1604,7 +1603,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 		}
 		const virtualMaxStack = this.maxStack;
-		const liveness = this.program.optLevel === 3 && this.reuseScopedRegisters
+		const liveness = this.program.optLevel === 3
 			? computeBlockLiveness(this.code, virtualMaxStack - 1, resolveClosure)
 			: undefined;
 		const allocation = liveness !== undefined
@@ -1683,7 +1682,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.localBindings.delete(scope.locals[i].symbolHandle);
 		}
 		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.UCLO, scope.firstCapture, 0);
-		if (this.reuseScopedRegisters) this.localCount = scope.localTop;
+		this.localCount = scope.localTop;
 		this.resetTemps();
 		return scope;
 	}
@@ -1746,7 +1745,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const scope = this.scopeStack[this.scopeStack.length - 1];
 		const reg = this.inline && (kind === 'parameter' || kind === 'receiver')
-			? this.inline.parameters[scope.locals.length] : this.allocLocal();
+			? this.inline.parameters[scope.locals.length] : this.allocLocal(definitionRange);
 		const binding: LocalBinding = {
 			scope,
 			capture: null,
@@ -2315,33 +2314,42 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveGlobalOperand(name));
 	}
 
+	/**
+	 * The frame grows to `end` registers. Past the limit the syntax that needs them is
+	 * refused, as LuaJIT's bcreg_bump refuses: a local at its declaration, a temporary
+	 * at the expression being compiled.
+	 */
+	private growFrame(end: number, local: LuaSourceRange | null): void {
+		if (end <= this.maxStack) return;
+		if (end > MAX_FRAME_SLOTS) {
+			throw local === null
+				? compileError('register-limit', `This expression needs more than the ${MAX_FRAME_SLOTS} registers of a function.`, this.currentRange!)
+				: compileError('register-limit', `Too many locals live at once: a function has ${MAX_FRAME_SLOTS} registers.`, local);
+		}
+		this.maxStack = end;
+	}
+
 	private allocTemp(): number {
 		const reg = this.tempTop;
 		this.tempTop += 1;
-		if (this.tempTop > this.maxStack) {
-			this.maxStack = this.tempTop;
-		}
+		this.growFrame(this.tempTop, null);
 		return reg;
 	}
 
 	private allocTempBlock(count: number): number {
 		const base = this.tempTop;
 		this.tempTop += count;
-		if (this.tempTop > this.maxStack) {
-			this.maxStack = this.tempTop;
-		}
+		this.growFrame(this.tempTop, null);
 		return base;
 	}
 
-	private allocLocal(): number {
+	private allocLocal(declaration: LuaSourceRange): number {
 		const reg = this.localCount;
 		this.localCount += 1;
 		if (this.tempTop < this.localCount) {
 			this.tempTop = this.localCount;
 		}
-		if (this.tempTop > this.maxStack) {
-			this.maxStack = this.tempTop;
-		}
+		this.growFrame(this.tempTop, declaration);
 		return reg;
 	}
 
@@ -2350,15 +2358,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (end > this.tempTop) {
 			this.tempTop = end;
 		}
-		if (end > this.maxStack) {
-			this.maxStack = end;
-		}
-	}
-
-	private ensureMaxStack(end: number): void {
-		if (end > this.maxStack) {
-			this.maxStack = end;
-		}
+		this.growFrame(end, null);
 	}
 
 	private withRange(range: LuaSourceRange, fn: () => void): void {
@@ -3248,7 +3248,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				initializerHasBooleanValue = !!(flags & INIT_HAS_BOOLEAN);
 				initializerRelocValue = state.relocValues[i];
 			}
-			const fixed = attribute === 'const' || (this.program.optLevel >= 2 && this.reuseScopedRegisters && attribute === null
+			const fixed = attribute === 'const' || (this.program.optLevel >= 2 && attribute === null
 				&& !(this.environment.bindingUses.effects.get(decl.id) & BindingEffect.Written));
 			const target = this.declareLocal(
 				decl.id,
@@ -3279,7 +3279,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					// Luau's single-local rule. Share a read only when neither
 					// declaration can change, including through a nested writer.
 					if (fixed && names.length === 1 && values.length === 1 && value.kind === LuaSyntaxKind.IdentifierExpression
-						&& this.reuseScopedRegisters && this.program.optLevel >= 2) {
+						&& this.program.optLevel >= 2) {
 						const ref = getResolvedIdentifierReference(this.environment.semantics, value);
 						const symbol = ref.id;
 						const source = symbol === null ? undefined : this.localBindings.get(symbol);
@@ -3806,7 +3806,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const loopDecl = getResolvedDeclaration(this.environment.semantics, statement.variable);
 		const definition = this.environment.semantics.locations.range(statement.variable.span);
 		const base = this.declareLocalFromDecl(loopDecl, definition);
-		const limit = this.allocLocal(), step = this.allocLocal();
+		const limit = this.allocLocal(this.currentRange!), step = this.allocLocal(this.currentRange!);
 		this.compileExpression(statement.start, base, 1);
 		this.compileExpression(statement.limit, limit, 1);
 		if (statement.step) this.compileExpression(statement.step, step, 1);
@@ -3847,9 +3847,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const lastCount = lastIndex < 4 && this.isMultiReturnExpression(iterators[lastIndex]) ? 4 - lastIndex : 1;
 		this.compileExpression(iterators[lastIndex], last, lastCount);
 		if (lastIndex + lastCount < 4) this.emitLoadNil(base + lastIndex + lastCount, 4 - lastIndex - lastCount);
-		this.allocLocal();
-		this.allocLocal();
-		const closing = this.allocLocal();
+		this.allocLocal(this.currentRange!);
+		this.allocLocal(this.currentRange!);
+		const closing = this.allocLocal(this.currentRange!);
 		const fourth = iterators[3];
 		if (lastIndex + lastCount >= 4 && fourth?.kind !== LuaSyntaxKind.NilLiteralExpression
 			&& !(fourth?.kind === LuaSyntaxKind.BooleanLiteralExpression && !fourth.value)) {
@@ -3866,7 +3866,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (let i = 1; i < variables.length; i += 1) {
 			this.declareLocalFromDecl(getResolvedDeclaration(this.environment.semantics, variables[i]), this.environment.semantics.locations.range(variables[i].span));
 		}
-		this.ensureMaxStack(control + Math.max(3, variables.length));
+		this.growFrame(control + Math.max(3, variables.length), null);
 		const prepare = this.emitJumpPlaceholder(OpCode.ISNEXT, control);
 		const body = this.code.length;
 		const ctx: LoopContext = { breakJumps: [], exitTop };
@@ -4190,7 +4190,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (binding) {
 				if (destination === OperandUse.Immediate) return binding.readReg;
 				const writes = destination === OperandUse.AcrossAssignment ? BindingEffect.Written : BindingEffect.NestedWrite;
-				if (this.reuseScopedRegisters && !(this.environment.bindingUses.effects.get(binding.symbolHandle) & writes)) return binding.readReg;
+				if (!(this.environment.bindingUses.effects.get(binding.symbolHandle) & writes)) return binding.readReg;
 			}
 		}
 		const target = destination < 0 ? this.allocTemp() : destination;
@@ -4329,7 +4329,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// record. Calls remain in the ordinary path: they can collect or inspect
 	// the heap while the constructor is in progress.
 	private preparedRecordKeys(expression: LuaTableConstructorExpression): string[] | undefined {
-		if (this.program.optLevel !== 3 || !this.reuseScopedRegisters
+		if (this.program.optLevel !== 3
 			|| expression.fields.length < 2 || expression.fields.length > 8) return undefined;
 		const keys: string[] = [];
 		for (const field of expression.fields) {
@@ -5344,7 +5344,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const argCount = expression.arguments.length;
 		const lastArg = argCount > 0 ? expression.arguments[argCount - 1] : null;
 		const hasVarArg = lastArg !== null && this.isMultiReturnExpression(lastArg);
-		if (this.program.optLevel === 3 && resultOperand !== 0 && !hasVarArg && !methodName && this.reuseScopedRegisters
+		if (this.program.optLevel === 3 && resultOperand !== 0 && !hasVarArg && !methodName
 			&& (target >= this.localCount || (this.inline && target >= this.inline.target
 				&& target + resultCount <= this.inline.target + this.inline.count))
 			&& this.tryInlineCall(expression, target, resultCount)) return;
@@ -5377,7 +5377,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.compileExpression(expression.arguments[argCount - 1], argReg, 0);
 			callArgs = 0;
 		}
-		this.ensureMaxStack(callBase + resultSlots);
+		this.growFrame(callBase + resultSlots, null);
 		this.emitABC(OpCode.CALL, callBase, hasVarArg ? 0 : encodeFixedValueCount(callArgs), resultOperand);
 		if (hasVarArg) this.code[this.code.length - 1].fixed = fixedArgCount + (methodName ? 1 : 0);
 		if (!useTarget) {
