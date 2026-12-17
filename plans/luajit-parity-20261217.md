@@ -306,3 +306,56 @@ returns through a PCALL link go to the runtime. `mmcall` uses `linkDetached`. `F
 `vm_returnp_ff`, `fff_unprotect`, `call_builtin`, `switch_thread`, `run_metaFrame` go.
 Cut 2 (LuaJIT asm paths back): `ff_pcall`/`ff_xpcall` enter the target with a PCALL link,
 `->vm_returnp` in asm, coroutine resume/yield through the waiting frames.
+
+## Result (2026-12-17)
+
+All steps are done on `feature/luajit-parity-20261217` (master merged in, carts only).
+
+- ARM cut 1 `546984b6f`, cut 2 `3b693d489`: as designed above. Coroutine resume/yield/wrap take
+  `fff_fallback` (the runtime does what `lj_vm_resume` does); `coroutine.dasc` is gone.
+- Step 4b `8e0bc4653`: the ARM loop keeps no capacity and compares none on return. The size
+  field of the window is NARGS at function entry only. `CPU::armTopSlot` derives the top where
+  the runtime is entered (lj_dispatch.c `cur_topslot`): CALLM/CALLMT/RETM/TSETM name their open
+  values, an entered function or a fast function has its arguments, anything else the frame size.
+  Lua 5.5 addition: a return that closes values is `UCLO -> RET` (`fs_fixup_ret`), and `__close`
+  runs with the open results in place, so a `UCLO` takes the top of its target word. A scope
+  end, `break`, `goto` or loop jump lands on a statement boundary, where no open consumer starts.
+- Step 5 `5d0823c29`: one interpreter loop. A bound hook or an observer with points puts
+  `lj_vm_inshook` in front of every word (`CPU::updateDispatch` = `lj_dispatch_update`,
+  `CPU::dispatchIns` = `lj_dispatch_ins`): C++ swaps the dispatch row, ARM its dynamic table with
+  the static entries behind it (`GG_DISP2STATIC`), TS and switch builds test a flag at the fetch.
+  `runLoop<Instrumented>` and the `singleStep` parameter of `CPU::run`/`runCpuSlice` are gone: a
+  step is a grant of one cycle. A fused pair (comparison+JMP, ITERN+ITERL) is one issue and one
+  hook. Interrupt admission no longer differs between a hooked and a plain run.
+- Cleanup `79f803e97`: `__ff_coroutine_entry` and its system bank slot, `ThreadField::CallBase`
+  and `ReturnCount`.
+
+Checks on the final tree: `npx tsc --build .` clean; `npm test -- lua` 2360 pass, 0 fail;
+x86 CTest 80/80; machine contract tests (language, language_extensions, bios_base,
+bios_coroutine, bios_load, bios_string, bios_math, cpu_exceptions, rom_table, rom_data, memory,
+system) and the conformance suites coroutines, frame-evaluation-parity, table-iteration,
+bios-float-parity, gc-stress, gc-pressure, terminal-parity against the x86 build and against the
+ARM build under user-mode QEMU; the 64 CTest binaries of the ARM build under QEMU (2 fail on the
+branch base as well: `bmsx_libretro_host_audio_output_tests` needs an ALSA device,
+`bmsx_rompack_format_tests` assumes a 64-bit `size_t`); the changed C++ files pass
+`-fsyntax-only` with the production GCC 10.2.
+
+Test changed in this stage: `tests/cpp/frame_scheduler_test.cpp` took the store's PC from the
+frame PC after three one-cycle grants. `ff_pcall` enters its target at bc[0], so on ARM the frame
+stood before `FUNCF`; the test now names the target's bc[1].
+
+Not done: production core (LTO) build and a run of `2024` on the Mini; save-state codec review
+(the thread record lost two words); measurement.
+
+Left as is, on purpose or for a later decision:
+- The portable C++ loop and TS keep the window model on their own side (`leaveLuaCall` capacity
+  compares, `ensureRegisterCapacity`, `bindHandover`). ARM does not.
+- Portable `pcall` enters its target at bc[1] (runtime entry); ARM at bc[0] like LuaJIT. `FUNCF`
+  is free, so only a debugger at a grant boundary can tell.
+- The ARM memory opcodes do not test the source register against the window; the portable
+  handler still faults INVALID_ARGUMENT there (memory.inl).
+- TS-compiler-only `math.min/max` inlining and `select('#', ...)` -> VARG; `MOVFI/MOVIF/MOVIS`.
+- `lastPc` is kept exact through `runStart`/`runSource` (and `previous` under an ARM hook). Its
+  readers are the save state, fault reports and the Studio hover; whether all of these need the
+  last issued word, not the frame PC, is an open question.
+- `BuiltinResults` GC-root check of the held first value (C++).
