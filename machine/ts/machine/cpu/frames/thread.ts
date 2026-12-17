@@ -19,7 +19,7 @@ export class Thread {
 	public readonly stackRegisters = new ValueSlots(0);
 	public get stackTop(): number { return this.read(ThreadField.StackTop); }
 	public get multres(): number { return this.read(ThreadField.Multres) | 0; }
-	public set multres(top: number) { this.write(ThreadField.Multres, top); }
+	public set multres(count: number) { this.write(ThreadField.Multres, count); }
 	// The running frame's position (C++ Thread::pc).
 	public get pc(): number { return this.read(ThreadField.Pc); }
 	public set pc(word: number) { this.write(ThreadField.Pc, word); }

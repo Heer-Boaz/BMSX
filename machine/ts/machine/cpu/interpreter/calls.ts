@@ -104,7 +104,7 @@ export function leaveLuaCall(cpu: CPU, frame: CallFrame, a: number, count: numbe
 		const copied = Math.min(count, placed);
 		if (a + copied > registers.capacity() || receiver + placed > frameSize) return 0;
 		registers.copyRangeTo(slots, slot, a, copied, placed - copied);
-		if (wanted === 0) thread.multres = receiver + placed;
+		if (wanted === 0) thread.multres = placed;
 	}
 	frame.stackBase = base;
 	registers.rebase(slots, base, frameSize);
@@ -149,7 +149,7 @@ export function executeReturn(cpu: CPU, frame: CallFrame, a: number, total: numb
 		registers.copyRangeTo(target, dest + prefix, a, copied, placed - copied - prefix);
 		if (prepend) target.setBoolean(dest, true);
 	}
-	caller.placeResultTop(dest + placed, wanted);
+	caller.placeMultres(placed, wanted);
 	thread.leaveFrame();
 }
 
@@ -250,6 +250,6 @@ export function executeVararg(cpu: CPU, frame: CallFrame, a: number, operand: nu
 		const copied = Math.min(count, available);
 		frame.thread.stackRegisters.copyRangeTo(registers, a, frame.stackBase - distance + numParams, copied, count - copied);
 	}
-	// An open VARG is a MULTRES producer (call_state.ts placeResultTop).
-	if (operand === 0) frame.top = a + count;
+	// An open VARG is a MULTRES producer (call_state.ts placeMultres).
+	if (operand === 0) frame.multres = count;
 }

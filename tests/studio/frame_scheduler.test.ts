@@ -368,7 +368,6 @@ test('a scheduled admission finishes pending final remark and continues the same
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak);
-	frame.top = 1;
 	gc.tables.setInteger(weak, slots, valueTable(cpu.createTable()));
 	for (let step = 0; !gc.finalMarkPending() && step < 40; ++step) gc.step();
 	assert.equal(gc.finalMarkPending(), true);

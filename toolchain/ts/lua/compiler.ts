@@ -3665,6 +3665,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			if (publish) this.emitModuleExportStore(this.environment.moduleCompileInfo!.rootSlot, base);
 			this.emitABC(OpCode.RET, base, open ? 0 : encodeFixedValueCount(1), 0);
+			if (open) this.code[this.code.length - 1].fixed = 0;
 			return;
 		}
 		const base = this.allocTemp();
@@ -3678,6 +3679,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (lastWantsMulti) {
 			this.compileExpression(expressions[lastIndex], base + lastIndex, 0);
 			this.emitABC(OpCode.RET, base, 0, 0);
+			this.code[this.code.length - 1].fixed = lastIndex;
 			return;
 		}
 		this.emitABC(OpCode.RET, base, encodeFixedValueCount(expressions.length), 0);
@@ -5357,6 +5359,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		this.ensureMaxStack(callBase + resultSlots);
 		this.emitABC(OpCode.CALL, callBase, hasVarArg ? 0 : encodeFixedValueCount(callArgs), resultOperand);
+		if (hasVarArg) this.code[this.code.length - 1].fixed = fixedArgCount + (methodName ? 1 : 0);
 		if (!useTarget) {
 			for (let i = 0; i < resultCount; i += 1) {
 				this.emitABC(OpCode.MOV, target + i, callBase + i, 0);

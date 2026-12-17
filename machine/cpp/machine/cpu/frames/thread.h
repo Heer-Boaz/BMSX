@@ -81,7 +81,7 @@ struct Thread {
 	// One past the highest slot an open capture refers to; 0 without one.
 	u32 openSlotTop() const { return ThreadRecord::openSlotTop(memory, address); }
 	i32 multres() const { return static_cast<i32>(read(ThreadField::Multres)); }
-	void setMultres(i32 top) { write(ThreadField::Multres, static_cast<u32>(top)); }
+	void setMultres(i32 count) { write(ThreadField::Multres, static_cast<u32>(count)); }
 	u32 pc() const { return read(ThreadField::Pc); }
 	void setPc(u32 pc) { write(ThreadField::Pc, pc); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
@@ -94,7 +94,7 @@ struct Thread {
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
-	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
+	void setAdmittedMultres(i32 count) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(count)); }
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
 	// instruction). Once per history epoch the whole window is marked written:
@@ -182,8 +182,8 @@ private:
 
 inline u32 CallFrame::pc() const { return thread->pc(); }
 inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
-inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
-inline i32 CallFrame::top() const { return thread->multres(); }
+inline void CallFrame::setMultres(i32 count) { thread->setMultres(count); }
+inline i32 CallFrame::multres() const { return thread->multres(); }
 // Inline with the call path (CPU::pushFrame). The thread record learns the
 // base from the Thread::enterFrame that follows.
 BMSX_ALWAYS_INLINE void CallFrame::bindWindow(i32 base, size_t capacity) {

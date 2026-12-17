@@ -83,8 +83,7 @@
 |  subne RC, RC, #1
 |.endif
 |  subs CARG4, CARG4, #1
-|  addlo CARG3, CARG3, RC
-|  strlo CARG3, [CARG2, #thread_multres]
+|  strlo RC, [CARG2, #thread_multres]
 |  movlo CARG4, RC
 |.if yield
 |  cmp RB, #0

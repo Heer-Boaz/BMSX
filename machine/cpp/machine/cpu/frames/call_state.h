@@ -266,23 +266,21 @@ struct CallFrame {
 	// The window's first slot in the thread's stack. Host state of this view:
 	// the thread record publishes only the running frame's (ThreadField::Base).
 	i32 stackBaseSlot = 0;
-	// MULTRES (ThreadField::Multres, one per thread as in LuaJIT): the end of the open
-	// values produced by the last open producer (CALL/VARARG/RET into an open
-	// receiver), read only by the open consumer that follows it (CALL with
-	// B == 0, RET with D == 0, SETLIST with an open count). It is NOT the
-	// extent of live registers: register writes never change it, and the GC
-	// scans the stack up to StackTop (gc_heap.cpp), as LuaJIT scans to
-	// th->top (lj_gc.c gc_traverse_thread). Do not reintroduce a per-write
-	// "extend top": it cost the interpreter a compare and select on every
-	// register store.
-	void setTop(i32 top);
-	i32 top() const;
+	// MULTRES (ThreadField::Multres, one per thread as LuaJIT's SAVE_MULTRES):
+	// how many open values the last open producer left (CALL, VARG or a RET
+	// into an open receiver), read only by the open consumer that follows it:
+	// CALLM/CALLMT, RETM and TSETM add it to the fixed count in their word.
+	// It is NOT the extent of live registers: register writes never change
+	// it, and the GC scans the stack up to StackTop (gc_heap.cpp), as LuaJIT
+	// scans to th->top (lj_gc.c gc_traverse_thread).
+	void setMultres(i32 count);
+	i32 multres() const;
 	// The running frame's published position (ThreadField::Pc). Not valid for
 	// a suspended frame: CPU::readThreadFramePc reads either.
 	u32 pc() const;
 	void setPc(u32 pc);
 	void placeResultTop(CallResultPlacement result, int count) {
-		if (result.open()) setTop(result.base + count);
+		if (result.open()) setMultres(count);
 	}
 	// FRAME_FUNC is an address. Only a value consumer needs its tag.
 	u32 functionWord() const { return valuePayload(registers.slots()[-1]); }

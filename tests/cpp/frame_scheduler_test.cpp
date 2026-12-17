@@ -248,7 +248,6 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	frame.registers.set(0, valueTable(owner.address()));
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload.address()));
-	frame.setTop(4);
 	owner.setInteger(1, valueInteger(1));
 	// Only the store's own recovery roots keep the forwarded receiver alive.
 	auto receiver = cpu.createTable();
@@ -341,7 +340,6 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	callee.registers.set(0, valueTable(owner.address()));
 	callee.registers.set(1, valueInteger(513));
 	callee.registers.set(2, valueInteger(42));
-	callee.setTop(3);
 	auto& arena = cpu.heapAllocator();
 	const u32 spare = arena.allocate(4088u, true);
 	require(spare != 0u, "reserve a smaller chunk before exhausting the arena");
@@ -414,7 +412,6 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
 	frame.registers.set(2, valueInteger(23));
-	frame.setTop(3);
 	cpu.createTable(1024, 0); // Release a sufficiently large body during the stopped collection.
 	const u32 spare = arena.allocate(4088u, true);
 	require(spare != 0u, "reserve a small chunk for NEWT");
@@ -457,7 +454,6 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	weak.setMetatableAddress(meta.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(weak.address()));
-	frame.setTop(1);
 	weak.setInteger(slots, valueTable(cpu.createTable().address()));
 	for (int step = 0; !heap.finalMarkPending() && step < 40; ++step)
 		heap.step(valueNil(), valueNil(), valueNil());
@@ -489,7 +485,7 @@ void testPhysicalCollectionUsesCompletedVblank() {
 	auto& arena = cpu.heapAllocator();
 	auto retained = cpu.createTable(16384, 0);
 	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueTable(retained.address())); frame.setTop(1);
+	frame.registers.set(0, valueTable(retained.address()));
 	cpu.collectHeap();
 	while (arena.unoccupiedBytes() > 32u * HEAP_PAGE_SIZE)
 		require(arena.allocate(4088u, true) != 0u, "the physical pressure fixture reserves live chunks");

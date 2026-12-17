@@ -1146,7 +1146,7 @@ export class CPU {
 			const copiedCount = Math.min(sourceCount, targetCount);
 			source.copyRangeTo(registers, base, sourceBase, copiedCount, targetCount - copiedCount);
 		}
-		frame.placeResultTop(base + targetCount, count);
+		frame.placeMultres(targetCount, count);
 	}
 
 	/** @internal */ public ensureRegisterCapacity(frame: CallFrame, index: number, root?: Value): ValueSlots {
@@ -1229,7 +1229,7 @@ export class CPU {
 					registers.clear(count - copied - 1, callBase + copied + 1);
 				}
 			}
-			if (callBase < CONCAT_RESULT_BASE) caller.placeResultTop(callBase + count, returnCount);
+			if (callBase < CONCAT_RESULT_BASE) caller.placeMultres(count, returnCount);
 			thread.resumer = 0;
 		} finally { this.localRoots.length = rootBase; }
 	}
@@ -1353,7 +1353,7 @@ export class CPU {
 				return false;
 			}
 			if (direct && !forwarded) {
-				if (!returnCount) frame.top = callBase + results.length;
+				if (!returnCount) frame.multres = results.length;
 				else if (extent > results.length) registers.clear(extent - results.length, callBase + results.length);
 			} else {
 				const source = forwarded ? detached ?? frame.thread.stackRegisters : results.slots;
@@ -1497,7 +1497,7 @@ export class CPU {
 			if (placeStatus) registers.setBoolean(callBase + 1, resumeStatus);
 			registers.setBoolean(callBase, true);
 		}
-		caller.placeResultTop(callBase + resultCount, returnCount);
+		caller.placeMultres(resultCount, returnCount);
 		this.finishProtectedContinuation(continuationIndex, resultCount, inIssuer);
 	}
 
@@ -1537,7 +1537,7 @@ export class CPU {
 				registers.clear(resultCount - 2, callBase + 2);
 			}
 		}
-		caller.placeResultTop(callBase + resultCount, returnCount);
+		caller.placeMultres(resultCount, returnCount);
 		this.finishProtectedContinuation(continuationIndex, resultCount);
 	}
 

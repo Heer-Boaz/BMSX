@@ -16,7 +16,6 @@ Value CPU::callMetamethod(Value table, unsigned depth) {
 // receiver with its arguments, then retry CALL on the same register.
 // The stack itself roots each receiver, including across stack growth.
 int CPU::prepareTableCall(CallFrame& frame, int a, int b) {
-	if (!b) b = std::max(frame.top() - a, 1);
 	if (!frame.thread->stack.containsRange(frame.stackBase() + a, b)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	Value target = frame.registers.get(a);
 	unsigned depth = 0;
@@ -127,11 +126,11 @@ void CPU::finishTableRead(CPU& cpu, int destination, const Value& key, const Tab
 		cpu.finishConcatReturns();
 }
 
-// BC_TSETM: the open values from `first` to MULTRES go into the table below
+// BC_TSETM: the MULTRES open values from `first` go into the table below
 // them, from array index `index` (1-based) on.
 void CPU::executeSetMulti(CallFrame& frame, int first, u32 index) {
 	const Value table = frame.registers.get(first - 1);
-	const int count = frame.top() - first;
+	const int count = frame.multres();
 	if (count > 0) {
 		Value* slots = TableRecord::writableArray(m_heap, valuePayload(table), index - 1u, count);
 		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(first + i);

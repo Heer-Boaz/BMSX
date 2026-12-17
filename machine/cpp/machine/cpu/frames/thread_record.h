@@ -28,8 +28,8 @@ enum class ThreadField : u32 {
 	// the link in the frame slot of the activation above it (call_state.h).
 	Pc = 60,
 	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
-	// LuaJIT's MULTRES: the end of the open values of the last open producer
-	// (call_state.h, CallFrame::setTop), one word per thread, not per frame.
+	// LuaJIT's MULTRES: the count of the open values of the last open producer
+	// (thread.h, CallFrame::setMultres), one word per thread, not per frame.
 	Multres = 76,
 	// The tag of Entry: a coroutine's function is a Closure or a RomFunction.
 	EntryTag = 80,

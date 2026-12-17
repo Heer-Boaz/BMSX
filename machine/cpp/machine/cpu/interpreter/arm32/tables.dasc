@@ -486,7 +486,7 @@
 |  ldr CARG1, [RA, #-8]
 |  sub RC, RC, #1
 |  sub BUDGET, BUDGET, #cost_TSETM
-|  add CARG4, BASE, CARG4, lsl #3
+|  add CARG4, RA, CARG4, lsl #3
 |  subs CARG3, CARG4, RA
 |  bls >2
 |  ldr RB, [DISPATCH, #run_ram]

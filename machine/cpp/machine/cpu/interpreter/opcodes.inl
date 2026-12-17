@@ -347,9 +347,9 @@ DISPATCH_LABEL(TSETM) {
 	DISPATCH_NEXT();
 }
 
-// BC_CALLM / BC_CALLMT: the arguments end at MULTRES.
+// BC_CALLM A,B,C / BC_CALLMT A,D: C or D fixed arguments, then MULTRES more.
 DISPATCH_LABEL(CALLM) {
-	DISPATCH_CALL(std::max(FRAME.top() - OP_A - 1, 0), false);
+	DISPATCH_CALL(OP_C + FRAME.multres(), false);
 }
 
 DISPATCH_LABEL(CALL) {
@@ -368,7 +368,7 @@ DISPATCH_LABEL(CALL) {
 				CHARGE_BUDGET(BUILTIN_CYCLES[static_cast<size_t>(id)]);
 				const Value result = scalar(*this, {REGS.slots() + base, static_cast<size_t>(argc)});
 				if (OP_B != 1) SET_REGISTER_FAST(OP_A, result);
-				if (!OP_B) FRAME.setTop(base);
+				if (!OP_B) FRAME.setMultres(1);
 				if (pad) REGS.clear(base, pad);
 				DISPATCH_NEXT();
 			}
@@ -378,7 +378,7 @@ DISPATCH_LABEL(CALL) {
 }
 
 DISPATCH_LABEL(CALLMT) {
-	DISPATCH_CALL(std::max(FRAME.top() - OP_A - 1, 0), true);
+	DISPATCH_CALL(static_cast<int>(OP_D) + FRAME.multres(), true);
 }
 
 DISPATCH_LABEL(CALLT) {
@@ -447,7 +447,7 @@ DISPATCH_LABEL(ISNEXT) {
 }
 
 DISPATCH_LABEL(RETM) {
-	DISPATCH_RETURN(std::max(FRAME.top() - OP_A, 0));
+	DISPATCH_RETURN(static_cast<int>(OP_D) + FRAME.multres());
 }
 
 DISPATCH_LABEL(RET) {

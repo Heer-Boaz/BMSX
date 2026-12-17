@@ -22,6 +22,9 @@ export type Instruction = {
 	rkMask: number;
 	target: number | null;
 	mayCallBuiltin?: boolean;
+	/** An open consumer (CALL or CALLT with B 0, RET with B 0): the fixed values below the open
+	 * ones, known where it is emitted (lj_parse.c: the operand of CALLM, CALLMT and RETM). */
+	fixed?: number;
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }
 		// A function value or a ROM table, not a CLOSURE: the linker writes it into the constant pool.

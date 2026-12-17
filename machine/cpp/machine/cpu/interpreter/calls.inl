@@ -63,7 +63,7 @@ int CPU::executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount) 
 #endif
 	if (nres) {
 		const int count = nres - 1;
-		if (result.open()) frame.setTop(a + count);
+		if (result.open()) frame.setMultres(count);
 		else if (result.limit() > count) frame.registers.clear(a + count, result.limit() - count);
 	}
 	return 0;
@@ -127,7 +127,7 @@ BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a,
 		if (a + copied > capacity || receiver + placed > frameSize) [[unlikely]] return 0u;
 		for (u32 index = 0; index < copied; ++index) slot[index] = base[a + index];
 		for (u32 index = copied; index < placed; ++index) slot[index] = valueNil();
-		if (wanted == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
+		if (wanted == 0u) thread.setAdmittedMultres(static_cast<i32>(placed));
 	}
 	regs.rebase(callerWindow, frameSize);
 	kbase = Proto::k(guest, callerPc);
@@ -288,5 +288,5 @@ inline void CPU::executeVararg(CallFrame& frame, int a, int operand, u32 numPara
 		registers.copyFrom(m_activeThread->stack, a, source, placement.copied, placement.padded);
 	}
 	// An open VARARG is an open producer (MULTRES, call_state.h).
-	if (operand == 0) frame.setTop(a + count);
+	if (operand == 0) frame.setMultres(count);
 }

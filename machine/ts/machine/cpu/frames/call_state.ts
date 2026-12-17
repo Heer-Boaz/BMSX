@@ -209,21 +209,18 @@ export class CallFrame {
 		const delta = frameLinkDelta(this.registers.getTag(-1 - this.varargDistance));
 		return concatResultWord(delta - FRAME_DETACHED_SLOTS - instructionB(this.callerInstruction));
 	}
-	// top is LuaJIT's MULTRES (ThreadField.Multres), nothing else (C++ CallFrame::setTop):
-	// the end of the open values produced by the last open producer (CALL or
-	// VARARG requesting all results, a RET into such a CALL), read only by
-	// the open consumer that follows it (CALL with open arguments, open RET,
-	// open SETLIST). It is NOT the extent of live registers: register writes
-	// never change it, and the GC scans the stack up to StackTop
-	// (gc_heap.ts), as LuaJIT scans to th->top (lj_gc.c gc_traverse_thread).
-	// Outside an open producer/consumer pair its value is unspecified. Do not
-	// reintroduce a per-write "extend top"; it cost every register store.
+	// MULTRES (ThreadField.Multres, as LuaJIT's SAVE_MULTRES; C++ CallFrame::setMultres): how
+	// many open values the last open producer left (CALL or VARG requesting all results, a RET
+	// into such a CALL), read only by the open consumer that follows it: CALLM/CALLMT, RETM and
+	// TSETM add it to the fixed count in their word. It is NOT the extent of live registers:
+	// register writes never change it, and the GC scans the stack up to StackTop (gc_heap.ts),
+	// as LuaJIT scans to th->top (lj_gc.c gc_traverse_thread).
 	// A placement word of 0 is an open request (C++ CallResultPlacement::open).
-	public placeResultTop(end: number, word: number): void {
-		if (word === 0) this.top = end;
+	public placeMultres(count: number, word: number): void {
+		if (word === 0) this.multres = count;
 	}
-	public get top(): number { return this.thread.multres; }
-	public set top(word: number) { this.thread.multres = word; }
+	public get multres(): number { return this.thread.multres; }
+	public set multres(count: number) { this.thread.multres = count; }
 	/** The MULTRES a detached activation interrupted. */
 	public get entryMultres(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_ENTRY_MULTRES); }
 	// The running frame's position (C++ CallFrame::pc): the thread's word. A suspended frame's

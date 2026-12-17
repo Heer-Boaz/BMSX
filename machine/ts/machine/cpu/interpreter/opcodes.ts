@@ -248,8 +248,8 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			// vm_arm.dasc ins_call: the arguments lie above the callee in A. A Lua callee
-			// continues at its bc[0]; anything else takes the runtime. BC_CALLM / BC_CALLMT: the
-			// arguments end at MULTRES. BC_ITERN: a traversal position below A reads the table in
+			// continues at its bc[0]; anything else takes the runtime. BC_CALLM A,B,C / BC_CALLMT A,D: C or D
+			// fixed arguments, then MULTRES more. BC_ITERN: a traversal position below A reads the table in
 			// place; any other iterator is called through CALL's path (the word has CALL's B and C).
 			case Bc.CALLM: case Bc.CALL: case Bc.CALLMT: case Bc.CALLT: case Bc.ITERN: {
 				const b = word >>> 24, c = (word >>> 16) & 0xff;
@@ -284,14 +284,14 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 							cpu.instructionBudgetRemaining -= BUILTIN_CYCLES[id];
 							const result = scalar(cpu, registers, first, argc);
 							if (b !== 1) registers.set(a, result);
-							if (!b) frame.top = first;
+							if (!b) frame.multres = 1;
 							if (pad) registers.clear(pad, first);
 							break;
 						}
 					}
 				}
 				const tail = op === Bc.CALLMT || op === Bc.CALLT;
-				let nargs = op === Bc.CALLM || op === Bc.CALLMT ? Math.max(frame.top - a - 1, 0) : op === Bc.CALLT ? (word >>> 16) - 1 : c - 1;
+				let nargs = op === Bc.CALLM ? c + frame.multres : op === Bc.CALLMT ? (word >>> 16) + frame.multres : op === Bc.CALLT ? (word >>> 16) - 1 : c - 1;
 				if (registers.getTag(a) === ValueTag.Table) {
 					publishScalarFrontier(cpu, frame, ip, runStart, runSource);
 					nargs = prepareTableCall(cpu, frame, a, nargs + 1) - 1;
@@ -336,7 +336,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 			}
 			// vm_arm.dasc BC_RET: `count` results from A.
 			case Bc.RETM: case Bc.RET: case Bc.RET0: case Bc.RET1: {
-				const count = op === Bc.RETM ? Math.max(frame.top - a, 0) : op === Bc.RET ? (word >>> 16) - 1 : op - Bc.RET0;
+				const count = op === Bc.RETM ? (word >>> 16) + frame.multres : op === Bc.RET ? (word >>> 16) - 1 : op - Bc.RET0;
 				if (!instrumented) {
 					const resume = leaveLuaCall(cpu, frame, a, count);
 					if (resume) {

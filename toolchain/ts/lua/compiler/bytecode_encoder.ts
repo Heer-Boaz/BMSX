@@ -106,11 +106,6 @@ function isArithmetic(op: OpCode): boolean {
 	return BC_ARITH_OPERATIONS.includes(op);
 }
 
-// A producer of open results: MULTRES counts the values from its A.
-function isOpenProducer(instruction: Instruction): boolean {
-	return (instruction.op === OpCode.CALL && instruction.c === 0) || (instruction.op === OpCode.VARARG && instruction.b === 0);
-}
-
 /**
  * Encodes one function's IR into executable BLua32 words (`bytecode.ts`) and
  * its split constant arrays, as `lj_parse.c` does for a LuaJIT prototype.
@@ -190,17 +185,6 @@ export function encodeFunctionBytecode(
 	};
 	// The header's A is patched with the final frame size.
 	emit(0, instructionAD(isVararg ? Bc.FUNCV : Bc.FUNCF, 0, 0));
-	// Fixed values below the open results of the nearest producer.
-	const fixedCount = (index: number, first: number): number => {
-		for (let at = index - 1; at >= 0; at -= 1) {
-			if (!isOpenProducer(instructions[at])) continue;
-			const count = instructions[at].a - first;
-			if (count < 0) break;
-			return count;
-		}
-		throw new Error('[BytecodeEncoder] Open values without a producer.');
-	};
-
 	for (let index = 0; index < instructions.length; index += 1) {
 		const instruction = instructions[index];
 		const { op, a, b, c } = instruction;
@@ -354,7 +338,6 @@ export function encodeFunctionBytecode(
 				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), intern(kgc, { kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST:
 					// TSETM A,D: the MULTRES values from A go into table A-1 from array index kn(D).
-					if (fixedCount(index, a + 1) !== 0) throw new Error('[BytecodeEncoder] SETLIST values are not the open results.');
 					emit(index, instructionAD(Bc.TSETM, register(a + 1), intern(kn, { kind: 'integer', value: b + 1 })));
 					break;
 				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
@@ -396,18 +379,18 @@ export function encodeFunctionBytecode(
 				// As CALL: B results + 1, C arguments + 1.
 				case OpCode.ITERN: emit(index, instructionABC(Bc.ITERN, register(a), c, b)); break;
 				case OpCode.CALLT:
-					emit(index, b === 0 ? instructionAD(Bc.CALLMT, register(a), fixedCount(index, a + 1))
+					emit(index, b === 0 ? instructionAD(Bc.CALLMT, register(a), instruction.fixed!)
 						: instructionAD(Bc.CALLT, register(a), b));
 					// lparser.c retstat: only a C target can need the resume RETURN.
 					if (instruction.mayCallBuiltin) emit(index, instructionAD(Bc.RETM, register(a), 0));
 					break;
 				// CALL A,B,C: B results + 1 (0: MULTRES), C arguments + 1. CALLM: C fixed arguments.
 				case OpCode.CALL:
-					emit(index, b === 0 ? instructionABC(Bc.CALLM, register(a), c, fixedCount(index, a + 1))
+					emit(index, b === 0 ? instructionABC(Bc.CALLM, register(a), c, instruction.fixed!)
 						: instructionABC(Bc.CALL, register(a), c, b));
 					break;
 				case OpCode.RET:
-					emit(index, b === 0 ? instructionAD(Bc.RETM, register(a), fixedCount(index, a))
+					emit(index, b === 0 ? instructionAD(Bc.RETM, register(a), instruction.fixed!)
 						: instructionAD(b === 1 ? Bc.RET0 : b === 2 ? Bc.RET1 : Bc.RET, register(a), b));
 					break;
 				// VARG A,B,C: B results + 1 (0: MULTRES), C the fixed parameter count.

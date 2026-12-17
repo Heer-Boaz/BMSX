@@ -24,7 +24,6 @@ function callMetamethod(cpu: CPU, table: Value, depth: number): Value {
 // lj_meta_call / Lua 5.5 tryfuncTM. Each receiver is rooted in the
 // argument window, including when a later link needs stack growth.
 export function prepareTableCall(cpu: CPU, frame: CallFrame, a: number, b: number): number {
-	if (!b) b = Math.max(frame.top - a, 1);
 	if (frame.stackBase + a + b > frame.thread.stackRegisters.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	let target = frame.registers.get(a), depth = 0;
 	do {
@@ -118,7 +117,7 @@ export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Va
 // BC_TSETM: the MULTRES values from `first` go into the table below them from array index
 // `index`. An open consumer: it leaves MULTRES as it is.
 export function executeSetMulti(cpu: CPU, frame: CallFrame, first: number, index: number): void {
-	const registers = frame.registers, count = frame.top - first;
+	const registers = frame.registers, count = frame.multres;
 	if (count > 0) cpu.gc.tables.writeArrayRange(registers.getPayload(first - 1), index - 1, registers, first, count);
 }
 

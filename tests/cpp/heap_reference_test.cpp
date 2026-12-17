@@ -70,7 +70,7 @@ void liveReferencesAndReclamation() {
 	require(cpu.gcHeap().closureRecordAddress(cell) == 0u, "a cell address cannot resolve to a closure");
 	checkReferences(cpu);
 	auto roots = cpu.createTable(512);
-	frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
+	frame.registers.set(0,valueTable(roots.address()));
 	ValueStorage slots(400);
 	for (size_t i = 0; i < slots.capacity(); ++i) {
 		auto table = cpu.createTable(); roots.setInteger(static_cast<int>(i + 1), valueTable(table.address()));
@@ -90,7 +90,7 @@ void liveReferencesAndReclamation() {
 void restoreRebindsWithoutRetainingDiscardedFutures() {
 	Machine machine; auto& cpu = machine.cpu;
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = cpu.createTable(4); frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
+	auto roots = cpu.createTable(4); frame.registers.set(0,valueTable(roots.address()));
 	for (int i = 1; i <= 4; ++i) roots.setInteger(i, valueTable(cpu.createTable().address()));
 	// Leave holes before saving, then consume them on a discarded timeline.
 	cpu.createTable();
@@ -125,7 +125,7 @@ void restoreRebindsWithoutRetainingDiscardedFutures() {
 
 void incrementalRestore() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
-	auto roots = cpu.createTable(1024); frame.registers.set(0,valueTable(roots.address())); frame.setTop(static_cast<bmsx::i32>(2));
+	auto roots = cpu.createTable(1024); frame.registers.set(0,valueTable(roots.address()));
 	for (int i = 1; i <= 1000; ++i) {
 		roots.setInteger(i, valueTable(cpu.createTable(1, 1).address()));
 		auto dead = cpu.createTable(1); dead.setInteger(1, valueTable(cpu.createTable().address()));
@@ -147,7 +147,7 @@ void incrementalRestore() {
 void builtinIdentitiesStayOutsideTheGcHeap() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	auto functions = cpu.createTable(BUILTIN_FUNCTION_COUNT);
-	frame.registers.set(0,valueTable(functions.address())); frame.setTop(static_cast<bmsx::i32>(2));
+	frame.registers.set(0,valueTable(functions.address()));
 	const auto before = cpu.luaHeap().usedBytes();
 	for (size_t i = 0; i < BUILTIN_FUNCTION_COUNT; ++i)
 		functions.setInteger(static_cast<int>(i + 1), cpu.createBuiltinFunction(static_cast<BuiltinFunctionId>(i)));

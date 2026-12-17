@@ -792,11 +792,9 @@
 |  bhi <1
 |  b <5
 |7:
-|  sub CARG1, RA, BASE
 |  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  add CARG1, CARG1, RC
-|  sub CARG1, CARG1, #8
-|  lsr CARG1, CARG1, #3
+|  lsr CARG1, RC, #3
+|  sub CARG1, CARG1, #1
 |  str CARG1, [CARG2, #thread_multres]
 |  b <5
 |

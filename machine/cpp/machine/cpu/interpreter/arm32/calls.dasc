@@ -201,8 +201,8 @@
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  add RC, BASE, RA
-|  subs CARG4, CARG4, RA, lsr #3
-|  movle CARG4, #1
+|  add CARG4, CARG4, INS, lsr #16
+|  add CARG4, CARG4, #1
 |  ldrd CARG12, [RC]
 |  b ->BC_CALLT_Z
 |=>BC_CALLT:
@@ -316,8 +316,9 @@
 |  ldr RB, [DISPATCH, #run_threadRecord]
 |  ldr CARG4, [RB, #thread_multres]
 |  add RC, BASE, RA
-|  subs CARG4, CARG4, RA, lsr #3
-|  movle CARG4, #1
+|   ubfx RB, INS, #16, #7
+|  add CARG4, CARG4, RB
+|  add CARG4, CARG4, #1
 |  ldrd CARG12, [RC]
 |  b ->check_call
 |=>BC_CALL:
@@ -467,7 +468,7 @@
 |  cmp RC, #0
 |  bne >1
 |  ldr CARG2, [DISPATCH, #run_threadRecord]
-|  str RB, [CARG2, #thread_multres]
+|  str CARG1, [CARG2, #thread_multres]
 |1:
 |  add RA, BASE, RA
 |  add RB, BASE, RB, lsl #3
@@ -531,9 +532,8 @@
 |// BC_RETM / BC_RET: INS counts the results from A.
 |=>BC_RETM:
 |  ldr RB, [DISPATCH, #run_threadRecord]
-|  ldr INS, [RB, #thread_multres]
-|  subs INS, INS, RA, lsr #3
-|  movlt INS, #0
+|  ldr RB, [RB, #thread_multres]
+|  add INS, RB, INS, lsr #16
 |  b >1
 |=>BC_RET:
 |  sub INS, RC, #1
@@ -574,7 +574,7 @@
 |  bhi ->ret_runtime
 |  cmp KBASE, #0
 |  ldreq CARG1, [DISPATCH, #run_threadRecord]
-|  streq CARG4, [CARG1, #thread_multres]
+|  streq RB, [CARG1, #thread_multres]
 |  mov KBASE, CARG3
 |  add RA, BASE, RA
 |// CARG2 = the first destination, RB = placed there, INS = copied,
@@ -637,6 +637,7 @@
 |  bhi ->ret_runtime
 |  cmp CARG4, #0
 |  ldreq CARG1, [DISPATCH, #run_threadRecord]
+|  addeq RC, RB, #1               // true and the results.
 |  streq RC, [CARG1, #thread_multres]
 |  mov CARG1, #0
 |  mov CARG4, #tag_true

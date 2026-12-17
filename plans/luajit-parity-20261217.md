@@ -197,3 +197,11 @@ ExecutionStopped. On ARM builds `runLoop<true>` is then not instantiated.
   (asserted the absence of CALL words). Left alone, TS compiler only: `math.min/max` with two
   arguments as compare+select, `select('#', ...)` as VARARG; `MOVFI`/`MOVIF`/`MOVIS`.
   Same test set, all pass.
+- 2026-12-17: step 4a done. MULTRES is the count of the open values, not their end register.
+  `CALLM` adds C, `CALLMT`/`RETM` add D, `TSETM` copies that many from A (C++, TS, ARM). Stored
+  as the plain count; LuaJIT's `(n+1)*8` form comes with the asm return path in step 2. The TS
+  compiler now sets the fixed count where it emits the open consumer (`Instruction.fixed`), as
+  lj_parse does; the encoder's backward scan for the producer is gone (it picked the wrong
+  producer for a RET or CALLT moved behind the code by the `UCLO` rewrite, hidden while the
+  interpreters ignored the operand). Tests: `npm test -- lua`, CTest x86 80/80, ARM VM on the
+  Mini (12 machine contract files, 7 conformance suites), all pass.
