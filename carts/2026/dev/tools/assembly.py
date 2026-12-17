@@ -153,6 +153,16 @@ def analyze(data, base, mode, vectors, tables, out):
                 break
             covered[offset:end-base] = bytes([1])*ins.size
             instructions[pc] = (end, ins.mnemonic + ' ' + ins.op_str)
+            # 1BE22 dispatches each station; 1BE3E then dispatches the
+            # board. Both use a word relative to 1B234 in the A6 record.
+            if (pc in (0x1b746, 0x1b752, 0x1b758, 0x1b760, 0x1b766, 0x1b76c, 0x1b772)
+                    or 0x1bc3a <= pc < 0x1c594 and data.startswith(b'\x3c\xbc', offset)):
+                phase, = struct.unpack_from('>H', data, offset+2)
+                transfer(pc, 0x1b234+phase, 'selection phase')
+            if 0x1be44 <= pc < 0x1bf64 and data.startswith(b'\x48\x7a', offset):
+                # The prompt routines return via PEA to the next station.
+                disp, = struct.unpack_from('>h', data, offset+2)
+                transfer(pc, pc+2+disp, 'selection return')
             op = ins.mnemonic.partition('.')[0]
             if op in ('rts', 'rtd', 'rtr', 'rte', 'rtm', 'illegal', 'trap'):
                 branches.append((pc, op, ''))
@@ -250,7 +260,8 @@ def analyze(data, base, mode, vectors, tables, out):
                if kind.startswith('task ') or kind in ('vector', 'table', 'boot continuation',
                            'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
-                           'scene phase', 'gait callback', 'scroll callback', 'jsr', 'bsr')]
+                           'scene phase', 'selection phase', 'selection return',
+                           'gait callback', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

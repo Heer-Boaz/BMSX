@@ -20,10 +20,10 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 34068 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1066 | 83 |
-| Indirecte of niet gedecodeerde locaties | 91 | 7 |
-| Niet ingedeelde intervallen | 343 | 38 |
+| Instructies via statische paden | 35002 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1135 | 83 |
+| Indirecte of niet gedecodeerde locaties | 92 | 7 |
+| Niet ingedeelde intervallen | 354 | 38 |
 
 22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
 van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.
@@ -42,8 +42,12 @@ ruim vóór terugkeer; 24514 is daarom geen decoderstop.
 
 9E6 en A56 vallen na het verwijderen van de oude taak door naar 9F0 en A60.
 Beide allocators bewaren bij A12 het argument direct achter het startadres.
-Bij handler DB4 (RTS) is dat argument zelf code. De index volgt 54 directe
-registraties: 37 voor 07, 11 voor 08 en 6 voor 4E.
+Bij handler DB4 (RTS) is dat argument zelf code. De index volgt 55 directe
+registraties: 38 voor 07, 11 voor 08 en 6 voor 4E.
+
+1BE22 leest de fase van elke selectieplaats, 1BE3E die van het gedeelde
+bord. De index volgt 41 geschreven fasewoorden vanaf basis 1B234 en zes
+retouradressen via PEA naar 1BE28. Daardoor is ook 1BCC6 → 1BDA0 bereikbaar.
 
 De 33 aanroepen van AE8 schrijven de taakvector op +6. De index volgt de 29
 PEA-adressen (ook de twee met een tussenliggende NOP). Vier PEA 0.w wissen

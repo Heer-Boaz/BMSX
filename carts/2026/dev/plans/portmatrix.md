@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.188 | 5.891 | 6.820 | 58 | 326 | 176 | 57 | 1.860 | 38,79% |
+| main | 15.628 | 5.982 | 7.138 | 58 | 339 | 176 | 57 | 1.878 | 38,28% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.701 | 5.891 | 6.820 | 58 | 339 | 176 | 57 | 2.360 | 37,52% |
+| Samen | 16.141 | 5.982 | 7.138 | 58 | 352 | 176 | 57 | 2.378 | 37,06% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 381 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 392 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,9 +23,9 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.066/1.066 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 91/91 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.149 |
-| Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
+| CPU-index | 1.135/1.135 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.218 |
+| Taak 7 | 38 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 34 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
 | Veldtaken | 23FB4–2400B | 22 posities, 19 verschillende ingangen |
@@ -292,7 +292,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | 2,3,4 → 10D08,10D10,10DD8 | 10EFC: twee tuimelende reeksen en een stijgende, knipperende variant. | net_debris en content/field_effects. |
 | 5 → 18248 | 17C2A na hoekschop óf via 18108 na vrije trap. Bewaarde onderbreking kleiner dan 7; klok & 31 moet nul zijn, bij spelerbyte +31 ≥ 5 mag ook 1. 17C6A vraagt onderbreking 7 aan, 17C72 reserveert effect 5. Bij succes pose 749 in plaats van 159. | Gedeelde beslissing in set_piece_actor.strike. Geen buitenspel: de beslissing volgt uit de hervatting, klok en spelerbyte. |
 | 18248 → 18358 → 18376 → 183A0 | Vliegend object op 410D68, cameralock en contacttest 18460 tegen tien veldspelers. Bij treffer wordt de speler onderbroken en de camera kan overnemen. 59 bij start, 5B bij contact, 45 bij de eerste treffer of afloop. | field_effects, flying_boot, hit_reactions en restart_sequence. 59, 5B en 45 via AEM. |
-| 19628 → 19606 | Afzonderlijke Amerikaanse waarschuwing met PIC 19856 en drie tekstregels. Voorwaarde bit 5 van 40E7BC. Geen inkomende World-route aangetoond. | Geen scherm. De interne registratie op 19642 valt buiten de 37 statisch gevolgde aanmeldingen. |
+| 19628 → 19606 | Afzonderlijke Amerikaanse waarschuwing met PIC 19856 en drie tekstregels. Voorwaarde bit 5 van 40E7BC. Geen inkomende World-route aangetoond. | Geen scherm. De interne registratie op 19642 valt buiten de 38 statisch gevolgde aanmeldingen. |
 
 ## Attractdetails en ranglijst
 
@@ -495,7 +495,7 @@ MAME World flank-shot, frames 3940, 3955 en 4000: in RAM vanaf 411FA0 alle zes v
 |---|---|---|
 | 07 | 009F0 | 27 registraties, 25 verschillende doelen in main.entries.csv. |
 | 07 | 009E6 | 08B66 → 1CF6C (ook via 009F0); 1ABD2 → 1AC1A, voorblad. |
-| 07 | 00A60 | 1D558 ruimt oude spriterecords op, 1D450/1D46E zijn selectiesterren, 20536 is de loting, 254F6 en tweemaal 25554 de doelpuntcamera, 273A6 confetti. Zie selection, cup, goal_camera en ending_film. |
+| 07 | 00A60 | 1BDA0 wisselt het selectiebord, 1D558 ruimt oude spriterecords op, 1D450/1D46E zijn selectiesterren, 20536 is de loting, 254F6 en tweemaal 25554 de doelpuntcamera, 273A6 confetti. Zie selection, cup, goal_camera en ending_film. |
 | 08 | 00A60 | 1D832/1D8B2 betaalstatus en prompts; 1D558 ook op het uitslagscherm. Geen F3-spriteopschoning nodig bij opnieuw tekenen. |
 | 08 | 009E6 / 009F0 | Driemaal 27220 voor de aftiteling. Viermaal 2617A (RTS) vóór het maken van de twee elftallen; 26128 verwijdert deze reserveringen. | Ook 274C4 → 272F8 via 009E6 voor de overgang bij de aftiteling.
 | 4E | 00A60 | Driemaal het paar 27494 / 27C46; aftiteling, zie wereldbeker.md. |
@@ -529,7 +529,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 1217C | 12172–1217C haalt terugkeeradres van stack | Uitgang, geen zevende reddingsstijl. |
 | 16B6E,16BAE | 169F2: 16A12/16A22/0/0/0/16B66/16A6C/16AB4 | Vijf niet-nulle cameradoelen, geen acht aparte camera's. |
 | 1AC92 | 1AC70: 1AC94/1AEC0/17578/16E28/173AC/193AA/1AC94/17C9A en viermaal 1AC94 | Zes posities stoppen direct. De andere zes leiden naar wedstrijdonderbrekingen, niet alleen kaarten. |
-| 1BE22 | 1B234 + toestand uit de selectierecords op 1D84 | game/selection, zie landkeuze.md. |
+| 1BE22,1BE3E | 1B234 + toestand uit de selectierecords op 1D84 en gedeeld bord op 1DC4 | game/selection, zie landkeuze.md. |
 | 1FDFE | 1FD98 levert 146 en 192 t.o.v. 1FDBA → 1FF00/1FF4C | Uitslagkaart, zie winstkaart.md. |
 | 208CE | 206FA + D7, start 4B2 → 20BAC | Arbiterbeweging en beslissingen; aparte interactie met taak 32. |
 | 21C10 | Scènerecord +4, aanvankelijk 21CA6 + 16 × slot + 12 | Zie alle 51 objecten hierboven. |
@@ -566,7 +566,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 343 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 354 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -591,7 +591,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 0226C–02400 | 12 | Bord | Taakfouten en CPU-excepties op tekstlaag. | Geen F3-foutscherm in de cart. |
 | 024B8–02544 | 7 | Spel | Tekst, decimale en diagnostische cijferweergave. | Vooraf gepakte panelen en scorecijfers; geen algemene F3-tekstconsole. |
 | 0265A | 1 | Bord | Volle en gedeeltelijke balktekens voor de geluidstest. | Geen service-interface. |
-| 02678–028C6 | 10 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
+| 02678–028C6 | 11 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
 | 02A5A–02C7E | 16 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
 | 02D14–02F7A | 2 | Spel | Directe en geordende composieten. | video/pitch_sprites → video/replay_buffer en video/indexed. |
 | 030F0–03132 | 2 | Spel | Ordening met opname, ring starten. | video/replay_buffer, inclusief 31C2–31FA. |
@@ -668,7 +668,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 1300E–13022 | 2 | Spel | Reactie op krachtig schot. | power_shots en conceding. |
 | 1334E–135D8 | 17 | Spel | Keeperpositie, projectie en verplaatsing. | movement, animation, camera. |
 | 135E4–13738 | 5 | Spel | Posities met fracties, ook bij hervatting. | movement, geometry en field_restart. |
-| 13744–14190 | 2 | Spel | Kleurverwerking. | Cart gebruikt voorbereide paletten; niet iedere F3-kleurschakeling aangetoond. |
+| 13744–14190 | 5 | Spel | Kleurverwerking. | Cart gebruikt voorbereide paletten; niet iedere F3-kleurschakeling aangetoond. |
 | 16A12–16B78 | 9 | Spel | Camera tijdens normaal spel. | video/camera; herhaling apart. |
 | 16E28–17348 | 4 | Spel | Doelpunt, score en reacties. | score, goal_sequence, goal_actors en coach_panels. |
 | 173AC–17562 | 6 | Spel | Spelers plaatsen, hergroeperen en wachten. | formation en restart_sequence, inclusief tweede 17554 bij rood. |
@@ -690,8 +690,11 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 1ACD0 | 1 | Spel | Optionele onderbreking via taak 32. | game/pitch_invader; fabrieksinstelling uit. |
 | 1AD98–1AEC0 | 4 | Spel | Brancard, kaarten en vertrek. | treatment, attendant en restart_sequence. Zie rood bij P1. |
 | 1B49C | 1 | Bord | Taak direct vrijgeven. | Geen afzonderlijke spelactie. |
-| 1B4A2–1BDE6 | 3 | Spel | Landenkeuze, schermopbouw en deelnemers. | selection, selection_station, selection_cursor en video/selection. |
-| 1CA42–1D3BA | 8 | Spel | Selectiebeweging, schermlagen, portretten en sterren. | selection_motion, portraits en selection; niet alle bewegingen vergeleken. |
+| 1B4A2–1BDE6 | 17 | Spel | Landenkeuze, schermopbouw en deelnemers. | selection, selection_station, selection_cursor en video/selection. |
+| 1BE28–1BFDE | 11 | Spel | Selectieplaats, betaalstatus en uitnodigingen. | selection_station en selection. |
+| 1C15C–1C570 | 16 | Spel | Aanvoerder, land en bevestiging per plaats. | selection_station en selection_cursor. |
+| 1C842–1C9B8 | 7 | Spel | Selectiebeelden en kleuren. | video/selection en selection_art.py. |
+| 1CA42–1D3BA | 25 | Spel | Selectiebeweging, schermlagen, portretten en sterren. | selection_motion, portraits en selection; niet alle bewegingen vergeleken. |
 | 1D450–1D558 | 7 | Spel | Selectiesterren en opruimen van spriterecords. | video/selection en F3. |
 | 1D798–1DC36 | 13 | Spel | Landen- en deelnemersbeelden op meerdere schermen. | selection, scoreboard, result_card; ranglijst ontbreekt. |
 | 1DC46–1EEBE | 10 | Spel | HUD, spelersgegevens en aanwijzingen. | scoreboard en player_info. Zie de aparte actiekeuze. |

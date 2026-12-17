@@ -794,6 +794,9 @@ main,002692,bra,00269A,bord,F3 seriele uitgang,klok na nulbit
 main,0026A6,counter expired,0026AA,bord,F3 seriele uitgang,tien bits verzonden
 main,0026A6,dbra,002688,bord,F3 seriele uitgang,volgende bit laagste eerst
 main,0026AA,rts,,bord,F3 seriele uitgang,terug na klokflank
+main,0026B6,bsr,00289C,open,,
+main,0026C0,bsr,00289C,open,,
+main,0026C6,rts,,open,,
 main,00270E,bsr,00289C,bord,F3 seriele uitgang,kopbyte met masker B8
 main,00271C,bsr,002842,bord,F3 seriele uitgang,lang veld in vijf BCD-bytes
 main,00272E,bsr,002842,bord,F3 seriele uitgang,kort veld in twee BCD-bytes
@@ -6995,6 +6998,16 @@ main,013832,counter expired,013836,open,,
 main,013832,dbra,0137FE,open,,
 main,01383A,jsr,0008D8,open,,
 main,013842,rts,,open,,
+main,013AD0,bra,013AFE,open,,
+main,013B14,rts,,open,,
+main,013B36,counter expired,013B3A,open,,
+main,013B36,dbra,013B34,open,,
+main,013B3E,rts,,open,,
+main,013F6C,beq,013F72,open,,
+main,013F6C,fallthrough,013F6E,open,,
+main,013F76,counter expired,013F7A,open,,
+main,013F76,dbra,013F74,open,,
+main,013F7E,rts,,open,,
 main,0141AE,counter expired,0141B2,open,,
 main,0141AE,dbra,0141AC,open,,
 main,0141CE,beq,0141D4,open,,
@@ -8768,18 +8781,25 @@ main,01B672,dbra,01B64A,open,,
 main,01B69E,jsr,000908,open,,
 main,01B6A6,jsr,002B4E,open,,
 main,01B6AE,jsr,0008D8,open,,
-main,01B6B6,task 7,01D558,open,,
+main,01B6B6,task 7,01D558,bord,F3 spritebuffer 1D558,start opruimen van oude spriterecords
 main,01B6C0,jsr,000A60,open,,
 main,01B6CC,jsr,0008D8,open,,
-main,01B6D4,task 7,01D450,open,,
+main,01B6D4,task 7,01D450,gekoppeld,game/selection.sparks + video/selection.draw,tweede ster met één trekking per cyclus
 main,01B6DE,jsr,000A60,open,,
-main,01B6E6,task 7,01D46E,open,,
+main,01B6E6,task 7,01D46E,gekoppeld,game/selection.sparks + video/selection.draw,eerste ster met twee trekkingen per cyclus
 main,01B6F0,jsr,000A60,open,,
 main,01B72A,counter expired,01B72E,open,,
 main,01B72A,dbra,01B70E,open,,
+main,01B746,selection phase,01BC3A,gekoppeld,game/selection + actors/selection_station + content/selection_motion,gedeeld bord begint met wachten op afteller
 main,01B750,bne,01B760,open,,
 main,01B750,fallthrough,01B752,open,,
+main,01B752,selection phase,01BE44,gekoppeld,game/selection + actors/selection_station + content/selection_motion,eerste twee stations beginnen bij uitnodiging
+main,01B758,selection phase,01BE44,gekoppeld,game/selection + actors/selection_station + content/selection_motion,eerste twee stations beginnen bij uitnodiging
 main,01B75E,bra,01B778,open,,
+main,01B760,selection phase,01BE44,uitgesteld,game/selection + actors/selection_station + content/selection_motion,alternatieve kast initialiseert vier plaatsen; selectie buiten tweepoorts World nog toetsen
+main,01B766,selection phase,01BE44,uitgesteld,game/selection + actors/selection_station + content/selection_motion,alternatieve kast initialiseert vier plaatsen; selectie buiten tweepoorts World nog toetsen
+main,01B76C,selection phase,01BE44,uitgesteld,game/selection + actors/selection_station + content/selection_motion,alternatieve kast initialiseert vier plaatsen; selectie buiten tweepoorts World nog toetsen
+main,01B772,selection phase,01BE44,uitgesteld,game/selection + actors/selection_station + content/selection_motion,alternatieve kast initialiseert vier plaatsen; selectie buiten tweepoorts World nog toetsen
 main,01B794,jsr,01BDE6,open,,
 main,01B798,jsr,01CBA4,open,,
 main,01B7A0,jsr,0008D8,open,,
@@ -8836,20 +8856,390 @@ main,01BC22,jsr,0008D8,open,,
 main,01BC2E,counter expired,01BC32,open,,
 main,01BC2E,dbra,01BBF4,open,,
 main,01BC32,jsr,000A82,open,,
+main,01BC38,rts,,gekoppeld,game/selection + actors/selection_station + content/selection_motion,beëindig huidige beurt van selectiebord
+main,01BC3A,selection phase,01BC3E,gekoppeld,game/selection + actors/selection_station + content/selection_motion,blijf wachten op actieve selectietijd
+main,01BC42,bmi,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,nog geen afteller bij opening
+main,01BC42,fallthrough,01BC44,gekoppeld,game/selection + actors/selection_station + content/selection_motion,begin gedeelde membertimer
+main,01BC44,selection phase,01BC48,gekoppeld,game/selection + actors/selection_station + content/selection_motion,hervat bij aftellen ledenkeuze
+main,01BC48,jsr,01CA7E,gekoppeld,game/selection + actors/selection_station + content/selection_motion,toon timer en verlaag gedeelde teller
+main,01BC4C,bmi,01BC54,gekoppeld,game/selection + actors/selection_station + content/selection_motion,tijd om: sluit ledenkeuze
+main,01BC4C,fallthrough,01BC4E,gekoppeld,game/selection + actors/selection_station + content/selection_motion,toets alle plaatsen
+main,01BC52,bne,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,nog niet iedereen klaar
+main,01BC52,fallthrough,01BC54,gekoppeld,game/selection + actors/selection_station + content/selection_motion,leden gekozen
+main,01BC58,selection phase,01BC5C,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht op laatste actieve bevestiging
+main,01BC60,bne,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,bevestiging loopt nog
+main,01BC60,fallthrough,01BC62,gekoppeld,game/selection + actors/selection_station + content/selection_motion,bereid bordwisseling voor
+main,01BC62,selection phase,01BC68,gekoppeld,game/selection + actors/selection_station + content/selection_motion,begin change_board
+main,01BC66,bra,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht tot volgende bordbeurt
+main,01BC6E,selection phase,01BC72,gekoppeld,game/selection + actors/selection_station + content/selection_motion,voorloop vóór schuiven
+main,01BC82,beq,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,volgende voorloopbeurt
+main,01BC82,fallthrough,01BC84,gekoppeld,game/selection + actors/selection_station + content/selection_motion,start overgang naar landenvlaggen
+main,01BC8A,jsr,002AA2,bord,game/selection + actors/selection_station + content/selection_motion,wis F3-speelvlak
+main,01BCA0,jsr,01C94A,bord,F3-selectievlak,wis twee langwoorden per plaats op 611000 plus tabeloffset
+main,01BCA8,counter expired,01BCAC,gekoppeld,game/selection + actors/selection_station + content/selection_motion,alle plaatsen verwerkt
+main,01BCA8,dbra,01BC98,gekoppeld,game/selection + actors/selection_station + content/selection_motion,volgende plaats
+main,01BCB0,jsr,01D384,bord,game/selection + actors/selection_station + content/selection_motion,F3-lijnregisters bij bordwissel
+main,01BCB8,jsr,01D35A,bord,game/selection + actors/selection_station + content/selection_motion,F3-lijnregisters bij bordwissel
+main,01BCBC,task 7,01BDA0,gekoppeld,game/selection + actors/selection_station + content/selection_motion,selecteer vlaggenbeeld tijdens bordwissel
+main,01BCC6,jsr,000A60,gekoppeld,game/selection + actors/selection_station + content/selection_motion,selecteer vlaggenbeeld tijdens bordwissel
+main,01BCDC,selection phase,01BCE0,gekoppeld,game/selection + actors/selection_station + content/selection_motion,start vijftig versnellingsstappen
+main,01BCE8,jsr,01BD6C,gekoppeld,game/selection + actors/selection_station + content/selection_motion,bereken stijgend deel van scroll met stap 3465
+main,01BCF0,bne,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,volgende versnelling
+main,01BCF0,fallthrough,01BCF4,gekoppeld,game/selection + actors/selection_station + content/selection_motion,na vijftig stappen afremmen
+main,01BCF4,selection phase,01BCFC,gekoppeld,game/selection + actors/selection_station + content/selection_motion,begin remfase
+main,01BCF8,bra,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht één beurt vóór eerste remstap
+main,01BD02,selection phase,01BD06,gekoppeld,game/selection + actors/selection_station + content/selection_motion,hervat bij afremmen
+main,01BD0E,jsr,01BD6C,gekoppeld,game/selection + actors/selection_station + content/selection_motion,bereken dalend deel van scroll
+main,01BD16,bne,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,volgende remstap
+main,01BD16,fallthrough,01BD1A,gekoppeld,game/selection + actors/selection_station + content/selection_motion,na 47 stappen naar countries
+main,01BD1E,jsr,01D384,bord,game/selection + actors/selection_station + content/selection_motion,F3-lijnregisters tweede bord
+main,01BD30,selection phase,01BD34,gekoppeld,game/selection + actors/selection_station + content/selection_motion,landentimer start bij 703
+main,01BD34,jsr,01CA7E,gekoppeld,game/selection + actors/selection_station + content/selection_motion,toon timer en verlaag gedeelde teller
+main,01BD38,bmi,01BD42,gekoppeld,game/selection + actors/selection_station + content/selection_motion,tijd om bij landenkeuze
+main,01BD38,fallthrough,01BD3A,gekoppeld,game/selection + actors/selection_station + content/selection_motion,toets bevestigingen
+main,01BD3E,bne,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht op resterende plaatsen
+main,01BD3E,fallthrough,01BD42,gekoppeld,game/selection + actors/selection_station + content/selection_motion,iedereen heeft gekozen
+main,01BD42,selection phase,01BD46,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht tot laatste effect klaar is
+main,01BD4A,bne,01BC38,uitgesteld,game/selection + actors/selection_station + content/selection_motion,1228 telt actieve palettaken; uitloop na tijdslimiet tegenover flash onderzoeken
+main,01BD4A,fallthrough,01BD4E,gekoppeld,game/selection + actors/selection_station + content/selection_motion,naar hold_teams
+main,01BD58,selection phase,01BD5C,gekoppeld,game/selection + actors/selection_station + content/selection_motion,begin 29 wachtbeurten
+main,01BD60,bpl,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht verder
+main,01BD60,fallthrough,01BD64,gekoppeld,game/selection + actors/selection_station + content/selection_motion,ga naar exit_zoom
+main,01BD68,bra,01BC38,gekoppeld,game/selection + actors/selection_station + content/selection_motion,sluit bordbeurt af
+main,01BD9E,rts,,gekoppeld,game/selection + actors/selection_station + content/selection_motion,publiceer scroll voor selectiebeeld
+main,01BDA4,jsr,0008D8,gekoppeld,game/selection + actors/selection_station + content/selection_motion,wacht tijdens eerste helft van overgang
+main,01BDB2,bgt,01BDA0,gekoppeld,game/selection + actors/selection_station + content/selection_motion,grens −260 niet bereikt
+main,01BDB2,fallthrough,01BDB4,gekoppeld,game/selection + actors/selection_station + content/selection_motion,bereid nieuw vlak voor
+main,01BDB8,jsr,0008D8,bord,game/selection + actors/selection_station + content/selection_motion,één beurt vóór vervanging van PF
+main,01BDC0,jsr,002A7E,bord,game/selection + actors/selection_station + content/selection_motion,wis oude laag via 2A7E
+main,01BDC4,jsr,01C89A,gekoppeld,game/selection + actors/selection_station + content/selection_motion,zet landengebied klaar vóór zichtbaarheid
+main,01BDD8,jsr,0038FA,gekoppeld,game/selection + actors/selection_station + content/selection_motion,teken nieuw bord via video/selection.flags
+main,01BDE0,jsr,000A82,bord,game/selection + actors/selection_station + content/selection_motion,A82 sluit wisseltaak
 main,01BE0E,counter expired,01BE12,open,,
 main,01BE0E,dbra,01BDF2,open,,
-main,01BE22,jmp,indirect,open,,
+main,01BE22,jmp,indirect,gekoppeld,game/selection + actors/selection_station + content/selection_motion,kies status per plaats via director
+main,01BE34,counter expired,01BE38,open,,
+main,01BE34,dbra,01BE1E,open,,
+main,01BE3E,jmp,indirect,gekoppeld,game/selection + actors/selection_station + content/selection_motion,gedeelde selectie van members tot hold_teams
+main,01BE58,bne,01BF64,open,,
+main,01BE58,fallthrough,01BE5C,open,,
+main,01BE5C,jsr,01D798,open,,
+main,01BE60,selection phase,01BE76,open,,
+main,01BE64,selection return,01BE28,open,,
+main,01BE6E,bhi,01CEC6,open,,
+main,01BE6E,fallthrough,01BE72,open,,
+main,01BE72,bra,01CD4A,open,,
+main,01BE76,selection phase,01BE7A,open,,
+main,01BE7A,jsr,01D798,open,,
+main,01BE80,bne,01BEB0,open,,
+main,01BE80,fallthrough,01BE82,open,,
+main,01BE86,beq,01BE8C,open,,
+main,01BE86,fallthrough,01BE88,open,,
+main,01BE9A,selection return,01BE28,open,,
+main,01BEA2,beq,01CEC6,open,,
+main,01BEA2,fallthrough,01BEA6,open,,
+main,01BEAA,beq,01CD4A,open,,
+main,01BEAA,fallthrough,01BEAE,open,,
+main,01BEAE,rts,,open,,
+main,01BEB4,bne,01BF18,open,,
+main,01BEB4,fallthrough,01BEB6,open,,
+main,01BEBC,beq,01BF62,open,,
+main,01BEBC,fallthrough,01BEC0,open,,
+main,01BEC0,selection phase,01BEDA,open,,
+main,01BEC4,selection return,01BE28,open,,
+main,01BED2,bhi,01CEC6,open,,
+main,01BED2,fallthrough,01BED6,open,,
+main,01BED6,bra,01CE2E,open,,
+main,01BEDA,selection phase,01BEDE,open,,
+main,01BEE2,bne,01BF18,open,,
+main,01BEE2,fallthrough,01BEE4,open,,
+main,01BEE4,jsr,01D798,open,,
+main,01BEEA,beq,01BE60,open,,
+main,01BEEA,fallthrough,01BEEE,open,,
+main,01BEF2,bmi,01BF62,open,,
+main,01BEF2,fallthrough,01BEF4,open,,
+main,01BF02,selection return,01BE28,open,,
+main,01BF0A,beq,01CEC6,open,,
+main,01BF0A,fallthrough,01BF0E,open,,
+main,01BF12,beq,01CE2E,open,,
+main,01BF12,fallthrough,01BF16,open,,
+main,01BF16,rts,,open,,
+main,01BF18,selection phase,01BF32,open,,
+main,01BF1C,selection return,01BE28,open,,
+main,01BF2A,bhi,01CEC6,open,,
+main,01BF2A,fallthrough,01BF2E,open,,
+main,01BF2E,bra,01CE76,open,,
+main,01BF32,selection phase,01BF36,open,,
+main,01BF3A,jsr,01D798,open,,
+main,01BF4C,selection return,01BE28,open,,
+main,01BF54,beq,01CEC6,open,,
+main,01BF54,fallthrough,01BF58,open,,
+main,01BF5C,beq,01CE76,open,,
+main,01BF5C,fallthrough,01BF60,open,,
+main,01BF60,rts,,open,,
+main,01BF6A,jsr,0026AC,open,,
+main,01BF72,jsr,01CEF0,open,,
+main,01BF8C,jsr,01CAE6,open,,
+main,01BF90,selection phase,01BF94,open,,
+main,01BF9E,jsr,01CC04,open,,
+main,01BFA2,jsr,01CBF0,open,,
+main,01BFA6,jsr,01CBE2,open,,
+main,01BFB6,bcc,01BFBC,open,,
+main,01BFB6,fallthrough,01BFB8,open,,
+main,01BFB8,jsr,01CB78,open,,
+main,01BFC0,bpl,01BE28,open,,
+main,01BFC0,fallthrough,01BFC4,open,,
+main,01BFC4,selection phase,01BFCC,open,,
+main,01BFC8,bra,01BE28,open,,
+main,01BFD2,jsr,01C928,open,,
+main,01BFD6,jsr,01CABA,open,,
+main,01BFDA,selection phase,01BFDE,open,,
+main,01BFE2,bpl,01C05E,open,,
+main,01BFE2,fallthrough,01BFE6,open,,
+main,01BFE6,jsr,01CBE4,open,,
+main,01BFEA,jsr,01CBE2,open,,
+main,01BFF2,bra,01C08A,open,,
+main,01C05E,jsr,01CBE4,open,,
+main,01C062,jsr,01CBE2,open,,
+main,01C070,bne,01C106,open,,
+main,01C070,fallthrough,01C074,open,,
+main,01C07A,bne,01C112,open,,
+main,01C07A,fallthrough,01C07E,open,,
+main,01C086,beq,01BE28,open,,
+main,01C086,fallthrough,01C08A,open,,
+main,01C094,jsr,013B16,open,,
+main,01C0A6,jsr,0044A4,open,,
+main,01C0B4,beq,01C0D2,open,,
+main,01C0B4,fallthrough,01C0B6,open,,
+main,01C0BE,beq,01C0C4,open,,
+main,01C0BE,fallthrough,01C0C0,open,,
+main,01C0C2,bra,01C0B8,open,,
+main,01C0D0,bra,01C0E0,open,,
+main,01C0E0,jsr,013F50,open,,
+main,01C0F6,jsr,004582,open,,
+main,01C0FA,jsr,01CB0C,open,,
+main,01C0FE,selection phase,01C1E6,open,,
+main,01C102,bra,01BE28,open,,
+main,01C10E,bra,01C14A,open,,
+main,01C11A,bra,01C14A,open,,
+main,01C14A,jsr,01CD34,open,,
+main,01C154,jsr,01CAE6,open,,
+main,01C158,selection phase,01C15C,open,,
+main,01C15C,jsr,01CC04,open,,
+main,01C176,bne,01C18A,open,,
+main,01C176,fallthrough,01C178,open,,
+main,01C17A,bmi,01C1C6,open,,
+main,01C17A,fallthrough,01C17C,open,,
+main,01C182,beq,01C1C6,open,,
+main,01C182,fallthrough,01C184,open,,
+main,01C188,bra,01C1C6,open,,
+main,01C18C,bne,01C1C6,open,,
+main,01C18C,fallthrough,01C18E,open,,
+main,01C190,bpl,01C1C6,open,,
+main,01C190,fallthrough,01C192,open,,
+main,01C198,beq,01C1C6,open,,
+main,01C198,fallthrough,01C19A,open,,
+main,01C19E,bra,01C1C6,open,,
+main,01C1CE,jsr,01CBF0,open,,
+main,01C1D2,jsr,01CBE2,open,,
+main,01C1D6,jsr,01CB78,open,,
+main,01C1DE,bpl,01BE28,open,,
+main,01C1DE,fallthrough,01C1E2,open,,
+main,01C1E2,bra,01BFC4,open,,
+main,01C1FA,jsr,01C9B8,open,,
+main,01C206,selection phase,01C20A,open,,
+main,01C20A,jsr,01CBE4,open,,
+main,01C20E,jsr,01CBE2,open,,
+main,01C216,bpl,01BE28,open,,
+main,01C216,fallthrough,01C21A,open,,
+main,01C21E,bpl,01C1FA,open,,
+main,01C21E,fallthrough,01C220,open,,
+main,01C224,selection phase,01C228,open,,
+main,01C22C,bne,01C258,open,,
+main,01C22C,fallthrough,01C22E,open,,
+main,01C22E,jsr,01CBE4,open,,
+main,01C232,jsr,01CBE2,open,,
+main,01C23E,bne,01BE28,open,,
+main,01C23E,fallthrough,01C242,open,,
+main,01C24A,beq,01BE28,open,,
+main,01C24A,fallthrough,01C24E,open,,
+main,01C254,bra,01BE28,open,,
+main,01C258,jsr,01CB30,open,,
+main,01C25C,selection phase,01C260,open,,
+main,01C266,beq,01C278,open,,
+main,01C266,fallthrough,01C268,open,,
+main,01C268,jsr,01CBE4,open,,
+main,01C26C,jsr,01CBE2,open,,
+main,01C274,bra,01BE28,open,,
+main,01C27E,jsr,01C928,open,,
+main,01C29A,bcc,01C2C8,open,,
+main,01C29A,fallthrough,01C29C,open,,
+main,01C2A0,bne,01C2C8,open,,
+main,01C2A0,fallthrough,01C2A2,open,,
+main,01C2A8,bcs,01C2C8,open,,
+main,01C2A8,fallthrough,01C2AA,open,,
+main,01C2AA,selection phase,01C2AE,open,,
+main,01C2BC,jsr,01CCD0,open,,
+main,01C2C4,bra,01BE28,open,,
+main,01C2C8,jsr,01C4E8,open,,
+main,01C2D2,selection phase,01C2D6,open,,
+main,01C2DA,beq,01C30E,open,,
+main,01C2DA,fallthrough,01C2DC,open,,
+main,01C2DC,jsr,01CD0C,open,,
+main,01C2E6,jsr,01CCF4,open,,
+main,01C2F0,bra,01BE28,open,,
+main,01C30E,selection phase,01C312,open,,
+main,01C312,jsr,01C842,open,,
+main,01C316,jsr,01CCE8,open,,
+main,01C322,bmi,01C358,open,,
+main,01C322,fallthrough,01C324,open,,
+main,01C32A,bne,01C408,open,,
+main,01C32A,fallthrough,01C32E,open,,
+main,01C334,bne,01C41A,open,,
+main,01C334,fallthrough,01C338,open,,
+main,01C33E,bne,01C42C,open,,
+main,01C33E,fallthrough,01C342,open,,
+main,01C348,bne,01C438,open,,
+main,01C348,fallthrough,01C34C,open,,
+main,01C354,beq,01BE28,open,,
+main,01C354,fallthrough,01C358,open,,
+main,01C35C,beq,01C38A,open,,
+main,01C35C,fallthrough,01C35E,open,,
+main,01C362,bne,01C386,open,,
+main,01C362,fallthrough,01C364,open,,
+main,01C368,bpl,01BE28,open,,
+main,01C368,fallthrough,01C36C,open,,
+main,01C372,bmi,01C408,open,,
+main,01C372,fallthrough,01C376,open,,
+main,01C378,bmi,01C41A,open,,
+main,01C378,fallthrough,01C37C,open,,
+main,01C37E,bmi,01C438,open,,
+main,01C37E,fallthrough,01C382,open,,
+main,01C382,bra,01C42C,open,,
+main,01C39C,selection phase,01C534,open,,
+main,01C3B8,beq,01C3C0,open,,
+main,01C3B8,fallthrough,01C3BA,open,,
+main,01C3D6,beq,01C3DA,open,,
+main,01C3D6,fallthrough,01C3D8,open,,
+main,01C3E0,jsr,0038FA,open,,
+main,01C3F4,jsr,004582,open,,
+main,01C3FC,jsr,001884,open,,
+main,01C404,bra,01BE28,open,,
+main,01C412,beq,01BE28,open,,
+main,01C412,fallthrough,01C416,open,,
+main,01C418,bra,01C446,open,,
+main,01C424,beq,01BE28,open,,
+main,01C424,fallthrough,01C428,open,,
+main,01C42A,bra,01C446,open,,
+main,01C430,bcs,01BE28,open,,
+main,01C430,fallthrough,01C434,open,,
+main,01C436,bra,01C48A,open,,
+main,01C43C,bcc,01BE28,open,,
+main,01C43C,fallthrough,01C440,open,,
+main,01C442,bra,01C48A,open,,
+main,01C448,jsr,01C86C,open,,
+main,01C44E,jsr,01CD34,open,,
+main,01C452,jsr,01C4E8,open,,
+main,01C456,selection phase,01C45A,open,,
+main,01C45E,bmi,01C4CE,open,,
+main,01C45E,fallthrough,01C460,open,,
+main,01C460,jsr,01CD0C,open,,
+main,01C482,jsr,01CCF4,open,,
+main,01C486,bra,01BE28,open,,
+main,01C48C,jsr,01C86C,open,,
+main,01C492,jsr,01CD34,open,,
+main,01C496,jsr,01C4E8,open,,
+main,01C49A,selection phase,01C49E,open,,
+main,01C4A2,bmi,01C4CE,open,,
+main,01C4A2,fallthrough,01C4A4,open,,
+main,01C4A4,jsr,01CD0C,open,,
+main,01C4C6,jsr,01CCF4,open,,
+main,01C4CA,bra,01BE28,open,,
+main,01C4D4,selection phase,01C4D8,open,,
+main,01C4DC,bmi,01C30E,open,,
+main,01C4DC,fallthrough,01C4E0,open,,
+main,01C4E0,jsr,01CCE8,open,,
+main,01C4E4,bra,01BE28,open,,
+main,01C4EC,bcc,01C500,open,,
+main,01C4EC,fallthrough,01C4EE,open,,
+main,01C4F2,beq,01C500,open,,
+main,01C4F2,fallthrough,01C4F4,open,,
+main,01C4F8,jsr,01C500,open,,
+main,01C518,jsr,013AC4,open,,
+main,01C530,jmp,004582,open,,
+main,01C538,selection phase,01C53C,open,,
+main,01C544,bmi,01C56C,open,,
+main,01C544,fallthrough,01C546,open,,
+main,01C546,jsr,01C842,open,,
+main,01C54A,jsr,01CCE8,open,,
+main,01C552,bne,01BE28,open,,
+main,01C552,fallthrough,01C556,open,,
+main,01C55E,beq,01BE28,open,,
+main,01C55E,fallthrough,01C562,open,,
+main,01C568,bra,01BE28,open,,
+main,01C56C,selection phase,01C570,open,,
+main,01C574,jsr,01CCE8,open,,
+main,01C578,bra,01BE28,open,,
+main,01C842,jsr,01C876,open,,
+main,01C86A,rts,,open,,
+main,01C86C,jsr,01C876,open,,
+main,01C874,rts,,open,,
+main,01C898,rts,,open,,
+main,01C8C6,jsr,0038FA,open,,
+main,01C8D4,counter expired,01C8D8,open,,
+main,01C8D4,dbra,01C8B0,open,,
+main,01C8DA,bcs,01C916,open,,
+main,01C8DA,fallthrough,01C8DC,open,,
+main,01C8FC,jsr,0038FA,open,,
+main,01C90A,counter expired,01C90E,open,,
+main,01C90A,dbra,01C8E4,open,,
+main,01C912,counter expired,01C916,open,,
+main,01C912,dbra,01C8AE,open,,
+main,01C91A,rts,,open,,
+main,01C93A,jsr,01DA42,open,,
+main,01C944,jmp,01DA42,open,,
+main,01C952,rts,,open,,
+main,01C9C4,beq,01C9CC,open,,
+main,01C9C4,fallthrough,01C9C6,open,,
+main,01C9DC,jsr,001884,open,,
+main,01C9EA,jsr,000A60,open,,
+main,01C9F2,rts,,open,,
 main,01CA60,jsr,002D14,open,,
 main,01CA6C,jsr,0008D8,open,,
 main,01CA74,counter expired,01CA78,open,,
 main,01CA74,dbra,01CA48,open,,
 main,01CA78,jsr,000A82,open,,
+main,01CA94,bcs,01CAA0,gekoppeld,video/selection.count + game/selection,onder tien: geen tiental
+main,01CA94,fallthrough,01CA96,gekoppeld,video/selection.count + game/selection,toon één als tiental
+main,01CA98,jsr,01DBB6,gekoppeld,video/selection.count + game/selection,toon voorloopcijfer op X 144
+main,01CA9E,bra,01CAAA,gekoppeld,video/selection.count + game/selection,vervolg met eenheden
+main,01CAAC,jsr,01DBB6,gekoppeld,video/selection.count + game/selection,eenheden op X 160
+main,01CAB8,rts,,gekoppeld,video/selection.count + game/selection,verlaag timer na publicatie
+main,01CABE,jsr,01CAEE,open,,
+main,01CAE0,counter expired,01CAE4,open,,
+main,01CAE0,dbra,01CAD8,open,,
+main,01CAE4,rts,,open,,
+main,01CB0A,bra,01CB56,open,,
+main,01CB2E,bra,01CB56,open,,
+main,01CB5A,bne,01CB66,open,,
+main,01CB5A,fallthrough,01CB5C,open,,
+main,01CB5C,jsr,0038FA,open,,
+main,01CB64,rts,,open,,
+main,01CB66,jsr,01D3BA,open,,
+main,01CB6E,rts,,open,,
+main,01CB9E,counter expired,01CBA2,open,,
+main,01CB9E,dbra,01CB96,open,,
+main,01CBA2,rts,,open,,
 main,01CBB8,bmi,01CBBE,open,,
 main,01CBB8,fallthrough,01CBBA,open,,
 main,01CBBA,jsr,002D14,open,,
 main,01CBC0,counter expired,01CBC4,open,,
 main,01CBC0,dbra,01CBB2,open,,
 main,01CBC8,rts,,open,,
+main,01CBE2,rts,,open,,
+main,01CBEC,jsr,01CC04,open,,
+main,01CC02,rts,,open,,
+main,01CC14,rts,,open,,
 main,01CC48,beq,01CC82,open,,
 main,01CC48,fallthrough,01CC4A,open,,
 main,01CC56,bmi,01CC64,open,,
@@ -8864,6 +9254,56 @@ main,01CC96,fallthrough,01CC98,open,,
 main,01CCB2,jsr,002D14,open,,
 main,01CCC4,jsr,002D14,open,,
 main,01CCCC,rts,,open,,
+main,01CCE6,rts,,open,,
+main,01CCE8,jsr,01CD0C,open,,
+main,01CD0A,rts,,open,,
+main,01CD32,rts,,open,,
+main,01CD48,rts,,open,,
+main,01CD4E,beq,01CD58,open,,
+main,01CD4E,fallthrough,01CD50,open,,
+main,01CD54,beq,01CEF0,open,,
+main,01CD54,fallthrough,01CD58,open,,
+main,01CD6C,beq,01CDBC,open,,
+main,01CD6C,fallthrough,01CD6E,open,,
+main,01CD70,jsr,0024B8,open,,
+main,01CD8E,jsr,0024B8,open,,
+main,01CDA6,bpl,01CDAA,open,,
+main,01CDA6,fallthrough,01CDA8,open,,
+main,01CDAC,bpl,01CDB0,open,,
+main,01CDAC,fallthrough,01CDAE,open,,
+main,01CDB2,bne,01CDB6,open,,
+main,01CDB2,fallthrough,01CDB4,open,,
+main,01CDBA,rts,,open,,
+main,01CDBE,bne,01CDD0,open,,
+main,01CDBE,fallthrough,01CDC0,open,,
+main,01CDC0,jsr,0024B8,open,,
+main,01CDCE,bra,01CDDE,open,,
+main,01CDD0,jsr,0024B8,open,,
+main,01CE00,jsr,0024B8,open,,
+main,01CE12,bcc,01CE16,open,,
+main,01CE12,fallthrough,01CE14,open,,
+main,01CE1C,jsr,0024B8,open,,
+main,01CE2C,rts,,open,,
+main,01CE32,beq,01CE3C,open,,
+main,01CE32,fallthrough,01CE34,open,,
+main,01CE38,beq,01CEF0,open,,
+main,01CE38,fallthrough,01CE3C,open,,
+main,01CE46,jsr,0024B8,open,,
+main,01CE64,jsr,0024B8,open,,
+main,01CE74,rts,,open,,
+main,01CE7A,beq,01CE84,open,,
+main,01CE7A,fallthrough,01CE7C,open,,
+main,01CE80,beq,01CEF0,open,,
+main,01CE80,fallthrough,01CE84,open,,
+main,01CE8E,jsr,0024B8,open,,
+main,01CEA0,jsr,0024B8,open,,
+main,01CEB4,jsr,0024B8,open,,
+main,01CEC4,rts,,open,,
+main,01CEC8,bsr,01CEF0,open,,
+main,01CED8,jsr,0024B8,open,,
+main,01CEEE,rts,,open,,
+main,01CEFC,jsr,001F94,open,,
+main,01CF02,rts,,open,,
 main,01CF82,counter expired,01CF86,open,,
 main,01CF82,dbra,01CF80,open,,
 main,01CFB0,bne,01CFB4,open,,
@@ -8935,50 +9375,50 @@ main,01D43A,dbra,01D430,open,,
 main,01D446,counter expired,01D44A,open,,
 main,01D446,dbra,01D430,open,,
 main,01D44E,rts,,open,,
-main,01D450,jsr,01D48C,open,,
-main,01D454,jsr,01D4D2,open,,
-main,01D45E,bgt,01D450,open,,
-main,01D45E,fallthrough,01D460,open,,
-main,01D460,jsr,01D48C,open,,
-main,01D468,jsr,01D4D2,open,,
-main,01D46C,bra,01D460,open,,
-main,01D46E,jsr,01D4AC,open,,
-main,01D472,jsr,01D4D2,open,,
-main,01D47C,bgt,01D46E,open,,
-main,01D47C,fallthrough,01D47E,open,,
-main,01D47E,jsr,01D4AC,open,,
-main,01D486,jsr,01D4D2,open,,
-main,01D48A,bra,01D47E,open,,
-main,01D48C,jsr,001FBC,open,,
-main,01D4AA,rts,,open,,
-main,01D4AC,jsr,001FBC,open,,
-main,01D4C6,jsr,001FBC,open,,
-main,01D4D0,rts,,open,,
-main,01D4D8,jsr,01D52E,open,,
-main,01D4E0,jsr,0008D8,open,,
-main,01D4EE,bcc,01D4D8,open,,
-main,01D4EE,fallthrough,01D4F0,open,,
-main,01D4F6,jsr,01D52E,open,,
-main,01D4FE,jsr,0008D8,open,,
-main,01D50C,bcc,01D4F6,open,,
-main,01D50C,fallthrough,01D50E,open,,
-main,01D512,jsr,0008D8,open,,
-main,01D520,beq,01D528,open,,
-main,01D520,fallthrough,01D522,open,,
-main,01D522,counter expired,01D526,open,,
-main,01D522,dbra,01D50E,open,,
-main,01D526,rts,,open,,
-main,01D528,jsr,000A82,open,,
-main,01D53E,bcc,01D546,open,,
-main,01D53E,fallthrough,01D540,open,,
-main,01D54E,jsr,002D14,open,,
-main,01D556,rts,,open,,
-main,01D570,bra,01D58A,open,,
-main,01D582,jsr,0008D8,open,,
-main,01D594,bls,01D572,open,,
-main,01D594,fallthrough,01D596,open,,
-main,01D596,jsr,002C62,open,,
-main,01D59A,bra,01D572,open,,
+main,01D450,jsr,01D48C,gekoppeld,game/selection.sparks + video/selection.draw,positie en wachttijd uit één toevalswoord
+main,01D454,jsr,01D4D2,gekoppeld,game/selection.sparks + video/selection.draw,speel gedeelde stercyclus
+main,01D45E,bgt,01D450,gekoppeld,game/selection.sparks + video/selection.draw,volgende ster zonder X-correctie
+main,01D45E,fallthrough,01D460,uitgesteld,game/selection.sparks + video/selection.draw,"8134 hoogwoord ≤ −260: omslag naar X−511; 1BD78 schrijft 812C en niet 8134, indirecte schrijvers toetsen"
+main,01D460,jsr,01D48C,uitgesteld,game/selection.sparks + video/selection.draw,na omslag één trekking; bereikbaarheid via 8134 onderzoeken
+main,01D468,jsr,01D4D2,uitgesteld,game/selection.sparks + video/selection.draw,X−511 na omslag tegenover ongewijzigde spark.x
+main,01D46C,bra,01D460,uitgesteld,game/selection.sparks + video/selection.draw,blijvend verschoven ster zolang taak loopt; omslag niet aangetoond
+main,01D46E,jsr,01D4AC,gekoppeld,game/selection.sparks + video/selection.draw,trek positie voor eerste ster
+main,01D472,jsr,01D4D2,gekoppeld,game/selection.sparks + video/selection.draw,speel gedeelde stercyclus
+main,01D47C,bgt,01D46E,gekoppeld,game/selection.sparks + video/selection.draw,volgende ster zonder X-correctie
+main,01D47C,fallthrough,01D47E,uitgesteld,game/selection.sparks + video/selection.draw,"8134 hoogwoord ≤ −260: omslag naar X−511; 1BD78 schrijft 812C en niet 8134, indirecte schrijvers toetsen"
+main,01D47E,jsr,01D4AC,uitgesteld,game/selection.sparks + video/selection.draw,na omslag twee trekkingen; bereikbaarheid via 8134 onderzoeken
+main,01D486,jsr,01D4D2,uitgesteld,game/selection.sparks + video/selection.draw,X−511 na omslag tegenover ongewijzigde spark.x
+main,01D48A,bra,01D47E,uitgesteld,game/selection.sparks + video/selection.draw,blijvend verschoven ster zolang taak loopt; omslag niet aangetoond
+main,01D48C,jsr,001FBC,gekoppeld,game/selection.sparks + video/selection.draw,positie en wachttijd uit één toevalswoord
+main,01D4AA,rts,,gekoppeld,game/selection.sparks + video/selection.draw,X uit rest modulo 176 en Y uit hoge nibble; wachtbits 4–8
+main,01D4AC,jsr,001FBC,gekoppeld,game/selection.sparks + video/selection.draw,trek positie voor eerste ster
+main,01D4C6,jsr,001FBC,gekoppeld,game/selection.sparks + video/selection.draw,afzonderlijke trekking voor wachttijd
+main,01D4D0,rts,,gekoppeld,game/selection.sparks + video/selection.draw,wacht nul tot 63 extra beurten
+main,01D4D8,jsr,01D52E,gekoppeld,game/selection.sparks + video/selection.draw,toon glint van stap 15 naar nul
+main,01D4E0,jsr,0008D8,gekoppeld,game/selection.sparks + video/selection.draw,één beurt per groeistap
+main,01D4EE,bcc,01D4D8,gekoppeld,game/selection.sparks + video/selection.draw,volgende groeistap
+main,01D4EE,fallthrough,01D4F0,gekoppeld,game/selection.sparks + video/selection.draw,na zestien beurten krimpen
+main,01D4F6,jsr,01D52E,gekoppeld,game/selection.sparks + video/selection.draw,toon glint van stap één naar vijftien
+main,01D4FE,jsr,0008D8,gekoppeld,game/selection.sparks + video/selection.draw,één beurt per krimpstap
+main,01D50C,bcc,01D4F6,gekoppeld,game/selection.sparks + video/selection.draw,volgende krimpstap
+main,01D50C,fallthrough,01D50E,gekoppeld,game/selection.sparks + video/selection.draw,na vijftien beurten onzichtbaar
+main,01D512,jsr,0008D8,gekoppeld,game/selection.sparks + video/selection.draw,wacht één plus variabele vertraging na 31 tekenbeurten
+main,01D520,beq,01D528,gekoppeld,game/selection.sparks + video/selection.draw,stop bij afsluiten selectie
+main,01D520,fallthrough,01D522,gekoppeld,game/selection.sparks + video/selection.draw,vervolg wachtteller
+main,01D522,counter expired,01D526,gekoppeld,game/selection.sparks + video/selection.draw,volgende ster op born plus 32 plus wait
+main,01D522,dbra,01D50E,gekoppeld,game/selection.sparks + video/selection.draw,nog een onzichtbare beurt
+main,01D526,rts,,gekoppeld,game/selection.sparks + video/selection.draw,terug naar positie kiezen
+main,01D528,jsr,000A82,bord,game/selection.sparks + video/selection.draw,A82 beëindigt stertaak
+main,01D53E,bcc,01D546,gekoppeld,game/selection.sparks + video/selection.draw,grotere broncel met directe schaal
+main,01D53E,fallthrough,01D540,gekoppeld,game/selection.sparks + video/selection.draw,kleinere broncel met aangepaste schaal voor dezelfde diameter
+main,01D54E,jsr,002D14,gekoppeld,game/selection.sparks + video/selection.draw,teken gekozen glint rond sterpositie
+main,01D556,rts,,bord,game/selection.sparks + video/selection.draw,bewaar nieuwe F3-spritecursor
+main,01D570,bra,01D58A,bord,F3 spritebuffer 1D558,initieel bereik 40 tot 342
+main,01D582,jsr,0008D8,bord,F3 spritebuffer 1D558,wacht op volgende buffer
+main,01D594,bls,01D572,bord,F3 spritebuffer 1D558,vorig einde niet groter: niets wissen
+main,01D594,fallthrough,01D596,bord,F3 spritebuffer 1D558,oude staart te wissen
+main,01D596,jsr,002C62,bord,F3 spritebuffer 1D558,wis ongebruikte records via 2C62
+main,01D59A,bra,01D572,bord,F3 spritebuffer 1D558,schuif eindposities door
 main,01D79C,beq,01D7A6,open,,
 main,01D79C,fallthrough,01D79E,open,,
 main,01D7A0,beq,01D7B0,open,,
@@ -9340,7 +9780,7 @@ main,01FBAC,bne,01FBB0,open,,
 main,01FBAC,fallthrough,01FBAE,open,,
 main,01FBD6,jsr,0038FA,open,,
 main,01FBE0,rts,,open,,
-main,01FBEA,task 8,01D558,open,,
+main,01FBEA,task 8,01D558,bord,F3 spritebuffer 1D558,start opruimen van oude spriterecords
 main,01FBF4,jsr,000A60,open,,
 main,01FC00,jsr,0008D8,open,,
 main,01FC0C,jsr,00094A,open,,
