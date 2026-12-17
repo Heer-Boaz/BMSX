@@ -521,27 +521,27 @@ main,002498,jsr,0024B8,bord,F3 68020,opschrift bij tweede adres
 main,0024A6,jsr,002544,bord,F3 68020,woord op SP plus acht
 main,0024B0,jsr,002544,bord,F3 68020,woord op SP plus tien
 main,0024B6,bra,0024B6,bord,F3 68020,stilstand na diagnose
-main,0024BC,beq,0024C2,open,,
-main,0024BC,fallthrough,0024BE,open,,
-main,0024C0,bra,0024BA,open,,
-main,0024CE,rts,,open,,
-main,0024DE,counter expired,0024E2,open,,
-main,0024DE,dbra,0024DA,open,,
-main,0024E2,rts,,open,,
-main,002510,bsr,00251E,open,,
-main,002514,bsr,00251E,open,,
-main,002516,bsr,002526,open,,
-main,00251C,rts,,open,,
-main,002520,bne,002526,open,,
-main,002520,fallthrough,002522,open,,
-main,002524,bra,00252E,open,,
-main,002534,rts,,open,,
-main,002542,bra,00254E,open,,
-main,00255E,bcs,002562,open,,
-main,00255E,fallthrough,002560,open,,
-main,002564,counter expired,002568,open,,
-main,002564,dbra,00254E,open,,
-main,00256C,rts,,open,,
+main,0024BC,beq,0024C2,gekoppeld,video/special_menu + field_hud.char_panel,einde label zoals TIME bij 2D686
+main,0024BC,fallthrough,0024BE,gekoppeld,video/special_menu + field_hud.char_panel,volgend FIX-teken in vooraf verpakt paneel
+main,0024C0,bra,0024BA,gekoppeld,video/special_menu + field_hud.char_panel,ga door tot alle tekens zijn verwerkt
+main,0024CE,rts,,bord,video/special_menu + field_hud.char_panel,hervat op even instructieadres achter inline tekst
+main,0024DE,counter expired,0024E2,onbereikbaar,World 1AB46 → 1AC18,enige oproep 1ABA2 in overgeslagen regiowaarschuwing laatste teken
+main,0024DE,dbra,0024DA,onbereikbaar,World 1AB46 → 1AC18,regiobit 1 slaat ook volgende tekens over
+main,0024E2,rts,,onbereikbaar,World 1AB46 → 1AC18,geen terugkeer naar 1ABA6 bij World-regiowaarde 0B
+main,002510,bsr,00251E,bord,video/special_menu + field_hud.char_panel,honderdtallen van lage byte voor serviceteller en overige FIX-cijfers
+main,002514,bsr,00251E,gekoppeld,video/special_menu + field_hud.char_panel,tientallen van resterende tijd bij 2D698
+main,002516,bsr,002526,gekoppeld,video/special_menu + field_hud.char_panel,eenheden altijd zichtbaar ook bij nul
+main,00251C,rts,,gekoppeld,video/special_menu + field_hud.char_panel,terug na decimale tijdweergave
+main,002520,bne,002526,gekoppeld,video/special_menu + field_hud.char_panel,niet nul start cijferreeks
+main,002520,fallthrough,002522,gekoppeld,video/special_menu + field_hud.char_panel,spatie vóór eerste cijfer anders nul
+main,002524,bra,00252E,gekoppeld,video/special_menu + field_hud.char_panel,schrijf vulteken vóór volgend cijfer
+main,002534,rts,,gekoppeld,video/special_menu + field_hud.char_panel,verder met rest na deling
+main,002542,bra,00254E,bord,F3 FIX diagnose,twee hextekens vanaf lage byte voor serviceteller of geluidstest
+main,00255E,bcs,002562,bord,F3 FIX diagnose,cijfer nul tot negen
+main,00255E,fallthrough,002560,bord,F3 FIX diagnose,tel zeven op voor A tot F
+main,002564,counter expired,002568,bord,F3 FIX diagnose,laatste teken van byte of woord
+main,002564,dbra,00254E,bord,F3 FIX diagnose,roteer volgende nibble
+main,00256C,rts,,bord,F3 FIX diagnose,terug na hexweergave inclusief foutscherm 21C6E
 main,00265C,bcs,002668,bord,F3 servicevenster,resterend deel kleiner dan acht
 main,00265C,fallthrough,00265E,bord,F3 servicevenster,vol balkteken
 main,002666,bra,00265A,bord,F3 servicevenster,volgende groep van acht
@@ -821,35 +821,35 @@ main,0034BE,bra,00343A,bord,F3 overdrachtslijst,plan uitbreiding van drie bytes 
 main,0034C6,bra,00343A,bord,F3 overdrachtslijst,plan compacte kleurkopie via 3312
 main,0034CE,bra,00343A,bord,F3 overdrachtslijst,plan linksrotatie via 32E0
 main,0034D6,bra,00343A,bord,F3 overdrachtslijst,plan rechtsrotatie via 32F0
-main,0038DA,rts,,open,,
-main,0038E2,bcc,0038DA,open,,
-main,0038E2,fallthrough,0038E4,open,,
-main,0038EA,bne,0038DA,open,,
-main,0038EA,fallthrough,0038EC,open,,
-main,0038F8,bra,003912,open,,
-main,003918,bmi,003934,open,,
-main,003918,fallthrough,00391A,open,,
-main,00391E,counter expired,003922,open,,
-main,00391E,dbra,003916,open,,
-main,003928,counter expired,00392C,open,,
-main,003928,dbra,003914,open,,
-main,003932,rts,,open,,
-main,00393C,bne,00395C,open,,
-main,00393C,fallthrough,00393E,open,,
-main,003948,beq,00391E,open,,
-main,003948,fallthrough,00394A,open,,
-main,00394A,counter expired,00394E,open,,
-main,00394A,dbra,003942,open,,
-main,003956,counter expired,00395A,open,,
-main,003956,dbra,003942,open,,
-main,00395A,bra,00392C,open,,
-main,003968,beq,00391E,open,,
-main,003968,fallthrough,00396A,open,,
-main,00396A,counter expired,00396E,open,,
-main,00396A,dbra,003960,open,,
-main,003976,counter expired,00397A,open,,
-main,003976,dbra,003960,open,,
-main,00397A,bra,00392C,open,,
+main,0038DA,rts,,geen_effect,dev/tools/pitch_art.pack_pitch,beide adresafwijzingen keren zonder laagwijziging terug
+main,0038E2,bcc,0038DA,geen_effect,dev/tools/pitch_art.pack_pitch,vanaf 100000 geen laaguitvoer
+main,0038E2,fallthrough,0038E4,gekoppeld,dev/tools/pitch_art.pack_pitch,strookadres binnen bereik naar pariteitstest
+main,0038EA,bne,0038DA,geen_effect,dev/tools/pitch_art.pack_pitch,oneven adres slaat strook over
+main,0038EA,fallthrough,0038EC,gekoppeld,dev/tools/pitch_art.pack_pitch,lees attribuutwoord vóór tegelstroom
+main,0038F8,bra,003912,gekoppeld,dev/tools/pitch_art.pack_pitch,strook van vier tegels breed met opgegeven rijtelling
+main,003918,bmi,003934,gekoppeld,dev/tools/playfield_tiles.tile_words,hoog bit markeert gecodeerde reeks
+main,003918,fallthrough,00391A,gekoppeld,dev/tools/playfield_tiles.tile_words,letterlijk tegelnummer
+main,00391E,counter expired,003922,gekoppeld,dev/tools/playfield_tiles.tile_words,rij vol na laatste tegel
+main,00391E,dbra,003916,gekoppeld,dev/tools/playfield_tiles.tile_words,volgend token op dezelfde rij
+main,003928,counter expired,00392C,gekoppeld,dev/tools/playfield_tiles.tile_words,laatste rij bereikt
+main,003928,dbra,003914,gekoppeld,dev/tools/playfield_tiles.tile_words,volgende rij in vlakke uitvoer
+main,003932,rts,,gekoppeld,dev/tools/playfield_tiles.tile_words,tegelreeks voor rechthoek gereed
+main,00393C,bne,00395C,gekoppeld,dev/tools/playfield_tiles.tile_words,bit 12 na ophogen kiest oplopende reeks
+main,00393C,fallthrough,00393E,gekoppeld,dev/tools/playfield_tiles.tile_words,herhaal basiscode
+main,003948,beq,00391E,gekoppeld,dev/tools/playfield_tiles.tile_words,laatste herhaling naar kolomteller
+main,003948,fallthrough,00394A,gekoppeld,dev/tools/playfield_tiles.tile_words,meer kopieën van dezelfde tegel
+main,00394A,counter expired,00394E,gekoppeld,dev/tools/playfield_tiles.tile_words,rijgrens tijdens herhaling
+main,00394A,dbra,003942,gekoppeld,dev/tools/playfield_tiles.tile_words,volgende kopie in huidige rij
+main,003956,counter expired,00395A,gekoppeld,dev/tools/playfield_tiles.tile_words,einde rechthoek binnen herhaling
+main,003956,dbra,003942,gekoppeld,dev/tools/playfield_tiles.tile_words,herhaal verder op volgende rij
+main,00395A,bra,00392C,gekoppeld,dev/tools/playfield_tiles.tile_words,begrens herhaling tot gevraagde tegeloppervlakte
+main,003968,beq,00391E,gekoppeld,dev/tools/playfield_tiles.tile_words,laatste oplopende code naar kolomteller
+main,003968,fallthrough,00396A,gekoppeld,dev/tools/playfield_tiles.tile_words,meer opeenvolgende codes
+main,00396A,counter expired,00396E,gekoppeld,dev/tools/playfield_tiles.tile_words,rijgrens tijdens oplopende reeks
+main,00396A,dbra,003960,gekoppeld,dev/tools/playfield_tiles.tile_words,volgende code in huidige rij
+main,003976,counter expired,00397A,gekoppeld,dev/tools/playfield_tiles.tile_words,einde rechthoek binnen oplopende reeks
+main,003976,dbra,003960,gekoppeld,dev/tools/playfield_tiles.tile_words,vervolg reeks op volgende rij
+main,00397A,bra,00392C,gekoppeld,dev/tools/playfield_tiles.tile_words,begrens oplopende reeks tot gevraagde tegeloppervlakte
 main,003992,jsr,0008D8,open,,
 main,0039A2,jsr,0024B8,open,,
 main,0039BC,jsr,0024FE,open,,

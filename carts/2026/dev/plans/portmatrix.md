@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.934 | 2.968 | 9.308 | 7 | 255 | 89 | 41 | 1.266 | 21,30% |
+| main | 13.934 | 3.004 | 9.258 | 7 | 255 | 92 | 44 | 1.274 | 21,56% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.447 | 2.968 | 9.308 | 7 | 268 | 89 | 41 | 1.766 | 20,54% |
+| Samen | 14.447 | 3.004 | 9.258 | 7 | 268 | 92 | 44 | 1.774 | 20,79% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
