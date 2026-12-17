@@ -119,7 +119,6 @@ def analyze(data, base, mode, vectors, tables, out):
         reserve(0x8a9e, 0x8abe, 'inputs')
         transfer(0x8988, 0x89de, 'input handler')
         transfer(0x8994, 0x89b6, 'input handler')
-        transfer(0x2098e, 0x208d4, 'referee task')
         transfer(0x1d0, 0x1dc, 'boot continuation')
 
     while pending:
@@ -165,6 +164,17 @@ def analyze(data, base, mode, vectors, tables, out):
                     target = None
                 if target is not None:
                     transfer(pc, target, op)
+                    # AE8 stores the address pushed by PEA in the current
+                    # task's +6 vector. PEA 0.w clears it; two PC-relative
+                    # sites have a NOP before the call.
+                    if target == 0xae8:
+                        arg_end = offset-2 if data.startswith(b'\x4e\x71', offset-2) else offset
+                        if data.startswith(b'\x48\x7a', arg_end-4):
+                            disp, = struct.unpack_from('>h', data, arg_end-2)
+                            transfer(base+arg_end-4, base+arg_end-2+disp, 'task vector')
+                        elif data.startswith(b'\x48\x79', arg_end-6):
+                            entry, = struct.unpack_from('>I', data, arg_end-4)
+                            transfer(base+arg_end-6, entry, 'task vector')
                     # Task 7 starts at the longword pushed before its slot ID:
                     # move.l #entry,-(a7); move.w #7,-(a7); jsr 9f0.w
                     if (target == 0x9f0 and data.startswith(b'\x3f\x3c\x00\x07', offset-4)
@@ -210,7 +220,7 @@ def analyze(data, base, mode, vectors, tables, out):
             pc = end
 
     entries = [(target, source, kind) for source, target, kind in edges
-               if kind in ('vector', 'table', 'boot continuation', 'referee task',
+               if kind in ('vector', 'table', 'boot continuation', 'task vector',
                            'task 7', 'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
                            'scene phase', 'jsr', 'bsr')]

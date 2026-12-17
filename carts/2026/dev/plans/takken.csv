@@ -2414,21 +2414,21 @@ main,007240,bne,007238,onbereikbaar,,geen descriptortype uit 3112C zet bit vijf 
 main,007240,fallthrough,007242,gekoppeld,dev/tools/pitch_art.py,grasmatkolom beschikbaar
 main,007274,jsr,0038DC,gekoppeld,dev/tools/pitch_art.py,verwerk veldkolom uit 3128A of 31316
 main,00727C,rts,,gekoppeld,dev/tools/pitch_art.py,veldkolom in gepakte pagina
-main,0072C4,bcc,00733A,open,,
-main,0072C4,fallthrough,0072C6,open,,
-main,0072CA,bne,00733A,open,,
-main,0072CA,fallthrough,0072CC,open,,
-main,0072DC,bne,00733A,open,,
-main,0072DC,fallthrough,0072DE,open,,
-main,0072E4,bne,00733A,open,,
-main,0072E4,fallthrough,0072E6,open,,
-main,0072FE,jsr,0038DC,open,,
-main,00730E,jsr,0038DC,open,,
-main,00731E,jsr,0038DC,open,,
-main,00732E,jsr,0038DC,open,,
-main,007336,counter expired,00733A,open,,
-main,007336,dbra,0072F8,open,,
-main,00733A,rts,,open,,
+main,0072C4,bcc,00733A,gekoppeld,components/crowd.advance,veldgrens vanaf 208: publiek stil
+main,0072C4,fallthrough,0072C6,gekoppeld,components/crowd.advance,tribune zichtbaar: blokkering toetsen
+main,0072CA,bne,00733A,open,,shot.still en replay.show pauzeren de gewone strook; overige schrijvers van -7890 bij uitslag nog vergelijken
+main,0072CA,fallthrough,0072CC,gekoppeld,components/crowd.advance,gewone animatie telt zichtbare beurt
+main,0072DC,bne,00733A,gekoppeld,components/crowd.advance,nog geen acht zichtbare beurten
+main,0072DC,fallthrough,0072DE,gekoppeld,components/crowd.advance,volgende gewone tribunehouding
+main,0072E4,bne,00733A,gekoppeld,components/crowd.advance,cheer.playing blokkeert publicatie door watch
+main,0072E4,fallthrough,0072E6,gekoppeld,components/crowd.advance,gewone pose publiceren via content/terrace
+main,0072FE,jsr,0038DC,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,eerste strook van zes rijen uit 727E
+main,00730E,jsr,0038DC,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,tweede strook vanaf 728E
+main,00731E,jsr,0038DC,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,derde strook vanaf 729E
+main,00732E,jsr,0038DC,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,vierde strook vanaf 72AE
+main,007336,counter expired,00733A,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,beide groepen gevuld
+main,007336,dbra,0072F8,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,herhaal vier kolommen in tweede schermhelft
+main,00733A,rts,,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,gewone tribune gereed
 main,007342,bpl,00734C,open,,
 main,007342,fallthrough,007344,open,,
 main,00734E,bpl,007358,open,,
@@ -3018,6 +3018,7 @@ main,0087D4,bne,0087DE,uitgesteld,,eerste demo
 main,0087D4,fallthrough,0087D6,uitgesteld,,tweede demo
 main,0087D6,jsr,02DEA4,uitgesteld,,actiemenu tweede demo
 main,0087DC,bra,0087E4,uitgesteld,,vervolg na menu
+main,0087E6,task vector,0088AC,uitgesteld,,afbreken demonstratiewedstrijd via 88AC
 main,0087EA,jsr,000AE8,uitgesteld,,uitgang bij onderbreking demo
 main,0087F0,task 7,00895E,uitgesteld,,start geheime invoer tijdens demo; cart leest op titel
 main,0087FA,jsr,0009F0,uitgesteld,,registreer invoertaak
@@ -3260,6 +3261,7 @@ main,009DA8,fallthrough,009DAA,open,,nevenwoord wissen vóór hitcontrole
 main,009DB0,beq,009DB6,open,,geen wachtende treffer
 main,009DB0,fallthrough,009DB2,open,,treffer zonder bit 0
 main,009DB2,jsr,00BEE4,open,,BEE4 na opstelling vergelijken
+main,009DB6,task vector,00BEE4,open,,
 main,009DBA,jsr,000AE8,open,,taakvector voor BEE4
 main,009DD6,jsr,00C69C,open,,C69C na opstelling vergelijken
 main,009DEA,bpl,009EBE,gekoppeld,footballer.update,CPU naar 9EBE
@@ -4241,6 +4243,7 @@ main,00BEF2,counter expired,00BEF6,open,,alle zestien bits onderzocht
 main,00BEF2,dbra,00BEEE,open,,volgend bit van taakwoord
 main,00BEFA,bne,00BEE4,open,,nieuwe opdracht tijdens reactie
 main,00BEFA,fallthrough,00BEFC,open,,geen opdracht meer
+main,00BF00,task vector,00BEE4,open,,
 main,00BF04,jsr,000AE8,open,,taakvector opnieuw instellen bij leeg taakwoord
 main,00BF0A,rts,,open,,terug uit dispatcher na laatste opdracht
 main,00BF0C,table,02400C,gekoppeld,hit_reactions.react,bit 0: contact.dispossessed; rolselectie 2400C apart
@@ -4319,6 +4322,7 @@ main,00C202,bne,00C2D2,gekoppeld,footwork.receive,speler boven grond: terug
 main,00C202,fallthrough,00C206,gekoppeld,footwork.receive,bal naar veldpositie speler
 main,00C216,bne,00C2D2,gekoppeld,footwork.receive,trapknop al actief: actie behouden
 main,00C216,fallthrough,00C21A,gekoppeld,footwork.receive,oude actie beëindigen
+main,00C21C,task vector,00BEE4,open,,
 main,00C220,jsr,000AE8,gekoppeld,footwork.receive,onderbroken duel naar ready
 main,00C22E,bmi,00C2A0,gekoppeld,footwork.receive,al bestuurd: aannamepose
 main,00C22E,fallthrough,00C230,gekoppeld,footwork.receive,CPU: aantal bestuurders toetsen
@@ -4401,6 +4405,7 @@ main,00C534,fallthrough,00C536,gekoppeld,hit_reactions.land,westelijke valpose 2
 main,00C53E,jsr,02071A,gekoppeld,hit_reactions.land,overtreding toetsen bij landing
 main,00C546,bcc,00C55E,gekoppeld,hit_reactions.land,doorspelen: prone
 main,00C546,fallthrough,00C548,gekoppeld,hit_reactions.land,overtreding: injured en patiënt vastleggen
+main,00C550,task vector,009D9E,open,,
 main,00C554,jsr,000AE8,gekoppeld,hit_reactions.land,hervatten via carried_off na verzorging
 main,00C568,jsr,00CE48,gekoppeld,hit_reactions.states,liggende pose per richting
 main,00C570,jsr,0008D8,gekoppeld,hit_reactions.states,liggende pose één beurt vasthouden
@@ -5550,6 +5555,7 @@ main,010310,jsr,0009E6,gekoppeld,game/replay.state,tape.show selecteert opgeslag
 main,01031A,jsr,0008D8,gekoppeld,game/replay.state,tweede beeld onder afdekking via enter
 main,010326,jsr,0105B2,gekoppeld,game/replay.state,verklein positieve cover tot nul
 main,01032A,jsr,010554,gekoppeld,game/replay.state,REPLAY zichtbaar tijdens replay_skippable
+main,010332,task vector,01050E,gekoppeld,game/replay.state,overslaan activeert vertrek uit replay
 main,010336,jsr,000AE8,gekoppeld,game/replay.state,uitgang naar leave bij afbreken
 main,01033C,task 7,010512,gekoppeld,game/replay.state,skipcontrole via match.advance
 main,010346,jsr,0009F0,gekoppeld,game/replay.state,skipcontrole via match.advance
@@ -5602,6 +5608,7 @@ main,0104F2,counter expired,0104F6,gekoppeld,goal_actors.return_from_replay,alle
 main,0104F2,dbra,0104D4,gekoppeld,goal_actors.return_from_replay,volgende veldspeler
 main,0104FE,jsr,0105EA,gekoppeld,game/replay.state,negatieve cover terug naar nul
 main,01050C,rts,,gekoppeld,game/replay.state,leave naar await_cast
+main,01050E,bra,01043A,gekoppeld,game/replay.state,zelfde vertrek als bij natuurlijke afloop via leave
 main,01051E,bmi,010550,gekoppeld,game/match.advance,geen skip zonder pad
 main,01051E,fallthrough,010520,gekoppeld,game/match.advance,lees betreffende pad
 main,01052A,jsr,0008D8,gekoppeld,game/match.advance,skiptoets per beurt
@@ -5923,8 +5930,10 @@ main,0110A8,fallthrough,0110AC,open,,
 main,0110B2,beq,0110C2,open,,
 main,0110B2,fallthrough,0110B4,open,,
 main,0110C0,jmp,indirect,open,,
+main,0110C6,task vector,01101A,open,,
 main,0110CA,jsr,000AE8,open,,
 main,0110D0,bra,011110,open,,
+main,0110DE,task vector,01101A,open,,
 main,0110E2,jsr,000AE8,open,,
 main,0110F8,jsr,01174A,open,,
 main,011102,jsr,0117A6,open,,
@@ -7184,7 +7193,7 @@ main,016E24,bra,016BA6,gekoppeld,video/camera.follow,volgende beurt onderwerp op
 main,016E2C,jsr,00099C,open,,
 main,016E48,beq,016E4E,open,,
 main,016E48,fallthrough,016E4A,open,,
-main,016E52,jsr,0009E6,open,,
+main,016E52,jsr,0009E6,gekoppeld,game/goal_sequence + components/crowd,start juichen na doelpunt
 main,016E5C,bpl,016E68,open,,
 main,016E5C,fallthrough,016E5E,open,,
 main,016E62,jsr,001884,open,,
@@ -7311,7 +7320,7 @@ main,0171E4,beq,0171F0,open,,
 main,0171E4,fallthrough,0171E6,open,,
 main,0171EA,jsr,001A58,open,,
 main,0171F4,jsr,0008D8,open,,
-main,0171FE,jsr,000AF4,open,,
+main,0171FE,jsr,000AF4,gekoppeld,game/goal_sequence + components/crowd,stop juichen bij terugleggen bal
 main,01720A,jsr,0181C6,open,,
 main,017228,beq,017244,open,,
 main,017228,fallthrough,01722A,open,,
@@ -7645,6 +7654,7 @@ main,017C76,bne,017C84,open,,
 main,017C76,fallthrough,017C78,open,,
 main,017C88,jsr,00C7FA,open,,
 main,017C8E,bra,017A0E,open,,
+main,017C9A,task vector,017CB8,open,,
 main,017CA0,jsr,000AE8,open,,
 main,017CAE,jsr,0008D8,open,,
 main,017CB4,counter expired,017CB8,open,,
@@ -8249,9 +8259,15 @@ main,018EB8,bgt,018E88,open,,
 main,018EB8,fallthrough,018EBA,open,,
 main,018ECA,jsr,001898,open,,
 main,018ED0,jsr,019552,open,,
-main,018ED8,jsr,000AE8,open,,
-main,018EDE,jsr,018F0A,open,,
-main,018EE2,bra,018EDE,open,,
+main,018ED4,task vector,018EE4,gekoppeld,game/penalties.release_penalty_net,vervolg bij loslaten uit het net
+main,018ED8,jsr,000AE8,gekoppeld,game/penalties.release_penalty_net,koppel vervolg aan strafschop
+main,018EDE,jsr,018F0A,gekoppeld,game/penalties.release_penalty_net,toon bal op trefpunt tot loslaten
+main,018EE2,bra,018EDE,gekoppeld,game/penalties.release_penalty_net,aanhouden zolang net actief is
+main,018EE4,jsr,0085EE,gekoppeld,game/penalties.release_penalty_net,reflect_y en een kwart van de snelheid behouden
+main,018EF4,jsr,0082B0,gekoppeld,ball.advance_flight,snelheidsvector na weerkaatsing
+main,018EFA,jsr,0082F0,gekoppeld,ball.advance_flight,positie en hoogte na weerkaatsing
+main,018F00,jsr,018F0A,gekoppeld,game/penalties.release_penalty_net,publiceer stuiterende bal tijdens reactie
+main,018F04,bra,018EF4,gekoppeld,game/penalties.release_penalty_net,volgende vluchtbeurt zolang reactie duurt
 main,018F0E,jsr,0067D2,open,,
 main,018F26,bcs,018F2E,open,,
 main,018F26,fallthrough,018F28,open,,
@@ -9436,6 +9452,7 @@ main,020868,bcc,02086E,open,,
 main,020868,fallthrough,02086A,open,,
 main,02086C,rts,,open,,
 main,020872,rts,,open,,
+main,02088E,task vector,0208D4,open,,
 main,020894,jsr,000AE8,open,,
 main,0208BA,jsr,0008D8,open,,
 main,0208CE,jmp,indirect,open,,
@@ -9468,7 +9485,7 @@ main,02095C,bpl,020960,open,,
 main,02095C,fallthrough,02095E,open,,
 main,020966,jsr,020E8C,open,,
 main,020986,jsr,02A148,open,,
-main,02098E,referee task,0208D4,open,,
+main,02098E,task vector,0208D4,open,,
 main,020992,jsr,000AE8,open,,
 main,02099E,bne,0209B6,open,,
 main,02099E,fallthrough,0209A0,open,,
@@ -9484,8 +9501,10 @@ main,0209F8,bra,021410,open,,
 main,020A0C,bcs,021082,open,,
 main,020A0C,fallthrough,020A10,open,,
 main,020A10,bra,02117C,open,,
+main,020A18,task vector,0208D4,open,,
 main,020A1C,jsr,000AE8,open,,
 main,020A26,bra,02152A,open,,
+main,020A2E,task vector,0208D4,open,,
 main,020A32,jsr,000AE8,open,,
 main,020A56,beq,020A5C,open,,
 main,020A56,fallthrough,020A58,open,,
@@ -9497,12 +9516,14 @@ main,020A7A,jsr,00202C,open,,
 main,020A90,jsr,020E8C,open,,
 main,020A94,bra,020BEE,open,,
 main,020A9C,jsr,001884,open,,
+main,020AA8,task vector,0208D4,open,,
 main,020AAC,jsr,000AE8,open,,
 main,020AC4,bge,020ACA,open,,
 main,020AC4,fallthrough,020AC6,open,,
 main,020AD8,jsr,020E8C,open,,
 main,020ADC,bra,02161C,open,,
 main,020AE4,jsr,001884,open,,
+main,020AF0,task vector,0208D4,open,,
 main,020AF4,jsr,000AE8,open,,
 main,020B0E,bpl,020B14,open,,
 main,020B0E,fallthrough,020B10,open,,
@@ -9518,6 +9539,7 @@ main,020BC4,bra,020E28,open,,
 main,020BE6,bpl,020E28,open,,
 main,020BE6,fallthrough,020BEA,open,,
 main,020BEA,jsr,021588,open,,
+main,020BF2,task vector,0208D4,open,,
 main,020BF6,jsr,000AE8,open,,
 main,020C02,bmi,020B96,open,,
 main,020C02,fallthrough,020C04,open,,
@@ -9592,6 +9614,7 @@ main,020F30,fallthrough,020F34,open,,
 main,020F36,beq,0208B0,open,,
 main,020F36,fallthrough,020F3A,open,,
 main,020F60,bra,0208B0,open,,
+main,020F76,task vector,0208D4,open,,
 main,020F7A,jsr,000AE8,open,,
 main,020F8E,jsr,0216DA,open,,
 main,020F96,jsr,02103C,open,,
@@ -10722,6 +10745,7 @@ main,02448E,fallthrough,024490,open,,
 main,024496,jsr,00C6CE,open,,
 main,0244A0,jsr,0008D8,open,,
 main,0244A8,bra,02448A,open,,
+main,0244AA,task vector,00BEE4,open,,
 main,0244B0,jsr,000AE8,open,,
 main,0244C2,beq,0244E4,open,,
 main,0244C2,fallthrough,0244C4,open,,
@@ -10765,6 +10789,7 @@ main,0246A2,jsr,02417E,open,,
 main,0246B0,jsr,0008D8,open,,
 main,0246C2,bpl,024694,open,,
 main,0246C2,fallthrough,0246C4,open,,
+main,0246C8,task vector,009D9E,open,,
 main,0246CE,jsr,000AE8,open,,
 main,0246DC,jsr,02417E,open,,
 main,0246E8,jsr,0008D8,open,,
@@ -10855,6 +10880,7 @@ main,024AAE,jsr,0008D8,open,,
 main,024AC2,bne,024AA0,open,,
 main,024AC2,fallthrough,024AC4,open,,
 main,024AC4,rts,,open,,
+main,024AC6,task vector,00BEE4,open,,
 main,024ACC,jsr,000AE8,open,,
 main,024AEC,jsr,024058,open,,
 main,024B0A,beq,024EC6,open,,
@@ -10998,6 +11024,7 @@ main,0251AA,bra,024364,open,,
 main,0251AE,jsr,001FBC,open,,
 main,0251BA,rts,,open,,
 main,0251C4,bra,0251A2,open,,
+main,0251C6,task vector,00BEE4,open,,
 main,0251CC,jsr,000AE8,open,,
 main,0251F4,beq,025216,open,,
 main,0251F4,fallthrough,0251F6,open,,
@@ -11069,6 +11096,7 @@ main,02541C,bpl,0253F8,open,,
 main,02541C,fallthrough,02541E,open,,
 main,02541E,bra,025336,open,,
 main,025422,bra,024F2A,open,,
+main,025426,task vector,00BEE4,open,,
 main,02542C,jsr,000AE8,open,,
 main,025454,jsr,001FBC,open,,
 main,025460,jsr,001FBC,open,,
@@ -11078,6 +11106,7 @@ main,025480,fallthrough,025484,open,,
 main,025484,counter expired,025488,open,,
 main,025484,dbra,02546C,open,,
 main,025488,bra,02544C,open,,
+main,02548A,task vector,00BEE4,open,,
 main,025490,jsr,000AE8,open,,
 main,0254AE,jsr,0241F0,open,,
 main,0254B6,beq,02505C,open,,
@@ -11198,6 +11227,7 @@ main,025C7A,jsr,0068CA,gekoppeld,game/field_flags.flight,video/pitch_sprites sch
 main,025C86,jmp,002F7A,gekoppeld,game/field_flags.flight,plaats doek op dezelfde diepte als schaduw
 main,025C8A,rts,,gekoppeld,game/field_flags.flight,geen doek buiten zichtvenster
 main,025C92,jsr,001FBC,open,,
+main,025CA6,task vector,025DA0,open,,
 main,025CAC,jsr,000AE8,open,,
 main,025CDA,jsr,000A56,open,,
 main,025CE6,jsr,0008D8,open,,
@@ -11222,6 +11252,10 @@ main,025D94,fallthrough,025D96,open,,
 main,025D98,beq,025E8E,open,,
 main,025D98,fallthrough,025D9C,open,,
 main,025D9C,bra,025F74,open,,
+main,025DA0,jsr,000A90,open,,
+main,025DAA,jsr,001A58,open,,
+main,025DB6,jsr,001A58,open,,
+main,025DC2,rts,,open,,
 main,025DC8,jsr,00099C,open,,
 main,025DD6,jsr,006C12,open,,
 main,025DE0,jsr,0009E6,open,,
@@ -12262,19 +12296,21 @@ main,02A2F2,ble,02A2FA,open,,
 main,02A2F2,fallthrough,02A2F4,open,,
 main,02A2F8,bra,02A312,open,,
 main,02A314,rts,,open,,
-main,02C5D2,jsr,000AE8,open,,
-main,02C5F0,bgt,02C60E,open,,
-main,02C5F0,fallthrough,02C5F2,open,,
-main,02C5FC,jsr,02C640,open,,
-main,02C60A,jsr,02C640,open,,
-main,02C612,bge,02C624,open,,
-main,02C612,fallthrough,02C614,open,,
-main,02C628,jsr,0008D8,open,,
-main,02C630,bra,02C5EC,open,,
-main,02C658,jsr,0038FA,open,,
-main,02C66C,counter expired,02C670,open,,
-main,02C66C,dbra,02C646,open,,
-main,02C670,rts,,open,,
+main,02C5CE,task vector,02C634,gekoppeld,game/goal_sequence + components/crowd,set_celebrating(false) geeft publiek weer vrij
+main,02C5D2,jsr,000AE8,gekoppeld,game/goal_sequence + components/crowd,afbreken via spot_ball
+main,02C5F0,bgt,02C60E,gekoppeld,game/goal_sequence + components/crowd,juichhouding nog niet publiceren
+main,02C5F0,fallthrough,02C5F2,gekoppeld,game/goal_sequence + components/crowd,eerste publicatie op beurt acht en daarna elke acht beurten
+main,02C5FC,jsr,02C640,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,eerste groep juichers
+main,02C60A,jsr,02C640,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,tweede groep met dezelfde pose
+main,02C612,bge,02C624,gekoppeld,game/goal_sequence + components/crowd,wacht op volgende juichhouding
+main,02C612,fallthrough,02C614,gekoppeld,game/goal_sequence + components/crowd,volgende pose modulo acht en nieuwe wachttijd
+main,02C628,jsr,0008D8,gekoppeld,game/goal_sequence + components/crowd,advance telt een stadionbeurt
+main,02C630,bra,02C5EC,gekoppeld,game/goal_sequence + components/crowd,herhaal juichcyclus zolang actief
+main,02C63A,jsr,000A82,gekoppeld,game/goal_sequence + components/crowd,stop crowd_cheer zonder laatste pose te wissen
+main,02C658,jsr,0038FA,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,vier kolommen uit 2C672 met bank C44E
+main,02C66C,counter expired,02C670,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,vier kolommen gereed
+main,02C66C,dbra,02C646,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,volgende kolom in groep
+main,02C670,rts,,gekoppeld,dev/tools/stadium_art.py + video/stadium_planes.terrace,juichgroep beschikbaar
 main,02C6F2,effect continuation,02C7A8,gekoppeld,goal_net.strike,vervolg met deform
 main,02C704,blt,02C70A,gekoppeld,goal_net.strike,onder verre paal
 main,02C704,fallthrough,02C706,gekoppeld,goal_net.strike,laatste sectie
@@ -12355,7 +12391,7 @@ main,02CA36,fallthrough,02CA38,open,,
 main,02CA38,jsr,02CE64,open,,
 main,02CA40,bgt,02CA38,open,,
 main,02CA40,fallthrough,02CA42,open,,
-main,02CA52,jsr,000AF4,open,,
+main,02CA52,jsr,000AF4,gekoppeld,game/penalties.release_penalty_net,zelfde uitgifte bij losse strafschop
 main,02CA58,task 7,01914A,open,,
 main,02CA62,jsr,0009F0,open,,
 main,02CA68,jsr,02CE64,open,,
@@ -12383,13 +12419,13 @@ main,02CB46,fallthrough,02CB48,open,,
 main,02CB4C,jsr,0008D8,open,,
 main,02CB52,bra,02CB42,open,,
 main,02CB58,jsr,02CE64,open,,
-main,02CB60,jsr,000AF4,open,,
+main,02CB60,jsr,000AF4,gekoppeld,rules/shootout.record + rules/shootout.complete,uitkomst van genomen strafschop registreren
 main,02CB70,bne,02CB96,open,,
 main,02CB70,fallthrough,02CB72,open,,
 main,02CB72,jsr,02CE64,open,,
 main,02CB7A,bgt,02CB72,open,,
 main,02CB7A,fallthrough,02CB7C,open,,
-main,02CB8C,jsr,000AF4,open,,
+main,02CB8C,jsr,000AF4,gekoppeld,game/penalties.release_penalty_net,na doelpunt opdracht aan strafschopbal
 main,02CB96,jsr,02CE64,open,,
 main,02CB9C,counter expired,02CBA0,open,,
 main,02CB9C,dbra,02CB96,open,,
@@ -12404,7 +12440,7 @@ main,02CBDC,fallthrough,02CBDE,open,,
 main,02CBE4,bra,02CBEC,open,,
 main,02CBE6,counter expired,02CBEA,open,,
 main,02CBE6,dbra,02CBDA,open,,
-main,02CBFE,jsr,000AF4,open,,
+main,02CBFE,jsr,000AF4,gekoppeld,rules/shootout.record + rules/shootout.complete,resterende vakken sluiten bij beslissing
 main,02CC04,bra,02CC8A,open,,
 main,02CC0C,bne,02CC54,open,,
 main,02CC0C,fallthrough,02CC0E,open,,
@@ -12430,7 +12466,8 @@ main,02CC9A,task 7,01948A,open,,
 main,02CCA4,jsr,0009F0,open,,
 main,02CCAA,jsr,02CE64,open,,
 main,02CCAE,bra,02CCAA,open,,
-main,02CCE2,jsr,000AE8,open,,
+main,02CCDE,task vector,02CD5C,gekoppeld,rules/shootout.record + rules/shootout.complete,uitslagverwerking voor het strafschopbord
+main,02CCE2,jsr,000AE8,gekoppeld,rules/shootout.record + rules/shootout.complete,op elke poging reageren
 main,02CCF4,blt,02CCFC,open,,
 main,02CCF4,fallthrough,02CCF6,open,,
 main,02CD0C,bge,02CD12,open,,
@@ -12446,6 +12483,22 @@ main,02CD46,dbra,02CD24,open,,
 main,02CD4C,jsr,02CE24,open,,
 main,02CD54,jsr,0008D8,open,,
 main,02CD5A,bra,02CD12,open,,
+main,02CD64,blt,02CD94,open,,bereikbaarheid van 28CB kleiner dan twee bij signaal aan taak 41 onderzoeken
+main,02CD64,fallthrough,02CD66,gekoppeld,rules/shootout.record + rules/shootout.complete,missers treffers en afsluiting verwerken
+main,02CD6A,beq,02CDA0,gekoppeld,rules/shootout.record + rules/shootout.complete,code vijf sluit resterende vakken
+main,02CD6A,fallthrough,02CD6C,gekoppeld,rules/shootout.record + rules/shootout.complete,markeer treffer of misser
+main,02CD76,beq,02CD7A,gekoppeld,rules/shootout.record + rules/shootout.complete,even poging telt voor eerste ploeg
+main,02CD76,fallthrough,02CD78,gekoppeld,rules/shootout.record + rules/shootout.complete,oneven poging telt voor tweede ploeg
+main,02CD8A,blt,02CD90,gekoppeld,rules/shootout.record + rules/shootout.complete,eerste tien pogingen direct indexeren
+main,02CD8A,fallthrough,02CD8C,gekoppeld,rules/shootout.record + rules/shootout.complete,na tien alleen pariteit behouden
+main,02CD94,task vector,02CD5C,gekoppeld,rules/shootout.record + rules/shootout.complete,volgende uitslag via dezelfde record-functie
+main,02CD98,jsr,000AE8,gekoppeld,rules/shootout.record + rules/shootout.complete,bord blijft actief na registratie
+main,02CD9E,rts,,gekoppeld,rules/shootout.record + rules/shootout.complete,resultaat verwerkt
+main,02CDAC,bge,02CD94,gekoppeld,rules/shootout.record + rules/shootout.complete,na tien geen ongebruikte vakken
+main,02CDAC,fallthrough,02CDAE,gekoppeld,rules/shootout.record + rules/shootout.complete,eerste ongebruikte vak afsluiten
+main,02CDB8,bcs,02CDAE,gekoppeld,rules/shootout.record + rules/shootout.complete,volgend ongebruikt vak
+main,02CDB8,fallthrough,02CDBA,gekoppeld,rules/shootout.record + rules/shootout.complete,tien vakken afgewerkt
+main,02CDBA,bra,02CD94,gekoppeld,rules/shootout.record + rules/shootout.complete,einde van het invullen
 main,02CDEE,beq,02CDFC,open,,
 main,02CDEE,fallthrough,02CDF0,open,,
 main,02CDF6,bcc,02CE10,open,,
@@ -12473,7 +12526,8 @@ main,02CE86,rts,,open,,
 main,02CEAC,counter expired,02CEB0,open,,
 main,02CEAC,dbra,02CEA8,open,,
 main,02CEB0,rts,,open,,
-main,02CEB6,jsr,000AE8,open,,
+main,02CEB2,task vector,02D1AE,gekoppeld,actors/footballer/penalty_kick.meter,bevestigingsstap op de krachtmeter
+main,02CEB6,jsr,000AE8,gekoppeld,actors/footballer/penalty_kick.meter,bevestiging bij vergrendelde kracht
 main,02CEEA,bne,02CF1C,open,,
 main,02CEEA,fallthrough,02CEEC,open,,
 main,02CEF6,jsr,000A56,open,,
@@ -12541,6 +12595,13 @@ main,02D19A,rts,,open,,
 main,02D1A6,ble,02D1AC,open,,
 main,02D1A6,fallthrough,02D1A8,open,,
 main,02D1AC,rts,,open,,
+main,02D1B8,ble,02D1C0,gekoppeld,actors/footballer/penalty_kick.meter,na twee erbij hoogstens 112
+main,02D1B8,fallthrough,02D1BA,gekoppeld,actors/footballer/penalty_kick.meter,boven 112 terug naar nul
+main,02D1BE,bra,02D1D4,gekoppeld,actors/footballer/penalty_kick.meter,terug na overschrijding
+main,02D1C0,blt,02D1D4,gekoppeld,actors/footballer/penalty_kick.meter,onder vol vermogen zonder loting
+main,02D1C0,fallthrough,02D1C2,gekoppeld,actors/footballer/penalty_kick.meter,precies 112: loting
+main,02D1C2,jsr,001FBC,gekoppeld,actors/footballer/penalty_kick.meter,random lage twee bits ongelijk nul geeft 111 in plaats van 112
+main,02D1D4,rts,,gekoppeld,actors/footballer/penalty_kick.meter,vastgelegde kracht voor aanloop
 main,02D1F6,bne,02D224,open,,
 main,02D1F6,fallthrough,02D1F8,open,,
 main,02D1FA,blt,02D20E,open,,

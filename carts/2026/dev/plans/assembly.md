@@ -20,10 +20,14 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 33045 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1007 | 83 |
+| Instructies via statische paden | 33110 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1016 | 83 |
 | Indirecte of niet gedecodeerde locaties | 92 | 7 |
-| Niet ingedeelde intervallen | 344 | 38 |
+| Niet ingedeelde intervallen | 340 | 38 |
+De 33 aanroepen van AE8 schrijven de taakvector op +6. De index volgt de 29
+PEA-adressen (ook de twee met een tussenliggende NOP). Vier PEA 0.w wissen
+de vector en leveren geen nieuwe ingang. Het gaat onder meer om de terugkaatsing
+uit het strafschopnet op 18EE4 en het einde van het juichen op 2C634.
 
 21BBC leest 51 records vanaf 21CA6. De index volgt de laatste vier bytes
 van ieder record naar de ingang voor 21C10, plus negen latere toewijzingen
