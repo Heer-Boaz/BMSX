@@ -270,3 +270,39 @@ BIOS traceback adapt in their own code; tests that expect a stack without builti
   `switchThread` in dispatch.cpp), then cleanup (`ProtectedField` layout/names,
   `ThreadField::CallBase/ReturnCount`, `FF_COROUTINE_ENTRY`, `frameIsConcat`).
   Debug aid: scratchpad `machine_program.ts.diag` (helper that keeps the failing program set).
+- 2026-12-17: step 2+3, TS mirror done (5bdded1d8). Same functions as C++ in cpu.ts,
+  interpreter/close.ts, calls.ts, table_ops.ts (`invokeImplicit(cpu, continuation, method,
+  receiver, operand?, assignment?, first, unread)`), concat.ts, comparison.ts, dispatch.ts
+  (`settle` at the loop top). Frame readers: `FrameCursor.code`/`captureCount` (C++ too): a
+  builtin frame has code address 0, no captures, and a frame called by one has call site 0.
+  BIOS `error` walks real frames (index starts at `frame_count - 2`: frame_count's own frame is
+  on top), the REPL owner frame likewise. Studio: `RuntimeStackFrame.function`, a builtin frame
+  is named by its primitive (`__bmsx_error`).
+  Ran: `npm test -- lua` (15 bundles), `machine` (909), `studio` (1215), `toolchain` (174),
+  `hosts` (62) all pass; x86 machine contract tests (12 files) pass; CTest 80/80; conformance
+  coroutines, frame-evaluation-parity, table-iteration, bios-float-parity, gc-stress,
+  gc-pressure, terminal-parity pass (TS vs x86).
+  Tests changed for the frame contract: `tests/helpers/frame_evaluation.ts` (`frame_count - 2`,
+  suspended coroutine has 2 frames: its function and the `yield`; a suspended frame extends to
+  the frame above it, so "reserved scratch above top" is gone; a pcall target has call site 0
+  and the pcall frame below it holds the site), `tests/machine/firmware_frame_evaluation.test.ts`,
+  `tests/machine/runtime_timing.test.ts` (pcall frame in the depth),
+  `tests/studio/assistant_tools_test_runs.test.ts` (`__bmsx_error` frame on top of `error`).
+
+ARM stage design (builtin frames in the asm interpreter), in two cuts.
+
+Protocol (vm_arm.dasc fast functions): `ins_call` into a builtin stores the link at the frame
+slot and sets BASE to the arguments; the handler's results lie from BASE-8 up; `->fff_res`
+reads the link at BASE-4: a Lua link restores PC, reads the CALL word at PC-4 for A and B,
+pads/sets MULTRES and restores BASE; any other link, or a consumed SAVE_PC, leaves through
+the runtime. NARGS is kept for the runtime in `ScalarWindow::nargs` (handlers clobber CARG4).
+INS keeps `op_call` in its opcode byte during a handler: shared table code tells the fast
+function context from the opcode context by it.
+
+Cut 1 (correct, all tests green on the Mini): frame at entry; `fff_res` in asm for a Lua link;
+two externs: `ff_fallback` (publish the builtin frame, `CPU::settle`, resume) and `ff_return`
+(results placed, leave through `CPU::returnValues`). pcall/xpcall, coroutine transfers and
+returns through a PCALL link go to the runtime. `mmcall` uses `linkDetached`. `FF_P`/`FF_X`,
+`vm_returnp_ff`, `fff_unprotect`, `call_builtin`, `switch_thread`, `run_metaFrame` go.
+Cut 2 (LuaJIT asm paths back): `ff_pcall`/`ff_xpcall` enter the target with a PCALL link,
+`->vm_returnp` in asm, coroutine resume/yield through the waiting frames.
