@@ -96,9 +96,8 @@
 |  uxtb RB, INS
 |  cmp RB, #op_call
 |  beq >4
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG3, CARG1, #2, #19
-|  add CARG3, RB, CARG3, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add CARG3, RB, CARG1
 |  check_method CARG3, CARG4, mm_length, ->vmeta_len
 |4:
 |  ldr CARG1, [DISPATCH, #run_heap]

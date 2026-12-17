@@ -237,9 +237,8 @@
 |  ldr meta, [table, #tab_meta]
 |  cmp meta, #0
 |  beq >8
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx meta, meta, #2, #19
-|  add meta, RB, meta, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add meta, RB, meta
 |  ldrb meta, [meta, #tab_nomm]
 |  tst meta, #mask
 |  beq slow

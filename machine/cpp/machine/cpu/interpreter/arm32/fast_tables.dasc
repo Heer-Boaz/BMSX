@@ -15,16 +15,14 @@
 |  mov CARG2, CARG1
 |  mov CARG1, CARG3
 |->meta:
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  add CARG1, RB, CARG1, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add CARG1, RB, CARG1
 |  ldr CARG1, [CARG1, #tab_meta]
 |// RA holds the default result during the probe.
 |  and RA, CARG1, RA
 |  cmp CARG1, #0
 |  beq >3
-|  ubfx CARG3, CARG1, #2, #19
-|  add CARG3, RB, CARG3, lsl #2
+|  add CARG3, RB, CARG1
 |  string_node CARG1, >3, CARG3
 |  ldrd CARG1, [CARG1]
 |  uxtb CARG2, CARG2
@@ -42,9 +40,8 @@
 |  cmp CARG2, #tag_table
 |  cmpeq CARG4, #tag_table
 |  bne ->fff_fallback
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG2, CARG1, #2, #19
-|  add CARG2, RB, CARG2, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add CARG2, RB, CARG1
 |  ldr CARG4, [CARG2, #tab_meta]
 |  cmp CARG4, #0
 |  bne ->fff_fallback
@@ -80,10 +77,9 @@
 |  cmp CARG2, #tag_table
 |  bne ->fff_fallback
 |  ldrd CARG3, [RC, #16]
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
+|  ldr RB, [DISPATCH, #run_guest]
 |  mov CARG2, CARG3
-|  add RC, RB, CARG1, lsl #2
+|  add RC, RB, CARG1
 |  cmp CARG4, #tag_string
 |  beq >3
 |  cmp CARG4, #tag_int
@@ -94,8 +90,7 @@
 |  cmp CARG2, CARG1
 |  bhs ->ram_sparse
 |  ldr CARG1, [RC, #tab_values]
-|  ubfx CARG1, CARG1, #2, #19
-|  add RB, RB, CARG1, lsl #2
+|  add RB, RB, CARG1
 |  add CARG1, RB, CARG2, lsl #3
 |  cmp RA, #0
 |  beq ->raw_value
@@ -109,8 +104,6 @@
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
 |  beq ->revive_raw
-|  cmp CARG4, #0
-|  beq ->remove_field
 |->raw_store:
 |  cmp CARG4, #tag_float
 |  bls ->field_store

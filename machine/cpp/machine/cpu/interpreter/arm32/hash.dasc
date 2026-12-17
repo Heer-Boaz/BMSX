@@ -25,8 +25,7 @@
 |->ram_hash:
 |  ldr CARG1, [RC, #tab_hash]
 |  ldr CARG3, [RC, #tab_nodes]
-|  ubfx CARG3, CARG3, #2, #19
-|  add RB, RB, CARG3, lsl #2
+|  add RB, RB, CARG3
 |  b ->hash
 |
 |->rom_hash_key:
@@ -141,8 +140,6 @@
 |  cmp CARG4, #0
 |  beq ->fff_fallback
 |  ldrd CARG3, [CARG2, #24]
-|  cmp CARG4, #0
-|  beq ->remove_field
 |  b ->raw_store
 |->hash_read:
 |  decode_RA8 RA, INS

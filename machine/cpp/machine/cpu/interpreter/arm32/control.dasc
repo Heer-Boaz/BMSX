@@ -91,11 +91,9 @@
 |  cmp CARG2, #tag_table
 |  cmpeq CARG4, #tag_table
 |  bne >2
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG2, CARG1, #2, #19
-|  ubfx CARG4, CARG3, #2, #19
-|  add CARG2, RB, CARG2, lsl #2
-|  add CARG4, RB, CARG4, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add CARG2, RB, CARG1
+|  add CARG4, RB, CARG3
 |  check_method CARG2, CARG2, mm_equal, >9
 |  check_method CARG4, CARG4, mm_equal, >9
 |  cmp CARG1, CARG3

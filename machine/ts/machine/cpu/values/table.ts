@@ -287,8 +287,7 @@ export class TableRecords {
 		if (slot < 0) { result.slot = slot; return isNil(value) && !this.fastMetatable(record, MM_NEW_INDEX); }
 		const node = nodes + (slot * HASH_NODE_BYTES);
 		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
-			if (isNil(value)) this.markHashNodeDead(node);
-			else this.overwriteNode(record, node, value);
+			this.overwriteNode(record, node, value);
 		} else {
 			if (this.fastMetatable(record, MM_NEW_INDEX)) { result.slot = slot; return false; }
 			if (!isNil(value)) this.reviveNode(record, node, key, value);
@@ -563,8 +562,8 @@ export class TableRecords {
 		return slot;
 	}
 	private markHashNodeDead(node: number): void {
-		// Only the value tag retires the mapping. next can still use the key.
-		this.heap.memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, ValueTag.Nil);
+		// A nil value retires the mapping. next can still use the key.
+		this.heap.memory.writeRamRecordPair(node, 0, 0);
 	}
 	private removeFromHash(record: number, key: Value, resolved: number): void {
 		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;

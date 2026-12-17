@@ -100,8 +100,7 @@ public:
 		if (slot < 0) return isNil(value) && !fastMetatable(MM_NEW_INDEX);
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
 		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
-			if (isNil(value)) markHashNodeDead(body.storage, slot);
-			else overwriteNode(node, value);
+			overwriteNode(node, value);
 		} else {
 			if (fastMetatable(MM_NEW_INDEX)) return false;
 			if (!isNil(value)) reviveNode(node, key, value);

@@ -402,9 +402,8 @@ void TableRecord::removeFromHash(const Value& key, int slot) {
 }
 
 void TableRecord::markHashNodeDead(u32 storage, u32 index) {
-	// Only the value tag retires the mapping. next can still use the key.
-	m_memory->writeRamRecordByte(storage + (index * HASH_NODE_BYTES) + static_cast<u32>(HashNodeField::ValueTag),
-		static_cast<u8>(ValueTag::Nil));
+	// A nil value retires the mapping. next can still use the key.
+	m_memory->writeRamRecordPair(storage + index * HASH_NODE_BYTES, 0u, 0u);
 }
 
 Value TableRecord::get(const Value& rawKey) const {

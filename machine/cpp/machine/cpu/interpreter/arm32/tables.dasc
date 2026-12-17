@@ -48,9 +48,8 @@
 |  ldr CARG4, [table, #tab_nodes]
 |  subs index, index, #1
 |  blo miss
-|  ubfx CARG4, CARG4, #2, #19
 |  and index, index, CARG2, lsr #string_shift
-|  add RB, RB, CARG4, lsl #2
+|  add RB, RB, CARG4
 |  string_chain index, miss
 |.endmacro
 |
@@ -71,11 +70,10 @@
 |   decode_RC8 RC, INS
 |  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
-|    ldr RB, [DISPATCH, #run_ram]
+|    ldr RB, [DISPATCH, #run_guest]
 |  checktab CARG2, ->read_rom
-|  ubfx CARG1, CARG1, #2, #19
 |   cmp CARG4, #tag_string
-|  add CARG1, RB, CARG1, lsl #2
+|  add CARG1, RB, CARG1
 |   moveq RC, CARG3
 |   beq ->BC_TGETS_Z
 |  mov RC, CARG1
@@ -88,19 +86,17 @@
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
-|   ldr RB, [DISPATCH, #run_ram]
+|   ldr RB, [DISPATCH, #run_guest]
 |  checktab CARG2, ->read_rom
-|  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, RC
-|  add RC, RB, CARG1, lsl #2
+|  add RC, RB, CARG1
 |->TGETV_integer:
 |  ldr CARG3, [RC, #tab_array]
 |   ldr CARG4, [RC, #tab_values]
 |  sub CARG2, CARG2, #1
 |  cmp CARG2, CARG3
-|   ubfx CARG4, CARG4, #2, #19
 |  bhs ->ram_sparse
-|   add CARG4, RB, CARG4, lsl #2
+|   add CARG4, RB, CARG4
 |  lsl CARG2, CARG2, #3
 |  ldrd CARG34, [CARG4, CARG2]
 |  cmp CARG4, #0
@@ -121,18 +117,16 @@
 |  decode_RB8 RB, INS
 |   and RC, RC, #255
 |  ldrd CARG12, [BASE, RB]
-|    ldr RB, [DISPATCH, #run_ram]
+|    ldr RB, [DISPATCH, #run_guest]
 |   mvn RC, RC
 |  checktab CARG2, ->read_rom
-|  ubfx CARG1, CARG1, #2, #19
 |   ldr RC, [KBASE, RC, lsl #2]
-|  add CARG1, RB, CARG1, lsl #2
+|  add CARG1, RB, CARG1
 |->BC_TGETS_Z:
 |  ldr CARG4, [CARG1, #tab_hash]
 |   ldr CARG3, [CARG1, #tab_nodes]
 |  subs CARG4, CARG4, #1
-|   ubfx CARG3, CARG3, #2, #19
-|   add CARG3, RB, CARG3, lsl #2
+|   add CARG3, RB, CARG3
 |    mov RB, CARG1
 |  blo >5
 |  and CARG4, CARG4, RC, lsr #string_shift
@@ -263,11 +257,10 @@
 |   decode_RC8 RC, INS
 |  ldrd CARG12, [BASE, RB]
 |   ldrd CARG34, [BASE, RC]
-|    ldr RB, [DISPATCH, #run_ram]
+|    ldr RB, [DISPATCH, #run_guest]
 |  checktab CARG2, ->vmeta_tset
-|  ubfx CARG1, CARG1, #2, #19
 |   mov CARG2, CARG3
-|  add RC, RB, CARG1, lsl #2
+|  add RC, RB, CARG1
 |   cmp CARG4, #tag_string
 |   beq ->TSETS_key
 |  cmp CARG4, #tag_int
@@ -277,19 +270,17 @@
 |=>BC_TSETB:
 |  decode_RB8 RB, INS
 |  ldrd CARG12, [BASE, RB]
-|   ldr RB, [DISPATCH, #run_ram]
+|   ldr RB, [DISPATCH, #run_guest]
 |  checktab CARG2, ->vmeta_tset
-|  ubfx CARG1, CARG1, #2, #19
 |   ubfx CARG2, INS, #16, #7
-|  add RC, RB, CARG1, lsl #2
+|  add RC, RB, CARG1
 |->TSETV_integer:
 |  ldr CARG3, [RC, #tab_array]
 |   ldr CARG4, [RC, #tab_values]
 |  sub CARG2, CARG2, #1
 |  cmp CARG2, CARG3
-|   ubfx CARG4, CARG4, #2, #19
 |  bhs ->ram_sparse
-|  add CARG4, RB, CARG4, lsl #2
+|  add CARG4, RB, CARG4
 |  add CARG1, CARG4, CARG2, lsl #3
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
@@ -314,12 +305,11 @@
 |  decode_RB8 RB, INS
 |   ubfx RC, INS, #16, #7
 |  ldrd CARG12, [BASE, RB]
-|    ldr RB, [DISPATCH, #run_ram]
+|    ldr RB, [DISPATCH, #run_guest]
 |   mvn RC, RC
 |  checktab CARG2, ->vmeta_tset
-|  ubfx CARG1, CARG1, #2, #19
 |   ldr CARG2, [KBASE, RC, lsl #2]
-|  add RC, RB, CARG1, lsl #2
+|  add RC, RB, CARG1
 |->TSETS_key:
 |  string_node RA, ->new_string, RC
 |->TSETS_value:
@@ -327,8 +317,6 @@
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
 |  beq ->revive_field
-|  cmp CARG4, #0
-|  beq ->remove_field
 |  b ->tset_store
 |
 |// vm_arm.dasc BC_TSETS labels 5/6. A true miss has no node
@@ -411,12 +399,6 @@
 |  strb CARG2, [RC, #tab_nomm]
 |  b ->field_store
 |
-|->remove_field:
-|// Retire only the value tag. next still needs the old key.
-|  unwatched CARG1, CARG2, RB, ->vmeta_store
-|  strb CARG4, [CARG1, #4]
-|  b ->field_done
-|
 |// Only the changed edge matters for overwrites. ROM values
 |// and builtins aren't tracked, as in valueTagHasGcEdge.
 |->black_table:
@@ -484,9 +466,8 @@
 |  add CARG4, RA, CARG4, lsl #3
 |  subs CARG3, CARG4, RA
 |  bls >2
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  add CARG1, RB, CARG1, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add CARG1, RB, CARG1
 |  ldr CARG2, [CARG1, #tab_array]
 |  add CARG3, RC, CARG3, lsr #3
 |  cmp CARG3, CARG2
@@ -500,8 +481,7 @@
 |  barrierback CARG1, CARG2, CARG3, list, >5
 |3:
 |  ldr CARG2, [CARG1, #tab_values]
-|  ubfx CARG2, CARG2, #2, #19
-|  add RB, RB, CARG2, lsl #2
+|  add RB, RB, CARG2
 |  add RB, RB, RC, lsl #3
 |  mov CARG3, #1
 |1:

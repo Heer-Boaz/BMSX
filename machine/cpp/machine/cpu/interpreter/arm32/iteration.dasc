@@ -50,9 +50,8 @@
 |  ldr CARG2, [RB, #rom_array]
 |  b >2
 |1:
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG1, CARG1, #2, #19
-|  add RB, RB, CARG1, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add RB, RB, CARG1
 |  ldr CARG2, [RB, #tab_array]
 |2:
 |  add RA, RC, #24
@@ -85,7 +84,7 @@
 |4:
 |  ldrb CARG4, [RA, #-12]
 |  cmp CARG4, #tag_table
-|  ldreq RB, [DISPATCH, #run_ram]
+|  ldreq RB, [DISPATCH, #run_guest]
 |  beq ->iter_ram_start
 |  b ->iter_rom_start
 |5:
@@ -102,7 +101,7 @@
 |  add CARG1, CARG1, CARG2
 |  b ->iter_rom_nodes
 |6:
-|  ldr RB, [DISPATCH, #run_ram]
+|  ldr RB, [DISPATCH, #run_guest]
 |  string_node RA, ->fff_fallback, RC
 |->next_ram_node:
 |  ldr CARG2, [RC, #tab_array]
@@ -115,7 +114,7 @@
 |  cmp CARG1, #tag_table
 |  mov CARG1, CARG2
 |  mov CARG2, CARG3
-|  ldreq RB, [DISPATCH, #run_ram]
+|  ldreq RB, [DISPATCH, #run_guest]
 |  beq ->ram_hash
 |  mov CARG3, CARG1
 |  add RB, RC, #rom_header
@@ -150,16 +149,14 @@
 |  add RB, RC, #rom_header
 |  b ->iter_array
 |->iter_ram:
-|  ldr RB, [DISPATCH, #run_ram]
-|  ubfx CARG3, CARG3, #2, #19
-|  add RC, RB, CARG3, lsl #2
+|  ldr RB, [DISPATCH, #run_guest]
+|  add RC, RB, CARG3
 |  ldr CARG2, [RC, #tab_array]
 |->iter_ram_start:
 |  cmp CARG1, CARG2
 |  bhs ->iter_ram_nodes
 |  ldr CARG3, [RC, #tab_values]
-|  ubfx CARG3, CARG3, #2, #19
-|  add RB, RB, CARG3, lsl #2
+|  add RB, RB, CARG3
 |->iter_array:
 |  add RB, RB, CARG1, lsl #3
 |1:
@@ -180,11 +177,10 @@
 |  add RB, RB, CARG2, lsl #3
 |  b ->iter_nodes
 |->iter_ram_nodes:
-|  ldr RB, [DISPATCH, #run_ram]
+|  ldr RB, [DISPATCH, #run_guest]
 |  ldr CARG3, [RC, #tab_nodes]
 |  ldr CARG4, [RC, #tab_hash]
-|  ubfx CARG3, CARG3, #2, #19
-|  add RB, RB, CARG3, lsl #2
+|  add RB, RB, CARG3
 |->iter_nodes:
 |  add CARG4, CARG2, CARG4
 |  add CARG3, CARG2, CARG2, lsl #1
