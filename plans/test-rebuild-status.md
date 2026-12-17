@@ -13,7 +13,7 @@ On master since the merge `65e4896ea`; the work branch is deleted.
 | | Test files (`*.test.ts`) |
 |---|---:|
 | Before (master `17551f4b9`) | 976 |
-| Now (2026-12-17) | 323 |
+| Now (2026-12-17) | 301 |
 
 - **Studio (contracts 12–16): done and committed** (`4f68a2ef5`, `5b5548a8d`).
   13 flow files replaced 540 old files; about 120,000 lines removed.
@@ -21,7 +21,12 @@ On master since the merge `65e4896ea`; the work branch is deleted.
   machine area" (first part `2300331f7`, the rest on
   `feature/stale-tests-20261217`). `npm test -- machine` is green on both
   machines; `npm test -- lua` is 27.9 s wall.
-- Compiler and language help (8–10), cartlib (11), hosts (17): not started.
+- **Compiler (contract 8): done** on `feature/compiler-corpus-20261217`: one corpus
+  of 137 system programs ([tests/toolchain/corpus.ts](../tests/toolchain/corpus.ts),
+  run by `tests/toolchain/compiler.test.ts` at O0 and O3 on both machines)
+  replaced 23 compiler files in `tests/machine/`.
+- Contracts 9 and 10, language help, cartlib (11), hosts (17): not started; 9 is
+  blocked, see below.
 
 ## The form of a machine test
 
@@ -92,11 +97,31 @@ Still open in the machine area:
 
 ## Open: other areas
 
-- **Compiler and language help (8–10).** Old files: `compiler_*`,
-  `function_inlining`, `arithmetic_optimization`, `compiler32` and similar in
-  `tests/machine/`, and 62 language-help files in `tests/studio/`. Includes a
-  test that capital letters in names are refused.
-- **Cartlib (11).** The old cartlib tests outside cartlib were removed on
+- **Compiler and language help (8–10).** Contract 8 is done (see above). Open:
+  - **Contract 9 is blocked on a product change.** "The right error at the right
+    place" needs every compile error to carry its source position. Only syntax
+    errors and static-layout errors do; about 70 user errors in
+    `toolchain/ts/lua/compiler.ts` and 15 in `compiler/passes/const_module.ts` are
+    plain `Error`s without one (const assignment, machine builtins, storage misuse,
+    `break` outside a loop, const-module rules, require rules, ...). Placing them
+    at their AST node comes first. Cases collected from the removed files, to
+    go into the corpus as invalid programs:
+    - assigning a numeric or generic for variable, also from a nested function;
+    - assigning a machine builtin (`__bmsx_type = nil`), also from a nested function;
+    - whole-struct assignment; `*address` on an untyped local (2:1 and 2:8, already placed);
+    - a block struct type used outside its block; a recursive layout, also through `sizeof`;
+    - struct dimensions that are not positive compile-time integers (a call result,
+      a mutable local, 0, 1.5, a comparison with a relocated address);
+    - a const module with top-level code, a side effect, a recursive constructor or
+      a non-constant export;
+    - `require` of a dynamic name, of a missing module, and a require cycle;
+    - a fractional initializer for integer storage; a write to rodata;
+    - a link value that makes a closed expression fault (`1 // assets.start` with 0).
+    Then the 62 language-help files in `tests/studio/` answer for the same corpus.
+  - **Contract 10.** `tests/machine/preload_module`, `trace_statement` and
+    `rom_data` depend on build options (preloads, trace channels) or packed
+    assets; they stay until the corpus can state build options. Also includes a
+    test that capital letters in names are refused.- **Cartlib (11).** The old cartlib tests outside cartlib were removed on
   2026-12-12 (branch `feature/rom-tables-20261211`). Cartlib is cart software,
   not part of the machine or BIOS, so its tests do not belong in the emulator
   suites. They ran against a mini-BIOS assembled from hand-written module lists
