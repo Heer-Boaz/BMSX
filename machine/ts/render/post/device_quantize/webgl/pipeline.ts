@@ -52,7 +52,6 @@ export function registerDeviceQuantize(registry: RenderPassLibrary): void {
 				webgl.createTexture(DEVICE_QUANTIZE_LUTS[0].texture, DEVICE_QUANTIZE_LUT_WIDTH, DEVICE_QUANTIZE_LUT_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS),
 				webgl.createTexture(DEVICE_QUANTIZE_LUTS[1].texture, DEVICE_QUANTIZE_LUT_WIDTH, DEVICE_QUANTIZE_LUT_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS),
 			];
-			webgl.setUniform1f('u_scale', 1.0);
 			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 			webgl.setUniform1i('u_quantize_lut', TEXTURE_UNIT_DEVICE_QUANTIZE_LUT);
 		},

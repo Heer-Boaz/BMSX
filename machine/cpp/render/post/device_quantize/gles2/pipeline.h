@@ -24,7 +24,7 @@ struct State {
 	GLint attrib_pos = -1;
 	GLint attrib_uv = -1;
 	GLint uniform_resolution = -1;
-	GLint uniform_scale = -1;
+	GLint uniform_row_direction = -1;
 	GLint uniform_texture = -1;
 	GLint uniform_quantize_lut = -1;
 	std::array<TextureHandle, 2> lutTextures{};

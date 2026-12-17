@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
 			updateFullscreenQuad(backend.drawState, referenceQuad, width, height);
 			backend.drawState.useProgram(referenceProgram);
 			glUniform2f(glGetUniformLocation(referenceProgram, "u_resolution"), width, height);
-			glUniform1f(glGetUniformLocation(referenceProgram, "u_scale"), 1);
+			glUniform1f(glGetUniformLocation(referenceProgram, "u_rowDirection"), 1);
 			glUniform2f(glGetUniformLocation(referenceProgram, "u_srcResolution"), width, height);
 			glUniform2f(glGetUniformLocation(referenceProgram, "u_srcTexel"), 1.0f / width, 1.0f / height);
 			glUniform1i(glGetUniformLocation(referenceProgram, "u_texture"), 3);
@@ -195,7 +195,7 @@ int main(int argc, char** argv) {
 						* state.options.noiseIntensity * (1.0f - 0.8f * lum);
 					for (u32 c = 0; c < 3u; ++c) {
 						const int expected = static_cast<int>(color[c] * (1.0f + amplitude) * 255.0f + 0.5f);
-						const int actual = pixels[(y * width + x) * 4u + c];
+						const int actual = pixels[((height - 1 - y) * width + x) * 4u + c];
 						if (std::abs(actual - expected) > 1)
 							throw std::runtime_error("CRT grain flags=" + std::to_string(flags) + " x=" + std::to_string(x)
 								+ " y=" + std::to_string(y) + " channel=" + std::to_string(c)

@@ -72,7 +72,7 @@ void testHostOverlayGLES2Batches(OpenGLES2Backend& backend, HostOverlayGLES2Stat
 		}
 		glReadPixels(0, 0, state.width, state.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 		for (int i = 0; i < 2; ++i) {
-			const int offset = ((state.height - 1 - 8) * state.width + (i == 0 ? 2 : 8)) * 4;
+			const int offset = (8 * state.width + (i == 0 ? 2 : 8)) * 4;
 			require(pixels[offset] == (i == 0 ? 255 : 0) && pixels[offset + 1] == (i == 1 ? 255 : 0)
 				&& pixels[offset + 2] == 0 && pixels[offset + 3] == 255, "batch tint belongs to each primitive, not the last command");
 		}

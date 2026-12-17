@@ -1095,20 +1095,36 @@ static uint8_t* capture_software_pixels(void) {
 	BmsxVideoSurface* surface = g_presenter.surface;
 	uint8_t* pixels = capture_pixels((size_t)surface->width * surface->height * 4u);
 	for (int y = 0; y < surface->height; ++y) {
-		const int source_y = surface->height - 1 - y;
 		copy_surface_row_to_rgba(
 				pixels + (size_t)y * (size_t)surface->width * 4u,
-				surface->pixels + (size_t)source_y * (size_t)surface->stride,
+				surface->pixels + (size_t)y * (size_t)surface->stride,
 				surface->width);
 	}
 	return pixels;
 }
 
+// The core frame holds its top row first, like a PNG.
 static uint8_t* capture_hardware_pixels(unsigned width, unsigned height, GLuint framebuffer) {
 	uint8_t* pixels = capture_pixels((size_t)width * height * 4u);
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, framebuffer);
 	glReadPixels_ptr(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
 	glBindFramebuffer_ptr(GL_FRAMEBUFFER, 0);
+	return pixels;
+}
+
+// The window surface holds GL's bottom row first.
+static uint8_t* capture_surface_pixels(unsigned width, unsigned height) {
+	uint8_t* pixels = capture_hardware_pixels(width, height, 0);
+	uint32_t* words = (uint32_t*)pixels;
+	for (unsigned y = 0; y < height / 2u; ++y) {
+		uint32_t* top = words + (size_t)y * width;
+		uint32_t* bottom = words + (size_t)(height - 1u - y) * width;
+		for (unsigned x = 0; x < width; ++x) {
+			const uint32_t word = top[x];
+			top[x] = bottom[x];
+			bottom[x] = word;
+		}
+	}
 	return pixels;
 }
 
@@ -1158,7 +1174,9 @@ static void capture_hardware_frame(unsigned width, unsigned height) {
 		width = (unsigned)presenter->surface->width;
 		height = (unsigned)presenter->surface->height;
 	}
-	uint8_t* pixels = capture_hardware_pixels(width, height, controlled ? 0 : presenter->hw_framebuffer);
+	uint8_t* pixels = controlled
+			? capture_surface_pixels(width, height)
+			: capture_hardware_pixels(width, height, presenter->hw_framebuffer);
 	char filename[128];
 	if (!controlled) snprintf(filename, sizeof(filename), "frame_%05llu.png", (unsigned long long)capture_frame);
 	const char* capture_filename = controlled ? host_control_capture_filename() : filename;

@@ -4,13 +4,14 @@ attribute vec2 a_position;
 attribute vec2 a_texcoord;
 
 uniform highp vec2 u_resolution;
-uniform float u_scale;
+// -1 keeps GL's bottom-up rows of a render texture; +1 puts the top of the
+// image in row 0, where the libretro backbuffer starts its scanout.
+uniform float u_rowDirection;
 
 varying vec2 v_texcoord;
 
 void main() {
-	vec2 scaledPosition = a_position * u_scale;
-	vec2 clipSpace = ((scaledPosition / u_resolution) * 2.0 - 1.0) * vec2(1.0, -1.0);
+	vec2 clipSpace = ((a_position / u_resolution) * 2.0 - 1.0) * vec2(1.0, u_rowDirection);
 	gl_Position = vec4(clipSpace, 0.0, 1.0);
 	v_texcoord = a_texcoord;
 }

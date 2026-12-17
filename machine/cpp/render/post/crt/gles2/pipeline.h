@@ -26,7 +26,6 @@ struct CRTGLES2Program {
 	GLint uniform_resolution = -1;
 	GLint uniform_src_resolution = -1;
 	GLint uniform_src_texel = -1;
-	GLint uniform_scale = -1;
 	GLint uniform_noise_offset = -1;
 	GLint uniform_noise_intensity = -1;
 	GLint uniform_color_bleed = -1;
@@ -48,7 +47,7 @@ struct PresentGLES2State {
 	GLint attrib_pos = -1;
 	GLint attrib_uv = -1;
 	GLint uniform_resolution = -1;
-	GLint uniform_scale = -1;
+	GLint uniform_row_direction = -1;
 	GLint uniform_texture = -1;
 	FullscreenQuad quad;
 };

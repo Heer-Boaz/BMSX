@@ -686,7 +686,8 @@ static void request_hw_context_for_backend(bmsx::BackendType backend) {
 	g_hw_render.context_destroy = hw_context_destroy;
 	g_hw_render.depth = false;
 	g_hw_render.stencil = false;
-	g_hw_render.bottom_left_origin = true;
+	// Row 0 of the frame is its top: a host can scan the frame out as it is.
+	g_hw_render.bottom_left_origin = false;
 	g_hw_render.cache_context = false;
 	g_hw_render.version_major = 2;
 	g_hw_render.version_minor = 0;

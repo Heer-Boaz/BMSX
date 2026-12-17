@@ -21,7 +21,6 @@ struct HostOverlayGLES2State {
 	HostOverlayClipState clip;
 	HostOverlayTransform transform;
 	HostOverlayGLES2DrawList drawList;
-	i32 targetHeight = 0;
 	u32 generation = 0u;
 	GLuint program = 0;
 	GLint attribPos = -1;

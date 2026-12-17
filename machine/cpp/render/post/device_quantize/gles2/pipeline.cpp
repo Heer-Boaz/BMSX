@@ -26,7 +26,7 @@ void init(OpenGLES2Backend& backend, State& pipeline) {
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
-	pipeline.uniform_scale = glGetUniformLocation(pipeline.program, "u_scale");
+	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
 	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 	pipeline.uniform_quantize_lut = glGetUniformLocation(pipeline.program, "u_quantize_lut");
 	pipeline.lutTextures[0] = backend.createTexture(
@@ -45,7 +45,7 @@ void init(OpenGLES2Backend& backend, State& pipeline) {
 	backend.drawState.useProgram(pipeline.program);
 	glUniform1i(pipeline.uniform_texture, GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	glUniform1i(pipeline.uniform_quantize_lut, GLES2_TEXTURE_UNIT_DEVICE_QUANTIZE_LUT);
-	glUniform1f(pipeline.uniform_scale, 1.0f);
+	glUniform1f(pipeline.uniform_row_direction, -1.0f);
 }
 
 

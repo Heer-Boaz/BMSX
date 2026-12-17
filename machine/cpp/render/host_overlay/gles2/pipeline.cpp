@@ -233,7 +233,6 @@ void beginHostOverlayGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pip
 	pipeline.transform = IDENTITY_HOST_OVERLAY_TRANSFORM;
 	backend.setRenderTarget(backend.backbuffer(), state.width, state.height);
 	backend.drawState.viewport(0, 0, state.width, state.height);
-	pipeline.targetHeight = state.height;
 	pipeline.pixelScale = 0.5F * (static_cast<f32>(state.width) / state.overlayWidth + static_cast<f32>(state.height) / state.overlayHeight);
 	pipeline.clip.reset(state.overlayWidth, state.overlayHeight, state.width, state.height);
 	backend.drawState.enable(GLES2Capability::ScissorTest);
@@ -258,7 +257,7 @@ void renderHost2DEntryGLES2(OpenGLES2Backend& backend, HostOverlayGLES2State& pi
 	const auto& clip = pipeline.clip;
 	HostOverlayGLES2DrawState state{
 		.texture = pipeline.whiteTexture,
-		.scissor = {clip.left, pipeline.targetHeight - clip.bottom, clip.right - clip.left, clip.bottom - clip.top},
+		.scissor = {clip.left, clip.top, clip.right - clip.left, clip.bottom - clip.top},
 	};
 	if (kind == Host2DKind::Glyphs) {
 		appendGlyphsGLES2(backend, pipeline, *ref.glyphs, state);

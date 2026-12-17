@@ -27,7 +27,6 @@ function writeCrtVec3(out: Float32Array, src: readonly number[]): Float32Array {
 
 function bindPresentShaderInputs(backend: WebGLBackend, state: RenderPassStateRegistry['present'] | RenderPassStateRegistry['presentation_history_a'] | RenderPassStateRegistry['presentation_history_b']): void {
 	backend.setUniform2f('u_resolution', state.width, state.height);
-	backend.setUniform1f('u_scale', 1.0);
 	backend.setActiveTexture(TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	backend.bindTexture2D(state.colorTex as WebGLTexture);
 }
@@ -44,7 +43,6 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	const crtGlowColorScratch = new Float32Array(3);
 	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {
 		backend.setUniform2f('u_resolution', state.width, state.height);
-		backend.setUniform1f('u_scale', 1.0);
 		if (crtSourceWidth !== state.srcWidth || crtSourceHeight !== state.srcHeight) {
 			crtSourceWidth = state.srcWidth;
 			crtSourceHeight = state.srcHeight;

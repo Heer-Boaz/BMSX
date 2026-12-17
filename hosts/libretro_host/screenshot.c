@@ -80,9 +80,8 @@ bool screenshot_save_png(const char* filename, uint32_t width, uint32_t height, 
 	}
 	for (uint32_t y = 0; y < height; ++y) {
 		const size_t dst_row = (size_t)y * (row_bytes + 1u);
-		const uint32_t src_y = height - 1u - y;
 		raw[dst_row] = 0;
-		memcpy(raw + dst_row + 1u, rgba_data + ((size_t)src_y * row_bytes), row_bytes);
+		memcpy(raw + dst_row + 1u, rgba_data + ((size_t)y * row_bytes), row_bytes);
 	}
 
 	uLongf compressed_bytes = compressBound((uLong)raw_bytes);

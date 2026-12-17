@@ -74,7 +74,7 @@ void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline) {
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");
 
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
-	pipeline.uniform_scale = glGetUniformLocation(pipeline.program, "u_scale");
+	pipeline.uniform_row_direction = glGetUniformLocation(pipeline.program, "u_rowDirection");
 	pipeline.uniform_texture = glGetUniformLocation(pipeline.program, "u_texture");
 
 	initializeFullscreenPostProcessProgram(backend, pipeline.program, pipeline.uniform_texture, pipeline.quad);
@@ -104,7 +104,6 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	pipeline.uniform_resolution = glGetUniformLocation(pipeline.program, "u_resolution");
 	pipeline.uniform_src_resolution = glGetUniformLocation(pipeline.program, "u_srcResolution");
 	pipeline.uniform_src_texel = glGetUniformLocation(pipeline.program, "u_srcTexel");
-	pipeline.uniform_scale = glGetUniformLocation(pipeline.program, "u_scale");
 	pipeline.uniform_noise_offset = glGetUniformLocation(pipeline.program, "u_noiseOffset");
 	pipeline.uniform_noise_intensity = glGetUniformLocation(pipeline.program, "u_noiseIntensity");
 	pipeline.uniform_color_bleed = glGetUniformLocation(pipeline.program, "u_colorBleed");
@@ -117,11 +116,11 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	glUniform1i(glGetUniformLocation(pipeline.program, "u_noise"), GLES2_TEXTURE_UNIT_CRT_NOISE);
 	if (kCRTVerboseLog) {
 		std::fprintf(stderr,
-						"[BMSX][GLES2][CRT] init program=%u attribs(pos=%d uv=%d) uniforms(res=%d srcRes=%d srcTexel=%d scale=%d noiseOffset=%d tex=%d)\n",
+						"[BMSX][GLES2][CRT] init program=%u attribs(pos=%d uv=%d) uniforms(res=%d srcRes=%d srcTexel=%d noiseOffset=%d tex=%d)\n",
 						static_cast<unsigned>(pipeline.program), pipeline.attrib_pos,
 						pipeline.attrib_uv, pipeline.uniform_resolution,
 						pipeline.uniform_src_resolution, pipeline.uniform_src_texel,
-						pipeline.uniform_scale, pipeline.uniform_noise_offset, pipeline.uniform_texture);
+						pipeline.uniform_noise_offset, pipeline.uniform_texture);
 	}
 }
 
@@ -158,7 +157,7 @@ void renderPresentTextureGLES2State(OpenGLES2Backend& backend, PresentGLES2State
 		state.width,
 		state.height);
 	glUniform2f(pipeline.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
-	glUniform1f(pipeline.uniform_scale, 1.0f);
+	glUniform1f(pipeline.uniform_row_direction, targetFbo == backend.backbuffer() ? 1.0f : -1.0f);
 
 	backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 	backend.bindTexture2D(state.colorTex);
@@ -219,7 +218,6 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 		state.width,
 		state.height);
 	glUniform2f(program.uniform_resolution, static_cast<float>(state.width), static_cast<float>(state.height));
-	glUniform1f(program.uniform_scale, 1.0f);
 	if (program.source_width != state.srcWidth || program.source_height != state.srcHeight) {
 		program.source_width = state.srcWidth;
 		program.source_height = state.srcHeight;

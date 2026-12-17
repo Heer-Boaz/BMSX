@@ -81,7 +81,7 @@ int main() {
 					for (int y = 0; y < 48; ++y) {
 						for (int x = 0; x < 64; ++x) {
 							const bool inside = x >= bounds->left && x < bounds->right && y >= bounds->top && y < bounds->bottom;
-							const size_t offset = static_cast<size_t>((47 - y) * 64 + x);
+							const size_t offset = static_cast<size_t>(y * 64 + x);
 							require(clipped[offset] == (inside ? reference[offset] : 0), "GLES2 clipping must crop the original raster");
 							lit += clipped[offset] != 0;
 						}
@@ -139,7 +139,7 @@ int main() {
 					const int px = 1 + column * 6 + x, py = 1 + row * 6 + y;
 					const bool lit = (x == y) == (column % 2 == 0);
 					require(software.framebuffer()[py * 64 + px] == (lit ? 0xffffffffu : 0), "software glyphs consume their source atlas");
-					const auto actual = alphaPixels[((47 - py) * 64 + px) * 4];
+					const auto actual = alphaPixels[(py * 64 + px) * 4];
 					if (actual != (lit ? 255 : 0)) std::cerr << "atlas pixel: repeat=" << repeat << " row=" << row << " column=" << column << " x=" << x << " y=" << y << " actual=" << static_cast<int>(actual) << " lit=" << lit << '\n';
 					require(actual == (lit ? 255 : 0), "GLES2 glyphs consume their source atlas");
 				}
@@ -182,7 +182,7 @@ int main() {
 						int partial = 0, maxError = 0;
 						for (int y = 0; y < 48; ++y) for (int x = 0; x < 64; ++x) {
 							const u32 expected = software.framebuffer()[y * 64 + x];
-							const size_t offset = static_cast<size_t>(((47 - y) * 64 + x) * 4);
+							const size_t offset = static_cast<size_t>((y * 64 + x) * 4);
 							const int shifts[]{16, 8, 0, 24};
 							for (int channel = 0; channel < 4; ++channel) {
 								const int error = std::abs(static_cast<int>((expected >> shifts[channel]) & 255u) - alphaPixels[offset + channel]);
@@ -246,7 +246,7 @@ int main() {
 		}
 		for (int y = 0; y < 48; ++y) {
 			for (int x = 0; x < 64; ++x) {
-				require(clipped[(47 - y) * 64 + x] == reference[(47 - y / 2) * 64 + x / 2], "GLES2 2x glyphs must reproduce each texel including tabs, newlines and backgrounds");
+				require(clipped[y * 64 + x] == reference[y / 2 * 64 + x / 2], "GLES2 2x glyphs must reproduce each texel including tabs, newlines and backgrounds");
 			}
 		}
 		// Logical layout does not own the backbuffer dimensions or GL's Y origin.
@@ -284,10 +284,11 @@ int main() {
 		for (int y = 0; y < 48; ++y) {
 			for (int x = 0; x < 64; ++x) {
 				const bool inside = x >= 8 && x < 24 && y >= 16 && y < 32;
-				require(clipped[(47 - y) * 64 + x] == (inside ? 0xffffffff : 0), "GLES2 scope and clip must share the frame projection");
+				require(clipped[y * 64 + x] == (inside ? 0xffffffff : 0), "GLES2 scope and clip must share the frame projection");
 			}
 		}
-		// Framebuffer textures have OpenGL's lower-left origin; UI coordinates do not.
+		// Framebuffer textures have OpenGL's lower-left origin; UI coordinates and the
+		// backbuffer rows start at the top.
 		const u8 framePixels[]{0, 0, 255, 255, 255, 255, 255, 255, 255, 0, 0, 255, 0, 255, 0, 255};
 		state.frameTexture = backend.createTexture(framePixels, 2, 2, RGBA8_LINEAR_TEXTURE_PARAMS);
 		state.overlayWidth = 64; state.overlayHeight = 48;
@@ -297,9 +298,9 @@ int main() {
 		renderHost2DEntryGLES2(backend, pipeline, Host2DKind::Frame, {.frame = &frame});
 		endHostOverlayGLES2(backend, pipeline);
 		glReadPixels(0, 0, 64, 48, GL_RGBA, GL_UNSIGNED_BYTE, reference.data());
-		require(reference[(47 - 8) * 64 + 12] == 0xff0000ff && reference[(47 - 8) * 64 + 28] == 0xff00ff00,
+		require(reference[8 * 64 + 12] == 0xff0000ff && reference[8 * 64 + 28] == 0xff00ff00,
 			"embedded frame top row is not vertically flipped");
-		require(reference[(47 - 24) * 64 + 12] == 0xffff0000 && reference[(47 - 24) * 64 + 28] == 0xffffffff,
+		require(reference[24 * 64 + 12] == 0xffff0000 && reference[24 * 64 + 28] == 0xffffffff,
 			"embedded frame bottom row and nearest scaling");
 		require(glGetError() == GL_NO_ERROR, "embedded frame graphics error");
 		testHostOverlayGLES2Batches(backend, pipeline, state);
