@@ -135,6 +135,9 @@ def analyze(data, base, mode, vectors, tables, out):
             transfer(load, load+2+displacement, 'airborne callback')
         # 8988/8994 select A4 after matching one of the two sequences.
         reserve(0x8a9e, 0x8abe, 'inputs')
+        # 1819A masks UDLR to four bits; 1819E indexes sixteen signed
+        # heading words relative to the extension word at 181A0.
+        reserve(0x181a6, 0x181c6, 'inputs')
         transfer(0x8988, 0x89de, 'input handler')
         transfer(0x8994, 0x89b6, 'input handler')
         transfer(0x1d0, 0x1dc, 'boot continuation')

@@ -7684,161 +7684,161 @@ main,017CF0,fallthrough,017CF2,open,,
 main,017CFC,bpl,017D04,open,,
 main,017CFC,fallthrough,017CFE,open,,
 main,017D0A,bra,017578,open,,
-main,017D18,bne,017D1E,open,,
-main,017D18,fallthrough,017D1A,open,,
-main,017D26,jsr,00099C,open,,
-main,017D30,bpl,017D50,open,,
-main,017D30,fallthrough,017D32,open,,
-main,017D36,jsr,001884,open,,
-main,017D40,jsr,001A58,open,,
-main,017D4A,jsr,001884,open,,
-main,017D5A,ble,017D62,open,,
-main,017D5A,fallthrough,017D5C,open,,
-main,017D60,bra,017D6C,open,,
-main,017D66,bge,017D6C,open,,
-main,017D66,fallthrough,017D68,open,,
-main,017D70,ble,017D78,open,,
-main,017D70,fallthrough,017D72,open,,
-main,017D76,bra,017D82,open,,
-main,017D7C,bge,017D82,open,,
-main,017D7C,fallthrough,017D7E,open,,
-main,017D96,bcs,017D9A,open,,
-main,017D96,fallthrough,017D98,open,,
-main,017DA0,bpl,017DD6,open,,
-main,017DA0,fallthrough,017DA2,open,,
-main,017DB2,bmi,017DD6,open,,
-main,017DB2,fallthrough,017DB4,open,,
-main,017DB8,bpl,017DBC,open,,
-main,017DB8,fallthrough,017DBA,open,,
-main,017DC4,bcc,017DD6,open,,
-main,017DC4,fallthrough,017DC6,open,,
-main,017DD2,bcs,017E80,open,,
-main,017DD2,fallthrough,017DD6,open,,
-main,017DE6,bcc,017DEA,open,,
-main,017DE6,fallthrough,017DE8,open,,
-main,017DFA,jsr,007416,open,,
-main,017E08,jsr,0075B8,open,,
-main,017E0C,jsr,0075FA,open,,
-main,017E14,jsr,017500,open,,
-main,017E20,jsr,017554,open,,
-main,017E2A,bmi,017E74,open,,
-main,017E2A,fallthrough,017E2C,open,,
-main,017E36,bls,017E3A,open,,
-main,017E36,fallthrough,017E38,open,,
-main,017E58,jsr,0075B8,open,,
-main,017E5C,jsr,0075FA,open,,
-main,017E60,ble,017E74,open,,
-main,017E60,fallthrough,017E62,open,,
-main,017E64,jsr,017500,open,,
-main,017E70,counter expired,017E74,open,,
-main,017E70,dbra,017E5C,open,,
-main,017E78,jsr,017554,open,,
-main,017E7C,jsr,000A82,open,,
-main,017E84,jsr,000908,open,,
-main,017E90,jsr,0009E6,open,,
-main,017E9A,jsr,000A82,open,,
-main,017EB0,jsr,008578,open,,
-main,017EC8,jsr,0075A6,open,,
-main,017EE4,jsr,013738,open,,
-main,017EFE,jsr,002038,open,,
-main,017F24,bpl,017F68,open,,
-main,017F24,fallthrough,017F26,open,,
-main,017F2C,bne,017F68,open,,
-main,017F2C,fallthrough,017F2E,open,,
-main,017F34,beq,017F68,open,,
-main,017F34,fallthrough,017F36,open,,
-main,017F3A,beq,017F68,open,,
-main,017F3A,fallthrough,017F3C,open,,
-main,017F40,bne,017F48,open,,
-main,017F40,fallthrough,017F42,open,,
-main,017F46,bmi,017F68,open,,
-main,017F46,fallthrough,017F48,open,,
-main,017F4A,beq,017F68,open,,
-main,017F4A,fallthrough,017F4C,open,,
-main,017F52,jsr,00C6CE,open,,
-main,017F5C,jsr,0008D8,open,,
-main,017F62,counter expired,017F66,open,,
-main,017F62,dbra,017F1A,open,,
-main,017F66,bra,017F70,open,,
-main,017F6C,counter expired,017F70,open,,
-main,017F6C,dbra,017F20,open,,
-main,017F76,bne,017F4C,open,,
-main,017F76,fallthrough,017F78,open,,
-main,017F9A,jsr,000AF4,open,,
-main,017FAC,bne,017FB2,open,,
-main,017FAC,fallthrough,017FAE,open,,
-main,017FB6,jsr,0009E6,open,,
-main,017FC6,bmi,018042,open,,
-main,017FC6,fallthrough,017FC8,open,,
-main,017FD2,jsr,00C6CE,open,,
-main,017FDC,jsr,0008D8,open,,
-main,017FE6,bne,017FCC,open,,
-main,017FE6,fallthrough,017FE8,open,,
-main,017FE8,bsr,018032,open,,
-main,017FEA,bne,017FCC,open,,
-main,017FEA,fallthrough,017FEC,open,,
-main,017FEC,counter expired,017FF0,open,,
-main,017FEC,dbra,017FCC,open,,
-main,017FF0,jsr,001FBC,open,,
-main,017FF4,jsr,002038,open,,
-main,01800E,beq,018014,open,,
-main,01800E,fallthrough,018010,open,,
-main,018016,jsr,0177B0,open,,
-main,01802C,jsr,00733C,open,,
-main,018030,bra,018084,open,,
-main,018036,beq,018040,open,,
-main,018036,fallthrough,018038,open,,
-main,01803A,bgt,018040,open,,
-main,01803A,fallthrough,01803C,open,,
-main,018040,rts,,open,,
-main,01804C,jsr,00C6CE,open,,
-main,018056,jsr,0008D8,open,,
-main,018060,bne,018046,open,,
-main,018060,fallthrough,018062,open,,
-main,018062,bsr,018032,open,,
-main,018064,bne,018046,open,,
-main,018064,fallthrough,018066,open,,
-main,018070,condition true,018074,open,,
-main,018070,counter expired,018074,open,,
-main,018070,dbne,018046,open,,
-main,01807A,jsr,01819A,open,,
-main,01807E,bpl,018084,open,,
-main,01807E,fallthrough,018080,open,,
-main,01808E,jsr,0136E2,open,,
-main,0180AA,bcs,0180B2,open,,
-main,0180AA,fallthrough,0180AC,open,,
-main,0180B6,jsr,0075A6,open,,
-main,0180C2,ble,0180CA,open,,
-main,0180C2,fallthrough,0180C4,open,,
-main,0180C8,bra,0180D4,open,,
-main,0180CE,bge,0180D4,open,,
-main,0180CE,fallthrough,0180D0,open,,
-main,0180DC,ble,0180E4,open,,
-main,0180DC,fallthrough,0180DE,open,,
-main,0180E2,bra,0180EE,open,,
-main,0180E8,bge,0180EE,open,,
-main,0180E8,fallthrough,0180EA,open,,
-main,0180F6,bpl,0180FC,open,,
-main,0180F6,fallthrough,0180F8,open,,
-main,0180FC,jsr,008460,open,,
-main,018102,jsr,02A252,open,,
-main,018108,bra,017C2A,open,,
-main,018128,beq,01812E,open,,
-main,018128,fallthrough,01812A,open,,
-main,018130,jsr,0075A6,open,,
-main,018148,bcc,01780A,open,,
-main,018148,fallthrough,01814C,open,,
-main,018152,bpl,018156,open,,
-main,018152,fallthrough,018154,open,,
-main,01815C,bcc,01780A,open,,
-main,01815C,fallthrough,018160,open,,
-main,01816C,jsr,013738,open,,
-main,01817C,jsr,00C6CE,open,,
-main,018186,jsr,0008D8,open,,
-main,018192,beq,018176,open,,
-main,018192,fallthrough,018194,open,,
-main,018194,jmp,009D9E,open,,
-main,0181A4,rts,,open,,
+main,017D18,bne,017D1E,gekoppeld,game/restart_sequence + game/discipline.restart_play,overtrap door uit: behoud toegekende kant 1
+main,017D18,fallthrough,017D1A,gekoppeld,game/restart_sequence + game/discipline.restart_play,overtrap door thuis: behoud toegekende kant 0
+main,017D26,jsr,00099C,gekoppeld,game/match.advance_play,baltaak blijft actief tijdens de hervatting; alleen geparkeerde bal slaat beurt over
+main,017D30,bpl,017D50,uitgesteld,,demonstratie zonder stadionwissel
+main,017D30,fallthrough,017D32,gekoppeld,game/discipline.restart_play + game/stands.interruption,betaalde wedstrijd wisselt tribunegeluid
+main,017D36,jsr,001884,gekoppeld,game/discipline.restart_play + game/stands.interruption,start sfeer 3C
+main,017D40,jsr,001A58,gekoppeld,game/discipline.restart_play + game/stands.interruption,stop veldspel 6B
+main,017D4A,jsr,001884,gekoppeld,game/discipline.restart_play + game/stands.interruption,start reactie 3E
+main,017D5A,ble,017D62,gekoppeld,rules/officiating.spot + game/match.award_foul,X maximaal 1900h: controleer ondergrens
+main,017D5A,fallthrough,017D5C,gekoppeld,rules/officiating.spot + game/match.award_foul,X boven 1900h: begrens rechts
+main,017D60,bra,017D6C,gekoppeld,rules/officiating.spot + game/match.award_foul,gebruik rechtergrens voor Y-controle
+main,017D66,bge,017D6C,gekoppeld,rules/officiating.spot + game/match.award_foul,X minstens -1900h behouden
+main,017D66,fallthrough,017D68,gekoppeld,rules/officiating.spot + game/match.award_foul,begrens links op -1900h
+main,017D70,ble,017D78,gekoppeld,rules/officiating.spot + game/match.award_foul,Y maximaal 1800h: controleer ondergrens
+main,017D70,fallthrough,017D72,gekoppeld,rules/officiating.spot + game/match.award_foul,begrens op 1800h
+main,017D76,bra,017D82,gekoppeld,rules/officiating.spot + game/match.award_foul,gebruik begrensde Y voor ploegselectie
+main,017D7C,bge,017D82,gekoppeld,rules/officiating.spot + game/match.award_foul,Y minstens 200h behouden
+main,017D7C,fallthrough,017D7E,gekoppeld,rules/officiating.spot + game/match.award_foul,begrens op 200h
+main,017D96,bcs,017D9A,gekoppeld,rules/officiating.spot + game/match.award_foul,thuis maakt overtreding: uit neemt
+main,017D96,fallthrough,017D98,gekoppeld,rules/officiating.spot + game/match.award_foul,uit maakt overtreding: thuis neemt
+main,017DA0,bpl,017DD6,uitgesteld,,demo gaat direct naar vrije trap
+main,017DA0,fallthrough,017DA2,gekoppeld,rules/officiating.penalty,betaald: controleer eigen strafschopgebied
+main,017DB2,bmi,017DD6,gekoppeld,rules/officiating.penalty,verkeerde speelhelft: vrije trap
+main,017DB2,fallthrough,017DB4,gekoppeld,rules/officiating.penalty,helft van verdediger: toets afstand tot doel
+main,017DB8,bpl,017DBC,gekoppeld,rules/officiating.penalty,positieve X gebruiken
+main,017DB8,fallthrough,017DBA,gekoppeld,rules/officiating.penalty,negatieve X spiegelen
+main,017DC4,bcc,017DD6,gekoppeld,rules/officiating.penalty,buiten 1200h tot 19FFh: vrije trap
+main,017DC4,fallthrough,017DC6,gekoppeld,rules/officiating.penalty,binnen lengte strafschopgebied: toets breedte
+main,017DD2,bcs,017E80,gekoppeld,rules/officiating.penalty,Y van 580h tot 157Fh: strafschop
+main,017DD2,fallthrough,017DD6,gekoppeld,rules/officiating.penalty,buiten breedte: vrije trap
+main,017DE6,bcc,017DEA,gekoppeld,game/free_kick.begin,uit schiet naar positief doel
+main,017DE6,fallthrough,017DE8,gekoppeld,game/free_kick.begin,thuis schiet naar negatief doel
+main,017DFA,jsr,007416,gekoppeld,game/free_kick.begin,richting en afstand van plek tot doelcentrum E00h via geo.polar
+main,017E08,jsr,0075B8,gekoppeld,game/free_kick.begin,relations.nearest vergelijkt kwadratische afstanden tot de toegekende plek
+main,017E0C,jsr,0075FA,gekoppeld,game/free_kick.begin,kies de eerste minimale afstand in veldvolgorde
+main,017E14,jsr,017500,gekoppeld,game/free_kick.begin,reserveer nemer via take_restart
+main,017E20,jsr,017554,gekoppeld,game/free_kick.begin,recall hergroepeert vrije ploeggenoten zonder de nemer
+main,017E2A,bmi,017E74,gekoppeld,rules/restarts.wall_size,verder dan 1200h: geen muur
+main,017E2A,fallthrough,017E2C,gekoppeld,rules/restarts.wall_size,binnen bereik: bepaal aantal verdedigers
+main,017E36,bls,017E3A,gekoppeld,rules/restarts.wall_size,vier of vijf spelers volgens afstand
+main,017E36,fallthrough,017E38,gekoppeld,rules/restarts.wall_size,begrens op vijf inclusief index nul
+main,017E58,jsr,0075B8,gekoppeld,game/free_kick.begin + game/relations.nearest,rangschik verdedigers om midden tussen stip en doel
+main,017E5C,jsr,0075FA,gekoppeld,game/free_kick.begin + game/relations.nearest,zoek dichtstbijzijnde nog beschikbare verdediger
+main,017E60,ble,017E74,gekoppeld,game/free_kick.begin + game/relations.nearest,geen kandidaat meer: stop muurselectie
+main,017E60,fallthrough,017E62,gekoppeld,game/free_kick.begin + game/relations.nearest,beschikbare kandidaat in muur plaatsen
+main,017E64,jsr,017500,gekoppeld,game/free_kick.begin + game/relations.nearest,join_wall reserveert kandidaat met eigen afwisselende positie
+main,017E70,counter expired,017E74,gekoppeld,game/free_kick.begin + game/relations.nearest,middenpositie nul toegewezen
+main,017E70,dbra,017E5C,gekoppeld,game/free_kick.begin + game/relations.nearest,volgende lagere muurindex
+main,017E78,jsr,017554,gekoppeld,game/free_kick.begin + game/relations.nearest,recall hergroepeert resterende verdedigers buiten de muur
+main,017E7C,jsr,000A82,gekoppeld,game/discipline.restart_play,na free.begin terug naar idle
+main,017E84,jsr,000908,gekoppeld,game/restart_sequence.penalty_handoff + game/match_flow,gewone veldcamera maakt plaats voor strafschopcamera
+main,017E90,jsr,0009E6,gekoppeld,game/restart_sequence.penalty_handoff + game/match_flow,regulation_penalty start een enkele strafschop voor benadeelde ploeg
+main,017E9A,jsr,000A82,gekoppeld,game/restart_sequence.penalty_handoff + game/match_flow,hervattingsregie gaat terug naar idle
+main,017EB0,jsr,008578,gekoppeld,actors/footballer/field_restart.begin,possession.claim koppelt de bal aan de nemer
+main,017EC8,jsr,0075A6,gekoppeld,actors/footballer/field_restart.begin,aanloopmarkering 80h achter plek in tegengestelde richting
+main,017EE4,jsr,013738,gekoppeld,actors/footballer/field_restart.approach + actors/footballer/field_restart.face,loop op dubbele snelheid naar markering en draai naar doel
+main,017EFE,jsr,002038,gekoppeld,actors/footballer/free_kick.position,volg nemer met offset A0h en 60h maal Q15-richtingscomponenten
+main,017F24,bpl,017F68,gekoppeld,actors/footballer/free_kick.wait_for_formation,speler zonder blokkerende opdracht overslaan
+main,017F24,fallthrough,017F26,gekoppeld,actors/footballer/free_kick.wait_for_formation,controleer bezette veldpositie
+main,017F2C,bne,017F68,gekoppeld,actors/footballer/free_kick.wait_for_formation,keeper (110E8) krijgt geen veldopdracht van formation.recall
+main,017F2C,fallthrough,017F2E,gekoppeld,actors/footballer/free_kick.wait_for_formation,controleer veldopdracht
+main,017F34,beq,017F68,open,,184C2 zet bit 4 bij schoentreffer; verifieer of +1C=10h met +1E niet nul kan aanhouden tot de overtrap na 1753A
+main,017F34,fallthrough,017F36,gekoppeld,actors/footballer/free_kick.wait_for_formation,controleer opdracht +1E
+main,017F3A,beq,017F68,gekoppeld,actors/footballer/free_kick.wait_for_formation,geen opdracht: volgende speler
+main,017F3A,fallthrough,017F3C,gekoppeld,actors/footballer/free_kick.wait_for_formation,controleer muur en nemer
+main,017F40,bne,017F48,gekoppeld,actors/footballer/free_kick.wait_for_formation,geen muurtaak: vergelijk met nemer
+main,017F40,fallthrough,017F42,gekoppeld,actors/footballer/free_kick.wait_for_formation,muurtaak: controleer aankomst
+main,017F46,bmi,017F68,gekoppeld,actors/footballer/free_kick.wait_for_formation,in_wall telt niet meer mee
+main,017F46,fallthrough,017F48,gekoppeld,actors/footballer/free_kick.wait_for_formation,muurloper houdt plaatsing tegen
+main,017F4A,beq,017F68,gekoppeld,actors/footballer/free_kick.wait_for_formation,nemer wacht niet op zichzelf
+main,017F4A,fallthrough,017F4C,gekoppeld,actors/footballer/free_kick.wait_for_formation,andere speler nog onderweg
+main,017F52,jsr,00C6CE,gekoppeld,actors/footballer/free_kick.wait_for_formation,position behoudt staande pose van nemer tijdens wachten
+main,017F5C,jsr,0008D8,gekoppeld,actors/footballer/free_kick.wait_for_formation,besteed één veldbeurt aan opstelling
+main,017F62,counter expired,017F66,gekoppeld,actors/footballer/free_kick.wait_for_formation,na 300 beurten niet langer op lopers wachten
+main,017F62,dbra,017F1A,gekoppeld,actors/footballer/free_kick.wait_for_formation,hercontroleer alle spelers
+main,017F66,bra,017F70,gekoppeld,actors/footballer/free_kick.wait_for_formation,ga na tijdslimiet naar balplaatsing
+main,017F6C,counter expired,017F70,gekoppeld,actors/footballer/free_kick.wait_for_formation,alle 22 posities doorlopen
+main,017F6C,dbra,017F20,gekoppeld,actors/footballer/free_kick.wait_for_formation,controleer volgende veldpositie
+main,017F76,bne,017F4C,onbereikbaar,,kaart en behandeling vrijgegeven vóór 1B1B2; invasie wist 27C8 op 1AD92 en schoen wacht tot nul op 17CDC
+main,017F76,fallthrough,017F78,gekoppeld,actors/footballer/free_kick.wait_for_formation,zet richting en gehele XYZ van de bal zonder fracties te wissen
+main,017F9A,jsr,000AF4,gekoppeld,actors/footballer/free_kick.wait_for_formation,free_kick_ready roept scheidsrechter naar hervatting
+main,017FAC,bne,017FB2,gekoppeld,content/restart_presentation.free_kick + game/restart_sequence,uit: negatieve schuifrichting
+main,017FAC,fallthrough,017FAE,gekoppeld,content/restart_presentation.free_kick + game/restart_sequence,thuis: positieve schuifrichting
+main,017FB6,jsr,0009E6,gekoppeld,content/restart_presentation.free_kick + game/restart_sequence,start FREE KICK met stem op frame 40
+main,017FC6,bmi,018042,gekoppeld,actors/footballer/free_kick.prepare_aim,menselijke nemer: 240 beurten
+main,017FC6,fallthrough,017FC8,gekoppeld,actors/footballer/free_kick.prepare_aim,CPU: 60 beurten
+main,017FD2,jsr,00C6CE,gekoppeld,actors/footballer/free_kick.position + actors/footballer/free_kick.select_target,behoud staande pose CPU
+main,017FDC,jsr,0008D8,gekoppeld,actors/footballer/free_kick.position + actors/footballer/free_kick.select_target,één veldbeurt voor CPU
+main,017FE6,bne,017FCC,gekoppeld,game/restart_sequence + actors/footballer/free_kick.announcement,wacht op einde van FREE KICK
+main,017FE6,fallthrough,017FE8,gekoppeld,game/restart_sequence + actors/footballer/free_kick.announcement,aim_free_kick opent CPU-keuze
+main,017FE8,bsr,018032,gekoppeld,rules/restarts.delivery_due,controleer actiemenu tijdens CPU-wachttijd
+main,017FEA,bne,017FCC,gekoppeld,rules/restarts.delivery_due,menu open: nog geen trap
+main,017FEA,fallthrough,017FEC,gekoppeld,rules/restarts.delivery_due,menu gesloten: controleer teller
+main,017FEC,counter expired,017FF0,gekoppeld,rules/restarts.delivery_due,CPU kiest ontvanger
+main,017FEC,dbra,017FCC,gekoppeld,rules/restarts.delivery_due,CPU wacht verder
+main,017FF0,jsr,001FBC,gekoppeld,actors/footballer/free_kick.select_target,één toevalswaarde voor zoekrichting
+main,017FF4,jsr,002038,gekoppeld,actors/footballer/free_kick.select_target,vector rond nemer met Q15-componenten gedeeld door zestien
+main,01800E,beq,018014,gekoppeld,actors/footballer/free_kick.select_target,zoek thuisploeg
+main,01800E,fallthrough,018010,gekoppeld,actors/footballer/free_kick.select_target,zoek uitploeg
+main,018016,jsr,0177B0,gekoppeld,actors/footballer/free_kick.select_target,set.pick kiest ontvanger zonder nemer
+main,01802C,jsr,00733C,gekoppeld,actors/footballer/free_kick.select_target,geo.polar naar ontvanger
+main,018030,bra,018084,gekoppeld,actors/footballer/free_kick.select_target,uitlijnen zonder menselijke invoer
+main,018036,beq,018040,gekoppeld,rules/restarts.delivery_due,actiemenu dicht: normale aftelling
+main,018036,fallthrough,018038,gekoppeld,rules/restarts.delivery_due,actiemenu open: aftellen zonder te schieten
+main,01803A,bgt,018040,gekoppeld,rules/restarts.delivery_due,resterende tijd tijdens menu
+main,01803A,fallthrough,01803C,gekoppeld,rules/restarts.delivery_due,houd teller op nul
+main,018040,rts,,gekoppeld,rules/restarts.delivery_due,geef besturingsblokkade terug
+main,01804C,jsr,00C6CE,gekoppeld,actors/footballer/free_kick.position + actors/footballer/free_kick.select_target,behoud staande pose menselijke nemer
+main,018056,jsr,0008D8,gekoppeld,actors/footballer/free_kick.position + actors/footballer/free_kick.select_target,één veldbeurt voor menselijke nemer
+main,018060,bne,018046,gekoppeld,game/restart_sequence + actors/footballer/free_kick.announcement,wacht tot FREE KICK verdwenen is
+main,018060,fallthrough,018062,gekoppeld,game/restart_sequence + actors/footballer/free_kick.announcement,aim_free_kick opent menselijke keuze
+main,018062,bsr,018032,gekoppeld,rules/restarts.delivery_due,controleer actiemenu tijdens menselijke keuze
+main,018064,bne,018046,gekoppeld,rules/restarts.delivery_due,menu open: wacht verder
+main,018064,fallthrough,018066,gekoppeld,rules/restarts.delivery_due,menu dicht: toets knoppen
+main,018070,condition true,018074,gekoppeld,rules/restarts.delivery_due,schot of pass geeft trap vrij
+main,018070,counter expired,018074,gekoppeld,rules/restarts.delivery_due,tijd verstreken: trap automatisch
+main,018070,dbne,018046,gekoppeld,rules/restarts.delivery_due,geen knop en tijd over: wacht
+main,01807A,jsr,01819A,gekoppeld,actors/footballer/free_kick.select_target + rules/field_input.directions,zoek richting met actieve-lage UDLR-nibble
+main,01807E,bpl,018084,gekoppeld,actors/footballer/free_kick.select_target + rules/field_input.directions,geldige richting overnemen
+main,01807E,fallthrough,018080,gekoppeld,actors/footballer/free_kick.select_target + rules/field_input.directions,negatief tabelwoord: behoud basisrichting
+main,01808E,jsr,0136E2,gekoppeld,actors/footballer/field_restart.turn_to_target,draai nemer naar gekozen richting vóór trap
+main,0180AA,bcs,0180B2,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,binnen inclusief 80 hoekeenheden: bereik B00h
+main,0180AA,fallthrough,0180AC,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,buiten boog: bereik 400h
+main,0180B6,jsr,0075A6,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,projecteer trapafstand op gekozen richting
+main,0180C2,ble,0180CA,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,X hoogstens 1980h: toets links
+main,0180C2,fallthrough,0180C4,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,begrens X rechts
+main,0180C8,bra,0180D4,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,rechtergrens bereikt: verder met Y
+main,0180CE,bge,0180D4,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,X minstens -1980h behouden
+main,0180CE,fallthrough,0180D0,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,begrens X links
+main,0180DC,ble,0180E4,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,Y hoogstens 1880h: toets ondergrens
+main,0180DC,fallthrough,0180DE,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,begrens Y op 1880h
+main,0180E2,bra,0180EE,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,gebruik begrensde Y
+main,0180E8,bge,0180EE,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,Y minstens 180h behouden
+main,0180E8,fallthrough,0180EA,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,begrens Y op 180h
+main,0180F6,bpl,0180FC,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,lange trap snelheid 44
+main,0180F6,fallthrough,0180F8,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,korte trap snelheid 32
+main,0180FC,jsr,008460,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,kick.pass_to met begrensd eindpunt en gekozen snelheid
+main,018102,jsr,02A252,geen_effect,,gele of rode kaart heeft paneel al gewist vóór 1B1AC; geen paneelpublicatie tijdens vrije trap
+main,018108,bra,017C2A,gekoppeld,actors/footballer/free_kick.strike + rules/restarts,set.strike hervat veldspel en toetst schoenverlies
+main,018128,beq,01812E,gekoppeld,game/free_kick.begin,even index aan ene zijde
+main,018128,fallthrough,01812A,gekoppeld,game/free_kick.begin,oneven index draait 128 hoekeenheden
+main,018130,jsr,0075A6,gekoppeld,game/free_kick.begin,offset loodrecht op schotlijn met afstand index maal 80h
+main,018148,bcc,01780A,gekoppeld,actors/footballer/free_kick.join_wall,Y buiten 180h tot 187Fh: terug naar formatie
+main,018148,fallthrough,01814C,gekoppeld,actors/footballer/free_kick.join_wall,Y toegestaan: toets X
+main,018152,bpl,018156,gekoppeld,actors/footballer/free_kick.join_wall,niet-negatieve X direct toetsen
+main,018152,fallthrough,018154,gekoppeld,actors/footballer/free_kick.join_wall,negatieve X met leen uit gepakte Y
+main,01815C,bcc,01780A,gekoppeld,actors/footballer/free_kick.join_wall,X buiten -1980h tot 197Fh: terug naar formatie
+main,01815C,fallthrough,018160,gekoppeld,actors/footballer/free_kick.join_wall,geldige muurpositie
+main,01816C,jsr,013738,gekoppeld,actors/footballer/free_kick.join_wall,approach loopt naar markering en draait tegen schotrichting in
+main,01817C,jsr,00C6CE,gekoppeld,actors/footballer/free_kick.hold_wall + actors/footballer/free_kick.leave_wall,staande pose naar nemer
+main,018186,jsr,0008D8,gekoppeld,actors/footballer/free_kick.hold_wall + actors/footballer/free_kick.leave_wall,wacht één veldbeurt
+main,018192,beq,018176,gekoppeld,actors/footballer/free_kick.hold_wall + actors/footballer/free_kick.leave_wall,blijf staan tijdens vrije trap
+main,018192,fallthrough,018194,gekoppeld,actors/footballer/free_kick.hold_wall + actors/footballer/free_kick.leave_wall,laat muur los na hervatting
+main,018194,jmp,009D9E,gekoppeld,actors/footballer/free_kick.hold_wall + actors/footballer/free_kick.leave_wall,geef speler vrij voor normaal veldspel
+main,0181A4,rts,,gekoppeld,actors/footballer/free_kick.select_target + rules/field_input.directions,lever richting of negatieve markering voor alle zestien invoerwaarden
 main,0181DC,bpl,0181EC,open,,
 main,0181DC,fallthrough,0181DE,open,,
 main,0181E4,jsr,0085C8,open,,
@@ -8740,7 +8740,7 @@ main,01B194,jsr,01ACD0,open,,
 main,01B19C,jsr,0008D8,open,,
 main,01B1A6,jsr,001A58,open,,
 main,01B1AC,jsr,02A252,geen_effect,,tweede wisactie na geel (1AFC8) of rood (1B14E); geen nieuwe publicatie tussendoor
-main,01B1B2,bra,017D1E,open,,
+main,01B1B2,bra,017D1E,gekoppeld,game/restart_sequence + game/discipline.restart_play,na kaartpauze hervatten via resume
 main,01B49C,jsr,000A82,open,,
 main,01B4A8,bne,01B4B6,open,,
 main,01B4A8,fallthrough,01B4AA,open,,
