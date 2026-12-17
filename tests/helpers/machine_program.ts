@@ -59,7 +59,10 @@ function compileSystemProgram(source: string, optLevel: OptimizationLevel, modul
 /** A program ready to run: a system image, and the cart it starts if there is one. */
 /** `picture` asks for the picture on the screen when the program has ended, `sound` for all sound until then. */
 /** `card` fits the cart with RAM or a mailbox, or inserts a card without ROM. */
-export type Program = { rom: Uint8Array; cart?: Uint8Array; card?: Card; input?: InputReadings; picture?: boolean; sound?: boolean };
+/** `requestLine` is the monitor request line at each VBlank, 1 for high; the last value stays. */
+/** `grant` has the host grant the machine so many cycles at a time, as a libretro host does, instead of whole frames. */
+export type Program = { rom: Uint8Array; cart?: Uint8Array; card?: Card; input?: InputReadings; requestLine?: readonly number[]; grant?: number;
+	picture?: boolean; sound?: boolean };
 /** What a card carries besides its ROM: RAM of so many bytes, and the mailbox. */
 export type Card = { ramByteCount?: number; mailbox?: boolean };
 
@@ -103,7 +106,8 @@ const hex = (word: number, digits: number) => (word >>> 0).toString(16).padStart
  * prints for the C++ machine.
  */
 export function runProgram(program: Program, frames = 200): { outcome: ProgramOutcome; line: string; picture?: Picture; sound?: Sound } {
-	let taken = 0;
+	let taken = 0, lineSamples = 0;
+	const { requestLine } = program;
 	const vibrations: Vibration[] = [];
 	const cartridge = program.card === undefined ? cartridgeCard(program.cart ?? null)
 		: { rom: program.cart ?? null, ramByteCount: program.card.ramByteCount ?? null, mailboxPresent: program.card.mailbox ?? false };
@@ -116,7 +120,7 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 			snapshot.pads.forEach((pad, index) => { pad.buttons = reading[12 + index * 7]; pad.axesQ16.set(reading.slice(13 + index * 7, 19 + index * 7)); });
 			snapshot.rumbleSupportMask = reading[40];
 		},
-		supervisorRequestLineHigh: () => false,
+		supervisorRequestLineHigh: () => requestLine !== undefined && requestLine[Math.min(lineSamples++, requestLine.length - 1)] !== 0,
 		applyInputControllerVibrationEffect(pad, milliseconds, intensity) { vibrations.push([pad, milliseconds, intensity]); },
 	});
 	runtime.boot();
@@ -133,18 +137,21 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 		const ring = runtime.machine.audioController.synchronizeOutput();
 		while (ring.queuedFrames() > 0) { const frame = ring.readFramePacked(); heard.push(frame << 16 >> 16, frame >> 16); }
 	};
+	const { grant } = program;
+	const run = (cycles: number) => grant === undefined ? runtime.frameScheduler.runToNextLogicalTick() : runtime.frameScheduler.runCyclesToNextLogicalTick(cycles);
 	for (let frame = 0; ;) {
-		let completed = runtime.frameScheduler.runToNextLogicalTick();
+		let completed = run(grant ?? 0);
 		while (gxGpu.backendServicePending()) {
 			if (gxGpu.backendCommandDrainPending()) video.executeGxGpuCommandDrain(gxGpu);
 			else video.executeGxGpuReadback(gxGpu);
 			runtime.frameScheduler.synchronizeBackendService();
-			if (!completed) completed = runtime.frameScheduler.runToNextLogicalTick();
+			if (!completed) completed = run(0);
 		}
 		listen();
-		// The program has returned or faulted; a tick that a system RESET abandons completes nothing too, and the program starts again.
+		// The program has returned or faulted; a tick that a system RESET abandons, or a grant that
+		// ends before the tick does, completes nothing too, and the program goes on.
 		if (!completed && (!cpu.hasFrame() || cpu.readLuaFaultReasonWord() !== 0)) break;
-		if (++frame === frames) return { outcome: { unfinished: true }, line: 'unfinished' };
+		if (completed && ++frame === frames) return { outcome: { unfinished: true }, line: 'unfinished' };
 	}
 	const words = ['values'], values: ProgramValue[] = [];
 	for (const value of runtime.readCompletionValues()) {
@@ -198,14 +205,14 @@ export const float = (value: number): ProgramValue => ({ float: Math.fround(valu
 const ran: { name: string; program: Program; line: string }[] = [];
 
 /**
- * One result per optimisation level. The outcome is the same at every level.
+ * One result per optimisation level. The outcome is the same at every level, unless `same` is false.
  */
-function agreed(name: string, compile: (level: OptimizationLevel) => Program): ReturnType<typeof runProgram>[] {
+function agreed(name: string, compile: (level: OptimizationLevel) => Program, same = true): ReturnType<typeof runProgram>[] {
 	const levels: ReturnType<typeof runProgram>[] = [];
 	for (const level of LEVELS) {
 		const program = compile(level);
 		const interpreted = runProgram(program);
-		if (levels.length > 0) assert.deepEqual(interpreted.outcome, levels[0].outcome, `O${level} differs from O${LEVELS[0]}`);
+		if (same && levels.length > 0) assert.deepEqual(interpreted.outcome, levels[0].outcome, `O${level} differs from O${LEVELS[0]}`);
 		levels.push(interpreted);
 		ran.push({ name: `${name}, O${level}`, program, line: interpreted.line });
 	}
@@ -230,6 +237,16 @@ export function imageOutcome(name: string, source: string, cartSource: string,
 		change(rom, images);
 		return { rom: images.systemRomBytes, cart: rom };
 	})[0].outcome;
+}
+
+/** The outcome of one program with the monitor request line driven by the host. */
+export function monitorOutcome(name: string, source: string, requestLine: readonly number[]): ProgramOutcome {
+	return agreed(name, level => ({ rom: compileProgram(source, level), requestLine }))[0].outcome;
+}
+
+/** The outcome of one program at each optimisation level, which may differ; with `grant` the host grants the machine so many cycles at a time. */
+export function levelOutcomes(name: string, source: string, grant?: number): ProgramOutcome[] {
+	return agreed(name, level => ({ rom: compileProgram(source, level), grant }), false).map(run => run.outcome);
 }
 
 /** The outcome of one program at every optimisation level. */
@@ -286,7 +303,8 @@ export function sameOnNativeMachine(): void {
 			};
 			const card = ({ cart, card }: Program) => cart === undefined && card === undefined ? ''
 				: `,${cart === undefined ? '' : file(cart)}${card?.ramByteCount === undefined ? '' : `;ram=${card.ramByteCount}`}${card?.mailbox ? ';mailbox' : ''}`;
-			const paths = ran.map(({ program }) => file(program.rom) + card(program) + (program.input === undefined ? '' : `@${inputFile(program.input)}`) + (program.picture ? '+picture' : '') + (program.sound ? '+sound' : ''));
+			const paths = ran.map(({ program }) => file(program.rom) + card(program) + (program.input === undefined ? '' : `@${inputFile(program.input)}`)
+				+ (program.requestLine === undefined ? '' : `^${program.requestLine.join('')}`) + (program.grant === undefined ? '' : `~${program.grant}`) + (program.picture ? '+picture' : '') + (program.sound ? '+sound' : ''));
 			const lines = execFileSync(runner, paths, { encoding: 'utf8' }).trimEnd().split('\n');
 			assert.deepEqual(lines.map((line, index) => `${ran[index].name}: ${line}`), ran.map(program => `${program.name}: ${program.line}`));
 		} finally {

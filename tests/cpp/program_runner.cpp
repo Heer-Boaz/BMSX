@@ -20,16 +20,20 @@
 // line per program, in the form tests/helpers/machine_program.ts prints for the
 // TypeScript machine. A program is `system.rom`, or `system.rom,cart.rom` for a cart;
 // the cart part may also be empty (a card without ROM) and add `;ram=N` and `;mailbox`.
-// `@file` after it names the input readings the host presents.
+// `@file` after it names the input readings the host presents, and `^0110` the monitor
+// request line at each VBlank, high for 1, the last one kept; `~N` has the host grant the
+// machine N cycles at a time, as a libretro host does, instead of whole frames.
 
 namespace {
 using namespace bmsx;
 
 // The host's input devices: the readings of an input file, one per line as 41 hexadecimal
-// words in register order, the last one kept; and the vibrations the program asks for.
+// words in register order, the last one kept; the monitor request line; and the vibrations
+// the program asks for.
 class ScriptedInput final : public InputControllerInputSource {
 public:
 	std::vector<std::vector<u32>> readings;
+	std::string requestLine;
 	std::string vibrations;
 
 	void sampleInputControllerSnapshot(InputControllerSnapshot& snapshot, InputControllerSampleContext) override {
@@ -43,7 +47,9 @@ public:
 		}
 		snapshot.rumbleSupportMask = reading[40];
 	}
-	bool supervisorRequestLineHigh() const override { return false; }
+	bool supervisorRequestLineHigh() const override {
+		return !requestLine.empty() && requestLine[std::min(lineSamples++, requestLine.size() - 1)] == '1';
+	}
 	void applyInputControllerVibrationEffect(i32 padIndex, f64 durationMs, f64 intensity) override {
 		std::ostringstream text;
 		text << " vibration:" << padIndex << ':' << durationMs << ':' << intensity;
@@ -52,6 +58,7 @@ public:
 
 private:
 	size_t taken = 0;
+	mutable size_t lineSamples = 0;
 };
 
 std::vector<u8> readRom(const std::string& path) {
@@ -66,6 +73,15 @@ std::string outcome(std::string argument) {
 	if (sound) argument.resize(argument.size() - 6);
 	const bool picture = argument.ends_with("+picture");
 	if (picture) argument.resize(argument.size() - 8);
+	i64 grant = 0;
+	if (const size_t at = argument.find('~'); at != std::string::npos) {
+		grant = std::stoll(argument.substr(at + 1));
+		argument.resize(at);
+	}
+	if (const size_t line = argument.find('^'); line != std::string::npos) {
+		input.requestLine = argument.substr(line + 1);
+		argument.resize(line);
+	}
 	const size_t at = argument.find('@');
 	if (at != std::string::npos) {
 		std::ifstream file(argument.substr(at + 1));
@@ -117,18 +133,22 @@ std::string outcome(std::string argument) {
 			++heardFrames;
 		}
 	};
+	const auto run = [&](i64 cycles) {
+		return grant == 0 ? runtime.frameScheduler.runToNextLogicalTick(runtime) : runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, cycles);
+	};
 	for (int frame = 0;;) {
-		bool completed = runtime.frameScheduler.runToNextLogicalTick(runtime);
+		bool completed = run(grant);
 		while (gxGpu.backendServicePending()) {
 			if (gxGpu.backendCommandDrainPending()) video.executeGxGpuCommandDrain(gxGpu);
 			else video.executeGxGpuReadback(gxGpu);
 			runtime.frameScheduler.synchronizeBackendService(runtime);
-			if (!completed) completed = runtime.frameScheduler.runToNextLogicalTick(runtime);
+			if (!completed) completed = run(0);
 		}
 		listen();
-		// The program has returned or faulted; a tick that a system RESET abandons completes nothing too, and the program starts again.
+		// The program has returned or faulted; a tick that a system RESET abandons, or a grant that
+		// ends before the tick does, completes nothing too, and the program goes on.
 		if (!completed && (!cpu.hasFrame() || cpu.readLuaFaultReasonWord() != 0)) break;
-		if (++frame == 200) return "unfinished";
+		if (completed && ++frame == 200) return "unfinished";
 	}
 	std::string line = "values";
 	char word[16];

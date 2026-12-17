@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { monitorOutcome, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 5, system controller: timer, frame timing and the supervisor fault report as
 // a program sees them (docs/book1, "System control and timing"). A case is a system
@@ -72,5 +72,23 @@ local before<const> = report[0]
 local value = mem[area + 2]
 return report[0] - before, report[1], report[2] ~= 0, report[3] - area, report[5], *status & 1`, [1, 0x10, true, 2, -1, 1]],
 ]);
+
+test('the monitor request line', async t => {
+	await t.test('a rising edge stops the program with an NMI; the next edge asks the supervisor to leave, and the program resumes', () =>
+		assert.deepEqual(monitorOutcome('monitor request line', SETUP + `bss seen: word[4]
+function exception()
+	seen[0] = cop0.cause & 0x10000
+	*control = 2
+	seen[1] = *status
+	while (*status & 2) == 0 do end
+	seen[2] = *status
+	seen[3] = seen[3] + 1
+	*control = 4
+end
+while seen[3] == 0 do end
+while *status ~= 0 do end
+wait_frames(5)
+return seen[0], seen[1], seen[2], seen[3], *status`, [0, 0, 1, 1, 0, 0, 1]), { values: [0x10000, 5, 7, 1, 0] }));
+});
 
 sameOnNativeMachine();
