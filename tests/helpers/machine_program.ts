@@ -17,7 +17,7 @@ import { ValueTag, valuePayload, valueTag } from '../../machine/ts/spec/blua32/v
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports } from './blua32';
+import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
 import { biosModules, type SourceModule } from './required_modules';
 import { cartridgeCard } from './cartridge';
 
@@ -47,9 +47,13 @@ const PRELUDE = ['next', 'type', 'setmetatable', 'getmetatable', 'rawget', 'raws
 
 /** Compile one program, with the modules it requires by path, as a whole system image: it runs on a machine without BIOS or cart. */
 export function compileProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): Uint8Array {
+	return linkTestSystemBlua32(compileSystemProgram(source, optLevel, modules)).romBytes;
+}
+
+function compileSystemProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): CompiledSystemProgram {
 	const entry = `require('prelude')\n${source}`;
 	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(entry, 'program').chunk, linked, { entrySource: entry, optLevel, programDomain: 'system' })).romBytes;
+	return compileLuaChunkToProgram(parseLuaChunk(entry, 'program').chunk, linked, { entrySource: entry, optLevel, programDomain: 'system' });
 }
 
 /** A program ready to run: a system image, and the cart it starts if there is one. */
@@ -211,6 +215,21 @@ function agreed(name: string, compile: (level: OptimizationLevel) => Program): R
 /** The outcome of a system program with `cart` as the card's ROM, null for none; without `card` the slot holds only that ROM, or nothing. */
 export function cardOutcome(name: string, source: string, cart: Uint8Array | null, card?: Card): ProgramOutcome {
 	return agreed(name, level => ({ rom: compileProgram(source, level), cart: cart ?? undefined, card }))[0].outcome;
+}
+
+/**
+ * The outcome of a system program linked with a cart compiled from `cartSource`, which the
+ * program does not start: reset only validates it. `change` may alter the cart image first.
+ */
+export function imageOutcome(name: string, source: string, cartSource: string,
+	change: (rom: Uint8Array, images: TestBlua32ImagePair) => void): ProgramOutcome {
+	return agreed(name, level => {
+		const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'cart').chunk, [], { entrySource: cartSource, optLevel: level, programDomain: 'cart' });
+		const images = linkTestBlua32Pair(compileSystemProgram(source, level), cart);
+		const rom = images.cartRomBytes.slice();
+		change(rom, images);
+		return { rom: images.systemRomBytes, cart: rom };
+	})[0].outcome;
 }
 
 /** The outcome of one program at every optimisation level. */
