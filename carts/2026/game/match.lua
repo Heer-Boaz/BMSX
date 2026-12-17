@@ -76,6 +76,7 @@ function fixture.register()
 			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, pending_chimes=0, chime_wait=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
 			penalty_top_port=0, penalty_bottom_port=0,
+			order_label_tick=-1,
 			history=0, super_wait_periods=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
 	})

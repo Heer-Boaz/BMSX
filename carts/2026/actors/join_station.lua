@@ -37,16 +37,18 @@ local select_order<const> = function(self)
 	local match<const> = self.scene.members.match
 	local pad<const> = self.pad
 	if match.order_time==0 then return '/idle' end
+	local direction<const> = (match.keys>>pad.shift)&3
+	-- 2DCF0 accepts an affordable choice unsigned, but 2DCF4 skips
+	-- movement on signed LE. With bit 15 set, C can still move a priced row.
+	if direction~=0 and (not pad.special_held or (self.choice~=menu.exit and pad.points>=0x8000)) then
+		local step<const> = direction==1 and -1 or 1
+		repeat self.choice=(self.choice+step)&7 until menu.cost[self.choice]<=pad.points
+	end
 	if pad.special_held then
 		if self.choice~=menu.exit then pad.order=self.choice end
 		pad.special_pressed,pad.special_held=false,false
 		self:emit('order_confirmed')
 		return '/idle'
-	end
-	local direction<const> = (match.keys>>pad.shift)&3
-	if direction~=0 then
-		local step<const> = direction==1 and -1 or 1
-		repeat self.choice=(self.choice+step)&7 until menu.cost[self.choice]<=pad.points
 	end
 end
 
@@ -65,9 +67,17 @@ local picker<const> = {
 			tags={'choosing_order'},
 			entering_state=function(self)
 				self.choice=menu.exit
-				-- 2D9BE / 2D64E: 21:00, then 20:59 on the first decrement.
+				-- 2D9B4–2D9BE: only a new seat writes 21 to the seconds
+				-- byte. The shared subsecond count keeps running across EXIT.
 				local match<const> = self.scene.members.match
-				match.order_time,match.prompt_ticks=1201,60
+				local seat<const> = 1<<self.port
+				if match.order_time==0 then
+					match.order_ports,match.order_time=seat,1201
+				elseif match.order_ports&seat==0 then
+					match.order_ports=match.order_ports|seat
+					match.order_time=1201+(match.order_time-1)%60
+				end
+				match.prompt_ticks=60
 			end,
 			update=select_order,
 		},
@@ -126,7 +136,13 @@ local picker<const> = {
 			end,
 		},
 		attach = { entering_state = function(self)
-			controls.attach(self.scene.members.match, self.pad, self.choice)
+			local match<const> = self.scene.members.match
+			controls.attach(match, self.pad, self.choice)
+			-- 2DA1C: a new opposing team resets the cursor, not the deadline.
+			local other<const> = match.stations[1-self.port]
+			if other:has_tag('choosing_order') and other.pad.side~=self.choice then
+				other.choice=menu.exit
+			end
 			return '/idle'
 		end },
 	},

@@ -13566,370 +13566,370 @@ main,02D434,bra,02D428,gekoppeld,game/penalties.select_seat + game/penalties.set
 main,02D450,beq,02D454,gekoppeld,game/penalties.begin + game/penalties.setup,even poging: eerste zijde neemt
 main,02D450,fallthrough,02D452,gekoppeld,game/penalties.begin + game/penalties.setup,oneven poging: wissel nemer en keeper
 main,02D45A,rts,,gekoppeld,game/penalties.begin + game/penalties.setup,speelzijde voor poging vastgelegd
-main,02D4CA,jsr,02D5C0,open,,
-main,02D4D4,beq,02D4E0,open,,
-main,02D4D4,fallthrough,02D4D6,open,,
-main,02D4DC,bne,02D4E0,open,,
-main,02D4DC,fallthrough,02D4DE,open,,
-main,02D4DE,rts,,open,,
-main,02D500,beq,02D560,open,,
-main,02D500,fallthrough,02D502,open,,
-main,02D506,bls,02D560,open,,
-main,02D506,fallthrough,02D508,open,,
-main,02D50E,beq,02D560,open,,
-main,02D50E,fallthrough,02D510,open,,
-main,02D51E,beq,02D560,open,,
-main,02D51E,fallthrough,02D520,open,,
-main,02D524,bne,02D560,open,,
-main,02D524,fallthrough,02D526,open,,
-main,02D52C,blt,02D560,open,,
-main,02D52C,fallthrough,02D52E,open,,
-main,02D53A,bcc,02D542,open,,
-main,02D53A,fallthrough,02D53C,open,,
-main,02D546,bgt,02D54C,open,,
-main,02D546,fallthrough,02D548,open,,
-main,02D55A,jsr,001884,open,,
-main,02D568,counter expired,02D56C,open,,
-main,02D568,dbra,02D4FC,open,,
-main,02D56C,rts,,open,,
-main,02D5C4,ble,02D5C8,open,,
-main,02D5C4,fallthrough,02D5C6,open,,
-main,02D5C6,rts,,open,,
-main,02D5DC,bmi,02D5F4,open,,
-main,02D5DC,fallthrough,02D5DE,open,,
-main,02D5F8,counter expired,02D5FC,open,,
-main,02D5F8,dbra,02D5D8,open,,
-main,02D616,bne,02D61C,open,,
-main,02D616,fallthrough,02D618,open,,
-main,02D62C,bgt,02D634,open,,
-main,02D62C,fallthrough,02D62E,open,,
-main,02D634,rts,,open,,
-main,02D63C,beq,02D640,open,,
-main,02D63C,fallthrough,02D63E,open,,
-main,02D63E,rts,,open,,
-main,02D644,jsr,02D4C4,open,,
-main,02D64C,beq,02D69E,open,,
-main,02D64C,fallthrough,02D64E,open,,
-main,02D652,bcc,02D660,open,,
-main,02D652,fallthrough,02D654,open,,
-main,02D658,bls,02D660,open,,
-main,02D658,fallthrough,02D65A,open,,
-main,02D66E,bhi,02D686,open,,
-main,02D66E,fallthrough,02D670,open,,
-main,02D674,beq,02D684,open,,
-main,02D674,fallthrough,02D676,open,,
-main,02D684,bra,02D69E,open,,
-main,02D686,jsr,0024B8,open,,
-main,02D698,jsr,0024FE,open,,
-main,02D6A2,beq,02D6B4,open,,
-main,02D6A2,fallthrough,02D6A4,open,,
-main,02D6A8,bne,02D6B0,open,,
-main,02D6A8,fallthrough,02D6AA,open,,
-main,02D6B0,bra,02D8DE,open,,
-main,02D6B8,beq,02D6C0,open,,
-main,02D6B8,fallthrough,02D6BA,open,,
-main,02D6C4,bhi,02D6D8,open,,
-main,02D6C4,fallthrough,02D6C6,open,,
-main,02D6CC,bgt,02D6D8,open,,
-main,02D6CC,fallthrough,02D6CE,open,,
-main,02D6D4,bra,02D8DE,open,,
-main,02D6E8,beq,02D6F6,open,,
-main,02D6E8,fallthrough,02D6EA,open,,
-main,02D6F4,bra,02D708,open,,
-main,02D700,beq,02D708,open,,
-main,02D700,fallthrough,02D702,open,,
-main,02D710,bgt,02D724,open,,
-main,02D710,fallthrough,02D712,open,,
-main,02D738,beq,02D8D6,open,,
-main,02D738,fallthrough,02D73C,open,,
-main,02D740,bmi,02D80C,open,,
-main,02D740,fallthrough,02D744,open,,
-main,02D748,bne,02D8D6,open,,
-main,02D748,fallthrough,02D74C,open,,
-main,02D752,beq,02D80C,open,,
-main,02D752,fallthrough,02D756,open,,
-main,02D75A,bhi,02D76E,open,,
-main,02D75A,fallthrough,02D75C,open,,
-main,02D762,bgt,02D76E,open,,
-main,02D762,fallthrough,02D764,open,,
-main,02D76A,bra,02D8DE,open,,
-main,02D772,bne,02D788,open,,
-main,02D772,fallthrough,02D774,open,,
-main,02D780,counter expired,02D784,open,,
-main,02D780,dbra,02D77E,open,,
-main,02D794,jsr,002C62,open,,
-main,02D7B6,counter expired,02D7BA,open,,
-main,02D7B6,dbra,02D7B2,open,,
-main,02D7C2,bgt,02D7D0,open,,
-main,02D7C2,fallthrough,02D7C4,open,,
-main,02D7CE,bra,02D7F0,open,,
-main,02D7D6,beq,02D7DC,open,,
-main,02D7D6,fallthrough,02D7D8,open,,
-main,02D804,counter expired,02D808,open,,
-main,02D804,dbra,02D800,open,,
-main,02D808,bra,02D8D6,open,,
-main,02D812,beq,02D82C,open,,
-main,02D812,fallthrough,02D814,open,,
-main,02D830,bne,02D844,open,,
-main,02D830,fallthrough,02D832,open,,
-main,02D84A,beq,02D86E,open,,
-main,02D84A,fallthrough,02D84C,open,,
-main,02D852,beq,02D85C,open,,
-main,02D852,fallthrough,02D854,open,,
-main,02D85A,beq,02D86A,open,,
-main,02D85A,fallthrough,02D85C,open,,
-main,02D862,beq,02D86A,open,,
-main,02D862,fallthrough,02D864,open,,
-main,02D864,jsr,02DDE6,open,,
-main,02D868,bra,02D86E,open,,
-main,02D86A,jsr,02DE62,open,,
-main,02D880,bne,02D8C4,open,,
-main,02D880,fallthrough,02D882,open,,
-main,02D888,beq,02D8C4,open,,
-main,02D888,fallthrough,02D88A,open,,
-main,02D8AC,bls,02D8B0,open,,
-main,02D8AC,fallthrough,02D8AE,open,,
-main,02D8B6,beq,02D8BC,open,,
-main,02D8B6,fallthrough,02D8B8,open,,
-main,02D8B8,jsr,02DE0E,open,,
-main,02D8C0,jsr,02DE0E,open,,
-main,02D8CA,bls,02D8D2,open,,
-main,02D8CA,fallthrough,02D8CC,open,,
-main,02D8CC,jsr,002C62,open,,
-main,02D8DA,counter expired,02D8DE,open,,
-main,02D8DA,dbra,02D724,open,,
-main,02D8DE,jsr,02DE20,open,,
-main,02D8E2,jsr,02DD7A,open,,
-main,02D8F0,rts,,open,,
-main,02D8F8,beq,02D8FC,open,,
-main,02D8F8,fallthrough,02D8FA,open,,
-main,02D8FA,rts,,open,,
-main,02D91C,beq,02D926,open,,
-main,02D91C,fallthrough,02D91E,open,,
-main,02D922,bra,02D994,open,,
-main,02D92A,bne,02DA10,open,,
-main,02D92A,fallthrough,02D92E,open,,
-main,02D932,beq,02DB4E,open,,
-main,02D932,fallthrough,02D936,open,,
-main,02D938,bne,02D944,open,,
-main,02D938,fallthrough,02D93A,open,,
-main,02D940,beq,02DB48,open,,
-main,02D940,fallthrough,02D944,open,,
-main,02D946,beq,02DB4E,open,,
-main,02D946,fallthrough,02D94A,open,,
-main,02D94C,beq,02DB48,open,,
-main,02D94C,fallthrough,02D950,open,,
-main,02D952,beq,02DB48,open,,
-main,02D952,fallthrough,02D956,open,,
-main,02D958,bne,02D964,open,,
-main,02D958,fallthrough,02D95A,open,,
-main,02D960,beq,02DB48,open,,
-main,02D960,fallthrough,02D964,open,,
-main,02D968,bne,02DB48,open,,
-main,02D968,fallthrough,02D96C,open,,
-main,02D970,bpl,02DB48,open,,
-main,02D970,fallthrough,02D974,open,,
-main,02D978,beq,02DB48,open,,
-main,02D978,fallthrough,02D97C,open,,
-main,02D990,beq,02DB70,open,,
-main,02D990,fallthrough,02D994,open,,
-main,02D9A8,bne,02DB48,open,,
-main,02D9A8,fallthrough,02D9AC,open,,
-main,02D9B8,bne,02D9C4,open,,
-main,02D9B8,fallthrough,02D9BA,open,,
-main,02D9DA,beq,02D9DE,open,,
-main,02D9DA,fallthrough,02D9DC,open,,
-main,02D9FC,bne,02DB48,open,,
-main,02D9FC,fallthrough,02DA00,open,,
-main,02DA02,jsr,02DBC6,open,,
-main,02DA0A,jsr,0008D8,open,,
-main,02DA1C,bne,02DA2A,open,,
-main,02DA1C,fallthrough,02DA1E,open,,
-main,02DA26,bra,02D9AC,open,,
-main,02DA2E,bne,02DA36,open,,
-main,02DA2E,fallthrough,02DA30,open,,
-main,02DA34,bra,02DAB2,open,,
-main,02DA3A,beq,02DAB2,open,,
-main,02DA3A,fallthrough,02DA3C,open,,
-main,02DA3E,beq,02DA46,open,,
-main,02DA3E,fallthrough,02DA40,open,,
-main,02DA42,beq,02DA46,open,,
-main,02DA42,fallthrough,02DA44,open,,
-main,02DA44,bra,02DA4E,open,,
-main,02DA4C,beq,02DAB2,open,,
-main,02DA4C,fallthrough,02DA4E,open,,
-main,02DA52,bne,02DAB2,open,,
-main,02DA52,fallthrough,02DA54,open,,
-main,02DA58,beq,02DB48,open,,
-main,02DA58,fallthrough,02DA5C,open,,
-main,02DA64,beq,02DB48,open,,
-main,02DA64,fallthrough,02DA68,open,,
-main,02DA72,bne,02DB48,open,,
-main,02DA72,fallthrough,02DA76,open,,
-main,02DA76,jsr,02DCA8,open,,
-main,02DA84,beq,02DA8A,open,,
-main,02DA84,fallthrough,02DA86,open,,
-main,02DA9A,jsr,002D14,open,,
-main,02DAA2,beq,02DABA,open,,
-main,02DAA2,fallthrough,02DAA4,open,,
-main,02DAA8,jsr,0008D8,open,,
-main,02DAAE,bra,02DA10,open,,
-main,02DAB8,bra,02DAC4,open,,
-main,02DABE,jsr,001884,open,,
-main,02DAD0,jsr,002C52,open,,
-main,02DAE8,bne,02DAF6,open,,
-main,02DAE8,fallthrough,02DAEA,open,,
-main,02DAF2,jsr,02DC5E,open,,
-main,02DB2A,bne,02DB48,open,,
-main,02DB2A,fallthrough,02DB2C,open,,
-main,02DB4C,rts,,open,,
-main,02DB52,beq,02DB48,open,,
-main,02DB52,fallthrough,02DB54,open,,
-main,02DB62,beq,02DB48,open,,
-main,02DB62,fallthrough,02DB64,open,,
-main,02DB6A,counter expired,02DB6E,open,,
-main,02DB6A,dbra,02DB68,open,,
-main,02DB6E,bra,02DB48,open,,
-main,02DB8A,bne,02DBB8,open,,
-main,02DB8A,fallthrough,02DB8C,open,,
-main,02DB90,bhi,02DB98,open,,
-main,02DB90,fallthrough,02DB92,open,,
-main,02DB9E,ble,02DBB8,open,,
-main,02DB9E,fallthrough,02DBA0,open,,
-main,02DBA0,jsr,0024B8,open,,
-main,02DBB6,bra,02DBC4,open,,
-main,02DBBE,counter expired,02DBC2,open,,
-main,02DBBE,dbra,02DBBC,open,,
-main,02DBC4,bra,02DB48,open,,
-main,02DBE8,bne,02DC04,open,,
-main,02DBE8,fallthrough,02DBEA,open,,
-main,02DBFC,jsr,0038FA,open,,
-main,02DC20,jsr,0038FA,open,,
-main,02DC46,jsr,0024B8,open,,
-main,02DC5C,rts,,open,,
-main,02DC74,beq,02DC7C,open,,
-main,02DC74,fallthrough,02DC76,open,,
-main,02DC82,counter expired,02DC86,open,,
-main,02DC82,dbra,02DC80,open,,
-main,02DC8A,counter expired,02DC8E,open,,
-main,02DC8A,dbra,02DC7C,open,,
-main,02DC96,jsr,002C52,open,,
-main,02DCA6,rts,,open,,
-main,02DCBA,bne,02DCC0,open,,
-main,02DCBA,fallthrough,02DCBC,open,,
-main,02DCBE,bra,02DCF6,open,,
-main,02DCDA,beq,02DCF6,open,,
-main,02DCDA,fallthrough,02DCDC,open,,
-main,02DCEA,blt,02DD50,open,,
-main,02DCEA,fallthrough,02DCEC,open,,
-main,02DCF4,ble,02DD50,open,,
-main,02DCF4,fallthrough,02DCF6,open,,
-main,02DD00,beq,02DD3C,open,,
-main,02DD00,fallthrough,02DD02,open,,
-main,02DD04,bne,02DD20,open,,
-main,02DD04,fallthrough,02DD06,open,,
-main,02DD08,bpl,02DD0C,open,,
-main,02DD08,fallthrough,02DD0A,open,,
-main,02DD12,bpl,02DD16,open,,
-main,02DD12,fallthrough,02DD14,open,,
-main,02DD1C,bhi,02DCFA,open,,
-main,02DD1C,fallthrough,02DD1E,open,,
-main,02DD1E,bra,02DD3C,open,,
-main,02DD26,ble,02DD2A,open,,
-main,02DD26,fallthrough,02DD28,open,,
-main,02DD30,bpl,02DD34,open,,
-main,02DD30,fallthrough,02DD32,open,,
-main,02DD3A,bhi,02DCFA,open,,
-main,02DD3A,fallthrough,02DD3C,open,,
-main,02DD50,rts,,open,,
-main,02DD9E,beq,02DDAC,open,,
-main,02DD9E,fallthrough,02DDA0,open,,
-main,02DDAA,bsr,02DDD4,open,,
-main,02DDB4,beq,02DDC2,open,,
-main,02DDB4,fallthrough,02DDB6,open,,
-main,02DDC0,bsr,02DDD4,open,,
-main,02DDC8,ble,02DDCE,open,,
-main,02DDC8,fallthrough,02DDCA,open,,
-main,02DDCA,jsr,002C62,open,,
-main,02DDD2,rts,,open,,
-main,02DDD6,bge,02DDDA,open,,
-main,02DDD6,fallthrough,02DDD8,open,,
-main,02DDD8,rts,,open,,
-main,02DDDE,bsr,02DE0E,open,,
-main,02DDE4,bra,02DDD4,open,,
-main,02DDEC,bne,02DDF2,open,,
-main,02DDEC,fallthrough,02DDEE,open,,
-main,02DE04,jsr,0038FA,open,,
-main,02DE0C,rts,,open,,
-main,02DE18,jsr,002D14,open,,
-main,02DE1E,rts,,open,,
-main,02DE26,bne,02DE2A,open,,
-main,02DE26,fallthrough,02DE28,open,,
-main,02DE28,rts,,open,,
-main,02DE3E,counter expired,02DE42,open,,
-main,02DE3E,dbra,02DE3C,open,,
-main,02DE50,counter expired,02DE54,open,,
-main,02DE50,dbra,02DE4E,open,,
-main,02DE5A,jsr,002C52,open,,
-main,02DE60,rts,,open,,
-main,02DE7C,jsr,0038FA,open,,
-main,02DE8E,bne,02DE92,open,,
-main,02DE8E,fallthrough,02DE90,open,,
-main,02DE9A,jsr,0038FA,open,,
-main,02DEA2,rts,,open,,
-main,02DEAA,beq,02DEAE,open,,
-main,02DEAA,fallthrough,02DEAC,open,,
-main,02DEAC,rts,,open,,
-main,02DEB8,bgt,02DFCA,open,,
-main,02DEB8,fallthrough,02DEBC,open,,
-main,02DECE,bmi,02DED8,open,,
-main,02DECE,fallthrough,02DED0,open,,
-main,02DEE0,counter expired,02DEE4,open,,
-main,02DEE0,dbra,02DECA,open,,
-main,02DEE8,jsr,0008D8,open,,
-main,02DEEE,jsr,02D636,open,,
-main,02DEF6,jsr,0008D8,open,,
-main,02DF00,bne,02DEEE,open,,
-main,02DF00,fallthrough,02DF02,open,,
-main,02DF06,rts,,open,,
-main,02DFDA,counter expired,02DFDE,open,,
-main,02DFDA,dbra,02DFD2,open,,
-main,02E002,task 7,02E0D6,open,,
-main,02E00C,jsr,0009F0,open,,
-main,02E016,bne,02E028,open,,
-main,02E016,fallthrough,02E018,open,,
-main,02E018,task 7,02E0E4,open,,
-main,02E022,jsr,0009F0,open,,
-main,02E048,beq,02E050,open,,
-main,02E048,fallthrough,02E04A,open,,
-main,02E058,bgt,02E060,open,,
-main,02E058,fallthrough,02E05A,open,,
-main,02E064,jsr,0008D8,open,,
-main,02E06A,jsr,02D636,open,,
-main,02E076,blt,02E092,open,,
-main,02E076,fallthrough,02E078,open,,
-main,02E07C,bgt,02E092,open,,
-main,02E07C,fallthrough,02E07E,open,,
-main,02E082,bne,02E088,open,,
-main,02E082,fallthrough,02E084,open,,
-main,02E086,bra,02E092,open,,
-main,02E0A0,blt,02E0C0,open,,
-main,02E0A0,fallthrough,02E0A2,open,,
-main,02E0A6,bgt,02E0C0,open,,
-main,02E0A6,fallthrough,02E0A8,open,,
-main,02E0AC,bne,02E0B2,open,,
-main,02E0AC,fallthrough,02E0AE,open,,
-main,02E0B0,bra,02E0C0,open,,
-main,02E0C4,jsr,0008D8,open,,
-main,02E0CE,bne,02E06A,open,,
-main,02E0CE,fallthrough,02E0D0,open,,
-main,02E0D2,bra,02DF02,open,,
-main,02E0E2,bra,02E102,open,,
-main,02E0F4,beq,02E0FE,open,,
-main,02E0F4,fallthrough,02E0F6,open,,
-main,02E10C,jsr,02D8F2,open,,
-main,02E114,jsr,0008D8,open,,
-main,02E11A,jsr,000A82,open,,
+main,02D4CA,jsr,02D5C0,gekoppeld,game/orders.poll + game/controls.admit,Bepaal bezette plaatsen en teambezetting
+main,02D4D4,beq,02D4E0,gekoppeld,game/orders.poll + game/controls.admit,World laat bijkopen toe
+main,02D4D4,fallthrough,02D4D6,onbereikbaar,,7FFFE=3; 2D62C en 2E058 slaan bit 3 over
+main,02D4DC,bne,02D4E0,onbereikbaar,,Bit 3 blijft nul via 2D62C en 2E058
+main,02D4DC,fallthrough,02D4DE,onbereikbaar,,Bit 3 blijft nul via 2D62C en 2E058
+main,02D4DE,rts,,onbereikbaar,,Bit 3 blijft nul via 2D62C en 2E058
+main,02D500,beq,02D560,gekoppeld,game/orders.poll + game/controls.admit,Sla onbezette plaats over
+main,02D500,fallthrough,02D502,gekoppeld,game/orders.poll + game/controls.admit,Bekijk betaalde plaats
+main,02D506,bls,02D560,gekoppeld,game/orders.poll + game/controls.admit,Geen krediet
+main,02D506,fallthrough,02D508,gekoppeld,game/orders.poll + game/controls.admit,Krediet beschikbaar
+main,02D50E,beq,02D560,gekoppeld,game/orders.poll + game/controls.admit,Al 65535 punten
+main,02D50E,fallthrough,02D510,gekoppeld,game/orders.poll + game/controls.admit,Ruimte voor aankoop
+main,02D51E,beq,02D560,gekoppeld,game/orders.poll + game/controls.admit,Start onveranderd
+main,02D51E,fallthrough,02D520,gekoppeld,game/orders.poll + game/controls.admit,Start veranderd
+main,02D524,bne,02D560,gekoppeld,game/orders.poll + game/controls.admit,Start losgelaten
+main,02D524,fallthrough,02D526,gekoppeld,game/orders.poll + game/controls.admit,Start ingedrukt
+main,02D52C,blt,02D560,onbereikbaar,,22(a0) alleen 0 via 1B844/1E794 of 1 via 2D548
+main,02D52C,fallthrough,02D52E,gekoppeld,game/orders.poll + game/controls.admit,Kies aankoopwaarde
+main,02D53A,bcc,02D542,gekoppeld,game/orders.poll + game/controls.admit,Tel punten op
+main,02D53A,fallthrough,02D53C,gekoppeld,game/orders.poll + game/controls.admit,Begrens op 65535
+main,02D546,bgt,02D54C,gekoppeld,game/orders.poll + game/controls.admit,Vervolgaankoop vier punten
+main,02D546,fallthrough,02D548,gekoppeld,game/orders.poll + game/controls.admit,Eerst drie punten en zet volgende prijsstap
+main,02D55A,jsr,001884,gekoppeld,game/orders.poll + game/controls.admit,units_bought via events.aem.yaml cue 30
+main,02D568,counter expired,02D56C,gekoppeld,game/orders.poll + game/controls.admit,Alle plaatsen verwerkt
+main,02D568,dbra,02D4FC,gekoppeld,game/orders.poll + game/controls.admit,Volgende plaats aflopend P2 voor P1
+main,02D56C,rts,,gekoppeld,game/orders.poll + game/controls.admit,Einde aankopen
+main,02D5C4,ble,02D5C8,gekoppeld,game/orders.poll + game/controls.admit,Gebruik betaalde plaatsen
+main,02D5C4,fallthrough,02D5C6,uitgesteld,,Demo gebruikt maskers uit 2E02E
+main,02D5C6,rts,,uitgesteld,,Demomaskers behouden
+main,02D5DC,bmi,02D5F4,gekoppeld,game/orders.poll + game/controls.admit,Sla lege plaats over
+main,02D5DC,fallthrough,02D5DE,gekoppeld,game/orders.poll + game/controls.admit,Tel deelnemer bij team
+main,02D5F8,counter expired,02D5FC,gekoppeld,game/orders.poll + game/controls.admit,Bezetting bekend
+main,02D5F8,dbra,02D5D8,gekoppeld,game/orders.poll + game/controls.admit,Volgende plaats
+main,02D616,bne,02D61C,gekoppeld,game/orders.poll + game/controls.admit,Eén kant bezet
+main,02D616,fallthrough,02D618,gekoppeld,game/orders.poll + game/controls.admit,Beide teams bezet; join_station.attach reset keuze
+main,02D62C,bgt,02D634,gekoppeld,game/orders.poll + game/controls.admit,World staat aankopen toe
+main,02D62C,fallthrough,02D62E,onbereikbaar,,7FFFE=3 is groter dan 2
+main,02D634,rts,,gekoppeld,game/orders.poll + game/controls.admit,Teambezetting beschikbaar
+main,02D63C,beq,02D640,gekoppeld,game/orders.poll + video/special_menu.draw,special_menu actief
+main,02D63C,fallthrough,02D63E,gekoppeld,game/orders.poll + video/special_menu.draw,Menu uit
+main,02D63E,rts,,gekoppeld,game/orders.poll + video/special_menu.draw,Geen actie-HUD
+main,02D644,jsr,02D4C4,gekoppeld,game/orders.poll + video/special_menu.draw,Aankopen vóór menu-invoer
+main,02D64C,beq,02D69E,gekoppeld,game/orders.poll + video/special_menu.draw,Geen aftelling
+main,02D64C,fallthrough,02D64E,gekoppeld,game/orders.poll + video/special_menu.draw,Tik keuzetijd
+main,02D652,bcc,02D660,gekoppeld,game/orders.poll + video/special_menu.draw,Deel van seconde resteert
+main,02D652,fallthrough,02D654,gekoppeld,game/orders.poll + video/special_menu.draw,Secondegrens
+main,02D658,bls,02D660,gekoppeld,game/orders.poll + video/special_menu.draw,Tijd verstreken
+main,02D658,fallthrough,02D65A,gekoppeld,game/orders.poll + video/special_menu.draw,Volgende seconde op 59 subtikken
+main,02D66E,bhi,02D686,gekoppeld,game/orders.poll + video/special_menu.draw,Toon resterende tijd
+main,02D66E,fallthrough,02D670,gekoppeld,game/orders.poll + video/special_menu.draw,Verwijder tijd
+main,02D674,beq,02D684,bord,,Geen FIX-cijfers meer
+main,02D674,fallthrough,02D676,bord,,Wis resterende FIX-cijfers
+main,02D684,bra,02D69E,gekoppeld,game/orders.poll + video/special_menu.draw,Verder met onderstrook
+main,02D686,jsr,0024B8,gekoppeld,game/orders.poll + video/special_menu.draw,Toon TIME
+main,02D698,jsr,0024FE,gekoppeld,game/orders.poll + video/special_menu.draw,Toon (order_time+59)//60
+main,02D6A2,beq,02D6B4,gekoppeld,game/orders.poll + video/special_menu.draw,Geen coachpaneel
+main,02D6A2,fallthrough,02D6A4,gekoppeld,game/orders.poll + video/special_menu.draw,Coach verbergt onderstrook
+main,02D6A8,bne,02D6B0,gekoppeld,game/orders.poll + video/special_menu.draw,Al verborgen
+main,02D6A8,fallthrough,02D6AA,gekoppeld,game/orders.poll + video/special_menu.draw,Verberg strook
+main,02D6B0,bra,02D8DE,gekoppeld,game/orders.poll + video/special_menu.draw,Sla strook over
+main,02D6B8,beq,02D6C0,gekoppeld,game/orders.poll + video/special_menu.draw,Geen voorafgaand paneel
+main,02D6B8,fallthrough,02D6BA,gekoppeld,game/orders.poll + video/special_menu.draw,Geef strook vrij
+main,02D6C4,bhi,02D6D8,gekoppeld,game/orders.poll + video/special_menu.draw,Minuten positief
+main,02D6C4,fallthrough,02D6C6,gekoppeld,game/orders.poll + video/special_menu.draw,Vergelijk seconden en fractie
+main,02D6CC,bgt,02D6D8,gekoppeld,game/orders.poll + video/special_menu.draw,Meer dan één seconde
+main,02D6CC,fallthrough,02D6CE,gekoppeld,game/orders.poll + video/special_menu.draw,Hoogstens één seconde
+main,02D6D4,bra,02D8DE,gekoppeld,game/orders.poll + video/special_menu.draw,Verberg laatste seconde
+main,02D6E8,beq,02D6F6,gekoppeld,game/orders.poll + video/special_menu.draw,Twee plaatsen
+main,02D6E8,fallthrough,02D6EA,ontbreekt,,Kastinstelling 38A voor één plaats ontbreekt
+main,02D6F4,bra,02D708,ontbreekt,,Enkel P1 op eenplaatskast 1496&1C=4
+main,02D700,beq,02D708,gekoppeld,game/orders.poll + video/special_menu.draw,Twee plaatsen
+main,02D700,fallthrough,02D702,ontbreekt,,Indeling voor vier plaatsen
+main,02D710,bgt,02D724,gekoppeld,game/orders.poll + video/special_menu.draw,Houd label
+main,02D710,fallthrough,02D712,gekoppeld,game/orders.poll + video/special_menu.draw,Wissel BUY-IN en UNITS na 60 zichtbare tikken
+main,02D738,beq,02D8D6,gekoppeld,game/orders.poll + video/special_menu.draw,Sla lege plaats over
+main,02D738,fallthrough,02D73C,gekoppeld,game/orders.poll + video/special_menu.draw,Toon deelnemer
+main,02D740,bmi,02D80C,gekoppeld,game/orders.poll + video/special_menu.draw,Geen actie
+main,02D740,fallthrough,02D744,gekoppeld,game/orders.poll + video/special_menu.draw,Actie gekozen
+main,02D748,bne,02D8D6,onbereikbaar,,2D6A2 verlaat strook bij coachpaneel
+main,02D748,fallthrough,02D74C,gekoppeld,game/orders.poll + video/special_menu.draw,Geen coach
+main,02D752,beq,02D80C,gekoppeld,game/orders.poll + video/special_menu.draw,Behoud kooplabel in plaats van actieve actie bij shot_cutaway
+main,02D752,fallthrough,02D756,gekoppeld,game/orders.poll + video/special_menu.draw,Actie buiten modus 6
+main,02D75A,bhi,02D76E,gekoppeld,game/orders.poll + video/special_menu.draw,Minuten positief
+main,02D75A,fallthrough,02D75C,gekoppeld,game/orders.poll + video/special_menu.draw,Hercontrole seconden
+main,02D762,bgt,02D76E,gekoppeld,game/orders.poll + video/special_menu.draw,Meer dan één seconde
+main,02D762,fallthrough,02D764,onbereikbaar,,2D6CC verlaat strook zonder taakwissel
+main,02D76A,bra,02D8DE,onbereikbaar,,2D6CC verlaat strook zonder taakwissel
+main,02D772,bne,02D788,bord,,PF-vak al leeg
+main,02D772,fallthrough,02D774,bord,,Wis vorig PF-vak
+main,02D780,counter expired,02D784,bord,,Vak leeg
+main,02D780,dbra,02D77E,bord,,Volgende cel
+main,02D794,jsr,002C62,bord,,Wis twee sprites via 2C62
+main,02D7B6,counter expired,02D7BA,gekoppeld,game/orders.poll + video/special_menu.draw,Zes tekens op eerste rij
+main,02D7B6,dbra,02D7B2,gekoppeld,game/orders.poll + video/special_menu.draw,Volgend teken uit 2E1E2 via score_art
+main,02D7C2,bgt,02D7D0,gekoppeld,game/orders.poll + video/special_menu.draw,Actieduur positief
+main,02D7C2,fallthrough,02D7C4,gekoppeld,game/orders.poll + video/special_menu.draw,Nog geen looptijd
+main,02D7CE,bra,02D7F0,gekoppeld,game/orders.poll + video/special_menu.draw,Nog geen tijd tonen
+main,02D7D6,beq,02D7DC,gekoppeld,game/orders.poll + video/special_menu.draw,Verberg tiental
+main,02D7D6,fallthrough,02D7D8,gekoppeld,game/orders.poll + video/special_menu.draw,Toon tiental
+main,02D804,counter expired,02D808,gekoppeld,game/orders.poll + video/special_menu.draw,Acht tekens klaar
+main,02D804,dbra,02D800,gekoppeld,game/orders.poll + video/special_menu.draw,Volgend teken tweede rij
+main,02D808,bra,02D8D6,gekoppeld,game/orders.poll + video/special_menu.draw,Volgende plaats
+main,02D812,beq,02D82C,bord,,Geen oude FIX-status
+main,02D812,fallthrough,02D814,bord,,Wis oude FIX-status
+main,02D830,bne,02D844,gekoppeld,game/orders.poll + video/special_menu.draw,Tijd positief
+main,02D830,fallthrough,02D832,gekoppeld,game/orders.poll + video/special_menu.draw,Verwijder verlopen tijd
+main,02D84A,beq,02D86E,gekoppeld,game/orders.poll + video/special_menu.draw,Zelfde label
+main,02D84A,fallthrough,02D84C,gekoppeld,game/orders.poll + video/special_menu.draw,Vernieuw label
+main,02D852,beq,02D85C,gekoppeld,game/orders.poll + video/special_menu.draw,World bit 3 nul
+main,02D852,fallthrough,02D854,onbereikbaar,,2D62C slaat bit 3 over bij 7FFFE=3
+main,02D85A,beq,02D86A,onbereikbaar,,World bit 3 nul via 2D62C
+main,02D85A,fallthrough,02D85C,onbereikbaar,,World bit 3 nul via 2D62C
+main,02D862,beq,02D86A,gekoppeld,game/orders.poll + video/special_menu.draw,UNITS
+main,02D862,fallthrough,02D864,gekoppeld,game/orders.poll + video/special_menu.draw,BUY-IN
+main,02D864,jsr,02DDE6,gekoppeld,game/orders.poll + video/special_menu.draw,Kies BUY-IN uit 39BCC
+main,02D868,bra,02D86E,gekoppeld,game/orders.poll + video/special_menu.draw,Toon puntensaldo
+main,02D86A,jsr,02DE62,gekoppeld,game/orders.poll + video/special_menu.draw,Kies UNITS uit 39BD4
+main,02D880,bne,02D8C4,onbereikbaar,,2D6A2 verlaat strook bij coachpaneel
+main,02D880,fallthrough,02D882,gekoppeld,game/orders.poll + video/special_menu.draw,Geen coach
+main,02D888,beq,02D8C4,gekoppeld,game/orders.poll + video/special_menu.draw,Onderdruk cijfers tijdens speciale opname
+main,02D888,fallthrough,02D88A,gekoppeld,game/orders.poll + video/special_menu.draw,Normale cijfers
+main,02D8AC,bls,02D8B0,gekoppeld,game/orders.poll + video/special_menu.draw,Saldo tot 99
+main,02D8AC,fallthrough,02D8AE,gekoppeld,game/orders.poll + video/special_menu.draw,Toon 99
+main,02D8B6,beq,02D8BC,gekoppeld,game/orders.poll + video/special_menu.draw,Verberg tiental
+main,02D8B6,fallthrough,02D8B8,gekoppeld,game/orders.poll + video/special_menu.draw,Toon tiental
+main,02D8B8,jsr,02DE0E,gekoppeld,game/orders.poll + video/special_menu.draw,Tiental van saldo
+main,02D8C0,jsr,02DE0E,gekoppeld,game/orders.poll + video/special_menu.draw,Eenheden van saldo
+main,02D8CA,bls,02D8D2,bord,,Beide slots gebruikt
+main,02D8CA,fallthrough,02D8CC,bord,,Wis overgebleven sprites
+main,02D8CC,jsr,002C62,bord,,Wis overschot via 2C62
+main,02D8DA,counter expired,02D8DE,gekoppeld,game/orders.poll + video/special_menu.draw,Laatste plaats klaar
+main,02D8DA,dbra,02D724,gekoppeld,game/orders.poll + video/special_menu.draw,Volgende plaats
+main,02D8DE,jsr,02DE20,gekoppeld,game/orders.poll + video/special_menu.draw,Onderstrook verbergen bij paneel of einde
+main,02D8E2,jsr,02DD7A,gekoppeld,game/orders.poll + video/special_menu.draw,Prijzen tekenen
+main,02D8F0,rts,,gekoppeld,game/orders.poll + video/special_menu.draw,Einde actie-HUD
+main,02D8F8,beq,02D8FC,gekoppeld,actors/join_station + game/orders.poll,Menu actief
+main,02D8F8,fallthrough,02D8FA,gekoppeld,actors/join_station + game/orders.poll,Menu uit
+main,02D8FA,rts,,gekoppeld,actors/join_station + game/orders.poll,Geen selectie
+main,02D91C,beq,02D926,gekoppeld,actors/join_station + game/orders.poll,Gewone invoer
+main,02D91C,fallthrough,02D91E,gekoppeld,actors/join_station + game/orders.poll,Automatische opening via match_flow.opening_orders
+main,02D922,bra,02D994,gekoppeld,actors/join_station + game/orders.poll,Open zonder C
+main,02D92A,bne,02DA10,gekoppeld,actors/join_station + game/orders.poll,Al aan het kiezen
+main,02D92A,fallthrough,02D92E,gekoppeld,actors/join_station + game/orders.poll,Controleer keuzevenster
+main,02D932,beq,02DB4E,gekoppeld,actors/join_station + game/orders.poll,Lopend spel verwijdert oproep
+main,02D932,fallthrough,02D936,gekoppeld,actors/join_station + game/orders.poll,Onderbreking
+main,02D938,bne,02D944,gekoppeld,actors/join_station + game/orders.poll,Niet modus 1
+main,02D938,fallthrough,02D93A,gekoppeld,actors/join_station + game/orders.poll,Overtreding
+main,02D940,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Geen vrijgave voor vrije trap
+main,02D940,fallthrough,02D944,gekoppeld,actors/join_station + game/orders.poll,Vrije trap vrijgegeven
+main,02D946,beq,02DB4E,gekoppeld,actors/join_station + game/orders.poll,Geen oproep tijdens doelpunt
+main,02D946,fallthrough,02D94A,gekoppeld,actors/join_station + game/orders.poll,Geen doelpunt
+main,02D94C,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Modus 5 blokkeert selectie
+main,02D94C,fallthrough,02D950,gekoppeld,actors/join_station + game/orders.poll,Geen strafschopaanloop
+main,02D952,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Speciale opname blokkeert selectie
+main,02D952,fallthrough,02D956,gekoppeld,actors/join_station + game/orders.poll,Geen speciale opname
+main,02D958,bne,02D964,gekoppeld,actors/join_station + game/orders.poll,Niet modus 7
+main,02D958,fallthrough,02D95A,gekoppeld,actors/join_station + game/orders.poll,Controleer hervatting
+main,02D960,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Geen vrijgave voor hervatting
+main,02D960,fallthrough,02D964,gekoppeld,actors/join_station + game/orders.poll,Hervatting vrijgegeven
+main,02D968,bne,02DB48,gekoppeld,actors/join_station + game/orders.poll,Hervattingsbord 17786 blokkeert via restart_sequence.boundary en await_restart_call
+main,02D968,fallthrough,02D96C,gekoppeld,actors/join_station + game/orders.poll,Oproep vrij
+main,02D970,bpl,02DB48,gekoppeld,actors/join_station + game/orders.poll,Actie al gekozen
+main,02D970,fallthrough,02D974,gekoppeld,actors/join_station + game/orders.poll,Geen actie
+main,02D978,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Geen punten
+main,02D978,fallthrough,02D97C,gekoppeld,actors/join_station + game/orders.poll,Punten beschikbaar
+main,02D990,beq,02DB70,gekoppeld,actors/join_station + game/orders.poll,Alleen oproep zonder C
+main,02D990,fallthrough,02D994,gekoppeld,actors/join_station + game/orders.poll,Nieuwe druk op C
+main,02D9A8,bne,02DB48,onbereikbaar,,Bit 5 van 2DAEE synchroon gewist via 2DC9C vóór 2DAF6
+main,02D9A8,fallthrough,02D9AC,gekoppeld,actors/join_station + game/orders.poll,Open op EXIT
+main,02D9B8,bne,02D9C4,gekoppeld,actors/join_station + game/orders.poll,Bekende plaats behoudt deadline
+main,02D9B8,fallthrough,02D9BA,gekoppeld,actors/join_station + game/orders.poll,Nieuwe plaats vernieuwt seconden met behoud van subtikken
+main,02D9DA,beq,02D9DE,gekoppeld,actors/join_station + game/orders.poll,Linkerkant
+main,02D9DA,fallthrough,02D9DC,gekoppeld,actors/join_station + game/orders.poll,Rechterkant
+main,02D9FC,bne,02DB48,onbereikbaar,,Bit 5 en 6 synchroon gewist via 2DC9C en 2DC2A
+main,02D9FC,fallthrough,02DA00,gekoppeld,actors/join_station + game/orders.poll,Toon bord
+main,02DA02,jsr,02DBC6,gekoppeld,actors/join_station + game/orders.poll,Teken keuzebord
+main,02DA0A,jsr,0008D8,gekoppeld,actors/join_station + game/orders.poll,Invoer vanaf volgende tik
+main,02DA1C,bne,02DA2A,gekoppeld,actors/join_station + game/orders.poll,Geen nieuw tweede team
+main,02DA1C,fallthrough,02DA1E,gekoppeld,actors/join_station + game/orders.poll,Nieuwe tegenstander zet cursor terug
+main,02DA26,bra,02D9AC,gekoppeld,actors/join_station + game/orders.poll,Terug naar EXIT zonder tijdverlenging
+main,02DA2E,bne,02DA36,gekoppeld,actors/join_station + game/orders.poll,Tijd resteert
+main,02DA2E,fallthrough,02DA30,gekoppeld,actors/join_station + game/orders.poll,Tijd verstreken
+main,02DA34,bra,02DAB2,gekoppeld,actors/join_station + game/orders.poll,Sluit bij tijdslimiet
+main,02DA3A,beq,02DAB2,gekoppeld,actors/join_station + game/orders.poll,Lopend spel annuleert
+main,02DA3A,fallthrough,02DA3C,gekoppeld,actors/join_station + game/orders.poll,Onderbreking
+main,02DA3E,beq,02DA46,gekoppeld,actors/join_station + game/orders.poll,Modus 1 controleert uitvoering
+main,02DA3E,fallthrough,02DA40,gekoppeld,actors/join_station + game/orders.poll,Geen modus 1
+main,02DA42,beq,02DA46,gekoppeld,actors/join_station + game/orders.poll,Modus 7 controleert uitvoering
+main,02DA42,fallthrough,02DA44,gekoppeld,actors/join_station + game/orders.poll,Andere modus
+main,02DA44,bra,02DA4E,gekoppeld,actors/join_station + game/orders.poll,Keuze voortzetten
+main,02DA4C,beq,02DAB2,gekoppeld,actors/join_station + game/orders.poll,Vrijgave vervallen annuleert
+main,02DA4C,fallthrough,02DA4E,gekoppeld,actors/join_station + game/orders.poll,Blijf kiezen
+main,02DA52,bne,02DAB2,gekoppeld,actors/join_station + game/orders.poll,Coach annuleert
+main,02DA52,fallthrough,02DA54,gekoppeld,actors/join_station + game/orders.poll,Geen coach
+main,02DA58,beq,02DB48,onbereikbaar,,Alleen actieve kiezer via 2D92A of FF via 2D9E6
+main,02DA58,fallthrough,02DA5C,gekoppeld,actors/join_station + game/orders.poll,Actieve keuze
+main,02DA64,beq,02DB48,onbereikbaar,,Bit 7 via 2DC32 tot laatste vertrek of heropening via 2DA1E
+main,02DA64,fallthrough,02DA68,gekoppeld,actors/join_station + game/orders.poll,Bord aanwezig
+main,02DA72,bne,02DB48,onbereikbaar,,Bit 5 en 6 synchroon gewist via 2DC9C en 2DC2A
+main,02DA72,fallthrough,02DA76,gekoppeld,actors/join_station + game/orders.poll,Lees toetsen
+main,02DA76,jsr,02DCA8,gekoppeld,actors/join_station + game/orders.poll,Verwerk selectie
+main,02DA84,beq,02DA8A,gekoppeld,actors/join_station + game/orders.poll,Even tik spelerskleur
+main,02DA84,fallthrough,02DA86,gekoppeld,actors/join_station + game/orders.poll,Oneven tik cursor 162E
+main,02DA9A,jsr,002D14,gekoppeld,actors/join_station + game/orders.poll,Teken cursor
+main,02DAA2,beq,02DABA,gekoppeld,actors/join_station + game/orders.poll,Bevestigd
+main,02DAA2,fallthrough,02DAA4,gekoppeld,actors/join_station + game/orders.poll,Nog niet bevestigd
+main,02DAA8,jsr,0008D8,gekoppeld,actors/join_station + game/orders.poll,Wacht op invoer
+main,02DAAE,bra,02DA10,gekoppeld,actors/join_station + game/orders.poll,Volgende keuzetik
+main,02DAB8,bra,02DAC4,gekoppeld,actors/join_station + game/orders.poll,Annuleer zonder geluid
+main,02DABE,jsr,001884,gekoppeld,actors/join_station + game/orders.poll,order_confirmed via AEM cue 2A
+main,02DAD0,jsr,002C52,bord,,Wis zes sprites
+main,02DAE8,bne,02DAF6,gekoppeld,actors/join_station + game/orders.poll,Teamgenoot behoudt bord
+main,02DAE8,fallthrough,02DAEA,gekoppeld,actors/join_station + game/orders.poll,Laatste kiezer sluit bord
+main,02DAF2,jsr,02DC5E,gekoppeld,actors/join_station + game/orders.poll,Verwijder bord
+main,02DB2A,bne,02DB48,gekoppeld,actors/join_station + game/orders.poll,Andere kiezer behoudt klok
+main,02DB2A,fallthrough,02DB2C,gekoppeld,actors/join_station + game/orders.poll,Stop gedeelde klok
+main,02DB4C,rts,,gekoppeld,actors/join_station + game/orders.poll,Einde keuze
+main,02DB52,beq,02DB48,gekoppeld,actors/join_station + game/orders.poll,Geen oproep
+main,02DB52,fallthrough,02DB54,gekoppeld,actors/join_station + game/orders.poll,Verwijder oproep
+main,02DB62,beq,02DB48,bord,,Geen tekens
+main,02DB62,fallthrough,02DB64,bord,,Wis tekens
+main,02DB6A,counter expired,02DB6E,bord,,Vijftien tekens gewist
+main,02DB6A,dbra,02DB68,bord,,Volgend teken
+main,02DB6E,bra,02DB48,gekoppeld,actors/join_station + game/orders.poll,Oproep weg
+main,02DB8A,bne,02DBB8,gekoppeld,actors/join_station + game/orders.poll,Menu onderdrukt oproep
+main,02DB8A,fallthrough,02DB8C,gekoppeld,actors/join_station + game/orders.poll,Knipperklok loopt
+main,02DB90,bhi,02DB98,gekoppeld,actors/join_station + game/orders.poll,Nog tijd
+main,02DB90,fallthrough,02DB92,gekoppeld,actors/join_station + game/orders.poll,Herlaad 60
+main,02DB9E,ble,02DBB8,gekoppeld,actors/join_station + game/orders.poll,Laatste 20 tikken verborgen
+main,02DB9E,fallthrough,02DBA0,gekoppeld,actors/join_station + game/orders.poll,Toon oproep
+main,02DBA0,jsr,0024B8,gekoppeld,actors/join_station + game/orders.poll,Teken PUSH C
+main,02DBB6,bra,02DBC4,gekoppeld,actors/join_station + game/orders.poll,Oproep getekend
+main,02DBBE,counter expired,02DBC2,bord,,Tekens weg
+main,02DBBE,dbra,02DBBC,bord,,Volgend teken wissen
+main,02DBC4,bra,02DB48,gekoppeld,actors/join_station + game/orders.poll,Geen oproep
+main,02DBE8,bne,02DC04,ontbreekt,,Vierplaatsenbord zonder teamkop
+main,02DBE8,fallthrough,02DBEA,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Normaal bord met kop
+main,02DBFC,jsr,0038FA,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Kies 39B78/39B8A/39B80 volgens teambezetting
+main,02DC20,jsr,0038FA,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Keuzebord uit 39ACE
+main,02DC46,jsr,0024B8,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Verberg oproep
+main,02DC5C,rts,,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Bord klaar
+main,02DC74,beq,02DC7C,bord,,Negen rijen
+main,02DC74,fallthrough,02DC76,bord,,Acht rijen
+main,02DC82,counter expired,02DC86,bord,,Zes langwoorden gewist
+main,02DC82,dbra,02DC80,bord,,Wis volgend langwoord
+main,02DC8A,counter expired,02DC8E,bord,,Rijen leeg
+main,02DC8A,dbra,02DC7C,bord,,Volgende rij
+main,02DC96,jsr,002C52,bord,,Wis slots vanaf 2F7
+main,02DCA6,rts,,gekoppeld,video/special_menu.draw + dev/tools/score_art.export_special_menu,Bord weg
+main,02DCBA,bne,02DCC0,gekoppeld,actors/join_station.select_order + rules/special_menu,Toetsflank omhoog omlaag of C
+main,02DCBA,fallthrough,02DCBC,gekoppeld,actors/join_station.select_order + rules/special_menu,Geen flank
+main,02DCBE,bra,02DCF6,gekoppeld,actors/join_station.select_order + rules/special_menu,Behoud keuze
+main,02DCDA,beq,02DCF6,gekoppeld,actors/join_station.select_order + rules/special_menu,C niet ingedrukt
+main,02DCDA,fallthrough,02DCDC,gekoppeld,actors/join_station.select_order + rules/special_menu,C ingedrukt
+main,02DCEA,blt,02DD50,gekoppeld,actors/join_station.select_order + rules/special_menu,EXIT byte FF
+main,02DCEA,fallthrough,02DCEC,gekoppeld,actors/join_station.select_order + rules/special_menu,Betaalde keuze
+main,02DCF4,ble,02DD50,gekoppeld,actors/join_station.select_order + rules/special_menu,Betaalbare keuze bevestigen
+main,02DCF4,fallthrough,02DCF6,gekoppeld,actors/join_station.select_order + rules/special_menu,Bij saldo vanaf 32768 kan richting nog wijzigen vóór bevestiging
+main,02DD00,beq,02DD3C,gekoppeld,actors/join_station.select_order + rules/special_menu,Geen richting
+main,02DD00,fallthrough,02DD02,gekoppeld,actors/join_station.select_order + rules/special_menu,Richting ingedrukt
+main,02DD04,bne,02DD20,gekoppeld,actors/join_station.select_order + rules/special_menu,Omlaag ook bij beide
+main,02DD04,fallthrough,02DD06,gekoppeld,actors/join_station.select_order + rules/special_menu,Omhoog
+main,02DD08,bpl,02DD0C,gekoppeld,actors/join_station.select_order + rules/special_menu,Binnen lijst
+main,02DD08,fallthrough,02DD0A,gekoppeld,actors/join_station.select_order + rules/special_menu,Door naar EXIT
+main,02DD12,bpl,02DD16,gekoppeld,actors/join_station.select_order + rules/special_menu,Actie met prijs
+main,02DD12,fallthrough,02DD14,gekoppeld,actors/join_station.select_order + rules/special_menu,EXIT kost nul
+main,02DD1C,bhi,02DCFA,gekoppeld,actors/join_station.select_order + rules/special_menu,Sla te dure actie over
+main,02DD1C,fallthrough,02DD1E,gekoppeld,actors/join_station.select_order + rules/special_menu,Kies betaalbare regel
+main,02DD1E,bra,02DD3C,gekoppeld,actors/join_station.select_order + rules/special_menu,Verder omhoog
+main,02DD26,ble,02DD2A,gekoppeld,actors/join_station.select_order + rules/special_menu,Binnen lijst
+main,02DD26,fallthrough,02DD28,gekoppeld,actors/join_station.select_order + rules/special_menu,Door naar eerste actie
+main,02DD30,bpl,02DD34,gekoppeld,actors/join_station.select_order + rules/special_menu,Actie met prijs
+main,02DD30,fallthrough,02DD32,gekoppeld,actors/join_station.select_order + rules/special_menu,EXIT kost nul
+main,02DD3A,bhi,02DCFA,gekoppeld,actors/join_station.select_order + rules/special_menu,Sla te dure actie over
+main,02DD3A,fallthrough,02DD3C,gekoppeld,actors/join_station.select_order + rules/special_menu,Kies betaalbare regel
+main,02DD50,rts,,gekoppeld,actors/join_station.select_order + rules/special_menu,Einde invoer
+main,02DD9E,beq,02DDAC,gekoppeld,video/special_menu.draw,Geen linkerbord
+main,02DD9E,fallthrough,02DDA0,gekoppeld,video/special_menu.draw,Linkerbord
+main,02DDAA,bsr,02DDD4,gekoppeld,video/special_menu.draw,Teken prijzen links
+main,02DDB4,beq,02DDC2,gekoppeld,video/special_menu.draw,Geen rechterbord
+main,02DDB4,fallthrough,02DDB6,gekoppeld,video/special_menu.draw,Rechterbord
+main,02DDC0,bsr,02DDD4,gekoppeld,video/special_menu.draw,Teken prijzen rechts
+main,02DDC8,ble,02DDCE,bord,,Alle slots gebruikt
+main,02DDC8,fallthrough,02DDCA,bord,,Wis rest
+main,02DDCA,jsr,002C62,bord,,Wis ongebruikte slots
+main,02DDD2,rts,,gekoppeld,video/special_menu.draw,Prijskolommen klaar
+main,02DDD6,bge,02DDDA,gekoppeld,video/special_menu.draw,Actie met prijs
+main,02DDD6,fallthrough,02DDD8,gekoppeld,video/special_menu.draw,EXIT byte FF
+main,02DDD8,rts,,gekoppeld,video/special_menu.draw,Stop na zeven prijzen
+main,02DDDE,bsr,02DE0E,gekoppeld,video/special_menu.draw,Teken prijs
+main,02DDE4,bra,02DDD4,gekoppeld,video/special_menu.draw,Volgende prijs
+main,02DDEC,bne,02DDF2,ontbreekt,,BUY-IN voor vier plaatsen
+main,02DDEC,fallthrough,02DDEE,gekoppeld,video/special_menu.draw,Normale indeling
+main,02DE04,jsr,0038FA,gekoppeld,video/special_menu.draw,Teken BUY-IN
+main,02DE0C,rts,,gekoppeld,video/special_menu.draw,Label klaar
+main,02DE18,jsr,002D14,gekoppeld,video/special_menu.draw,Cijfers 162F–1638
+main,02DE1E,rts,,gekoppeld,video/special_menu.draw,Cijfer klaar
+main,02DE26,bne,02DE2A,gekoppeld,video/special_menu.draw,Verbergen
+main,02DE26,fallthrough,02DE28,gekoppeld,video/special_menu.draw,Normale weergave
+main,02DE28,rts,,gekoppeld,video/special_menu.draw,Behoud strook
+main,02DE3E,counter expired,02DE42,bord,,Twintig gewist
+main,02DE3E,dbra,02DE3C,bord,,Volgend PF-langwoord
+main,02DE50,counter expired,02DE54,bord,,128 gewist
+main,02DE50,dbra,02DE4E,bord,,Volgende FIX-cel
+main,02DE5A,jsr,002C52,bord,,Wis acht slots
+main,02DE60,rts,,gekoppeld,video/special_menu.draw,Strook verborgen
+main,02DE7C,jsr,0038FA,gekoppeld,video/special_menu.draw,Plaatsnummer 39BB4/39BBA
+main,02DE8E,bne,02DE92,ontbreekt,,UNITS voor vier plaatsen
+main,02DE8E,fallthrough,02DE90,gekoppeld,video/special_menu.draw,Normale indeling
+main,02DE9A,jsr,0038FA,gekoppeld,video/special_menu.draw,Teken UNITS
+main,02DEA2,rts,,gekoppeld,video/special_menu.draw,Label klaar
+main,02DEAA,beq,02DEAE,gekoppeld,game/match_flow.opening_orders + game/match.advance,Menu actief
+main,02DEAA,fallthrough,02DEAC,gekoppeld,game/match_flow.opening_orders + game/match.advance,Menu uit
+main,02DEAC,rts,,gekoppeld,game/match_flow.opening_orders + game/match.advance,Geen openingskeuze
+main,02DEB8,bgt,02DFCA,uitgesteld,,Demokeuzes via 2DFCA
+main,02DEB8,fallthrough,02DEBC,gekoppeld,game/match_flow.opening_orders + game/match.advance,Betaalde wedstrijd
+main,02DECE,bmi,02DED8,gekoppeld,game/match_flow.opening_orders + game/match.advance,Lege plaats
+main,02DECE,fallthrough,02DED0,gekoppeld,game/match_flow.opening_orders + game/match.advance,Bied keuze aan betaalde deelnemer met punten
+main,02DEE0,counter expired,02DEE4,gekoppeld,game/match_flow.opening_orders + game/match.advance,Plaatsen klaar
+main,02DEE0,dbra,02DECA,gekoppeld,game/match_flow.opening_orders + game/match.advance,Volgende plaats
+main,02DEE8,jsr,0008D8,gekoppeld,game/match_flow.opening_orders + game/match.advance,Geef beurt door
+main,02DEEE,jsr,02D636,gekoppeld,game/match_flow.opening_orders + game/match.advance,Werk actiemenu bij
+main,02DEF6,jsr,0008D8,gekoppeld,game/match_flow.opening_orders + game/match.advance,Laat veldklok lopen tijdens wachten
+main,02DF00,bne,02DEEE,gekoppeld,game/match_flow.opening_orders + game/match.advance,Er kiest nog iemand
+main,02DF00,fallthrough,02DF02,gekoppeld,game/match_flow.opening_orders + game/match.advance,Iedereen klaar
+main,02DF06,rts,,gekoppeld,game/match_flow.opening_orders + game/match.advance,Door naar aftrap
+main,02DFDA,counter expired,02DFDE,uitgesteld,,Vier plaatsen klaar
+main,02DFDA,dbra,02DFD2,uitgesteld,,Volgende demoplaats activeren
+main,02E002,task 7,02E0D6,uitgesteld,,Eerste demotaak 2E0D6
+main,02E00C,jsr,0009F0,uitgesteld,,Start eerste demokiezer via taak 7
+main,02E016,bne,02E028,uitgesteld,,Sla tweede taak over
+main,02E016,fallthrough,02E018,uitgesteld,,Tweede taak nodig
+main,02E018,task 7,02E0E4,uitgesteld,,Tweede demotaak 2E0E4
+main,02E022,jsr,0009F0,uitgesteld,,Start tweede demokiezer via taak 7
+main,02E048,beq,02E050,uitgesteld,,Behoud demomasker
+main,02E048,fallthrough,02E04A,uitgesteld,,Wis beide lage bits
+main,02E058,bgt,02E060,uitgesteld,,World-demomasker zonder bit 3
+main,02E058,fallthrough,02E05A,onbereikbaar,,7FFFE=3 is groter dan 2
+main,02E064,jsr,0008D8,uitgesteld,,Wacht één demotik
+main,02E06A,jsr,02D636,uitgesteld,,Werk demomenu bij
+main,02E076,blt,02E092,uitgesteld,,Eerste reeks afgelopen
+main,02E076,fallthrough,02E078,uitgesteld,,Eerste reeks actief
+main,02E07C,bgt,02E092,uitgesteld,,Wacht op eerste invoer
+main,02E07C,fallthrough,02E07E,uitgesteld,,Lees eerste invoer
+main,02E082,bne,02E088,uitgesteld,,Eerste toets en duur
+main,02E082,fallthrough,02E084,uitgesteld,,Eindcode eerste reeks
+main,02E086,bra,02E092,uitgesteld,,Door naar tweede reeks
+main,02E0A0,blt,02E0C0,uitgesteld,,Tweede reeks afgelopen
+main,02E0A0,fallthrough,02E0A2,uitgesteld,,Tweede reeks actief
+main,02E0A6,bgt,02E0C0,uitgesteld,,Wacht op tweede invoer
+main,02E0A6,fallthrough,02E0A8,uitgesteld,,Lees tweede invoer
+main,02E0AC,bne,02E0B2,uitgesteld,,Tweede toets en duur
+main,02E0AC,fallthrough,02E0AE,uitgesteld,,Eindcode tweede reeks
+main,02E0B0,bra,02E0C0,uitgesteld,,Ga naar wachttik
+main,02E0C4,jsr,0008D8,uitgesteld,,Wacht na beide invoerreeksen
+main,02E0CE,bne,02E06A,uitgesteld,,Demokiezer actief
+main,02E0CE,fallthrough,02E0D0,uitgesteld,,Demokeuze klaar
+main,02E0D2,bra,02DF02,uitgesteld,,Terug naar aftrap
+main,02E0E2,bra,02E102,uitgesteld,,Eerste demoplaats geselecteerd
+main,02E0F4,beq,02E0FE,uitgesteld,,Gebruik tweede plaats
+main,02E0F4,fallthrough,02E0F6,uitgesteld,,Gebruik derde plaats
+main,02E10C,jsr,02D8F2,uitgesteld,,Open keuzebord met zes punten
+main,02E114,jsr,0008D8,uitgesteld,,Geef demotaak één tik
+main,02E11A,jsr,000A82,uitgesteld,,Beëindig demotaak
 main,02E26E,beq,02E276,open,,
 main,02E26E,fallthrough,02E270,open,,
 main,02E28A,jmp,indirect,open,,

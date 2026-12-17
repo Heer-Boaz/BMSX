@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 15.628 | 5.982 | 7.138 | 58 | 339 | 176 | 57 | 1.878 | 38,28% |
+| main | 15.628 | 6.247 | 6.774 | 64 | 379 | 195 | 57 | 1.912 | 39,97% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.141 | 5.982 | 7.138 | 58 | 352 | 176 | 57 | 2.378 | 37,06% |
+| Samen | 16.141 | 6.247 | 6.774 | 64 | 392 | 195 | 57 | 2.412 | 38,70% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2D4C4–2E11A | Actiemenu: gedeelde deadline bij EXIT en heropenen, cursor bij toetreding, teamkop, bevestiging bij hoog saldo, coach en actie-HUD. | 364 routes: 265 gekoppeld, 6 ontbrekend (kastindelingen), 34 bord, 19 onbereikbaar, 40 demo. orders, orders_screen, two_ports, cup, special, special_screen: 89 geslaagd. |
 | 2C938–2D45A | 169 extra routes beoordeeld. De twee rijen bewaren afzonderlijk hun volgende poort, ook tussen losse strafschoppen. Bij de overgang stopt cue 37 met de andere reacties. Vierpoorts bordkeuze 2D3C0 ontbreekt nog. | Eenmalige coöpproef: vóór correctie steeds P1, na correctie P1 en P2 afwisselend als nemer en keeper. score_audio, goal_audio, celebration, penalties, two_ports en discipline: 83/83. |
 | 18E4C–19550 · 2CA58–2CA6C · 2CBDC–2CBE6 | 217 routes beoordeeld. Na een zwakke misser loopt de verticale stuit door zonder tweede uitslag. 1914A/19154 (parallelle cameraterugloop) en 1939C (vrijgave 28CA) blijven open. | Eenmalige proef met kracht nul: vóór fix bal bevroren, erna volgende stuit en één misser. penalties, two_ports, discipline en keeper_defence: 79/79. |
 | 18824–18E4A | Strafschopkeeper: 239 routes beoordeeld. 236 gekoppeld, twee zonder effect, één onbereikbaar. LSR.B #8 wist de byte, dus de vaardigheidsvergelijking bij 188F0 kan niet lenen. | penalties en two_ports: 38/38. Statische controle van alle 15.332 routesleutels. |

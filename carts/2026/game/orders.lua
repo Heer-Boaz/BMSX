@@ -62,7 +62,8 @@ local poll<const> = function(match,keys,pressed,changed)
 	if enabled then
 		-- 2D4C4..2D560: scan paid seats backwards before menu input.
 		-- The cabinet suspends purchases while the teams line up.
-		if pressed&0x8080~=0 and match.tick>=0 and (match.tick<opening.lineup_tick or match.tick>=opening.order_tick) then
+		local active<const> = match.tick>=0 and (match.tick<opening.lineup_tick or match.tick>=opening.order_tick)
+		if active and pressed&0x8080~=0 then
 			for port=1,0,-1 do
 				local pad<const> = match.cup.pads[port]
 				if pad.actor and pressed&(128<<pad.shift)~=0 and match.credits>0 and pad.points<65535 then
@@ -73,6 +74,13 @@ local poll<const> = function(match,keys,pressed,changed)
 				end
 			end
 		end
+		-- 2D69E–2D71E: the BUY-IN / UNITS clock runs only while the
+		-- bottom strip is visible, independently of the choice timer.
+		local score<const> = match.score
+		local coach<const> = score.panels[0].frame~=-1 or score.panels[1].frame~=-1
+		match.order_strip=not coach
+			and (score.minutes>0 or score.seconds>1 or score.seconds==1 and score.fraction>0)
+		if active and match.order_strip then match.order_label_tick=(match.order_label_tick+1)%120 end
 		-- 2D92E: the interruption admits C even outside the taker's input
 		-- loop. A committed delivery continues and cancels any open choice.
 		match.order_prompt=false
@@ -81,7 +89,7 @@ local poll<const> = function(match,keys,pressed,changed)
 				and not match:has_tag('pitch_invasion'))
 			or (match.owner and match.owner:has_tag('free_kick_delivery'))
 		if match.order_time>0 then
-			if window or match:has_tag('await_kickoff') then match.order_time=match.order_time-1
+			if not coach and (window or match:has_tag('await_kickoff')) then match.order_time=match.order_time-1
 			else match.order_time=0 end
 		end
 	end
