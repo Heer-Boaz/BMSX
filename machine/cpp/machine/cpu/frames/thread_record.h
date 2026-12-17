@@ -94,8 +94,10 @@ struct FrameCursor {
 			const u32 delta = frameLinkDelta(link);
 			base = delta ? slot - delta : 0u;
 		} else {
-			end = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED ? slot - FrameControlSlot::Protected : slot;
-			base = slot - frameLinkRegister(*memory, link);
+			end = slot;
+			// frame_prevd for a pcall target, frame_prevl (the CALL word's A) otherwise.
+			base = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED ? slot + 1u - frameLinkDelta(link)
+				: slot - instructionA(frameInstruction(*memory, link));
 		}
 	}
 };

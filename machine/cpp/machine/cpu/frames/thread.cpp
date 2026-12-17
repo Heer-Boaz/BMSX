@@ -35,12 +35,6 @@ u32 Thread::resumer() const {
 }
 void Thread::setResumer(u32 thread) { write(ThreadField::Resumer, thread); }
 
-CallResultPlacement Thread::transferResult() const {
-	return {static_cast<i32>(read(ThreadField::CallBase)), read(ThreadField::ReturnCount)};
-}
-void Thread::setTransferResult(CallResultPlacement result) {
-	heap.memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::CallBase), static_cast<u32>(result.base), result.word);
-}
 Value Thread::error() const { return ThreadRecord::error(heap.memory, address); }
 void Thread::setError(Value value) {
 	heap.memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::ErrorWord), valuePayload(value), static_cast<u32>(valueTag(value)));
@@ -59,33 +53,18 @@ u32 Thread::protectedAddress(u32 index) const {
 u32 Thread::protectedWord(u32 index, ProtectedField field) const {
 	return heap.memory.readRamRecordWord(protectedAddress(index) + static_cast<u32>(field));
 }
-void Thread::setMessageHandlerDepth(u32 index, u32 depth) {
-	const auto kind = depth ? ProtectedCallKind::XPCallHandler : ProtectedCallKind::XPCallBody;
-	heap.memory.writeRamRecordByte(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags), static_cast<u8>(kind) | (depth << PROTECTED_HANDLER_SHIFT));
-}
-CallFrame* Thread::protectedCaller(u32 index) const {
-	const u32 caller = protectedWord(index, ProtectedField::Caller);
-	// The issuer runs, or a return is handing over to it.
-	if (currentFrame && static_cast<u32>(m_running.stackBase()) == caller) return const_cast<CallFrame*>(&m_running);
-	if (m_handoverBound && static_cast<u32>(m_handover.stackBase()) == caller) return const_cast<CallFrame*>(&m_handover);
-	return nullptr;
-}
-CallResultPlacement Thread::protectedResult(u32 index) const {
-	return {static_cast<i32>(protectedWord(index, ProtectedField::Base)), protectedWord(index, ProtectedField::Wanted)};
-}
 int Thread::closingIndex(u32 base, u32 level) const {
 	const u32 depth = protectedDepth();
 	if (!depth) return -1;
 	const u32 index = depth - 1;
-	return (protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::ClosingSlot)
-		&& protectedWord(index, ProtectedField::Caller) == base
+	return protectedWord(index, ProtectedField::Caller) == base
 		&& protectedWord(index, ProtectedField::Base) >= level ? static_cast<int>(index) : -1;
 }
 Value Thread::protectedValue(u32 index) const {
 	const u32 payload = protectedWord(index, ProtectedField::ValueWord);
 	return valueFromTag(static_cast<ValueTag>(protectedWord(index, ProtectedField::Flags) >> PROTECTED_VALUE_TAG_SHIFT), payload);
 }
-u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value) {
+void Thread::pushClosing(u32 slot, Value value) {
 	const u32 index = protectedDepth();
 	const u32 reserved = protectedCapacity();
 	if (index == reserved) {
@@ -96,16 +75,12 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 	const u32 addr = protectedAddress(index);
 	auto& memory = heap.memory;
 	auto* ram = memory.ramData();
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags),
-		static_cast<u32>(kind) | (parent ? PROTECTED_CALL_PARENT : 0u)
-		| (static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT));
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), callerKey());
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), static_cast<u32>(result.base));
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Wanted), result.word);
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags), static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT);
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), base());
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), slot);
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
 	memory.invalidateRamWrite(addr, PROTECTED_CALL_BYTES);
 	setProtectedDepth(index + 1);
-	return index;
 }
 
 void Thread::bindStack() {

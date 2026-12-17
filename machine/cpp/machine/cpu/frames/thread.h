@@ -37,6 +37,12 @@ struct Thread {
 		currentFrame = frame;
 		publishFrame(top, frame->stackBase());
 	}
+	// A builtin's frame (vm_arm.dasc ins_call into a fast function): BASE is
+	// its arguments, the top their end. Its frame slot is already linked.
+	void enterBuiltin(i32 slot, int nargs) {
+		m_running.bindWindow(slot + 1, static_cast<size_t>(nargs));
+		enterFrame(&m_running, slot + 1 + nargs);
+	}
 	static void closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level);
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, stack.slotAddress() + firstSlot * sizeof(Value));
@@ -45,8 +51,6 @@ struct Thread {
 	void closeUpvaluesAbove(u32 base);
 	// The running frame's base (ThreadField::Base); 0 without a frame.
 	u32 base() const { return read(ThreadField::Base); }
-	// How a protected record names the frame that issues it.
-	u32 callerKey() const { return currentFrame ? base() : PROTECTED_NO_CALLER; }
 	// Reset: every frame goes at once and no link is followed. The code
 	// a link names may already be another program's.
 	void dropFrames() {
@@ -118,11 +122,9 @@ struct Thread {
 	int closingIndex(u32 base, u32 level) const;
 	void setProtectedDepth(u32 depth);
 	u32 protectedWord(u32 index, ProtectedField field) const;
-	void setMessageHandlerDepth(u32 index, u32 depth);
-	CallFrame* protectedCaller(u32 index) const;
-	CallResultPlacement protectedResult(u32 index) const;
 	Value protectedValue(u32 index) const;
-	u32 pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPlacement result, Value value);
+	// Lua 5.5 OP_TBC: the running frame's register `slot` holds a value to close.
+	void pushClosing(u32 slot, Value value);
 
 	u32 address;
 	ThreadStatus status() const;
@@ -132,8 +134,6 @@ struct Thread {
 	// A new coroutine's function, nil once it runs.
 	Value entry() const { return valueFromTag(static_cast<ValueTag>(read(ThreadField::EntryTag)), read(ThreadField::Entry)); }
 	void setEntry(Value function) { write(ThreadField::Entry, valuePayload(function)); write(ThreadField::EntryTag, static_cast<u32>(valueTag(function))); }
-	CallResultPlacement transferResult() const;
-	void setTransferResult(CallResultPlacement);
 	Value error() const;
 	void setError(Value value);
 	// Null without a frame, else the running view.

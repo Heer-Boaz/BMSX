@@ -51,21 +51,8 @@ bool CPU::concatOperands(ValueSpan& registers, int dest, int base, int end, Valu
 		method = TableRecord(m_heap, valuePayload(right)).metatableField(CONCAT_KEY);
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const Value args[] = {left, right};
-	invokeImplicit(CallResultPlacement::concat(dest, base, end - base), method, args);
+	invokeImplicit(ImplicitCall::concat(base, end - base), method, args);
 	return true;
-}
-
-// The guest call (including a protected or coroutine transfer) is unwound
-// before entering another method. Synchronous builtin returns iterate here.
-void CPU::finishConcatReturns() {
-	while (m_returnedConcat.base) {
-		const auto result = m_returnedConcat; m_returnedConcat = {};
-		auto& frame = *m_activeThread->currentFrame;
-		m_currentInstructionPc = frame.pc() - INSTRUCTION_BYTES;
-		const int first = result.concatFirst(), right = first + result.concatUnread();
-		if (right == first) frame.registers.set(result.concatDestination(), frame.registers.get(first));
-		else concatOperands(frame.registers, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
-	}
 }
 
 // lj_meta_cat: consume the primitive suffix on the live stack. Only
@@ -73,8 +60,6 @@ void CPU::finishConcatReturns() {
 // BC_CAT A,B,C: A = B .. ~ .. C, with B < C.
 bool CPU::executeConcat(CPU& cpu, ValueSpan& registers, u32 word) {
 	const int dest = instructionA(word), b = instructionB(word), c = instructionC(word);
-	if (!cpu.concatOperands(registers, dest, b, c - 1, registers.get(c - 1), registers.get(c))) return false;
-	cpu.finishConcatReturns();
-	return true;
+	return cpu.concatOperands(registers, dest, b, c - 1, registers.get(c - 1), registers.get(c));
 }
 } // namespace bmsx

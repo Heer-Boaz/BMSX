@@ -261,40 +261,30 @@ private:
 	void publishScalarFrontier(const ScalarWindow& window, const u32* ip, int budget);
 	template <bool Instrumented>
 	RunResult runLoop(int instructionBudget);
-	// Ordinary CALL arguments borrow frame slots by index so backing growth can
-	// rebind them. Detached implicit calls carry complete Values until admission.
-	struct CallValueSource {
-		CallFrame* frame;
-		const Value* detached;
-		int base, count;
-		BuiltinArgsView values() const {
-			if (count == 0) return {};
-			return frame
-				? BuiltinArgsView(frame->thread->stack.subspan(frame->stackBase() + base, count))
-				: BuiltinArgsView(detached, count);
-		}
-		CallValueSource tail(int skip) const {
-			return frame ? CallValueSource{frame, nullptr, base + skip, std::max(count - skip, 0)}
-				: CallValueSource{nullptr, detached + std::min(skip, count), 0, std::max(count - skip, 0)};
-		}
-	};
-	int runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement, const CallValueSource&);
+	// The values of a frame being left: its link and the slot that held it,
+	// and `count` values at stack slot `src`. A count below zero: none.
+	struct Returning { Value link; i32 slot, src; int count; };
+	struct DetachedLink { i32 slot, arguments; };
+	void returnValues(Returning);
+	void settle();
+	void runBuiltin(BuiltinFunctionId id, i32 base, int nargs);
+	void startProtectedCall(bool handled, i32 base, int nargs);
+	void runCoroutineTransfer(BuiltinFunctionId id, i32 base, int nargs);
+	Returning handToResumer(Thread& from, i32 src, int count, bool succeeded, Value error);
+	void enterCoroutine(Thread& target);
+	void enterFrame(i32 slot, int nargs);
+	CallFrame* enterLuaFrame(i32 slot, int argCount);
+	DetachedLink linkDetached(Value function, int argCount, u32 continuation, u32 flags, Value saved, i32 top, u32 pc);
+	bool unwindError(u32 reason, Value error, bool handled);
+	void unwindToCatch(u32 pcallBase, Value error);
+	void closeThread(Value error);
+	void invokeClose(u32 continuation, Value value, Value error);
 	int callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinNextValue(Value target, Value key, BuiltinResults& out);
 	void runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out);
 	void runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out);
 	template<BuiltinFunctionId op> static StringId putString(CPU& cpu, StringId id);
 	void runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out);
-	int startProtectedCall(BuiltinFunctionId id, CallResultPlacement, const CallValueSource&);
-	void invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource&);
-	template<class Read> void finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer,
-		Value root = valueNil(), Value resumeStatus = valueNil());
-	void finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer = false);
-	void finishProtectedCallWithError(i32 target, Value errorValue);
-	bool finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer = false);
-	CallFrame& protectedCaller(u32 continuationIndex);
-	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
-	bool handleProtectedCallError(u32 reason, Value error);
 	Value propagatedError(Value error) const;
 	void unwindToBase(u32 base);
 	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
@@ -305,34 +295,26 @@ private:
 	void executeFunctionAddress(u32 pc);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
-	u32 frameResumePc(const Value* slot, Value function) const;
+	u32 frameResumePc(const Value* slot) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
-	CallFrame* publishCaller(CallFrame& frame, Value link);
+	CallFrame* publishCaller(Thread& thread, i32 slot);
 	void leaveFrame(Thread& thread);
-	void restoreEntryMultres(const Value* linkSlot);
 	// `function` is a Closure or a RomFunction.
-	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection = nullptr, bool tail = false);
-	ArgumentPlacement enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags);
-	CallFrame* pushFrame(Value function, BuiltinArgsView args,
-		CallResultPlacement result, u32 flags = 0u);
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount, bool tail);
+	CallFrame* pushFrame(Value function, BuiltinArgsView args, u32 flags);
 	u32 allocateClosure(u32 pc, u32 count, Value root);
 	static Value newLuaFunction(CPU& cpu, u32 proto, const ValueSpan& registers);
 	u32 buildPrototype(Value description);
 	void runBuiltinClosure(BuiltinArgsView args, BuiltinResults& out);
-	void finishConcatReturns();
 	bool concatOperands(ValueSpan& registers, int dest, int base, int end, Value left, Value right);
 	static bool executeConcat(CPU& cpu, ValueSpan& registers, u32 word);
 	bool executeCall(CallFrame& frame, u32 word, int argCount);
-	static int executeBuiltin(CPU& cpu, u32 word, BuiltinFunctionId id, int argCount);
 	bool executeReturn(CallFrame& frame, int first, int produced);
 	u32 enterLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 nargs, u32 link);
 	void completeEntry(CallFrame& frame);
 	u32 leaveLuaCall(Thread& thread, ValueSpan& regs, u32 a, u32 count, const u8*& kbase);
-	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int operand, u32 numParams);
-	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
-	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());
 	ValueSpan& ensureRegisterCapacity(CallFrame& frame, int index, Value root = valueNil());
 	bool executeWordStores(CallFrame& frame, u32 address, int source, int count);
 	bool continueWordStores(CallFrame& frame, u32 address, int source, int count);
@@ -341,27 +323,15 @@ private:
 	bool continueMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address);
 	Value callMetamethod(Value table, unsigned depth);
 	int prepareTableCall(CallFrame& frame, int a, int b);
-	void invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value table, const CallValueSource& args,
-		int continuation);
-	bool invokeImplicit(CallResultPlacement, Value method, std::span<const Value> args);
+	void invokeImplicit(ImplicitCall, Value method, std::span<const Value> args);
 	static void finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result);
 	void executeSetMulti(CallFrame& frame, int first, u32 index);
 	static bool storeTableIndex(CPU& cpu, const Value& base, const Value& key, const Value& value, i32 ownSlot);
-	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	static u32 executeDeferredComparison(CPU& cpu, const Value& left, const Value& right, Bc bc);
 	static bool executeLength(CPU& cpu, ValueSpan& registers, int destination, const Value& operand);
 	static bool executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, const Value& right, OpCode operation, int destination);
 
 	void clearCallStack();
-	// A detached argument or result list remains a root across stack growth.
-	struct DetachedValues {
-		explicit DetachedValues(CPU& cpu);
-		DetachedValues(const DetachedValues&) = delete;
-		DetachedValues& operator=(const DetachedValues&) = delete;
-		~DetachedValues();
-		CPU& cpu;
-		std::vector<Value>& slots;
-	};
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
 
@@ -399,7 +369,6 @@ private:
 	uint32_t m_memoryWriteBlockedAddress = 0;
 	PendingMemoryOperation m_pendingMemory;
 	// Return scratch between placing a method result and leaving its call frame.
-	CallResultPlacement m_returnedConcat{};
 	std::string m_concatBuffer;
 	bool m_grantActive = false;
 	u32 m_currentInstructionPc = 0;
@@ -423,15 +392,10 @@ private:
 		for (auto& view : m_transferViews) if (view.address != 0u) visitor(view);
 	}
 	bool coroutineYieldable(u32 address) const;
-	void returnToResumer(const CallValueSource& values, bool succeeded);
-	void enterCoroutine(Thread& target, CallResultPlacement result);
-	void runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement, const CallValueSource&);
 	void deliverLuaFault(u32 reason, Value error);
 	bool returnThreadError(Value error);
 	void registerClosingSlot(CallFrame& frame, int base, Value value);
-	void closeJump(CallFrame& frame, u32 index, u32 level);
-	bool invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value error, Value method, Value self);
-	void finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result);
+	void closeScope(CallFrame& frame);
 	void unwindLuaScopes(i32 target, Value error);
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
@@ -449,8 +413,6 @@ private:
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
 
-	ScratchBuffer<std::vector<Value>> m_detachedValues;
-	size_t m_detachedDepth = 0;
 	ValueSlots m_completionValues{8};
 	size_t m_completionValueCount = 0;
 	std::vector<Value> m_localRoots;

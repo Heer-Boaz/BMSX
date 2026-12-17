@@ -1,15 +1,3 @@
-void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first) {
-	if (!result.isPredicate()) {
-		const int slot = result.concatFirst() + result.concatUnread();
-		caller.registers.set(slot, first);
-		m_returnedConcat = result;
-		return;
-	}
-	// The comparison's JMP is the caller's next word: step over it when the
-	// method's answer does not take it.
-	if (result.skipsFor(isTruthy(first))) skipNextInstruction(caller);
-}
-
 // lj_meta_comp / lj_meta_equal: 0 or 1 decides the branch here;
 // a Lua call consumes the predicate at its continuation instead.
 // `bc` is ISLT..ISNEN: the negated form of a comparison is its opcode + 1.
@@ -28,7 +16,7 @@ u32 CPU::executeDeferredComparison(CPU& cpu, const Value& left, const Value& rig
 		method = TableRecord(cpu.m_heap, valuePayload(right)).metatableField(key, bit);
 	if (!isNil(method)) {
 		const Value operands[]{left, right};
-		if (cpu.invokeImplicit(CallResultPlacement::predicate(expected), method, operands)) cpu.finishConcatReturns();
+		cpu.invokeImplicit(ImplicitCall::predicate(expected), method, operands);
 		return DEFERRED_COMPARISON;
 	}
 	if (op != OpCode::EQ) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -56,6 +44,6 @@ bool CPU::executeArithmetic(CPU& cpu, ValueSpan& registers, const Value& left, c
 	if (isNil(method) && valueIsTable(right)) method = TableRecord(cpu.m_heap, valuePayload(right)).metatableField(key);
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const std::array args{left, right};
-	if (cpu.invokeImplicit(CallResultPlacement::single(destination), method, args)) cpu.finishConcatReturns();
+	cpu.invokeImplicit(ImplicitCall::single(), method, args);
 	return true;
 }

@@ -6,36 +6,36 @@ namespace bmsx {
 void CPU::registerClosingSlot(CallFrame& frame, int a, Value value) {
 	if (!valueIsTable(value) || isNil(TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY)))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	frame.thread->pushProtectedCall(ProtectedCallKind::ClosingSlot, false, {a, 0}, value);
+	frame.thread->pushClosing(static_cast<u32>(a), value);
 }
 
-void CPU::closeJump(CallFrame& frame, u32 index, u32 level) {
-	Thread& thread = *frame.thread;
-	for (;;) {
-		const Value value = thread.protectedValue(index);
-		thread.setProtectedDepth(index);
-		const Value method = TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY);
-		if (!index || thread.closingIndex(frame.stackBase(), level) < 0) {
-			invokeImplicit(CallResultPlacement::discard(), method, {&value, 1});
-			return;
-		}
-		if (!invokeUnwindMethod(ProtectedCallKind::CloseJump, level, valueNil(), method, value)) return;
-		--index;
-	}
-}
-
-bool CPU::invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value error, Value method, Value self) {
-	auto roots = acquireLocalRoots();
-	trackLocalRoot(method);
-	trackLocalRoot(error);
-	trackLocalRoot(self);
+// Call value:__close(error) on top of the running frame. Its continuation
+// goes on with what closes it: the next value of the scope, the unwind to a
+// pcall, or the end of the thread. The error in flight waits in the frame.
+void CPU::invokeClose(u32 continuation, Value value, Value error) {
 	Thread& thread = *m_activeThread;
-	const u32 index = thread.pushProtectedCall(kind, false, {target, CallResultPlacement::discard().word}, error);
-	const std::array args{self, error};
-	invokeProtectedTarget(index, method, {nullptr, args.data(), 0, isNil(error) ? 1 : 2});
-	// A builtin can complete in this call. Drain it here, not by recursively
-	// entering the unwinder for every scope on the guest stack.
-	return thread.protectedDepth() == index;
+	auto roots = acquireLocalRoots();
+	trackLocalRoot(value);
+	trackLocalRoot(error);
+	const Value method = TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY);
+	trackLocalRoot(method);
+	const int count = isNil(error) ? 1 : 2;
+	// A scope's close returns to its UCLO, which then closes the next value.
+	const bool scope = continuation == FrameCont::Nop;
+	const auto placed = linkDetached(method, count, continuation, FRAME_IMPLICIT_RESULT,
+		scope ? valueInteger(thread.multres()) : error, thread.stackTop(), scope ? thread.pc() - INSTRUCTION_BYTES : thread.pc());
+	thread.stack.set(placed.arguments, value);
+	if (count == 2) thread.stack.set(placed.arguments + 1, error);
+	enterFrame(placed.slot, placed.arguments - placed.slot - 1 + count);
+}
+
+// BC_UCLO with a value to close (Lua 5.5 luaF_close): one __close per pass.
+void CPU::closeScope(CallFrame& frame) {
+	Thread& thread = *frame.thread;
+	const u32 index = thread.protectedDepth() - 1u;
+	const Value value = thread.protectedValue(index);
+	thread.setProtectedDepth(index);
+	invokeClose(FrameCont::Nop, value, valueNil());
 }
 
 // Only the propagated object is non-nil. The message handler takes the original argument.
@@ -43,103 +43,104 @@ Value CPU::propagatedError(Value error) const {
 	return isNil(error) ? valueString(luaFaultMessageString(LUA_FAULT_REASON_EXPLICIT_ERROR)) : error;
 }
 
-void CPU::finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result) {
+// coroutine.close (Lua 5.5 lua_closethread): the pending __close methods of
+// the active thread run top-down, each on the frame that owns its value. Then
+// the thread ends and its resumer's close gets true, or false and the error.
+void CPU::closeThread(Value error) {
 	Thread& thread = *m_activeThread;
-	const i32 target = thread.protectedResult(index).base;
-	if (kind == ProtectedCallKind::XPCallHandler) {
-		if (target < 0) thread.setProtectedDepth(index);
-		else thread.setMessageHandlerDepth(index, 0);
-		unwindLuaScopes(target < 0 ? target : static_cast<i32>(index), propagatedError(result));
+	if (const u32 depth = thread.protectedDepth()) {
+		const Value value = thread.protectedValue(depth - 1u);
+		const u32 owner = thread.protectedWord(depth - 1u, ProtectedField::Caller);
+		thread.setProtectedDepth(depth - 1u);
+		if (thread.base() > owner) unwindToBase(owner);
+		invokeClose(FrameCont::CloseThread, value, error);
 		return;
 	}
-	const Value saved = thread.protectedValue(index);
-	thread.setProtectedDepth(index);
-	if (kind == ProtectedCallKind::CloseJump) closeJump(*thread.currentFrame, index - 1, target);
-	else unwindLuaScopes(target, saved);
-}
-
-// A suspended __close names its catch by record index or by the
-// complemented FRAME_PCALL slot. Slot zero is the end of the thread.
-void CPU::unwindLuaScopes(i32 target, Value error) {
-	Thread& thread = *m_activeThread;
-	const u32 keep = target >= 0 ? thread.protectedWord(target, ProtectedField::Caller)
-		: target == -1 ? 0u : ~target - frameDeltaSlot(thread.stack.get(~target));
-	i32 index = static_cast<i32>(thread.protectedDepth()) - 1;
-	if (index >= 0 && index > target && thread.base() > keep) thread.closeUpvaluesAbove(keep);
-	for (; index >= 0 && index > target; --index) {
-		const u32 owner = thread.protectedWord(index, ProtectedField::Caller);
-		if (target < -1 && owner <= keep) break;
-		if ((thread.protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) != static_cast<u32>(ProtectedCallKind::ClosingSlot)) continue;
-		const Value value = thread.protectedValue(index);
-		thread.setProtectedDepth(index);
-		if (thread.base() > owner) unwindToBase(owner);
-		const auto kind = target == -1 ? ProtectedCallKind::CloseThread : ProtectedCallKind::CloseUnwind;
-		if (!invokeUnwindMethod(kind, target, error, TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY), value)) return;
-	}
-	thread.setProtectedDepth(index + 1);
-	unwindToBase(keep);
-	if (target != -1) { finishProtectedCallWithError(target, error); return; }
+	unwindToBase(0u);
 	thread.setStatus(ThreadStatus::Dead);
 	thread.setEntry(valueNil());
 	thread.setStackTop(0);
 	thread.setError(error);
-	const bool success = isNil(error);
-	returnToResumer({nullptr, &error, 0, success ? 0 : 1}, success);
+	const auto results = handToResumer(thread, 0, 0, isNil(error), error);
 	thread.setError(valueNil());
+	returnValues(results);
 }
 
-bool CPU::handleProtectedCallError(u32 reason, Value error) {
+// vm_arm.dasc ->vm_unwind_ff after lj_err.c err_unwind found the pcall whose
+// frame has this base: close what the frames above it still own (Lua 5.5
+// luaD_closeprotected), then false and the error are the pcall's results.
+void CPU::unwindToCatch(u32 pcallBase, Value error) {
 	Thread& thread = *m_activeThread;
-	// lj_err.c err_unwind / errfunc: stop at the innermost protected
-	// link or at the issuer of a pending runtime continuation.
-	i32 index = static_cast<i32>(thread.protectedDepth()) - 1;
-	u32 flags = 0;
-	auto kind = ProtectedCallKind::PCall;
-	for (; index >= 0; --index) {
-		flags = thread.protectedWord(index, ProtectedField::Flags);
-		kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
-		if (kind != ProtectedCallKind::ClosingSlot && kind != ProtectedCallKind::CloseJump && kind != ProtectedCallKind::CloseUnwind) break;
-	}
-	const u32 caller = index >= 0 ? thread.protectedWord(index, ProtectedField::Caller) : 0u;
-	if (caller > thread.base()) return false;
-	for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base > caller; frame.toCaller()) {
-		if (frame.flags() & (FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
-		if ((valueHeader(*frame.linkSlot()) & FRAME_TYPE_MASK) != FRAME_TYPE_PROTECTED) continue;
-		const Value handler = frame.linkSlot()[-FrameControlSlot::Protected];
-		if (valueTag(handler) == ValueTag::Integer) continue;
-		const i32 target = ~static_cast<i32>(frame.linkIndex());
-		if (isNil(handler) || reason == LUA_FAULT_REASON_OUT_OF_MEMORY) {
-			unwindLuaScopes(target, propagatedError(error));
-			return true;
+	if (thread.base() > pcallBase) thread.closeUpvaluesAbove(pcallBase);
+	if (const u32 depth = thread.protectedDepth()) {
+		const u32 owner = thread.protectedWord(depth - 1u, ProtectedField::Caller);
+		if (owner > pcallBase) {
+			const Value value = thread.protectedValue(depth - 1u);
+			thread.setProtectedDepth(depth - 1u);
+			if (thread.base() > owner) unwindToBase(owner);
+			invokeClose(FrameCont::CloseUnwind, value, error);
+			return;
 		}
-		// xpcall needs an unwind record only while its handler runs.
-		auto roots = acquireLocalRoots();
-		trackLocalRoot(error);
-		index = thread.pushProtectedCall(ProtectedCallKind::XPCallBody, false, {target, CallResultPlacement::discard().word}, handler);
-		kind = ProtectedCallKind::XPCallBody;
-		flags = 0;
-		break;
 	}
-	if (index < 0) return false;
-	i32 target = kind == ProtectedCallKind::CloseThread ? -1 : index;
-	if (kind == ProtectedCallKind::XPCallBody || kind == ProtectedCallKind::XPCallHandler) {
-		const u32 nesting = (flags >> PROTECTED_HANDLER_SHIFT) & MAX_MESSAGE_HANDLER_DEPTH;
-		if (reason != LUA_FAULT_REASON_OUT_OF_MEMORY && nesting < MAX_MESSAGE_HANDLER_DEPTH) {
-			thread.setMessageHandlerDepth(index, nesting + 1);
-			auto roots = acquireLocalRoots();
-			trackLocalRoot(error);
-			invokeProtectedTarget(index, thread.protectedValue(index), {nullptr, &error, 0, 1});
-			return true;
+	auto roots = acquireLocalRoots();
+	trackLocalRoot(error);
+	unwindToBase(pcallBase);
+	const i32 base = static_cast<i32>(pcallBase);
+	const Value link = thread.stack.get(base - 1);
+	thread.reserveFrame(static_cast<size_t>(base + 1));
+	thread.stack.setPrimitive(base - 1, ValueTag::False);
+	thread.stack.set(base, error);
+	returnValues({link, base - 1, base - 1, 2});
+}
+
+// lj_err.c err_unwind: walk the frames from the running one. False when
+// nothing on this thread catches the error. `handled`: the message handler
+// already ran, or a __close goes on with an unwind in progress.
+bool CPU::unwindError(u32 reason, Value error, bool handled) {
+	Thread& thread = *m_activeThread;
+	if (!thread.currentFrame) return false;
+	u32 handlers = 0;
+	for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base; frame.toCaller()) {
+		const Value* slot = frame.linkSlot();
+		const u32 type = valueHeader(*slot) & FRAME_TYPE_MASK;
+		if (type == FRAME_TYPE_DETACHED) {
+			const u32 flags = frameDeltaSlot(*slot);
+			// A host or exception boundary is not a catch.
+			if ((flags & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
+			if ((flags & FRAME_IMPLICIT_RESULT) == 0u) continue;
+			const u32 kind = valuePayload(slot[-FrameControlSlot::Continuation]);
+			if (kind == FrameCont::ErrHandler) ++handlers;
+			else if (kind == FrameCont::CloseThread) {
+				// The thread close catches: this __close is over, the new error goes on.
+				frame.toCaller();
+				auto roots = acquireLocalRoots();
+				trackLocalRoot(error);
+				unwindToBase(frame.base);
+				closeThread(propagatedError(error));
+				return true;
+			}
+			continue;
 		}
-		if (reason != LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(ERROR_IN_ERROR_HANDLING_STRING);
-		const i32 body = thread.protectedResult(index).base;
-		if (body < 0) {
-			thread.setProtectedDepth(index);
-			target = body;
-		} else if (kind == ProtectedCallKind::XPCallHandler) thread.setMessageHandlerDepth(index, 0);
+		if (type != FRAME_TYPE_PROTECTED) continue;
+		const u32 delta = frameLinkDelta(*slot);
+		const u32 pcallBase = frame.linkIndex() + 1u - delta;
+		const Value handler = delta == 2u ? frame.stack[pcallBase] : valueNil();
+		if (!handled && !isNil(handler) && reason != LUA_FAULT_REASON_OUT_OF_MEMORY) {
+			if (handlers < MAX_MESSAGE_HANDLER_DEPTH) {
+				// lj_err.c lj_err_run: the handler runs on top of the frames it reports on.
+				auto roots = acquireLocalRoots();
+				trackLocalRoot(error);
+				const auto placed = linkDetached(handler, 1, FrameCont::ErrHandler, FRAME_IMPLICIT_RESULT, valueNil(), thread.stackTop(), thread.pc());
+				thread.stack.set(placed.arguments, error);
+				enterFrame(placed.slot, placed.arguments - placed.slot);
+				return true;
+			}
+			error = valueString(ERROR_IN_ERROR_HANDLING_STRING);
+		}
+		unwindToCatch(pcallBase, propagatedError(error));
+		return true;
 	}
-	unwindLuaScopes(target, propagatedError(error));
-	return true;
+	return false;
 }
 
 } // namespace bmsx

@@ -129,7 +129,7 @@ void CPU::reset() {
 	m_memory.cartridgeController().latchImageFault(cartFault, cartFaultAddress);
 	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES)
 		setSystemGlobalByKey(m_stringPool.intern(primitive.name), createBuiltinFunction(primitive.id));
-	pushFrame(valueRomFunction(systemBoot.startupFunctionAddress), {}, {}, 0u);
+	pushFrame(valueRomFunction(systemBoot.startupFunctionAddress), {}, 0u);
 }
 
 /**
@@ -273,7 +273,7 @@ void CPU::executeFunctionAddress(u32 pc) {
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield | RunWaitingInterrupt);
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	pushFrame(valueRomFunction(pc), {}, {}, 0u);
+	pushFrame(valueRomFunction(pc), {}, 0u);
 }
 
 void CPU::beginCompletionCall(Value callee, BuiltinArgsView args) {
@@ -290,7 +290,7 @@ void CPU::beginCompletionCall(Value callee, BuiltinArgsView args) {
 	m_completionThreadAddress = m_activeThread->address;
 	// A host call runs the CPU: it ends a wait, as an exception entry does.
 	m_runSignals &= ~(RunYield | RunWaitingInterrupt);
-	pushFrame(callee, args, {}, FRAME_COMPLETION);
+	pushFrame(callee, args, FRAME_COMPLETION);
 }
 
 void CPU::requirePublishedState() const {
@@ -421,88 +421,84 @@ u32 CPU::createThread(Value entry) {
 
 bool CPU::coroutineYieldable(u32 address) const {
 	if (address == m_rootView.address) return false;
-	if (ThreadRecord::hasFrameKind(m_memory, address, FRAME_COMPLETION | FRAME_EXCEPTION)) return false;
-	const auto layout = ThreadRecord::storageLayout(m_memory, address);
-	const u32 depth = ThreadRecord::count(m_memory, address, ThreadField::ProtectedDepth);
-	for (u32 i = 0; i < depth; ++i) {
-		const u32 flags = m_memory.readRamRecordWord(layout.protectedAddress(i) + static_cast<u32>(ProtectedField::Flags));
-		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
-		if (kind == ProtectedCallKind::XPCallHandler || kind == ProtectedCallKind::CloseThread) return false;
+	for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, address); frame.base; frame.toCaller()) {
+		const Value* slot = frame.linkSlot();
+		if ((valueHeader(*slot) & FRAME_TYPE_MASK) != FRAME_TYPE_DETACHED) continue;
+		const u32 flags = frameDeltaSlot(*slot);
+		if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u) return false;
+		if ((flags & FRAME_IMPLICIT_RESULT) == 0u) continue;
+		// A message handler and a thread close run to their end.
+		const u32 kind = valuePayload(slot[-FrameControlSlot::Continuation]);
+		if (kind == FrameCont::ErrHandler || kind == FrameCont::CloseThread) return false;
 	}
 	return true;
 }
 
-void CPU::returnToResumer(const CallValueSource& source, bool succeeded) {
-	Thread* thread = m_activeThread;
+// The thread `from` stops running and hands `count` values at `src` of its
+// stack, or its error, to its resumer. The resumer's running frame is the
+// resume, wrap or close builtin that waits for them: they become that
+// builtin's results, behind true or false (lib_base.c ffh_resume and
+// vm_arm.dasc coroutine_resume_wrap). A count below zero: nothing to return.
+CPU::Returning CPU::handToResumer(Thread& from, i32 src, int count, bool succeeded, Value error) {
 	auto roots = acquireLocalRoots();
-	trackLocalRoot(valueThread(thread->address));
-	Thread* resumer = &bindThread(thread->resumer());
-	m_activeThread = resumer;
-	resumer->setStatus(ThreadStatus::Running);
-	CallFrame& caller = *resumer->currentFrame;
-	auto result = resumer->transferResult();
-	if (result.word & CallResultPlacement::wrapBit) {
-		thread->setResumer(0u);
-		result.word &= ~CallResultPlacement::wrapBit;
+	trackLocalRoot(valueThread(from.address));
+	trackLocalRoot(error);
+	Thread& resumer = bindThread(from.resumer());
+	from.setResumer(0u);
+	m_activeThread = &resumer;
+	resumer.setStatus(ThreadStatus::Running);
+	const i32 base = static_cast<i32>(resumer.base());
+	const Value link = resumer.stack.get(base - 1);
+	if (static_cast<BuiltinFunctionId>(valuePayload(link)) == BuiltinFunctionId::CoroutineWrapAux) {
 		if (!succeeded) {
-			if (thread->status() != ThreadStatus::Failed) throw LuaThrownValueError(thread->error());
-			const Value co = valueThread(thread->address);
-			pushFrame(m_systemGlobalBank.values().get(FF_COROUTINE_WRAP_ERR), BuiltinArgsView(&co, 1), CallResultPlacement::discard());
-		} else if (source.frame) {
-			writeReturnValuesFromRegisters(caller, result, *source.frame, source.base, source.count);
-		} else {
-			writeReturnValues(caller, result, source.values());
+			if (from.status() != ThreadStatus::Failed) throw LuaThrownValueError(from.error());
+			// lj_ffh_coroutine_wrap_err: the BIOS function closes the coroutine
+			// and raises its error, in the wrap's frame.
+			resumer.stack.set(base - 1, frameSlotValue(m_systemGlobalBank.values().get(FF_COROUTINE_WRAP_ERR), valueHeader(link)));
+			resumer.stack.set(base, valueThread(from.address));
+			enterFrame(base - 1, 1);
+			return {link, 0, 0, -1};
 		}
-		return;
+		resumer.reserveFrame(static_cast<size_t>(base - 1 + count));
+		resumer.stack.copyFrom(from.stack, base - 1, src, count);
+		return {link, base - 1, base - 1, count};
 	}
-	if (result.isProtected()) {
-		// vm_returnp follows coroutine_resume_wrap: the resume status
-		// is the first result of the protected function, not its success.
-		thread->setResumer(0u);
-		finishProtectedResults(result.base, source.count, [&] { return source.values(); }, false, valueNil(), valueBool(succeeded));
-		return;
-	}
-	const int count = result.selected(source.count + 1);
-	if (result.isOperator()) finishOperatorResult(caller, result, valueBool(succeeded));
-	else if (count > 0) {
-		ensureRegisterCapacity(caller, result.base + count - 1);
-		const auto values = source.values();
-		caller.registers.setPrimitive(result.base, succeeded ? ValueTag::True : ValueTag::False);
-		const int copied = std::min(source.count, count - 1);
-		values.placeInto(caller.registers, result.base + 1, copied, count - 1 - copied);
-	}
-	if (!result.isOperator()) caller.placeResultTop(result, count);
-	thread->setResumer(0u);
+	const int values = succeeded ? count : 1;
+	resumer.reserveFrame(static_cast<size_t>(base + values));
+	resumer.stack.setPrimitive(base - 1, succeeded ? ValueTag::True : ValueTag::False);
+	if (succeeded) resumer.stack.copyFrom(from.stack, base, src, count);
+	else resumer.stack.set(base, error);
+	return {link, base - 1, base - 1, values + 1};
 }
 
 // Publish the resumer link before the new stack can grow and collect.
-void CPU::enterCoroutine(Thread& target, CallResultPlacement result) {
-	m_activeThread->setTransferResult(result);
+void CPU::enterCoroutine(Thread& target) {
 	m_activeThread->setStatus(ThreadStatus::Normal);
 	target.setResumer(m_activeThread->address);
 	target.setStatus(ThreadStatus::Running);
 	m_activeThread = &target;
 }
 
-void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResultPlacement result, const CallValueSource& arguments) {
+// resume, wrap, yield and close. Their frame stays where it is while another
+// thread runs: the values that come back are its results (returnValues).
+void CPU::runCoroutineTransfer(BuiltinFunctionId id, i32 base, int nargs) {
 	Thread* thread = m_activeThread;
 	if (id == BuiltinFunctionId::CoroutineYield) {
 		if (!coroutineYieldable(thread->address)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		thread->setTransferResult(result);
 		thread->setStatus(ThreadStatus::Suspended);
-		returnToResumer(arguments, true);
+		returnValues(handToResumer(*thread, base, nargs, true, valueNil()));
 		return;
 	}
-	const Value targetValue = arguments.values()[0];
+	const Value targetValue = nargs ? thread->stack.get(base) : valueNil();
 	const bool closing = id == BuiltinFunctionId::CoroutineClose;
-	const bool selfClose = closing && !arguments.count;
+	const bool selfClose = closing && !nargs;
 	if (!selfClose && !valueIsThread(targetValue)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const u32 targetAddress = selfClose ? thread->address : asThread(targetValue, m_heap);
 	if (targetAddress == 0u) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	if (closing && targetAddress == thread->address) {
 		if (thread == &m_rootView || ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION))
 			throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		unwindLuaScopes(-1, valueNil());
+		closeThread(valueNil());
 		return;
 	}
 	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, targetAddress, ThreadField::Status));
@@ -511,51 +507,54 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
 		const auto message = valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended));
 		if (id == BuiltinFunctionId::CoroutineWrapAux) throw LuaThrownValueError(message);
-		const std::array out{valueBool(false), message};
-		if (result.isProtected()) finishProtectedCall(result.base, {nullptr, out.data(), 0, 2}, true);
-		else writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
+		const Value link = thread->stack.get(base - 1);
+		thread->reserveFrame(static_cast<size_t>(base + 1));
+		thread->stack.setPrimitive(base - 1, ValueTag::False);
+		thread->stack.set(base, message);
+		returnValues({link, base - 1, base - 1, 2});
 		return;
 	}
 	Thread* target = &bindThread(targetAddress);
-	if (id == BuiltinFunctionId::CoroutineWrapAux) result.word |= CallResultPlacement::wrapBit;
-	enterCoroutine(*target, result);
+	enterCoroutine(*target);
 	if (closing) {
-		unwindLuaScopes(-1, target->error());
+		closeThread(target->error());
 		return;
 	}
-	const auto supplied = arguments.tail(1);
+	const int count = nargs - 1;
 	if (status == ThreadStatus::New) {
+		// vm_resume -> vm_call_dispatch: the function's frame is the thread's first.
 		const Value entry = target->entry();
-		// vm_resume -> vm_call_dispatch. A builtin has no guest PC.
-		// Its shared ROM entry takes the callable in place of the thread.
-		if (valueIsBuiltinFunction(entry)) {
-			const auto fn = m_systemGlobalBank.values().get(FF_COROUTINE_ENTRY);
-			const auto placement = enterDetachedFrame(fn, arguments.count, {}, 0u);
-			placement.placeDetached(target->stack, arguments.values());
-			target->currentFrame->registers.set(0, entry);
-		} else {
-			const auto placement = enterDetachedFrame(entry, supplied.count, {}, 0u);
-			// A collection during reservation may have moved either stack.
-			placement.placeDetached(target->stack, supplied.values());
-		}
+		auto roots = acquireLocalRoots();
+		trackLocalRoot(entry);
+		const auto placed = linkDetached(entry, count, FrameCont::Nop, 0u, valueNil(), target->stackTop(), 0u);
+		// A collection during reservation may have moved either stack.
+		target->stack.copyFrom(thread->stack, placed.arguments, base + 1, count);
 		target->setEntry(valueNil());
-	} else {
-		CallFrame& frame = *target->currentFrame;
-		const auto receiver = target->transferResult();
-		if (receiver.isProtected()) finishProtectedCall(receiver.base, supplied);
-		else if (supplied.frame) writeReturnValuesFromRegisters(frame, receiver, *supplied.frame, supplied.base, supplied.count);
-		else writeReturnValues(frame, receiver, supplied.values());
+		enterFrame(placed.slot, placed.arguments - placed.slot - 1 + count);
+		return;
 	}
+	// The suspended thread's running frame is its yield: the arguments are its results.
+	const i32 yielded = static_cast<i32>(target->base());
+	const Value link = target->stack.get(yielded - 1);
+	target->reserveFrame(static_cast<size_t>(yielded - 1 + count));
+	target->stack.copyFrom(thread->stack, yielded - 1, base + 1, count);
+	returnValues({link, yielded - 1, yielded - 1, count});
 }
 
 void CPU::deliverLuaFault(u32 reason, Value error) {
 	for (;;) {
 		try {
-			if (!handleProtectedCallError(reason, error)) {
+			if (!unwindError(reason, error, false)) {
 				error = propagatedError(error);
-				if (!returnThreadError(error)) { enterLuaFaultException(reason, error); return; }
+				if (!returnThreadError(error)) {
+					// RFE cannot resume a builtin: the fault is its caller's.
+					Thread& thread = *m_activeThread;
+					if (thread.currentFrame && frameIsBuiltin(thread.stack.get(thread.base() - 1))) leaveFrame(thread);
+					enterLuaFaultException(reason, error);
+					return;
+				}
 			}
-			if (m_returnedConcat.base) finishConcatReturns();
+			settle();
 			return;
 		}
 		catch (const LuaExecutionError& e) { reason = e.reason; error = valueString(luaFaultMessageString(reason)); }
@@ -570,11 +569,10 @@ bool CPU::returnThreadError(Value error) {
 	if (ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
 	thread->setStatus(ThreadStatus::Failed);
 	thread->setError(error);
-	returnToResumer({nullptr, &error, 0, 1}, false);
+	returnValues(handToResumer(*thread, 0, 0, false, error));
 	return true;
 }
 
-// Only these builtins can leave the issuing activation before returning.
 static constexpr bool protectedBuiltin(BuiltinFunctionId id) {
 	return id == BuiltinFunctionId::PCall || id == BuiltinFunctionId::XPCall;
 }
@@ -584,253 +582,258 @@ static constexpr bool coroutineTransfer(BuiltinFunctionId id) {
 		|| id == BuiltinFunctionId::CoroutineYield || id == BuiltinFunctionId::CoroutineClose;
 }
 
-int CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultPlacement result, const CallValueSource& arguments) {
+// The running frame of the active thread is a builtin's until a Lua function
+// runs (or nothing does). Returns, unwinds and implicit calls only enter
+// frames; a builtin frame they leave on top runs here, one after another and
+// never on the host stack.
+void CPU::settle() {
+	for (;;) {
+		Thread& thread = *m_activeThread;
+		if (!thread.currentFrame) return;
+		const i32 base = static_cast<i32>(thread.base());
+		const Value slot = thread.stack.get(base - 1);
+		if (!frameIsBuiltin(slot)) return;
+		runBuiltin(static_cast<BuiltinFunctionId>(valuePayload(slot)), base, thread.stackTop() - base);
+	}
+}
+
+// A fast function (vm_arm.dasc ff_*, fff_fallback): BASE is its arguments.
+// Its results lie from BASE-1 up and leave through its frame's link.
+void CPU::runBuiltin(BuiltinFunctionId id, i32 base, int nargs) {
 	instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(id)];
-	if (protectedBuiltin(id)) return startProtectedCall(id, result, arguments);
-	if (coroutineTransfer(id)) {
-		runCoroutineTransfer(id, frame, result, arguments);
-		return 0;
-	}
+	if (protectedBuiltin(id)) { startProtectedCall(id == BuiltinFunctionId::XPCall, base, nargs); return; }
+	if (coroutineTransfer(id)) { runCoroutineTransfer(id, base, nargs); return; }
+	Thread& thread = *m_activeThread;
+	const Value link = thread.stack.get(base - 1);
 	if (id == BuiltinFunctionId::StringByte) {
-		const auto slice = StringRange::bytes(m_stringPool, arguments.values(), result.limit() == 0);
-		if (result.isProtected()) {
-			finishProtectedResults(result.base, slice.count, [&]() -> const StringRange& { return slice; }, true, valueString(slice.id));
-			return 0;
-		}
-		// lib_string.c string_byte: return the open slice at BASE-1.
-		const int extent = result.selected(slice.count);
-		if (arguments.frame && frame.registers.containsRange(result.base, extent)) {
-			slice.placeInto(frame.registers, result.base, std::min(slice.count, extent), 0);
-			return slice.count + 1;
-		}
-		writeReturnValues(frame, result, slice, valueString(slice.id));
-		return 0;
+		// lib_string.c string_byte: the slice is the result list.
+		const auto slice = StringRange::bytes(m_stringPool, BuiltinArgsView(thread.stack.subspan(base, nargs)), false);
+		thread.reserveFrame(static_cast<size_t>(base - 1 + slice.count), valueString(slice.id));
+		slice.placeInto(thread.stack, base - 1, slice.count, 0);
+		returnValues({link, base - 1, base - 1, slice.count});
+		return;
 	}
-	// Fixed tuples may exceed the incoming callable + arguments.
-	const int base = result.base;
-	const int extent = result.selected(id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
+	// A fixed tuple may exceed the callable and its arguments.
+	const int extent = id == BuiltinFunctionId::FrameHeader ? BuiltinResults::frameHeaderCount
 		: id == BuiltinFunctionId::CoroutineRunning ? 2 : id == BuiltinFunctionId::Pairs ? 4
-		: id == BuiltinFunctionId::IPairs ? 3 : arguments.count + 1);
-	if (arguments.frame && !result.isProtected() && frame.registers.containsRange(base, extent)) {
-		BuiltinResults out(frame.registers, base, extent);
-		const int forwarded = callBuiltinFunction(id, arguments.values(), out);
-		if (forwarded == FFH_TAILCALL) {
-			const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
-			pushFrame(frame, fn, arguments.base, arguments.count);
-			return 0;
-		}
-		if (forwarded) {
-			const auto tail = arguments.tail(arguments.count - forwarded);
-			tail.values().placeInto(frame.registers, base, std::min(forwarded, extent), 0);
-		}
-		return 1 + (forwarded ? forwarded : out.count()); // lj_lib.h FFH_RES
-	}
-	DetachedValues detached(*this);
-	BuiltinResults out(detached.slots);
-	const int forwarded = callBuiltinFunction(id, arguments.values(), out);
+		: id == BuiltinFunctionId::IPairs ? 3 : nargs + 1;
+	thread.reserveFrame(static_cast<size_t>(base - 1 + extent));
+	BuiltinResults out(thread.stack, base - 1);
+	const int forwarded = callBuiltinFunction(id, BuiltinArgsView(thread.stack.subspan(base, nargs)), out);
 	if (forwarded == FFH_TAILCALL) {
+		// lj_lib.h FFH_TAILCALL: the BIOS function takes over the frame.
 		const Value fn = m_systemGlobalBank.values().get(size_t(id) - size_t(BuiltinFunctionId::Min));
-		if (result.isProtected()) invokeProtectedTarget(base, fn, arguments);
-		else if (arguments.frame) pushFrame(frame, fn, arguments.base, arguments.count);
-		else pushFrame(fn, arguments.values(), result);
-		return 0;
-	}
-	const auto source = forwarded ? arguments.tail(arguments.count - forwarded)
-		: CallValueSource{nullptr, detached.slots.data(), 0, out.count()};
-	if (result.isProtected()) finishProtectedCall(base, source, true);
-	else if (source.frame) writeReturnValuesFromRegisters(frame, result, *source.frame, source.base, source.count);
-	else writeReturnValues(frame, result, source.values());
-	return 0;
-}
-
-int CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
-	const CallValueSource& arguments) {
-	Value handler = valueNil();
-	if (id == BuiltinFunctionId::XPCall) {
-		handler = arguments.values()[1];
-		if (!valueTagIsFunction(valueTag(handler))) {
-			throw LuaExecutionError(LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION);
-		}
-	}
-	const auto kind = id == BuiltinFunctionId::PCall ? ProtectedCallKind::PCall : ProtectedCallKind::XPCallBody;
-	Value target = arguments.values()[0];
-	auto args = arguments.tail(id == BuiltinFunctionId::PCall ? 1 : 2);
-	// ff_pcall / ff_xpcall. A Lua body carries its own protection.
-	// A synchronous primitive has no resumable state at all. Only
-	// faults without a link need to materialize the catch here.
-	if (args.frame && !result.implicit()) {
-		try {
-			if (valueIsTable(target)) {
-				// ff_xpcall swaps the handler below the target before
-				// vm_call_dispatch. Keep it rooted while __call grows BASE.
-				auto& registers = args.frame->registers;
-				if (id == BuiltinFunctionId::XPCall) {
-					registers.set(args.base - 2, handler);
-					registers.set(args.base - 1, target);
-				}
-				args.count = prepareTableCall(*args.frame, args.base - 1, args.count + 1) - 1;
-				target = registers.get(args.base - 1);
-			}
-			if (valueTagIsLuaFunction(valueTag(target))) {
-				pushFrame(*args.frame, target, args.base, args.count, &handler);
-				return 0;
-			}
-			if (valueIsBuiltinFunction(target)) {
-				const auto fn = asBuiltinFunctionId(target);
-				if (!protectedBuiltin(fn) && !coroutineTransfer(fn)
-					&& !(fn >= BuiltinFunctionId::Min && fn <= BuiltinFunctionId::ToString)) {
-					// vm_returnp: leave room for true and prepend it last.
-					// An open receiver stays open; a discard stays a discard.
-					const CallResultPlacement tail{result.base + 1, result.word > 1 ? result.word - 1 : result.word};
-					const int nres = runBuiltinFunction(fn, *args.frame, tail, args);
-					if (result.word != 1) args.frame->registers.setPrimitive(result.base, ValueTag::True);
-					return nres ? nres + 1 : 0;
-				}
-			}
-		} catch (const LuaThrownValueError&) {
-			m_activeThread->pushProtectedCall(kind, false, result, handler);
-			throw;
-		} catch (const LuaExecutionError&) {
-			m_activeThread->pushProtectedCall(kind, false, result, handler);
-			throw;
-		} catch (const LuaOutOfMemorySignal&) {
-			m_activeThread->pushProtectedCall(kind, false, result, handler);
-			throw;
-		}
-	}
-	const bool nested = result.isProtected();
-	if (nested) {
-		const auto parent = m_activeThread->protectedResult(result.base);
-		const auto flags = m_activeThread->protectedWord(result.base, ProtectedField::Flags);
-		const bool implicit = parent.implicit() || (flags & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
-		result = implicit ? CallResultPlacement{result.base, CallResultPlacement::discard().word}
-			: CallResultPlacement::call(parent.base, -1);
-	}
-	const u32 continuation = m_activeThread->pushProtectedCall(kind, nested, result, handler);
-	invokeProtectedTarget(continuation, target, args);
-	return 0;
-}
-
-void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
-	if (valueTagIsLuaFunction(valueTag(target))) {
-		if (arguments.frame) {
-			const auto control = valueInteger(continuationIndex);
-			pushFrame(*arguments.frame, target, arguments.base, arguments.count, &control);
-		} else pushFrame(target, arguments.values(), {static_cast<i32>(continuationIndex), 0}, FRAME_PROTECTED);
+		thread.stack.set(base - 1, frameSlotValue(fn, valueHeader(link)));
+		enterFrame(base - 1, nargs);
 		return;
 	}
-	if (valueIsBuiltinFunction(target)) {
-		runBuiltinFunction(asBuiltinFunctionId(target), *m_activeThread->currentFrame,
-			CallResultPlacement::protectedCall(continuationIndex), arguments);
-		return;
-	}
+	// lib_base.c assert/select: the trailing arguments are the results.
+	if (forwarded) returnValues({link, base - 1, base + nargs - forwarded, forwarded});
+	else returnValues({link, base - 1, base - 1, out.finish()});
+}
+
+// vm_arm.dasc ff_pcall / ff_xpcall: the target becomes a frame on the pcall
+// frame's own slots, linked by the distance down to it.
+void CPU::startProtectedCall(bool handled, i32 base, int nargs) {
+	Thread& thread = *m_activeThread;
+	CallFrame& frame = *thread.currentFrame;
+	int first = 0;
+	if (handled) {
+		if (nargs < 2 || !valueTagIsFunction(frame.registers.tag(1))) throw LuaExecutionError(LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION);
+		// ff_xpcall: the handler goes below the function.
+		const Value function = frame.registers.get(0);
+		frame.registers.set(0, frame.registers.get(1));
+		frame.registers.set(1, function);
+		first = 1;
+	} else if (nargs < 1) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	int count = nargs - first - 1;
+	u32 reason = LUA_FAULT_REASON_CALL_NON_FUNCTION;
+	Value target = frame.registers.get(first);
 	if (valueIsTable(target)) {
-		// The invocation happens in the running frame. Register arguments are
-		// the issuer's, and the issuer then runs (startProtectedCall); a
-		// handler takes detached arguments above frames an error has not
-		// discarded yet, so its issuer may lie below them and has no view.
-		CallFrame* const running = m_activeThread->currentFrame;
-		if (!running) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		invokeCallableTable(*running, {}, target, arguments, continuationIndex);
-		return;
+		try {
+			count = prepareTableCall(frame, first, count + 1) - 1;
+			target = frame.registers.get(first);
+		} catch (const LuaExecutionError& e) { reason = e.reason; target = valueNil(); }
 	}
-	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	const i32 slot = base + first;
+	const u32 link = framePcallLink(static_cast<u32>(first + 1));
+	if (!valueTagIsFunction(valueTag(target))) {
+		// lj_err_optype_call: what cannot be called still gets the frame, so
+		// that this pcall catches the error.
+		thread.stack.set(slot, frameSlotValue(valueBuiltinFunction(BuiltinFunctionId::PCall), link));
+		thread.enterBuiltin(slot, 0);
+		throw LuaExecutionError(reason);
+	}
+	thread.stack.set(slot, frameSlotValue(target, link));
+	enterFrame(slot, count);
 }
 
-void CPU::finishProtectedCall(u32 continuationIndex, const CallValueSource& source, bool inIssuer) {
-	// Source stack windows can move when the result window grows.
-	finishProtectedResults(continuationIndex, source.count, [&] { return source.values(); }, inIssuer);
+// The frame slot at `slot` is linked and `nargs` arguments lie above it.
+void CPU::enterFrame(i32 slot, int nargs) {
+	Thread& thread = *m_activeThread;
+	thread.setStackTop(slot + 1 + nargs);
+	if (frameIsBuiltin(thread.stack.get(slot))) thread.enterBuiltin(slot, nargs);
+	else enterLuaFrame(slot, nargs);
 }
 
-template<class Read>
-void CPU::finishProtectedResults(u32 continuationIndex, int produced, Read read, bool inIssuer, Value root, Value resumeStatus) {
-	const auto kind = static_cast<ProtectedCallKind>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK);
-	if (kind >= ProtectedCallKind::XPCallHandler) {
-		if (inIssuer && kind != ProtectedCallKind::XPCallHandler) { m_activeThread->setProtectedDepth(continuationIndex); return; }
-		const auto first = kind == ProtectedCallKind::XPCallHandler && produced && isNil(resumeStatus) ? read()[0] : resumeStatus;
-		finishUnwindMethod(continuationIndex, kind, first);
-		return;
-	}
-	if (finishImplicitProtectedHandler(continuationIndex, true, inIssuer)) return;
-	CallFrame& caller = protectedCaller(continuationIndex);
-	const auto result = m_activeThread->protectedResult(continuationIndex);
-	const int count = result.selected(produced + (isNil(resumeStatus) ? 1 : 2));
-	if (result.isOperator()) {
-		finishOperatorResult(caller, result, valueBool(true));
-		finishProtectedContinuation(continuationIndex, count, inIssuer);
-		return;
-	}
-	if (count > 0) {
-		auto& registers = ensureRegisterCapacity(caller, result.base + count - 1, root);
-		const int prefix = count > 1 && !isNil(resumeStatus) ? 2 : 1;
-		const int copied = std::min(produced, count - prefix);
-		// A nested continuation may consume the caller's own result window.
-		// Move it before publishing the status over the first source slot.
-		read().placeInto(registers, result.base + prefix, copied, count - prefix - copied);
-		if (prefix == 2) registers.set(result.base + 1, resumeStatus);
-		registers.setPrimitive(result.base, ValueTag::True);
-	}
-	caller.placeResultTop(result, count);
-	finishProtectedContinuation(continuationIndex, count, inIssuer);
+// vm_arm.dasc BC_FUNCF / BC_FUNCV: the frame slot is linked and the arguments
+// lie above it. A variadic window moves above them.
+CallFrame* CPU::enterLuaFrame(i32 slot, int argCount) {
+	Thread& thread = *m_activeThread;
+	const Value function = frameSlotFunction(thread.stack.get(slot));
+	const u32 pc = functionPc(m_memory, function);
+	const auto admitted = ArgumentPlacement::forEntry(slot + 1, argCount, m_memory.guestBase(), pc);
+	if (!admitted) throw LuaOutOfMemorySignal{};
+	const auto& placement = *admitted;
+	thread.reserveFrame(placement.stackEnd(), function);
+	if (placement.relocatesFormals) thread.stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
+	// The entry is complete here, as after BC_FUNCF/BC_FUNCV: run from bc[1].
+	thread.setPc(pc + INSTRUCTION_BYTES);
+	auto* frame = thread.acquireFrame();
+	frame->bindWindow(placement.stackBase, placement.capacity);
+	const auto [copied, padded] = placement.formals;
+	if (placement.relocatesFormals) {
+		frame->registers.copyFrom(thread.stack, 0, placement.argumentBase, copied, padded);
+		thread.stack.clear(placement.argumentBase, copied);
+	} else frame->registers.clear(copied, padded);
+	thread.enterFrame(frame, static_cast<int>(placement.stackEnd()));
+	return frame;
 }
 
-void CPU::finishProtectedCallWithError(i32 target, Value errorValue) {
-	if (target < 0) {
-		CallFrame& caller = *m_activeThread->currentFrame;
-		const auto result = callReceiver(readLE32(m_memory.guestBase() + caller.pc() - INSTRUCTION_BYTES));
-		const std::array values{valueBool(false), errorValue};
-		writeReturnValues(caller, result, BuiltinArgsView(values.data(), 2), errorValue);
-		return;
+// lj_meta.c mmcall: [saved][cont|PC][function|delta] from `top` of the active
+// thread up, with room for `argCount` arguments above. A callable table gives
+// way to its __call and becomes the first argument (lj_meta_call). The caller
+// roots the function and stores the arguments from `arguments` on.
+CPU::DetachedLink CPU::linkDetached(Value function, int argCount, u32 continuation, u32 flags, Value saved, i32 top, u32 pc) {
+	Thread& thread = *m_activeThread;
+	std::array<Value, 16> receivers;
+	unsigned depth = 0;
+	for (; valueIsTable(function); ++depth) {
+		receivers[depth] = function;
+		function = callMetamethod(function, depth);
 	}
-	const u32 continuationIndex = target;
-	if (finishImplicitProtectedHandler(continuationIndex, false)) return;
-	CallFrame& caller = protectedCaller(continuationIndex);
-	const auto result = m_activeThread->protectedResult(continuationIndex);
-	const i32 callBase = result.base;
-	const int resultCount = result.selected(2);
-	m_activeThread->setProtectedDepth(continuationIndex);
-	auto roots = acquireLocalRoots();
-	trackLocalRoot(errorValue);
-	if (result.isOperator()) {
-		finishOperatorResult(caller, result, valueBool(false));
-		finishProtectedContinuation(continuationIndex, resultCount);
-		return;
-	}
-	if (resultCount > 0) {
-		ValueSpan& registers = ensureRegisterCapacity(caller, callBase + resultCount - 1);
-		registers.setPrimitive(callBase, ValueTag::False);
-		if (resultCount > 1) {
-			registers.set(static_cast<size_t>(callBase + 1), errorValue);
-			registers.clear(callBase + 2, resultCount - 2);
+	if (!valueTagIsFunction(valueTag(function))) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	const i32 slot = top + static_cast<i32>(FRAME_DETACHED_SLOTS);
+	thread.reserveFrame(static_cast<size_t>(slot + 1) + depth + static_cast<size_t>(argCount), function);
+	const u32 callerBase = thread.currentFrame ? thread.base() : 0u;
+	writeFrameControl(thread.stack, static_cast<size_t>(slot), continuation, pc, saved);
+	thread.stack.set(slot, frameDetachedSlotValue(function, flags, callerBase ? static_cast<u32>(slot) - callerBase : 0u));
+	for (unsigned index = 0; index < depth; ++index) thread.stack.set(slot + 1 + index, receivers[depth - 1 - index]);
+	return {slot, slot + 1 + static_cast<i32>(depth)};
+}
+
+// A host entry: a program, a completion call or an exception vector.
+CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args, u32 flags) {
+	Thread& thread = *m_activeThread;
+	const int count = static_cast<int>(args.size());
+	const auto placed = linkDetached(function, count, FrameCont::Nop, flags, valueInteger(thread.multres()), thread.stackTop(),
+		thread.currentFrame ? thread.pc() : 0u);
+	args.placeInto(thread.stack, placed.arguments, count, 0);
+	enterFrame(placed.slot, placed.arguments - placed.slot - 1 + count);
+	return thread.currentFrame;
+}
+
+// vm_arm.dasc ->vm_return, ->vm_returnp, ->cont_dispatch and ->fff_res in one
+// loop over the link of the frame being left, the running frame at first.
+// `count` values at `src` are its results. They only ever move down, so no
+// return grows the stack. Nothing here runs a function: a frame it enters is
+// the interpreter's, or settle's.
+void CPU::returnValues(Returning r) {
+	while (r.count >= 0) {
+		Thread& thread = *m_activeThread;
+		Value* const stack = thread.stack.slots();
+		const u32 header = valueHeader(r.link);
+		const u32 type = header & FRAME_TYPE_MASK;
+		if (type == 0u) {
+			// BC_RET / fff_res: the CALL word below the return address selects the results.
+			const u8* const guest = m_memory.guestBase();
+			const u32 resume = header & ~FRAME_MARK;
+			const u32 site = readLE32(guest + resume - INSTRUCTION_BYTES);
+			const i32 receiver = static_cast<i32>(instructionA(site)), callerBase = r.slot - receiver;
+			const u32 frameSize = Proto::frameSize(guest, functionPc(m_memory, frameSlotFunction(stack[callerBase - 1])));
+			const int wanted = static_cast<int>(instructionB(site));
+			const int placed = wanted ? wanted - 1 : r.count, copied = std::min(r.count, placed);
+			for (int index = 0; index < copied; ++index) stack[r.slot + index] = stack[r.src + index];
+			for (int index = copied; index < placed; ++index) stack[r.slot + index] = valueNil();
+			if (!wanted) thread.setMultres(placed);
+			thread.setPc(resume);
+			thread.bindHandover(callerBase, std::max<size_t>(frameSize, static_cast<size_t>(receiver + placed)));
+			thread.leaveFrame();
+			return;
 		}
-	}
-	caller.placeResultTop(result, resultCount);
-	finishProtectedContinuation(continuationIndex, resultCount);
-}
-
-bool CPU::finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer) {
-	const u32 flags = m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags);
-	if ((flags & PROTECTED_CALL_PARENT) == 0u || !m_activeThread->protectedResult(continuationIndex).implicit()) return false;
-	// The enclosing implicit xpcall receives only its handler's first value.
-	// A nested protected builtin delivers its status directly, without staging
-	// it in the caller's live operand window or charging a write not performed.
-	m_activeThread->setProtectedDepth(continuationIndex);
-	const Value status = valueBool(succeeded);
-	finishProtectedCall(m_activeThread->protectedResult(continuationIndex).base, {nullptr, &status, 0, 1}, inIssuer);
-	return true;
-}
-
-CallFrame& CPU::protectedCaller(u32 continuationIndex) {
-	if (auto* frame = m_activeThread->protectedCaller(continuationIndex)) return *frame;
-	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-}
-
-void CPU::finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer) {
-	const u32 flags = m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags);
-	m_activeThread->setProtectedDepth(continuationIndex);
-	if ((flags & PROTECTED_CALL_PARENT) != 0) {
-		const i32 callBase = static_cast<i32>(m_activeThread->protectedWord(continuationIndex, ProtectedField::Base));
-		finishProtectedCall(continuationIndex - 1, {&protectedCaller(continuationIndex), nullptr, callBase, resultCount}, inIssuer);
+		if (type == FRAME_TYPE_PROTECTED) {
+			// vm_returnp: go on with the pcall frame's own link. true may land
+			// on that frame's slot, so its link is read first.
+			const i32 slot = r.slot - static_cast<i32>(frameLinkDelta(r.link));
+			r.link = stack[slot];
+			r.slot = slot;
+			stack[--r.src] = valueFromTag(ValueTag::True);
+			++r.count;
+			continue;
+		}
+		const u32 flags = frameDeltaSlot(r.link);
+		if ((flags & FRAME_IMPLICIT_RESULT) == 0u) {
+			const bool first = frameLinkDelta(r.link) == 0u;
+			if (first && (flags & FRAME_COMPLETION) == 0u && thread.resumer() != 0u) {
+				// vm_resume returns: the coroutine's function is done.
+				thread.setStatus(ThreadStatus::Dead);
+				r = handToResumer(thread, r.src, r.count, true, valueNil());
+				thread.releaseHandover();
+				thread.leaveFrame();
+				continue;
+			}
+			if ((flags & FRAME_EXCEPTION) == 0u) {
+				// FRAME_C: the host takes the values.
+				m_completionValues.reserveCapacity(r.count);
+				m_completionValues.view().copyFrom(thread.stack, 0, r.src, r.count);
+				m_completionValueCount = r.count;
+			}
+			if (flags != 0u) thread.setMultres(static_cast<i32>(valuePayload(stack[r.slot - FrameControlSlot::EntryMultres])));
+			// A builtin's results lie over its frame slot: the walk down needs the link.
+			stack[r.slot] = r.link;
+			const bool resumes = publishCaller(thread, r.slot) != nullptr;
+			thread.leaveFrame();
+			if (resumes && (flags & FRAME_COMPLETION) != 0u) m_runSignals |= RunReturned;
+			return;
+		}
+		// cont_dispatch.
+		const u32 kind = valuePayload(stack[r.slot - FrameControlSlot::Continuation]);
+		const Value value = r.count ? stack[r.src] : valueNil();
+		const Value saved = stack[r.slot - FrameControlSlot::EntryMultres];
+		const u32 pc = frameContPc(stack + r.slot);
+		const i32 top = r.slot - static_cast<i32>(FRAME_DETACHED_SLOTS);
+		stack[r.slot] = r.link;
+		publishCaller(thread, r.slot);
+		thread.leaveFrame();
+		CallFrame* const caller = thread.currentFrame;
+		switch (kind) {
+			case FrameCont::ErrHandler: unwindError(LUA_FAULT_REASON_EXPLICIT_ERROR, value, true); return;
+			case FrameCont::CloseUnwind: unwindError(LUA_FAULT_REASON_EXPLICIT_ERROR, saved, true); return;
+			case FrameCont::CloseThread: closeThread(saved); return;
+			default: break;
+		}
+		thread.setMultres(static_cast<i32>(valuePayload(saved)));
+		const u32 ins = readLE32(m_memory.guestBase() + pc - INSTRUCTION_BYTES);
+		switch (kind) {
+			case FrameCont::Ra: caller->registers.set(instructionA(ins), value); break;
+			case FrameCont::CondT:
+			case FrameCont::CondF:
+				// The comparison's JMP is the caller's next word: step over it
+				// when the method's answer does not take it.
+				if (isTruthy(value) != (kind == FrameCont::CondT)) skipNextInstruction(*caller);
+				break;
+			case FrameCont::Cat: {
+				// cont_cat: the result replaces the operand pair; CAT goes on with the prefix.
+				const int right = top - caller->stackBase(), left = static_cast<int>(instructionB(ins));
+				caller->registers.set(right, value);
+				m_currentInstructionPc = pc - INSTRUCTION_BYTES;
+				if (right == left) caller->registers.set(instructionA(ins), value);
+				else concatOperands(caller->registers, instructionA(ins), left, right - 1, caller->registers.get(right - 1), value);
+				break;
+			}
+			default: break;
+		}
+		return;
 	}
 }
 
@@ -919,7 +922,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
-	m_activeThread->setMultres(frame.entryMultres());
+	m_activeThread->setMultres(static_cast<i32>(valuePayload(frame.linkSlot()[-FrameControlSlot::EntryMultres])));
 	frame.thread->closeUpvalues(frame.stackBase());
 	leaveFrame(*m_activeThread);
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
@@ -943,7 +946,7 @@ CallFrame* CPU::enterException(u32 pc, u32 causeWord, u32 epcWord) {
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	clearHaltAfterAcceptedInterrupt();
 	try {
-		return pushFrame(valueRomFunction(pc), {}, {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		return pushFrame(valueRomFunction(pc), {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
 	} catch (const LuaOutOfMemorySignal&) {
 		// Failure to admit an exception vector cannot recursively trap.
 		hardHalt();
@@ -985,36 +988,24 @@ RunResult CPU::run(int instructionBudget, bool singleStep) {
 	return singleStep || m_executionHookBinding.hook || m_observing ? runLoop<true>(instructionBudget) : runLoop<false>(instructionBudget);
 }
 
-// Discard every frame above the one with this base (0: every frame), and the protected
-// records they issued.
+// Discard every frame above the one with this base (0: every frame), and the
+// to-be-closed entries they own.
 void CPU::unwindToBase(u32 base) {
 	Thread& thread = *m_activeThread;
 	// The lowest frame to discard, found from the running frame down.
 	FrameCursor first{};
-	int count = 0;
+	bool any = false;
 	if (thread.currentFrame) {
 		for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base > base; frame.toCaller()) {
-			first = frame; ++count;
+			first = frame; any = true;
 		}
 	}
-	if (count > 0) {
+	if (any) {
 		abortStalledMemoryWrite();
-		// Leaving a detached activation puts back the MULTRES it interrupted.
-		restoreEntryMultres(first.linkSlot());
 		thread.closeUpvalues(first.base);
-		// Only the surviving frame resumes: the discarded ones need no position or registers.
-		// Its view comes from the link of the lowest discarded frame.
-		FrameCursor survivor = first;
-		survivor.toCaller();
-		if (survivor.base == 0u) thread.releaseHandover();
-		else {
-			const Value* slot = first.linkSlot();
-			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
-			const Value function = survivor.function();
-			thread.setPc(frameResumePc(slot, function));
-			const size_t extent = detached && !frameIsConcat(slot) ? survivor.end - survivor.base : functionValueRegisterCapacity(function);
-			thread.bindHandover(static_cast<i32>(survivor.base), extent);
-		}
+		// Only the surviving frame goes on: its view comes from the link of
+		// the lowest discarded frame.
+		if (!publishCaller(thread, static_cast<i32>(first.linkIndex()))) thread.releaseHandover();
 		thread.discardFrames();
 	}
 	u32 depth = thread.protectedDepth();
@@ -1064,44 +1055,41 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
 	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
 	const Value* slot = frame.linkSlot();
-	frame.toCaller();
-	return frameResumePc(slot, frame.function());
+	return frameResumePc(slot);
 }
 
-// A leaving frame first hands the thread's position back to its caller, from
-// its link, before any result is placed (LuaJIT's BC_RET loads PC from the
-// frame slot before it copies results, vm_arm.dasc): an ordinary CALL's first
-// result lands on the frame slot itself, and a predicate result skips an
-// instruction of the caller.
+// The frame whose real slot is `slot` hands the thread's position back to
+// its caller, from its link, before any result is placed (LuaJIT's BC_RET
+// loads PC from the frame slot before it copies results, vm_arm.dasc).
 // The caller's registers are set here as well, because no control word
 // stores them. LuaJIT's caller resumes with base + framesize (curr_topL,
-// lj_obj.h): open values above that were consumed by the CALL. A detached
-// activation interrupted its caller at any instruction, possibly between an
-// open producer and its consumer, so it was placed above the caller's whole
-// extent and hands exactly that back. Before FUNCF/FUNCV this is just NARGS,
-// which can be smaller than framesize.
-CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
-	Thread& thread = *frame.thread;
-	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
-	// and frame_prevd, lj_frame.h).
-	const Value* slot = frame.linkSlot();
-	const bool detached = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
-	const i32 linkIndex = static_cast<i32>(slot - thread.stack.slots());
-	const i32 delta = static_cast<i32>(detached ? frameLinkDelta(link) : frameLinkRegister(m_memory, link));
-	const i32 base = detached && !delta ? 0 : linkIndex - delta;
+// lj_obj.h). A detached activation interrupted its caller at any instruction,
+// possibly between an open producer and its consumer, so it was placed above
+// the caller's whole extent and hands exactly that back. Before FUNCF/FUNCV
+// this is just NARGS, which can be smaller than framesize. A builtin caller
+// (a pcall's frame under its target) is never resumed: it has no position.
+CallFrame* CPU::publishCaller(Thread& thread, i32 slot) {
+	const Value* const stack = thread.stack.slots();
+	const Value link = stack[slot];
+	const u32 type = valueHeader(link) & FRAME_TYPE_MASK;
+	const bool detached = type == FRAME_TYPE_DETACHED;
+	// frame_prevd and frame_prevl (lj_frame.h).
+	const i32 delta = static_cast<i32>(detached ? frameLinkDelta(link) : type == FRAME_TYPE_PROTECTED ? frameLinkDelta(link) - 1u
+		: instructionA(frameInstruction(m_memory, link)));
+	const i32 base = detached && !delta ? 0 : slot - delta;
 	// A thread's first frame: nothing to hand over to.
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
-	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
-	thread.setPc(frameResumePc(slot, function));
+	const Value function = frameSlotFunction(stack[base - 1]);
+	thread.setPc(frameResumePc(stack + slot));
 	// A detached frame starts at the caller's top, a __concat frame on its operands.
-	const size_t extent = detached && !frameIsConcat(slot) ? static_cast<size_t>(linkIndex - base) - FRAME_DETACHED_SLOTS : functionValueRegisterCapacity(function);
+	const size_t extent = detached && !frameIsConcat(stack + slot) ? static_cast<size_t>(slot - base) - FRAME_DETACHED_SLOTS
+		: valueIsBuiltinFunction(function) ? static_cast<size_t>(slot - base) : functionValueRegisterCapacity(function);
 	return &thread.bindHandover(base, extent);
 }
 
 // Leave the running frame without results.
 void CPU::leaveFrame(Thread& thread) {
-	CallFrame& frame = *thread.currentFrame;
-	publishCaller(frame, *frame.linkSlot());
+	publishCaller(thread, static_cast<i32>(thread.currentFrame->linkSlot() - thread.stack.slots()));
 	thread.leaveFrame();
 }
 
@@ -1113,8 +1101,7 @@ u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	FrameCursor frame = activeFrame(childFrameIndex);
 	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
 	const Value* slot = frame.linkSlot();
-	frame.toCaller();
-	const u32 callerPc = frameResumePc(slot, frame.function());
+	const u32 callerPc = frameResumePc(slot);
 	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
@@ -1226,116 +1213,26 @@ Value CPU::newLuaFunction(CPU& cpu, u32 proto, const ValueSpan& registers) {
 
 // The position the frame below resumes at, from the real slot of the frame
 // above it (LuaJIT frame_pc, frame_contpc).
-u32 CPU::frameResumePc(const Value* slot, Value function) const {
+// Where the caller of the frame with this real slot goes on: frame_pc, or
+// frame_contpc. A pcall's frame under its target has no position.
+u32 CPU::frameResumePc(const Value* slot) const {
 	const u32 link = valueHeader(*slot);
 	if (!(link & FRAME_DELTA)) return link & ~FRAME_MARK;
-	if ((link & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED) return frameContPc(slot);
-	const u32 first = functionPc(m_memory, function);
-	return first + frameLinkIndex(*slot, first) * INSTRUCTION_BYTES;
+	return (link & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED ? frameContPc(slot) : 0u;
 }
 
-// The MULTRES a detached activation interrupted is put back when it is left.
-// A protected target on a callee register saved none (FRAME_TYPE_PROTECTED).
-void CPU::restoreEntryMultres(const Value* slot) {
-	if ((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && (frameLinkFlags(*slot) & FRAME_SPECIAL_RETURN) != 0u)
-		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
-}
-
-CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, const Value* protection, bool tail) {
-	const u32 pc = functionPc(m_memory, function);
-	const int source = caller.stackBase() + argBase;
-	const int callerArgBase = tail ? caller.stackBase() - caller.varargDistance() : source;
-	const auto admitted = ArgumentPlacement::forEntry(callerArgBase, argCount, m_memory.guestBase(), pc);
-	if (!admitted) throw LuaOutOfMemorySignal{};
-	const auto& placement = *admitted;
-	auto* frame = m_activeThread->acquireFrame();
-	m_activeThread->reserveFrame(placement.stackEnd(), function);
-	// Install the real link once, below the arguments even for a vararg frame.
-	const u32 slot = placement.argumentBase - 1;
+// vm_arm.dasc ins_call / BC_CALLT into a Lua function: link the frame, then
+// its entry. A tail call moves the function and its arguments down over the
+// caller's frame, which keeps its link.
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount, bool tail) {
+	Thread& thread = *m_activeThread;
+	const i32 source = caller.stackBase() + argBase;
+	i32 slot = source - 1;
 	if (tail) {
-		replaceTailFrame(m_activeThread->stack, caller.stackBase(), callerArgBase, source, argCount, function);
-	} else {
-		if (protection) m_activeThread->stack.set(slot - FrameControlSlot::Protected, *protection);
-		m_activeThread->stack.set(slot, frameSlotValue(function, frameCallLink(caller.pc(),
-			protection ? caller.functionPc() : 0u, argBase - 1, protection ? FRAME_TYPE_PROTECTED : 0u)));
-	}
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	// The entry is complete here, as after BC_FUNCF/BC_FUNCV: run from bc[1].
-	m_activeThread->setPc(pc + INSTRUCTION_BYTES);
-	frame->bindWindow(placement.stackBase, placement.capacity);
-	const auto [copied, padded] = placement.formals;
-	if (placement.relocatesFormals) {
-		frame->registers.copyFrom(caller.thread->stack, 0, callerArgBase, copied, padded);
-		m_activeThread->stack.clear(placement.argumentBase, copied);
-	} else frame->registers.clear(copied, padded);
-	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
-	return frame;
-}
-
-ArgumentPlacement CPU::enterDetachedFrame(Value function, int argCount, CallResultPlacement result, u32 flags) {
-	const u32 pc = functionPc(m_memory, function);
-	auto* frame = m_activeThread->acquireFrame();
-	// Detached arguments have no callee register: the control slots and the
-	// frame slot are reserved at the old top, or on a CAT's operand pair.
-	const int top = result.isConcat() ? m_activeThread->base() + result.concatFirst() + result.concatUnread() : m_activeThread->stackTop();
-	const int argumentBase = top + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, m_memory.guestBase(), pc);
-	if (!admitted) throw LuaOutOfMemorySignal{};
-	const auto& placement = *admitted;
-	m_activeThread->reserveFrame(placement.stackEnd(), function);
-	// The link reads the caller's base and position from the running view,
-	// which the callee's window then takes over in place.
-	const u32 slot = placement.argumentBase - 1;
-	auto& stack = m_activeThread->stack;
-	const CallFrame* caller = m_activeThread->currentFrame;
-	const u32 callerBase = caller ? static_cast<u32>(m_activeThread->base()) : 0u;
-	const bool implicit = result.implicit();
-	writeFrameControl(stack, slot, (flags & FRAME_PROTECTED) != 0u ? static_cast<u32>(result.base) : result.continuation(),
-		caller ? caller->pc() : 0u, m_activeThread->multres());
-	stack.set(slot, frameDetachedSlotValue(function, flags | (implicit ? FRAME_IMPLICIT_RESULT : 0u), callerBase ? slot - callerBase : 0u));
-	frame->bindWindow(placement.stackBase, placement.capacity);
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
-	m_activeThread->setPc(pc + INSTRUCTION_BYTES);
-	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
-	return placement;
-}
-
-CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args, CallResultPlacement result, u32 flags) {
-	const auto placement = enterDetachedFrame(function, static_cast<int>(args.size()), result, flags);
-	placement.placeDetached(m_activeThread->stack, args);
-	return m_activeThread->currentFrame;
-}
-
-void CPU::writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement result, const CallFrame& source, int sourceBase, int sourceCount) {
-	if (result.isOperator()) {
-		finishOperatorResult(frame, result, sourceCount ? source.registers.get(sourceBase) : valueNil());
-		return;
-	}
-	const int base = result.base;
-	const auto placement = ValuePlacement::fit(sourceCount, result.selected(sourceCount));
-	if (placement.count() > 0) {
-		ValueSpan& registers = ensureRegisterCapacity(frame, base + placement.count() - 1);
-		// Backing growth can relocate both views; their stack offsets stay fixed.
-		registers.copyFrom(source.registers, base, sourceBase, placement.copied, placement.padded);
-	}
-	frame.placeResultTop(result, placement.count());
-}
-
-template<class Values>
-void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, const Values& values, Value root) {
-	const int valueCount = static_cast<int>(values.size());
-	if (result.isOperator()) {
-		finishOperatorResult(frame, result, valueCount ? values[0] : valueNil());
-		return;
-	}
-	const int base = result.base;
-	const int targetCount = result.selected(valueCount);
-	if (targetCount > 0) {
-		ValueSpan& registers = ensureRegisterCapacity(frame, base + targetCount - 1, root);
-		const int copiedCount = std::min(valueCount, targetCount);
-		values.placeInto(registers, base, copiedCount, targetCount - copiedCount);
-	}
-	frame.placeResultTop(result, targetCount);
+		slot = caller.stackBase() - static_cast<i32>(caller.varargDistance()) - 1;
+		replaceTailFrame(thread.stack, caller.stackBase(), slot + 1, source, argCount, function);
+	} else thread.stack.set(slot, frameSlotValue(function, FRAME_MARK | caller.pc()));
+	return enterLuaFrame(slot, argCount);
 }
 
 ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) {
@@ -1369,16 +1266,6 @@ void CPU::clearCallStack() {
 }
 
 
-CPU::DetachedValues::DetachedValues(CPU& cpu)
-	: cpu(cpu), slots(cpu.m_detachedValues.get(cpu.m_detachedDepth)) {
-	++cpu.m_detachedDepth;
-}
-
-CPU::DetachedValues::~DetachedValues() {
-	slots.clear();
-	--cpu.m_detachedDepth;
-}
-
 CPU::LocalRootsScope CPU::acquireLocalRoots() {
 	return LocalRootsScope(*this);
 }
@@ -1396,12 +1283,6 @@ void CPU::trackLocalRoot(Value value) {
 }
 
 void CPU::markScopedRoots(GcHeap& heap) {
-	for (size_t scratchIndex = 0; scratchIndex < m_detachedDepth; ++scratchIndex) {
-		const auto& scratch = m_detachedValues.get(scratchIndex);
-		for (size_t valueIndex = 0; valueIndex < scratch.size(); ++valueIndex) {
-			heap.markValue(scratch[valueIndex]);
-		}
-	}
 	for (const Value value : m_localRoots) {
 		heap.markValue(value);
 	}

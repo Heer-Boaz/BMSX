@@ -16,27 +16,13 @@ namespace bmsx {
 
 struct Thread;
 
-enum class ProtectedCallKind : uint8_t {
-	PCall,
-	XPCallBody,
-	XPCallHandler,
-	CloseJump,
-	CloseUnwind,
-	CloseThread,
-	ClosingSlot,
-};
-
+// One to-be-closed value (Lua 5.5 tbclist): the frame that owns it, by its base, the
+// register it lives in and the value. The value's tag is the high part of Flags.
 enum class ProtectedField : u32 { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 };
 constexpr u32 PROTECTED_CALL_BYTES = 20;
-// Low byte: call kind and, only while running an xpcall handler, its nesting depth.
-constexpr u32 PROTECTED_HANDLER_SHIFT = 3u;
-constexpr u32 PROTECTED_CALL_KIND_MASK = (1u << PROTECTED_HANDLER_SHIFT) - 1u;
-constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 0xffu >> PROTECTED_HANDLER_SHIFT;
-constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
-// ProtectedField::Caller names the frame that issued the record by its base: a base identifies
-// a live frame and grows with depth. A record issued without a frame has none.
-constexpr u32 PROTECTED_NO_CALLER = 0xffffffffu;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
+// lj_err.c: an error inside a message handler runs the handler again, this many deep.
+constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 31u;
 
 // lj_frame.h FRAME_FUNC | FRAME_PC. BASE[-1] is a single slot with
 // the function address and a return link, not a tagged function.
@@ -48,12 +34,14 @@ constexpr u32 FRAME_DELTA = 0x40000000u;
 constexpr u32 FRAME_TYPE_MASK = 3u;
 constexpr u32 FRAME_LINK_SLOT_SHIFT = 2u, FRAME_LINK_INDEX_SHIFT = 10u;
 static_assert(CART_ROM_END <= FRAME_DELTA);
-static_assert(MAX_FUNCTION_INSTRUCTIONS == (FRAME_DELTA >> FRAME_LINK_INDEX_SHIFT));
-static_assert(MAIN_RAM_SIZE <= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES);
-static_assert(MAX_FUNCTION_SLOTS <= 1u << (FRAME_LINK_INDEX_SHIFT - FRAME_LINK_SLOT_SHIFT));
+// frame_isff: a builtin's frame slot holds its id. No bc[0] lies that low.
+constexpr u32 FRAME_BUILTIN_LIMIT = 256u;
+static_assert(SYSTEM_BLUA32_IMAGE_ADDRESS >= FRAME_BUILTIN_LIMIT);
 
+constexpr bool frameIsBuiltin(Value slot) { return valuePayload(slot) < FRAME_BUILTIN_LIMIT; }
 constexpr ValueTag frameFunctionTag(u32 address) {
-	return address - RAM_BASE < MAIN_RAM_SIZE ? ValueTag::Closure : ValueTag::RomFunction;
+	return address < FRAME_BUILTIN_LIMIT ? ValueTag::BuiltinFunction
+		: address - RAM_BASE < MAIN_RAM_SIZE ? ValueTag::Closure : ValueTag::RomFunction;
 }
 constexpr Value frameSlotFunction(Value slot) {
 	return valueFromTag(frameFunctionTag(valuePayload(slot)), valuePayload(slot));
@@ -64,25 +52,12 @@ constexpr Value stackSlotValue(Value slot) {
 constexpr Value frameSlotValue(Value function, u32 link) {
 	return (static_cast<Value>(link) << VALUE_HEADER_SHIFT) | valuePayload(function);
 }
-// A normal link points just past CALL. A protected target is displaced
-// from A. Only protected and detached entries need an explicit distance.
-constexpr u32 frameDelta(u32 index, u32 slot, u32 type) {
-	return FRAME_MARK | FRAME_DELTA | (index << FRAME_LINK_INDEX_SHIFT) | (slot << FRAME_LINK_SLOT_SHIFT) | type;
-}
-constexpr u32 frameCallLink(u32 pc, u32 firstPc, u32 slot, u32 type = 0) {
-	return type ? frameDelta((pc - firstPc) / INSTRUCTION_BYTES, slot, type) : FRAME_MARK | pc;
-}
-constexpr u32 frameLinkIndex(Value link, u32 firstPc) {
-	const u32 word = valueHeader(link);
-	return word & FRAME_DELTA ? (word & (FRAME_DELTA - 1u)) >> FRAME_LINK_INDEX_SHIFT
-		: ((word & ~FRAME_MARK) - firstPc) / INSTRUCTION_BYTES;
+constexpr u32 frameDelta(u32 delta, u32 flags, u32 type) {
+	return FRAME_MARK | FRAME_DELTA | (delta << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | type;
 }
 constexpr u32 frameDeltaSlot(Value link) { return (valueHeader(link) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
 inline u32 frameInstruction(const Memory& memory, Value link) {
 	return readLE32(memory.guestBase() + (valueHeader(link) & ~FRAME_MARK) - INSTRUCTION_BYTES);
-}
-inline u32 frameLinkRegister(const Memory& memory, Value link) {
-	return valueHeader(link) & FRAME_DELTA ? frameDeltaSlot(link) : instructionA(frameInstruction(memory, link));
 }
 // BC_CALLT replaces FRAME_FUNC only. Retire a vararg slot even when
 // no argument covers it.
@@ -99,10 +74,12 @@ inline void replaceTailFrame(ValueSpan& stack, u32 oldBase, u32 base, u32 source
 // and BC_RETV2_Z walks down by it, vm_arm.dasc). The extras lie between: a
 // frame stores neither their base nor their count. As in BC_IFUNCV the distance is in bytes.
 constexpr u32 FRAME_TYPE_VARG = 1u;
-// FRAME_PCALL (lj_frame.h). The slot below the real link holds nil
-// for pcall or the error function for xpcall. A runtime continuation
-// (e.g. nested pcall(pcall, ...)) instead stores its Integer record index.
+// FRAME_PCALL / FRAME_PCALLH (lj_frame.h): the target of pcall or xpcall. The
+// link is the distance from the target's base down to the base of the pcall
+// builtin's own frame: 1 for pcall, 2 for xpcall, whose handler lies in that
+// frame's first slot with the function swapped above it (vm_arm.dasc ff_xpcall).
 constexpr u32 FRAME_TYPE_PROTECTED = 2u;
+constexpr u32 framePcallLink(u32 delta) { return frameDelta(delta, 0u, FRAME_TYPE_PROTECTED); }
 // No CALL word entered the activation: a thread's first frame, a host or
 // exception entry and every implicit invocation. It is LuaJIT's continuation
 // frame (lj_meta.c mmcall, lj_frame.h frame_prevd, frame_contpc): the slot
@@ -114,17 +91,16 @@ constexpr u32 FRAME_DETACHED_SLOTS = 2u;
 // Slots below a detached frame's slot, as distances down from it.
 namespace FrameControlSlot {
 // [cont|PC]: the payload is the continuation (FrameCont) of an implicit
-// invocation, or the protected record index of a protected target
-// (FRAME_PROTECTED); the header is FRAME_MARK | the caller's resume PC.
+// invocation; the header is FRAME_MARK | the caller's resume PC.
 constexpr ptrdiff_t Continuation = 1;
 // The MULTRES the activation interrupted, an Integer, put back when it is
 // left: such an activation can start between an open producer and its
 // consumer (UCLO runs __close between VARARG/CALL and RET B=0; Lua 5.5 keeps
 // that count in the CallInfo across luaF_close, OP_RETURN ci->u2.nres).
-// LuaJIT has no counterpart.
+// LuaJIT has no counterpart. An unwinding continuation (ErrHandler,
+// CloseUnwind, CloseThread) keeps the error in flight here instead: MULTRES
+// is dead while frames are discarded.
 constexpr ptrdiff_t EntryMultres = 2;
-// Below a FRAME_TYPE_PROTECTED slot.
-constexpr ptrdiff_t Protected = 1;
 }
 // vm_arm.dasc ->cont_nop, ->cont_ra, ->cont_condt, ->cont_condf, ->cont_cat.
 // Each reads its operands from the caller's instruction at PC-4: A is the
@@ -133,8 +109,13 @@ constexpr ptrdiff_t Protected = 1;
 // cont_cat takes the unread prefix from the frame's position:
 //   [B ...][multres][cont|PC][mo|delta][o1][o2]
 // The result goes to the multres slot; CAT goes on from B to there.
+// LuaJIT runs an xpcall message handler and (Lua 5.5) a __close method by
+// recursing on the host stack (lj_err.c, lfunc.c). Here each is a frame whose
+// continuation goes on with the unwind: ErrHandler takes the handler's result
+// as the error, CloseUnwind goes on to the catching pcall, CloseThread to the
+// end of the thread (coroutine.close).
 namespace FrameCont {
-constexpr u32 Nop = 0u, Ra = 1u, CondT = 2u, CondF = 3u, Cat = 4u;
+constexpr u32 Nop = 0u, Ra = 1u, CondT = 2u, CondF = 3u, Cat = 4u, ErrHandler = 5u, CloseUnwind = 6u, CloseThread = 7u;
 }
 constexpr Value frameVarargSlotValue(Value function, u32 distance) {
 	return frameSlotValue(function, FRAME_MARK | (distance << 3) | FRAME_TYPE_VARG);
@@ -150,17 +131,8 @@ constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(st
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
-// The activation was entered by an implicit invocation (metamethod, operator,
-// protected handler): its results go to a fixed receiving slot.
+// The activation has a continuation (FrameCont) that receives its results.
 constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 3;
-// The activation is the target of a protected call, on a callee register
-// (FRAME_TYPE_PROTECTED) or detached.
-constexpr u32 FRAME_PROTECTED = 1u << 4;
-// Kinds that put the interrupted MULTRES back. A RET leaves the ordinary
-// caller-receives-results path on the link's type bits alone (LuaJIT BC_RET:
-// `ands CARG1, PC, #FRAME_TYPE; bne`); the ordinary RET reads its receiver
-// from the caller's CALL word (callReceiver).
-constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 delta) {
 	return frameSlotValue(function, frameDelta(delta, flags, FRAME_TYPE_DETACHED));
 }
@@ -175,84 +147,26 @@ constexpr bool frameIsConcat(const Value* slot) {
 // The FRAME_* kind of the frame whose real slot holds `link`.
 constexpr u32 frameLinkFlags(Value link) {
 	const u32 header = valueHeader(link), type = header & FRAME_TYPE_MASK;
-	return type == FRAME_TYPE_DETACHED ? frameDeltaSlot(link) : type == FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0u;
+	return type == FRAME_TYPE_DETACHED ? frameDeltaSlot(link) : 0u;
 }
-// The low word still carries CALL's open/fixed result count. An implicit
-// invocation writes its receiving slot and never publishes an open count.
-struct CallResultPlacement {
-	constexpr bool operator==(const CallResultPlacement&) const = default;
-	i32 base;
-	u32 word;
-	// A predicate consumes the first result as a branch, never as a VM slot.
-	// These destinations are outside every possible register backing. the
-	static constexpr i32 predicateBase = 1 << 30;
-	static constexpr CallResultPlacement predicate(bool expected) { return single(predicateBase | expected); }
-	constexpr bool isPredicate() const { return (base & predicateBase) != 0; }
-	// A suspended CAT needs the destination, window base and unread prefix
-	// of its issued instruction, not a frame.
-	static constexpr i32 concatBase = 1 << 29;
-	// Fields of a placement word: the selected result count, or an unread
-	// concat prefix's register and length.
-	static constexpr u32 fieldMask = 0x7fffu;
-	// ThreadField::ReturnCount only: the resumer wants no status prefix.
-	static constexpr u32 wrapBit = 1u << 15;
-	constexpr bool isOperator() const { return base >= concatBase; }
-	constexpr bool isConcat() const { return (base & concatBase) != 0; }
-	static constexpr CallResultPlacement concat(int dest, int first, int unread) {
-		return {concatBase | (dest << 15) | first, single(0).word | (static_cast<u32>(unread) << 16)};
-	}
-	constexpr int concatDestination() const { return (base & (concatBase - 1)) >> 15; }
-	constexpr int concatFirst() const { return base & fieldMask; }
-	constexpr int concatUnread() const { return (word >> 16) & fieldMask; }
-	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
-	static constexpr u32 implicitBit = 1u << 31;
-
-	// An implicit open receiver is the protected continuation at base,
-	// not a MULTRES window. It survives a coroutine transfer in RAM.
-	static constexpr CallResultPlacement protectedCall(u32 index) {
-		return {static_cast<i32>(index), implicitBit};
-	}
-	constexpr bool isProtected() const { return word == implicitBit; }
-	static constexpr CallResultPlacement call(i32 base, i32 requested) {
-		return {base, requested < 0 ? 0u : static_cast<u32>(encodeFixedValueCount(requested))};
-	}
-	static constexpr CallResultPlacement single(i32 base) {
-		return {base, static_cast<u32>(encodeFixedValueCount(1)) | implicitBit};
-	}
-	static constexpr CallResultPlacement discard() {
-		return {0, static_cast<u32>(encodeFixedValueCount(0)) | implicitBit};
-	}
-	// The continuation that delivers this placement (lj_meta.c: the cont
-	// argument of mmcall).
-	constexpr u32 continuation() const {
-		if (isPredicate()) return (base & 1) != 0 ? FrameCont::CondT : FrameCont::CondF;
-		if (isConcat()) return FrameCont::Cat;
-		return implicit() && limit() == 1 ? FrameCont::Ra : FrameCont::Nop;
-	}
-	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }
-	constexpr int coroutineSourceCount(int produced) const {
-		const int prefix = (word & wrapBit) ? 0 : 1;
-		return std::clamp(selected(produced + prefix) - prefix, 0, produced);
-	}
-	constexpr int limit() const { return selected(-1); }
-	constexpr bool implicit() const { return (word & implicitBit) != 0u; }
-	// An explicit CALL with an open result count (C == 0): its results are
-	// the open values the next instruction consumes through MULTRES.
-	constexpr bool open() const { return word == 0u; }
+// How an implicit invocation delivers its first result (lj_meta.c: the cont
+// argument of mmcall): the continuation kind, and for CAT the operand range
+// the frame is placed on.
+struct ImplicitCall {
+	u32 continuation;
+	// CAT only: B and the length of the unread prefix.
+	int first = 0, unread = 0;
+	static constexpr ImplicitCall discard() { return {FrameCont::Nop}; }
+	static constexpr ImplicitCall single() { return {FrameCont::Ra}; }
+	static constexpr ImplicitCall predicate(bool expected) { return {expected ? FrameCont::CondT : FrameCont::CondF}; }
+	static constexpr ImplicitCall concat(int first, int unread) { return {FrameCont::Cat, first, unread}; }
 };
-
-// The receiver a CALL-entered frame returns to: A and B (results + 1, 0 open)
-// of the CALL, CALLM or ITERN word below the return address (vm_arm.dasc
-// ->BC_RET_Z reads the same two fields at PC-4).
-constexpr CallResultPlacement callReceiver(u32 site) {
-	return {static_cast<i32>(instructionA(site)), instructionB(site)};
-}
 
 // The control slots of a detached activation: lj_meta.c mmcall writes the
 // continuation, vmeta_binop the PC.
-inline void writeFrameControl(ValueSpan& stack, size_t slot, u32 continuation, u32 pc, i32 multres) {
+inline void writeFrameControl(ValueSpan& stack, size_t slot, u32 continuation, u32 pc, Value saved) {
 	stack.set(slot - FrameControlSlot::Continuation, (static_cast<Value>(FRAME_MARK | pc) << VALUE_HEADER_SHIFT) | continuation);
-	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(multres));
+	stack.set(slot - FrameControlSlot::EntryMultres, saved);
 }
 
 // A host view of one activation: its register window. A thread owns two (thread.h): the running frame,
@@ -279,9 +193,6 @@ struct CallFrame {
 	// a suspended frame: CPU::readThreadFramePc reads either.
 	u32 pc() const;
 	void setPc(u32 pc);
-	void placeResultTop(CallResultPlacement result, int count) {
-		if (result.open()) setMultres(count);
-	}
 	// FRAME_FUNC is an address. Only a value consumer needs its tag.
 	u32 functionWord() const { return valuePayload(registers.slots()[-1]); }
 	ValueTag functionTag() const { return frameFunctionTag(functionWord()); }
@@ -297,16 +208,6 @@ struct CallFrame {
 		const Value* slot = linkSlot();
 		return (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 			&& frameLinkDelta(*slot) == 0u;
-	}
-	// The receiver of a detached activation: its continuation applied to the
-	// caller's instruction (vm_arm.dasc ->cont_dispatch).
-	CallResultPlacement receiver(u32 flags) const;
-	i32 entryMultres() const { return static_cast<i32>(valuePayload(linkSlot()[-FrameControlSlot::EntryMultres])); }
-	// The record of a protected target (FRAME_PROTECTED).
-	u32 protectedIndex() const {
-		const Value* slot = linkSlot();
-		return valuePayload((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
-			? slot[-FrameControlSlot::Protected] : slot[-FrameControlSlot::Continuation]);
 	}
 	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
 	// The frame's function: the guest address of its bc[0] (LFUNC->pc).

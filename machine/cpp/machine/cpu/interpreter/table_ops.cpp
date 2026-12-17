@@ -29,31 +29,6 @@ int CPU::prepareTableCall(CallFrame& frame, int a, int b) {
 	return b;
 }
 
-// Detached and nested calls have no ordinary target register to replace.
-void CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
-	int continuation) {
-	auto roots = acquireLocalRoots();
-	const size_t first = m_localRoots.size();
-	unsigned depth = 0;
-	do {
-		trackLocalRoot(target);
-		target = callMetamethod(target, depth++);
-	} while (valueIsTable(target));
-	trackLocalRoot(target);
-	DetachedValues detached(*this);
-	auto& args = detached.slots;
-	args.reserve(depth + arguments.count);
-	for (size_t i = depth; i; --i) args.push_back(m_localRoots[first + i - 1]);
-	for (const Value value : arguments.values()) args.push_back(value);
-	const CallValueSource source{nullptr, args.data(), 0, static_cast<int>(args.size())};
-	if (continuation >= 0) invokeProtectedTarget(continuation, target, source);
-	else if (!valueIsBuiltinFunction(target)) pushFrame(target, source.values(), result);
-	else {
-		runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source);
-		if (m_returnedConcat.base) finishConcatReturns();
-	}
-}
-
 #ifdef BMSX_ARM32_DISPATCH
 // lj_meta_tget returns a value address, or null for a call. Unlike
 // LuaJIT, a BMSX value can come from ROM and the initial table was
@@ -91,39 +66,25 @@ bool ScalarWindow::mmcall(CallResultPlacement result, Value method, std::span<co
 }
 #endif
 
-bool CPU::invokeImplicit(CallResultPlacement placement, Value method, std::span<const Value> args) {
-#ifdef BMSX_ARM32_DISPATCH
-	if (m_armWindow) {
-		if (m_armWindow->mmcall(placement, method, args)) return false;
-		fixArmStack();
-	}
-#endif
-	auto& frame = *m_activeThread->currentFrame;
+// lj_meta.c mmcall: the method's frame goes on top of the running frame, or
+// on a CAT's operand pair. Its continuation delivers the result.
+void CPU::invokeImplicit(ImplicitCall call, Value method, std::span<const Value> args) {
+	Thread& thread = *m_activeThread;
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(method);
 	for (const Value arg : args) trackLocalRoot(arg);
-	if (valueTagIsLuaFunction(valueTag(method))) {
-		pushFrame(method, BuiltinArgsView(args.data(), args.size()), placement);
-#ifdef BMSX_ARM32_DISPATCH
-		if (m_armWindow) m_armWindow->resumeFrame(*m_activeThread);
-#endif
-		return false;
-	} else if (valueIsBuiltinFunction(method)) {
-		runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
-			{nullptr, args.data(), 0, static_cast<int>(args.size())});
-		return m_returnedConcat.base != 0;
-	} else if (valueIsTable(method)) {
-		invokeCallableTable(frame, placement, method, {nullptr, args.data(), 0, static_cast<int>(args.size())}, -1);
-		return false;
-	} else throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	const i32 top = call.continuation == FrameCont::Cat ? static_cast<i32>(thread.base()) + call.first + call.unread : thread.stackTop();
+	const int count = static_cast<int>(args.size());
+	const auto placed = linkDetached(method, count, call.continuation, FRAME_IMPLICIT_RESULT, valueInteger(thread.multres()), top, thread.pc());
+	for (int index = 0; index < count; ++index) thread.stack.set(placed.arguments + index, args[index]);
+	enterFrame(placed.slot, placed.arguments - placed.slot - 1 + count);
 }
 
 void CPU::finishTableRead(CPU& cpu, int destination, const Value& key, const TableLookupResult& result) {
 	if (result.status == TableLookupStatus::NonTable) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status == TableLookupStatus::ChainExhausted) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	const std::array args{valueTable(result.receiver), key};
-	if (cpu.invokeImplicit(CallResultPlacement::single(destination), result.value, args))
-		cpu.finishConcatReturns();
+	cpu.invokeImplicit(ImplicitCall::single(), result.value, args);
 }
 
 // BC_TSETM: the MULTRES open values from `first` go into the table below
@@ -156,8 +117,7 @@ bool CPU::storeTableIndex(CPU& cpu, const Value& base, const Value& key, const V
 	case TableLookupStatus::NonTable: throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	case TableLookupStatus::Invoke: {
 		const std::array args{valueTable(result.receiver), key, value};
-		if (cpu.invokeImplicit(CallResultPlacement::discard(), result.value, args))
-			cpu.finishConcatReturns();
+		cpu.invokeImplicit(ImplicitCall::discard(), result.value, args);
 		return true;
 	}
 	case TableLookupStatus::Resolved: BMSX_UNREACHABLE();
@@ -170,7 +130,7 @@ bool CPU::executeLength(CPU& cpu, ValueSpan& registers, int destination, const V
 		const Value method = TableRecord(cpu.m_heap, valuePayload(operand)).metatableField(LENGTH_KEY, MM_LENGTH);
 		if (!isNil(method)) {
 			const std::array args{operand, operand};
-			if (cpu.invokeImplicit(CallResultPlacement::single(destination), method, args)) cpu.finishConcatReturns();
+			cpu.invokeImplicit(ImplicitCall::single(), method, args);
 			return true;
 		}
 	}

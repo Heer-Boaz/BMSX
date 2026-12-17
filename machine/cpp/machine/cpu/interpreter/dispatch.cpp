@@ -523,6 +523,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	};
 	for (;;) {
 		try {
+			// A builtin's frame on top runs before the next word issues.
+			settle();
 			// A coroutine transfer selects another stack, not another
 			// processor grant. Reload L at the normal admission point.
 			Thread* thread = m_activeThread;

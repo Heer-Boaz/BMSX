@@ -30,27 +30,29 @@ private:
 	std::span<const Value> m_values;
 };
 
-// As in LuaJIT FFH_RES, an ordinary builtin writes over the callable.
-// The register view (not a raw BASE) survives collection. A direct
-// pcall leaves one slot for its status. A detached target or suspended
-// continuation has no such destination until its caller resumes.
+// As in LuaJIT FFH_RES, a builtin's results lie from BASE-1 up, over its frame
+// slot. The first one is held back until the builtin is done, so that a fault
+// after it still finds the frame's link. The stack view (not a raw BASE)
+// survives collection.
 class BuiltinResults {
 public:
 	static constexpr int frameHeaderCount = 9;
-	BuiltinResults(ValueSpan& registers, int base, int limit)
-		: m_registers(&registers), m_base(base), m_limit(limit) {}
-	explicit BuiltinResults(std::vector<Value>& detached) : m_detached(&detached) {}
+	BuiltinResults(ValueSpan& stack, int base) : m_stack(&stack), m_base(base) {}
 	void push(Value value) {
-		if (!m_registers) m_detached->push_back(value);
-		else if (m_count < m_limit) m_registers->set(m_base + m_count, value);
+		if (m_count) m_stack->set(m_base + m_count, value);
+		else m_first = value;
 		++m_count;
 	}
-	int count() const { return m_count; }
+	// The builtin is done: the result count.
+	int finish() {
+		if (m_count) m_stack->set(m_base, m_first);
+		return m_count;
+	}
 
 private:
-	ValueSpan* m_registers = nullptr;
-	std::vector<Value>* m_detached = nullptr;
-	int m_base, m_limit;
+	ValueSpan* m_stack;
+	Value m_first{};
+	int m_base;
 	int m_count = 0;
 };
 

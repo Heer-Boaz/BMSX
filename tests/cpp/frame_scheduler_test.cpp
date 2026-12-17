@@ -329,9 +329,10 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 	auto& scheduler = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool().intern("pcall"), cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
 	for (int n = 0; n < 3; ++n) cpu.run(1);
-	require(cpu.getFrameDepth() == 2, "real pcall owns the waiting write");
+	// The program, pcall's own frame and its target.
+	require(cpu.getFrameDepth() == 3, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
-	const auto writePc = cpu.readFramePc(1);
+	const auto writePc = cpu.readFramePc(2);
 	auto& callee = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());

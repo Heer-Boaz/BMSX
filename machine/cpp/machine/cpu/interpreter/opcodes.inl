@@ -248,13 +248,13 @@ DISPATCH_UPVALUE_STORE(USETP, valueFromTag(static_cast<ValueTag>(OP_D)))
 DISPATCH_LABEL(UCLO) {
 	const u32 base = static_cast<u32>(REGS.slots() - thread->stack.slots());
 	thread->closeUpvalues(base + OP_A);
-	const int closing = thread->closingIndex(base, OP_A);
-	DISPATCH_JUMP();
-	if (closing >= 0) {
+	if (thread->closingIndex(base, OP_A) >= 0) {
+		// The __close returns to this word: it closes the next value, or jumps.
 		PUBLISH_SCALAR_FRONTIER();
-		closeJump(FRAME, closing, OP_A);
+		closeScope(FRAME);
 		DISPATCH_CONTINUE();
 	}
+	DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 

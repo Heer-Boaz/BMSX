@@ -254,3 +254,8 @@ depth, `CallResultPlacement` (mmcall takes the continuation kind), `CallValueSou
 `DetachedValues`, `writeReturnValues*`, `transferResult`/`ThreadField::CallBase/ReturnCount`,
 `FRAME_PROTECTED`, `FrameControlSlot::Protected`, `frameCallLink` index encoding,
 `FF_COROUTINE_ENTRY`.
+
+Frame walks (user, 2026-12-17: no deviation from LuaJIT because the Studio asks for it): a
+builtin frame is a frame in every walk and level count, as in `lj_debug_frame`. `FrameCount`
+counts it, `FrameHeader` reports a builtin function without a PC. The Studio debugger and the
+BIOS traceback adapt in their own code; tests that expect a stack without builtin frames change.
