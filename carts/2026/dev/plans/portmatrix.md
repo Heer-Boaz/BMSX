@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.742 | 4.437 | 7.969 | 55 | 314 | 157 | 52 | 1.758 | 30,10% |
+| main | 14.819 | 4.524 | 7.948 | 55 | 321 | 157 | 52 | 1.762 | 30,53% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.255 | 4.437 | 7.969 | 55 | 327 | 157 | 52 | 2.258 | 29,09% |
+| Samen | 15.332 | 4.524 | 7.948 | 55 | 334 | 157 | 52 | 2.262 | 29,51% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 378 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 380 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.016/1.016 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.099 |
+| CPU-index | 1.024/1.024 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.107 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -532,7 +532,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 21C10 | Scènerecord +4, aanvankelijk 21CA6 + 16 × slot + 12 | Zie alle 51 objecten hierboven. |
 | 2226E,222BC | 21FD6 + fase op 8(A6), inclusief 221D6–221DE | Coach aan de zijlijn in twee groottes. |
 | 22B68,22B92 | 22AEA + fase op 8(A6) | Personeel achter de doellijn, inclusief botsingen. |
-| 22E42,22FBE | Beide 22D88 + D7; startwaarden F8 en 3A4 | Verzorgers en brancard, game/treatment.lua. |
+| 22E42,22FBE | Beide 22D88 + D7; fasen F8, 170, 186 en 3A4, 400, 426, 446, 47C | Verzorgers en brancard, game/treatment.lua. |
 | 232CA,232EE | 2324E + fase op 8(A6) | Reserves vanaf 23282 met fase DA. |
 | 23CA8,23CAE,23CCC,23D12,23D20,23D26,23D40,23DA6,23DAC,23DCC,23E12,23E20,23E26,23E42 | 23C48–23C7A kiezen 23B22/23AD2/23B00/23AB0 | 14 aanroepen bij bewegende meldingen. announcements.slide beschrijft één traject; vier tekenroutes zijn niet vier meldingen. |
 | 2401A | 23FB4 + taakoffset | Zie 22 veldtaken. |
@@ -564,7 +564,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 340 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 342 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -704,7 +704,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 225E0–229E6 | 10 | Spel | Coachbeelden, kanten en kleuren. | coach_panels en coach_reactions. De twee FIX-kaders die vóór de portretten openen (22658 → 228C2) en erna sluiten (22792 → 22906) ontbreken in scoreboard. Alleen full_time.approach tekent een enkel kader voor continue. |
 | 22A42–22AA8 | 3 | Spel | Continue-kader. | video/full_time.approach. |
 | 22AEA–22D5A | 15 | Spel | Doellijnpersoneel, balcontact en animatie. | goal_line en pitch_sprites. |
-| 22DA8–22F24 | 3 | Spel | Brancarddragers en slachtoffer. | attendant en treatment. |
+| 22DA8–23204 | 11 | Spel | Brancarddragers en slachtoffer. | attendant en treatment. |
 | 2320E–2322E | 2 | Spel | Zoom in en uit in 32 stappen van 6 en 2. | goal_camera gebruikt elders stappen van 8 en 2. Geen directe activering van deze twee taken gevonden. |
 | 2326E–2336E | 6 | Spel | Reserves op de bank. | touchline en stadium. |
 | 23864–23F92 | 5 | Spel | Meldingen, landbeelden en geluid. | announcements, restart_presentation en AEM; zie ontbrekende geluiden. |

@@ -10262,27 +10262,104 @@ main,022D7A,fallthrough,022D7C,gekoppeld,game/goal_line.advance + actors/attenda
 main,022D7E,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting twee
 main,022D82,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting één inclusief samenvallende positie
 main,022D86,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting nul tussen beide grenzen
-main,022DB0,bra,022DBA,open,,
-main,022DC4,jsr,0008D8,open,,
-main,022DEC,beq,022DFC,open,,
-main,022DEC,fallthrough,022DEE,open,,
-main,022DFA,bra,022E0E,open,,
-main,022E32,jsr,0008D8,open,,
-main,022E42,jmp,indirect,open,,
-main,022F36,jsr,0008D8,open,,
-main,022F5E,beq,022F6E,open,,
-main,022F5E,fallthrough,022F60,open,,
-main,022F6C,bra,022F80,open,,
-main,022FA0,jsr,0008D8,open,,
-main,022FBE,jmp,indirect,open,,
-main,023214,jsr,0008D8,open,,
-main,023224,counter expired,023228,open,,
-main,023224,dbra,023210,open,,
-main,023228,jsr,000A82,open,,
-main,023234,jsr,0008D8,open,,
-main,023244,counter expired,023248,open,,
-main,023244,dbra,023230,open,,
-main,023248,jsr,000A82,open,,
+main,022DB0,bra,022DBA,gekoppeld,game/treatment.approach + video/pitch_sprites,begeleider met descriptor 22D88 naar gedeelde aanloop
+main,022DC4,jsr,0008D8,gekoppeld,game/treatment.approach + video/pitch_sprites,vertraag per begeleider 120 of 160 beurten
+main,022DEC,beq,022DFC,gekoppeld,game/treatment.approach + video/pitch_sprites,spiegel richting en beginpositie
+main,022DEC,fallthrough,022DEE,gekoppeld,game/treatment.approach + video/pitch_sprites,positieve stap zonder spiegeling
+main,022DFA,bra,022E0E,gekoppeld,game/treatment.approach + video/pitch_sprites,gebruik ongespiegelde offsets
+main,022E2A,scene phase,022E80,gekoppeld,game/treatment.approach + video/pitch_sprites,start loopfase van begeleider
+main,022E32,jsr,0008D8,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende beurt van begeleider
+main,022E42,jmp,indirect,gekoppeld,game/treatment.approach + video/pitch_sprites,"kies aanloop, gebaar of eindcel via D7"
+main,022E4A,jsr,006760,gekoppeld,game/treatment.approach + video/pitch_sprites,projecteer begeleider op veld
+main,022E58,bcc,022E76,gekoppeld,game/treatment.approach + video/pitch_sprites,buiten horizontale marge
+main,022E58,fallthrough,022E5A,gekoppeld,game/treatment.approach + video/pitch_sprites,test hoogte
+main,022E64,bcc,022E76,gekoppeld,game/treatment.approach + video/pitch_sprites,buiten verticale marge
+main,022E64,fallthrough,022E66,gekoppeld,game/treatment.approach + video/pitch_sprites,begeleider zichtbaar
+main,022E66,jsr,0068CA,gekoppeld,game/treatment.approach + video/pitch_sprites,schaal begeleider
+main,022E70,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken basistekening plus cel en spiegelbit
+main,022E74,bra,022E2E,gekoppeld,game/treatment.approach + video/pitch_sprites,herhaal zichtbare beurt
+main,022E78,beq,022E2E,gekoppeld,game/treatment.approach + video/pitch_sprites,blijf bij onvoltooid gebaar ook buiten beeld bewegen
+main,022E78,fallthrough,022E7A,uitgesteld,game/treatment.approach + video/pitch_sprites,"eindcel buiten beeld stopt taak; cart behoudt graphic tot finish, herintrede onderzoeken"
+main,022E7A,jsr,000A82,bord,game/treatment.approach + video/pitch_sprites,A82 beëindigt individuele bordtaak
+main,022E90,bmi,022EE4,gekoppeld,game/treatment.approach + video/pitch_sprites,passeert doel dus klem op stoppositie
+main,022E90,fallthrough,022E92,gekoppeld,game/treatment.approach + video/pitch_sprites,loop door
+main,022EA2,bcc,022E48,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud loopcel tot vierde beurt
+main,022EA2,fallthrough,022EA4,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende loopcel
+main,022EA8,bcc,022EAC,gekoppeld,game/treatment.approach + video/pitch_sprites,herbegin bij nul na zes cellen
+main,022EA8,fallthrough,022EAA,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud verhoogde index
+main,022EB0,bra,022E48,gekoppeld,game/treatment.approach + video/pitch_sprites,teken nieuwe loopcel
+main,022EF0,jsr,022422,gekoppeld,game/treatment.approach + video/pitch_sprites,begin poses uit rolbeschrijving
+main,022EF4,scene phase,022EF8,gekoppeld,game/treatment.approach + video/pitch_sprites,hervat bij gebaar
+main,022EF8,jsr,0223F6,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende beurt poses
+main,022EFC,beq,022F08,gekoppeld,game/treatment.approach + video/pitch_sprites,eindcel bereikt
+main,022EFC,fallthrough,022EFE,gekoppeld,game/treatment.approach + video/pitch_sprites,gebaar loopt nog
+main,022F04,bra,022E48,gekoppeld,game/treatment.approach + video/pitch_sprites,toon huidige gebaarcel
+main,022F0A,scene phase,022F0E,gekoppeld,game/treatment.approach + video/pitch_sprites,blijf laatste cel tonen
+main,022F14,bra,022E48,gekoppeld,game/treatment.approach + video/pitch_sprites,projecteer eindhouding
+main,022F36,jsr,0008D8,gekoppeld,game/treatment.approach + video/pitch_sprites,wacht 440 beurten voor brancard
+main,022F5E,beq,022F6E,gekoppeld,game/treatment.approach + video/pitch_sprites,spiegel richting en beginpositie
+main,022F5E,fallthrough,022F60,gekoppeld,game/treatment.approach + video/pitch_sprites,positieve stap zonder spiegeling
+main,022F6C,bra,022F80,gekoppeld,game/treatment.approach + video/pitch_sprites,gebruik ongespiegelde offsets
+main,022F98,scene phase,02312C,gekoppeld,game/treatment.approach + video/pitch_sprites,begin aanloop brancard
+main,022FA0,jsr,0008D8,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende brancardbeurt
+main,022FBE,jmp,indirect,gekoppeld,game/treatment.approach + video/pitch_sprites,"kies aanloop, tillen, overname of afvoer en volg patiënt"
+main,023092,jsr,006760,gekoppeld,game/treatment.approach + video/pitch_sprites,projecteer brancard op grond
+main,0230A0,bcc,0230FC,gekoppeld,game/treatment.approach + video/pitch_sprites,buiten horizontale marge
+main,0230A0,fallthrough,0230A2,gekoppeld,game/treatment.approach + video/pitch_sprites,test verticale marge
+main,0230AC,bcc,0230FC,gekoppeld,game/treatment.approach + video/pitch_sprites,buiten verticale marge
+main,0230AC,fallthrough,0230AE,gekoppeld,game/treatment.approach + video/pitch_sprites,toon lagen
+main,0230AE,jsr,0068CA,gekoppeld,game/treatment.approach + video/pitch_sprites,gedeelde schaal voor brancardlagen
+main,0230BC,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken laag 80
+main,0230C6,bmi,0230DA,gekoppeld,game/treatment.approach + video/pitch_sprites,sla ontbrekende tenue-laag over
+main,0230C6,fallthrough,0230C8,gekoppeld,game/treatment.approach + video/pitch_sprites,gebruik tenue patiënt
+main,0230D0,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken laag 60 in teamkleuren
+main,0230E0,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken laag 40
+main,0230EA,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken laag 20
+main,0230F4,jsr,002F7A,gekoppeld,game/treatment.approach + video/pitch_sprites,teken laag nul
+main,0230F8,bra,022F9C,gekoppeld,game/treatment.approach + video/pitch_sprites,hervat zichtbare brancard
+main,0230FE,beq,022F9C,gekoppeld,game/treatment.approach + video/pitch_sprites,blijf aanlopen of tillen buiten beeld
+main,0230FE,fallthrough,023102,gekoppeld,game/treatment.approach + video/pitch_sprites,na vertrek naar clear
+main,023106,jsr,0008D8,gekoppeld,game/treatment.carry + clear + finish,wacht veertig beurten buiten beeld
+main,023116,jsr,00099C,gekoppeld,game/treatment.carry + clear + finish,beëindig speler via carried_off
+main,023120,jsr,00D0C6,gekoppeld,game/treatment.carry + clear + finish,verwijder patiënt uit roster
+main,023126,jsr,000A82,bord,game/treatment.carry + clear + finish,A82 beëindigt brancardtaak
+main,02313C,bmi,023174,gekoppeld,game/treatment.approach + video/pitch_sprites,passeert patiënt dus start tillen
+main,02313C,fallthrough,02313E,gekoppeld,game/treatment.approach + video/pitch_sprites,nader met stap 20
+main,02314E,bcc,023090,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud loopcel tot vierde beurt
+main,02314E,fallthrough,023152,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende loopcel
+main,023156,bcc,02315A,gekoppeld,game/treatment.approach + video/pitch_sprites,herbegin bij nul na zes cellen
+main,023156,fallthrough,023158,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud verhoogde index
+main,02315E,bra,023090,gekoppeld,game/treatment.approach + video/pitch_sprites,toon nieuwe loopcel
+main,023180,jsr,022422,gekoppeld,game/treatment.approach + video/pitch_sprites,start lift bij patiënt
+main,023184,scene phase,023188,gekoppeld,game/treatment.approach + video/pitch_sprites,hervat lift vóór overname
+main,02318E,beq,02319E,gekoppeld,game/treatment.approach + video/pitch_sprites,pose 7 met twee tellen over: verberg speler
+main,02318E,fallthrough,023190,gekoppeld,game/treatment.approach + video/pitch_sprites,voor overname doorgaan
+main,023190,jsr,0223F6,gekoppeld,game/treatment.approach + video/pitch_sprites,werk tilpose bij
+main,02319A,bra,023090,gekoppeld,game/treatment.approach + video/pitch_sprites,teken vóór overname
+main,0231A2,jsr,00094A,gekoppeld,game/treatment.approach + video/pitch_sprites,held_by vervangt zelfstandige speler
+main,0231AA,scene phase,0231AE,gekoppeld,game/treatment.approach + video/pitch_sprites,vervolg tillen met verborgen speler
+main,0231AE,jsr,0223F6,gekoppeld,game/treatment.approach + video/pitch_sprites,werk resterende tilposes bij
+main,0231B2,beq,0231BE,gekoppeld,game/treatment.approach + video/pitch_sprites,stap direct weg na laatste tilpose
+main,0231B2,fallthrough,0231B4,gekoppeld,game/treatment.approach + video/pitch_sprites,toon tilpose
+main,0231BA,bra,023090,gekoppeld,game/treatment.approach + video/pitch_sprites,projecteer brancard na overname
+main,0231CA,scene phase,0231CE,gekoppeld,game/treatment.carry + clear + finish,start afvoer met volgperiode
+main,0231D2,beq,023200,gekoppeld,game/treatment.carry + clear + finish,vanaf stap 150 alleen brancard
+main,0231D2,fallthrough,0231D4,gekoppeld,game/treatment.carry + clear + finish,verplaats ook patiënt
+main,0231EC,bcc,02308C,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud loopcel tot vierde beurt
+main,0231EC,fallthrough,0231F0,gekoppeld,game/treatment.approach + video/pitch_sprites,volgende loopcel
+main,0231F4,bcc,0231F8,gekoppeld,game/treatment.approach + video/pitch_sprites,herbegin bij nul na zes cellen
+main,0231F4,fallthrough,0231F6,gekoppeld,game/treatment.approach + video/pitch_sprites,behoud verhoogde index
+main,0231FC,bra,02308C,gekoppeld,game/treatment.carry + clear + finish,teken draagcel met basis 14
+main,023200,scene phase,023204,gekoppeld,game/treatment.carry + clear + finish,vervolg buiten volgperiode
+main,02320C,bra,0231E0,gekoppeld,game/treatment.carry + clear + finish,behoud loopritme zonder patiëntpositie te veranderen
+main,023214,jsr,0008D8,uitgesteld,veldtaak 2E/2F,wacht vóór zoom +6/+2; geen directe start 2E gevonden
+main,023224,counter expired,023228,uitgesteld,veldtaak 2E/2F,na 32 stappen einde 2E; aanmelder onbekend
+main,023224,dbra,023210,uitgesteld,veldtaak 2E/2F,herhaal +6/+2; geen directe start 2E
+main,023228,jsr,000A82,bord,veldtaak 2E/2F,taakeinde 2E via A82
+main,023234,jsr,0008D8,uitgesteld,veldtaak 2E/2F,wacht vóór zoom −6/−2; geen directe start 2F gevonden
+main,023244,counter expired,023248,uitgesteld,veldtaak 2E/2F,na 32 stappen einde 2F; aanmelder onbekend
+main,023244,dbra,023230,uitgesteld,veldtaak 2E/2F,herhaal −6/−2; geen directe start 2F
+main,023248,jsr,000A82,bord,veldtaak 2E/2F,taakeinde 2F via A82
 main,023272,bmi,02327C,gekoppeld,game/touchline + actors/bench.substitute,negatieve X kiest kit 1
 main,023272,fallthrough,023274,gekoppeld,game/touchline + actors/bench.substitute,overige X kiest kit 0
 main,02327A,bra,023282,gekoppeld,game/touchline + actors/bench.substitute,initialiseer eerste oefening
