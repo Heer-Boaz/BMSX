@@ -1,6 +1,6 @@
 import { integerConstant, evaluateNumberBinary, evaluateNumberUnary, type NumberConstant } from '../number';
-import { LuaBinaryOperator, LuaSyntaxKind, LuaUnaryOperator, type LuaExpression, type LuaIdentifierExpression,
-	type LuaIndexExpression, type LuaMemberExpression, type LuaOffsetOfExpression, type LuaSizeOfExpression } from '../syntax/ast';
+import { LuaSyntaxKind, LuaUnaryOperator, type LuaBinaryExpression, type LuaExpression, type LuaIdentifierExpression,
+	type LuaIndexExpression, type LuaUnaryExpression, type LuaMemberExpression, type LuaOffsetOfExpression, type LuaSizeOfExpression } from '../syntax/ast';
 
 export type StaticNumericValue<Link extends { readonly kind: 'link_value' }> = { kind: 'number'; value: NumberConstant } | Link;
 
@@ -10,8 +10,8 @@ export interface StaticNumericContext<Scope, Link extends { readonly kind: 'link
 	numericLength(scope: Scope, expression: LuaExpression): number | undefined;
 	numericSize(scope: Scope, expression: LuaSizeOfExpression): number;
 	numericOffset(scope: Scope, expression: LuaOffsetOfExpression): number;
-	numericLinkUnary(operator: LuaUnaryOperator.Negate | LuaUnaryOperator.BitwiseNot, operand: Link): Link | undefined;
-	numericLinkBinary(operator: LuaBinaryOperator, link: Link, other: StaticNumericValue<Link>, linkOnLeft: boolean): Link | undefined;
+	numericLinkUnary(expression: LuaUnaryExpression, operator: LuaUnaryOperator.Negate | LuaUnaryOperator.BitwiseNot, operand: Link): Link | undefined;
+	numericLinkBinary(expression: LuaBinaryExpression, link: Link, other: StaticNumericValue<Link>, linkOnLeft: boolean): Link | undefined;
 }
 
 export function evaluateStaticNumeric<Scope, Link extends { readonly kind: 'link_value' }>(context: StaticNumericContext<Scope, Link>,
@@ -31,7 +31,7 @@ export function evaluateStaticNumeric<Scope, Link extends { readonly kind: 'link
 			if (expression.operator !== LuaUnaryOperator.Negate && expression.operator !== LuaUnaryOperator.BitwiseNot) return;
 			const operand = evaluateStaticNumeric(context, scope, expression.operand);
 			if (operand === undefined) return;
-			if (operand.kind === 'link_value') return context.numericLinkUnary(expression.operator, operand);
+			if (operand.kind === 'link_value') return context.numericLinkUnary(expression, expression.operator, operand);
 			const value = evaluateNumberUnary(expression.operator, operand.value);
 			return value === undefined ? undefined : { kind: 'number', value };
 		}
@@ -44,9 +44,9 @@ export function evaluateStaticNumeric<Scope, Link extends { readonly kind: 'link
 					const value = evaluateNumberBinary(expression.operator, left.value, right.value);
 					return value === undefined ? undefined : { kind: 'number', value };
 				}
-				return context.numericLinkBinary(expression.operator, right, left, false);
+				return context.numericLinkBinary(expression, right, left, false);
 			}
-			return context.numericLinkBinary(expression.operator, left, right, true);
+			return context.numericLinkBinary(expression, left, right, true);
 		}
 	}
 }

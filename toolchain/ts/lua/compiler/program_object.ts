@@ -7,7 +7,7 @@ import type {
 	ProgramTableTemplate,
 	Proto,
 } from './program';
-import type { LuaBinaryOperator, LuaUnaryOperator } from '../syntax/ast';
+import type { LuaBinaryOperator, LuaSourceRange, LuaUnaryOperator } from '../syntax/ast';
 
 export type ProgramObjectVectorTable = {
 	resetProtoIndex: number;
@@ -89,12 +89,15 @@ export type ProgramLinkValueExpression =
 		kind: 'unary';
 		operator: ProgramLinkValueUnaryOperator;
 		operand: ProgramLinkValueExpression;
+		/** The authored operation, refused here if its operands do not allow it once linked. */
+		range: LuaSourceRange;
 	}
 	| {
 		kind: 'binary';
 		operator: ProgramLinkValueBinaryOperator;
 		left: ProgramLinkValueExpression;
 		right: ProgramLinkValueExpression;
+		range: LuaSourceRange;
 	};
 
 export type ProgramStorageAddress = {
@@ -116,7 +119,8 @@ export type ProgramConstValueReloc =
 export type ProgramStorageReloc =
 	| (ProgramStorageAddress & { section: '.data' | '.rodata'; byteOffset: number })
 	| { kind: 'string'; byteOffset: number; constIndex: number }
-	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
+	/** `range` is the authored initializer, refused here if it does not link to an integer. */
+	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
 
 type ProgramObjectImageBase = {
 	vectors: ProgramObjectVectorTable;

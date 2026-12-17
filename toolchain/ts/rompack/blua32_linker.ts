@@ -97,8 +97,12 @@ import { Blua32RomStringLayout } from './blua32_rom_strings';
 import { blua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
 import { MACHINE_STRINGS_END_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
+import { compileError } from '../lua/errors';
+import type { LuaSourceRange } from '../lua/syntax/ast';
 
-type LinkedValueReloc = { kind: 'value' | 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression };
+type LinkedValueReloc =
+	| { kind: 'value'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression }
+	| { kind: 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
 
 export type LinkedBlua32ImageBase = {
 	bytes: Uint8Array;
@@ -681,7 +685,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		} else {
 			const valueOffset = (reloc.section === '.data' ? dataLoadOffset : rodataOffset) + reloc.byteOffset;
 			if (reloc.kind === 'word') {
-				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression };
+				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression, range: reloc.range };
 				linkValueRelocs.push(word);
 				writeLinkValue(bytes, word);
 			} else {
@@ -815,7 +819,7 @@ function writeLinkValue(bytes: Uint8Array, reloc: LinkedValueReloc, values?: Rea
 	const value = evaluateProgramLinkValueExpression(reloc.expression, values);
 	if (reloc.kind === 'word') {
 		const word = numberConstantValue(value);
-		if (!Number.isInteger(word)) throw new Error('Static word initializer must link to an integer.');
+		if (!Number.isInteger(word)) throw compileError('link-value', 'Static word initializer must link to an integer.', reloc.range);
 		writeLE32(bytes, reloc.valueOffset, word);
 		return;
 	}

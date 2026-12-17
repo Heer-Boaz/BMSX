@@ -1255,13 +1255,15 @@ return left.get(), right.get()`, values(5, 17), {
 
 /** One refusal: its code, the source it is in and the range of the responsible syntax (line, column, inclusive end). */
 export type Refusal = readonly [code: LuaDiagnosticCode, path: string, startLine: number, startColumn: number, endLine: number, endColumn: number];
-export type RefusedProgram = readonly [name: string, source: string, refusals: readonly Refusal[], modules?: Readonly<Record<string, string>>];
+export type RefusedProgram = readonly [name: string, source: string, refusals: readonly Refusal[], modules?: Readonly<Record<string, string>>,
+	linkValues?: Readonly<Record<string, Readonly<Record<string, number>>>>];
 
 /** A program that requires const module `m`, whose body follows `module<const>` on line 1. */
 const constModule = (name: string, body: string, refusal: Refusal): RefusedProgram =>
 	[name, 'local m<const> = require("m")\nreturn m', [refusal], { m: `module<const>\n${body}` }];
 
 /** Programs the compiler refuses (tests/CONTRACTS.md, 9): every refusal it reaches, at the syntax that causes it. */
+const LINKED_MODULE = 'module<const>\nlocal len<const> = 0\nreturn { len = len }';
 export const REFUSED: readonly (readonly [topic: string, programs: readonly RefusedProgram[]])[] = [
 	['syntax and names', [
 		['a token where an expression belongs', 'local x = = 1', [['syntax', 'program', 1, 11, 1, 11]]],
@@ -1328,5 +1330,14 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 		['an unknown cop0 register', 'return cop0.nothing', [['cop0', 'program', 1, 13, 1, 19]]],
 		['an unknown blua32 operation', 'return blua32.nothing(1)', [['intrinsic', 'program', 1, 15, 1, 21]]],
 		['a trace channel that is not a literal', 'local ch = "c"\nblua32.trace(1, ch)', [['intrinsic', 'program', 2, 17, 2, 18]]],
+	]],
+	// The linker places `len`; an operation on it is refused where it is written.
+	['link values', [
+		['an integer division by a linked zero', 'local m<const> = require("m")\nreturn 7 // m.len', [['link-value', 'program', 2, 8, 2, 17]],
+			{ m: LINKED_MODULE }, { m: { len: 0 } }],
+		['a bitwise operation on a linked fraction', 'local m<const> = require("m")\nreturn m.len / 2 | 1', [['link-value', 'program', 2, 8, 2, 20]],
+			{ m: LINKED_MODULE }, { m: { len: 3 } }],
+		['a word initializer that links to a fraction', 'local m<const> = require("m")\ndata half: word = m.len / 2\nreturn half',
+			[['link-value', 'program', 2, 19, 2, 27]], { m: LINKED_MODULE }, { m: { len: 3 } }],
 	]],
 ];

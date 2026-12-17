@@ -514,6 +514,7 @@ test('late link values update every use without overwriting an unrelated functio
 			operator: LuaBinaryOperator.ShiftRight,
 			left: { kind: 'export', exportPath: 'font_len', value: integerConstant(6156) },
 			right: { kind: 'number', value: integerConstant(2) },
+			range: { path: 'entry', start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
 		},
 	}];
 	const linked = linkSystemBlua32Image(

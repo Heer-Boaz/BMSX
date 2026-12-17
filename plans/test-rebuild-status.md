@@ -106,22 +106,26 @@ Still open in the machine area:
     file). The semantic frontend produces the same records, so the Studio and
     the CLI read one representation; anything else thrown is an internal fault.
     Compilation recovers per statement and per module and reports every refusal
-    it reaches; after a refusal, an internal fault is reported as the refusals
-    collected so far. `REFUSED` in `tests/toolchain/corpus.ts` checks code,
-    source and range at O0 and O3 for the collected cases.
-    Not yet placed:
-    - a link value that makes a closed expression fault (`1 // assets.start`
-      with 0) faults in the linker, after the syntax is gone; placing it needs
-      source ranges on link-value relocations in the program object;
-    - `ide/testing/run.ts` (scenario run preparation) places only `LuaError`; a
-      compile refusal there shows its message without a location.
+    it reaches; a function in a refused program is not finalized. An internal
+    fault after a refusal travels as `LuaCompileError.internalFault` with its
+    stack: the CLI prints it after the refusals, the Studio logs it, a scenario
+    failure keeps its stack (a plain refusal has none), and the test helper
+    `refusals` rethrows it, so a test fails on it even when the refusal is right.
+    The linker refuses with the same records: link-value expression nodes and
+    word relocations in the program object carry the range of the authored
+    operation or initializer (code `link-value`); the linked image carries no
+    source ranges. Scenario run preparation (`ide/testing/run.ts`, the headless
+    test runner) places failures through `scenarioFailureFromError`.
+    `REFUSED` in `tests/toolchain/corpus.ts` compiles and links each case and
+    checks code, source and range at O0 and O3.
     Recovery can give a follow-on refusal: a refused storage declaration leaves
-    its name unbound, so a later `*name` is refused too.
+    its name unbound, so a later `*name` is refused too. Accepted for now.
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
   - **Contract 10.** `tests/machine/preload_module`, `trace_statement` and
     `rom_data` depend on build options (preloads, trace channels) or packed
     assets; they stay until the corpus can state build options. Also includes a
-    test that capital letters in names are refused.- **Cartlib (11).** The old cartlib tests outside cartlib were removed on
+    test that capital letters in names are refused.
+- **Cartlib (11).** The old cartlib tests outside cartlib were removed on
   2026-12-12 (branch `feature/rom-tables-20261211`). Cartlib is cart software,
   not part of the machine or BIOS, so its tests do not belong in the emulator
   suites. They ran against a mini-BIOS assembled from hand-written module lists

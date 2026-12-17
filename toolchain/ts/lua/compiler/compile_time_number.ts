@@ -1,4 +1,5 @@
 import { integerConstant, evaluateNumberBinary, evaluateNumberUnary, type NumberConstant } from '../number';
+import { compileError } from '../errors';
 import { LuaBinaryOperator } from '../syntax/ast';
 import type {
 	ProgramLinkValueBinaryOperator,
@@ -44,6 +45,6 @@ export function evaluateProgramLinkValueExpression(
 		: evaluateNumberBinary(expression.operator,
 			evaluateProgramLinkValueExpression(expression.left, values),
 			evaluateProgramLinkValueExpression(expression.right, values));
-	if (value === undefined) throw new Error('Invalid numeric operation in a link-value expression.');
+	if (value === undefined) throw compileError('link-value', 'This operation has no result for the linked values.', expression.range);
 	return value;
 }

@@ -250,3 +250,28 @@ test('cartridge test runs keep their ROM data and source identity; runner errors
 // Source-refresh operations use a real workspace owner, separate from recovery.
 beforeEach(() => openWorkspaceRecords(new MemoryWorkspaceFiles()));
 afterEach(() => closeWorkspaceRecords());
+
+test('A refused test source fails its run where the refusal is written, without a stack', async t => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-refused-test-'));
+	afterTest(t, () => rm(directory, { recursive: true, force: true }));
+	const fixture = await buildScenarioMediaFixture(directory, [{ path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source: "return { kind = 'unit', tests = {} }" }], {
+		systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
+		systemModules: [{ path: 'base', source: `assert = function(value) return value end\nsetmetatable = __bmsx_setmetatable` }],
+		cartSource: 'module<entry>\nreturn',
+	});
+	const sources = createLoadedTestRuntimeSourceState(fixture.tooling.system, fixture.tooling.cartridge);
+	const models = new EditorTextModelService();
+	const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC,
+		(systemRom, cartridges, model, input) => new OffscreenMachine(systemRom, cartridges, model, input));
+	afterTest(t, () => { runs.dispose(); models.clear(); });
+	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH })!;
+	models.retain(resource, 'lua', "return { kind = 'unit', tests = {\n refused = function() return missing end,\n} }");
+	const run = runs.start(module.id);
+	await runs.wait(run);
+	const failure = run.items[0].failures[0];
+	assert.equal(run.state, 'failed');
+	assert.equal(failure.phase, 'prepare');
+	assert.deepEqual(failure.location, { resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, line: 2, column: 30 });
+	assert.equal(failure.stackTrace, undefined);
+});

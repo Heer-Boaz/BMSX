@@ -44,7 +44,7 @@ export async function runGuestTests(media: RomToolingMedia, testPath: string, ou
 		systemIndex: media.system.index, cartridgeIndex: media.cartridge!.index,
 		sourceContexts: [systemContext.id, cartridgeContext.id],
 		sourceSelection: { kind: 'packaged' },
-		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results,
+		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results, catalog,
 		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input), () => {}, undefined,
 		(target, label) => {
 			const frame = target.backend.latestPresentedFrame!;

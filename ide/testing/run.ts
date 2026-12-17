@@ -1,10 +1,11 @@
 import { buildFixtureProgram, type BuiltFixtureProgram, type FixtureMedia } from './fixture_media';
-import { LuaError } from '../../toolchain/ts/lua/errors';
 import { TestExecution, DEFAULT_TEST_BUDGETS, type TestBudgets } from './execution';
 import type { TestTarget, TestTargetFactory } from './target';
 import type { TestDebugger } from './debugger';
 import { TestInput } from './input';
 import { ScenarioResultService, type ScenarioRun, type ScenarioRunItemSource } from './scenario/result_service';
+import { scenarioFailureFromError } from './scenario/failure';
+import type { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 
 /** A serial run owns a rebootable machine and at most one retained failed machine. */
 export class TestRun {
@@ -21,6 +22,7 @@ export class TestRun {
 		public readonly result: ScenarioRun,
 		private readonly media: FixtureMedia,
 		private readonly results: ScenarioResultService,
+		private readonly catalog: WorkspaceSourceCatalog,
 		private readonly createTarget: TestTargetFactory,
 		private readonly finished: () => void,
 		private readonly budgets: TestBudgets = DEFAULT_TEST_BUDGETS,
@@ -57,11 +59,7 @@ export class TestRun {
 			}
 		} catch (error) {
 			if (!this.active) return;
-			this.results.fail(result, 0, {
-				phase: 'prepare', message: error instanceof Error ? error.message : String(error),
-				stackTrace: error instanceof Error ? error.stack : undefined,
-				location: error instanceof LuaError ? { resource: { contextId: result.test.resource.contextId, path: error.path }, line: error.line, column: error.column } : undefined,
-			}, null);
+			this.results.fail(result, 0, scenarioFailureFromError(this.catalog, contextId, 'prepare', error), null);
 			this.results.failRun(this.result);
 			this.finish();
 		}

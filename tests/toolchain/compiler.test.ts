@@ -16,8 +16,8 @@ for (const [topic, programs] of CORPUS) test(topic, async t => {
 // each with its code and the range of the syntax that causes it, at every level.
 
 for (const [topic, programs] of REFUSED) test(`refused: ${topic}`, async t => {
-	for (const [name, source, expected, modules] of programs) await t.test(name, () => {
-		for (const level of LEVELS) assert.deepEqual(refusals(source, level, modules).map(({ code, range: { path, start, end } }) =>
+	for (const [name, source, expected, modules, linkValues] of programs) await t.test(name, () => {
+		for (const level of LEVELS) assert.deepEqual(refusals(source, level, modules, linkValues).map(({ code, range: { path, start, end } }) =>
 			[code, path, start.line, start.column, end.line, end.column]), expected, `O${level}`);
 	});
 });

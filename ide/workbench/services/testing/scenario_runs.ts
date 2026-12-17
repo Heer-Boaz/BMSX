@@ -91,14 +91,14 @@ export class ScenarioRunService {
 			const media = await buildFixtureMedia(this.sources, this.dirtyRecords, programSources,
 				run.items[0].test.resource.contextId, this.model);
 			if (this.preparing !== run) return; // Cancelled while the workspace build was pending.
-			this.session = new TestRun(run, media, this.results, this.createTarget, () => this.emit({ type: 'complete', run }),
+			this.session = new TestRun(run, media, this.results, this.sources.catalog, this.createTarget, () => this.emit({ type: 'complete', run }),
 				undefined, undefined, debug => this.emit({ type: 'debugger', run, debugger: debug }));
 			this.preparing = null;
 			await this.session.prepare();
 		} catch (error) {
 			if (this.preparing !== run) return;
 			const result = this.results.startItem(run, 0, 0);
-			this.results.fail(result, 0, scenarioFailureFromError(this.sources, result.test.resource.contextId, 'prepare', error), null);
+			this.results.fail(result, 0, scenarioFailureFromError(this.sources.catalog, result.test.resource.contextId, 'prepare', error), null);
 			this.results.failRun(run);
 			this.preparing = null;
 			this.emit({ type: 'error', run, error });
