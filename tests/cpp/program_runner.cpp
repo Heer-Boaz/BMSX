@@ -19,6 +19,7 @@
 // Runs each program named on the command line to its end and prints how it ended: one
 // line per program, in the form tests/helpers/machine_program.ts prints for the
 // TypeScript machine. A program is `system.rom`, or `system.rom,cart.rom` for a cart;
+// the cart part may also be empty (a card without ROM) and add `;ram=N` and `;mailbox`.
 // `@file` after it names the input readings the host presents.
 
 namespace {
@@ -83,8 +84,18 @@ std::string outcome(std::string argument) {
 	std::vector<u8> cartRom;
 	std::optional<CartridgeCardMedia> cartridge;
 	if (comma != std::string::npos) {
-		cartRom = readRom(program.substr(comma + 1));
-		cartridge = CartridgeCardMedia{std::span<const u8>(cartRom), std::nullopt, false};
+		std::string card = program.substr(comma + 1);
+		CartridgeCardMedia media{std::nullopt, std::nullopt, false};
+		if (card.ends_with(";mailbox")) { media.mailboxPresent = true; card.resize(card.size() - 8); }
+		if (const size_t ram = card.find(";ram="); ram != std::string::npos) {
+			media.ramByteCount = std::stoul(card.substr(ram + 5));
+			card.resize(ram);
+		}
+		if (!card.empty()) {
+			cartRom = readRom(card);
+			media.rom = std::span<const u8>(cartRom);
+		}
+		cartridge = media;
 	}
 	Runtime runtime({rom, cartridge, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
@@ -115,7 +126,8 @@ std::string outcome(std::string argument) {
 			if (!completed) completed = runtime.frameScheduler.runToNextLogicalTick(runtime);
 		}
 		listen();
-		if (!completed) break;
+		// The program has returned or faulted; a tick that a system RESET abandons completes nothing too, and the program starts again.
+		if (!completed && (!cpu.hasFrame() || cpu.readLuaFaultReasonWord() != 0)) break;
 		if (++frame == 200) return "unfinished";
 	}
 	std::string line = "values";

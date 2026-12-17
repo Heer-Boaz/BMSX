@@ -54,7 +54,10 @@ export function compileProgram(source: string, optLevel: OptimizationLevel, modu
 
 /** A program ready to run: a system image, and the cart it starts if there is one. */
 /** `picture` asks for the picture on the screen when the program has ended, `sound` for all sound until then. */
-export type Program = { rom: Uint8Array; cart?: Uint8Array; input?: InputReadings; picture?: boolean; sound?: boolean };
+/** `card` fits the cart with RAM or a mailbox, or inserts a card without ROM. */
+export type Program = { rom: Uint8Array; cart?: Uint8Array; card?: Card; input?: InputReadings; picture?: boolean; sound?: boolean };
+/** What a card carries besides its ROM: RAM of so many bytes, and the mailbox. */
+export type Card = { ramByteCount?: number; mailbox?: boolean };
 
 // The BIOS library as the BIOS build links it: machine/bios/library.lua, the public modules
 // and the string index with the modules they require, and the hand-over to the cart that the
@@ -98,7 +101,9 @@ const hex = (word: number, digits: number) => (word >>> 0).toString(16).padStart
 export function runProgram(program: Program, frames = 200): { outcome: ProgramOutcome; line: string; picture?: Picture; sound?: Sound } {
 	let taken = 0;
 	const vibrations: Vibration[] = [];
-	const runtime = new Runtime({ systemRomBytes: program.rom, cartridge: cartridgeCard(program.cart ?? null), machineModel: PSX_MACHINE_SPEC }, {
+	const cartridge = program.card === undefined ? cartridgeCard(program.cart ?? null)
+		: { rom: program.cart ?? null, ramByteCount: program.card.ramByteCount ?? null, mailboxPresent: program.card.mailbox ?? false };
+	const runtime = new Runtime({ systemRomBytes: program.rom, cartridge, machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot(snapshot) {
 			if (program.input === undefined) return;
 			const reading = program.input[Math.min(taken++, program.input.length - 1)];
@@ -133,7 +138,8 @@ export function runProgram(program: Program, frames = 200): { outcome: ProgramOu
 			if (!completed) completed = runtime.frameScheduler.runToNextLogicalTick();
 		}
 		listen();
-		if (!completed) break;
+		// The program has returned or faulted; a tick that a system RESET abandons completes nothing too, and the program starts again.
+		if (!completed && (!cpu.hasFrame() || cpu.readLuaFaultReasonWord() !== 0)) break;
 		if (++frame === frames) return { outcome: { unfinished: true }, line: 'unfinished' };
 	}
 	const words = ['values'], values: ProgramValue[] = [];
@@ -202,6 +208,11 @@ function agreed(name: string, compile: (level: OptimizationLevel) => Program): R
 	return levels;
 }
 
+/** The outcome of a system program with `cart` as the card's ROM, null for none; without `card` the slot holds only that ROM, or nothing. */
+export function cardOutcome(name: string, source: string, cart: Uint8Array | null, card?: Card): ProgramOutcome {
+	return agreed(name, level => ({ rom: compileProgram(source, level), cart: cart ?? undefined, card }))[0].outcome;
+}
+
 /** The outcome of one program at every optimisation level. */
 export function outcome(name: string, source: string, modules?: Readonly<Record<string, string>>, input?: InputReadings): ProgramOutcome {
 	return agreed(name, level => ({ rom: compileProgram(source, level, modules), input }))[0].outcome;
@@ -254,7 +265,9 @@ export function sameOnNativeMachine(): void {
 				if (path === undefined) { path = join(directory, `${inputs.size}.input`); writeFileSync(path, input.map(reading => reading.map(word => hex(word, 8)).join(' ')).join('\n') + '\n'); inputs.set(input, path); }
 				return path;
 			};
-			const paths = ran.map(({ program }) => file(program.rom) + (program.cart === undefined ? '' : `,${file(program.cart)}`) + (program.input === undefined ? '' : `@${inputFile(program.input)}`) + (program.picture ? '+picture' : '') + (program.sound ? '+sound' : ''));
+			const card = ({ cart, card }: Program) => cart === undefined && card === undefined ? ''
+				: `,${cart === undefined ? '' : file(cart)}${card?.ramByteCount === undefined ? '' : `;ram=${card.ramByteCount}`}${card?.mailbox ? ';mailbox' : ''}`;
+			const paths = ran.map(({ program }) => file(program.rom) + card(program) + (program.input === undefined ? '' : `@${inputFile(program.input)}`) + (program.picture ? '+picture' : '') + (program.sound ? '+sound' : ''));
 			const lines = execFileSync(runner, paths, { encoding: 'utf8' }).trimEnd().split('\n');
 			assert.deepEqual(lines.map((line, index) => `${ran[index].name}: ${line}`), ran.map(program => `${program.name}: ${program.line}`));
 		} finally {
