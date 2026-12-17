@@ -7903,103 +7903,103 @@ main,01853C,jsr,002F7A,gekoppeld,pitch_sprites.compose,vaste kleuren en acht bee
 main,018544,jsr,006760,gekoppeld,pitch_sprites.compose,projecteer schaduw op grond
 main,018548,jsr,0068CA,gekoppeld,pitch_sprites.compose,grondschaling
 main,018552,jmp,0030F0,gekoppeld,pitch_sprites.compose,schaduw 9E onafhankelijk van balgrootte
-main,018574,bmi,018606,open,,
-main,018574,fallthrough,018578,open,,
-main,01857A,bpl,01859C,open,,
-main,01857A,fallthrough,01857C,open,,
-main,018582,bne,01859C,open,,
-main,018582,fallthrough,018584,open,,
-main,018588,bne,01859C,open,,
-main,018588,fallthrough,01858A,open,,
-main,018590,bne,01859C,open,,
-main,018590,fallthrough,018592,open,,
-main,018596,jsr,001898,open,,
-main,0185A4,bne,018606,open,,
-main,0185A4,fallthrough,0185A6,open,,
-main,0185AC,bne,0185D8,open,,
-main,0185AC,fallthrough,0185AE,open,,
-main,0185B2,bmi,0185D2,open,,
-main,0185B2,fallthrough,0185B4,open,,
-main,0185B8,bpl,0185C6,open,,
-main,0185B8,fallthrough,0185BA,open,,
-main,0185C0,bne,0185C6,open,,
-main,0185C0,fallthrough,0185C2,open,,
-main,0185C8,bpl,018606,open,,
-main,0185C8,fallthrough,0185CA,open,,
-main,0185D0,bcs,018606,open,,
-main,0185D0,fallthrough,0185D2,open,,
-main,0185D6,bra,0185EA,open,,
-main,0185DE,bmi,0185EA,open,,
-main,0185DE,fallthrough,0185E0,open,,
-main,0185E8,beq,018606,open,,
-main,0185E8,fallthrough,0185EA,open,,
-main,0185F4,jsr,000AF4,open,,
-main,0185FE,jsr,000AF4,open,,
-main,01860C,jsr,018D50,open,,
-main,018610,rts,,open,,
-main,018624,beq,018632,open,,
-main,018624,fallthrough,018626,open,,
-main,018630,bra,018666,open,,
-main,01863C,bne,018642,open,,
-main,01863C,fallthrough,01863E,open,,
-main,018646,jsr,001FB6,open,,
-main,018686,jsr,018570,open,,
-main,01868A,counter expired,01868E,open,,
-main,01868A,dbra,01867A,open,,
-main,01869A,jsr,018570,open,,
-main,01869E,counter expired,0186A2,open,,
-main,01869E,dbra,018692,open,,
-main,0186A6,ble,018676,open,,
-main,0186A6,fallthrough,0186A8,open,,
-main,0186BC,jsr,018D50,open,,
-main,0186C4,bne,01875C,open,,
-main,0186C4,fallthrough,0186C8,open,,
-main,0186CE,beq,0186D6,open,,
-main,0186CE,fallthrough,0186D0,open,,
-main,0186D4,bra,0186E8,open,,
-main,0186D8,jsr,001FBC,open,,
-main,0186FE,bne,018702,open,,
-main,0186FE,fallthrough,018700,open,,
-main,01870A,bhi,018710,open,,
-main,01870A,fallthrough,01870C,open,,
-main,01871E,beq,01872C,open,,
-main,01871E,fallthrough,018720,open,,
-main,018722,bne,01874A,open,,
-main,018722,fallthrough,018724,open,,
-main,01872A,bne,01874A,open,,
-main,01872A,fallthrough,01872C,open,,
-main,018738,bhi,018740,open,,
-main,018738,fallthrough,01873A,open,,
-main,018746,bne,01874A,open,,
-main,018746,fallthrough,018748,open,,
-main,018756,jsr,001898,open,,
-main,01875C,counter expired,018760,open,,
-main,01875C,dbra,0186AA,open,,
-main,018768,jsr,01880A,open,,
-main,018774,jsr,01880A,open,,
-main,018784,jsr,018D50,open,,
-main,018790,blt,018782,open,,
-main,018790,fallthrough,018792,open,,
-main,018796,beq,018782,open,,
-main,018796,fallthrough,018798,open,,
-main,01879A,jsr,0195B6,open,,
-main,0187A4,beq,0187C0,open,,
-main,0187A4,fallthrough,0187A6,open,,
-main,0187AE,beq,0187B2,open,,
-main,0187AE,fallthrough,0187B0,open,,
-main,0187BA,jsr,0009E6,open,,
-main,0187CE,jsr,018D50,open,,
-main,0187D2,counter expired,0187D6,open,,
-main,0187D2,dbra,0187CC,open,,
-main,0187F8,jsr,018D50,open,,
-main,0187FC,counter expired,018800,open,,
-main,0187FC,dbra,0187F0,open,,
-main,018804,jsr,018D50,open,,
-main,018808,bra,018802,open,,
-main,018812,jsr,018D50,open,,
-main,018816,counter expired,01881A,open,,
-main,018816,dbra,01880A,open,,
-main,01881A,rts,,open,,
+main,018574,bmi,018606,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,opening loopt buiten de actieve meter
+main,018574,fallthrough,018578,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,actieve beurt telt af
+main,01857A,bpl,01859C,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,timer niet negatief: geen bevestiging
+main,01857A,fallthrough,01857C,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,controleer vergrendeling
+main,018582,bne,01859C,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,nog niet vast: geen toon
+main,018582,fallthrough,018584,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,kracht vast
+main,018588,bne,01859C,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,na eerste beurt geen herhaling
+main,018588,fallthrough,01858A,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,eerste beurt na vastzetten
+main,018590,bne,01859C,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,onder 112 stil
+main,018590,fallthrough,018592,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,volle kracht
+main,018596,jsr,001898,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,penalty_full_power via AEM
+main,0185A4,bne,018606,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,eerdere druk houdt kracht vast
+main,0185A4,fallthrough,0185A6,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,lees bediening of CPU
+main,0185AC,bne,0185D8,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,menselijke nemer
+main,0185AC,fallthrough,0185AE,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,CPU neemt
+main,0185B2,bmi,0185D2,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,CPU bevestigt op volgende meterstap
+main,0185B2,fallthrough,0185B4,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,toets voorkeur volle kracht
+main,0185B8,bpl,0185C6,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,geen voorkeur: toets tijd
+main,0185B8,fallthrough,0185BA,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,zoek voorlaatste stap
+main,0185C0,bne,0185C6,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,niet 108 voor stap: toets tijd
+main,0185C0,fallthrough,0185C2,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,108 wordt 110 voor vergrendeling
+main,0185C8,bpl,018606,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,tijd over: wacht
+main,0185C8,fallthrough,0185CA,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,tijd verstreken
+main,0185D0,bcs,018606,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,wacht tot minstens 56
+main,0185D0,fallthrough,0185D2,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,kracht volstaat
+main,0185D6,bra,0185EA,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,CPU vergrendelt via dezelfde extra stap
+main,0185DE,bmi,0185EA,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,verstreken: automatisch vast
+main,0185DE,fallthrough,0185E0,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,lees knoppen
+main,0185E8,beq,018606,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,geen druk: wacht
+main,0185E8,fallthrough,0185EA,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,actieknop zet vast
+main,0185F4,jsr,000AF4,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,taak 3A: extra krachtstap bij vastzetten
+main,0185FE,jsr,000AF4,gekoppeld,game/penalties.aim + actors/footballer/penalty_kick.meter,taak 3F: uitslag nog onder 2 dus nog geen markering
+main,01860C,jsr,018D50,gekoppeld,content/penalty_kick.stance + video/penalties.draw,houding vanaf 1550 met acht ticks per beeld
+main,018610,rts,,gekoppeld,content/penalty_kick.stance + video/penalties.draw,einde beurt
+main,018624,beq,018632,gekoppeld,actors/footballer/penalty_kick.prepare,CPU kiest bedenktijd
+main,018624,fallthrough,018626,gekoppeld,actors/footballer/penalty_kick.prepare,mens krijgt 299 en eigen tenue
+main,018630,bra,018666,gekoppeld,actors/footballer/penalty_kick.prepare,menselijke nemer gereed
+main,01863C,bne,018642,gekoppeld,actors/footballer/penalty_kick.prepare,CPU tenue zijde 0
+main,01863C,fallthrough,01863E,gekoppeld,actors/footballer/penalty_kick.prepare,CPU tenue zijde 1
+main,018646,jsr,001FB6,gekoppeld,actors/footballer/penalty_kick.prepare,loting bedenktijd en voorkeur volle kracht
+main,018686,jsr,018570,gekoppeld,content/penalty_kick.stance + game/penalties.aim,oplopend 1550 tot 1552
+main,01868A,counter expired,01868E,gekoppeld,content/penalty_kick.stance + game/penalties.aim,na 24 terug
+main,01868A,dbra,01867A,gekoppeld,content/penalty_kick.stance + game/penalties.aim,volgende tick
+main,01869A,jsr,018570,gekoppeld,content/penalty_kick.stance + game/penalties.aim,aflopende houdingen
+main,01869E,counter expired,0186A2,gekoppeld,content/penalty_kick.stance + game/penalties.aim,cyclus rond
+main,01869E,dbra,018692,gekoppeld,content/penalty_kick.stance + game/penalties.aim,volgende tick
+main,0186A6,ble,018676,gekoppeld,content/penalty_kick.stance + game/penalties.aim,niet vast: herhaal
+main,0186A6,fallthrough,0186A8,gekoppeld,content/penalty_kick.stance + game/penalties.aim,vast bij cyclusgrens: aanloop
+main,0186BC,jsr,018D50,gekoppeld,content/penalty_kick.run,veertig ticks 1550 tot 1559
+main,0186C4,bne,01875C,gekoppeld,content/penalty_kick.run,geen contact
+main,0186C4,fallthrough,0186C8,gekoppeld,content/penalty_kick.run,contact op tick 33
+main,0186CE,beq,0186D6,gekoppeld,actors/footballer/penalty_kick.strike,CPU kiest richting
+main,0186CE,fallthrough,0186D0,gekoppeld,actors/footballer/penalty_kick.strike,lees actuele stick
+main,0186D4,bra,0186E8,gekoppeld,actors/footballer/penalty_kick.strike,mens naar gezamenlijke richtingskeuze
+main,0186D8,jsr,001FBC,gekoppeld,actors/footballer/penalty_kick.strike,loting uit zes commando’s
+main,0186FE,bne,018702,gekoppeld,actors/footballer/penalty_kick.strike,behoud doelvak
+main,0186FE,fallthrough,018700,gekoppeld,actors/footballer/penalty_kick.strike,dubbele horizontale invoer naar midden
+main,01870A,bhi,018710,gekoppeld,actors/footballer/penalty_kick.strike,snelheid 104 boven 48
+main,01870A,fallthrough,01870C,gekoppeld,actors/footballer/penalty_kick.strike,zwak: snelheid gelijk aan kracht
+main,01871E,beq,01872C,gekoppeld,actors/footballer/penalty_kick.strike,omhoog: hoog schot
+main,01871E,fallthrough,018720,gekoppeld,actors/footballer/penalty_kick.strike,toets midden
+main,018722,bne,01874A,gekoppeld,actors/footballer/penalty_kick.strike,zijvak laag
+main,018722,fallthrough,018724,gekoppeld,actors/footballer/penalty_kick.strike,midden toetst volle kracht
+main,01872A,bne,01874A,gekoppeld,actors/footballer/penalty_kick.strike,niet vol: laag
+main,01872A,fallthrough,01872C,gekoppeld,actors/footballer/penalty_kick.strike,vol midden: hoog
+main,018738,bhi,018740,gekoppeld,actors/footballer/penalty_kick.strike,hoog met vz 3C0000
+main,018738,fallthrough,01873A,gekoppeld,actors/footballer/penalty_kick.strike,zwak hoog met vz 140000
+main,018746,bne,01874A,gekoppeld,actors/footballer/penalty_kick.strike,hoog vak 4 tot 6
+main,018746,fallthrough,018748,onbereikbaar,,186FE herleidt 3 tot 0 vóór optellen van 4
+main,018756,jsr,001898,gekoppeld,actors/footballer/penalty_kick.strike,trapgeluid
+main,01875C,counter expired,018760,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,veertig ticks voltooid
+main,01875C,dbra,0186AA,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,volgende aanloopbeeld
+main,018768,jsr,01880A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,155A dertig ticks
+main,018774,jsr,01880A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,155B acht ticks
+main,018784,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,houd 155C aan
+main,018790,blt,018782,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,wacht op uitslag
+main,018790,fallthrough,018792,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,uitslag minstens 2
+main,018796,beq,018782,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,wacht op vrijgave net
+main,018796,fallthrough,018798,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,mis of vrijgegeven doelpunt
+main,01879A,jsr,0195B6,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,portretten reageren via penalty_presentation.react
+main,0187A4,beq,0187C0,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,mis zonder GOAL
+main,0187A4,fallthrough,0187A6,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,toon GOAL
+main,0187AE,beq,0187B2,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,GOAL zijde 1 via 23EA0 zonder richting
+main,0187AE,fallthrough,0187B0,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,GOAL zijde 0 via 23EA0 zonder richting
+main,0187BA,jsr,0009E6,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,penalty_presentation.goal start publish_zoom
+main,0187CE,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,houd laatste houding aan
+main,0187D2,counter expired,0187D6,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,zestig ticks voltooid
+main,0187D2,dbra,0187CC,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,volgende tick
+main,0187F8,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,eerste twee reactiebeelden van acht ticks
+main,0187FC,counter expired,018800,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,zestien ticks voltooid
+main,0187FC,dbra,0187F0,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,volgende tick
+main,018804,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,eindhouding 1562 of 155F
+main,018808,bra,018802,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,houd tot scène wisselt
+main,018812,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,teken gekozen aanloophouding
+main,018816,counter expired,01881A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,houdtijd voorbij
+main,018816,dbra,01880A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,volgende tick
+main,01881A,rts,,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,terug naar aanloop
 main,018832,beq,018840,open,,
 main,018832,fallthrough,018834,open,,
 main,01883E,bra,018854,open,,
@@ -8459,44 +8459,44 @@ main,019532,jsr,001A58,open,,
 main,01954C,counter expired,019550,open,,
 main,01954C,dbra,01953E,open,,
 main,019550,bra,0194E8,open,,
-main,019558,bhi,019566,open,,
-main,019558,fallthrough,01955A,open,,
-main,01955E,jsr,001898,open,,
-main,019564,rts,,open,,
-main,01956E,beq,019582,open,,
-main,01956E,fallthrough,019570,open,,
-main,019576,beq,01958E,open,,
-main,019576,fallthrough,019578,open,,
-main,019580,beq,0195AE,open,,
-main,019580,fallthrough,019582,open,,
-main,019586,jsr,001898,open,,
-main,01958C,rts,,open,,
-main,019594,bne,0195A2,open,,
-main,019594,fallthrough,019596,open,,
-main,01959A,jsr,001898,open,,
-main,0195A0,rts,,open,,
-main,0195A6,jsr,001898,open,,
-main,0195AC,rts,,open,,
-main,0195B4,bra,019594,open,,
-main,0195BC,bmi,0195DA,open,,
-main,0195BC,fallthrough,0195BE,open,,
-main,0195C2,blt,0195D8,open,,
-main,0195C2,fallthrough,0195C4,open,,
-main,0195C4,bne,0195CC,open,,
-main,0195C4,fallthrough,0195C6,open,,
-main,0195CA,bra,0195DA,open,,
-main,0195D0,bcs,0195D8,open,,
-main,0195D0,fallthrough,0195D2,open,,
-main,0195D6,bra,0195DA,open,,
-main,0195D8,rts,,open,,
-main,0195DE,bsr,0195EA,open,,
-main,0195E6,bsr,0195EA,open,,
-main,0195E8,rts,,open,,
-main,0195F0,beq,0195E8,open,,
-main,0195F0,fallthrough,0195F2,open,,
-main,019600,counter expired,019604,open,,
-main,019600,dbra,0195F8,open,,
-main,019604,rts,,open,,
+main,019558,bhi,019566,gekoppeld,game/penalties.verdict,boven 48: vergelijk rollen
+main,019558,fallthrough,01955A,gekoppeld,game/penalties.verdict,zwak schot
+main,01955E,jsr,001898,gekoppeld,game/penalties.verdict,crowd_weak_penalty
+main,019564,rts,,gekoppeld,game/penalties.verdict,klaar na zwak schot
+main,01956E,beq,019582,gekoppeld,game/penalties.verdict,twee CPU-rollen: applaus
+main,01956E,fallthrough,019570,gekoppeld,game/penalties.verdict,vergelijk bediening
+main,019576,beq,01958E,gekoppeld,game/penalties.verdict,CPU neemt
+main,019576,fallthrough,019578,gekoppeld,game/penalties.verdict,mens neemt
+main,019580,beq,0195AE,gekoppeld,game/penalties.verdict,CPU verdedigt
+main,019580,fallthrough,019582,gekoppeld,game/penalties.verdict,twee mensen
+main,019586,jsr,001898,gekoppeld,game/penalties.verdict,applaus zonder eenzijdig menselijk nadeel
+main,01958C,rts,,gekoppeld,game/penalties.verdict,klaar na applaus
+main,019594,bne,0195A2,gekoppeld,game/penalties.verdict,nadeel voor mens
+main,019594,fallthrough,019596,gekoppeld,game/penalties.verdict,voordeel voor mens
+main,01959A,jsr,001898,gekoppeld,game/penalties.verdict,applaus bij voordeel
+main,0195A0,rts,,gekoppeld,game/penalties.verdict,klaar bij voordeel
+main,0195A6,jsr,001898,gekoppeld,game/penalties.verdict,crowd_setback
+main,0195AC,rts,,gekoppeld,game/penalties.verdict,klaar bij nadeel
+main,0195B4,bra,019594,gekoppeld,game/penalties.verdict,menselijke nemer tegen CPU: doelpunt is voordeel
+main,0195BC,bmi,0195DA,onbereikbaar,,18790 vereist uitslag minstens 2 vóór enige aanroep 1879A
+main,0195BC,fallthrough,0195BE,gekoppeld,content/penalty_presentation.react + game/captain_portrait,positieve uitslag
+main,0195C2,blt,0195D8,onbereikbaar,,18790 sluit minder dan 2 uit
+main,0195C2,fallthrough,0195C4,gekoppeld,content/penalty_presentation.react + game/captain_portrait,minstens 2
+main,0195C4,bne,0195CC,gekoppeld,content/penalty_presentation.react + game/captain_portrait,doelpunt
+main,0195C4,fallthrough,0195C6,gekoppeld,content/penalty_presentation.react + game/captain_portrait,mis
+main,0195CA,bra,0195DA,gekoppeld,content/penalty_presentation.react + game/captain_portrait,nemer teleurgesteld en keeper blij
+main,0195D0,bcs,0195D8,onbereikbaar,,195C2 en 195C4 sluiten waarden onder 3 uit
+main,0195D0,fallthrough,0195D2,gekoppeld,content/penalty_presentation.react + game/captain_portrait,doelpunt bevestigd
+main,0195D6,bra,0195DA,gekoppeld,content/penalty_presentation.react + game/captain_portrait,nemer blij en keeper teleurgesteld
+main,0195D8,rts,,onbereikbaar,,beide ingangen 195C2 en 195D0 uitgesloten door uitslag
+main,0195DE,bsr,0195EA,gekoppeld,content/penalty_presentation.react + game/captain_portrait,portret nemer
+main,0195E6,bsr,0195EA,gekoppeld,content/penalty_presentation.react + game/captain_portrait,portret keeper
+main,0195E8,rts,,gekoppeld,content/penalty_presentation.react + game/captain_portrait,beide rollen behandeld
+main,0195F0,beq,0195E8,gekoppeld,content/penalty_presentation.react + game/captain_portrait,geen portret voor CPU
+main,0195F0,fallthrough,0195F2,gekoppeld,content/penalty_presentation.react + game/captain_portrait,portret van bedienende speler
+main,019600,counter expired,019604,gekoppeld,content/penalty_presentation.react + game/captain_portrait,één reactie voor alle tien
+main,019600,dbra,0195F8,gekoppeld,content/penalty_presentation.react + game/captain_portrait,volgende veldspeler van dezelfde bediening deelt portretreactie
+main,019604,rts,,gekoppeld,content/penalty_presentation.react + game/captain_portrait,klaar met deze bediening
 main,01A3B4,bne,01A44A,open,,
 main,01A3B4,fallthrough,01A3B8,open,,
 main,01A3B8,jsr,009CD4,open,,
@@ -12420,52 +12420,52 @@ main,02CB4C,jsr,0008D8,open,,
 main,02CB52,bra,02CB42,open,,
 main,02CB58,jsr,02CE64,open,,
 main,02CB60,jsr,000AF4,gekoppeld,rules/shootout.record + rules/shootout.complete,uitkomst van genomen strafschop registreren
-main,02CB70,bne,02CB96,open,,
-main,02CB70,fallthrough,02CB72,open,,
-main,02CB72,jsr,02CE64,open,,
-main,02CB7A,bgt,02CB72,open,,
-main,02CB7A,fallthrough,02CB7C,open,,
+main,02CB70,bne,02CB96,gekoppeld,game/penalties.follow_through + content/penalty_presentation,mis naar series_miss
+main,02CB70,fallthrough,02CB72,gekoppeld,game/penalties.follow_through + content/penalty_presentation,doelpunt naar series_goal
+main,02CB72,jsr,02CE64,gekoppeld,game/penalties.follow_through + content/penalty_presentation,net houdt bal vast
+main,02CB7A,bgt,02CB72,gekoppeld,game/penalties.follow_through + content/penalty_presentation,wacht op loslaten
+main,02CB7A,fallthrough,02CB7C,gekoppeld,game/penalties.follow_through + content/penalty_presentation,release_penalty_net
 main,02CB8C,jsr,000AF4,gekoppeld,game/penalties.release_penalty_net,na doelpunt opdracht aan strafschopbal
-main,02CB96,jsr,02CE64,open,,
-main,02CB9C,counter expired,02CBA0,open,,
-main,02CB9C,dbra,02CB96,open,,
-main,02CBAC,bgt,02CC08,open,,
-main,02CBAC,fallthrough,02CBAE,open,,
-main,02CBB0,blt,02CC54,open,,
-main,02CBB0,fallthrough,02CBB4,open,,
-main,02CBCC,ble,02CC26,open,,
-main,02CBCC,fallthrough,02CBCE,open,,
+main,02CB96,jsr,02CE64,gekoppeld,game/penalties.follow_through + content/penalty_presentation,afwikkeling schot en keeper
+main,02CB9C,counter expired,02CBA0,gekoppeld,game/penalties.follow_through + content/penalty_presentation,na mis of doelpunt naar beslissing
+main,02CB9C,dbra,02CB96,gekoppeld,game/penalties.follow_through + content/penalty_presentation,verdere reactie in scène
+main,02CBAC,bgt,02CC08,gekoppeld,rules/shootout.complete,na tien: extra paar
+main,02CBAC,fallthrough,02CBAE,gekoppeld,rules/shootout.complete,reguliere reeks
+main,02CBB0,blt,02CC54,gekoppeld,rules/shootout.complete,eerste vijf altijd door
+main,02CBB0,fallthrough,02CBB4,gekoppeld,rules/shootout.complete,vanaf zes resterende kansen vergelijken
+main,02CBCC,ble,02CC26,gekoppeld,rules/shootout.complete,nog geen winnaar: toets gelijkspel
+main,02CBCC,fallthrough,02CBCE,gekoppeld,rules/shootout.complete,voorsprong onoverbrugbaar
 main,02CBDC,beq,02CBE6,open,,
 main,02CBDC,fallthrough,02CBDE,open,,
 main,02CBE4,bra,02CBEC,open,,
 main,02CBE6,counter expired,02CBEA,open,,
 main,02CBE6,dbra,02CBDA,open,,
 main,02CBFE,jsr,000AF4,gekoppeld,rules/shootout.record + rules/shootout.complete,resterende vakken sluiten bij beslissing
-main,02CC04,bra,02CC8A,open,,
-main,02CC0C,bne,02CC54,open,,
-main,02CC0C,fallthrough,02CC0E,open,,
-main,02CC24,bgt,02CBCE,open,,
-main,02CC24,fallthrough,02CC26,open,,
-main,02CC26,beq,02CC54,open,,
-main,02CC26,fallthrough,02CC28,open,,
-main,02CC2C,blt,02CC46,open,,
-main,02CC2C,fallthrough,02CC2E,open,,
-main,02CC32,blt,02CC46,open,,
-main,02CC32,fallthrough,02CC34,open,,
-main,02CC44,bra,02CC8A,open,,
-main,02CC4E,jsr,0009E6,open,,
-main,02CC54,task 7,0190FA,open,,
-main,02CC5E,jsr,0009F0,open,,
-main,02CC64,jsr,02CEB2,open,,
-main,02CC6C,jsr,0008D8,open,,
-main,02CC82,jsr,02D2B6,open,,
-main,02CC86,bra,02CB54,open,,
-main,02CC8A,task 7,0190FA,open,,
-main,02CC94,jsr,0009F0,open,,
-main,02CC9A,task 7,01948A,open,,
-main,02CCA4,jsr,0009F0,open,,
-main,02CCAA,jsr,02CE64,open,,
-main,02CCAE,bra,02CCAA,open,,
+main,02CC04,bra,02CC8A,gekoppeld,rules/shootout.complete,winnaar naar verdict
+main,02CC0C,bne,02CC54,gekoppeld,rules/shootout.complete,oneven extra beurt: altijd verder
+main,02CC0C,fallthrough,02CC0E,gekoppeld,rules/shootout.complete,vergelijk na volledig paar
+main,02CC24,bgt,02CBCE,gekoppeld,rules/shootout.complete,verschil na volledig paar: winnaar
+main,02CC24,fallthrough,02CC26,gekoppeld,rules/shootout.complete,gelijk na extra paar
+main,02CC26,beq,02CC54,gekoppeld,rules/shootout.complete,kansen resterend: volgende beurt
+main,02CC26,fallthrough,02CC28,gekoppeld,rules/shootout.complete,gelijk na tien of extra paar
+main,02CC2C,blt,02CC46,gekoppeld,rules/shootout.complete,CPU neemt: extra paar
+main,02CC2C,fallthrough,02CC2E,gekoppeld,rules/shootout.complete,mens neemt
+main,02CC32,blt,02CC46,gekoppeld,rules/shootout.complete,CPU verdedigt: extra paar
+main,02CC32,fallthrough,02CC34,gekoppeld,rules/shootout.complete,twee menselijke zijden
+main,02CC44,bra,02CC8A,gekoppeld,rules/shootout.complete,geen winnaar in versus bij gelijke stand
+main,02CC4E,jsr,0009E6,gekoppeld,rules/shootout.complete,bord opnieuw voor twee pogingen
+main,02CC54,task 7,0190FA,gekoppeld,content/penalty_presentation.change_ends + game/penalties,leave_pair voor volgende poging
+main,02CC5E,jsr,0009F0,gekoppeld,content/penalty_presentation.change_ends + game/penalties,camera terug tijdens wissel
+main,02CC64,jsr,02CEB2,gekoppeld,content/penalty_presentation.change_ends + game/penalties,wissel en voorbereiding volgende poging
+main,02CC6C,jsr,0008D8,gekoppeld,content/penalty_presentation.change_ends + game/penalties,overgang naar volgende opstelling
+main,02CC82,jsr,02D2B6,gekoppeld,content/penalty_presentation.change_ends + game/penalties,next_pair toont nieuwe opstelling
+main,02CC86,bra,02CB54,gekoppeld,content/penalty_presentation.change_ends + game/penalties,volgende poging naar aim
+main,02CC8A,task 7,0190FA,gekoppeld,content/penalty_presentation.verdict + game/penalties,leave_pair na beslissing
+main,02CC94,jsr,0009F0,gekoppeld,content/penalty_presentation.verdict + game/penalties,camera terug tijdens uitspraak
+main,02CC9A,task 7,01948A,gekoppeld,content/penalty_presentation.verdict + game/penalties,resultaat met laatste fluitsignaal
+main,02CCA4,jsr,0009F0,gekoppeld,content/penalty_presentation.verdict + game/penalties,start verdict
+main,02CCAA,jsr,02CE64,gekoppeld,content/penalty_presentation.verdict + game/penalties,veld en net blijven bijwerken
+main,02CCAE,bra,02CCAA,gekoppeld,content/penalty_presentation.verdict + game/penalties,tot leave_series
 main,02CCDE,task vector,02CD5C,gekoppeld,rules/shootout.record + rules/shootout.complete,uitslagverwerking voor het strafschopbord
 main,02CCE2,jsr,000AE8,gekoppeld,rules/shootout.record + rules/shootout.complete,op elke poging reageren
 main,02CCF4,blt,02CCFC,open,,
@@ -12587,14 +12587,14 @@ main,02D13E,jsr,0038FA,open,,
 main,02D154,jsr,0067D2,open,,
 main,02D16C,jsr,02D06A,open,,
 main,02D184,rts,,open,,
-main,02D18A,beq,02D19C,open,,
-main,02D18A,fallthrough,02D18C,open,,
-main,02D192,bne,02D1AC,open,,
-main,02D192,fallthrough,02D194,open,,
-main,02D19A,rts,,open,,
-main,02D1A6,ble,02D1AC,open,,
-main,02D1A6,fallthrough,02D1A8,open,,
-main,02D1AC,rts,,open,,
+main,02D18A,beq,02D19C,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,actief: verhoog met twee
+main,02D18A,fallthrough,02D18C,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,vergrendeld: behoud kracht
+main,02D192,bne,02D1AC,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,onder maximum: vaste vulling
+main,02D192,fallthrough,02D194,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,maximum: wissel zichtbaarheid
+main,02D19A,rts,,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,volle balk knippert
+main,02D1A6,ble,02D1AC,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,tot en met 112 behouden
+main,02D1A6,fallthrough,02D1A8,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,boven 112 terug naar nul
+main,02D1AC,rts,,gekoppeld,actors/footballer/penalty_kick.meter + game/penalties.advance,gemeten kracht beschikbaar
 main,02D1B8,ble,02D1C0,gekoppeld,actors/footballer/penalty_kick.meter,na twee erbij hoogstens 112
 main,02D1B8,fallthrough,02D1BA,gekoppeld,actors/footballer/penalty_kick.meter,boven 112 terug naar nul
 main,02D1BE,bra,02D1D4,gekoppeld,actors/footballer/penalty_kick.meter,terug na overschrijding
@@ -12602,35 +12602,35 @@ main,02D1C0,blt,02D1D4,gekoppeld,actors/footballer/penalty_kick.meter,onder vol 
 main,02D1C0,fallthrough,02D1C2,gekoppeld,actors/footballer/penalty_kick.meter,precies 112: loting
 main,02D1C2,jsr,001FBC,gekoppeld,actors/footballer/penalty_kick.meter,random lage twee bits ongelijk nul geeft 111 in plaats van 112
 main,02D1D4,rts,,gekoppeld,actors/footballer/penalty_kick.meter,vastgelegde kracht voor aanloop
-main,02D1F6,bne,02D224,open,,
-main,02D1F6,fallthrough,02D1F8,open,,
-main,02D1FA,blt,02D20E,open,,
-main,02D1FA,fallthrough,02D1FC,open,,
-main,02D1FE,jsr,002F7A,open,,
-main,02D20A,counter expired,02D20E,open,,
-main,02D20A,dbra,02D1FC,open,,
-main,02D214,beq,02D224,open,,
-main,02D214,fallthrough,02D216,open,,
-main,02D21C,jsr,002F7A,open,,
-main,02D22E,jsr,002F7A,open,,
-main,02D234,rts,,open,,
-main,02D23A,beq,02D23E,open,,
-main,02D23A,fallthrough,02D23C,open,,
-main,02D23C,rts,,open,,
-main,02D242,beq,02D256,open,,
-main,02D242,fallthrough,02D244,open,,
-main,02D248,bgt,02D254,open,,
-main,02D248,fallthrough,02D24A,open,,
-main,02D254,rts,,open,,
-main,02D25A,bmi,02D27C,open,,
-main,02D25A,fallthrough,02D25C,open,,
-main,02D276,jsr,002F7A,open,,
-main,02D280,bmi,02D2A2,open,,
-main,02D280,fallthrough,02D282,open,,
-main,02D29C,jsr,002F7A,open,,
-main,02D2A6,bgt,02D2B2,open,,
-main,02D2A6,fallthrough,02D2A8,open,,
-main,02D2B2,rts,,open,,
+main,02D1F6,bne,02D224,gekoppeld,video/penalties.draw + dev/tools/score_art.py,knipperfase: geen vulling
+main,02D1F6,fallthrough,02D1F8,gekoppeld,video/penalties.draw + dev/tools/score_art.py,toon kracht
+main,02D1FA,blt,02D20E,gekoppeld,video/penalties.draw + dev/tools/score_art.py,minder dan zestien: alleen rest
+main,02D1FA,fallthrough,02D1FC,gekoppeld,video/penalties.draw + dev/tools/score_art.py,minstens één heel segment
+main,02D1FE,jsr,002F7A,gekoppeld,video/penalties.draw + dev/tools/score_art.py,vol segment 15DC in pk_power
+main,02D20A,counter expired,02D20E,gekoppeld,video/penalties.draw + dev/tools/score_art.py,volle segmenten klaar
+main,02D20A,dbra,02D1FC,gekoppeld,video/penalties.draw + dev/tools/score_art.py,volgend segment in strook
+main,02D214,beq,02D224,gekoppeld,video/penalties.draw + dev/tools/score_art.py,geen rest
+main,02D214,fallthrough,02D216,gekoppeld,video/penalties.draw + dev/tools/score_art.py,resthoogte via ondergrens 208
+main,02D21C,jsr,002F7A,gekoppeld,video/penalties.draw + dev/tools/score_art.py,deelstrook met speciale pk_tip bij rest één
+main,02D22E,jsr,002F7A,gekoppeld,video/penalties.draw + dev/tools/score_art.py,vaste meter 15CC
+main,02D234,rts,,gekoppeld,video/penalties.draw + dev/tools/score_art.py,meter gereed
+main,02D23A,beq,02D23E,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,actief: prompts bijwerken
+main,02D23A,fallthrough,02D23C,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,vergrendeld: prompts uit
+main,02D23C,rts,,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,geen aanwijzingen meer
+main,02D242,beq,02D256,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,zichtbaar: rollen tonen
+main,02D242,fallthrough,02D244,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,verborgen interval
+main,02D248,bgt,02D254,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,blijf verborgen
+main,02D248,fallthrough,02D24A,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,na 15 ticks zichtbaar
+main,02D254,rts,,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,geen rolbeelden deze tick
+main,02D25A,bmi,02D27C,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,CPU neemt zonder aanwijzing
+main,02D25A,fallthrough,02D25C,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,menselijke nemer
+main,02D276,jsr,002F7A,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,1618 plus poort voor nemer
+main,02D280,bmi,02D2A2,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,CPU verdedigt zonder aanwijzing
+main,02D280,fallthrough,02D282,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,menselijke keeper
+main,02D29C,jsr,002F7A,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,161C plus poort voor keeper
+main,02D2A6,bgt,02D2B2,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,blijf zichtbaar
+main,02D2A6,fallthrough,02D2A8,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,na 45 ticks opnieuw verborgen
+main,02D2B2,rts,,gekoppeld,content/penalty_presentation.prompts + video/penalties.draw,einde zichtbare beurt
 main,02D2B4,rts,,open,,
 main,02D2BA,ble,02D2B4,open,,
 main,02D2BA,fallthrough,02D2BC,open,,
@@ -12640,46 +12640,46 @@ main,02D2E8,jsr,0008D8,open,,
 main,02D2F2,bgt,02D2C4,open,,
 main,02D2F2,fallthrough,02D2F4,open,,
 main,02D2F4,bra,02D2B6,open,,
-main,02D334,blt,02D34A,open,,
-main,02D334,fallthrough,02D336,open,,
-main,02D33E,bne,02D346,open,,
-main,02D33E,fallthrough,02D340,open,,
-main,02D344,bra,02D34A,open,,
-main,02D34E,counter expired,02D352,open,,
-main,02D34E,dbra,02D330,open,,
-main,02D356,beq,02D366,open,,
-main,02D356,fallthrough,02D358,open,,
-main,02D366,rts,,open,,
-main,02D37A,blt,02D394,open,,
-main,02D37A,fallthrough,02D37C,open,,
-main,02D388,bne,02D390,open,,
-main,02D388,fallthrough,02D38A,open,,
-main,02D38E,bra,02D394,open,,
-main,02D398,counter expired,02D39C,open,,
-main,02D398,dbra,02D376,open,,
-main,02D3A0,beq,02D3B0,open,,
-main,02D3A0,fallthrough,02D3A2,open,,
-main,02D3B0,rts,,open,,
-main,02D3C0,bne,02D3D6,open,,
-main,02D3C0,fallthrough,02D3C2,open,,
-main,02D3C8,bne,02D3CC,open,,
-main,02D3C8,fallthrough,02D3CA,open,,
-main,02D3D4,bra,02D3DE,open,,
-main,02D3E2,bne,02D3E8,open,,
-main,02D3E2,fallthrough,02D3E4,open,,
-main,02D3E6,bra,02D414,open,,
+main,02D334,blt,02D34A,gekoppeld,game/penalties.begin + game/penalties.setup,geen actieve bediening
+main,02D334,fallthrough,02D336,gekoppeld,game/penalties.begin + game/penalties.setup,speler aan zijde toewijzen
+main,02D33E,bne,02D346,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 1
+main,02D33E,fallthrough,02D340,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0
+main,02D344,bra,02D34A,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0 geregistreerd
+main,02D34E,counter expired,02D352,gekoppeld,game/penalties.begin + game/penalties.setup,indeling bepaald
+main,02D34E,dbra,02D330,gekoppeld,game/penalties.begin + game/penalties.setup,volgende bedieningspositie
+main,02D356,beq,02D366,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0 neemt
+main,02D356,fallthrough,02D358,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 1 neemt
+main,02D366,rts,,gekoppeld,game/penalties.begin + game/penalties.setup,rollen op basis van single_side
+main,02D37A,blt,02D394,gekoppeld,game/penalties.begin + game/penalties.setup,inactieve poort overslaan
+main,02D37A,fallthrough,02D37C,gekoppeld,game/penalties.begin + game/penalties.setup,actieve poort telt mee
+main,02D388,bne,02D390,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 1
+main,02D388,fallthrough,02D38A,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0
+main,02D38E,bra,02D394,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0 geregistreerd
+main,02D398,counter expired,02D39C,gekoppeld,game/penalties.begin + game/penalties.setup,laagste actieve poort bepaalt eerste zijde
+main,02D398,dbra,02D376,gekoppeld,game/penalties.begin + game/penalties.setup,volgende poort in aflopende volgorde
+main,02D3A0,beq,02D3B0,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 0 begint
+main,02D3A0,fallthrough,02D3A2,gekoppeld,game/penalties.begin + game/penalties.setup,zijde 1 begint
+main,02D3B0,rts,,gekoppeld,game/penalties.begin + game/penalties.setup,eerste zijde van reeks bepaald
+main,02D3C0,bne,02D3D6,ontbreekt,,vierpoorts bordindeling via 2D3D6 ontbreekt in tweespelercart
+main,02D3C0,fallthrough,02D3C2,gekoppeld,game/penalties.begin + game/penalties.setup,tweepoorts bordindeling
+main,02D3C8,bne,02D3CC,gekoppeld,game/penalties.begin + game/penalties.setup,afzonderlijke spelerslabels
+main,02D3C8,fallthrough,02D3CA,gekoppeld,game/penalties.begin + game/penalties.setup,twee teamgenoten krijgen pk_pair
+main,02D3D4,bra,02D3DE,gekoppeld,game/penalties.begin + game/penalties.setup,labels bepaald voor bord
+main,02D3E2,bne,02D3E8,gekoppeld,game/penalties.begin + game/penalties.setup,eerste zijde heeft bediening
+main,02D3E2,fallthrough,02D3E4,gekoppeld,game/penalties.begin + game/penalties.setup,eerste zijde CPU
+main,02D3E6,bra,02D414,gekoppeld,game/penalties.begin + game/penalties.setup,eerste rol zonder pad
 main,02D3F6,bne,02D400,open,,
 main,02D3F6,fallthrough,02D3F8,open,,
 main,02D3FE,bra,02D3F2,open,,
-main,02D418,bne,02D41E,open,,
-main,02D418,fallthrough,02D41A,open,,
-main,02D41C,bra,02D44A,open,,
+main,02D418,bne,02D41E,gekoppeld,game/penalties.begin + game/penalties.setup,tweede zijde heeft bediening
+main,02D418,fallthrough,02D41A,gekoppeld,game/penalties.begin + game/penalties.setup,tweede zijde CPU
+main,02D41C,bra,02D44A,gekoppeld,game/penalties.begin + game/penalties.setup,tweede rol zonder pad
 main,02D42C,bne,02D436,open,,
 main,02D42C,fallthrough,02D42E,open,,
 main,02D434,bra,02D428,open,,
-main,02D450,beq,02D454,open,,
-main,02D450,fallthrough,02D452,open,,
-main,02D45A,rts,,open,,
+main,02D450,beq,02D454,gekoppeld,game/penalties.begin + game/penalties.setup,even poging: eerste zijde neemt
+main,02D450,fallthrough,02D452,gekoppeld,game/penalties.begin + game/penalties.setup,oneven poging: wissel nemer en keeper
+main,02D45A,rts,,gekoppeld,game/penalties.begin + game/penalties.setup,speelzijde voor poging vastgelegd
 main,02D4CA,jsr,02D5C0,open,,
 main,02D4D4,beq,02D4E0,open,,
 main,02D4D4,fallthrough,02D4D6,open,,

@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.742 | 4.198 | 8.214 | 54 | 314 | 152 | 52 | 1.758 | 28,48% |
+| main | 14.742 | 4.437 | 7.969 | 55 | 314 | 157 | 52 | 1.758 | 30,10% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.255 | 4.198 | 8.214 | 54 | 327 | 152 | 52 | 2.258 | 27,52% |
+| Samen | 15.255 | 4.437 | 7.969 | 55 | 327 | 157 | 52 | 2.258 | 29,09% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 18570–1881A · 19552–19604 · 2CB70–2CCAE · 2D186–2D45A | Strafschoppen: 245 routes beoordeeld, waarvan 239 gekoppeld, vijf uitgesloten en één ontbrekende vierpoorts bordkeuze. Poortrotatie nog open. | 11 bestaande strafschoptests geslaagd. Tabel 2CCB0 en beslisformule gelijk voor alle 2.854 bereikbare uitslagreeksen t/m poging 12. |
 | 072BE · 16E52 · 171FE · 2C5CE–2C670 | Publiek en doelpuntviering | Eerste juichhouding op stadionbeurt acht; gewone animatie wacht tijdens het stilgezette speciale schot. De taakvector 2C634 geeft de tribune weer vrij. |
 | 06798 · 070F8–0727C · 169F2–16E24 | Projectie en volgcamera | Een negatief projectiequotiënt met positief laagwoord valt buiten beeld. Een vrije verticale stap van nul wist ook de restfractie van de vorige vaste kadrering. |
 | 03B1E · 06D78–06E2E · 2F372–2F3F0 | Instelbare startronde en stijgende camera op het rondebord | Alle 64 hoogtes en verticale posities statisch nagerekend. De startbeurt ten opzichte van het bord is afgeleid uit 6CBC en niet dynamisch vergeleken. |
