@@ -99,11 +99,11 @@ local try_neutral<const> = function(match,self,x,y,bearing)
 	return self.state_machines:dispatch(lift and 'lift' or behind and 'wrench' or 'pin',opponent)
 end
 
+-- B774 copies facing only. C37E chooses recoil from the victim's own target.
 local release_wrench<const> = function(self)
 	local opponent<const> = self.gripped
 	release(self,contact.wrenched)
 	opponent.y=self.y-128
-	opponent.target=self.facing
 end
 
 local release_lift<const> = function(self)

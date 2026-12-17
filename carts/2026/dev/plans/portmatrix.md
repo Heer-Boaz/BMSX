@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.733 | 9.652 | 7 | 239 | 88 | 41 | 819 | 20,13% |
+| main | 13.579 | 2.965 | 9.403 | 7 | 255 | 89 | 41 | 819 | 21,84% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.733 | 9.652 | 7 | 252 | 88 | 41 | 1.319 | 19,39% |
+| Samen | 14.092 | 2.965 | 9.403 | 7 | 268 | 89 | 41 | 1.319 | 21,04% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
@@ -39,6 +39,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 0B2EE–0BB52 · 0CC2E–0CDDA | Sliding, greep, worp en terugslag | B774 kopieert alleen de kijkrichting. C37E kiest de terugslag volgens het eigen richtingsdoel van de gegrepen speler. Taakbits na afloop blijven afzonderlijk open. |
 | 0ADC0–0B214 · 0CA18–0CC2C · 1079E | Volleys, schaar, sprongbanen en Hyper Shot | 108C2 duurt 3+3 veldticks met schaduw en eindigt zonder landingsgeluid. Nu via de veldspeler en replay, niet als losse schermlaag. |
 | 0A606–0AD62 · 0C836–0CA16 · 0CF10–0CFFA | Schot, lob, draai, afschermen, sprong en poseweergave | A85C kiest nu 68B bij BPL en anders 68F. CPU-actie 5 en treffer bij liftlanding blijven open. |
 | CA64, CAB6, CB3E, CBCC; BEE4–C6CC; CE98; D130–D1F4 | Veertien A4-toewijzingen geven dertien sprongcallbacks en via A884 de extra passingang A91E. Bij zijwaarts contact volgen pose en doel dezelfde hoek. Na opstaan vervalt de oude boost. | 100 extra instructies, 63 extra routes. Beide listings bytegelijk; 966 ingangen gecontroleerd. contact, official_contact, footwork, loose_ball, flight, duel, boot, orders en two_ports: 159/159. |

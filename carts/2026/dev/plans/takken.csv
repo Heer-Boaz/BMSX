@@ -3253,32 +3253,32 @@ main,00B2E0,bne,00B2E6,gekoppeld,duels.header,playing_ball
 main,00B2E0,fallthrough,00B2E2,gekoppeld,duels.header,pose uit tijdlijn
 main,00B2E4,bpl,00B2E8,gekoppeld,contact_poses.header,eerste 13 ticks
 main,00B2E4,fallthrough,00B2E6,gekoppeld,contact_poses.header,vanaf tick 14
-main,00B2EE,jsr,00CDDE,open,,
-main,00B2F2,jsr,00AB6A,open,,
+main,00B2EE,jsr,00CDDE,gekoppeld,duels.header,pose 423 of 42B plus octant vóór balcontact
+main,00B2F2,jsr,00AB6A,gekoppeld,duels.header,grondschaduw onder kopduel
 main,00B300,beq,00B322,gekoppeld,duels.header,geen bal
 main,00B300,fallthrough,00B302,gekoppeld,duels.header,bal lanceren
 main,00B306,jsr,00CF10,gekoppeld,duels.header,kick.aim
 main,00B310,jsr,008520,gekoppeld,duels.header,kick.launch 36 zonder lift
-main,00B31C,jsr,001884,open,,
+main,00B31C,jsr,001884,gekoppeld,duels.header,crowd_boot_lock na kopbal
 main,00B326,jsr,0008D8,gekoppeld,duels.challenges.header,pose.advance
 main,00B32C,bra,00B2BA,gekoppeld,duels.challenges.header,volgende vluchttick
 main,00B332,jsr,001884,gekoppeld,duels.challenges.header,body_lands
 main,00B344,jsr,00C7FA,gekoppeld,duels.challenges.header_landing,contact_poses.header_landing
 main,00B34C,rts,,gekoppeld,duels.challenges.header_landing,terug naar ready
-main,00B358,bne,00B35E,open,,
-main,00B358,fallthrough,00B35A,open,,
-main,00B35C,bra,00B360,open,,
-main,00B364,jsr,001884,open,,
-main,00B38C,bne,00B3C2,open,,
-main,00B38C,fallthrough,00B38E,open,,
-main,00B39E,jsr,00CD46,open,,
-main,00B3A8,beq,00B3AE,open,,
-main,00B3A8,fallthrough,00B3AA,open,,
-main,00B3AE,jsr,00CD46,open,,
-main,00B3BC,bne,009D9E,open,,
-main,00B3BC,fallthrough,00B3C0,open,,
-main,00B3C0,rts,,open,,
-main,00B3D2,bra,00B39E,open,,
+main,00B358,bne,00B35E,gekoppeld,challenges.begin_slide,gewone keuze op aanvoerdersbit
+main,00B358,fallthrough,00B35A,open,,actiebyte 1A gelijk aan 1: herkomst nog traceren
+main,00B35C,bra,00B360,open,,geforceerde sweep via 1A; D3CC springt direct naar B360
+main,00B364,jsr,001884,gekoppeld,challenges.begin_slide,cue slide bij inzet
+main,00B38C,bne,00B3C2,gekoppeld,challenges.begin_slide,sweep voor aanvoerder of via orders.activate
+main,00B38C,fallthrough,00B38E,gekoppeld,challenges.begin_slide,gewone sliding
+main,00B39E,jsr,00CD46,gekoppeld,challenges.begin_slide,drift over 4/4/16 ticks met contact
+main,00B3A8,beq,00B3AE,gekoppeld,challenges.begin_slide,zonder bal eerst slide_miss
+main,00B3A8,fallthrough,00B3AA,gekoppeld,challenges.begin_slide,met bal direct slide_rise
+main,00B3AE,jsr,00CD46,gekoppeld,challenges.begin_slide,afremmen tijdens gemiste sliding en opstaan
+main,00B3BC,bne,009D9E,open,,overblijvende taakbits 8007 na sliding
+main,00B3BC,fallthrough,00B3C0,gekoppeld,challenges.begin_slide,geen taak na opstaan
+main,00B3C0,rts,,gekoppeld,challenges.begin_slide,terug naar ready met z nul
+main,00B3D2,bra,00B39E,gekoppeld,challenges.begin_slide,sweep met snelheid 124 en behoud richting slachtoffer
 main,00B3F4,jsr,00CE98,gekoppeld,duels.tackle,face_sideways na vastleggen bewegingsrichting
 main,00B400,bpl,00B406,gekoppeld,duels.tackle,leap_east 436
 main,00B400,fallthrough,00B402,gekoppeld,duels.tackle,leap_west 433
@@ -3300,51 +3300,51 @@ main,00B476,jsr,00CB0C,gekoppeld,duels.tackle,directional_leap impuls 32 met oct
 main,00B482,bne,009D9E,open,,trefferwoord 1C bij einde richtingssprong
 main,00B482,fallthrough,00B486,gekoppeld,duels.tackle,normale landing
 main,00B486,rts,,gekoppeld,duels.tackle,land naar ready na richtingssprong
-main,00B494,beq,00B49A,open,,
-main,00B494,fallthrough,00B496,open,,
-main,00B496,bra,00B352,open,,
-main,00B4A0,ble,00BB24,open,,
-main,00B4A0,fallthrough,00B4A4,open,,
-main,00B4A4,jsr,00CE98,open,,
-main,00B4AC,bgt,00B4B6,open,,
-main,00B4AC,fallthrough,00B4AE,open,,
-main,00B4B0,bpl,00B4BC,open,,
-main,00B4B0,fallthrough,00B4B2,open,,
-main,00B4B2,bra,00BB24,open,,
-main,00B4B8,bpl,00BB24,open,,
-main,00B4B8,fallthrough,00B4BC,open,,
-main,00B4BE,jsr,0085C8,open,,
-main,00B4D2,jsr,00094A,open,,
-main,00B4DE,bpl,00B4E4,open,,
-main,00B4DE,fallthrough,00B4E0,open,,
-main,00B4E4,jsr,00C8C0,open,,
-main,00B4EC,jsr,001884,open,,
-main,00B50C,jsr,00099C,open,,
-main,00B516,jsr,000AF4,open,,
-main,00B522,jsr,00C890,open,,
-main,00B52E,bne,009D9E,open,,
-main,00B52E,fallthrough,00B532,open,,
-main,00B532,rts,,open,,
-main,00B56A,beq,00B570,open,,
-main,00B56A,fallthrough,00B56C,open,,
-main,00B56C,bra,00B352,open,,
-main,00B574,jsr,00CE98,open,,
-main,00B58E,bpl,00B5A0,open,,
-main,00B58E,fallthrough,00B590,open,,
-main,00B5A4,jsr,00CC2E,open,,
-main,00B5AC,bcc,00B606,open,,
-main,00B5AC,fallthrough,00B5AE,open,,
-main,00B5B2,jsr,0085C8,open,,
-main,00B5C2,jsr,00094A,open,,
-main,00B5D4,bne,00B5D8,open,,
-main,00B5D4,fallthrough,00B5D6,open,,
-main,00B5D8,jsr,00CC90,open,,
-main,00B5F6,jsr,00099C,open,,
-main,00B600,jsr,000AF4,open,,
-main,00B60C,jsr,00C890,open,,
-main,00B618,bne,009D9E,open,,
-main,00B618,fallthrough,00B61C,open,,
-main,00B61C,rts,,open,,
+main,00B494,beq,00B49A,gekoppeld,grappling.try_throw,wedstrijd toets worp
+main,00B494,fallthrough,00B496,uitgesteld,,demo kiest sliding
+main,00B496,bra,00B352,uitgesteld,,demo naar B352
+main,00B4A0,ble,00BB24,gekoppeld,grappling.try_throw,onbeschikbaar naar standing_strike
+main,00B4A0,fallthrough,00B4A4,gekoppeld,grappling.try_throw,beschikbaar toets richting
+main,00B4A4,jsr,00CE98,gekoppeld,grappling.try_throw,face_sideways op basis van target
+main,00B4AC,bgt,00B4B6,gekoppeld,grappling.try_throw,rechts van tegenstander toets west
+main,00B4AC,fallthrough,00B4AE,gekoppeld,grappling.try_throw,links of gelijk toets oost
+main,00B4B0,bpl,00B4BC,gekoppeld,grappling.try_throw,oost grijp
+main,00B4B0,fallthrough,00B4B2,gekoppeld,grappling.try_throw,west weiger
+main,00B4B2,bra,00BB24,gekoppeld,grappling.try_throw,weigering naar standing_strike
+main,00B4B8,bpl,00BB24,gekoppeld,grappling.try_throw,oost weiger naar standing_strike
+main,00B4B8,fallthrough,00B4BC,gekoppeld,grappling.try_throw,west grijp
+main,00B4BE,jsr,0085C8,gekoppeld,grappling.grip,bal laten vallen als slachtoffer eigenaar is
+main,00B4D2,jsr,00094A,gekoppeld,grappling.grip,onderbreek actie en houd slachtoffer vast
+main,00B4DE,bpl,00B4E4,gekoppeld,grappling.states,oost worp vanaf 301
+main,00B4DE,fallthrough,00B4E0,gekoppeld,grappling.states,west worp vanaf 306
+main,00B4E4,jsr,00C8C0,gekoppeld,grappling.states,drie paren van vijf ticks
+main,00B4EC,jsr,001884,gekoppeld,grappling.release_throw,grapple_impact na laatste paar
+main,00B50C,jsr,00099C,gekoppeld,grappling.release_throw,held_by wissen op positie werper
+main,00B516,jsr,000AF4,gekoppeld,grappling.release_throw,reactie thrown op eerstvolgende spelersbeurt
+main,00B522,jsr,00C890,gekoppeld,grappling.states,vervolg 304 of 309 gedurende 20 en 6 ticks
+main,00B52E,bne,009D9E,open,,taakwoord 1C na worp
+main,00B52E,fallthrough,00B532,gekoppeld,grappling.states,geen taak na worp
+main,00B532,rts,,gekoppeld,grappling.states,worp naar ready
+main,00B56A,beq,00B570,gekoppeld,duels.try_duel,wedstrijd uitval
+main,00B56A,fallthrough,00B56C,uitgesteld,,demo kiest sliding
+main,00B56C,bra,00B352,uitgesteld,,demo naar B352
+main,00B574,jsr,00CE98,gekoppeld,duels.try_duel,face_sideways vóór lunge
+main,00B58E,bpl,00B5A0,gekoppeld,grappling.states,oost 317 bereik +256
+main,00B58E,fallthrough,00B590,gekoppeld,grappling.states,west 31B bereik -256
+main,00B5A4,jsr,00CC2E,gekoppeld,grappling.states,reach met snelheid 48 rem 4
+main,00B5AC,bcc,00B606,gekoppeld,grappling.reach_step,geen greep naar herstel
+main,00B5AC,fallthrough,00B5AE,gekoppeld,grappling.reach_step,tegenstander gevonden naar carry
+main,00B5B2,jsr,0085C8,gekoppeld,grappling.reach_step,grip laat balbezitter los
+main,00B5C2,jsr,00094A,gekoppeld,grappling.reach_step,grip onderbreekt tegenstander tot einde carry
+main,00B5D4,bne,00B5D8,gekoppeld,grappling.reach_step,tegenstander beweegt start carry met 48
+main,00B5D4,fallthrough,00B5D6,gekoppeld,grappling.reach_step,stick neutraal start carry stil
+main,00B5D8,jsr,00CC90,gekoppeld,grappling.reach_step,drie gepaarde schuifposes van vijf ticks
+main,00B5F6,jsr,00099C,gekoppeld,grappling.finish_reach,release op eindpositie met richting aanvaller
+main,00B600,jsr,000AF4,gekoppeld,grappling.finish_reach,shoved op eerstvolgende beurt
+main,00B60C,jsr,00C890,gekoppeld,grappling.states,lunge_recovery 31 ticks op 31A of 31E
+main,00B618,bne,009D9E,open,,taakwoord 1C na uitval
+main,00B618,fallthrough,00B61C,gekoppeld,grappling.states,geen taak na uitval
+main,00B61C,rts,,gekoppeld,grappling.states,uitval naar ready
 main,00B66A,beq,00B670,gekoppeld,duels.try_duel,wedstrijd met zijtrap
 main,00B66A,fallthrough,00B66C,uitgesteld,,demo kiest sliding
 main,00B66C,bra,00B352,uitgesteld,,demo naar B352
@@ -3361,129 +3361,129 @@ main,00B6B4,bcc,00B6C0,gekoppeld,duels.side_kick,gemist: stil
 main,00B6B4,fallthrough,00B6B6,gekoppeld,duels.side_kick,geraakt
 main,00B6BA,jsr,001884,gekoppeld,duels.side_kick,grapple_impact afspelen
 main,00B6C0,rts,,gekoppeld,duels.side_kick,zijtrap vervolgen
-main,00B6EE,beq,00B6F4,open,,
-main,00B6EE,fallthrough,00B6F0,open,,
-main,00B6F0,bra,00B352,open,,
-main,00B6FA,ble,00BB24,open,,
-main,00B6FA,fallthrough,00B6FE,open,,
-main,00B6FE,jsr,00CE98,open,,
-main,00B70E,bcc,00BB24,open,,
-main,00B70E,fallthrough,00B712,open,,
-main,00B716,bgt,00B728,open,,
-main,00B716,fallthrough,00B718,open,,
-main,00B71A,bmi,00BB24,open,,
-main,00B71A,fallthrough,00B71E,open,,
-main,00B722,bge,00B736,open,,
-main,00B722,fallthrough,00B724,open,,
-main,00B724,bra,00BB24,open,,
-main,00B72A,bpl,00BB24,open,,
-main,00B72A,fallthrough,00B72E,open,,
-main,00B732,bcc,00BB24,open,,
-main,00B732,fallthrough,00B736,open,,
-main,00B738,jsr,0085C8,open,,
-main,00B74C,jsr,00094A,open,,
-main,00B75C,bpl,00B764,open,,
-main,00B75C,fallthrough,00B75E,open,,
-main,00B764,jsr,00C8C0,open,,
-main,00B788,jsr,00099C,open,,
-main,00B792,jsr,000AF4,open,,
-main,00B79E,jsr,00C890,open,,
-main,00B7BA,bne,009D9E,open,,
-main,00B7BA,fallthrough,00B7BE,open,,
-main,00B7BE,rts,,open,,
-main,00B826,beq,00B82C,open,,
-main,00B826,fallthrough,00B828,open,,
-main,00B828,bra,00B352,open,,
-main,00B832,ble,00BB24,open,,
-main,00B832,fallthrough,00B836,open,,
-main,00B836,jsr,00CE98,open,,
-main,00B83E,bgt,00B850,open,,
-main,00B83E,fallthrough,00B840,open,,
-main,00B842,bmi,00BB24,open,,
-main,00B842,fallthrough,00B846,open,,
-main,00B84A,bge,00B85E,open,,
-main,00B84A,fallthrough,00B84C,open,,
-main,00B84C,bra,00BB24,open,,
-main,00B852,bpl,00BB24,open,,
-main,00B852,fallthrough,00B856,open,,
-main,00B85A,bcc,00BB24,open,,
-main,00B85A,fallthrough,00B85E,open,,
-main,00B860,jsr,0085C8,open,,
-main,00B874,jsr,00094A,open,,
-main,00B884,bpl,00B88C,open,,
-main,00B884,fallthrough,00B886,open,,
-main,00B88C,jsr,00C8C0,open,,
-main,00B8B8,jsr,00099C,open,,
-main,00B8C2,jsr,000AF4,open,,
-main,00B8D8,jsr,00CE48,open,,
-main,00B8EE,bcc,00B8F4,open,,
-main,00B8EE,fallthrough,00B8F0,open,,
-main,00B8F4,jsr,002F7A,open,,
-main,00B8FC,jsr,0008D8,open,,
-main,00B902,counter expired,00B906,open,,
-main,00B902,dbra,00B8D0,open,,
-main,00B91E,bne,009D9E,open,,
-main,00B91E,fallthrough,00B922,open,,
-main,00B922,rts,,open,,
-main,00B984,beq,00B98A,open,,
-main,00B984,fallthrough,00B986,open,,
-main,00B986,bra,00B352,open,,
-main,00B998,jsr,00733C,open,,
-main,00B9B8,jsr,00C7FA,open,,
-main,00B9C2,jsr,007622,open,,
-main,00B9CA,jmp,00C7FA,open,,
-main,00B9DC,beq,00B9E2,open,,
-main,00B9DC,fallthrough,00B9DE,open,,
-main,00B9DE,bra,00B352,open,,
-main,00B9E8,ble,00BB24,open,,
-main,00B9E8,fallthrough,00B9EC,open,,
-main,00B9EC,jsr,00CE98,open,,
-main,00B9FC,bcc,00BB24,open,,
-main,00B9FC,fallthrough,00BA00,open,,
-main,00BA04,bgt,00BA16,open,,
-main,00BA04,fallthrough,00BA06,open,,
-main,00BA08,bmi,00BB24,open,,
-main,00BA08,fallthrough,00BA0C,open,,
-main,00BA10,bge,00BA24,open,,
-main,00BA10,fallthrough,00BA12,open,,
-main,00BA12,bra,00BB24,open,,
-main,00BA18,bpl,00BB24,open,,
-main,00BA18,fallthrough,00BA1C,open,,
-main,00BA20,bcc,00BB24,open,,
-main,00BA20,fallthrough,00BA24,open,,
-main,00BA26,jsr,0085C8,open,,
-main,00BA3A,jsr,00094A,open,,
-main,00BA46,bpl,00BA4C,open,,
-main,00BA46,fallthrough,00BA48,open,,
-main,00BA4C,jsr,00C8C0,open,,
-main,00BA70,jsr,00099C,open,,
-main,00BA7A,jsr,000AF4,open,,
-main,00BA80,jsr,00C8C0,open,,
-main,00BA88,jsr,00C890,open,,
-main,00BA94,bne,009D9E,open,,
-main,00BA94,fallthrough,00BA98,open,,
-main,00BA98,rts,,open,,
-main,00BADE,beq,00BAE4,open,,
-main,00BADE,fallthrough,00BAE0,open,,
-main,00BAE0,bra,00B352,open,,
-main,00BAE8,jsr,00CE98,open,,
-main,00BAF2,jsr,007622,open,,
-main,00BAF6,bcc,00BB02,open,,
-main,00BAF6,fallthrough,00BAF8,open,,
-main,00BAFC,jsr,001884,open,,
-main,00BB0C,jsr,00C890,open,,
-main,00BB18,bne,009D9E,open,,
-main,00BB18,fallthrough,00BB1C,open,,
-main,00BB1C,rts,,open,,
-main,00BB28,beq,00BB2E,open,,
-main,00BB28,fallthrough,00BB2A,open,,
-main,00BB2A,bra,00B352,open,,
-main,00BB2E,jsr,00CE98,open,,
-main,00BB38,jsr,007622,open,,
-main,00BB3C,bcc,00BB48,open,,
-main,00BB3C,fallthrough,00BB3E,open,,
-main,00BB42,jsr,001884,open,,
-main,00BB52,jmp,00C890,open,,
+main,00B6EE,beq,00B6F4,gekoppeld,grappling.try_neutral,wedstrijd draaigreep
+main,00B6EE,fallthrough,00B6F0,uitgesteld,,demo kiest sliding
+main,00B6F0,bra,00B352,uitgesteld,,demo naar B352
+main,00B6FA,ble,00BB24,gekoppeld,grappling.try_neutral,onbeschikbaar naar standing_strike
+main,00B6FA,fallthrough,00B6FE,gekoppeld,grappling.try_neutral,beschikbaar toets draaigreep
+main,00B6FE,jsr,00CE98,gekoppeld,grappling.try_neutral,face_sideways in duels.try_duel
+main,00B70E,bcc,00BB24,gekoppeld,grappling.try_neutral,y buiten [-192;192) weiger
+main,00B70E,fallthrough,00B712,gekoppeld,grappling.try_neutral,y binnen bereik toets x
+main,00B716,bgt,00B728,gekoppeld,grappling.try_neutral,dx positief toets west
+main,00B716,fallthrough,00B718,gekoppeld,grappling.try_neutral,dx nul of negatief toets oost
+main,00B71A,bmi,00BB24,gekoppeld,grappling.try_neutral,west weiger bij dx tot nul
+main,00B71A,fallthrough,00B71E,gekoppeld,grappling.try_neutral,oost toets ondergrens
+main,00B722,bge,00B736,gekoppeld,grappling.try_neutral,dx vanaf -384 grijp
+main,00B722,fallthrough,00B724,gekoppeld,grappling.try_neutral,dx onder -384 weiger
+main,00B724,bra,00BB24,gekoppeld,grappling.try_neutral,buiten bereik naar standing_strike
+main,00B72A,bpl,00BB24,gekoppeld,grappling.try_neutral,oost weiger bij positieve dx
+main,00B72A,fallthrough,00B72E,gekoppeld,grappling.try_neutral,west toets bovengrens
+main,00B732,bcc,00BB24,gekoppeld,grappling.try_neutral,dx vanaf 384 weiger
+main,00B732,fallthrough,00B736,gekoppeld,grappling.try_neutral,dx onder 384 grijp
+main,00B738,jsr,0085C8,gekoppeld,grappling.grip,balbezit slachtoffer beëindigen
+main,00B74C,jsr,00094A,gekoppeld,grappling.grip,onderbreken en vasthouden voor draaigreep
+main,00B75C,bpl,00B764,gekoppeld,grappling.states,oost 32D en terugstap -256
+main,00B75C,fallthrough,00B75E,gekoppeld,grappling.states,west 331 en terugstap +256
+main,00B764,jsr,00C8C0,gekoppeld,grappling.states,zeven paren 15 en zesmaal 9 ticks
+main,00B788,jsr,00099C,gekoppeld,grappling.release_wrench,slachtoffer op y-128 met eigen target en facing van houder
+main,00B792,jsr,000AF4,gekoppeld,grappling.release_wrench,wrenched gebruikt via C37E het doel van het slachtoffer
+main,00B79E,jsr,00C890,gekoppeld,grappling.finish_wrench,na 8 en 18 ticks stap terug en richting 192
+main,00B7BA,bne,009D9E,open,,taakwoord 1C na draaigreep
+main,00B7BA,fallthrough,00B7BE,gekoppeld,grappling.finish_wrench,geen taak na draaigreep
+main,00B7BE,rts,,gekoppeld,grappling.finish_wrench,draaigreep naar ready
+main,00B826,beq,00B82C,gekoppeld,grappling.try_neutral,wedstrijd optillen
+main,00B826,fallthrough,00B828,uitgesteld,,demo kiest sliding
+main,00B828,bra,00B352,uitgesteld,,demo naar B352
+main,00B832,ble,00BB24,gekoppeld,grappling.try_neutral,onbeschikbaar naar standing_strike
+main,00B832,fallthrough,00B836,gekoppeld,grappling.try_neutral,beschikbaar toets optillen
+main,00B836,jsr,00CE98,gekoppeld,grappling.try_neutral,face_sideways in duels.try_duel
+main,00B83E,bgt,00B850,gekoppeld,grappling.try_neutral,dx positief toets west zonder y-grens
+main,00B83E,fallthrough,00B840,gekoppeld,grappling.try_neutral,dx nul of negatief toets oost zonder y-grens
+main,00B842,bmi,00BB24,gekoppeld,grappling.try_neutral,west weiger bij dx tot nul
+main,00B842,fallthrough,00B846,gekoppeld,grappling.try_neutral,oost toets ondergrens
+main,00B84A,bge,00B85E,gekoppeld,grappling.try_neutral,dx vanaf -384 til op
+main,00B84A,fallthrough,00B84C,gekoppeld,grappling.try_neutral,dx onder -384 weiger
+main,00B84C,bra,00BB24,gekoppeld,grappling.try_neutral,buiten bereik naar standing_strike
+main,00B852,bpl,00BB24,gekoppeld,grappling.try_neutral,oost weiger bij positieve dx
+main,00B852,fallthrough,00B856,gekoppeld,grappling.try_neutral,west toets bovengrens
+main,00B85A,bcc,00BB24,gekoppeld,grappling.try_neutral,dx vanaf 384 weiger
+main,00B85A,fallthrough,00B85E,gekoppeld,grappling.try_neutral,dx onder 384 til op
+main,00B860,jsr,0085C8,gekoppeld,grappling.grip,balbezit slachtoffer beëindigen
+main,00B874,jsr,00094A,gekoppeld,grappling.grip,onderbreken en vasthouden voor lift
+main,00B884,bpl,00B88C,gekoppeld,grappling.states,oost 33C en terugstap -128
+main,00B884,fallthrough,00B886,gekoppeld,grappling.states,west 341 en terugstap +128
+main,00B88C,jsr,00C8C0,gekoppeld,grappling.states,zeven paren van zes ticks
+main,00B8B8,jsr,00099C,gekoppeld,grappling.release_lift,slachtoffer 256 vooruit en y+32 doelrichting omgedraaid
+main,00B8C2,jsr,000AF4,gekoppeld,grappling.release_lift,lifted op eerstvolgende beurt
+main,00B8D8,jsr,00CE48,gekoppeld,video/pitch_sprites,houder in eigen tenue met 33E of 343
+main,00B8EE,bcc,00B8F4,gekoppeld,video/pitch_sprites,normale tweede laag
+main,00B8EE,fallthrough,00B8F0,gekoppeld,video/pitch_sprites,verre tweede laag plus 6E6
+main,00B8F4,jsr,002F7A,gekoppeld,video/pitch_sprites,pair_graphic 33F of 344 in pair_kit
+main,00B8FC,jsr,0008D8,gekoppeld,grappling.states,één tick liftuitloop
+main,00B902,counter expired,00B906,gekoppeld,grappling.states,na 45 ticks finish_lift stap terug richting 64
+main,00B902,dbra,00B8D0,gekoppeld,grappling.states,paar vasthouden
+main,00B91E,bne,009D9E,open,,taakwoord 1C na lift
+main,00B91E,fallthrough,00B922,gekoppeld,grappling.states,geen taak na lift
+main,00B922,rts,,gekoppeld,grappling.states,lift naar ready
+main,00B984,beq,00B98A,gekoppeld,duels.try_duel,wedstrijd struikelactie
+main,00B984,fallthrough,00B986,uitgesteld,,demo kiest sliding
+main,00B986,bra,00B352,uitgesteld,,demo naar B352
+main,00B998,jsr,00733C,gekoppeld,duels.try_duel,geo.polar naar mark en afronden op diagonaal
+main,00B9B8,jsr,00C7FA,gekoppeld,duels.register,trip twee aanloopposes van twee ticks
+main,00B9C2,jsr,007622,gekoppeld,duels.register,probe bereik 64 met trip en keep_facing
+main,00B9CA,jmp,00C7FA,gekoppeld,duels.register,trip_follow pose 37D plus octant 21 ticks
+main,00B9DC,beq,00B9E2,gekoppeld,grappling.try_neutral,wedstrijd klem
+main,00B9DC,fallthrough,00B9DE,uitgesteld,,demo kiest sliding
+main,00B9DE,bra,00B352,uitgesteld,,demo naar B352
+main,00B9E8,ble,00BB24,gekoppeld,grappling.try_neutral,onbeschikbaar naar standing_strike
+main,00B9E8,fallthrough,00B9EC,gekoppeld,grappling.try_neutral,beschikbaar toets klem
+main,00B9EC,jsr,00CE98,gekoppeld,grappling.try_neutral,face_sideways in duels.try_duel
+main,00B9FC,bcc,00BB24,gekoppeld,grappling.try_neutral,y buiten [-192;192) weiger
+main,00B9FC,fallthrough,00BA00,gekoppeld,grappling.try_neutral,y binnen bereik toets x
+main,00BA04,bgt,00BA16,gekoppeld,grappling.try_neutral,dx positief toets west
+main,00BA04,fallthrough,00BA06,gekoppeld,grappling.try_neutral,dx nul of negatief toets oost
+main,00BA08,bmi,00BB24,gekoppeld,grappling.try_neutral,west weiger bij dx tot nul
+main,00BA08,fallthrough,00BA0C,gekoppeld,grappling.try_neutral,oost toets ondergrens
+main,00BA10,bge,00BA24,gekoppeld,grappling.try_neutral,dx vanaf -384 klem
+main,00BA10,fallthrough,00BA12,gekoppeld,grappling.try_neutral,dx onder -384 weiger
+main,00BA12,bra,00BB24,gekoppeld,grappling.try_neutral,buiten bereik naar standing_strike
+main,00BA18,bpl,00BB24,gekoppeld,grappling.try_neutral,oost weiger bij positieve dx
+main,00BA18,fallthrough,00BA1C,gekoppeld,grappling.try_neutral,west toets bovengrens
+main,00BA20,bcc,00BB24,gekoppeld,grappling.try_neutral,dx vanaf 384 weiger
+main,00BA20,fallthrough,00BA24,gekoppeld,grappling.try_neutral,dx onder 384 klem
+main,00BA26,jsr,0085C8,gekoppeld,grappling.grip,balbezit slachtoffer beëindigen
+main,00BA3A,jsr,00094A,gekoppeld,grappling.grip,onderbreken en vasthouden voor klem
+main,00BA46,bpl,00BA4C,gekoppeld,grappling.states,oost vanaf 387
+main,00BA46,fallthrough,00BA48,gekoppeld,grappling.states,west vanaf 38A
+main,00BA4C,jsr,00C8C0,gekoppeld,grappling.states,drie paren 7/7/17
+main,00BA70,jsr,00099C,gekoppeld,grappling.release_pin,slachtoffer los op y-1 met richting voor pin_pose
+main,00BA7A,jsr,000AF4,gekoppeld,grappling.release_pin,pinned vanaf eerstvolgende beurt
+main,00BA80,jsr,00C8C0,gekoppeld,grappling.states,één tick beide tenues op 385/38B of 388/38E
+main,00BA88,jsr,00C890,gekoppeld,grappling.states,drie soloposes van acht ticks
+main,00BA94,bne,009D9E,open,,taakwoord 1C na klem
+main,00BA94,fallthrough,00BA98,gekoppeld,grappling.states,geen taak na klem
+main,00BA98,rts,,gekoppeld,grappling.states,klem naar ready
+main,00BADE,beq,00BAE4,gekoppeld,duels.register,wedstrijd aanvoerdersslag
+main,00BADE,fallthrough,00BAE0,uitgesteld,,demo kiest sliding
+main,00BAE0,bra,00B352,uitgesteld,,demo naar B352
+main,00BAE8,jsr,00CE98,gekoppeld,duels.register,face_sideways via try_duel
+main,00BAF2,jsr,007622,gekoppeld,duels.register,probe bereik 256 met bounce
+main,00BAF6,bcc,00BB02,gekoppeld,duels.register,mis zonder geluid
+main,00BAF6,fallthrough,00BAF8,gekoppeld,duels.register,raak met geluid
+main,00BAFC,jsr,001884,gekoppeld,duels.register,captain_hit bij contact
+main,00BB0C,jsr,00C890,gekoppeld,duels.register,twee poses van 4 en 16 ticks vanaf 409 of 40B
+main,00BB18,bne,009D9E,open,,taakwoord 1C na aanvoerdersslag
+main,00BB18,fallthrough,00BB1C,gekoppeld,duels.register,geen taak na aanvoerdersslag
+main,00BB1C,rts,,gekoppeld,duels.register,aanvoerdersslag naar ready
+main,00BB28,beq,00BB2E,gekoppeld,duels.register,wedstrijd staande slag
+main,00BB28,fallthrough,00BB2A,uitgesteld,,demo kiest sliding
+main,00BB2A,bra,00B352,uitgesteld,,demo naar B352
+main,00BB2E,jsr,00CE98,gekoppeld,duels.register,face_sideways via try_duel
+main,00BB38,jsr,007622,gekoppeld,duels.register,probe bereik 256 met knock_back
+main,00BB3C,bcc,00BB48,gekoppeld,duels.register,mis zonder geluid
+main,00BB3C,fallthrough,00BB3E,gekoppeld,duels.register,raak met geluid
+main,00BB42,jsr,001884,gekoppeld,duels.register,strike_connects bij contact
+main,00BB52,jmp,00C890,gekoppeld,duels.register,standing_strike 3/10/3/3 vanaf 2A9 of 2AD
 main,00BB64,jmp,00C998,gekoppeld,footwork.register,catch_breath via kick_pose
 main,00BB98,beq,00BBDC,gekoppeld,challenges.stationary,zonder bal: dekking toetsen
 main,00BB98,fallthrough,00BB9A,gekoppeld,challenges.stationary,met bal: kapitein toetsen
@@ -3995,79 +3995,79 @@ main,00CC18,dbra,00CB9C,gekoppeld,content/kick_poses.flight,tekening herhalen
 main,00CC1E,bra,00CB9A,gekoppeld,content/kick_poses.flight,volgende pose tot landing
 main,00CC26,jsr,001884,gekoppeld,aerial.land,body_lands na gedraaide trap
 main,00CC2C,rts,,gekoppeld,aerial.land,naar get_up na landing
-main,00CC3E,bpl,00CC46,open,,
-main,00CC3E,fallthrough,00CC40,open,,
-main,00CC42,bmi,00CC4C,open,,
-main,00CC42,fallthrough,00CC44,open,,
-main,00CC44,bra,00CC4A,open,,
-main,00CC48,bge,00CC4C,open,,
-main,00CC48,fallthrough,00CC4A,open,,
-main,00CC56,jsr,00CE48,open,,
-main,00CC62,jsr,0008D8,open,,
-main,00CC6C,bpl,00CC72,open,,
-main,00CC6C,fallthrough,00CC6E,open,,
-main,00CC6E,jsr,0076CA,open,,
-main,00CC76,bcs,00CC82,open,,
-main,00CC76,fallthrough,00CC78,open,,
-main,00CC78,counter expired,00CC7C,open,,
-main,00CC78,dbra,00CC3A,open,,
-main,00CC80,bpl,00CC3A,open,,
-main,00CC80,fallthrough,00CC82,open,,
-main,00CC8A,rts,,open,,
-main,00CC8E,bra,00CC32,open,,
-main,00CC9C,bpl,00CCA4,open,,
-main,00CC9C,fallthrough,00CC9E,open,,
-main,00CCA0,bmi,00CCAA,open,,
-main,00CCA0,fallthrough,00CCA2,open,,
-main,00CCA2,bra,00CCA8,open,,
-main,00CCA6,bge,00CCAA,open,,
-main,00CCA6,fallthrough,00CCA8,open,,
-main,00CCAE,jsr,006760,open,,
-main,00CCBC,bcc,00CD1E,open,,
-main,00CCBC,fallthrough,00CCBE,open,,
-main,00CCC8,bcc,00CD1E,open,,
-main,00CCC8,fallthrough,00CCCA,open,,
-main,00CCD4,bcc,00CD00,open,,
-main,00CCD4,fallthrough,00CCD6,open,,
-main,00CCD8,jsr,0068CA,open,,
-main,00CCE8,jsr,002F7A,open,,
-main,00CCFA,jsr,002F7A,open,,
-main,00CCFE,bra,00CD1E,open,,
-main,00CD00,jsr,0068CA,open,,
-main,00CD0C,jsr,002F7A,open,,
-main,00CD1A,jsr,002F7A,open,,
-main,00CD2C,jsr,0008D8,open,,
-main,00CD32,counter expired,00CD36,open,,
-main,00CD32,dbra,00CC98,open,,
-main,00CD3A,bpl,00CC98,open,,
-main,00CD3A,fallthrough,00CD3E,open,,
-main,00CD44,rts,,open,,
-main,00CD56,jsr,00202C,open,,
-main,00CD62,jsr,002028,open,,
-main,00CD6E,bge,00CD72,open,,
-main,00CD6E,fallthrough,00CD70,open,,
-main,00CD76,bpl,00CD86,open,,
-main,00CD76,fallthrough,00CD78,open,,
-main,00CD7A,jsr,00778E,open,,
-main,00CD7E,bne,00CD86,open,,
-main,00CD7E,fallthrough,00CD80,open,,
-main,00CD92,jsr,00CDE6,open,,
-main,00CD9A,jsr,0008D8,open,,
-main,00CDA2,bpl,00CDC8,open,,
-main,00CDA2,fallthrough,00CDA4,open,,
-main,00CDAA,jsr,007692,open,,
-main,00CDAE,bcc,00CDC8,open,,
-main,00CDAE,fallthrough,00CDB0,open,,
-main,00CDB6,beq,00CDC8,open,,
-main,00CDB6,fallthrough,00CDB8,open,,
-main,00CDB8,jsr,008578,open,,
-main,00CDC2,jsr,001884,open,,
-main,00CDC8,counter expired,00CDCC,open,,
-main,00CDC8,dbra,00CD4C,open,,
-main,00CDD0,bpl,00CD4C,open,,
-main,00CDD0,fallthrough,00CDD4,open,,
-main,00CDD6,rts,,open,,
-main,00CDDA,bra,00CD4A,open,,
+main,00CC3E,bpl,00CC46,gekoppeld,grappling.slide / hit_reactions.slide_back,oost of stil rem magnitude
+main,00CC3E,fallthrough,00CC40,gekoppeld,grappling.slide / hit_reactions.slide_back,west rem magnitude
+main,00CC42,bmi,00CC4C,gekoppeld,grappling.slide / hit_reactions.slide_back,west nog snelheid
+main,00CC42,fallthrough,00CC44,gekoppeld,grappling.slide / hit_reactions.slide_back,west komt tot stilstand
+main,00CC44,bra,00CC4A,gekoppeld,grappling.slide / hit_reactions.slide_back,snelheid op nul bij laatste westwaartse stap
+main,00CC48,bge,00CC4C,gekoppeld,grappling.slide / hit_reactions.slide_back,oost remt tot minstens nul
+main,00CC48,fallthrough,00CC4A,gekoppeld,grappling.slide / hit_reactions.slide_back,onder nul begrenzen
+main,00CC56,jsr,00CE48,gekoppeld,grappling.slide / hit_reactions.slide_back,vaste tekening op air_x met behoud veldpositie
+main,00CC62,jsr,0008D8,gekoppeld,grappling.slide / hit_reactions.slide_back,één tick verschuiven
+main,00CC6C,bpl,00CC72,gekoppeld,grappling.reach_step,tekening zonder greep
+main,00CC6C,fallthrough,00CC6E,gekoppeld,grappling.reach_step,319 of 31D met can_grab
+main,00CC6E,jsr,0076CA,gekoppeld,grappling.reach_step,opponent_at op 256 vóór air_x
+main,00CC76,bcs,00CC82,gekoppeld,grappling.reach_step,raak positie vastleggen en naar carry
+main,00CC76,fallthrough,00CC78,gekoppeld,grappling.reach_step,geen contact
+main,00CC78,counter expired,00CC7C,gekoppeld,grappling.reach_step,houdtijd verstreken
+main,00CC78,dbra,00CC3A,gekoppeld,grappling.reach_step,zelfde tekening herhalen
+main,00CC80,bpl,00CC3A,gekoppeld,grappling.reach_step,volgende tekening
+main,00CC80,fallthrough,00CC82,gekoppeld,grappling.reach_step,einde zonder greep
+main,00CC8A,rts,,gekoppeld,grappling.reach_step,veldpositie wordt laatste air_x
+main,00CC8E,bra,00CC32,gekoppeld,hit_reactions.states,boot_stagger en boot_landing vaste x zonder rem
+main,00CC9C,bpl,00CCA4,gekoppeld,grappling.slide,oost of stil rem magnitude
+main,00CC9C,fallthrough,00CC9E,gekoppeld,grappling.slide,west rem magnitude
+main,00CCA0,bmi,00CCAA,gekoppeld,grappling.slide,west verder met lagere snelheid
+main,00CCA0,fallthrough,00CCA2,gekoppeld,grappling.slide,west stopt
+main,00CCA2,bra,00CCA8,gekoppeld,grappling.slide,snelheid nul bij laatste westwaartse stap
+main,00CCA6,bge,00CCAA,gekoppeld,grappling.slide,oost remt tot minstens nul
+main,00CCA6,fallthrough,00CCA8,gekoppeld,grappling.slide,onder nul begrenzen
+main,00CCAE,jsr,006760,gekoppeld,camera.publish_actor,projecteer air_x voor beide spelers
+main,00CCBC,bcc,00CD1E,gekoppeld,video/pitch_sprites,x buiten [-224;224) paar overslaan
+main,00CCBC,fallthrough,00CCBE,gekoppeld,video/pitch_sprites,binnen bereik toets y
+main,00CCC8,bcc,00CD1E,gekoppeld,video/pitch_sprites,y buiten [-128;256) paar overslaan
+main,00CCC8,fallthrough,00CCCA,gekoppeld,video/pitch_sprites,binnen bereik toets schaal
+main,00CCD4,bcc,00CD00,gekoppeld,video/pitch_sprites,gewone strip
+main,00CCD4,fallthrough,00CCD6,gekoppeld,video/pitch_sprites,verre strip
+main,00CCD8,jsr,0068CA,gekoppeld,video/pitch_sprites,verre schaal verdubbelen
+main,00CCE8,jsr,002F7A,gekoppeld,video/pitch_sprites,aanvaller plus 6E6 in eigen tenue
+main,00CCFA,jsr,002F7A,gekoppeld,video/pitch_sprites,tegenstander plus 6E6 in pair_kit
+main,00CCFE,bra,00CD1E,gekoppeld,video/pitch_sprites,paar voltooid zonder normale strip
+main,00CD00,jsr,0068CA,gekoppeld,video/pitch_sprites,normale schaal
+main,00CD0C,jsr,002F7A,gekoppeld,video/pitch_sprites,aanvaller in eigen tenue
+main,00CD1A,jsr,002F7A,gekoppeld,video/pitch_sprites,tegenstander in pair_kit
+main,00CD2C,jsr,0008D8,gekoppeld,grappling.states,één tick gepaarde uitval
+main,00CD32,counter expired,00CD36,gekoppeld,grappling.states,na vijf ticks volgend paar
+main,00CD32,dbra,00CC98,gekoppeld,grappling.states,zelfde paar herhalen
+main,00CD3A,bpl,00CC98,gekoppeld,grappling.states,volgend paar
+main,00CD3A,fallthrough,00CD3E,gekoppeld,grappling.states,na drie paren eindpositie vastleggen
+main,00CD44,rts,,gekoppeld,grappling.states,finish_reach maakt spelers los
+main,00CD56,jsr,00202C,gekoppeld,challenges.drift / hit_reactions.skid / pose.run,stap x langs vastgelegde richting
+main,00CD62,jsr,002028,gekoppeld,challenges.drift / hit_reactions.skid / pose.run,stap y langs vastgelegde richting
+main,00CD6E,bge,00CD72,gekoppeld,challenges.drift / hit_reactions.skid / pose.run,rem vier of nul zonder onderloop
+main,00CD6E,fallthrough,00CD70,gekoppeld,challenges.drift / hit_reactions.skid / pose.run,onderloop beëindigt snelheid en effect
+main,00CD76,bpl,00CD86,gekoppeld,challenges.drift,gewone sliding of geen snelheid meer
+main,00CD76,fallthrough,00CD78,gekoppeld,challenges.drift,sweep met opspattend gras
+main,00CD7A,jsr,00778E,gekoppeld,challenges.drift,field_effects:spray op nieuwe positie
+main,00CD7E,bne,00CD86,gekoppeld,field_effects.spray,alle elf plaatsen bezet
+main,00CD7E,fallthrough,00CD80,gekoppeld,field_effects.spray,richting opslaan in particle.base
+main,00CD92,jsr,00CDE6,gekoppeld,movement.publish,grondpose met octant voor slide en skid
+main,00CD9A,jsr,0008D8,gekoppeld,challenges.states,één tick schuiven
+main,00CDA2,bpl,00CDC8,gekoppeld,challenges.states,herstel zonder contact
+main,00CDA2,fallthrough,00CDA4,gekoppeld,challenges.states,391 399 3A1 met contact
+main,00CDAA,jsr,007692,gekoppeld,challenges.tackle,balbezitter in 256 bij 256 rond vooruitgeschoven punt
+main,00CDAE,bcc,00CDC8,gekoppeld,challenges.tackle,geen geldige balbezitter
+main,00CDAE,fallthrough,00CDB0,gekoppeld,challenges.tackle,treffer via reaction.hit
+main,00CDB6,beq,00CDC8,onbereikbaar,,772E eist bezit en 7658–7690 wist bit 6 niet
+main,00CDB6,fallthrough,00CDB8,gekoppeld,challenges.tackle,slachtoffer heeft bal
+main,00CDB8,jsr,008578,gekoppeld,challenges.tackle,possession.claim voor tackelaar
+main,00CDC2,jsr,001884,gekoppeld,challenges.tackle,crowd_boot_lock na verovering
+main,00CDC8,counter expired,00CDCC,gekoppeld,challenges.states / hit_reactions.states / content/kick_poses,houdtijd verstreken
+main,00CDC8,dbra,00CD4C,gekoppeld,challenges.states / hit_reactions.states / content/kick_poses,zelfde pose herhalen
+main,00CDD0,bpl,00CD4C,gekoppeld,challenges.states / hit_reactions.states / content/kick_poses,volgende schuifpose
+main,00CDD0,fallthrough,00CDD4,gekoppeld,challenges.states / hit_reactions.states / content/kick_poses,einde strip
+main,00CDD6,rts,,gekoppeld,challenges.states / hit_reactions.states / content/kick_poses,einde horizontale beweging
+main,00CDDA,bra,00CD4A,gekoppeld,pose.run,aanloopschot zonder afremmen
 main,00CDE0,jsr,0067D2,gekoppeld,camera.publish_actor,verhoogde projectie van richtingpose
 main,00CDE4,bra,00CDEC,gekoppeld,camera.publish_actor,naar zichtbaarheidstoets
 main,00CDE8,jsr,006760,gekoppeld,camera.publish_actor,grondprojectie van richtingpose
