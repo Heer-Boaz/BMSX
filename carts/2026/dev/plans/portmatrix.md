@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.965 | 9.403 | 7 | 255 | 89 | 41 | 819 | 21,84% |
+| main | 13.934 | 2.965 | 9.758 | 7 | 255 | 89 | 41 | 819 | 21,28% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.965 | 9.403 | 7 | 268 | 89 | 41 | 1.319 | 21,04% |
+| Samen | 14.447 | 2.965 | 9.758 | 7 | 268 | 89 | 41 | 1.319 | 20,52% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
@@ -27,8 +27,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 883/883 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 966 |
+| CPU-index | 923/923 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.006 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -507,7 +507,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | 0100C | 00F2C → 1020: 1030/1080/110A/11A8 | Vier kabinetvarianten bij het verwerken van de invoer. credit en join_station vervangen de kast, niet alle muntinstellingen. |
 | 018E0,01A7C | Type 0/1/2/3: 1878 → 18F0/1962/19A6/1A36, 1A4E → 1A8C/1A8C/1AC4/1B00 | Start en stop apart. Type 1 komt niet voor in de 162 World-descriptoren. |
 | 0326E,03298 | Record +2, adressen 32AC/B4/BC/C8/D4/E0/F0, 3302/12/1E via 3430–34D2 | F3-overdracht; cart pakt en uploadt eigen textures en paletten. |
-| 05D84,05E24 | Dienstmenu: 24-bits adres uit menu-item of A1 na invoercontrole | Geen service-interface in de cart. |
+| 05D84,05E24 | Dienstmenu: 26 tekenverwijzingen met hoog byte 01 en tien actieadressen zonder markering uit zes tabellen | Geen service-interface in de cart. |
 | 0738A | 73B4: acht takken op 1952 | Richtingsberekening 733C, vergelijk game/geometry. |
 | 07776 | Functieadres in effectrecord vanaf 1954 | components/field_effects: grondspoor, net, drie uitrustingseffecten en schoen. |
 | 089B4 | 8988/8994 → 89DE/89B6 | game/title → video/title. |
@@ -558,7 +558,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 322 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 332 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -582,6 +582,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 02028–02038 | 3 | Spel | Kwartslagverschuiving, cosinus, vectorcomponenten. | game/geometry en ic_geometry.bin, geen afronding naar gehele coördinaten in vector. |
 | 0226C–02400 | 12 | Bord | Taakfouten en CPU-excepties op tekstlaag. | Geen F3-foutscherm in de cart. |
 | 024B8–02544 | 7 | Spel | Tekst, decimale en diagnostische cijferweergave. | Vooraf gepakte panelen en scorecijfers; geen algemene F3-tekstconsole. |
+| 0265A | 1 | Bord | Volle en gedeeltelijke balktekens voor de geluidstest. | Geen service-interface. |
 | 02678–028C6 | 8 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
 | 02A5A–02C7E | 15 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
 | 02D14–02F7A | 2 | Spel | Directe en geordende composieten. | video/pitch_sprites → video/replay_buffer en video/indexed. |
@@ -595,10 +596,11 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 04018–04058 | 2 | Spel | Kastadministratie rond wedstrijd en einde. | session, controls; 3E1A gaat in de ROM vooraf aan de ranglijst. |
 | 04400–049D2 | 16 | Spel | Paletbanken, overgangen en lijnhelderheid. | team_colors.py, indexed en veldpresentatie. Geen algemene equivalentie van de fades. |
 | 04D5E | 1 | Bord | Monitor-, schakelaar-, geluidstest en fabrieksinstellingen. | Geen servicemenu. |
+| 04EE2–05CBC | 38 | Bord | Zes menutabellen: monitor, poorten, geluid, configuratie, schrijven en fabrieksinstellingen. | 54B4 → 55AE: SPECIAL MENU gebruikt bit 3 van 14A0 (woord), nul voor WITH. De cart heeft geen operatorvenster. |
 | 05CDE | 1 | Spel | E896 → taak 43: linksrotatie van zeven kleuren tijdens de keuze na een gelijkspel. | continue_cluts, continue_referee, full_time. result_screen: bij PK en NORMAL GAME verschillende fasen, pen 8 blijft vast. |
 | 05CFE–05ED4 | 5 | Bord | Vensters, invoer en tekst voor configuratiemenu. | Geen servicemenu. |
 | 05F42–060B6 | 2 | Bord → spel | Servicereeks 60C8 of 60E0 binnen 181 ticks opent rondekeuze 1–7. | 3B1E→3B20 neemt -AA6 over in -AA4. game/cabinet opent de eerste wedstrijd altijd met ronde 1 en field_level(1,false). |
-| 06118–06628 | 18 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
+| 06118–06628 | 19 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
 | 06644–06A26 | 7 | Spel | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |
 | 06C12–070E0 | 6 | Spel | Veldopbouw, lagen, startcamera en overgangen. | video/field, camera, match_opening. Geen overeenkomst voor alle lijntransities aangetoond. |
 | 07120–0723A | 8 | Spel | Scroll bijwerken en beeldgrenzen. | camera.advance_scroll, follow, field_edge en video/replay_buffer. |

@@ -63,6 +63,18 @@ def analyze(data, base, mode, vectors, tables, out):
                 displacement, = struct.unpack_from('>h', data, slot)
                 origin = slot if table == 0x1ac70 else table
                 transfer(slot, origin+displacement, 'table')
+        # 5CFE: dimensions, title, then aligned labels with tagged pointers.
+        # 5D84 draws tagged rows; 5E24 invokes untagged actions on selection.
+        for menu in (0x4e64, 0x4ef0, 0x50f2, 0x51ec, 0x5560, 0x5630):
+            last, = struct.unpack_from('>H', data, menu+2)
+            label = (data.index(0, menu+4)+2) & ~1
+            for _ in range(last+1):
+                slot = (data.index(0, label)+2) & ~1
+                handler, = struct.unpack_from('>I', data, slot)
+                if handler:
+                    transfer(slot, handler & 0xffffff, 'menu draw' if handler >> 24 else 'menu action')
+                label = slot+4
+            reserve(menu, label, 'menu')
         # 7776 calls the first longword of each effect. The effects
         # themselves replace it with a new entry for the next field turn.
         for store in (0x8672, 0x10d56, 0x10e00, 0x10e34, 0x18350, 0x1836e, 0x18398, 0x2c6f2):
@@ -170,7 +182,8 @@ def analyze(data, base, mode, vectors, tables, out):
 
     entries = [(target, source, kind) for source, target, kind in edges
                if kind in ('vector', 'table', 'boot continuation', 'referee task',
-                           'task 7', 'input handler', 'effect continuation', 'airborne callback', 'jsr', 'bsr')]
+                           'task 7', 'input handler', 'effect continuation', 'airborne callback',
+                           'menu draw', 'menu action', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),
