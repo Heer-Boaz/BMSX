@@ -105,6 +105,75 @@ language property and stay.
 Check whether anything reads a returned-from frame slot as a value; if not,
 drop the retag.
 
+## Design notes for the remaining steps (read before continuing)
+
+Order: 4a (MULTRES as count) → 2+3 (C++ first, then TS, then ARM) → 4b (no window) → 5.
+
+### 4a. MULTRES = (nresults+1)*8, as SAVE_MULTRES
+
+Both compilers already encode the fixed count like LuaJIT: `CALLM A,B,C` C = fixed arguments,
+`CALLMT A,D` and `RETM A,D` D = fixed count, `TSETM A,D` kn(D) = first array index. The
+interpreters ignore those operands and read MULTRES as the end register. Change:
+producers (open CALL return, open builtin result, `VARG` B=0, coroutine results) store the
+count; consumers compute `fixed + count`. Sites: C++ `CallFrame::setTop/top/placeResultTop`,
+`leaveLuaCall`, `executeBuiltin`, `executeVararg`, `prepareTableCall` (b == 0),
+`executeSetMulti`, `DISPATCH_LABEL(CALLM/CALLMT/RETM/CALL scalar builtin)`; TS mirrors; ARM
+`thread_multres` in calls.dasc (CALLM, CALLMT, RETM, VARG, ret_adjust, ret_special),
+coroutine.dasc, fast_functions.dasc `->fff_adjust` label 7, tables.dasc BC_TSETM. The
+EntryMultres control slot is opaque and unaffected.
+
+### 2+3. One return path
+
+Frame links (lj_frame.h):
+- Lua (type 0): `FRAME_MARK|pc`, for a Lua function and for a builtin (fast function) alike.
+  A builtin frame is told apart by its function payload being a builtin id (`frame_isff`).
+- VARG (type 1): as now.
+- PCALL (type 2): `delta` to the previous base and nothing else (LuaJIT `8+FRAME_PCALL`,
+  xpcall `16+FRAME_PCALL` with the handler in the slot below). The frame below is the
+  pcall builtin's own frame; its link holds the PC. The "index from bc[0] + slot" encoding and
+  `frameCallLink(..., protection)` go.
+- CONT (type 3): as now. New continuations for what LuaJIT does by host-stack recursion:
+  `ErrHandler` (xpcall message handler finished: its result is the error, go on unwinding),
+  `CloseUnwind`/`CloseThread`/`CloseJump` (a `__close` finished: go on). The error in flight
+  sits in one extra slot below the control slots of such a frame.
+
+Return (`->vm_return`, `->vm_returnp`, `->cont_dispatch`, `->fff_res`), one function
+`returnValues(resultPtr, count)` looping on the link of the frame being left:
+Lua → CALL word's A/B, restore caller; VARG → step to the real slot; PCALL → prepend true,
+base -= delta, continue with that frame's link; CONT → by kind (nop, ra, condt/f, cat,
+completion = FRAME_C, exception, error/close continuations, a thread's first frame = hand the
+values to the resumer's `resume` frame and continue there).
+
+Builtins: `ins_call` stores the link, the builtin runs with BASE = its arguments and leaves
+`nres` values from BASE-1, then `returnValues`. `pcall` retags and calls
+(`->vm_call_dispatch`); `resume`/`yield` leave their frame waiting; a metamethod that is a
+builtin runs in the continuation frame `mmcall` built. Goes: `CallResultPlacement`,
+`CallValueSource`, `DetachedValues`, `writeReturnValues*`, `finishOperatorResult`,
+`m_returnedConcat`/`finishConcatReturns`, `CallFrame::receiver`, `transferResult`,
+`FRAME_IMPLICIT_RESULT`, `FF_P`/`FF_X`, `->vm_returnp_ff`, `->fff_unprotect`.
+
+Errors (`lj_err.c err_unwind`): walk frames down from the running one to the nearest PCALL
+frame (stop at exception/completion frames as now). TBC values stay a per-thread list (Lua 5.5
+tbclist; today's ClosingSlot records) and are closed on the way; then `->vm_unwind_ff`:
+false + error at the pcall frame's BASE-1, `returnValues`. Protected records shrink to the TBC
+list; `PCall`/`XPCallBody`/`XPCallHandler`/`CloseJump`/`CloseUnwind`/`CloseThread` kinds and
+`PROTECTED_CALL_PARENT` go. Handler nesting is counted by the walk (ErrHandler frames).
+
+### 4b. No window
+
+After 2+3 the extent of a frame is framesize, or `base + fixed + MULTRES` at an open
+consumer (`cur_topslot`). `run_capacity`, `ensureRegisterCapacity`, `growRegisterWindow`,
+`containsRange` on return, `->ret_runtime`, `frameIsConcat`, the NARGS-in-extent between CALL
+and FUNCF (pass NARGS as LuaJIT does: in a register / thread field read by bc[0]).
+
+### 5. Observation on ARM
+
+C++ hooks/observers/single-step are used by tests and `cpu_executor` only. `ArmState` gets a
+static copy of the dispatch table (GG_DISP2STATIC); `lj_dispatch_update` equivalent points the
+256 bytecode entries at `->vm_inshook`, which publishes PC-4, calls a C `dispatch_ins` (hook,
+observer, single-step count) and jumps through the static table, or leaves with
+ExecutionStopped. On ARM builds `runLoop<true>` is then not instantiated.
+
 ## Log
 
 - 2026-12-17: plan written; step 0 done.
