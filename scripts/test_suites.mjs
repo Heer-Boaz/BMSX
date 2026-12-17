@@ -34,7 +34,7 @@ const suites = {
 	// Node test areas
 	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('all')], native: machineTargets },
 	machine: { about: 'tests/machine', steps: [areas('machine')], native: machineTargets },
-	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')] },
+	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
 	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
