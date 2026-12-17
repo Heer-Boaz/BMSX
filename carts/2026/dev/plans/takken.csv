@@ -8000,245 +8000,245 @@ main,018812,jsr,018D50,gekoppeld,content/penalty_kick.run + game/penalties.follo
 main,018816,counter expired,01881A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,houdtijd voorbij
 main,018816,dbra,01880A,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,volgende tick
 main,01881A,rts,,gekoppeld,content/penalty_kick.run + game/penalties.follow_through,terug naar aanloop
-main,018832,beq,018840,open,,
-main,018832,fallthrough,018834,open,,
-main,01883E,bra,018854,open,,
-main,01884A,beq,018850,open,,
-main,01884A,fallthrough,01884C,open,,
-main,01887A,bra,01887E,open,,
-main,018888,jsr,018D50,open,,
-main,018892,beq,0189B8,open,,
-main,018892,fallthrough,018896,open,,
-main,018896,jsr,018CD6,open,,
-main,01889A,condition true,01889E,open,,
-main,01889A,counter expired,01889E,open,,
-main,01889A,dbmi,01887E,open,,
-main,01889E,bmi,0188C2,open,,
-main,01889E,fallthrough,0188A0,open,,
-main,0188AA,jsr,018D50,open,,
-main,0188B4,beq,0189B8,open,,
-main,0188B4,fallthrough,0188B8,open,,
-main,0188B8,jsr,018CD6,open,,
-main,0188BC,condition true,0188C0,open,,
-main,0188BC,counter expired,0188C0,open,,
-main,0188BC,dbmi,0188A2,open,,
-main,0188C0,bpl,01887C,open,,
-main,0188C0,fallthrough,0188C2,open,,
-main,0188CC,bne,018914,open,,
-main,0188CC,fallthrough,0188CE,open,,
-main,0188CE,jsr,001FBC,open,,
-main,0188D6,bcc,0188F2,open,,
-main,0188D6,fallthrough,0188D8,open,,
-main,0188E8,bne,0188EE,open,,
-main,0188E8,fallthrough,0188EA,open,,
-main,0188F0,bcc,018900,open,,
-main,0188F0,fallthrough,0188F2,open,,
-main,0188FE,bra,01890C,open,,
-main,018908,bcs,01890C,open,,
-main,018908,fallthrough,01890A,open,,
-main,018916,beq,01892A,open,,
-main,018916,fallthrough,018918,open,,
-main,01891C,bne,018922,open,,
-main,01891C,fallthrough,01891E,open,,
-main,018920,bra,01892A,open,,
-main,018932,bne,01894C,open,,
-main,018932,fallthrough,018934,open,,
-main,018946,beq,018BFE,open,,
-main,018946,fallthrough,01894A,open,,
-main,01894A,bra,0189A2,open,,
-main,018950,bne,01896A,open,,
-main,018950,fallthrough,018952,open,,
-main,018962,bne,018968,open,,
-main,018962,fallthrough,018964,open,,
-main,018968,bra,018996,open,,
-main,018970,bne,018976,open,,
-main,018970,fallthrough,018972,open,,
-main,018980,beq,018996,open,,
-main,018980,fallthrough,018982,open,,
-main,018988,blt,018996,open,,
-main,018988,fallthrough,01898A,open,,
-main,01899C,bhi,018B4A,open,,
-main,01899C,fallthrough,0189A0,open,,
-main,0189A0,bra,018A12,open,,
-main,0189A6,jsr,018D50,open,,
-main,0189AA,jsr,018AF0,open,,
-main,0189AE,bmi,0189E8,open,,
-main,0189AE,fallthrough,0189B0,open,,
-main,0189B6,bne,0189A2,open,,
-main,0189B6,fallthrough,0189B8,open,,
-main,0189D2,jsr,018D50,open,,
-main,0189D6,counter expired,0189DA,open,,
-main,0189D6,dbra,0189C8,open,,
-main,0189E2,jsr,018D50,open,,
-main,0189E6,bra,0189DE,open,,
-main,0189FC,jsr,018D50,open,,
-main,018A00,counter expired,018A04,open,,
-main,018A00,dbra,0189F8,open,,
-main,018A0C,jsr,018D50,open,,
-main,018A10,bra,018A08,open,,
-main,018A20,bpl,018A26,open,,
-main,018A20,fallthrough,018A22,open,,
-main,018A36,jsr,018D50,open,,
-main,018A3A,counter expired,018A3E,open,,
-main,018A3A,dbra,018A2C,open,,
-main,018A42,jsr,018E2A,open,,
-main,018A48,jsr,018E34,open,,
-main,018A4E,jsr,018AF0,open,,
-main,018A56,jsr,018E02,open,,
-main,018A60,jsr,018E0E,open,,
-main,018A68,bgt,018A42,open,,
-main,018A68,fallthrough,018A6A,open,,
-main,018A76,jsr,018E2A,open,,
-main,018A7C,jsr,018E34,open,,
-main,018A82,ble,018AAA,open,,
-main,018A82,fallthrough,018A84,open,,
-main,018A88,jsr,018AF0,open,,
-main,018A8C,bmi,018A94,open,,
-main,018A8C,fallthrough,018A8E,open,,
-main,018A8E,jsr,018E02,open,,
-main,018A92,bra,018A9E,open,,
-main,018A9A,jsr,018DF6,open,,
-main,018AA4,jsr,018E0E,open,,
-main,018AA8,bra,018A76,open,,
-main,018AC0,bne,018AC8,open,,
-main,018AC0,fallthrough,018AC2,open,,
-main,018AC2,jsr,018D50,open,,
-main,018AC6,bra,018ADE,open,,
-main,018AD2,bhi,018ADA,open,,
-main,018AD2,fallthrough,018AD4,open,,
-main,018ADA,jsr,018D44,open,,
-main,018ADE,counter expired,018AE2,open,,
-main,018ADE,dbra,018AB2,open,,
-main,018AEA,jsr,018D50,open,,
-main,018AEE,bra,018AE6,open,,
-main,018AF4,bmi,018B42,open,,
-main,018AF4,fallthrough,018AF6,open,,
-main,018AFA,bmi,018B46,open,,
-main,018AFA,fallthrough,018AFC,open,,
-main,018B06,blt,018B46,open,,
-main,018B06,fallthrough,018B08,open,,
-main,018B0E,bne,018B16,open,,
-main,018B0E,fallthrough,018B10,open,,
-main,018B14,bra,018B46,open,,
-main,018B2A,jsr,000908,open,,
-main,018B34,jsr,001898,open,,
-main,018B3C,jsr,019552,open,,
-main,018B44,rts,,open,,
-main,018B48,rts,,open,,
-main,018B58,bpl,018B5C,open,,
-main,018B58,fallthrough,018B5A,open,,
-main,018B6C,jsr,018D50,open,,
-main,018B70,counter expired,018B74,open,,
-main,018B70,dbra,018B62,open,,
-main,018B78,jsr,018E2A,open,,
-main,018B7E,jsr,018E34,open,,
-main,018B84,jsr,018BDA,open,,
-main,018B8C,bgt,018B78,open,,
-main,018B8C,fallthrough,018B8E,open,,
-main,018B92,jsr,018E2A,open,,
-main,018B98,jsr,018E34,open,,
-main,018B9E,ble,018BA6,open,,
-main,018B9E,fallthrough,018BA0,open,,
-main,018BA0,jsr,018BDA,open,,
-main,018BA4,bra,018B92,open,,
-main,018BB6,bmi,018BBE,open,,
-main,018BB6,fallthrough,018BB8,open,,
-main,018BB8,jsr,018D50,open,,
-main,018BBC,bra,018BC8,open,,
-main,018BC4,jsr,018D44,open,,
-main,018BC8,counter expired,018BCC,open,,
-main,018BC8,dbra,018BAE,open,,
-main,018BD4,jsr,018D50,open,,
-main,018BD8,bra,018BD0,open,,
-main,018BDE,jsr,018AF0,open,,
-main,018BE2,bmi,018BEA,open,,
-main,018BE2,fallthrough,018BE4,open,,
-main,018BE4,jsr,018E02,open,,
-main,018BE8,bra,018BF4,open,,
-main,018BF0,jsr,018DF6,open,,
-main,018BFA,bra,018E0E,open,,
-main,018C18,jsr,018D50,open,,
-main,018C1C,counter expired,018C20,open,,
-main,018C1C,dbra,018C0E,open,,
-main,018C24,jsr,018E2A,open,,
-main,018C2A,jsr,018E34,open,,
-main,018C30,ble,018C58,open,,
-main,018C30,fallthrough,018C32,open,,
-main,018C36,jsr,018AF0,open,,
-main,018C3A,bmi,018C42,open,,
-main,018C3A,fallthrough,018C3C,open,,
-main,018C3C,jsr,018E02,open,,
-main,018C40,bra,018C4C,open,,
-main,018C48,jsr,018DF6,open,,
-main,018C52,jsr,018E0E,open,,
-main,018C56,bra,018C24,open,,
-main,018C70,bls,018C78,open,,
-main,018C70,fallthrough,018C72,open,,
-main,018C76,bmi,018C7E,open,,
-main,018C76,fallthrough,018C78,open,,
-main,018C78,jsr,018D50,open,,
-main,018C7C,bra,018C88,open,,
-main,018C84,jsr,018D44,open,,
-main,018C88,counter expired,018C8C,open,,
-main,018C88,dbra,018C60,open,,
-main,018C94,jsr,018D50,open,,
-main,018C98,bra,018C90,open,,
-main,018C9E,bgt,018D16,open,,
-main,018C9E,fallthrough,018CA0,open,,
-main,018CA0,bne,018CB2,open,,
-main,018CA0,fallthrough,018CA2,open,,
-main,018CA2,task 7,018FA8,open,,
-main,018CAC,jsr,0009F0,open,,
-main,018CB8,beq,018CD2,open,,
-main,018CB8,fallthrough,018CBA,open,,
-main,018CC0,beq,018CC8,open,,
-main,018CC0,fallthrough,018CC2,open,,
-main,018CC6,bne,018CD2,open,,
-main,018CC6,fallthrough,018CC8,open,,
-main,018CD0,bne,018CD4,open,,
-main,018CD0,fallthrough,018CD2,open,,
-main,018CD4,rts,,open,,
-main,018CD8,bmi,018C9A,open,,
-main,018CD8,fallthrough,018CDA,open,,
-main,018CDE,bmi,018D16,open,,
-main,018CDE,fallthrough,018CE0,open,,
-main,018CE6,bne,018CEE,open,,
-main,018CE6,fallthrough,018CE8,open,,
-main,018CEC,bra,018D06,open,,
-main,018CF2,bcc,018CFA,open,,
-main,018CF2,fallthrough,018CF4,open,,
-main,018CF8,bra,018D06,open,,
-main,018CFA,bne,018D02,open,,
-main,018CFA,fallthrough,018CFC,open,,
-main,018D00,bra,018D06,open,,
-main,018D18,rts,,open,,
-main,018D48,jsr,018DB4,open,,
-main,018D54,jsr,006760,open,,
-main,018D58,jsr,0068CA,open,,
-main,018D62,bge,018D9E,open,,
-main,018D62,fallthrough,018D64,open,,
-main,018D8E,beq,018D96,open,,
-main,018D8E,fallthrough,018D90,open,,
-main,018D96,jsr,002F7A,open,,
-main,018DA0,jsr,002F7A,open,,
-main,018DAC,jsr,0008D8,open,,
-main,018DB2,rts,,open,,
-main,018DB8,bpl,018DBE,open,,
-main,018DB8,fallthrough,018DBA,open,,
-main,018DBE,jsr,0067D2,open,,
-main,018DE8,jsr,0068CA,open,,
-main,018DF2,jmp,002F7A,open,,
-main,018DFA,jsr,018DB4,open,,
-main,018E06,jsr,0067D2,open,,
-main,018E0A,bra,018D58,open,,
-main,018E12,jsr,006760,open,,
-main,018E18,jsr,0068CA,open,,
-main,018E20,jsr,0030F0,open,,
-main,018E28,rts,,open,,
-main,018E32,rts,,open,,
-main,018E46,bgt,018E4A,open,,
-main,018E46,fallthrough,018E48,open,,
-main,018E4A,rts,,open,,
+main,018832,beq,018840,gekoppeld,game/penalties.setup + video/penalties.draw,keeper zonder controller
+main,018832,fallthrough,018834,gekoppeld,game/penalties.setup + video/penalties.draw,keeper van bestuurde ploeg
+main,01883E,bra,018854,gekoppeld,game/penalties.setup + video/penalties.draw,keeperstenue van verdedigende ploeg
+main,01884A,beq,018850,gekoppeld,game/penalties.setup + video/penalties.draw,zijde 0 verdedigt
+main,01884A,fallthrough,01884C,gekoppeld,game/penalties.setup + video/penalties.draw,zijde 1 verdedigt
+main,01887A,bra,01887E,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,eerste verkorte halve cyclus met faseverschuiving 23
+main,018888,jsr,018D50,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,oplopende reeks vanaf 1563
+main,018892,beq,0189B8,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,vrijgave net naar penalty_conceded
+main,018892,fallthrough,018896,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,blijven reageren
+main,018896,jsr,018CD6,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,reactie in oplopende helft
+main,01889A,condition true,01889E,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,keuze vastgelegd in oplopende helft
+main,01889A,counter expired,01889E,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,naar aflopende helft
+main,01889A,dbmi,01887E,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,volgende tick oplopend
+main,01889E,bmi,0188C2,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,beweging inzetten
+main,01889E,fallthrough,0188A0,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,nog geen keuze
+main,0188AA,jsr,018D50,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,aflopende reeks vanaf 1565
+main,0188B4,beq,0189B8,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,vrijgave net naar penalty_conceded
+main,0188B4,fallthrough,0188B8,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,keuze blijven toetsen
+main,0188B8,jsr,018CD6,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,reactie in aflopende helft
+main,0188BC,condition true,0188C0,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,keuze vastgelegd in aflopende helft
+main,0188BC,counter expired,0188C0,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,halve cyclus klaar
+main,0188BC,dbmi,0188A2,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,volgende tick aflopend
+main,0188C0,bpl,01887C,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,herhaal cyclus
+main,0188C0,fallthrough,0188C2,gekoppeld,content/penalty_kick.keeper_pose + actors/goalkeeper/penalties.defend,beweging inzetten
+main,0188CC,bne,018914,gekoppeld,actors/goalkeeper/penalties.defend,richting van controller
+main,0188CC,fallthrough,0188CE,gekoppeld,actors/goalkeeper/penalties.defend,CPU kiest
+main,0188CE,jsr,001FBC,gekoppeld,actors/goalkeeper/penalties.defend,één toevalswoord per CPU-keuze
+main,0188D6,bcc,0188F2,gekoppeld,actors/goalkeeper/penalties.defend,lage byte minstens 40: tick modulo zes
+main,0188D6,fallthrough,0188D8,gekoppeld,actors/goalkeeper/penalties.defend,onder 40: gericht reageren
+main,0188E8,bne,0188EE,geen_effect,,vaardigheid zijde 0 vergeleken met nul na LSR.B #8
+main,0188E8,fallthrough,0188EA,geen_effect,,vaardigheid zijde 1 vergeleken met nul na LSR.B #8
+main,0188F0,bcc,018900,gekoppeld,actors/goalkeeper/penalties.defend,gerichte keuze: unsigned vaardigheid minstens nul
+main,0188F0,fallthrough,0188F2,onbereikbaar,,LSR.B #8 wist de hele byte dus unsigned vergelijking kan niet lenen
+main,0188FE,bra,01890C,gekoppeld,actors/goalkeeper/penalties.defend,keuze op klok naar cpu_directions
+main,018908,bcs,01890C,gekoppeld,actors/goalkeeper/penalties.defend,laag vak blijft index
+main,018908,fallthrough,01890A,gekoppeld,actors/goalkeeper/penalties.defend,hoog vak min één
+main,018916,beq,01892A,gekoppeld,content/penalty_presentation.follow_shot + game/penalties.release_penalty_net,nul blijft midden
+main,018916,fallthrough,018918,gekoppeld,content/penalty_presentation.follow_shot + game/penalties.release_penalty_net,andere richting omzetten voor camera
+main,01891C,bne,018922,gekoppeld,content/penalty_presentation.follow_shot + game/penalties.release_penalty_net,verwissel links en rechts
+main,01891C,fallthrough,01891E,gekoppeld,content/penalty_presentation.follow_shot + game/penalties.release_penalty_net,neutraal
+main,018920,bra,01892A,gekoppeld,content/penalty_presentation.follow_shot + game/penalties.release_penalty_net,neutraal naar midden
+main,018932,bne,01894C,gekoppeld,actors/goalkeeper/penalties.commit,zijwaartse beweging
+main,018932,fallthrough,018934,gekoppeld,actors/goalkeeper/penalties.commit,blijf centraal
+main,018946,beq,018BFE,gekoppeld,actors/goalkeeper/penalties.commit,hoog midden: spring recht omhoog
+main,018946,fallthrough,01894A,gekoppeld,actors/goalkeeper/penalties.commit,blijf staan
+main,01894A,bra,0189A2,gekoppeld,actors/goalkeeper/penalties.commit,staande vangpoging zonder afzet
+main,018950,bne,01896A,gekoppeld,actors/goalkeeper/penalties.commit,horizontale balsnelheid: gebruik traject
+main,018950,fallthrough,018952,gekoppeld,actors/goalkeeper/penalties.commit,rechte bal: snelheid 1C0000 en geen bereik
+main,018962,bne,018968,gekoppeld,actors/goalkeeper/penalties.commit,positieve uitval naast rechte bal
+main,018962,fallthrough,018964,gekoppeld,actors/goalkeeper/penalties.commit,negatieve uitval naast rechte bal
+main,018968,bra,018996,gekoppeld,actors/goalkeeper/penalties.commit,kies lage of hoge duik naast rechte bal
+main,018970,bne,018976,gekoppeld,actors/goalkeeper/penalties.commit,positieve uitval
+main,018970,fallthrough,018972,gekoppeld,actors/goalkeeper/penalties.commit,negatieve uitval
+main,018980,beq,018996,gekoppeld,actors/goalkeeper/penalties.commit,vol vermogen: vangst uitgesloten door try_save
+main,018980,fallthrough,018982,gekoppeld,actors/goalkeeper/penalties.commit,controleer reactietijd
+main,018988,blt,018996,gekoppeld,actors/goalkeeper/penalties.commit,meer dan één tick te laat: geen bereik
+main,018988,fallthrough,01898A,gekoppeld,actors/goalkeeper/penalties.commit,vergelijk tekens van beide snelheden
+main,01899C,bhi,018B4A,gekoppeld,actors/goalkeeper/penalties.commit,hoog hoekvak: hoge duik
+main,01899C,fallthrough,0189A0,gekoppeld,actors/goalkeeper/penalties.commit,vak tot en met vier: lage duik
+main,0189A0,bra,018A12,gekoppeld,actors/goalkeeper/penalties.commit,afzet van zestien ticks
+main,0189A6,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,staande keeper in basishouding
+main,0189AA,jsr,018AF0,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,try_save_penalty zonder afzet
+main,0189AE,bmi,0189E8,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,gevangen: vanghouding
+main,0189AE,fallthrough,0189B0,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,nog niet gevangen
+main,0189B6,bne,0189A2,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,blijf staan tot net loslaat
+main,0189B6,fallthrough,0189B8,gekoppeld,actors/goalkeeper/penalties.defend + game/penalties.attempt,naar teleurstelling
+main,0189D2,jsr,018D50,gekoppeld,content/penalty_presentation.goal,teleurstelling 158F tot 1594
+main,0189D6,counter expired,0189DA,gekoppeld,content/penalty_presentation.goal,48 ticks voorbij
+main,0189D6,dbra,0189C8,gekoppeld,content/penalty_presentation.goal,volgend beeld per acht ticks
+main,0189E2,jsr,018D50,gekoppeld,content/penalty_presentation.goal,eindhouding 1595
+main,0189E6,bra,0189DE,gekoppeld,content/penalty_presentation.goal,aanhouden tot wissel
+main,0189FC,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,eerste vanghouding 156A
+main,018A00,counter expired,018A04,gekoppeld,actors/goalkeeper/penalties.defend,acht ticks bereikt
+main,018A00,dbra,0189F8,gekoppeld,actors/goalkeeper/penalties.defend,nog geen acht ticks sinds vangst
+main,018A0C,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,vasthouden 156B
+main,018A10,bra,018A08,gekoppeld,actors/goalkeeper/penalties.defend,aanhouden tot wissel
+main,018A20,bpl,018A26,gekoppeld,actors/goalkeeper/penalties.defend,lage duik 157D naar schermlinks
+main,018A20,fallthrough,018A22,gekoppeld,actors/goalkeeper/penalties.defend,lage duik 1586 naar schermrechts
+main,018A36,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,twee afzetbeelden van acht ticks
+main,018A3A,counter expired,018A3E,gekoppeld,actors/goalkeeper/penalties.defend,begin vlucht
+main,018A3A,dbra,018A2C,gekoppeld,actors/goalkeeper/penalties.defend,volgende afzettick
+main,018A42,jsr,018E2A,gekoppeld,actors/goalkeeper/penalties.defend,horizontale stap tijdens stijgen
+main,018A48,jsr,018E34,gekoppeld,actors/goalkeeper/penalties.defend,verticale stap en zwaartekracht
+main,018A4E,jsr,018AF0,gekoppeld,actors/goalkeeper/penalties.defend,vangpoging tijdens stijgen via game/penalties.attempt
+main,018A56,jsr,018E02,gekoppeld,actors/goalkeeper/penalties.defend,stijgend beeld strip plus twee
+main,018A60,jsr,018E0E,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.shadows vijf na stijgend beeld
+main,018A68,bgt,018A42,gekoppeld,actors/goalkeeper/penalties.defend,blijf stijgen
+main,018A68,fallthrough,018A6A,gekoppeld,actors/goalkeeper/penalties.defend,halveer horizontale snelheid na top
+main,018A76,jsr,018E2A,gekoppeld,actors/goalkeeper/penalties.defend,horizontale stap met halve snelheid
+main,018A7C,jsr,018E34,gekoppeld,actors/goalkeeper/penalties.defend,dalen onder zwaartekracht
+main,018A82,ble,018AAA,gekoppeld,actors/goalkeeper/penalties.defend,gehele hoogte niet positief: landen
+main,018A82,fallthrough,018A84,gekoppeld,actors/goalkeeper/penalties.defend,nog in lucht
+main,018A88,jsr,018AF0,gekoppeld,actors/goalkeeper/penalties.defend,vangpoging tijdens dalen via game/penalties.attempt
+main,018A8C,bmi,018A94,gekoppeld,actors/goalkeeper/penalties.defend,dalen met bal
+main,018A8C,fallthrough,018A8E,gekoppeld,actors/goalkeeper/penalties.defend,dalen zonder bal
+main,018A8E,jsr,018E02,gekoppeld,actors/goalkeeper/penalties.defend,dalend beeld strip plus drie
+main,018A92,bra,018A9E,gekoppeld,actors/goalkeeper/penalties.defend,naar schaduw zonder bal in handen
+main,018A9A,jsr,018DF6,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.grips op 164 en 24 met spiegeling
+main,018AA4,jsr,018E0E,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.shadows vijf na dalend beeld
+main,018AA8,bra,018A76,gekoppeld,actors/goalkeeper/penalties.defend,volgende daalstap
+main,018AC0,bne,018AC8,gekoppeld,actors/goalkeeper/penalties.defend,landen met bal
+main,018AC0,fallthrough,018AC2,gekoppeld,actors/goalkeeper/penalties.defend,landen zonder bal
+main,018AC2,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,landingsbeelden zonder greep
+main,018AC6,bra,018ADE,gekoppeld,actors/goalkeeper/penalties.defend,vervolg landing zonder bal
+main,018AD2,bhi,018ADA,gekoppeld,actors/goalkeeper/penalties.defend,eerste acht ticks greep 592 en 128
+main,018AD2,fallthrough,018AD4,gekoppeld,actors/goalkeeper/penalties.defend,volgende acht greep 100 en 32
+main,018ADA,jsr,018D44,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.draw met bal achter handen
+main,018ADE,counter expired,018AE2,gekoppeld,actors/goalkeeper/penalties.defend,zestien ticks voorbij
+main,018ADE,dbra,018AB2,gekoppeld,actors/goalkeeper/penalties.defend,volgende landingstick
+main,018AEA,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,eindbeeld strip plus zes
+main,018AEE,bra,018AE6,gekoppeld,actors/goalkeeper/penalties.defend,lage eindhouding vasthouden
+main,018AF4,bmi,018B42,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,eerdere vangst blijft zichtbaar via saved
+main,018AF4,fallthrough,018AF6,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,nog niet gevangen
+main,018AFA,bmi,018B46,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,verkeerde richting of buiten tijdvenster
+main,018AFA,fallthrough,018AFC,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,binnen bereik
+main,018B06,blt,018B46,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,bal nog voorbij 500
+main,018B06,fallthrough,018B08,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,bal op of door vangvlak
+main,018B0E,bne,018B16,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,onder maximum: vang op 501
+main,018B0E,fallthrough,018B10,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,maximum niet te stoppen
+main,018B14,bra,018B46,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,geen vangst bij volle kracht
+main,018B2A,jsr,000908,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,einde vrije balvlucht bij redding
+main,018B34,jsr,001898,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,keeper_catch
+main,018B3C,jsr,019552,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,publiek reageert via game/penalties.verdict
+main,018B44,rts,,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,bal in handen
+main,018B48,rts,,gekoppeld,actors/goalkeeper/penalties.try_save + game/penalties.attempt,geen redding
+main,018B58,bpl,018B5C,gekoppeld,actors/goalkeeper/penalties.defend,hoge duik 156D naar schermlinks
+main,018B58,fallthrough,018B5A,gekoppeld,actors/goalkeeper/penalties.defend,hoge duik 1575 naar schermrechts
+main,018B6C,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,twee afzetbeelden van vier ticks
+main,018B70,counter expired,018B74,gekoppeld,actors/goalkeeper/penalties.defend,begin hoge vlucht
+main,018B70,dbra,018B62,gekoppeld,actors/goalkeeper/penalties.defend,volgende afzettick
+main,018B78,jsr,018E2A,gekoppeld,actors/goalkeeper/penalties.defend,zijwaartse stap omhoog
+main,018B7E,jsr,018E34,gekoppeld,actors/goalkeeper/penalties.defend,hoogte en verticale snelheid bijwerken
+main,018B84,jsr,018BDA,gekoppeld,actors/goalkeeper/penalties.defend,stijgend beeld met vangpoging
+main,018B8C,bgt,018B78,gekoppeld,actors/goalkeeper/penalties.defend,blijf stijgen
+main,018B8C,fallthrough,018B8E,gekoppeld,actors/goalkeeper/penalties.defend,naar dalend beeld zonder horizontaal afremmen
+main,018B92,jsr,018E2A,gekoppeld,actors/goalkeeper/penalties.defend,zijwaartse stap omlaag
+main,018B98,jsr,018E34,gekoppeld,actors/goalkeeper/penalties.defend,hoogte en verticale snelheid bijwerken
+main,018B9E,ble,018BA6,gekoppeld,actors/goalkeeper/penalties.defend,grond bereikt
+main,018B9E,fallthrough,018BA0,gekoppeld,actors/goalkeeper/penalties.defend,verder dalen
+main,018BA0,jsr,018BDA,gekoppeld,actors/goalkeeper/penalties.defend,dalend beeld met vangpoging
+main,018BA4,bra,018B92,gekoppeld,actors/goalkeeper/penalties.defend,volgende daalstap
+main,018BB6,bmi,018BBE,gekoppeld,actors/goalkeeper/penalties.defend,landen met bal
+main,018BB6,fallthrough,018BB8,gekoppeld,actors/goalkeeper/penalties.defend,landen zonder bal
+main,018BB8,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,landingsbeeld zonder greep
+main,018BBC,bra,018BC8,gekoppeld,actors/goalkeeper/penalties.defend,vervolg zonder bal
+main,018BC4,jsr,018D44,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.grips op 20 en 84 met spiegeling
+main,018BC8,counter expired,018BCC,gekoppeld,actors/goalkeeper/penalties.defend,zestien ticks voorbij
+main,018BC8,dbra,018BAE,gekoppeld,actors/goalkeeper/penalties.defend,volgende landingstick
+main,018BD4,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,eindbeeld strip plus vijf
+main,018BD8,bra,018BD0,gekoppeld,actors/goalkeeper/penalties.defend,hoge eindhouding vasthouden
+main,018BDE,jsr,018AF0,gekoppeld,actors/goalkeeper/penalties.defend,try_save_penalty tijdens hoge vlucht via game/penalties.attempt
+main,018BE2,bmi,018BEA,gekoppeld,actors/goalkeeper/penalties.defend,hoge duik met bal
+main,018BE2,fallthrough,018BE4,gekoppeld,actors/goalkeeper/penalties.defend,hoge duik zonder bal
+main,018BE4,jsr,018E02,gekoppeld,actors/goalkeeper/penalties.defend,vluchtbeeld zonder greep
+main,018BE8,bra,018BF4,gekoppeld,actors/goalkeeper/penalties.defend,naar schaduw zonder bal in handen
+main,018BF0,jsr,018DF6,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.grips op 68 en 148 met spiegeling
+main,018BFA,bra,018E0E,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.shadows vier na vluchtbeeld
+main,018C18,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,recht omhoog: twee afzetbeelden van vier ticks
+main,018C1C,counter expired,018C20,gekoppeld,actors/goalkeeper/penalties.defend,begin sprong
+main,018C1C,dbra,018C0E,gekoppeld,actors/goalkeeper/penalties.defend,volgende afzettick
+main,018C24,jsr,018E2A,gekoppeld,actors/goalkeeper/penalties.defend,horizontale snelheid nul
+main,018C2A,jsr,018E34,gekoppeld,actors/goalkeeper/penalties.defend,spronghoogte en verticale snelheid bijwerken
+main,018C30,ble,018C58,gekoppeld,actors/goalkeeper/penalties.defend,grond bereikt
+main,018C30,fallthrough,018C32,gekoppeld,actors/goalkeeper/penalties.defend,sprong duurt voort
+main,018C36,jsr,018AF0,gekoppeld,actors/goalkeeper/penalties.defend,try_save_penalty tijdens sprong via game/penalties.attempt
+main,018C3A,bmi,018C42,gekoppeld,actors/goalkeeper/penalties.defend,sprong met bal
+main,018C3A,fallthrough,018C3C,gekoppeld,actors/goalkeeper/penalties.defend,sprong zonder bal
+main,018C3C,jsr,018E02,gekoppeld,actors/goalkeeper/penalties.defend,1568 zonder greep
+main,018C40,bra,018C4C,gekoppeld,actors/goalkeeper/penalties.defend,naar sprongschaduw zonder bal
+main,018C48,jsr,018DF6,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.grips op min vier en 188
+main,018C52,jsr,018E0E,gekoppeld,actors/goalkeeper/penalties.defend,sprongschaduw 156C
+main,018C56,bra,018C24,gekoppeld,actors/goalkeeper/penalties.defend,volgende sprongtick
+main,018C70,bls,018C78,gekoppeld,actors/goalkeeper/penalties.defend,tweede helft landing zonder losse balsprite
+main,018C70,fallthrough,018C72,gekoppeld,actors/goalkeeper/penalties.defend,eerste helft toets vangst
+main,018C76,bmi,018C7E,gekoppeld,actors/goalkeeper/penalties.defend,gevangen bij landing
+main,018C76,fallthrough,018C78,gekoppeld,actors/goalkeeper/penalties.defend,zonder vangst
+main,018C78,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,landingsbeeld zonder losse bal
+main,018C7C,bra,018C88,gekoppeld,actors/goalkeeper/penalties.defend,vervolg zonder losse bal
+main,018C84,jsr,018D44,gekoppeld,actors/goalkeeper/penalties.defend,video/penalties.grips op vier en 156
+main,018C88,counter expired,018C8C,gekoppeld,actors/goalkeeper/penalties.defend,32 ticks voorbij
+main,018C88,dbra,018C60,gekoppeld,actors/goalkeeper/penalties.defend,volgende landingstick
+main,018C94,jsr,018D50,gekoppeld,actors/goalkeeper/penalties.defend,eindhouding 156B
+main,018C98,bra,018C90,gekoppeld,actors/goalkeeper/penalties.defend,eindhouding vasthouden
+main,018C9E,bgt,018D16,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,voor reactietijd: blijf wachten
+main,018C9E,fallthrough,018CA0,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,reactietijd bereikt of voorbij
+main,018CA0,bne,018CB2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,latere keuze zonder nieuwe camerastart
+main,018CA0,fallthrough,018CA2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,eerste reactietick
+main,018CA2,task 7,018FA8,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,camera kiest kant bij reactiedrempel
+main,018CAC,jsr,0009F0,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,start volgen ook als keeper nog wacht
+main,018CB8,beq,018CD2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,CPU kiest direct
+main,018CB8,fallthrough,018CBA,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,lees menselijke richting
+main,018CC0,beq,018CC8,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,beide richtingen ingedrukt: toets midden
+main,018CC0,fallthrough,018CC2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,toets neutraal
+main,018CC6,bne,018CD2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,enkele richting direct inzetten
+main,018CC6,fallthrough,018CC8,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,neutraal: toets midden
+main,018CD0,bne,018CD4,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,zijvak: blijf wachten
+main,018CD0,fallthrough,018CD2,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,midden: reageer
+main,018CD4,rts,,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,richting gereed of verder wachten
+main,018CD8,bmi,018C9A,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,aftellen tijdens vlucht
+main,018CD8,fallthrough,018CDA,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,toets begin schot
+main,018CDE,bmi,018D16,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,nog geen schot: aanloop
+main,018CDE,fallthrough,018CE0,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,schot bepaalt reactietijd
+main,018CE6,bne,018CEE,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,niet laag midden
+main,018CE6,fallthrough,018CE8,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,laag midden
+main,018CEC,bra,018D06,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,lage baan met vertraging zes
+main,018CF2,bcc,018CFA,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,hoog vak
+main,018CF2,fallthrough,018CF4,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,laag zijvak
+main,018CF8,bra,018D06,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,lage zijbaan met vertraging zes
+main,018CFA,bne,018D02,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,hoge hoek met vertraging vier
+main,018CFA,fallthrough,018CFC,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,hoog midden
+main,018D00,bra,018D06,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,hoge middenbaan met vertraging twee
+main,018D18,rts,,gekoppeld,actors/goalkeeper/penalties.defend + content/penalty_presentation.follow_shot,nog geen inzet
+main,018D48,jsr,018DB4,gekoppeld,video/penalties.draw,bal in handen bij landing
+main,018D54,jsr,006760,gekoppeld,video/penalties.draw,projecteer speler op veld
+main,018D58,jsr,0068CA,gekoppeld,video/penalties.draw,schaal voor spelersbeeld
+main,018D62,bge,018D9E,gekoppeld,video/penalties.draw,na vastzetten geen marker
+main,018D62,fallthrough,018D64,gekoppeld,video/penalties.draw,voor vastzetten marker
+main,018D8E,beq,018D96,gekoppeld,video/penalties.draw,CPU-marker
+main,018D8E,fallthrough,018D90,gekoppeld,video/penalties.draw,marker per bedieningspoort
+main,018D96,jsr,002F7A,gekoppeld,video/penalties.draw,marker boven speler
+main,018DA0,jsr,002F7A,gekoppeld,video/penalties.draw,teken nemer of keeper
+main,018DAC,jsr,0008D8,gekoppeld,video/penalties.draw,één beeld per spelbeurt
+main,018DB2,rts,,gekoppeld,video/penalties.draw,tekening beurt gereed
+main,018DB8,bpl,018DBE,gekoppeld,video/penalties.draw,positieve of nul snelheid: standaard greep
+main,018DB8,fallthrough,018DBA,gekoppeld,video/penalties.draw,negatieve snelheid: horizontaal gespiegelde greep
+main,018DBE,jsr,0067D2,gekoppeld,video/penalties.draw,projecteer bal op keeperhoogte
+main,018DE8,jsr,0068CA,gekoppeld,video/penalties.draw,schaal bal tot drie kwart
+main,018DF2,jmp,002F7A,gekoppeld,video/penalties.draw,balbeeld 51 achter handen
+main,018DFA,jsr,018DB4,gekoppeld,video/penalties.draw,gevangen bal tijdens vlucht
+main,018E06,jsr,0067D2,gekoppeld,video/penalties.draw,projecteer speler met hoogte
+main,018E0A,bra,018D58,gekoppeld,video/penalties.draw,gezamenlijke schaalstap
+main,018E12,jsr,006760,gekoppeld,video/penalties.draw,projecteer schaduw op grond
+main,018E18,jsr,0068CA,gekoppeld,video/penalties.draw,schaduwschaal
+main,018E20,jsr,0030F0,gekoppeld,video/penalties.draw,teken keeperschaduw op grond via shadows
+main,018E28,rts,,gekoppeld,video/penalties.draw,schaduw klaar
+main,018E32,rts,,gekoppeld,actors/goalkeeper/penalties.defend,horizontale positie na snelheidsstap
+main,018E46,bgt,018E4A,gekoppeld,actors/goalkeeper/penalties.defend,gehele hoogte positief: in vlucht
+main,018E46,fallthrough,018E48,gekoppeld,actors/goalkeeper/penalties.defend,anders hoogte nul
+main,018E4A,rts,,gekoppeld,actors/goalkeeper/penalties.defend,hoogtestap gereed
 main,018E72,jsr,018F0A,open,,
 main,018E7A,bne,018E82,open,,
 main,018E7A,fallthrough,018E7C,open,,
@@ -11193,23 +11193,77 @@ main,0254D4,fallthrough,0254D6,open,,
 main,0254E2,jsr,00CE48,open,,
 main,0254EC,jsr,0008D8,open,,
 main,0254F4,bra,0254D8,open,,
-main,02570C,ble,025710,open,,
-main,02570C,fallthrough,02570E,open,,
-main,025714,bpl,025718,open,,
-main,025714,fallthrough,025716,open,,
-main,02571C,jsr,001FBC,open,,
-main,02572C,blt,025734,open,,
-main,02572C,fallthrough,02572E,open,,
-main,025732,bra,025738,open,,
-main,02573A,bmi,025742,open,,
-main,02573A,fallthrough,02573C,open,,
-main,025740,bra,025746,open,,
-main,025788,jsr,000AF4,open,,
-main,025794,jsr,0008D8,open,,
-main,0257A4,beq,0257AC,open,,
-main,0257A4,fallthrough,0257A6,open,,
-main,0257B0,jsr,0008D8,open,,
-main,0257CA,jmp,indirect,open,,
+main,02560E,bne,025616,gekoppeld,game/pitch_invader.perform + poses,duur nog niet verstreken
+main,02560E,fallthrough,025610,gekoppeld,game/pitch_invader.perform + poses,schakel cel en laad volgende duur
+main,025616,rts,,gekoppeld,game/pitch_invader.perform + poses,vervolg tijdlijn of reageer op eindmarkering
+main,025618,jsr,006760,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,projecteer veldbestormer op grond
+main,025626,bcc,02564C,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,buiten horizontaal bereik
+main,025626,fallthrough,025628,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,controleer verticale grens
+main,025632,bcc,02564C,ontbreekt,game/pitch_invader.leave + video/pitch_sprites,vertrek test −104..247 maar tekenpad laat ook −128..−105 en 248..255 toe vóór vertrek
+main,025632,fallthrough,025634,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,binnen verticale projectiegrens
+main,025634,jsr,0068CA,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,schaal actor
+main,025644,jsr,002F7A,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,teken gekozen cel met richting
+main,025648,bra,0257AC,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,volgende beurt zolang zichtbaar
+main,025650,beq,0257AC,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,vóór vertrek blijven doorlopen
+main,025650,fallthrough,025654,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,buiten beeld tijdens vertrek naar empty
+main,025658,jsr,0008D8,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,veertig beurten wachten met volgordecompensatie
+main,025668,jsr,001A58,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,clear stopt onderbrekingsmuziek
+main,025674,jsr,001A58,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,silence_cheer stopt applaus
+main,025680,jsr,001884,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,hervat stands.ambience 3C
+main,025688,jsr,000A82,bord,game/pitch_invader.leave + video/pitch_sprites,taak 32 terug naar A82
+main,02570C,ble,025710,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,doel op of onder 1700
+main,02570C,fallthrough,02570E,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,klem rechts op 1700
+main,025714,bpl,025718,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,doel op of boven −1700
+main,025714,fallthrough,025716,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,klem links op −1700
+main,02571C,jsr,001FBC,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,trek negen bits voor start-Y
+main,02572C,blt,025734,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,onder E80 kies basis 300
+main,02572C,fallthrough,02572E,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,vanaf E80 basis 1500
+main,025732,bra,025738,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,gebruik hoge Y-band
+main,02573A,bmi,025742,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,negatieve X kiest richting −1
+main,02573A,fallthrough,02573C,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,niet-negatieve X kiest richting +1
+main,025740,bra,025746,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,positieve richting met focus 2048 links van doel
+main,02576A,scene phase,025868,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,start via 25E op 25868
+main,025788,jsr,000AF4,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,pursue_invader start achtervolging
+main,025794,jsr,0008D8,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,twee wachtbeurten vóór eerste bewegingsbeurt
+main,0257A4,beq,0257AC,onbereikbaar,game/pitch_invader.arrive + sequence + actors/referee/officiating,regiowoord World niet 1
+main,0257A4,fallthrough,0257A6,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,verhoog spritebasis van 1474 naar 149C
+main,0257B0,jsr,0008D8,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,volgende beurt na aankomst
+main,0257CA,jmp,indirect,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,kies één van zeven fasen op D7
+main,02587C,scene phase,025880,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,start run met 180 beurten
+main,025886,bne,025890,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,bit nul nog gezet: oorspronkelijke loopteller
+main,025886,fallthrough,025888,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,20FCE wist bit: invader_reached naar caught
+main,02588C,scene phase,025890,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,laatste 70 beurten zonder nieuwe bitcontrole
+main,025892,bmi,0258D0,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,einde loop naar gebaar
+main,025892,fallthrough,025894,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,werk loopcel bij
+main,02589A,bcc,0258A6,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,houd cel tot achtste beurt
+main,02589A,fallthrough,02589C,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,verhoog loopcel
+main,0258A2,bcs,0258A6,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,behoud cel tot en met 11
+main,0258A2,fallthrough,0258A4,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,herbegin op 6
+main,0258B0,bra,025618,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,verplaats acteur en focus samen met stap 12
+main,0258D6,bra,025920,gekoppeld,game/pitch_invader.arrive + sequence + actors/referee/officiating,start poses via 258B8 zonder sprongvariant
+main,025926,scene phase,02592A,gekoppeld,game/pitch_invader.perform + poses,hervat openingsgebaar
+main,02592A,jsr,02560A,gekoppeld,game/pitch_invader.perform + poses,tijdreeks vanaf cel 26
+main,02592E,bpl,025618,gekoppeld,game/pitch_invader.perform + poses,toon huidige pose
+main,02592E,fallthrough,025932,gekoppeld,game/pitch_invader.perform + poses,verplaats 96 in looprichting en verras
+main,025948,jsr,001884,gekoppeld,game/pitch_invader.perform + poses,invader_surprise bij frame 185
+main,02595A,jsr,000AF4,gekoppeld,game/pitch_invader.perform + poses,scheidsrechter naar startled
+main,025966,scene phase,02596A,gekoppeld,game/pitch_invader.perform + poses,vervolg na verrassing
+main,02596A,jsr,02560A,gekoppeld,game/pitch_invader.perform + poses,houd pose tot applausmoment
+main,02596E,bpl,025618,gekoppeld,game/pitch_invader.perform + poses,toon pose
+main,02596E,fallthrough,025972,gekoppeld,game/pitch_invader.perform + poses,start applaus
+main,025976,jsr,001884,gekoppeld,game/pitch_invader.perform + poses,stands.applause 3D bij frame 224
+main,025988,scene phase,02598C,gekoppeld,game/pitch_invader.perform + poses,wissel tussen zwaaicellen
+main,02598C,jsr,02560A,gekoppeld,game/pitch_invader.perform + poses,speel duur per zwaaicel
+main,025990,bpl,025618,gekoppeld,game/pitch_invader.perform + poses,toon cel 32 of 33
+main,025990,fallthrough,025994,gekoppeld,game/pitch_invader.perform + poses,paar afgerond
+main,02599E,bpl,025618,gekoppeld,game/pitch_invader.perform + poses,volgende herhaling
+main,02599E,fallthrough,0259A2,gekoppeld,game/pitch_invader.perform + poses,na vier paren vertrek
+main,0259B4,scene phase,0259B8,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,hervat vertrek met snelheid acht
+main,0259BE,bcc,0259CA,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,houd cel binnen acht beurten
+main,0259BE,fallthrough,0259C0,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,volgende vertrekcel
+main,0259C6,bcs,0259CA,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,cel onder 40
+main,0259C6,fallthrough,0259C8,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,herbegin op 34
+main,0259D0,bra,025618,gekoppeld,game/pitch_invader.leave + video/pitch_sprites,projecteer na horizontale stap
 main,0259DC,jsr,006760,gekoppeld,game/field_flags.project,grondprojectie van vlag
 main,0259E6,bhi,025A08,gekoppeld,game/field_flags.project,dichtbij boven 20000
 main,0259E6,fallthrough,0259E8,gekoppeld,game/field_flags.project,veraf tot en met 20000

@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.819 | 4.524 | 7.948 | 55 | 321 | 157 | 52 | 1.762 | 30,53% |
+| main | 14.873 | 4.828 | 7.692 | 56 | 321 | 159 | 54 | 1.763 | 32,46% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.332 | 4.524 | 7.948 | 55 | 334 | 157 | 52 | 2.262 | 29,51% |
+| Samen | 15.386 | 4.828 | 7.692 | 56 | 334 | 159 | 54 | 2.263 | 31,38% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 380 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 383 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -23,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 1.024/1.024 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.107 |
+| CPU-index | 1.032/1.032 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 92/92 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.115 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 18824–18E4A | Strafschopkeeper: 239 routes beoordeeld. 236 gekoppeld, twee zonder effect, één onbereikbaar. LSR.B #8 wist de byte, dus de vaardigheidsvergelijking bij 188F0 kan niet lenen. | penalties en two_ports: 38/38. Statische controle van alle 15.332 routesleutels. |
 | 18570–1881A · 19552–19604 · 2CB70–2CCAE · 2D186–2D45A | Strafschoppen: 245 routes beoordeeld, waarvan 239 gekoppeld, vijf uitgesloten en één ontbrekende vierpoorts bordkeuze. Poortrotatie nog open. | 11 bestaande strafschoptests geslaagd. Tabel 2CCB0 en beslisformule gelijk voor alle 2.854 bereikbare uitslagreeksen t/m poging 12. |
 | 072BE · 16E52 · 171FE · 2C5CE–2C670 | Publiek en doelpuntviering | Eerste juichhouding op stadionbeurt acht; gewone animatie wacht tijdens het stilgezette speciale schot. De taakvector 2C634 geeft de tribune weer vrij. |
 | 06798 · 070F8–0727C · 169F2–16E24 | Projectie en volgcamera | Een negatief projectiequotiënt met positief laagwoord valt buiten beeld. Een vrije verticale stap van nul wist ook de restfractie van de vorige vaste kadrering. |
@@ -564,7 +565,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 342 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 345 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -717,7 +718,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 24A90–24AC6 | 2 | Spel | Hoofdrol en keuze viering. | rules/celebration, lead en duet. |
 | 25044–251C6 | 7 | Spel | Afronding en medespelers per variant. | goal_camera, celebration_motion en support. |
 | 25426–2548A | 2 | Spel | Groepsloop en partner op afgesproken positie. | support, duet en celebrations. |
-| 256F0 | 1 | Spel | Optionele acteur, taak 32. | game/pitch_invader, referee/movement en pitch_sprites, inclusief 62. |
+| 2560A–259B8 | 9 | Spel | Optionele acteur, taak 32. | game/pitch_invader, referee/movement en pitch_sprites, inclusief 62. De verticale tekenmarge is ruimer dan 25632; leave gebruikt wel de juiste grens. Zichtbaar effect niet vastgesteld. |
 | 259D4–25B8E | 8 | Spel | Vlag, botsing, losse vlag en voet. | field_flags, field_flag en stadium. |
 | 25DA0–26704 | 12 | Spel | Opbouw eindfilm, neventaken, camera en objecten. | ending_film, ending_camera, ending_cast. |
 | 2671A–27062 | 8 | Spel | Finalespelers, partners en uitreiking. | celebration/finale en medal_presenter; zie eindfilms.md. |
