@@ -31,7 +31,7 @@ public:
 };
 
 static void testConditionalPassTargets() {
-	TestVideoOutput video(256, 192);
+	TestVideoOutput video(256, 192, 2);
 	auto backend = std::make_unique<ObservedSoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	auto& observed = *backend;
 	backend->resizePresentationTarget(256, 192);
@@ -84,7 +84,7 @@ static void testConditionalPassTargets() {
 }
 
 static void testOwnedScanoutPacket() {
-	TestVideoOutput video(256, 192);
+	TestVideoOutput video(256, 192, 2);
 	auto backend = std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	auto& software = *backend;
 	backend->resizePresentationTarget(256, 192);
@@ -117,7 +117,7 @@ static void testOwnedScanoutPacket() {
 int main() {
 	testOwnedScanoutPacket();
 	testConditionalPassTargets();
-	TestVideoOutput video(256, 192);
+	TestVideoOutput video(256, 192, 2);
 	auto backend = std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	auto& software = *backend;
 	backend->resizePresentationTarget(256, 192);

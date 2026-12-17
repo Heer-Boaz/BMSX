@@ -4139,7 +4139,7 @@ void testNativePresentationRetainsHistoryAcrossHostResizing() {
 	public:
 		using VideoOutput::VideoOutput;
 		void setDisplaySize(bmsx::i32, bmsx::i32, bmsx::i32 viewportWidth, bmsx::i32 viewportHeight) override { visibleViewportBounds = bmsx::RectBounds{0, 0, static_cast<bmsx::f32>(viewportWidth), static_cast<bmsx::f32>(viewportHeight), 0}; }
-	} video(4, 3);
+	} video(4, 3, 2);
 	bmsx::GxGpuCommandBuffer commands(commandBufferDmaHarness.dma);
 	commands.reset();
 	SoftwareFrameHarness frame(commands, commands.readback);

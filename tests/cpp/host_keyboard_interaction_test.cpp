@@ -47,7 +47,7 @@ struct Fixture {
 	HostOnScreenKeyboard view{model};
 	HostKeyboardInteraction interaction{model, view};
 	HostUiInput ui{input};
-	TestVideoOutput output{Width, Height};
+	TestVideoOutput output{Width, Height, 2};
 	VideoPresenter presenter{output, std::make_unique<SoftwareBackend>(Width, Height, PSX_MACHINE_SPEC.gxGpuVramBytes), Width, Height};
 	Font font;
 	f64 time = 0;

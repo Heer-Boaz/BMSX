@@ -2,6 +2,7 @@ struct CRTUniforms {
 	src: vec4<f32>,
 	flags0: vec4<f32>,
 	flags1: vec4<f32>,
+	// w: target pixels per source pixel, 1 or 2.
 	params: vec4<f32>,
 	colorBleed: vec4<f32>,
 	glowColor: vec4<f32>,
@@ -45,23 +46,24 @@ fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
 	return textureSampleBias(u_texture, u_sampler, uv, NEAREST_BIAS).rgb;
 }
 
-// Per axis, the blur kernel weighs the centre, the neighbour on the fragment's
-// side of the source pixel and the far neighbour 10:5:1, and the contrast
-// kernel 2:1:0. The CRT shades two fragments per source pixel and axis, so one
-// linear tap a third of a texel from the centre towards the fragment's side
-// weighs centre and that neighbour 2:1 in both axes: it is the contrast
-// neighbourhood exactly and it stands in for the blur without the far
-// neighbour's 1/16.
+// Per axis, the blur kernel weighs the centre, the near neighbour and the far
+// neighbour 10:5:1, and the contrast kernel 2:1:0. One linear tap a third of a
+// texel from the centre towards the near neighbour weighs centre and that
+// neighbour 2:1 in both axes: it is the contrast neighbourhood exactly and it
+// stands in for the blur without the far neighbour's 1/16. At scale 2 the near
+// neighbour lies on the fragment's side of its source pixel; at scale 1 it is
+// the next one.
 fn applyBlurAndContrast(uv: vec2<f32>, sourcePixel: vec2<f32>, nearBefore: vec2<f32>, nearAfter: vec2<f32>) -> BlurContrast {
-	let nearUv = select(nearBefore, nearAfter, fract(sourcePixel) >= vec2<f32>(0.5));
+	let nearUv = select(nearBefore, nearAfter, (fract(sourcePixel) >= vec2<f32>(0.5)) | vec2<bool>(u.params.w != 2.0));
 	let center = sampleColor(uv);
 	let near = textureSampleBias(u_texture, u_sampler, nearUv, LINEAR_BIAS).rgb;
 	return BlurContrast(center, near, abs(dot(center, LUMA) - dot(near * 9.0 - center, LUMA) * 0.125));
 }
 
-// The beam lights the upper half of each source line; the lower half is the gap.
+// Beam and gap alternate per target line: at scale 2 the beam lights the upper
+// half of each source line, at scale 1 every other source line.
 fn applyScanlines(colorLinear: vec3<f32>, sourceY: f32) -> vec3<f32> {
-	let phase = 1.0 - 2.0 * step(0.5, fract(sourceY));
+	let phase = 1.0 - 2.0 * step(0.5, fract(sourceY * (u.params.w * 0.5)));
 	let lum = dot(colorLinear, LUMA);
 	let amplitude = mix(SCANLINE_DEPTH, 0.12, lum);
 	var m = 1.0 - amplitude * (0.5 - 0.5 * phase);
@@ -71,8 +73,8 @@ fn applyScanlines(colorLinear: vec3<f32>, sourceY: f32) -> vec3<f32> {
 }
 
 fn applyApertureMask(colorLinear: vec3<f32>, sourceX: f32) -> vec3<f32> {
-	// A triad spans three target pixels: one and a half source pixels.
-	let p = fract(sourceX * TWO_THIRDS);
+	// A triad spans three target pixels.
+	let p = fract(sourceX * (u.params.w * ONE_THIRD));
 	let greenOrBlue = step(ONE_THIRD, p);
 	let blue = step(TWO_THIRDS, p);
 	let apertureChannel = vec3<f32>(1.0 - greenOrBlue, greenOrBlue - blue, blue);
@@ -104,7 +106,7 @@ fn applyFringing(color: vec3<f32>, uv: vec2<f32>, centerGreen: f32, contrast: f3
 
 fn applyNoise(color: vec3<f32>, sourcePixel: vec2<f32>) -> vec3<f32> {
 	// One grain per target pixel.
-	let coord = (vec2<u32>(sourcePixel * 2.0) + vec2<u32>(vec2<f32>(u.flags0.x, u.params.z))) % vec2<u32>(512, 256);
+	let coord = (vec2<u32>(sourcePixel * u.params.w) + vec2<u32>(vec2<f32>(u.flags0.x, u.params.z))) % vec2<u32>(512, 256);
 	let grain = textureLoad(u_noise, vec2<i32>(coord), 0).rg - vec2<f32>(0.5);
 	let lum = dot(color, LUMA);
 	let n = mix(grain.r, grain.g, 0.35);

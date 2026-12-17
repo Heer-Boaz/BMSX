@@ -353,7 +353,7 @@ static SolidDamageResult renderSolidDamage(bool useGles, GxGpuDrawTargetMode mod
 		gles->onContextReset();
 		backend = std::move(gles);
 	} else backend = std::make_unique<SoftwareBackend>(256, 256, vramBytes);
-	TestVideoOutput video(256, 256);
+	TestVideoOutput video(256, 256, 2);
 	VideoPresenter presenter(video, std::move(backend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
 	const auto submit = [&](u32 word) {
@@ -445,7 +445,7 @@ static std::vector<u8> renderSelfTexturedTriangle(bool useGles, GxGpuDrawTargetM
 		gles->setContextCallbacks([]() -> uintptr_t { return 0; }, eglGetProcAddress); gles->onContextReset();
 		backend = std::move(gles);
 	} else backend = std::make_unique<SoftwareBackend>(256, 256, vramBytes);
-	TestVideoOutput video(256, 256); VideoPresenter presenter(video, std::move(backend), 256, 256);
+	TestVideoOutput video(256, 256, 2); VideoPresenter presenter(video, std::move(backend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
 	const auto submit = [&](u32 word) { gpu.writeGp0(word); scheduler.advanceTo(scheduler.currentNowCycles() + 10'000); gpu.onService(scheduler.currentNowCycles()); };
 	gpu.writeGp1(0x09000001u);
@@ -516,7 +516,7 @@ static SolidDamageResult renderSolidCapacity(bool useGles, GxGpuDrawTargetMode m
 		gles->onContextReset();
 		backend = std::move(gles);
 	} else backend = std::make_unique<SoftwareBackend>(256, 256, vramBytes);
-	TestVideoOutput video(256, 256);
+	TestVideoOutput video(256, 256, 2);
 	VideoPresenter presenter(video, std::move(backend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
 	const auto submit = [&](u32 word) {
@@ -643,7 +643,7 @@ static std::vector<u8> renderDrawLayoutMatrix(bool useGles, GxGpuDrawTargetMode 
 		gles->onContextReset();
 		backend = std::move(gles);
 	} else backend = std::make_unique<SoftwareBackend>(256, 256, vramBytes);
-	TestVideoOutput video(256, 256);
+	TestVideoOutput video(256, 256, 2);
 	VideoPresenter presenter(video, std::move(backend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
 	presenter.backend().executeGxGpuPresentation(gpu.readDeviceOutput());
@@ -658,7 +658,7 @@ static std::vector<u8> renderDrawLayoutMatrix(bool useGles, GxGpuDrawTargetMode 
 }
 
 static std::vector<u8> render(std::unique_ptr<GPUBackend> backend, TexturedModelFixture& fixture) {
-	TestVideoOutput video(256, 256);
+	TestVideoOutput video(256, 256, 2);
 	backend->resizePresentationTarget(256, 256);
 	VideoPresenter presenter(video, std::move(backend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));

@@ -120,6 +120,10 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 	const f32 invOutH = 1.0f / static_cast<f32>(dstHeight);
 	const f32 srcWf = static_cast<f32>(srcWidth);
 	const f32 srcHf = static_cast<f32>(srcHeight);
+	const f32 targetScale = static_cast<f32>(state.scale);
+	// At scale 2 the near neighbour lies on the output pixel's side of its
+	// source pixel; at scale 1 it is the next one.
+	const bool nearIsNext = state.scale == 1;
 	const auto& options = state.options;
 	const bool usesCollapsedKernel = options.applyBlur || options.applyFringing || options.applyAperture || options.applyScanlines;
 	const auto noise = options.applyNoise ? noiseTextureBytes() : std::span<const u8>{};
@@ -133,21 +137,23 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 		// Nearest filtering reads the source pixel under the output pixel's centre.
 		const f32 sourceY = uvY * srcHf;
 		const i32 sourceRow = static_cast<i32>(sourceY);
-		// The lower half of a source line blurs towards the line below and is
-		// the scanline gap; the upper half blurs towards the line above.
-		const bool lowerHalf = sourceY - static_cast<f32>(sourceRow) >= 0.5f;
+		// Beam and gap alternate per target line: at scale 2 the upper half of
+		// a source line is beam and blurs towards the line above, the lower half
+		// is gap and blurs towards the line below.
+		const i32 targetRow = static_cast<i32>(sourceY * targetScale);
+		const bool nearBelow = nearIsNext || (targetRow & 1) != 0;
 		const u32* row = sampleSource + sourceRow * srcWidth;
-		const u32* nearRow = sampleSource + (lowerHalf ? std::min(sourceRow + 1, srcHeight - 1) : std::max(sourceRow - 1, 0)) * srcWidth;
-		const f32 scanlinePhase = lowerHalf ? -1.0f : 1.0f;
-		// One grain per half source pixel.
-		const u32 noiseRow = ((static_cast<u32>(sourceY * 2.0f) + noiseY) & (NOISE_HEIGHT - 1u)) * NOISE_WIDTH * 4u;
+		const u32* nearRow = sampleSource + (nearBelow ? std::min(sourceRow + 1, srcHeight - 1) : std::max(sourceRow - 1, 0)) * srcWidth;
+		const f32 scanlinePhase = (targetRow & 1) != 0 ? -1.0f : 1.0f;
+		// One grain per target pixel.
+		const u32 noiseRow = ((static_cast<u32>(targetRow) + noiseY) & (NOISE_HEIGHT - 1u)) * NOISE_WIDTH * 4u;
 		const f32 lineNoise = options.applyNoise ? static_cast<f32>(noise[noiseRow + 1u]) / 255.0f - 0.5f : 0.0f;
 		for (i32 x = 0; x < dstWidth; ++x) {
 			const f32 uvX = (static_cast<f32>(x) + 0.5f) * invOutW;
 			const f32 sourceX = uvX * srcWf;
 			const i32 sourceColumn = static_cast<i32>(sourceX);
-			const i32 halfColumn = static_cast<i32>(sourceX * 2.0f);
-			const i32 nearColumn = (halfColumn & 1) != 0 ? std::min(sourceColumn + 1, srcWidth - 1) : std::max(sourceColumn - 1, 0);
+			const i32 targetColumn = static_cast<i32>(sourceX * targetScale);
+			const i32 nearColumn = nearIsNext || (targetColumn & 1) != 0 ? std::min(sourceColumn + 1, srcWidth - 1) : std::max(sourceColumn - 1, 0);
 
 			BlurContrast bc;
 			if (usesCollapsedKernel) {
@@ -220,8 +226,8 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyAperture) {
-				// A triad spans one and a half source pixels.
-				const i32 aperturePhase = halfColumn % 3;
+				// A triad spans three target pixels.
+				const i32 aperturePhase = targetColumn % 3;
 				const f32 r = aperturePhase == 0 ? 1.0f : 0.0f;
 				const f32 g = aperturePhase == 1 ? 1.0f : 0.0f;
 				const f32 b = aperturePhase == 2 ? 1.0f : 0.0f;
@@ -249,7 +255,7 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyNoise) {
-				const u32 pixelX = (static_cast<u32>(halfColumn) + noiseX) & (NOISE_WIDTH - 1u);
+				const u32 pixelX = (static_cast<u32>(targetColumn) + noiseX) & (NOISE_WIDTH - 1u);
 				const f32 pixNoise = static_cast<f32>(noise[noiseRow + pixelX * 4u]) / 255.0f - 0.5f;
 				const f32 lum = luminance(color);
 				const f32 n = pixNoise * 0.65f + lineNoise * 0.35f;

@@ -37,7 +37,7 @@ struct CRTGLES2Program {
 };
 
 struct CRTGLES2State {
-	std::array<CRTGLES2Program, 256> programs{};
+	std::array<CRTGLES2Program, 512> programs{};
 	std::unique_ptr<GLES2Texture> noiseTexture;
 	FullscreenQuad quad;
 };

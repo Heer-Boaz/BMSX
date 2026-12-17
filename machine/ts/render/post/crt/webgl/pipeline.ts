@@ -49,6 +49,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			backend.setUniform2f('u_srcResolution', state.srcWidth, state.srcHeight);
 			backend.setUniform2f('u_srcTexel', 1 / state.srcWidth, 1 / state.srcHeight);
 		}
+		backend.setUniform1f('u_targetScale', state.scale);
 		const opts = state.options;
 		if (opts.applyNoise) {
 			if (crtNoiseTexture === undefined)

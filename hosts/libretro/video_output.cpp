@@ -3,14 +3,15 @@
 #include "audio_output.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
-#include "render/video_presenter.h"
+#include "platform_profile.h"
 #include "spec/bmsx/model.h"
 
 namespace bmsx {
 
 LibretroVideoOutput::LibretroVideoOutput()
 	: VideoOutput(gxGpuDisplayModeScreenWidth(GX_GPU_RESET_DISPLAY_MODE_WORD),
-		gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD)) {
+		gxGpuVerticalVisibleLines(GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD, GX_GPU_RESET_DISPLAY_MODE_WORD),
+		PLATFORM_PRESENTATION_SCALE) {
 	resetAvInfo();
 }
 
@@ -51,7 +52,7 @@ void LibretroVideoOutput::stageDisplaySize(i32 width, i32 height, i32 viewportWi
 }
 
 void LibretroVideoOutput::stageScanoutSize(i32 width, i32 height) {
-	stageDisplaySize(width * PRESENTATION_TARGET_SCALE, height * PRESENTATION_TARGET_SCALE, width, height);
+	stageDisplaySize(width * presentationScale, height * presentationScale, width, height);
 }
 
 void LibretroVideoOutput::setDisplaySize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight) {

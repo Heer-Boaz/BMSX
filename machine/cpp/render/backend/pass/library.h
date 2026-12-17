@@ -66,6 +66,8 @@ struct CRTPipelineState {
 	i32 height = 0;
 	i32 srcWidth = 0;
 	i32 srcHeight = 0;
+	// Target pixels per source pixel on each axis: 1 or 2.
+	i32 scale = 0;
 	u32 noisePhase = 0u;
 	TextureHandle colorTex = nullptr;
 	CRTPipelineOptions options;

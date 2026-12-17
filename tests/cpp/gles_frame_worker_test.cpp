@@ -254,7 +254,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		for (u32 word = 3u; word < GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT; ++word)
 			runtime.machine.memory.writeU32(UploadPacket + word * 4u, word * 39293u);
 	}
-	TestVideoOutput output(256, 256);
+	TestVideoOutput output(256, 256, 2);
 	std::unique_ptr<GPUBackend> backend;
 	if (threaded) {
 		auto gles = std::make_unique<OpenGLES2Backend>(256, 256, false, PSX_MACHINE_SPEC.gxGpuVramBytes, mode);
@@ -416,7 +416,7 @@ void testSubmissionFailure(const test::Blua32TestRom& rom, FailedSubmissionOwner
 	auto& backend = *ownedBackend;
 	backend.setContextCallbacks([]() -> uintptr_t { return 0; }, eglGetProcAddress);
 	backend.onContextReset();
-	TestVideoOutput output(256, 256);
+	TestVideoOutput output(256, 256, 2);
 	VideoPresenter presenter(output, std::move(ownedBackend), 256, 256);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&backend, &presenter));
 	presenter.initializeDefaultTextures();

@@ -350,6 +350,8 @@ export interface CRTPipelineState {
 	height: number;
 	srcWidth: number;
 	srcHeight: number;
+	/** Target pixels per source pixel on each axis: 1 or 2. */
+	scale: number;
 	noisePhase: number;
 	colorTex: TextureHandle;
 	options: CRTPipelineOptions;

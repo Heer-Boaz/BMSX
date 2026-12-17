@@ -30,6 +30,7 @@ export async function renderCrtNoiseCases(canvas: HTMLCanvasElement, kind: 'webg
 	state.height = height;
 	state.srcWidth = sourceWidth;
 	state.srcHeight = sourceHeight;
+	state.scale = presenter.presentationScale;
 	const source = new Uint8Array(sourceWidth * sourceHeight * 4);
 	for (let at = 0; at < source.length; at += 4) {
 		source[at] = source[at + 1] = source[at + 2] = 128;

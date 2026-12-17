@@ -151,7 +151,7 @@ void testBackquoteNativeNavigationAndView() {
 	require(f.keyboard.selectedKey() == key, "Symbols vertical navigation reaches appended Backquote");
 	f.keyboard.moveHorizontal(-1); require(f.keyboard.selectedKey() == ON_SCREEN_KEY_INDEX_BY_USAGE[hid_key_usage::Slash], "row wrap follows the authored punctuation keys");
 	f.keyboard.moveHorizontal(1); require(f.keyboard.selectedKey() == key, "horizontal navigation returns to appended Backquote");
-	TestVideoOutput output(256, 192);
+	TestVideoOutput output(256, 192, 2);
 	VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 192);
 	Font font; presenter.default_font = &font;
 	HostOnScreenKeyboard view(f.keyboard); view.queueRenderCommands(presenter);
@@ -241,7 +241,7 @@ void testFunctionPagesAndView() {
 	}
 	f.keyboard.close(); f.sample(); require(!f.pressed(hid_key_usage::Q), "close clears hidden-page sources");
 	f.keyboard.open(); f.keyboard.setPage(static_cast<size_t>(KeyboardPage::Functions));
-	TestVideoOutput output(256, 192);
+	TestVideoOutput output(256, 192, 2);
 	VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 192);
 	Font font; presenter.default_font = &font;
 	HostOnScreenKeyboard view(f.keyboard); view.queueRenderCommands(presenter);
@@ -338,7 +338,7 @@ void testExplicitRowStarts() {
 	f.keyboard.moveHorizontal(1); require(f.keyboard.selectedKey() == w, "horizontal navigation skips non-key holes");
 	f.keyboard.moveHorizontal(1); require(f.keyboard.selectedKey() == q, "horizontal wrap follows only physical key identities");
 	f.keyboard.moveHorizontal(-1); require(f.keyboard.selectedKey() == w, "reverse horizontal navigation preserves authored ordering");
-	TestVideoOutput output(256, 192);
+	TestVideoOutput output(256, 192, 2);
 	VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 192);
 	Font font; presenter.default_font = &font;
 	HostOnScreenKeyboard view(f.keyboard); view.queueRenderCommands(presenter);

@@ -36,7 +36,7 @@ public:
 
 class OffscreenOutput final : public VideoOutput {
 public:
-	OffscreenOutput() : VideoOutput(320, 240) {}
+	OffscreenOutput() : VideoOutput(320, 240, 2) {}
 	void setDisplaySize(i32, i32, i32 width, i32 height) override {
 		visibleViewportBounds = {0, 0, static_cast<f32>(width), static_cast<f32>(height), 0};
 	}

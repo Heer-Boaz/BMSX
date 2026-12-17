@@ -53,7 +53,7 @@ void testNativeMoveTarget() {
 	LibretroInput input(supervisor); input.setInputPollCallback(poll); input.setInputStateCallback(state);
 	input.setControllerDevice(0, RETRO_DEVICE_JOYPAD); input.setControllerDevice(1, RETRO_DEVICE_JOYPAD);
 	Runtime runtime({{}, std::nullopt, PSX_MACHINE_SPEC}, input);
-	TestVideoOutput output(w, h);
+	TestVideoOutput output(w, h, 2);
 	VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(w, h, PSX_MACHINE_SPEC.gxGpuVramBytes), w, h);
 	Font font; presenter.default_font = &font; RenderPresentationState presentation;
 	HostRewind rewind(runtime, presenter, presentation);
@@ -134,7 +134,7 @@ int main() {
 		input.setInputStateCallback(state);
 		input.setControllerDevice(0, RETRO_DEVICE_JOYPAD);
 		Runtime runtime({{}, std::nullopt, PSX_MACHINE_SPEC}, input);
-		TestVideoOutput output(width, height);
+		TestVideoOutput output(width, height, 2);
 		VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes), width, height);
 		Font font;
 		presenter.default_font = &font;

@@ -30,7 +30,7 @@ void testVisibleViewport() {
 	LibretroInput input(supervisor);
 	input.setInputPollCallback(poll);
 	input.setInputStateCallback(state);
-	TestVideoOutput video(256, 192);
+	TestVideoOutput video(256, 192, 2);
 	VideoPresenter presenter(video, std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 192);
 	Font font;
 	presenter.default_font = &font;
@@ -92,7 +92,7 @@ void testVisibleViewport() {
 void testDocking() {
 	LibretroInput input(supervisor);
 	input.setInputPollCallback(poll); input.setInputStateCallback(state);
-	TestVideoOutput video(256, 212);
+	TestVideoOutput video(256, 212, 2);
 	VideoPresenter presenter(video, std::make_unique<SoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 212);
 	Font font; presenter.default_font = &font;
 	OnScreenKeyboard keyboard(input, NATIVE_KEYBOARD_PAGES); HostOnScreenKeyboard view(keyboard);
@@ -139,7 +139,7 @@ void testDocking() {
 void testTransparentPixels() {
 	constexpr i32 width = 320, height = 240;
 	LibretroInput input(supervisor); input.setInputPollCallback(poll); input.setInputStateCallback(state);
-	TestVideoOutput video(width, height);
+	TestVideoOutput video(width, height, 2);
 	auto software = std::make_unique<SoftwareBackend>(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	SoftwareBackend* backend = software.get(); backend->resizePresentationTarget(width, height);
 	VideoPresenter presenter(video, std::move(software), width, height);
@@ -192,7 +192,7 @@ void testTransparentPixels() {
 
 void testPictogramGeometryAndFeedback() {
 	LibretroInput input(supervisor); input.setInputPollCallback(poll); input.setInputStateCallback(state);
-	TestVideoOutput output(256, 192);
+	TestVideoOutput output(256, 192, 2);
 	auto software = std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	SoftwareBackend* backend = software.get(); backend->resizePresentationTarget(256, 192);
 	VideoPresenter presenter(output, std::move(software), 256, 192);
@@ -254,7 +254,7 @@ void testPictogramGeometryAndFeedback() {
 
 void testShiftReleasedBeforeFirstPaint() {
 	LibretroInput input(supervisor); input.setInputPollCallback(poll); input.setInputStateCallback(state);
-	TestVideoOutput output(256, 192);
+	TestVideoOutput output(256, 192, 2);
 	VideoPresenter presenter(output, std::make_unique<SoftwareBackend>(256, 192, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 192);
 	Font font; presenter.default_font = &font;
 	OnScreenKeyboard keyboard(input, NATIVE_KEYBOARD_PAGES); keyboard.open();
@@ -274,7 +274,7 @@ void testFeedback() {
 	constexpr u32 textColor = 0xffefefefu;
 	constexpr u32 pressedTextColor = 0xffffe09au;
 	constexpr size_t q = 15u, w = 16u, backspace = 13u, shift = 41u, control = 53u;
-	TestVideoOutput video(320, 240);
+	TestVideoOutput video(320, 240, 2);
 	VideoPresenter presenter(video, std::make_unique<SoftwareBackend>(320, 240, PSX_MACHINE_SPEC.gxGpuVramBytes), 320, 240);
 	Font font;
 	presenter.default_font = &font;

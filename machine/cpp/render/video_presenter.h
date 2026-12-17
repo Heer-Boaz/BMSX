@@ -33,11 +33,6 @@ class RenderGraphRuntime;
  * different dimensions for the next presentation.
  * ============================================================================ */
 
-// The presentation target holds two pixels per scanout pixel on each axis, so
-// the CRT can shape the inside of a source pixel: a scanline's beam and gap, a
-// blur towards the nearer neighbour.
-constexpr i32 PRESENTATION_TARGET_SCALE = 2;
-
 struct GameFrameObserver {
 	void (*committed)(void* context, u32 sequence) = nullptr;
 	void* context = nullptr;
@@ -67,6 +62,7 @@ public:
 	Vec2 canvasSize;         // Allocated backing-buffer size; changes only when presenting.
 	Vec2 offscreenCanvasSize;// Native PCRTC source size, independent of the host surface.
 
+	i32 presentationScale() const { return m_output.presentationScale; }
 	void setScanoutSize(i32 width, i32 height);
 	void setFixedRenderTargetSize(i32 width, i32 height, i32 viewportWidth, i32 viewportHeight);
 	void useScanoutRenderTargetSize();

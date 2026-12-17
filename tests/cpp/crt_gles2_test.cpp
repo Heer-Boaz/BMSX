@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
 	for (const u8 value : CRTPipeline::noiseTextureBytes()) fingerprint = fmix32(fingerprint ^ value);
 	require(fingerprint == 0xa0a78f1au, "shared TS/C++ grain corpus fingerprint");
 	bool framebuffer = false, measure = false;
-	i32 width = 320, height = 240;
+	i32 width = 320, height = 240, scale = 2;
 	const char* output = nullptr;
 	const char* reference = nullptr;
 	for (int index = 1; index < argc; ++index) {
@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
 		else if (std::strcmp(argv[index], "--measure") == 0) measure = true;
 		else if (std::strcmp(argv[index], "--output") == 0) output = argv[++index];
 		else if (std::strcmp(argv[index], "--reference") == 0) reference = argv[++index];
+		else if (std::strcmp(argv[index], "--scale") == 0) scale = std::stoi(argv[++index]);
 		else if (std::strcmp(argv[index], "--size") == 0) {
 			width = std::stoi(argv[++index]);
 			height = std::stoi(argv[++index]);
@@ -77,8 +78,9 @@ int main(int argc, char** argv) {
 		backend.onContextReset();
 		RenderPassLibrary library(&backend, nullptr);
 		auto& state = library.getStateRef<CRTPipelineState>("crt");
-		// The presenter draws the CRT at twice its source size.
-		const i32 targetWidth = width * 2, targetHeight = height * 2;
+		// The presenter draws the CRT at its presentation scale.
+		const i32 targetWidth = width * scale, targetHeight = height * scale;
+		state.scale = scale;
 		state.width = targetWidth;
 		state.srcWidth = width;
 		state.height = targetHeight;
@@ -162,7 +164,7 @@ int main(int argc, char** argv) {
 				glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
 				if (flags == 1u) {
 					std::array<bool, 256> levels{};
-					for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < width; ++x)
+					for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x)
 						levels[repeated[(y * targetWidth + x) * 4]] = true;
 					std::printf("CRT reference noise grey_levels=%zu\n", static_cast<size_t>(std::count(levels.begin(), levels.end(), true)));
 				}
@@ -178,10 +180,18 @@ int main(int argc, char** argv) {
 			const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / samples;
 			glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 			if (reference && (flags & 1u) == 0u) require(pixels == repeated, "non-noise effects preserve reference shader pixels");
+			if (flags == 4u) {
+				// Beam and gap alternate per target line; the left half of the source is flat.
+				for (i32 y = 0; y + 1 < targetHeight; y += 2) {
+					const u8 beam = pixels[(targetHeight - 1 - y) * targetWidth * 4];
+					const u8 gap = pixels[(targetHeight - 2 - y) * targetWidth * 4];
+					require(beam > gap, "the beam line is brighter than the gap line below it");
+				}
+			}
 			if (flags == 1u || flags == 3u || flags == 17u) {
 				const auto noise = CRTPipeline::noiseTextureBytes();
 				// One grain per target pixel; the left half of the source is flat.
-				for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < width; ++x) {
+				for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x) {
 					const u32 nx = (x + (state.noisePhase & 511u)) & 511u;
 					const u32 ny = (y + state.noisePhase / 512u) & 255u;
 					const size_t at = (ny * 512u + nx) * 4u;
@@ -212,7 +222,7 @@ int main(int argc, char** argv) {
 			glReadPixels(0, 0, targetWidth, targetHeight, GL_RGBA, GL_UNSIGNED_BYTE, repeated.data());
 			require(pixels == repeated, "identical CRT state produces identical output");
 			std::array<bool, 256> levels{};
-			for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < width; ++x)
+			for (i32 y = 0; y < targetHeight; ++y) for (i32 x = 0; x < targetWidth / 2; ++x)
 				levels[pixels[(y * targetWidth + x) * 4]] = true;
 			std::printf("CRT flags=%u avg_ms=%.3f grey_levels=%zu\n", flags, elapsed,
 				static_cast<size_t>(std::count(levels.begin(), levels.end(), true)));

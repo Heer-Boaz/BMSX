@@ -86,16 +86,16 @@ void initCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
 }
 
 static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pipeline, u32 effects) {
-	char defines[256];
+	char defines[320];
 	std::snprintf(defines, sizeof(defines),
 		"#define u_enableNoise %s\n#define u_enableColorBleed %s\n"
 		"#define u_enableScanlines %s\n#define u_enableBlur %s\n"
 		"#define u_enableGlow %s\n#define u_enableFringing %s\n#define u_enableAperture %s\n"
-		"#define BMSX_CRT_NOISE_REPEAT %u\n",
+		"#define BMSX_CRT_NOISE_REPEAT %u\n#define BMSX_CRT_SCALE %u\n",
 		(effects & 1u) ? "true" : "false", (effects & 2u) ? "true" : "false",
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
-		(effects & 64u) ? "true" : "false", (effects >> 7u) & 1u);
+		(effects & 64u) ? "true" : "false", (effects >> 7u) & 1u, ((effects >> 8u) & 1u) + 1u);
 	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines);
 
 	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
@@ -197,7 +197,7 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 	const bool repeatNoise = options.applyNoise
 		&& state.srcWidth <= static_cast<i32>(NOISE_WIDTH)
 		&& state.srcHeight <= static_cast<i32>(NOISE_HEIGHT);
-	const u32 programKey = effects | (static_cast<u32>(repeatNoise) << 7u);
+	const u32 programKey = effects | (static_cast<u32>(repeatNoise) << 7u) | (static_cast<u32>(state.scale - 1) << 8u);
 	auto& program = pipeline.programs[programKey];
 	if (program.program == 0) initializeCrtProgram(backend, program, programKey);
 	if (kCRTVerboseLog) {

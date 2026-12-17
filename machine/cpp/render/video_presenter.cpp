@@ -24,7 +24,7 @@ VideoPresenter::VideoPresenter(VideoOutput& output, std::unique_ptr<GPUBackend> 
 	, offscreenCanvasSize{static_cast<f32>(viewportWidth), static_cast<f32>(viewportHeight)}
 	, m_output(output)
 	, m_backend(std::move(backend))
-	, m_targetSize{static_cast<f32>(viewportWidth * PRESENTATION_TARGET_SCALE), static_cast<f32>(viewportHeight * PRESENTATION_TARGET_SCALE)}
+	, m_targetSize{static_cast<f32>(viewportWidth * output.presentationScale), static_cast<f32>(viewportHeight * output.presentationScale)}
 {
 }
 
@@ -37,7 +37,7 @@ VideoPresenter::~VideoPresenter() {
 void VideoPresenter::setScanoutSize(i32 width, i32 height) {
 	if (!fixedRenderTargetSize) {
 		viewportSize = {static_cast<f32>(width), static_cast<f32>(height)};
-		m_targetSize = {static_cast<f32>(width * PRESENTATION_TARGET_SCALE), static_cast<f32>(height * PRESENTATION_TARGET_SCALE)};
+		m_targetSize = {static_cast<f32>(width * m_output.presentationScale), static_cast<f32>(height * m_output.presentationScale)};
 	}
 	if (offscreenCanvasSize.x == static_cast<f32>(width) && offscreenCanvasSize.y == static_cast<f32>(height)) return;
 	offscreenCanvasSize = {static_cast<f32>(width), static_cast<f32>(height)};
@@ -53,7 +53,8 @@ void VideoPresenter::setFixedRenderTargetSize(i32 width, i32 height, i32 viewpor
 void VideoPresenter::useScanoutRenderTargetSize() {
 	fixedRenderTargetSize = false;
 	viewportSize = offscreenCanvasSize;
-	m_targetSize = {offscreenCanvasSize.x * PRESENTATION_TARGET_SCALE, offscreenCanvasSize.y * PRESENTATION_TARGET_SCALE};
+	const f32 scale = static_cast<f32>(m_output.presentationScale);
+	m_targetSize = {offscreenCanvasSize.x * scale, offscreenCanvasSize.y * scale};
 }
 
 void VideoPresenter::clearTextures() {

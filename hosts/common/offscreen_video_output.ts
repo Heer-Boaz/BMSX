@@ -11,6 +11,7 @@ export class OffscreenVideoOutput implements VideoOutput {
 	public pointerCursor: PointerCursor = 'default';
 	public setPointerCursor(cursor: PointerCursor): void { this.pointerCursor = cursor; }
 	public readonly visibleViewportBounds: RectBounds;
+	public readonly presentationScale = 2;
 
 	public constructor(width: number, height: number) {
 		this.visibleViewportBounds = { left: 0, top: 0, right: width, bottom: height };

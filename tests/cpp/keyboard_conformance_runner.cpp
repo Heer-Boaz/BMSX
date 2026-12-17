@@ -61,7 +61,7 @@ struct Fixture {
 	std::array<u32, 2> pads{};
 
 	Fixture(i32 width, i32 height)
-		: width(width), height(height), output(width, height),
+		: width(width), height(height), output(width, height, 2),
 		  presenter(output, std::make_unique<SoftwareBackend>(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes), width, height) {
 		active = this;
 		input.setInputPollCallback(poll);

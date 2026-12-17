@@ -25,6 +25,9 @@ inline constexpr bool PLATFORM_CRT_SCANLINES = true;
 inline constexpr bool PLATFORM_CRT_BLUR = false;
 inline constexpr bool PLATFORM_CRT_GLOW = true;
 inline constexpr bool PLATFORM_CRT_FRINGING = true;
+// The Mali-400 shades the CRT at two target pixels per source pixel in about
+// four times its 1:1 time, which exceeds the frame.
+inline constexpr i32 PLATFORM_PRESENTATION_SCALE = 1;
 #else
 inline constexpr bool PLATFORM_REWIND_RECORDING = true;
 inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 6;
@@ -39,6 +42,7 @@ inline constexpr bool PLATFORM_CRT_SCANLINES = true;
 inline constexpr bool PLATFORM_CRT_BLUR = true;
 inline constexpr bool PLATFORM_CRT_GLOW = true;
 inline constexpr bool PLATFORM_CRT_FRINGING = true;
+inline constexpr i32 PLATFORM_PRESENTATION_SCALE = 2;
 #endif
 
 } // namespace bmsx

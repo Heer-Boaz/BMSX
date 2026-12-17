@@ -21,7 +21,7 @@ public:
 };
 
 static RgbaImage capture(std::unique_ptr<GPUBackend> backend) {
-	TestVideoOutput video(65, 3);
+	TestVideoOutput video(65, 3, 2);
 	backend->resizePresentationTarget(65, 3);
 	VideoPresenter presenter(video, std::move(backend), 65, 3);
 	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));

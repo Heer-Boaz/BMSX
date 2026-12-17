@@ -38,6 +38,7 @@ function writeCrtUniforms(out: Float32Array, state: RenderPassStateRegistry['crt
 	out[11] = opts.applyAperture ? 1 : 0;
 	out[12] = opts.noiseIntensity;
 	out[13] = opts.blurIntensity;
+	out[15] = state.scale;
 	out[16] = opts.colorBleed[0];
 	out[17] = opts.colorBleed[1];
 	out[18] = opts.colorBleed[2];

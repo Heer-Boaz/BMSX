@@ -103,6 +103,7 @@ void writeAutoCRTPipelineState(
 	crtState.height = static_cast<i32>(presenter->canvasSize.y);
 	crtState.srcWidth = static_cast<i32>(presenter->offscreenCanvasSize.x);
 	crtState.srcHeight = static_cast<i32>(presenter->offscreenCanvasSize.y);
+	crtState.scale = presenter->presentationScale();
 
 	crtState.colorTex = presentedHistoryTexture(ctx);
 

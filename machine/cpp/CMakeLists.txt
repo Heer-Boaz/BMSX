@@ -1012,6 +1012,7 @@ if(BMSX_BUILD_TESTS)
 			target_link_options(bmsx_crt_gles2_tests PRIVATE -static-libstdc++ -static-libgcc)
 		endif()
 		add_test(NAME bmsx_crt_gles2_tests COMMAND bmsx_crt_gles2_tests)
+		add_test(NAME bmsx_crt_gles2_scale1_tests COMMAND bmsx_crt_gles2_tests --scale 1)
 	endif()
 
 	if(BMSX_BUILD_EGL_TESTS)
