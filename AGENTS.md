@@ -9,6 +9,8 @@
   the framework already provides.
 - Trust our own code: no defensive checks, fallbacks, wrappers or normalization
   without a proven need.
+- Every interface accepts exactly one representation of a value. Convert only
+  where the other representation is actually used.
 - No shims, compatibility paths or temporary code. When a contract changes,
   change every owner and consumer and delete the old one in the same change.
 - Keep TypeScript and C++ alike in files, names, data structures, algorithms
