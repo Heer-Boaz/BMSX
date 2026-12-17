@@ -5,13 +5,12 @@ import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
 import { valueFromTag, type Value } from '../../../spec/blua32/value';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
-import { frameVarargWord, type CallFrame } from '../frames/call_state';
+import { frameIsBuiltin, frameVarargWord, type CallFrame } from '../frames/call_state';
 import { pcDomain, protoFrameSize, protoNumParams, protoVararg } from '../frames/closure';
 import { MAX_THREAD_VALUE_SLOTS } from '../frames/thread_record';
 import { RunResult } from '../run_result';
 import { valueString } from '../values/value';
-import { propagatedError, handleProtectedCallError } from './close';
-import { finishConcatReturns } from './concat';
+import { propagatedError, unwindError } from './close';
 import { resumePendingMemoryOperation } from './memory';
 import { PendingMemoryKind } from './memory_operation';
 import { executeCode } from './opcodes';
@@ -54,11 +53,17 @@ function handleRunLoopError(cpu: CPU, error: unknown): void {
 			reason = error.reason; value = valueString(luaFaultMessageString(reason));
 		} else throw error;
 		try {
-			if (!handleProtectedCallError(cpu, reason, value)) {
+			if (!unwindError(cpu, reason, value, false)) {
 				value = propagatedError(value);
-				if (!cpu.returnThreadError(value)) { cpu.enterLuaFaultException(reason, value); return; }
+				if (!cpu.returnThreadError(value)) {
+					// RFE cannot resume a builtin: the fault is its caller's.
+					const thread = cpu.activeThread;
+					if (thread.currentFrame !== null && frameIsBuiltin(thread.stackRegisters.getPayload(thread.base - 1))) cpu.leaveFrame(thread);
+					cpu.enterLuaFaultException(reason, value);
+					return;
+				}
 			}
-			if (cpu.returnedConcatBase) finishConcatReturns(cpu);
+			cpu.settle();
 			return;
 		} catch (next) { error = next; }
 	}
@@ -92,6 +97,9 @@ export function runLoop(cpu: CPU, instructionBudget: number, instrumented: boole
 	// A coroutine transfer selects another stack within this grant.
 	while (cpu.activeThread.currentFrame !== null) {
 		try {
+			// A builtin's frame on top runs before the next word issues.
+			cpu.settle();
+			if (cpu.activeThread.currentFrame === null) continue;
 			const stop = admitGrant(cpu);
 			if (stop !== null) return stop;
 			if (cpu.pendingMemory.kind !== PendingMemoryKind.None) {

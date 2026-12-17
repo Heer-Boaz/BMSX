@@ -76,9 +76,10 @@ test('test tools run, inspect and debug the cases of a suite', async t => {
 		const inspection = await tool('studio_inspect_test_target', { result: failedCase });
 		assert.deepEqual([inspection.mode, inspection.canResume, inspection.failures.map((item: any) => item.message)], ['post-mortem', false, [`probe_assert.lua:${ERROR}: probe failed at 4`]]);
 		const { frames } = await tool('studio_read_test_stack', { stack: inspection.failures[0].reference, start: 0, count: 10 });
-		// error is a BIOS function: its frame is on top, as in Lua's traceback.
-		assert.deepEqual([position(frames)[0][0], ...position(frames).slice(1)], ['error', ['descend', ERROR], ['descend', DEEPER], ['fails', CALL]]);
-		const source = await tool('studio_read_test_frame_source', { frame: frames[1].reference });
+		// The builtin that raises and the BIOS function error are frames on top, as in Lua's traceback.
+		assert.deepEqual([position(frames)[0][0], position(frames)[1][0], ...position(frames).slice(2)],
+			['__bmsx_error', 'error', ['descend', ERROR], ['descend', DEEPER], ['fails', CALL]]);
+		const source = await tool('studio_read_test_frame_source', { frame: frames[2].reference });
 		assert.deepEqual([source.path, source.text], ['probe_assert.lua', SUITE], 'the frame shows the suite as it ran');
 		const globals = inspection.globals.find((item: any) => item.domain === 0);
 		const { entries } = await tool('studio_read_test_values', { reference: globals.reference, start: 0, count: globals.count });

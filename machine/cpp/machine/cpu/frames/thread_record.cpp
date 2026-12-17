@@ -28,21 +28,20 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	switch (id) {
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = frame.flags();
-			const Value function = frame.function();
-			// A builtin's frame has no code: address 0.
-			const u32 code = valueIsBuiltinFunction(function) ? 0u : functionPc(memory, function);
+			const u32 code = frame.code();
 			out.push(valueInteger(code));
 			out.push(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception
-			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
+			// frame interrupted that Pc itself (CPU::readFrameCallSitePc). A builtin
+			// caller has no position.
 			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
-			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
+			out.push(valueInteger(callerPc == 0u || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) != 0u));
 			out.push(valueInteger(static_cast<u32>(pcDomain(code))));
 			out.push(valueBool((flags & FRAME_EXCEPTION) != 0u));
 			out.push(valueBool((valueHeader(*frame.linkSlot()) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED));
 			out.push(valueInteger(frame.end - frame.base));
-			out.push(valueInteger(code ? functionCaptureCount(memory, valueTag(function), valuePayload(function)) : 0u));
+			out.push(valueInteger(frame.captureCount()));
 			return;
 		}
 		case BuiltinFunctionId::GetFrameRegister:

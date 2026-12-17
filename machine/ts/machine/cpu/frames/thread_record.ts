@@ -1,14 +1,14 @@
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { HeapAllocator } from '../heap/heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_SLOT_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameLinkRegister, frameLinkDelta, FRAME_SLOT_CONT, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameInstruction, frameLinkDelta, FRAME_SLOT_CONT, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../../common/endian';
 import { ValueSlots } from '../values/value_slots';
 import { VALUE_SLOT_BYTES } from '../values/value_storage';
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionA } from '../../../spec/blua32/instruction_format';
 import type { BuiltinArgsView, BuiltinResults } from '../builtins/builtin_values';
 import type { GcHeap } from '../heap/gc_heap';
 import type { LuaHeap } from '../heap/lua_heap';
@@ -110,17 +110,30 @@ export class FrameCursor {
 	/** The frame's function: the value in the slot below its window. */
 	public get functionWord(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
 	public get functionTag(): number { return frameFunctionTag(this.functionWord); }
+	/** The function's bc[0]. A builtin has no code: 0 (C++ FrameCursor::code). */
+	public get code(): number {
+		const word = this.functionWord, tag = frameFunctionTag(word);
+		return tag === ValueTag.BuiltinFunction ? 0 : Closure.functionPc(this.memory, tag, word);
+	}
+	public get captureCount(): number {
+		const word = this.functionWord, tag = frameFunctionTag(word);
+		return tag === ValueTag.BuiltinFunction ? 0 : Closure.functionCaptureCount(this.memory, tag, word);
+	}
 	/** The FRAME_* kind, from the link. */
 	public get flags(): number { return frameLinkFlags(this.linkWord); }
+	/** The continuation of a detached frame (FRAME_CONT_*). */
+	public get contKind(): number { return this.memory.readRamRecordWord(this.stack + (this.linkIndex - FRAME_SLOT_CONT) * THREAD_STACK_SLOT_BYTES); }
 	public toCaller(): void {
-		const slot = this.linkIndex, link = this.tag(slot);
-		if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) {
+		const slot = this.linkIndex, link = this.tag(slot), type = link & FRAME_TYPE_MASK;
+		if (type === FRAME_TYPE_DETACHED) {
 			this.end = slot - FRAME_DETACHED_SLOTS;
 			const delta = frameLinkDelta(link);
 			this.base = delta ? slot - delta : 0;
 		} else {
-			this.end = (link & FRAME_TYPE_MASK) === FRAME_TYPE_PROTECTED ? slot - FRAME_SLOT_PROTECTED : slot;
-			this.base = slot - frameLinkRegister(this.memory, link);
+			this.end = slot;
+			// frame_prevd for a pcall target, frame_prevl (the CALL word's A) otherwise.
+			this.base = type === FRAME_TYPE_PROTECTED ? slot + 1 - frameLinkDelta(link)
+				: slot - instructionA(frameInstruction(this.memory, link));
 		}
 	}
 }
@@ -151,18 +164,18 @@ export class ThreadRecords {
 		this.readLayout(thread, layout);
 		const frame = this.cursor.toFrame(thread, index, depth);
 		if (id === BuiltinFunctionId.FrameHeader) {
-			const flags = frame.flags, tag = frame.functionTag, word = frame.functionWord;
-			out.push(valueInteger(Closure.functionPc(memory, tag, word)));
+			const flags = frame.flags, code = frame.code;
+			out.push(valueInteger(code));
 			out.push(valueInteger(positions(thread, index)));
-			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp).
+			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp). A builtin caller has no position.
 			const callerPc = index ? positions(thread, index - 1) : 0;
-			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
+			out.push(valueInteger(callerPc === 0 || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-			out.push(valueInteger(Closure.pcDomain(Closure.functionPc(memory, tag, word)) >>> 0));
+			out.push(valueInteger(Closure.pcDomain(code) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
-			out.push(valueBool((flags & FRAME_PROTECTED) !== 0));
+			out.push(valueBool((frame.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_PROTECTED));
 			out.push(valueInteger(frame.end - frame.base));
-			out.push(valueInteger(Closure.functionCaptureCount(memory, tag, word)));
+			out.push(valueInteger(frame.captureCount));
 			return;
 		}
 
@@ -179,7 +192,7 @@ export class ThreadRecords {
 			// A live frame slot reads as its function, without the link.
 			else out.push(this.values.get(slot));
 		} else {
-			if (operand >= Closure.functionCaptureCount(memory, frame.functionTag, frame.functionWord)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (operand >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const cell = Closure.captureAddress(memory, frame.functionWord, operand);
 			if (writing) Upvalue.store(heap, cell, registers.getTag(base + 3), registers.getPayload(base + 3));
 			else out.push(Upvalue.load(memory, cell));

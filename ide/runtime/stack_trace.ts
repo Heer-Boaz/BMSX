@@ -8,6 +8,8 @@ import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
@@ -33,7 +35,9 @@ export type StackTraceFrame = SourceStackTraceFrame | InstructionStackTraceFrame
 export type RuntimeStackFrame = {
 	readonly executionDomainId: ExecutionDomainId;
 	readonly toolingImage: Blua32SourceImage;
+	/** 0 for a builtin, which has no code: `function` then names it. */
 	readonly functionAddress: number;
+	readonly function: Value;
 	readonly functionIndex: number;
 	readonly tracePc: number;
 };
@@ -51,7 +55,7 @@ export function readRuntimeStackFrames(cpu: CPU, sources: RuntimeSourceState): R
 		const executionDomainId = cpu.readFrameExecutionDomain(index);
 		const toolingImage = (executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge)!;
 		const functionAddress = cpu.readFrameFunctionAddress(index);
-		frames[index] = { executionDomainId, toolingImage, functionAddress,
+		frames[index] = { executionDomainId, toolingImage, functionAddress, function: cpu.readThreadFrameFunction(cpu.activeThread.address, index),
 			functionIndex: blua32FunctionIndexAtAddress(toolingImage.layout, functionAddress),
 			tracePc: index + 1 < depth && !cpu.readFrameReturnsToCompletionLatch(index + 1)
 				? cpu.readFrameCallSitePc(index + 1) : cpu.readFramePc(index) };
@@ -93,7 +97,8 @@ export function buildLuaStackFrames(faultFrames: readonly RuntimeStackFrame[]): 
 				kind: 'instruction',
 				executionDomainId: entry.executionDomainId,
 				instructionAddress: entry.tracePc,
-				functionName: `function@${entry.functionAddress.toString(16)}`,
+				functionName: entry.functionAddress === 0 ? LUA_BOOT_PRIMITIVES.find(primitive => primitive.id === valuePayload(entry.function))!.name
+					: `function@${entry.functionAddress.toString(16)}`,
 			});
 			continue;
 		}

@@ -1,3 +1,4 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import {
 	buildErrorStackString,
 	formatRuntimeErrorLocation,
@@ -69,6 +70,7 @@ export type RuntimeCpuFaultFrame = {
 	readonly executionDomainId: ExecutionDomainId;
 	readonly toolingImage: Blua32SourceImage;
 	readonly functionAddress: number;
+	readonly function: Value;
 	readonly functionIndex: number;
 	readonly codeAddress: number;
 	readonly codeByteCount: number;
@@ -155,7 +157,8 @@ function captureRuntimeCpuFaultFrames(
 		const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
 		// A load() function is a heap prototype, read in place. ROM entries belong to the linked image.
 		const codeAddress = functionAddress;
-		const codeByteCount = functionIndex < 0 ? protoSizeBc(memory.guestWords, functionAddress) * INSTRUCTION_BYTES
+		// A builtin (address 0) has none.
+		const codeByteCount = functionAddress === 0 ? 0 : functionIndex < 0 ? protoSizeBc(memory.guestWords, functionAddress) * INSTRUCTION_BYTES
 			: image.layout.functions[functionIndex].codeByteCount;
 		const registerCount = cpu.getFrameRegisterCount(frameIndex);
 		const registers = new Array<ValueSnapshot>(registerCount);
@@ -173,6 +176,7 @@ function captureRuntimeCpuFaultFrames(
 			executionDomainId,
 			toolingImage: image,
 			functionAddress,
+			function: cpu.readThreadFrameFunction(cpu.activeThread.address, frameIndex),
 			functionIndex,
 			codeAddress,
 			codeByteCount,

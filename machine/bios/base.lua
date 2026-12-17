@@ -79,7 +79,7 @@ global<const> next, type, setmetatable, getmetatable, rawget, rawset, getglobal,
 
 -- lbaselib.c luaB_error: a String message gets the position of the function
 -- at level (1, its caller, by default) unless the level is 0 (luaL_where).
--- The walk stays in this body: a call would add a frame.
+-- Every frame is a level, a builtin's as well (lj_debug.c lj_debug_frame).
 global<const> error = function(message, level)
 	if level == nil then
 		level = 1
@@ -90,43 +90,36 @@ global<const> error = function(message, level)
 		raise(message)
 	end
 	local thread<const> = running()
-	local index = frame_count(thread) - 1
+	-- This function's frame: the frame of frame_count itself lies above it.
+	local index = frame_count(thread) - 2
 	-- An inlined call has no frame of its own, and Lua counts it as a level all
 	-- the same: inner is the depth of inlined calls open where frame index
 	-- stands, depth the one the walk has reached.
 	local directory, record, domain
+	local code = 0
 	local inner = 0
 	local depth = 0
-	-- Lua's C functions have no current line. A pcall or xpcall target sits
-	-- on such a function, and the BIOS is Lua's C library.
-	local protected_caller = false
 	while level > 0 and index >= 0 do
 		if depth > 0 then
 			depth = depth - 1
 		else
-			local entered = true
-			if protected_caller then
-				protected_caller = false
-				index = index - 1
-			else
-				local _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, protected<const> = frame_header(thread, index)
-				protected_caller = protected
-				entered = not protected
-				if entered then
-					index = index - 1
+			index = index - 1
+			if index >= 0 then
+				local address<const>, _<const>, _<const>, _<const>, owner<const> = frame_header(thread, index)
+				code = address
+				inner = 0
+				-- A builtin has no code and no current line (luaL_where).
+				if address ~= 0 then
+					local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
+					domain = owner
+					directory, record, inner = lines.lookup(domain, call_site)
 				end
-			end
-			if entered and index >= 0 then
-				local _<const>, _<const>, _<const>, _<const>, owner<const> = frame_header(thread, index)
-				local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
-				domain = owner
-				directory, record, inner = lines.lookup(domain, call_site)
 				depth = inner
 			end
 		end
 		level = level - 1
 	end
-	if protected_caller or index < 0 then
+	if index < 0 or code == 0 then
 		raise(message)
 	end
 	if domain == system_execution_domain then

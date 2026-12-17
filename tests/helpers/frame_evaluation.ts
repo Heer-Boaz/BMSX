@@ -311,16 +311,16 @@ local ok, value = coroutine.resume(a, 17)
 assert(ok and value == 17)
 ok, value = coroutine.resume(b, 27)
 assert(ok and value == 27)
-assert(frame_count(a) == 1 and frame_count(b) == 1)
+assert(frame_count(a) == 2 and frame_count(b) == 2)
 local _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, reserved<const>, captures<const> = frame_header(a, 0.0)
-assert(reserved > 1 and captures == 1)
+-- A suspended frame extends to the frame above it: here the yield's.
+assert(reserved >= 1 and captures == 1)
 assert(get_frame_register(a, 0, 0.0) == 17 and get_frame_register(b, 0, 0) == 27)
--- The later select reserves more argument scratch than the already executed
--- yield. Its last reserved slot is above current top, but still inspectable.
 set_frame_register(a, 0.0, reserved - 1, 73)
 assert(get_frame_register(a, 0, reserved - 1) == 73)
-set_frame_register(a, 0, reserved - 1, nil)
-assert(get_frame_register(a, 0, reserved - 1) == nil)
+set_frame_register(a, 0, 0, 17)
+-- The yield's own frame holds its argument.
+assert(get_frame_register(a, 1, 0) == 17)
 assert(get_frame_upvalue(a, 0.0, 0.0) == 41 and get_frame_upvalue(b, 0, 0) == 51)
 set_frame_upvalue(a, 0, 0, nil)
 assert(get_frame_upvalue(a, 0, 0) == nil)
@@ -329,7 +329,7 @@ set_frame_upvalue(b, 0, 0, 53)
 local reject<const> = function(operation, ...)
  local accepted, message = pcall(operation, ...)
  assert(not accepted and message == 'Invalid argument.', message)
- assert(frame_count(a) == 1 and frame_count(b) == 1)
+ assert(frame_count(a) == 2 and frame_count(b) == 2)
  assert(get_frame_register(a, 0, 0) == 17 and get_frame_register(b, 0, 0) == 27)
  assert(get_frame_upvalue(a, 0, 0) == 43 and get_frame_upvalue(b, 0, 0) == 53)
 end
@@ -343,7 +343,7 @@ end
 for _, operation in ipairs({ frame_header, get_frame_register, set_frame_register, get_frame_upvalue, set_frame_upvalue }) do
  reject(operation, a)
  reject(operation, empty, 0, 0, 99)
- for _, index in ipairs({ -1, 1, 0x80000, 0.5, '0' }) do reject(operation, a, index, 0, 99) end
+ for _, index in ipairs({ -1, 2, 0x80000, 0.5, '0' }) do reject(operation, a, index, 0, 99) end
 end
 for _, operation in ipairs({ get_frame_register, set_frame_register }) do
  reject(operation, a, 0)
@@ -412,7 +412,7 @@ return true`,
 	physical_frame: `
 local shared = { count = 10 }
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local ok, r, u, p, reader = repl.evaluate('return (function() return reg(0), upvalue(0), pc, reg end)()', '=physical', 'frame', index)
  assert(ok and r == value and u == shared and p > 0)
  assert(not pcall(reader, 0))
@@ -423,16 +423,20 @@ end
 return exercise({})`,
 	physical_header: `
 local thread<const> = coroutine.running()
-local index<const> = frame_count(thread) - 1
+local index<const> = frame_count(thread) - 2
 local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const>, protected<const> = frame_header(thread, index)
 assert(select('#', frame_header(thread, index)) == 9)
-assert(address > 0 and pc > 0 and site > 0)
+-- The case is the target of a pcall, whose own frame lies below it: a builtin has no code and
+-- no position, and it holds the call site.
+assert(address > 0 and pc > 0 and site == 0)
 assert(not completion and domain == 0xffffffff and not exception and protected)
+local caller<const>, caller_pc<const>, caller_site<const> = frame_header(thread, index - 1)
+assert(caller == 0 and caller_pc == 0 and caller_site > 0)
 return true`,
 	retired_scope_metadata: `
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  weak[1] = names
  local scope<const> = frame_bindings.open(index, names, index)
@@ -451,7 +455,7 @@ return true`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
-  local index<const> = frame_count(coroutine.running()) - 1
+  local index<const> = frame_count(coroutine.running()) - 2
   local ok, message = repl.evaluate('coroutine.yield(42)', '=abandoned-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
@@ -472,7 +476,7 @@ readers = {}
 writers = {}
 local create = function(...)
  return coroutine.create(function(slot, value, ...)
-  local index<const> = frame_count(coroutine.running()) - 1
+  local index<const> = frame_count(coroutine.running()) - 2
   local ok, message = repl.evaluate('readers[slot] = function() return value end; writers[slot] = function(v) value = v end; coroutine.yield(42)', '=isolated-scope', 'frame', index, { slot = { index = 0, available = true }, value = { index = 1, available = true } })
   assert(ok, message)
   return slot, value
@@ -503,7 +507,7 @@ assert(next(require('debug/frame_scopes').active) == nil, 'both scopes retired')
 return true`,
 	close_running_coroutine: `
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local ok, result = repl.evaluate('local closed = pcall(coroutine.close, coroutine.running()); assert(not closed); value = value + 1; return value', '=cannot-close-running', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and result == 18 and value == 18)
  assert(next(require('debug/frame_scopes').active) == nil)
@@ -514,7 +518,7 @@ return exercise(17)`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local exercise = function(...)
  local co = coroutine.create(function(value, ...)
-  local index<const> = frame_count(coroutine.running()) - 1
+  local index<const> = frame_count(coroutine.running()) - 2
   local ok, message = repl.evaluate('escaped = function() return value end; coroutine.yield(42)', '=close-scope', 'frame', index, { value = { index = 0, available = true } })
   assert(ok, message)
   return value
@@ -534,7 +538,7 @@ assert(weak[1] == nil, 'closed frame accessors cannot keep an abandoned thread a
 return true`,
 	named_entry: `
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local ok, a, b, c = repl.evaluate('value = value + 1; return value, nil, false', '=named-entry', 'frame', index, { value = { index = 0, available = true } })
  assert(ok and a == 42 and b == nil and c == false and value == 42)
  ok, a = repl.evaluate('value = value + 1; escaped = function() return value end; error("named failure")', '=named-error', 'frame', index, { value = { index = 0, available = true } })
@@ -555,7 +559,7 @@ end
 return park(42)`,
 	call_results: `
 local exercise = function(tuple, spread, receiver, wide, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local names<const> = { tuple = { index = 0, available = true }, spread = { index = 1, available = true }, receiver = { index = 2, available = true }, wide = { index = 3, available = true } }
  local verify<const> = function(source, ...)
   local values<const> = table.pack(repl.evaluate(source, '=frame-results', 'frame', index, names))
@@ -593,7 +597,7 @@ return exercise(
 local make = function(seed, open)
  local captured = seed
  local exercise = function(value, object, ...)
-  local index<const> = frame_count(coroutine.running()) - 1
+  local index<const> = frame_count(coroutine.running()) - 2
   local names<const> = {
    value = { index = 0, upvalue = false, available = true, is_const = false },
    object = { index = 1, upvalue = false, available = true, is_const = true },
@@ -647,7 +651,7 @@ assert(reader() == 44)
 return true`,
 	coroutine: `
 local co = coroutine.create(function(value)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local ok, result = repl.evaluate('value = value + 1; coroutine.yield(value); value = value + 1; return value', '=thread-frame', 'frame', index, names)
  assert(ok and result == 12 and value == 12)
@@ -661,7 +665,7 @@ assert(ok and value == 12)
 return true`,
 	lexical_symbols: `
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local scope<const> = frame_bindings.open(index, names, index)
  local f<const> = lua_compiler.syntax_factory
@@ -699,7 +703,7 @@ return exercise(17)`,
 local weak<const> = setmetatable({}, { __mode = 'v' })
 local create = function(...)
  local co<const> = coroutine.create(function(value)
-  local index<const> = frame_count(coroutine.running()) - 1
+  local index<const> = frame_count(coroutine.running()) - 2
   local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
   local ok, reader = repl.evaluate('return function() return value end', '=frame-release', 'frame', index, names)
   assert(ok and value == 17)
@@ -719,7 +723,7 @@ assert(not ok and message == 'Selected frame evaluation has ended.')
 return true`,
 	public_names: `
 local exercise = function(value, ...)
- local index<const> = frame_count(coroutine.running()) - 1
+ local index<const> = frame_count(coroutine.running()) - 2
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
  local protected<const> = pcall
  pcall = false

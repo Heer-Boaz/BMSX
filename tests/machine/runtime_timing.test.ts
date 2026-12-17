@@ -600,8 +600,8 @@ test('a refused TSETV faults once through pcall after its current and fresh coll
 	const fs = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
 	for (let n = 0; n < 3; ++n) cpu.run(1);
-	assert.equal(cpu.getFrameDepth(), 2);
-	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(1);
+	assert.equal(cpu.getFrameDepth(), 3);
+	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(2);
 	const callee = cpu.rootThread.currentFrame!;
 	const tables = cpu.gc.tables, budget = cpu.luaHeap, arena = cpu.heapAllocator;
 	budget.setCollectionTarget(budget.capacity());

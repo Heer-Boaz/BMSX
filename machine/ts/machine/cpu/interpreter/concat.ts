@@ -1,19 +1,15 @@
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
 import { CONCAT_KEY } from '../../../spec/blua32/machine_strings';
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError } from '../errors';
-import { RESULT_FIELD_MASK, type CallFrame, concatResultBase, concatResultWord } from '../frames/call_state';
+import { FRAME_CONT_CAT, type CallFrame } from '../frames/call_state';
 import { valueNil, valueString, isNil, valueIsNumber, isConcatOperand } from '../values/value';
 import { invokeImplicit } from './table_ops';
 
-// Destination register of an unread concat prefix in a placement base word.
-const CONCAT_DEST_MASK = 0x3fff;
-
 // [base,end) is the unread prefix to the left of the current pair.
-function concatOperands(cpu: CPU, frame: CallFrame, dest: number, base: number, end: number, left: Value, right: Value): boolean {
+export function concatOperands(cpu: CPU, frame: CallFrame, dest: number, base: number, end: number, left: Value, right: Value): boolean {
 	const slots = frame.registers;
 	if (isConcatOperand(left) && isConcatOperand(right)) {
 		const ls = valueTag(left) === ValueTag.String, rs = valueTag(right) === ValueTag.String;
@@ -44,28 +40,13 @@ function concatOperands(cpu: CPU, frame: CallFrame, dest: number, base: number, 
 	if (isNil(method) && right !== left && valueTag(right) === ValueTag.Table)
 		method = cpu.gc.tables.metafield(valuePayload(right), CONCAT_KEY);
 	if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	invokeImplicit(cpu, frame, method, concatResultBase(dest, base), concatResultWord(end - base), left, right);
+	invokeImplicit(cpu, FRAME_CONT_CAT, method, left, right, undefined, base, end - base);
 	return true;
-}
-
-// Only the actual call/return owner enters this trampoline. Its result has
-// already been placed and the callee removed before we invoke another method.
-export function finishConcatReturns(cpu: CPU): void {
-	while (cpu.returnedConcatBase) {
-		const dest = cpu.returnedConcatBase, word = cpu.returnedConcatWord;
-		cpu.returnedConcatBase = 0;
-		const frame = cpu.activeThread.currentFrame!;
-		cpu.currentInstructionPc = frame.pc - INSTRUCTION_BYTES;
-		const first = dest & RESULT_FIELD_MASK, right = first + ((word >>> 16) & RESULT_FIELD_MASK);
-		if (right === first) frame.registers.set((dest >>> 15) & CONCAT_DEST_MASK, frame.registers.get(first));
-		else concatOperands(cpu, frame, (dest >>> 15) & CONCAT_DEST_MASK, first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
-	}
 }
 
 // lj_meta_cat: consume the primitive suffix on the live stack. Only a metamethod transfers
 // control; its continuation owns the unread prefix. BC_CAT A,B,C: A = B .. ~ .. C, with B < C.
 export function executeConcat(cpu: CPU, frame: CallFrame, dest: number, b: number, c: number): boolean {
 	const slots = frame.registers;
-	if (!concatOperands(cpu, frame, dest, b, c - 1, slots.get(c - 1), slots.get(c))) return false;
-	finishConcatReturns(cpu); return true;
+	return concatOperands(cpu, frame, dest, b, c - 1, slots.get(c - 1), slots.get(c));
 }

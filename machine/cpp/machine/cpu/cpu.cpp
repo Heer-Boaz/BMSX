@@ -1028,7 +1028,7 @@ FrameCursor CPU::activeFrame(int frameIndex) const {
 }
 
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
-	return pcDomain(functionPc(m_memory, activeFrame(frameIndex).function()));
+	return pcDomain(activeFrame(frameIndex).code());
 }
 
 ExecutionDomainId CPU::readLastExecutionDomain() const {
@@ -1040,7 +1040,7 @@ u32 CPU::readCurrentInstructionPc() const {
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {
-	return functionPc(m_memory, activeFrame(frameIndex).function());
+	return activeFrame(frameIndex).code();
 }
 
 // The registers a function runs in: its prototype's framesize.
@@ -1102,7 +1102,8 @@ u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
 	const Value* slot = frame.linkSlot();
 	const u32 callerPc = frameResumePc(slot);
-	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
+	// A builtin caller has no position.
+	return callerPc == 0u || exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
 bool CPU::completionCallPending() const {
@@ -1150,8 +1151,7 @@ Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
 }
 
 int CPU::getFrameUpvalueCount(int frameIndex) const {
-	const Value function = activeFrame(frameIndex).function();
-	return static_cast<int>(functionCaptureCount(m_memory, valueTag(function), valuePayload(function)));
+	return static_cast<int>(activeFrame(frameIndex).captureCount());
 }
 
 Value CPU::readFrameUpvalue(int frameIndex, int upvalueIndex) const {

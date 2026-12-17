@@ -2,7 +2,7 @@ import { valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/
 import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
@@ -60,11 +60,6 @@ export class Thread {
 	/** A new coroutine's function, nil once it runs. */
 	public get entry(): Value { return valueFromTag(this.read(ThreadField.EntryTag), this.read(ThreadField.Entry)); }
 	public set entry(value: Value) { this.write(ThreadField.Entry, valuePayload(value)); this.write(ThreadField.EntryTag, valueTag(value)); }
-	public get callBase(): number { return this.read(ThreadField.CallBase) | 0; }
-	public get returnCount(): number { return this.read(ThreadField.ReturnCount); }
-	public setReturnWindow(base: number, count: number): void {
-		this.heap.memory.writeRamRecordPair(this.address + ThreadField.CallBase, base, count);
-	}
 	public get error(): Value { return valueFromTag(this.heap.memory.readRamRecordByte(this.address + ThreadField.ErrorKind), this.read(ThreadField.ErrorWord)); }
 	public set error(value: Value) {
 		this.heap.memory.writeRamRecordPair(this.address + ThreadField.ErrorWord, valuePayload(value), valueTag(value));
@@ -80,21 +75,9 @@ export class Thread {
 	public protectedWord(index: number, field: ProtectedField): number {
 		return this.heap.memory.readRamRecordWord(this.protectedAddress(index) + field);
 	}
-	public setMessageHandlerDepth(index: number, depth: number): void {
-		const kind = depth ? ProtectedCallKind.XPCallHandler : ProtectedCallKind.XPCallBody;
-		this.heap.memory.writeRamRecordByte(this.protectedAddress(index) + ProtectedField.Flags, kind | (depth << PROTECTED_HANDLER_SHIFT));
-	}
-	public protectedCaller(index: number): CallFrame | null {
-		const caller = this.protectedWord(index, ProtectedField.Caller);
-		// The issuer runs, or a return is handing over to it.
-		if (this.currentFrame !== null && this.running.stackBase === caller) return this.running;
-		if (this.handoverBound && this.handover.stackBase === caller) return this.handover;
-		return null;
-	}
 	public closingIndex(base: number, level: number): number {
 		const index = this.protectedDepth - 1;
-		return index >= 0 && (this.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.ClosingSlot
-			&& this.protectedWord(index, ProtectedField.Caller) === base
+		return index >= 0 && this.protectedWord(index, ProtectedField.Caller) === base
 			&& this.protectedWord(index, ProtectedField.Base) >= level ? index : -1;
 	}
 	public protectedValue(index: number): Value {
@@ -102,7 +85,7 @@ export class Thread {
 		const tag = flags >>> PROTECTED_VALUE_TAG_SHIFT;
 		return valueFromTag(tag, this.protectedWord(index, ProtectedField.ValueWord));
 	}
-	public pushProtectedCall(kind: ProtectedCallKind, parent: boolean, base: number, wanted: number, value: Value): number {
+	public pushClosing(slot: number, value: Value): void {
 		const index = this.protectedDepth;
 		const reserved = this.protectedCapacity;
 		if (index === reserved) {
@@ -112,15 +95,12 @@ export class Thread {
 		}
 		const address = this.protectedAddress(index);
 		const memory = this.heap.memory, ram = memory.ramData();
-		const valueFlag = valueTag(value) << PROTECTED_VALUE_TAG_SHIFT;
-		writeLE32(ram, address + ProtectedField.Flags, kind | (parent ? PROTECTED_CALL_PARENT : 0) | valueFlag);
-		writeLE32(ram, address + ProtectedField.Caller, this.callerKey);
-		writeLE32(ram, address + ProtectedField.Base, base);
-		writeLE32(ram, address + ProtectedField.Wanted, wanted);
+		writeLE32(ram, address + ProtectedField.Flags, valueTag(value) << PROTECTED_VALUE_TAG_SHIFT);
+		writeLE32(ram, address + ProtectedField.Caller, this.base);
+		writeLE32(ram, address + ProtectedField.Base, slot);
 		writeLE32(ram, address + ProtectedField.ValueWord, valuePayload(value));
 		memory.invalidateRamWrite(address, PROTECTED_CALL_BYTES);
 		this.protectedDepth = index + 1;
-		return index;
 	}
 
 	public bindStack(): void {
@@ -187,6 +167,12 @@ export class Thread {
 		frame.registers.unbind();
 	}
 
+	/** A builtin's frame: its arguments are its window (C++ Thread::enterBuiltin). */
+	public enterBuiltin(slot: number, nargs: number): void {
+		const frame = this.running;
+		frame.bindWindow(slot + 1, nargs);
+		this.enterFrame(frame);
+	}
 	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */
 	public enterFrame(frame: CallFrame): void {
 		this.currentFrame = frame;
@@ -244,8 +230,6 @@ export class Thread {
 	}
 	/** The running frame's base (ThreadField.Base); 0 without a frame. */
 	public get base(): number { return this.read(ThreadField.Base); }
-	/** How a protected record names the frame that issues it. */
-	public get callerKey(): number { return this.currentFrame !== null ? this.base : PROTECTED_NO_CALLER; }
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
 		const level = this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;

@@ -84,6 +84,15 @@ struct FrameCursor {
 	const Value* linkSlot() const { return stack + linkIndex(); }
 	// The frame's function: the value in the slot below its window, without the link.
 	Value function() const { return frameSlotFunction(stack[base - 1u]); }
+	// The function's bc[0]. A builtin has no code: 0.
+	u32 code() const {
+		const Value fn = function();
+		return valueIsBuiltinFunction(fn) ? 0u : functionPc(*memory, fn);
+	}
+	u32 captureCount() const {
+		const Value fn = function();
+		return valueIsBuiltinFunction(fn) ? 0u : functionCaptureCount(*memory, valueTag(fn), valuePayload(fn));
+	}
 	// The FRAME_* kind, from the link.
 	u32 flags() const { return frameLinkFlags(*linkSlot()); }
 	void toCaller() {

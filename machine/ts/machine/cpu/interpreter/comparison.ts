@@ -6,31 +6,17 @@ import { OpCode } from '../../../spec/blua32/opcode';
 import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
-import { PREDICATE_RESULT_BASE, RESULT_FIELD_MASK, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
-import { valueNil, isNil, isTruthy, valueIsNumber } from '../values/value';
+import { FRAME_CONT_CONDF, FRAME_CONT_CONDT, FRAME_CONT_RA, type CallFrame } from '../frames/call_state';
+import { valueNil, isNil, valueIsNumber } from '../values/value';
 import { valueArithmetic } from '../values/value_arithmetic';
-import { finishConcatReturns } from './concat';
-import { skipNextInstruction } from './dispatch';
 import { invokeImplicit } from './table_ops';
-
-export function finishOperatorResult(cpu: CPU, frame: CallFrame, dest: number, word: number, first: Value): void {
-	if (!(dest & PREDICATE_RESULT_BASE)) {
-		const slot = (dest & RESULT_FIELD_MASK) + ((word >>> 16) & RESULT_FIELD_MASK);
-		frame.registers.set(slot, first);
-		cpu.returnedConcatBase = dest; cpu.returnedConcatWord = word;
-		return;
-	}
-	// The comparison's JMP is the caller's next word: step over it when the method's answer
-	// does not take it.
-	if (isTruthy(first) !== ((dest & 1) !== 0)) skipNextInstruction(frame);
-}
 
 export const DEFERRED_COMPARISON = 2;
 
 // lj_meta_comp / lj_meta_equal: 0 or 1 decides the branch here; a Lua call consumes the
 // predicate at its continuation instead. `bc` is ISLT..ISNEN: the negated form of a comparison
 // is its opcode + 1. Returns whether the following JMP is taken, or DEFERRED_COMPARISON.
-export function executeDeferredComparison(cpu: CPU, frame: CallFrame, left: Value, right: Value, bc: number): number {
+export function executeDeferredComparison(cpu: CPU, left: Value, right: Value, bc: number): number {
 	const op = bc <= Bc.ISGE ? OpCode.LT : bc <= Bc.ISGT ? OpCode.LE : OpCode.EQ;
 	const expected = (bc & 1) === 0;
 	if (op !== OpCode.EQ && valueTag(left) === ValueTag.String && valueTag(right) === ValueTag.String) {
@@ -43,7 +29,7 @@ export function executeDeferredComparison(cpu: CPU, frame: CallFrame, left: Valu
 	if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
 		method = cpu.gc.tables.metafield(valuePayload(right), key, bit);
 	if (!isNil(method)) {
-		if (invokeImplicit(cpu, frame, method, PREDICATE_RESULT_BASE | +expected, SINGLE_CALL_RESULT, left, right)) finishConcatReturns(cpu);
+		invokeImplicit(cpu, expected ? FRAME_CONT_CONDT : FRAME_CONT_CONDF, method, left, right);
 		return DEFERRED_COMPARISON;
 	}
 	if (op !== OpCode.EQ) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -68,6 +54,6 @@ export function executeArithmetic(cpu: CPU, frame: CallFrame, operation: OpCode,
 	let method = valueTag(left) === ValueTag.Table ? cpu.gc.tables.metafield(valuePayload(left), key) : valueNil();
 	if (isNil(method) && valueTag(right) === ValueTag.Table) method = cpu.gc.tables.metafield(valuePayload(right), key);
 	if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	if (invokeImplicit(cpu, frame, method, destination, SINGLE_CALL_RESULT, left, right)) finishConcatReturns(cpu);
+	invokeImplicit(cpu, FRAME_CONT_RA, method, left, right);
 	return true;
 }

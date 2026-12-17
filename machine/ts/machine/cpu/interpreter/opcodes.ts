@@ -19,7 +19,7 @@ import { MM_EQUAL, TableLookupStatus } from '../values/table';
 import { valueBuiltinFunction, valueString, valueInteger, valueIsNumber, compareNumbers, valuesEqual } from '../values/value';
 import { integerOperand, wordOperand, valueArithmetic, valueNegate } from '../values/value_arithmetic';
 import { executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
-import { closeJump, registerClosingSlot } from './close';
+import { closeScope, registerClosingSlot } from './close';
 import { DEFERRED_COMPARISON, executeDeferredComparison, executeArithmetic } from './comparison';
 import { executeConcat } from './concat';
 import { executeControlWrite } from './control';
@@ -90,7 +90,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 				}
 				if (taken === DEFERRED_COMPARISON) {
 					publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
-					taken = executeDeferredComparison(cpu, frame, left, right, op);
+					taken = executeDeferredComparison(cpu, left, right, op);
 					if (taken === DEFERRED_COMPARISON) return;
 					pending = true;
 					if (cpu.gc.finalMarkPending()) keep = false;
@@ -191,14 +191,16 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 				break;
 			}
 			case Bc.UCLO:
-				runSource = ip - 1; ip += (word >>> 16) - INSTRUCTION_JUMP_BIAS; runStart = ip;
 				if (thread.hasScopeExitWork(frame.stackBase + a)) {
-					publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
 					thread.closeUpvalues(frame.stackBase + a);
-					const closing = thread.closingIndex(frame.stackBase, a);
-					if (closing >= 0) closeJump(cpu, frame, closing, a);
-					return;
+					if (thread.closingIndex(frame.stackBase, a) >= 0) {
+						// The __close returns to this word: it closes the next value, or jumps.
+						publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
+						closeScope(cpu, frame);
+						return;
+					}
 				}
+				runSource = ip - 1; ip += (word >>> 16) - INSTRUCTION_JUMP_BIAS; runStart = ip;
 				break;
 			// BC_FNEW: the child prototype is a kgc entry.
 			case Bc.FNEW:
@@ -226,7 +228,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 				tables.resolveIndex(registers.get(word >>> 24), key, result);
 				if (result.status === TableLookupStatus.Resolved) { registers.set(a, result.value); break; }
 				publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
-				finishTableRead(cpu, frame, a, key, result);
+				finishTableRead(cpu, key, result);
 				return;
 			}
 			// BC_TSETV, BC_TSETS and BC_TSETB: B[key] = A.
@@ -235,7 +237,7 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 				const key = op === Bc.TSETV ? registers.get(c) : op === Bc.TSETS ? valueString(words[k - 1 - c]) : valueInteger(c);
 				if (valueTag(base) === ValueTag.Table && tables.tryAssign(valuePayload(base), key, value, tables.lookup)) break;
 				publishScalarFrontier(cpu, frame, ip, runStart, runSource); pending = false;
-				if (storeTableIndex(cpu, frame, base, key, value, tables.lookup.slot)) return;
+				if (storeTableIndex(cpu, base, key, value, tables.lookup.slot)) return;
 				pending = true; runStart = ip; runSource = -1;
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;

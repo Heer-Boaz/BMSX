@@ -45,7 +45,8 @@ local evaluate<const> = function(source, chunk_name, bindings, external_scope)
 end
 
 local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
-	local owner_frame<const> = frame_count(running()) - 1
+	-- This function's frame: the frame of frame_count itself lies above it.
+	local owner_frame<const> = frame_count(running()) - 2
 	local scope<const> = frame_bindings.open(frame_index, names, owner_frame)
 	-- Forward the exact protected tuple without packing or copying values.
 	local complete<const> = function(...)

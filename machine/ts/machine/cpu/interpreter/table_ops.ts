@@ -7,13 +7,11 @@ import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
 import { ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
-import { DISCARD_CALL_RESULT, type CallFrame, SINGLE_CALL_RESULT } from '../frames/call_state';
+import { FRAME_CONT_CAT, FRAME_CONT_NOP, FRAME_CONT_RA, FRAME_IMPLICIT_RESULT, type CallFrame } from '../frames/call_state';
 import { MM_LENGTH, TableLookupStatus, type TableLookupResult } from '../values/table';
-import { valueTable, isNil } from '../values/value';
-import type { ValueSlots } from '../values/value_slots';
-import { finishConcatReturns } from './concat';
+import { valueTable, valueInteger, isNil } from '../values/value';
 
-function callMetamethod(cpu: CPU, table: Value, depth: number): Value {
+export function callMetamethod(cpu: CPU, table: Value, depth: number): Value {
 	if (depth === 15) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	const method = cpu.gc.tables.metafield(valuePayload(table), CALL_KEY);
 	const tag = valueTag(method);
@@ -36,57 +34,25 @@ export function prepareTableCall(cpu: CPU, frame: CallFrame, a: number, b: numbe
 	return b;
 }
 
-// Detached and nested calls have no ordinary target register to replace.
-export function invokeCallableTable(cpu: CPU, frame: CallFrame, dest: number, result: number, target: Value, base: number, count: number,
-	continuation: number, detached?: ValueSlots): void {
-	const first = cpu.localRoots.length;
-	const scratch = cpu.acquireBuiltinResults();
-	try {
-		let depth = 0;
-		do {
-			cpu.localRoots.push(target);
-			target = callMetamethod(cpu, target, depth++);
-		} while (valueTag(target) === ValueTag.Table);
-		cpu.localRoots.push(target);
-		const slots = scratch.slots;
-		slots.reserveCapacity(depth + count);
-		for (let i = 0; i < depth; ++i) slots.set(i, cpu.localRoots[first + depth - 1 - i]);
-		(detached ?? frame.thread.stackRegisters).copyRangeTo(slots, depth, detached ? base : frame.stackBase + base, count);
-		count += depth;
-		const tag = valueTag(target);
-		if (continuation >= 0) cpu.invokeProtectedTarget(continuation, target, 0, count, slots);
-		else if (tag !== ValueTag.BuiltinFunction) cpu.pushFrame(tag, valuePayload(target), slots, 0, 0, count, dest, result);
-		else if (cpu.runBuiltinFunction(valuePayload(target), frame, dest, result, count, slots, 0)) finishConcatReturns(cpu);
-	} finally {
-		cpu.releaseBuiltinResults(scratch);
-		cpu.localRoots.length = first;
-	}
-}
-
-export function invokeImplicit(cpu: CPU, frame: CallFrame, method: Value, destination: number, result: number,
-	receiver: Value, operand?: Value, assignment?: Value): boolean {
-	const args = cpu.acquireRegisterBuiltinArgs();
-	const rootBase = cpu.localRoots.length;
+/** lj_meta.c mmcall: the method's frame goes on top of the running frame, or on a CAT's operand
+ * pair (`first`, `unread`: B and the length of the unread prefix). Its continuation delivers the
+ * result (C++ CPU::invokeImplicit). */
+export function invokeImplicit(cpu: CPU, continuation: number, method: Value, receiver: Value, operand?: Value, assignment?: Value,
+	first = 0, unread = 0): void {
+	const thread = cpu.activeThread, rootBase = cpu.localRoots.length;
 	cpu.localRoots.push(method, receiver);
 	if (operand !== undefined) cpu.localRoots.push(operand);
 	if (assignment !== undefined) cpu.localRoots.push(assignment);
-	args.bindDetached(receiver, operand, assignment);
 	try {
-		switch (valueTag(method)) {
-			case ValueTag.Closure: case ValueTag.RomFunction:
-				cpu.pushFrame(valueTag(method), valuePayload(method), args.registers, 0, 0, args.length, destination, result);
-				return false;
-			case ValueTag.BuiltinFunction:
-				return cpu.runBuiltinFunction(valuePayload(method), frame, destination, result, args.length, args.registers, 0);
-			case ValueTag.Table:
-				invokeCallableTable(cpu, frame, destination, result, method, 0, args.length, -1, args.registers);
-				return false;
-			default: throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-		}
-	} finally {
-		cpu.localRoots.length = rootBase;
-		cpu.releaseRegisterBuiltinArgs(args);
-	}
+		const count = assignment !== undefined ? 3 : operand !== undefined ? 2 : 1;
+		const top = continuation === FRAME_CONT_CAT ? thread.base + first + unread : thread.stackTop;
+		const slot = cpu.linkDetached(method, count, continuation, FRAME_IMPLICIT_RESULT, valueInteger(thread.multres), top, thread.pc);
+		const slots = thread.stackRegisters, args = cpu.detachedArguments;
+		slots.set(args, receiver);
+		if (operand !== undefined) slots.set(args + 1, operand);
+		if (assignment !== undefined) slots.set(args + 2, assignment);
+		cpu.enterFrame(slot, args - slot - 1 + count);
+	} finally { cpu.localRoots.length = rootBase; }
 }
 
 // A store into a value that is no RAM table: a RomTable is read-only, anything else no table.
@@ -94,14 +60,14 @@ function nonTableStoreError(base: Value): LuaExecutionError {
 	return new LuaExecutionError(valueTag(base) === ValueTag.RomTable ? LUA_FAULT_REASON_READ_ONLY_TABLE : LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 }
 
-export function finishTableRead(cpu: CPU, frame: CallFrame, destination: number, key: Value, result: TableLookupResult): void {
+export function finishTableRead(cpu: CPU, key: Value, result: TableLookupResult): void {
 	if (result.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NON_TABLE);
 	if (result.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
-	if (invokeImplicit(cpu, frame, result.value, destination, SINGLE_CALL_RESULT, valueTable(result.receiver), key)) finishConcatReturns(cpu);
+	invokeImplicit(cpu, FRAME_CONT_RA, result.value, valueTable(result.receiver), key);
 }
 
 // True when control moved to a __newindex call.
-export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Value, value: Value, ownSlot: number): boolean {
+export function storeTableIndex(cpu: CPU, base: Value, key: Value, value: Value, ownSlot: number): boolean {
 	if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
 	const tables = cpu.gc.tables, assignment = tables.lookup;
 	tables.resolveAssignment(base, key, assignment, ownSlot);
@@ -110,7 +76,7 @@ export function storeTableIndex(cpu: CPU, frame: CallFrame, base: Value, key: Va
 	}
 	if (assignment.status === TableLookupStatus.ChainExhausted) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 	if (assignment.status === TableLookupStatus.NonTable) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
-	if (invokeImplicit(cpu, frame, assignment.value, 0, DISCARD_CALL_RESULT, valueTable(assignment.receiver), key, value)) finishConcatReturns(cpu);
+	invokeImplicit(cpu, FRAME_CONT_NOP, assignment.value, valueTable(assignment.receiver), key, value);
 	return true;
 }
 
@@ -129,7 +95,7 @@ export function executeLength(cpu: CPU, frame: CallFrame, destination: number, s
 			const method = cpu.gc.tables.metafield(record, LENGTH_KEY, MM_LENGTH);
 			if (!isNil(method)) {
 				const operand = valueTable(record);
-				if (invokeImplicit(cpu, frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) finishConcatReturns(cpu);
+				invokeImplicit(cpu, FRAME_CONT_RA, method, operand, operand);
 				return true;
 			}
 			const boundary = cpu.gc.tables.length(record);
