@@ -8,18 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.934 | 3.190 | 8.961 | 8 | 286 | 103 | 45 | 1.341 | 22,89% |
+| main | 14.180 | 3.218 | 8.961 | 2 | 285 | 103 | 44 | 1.567 | 22,69% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.447 | 3.190 | 8.961 | 8 | 299 | 103 | 45 | 1.841 | 22,08% |
-
-| Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
-|---|---|---|
-| Zes routes, één verschil | World telt aanvragen voor 5F en laat vijf tussenbeurten vrij. | De cart speelt direct bij beide loslaatflanken. |
+| Samen | 14.693 | 3.218 | 8.961 | 2 | 298 | 103 | 44 | 2.067 | 21,90% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 360 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 369 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -27,8 +23,8 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | Controle | Bereik | Uitkomst |
 |---|---|---|
-| CPU-index | 923/923 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
-| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.006 |
+| CPU-index | 954/954 main, 83/83 sound | Alle unieke statische ingangen één keer ingedeeld; geen bewijs van volledige gedragspariteit |
+| Indirect en decoderstops | 85/85 main, 7/7 sound | Afzonderlijk vermeld; niet optellen bij de 1.037 |
 | Taak 7 | 37 statisch gevolgde aanmeldingen via 009F0, 009E6 en 00A60 | 33 unieke stackdoelen; daarnaast twee indirecte invoerhandlers via 089B4 |
 | Landen-AI | 40 dispatchposities | 10 × 2F7BE, 30 × 305A4 |
 | Zonder bal | 2FC14–3009F ↔ 30A20–30EAB | 315/315 gedecodeerde instructies gelijk na herleiding van sprongdoelen; geen tweede Lua-routine nodig |
@@ -39,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 00FD8 · 01020–017A4 · 0029A | Muntgeluid en gedeeld saldo | Beide contacten vóór de blokkering verwerken. Eén bel per munt vanaf de volgende beurt; vijf stille wachtbeurten bij een volgende aanvraag. |
 | 07A52–07A82 · 0C704 | Beginranglijsten en staande veldspeler | Beide lijsten starten per ploeg met de eerste vier veldspelers. Op schaal 20000h gebruikt de staande pose de verre strook en de looppose de nabije. |
 | 0B2EE–0BB52 · 0CC2E–0CDDA | Sliding, greep, worp en terugslag | B774 kopieert alleen de kijkrichting. C37E kiest de terugslag volgens het eigen richtingsdoel van de gegrepen speler. Taakbits na afloop blijven afzonderlijk open. |
 | 0ADC0–0B214 · 0CA18–0CC2C · 1079E | Volleys, schaar, sprongbanen en Hyper Shot | 108C2 duurt 3+3 veldticks met schaduw en eindigt zonder landingsgeluid. Nu via de veldspeler en replay, niet als losse schermlaag. |
@@ -559,7 +556,7 @@ Eerste kolom: locaties uit de twee open.csv-bestanden, geen aaneengesloten codeb
 | Spel | Zoekindex voor de vergelijking, geen dekkingsclaim. Alleen takken.csv registreert afzonderlijke uitkomsten. |
 | Uitgesteld | Top tien met naaminvoer, beide demonstraties en het handmatige VTR-menu. |
 | Bord | Platform-, service- of regiowerk buiten de vereiste World-spellogica. |
-| Buiten de index | 332 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
+| Buiten de index | 331 main- en 38 sound-intervallen zonder statisch pad in de huidige listing. Die bevatten zowel tabellen en beelden als uitvoerbare code, bijvoorbeeld de vlaggen en de EN-sequencer. De aparte tabellen hierboven behandelen ook zulke routes. Geen percentage van de totale spelcode afleiden uit deze aantallen. |
 
 ## Ingangen | main
 
@@ -576,7 +573,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 0089A–00AF4 | 15 | Bord | Beurten, wachten, pauze, hervatten, verwijderen, plaatsen en vervangen. | FSM, Timeline en WorldObject; taakvolgorde is wel relevant, zie taakregister. |
 | 00DB4–00DB6 | 2 | Bord | Stackdoel of direct beëindigen. | Zie stackdoelen, geen twee ontbrekende scènes. |
 | 00DBC | 1 | Bord | Programmasom en RAM-patronen. | Geen opstartdiagnose van het arcadebord. |
-| 00F2C–01784 | 5 | Spel | Invoerfilters, muntverwerking en lock-out. | game/switches telt flanken op beide muntbits tot negen; geen volledige prijs- of muntkastconfiguratie. |
+| 00F2C–01784 | 34 | Spel | Invoerfilters, muntverwerking en lock-out. | game/switches telt flanken op beide muntbits tot negen; geen volledige prijs- of muntkastconfiguratie. |
 | 017A6–01B00 | 13 | Spel | Geluidsdirectory, voorwaardelijk en direct starten, stoppen. | game/sound, stands, events.aem.yaml. Zie 162 descriptoren en de start- en stoptabellen 1878 en 1A4E. |
 | 01F86–01F94 | 3 | Bord | Woordvulling, wissen van geheugen en tekstvlakken. | Geen zelfstandig spelgedrag. |
 | 01FB6–01FBC | 2 | Spel | EOR 9630, SUB 6553, ROL 2 op woord; lang gebruikt twee stappen. | game/random.advance en longword. Aanroepvolgorde kan verschillen. |
@@ -584,7 +581,7 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 0226C–02400 | 12 | Bord | Taakfouten en CPU-excepties op tekstlaag. | Geen F3-foutscherm in de cart. |
 | 024B8–02544 | 7 | Spel | Tekst, decimale en diagnostische cijferweergave. | Vooraf gepakte panelen en scorecijfers; geen algemene F3-tekstconsole. |
 | 0265A | 1 | Bord | Volle en gedeeltelijke balktekens voor de geluidstest. | Geen service-interface. |
-| 02678–028C6 | 8 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
+| 02678–028C6 | 10 | Bord | Seriële bituitvoer, buffering en berichtopbouw. | Geen randapparaat op 4A0013 in de cart. |
 | 02A5A–02C7E | 15 | Bord | Veld-, tekst- en spritelagen wissen, ook uitgesteld via taak 42. | BMSX bouwt het te presenteren beeld opnieuw op. |
 | 02D14–02F7A | 2 | Spel | Directe en geordende composieten. | video/pitch_sprites → video/replay_buffer en video/indexed. |
 | 030F0–03132 | 2 | Spel | Ordening met opname, ring starten. | video/replay_buffer, inclusief 31C2–31FA. |

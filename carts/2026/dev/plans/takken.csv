@@ -63,9 +63,9 @@ main,00026E,jmp,0000F4,bord,F3 opstart,herstart na RESET
 main,000280,jsr,0005AE,bord,F3 opstart,voer beurt uit
 main,00028A,bne,000306,bord,F3 opstart,herstart geluidsbord
 main,00028A,fallthrough,00028C,bord,F3 opstart,toets verzoek 5F
-main,000290,beq,0002A0,bord,F3 opstart,geen opdracht
-main,000290,fallthrough,000292,bord,F3 opstart,wis vlag en zend 5F
-main,00029A,jsr,001898,bord,F3 opstart,opdracht 5F via EN
+main,000290,beq,0002A0,gekoppeld,game/switches.sample,geen opdracht voor muntgeluid
+main,000290,fallthrough,000292,gekoppeld,game/switches.sample,verbruik aanvraag uit 179A
+main,00029A,jsr,001898,gekoppeld,game/switches.sample,cue 5F via sound.play na het afboeken
 main,0002BE,bne,000258,bord,F3 opstart,geen serviceflank
 main,0002BE,fallthrough,0002C0,bord,F3 opstart,toets servicevrijgave
 main,0002C4,beq,000258,bord,F3 opstart,terug naar wachten
@@ -365,7 +365,7 @@ main,000FAC,bra,000FBA,bord,F3 kast,foutpad via FBA
 main,000FB2,jsr,002760,bord,F3 kast,foutcode voor teller boven negen naar 2760
 main,000FC6,beq,00100E,bord,F3 kast,wis fysieke uitgangen als verwerking uitstaat
 main,000FC6,fallthrough,000FC8,bord,F3 kast,zet muntuitgangen en controleer tellers
-main,000FD8,bsr,001784,ontbreekt,F3 kast,geen beurtgestuurde wachtrij voor muntgeluid in switches.sample
+main,000FD8,bsr,001784,gekoppeld,game/switches.sample,verwerk wachtende bel vóór de beide contacten
 main,000FE2,bhi,000F84,bord,F3 munttellers,teller 1 boven negen naar foutcode 21
 main,000FE2,fallthrough,000FE6,bord,F3 munttellers,teller 1 binnen bereik
 main,000FEC,bhi,000F92,bord,F3 munttellers,teller 2 boven negen naar foutcode 22
@@ -375,8 +375,198 @@ main,000FF6,fallthrough,000FFA,bord,F3 munttellers,teller 3 binnen bereik
 main,001000,bhi,000FAE,bord,F3 munttellers,teller 4 boven negen naar foutcode 24
 main,001000,fallthrough,001004,bord,F3 munttellers,teller 4 binnen bereik
 main,001004,bsr,00156A,gekoppeld,F3 kast,lees beide muntcontacten via switches.sample
-main,00100C,jmp,indirect,uitgesteld,F3 kast,World gedeelde credits via switches.sample; vier varianten van 1020 niet afzonderlijk getoetst
+main,00100C,jmp,indirect,bord,F3 muntkast,F2C selecteert 1020 + 4 × kabinettype; alle vier doelen afzonderlijk opgenomen
 main,00101E,rts,,bord,F3 kast,beide muntuitgangen nul
+main,001020,table,001030,gekoppeld,game/switches.sample,World: één creditsaldo met twee muntcontacten
+main,001024,table,001080,bord,F3 muntkast,vier afzonderlijke saldi
+main,001028,table,00110A,bord,F3 muntkast,twee paren elk met gedeeld saldo
+main,00102C,table,0011A8,bord,F3 muntkast,twee muntcontacten op één saldo bij kasttype drie
+main,00103C,jsr,0011F8,gekoppeld,game/switches.sample,linkercontact met eerste tarief
+main,001046,beq,00105A,bord,F3 muntkast,tariefstand twee: gedeelde muntrest
+main,001046,fallthrough,001048,bord,F3 muntkast,afzonderlijke muntrest rechts
+main,001054,jsr,001230,gekoppeld,game/switches.sample,rechtercontact met tweede tarief
+main,001058,bra,00106A,gekoppeld,game/switches.sample,na rechts verder met gedeeld saldo
+main,001066,jsr,001230,bord,F3 muntkast,rechtercontact met eerste tarief en gedeelde rest
+main,00106A,jsr,0012D8,bord,F3 muntkast,servicecredit eerste bank
+main,00106E,jsr,00137A,bord,F3 muntkast,eerste mechanische teller
+main,001072,jsr,0013C6,bord,F3 muntkast,tweede mechanische teller
+main,00107A,jsr,0014AA,bord,F3 muntkast,beide muntinlaten tegelijk vergrendelen of vrijgeven
+main,00107E,rts,,gekoppeld,game/switches.sample,gedeeld saldo verwerkt
+main,00108C,jsr,0011F8,bord,F3 muntkast,sleuf 1 op eigen saldo met tarief één
+main,00109C,jsr,001230,bord,F3 muntkast,sleuf 2 op eigen saldo met tarief één
+main,0010AC,jsr,001268,bord,F3 muntkast,sleuf 3 op eigen saldo met tarief één
+main,0010BC,jsr,0012A0,bord,F3 muntkast,sleuf 4 op eigen saldo met tarief één
+main,0010C0,jsr,001318,bord,F3 muntkast,servicecontact bedient vier saldi
+main,0010E4,jsr,00137A,bord,F3 muntkast,samengevoegde pulsen naar eerste mechanische teller
+main,0010EC,jsr,001512,bord,F3 muntkast,vergrendeling inlaat 1 volgens eigen saldo
+main,0010F4,jsr,001528,bord,F3 muntkast,vergrendeling inlaat 2 volgens eigen saldo
+main,0010FC,jsr,00153E,bord,F3 muntkast,vergrendeling inlaat 3 volgens eigen saldo
+main,001104,jsr,001554,bord,F3 muntkast,vergrendeling inlaat 4 volgens eigen saldo
+main,001108,rts,,bord,F3 muntkast,vier saldi verwerkt
+main,001116,jsr,0011F8,bord,F3 muntkast,sleuf 1 voor eigen paar
+main,001120,beq,001134,bord,F3 muntkast,paar vanaf 1: gedeelde rest
+main,001120,fallthrough,001122,bord,F3 muntkast,afzonderlijke rest
+main,00112E,jsr,001230,bord,F3 muntkast,sleuf 2 tweede tarief
+main,001132,bra,001144,bord,F3 muntkast,einde paar met gescheiden tellerresten
+main,001140,jsr,001230,bord,F3 muntkast,sleuf 2 eerste tarief
+main,001150,jsr,001268,bord,F3 muntkast,sleuf 3 voor eigen paar
+main,00115A,beq,00116E,bord,F3 muntkast,paar vanaf 3: gedeelde rest
+main,00115A,fallthrough,00115C,bord,F3 muntkast,afzonderlijke rest
+main,001168,jsr,0012A0,bord,F3 muntkast,sleuf 4 tweede tarief
+main,00116C,bra,00117E,bord,F3 muntkast,einde paar met gescheiden tellerresten
+main,00117A,jsr,0012A0,bord,F3 muntkast,sleuf 4 eerste tarief
+main,00117E,jsr,0012D8,bord,F3 muntkast,service eerste paar
+main,001182,jsr,0012F8,bord,F3 muntkast,service tweede paar
+main,001186,jsr,00137A,bord,F3 muntkast,teller één
+main,00118A,jsr,0013C6,bord,F3 muntkast,teller twee
+main,00118E,jsr,001412,bord,F3 muntkast,teller drie
+main,001192,jsr,00145E,bord,F3 muntkast,teller vier
+main,00119A,jsr,0014AA,bord,F3 muntkast,inlaten paar één
+main,0011A2,jsr,0014CC,bord,F3 muntkast,inlaten paar twee
+main,0011A6,rts,,bord,F3 muntkast,beide saldi verwerkt
+main,0011B4,jsr,0011F8,bord,F3 muntkast,linkercontact met eerste tarief
+main,0011BE,beq,0011D2,bord,F3 muntkast,tariefstand twee: gedeelde muntrest
+main,0011BE,fallthrough,0011C0,bord,F3 muntkast,afzonderlijke muntrest rechts
+main,0011CC,jsr,001230,bord,F3 muntkast,rechtercontact met tweede tarief
+main,0011D0,bra,0011E2,bord,F3 muntkast,na rechts verder met gedeeld saldo
+main,0011DE,jsr,001230,bord,F3 muntkast,rechtercontact met eerste tarief en gedeelde rest
+main,0011E2,jsr,0012D8,bord,F3 muntkast,servicecredit eerste bank
+main,0011E6,jsr,00137A,bord,F3 muntkast,eerste mechanische teller
+main,0011EA,jsr,0013C6,bord,F3 muntkast,tweede mechanische teller
+main,0011F2,jsr,0014AA,bord,F3 muntkast,beide muntinlaten tegelijk vergrendelen of vrijgeven
+main,0011F6,rts,,bord,F3 muntkast,gedeeld saldo verwerkt
+main,0011F8,jsr,0015FA,bord,F3 muntkast,controle vastgelopen munt 1
+main,001202,bne,00122E,gekoppeld,game/switches.sample,geen loslaatflank 1
+main,001202,fallthrough,001204,gekoppeld,game/switches.sample,contact 1 open na indrukken: één bel aanvragen
+main,00120C,jsr,002788,bord,F3 muntkast,muntmelding E4 voor sleuf 1
+main,001218,bne,00122E,bord,F3 muntkast,muntrest 1 nog onder tarief
+main,001218,fallthrough,00121A,bord,F3 muntkast,tarief 1 bereikt: rest wissen
+main,001226,ble,00122C,gekoppeld,game/switches.sample,saldo na sleuf 1 hoogstens negen
+main,001226,fallthrough,001228,bord,F3 muntkast,begrenzing bij afwijkend linkertarief; één credit bij saldo onder negen overschrijdt de grens niet
+main,00122E,rts,,gekoppeld,game/switches.sample,sleuf 1 afgehandeld
+main,001230,jsr,001618,bord,F3 muntkast,controle vastgelopen munt 2
+main,00123A,bne,001266,gekoppeld,game/switches.sample,geen loslaatflank 2
+main,00123A,fallthrough,00123C,gekoppeld,game/switches.sample,contact 2 open na indrukken: één bel aanvragen
+main,001244,jsr,002788,bord,F3 muntkast,muntmelding E4 voor sleuf 2
+main,001250,bne,001266,bord,F3 muntkast,muntrest 2 nog onder tarief
+main,001250,fallthrough,001252,bord,F3 muntkast,tarief 2 bereikt: rest wissen
+main,00125E,ble,001264,gekoppeld,game/switches.sample,saldo na sleuf 2 hoogstens negen
+main,00125E,fallthrough,001260,gekoppeld,game/switches.sample,saldo na sleuf 2 begrenzen op negen
+main,001266,rts,,gekoppeld,game/switches.sample,sleuf 2 afgehandeld
+main,001268,jsr,001636,bord,F3 muntkast,controle vastgelopen munt 3
+main,001272,bne,00129E,bord,F3 muntkast,geen loslaatflank 3
+main,001272,fallthrough,001274,bord,F3 muntkast,contact 3 open na indrukken: één bel aanvragen
+main,00127C,jsr,002788,bord,F3 muntkast,muntmelding E4 voor sleuf 3
+main,001288,bne,00129E,bord,F3 muntkast,muntrest 3 nog onder tarief
+main,001288,fallthrough,00128A,bord,F3 muntkast,tarief 3 bereikt: rest wissen
+main,001296,ble,00129C,bord,F3 muntkast,saldo na sleuf 3 hoogstens negen
+main,001296,fallthrough,001298,bord,F3 muntkast,saldo na sleuf 3 begrenzen op negen
+main,00129E,rts,,bord,F3 muntkast,sleuf 3 afgehandeld
+main,0012A0,jsr,001654,bord,F3 muntkast,controle vastgelopen munt 4
+main,0012AA,bne,0012D6,bord,F3 muntkast,geen loslaatflank 4
+main,0012AA,fallthrough,0012AC,bord,F3 muntkast,contact 4 open na indrukken: één bel aanvragen
+main,0012B4,jsr,002788,bord,F3 muntkast,muntmelding E4 voor sleuf 4
+main,0012C0,bne,0012D6,bord,F3 muntkast,muntrest 4 nog onder tarief
+main,0012C0,fallthrough,0012C2,bord,F3 muntkast,tarief 4 bereikt: rest wissen
+main,0012CE,ble,0012D4,bord,F3 muntkast,saldo na sleuf 4 hoogstens negen
+main,0012CE,fallthrough,0012D0,bord,F3 muntkast,saldo na sleuf 4 begrenzen op negen
+main,0012D6,rts,,bord,F3 muntkast,sleuf 4 afgehandeld
+main,0012DE,bne,0012F6,bord,F3 muntkast,geen serviceflank 1
+main,0012DE,fallthrough,0012E0,bord,F3 muntkast,servicecontact 1 vrijgegeven
+main,0012E6,bcc,0012F6,bord,F3 muntkast,servicebank 1 vol
+main,0012E6,fallthrough,0012E8,bord,F3 muntkast,servicebank 1 extra credit en bel
+main,0012F0,jsr,00279E,bord,F3 muntkast,E5 voor servicebank 1
+main,0012F6,rts,,bord,F3 muntkast,servicebank 1 afgehandeld
+main,0012FE,bne,001316,bord,F3 muntkast,geen serviceflank 2
+main,0012FE,fallthrough,001300,bord,F3 muntkast,servicecontact 2 vrijgegeven
+main,001306,bcc,001316,bord,F3 muntkast,servicebank 2 vol
+main,001306,fallthrough,001308,bord,F3 muntkast,servicebank 2 extra credit en bel
+main,001310,jsr,00279E,bord,F3 muntkast,E5 voor servicebank 2
+main,001316,rts,,bord,F3 muntkast,servicebank 2 afgehandeld
+main,00131E,bne,001378,bord,F3 muntkast,geen serviceflank
+main,00131E,fallthrough,001320,bord,F3 muntkast,service voor elke afzonderlijke speler
+main,001326,bcc,001336,bord,F3 muntkast,servicesaldo 1 vol
+main,001326,fallthrough,001328,bord,F3 muntkast,servicesaldo 1 extra credit en bel
+main,001330,jsr,00279E,bord,F3 muntkast,E5 voor servicesaldo 1
+main,00133C,bcc,00134C,bord,F3 muntkast,servicesaldo 2 vol
+main,00133C,fallthrough,00133E,bord,F3 muntkast,servicesaldo 2 extra credit en bel
+main,001346,jsr,00279E,bord,F3 muntkast,E5 voor servicesaldo 2
+main,001352,bcc,001362,bord,F3 muntkast,servicesaldo 3 vol
+main,001352,fallthrough,001354,bord,F3 muntkast,servicesaldo 3 extra credit en bel
+main,00135C,jsr,00279E,bord,F3 muntkast,E5 voor servicesaldo 3
+main,001368,bcc,001378,bord,F3 muntkast,servicesaldo 4 vol
+main,001368,fallthrough,00136A,bord,F3 muntkast,servicesaldo 4 extra credit en bel
+main,001372,jsr,00279E,bord,F3 muntkast,E5 voor servicesaldo 4
+main,001378,rts,,bord,F3 muntkast,vier serviceaanvragen afgehandeld
+main,00137E,beq,0013C4,bord,F3 muntkast,mechanische teller 1: geen puls
+main,00137E,fallthrough,001380,bord,F3 muntkast,mechanische teller 1: puls in behandeling
+main,001384,bne,0013A4,bord,F3 muntkast,mechanische teller 1: lage fase
+main,001384,fallthrough,001386,bord,F3 muntkast,mechanische teller 1: hoge fase
+main,001390,beq,00139A,bord,F3 muntkast,mechanische teller 1: naar lage fase
+main,001390,fallthrough,001392,bord,F3 muntkast,mechanische teller 1: uitgang hoog
+main,001398,bra,0013C4,bord,F3 muntkast,mechanische teller 1: hoge fase loopt
+main,0013AE,beq,0013B8,bord,F3 muntkast,mechanische teller 1: puls afboeken
+main,0013AE,fallthrough,0013B0,bord,F3 muntkast,mechanische teller 1: uitgang laag
+main,0013B6,bra,0013C4,bord,F3 muntkast,mechanische teller 1: lage fase loopt
+main,0013C4,rts,,bord,F3 muntkast,mechanische teller 1: einde pulsbeurt
+main,0013CA,beq,001410,bord,F3 muntkast,mechanische teller 2: geen puls
+main,0013CA,fallthrough,0013CC,bord,F3 muntkast,mechanische teller 2: puls in behandeling
+main,0013D0,bne,0013F0,bord,F3 muntkast,mechanische teller 2: lage fase
+main,0013D0,fallthrough,0013D2,bord,F3 muntkast,mechanische teller 2: hoge fase
+main,0013DC,beq,0013E6,bord,F3 muntkast,mechanische teller 2: naar lage fase
+main,0013DC,fallthrough,0013DE,bord,F3 muntkast,mechanische teller 2: uitgang hoog
+main,0013E4,bra,001410,bord,F3 muntkast,mechanische teller 2: hoge fase loopt
+main,0013FA,beq,001404,bord,F3 muntkast,mechanische teller 2: puls afboeken
+main,0013FA,fallthrough,0013FC,bord,F3 muntkast,mechanische teller 2: uitgang laag
+main,001402,bra,001410,bord,F3 muntkast,mechanische teller 2: lage fase loopt
+main,001410,rts,,bord,F3 muntkast,mechanische teller 2: einde pulsbeurt
+main,001416,beq,00145C,bord,F3 muntkast,mechanische teller 3: geen puls
+main,001416,fallthrough,001418,bord,F3 muntkast,mechanische teller 3: puls in behandeling
+main,00141C,bne,00143C,bord,F3 muntkast,mechanische teller 3: lage fase
+main,00141C,fallthrough,00141E,bord,F3 muntkast,mechanische teller 3: hoge fase
+main,001428,beq,001432,bord,F3 muntkast,mechanische teller 3: naar lage fase
+main,001428,fallthrough,00142A,bord,F3 muntkast,mechanische teller 3: uitgang hoog
+main,001430,bra,00145C,bord,F3 muntkast,mechanische teller 3: hoge fase loopt
+main,001446,beq,001450,bord,F3 muntkast,mechanische teller 3: puls afboeken
+main,001446,fallthrough,001448,bord,F3 muntkast,mechanische teller 3: uitgang laag
+main,00144E,bra,00145C,bord,F3 muntkast,mechanische teller 3: lage fase loopt
+main,00145C,rts,,bord,F3 muntkast,mechanische teller 3: einde pulsbeurt
+main,001462,beq,0014A8,bord,F3 muntkast,mechanische teller 4: geen puls
+main,001462,fallthrough,001464,bord,F3 muntkast,mechanische teller 4: puls in behandeling
+main,001468,bne,001488,bord,F3 muntkast,mechanische teller 4: lage fase
+main,001468,fallthrough,00146A,bord,F3 muntkast,mechanische teller 4: hoge fase
+main,001474,beq,00147E,bord,F3 muntkast,mechanische teller 4: naar lage fase
+main,001474,fallthrough,001476,bord,F3 muntkast,mechanische teller 4: uitgang hoog
+main,00147C,bra,0014A8,bord,F3 muntkast,mechanische teller 4: hoge fase loopt
+main,001492,beq,00149C,bord,F3 muntkast,mechanische teller 4: puls afboeken
+main,001492,fallthrough,001494,bord,F3 muntkast,mechanische teller 4: uitgang laag
+main,00149A,bra,0014A8,bord,F3 muntkast,mechanische teller 4: lage fase loopt
+main,0014A8,rts,,bord,F3 muntkast,mechanische teller 4: einde pulsbeurt
+main,0014AE,bcs,0014BE,gekoppeld,game/switches.sample,bank 1 onder negen
+main,0014AE,fallthrough,0014B0,gekoppeld,game/switches.sample,bank 1 vol
+main,0014BC,rts,,gekoppeld,game/switches.sample,bank 1 weigert munten
+main,0014CA,rts,,gekoppeld,game/switches.sample,bank 1 staat munten toe
+main,0014D0,bcs,0014E0,bord,F3 muntkast,bank 2 onder negen
+main,0014D0,fallthrough,0014D2,bord,F3 muntkast,bank 2 vol
+main,0014DE,rts,,bord,F3 muntkast,bank 2 weigert munten
+main,0014EC,rts,,bord,F3 muntkast,bank 2 staat munten toe
+main,001510,rts,,bord,F3 muntkast,beide fysieke banken dicht bij kastfout
+main,001516,bcs,001520,bord,F3 muntkast,saldo 1 onder negen
+main,001516,fallthrough,001518,bord,F3 muntkast,saldo 1 vol
+main,00151E,rts,,bord,F3 muntkast,inlaat 1 dicht
+main,001526,rts,,bord,F3 muntkast,inlaat 1 open
+main,00152C,bcs,001536,bord,F3 muntkast,saldo 2 onder negen
+main,00152C,fallthrough,00152E,bord,F3 muntkast,saldo 2 vol
+main,001534,rts,,bord,F3 muntkast,inlaat 2 dicht
+main,00153C,rts,,bord,F3 muntkast,inlaat 2 open
+main,001542,bcs,00154C,bord,F3 muntkast,saldo 3 onder negen
+main,001542,fallthrough,001544,bord,F3 muntkast,saldo 3 vol
+main,00154A,rts,,bord,F3 muntkast,inlaat 3 dicht
+main,001552,rts,,bord,F3 muntkast,inlaat 3 open
+main,001558,bcs,001562,bord,F3 muntkast,saldo 4 onder negen
+main,001558,fallthrough,00155A,bord,F3 muntkast,saldo 4 vol
+main,001560,rts,,bord,F3 muntkast,inlaat 4 dicht
+main,001568,rts,,bord,F3 muntkast,inlaat 4 open
 main,001590,bsr,0015E0,gekoppeld,game/switches.sample,linkermunt op bit 6 van de cart
 main,00159C,bsr,0015E0,gekoppeld,game/switches.sample,rechtermunt op bit 14 van de cart
 main,0015A8,bsr,0015E0,bord,F3 kast,servicecontact bit een
@@ -392,12 +582,62 @@ main,0015E8,fallthrough,0015EA,gekoppeld,game/switches.sample,vorig contact in r
 main,0015EE,bne,0015F2,gekoppeld,game/switches.sample,contact open: betaal bij loslaten
 main,0015EE,fallthrough,0015F0,gekoppeld,game/switches.sample,contact dicht: nog geen credit
 main,0015F8,rts,,gekoppeld,game/switches.sample,vorige en nieuwe stand verwerkt via changed
-main,001788,beq,0017A4,geen_effect,game/switches.sample,lege wachtrij vraagt geen cue aan
-main,001788,fallthrough,00178A,ontbreekt,game/switches.sample,aantal wachtende muntgeluiden niet bijgehouden
-main,00178E,bne,0017A0,ontbreekt,game/switches.sample,geen aftelling na vorig geluid
-main,00178E,fallthrough,001790,ontbreekt,game/switches.sample,geen scheiding van vijf wachtbeurten tussen twee muntgeluiden
-main,00179E,rts,,ontbreekt,game/switches.sample,cue 5F direct bij loslaten in plaats van verzoek voor hoofdloop
-main,0017A4,rts,,ontbreekt,game/switches.sample,geen afzonderlijke wachtteller voor meerdere munten
+main,001600,bne,001612,bord,F3 muntkast,contact 1 niet vast: reset duur
+main,001600,fallthrough,001602,bord,F3 muntkast,contact 1 nog gesloten
+main,00160C,beq,00167A,bord,F3 muntkast,contact 1 dertig beurten vast: kastfout
+main,00160C,fallthrough,001610,bord,F3 muntkast,contact 1 korter dan dertig beurten vast
+main,001610,rts,,bord,F3 muntkast,duur contact 1 bijgewerkt
+main,001616,rts,,bord,F3 muntkast,duur contact 1 gewist
+main,00161E,bne,001630,bord,F3 muntkast,contact 2 niet vast: reset duur
+main,00161E,fallthrough,001620,bord,F3 muntkast,contact 2 nog gesloten
+main,00162A,beq,0016EE,bord,F3 muntkast,contact 2 dertig beurten vast: kastfout
+main,00162A,fallthrough,00162E,bord,F3 muntkast,contact 2 korter dan dertig beurten vast
+main,00162E,rts,,bord,F3 muntkast,duur contact 2 bijgewerkt
+main,001634,rts,,bord,F3 muntkast,duur contact 2 gewist
+main,00163C,bne,00164E,bord,F3 muntkast,contact 3 niet vast: reset duur
+main,00163C,fallthrough,00163E,bord,F3 muntkast,contact 3 nog gesloten
+main,001648,beq,001720,bord,F3 muntkast,contact 3 dertig beurten vast: kastfout
+main,001648,fallthrough,00164C,bord,F3 muntkast,contact 3 korter dan dertig beurten vast
+main,00164C,rts,,bord,F3 muntkast,duur contact 3 bijgewerkt
+main,001652,rts,,bord,F3 muntkast,duur contact 3 gewist
+main,00165A,bne,00166C,bord,F3 muntkast,contact 4 niet vast: reset duur
+main,00165A,fallthrough,00165C,bord,F3 muntkast,contact 4 nog gesloten
+main,001666,beq,001752,bord,F3 muntkast,contact 4 dertig beurten vast: kastfout
+main,001666,fallthrough,00166A,bord,F3 muntkast,contact 4 korter dan dertig beurten vast
+main,00166A,rts,,bord,F3 muntkast,duur contact 4 bijgewerkt
+main,001670,rts,,bord,F3 muntkast,duur contact 4 gewist
+main,00167A,jsr,0016AC,bord,F3 muntkast,muntfout 1: foutscherm voorbereiden
+main,001682,jsr,002760,bord,F3 muntkast,muntfout 1: bericht naar seriële uitgang
+main,001698,jsr,0024B8,bord,F3 muntkast,muntfout 1: fouttekst tekenen
+main,0016AA,bra,0016AA,bord,F3 muntkast,muntfout 1: kast in foutlus
+main,0016AC,jsr,0003CE,bord,F3 muntkast,muntfout: FIX-tekens
+main,0016B0,jsr,000442,bord,F3 muntkast,muntfout: lijngeheugen
+main,0016B4,jsr,000398,bord,F3 muntkast,muntfout: paletten
+main,0016B8,jsr,002BA0,bord,F3 muntkast,muntfout: speelvelden
+main,0016BE,jsr,002C22,bord,F3 muntkast,muntfout: spritelijst
+main,0016C4,jsr,0014B0,bord,F3 muntkast,muntfout: eerste paar dicht
+main,0016C8,jsr,0014D2,bord,F3 muntkast,muntfout: tweede paar dicht
+main,0016CC,jsr,001500,bord,F3 muntkast,muntfout: beide uitgangen vergrendelen
+main,0016E2,jsr,0034B4,bord,F3 muntkast,muntfout: zestien paletwoorden
+main,0016EC,rts,,bord,F3 muntkast,muntfout: klaar voor fouttekst
+main,0016EE,jsr,0016AC,bord,F3 muntkast,muntfout 2: foutscherm voorbereiden
+main,0016F6,jsr,002760,bord,F3 muntkast,muntfout 2: bericht naar seriële uitgang
+main,00170C,jsr,0024B8,bord,F3 muntkast,muntfout 2: fouttekst tekenen
+main,00171E,bra,00171E,bord,F3 muntkast,muntfout 2: kast in foutlus
+main,001720,jsr,0016AC,bord,F3 muntkast,muntfout 3: foutscherm voorbereiden
+main,001728,jsr,002760,bord,F3 muntkast,muntfout 3: bericht naar seriële uitgang
+main,00173E,jsr,0024B8,bord,F3 muntkast,muntfout 3: fouttekst tekenen
+main,001750,bra,001750,bord,F3 muntkast,muntfout 3: kast in foutlus
+main,001752,jsr,0016AC,bord,F3 muntkast,muntfout 4: foutscherm voorbereiden
+main,00175A,jsr,002760,bord,F3 muntkast,muntfout 4: bericht naar seriële uitgang
+main,001770,jsr,0024B8,bord,F3 muntkast,muntfout 4: fouttekst tekenen
+main,001782,bra,001782,bord,F3 muntkast,muntfout 4: kast in foutlus
+main,001788,beq,0017A4,gekoppeld,game/switches.sample,geen aanvraag dus wachttijd blijft staan
+main,001788,fallthrough,00178A,gekoppeld,game/switches.sample,pending_chimes positief: wachttijd toetsen
+main,00178E,bne,0017A0,gekoppeld,game/switches.sample,chime_wait één beurt aftellen
+main,00178E,fallthrough,001790,gekoppeld,game/switches.sample,één bel uit de rij halen en vijf wachtbeurten instellen
+main,00179E,rts,,gekoppeld,game/switches.sample,vraag 5F aan via sound.play
+main,0017A4,rts,,gekoppeld,game/switches.sample,geen nieuwe bel deze beurt
 main,0017B2,rts,,gekoppeld,sound_bank.py / en_music.py / stadium_sound.py,geluidsdirectory 7F948 tijdens extractie
 main,0017C2,bra,0017C8,bord,,EN-ringbuffer lengtebyte
 main,0017CE,counter expired,0017D2,bord,,bericht gekopieerd
@@ -566,6 +806,12 @@ main,00277E,bsr,002808,bord,F3 seriele uitgang,zend een teken uit foutbuffer
 main,002784,bne,00277E,bord,F3 seriele uitgang,herhaal zolang teken verzonden
 main,002784,fallthrough,002786,bord,F3 seriele uitgang,buffer leeg
 main,002786,rts,,bord,F3 seriele uitgang,einde foutmelding
+main,00278C,bsr,00289C,bord,F3 muntkast,E4 munt op seriële buffer
+main,002796,bsr,00289C,bord,F3 muntkast,E4 munt afsluiten met FF
+main,00279C,rts,,bord,F3 muntkast,E4 munt bericht klaar
+main,0027A2,bsr,00289C,bord,F3 muntkast,E5 service op seriële buffer
+main,0027AC,bsr,00289C,bord,F3 muntkast,E5 service afsluiten met FF
+main,0027B2,rts,,bord,F3 muntkast,E5 service bericht klaar
 main,0027CE,bsr,002678,bord,F3 seriele uitgang,zend tien enen
 main,0027D8,bsr,002678,bord,F3 seriele uitgang,zend synchronisatiewoord 3FE
 main,0027E2,bsr,00289C,bord,F3 seriele uitgang,startbericht E0

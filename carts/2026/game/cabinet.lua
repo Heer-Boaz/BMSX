@@ -13,6 +13,7 @@ local cabinet<const> = {}
 local open_field<const> = function(session, season, opponent, round, level, turf)
 	local game<const> = match.new(season, opponent, round, level, turf, session.rng, (session.clock - match.entry_tick) & 65535)
 	game.keys, game.credits = session.keys, session.credits
+	game.pending_chimes, game.chime_wait = session.pending_chimes, session.chime_wait
 	session.current, session.redraw = game, true
 end
 
@@ -24,6 +25,7 @@ end
 local close_field<const> = function(session)
 	local game<const> = session.current
 	session.credits, session.keys, session.rng = game.credits, game.keys, game.rng
+	session.pending_chimes, session.chime_wait = game.pending_chimes, game.chime_wait
 	session.clock = (game.field_clock + game.tick) & 65535
 	session.current=nil
 	if session.season then game.scene:dispose(replace_field,session)

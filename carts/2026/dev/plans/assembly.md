@@ -20,10 +20,10 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 31596 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 923 | 83 |
+| Instructies via statische paden | 32045 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 954 | 83 |
 | Indirecte of niet gedecodeerde locaties | 85 | 7 |
-| Niet ingedeelde intervallen | 332 | 38 |
+| Niet ingedeelde intervallen | 331 | 38 |
 
 De zes menuveldenreeksen vanaf 4E64, 4EF0, 50F2, 51EC, 5560 en 5630 bevatten
 39 regels met 36 niet-nulle verwijzingen. 5D84 roept een tekenfunctie aan

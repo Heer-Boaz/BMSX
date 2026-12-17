@@ -3,17 +3,31 @@ local sound<const> = require('game/sound')
 -- A coin buys one credit on the left, two on the right, with one chime.
 -- Keep the physical switch latch across attract, the game and continue.
 local sample<const> = function(state,keys)
+	-- 0FD8 / 1784: service earlier coins before sampling either chute.
+	-- The five quiet turns count down only while another chime is pending.
+	if state.pending_chimes ~= 0 then
+		if state.chime_wait == 0 then
+			state.pending_chimes = state.pending_chimes - 1
+			state.chime_wait = 5
+			sound.play(0x5f)
+		else
+			state.chime_wait = state.chime_wait - 1
+		end
+	end
 	local changed<const> = keys~state.keys
 	-- 156A / 15E0: the active-low coin contact pays on reopening.
 	local released<const> = state.keys & changed
 	state.keys=keys
-	if released & 0x40 ~= 0 and state.credits < 9 then
-		state.credits = state.credits + 1
-		sound.play(0x5f)
-	end
-	if released & 0x4000 ~= 0 and state.credits < 9 then
-		state.credits = math.min(9, state.credits + 2)
-		sound.play(0x5f)
+	-- 103C / 1054 precede the shared lockout at 107A.
+	if released & 0x4040 ~= 0 and state.credits < 9 then
+		if released & 0x40 ~= 0 then
+			state.credits = state.credits + 1
+			state.pending_chimes = state.pending_chimes + 1
+		end
+		if released & 0x4000 ~= 0 then
+			state.credits = math.min(9, state.credits + 2)
+			state.pending_chimes = state.pending_chimes + 1
+		end
 	end
 	return keys & changed,changed
 end
