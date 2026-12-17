@@ -1,6 +1,6 @@
-|// vm_arm.dasc .ffunc_1 and .ffunc_2. NARGS in CARG4 includes
-|// the function, BASE for this call is RC+8. A failed admission
-|// leaves the CALL word and the entire stack intact.
+|// vm_arm.dasc .ffunc_1 and .ffunc_2. The fast function has its frame:
+|// BASE is its arguments and RC the frame slot below them. NARGS in CARG4
+|// includes the function. A handler that declines leaves the frame intact.
 |.macro ffunc, name, args
 |=>FF_..name:
 |  cmp CARG4, #(args+1)
@@ -41,7 +41,6 @@
 |.if not HFABI
 |  vmov CARG1, CARG2, d0
 |.endif
-|  mov RA, INS
 |  bl extern func
 |  b ->fff_resd
 |.endmacro
@@ -60,14 +59,11 @@
 |  vmov CARG1, CARG2, d0
 |  vmov CARG3, CARG4, d1
 |.endif
-|  mov RA, INS
 |  bl extern number_atan2
 |->fff_resd:
 |.if not HFABI
 |  vmov d0, CRET1, CRET2
 |.endif
-|  mov INS, RA
-|  decode_RA8 RA, INS
 |  vcvt.f32.f64 s0, d0
 |  b ->fff_resf
 |
@@ -82,13 +78,10 @@
 |  vmov CARG1, s0
 |  mov CARG2, CARG3
 |.endif
-|  mov RA, INS
 |  bl extern ldexpf
 |.if not HFABI
 |  vmov s0, CRET1
 |.endif
-|  mov INS, RA
-|  decode_RA8 RA, INS
 |  b ->fff_resf
 |
 |  ffunc Frexp, 1
@@ -99,13 +92,11 @@
 |  vmov CARG1, s0
 |  mov CARG2, sp
 |.endif
-|  mov RA, INS
 |  bl extern frexpf
 |.if HFABI
 |  vmov CARG1, s0
 |.endif
 |  ldr CARG3, [sp]
-|  mov INS, RA
 |  canonical_nan
 |  movhs CARG3, #0
 |  mov CARG2, #tag_float
@@ -134,13 +125,10 @@
 |  vmov CARG1, s0
 |  vmov CARG2, s1
 |.endif
-|  mov RA, INS
 |  bl extern fmodf
 |.if HFABI
 |  vmov CARG1, s0
 |.endif
-|  mov INS, RA
-|  decode_RA8 RA, INS
 |  mov CARG2, #tag_float
 |  canonical_nan
 |  b ->fff_restv
@@ -163,14 +151,12 @@
 |.else
 |  mov CARG2, sp
 |.endif
-|  mov RA, INS
 |  bl extern modff
 |.if HFABI
 |  vmov CARG3, s0
 |.else
 |  mov CARG3, CARG1
 |.endif
-|  mov INS, RA
 |  ldr CARG1, [sp]
 |  cmp CARG3, #0x80000000
 |  moveq CARG3, #0
@@ -240,7 +226,6 @@
 |// lib_math.c math_abs / FFH_RETRY, with the converted operand in CARG12.
 |.macro math_retry, name
 |->ff_check_..name:
-|  mov RA, INS
 |  bl ->fff_checknum
 |  b ->math_..name
 |.endmacro
@@ -249,16 +234,12 @@
 |  math_retry CEIL
 |  math_retry ROUND
 |->fff_checknum:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  str lr, [sp]
 |  sub BUDGET, BUDGET, RC
 |  ldr CARG3, [DISPATCH, #run_strings]
 |  save_vm
 |  bl extern lib_checknum
 |  mov RC, #0                       // Already debited, including on error.
-|  mov INS, RA
-|  decode_RA8 RA, INS
 |  ldr pc, [sp]
 |
 |  ffunc RawLen, 1
@@ -277,28 +258,20 @@
 |  mov RC, #cost_ff_CoroutineRunning
 |  b ->respair
 |
-|// RB = receiver, RA = source, CARG4 = produced. An open byte
-|// range can grow the frame. Copy only the requested prefix.
+|// The results of a fast function lie from its frame slot up. RA =
+|// source, CARG4 = produced. A byte range needs room above the arguments.
 |.macro ff_results, bytes
-|  lsr CARG3, INS, #24
-|  subs CARG3, CARG3, #1
+|  sub CARG3, BASE, #8
 |.if bytes
-|  bhs >1
-|  decode_RA CARG1, INS
-|  ldr CARG2, [DISPATCH, #run_capacity]
-|  add CARG1, CARG1, CARG4
-|  tst PC, #FF_P
-|  addne CARG1, CARG1, #1
-|  cmp CARG1, CARG2
+|  ldr CARG1, [DISPATCH, #run_stackEnd]
+|  add CARG2, CARG3, CARG4, lsl #3
+|  cmp CARG2, CARG1
 |  bhi ->fff_fallback
-|1:
 |.endif
 |  sub BUDGET, BUDGET, RC
+|  ldr RB, [BASE, #-4]
 |  add RC, CARG4, #1
 |  lsl RC, RC, #3
-|  cmp CARG4, CARG3
-|  movhi CARG4, CARG3
-|  mov CARG3, RB
 |  cmp CARG4, #0
 |  beq >9
 |.if bytes
@@ -309,12 +282,10 @@
 |2:
 |  ldrd CARG1, [RA], #8
 |.endif
-|  strd CARG1, [RB], #8
+|  strd CARG1, [CARG3], #8
 |  subs CARG4, CARG4, #1
 |  bne <2
 |9:
-|  mov RA, CARG3
-|  decode_RB8 RB, INS
 |  b ->fff_res
 |.endmacro
 |
@@ -330,7 +301,6 @@
 |  sub CARG4, CARG4, #1
 |  cmp CARG4, #1
 |  beq ->fff_restv
-|  add RB, BASE, RA
 |  mov RA, CARG3
 |  ff_results 0
 |
@@ -353,8 +323,6 @@
 |  sub CARG4, CARG4, CARG1
 |  add CARG2, RC, #8
 |  add RA, CARG2, CARG1, lsl #3
-|  decode_RA8 RB, INS
-|  add RB, BASE, RB
 |  mov RC, #cost_ff_Select
 |  ff_results 0
 |3:
@@ -383,8 +351,6 @@
 |  mov CARG3, #1
 |  mov RC, #cost_ff_StringChar
 |->fff_newstr:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  sub BUDGET, BUDGET, RC
 |  save_vm
 |->fff_intern:
@@ -392,7 +358,6 @@
 |  bl extern str_new
 |->fff_string:
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr INS, [PC, #-4]
 |  mov CARG2, #tag_string
 |  b ->fff_resgc
 |
@@ -402,8 +367,6 @@
 |  ffunc String..name, 1
 |  cmp CARG2, #tag_string
 |  bne ->fff_fallback
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  mov CARG2, CARG1
 |  ldr CARG1, [DISPATCH, #run_cpu]
 |  sub BUDGET, BUDGET, RC
@@ -432,9 +395,8 @@
 |  movne CARG2, #tag_int
 |  bne ->fff_restv
 |  sub BUDGET, BUDGET, RC
+|  ldr RB, [BASE, #-4]
 |  mov RC, #(0+1)*8
-|  decode_RB8 RB, INS
-|  add RA, BASE, RA
 |  b ->fff_res
 |
 |// ff_string_sub / lib_string.c string_byte. The end defaults to
@@ -498,13 +460,10 @@
 |  addge CARG4, CARG4, #1
 |  movlt CARG4, #0
 |.if byte
-|  decode_RA8 RB, INS
-|  add RB, BASE, RB
 |  mov RC, #cost_ff_StringByte
 |  ff_results 1
 |.else
 |  mov RB, RA
-|  decode_RA8 RA, INS
 |  cmp CARG4, CARG2
 |  beq >3
 |  cmp CARG4, #0
@@ -530,8 +489,6 @@
 |// argument slots. Receive str, start and end in the three AAPCS
 |// scratch words and retry the range, without writing those slots.
 |->fff_checksub:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  mov CARG1, sp
 |  ldr CARG2, [DISPATCH, #run_strings]
 |  add CARG3, RC, #8
@@ -540,36 +497,23 @@
 |  save_vm
 |  bl extern lib_string_sub
 |  ldr BASE, [DISPATCH, #run_base]
-|  ldr INS, [PC, #-4]
 |  ldm sp, {CARG1,CARG3,RB}
 |  mov RC, #0                       // Already debited and published.
 |  b ->ff_sub_range
 |
-|// A pair in CARG12 and CARG34. An open running() can extend
-|// beyond the arguments. Retry before touching the destination.
-|// Pairs has a fourth (closing) value in Lua 5.5. Keep the ordinary
-|// ff_next two-slot result path for ipairs_aux and coroutine.running.
+|// A pair in CARG12 and CARG34, from the frame slot up. Pairs has a
+|// fourth (closing) value in Lua 5.5; ipairs a zero control.
 |.macro ff_tuple, count
-|  decode_RA8 RA, INS
-|  decode_RB8 RB, INS
-|  cmp RB, #0
-|  bne >1
-|  ldr RB, [DISPATCH, #run_capacity]
-|  lsr RA, RA, #3
-|  tst PC, #FF_P
-|  addeq RA, RA, #count
-|  addne RA, RA, #(count+1)
+|.if count > 2
+|  ldr RB, [DISPATCH, #run_stackEnd]
+|  add RA, BASE, #(count-1)*8
 |  cmp RA, RB
 |  bhi ->fff_fallback
-|  decode_RA8 RA, INS
-|  mov RB, #0
-|1:
+|.endif
 |  sub BUDGET, BUDGET, RC
-|  add RA, BASE, RA
-|  cmp RB, #8
-|  strdne CARG12, [RA]
-|  cmpne RB, #16
-|  strdne CARG34, [RA, #8]
+|  ldr RB, [BASE, #-4]
+|  strd CARG12, [BASE, #-8]
+|  strd CARG34, [BASE]
 |.if count > 2
 |  mov CARG1, #0
 |.if count == 3
@@ -577,11 +521,9 @@
 |.else
 |  mov CARG2, #0
 |.endif
-|  cmpne RB, #24
-|  strdne CARG12, [RA, #16]
+|  strd CARG12, [BASE, #8]
 |.if count == 4
-|  cmpne RB, #32
-|  strdne CARG12, [RA, #24]
+|  strd CARG12, [BASE, #16]
 |.endif
 |.endif
 |  mov RC, #(count+1)*8
@@ -657,7 +599,6 @@
 |  ldr CARG4, [RA, #tab_meta]
 |  cmp CARG4, #0
 |  bne ->fff_fallback
-|  decode_RA8 RA, INS
 |  b ->resnil
 |
 |  ffunc Type, 1
@@ -738,8 +679,6 @@
 |  cmp CARG2, #tag_int
 |  cmpne CARG2, #tag_float
 |  bne ->fff_fallback
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  ldr CARG3, [DISPATCH, #run_strings]
 |  sub BUDGET, BUDGET, RC
 |  save_vm
@@ -753,35 +692,42 @@
 |  mov CARG1, #0
 |  mov CARG2, #0
 |  b ->fff_restv
-|// A collecting extern has already paid the debit. A consumed
-|// SAVE_PC requires admission after writing the results at the new BASE.
+|// A collecting extern has already paid the debit. A consumed SAVE_PC
+|// leaves PC zero: the frame is the runtime's.
 |->fff_resgc:
 |  ldr PC, [DISPATCH, #run_next]
 |  b >1
 |->fff_restv:
+|  // vm_arm.dasc fff_restv. CARG12 = the result.
 |  sub BUDGET, BUDGET, RC
 |1:
-|  decode_RB8 RB, INS
-|  add RA, BASE, RA
-|  cmp RB, #8                       // A discard leaves the function intact.
-|  strdne CARG12, [RA]
+|  ldr RB, [BASE, #-4]
+|  strd CARG12, [BASE, #-8]
 |->fff_res1:
 |  mov RC, #(1+1)*8
 |->fff_res:
-|  // vm_arm.dasc fff_res. RA = resultptr, RC = (nresults+1)*8.
-|  tst PC, #FF_P
-|  bne ->vm_returnp_ff
-|->fff_adjust:
-|  // BLua32 selects with C, not B. Only open calls set MULTRES.
-|  cmp RB, RC
+|  // vm_arm.dasc fff_res. RB = the frame's link, RC = (nresults+1)*8;
+|  // the results lie from the frame slot up.
+|  cmp PC, #0
+|  beq ->ff_return
+|  tst RB, #(frame_delta+frame_type)
+|  bne ->ff_return
+|  ldr CARG1, [DISPATCH, #run_guest]
+|  bic PC, RB, #frame_mark
+|  add PC, CARG1, PC
+|  ldr INS, [PC, #-4]
+|  sub RA, BASE, #8
+|  decode_RB8 RB, INS
+|5:
+|  cmp RB, RC                       // More results expected?
 |  bhi >6
 |  cmp RB, #0
 |  beq >7
-|5:
-|  cmp PC, #0
-|  beq ->vm_resume
+|4:
+|  decode_RA8 CARG1, INS
+|  sub BASE, RA, CARG1              // Restore BASE.
 |  ins_next 0
-|6:
+|6:  // Fill up results with nil.
 |  mov CARG1, #0
 |  mov CARG2, #0
 |1:
@@ -790,31 +736,33 @@
 |  strd CARG12, [CARG3, #-8]
 |  cmp RB, RC
 |  bhi <1
-|  b <5
-|7:
+|  b <4
+|7:  // An open CALL: the results are MULTRES values in the caller's window.
+|  decode_RA CARG1, INS
+|  ldr CARG2, [DISPATCH, #run_capacity]
+|  add CARG1, CARG1, RC, lsr #3
+|  sub CARG1, CARG1, #1
+|  cmp CARG1, CARG2
+|  bhi >8
 |  ldr CARG2, [DISPATCH, #run_threadRecord]
 |  lsr CARG1, RC, #3
 |  sub CARG1, CARG1, #1
 |  str CARG1, [CARG2, #thread_multres]
-|  b <5
-|
-|// vm_arm.dasc vm_returnp. Prepend true last, once the callee no
-|// longer needs its arguments. The CALL tariff is already included.
-|->vm_returnp_ff:
-|  ldr INS, [sp, #4]
-|  sub BASE, BASE, #8
-|  sub RA, RA, #8
-|  add RC, RC, #8
-|  tst PC, #FF_X
-|  subeq BUDGET, BUDGET, #(cost_ff_PCall-cost_CALL)
-|  subne BUDGET, BUDGET, #(cost_ff_XPCall-cost_CALL)
-|  bic PC, PC, #(FF_P+FF_X)
-|  decode_RB8 RB, INS
-|  mov CARG1, #0
-|  mov CARG2, #tag_true
-|  cmp RB, #8
-|  strdne CARG12, [RA]
-|  b ->fff_adjust
+|  b <4
+|8:  // The caller's window must grow: its link, PC unchanged.
+|  ldr RB, [DISPATCH, #run_guest]
+|  sub RB, PC, RB
+|  orr RB, RB, #frame_mark
+|// A link the handler does not take itself, or a published frame: the
+|// runtime returns (CPU::returnValues).
+|->ff_return:
+|  mov CARG3, RB
+|  lsr CARG2, RC, #3
+|  sub CARG2, CARG2, #1
+|  sub CARG1, DISPATCH, #dispatch_offset
+|  save_vm
+|  bl extern ff_return
+|  b ->vm_resume
 |
 |->op_fallback:
 |  uxtb RB, INS
@@ -832,67 +780,31 @@
 |  beq ->vmeta_call
 |  cmp RB, #tag_builtin
 |  bne ->done
-|// From this point the builtin owns the call, including fallback, and
-|// the word is a CALL with a fixed count. BC_ITERC pays just the
-|// difference here; the caller's ITERN word and PC stay intact.
+|// vm_arm.dasc ins_call into a fast function: the link is the PC after
+|// this word. BC_ITERC pays just its difference to a CALL. The opcode byte
+|// of INS marks the fast function for the code it shares with the opcodes.
 |  uxtb RB, INS
-|  cmp RB, #op_call
-|  beq ->fff_check
+|   ldr CARG3, [DISPATCH, #run_guest]
 |  cmp RB, #op_itern
-|  eoreq INS, INS, #(op_itern ^ op_call)
 |  subeq BUDGET, BUDGET, #(cost_ITERN - cost_CALL)
-|  beq ->fff_check
-|  cmp CARG4, #255
-|  bhi ->fff_runtime                 // Preserve the full count in CARG4.
+|   sub CARG3, PC, CARG3
+|   orr CARG3, CARG3, #frame_mark
+|   str CARG3, [RC, #4]
 |  mov RB, #op_call
 |  bfi INS, RB, #0, #7
-|  bfi INS, CARG4, #16, #23
-|->fff_check:
-|  ldr RB, [DISPATCH, #run_capacity]
-|  sub RB, RB, RA, lsr #3
-|  lsr CARG3, INS, #24
-|  cmp RB, CARG4
-|  add RB, RB, #1
-|  cmphs RB, CARG3
-|  blo ->fff_runtime
-|->vm_call_dispatch_f:
+|// CARG1 = the fast function, RC = its frame slot, CARG4 = NARGS+1.
+|->ff_enter:
+|  add BASE, RC, #8
+|  sub RB, CARG4, #1
+|  str RB, [DISPATCH, #run_nargs]
 |  add RB, DISPATCH, #(4*FF_BASE)
 |  ldr pc, [RB, CARG1, lsl #2]
 |
-|// vm_arm.dasc fff_fallback. Only a direct runtime entry still has
-|// the argument count and function id. A protected call instead
-|// publishes the outer CALL, including any inserted __call receiver.
-|->fff_runtime:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
-|  b >1
+|// vm_arm.dasc fff_fallback. The handler declined: its frame is complete,
+|// so the runtime runs it (CPU::runBuiltin) and returns through its link.
 |->fff_fallback:
-|  tst PC, #FF_P
-|  beq >2
-|->fff_unprotect:
-|  ldr INS, [sp, #4]
-|  sub BASE, BASE, #8
-|  bic PC, PC, #(FF_P+FF_X)
-|2:
-|  decode_RA8 RA, INS
-|  ldr CARG1, [BASE, RA]
-|  ubfx CARG4, INS, #16, #7
-|1:
 |  sub BUDGET, BUDGET, #cost_CALL
-|  mov CARG3, CARG1
-|  mov CARG2, INS
-|  mov RC, INS                       // Effective CALL survives the extern.
-|  sub CARG4, CARG4, #1
-|  ldr CARG1, [DISPATCH, #run_cpu]
+|  sub CARG1, DISPATCH, #dispatch_offset
 |  save_vm
-|  bl extern call_builtin
-|  cmp CRET1, #0
-|   mov INS, RC
-|   lsl RC, CRET1, #3
-|  beq ->vm_resume                   // Transfer or materialized receiver.
-|   ldr BASE, [DISPATCH, #run_base]
-|   decode_RA8 RA, INS
-|   add RA, BASE, RA
-|   ldr BUDGET, [DISPATCH, #run_remaining]
-|   decode_RB8 RB, INS
-|  b ->fff_res
+|  bl extern ff_fallback
+|  b ->vm_resume

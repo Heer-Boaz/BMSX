@@ -443,6 +443,8 @@ CPU::Returning CPU::handToResumer(Thread& from, i32 src, int count, bool succeed
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(valueThread(from.address));
 	trackLocalRoot(error);
+	// The values stay rooted while the resumer's stack grows.
+	if (succeeded && from.stackTop() < src + count) from.setStackTop(src + count);
 	Thread& resumer = bindThread(from.resumer());
 	from.setResumer(0u);
 	m_activeThread = &resumer;

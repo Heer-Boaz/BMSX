@@ -129,63 +129,31 @@ void ScalarWindow::resumeFrame(Thread& active) {
 	runSource = nullptr;
 }
 
-// The guest resumer link replaces the live C frame of lj_vm_resume.
-// A new thread can collect while reserving its first frame, so link the
-// stacks first and return the source BASE only after both are stable.
-const Value* ScalarWindow::switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced) {
+// The runtime changed the frames under the ARM loop: run the builtin frames
+// it left on top, then reload BASE, KBASE and PC for the frame that goes on.
+void ScalarWindow::resume(ScalarWindow& window) {
 	CPU& cpu = *window.cpu;
-	address = cpu.m_heap.threadRecordAddress(address);
-	if (!address) return nullptr;
-	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(cpu.m_memory, address, ThreadField::Status));
-	if (leaving == ThreadStatus::Normal && status != ThreadStatus::Suspended && status != ThreadStatus::New) return nullptr;
-	Thread& target = cpu.bindThread(address);
-	size_t end = 0;
-	if (status == ThreadStatus::New) {
-		if (valueIsBuiltinFunction(target.entry())) return nullptr; // ROM entry in runCoroutineTransfer.
-	} else {
-		const auto result = target.transferResult();
-		if (result.implicit()) return nullptr;
-		end = result.base + result.selected(produced - ((result.word & CallResultPlacement::wrapBit) != 0));
-		// coroutine_resume_wrap checks maxstack before moving arguments.
-		if (leaving == ThreadStatus::Normal && end > target.currentFrame->registers.size()) return nullptr;
-	}
+	cpu.settle();
+	Thread& active = *cpu.m_activeThread;
+	if (active.currentFrame) window.resumeFrame(active);
+	else window.runStart = nullptr;
+}
 
-	const u32* next = window.next;
+// vm_arm.dasc ->fff_fallback: the handler declined. Its frame is complete, so
+// the runtime runs it as any builtin frame.
+void ScalarWindow::fallback(ScalarWindow& window) {
+	window.cpu->fixArmStack();
+	resume(window);
+}
+
+// vm_arm.dasc ->fff_res through a link the handler does not take itself:
+// `count` results lie from the frame slot up, which held `link`.
+void ScalarWindow::fastReturn(ScalarWindow& window, u32 count, u32 link) {
+	CPU& cpu = *window.cpu;
 	cpu.fixArmStack();
-	if (leaving == ThreadStatus::Suspended && !cpu.coroutineYieldable(window.threadAddress)) return nullptr;
-	if (leaving == ThreadStatus::Normal && ThreadRecord::hasFrameKind(cpu.m_memory, window.threadAddress, FRAME_EXCEPTION)) return nullptr;
-	if (status == ThreadStatus::New) {
-		// The CALL's destination and result count are invariant under
-		// __call. The supplied count, including any receiver, is live.
-		const u32 word = next[-1];
-		const auto base = instructionA(word);
-		const bool wrapped = asBuiltinFunctionId(window.regs.get(base)) == BuiltinFunctionId::CoroutineWrapAux;
-		cpu.enterCoroutine(target, {static_cast<i32>(base), instructionB(word) | (wrapped ? CallResultPlacement::wrapBit : 0u)});
-		cpu.enterDetachedFrame(target.entry(), produced, {}, 0u);
-		target.setEntry(valueNil());
-	} else {
-		cpu.m_activeThread = &target;
-		if (leaving != ThreadStatus::Normal) {
-			// coroutine_resume_wrap, label 9. A growing receiver can collect
-			// or fault. Publish the transfer before reservation and keep the
-			// source stack live until the result pointers are stable.
-			if (leaving == ThreadStatus::Suspended) {
-				const u32 word = next[-1];
-				window.thread->setTransferResult({static_cast<i32>(instructionA(word)), instructionB(word)});
-			}
-			window.thread->setStatus(leaving);
-			target.setStatus(ThreadStatus::Running);
-			if (end > target.currentFrame->registers.size())
-				cpu.ensureRegisterCapacity(*target.currentFrame, static_cast<int>(end) - 1, valueThread(window.threadAddress));
-			if (leaving == ThreadStatus::Dead) {
-				window.thread->releaseHandover();
-				window.thread->leaveFrame();
-			}
-		}
-	}
-	const Value* source = window.regs.slots();
-	window.resumeFrame(target);
-	return source;
+	const i32 slot = static_cast<i32>(cpu.m_activeThread->base()) - 1;
+	cpu.returnValues({static_cast<Value>(link) << VALUE_HEADER_SHIFT, slot, slot, static_cast<int>(count)});
+	resume(window);
 }
 
 // lj_meta_call. CALL and ITERN have already put the arguments in
@@ -200,7 +168,8 @@ u32 ScalarWindow::metaCall(ScalarWindow& window, u32 word, u32 supplied) {
 	// A full MULTRES list plus receivers need not fit the byte operand.
 	// Finish this call on the published frame without repeating resolution.
 	if (count > MAX_INSTRUCTION_C || cpu.m_heap.finalMarkPending()) {
-		if (cpu.executeCall(frame, word, count - 1)) window.resumeFrame(thread);
+		cpu.executeCall(frame, word, count - 1);
+		resume(window);
 		return 0;
 	}
 	window.rebindStack(thread);
@@ -217,11 +186,16 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 	const ValueSpan& regs = window.regs;
 	const u8* const guest = m_memory.guestBase();
 	CallFrame& frame = *m_activeThread->currentFrame;
-	if (frame.registers.slots() != regs.slots() || frame.registers.size() != regs.size()) {
+	size_t size = regs.size();
+#ifdef BMSX_ARM32_DISPATCH
+	// A fast function's window is its arguments.
+	if (frameIsBuiltin(regs.slots()[-1])) size = window.nargs;
+#endif
+	if (frame.registers.slots() != regs.slots() || frame.registers.size() != size) {
 		Thread& thread = *frame.thread;
 		const i32 base = static_cast<i32>(regs.slots() - thread.stack.slots());
-		frame.bindWindow(base, regs.size());
-		thread.enterFrame(&frame, base + static_cast<i32>(regs.size()));
+		frame.bindWindow(base, size);
+		thread.enterFrame(&frame, base + static_cast<i32>(size));
 	}
 	instructionBudgetRemaining = budget;
 	// Only publication needs a guest PC: PC is a pointer into guest memory.

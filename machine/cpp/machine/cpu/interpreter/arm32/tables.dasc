@@ -363,11 +363,8 @@
 |  sub BUDGET, BUDGET, #cost_TSETV
 |  b >1
 |->new_raw:
-|  tst PC, #FF_P
-|  bne ->fff_unprotect
 |  mov CARG3, CARG2
-|  decode_RA8 RB, INS
-|  add RB, BASE, RB
+|  sub RB, BASE, #8
 |  ldrd RA, [RB, #24]
 |  cmp RC, #0
 |  beq ->raw_stored
@@ -389,9 +386,7 @@
 |  resume_vm
 |->raw_inserted:
 |  ldr BASE, [DISPATCH, #run_base]
-|  decode_RA8 RA, INS
-|  add RB, BASE, RA
-|  ldrd CARG12, [RB, #8]
+|  ldrd CARG12, [BASE]
 |  b ->fff_resgc
 |
 |// BC_TSETS label 4: a removed or template key becomes live
@@ -471,7 +466,7 @@
 |  save_vm
 |  bl extern meta_tset
 |  cmp CRET1, #0
-|  bne ->vmeta_newindex
+|  bne ->vmeta_binop
 |  resume_vm
 |
 |.code_op

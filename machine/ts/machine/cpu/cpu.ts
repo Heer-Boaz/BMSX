@@ -1155,6 +1155,8 @@ export class CPU {
 		const rootBase = this.localRoots.length;
 		this.localRoots.push(valueThread(from.address), error);
 		try {
+			// The values stay rooted while the resumer's stack grows.
+			if (succeeded && from.stackTop < src + count) from.stackTop = src + count;
 			const resumer = this.bindThread(from.resumer);
 			from.resumer = 0;
 			this.activeThread = resumer;

@@ -41,7 +41,7 @@ void ScalarWindow::emitOffsets() {
 #define FIELD(name) EQU(run_##name, WINDOW(name))
 	EQU(run_capacity, WINDOW(regs) + int(ValueSpan::sizeOffset()));
 	EQU(run_base, WINDOW(regs) + int(ValueSpan::slotsOffset()));
-	FIELD(kbase); FIELD(targetPc); FIELD(metaFrame); FIELD(next); FIELD(remaining); FIELD(tmpkey);
+	FIELD(kbase); FIELD(nargs); FIELD(next); FIELD(remaining); FIELD(tmpkey);
 	FIELD(cpu); FIELD(regs); FIELD(heap); FIELD(strings);
 	FIELD(typeNames); FIELD(runStart); FIELD(runSource); FIELD(history); FIELD(threadRecord);
 	FIELD(threadAddress); FIELD(rootThread);
@@ -159,15 +159,6 @@ void ScalarWindow::emitOffsets() {
 	EQU(cell_open, UPVALUE_OPEN);
 	EQU(thread_protected, static_cast<u32>(ThreadField::ProtectedDepth));
 	EQU(depth_msb, std::bit_width(THREAD_CONTROL_COUNT_MASK) - 1);
-	EQU(thread_status, static_cast<u32>(ThreadField::Status));
-	EQU(thread_resumer, static_cast<u32>(ThreadField::Resumer));
-	EQU(thread_result, static_cast<u32>(ThreadField::CallBase));
-	static_assert(u32(ThreadField::ReturnCount) == u32(ThreadField::CallBase) + 4);
-	EQU(co_wrap, CallResultPlacement::wrapBit);
-	EQU(co_dead, static_cast<u32>(ThreadStatus::Dead));
-	EQU(co_running, static_cast<u32>(ThreadStatus::Running));
-	EQU(co_normal, static_cast<u32>(ThreadStatus::Normal));
-	EQU(co_suspended, static_cast<u32>(ThreadStatus::Suspended));
 	EQU(thread_open, static_cast<u32>(ThreadField::OpenHead));
 	EQU(thread_multres, static_cast<u32>(ThreadField::Multres));
 	EQU(tag_thread, static_cast<int>(ValueTag::Thread));
@@ -185,18 +176,19 @@ void ScalarWindow::emitOffsets() {
 	EQU(cont_ra, FrameCont::Ra);
 	EQU(cont_condt, FrameCont::CondT);
 	EQU(cont_condf, FrameCont::CondF);
+	EQU(cont_cat, FrameCont::Cat);
 	static_assert(FrameCont::Nop < FrameCont::Ra && FrameCont::Cat > FrameCont::CondF);
 	EQU(frame_varg, FRAME_TYPE_VARG);
-	EQU(frame_protected, FRAME_TYPE_PROTECTED);
 	EQU(varg_count, VARG_COUNT);
 	EQU(frame_type, FRAME_TYPE_MASK);
 #undef EQU
-	asm volatile("|.define switch_thread, %c0" :: "X" (&ScalarWindow::switchThread));
 	asm volatile("|.define gc_barrieruv, %c0" :: "X" (&GcHeap::writeBlackClosedValue));
 	asm volatile("|.define gc_root, %c0" :: "X" (&GcHeap::writeRoot));
 	asm volatile("|.define func_closeuv, %c0" :: "X" (&Thread::closeOpenPrefix));
 	asm volatile("|.define meta_call, %c0" :: "X" (&ScalarWindow::metaCall));
-	asm volatile("|.define call_builtin, %c0" :: "X" (&CPU::executeBuiltin));
+	asm volatile("|.define ff_fallback, %c0" :: "X" (&ScalarWindow::fallback));
+	asm volatile("|.define ff_return, %c0" :: "X" (&ScalarWindow::fastReturn));
+	asm volatile("|.define vm_settle, %c0" :: "X" (&ScalarWindow::resume));
 	asm volatile("|.define func_newL_gc, %c0" :: "X" (&CPU::newLuaFunction));
 	asm volatile("|.define meta_arith, %c0" :: "X" (&CPU::executeArithmetic));
 	asm volatile("|.define meta_len, %c0" :: "X" (&CPU::executeLength));

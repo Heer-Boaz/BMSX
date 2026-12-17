@@ -67,10 +67,6 @@
 |
 |.include layout.dasc
 |
-|// Like FRAME_PCALL, but on a live, word-aligned return PC. A
-|// synchronous primitive has no guest link. PC never escapes tagged.
-enum { FF_P = 1, FF_X = 2 };
-|
 |// vm_arm.dasc:115. Operands address eight-byte slots directly.
 |.macro decode_RA8, dst, ins; and dst, MASKR8, ins, lsr #5; .endmacro
 |.macro decode_RB8, dst, ins; and dst, MASKR8, ins, lsr #21; .endmacro
@@ -200,14 +196,11 @@ enum { FF_P = 1, FF_X = 2 };
 |  mov mark, CARG1
 |.else
 |.if "owner" == "field"
-|// TSET's table is B. rawset's receiver is the first argument, not the function.
+|// TSET's table is B. rawset's receiver is its first argument.
 |  uxtb mark, INS
 |  cmp mark, #op_call
 |  andne mark, MASKR8, INS, lsr #21
-|  andeq mark, MASKR8, INS, lsr #5
-|  addeq mark, mark, #8
-|  tst PC, #FF_X
-|  addne mark, mark, #8
+|  moveq mark, #0
 |.else
 |// TSETM's table lies below A.
 |  decode_RA8 mark, INS
@@ -295,7 +288,6 @@ static void build_backend(dasm_State **Dst)
 |.include iteration.dasc
 |.code_sub
 |.include fast_functions.dasc
-|.include coroutine.dasc
 |.code_op
 |.include memory.dasc
 |.include calls.dasc

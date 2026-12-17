@@ -215,7 +215,6 @@
 |6:
 |  uxtb RB, INS
 |  cmp RB, #op_call
-|  andeq RA, MASKR8, INS, lsr #5
 |  movweq RC, #cost_ff_Next
 |  beq ->resnil
 |  mov CARG1, #0

@@ -104,7 +104,7 @@ int main(int argc, char **argv)
 	int32_t bc_ofs[DISPATCH_COUNT];
 	for (int i = 0; i < DISPATCH_COUNT; i++) {
 		int32_t ofs = dasm_getpclabel(Dst, i);
-		if (ofs == -2) ofs = (uint8_t *)glob[i >= FF_BASE ? GLOB_fff_runtime : GLOB_done] - (uint8_t *)code;
+		if (ofs == -2) ofs = (uint8_t *)glob[i >= FF_BASE ? GLOB_fff_fallback : GLOB_done] - (uint8_t *)code;
 		else if (bc_names[i]) sym_insert(ofs, bc_names[i]);
 		bc_ofs[i] = ofs;
 	}

@@ -33,22 +33,21 @@ struct ScalarWindow {
 
 	// KBASE of the running prototype, across an entry or exit of the ARM loop.
 	const u8* kbase;
-	// The method (guest pc of its bc[0]) that vmeta_binop enters.
-	u32 targetPc;
-	// Its frame slot (the lj_meta_* return value, less one slot).
-	Value* metaFrame;
+	// NARGS of the fast function that runs: its window when the runtime takes over.
+	u32 nargs;
 	const u32* next;
 	int remaining;
 	bool exitRequested;
 	Value tmpkey;
-	bool mmcall(CallResultPlacement result, Value method, std::span<const Value> args);
 	static const Value* metaGet(ScalarWindow& window, const Value& table, const Value& key, int destination);
 	static u32 metaCall(ScalarWindow& window, u32 word, u32 count);
 	static u32 duplicateTable(GcHeap& heap, u32 record);
 	void bindThread(Thread& active);
 	void rebindStack(Thread& active);
 	void resumeFrame(Thread& active);
-	static const Value* switchThread(ScalarWindow& window, u32 address, ThreadStatus leaving, u32 produced);
+	static void resume(ScalarWindow& window);
+	static void fallback(ScalarWindow& window);
+	static void fastReturn(ScalarWindow& window, u32 count, u32 link);
 	static void emitOffsets();
 #endif
 	ValueSpan regs;
