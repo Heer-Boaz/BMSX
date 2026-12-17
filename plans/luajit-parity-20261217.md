@@ -259,3 +259,14 @@ Frame walks (user, 2026-12-17: no deviation from LuaJIT because the Studio asks 
 builtin frame is a frame in every walk and level count, as in `lj_debug_frame`. `FrameCount`
 counts it, `FrameHeader` reports a builtin function without a PC. The Studio debugger and the
 BIOS traceback adapt in their own code; tests that expect a stack without builtin frames change.
+- 2026-12-17: step 2+3, C++ portable done (51bc5d807): `returnValues`, `settle`, `runBuiltin`,
+  `startProtectedCall`, `runCoroutineTransfer`, `handToResumer`, `linkDetached`, `enterFrame`,
+  `enterLuaFrame`, `unwindError`, `unwindToCatch`, `closeThread`, `invokeClose`, `closeScope`
+  (cpu.cpp, interpreter/close.cpp, calls.inl). x86 machine contract tests pass except
+  `bios_base` "error positions": the BIOS `error` (machine/bios/base.lua) counts levels with
+  the old `protected` header flag and must walk real frames (builtin frame: code address 0).
+  C++ `frame_scheduler_test` now expects pcall's frame in the depth. Open: TS mirror, BIOS
+  `error`, ARM asm (fast functions, pcall, coroutine.dasc, `executeBuiltin` extern, mmcall,
+  `switchThread` in dispatch.cpp), then cleanup (`ProtectedField` layout/names,
+  `ThreadField::CallBase/ReturnCount`, `FF_COROUTINE_ENTRY`, `frameIsConcat`).
+  Debug aid: scratchpad `machine_program.ts.diag` (helper that keeps the failing program set).
