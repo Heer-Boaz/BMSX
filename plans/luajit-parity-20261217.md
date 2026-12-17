@@ -94,7 +94,7 @@ extent. GC and exception entry compute the top as `cur_topslot` does.
 `lj_dispatch_update` / `->vm_inshook`: hooks swap the dispatch table; the
 assembly VM stays the executor.
 
-### 6. Opcodes LuaJIT does not have
+### 6. Opcodes LuaJIT does not have — done
 
 `ABS`/`FLOOR`/`CEIL`/`ROUND` become fast functions. Globals: check whether
 the dialect has a dynamic global table at all; if not, slot globals are a
@@ -120,3 +120,11 @@ drop the retag.
   gone on return (C++/TS `leaveLuaCall`, ARM `BC_RET0`, `->ret_adjust`, `->ret_copy`,
   `->ret_special`) and on frame discard (`unlinkFrameSlot`, `frame_tag`). Same test set as step 1,
   all pass.
+- 2026-12-17: step 6 done. `ABS`/`FLOOR`/`CEIL`/`ROUND` are gone from the ISA and the IR; the
+  TS compiler no longer inlines `math.abs/floor/ceil/round` (the BIOS compiler never did), they
+  are fast functions only. The dialect has no global table (`_G`/`_ENV` do not exist), so
+  link-time global slots (`GETGL`/`SETGL`/`GETSGL`/`SETSGL`) are a language property and stay.
+  Dropped test: `bios_math` "a linked two-operand clamp and unary math need no call windows"
+  (asserted the absence of CALL words). Left alone, TS compiler only: `math.min/max` with two
+  arguments as compare+select, `select('#', ...)` as VARARG; `MOVFI`/`MOVIF`/`MOVIS`.
+  Same test set, all pass.

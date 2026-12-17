@@ -357,10 +357,6 @@ export function encodeFunctionBytecode(
 					if (fixedCount(index, a + 1) !== 0) throw new Error('[BytecodeEncoder] SETLIST values are not the open results.');
 					emit(index, instructionAD(Bc.TSETM, register(a + 1), intern(kn, { kind: 'integer', value: b + 1 })));
 					break;
-				case OpCode.ABS: emit(index, instructionAD(Bc.ABS, register(a), register(b))); break;
-				case OpCode.FLOOR: emit(index, instructionAD(Bc.FLOOR, register(a), register(b))); break;
-				case OpCode.CEIL: emit(index, instructionAD(Bc.CEIL, register(a), register(b))); break;
-				case OpCode.ROUND: emit(index, instructionAD(Bc.ROUND, register(a), register(b))); break;
 				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
 				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, register(a), register(b))); break;
 				case OpCode.LEN: emit(index, instructionAD(Bc.LEN, register(a), register(b))); break;

@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, float, linkCart, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 4, math and os: as Lua 5.5 defines them, with 32-bit Integers and
 // single-precision Floats. A case is a cart program on the BIOS library and the values it
@@ -17,20 +15,6 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 const NEAR = 'local function near(a, b) return math.abs(a - b) <= 1e-5 * math.max(1, math.abs(b)) end\n';
-
-test('a linked two-operand clamp and unary math need no call windows', () => {
-	const { cartImage, cartSymbols } = linkCart(`
-local low<const> = math.min
-local function adjust(x) return math.max(0, low(11, math.round(math.abs(x)))) end
-return adjust(-3.5)`, 3, []);
-	const index = cartSymbols.metadata.functionIds.findIndex(id => id.endsWith('local:adjust'));
-	const fn = cartImage.functions[index];
-	const start = fn.address - cartImage.header.textAddress;
-	for (let i = start; i < start + fn.codeByteCount; i += INSTRUCTION_BYTES) {
-		assert.notEqual(cartImage.textBytes[i], Bc.CALL);
-		assert.notEqual(cartImage.textBytes[i], Bc.CALLT);
-	}
-});
 
 check('integers and rounding', [
 	['numeric results survive indirect calls, coercion and integer overflow', `local function apply(f, x) return f(x) end

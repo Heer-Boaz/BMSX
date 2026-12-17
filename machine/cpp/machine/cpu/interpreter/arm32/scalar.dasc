@@ -207,24 +207,18 @@
 |1:
 |  ins_next cost_USETV
 |
-|// CALL and the corresponding unary opcode enter with the
-|// same operand and destination, but different guest tariffs.
-|.macro unary, name, math
+|.macro unary, name
 |=>BC_..name:
 |  lsl RC, RC, #3
 |  ldrd CARG1, [BASE, RC]
-|.if math
-|  mov RC, #cost_..name
-|->math_..name:
-|.endif
 |  cmp CARG2, #tag_int
 |.endmacro
 |
-|  unary BNOT, 0
+|  unary BNOT
 |  bne ->vmeta_bnot
 |  mvn CARG1, CARG1
 |  result cost_BNOT
-|  unary UNM, 0
+|  unary UNM
 |  rsbeq CARG1, CARG1, #0
 |  beq >1
 |  cmp CARG2, #tag_float
@@ -232,7 +226,9 @@
 |  eor CARG1, CARG1, #0x80000000
 |1:
 |  result cost_UNM
-|  unary ABS, 1
+|// lib_math.c math_abs. CARG12 = the argument, RC = the price.
+|->math_ABS:
+|  cmp CARG2, #tag_int
 |  bne >1
 |  cmp CARG1, #0
 |  rsblt CARG1, CARG1, #0
@@ -242,13 +238,14 @@
 |  bne ->ff_check_ABS
 |  bic CARG1, CARG1, #0x80000000
 |2:
-|  b ->unary_result
+|  b ->fff_restv
 |
 |// vm_arm.dasc math_round. One binary32 payload instead of the two
 |// words of a double. As upstream, keep the discarded bits left-aligned.
 |.macro math_round, name
-|  unary name, 1
-|  beq ->unary_result
+|->math_..name:
+|  cmp CARG2, #tag_int
+|  beq ->fff_restv
 |  cmp CARG2, #tag_float
 |  bne ->ff_check_..name
 |  lsl CARG3, CARG1, #1
@@ -278,10 +275,10 @@
 |    rsblt CARG1, CARG1, #0
 |1:
 |   mov CARG2, #tag_int
-|  b ->unary_result
+|  b ->fff_restv
 |
 |2:  // |x| < 1
-|  bcs ->unary_result             // Preserve infinities and NaN bits.
+|  bcs ->fff_restv             // Preserve infinities and NaN bits.
 |.if "name" == "FLOOR"
 |  tst CARG3, CARG1, asr #31
 |  moveq CARG1, #0
@@ -305,7 +302,7 @@
 |  cmpeq CARG1, #0xcf000000
 |  moveq CARG1, #0x80000000
 |  beq <1
-|  b ->unary_result
+|  b ->fff_restv
 |.endmacro
 |  math_round FLOOR
 |  math_round CEIL

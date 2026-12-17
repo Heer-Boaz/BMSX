@@ -1,4 +1,3 @@
-import { OpCode } from './opcode';
 
 export const enum BuiltinFunctionId {
 	GetMetatable = 0,
@@ -76,17 +75,6 @@ export const enum BuiltinFunctionId {
 	Frexp = 72,
 	Ldexp = 73,
 	Closure = 74,
-}
-
-// A first-class library function and its single-operand instruction have
-// the same numeric semantics, including result tags and string coercion.
-export function unaryMathOperation(id: BuiltinFunctionId): OpCode | undefined {
-	switch (id) {
-		case BuiltinFunctionId.Abs: return OpCode.ABS;
-		case BuiltinFunctionId.Floor: return OpCode.FLOOR;
-		case BuiltinFunctionId.Ceil: return OpCode.CEIL;
-		case BuiltinFunctionId.Round: return OpCode.ROUND;
-	}
 }
 
 export const BUILTIN_CYCLES = new Uint8Array([

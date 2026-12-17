@@ -161,10 +161,6 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::MOVFI, dst, none, var, price(OpCode::MOV));
 	row(Bc::MOVIF, dst, none, var, price(OpCode::MOV));
 	row(Bc::MOVIS, dst, none, var, price(OpCode::MOV));
-	row(Bc::ABS, dst, none, var, price(OpCode::ABS));
-	row(Bc::FLOOR, dst, none, var, price(OpCode::FLOOR));
-	row(Bc::CEIL, dst, none, var, price(OpCode::CEIL));
-	row(Bc::ROUND, dst, none, var, price(OpCode::ROUND));
 	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
 		row(static_cast<Bc>(BC_LOAD_FIRST + i), dst, var, lit, price(OpCode::LOAD_MEM_D));
 		row(static_cast<Bc>(BC_STORE_FIRST + i), var, var, lit, price(OpCode::STORE_MEM_D));

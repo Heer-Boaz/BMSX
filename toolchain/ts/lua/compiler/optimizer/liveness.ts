@@ -51,10 +51,6 @@ export function visitInstructionUses<T>(
 ): void {
 	switch (instruction.op) {
 		case OpCode.MOV:
-		case OpCode.ABS:
-		case OpCode.FLOOR:
-		case OpCode.CEIL:
-		case OpCode.ROUND:
 		case OpCode.UNM:
 		case OpCode.NOT:
 		case OpCode.LEN:
@@ -220,10 +216,6 @@ export function visitInstructionDefs<T>(
 		case OpCode.SHL:
 		case OpCode.SHR:
 		case OpCode.CONCAT:
-		case OpCode.ABS:
-		case OpCode.FLOOR:
-		case OpCode.CEIL:
-		case OpCode.ROUND:
 		case OpCode.UNM:
 		case OpCode.NOT:
 		case OpCode.LEN:

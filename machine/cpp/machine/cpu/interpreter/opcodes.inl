@@ -586,23 +586,6 @@ DISPATCH_LABEL(MOVIS) {
 	DISPATCH_NEXT();
 }
 
-#define DISPATCH_UNARY_MATH(op) \
-	DISPATCH_LABEL(op) { \
-		const Value operand = REG(OP_D); \
-		if (!valueIsNumber(operand)) [[unlikely]] { \
-			PUBLISH_SCALAR_FRONTIER(); \
-			FRAME.registers.set(OP_A, valueUnaryMath<OpCode::op>(operand, m_stringPool)); \
-			DISPATCH_CONTINUE(); \
-		} \
-		SET_REGISTER_FAST(OP_A, valueUnaryMath<OpCode::op>(operand, m_stringPool)); \
-		DISPATCH_NEXT(); \
-	}
-DISPATCH_UNARY_MATH(ABS)
-DISPATCH_UNARY_MATH(FLOOR)
-DISPATCH_UNARY_MATH(CEIL)
-DISPATCH_UNARY_MATH(ROUND)
-#undef DISPATCH_UNARY_MATH
-
 // Displaced memory access: address = reg[B] + C words.
 #define DISPATCH_MEMORY(load, store, kind) \
 	DISPATCH_LABEL(load) { \

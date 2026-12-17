@@ -120,16 +120,16 @@ constinit const std::array<ScalarBuiltin, BUILTIN_FUNCTION_COUNT> SCALAR_BUILTIN
 		return valueIsString(args[0]) ? args[0] : valueNil();
 	};
 	row[size_t(Id::Abs)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		return valueUnaryMath<OpCode::ABS>(args[0], cpu.stringPool());
+		return valueUnaryMath<Id::Abs>(args[0], cpu.stringPool());
 	};
 	row[size_t(Id::Floor)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		return valueUnaryMath<OpCode::FLOOR>(args[0], cpu.stringPool());
+		return valueUnaryMath<Id::Floor>(args[0], cpu.stringPool());
 	};
 	row[size_t(Id::Ceil)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		return valueUnaryMath<OpCode::CEIL>(args[0], cpu.stringPool());
+		return valueUnaryMath<Id::Ceil>(args[0], cpu.stringPool());
 	};
 	row[size_t(Id::Round)] = [](CPU& cpu, const BuiltinArgsView& args) {
-		return valueUnaryMath<OpCode::ROUND>(args[0], cpu.stringPool());
+		return valueUnaryMath<Id::Round>(args[0], cpu.stringPool());
 	};
 	return row;
 }();

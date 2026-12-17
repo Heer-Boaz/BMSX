@@ -45,7 +45,7 @@ export const enum Bc {
 	// Globals by bank slot.
 	GETGL, SETGL, GETSGL, SETSGL,
 	// Word and number conversions.
-	MOVFI, MOVIF, MOVIS, ABS, FLOOR, CEIL, ROUND,
+	MOVFI, MOVIF, MOVIS,
 	// Bus access.
 	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
 	STW, STU8, STU16, STU32, STF32, STF64,
@@ -179,10 +179,6 @@ row(Bc.SETSGL, reg, none, lit, price(OpCode.SETGL));
 row(Bc.MOVFI, dst, none, reg, price(OpCode.MOV));
 row(Bc.MOVIF, dst, none, reg, price(OpCode.MOV));
 row(Bc.MOVIS, dst, none, reg, price(OpCode.MOV));
-row(Bc.ABS, dst, none, reg, price(OpCode.ABS));
-row(Bc.FLOOR, dst, none, reg, price(OpCode.FLOOR));
-row(Bc.CEIL, dst, none, reg, price(OpCode.CEIL));
-row(Bc.ROUND, dst, none, reg, price(OpCode.ROUND));
 for (let i = 0; i < BC_MEMORY_KINDS.length; i += 1) {
 	row(BC_LOAD_FIRST + i, dst, reg, lit, price(OpCode.LOAD_MEM_D));
 	row(BC_STORE_FIRST + i, reg, reg, lit, price(OpCode.STORE_MEM_D));

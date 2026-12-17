@@ -237,9 +237,7 @@
 |  b ->math_CEIL
 |  ffunc Round, 1
 |  b ->math_ROUND
-|// lib_math.c math_abs / FFH_RETRY. The same operations also take a
-|// source register in BLua32, so retry with the converted operand in
-|// CARG12, never by rewriting the guest's source.
+|// lib_math.c math_abs / FFH_RETRY, with the converted operand in CARG12.
 |.macro math_retry, name
 |->ff_check_..name:
 |  mov RA, INS

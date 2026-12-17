@@ -2,7 +2,6 @@ import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
 import { type Value, ValueTag, canonicalTableKey } from '../../../spec/blua32/value';
 import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
-import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
@@ -124,10 +123,10 @@ SCALAR_BUILTINS[Id.RawLen] = (cpu, registers, base, length) => {
 SCALAR_BUILTINS[Id.AsString] = (_cpu, registers, base, length) =>
 	length && registers.getTag(base) === ValueTag.String ? registers.get(base) : valueNil();
 SCALAR_BUILTINS[Id.Abs] = (cpu, registers, base, length) =>
-	valueUnaryMath(OpCode.ABS, length ? registers.get(base) : valueNil(), cpu.stringPool);
+	valueUnaryMath(Id.Abs, length ? registers.get(base) : valueNil(), cpu.stringPool);
 SCALAR_BUILTINS[Id.Floor] = (cpu, registers, base, length) =>
-	valueUnaryMath(OpCode.FLOOR, length ? registers.get(base) : valueNil(), cpu.stringPool);
+	valueUnaryMath(Id.Floor, length ? registers.get(base) : valueNil(), cpu.stringPool);
 SCALAR_BUILTINS[Id.Ceil] = (cpu, registers, base, length) =>
-	valueUnaryMath(OpCode.CEIL, length ? registers.get(base) : valueNil(), cpu.stringPool);
+	valueUnaryMath(Id.Ceil, length ? registers.get(base) : valueNil(), cpu.stringPool);
 SCALAR_BUILTINS[Id.Round] = (cpu, registers, base, length) =>
-	valueUnaryMath(OpCode.ROUND, length ? registers.get(base) : valueNil(), cpu.stringPool);
+	valueUnaryMath(Id.Round, length ? registers.get(base) : valueNil(), cpu.stringPool);

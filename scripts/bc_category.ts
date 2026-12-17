@@ -23,7 +23,7 @@ export function bcCategory(bc: number): string {
 	if (bc <= Bc.ERRNNIL) return 'system control';
 	if (bc <= Bc.SETSGL) return 'global/sys access';
 	if (bc <= Bc.MOVIS) return 'load/move';
-	if (bc <= Bc.ROUND) return 'arithmetic';
+	if (bc <= Bc.MOVIS) return 'arithmetic';
 	if (bc <= Bc.STWORDS) return 'memory I/O';
 	return bc === Bc.HALT ? 'sleep/halt' : 'system control';
 }

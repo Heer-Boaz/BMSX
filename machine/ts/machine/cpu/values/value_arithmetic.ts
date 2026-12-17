@@ -4,6 +4,7 @@ import {
 	luaIntegerFloorDivide, luaIntegerModulo, luaFloatFloorDivideBits, luaFloatModuloBits, luaFloatNegateBits, luaShiftLeft, luaShiftRight,
 } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
+import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
 import { numberToF32Bits } from '../../../common/float32';
 import { luaPow } from '../../../spec/blua32/pow';
 import type { StringPool } from './string_pool';
@@ -63,16 +64,17 @@ export function checkMathNumber(operand: Value, strings: StringPool): Value {
 	}
 	throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 }
-export function valueUnaryMath(operation: OpCode, value: Value, strings: StringPool): Value {
-	if (valueIsInteger(value)) return operation === OpCode.ABS && asInteger(value) < 0 ? valueNegate(value) : value;
+/** lib_math.c math_abs, math_floor, math_ceil; BLua32 math.round. */
+export function valueUnaryMath(operation: BuiltinFunctionId, value: Value, strings: StringPool): Value {
+	if (valueIsInteger(value)) return operation === BuiltinFunctionId.Abs && asInteger(value) < 0 ? valueNegate(value) : value;
 	if (!valueIsFloat(value)) value = checkMathNumber(value, strings);
-	if (operation === OpCode.ABS) return valueFloatBits(valuePayload(value) & 0x7fffffff);
+	if (operation === BuiltinFunctionId.Abs) return valueFloatBits(valuePayload(value) & 0x7fffffff);
 	const x = asFloat(value);
 	// A binary32 outside the signed word range is already integral, infinite or NaN.
 	if (!(x >= -2147483648 && x < 2147483648)) return value;
 	const whole = x | 0;
-	if (operation === OpCode.FLOOR) return valueInteger(x < whole ? whole - 1 : whole);
-	if (operation === OpCode.CEIL) return valueInteger(x > whole ? whole + 1 : whole);
+	if (operation === BuiltinFunctionId.Floor) return valueInteger(x < whole ? whole - 1 : whole);
+	if (operation === BuiltinFunctionId.Ceil) return valueInteger(x > whole ? whole + 1 : whole);
 	const fraction = x - whole;
 	return valueInteger(fraction >= 0.5 ? whole + 1 : fraction <= -0.5 ? whole - 1 : whole);
 }

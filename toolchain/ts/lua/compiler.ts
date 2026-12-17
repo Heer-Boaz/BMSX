@@ -46,7 +46,7 @@ import {
 	type LuaWhileStatement,
 	type LuaGotoStatement,
 } from './syntax/ast';
-import { BuiltinFunctionId, unaryMathOperation } from '../../../machine/ts/spec/blua32/builtin';
+import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
 import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount, VARARG_COUNT } from '../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
@@ -5277,11 +5277,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private scalarCallOperation(expression: LuaCallExpression): OpCode | BinarySelection | undefined {
 		if (expression.method !== null) return undefined;
 		const args = expression.arguments;
-		if (args.length === 0 || args.length > 2) return undefined;
+		if (args.length !== 2) return undefined;
 		const callee = this.resolveStaticValue(expression.callee);
 		if (callee?.kind !== 'function') return undefined;
 		if (callee.value.kind !== 'builtin') return undefined;
-		if (args.length === 1) return unaryMathOperation(callee.value.id);
 		if ((callee.value.id === BuiltinFunctionId.Min || callee.value.id === BuiltinFunctionId.Max) && !this.isMultiReturnExpression(args[1]))
 			return callee.value.id === BuiltinFunctionId.Min ? BinarySelection.Min : BinarySelection.Max;
 		if (callee.value.id === BuiltinFunctionId.Select && args[1].kind === LuaSyntaxKind.VarargExpression && args[1].expandsResults

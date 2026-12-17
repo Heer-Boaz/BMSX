@@ -17,7 +17,7 @@ import * as Closure from '../frames/closure';
 import * as Upvalue from '../frames/upvalue';
 import { MM_EQUAL, TableLookupStatus } from '../values/table';
 import { valueBuiltinFunction, valueString, valueInteger, valueIsNumber, compareNumbers, valuesEqual } from '../values/value';
-import { integerOperand, wordOperand, valueArithmetic, valueNegate, valueUnaryMath } from '../values/value_arithmetic';
+import { integerOperand, wordOperand, valueArithmetic, valueNegate } from '../values/value_arithmetic';
 import { executeCall, executeReturn, executeVararg, enterLuaCall, leaveLuaCall } from './calls';
 import { closeJump, registerClosingSlot } from './close';
 import { DEFERRED_COMPARISON, executeDeferredComparison, executeArithmetic } from './comparison';
@@ -30,7 +30,6 @@ import { executeLength, executeSetMulti, finishTableRead, prepareTableCall, stor
 
 // The operators that exist in the VV kind only, and the unary math operators, in opcode order.
 const VV_OPERATIONS: readonly OpCode[] = [OpCode.POW, OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR];
-const UNARY_MATH: readonly OpCode[] = [OpCode.ABS, OpCode.FLOOR, OpCode.CEIL, OpCode.ROUND];
 
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc), publish the live
 // window here, not on every Lua-to-Lua transfer. `ip` is the word index after the issuing
@@ -412,9 +411,6 @@ export function executeCode(cpu: CPU, frame: CallFrame, instrumented: boolean): 
 			}
 			// The word in D is a String id, as a rodata string field holds it.
 			case Bc.MOVIS: registers.setString(a, wordOperand(registers.get(word >>> 16))); break;
-			case Bc.ABS: case Bc.FLOOR: case Bc.CEIL: case Bc.ROUND:
-				registers.set(a, valueUnaryMath(UNARY_MATH[op - Bc.ABS], registers.get(word >>> 16), strings));
-				break;
 			// Displaced memory access: address = reg[B] + C words.
 			case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
 			case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
