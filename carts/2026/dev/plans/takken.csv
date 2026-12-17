@@ -1041,8 +1041,8 @@ main,003F36,fallthrough,003F38,open,,
 main,003F42,rts,,open,,
 main,003F44,jsr,013744,open,,
 main,003F6A,jsr,006C12,open,,
-main,003F70,jsr,00DAAA,open,,
-main,003F76,jsr,00CFFC,open,,
+main,003F70,jsr,00DAAA,gekoppeld,fixture.onspawn,teams.select voor beide landen
+main,003F76,jsr,00CFFC,gekoppeld,fixture.onspawn,spelers en besturing aan de wedstrijd koppelen
 main,003F7C,jsr,01F788,open,,
 main,003F82,jsr,01F67C,open,,
 main,003F8C,jsr,0009E6,open,,
@@ -2332,10 +2332,10 @@ main,0079FE,rts,,open,,
 main,007A06,rts,,open,,
 main,007A18,counter expired,007A1C,open,,
 main,007A18,dbra,007A16,open,,
-main,007A68,counter expired,007A6C,open,,
-main,007A68,dbra,007A60,open,,
-main,007A82,counter expired,007A86,open,,
-main,007A82,dbra,007A7A,open,,
+main,007A68,counter expired,007A6C,gekoppeld,fixture.onspawn,eerste vier spelers ploeg 0 klaar
+main,007A68,dbra,007A60,gekoppeld,fixture.onspawn,volgende veldspeler ploeg 0 voor bal en landing
+main,007A82,counter expired,007A86,gekoppeld,fixture.onspawn,eerste vier spelers ploeg 1 klaar
+main,007A82,dbra,007A7A,gekoppeld,fixture.onspawn,volgende veldspeler ploeg 1 voor bal en landing
 main,007A8E,beq,007ABE,gekoppeld,game/match,gewone bal
 main,007A8E,fallthrough,007A90,gekoppeld,game/match,krachtig schot
 main,007A9E,bne,007AA4,gekoppeld,possession.resolve_power_contact,keeper ploeg 0
@@ -4173,41 +4173,41 @@ main,00C6BE,fallthrough,00C6C0,gekoppeld,hit_reactions.react,X in venster
 main,00C6C4,bcc,00C6CC,gekoppeld,hit_reactions.react,"buiten Y [0,208): geen markering"
 main,00C6C4,fallthrough,00C6C6,gekoppeld,hit_reactions.react,impactgewicht 80h
 main,00C6CC,rts,,gekoppeld,hit_reactions.react,terug na zichtbaarheidstoets
-main,00C6CE,jsr,006760,open,,
-main,00C6DC,bcc,00C734,open,,
-main,00C6DC,fallthrough,00C6DE,open,,
-main,00C6E8,bcc,00C734,open,,
-main,00C6E8,fallthrough,00C6EA,open,,
-main,00C704,bhi,00C70C,open,,
-main,00C704,fallthrough,00C706,open,,
-main,00C70C,jsr,0068CA,open,,
-main,00C71C,jsr,002F7A,open,,
-main,00C726,jsr,002F7A,open,,
-main,00C730,jmp,002F7A,open,,
-main,00C73A,rts,,open,,
-main,00C73E,jsr,006760,open,,
-main,00C74C,bcc,00C734,open,,
-main,00C74C,fallthrough,00C74E,open,,
-main,00C758,bcc,00C734,open,,
-main,00C758,fallthrough,00C75A,open,,
-main,00C764,bcc,00C76C,open,,
-main,00C764,fallthrough,00C766,open,,
-main,00C76C,jsr,0068CA,open,,
-main,00C78C,bcs,00C790,open,,
-main,00C78C,fallthrough,00C78E,open,,
-main,00C79E,beq,00C7C0,open,,
-main,00C79E,fallthrough,00C7A0,open,,
-main,00C7A4,beq,00C7AE,open,,
-main,00C7A4,fallthrough,00C7A6,open,,
-main,00C7AA,bne,00C7C0,open,,
-main,00C7AA,fallthrough,00C7AC,open,,
-main,00C7B2,beq,00C7C0,open,,
-main,00C7B2,fallthrough,00C7B4,open,,
-main,00C7BA,jsr,001884,open,,
-main,00C7CE,jmp,002F7A,open,,
-main,00C7F0,bcc,00C7F6,open,,
-main,00C7F0,fallthrough,00C7F2,open,,
-main,00C7F6,jmp,002F7A,open,,
+main,00C6CE,jsr,006760,gekoppeld,camera.publish_actor + video/pitch_sprites,stilstaande veldspeler projecteren
+main,00C6DC,bcc,00C734,gekoppeld,camera.publish_actor + video/pitch_sprites,buiten horizontaal bereik [-224;224) niet tekenen
+main,00C6DC,fallthrough,00C6DE,gekoppeld,camera.publish_actor + video/pitch_sprites,verticale positie toetsen
+main,00C6E8,bcc,00C734,gekoppeld,camera.publish_actor + video/pitch_sprites,buiten verticaal bereik [-128;256) niet tekenen
+main,00C6E8,fallthrough,00C6EA,gekoppeld,camera.publish_actor + video/pitch_sprites,schaal toetsen
+main,00C704,bhi,00C70C,gekoppeld,camera.publish_actor + video/pitch_sprites,boven 20000h normale pose
+main,00C704,fallthrough,00C706,gekoppeld,camera.publish_actor + video/pitch_sprites,tot en met 20000h pose +6E6 en dubbele schaal
+main,00C70C,jsr,0068CA,gekoppeld,camera.publish_actor + video/pitch_sprites,schermschaal naar tekeneenheid
+main,00C71C,jsr,002F7A,gekoppeld,dev/tools/cartridge_art.py + video/pitch_sprites,achterlaag B1 plus kijkrichting
+main,00C726,jsr,002F7A,gekoppeld,dev/tools/cartridge_art.py + video/pitch_sprites,middenlaag A9 plus kijkrichting in dezelfde pose
+main,00C730,jmp,002F7A,gekoppeld,dev/tools/cartridge_art.py + video/pitch_sprites,voorlaag A1 plus kijkrichting sluit pose af
+main,00C73A,rts,,gekoppeld,camera.publish_actor + video/pitch_sprites,buiten beeld wel projectie bewaren
+main,00C73E,jsr,006760,gekoppeld,camera.publish_actor + video/pitch_sprites,lopende veldspeler projecteren
+main,00C74C,bcc,00C734,gekoppeld,camera.publish_actor + video/pitch_sprites,buiten horizontaal bereik [-224;224) niet tekenen
+main,00C74C,fallthrough,00C74E,gekoppeld,camera.publish_actor + video/pitch_sprites,verticale positie toetsen
+main,00C758,bcc,00C734,gekoppeld,camera.publish_actor + video/pitch_sprites,buiten verticaal bereik [-128;256) niet tekenen
+main,00C758,fallthrough,00C75A,gekoppeld,camera.publish_actor + video/pitch_sprites,schaal toetsen
+main,00C764,bcc,00C76C,gekoppeld,camera.publish_actor + video/pitch_sprites,vanaf 20000h normale looppose
+main,00C764,fallthrough,00C766,gekoppeld,camera.publish_actor + video/pitch_sprites,onder 20000h pose +6E6 en dubbele schaal
+main,00C76C,jsr,0068CA,gekoppeld,camera.publish_actor + video/pitch_sprites,schermschaal naar tekeneenheid
+main,00C78C,bcs,00C790,gekoppeld,movement.animate,loopfase onder cyclusgrens behouden
+main,00C78C,fallthrough,00C78E,gekoppeld,movement.animate,loopfase terug naar nul
+main,00C79E,beq,00C7C0,gekoppeld,movement.animate,zonder bal geen voetgeluid
+main,00C79E,fallthrough,00C7A0,gekoppeld,movement.animate,balbezitter toetst loopfase
+main,00C7A4,beq,00C7AE,gekoppeld,movement.animate,fase nul kiest 16h
+main,00C7A4,fallthrough,00C7A6,gekoppeld,movement.animate,tweede voet toetsen
+main,00C7AA,bne,00C7C0,gekoppeld,movement.animate,buiten fase 28h geen voetgeluid
+main,00C7AA,fallthrough,00C7AC,gekoppeld,movement.animate,fase 28h kiest 17h
+main,00C7B2,beq,00C7C0,gekoppeld,movement.animate,zelfde voetfase niet herhalen
+main,00C7B2,fallthrough,00C7B4,gekoppeld,movement.animate,nieuwe voetfase bewaren
+main,00C7BA,jsr,001884,gekoppeld,movement.animate,voetgeluid afspelen
+main,00C7CE,jmp,002F7A,gekoppeld,movement.publish + video/pitch_sprites,loopstrook met fase en kijkrichting tekenen
+main,00C7F0,bcc,00C7F6,gekoppeld,movement.publish + video/pitch_sprites,vanaf 20000h normale deklaag
+main,00C7F0,fallthrough,00C7F2,gekoppeld,movement.publish + video/pitch_sprites,onder 20000h deklaag +6E6
+main,00C7F6,jmp,002F7A,gekoppeld,movement.publish + video/pitch_sprites,tweede laag met kijkrichting tekenen
 main,00C816,jsr,00C836,gekoppeld,movement.publish,octant bij grondpose met stride 8
 main,00C81E,jsr,0008D8,gekoppeld,content/kick_poses.strip,grondpose één tick
 main,00C82A,counter expired,00C82E,gekoppeld,content/kick_poses.strip,houdtijd verstreken
@@ -4501,40 +4501,40 @@ main,00CFD8,bra,00CFEC,gekoppeld,kick.aim,laagste klokbit aftrekken en hoek opte
 main,00CFDE,bls,00CFE2,gekoppeld,kick.aim,tot 18 verschil behouden
 main,00CFDE,fallthrough,00CFE0,gekoppeld,kick.aim,boven 18 begrenzen
 main,00CFFA,rts,,gekoppeld,kick.aim,gecorrigeerde of oorspronkelijke richting terug
-main,00D00C,bne,00D010,open,,
-main,00D00C,fallthrough,00D00E,open,,
-main,00D01A,jsr,0009F0,open,,
-main,00D02E,bmi,00D038,open,,
-main,00D02E,fallthrough,00D030,open,,
-main,00D03C,counter expired,00D040,open,,
-main,00D03C,dbra,00D010,open,,
-main,00D040,jsr,00D0A0,open,,
-main,00D05E,jsr,00D06E,open,,
-main,00D08E,jsr,0009E6,open,,
-main,00D09A,counter expired,00D09E,open,,
-main,00D09A,dbra,00D070,open,,
-main,00D09E,rts,,open,,
-main,00D0A4,bne,00D0B2,open,,
-main,00D0A4,fallthrough,00D0A6,open,,
-main,00D0AC,jsr,00DBD6,open,,
-main,00D0B6,bne,00D0C4,open,,
-main,00D0B6,fallthrough,00D0B8,open,,
-main,00D0BE,jsr,00DBD6,open,,
-main,00D0C4,rts,,open,,
-main,00D0CE,beq,00D0D4,open,,
-main,00D0CE,fallthrough,00D0D0,open,,
-main,00D0DA,beq,00D0E0,open,,
-main,00D0DA,fallthrough,00D0DC,open,,
-main,00D0DE,bne,00D11E,open,,
-main,00D0DE,fallthrough,00D0E0,open,,
-main,00D0E8,condition true,00D0EC,open,,
-main,00D0E8,counter expired,00D0EC,open,,
-main,00D0E8,dbne,00D0E2,open,,
-main,00D0F6,jsr,000908,open,,
-main,00D116,jsr,000AF4,open,,
-main,00D11C,rts,,open,,
-main,00D128,jsr,000908,open,,
-main,00D12E,rts,,open,,
+main,00D00C,bne,00D010,ontbreekt,,Vier stations bij niet-nul kabinetkeuze: match.lua gebruikt alleen poorten 0 en 1
+main,00D00C,fallthrough,00D00E,gekoppeld,fixture.onspawn,twee stations
+main,00D01A,jsr,0009F0,gekoppeld,fixture.onspawn,actors/join_station per poort
+main,00D02E,bmi,00D038,gekoppeld,fixture.onspawn,geen ploeg gekozen niet meetellen
+main,00D02E,fallthrough,00D030,gekoppeld,fixture.onspawn,controls.attach telt deelnemer bij ploeg
+main,00D03C,counter expired,00D040,gekoppeld,fixture.onspawn,alle deelnemers geteld
+main,00D03C,dbra,00D010,gekoppeld,fixture.onspawn,volgende poort
+main,00D040,jsr,00D0A0,gekoppeld,fixture.onspawn,CPU-bezetting bepalen
+main,00D05E,jsr,00D06E,gekoppeld,fixture.onspawn,elf spelers eerste ploeg aanmaken
+main,00D08E,jsr,0009E6,gekoppeld,fixture.onspawn,veldspeler of keeper als wedstrijdobject
+main,00D09A,counter expired,00D09E,gekoppeld,fixture.onspawn,elf spelers klaar
+main,00D09A,dbra,00D070,gekoppeld,fixture.onspawn,volgende speler
+main,00D09E,rts,,gekoppeld,fixture.onspawn,beide ploegen opgebouwd
+main,00D0A4,bne,00D0B2,gekoppeld,fixture.onspawn,ploeg 0 heeft deelnemers
+main,00D0A4,fallthrough,00D0A6,gekoppeld,fixture.onspawn,ploeg 0 zonder deelnemers
+main,00D0AC,jsr,00DBD6,gekoppeld,fixture.onspawn,teams.adjust voegt CPU voor ploeg 0 toe
+main,00D0B6,bne,00D0C4,gekoppeld,fixture.onspawn,ploeg 1 heeft deelnemers
+main,00D0B6,fallthrough,00D0B8,gekoppeld,fixture.onspawn,ploeg 1 zonder deelnemers
+main,00D0BE,jsr,00DBD6,gekoppeld,fixture.onspawn,teams.adjust voegt CPU voor ploeg 1 toe
+main,00D0C4,rts,,gekoppeld,fixture.onspawn,CPU-bezetting gereed
+main,00D0CE,beq,00D0D4,gekoppeld,roster.remove,eerste ploeg
+main,00D0CE,fallthrough,00D0D0,gekoppeld,roster.remove,tweede ploeg
+main,00D0DA,beq,00D0E0,gekoppeld,roster.remove,eerste aftrapper vervangen
+main,00D0DA,fallthrough,00D0DC,gekoppeld,roster.remove,tweede aftrapper toetsen
+main,00D0DE,bne,00D11E,gekoppeld,roster.remove,geen aftrapper direct verwijderen
+main,00D0DE,fallthrough,00D0E0,gekoppeld,roster.remove,tweede aftrapper vervangen
+main,00D0E8,condition true,00D0EC,gekoppeld,roster.remove,eerste bezette plaats na de aftrappers kiezen
+main,00D0E8,counter expired,00D0EC,open,,bewijzen dat de kaartbeslissing altijd minstens één vervanger overlaat
+main,00D0E8,dbne,00D0E2,gekoppeld,roster.remove,lege plek overslaan
+main,00D0F6,jsr,000908,gekoppeld,roster.remove,vrijgekomen plek via sent_off uit de wedstrijd halen
+main,00D116,jsr,000AF4,gekoppeld,roster.remove,aftraptaak met overgenomen positie en shirt hervatten
+main,00D11C,rts,,gekoppeld,roster.remove,aftrapper vervangen
+main,00D128,jsr,000908,gekoppeld,roster.remove,eigen plek via sent_off uit de wedstrijd halen
+main,00D12E,rts,,gekoppeld,roster.remove,veldspeler zonder vervanging verwijderd
 main,00D138,beq,00D13E,gekoppeld,assistance.summon,thuisploeg doorzoeken
 main,00D138,fallthrough,00D13A,gekoppeld,assistance.summon,uitploeg doorzoeken
 main,00D144,jsr,0075B8,gekoppeld,assistance.summon,relations.nearest vanuit gevallen speler
@@ -4588,8 +4588,8 @@ main,00D274,fallthrough,00D276,gekoppeld,special_shot.receive,eerste landingskan
 main,00D27A,bra,00D280,gekoppeld,special_shot.receive,gastkandidaat toetsen
 main,00D282,ble,00D316,gekoppeld,special_shot.receive,niet beschikbaar: afwijzen
 main,00D282,fallthrough,00D286,gekoppeld,special_shot.receive,positieve veldstatus
-main,00D288,beq,00D316,open,,bit 9 aanvoerder of bit 0 gekochte actie ontbreekt
-main,00D288,fallthrough,00D28C,open,,betekenis bit 0 bij gekochte actie bevestigen
+main,00D288,beq,00D316,gekoppeld,special_shot.receive,geen vereiste activering dus geen bijzonder schot
+main,00D288,fallthrough,00D28C,gekoppeld,special_shot.receive,aanvoerder of gekochte actie
 main,00D28E,beq,00D316,gekoppeld,special_shot.receive,aangever zelf afwijzen
 main,00D28E,fallthrough,00D292,gekoppeld,special_shot.receive,andere speler
 main,00D296,bne,00D316,open,,wachtend taakwoord 1C versus receiving
@@ -4702,12 +4702,12 @@ main,00D518,ble,00D538,gekoppeld,controls.switch_player,niet beschikbaar: rang v
 main,00D518,fallthrough,00D51C,gekoppeld,controls.switch_player,actief
 main,00D51E,bne,00D528,gekoppeld,controls.switch_player,andere speler
 main,00D51E,fallthrough,00D520,gekoppeld,controls.switch_player,huidige speler
-main,00D524,bne,00D538,open,,veldstatus bit 5 bij huidige speler uitsluiten
+main,00D524,bne,00D538,onbereikbaar,,Keeperbit van 110E8 uitgesloten in soloranglijst: 7A52 en 80DC gebruiken uitsluitend veldspelers
 main,00D524,fallthrough,00D526,gekoppeld,controls.switch_player,gewone veldspeler
 main,00D526,bra,00D53E,gekoppeld,controls.switch_player,huidige speler behouden en veldgrenzen toetsen
 main,00D52A,bmi,00D538,gekoppeld,controls.switch_player,al bestuurd: rang verhogen
 main,00D52A,fallthrough,00D52C,gekoppeld,controls.switch_player,CPU
-main,00D530,bmi,00D538,open,,lage statusbyte bit 5 bij andere kandidaat
+main,00D530,bmi,00D538,onbereikbaar,,Ook andere solokandidaat komt uit dezelfde tien veldposities van 80DC
 main,00D530,fallthrough,00D532,gekoppeld,controls.switch_player,primaire loopactie toetsen
 main,00D536,beq,00D55E,gekoppeld,controls.switch_player,geen primaire run: wisselvoorwaarden
 main,00D536,fallthrough,00D538,gekoppeld,controls.switch_player,primaire run overslaan
@@ -4746,12 +4746,12 @@ main,00D5E0,ble,00D600,gekoppeld,controls.switch_player,onbeschikbaar: volgende 
 main,00D5E0,fallthrough,00D5E4,gekoppeld,controls.switch_player,actieve kandidaat
 main,00D5E6,bne,00D5F0,gekoppeld,controls.switch_player,andere speler
 main,00D5E6,fallthrough,00D5E8,gekoppeld,controls.switch_player,huidige speler
-main,00D5EC,bne,00D600,open,,lage statusbyte bit 5 bij huidige speler
+main,00D5EC,bne,00D600,onbereikbaar,,Keeperbit van 110E8 uitgesloten in samenspelranglijst: 7A52 en 80DC gebruiken uitsluitend veldspelers
 main,00D5EC,fallthrough,00D5EE,gekoppeld,controls.switch_player,gewone veldspeler
 main,00D5EE,bra,00D606,gekoppeld,controls.switch_player,huidige speler houden en veldgrenzen toetsen
 main,00D5F2,bmi,00D600,gekoppeld,controls.switch_player,bestuurd: volgende rang
 main,00D5F2,fallthrough,00D5F4,gekoppeld,controls.switch_player,CPU
-main,00D5F8,bmi,00D600,open,,lage statusbyte bit 5 bij andere kandidaat
+main,00D5F8,bmi,00D600,onbereikbaar,,Ook andere samenspelkandidaat komt uit dezelfde tien veldposities van 80DC
 main,00D5F8,fallthrough,00D5FA,gekoppeld,controls.switch_player,primaire loopactie toetsen
 main,00D5FE,beq,00D626,gekoppeld,controls.switch_player,geen primaire run: schermtoets
 main,00D5FE,fallthrough,00D600,gekoppeld,controls.switch_player,primaire run overslaan
@@ -8337,7 +8337,7 @@ main,01B168,bcs,01B16C,open,,
 main,01B168,fallthrough,01B16A,open,,
 main,01B16E,jsr,017554,open,,
 main,01B178,jsr,0008D8,open,,
-main,01B180,jsr,00D0C6,open,,
+main,01B180,jsr,00D0C6,gekoppeld,restart_sequence.finish_card,roster.remove voor bestrafte speler
 main,01B18A,jsr,001A58,open,,
 main,01B194,jsr,01ACD0,open,,
 main,01B19C,jsr,0008D8,open,,

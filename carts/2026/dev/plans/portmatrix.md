@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.934 | 3.004 | 9.258 | 7 | 255 | 92 | 44 | 1.274 | 21,56% |
+| main | 13.934 | 3.080 | 9.177 | 8 | 255 | 96 | 44 | 1.274 | 22,10% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.447 | 3.004 | 9.258 | 7 | 268 | 92 | 44 | 1.774 | 20,79% |
+| Samen | 14.447 | 3.080 | 9.177 | 8 | 268 | 96 | 44 | 1.774 | 21,32% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
@@ -39,6 +39,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 07A52–07A82 · 0C704 | Beginranglijsten en staande veldspeler | Beide lijsten starten per ploeg met de eerste vier veldspelers. Op schaal 20000h gebruikt de staande pose de verre strook en de looppose de nabije. |
 | 0B2EE–0BB52 · 0CC2E–0CDDA | Sliding, greep, worp en terugslag | B774 kopieert alleen de kijkrichting. C37E kiest de terugslag volgens het eigen richtingsdoel van de gegrepen speler. Taakbits na afloop blijven afzonderlijk open. |
 | 0ADC0–0B214 · 0CA18–0CC2C · 1079E | Volleys, schaar, sprongbanen en Hyper Shot | 108C2 duurt 3+3 veldticks met schaduw en eindigt zonder landingsgeluid. Nu via de veldspeler en replay, niet als losse schermlaag. |
 | 0A606–0AD62 · 0C836–0CA16 · 0CF10–0CFFA | Schot, lob, draai, afschermen, sprong en poseweergave | A85C kiest nu 68B bij BPL en anders 68F. CPU-actie 5 en treffer bij liftlanding blijven open. |

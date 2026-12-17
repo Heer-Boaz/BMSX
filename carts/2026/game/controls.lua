@@ -185,7 +185,6 @@ local switch_player<const> = function(match, controller, stick)
 		candidate = order[rank]
 		if not candidate then
 			rank, candidate = 1, order[1]
-			if not candidate then return end -- before the opening ball publication
 		end
 		-- D516/D5DE: a field task is negative even when the candidate
 		-- is the current taker. Continue down the ranks during recovery.

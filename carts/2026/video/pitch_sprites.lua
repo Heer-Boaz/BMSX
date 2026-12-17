@@ -122,7 +122,14 @@ local compose<const> = function(game,batch,emit)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
-		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<23 and i~=11 and i~=22 and sc<=0x20000 then
+			local player<const> = game.players[i]
+			-- C704 uses the distant strip at equality only for the standing triplet.
+			if not player.throw_strip and (sc<0x20000 or
+				(player.graphic>=field_kit.standing and player.graphic<field_kit.run)) then
+				lod=0x6e6;sc=sc*2
+			end
+		end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i>last_effect and medics then
 			local medic<const> = medics[i-last_effect]

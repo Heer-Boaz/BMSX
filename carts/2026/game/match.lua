@@ -162,6 +162,12 @@ function fixture:onspawn()
 		local team<const> = self.teams[side]
 		panels.bind(self.timelines, self.score.panels[side], team.coach)
 		team.goalkeeper=self.players[side*11+11]
+		-- 7A52–7A82: the ball and pass lists start in field-slot order.
+		local ranks<const>,landing<const> = self.ranks[side],self.landing[side]
+		for slot=1,4 do
+			local runner<const> = self.players[side*11+slot]
+			ranks[slot],landing[slot]=runner,runner
+		end
 	end
 	for i=1,22 do
 		local footballer<const> = self.players[i]
