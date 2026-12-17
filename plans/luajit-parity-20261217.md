@@ -413,4 +413,4 @@ Checks: `npx tsc --build .` clean; `npm test -- lua` 2359 pass, 0 fail; x86 CTes
 contract files and 7 conformance suites on x86 and on ARM under QEMU; ARM CTest 64 run, the same
 2 environmental failures; scalar.cpp, dispatch.cpp and cpu.cpp pass `-fsyntax-only` with GCC 10.2.
 
-Still not done: production core (LTO) build and a run of `2024` on the Mini; measurement.
+Measured on 2026-12-17: see `plans/luajit-parity-measurement-20261217.md`.
