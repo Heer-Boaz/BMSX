@@ -16,6 +16,14 @@ local function identities(x) return x + 0, 0 + x, x - 0, 0 - x, x * 1, 1 * x, x 
 local function all_bits(a, b, c, d, e, f, g, h) return bits(a), bits(b), bits(c), bits(d), bits(e), bits(f), bits(g), bits(h) end
 `;
 
+/** A function of a count, called at several counts, with what JavaScript computes for each. */
+const COUNTS = [0, 1, 2, 19, 128];
+const kernel = (name: string, body: string, expected: (count: number) => number): CorpusProgram =>
+	[name, `local f<const> = function(count)\n${body}\nend\nreturn ${COUNTS.map(count => `f(${count})`).join(', ')}`, values(...COUNTS.map(expected))];
+
+/** Allocation enough for a complete collection: about 2 MiB in tables of 60 slots. */
+const CHURN = `local function churn() for i = 1, 4000 do local t = { ${Array<string>(60).fill('i').join(', ')} } end end\n`;
+
 export const CORPUS: readonly (readonly [topic: string, programs: readonly CorpusProgram[]])[] = [
 	['numbers', [
 		['the spelling of a literal, not its value, chooses Integer or Float', `return 2, 2.0, -0, -0.0, 0x80000000, 2147483648, 0xffffffff + 1,
@@ -183,6 +191,190 @@ local function alternate() return { original = 7 }, 20 end
 factory.make = alternate
 local result<const>, status<const> = build()
 return result.original, result.one, result.two, result.three, result.four, status`, values(7, 13, 12, 14, 15, 20)],
+	]],
+	['tables', [
+		kernel('branch values and loop-local tables', `	local total = 0
+	for index = 1, count do
+		local point = { base = index, value = index + 1 }
+		local alias = point
+		if index % 2 == 0 then alias.value = point.base * 3; point.extra = index
+		else point.value = point.base - 2 end
+		for step = 1, index % 3 + 1 do
+			if step % 2 == 0 then point.value = point.value + point.base
+			else point.value = point.value + 1 end
+		end
+		total = total + alias.value + (point.extra or 0)
+	end
+	return total`, count => {
+			let total = 0;
+			for (let index = 1; index <= count; ++index) {
+				let value = index % 2 === 0 ? index * 3 : index - 2;
+				for (let step = 1; step <= index % 3 + 1; ++step) value += step % 2 === 0 ? index : 1;
+				total += value + (index % 2 === 0 ? index : 0);
+			}
+			return total;
+		}),
+		kernel('one table carried around a loop', `	local state = { value = 3, previous = 1 }
+	for index = 1, count do
+		state.previous = state.value
+		if index % 3 == 0 then state.value = state.previous - index
+		else state.value = state.previous + index end
+	end
+	return state.value * 2 + state.previous`, count => {
+			let value = 3, previous = 1;
+			for (let index = 1; index <= count; ++index) { previous = value; value += index % 3 === 0 ? -index : index; }
+			return value * 2 + previous;
+		}),
+		kernel('a table passed to a function that branches on it', `	local function select_sum(point, positive)
+		if positive then return point.left + point.right end
+		return point.left - point.right
+	end
+	local total = 0
+	for index = 1, count do
+		local point = { left = index, right = index * 2 }
+		total = total + select_sum(point, index % 2 == 0)
+	end
+	return total`, count => {
+			let total = 0;
+			for (let index = 1; index <= count; ++index) total += index % 2 === 0 ? index * 3 : -index;
+			return total;
+		}),
+		kernel('lengths and array slots through branches', `	local total = 0
+	for index = 1, count do
+		local values = { 1, 2, 3 }
+		local before
+		if index % 2 == 0 then values[2] = 7; before = #values; values[3] = nil
+		else values[3] = 9; before = #values; values[3] = nil end
+		total = total + before * 10 + #values + values[2]
+	end
+	return total`, count => count * 34 + Math.floor(count / 2) * 5),
+		kernel('a field keeps the value its source had when it was stored', `	local total = 0
+	for index = 1, count do
+		local value = index
+		local point = { value = value }
+		if index % 2 == 0 then value = value + 9 else value = value - 4 end
+		total = total + point.value * 3 + value
+	end
+	return total`, count => {
+			let total = 0;
+			for (let index = 1; index <= count; ++index) total += index * 4 + (index % 2 === 0 ? 9 : -4);
+			return total;
+		}),
+		['aliases, loop generations and captured tables', `local function generations(count)
+	local previous, total = nil, 0
+	for index = 1, count do
+		local current = { value = index }
+		if previous ~= nil then total = total + previous.value end
+		previous = current
+	end
+	return total + previous.value
+end
+local function choose(flag, external)
+	local private = { value = 7 }
+	local alias = external
+	if flag then alias = private end
+	alias.value = 11
+	return private.value, external.value
+end
+local function capture(value)
+	local record = { value = value }
+	return function() record.value = record.value + 1; return record.value end
+end
+local external = { value = 3 }
+local a, b = choose(false, external)
+local c, d = choose(true, external)
+local first, second = capture(20), capture(40)
+return generations(19), a, b, c, d, first(), second(), first()`, values(190, 7, 11, 11, 11, 21, 41, 22)],
+		['a local table keeps its effects, its escapes and the old value of a parameter', `local function dense(churn)
+	local t = { 1, 2, 3 }
+	local length = #t
+	churn()
+	return length
+end
+local function forward(make)
+	local t = { field = make() }
+	local alias = t
+	alias.other = 4
+	return alias.field, t.other
+end
+local function point_sum(x, y)
+	local p = { x = x, y = y }
+	return p.x + p.y
+end
+function use(t) t[3] = 8 end
+local function escaped()
+	local t = { 1, 2 }
+	use(t)
+	return #t
+end
+local function reused_parameter(p)
+	local t = { p }
+	p = p + 1
+	return t[1], p
+end
+local function reads_from_capture()
+	local data
+	local function read() return data.value end
+	data = { value = 13 }
+	return read()
+end
+local function fault(x)
+	local t = { x + 1 }
+	return 73
+end
+local calls = 0
+local function make() calls = calls + 1; return 7 end
+local length = dense(make)
+local forwarded, other = forward(make)
+local before, after = reused_parameter(8)
+local ok = pcall(fault, false)
+return length, forwarded, other, escaped(), before, after, reads_from_capture(), calls, ok, point_sum(4, 20)`,
+			values(3, 7, 4, 3, 8, 9, 13, 2, false, 24)],
+		['a constructor runs its effects even when a later field faults', `local calls = 0
+local function effect() calls = calls + 1; return 5 end
+local function fault(value)
+	local record = { first = effect(), second = value + 1 }
+	if value then record.first = 40 end
+	return 73
+end
+local ok = pcall(fault, false)
+return calls, ok`, values(1, false)],
+		['a table only a local table holds stays alive through collections', CHURN + `local weak = setmetatable({}, { __mode = 'v' })
+local function drop() weak[2] = { answer = 1 } end
+local function keep()
+	local held = { answer = 37 }
+	weak[1] = held
+	drop()
+	local private = { held = held, count = 1 }
+	held = nil
+	churn()
+	return weak[1] ~= nil, weak[2] == nil, #private, private.held.answer
+end
+return keep()`, values(true, true, 0, 37)],
+		['record constructors make independent tables', `local function record(input)
+	return { left = input.x, right = input.y, source = input, enabled = false, item_id = input.id }
+end
+local input = { x = 7, y = 13 }
+local a, b = record(input), record(input)
+a.left = 90
+return a ~= b, b.source == input, a.left, b.left, b.right, b.enabled, b.item_id == nil`, values(true, true, 90, 7, 13, false, true)],
+		['a long expression chain', `local function calc(t, x) return -t.a.b${' + x'.repeat(80)} end
+return calc({ a = { b = 10 } }, 2)`, values(150)],
+		['operands are read before a call in the same expression changes them', `local function calc(x, t)
+	local function change()
+		x = x + 7
+		t = { [1] = 100 }
+		return 1
+	end
+	local a = x + change()
+	local b = x < change()
+	t = { [1] = 40 }
+	local c = t[change()]
+	local old = t
+	t[1], x = change(), x
+	return a, b, c, old[1], x
+end
+return calc(0, {})`, values(1, false, 40, 1, 28)],
 	]],
 	['captures', [
 		['closures keep separate values after their scopes end', `local first, second
