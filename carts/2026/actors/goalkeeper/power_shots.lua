@@ -21,8 +21,7 @@ local resolve<const> = function(self)
 	local hyper<const> = ball.flags&ball_flags.hyper~=0
 	local crush=hyper
 	if not hyper and self.y>=0xb80 and self.y<=0x1080 then
-		local roll<const> = random.advance(match)&15
-		crush=roll==15 or ((match.teams[self.side].catch~128)-128)<roll
+		crush=not random.succeeds(match,match.teams[self.side].catch)
 	end
 	if not crush then
 		-- 11052 returns an ordinary loose ball, not keeper possession.
@@ -237,4 +236,4 @@ local states<const> = function()
 	}
 end
 
-return {states=states}
+return {states=states,resolve=resolve}

@@ -54,6 +54,13 @@ def analyze(data, base, mode, vectors, tables, out):
             if target:
                 transfer(slot, target, 'table')
     if mode == cs.CS_MODE_M68K_020:
+        # 11934 / 11950: two jump profiles, each ending in height words.
+        reserve(0x1182e, 0x11850, 'jump_profile')
+        reserve(0x11850, 0x11878, 'jump_profile')
+        # Ball/body draw order per save and landing stage (11D04).
+        for start, end in ((0x11c56, 0x11c66), (0x11d34, 0x11d6c),
+                           (0x11dfc, 0x11e02), (0x11e60, 0x11e64)):
+            reserve(start, end, 'catch_order')
         # 18DC / 1A78 scale the descriptor byte by two. The JSR uses
         # the table base; 1AC8C instead adds the offset to its own slot.
         for table, count in ((0x1878, 5), (0x1a4e, 5), (0x1ac70, 12)):
@@ -223,6 +230,15 @@ def analyze(data, base, mode, vectors, tables, out):
                 elif operand.address_mode == m68k.M68K_AM_ABSOLUTE_DATA_SHORT:
                     target, = struct.unpack_from('>h', data, offset+2)
                     target &= 0xffffffff
+                elif pc == 0x11c02:
+                    # 11AF0 saves A0 in (A6). Two paths select the same parry.
+                    targets = set()
+                    for lea in (0x11aa8, 0x11ab2, 0x11ab8, 0x11ac4, 0x11ace, 0x11ada, 0x11aec):
+                        disp, = struct.unpack_from('>h', data, lea+2)
+                        targets.add(lea+2+disp)
+                    for entry in sorted(targets):
+                        transfer(pc, entry, 'save style')
+                    target = None
                 else:
                     issues.append((pc, 'indirect', op+' '+ins.op_str))
                     branches.append((pc, op, 'indirect'))
@@ -298,7 +314,7 @@ def analyze(data, base, mode, vectors, tables, out):
                            'input handler', 'effect continuation', 'airborne callback',
                            'menu draw', 'menu action', 'scene object', 'scene continuation',
                            'scene phase', 'referee phase', 'selection phase', 'selection return',
-                           'gait callback', 'scroll callback', 'jsr', 'bsr')]
+                           'save style', 'gait callback', 'scroll callback', 'jsr', 'bsr')]
     for suffix, header, rows in (
         ('entries', ('entry', 'referenced_by', 'kind'), entries),
         ('edges', ('source', 'target', 'kind'), edges),

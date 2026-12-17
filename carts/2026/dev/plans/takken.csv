@@ -2970,11 +2970,11 @@ main,0085D8,fallthrough,0085DA,gekoppeld,ball.drop,onthoud menselijke bediening
 main,0085EC,rts,,gekoppeld,ball.drop,geen snelheidsverandering
 main,0085F2,rts,,gekoppeld,ball.reflect_y,lage richtingsbyte tegengesteld
 main,0085FE,rts,,gekoppeld,ball.reflect_x,lage richtingsbyte 128 min richting
-main,008604,jsr,00099C,open,,
-main,00860E,jsr,00094A,open,,
+main,008604,jsr,00099C,bord,,hef bestaande pauze taak 22h op vóór 860E zonder tussenliggende balbeurt
+main,00860E,jsr,00094A,gekoppeld,game/match,ball.parked sluit baltaak 22h uit van de veldbeurt
 main,008618,jsr,001A58,geen_effect,,6D type 3 stopt via lege 1B00
 main,008622,jsr,001A58,geen_effect,,72 type 3 stopt via lege 1B00
-main,008628,rts,,open,,
+main,008628,rts,,gekoppeld,game/match,bal blijft geparkeerd na de twee lege geluidspakketten
 main,008672,effect continuation,008680,gekoppeld,field_effects.advance,na launch elke beurt spray
 main,008686,jsr,006760,gekoppeld,field_effects.advance,camera.project op maaiveld
 main,00868A,jsr,0068CA,gekoppeld,field_effects.advance,pitch_sprites schaalt grondspoor
@@ -6252,149 +6252,381 @@ main,011816,bra,011822,gekoppeld,actors/goalkeeper/goalkeeper.apply_team_skills,
 main,01181C,bge,011822,gekoppeld,actors/goalkeeper/goalkeeper.apply_team_skills,achterstand tot vier
 main,01181C,fallthrough,01181E,gekoppeld,actors/goalkeeper/goalkeeper.apply_team_skills,begrens op min vier
 main,01182C,rts,,gekoppeld,actors/goalkeeper/goalkeeper.apply_team_skills,bereken tempo vanuit opening_walk
-main,011880,rts,,open,,
-main,011886,beq,011880,open,,
-main,011886,fallthrough,011888,open,,
-main,01188E,bne,011880,open,,
-main,01188E,fallthrough,011890,open,,
-main,0118A0,counter expired,0118A4,open,,
-main,0118A0,dbra,01189E,open,,
-main,0118A4,jsr,007466,open,,
-main,0118A8,bcc,011878,open,,
-main,0118A8,fallthrough,0118AA,open,,
-main,0118B2,bpl,0118B6,open,,
-main,0118B2,fallthrough,0118B4,open,,
-main,0118BA,bls,0118C8,open,,
-main,0118BA,fallthrough,0118BC,open,,
-main,0118C8,jsr,011A46,open,,
-main,0118D0,jsr,007502,open,,
-main,0118D4,ble,011878,open,,
-main,0118D4,fallthrough,0118D6,open,,
-main,0118DA,bge,0118DE,open,,
-main,0118DA,fallthrough,0118DC,open,,
-main,0118E2,ble,01190A,open,,
-main,0118E2,fallthrough,0118E4,open,,
-main,0118F0,jsr,011A46,open,,
-main,0118F8,jsr,007502,open,,
-main,011904,ble,01190A,open,,
-main,011904,fallthrough,011906,open,,
-main,011918,jsr,007416,open,,
-main,01193C,bne,011944,open,,
-main,01193C,fallthrough,01193E,open,,
-main,011942,bra,011972,open,,
-main,011948,bgt,011954,open,,
-main,011948,fallthrough,01194A,open,,
-main,01195C,condition true,011960,open,,
-main,01195C,counter expired,011960,open,,
-main,01195C,dble,01195A,open,,
-main,011960,ble,011964,open,,
-main,011960,fallthrough,011962,open,,
-main,011982,blt,01199A,open,,
-main,011982,fallthrough,011984,open,,
-main,011988,blt,01199A,open,,
-main,011988,fallthrough,01198A,open,,
-main,011996,bra,011A62,open,,
-main,0119AA,blt,0119D2,open,,
-main,0119AA,fallthrough,0119AC,open,,
-main,0119BA,blt,0119FC,open,,
-main,0119BA,fallthrough,0119BC,open,,
-main,0119CE,bra,011A62,open,,
-main,0119EC,bne,0119F0,open,,
-main,0119EC,fallthrough,0119EE,open,,
-main,0119FA,bra,011A62,open,,
-main,011A0A,blt,011A26,open,,
-main,011A0A,fallthrough,011A0C,open,,
-main,011A16,blt,011A26,open,,
-main,011A16,fallthrough,011A18,open,,
-main,011A24,bra,011A62,open,,
-main,011A34,bge,011A3C,open,,
-main,011A34,fallthrough,011A36,open,,
-main,011A3A,bra,011A62,open,,
-main,011A44,bra,011A62,open,,
-main,011A54,jsr,007416,open,,
-main,011A60,rts,,open,,
-main,011A70,beq,011A76,open,,
-main,011A70,fallthrough,011A72,open,,
-main,011A76,jsr,0135A4,open,,
-main,011A96,bcc,011AD4,open,,
-main,011A96,fallthrough,011A98,open,,
-main,011A9E,bne,011AB8,open,,
-main,011A9E,fallthrough,011AA0,open,,
-main,011AA6,beq,011AEC,open,,
-main,011AA6,fallthrough,011AA8,open,,
-main,011AB0,bmi,011AF0,open,,
-main,011AB0,fallthrough,011AB2,open,,
-main,011AB6,bra,011AF0,open,,
-main,011AC2,beq,011AF0,open,,
-main,011AC2,fallthrough,011AC4,open,,
-main,011ACC,bmi,011AF0,open,,
-main,011ACC,fallthrough,011ACE,open,,
-main,011AD2,bra,011AF0,open,,
-main,011AE4,bne,011AF0,open,,
-main,011AE4,fallthrough,011AE6,open,,
-main,011AEA,bmi,011AF0,open,,
-main,011AEA,fallthrough,011AEC,open,,
-main,011AF6,ble,011B8E,open,,
-main,011AF6,fallthrough,011AFA,open,,
-main,011B00,bmi,01213E,open,,
-main,011B00,fallthrough,011B04,open,,
-main,011B08,bgt,011B12,open,,
-main,011B08,fallthrough,011B0A,open,,
-main,011B0E,beq,01213E,open,,
-main,011B0E,fallthrough,011B12,open,,
-main,011B12,jsr,0135C2,open,,
-main,011B1C,beq,011B56,open,,
-main,011B1C,fallthrough,011B1E,open,,
-main,011B24,bne,011B50,open,,
-main,011B24,fallthrough,011B26,open,,
-main,011B32,bpl,011B36,open,,
-main,011B32,fallthrough,011B34,open,,
-main,011B3A,bcs,011B50,open,,
-main,011B3A,fallthrough,011B3C,open,,
-main,011B48,jsr,00758A,open,,
-main,011B50,jsr,0133D2,open,,
-main,011B54,bra,011B76,open,,
-main,011B62,jsr,00733C,open,,
-main,011B6A,jsr,00758A,open,,
-main,011B72,jsr,013434,open,,
-main,011B7C,bne,01213E,open,,
-main,011B7C,fallthrough,011B80,open,,
-main,011B86,condition true,011B8A,open,,
-main,011B86,counter expired,011B8A,open,,
-main,011B86,dbne,011AFC,open,,
-main,011B8A,bne,012154,open,,
-main,011B8A,fallthrough,011B8E,open,,
-main,011B92,bne,011BE8,open,,
-main,011B92,fallthrough,011B94,open,,
-main,011B9A,bne,011BE8,open,,
-main,011B9A,fallthrough,011B9C,open,,
-main,011BAC,ble,01213E,open,,
-main,011BAC,fallthrough,011BB0,open,,
-main,011BB6,bmi,01213E,open,,
-main,011BB6,fallthrough,011BBA,open,,
-main,011BBE,bgt,011BC8,open,,
-main,011BBE,fallthrough,011BC0,open,,
-main,011BC4,beq,01213E,open,,
-main,011BC4,fallthrough,011BC8,open,,
-main,011BC8,jsr,012B96,open,,
-main,011BD2,bne,01213E,open,,
-main,011BD2,fallthrough,011BD6,open,,
-main,011BDC,condition true,011BE0,open,,
-main,011BDC,counter expired,011BE0,open,,
-main,011BDC,dbne,011BB2,open,,
-main,011BE0,bne,012154,open,,
-main,011BE0,fallthrough,011BE4,open,,
-main,011BE4,bra,01213E,open,,
-main,011BF4,beq,011C02,open,,
-main,011BF4,fallthrough,011BF6,open,,
-main,011BFE,jsr,0135A4,open,,
-main,011C02,jmp,indirect,open,,
-main,01213E,bsr,012160,open,,
-main,012140,bra,01101A,open,,
-main,012154,jsr,008578,open,,
-main,01215A,bsr,012160,open,,
-main,01215C,bra,01217E,open,,
-main,01217C,jmp,indirect,open,,
+main,011880,rts,,gekoppeld,actors/goalkeeper/saves.plan_save,geen onderschepping; handling.track vervolgt verdediging
+main,011886,beq,011880,gekoppeld,actors/goalkeeper/saves.plan_save,snelheid nul: afzien
+main,011886,fallthrough,011888,gekoppeld,actors/goalkeeper/saves.plan_save,bewegende bal op kracht toetsen
+main,01188E,bne,011880,gekoppeld,actors/goalkeeper/saves.plan_save,krachtbal: geen nieuw plan
+main,01188E,fallthrough,011890,gekoppeld,actors/goalkeeper/saves.plan_save,normaal schot voorspellen
+main,0118A0,counter expired,0118A4,bord,,werkruimte gereed
+main,0118A0,dbra,01189E,bord,,13 woorden werkruimte wissen
+main,0118A4,jsr,007466,gekoppeld,actors/goalkeeper/saves.plan_save,crossing berekent loodrecht snijpunt
+main,0118A8,bcc,011878,gekoppeld,actors/goalkeeper/saves.plan_save,buiten voorwaartse sector afbreken
+main,0118A8,fallthrough,0118AA,gekoppeld,actors/goalkeeper/saves.plan_save,snijpunt gebruiken
+main,0118B2,bpl,0118B6,gekoppeld,actors/goalkeeper/saves.plan_save,positieve x behouden
+main,0118B2,fallthrough,0118B4,gekoppeld,actors/goalkeeper/saves.plan_save,negatieve x spiegelen
+main,0118BA,bls,0118C8,gekoppeld,actors/goalkeeper/saves.plan_save,binnen doelvlak behouden
+main,0118BA,fallthrough,0118BC,gekoppeld,actors/goalkeeper/saves.plan_save,vervang door line_x en line_y
+main,0118C8,jsr,011A46,gekoppeld,actors/goalkeeper/saves.plan_save,arrival op gekozen punt
+main,0118D0,jsr,007502,gekoppeld,actors/goalkeeper/saves.plan_save,hoogte met boogzwaartekracht
+main,0118D4,ble,011878,gekoppeld,actors/goalkeeper/saves.plan_save,bal al geland afbreken
+main,0118D4,fallthrough,0118D6,gekoppeld,actors/goalkeeper/saves.plan_save,bereik van hoogte aftrekken
+main,0118DA,bge,0118DE,gekoppeld,actors/goalkeeper/saves.plan_save,hoogte boven bereik behouden
+main,0118DA,fallthrough,0118DC,gekoppeld,actors/goalkeeper/saves.plan_save,negatief op nul
+main,0118E2,ble,01190A,gekoppeld,actors/goalkeeper/saves.plan_save,bereikbaar: sprong plannen
+main,0118E2,fallthrough,0118E4,gekoppeld,actors/goalkeeper/saves.plan_save,te hoog: opnieuw op doellijn
+main,0118F0,jsr,011A46,gekoppeld,actors/goalkeeper/saves.plan_save,arrival op lijn
+main,0118F8,jsr,007502,gekoppeld,actors/goalkeeper/saves.plan_save,tweede hoogteprognose
+main,011904,ble,01190A,gekoppeld,actors/goalkeeper/saves.plan_save,getekende resthoogte behouden
+main,011904,fallthrough,011906,gekoppeld,actors/goalkeeper/saves.plan_save,begrens op 1B0
+main,011918,jsr,007416,gekoppeld,actors/goalkeeper/saves.plan_save,geo.polar naar vangpunt
+main,01193C,bne,011944,gekoppeld,actors/goalkeeper/saves.plan_save,sprongtabel zoeken
+main,01193C,fallthrough,01193E,gekoppeld,actors/goalkeeper/saves.plan_save,zonder sprong
+main,011942,bra,011972,gekoppeld,actors/goalkeeper/saves.plan_save,looptijd zonder sprongduur
+main,011948,bgt,011954,gekoppeld,actors/goalkeeper/saves.plan_save,hoog profiel
+main,011948,fallthrough,01194A,gekoppeld,actors/goalkeeper/saves.plan_save,laag profiel inclusief negatieve resthoogte
+main,01195C,condition true,011960,gekoppeld,actors/goalkeeper/saves.plan_save,hoogte bereikt
+main,01195C,counter expired,011960,gekoppeld,actors/goalkeeper/saves.plan_save,alle hoogtes doorlopen
+main,01195C,dble,01195A,gekoppeld,actors/goalkeeper/saves.plan_save,volgende drempel
+main,011960,ble,011964,gekoppeld,actors/goalkeeper/saves.plan_save,gebruik gevonden stap
+main,011960,fallthrough,011962,gekoppeld,actors/goalkeeper/saves.plan_save,laatste sprongstap
+main,011982,blt,01199A,gekoppeld,actors/goalkeeper/saves.plan_save,looptijd te lang: duik
+main,011982,fallthrough,011984,gekoppeld,actors/goalkeeper/saves.plan_save,resterende tijd voor sprong
+main,011988,blt,01199A,gekoppeld,actors/goalkeeper/saves.plan_save,sprong past niet: duik
+main,011988,fallthrough,01198A,gekoppeld,actors/goalkeeper/saves.plan_save,wachttijd beschikbaar
+main,011996,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,normale pas zonder duik
+main,0119AA,blt,0119D2,gekoppeld,actors/goalkeeper/saves.plan_save,duik verder dan doel: pas inkorten
+main,0119AA,fallthrough,0119AC,gekoppeld,actors/goalkeeper/saves.plan_save,restafstand lopend
+main,0119BA,blt,0119FC,gekoppeld,actors/goalkeeper/saves.plan_save,sprint vereist
+main,0119BA,fallthrough,0119BC,gekoppeld,actors/goalkeeper/saves.plan_save,gewone aanloop volstaat
+main,0119CE,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,bewegende duik zonder sprint
+main,0119EC,bne,0119F0,gekoppeld,actors/goalkeeper/saves.plan_save,wachtverschil behouden
+main,0119EC,fallthrough,0119EE,geen_effect,,nul opnieuw op nul
+main,0119FA,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,duik zonder aanloop
+main,011A0A,blt,011A26,gekoppeld,actors/goalkeeper/saves.plan_save,sprint korter dan sprong: herplan
+main,011A0A,fallthrough,011A0C,gekoppeld,actors/goalkeeper/saves.plan_save,wachttijd sprint bepalen
+main,011A16,blt,011A26,gekoppeld,actors/goalkeeper/saves.plan_save,te laat: herplan
+main,011A16,fallthrough,011A18,gekoppeld,actors/goalkeeper/saves.plan_save,sprint met wachttijd
+main,011A24,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,sprint en duik
+main,011A34,bge,011A3C,gekoppeld,actors/goalkeeper/saves.plan_save,beschikbare tijd lopen
+main,011A34,fallthrough,011A36,gekoppeld,actors/goalkeeper/saves.plan_save,geen aanloop
+main,011A3A,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,onmiddellijk duiken
+main,011A44,bra,011A62,gekoppeld,actors/goalkeeper/saves.plan_save,lopen zonder wachten
+main,011A54,jsr,007416,gekoppeld,actors/goalkeeper/saves.arrival,geo.polar levert afstand tot bal
+main,011A60,rts,,gekoppeld,actors/goalkeeper/saves.arrival,afstand gedeeld door balsnelheid
+main,011A70,beq,011A76,gekoppeld,actors/goalkeeper/saves.plan_save,normale pas
+main,011A70,fallthrough,011A72,gekoppeld,actors/goalkeeper/saves.plan_save,sprintpas
+main,011A76,jsr,0135A4,gekoppeld,actors/goalkeeper/saves.plan_save,geo.vector stelt vx en vy in
+main,011A96,bcc,011AD4,gekoppeld,actors/goalkeeper/saves.plan_save,lopende redding
+main,011A96,fallthrough,011A98,gekoppeld,actors/goalkeeper/saves.plan_save,zijpas
+main,011A9E,bne,011AB8,gekoppeld,actors/goalkeeper/saves.plan_save,oneven klok pareren
+main,011A9E,fallthrough,011AA0,gekoppeld,actors/goalkeeper/saves.plan_save,even klok vangen
+main,011AA6,beq,011AEC,gekoppeld,actors/goalkeeper/saves.plan_save,rechtop vangen
+main,011AA6,fallthrough,011AA8,gekoppeld,actors/goalkeeper/saves.plan_save,bewegende vangduik
+main,011AB0,bmi,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,lage vangduik
+main,011AB0,fallthrough,011AB2,gekoppeld,actors/goalkeeper/saves.plan_save,hoge vangduik
+main,011AB6,bra,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,hoge vangduik vastleggen
+main,011AC2,beq,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,hoge afweer zonder duik
+main,011AC2,fallthrough,011AC4,gekoppeld,actors/goalkeeper/saves.plan_save,duikhoogte toetsen
+main,011ACC,bmi,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,lage afweer
+main,011ACC,fallthrough,011ACE,gekoppeld,actors/goalkeeper/saves.plan_save,hoge afweer
+main,011AD2,bra,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,hoge afweer vastleggen
+main,011AE4,bne,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,reikende duik
+main,011AE4,fallthrough,011AE6,gekoppeld,actors/goalkeeper/saves.plan_save,lage sprong toetsen
+main,011AEA,bmi,011AF0,gekoppeld,actors/goalkeeper/saves.plan_save,laag reikend
+main,011AEA,fallthrough,011AEC,gekoppeld,actors/goalkeeper/saves.plan_save,rechtop
+main,011AF6,ble,011B8E,gekoppeld,actors/goalkeeper/saves.approach,geen aanloop
+main,011AF6,fallthrough,011AFA,gekoppeld,actors/goalkeeper/saves.approach,aanloop starten
+main,011B00,bmi,01213E,gekoppeld,actors/goalkeeper/saves.approach,bezit onderbreekt aanloop
+main,011B00,fallthrough,011B04,gekoppeld,actors/goalkeeper/saves.approach,vlucht toetsen
+main,011B08,bgt,011B12,gekoppeld,actors/goalkeeper/saves.approach,stijgend doorlopen
+main,011B08,fallthrough,011B0A,gekoppeld,actors/goalkeeper/saves.approach,hoogte toetsen
+main,011B0E,beq,01213E,gekoppeld,actors/goalkeeper/saves.approach,grond stopt aanloop
+main,011B0E,fallthrough,011B12,gekoppeld,actors/goalkeeper/saves.approach,in lucht doorlopen
+main,011B12,jsr,0135C2,gekoppeld,actors/goalkeeper/saves.approach,motion.step met aanloopvector
+main,011B1C,beq,011B56,gekoppeld,actors/goalkeeper/saves.approach,zijpas
+main,011B1C,fallthrough,011B1E,gekoppeld,actors/goalkeeper/saves.approach,lopende stijl
+main,011B24,bne,011B50,gekoppeld,actors/goalkeeper/saves.approach,reikend niet draaien
+main,011B24,fallthrough,011B26,gekoppeld,actors/goalkeeper/saves.approach,rechtop draai plannen
+main,011B32,bpl,011B36,gekoppeld,actors/goalkeeper/saves.approach,positief hoekverschil
+main,011B32,fallthrough,011B34,gekoppeld,actors/goalkeeper/saves.approach,negatief verschil omkeren
+main,011B3A,bcs,011B50,gekoppeld,actors/goalkeeper/saves.approach,draaibeurt uitstellen
+main,011B3A,fallthrough,011B3C,gekoppeld,actors/goalkeeper/saves.approach,draaien noodzakelijk
+main,011B48,jsr,00758A,gekoppeld,actors/goalkeeper/saves.approach,geo.turn_toward naar schot
+main,011B50,jsr,0133D2,gekoppeld,actors/goalkeeper/saves.approach,movement.running
+main,011B54,bra,011B76,gekoppeld,actors/goalkeeper/saves.approach,controleer veldgrens
+main,011B62,jsr,00733C,gekoppeld,actors/goalkeeper/saves.approach,geo.polar naar bal
+main,011B6A,jsr,00758A,gekoppeld,actors/goalkeeper/saves.approach,geo.turn_toward naar bal
+main,011B72,jsr,013434,gekoppeld,actors/goalkeeper/saves.approach,movement.shuffling
+main,011B7C,bne,01213E,gekoppeld,actors/goalkeeper/saves.approach,grens onderbreekt redding
+main,011B7C,fallthrough,011B80,gekoppeld,actors/goalkeeper/saves.approach,controleer balbezit
+main,011B86,condition true,011B8A,gekoppeld,actors/goalkeeper/saves.approach,pickup via handling.collect
+main,011B86,counter expired,011B8A,gekoppeld,actors/goalkeeper/saves.approach,aanloop klaar
+main,011B86,dbne,011AFC,gekoppeld,actors/goalkeeper/saves.approach,volgende pas
+main,011B8A,bne,012154,gekoppeld,actors/goalkeeper/saves.approach,service.receipt
+main,011B8A,fallthrough,011B8E,gekoppeld,actors/goalkeeper/saves.approach,sprong beoordelen
+main,011B92,bne,011BE8,gekoppeld,actors/goalkeeper/saves.approach,sprong naar committed
+main,011B92,fallthrough,011B94,gekoppeld,actors/goalkeeper/saves.approach,bewegingsvlag toetsen
+main,011B9A,bne,011BE8,gekoppeld,actors/goalkeeper/saves.approach,duik naar committed
+main,011B9A,fallthrough,011B9C,gekoppeld,actors/goalkeeper/saves.approach,front naar schutter
+main,011BAC,ble,01213E,gekoppeld,actors/goalkeeper/saves.approach,geen wachttijd terug volgen
+main,011BAC,fallthrough,011BB0,gekoppeld,actors/goalkeeper/saves.approach,bewaken op lijn
+main,011BB6,bmi,01213E,gekoppeld,actors/goalkeeper/saves.wait_on_line,bal bezet stoppen
+main,011BB6,fallthrough,011BBA,gekoppeld,actors/goalkeeper/saves.wait_on_line,vlucht toetsen
+main,011BBE,bgt,011BC8,gekoppeld,actors/goalkeeper/saves.wait_on_line,stijgend bewaken
+main,011BBE,fallthrough,011BC0,gekoppeld,actors/goalkeeper/saves.wait_on_line,hoogte toetsen
+main,011BC4,beq,01213E,gekoppeld,actors/goalkeeper/saves.wait_on_line,grond stoppen
+main,011BC4,fallthrough,011BC8,gekoppeld,actors/goalkeeper/saves.wait_on_line,in lucht bewaken
+main,011BC8,jsr,012B96,gekoppeld,actors/goalkeeper/saves.wait_on_line,movement.guarding
+main,011BD2,bne,01213E,gekoppeld,actors/goalkeeper/saves.wait_on_line,buiten veld stoppen
+main,011BD2,fallthrough,011BD6,gekoppeld,actors/goalkeeper/saves.wait_on_line,bezit toetsen
+main,011BDC,condition true,011BE0,gekoppeld,actors/goalkeeper/saves.wait_on_line,pickup via handling.collect
+main,011BDC,counter expired,011BE0,gekoppeld,actors/goalkeeper/saves.wait_on_line,wachttijd verstreken
+main,011BDC,dbne,011BB2,gekoppeld,actors/goalkeeper/saves.wait_on_line,volgende wachtbeurt
+main,011BE0,bne,012154,gekoppeld,actors/goalkeeper/saves.wait_on_line,service.receipt
+main,011BE0,fallthrough,011BE4,gekoppeld,actors/goalkeeper/saves.wait_on_line,zonder bezit
+main,011BE4,bra,01213E,gekoppeld,actors/goalkeeper/saves.wait_on_line,terug volgen
+main,011BF4,beq,011C02,gekoppeld,actors/goalkeeper/saves.prepare_jump,statische sprong
+main,011BF4,fallthrough,011BF6,gekoppeld,actors/goalkeeper/saves.prepare_jump,duikvector berekenen
+main,011BFE,jsr,0135A4,gekoppeld,actors/goalkeeper/saves.prepare_jump,geo.vector met jump_stride
+main,011C02,save style,011C08,gekoppeld,actors/goalkeeper/saves.prepare_jump,rechtop vangen
+main,011C02,save style,011D6C,gekoppeld,actors/goalkeeper/saves.prepare_jump,reikend vangen
+main,011C02,save style,011E02,gekoppeld,actors/goalkeeper/saves.prepare_jump,hoge vangduik
+main,011C02,save style,011E64,gekoppeld,actors/goalkeeper/saves.prepare_jump,lage vangduik
+main,011C02,save style,011EE0,gekoppeld,actors/goalkeeper/saves.prepare_jump,hoge afweer
+main,011C02,save style,011F40,gekoppeld,actors/goalkeeper/saves.prepare_jump,lage afweer
+main,011C08,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,rechtop per octant; wis extra lagen
+main,011C20,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,hold_set vóór rechte sprong
+main,011C24,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step rechtop
+main,011C28,ble,011C66,gekoppeld,actors/goalkeeper/saves.airborne,upright landen
+main,011C28,fallthrough,011C2A,gekoppeld,actors/goalkeeper/saves.airborne,luchtcontact
+main,011C2A,jsr,011FBA,gekoppeld,actors/goalkeeper/saves.airborne,contact met vangpoging
+main,011C2E,bne,011C3A,gekoppeld,actors/goalkeeper/saves.airborne,bal in handen: pose.airborne
+main,011C2E,fallthrough,011C30,gekoppeld,actors/goalkeeper/saves.airborne,enkel keeper
+main,011C34,jsr,013512,gekoppeld,actors/goalkeeper/saves.airborne,luchtpose zonder bal
+main,011C38,bra,011C24,gekoppeld,actors/goalkeeper/saves.airborne,volgende sprongbeurt
+main,011C4C,bpl,011C50,gekoppeld,actors/goalkeeper/saves.airborne,volgorde lichaam en bal
+main,011C4C,fallthrough,011C4E,gekoppeld,actors/goalkeeper/saves.airborne,omgekeerde laagvolgorde
+main,011C50,jsr,0134C2,gekoppeld,actors/goalkeeper/saves.airborne,pose.airborne rechtop
+main,011C54,bra,011C24,gekoppeld,actors/goalkeeper/saves.airborne,volgende beurt met bal
+main,011C8C,bne,011C98,gekoppeld,content/goalkeeper_actions.upright,pose aanhouden
+main,011C8C,fallthrough,011C8E,gekoppeld,content/goalkeeper_actions.upright,na zes beurten tweede pose
+main,011C98,jsr,011D04,gekoppeld,content/goalkeeper_actions.upright,landing_pose en vangcontact
+main,011C9C,counter expired,011CA0,gekoppeld,content/goalkeeper_actions.upright,landing klaar
+main,011C9C,dbra,011C88,gekoppeld,content/goalkeeper_actions.upright,volgende van twaalf
+main,011CA0,bra,012144,gekoppeld,content/goalkeeper_actions.upright,finish_save
+main,011CB8,rts,,gekoppeld,actors/goalkeeper/saves.prepare_jump,afgeronde richting en lege extra lagen
+main,011CBE,ble,011CF8,gekoppeld,actors/goalkeeper/saves.hold_set,direct opstijgen
+main,011CBE,fallthrough,011CC0,gekoppeld,actors/goalkeeper/saves.hold_set,wachtpose
+main,011CCC,bhi,011CD0,gekoppeld,actors/goalkeeper/saves.hold_set,reikend basispose
+main,011CCC,fallthrough,011CCE,gekoppeld,actors/goalkeeper/saves.hold_set,overige basis plus één
+main,011CD4,bne,011CFE,gekoppeld,actors/goalkeeper/saves.hold_set,spel dood afbreken
+main,011CD4,fallthrough,011CD6,gekoppeld,actors/goalkeeper/saves.hold_set,live doorgaan
+main,011CDA,bmi,011CFE,gekoppeld,actors/goalkeeper/saves.hold_set,bezette bal stoppen
+main,011CDA,fallthrough,011CDC,gekoppeld,actors/goalkeeper/saves.hold_set,vlucht toetsen
+main,011CE0,bgt,011CE8,gekoppeld,actors/goalkeeper/saves.hold_set,stijgend wachten
+main,011CE0,fallthrough,011CE2,gekoppeld,actors/goalkeeper/saves.hold_set,hoogte toetsen
+main,011CE6,beq,011CFE,gekoppeld,actors/goalkeeper/saves.hold_set,grond stoppen
+main,011CE6,fallthrough,011CE8,gekoppeld,actors/goalkeeper/saves.hold_set,lucht wachten
+main,011CE8,jsr,013526,gekoppeld,actors/goalkeeper/saves.hold_set,wachtpose tonen
+main,011CEC,jsr,011FBA,gekoppeld,actors/goalkeeper/saves.states,try_catch na wachtpose
+main,011CF0,condition true,011CF4,gekoppeld,actors/goalkeeper/saves.states,bal gevangen
+main,011CF0,counter expired,011CF4,gekoppeld,actors/goalkeeper/saves.states,laatste beurt klaar
+main,011CF0,dbne,011CC2,gekoppeld,actors/goalkeeper/saves.states,volgende wachtbeurt
+main,011CF4,bne,012154,gekoppeld,actors/goalkeeper/saves.states,service.collect
+main,011CF4,fallthrough,011CF8,gekoppeld,actors/goalkeeper/saves.states,take_off
+main,011CFC,rts,,gekoppeld,actors/goalkeeper/saves.states,sprongbasis ingesteld
+main,011D00,bra,01213E,gekoppeld,actors/goalkeeper/saves.states,terug tracking
+main,011D04,jsr,011FBA,gekoppeld,actors/goalkeeper/catch_pose.airborne,saves.contact bij vlucht of landing
+main,011D08,bne,011D12,gekoppeld,actors/goalkeeper/catch_pose.airborne,bal tonen
+main,011D08,fallthrough,011D0A,gekoppeld,actors/goalkeeper/catch_pose.airborne,geen bal
+main,011D0E,bra,011D1C,gekoppeld,actors/goalkeeper/catch_pose.airborne,enkel lichaam
+main,011D1A,bne,011D26,gekoppeld,actors/goalkeeper/catch_pose.airborne,twee lagen
+main,011D1A,fallthrough,011D1C,gekoppeld,actors/goalkeeper/catch_pose.airborne,order nul enkel lichaam
+main,011D1E,beq,013526,gekoppeld,actors/goalkeeper/catch_pose.airborne,enkele grondpose
+main,011D1E,fallthrough,011D22,gekoppeld,actors/goalkeeper/catch_pose.airborne,enkele luchtpose
+main,011D22,bra,013512,gekoppeld,actors/goalkeeper/catch_pose.airborne,lichaam op spronghoogte
+main,011D26,bpl,011D2A,gekoppeld,actors/goalkeeper/catch_pose.airborne,reguliere laagvolgorde
+main,011D26,fallthrough,011D28,gekoppeld,actors/goalkeeper/catch_pose.airborne,omgekeerde lagen
+main,011D2C,beq,0134EA,gekoppeld,actors/goalkeeper/catch_pose.airborne,dubbele grondpose
+main,011D2C,fallthrough,011D30,gekoppeld,actors/goalkeeper/catch_pose.airborne,dubbele luchtpose
+main,011D30,bra,0134C2,gekoppeld,actors/goalkeeper/catch_pose.airborne,lichaam en bal op spronghoogte
+main,011D72,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,reikende basis per octant
+main,011D9A,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,reikende wachtpose
+main,011DA2,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,eerste flight_step
+main,011DA6,ble,011DC0,gekoppeld,actors/goalkeeper/saves.airborne,grond naar tweede stap
+main,011DA6,fallthrough,011DA8,gekoppeld,actors/goalkeeper/saves.airborne,verticale snelheid toetsen
+main,011DAC,bmi,011DC0,gekoppeld,actors/goalkeeper/saves.airborne,dalend naar tweede stap
+main,011DAC,fallthrough,011DAE,gekoppeld,actors/goalkeeper/saves.airborne,stijgende pose
+main,011DAE,jsr,011D04,gekoppeld,actors/goalkeeper/saves.airborne,eerste reikpose met vangcontact
+main,011DB2,bra,011DA2,gekoppeld,actors/goalkeeper/saves.airborne,volgende stijgstap
+main,011DBE,rts,,gekoppeld,actors/goalkeeper/saves.airborne,landing_pose of airborne verhoogt stadium en laagindex
+main,011DC0,jsr,011DB4,gekoppeld,actors/goalkeeper/saves.airborne,apex naar tweede reikpose
+main,011DC4,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step in daling
+main,011DC8,ble,011DD0,gekoppeld,actors/goalkeeper/saves.airborne,reikend landen
+main,011DC8,fallthrough,011DCA,gekoppeld,actors/goalkeeper/saves.airborne,daling voortzetten
+main,011DCA,jsr,011D04,gekoppeld,actors/goalkeeper/saves.airborne,tweede pose en vangcontact
+main,011DCE,bra,011DC4,gekoppeld,actors/goalkeeper/saves.airborne,volgende daalstap
+main,011DD0,jsr,011DB4,gekoppeld,content/goalkeeper_actions.reaching,land op stadium twee
+main,011DD6,jsr,011D04,gekoppeld,content/goalkeeper_actions.reaching,vangcontact eerste grondpose
+main,011DDA,counter expired,011DDE,gekoppeld,content/goalkeeper_actions.reaching,start herstel
+main,011DDA,dbra,011DD6,gekoppeld,content/goalkeeper_actions.reaching,acht beurten aanhouden
+main,011DDE,jsr,011DB4,gekoppeld,content/goalkeeper_actions.reaching,stadium drie
+main,011DE4,jsr,011D04,gekoppeld,content/goalkeeper_actions.reaching,herstelpose met vangcontact
+main,011DEE,bne,011DF4,gekoppeld,content/goalkeeper_actions.reaching,stadium aanhouden
+main,011DEE,fallthrough,011DF0,gekoppeld,content/goalkeeper_actions.reaching,vier beurten voorbij
+main,011DF0,jsr,011DB4,gekoppeld,content/goalkeeper_actions.reaching,volgende herstelpose
+main,011DF4,counter expired,011DF8,gekoppeld,content/goalkeeper_actions.reaching,zestien beurten voorbij
+main,011DF4,dbra,011DE4,gekoppeld,content/goalkeeper_actions.reaching,herstel vervolgen
+main,011DF8,bra,012144,gekoppeld,content/goalkeeper_actions.reaching,finish_save
+main,011E02,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,hoge vangduik basis
+main,011E10,bpl,011E16,gekoppeld,actors/goalkeeper/saves.prepare_jump,eerste richting
+main,011E10,fallthrough,011E12,gekoppeld,actors/goalkeeper/saves.prepare_jump,tweede richting plus acht
+main,011E20,bne,011E26,gekoppeld,actors/goalkeeper/saves.prepare_jump,westelijk doel
+main,011E20,fallthrough,011E22,gekoppeld,actors/goalkeeper/saves.prepare_jump,oostelijk plus zestien
+main,011E30,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,hold_set
+main,011E34,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step hoge duik
+main,011E38,ble,011E40,gekoppeld,actors/goalkeeper/saves.airborne,landen
+main,011E38,fallthrough,011E3A,gekoppeld,actors/goalkeeper/saves.airborne,luchtpose
+main,011E3A,jsr,011D04,gekoppeld,actors/goalkeeper/saves.airborne,vangcontact hoge duik
+main,011E3E,bra,011E34,gekoppeld,actors/goalkeeper/saves.airborne,volgende stap
+main,011E42,jsr,011DB4,gekoppeld,content/goalkeeper_actions.high_dive,eerste grondpose
+main,011E4E,bne,011E54,gekoppeld,content/goalkeeper_actions.high_dive,pose behouden
+main,011E4E,fallthrough,011E50,gekoppeld,content/goalkeeper_actions.high_dive,acht beurten voorbij
+main,011E50,jsr,011DB4,gekoppeld,content/goalkeeper_actions.high_dive,tweede grondpose
+main,011E54,jsr,011D04,gekoppeld,content/goalkeeper_actions.high_dive,landing_pose en vangcontact
+main,011E58,counter expired,011E5C,gekoppeld,content/goalkeeper_actions.high_dive,zestien beurten voorbij
+main,011E58,dbra,011E4A,gekoppeld,content/goalkeeper_actions.high_dive,landing vervolgen
+main,011E5C,bra,012144,gekoppeld,content/goalkeeper_actions.high_dive,finish_save
+main,011E64,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,lage vangduik basis
+main,011E72,bpl,011E78,gekoppeld,actors/goalkeeper/saves.prepare_jump,eerste richting
+main,011E72,fallthrough,011E74,gekoppeld,actors/goalkeeper/saves.prepare_jump,tweede richting plus zes
+main,011E7E,bne,011E84,gekoppeld,actors/goalkeeper/saves.prepare_jump,westelijk doel
+main,011E7E,fallthrough,011E80,gekoppeld,actors/goalkeeper/saves.prepare_jump,oostelijk plus twaalf
+main,011E92,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,hold_set
+main,011E96,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step lage duik
+main,011E9A,ble,011EA2,gekoppeld,actors/goalkeeper/saves.airborne,landen
+main,011E9A,fallthrough,011E9C,gekoppeld,actors/goalkeeper/saves.airborne,luchtpose
+main,011E9C,jsr,011D04,gekoppeld,actors/goalkeeper/saves.airborne,vangcontact lage duik
+main,011EA0,bra,011E96,gekoppeld,actors/goalkeeper/saves.airborne,volgende stap
+main,011EA2,jsr,011DB4,gekoppeld,content/goalkeeper_actions.low_dive,eerste grondpose
+main,011EA8,jsr,011D04,gekoppeld,content/goalkeeper_actions.low_dive,landing_pose en vangcontact
+main,011EAC,counter expired,011EB0,gekoppeld,content/goalkeeper_actions.low_dive,na acht beurten herstel
+main,011EAC,dbra,011EA8,gekoppeld,content/goalkeeper_actions.low_dive,pose aanhouden
+main,011EDC,bra,011DE2,gekoppeld,content/goalkeeper_actions.low_dive,vier herstelposes met dive_recovery
+main,011EE0,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,hoge afweer basis
+main,011EEC,bpl,011EF0,gekoppeld,actors/goalkeeper/saves.prepare_jump,eerste richting
+main,011EEC,fallthrough,011EEE,gekoppeld,actors/goalkeeper/saves.prepare_jump,tweede richting plus zes
+main,011EF6,bne,011EFC,gekoppeld,actors/goalkeeper/saves.prepare_jump,westelijk doel
+main,011EF6,fallthrough,011EF8,gekoppeld,actors/goalkeeper/saves.prepare_jump,oostelijk plus twaalf
+main,011F00,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,hold_set
+main,011F04,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step hoge afweer
+main,011F08,ble,011F2A,gekoppeld,actors/goalkeeper/saves.airborne,landen
+main,011F08,fallthrough,011F0A,gekoppeld,actors/goalkeeper/saves.airborne,afweren
+main,011F0A,jsr,012044,gekoppeld,actors/goalkeeper/saves.airborne,contact zonder vangen
+main,011F16,bpl,011F1A,gekoppeld,actors/goalkeeper/saves.airborne,stijgsnelheid
+main,011F16,fallthrough,011F18,gekoppeld,actors/goalkeeper/saves.airborne,absolute daalsnelheid
+main,011F20,bhi,011F24,gekoppeld,actors/goalkeeper/saves.airborne,snelheid boven één basispose
+main,011F20,fallthrough,011F22,gekoppeld,actors/goalkeeper/saves.airborne,rond top volgende pose
+main,011F24,jsr,013512,gekoppeld,actors/goalkeeper/saves.airborne,hoge afweer tonen
+main,011F28,bra,011F04,gekoppeld,actors/goalkeeper/saves.airborne,volgende stap
+main,011F34,jsr,013512,gekoppeld,content/goalkeeper_actions.high_parry,grondpose zonder vangpoging
+main,011F38,counter expired,011F3C,gekoppeld,content/goalkeeper_actions.high_parry,twaalf beurten voorbij
+main,011F38,dbra,011F30,gekoppeld,content/goalkeeper_actions.high_parry,aanhouden
+main,011F3C,bra,012144,gekoppeld,content/goalkeeper_actions.high_parry,finish_save
+main,011F40,jsr,011CA4,gekoppeld,actors/goalkeeper/saves.prepare_jump,lage afweer basis
+main,011F4C,bpl,011F50,gekoppeld,actors/goalkeeper/saves.prepare_jump,eerste richting
+main,011F4C,fallthrough,011F4E,gekoppeld,actors/goalkeeper/saves.prepare_jump,tweede richting plus zes
+main,011F56,bne,011F5C,gekoppeld,actors/goalkeeper/saves.prepare_jump,westelijk doel
+main,011F56,fallthrough,011F58,gekoppeld,actors/goalkeeper/saves.prepare_jump,oostelijk plus twaalf
+main,011F60,jsr,011CBA,gekoppeld,actors/goalkeeper/saves.prepare_jump,hold_set
+main,011F64,jsr,011F9A,gekoppeld,actors/goalkeeper/saves.airborne,flight_step lage afweer
+main,011F68,ble,011F78,gekoppeld,actors/goalkeeper/saves.airborne,landen
+main,011F68,fallthrough,011F6A,gekoppeld,actors/goalkeeper/saves.airborne,afweren
+main,011F6A,jsr,012044,gekoppeld,actors/goalkeeper/saves.airborne,contact zonder vangen
+main,011F72,jsr,013512,gekoppeld,actors/goalkeeper/saves.airborne,vaste luchtpose
+main,011F76,bra,011F64,gekoppeld,actors/goalkeeper/saves.airborne,volgende stap
+main,011F82,jsr,013512,gekoppeld,content/goalkeeper_actions.low_parry,grondpose zonder vangpoging
+main,011F8C,bne,011F92,gekoppeld,content/goalkeeper_actions.low_parry,pose behouden
+main,011F8C,fallthrough,011F8E,gekoppeld,content/goalkeeper_actions.low_parry,volgende na acht
+main,011F92,counter expired,011F96,gekoppeld,content/goalkeeper_actions.low_parry,drie poses voltooid
+main,011F92,dbra,011F7E,gekoppeld,content/goalkeeper_actions.low_parry,voortzetten
+main,011F96,bra,012144,gekoppeld,content/goalkeeper_actions.low_parry,finish_save
+main,011FA0,beq,011FA6,gekoppeld,actors/goalkeeper/saves.flight_step,geen verplaatsing
+main,011FA0,fallthrough,011FA2,gekoppeld,actors/goalkeeper/saves.flight_step,duik verplaatsen
+main,011FA2,jsr,0135C6,gekoppeld,actors/goalkeeper/saves.flight_step,motion.step
+main,011FA6,jsr,0135E4,gekoppeld,actors/goalkeeper/saves.flight_step,motion.stay_in_penalty_area ook bij verticale sprong
+main,011FB2,bra,0135D8,gekoppeld,actors/goalkeeper/saves.flight_step,fz verhogen met nieuwe verticale snelheid
+main,011FB8,rts,,gekoppeld,actors/goalkeeper/saves.contact,geen vangst
+main,011FC0,bne,011FB6,gekoppeld,actors/goalkeeper/saves.contact,eerder contact niet herhalen
+main,011FC0,fallthrough,011FC2,gekoppeld,actors/goalkeeper/saves.contact,bezit toetsen
+main,011FC8,bne,012040,gekoppeld,actors/goalkeeper/saves.contact,has_ball blijft gevangen
+main,011FC8,fallthrough,011FCA,gekoppeld,actors/goalkeeper/saves.contact,speltoestand toetsen
+main,011FCE,bne,011FB6,gekoppeld,actors/goalkeeper/saves.contact,dood spel niet vangen
+main,011FCE,fallthrough,011FD0,gekoppeld,actors/goalkeeper/saves.contact,live bereik toetsen
+main,011FD0,jsr,0120C8,gekoppeld,actors/goalkeeper/saves.contact,vangvak toetsen
+main,011FD4,bcc,011FB6,gekoppeld,actors/goalkeeper/saves.contact,buiten bereik
+main,011FD4,fallthrough,011FD6,gekoppeld,actors/goalkeeper/saves.contact,kracht toetsen
+main,011FDC,beq,011FF8,gekoppeld,actors/goalkeeper/saves.contact,gewoon naar vangworp
+main,011FDC,fallthrough,011FDE,gekoppeld,actors/goalkeeper/saves.contact,krachtcontact tijdens redding
+main,011FE2,bne,01212A,gekoppeld,actors/goalkeeper/saves.contact,Hyper direct naar power_shots.resolve
+main,011FE2,fallthrough,011FE6,gekoppeld,actors/goalkeeper/saves.contact,Super tegen teamwaarde
+main,011FEA,jsr,00758E,gekoppeld,actors/goalkeeper/saves.contact,random.succeeds met team.catch
+main,011FEE,blt,01212A,gekoppeld,actors/goalkeeper/saves.contact,mislukt opnieuw naar 1101A
+main,011FEE,fallthrough,011FF2,gekoppeld,actors/goalkeeper/saves.contact,krachtbit wissen
+main,011FFC,jsr,00758E,gekoppeld,actors/goalkeeper/saves.contact,random.succeeds met catch_skill
+main,012000,blt,012052,gekoppeld,actors/goalkeeper/saves.contact,mislukte vangst pareren
+main,012000,fallthrough,012002,gekoppeld,actors/goalkeeper/saves.contact,bal vasthouden
+main,012004,jsr,01AC50,gekoppeld,actors/goalkeeper/saves.contact,match.flow keeper_possession
+main,01200E,jsr,001884,gekoppeld,actors/goalkeeper/saves.contact,keeper_catch
+main,012024,jsr,008600,gekoppeld,actors/goalkeeper/saves.contact,ball.parked onderbreekt baltaak 22h (CF8 → 7A08)
+main,01202E,bpl,01203A,uitgesteld,,positieve demomodus zonder tribune
+main,01202E,fallthrough,012030,gekoppeld,actors/goalkeeper/saves.contact,wedstrijd met tribune
+main,012034,jsr,001884,gekoppeld,actors/goalkeeper/saves.contact,stands.reaction
+main,01203A,jsr,008578,gekoppeld,actors/goalkeeper/saves.contact,possession.claim
+main,012042,rts,,gekoppeld,actors/goalkeeper/saves.contact,has_ball bepaalt gecombineerde pose
+main,01204A,bne,0120C4,gekoppeld,actors/goalkeeper/saves.contact,al gepareerd
+main,01204A,fallthrough,01204C,gekoppeld,actors/goalkeeper/saves.contact,vak toetsen
+main,01204C,jsr,0120C8,gekoppeld,actors/goalkeeper/saves.contact,afweervak ook bij dood spel
+main,012050,bcc,0120C4,gekoppeld,actors/goalkeeper/saves.contact,buiten bereik
+main,012050,fallthrough,012052,gekoppeld,actors/goalkeeper/saves.contact,kracht toetsen
+main,012058,beq,012074,gekoppeld,actors/goalkeeper/saves.contact,gewoon afweren
+main,012058,fallthrough,01205A,gekoppeld,actors/goalkeeper/saves.contact,krachtcontact
+main,01205E,bne,01212A,gekoppeld,actors/goalkeeper/saves.contact,Hyper direct naar power_shots.resolve
+main,01205E,fallthrough,012062,gekoppeld,actors/goalkeeper/saves.contact,Super tegen teamwaarde
+main,012066,jsr,00758E,gekoppeld,actors/goalkeeper/saves.contact,random.succeeds met team.catch
+main,01206A,blt,01212A,gekoppeld,actors/goalkeeper/saves.contact,mislukt naar power_shots.resolve
+main,01206A,fallthrough,01206E,gekoppeld,actors/goalkeeper/saves.contact,krachtbit wissen
+main,01207E,jsr,001884,gekoppeld,actors/goalkeeper/saves.contact,keeper_parry
+main,012098,bge,01209E,gekoppeld,actors/goalkeeper/saves.contact,stijgsnelheid behouden
+main,012098,fallthrough,01209A,gekoppeld,actors/goalkeeper/saves.contact,daalsnelheid nul
+main,0120AC,bne,0120B4,gekoppeld,actors/goalkeeper/saves.contact,westelijk doel hoek nul
+main,0120AC,fallthrough,0120AE,gekoppeld,actors/goalkeeper/saves.contact,oostelijk doel hoek 128
+main,0120B4,jsr,001FBC,gekoppeld,actors/goalkeeper/saves.contact,random.advance voor afwijking -32 tot 31
+main,0120C6,rts,,gekoppeld,actors/goalkeeper/saves.contact,geen bezit na afweer
+main,0120CC,beq,0120D6,gekoppeld,actors/goalkeeper/saves.contact,normale wedstrijd bereik toetsen
+main,0120CC,fallthrough,0120CE,uitgesteld,,demobeperking op zijde
+main,0120D4,bne,0120C4,uitgesteld,,demo tweede keeper weigert contact
+main,0120D4,fallthrough,0120D6,uitgesteld,,demo eerste keeper vak toetsen
+main,0120E4,bcc,012128,gekoppeld,actors/goalkeeper/saves.contact,buiten breedte
+main,0120E4,fallthrough,0120E6,gekoppeld,actors/goalkeeper/saves.contact,diepte toetsen
+main,0120F4,bcc,012128,gekoppeld,actors/goalkeeper/saves.contact,buiten diepte
+main,0120F4,fallthrough,0120F6,gekoppeld,actors/goalkeeper/saves.contact,hoogte toetsen
+main,012104,bmi,01210A,gekoppeld,actors/goalkeeper/saves.contact,lage sprong 1C0
+main,012104,fallthrough,012106,gekoppeld,actors/goalkeeper/saves.contact,hoge sprong 218
+main,01210C,rts,,gekoppeld,actors/goalkeeper/saves.contact,unsigned hoogteverschil onder bovengrens
+main,012128,rts,,gekoppeld,actors/goalkeeper/saves.contact,buiten vak: geen contact
+main,01212E,jsr,000AE8,bord,,AE8 wist taakvector bij krachtimpact
+main,01213A,bra,01101A,gekoppeld,actors/goalkeeper/saves.contact,power_shots.resolve tijdens redding in dezelfde beurt
+main,01213E,bsr,012160,gekoppeld,actors/goalkeeper/saves.states,verlaat aanloop of wachtstand vóór sprong
+main,012140,bra,01101A,gekoppeld,actors/goalkeeper/saves.states,tracking hervatten
+main,012144,bsr,012160,gekoppeld,actors/goalkeeper/saves.states,einde landing via finish_save
+main,01214C,bne,0123B2,gekoppeld,actors/goalkeeper/saves.states,bal vast: service.turn
+main,01214C,fallthrough,012150,gekoppeld,actors/goalkeeper/saves.states,geen bezit
+main,012150,bra,01101A,gekoppeld,actors/goalkeeper/saves.states,terug tracking
+main,012154,jsr,008578,gekoppeld,actors/goalkeeper/saves.states,possession.claim in set of via pickup
+main,01215A,bsr,012160,gekoppeld,actors/goalkeeper/saves.states,verlaat redding voor baluitgifte
+main,01215C,bra,01217E,gekoppeld,actors/goalkeeper/saves.states,service.collect
+main,01217C,jmp,indirect,bord,,stackretour naar aanroeper 12140 12146 of 1215C
 main,012182,jsr,001884,open,,
 main,01218E,beq,012198,open,,
 main,01218E,fallthrough,012190,open,,
