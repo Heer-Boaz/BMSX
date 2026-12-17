@@ -332,7 +332,7 @@ main,000DA0,table,000DB4,uitgesteld,F3,taak 4C: DB4 gebruikt stackdoel; registra
 main,000DA4,table,010E7C,gekoppeld,game/goal_restart,taak 4D: onderbreek wedstrijdcamera bij Hyper
 main,000DA8,table,000DB4,bord,F3,taak 4E: RTS naar aftiteling via 27494 of 27C46
 main,000DAC,table,000DB4,uitgesteld,F3,taak 4F: DB4 gebruikt stackdoel; registratie van slot 4F nog onbekend
-main,000DB0,table,00478E,uitgesteld,F3,taak 50: paletbewerking via 4618 vergelijken per descriptor
+main,000DB0,table,00478E,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,taak 50 via 22692 laat witte coachpanelen in stappen van 16 naar ploegkleuren gaan
 main,000DB4,rts,,bord,F3 taakverdeler,taak zeven springt via RTS naar meegegeven adres
 main,000DB6,jsr,000A82,bord,F3 taakverdeler,beëindig taak zonder vervolg
 main,000DD2,bcs,000DC4,bord,F3 ROM- en RAM-proef,tel volgend ROM-woord op
@@ -1317,229 +1317,229 @@ main,004064,jsr,004018,bord,F3 seriële wedstrijdadministratie,schrijf deelnemer
 main,00406C,counter expired,004070,bord,F3 seriële wedstrijdadministratie,vier poorten afgewerkt
 main,00406C,dbra,00405E,bord,F3 seriële wedstrijdadministratie,volgend record op afstand 38
 main,004070,rts,,bord,F3 seriële wedstrijdadministratie,administratie gereed
-main,004400,jsr,004414,open,,
-main,00440E,counter expired,004412,open,,
-main,00440E,dbra,00440C,open,,
-main,004412,rts,,open,,
-main,004418,jsr,000908,open,,
-main,004422,jsr,000908,open,,
-main,004432,counter expired,004436,open,,
-main,004432,dbra,004430,open,,
-main,00443A,rts,,open,,
-main,00444A,jsr,004574,open,,
-main,004460,bcs,00446A,open,,
-main,004460,fallthrough,004462,open,,
-main,00447C,jsr,0034B4,open,,
-main,004482,beq,004490,open,,
-main,004482,fallthrough,004484,open,,
-main,004488,jsr,0008D8,open,,
-main,00448E,bra,00447C,open,,
-main,004492,bpl,0044A2,open,,
-main,004492,fallthrough,004494,open,,
-main,004498,jsr,0008D8,open,,
-main,0044A0,bgt,004494,open,,
-main,0044A0,fallthrough,0044A2,open,,
-main,0044A2,rts,,open,,
-main,0044B2,jsr,004566,open,,
-main,0044BC,bra,00446C,open,,
-main,0044CC,jsr,004566,open,,
-main,0044E6,jsr,003466,open,,
-main,0044EC,beq,0044FA,open,,
-main,0044EC,fallthrough,0044EE,open,,
-main,0044F2,jsr,0008D8,open,,
-main,0044F8,bra,0044E6,open,,
-main,0044FC,bmi,004494,open,,
-main,0044FC,fallthrough,004500,open,,
-main,004500,rts,,open,,
-main,004502,jsr,004414,open,,
-main,00451A,bpl,004558,open,,
-main,00451A,fallthrough,00451C,open,,
-main,00452C,bcs,004536,open,,
-main,00452C,fallthrough,00452E,open,,
-main,004542,jsr,0034B4,open,,
-main,004548,beq,004556,open,,
-main,004548,fallthrough,00454A,open,,
-main,00454E,jsr,0008D8,open,,
-main,004554,bra,004542,open,,
-main,004558,counter expired,00455C,open,,
-main,004558,dbra,004518,open,,
-main,004564,rts,,open,,
-main,00456E,counter expired,004572,open,,
-main,00456E,dbra,00456C,open,,
-main,004572,rts,,open,,
-main,00457C,counter expired,004580,open,,
-main,00457C,dbra,00457A,open,,
-main,004580,rts,,open,,
-main,004592,jsr,004566,open,,
-main,0045AA,condition true,0045AE,open,,
-main,0045AA,counter expired,0045AE,open,,
-main,0045AA,dbeq,0045A4,open,,
-main,0045AE,bne,0045CE,open,,
-main,0045AE,fallthrough,0045B0,open,,
-main,0045C6,jsr,0009F0,open,,
-main,0045CC,rts,,open,,
-main,0045D6,rts,,open,,
-main,0045E8,jsr,004566,open,,
-main,004600,condition true,004604,open,,
-main,004600,counter expired,004604,open,,
-main,004600,dbeq,0045FA,open,,
-main,004604,bne,004624,open,,
-main,004604,fallthrough,004606,open,,
-main,00461C,jsr,0009F0,open,,
-main,004622,rts,,open,,
-main,00462C,rts,,open,,
-main,004662,bne,004668,open,,
-main,004662,fallthrough,004664,open,,
-main,00466C,bne,004674,open,,
-main,00466C,fallthrough,00466E,open,,
-main,00467A,bne,004692,open,,
-main,00467A,fallthrough,00467C,open,,
-main,004684,bmi,0046A0,open,,
-main,004684,fallthrough,004686,open,,
-main,00468A,jsr,00338E,open,,
-main,004690,bra,0046BC,open,,
-main,00469A,counter expired,00469E,open,,
-main,00469A,dbra,004698,open,,
-main,00469E,bra,0046BC,open,,
-main,0046B0,jsr,00338E,open,,
-main,0046B8,counter expired,0046BC,open,,
-main,0046B8,dbra,0046AA,open,,
-main,0046C8,jsr,003312,open,,
-main,0046F6,beq,00470E,open,,
-main,0046F6,fallthrough,0046F8,open,,
-main,0046F8,bcs,0046FE,open,,
-main,0046F8,fallthrough,0046FA,open,,
-main,0046FC,bra,004700,open,,
-main,004700,bcc,004704,open,,
-main,004700,fallthrough,004702,open,,
-main,00470E,counter expired,004712,open,,
-main,00470E,dbra,0046F2,open,,
-main,00471E,jsr,0034BA,open,,
-main,004724,beq,00473E,open,,
-main,004724,fallthrough,004726,open,,
-main,00472A,ble,004732,open,,
-main,00472A,fallthrough,00472C,open,,
-main,004736,jsr,0008D8,open,,
-main,00473C,bra,00471E,open,,
-main,004742,jsr,0008D8,open,,
-main,00474C,ble,004754,open,,
-main,00474C,fallthrough,00474E,open,,
-main,004756,bgt,00473E,open,,
-main,004756,fallthrough,004758,open,,
-main,00475A,beq,004786,open,,
-main,00475A,fallthrough,00475C,open,,
-main,004760,beq,004786,open,,
-main,004760,fallthrough,004762,open,,
-main,004766,ble,00477A,open,,
-main,004766,fallthrough,004768,open,,
-main,00476C,jsr,0008D8,open,,
-main,004778,bgt,004768,open,,
-main,004778,fallthrough,00477A,open,,
-main,004782,bra,0046E6,open,,
-main,00478A,jsr,000A82,open,,
-main,0047C2,bne,0047C8,open,,
-main,0047C2,fallthrough,0047C4,open,,
-main,0047CC,bne,0047D4,open,,
-main,0047CC,fallthrough,0047CE,open,,
-main,0047DA,bne,0047F2,open,,
-main,0047DA,fallthrough,0047DC,open,,
-main,0047E4,bmi,004800,open,,
-main,0047E4,fallthrough,0047E6,open,,
-main,0047EA,jsr,00338E,open,,
-main,0047F0,bra,00481C,open,,
-main,0047FA,counter expired,0047FE,open,,
-main,0047FA,dbra,0047F8,open,,
-main,0047FE,bra,00481C,open,,
-main,004810,jsr,00338E,open,,
-main,004818,counter expired,00481C,open,,
-main,004818,dbra,00480A,open,,
-main,00482A,jsr,0034C2,open,,
-main,004830,beq,00483E,open,,
-main,004830,fallthrough,004832,open,,
-main,004836,jsr,0008D8,open,,
-main,00483C,bra,00481E,open,,
-main,004844,jsr,0008D8,open,,
-main,004872,beq,00488A,open,,
-main,004872,fallthrough,004874,open,,
-main,004874,bcs,00487A,open,,
-main,004874,fallthrough,004876,open,,
-main,004878,bra,00487C,open,,
-main,00487C,bcc,004880,open,,
-main,00487C,fallthrough,00487E,open,,
-main,00488A,counter expired,00488E,open,,
-main,00488A,dbra,00486E,open,,
-main,00489A,jsr,0034BA,open,,
-main,0048A0,beq,0048BA,open,,
-main,0048A0,fallthrough,0048A2,open,,
-main,0048A6,ble,0048AE,open,,
-main,0048A6,fallthrough,0048A8,open,,
-main,0048B2,jsr,0008D8,open,,
-main,0048B8,bra,00489A,open,,
-main,0048BE,jsr,0008D8,open,,
-main,0048C8,ble,0048D0,open,,
-main,0048C8,fallthrough,0048CA,open,,
-main,0048D2,bgt,0048BA,open,,
-main,0048D2,fallthrough,0048D4,open,,
-main,0048D6,beq,004902,open,,
-main,0048D6,fallthrough,0048D8,open,,
-main,0048DC,beq,004902,open,,
-main,0048DC,fallthrough,0048DE,open,,
-main,0048E2,ble,0048F6,open,,
-main,0048E2,fallthrough,0048E4,open,,
-main,0048E8,jsr,0008D8,open,,
-main,0048F4,bgt,0048E4,open,,
-main,0048F4,fallthrough,0048F6,open,,
-main,0048FE,bra,004862,open,,
-main,004906,jsr,000A82,open,,
-main,004918,jsr,0009E6,open,,
-main,00491E,rts,,open,,
-main,004934,beq,00495C,open,,
-main,004934,fallthrough,004936,open,,
-main,00493E,bmi,004946,open,,
-main,00493E,fallthrough,004940,open,,
-main,004942,bcs,00495C,open,,
-main,004942,fallthrough,004944,open,,
-main,004944,bra,00494E,open,,
-main,00494C,bcc,00495C,open,,
-main,00494C,fallthrough,00494E,open,,
-main,00495C,counter expired,004960,open,,
-main,00495C,dbra,004930,open,,
-main,004962,beq,0049B6,open,,
-main,004962,fallthrough,004964,open,,
-main,004970,jsr,003460,open,,
-main,004974,beq,004986,open,,
-main,004974,fallthrough,004976,open,,
-main,00497E,jsr,0008D8,open,,
-main,004984,bra,004970,open,,
-main,00498A,bgt,004998,open,,
-main,00498A,fallthrough,00498C,open,,
-main,004990,jsr,0008D8,open,,
-main,004996,bra,0049B6,open,,
-main,00499A,bpl,00499E,open,,
-main,00499A,fallthrough,00499C,open,,
-main,0049A2,jsr,0008D8,open,,
-main,0049AC,bgt,00499E,open,,
-main,0049AC,fallthrough,0049AE,open,,
-main,0049B2,bgt,00492E,open,,
-main,0049B2,fallthrough,0049B6,open,,
-main,0049BA,jsr,000A82,open,,
-main,0049C2,beq,0049D0,open,,
-main,0049C2,fallthrough,0049C4,open,,
-main,0049C8,jsr,0008D8,open,,
-main,0049CE,bra,0049BE,open,,
-main,0049D0,rts,,open,,
-main,0049E2,bmi,0049EA,open,,
-main,0049E2,fallthrough,0049E4,open,,
-main,0049E4,jmp,003460,open,,
-main,0049EA,jsr,003460,open,,
-main,0049F0,beq,0049FE,open,,
-main,0049F0,fallthrough,0049F2,open,,
-main,0049F6,jsr,0008D8,open,,
-main,0049FC,bra,0049EA,open,,
-main,004A02,jsr,0008D8,open,,
-main,004A0A,bne,0049FE,open,,
-main,004A0A,fallthrough,004A0C,open,,
-main,004A0C,rts,,open,,
+main,004400,jsr,004414,bord,F3 paletbeheer,stop taken en wis lopende teller
+main,00440E,counter expired,004412,bord,F3 paletbeheer,512 markeringen gewist
+main,00440E,dbra,00440C,bord,F3 paletbeheer,volgend viertal markeringen
+main,004412,rts,,bord,F3 paletbeheer,paletinitialisatie gereed
+main,004418,jsr,000908,bord,F3 paletbeheer,verwijder taak 03
+main,004422,jsr,000908,bord,F3 paletbeheer,verwijder taak 04
+main,004432,counter expired,004436,bord,F3 paletbeheer,D0 start op nul dus na één woord klaar
+main,004432,dbra,004430,onbereikbaar,F3 paletbeheer,D0 is nul en niet D1 dus geen tweede schrijfronde
+main,00443A,rts,,bord,F3 paletbeheer,teller 1228 gewist
+main,00444A,jsr,004574,bord,F3 paletbeheer,wis markeringen voor standaardbanken
+main,004460,bcs,00446A,bord,F3 paletbeheer,offset onder 2000 vanaf 33356
+main,004460,fallthrough,004462,bord,F3 paletbeheer,offset vanaf 321D6 voor tweede reeks
+main,00447C,jsr,0034B4,bord,F3 paletbeheer,vraag paletconversie voor zestien kleuren per bank
+main,004482,beq,004490,bord,F3 paletbeheer,overdracht aanvaard
+main,004482,fallthrough,004484,bord,F3 paletbeheer,geen vrij record
+main,004488,jsr,0008D8,bord,F3 paletbeheer,wacht één tick op ruimte
+main,00448E,bra,00447C,bord,F3 paletbeheer,vraag opnieuw conversie
+main,004492,bpl,0044A2,bord,F3 paletbeheer,asynchroon terug
+main,004492,fallthrough,004494,bord,F3 paletbeheer,wacht tot record klaar
+main,004498,jsr,0008D8,bord,F3 paletbeheer,wacht één tick op paletoverdracht
+main,0044A0,bgt,004494,bord,F3 paletbeheer,overdracht actief
+main,0044A0,fallthrough,0044A2,bord,F3 paletbeheer,overdracht voltooid
+main,0044A2,rts,,bord,F3 paletbeheer,terug na conversieverzoek
+main,0044B2,jsr,004566,bord,F3 paletbeheer,markeer gewijzigde banken met opgegeven bron
+main,0044BC,bra,00446C,bord,F3 paletbeheer,gedeelde conversie naar doel op 440000 plus bank maal 64
+main,0044CC,jsr,004566,bord,F3 paletbeheer,markeer zwart te vullen banken
+main,0044E6,jsr,003466,bord,F3 paletbeheer,vraag nulvulling aan
+main,0044EC,beq,0044FA,bord,F3 paletbeheer,vulling aanvaard
+main,0044EC,fallthrough,0044EE,bord,F3 paletbeheer,wacht op record
+main,0044F2,jsr,0008D8,bord,F3 paletbeheer,wacht tick voor nulvulling
+main,0044F8,bra,0044E6,bord,F3 paletbeheer,herhaal aanvraag nulvulling
+main,0044FC,bmi,004494,bord,F3 paletbeheer,wacht synchroon op vulling
+main,0044FC,fallthrough,004500,bord,F3 paletbeheer,keer direct terug
+main,004500,rts,,bord,F3 paletbeheer,asynchrone vulling ingepland
+main,004502,jsr,004414,bord,F3 paletbeheer,stop taken vóór herstellen gemarkeerde banken
+main,00451A,bpl,004558,bord,F3 paletbeheer,sla ongemarkeerde bank over
+main,00451A,fallthrough,00451C,bord,F3 paletbeheer,herstel gemarkeerde bank
+main,00452C,bcs,004536,bord,F3 paletbeheer,offset onder 2000 vanaf 33356
+main,00452C,fallthrough,00452E,bord,F3 paletbeheer,offset vanaf 321D6 voor tweede reeks
+main,004542,jsr,0034B4,bord,F3 paletbeheer,converteer zestien kleuren
+main,004548,beq,004556,bord,F3 paletbeheer,wis markering na aanvaarding
+main,004548,fallthrough,00454A,bord,F3 paletbeheer,lijst vol
+main,00454E,jsr,0008D8,bord,F3 paletbeheer,wacht tick bij volle lijst
+main,004554,bra,004542,bord,F3 paletbeheer,probeer herstel opnieuw
+main,004558,counter expired,00455C,bord,F3 paletbeheer,alle banken verwerkt
+main,004558,dbra,004518,bord,F3 paletbeheer,scan vorige bank
+main,004564,rts,,bord,F3 paletbeheer,herstel gereed en teller nul
+main,00456E,counter expired,004572,bord,F3 paletbeheer,reeks gemarkeerd
+main,00456E,dbra,00456C,bord,F3 paletbeheer,volgende byte op FF
+main,004572,rts,,bord,F3 paletbeheer,markeringen gezet
+main,00457C,counter expired,004580,bord,F3 paletbeheer,reeks vrijgegeven
+main,00457C,dbra,00457A,bord,F3 paletbeheer,volgende byte op nul
+main,004580,rts,,bord,F3 paletbeheer,markeringen gewist
+main,004592,jsr,004566,bord,F3 paletbeheer,markeer doelbanken vóór toewijzing
+main,0045AA,condition true,0045AE,bord,F3 paletbeheer,vrij record gevonden
+main,0045AA,counter expired,0045AE,bord,F3 paletbeheer,negen records bezet
+main,0045AA,dbeq,0045A4,bord,F3 paletbeheer,volgend record op afstand tien
+main,0045AE,bne,0045CE,bord,F3 paletbeheer,geen vrije plaats
+main,0045AE,fallthrough,0045B0,bord,F3 paletbeheer,vul record en verhoog 1228
+main,0045C6,jsr,0009F0,bord,F3 paletbeheer,start taak 03 met recordadres
+main,0045CC,rts,,bord,F3 paletbeheer,opdracht voor directe kleurlezing geplaatst
+main,0045D6,rts,,bord,F3 paletbeheer,geen taak gestart bij volle recordlijst
+main,0045E8,jsr,004566,bord,F3 paletbeheer,markeer doelbanken vóór toewijzing
+main,004600,condition true,004604,bord,F3 paletbeheer,vrij record gevonden
+main,004600,counter expired,004604,bord,F3 paletbeheer,negen records bezet
+main,004600,dbeq,0045FA,bord,F3 paletbeheer,volgend record op afstand tien
+main,004604,bne,004624,bord,F3 paletbeheer,geen vrije plaats
+main,004604,fallthrough,004606,bord,F3 paletbeheer,vul record en verhoog 1228
+main,00461C,jsr,0009F0,bord,F3 paletbeheer,start taak 50 met recordadres
+main,004622,rts,,bord,F3 paletbeheer,opdracht voor uitgestelde kleurlezing geplaatst
+main,00462C,rts,,bord,F3 paletbeheer,geen taak gestart bij volle recordlijst
+main,004662,bne,004668,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,eindig na expliciet aantal stappen per descriptor vergelijken
+main,004662,fallthrough,004664,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,nul wordt FF voor doorlopen tot doel
+main,00466C,bne,004674,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,stap zes bij landkeuze
+main,00466C,fallthrough,00466E,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,stap nul wordt één per descriptor vergelijken
+main,00467A,bne,004692,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,zwart doel voor verduisteren
+main,00467A,fallthrough,00467C,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,kies bron voor kleurdoel
+main,004684,bmi,0046A0,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,relatieve doelbanken uit 1B88C–1B8B2 per groep vergelijken
+main,004684,fallthrough,004686,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,direct doel zoals 21134
+main,00468A,jsr,00338E,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,directe RGB-doelen van 20B3E en 344D6 per pen vergelijken
+main,004690,bra,0046BC,bord,dev/tools/selection_art.selection_cluts + video/selection,huidig palet na directe conversie lezen
+main,00469A,counter expired,00469E,bord,F3 paletbeheer,49 lange woorden gewist
+main,00469A,dbra,004698,bord,F3 paletbeheer,volgend woord van zwart doel
+main,00469E,bra,0046BC,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,zwart als ondergrens voor vlagverduistering
+main,0046B0,jsr,00338E,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,conversie van zestien pennen per relatieve bank niet los vergeleken
+main,0046B8,counter expired,0046BC,bord,dev/tools/selection_art.selection_cluts + video/selection,laatste relatieve bank
+main,0046B8,dbra,0046AA,bord,dev/tools/selection_art.selection_cluts + video/selection,volgend offsetwoord
+main,0046C8,jsr,003312,bord,F3 paletbeheer,lees huidige kleuren direct via 3312
+main,0046F6,beq,00470E,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,kanaal al op doel blijft staan
+main,0046F6,fallthrough,0046F8,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,stap naar doelkleur
+main,0046F8,bcs,0046FE,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,video/illustrations.lighten bij stijgende helderheid
+main,0046F8,fallthrough,0046FA,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,verduister kanaal
+main,0046FC,bra,004700,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,verminder afstand met DAC-stap
+main,004700,bcc,004704,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,geen overschrijding
+main,004700,fallthrough,004702,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,begrens op doelwaarde
+main,00470E,counter expired,004712,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,alle RGB-componenten verwerkt
+main,00470E,dbra,0046F2,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,volgende component
+main,00471E,jsr,0034BA,bord,F3 paletbeheer,plan RGB-overdracht via 34BA
+main,004724,beq,00473E,bord,F3 paletbeheer,opdracht geaccepteerd
+main,004724,fallthrough,004726,bord,F3 paletbeheer,lijst vol
+main,00472A,ble,004732,bord,F3 paletbeheer,geen positief tijdsaldo
+main,00472A,fallthrough,00472C,bord,F3 paletbeheer,trek 16 tijdseenheden af
+main,004736,jsr,0008D8,bord,F3 paletbeheer,wacht tick op vrij record
+main,00473C,bra,00471E,bord,F3 paletbeheer,herhaal RGB-aanvraag
+main,004742,jsr,0008D8,bord,F3 paletbeheer,wacht tick op overdracht
+main,00474C,ble,004754,bord,F3 paletbeheer,tijdsaldo al verbruikt
+main,00474C,fallthrough,00474E,bord,F3 paletbeheer,verbruik 16 eenheden tijdens wachten
+main,004756,bgt,00473E,bord,F3 paletbeheer,opdracht actief
+main,004756,fallthrough,004758,bord,F3 paletbeheer,overdracht gereed
+main,00475A,beq,004786,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,alle kanalen gelijk houd doelkleur
+main,00475A,fallthrough,00475C,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,kleurstap uitgevoerd
+main,004760,beq,004786,uitgesteld,dev/tools/selection_art.selection_cluts + video/selection,einde op expliciete teller vóór doel per scène controleren
+main,004760,fallthrough,004762,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,verdere stap toegestaan
+main,004766,ble,00477A,bord,dev/tools/selection_art.selection_cluts + video/selection,geen resterende wachttijd
+main,004766,fallthrough,004768,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,tijd over tot volgende kleurstap
+main,00476C,jsr,0008D8,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,wacht tussen stappen van vlaganimatie
+main,004778,bgt,004768,bord,dev/tools/selection_art.selection_cluts + video/selection,wacht nog een tick
+main,004778,fallthrough,00477A,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,interval verstreken
+main,004782,bra,0046E6,gekoppeld,dev/tools/selection_art.selection_cluts + video/selection,volgende fase bij keuze om de twee ticks
+main,00478A,jsr,000A82,bord,F3 paletbeheer,verlaag teller en beëindig palettaak
+main,0047C2,bne,0047C8,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,enige aanroep 22692 geeft 00100030 met nul als hoge byte
+main,0047C2,fallthrough,0047C4,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,gebruik FF stappen voor coachpalet
+main,0047CC,bne,0047D4,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,vaste stap 16 van 2268C
+main,0047CC,fallthrough,0047CE,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,stap één niet gekozen bij 00100030
+main,0047DA,bne,0047F2,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,063C bij 22688 heeft bit 14 uit
+main,0047DA,fallthrough,0047DC,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,gebruik kleurdoel
+main,0047E4,bmi,004800,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,063C heeft bit 15 uit
+main,0047E4,fallthrough,0047E6,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,rechtstreekse bron vanaf 273E
+main,0047EA,jsr,00338E,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,doelkleuren per ploeg voor beide panelen
+main,0047F0,bra,00481C,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,ga van doelkleuren naar wit startpalet
+main,0047FA,counter expired,0047FE,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen einde wisreeks bij 063C
+main,0047FA,dbra,0047F8,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen wisstap bij 063C
+main,0047FE,bra,00481C,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen zwart doel bij 063C
+main,004810,jsr,00338E,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen relatieve paletadressen bij 063C
+main,004818,counter expired,00481C,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen laatste relatieve bank bij 063C
+main,004818,dbra,00480A,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,geen volgende relatieve bank bij 063C
+main,00482A,jsr,0034C2,bord,F3 paletbeheer,plan lezen startpalet via 34C2
+main,004830,beq,00483E,bord,F3 paletbeheer,leesopdracht aanvaard
+main,004830,fallthrough,004832,bord,F3 paletbeheer,wacht op vrije plaats
+main,004836,jsr,0008D8,bord,F3 paletbeheer,wacht tick op leesrecord
+main,00483C,bra,00481E,bord,F3 paletbeheer,probeer leesopdracht opnieuw
+main,004844,jsr,0008D8,bord,F3 paletbeheer,wacht tick voor vrijgeven record na lezen
+main,004872,beq,00488A,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,kanaal al gelijk blijft op ploegkleur
+main,004872,fallthrough,004874,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,nog niet gelijk
+main,004874,bcs,00487A,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,22436 start op wit met maximale DAC-waarde
+main,004874,fallthrough,004876,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,verlaag vanaf wit
+main,004878,bra,00487C,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,verminder componentverschil met 16
+main,00487C,bcc,004880,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,behoud tussenwaarde
+main,00487C,fallthrough,00487E,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,stop op doelkleur bij overschrijding
+main,00488A,counter expired,00488E,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,alle componenten gereed
+main,00488A,dbra,00486E,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,volgende component
+main,00489A,jsr,0034BA,bord,F3 paletbeheer,plan RGB-overdracht via 34BA
+main,0048A0,beq,0048BA,bord,F3 paletbeheer,opdracht geaccepteerd
+main,0048A0,fallthrough,0048A2,bord,F3 paletbeheer,lijst vol
+main,0048A6,ble,0048AE,bord,F3 paletbeheer,geen positief tijdsaldo
+main,0048A6,fallthrough,0048A8,bord,F3 paletbeheer,trek 16 tijdseenheden af
+main,0048B2,jsr,0008D8,bord,F3 paletbeheer,wacht tick op vrij record
+main,0048B8,bra,00489A,bord,F3 paletbeheer,herhaal RGB-aanvraag
+main,0048BE,jsr,0008D8,bord,F3 paletbeheer,wacht tick op overdracht
+main,0048C8,ble,0048D0,bord,F3 paletbeheer,tijdsaldo al verbruikt
+main,0048C8,fallthrough,0048CA,bord,F3 paletbeheer,verbruik 16 eenheden tijdens wachten
+main,0048D2,bgt,0048BA,bord,F3 paletbeheer,opdracht actief
+main,0048D2,fallthrough,0048D4,bord,F3 paletbeheer,overdracht gereed
+main,0048D6,beq,004902,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,klaar zodra alle kanalen gelijk zijn
+main,0048D6,fallthrough,0048D8,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,volgende trede
+main,0048DC,beq,004902,onbereikbaar,dev/tools/team_colors + content/goal_presentation.coach_fade,FF stappen kunnen bij stap 16 niet vóór convergentie van een byte verstrijken
+main,0048DC,fallthrough,0048DE,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,voldoende stappen over
+main,0048E2,ble,0048F6,bord,dev/tools/team_colors + content/goal_presentation.coach_fade,saldo verbruikt tijdens overdracht
+main,0048E2,fallthrough,0048E4,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,wacht tot drie ticks per trede
+main,0048E8,jsr,0008D8,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,wacht een tick van interval 30 hex
+main,0048F4,bgt,0048E4,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,nog een wachttick
+main,0048F4,fallthrough,0048F6,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,volgende trede toegestaan
+main,0048FE,bra,004862,gekoppeld,dev/tools/team_colors + content/goal_presentation.coach_fade,video/scoreboard kiest volgende coachbank om de drie ticks
+main,004906,jsr,000A82,bord,F3 paletbeheer,verlaag teller en beëindig palettaak
+main,004918,jsr,0009E6,gekoppeld,game/title.publisher + F3 lijnhelderheid,start lijnverloop zoals 1A402 en 1A41A voor uitgeversbeeld
+main,00491E,rts,,bord,game/title.publisher + F3 lijnhelderheid,startopdracht keert terug vóór 49BE
+main,004934,beq,00495C,bord,game/title.publisher + F3 lijnhelderheid,niet geselecteerde laag ongemoeid
+main,004934,fallthrough,004936,gekoppeld,game/title.publisher + F3 lijnhelderheid,geselecteerde helderheidsnibble
+main,00493E,bmi,004946,gekoppeld,game/title.publisher + F3 lijnhelderheid,verhoog bij tweede overgang
+main,00493E,fallthrough,004940,gekoppeld,game/title.publisher + F3 lijnhelderheid,verlaag bij eerste overgang
+main,004942,bcs,00495C,gekoppeld,game/title.publisher + F3 lijnhelderheid,begrens op nul
+main,004942,fallthrough,004944,gekoppeld,game/title.publisher + F3 lijnhelderheid,waarde na verlaging geldig
+main,004944,bra,00494E,gekoppeld,game/title.publisher + F3 lijnhelderheid,bewaar verminderde waarde
+main,00494C,bcc,00495C,gekoppeld,game/title.publisher + F3 lijnhelderheid,begrens op vijftien
+main,00494C,fallthrough,00494E,gekoppeld,game/title.publisher + F3 lijnhelderheid,waarde na verhoging geldig
+main,00495C,counter expired,004960,bord,game/title.publisher + F3 lijnhelderheid,vier lagen verwerkt
+main,00495C,dbra,004930,bord,game/title.publisher + F3 lijnhelderheid,volgende nibble
+main,004962,beq,0049B6,onbereikbaar,game/title.publisher + F3 lijnhelderheid,DBRA eindigt met laag woord FFFF dus D3 is niet nul
+main,004962,fallthrough,004964,gekoppeld,game/title.publisher + F3 lijnhelderheid,start tijdrekening van trede
+main,004970,jsr,003460,bord,game/title.publisher + F3 lijnhelderheid,schrijf 224 lijnwoorden via 3460
+main,004974,beq,004986,bord,game/title.publisher + F3 lijnhelderheid,aanvraag geplaatst
+main,004974,fallthrough,004976,bord,game/title.publisher + F3 lijnhelderheid,wacht op ruimte
+main,00497E,jsr,0008D8,bord,game/title.publisher + F3 lijnhelderheid,één tick wachten en saldo verlagen
+main,004984,bra,004970,bord,game/title.publisher + F3 lijnhelderheid,herhaal lijnopdracht
+main,00498A,bgt,004998,gekoppeld,game/title.publisher + F3 lijnhelderheid,nog treden over
+main,00498A,fallthrough,00498C,gekoppeld,game/title.publisher + F3 lijnhelderheid,laatste trede
+main,004990,jsr,0008D8,gekoppeld,game/title.publisher + F3 lijnhelderheid,laatste tick vóór einde
+main,004996,bra,0049B6,bord,game/title.publisher + F3 lijnhelderheid,naar afmelden taak
+main,00499A,bpl,00499E,bord,game/title.publisher + F3 lijnhelderheid,behoud niet-negatief saldo
+main,00499A,fallthrough,00499C,bord,game/title.publisher + F3 lijnhelderheid,negatief saldo wordt nul
+main,0049A2,jsr,0008D8,gekoppeld,game/title.publisher + F3 lijnhelderheid,wacht tick van trede
+main,0049AC,bgt,00499E,gekoppeld,game/title.publisher + F3 lijnhelderheid,meer tijd over binnen interval
+main,0049AC,fallthrough,0049AE,gekoppeld,game/title.publisher + F3 lijnhelderheid,interval voltooid
+main,0049B2,bgt,00492E,gekoppeld,game/title.publisher + F3 lijnhelderheid,volgende trede bij positief aantal
+main,0049B2,fallthrough,0049B6,onbereikbaar,game/title.publisher + F3 lijnhelderheid,na positieve test 498A blijft lokaal aantal ongewijzigd
+main,0049BA,jsr,000A82,bord,game/title.publisher + F3 lijnhelderheid,teller 1228 verlagen en taak 04 beëindigen
+main,0049C2,beq,0049D0,gekoppeld,game/title.publisher + F3 lijnhelderheid,alle overgangen klaar
+main,0049C2,fallthrough,0049C4,gekoppeld,game/title.publisher + F3 lijnhelderheid,wacht op lopende overgang
+main,0049C8,jsr,0008D8,gekoppeld,game/title.publisher + F3 lijnhelderheid,wacht tick voor vervolg na fade
+main,0049CE,bra,0049BE,gekoppeld,game/title.publisher + F3 lijnhelderheid,test opnieuw of overgang klaar is
+main,0049D0,rts,,gekoppeld,game/title.publisher + F3 lijnhelderheid,vervolg na afloop zoals 120 ticks stilstaand uitgeversbeeld
+main,0049E2,bmi,0049EA,bord,F3 lijnregisters,synchrone vulling
+main,0049E2,fallthrough,0049E4,bord,F3 lijnregisters,asynchroon
+main,0049E4,jmp,003460,bord,F3 lijnregisters,geef aanvraag voor 224 lijnwoorden door
+main,0049EA,jsr,003460,bord,F3 lijnregisters,vraag synchrone lijnvulling
+main,0049F0,beq,0049FE,bord,F3 lijnregisters,record verkregen
+main,0049F0,fallthrough,0049F2,bord,F3 lijnregisters,geen plaats
+main,0049F6,jsr,0008D8,bord,F3 lijnregisters,wacht tick op ruimte
+main,0049FC,bra,0049EA,bord,F3 lijnregisters,herhaal aanvraag
+main,004A02,jsr,0008D8,bord,F3 lijnregisters,wacht tick op uitvoering
+main,004A0A,bne,0049FE,bord,F3 lijnregisters,opdracht nog actief
+main,004A0A,fallthrough,004A0C,bord,F3 lijnregisters,vulling klaar
+main,004A0C,rts,,bord,F3 lijnregisters,terug na lijnvulling
 main,004D5E,jsr,003F9E,bord,F3 servicestart,ruim lopende geluiden op
 main,004D6A,bmi,004D76,bord,F3 servicestart,negatieve lijstterminator naar tegelvulling
 main,004D6A,fallthrough,004D6C,bord,F3 servicestart,volgende stopcode
@@ -9745,18 +9745,18 @@ main,0225EA,dbra,0225E8,open,,
 main,0225F4,counter expired,0225F8,open,,
 main,0225F4,dbra,0225E4,open,,
 main,0225F8,rts,,open,,
-main,022602,jsr,02260A,open,,
-main,02261A,counter expired,02261E,open,,
-main,02261A,dbra,022618,open,,
-main,02261E,rts,,open,,
+main,022602,jsr,02260A,gekoppeld,dev/tools/team_colors + video/scoreboard,eerste land uit E6A gevolgd door tweede uit E72
+main,02261A,counter expired,02261E,gekoppeld,dev/tools/team_colors + video/scoreboard,32 kleuren voor één ploeg verwerkt
+main,02261A,dbra,022618,gekoppeld,dev/tools/team_colors + video/scoreboard,volgend paar uit 14BF2 plus land maal 64
+main,02261E,rts,,gekoppeld,dev/tools/team_colors + video/scoreboard,gereed met palet van één ploeg
 main,022620,jsr,000A82,open,,
 main,02264C,beq,022620,open,,
 main,02264C,fallthrough,02264E,open,,
 main,022658,jsr,0228C2,open,,
-main,02266E,jsr,0044A4,open,,
-main,02267C,jsr,0044A4,open,,
-main,022680,jsr,0225FA,open,,
-main,022692,jsr,0045D8,open,,
+main,02266E,jsr,0044A4,gekoppeld,dev/tools/team_colors + video/scoreboard,zet 3C en 3D op wit voor eerste coach
+main,02267C,jsr,0044A4,gekoppeld,dev/tools/team_colors + video/scoreboard,zet 3E en 3F op wit voor tweede coach
+main,022680,jsr,0225FA,gekoppeld,dev/tools/team_colors + video/scoreboard,kies doelpaletten van beide deelnemende landen
+main,022692,jsr,0045D8,gekoppeld,dev/tools/team_colors + video/scoreboard,vier banken vanaf 3C in stappen van 16 per drie ticks
 main,0226C4,beq,022714,open,,
 main,0226C4,fallthrough,0226C6,open,,
 main,0226C8,bne,022714,open,,
