@@ -121,10 +121,23 @@ Still open in the machine area:
     Recovery can give a follow-on refusal: a refused storage declaration leaves
     its name unbound, so a later `*name` is refused too. Accepted for now.
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
-  - **Contract 10.** `tests/machine/preload_module`, `trace_statement` and
-    `rom_data` depend on build options (preloads, trace channels) or packed
-    assets; they stay until the corpus can state build options. Also includes a
-    test that capital letters in names are refused.
+  - **Contract 10 is done** (2026-12-17). The corpus states build options
+    (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,
+    the options of a scenario test build) or `'cart'` for a cart on the BIOS
+    library; topic `builds` holds preload order, emitted traces and ROM data
+    in both source orders. Asset references of the wrong kind are in
+    `tests/toolchain/rom_assets.test.ts`. `preload_module`, `trace_statement`
+    and `rom_data` are gone; their byte-equality checks were implementation
+    detail. The plan's note on "capital letters in names are refused" has no
+    rule behind it in the compiler, the manual or the test history: open
+    question for the user.
+    Finding: no product build sets a trace channel list or preloads except the
+    scenario test-cart builder (`'emit'`, its own preloads). The channel-list
+    form of `TraceStatementSelection` and `rombuilder`'s `traceStatements` /
+    `preloadModules` options exist for `tests/helpers/source_cartridge.ts` and
+    the `runtime-replay` profile `studio_preload`, which tests cartlib
+    behaviour trees in the Studio (contract 11 material). Removing them belongs
+    with that profile.
 - **Cartlib (11).** The old cartlib tests outside cartlib were removed on
   2026-12-12 (branch `feature/rom-tables-20261211`). Cartlib is cart software,
   not part of the machine or BIOS, so its tests do not belong in the emulator
@@ -182,9 +195,8 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Contract 10: build options (preloads, trace channels) and packed assets in
-   the corpus; then `preload_module`, `trace_statement` and `rom_data` go. The
-   62 language-help files in `tests/studio/` answer for the corpus programs.
+1. The 62 language-help files in `tests/studio/` answer for the corpus
+   programs (second half of contract 9).
 2. The BIOS monitor on the full BIOS build.
 3. Cartlib contracts (11), in test carts on the real BIOS.
 4. Host contracts.

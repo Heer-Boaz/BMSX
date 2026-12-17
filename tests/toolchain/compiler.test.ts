@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LEVELS, outcome, refusals, sameOnNativeMachine } from '../helpers/machine_program';
+import { LEVELS, cartOutcome, outcome, refusals, sameOnNativeMachine } from '../helpers/machine_program';
 import { CORPUS, REFUSED } from './corpus';
 
 // Contract 8: a valid program gives the same result at every optimisation level. Every
@@ -8,8 +8,8 @@ import { CORPUS, REFUSED } from './corpus';
 // gives the outcome the corpus states.
 
 for (const [topic, programs] of CORPUS) test(topic, async t => {
-	for (const [name, source, expected, modules] of programs) await t.test(name, () =>
-		assert.deepEqual(outcome(name, source, modules), expected));
+	for (const [name, source, expected, modules, build] of programs) await t.test(name, () =>
+		assert.deepEqual(build === 'cart' ? cartOutcome(name, source, modules) : outcome(name, source, modules, undefined, build), expected));
 });
 
 // Contract 9: an invalid program is refused with every diagnostic the compiler reaches,

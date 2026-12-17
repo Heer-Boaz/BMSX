@@ -47,15 +47,22 @@ export const LEVELS: readonly OptimizationLevel[] = [0, 3];
 const PRELUDE = ['next', 'type', 'setmetatable', 'getmetatable', 'rawget', 'rawset', 'rawequal', 'select', 'error', 'pcall', 'xpcall']
 	.map(name => `${name} = __bmsx_${name}`).join('\n');
 
+/**
+ * The build options a scenario test build uses: `preload` modules start before the entry, in
+ * order; `trace` 'emit' keeps the trace statements every other build erases.
+ */
+export type Build = { readonly preload?: readonly string[]; readonly trace?: 'emit' };
+
 /** Compile one program, with the modules it requires by path, as a whole system image: it runs on a machine without BIOS or cart. */
-export function compileProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): Uint8Array {
-	return linkTestSystemBlua32(compileSystemProgram(source, optLevel, modules)).romBytes;
+export function compileProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, build: Build = {}): Uint8Array {
+	return linkTestSystemBlua32(compileSystemProgram(source, optLevel, modules, build)).romBytes;
 }
 
-function compileSystemProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): CompiledSystemProgram {
+function compileSystemProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, build: Build = {}): CompiledSystemProgram {
 	const entry = `require('prelude')\n${source}`;
 	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	return compileLuaChunkToProgram(parseLuaChunk(entry, 'program').chunk, linked, { entrySource: entry, optLevel, programDomain: 'system' });
+	return compileLuaChunkToProgram(parseLuaChunk(entry, 'program').chunk, linked, { entrySource: entry, optLevel, programDomain: 'system',
+		preloadModules: build.preload, traceStatements: build.trace });
 }
 
 /** What the compiler refuses in a program at one optimisation level; the program is the entry as written. */
@@ -273,8 +280,8 @@ export function levelOutcomes(name: string, source: string, grant?: number): Pro
 }
 
 /** The outcome of one program at every optimisation level. */
-export function outcome(name: string, source: string, modules?: Readonly<Record<string, string>>, input?: InputReadings): ProgramOutcome {
-	return agreed(name, level => ({ rom: compileProgram(source, level, modules), input }))[0].outcome;
+export function outcome(name: string, source: string, modules?: Readonly<Record<string, string>>, input?: InputReadings, build?: Build): ProgramOutcome {
+	return agreed(name, level => ({ rom: compileProgram(source, level, modules, build), input }))[0].outcome;
 }
 
 /** The same, with the picture that is on the screen when the program has ended. */

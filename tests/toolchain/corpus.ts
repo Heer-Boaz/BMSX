@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
-import type { ProgramOutcome, ProgramValue } from '../helpers/machine_program';
+import type { Build, ProgramOutcome, ProgramValue } from '../helpers/machine_program';
 import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
+import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import { buildRomAssetSymbolModuleSource } from '../../toolchain/ts/rompack/asset_symbols';
+import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system
-// programs without the BIOS; `modules` are the modules they require, by path.
+// programs without the BIOS; `modules` are the modules they require, by path. `build` states
+// the options of a scenario test build, or 'cart' for a cart the BIOS library starts.
 
-export type CorpusProgram = readonly [name: string, source: string, outcome: ProgramOutcome, modules?: Readonly<Record<string, string>>];
+export type CorpusProgram = readonly [name: string, source: string, outcome: ProgramOutcome, modules?: Readonly<Record<string, string>>,
+	build?: Build | 'cart'];
 
 const values = (...list: ProgramValue[]): ProgramOutcome => ({ values: list });
 const float = (value: number) => ({ float: Math.fround(value) });
@@ -229,6 +235,27 @@ local bits<const> = ((~0 & 7) ~ 2) | 2
 return sizeof(word[n]), sizeof(word[bits]), sizeof(word[(false ~= nil and 3 == 3) and 2 or 7])`,
 		expected: [16, 28, 8],
 	},
+];
+
+/** Modules that record the order in which they start. */
+const ORDERED_MODULES = {
+	common: 'return { order = 0 }',
+	first: "local common<const> = require('common')\ncommon.order = common.order * 10 + 1\nreturn common",
+	second: "local common<const> = require('common')\ncommon.order = common.order * 10 + 2\nreturn common",
+	game: "local common<const> = require('common')\ncommon.order = common.order * 10 + 3\nreturn common",
+	constants: 'module<const>\nreturn { value = 7 }',
+};
+
+const WAVE = { sampleRate: 44100, frames: 1024, channels: 1, planeBytes: 512, format: 'badp',
+	loopStartFrame: 0, loopEndFrame: 0, loopLeft: 0, loopRight: 0 } as const;
+/** Data documents that refer to each other and to packed assets, as the build lays them out. */
+const ROM_ASSETS: RomAsset[] = [
+	{ type: 'data', resid: 'first', document: parseRomDocument('first.cards.yaml',
+		'code: 11\nspan: { $asset: bin:letters }\ntext: "audio:bell"\nitem: { $asset: "data:other#item" }\nvalues: [0, false, "café"]') },
+	{ type: 'data', resid: 'other', document: parseRomDocument('other.cards.json',
+		'{"code":22,"item":{"sounds":[{"$asset":"audio:bell"},{"$asset":"audio:bell"}]}}') },
+	{ type: 'bin', resid: 'letters', start: 768, end: 821 },
+	{ type: 'audio', resid: 'bell', start: 256, end: 768, audiometa: { ...WAVE, priority: 19, audiotype: 'ui' } },
 ];
 
 export const CORPUS: readonly (readonly [topic: string, programs: readonly CorpusProgram[]])[] = [
@@ -1251,6 +1278,38 @@ return left.get(), right.get()`, values(5, 17), {
 			right: 'data buffer: word = 17\nreturn { get = function() return *buffer end, set = function(value) *buffer = value end }',
 		}],
 	]],
+	// Contract 10: a built cart boots on the BIOS it was linked against, with what its build put in.
+	['builds', [
+		['preloaded modules start before the entry, in order, each once', `local game<const> = require('game')
+local first<const> = require('first')
+return game.order, first == game`, values(213, true), ORDERED_MODULES, { preload: ['second', 'constants', 'first', 'second'] }],
+		['an emitted trace reaches the sink of its channel until the sink is removed', `local subject<const> = {}
+local sink<const> = { count = 0, outcome = '' }
+function sink:record(outcome, amount) self.count = self.count + amount; self.outcome = outcome end
+blua32.trace_sink(subject, 'sample', sink)
+blua32.trace(subject, 'sample', 'accepted', 3)
+blua32.trace_sink(subject, 'sample', nil)
+blua32.trace(subject, 'sample', 'ignored', 100)
+return sink.count, sink.outcome`, values(3, 'accepted'), {}, { trace: 'emit' }],
+		['an emitted trace without a sink evaluates no record value', `local subject<const> = {}
+local evaluations = 0
+local evaluate<const> = function() evaluations = evaluations + 1; return evaluations end
+blua32.trace(subject, 'sample', evaluate())
+return evaluations`, values(0), {}, { trace: 'emit' }],
+		...[ROM_ASSETS, [...ROM_ASSETS].reverse()].map((entries, index): CorpusProgram => [
+			`ROM data reaches the cart by kind and id, whatever the source order (${index === 0 ? 'as listed' : 'reversed'})`, `
+local assets<const> = require('bmsx/assets')
+local first = assets.data_first
+local cards = assets.groups.cards
+local span<const>: *rom_span = first.span
+local audio<const>: *rom_audio = first.item.sounds[1]
+local s<const>: *rom_sample = audio.sample
+return first.text, first.item == assets.data_other.item, s.addr, s.bytes, audio.priority, audio.score,
+	first.item.sounds[1] == first.item.sounds[2], #first.values, first.values[2], first.values[3],
+	(pcall(function() first.item.sounds[1] = nil end)), #cards, span.addr, span.bytes, cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
+			values('audio:bell', true, CART_ROM_BASE + 256, 512, 19, 0, true, 3, false, 'café', false, 2, CART_ROM_BASE + 768, 53, 33),
+			{ 'bmsx/assets': buildRomAssetSymbolModuleSource(entries) }, 'cart']),
+	]],
 ];
 
 /** One refusal: its code, the source it is in and the range of the responsible syntax (line, column, inclusive end). */
@@ -1330,6 +1389,7 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 		['an unknown cop0 register', 'return cop0.nothing', [['cop0', 'program', 1, 13, 1, 19]]],
 		['an unknown blua32 operation', 'return blua32.nothing(1)', [['intrinsic', 'program', 1, 15, 1, 21]]],
 		['a trace channel that is not a literal', 'local ch = "c"\nblua32.trace(1, ch)', [['intrinsic', 'program', 2, 17, 2, 18]]],
+		['a trace used as a value', 'local result = blua32.trace({}, "sample", 1)\nreturn result', [['intrinsic', 'program', 1, 16, 1, 27]]],
 	]],
 	// The linker places `len`; an operation on it is refused where it is written.
 	['link values', [
