@@ -146,18 +146,16 @@
 |  global SETSGL, run_systemGlobals
 |
 |// vm_arm.dasc BC_UGET / BC_USETV. A bound uvptr is one word
-|// in the closure. uv->v is the same RAM offset for either load
+|// in the closure. uv->v is the same guest address for either load
 |// or store, whether it points into the stack or into the cell.
-|// CARG3 = cell, CARG1 = its value's RAM offset, RB = RAM.
+|// CARG3 = cell, CARG1 = its value's guest address, RB = guest base.
 |.macro upvalue, index, shift
 |  ldr CARG1, [BASE, #-8]
-|   ldr RB, [DISPATCH, #run_ram]
-|  sub CARG1, CARG1, #ram_base
+|   ldr RB, [DISPATCH, #run_guest]
 |  add CARG1, RB, CARG1
 |  add CARG1, CARG1, index, shift
 |  ldr CARG1, [CARG1, #closure_words]
-|  ubfx CARG1, CARG1, #3, #18
-|  add CARG3, RB, CARG1, lsl #3
+|  add CARG3, RB, CARG1
 |  ldr CARG1, [CARG3, #cell_ref]
 |.endmacro
 |=>BC_UGET:
@@ -195,7 +193,7 @@
 |  tst CARG4, #cell_open
 |  bne >1
 |  check_gc_edge RC, >1
-|  ldr CARG2, [DISPATCH, #run_ram]
+|  ldr CARG2, [DISPATCH, #run_guest]
 |  ldr CARG1, [DISPATCH, #run_heap]
 |  sub CARG2, CARG3, CARG2
 |  mov CARG3, RA

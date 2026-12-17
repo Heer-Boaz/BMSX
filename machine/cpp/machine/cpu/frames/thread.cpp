@@ -155,7 +155,7 @@ void Thread::closeUpvaluesAbove(u32 base) {
 		// The lowest frame above that base: its window and everything above it.
 		u32 first = 0u;
 		if (this->base()) for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) first = frame.base;
-		closeOpenPrefix(heap, address, head, stack.slotAddress() + first * sizeof(Value));
+		closeOpenPrefix(heap, address, head, RAM_BASE + stack.slotAddress() + first * sizeof(Value));
 	}
 }
 

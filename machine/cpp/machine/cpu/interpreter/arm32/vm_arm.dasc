@@ -222,7 +222,7 @@
 |  ldr RB, [RB, #thread_open]
 |  cmp RB, #0
 |  beq >9
-|  ldr CARG1, [DISPATCH, #run_ram]
+|  ldr CARG1, [DISPATCH, #run_guest]
 |  mov CARG3, RB
 |  sub CARG4, slot, CARG1
 |  ldr CARG2, [DISPATCH, #run_threadAddress]

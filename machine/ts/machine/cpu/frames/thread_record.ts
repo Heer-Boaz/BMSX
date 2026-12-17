@@ -225,7 +225,7 @@ export class ThreadRecords {
 	}
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
-		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
+		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - this.memory.readRamRecordWord(address + ThreadField.StackBlock)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
 	}
 	public allocationBytes(address: number): number {
 		const layout = this.layout;
@@ -257,8 +257,7 @@ export class ThreadRecords {
 		// A moved block moves the open cells' slots with it.
 		if (block !== old) {
 			for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
-				const slot = (memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) - (old & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES;
-				memory.writeRamRecordWord(cell + Upvalue.UPVALUE_REF, offset + slot * THREAD_STACK_SLOT_BYTES);
+				memory.writeRamRecordWord(cell + Upvalue.UPVALUE_REF, memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) - old + block);
 			}
 		}
 		memory.writeRamRecordPair(address + ThreadField.StackBlock, block, capacity);

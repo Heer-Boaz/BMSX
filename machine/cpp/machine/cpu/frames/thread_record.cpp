@@ -115,8 +115,7 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 	// A moved block moves the open cells' slots with it.
 	if (block != old) {
 		for (u32 cell = read(memory, address, ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
-			const u32 slot = (memory.readRamRecordWord(cell + UPVALUE_REF) - (old & RAM_RECORD_WORD_MASK)) / sizeof(Value);
-			memory.writeRamRecordWord(cell + UPVALUE_REF, offset + slot * sizeof(Value));
+			memory.writeRamRecordWord(cell + UPVALUE_REF, memory.readRamRecordWord(cell + UPVALUE_REF) - old + block);
 		}
 	}
 	memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::StackBlock), block, capacity);

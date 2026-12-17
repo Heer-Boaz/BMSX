@@ -45,7 +45,7 @@ struct Thread {
 	}
 	static void closeOpenPrefix(GcHeap& heap, u32 address, u32 head, u32 level);
 	void closeUpvalues(u32 firstSlot) {
-		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, stack.slotAddress() + firstSlot * sizeof(Value));
+		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(heap, address, head, RAM_BASE + stack.slotAddress() + firstSlot * sizeof(Value));
 	}
 	// Close the captures of every frame above the one with this base (0: of all frames).
 	void closeUpvaluesAbove(u32 base);

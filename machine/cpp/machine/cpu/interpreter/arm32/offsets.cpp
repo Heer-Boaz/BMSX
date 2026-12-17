@@ -70,7 +70,7 @@ void ScalarWindow::emitOffsets() {
 	PROTO(k, K); PROTO(params, NUMPARAMS); PROTO(framesize, FRAMESIZE);
 #undef PROTO
 	EQU(closure_pc, CLOSURE_PC);
-	static_assert(UPVALUE_ADDRESS_MASK == 0x3ffff8 && sizeof(TableNode) == 24);
+	static_assert(sizeof(TableNode) == 24);
 	static_assert(ValueTag::Nil == ValueTag{} && VALUE_HEADER_BYTE_OFFSET == 4);
 	EQU(tag_false, static_cast<int>(ValueTag::False));
 	EQU(tag_true, static_cast<int>(ValueTag::True));

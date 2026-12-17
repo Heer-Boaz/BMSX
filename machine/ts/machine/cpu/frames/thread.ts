@@ -6,7 +6,7 @@ import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedFi
 import type { GcHeap } from '../heap/gc_heap';
 import { valueNil } from '../values/value';
 import { writeLE32 } from '../../../common/endian';
-import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
+import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
 import { ValueSlots } from '../values/value_slots';
 import * as Upvalue from './upvalue';
 
@@ -212,7 +212,7 @@ export class Thread {
 		if (this.protectedDepth !== 0) return true;
 		const head = this.read(ThreadField.OpenHead);
 		return head !== 0
-			&& this.heap.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) >= this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
+			&& this.heap.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) >= RAM_BASE + this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
 	}
 	public closeUpvalues(firstSlot: number): void {
 		const head = this.read(ThreadField.OpenHead);
@@ -232,7 +232,7 @@ export class Thread {
 	public get base(): number { return this.read(ThreadField.Base); }
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
-		const level = this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
+		const level = RAM_BASE + this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
 		let cell = head;
 		do {
 			if (memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) < level) break;
