@@ -1327,6 +1327,7 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 	['syntax and names', [
 		['a token where an expression belongs', 'local x = = 1', [['syntax', 'program', 1, 11, 1, 11]]],
 		['an undefined name', 'return missing', [['undefined-name', 'program', 1, 8, 1, 14]]],
+		['a name with a capital letter', 'local count = 1\nlocal Count = 2\nreturn count', [['syntax', 'program', 2, 7, 2, 7]]],
 		['a memory map as a local, and read as a value', 'local mem = 1\nreturn mem',
 			[['reserved-name', 'program', 1, 7, 1, 9], ['reserved-name', 'program', 2, 8, 2, 10]]],
 		['a constant local without a value', 'local x<const>\nreturn x', [['const-initializer', 'program', 1, 7, 1, 7]]],

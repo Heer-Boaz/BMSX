@@ -120,6 +120,10 @@ Still open in the machine area:
     checks code, source and range at O0 and O3.
     Recovery can give a follow-on refusal: a refused storage declaration leaves
     its name unbound, so a later `*name` is refused too. Accepted for now.
+    Open: a function past the register limit (for example 1000 top-level
+    `local function`s; PUC Lua stops at 200 locals) fails in
+    `encodeFunctionBytecode` with a plain `Error` ("function or expression
+    too complex"), not a diagnostic at the local that exceeds the limit.
     Then the 62 language-help files in `tests/studio/` answer for the same corpus.
   - **Contract 10 is done** (2026-12-17). The corpus states build options
     (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,
@@ -128,9 +132,8 @@ Still open in the machine area:
     in both source orders. Asset references of the wrong kind are in
     `tests/toolchain/rom_assets.test.ts`. `preload_module`, `trace_statement`
     and `rom_data` are gone; their byte-equality checks were implementation
-    detail. Capital letters in code are refused by the cart linter
-    (`uppercase_code_pattern`), not the compiler, which accepts them on
-    purpose; no compiler contract covers it.
+    detail. A name with a capital letter is refused by the lexer (a syntax
+    diagnostic at the name); the `REFUSED` corpus covers it.
     Finding: no product build sets a trace channel list or preloads except the
     scenario test-cart builder (`'emit'`, its own preloads). The channel-list
     form of `TraceStatementSelection` and `rombuilder`'s `traceStatements` /
