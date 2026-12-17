@@ -13,14 +13,14 @@ On master since the merge `65e4896ea`; the work branch is deleted.
 | | Test files (`*.test.ts`) |
 |---|---:|
 | Before (master `17551f4b9`) | 976 |
-| Now | 386 |
+| Now (2026-12-17) | 323 |
 
 - **Studio (contracts 12–16): done and committed** (`4f68a2ef5`, `5b5548a8d`).
   13 flow files replaced 540 old files; about 120,000 lines removed.
-- **Machine (contracts 1–7): partly done, committed (`2300331f7`).** 20 new files in
-  `tests/machine/`, 80 old files removed (about 24,500 lines), plus the helper,
-  the native runner and three product changes listed below. `npm test -- machine`
-  is green on both machines: 1019 passed, 16.7 s wall.
+- **Machine (contracts 1–7): done** but for the items under "Still open in the
+  machine area" (first part `2300331f7`, the rest on
+  `feature/stale-tests-20261217`). `npm test -- machine` is green on both
+  machines; `npm test -- lua` is 27.9 s wall.
 - Compiler and language help (8–10), cartlib (11), hosts (17): not started.
 
 ## The form of a machine test
@@ -57,31 +57,38 @@ O0 and O3, interpreted and as generated code, through the production frame loop;
 
 Done: language, language extensions, BIOS library (base, table, string, utf8,
 math, os, coroutine, load), CPU exceptions, memory, memory bus, DMA, input,
-system, GTE, GPU, PCRTC, APU.
+system with the monitor request line, GTE, GPU, PCRTC, APU, GEO, IMGDEC,
+cartridge slot (ROM, RAM, mailbox, request lines, RESET), cart image
+validation (contract 6) and determinism under host cycle grants (contract 7).
+The old files they replace are gone, and so are the files without a contract
+(save state, internal maps and codecs, allocator, RAM history, accounting).
 
-To write:
+The runners take, besides a ROM and input: the card's RAM size and mailbox
+(`cardOutcome`), a cart image the case may change (`imageOutcome`), the monitor
+request line per VBlank (`monitorOutcome`) and a host cycle grant
+(`levelOutcomes`). A tick a system RESET abandons does not end a run.
 
-1. GEO (`docs/book1/geo.md`).
-2. IMGDEC (`docs/book1/imgdec.md`).
-3. Cartridge controller, system RESET, the monitor request line and the BIOS
-   monitor.
-4. Contract 6: cart boot and reset validation fault codes.
-5. Contract 7: determinism, including the same outcome with small cycle grants.
+Behaviour adopted where it differs from the manual (the manual is out of date):
 
-Left out of the device files written so far:
+- SAT2 faults with DESCRIPTOR_KIND only when neither polygon has an edge of
+  non-zero length; one degenerate polygon is tested on the other's axes.
+- OVERLAP2D faults on a bad shape before the pair counts in `box_tests`.
+- A DMA copy to or from the cart mailbox walks the register window like any
+  address range; the request lines only pace it.
 
+Still open in the machine area:
+
+- The BIOS monitor itself (entry from the request line, leaving, the cart
+  resuming). It needs the full BIOS build (`main.lua` with assets), so it
+  belongs with the test carts on the real BIOS, not the machine runners.
 - GPU: interlace line skipping, GP0 through DMA.
 - PCRTC: interlaced pictures, settings taking effect only at VBlank.
 - APU: stereo BADP and BADP seeking, live changes through the selected-slot
   registers, upload by DMA.
-
-Then remove the old files in `tests/machine/` those tests replace
-(`geometry_*`, `imgdec*`, `cartridge_*`, `rom_image_validation`,
-`runtime_timing`) and decide on the ones with no contract yet: `compiled32`,
-`firmware_frame_evaluation`, `hash_map`, `binary_*`, `dlmalloc_wasm`,
-`ram_history`, `ram_instruction_watch_retirement`,
-`emulator_runtime_ram_accounting`, `machine_model_registry`,
-`runtime_save_state_codec` (save state is "not protected").
+- The host-side files in `tests/machine/` (see Hosts below) and
+  `font_glyph_cache`, `host_system_atlas`, `rect_bounds`,
+  `render_pass_library_lifecycle`: render and host internals, to decide with
+  contract 17.
 
 ## Open: other areas
 
@@ -114,7 +121,11 @@ Then remove the old files in `tests/machine/` those tests replace
 - **Hosts (17).** 30 machine and host files still in `tests/studio/`;
   `audio_output_resampler`, `headless_present_surface`, `webgl_backend_state`,
   `device_quantize_lut` in `tests/machine/`.
-- **C++ tests** (79 `*_test.cpp`) and `tests/conformance/`: not inventoried.
+- **C++ tests** (80 `*_test.cpp`) and `tests/conformance/`: not inventoried.
+  No suite runs `tests/conformance/behavior_graph`, `graph_viewport`,
+  `lua_source` or `imgdec_streaming` (the last one still uses
+  `tests/helpers/imgdec_streaming.ts`); `geometry-parity` and
+  `geometry-runtime-migration` still run old geometry cases.
 
 ## Budget
 
