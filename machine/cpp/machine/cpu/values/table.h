@@ -100,12 +100,11 @@ public:
 		slot = body.findNode(key, hashCanonicalTableKey(key) & hashMask());
 		if (slot < 0) return isNil(value) && !fastMetatable(MM_NEW_INDEX);
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
-		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
-			overwriteNode(node, value);
-		} else {
+		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
 			if (fastMetatable(MM_NEW_INDEX)) return false;
-			if (!isNil(value)) reviveNode(node, key, value);
+			reviveNode(key);
 		}
+		overwriteNode(node, value);
 		return true;
 	}
 	static Value nodeValue(const u8* node) {
@@ -230,11 +229,11 @@ private:
 		m_heap->writeTableValue(m_address, value);
 		*reinterpret_cast<Value*>(node) = value;
 	}
-	// A revived key becomes a live edge again, even for a scalar value.
-	void reviveNode(u8* node, Value key, Value value) {
-		m_heap->writeTableEntry(m_address, key, value);
-		*reinterpret_cast<Value*>(node) = value;
+	// lj_meta_tset: a key with a nil value may be a metamethod name, and a
+	// black table regrays (lj_gc_anybarriert), which retraces the key.
+	void reviveNode(Value key) {
 		invalidateMetamethod(key);
+		m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 

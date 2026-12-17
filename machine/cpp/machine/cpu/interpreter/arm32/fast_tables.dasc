@@ -102,14 +102,8 @@
 |  ldrd CARG3, [RA, #24]
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
-|  beq ->revive_raw
-|->raw_store:
-|  cmp CARG4, #tag_float
-|  bls ->field_store
-|  ldrb CARG2, [RC, #gc_color]
-|  cmp CARG2, #gc_black
-|  beq ->black_table
-|  b ->field_store
+|  beq ->raw_revive
+|  b ->raw_store
 |->raw_miss:
 |  cmp RA, #0
 |  movne CARG4, #tag_string

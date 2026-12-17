@@ -283,13 +283,9 @@
 |  beq >5
 |3:
 |  tset_value
-|->tset_store:
-|  cmp CARG4, #tag_float
-|  bls >6
 |  ldrb CARG2, [RC, #gc_color]
 |  cmp CARG2, #gc_black
 |  beq ->black_table
-|6:
 |  strd CARG34, [CARG1]
 |  ins_next cost_TSETV
 |5:
@@ -311,8 +307,12 @@
 |  tset_value
 |  ldrb CARG2, [CARG1, #4]
 |  cmp CARG2, #0
-|  beq ->revive_field
-|  b ->tset_store
+|  beq ->tset_revive
+|  ldrb CARG2, [RC, #gc_color]
+|  cmp CARG2, #gc_black
+|  beq ->black_table
+|  strd CARG34, [CARG1]
+|  ins_next cost_TSETV
 |
 |// vm_arm.dasc BC_TSETS labels 5/6. A true miss has no node
 |// to revive. Only an absent __newindex permits insertion.
@@ -371,34 +371,21 @@
 |  ldrd CARG12, [BASE]
 |  b ->fff_resgc
 |
-|// BC_TSETS label 4: a removed or template key becomes live
-|// again. The key itself needs the barrier even for a scalar value.
-|->revive_field:
+|// vm_arm.dasc BC_TSETS label 4 and lj_meta_tset: a key with a nil
+|// value needs __newindex, and may be a metamethod name. Only such a
+|// store can make one present, so the hit path never clears nomm.
+|->tset_revive:
 |  check_method RC, CARG2, mm_newindex, ->vmeta_tset
-|->revive_raw:
-|  cmp CARG4, #0
-|  beq ->field_done
-|  ldrb CARG2, [RC, #gc_color]
-|  cmp CARG2, #gc_black
-|  bne >1
-|  barrierback RC, CARG2, RB, field, ->vmeta_store
-|  b >2
-|1:
-|  ldrb CARG2, [RC, #tab_nomm]
-|  cmp CARG2, #0
-|  beq ->field_store
-|2:
+|->raw_revive:
 |  mov CARG2, #0
 |  strb CARG2, [RC, #tab_nomm]
-|  b ->field_store
-|
-|// Only the changed edge matters for overwrites. ROM values
-|// and builtins aren't tracked, as in valueTagHasGcEdge.
+|->raw_store:
+|  ldrb CARG2, [RC, #gc_color]
+|  cmp CARG2, #gc_black
+|  bne ->field_store
+|// lj_gc_anybarriert: any store into a black table regrays it, which
+|// also retraces a revived key.
 |->black_table:
-|  cmp CARG4, #tag_builtin
-|  beq ->field_store
-|  cmp CARG4, #tag_buffer
-|  bhi ->field_store
 |  barrierback RC, CARG2, RB, field, ->vmeta_store
 |->field_store:
 |  strd CARG3, [CARG1]

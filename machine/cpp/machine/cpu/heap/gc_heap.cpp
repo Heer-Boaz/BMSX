@@ -126,20 +126,13 @@ void GcHeap::writeRoot(GcHeap& heap, Value reference) {
 	heap.markValue(reference, current == GcPhase::Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 }
 
-void GcHeap::writeBlackTableValue(u32 table, Value value, Value key) {
+void GcHeap::writeBlackTableValue(u32 table, Value value) {
 	if (phase() == GcPhase::MarkAgain && TableRecord(*this, table).metatableAddress() == 0u) {
-		if (!isNil(key)) markValue(key);
 		markValue(value);
 		creditBarrierMarks();
 	} else {
 		enqueue(table, GC_RECORD_LINK, GC_CHANGED_HEAD);
 	}
-}
-
-void GcHeap::writeTableEntry(u32 table, Value key, Value value) {
-	if ((!valueTagHasGcEdge(valueTag(key)) && !valueTagHasGcEdge(valueTag(value))) || markColor(table) != GC_BLACK)
-		return;
-	writeBlackTableValue(table, value, key);
 }
 
 void GcHeap::writeBlackClosedValue(GcHeap& heap, u32 cell, Value value) {

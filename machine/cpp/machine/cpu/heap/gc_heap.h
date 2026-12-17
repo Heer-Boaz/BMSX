@@ -94,11 +94,10 @@ public:
 	void writeBarrier(u32 address, u32 link) {
 		if (markColor(address) == GC_BLACK) enqueue(address, link, GC_CHANGED_HEAD);
 	}
+	// lj_gc_anybarriert: any store into a black table regrays it.
 	void writeTableValue(u32 table, Value value) {
-		if (valueTagHasGcEdge(valueTag(value)) && markColor(table) == GC_BLACK)
-			writeBlackTableValue(table, value);
+		if (markColor(table) == GC_BLACK) writeBlackTableValue(table, value);
 	}
-	void writeTableEntry(u32 table, Value key, Value value);
 	// BC_USETV: an open cell still writes the stack, not a closed edge.
 	void writeUpvalue(u32 cell, Value value) {
 		if (valueTagHasGcEdge(valueTag(value)) && markColor(cell) == GC_BLACK && !Upvalue::isOpen(memory, cell))
@@ -107,7 +106,7 @@ public:
 	static void writeBlackClosedValue(GcHeap& heap, u32 cell, Value value);
 	void tableEntriesMoved(u32 address);
 private:
-	void writeBlackTableValue(u32 table, Value value, Value key = valueNil());
+	void writeBlackTableValue(u32 table, Value value);
 	u8 markColor(u32 address) const { return memory.readRamRecordByte(address + GC_COLOR_OFFSET); }
 	void color(u32 address, u8 mark) {
 		const u32 lane = address + GC_COLOR_OFFSET;

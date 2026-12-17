@@ -161,17 +161,12 @@ export class GcHeap {
 		this.markRecord(word, tag === ValueTag.Thread ? THREAD_RECORD_KIND : tag,
 			phase === GcPhase.Atomic ? GC_CHANGED_HEAD : GC_TRACE_HEAD);
 	}
-	// During the second pass, trace new strong edges without rescanning their
-	// owner. Metatabled tables still need the collector to resolve weak lanes.
-	// Only an insertion installs the supplied key as a new edge.
-	public writeTableAssignment(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
-		if (!valueTagHasGcEdge(tag) && (insertedKey === undefined || !valueTagHasGcEdge(valueTag(insertedKey)))) return;
+	// lj_gc_anybarriert: any store into a black table regrays it. During the
+	// second pass, trace the new edge without rescanning its owner.
+	// Metatabled tables still need the collector to resolve weak lanes.
+	public writeTableAssignment(address: number, tag: ValueTag, word: number): void {
 		if (this.markColor(address) !== GC_BLACK) return;
-		this.writeBlackTableValue(address, tag, word, insertedKey);
-	}
-	private writeBlackTableValue(address: number, tag: ValueTag, word: number, insertedKey?: Value): void {
 		if (this.phase() === GcPhase.MarkAgain && this.tables.metatableAddress(address) === 0) {
-			if (insertedKey !== undefined) this.markValue(insertedKey);
 			this.markValue(valueFromTag(tag, word));
 			this.creditBarrierMarks();
 		} else this.enqueue(address, GC_RECORD_LINK, GC_CHANGED_HEAD);

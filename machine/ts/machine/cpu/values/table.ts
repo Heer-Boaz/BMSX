@@ -290,22 +290,22 @@ export class TableRecords {
 		const slot = hash ? this.probeHash(key, hashCanonicalTableKey(key) & (hash - 1), nodes) : -1;
 		if (slot < 0) { result.slot = slot; return isNil(value) && !this.fastMetatable(record, MM_NEW_INDEX); }
 		const node = nodes + (slot * HASH_NODE_BYTES);
-		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] !== ValueTag.Nil) {
-			this.overwriteNode(record, node, value);
-		} else {
+		if (this.heap.memory.ramData()[node + HASH_NODE_VALUE_TAG] === ValueTag.Nil) {
 			if (this.fastMetatable(record, MM_NEW_INDEX)) { result.slot = slot; return false; }
-			if (!isNil(value)) this.reviveNode(record, node, key, value);
+			this.reviveNode(record, key);
 		}
+		this.overwriteNode(record, node, value);
 		return true;
 	}
-	// A revived key becomes a live edge again, even for a scalar value.
-	private reviveNode(record: number, node: number, key: Value, value: Value): void {
-		this.overwriteNode(record, node, value, key);
+	// lj_meta_tset: a key with a nil value may be a metamethod name, and a
+	// black table regrays (lj_gc_anybarriert), which retraces the key.
+	private reviveNode(record: number, key: Value): void {
 		this.invalidateMetamethod(record, key);
+		this.heap.writeBarrier(record, GC_RECORD_LINK);
 	}
-	private overwriteNode(record: number, node: number, value: Value, insertedKey?: Value): void {
+	private overwriteNode(record: number, node: number, value: Value): void {
 		const memory = this.heap.memory, tag = valueTag(value), word = valuePayload(value);
-		this.heap.writeTableAssignment(record, tag, word, insertedKey);
+		this.heap.writeTableAssignment(record, tag, word);
 		memory.ramWords[(node + HASH_NODE_VALUE_WORD) >>> 2] = word;
 		memory.ramData()[node + HASH_NODE_VALUE_TAG] = tag;
 	}
@@ -466,10 +466,7 @@ export class TableRecords {
 		}
 		if (index >= 0) {
 			const slot = words + index * HASH_NODE_BYTES;
-			if (memory.readRamRecordByte(slot + HASH_NODE_VALUE_TAG) === ValueTag.Nil) {
-				this.invalidateMetamethod(record, key);
-				this.heap.writeBarrier(record, GC_RECORD_LINK);
-			}
+			if (memory.readRamRecordByte(slot + HASH_NODE_VALUE_TAG) === ValueTag.Nil) this.reviveNode(record, key);
 			this.overwriteNode(record, slot & RAM_RECORD_WORD_MASK, value);
 			return index;
 		}

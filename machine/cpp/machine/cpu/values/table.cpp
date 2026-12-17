@@ -482,10 +482,7 @@ int TableRecord::assignHash(Value key, Value value, int nodeIndex) {
 int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value) {
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
-		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
-			invalidateMetamethod(key);
-			m_heap->writeBarrier(m_address, GC_RECORD_LINK);
-		}
+		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) reviveNode(key);
 		overwriteNode(node, value);
 		return nodeIndex;
 	}

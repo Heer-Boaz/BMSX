@@ -124,10 +124,7 @@
 |  cmp RB, #op_tgetv
 |  cmpne RB, #op_tgetb
 |  beq ->hash_read
-|// Keep the probed node for insertion or revival. In particular,
-|// a non-string key cannot invalidate the metamethod cache.
-|  cmp CARG4, #0
-|  beq ->vmeta_tset
+|// Keep the probed node for insertion or revival.
 |  b ->TSETS_value
 |// CALL uses this same probe for next, rawget and rawset.
 |// next consumes the position even when the value was deleted.
@@ -139,8 +136,8 @@
 |  cmp RB, #next_builtin
 |  beq ->next_position
 |  cmp CARG4, #0
-|  beq ->fff_fallback
 |  ldrd CARG3, [CARG2, #24]
+|  beq ->raw_revive
 |  b ->raw_store
 |->hash_read:
 |  decode_RA8 RA, INS
