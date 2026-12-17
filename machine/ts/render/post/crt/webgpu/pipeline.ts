@@ -1,4 +1,3 @@
-import type { vec4arr } from '../../../../common/vector';
 import { crtNoiseTextureBytes, CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT } from '../noise';
 import { RGBA8_LINEAR_TEXTURE_PARAMS } from '../../../backend/texture_params';
 import type { ColorAttachmentSpec, GPUBackend, RenderGraphPassContext, RenderPassDesc, RenderPassStateRegistry, TextureHandle } from '../../../backend/backend';
@@ -122,11 +121,9 @@ function crtBindGroupForTexture(device: GPUDevice, layout: GPUBindGroupLayout, u
 	return cache.bindGroup as GPUBindGroup;
 }
 
-const QUADRANT_CLEAR: vec4arr = [0, 0, 0, 1];
-
-function renderFullscreen(backend: GPUBackend, pipeline: GPURenderPipeline, bindGroup: GPUBindGroup, target: GPUTexture, clear?: vec4arr): void {
+function renderFullscreen(backend: GPUBackend, pipeline: GPURenderPipeline, bindGroup: GPUBindGroup, target: GPUTexture): void {
 	const wgpu = backend as WebGPUBackend;
-	const passDesc: RenderPassDesc = { label: 'WebGPUFullscreen', color: { tex: target, clear } as ColorAttachmentSpec };
+	const passDesc: RenderPassDesc = { label: 'WebGPUFullscreen', color: { tex: target } as ColorAttachmentSpec };
 	const pass = wgpu.beginRenderPass(passDesc) as WebGPUPassEncoder;
 	const encoder = pass.encoder;
 	encoder.setPipeline(pipeline);
@@ -154,16 +151,11 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let crtSourceHeight = 0;
 	let crtSourceTexelX = 0;
 	let crtSourceTexelY = 0;
-	// Nearest sampling makes every CRT term except fringing constant within a
-	// source-pixel quadrant: the CRT pipeline shades a 2x source-resolution
-	// target once per quadrant and a nearest present draw scales it to the output.
-	let quadrantTexture: GPUTexture;
 	const crtUniformScratch = new Float32Array(CRT_UNIFORM_FLOATS);
 	const historyACache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 	const historyBCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 	const presentCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 	const crtCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
-	const upscaleCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 
 	const bootstrap = (backend: GPUBackend) => {
 		const wgpu = backend as WebGPUBackend;
@@ -171,7 +163,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		crtLayout = createCrtBindGroupLayout(wgpu.device);
 		presentHistoryPipeline = createPresentPipeline(wgpu.device, presentLayout, 'bgra8unorm');
 		presentCanvasPipeline = createPresentPipeline(wgpu.device, presentLayout, wgpu.canvasFormat);
-		crtPipeline = createCrtPipeline(wgpu.device, crtLayout, 'bgra8unorm');
+		crtPipeline = createCrtPipeline(wgpu.device, crtLayout, wgpu.canvasFormat);
 		sampler = wgpu.device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 		// The blur tap magnifies linearly; the CRT shader biases its nearest taps into minification.
 		crtSampler = wgpu.device.createSampler({ magFilter: 'linear', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
@@ -199,7 +191,6 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		teardown: () => {
 			uniformBuffer.destroy();
 			if (noiseTexture !== undefined) noiseTexture.destroy();
-			if (quadrantTexture !== undefined) quadrantTexture.destroy();
 		},
 		exec: (backend, _fbo, state: RenderPassStateRegistry['presentation_history_a']) => {
 			const wgpu = backend as WebGPUBackend;
@@ -250,8 +241,6 @@ export function registerCRT(registry: RenderPassLibrary): void {
 				crtSourceHeight = state.srcHeight;
 				crtSourceTexelX = 1 / state.srcWidth;
 				crtSourceTexelY = 1 / state.srcHeight;
-				if (quadrantTexture !== undefined) quadrantTexture.destroy();
-				quadrantTexture = wgpu.createColorTexture({ width: state.srcWidth * 2, height: state.srcHeight * 2 }) as GPUTexture;
 			}
 			writeCrtUniforms(crtUniformScratch, state, crtSourceTexelX, crtSourceTexelY);
 			wgpu.device.queue.writeBuffer(uniformBuffer, 0, crtUniformScratch);
@@ -260,9 +249,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 				noiseView = noiseTexture.createView();
 			}
 			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, noiseView);
-			renderFullscreen(backend, crtPipeline, bindGroup, quadrantTexture, QUADRANT_CLEAR);
-			const upscaleBindGroup = presentBindGroupForTexture(wgpu.device, presentLayout, sampler, upscaleCache, quadrantTexture);
-			renderFullscreen(backend, presentCanvasPipeline, upscaleBindGroup, wgpu.context.getCurrentTexture());
+			renderFullscreen(backend, crtPipeline, bindGroup, wgpu.context.getCurrentTexture());
 		},
 	});
 }

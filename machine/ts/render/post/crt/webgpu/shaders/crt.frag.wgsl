@@ -21,7 +21,6 @@ const FRINGING_MIX = 0.11;
 const FRINGING_OFFSET = 0.5;
 const ONE_THIRD = 1.0 / 3.0;
 const TWO_THIRDS = 2.0 / 3.0;
-const ONE_TWELFTH = 1.0 / 12.0;
 const BLACK_CUTOFF = 0.015;
 const BLACK_SOFT = 0.060;
 const SCANLINE_DEPTH = 0.07;
@@ -36,9 +35,11 @@ fn enabled(flag: f32) -> bool {
 	return flag != 0.0;
 }
 
-// The source magnifies with linear filtering. NEAREST_BIAS lifts a tap into
-// minification, where the nearest filter reads the texel under it.
+// The source magnifies with linear filtering and minifies with nearest. The
+// taps choose their filter by biasing the level of detail: neighbouring taps
+// a texel or more apart would otherwise count as minification.
 const NEAREST_BIAS = 2.0;
+const LINEAR_BIAS = -2.0;
 
 fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
 	return textureSampleBias(u_texture, u_sampler, uv, NEAREST_BIAS).rgb;
@@ -49,13 +50,12 @@ fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
 // linear tap a third of a texel from the centre towards the quadrant's side
 // weighs centre and neighbour 2:1 in both axes: it is the contrast
 // neighbourhood exactly and it stands in for the blur without the far
-// neighbour's 1/16. The quadrant centre lies a quarter texel from the centre,
-// so that tap is a twelfth of a texel away from it.
+// neighbour's 1/16.
 fn applyBlurAndContrast(uv: vec2<f32>, sourcePixel: vec2<f32>) -> BlurContrast {
 	let side = step(vec2<f32>(0.5), fract(sourcePixel)) * 2.0 - vec2<f32>(1.0);
-	let nearUv = uv + side * u.src.zw * ONE_TWELFTH;
+	let nearUv = (floor(sourcePixel) + vec2<f32>(0.5) + side * ONE_THIRD) * u.src.zw;
 	let center = sampleColor(uv);
-	let near = textureSample(u_texture, u_sampler, nearUv).rgb;
+	let near = textureSampleBias(u_texture, u_sampler, nearUv, LINEAR_BIAS).rgb;
 	return BlurContrast(center, near, abs(dot(center, LUMA) - dot(near * 9.0 - center, LUMA) * 0.125));
 }
 

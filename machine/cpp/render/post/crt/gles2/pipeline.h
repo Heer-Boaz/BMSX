@@ -37,6 +37,12 @@ struct CRTGLES2Program {
 	i32 source_height = 0;
 };
 
+struct CRTGLES2State {
+	std::array<CRTGLES2Program, 256> programs{};
+	std::unique_ptr<GLES2Texture> noiseTexture;
+	FullscreenQuad quad;
+};
+
 struct PresentGLES2State {
 	GLuint program = 0;
 	GLint attrib_pos = -1;
@@ -45,18 +51,6 @@ struct PresentGLES2State {
 	GLint uniform_scale = -1;
 	GLint uniform_texture = -1;
 	FullscreenQuad quad;
-};
-
-// Nearest sampling makes every CRT term except fringing constant within a
-// source-pixel quadrant, so the CRT program shades a 2x source-resolution
-// target once per quadrant and a nearest present draw scales it to the output.
-struct CRTGLES2State {
-	std::array<CRTGLES2Program, 256> programs{};
-	std::unique_ptr<GLES2Texture> noiseTexture;
-	std::unique_ptr<GLES2Texture> quadrantTexture;
-	GLuint quadrantFramebuffer = 0;
-	FullscreenQuad quad;
-	PresentGLES2State upscale;
 };
 
 void initPresentGLES2(OpenGLES2Backend& backend, PresentGLES2State& pipeline);

@@ -25,7 +25,6 @@ const float FRINGING_MIX           = 0.11;
 const float FRINGING_OFFSET = 0.5;
 const float ONE_THIRD = 1.0 / 3.0;
 const float TWO_THIRDS = 2.0 / 3.0;
-const float ONE_TWELFTH = 1.0 / 12.0;
 
 const float BLACK_CUTOFF = 0.015;
 const float BLACK_SOFT   = 0.060;
@@ -35,23 +34,24 @@ varying vec2 v_texcoord;
 
 struct BlurContrast { vec3 center; vec3 blurred; float contrast; };
 
-// The source magnifies with LINEAR filtering. NEAREST_BIAS lifts a tap into
-// minification, where the NEAREST filter reads the texel under it.
+// The source magnifies with LINEAR filtering and minifies with NEAREST. The
+// taps choose their filter by biasing the level of detail: neighbouring taps
+// a texel or more apart would otherwise count as minification.
 const float NEAREST_BIAS = 2.0;
+const float LINEAR_BIAS = -2.0;
 
 // Per axis, the blur kernel weighs the neighbour on the quadrant's side, the
 // centre and the far neighbour 5:10:1, and the contrast kernel 1:2:0. One
 // LINEAR tap a third of a texel from the centre towards the quadrant's side
 // weighs centre and neighbour 2:1 in both axes: it is the contrast
 // neighbourhood exactly and it stands in for the blur without the far
-// neighbour's 1/16. The quadrant centre lies a quarter texel from the centre,
-// so that tap is a twelfth of a texel away from it.
+// neighbour's 1/16.
 BlurContrast applyBlurAndContrast(vec2 uv, vec2 sourcePixel){
 	vec2 side = step(vec2(0.5), fract(sourcePixel)) * 2.0 - 1.0;
-	vec2 nearUv = uv + side * u_srcTexel * ONE_TWELFTH;
+	vec2 nearUv = (floor(sourcePixel) + 0.5 + side * ONE_THIRD) * u_srcTexel;
 	BlurContrast bc;
 	bc.center = texture2D(u_texture, uv, NEAREST_BIAS).rgb;
-	bc.blurred = texture2D(u_texture, nearUv).rgb;
+	bc.blurred = texture2D(u_texture, nearUv, LINEAR_BIAS).rgb;
 	bc.contrast = abs(dot(bc.center, LUMA) - dot(bc.blurred * 9.0 - bc.center, LUMA) * 0.125);
 	return bc;
 }
