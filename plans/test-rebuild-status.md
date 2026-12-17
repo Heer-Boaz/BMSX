@@ -134,31 +134,57 @@ Still open in the machine area:
     the register, constant and jump limits; the function length and global
     limits are not reachable within the test memory limit or with plain
     global assignments. Those two cases cost about 2 s summed.
-  - **Language help against the corpus** (2026-12-17, `ad0626366`).
+  - **Language help against the corpus is done** (2026-12-17, `ad0626366`,
+    `aa0420c74`, `9f7ca1d22`, and the change that removed the old files).
     [tests/toolchain/language_help.test.ts](../tests/toolchain/language_help.test.ts)
     runs the Studio's definition query and completion over every non-cart
-    corpus program. Definitions: renaming each declaration with every name
-    the Studio resolves to it keeps the stated outcome. Completion: at the
+    corpus program. Definitions: every name resolves to a declaration that
+    spells it; a member after `.` only when it has one. Completion: at the
     first reference of each declaration in each file, typing its first
-    letter offers the name. Fixed on the way: global writes (also `+=`,
-    also across modules) are the one global; struct type names are
-    references resolved by `typeAt`; a type annotation colon gets name
-    completion; block-scoped types are offered. About 12 s, mostly the
-    renamed programs running at two levels.
+    letter offers the name; in a `require` string the module path is offered.
+    About 1.8 s. The earlier rename oracle (rename every declaration and run
+    the program) is gone: it took 12 s and checked the same answers.
+    [tests/studio/problems.test.ts](../tests/studio/problems.test.ts): the
+    Studio's problems for every REFUSED program and every non-cart corpus
+    program, as a cart on the debug BIOS, equal the compiler's refusals.
+    The Studio compiles and links the context's program in a worker (browser
+    Worker, node worker_threads); the frontend diagnostic pass for the Studio
+    is gone. Struct fields are declarations: navigation to a field and
+    completion after `.`/`->` on a typed view follow the compiler's typing.
+    The old `tests/studio/` language-help files are removed (all
+    `semantic_*`, `boot_global_scope`, `editor_semantic_project`,
+    `type_value_diagnostics`, `syntax_highlight`, `completion_modules`,
+    `call_hierarchy_*`, `problems_panel_diagnostics`, and the language-help
+    half of `intellisense`): contract 9 checks the answer, not the analysis.
+    What was left of `intellisense` is live inspection and the inline
+    debugger (contract 14), now `runtime_inspection.test.ts`.
     Open:
-    - Struct fields have no declarations in the Studio: no navigation to a
-      field and no completion after `->` (the test leaves those out). Needs
-      field declarations and typed pointer views in the semantic layer; the
-      compiler has the typing in `source_reads.typedAddress`.
-    - Diagnostics (decided 2026-12-17): the Studio's problems become the
-      compiler's refusals. The compile and link of the context's program run
-      in a worker (browser Worker and node worker_threads, like the graph
-      layout engine), with the BIOS imports read from the system ROM bytes;
-      the separate frontend diagnostic pass goes. Today the Studio gives the
-      compiler's answer for 10 of 53 REFUSED programs and nothing false on the
-      accepted ones.
-    - Then delete the `tests/studio/` language-help files whose answers the
-      corpus now checks, by contract, not by file name.
+    - Module paths have two representations. The compiler converts
+      `ProgramModule.path` with `toLuaModulePath` as if it were a file path,
+      while the Studio and the ROM packer already pass module paths; a
+      workspace module `res/res/foo.lua` (module `res/foo`) then collides
+      with `foo.lua` as module `foo` ("Duplicate program module path").
+      `problems.test.ts` and the require completion leave the program
+      "require paths bind the exact module" out until the compiler takes
+      module paths only.
+    - The asset symbol module of a check is built from the installed layout
+      when no asset changed; its link values can differ slightly from a
+      real build.
+    - Left in `tests/studio/` for other contracts, to judge there: the
+      source-reader tests for visual editors (`source_strings`,
+      `source_member_proof`, `source_evaluation`, `source_contribution_locations`,
+      `captured_lua_source`, `structured_string_source`, `lua_source_reference`),
+      the compiler-layout tests `static_source_reads` and
+      `static_layout_constants`, `source_navigation_reference`,
+      `lua_literal`, the fuzzy scorers.
+    - Unused test files no suite imports (for the inventory):
+      `tests/helpers/{behavior_order_fixture,gx_gpu_browser_fixture,gx_gpu_draw_layouts,gx_gpu_ordered_batches,scripted_assistant}.ts`,
+      `tests/fixtures/studio/{cartlib_objects,navigation,rom_inspector,scene_animation,scene_text,source_choices}.ts`.
+    - The Studio area runs one process per file. The node test runner keeps
+      every finished test and its closure, so a flow file keeps its Studio
+      (about 300 MB) until its process ends; in shared shards three flow
+      files passed the 768 MB limit. Per-file processes also made the area
+      faster (12 s wall, was 17 s).
   - **Contract 10 is done** (2026-12-17). The corpus states build options
     (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,
     the options of a scenario test build) or `'cart'` for a cart on the BIOS
@@ -232,10 +258,8 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Language help for the corpus (second half of contract 9): definitions and
-   completion done; open are compiler refusals as Studio problems (worker),
-   struct field declarations, and deleting the superseded `tests/studio/`
-   files.
+1. Module paths: the compiler takes `ProgramModule.path` as a module path
+   only (see contract 9, open).
 2. The BIOS monitor on the full BIOS build.
 3. Cartlib contracts (11), in test carts on the real BIOS.
 4. Host contracts.

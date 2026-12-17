@@ -107,7 +107,9 @@ else
 			;;
 	esac
 	if [[ $1 == all || $1 == headless || $1 == studio ]]; then
-		start_shards 'Studio' "$shards" "$compiled"/tests/studio/*.test.mjs
+		# One process per Studio file: the runner keeps finished tests and their
+		# closures, so a flow's Studio stays alive until its process ends.
+		start_lane 'Studio' --test --max-old-space-size=768 --test-concurrency="$shards" "$compiled"/tests/studio/*.test.mjs
 	fi
 fi
 

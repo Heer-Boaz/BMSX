@@ -22,7 +22,7 @@ import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/syste
 // Definitions: every name resolves to a declaration that spells it; a member after . only
 // when it has one. Completion:
 // at the first reference of each declaration in each file, the Studio offers that name once its
-// first letter is typed.
+// first letter is typed, and in a require string it offers the module path.
 
 const PRELUDE = ['next', 'type', 'setmetatable', 'getmetatable', 'rawget', 'rawset', 'rawequal', 'select', 'error', 'pcall', 'xpcall']
 	.map(name => `${name} = __bmsx_${name}`).join('\n');
@@ -54,9 +54,23 @@ function names(file: string, source: string): Name[] {
 	return result;
 }
 
+/** The module paths a file requires, at the first character of each path. */
+function requires(file: string, source: string): Name[] {
+	const tokens = new LuaLexer(source, file).scanTokens();
+	const locations = LuaSourceLocations.fromLexical(file, source, tokens);
+	const result: Name[] = [];
+	for (let index = 2; index < tokens.significantCount; index++) {
+		const token = tokens.getSignificant(index);
+		if (token.type !== LuaTokenType.String || tokens.getSignificant(index - 1).type !== LuaTokenType.LeftParen || tokens.getSignificant(index - 2).lexeme !== 'require') continue;
+		const { start } = locations.range(token);
+		result.push({ key: `${file}:${start.line - 1}:${start.column}`, file, row: start.line - 1, column: start.column, text: token.lexeme.slice(1, -1), field: false, attribute: false });
+	}
+	return result;
+}
+
 /** What the Studio answers for one program: the names whose definition is missing or spells another
  * name, and the names completion does not offer. */
-function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<string, string>>) {
+function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<string, string>>, requirePaths: boolean) {
 	const texts: Record<string, string> = { program: ENTRY + source, prelude: PRELUDE, ...modules };
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: `${module}.lua`, type: 'lua', src: text, base_src: text,
@@ -102,16 +116,26 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 			if (!completion.listCompletionCandidates()?.filteredItems.some(item => item.insertText === name.text)) notOffered.push(`${name.key} ${name.text}`);
 			model.undo();
 		}
+		if (requirePaths) for (const path of requires(module, text)) {
+			model.pushEditOperations([{ offset: model.buffer.offsetAt(path.row, path.column) + 1, deleteLength: path.text.length - 1, text: '' }]);
+			view.cursorRow = path.row; view.cursorColumn = path.column + 1;
+			if (!completion.listCompletionCandidates()?.filteredItems.some(item => item.insertText === path.text)) notOffered.push(`${path.key} require ${path.text}`);
+			model.undo();
+		}
 		completion.clearInput();
 	}
 	return { unresolved, notOffered };
 }
 
+// Open: module paths have two representations (a file path converted by the compiler, a module path
+// in the Studio), so the paths of res/res/foo.lua and foo.lua are not the paths their requires spell.
+const OPEN = /^require paths bind the exact module/;
+
 for (const [topic, programs] of CORPUS) test(`language help: ${topic}`, async t => {
 	for (const [name, source, , modules = {}, build] of programs) {
 		if (build === 'cart') continue;
 		await t.test(name, t => {
-			const answers = studioAnswers(t, source, modules);
+			const answers = studioAnswers(t, source, modules, !OPEN.test(name));
 			assert.deepEqual(answers.unresolved, [], 'every name resolves to a declaration that spells it');
 			assert.deepEqual(answers.notOffered, [], 'completion offers every name that resolves to a declaration');
 		});
