@@ -4,6 +4,7 @@ local goal_camera<const> = require('video/goal_camera')
 local controls<const> = require('game/controls')
 local positioning<const> = require('actors/footballer/positioning')
 local relations<const> = require('game/relations')
+local regroup<const> = require('game/formation').regroup
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 
@@ -59,6 +60,12 @@ local advance<const> = function(match)
 			local moving<const> = footballer:resume_action()
 			if moving then
 				footballer:publish_pose()
+			elseif pending and (footballer.place==1 or footballer.place==2) then
+				-- 13650: goal mode is nonzero, so task 08 keeps running.
+				footballer.moving=false
+				regroup(match,footballer)
+				running=footballer.moving
+				if not running then footballer:publish_pose() end
 			elseif not (pending and footballer==owner and match:has_tag('scorer_released')) then
 				ready(match,footballer,pending and not recovering)
 			end

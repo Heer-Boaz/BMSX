@@ -99,9 +99,16 @@ local compose<const> = function(game,batch,emit)
 			if not split then goto next_entity end
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
-			y=game.referee.y//65536;scale,sx,sy=camera.project(game,game.referee.x//65536,y,0)
+			local official<const> = game.referee
+			y=official.y//65536;scale,sx,sy=camera.project(game,official.x//65536,y,0)
+			-- 20E28/20EDA: ordinary gait. 21266 allows a wider sideways
+			-- fall than the spins and layered poses at 21380/2147E.
+			local pose<const> = official.appearance
+			local width<const> = (pose=='standing' or pose=='running' or (pose=='surprise' and official.pose==0)) and 192
+				or (pose=='sidestep' or pose=='surprise') and 240 or 208
+			if scale<=0 or sx< -width or sx>=width or sy< -64 or sy>=240 then goto next_entity end
 		end
-		if (i==26 or i==27) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) or (i>last_effect and medics) then
+		if i==24 or i==26 or i==27 or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) or (i>last_effect and medics) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
 			local j=count+1
 			while j>1 and depth[order[j-1]]<y do order[j]=order[j-1];j=j-1 end
@@ -122,7 +129,14 @@ local compose<const> = function(game,batch,emit)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
-		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_strip) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<23 and i~=11 and i~=22 and sc<=0x20000 then
+			local player<const> = game.players[i]
+			-- C704 uses the distant strip at equality only for the standing triplet.
+			if not player.throw_strip and (sc<0x20000 or
+				(player.graphic>=field_kit.standing and player.graphic<field_kit.run)) then
+				lod=0x6e6;sc=sc*2
+			end
+		end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i>last_effect and medics then
 			local medic<const> = medics[i-last_effect]

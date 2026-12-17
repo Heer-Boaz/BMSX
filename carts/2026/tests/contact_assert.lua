@@ -131,10 +131,11 @@ return {kind='unit',tests={
 		holder.target=128
 		match.owner.has_ball=false
 		match.owner=carrier
-		carrier.x,carrier.facing,carrier.has_ball=-200,128,true
+		-- The carrier is turning east when caught facing west.
+		carrier.x,carrier.facing,carrier.target,carrier.has_ball=-200,128,0,true
 		assert(combat.try_duel(match,holder,0,holder.y,15))
 		finish_pair(holder,carrier)
-		assert(holder.x==256 and carrier.x==220 and carrier.y==holder.y-128)
+		assert(holder.x==256 and carrier.x==-220 and carrier.y==holder.y-128)
 	end,
 	neutral_inside_grip=function()
 		local match<const>,holder<const>,carrier<const> = setup()

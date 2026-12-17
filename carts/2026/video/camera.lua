@@ -27,7 +27,10 @@ local project_relative<const> = function(l,dx,dy,z)
 	local row,scale
 	if z==0 then
 		row=words.divs(l.factor*dy,div)//16
-		scale=l.base+s16(row)*l.slope
+		-- 6794 tests the word before 6798 tests the full quotient.
+		local line<const> = s16(row)
+		if line>=0 and row<0 then return 0,dx,-256 end
+		scale=l.base+line*l.slope
 	else
 		row=words.divs(s16((l.sin*(z&65535)+l.cos*dy)//0x80000)*l.focal,div)
 		scale=(l.focal<<16)//div
@@ -108,6 +111,23 @@ local advance_scroll<const> = function(match)
 	c.pending_x,c.raster_y=match.scroll_x,match.scroll_y
 end
 
+-- 6D78–6E2E: raise and tilt the lens while the round sign enters.
+-- For angles 0..126 the high product at 6DA6 is -78..0, so the high
+-- word after adding 4EB4A0 is always 78. MOVEQ B4 starts at -76.
+local opening<const> = function(match,frame)
+	local lens<const> = match.tracking
+	local angle<const> = frame*2
+	if angle==views.play.angle then
+		lens.angle,lens.height=views.play.angle,views.play.height
+		match.scroll_y=160
+	else
+		lens.angle,lens.height=angle,math.min(2+angle,views.play.height)
+		local offset<const> = words.divs(0xa57e0000,table_base[255-angle])
+		match.scroll_y=160+((65536+offset)*112)//65536
+	end
+	latch(lens)
+end
+
 -- 70F8/7164: a field pan spends at most 15 horizontal units per
 -- turn. Finish that pan, including its vertical step, before retargeting.
 local pan<const> = function(match,c,dx,dy)
@@ -166,7 +186,8 @@ local follow<const> = function(match)
 			col=math.max(-2*c.pan_limit,math.min(2*c.pan_limit,col))+8;dx=col//16
 			if col<0 and col>=-14 then dx=0 end
 			dy=math.max(-768,math.min(768,row))//16
-			if dy==0 then c.last_dy=0 end
+			-- 16DF0 also clears the carry from the previous locked pan.
+			if dy==0 then c.last_dy,c.frac_y=0,0 end
 		end
 		if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or (set and math.abs(col)>24)) then
 			c.last_dx=dx
@@ -197,4 +218,4 @@ local track_field<const> = function(match)
 	if target or lens.projected_height ~= lens.height then latch(lens) end
 end
 
-return {project=project,project_relative=project_relative,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow}
+return {project=project,project_relative=project_relative,publish_actor=publish_actor,publish_official=publish_official,field_edge=field_edge,latch=latch,track_field=track_field,new=new,cut=cut,advance_scroll=advance_scroll,follow=follow,opening=opening}

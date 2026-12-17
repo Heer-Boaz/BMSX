@@ -14,6 +14,9 @@ local active<const> = {[0]=rom.image_order_active_0_addr,rom.image_order_active_
 
 local draw<const> = function(match,batch,tick)
 	local timer<const> = match.order_time
+	local strip<const> = match.order_strip
+	-- 2D752 / 2D888: the shot hides active orders and digits, not labels.
+	local cutaway<const> = match:has_tag('shot_cutaway')
 	if timer>0 then
 		local seconds<const> = (timer+59)//60
 		panel(batch,rom.image_order_time_addr,144,64,32,8,0)
@@ -25,7 +28,7 @@ local draw<const> = function(match,batch,tick)
 	for port=0,1 do
 		local pad<const>,station<const> = match.cup.pads[port],match.stations[port]
 		if pad.actor then
-			if pad.order then
+			if strip and pad.order and not cutaway then
 				local x<const> = port*224
 				panel(batch,active[pad.order],x+8,208,80,16,0)
 				if pad.duration>0 then
@@ -33,21 +36,26 @@ local draw<const> = function(match,batch,tick)
 					if seconds>=10 then panel(batch,digits[seconds//10],x+56,208,8,8,0) end
 					panel(batch,digits[seconds%10],x+64,208,8,8,0)
 				end
-			else
+			elseif strip then
 				local x<const> = port*192
-				local buy<const> = tick%120<60
-				panel(batch,seat[port],x+16,208,16,16,0)
-				if buy then panel(batch,rom.image_order_buy_addr,x+32,208,48,16,0)
-				else panel(batch,rom.image_order_units_addr,x+48,208,32,16,0) end
-				local units<const> = math.min(99,pad.points)
-				if units>=10 then panel(batch,price[units//10],x+72,208,16,16,0) end
-				panel(batch,price[units%10],x+80,208,16,16,0)
+				if match.order_label_tick<60 then
+					panel(batch,rom.image_order_buy_addr,x+32,208,48,16,0)
+				else
+					panel(batch,seat[port],x+16,208,16,16,0)
+					panel(batch,rom.image_order_units_addr,x+48,208,32,16,0)
+				end
+				if not cutaway then
+					local units<const> = math.min(99,pad.points)
+					if units>=10 then panel(batch,price[units//10],x+72,208,16,16,0) end
+					panel(batch,price[units%10],x+80,208,16,16,0)
+				end
 			end
 			if station:has_tag('choosing_order') then
 				local side<const> = pad.side*224
 				local both<const> = match.stations[1-port]:has_tag('choosing_order') and match.cup.pads[1-port].side==pad.side
 				if not both or port==0 then
-					panel(batch,header[both and 2 or port],side,64,96,16,0)
+					-- 2DBD0 indexes the header by team membership, not open cursors.
+					panel(batch,header[match.teams[pad.side].count==2 and 2 or port],side,64,96,16,0)
 					panel(batch,rom.image_order_board_addr,side,80,96,128,0)
 					for i=0,6 do panel(batch,price[cost[i]],side+72,80+16*i,16,16,0) end
 				end

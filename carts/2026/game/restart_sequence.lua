@@ -113,10 +113,18 @@ local boundary_call<const> = {
 }
 
 local resume_boundary<const> = function(match)
+	-- 175CC: the near-miss reaction follows any pitch invasion.
+	if match.set_piece.near_miss and stands.setback then match:emit('crowd_setback') end
 	stands.interruption()
 	local reason<const> = match.set_piece.kind
 	if reason~=kind.goal_kick then match.referee.state_machines:dispatch('ball_out') end
 	return boundary_call[reason]
+end
+
+-- 17D0A returns to 17578, including the operator counter at 1759E.
+local award_boundary<const> = function(match)
+	if invader.due(match) then return '/invasion' end
+	return resume_boundary(match)
 end
 
 -- 17648 → 17562: the field players are already regrouping and the
@@ -140,10 +148,7 @@ local register<const> = function()
 		states = {
 			idle = {
 				on = {
-					boundary_awarded = function(match)
-						if invader.due(match) then return '/invasion' end
-						return resume_boundary(match)
-					end,
+					boundary_awarded = award_boundary,
 					boot_lost = '/flight',
 					review_foul = '/review',
 					free_kick_ready = '/free_kick',
@@ -164,7 +169,7 @@ local register<const> = function()
 						match.tracking.lock,match.tracking.locked=nil,false
 						if match.set_piece.kind==kind.corner then
 							match.flow:transition_to('/ball_out')
-							return resume_boundary(match)
+							return award_boundary(match)
 						end
 						match.flow:transition_to('/foul')
 						return '/resume'
@@ -241,7 +246,7 @@ local register<const> = function()
 							local group<const> = match.set_piece
 							if group.protesters == group.group_size then return end
 							match.referee.state_machines:dispatch('protest_started')
-							if group.protesters == 0 then return after_card(match) end
+							-- 1B0D4 yields once even when everyone arrived together.
 							return '/red/gathering'
 						end,
 					},

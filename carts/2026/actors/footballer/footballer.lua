@@ -102,6 +102,12 @@ function footballer_actor:reset_turn()
 end
 
 -- C69C: the resting portrait changes when the running reserve runs out.
+-- CE98: side-on actions commit both the pose and the next movement heading.
+function footballer_actor:face_sideways()
+	local heading<const> = (self.target+64)&128
+	self.facing,self.target=heading,heading
+end
+
 function footballer_actor:reset_face()
 	self.face = self.stamina == 0 and 'exhausted' or 'idle'
 end
@@ -224,7 +230,12 @@ function footballer_actor:update(match,field_clock)
 			relations.scan(match,self,self.x,self.y)
 			self.target=(geometry.polar(match.stop_x-self.x,match.stop_y-self.y)+16)&0xe0
 		end
-		self:turn_toward(self.target);self.last_face=self.facing;self:set_ready_stance()
+		self:turn_toward(self.target);self.last_face=self.facing
+		-- 2E794: CPU players rest during the invasion except while
+		-- the sign replaces message 64 (1AD04 / 1AD42).
+		if self.control or not match:has_tag('pitch_invasion') or match:has_tag('invasion_sign') then
+			self:set_ready_stance()
+		end
 	elseif match:has_tag('await_kickoff') then self:enter_formation(ball)
 	elseif self.control then return play_controlled_turn(self,match,field_clock)
 	else outfield.advance(match,self,field_clock) end

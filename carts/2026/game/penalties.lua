@@ -15,6 +15,15 @@ local motion<const> = require('content/penalty_kick')
 local clips<const> = require('content/penalty_presentation')
 local camera<const> = require('video/camera')
 
+-- 2D3E8 / 2D41E: each row keeps its own next seat across penalties.
+-- An empty row does not advance. On a two-seat cabinet the next
+-- eligible seat after P2 wraps to P1.
+local select_seat<const> = function(team,pads,next_port)
+	if team.count==0 then return nil,next_port end
+	local pad<const> = team.count==2 and pads[next_port] or team.first
+	return pad,1-pad.port
+end
+
 local setup<const> = function(match,shootout)
 	for port=0,1 do
 		local pad<const> = match.cup.pads[port]
@@ -27,17 +36,20 @@ local setup<const> = function(match,shootout)
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy=0,0,0,-1,0,0
 	-- 18E4C leaves the rotation word intact. Both sides start 18F3C at 1.
 	shootout.spin=1
-	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1))
+	local first<const> = shootout.single_side or shootout.first_side
+	local turn<const> = shootout.kicks&1
+	shootout.side=first~turn
 	shootout.target,shootout.flight_age=-1,-1
 	shootout.resolved=0;shootout.net=resting_net
 	shootout.pending_step,shootout.net_step=nil,nil
-	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
-	-- then exchanges shooter and keeper for the opposite end.
-	local team<const>,opposition<const> = match.teams[shootout.side],match.teams[1-shootout.side]
-	shootout.taker=team.count==2 and match.cup.pads[shootout.kicks&1] or team.first
-	shootout.goalkeeper=opposition.goalkeeper
-	local controller<const> = opposition.count==2 and match.cup.pads[shootout.kicks&1] or opposition.first
-	shootout.goalkeeper:prepare_penalty(controller)
+	-- 2D450 exchanges the selected seats, not the row cursors.
+	local top,bottom
+	top,match.penalty_top_port=select_seat(match.teams[first],match.cup.pads,match.penalty_top_port)
+	bottom,match.penalty_bottom_port=select_seat(match.teams[1-first],match.cup.pads,match.penalty_bottom_port)
+	if turn~=0 then top,bottom=bottom,top end
+	shootout.taker=top
+	shootout.goalkeeper=match.teams[1-shootout.side].goalkeeper
+	shootout.goalkeeper:prepare_penalty(bottom)
 	shooter.prepare(match,shootout)
 	camera.cut(match,32,shootout.kicks==0 and 48 or 0)
 	match.tracking.height=128
@@ -151,7 +163,12 @@ local follow_through<const> = function(match)
 	if not released or stance.takeoff~=0 then
 		kick.goalkeeper:defend_penalty(match,kick,tick)
 	end
-	if released then match.ball:advance_flight(kick,tick) end
+	-- 18EA4 / 18EB8: zero ground speed settles the verdict, not the
+	-- bounce. Only a catch removes the ball from the flight task.
+	local ball<const> = match.ball
+	if released or (kick.resolved==missed and not stance.saved and (ball.vz~=0 or kick.z~=0)) then
+		ball:advance_flight(kick,tick)
+	end
 	clips.follow_shot(match,kick)
 	kick.flight_age=kick.flight_age+1
 end

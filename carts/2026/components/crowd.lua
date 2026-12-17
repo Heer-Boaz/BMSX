@@ -27,12 +27,12 @@ function crowd:on_bind()
 	timelines:play('crowd_watch')
 end
 
--- The scoring turn has already sampled the stand. The first cheer is
--- published on the next stadium turn, even if the camera has panned away.
+-- 2C5DE sets pose zero and seven waiting turns. The eighth publishes
+-- the first cheer even if the camera has panned away.
 local deferred<const> = {snap_to_start = false}
 function crowd:set_celebrating(active)
 	if active then
-		self.cheer_in = 1
+		self.cheer_in = terrace.hold
 		self.owner.timelines:play('crowd_cheer', deferred)
 	else
 		self.owner.timelines:stop('crowd_cheer')
@@ -43,7 +43,7 @@ end
 -- the cheer leaves its last pose until the next visible watch sample.
 function crowd:advance()
 	local match<const> = self.owner
-	if camera.field_edge(match.tracking, match.scroll_y, 432) < 208 then
+	if not (match.special and match.special.still) and camera.field_edge(match.tracking, match.scroll_y, 432) < 208 then
 		self.visible_ticks = self.visible_ticks + 1
 		if self.visible_ticks == terrace.hold then
 			self.visible_ticks = 0

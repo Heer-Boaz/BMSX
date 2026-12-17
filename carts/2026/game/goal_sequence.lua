@@ -35,7 +35,7 @@ local await_scorer<const> = function(match)
 	local scorer<const> = match.owner
 	if scorer.is_goalkeeper then
 		if scorer:has_tag('taking_goal_kick') then return end
-	elseif scorer.assignment or relations.committed(scorer) then
+	elseif scorer.assignment or scorer.place==1 or scorer.place==2 or relations.committed(scorer) then
 		return
 	else
 		scorer.state_machines:dispatch('interrupted')
@@ -44,10 +44,16 @@ local await_scorer<const> = function(match)
 end
 
 -- 170CC starts the outfield celebration before 170DA waits for the
--- goalkeeper. On an own goal 16F50 waits first, and only for its author.
+-- goalkeeper. A keeper own goal first waits for task 08, then for landing.
 local await_keeper<const> = function(match)
 	local own<const> = match.score.own_goal
 	local keeper<const> = match.teams[1-match.score.side].goalkeeper
+	if own and keeper==match.owner then
+		for i=1,22 do
+			local player<const> = match.players[i]
+			if not player.sent_off and not player.is_goalkeeper and (player.place==1 or player.place==2) then return end
+		end
+	end
 	if not own or keeper==match.owner then
 		if keeper.z>0 then return end
 		match.restart.keeper=keeper
@@ -72,7 +78,7 @@ end
 
 -- 17176..171da: start the music before the scorer crosses the line.
 local await_touchline<const> = function(match)
-	if match.owner.y<=0x1a00 then
+	if (match.owner.y&65535)<=0x1a00 then
 		match.score.info.name=nil
 		return '/hold'
 	end

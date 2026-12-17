@@ -103,6 +103,7 @@ local sequence<const> = {
 			states={
 				-- 1ACAA waits for the sign before 1AD50's 40 turns.
 				sign={
+					tags={'invasion_sign'},
 					timelines={card_delay={def=signs.invasion,on_finished='../lead'}},
 					exiting_state=function(match) match.score.caption=0 end,
 				},

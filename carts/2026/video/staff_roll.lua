@@ -79,10 +79,10 @@ local sweep<const> = function(batch,cursor,page,ox,oy,phase,tint)
 end
 
 local block<const> = function(batch,page,width,zoom,scroll,tint,head)
-	local x<const> = (320-width)//2
+	local x<const> = page.x or (320-width)//2
 	local age<const> = page.start and head-page.start
 	local entering<const> = age and age<43
-	local shining<const> = age and age>=43 and age<43+32*2
+	local shining<const> = page.glint and age>=43 and age<43+32*2
 	if not entering and not shining and zoom==0 and scroll==0 then
 		images.panel(batch,page.image,x,page.y,width,page.h,0,tint)
 		return
@@ -99,7 +99,11 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,head)
 	end
 	local src<const>: *gx_image = image.acquire(batch,page.image)
 	if src.tiles==0 then
-		zoom_tile(batch,page.image,sx,sy,step,tint)
+		if entering then
+			entrance(batch,page.image,page.y,x,0,1+6*age,tint)
+		else
+			zoom_tile(batch,page.image,sx,sy,step,tint)
+		end
 		return
 	end
 	local count<const>: *word = src.tiles
@@ -108,7 +112,7 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,head)
 		local offset<const>: *word = cursor+sizeof(gx_image)
 		local ox<const>,oy<const> = (*offset)&65535,(*offset)>>16
 		if entering then
-			entrance(batch,cursor,page.y,ox,oy,1+6*age,tint)
+			entrance(batch,cursor,page.y,x+ox,oy,1+6*age,tint)
 		elseif shining then
 			sweep(batch,cursor,page,ox,oy,(age-43)//2,tint)
 		else
@@ -125,7 +129,7 @@ local draw<const> = function(batch,game,f)
 	local zoom<const>,scroll<const> = projection(f.lens_start,head)
 	local names<const> = f.names
 	if names then
-		block(batch,names,320,zoom,scroll,tint,head)
+		block(batch,names,names.w or 320,zoom,scroll,tint,head)
 	end
 	if f.heading then
 		local step<const> = f.heading_step
@@ -137,6 +141,5 @@ local draw<const> = function(batch,game,f)
 			block(batch,f.heading,256,zoom,scroll,tint,head)
 		end
 	end
-	if f.publisher then images.panel(batch,rom.image_credit_publisher_addr,32,112,112,32,0,tint) end
 end
 return {draw=draw,release=release}

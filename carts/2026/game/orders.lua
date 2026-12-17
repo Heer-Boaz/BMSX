@@ -8,27 +8,35 @@ local special<const> = require('game/special_shot')
 -- D989: active-low UDLR. D9B2 excludes the neutral nibble.
 rodata curve: u8[] = {28,34,64,96,234,160,96,128,0,224,32,0,0,192,64}
 
--- 30280: reserve the last two available field slots, not the two
--- nearest players. A new ball carrier changes the point of reference.
+-- 302A4 / 30304: finish replacing the left flank before examining
+-- the right. Only retention checks human control; the descending
+-- search excludes the leader, not the other joystick (302DA/3033A).
+local assign_guard<const> = function(match,pad,leader,guard,flank)
+	if guard then
+		if pad.leader==leader and guard~=leader and not guard.sent_off and not guard.control then
+			return guard
+		end
+		guard.escort=nil
+	end
+	for i=10,1,-1 do
+		local player<const> = match.players[11*leader.side+i]
+		if player~=leader and not player.sent_off and not player.escort then
+			player.escort,player.in_position,player.flank=pad,false,flank
+			player.primary_run=true -- 302E8 / 30348: exclude from joystick transfer
+			return player
+		end
+	end
+end
+
 local guards<const> = function(match,pad,leader)
-	local previous<const> = pad.leader
+	if leader.has_ball then
+		pad.left=assign_guard(match,pad,leader,pad.left,28)
+		pad.right=assign_guard(match,pad,leader,pad.right,-28)
+	end
 	pad.leader=leader
 	local delta<const> = ((leader.target-leader.guard_heading+128)&255)-128
 	local step<const> = delta>0 and math.min(6,delta//8+1) or math.max(-6,delta//8)
 	leader.guard_heading=(leader.guard_heading+step)&255
-	if not leader.has_ball then return end
-	if pad.left and (previous~=leader or pad.left.sent_off or pad.left.control) then pad.left.escort=nil;pad.left=nil end
-	if pad.right and (previous~=leader or pad.right.sent_off or pad.right.control) then pad.right.escort=nil;pad.right=nil end
-	if pad.left and pad.right then return end
-	for i=10,1,-1 do
-		local player<const> = match.players[11*leader.side+i]
-		if not player.sent_off and not player.control and not player.escort then
-			player.escort,player.in_position=pad,false
-			if not pad.left then pad.left=player;player.flank=28
-			else pad.right=player;player.flank=-28 end
-			if pad.left and pad.right then break end
-		end
-	end
 end
 
 local advance<const> = function(match,pad,keys,live)
@@ -62,7 +70,8 @@ local poll<const> = function(match,keys,pressed,changed)
 	if enabled then
 		-- 2D4C4..2D560: scan paid seats backwards before menu input.
 		-- The cabinet suspends purchases while the teams line up.
-		if pressed&0x8080~=0 and match.tick>=0 and (match.tick<opening.lineup_tick or match.tick>=opening.order_tick) then
+		local active<const> = match.tick>=0 and (match.tick<opening.lineup_tick or match.tick>=opening.order_tick)
+		if active and pressed&0x8080~=0 then
 			for port=1,0,-1 do
 				local pad<const> = match.cup.pads[port]
 				if pad.actor and pressed&(128<<pad.shift)~=0 and match.credits>0 and pad.points<65535 then
@@ -73,6 +82,13 @@ local poll<const> = function(match,keys,pressed,changed)
 				end
 			end
 		end
+		-- 2D69E–2D71E: the BUY-IN / UNITS clock runs only while the
+		-- bottom strip is visible, independently of the choice timer.
+		local score<const> = match.score
+		local coach<const> = score.panels[0].frame~=-1 or score.panels[1].frame~=-1
+		match.order_strip=not coach
+			and (score.minutes>0 or score.seconds>1 or score.seconds==1 and score.fraction>0)
+		if active and match.order_strip then match.order_label_tick=(match.order_label_tick+1)%120 end
 		-- 2D92E: the interruption admits C even outside the taker's input
 		-- loop. A committed delivery continues and cancels any open choice.
 		match.order_prompt=false
@@ -81,7 +97,7 @@ local poll<const> = function(match,keys,pressed,changed)
 				and not match:has_tag('pitch_invasion'))
 			or (match.owner and match.owner:has_tag('free_kick_delivery'))
 		if match.order_time>0 then
-			if window or match:has_tag('await_kickoff') then match.order_time=match.order_time-1
+			if not coach and (window or match:has_tag('await_kickoff')) then match.order_time=match.order_time-1
 			else match.order_time=0 end
 		end
 	end

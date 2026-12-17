@@ -1,5 +1,6 @@
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
+local first_round<const> = require('rules/cabinet').first_round
 local words<const> = require('game/words')
 local indexed<const> = require('video/indexed')
 local gp0<const> = require('cartlib/gx/gp0')
@@ -140,7 +141,8 @@ end
 local draw<const> = function(match,batch,pk)
 	local c<const>,rim<const> = match.tracking,pk and 496 or 432
 	if not previous_angle then planes.init() end
-	local shade<const> = (pk or match.round==1) and 0 or match.turf+1
+	-- 3DE6 only replaces the starting palette after qualification.
+	local shade<const> = (pk or match.round==first_round) and 0 or match.turf+1
 	if active_pitch~=pk or active_shade~=shade then select_pitch(pk,shade) end
 	local x<const>,y<const> = c.raster_x,c.raster_y
 	local edge<const> = camera.field_edge(c,c.split_y,rim)

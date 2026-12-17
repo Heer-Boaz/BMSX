@@ -81,7 +81,9 @@ local defend<const> = function(match, player, tick)
 	-- 2fd6a: only the nearest defender contests a high loose ball.
 	if first and not held and match.round>=2 and player.distance<=0xa0
 		and ball.z>=0x1000000 and ball.z<0x3010000 then
-		player.target=player.bearing
+		-- 2FD9E returns through 2FC14, not the pursuit continuation
+		-- at 2FC1E. A missed header starts a new reaction window.
+		player.target,player.pursuing=player.bearing,false
 		player.state_machines:dispatch('contest_header')
 		return
 	end
@@ -149,8 +151,8 @@ local make_space<const> = function(match, player)
 	formation(match, player)
 end
 
--- Landing ranks and formation anchors are republished every turn.
--- Do not latch either as a multi-turn pursuit.
+-- 2E3B0: kick.pass fixes the landing ranks. The second runner
+-- recalculates the approach from the moving ball every turn.
 local offer_pass<const> = function(match, player)
 	local ball<const> = match.ball
 	if ball.flags & 0xa000 == 0x2000 and ball.land_ticks > 0 then
@@ -233,6 +235,9 @@ local escort<const> = function(match, player, leader)
 end
 
 local advance<const> = function(match, player, tick)
+	-- 2E33C clears the previous stride before 303FC reserves the
+	-- escort for another turn, including the turn it starts a duel.
+	player.boost = 0
 	-- 30390 runs after any ongoing duel. A shot keeps both escorts;
 	-- a pass still in flight or a turnover disbands the pair.
 	local pad<const> = player.escort
@@ -240,6 +245,7 @@ local advance<const> = function(match, player, tick)
 		local ball<const> = match.ball
 		if (pad.left==player or pad.right==player) and not player.has_ball and ball.flags&1==player.side
 			and not (ball.flags&0xa000==0x2000 and ball.land_ticks>0) then
+			player.primary_run=true
 			return escort(match, player, pad.leader)
 		end
 		player.escort=nil
@@ -251,7 +257,6 @@ local advance<const> = function(match, player, tick)
 		if player.attack.active_frame_work or player.footwork.active_frame_work then return end
 	end
 	local defending<const> = player.side ~= (match.ball.flags & 1)
-	player.boost = 0
 	if player.defending ~= defending then
 		-- 2FC14 / 30A20: the previous pass only limits this attack.
 		if defending then player.last_receiver = -1 end

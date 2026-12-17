@@ -37,6 +37,8 @@ local register<const> = function()
 			idle = { on = { present_medals = '/ready' } },
 			-- The last arrival signals after the presenter's turn.
 			ready = { update = function(match)
+				-- 25F2C: the cheer lasts through the field fade, not just the walk.
+				match.crowd:set_celebrating(true)
 				local marshal<const> = match.result.marshal
 				marshal.x, marshal.y, marshal.destination, marshal.film_model = 0x800, 0x1900, 0x500, 3
 				return '/walk'

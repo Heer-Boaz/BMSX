@@ -10,7 +10,7 @@ local upload<const> = require('cartlib/gx/upload').packed16
 local material<const> = require('bmsx/assets').bin_ic_confetti_addr
 local strips<const>: *u8 = material+11*3584+32
 local phase_mode<const>,phase_uv<const> = {},{}
-local order<const>,xs<const>,ys<const>,scales<const> = {},{},{},{}
+local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 -- These CLUTs live in the film workspace, never in the persistent
 -- palette directory used by the next cabinet session.
 local traded_kits<const> = {}
@@ -62,16 +62,29 @@ local draw<const> = function(batch,match,f,level)
 		local a<const> = i==23 and f.marshal or match.players[i]
 		if a.film_model~=0 then
 			local sc<const>,sx<const>,sy<const> = project(match,a.x,a.y,0)
-			if sc>0 and ((sx+208)&65535)<416 and ((sy+88)&65535)<360 then
+			-- 26F74 / 26FD8 / 27070 clip ceremony poses more tightly
+			-- than the ordinary player projection (C6CE / 134AA).
+			local ceremony<const> = a.film_model==3
+			local visible<const> = ceremony and ((sx+192)&65535)<384 and ((sy+88)&65535)<336
+				or not ceremony and ((sx+224)&65535)<448 and ((sy+128)&65535)<384
+			if sc>0 and visible then
 				xs[i],ys[i],scales[i]=160-sx,240-sy,sc
-				local j=count+1
-				while j>1 do
-					local prev<const> = order[j-1]
-					local b<const> = prev==23 and f.marshal or match.players[prev]
-					if b.y>=a.y then break end
-					order[j]=prev;j=j-1
+				-- The presenter stands eight units ahead of the line.
+				-- Medals and exchanged shirts share their actor's projection,
+				-- but sort one unit ahead of all bodies at that depth.
+				local overlay<const> = ceremony and i~=23 and (a.film_prop~=0 or a.film_shirt~=0)
+				for layer=0,overlay and 1 or 0 do
+					local id<const> = i+23*layer
+					local y<const> = i==23 and a.y-8 or a.y-layer
+					depth[id]=y
+					local j=count+1
+					while j>1 and depth[order[j-1]]<y do
+						order[j]=order[j-1]
+						j=j-1
+					end
+					order[j]=id
+					count=count+1
 				end
-				order[j]=i;count=count+1
 			end
 		end
 	end
@@ -79,29 +92,32 @@ local draw<const> = function(batch,match,f,level)
 	-- At equal depth the actors precede the post, as on the playing field.
 	local post=2
 	for j=1,count do
-		local i<const> = order[j]
+		local entry<const> = order[j]
+		local i<const> = entry>23 and entry-23 or entry
 		local a<const> = i==23 and f.marshal or match.players[i]
-		while post>0 and posts[post].depth>a.y do
+		while post>0 and posts[post].depth>depth[entry] do
 			if posts[post].visible then stadium.draw_post(batch,variant,posts[post],art.draw) end
 			post=post-1
 		end
-		local sc,lod,kit<const> = scales[i],0,a.kit*2
+		local sc,lod,kit = scales[i],0,a.kit*2
 		local goal<const>,model<const> = a.is_goalkeeper,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		local x<const>,y<const> = xs[i],ys[i]
 		local id=a.graphic+lod
 		if goal and model==2 then id=id+0xf0d-0xb9 end
-		local shirt,body
-		if model==3 and f.ending==3 and f.traded[a.slot] then
-			shirt=traded_kits[i]
-			if id>=0x16e9+(a.side==0 and 14 or 0)+(goal and 28 or 0)+11 then body=shirt end
+		local palette
+		if entry>23 then
+			if a.film_prop~=0 then
+				id,kit=a.film_prop,0
+			else
+				id=a.film_shirt
+				if f.traded[a.slot] then palette=traded_kits[i] end
+			end
+		elseif model==3 and f.ending==3 and f.traded[a.slot] and id>=a.shirt_base+11 then
+			palette=traded_kits[i]
 		end
-		art.draw(batch,id,kit,x,y,unit,unit,false,body)
-		if model==3 and i~=23 then
-			if a.film_prop~=0 then art.draw(batch,a.film_prop,0,x,y,unit,unit) end
-			if a.film_shirt~=0 then art.draw(batch,a.film_shirt,kit,x,y,unit,unit,false,shirt) end
-		end
+		art.draw(batch,id,kit,x,y,unit,unit,false,palette)
 	end
 	for i=post,1,-1 do
 		if posts[i].visible then stadium.draw_post(batch,variant,posts[i],art.draw) end

@@ -11,6 +11,8 @@ local begin<const> = function(match, scene, credits_turn)
 	scene.waiting, scene.posing = 11, 11
 	scene.traded = {}
 	scene.marshal = { x=0, y=0, slot=0, kit=0, film_model=0 }
+	-- The ceremony uses the regular stadium even after a shootout.
+	match.shootout = nil
 	match.ball.x, match.ball.y = 0, 0xe80 << 16
 	match.tracking = camera.new()
 	match.tracking.lock, match.tracking.locked = match.ball, false
@@ -26,6 +28,7 @@ local begin<const> = function(match, scene, credits_turn)
 end
 
 local stop<const> = function(match)
+	match.crowd:set_celebrating(false)
 	match.state_machines:dispatch('end_film')
 	for i=1,22 do match.players[i].state_machines:dispatch('end_film') end
 	match.result.camera, match.result.presenter = nil, nil

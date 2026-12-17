@@ -20,10 +20,79 @@ en en_sound_map). De resultaten blijven lokaal.
 | Inventaris | 68020 main | 68000 sound |
 |---|---:|---:|
 | Bytes in de listing, teruggelezen en vergeleken met de ROM | 524288 | 262144 |
-| Instructies via statische paden | 30825 | 985 |
-| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 869 | 83 |
-| Indirecte of niet gedecodeerde locaties | 85 | 7 |
-| Niet ingedeelde intervallen | 323 | 38 |
+| Instructies via statische paden | 36062 | 985 |
+| Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1208 | 83 |
+| Indirecte of niet gedecodeerde locaties | 89 | 7 |
+| Niet ingedeelde intervallen | 301 | 38 |
+
+27C62 zet 27C88 op de stack vóór de sprong naar de titelprinter. Vanaf
+275CC telt de index 143 relatieve opdrachtwoorden tot en met 27C44.
+Iedere opdracht staat op haar eigen adres in de matrix. Daarnaast staat
+voor elk van de twaalf verschillende handlers de aanroep vanaf 27C90
+in de matrix. Deze twee tellingen beschrijven opdrachtkeuze en indirecte
+sprong, niet 155 uitgevoerde opdrachten. Ook de herhaalde retouradressen
+van de lijn-, zoom- en paleteffecten zijn opgenomen. 27164, 27420, 27CA6,
+27CB4, 27E4C, 27FAE en 27FFA hebben geen bekende actieve ingang.
+
+De keepersectie 1101A–1363E bevat ook geïsoleerde code. 11634, 1210E en
+12A58 volgen direct op RTS, RTS en BRA zonder inkomende verbinding uit de
+bekende ingangen. De index volgt ook deze fragmenten (inclusief 13566 en
+13584), maar maakt er geen oproep vanuit een actieve keeper van. De takken
+staan als onbereikbaar in de matrix. 11C02 volgt zes adressen uit de zeven
+LEA-instructies die A0 leveren aan 11AF0.
+
+110B8 gebruikt drie relatieve woorden vanaf 110D2. Het eerste woord is
+tegelijk de verplaatsing van BRA.W op 110D0. Alleen de twee afzonderlijke
+woorden op 110D4 en 110D6 zijn data buiten de instructiestroom.
+
+208CE hervat taak 28 op 206FA + D7.W. De 33 bereikbare faseopdrachten
+leveren ook 210F6 en 211E8 op na de twee verschillende voetstappen.
+De invoerlus bij 20D52 heeft geen aangetoonde ingang.
+
+22E42 en 22FBE gebruiken D7 als woordafstand vanaf 22D88. De drie fasen
+van de begeleiders en de vijf brancardfasen volgen uit acht MOVE.W-opdrachten.
+Ook 257CA gebruikt D7, maar vanaf 2560A: de zeven fasen van taak 32
+beginnen bij 25868. Er is geen gevolgde overgang naar 257D0 of 258D8.
+
+De vier PC-relatieve LEA-instructies op 23C48, 23C52, 23C70 en 23C7A
+leveren de A4-doelen voor de veertien indirecte aanroepen van taak 31.
+
+De zes toewijzingen aan +78(A2) leveren de drie loopvarianten voor
+2422E en 24344: 2417E, 24168 en 2512A.
+
+24438–24447 en 244FE–24541 zijn kaart- en protesttabellen. C890 houdt
+de vierde rode pose met teller 7FFF vast. 1B124–1B134 vervangt de taak
+ruim vóór terugkeer; 24514 is daarom geen decoderstop.
+
+9E6 en A56 vallen na het verwijderen van de oude taak door naar 9F0 en A60.
+Beide allocators bewaren bij A12 het argument direct achter het startadres.
+Bij handler DB4 (RTS) is dat argument zelf code. De index volgt 55 directe
+registraties: 38 voor 07, 11 voor 08 en 6 voor 4E.
+
+1BE22 leest de fase van elke selectieplaats, 1BE3E die van het gedeelde
+bord. De index volgt 41 geschreven fasewoorden vanaf basis 1B234 en zes
+retouradressen via PEA naar 1BE28. Daardoor is ook 1BCC6 → 1BDA0 bereikbaar.
+
+De 33 aanroepen van AE8 schrijven de taakvector op +6. De index volgt de 29
+PEA-adressen (ook de twee met een tussenliggende NOP). Vier PEA 0.w wissen
+de vector en leveren geen nieuwe ingang. Het gaat onder meer om de terugkaatsing
+uit het strafschopnet op 18EE4 en het einde van het juichen op 2C634.
+
+21BBC leest 51 records vanaf 21CA6. De index volgt de laatste vier bytes
+van ieder record naar de ingang voor 21C10, plus negen latere toewijzingen
+aan objectveld +4. Voor coaches, doelpersoneel en reserves is +8(A6) een
+relatieve fase, niet het objectadres. De zeven tabelwoorden op 10F12 zijn
+langwoorden voor slot 21; de regiotest op 10F3C sluit ze in World uit.
+
+De zes menuveldenreeksen vanaf 4E64, 4EF0, 50F2, 51EC, 5560 en 5630 bevatten
+39 regels met 36 niet-nulle verwijzingen. 5D84 roept een tekenfunctie aan
+na maskering op 24 bits; 5E24 roept een ongemarkeerde actie aan. De drie
+nulwaarden sluiten het venster via 5E0E en zijn geen codeadressen.
+
+CA64, CAB6, CB3E en CBCC springen via A4 naar code voor de actuele
+sprongpose. De index volgt de veertien PC-relatieve toewijzingen afzonderlijk
+(dertien verschillende doelen, B422 wordt gedeeld). Vanuit A884 komt ook de
+tweede passingang A91E in beeld. Andere A4-tabellen met frameduren zijn data.
 
 De zes effectingangen uit 77B4 en acht vervolgtoewijzingen aan het
 eerste longword van een effectrecord staan in de index, net als de

@@ -9,6 +9,4 @@ return {
 	body_lands = 0x25, net_impact = 0x26, grapple_impact = 0x2b,
 	captain_hit = 0x35, bounce = 0x36, pin = 0x3b, lift_landing = 0x57,
 	keeper_crushed = 0x60, powered_net_impact = 0x96,
-	shot_focus = 0x61, shot_freeze = 0x2a, super_call = 0x91, hyper_call = 0x92,
-	super_release = 0x5e, hyper_release = 0x5d,
 }

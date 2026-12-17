@@ -7,6 +7,7 @@ local kit<const> = require('content/goalkeeper_poses')
 local cues<const> = require('audio/field_cues')
 local stands<const> = require('game/stands')
 local set_piece<const> = require('game/set_piece')
+local whistle<const> = require('game/set_piece_actor').whistle
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local motion<const> = require('actors/goalkeeper/movement')
@@ -117,7 +118,7 @@ end
 local prepare_delivery<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.facing=self.side==0 and 128 or 0
-	match.tracking.offset_x=self.side==0 and -104 or 104
+	match.tracking.offset_x,match.tracking.offset_y=self.side==0 and -104 or 104,0
 	self.timeout=239
 	if not self.control then self.timeout=self.timeout-60-(rng(match)&63) end
 	if (match.tick+match.field_clock)&1~=0 then
@@ -133,6 +134,7 @@ end
 local poll<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.timeout=self.timeout-1
+	if match:has_tag('await_restart_call') then return end
 	-- 12648: the keeper's own clock runs past zero while choosing.
 	if match.order_time>0 then return end
 	local command<const> = self.control and self.last_command or 63
@@ -249,13 +251,10 @@ end
 local resume_play<const> = function(self)
 	local match<const> = self.scene.members.match
 	self.seen_kick,self.walking,self.tracking_flight=match.ball.kicks,false,false
-	stands.resume()
-	match.stand_zone=-1
-	match.tracking.offset_x=0
-	-- 12A34: report a crossing before the keeper resumes tracking.
-	if not match.ball.exit_x or not set_piece.resolve_exit(match) then
-		match.flow:transition_to('/open_play')
-	end
+	-- 12A34: release the camera and ball before checking the first
+	-- crossing. No player receives a turn between the two decisions.
+	whistle(match)
+	if match.ball.exit_x then set_piece.resolve_exit(match) end
 	return '/tracking'
 end
 
@@ -304,6 +303,10 @@ local states<const> = function()
 			update=animation.advance,
 			entering_state=function(self)
 				stands.interruption()
+				-- 123E2: claim live play, but never override another restart.
+				local match<const> = self.scene.members.match
+				if match:has_tag('live_play') then match.flow:transition_to('/keeper_possession')
+				elseif not match:has_tag('keeper_service') then return '/tracking' end
 				self.turn_origin=self.facing
 			end,
 			timelines = { handling = {

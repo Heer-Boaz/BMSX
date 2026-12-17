@@ -73,8 +73,10 @@ function fixture.register()
 		class = fixture,
 		components = {timeline_component.new,field_effects.new,crowd.new,fsm_component.factory({'match_flow','goal_sequence','penalty_sequence','full_time','restart_sequence','special_shot','ending_camera','medal_presenter'})},
 		defaults = {
-			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, keys=0, roster_revision=0,
+			order_time=0,prompt_ticks=0,tick=fixture.entry_tick, stand_zone=-1, credits=0, pending_chimes=0, chime_wait=0, keys=0, roster_revision=0,
 			stop_x=0, stop_y=0,
+			penalty_top_port=0, penalty_bottom_port=0,
+			order_label_tick=-1,
 			history=0, super_wait_periods=0, chroma=0, whiteout=0, foot_sound_phase=0,
 		},
 	})
@@ -162,6 +164,12 @@ function fixture:onspawn()
 		local team<const> = self.teams[side]
 		panels.bind(self.timelines, self.score.panels[side], team.coach)
 		team.goalkeeper=self.players[side*11+11]
+		-- 7A52–7A82: the ball and pass lists start in field-slot order.
+		local ranks<const>,landing<const> = self.ranks[side],self.landing[side]
+		for slot=1,4 do
+			local runner<const> = self.players[side*11+slot]
+			ranks[slot],landing[slot]=runner,runner
+		end
 	end
 	for i=1,22 do
 		local footballer<const> = self.players[i]

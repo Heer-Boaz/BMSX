@@ -74,11 +74,11 @@ return {kind='unit',tests={
 		assert(crowd.frame == 0)
 		crowd:set_celebrating(true)
 		assert(crowd.frame == 0)
-		-- Both strips sample on turn one, but the cheer owns the drawing.
-		for turn=1,65 do
+		-- The watch strip cannot publish during the seven-turn lead-in.
+		for turn=1,72 do
 			if turn == 12 then field.scroll_y = 75 end
 			crowd:advance()
-			assert(crowd.frame == 4 + ((turn - 1) // 8) % 8)
+			assert(crowd.frame == (turn < 8 and 0 or 4 + ((turn - 8) // 8) % 8))
 		end
 		crowd:set_celebrating(false)
 		for turn=1,8 do crowd:advance() end
@@ -210,7 +210,7 @@ return {kind='unit',tests={
 				flight=(flight~b.heading)*16777619;flight=(flight~b.vz)*16777619
 			end
 			match.advance(m,0)
-			if i < 0x13b9 + 64 then assert(m.crowd.frame == 4 + (i - 0x13b9) // 8) end
+			if i >= 0x13c0 and i < 0x13c0 + 64 then assert(m.crowd.frame == 4 + (i - 0x13c0) // 8) end
 			local n<const> = m.net
 			if n.graphic~=0 then
 				mesh=(mesh~i)*16777619;mesh=(mesh~(n.graphic|(n.mirror and 0x80000000 or 0)))*16777619

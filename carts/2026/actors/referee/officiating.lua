@@ -198,7 +198,13 @@ local register<const> = function()
 				timelines={balance={def=poses.surprise,on_finished=movement.observe}},
 				update=hold_pose('balance'),
 			},
-			called_to_line={update=function() return '/run_to_line' end},
+			called_to_line={
+				update=function(self)
+					-- 20A9C / 20AE4: signal the throw or corner before running.
+					self:emit('blow_whistle')
+					return '/run_to_line'
+				end,
+			},
 			run_to_line=movement.run_to_line,
 			face_line={
 				entering_state=function(self)

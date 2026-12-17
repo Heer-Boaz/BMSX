@@ -70,7 +70,9 @@ local award<const> = function(match,tick)
 		match.owner.goals=(match.owner.goals+1)&255
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
-		if b.flags&ball_flags.held~=0 then scorer=match.owner.control else scorer=b.released_by end
+		if match.teams[side].count~=0 then
+			if b.flags&ball_flags.held~=0 then scorer=match.owner.control else scorer=b.released_by end
+		end
 	end
 	credit(s,side,scorer)
 	b.flags=b.flags|0x880

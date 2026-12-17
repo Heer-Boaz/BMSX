@@ -9,7 +9,8 @@ local word<const> = require('game/words')
 local cues<const> = require('audio/field_cues')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
-local rng<const> = require('game/random').advance
+local random<const> = require('game/random')
+local power_shots<const> = require('actors/goalkeeper/power_shots')
 local pose<const> = require('actors/goalkeeper/catch_pose')
 local motion<const> = require('actors/goalkeeper/movement')
 local s16<const>,divs<const> = word.signed16,word.divs
@@ -120,29 +121,35 @@ end
 -- 11FCA forbids a catch after the whistle. A committed punch (12044)
 -- goes straight to the contact box and can still deflect the dead ball.
 local contact<const> = function(match,goalkeeper,parry_only)
-	if goalkeeper.touched or match.ball.flags&ball_flags.powered~=0 then return end
+	if goalkeeper.touched then return end
 	if not parry_only and not match:has_tag('live_play') then return end
 	local ball<const> = match.ball
 	if (((ball.x//65536-goalkeeper.x)+64)&65535)>128 or (((ball.y//65536-goalkeeper.y)+48)&65535)>96 or
 		((ball.z//65536-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
+	-- 11FDC / 12058: a new kick can arrive during an earlier save.
+	-- Hyper bypasses the power check. Failure re-enters 1101A immediately,
+	-- not via the ball task's pending contact on the next field turn.
+	if ball.flags&ball_flags.power_mask~=0 then
+		if ball.flags&ball_flags.hyper~=0 or not random.succeeds(match,match.teams[goalkeeper.side].catch) then
+			return power_shots.resolve(goalkeeper)
+		end
+		ball.flags=ball.flags&ball_flags.clear_power
+	end
 	goalkeeper.touched=true
 	goalkeeper.vx,goalkeeper.vy=goalkeeper.vx//2,goalkeeper.vy//2
-	if not parry_only then
-		local catch_roll<const> = rng(match)&15
-		if catch_roll~=15 and catch_roll<=((goalkeeper.catch_skill~128)-128) then
-			match.flow:transition_to('/keeper_possession')
-			sound.play(cues.keeper_catch)
-			stands.start(stands.reaction) -- 12030: at contact, not on landing.
-			possession.claim(match,goalkeeper)
-			ball.parked=true
-			return
-		end
+	if not parry_only and random.succeeds(match,goalkeeper.catch_skill) then
+		match.flow:transition_to('/keeper_possession')
+		sound.play(cues.keeper_catch)
+		stands.start(stands.reaction) -- 12030: at contact, not on landing.
+		possession.claim(match,goalkeeper)
+		ball.parked=true
+		return
 	end
 	sound.play(cues.keeper_parry) -- 1207A
 	ball.vz=math.max(0,ball.vz);ball.speed=ball.speed//2
 	-- 120A2–120C0: a punch redirects the low byte. D9C0 still
 	-- steers from the full turn accumulated before contact.
-	local angle<const> = (goalkeeper.side==0 and 128 or 0)+(rng(match)&63)-32
+	local angle<const> = (goalkeeper.side==0 and 128 or 0)+(random.advance(match)&63)-32
 	ball.heading=(ball.heading&0xff00)|(angle&255)
 end
 
@@ -220,8 +227,8 @@ end
 local flight_step<const> = function(self)
 	if self.diving then
 		motion.step(self,self.vx,self.vy)
-		motion.stay_in_penalty_area(self)
 	end
+	motion.stay_in_penalty_area(self)
 	self.jump_vz=self.jump_vz+self.gravity
 	self.fz=self.fz+self.jump_vz
 end
@@ -239,7 +246,7 @@ local airborne<const> = function(self)
 	local style<const> = self.save_style
 	flight_step(self)
 	-- 11DA2 and 11DC4 both step on the transition into descent.
-	if style==state.style.reaching_catch and not self.apex and self.jump_vz<0 and self.fz>0 then
+	if style==state.style.reaching_catch and not self.apex and (self.jump_vz<0 or self.fz//65536<=0) then
 		self.apex=true
 		flight_step(self)
 	end
@@ -249,7 +256,8 @@ local airborne<const> = function(self)
 		return landing[style]
 	end
 	self.draw_z=self.z
-	contact(self.scene.members.match,self,style==state.style.high_parry or style==state.style.low_parry)
+	local impact<const> = contact(self.scene.members.match,self,style==state.style.high_parry or style==state.style.low_parry)
+	if impact then return impact end
 	self.graphic=self.base
 	if style==state.style.high_parry and math.abs(self.jump_vz)<=65536 then self.graphic=self.base+1 end
 	if style==state.style.reaching_catch and self.jump_vz<0 then self.graphic=self.base+1 end
@@ -272,18 +280,21 @@ local landing_pose<const> = function(self,stage)
 end
 
 local finish_save<const> = function(self)
-	if self.has_ball and self.scene.members.match:has_tag('keeper_service') then return '/service/turn' end
+	if self.has_ball then return '/service/turn' end
 	return '/tracking'
 end
 
 -- A catch remains possible on every landing sample, but not on the
 -- completion boundary. The last displayed frame still owns a field turn.
 local try_catch<const> = function(self)
-	contact(self.scene.members.match,self,false)
+	return contact(self.scene.members.match,self,false)
 end
 local landing_turn<const> = function(self)
 	local playback<const> = self.timelines:get('handling')
-	if playback.head<playback.last_frame then contact(self.scene.members.match,self,false) end
+	if playback.head<playback.last_frame then
+		local impact<const> = try_catch(self)
+		if impact then return impact end
+	end
 	self.timelines:advance('handling')
 end
 
@@ -292,10 +303,10 @@ local states<const> = function()
 	local committed<const> = {
 		set={entering_state=prepare_jump,update=function(self)
 			-- 11CEC: check after each set pose, before the first flight step.
-			local match<const> = self.scene.members.match
-			contact(match,self,false)
+			local impact<const> = try_catch(self)
+			if impact then return impact end
 			if self.has_ball then
-				possession.claim(match,self) -- 12154: secured before take-off.
+				possession.claim(self.scene.members.match,self) -- 12154: secured before take-off.
 				return '/service/collect'
 			end
 			return hold_set(self)

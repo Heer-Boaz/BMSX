@@ -7,6 +7,7 @@ local rank<const> = require('game/relations').rank
 local dismiss<const> = require('services/roster').remove
 local hit<const> = require('actors/footballer/hit_reactions').hit
 local contact<const> = require('rules/contact')
+local camera<const> = require('video/camera')
 
 local setup<const> = function(round)
 	local match<const> = field(cup.new(0x13,0,0),6,round,3,0)
@@ -96,6 +97,9 @@ end
 -- across that interval, then interrupt it on the actual pass.
 local restart_gesture<const> = function(delivery)
 	local match<const>,keeper<const>,carrier<const>,ball<const> = setup(3)
+	-- 11384 only offers a gesture to a keeper in the camera shot.
+	camera.cut(match,keeper.x//16,keeper.y//16-16)
+	camera.publish_actor(match,keeper)
 	match.rng=0x803
 	match.flow:transition_to('/ball_out')
 	for turn=1,30 do keeper:update() end

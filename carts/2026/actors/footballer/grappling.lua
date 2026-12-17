@@ -11,9 +11,8 @@ local sound<const> = require('game/sound')
 local try_throw<const> = function(self,proposed_x)
 	local opponent<const> = self.mark
 	if not opponents.available(opponent) then return false end
-	local facing<const> = (self.target+64)&128
-	self.target,self.facing=facing,facing
-	if (proposed_x<=opponent.x)~=(facing==0) then return false end
+	self:face_sideways()
+	if (proposed_x<=opponent.x)~=(self.facing==0) then return false end
 	return self.state_machines:dispatch('throw',opponent)
 end
 
@@ -100,11 +99,11 @@ local try_neutral<const> = function(match,self,x,y,bearing)
 	return self.state_machines:dispatch(lift and 'lift' or behind and 'wrench' or 'pin',opponent)
 end
 
+-- B774 copies facing only. C37E chooses recoil from the victim's own target.
 local release_wrench<const> = function(self)
 	local opponent<const> = self.gripped
 	release(self,contact.wrenched)
 	opponent.y=self.y-128
-	opponent.target=self.facing
 end
 
 local release_lift<const> = function(self)

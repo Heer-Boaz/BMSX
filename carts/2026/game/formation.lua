@@ -31,7 +31,8 @@ local choose<const> = function(match,footballer,bx,by,keep)
 		elseif match.set_piece.kind==restart_kind.throw_in then
 			y=y+(by<0xe80 and 0x300 or -0x300)
 		end
-	else
+	elseif match.set_piece or match:has_tag('keeper_service') then
+		-- 2F106: a pending run first issued in goal mode has no keeper offset.
 		local side<const> = match.set_piece and match.set_piece.side or match.owner.side
 		local offset<const> = footballer.side==side and 0x600 or 0xb00
 		x=x+(side==0 and -offset or offset)

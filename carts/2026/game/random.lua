@@ -10,4 +10,9 @@ local longword<const> = function(state)
 	local upper<const> = advance(state)
 	return (upper<<16)|advance(state)
 end
-return {advance=advance,longword=longword}
+-- 758E: CMP.B against the signed rating. A roll of 15 always fails.
+local succeeds<const> = function(match,rating)
+	local roll<const> = advance(match)&15
+	return roll~=15 and roll<=((rating~128)-128)
+end
+return {advance=advance,longword=longword,succeeds=succeeds}

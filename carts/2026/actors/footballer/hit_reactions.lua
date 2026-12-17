@@ -82,7 +82,7 @@ local react<const> = function(self)
 		self.face='hit'
 		match.referee:judge_contact(self.attacker,self)
 		match.ball:drop(match.owner,self)
-		self.facing=(self.target+64)&128
+		self:face_sideways()
 		self.bounces=3
 		return '/victim/bounce_start'
 	elseif effect==contact.pinned then
@@ -94,7 +94,7 @@ local react<const> = function(self)
 		self.face='hit'
 		if effect==contact.lifted then sound.play(cues.lift_landing) end
 		match.referee:judge_contact(self.attacker,self)
-		self.facing=(self.target+64)&128
+		self:face_sideways()
 		self.hit_direction=self.facing==0 and -1 or 1
 		self.hit_speed=effect==contact.lifted and 48 or 40
 		return effect==contact.lifted and '/victim/lifted' or '/victim/wrenched'
@@ -109,8 +109,7 @@ local react<const> = function(self)
 	self.face='hit'
 	if effect==contact.knock_back then
 		match.ball:drop(match.owner,self)
-		self.facing=(self.target+64)&128
-		self.target=self.facing
+		self:face_sideways()
 		self.hit_direction=self.facing==0 and -1 or 1
 		return '/victim/knocked_back'
 	end
@@ -136,7 +135,8 @@ local recover<const> = function(self)
 	if self.hit_flags~=contact.shoved then self.pursuing=false end
 	self.action = 0
 	self:reset_face()
-	self.target,self.z=self.facing,0
+	-- C684 resumes at 9D9E: a recovered player loses the pre-hit boost.
+	self.target,self.z,self.boost=self.facing,0,0
 	return '/ready'
 end
 
@@ -215,7 +215,7 @@ local finish_slide<const> = function(self)
 end
 
 local stand_again<const> = function(self)
-	if self.hit_flags==contact.pinned then self.x=self.x+self.hit_direction*160 end
+	if self.hit_flags==contact.pinned then self.x=s16(self.x+self.hit_direction*160) end
 	return recover(self)
 end
 

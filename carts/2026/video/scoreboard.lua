@@ -41,7 +41,7 @@ end
 local draw<const> = function(batch,match,tint)
 	local s<const>,f<const> = match.score,match.result
 	local tick<const> = match.field_clock+match.tick-1
-	if match.cup.special_menu and not f and not match.shootout and not match.special then orders.draw(match,batch,tick) end
+	if match.cup.special_menu and not f and not match.shootout then orders.draw(match,batch,tick) end
 	-- 1f67c: only the displayed digits saturate at 99.
 	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
 	if not match.special or match.special.hud then

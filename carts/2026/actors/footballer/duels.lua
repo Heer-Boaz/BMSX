@@ -291,8 +291,7 @@ local tackle<const> = function(challenger,x,y)
 	challenger.leap_dx,challenger.leap_dy=dx//0x20000,dy//0x20000
 	challenger.pursuing=false
 	if relative_heading==128 then
-		challenger.facing=(challenger.target+64)&128
-		challenger.target=challenger.facing
+		challenger:face_sideways()
 		challenger.state_machines:dispatch('leap')
 	else
 		challenger.state_machines:dispatch('directional_leap')
@@ -313,8 +312,7 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 			challenger.target=challenger.facing
 			return challenger.state_machines:dispatch('trip')
 		end
-		challenger.facing=(challenger.target+64)&128
-		challenger.target=challenger.facing
+		challenger:face_sideways()
 		if nibble~=15 then
 			return challenger.state_machines:dispatch(relative_heading==128 and 'lunge' or 'side_kick')
 		end
@@ -326,7 +324,7 @@ local try_duel<const> = function(match,challenger,x,y,nibble)
 		end
 	end
 	-- bb24 is a committed four-pose strike even when nobody is in reach.
-	challenger.facing=(challenger.target+64)&128;challenger.target=challenger.facing;challenger.pursuing=false
+	challenger:face_sideways();challenger.pursuing=false
 	return challenger.state_machines:dispatch('standing_strike')
 end
 return {register=register,try_duel=try_duel,tackle=tackle}

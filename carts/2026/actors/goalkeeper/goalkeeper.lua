@@ -43,9 +43,12 @@ function goalkeeper_actor:apply_team_skills()
 	local team<const> = match.teams[self.side]
 	local goals<const> = match.score.goals
 	local own<const>,other<const> = goals[self.side],goals[1-self.side]
-	local lead<const> = own-other
-	local reach<const> = math.min(4,math.max(0,(other>>8)-(own>>8)))*16
-		+math.max(0,15-team.catch)+32-match.difficulty
+	local lead<const> = s16(own-other)
+	-- 11760 and 11778 test the sign bit after byte subtraction.
+	local deficit<const> = (((other>>8)-(own>>8)+128)&255)-128
+	local catch_gap<const> = ((15-team.catch+128)&255)-128
+	local reach<const> = math.min(4,math.max(0,deficit))*16
+		+math.max(0,catch_gap)+32-match.difficulty
 	self.arc_x,self.arc_y=0x340+reach*8,0x600+reach*4
 	self.walk=self.opening_walk-math.min(4,math.max(-4,lead))
 	local lag<const> = math.min(8,math.max(0,lead*2))
@@ -115,7 +118,8 @@ function goalkeeper_actor:publish_pose()
 	local facing_octant<const> = ((self.facing+16)&255)>>5
 	self.layer2,self.layer3=0,0
 	if self.movement==state.movement.shuffling then
-		if self.gait>=160 then self.gait=self.gait>=320 and 0 or self.gait-160 end
+		-- 13488 branches on the sign of the word difference, not borrow.
+		if self.gait>=160 then self.gait=s16(self.gait-320)<0 and self.gait-160 or 0 end
 		self.graphic=kit.shuffle+facing_octant+((self.gait>>2)&0x38)+(((self.facing-self.move_heading)&128)~=0 and 40 or 0)
 	else
 		if self.gait>=320 then self.gait=self.gait>640 and 0 or self.gait-320 end
