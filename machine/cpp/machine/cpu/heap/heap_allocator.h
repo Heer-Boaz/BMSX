@@ -11,6 +11,8 @@ class Memory;
 inline constexpr u32 HEAP_STRING_METADATA_OFFSET = 0x300u;
 inline constexpr u32 HEAP_COLLECTION_TARGET_OFFSET = 0x340u;
 inline constexpr u32 HEAP_GC_CONTROL_OFFSET = 0x344u;
+// lj_obj.h g->nilnode: the one node of every table without a hash part.
+inline constexpr u32 HEAP_NIL_NODE_OFFSET = 0x398u;
 inline constexpr u32 HEAP_LOGICAL_OCCUPIED_OFFSET = 0x3f0u;
 
 // Owns the machine's private, non-moving language arena. Allocation state and

@@ -6,7 +6,8 @@ import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
 } from '../../../spec/blua32/value';
-import { RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
+import { RAM_BASE, RAM_RECORD_WORD_MASK } from '../../../spec/bmsx/memory_map';
+import { HEAP_NIL_NODE_OFFSET } from '../heap/heap_allocator';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
 import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
 import { RomTables } from './rom_table';
@@ -90,7 +91,7 @@ export class TableRecords {
 		const kind = ValueTag.Table | (this.heap.white() << 8) | (0xff << (8 * TableHeader.NoMetamethod));
 		memory.writeRamRecordPair(record + TableHeader.Kind, kind, 0);
 		this.writeHeader(record, TableHeader.Metatable, 0);
-		memory.writeRamRecordPair(record + TableHeader.Array, array, hash);
+		this.writeSizes(record, array, hash);
 		this.writeHeader(record, TableHeader.Free, hash - 1);
 		this.initializeArray(this.arrayAddress(record), array, 0);
 		this.initializeHash(this.hashAddress(record), hash);
@@ -102,7 +103,7 @@ export class TableRecords {
 		const kind = ValueTag.Table | (this.heap.white() << 8);
 		memory.writeRamRecordPair(record + TableHeader.Kind, kind, 0);
 		this.writeHeader(record, TableHeader.Metatable, 0);
-		memory.writeRamRecordPair(record + TableHeader.Array, source.arraySize, source.hashSize);
+		this.writeSizes(record, source.arraySize, source.hashSize);
 		this.writeHeader(record, TableHeader.Free, source.free);
 		this.copyIntoStorage(this.arrayAddress(record), source.array);
 		this.copyIntoStorage(this.hashAddress(record), source.nodes);
@@ -121,7 +122,7 @@ export class TableRecords {
 		const kind = ValueTag.Table | (this.heap.white() << 8);
 		memory.writeRamRecordPair(copy + TableHeader.Kind, kind, 0);
 		this.writeHeader(copy, TableHeader.Metatable, 0);
-		memory.writeRamRecordPair(copy + TableHeader.Array, array, hash);
+		this.writeSizes(copy, array, hash);
 		this.writeHeader(copy, TableHeader.Free, this.readHeader(source, TableHeader.Free));
 		this.copyStorage(this.arrayAddress(copy), this.arrayAddress(source), array * VALUE_BYTES);
 		this.copyStorage(this.hashAddress(copy), this.hashAddress(source), TableRecords.hashStorageBytes(hash));
@@ -155,13 +156,22 @@ export class TableRecords {
 		this.writeHeader(record, TableHeader.Metatable, address);
 	}
 	public arrayCapacity(record: number): number { return this.readHeader(record, TableHeader.Array); }
-	public hashSize(record: number): number { return this.readHeader(record, TableHeader.Hash); }
+	// lj_obj.h GCtab: the header holds hmask and a node pointer that is always
+	// valid. A table without a hash part has mask zero and the shared nil node.
+	private hashMask(record: number): number { return this.readHeader(record, TableHeader.Hash); }
+	public hashSize(record: number): number { const mask = this.hashMask(record); return mask ? mask + 1 : 0; }
+	private nilNode(): number { return RAM_BASE + this.heap.arena.managementOffset() + HEAP_NIL_NODE_OFFSET; }
+	// The array size and hmask of a record whose storage reserve() placed.
+	private writeSizes(record: number, array: number, hash: number): void {
+		this.heap.memory.writeRamRecordPair(record + TableHeader.Array, array, hash ? hash - 1 : 0);
+		if (!hash) this.writeHeader(record, TableHeader.HashStorage, this.nilNode());
+	}
 	private hashFree(record: number): number { return this.readHeader(record, TableHeader.Free) | 0; }
 	public arrayAddress(record: number): number { return this.readHeader(record, TableHeader.ArrayStorage); }
 	public hashAddress(record: number): number { return this.readHeader(record, TableHeader.HashStorage); }
 	private bindHash(record: number, hash: number, address: number): void {
-		this.writeHeader(record, TableHeader.HashStorage, address);
-		this.writeHeader(record, TableHeader.Hash, hash);
+		this.writeHeader(record, TableHeader.HashStorage, hash ? address : this.nilNode());
+		this.writeHeader(record, TableHeader.Hash, hash ? hash - 1 : 0);
 		this.writeHeader(record, TableHeader.Free, hash - 1);
 	}
 	private initializeArray(address: number, capacity: number, retained: number): void {
@@ -183,7 +193,7 @@ export class TableRecords {
 	}
 	private freeSeparateStorage(record: number): boolean {
 		const hash = this.hashAddress(record), array = this.arrayAddress(record), tail = record + TableRecords.HEADER_BYTES;
-		if (hash && hash !== tail) this.heap.arena.free(hash);
+		if (this.hashMask(record) && hash !== tail) this.heap.arena.free(hash);
 		if (array && array !== tail) this.heap.arena.free(array);
 		return hash === tail || array === tail;
 	}
@@ -260,10 +270,8 @@ export class TableRecords {
 	public storeInteger(record: number, index: number, tag: ValueTag, word: number): void { this.set(record, valueInteger(index), valueFromTag(tag, word)); }
 	// A byte offset in this table's current RAM vector, never a site prediction.
 	public stringNode(record: number, key: StringId): number {
-		const hash = this.hashSize(record);
-		if (!hash) return 0;
 		const nodes = this.hashAddress(record) & RAM_RECORD_WORD_MASK, string = valueString(key);
-		const slot = this.probeHash(string, hashCanonicalTableKey(string) & (hash - 1), nodes);
+		const slot = this.probeHash(string, hashCanonicalTableKey(string) & this.hashMask(record), nodes);
 		return slot < 0 ? 0 : nodes + (slot * HASH_NODE_BYTES);
 	}
 	// lj_tab_set: only a missing mapping needs __newindex. Keep the
@@ -836,6 +844,6 @@ export class TableRecords {
 	public getTrackedHeapBytes(record: number): number {
 		const storage = this.hashAddress(record), array = this.arrayAddress(record);
 		return (array && array !== record + TableRecords.HEADER_BYTES ? this.heap.arena.allocationBytes(array) : 0) + this.heap.arena.allocationBytes(record - GC_OBJECT_PREFIX)
-			+ (storage && storage !== record + TableRecords.HEADER_BYTES ? this.heap.arena.allocationBytes(storage) : 0);
+			+ (this.hashMask(record) && storage !== record + TableRecords.HEADER_BYTES ? this.heap.arena.allocationBytes(storage) : 0);
 	}
 }

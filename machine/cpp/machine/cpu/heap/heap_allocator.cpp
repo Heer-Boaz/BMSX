@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cstring>
 
+#include "common/endian.h"
+#include "spec/blua32/table_format.h"
+
 #include "machine/memory/memory.h"
 #include "spec/bmsx/memory_map.h"
 
@@ -27,6 +30,7 @@ u32 HeapAllocator::floorOffset(u32 address) const {
 
 void HeapAllocator::reset(u32 floorAddress) {
 	std::memset(m_memory.ramData() + m_management, 0, RUNTIME_MANAGEMENT_SIZE);
+	writeLE32(m_memory.ramData() + m_management + HEAP_NIL_NODE_OFFSET + static_cast<u32>(HashNodeField::Link), static_cast<u32>(TABLE_NODE_CHAIN_END));
 	m_memory.invalidateRamWrite(m_management, RUNTIME_MANAGEMENT_SIZE);
 	const u32 floor = floorOffset(floorAddress);
 	bmsx_dlmalloc_reset(m_arena, floor, m_management);

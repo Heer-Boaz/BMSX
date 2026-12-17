@@ -43,7 +43,11 @@ public:
 	u32 hashAddress() const { return readHeader(TableHeader::HashStorage); }
 	u32 arrayAddress() const { return readHeader(TableHeader::ArrayStorage); }
 	u32 arrayCapacity() const { return readHeader(TableHeader::Array); }
-	u32 hashSlots() const { return readHeader(TableHeader::Hash); }
+	// lj_obj.h GCtab: the header holds hmask and a node pointer that is always
+	// valid. A table without a hash part has mask zero and the shared nil node.
+	u32 hashMask() const { return readHeader(TableHeader::Hash); }
+	u32 hashSlots() const { const u32 mask = hashMask(); return mask ? mask + 1u : 0u; }
+	u32 nilNode() const { return RAM_BASE + m_heap->arena.managementOffset() + HEAP_NIL_NODE_OFFSET; }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 
 	Value get(const Value& key) const;
@@ -77,10 +81,8 @@ public:
 	// in the handler. Inlining just the probe moves the call to getStringKey
 	// or to the hash and overwrite operations on ARM GCC.
 	BMSX_ALWAYS_INLINE const u8* stringNode(StringId key) const {
-		const u32 count = hashSlots();
-		if (!count) return nullptr;
-		const auto body = hashBody(count);
-		const int i = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
+		const auto body = hashBody(0);
+		const int i = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & hashMask());
 		return i < 0 ? nullptr : reinterpret_cast<const u8*>(&body.nodes[i]);
 	}
 	// lj_tab_set: only a missing mapping needs __newindex. Keep the
@@ -94,9 +96,8 @@ public:
 			setArraySlot(index, value);
 			return true;
 		}
-		const u32 count = hashSlots();
-		const auto body = hashBody(count);
-		slot = count ? body.findNode(key, hashCanonicalTableKey(key) & (count - 1)) : -1;
+		const auto body = hashBody(0);
+		slot = body.findNode(key, hashCanonicalTableKey(key) & hashMask());
 		if (slot < 0) return isNil(value) && !fastMetatable(MM_NEW_INDEX);
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
 		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
@@ -183,6 +184,7 @@ private:
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
 	void initializeHash(u32 address, u32 count);
+	void writeSizes(u32 array, u32 hash);
 	bool freeSeparateStorage();
 	u32 readHeader(TableHeader field) const { return m_memory->readRamRecordWord(m_address + static_cast<u32>(field)); }
 	void writeHeader(TableHeader field, u32 word) { m_memory->writeRamRecordWord(m_address + static_cast<u32>(field), word); }

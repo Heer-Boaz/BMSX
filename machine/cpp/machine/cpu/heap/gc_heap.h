@@ -40,7 +40,8 @@ inline constexpr u32 GC_WEAK_KEYS = GC_EPHEMERON_HEAD + sizeof(u32);
 inline constexpr u32 GC_WEAK_VALUES = GC_WEAK_KEYS + sizeof(u32);
 // lj_gc.c gc.estimate: logical bytes at the final mark, less what the sweep reclaimed.
 inline constexpr u32 GC_LIVE_ESTIMATE = GC_WEAK_VALUES + sizeof(u32);
-static_assert(HEAP_GC_CONTROL_OFFSET + GC_LIVE_ESTIMATE + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
+static_assert(HEAP_GC_CONTROL_OFFSET + GC_LIVE_ESTIMATE + sizeof(u32) <= HEAP_NIL_NODE_OFFSET);
+static_assert(HEAP_NIL_NODE_OFFSET + HASH_NODE_BYTES <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
 
 class GcHeap {

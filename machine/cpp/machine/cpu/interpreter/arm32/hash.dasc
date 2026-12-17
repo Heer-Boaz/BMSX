@@ -37,6 +37,8 @@
 |->rom_get_hash:
 |  ldr CARG1, [RC, #rom_hash]
 |  add RB, RB, CARG3, lsl #3
+|  subs CARG1, CARG1, #1
+|  blo ->hash_missing
 |
 |// lj_asm_arm.h asm_href. CARG2:CARG4 is the canonical key, RB the
 |// node base. Keep RA as a node index for a slow store.
@@ -44,9 +46,8 @@
 |  movw reg, #name.._lo
 |  movt reg, #name.._hi
 |.endmacro
+|// CARG1 = hmask. A table without a hash part probes the shared nil node.
 |->hash:
-|  subs CARG1, CARG1, #1
-|  blo ->hash_missing
 |  cmp CARG4, #tag_true
 |  bls ->hash_primitive
 |  cmp CARG4, #tag_float

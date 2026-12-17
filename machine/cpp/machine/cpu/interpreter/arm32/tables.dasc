@@ -46,8 +46,6 @@
 |.macro string_node, index, miss, table
 |  ldr index, [table, #tab_hash]
 |  ldr CARG4, [table, #tab_nodes]
-|  subs index, index, #1
-|  blo miss
 |  and index, index, CARG2, lsr #string_shift
 |  add RB, RB, CARG4
 |  string_chain index, miss
@@ -125,10 +123,8 @@
 |->BC_TGETS_Z:
 |  ldr CARG4, [CARG1, #tab_hash]
 |   ldr CARG3, [CARG1, #tab_nodes]
-|  subs CARG4, CARG4, #1
 |   add CARG3, RB, CARG3
 |    mov RB, CARG1
-|  blo >5
 |  and CARG4, CARG4, RC, lsr #string_shift
 |1:
 |  add CARG4, CARG4, CARG4, lsl #1

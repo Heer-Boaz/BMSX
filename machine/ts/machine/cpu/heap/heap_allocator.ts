@@ -1,4 +1,5 @@
 import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../../spec/bmsx/memory_map';
+import { HASH_NODE_LINK } from '../../../spec/blua32/table_format';
 import type { DlmallocArena } from '../../memory/dlmalloc_wasm';
 import type { Memory } from '../../memory/memory';
 
@@ -6,6 +7,8 @@ import type { Memory } from '../../memory/memory';
 export const HEAP_STRING_METADATA_OFFSET = 0x300;
 export const HEAP_COLLECTION_TARGET_OFFSET = 0x340;
 export const HEAP_GC_CONTROL_OFFSET = 0x344;
+// lj_obj.h g->nilnode: the one node of every table without a hash part.
+export const HEAP_NIL_NODE_OFFSET = 0x398;
 export const HEAP_LOGICAL_OCCUPIED_OFFSET = 0x3f0;
 
 const PAGE_MASK = HEAP_PAGE_SIZE - 1;
@@ -28,6 +31,7 @@ export class HeapAllocator {
 
 	public reset(floorAddress: number): void {
 		this.memory.ramData().fill(0, this.management, this.management + RUNTIME_MANAGEMENT_SIZE);
+		this.memory.ramWords[(this.management + HEAP_NIL_NODE_OFFSET + HASH_NODE_LINK) >>> 2] = -1;
 		this.memory.invalidateRamWrite(this.management, RUNTIME_MANAGEMENT_SIZE);
 		const floor = this.floorOffset(floorAddress);
 		this.arena.reset(floor, this.management);

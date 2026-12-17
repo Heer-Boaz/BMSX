@@ -50,7 +50,7 @@ void TableRecord::initialize(size_t array, size_t hash) {
 		| (0xffu << (8u * TABLE_NOMM_OFFSET));
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
-	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), array, hash);
+	writeSizes(array, hash);
 	writeHeader(TableHeader::Free, static_cast<u32>(hash) - 1u);
 	initializeArray(arrayAddress(), array, 0);
 	initializeHash(hashAddress(), hash);
@@ -66,7 +66,7 @@ TableRecord TableRecord::copyOwn() const {
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u);
 	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	copy.writeHeader(TableHeader::Metatable, 0u);
-	m_memory->writeRamRecordPair(target + static_cast<u32>(TableHeader::Array), array, hash);
+	copy.writeSizes(array, hash);
 	copy.writeHeader(TableHeader::Free, readHeader(TableHeader::Free));
 	m_heap->publishObject(target);
 	return copy;
@@ -84,7 +84,7 @@ void TableRecord::initializeFromTemplate(const TableTemplate& source) {
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u);
 	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
 	writeHeader(TableHeader::Metatable, 0u);
-	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), source.arraySize, source.hashSize);
+	writeSizes(source.arraySize, source.hashSize);
 	writeHeader(TableHeader::Free, static_cast<u32>(source.free));
 	copyIntoStorage(arrayAddress(), source.array, sizeof(Value) * source.arraySize);
 	copyIntoStorage(hashAddress(), source.nodes, hashStorageBytes(source.hashSize));
@@ -257,7 +257,7 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 	}
 	const int slot = isNil(key) ? -1 : reinsertMapping(array, body, nextFree, key, valueNil());
 	if (nextFree != firstFree) writeHeader(TableHeader::Free, static_cast<u32>(nextFree));
-	if (!keepHash && oldStorage) {
+	if (!keepHash && oldHashSize) {
 		if (oldStorage == m_address + HEADER_BYTES) m_heap->arena.shrinkInPlace(m_address - GC_OBJECT_PREFIX, GC_OBJECT_PREFIX + HEADER_BYTES);
 		else m_heap->arena.free(oldStorage);
 	}
@@ -266,9 +266,15 @@ int TableRecord::resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value 
 }
 
 void TableRecord::bindHash(size_t hashSize, u32 address) {
-	writeHeader(TableHeader::HashStorage, address);
-	writeHeader(TableHeader::Hash, static_cast<u32>(hashSize));
+	writeHeader(TableHeader::HashStorage, hashSize ? address : nilNode());
+	writeHeader(TableHeader::Hash, hashSize ? static_cast<u32>(hashSize) - 1u : 0u);
 	writeHeader(TableHeader::Free, static_cast<u32>(hashSize) - 1u);
+}
+
+// The array size and hmask of a record whose storage reserve() placed.
+void TableRecord::writeSizes(u32 array, u32 hash) {
+	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), array, hash ? hash - 1u : 0u);
+	if (!hash) writeHeader(TableHeader::HashStorage, nilNode());
 }
 
 void TableRecord::initializeArray(u32 address, u32 capacity, u32 retained) {
@@ -288,7 +294,7 @@ void TableRecord::initializeHash(u32 address, u32 count) {
 
 bool TableRecord::freeSeparateStorage() {
 	const u32 hash = hashAddress(), array = arrayAddress(), tail = m_address + HEADER_BYTES;
-	if (hash && hash != tail) m_heap->arena.free(hash);
+	if (hashMask() && hash != tail) m_heap->arena.free(hash);
 	if (array && array != tail) m_heap->arena.free(array);
 	return hash == tail || array == tail;
 }
@@ -761,7 +767,7 @@ size_t TableRecord::trackedHeapBytes() const {
 	const u32 storage = hashAddress(), array = arrayAddress();
 	return m_heap->arena.allocationBytes(m_address - GC_OBJECT_PREFIX)
 		+ (array && array != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(array) : 0u)
-		+ (storage && storage != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(storage) : 0u);
+		+ (hashMask() && storage != m_address + HEADER_BYTES ? m_heap->arena.allocationBytes(storage) : 0u);
 }
 
 } // namespace bmsx

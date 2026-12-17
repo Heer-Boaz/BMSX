@@ -181,6 +181,7 @@
 |  ldr CARG3, [RC, #tab_nodes]
 |  ldr CARG4, [RC, #tab_hash]
 |  add RB, RB, CARG3
+|  add CARG4, CARG4, #1
 |->iter_nodes:
 |  add CARG4, CARG2, CARG4
 |  add CARG3, CARG2, CARG2, lsl #1
