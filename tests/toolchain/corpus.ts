@@ -803,6 +803,104 @@ local a, b = mix(4, 2, v)
 local missing = mix(0, 0, v)
 return before, first, after, a, b, missing, v, x`, values(11, 21, 11, 21, 6, null, 11, 9)],
 	]],
+	['modules', [
+		...([['return { value = 73 }', false], ['return { value = 73 }, { ignored = true }', false], ['return', true]] as const).map(([tail, absent], index): CorpusProgram =>
+			[`a module that returns a call takes its first result (${index + 1})`, `local first = require('factory')
+local second = require('factory')
+return first == nil, first == second, factory_calls`, values(absent, true, 1), {
+				factory: `factory_calls = 0
+local function make()
+	factory_calls += 1
+	${tail}
+end
+return make()`,
+			}]),
+		['a module made by a function of another module', `local definition = require('definition')
+return definition.value, factory_calls`, values(73, 1), {
+			definition: `factory_calls = 0
+local create<const> = require('create')
+return create.make(73)`,
+			create: `local api = {}
+function api.make(value)
+	factory_calls += 1
+	return { value = value }, 99
+end
+return api`,
+		}],
+		...([['do return { early = true } end', true, false], ['return { early = true }; local later = 1', true, false], ['return {}, {}', true, false],
+			['if true then return { early = true } end; return { canonical = true }', false, true],
+			['local function unrelated() return {} end; return nil', false, true]] as const).map(([body, isTrue, isNil], index): CorpusProgram =>
+			[`the value of a module is its first return value (${index + 1})`, 'local value = require("library"); return value == true, value == nil',
+				values(isTrue, isNil), { library: body }]),
+		['replaced module fields are called as they are now', `local api<const> = require("foo")
+api.read = function() return 9 end
+api.method = function(self) return self.value + 1 end
+return api.read(), api:method()`, values(9, 11), {
+			foo: 'local api = { value = 10 }\nfunction api.read() return 7 end\nfunction api:method() return self.value end\nreturn api',
+		}],
+		['constant module functions call each other, and a module may be one function', `return require("foo").twice(3), require("increment")(6), require("probe").read(41)`, values(6, 7, 42), {
+			foo: 'module<const>\nlocal linear<const> = function(value) return value end\nlocal twice<const> = function(value) return linear(value) * 2 end\nreturn { linear = linear, twice = twice }',
+			increment: 'module<const>\nreturn function(value) return value + 1 end',
+			probe: 'module<const>\nlocal unused<const> = 17\nlocal read<const> = function(value) return value + 1 end\nlocal later<const> = 99\nreturn { read = read }',
+		}],
+		['a module that is a function keeps its captures and is loaded once', `local callback<const> = require('callback')
+local handlers = { update = callback }
+local owner = { value = 10 }
+local value, count, marker = handlers.update(owner, 3, 'first')
+local next_value, next_count, next_marker = require('callback')(owner, 4, 'next')
+return value, count, marker == 'first', next_value, next_count, next_marker == 'next', callback == require('callback'), module_loads, require('foo')(4)`,
+			values(13, 1, true, 17, 2, true, true, 1, 5), {
+				callback: `module_loads = (module_loads or 0) + 1
+local count = 0
+return function(owner, delta, ...)
+	count = count + 1
+	owner.value = owner.value + delta
+	return owner.value, count, ...
+end`,
+				foo: 'local inc<const> = function(value) return value + 1 end\nreturn inc',
+			}],
+		['a constant import is a snapshot, not a live binding', `local api<const> = require('api')
+local snapshot<const> = api.value
+local mutable = api
+local function read() return snapshot, mutable.value, api.value, api == api.early end
+api.value = 20
+mutable = { value = 30 }
+return read()`, values(10, 30, 20, true), {
+			api: `local api = { value = 10 }
+function api.before_publication()
+	local snapshot<const> = api
+	return function() return snapshot end
+end
+api.early = api.before_publication()()
+return api`,
+		}],
+		['module tables are read as they are now', `local api<const> = require("foo")
+local read = api.read
+local a, b = api.bump()
+return a, b, read(), require('bar').apply(41)`, values(1, 1, 7, 41, null), {
+			foo: 'local api<const> = { value = 0 }\nfunction api.bump()\n\tapi.value = api.value + 1\n\tlocal alias<const> = api\n\treturn api.value, alias.value\nend\nfunction api.read() return 7 end\nreturn api',
+			bar: 'local value\nlocal clear<const> = function() value = nil end\nlocal api = {}\nfunction api.apply(input)\n\tvalue = input\n\tclear()\n\treturn input, value\nend\nreturn api',
+		}],
+		['a constant module exports constants, nested namespaces and direct reads', `local assets<const> = require("assets")
+local flags<const> = assets.flags
+return assets.addr, assets.len, assets.neg, assets.name, assets.enabled, assets.none, require("assets").addr, flags.sample | flags.initial`,
+			values(4096, 32, -4096, 'asset', true, null, 4096, 20), {
+				assets: 'module<const>\nlocal addr<const> = 4096\nlocal len<const> = 32\nlocal neg<const> = -addr\nreturn { addr = addr, len = len, neg = neg, name = "asset", enabled = true, none = nil, flags = { sample = 4, initial = 16 } }',
+			}],
+		['an ordinary module reads absent fields as nil and takes new fields', `local api<const> = require("api")
+local absent = api.missing
+api.added = 23
+return absent, api["missing"], api.added, require('names')(0, 4)`, values(null, null, 23, 'zero', 11), {
+			api: 'return { known = 17 }',
+			names: `local names<const> = { [0] = 'zero', 'one', 'two' }
+local scale<const> = { x = 2, y = 3 }
+return function(index, value) return names[index], value * scale.x + scale.y end`,
+		}],
+		['assigning the global require does not change require', `local called = false
+require = function(name) called = true; return { value = 99 } end
+local imported = require("fixture")
+return imported.value, called`, values(17, false), { fixture: 'return { value = 17 }' }],
+	]],
 	['sections', [
 		['bss storage through a struct array', `struct actor
 	hp: word
