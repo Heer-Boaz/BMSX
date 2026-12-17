@@ -246,7 +246,7 @@ local register<const> = function()
 							local group<const> = match.set_piece
 							if group.protesters == group.group_size then return end
 							match.referee.state_machines:dispatch('protest_started')
-							if group.protesters == 0 then return after_card(match) end
+							-- 1B0D4 yields once even when everyone arrived together.
 							return '/red/gathering'
 						end,
 					},

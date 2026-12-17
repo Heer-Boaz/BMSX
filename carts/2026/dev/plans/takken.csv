@@ -7317,7 +7317,7 @@ main,017168,fallthrough,01716A,gekoppeld,game/goal_sequence.await_cast + game/go
 main,01716E,jsr,0008D8,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,wacht een beurt met lopende viering of groot scorebord
 main,017174,bra,01715C,gekoppeld,game/goal_sequence.await_cast + game/goal_presentation.celebration,controleer na volgende veldbeurt
 main,01717A,jsr,000908,gekoppeld,game/goal_sequence.return_to_pitch,einde ritmespoor van de hoofdrol via content/celebrations.rhythm
-main,017184,jsr,001A58,open,,stop 38: duur cue_38 op gedeeld reactions-kanaal toetsen vóór einde viering
+main,017184,jsr,001A58,geen_effect,,cue 38 zonder lus duurt 173 beurten bij stap 40448 Q16 en 29761 Hz; goal plus scoreboard duurt 259
 main,01718E,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop applaudisserende tribune 3D op cheer
 main,017198,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop zwelgeluid 3F op play
 main,0171A2,jsr,001A58,gekoppeld,game/goal_sequence.return_to_pitch,stop alternatief 6C op hetzelfde cheer-kanaal als 3D
@@ -8562,183 +8562,183 @@ main,01AC30,jsr,0008D8,open,,
 main,01AC40,jsr,004582,open,,
 main,01AC48,jsr,0008D8,open,,
 main,01AC4E,bra,01AC1A,open,,
-main,01AC54,bne,01AC6C,open,,
-main,01AC54,fallthrough,01AC56,open,,
-main,01AC64,jsr,000A56,open,,
-main,01AC6A,rts,,open,,
-main,01AC6E,rts,,open,,
-main,01AC70,table,01AC94,open,,
-main,01AC72,table,01AEC0,open,,
+main,01AC54,bne,01AC6C,gekoppeld,game/match.advance_play + game/special_shot.receive,niet tijdens andere onderbreking overnemen
+main,01AC54,fallthrough,01AC56,gekoppeld,game/match.advance_play + game/special_shot.receive,lopende wedstrijd mag onderbroken worden
+main,01AC64,jsr,000A56,gekoppeld,game/match.advance_play + game/special_shot.receive,wedstrijdflow kiest afhandeling bij aanvaarde onderbreking
+main,01AC6A,rts,,gekoppeld,game/match.advance_play + game/special_shot.receive,aanvrager vervolgt nieuwe onderbreking
+main,01AC6E,rts,,gekoppeld,game/match.advance_play + game/special_shot.receive,afwijzing zonder overname via D2EE
+main,01AC70,table,01AC94,onbereikbaar,,nul alleen vóór aanvraag; 1AC5C zet 2–7 en 207DA zet 1 vóór uitvoering taak 30
+main,01AC72,table,01AEC0,gekoppeld,game/match.award_foul,review_foul start behandeling van geconstateerde overtreding
 main,01AC74,table,017578,gekoppeld,game/match.advance_play + game/set_piece.resolve_exit,eerste geregistreerde lijnoverschrijding start afhandeling
 main,01AC76,table,016E28,gekoppeld,game/goal_sequence.begin + game/goal_restart.advance,goal_scored neemt veld over
 main,01AC78,table,0173AC,gekoppeld,game/match.advance_play + game/formation.recall,keeper_service start hergroepering rond balpositie
-main,01AC7A,table,0193AA,open,,
-main,01AC7C,table,01AC94,open,,
+main,01AC7A,table,0193AA,gekoppeld,game/discipline.penalty,penalty_kickoff na geslaagde reguliere strafschop
+main,01AC7C,table,01AC94,gekoppeld,game/special_shot.receive,D2EE: super_shot_cutaway wordt door ontvanger uitgevoerd zonder eigen hervattingsprocedure
 main,01AC7E,table,017C9A,gekoppeld,game/restart_sequence.flight + game/flying_boot.settle,boot_lost activeert wachttijd
-main,01AC80,table,01AC94,open,,
-main,01AC82,table,01AC94,open,,
-main,01AC84,table,01AC94,open,,
-main,01AC86,table,01AC94,open,,
-main,01AC92,jmp,indirect,open,,
-main,01AC94,jsr,000A82,open,,
-main,01AC9C,jsr,0008D8,open,,
-main,01ACA6,bmi,01AC98,open,,
-main,01ACA6,fallthrough,01ACA8,open,,
-main,01ACA8,rts,,open,,
-main,01ACB2,jsr,0009E6,open,,
-main,01ACBC,jsr,0008D8,open,,
-main,01ACC6,bne,01ACB8,open,,
-main,01ACC6,fallthrough,01ACC8,open,,
-main,01ACC8,rts,,open,,
-main,01ACD4,bpl,01AD96,open,,
-main,01ACD4,fallthrough,01ACD8,open,,
-main,01ACE2,beq,01AD96,open,,
-main,01ACE2,fallthrough,01ACE6,open,,
-main,01ACF0,bcs,01ACF6,open,,
-main,01ACF0,fallthrough,01ACF2,open,,
-main,01AD00,bcs,01AD96,open,,
-main,01AD00,fallthrough,01AD04,open,,
-main,01AD0E,jsr,0008D8,open,,
-main,01AD18,jsr,001884,open,,
-main,01AD22,jsr,001884,open,,
-main,01AD2C,jsr,001884,open,,
-main,01AD36,jsr,001884,open,,
-main,01AD3E,jsr,01ACAA,open,,
-main,01AD54,jsr,0008D8,open,,
-main,01AD5E,jsr,000A56,open,,
-main,01AD68,jsr,0008D8,open,,
-main,01AD72,bne,01AD64,open,,
-main,01AD72,fallthrough,01AD74,open,,
-main,01AD78,jsr,001884,open,,
-main,01AD82,jsr,0008D8,open,,
-main,01AD8C,jsr,001A58,open,,
-main,01AD96,rts,,open,,
-main,01AD9C,beq,01AE3E,open,,
-main,01AD9C,fallthrough,01ADA0,open,,
-main,01ADAA,jsr,0008D8,open,,
-main,01ADB4,jsr,000A56,open,,
-main,01ADBE,jsr,000A56,open,,
-main,01ADC8,jsr,000A56,open,,
-main,01ADD2,bpl,01ADF2,open,,
-main,01ADD2,fallthrough,01ADD4,open,,
-main,01ADD8,jsr,001884,open,,
-main,01ADE2,jsr,001884,open,,
-main,01ADEC,jsr,001884,open,,
-main,01AE12,jsr,0008D8,open,,
-main,01AE1C,bne,01AE0E,open,,
-main,01AE1C,fallthrough,01AE1E,open,,
-main,01AE22,jsr,001A58,open,,
-main,01AE3E,rts,,open,,
-main,01AE4A,beq,01AE50,open,,
-main,01AE4A,fallthrough,01AE4C,open,,
-main,01AE5A,beq,01AE7A,open,,
-main,01AE5A,fallthrough,01AE5C,open,,
-main,01AE5E,beq,01AE7A,open,,
-main,01AE5E,fallthrough,01AE60,open,,
-main,01AE68,bpl,01AE6C,open,,
-main,01AE68,fallthrough,01AE6A,open,,
-main,01AE74,bpl,01AE78,open,,
-main,01AE74,fallthrough,01AE76,open,,
-main,01AE80,counter expired,01AE84,open,,
-main,01AE80,dbra,01AE56,open,,
-main,01AE84,rts,,open,,
-main,01AE90,beq,01AE96,open,,
-main,01AE90,fallthrough,01AE92,open,,
-main,01AEA2,bcs,01AEAC,open,,
-main,01AEA2,fallthrough,01AEA4,open,,
-main,01AEB0,counter expired,01AEB4,open,,
-main,01AEB0,dbra,01AEA0,open,,
-main,01AEBE,rts,,open,,
-main,01AEC4,bne,01AED0,open,,
-main,01AEC4,fallthrough,01AEC6,open,,
-main,01AECA,jsr,001884,open,,
-main,01AEF0,ble,01AEF8,open,,
-main,01AEF0,fallthrough,01AEF2,open,,
-main,01AEF6,bra,01AF02,open,,
-main,01AEFC,bge,01AF02,open,,
-main,01AEFC,fallthrough,01AEFE,open,,
-main,01AF06,ble,01AF0E,open,,
-main,01AF06,fallthrough,01AF08,open,,
-main,01AF0C,bra,01AF18,open,,
-main,01AF12,bge,01AF18,open,,
-main,01AF12,fallthrough,01AF14,open,,
-main,01AF20,jsr,01ACA2,open,,
-main,01AF46,bcc,01AF66,open,,
-main,01AF46,fallthrough,01AF48,open,,
-main,01AF50,bhi,01AF66,open,,
-main,01AF50,fallthrough,01AF52,open,,
-main,01AF52,beq,01B000,open,,
-main,01AF52,fallthrough,01AF56,open,,
-main,01AF5A,beq,01B000,open,,
-main,01AF5A,fallthrough,01AF5E,open,,
-main,01AF62,beq,01B000,open,,
-main,01AF62,fallthrough,01AF66,open,,
-main,01AF66,jsr,01F732,open,,
-main,01AF7A,jsr,000AF4,open,,
-main,01AF90,jsr,000AF4,open,,
-main,01AF9A,bpl,01AFA6,open,,
-main,01AF9A,fallthrough,01AF9C,open,,
-main,01AFA0,jsr,001884,open,,
-main,01AFA8,jsr,01ACAA,open,,
-main,01AFB6,bcs,01AFBA,open,,
-main,01AFB6,fallthrough,01AFB8,open,,
+main,01AC80,table,01AC94,onbereikbaar,,2DEAE schrijft menuwaarde 8 zonder taak 30 te starten
+main,01AC82,table,01AC94,onbereikbaar,,geen waarde 9 onder aanvragers van taak 30 via 1AC50 of 207CE
+main,01AC84,table,01AC94,onbereikbaar,,geen waarde 10 onder aanvragers van taak 30 via 1AC50 of 207CE
+main,01AC86,table,01AC94,onbereikbaar,,geen waarde 11 onder aanvragers van taak 30 via 1AC50 of 207CE
+main,01AC92,jmp,indirect,gekoppeld,game/match_flow + game/restart_sequence,taak 30 kiest onderbreking uit tabel 1AC70–1AC86
+main,01AC94,jsr,000A82,bord,,A82 beëindigt taak 30 zonder hervatting voor ontvangerschot
+main,01AC9C,jsr,0008D8,gekoppeld,game/restart_sequence.issue_card + game/relations.available,volgende veldbeurt voor overtredende speler
+main,01ACA6,bmi,01AC98,gekoppeld,game/restart_sequence.issue_card + game/relations.available,nog op opdracht of in actie
+main,01ACA6,fallthrough,01ACA8,gekoppeld,game/restart_sequence.issue_card + game/relations.available,overtreder vrij voor kaart
+main,01ACA8,rts,,gekoppeld,game/restart_sequence.issue_card + game/relations.available,beoordeel speler nu
+main,01ACB2,jsr,0009E6,gekoppeld,content/restart_presentation + game/restart_sequence + game/pitch_invader,start bord 6 of 7 of 15h in bijbehorende Timeline
+main,01ACBC,jsr,0008D8,gekoppeld,content/restart_presentation + game/restart_sequence + game/pitch_invader,doorloop bord per beurt
+main,01ACC6,bne,01ACB8,gekoppeld,content/restart_presentation + game/restart_sequence + game/pitch_invader,bord nog bezig
+main,01ACC6,fallthrough,01ACC8,gekoppeld,content/restart_presentation + game/restart_sequence + game/pitch_invader,bord afgelopen
+main,01ACC8,rts,,gekoppeld,content/restart_presentation + game/restart_sequence + game/pitch_invader,vervolg onderbreking na bord
+main,01ACD4,bpl,01AD96,uitgesteld,,demo zonder veldbestormer
+main,01ACD4,fallthrough,01ACD8,gekoppeld,game/pitch_invader.due,betaalde wedstrijd leest operatorinstelling
+main,01ACE2,beq,01AD96,gekoppeld,game/pitch_invader.due,zonder punten geen wijziging
+main,01ACE2,fallthrough,01ACE6,gekoppeld,game/pitch_invader.due,weeg tellerbijdrage
+main,01ACF0,bcs,01ACF6,gekoppeld,game/pitch_invader.due,niveau onder 5 telt eenmaal
+main,01ACF0,fallthrough,01ACF2,gekoppeld,game/pitch_invader.due,niveau vanaf 5 telt viermaal
+main,01AD00,bcs,01AD96,gekoppeld,game/pitch_invader.due,onder 120 bewaar punten
+main,01AD00,fallthrough,01AD04,gekoppeld,game/pitch_invader.due,vanaf 120 start onderbreking en verbruik punten
+main,01AD0E,jsr,0008D8,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,wait 60 beurten
+main,01AD18,jsr,001884,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,happening roept cue 45
+main,01AD22,jsr,001884,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,interruption_music start 67
+main,01AD2C,jsr,001884,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,stands.opening start 3C indien aan
+main,01AD36,jsr,001884,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,stands.opening start 6B indien aan
+main,01AD3E,jsr,01ACAA,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,show.sign toont HAPPENING tot eindtijd
+main,01AD54,jsr,0008D8,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,lead wacht 40 beurten plus volgordeverschil voor lijnoproep
+main,01AD5E,jsr,000A56,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,arrival zet veldbestormer en achtervolger in beweging
+main,01AD68,jsr,0008D8,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,volgende beurt tot veldbestormer vertrokken is
+main,01AD72,bne,01AD64,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,wacht op vrijgave door taak 32
+main,01AD72,fallthrough,01AD74,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,na 25660 begint laatste wachttijd
+main,01AD78,jsr,001884,geen_effect,,fade 9A voor 67 volgt ná stop 25668 in dezelfde taakbeurt als 25660
+main,01AD82,jsr,0008D8,gekoppeld,game/pitch_invader.sequence + game/pitch_invader.announce,returning 130 beurten
+main,01AD8C,jsr,001A58,geen_effect,,67 al gestopt door 25668 en geen nieuwe inzet tijdens returning
+main,01AD96,rts,,gekoppeld,game/restart_sequence.finish_card + game/restart_sequence.award_boundary,hervat kaartpauze of lijnprocedure
+main,01AD9C,beq,01AE3E,gekoppeld,game/restart_sequence.after_card,zonder patiënt direct naar pauze of bezwaar
+main,01AD9C,fallthrough,01ADA0,gekoppeld,game/restart_sequence.after_card,met patiënt naar treatment
+main,01ADAA,jsr,0008D8,gekoppeld,game/treatment,call wacht 60 beurten
+main,01ADB4,jsr,000A56,gekoppeld,game/treatment,summon plaatst eerste begeleider
+main,01ADBE,jsr,000A56,gekoppeld,game/treatment,summon plaatst tweede begeleider
+main,01ADC8,jsr,000A56,gekoppeld,game/treatment,summon plaatst brancard
+main,01ADD2,bpl,01ADF2,uitgesteld,,demo slaat muziek en publiek over
+main,01ADD2,fallthrough,01ADD4,gekoppeld,game/treatment,betaalde wedstrijd start muziek en publiek
+main,01ADD8,jsr,001884,gekoppeld,game/treatment,interruption_music voor behandeling
+main,01ADE2,jsr,001884,gekoppeld,game/treatment,stands.opening start 3C indien aan
+main,01ADEC,jsr,001884,gekoppeld,game/treatment,stands.opening start 6B indien aan
+main,01AE12,jsr,0008D8,gekoppeld,game/treatment,carry volgt patiënt en clear wacht afvoer af
+main,01AE1C,bne,01AE0E,gekoppeld,game/treatment,brancard nog niet klaar
+main,01AE1C,fallthrough,01AE1E,gekoppeld,game/treatment,einde afvoer
+main,01AE22,jsr,001A58,gekoppeld,game/treatment,finish stopt muziek zonder fade
+main,01AE3E,rts,,gekoppeld,game/treatment,terug naar kaartprocedure met camera op overtreder en blessureteller nul na vervoer
+main,01AE4A,beq,01AE50,gekoppeld,game/restart_sequence.gather_protesters,thuisploeg doorzoeken
+main,01AE4A,fallthrough,01AE4C,gekoppeld,game/restart_sequence.gather_protesters,uitploeg doorzoeken
+main,01AE5A,beq,01AE7A,gekoppeld,game/restart_sequence.gather_protesters,overtreder uitsluiten
+main,01AE5A,fallthrough,01AE5C,gekoppeld,game/restart_sequence.gather_protesters,ploeggenoot toetsen
+main,01AE5E,beq,01AE7A,gekoppeld,game/restart_sequence.gather_protesters,lege veldplaats overslaan
+main,01AE5E,fallthrough,01AE60,gekoppeld,game/restart_sequence.gather_protesters,afstand tot arbiter berekenen
+main,01AE68,bpl,01AE6C,gekoppeld,game/restart_sequence.gather_protesters,niet-negatieve X-afstand
+main,01AE68,fallthrough,01AE6A,gekoppeld,game/restart_sequence.gather_protesters,absolute waarde negatieve X-afstand
+main,01AE74,bpl,01AE78,gekoppeld,game/restart_sequence.gather_protesters,niet-negatieve Y-afstand
+main,01AE74,fallthrough,01AE76,gekoppeld,game/restart_sequence.gather_protesters,absolute waarde negatieve Y-afstand
+main,01AE80,counter expired,01AE84,gekoppeld,game/restart_sequence.gather_protesters,tien plaatsen beschouwd
+main,01AE80,dbra,01AE56,gekoppeld,game/restart_sequence.gather_protesters,volgende veldplaats
+main,01AE84,rts,,gekoppeld,game/restart_sequence.gather_protesters,Manhattan-afstanden in selectie verwerkt
+main,01AE90,beq,01AE96,gekoppeld,game/restart_sequence.gather_protesters,thuisploeg voor keuze
+main,01AE90,fallthrough,01AE92,gekoppeld,game/restart_sequence.gather_protesters,uitploeg voor keuze
+main,01AEA2,bcs,01AEAC,gekoppeld,game/restart_sequence.gather_protesters,eerdere kleinere afstand behouden
+main,01AEA2,fallthrough,01AEA4,gekoppeld,game/restart_sequence.gather_protesters,ook bij gelijke afstand laatste speler kiezen
+main,01AEB0,counter expired,01AEB4,gekoppeld,game/restart_sequence.gather_protesters,speler gekozen
+main,01AEB0,dbra,01AEA0,gekoppeld,game/restart_sequence.gather_protesters,volgende kandidaat
+main,01AEBE,rts,,gekoppeld,game/restart_sequence.gather_protesters,join_protest sluit speler uit bij volgende keuze
+main,01AEC4,bne,01AED0,gekoppeld,game/match.award_foul,bounce of pinned onderdrukt korte publieksreactie
+main,01AEC4,fallthrough,01AEC6,gekoppeld,game/match.award_foul,korte reactie toegestaan
+main,01AECA,jsr,001884,gekoppeld,game/match.award_foul,crowd_foul indien 38 door geluidsmasker komt
+main,01AEF0,ble,01AEF8,gekoppeld,rules/officiating.spot,X hoogstens 1900
+main,01AEF0,fallthrough,01AEF2,gekoppeld,rules/officiating.spot,X begrenzen tot 1900
+main,01AEF6,bra,01AF02,gekoppeld,rules/officiating.spot,na bovengrens X naar Y
+main,01AEFC,bge,01AF02,gekoppeld,rules/officiating.spot,X minimaal -1900
+main,01AEFC,fallthrough,01AEFE,gekoppeld,rules/officiating.spot,X begrenzen tot -1900
+main,01AF06,ble,01AF0E,gekoppeld,rules/officiating.spot,Y hoogstens 1800
+main,01AF06,fallthrough,01AF08,gekoppeld,rules/officiating.spot,Y begrenzen tot 1800
+main,01AF0C,bra,01AF18,gekoppeld,rules/officiating.spot,bovenste waarde Y vast
+main,01AF12,bge,01AF18,gekoppeld,rules/officiating.spot,Y minimaal 200
+main,01AF12,fallthrough,01AF14,gekoppeld,rules/officiating.spot,Y begrenzen tot 200
+main,01AF20,jsr,01ACA2,gekoppeld,game/restart_sequence.issue_card,wacht op beschikbare overtreder vóór camera en telling
+main,01AF46,bcc,01AF66,gekoppeld,game/discipline.decide + rules/officiating.dismiss,vier spelers weg dus geel
+main,01AF46,fallthrough,01AF48,gekoppeld,game/discipline.decide + rules/officiating.dismiss,nog ruimte voor rood
+main,01AF50,bhi,01AF66,gekoppeld,game/discipline.decide + rules/officiating.dismiss,teller boven negen dus geel
+main,01AF50,fallthrough,01AF52,gekoppeld,game/discipline.decide + rules/officiating.dismiss,toets grenswaarden
+main,01AF52,beq,01B000,gekoppeld,game/discipline.decide + rules/officiating.dismiss,negende overtreding rood
+main,01AF52,fallthrough,01AF56,gekoppeld,game/discipline.decide + rules/officiating.dismiss,toets zes
+main,01AF5A,beq,01B000,gekoppeld,game/discipline.decide + rules/officiating.dismiss,zesde overtreding rood
+main,01AF5A,fallthrough,01AF5E,gekoppeld,game/discipline.decide + rules/officiating.dismiss,toets drie
+main,01AF62,beq,01B000,gekoppeld,game/discipline.decide + rules/officiating.dismiss,derde overtreding rood
+main,01AF62,fallthrough,01AF66,gekoppeld,game/discipline.decide + rules/officiating.dismiss,anders geel
+main,01AF66,jsr,01F732,geen_effect,,1F732 is RTS
+main,01AF7A,jsr,000AF4,gekoppeld,game/restart_sequence.issue_card,card_decided activeert arbiter
+main,01AF90,jsr,000AF4,gekoppeld,game/restart_sequence.issue_card,receive_card start gele reactie
+main,01AF9A,bpl,01AFA6,uitgesteld,,demo geen 65
+main,01AF9A,fallthrough,01AF9C,gekoppeld,game/restart_sequence.issue_card,betaalde wedstrijd speelt 65
+main,01AFA0,jsr,001884,gekoppeld,game/restart_sequence.issue_card,player_booked start foul
+main,01AFA8,jsr,01ACAA,gekoppeld,content/restart_presentation.yellow_card,FOUL vóór geel
+main,01AFB6,bcs,01AFBA,gekoppeld,game/restart_sequence.regroup_defence,thuisverdediging oproepen
+main,01AFB6,fallthrough,01AFB8,gekoppeld,game/restart_sequence.regroup_defence,uitverdediging oproepen
 main,01AFBC,jsr,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,verdedigende ploeg na geel via restart_sequence.regroup_defence
-main,01AFC4,jsr,01ACAA,open,,
+main,01AFC4,jsr,01ACAA,gekoppeld,content/restart_presentation.yellow_card,wacht op einde geel bord
 main,01AFC8,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,einde gele kaart verwijdert het paneel
-main,01AFCE,jsr,01AD98,open,,
-main,01AFD6,jsr,0008D8,open,,
-main,01AFEC,jsr,000AF4,open,,
-main,01AFF6,jsr,001A58,open,,
-main,01AFFC,bra,01B190,open,,
-main,01B000,jsr,01F732,open,,
-main,01B014,jsr,000AF4,open,,
-main,01B02E,jsr,000AF4,open,,
-main,01B036,jsr,01ACAA,open,,
-main,01B044,jsr,0009E6,open,,
-main,01B04E,bpl,01B06E,open,,
-main,01B04E,fallthrough,01B050,open,,
-main,01B054,jsr,001884,open,,
-main,01B05E,jsr,001884,open,,
-main,01B068,jsr,001884,open,,
-main,01B06E,jsr,001FBC,open,,
-main,01B07A,bne,01B07E,open,,
-main,01B07A,fallthrough,01B07C,open,,
-main,01B086,jsr,01AE40,open,,
-main,01B08A,jsr,01AE86,open,,
-main,01B09C,jsr,000AF4,open,,
-main,01B0A4,counter expired,01B0A8,open,,
-main,01B0A4,dbra,01B08A,open,,
-main,01B0B0,jsr,0008D8,open,,
-main,01B0BA,beq,01B0AC,open,,
-main,01B0BA,fallthrough,01B0BC,open,,
-main,01B0C6,jsr,000AF4,open,,
-main,01B0D4,jsr,0008D8,open,,
-main,01B0DC,bmi,01B0E4,open,,
-main,01B0DC,fallthrough,01B0DE,open,,
-main,01B0E2,bne,01B0D0,open,,
-main,01B0E2,fallthrough,01B0E4,open,,
-main,01B0E4,jsr,01AD98,open,,
-main,01B0EC,jsr,0008D8,open,,
-main,01B0F6,jsr,001A58,open,,
-main,01B100,bpl,01B10C,open,,
-main,01B100,fallthrough,01B102,open,,
-main,01B106,jsr,001884,open,,
-main,01B116,jsr,0009E6,open,,
-main,01B134,jsr,000AF4,open,,
-main,01B13E,jsr,0008D8,open,,
-main,01B148,bne,01B13A,open,,
-main,01B148,fallthrough,01B14A,open,,
+main,01AFCE,jsr,01AD98,gekoppeld,game/restart_sequence.after_card,behandeling na geel indien patiënt
+main,01AFD6,jsr,0008D8,gekoppeld,game/restart_sequence.register,caution_wait 60 beurten
+main,01AFEC,jsr,000AF4,gekoppeld,game/restart_sequence.finish_card,release_actor laat overtreder na geel los
+main,01AFF6,jsr,001A58,gekoppeld,game/restart_sequence.finish_card,stop muziek 65
+main,01AFFC,bra,01B190,gekoppeld,game/restart_sequence.finish_card,gemeenschappelijke veldbestormingscontrole na geel
+main,01B000,jsr,01F732,geen_effect,,1F732 is RTS
+main,01B014,jsr,000AF4,gekoppeld,game/restart_sequence.issue_card,card_decided activeert arbiter voor rood
+main,01B02E,jsr,000AF4,gekoppeld,game/restart_sequence.issue_card,receive_card start rode reactie
+main,01B036,jsr,01ACAA,gekoppeld,content/restart_presentation.red_card,FOUL vóór rood
+main,01B044,jsr,0009E6,gekoppeld,content/restart_presentation.red_card,rood bord loopt parallel aan protest
+main,01B04E,bpl,01B06E,uitgesteld,,geen publiek bij demo
+main,01B04E,fallthrough,01B050,gekoppeld,game/restart_sequence.gather_protesters,betaalde wedstrijd activeert tribune
+main,01B054,jsr,001884,gekoppeld,game/restart_sequence.gather_protesters,stands.reaction cue 3E
+main,01B05E,jsr,001884,gekoppeld,game/restart_sequence.gather_protesters,stands.opening cue 3C
+main,01B068,jsr,001884,gekoppeld,game/restart_sequence.gather_protesters,stands.opening cue 6B
+main,01B06E,jsr,001FBC,gekoppeld,game/restart_sequence.gather_protesters,één toevalswaarde voor groepsgrootte
+main,01B07A,bne,01B07E,gekoppeld,game/restart_sequence.gather_protesters,behoud 0–2 extra spelers
+main,01B07A,fallthrough,01B07C,gekoppeld,game/restart_sequence.gather_protesters,3 wordt één extra speler
+main,01B086,jsr,01AE40,gekoppeld,game/restart_sequence.gather_protesters,afstand tot arbiter bepalen
+main,01B08A,jsr,01AE86,gekoppeld,game/restart_sequence.gather_protesters,dichtstbijzijnde nog niet opgeroepen ploeggenoot
+main,01B09C,jsr,000AF4,gekoppeld,game/restart_sequence.gather_protesters,join_protest met volgnummer
+main,01B0A4,counter expired,01B0A8,gekoppeld,game/restart_sequence.gather_protesters,groep compleet
+main,01B0A4,dbra,01B08A,gekoppeld,game/restart_sequence.gather_protesters,volgende deelnemer
+main,01B0B0,jsr,0008D8,gekoppeld,game/restart_sequence.register,arrival wacht per beurt
+main,01B0BA,beq,01B0AC,gekoppeld,game/restart_sequence.register,niemand gearriveerd
+main,01B0BA,fallthrough,01B0BC,gekoppeld,game/restart_sequence.register,eerste aankomst
+main,01B0C6,jsr,000AF4,gekoppeld,game/restart_sequence.register,protest_started wekt arbiter
+main,01B0D4,jsr,0008D8,gekoppeld,game/restart_sequence.register,gathering wacht minimaal één beurt ook bij gelijktijdige aankomst
+main,01B0DC,bmi,01B0E4,gekoppeld,game/restart_sequence.register,na 281 beurten altijd verder
+main,01B0DC,fallthrough,01B0DE,gekoppeld,game/restart_sequence.register,controleer overige deelnemers
+main,01B0E2,bne,01B0D0,gekoppeld,game/restart_sequence.register,wacht op ontbrekende deelnemers
+main,01B0E2,fallthrough,01B0E4,gekoppeld,game/restart_sequence.register,groep gearriveerd
+main,01B0E4,jsr,01AD98,gekoppeld,game/restart_sequence.after_card,behandeling na protest indien patiënt
+main,01B0EC,jsr,0008D8,gekoppeld,game/restart_sequence.register,objections duurt 120 beurten
+main,01B0F6,jsr,001A58,gekoppeld,game/restart_sequence.release_offender,stop tribune 3E via break
+main,01B100,bpl,01B10C,uitgesteld,,geen vertreknummer in demo
+main,01B100,fallthrough,01B102,gekoppeld,game/restart_sequence.release_offender,vertrekmuziek in betaalde wedstrijd
+main,01B106,jsr,001884,gekoppeld,game/restart_sequence.release_offender,player_sent_off start 66
+main,01B116,jsr,0009E6,gekoppeld,game/restart_sequence.register,departure toont send_off onafhankelijk van wandeling
+main,01B134,jsr,000AF4,gekoppeld,game/restart_sequence.register,release_actor laat overtreder vertrekken
+main,01B13E,jsr,0008D8,gekoppeld,game/restart_sequence.register,walking controleert vertrek per beurt
+main,01B148,bne,01B13A,gekoppeld,game/restart_sequence.register,overtreder nog onderweg
+main,01B148,fallthrough,01B14A,gekoppeld,game/restart_sequence.register,disperse laat groep uiteen gaan
 main,01B14E,jsr,02A252,gekoppeld,game/restart_sequence.clear_offender,na vertrek van de weggestuurde speler verdwijnt het paneel
-main,01B158,jsr,0008D8,open,,
-main,01B168,bcs,01B16C,open,,
-main,01B168,fallthrough,01B16A,open,,
+main,01B158,jsr,0008D8,gekoppeld,game/restart_sequence.register,twee beurten tot regroup_defence
+main,01B168,bcs,01B16C,gekoppeld,game/restart_sequence.register,thuisploeg herstellen
+main,01B168,fallthrough,01B16A,gekoppeld,game/restart_sequence.register,uitploeg herstellen
 main,01B16E,jsr,017554,gekoppeld,game/set_piece.appoint + game/formation.recall,verdedigende ploeg na rood via restart_sequence.regroup_defence
-main,01B178,jsr,0008D8,open,,
+main,01B178,jsr,0008D8,gekoppeld,game/restart_sequence.register,exit_wait na twee extra beurten
 main,01B180,jsr,00D0C6,gekoppeld,restart_sequence.finish_card,roster.remove voor bestrafte speler
-main,01B18A,jsr,001A58,open,,
-main,01B194,jsr,01ACD0,open,,
-main,01B19C,jsr,0008D8,open,,
-main,01B1A6,jsr,001A58,open,,
+main,01B18A,jsr,001A58,gekoppeld,game/restart_sequence.finish_card,stop vertrekmuziek
+main,01B194,jsr,01ACD0,gekoppeld,game/restart_sequence.finish_card,controleer veldbestormer na kaart
+main,01B19C,jsr,0008D8,gekoppeld,game/restart_sequence.register,card_pause duurt 30 beurten
+main,01B1A6,jsr,001A58,geen_effect,,cue 38 zonder lus duurt 173 beurten bij stap 40448 Q16 en 29761 Hz; beide kaartborden duren langer
 main,01B1AC,jsr,02A252,geen_effect,,tweede wisactie na geel (1AFC8) of rood (1B14E); geen nieuwe publicatie tussendoor
 main,01B1B2,bra,017D1E,gekoppeld,game/restart_sequence + game/discipline.restart_play,na kaartpauze hervatten via resume
 main,01B49C,jsr,000A82,open,,
