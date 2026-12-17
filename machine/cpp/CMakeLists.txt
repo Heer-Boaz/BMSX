@@ -613,10 +613,6 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_proxy.c
 			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
 		)
-		add_executable(bmsx_snesmini_display_restore
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/display_restore/display_restore.c
-		)
-		target_include_directories(bmsx_snesmini_display_restore PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
 	endif()
 
 	add_executable(bmsx_libretro_host

@@ -138,8 +138,8 @@ from a Mini after a long session cannot be compared.
 The host renders each frame into a buffer the display engine scans out and
 scales, and gives the display back to the console framebuffer when it exits.
 A host killed with `kill -9` cannot: Clover's menu then shows scaled and cut
-off. `restore_display.sh --ssh USER@HOST` puts the console framebuffer back
-(it needs the Mini host build).
+off. Rebooting the Mini restores it, and so does any BMSX game that is started
+and quit normally: the host takes the console's layout from fb0 itself.
 
 ## Integrated GLES2 draw-target comparison
 
