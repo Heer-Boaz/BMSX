@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.681 | 3.403 | 9.096 | 1 | 299 | 121 | 47 | 1.714 | 23,18% |
+| main | 14.681 | 3.615 | 8.861 | 1 | 308 | 127 | 47 | 1.722 | 24,62% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.194 | 3.403 | 9.096 | 1 | 312 | 121 | 47 | 2.214 | 22,40% |
+| Samen | 15.194 | 3.615 | 8.861 | 1 | 321 | 127 | 47 | 2.222 | 23,79% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 06798 · 070F8–0727C · 169F2–16E24 | Projectie en volgcamera | Een negatief projectiequotiënt met positief laagwoord valt buiten beeld. Een vrije verticale stap van nul wist ook de restfractie van de vorige vaste kadrering. |
 | 03B1E · 06D78–06E2E · 2F372–2F3F0 | Instelbare startronde en stijgende camera op het rondebord | Alle 64 hoogtes en verticale posities statisch nagerekend. De startbeurt ten opzichte van het bord is afgeleid uit 6CBC en niet dynamisch vergeleken. |
 | 00FD8 · 01020–017A4 · 0029A | Muntgeluid en gedeeld saldo | Beide contacten vóór de blokkering verwerken. Eén bel per munt vanaf de volgende beurt; vijf stille wachtbeurten bij een volgende aanvraag. |
 | 07A52–07A82 · 0C704 | Beginranglijsten en staande veldspeler | Beide lijsten starten per ploeg met de eerste vier veldspelers. Op schaal 20000h gebruikt de staande pose de verre strook en de looppose de nabije. |

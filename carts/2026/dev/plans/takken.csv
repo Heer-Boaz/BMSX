@@ -2220,7 +2220,7 @@ main,006788,ble,0067CA,gekoppeld,video/camera.project_relative,niet-positieve gr
 main,006788,fallthrough,00678A,gekoppeld,video/camera.project_relative,deel verticale grondterm
 main,006794,bmi,0067A0,gekoppeld,video/camera.project_relative,negatieve rij via extrapolatie
 main,006794,fallthrough,006796,gekoppeld,video/camera.project_relative,controleer teken van volledig quotiënt
-main,006798,bmi,0067CA,uitgesteld,video/camera.project_relative,negatief lang resultaat met niet-negatief laag woord niet afzonderlijk afgewezen in Lua; bereik bepalen
+main,006798,bmi,0067CA,gekoppeld,video/camera.project_relative,negatief lang resultaat met niet-negatief laag woord afwijzen als ongeldige diepte
 main,006798,fallthrough,00679A,gekoppeld,video/camera.project_relative,controleer rij tegen 224
 main,00679E,bcs,0067AA,gekoppeld,video/camera.project_relative,schaal uit lineaire veldreeks binnen beeld
 main,00679E,fallthrough,0067A0,gekoppeld,video/camera.project_relative,extrapoleer na laatste lijn
@@ -2370,50 +2370,50 @@ main,0070DC,jsr,000A82,open,,
 main,0070F2,counter expired,0070F6,open,,
 main,0070F2,dbra,0070F0,open,,
 main,0070F6,rts,,open,,
-main,0070FC,jsr,007126,open,,
-main,007106,bne,00711A,open,,
-main,007106,fallthrough,007108,open,,
-main,00710C,jsr,0008D8,open,,
-main,007118,bne,007108,open,,
-main,007118,fallthrough,00711A,open,,
-main,007124,bhi,0070F8,open,,
-main,007124,fallthrough,007126,open,,
-main,00712E,ble,007134,open,,
-main,00712E,fallthrough,007130,open,,
-main,007148,blt,007162,open,,
-main,007148,fallthrough,00714A,open,,
-main,007158,jsr,0071FC,open,,
-main,00715E,jsr,00723A,open,,
-main,007162,rts,,open,,
-main,007168,jsr,007192,open,,
-main,007172,bne,007186,open,,
-main,007172,fallthrough,007174,open,,
-main,007178,jsr,0008D8,open,,
-main,007184,bne,007174,open,,
-main,007184,fallthrough,007186,open,,
-main,007190,blt,007164,open,,
-main,007190,fallthrough,007192,open,,
-main,00719A,bge,0071A0,open,,
-main,00719A,fallthrough,00719C,open,,
-main,0071B8,bgt,0071CE,open,,
-main,0071B8,fallthrough,0071BA,open,,
-main,0071C4,jsr,0071FC,open,,
-main,0071CA,jsr,00723A,open,,
-main,0071CE,rts,,open,,
-main,0071D2,bmi,0071E8,open,,
-main,0071D2,fallthrough,0071D4,open,,
-main,0071DC,ble,0071E2,open,,
-main,0071DC,fallthrough,0071DE,open,,
-main,0071E6,rts,,open,,
-main,0071F0,bge,0071F6,open,,
-main,0071F0,fallthrough,0071F2,open,,
-main,0071FA,rts,,open,,
-main,007230,jsr,0038DC,open,,
-main,007238,rts,,open,,
-main,007240,bne,007238,open,,
-main,007240,fallthrough,007242,open,,
-main,007274,jsr,0038DC,open,,
-main,00727C,rts,,open,,
+main,0070FC,jsr,007126,gekoppeld,video/camera.pan,eerste vijftien naar links
+main,007106,bne,00711A,gekoppeld,video/camera.pan,directe terugspoelpositie in video/replay_buffer.draw
+main,007106,fallthrough,007108,gekoppeld,video/camera.pan,gewone pan verdeelt afstand over beurten
+main,00710C,jsr,0008D8,gekoppeld,video/camera.pan,resterende X-afstand en Y-stap voor volgende beurt
+main,007118,bne,007108,onbereikbaar,,veldtypen uit 3112C zetten bit twee niet en 102D4 en 2C5E6 wijzigen alleen een en vier
+main,007118,fallthrough,00711A,gekoppeld,video/camera.pan,verwerk rest na één beurt
+main,007124,bhi,0070F8,gekoppeld,video/camera.pan,meer dan vijftien naar links
+main,007124,fallthrough,007126,gekoppeld,video/camera.pan,laatste linkerstap
+main,00712E,ble,007134,gekoppeld,video/camera.pan,linkergrens niet overschreden
+main,00712E,fallthrough,007130,gekoppeld,video/camera.pan,begrens scroll_x op min 400
+main,007148,blt,007162,bord,,binnen geladen kolomring links
+main,007148,fallthrough,00714A,bord,,schuif F3-kolomring naar links
+main,007158,jsr,0071FC,bord,,vul reclamekolom aan linkerrand
+main,00715E,jsr,00723A,bord,,vul grasmatkolom aan linkerrand
+main,007162,rts,,gekoppeld,video/camera.pan,linkerstap gereed
+main,007168,jsr,007192,gekoppeld,video/camera.pan,eerste vijftien naar rechts
+main,007172,bne,007186,gekoppeld,video/camera.pan,direct naar opgeslagen positie via video/replay_buffer.draw
+main,007172,fallthrough,007174,gekoppeld,video/camera.pan,gewone pan wacht volgende beurt
+main,007178,jsr,0008D8,gekoppeld,video/camera.pan,onthoud resterende horizontale verplaatsing en stel Y uit
+main,007184,bne,007174,onbereikbaar,,veldtypen uit 3112C zetten bit drie niet en 102D4 en 2C5E6 wijzigen alleen een en vier
+main,007184,fallthrough,007186,gekoppeld,video/camera.pan,na één beurt restant uitvoeren
+main,007190,blt,007164,gekoppeld,video/camera.pan,meer dan vijftien naar rechts
+main,007190,fallthrough,007192,gekoppeld,video/camera.pan,laatste rechterstap
+main,00719A,bge,0071A0,gekoppeld,video/camera.pan,rechtergrens niet overschreden
+main,00719A,fallthrough,00719C,gekoppeld,video/camera.pan,begrens scroll_x op 400
+main,0071B8,bgt,0071CE,bord,,binnen geladen kolomring rechts
+main,0071B8,fallthrough,0071BA,bord,,schuif F3-kolomring naar rechts
+main,0071C4,jsr,0071FC,bord,,vul reclamekolom aan rechterrand
+main,0071CA,jsr,00723A,bord,,vul grasmatkolom aan rechterrand
+main,0071CE,rts,,gekoppeld,video/camera.pan,rechterstap gereed
+main,0071D2,bmi,0071E8,onbereikbaar,,enige aanroep 16E0C is na negatieve afsplitsing 16E0A
+main,0071D2,fallthrough,0071D4,gekoppeld,video/camera.pan,positieve stap optellen
+main,0071DC,ble,0071E2,gekoppeld,video/camera.pan,verticale positie hoogstens 368
+main,0071DC,fallthrough,0071DE,gekoppeld,video/camera.pan,begrens op 368
+main,0071E6,rts,,gekoppeld,video/camera.pan,positieve verticale stap voltooid
+main,0071F0,bge,0071F6,gekoppeld,video/camera.pan,verticale positie minstens min zestien
+main,0071F0,fallthrough,0071F2,gekoppeld,video/camera.pan,begrens op min zestien
+main,0071FA,rts,,gekoppeld,video/camera.pan,negatieve verticale stap voltooid
+main,007230,jsr,0038DC,gekoppeld,dev/tools/stadium_art.py,verwerk reclamekolom uit descriptor op 3112C plus stadionslot plus twintig
+main,007238,rts,,gekoppeld,dev/tools/stadium_art.py,reclame in de achtkoloms herhaling van de atlas
+main,007240,bne,007238,onbereikbaar,,geen descriptortype uit 3112C zet bit vijf en gewijzigde bits 1948 zijn een en vier
+main,007240,fallthrough,007242,gekoppeld,dev/tools/pitch_art.py,grasmatkolom beschikbaar
+main,007274,jsr,0038DC,gekoppeld,dev/tools/pitch_art.py,verwerk veldkolom uit 3128A of 31316
+main,00727C,rts,,gekoppeld,dev/tools/pitch_art.py,veldkolom in gepakte pagina
 main,0072C4,bcc,00733A,open,,
 main,0072C4,fallthrough,0072C6,open,,
 main,0072CA,bne,00733A,open,,
@@ -6990,197 +6990,197 @@ main,0141AE,dbra,0141AC,open,,
 main,0141CE,beq,0141D4,open,,
 main,0141CE,fallthrough,0141D0,open,,
 main,0141F0,rts,,open,,
-main,0169F2,table,016A12,open,,
-main,0169F6,table,016A22,open,,
-main,016A06,table,016B66,open,,
-main,016A0A,table,016A6C,open,,
-main,016A0E,table,016AB4,open,,
-main,016A1E,bra,016B9C,open,,
-main,016A30,beq,016A46,open,,
-main,016A30,fallthrough,016A32,open,,
-main,016A36,jsr,016AE8,open,,
-main,016A3E,jsr,016B16,open,,
-main,016A44,bra,016A58,open,,
-main,016A4A,jsr,016AE8,open,,
-main,016A52,jsr,016B16,open,,
-main,016A58,jsr,016B3E,open,,
-main,016A62,bne,016A6A,open,,
-main,016A62,fallthrough,016A64,open,,
-main,016A6A,rts,,open,,
-main,016A74,beq,016A8C,open,,
-main,016A74,fallthrough,016A76,open,,
-main,016A7A,jsr,016AE8,open,,
-main,016A82,jsr,016B16,open,,
-main,016A8A,bra,016AA0,open,,
-main,016A90,jsr,016AE8,open,,
-main,016A98,jsr,016B16,open,,
-main,016AA0,jsr,016B3E,open,,
-main,016AAA,bne,016AB2,open,,
-main,016AAA,fallthrough,016AAC,open,,
-main,016AB2,rts,,open,,
-main,016ABC,jsr,016AE8,open,,
-main,016AC4,jsr,016B16,open,,
-main,016ACC,beq,016AD2,open,,
-main,016ACC,fallthrough,016ACE,open,,
-main,016AD0,bra,016AD4,open,,
-main,016AD4,jsr,016B3E,open,,
-main,016ADE,bne,016AE6,open,,
-main,016ADE,fallthrough,016AE0,open,,
-main,016AE6,rts,,open,,
-main,016AEE,beq,016AFC,open,,
-main,016AEE,fallthrough,016AF0,open,,
-main,016AF6,bcc,016B04,open,,
-main,016AF6,fallthrough,016AF8,open,,
-main,016B02,rts,,open,,
-main,016B0C,bge,016B14,open,,
-main,016B0C,fallthrough,016B0E,open,,
-main,016B14,rts,,open,,
-main,016B1C,beq,016B28,open,,
-main,016B1C,fallthrough,016B1E,open,,
-main,016B22,bcc,016B30,open,,
-main,016B22,fallthrough,016B24,open,,
-main,016B2E,rts,,open,,
-main,016B36,bge,016B3C,open,,
-main,016B36,fallthrough,016B38,open,,
-main,016B3C,rts,,open,,
-main,016B44,beq,016B50,open,,
-main,016B44,fallthrough,016B46,open,,
-main,016B4A,bcc,016B58,open,,
-main,016B4A,fallthrough,016B4C,open,,
-main,016B56,rts,,open,,
-main,016B5E,bge,016B64,open,,
-main,016B5E,fallthrough,016B60,open,,
-main,016B64,rts,,open,,
-main,016B6C,beq,016B74,open,,
-main,016B6C,fallthrough,016B6E,open,,
-main,016B6E,jsr,indirect,open,,
-main,016B76,bra,016BB4,open,,
-main,016B86,counter expired,016B8A,open,,
-main,016B86,dbra,016B84,open,,
-main,016BAC,beq,016BB4,open,,
-main,016BAC,fallthrough,016BAE,open,,
-main,016BAE,jsr,indirect,open,,
-main,016BB8,bne,016BCA,open,,
-main,016BB8,fallthrough,016BBA,open,,
-main,016BBE,bmi,016BC6,open,,
-main,016BBE,fallthrough,016BC0,open,,
-main,016BC4,bra,016BCA,open,,
-main,016BD4,bne,016BDE,open,,
-main,016BD4,fallthrough,016BD6,open,,
-main,016BDC,bra,016BFA,open,,
-main,016BE6,beq,016BF0,open,,
-main,016BE6,fallthrough,016BE8,open,,
-main,016BEE,bra,016BFA,open,,
-main,016BF4,bpl,016BFA,open,,
-main,016BF4,fallthrough,016BF6,open,,
-main,016C00,beq,016C10,open,,
-main,016C00,fallthrough,016C02,open,,
-main,016C3A,jsr,006760,open,,
-main,016C46,beq,016C4E,open,,
-main,016C46,fallthrough,016C48,open,,
-main,016C4C,bne,016C6A,open,,
-main,016C4C,fallthrough,016C4E,open,,
-main,016C5A,bpl,016C5E,open,,
-main,016C5A,fallthrough,016C5C,open,,
-main,016C66,bra,016D26,open,,
-main,016C70,bne,016C90,open,,
-main,016C70,fallthrough,016C72,open,,
-main,016C76,bpl,016C90,open,,
-main,016C76,fallthrough,016C78,open,,
-main,016C7C,jsr,00202C,open,,
-main,016C80,beq,016C90,open,,
-main,016C80,fallthrough,016C82,open,,
-main,016C94,bne,016CA2,open,,
-main,016C94,fallthrough,016C96,open,,
-main,016C9E,bra,016D40,open,,
-main,016CA2,bpl,016CA6,open,,
-main,016CA2,fallthrough,016CA4,open,,
-main,016CAE,bls,016CB2,open,,
-main,016CAE,fallthrough,016CB0,open,,
-main,016CB4,bpl,016CB8,open,,
-main,016CB4,fallthrough,016CB6,open,,
-main,016CBE,beq,016D06,open,,
-main,016CBE,fallthrough,016CC0,open,,
-main,016CCA,bcs,016CD0,open,,
-main,016CCA,fallthrough,016CCC,open,,
-main,016CE4,bne,016CEA,open,,
-main,016CE4,fallthrough,016CE6,open,,
-main,016CEC,beq,016D40,open,,
-main,016CEC,fallthrough,016CEE,open,,
-main,016CEE,bpl,016CFE,open,,
-main,016CEE,fallthrough,016CF0,open,,
-main,016CF6,bgt,016D40,open,,
-main,016CF6,fallthrough,016CF8,open,,
-main,016D02,bne,016D16,open,,
-main,016D02,fallthrough,016D04,open,,
-main,016D04,bra,016D40,open,,
-main,016D0C,bpl,016D14,open,,
-main,016D0C,fallthrough,016D0E,open,,
-main,016D12,bgt,016D40,open,,
-main,016D12,fallthrough,016D14,open,,
-main,016D14,beq,016D40,open,,
-main,016D14,fallthrough,016D16,open,,
-main,016D1A,beq,016D26,open,,
-main,016D1A,fallthrough,016D1C,open,,
-main,016D1E,bpl,016D26,open,,
-main,016D1E,fallthrough,016D20,open,,
-main,016D24,beq,016D40,open,,
-main,016D24,fallthrough,016D26,open,,
-main,016D28,beq,016D40,open,,
-main,016D28,fallthrough,016D2A,open,,
-main,016D30,bmi,016D3A,open,,
-main,016D30,fallthrough,016D32,open,,
-main,016D32,jsr,007120,open,,
-main,016D38,bra,016D40,open,,
-main,016D3A,jsr,00718C,open,,
-main,016D44,beq,016D4C,open,,
-main,016D44,fallthrough,016D46,open,,
-main,016D4A,bne,016D60,open,,
-main,016D4A,fallthrough,016D4C,open,,
-main,016D58,bpl,016D5C,open,,
-main,016D58,fallthrough,016D5A,open,,
-main,016D5C,bra,016E02,open,,
-main,016D6E,bne,016D8E,open,,
-main,016D6E,fallthrough,016D70,open,,
-main,016D74,bpl,016D8E,open,,
-main,016D74,fallthrough,016D76,open,,
-main,016D7A,jsr,002028,open,,
-main,016D7E,beq,016D8E,open,,
-main,016D7E,fallthrough,016D80,open,,
-main,016D92,bne,016D9E,open,,
-main,016D92,fallthrough,016D94,open,,
-main,016D9C,bra,016E1A,open,,
-main,016DA2,ble,016DAA,open,,
-main,016DA2,fallthrough,016DA4,open,,
-main,016DA8,bra,016DB4,open,,
-main,016DAE,bge,016DB4,open,,
-main,016DAE,fallthrough,016DB0,open,,
-main,016DBA,beq,016DEE,open,,
-main,016DBA,fallthrough,016DBC,open,,
-main,016DC6,bcs,016DCC,open,,
-main,016DC6,fallthrough,016DC8,open,,
-main,016DE0,bne,016DE6,open,,
-main,016DE0,fallthrough,016DE2,open,,
-main,016DEA,bne,016DF2,open,,
-main,016DEA,fallthrough,016DEC,open,,
-main,016DEC,bra,016E1A,open,,
-main,016DF0,beq,016D94,open,,
-main,016DF0,fallthrough,016DF2,open,,
-main,016DF6,beq,016E02,open,,
-main,016DF6,fallthrough,016DF8,open,,
-main,016DFA,bpl,016E02,open,,
-main,016DFA,fallthrough,016DFC,open,,
-main,016E00,beq,016E1A,open,,
-main,016E00,fallthrough,016E02,open,,
-main,016E04,beq,016E1A,open,,
-main,016E04,fallthrough,016E06,open,,
-main,016E0A,bmi,016E14,open,,
-main,016E0A,fallthrough,016E0C,open,,
-main,016E0C,jsr,0071D0,open,,
-main,016E12,bra,016E1A,open,,
-main,016E14,jsr,0071E8,open,,
-main,016E1E,jsr,0008D8,open,,
-main,016E24,bra,016BA6,open,,
+main,0169F2,table,016A12,gekoppeld,video/camera.track_field + content/field_views,camerasubject via tracking.lock
+main,0169F6,table,016A22,gekoppeld,video/camera.track_field + content/field_views,terug naar views.play
+main,016A06,table,016B66,gekoppeld,video/camera.track_field + content/field_views,volg vast kader zonder automatische voorloop
+main,016A0A,table,016A6C,gekoppeld,video/camera.track_field + content/field_views,lensdoel views.set_piece
+main,016A0E,table,016AB4,gekoppeld,video/camera.track_field + content/field_views,lensdoel views.close_up
+main,016A1E,bra,016B9C,gekoppeld,video/camera.track_field + content/field_views,lock zetten of vrijgeven vóór de nieuwe volgbeurt
+main,016A30,beq,016A46,gekoppeld,video/camera.track_field + content/field_views,normale veldlens
+main,016A30,fallthrough,016A32,uitgesteld,,alternatieve demolens
+main,016A36,jsr,016AE8,uitgesteld,,demo brandpunt 576
+main,016A3E,jsr,016B16,uitgesteld,,demo hoek 192
+main,016A44,bra,016A58,uitgesteld,,demo hoogte 96
+main,016A4A,jsr,016AE8,gekoppeld,video/camera.track_field + content/field_views,brandpunt naar 344
+main,016A52,jsr,016B16,gekoppeld,video/camera.track_field + content/field_views,hoek naar 128
+main,016A58,jsr,016B3E,gekoppeld,video/camera.track_field + content/field_views,hoogte naar 120 in betaald spel
+main,016A62,bne,016A6A,gekoppeld,video/camera.track_field + content/field_views,minstens één lenswaarde onderweg
+main,016A62,fallthrough,016A64,gekoppeld,video/camera.track_field + content/field_views,alle waarden bereikt dus doel vrijgeven
+main,016A6A,rts,,gekoppeld,video/camera.track_field + content/field_views,terug uit gewone lensstap
+main,016A74,beq,016A8C,gekoppeld,video/camera.track_field + content/field_views,hoge hervattingscamera
+main,016A74,fallthrough,016A76,uitgesteld,,andere hervattingslens in demo
+main,016A7A,jsr,016AE8,uitgesteld,,demo brandpunt 576
+main,016A82,jsr,016B16,uitgesteld,,demo hoek 128
+main,016A8A,bra,016AA0,uitgesteld,,demo hoogte 128
+main,016A90,jsr,016AE8,gekoppeld,video/camera.track_field + content/field_views,hervatting brandpunt naar 344
+main,016A98,jsr,016B16,gekoppeld,video/camera.track_field + content/field_views,hervatting hoek naar 64
+main,016AA0,jsr,016B3E,gekoppeld,video/camera.track_field + content/field_views,hervatting hoogte naar 152 in betaald spel
+main,016AAA,bne,016AB2,gekoppeld,video/camera.track_field + content/field_views,hervattingslens nog onderweg
+main,016AAA,fallthrough,016AAC,gekoppeld,video/camera.track_field + content/field_views,einde beweging naar hervattingslens
+main,016AB2,rts,,gekoppeld,video/camera.track_field + content/field_views,terug uit hervattingsstap
+main,016ABC,jsr,016AE8,gekoppeld,video/camera.track_field + content/field_views,close-up brandpunt naar 600
+main,016AC4,jsr,016B16,gekoppeld,video/camera.track_field + content/field_views,close-up hoek naar 192
+main,016ACC,beq,016AD2,gekoppeld,video/camera.track_field + content/field_views,gewone hoogte 120
+main,016ACC,fallthrough,016ACE,uitgesteld,,demo hoogte 96
+main,016AD0,bra,016AD4,uitgesteld,,pas demohoogte toe
+main,016AD4,jsr,016B3E,gekoppeld,video/camera.track_field + content/field_views,close-up hoogte naar 120 in betaald spel
+main,016ADE,bne,016AE6,gekoppeld,video/camera.track_field + content/field_views,close-up nog onderweg
+main,016ADE,fallthrough,016AE0,gekoppeld,video/camera.track_field + content/field_views,einde beweging close-up
+main,016AE6,rts,,gekoppeld,video/camera.track_field + content/field_views,terug uit close-upstap
+main,016AEE,beq,016AFC,gekoppeld,video/camera.track_field + content/field_views,brandpunt al op doel
+main,016AEE,fallthrough,016AF0,gekoppeld,video/camera.track_field + content/field_views,afstand tot doel toetsen
+main,016AF6,bcc,016B04,gekoppeld,video/camera.track_field + content/field_views,verder dan acht: stap zetten
+main,016AF6,fallthrough,016AF8,gekoppeld,video/camera.track_field + content/field_views,laatste hoogstens acht in één stap
+main,016B02,rts,,gekoppeld,video/camera.track_field + content/field_views,brandpunt klaar voor gezamenlijke eindtoets
+main,016B0C,bge,016B14,gekoppeld,video/camera.track_field + content/field_views,brandpunt acht erbij
+main,016B0C,fallthrough,016B0E,gekoppeld,video/camera.track_field + content/field_views,brandpunt acht eraf
+main,016B14,rts,,gekoppeld,video/camera.track_field + content/field_views,volgende beurt verder met brandpunt
+main,016B1C,beq,016B28,gekoppeld,video/camera.track_field + content/field_views,hoek al op doel
+main,016B1C,fallthrough,016B1E,gekoppeld,video/camera.track_field + content/field_views,verschil met doelhoek toetsen
+main,016B22,bcc,016B30,gekoppeld,video/camera.track_field + content/field_views,verder dan twee: stap zetten
+main,016B22,fallthrough,016B24,gekoppeld,video/camera.track_field + content/field_views,laatste hoogstens twee in één stap
+main,016B2E,rts,,gekoppeld,video/camera.track_field + content/field_views,hoek klaar voor gezamenlijke eindtoets
+main,016B36,bge,016B3C,gekoppeld,video/camera.track_field + content/field_views,hoek twee erbij
+main,016B36,fallthrough,016B38,gekoppeld,video/camera.track_field + content/field_views,hoek twee eraf
+main,016B3C,rts,,gekoppeld,video/camera.track_field + content/field_views,volgende beurt verder met hoek
+main,016B44,beq,016B50,gekoppeld,video/camera.track_field + content/field_views,hoogte al op doel
+main,016B44,fallthrough,016B46,gekoppeld,video/camera.track_field + content/field_views,hoogteverschil toetsen
+main,016B4A,bcc,016B58,gekoppeld,video/camera.track_field + content/field_views,verder dan één: stap zetten
+main,016B4A,fallthrough,016B4C,gekoppeld,video/camera.track_field + content/field_views,laatste eenheid overbruggen
+main,016B56,rts,,gekoppeld,video/camera.track_field + content/field_views,hoogte klaar voor gezamenlijke eindtoets
+main,016B5E,bge,016B64,gekoppeld,video/camera.track_field + content/field_views,hoogte één erbij
+main,016B5E,fallthrough,016B60,gekoppeld,video/camera.track_field + content/field_views,hoogte één eraf
+main,016B64,rts,,gekoppeld,video/camera.track_field + content/field_views,volgende beurt verder met hoogte
+main,016B6C,beq,016B74,gekoppeld,video/camera.track_field + content/field_views,vast kader zonder lensbeweging
+main,016B6C,fallthrough,016B6E,gekoppeld,video/camera.track_field + content/field_views,vast kader met hervatting of close-up
+main,016B6E,jsr,indirect,gekoppeld,video/camera.track_field + content/field_views,geselecteerde lens 16A0A of 16A0E via lens_target
+main,016B76,bra,016BB4,gekoppeld,video/camera.track_field + content/field_views,na lensstap onderwerp kiezen
+main,016B86,counter expired,016B8A,gekoppeld,video/camera.new,nulwaarden voor onderwerp stappen en restfracties klaar
+main,016B86,dbra,016B84,gekoppeld,video/camera.new,volgstatus op nul initialiseren
+main,016BAC,beq,016BB4,gekoppeld,video/camera.track_field,vrij volgen zonder lensopdracht
+main,016BAC,fallthrough,016BAE,gekoppeld,video/camera.track_field,onderwerp of lens ingesteld
+main,016BAE,jsr,indirect,gekoppeld,video/camera.track_field,lens_target en lock vervangen selectie uit 169F2 tot 16A0E
+main,016BB8,bne,016BCA,gekoppeld,video/camera.follow,tracking.lock kiest vast onderwerp
+main,016BB8,fallthrough,016BBA,gekoppeld,video/camera.follow,balbezit bepaalt onderwerp
+main,016BBE,bmi,016BC6,gekoppeld,video/camera.follow,bal vast: volg bezitter
+main,016BBE,fallthrough,016BC0,gekoppeld,video/camera.follow,bal vrij: volg bal
+main,016BC4,bra,016BCA,gekoppeld,video/camera.follow,volg bal zonder spelerskeuze
+main,016BD4,bne,016BDE,gekoppeld,video/camera.follow,speler: kijkrichting laten stabiliseren
+main,016BD4,fallthrough,016BD6,gekoppeld,video/camera.follow,bal: richting direct gebruiken
+main,016BDC,bra,016BFA,gekoppeld,video/camera.follow,balrichting vastgelegd zonder spelervertraging
+main,016BE6,beq,016BF0,gekoppeld,video/camera.follow,zelfde richting: wachtteller aftellen
+main,016BE6,fallthrough,016BE8,gekoppeld,video/camera.follow,nieuwe richting: teller op veertien
+main,016BEE,bra,016BFA,gekoppeld,video/camera.follow,wacht na richtingswijziging
+main,016BF4,bpl,016BFA,gekoppeld,video/camera.follow,wachtteller niet negatief: vorige richting behouden
+main,016BF4,fallthrough,016BF6,gekoppeld,video/camera.follow,stabiele richting overnemen
+main,016C00,beq,016C10,gekoppeld,video/camera.follow,zelfde onderwerp behoudt panresten
+main,016C00,fallthrough,016C02,gekoppeld,video/camera.follow,ander onderwerp wist stappen en beide fracties
+main,016C3A,jsr,006760,gekoppeld,video/camera.follow,grondprojectie van het gevolgde punt
+main,016C46,beq,016C4E,gekoppeld,video/camera.follow,rij 256 forceert horizontale beweging
+main,016C46,fallthrough,016C48,gekoppeld,video/camera.follow,toets rij min 256
+main,016C4C,bne,016C6A,gekoppeld,video/camera.follow,bruikbare projectie
+main,016C4C,fallthrough,016C4E,gekoppeld,video/camera.follow,rij min 256 forceert horizontale beweging
+main,016C5A,bpl,016C5E,gekoppeld,video/camera.follow,onderwerp op of rechts van camera: stap 28
+main,016C5A,fallthrough,016C5C,gekoppeld,video/camera.follow,onderwerp links: stap min 28
+main,016C66,bra,016D26,gekoppeld,video/camera.follow,wis X-fractie en negeer richtingblokkade
+main,016C70,bne,016C90,gekoppeld,video/camera.follow,vast kader zonder voorloop
+main,016C70,fallthrough,016C72,gekoppeld,video/camera.follow,vrije camera toetst vertraging
+main,016C76,bpl,016C90,gekoppeld,video/camera.follow,wacht nog met horizontale voorloop
+main,016C76,fallthrough,016C78,gekoppeld,video/camera.follow,richting beschikbaar
+main,016C7C,jsr,00202C,gekoppeld,video/camera.follow,geo.vector cosinus
+main,016C80,beq,016C90,gekoppeld,video/camera.follow,nulcomponent verandert kolom niet
+main,016C80,fallthrough,016C82,gekoppeld,video/camera.follow,horizontale richtingsbijdrage
+main,016C94,bne,016CA2,gekoppeld,video/camera.follow,niet gecentreerd: bepaal X-stap
+main,016C94,fallthrough,016C96,gekoppeld,video/camera.follow,gecentreerd: wis X-stap en fractie
+main,016C9E,bra,016D40,gekoppeld,video/camera.follow,verder met verticale volgbeweging
+main,016CA2,bpl,016CA6,gekoppeld,video/camera.follow,positieve horizontale afstand
+main,016CA2,fallthrough,016CA4,gekoppeld,video/camera.follow,neem grootte negatieve afstand
+main,016CAE,bls,016CB2,gekoppeld,video/camera.follow,binnen tweemaal pan_limit
+main,016CAE,fallthrough,016CB0,gekoppeld,video/camera.follow,begrens op tweemaal pan_limit
+main,016CB4,bpl,016CB8,gekoppeld,video/camera.follow,positieve richting behouden
+main,016CB4,fallthrough,016CB6,gekoppeld,video/camera.follow,negatief teken herstellen
+main,016CBE,beq,016D06,gekoppeld,video/camera.follow,vrije horizontale stap
+main,016CBE,fallthrough,016CC0,gekoppeld,video/camera.follow,vaste kadrering met fractie
+main,016CCA,bcs,016CD0,gekoppeld,video/camera.follow,binnen 24: toets echte onderwerpbeweging
+main,016CCA,fallthrough,016CCC,gekoppeld,video/camera.follow,daarbuiten ook bij stilstand mogen keren
+main,016CE4,bne,016CEA,gekoppeld,video/camera.follow,bewaar getekende X-rest
+main,016CE4,fallthrough,016CE6,gekoppeld,video/camera.follow,geen rest na gehele stap
+main,016CEC,beq,016D40,gekoppeld,video/camera.follow,X-som nul: geen beweging
+main,016CEC,fallthrough,016CEE,gekoppeld,video/camera.follow,toets teken X-som
+main,016CEE,bpl,016CFE,gekoppeld,video/camera.follow,positieve X-som
+main,016CEE,fallthrough,016CF0,gekoppeld,video/camera.follow,negatieve X-som
+main,016CF6,bgt,016D40,gekoppeld,video/camera.follow,fractie tussen min één en nul: geen stap
+main,016CF6,fallthrough,016CF8,gekoppeld,video/camera.follow,negatieve stap naar nul afkappen
+main,016D02,bne,016D16,gekoppeld,video/camera.follow,gehele stap: toets richting
+main,016D02,fallthrough,016D04,gekoppeld,video/camera.follow,positieve fractie zonder stap
+main,016D04,bra,016D40,gekoppeld,video/camera.follow,verder zonder horizontale pan
+main,016D0C,bpl,016D14,gekoppeld,video/camera.follow,niet-negatieve stap: toets nul
+main,016D0C,fallthrough,016D0E,gekoppeld,video/camera.follow,negatieve stap: toets dode zone
+main,016D12,bgt,016D40,gekoppeld,video/camera.follow,verschoven kolom boven min veertien: onderdruk negatieve stap
+main,016D12,fallthrough,016D14,gekoppeld,video/camera.follow,op of onder grens naar gelijkheidstoets
+main,016D14,beq,016D40,gekoppeld,video/camera.follow,stap nul of precies min veertien vóór shift: niet bewegen
+main,016D14,fallthrough,016D16,gekoppeld,video/camera.follow,bruikbare stap
+main,016D1A,beq,016D26,gekoppeld,video/camera.follow,geen vorige X-stap
+main,016D1A,fallthrough,016D1C,gekoppeld,video/camera.follow,vergelijk teken met vorige X-stap
+main,016D1E,bpl,016D26,gekoppeld,video/camera.follow,zelfde horizontale richting
+main,016D1E,fallthrough,016D20,gekoppeld,video/camera.follow,omkering toetsen
+main,016D24,beq,016D40,gekoppeld,video/camera.follow,stilstaand onderwerp verhindert omkering
+main,016D24,fallthrough,016D26,gekoppeld,video/camera.follow,beweging of grote afwijking laat omkering toe
+main,016D28,beq,016D40,onbereikbaar,,16C66 levert plus of min 28 en 16D16 krijgt alleen niet-nul stappen via 16D02 of 16D14
+main,016D28,fallthrough,016D2A,gekoppeld,video/camera.follow,bewaar nieuwe horizontale stap
+main,016D30,bmi,016D3A,gekoppeld,video/camera.follow,positieve camerastap naar rechts
+main,016D30,fallthrough,016D32,gekoppeld,video/camera.follow,negatieve camerastap naar links
+main,016D32,jsr,007120,gekoppeld,video/camera.follow,pan naar links
+main,016D38,bra,016D40,gekoppeld,video/camera.follow,na linkse pan verticale as afhandelen
+main,016D3A,jsr,00718C,gekoppeld,video/camera.follow,pan naar rechts
+main,016D44,beq,016D4C,gekoppeld,video/camera.follow,rij 256 forceert verticale beweging
+main,016D44,fallthrough,016D46,gekoppeld,video/camera.follow,toets rij min 256
+main,016D4A,bne,016D60,gekoppeld,video/camera.follow,projectie rond referentierij 96
+main,016D4A,fallthrough,016D4C,gekoppeld,video/camera.follow,rij min 256 forceert verticale beweging
+main,016D58,bpl,016D5C,gekoppeld,video/camera.follow,onderwerp op of boven Y-oorsprong: stap 48
+main,016D58,fallthrough,016D5A,gekoppeld,video/camera.follow,lagere Y: stap min 48
+main,016D5C,bra,016E02,gekoppeld,video/camera.follow,geforceerde Y-stap zonder omkeertoets
+main,016D6E,bne,016D8E,gekoppeld,video/camera.follow,vast kader zonder verticale voorloop
+main,016D6E,fallthrough,016D70,gekoppeld,video/camera.follow,vrije camera toetst vertraging
+main,016D74,bpl,016D8E,gekoppeld,video/camera.follow,richting nog niet stabiel
+main,016D74,fallthrough,016D76,gekoppeld,video/camera.follow,verticale voorloop toepassen
+main,016D7A,jsr,002028,gekoppeld,video/camera.follow,geo.vector sinus
+main,016D7E,beq,016D8E,gekoppeld,video/camera.follow,nulcomponent verandert rij niet
+main,016D7E,fallthrough,016D80,gekoppeld,video/camera.follow,verticale richtingsbijdrage
+main,016D92,bne,016D9E,gekoppeld,video/camera.follow,afwijking van doelrij
+main,016D92,fallthrough,016D94,gekoppeld,video/camera.follow,op doelrij: wis Y-stap en fractie
+main,016D9C,bra,016E1A,gekoppeld,video/camera.follow,geen verticale beweging
+main,016DA2,ble,016DAA,gekoppeld,video/camera.follow,Y hoogstens 768
+main,016DA2,fallthrough,016DA4,gekoppeld,video/camera.follow,begrens op 768
+main,016DA8,bra,016DB4,gekoppeld,video/camera.follow,na bovengrens naar kadertoets
+main,016DAE,bge,016DB4,gekoppeld,video/camera.follow,Y minstens min 768
+main,016DAE,fallthrough,016DB0,gekoppeld,video/camera.follow,begrens op min 768
+main,016DBA,beq,016DEE,gekoppeld,video/camera.follow,vrije verticale stap
+main,016DBA,fallthrough,016DBC,gekoppeld,video/camera.follow,vaste kadrering met fractie
+main,016DC6,bcs,016DCC,gekoppeld,video/camera.follow,binnen 24: volg echte beweging
+main,016DC6,fallthrough,016DC8,gekoppeld,video/camera.follow,daarbuiten ook bij stilstand mogen keren
+main,016DE0,bne,016DE6,gekoppeld,video/camera.follow,bewaar getekende Y-rest
+main,016DE0,fallthrough,016DE2,gekoppeld,video/camera.follow,geen rest na gehele stap
+main,016DEA,bne,016DF2,gekoppeld,video/camera.follow,bovenwoord niet nul: richting toetsen
+main,016DEA,fallthrough,016DEC,gekoppeld,video/camera.follow,geen gehele verticale beweging
+main,016DEC,bra,016E1A,gekoppeld,video/camera.follow,bewaar fractie tot volgende beurt
+main,016DF0,beq,016D94,gekoppeld,video/camera.follow,vrije stap nul wist ook oude Y-fractie
+main,016DF0,fallthrough,016DF2,gekoppeld,video/camera.follow,vrije stap niet nul
+main,016DF6,beq,016E02,gekoppeld,video/camera.follow,geen vorige Y-stap
+main,016DF6,fallthrough,016DF8,gekoppeld,video/camera.follow,vergelijk teken met vorige Y-stap
+main,016DFA,bpl,016E02,gekoppeld,video/camera.follow,zelfde verticale richting
+main,016DFA,fallthrough,016DFC,gekoppeld,video/camera.follow,omkering toetsen
+main,016E00,beq,016E1A,gekoppeld,video/camera.follow,stilstaand onderwerp verhindert omkering
+main,016E00,fallthrough,016E02,gekoppeld,video/camera.follow,beweging of grote afwijking laat omkering toe
+main,016E04,beq,016E1A,onbereikbaar,,16D5C levert plus of min 48 en 16DF2 krijgt alleen niet-nul stappen via 16DEA of 16DF0
+main,016E04,fallthrough,016E06,gekoppeld,video/camera.follow,bewaar nieuwe verticale stap
+main,016E0A,bmi,016E14,gekoppeld,video/camera.follow,negatieve verticale stap
+main,016E0A,fallthrough,016E0C,gekoppeld,video/camera.follow,positieve verticale stap
+main,016E0C,jsr,0071D0,gekoppeld,video/camera.follow,pan met oplopende scroll_y
+main,016E12,bra,016E1A,gekoppeld,video/camera.follow,einde positieve Y-stap
+main,016E14,jsr,0071E8,gekoppeld,video/camera.follow,pan met aflopende scroll_y
+main,016E1E,jsr,0008D8,gekoppeld,video/camera.follow,één beurt per volgstap
+main,016E24,bra,016BA6,gekoppeld,video/camera.follow,volgende beurt onderwerp opnieuw bepalen
 main,016E2C,jsr,00099C,open,,
 main,016E48,beq,016E4E,open,,
 main,016E48,fallthrough,016E4A,open,,
