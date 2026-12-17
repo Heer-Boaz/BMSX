@@ -316,7 +316,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		bmsx::PLATFORM_CRT_COLOR_BLEED ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionCrtScanlines,
@@ -330,7 +330,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		bmsx::PLATFORM_CRT_SCANLINES ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionCrtBlur,
@@ -344,7 +344,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		bmsx::PLATFORM_CRT_BLUR ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionCrtGlow,
@@ -358,7 +358,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		bmsx::PLATFORM_CRT_GLOW ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionCrtFringing,
@@ -372,7 +372,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 			{kToggleOn, "On"},
 			{nullptr, nullptr},
 		},
-		bmsx::PLATFORM_CRT_FRINGING ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionCrtAperture,
