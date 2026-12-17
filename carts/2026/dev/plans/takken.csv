@@ -850,227 +850,227 @@ main,00396A,dbra,003960,gekoppeld,dev/tools/playfield_tiles.tile_words,volgende 
 main,003976,counter expired,00397A,gekoppeld,dev/tools/playfield_tiles.tile_words,einde rechthoek binnen oplopende reeks
 main,003976,dbra,003960,gekoppeld,dev/tools/playfield_tiles.tile_words,vervolg reeks op volgende rij
 main,00397A,bra,00392C,gekoppeld,dev/tools/playfield_tiles.tile_words,begrens oplopende reeks tot gevraagde tegeloppervlakte
-main,003992,jsr,0008D8,open,,
-main,0039A2,jsr,0024B8,open,,
-main,0039BC,jsr,0024FE,open,,
-main,0039C0,counter expired,0039C4,open,,
-main,0039C0,dbra,00398E,open,,
-main,0039C8,jsr,001898,open,,
-main,0039D2,jsr,0008D8,open,,
-main,0039DC,jsr,001898,open,,
-main,0039E6,jsr,001898,open,,
+main,003992,jsr,0008D8,bord,F3 opstart,zestig ticks per opstartcijfer
+main,0039A2,jsr,0024B8,bord,F3 opstart,toon wachtmelding
+main,0039BC,jsr,0024FE,bord,F3 opstart,toon teller vier tot nul
+main,0039C0,counter expired,0039C4,bord,F3 opstart,vijf wachtronden voltooid
+main,0039C0,dbra,00398E,bord,F3 opstart,volgende seconde
+main,0039C8,jsr,001898,bord,F3 opstart,stuur EN 51
+main,0039D2,jsr,0008D8,bord,F3 opstart,wacht 120 ticks
+main,0039DC,jsr,001898,bord,F3 opstart,stuur EN 52
+main,0039E6,jsr,001898,bord,F3 opstart,stuur EN nul
 main,0039F0,jsr,005F42,bord,F3 service: rondekeuze,controleer schakelaars vóór attract
-main,0039FA,bne,003A06,open,,
-main,0039FA,fallthrough,0039FC,open,,
-main,003A04,bra,003A0E,open,,
-main,003A0E,jsr,02A04E,open,,
-main,003A28,jsr,000398,open,,
-main,003A36,jsr,001F86,open,,
-main,003A60,jsr,0009E6,open,,
-main,003A6A,jsr,0008D8,open,,
-main,003A7A,bne,003A84,open,,
-main,003A7A,fallthrough,003A7C,open,,
-main,003A8C,beq,003A66,open,,
-main,003A8C,fallthrough,003A8E,open,,
-main,003A92,jsr,000A90,open,,
-main,003A9A,jsr,0008D8,open,,
-main,003AA4,jsr,001A58,open,,
-main,003AAE,bne,003AB4,open,,
-main,003AAE,fallthrough,003AB0,open,,
-main,003AB0,jsr,003F9E,open,,
-main,003AB4,jsr,009CD4,open,,
-main,003ABA,jsr,002B8A,open,,
-main,003ABE,jsr,002C22,open,,
-main,003AC2,jsr,000442,open,,
-main,003AC6,jsr,004502,open,,
-main,003ACA,jsr,004400,open,,
-main,003AD8,jsr,001F86,open,,
-main,003B0E,jsr,01B4A2,open,,
+main,0039FA,bne,003A06,bord,F3 opstart,kastvariant naar waarde drie op 1DDE
+main,0039FA,fallthrough,0039FC,bord,F3 opstart,waarde 40001 op 1DDE
+main,003A04,bra,003A0E,bord,F3 opstart,naar initialisatie ranglijst
+main,003A0E,jsr,02A04E,uitgesteld,game/cabinet.lobby + game/title.paid_intro,top tien bij kaststart via 2A04E niet in lobby
+main,003A28,jsr,000398,bord,F3 opstart,laad beide paletbanken opnieuw
+main,003A36,jsr,001F86,bord,F3 opstart,wis 19F0 bytes vanaf -A98 vóór attract
+main,003A60,jsr,0009E6,uitgesteld,game/cabinet.lobby + game/title.paid_intro,taak 02 omvat naast titel twee nog niet geporteerde demo's
+main,003A6A,jsr,0008D8,gekoppeld,game/cabinet.lobby + game/title.paid_intro,bemonster munten tijdens attract
+main,003A7A,bne,003A84,gekoppeld,game/cabinet.lobby + game/title.paid_intro,World regio drie naar gewone krediettellers
+main,003A7A,fallthrough,003A7C,onbereikbaar,game/cabinet.lobby + game/title.paid_intro,alleen regio twee telt ook -1862 en -185E
+main,003A8C,beq,003A66,gekoppeld,game/cabinet.lobby + game/title.paid_intro,blijf zonder krediet in attract
+main,003A8C,fallthrough,003A8E,gekoppeld,game/cabinet.lobby + game/title.paid_intro,start betaalde overgang
+main,003A92,jsr,000A90,gekoppeld,game/cabinet.lobby + game/title.paid_intro,verlaat attract en behoud laatste beeld
+main,003A9A,jsr,0008D8,gekoppeld,game/cabinet.lobby + game/title.paid_intro,overgangstijd vóór muziek en startbord
+main,003AA4,jsr,001A58,uitgesteld,game/cabinet.lobby + game/title.paid_intro,stop 01 descriptor 7FBDA bij krediet vergelijken met muziekwissel
+main,003AAE,bne,003AB4,uitgesteld,game/cabinet.lobby + game/title.paid_intro,7EF0 slaat geluidsopruiming over afhankelijk van attractfase
+main,003AAE,fallthrough,003AB0,uitgesteld,game/cabinet.lobby + game/title.paid_intro,nul roept volledige stopreeks aan vóór selectie
+main,003AB0,jsr,003F9E,uitgesteld,game/cabinet.lobby + game/title.paid_intro,tijd tot zwart gemodelleerd maar afzonderlijke stops van 3F9E niet vastgesteld
+main,003AB4,jsr,009CD4,bord,F3 opstart,herstel lijninstellingen na attract
+main,003ABA,jsr,002B8A,bord,F3 opstart,wis vier speelvelden en FIX
+main,003ABE,jsr,002C22,bord,F3 opstart,wis spritelijst
+main,003AC2,jsr,000442,bord,F3 opstart,initialiseer lijnblokken
+main,003AC6,jsr,004502,bord,F3 opstart,paletoverdracht vanaf 4502
+main,003ACA,jsr,004400,bord,F3 opstart,wis paletmarkeringen
+main,003AD8,jsr,001F86,bord,F3 opstart,wis 19F0 bytes vóór betaalde selectie
+main,003B0E,jsr,01B4A2,gekoppeld,game/cabinet.lobby + game/title.paid_intro,betaald voorportaal via selectie en startbord
 main,003B1E,beq,003B26,gekoppeld,game/cabinet.open_field,zonder servicekeuze beginnen op ronde één
 main,003B1E,fallthrough,003B20,ontbreekt,game/cabinet.open_field,neem gekozen ronde uit -AA6 over in -AA4 in plaats van vaste één
-main,003B26,jsr,01F868,open,,
-main,003B2C,jsr,02F372,open,,
-main,003B32,jsr,002A7E,open,,
-main,003B36,jsr,000A90,open,,
-main,003B3A,jsr,000442,open,,
-main,003B3E,jsr,002BEE,open,,
-main,003B4C,jsr,000A56,open,,
-main,003B56,jsr,0008D8,open,,
-main,003B5C,jsr,002A7E,open,,
-main,003B66,jsr,004574,open,,
-main,003B6E,jsr,004574,open,,
-main,003B78,jsr,004574,open,,
-main,003B7C,jsr,004414,open,,
-main,003B80,jsr,004502,open,,
-main,003BAA,jsr,001884,open,,
-main,003BB4,jsr,001884,open,,
-main,003BC8,jsr,000A56,open,,
-main,003BCE,jsr,003F44,open,,
-main,003BD2,jsr,003EDE,open,,
-main,003BE0,jsr,001A58,open,,
-main,003BF4,jsr,0008D8,open,,
-main,003C00,jsr,02DEA4,open,,
-main,003C0E,jsr,000AF4,open,,
-main,003C1E,jsr,000A56,open,,
-main,003C24,jsr,003EDE,open,,
-main,003C30,jsr,00099C,open,,
-main,003C3A,jsr,001A58,open,,
-main,003C4C,beq,003C52,open,,
-main,003C4C,fallthrough,003C4E,open,,
-main,003C56,beq,003C5E,open,,
-main,003C56,fallthrough,003C58,open,,
-main,003C58,jsr,010276,open,,
-main,003C64,bne,003C6C,open,,
-main,003C64,fallthrough,003C66,open,,
-main,003C66,jsr,02D636,open,,
-main,003C70,jsr,0008D8,open,,
-main,003C7A,bne,003C52,open,,
-main,003C7A,fallthrough,003C7C,open,,
-main,003C80,jsr,000972,open,,
-main,003C88,jsr,00099C,open,,
-main,003C92,jsr,00099C,open,,
-main,003C9C,jsr,0008D8,open,,
-main,003CA6,jsr,00094A,open,,
-main,003CAC,jsr,003F9E,open,,
-main,003CB2,jsr,003EC0,open,,
-main,003CC6,beq,003D84,open,,
-main,003CC6,fallthrough,003CCA,open,,
-main,003CCE,beq,003D86,open,,
-main,003CCE,fallthrough,003CD2,open,,
-main,003CD8,bne,003D18,open,,
-main,003CD8,fallthrough,003CDA,open,,
-main,003CE2,beq,003D18,open,,
-main,003CE2,fallthrough,003CE4,open,,
-main,003CE4,bcs,003CE8,open,,
-main,003CE4,fallthrough,003CE6,open,,
-main,003CF6,bne,003D08,open,,
-main,003CF6,fallthrough,003CF8,open,,
-main,003CF8,jsr,004018,open,,
-main,003D0C,counter expired,003D10,open,,
-main,003D0C,dbra,003CF2,open,,
-main,003D14,bra,003DC0,open,,
-main,003D18,jsr,004058,open,,
-main,003D1C,jsr,00DAAA,open,,
-main,003D24,jsr,00E5E2,open,,
-main,003D2A,bcc,003E14,open,,
-main,003D2A,fallthrough,003D2E,open,,
-main,003D2E,jsr,02F372,open,,
-main,003D34,jsr,00D0A0,open,,
-main,003D3C,bne,003D42,open,,
-main,003D3C,fallthrough,003D3E,open,,
-main,003D3E,jsr,0009C8,open,,
-main,003D48,jsr,00490A,open,,
-main,003D50,jsr,01F52C,open,,
-main,003D5A,jsr,001884,open,,
-main,003D64,jsr,001884,open,,
-main,003D6A,jsr,0003CE,open,,
-main,003D70,bne,003D7C,open,,
-main,003D70,fallthrough,003D72,open,,
-main,003D78,bra,003C48,open,,
-main,003D7C,jsr,003EE6,open,,
-main,003D80,bcs,003D98,open,,
-main,003D80,fallthrough,003D82,open,,
-main,003D82,bra,003DC0,open,,
-main,003D96,bhi,003DC0,open,,
-main,003D96,fallthrough,003D98,open,,
-main,003D98,jsr,004058,open,,
-main,003D9E,jsr,00E5E2,open,,
-main,003DA4,bcc,003E14,open,,
-main,003DA4,fallthrough,003DA6,open,,
-main,003DAA,jsr,02F3CE,open,,
-main,003DB0,jsr,0003CE,open,,
-main,003DB6,beq,003B36,open,,
-main,003DB6,fallthrough,003DBA,open,,
-main,003DBA,jsr,003EE6,open,,
-main,003DBE,bcs,003D98,open,,
-main,003DBE,fallthrough,003DC0,open,,
-main,003DC0,jsr,004414,open,,
-main,003DCE,jsr,01F932,open,,
-main,003DDE,bhi,003E5E,open,,
-main,003DDE,fallthrough,003DE0,open,,
-main,003DE0,jsr,02F3A4,open,,
-main,003DE6,jsr,006E30,open,,
-main,003DF4,beq,003E10,open,,
-main,003DF4,fallthrough,003DF6,open,,
-main,003E02,bmi,003E08,open,,
-main,003E02,fallthrough,003E04,open,,
-main,003E0C,counter expired,003E10,open,,
-main,003E0C,dbra,003DFE,open,,
-main,003E10,bra,003B36,open,,
-main,003E1A,jsr,004058,open,,
-main,003E22,jsr,000A90,open,,
-main,003E26,jsr,004414,open,,
-main,003E2E,jsr,0008D8,open,,
-main,003E3A,jsr,00490A,open,,
-main,003E40,jsr,0049BE,open,,
-main,003E4C,jsr,00490A,open,,
-main,003E52,jsr,0049BE,open,,
-main,003E58,jsr,009CD4,open,,
-main,003E5E,jsr,002B4E,open,,
-main,003E62,jsr,0003CE,open,,
-main,003E66,jsr,0281C8,open,,
-main,003E70,jsr,004566,open,,
-main,003E78,jsr,004566,open,,
-main,003E7C,jsr,000442,open,,
-main,003E80,jsr,004502,open,,
-main,003E98,jsr,001F88,open,,
-main,003EA8,jsr,001F86,open,,
-main,003EB0,jsr,001884,open,,
-main,003EB8,jsr,003EC0,open,,
-main,003EBC,bra,003A28,open,,
-main,003EC8,jsr,0009E6,open,,
-main,003ECE,jsr,02D636,open,,
-main,003ED8,jsr,0008D8,open,,
-main,003EE2,bne,003ECE,open,,
-main,003EE2,fallthrough,003EE4,open,,
-main,003EE4,rts,,open,,
-main,003EE8,beq,003F42,open,,
-main,003EE8,fallthrough,003EEA,open,,
-main,003EEE,jsr,000908,open,,
-main,003EF8,jsr,0009E6,open,,
-main,003F02,jsr,0008D8,open,,
-main,003F0C,jsr,0009E6,open,,
-main,003F1E,condition true,003F22,open,,
-main,003F1E,counter expired,003F22,open,,
-main,003F1E,dbpl,003F18,open,,
-main,003F22,bpl,003F2A,open,,
-main,003F22,fallthrough,003F24,open,,
-main,003F28,rts,,open,,
-main,003F36,bne,003F3C,open,,
-main,003F36,fallthrough,003F38,open,,
-main,003F42,rts,,open,,
-main,003F44,jsr,013744,open,,
-main,003F6A,jsr,006C12,open,,
+main,003B26,jsr,01F868,gekoppeld,game/cup + rules/tournament,loting tegenstander uit regionale landenlijst
+main,003B2C,jsr,02F372,gekoppeld,game/cup + rules/tournament,startniveau vóór toelating van beide ploegen
+main,003B32,jsr,002A7E,bord,F3 opstart,wis PF1 vóór veld
+main,003B36,jsr,000A90,bord,F3 opstart,stop neventaken bij nieuw veld
+main,003B3A,jsr,000442,bord,F3 opstart,lijnblokken opnieuw instellen
+main,003B3E,jsr,002BEE,bord,F3 opstart,wis scrollposities van de lagen
+main,003B4C,jsr,000A56,uitgesteld,content/match_opening + game/match_flow,laagovergang taak 34 met argument vijf niet per lijn vergeleken
+main,003B56,jsr,0008D8,gekoppeld,content/match_opening + game/match_flow,twee aanloopbeurten vóór rondebord op frame drie
+main,003B5C,jsr,002A7E,bord,F3 opstart,wis PF1 vóór veld
+main,003B66,jsr,004574,bord,F3 opstart,wis acht paletmarkeringen vanaf 80
+main,003B6E,jsr,004574,bord,F3 opstart,wis zestien paletmarkeringen vanaf A
+main,003B78,jsr,004574,bord,F3 opstart,wis zestien paletmarkeringen vanaf 140
+main,003B7C,jsr,004414,bord,F3 opstart,stop palettaken
+main,003B80,jsr,004502,bord,F3 opstart,herinitialiseer paletoverdracht
+main,003BAA,jsr,001884,gekoppeld,content/match_opening + game/match_flow,game/stands.opening start stadiongeluid 3C
+main,003BB4,jsr,001884,gekoppeld,content/match_opening + game/match_flow,game/stands.opening start veldgeluid 6B
+main,003BC8,jsr,000A56,gekoppeld,content/match_opening + game/match_flow,toon rondebord en spreek ronde uit
+main,003BCE,jsr,003F44,gekoppeld,content/match_opening + game/match_flow,game/match.new maakt de wedstrijd met teams en veld
+main,003BD2,jsr,003EDE,gekoppeld,content/match_opening + game/match_flow,wacht op afloop rondebord
+main,003BE0,jsr,001A58,uitgesteld,content/match_opening + game/match_flow,stop 89–8E of 90 uit 397C na rondebord tegenover losse round_voice
+main,003BF4,jsr,0008D8,gekoppeld,content/match_opening + game/match_flow,zestig ticks tussen opstellen en aftrapbord
+main,003C00,jsr,02DEA4,gekoppeld,content/match_opening + game/match_flow,opening_orders biedt per betaalde speler met punten een keuze
+main,003C0E,jsr,000AF4,uitgesteld,content/match_opening + game/match_flow,vervolgtaak 28 via AF4 vergelijken met scheidsrechter vóór aftrap
+main,003C1E,jsr,000A56,gekoppeld,content/match_opening + game/match_flow,toon aftrapbord met kickoff_voice
+main,003C24,jsr,003EDE,gekoppeld,content/match_opening + game/match_flow,wacht op einde van aftrapbord
+main,003C30,jsr,00099C,uitgesteld,content/match_opening + game/match_flow,pauze taak 1F na aftrapbord vergelijken met camera-aansturing
+main,003C3A,jsr,001A58,uitgesteld,content/match_opening + game/match_flow,stop van 5F type twee vergelijken met muntgeluid op gedeeld sfx-kanaal
+main,003C4C,beq,003C52,gekoppeld,game/match + game/orders,geen periodeblokkade
+main,003C4C,fallthrough,003C4E,gekoppeld,game/match + game/orders,game/continue_offer verkort Super-blokkade bij volgende periode
+main,003C56,beq,003C5E,gekoppeld,game/match + game/orders,geen replayverzoek ga naar actiebediening
+main,003C56,fallthrough,003C58,gekoppeld,game/match + game/orders,replayverzoek aanwezig
+main,003C58,jsr,010276,gekoppeld,game/match + game/orders,start herhaling via 10276
+main,003C64,bne,003C6C,gekoppeld,game/match + game/orders,speciale acties uitgeschakeld
+main,003C64,fallthrough,003C66,gekoppeld,game/match + game/orders,speciale acties ingeschakeld
+main,003C66,jsr,02D636,gekoppeld,game/match + game/orders,bediening en teller speciale acties
+main,003C70,jsr,0008D8,gekoppeld,game/match + game/orders,één wedstrijdbeurt
+main,003C7A,bne,003C52,gekoppeld,game/match + game/orders,resterende tijd speel verder
+main,003C7A,fallthrough,003C7C,gekoppeld,game/match + game/orders,start eindeperiode
+main,003C80,jsr,000972,gekoppeld,game/full_time + content/full_time.time_up,verlaat actief veld bij tijdsverloop
+main,003C88,jsr,00099C,uitgesteld,game/full_time + content/full_time.time_up,tijdelijke hervatting van verticale beeldgrenzen taak 06 gedurende drie ticks nog vergelijken
+main,003C92,jsr,00099C,uitgesteld,game/full_time + content/full_time.time_up,reactiepanelen taak 33 tijdens laatste drie ticks vergelijken
+main,003C9C,jsr,0008D8,gekoppeld,game/full_time + content/full_time.time_up,drie beurten vóór silence_stands op frame vier
+main,003CA6,jsr,00094A,uitgesteld,game/full_time + content/full_time.time_up,pauze van verticale beeldgrenzen taak 06 na die drie ticks vergelijken
+main,003CAC,jsr,003F9E,gekoppeld,game/full_time + content/full_time.time_up,stadionkanalen stil bij tijdsverloop
+main,003CB2,jsr,003EC0,gekoppeld,game/full_time + content/full_time.time_up,toon TIME UP met stem
+main,003CC6,beq,003D84,gekoppeld,game/full_time + content/full_time.time_up,ploeg nul zonder deelnemer dus ploeg één als menselijke kant
+main,003CC6,fallthrough,003CCA,gekoppeld,game/full_time + content/full_time.time_up,controleer tweede ploeg
+main,003CCE,beq,003D86,gekoppeld,game/full_time + content/full_time.time_up,alleen ploeg nul bezet
+main,003CCE,fallthrough,003CD2,gekoppeld,game/full_time + content/full_time.time_up,beide ploegen bezet
+main,003CD8,bne,003D18,gekoppeld,game/full_time + content/full_time.time_up,winnaar blijft niet staan naar aanbod
+main,003CD8,fallthrough,003CDA,gekoppeld,game/full_time + content/full_time.time_up,vergelijk scores bij winnaar blijft staan
+main,003CE2,beq,003D18,gekoppeld,game/full_time + content/full_time.time_up,gelijkspel naar aanbod
+main,003CE2,fallthrough,003CE4,gekoppeld,game/full_time + content/full_time.time_up,bepaal verliezende ploeg
+main,003CE4,bcs,003CE8,gekoppeld,game/full_time + content/full_time.time_up,ploeg nul verliest
+main,003CE4,fallthrough,003CE6,gekoppeld,game/full_time + content/full_time.time_up,ploeg één verliest
+main,003CF6,bne,003D08,gekoppeld,game/full_time + content/full_time.time_up,andere ploeg behoudt speler
+main,003CF6,fallthrough,003CF8,gekoppeld,game/full_time + content/full_time.time_up,verwijder speler verliezende ploeg
+main,003CF8,jsr,004018,bord,game/full_time + content/full_time.time_up,registreer verliezer via 4018
+main,003D0C,counter expired,003D10,gekoppeld,game/full_time + content/full_time.time_up,verliezers verwerkt
+main,003D0C,dbra,003CF2,gekoppeld,game/full_time + content/full_time.time_up,controleer volgende kastpositie
+main,003D14,bra,003DC0,gekoppeld,game/full_time + content/full_time.time_up,winnaar vertegenwoordigt land bij kwalificatie
+main,003D18,jsr,004058,bord,game/full_time + content/full_time.time_up,registreer actieve spelers vóór tweezijdig aanbod
+main,003D1C,jsr,00DAAA,gekoppeld,game/full_time + content/full_time.time_up,game/teams.renew verwerkt de landwaarden vóór verwijderen van beide aanvoerdersbonussen
+main,003D24,jsr,00E5E2,gekoppeld,game/full_time + content/full_time.time_up,aanbod na wedstrijd met twee bezette ploegen
+main,003D2A,bcc,003E14,gekoppeld,game/continue_offer + game/full_time,geen verlenging gekocht naar einde
+main,003D2A,fallthrough,003D2E,gekoppeld,game/continue_offer + game/full_time,betaald vervolg
+main,003D2E,jsr,02F372,gekoppeld,game/continue_offer + game/full_time,herbereken niveau voor vernieuwde bezetting
+main,003D34,jsr,00D0A0,gekoppeld,game/continue_offer + game/full_time,teams.renew vervangt onbetaalde zijde
+main,003D3C,bne,003D42,gekoppeld,game/continue_offer + game/full_time,strafschoppen zonder veldhervatting
+main,003D3C,fallthrough,003D3E,gekoppeld,game/continue_offer + game/full_time,hervat veldtaken
+main,003D3E,jsr,0009C8,gekoppeld,game/continue_offer + game/full_time,hervat spel van bestaande wedstrijd
+main,003D48,jsr,00490A,uitgesteld,game/continue_offer + game/full_time,paletovergang 30030 na bevestiging nog vergelijken
+main,003D50,jsr,01F52C,gekoppeld,game/continue_offer + game/full_time,start klok van volgende periode
+main,003D5A,jsr,001884,uitgesteld,game/continue_offer + game/full_time,stands.opening bij gewone hervatting maar start van beide kanalen vóór strafschoppen vergelijken
+main,003D64,jsr,001884,uitgesteld,game/continue_offer + game/full_time,stands.opening bij gewone hervatting maar start van beide kanalen vóór strafschoppen vergelijken
+main,003D6A,jsr,0003CE,bord,game/continue_offer + game/full_time,herlaad F3-tekens na betaalkeuze
+main,003D70,bne,003D7C,gekoppeld,game/continue_offer + game/full_time,naar strafschoppen
+main,003D70,fallthrough,003D72,gekoppeld,game/continue_offer + game/full_time,nieuwe periode
+main,003D78,bra,003C48,gekoppeld,game/continue_offer + game/full_time,hervat veld met bijgewerkte periodeblokkade
+main,003D7C,jsr,003EE6,gekoppeld,game/continue_offer + game/full_time,strafschoppen na tweezijdig aanbod
+main,003D80,bcs,003D98,gekoppeld,game/continue_offer + game/full_time,geen deelnemende winnaar heropen enkelzijdig aanbod
+main,003D80,fallthrough,003D82,gekoppeld,game/continue_offer + game/full_time,deelnemende winnaar kwalificeert
+main,003D82,bra,003DC0,gekoppeld,game/continue_offer + game/full_time,kwalificeer na strafschoppen
+main,003D96,bhi,003DC0,gekoppeld,game/full_time + content/full_time.time_up,menselijke ploeg wint en kwalificeert
+main,003D96,fallthrough,003D98,gekoppeld,game/full_time + content/full_time.time_up,verlies of gelijkspel naar aanbod
+main,003D98,jsr,004058,bord,game/full_time + content/full_time.time_up,registreer resterende spelers vóór enkelzijdig aanbod
+main,003D9E,jsr,00E5E2,gekoppeld,game/full_time + content/full_time.time_up,aanbod zonder hervatting van bestaande periode
+main,003DA4,bcc,003E14,gekoppeld,game/continue_offer + game/full_time,geen verlenging gekocht naar einde
+main,003DA4,fallthrough,003DA6,gekoppeld,game/continue_offer + game/full_time,betaald vervolg
+main,003DAA,jsr,02F3CE,gekoppeld,game/continue_offer + game/full_time,rules/tournament.retry verlaagt niveau met vier tot rondegrens
+main,003DB0,jsr,0003CE,bord,game/continue_offer + game/full_time,herlaad F3-tekens na betaalkeuze
+main,003DB6,beq,003B36,gekoppeld,game/continue_offer + game/full_time,herstart dezelfde ronde
+main,003DB6,fallthrough,003DBA,gekoppeld,game/continue_offer + game/full_time,strafschoppen gekozen
+main,003DBA,jsr,003EE6,gekoppeld,game/continue_offer + game/full_time,strafschoppen na enkelzijdig aanbod
+main,003DBE,bcs,003D98,gekoppeld,game/continue_offer + game/full_time,geen deelnemende winnaar heropen enkelzijdig aanbod
+main,003DBE,fallthrough,003DC0,gekoppeld,game/continue_offer + game/full_time,deelnemende winnaar kwalificeert
+main,003DC0,jsr,004414,bord,game/result_card + rules/tournament.advance,stop palettaken vóór uitslag
+main,003DCE,jsr,01F932,gekoppeld,game/result_card + rules/tournament.advance,toon uitslag en verwerk kwalificatie
+main,003DDE,bhi,003E5E,gekoppeld,game/result_card + rules/tournament.advance,na zevende ronde naar afsluiting
+main,003DDE,fallthrough,003DE0,gekoppeld,game/result_card + rules/tournament.advance,volgende wedstrijd voorbereiden
+main,003DE0,jsr,02F3A4,gekoppeld,game/result_card + rules/tournament.advance,moeilijkheid plus twee en maximaal acht verschil tot plafond 32
+main,003DE6,jsr,006E30,gekoppeld,game/result_card + rules/tournament.advance,kies ander veld uit drie
+main,003DF4,beq,003E10,gekoppeld,game/result_card + rules/tournament.advance,World slaat extra teller per poort over
+main,003DF4,fallthrough,003DF6,onbereikbaar,game/result_card + rules/tournament.advance,alleen buiten regio drie
+main,003E02,bmi,003E08,onbereikbaar,game/result_card + rules/tournament.advance,World bereikt inactieve poorttest niet
+main,003E02,fallthrough,003E04,onbereikbaar,game/result_card + rules/tournament.advance,World verhoogt poortteller niet
+main,003E0C,counter expired,003E10,onbereikbaar,game/result_card + rules/tournament.advance,World bereikt einde poortlus niet
+main,003E0C,dbra,003DFE,onbereikbaar,game/result_card + rules/tournament.advance,World doorloopt geen volgende poort
+main,003E10,bra,003B36,gekoppeld,game/result_card + rules/tournament.advance,game/cabinet vervangt wedstrijd met nieuwe loting
+main,003E1A,jsr,004058,bord,game/full_time + content/full_time,verstuur resterende kastrecords voor eindscherm
+main,003E22,jsr,000A90,bord,game/full_time + content/full_time,beëindig neventaken
+main,003E26,jsr,004414,bord,game/full_time + content/full_time,stop palettaken
+main,003E2E,jsr,0008D8,uitgesteld,game/full_time + content/full_time,afzonderlijke wachtbeurt binnen stadium_delay vanaf veld niet geïsoleerd
+main,003E3A,jsr,00490A,uitgesteld,game/full_time + content/full_time,overgang 87030020 na geweigerde voortzetting niet per lijn vergeleken
+main,003E40,jsr,0049BE,uitgesteld,game/full_time + content/full_time,eindmoment eerste overgang binnen stadium_delay vergelijken
+main,003E4C,jsr,00490A,uitgesteld,game/full_time + content/full_time,tweede overgang 8B060020 niet per lijn vergeleken
+main,003E52,jsr,0049BE,uitgesteld,game/full_time + content/full_time,eindmoment tweede overgang binnen stadium_delay vergelijken
+main,003E58,jsr,009CD4,bord,game/full_time + content/full_time,herstel lijngeheugen
+main,003E5E,jsr,002B4E,bord,game/full_time + content/full_time,wis FIX bij samenkomst na finale of afwijzing
+main,003E62,jsr,0003CE,bord,game/full_time + content/full_time,herlaad teksttekens
+main,003E66,jsr,0281C8,uitgesteld,game/full_time + content/full_time,281C8 ranglijst en eventuele naaminvoer buiten huidige game_over
+main,003E70,jsr,004566,bord,game/full_time + content/full_time,markeer banken 1A en 1B
+main,003E78,jsr,004566,bord,game/full_time + content/full_time,markeer banken 2A en 2B
+main,003E7C,jsr,000442,bord,game/full_time + content/full_time,lijnblokken terugzetten
+main,003E80,jsr,004502,bord,game/full_time + content/full_time,paletoverdracht voor eindbeeld
+main,003E98,jsr,001F88,bord,game/full_time + content/full_time,vul 1C0 bytes vanaf lijnbasis met 80-woorden
+main,003EA8,jsr,001F86,bord,game/full_time + content/full_time,wis 400 bytes vanaf 624400
+main,003EB0,jsr,001884,gekoppeld,game/full_time + content/full_time,stadium_farewell start eindmuziek
+main,003EB8,jsr,003EC0,gekoppeld,game/full_time + content/full_time,GAME OVER met stem op frame 42
+main,003EBC,bra,003A28,gekoppeld,game/full_time + content/full_time,ga via attract terug naar lobby
+main,003EC8,jsr,0009E6,gekoppeld,game/full_time + content/full_time,toon melding via caption voor TIME UP of GAME OVER
+main,003ECE,jsr,02D636,uitgesteld,game/full_time + content/full_time,bediening 2D636 tijdens wachten op melding versus game/orders bij resultaat
+main,003ED8,jsr,0008D8,gekoppeld,game/full_time + content/full_time,vorder tijdlijn per beurt
+main,003EE2,bne,003ECE,gekoppeld,game/full_time + content/full_time,melding nog actief
+main,003EE2,fallthrough,003EE4,gekoppeld,game/full_time + content/full_time,melding afgelopen
+main,003EE4,rts,,gekoppeld,game/full_time + content/full_time,ga na melding verder
+main,003EE8,beq,003F42,onbereikbaar,game/penalties + game/full_time.penalties,beide aanroepers 3D7C en 3DBA vereisen niet-nul D7
+main,003EE8,fallthrough,003EEA,gekoppeld,game/penalties + game/full_time.penalties,start serie
+main,003EEE,jsr,000908,gekoppeld,game/penalties + game/full_time.penalties,verlaat gewone camera voor setup met eigen camerastand
+main,003EF8,jsr,0009E6,gekoppeld,game/penalties + game/full_time.penalties,begin strafschoppenserie
+main,003F02,jsr,0008D8,uitgesteld,game/penalties + game/full_time.penalties,twee ticks tussen taak 3F en 23 nog vergelijken met penalty_scene
+main,003F0C,jsr,0009E6,uitgesteld,game/penalties + game/full_time.penalties,starttijd hervatte HUD-taak 23 tegenover video/penalties na serie vergelijken
+main,003F1E,condition true,003F22,gekoppeld,game/penalties + game/full_time.penalties,eerste actieve deelnemer gevonden
+main,003F1E,counter expired,003F22,gekoppeld,game/penalties + game/full_time.penalties,geen actieve poort over
+main,003F1E,dbpl,003F18,gekoppeld,game/penalties + game/full_time.penalties,zoek verder na negatieve landbyte
+main,003F22,bpl,003F2A,gekoppeld,game/penalties + game/full_time.penalties,menselijke winnaar gevonden
+main,003F22,fallthrough,003F24,gekoppeld,game/penalties + game/full_time.penalties,geen mens op winnende kant
+main,003F28,rts,,gekoppeld,game/penalties + game/full_time.penalties,opnieuw aanbod na verlies of onbesliste onderlinge serie
+main,003F36,bne,003F3C,gekoppeld,game/penalties + game/full_time.penalties,winnaar aan tweede kant dus eerste kant tegenstander
+main,003F36,fallthrough,003F38,gekoppeld,game/penalties + game/full_time.penalties,winnaar aan eerste kant dus tweede kant tegenstander
+main,003F42,rts,,gekoppeld,game/penalties + game/full_time.penalties,cup.represent en kwalificatie bij deelnemende winnaar
+main,003F44,jsr,013744,uitgesteld,game/match + video/scoreboard,teamkleuren via 13744 tegenover voorbereide team_colors per bank vergelijken
+main,003F6A,jsr,006C12,gekoppeld,game/match + video/scoreboard,initialiseer veld en camera
 main,003F70,jsr,00DAAA,gekoppeld,fixture.onspawn,teams.select voor beide landen
 main,003F76,jsr,00CFFC,gekoppeld,fixture.onspawn,spelers en besturing aan de wedstrijd koppelen
-main,003F7C,jsr,01F788,open,,
-main,003F82,jsr,01F67C,open,,
-main,003F8C,jsr,0009E6,open,,
-main,003F96,jsr,0009E6,open,,
-main,003F9C,rts,,open,,
-main,003FA2,beq,003FAC,open,,
-main,003FA2,fallthrough,003FA4,open,,
-main,003FA6,jsr,001A58,open,,
-main,003FB6,beq,003FD4,open,,
-main,003FB6,fallthrough,003FB8,open,,
-main,003FBA,jsr,001A58,open,,
-main,003FC6,bne,003FB2,open,,
-main,003FC6,fallthrough,003FC8,open,,
-main,003FCC,jsr,0008D8,open,,
-main,003FD2,bra,003FB2,open,,
-main,003FD8,jsr,0008D8,open,,
-main,003FE2,jsr,001898,open,,
-main,003FEC,jsr,0008D8,open,,
-main,003FF6,jsr,001898,open,,
-main,003FFC,rts,,open,,
-main,004048,jsr,002700,open,,
-main,004056,rts,,open,,
-main,004062,bmi,004068,open,,
-main,004062,fallthrough,004064,open,,
-main,004064,jsr,004018,open,,
-main,00406C,counter expired,004070,open,,
-main,00406C,dbra,00405E,open,,
-main,004070,rts,,open,,
+main,003F7C,jsr,01F788,geen_effect,game/match + video/scoreboard,1F788 bestaat uit één RTS
+main,003F82,jsr,01F67C,gekoppeld,game/match + video/scoreboard,toon score met bovengrens 99
+main,003F8C,jsr,0009E6,gekoppeld,game/match + video/scoreboard,initialiseer actors/ball
+main,003F96,jsr,0009E6,gekoppeld,game/match + video/scoreboard,initialiseer veldobjecten via components/field_effects
+main,003F9C,rts,,gekoppeld,game/match + video/scoreboard,wedstrijdtaken gereed
+main,003FA2,beq,003FAC,gekoppeld,game/stands.silence + EN stopdispatch,geen lopende melding naar vaste stoplijst
+main,003FA2,fallthrough,003FA4,uitgesteld,game/stands.silence + EN stopdispatch,afzonderlijke stop van huidige 27C6 vergelijken met AEM
+main,003FA6,jsr,001A58,uitgesteld,game/stands.silence + EN stopdispatch,stop geregistreerde meldingscode op gedeeld kanaal
+main,003FB6,beq,003FD4,bord,game/stands.silence + EN stopdispatch,nul beëindigt EN-stopreeks
+main,003FB6,fallthrough,003FB8,uitgesteld,game/stands.silence + EN stopdispatch,volgende van 22 codes omvat meer dan vier stadionkanalen
+main,003FBA,jsr,001A58,uitgesteld,game/stands.silence + EN stopdispatch,stopcode via 1A58 per actief slot vergelijken met AEM
+main,003FC6,bne,003FB2,bord,game/stands.silence + EN stopdispatch,binnen groep van acht doorgaan
+main,003FC6,fallthrough,003FC8,bord,game/stands.silence + EN stopdispatch,groep van acht vol wacht
+main,003FCC,jsr,0008D8,bord,game/stands.silence + EN stopdispatch,wacht één tick tussen stopgroepen
+main,003FD2,bra,003FB2,bord,game/stands.silence + EN stopdispatch,volgende stopgroep
+main,003FD8,jsr,0008D8,bord,game/stands.silence + EN stopdispatch,wacht tick vóór EN 78
+main,003FE2,jsr,001898,bord,game/stands.silence + EN stopdispatch,zend EN 78
+main,003FEC,jsr,0008D8,bord,game/stands.silence + EN stopdispatch,wacht tick vóór EN nul
+main,003FF6,jsr,001898,bord,game/stands.silence + EN stopdispatch,zend EN nul
+main,003FFC,rts,,bord,game/stands.silence + EN stopdispatch,klaar met stopreeks
+main,004048,jsr,002700,bord,F3 seriële wedstrijdadministratie,verstuur poort en samengestelde score met ronde via 2700
+main,004056,rts,,bord,F3 seriële wedstrijdadministratie,terug na één record
+main,004062,bmi,004068,bord,F3 seriële wedstrijdadministratie,sla negatieve landbyte over
+main,004062,fallthrough,004064,bord,F3 seriële wedstrijdadministratie,actieve deelnemer
+main,004064,jsr,004018,bord,F3 seriële wedstrijdadministratie,schrijf deelnemersrecord
+main,00406C,counter expired,004070,bord,F3 seriële wedstrijdadministratie,vier poorten afgewerkt
+main,00406C,dbra,00405E,bord,F3 seriële wedstrijdadministratie,volgend record op afstand 38
+main,004070,rts,,bord,F3 seriële wedstrijdadministratie,administratie gereed
 main,004400,jsr,004414,open,,
 main,00440E,counter expired,004412,open,,
 main,00440E,dbra,00440C,open,,
