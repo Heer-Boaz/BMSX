@@ -134,7 +134,31 @@ Still open in the machine area:
     the register, constant and jump limits; the function length and global
     limits are not reachable within the test memory limit or with plain
     global assignments. Those two cases cost about 2 s summed.
-    Then the 62 language-help files in `tests/studio/` answer for the same corpus.
+  - **Language help against the corpus** (2026-12-17, `ad0626366`).
+    [tests/toolchain/language_help.test.ts](../tests/toolchain/language_help.test.ts)
+    runs the Studio's definition query and completion over every non-cart
+    corpus program. Definitions: renaming each declaration with every name
+    the Studio resolves to it keeps the stated outcome. Completion: at the
+    first reference of each declaration in each file, typing its first
+    letter offers the name. Fixed on the way: global writes (also `+=`,
+    also across modules) are the one global; struct type names are
+    references resolved by `typeAt`; a type annotation colon gets name
+    completion; block-scoped types are offered. About 12 s, mostly the
+    renamed programs running at two levels.
+    Open:
+    - Struct fields have no declarations in the Studio: no navigation to a
+      field and no completion after `->` (the test leaves those out). Needs
+      field declarations and typed pointer views in the semantic layer; the
+      compiler has the typing in `source_reads.typedAddress`.
+    - Diagnostics (decided 2026-12-17): the Studio's problems become the
+      compiler's refusals. The compile and link of the context's program run
+      in a worker (browser Worker and node worker_threads, like the graph
+      layout engine), with the BIOS imports read from the system ROM bytes;
+      the separate frontend diagnostic pass goes. Today the Studio gives the
+      compiler's answer for 10 of 53 REFUSED programs and nothing false on the
+      accepted ones.
+    - Then delete the `tests/studio/` language-help files whose answers the
+      corpus now checks, by contract, not by file name.
   - **Contract 10 is done** (2026-12-17). The corpus states build options
     (`Build` in `tests/helpers/machine_program.ts`: `preload`, `trace: 'emit'`,
     the options of a scenario test build) or `'cart'` for a cart on the BIOS
@@ -208,8 +232,10 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. The 62 language-help files in `tests/studio/` answer for the corpus
-   programs (second half of contract 9).
+1. Language help for the corpus (second half of contract 9): definitions and
+   completion done; open are compiler refusals as Studio problems (worker),
+   struct field declarations, and deleting the superseded `tests/studio/`
+   files.
 2. The BIOS monitor on the full BIOS build.
 3. Cartlib contracts (11), in test carts on the real BIOS.
 4. Host contracts.
