@@ -35,7 +35,7 @@ function requiredModules(files: ReadonlyMap<string, string>, generated: Readonly
 	const paths = new Set([...files.keys(), ...generated.keys(), ...sources.keys()]);
 	const queue: string[] = [], queued = new Set<string>();
 	const enqueue = (path: string) => { if (!queued.has(path)) { queued.add(path); queue.push(path); } };
-	for (const entry of entries) collectLuaModuleDependencies(entry, paths).forEach(enqueue);
+	for (const entry of entries) collectLuaModuleDependencies(entry, paths).forEach(dependency => enqueue(dependency.path));
 	roots.forEach(enqueue);
 	const modules: SourceModule[] = [];
 	for (let index = 0; index < queue.length; index += 1) {
@@ -43,7 +43,7 @@ function requiredModules(files: ReadonlyMap<string, string>, generated: Readonly
 		const source = sources.get(path) ?? generated.get(path) ?? readFileSync(files.get(path)!, 'utf8');
 		const { chunk } = parseLuaChunk(source, path);
 		modules.push({ path, source, chunk });
-		collectLuaModuleDependencies(chunk, paths).forEach(enqueue);
+		collectLuaModuleDependencies(chunk, paths).forEach(dependency => enqueue(dependency.path));
 	}
 	return modules;
 }

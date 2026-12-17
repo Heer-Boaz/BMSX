@@ -7,7 +7,7 @@ import { buildLuaFileSemanticData, LuaSemanticWorkspace, type FileSemanticData }
 import { LuaSyntaxKind, type LuaExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk, parseLuaChunkWithRecovery } from '../../toolchain/ts/lua/analysis/parse';
 import { SourceChangeMap } from '../../toolchain/ts/text/source_changes';
-import { StaticSourceError } from '../../toolchain/ts/lua/static/errors';
+import { LuaCompileError } from '../../toolchain/ts/lua/errors';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
@@ -317,7 +317,7 @@ return bad.name, invalid[0], bad.no_such_field`);
 	for (const expression of f.expressions) {
 		const read = f.query.read(f.file, expression);
 		assert.ok(read?.kind === 'invalid');
-		assert.ok(read.error instanceof StaticSourceError);
+		assert.ok(read.error instanceof LuaCompileError);
 		assert.equal(f.query.scalar(f.file, expression), undefined);
 		assert.equal(f.query.read(f.file, expression), read);
 	}

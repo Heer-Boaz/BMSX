@@ -5,7 +5,7 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import type { StaticBindings } from '../../toolchain/ts/lua/static/constants';
-import { StaticSourceError } from '../../toolchain/ts/lua/static/errors';
+import { LuaCompileError } from '../../toolchain/ts/lua/errors';
 import { visitStaticStorageInitializer } from '../../toolchain/ts/lua/static/initializers';
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../../toolchain/ts/lua/static/scalar';
 import { indexedStructType, StructTypes } from '../../toolchain/ts/lua/static/struct_types';
@@ -86,7 +86,7 @@ for (const optLevel of [3] as const) test(`O${optLevel}: numeric admission visit
 		entrySource: source, programDomain: 'system', optLevel,
 	}), /Unknown struct type 'nope'/);
 	assert.throws(() => visitStaticStorageInitializer(file, types.storage(entry), declaration.initializer, '.data', types.constants, () => {}),
-		(error: unknown) => error instanceof StaticSourceError && error.message.includes("Unknown struct type 'nope'"));
+		(error: unknown) => error instanceof LuaCompileError && error.message.includes("Unknown struct type 'nope'"));
 });
 
 for (const optLevel of [3] as const) for (const declaredFirst of [true, false])
@@ -182,9 +182,9 @@ test('layout source failures carry the authored file and span', () => {
 	const declaration = file.decls.find(declaration => declaration.name === 'count')!;
 	const typeRef = workspace.getSnapshot().symbolResolver.staticDeclarations.storage(declaration).typeRef;
 	assert.throws(() => types.storage(declaration), (error: unknown) => {
-		assert.ok(error instanceof StaticSourceError);
-		assert.equal(error.file, file.file);
-		assert.equal(error.span, typeRef.span);
+		assert.ok(error instanceof LuaCompileError);
+		assert.deepEqual(error.diagnostics.map(diagnostic => [diagnostic.code, diagnostic.range]),
+			[['struct-type', file.chunk.locations.range(typeRef.span)]]);
 		return true;
 	});
 });
@@ -202,7 +202,7 @@ bss good: word[2]`);
 	const good = file.decls.find(declaration => declaration.name === 'good')!;
 	for (let attempt = 0; attempt < 3; attempt++) {
 		assert.throws(() => types.storage(bad), (error: unknown) => {
-			assert.ok(error instanceof StaticSourceError);
+			assert.ok(error instanceof LuaCompileError);
 			assert.match(error.message, /Unknown struct type 'missing'/);
 			return true;
 		});

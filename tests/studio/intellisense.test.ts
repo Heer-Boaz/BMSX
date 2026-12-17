@@ -272,7 +272,7 @@ test('flags undefined identifier', async () => {
 	const diagnostics = await runDiagnostics('return missing_value');
 	assert.equal(diagnostics.length, 1);
 	assert.equal(diagnostics[0].message, `'missing_value' is not defined.`);
-	assert.equal(diagnostics[0].severity, 'error');
+	assert.equal(diagnostics[0].code, 'undefined-name');
 });
 
 test('ordinary calls do not require a minimum number of arguments', async () => {

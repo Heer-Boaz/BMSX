@@ -13,10 +13,13 @@ import {
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
 	type LuaMemberExpression,
+	type LuaNode,
+	type LuaSourceRange,
 	type LuaStringLiteralExpression,
 	type LuaTableConstructorExpression,
 } from '../../syntax/ast';
 import type { LuaSemanticFrontendFile } from '../../semantic/frontend';
+import { compileError, type LuaCompileError } from '../../errors';
 import { getBoundDeclaration, getBoundIdentifierReference } from '../bound_reference';
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../../static/scalar';
 import { integerConstant } from '../../number';
@@ -56,9 +59,9 @@ export type ConstModuleScope = {
 	readonly system: ProgramSystemView;
 	readonly constructors: Map<string, TableConstructor>;
 	/** `require(name)`: the value of a const module; undefined for any other module. */
-	moduleValue(name: string): StaticValue | undefined;
+	moduleValue(name: string, at: LuaSourceRange): StaticValue | undefined;
 	/** `require(name)` of a program module whose body runs: its path. */
-	runtimeModule(name: string): string | undefined;
+	runtimeModule(name: string, at: LuaSourceRange): string | undefined;
 	/** A global that holds a known function or ROM table from reset: a boot primitive or a linked BIOS global. */
 	globalValue(name: string): StaticReference | undefined;
 };
@@ -105,6 +108,11 @@ class ConstModuleEvaluator {
 		private readonly scope: ConstModuleScope,
 	) {}
 
+	/** The authored node that makes the module invalid owns the diagnostic's range. */
+	private refuse(message: string, node: LuaNode): LuaCompileError {
+		return compileError('const-module', message, this.semantics.locations.range(node.span));
+	}
+
 	public evaluate(chunk: LuaChunk, returnExpression: LuaExpression, linkValues: ReadonlyMap<string, number> | undefined): ConstModule {
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			const statement = cursor.statement;
@@ -131,16 +139,16 @@ class ConstModuleEvaluator {
 				case LuaSyntaxKind.RodataDeclarationStatement:
 					break;
 				default:
-					throw new Error(`Const module '${this.modulePath}' body never runs; its top level holds declarations and assignments of compile-time values only.`);
+					throw this.refuse(`Const module '${this.modulePath}' body never runs; its top level holds declarations and assignments of compile-time values only.`, statement);
 			}
 		}
 		const value = this.value(returnExpression, '');
 		if (value === undefined) {
-			throw new Error(`Const module '${this.modulePath}' export is not a compile-time value.`);
+			throw this.refuse(`Const module '${this.modulePath}' export is not a compile-time value.`, returnExpression);
 		}
 		if (linkValues !== undefined) {
 			if (value.kind !== 'table' || value.table.kind !== 'program') {
-				throw new Error(`Const module '${this.modulePath}' has link values but exports no table.`);
+				throw new Error(`[ConstModule] '${this.modulePath}' has link values but exports no table.`);
 			}
 			for (const [exportPath, address] of linkValues) {
 				// A dotted path names a field of a nested table.
@@ -149,7 +157,7 @@ class ConstModuleEvaluator {
 				for (let index = 0; index < keys.length - 1; index += 1) {
 					const nested = table.get({ kind: 'string', value: keys[index] });
 					if (nested === undefined || nested.kind !== 'table' || nested.table.kind !== 'program') {
-						throw new Error(`Const module '${this.modulePath}' has no table at link value '${exportPath}'.`);
+						throw new Error(`[ConstModule] '${this.modulePath}' has no table at link value '${exportPath}'.`);
 					}
 					table = nested.table;
 				}
@@ -174,17 +182,17 @@ class ConstModuleEvaluator {
 			const runtimeModule = expression.kind === LuaSyntaxKind.CallExpression
 				? requiredModuleName(expression as LuaCallExpression, this.semantics)
 				: undefined;
-			const runtimePath = runtimeModule === undefined ? undefined : this.scope.runtimeModule(runtimeModule);
+			const runtimePath = runtimeModule === undefined ? undefined : this.scope.runtimeModule(runtimeModule, this.semantics.locations.range(expression.span));
 			const value = runtimePath ?? (expression.kind === LuaSyntaxKind.FunctionExpression
 				? this.functionValue(expression as LuaFunctionExpression, `local:${name}`, name)
 				: this.value(expression, name));
-			if (value === undefined) throw new Error(`Const module '${this.modulePath}' local '${name}' is not a compile-time value.`);
+			if (value === undefined) throw this.refuse(`Const module '${this.modulePath}' local '${name}' is not a compile-time value.`, expression);
 			if (index < values.length) values[index] = value;
 		}
 		for (let index = 0; index < local.names.length; index += 1) {
 			const declaration = getBoundDeclaration(this.semantics, local.names[index]);
 			if (local.attributes[index] === 'close') {
-				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' is to-be-closed; the module body never runs.`);
+				throw this.refuse(`Const module '${this.modulePath}' local '${declaration.name}' is to-be-closed; the module body never runs.`, local.names[index]);
 			}
 			this.bind(declaration.id, values[index] ?? NIL);
 		}
@@ -203,7 +211,7 @@ class ConstModuleEvaluator {
 	// Lua evaluates the targets' tables and keys, then the values, then assigns.
 	private assignment(statement: LuaAssignmentStatement): void {
 		if (statement.operator !== LuaAssignmentOperator.Assign) {
-			throw new Error(`Const module '${this.modulePath}' body never runs; a compound assignment needs a value of its own.`);
+			throw this.refuse(`Const module '${this.modulePath}' body never runs; a compound assignment needs a value of its own.`, statement);
 		}
 		const targets = statement.left.map(target => this.target(target));
 		const values = new Array<StaticValue>(targets.length);
@@ -214,7 +222,7 @@ class ConstModuleEvaluator {
 			const value = expression.kind === LuaSyntaxKind.FunctionExpression
 				? this.functionValue(expression as LuaFunctionExpression, target?.kind === 'local' ? `local:${name}` : `field:${name}`, name)
 				: this.value(expression, name);
-			if (value === undefined) throw new Error(`Const module '${this.modulePath}' assigns '${name}' a value that is not a compile-time value.`);
+			if (value === undefined) throw this.refuse(`Const module '${this.modulePath}' assigns '${name}' a value that is not a compile-time value.`, expression);
 			if (index < values.length) values[index] = value;
 		}
 		for (let index = 0; index < targets.length; index += 1) {
@@ -240,7 +248,7 @@ class ConstModuleEvaluator {
 		for (let index = 1; index < last && base !== undefined; index += 1) {
 			base = base.kind === 'table' ? base.table.get({ kind: 'string', value: path[index].name }) ?? NIL : undefined;
 		}
-		const table = this.ownTable(base, method === null ? names.slice(0, names.lastIndexOf('.')) : names);
+		const table = this.ownTable(base, method === null ? names.slice(0, names.lastIndexOf('.')) : names, path[0]);
 		const key = method === null ? path[last].name : method.name;
 		table.set({ kind: 'string', value: key }, this.functionValue(statement.functionExpression, `field:${displayName}`, displayName, method !== null));
 	}
@@ -254,7 +262,7 @@ class ConstModuleEvaluator {
 				const basePath = displayPath(member.base);
 				return {
 					kind: 'field',
-					table: this.ownTable(this.value(member.base, ''), basePath),
+					table: this.ownTable(this.value(member.base, ''), basePath, member.base),
 					key: { kind: 'string', value: member.member.name },
 					path: `${basePath}.${member.member.name}`,
 				};
@@ -262,29 +270,29 @@ class ConstModuleEvaluator {
 			case LuaSyntaxKind.IndexExpression: {
 				const index = expression as LuaIndexExpression;
 				const basePath = displayPath(index.base);
-				const table = this.ownTable(this.value(index.base, ''), basePath);
+				const table = this.ownTable(this.value(index.base, ''), basePath, index.base);
 				const key = this.value(index.index, basePath);
 				const canonical = key !== undefined && isStaticKey(key) ? canonicalStaticKey(key) : undefined;
-				if (canonical === undefined) throw new Error(`Const module '${this.modulePath}' has a key in '${basePath}' that is not a compile-time value.`);
+				if (canonical === undefined) throw this.refuse(`Const module '${this.modulePath}' has a key in '${basePath}' that is not a compile-time value.`, index.index);
 				return { kind: 'field', table, key: canonical, path: canonical.kind === 'string' ? `${basePath}.${canonical.value}` : basePath };
 			}
 			default:
-				throw new Error(`Const module '${this.modulePath}' body never runs; it can only assign its locals and its tables.`);
+				throw this.refuse(`Const module '${this.modulePath}' body never runs; it can only assign its locals and its tables.`, expression);
 		}
 	}
 
 	private localTarget(identifier: LuaIdentifierExpression): Extract<AssignmentTarget, { kind: 'local' }> {
 		const reference = getBoundIdentifierReference(this.semantics, identifier);
 		if (reference.id === null || reference.kind === 'implicit_self') {
-			throw new Error(`Const module '${this.modulePath}' assigns global '${identifier.name}'; the module body never runs.`);
+			throw this.refuse(`Const module '${this.modulePath}' assigns global '${identifier.name}'; the module body never runs.`, identifier);
 		}
 		return { kind: 'local', symbolHandle: reference.id, name: reference.name };
 	}
 
 	// Another module's tables are final; this module changes only those it creates.
-	private ownTable(value: StaticValue | undefined, path: string): ProgramStaticTable {
+	private ownTable(value: StaticValue | undefined, path: string, base: LuaNode): ProgramStaticTable {
 		if (value === undefined || value.kind !== 'table' || value.table.kind !== 'program' || !this.ownTables.has(value.table)) {
-			throw new Error(`Const module '${this.modulePath}' assigns a field of '${path}', which is not a table this module creates.`);
+			throw this.refuse(`Const module '${this.modulePath}' assigns a field of '${path}', which is not a table this module creates.`, base);
 		}
 		return value.table;
 	}
@@ -351,7 +359,7 @@ class ConstModuleEvaluator {
 			case LuaSyntaxKind.CallExpression: {
 				const call = expression as LuaCallExpression;
 				const name = requiredModuleName(call, this.semantics);
-				return name === undefined ? this.construct(call, path, frame) : this.scope.moduleValue(name);
+				return name === undefined ? this.construct(call, path, frame) : this.scope.moduleValue(name, this.semantics.locations.range(call.span));
 			}
 			case LuaSyntaxKind.MemberExpression: {
 				const member = expression as LuaMemberExpression;
@@ -408,14 +416,15 @@ class ConstModuleEvaluator {
 		}
 		for (const field of expression.fields) {
 			if (field.kind === LuaTableFieldKind.Array) continue;
-			let key: StaticKey | undefined;
+			let key: StaticKey;
 			if (field.kind === LuaTableFieldKind.IdentifierKey) key = { kind: 'string', value: field.name };
 			else {
 				const value = this.value(field.key, path, frame);
-				key = value !== undefined && isStaticKey(value) ? canonicalStaticKey(value) : undefined;
-			}
-			if (key === undefined) {
-				throw new Error(`Const module '${this.modulePath}' has a key in '${path}' that is not a compile-time value.`);
+				const canonical = value !== undefined && isStaticKey(value) ? canonicalStaticKey(value) : undefined;
+				if (canonical === undefined) {
+					throw this.refuse(`Const module '${this.modulePath}' has a key in '${path}' that is not a compile-time value.`, field.key);
+				}
+				key = canonical;
 			}
 			table.set(key, this.fieldValue(field.value, key.kind === 'string' ? (path === '' ? key.value : `${path}.${key.value}`) : path, frame));
 		}
@@ -424,7 +433,7 @@ class ConstModuleEvaluator {
 
 	private fieldValue(expression: LuaExpression, path: string, frame?: Invocation): StaticValue {
 		const value = this.value(expression, path, frame);
-		if (value === undefined) throw new Error(`Const module '${this.modulePath}' field '${path}' is not a compile-time value.`);
+		if (value === undefined) throw this.refuse(`Const module '${this.modulePath}' field '${path}' is not a compile-time value.`, expression);
 		return value;
 	}
 }
@@ -455,7 +464,7 @@ export function requiredModuleName(call: LuaCallExpression, semantics: LuaSemant
 	if (call.method !== null || call.callee.kind !== LuaSyntaxKind.IdentifierExpression || call.callee.name !== 'require') return undefined;
 	if (getBoundIdentifierReference(semantics, call.callee as LuaIdentifierExpression).id !== null) return undefined;
 	if (call.arguments.length !== 1 || call.arguments[0].kind !== LuaSyntaxKind.StringLiteralExpression) {
-		throw new Error('Compile-time require expects exactly one literal module path.');
+		throw compileError('require', 'Compile-time require expects exactly one literal module path.', semantics.locations.range(call.span));
 	}
 	return (call.arguments[0] as LuaStringLiteralExpression).value;
 }

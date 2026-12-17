@@ -111,9 +111,8 @@ test('an empty owned diagnostic message remains empty while its resource locatio
 	assert.equal(item.height, editorViewState.lineHeight * 2);
 });
 
-test('actual multiline parser diagnostics consume measured visual rows rather than painting into the next resource', t => {
-	const f = fixture(t), parsed = parseLuaChunkWithRecovery('9return 1', 'scenes/intro.lua').syntaxError!;
-	assert.ok(parsed.message.includes('\n'));
+test('multiline diagnostics consume measured visual rows rather than painting into the next resource', t => {
+	const f = fixture(t), parsed = { message: 'malformed number near \'9r\'\n9return 1\n^' };
 	const first = { ...diagnostic(f.models[0]), message: parsed.message };
 	f.controller.setDiagnostics([first, diagnostic(f.models[1])], { ready: 2, pending: 0, unsupported: 0, failed: 0 });
 	f.controller.setSelectionIndex(-1); const painted = f.paint(), item = f.controller.getItemLayout(0);
@@ -123,7 +122,7 @@ test('actual multiline parser diagnostics consume measured visual rows rather th
 	assert.equal(nextPaint.y, f.controller.layoutState.contentTop + item.height);
 	assert.equal(f.controller.focusTarget.clipboard!.copy(), null);
 	f.controller.setSelectionIndex(0); assert.equal(f.controller.focusTarget.clipboard!.copy(), item.feedback);
-	assert.ok(item.feedback.endsWith(parsed.message), 'row clipping cannot rewrite parser source/caret context in the copy');
+	assert.ok(item.feedback.endsWith(parsed.message), 'row clipping cannot rewrite the message in the copy');
 });
 
 for (const variant of ['tiny', 'msx'] as const) test(`${variant} intrinsic activity height measures complete diagnostic cards at its supplied width and stays warm`, t => {

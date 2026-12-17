@@ -16,8 +16,8 @@ import type { LuaModuleLinkExports, LuaProjectModuleBindings } from './module_re
 import {
 	computeLuaDiagnosticsFromAnalysis,
 	getDefaultLuaBuiltinDescriptors,
-	type LuaStaticDiagnostic,
 } from './diagnostics';
+import type { LuaDiagnostic } from '../errors';
 import {
 	compareSourcePosition,
 	findOrderedSourceSpanEntryAtPosition,
@@ -127,7 +127,7 @@ export type LuaCallHierarchyOutgoingCall = {
 export type LuaSemanticFrontendFile = {
 	readonly declarationValuesByDeclaration: FileSemanticData['declarationValuesByDeclaration'];
 	readonly locations: LuaSourceLocations;
-	diagnostics: readonly LuaStaticDiagnostic[];
+	diagnostics: readonly LuaDiagnostic[];
 	getDeclaration(identifier: LuaIdentifierExpression): Decl | undefined;
 	/** The name binding an identifier reads or writes; a member or method name binds no name. */
 	getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined;
@@ -415,7 +415,7 @@ function compareSourceRangesByStart(left: LuaSourceRange, right: LuaSourceRange)
 
 function createBoundFile(
 	source: FileSemanticData,
-	diagnostics: readonly LuaStaticDiagnostic[],
+	diagnostics: readonly LuaDiagnostic[],
 	knownGlobalNames: ReadonlySet<string>,
 	snapshot: LuaSemanticWorkspaceSnapshot,
 ): LuaSemanticFrontendFile {

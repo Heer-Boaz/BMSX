@@ -2,7 +2,7 @@ import { integerConstant, type NumberConstant } from '../number';
 import { LuaBinaryOperator, LuaSyntaxKind, LuaUnaryOperator, type LuaExpression } from '../syntax/ast';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID } from '../semantic/model';
 import { writtenSourceExpression } from '../semantic/written_sources';
-import { StaticSourceError } from './errors';
+import { compileError } from '../errors';
 import { evaluateStaticNumeric, type StaticNumericContext, type StaticNumericValue } from './numeric';
 import {
 	evaluateStaticBinaryOperator,
@@ -99,7 +99,8 @@ export class StaticConstants implements StaticNumericContext<FileSemanticData, E
 	private constant(declaration: Decl): StaticConstantValue | undefined {
 		if (this.values.has(declaration.id)) return this.values.get(declaration.id);
 		if (this.resolving.has(declaration.id)) {
-			throw new StaticSourceError(`Recursive compile-time constant '${declaration.name}' is not supported.`, declaration.file, declaration.span);
+			throw compileError('static-value', `Recursive compile-time constant '${declaration.name}' is not supported.`,
+				this.snapshot.getFileData(declaration.file)!.chunk.locations.range(declaration.span));
 		}
 		this.resolving.add(declaration.id);
 		try {

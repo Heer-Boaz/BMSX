@@ -16,6 +16,8 @@ import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../ma
 import { ValueTag, valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../../toolchain/ts/lua/errors';
+import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
 import { biosModules, type SourceModule } from './required_modules';
@@ -54,6 +56,23 @@ function compileSystemProgram(source: string, optLevel: OptimizationLevel, modul
 	const entry = `require('prelude')\n${source}`;
 	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
 	return compileLuaChunkToProgram(parseLuaChunk(entry, 'program').chunk, linked, { entrySource: entry, optLevel, programDomain: 'system' });
+}
+
+/** What the compiler refuses in a program at one optimisation level; the program is the entry as written. */
+export function refusals(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}): readonly LuaDiagnostic[] {
+	let entry: LuaChunk;
+	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
+	try { entry = parseLuaChunk(source, 'program').chunk; } catch (error) {
+		if (!(error instanceof LuaSyntaxError)) throw error;
+		return [syntaxDiagnostic(error)];
+	}
+	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
+	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
+	try { compileLuaChunkToProgram(entry, linked, { entrySource: source, optLevel, programDomain: 'system' }); } catch (error) {
+		if (!(error instanceof LuaCompileError)) throw error;
+		return error.diagnostics;
+	}
+	return [];
 }
 
 /** A program ready to run: a system image, and the cart it starts if there is one. */

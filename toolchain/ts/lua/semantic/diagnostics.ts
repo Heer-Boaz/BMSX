@@ -6,10 +6,10 @@ import {
 	type LuaChunk,
 	type LuaExpression,
 	type LuaLocalAssignmentStatement,
-	type LuaSourceRange,
 	type LuaStatement,
 } from '../syntax/ast';
 import { DEFAULT_LUA_BUILTIN_FUNCTIONS } from '../builtin_descriptors';
+import { syntaxDiagnostic, type LuaDiagnostic } from '../errors';
 import type { LuaBuiltinDescriptor, LuaSymbolEntry } from '../semantic_contracts';
 import {
 	buildLuaSemanticWorkspaceSnapshot,
@@ -22,16 +22,6 @@ import { getLuaJumpBindings } from '../analysis/jumps';
 import { parseLuaChunkWithRecovery } from '../analysis/parse';
 import { buildLuaKnownNameSet, isReservedMemoryMapName, semanticSymbolKindToLuaSymbolKind } from './common';
 import type { LuaProjectModuleBindings } from './module_resolution';
-
-export type LuaStaticDiagnostic = {
-	row: number;
-	startColumn: number;
-	endColumn: number;
-	message: string;
-	severity: LuaStaticDiagnosticSeverity;
-};
-
-export type LuaStaticDiagnosticSeverity = 'error' | 'warning';
 
 export type LuaAnalysisDiagnosticOptions = {
 	analysis: FileSemanticData;
@@ -105,8 +95,8 @@ export function getDefaultLuaBuiltinDescriptors(): readonly LuaBuiltinDescriptor
 	return DEFAULT_LUA_BUILTIN_DESCRIPTORS;
 }
 
-export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnosticOptions): LuaStaticDiagnostic[] {
-	const diagnostics: LuaStaticDiagnostic[] = [];
+export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnosticOptions): LuaDiagnostic[] {
+	const diagnostics: LuaDiagnostic[] = [];
 	addJumpDiagnostics(diagnostics, options.analysis);
 	const globalKnownNames = buildLuaKnownNameSet(
 		options.globalSymbols,
@@ -120,12 +110,10 @@ export function computeLuaDiagnosticsFromAnalysis(options: LuaAnalysisDiagnostic
 	return diagnostics;
 }
 
-function addJumpDiagnostics(diagnostics: LuaStaticDiagnostic[], file: FileSemanticData): void {
+function addJumpDiagnostics(diagnostics: LuaDiagnostic[], file: FileSemanticData): void {
 	const addBody = (body: LuaStatementSequence): void => {
 		for (const problem of getLuaJumpBindings(body).problems) {
-			const span = problem.statement.span;
-			const start = file.chunk.locations.position(span.unit, span.start);
-			diagnostics.push(toSyntaxDiagnostic(problem.message, start.line, start.column));
+			diagnostics.push({ code: 'jump', message: problem.message, range: file.chunk.locations.range(problem.statement.span) });
 		}
 	};
 	addBody(file.chunk.body);
@@ -136,8 +124,8 @@ export function computeLuaProjectDiagnostics(
 	sources: ReadonlyArray<LuaProjectSource>,
 	moduleBindings: LuaProjectModuleBindings,
 	options: LuaProjectDiagnosticOptions = {},
-): Map<string, LuaStaticDiagnostic[]> {
-	const results = new Map<string, LuaStaticDiagnostic[]>();
+): Map<string, LuaDiagnostic[]> {
+	const results = new Map<string, LuaDiagnostic[]>();
 	if (sources.length === 0) {
 		return results;
 	}
@@ -147,7 +135,7 @@ export function computeLuaProjectDiagnostics(
 		const source = sources[index];
 		const parsed = parseLuaChunkWithRecovery(source.source, source.path);
 		if (parsed.syntaxError) {
-			results.set(source.path, [toSyntaxDiagnostic(parsed.syntaxError.message, parsed.syntaxError.line, parsed.syntaxError.column)]);
+			results.set(source.path, [syntaxDiagnostic(parsed.syntaxError)]);
 			continue;
 		}
 		snapshotInputs.push({
@@ -198,49 +186,8 @@ function buildGlobalSymbols(decls: readonly Decl[], resolver: WorkspaceSymbolRes
 	return symbols;
 }
 
-function toSyntaxDiagnostic(message: string, line: number, column: number): LuaStaticDiagnostic {
-	const row = line - 1;
-	const startColumn = column - 1;
-	return {
-		row,
-		startColumn,
-		endColumn: startColumn + 1,
-		message,
-		severity: 'error',
-	};
-}
-
-function pushDiagnostic(
-	diagnostics: LuaStaticDiagnostic[],
-	row: number,
-	startColumn: number,
-	endColumn: number,
-	message: string,
-	severity: LuaStaticDiagnosticSeverity,
-): void {
-	diagnostics.push({
-		row,
-		startColumn,
-		endColumn: endColumn > startColumn ? endColumn : startColumn + 1,
-		message,
-		severity,
-	});
-}
-
-function pushRangeDiagnostic(
-	diagnostics: LuaStaticDiagnostic[],
-	range: LuaSourceRange,
-	message: string,
-	severity: LuaStaticDiagnosticSeverity,
-): void {
-	const row = range.start.line - 1;
-	const startColumn = range.start.column - 1;
-	const endColumn = range.end.column > range.start.column ? range.end.column : startColumn + 1;
-	pushDiagnostic(diagnostics, row, startColumn, endColumn, message, severity);
-}
-
 function addIdentifierDiagnosticsFromSemantic(
-	diagnostics: LuaStaticDiagnostic[],
+	diagnostics: LuaDiagnostic[],
 	analysis: FileSemanticData,
 	globalKnownNames: ReadonlySet<string>,
 	symbolResolver: WorkspaceSymbolResolver,
@@ -251,13 +198,9 @@ function addIdentifierDiagnosticsFromSemantic(
 		if (ref.referenceKind !== 'identifier' || ref.namePath.length !== 1) {
 			continue;
 		}
-		const start = analysis.chunk.locations.position(ref.span.unit, ref.span.start);
-		const row = start.line - 1;
-		const startColumn = start.column - 1;
-		const endColumn = startColumn + ref.name.length;
 		// Inside a global declaration, a free name needs a collective one (Lua 5.5 §2.2).
 		if (ref.freeAccess === 'undeclared') {
-			pushDiagnostic(diagnostics, row, startColumn, endColumn, `variable '${ref.name}' not declared`, 'error');
+			diagnostics.push({ code: 'undeclared-name', message: `variable '${ref.name}' not declared`, range: analysis.chunk.locations.range(ref.span) });
 			continue;
 		}
 		const target = symbolResolver.resolveReference(ref);
@@ -266,15 +209,14 @@ function addIdentifierDiagnosticsFromSemantic(
 			|| ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
 			continue;
 		}
-		const message = isType
-			? `Struct type '${ref.name}' is not a runtime value.`
-			: `'${ref.name}' is not defined.`;
-		pushDiagnostic(diagnostics, row, startColumn, endColumn, message, 'error');
+		diagnostics.push(isType
+			? { code: 'type-as-value', message: `Struct type '${ref.name}' is not a runtime value.`, range: analysis.chunk.locations.range(ref.span) }
+			: { code: 'undefined-name', message: `'${ref.name}' is not defined.`, range: analysis.chunk.locations.range(ref.span) });
 	}
 }
 
 function addConstLocalWriteDiagnosticsFromSemantic(
-	diagnostics: LuaStaticDiagnostic[],
+	diagnostics: LuaDiagnostic[],
 	analysis: FileSemanticData,
 	symbolResolver: WorkspaceSymbolResolver,
 ): void {
@@ -288,17 +230,13 @@ function addConstLocalWriteDiagnosticsFromSemantic(
 		if (decl.kind !== 'constant' && !global) {
 			continue;
 		}
-		const start = analysis.chunk.locations.position(ref.span.unit, ref.span.start);
-		const row = start.line - 1;
-		const startColumn = start.column - 1;
-		const endColumn = startColumn + ref.name.length;
-		pushDiagnostic(diagnostics, row, startColumn, endColumn, global
+		diagnostics.push({ code: 'const-assignment', range: analysis.chunk.locations.range(ref.span), message: global
 			? `attempt to assign to const variable '${ref.name}'`
-			: `Cannot assign to constant local '${ref.name}'.`, 'error');
+			: `Cannot assign to constant local '${ref.name}'.` });
 	}
 }
 
-function addConstLocalInitializerDiagnostics(diagnostics: LuaStaticDiagnostic[], chunk: LuaChunk): void {
+function addConstLocalInitializerDiagnostics(diagnostics: LuaDiagnostic[], chunk: LuaChunk): void {
 	const isExplicitInitializer = (statement: LuaLocalAssignmentStatement, nameIndex: number): boolean => {
 		if (statement.values.length === 0) {
 			return false;
@@ -324,7 +262,7 @@ function addConstLocalInitializerDiagnostics(diagnostics: LuaStaticDiagnostic[],
 				continue;
 			}
 			const identifier = localAssignment.names[index];
-			pushRangeDiagnostic(diagnostics, chunk.locations.range(identifier.span), `Constant local '${identifier.name}' must have an initializer.`, 'error');
+			diagnostics.push({ code: 'const-initializer', message: `Constant local '${identifier.name}' must have an initializer.`, range: chunk.locations.range(identifier.span) });
 		}
 	};
 	walkLuaStatementTree(chunk.body, checkStatement);
@@ -437,7 +375,7 @@ function collectAllowedReservedMemoryOffsets(chunk: LuaChunk): Set<number> {
 }
 
 function addReservedMemoryDiagnosticsFromSemantic(
-	diagnostics: LuaStaticDiagnostic[],
+	diagnostics: LuaDiagnostic[],
 	analysis: FileSemanticData,
 	chunk: LuaChunk,
 ): void {
@@ -451,11 +389,11 @@ function addReservedMemoryDiagnosticsFromSemantic(
 			case 'local':
 			case 'constant':
 			case 'parameter':
-				pushRangeDiagnostic(diagnostics, analysis.chunk.locations.range(decl.span), `'${decl.name}' is a reserved memory map name and cannot be used as a local, constant, or parameter.`, 'error');
+				diagnostics.push({ code: 'reserved-name', message: `'${decl.name}' is a reserved memory map name and cannot be used as a local, constant, or parameter.`, range: analysis.chunk.locations.range(decl.span) });
 				continue;
 			case 'function':
 			case 'global':
-				pushRangeDiagnostic(diagnostics, analysis.chunk.locations.range(decl.span), `'${decl.name}' is a reserved memory map. Use direct indexing syntax like ${decl.name}[addr].`, 'error');
+				diagnostics.push({ code: 'reserved-name', message: `'${decl.name}' is a reserved memory map. Use direct indexing syntax like ${decl.name}[addr].`, range: analysis.chunk.locations.range(decl.span) });
 				continue;
 		}
 	}
@@ -467,6 +405,6 @@ function addReservedMemoryDiagnosticsFromSemantic(
 		if (allowedReservedOffsets.has(analysis.chunk.locations.offset(ref.span.unit, ref.span.start))) {
 			continue;
 		}
-		pushRangeDiagnostic(diagnostics, analysis.chunk.locations.range(ref.span), `'${ref.name}' is a reserved memory map. Use direct indexing syntax like ${ref.name}[addr].`, 'error');
+		diagnostics.push({ code: 'reserved-name', message: `'${ref.name}' is a reserved memory map. Use direct indexing syntax like ${ref.name}[addr].`, range: analysis.chunk.locations.range(ref.span) });
 	}
 }

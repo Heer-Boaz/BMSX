@@ -1786,7 +1786,7 @@ export class LuaParser {
 
 	private error(token: LuaToken, message: string): LuaSyntaxError {
 		const { line, column } = this.locations.positionAt(this.spanStart(token));
-		const payload = this.formatError(line, column, message, token.lexeme);
+		const payload = this.formatError(message, token.lexeme);
 		return new LuaSyntaxError(payload, this.path, line, column);
 	}
 
@@ -1797,14 +1797,12 @@ export class LuaParser {
 		const startIndex = Math.max(start.column - 1, 0);
 		const endIndex = Math.min(Math.max(end.column, startIndex + 1), lineText.length);
 		const lexeme = lineText.slice(startIndex, endIndex);
-		return new LuaSyntaxError(this.formatError(start.line, start.column, message, lexeme), this.path, start.line, start.column);
+		return new LuaSyntaxError(this.formatError(message, lexeme), this.path, start.line, start.column);
 	}
 
-	private formatError(line: number, column: number, message: string, lexeme?: string): string {
-		const near = lexeme && lexeme.length > 0 ? ` near '${lexeme}'` : '';
-		const lineText = this.sourceLine(line);
-		const pointer = ' '.repeat(Math.max(column - 1, 0)) + '^';
-		return `[line ${line}, column ${column}] ${message}${near}\n${lineText}\n${pointer}`;
+	// The error's line and column place it; the message is the text alone.
+	private formatError(message: string, lexeme?: string): string {
+		return lexeme && lexeme.length > 0 ? `${message} near '${lexeme}'` : message;
 	}
 
 

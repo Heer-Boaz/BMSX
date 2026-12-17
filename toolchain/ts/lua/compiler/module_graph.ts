@@ -9,11 +9,17 @@ import {
 import { visitCallExpressionsInStatements } from '../syntax/calls';
 import { toLuaModulePath } from '../module_path';
 
+/** A module a chunk requires, with the `require` call that names it. */
+export type LuaModuleDependency = {
+	readonly path: string;
+	readonly call: LuaCallExpression;
+};
+
 export function collectLuaModuleDependencies(
 	chunk: LuaChunk,
 	modulePaths: Pick<ReadonlySet<string>, 'has'>,
-): string[] {
-	const dependencies: string[] = [];
+): LuaModuleDependency[] {
+	const dependencies: LuaModuleDependency[] = [];
 	const seen = new Set<string>();
 	visitCallExpressionsInStatements(chunk.body, (call: LuaCallExpression) => {
 		if (call.method !== null
@@ -29,7 +35,7 @@ export function collectLuaModuleDependencies(
 			return;
 		}
 		seen.add(modulePath);
-		dependencies.push(modulePath);
+		dependencies.push({ path: modulePath, call });
 	});
 	return dependencies;
 }
@@ -44,7 +50,7 @@ export function collectLuaModuleDependencyClosure(
 	const enqueueDependencies = (chunk: LuaChunk): void => {
 		const dependencies = collectLuaModuleDependencies(chunk, modulePaths);
 		for (let index = 0; index < dependencies.length; index += 1) {
-			const modulePath = dependencies[index];
+			const modulePath = dependencies[index].path;
 			if (!seenModules.has(modulePath)) {
 				seenModules.add(modulePath);
 				queuedModules.push(modulePath);
@@ -62,7 +68,7 @@ export function collectLuaModuleDependencyClosure(
 
 /** Visit bodies after their dependencies, preserving input order within a cycle. */
 export function orderLuaModuleBodies<T extends { path: string }>(
-	modules: readonly T[], dependenciesByPath: ReadonlyMap<string, readonly string[]>,
+	modules: readonly T[], dependenciesByPath: ReadonlyMap<string, readonly LuaModuleDependency[]>,
 ): T[] {
 	type Node = StronglyConnectedNode<Node> & { module: T; order: number; dependencies: Node[] };
 	const nodes = new Map<string, Node>();
@@ -72,7 +78,7 @@ export function orderLuaModuleBodies<T extends { path: string }>(
 	}
 	for (const [path, node] of nodes) {
 		for (const dependency of dependenciesByPath.get(path)!) {
-			const target = nodes.get(dependency);
+			const target = nodes.get(dependency.path);
 			if (target !== undefined) node.dependencies.push(target);
 		}
 	}

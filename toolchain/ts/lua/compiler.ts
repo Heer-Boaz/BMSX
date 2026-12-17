@@ -31,6 +31,7 @@ import {
 	type LuaGlobalDeclarationStatement,
 	type LuaGlobalFunctionStatement,
 	type LuaMemberExpression,
+	type LuaNode,
 	type LuaNumericLiteralExpression,
 	type LuaOffsetOfExpression,
 	type LuaStatement,
@@ -128,7 +129,7 @@ import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BO
 import { BindingEffect, type BindingUses, type ForwardFunction } from './semantic/binding_uses';
 import { LuaCompletion } from './analysis/completion';
 import { getLuaJumpBindings } from './analysis/jumps';
-import { LuaSyntaxError } from './errors';
+import { compileError, LuaCompileError, type LuaDiagnostic, type LuaDiagnosticCode } from './errors';
 import { stringLiteralValue } from './syntax/literals';
 import { buildLuaFileSemanticData, type Decl } from './semantic/model';
 import {
@@ -245,12 +246,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		},
 	};
 }
-
-type CompileError = {
-	path: string;
-	stage: 'entry' | 'module';
-	message: string;
-};
 
 type CompileOptionsBase = {
 	optLevel?: OptimizationLevel;
@@ -472,6 +467,8 @@ class LocalInitializers {
 }
 
 class ProgramBuilder {
+	/** Refused statements, collected so one compile reports every one it can reach. */
+	public readonly diagnostics: LuaDiagnostic[] = [];
 	public readonly constPool: ProgramConstant[];
 	public readonly tableTemplates: ProgramTableTemplate[] = [];
 	private readonly tableTemplateByKey = new Map<string, number>();
@@ -1499,13 +1496,19 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
-	private resolveStructFieldAddress(base: StructAddress, fieldName: string): StructAddress {
+	/** The authored node that makes the program invalid owns the diagnostic's range. */
+	private refuse(code: LuaDiagnosticCode, message: string, node: LuaNode): LuaCompileError {
+		return compileError(code, message, this.environment.semantics.locations.range(node.span));
+	}
+
+	private resolveStructFieldAddress(base: StructAddress, member: LuaMemberExpression): StructAddress {
+		const fieldName = member.member.name;
 		if (base.type.struct === null) {
-			throw new Error(`Cannot select field '${fieldName}' from non-struct type '${base.type.name}'.`);
+			throw this.refuse('struct-field', `Cannot select field '${fieldName}' from non-struct type '${base.type.name}'.`, member.member);
 		}
 		const field = base.type.struct.fields.get(fieldName);
 		if (field === undefined) {
-			throw new Error(`Unknown field '${fieldName}' on struct '${base.type.struct.name}'.`);
+			throw this.refuse('struct-field', `Unknown field '${fieldName}' on struct '${base.type.struct.name}'.`, member.member);
 		}
 		return {
 			baseReg: base.baseReg,
@@ -1724,10 +1727,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		constRelocValue: RelocatableStaticValue | null = null,
 	): number {
 		if (getMemoryAccessKindForName(name) !== null) {
-			throw new Error(`'${name}' is a reserved memory map name and cannot be used as a local or parameter.`);
+			throw compileError('reserved-name', `'${name}' is a reserved memory map name and cannot be used as a local or parameter.`, definitionRange);
 		}
 		if (isReservedIntrinsicName(name)) {
-			throw new Error(`'${name}' is a reserved intrinsic name and cannot be used as a local or parameter.`);
+			throw compileError('reserved-name', `'${name}' is a reserved intrinsic name and cannot be used as a local or parameter.`, definitionRange);
 		}
 		const scope = this.scopeStack[this.scopeStack.length - 1];
 		const reg = this.inline && (kind === 'parameter' || kind === 'receiver')
@@ -1981,14 +1984,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return;
 		}
 		visiting ??= new Set();
-		if (visiting.has(path)) {
-			throw new Error(`Compile-time require cycle includes module '${path}'.`);
-		}
 		visiting.add(path);
 		const dependencies = context.moduleDependenciesByPath.get(path);
 		if (dependencies) {
-			for (let index = 0; index < dependencies.length; index += 1) {
-				this.markStaticModulePath(dependencies[index], visiting);
+			for (const dependency of dependencies) {
+				if (visiting.has(dependency.path)) {
+					// One report per cycle: its modules count as visited for every later walk.
+					for (const member of visiting) this.program.recordStaticModulePath(member);
+					throw compileError('require', `Compile-time require cycle includes module '${dependency.path}'.`,
+						this.frontend.getFile(path).locations.range(dependency.call.span));
+				}
+				this.markStaticModulePath(dependency.path, visiting);
 			}
 		}
 		visiting.delete(path);
@@ -2007,7 +2013,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (modulePath === undefined) {
 			const path = toLuaModulePath(name);
 			const value = this.program.system.module(path);
-			if (value === undefined) throw new Error(`Compile-time require module '${name}' was not provided to the program compiler.`);
+			if (value === undefined) throw this.refuse('require', `Compile-time require module '${name}' was not provided to the program compiler.`, expression);
 			return { kind: 'const', modulePath: path, value };
 		}
 		const info = context.modulesByPath.get(modulePath);
@@ -2151,7 +2157,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return null;
 	}
 
-	private emitReferenceLoad(reference: LuaBoundReference, target: number): void {
+	private emitReferenceLoad(reference: LuaBoundReference, target: number, node: LuaNode): void {
 		const name = reference.name;
 		const binding = this.resolveReferenceVisibleBinding(reference);
 		const constBinding = this.resolveReferenceConstBinding(reference);
@@ -2221,15 +2227,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.GETUP, target, upvalue, 0);
 			return;
 		}
-		if (reference.kind === 'map') {
-			throw new Error(`'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`);
-		}
-		if (reference.kind === 'reserved_intrinsic') {
-			throw new Error(`'${name}' is a reserved intrinsic.`);
-		}
-		if (reference.kind === 'unresolved') {
-			throw unresolvedReferenceError(reference);
-		}
+		this.assertGlobalName(reference, node);
 		this.emitABx(OpCode.GETGL, target, this.program.resolveGlobalOperand(name));
 	}
 
@@ -2241,13 +2239,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveModuleStorageOperand(slotName));
 	}
 
-	private resolveLexicalStore(reference: LuaBoundReference): Extract<AssignmentTarget, { kind: 'local' | 'upvalue' }> | null {
+	private resolveLexicalStore(reference: LuaBoundReference, node: LuaNode): Extract<AssignmentTarget, { kind: 'local' | 'upvalue' }> | null {
 		const symbol = reference.id;
 		if (!symbol) return null;
 		const local = this.localBindings.get(symbol);
 		const binding = local ?? this.parent?.resolveVisibleBinding(symbol);
 		if (!binding) return null;
-		if (binding.kind === 'const') throw new Error(`'${binding.name}' is a constant local and cannot be assigned.`);
+		if (binding.kind === 'const') throw this.refuse('const-assignment', `'${binding.name}' is a constant local and cannot be assigned.`, node);
 		binding.written = true;
 		if (binding.capture) binding.capture.immutable = false;
 		return local ? { kind: 'local', reg: local.reg } : { kind: 'upvalue', upvalue: this.resolveUpvalue(symbol)! };
@@ -2255,45 +2253,53 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	// A boot primitive holds its builtin from reset until the startup clears it;
 	// nothing else assigns it, which is what lets a local alias fold to it.
-	private assertGlobalWritable(reference: LuaBoundReference): void {
+	private assertGlobalStore(reference: LuaBoundReference, node: LuaNode): void {
 		const name = reference.name;
+		if (this.resolveReferenceBssBinding(reference)) {
+			throw this.refuse('storage-assignment', `'${name}' is .bss storage; assign through a typed pointer or field.`, node);
+		}
+		if (this.resolveReferenceDataBinding(reference)) {
+			throw this.refuse('storage-assignment', `'${name}' is .data storage; assign through a typed pointer or field.`, node);
+		}
+		if (this.resolveReferenceRodataBinding(reference)) {
+			throw this.refuse('storage-assignment', `'${name}' is .rodata storage and cannot be assigned.`, node);
+		}
+		this.assertGlobalName(reference, node);
 		if (reference.kind === 'global_access' && reference.readOnly) {
-			throw new Error(`attempt to assign to const variable '${name}'`);
+			throw this.refuse('const-assignment', `attempt to assign to const variable '${name}'`, node);
 		}
 		if (this.program.programDomain === 'system' && SYSTEM_ROM_BOOT_PRIMITIVE_IDS.has(name)) {
-			throw new Error(`'${name}' is a machine builtin and cannot be assigned.`);
+			throw this.refuse('builtin-assignment', `'${name}' is a machine builtin and cannot be assigned.`, node);
 		}
 		if (this.program.isBiosConstGlobal(name)) {
-			throw new Error(`attempt to assign to const variable '${name}'`);
+			throw this.refuse('const-assignment', `attempt to assign to const variable '${name}'`, node);
 		}
 	}
 
-	private emitReferenceStore(reference: LuaBoundReference, valueReg: number): void {
+	/** A free name that reaches the global table must be one. */
+	private assertGlobalName(reference: LuaBoundReference, node: LuaNode): void {
 		const name = reference.name;
-		const target = this.resolveLexicalStore(reference);
+		if (reference.kind === 'map') {
+			throw this.refuse('reserved-name', `'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`, node);
+		}
+		if (reference.kind === 'reserved_intrinsic') {
+			throw this.refuse('reserved-name', `'${name}' is a reserved intrinsic.`, node);
+		}
+		if (reference.kind === 'unresolved') {
+			throw reference.undeclared
+				? this.refuse('undeclared-name', `variable '${name}' not declared`, node)
+				: this.refuse('undefined-name', `'${name}' is not defined.`, node);
+		}
+	}
+
+	private emitReferenceStore(reference: LuaBoundReference, valueReg: number, node: LuaNode): void {
+		const name = reference.name;
+		const target = this.resolveLexicalStore(reference, node);
 		if (target !== null) {
 			this.assignTarget(target, valueReg);
 			return;
 		}
-		if (this.resolveReferenceBssBinding(reference)) {
-			throw new Error(`'${name}' is .bss storage; assign through a typed pointer or field.`);
-		}
-		if (this.resolveReferenceDataBinding(reference)) {
-			throw new Error(`'${name}' is .data storage; assign through a typed pointer or field.`);
-		}
-		if (this.resolveReferenceRodataBinding(reference)) {
-			throw new Error(`'${name}' is .rodata storage and cannot be assigned.`);
-		}
-		if (reference.kind === 'map') {
-			throw new Error(`'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`);
-		}
-		if (reference.kind === 'reserved_intrinsic') {
-			throw new Error(`'${name}' is a reserved intrinsic.`);
-		}
-		if (reference.kind === 'unresolved') {
-			throw unresolvedReferenceError(reference);
-		}
-		this.assertGlobalWritable(reference);
+		this.assertGlobalStore(reference, node);
 		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveGlobalOperand(name));
 	}
 
@@ -2870,9 +2876,30 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
+	// A refused statement is recorded and skipped: the image is discarded, but
+	// the statements after it still get their diagnostics.
 	private compileStatement(statement: LuaStatement): void {
 		const previousStatementRange = this.currentStatementRange;
+		const previousRange = this.currentRange;
+		const scopeDepth = this.scopeStack.length;
+		const loopDepth = this.loopStack.length;
+		const localCount = this.localCount;
 		this.currentStatementRange = this.environment.semantics.locations.range(statement.span);
+		try {
+			this.compileStatementKind(statement);
+		} catch (error) {
+			if (!(error instanceof LuaCompileError)) throw error;
+			this.program.diagnostics.push(...error.diagnostics);
+			while (this.scopeStack.length > scopeDepth) this.popScope(false);
+			this.loopStack.length = loopDepth;
+			this.localCount = localCount;
+			this.resetTemps();
+			this.currentRange = previousRange;
+		}
+		this.currentStatementRange = previousStatementRange;
+	}
+
+	private compileStatementKind(statement: LuaStatement): void {
 		this.withRange(this.environment.semantics.locations.range(statement.span), () => {
 			switch (statement.kind) {
 				case LuaSyntaxKind.LocalAssignmentStatement: {
@@ -2921,7 +2948,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.emitABC(OpCode.HALT, 0, 0, 0);
 					return;
 				case LuaSyntaxKind.BreakStatement:
-					this.compileBreak();
+					this.compileBreak(statement);
 					return;
 				case LuaSyntaxKind.LocalFunctionStatement:
 					this.compileLocalFunction(statement);
@@ -2959,7 +2986,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					throw new Error(`Unsupported statement kind: ${(statement as LuaStatement).kind}`);
 			}
 		});
-		this.currentStatementRange = previousStatementRange;
 	}
 
 	private compileBssDeclaration(statement: LuaBssDeclarationStatement): void {
@@ -3003,10 +3029,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const access = type.access!;
 		if (access.kind === 'const_pool') {
 			if (sectionName !== '.rodata') {
-				throw new Error(`Static string fields are only valid in .rodata storage.`);
+				throw this.refuse('static-initializer', 'Static string fields are only valid in .rodata storage.', expression);
 			}
 			if (!this.evaluateCompileTimeExpression(expression) || typeof this.compileTimeValue !== 'string') {
-				throw new Error('.rodata string initializer must be a compile-time string.');
+				throw this.refuse('static-initializer', '.rodata string initializer must be a compile-time string.', expression);
 			}
 			const constIndex = this.program.constIndex(this.compileTimeValue);
 			out.setUint32(byteOffset, constIndex, true);
@@ -3027,7 +3053,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			}
 		}
-		if (numeric?.kind !== 'number') throw new Error(`${sectionName} primitive initializer must be a compile-time number.`);
+		if (numeric?.kind !== 'number') throw this.refuse('static-initializer', `${sectionName} primitive initializer must be a compile-time number.`, expression);
 		const value = numberConstantValue(numeric.value);
 		switch (access.memoryKind) {
 			case MemoryAccessKind.F32LE:
@@ -3038,7 +3064,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				out.setFloat64(byteOffset, value, true); return;
 		}
 		if (!Number.isInteger(value)) {
-			throw new Error(`${sectionName} primitive initializer must be a compile-time integer.`);
+			throw this.refuse('static-initializer', `${sectionName} primitive initializer must be a compile-time integer.`, expression);
 		}
 		switch (access.memoryKind) {
 			case MemoryAccessKind.U8:
@@ -3052,7 +3078,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				out.setUint32(byteOffset, value, true);
 				return;
 			default:
-				throw new Error(`${sectionName} v1 does not support '${type.name}' initializers.`);
+				throw this.refuse('static-initializer', `${sectionName} does not support '${type.name}' initializers.`, expression);
 		}
 	}
 
@@ -3180,13 +3206,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		let closing: LocalBinding | null = null;
 		for (let i = 0; i < names.length; i += 1) {
 			const decl = getResolvedDeclaration(this.environment.semantics, names[i]);
-			const name = decl.name;
 			const attribute = attributes[i];
-			const lastIndex = values.length - 1;
-			const hasInitializer = values.length > 0 && (i < lastIndex || i === lastIndex || (i > lastIndex && this.isMultiReturnExpression(values[lastIndex])));
-			if (attribute === 'const' && !hasInitializer) {
-				throw new Error(`Constant local '${name}' must have an initializer.`);
-			}
 			const flags = state.flags[i];
 			const hasInitializerValue = flags & INIT_HAS_VALUE;
 			let initializerClosureProtoIndex: number | null = null;
@@ -3292,11 +3312,20 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileAssignment(statement: LuaAssignmentStatement): void {
 		const targets = this.compileAssignmentTargets(statement.left);
+		const compound = statement.operator !== LuaAssignmentOperator.Assign;
+		if (compound) {
+			for (let index = 0; index < targets.length; index += 1) {
+				const target = targets[index];
+				if (target.kind === 'cop0' && target.register === COP0_EXEC) {
+					throw this.refuse('cop0', 'cop0.exec does not support compound assignment.', statement.left[index]);
+				}
+			}
+		}
 		if (targets.length === 1 && statement.right.length === 1) {
 			const target = targets[0];
 			const value = statement.right[0];
 			if (value.kind !== LuaSyntaxKind.FunctionExpression) {
-				if (statement.operator !== LuaAssignmentOperator.Assign) {
+				if (compound) {
 					this.applyCompoundAssignment(target, statement.operator, this.compileRKOperand(value, OperandUse.Immediate));
 				} else if (target.kind === 'local' && canWriteLocalDirectly(value)) {
 					this.compileExpression(value, target.reg);
@@ -3316,7 +3345,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (let i = 0; i < targets.length; i += 1) {
 			const target = targets[i];
 			const valueReg = values[i] ?? this.emitNilTemp();
-			if (statement.operator !== LuaAssignmentOperator.Assign) {
+			if (compound) {
 				this.applyCompoundAssignment(target, statement.operator, valueReg);
 				continue;
 			}
@@ -3334,7 +3363,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const cop0Register = this.resolveCop0Register(expr as LuaMemberExpression);
 				if (cop0Register) {
 					if (cop0Register !== COP0_STATUS && cop0Register !== COP0_EPC && cop0Register !== COP0_EXEC) {
-						throw new Error(`cop0.${(expr as LuaMemberExpression).member.name} is read-only.`);
+						throw this.refuse('cop0', `cop0.${(expr as LuaMemberExpression).member.name} is read-only.`, expr);
 					}
 					targets.push({ kind: 'cop0', register: cop0Register });
 					continue;
@@ -3348,13 +3377,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const structAddress = this.resolveStructAddress(expr);
 				if (structAddress) {
 					if (structAddress.readOnly) {
-						throw new Error('Cannot assign to .rodata storage.');
+						throw this.refuse('storage-assignment', 'Cannot assign to .rodata storage.', expr);
 					}
 					if (!structAddress.type.access) {
-						throw new Error(`Whole-struct assignment is not supported for '${structAddress.type.name}'; assign scalar fields directly.`);
+						throw this.refuse('struct-assignment', `Whole-struct assignment is not supported for '${structAddress.type.name}'; assign scalar fields directly.`, expr);
 					}
 					if (structAddress.type.access.kind === 'const_pool') {
-						throw new Error('Static string references are immutable.');
+						throw this.refuse('storage-assignment', 'Static string references are immutable.', expr);
 					}
 					targets.push({
 						kind: 'memory',
@@ -3365,12 +3394,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					continue;
 				}
 				if (expr.kind === LuaSyntaxKind.UnaryExpression) {
-					throw new LuaSyntaxError(
-						'Pointer dereference assignment requires a typed pointer.',
-						this.environment.semantics.locations.range(expr.span).path,
-						this.environment.semantics.locations.range(expr.span).start.line,
-						this.environment.semantics.locations.range(expr.span).start.column,
-					);
+					throw this.refuse('struct-type', 'Pointer dereference assignment requires a typed pointer.', expr);
 				}
 			}
 			const targetPreparation = classifyAssignmentTargetPreparation(this.environment.semantics, expr);
@@ -3378,24 +3402,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const identifier = expr as LuaIdentifierExpression;
 				const reference = getResolvedIdentifierReference(this.environment.semantics, identifier);
 				const name = reference.name;
-				const lexical = this.resolveLexicalStore(reference);
+				const lexical = this.resolveLexicalStore(reference, identifier);
 				if (lexical !== null) {
 					targets.push(lexical);
 					continue;
 				}
-				if (this.resolveReferenceBssBinding(reference)) {
-					throw new Error(`'${name}' is .bss storage; assign through a typed pointer or field.`);
-				}
-				if (reference.kind === 'map') {
-					throw new Error(`'${name}' is a reserved memory map. Use direct indexing syntax like ${name}[addr].`);
-				}
-				if (reference.kind === 'reserved_intrinsic') {
-					throw new Error(`'${name}' is a reserved intrinsic.`);
-				}
-				if (reference.kind === 'unresolved') {
-					throw unresolvedReferenceError(reference);
-				}
-				this.assertGlobalWritable(reference);
+				this.assertGlobalStore(reference, identifier);
 				targets.push({ kind: 'global', operand: this.program.resolveGlobalOperand(name) });
 				continue;
 			}
@@ -3548,9 +3560,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			}
 			case 'cop0':
-				if (target.register === COP0_EXEC) {
-					throw new Error('cop0.exec does not support compound assignment.');
-				}
 				this.emitABC(OpCode.MFC0, temp, target.register, 0);
 				this.emitABC(op, temp, temp, valueReg, RK_B | RK_C);
 				this.emitABC(OpCode.MTC0, temp, target.register, 0);
@@ -3594,13 +3603,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const expectedMinimum = trace ? 2 : 3;
 		if (expression.arguments.length < expectedMinimum
 			|| (!trace && expression.arguments.length !== expectedMinimum)) {
-			throw new Error(trace
+			throw this.refuse('intrinsic', trace
 				? 'blua32.trace expects a subject, channel and optional record values.'
-				: 'blua32.trace_sink expects a subject, channel and sink.');
+				: 'blua32.trace_sink expects a subject, channel and sink.', expression);
 		}
 		const channelExpression = expression.arguments[1];
 		if (channelExpression.kind !== LuaSyntaxKind.StringLiteralExpression) {
-			throw new Error(`${callee.member.name} channel must be a string literal.`);
+			throw this.refuse('intrinsic', `${callee.member.name} channel must be a string literal.`, channelExpression);
 		}
 		const channel = (channelExpression as LuaStringLiteralExpression).value;
 		const selection = this.program.traceStatements;
@@ -3877,10 +3886,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.labelPositions.set(statement, { index: this.code.length, top });
 	}
 
-	private compileBreak(): void {
+	private compileBreak(statement: LuaStatement): void {
 		const ctx = this.loopStack[this.loopStack.length - 1];
 		if (!ctx) {
-			throw new Error('Break outside of loop.');
+			throw this.refuse('jump', 'Break outside of loop.', statement);
 		}
 		ctx.breakJumps.push({
 			index: this.emitJumpPlaceholder(),
@@ -4124,12 +4133,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const closureReg = this.allocTemp();
 		this.emitABx(OpCode.CLOSURE, closureReg, protoIndex);
 		if (target.kind === 'simple') {
-			this.emitReferenceStore(target.finalReference, closureReg);
+			this.emitReferenceStore(target.finalReference, closureReg, path[0]);
 			return;
 		}
 
 		const baseReg = this.allocTemp();
-		this.emitReferenceLoad(target.baseReference, baseReg);
+		this.emitReferenceLoad(target.baseReference, baseReg, path[0]);
 		for (let i = 0; i < target.intermediateKeys.length; i += 1) {
 			const key = this.program.constIndex(target.intermediateKeys[i]);
 			const nextReg = this.allocTemp();
@@ -4187,7 +4196,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.emitLoadNil(target, 1);
 				break;
 			case LuaSyntaxKind.IdentifierExpression:
-				this.emitReferenceLoad(reference ?? getResolvedIdentifierReference(this.environment.semantics, expression), target);
+				this.emitReferenceLoad(reference ?? getResolvedIdentifierReference(this.environment.semantics, expression), target, expression);
 				break;
 			case LuaSyntaxKind.TableConstructorExpression:
 				this.compileTableConstructor(expression, target);
@@ -4233,7 +4242,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const cop0Register = this.resolveCop0Register(expression as LuaMemberExpression);
 		if (cop0Register) {
 			if (cop0Register === COP0_EXEC) {
-				throw new Error('cop0.exec is write-only.');
+				throw this.refuse('cop0', 'cop0.exec is write-only.', expression);
 			}
 			this.emitABC(OpCode.MFC0, target, cop0Register, 0);
 			return;
@@ -4269,7 +4278,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case 'cause': return COP0_CAUSE;
 			case 'epc': return COP0_EPC;
 			case 'exec': return COP0_EXEC;
-			default: throw new Error(`Unknown cop0 register '${expression.member.name}'.`);
+			default: throw this.refuse('cop0', `Unknown cop0 register '${expression.member.name}'.`, expression.member);
 		}
 	}
 
@@ -4569,13 +4578,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return { kind: 'memory', accessKind: target.accessKind, addrReg };
 	}
 
-	private compileStructIndexAddress(base: StructAddress, indexExpression: LuaExpression): StructAddress {
+	private compileStructIndexAddress(base: StructAddress, index: LuaIndexExpression): StructAddress {
+		const indexExpression = index.index;
 		let elementType: StructResolvedType;
 		if (base.type.dimensions.length > 0) {
 			elementType = indexedStructType(base.type);
 		} else {
 			if (!base.pointerIndex) {
-				throw new Error(`Type '${base.type.name}' is not an array.`);
+				throw this.refuse('struct-type', `Type '${base.type.name}' is not an array.`, index);
 			}
 			elementType = base.type;
 		}
@@ -4583,7 +4593,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const staticIndex = this.evaluateCompileTimeNumber(indexExpression);
 		if (staticIndex !== undefined) {
 			if (!Number.isInteger(staticIndex)) {
-				throw new Error('Struct array index must be an integer when used as a compile-time offset.');
+				throw this.refuse('struct-type', 'Struct array index must be an integer when used as a compile-time offset.', indexExpression);
 			}
 			return {
 				baseReg: base.baseReg,
@@ -4687,7 +4697,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 							};
 						}
 						const baseReg = this.allocTemp();
-						this.emitReferenceLoad(reference, baseReg);
+						this.emitReferenceLoad(reference, baseReg, expression);
 							return {
 								baseReg,
 								byteOffset: 0,
@@ -4704,7 +4714,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				if (!base) {
 					return;
 				}
-				return this.resolveStructFieldAddress(base, member.member.name);
+				return this.resolveStructFieldAddress(base, member);
 			}
 			case LuaSyntaxKind.IndexExpression: {
 				const index = expression as LuaIndexExpression;
@@ -4712,7 +4722,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				if (!base) {
 					return;
 				}
-				return this.compileStructIndexAddress(base, index.index);
+				return this.compileStructIndexAddress(base, index);
 			}
 			case LuaSyntaxKind.UnaryExpression: {
 				const unary = expression as LuaUnaryExpression;
@@ -4784,7 +4794,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return;
 		}
 		if (!address.type.access) {
-			throw new Error(`Struct expression '${address.type.name}' is an address range; use '&' to pass its address or select a scalar field.`);
+			throw this.refuse('struct-type', `Struct expression '${address.type.name}' is an address range; use '&' to pass its address or select a scalar field.`, expression);
 		}
 		return address;
 	}
@@ -4860,8 +4870,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileAddressOfExpression(expression: LuaUnaryExpression, target: number, resultCount: number): void {
 		const structAddress = this.resolveStructAddress(expression.operand);
 		if (!structAddress) {
-			const range = this.environment.semantics.locations.range(expression.operand.span);
-			throw new LuaSyntaxError('& requires typed storage.', range.path, range.start.line, range.start.column);
+			throw this.refuse('struct-type', '& requires typed storage.', expression.operand);
 		}
 		this.emitStructAddressValue(structAddress, target, resultCount);
 	}
@@ -4896,12 +4905,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (expression.operator === LuaUnaryOperator.Dereference) {
 			const structAddress = this.resolveStructScalarAddress(expression);
 			if (!structAddress) {
-				throw new LuaSyntaxError(
-					'Pointer dereference requires a typed pointer.',
-					this.environment.semantics.locations.range(expression.span).path,
-					this.environment.semantics.locations.range(expression.span).start.line,
-					this.environment.semantics.locations.range(expression.span).start.column,
-				);
+				throw this.refuse('struct-type', 'Pointer dereference requires a typed pointer.', expression);
 			}
 			this.emitStructScalarLoad(target, structAddress);
 			if (resultCount > 1) {
@@ -5378,9 +5382,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const callee = expression.callee as LuaMemberExpression;
 		if (!this.isBlua32Intrinsic(callee.base) || BLUA32_FUNCTIONS.has(callee.member.name)) return;
 		if (callee.member.name === 'trace' || callee.member.name === 'trace_sink') {
-			throw new Error(`blua32.${callee.member.name} is a statement-only compiler intrinsic.`);
+			throw this.refuse('intrinsic', `blua32.${callee.member.name} is a statement-only compiler intrinsic.`, callee);
 		}
-		throw new Error(`Unknown blua32 operation '${callee.member.name}'.`);
+		throw this.refuse('intrinsic', `Unknown blua32 operation '${callee.member.name}'.`, callee.member);
 	}
 
 	private encodeConstOperand(constIndex: number): number {
@@ -5440,10 +5444,6 @@ function canWriteLocalDirectly(value: LuaExpression): boolean {
 	return true;
 }
 
-function unresolvedReferenceError(reference: Extract<LuaBoundReference, { kind: 'unresolved' }>): Error {
-	const name = reference.name;
-	return new Error(reference.undeclared ? `variable '${name}' not declared` : `'${name}' is not defined.`);
-}
 
 /** A `global<const>` name, declared or by a collective declaration, is read-only (Lua 5.5 §3.3.7). */
 function opForAssignment(operator: LuaAssignmentOperator): OpCode {
@@ -5478,32 +5478,16 @@ const buildDeclarationHint = (identifiers: ReadonlyArray<string>, method: LuaIde
 const buildAssignmentHint = (path: ReadonlyArray<string>): string =>
 	`assign:${buildNamePath(path)}`;
 
-const toCompileError = (
-	error: unknown,
-	path: string,
-	stage: CompileError['stage'],
-): CompileError => {
-	if (error instanceof LuaSyntaxError) {
-		return {
-			path: error.path,
-			stage,
-			message: `${error.line}:${error.column}: ${error.message}`,
-		};
-	}
-	if (error instanceof Error) {
-		return { path, stage, message: error.message };
-	}
-	throw new Error(`[ProgramCompiler] Unexpected compile failure for ${path}.`);
-};
-
-const buildCompileFailureMessage = (errors: ReadonlyArray<CompileError>): string => {
-	const lines: string[] = [`Compilation failed with ${errors.length} error(s):`];
-	for (let index = 0; index < errors.length; index += 1) {
-		const error = errors[index];
-		lines.push(`[${index + 1}/${errors.length}] ${error.stage} ${error.path}: ${error.message}`);
-	}
-	return lines.join('\n');
-};
+/**
+ * Refusals accumulate across modules; any other throw is an internal compiler
+ * fault. After a refusal, a fault is taken to follow from the skipped code and
+ * the refusals are what the author sees.
+ */
+function collectDiagnostics(error: unknown, diagnostics: LuaDiagnostic[]): void {
+	if (error instanceof LuaCompileError) diagnostics.push(...error.diagnostics);
+	else if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
+	else throw error;
+}
 
 function requireEntrySource(options: CompileOptions, path: string): string {
 	if (options.entrySource === undefined) {
@@ -5606,29 +5590,10 @@ function buildCompilerSemanticFrontend(
 	});
 }
 
-function collectSemanticCompileErrors(
-	frontend: LuaSemanticFrontend,
-	entryPath: string,
-): CompileError[] {
-	const compileErrors: CompileError[] = [];
-	const files = frontend.snapshot.files;
-	for (let fileIndex = 0; fileIndex < files.length; fileIndex += 1) {
-		const path = files[fileIndex].file;
-		const file = frontend.getFile(path);
-		if (file.diagnostics.length === 0) {
-			continue;
-		}
-		const stage: CompileError['stage'] = path === entryPath ? 'entry' : 'module';
-		for (let diagnosticIndex = 0; diagnosticIndex < file.diagnostics.length; diagnosticIndex += 1) {
-			const diagnostic = file.diagnostics[diagnosticIndex];
-			compileErrors.push({
-				path,
-				stage,
-				message: `${diagnostic.row + 1}:${diagnostic.startColumn + 1}: ${diagnostic.message}`,
-			});
-		}
-	}
-	return compileErrors;
+function collectSemanticDiagnostics(frontend: LuaSemanticFrontend): LuaDiagnostic[] {
+	const diagnostics: LuaDiagnostic[] = [];
+	for (const file of frontend.snapshot.files) diagnostics.push(...frontend.getFile(file.file).diagnostics);
+	return diagnostics;
 }
 
 function compileFunctionExpression(
@@ -5806,16 +5771,13 @@ export function compileLuaChunkToProgram(
 		compiledModulePaths[index + 1] = canonicalModules[index].path;
 	}
 	const frontend = buildCompilerSemanticFrontend(chunk, canonicalModules, options, programDomain);
-	const semanticErrors = collectSemanticCompileErrors(frontend, chunk.locations.path);
-	if (semanticErrors.length > 0) {
-		throw new Error(buildCompileFailureMessage(semanticErrors));
-	}
+	const semanticDiagnostics = collectSemanticDiagnostics(frontend);
+	if (semanticDiagnostics.length > 0) throw new LuaCompileError(semanticDiagnostics);
 	const system = options.system ?? EMPTY_SYSTEM_VIEW;
 	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend, {
 		globalValue: name => globalStaticValue(programDomain, system, name),
 		system,
 	});
-	const compileErrors: CompileError[] = [];
 	const programBuilder = new ProgramBuilder(
 		optLevel,
 		programDomain,
@@ -5825,6 +5787,7 @@ export function compileLuaChunkToProgram(
 		new StructTypes(frontend.snapshot, createCompilerStaticBindings(frontend.snapshot, moduleCompileContext)),
 	);
 	programBuilder.system = system;
+	const diagnostics = programBuilder.diagnostics;
 	for (const info of moduleCompileContext.modulesByPath.values()) {
 		if (info.constModule === null) programBuilder.recordModuleRootSlot(info.rootSlot);
 	}
@@ -5847,7 +5810,7 @@ export function compileLuaChunkToProgram(
 			builder.compileStaticModuleScope(module.chunk, info.constModule);
 			builder.compileStaticStorage(collectStaticStorageDeclarations(module.chunk, frontend.getFile(module.path)));
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module'));
+			collectDiagnostics(error, diagnostics);
 		}
 	}
 	// A const module's functions compile once its static values are known, each
@@ -5881,11 +5844,11 @@ export function compileLuaChunkToProgram(
 				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, fn.protoId, fn.displayName, module.path, semantics, frontend);
 				if (!programBuilder.protoHasNoUpvalues(protoIndex)) {
 					const capturedLocal = programBuilder.lexicalDeclarations[programBuilder.protoUpvalueBindings[protoIndex][0]];
-					throw new Error(`Const module '${module.path}' function '${fn.displayName}' captures '${capturedLocal.name}', which has no value before the program runs; a const module's functions may capture nothing.`);
+					throw compileError('const-module', `Const module '${module.path}' function '${fn.displayName}' captures '${capturedLocal.name}', which has no value before the program runs; a const module's functions may capture nothing.`, semantics.locations.range(fn.expression.span));
 				}
 			}
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module'));
+			collectDiagnostics(error, diagnostics);
 		}
 	}
 	if (programDomain === 'system' && options.publicModules !== undefined) {
@@ -5893,8 +5856,7 @@ export function compileLuaChunkToProgram(
 		for (const path of options.publicModules) {
 			const constModule = moduleCompileContext.modulesByPath.get(path)?.constModule;
 			if (!constModule) {
-				compileErrors.push({ path, stage: 'module', message: `Public module '${path}' is not a const module of the system program.` });
-				continue;
+				throw new Error(`[ProgramCompiler] Public module '${path}' is not a const module of the system program.`);
 			}
 			table.set({ kind: 'string', value: path }, constModule.value);
 		}
@@ -5904,12 +5866,11 @@ export function compileLuaChunkToProgram(
 		const path = options.stringIndexModule;
 		const value = moduleCompileContext.modulesByPath.get(path)?.constModule?.value;
 		if (value === undefined || value.kind !== 'table' || value.table.kind !== 'program') {
-			compileErrors.push({ path, stage: 'module', message: `String index module '${path}' is not a const module of the system program that exports a table.` });
-		} else programBuilder.stringIndex = programBuilder.romTableIndex(value.table);
+			throw new Error(`[ProgramCompiler] String index module '${path}' is not a const module of the system program that exports a table.`);
+		}
+		programBuilder.stringIndex = programBuilder.romTableIndex(value.table);
 	}
-	if (compileErrors.length > 0) {
-		throw new Error(buildCompileFailureMessage(compileErrors));
-	}
+	if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
 	const moduleId = chunk.locations.path;
 	const entryProtoId = buildEntryProtoId(moduleId);
 	let entryProtoIndex = -1;
@@ -5932,10 +5893,10 @@ export function compileLuaChunkToProgram(
 			try {
 				for (const path of roots) entryBuilder.markStaticModulePath(path);
 			} catch (error) {
-				compileErrors.push(toCompileError(error, module.path, 'module'));
+				collectDiagnostics(error, diagnostics);
 			}
 		}
-		if (compileErrors.length > 0) throw new Error(buildCompileFailureMessage(compileErrors));
+		if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
 	}
 	try {
 		for (const path of programBuilder.preloadModules) {
@@ -5957,7 +5918,7 @@ export function compileLuaChunkToProgram(
 			programEntry: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry');
 	} catch (error) {
-		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry'));
+		collectDiagnostics(error, diagnostics);
 	}
 	for (let i = 0; i < canonicalModules.length; i += 1) {
 		const module = canonicalModules[i];
@@ -5995,12 +5956,10 @@ export function compileLuaChunkToProgram(
 			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module');
 			programBuilder.recordModuleProto(module.path, protoIndex);
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module'));
+			collectDiagnostics(error, diagnostics);
 		}
 	}
-	if (compileErrors.length > 0) {
-		throw new Error(buildCompileFailureMessage(compileErrors));
-	}
+	if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
 	const entrySemantics = frontend.getFile(chunk.locations.path);
 	sectionInitProtoIndex = compileSectionInitProto(programBuilder, moduleId, chunk.locations.range(chunk.span), entrySemantics, frontend);
 	irqProtoIndex = compileInterruptProto(programBuilder, moduleId, chunk.locations.range(chunk.span), entrySemantics, frontend);

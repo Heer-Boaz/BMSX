@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { parseLuaChunkWithRecovery } from '../../toolchain/ts/lua/analysis/parse';
+import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
 import { LuaSyntaxKind, LuaBinaryOperator, LuaAssignmentOperator, LuaUnaryOperator, isMultiReturnExpression } from '../../toolchain/ts/lua/syntax/ast';
 import type {
 	LuaChunk,
@@ -96,10 +97,10 @@ test('a local function declaration takes no attribute', () => {
 	);
 });
 
-test('syntax errors retain the authored CRLF source line', () => {
+test('syntax errors after a CRLF line end are placed on the authored line', () => {
 	assert.throws(
 		() => parseChunk('local first = 1\r\nlocal second = )\r\nreturn first'),
-		/\[line 2, column 16\].*\nlocal second = \)\n\s+\^/,
+		(error: unknown) => error instanceof LuaSyntaxError && error.line === 2 && error.column === 16,
 	);
 });
 

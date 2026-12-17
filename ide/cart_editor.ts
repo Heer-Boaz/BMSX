@@ -1,4 +1,5 @@
 import { fontScaleForPixelSize } from './editor/ui/view/font';
+import type { LuaCompileError } from '../toolchain/ts/lua/errors';
 import { SettingsPane, measureSettingsEditor } from './workbench/contrib/settings/editor_pane';
 import type { WorkbenchPreferences } from './workbench/services/preferences/preferences';
 import { WORKBENCH_PIXELS_PER_UNIT, workbenchPixelsPerUnit } from './workbench/common/display_scale';
@@ -276,6 +277,7 @@ export type CartEditor = TextInputHost & {
 	updateViewport: (viewport: Viewport) => void;
 	resetLayout: () => boolean;
 	showRuntimeErrorInChunk: (resource: ResourceIdentity, line: number, column: number, message: string, details?: RuntimeErrorDetails) => void;
+	showCompileError: (contextId: string, error: LuaCompileError) => void;
 	renderFaultOverlay: () => void;
 	renderRuntimeFaultOverlay: (options: RenderRuntimeFaultOverlayOptions) => boolean;
 	handleRuntimeTaskError: (error: unknown, fallbackMessage: string) => void;
@@ -1118,6 +1120,15 @@ export class RuntimeCartEditor implements CartEditor {
 				pane.showRuntimeError(line, column, message, details, resource.path);
 			})
 			.catch(error => showEditorMessage(`Failed to open runtime source: ${String(error)}`, 'error', 4.0));
+	}
+
+	/** The editor opens the first refused construct; the message counts the rest. */
+	public showCompileError(contextId: string, error: LuaCompileError): void {
+		const diagnostics = error.diagnostics;
+		const { path, start } = diagnostics[0].range;
+		const resource = this.sources.catalog.resolveModule(contextId, path)!;
+		const message = diagnostics.length === 1 ? diagnostics[0].message : `${diagnostics[0].message} (+${diagnostics.length - 1} more)`;
+		this.showRuntimeErrorInChunk({ contextId: resource.contextId, path: resource.path }, start.line, start.column, message);
 	}
 
 	public renderFaultOverlay(): void {

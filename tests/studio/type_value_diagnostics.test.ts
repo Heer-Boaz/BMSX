@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { LuaCompileError, type LuaDiagnostic } from '../../toolchain/ts/lua/errors';
 import { buildLuaSemanticFrontend, buildLuaSemanticFrontendFromSnapshot } from '../../toolchain/ts/lua/semantic/frontend';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
@@ -37,17 +38,26 @@ for (const usage of [
 	const source = prefix + TYPE_DECLARATION + usage + (nested ? '\nend\nreturn run()' : '');
 	const frontend = buildLuaSemanticFrontend(...createPathModuleProjectFixture([{ path: 'type_value.lua', source }]));
 	const firstColumn = usage.indexOf('shape', usage.startsWith('local shape') ? 'local shape'.length : 0);
-	assert.deepEqual(frontend.getFile('type_value.lua').diagnostics, [{
-		row: nested ? 4 : 3,
-		startColumn: firstColumn,
-		endColumn: firstColumn + 'shape'.length,
-		message: TYPE_VALUE_ERROR,
-		severity: 'error',
-	}]);
+	const line = nested ? 5 : 4;
+	const expected = [typeValueDiagnostic('type_value.lua', line, firstColumn + 1)];
+	assert.deepEqual(frontend.getFile('type_value.lua').diagnostics, expected);
 	for (const optLevel of [3] as const) {
-		assert.throws(() => compileLuaSource(source, 'type_value.lua', optLevel), /Struct type 'shape' is not a runtime value\./);
+		assert.throws(() => compileLuaSource(source, 'type_value.lua', optLevel), refusedWith(expected));
 	}
 });
+
+/** The Studio and the compiler give the same refusal: a type name read as a value, placed at that name. */
+function typeValueDiagnostic(path: string, line: number, column: number): LuaDiagnostic {
+	return { code: 'type-as-value', message: TYPE_VALUE_ERROR, range: { path, start: { line, column }, end: { line, column: column + 'shape'.length - 1 } } };
+}
+
+function refusedWith(expected: readonly LuaDiagnostic[]): (error: unknown) => boolean {
+	return error => {
+		assert.ok(error instanceof LuaCompileError);
+		assert.deepEqual(error.diagnostics, expected);
+		return true;
+	};
+}
 
 test('type diagnostics follow the resolved global declaration across files', () => {
 	const source = 'return shape';
@@ -57,13 +67,12 @@ test('type diagnostics follow the resolved global declaration across files', () 
 		{ path: 'consumer.lua', source },
 	]));
 	assert.deepEqual(frontend.getFile('types.lua').diagnostics, []);
-	assert.deepEqual(frontend.getFile('consumer.lua').diagnostics, [{
-		row: 0, startColumn: 7, endColumn: 12, message: TYPE_VALUE_ERROR, severity: 'error',
-	}]);
+	const expected = [typeValueDiagnostic('consumer.lua', 1, 8)];
+	assert.deepEqual(frontend.getFile('consumer.lua').diagnostics, expected);
 	for (const optLevel of [3] as const) {
 		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'consumer.lua').chunk, [{
 			path: 'types.lua', source: typeSource, chunk: parseLuaChunk(typeSource, 'types.lua').chunk,
-		}], { entrySource: source, optLevel }), /consumer\.lua: 1:8: Struct type 'shape' is not a runtime value\./);
+		}], { entrySource: source, optLevel }), refusedWith(expected));
 	}
 });
 
@@ -73,7 +82,7 @@ test('const-module export analysis does not bypass type value diagnostics', () =
 	for (const optLevel of [3] as const) {
 		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [{
 			path: 'types', source: typeSource, chunk: parseLuaChunk(typeSource, 'types').chunk,
-		}], { entrySource: source, optLevel }), /types: 5:18: Struct type 'shape' is not a runtime value\./);
+		}], { entrySource: source, optLevel }), refusedWith([typeValueDiagnostic('types', 5, 18)]));
 	}
 });
 

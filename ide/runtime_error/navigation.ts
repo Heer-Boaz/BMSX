@@ -8,7 +8,7 @@ import type { RuntimeErrorOverlay } from '../editor/contrib/runtime_error/model'
 import { resetBlinkState } from '../editor/ui/view/caret/blink';
 import { clearExecutionStopHighlight, clearRuntimeErrorOverlay, setActiveRuntimeErrorOverlay,
 	setExecutionStopHighlight } from '../editor/contrib/runtime_error/navigation';
-import { LuaError } from '../../toolchain/ts/lua/errors';
+import { LuaCompileError, LuaError } from '../../toolchain/ts/lua/errors';
 import { editorTextModelService } from '../editor/model/model_service';
 import { getTextSnapshot } from '../editor/text/source_text';
 import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
@@ -100,6 +100,7 @@ export async function focusCapturedRuntimeSource(navigation: EditorNavigationCon
 }
 
 export function showLuaErrorOverlay(editor: CartEditor, resource: ResourceIdentity, error: unknown): boolean {
+	if (error instanceof LuaCompileError) { editor.showCompileError(resource.contextId, error); return true; }
 	if (!(error instanceof LuaError)) return false;
 	if (error.line <= 0 && error.column <= 0) { showEditorMessage(error.message, 'error', 4); return true; }
 	editor.showRuntimeErrorInChunk({ contextId: resource.contextId, path: error.path }, error.line, error.column, error.message);

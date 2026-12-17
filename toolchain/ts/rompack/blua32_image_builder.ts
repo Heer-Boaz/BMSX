@@ -24,7 +24,7 @@ import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
 } from './blua32_diagnostics';
-import { LuaSyntaxError } from '../lua/errors';
+import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../lua/errors';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 
 export type GeneratedLuaModule = {
@@ -80,6 +80,7 @@ export type BuiltBlua32Image<TLinked extends LinkedBlua32Image = LinkedBlua32Ima
 /** Parse canonical program sources once for this compilation; syntax never lives in ROM. */
 export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua32SourceModule[] {
 	const modules: Blua32SourceModule[] = [];
+	const diagnostics: LuaDiagnostic[] = [];
 	for (let index = 0; index < assets.length; index += 1) {
 		const asset = assets[index];
 		if (asset.type !== 'lua' || !asset.program_module) {
@@ -92,7 +93,8 @@ export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua3
 			chunk = parseLuaChunk(source, path).chunk;
 		} catch (error) {
 			if (!(error instanceof LuaSyntaxError)) throw error;
-			throw new LuaSyntaxError(error.message, asset.source_path!, error.line, error.column);
+			diagnostics.push(syntaxDiagnostic(error));
+			continue;
 		}
 		modules.push({
 			path,
@@ -101,6 +103,7 @@ export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua3
 			source,
 		});
 	}
+	if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
 	return modules;
 }
 

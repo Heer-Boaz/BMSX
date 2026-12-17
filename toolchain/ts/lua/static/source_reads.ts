@@ -8,7 +8,7 @@ import { buildModuleExportPathKey } from '../module_path';
 import { readLuaExpressionSource } from '../semantic/value_graph';
 import { writtenSourceExpression, type LuaWrittenSource } from '../semantic/written_sources';
 import type { LuaAuthoredSourceTrace } from '../semantic/authored_sources';
-import { StaticSourceError } from './errors';
+import { compileError, LuaCompileError } from '../errors';
 import { visitStaticStorageInitializer, type StaticInitializerScalar } from './initializers';
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator, isStaticFalsey, type StaticConstantValue, type StaticScalar } from './scalar';
 import { indexedStructType, StructTypes, type StructResolvedType } from './struct_types';
@@ -43,7 +43,7 @@ export type LuaStaticSourceRead = {
 	readonly kind: 'invalid';
 	readonly file: FileSemanticData;
 	readonly expression: LuaExpression;
-	readonly error: StaticSourceError;
+	readonly error: LuaCompileError;
 };
 
 type FileReads = {
@@ -91,7 +91,7 @@ export class LuaStaticSourceReads {
 					byteOffset, load, initializer, value };
 			}
 		} catch (error) {
-			if (!(error instanceof StaticSourceError)) throw error;
+			if (!(error instanceof LuaCompileError)) throw error;
 			result = { kind: 'invalid', file, expression, error };
 		}
 		reads.set(expression, result);
@@ -170,17 +170,17 @@ export class LuaStaticSourceReads {
 			if (base === undefined) return undefined;
 			if (expression.kind === LuaSyntaxKind.MemberExpression) {
 				const field = base.type.struct?.fields.get(expression.member.name);
-				if (field === undefined) throw new StaticSourceError(`Unknown field '${expression.member.name}' on type '${base.type.name}'.`, file.file, expression.span);
+				if (field === undefined) throw compileError('struct-field', `Unknown field '${expression.member.name}' on type '${base.type.name}'.`, file.chunk.locations.range(expression.span));
 				return { storage: base.storage, byteOffset: base.byteOffset === undefined ? undefined : (base.byteOffset + field.offset) >>> 0,
 					type: field.type, pointerIndex: false };
 			}
 			if (base.type.dimensions.length === 0 && !base.pointerIndex) {
-				throw new StaticSourceError(`Type '${base.type.name}' is not an array.`, file.file, expression.span);
+				throw compileError('struct-type', `Type '${base.type.name}' is not an array.`, file.chunk.locations.range(expression.span));
 			}
 			const type = base.type.dimensions.length === 0 ? base.type : indexedStructType(base.type);
 			const index = this.scalar(file, expression.index);
 			if (index?.kind === 'number' && !Number.isInteger(numberConstantValue(index.value))) {
-				throw new StaticSourceError('Struct array index must be an integer when used as a compile-time offset.', file.file, expression.index.span);
+				throw compileError('struct-type', 'Struct array index must be an integer when used as a compile-time offset.', file.chunk.locations.range(expression.index.span));
 			}
 			return { storage: base.storage, type, pointerIndex: false,
 				byteOffset: base.byteOffset === undefined || index?.kind !== 'number' || index.value.kind !== 'integer' ? undefined

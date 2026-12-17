@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { ProgramOutcome, ProgramValue } from '../helpers/machine_program';
+import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system
@@ -1249,5 +1250,83 @@ return left.get(), right.get()`, values(5, 17), {
 			left: 'data buffer: word = 17\nreturn { get = function() return *buffer end, set = function(value) *buffer = value end }',
 			right: 'data buffer: word = 17\nreturn { get = function() return *buffer end, set = function(value) *buffer = value end }',
 		}],
+	]],
+];
+
+/** One refusal: its code, the source it is in and the range of the responsible syntax (line, column, inclusive end). */
+export type Refusal = readonly [code: LuaDiagnosticCode, path: string, startLine: number, startColumn: number, endLine: number, endColumn: number];
+export type RefusedProgram = readonly [name: string, source: string, refusals: readonly Refusal[], modules?: Readonly<Record<string, string>>];
+
+/** A program that requires const module `m`, whose body follows `module<const>` on line 1. */
+const constModule = (name: string, body: string, refusal: Refusal): RefusedProgram =>
+	[name, 'local m<const> = require("m")\nreturn m', [refusal], { m: `module<const>\n${body}` }];
+
+/** Programs the compiler refuses (tests/CONTRACTS.md, 9): every refusal it reaches, at the syntax that causes it. */
+export const REFUSED: readonly (readonly [topic: string, programs: readonly RefusedProgram[]])[] = [
+	['syntax and names', [
+		['a token where an expression belongs', 'local x = = 1', [['syntax', 'program', 1, 11, 1, 11]]],
+		['an undefined name', 'return missing', [['undefined-name', 'program', 1, 8, 1, 14]]],
+		['a memory map as a local, and read as a value', 'local mem = 1\nreturn mem',
+			[['reserved-name', 'program', 1, 7, 1, 9], ['reserved-name', 'program', 2, 8, 2, 10]]],
+		['a constant local without a value', 'local x<const>\nreturn x', [['const-initializer', 'program', 1, 7, 1, 7]]],
+	]],
+	['assignment', [
+		['a constant local', 'local x<const> = 1\nx = 2\nreturn x', [['const-assignment', 'program', 2, 1, 2, 1]]],
+		['a numeric for variable', 'for i = 1, 2 do i = 3 end', [['const-assignment', 'program', 1, 17, 1, 17]]],
+		['a generic for variable from a nested function', 'for k in next, {} do\n\tlocal f = function() k = 1 end\nend',
+			[['const-assignment', 'program', 2, 23, 2, 23]]],
+		['a machine builtin', '__bmsx_type = nil', [['builtin-assignment', 'program', 1, 1, 1, 11]]],
+		['a machine builtin from a nested function', 'local f = function()\n\t__bmsx_type = nil\nend\nreturn f',
+			[['builtin-assignment', 'program', 2, 2, 2, 12]]],
+		['a machine builtin in a required module', 'local a = require("a")\nreturn a', [['builtin-assignment', 'a', 1, 1, 1, 11]],
+			{ a: '__bmsx_type = nil\nreturn {}' }],
+		['every refused statement, also after the first', '__bmsx_type = nil\nlocal t = {}\n__bmsx_next = nil\nlocal f = function()\n\t__bmsx_select = nil\nend\nreturn t, f',
+			[['builtin-assignment', 'program', 1, 1, 1, 11], ['builtin-assignment', 'program', 3, 1, 3, 11], ['builtin-assignment', 'program', 5, 2, 5, 14]]],
+	]],
+	['control flow', [
+		['break outside a loop', 'break', [['jump', 'program', 1, 1, 1, 5]]],
+		['goto without a visible label', 'goto nowhere', [['jump', 'program', 1, 1, 1, 12]]],
+	]],
+	['static storage', [
+		['a bss name', 'bss counter: word\ncounter = 1', [['storage-assignment', 'program', 2, 1, 2, 7]]],
+		['a data name', 'data value: word = 1\nvalue = 2', [['storage-assignment', 'program', 2, 1, 2, 5]]],
+		['a rodata name', 'rodata limit: word = 3\nlimit = 4', [['storage-assignment', 'program', 2, 1, 2, 5]]],
+		['a write to rodata', 'rodata limit: word = 3\n*limit = 4', [['storage-assignment', 'program', 2, 1, 2, 6]]],
+		['a fractional integer initializer', 'data value: word = 1.5', [['static-initializer', 'program', 1, 20, 1, 22]]],
+		['a string outside rodata', 'data name: string = "x"', [['static-initializer', 'program', 1, 21, 1, 23]]],
+		['an inferred array without a table', 'data cells: word[] = 3', [['static-initializer', 'program', 1, 22, 1, 22]]],
+	]],
+	['struct types', [
+		['whole-struct assignment', 'struct pair\n\ta: word\n\tb: word\nend\nbss pairs: pair[2]\npairs[0] = pairs[1]',
+			[['struct-assignment', 'program', 6, 1, 6, 8]]],
+		['a dereference of an untyped local', 'local p = 0\n*p = 1', [['struct-type', 'program', 2, 1, 2, 2]]],
+		['an unknown field', 'struct pair\n\ta: word\nend\nbss p: pair\nreturn p.b', [['struct-field', 'program', 5, 10, 5, 10]]],
+		['an unknown field in offsetof', 'struct pair\n\ta: word\nend\nreturn offsetof(pair.b)', [['struct-field', 'program', 4, 8, 4, 23]]],
+		['a block type outside its block', 'do\n\tstruct inner\n\t\ta: word\n\tend\nend\nbss x: inner', [['struct-type', 'program', 6, 8, 6, 12]]],
+		['a recursive layout', 'struct node\n\tnext: node\nend\nbss n: node', [['struct-layout', 'program', 2, 8, 2, 11]]],
+		['a recursive layout through sizeof', 'struct node\n\tvalue: word[sizeof(node)]\nend\nbss n: node', [['struct-layout', 'program', 2, 21, 2, 24]]],
+		...([['zero', '0', 17, 17], ['a fraction', '1.5', 17, 19]] as const).map(([name, length, start, end]): RefusedProgram =>
+			[`an array length of ${name}`, `bss cells: word[${length}]`, [['struct-layout', 'program', 1, start, 1, end]]]),
+		['an array length from a call', 'local function f() return 2 end\nbss cells: word[f()]', [['struct-layout', 'program', 2, 17, 2, 19]]],
+		['an array length from a mutable local', 'local n = 2\nbss cells: word[n]', [['struct-layout', 'program', 2, 17, 2, 17]]],
+	]],
+	['modules', [
+		constModule('const module top-level code', 'print(1)\nreturn {}', ['const-module', 'm', 2, 1, 2, 8]),
+		constModule('const module side effect', 'local t = {}\nt.x = math.random()\nreturn t', ['const-module', 'm', 3, 7, 3, 19]),
+		constModule('const module global', 'g = 1\nreturn {}', ['const-module', 'm', 2, 1, 2, 1]),
+		constModule('const module export that is not a constant', 'return math.random()', ['const-module', 'm', 2, 8, 2, 20]),
+		['const modules that require each other', 'local a<const> = require("a")\nreturn a', [['require', 'b', 2, 18, 2, 29]],
+			{ a: 'module<const>\nlocal b<const> = require("b")\nreturn { b = b }', b: 'module<const>\nlocal a<const> = require("a")\nreturn { a = a }' }],
+		['modules that require each other', 'local a = require("a")\nreturn a', [['require', 'b', 1, 11, 1, 22]],
+			{ a: 'local b = require("b")\nreturn {}', b: 'local a = require("a")\nreturn {}' }],
+		['a require of a computed name', 'local name = "m"\nlocal m = require(name)\nreturn m', [['require', 'program', 2, 11, 2, 23]], { m: 'return 1' }],
+		['a require of a missing module', 'local m = require("nowhere")\nreturn m', [['require', 'program', 1, 11, 1, 28]]],
+	]],
+	['machine intrinsics', [
+		['a write to a read-only cop0 register', 'cop0.cause = 1', [['cop0', 'program', 1, 1, 1, 10]]],
+		['a read of cop0.exec', 'return cop0.exec', [['cop0', 'program', 1, 8, 1, 16]]],
+		['an unknown cop0 register', 'return cop0.nothing', [['cop0', 'program', 1, 13, 1, 19]]],
+		['an unknown blua32 operation', 'return blua32.nothing(1)', [['intrinsic', 'program', 1, 15, 1, 21]]],
+		['a trace channel that is not a literal', 'local ch = "c"\nblua32.trace(1, ch)', [['intrinsic', 'program', 2, 17, 2, 18]]],
 	]],
 ];

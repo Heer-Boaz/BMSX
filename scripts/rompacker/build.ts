@@ -1,7 +1,7 @@
 import type { BuildReporter } from '../lib/build_reporter';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { RomArtifactStore, romBuildKey, type PreparedRomArtifact } from './artifacts';
 import { romToolchainIdentity } from './build_state';
 import type { RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
@@ -11,7 +11,6 @@ import { indexLuaLibraryFiles } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
-import { LuaError } from '../../toolchain/ts/lua/errors';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import type { LinkedImageObserver } from './rombuilder';
 import type { FileAccess } from '../lib/file_access';
@@ -72,24 +71,15 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 		const { compileSystem, compileCart } = await import('./compile');
 		const prefix = bios === undefined ? 'system/' : '';
 		const directory = join(root, prefix);
-		try {
-			const { rom, index } = bios === undefined
-				? await compileSystem(unit, directory, progress, observeLinked)
-				: await compileCart(unit, directory, target, bios.bytes, progress, observeLinked);
-			await writeFile(join(directory, 'index.bin'), index);
-			const outputs = [
-				{ file: prefix + rom.file, digest: rom.digest },
-				{ file: prefix + 'index.bin', digest: createHash('sha256').update(index).digest('hex') },
-			];
-			const result = { key, target, recipe: unit.recipe, inputs: unit.inputs.identity, outputs, systemId: bios?.id };
-			return { id: romBuildKey(result), ...result };
-		} catch (error) {
-			if (!(error instanceof LuaError)) throw error;
-			const file = unit.inputs.files.get(resolve(error.path)) ?? unit.inputs.files.get(resolve(unit.recipe.projectRoot, error.path));
-			if (file === undefined) throw error; // Generated module diagnostics have no filesystem source.
-			// disable-next-line newline_normalization_pattern -- Diagnostic line numbers refer to captured source.
-			const source = file.text.split(/\r\n|\r|\n/)[error.line - 1];
-			throw new Error(`${file.path}:${error.line}:${error.column}: ${error.message}\n${source}\n${' '.repeat(Math.max(0, error.column - 1))}^`);
-		}
+		const { rom, index } = bios === undefined
+			? await compileSystem(unit, directory, progress, observeLinked)
+			: await compileCart(unit, directory, target, bios.bytes, progress, observeLinked);
+		await writeFile(join(directory, 'index.bin'), index);
+		const outputs = [
+			{ file: prefix + rom.file, digest: rom.digest },
+			{ file: prefix + 'index.bin', digest: createHash('sha256').update(index).digest('hex') },
+		];
+		const result = { key, target, recipe: unit.recipe, inputs: unit.inputs.identity, outputs, systemId: bios?.id };
+		return { id: romBuildKey(result), ...result };
 	}
 }

@@ -98,7 +98,7 @@ test('compiler and semantic diagnostics agree on illegal lexical jumps and their
 	] as const) {
 		const file = 'jumps.lua';
 		const diagnostics = computeLuaProjectDiagnostics([{ path: file, source }], new Map()).get(file)!;
-		assert.deepEqual(diagnostics.map(item => [item.row, item.severity, item.message]), [[row, 'error', message]]);
+		assert.deepEqual(diagnostics.map(item => [item.range.start.line - 1, item.code, item.message]), [[row, 'jump', message]]);
 		assert.throws(() => compileLuaSource(source, file), (error: Error) => error.message.includes(message));
 	}
 });

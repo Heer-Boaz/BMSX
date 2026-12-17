@@ -4,7 +4,7 @@ import { LuaSyntaxKind, type LuaOffsetOfExpression, type LuaTypeReference } from
 import type { LuaSyntaxSpan } from '../syntax/source_locations';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot, SymbolID } from '../semantic/model';
 import { StaticConstants, type StaticBindings } from './constants';
-import { StaticSourceError } from './errors';
+import { compileError } from '../errors';
 
 export type StructScalarAccess =
 	| { kind: 'memory'; memoryKind: MemoryAccessKind }
@@ -89,13 +89,13 @@ export class StructTypes {
 			const expression = typeRef.arrayLengths[index];
 			if (expression === null) {
 				if (index !== 0 || inferredOuterLength === undefined) {
-					throw new StaticSourceError('An inferred array length is only valid for the outer dimension of an initialized .data or .rodata declaration.', path, typeRef.span);
+					throw compileError('struct-layout', 'An inferred array length is only valid for the outer dimension of an initialized .data or .rodata declaration.', file.chunk.locations.range(typeRef.span));
 				}
 				dimensions.push(inferredOuterLength);
 			} else {
 				const value = this.constants.evaluate(file, expression);
 				if (value?.kind !== 'number' || !Number.isInteger(numberConstantValue(value.value)) || numberConstantValue(value.value) <= 0) {
-					throw new StaticSourceError('Struct array length must be a positive compile-time integer.', path, expression.span);
+					throw compileError('struct-layout', 'Struct array length must be a positive compile-time integer.', file.chunk.locations.range(expression.span));
 				}
 				dimensions.push(numberConstantValue(value.value));
 			}
@@ -107,7 +107,7 @@ export class StructTypes {
 	public storage(declaration: Decl): StructResolvedType {
 		const retained = this.storageTypes.get(declaration.id);
 		if (retained !== undefined) return retained;
-		if (this.resolving.has(declaration.id)) throw new StaticSourceError(`Recursive static storage type '${declaration.name}' is not supported.`, declaration.file, declaration.span);
+		if (this.resolving.has(declaration.id)) throw compileError('struct-layout', `Recursive static storage type '${declaration.name}' is not supported.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(declaration.span));
 		this.resolving.add(declaration.id);
 		try {
 			const statement = this.snapshot.symbolResolver.staticDeclarations.storage(declaration);
@@ -115,10 +115,10 @@ export class StructTypes {
 			if (statement.typeRef.arrayLengths[0] === null && statement.kind !== LuaSyntaxKind.BssDeclarationStatement) {
 				const section = statement.kind === LuaSyntaxKind.DataDeclarationStatement ? '.data' : '.rodata';
 				if (statement.initializer.kind !== LuaSyntaxKind.TableConstructorExpression) {
-					throw new StaticSourceError(`${section} inferred array storage requires a table initializer.`, declaration.file, statement.initializer.span);
+					throw compileError('static-initializer', `${section} inferred array storage requires a table initializer.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(statement.initializer.span));
 				}
 				count = statement.initializer.fields.length;
-				if (count === 0) throw new StaticSourceError(`${section} inferred array storage requires at least one element.`, declaration.file, statement.initializer.span);
+				if (count === 0) throw compileError('static-initializer', `${section} inferred array storage requires at least one element.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(statement.initializer.span));
 			}
 			const type = this.resolve(declaration.file, statement.typeRef, count);
 			this.storageTypes.set(declaration.id, type);
@@ -129,16 +129,17 @@ export class StructTypes {
 	}
 
 	public offsetOf(path: string, expression: LuaOffsetOfExpression): number {
-		let layout = this.layout(this.snapshot.getFileData(path)!, expression.typeName, expression.span);
+		const file = this.snapshot.getFileData(path)!;
+		let layout = this.layout(file, expression.typeName, expression.span);
 		let offset = 0;
 		for (let index = 0; index < expression.fieldPath.length; index++) {
 			const name = expression.fieldPath[index];
 			const field = layout.fields.get(name);
-			if (field === undefined) throw new StaticSourceError(`Unknown field '${name}' on struct '${layout.name}'.`, path, expression.span);
+			if (field === undefined) throw compileError('struct-field', `Unknown field '${name}' on struct '${layout.name}'.`, file.chunk.locations.range(expression.span));
 			offset += field.offset;
 			if (index + 1 < expression.fieldPath.length) {
 				if (field.type.struct === null) {
-					throw new StaticSourceError(`offsetof cannot select '${expression.fieldPath[index + 1]}' through non-struct type '${field.type.name}'.`, path, expression.span);
+					throw compileError('struct-field', `offsetof cannot select '${expression.fieldPath[index + 1]}' through non-struct type '${field.type.name}'.`, file.chunk.locations.range(expression.span));
 				}
 				layout = field.type.struct;
 			}
@@ -149,16 +150,16 @@ export class StructTypes {
 	private layout(file: FileSemanticData, name: string, span: LuaSyntaxSpan): StructLayout {
 		const declarations = this.snapshot.symbolResolver.staticDeclarations;
 		const declaration = declarations.typeAt(file, name, span);
-		if (declaration === undefined) throw new StaticSourceError(`Unknown struct type '${name}'.`, file.file, span);
+		if (declaration === undefined) throw compileError('struct-type', `Unknown struct type '${name}'.`, file.chunk.locations.range(span));
 		const retained = this.layouts.get(declaration.id);
 		if (retained !== undefined) return retained;
-		if (this.resolving.has(declaration.id)) throw new StaticSourceError(`Recursive struct layout '${name}' is not supported.`, file.file, span);
+		if (this.resolving.has(declaration.id)) throw compileError('struct-layout', `Recursive struct layout '${name}' is not supported.`, file.chunk.locations.range(span));
 		this.resolving.add(declaration.id);
 		try {
 			let offset = 0, alignment = 1;
 			const fields = new Map<string, StructFieldLayout>();
 			for (const field of declarations.struct(declaration).fields) {
-				if (fields.has(field.name)) throw new StaticSourceError(`Duplicate field '${field.name}' in struct '${name}'.`, declaration.file, field.span);
+				if (fields.has(field.name)) throw compileError('struct-layout', `Duplicate field '${field.name}' in struct '${name}'.`, this.snapshot.getFileData(declaration.file)!.chunk.locations.range(field.span));
 				const type = this.resolve(declaration.file, field.typeRef);
 				offset = (offset + type.alignment - 1) & ~(type.alignment - 1);
 				fields.set(field.name, { name: field.name, type, offset, size: type.size, access: type.access });
