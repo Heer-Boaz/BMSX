@@ -2235,12 +2235,12 @@ main,0067D4,fallthrough,0067D6,gekoppeld,video/camera.project_relative,projectee
 main,006810,ble,0067CA,gekoppeld,video/camera.project_relative,niet-positieve noemer verwerpt luchtpositie
 main,006810,fallthrough,006812,gekoppeld,video/camera.project_relative,bereken luchtpositie en schaal zonder Z in noemer
 main,006826,jmp,0067B0,gekoppeld,video/camera.project_relative,deel horizontale projectie met grondpad
-main,0068A6,bpl,0068AA,open,,
-main,0068A6,fallthrough,0068A8,open,,
-main,0068BE,bcc,0068C4,open,,
-main,0068BE,fallthrough,0068C0,open,,
-main,0068C2,bra,0068C6,open,,
-main,0068C8,rts,,open,,
+main,0068A6,bpl,0068AA,gekoppeld,video/stadium.project_goals + draw_post,horizontale zoomreductie niet negatief
+main,0068A6,fallthrough,0068A8,gekoppeld,video/stadium.project_goals + draw_post,breedte op 256 begrenzen
+main,0068BE,bcc,0068C4,gekoppeld,video/stadium.project_goals + draw_post,verticale schaal hoogstens 40000
+main,0068BE,fallthrough,0068C0,gekoppeld,video/stadium.project_goals + draw_post,hoogte op 256 begrenzen
+main,0068C2,bra,0068C6,gekoppeld,video/stadium.project_goals + draw_post,behoud horizontale zoom bij volle hoogte
+main,0068C8,rts,,gekoppeld,video/stadium.project_goals + draw_post,breedte en hoogte afzonderlijk beschikbaar
 main,0068D6,bmi,0068E0,gekoppeld,video/pitch_sprites.compose,negatieve zoomreductie naar volledige grootte
 main,0068D6,fallthrough,0068D8,gekoppeld,video/pitch_sprites.compose,zelfde reductie in beide assen
 main,0068DE,rts,,gekoppeld,video/pitch_sprites.compose,symmetrische schaaleenheid na omzetting
@@ -5252,71 +5252,71 @@ main,00DD08,fallthrough,00DD0A,gekoppeld,controls.attach,tot 240 aanvullen
 main,00DD14,counter expired,00DD18,gekoppeld,controls.attach,tien spelers aangevuld
 main,00DD14,dbra,00DD02,gekoppeld,controls.attach,volgende veldspeler
 main,00DD18,rts,,gekoppeld,controls.attach,herstel zonder keeper
-main,00E2CC,bne,00E2EA,open,,
-main,00E2CC,fallthrough,00E2CE,open,,
-main,00E2E2,jsr,002AF0,open,,
-main,00E2E6,jsr,002B78,open,,
-main,00E2EA,scene continuation,00E2F4,open,,
-main,00E2F2,rts,,open,,
-main,00E300,bmi,00E2F2,open,,
-main,00E300,fallthrough,00E302,open,,
-main,00E306,jsr,006760,open,,
-main,00E30C,jsr,00689A,open,,
-main,00E316,bge,00E332,open,,
-main,00E316,fallthrough,00E318,open,,
-main,00E31C,ble,00E332,open,,
-main,00E31C,fallthrough,00E31E,open,,
-main,00E322,bge,00E332,open,,
-main,00E322,fallthrough,00E324,open,,
-main,00E32E,jsr,002F7A,open,,
-main,00E358,jsr,006760,open,,
-main,00E35E,jsr,00689A,open,,
-main,00E36C,bge,00E548,open,,
-main,00E36C,fallthrough,00E370,open,,
-main,00E374,ble,00E548,open,,
-main,00E374,fallthrough,00E378,open,,
-main,00E37C,bge,00E548,open,,
-main,00E37C,fallthrough,00E380,open,,
-main,00E392,jsr,002F7A,open,,
-main,00E39E,beq,00E3EE,open,,
-main,00E39E,fallthrough,00E3A0,open,,
-main,00E3B8,jsr,0038FA,open,,
-main,00E3E2,jsr,001F88,open,,
-main,00E3EA,jmp,00E542,open,,
-main,00E408,bne,00E40C,open,,
-main,00E408,fallthrough,00E40A,open,,
-main,00E43C,bpl,00E46E,open,,
-main,00E43C,fallthrough,00E43E,open,,
-main,00E440,ble,00E56C,open,,
-main,00E440,fallthrough,00E444,open,,
-main,00E44C,beq,00E56C,open,,
-main,00E44C,fallthrough,00E450,open,,
-main,00E460,beq,00E464,open,,
-main,00E460,fallthrough,00E462,open,,
-main,00E472,bcc,00E56C,open,,
-main,00E472,fallthrough,00E476,open,,
-main,00E48C,bpl,00E490,open,,
-main,00E48C,fallthrough,00E48E,open,,
-main,00E494,bcc,00E56C,open,,
-main,00E494,fallthrough,00E498,open,,
-main,00E4A4,bls,00E4BE,open,,
-main,00E4A4,fallthrough,00E4A6,open,,
-main,00E4AA,bcc,00E4BE,open,,
-main,00E4AA,fallthrough,00E4AC,open,,
-main,00E4BA,counter expired,00E4BE,open,,
-main,00E4BA,dbra,00E4B6,open,,
-main,00E4D2,bne,00E572,open,,
-main,00E4D2,fallthrough,00E4D6,open,,
-main,00E534,counter expired,00E538,open,,
-main,00E534,dbra,00E4E6,open,,
-main,00E546,rts,,open,,
-main,00E54C,beq,00E56C,open,,
-main,00E54C,fallthrough,00E54E,open,,
-main,00E568,jsr,001F86,open,,
-main,00E570,bra,00E542,open,,
-main,00E5CE,counter expired,00E5D2,open,,
-main,00E5CE,dbra,00E580,open,,
-main,00E5E0,rts,,open,,
+main,00E2CC,bne,00E2EA,bord,video/stadium.project_goals + draw_post,tweede doel slaat globale PF3-initialisatie over
+main,00E2CC,fallthrough,00E2CE,bord,video/stadium.project_goals + draw_post,eerste doel initialiseert PF3
+main,00E2E2,jsr,002AF0,bord,video/stadium.project_goals + draw_post,wis PF3 en lijnwaarden
+main,00E2E6,jsr,002B78,bord,video/stadium.project_goals + draw_post,wis extra vlak op 615000
+main,00E2EA,scene continuation,00E2F4,gekoppeld,video/stadium.project_goals + draw_post,projecteer doel op volgende veldbeurten
+main,00E2F2,rts,,gekoppeld,video/stadium.project_goals + draw_post,geen verdere inzending voor dit doel
+main,00E300,bmi,00E2F2,gekoppeld,video/stadium.project_goals + draw_post,andere veldhelft overslaan
+main,00E300,fallthrough,00E302,gekoppeld,video/stadium.project_goals + draw_post,kies doel volgens teken scroll X
+main,00E306,jsr,006760,gekoppeld,video/stadium.project_goals + draw_post,projecteer eerste paal
+main,00E30C,jsr,00689A,gekoppeld,video/stadium.project_goals + draw_post,bepaal schaal eerste paal en hoge producthelft voor hoogte
+main,00E316,bge,00E332,gekoppeld,video/stadium.project_goals + draw_post,X vanaf 168 eerste paal overslaan
+main,00E316,fallthrough,00E318,gekoppeld,video/stadium.project_goals + draw_post,toets ondergrens X
+main,00E31C,ble,00E332,gekoppeld,video/stadium.project_goals + draw_post,X tot en met min 224 paal overslaan
+main,00E31C,fallthrough,00E31E,gekoppeld,video/stadium.project_goals + draw_post,toets Y
+main,00E322,bge,00E332,gekoppeld,video/stadium.project_goals + draw_post,Y vanaf 240 eerste paal overslaan
+main,00E322,fallthrough,00E324,gekoppeld,video/stadium.project_goals + draw_post,eerste paal zichtbaar
+main,00E32E,jsr,002F7A,gekoppeld,video/stadium.project_goals + draw_post,plaats sprite 1472 plus variant op diepte eerste paal
+main,00E358,jsr,006760,gekoppeld,video/stadium.project_goals + draw_post,tweede grondprojectie 600 hex verder
+main,00E35E,jsr,00689A,gekoppeld,video/stadium.project_goals + draw_post,bereken afzonderlijke schaal en hoogte tweede paal
+main,00E36C,bge,00E548,gekoppeld,video/stadium.project_goals + draw_post,X vanaf 184 verberg tweede paal en net
+main,00E36C,fallthrough,00E370,gekoppeld,video/stadium.project_goals + draw_post,toets tweede ondergrens
+main,00E374,ble,00E548,gekoppeld,video/stadium.project_goals + draw_post,X tot en met min 224 verberg tweede paal en net
+main,00E374,fallthrough,00E378,gekoppeld,video/stadium.project_goals + draw_post,toets tweede Y
+main,00E37C,bge,00E548,gekoppeld,video/stadium.project_goals + draw_post,Y vanaf 240 geen tweede paal of net
+main,00E37C,fallthrough,00E380,gekoppeld,video/stadium.project_goals + draw_post,tweede paal zichtbaar
+main,00E392,jsr,002F7A,gekoppeld,video/stadium.project_goals + draw_post,plaats sprite 1472 plus variant op tweede diepte
+main,00E39E,beq,00E3EE,gekoppeld,video/stadium_planes.goal_mesh,zelfde doel bereken netlijnen
+main,00E39E,fallthrough,00E3A0,uitgesteld,video/stadium_planes.goal_mesh,vergelijk eerste beeld na wisseling van doelvariant met PF3-latch
+main,00E3B8,jsr,0038FA,gekoppeld,video/stadium_planes.goal_mesh,dev/tools/stadium_art leest zes herhalingen uit 379A2
+main,00E3E2,jsr,001F88,bord,video/stadium_planes.goal_mesh,initialiseer rijscroll met 200 hex
+main,00E3EA,jmp,00E542,ontbreekt,video/stadium_planes.goal_mesh,na variantwissel keert F3 terug zonder nieuwe lijnberekening; cart berekent meteen alle zichtbare netlijnen
+main,00E408,bne,00E40C,gekoppeld,video/stadium_planes.goal_mesh,deel door afstand tussen dakpunten
+main,00E408,fallthrough,00E40A,uitgesteld,video/stadium_planes.goal_mesh,nulafstand wordt één in F3 maar cart tekent niets; bereikbaarheid bepalen
+main,00E43C,bpl,00E46E,gekoppeld,video/stadium_planes.goal_mesh,begin zonder afgesneden onderkant
+main,00E43C,fallthrough,00E43E,gekoppeld,video/stadium_planes.goal_mesh,eerste lijn opschuiven tot binnen 224
+main,00E440,ble,00E56C,gekoppeld,video/stadium_planes.goal_mesh,net geheel onder beeld
+main,00E440,fallthrough,00E444,gekoppeld,video/stadium_planes.goal_mesh,pas schaal en UV aan voor afgesneden regels
+main,00E44C,beq,00E56C,uitgesteld,video/stadium_planes.goal_mesh,bereikbaarheid van nul na gesigneerde schaalcorrectie bij clipping onderzoeken
+main,00E44C,fallthrough,00E450,gekoppeld,video/stadium_planes.goal_mesh,eerste zichtbare schaal beschikbaar
+main,00E460,beq,00E464,bord,video/stadium_planes.goal_mesh,niet-omgekeerde kastoriëntatie
+main,00E460,fallthrough,00E462,gekoppeld,video/stadium_planes.goal_mesh,verwerk omgekeerde X-stap in eerste monster
+main,00E472,bcc,00E56C,gekoppeld,video/stadium_planes.goal_mesh,net begint buiten 224 lijnen
+main,00E472,fallthrough,00E476,gekoppeld,video/stadium_planes.goal_mesh,controleer resterende hoogte
+main,00E48C,bpl,00E490,gekoppeld,video/stadium_planes.goal_mesh,volledige hoogte past
+main,00E48C,fallthrough,00E48E,gekoppeld,video/stadium_planes.goal_mesh,bovenzijde afsnijden
+main,00E494,bcc,00E56C,uitgesteld,video/stadium_planes.goal_mesh,F3 verwerpt resterend woord vanaf 256 inclusief negatieve hoogte; bereik per stand controleren
+main,00E494,fallthrough,00E498,gekoppeld,video/stadium_planes.goal_mesh,zichtbaar bereik voor scanlijnen
+main,00E4A4,bls,00E4BE,bord,video/stadium_planes.goal_mesh,geen vooruitgeschoven begin
+main,00E4A4,fallthrough,00E4A6,bord,video/stadium_planes.goal_mesh,controleer verschil met vorig begin
+main,00E4AA,bcc,00E4BE,bord,video/stadium_planes.goal_mesh,verschil minstens vier geen aanvulling
+main,00E4AA,fallthrough,00E4AC,bord,video/stadium_planes.goal_mesh,vul één tot drie regels
+main,00E4BA,counter expired,00E4BE,bord,video/stadium_planes.goal_mesh,aanvulling gereed
+main,00E4BA,dbra,00E4B6,bord,video/stadium_planes.goal_mesh,vorige scrollregel op 200
+main,00E4D2,bne,00E572,gekoppeld,video/stadium_planes.goal_mesh,omgekeerde monitor via gespiegeld tekstuurinterval
+main,00E4D2,fallthrough,00E4D6,bord,video/stadium_planes.goal_mesh,alternatieve monitorstand zonder spiegeling
+main,00E534,counter expired,00E538,bord,video/stadium_planes.goal_mesh,laatste regel niet-omgekeerde kast
+main,00E534,dbra,00E4E6,bord,video/stadium_planes.goal_mesh,volgende regel niet-omgekeerde kast
+main,00E546,rts,,bord,video/stadium_planes.goal_mesh,herstel registers na PF3-bewerking
+main,00E54C,beq,00E56C,gekoppeld,video/stadium_planes.goal_mesh,geen eerder actief net
+main,00E54C,fallthrough,00E54E,bord,video/stadium_planes.goal_mesh,verwijder oude PF3-lijnen
+main,00E568,jsr,001F86,bord,video/stadium_planes.goal_mesh,wis 224 woorden na verdwijnen tweede paal
+main,00E570,bra,00E542,bord,video/stadium_planes.goal_mesh,maak variantmarkering ongeldig
+main,00E5CE,counter expired,00E5D2,gekoppeld,video/stadium_planes.goal_mesh,laatste zichtbare netlijn
+main,00E5CE,dbra,00E580,gekoppeld,video/stadium_planes.goal_mesh,volgende regel met bijgewerkte X schaal en V
+main,00E5E0,rts,,gekoppeld,video/stadium_planes.goal_mesh,einde net na veldsprites vóór HUD
 main,00E5EC,jsr,001898,open,,
 main,00E604,jsr,00099C,open,,
 main,00E616,jsr,001F86,open,,
@@ -10165,103 +10165,103 @@ main,022AB8,bcc,022AA4,open,,
 main,022AB8,fallthrough,022ABA,open,,
 main,022ADE,jsr,0229E6,open,,
 main,022AE8,rts,,open,,
-main,022AF6,scene continuation,022B14,open,,
-main,022B02,bmi,022B0C,open,,
-main,022B02,fallthrough,022B04,open,,
-main,022B04,scene phase,022B98,open,,
-main,022B0A,rts,,open,,
-main,022B0C,scene phase,022C22,open,,
-main,022B12,rts,,open,,
-main,022B1C,bpl,022B20,open,,
-main,022B1C,fallthrough,022B1E,open,,
-main,022B24,bpl,022B2A,open,,
-main,022B24,fallthrough,022B26,open,,
-main,022B38,jsr,006760,open,,
-main,022B42,bhi,022B6C,open,,
-main,022B42,fallthrough,022B44,open,,
-main,022B4E,bcc,022AF6,open,,
-main,022B4E,fallthrough,022B50,open,,
-main,022B5A,bcc,022AF6,open,,
-main,022B5A,fallthrough,022B5C,open,,
-main,022B68,jmp,indirect,open,,
-main,022B76,bcc,022AF6,open,,
-main,022B76,fallthrough,022B7A,open,,
-main,022B84,bcc,022AF6,open,,
-main,022B84,fallthrough,022B88,open,,
-main,022B92,jmp,indirect,open,,
-main,022B98,jsr,022D5A,open,,
-main,022BAA,scene phase,022BB0,open,,
-main,022BB0,jsr,022D24,open,,
-main,022BB4,bcs,022BCC,open,,
-main,022BB4,fallthrough,022BB6,open,,
-main,022BBA,bpl,022C08,open,,
-main,022BBA,fallthrough,022BBC,open,,
-main,022BBC,scene phase,022B98,open,,
-main,022BC2,bra,022C08,open,,
-main,022BD0,jsr,001884,open,,
-main,022BF2,jsr,022422,open,,
-main,022BF6,scene phase,022BFC,open,,
-main,022BFC,jsr,0223F6,open,,
-main,022C00,bne,022C08,open,,
-main,022C00,fallthrough,022C02,open,,
-main,022C02,scene phase,022C08,open,,
-main,022C0A,jsr,0068CA,open,,
-main,022C1E,jmp,002F7A,open,,
-main,022C22,jsr,001FBC,open,,
-main,022C2E,jsr,022D5A,open,,
-main,022C3C,scene phase,022C42,open,,
-main,022C42,jsr,022D24,open,,
-main,022C46,bcs,022CB0,open,,
-main,022C46,fallthrough,022C48,open,,
-main,022C4C,bpl,022C8A,open,,
-main,022C4C,fallthrough,022C4E,open,,
-main,022C4E,scene phase,022C2E,open,,
-main,022C56,bpl,022C8A,open,,
-main,022C56,fallthrough,022C58,open,,
-main,022C58,scene phase,022C6A,open,,
-main,022C5E,bra,022C8A,open,,
-main,022C6E,jsr,022422,open,,
-main,022C72,scene phase,022C78,open,,
-main,022C78,jsr,022D24,open,,
-main,022C7C,bcs,022CB0,open,,
-main,022C7C,fallthrough,022C7E,open,,
-main,022C7E,jsr,0223F6,open,,
-main,022C82,bne,022C8A,open,,
-main,022C82,fallthrough,022C84,open,,
-main,022C84,scene phase,022C22,open,,
-main,022C8C,jsr,0068CA,open,,
-main,022CA0,jmp,002F7A,open,,
-main,022CB4,jsr,001884,open,,
-main,022CD6,jsr,022422,open,,
-main,022CDC,scene phase,022CE2,open,,
-main,022CE4,bmi,022CEA,open,,
-main,022CE4,fallthrough,022CE6,open,,
-main,022CE8,bra,022CEC,open,,
-main,022CEC,jsr,0223F6,open,,
-main,022CF0,bne,022CF8,open,,
-main,022CF0,fallthrough,022CF2,open,,
-main,022CF2,scene phase,022CF8,open,,
-main,022CFA,jsr,0068CA,open,,
-main,022D10,jsr,002F7A,open,,
-main,022D20,jmp,002F7A,open,,
-main,022D2A,beq,022D58,open,,
-main,022D2A,fallthrough,022D2C,open,,
-main,022D3C,bcc,022D58,open,,
-main,022D3C,fallthrough,022D3E,open,,
-main,022D4E,bcc,022D58,open,,
-main,022D4E,fallthrough,022D50,open,,
-main,022D58,rts,,open,,
-main,022D6A,bpl,022D6E,open,,
-main,022D6A,fallthrough,022D6C,open,,
-main,022D74,bcs,022D84,open,,
-main,022D74,fallthrough,022D76,open,,
-main,022D78,bcs,022D84,open,,
-main,022D78,fallthrough,022D7A,open,,
-main,022D7A,bpl,022D80,open,,
-main,022D7A,fallthrough,022D7C,open,,
-main,022D7E,rts,,open,,
-main,022D82,rts,,open,,
-main,022D86,rts,,open,,
+main,022AF6,scene continuation,022B14,gekoppeld,game/goal_line.advance + actors/attendant,stel zichtbaarheidsroutine in en herstel rustfase buiten beeld
+main,022B02,bmi,022B0C,gekoppeld,game/goal_line.advance + actors/attendant,geanimeerde variant bij negatief woord
+main,022B02,fallthrough,022B04,gekoppeld,game/goal_line.advance + actors/attendant,vaste variant
+main,022B04,scene phase,022B98,gekoppeld,game/goal_line.advance + actors/attendant,fase AE kijkt met celbasis 18
+main,022B0A,rts,,gekoppeld,game/goal_line.advance + actors/attendant,vaste variant klaar voor eerste beurt
+main,022B0C,scene phase,022C22,gekoppeld,game/goal_line.advance + actors/attendant,fase 138 kiest wachttijd en kijkrichting
+main,022B12,rts,,gekoppeld,game/goal_line.advance + actors/attendant,beweeglijke variant klaar voor eerste beurt
+main,022B1C,bpl,022B20,gekoppeld,game/goal_line.advance + actors/attendant,positieve basis-X behouden
+main,022B1C,fallthrough,022B1E,gekoppeld,game/goal_line.advance + actors/attendant,herstel absolute X na spiegeling
+main,022B24,bpl,022B2A,gekoppeld,game/goal_line.advance + actors/attendant,rechterhelft gespiegeld
+main,022B24,fallthrough,022B26,gekoppeld,game/goal_line.advance + actors/attendant,linkerhelft negatieve X
+main,022B38,jsr,006760,gekoppeld,game/goal_line.advance + actors/attendant,projecteer op grond
+main,022B42,bhi,022B6C,gekoppeld,game/goal_line.advance + actors/attendant,nabij boven schaal 20000
+main,022B42,fallthrough,022B44,gekoppeld,game/goal_line.advance + actors/attendant,veraf
+main,022B4E,bcc,022AF6,gekoppeld,game/goal_line.advance + actors/attendant,X buiten min 176 tot 175 verlaat beeld
+main,022B4E,fallthrough,022B50,gekoppeld,game/goal_line.advance + actors/attendant,toets hoogte
+main,022B5A,bcc,022AF6,gekoppeld,game/goal_line.advance + actors/attendant,verre Y buiten min 32 tot 239 herstel rust
+main,022B5A,fallthrough,022B5C,gekoppeld,game/goal_line.advance + actors/attendant,verre pose met dubbele schaal
+main,022B68,jmp,indirect,gekoppeld,game/goal_line.advance + actors/attendant,dispatch verre fase met celoffset 25
+main,022B76,bcc,022AF6,gekoppeld,game/goal_line.advance + actors/attendant,X buiten min 176 tot 175 verlaat beeld
+main,022B76,fallthrough,022B7A,gekoppeld,game/goal_line.advance + actors/attendant,toets hoogte
+main,022B84,bcc,022AF6,gekoppeld,game/goal_line.advance + actors/attendant,nabije Y buiten min 32 tot 287 herstel rust
+main,022B84,fallthrough,022B88,gekoppeld,game/goal_line.advance + actors/attendant,nabije pose op eigen schaal
+main,022B92,jmp,indirect,gekoppeld,game/goal_line.advance + actors/attendant,dispatch nabije fase zonder celoffset
+main,022B98,jsr,022D5A,gekoppeld,game/goal_line.advance + actors/attendant,richting vaste kijker met basis 18
+main,022BAA,scene phase,022BB0,gekoppeld,game/goal_line.advance + actors/attendant,fase C6 bewaart richting gedurende periode
+main,022BB0,jsr,022D24,gekoppeld,game/goal_line.advance + actors/attendant,controleer contact vóór aflopen vaste periode
+main,022BB4,bcs,022BCC,gekoppeld,game/goal_line.advance + actors/attendant,raak naar deflect
+main,022BB4,fallthrough,022BB6,gekoppeld,game/goal_line.advance + actors/attendant,geen contact
+main,022BBA,bpl,022C08,gekoppeld,game/goal_line.advance + actors/attendant,houd kijkrichting
+main,022BBA,fallthrough,022BBC,gekoppeld,game/goal_line.advance + actors/attendant,kies volgende beurt opnieuw
+main,022BBC,scene phase,022B98,gekoppeld,game/goal_line.advance + actors/attendant,zet fase AE voor nieuwe richting
+main,022BC2,bra,022C08,gekoppeld,game/goal_line.advance + actors/attendant,toon huidige cel nog deze beurt
+main,022BD0,jsr,001884,gekoppeld,game/goal_line.advance + actors/attendant,attendant_struck cue 24 en spiegel balrichting met snelheidsverlies van een achtste afgerond omlaag
+main,022BF2,jsr,022422,gekoppeld,game/goal_line.advance + actors/attendant,begin strook deflect uit 22BC4
+main,022BF6,scene phase,022BFC,gekoppeld,game/goal_line.advance + actors/attendant,fase 112 volgt afweer zonder nieuw contact
+main,022BFC,jsr,0223F6,gekoppeld,game/goal_line.advance + actors/attendant,vorder afweerpose
+main,022C00,bne,022C08,gekoppeld,game/goal_line.advance + actors/attendant,nog bezig
+main,022C00,fallthrough,022C02,gekoppeld,game/goal_line.advance + actors/attendant,bewaar slotpose
+main,022C02,scene phase,022C08,gekoppeld,game/goal_line.advance + actors/attendant,fase 11E blijft in hold
+main,022C0A,jsr,0068CA,gekoppeld,game/goal_line.advance + actors/attendant,video/pitch_sprites rekent schermzoom om
+main,022C1E,jmp,002F7A,gekoppeld,game/goal_line.advance + actors/attendant,toon vaste variant op 13DD plus gekozen cel en afstand
+main,022C22,jsr,001FBC,gekoppeld,game/goal_line.advance + actors/attendant,kies 4 tot 67 met game/random.advance vóór contact
+main,022C2E,jsr,022D5A,gekoppeld,game/goal_line.advance + actors/attendant,kies richting met basis nul
+main,022C3C,scene phase,022C42,gekoppeld,game/goal_line.advance + actors/attendant,fase 158 telt kijkperiode
+main,022C42,jsr,022D24,gekoppeld,game/goal_line.advance + actors/attendant,controleer contact tijdens kijken
+main,022C46,bcs,022CB0,gekoppeld,game/goal_line.advance + actors/attendant,raak naar stagger
+main,022C46,fallthrough,022C48,gekoppeld,game/goal_line.advance + actors/attendant,geen contact ga verder
+main,022C4C,bpl,022C8A,gekoppeld,game/goal_line.advance + actors/attendant,houd gekozen richting
+main,022C4C,fallthrough,022C4E,gekoppeld,game/goal_line.advance + actors/attendant,periode verstreken
+main,022C4E,scene phase,022C2E,gekoppeld,game/goal_line.advance + actors/attendant,fase 144 bepaal volgende richting zonder nieuwe worp
+main,022C56,bpl,022C8A,gekoppeld,game/goal_line.advance + actors/attendant,wacht nog een periode
+main,022C56,fallthrough,022C58,gekoppeld,game/goal_line.advance + actors/attendant,gebaar gereed
+main,022C58,scene phase,022C6A,gekoppeld,game/goal_line.advance + actors/attendant,fase 180 start gebaar
+main,022C5E,bra,022C8A,gekoppeld,game/goal_line.advance + actors/attendant,toon laatste kijkcel
+main,022C6E,jsr,022422,gekoppeld,game/goal_line.advance + actors/attendant,initialiseer strook gesture vanaf 22C60
+main,022C72,scene phase,022C78,gekoppeld,game/goal_line.advance + actors/attendant,fase 18E voor gebaar
+main,022C78,jsr,022D24,gekoppeld,game/goal_line.advance + actors/attendant,toets contact ook tijdens gebaar
+main,022C7C,bcs,022CB0,gekoppeld,game/goal_line.advance + actors/attendant,raak naar stagger
+main,022C7C,fallthrough,022C7E,gekoppeld,game/goal_line.advance + actors/attendant,geen contact ga verder
+main,022C7E,jsr,0223F6,gekoppeld,game/goal_line.advance + actors/attendant,vorder gesture
+main,022C82,bne,022C8A,gekoppeld,game/goal_line.advance + actors/attendant,gebaar loopt
+main,022C82,fallthrough,022C84,gekoppeld,game/goal_line.advance + actors/attendant,gebaar klaar kies nieuwe wachttijd
+main,022C84,scene phase,022C22,gekoppeld,game/goal_line.advance + actors/attendant,terug naar fase 138
+main,022C8C,jsr,0068CA,gekoppeld,game/goal_line.advance + actors/attendant,video/pitch_sprites rekent schermzoom om
+main,022CA0,jmp,002F7A,gekoppeld,game/goal_line.advance + actors/attendant,teken bewegende variant
+main,022CB4,jsr,001884,gekoppeld,game/goal_line.advance + actors/attendant,attendant_struck cue 24 en spiegel balrichting met snelheidsverlies van een achtste afgerond omlaag
+main,022CD6,jsr,022422,gekoppeld,game/goal_line.advance + actors/attendant,begin strook stagger uit 22CA4
+main,022CDC,scene phase,022CE2,gekoppeld,game/goal_line.advance + actors/attendant,fase 1F8 verschuift tweede deel
+main,022CE4,bmi,022CEA,gekoppeld,game/goal_line.advance + actors/attendant,negatieve scherm-X verschuif min vier
+main,022CE4,fallthrough,022CE6,gekoppeld,game/goal_line.advance + actors/attendant,overige scherm-X plus vier
+main,022CE8,bra,022CEC,gekoppeld,game/goal_line.advance + actors/attendant,vorder na positieve verplaatsing
+main,022CEC,jsr,0223F6,gekoppeld,game/goal_line.advance + actors/attendant,vorder reactiepose
+main,022CF0,bne,022CF8,gekoppeld,game/goal_line.advance + actors/attendant,reactie loopt
+main,022CF0,fallthrough,022CF2,gekoppeld,game/goal_line.advance + actors/attendant,houd laatste dubbele pose
+main,022CF2,scene phase,022CF8,gekoppeld,game/goal_line.advance + actors/attendant,fase 20E blijft in hold
+main,022CFA,jsr,0068CA,gekoppeld,game/goal_line.advance + actors/attendant,video/pitch_sprites rekent schermzoom om
+main,022D10,jsr,002F7A,gekoppeld,game/goal_line.advance + actors/attendant,video/pitch_sprites eerst pose plus zes op vaste positie
+main,022D20,jmp,002F7A,gekoppeld,game/goal_line.advance + actors/attendant,tweede deel met schaalafhankelijke horizontale verschuiving
+main,022D2A,beq,022D58,gekoppeld,game/goal_line.advance + actors/attendant,bal nog niet voorbij doellijn
+main,022D2A,fallthrough,022D2C,gekoppeld,game/goal_line.advance + actors/attendant,toets contact
+main,022D3C,bcc,022D58,gekoppeld,game/goal_line.advance + actors/attendant,X buiten min 128 tot 127
+main,022D3C,fallthrough,022D3E,gekoppeld,game/goal_line.advance + actors/attendant,toets Y
+main,022D4E,bcc,022D58,gekoppeld,game/goal_line.advance + actors/attendant,Y buiten min 64 tot 127
+main,022D4E,fallthrough,022D50,gekoppeld,game/goal_line.advance + actors/attendant,toets hoogte
+main,022D58,rts,,gekoppeld,game/goal_line.advance + actors/attendant,contact alleen bij hoogte onder 200 en beide assen binnen bereik
+main,022D6A,bpl,022D6E,gekoppeld,game/goal_line.advance + actors/attendant,behoud niet-negatieve X-afstand
+main,022D6A,fallthrough,022D6C,gekoppeld,game/goal_line.advance + actors/attendant,neem absolute X-afstand
+main,022D74,bcs,022D84,gekoppeld,game/goal_line.advance + actors/attendant,negatieve Y binnen halve breedte naar midden
+main,022D74,fallthrough,022D76,gekoppeld,game/goal_line.advance + actors/attendant,toets andere zijde
+main,022D78,bcs,022D84,gekoppeld,game/goal_line.advance + actors/attendant,positieve Y onder halve breedte naar midden
+main,022D78,fallthrough,022D7A,gekoppeld,game/goal_line.advance + actors/attendant,richting naar Y-teken
+main,022D7A,bpl,022D80,gekoppeld,game/goal_line.advance + actors/attendant,Y minstens halve breedte
+main,022D7A,fallthrough,022D7C,gekoppeld,game/goal_line.advance + actors/attendant,Y onder negatieve halve breedte
+main,022D7E,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting twee
+main,022D82,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting één inclusief samenvallende positie
+main,022D86,rts,,gekoppeld,game/goal_line.advance + actors/attendant,richting nul tussen beide grenzen
 main,022DB0,bra,022DBA,open,,
 main,022DC4,jsr,0008D8,open,,
 main,022DEC,beq,022DFC,open,,

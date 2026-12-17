@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 14.742 | 3.855 | 8.636 | 1 | 310 | 151 | 52 | 1.737 | 26,15% |
+| main | 14.742 | 3.999 | 8.468 | 2 | 314 | 151 | 52 | 1.756 | 27,13% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 15.255 | 3.855 | 8.636 | 1 | 323 | 151 | 52 | 2.237 | 25,27% |
+| Samen | 15.255 | 3.999 | 8.468 | 2 | 327 | 151 | 52 | 2.256 | 26,21% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
@@ -474,7 +474,7 @@ Betaalde VS–Frankrijk-start zoals in `capture_match.lua`. Vervang de veldinvoe
 | Slot (decimaal) | Ingang | Dekking |
 |---|---|---|
 | 0–17 | 21B30 | Reclameborden in stadium.lua, twee formaten. |
-| 18–19 | E2C8 | Doelen, palen en net in stadium.lua en goal_net.lua. |
+| 18–19 | E2C8 | Palen in stadium.lua, PF3-net in stadium_planes.goal_mesh. Bij een nieuwe variant vult E39E–E3EA eerst de tegels en rijscroll en keert terug zonder lijnberekening. De cart berekent meteen alle zichtbare lijnen. Zichtbaar verschil bij eerste toelating nog niet gemeten. |
 | 20 | 72BE | Zichtbaarheidsafhankelijke publieksteller in components/crowd.lua. |
 | 21 | 10F2E | Vereist woord 1 op 7FFFE. World heeft 3, dus 10F58 deactiveert het object. Geen World-tekort. |
 | 22 | 25B6E | Gedeelde vlucht via loose_flag op de wedstrijdtijdlijn. |
