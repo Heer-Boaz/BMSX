@@ -24,6 +24,212 @@ const kernel = (name: string, body: string, expected: (count: number) => number)
 /** Allocation enough for a complete collection: about 2 MiB in tables of 60 slots. */
 const CHURN = `local function churn() for i = 1, 4000 do local t = { ${Array<string>(60).fill('i').join(', ')} } end end\n`;
 
+/** Struct layouts follow lexical scope: each case returns sizes and offsets. */
+const STRUCT_SCOPES: readonly { name: string; source: string; expected: number[] }[] = [
+	{
+		name: 'nested type does not replace its outer layout',
+		source: `struct shape
+	value: word
+end
+local before<const> = sizeof(shape)
+local nested = function(...)
+	struct shape
+		value: word[3]
+	end
+	return sizeof(shape)
+end
+return before, nested(), sizeof(shape)`,
+		expected: [4, 12, 4],
+	},
+	{
+		name: 'first nested use resolves fields in their declaration context',
+		source: `local n<const> = 2
+struct item
+	values: word[n]
+end
+struct shape
+	item: item
+	last: word
+end
+local nested = function(...)
+	local n<const> = 7
+	struct item
+		values: word[5]
+	end
+	return sizeof(shape), offsetof(shape.last), sizeof(item)
+end
+return nested()`,
+		expected: [12, 8, 20],
+	},
+	{
+		name: 'disjoint block types retain distinct fields and restore outer lookup',
+		source: `struct item
+	x: word
+end
+local a, b
+do
+	struct item
+		x: word[2]
+		last: word
+	end
+	a = sizeof(item) + offsetof(item.last)
+end
+do
+	struct item
+		x: word[4]
+	end
+	b = sizeof(item)
+end
+return a, b, sizeof(item)`,
+		expected: [20, 16, 4],
+	},
+	{
+		name: 'nested block forward types use that block rather than the outer declaration',
+		source: `struct child
+	x: word[7]
+end
+local size
+do
+	struct parent
+		child: child
+	end
+	struct child
+		x: word[2]
+	end
+	size = sizeof(parent)
+end
+return size, sizeof(child)`,
+		expected: [8, 28],
+	},
+	{
+		name: 'forward layout dependencies retain the defining constants',
+		source: `struct parent
+	child: child
+end
+local n<const> = 3
+struct child
+	x: word[n]
+end
+local nested = function(...)
+	local n<const> = 9
+	return sizeof(parent)
+end
+return nested(), sizeof(parent)`,
+		expected: [12, 12],
+	},
+	{
+		name: 'loop and branch type scopes do not leak into siblings',
+		source: `local a, b, c = 0, 0, 0
+for i = 1, 2 do
+	struct record
+		x: word[2]
+	end
+	a += sizeof(record)
+end
+if a == 16 then
+	struct record
+		x: word[3]
+	end
+	b = sizeof(record)
+else
+	struct record
+		x: word[4]
+	end
+	b = sizeof(record)
+end
+repeat
+	struct record
+		x: word[5]
+	end
+	c = sizeof(record)
+until c == sizeof(record)
+return a, b, c`,
+		expected: [16, 12, 20],
+	},
+	{
+		name: 'array dimensions share static source constants without runtime captures',
+		source: `local n<const> = (2 < 3 and 2 or 7) + 1
+local label<const> = 'abc'
+struct record
+	x: word[n]
+	y: word[#label]
+end
+local nested = function(...)
+	local n<const> = 9
+	return sizeof(record), offsetof(record.y)
+end
+return nested()`,
+		expected: [24, 12],
+	},
+	{
+		name: 'dimension sizeof and offsetof resolve at the type declaration',
+		source: `struct item
+	x: word
+	y: word[2]
+end
+local stride<const> = sizeof(item) / 4
+struct record
+	x: word[stride]
+	y: word[offsetof(item.y)]
+end
+local nested = function(...)
+	struct item
+		x: word[9]
+		y: word
+	end
+	return sizeof(record), offsetof(record.y)
+end
+return nested()`,
+		expected: [28, 12],
+	},
+	{
+		name: 'later constant shadows cannot change an earlier field dimension',
+		source: `local n<const> = 2
+struct record
+	x: word[n]
+end
+local n<const> = 7
+local nested = function(...) return sizeof(record) end
+return nested(), sizeof(word[n])`,
+		expected: [8, 28],
+	},
+	{
+		name: 'static array dimensions read declared outer lengths and inferred initializer counts',
+		source: `bss counted: word[2][3]
+data initialized: word[] = { 11, 12, 13 }
+rodata frozen: word[] = { 21, 22, 23, 24 }
+local n<const> = #counted + #initialized + #frozen
+struct record
+	x: word[n]
+end
+local nested = function(...)
+	bss counted: word[8]
+	return sizeof(record), #counted
+end
+return nested()`,
+		expected: [36, 8],
+	},
+	{
+		name: 'explicit nil and false constant lanes preserve short circuit values',
+		source: `local absent<const> = nil
+local first<const>, missing<const> = false, nil
+local n<const> = (absent or 2) + (missing or 3) + (first and 99 or 4)
+struct record
+	x: word[n]
+end
+return sizeof(record)`,
+		expected: [36],
+	},
+	{
+		name: 'literal operations retain tagged constant semantics in dimensions',
+		source: `local label<const> = 'é' .. 7
+local n<const> = #label + ((not nil and 2 >= 2 and 'a' < 'b') and 1 or 9)
+local bits<const> = ((~0 & 7) ~ 2) | 2
+return sizeof(word[n]), sizeof(word[bits]), sizeof(word[(false ~= nil and 3 == 3) and 2 or 7])`,
+		expected: [16, 28, 8],
+	},
+];
+
 export const CORPUS: readonly (readonly [topic: string, programs: readonly CorpusProgram[]])[] = [
 	['numbers', [
 		['the spelling of a literal, not its value, chooses Integer or Float', `return 2, 2.0, -0, -0.0, 0x80000000, 2147483648, 0xffffffff + 1,
@@ -597,6 +803,73 @@ local a, b = mix(4, 2, v)
 local missing = mix(0, 0, v)
 return before, first, after, a, b, missing, v, x`, values(11, 21, 11, 21, 6, null, 11, 9)],
 	]],
+	['struct types', [
+		...STRUCT_SCOPES.map(({ name, source, expected }): CorpusProgram => [name, source, values(...expected)]),
+		...(['bss', 'data', 'rodata'] as const).map((section): CorpusProgram => [`${section} cells use the layout of their own scope`, `struct shape
+	first: word
+	last: word
+end
+${section} outer: shape${section === 'bss' ? '' : ' = { first = 11, last = 12 }'}
+local nested = function(...)
+	struct shape
+		padding: word[3]
+		last: word
+	end
+	${section} inner: shape${section === 'bss' ? '' : ' = { padding = { 21, 22, 23 }, last = 24 }'}
+	${section === 'bss' ? 'inner.last = 24' : ''}
+	return inner.last, &inner.last - inner
+end
+${section === 'bss' ? 'outer.first = 11; outer.last = 12' : ''}
+local pointer: *shape = outer
+local x, offset = nested()
+return pointer.first, pointer.last, x, offset, sizeof(shape), offsetof(shape.last)`, values(11, 12, 24, 12, 8, 4)]),
+		['module types do not depend on the order modules are compiled in', `local first<const> = require('a_first')
+local second<const> = require('z_second')
+return first.size(), second.size(), sizeof(published)`, values(8, 12, 16), {
+			a_first: `module<const>
+local n<const> = 2
+struct record
+	x: word[n]
+end
+local size<const> = function() return sizeof(record), sizeof(published) end
+return { size = size }`,
+			z_second: `module<const>
+local n<const> = 3
+struct record
+	x: word[n]
+end
+struct published
+	x: word[n + 1]
+end
+local size<const> = function() return sizeof(record) end
+return { size = size }`,
+		}],
+		['field dimensions use the imports and static exports of the declaring file', `local types<const> = require('types')
+local limits<const> = require('other_limits')
+return types.size(), sizeof(published), limits.count`, values(28, 28, 9), {
+			types: `module<const>
+local limits<const> = require('limits')
+local nested<const> = limits.nested
+struct published
+	x: word[nested['count']]
+	y: word[#limits.cells]
+end
+local size<const> = function(...) return sizeof(published) end
+return { size = size }`,
+			limits: `module<const>
+rodata cells: word[] = { 11, 12, 13, 14 }
+return { nested = { count = 3 }, cells = cells }`,
+			other_limits: 'module<const>\nreturn { count = 9 }',
+		}],
+		...[["local exact<const> = require('res/foo')", "local prefixed<const> = require('res/res/foo')"],
+			["local prefixed<const> = require('res/res/foo')", "local exact<const> = require('res/foo')"]].map((imports, index): CorpusProgram =>
+			[`require paths bind the exact module, in either order (${index + 1})`, [...imports, "local ordinary<const> = require('foo.lua')",
+				'struct record', '\tfirst: word[exact.count]', '\tsecond: word[prefixed.count]', '\tthird: word[ordinary.count]',
+				'end', 'return sizeof(record), exact.count, prefixed.count, ordinary.count'].join('\n'), values(32, 3, 3, 2), {
+				'foo.lua': 'module<const>\nreturn { count = 2 }',
+				'res/res/foo.lua': 'module<const>\nreturn { count = 3 }',
+			}]),
+	]],
 	['limits', [
 		['a long run of branch joins', `local function count(input)
 	local value = 0
@@ -622,6 +895,128 @@ return run(), outer, *buffer`, values(23, 17, 0)],
 		['a constant module function reads its rodata table', `local sin<const> = require('math/sin')
 return sin(0), sin(0x40000000), sin(0x80000000), sin(0xc0000000), sin(0xffffffff + 1), sin(0x20000000), sin(-0x20000000)`,
 			values(0, 65536, 0, -65536, 0, 46340, -46340), { 'math/sin': readFileSync('machine/bios/math/sin.lua', 'utf8') }],
+		...(['bss', 'data', 'rodata'] as const).map((section): CorpusProgram => [`a ${section} declaration in a function has its own storage`, `${section} value: word${section === 'bss' ? '' : ' = 11'}
+local read = function(...)
+	${section} value: word${section === 'bss' ? '' : ' = 22'}
+	${section === 'bss' ? '*value = 22' : ''}
+	return value
+end
+${section === 'bss' ? '*value = 11' : ''}
+local inner = read()
+return *value, mem[inner], value == inner`, values(11, 22, false)]),
+		['function-local storage keeps its value between calls', `local first = function(...)
+	bss counter: word
+	*counter = *counter + 1
+	return *counter
+end
+local second = function(...)
+	bss counter: word
+	*counter = *counter + 10
+	return *counter
+end
+return first(), second(), first(), second()`, values(1, 10, 2, 20)],
+		['a struct pointer reads records packed in rodata', `rodata packed: word[6] = { 10, 256, 20, 512, 30, 768 }
+struct tile
+	id: word
+	flags: word
+end
+local tiles<const>: *tile[3] = packed
+return tiles[0].id, tiles[0].flags, tiles[1].id, tiles[2].flags, sizeof(tile)`, values(10, 256, 20, 768, 8)],
+		['a struct with an array field reads its rows at the right offsets', `rodata packed: word[4] = { 0x11, 100, 200, 300 }
+struct row
+	header: word
+	cells: word[3]
+end
+local rows<const>: *row[1] = packed
+return rows[0].header, rows[0].cells[0], rows[0].cells[2], sizeof(row), offsetof(row.cells)`, values(0x11, 100, 300, 16, 4)],
+		['a Float address is added as a Float, then converted', `-- Binary32 is 16 apart here: base + 4.0 and base - 4.0 round to base.
+bss words: word[8]
+local base<const> = (words + 15) & ~15
+local function write(at) mem[at + 4] = 17 end
+local function read(at) return mem[4 + at], mem[at - 4 + 4] end
+local float_base<const> = base + 0.0
+write(float_base)
+local a, b = read(float_base)
+mem[float_base] = 33
+mem[float_base + 4] += 2
+mem[base + 4.0] += 4
+return a, b, mem[base], mem[base + 4]`, values(17, 17, 39, 0)],
+		['a scaled pointer index wraps as an Integer and promotes as a Float', `local pointer<const>: *u16 = 0
+local function address(index) return &pointer[index * 2], &pointer[2 * index], &pointer[index * 3], &pointer[index * 0.5], &pointer[index * 2.0], &pointer[1073741824 * index] end
+local function arithmetic(index) return 0 + (index * 2) * 2, 0 + (2 * index) * 2, 0 + (index * 3) * 2, 0 + (index * 0.5) * 2, 0 + (index * 2.0) * 2, 0 + (1073741824 * index) * 2 end
+local function text(a, b, c, d, e, f) return a .. ' ' .. b .. ' ' .. c .. ' ' .. d .. ' ' .. e .. ' ' .. f end
+local same = 0
+local from_bits<const> = blua32.float_from_bits
+for _, index in next, { 1, 1.0, 0x40000001, -1, from_bits(0x80000000), from_bits(1), from_bits(0x80000001), from_bits(0x7f7fffff), 1 / 0, -1 / 0, from_bits(0xffc00001) } do
+	if text(address(index)) == text(arithmetic(index)) then same = same + 1 end
+end
+local a, b, c, d, e, f = address(1)
+local _, _, _, _, _, g = address(1.0)
+return same, a, b, c, d, e, f, g`, values(11, 4, 4, 6, float(1), float(4), -2147483648, float(2147483648))],
+		['a scaled pointer index is evaluated once', `local pointer<const>: *u16 = 0
+local count = 0
+local function value() count = count + 1 return count end
+local first = &pointer[value() * 2]
+local second = &pointer[2 * value()]
+return first, second, count`, values(4, 8, 2)],
+		['a scaled pointer index wraps around the address space', `bss pointer: u16[1]
+local view<const>: *u16 = pointer
+local function store(index, value)
+	pointer[index * 2] = value
+	return pointer[index * 2]
+end
+return store(0, 1), view[0], store(0x40000000, 2), view[0], store(-0x40000000, 3), view[0]`, values(1, 1, 2, 2, 3, 3)],
+		['memory forms read and write the byte address they are given', `bss base: word[257]
+mem[base + 48] = 7
+mem[base + 1024] = 19
+mem8[base + 2] = 31
+return mem[base + 48], mem[base + 1024], mem8[base + 2]`, values(7, 19, 31)],
+		['struct views place fields and arrays, with sizeof, offsetof and address-of', `struct tri
+	header: word
+	xy: word[3]
+	color: word
+end
+bss base: word[10]
+local packets<const>: *tri[2] = base
+packets[0].header = 0x11111111
+packets[0].xy[2] = 0x22222222
+packets[1].color = 0x33333333
+return mem[base], mem[base + 12], mem[base + sizeof(tri) + offsetof(tri.color)], &packets[1] - base, sizeof(tri), offsetof(tri.color)`,
+			values(0x11111111, 0x22222222, 0x33333333, 20, 20, 16)],
+		['struct views nest records and arrays in row-major order', `struct camera
+	view: word[4]
+	eye: word[4]
+end
+struct draw
+	header: word
+	constants: camera
+end
+bss base: word[54]
+local scene<const>: *draw[2][3] = base
+scene[1][2].constants.view[3] = 0x12345678
+return mem[base + 196], &scene[1][0] - base, sizeof(draw), offsetof(draw.constants.eye)`, values(0x12345678, 108, 36, 20)],
+		['arrow fields read and write through a pointer', `struct tri
+	xy: f32[3]
+	color: word
+	joint: word
+	weight: word
+end
+bss base: word[10]
+local packet<const>: *tri = base + sizeof(tri)
+packet->xy[0] = 1.0
+packet->xy[1] = 2.0
+packet->xy[2] = 3.0
+packet->color = 7
+packet->joint = 8
+packet->weight = 9
+struct q16_matrix
+	m: word[4]
+end
+bss matrix_base: word[8]
+local matrices<const>: *q16_matrix = matrix_base
+matrices->m[0] = 1
+matrices[1].m[3] = 8
+return packet->color, packet->weight, packet->xy[2], mem[matrix_base], mem[matrix_base + sizeof(q16_matrix) + 12]`, values(7, 9, float(3), 1, 8)],
 		['two modules with the same source have their own storage', `local left<const>, right<const> = require('left'), require('right')
 left.set(5)
 return left.get(), right.get()`, values(5, 17), {
