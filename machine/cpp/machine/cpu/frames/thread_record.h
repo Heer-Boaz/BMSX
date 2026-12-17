@@ -10,7 +10,7 @@ namespace bmsx {
 class GcHeap;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
-constexpr size_t THREAD_HEAP_BYTES = 84;
+constexpr size_t THREAD_HEAP_BYTES = 76;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
@@ -22,17 +22,16 @@ enum class ThreadField : u32 {
 	// frame stores its own; a frame below is found from the link of the one
 	// above it (FrameCursor).
 	Base = 32,
-	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	ProtectedDepth = 56,
+	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, ProtectedDepth = 48,
 	// The running frame's published position. A suspended frame's position is
 	// the link in the frame slot of the activation above it (call_state.h).
-	Pc = 60,
-	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
+	Pc = 52,
+	ProtectedBlock = 56, OpenHead = 60, OpenThreadsNext = 64,
 	// LuaJIT's MULTRES: the count of the open values of the last open producer
 	// (thread.h, CallFrame::setMultres), one word per thread, not per frame.
-	Multres = 76,
+	Multres = 68,
 	// The tag of Entry: a coroutine's function is a Closure or a RomFunction.
-	EntryTag = 80,
+	EntryTag = 72,
 };
 
 // Eighteen count bits span the largest control reservation in the RAM bank.

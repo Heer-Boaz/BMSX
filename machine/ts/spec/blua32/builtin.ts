@@ -91,10 +91,8 @@ export const BUILTIN_CYCLES = new Uint8Array([
 ]);
 export const BUILTIN_FUNCTION_COUNT = BUILTIN_CYCLES.length;
 
-// System bank: the coroutine entry follows the FFH_TAILCALL functions.
-export const FF_COROUTINE_ENTRY = BuiltinFunctionId.ToString - BuiltinFunctionId.Min + 1;
-
-export const FF_COROUTINE_WRAP_ERR = FF_COROUTINE_ENTRY + 1;
+// System bank: coroutine.wrap's error entry follows the FFH_TAILCALL functions.
+export const FF_COROUTINE_WRAP_ERR = BuiltinFunctionId.ToString - BuiltinFunctionId.Min + 1;
 
 export interface LuaBootPrimitive {
 	readonly name: string;

@@ -26,19 +26,18 @@ export const enum ThreadField {
 	// The running frame's base: LuaJIT's L->base. No frame stores its own; a frame below is found
 	// from the link of the one above it (FrameCursor; C++ ThreadField::Base).
 	Base = 32,
-	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	ProtectedDepth = 56,
+	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, ProtectedDepth = 48,
 	// The running frame's position; a suspended frame's is the link above it (C++ ThreadField::Pc).
-	Pc = 60,
-	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
+	Pc = 52,
+	ProtectedBlock = 56, OpenHead = 60, OpenThreadsNext = 64,
 	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
-	Multres = 76,
+	Multres = 68,
 	// The tag of Entry: a coroutine's function is a Closure or a RomFunction (C++ ThreadField::EntryTag).
-	EntryTag = 80,
+	EntryTag = 72,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 84;
+export const THREAD_HEAP_BYTES = 76;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;

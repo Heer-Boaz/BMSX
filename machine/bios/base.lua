@@ -56,12 +56,6 @@ end
 
 __ff_tostring = require('base/tostring')
 
--- A thread starting at a builtin needs a return PC even when that
--- builtin yields. All such threads share this ROM entry.
-__ff_coroutine_entry = function(fn, ...)
-	return fn(...)
-end
-
 -- lj_ffh_coroutine_wrap_err, with luaB_auxwrap's close on failure.
 local close_thread<const> = require('coroutine').close
 __ff_coroutine_wrap_err = function(thread)
