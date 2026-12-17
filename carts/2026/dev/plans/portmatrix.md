@@ -8,9 +8,9 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 13.579 | 2.732 | 9.856 | 6 | 239 | 88 | 41 | 617 | 20,12% |
+| main | 13.579 | 2.733 | 9.652 | 7 | 239 | 88 | 41 | 819 | 20,13% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 14.092 | 2.732 | 9.856 | 6 | 252 | 88 | 41 | 1.117 | 19,39% |
+| Samen | 14.092 | 2.733 | 9.652 | 7 | 252 | 88 | 41 | 1.319 | 19,39% |
 
 | Muntgeluid | 0FD8 → 1784–17A4 / 029A | game/switches.sample |
 |---|---|---|
@@ -596,7 +596,8 @@ Ingangen uit de uitgebreide index; geordend op adres. Uitgesteld = expliciet bui
 | 04D5E | 1 | Bord | Monitor-, schakelaar-, geluidstest en fabrieksinstellingen. | Geen servicemenu. |
 | 05CDE | 1 | Spel | E896 → taak 43: linksrotatie van zeven kleuren tijdens de keuze na een gelijkspel. | continue_cluts, continue_referee, full_time. result_screen: bij PK en NORMAL GAME verschillende fasen, pen 8 blijft vast. |
 | 05CFE–05ED4 | 5 | Bord | Vensters, invoer en tekst voor configuratiemenu. | Geen servicemenu. |
-| 05F42–06628 | 20 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
+| 05F42–060B6 | 2 | Bord → spel | Servicereeks 60C8 of 60E0 binnen 181 ticks opent rondekeuze 1–7. | 3B1E→3B20 neemt -AA6 over in -AA4. game/cabinet opent de eerste wedstrijd altijd met ronde 1 en field_level(1,false). |
+| 06118–06628 | 18 | Bord | Kastinstellingen, controlewoorden, lezen en schrijven van EEPROM, reset. | prepare_cart.py kiest o.a. CHEERS vooraf; geen EEPROM-editor. |
 | 06644–06A26 | 7 | Spel | Projectie, hoogte, schaal en perspectief per lijn. | video/camera, stadium en field; bewust affine GPU-weergave. |
 | 06C12–070E0 | 6 | Spel | Veldopbouw, lagen, startcamera en overgangen. | video/field, camera, match_opening. Geen overeenkomst voor alle lijntransities aangetoond. |
 | 07120–0723A | 8 | Spel | Scroll bijwerken en beeldgrenzen. | camera.advance_scroll, follow, field_edge en video/replay_buffer. |

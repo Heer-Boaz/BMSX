@@ -619,7 +619,7 @@ main,002B48,dbra,002B46,bord,F3 laaggeheugen,volgend woord met FE00
 main,002B4C,rts,,bord,F3 laaggeheugen,einde maskering
 main,002B5C,jsr,001F94,bord,F3 laaggeheugen,wis 40 bij 28 tekens
 main,002B60,jsr,002BBC,geen_effect,F3 laaggeheugen,2BBC bevat uitsluitend RTS
-main,002B64,rts,,open,,
+main,002B64,rts,,bord,F3 laaggeheugen,terug na wissen FIX
 main,002B8A,jsr,002A5A,bord,F3 laaggeheugen,wis PF0 vanaf 610000
 main,002B8E,jsr,002A7E,bord,F3 laaggeheugen,wis PF1 vanaf 611000
 main,002B92,jsr,002AA2,bord,F3 laaggeheugen,wis PF2 vanaf 612000
@@ -853,7 +853,7 @@ main,0039C8,jsr,001898,open,,
 main,0039D2,jsr,0008D8,open,,
 main,0039DC,jsr,001898,open,,
 main,0039E6,jsr,001898,open,,
-main,0039F0,jsr,005F42,open,,
+main,0039F0,jsr,005F42,bord,F3 service: rondekeuze,controleer schakelaars vóór attract
 main,0039FA,bne,003A06,open,,
 main,0039FA,fallthrough,0039FC,open,,
 main,003A04,bra,003A0E,open,,
@@ -880,8 +880,8 @@ main,003AC6,jsr,004502,open,,
 main,003ACA,jsr,004400,open,,
 main,003AD8,jsr,001F86,open,,
 main,003B0E,jsr,01B4A2,open,,
-main,003B1E,beq,003B26,open,,
-main,003B1E,fallthrough,003B20,open,,
+main,003B1E,beq,003B26,gekoppeld,game/cabinet.open_field,zonder servicekeuze beginnen op ronde één
+main,003B1E,fallthrough,003B20,ontbreekt,game/cabinet.open_field,neem gekozen ronde uit -AA6 over in -AA4 in plaats van vaste één
 main,003B26,jsr,01F868,open,,
 main,003B2C,jsr,02F372,open,,
 main,003B32,jsr,002A7E,open,,
@@ -1383,206 +1383,206 @@ main,005EBA,rts,,open,,
 main,005ECA,bra,005D22,open,,
 main,005EE0,jsr,001F94,open,,
 main,005EEA,rts,,open,,
-main,005F40,rts,,open,,
-main,005F50,beq,005F60,open,,
-main,005F50,fallthrough,005F52,open,,
-main,005F56,beq,005F6E,open,,
-main,005F56,fallthrough,005F58,open,,
-main,005F5C,beq,005F7C,open,,
-main,005F5C,fallthrough,005F5E,open,,
-main,005F5E,bra,005F40,open,,
-main,005F64,jsr,002760,open,,
-main,005F6C,bra,005F88,open,,
-main,005F72,jsr,002760,open,,
-main,005F7A,bra,005F88,open,,
-main,005F80,jsr,002760,open,,
-main,005F8A,jsr,002BA0,open,,
-main,005FA8,jsr,002BA0,open,,
-main,005FAE,jsr,002C22,open,,
-main,005FBE,jsr,0024B8,open,,
-main,005FD8,jsr,0060B6,open,,
-main,005FE8,bne,005FEE,open,,
-main,005FE8,fallthrough,005FEA,open,,
-main,005FF6,jsr,0008D8,open,,
-main,005FFC,jsr,0060B6,open,,
-main,006002,beq,00600E,open,,
-main,006002,fallthrough,006004,open,,
-main,006008,bne,006012,open,,
-main,006008,fallthrough,00600A,open,,
-main,00600C,beq,00601C,open,,
-main,00600C,fallthrough,00600E,open,,
-main,00600E,counter expired,006012,open,,
-main,00600E,dbra,005FF2,open,,
-main,006012,trap,,open,,
-main,00601C,jsr,002BA0,open,,
-main,006032,jsr,0024B8,open,,
-main,00604C,jsr,0024B8,open,,
-main,00605A,jsr,0024FE,open,,
-main,006060,jsr,0060B6,open,,
-main,006070,beq,0060AC,open,,
-main,006070,fallthrough,006072,open,,
-main,006076,beq,0060AC,open,,
-main,006076,fallthrough,006078,open,,
-main,00607C,beq,006090,open,,
-main,00607C,fallthrough,00607E,open,,
-main,006082,beq,00609E,open,,
-main,006082,fallthrough,006084,open,,
-main,006088,jsr,0008D8,open,,
-main,00608E,bra,006042,open,,
-main,006096,bcc,006084,open,,
-main,006096,fallthrough,006098,open,,
-main,00609C,bra,006084,open,,
-main,0060A4,bls,006084,open,,
-main,0060A4,fallthrough,0060A6,open,,
-main,0060AA,bra,006084,open,,
-main,0060B4,rts,,open,,
-main,0060C6,rts,,open,,
-main,006120,jsr,006284,open,,
-main,00613C,condition true,006140,open,,
-main,00613C,counter expired,006140,open,,
-main,00613C,dbne,00613A,open,,
-main,006140,bne,00621E,open,,
-main,006140,fallthrough,006144,open,,
-main,00614C,bne,0061F8,open,,
-main,00614C,fallthrough,006150,open,,
-main,006150,jsr,0062E4,open,,
-main,006156,bne,0061F8,open,,
-main,006156,fallthrough,00615A,open,,
-main,006160,bne,006254,open,,
-main,006160,fallthrough,006164,open,,
-main,00616C,bne,006274,open,,
-main,00616C,fallthrough,006170,open,,
-main,006192,bne,0061A6,open,,
-main,006192,fallthrough,006194,open,,
-main,0061A4,bra,0061BA,open,,
-main,0061D4,bsr,0061E6,open,,
-main,0061DE,bsr,0061E6,open,,
-main,0061E4,rts,,open,,
-main,0061E8,bmi,0061F4,open,,
-main,0061E8,fallthrough,0061EA,open,,
-main,0061EE,bls,0061F2,open,,
-main,0061EE,fallthrough,0061F0,open,,
-main,0061F2,rts,,open,,
-main,0061F6,rts,,open,,
-main,006202,jsr,0024B8,open,,
-main,00621A,jsr,006302,open,,
-main,00621E,jsr,006382,open,,
-main,006226,bne,006230,open,,
-main,006226,fallthrough,006228,open,,
-main,00622C,bpl,006120,open,,
-main,00622C,fallthrough,006230,open,,
-main,00623A,jsr,0024B8,open,,
-main,00624C,jsr,006302,open,,
-main,006252,rts,,open,,
-main,006254,jsr,006302,open,,
-main,00626E,jsr,00629C,open,,
-main,006272,bra,006222,open,,
-main,006274,jsr,006302,open,,
-main,00627E,jsr,00629C,open,,
-main,006282,bra,006222,open,,
-main,00628C,jsr,00646C,open,,
-main,006298,bcs,00628A,open,,
-main,006298,fallthrough,00629A,open,,
-main,00629A,rts,,open,,
-main,00629C,jsr,0062F4,open,,
-main,0062A0,jsr,006412,open,,
-main,0062AC,jsr,0062B6,open,,
-main,0062B0,jsr,006454,open,,
-main,0062B4,rts,,open,,
-main,0062BC,jsr,0064E8,open,,
-main,0062CC,bne,0062D2,open,,
-main,0062CC,fallthrough,0062CE,open,,
-main,0062D0,bra,0062DA,open,,
-main,0062D6,jsr,002536,open,,
-main,0062DE,counter expired,0062E2,open,,
-main,0062DE,dbra,0062B6,open,,
-main,0062E2,rts,,open,,
-main,0062EE,counter expired,0062F2,open,,
-main,0062EE,dbra,0062EC,open,,
-main,0062F2,rts,,open,,
-main,0062F4,jsr,0062E4,open,,
-main,006300,rts,,open,,
-main,006302,jsr,00061E,open,,
-main,006308,jsr,000442,open,,
-main,00630E,jsr,0003EA,open,,
-main,006314,jsr,000398,open,,
-main,00631A,jsr,0003CE,open,,
-main,00632A,jsr,0024B8,open,,
-main,00634E,beq,00635A,open,,
-main,00634E,fallthrough,006350,open,,
-main,006358,bne,006340,open,,
-main,006358,fallthrough,00635A,open,,
-main,00635A,jsr,002B4E,open,,
-main,006366,jsr,0024B8,open,,
-main,00637C,rts,,open,,
-main,006390,counter expired,006394,open,,
-main,006390,dbra,00638E,open,,
-main,0063A6,bne,0063BA,open,,
-main,0063A6,fallthrough,0063A8,open,,
-main,0063BA,jsr,00629C,open,,
-main,0063BE,rts,,open,,
-main,0063E0,jsr,0065BA,open,,
-main,0063E4,counter expired,0063E8,open,,
-main,0063E4,dbra,0063D8,open,,
-main,0063E8,jsr,00654E,open,,
-main,0063F0,rts,,open,,
-main,006410,bra,0063D6,open,,
-main,006432,jsr,0065BA,open,,
-main,006436,counter expired,00643A,open,,
-main,006436,dbra,00642A,open,,
-main,00644A,jsr,0065BA,open,,
-main,006452,rts,,open,,
-main,00646A,bra,006428,open,,
-main,006488,jsr,0065BA,open,,
-main,00648E,jsr,0065BA,open,,
-main,006494,jsr,0065BA,open,,
-main,00649A,jsr,0065BA,open,,
-main,0064A8,jsr,0065BA,open,,
-main,0064AC,counter expired,0064B0,open,,
-main,0064AC,dbra,0064A0,open,,
-main,0064B8,jsr,0065BA,open,,
-main,0064C2,counter expired,0064C6,open,,
-main,0064C2,dbra,0064B4,open,,
-main,0064C8,jsr,0065BA,open,,
-main,0064DC,jsr,0065BA,open,,
-main,0064E6,rts,,open,,
-main,0064E8,jsr,0063F2,open,,
-main,00650A,jsr,0065BA,open,,
-main,006510,jsr,0065BA,open,,
-main,006516,jsr,0065BA,open,,
-main,00651C,jsr,0065BA,open,,
-main,00652A,jsr,0065BA,open,,
-main,00652E,counter expired,006532,open,,
-main,00652E,dbra,006522,open,,
-main,00653C,jsr,0065BA,open,,
-main,006540,counter expired,006544,open,,
-main,006540,dbra,006534,open,,
-main,006544,jsr,00654E,open,,
-main,00654C,rts,,open,,
-main,006566,jsr,0065BA,open,,
-main,00656C,jsr,0065BA,open,,
-main,006584,jsr,0065BA,open,,
-main,006588,counter expired,00658C,open,,
-main,006588,dbra,006582,open,,
-main,00658E,jsr,0065BA,open,,
-main,006594,bne,00659A,open,,
-main,006594,fallthrough,006596,open,,
-main,00659C,jsr,0065BA,open,,
-main,0065B0,jsr,0065BA,open,,
-main,0065B8,rts,,open,,
-main,0065C0,bne,0065D2,open,,
-main,0065C0,fallthrough,0065C2,open,,
-main,0065D0,bra,0065E0,open,,
-main,0065F0,bsr,006616,open,,
-main,0065FC,beq,006600,open,,
-main,0065FC,fallthrough,0065FE,open,,
-main,00660E,bsr,006616,open,,
-main,006614,rts,,open,,
-main,006620,counter expired,006624,open,,
-main,006620,dbra,006620,open,,
-main,006626,rts,,open,,
-main,006628,jsr,0024B8,open,,
-main,006642,rts,,open,,
+main,005F40,rts,,bord,F3 service: rondekeuze,normale start zonder rondekeuze
+main,005F50,beq,005F60,bord,F3 service: rondekeuze,ingang bit 1 laag kiest 11
+main,005F50,fallthrough,005F52,bord,F3 service: rondekeuze,test ingang bit 2
+main,005F56,beq,005F6E,bord,F3 service: rondekeuze,ingang bit 2 laag kiest 13
+main,005F56,fallthrough,005F58,bord,F3 service: rondekeuze,test ingang bit 3
+main,005F5C,beq,005F7C,bord,F3 service: rondekeuze,ingang bit 3 laag kiest 14
+main,005F5C,fallthrough,005F5E,bord,F3 service: rondekeuze,geen service-ingang actief
+main,005F5E,bra,005F40,bord,F3 service: rondekeuze,verlaat met AA6 nul
+main,005F64,jsr,002760,bord,F3 service: rondekeuze,stuur code 11
+main,005F6C,bra,005F88,bord,F3 service: rondekeuze,naar gedeelde toegangstest
+main,005F72,jsr,002760,bord,F3 service: rondekeuze,stuur code 13
+main,005F7A,bra,005F88,bord,F3 service: rondekeuze,naar gedeelde toegangstest
+main,005F80,jsr,002760,bord,F3 service: rondekeuze,stuur code 14
+main,005F8A,jsr,002BA0,bord,F3 service: rondekeuze,wis speelvelden en FIX vóór instellen van vier negens
+main,005FA8,jsr,002BA0,bord,F3 service: rondekeuze,wis na instellen
+main,005FAE,jsr,002C22,bord,F3 service: rondekeuze,wis spritelijst
+main,005FBE,jsr,0024B8,bord,F3 service: rondekeuze,toon servicebericht
+main,005FD8,jsr,0060B6,bord,F3 service: rondekeuze,bewaar initiële ingangstoestand
+main,005FE8,bne,005FEE,bord,F3 service: rondekeuze,reeks 60C8 met 7FFF
+main,005FE8,fallthrough,005FEA,bord,F3 service: rondekeuze,reeks 60E0 met EFFF
+main,005FF6,jsr,0008D8,bord,F3 service: rondekeuze,wacht één tick van toegangstest
+main,005FFC,jsr,0060B6,bord,F3 service: rondekeuze,lees samengestelde ingangen opnieuw
+main,006002,beq,00600E,bord,F3 service: rondekeuze,geen flank dus alleen tijd verbruiken
+main,006002,fallthrough,006004,bord,F3 service: rondekeuze,vergelijk gewijzigde toestand met reeks
+main,006008,bne,006012,bord,F3 service: rondekeuze,afwijking leidt naar trap A
+main,006008,fallthrough,00600A,bord,F3 service: rondekeuze,verwachte toestand bereikt
+main,00600C,beq,00601C,bord,F3 service: rondekeuze,nulterminator opent keuzescherm
+main,00600C,fallthrough,00600E,bord,F3 service: rondekeuze,meer toestanden vereist
+main,00600E,counter expired,006012,bord,F3 service: rondekeuze,na 181 beurten trap A
+main,00600E,dbra,005FF2,bord,F3 service: rondekeuze,wacht volgende beurt
+main,006012,trap,,bord,F3 service: rondekeuze,trap A bij timeout of verkeerde reeks
+main,00601C,jsr,002BA0,bord,F3 service: rondekeuze,wis beeld vóór rondekeuze
+main,006032,jsr,0024B8,bord,F3 service: rondekeuze,toon SELECT MODE
+main,00604C,jsr,0024B8,bord,F3 service: rondekeuze,toon ROUND
+main,00605A,jsr,0024FE,bord,F3 service: rondekeuze,toon gekozen ronde decimaal
+main,006060,jsr,0060B6,bord,F3 service: rondekeuze,lees toestand voor detectie van dalende flanken
+main,006070,beq,0060AC,bord,F3 service: rondekeuze,bevestig via bit 15
+main,006070,fallthrough,006072,bord,F3 service: rondekeuze,test bit 12
+main,006076,beq,0060AC,bord,F3 service: rondekeuze,bevestig via bit 12
+main,006076,fallthrough,006078,bord,F3 service: rondekeuze,test verhogen
+main,00607C,beq,006090,bord,F3 service: rondekeuze,bit 8 naar verhogen
+main,00607C,fallthrough,00607E,bord,F3 service: rondekeuze,test verlagen
+main,006082,beq,00609E,bord,F3 service: rondekeuze,bit 9 naar verlagen
+main,006082,fallthrough,006084,bord,F3 service: rondekeuze,geen wijziging
+main,006088,jsr,0008D8,bord,F3 service: rondekeuze,wacht één tick tussen invoermonsters
+main,00608E,bra,006042,bord,F3 service: rondekeuze,teken keuze opnieuw
+main,006096,bcc,006084,bord,F3 service: rondekeuze,grens zeven bereikt
+main,006096,fallthrough,006098,bord,F3 service: rondekeuze,verhoog ronde
+main,00609C,bra,006084,bord,F3 service: rondekeuze,wacht na verhoging
+main,0060A4,bls,006084,bord,F3 service: rondekeuze,grens één bereikt
+main,0060A4,fallthrough,0060A6,bord,F3 service: rondekeuze,verlaag ronde
+main,0060AA,bra,006084,bord,F3 service: rondekeuze,wacht na verlaging
+main,0060B4,rts,,bord,F3 service: rondekeuze,bewaar keuze in -AA6 met 1486 op FFFF
+main,0060C6,rts,,bord,F3 service: rondekeuze,geef E7A en lage vier schakelbits terug met F0-masker
+main,006120,jsr,006284,bord,F3 EEPROM instellingen,lees volledige EEPROM-spiegel
+main,00613C,condition true,006140,bord,F3 EEPROM instellingen,afwijkend teken in TAITO
+main,00613C,counter expired,006140,bord,F3 EEPROM instellingen,vijf tekens gelijk
+main,00613C,dbne,00613A,bord,F3 EEPROM instellingen,vergelijk volgende teken
+main,006140,bne,00621E,bord,F3 EEPROM instellingen,afwijkende signatuur naar fabrieksinstellingen
+main,006140,fallthrough,006144,bord,F3 EEPROM instellingen,vergelijk regiobyte
+main,00614C,bne,0061F8,bord,F3 EEPROM instellingen,andere regio naar foutmelding
+main,00614C,fallthrough,006150,bord,F3 EEPROM instellingen,regio gelijk
+main,006150,jsr,0062E4,bord,F3 EEPROM instellingen,bereken controlesom van zestien woorden
+main,006156,bne,0061F8,bord,F3 EEPROM instellingen,som ongelijk nul naar foutmelding
+main,006156,fallthrough,00615A,bord,F3 EEPROM instellingen,controleer langwoord op 1492
+main,006160,bne,006254,bord,F3 EEPROM instellingen,herstel blok bij afwijking van 60FE
+main,006160,fallthrough,006164,bord,F3 EEPROM instellingen,controleer woord op 149E
+main,00616C,bne,006274,bord,F3 EEPROM instellingen,herstel afwijkend woord uit 610A
+main,00616C,fallthrough,006170,bord,F3 EEPROM instellingen,splits instellingsnibbles
+main,006192,bne,0061A6,bord,F3 EEPROM instellingen,eigen tweede paar nibbles
+main,006192,fallthrough,006194,bord,F3 EEPROM instellingen,regio twee kopieert eerste paar en neemt hoge nibble apart
+main,0061A4,bra,0061BA,bord,F3 EEPROM instellingen,door naar volumeregisters
+main,0061D4,bsr,0061E6,bord,F3 EEPROM instellingen,begrens volume min balansbijdrage
+main,0061DE,bsr,0061E6,bord,F3 EEPROM instellingen,begrens volume plus balansbijdrage
+main,0061E4,rts,,bord,F3 EEPROM instellingen,vier uitvoerbytes vanaf C007F8 gezet
+main,0061E8,bmi,0061F4,bord,F3 EEPROM instellingen,negatief naar nul
+main,0061E8,fallthrough,0061EA,bord,F3 EEPROM instellingen,toets bovengrens
+main,0061EE,bls,0061F2,bord,F3 EEPROM instellingen,binnen 0..63
+main,0061EE,fallthrough,0061F0,bord,F3 EEPROM instellingen,verzadig op 63
+main,0061F2,rts,,bord,F3 EEPROM instellingen,retourneer begrensde niet-negatieve waarde
+main,0061F6,rts,,bord,F3 EEPROM instellingen,retourneer nul
+main,006202,jsr,0024B8,bord,F3 EEPROM instellingen,meld fout in regio of controlesom
+main,00621A,jsr,006302,bord,F3 EEPROM instellingen,wacht op bevestiging vóór initialisatie
+main,00621E,jsr,006382,bord,F3 EEPROM instellingen,schrijf fabrieksinstellingen
+main,006226,bne,006230,bord,F3 EEPROM instellingen,schrijffout naar melding
+main,006226,fallthrough,006228,bord,F3 EEPROM instellingen,test eerdere herlezing
+main,00622C,bpl,006120,bord,F3 EEPROM instellingen,herlees na eerste herstel
+main,00622C,fallthrough,006230,bord,F3 EEPROM instellingen,tweede herstel naar foutmelding
+main,00623A,jsr,0024B8,bord,F3 EEPROM instellingen,meld geheugenfout
+main,00624C,jsr,006302,bord,F3 EEPROM instellingen,wacht op bevestiging na geheugenfout
+main,006252,rts,,bord,F3 EEPROM instellingen,verlaat foutpad
+main,006254,jsr,006302,bord,F3 EEPROM instellingen,wacht vóór herstel van meerdere velden
+main,00626E,jsr,00629C,bord,F3 EEPROM instellingen,schrijf herstelde velden met controlesom
+main,006272,bra,006222,bord,F3 EEPROM instellingen,controleer schrijfstatus na blokherstel
+main,006274,jsr,006302,bord,F3 EEPROM instellingen,wacht vóór herstel van 149E
+main,00627E,jsr,00629C,bord,F3 EEPROM instellingen,schrijf na vervanging 149E
+main,006282,bra,006222,bord,F3 EEPROM instellingen,controleer schrijfstatus na woordherstel
+main,00628C,jsr,00646C,bord,F3 EEPROM instellingen,lees woord met adres D7
+main,006298,bcs,00628A,bord,F3 EEPROM instellingen,volgende van 64 adressen
+main,006298,fallthrough,00629A,bord,F3 EEPROM instellingen,spiegel volledig
+main,00629A,rts,,bord,F3 EEPROM instellingen,terug met 128 bytes vanaf 148C
+main,00629C,jsr,0062F4,bord,F3 EEPROM instellingen,actualiseer controlesom
+main,0062A0,jsr,006412,bord,F3 EEPROM instellingen,sta schrijven toe
+main,0062AC,jsr,0062B6,bord,F3 EEPROM instellingen,schrijf zestien woorden
+main,0062B0,jsr,006454,bord,F3 EEPROM instellingen,blokkeer schrijven
+main,0062B4,rts,,bord,F3 EEPROM instellingen,einde configuratieopslag
+main,0062BC,jsr,0064E8,bord,F3 EEPROM instellingen,wis en programmeer volgend woord
+main,0062CC,bne,0062D2,bord,F3 EEPROM instellingen,toon resterende teller
+main,0062CC,fallthrough,0062CE,bord,F3 EEPROM instellingen,wis laatste aanduiding
+main,0062D0,bra,0062DA,bord,F3 EEPROM instellingen,sla weergave van nul over
+main,0062D6,jsr,002536,bord,F3 EEPROM instellingen,toon teller hexadecimaal
+main,0062DE,counter expired,0062E2,bord,F3 EEPROM instellingen,laatste woord geschreven
+main,0062DE,dbra,0062B6,bord,F3 EEPROM instellingen,volgend configuratiewoord
+main,0062E2,rts,,bord,F3 EEPROM instellingen,einde schrijfblok
+main,0062EE,counter expired,0062F2,bord,F3 EEPROM instellingen,controlesom gereed
+main,0062EE,dbra,0062EC,bord,F3 EEPROM instellingen,tel volgend woord op
+main,0062F2,rts,,bord,F3 EEPROM instellingen,retourneer som modulo 65536
+main,0062F4,jsr,0062E4,bord,F3 EEPROM instellingen,som inclusief oude controlewaarde bepalen
+main,006300,rts,,bord,F3 EEPROM instellingen,vervang 14AA door tegengestelde som van eerste vijftien woorden
+main,006302,jsr,00061E,bord,F3 EEPROM instellingen,initialiseer beeldregisters voor melding
+main,006308,jsr,000442,bord,F3 EEPROM instellingen,stel lijnblokken in
+main,00630E,jsr,0003EA,bord,F3 EEPROM instellingen,stel spriteoriëntatie in
+main,006314,jsr,000398,bord,F3 EEPROM instellingen,laad paletbanken
+main,00631A,jsr,0003CE,bord,F3 EEPROM instellingen,kopieer tekendata
+main,00632A,jsr,0024B8,bord,F3 EEPROM instellingen,toon bevestigingsverzoek
+main,00634E,beq,00635A,bord,F3 EEPROM instellingen,bit 3 laag beëindigt wachten
+main,00634E,fallthrough,006350,bord,F3 EEPROM instellingen,test tweede ingang
+main,006358,bne,006340,bord,F3 EEPROM instellingen,blijf wachten met watchdog
+main,006358,fallthrough,00635A,bord,F3 EEPROM instellingen,bit 1 laag beëindigt wachten
+main,00635A,jsr,002B4E,bord,F3 EEPROM instellingen,wis FIX na bevestiging
+main,006366,jsr,0024B8,bord,F3 EEPROM instellingen,teken vervolgbericht
+main,00637C,rts,,bord,F3 EEPROM instellingen,terug met 148A gezet
+main,006390,counter expired,006394,bord,F3 EEPROM instellingen,zestien woorden standaardwaarden gekopieerd
+main,006390,dbra,00638E,bord,F3 EEPROM instellingen,kopieer volgend woord vanaf 60F8
+main,0063A6,bne,0063BA,bord,F3 EEPROM instellingen,behoud standaardvelden buiten regio drie
+main,0063A6,fallthrough,0063A8,bord,F3 EEPROM instellingen,pas 1499 en bits 4 en 3 van 14A1 aan
+main,0063BA,jsr,00629C,bord,F3 EEPROM instellingen,schrijf regionale standaardwaarden
+main,0063BE,rts,,bord,F3 EEPROM instellingen,terug na initialisatie
+main,0063E0,jsr,0065BA,bord,F3 EEPROM seriële poort,klok wiscommandobit uit
+main,0063E4,counter expired,0063E8,bord,F3 EEPROM seriële poort,elf bits verzonden
+main,0063E4,dbra,0063D8,bord,F3 EEPROM seriële poort,roteer volgende wisbit
+main,0063E8,jsr,00654E,bord,F3 EEPROM seriële poort,wacht op einde wissen
+main,0063F0,rts,,bord,F3 EEPROM seriële poort,herstel registers na wissen
+main,006410,bra,0063D6,bord,F3 EEPROM seriële poort,verstuur 7000 met zes adresbits
+main,006432,jsr,0065BA,bord,F3 EEPROM seriële poort,klok bit van schrijfbeveiligingscommando uit
+main,006436,counter expired,00643A,bord,F3 EEPROM seriële poort,elf bits klaar
+main,006436,dbra,00642A,bord,F3 EEPROM seriële poort,volgend commandobit
+main,00644A,jsr,0065BA,bord,F3 EEPROM seriële poort,nulklok na vrijgeven chipselect
+main,006452,rts,,bord,F3 EEPROM seriële poort,einde aanpassing schrijfbeveiliging
+main,00646A,bra,006428,bord,F3 EEPROM seriële poort,verstuur 4000 via gemeenschappelijke lus met 4C00
+main,006488,jsr,0065BA,bord,F3 EEPROM seriële poort,eerste nul van leesreeks
+main,00648E,jsr,0065BA,bord,F3 EEPROM seriële poort,tweede bit leesreeks één
+main,006494,jsr,0065BA,bord,F3 EEPROM seriële poort,derde bit leesreeks één
+main,00649A,jsr,0065BA,bord,F3 EEPROM seriële poort,vierde bit leesreeks nul
+main,0064A8,jsr,0065BA,bord,F3 EEPROM seriële poort,zend adresbit voor lezen
+main,0064AC,counter expired,0064B0,bord,F3 EEPROM seriële poort,zes adresbits gereed
+main,0064AC,dbra,0064A0,bord,F3 EEPROM seriële poort,volgende adresbit
+main,0064B8,jsr,0065BA,bord,F3 EEPROM seriële poort,bemonster databit met uitgang nul
+main,0064C2,counter expired,0064C6,bord,F3 EEPROM seriële poort,zestien bits gelezen
+main,0064C2,dbra,0064B4,bord,F3 EEPROM seriële poort,schuif volgend bit in
+main,0064C8,jsr,0065BA,bord,F3 EEPROM seriële poort,extra klok vóór vrijgeven chipselect
+main,0064DC,jsr,0065BA,bord,F3 EEPROM seriële poort,extra klok na vrijgeven chipselect
+main,0064E6,rts,,bord,F3 EEPROM seriële poort,gelezen woord in D0
+main,0064E8,jsr,0063F2,bord,F3 EEPROM seriële poort,wis doelwoord vóór programmeren
+main,00650A,jsr,0065BA,bord,F3 EEPROM seriële poort,eerste nul van schrijfreeks
+main,006510,jsr,0065BA,bord,F3 EEPROM seriële poort,tweede bit schrijfreeks één
+main,006516,jsr,0065BA,bord,F3 EEPROM seriële poort,derde bit schrijfreeks nul
+main,00651C,jsr,0065BA,bord,F3 EEPROM seriële poort,vierde bit schrijfreeks één
+main,00652A,jsr,0065BA,bord,F3 EEPROM seriële poort,zend adresbit voor schrijven
+main,00652E,counter expired,006532,bord,F3 EEPROM seriële poort,zes adresbits gereed
+main,00652E,dbra,006522,bord,F3 EEPROM seriële poort,roteer volgend adresbit
+main,00653C,jsr,0065BA,bord,F3 EEPROM seriële poort,schrijf databit
+main,006540,counter expired,006544,bord,F3 EEPROM seriële poort,zestien bits verzonden
+main,006540,dbra,006534,bord,F3 EEPROM seriële poort,roteer volgend databit
+main,006544,jsr,00654E,bord,F3 EEPROM seriële poort,wacht op einde programmeren
+main,00654C,rts,,bord,F3 EEPROM seriële poort,terug na schrijven
+main,006566,jsr,0065BA,bord,F3 EEPROM seriële poort,nulklok met chipselect laag vóór gereedtest
+main,00656C,jsr,0065BA,bord,F3 EEPROM seriële poort,nulklok met chipselect laag vóór gereedtest
+main,006584,jsr,0065BA,bord,F3 EEPROM seriële poort,nulklok in wachtreeks
+main,006588,counter expired,00658C,bord,F3 EEPROM seriële poort,EA7 klokken klaar
+main,006588,dbra,006582,bord,F3 EEPROM seriële poort,volgende wachtklok
+main,00658E,jsr,0065BA,bord,F3 EEPROM seriële poort,bemonster gereedbit
+main,006594,bne,00659A,bord,F3 EEPROM seriële poort,gereed behoud 1489 nul
+main,006594,fallthrough,006596,bord,F3 EEPROM seriële poort,niet gereed zet foutvlag 1489
+main,00659C,jsr,0065BA,bord,F3 EEPROM seriële poort,laatste klok met chipselect hoog
+main,0065B0,jsr,0065BA,bord,F3 EEPROM seriële poort,sluit gereedtest af met chipselect laag
+main,0065B8,rts,,bord,F3 EEPROM seriële poort,terug met schrijfstatus in 1489
+main,0065C0,bne,0065D2,bord,F3 EEPROM seriële poort,zet uitgangsbit twee
+main,0065C0,fallthrough,0065C2,bord,F3 EEPROM seriële poort,wis uitgangsbit twee
+main,0065D0,bra,0065E0,bord,F3 EEPROM seriële poort,naar klokflank met datalijn laag
+main,0065F0,bsr,006616,bord,F3 EEPROM seriële poort,vertraging na stijgende flank
+main,0065FC,beq,006600,bord,F3 EEPROM seriële poort,ingang laag laat D0 nul
+main,0065FC,fallthrough,0065FE,bord,F3 EEPROM seriële poort,ingang hoog zet D0 op één
+main,00660E,bsr,006616,bord,F3 EEPROM seriële poort,vertraging na dalende flank
+main,006614,rts,,bord,F3 EEPROM seriële poort,retourneer gelezen bit
+main,006620,counter expired,006624,bord,F3 EEPROM seriële poort,vertraging klaar
+main,006620,dbra,006620,bord,F3 EEPROM seriële poort,herhaal na watchdogschrijfopdracht
+main,006626,rts,,bord,F3 EEPROM seriële poort,herstel D0 na vertraging
+main,006628,jsr,0024B8,bord,F3 EEPROM instellingen,toon bouwdatum en tijd op FIX
+main,006642,rts,,bord,F3 EEPROM instellingen,terug na versievermelding
 main,006666,jsr,0008D8,open,,
 main,00667C,bne,0066A4,open,,
 main,00667C,fallthrough,00667E,open,,
