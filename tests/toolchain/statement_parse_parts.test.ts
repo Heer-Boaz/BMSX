@@ -67,7 +67,7 @@ test('read extent includes continuation lookahead beyond the consumed statement'
 
 test('strict and recovering block contexts are separate grammar contracts', () => {
 	const source = 'do local value = 1 end';
-	assert.notEqual(parseLuaChunk(source, 'context.lua').chunk.body.context,
+	assert.notEqual(parseLuaChunk(source, 'context').chunk.body.context,
 		parseLuaChunkWithRecovery(source, 'context.lua').chunk.body.context);
 });
 

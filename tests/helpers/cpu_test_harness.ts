@@ -9,13 +9,13 @@ import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimize
 import { publishedValue } from './cpu_execution';
 import { runCompiledTestSystem } from './blua32';
 
-export function parseLuaChunk(source: string, path = 'test.lua') {
+export function parseLuaChunk(source: string, path = 'test') {
 	const lexer = new LuaLexer(source, path);
 	const parser = new LuaParser(lexer.scanTokens(), path, source);
 	return parser.parseChunk();
 }
 
-export function compileLuaSource(source: string, path = 'test.lua', optLevel: OptimizationLevel = 0) {
+export function compileLuaSource(source: string, path = 'test', optLevel: OptimizationLevel = 0) {
 	return compileLuaChunkToProgram(parseLuaChunk(source, path), [], {
 		entrySource: source,
 		optLevel,
@@ -23,7 +23,7 @@ export function compileLuaSource(source: string, path = 'test.lua', optLevel: Op
 	});
 }
 
-export function runCompiledLua(source: string, path = 'test.lua', optLevel: OptimizationLevel = 0): Value[] {
+export function runCompiledLua(source: string, path = 'test', optLevel: OptimizationLevel = 0): Value[] {
 	const compiled = compileLuaSource(source, path, optLevel);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	return materializeCpuCompletionValues(cpu);

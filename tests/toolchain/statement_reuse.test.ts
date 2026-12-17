@@ -60,7 +60,7 @@ test('nested bodies can be selected independently of changed headers and contain
 test('exact part boundaries, grammar context, recovery mode and inspected extent gate reuse', () => {
 	const source = 'local a = 1\nlocal b = 2';
 	const chunk = parseLuaChunkWithRecovery(source, 'gates.lua').chunk;
-	const strict = parseLuaChunk(source, 'gates.lua').chunk;
+	const strict = parseLuaChunk(source, 'gates').chunk;
 	const reuse = new LuaStatementReuse(chunk);
 	const first = chunk.body.cursor().part!;
 	assert.equal(reuse.take(1, source.length + 1, chunk.body.context), undefined);

@@ -27,7 +27,7 @@ function* symbolImages(): Generator<Blua32SymbolsImage> {
 	// Process one linked baseline graph at a time instead of retaining all
 	// optimization levels while testing the shared codec.
 	for (const level of [0, 1, 2, 3] as const) {
-		const image = linkTestSystemBlua32(compileLuaSource(source, 'fixture/symbols-é.lua', level)).symbols;
+		const image = linkTestSystemBlua32(compileLuaSource(source, 'fixture/symbols-é', level)).symbols;
 		if (level === 3) base = image;
 		yield image;
 	}

@@ -9,7 +9,7 @@ import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { publishedValue } from '../helpers/cpu_execution';
 
 test('literal submission parses without guest execution, then materializes real values', () => {
-	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'literal.lua')));
+	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'literal')));
 	const before = [cpu.luaHeap.usedBytes(), cpu.luaHeap.collectionTarget()];
 	const prepare = prepareLuaLiteral('{ flag = false, nested = { 7, -2.5 }, [4] = "event" }');
 	assert.deepEqual([cpu.luaHeap.usedBytes(), cpu.luaHeap.collectionTarget()], before);
@@ -27,7 +27,7 @@ test('literal submission parses without guest execution, then materializes real 
 
 test('literal submission keeps exactly the compiler Integer/Float words, including wrapped and negated literals', () => {
 	const text = 'nil, false, 16777217, 2.0, -0.0, -2147483648, 0xffffffff, -0xffffffff, 0x1p-149, 1e30, 1e40, -1e40';
-	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource(`return ${text}`, 'numeric-literals.lua')));
+	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource(`return ${text}`, 'numeric-literals')));
 	runGuestToHalt(cpu, 10000);
 	const expected: Value[] = []; cpu.readCompletionValues(expected);
 	const state = cpu.captureRuntimeState();

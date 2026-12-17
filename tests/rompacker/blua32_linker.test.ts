@@ -282,12 +282,12 @@ test('compiler object and physical BLua32 image ignore source registry enumerati
 		chunk: parseLuaChunk(module.source, `${module.path}.lua`),
 		source: module.source,
 	}));
-	const forward = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry.lua'), modules, {
+	const forward = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry'), modules, {
 		entrySource,
 		optLevel: 3,
 		programDomain: 'system',
 	});
-	const reverse = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry.lua'), modules.slice().reverse(), {
+	const reverse = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry'), modules.slice().reverse(), {
 		entrySource,
 		optLevel: 3,
 		programDomain: 'system',
@@ -307,11 +307,11 @@ test('compiler object and physical BLua32 image ignore source registry enumerati
 
 test('compiler isolates firmware vector slots from cartridge vector slots', () => {
 	const source = 'function irq(flags) return flags end\nfunction exception() return 1 end\nreturn 0';
-	const system = compileLuaChunkToProgram(parseLuaChunk(source, 'system.lua'), [], {
+	const system = compileLuaChunkToProgram(parseLuaChunk(source, 'system'), [], {
 		entrySource: source,
 		programDomain: 'system',
 	});
-	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'cart.lua'), [], {
+	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'cart'), [], {
 		entrySource: source,
 		programDomain: 'cart',
 	});

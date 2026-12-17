@@ -469,12 +469,12 @@ function makeCompiledCartCpu(
 	images: TestBlua32ImagePair;
 } {
 	const system = compileLuaChunkToProgram(
-		parseLuaChunk(systemSource, 'system_vector.lua'),
+		parseLuaChunk(systemSource, 'system_vector'),
 		[],
 		{ entrySource: systemSource, programDomain: 'system' },
 	);
 	const cart = compileLuaChunkToProgram(
-		parseLuaChunk(cartSource, 'cart_vector.lua'),
+		parseLuaChunk(cartSource, 'cart_vector'),
 		[],
 		{ entrySource: cartSource, programDomain: 'cart', optLevel },
 	);
@@ -835,11 +835,11 @@ function exception() end
 mem[irq_mask_addr] = irq_vblank
 halt_until_irq
 `;
-	const system = compileLuaChunkToProgram(parseLuaChunk(systemSource, 'system.lua'), [], {
+	const system = compileLuaChunkToProgram(parseLuaChunk(systemSource, 'system'), [], {
 		entrySource: systemSource,
 		programDomain: 'system',
 	});
-	const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'cart.lua'), [], {
+	const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'cart'), [], {
 		entrySource: cartSource,
 		programDomain: 'cart',
 	});

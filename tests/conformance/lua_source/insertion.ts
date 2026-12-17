@@ -15,7 +15,7 @@ import { walkLuaAst } from '../../../toolchain/ts/lua/syntax/ast/traversal';
 const paths = execFileSync('git', ['ls-files', 'cartlib', 'machine/bios', 'carts'], { encoding: 'utf8' })
 	.trim().split('\n').filter(path => path.endsWith('.lua'));
 const fieldSources = ['__bmsx_insert_probe = 7', '__bmsx_insert_second_probe = {8}'];
-const probe = parseLuaChunk(`local probe = {${fieldSources.join(',')}}`, 'probe.lua').chunk!.body.get(0)!;
+const probe = parseLuaChunk(`local probe = {${fieldSources.join(',')}}`, 'probe').chunk!.body.get(0)!;
 if (probe.kind !== LuaSyntaxKind.LocalAssignmentStatement) throw new Error('expected probe assignment');
 const probeTable = probe.values[0];
 if (probeTable.kind !== LuaSyntaxKind.TableConstructorExpression) throw new Error('expected probe table');

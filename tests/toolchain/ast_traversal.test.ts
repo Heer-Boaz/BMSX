@@ -19,7 +19,7 @@ const nestedSource = [
 ].join('\n');
 
 test('complete Lua AST traversal follows lexical order through nested function bodies', () => {
-	const chunk = parseLuaChunk(nestedSource, 'nested.lua').chunk!;
+	const chunk = parseLuaChunk(nestedSource, 'nested').chunk!;
 	const identifiers: string[] = [];
 	walkLuaAst(chunk, node => {
 		if (node.kind === LuaSyntaxKind.IdentifierExpression) {
@@ -37,7 +37,7 @@ test('complete Lua AST traversal follows lexical order through nested function b
 });
 
 test('complete Lua AST traversal can prune a retained subtree', () => {
-	const chunk = parseLuaChunk(nestedSource, 'nested.lua').chunk!;
+	const chunk = parseLuaChunk(nestedSource, 'nested').chunk!;
 	const identifiers: string[] = [];
 	walkLuaAst(chunk, node => {
 		if (node.kind === LuaSyntaxKind.IdentifierExpression) {

@@ -30,7 +30,7 @@ struct item
 end
 rodata entry: item = { caption = 'visible', count = ${expression} }
 return entry`;
-	const parsed = parseLuaChunk(source, 'initializers.lua');
+	const parsed = parseLuaChunk(source, 'initializers');
 	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['initializers.lua']));
 	const file = workspace.updateFile('initializers.lua', source), snapshot = workspace.getSnapshot();
 	const types = new StructTypes(snapshot, noExternalBindings);
@@ -56,9 +56,9 @@ local b<const> = require('b')
 return -a.len, ~a.len, a.len + 4, 4 - a.len, a.len - a.len, a.len + b.len`;
 	const a = 'module<const>\nlocal len<const> = 6156\nreturn { len = len }';
 	const b = 'module<const>\nlocal len<const> = 8\nreturn { len = len }';
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [
-		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a.lua').chunk, linkValues: new Map([['len', 6156]]) },
-		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b.lua').chunk, linkValues: new Map([['len', 8]]) },
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [
+		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a').chunk, linkValues: new Map([['len', 6156]]) },
+		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk, linkValues: new Map([['len', 8]]) },
 	], { entrySource: source, programDomain: 'system', optLevel });
 	// The linker recomputes every expression over link values when they change.
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes);
@@ -71,7 +71,7 @@ return -a.len, ~a.len, a.len + 4, 4 - a.len, a.len - a.len, a.len + b.len`;
 
 for (const optLevel of [3] as const) test(`O${optLevel}: static f32 initialization retains target rounding and negative zero`, () => {
 	const source = 'rodata values: f32[2] = { 1 / 3, -0.0 }\nreturn values';
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'float.lua').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'float').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
 	assert.deepEqual([...encodeCompiledProgramObject(compiled).sections.rodata.bytes], [171, 170, 170, 62, 0, 0, 0, 128]);
 });
 
@@ -82,7 +82,7 @@ for (const optLevel of [3] as const) test(`O${optLevel}: numeric admission visit
 	const types = new StructTypes(snapshot, noExternalBindings), entry = file.decls.find(declaration => declaration.name === 'y')!;
 	const declaration = snapshot.symbolResolver.staticDeclarations.storage(entry);
 	assert.ok(declaration.kind === LuaSyntaxKind.DataDeclarationStatement);
-	assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'eager.lua').chunk, [], {
+	assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'eager').chunk, [], {
 		entrySource: source, programDomain: 'system', optLevel,
 	}), /Unknown struct type 'nope'/);
 	assert.throws(() => visitStaticStorageInitializer(file, types.storage(entry), declaration.initializer, '.data', types.constants, () => {}),
@@ -99,7 +99,7 @@ for (const optLevel of [3] as const) for (const declaredFirst of [true, false])
 		const types = new StructTypes(snapshot, noExternalBindings), entry = file.decls.find(declaration => declaration.name === 'entry')!;
 		const declaration = snapshot.symbolResolver.staticDeclarations.storage(entry);
 		assert.ok(declaration.kind === LuaSyntaxKind.RodataDeclarationStatement);
-		const compile = () => compileLuaChunkToProgram(parseLuaChunk(source, 'order.lua').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
+		const compile = () => compileLuaChunkToProgram(parseLuaChunk(source, 'order').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
 		const prove = () => visitStaticStorageInitializer(file, types.storage(entry), declaration.initializer, '.rodata', types.constants, () => {});
 		if (declaredFirst) { assert.doesNotThrow(compile); assert.doesNotThrow(prove); }
 		else { assert.throws(compile); assert.throws(prove); }
@@ -170,7 +170,7 @@ for (const source of [
 	'rodata counts: word[1] = {2}\nreturn sizeof(word[counts[0]])',
 	'rodata count: word = 2\nlocal pointer<const>: *word = count\nreturn sizeof(word[*pointer])',
 ]) for (const optLevel of [3] as const) test(`O${optLevel}: compiler dimensions do not admit authored lvalue loads: ${source}`, () => {
-	assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'dimension.lua').chunk, [], {
+	assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'dimension').chunk, [], {
 		entrySource: source, programDomain: 'system', optLevel,
 	}), /Struct array length must be a positive compile-time integer/);
 });

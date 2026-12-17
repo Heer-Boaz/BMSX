@@ -11,7 +11,7 @@ for (const functions of [32, 1024]) {
 	const declarations: string[] = [];
 	for (let index = 0; index < functions; index += 1) declarations.push(`local function unrelated_${index}(x) return x+${index} end`);
 	const source = `local value=1\nlocal from={function() local held=value; return held+value end}\n${declarations.join('\n')}\nlocal value=2\nlocal target={}`;
-	const parsed = parseLuaChunk(source, 'profile.lua');
+	const parsed = parseLuaChunk(source, 'profile');
 	assert.equal(parsed.syntaxError, null);
 	const binderMilliseconds = medianMilliseconds(() => {
 		for (let index = 0; index < 10; index += 1) buildLuaFileSemanticData(source, 'profile.lua', parsed);

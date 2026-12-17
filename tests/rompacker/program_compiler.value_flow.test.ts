@@ -34,7 +34,7 @@ local e, f = walk(3, 24, 17)
 return a, b, c, d, e, f
 `;
 	for (const optLevel of [0, 1, 2, 3] as const) {
-		assert.deepEqual(Array.from(runCompiledLua(source, 'entry_loop.lua', optLevel)),
+		assert.deepEqual(Array.from(runCompiledLua(source, 'entry_loop', optLevel)),
 			[3, 17, 21, 0, 24, 0].map(valueInteger), `O${optLevel}`);
 	}
 });
@@ -83,7 +83,7 @@ test('ProgramCompiler -O3 folds a conditional increment after reusing the regist
 		'return t.sync({})',
 	].join('\n');
 	for (const opt of [3] as const) {
-		const returned = runCompiledLua(source, 'reused_register_counter.lua', opt);
+		const returned = runCompiledLua(source, 'reused_register_counter', opt);
 		assert.deepEqual(Array.from(returned), [valueInteger(1), valueBool(true)], `optLevel ${opt} miscompiled the counter`);
 	}
 });

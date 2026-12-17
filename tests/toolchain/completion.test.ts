@@ -33,7 +33,7 @@ test('source completion follows branches and lexical loop exits without entering
 		['local error = callback; error()', LuaCompletion.Fallthrough],
 	];
 	for (const [source, expected] of cases) {
-		const parsed = parseLuaChunk(source, 'completion.lua');
+		const parsed = parseLuaChunk(source, 'completion');
 		assert.equal(parsed.syntaxError, null, source);
 		assert.equal(analysis.analyze(parsed.chunk!.body), expected, source);
 	}
@@ -42,12 +42,12 @@ test('source completion follows branches and lexical loop exits without entering
 test('completion uses Lua literal truthiness, including zero, empty strings and logical conditions', () => {
 	const analysis = new LuaCompletionAnalysis();
 	for (const condition of ['true', '0', "''", '{}', 'function() end', 'not nil', 'unknown or true', 'true and 0']) {
-		const parsed = parseLuaChunk(`while ${condition} do end`, 'truthy.lua');
+		const parsed = parseLuaChunk(`while ${condition} do end`, 'truthy');
 		assert.equal(parsed.syntaxError, null, condition);
 		assert.equal(analysis.analyze(parsed.chunk!.body), LuaCompletion.None, condition);
 	}
 	for (const condition of ['false', 'nil', 'not 0', 'unknown and false', 'nil or false']) {
-		const parsed = parseLuaChunk(`while ${condition} do end`, 'falsy.lua');
+		const parsed = parseLuaChunk(`while ${condition} do end`, 'falsy');
 		assert.equal(parsed.syntaxError, null, condition);
 		assert.equal(analysis.analyze(parsed.chunk!.body), LuaCompletion.Fallthrough, condition);
 	}
@@ -74,12 +74,12 @@ test('completion resolves forward, backward and cross-block jumps without enteri
 		['::duplicate:: ::duplicate:: return 1', LuaCompletion.Unresolved],
 	];
 	for (const [source, expected] of cases) {
-		const parsed = parseLuaChunk(source, 'jumps.lua');
+		const parsed = parseLuaChunk(source, 'jumps');
 		assert.equal(parsed.syntaxError, null, source);
 		assert.equal(analysis.analyze(parsed.chunk!.body), expected, source);
 	}
 	// Reusing the scratch owner cannot retain a prior body's label or visited set.
-	const empty = parseLuaChunk('', 'next.lua');
+	const empty = parseLuaChunk('', 'next');
 	assert.equal(analysis.analyze(empty.chunk!.body), LuaCompletion.Fallthrough);
 });
 

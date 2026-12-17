@@ -42,13 +42,13 @@ test('location cursor projects forward and backward UTF-16 seeks through source 
 });
 
 test('one retained syntax occurrence projects independently in old and shifted snapshots', () => {
-	const old = parseLuaChunk('local a = 1\nlocal b = a\n', 'retained.lua').chunk;
+	const old = parseLuaChunk('local a = 1\nlocal b = a\n', 'retained').chunk;
 	const node = old.body.get(1)!;
 	const oldRange = old.locations.range(node.span);
 	const edit = old.locations.layout.edit();
 	edit.replace(0, 0, '-- leading\n');
 	const current = LuaSourceLocations.fromLayout(old.locations.path, edit.snapshot());
-	assert.deepEqual(current.range(node.span), { path: 'retained.lua', start: { line: 3, column: 1 }, end: { line: 3, column: 11 } });
+	assert.deepEqual(current.range(node.span), { path: 'retained', start: { line: 3, column: 1 }, end: { line: 3, column: 11 } });
 	assert.strictEqual(old.locations.range(node.span), oldRange);
 	assert.strictEqual(current.range(node.span), current.range(node.span));
 	assert.notStrictEqual(current.range(node.span), oldRange);
@@ -59,7 +59,7 @@ test('one retained syntax occurrence projects independently in old and shifted s
 
 test('parser emits unit-local nodes, block boundaries and argument separators directly', () => {
 	const source = '-- header\r\nlocal function f(a)\r\n local b = function() return a end\r\n return g(a, b)\r\nend';
-	const chunk = parseLuaChunk(source, 'nested.lua').chunk;
+	const chunk = parseLuaChunk(source, 'nested').chunk;
 	const statement = chunk.body.get(0)!;
 	assert.equal(statement.kind, LuaSyntaxKind.LocalFunctionStatement);
 	if (statement.kind !== LuaSyntaxKind.LocalFunctionStatement) throw new Error('Expected local function');
@@ -158,14 +158,14 @@ test('native generations project all coordinates without materializing a persist
 });
 
 test('two layout edits fork from a native generation without borrowing its absolute caches', () => {
-	const { chunk } = parseLuaChunk('local a=1\nlocal b=2', 'fork.lua');
+	const { chunk } = parseLuaChunk('local a=1\nlocal b=2', 'fork');
 	const span = chunk.body.get(1)!.span;
 	const oldRange = chunk.locations.range(span);
 	const left = chunk.locations.layout.edit(), right = chunk.locations.layout.edit();
 	left.replace(0, 0, '-- left\n');
 	right.replace(0, 0, '-- right\n\n');
-	const a = LuaSourceLocations.fromLayout('fork.lua', left.snapshot());
-	const b = LuaSourceLocations.fromLayout('fork.lua', right.snapshot());
+	const a = LuaSourceLocations.fromLayout('fork', left.snapshot());
+	const b = LuaSourceLocations.fromLayout('fork', right.snapshot());
 	assert.equal(a.range(span).start.line, 3);
 	assert.equal(b.range(span).start.line, 4);
 	assert.strictEqual(chunk.locations.range(span), oldRange);

@@ -8,7 +8,7 @@ import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 for (const optLevel of [3] as const) {
 	test(`local roots own nested host literal materialization and release nested scopes (O${optLevel})`, t => {
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'local_roots.lua', optLevel)));
+		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'local_roots', optLevel)));
 		const baseline = cpu.collectTrackedHeapBytes();
 		const intern = cpu.stringPool.intern.bind(cpu.stringPool);
 		t.mock.method(cpu.stringPool, 'intern', (text: string) => {

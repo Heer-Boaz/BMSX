@@ -17,7 +17,7 @@ for (const [declarationStyle, functions] of [['function', 32], ['function', 1024
 	}
 	declarations.push('local result<const> = api.create_0({ token = true })', 'return result.token');
 	const source = declarations.join('\n');
-	const parsed = parseLuaChunk(source, 'profile.lua');
+	const parsed = parseLuaChunk(source, 'profile');
 	assert.equal(parsed.syntaxError, null);
 	const binderMilliseconds = medianMilliseconds(() => {
 		for (let index = 0; index < 10; index += 1) buildLuaFileSemanticData(source, 'profile.lua', parsed);
