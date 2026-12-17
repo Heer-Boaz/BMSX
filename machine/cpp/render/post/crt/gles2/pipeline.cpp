@@ -96,7 +96,7 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 		(effects & 4u) ? "true" : "false", (effects & 8u) ? "true" : "false",
 		(effects & 16u) ? "true" : "false", (effects & 32u) ? "true" : "false",
 		(effects & 64u) ? "true" : "false", (effects >> 7u) & 1u);
-	pipeline.program = backend.buildProgram(kPostGLES2FullscreenVertexShader, kCRTFragmentShader, "crt", defines);
+	pipeline.program = backend.buildProgram(kCRTVertexShader, kCRTFragmentShader, "crt", defines);
 
 	pipeline.attrib_pos = glGetAttribLocation(pipeline.program, "a_position");
 	pipeline.attrib_uv = glGetAttribLocation(pipeline.program, "a_texcoord");

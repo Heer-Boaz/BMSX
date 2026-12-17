@@ -7,7 +7,8 @@ import type { VideoPresenter } from '../../../video_presenter';
 import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, shouldExecuteAutoPresentPass, shouldUpdatePresentationHistoryA, shouldUpdatePresentationHistoryB, writeCrtPassState, writePresentPassState } from '../state';
 import fragmentShaderCRTCode from './shaders/crt.frag.wgsl';
 import fragmentShaderPresentCode from './shaders/present.frag.wgsl';
-import vertexShaderCRTCode from '../../webgpu/shaders/fullscreen.vert.wgsl';
+import vertexShaderCRTCode from './shaders/crt.vert.wgsl';
+import vertexShaderFullscreenCode from '../../webgpu/shaders/fullscreen.vert.wgsl';
 import { DeviceQuantizeMode } from '../../device_quantize/mode';
 
 const CRT_UNIFORM_FLOATS = 24;
@@ -46,7 +47,7 @@ function writeCrtUniforms(out: Float32Array, state: RenderPassStateRegistry['crt
 }
 
 function createPresentPipeline(device: GPUDevice, layout: GPUBindGroupLayout, targetFormat: GPUTextureFormat): GPURenderPipeline {
-	const vertex = device.createShaderModule({ code: vertexShaderCRTCode, label: 'webgpu_present_vs' });
+	const vertex = device.createShaderModule({ code: vertexShaderFullscreenCode, label: 'webgpu_present_vs' });
 	const fragment = device.createShaderModule({ code: fragmentShaderPresentCode, label: 'webgpu_present_fs' });
 	return device.createRenderPipeline({
 		label: 'webgpu_present',
@@ -81,7 +82,7 @@ function createPresentBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 function createCrtBindGroupLayout(device: GPUDevice): GPUBindGroupLayout {
 	return device.createBindGroupLayout({
 		entries: [
-			{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
+			{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
 			{ binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },
 			{ binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
 			{ binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float' } },

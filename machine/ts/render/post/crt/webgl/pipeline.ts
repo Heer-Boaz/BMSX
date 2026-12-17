@@ -7,7 +7,8 @@ import { createCrtPassState, createPresentPassState, shouldExecuteAutoCrtPass, s
 import { TEXTURE_UNIT_POST_PROCESSING_SOURCE, TEXTURE_UNIT_CRT_NOISE } from '../../../backend/webgl/constants';
 import fragmentShaderCRTCode from './shaders/crt.frag.glsl';
 import fragmentShaderPresentCode from './shaders/present.frag.glsl';
-import vertexShaderCRTCode from '../../webgl/shaders/fullscreen.vert.glsl';
+import vertexShaderCRTCode from './shaders/crt.vert.glsl';
+import vertexShaderFullscreenCode from '../../webgl/shaders/fullscreen.vert.glsl';
 import {
 	bindFullscreenQuad,
 	createFullscreenQuad,
@@ -74,7 +75,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	registry.register({
 		id: 'presentation_history_a',
 		name: 'PresentationHistoryA',
-		vsCode: vertexShaderCRTCode,
+		vsCode: vertexShaderFullscreenCode,
 		fsCode: fragmentShaderPresentCode,
 		initialState: createPresentPassState(),
 		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_a'], writeState: writePresentationHistoryPassState },
@@ -110,7 +111,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	registry.register({
 		id: 'presentation_history_b',
 		name: 'PresentationHistoryB',
-		vsCode: vertexShaderCRTCode,
+		vsCode: vertexShaderFullscreenCode,
 		fsCode: fragmentShaderPresentCode,
 		initialState: createPresentPassState(),
 		graph: { reads: ['frame_color', 'device_color'], writes: ['frame_history_b'], writeState: writePresentationHistoryPassState },
@@ -146,7 +147,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	registry.register({
 		id: 'present',
 		name: 'Present',
-		vsCode: vertexShaderCRTCode,
+		vsCode: vertexShaderFullscreenCode,
 		fsCode: fragmentShaderPresentCode,
 		present: true,
 		initialState: createPresentPassState(),

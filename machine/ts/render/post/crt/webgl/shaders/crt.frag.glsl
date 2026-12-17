@@ -37,6 +37,7 @@ const float BLACK_CUTOFF = 0.015;
 const float BLACK_SOFT   = 0.060;
 
 in vec2 v_texcoord;
+in vec2 v_nearTexcoord;
 out vec4 outputColor;
 
 
@@ -48,15 +49,12 @@ struct BlurContrast { vec3 center; vec3 blurred; float contrast; };
 const float NEAREST_BIAS = 2.0;
 const float LINEAR_BIAS = -2.0;
 
-// Per axis, the blur kernel weighs the neighbour on the quadrant's side, the
-// centre and the far neighbour 5:10:1, and the contrast kernel 1:2:0. One
-// LINEAR tap a third of a texel from the centre towards the quadrant's side
-// weighs centre and neighbour 2:1 in both axes: it is the contrast
-// neighbourhood exactly and it stands in for the blur without the far
-// neighbour's 1/16.
-BlurContrast applyBlurAndContrast(vec2 uv, vec2 sourcePixel){
-	vec2 side = step(vec2(0.5), fract(sourcePixel)) * 2.0 - 1.0;
-	vec2 nearUv = (floor(sourcePixel) + 0.5 + side * ONE_THIRD) * u_srcTexel;
+// Per axis, the blur kernel weighs the centre, the next neighbour and the far
+// neighbour 10:5:1, and the contrast kernel 2:1:0. The CRT shades one fragment
+// per source pixel, so one LINEAR tap a third of a texel from the centre weighs
+// centre and next neighbour 2:1 in both axes: it is the contrast neighbourhood
+// exactly and it stands in for the blur without the far neighbour's 1/16.
+BlurContrast applyBlurAndContrast(vec2 uv, vec2 nearUv){
 	BlurContrast bc;
 	bc.center = texture(u_texture, uv, NEAREST_BIAS).rgb;
 	bc.blurred = texture(u_texture, nearUv, LINEAR_BIAS).rgb;
@@ -101,10 +99,12 @@ vec3 applyFringing(vec3 color, vec2 uv, float centerGreen, float contrast, float
 					+ FRINGING_QUAD_COEF * (d * d)
 					+ FRINGING_CONTRAST_COEF * contrast;
 
-	vec2 shiftUV = dir * (shiftPx * u_srcTexel);
-
-	float r = texture(u_texture, uv + shiftUV, NEAREST_BIAS).r;
-	float b = texture(u_texture, uv - shiftUV, NEAREST_BIAS).b;
+	// A nearest tap a shift away from the texel centre reads the texel
+	// floor(0.5 + shift) further on. Naming that texel keeps the tap on a
+	// texel centre, which fp16 coordinates (Mali-400) still hit.
+	vec2 shift = dir * shiftPx;
+	float r = texture(u_texture, uv + floor(0.5 + shift) * u_srcTexel, NEAREST_BIAS).r;
+	float b = texture(u_texture, uv + floor(0.5 - shift) * u_srcTexel, NEAREST_BIAS).b;
 	vec3 fringed = vec3(r, centerGreen, b);
 
 	return mix(color, fringed, mixAmount);
@@ -125,7 +125,7 @@ void main(){
 	vec2 sourcePixel = v_texcoord * u_srcResolution;
 	BlurContrast bc;
 	if (u_enableBlur || u_enableFringing || u_enableAperture || u_enableScanlines) {
-		bc = applyBlurAndContrast(v_texcoord, sourcePixel);
+		bc = applyBlurAndContrast(v_texcoord, v_nearTexcoord);
 	} else {
 		bc.center = texture(u_texture, v_texcoord, NEAREST_BIAS).rgb;
 		bc.blurred = bc.center;

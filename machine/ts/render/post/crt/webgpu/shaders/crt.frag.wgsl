@@ -45,15 +45,12 @@ fn sampleColor(uv: vec2<f32>) -> vec3<f32> {
 	return textureSampleBias(u_texture, u_sampler, uv, NEAREST_BIAS).rgb;
 }
 
-// Per axis, the blur kernel weighs the neighbour on the quadrant's side, the
-// centre and the far neighbour 5:10:1, and the contrast kernel 1:2:0. One
-// linear tap a third of a texel from the centre towards the quadrant's side
-// weighs centre and neighbour 2:1 in both axes: it is the contrast
-// neighbourhood exactly and it stands in for the blur without the far
-// neighbour's 1/16.
-fn applyBlurAndContrast(uv: vec2<f32>, sourcePixel: vec2<f32>) -> BlurContrast {
-	let side = step(vec2<f32>(0.5), fract(sourcePixel)) * 2.0 - vec2<f32>(1.0);
-	let nearUv = (floor(sourcePixel) + vec2<f32>(0.5) + side * ONE_THIRD) * u.src.zw;
+// Per axis, the blur kernel weighs the centre, the next neighbour and the far
+// neighbour 10:5:1, and the contrast kernel 2:1:0. The CRT shades one fragment
+// per source pixel, so one linear tap a third of a texel from the centre weighs
+// centre and next neighbour 2:1 in both axes: it is the contrast neighbourhood
+// exactly and it stands in for the blur without the far neighbour's 1/16.
+fn applyBlurAndContrast(uv: vec2<f32>, nearUv: vec2<f32>) -> BlurContrast {
 	let center = sampleColor(uv);
 	let near = textureSampleBias(u_texture, u_sampler, nearUv, LINEAR_BIAS).rgb;
 	return BlurContrast(center, near, abs(dot(center, LUMA) - dot(near * 9.0 - center, LUMA) * 0.125));
@@ -88,11 +85,14 @@ fn applyFringing(color: vec3<f32>, uv: vec2<f32>, centerGreen: f32, contrast: f3
 		dir = dUV / d;
 	}
 	let shiftPx = FRINGING_BASE_PX + FRINGING_QUAD_COEF * (d * d) + FRINGING_CONTRAST_COEF * contrast;
-	let shiftUV = dir * (shiftPx * u.src.zw);
+	// A nearest tap a shift away from the texel centre reads the texel
+	// floor(0.5 + shift) further on. Naming that texel keeps the tap on a
+	// texel centre, which fp16 coordinates (Mali-400) still hit.
+	let shift = dir * shiftPx;
 	let fringed = vec3<f32>(
-		sampleColor(uv + shiftUV).r,
+		sampleColor(uv + floor(vec2<f32>(0.5) + shift) * u.src.zw).r,
 		centerGreen,
-		sampleColor(uv - shiftUV).b,
+		sampleColor(uv + floor(vec2<f32>(0.5) - shift) * u.src.zw).b,
 	);
 	return mix(color, fringed, mixAmount);
 }
@@ -108,11 +108,11 @@ fn applyNoise(color: vec3<f32>, sourcePixel: vec2<f32>) -> vec3<f32> {
 }
 
 @fragment
-fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
+fn main(@location(0) uv: vec2<f32>, @location(1) nearUv: vec2<f32>) -> @location(0) vec4<f32> {
 	let sourcePixel = uv * u.src.xy;
 	var bc: BlurContrast;
 	if (enabled(u.flags1.x) || enabled(u.flags1.z) || enabled(u.flags1.w) || enabled(u.flags0.w)) {
-		bc = applyBlurAndContrast(uv, sourcePixel);
+		bc = applyBlurAndContrast(uv, nearUv);
 	} else {
 		let center = sampleColor(uv);
 		bc = BlurContrast(center, center, 0.0);

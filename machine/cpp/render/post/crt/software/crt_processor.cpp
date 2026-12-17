@@ -9,6 +9,7 @@
 #include "render/backend/backend.h"
 #include "render/backend/pass/library.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -66,13 +67,9 @@ inline LinearRgb unpackLinear(u32 pixel, const std::array<f32, 256>& table) {
 	return {table[r], table[g], table[b]};
 }
 
-inline LinearRgb sampleLinear(const u32* src, i32 width, i32 height, f32 x, f32 y,
+inline LinearRgb sampleTexel(const u32* src, i32 width, i32 height, i32 x, i32 y,
 							const std::array<f32, 256>& table) {
-	const i32 xi = static_cast<i32>(x + 0.5f);
-	const i32 yi = static_cast<i32>(y + 0.5f);
-	const i32 clampedX = clamp(xi, 0, width - 1);
-	const i32 clampedY = clamp(yi, 0, height - 1);
-	return unpackLinear(src[clampedY * width + clampedX], table);
+	return unpackLinear(src[clamp(y, 0, height - 1) * width + clamp(x, 0, width - 1)], table);
 }
 
 inline f32 luminance(const LinearRgb& c) {
@@ -85,37 +82,16 @@ struct BlurContrast {
 	f32 contrast = 0.0f;
 };
 
-struct SampleAxis {
-	i32 before;
-	i32 center;
-	i32 after;
-	bool upperHalf;
-};
-
-// Nearest sampling places each output pixel in one half of a source pixel per
-// axis; the neighbour on that side is the one the kernels weigh.
-inline SampleAxis collapsedKernelAxis(f32 coordinate, i32 size) {
-	const f32 nearestCoordinate = coordinate + 0.5f;
-	const i32 center = static_cast<i32>(nearestCoordinate);
-	return {
-		clamp(center - 1, 0, size - 1),
-		center,
-		clamp(center + 1, 0, size - 1),
-		nearestCoordinate - static_cast<f32>(center) >= 0.5f,
-	};
-}
-
-// Per axis, the contrast kernel weighs the neighbour on the pixel's side and
-// the centre 1:2. The GPU passes read that weighted neighbourhood with one
-// LINEAR tap and use it as the blur as well.
-inline BlurContrast applyBlurAndContrast(const u32* top, const u32* middle, const u32* bottom,
-	const SampleAxis& x, const SampleAxis& y, const std::array<f32, 256>& table) {
-	const u32* sideRow = y.upperHalf ? bottom : top;
-	const i32 sideX = x.upperHalf ? x.after : x.before;
-	const auto center = unpackLinear(middle[x.center], table);
-	const auto horizontal = unpackLinear(middle[sideX], table);
-	const auto vertical = unpackLinear(sideRow[x.center], table);
-	const auto diagonal = unpackLinear(sideRow[sideX], table);
+// Per axis, the contrast kernel weighs the centre and the next source pixel
+// 2:1. The GPU passes read that weighted neighbourhood with one LINEAR tap a
+// third of a texel on and use it as the blur as well; at the last pixel the
+// clamped tap reads the pixel itself.
+inline BlurContrast applyBlurAndContrast(const u32* row, const u32* nextRow, i32 x, i32 nextX,
+	const std::array<f32, 256>& table) {
+	const auto center = unpackLinear(row[x], table);
+	const auto horizontal = unpackLinear(row[nextX], table);
+	const auto vertical = unpackLinear(nextRow[x], table);
+	const auto diagonal = unpackLinear(nextRow[nextX], table);
 	const LinearRgb near{
 		((diagonal.r + vertical.r * 2.0f) + (horizontal.r + center.r * 2.0f) * 2.0f) * (1.0f / 9.0f),
 		((diagonal.g + vertical.g * 2.0f) + (horizontal.g + center.g * 2.0f) * 2.0f) * (1.0f / 9.0f),
@@ -144,8 +120,6 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 	const f32 invOutH = 1.0f / static_cast<f32>(dstHeight);
 	const f32 srcWf = static_cast<f32>(srcWidth);
 	const f32 srcHf = static_cast<f32>(srcHeight);
-	const f32 srcMaxX = srcWf - 1.0f;
-	const f32 srcMaxY = srcHf - 1.0f;
 	const auto& options = state.options;
 	const bool usesCollapsedKernel = options.applyBlur || options.applyFringing || options.applyAperture || options.applyScanlines;
 	const auto noise = options.applyNoise ? noiseTextureBytes() : std::span<const u8>{};
@@ -155,27 +129,23 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 
 	for (i32 y = 0; y < dstHeight; ++y) {
 		const f32 uvY = (static_cast<f32>(y) + 0.5f) * invOutH;
-		const f32 srcY = uvY * srcMaxY;
 		u32* dstRow = dst + y * dstPixelsPerRow;
-		const SampleAxis kernelY = collapsedKernelAxis(srcY, srcHeight);
-		const u32* topRow = sampleSource + kernelY.before * srcWidth;
-		const u32* middleRow = sampleSource + kernelY.center * srcWidth;
-		const u32* bottomRow = sampleSource + kernelY.after * srcWidth;
-		const f32 sourceY = uvY * srcHf;
-		const i32 sourceRow = static_cast<i32>(sourceY);
+		// Nearest filtering reads the source pixel under the output pixel's centre.
+		const i32 sourceRow = static_cast<i32>(uvY * srcHf);
+		const u32* row = sampleSource + sourceRow * srcWidth;
+		const u32* nextRow = sampleSource + std::min(sourceRow + 1, srcHeight - 1) * srcWidth;
 		const f32 scanlinePhase = (sourceRow & 1) == 0 ? 1.0f : -1.0f;
 		const u32 noiseRow = ((static_cast<u32>(sourceRow) + noiseY) & (NOISE_HEIGHT - 1u)) * NOISE_WIDTH * 4u;
 		const f32 lineNoise = options.applyNoise ? static_cast<f32>(noise[noiseRow + 1u]) / 255.0f - 0.5f : 0.0f;
 		for (i32 x = 0; x < dstWidth; ++x) {
 			const f32 uvX = (static_cast<f32>(x) + 0.5f) * invOutW;
-			const f32 srcX = uvX * srcMaxX;
+			const i32 sourceColumn = static_cast<i32>(uvX * srcWf);
 
 			BlurContrast bc;
 			if (usesCollapsedKernel) {
-				const SampleAxis kernelX = collapsedKernelAxis(srcX, srcWidth);
-				bc = applyBlurAndContrast(topRow, middleRow, bottomRow, kernelX, kernelY, table);
+				bc = applyBlurAndContrast(row, nextRow, sourceColumn, std::min(sourceColumn + 1, srcWidth - 1), table);
 			} else {
-				bc.center = sampleLinear(sampleSource, srcWidth, srcHeight, srcX, srcY, table);
+				bc.center = unpackLinear(row[sourceColumn], table);
 				bc.blurred = bc.center;
 				bc.contrast = 0.0f;
 			}
@@ -212,10 +182,14 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 				const f32 shiftX = dirX * shiftPx;
 				const f32 shiftY = dirY * shiftPx;
 
-				const LinearRgb rSample = sampleLinear(sampleSource, srcWidth, srcHeight,
-													srcX + shiftX, srcY + shiftY, table);
-				const LinearRgb bSample = sampleLinear(sampleSource, srcWidth, srcHeight,
-													srcX - shiftX, srcY - shiftY, table);
+				// A nearest tap a shift away from the texel centre reads the
+				// texel floor(0.5 + shift) further on.
+				const LinearRgb rSample = sampleTexel(sampleSource, srcWidth, srcHeight,
+					sourceColumn + static_cast<i32>(std::floor(0.5f + shiftX)),
+					sourceRow + static_cast<i32>(std::floor(0.5f + shiftY)), table);
+				const LinearRgb bSample = sampleTexel(sampleSource, srcWidth, srcHeight,
+					sourceColumn + static_cast<i32>(std::floor(0.5f - shiftX)),
+					sourceRow + static_cast<i32>(std::floor(0.5f - shiftY)), table);
 				const LinearRgb fringed{rSample.r, baseTex.g, bSample.b};
 				color.r += (fringed.r - color.r) * mixK;
 				color.g += (fringed.g - color.g) * mixK;
@@ -238,7 +212,7 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyAperture) {
-				const i32 aperturePhase = static_cast<i32>(uvX * srcWf) % 3;
+				const i32 aperturePhase = sourceColumn % 3;
 				const f32 r = aperturePhase == 0 ? 1.0f : 0.0f;
 				const f32 g = aperturePhase == 1 ? 1.0f : 0.0f;
 				const f32 b = aperturePhase == 2 ? 1.0f : 0.0f;
@@ -266,7 +240,7 @@ void renderCRT(SoftwareBackend& backend, const CRTPipelineState& state) {
 			}
 
 			if (options.applyNoise) {
-				const u32 pixelX = (static_cast<u32>(uvX * srcWf) + noiseX) & (NOISE_WIDTH - 1u);
+				const u32 pixelX = (static_cast<u32>(sourceColumn) + noiseX) & (NOISE_WIDTH - 1u);
 				const f32 pixNoise = static_cast<f32>(noise[noiseRow + pixelX * 4u]) / 255.0f - 0.5f;
 				const f32 lum = luminance(color);
 				const f32 n = pixNoise * 0.65f + lineNoise * 0.35f;
