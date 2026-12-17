@@ -108,6 +108,20 @@ local waiting, before = dma[4], *word_in
 mailbox[1] = 2
 while (dma[4] & 2) == 0 do end
 return waiting, before, *word_in`, [1, 0, 0x5a]],
+	['after a system RESET, bss is zero and data has its initial value again', null, { ramByteCount: 16 }, `local control<const>: *word = 0x0801034c
+data prefix: word = 305419896
+bss scratch: word[33]
+bss bytes: u8[3]
+if ram[0] == 0 then
+	ram[0] = 1
+	*prefix = 7
+	for i = 0, 32 do scratch[i] = -1 end
+	bytes[0] = 255 bytes[2] = 255
+	*control = 1
+end
+local any = 0
+for i = 0, 32 do any = any | scratch[i] end
+return *prefix, any, bytes[0] | bytes[1] | bytes[2]`, [305419896, 0, 0]],
 	['a system RESET starts the program again; card RAM keeps its words and the mailbox is cleared', null, { ramByteCount: 16, mailbox: true }, `local control<const>: *word = 0x0801034c
 bss main_word: word
 if ram[0] == 0 then

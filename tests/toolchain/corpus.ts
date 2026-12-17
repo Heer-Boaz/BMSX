@@ -803,6 +803,134 @@ local a, b = mix(4, 2, v)
 local missing = mix(0, 0, v)
 return before, first, after, a, b, missing, v, x`, values(11, 21, 11, 21, 6, null, 11, 9)],
 	]],
+	['sections', [
+		['bss storage through a struct array', `struct actor
+	hp: word
+	xy: word[2]
+end
+bss actors: actor[2]
+actors[1].hp = 99
+actors[1].xy[0] = 12
+return actors[1].hp, actors[1].xy[0], &actors[1] - actors, sizeof(actor)`, values(99, 12, 12, 12)],
+		['data is writable through a pointer and bss is separate from it', `data value: word = 9
+bss scratch: word
+*scratch = *value + 5
+*value = 21
+return *value, *scratch, scratch ~= value`, values(21, 14, true)],
+		['rodata keeps the width of each element', `rodata values: word[3] = { 11, 22, 33 }
+rodata bytes: u8[3] = { 1, 2, 3 }
+rodata halves: u16[2] = { 258, 772 }
+return values[0], values[1], values[2], bytes[0], bytes[1], bytes[2], halves[0], halves[1], mem8[halves], mem8[halves + 1]`,
+			values(11, 22, 33, 1, 2, 3, 258, 772, 2, 1)],
+		...(['data', 'rodata'] as const).map((section): CorpusProgram => [`${section} Float initializers keep scalars, arrays and struct fields`, `struct floating_record
+	tag: u8
+	single: f32
+	double: f64
+end
+${section} scalar: f64 = -0.0
+${section} singles: f32[3] = { 1 / 3, -0.0, 1 }
+${section} doubles: f64[3] = { 1 / 3, -0.0, 1 }
+${section} record: floating_record = { tag = 7, single = -1.5, double = 2.25 }
+return *scalar, singles[0], singles[1], singles[2], doubles[0], doubles[1], doubles[2], record.tag, record.single, record.double`,
+			values(float(-0), float(1 / 3), float(-0), float(1), float(1 / 3), float(-0), float(1), 7, float(-1.5), float(2.25))]),
+		['the section words are names anywhere else', `local struct = { [0] = 1 }
+local bss = { [0] = 2 }
+local data = { [0] = 1 }
+local rodata = { [0] = 4 }
+struct[0] = struct[0] + 1
+bss[0] = bss[0] + 1
+data[0] = data[0] + 1
+rodata[0] = rodata[0] + 1
+return struct[0], bss[0], data[0], rodata[0]`, values(2, 3, 2, 5)],
+		['dimensions and initializers from local constants', `local count<const> = 3
+rodata values: word[count] = { count, count + 1, count + 2 }
+return #values, values[0], values[1], values[2]`, values(3, 3, 4, 5)],
+		['dimensions from the fields of a constant module', `local layout<const> = require('layout')
+local cell_count<const> = layout.columns * layout.rows
+bss cells: word[cell_count]
+return #cells`, values(12), { layout: 'module<const>\nlocal columns<const> = 4\nlocal rows<const> = 3\nreturn { columns = columns, rows = rows }' }],
+		['a constant module exports the dimensions of its storage', `return require('consumer')`, values(9), {
+			storage: `module<const>
+bss scratch: word[2]
+data values: word[3] = { 1, 2, 3 }
+rodata labels: string[] = { 'ONE', 'TWO', 'THREE', 'FOUR' }
+return { scratch = scratch, values = values, labels = labels }`,
+			consumer: `local storage<const> = require('storage')
+return #storage.scratch + #storage.values + #storage.labels`,
+		}],
+		['rodata records infer their count and hold strings', `struct monitor_command
+	name: string
+	usage: string
+	kind: u8
+end
+rodata commands: monitor_command[] = {
+	{ name = 'CLS', usage = 'CLS', kind = 1 },
+	{ name = 'MEM', usage = 'MEM <HEX ADDRESS> [WORDS]', kind = 2 },
+}
+return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kind, sizeof(monitor_command)`, values(2, true, 25, 2, 12)],
+		['a constant module exports its bss, data and rodata', `local state<const> = require('state')
+local counter<const>: *word = state.counter
+*counter = 41
+local initialised<const>: *word = state.initialised
+local before = *initialised
+*initialised = 88
+local table<const>: *word = state.values
+return state.read(), before, *initialised, table[0], table[1]`, values(41, 12, 88, 5, 6), {
+			state: `module<const>
+bss counter: word
+data initialised: word = 12
+rodata values: word[2] = { 5, 6 }
+local function read() return *counter end
+return { counter = counter, initialised = initialised, values = values, read = read }`,
+		}],
+		['constant module functions are values and may run any code that captures nothing', `local state<const> = require('state')
+local read<const> = state.read
+local alias = state.read
+local made, made_count = state.make(1, 2, 3)
+local entries, items = state.count({ a = 1, b = 2, items = { 1, 2 } })
+return read(), alias(), alias == read, made.label == "enemy", made_count, entries, items,
+	state.invoke(function(value) return value end, "4") == "4_x", state.tiles_per_row()`, values(1, 1, true, true, 3, 3, 2, true, 32), {
+			state: `module<const>
+local select<const>, next<const> = __bmsx_select, __bmsx_next
+local tile_size<const> = 8
+local function read() return 1 end
+local function make(...)
+	local made = { label = "enemy", count = select('#', ...) }
+	local function inner() return made.count end
+	return made, inner()
+end
+local function count(record)
+	local entries = 0
+	for _ in next, record do entries = entries + 1 end
+	return entries, #record.items
+end
+local function invoke(fn, value) return fn(value) .. "_x" end
+local function tiles_per_row() return 256 // tile_size end
+return { read = read, make = make, count = count, invoke = invoke, tiles_per_row = tiles_per_row }`,
+		}],
+		['a constant module binds a static local', `local state<const> = require('state')
+return state.read()`, values(7), { state: 'module<const>\nlocal value = 7\nlocal function read() return value end\nreturn { read = read }' }],
+		['constant modules have separate storage', `local a<const> = require('state_a')
+local b<const> = require('state_b')
+local ap<const>: *word = a.counter
+local bp<const>: *word = b.counter
+*ap = 11
+*bp = 22
+return *ap, *bp, a.counter ~= b.counter`, values(11, 22, true), {
+			state_a: 'module<const>\nbss counter: word\nreturn { counter = counter }',
+			state_b: 'module<const>\nbss counter: word\nreturn { counter = counter }',
+		}],
+		['storage initialised with addresses points at the linked storage', `local assets<const> = require('assets')
+rodata frames: word[] = { assets.first, assets.second, assets.first }
+bss page: word
+data live: word[] = { page, frames }
+local destination<const>: *word = live[0]
+*destination = 17
+local selected<const>: *word = frames[1]
+return *page, *selected, frames[0] - frames[2], live[1] - frames`, values(17, 13, 0, 0), {
+			assets: 'module<const>\nrodata first: word[1] = { 7 }\nrodata second: word[1] = { 13 }\nreturn { first = first, second = second }',
+		}],
+	]],
 	['struct types', [
 		...STRUCT_SCOPES.map(({ name, source, expected }): CorpusProgram => [name, source, values(...expected)]),
 		...(['bss', 'data', 'rodata'] as const).map((section): CorpusProgram => [`${section} cells use the layout of their own scope`, `struct shape
