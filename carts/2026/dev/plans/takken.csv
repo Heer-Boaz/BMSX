@@ -12534,110 +12534,110 @@ main,026152,jsr,0009F0,open,,
 main,02616E,counter expired,026172,open,,
 main,02616E,dbra,026148,open,,
 main,02617A,rts,,open,,
-main,026182,beq,0261C0,open,,
-main,026182,fallthrough,026184,open,,
-main,026186,beq,0262D0,open,,
-main,026186,fallthrough,02618A,open,,
-main,02618A,bra,026446,open,,
-main,0261C4,jsr,026608,open,,
-main,0261C8,jsr,0266A4,open,,
-main,0261D0,jsr,0008D8,open,,
-main,0261DC,beq,0261CC,open,,
-main,0261DC,fallthrough,0261DE,open,,
-main,0261F2,jsr,026608,open,,
-main,0261F6,jsr,026704,open,,
-main,02620E,jsr,0008D8,open,,
-main,026216,counter expired,02621A,open,,
-main,026216,dbra,0261FC,open,,
-main,02621A,jsr,026608,open,,
-main,02621E,jsr,026704,open,,
-main,026234,jsr,0008D8,open,,
-main,026240,bne,026230,open,,
-main,026240,fallthrough,026242,open,,
-main,026248,jsr,026608,open,,
-main,02624C,jsr,026704,open,,
-main,026254,jsr,0008D8,open,,
-main,026260,bne,026250,open,,
-main,026260,fallthrough,026262,open,,
-main,026266,jsr,0008D8,open,,
-main,026286,jsr,0265BA,open,,
-main,02628A,jsr,0266EE,open,,
-main,02628E,jsr,000A82,open,,
-main,0262E2,jsr,0009E6,open,,
-main,0262EE,jsr,0008D8,open,,
-main,026300,jsr,026608,open,,
-main,026304,jsr,0266A4,open,,
-main,02630C,jsr,0008D8,open,,
-main,026318,beq,026308,open,,
-main,026318,fallthrough,02631A,open,,
-main,026326,bcc,026308,open,,
-main,026326,fallthrough,026328,open,,
-main,02632C,jsr,026608,open,,
-main,026330,jsr,026704,open,,
-main,026338,jsr,0008D8,open,,
-main,026340,jsr,026608,open,,
-main,026344,jsr,026704,open,,
-main,026350,jsr,0008D8,open,,
-main,02635C,beq,02634C,open,,
-main,02635C,fallthrough,02635E,open,,
-main,026372,jsr,0265BA,open,,
-main,026376,jsr,0266EE,open,,
-main,026388,jsr,0008D8,open,,
-main,026394,beq,026384,open,,
-main,026394,fallthrough,026396,open,,
-main,02639E,jsr,0008D8,open,,
-main,0263B8,jsr,0265BA,open,,
-main,0263BC,jsr,0266EE,open,,
-main,0263C4,jsr,0008D8,open,,
-main,0263DE,jsr,0265BA,open,,
-main,0263E2,jsr,0266EE,open,,
-main,0263E6,jsr,000A82,open,,
-main,026462,jsr,0009E6,open,,
-main,02646E,jsr,0008D8,open,,
-main,026488,jsr,026608,open,,
-main,02648C,jsr,0266A4,open,,
-main,026494,jsr,0008D8,open,,
-main,0264A0,beq,026490,open,,
-main,0264A0,fallthrough,0264A2,open,,
-main,0264A6,jsr,0008D8,open,,
-main,0264B8,jsr,0265B2,open,,
-main,0264C8,jsr,026608,open,,
-main,0264CC,jsr,026704,open,,
-main,0264D4,jsr,0008D8,open,,
-main,0264EE,jsr,0265B2,open,,
-main,0264FE,jsr,0265BA,open,,
-main,026502,jsr,0266EE,open,,
-main,026506,jsr,026608,open,,
-main,02650A,jsr,026704,open,,
-main,026512,jsr,0008D8,open,,
-main,02652C,jsr,0265B2,open,,
-main,026536,jsr,026608,open,,
-main,02653A,jsr,026704,open,,
-main,026542,jsr,0008D8,open,,
-main,026564,jsr,0265BA,open,,
-main,026568,jsr,0266EE,open,,
-main,026570,jsr,0265B2,open,,
-main,02657C,jsr,0008D8,open,,
-main,026584,jsr,026608,open,,
-main,026588,jsr,026704,open,,
-main,0265A4,jsr,0265BA,open,,
-main,0265A8,jsr,0266EE,open,,
-main,0265AC,jsr,000A82,open,,
-main,0265B4,bcs,0265B8,open,,
-main,0265B4,fallthrough,0265B6,open,,
-main,0265B8,rts,,open,,
-main,02667E,rts,,open,,
-main,0266EC,rts,,open,,
-main,0266EE,jsr,026680,open,,
-main,0266F6,jsr,0008D8,open,,
-main,0266FE,counter expired,026702,open,,
-main,0266FE,dbra,0266EE,open,,
-main,026702,rts,,open,,
-main,026704,jsr,0266A4,open,,
-main,02670C,jsr,0008D8,open,,
-main,026714,counter expired,026718,open,,
-main,026714,dbra,026704,open,,
-main,026718,rts,,open,,
+main,026182,beq,0261C0,gekoppeld,game/ending_camera.register,film_lap
+main,026182,fallthrough,026184,gekoppeld,game/ending_camera.register,geen ereronde
+main,026186,beq,0262D0,gekoppeld,game/ending_camera.register,film_medals
+main,026186,fallthrough,02618A,gekoppeld,game/ending_camera.register,shirtwissel
+main,02618A,bra,026446,gekoppeld,game/ending_camera.register,film_exchange
+main,0261C4,jsr,026608,gekoppeld,game/ending_camera.lap,openingssleutel 0
+main,0261C8,jsr,0266A4,gekoppeld,game/ending_camera.lap,openingsbeeld belichten
+main,0261D0,jsr,0008D8,gekoppeld,game/ending_camera.lap,lineup wacht één beurt
+main,0261DC,beq,0261CC,gekoppeld,game/ending_camera.lap,vóór cast_turn
+main,0261DC,fallthrough,0261DE,gekoppeld,game/ending_camera.lap,leider volgen
+main,0261F2,jsr,026608,gekoppeld,game/ending_camera.lap,sleutel 1 op eerste speler
+main,0261F6,jsr,026704,gekoppeld,game/ending_camera.lap,lens naar leider
+main,02620E,jsr,0008D8,gekoppeld,game/ending_camera.lap,120 beurten per volgende loper
+main,026216,counter expired,02621A,gekoppeld,game/ending_camera.lap,tiende volgperiode klaar
+main,026216,dbra,0261FC,gekoppeld,game/ending_camera.lap,volgende loper
+main,02621A,jsr,026608,gekoppeld,game/ending_camera.lap,sleutel 2 voor overzicht
+main,02621E,jsr,026704,gekoppeld,game/ending_camera.lap,uitzoomen
+main,026234,jsr,0008D8,gekoppeld,game/ending_camera.lap,speler zes volgen tijdens verzamelen
+main,026240,bne,026230,gekoppeld,game/ending_camera.lap,waiting niet nul
+main,026240,fallthrough,026242,gekoppeld,game/ending_camera.lap,ploeg bijeen
+main,026248,jsr,026608,gekoppeld,game/ending_camera.lap,sleutel 3 voor team
+main,02624C,jsr,026704,gekoppeld,game/ending_camera.lap,team in beeld
+main,026254,jsr,0008D8,gekoppeld,game/ending_camera.lap,wachten op groet
+main,026260,bne,026250,gekoppeld,game/ending_camera.lap,posing niet nul
+main,026260,fallthrough,026262,gekoppeld,game/ending_camera.lap,iedereen poseert
+main,026266,jsr,0008D8,gekoppeld,game/ending_camera.lap,groet 65 beurten vasthouden
+main,026286,jsr,0265BA,gekoppeld,game/ending_camera.lap,leave_field en doel op Y −256
+main,02628A,jsr,0266EE,gekoppeld,game/ending_camera.lap,laatste camerabeweging ereronde
+main,02628E,jsr,000A82,gekoppeld,game/ending_camera.lap,terug naar idle
+main,0262E2,jsr,0009E6,gekoppeld,game/ending_camera.medals,camera volgt zesde winnaar
+main,0262EE,jsr,0008D8,gekoppeld,game/ending_camera.medals,opening_turn 19 in plaats van 17
+main,026300,jsr,026608,gekoppeld,game/ending_camera.medals,openingssleutel 5
+main,026304,jsr,0266A4,gekoppeld,game/ending_camera.medals,openingsbeeld medailles
+main,02630C,jsr,0008D8,gekoppeld,game/ending_camera.medals,entry_check per vier beurten
+main,026318,beq,026308,gekoppeld,game/ending_camera.medals,nog voor cast_turn
+main,026318,fallthrough,02631A,gekoppeld,game/ending_camera.medals,controleer X zesde winnaar
+main,026326,bcc,026308,gekoppeld,game/ending_camera.medals,buiten −6144 tot 6143
+main,026326,fallthrough,026328,gekoppeld,game/ending_camera.medals,binnen bereik
+main,02632C,jsr,026608,gekoppeld,game/ending_camera.medals,sleutel 6 voor nadering
+main,026330,jsr,026704,gekoppeld,game/ending_camera.medals,naderen
+main,026338,jsr,0008D8,gekoppeld,game/ending_camera.medals,60 beurten rust
+main,026340,jsr,026608,gekoppeld,game/ending_camera.medals,sleutel 7 voor opstelling
+main,026344,jsr,026704,gekoppeld,game/ending_camera.medals,opstelling in beeld
+main,026350,jsr,0008D8,gekoppeld,game/ending_camera.medals,wachten op derde speler
+main,02635C,beq,02634C,gekoppeld,game/ending_camera.medals,derde speler niet klaar
+main,02635C,fallthrough,02635E,gekoppeld,game/ending_camera.medals,start pan
+main,026372,jsr,0265BA,gekoppeld,game/ending_camera.medals,van zesde naar derde winnaar
+main,026376,jsr,0266EE,gekoppeld,game/ending_camera.medals,verplaats onderwerp met lens
+main,026388,jsr,0008D8,gekoppeld,game/ending_camera.medals,uitreiking volgen met pan_limit 16
+main,026394,beq,026384,gekoppeld,game/ending_camera.medals,zesde speler nog niet klaar
+main,026394,fallthrough,026396,gekoppeld,game/ending_camera.medals,follow_medals uit
+main,02639E,jsr,0008D8,gekoppeld,game/ending_camera.medals,portret 180 beurten
+main,0263B8,jsr,0265BA,gekoppeld,game/ending_camera.medals,bewaar positie en richt op Y nul
+main,0263BC,jsr,0266EE,gekoppeld,game/ending_camera.medals,camera omhoog
+main,0263C4,jsr,0008D8,gekoppeld,game/ending_camera.medals,200 beurten pauze
+main,0263DE,jsr,0265BA,gekoppeld,game/ending_camera.medals,medals_presented en terug vanaf Y −2048
+main,0263E2,jsr,0266EE,gekoppeld,game/ending_camera.medals,terug naar bewaarde positie
+main,0263E6,jsr,000A82,gekoppeld,game/ending_camera.medals,medaillecamera idle
+main,026462,jsr,0009E6,gekoppeld,game/ending_camera.exchange,bal als onderwerp op 0 en 0E80
+main,02646E,jsr,0008D8,gekoppeld,game/ending_camera.exchange,opening_turn 19 in plaats van 17
+main,026488,jsr,026608,gekoppeld,game/ending_camera.exchange,openingssleutel 11
+main,02648C,jsr,0266A4,gekoppeld,game/ending_camera.exchange,openingsbeeld shirtwissel
+main,026494,jsr,0008D8,gekoppeld,game/ending_camera.exchange,wacht op cast_turn
+main,0264A0,beq,026490,gekoppeld,game/ending_camera.exchange,nog niet begonnen
+main,0264A0,fallthrough,0264A2,gekoppeld,game/ending_camera.exchange,eerste tableau
+main,0264A6,jsr,0008D8,gekoppeld,game/ending_camera.exchange,tableau 180 beurten
+main,0264B8,jsr,0265B2,gekoppeld,game/ending_camera.exchange,X van cast 0 naar winnende kant
+main,0264C8,jsr,026608,gekoppeld,game/ending_camera.exchange,sleutel 12 met pan_limit 8
+main,0264CC,jsr,026704,gekoppeld,game/ending_camera.exchange,eerste paar in beeld
+main,0264D4,jsr,0008D8,gekoppeld,game/ending_camera.exchange,600 beurten bij paar
+main,0264EE,jsr,0265B2,gekoppeld,game/ending_camera.exchange,X van cast 8 spiegelen volgens winnaar
+main,0264FE,jsr,0265BA,gekoppeld,game/ending_camera.exchange,doel op cast 8 en 9
+main,026502,jsr,0266EE,gekoppeld,game/ending_camera.exchange,oversteek
+main,026506,jsr,026608,gekoppeld,game/ending_camera.exchange,sleutel 14 overzicht
+main,02650A,jsr,026704,gekoppeld,game/ending_camera.exchange,lens naar groep
+main,026512,jsr,0008D8,gekoppeld,game/ending_camera.exchange,403 beurten bij groep
+main,02652C,jsr,0265B2,gekoppeld,game/ending_camera.exchange,X van cast 24 volgens winnaar
+main,026536,jsr,026608,gekoppeld,game/ending_camera.exchange,sleutel 15 zonder vergrendeling
+main,02653A,jsr,026704,gekoppeld,game/ending_camera.exchange,uitsnede wisselen
+main,026542,jsr,0008D8,gekoppeld,game/ending_camera.exchange,shirts 300 beurten
+main,026564,jsr,0265BA,gekoppeld,game/ending_camera.exchange,doel Y uit cast 81
+main,026568,jsr,0266EE,gekoppeld,game/ending_camera.exchange,neerwaartse beweging
+main,026570,jsr,0265B2,gekoppeld,game/ending_camera.exchange,doel X uit cast 80 volgens winnaar
+main,02657C,jsr,0008D8,gekoppeld,game/ending_camera.exchange,laatste paar 500 beurten
+main,026584,jsr,026608,gekoppeld,game/ending_camera.exchange,sleutel 17 terugtrekken
+main,026588,jsr,026704,gekoppeld,game/ending_camera.exchange,afstand vergroten
+main,0265A4,jsr,0265BA,gekoppeld,game/ending_camera.exchange,leave_field en doel op Y 8192
+main,0265A8,jsr,0266EE,gekoppeld,game/ending_camera.exchange,laatste beweging
+main,0265AC,jsr,000A82,gekoppeld,game/ending_camera.exchange,shirtcamera idle
+main,0265B4,bcs,0265B8,gekoppeld,game/ending_camera.exchange,eerste ploeg behoudt X
+main,0265B4,fallthrough,0265B6,gekoppeld,game/ending_camera.exchange,tweede ploeg keert X om
+main,0265B8,rts,,gekoppeld,game/ending_camera.exchange,castpositie maal direction
+main,02667E,rts,,gekoppeld,content/ending_lens.travel,vier vaste stappen via divs en duur uit sleutel
+main,0266EC,rts,,gekoppeld,content/ending_lens.expose,hoek hoogte brandpunt en verticale offset gepubliceerd
+main,0266EE,jsr,026680,gekoppeld,content/ending_lens.pan,onderwerp en lens samen bijwerken
+main,0266F6,jsr,0008D8,gekoppeld,content/ending_lens.pan,één beurt op handklok
+main,0266FE,counter expired,026702,gekoppeld,content/ending_lens.pan,einde beweging
+main,0266FE,dbra,0266EE,gekoppeld,content/ending_lens.pan,nog een bewegend beeld
+main,026702,rts,,gekoppeld,content/ending_lens.pan,volgende toestand via on_finished
+main,026704,jsr,0266A4,gekoppeld,content/ending_lens.travel,alleen lens belichten
+main,02670C,jsr,0008D8,gekoppeld,content/ending_lens.travel,één beurt op handklok
+main,026714,counter expired,026718,gekoppeld,content/ending_lens.travel,sleutel voltooid
+main,026714,dbra,026704,gekoppeld,content/ending_lens.travel,nog een lensstap
+main,026718,rts,,gekoppeld,content/ending_lens.travel,volgende toestand via on_finished
 main,026722,beq,02674E,gekoppeld,actors/celebration/finale.start,ereronde
 main,026722,fallthrough,026726,gekoppeld,actors/celebration/finale.start,andere eindfilm
 main,026728,beq,0268B0,gekoppeld,actors/celebration/finale.start,medailles

@@ -75,6 +75,10 @@ def analyze(data, base, mode, vectors, tables, out):
         reserve(0x12c2e, 0x12c34, 'poses')
         # Ceremony dispatchers branch past the two spare task exits.
         pending.extend((0x26730, 0x26c74))
+        # Five-word lens keys: victory lap, medal ceremony and shirt exchange.
+        reserve(0x2618e, 0x261c0, 'lens')
+        reserve(0x26294, 0x262d0, 'lens')
+        reserve(0x263ec, 0x26446, 'lens')
         reserve(0x26736, 0x2674e, 'lap_marks')
         reserve(0x269d4, 0x26a84, 'shirt_pairs')
         reserve(0x26a84, 0x26b26, 'poses')

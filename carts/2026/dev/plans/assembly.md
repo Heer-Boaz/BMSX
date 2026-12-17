@@ -23,7 +23,7 @@ en en_sound_map). De resultaten blijven lokaal.
 | Instructies via statische paden | 35649 | 985 |
 | Unieke ingangen uit vectoren, tabellen, taken, boot en aanroepen | 1187 | 83 |
 | Indirecte of niet gedecodeerde locaties | 90 | 7 |
-| Niet ingedeelde intervallen | 319 | 38 |
+| Niet ingedeelde intervallen | 316 | 38 |
 
 De keepersectie 1101A–1363E bevat ook geïsoleerde code. 11634, 1210E en
 12A58 volgen direct op RTS, RTS en BRA zonder inkomende verbinding uit de

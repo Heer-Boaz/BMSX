@@ -8,14 +8,14 @@ Een gekoppelde aanroep bewijst niet de inhoud van de aangeroepen functie.
 
 | CPU | Routes | Gekoppeld | Open | Ontbreekt | Uitgesteld | Onbereikbaar¹ | Geen effect | Bord | Gekoppeld / alle routes |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| main | 16.017 | 10.447 | 2.240 | 65 | 995 | 262 | 80 | 1.928 | 65,22% |
+| main | 16.017 | 10.551 | 2.136 | 65 | 995 | 262 | 80 | 1.928 | 65,87% |
 | sound | 513 | 0 | 0 | 0 | 13 | 0 | 0 | 500 | 0,00% |
-| Samen | 16.530 | 10.447 | 2.240 | 65 | 1.008 | 262 | 80 | 2.428 | 63,20% |
+| Samen | 16.530 | 10.551 | 2.136 | 65 | 1.008 | 262 | 80 | 2.428 | 63,83% |
 
 ¹ Via de bekende ingangen. Zie per route de uitsluitende voorwaarde. Ook opdrachten zonder effect tellen niet als vertaling.
 
 Dit meet de onderbouwing per route, niet hoeveel van het spel werkt. Ook bordtaken tellen
-hier nog mee. De 357 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
+hier nog mee. De 354 intervallen zonder statisch pad zijn geen bewezen data: bij nieuw
 gevonden code groeit de lijst. Indirecte doelen blijven open tot hun varianten zijn uitgewerkt.
 Geen MAME vóór de volledige statische vergelijking en publicatie van de dekking.
 
@@ -35,6 +35,7 @@ Geen MAME vóór de volledige statische vergelijking en publicatie van de dekkin
 
 | ROM | Stand | Controle |
 |---|---|---|
+| 2617C–26718 | Camera van de drie eindfilms: 104 gekoppeld, 0 open. | Lensgegevens apart geïndexeerd; beweging, wachtvoorwaarden en ploegspiegeling statisch vergeleken met ending_camera en ending_lens. |
 | 2671A–2715E | Eindfilms: 251 gekoppeld, 3 onbereikbaar via bekende ingangen, 0 open. 267D8 volgt 241FA en daarna 24296. | Tekenmarges en dieptevolgorde van uitreiker, shirts en medailles gecorrigeerd. ending_film en ending_screen: 8 geslaagd. |
 | 1101A–1363E | Keeper: 1.380 routes, 1.323 gekoppeld, 36 onbereikbaar via bekende ingangen, 7 demo, 7 zonder effect, 6 bord, 1 ontbreekt, 0 open. 131C2 gebruikt bij de doeltrap ook register D1 uit de spritevolgorde; de cart draait naar kick_heading. | Hervatting via whistle, klok tijdens melding, grondcontact bij Super Shot, netcontact vóór zichttoets, richtingsbyte na Hyper Shot en woordomloop van de pas. keeper, keeper_defence, special, setpiece, restart_orders, goal_restart, coach_rules, penalties: 91 geslaagd. |
 | 11880–1217C · 8600 | Zes reddingsstijlen via 11C02: 375 routes in 11880–1217C, 366 gekoppeld, vier demo, vier bord, één zonder effect. Krachtcontact tijdens bestaande redding volgt 11FDC/12058. | Statische ROM-index en takken vergeleken. keeper, keeper_defence, special, setpiece, goal_restart: 70 geslaagd; geen afzonderlijke proef voor een tweede schot tijdens de sprong. |
