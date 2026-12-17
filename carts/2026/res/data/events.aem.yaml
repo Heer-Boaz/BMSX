@@ -26,8 +26,9 @@ events:
         channel: terrace
         rules:
             - go: { audio: { $asset: audio:crowd_terrace }, modulation_params: { volumeDelta: -45.8 } }
+    # 2D00E stops 37–3B together when the penalty scene takes over.
     celebration_beat:
-        channel: sfx
+        channel: reactions
         rules:
             - go: { audio: { $asset: audio:cue_37 } }
     celebration_accent:
