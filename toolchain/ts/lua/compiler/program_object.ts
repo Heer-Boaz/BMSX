@@ -82,6 +82,8 @@ export type ProgramLinkValueExpression =
 		kind: 'export';
 		exportPath: string;
 		value: NumberConstant;
+		/** The extern that names the symbol, refused here if the link defines none. */
+		range: LuaSourceRange;
 	}
 	| {
 		kind: 'number';

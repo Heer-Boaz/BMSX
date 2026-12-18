@@ -53,7 +53,7 @@ export function buildAudioDataObjects(assets: readonly RomAsset[]): ProgramDataO
 			for (const [word, bank] of [[3, score.waves], [4, score.instruments]] as const) {
 				writer.relocs.push({ kind: 'word', section: '.rodata', byteOffset: writer.symbols[scoreRecord].offset + word * 4,
 					modulePath: ROM_ASSET_SYMBOL_MODULE_PATH,
-					expression: { kind: 'export', exportPath: romAssetSymbolName('bin', bank), value: { kind: 'integer', word: 0 } }, range });
+					expression: { kind: 'export', exportPath: romAssetSymbolName('bin', bank), value: { kind: 'integer', word: 0 }, range }, range });
 			}
 		} else {
 			const audio = asset.audiometa!;

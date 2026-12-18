@@ -2,11 +2,6 @@ import { emitRomDocuments } from './rom_data';
 import { type RomAsset } from './assets';
 import type { LinkedDataSymbol } from './blua32_linker';
 
-export type RomAssetSymbolModule = {
-	source: string;
-	linkValues: ReadonlyMap<string, number>;
-};
-
 function sanitizeAssetSymbolSegment(value: string): string {
 	let out = '';
 	for (let index = 0; index < value.length; index += 1) {
@@ -88,10 +83,11 @@ export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyM
 /** The export descriptor is compile-time only. Escaping tables and typed
  * storage live in the BLua image; every asset but a document is a link value
  * the link binds to its data object symbol. No module initializer runs in the guest. */
-export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): RomAssetSymbolModule {
-	const lines = ['module<const>', 'local assets<const> = {'];
+/** The module that names a ROM's assets: each linked asset is an extern, the address the link gives its symbol. */
+export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): string {
+	const externs = ['module<const>'];
+	const lines = ['local assets<const> = {'];
 	const linked = new Map<string, string>();
-	const linkValues = new Map<string, number>();
 	const owners = new Map<string, string>();
 	let imageGeometryBytes = 0, shapeGeometryBytes = 0;
 	for (const asset of assetList) {
@@ -102,7 +98,8 @@ export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): R
 		owners.set(name, asset.resid);
 		if (asset.document !== undefined) continue;
 		linked.set(`${asset.type}:${asset.resid}`, name);
-		linkValues.set(name, 0);
+		externs.push(`local ${name}<extern>`);
+		lines.push(`	${name} = ${name},`);
 		if (asset.geometryBytes !== undefined) {
 			if (asset.type === 'image') imageGeometryBytes = Math.max(imageGeometryBytes, asset.geometryBytes);
 			else shapeGeometryBytes = Math.max(shapeGeometryBytes, asset.geometryBytes);
@@ -113,5 +110,5 @@ export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): R
 	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
 	emitRomDocuments(assetList, linked, lines);
 	lines.push('return assets');
-	return { source: lines.join('\n'), linkValues };
+	return externs.concat(lines).join('\n');
 }

@@ -1,3 +1,4 @@
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import assert from 'node:assert/strict';
@@ -405,12 +406,13 @@ export function linkRawTestBlua32Pair(
 export function linkTestSystemBlua32(
 	compiled: CompiledSystemProgram,
 	diagnosticSources: Blua32DiagnosticSourceMap | null = null,
+	dataObjects: readonly ProgramDataObject[] = [],
 ): TestBlua32Image {
 	const linked = linkSystemBlua32Image(
 		encodeCompiledProgramObject(compiled),
 		compiled.metadata,
 		LINK_TARGET_RAM_BYTES,
-		[],
+		dataObjects,
 	);
 	return {
 		image: linked.layout,

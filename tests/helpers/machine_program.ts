@@ -66,19 +66,20 @@ function compileSystemProgram(source: string, optLevel: OptimizationLevel, modul
 }
 
 /** What the compiler refuses in a program at one optimisation level; the program is the entry as written. */
-/** `linkValues` names, per module, the exports the linker places; the program is compiled and linked as a build does. */
+/** `externs` names the symbols a data object defines; the program is compiled and linked with it as a build does. */
 export function refusals(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {},
-	linkValues: Readonly<Record<string, Readonly<Record<string, number>>>> = {}): readonly LuaDiagnostic[] {
+	externs: readonly string[] = []): readonly LuaDiagnostic[] {
 	let entry: LuaChunk;
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
 	try { entry = parseLuaChunk(source, 'program').chunk; } catch (error) {
 		if (!(error instanceof LuaSyntaxError)) throw error;
 		return [syntaxDiagnostic(error)];
 	}
-	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk,
-		linkValues: linkValues[path] === undefined ? undefined : new Map(Object.entries(linkValues[path])) }));
+	const linked = Object.entries({ prelude: PRELUDE, ...modules }).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
+	const data = { rodata: { bytes: new Uint8Array(4 * externs.length), symbols: externs.map((name, index) => ({ name, offset: 4 * index, byteCount: 4, alignment: 4 })) },
+		data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: [] };
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is this helper's result.
-	try { linkTestSystemBlua32(compileLuaChunkToProgram(entry, linked, { entrySource: source, optLevel, programDomain: 'system' })); } catch (error) {
+	try { linkTestSystemBlua32(compileLuaChunkToProgram(entry, linked, { entrySource: source, optLevel, programDomain: 'system' }), null, [data]); } catch (error) {
 		if (!(error instanceof LuaCompileError)) throw error;
 		if (error.internalFault !== undefined) throw error.internalFault; // A refused program must not crash the compiler.
 		return error.diagnostics;

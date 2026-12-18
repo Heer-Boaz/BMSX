@@ -850,7 +850,7 @@ export function buildRomBlua32Tail(
 	const entries = buildRomAssetEntries(assetList, options.includeSources);
 	const dataObjects = buildRomDataObjects(entries);
 	const assetModulePath = options.domain === 'system' ? SYSTEM_ASSET_SYMBOL_MODULE_PATH : ROM_ASSET_SYMBOL_MODULE_PATH;
-	const assetModule = { path: assetModulePath, ...buildRomAssetSymbolModule(entries) };
+	const assetModule = { path: assetModulePath, source: buildRomAssetSymbolModule(entries) };
 	const generatedLuaModules = [assetModule, ...options.generatedLuaModules];
 	let imageOffset: number;
 	let linked: LinkedBlua32Image;

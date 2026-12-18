@@ -30,7 +30,6 @@ import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 export type GeneratedLuaModule = {
 	path: string;
 	source: string;
-	linkValues?: ReadonlyMap<string, number>;
 };
 
 export type Blua32SourceModule = {
@@ -38,7 +37,6 @@ export type Blua32SourceModule = {
 	readonly displayPath: string;
 	readonly chunk: LuaChunk;
 	readonly source: string;
-	readonly linkValues?: ReadonlyMap<string, number>;
 };
 
 type Blua32ImageBuildOptionsBase = {
@@ -133,7 +131,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			displayPath: `${generated.path}.lua`,
 			chunk: parseLuaChunk(generated.source, generated.path).chunk!,
 			source: generated.source,
-			linkValues: generated.linkValues,
 		});
 	}
 	for (let index = entryIndex; index + 1 < modules.length; index += 1) {

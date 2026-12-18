@@ -12,7 +12,6 @@ export type ProgramModule = {
 	path: string;
 	chunk: LuaChunk;
 	source?: string;
-	linkValues?: ReadonlyMap<string, number>;
 };
 
 export type ModuleCompileInfo = {
@@ -72,7 +71,7 @@ export const buildModuleCompileContext = (
 			if (evaluating.has(module.path)) throw compileError('require', `Const module '${module.path}' requires itself through its imports.`, at!);
 			evaluating.add(module.path);
 			constModule = evaluateConstModule(module.path, buildModuleProtoId(module.path), module.chunk,
-				returnStatement.expressions[0], module.linkValues, semantics, staticStorage, scope);
+				returnStatement.expressions[0], semantics, staticStorage, scope);
 			evaluating.delete(module.path);
 		}
 		const result: ModuleCompileInfo = {

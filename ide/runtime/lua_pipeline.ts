@@ -30,7 +30,7 @@ import { buildLuaSourceAssetChanges } from './source_media';
 import type { PackedRomSourceLayer } from '../../toolchain/ts/rompack/source';
 import type { ResourceDomain, ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
-import { buildRomAssetSymbolModule, type RomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
+import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
 import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
@@ -110,7 +110,7 @@ function prepareBlua32ProgramSources(
 	programSources: ProgramSources,
 	assetModulePath: string,
 	assetSourcePath: string,
-	assetModule: RomAssetSymbolModule,
+	assetSource: string,
 ): {
 	entry: ProgramSourceModule;
 	modules: ProgramSourceModule[];
@@ -121,7 +121,7 @@ function prepareBlua32ProgramSources(
 	// This build's asset directory owns its generated module, independently of
 	// whether the preceding executable included an asset-symbol compiler input.
 	const generated: ProgramSourceModule = { path: assetModulePath, sourcePath: assetSourcePath,
-		source: assetModule.source, chunk: parseLuaChunk(assetModule.source, assetModulePath).chunk, linkValues: assetModule.linkValues };
+		source: assetSource, chunk: parseLuaChunk(assetSource, assetModulePath).chunk };
 	const generatedIndex = programSources.modules.findIndex(module => module.path === assetModulePath);
 	if (generatedIndex === -1) programSources.modules.push(generated);
 	else programSources.modules[generatedIndex] = generated;
@@ -152,10 +152,10 @@ function prepareBlua32ProgramSources(
 	};
 }
 
-const checkAssetModules = new WeakMap<RomToolingLayer, RomAssetSymbolModule>();
+const checkAssetModules = new WeakMap<RomToolingLayer, string>();
 
 /** The asset symbol module a program of this ROM compiles against. */
-function checkAssetModule(rom: RomToolingLayer): RomAssetSymbolModule {
+function checkAssetModule(rom: RomToolingLayer): string {
 	let module = checkAssetModules.get(rom);
 	if (module === undefined) {
 		module = buildRomAssetSymbolModule(readBlua32PublicAssets(rom));
@@ -184,7 +184,7 @@ export function describeProgramCheck(sources: RuntimeSourceState, contextId: str
 		const module = checkAssetModule(rom);
 		const path = system ? SYSTEM_ASSET_SYMBOL_MODULE_PATH : ROM_ASSET_SYMBOL_MODULE_PATH;
 		texts.set(path, { path, sourcePath: system ? SYSTEM_ASSET_SYMBOL_SOURCE_PATH : ROM_ASSET_SYMBOL_SOURCE_PATH,
-			source: module.source, role: 'generated', linkValues: module.linkValues });
+			source: module, role: 'generated' });
 	}
 	const preloadModules = metadata?.preloadModules ?? [];
 	return {

@@ -668,6 +668,7 @@ export class LuaParser {
 		const attributeToken = this.consume(LuaTokenType.Identifier, 'Expected global attribute name.');
 		const attribute = this.parseLocalAttributeName(attributeToken);
 		if (attribute === 'close') throw this.error(attributeToken, 'global variables cannot be to-be-closed');
+		if (attribute === 'extern') throw this.error(attributeToken, 'global variables cannot be extern');
 		this.consume(LuaTokenType.Greater, 'Expected ">" after global attribute name.');
 		return attribute;
 	}
@@ -702,6 +703,7 @@ export class LuaParser {
 		} while (this.match(LuaTokenType.Comma));
 		const values: LuaExpression[] = [];
 		if (this.match(LuaTokenType.Equal)) {
+			if (attributes.includes('extern')) throw this.error(this.previous(), 'An extern local has no initializer: the link gives its value.');
 			values.push(...this.parseExpressionList());
 			endPosition = this.spanEnd(values[values.length - 1].span);
 		}
@@ -727,8 +729,11 @@ export class LuaParser {
 
 	private parseLocalAttributeName(attributeToken: LuaToken): LuaLocalAttribute {
 		const attribute = attributeToken.lexeme;
-		if (attribute === 'const' || attribute === 'close') {
-			return attribute;
+		switch (attribute) {
+			case 'const':
+			case 'close':
+			case 'extern':
+				return attribute;
 		}
 		throw this.error(attributeToken, `Unsupported local attribute '${attributeToken.lexeme}'.`);
 	}

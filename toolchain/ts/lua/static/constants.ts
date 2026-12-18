@@ -97,6 +97,7 @@ export class StaticConstants implements StaticNumericContext<FileSemanticData, E
 
 
 	private constant(declaration: Decl): StaticConstantValue | undefined {
+		if (declaration.extern) return { kind: 'link_value' };
 		if (this.values.has(declaration.id)) return this.values.get(declaration.id);
 		if (this.resolving.has(declaration.id)) {
 			throw compileError('static-value', `Recursive compile-time constant '${declaration.name}' is not supported.`,

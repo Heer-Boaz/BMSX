@@ -379,8 +379,8 @@ test('a cross-file global navigation winner is not a typed storage binding', () 
 	}
 });
 
-test('linker-owned module exports cannot be mistaken for authored constant indices, even through aliases', () => {
-	const moduleSource = `module<const>\nreturn { index = 0, other = 1 }`;
+test('an extern is no authored constant index, even through aliases', () => {
+	const moduleSource = `module<const>\nlocal index<extern>\nreturn { index = index, other = 1 }`;
 	const source = `local asset<const> = require('asset')
 local alias<const> = asset.index
 local combined<const> = alias + 0
@@ -389,29 +389,13 @@ rodata names: string[2] = { 'a', 'b' }
 return names[asset.index], names[alias], names[combined], names[asset.other], names[wrapper.index], names[wrapper.other]`;
 	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['entry.lua', 'asset.lua']));
 	const file = workspace.updateFile('entry.lua', source); workspace.updateFile('asset.lua', moduleSource);
-	const before = workspace.getSnapshot();
-	assert.deepEqual(returned(file).map(expression => before.staticSourceReads.scalar(file, expression)),
-		[{ kind: 'string', value: 'a' }, { kind: 'string', value: 'a' }, { kind: 'string', value: 'a' }, { kind: 'string', value: 'b' },
-			{ kind: 'string', value: 'a' }, { kind: 'string', value: 'b' }]);
-	workspace.setLinkExports(new Map([['asset.lua', new Set(['index'])]]));
-	const after = workspace.getSnapshot();
-	assert.deepEqual(returned(file).map(expression => after.staticSourceReads.scalar(file, expression)),
+	const snapshot = workspace.getSnapshot();
+	assert.deepEqual(returned(file).map(expression => snapshot.staticSourceReads.scalar(file, expression)),
 		[undefined, undefined, undefined, { kind: 'string', value: 'b' }, undefined, { kind: 'string', value: 'b' }]);
-	assert.deepEqual(before.staticSourceReads.scalar(file, returned(file)[0]), { kind: 'string', value: 'a' });
-	const module = { path: 'asset', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'asset').chunk, linkValues: new Map([['index', 1]]) };
-	const runtimeSource = source.replace('return names[asset.index], names[alias], names[combined], names[asset.other], names[wrapper.index], names[wrapper.other]',
-		"return names[asset.index] == 'b', names[alias] == 'b', names[combined] == 'b', names[asset.other] == 'b', names[wrapper.index] == 'b', names[wrapper.other] == 'b'");
-	for (const optLevel of [3] as const) {
-		const program = compileLuaChunkToProgram(parseLuaChunk(runtimeSource, 'entry').chunk, [module],
-			{ entrySource: runtimeSource, programDomain: 'system', optLevel });
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(program));
-		runGuestToHalt(cpu, 100000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [true, true, true, true, true, true].map(valueBool));
-	}
 });
 
-test('nested link exports affect their own value path, not sibling receiver evidence', () => {
-	const moduleSource = `module<const>\nreturn { group = { index = 0, other = 1 } }`;
+test('a nested extern affects its own value path, not sibling receiver evidence', () => {
+	const moduleSource = `module<const>\nlocal index<extern>\nreturn { group = { index = index, other = 1 } }`;
 	const source = `local asset<const> = require('asset')
 local group<const> = asset.group
 local alias<const> = group.index
@@ -419,47 +403,21 @@ rodata names: string[2] = { 'a', 'b' }
 return names[asset.group.index], names[group.index], names[alias], names[group.other]`;
 	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['entry.lua', 'asset.lua']));
 	const file = workspace.updateFile('entry.lua', source); workspace.updateFile('asset.lua', moduleSource);
-	workspace.setLinkExports(new Map([['asset.lua', new Set(['group.index'])]]));
 	const snapshot = workspace.getSnapshot();
 	assert.deepEqual(returned(file).map(expression => snapshot.staticSourceReads.scalar(file, expression)),
 		[undefined, undefined, undefined, { kind: 'string', value: 'b' }]);
-	const module = { path: 'asset', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'asset').chunk,
-		linkValues: new Map([['group.index', 1]]) };
-	const runtimeSource = source.replace('return names[asset.group.index], names[group.index], names[alias], names[group.other]',
-		"return names[asset.group.index] == 'b', names[group.index] == 'b', names[alias] == 'b', names[group.other] == 'b'");
-	for (const optLevel of [3] as const) {
-		const program = compileLuaChunkToProgram(parseLuaChunk(runtimeSource, 'entry').chunk, [module],
-			{ entrySource: runtimeSource, programDomain: 'system', optLevel });
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(program));
-		runGuestToHalt(cpu, 100000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [true, true, true, true].map(valueBool));
-	}
 });
 
-test('a link-owned address export cannot borrow the authored storage identity through a typed view', () => {
-	const moduleSource = `module<const>\nrodata title: string = 'authored'\nreturn { ptr = title }`;
+test('an extern address borrows no storage identity through a typed view', () => {
+	const moduleSource = `module<const>\nlocal title<extern>\nreturn { ptr = title }`;
 	const source = `local asset<const> = require('asset')
 local p<const>: *string = asset.ptr
 return *p`;
 	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['entry.lua', 'asset.lua']));
 	const file = workspace.updateFile('entry.lua', source); workspace.updateFile('asset.lua', moduleSource);
-	const before = workspace.getSnapshot();
-	assert.deepEqual(before.staticSourceReads.scalar(file, returned(file)[0]), { kind: 'string', value: 'authored' });
-	workspace.setLinkExports(new Map([['asset.lua', new Set(['ptr'])]]));
-	const after = workspace.getSnapshot(), read = after.staticSourceReads.read(file, returned(file)[0]);
+	const read = workspace.getSnapshot().staticSourceReads.read(file, returned(file)[0]);
 	assert.ok(read?.kind === 'typed');
 	assert.equal(read.storage, undefined); assert.equal(read.byteOffset, undefined); assert.equal(read.value, undefined);
-	assert.deepEqual(before.staticSourceReads.scalar(file, returned(file)[0]), { kind: 'string', value: 'authored' });
-	const module = { path: 'asset', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'asset').chunk,
-		linkValues: new Map([['ptr', 0]]) };
-	const runtimeSource = source.replace('return *p', 'return p == 0');
-	for (const optLevel of [3] as const) {
-		const program = compileLuaChunkToProgram(parseLuaChunk(runtimeSource, 'entry').chunk, [module],
-			{ entrySource: runtimeSource, programDomain: 'system', optLevel });
-		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(program));
-		runGuestToHalt(cpu, 100000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	}
 });
 
 test('source reads and caches belong to lexical declarations and immutable snapshot/file identities', () => {

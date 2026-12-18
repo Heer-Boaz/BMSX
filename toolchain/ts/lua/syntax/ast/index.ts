@@ -155,7 +155,8 @@ export type LuaAssignmentStatement = LuaNode & {
 	readonly operator: LuaAssignmentOperator;
 };
 
-export type LuaLocalAttribute = 'const' | 'close';
+/** `extern`: a BMSX extension, the address of the linker symbol of the local's name. */
+export type LuaLocalAttribute = 'const' | 'close' | 'extern';
 
 export type LuaLocalAssignmentStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.LocalAssignmentStatement;

@@ -45,8 +45,6 @@ export type LuaSourceRecord = RomLuaAsset & {
 	base_update_timestamp: number;
 	module_path: string;
 	generated: boolean;
-	/** Producer-known export paths whose values may change at link time. */
-	readonly linkExports?: ReadonlySet<string>;
 	/** Membership in the build index, not the current executable. */
 	readonly program_module: boolean;
 };
@@ -175,7 +173,8 @@ export function buildLuaSources(
 		const entries = romSource.list();
 		for (let index = 0; index < entries.length; index += 1) {
 			const entry = entries[index];
-			if (entry.payload_id === payloadId) {
+			// The image's own entries are no assets.
+			if (entry.payload_id === payloadId && entry.type !== 'code') {
 				// The module states a bin's length from its bytes.
 				assetEntries.push(entry.type === 'bin' ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
 			}
@@ -186,8 +185,7 @@ export function buildLuaSources(
 		const generatedSourcePath = payloadId === 'system'
 			? SYSTEM_ASSET_SYMBOL_SOURCE_PATH
 			: ROM_ASSET_SYMBOL_SOURCE_PATH;
-		const module = buildRomAssetSymbolModule(assetEntries);
-		const source = module.source;
+		const source = buildRomAssetSymbolModule(assetEntries);
 		const assetSymbols: LuaSourceRecord = {
 			resid: generatedModulePath,
 			type: 'lua',
@@ -199,7 +197,6 @@ export function buildLuaSources(
 			module_path: generatedModulePath,
 			update_timestamp: 0,
 			generated: true,
-			linkExports: new Set(module.linkValues.keys()),
 			sourceKind: 'project',
 			program_module: true,
 		};

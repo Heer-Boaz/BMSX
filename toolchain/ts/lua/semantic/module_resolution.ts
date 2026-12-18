@@ -5,4 +5,3 @@ export type LuaModuleBindings = ReadonlyMap<string, string>;
 export type LuaProjectModuleBindings = ReadonlyMap<string, LuaModuleBindings>;
 
 /** Link-dependent export paths, keyed by the resolved opaque module address. */
-export type LuaModuleLinkExports = ReadonlyMap<string, ReadonlySet<string>>;

@@ -514,7 +514,7 @@ test('a link value resolves through the data object symbol it names, in every us
 		expression: {
 			kind: 'binary',
 			operator: LuaBinaryOperator.ShiftRight,
-			left: { kind: 'export', exportPath: 'font_len', value: integerConstant(6156) },
+			left: { kind: 'export', exportPath: 'font_len', value: integerConstant(6156), range: { path: 'assets', start: { line: 1, column: 1 }, end: { line: 1, column: 1 } } },
 			right: { kind: 'number', value: integerConstant(2) },
 			range: { path: 'entry', start: { line: 1, column: 1 }, end: { line: 1, column: 1 } },
 		},

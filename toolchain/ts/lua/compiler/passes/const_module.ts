@@ -99,9 +99,6 @@ class ConstModuleEvaluator {
 	private readonly functions: ConstModuleFunction[] = [];
 	private readonly protoIds = new Set<string>();
 	private readonly ownTables = new Set<ProgramStaticTable>();
-	private linkValues: ReadonlyMap<string, number> | undefined;
-	/** The local the export names: link values are its table's fields from the table's creation. */
-	private exportSymbol: string | null = null;
 
 	public constructor(
 		private readonly modulePath: string,
@@ -116,11 +113,7 @@ class ConstModuleEvaluator {
 		return compileError('const-module', message, this.semantics.locations.range(node.span));
 	}
 
-	public evaluate(chunk: LuaChunk, returnExpression: LuaExpression, linkValues: ReadonlyMap<string, number> | undefined): ConstModule {
-		this.linkValues = linkValues;
-		if (linkValues !== undefined && returnExpression.kind === LuaSyntaxKind.IdentifierExpression) {
-			this.exportSymbol = getBoundIdentifierReference(this.semantics, returnExpression as LuaIdentifierExpression).id;
-		}
+	public evaluate(chunk: LuaChunk, returnExpression: LuaExpression): ConstModule {
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			const statement = cursor.statement;
 			switch (statement.kind) {
@@ -153,12 +146,6 @@ class ConstModuleEvaluator {
 		if (value === undefined) {
 			throw this.refuse(`Const module '${this.modulePath}' export is not a compile-time value.`, returnExpression);
 		}
-		if (this.linkValues !== undefined) {
-			if (value.kind !== 'table' || value.table.kind !== 'program') {
-				throw new Error(`[ConstModule] '${this.modulePath}' has link values but exports no table.`);
-			}
-			this.link(value.table);
-		}
 		return { value, symbols: this.symbols, runtimeModules: this.runtimeModules, functions: this.functions };
 	}
 
@@ -185,35 +172,17 @@ class ConstModuleEvaluator {
 			if (local.attributes[index] === 'close') {
 				throw this.refuse(`Const module '${this.modulePath}' local '${declaration.name}' is to-be-closed; the module body never runs.`, local.names[index]);
 			}
-			this.bind(declaration.id, values[index] ?? NIL);
+			this.bind(declaration.id, local.attributes[index] === 'extern' ? this.extern(declaration.name, local.names[index]) : values[index] ?? NIL);
 		}
 	}
 
-	private link(table: ProgramStaticTable): void {
-		const linkValues = this.linkValues!;
-		this.linkValues = undefined;
-		for (const [exportPath, address] of linkValues) {
-			// A dotted path names a field of a nested table.
-			const keys = exportPath.split('.');
-			let target = table;
-			for (let index = 0; index < keys.length - 1; index += 1) {
-				const nested = target.get({ kind: 'string', value: keys[index] });
-				if (nested === undefined || nested.kind !== 'table' || nested.table.kind !== 'program') {
-					throw new Error(`[ConstModule] '${this.modulePath}' has no table at link value '${exportPath}'.`);
-				}
-				target = nested.table;
-			}
-			target.set({ kind: 'string', value: keys[keys.length - 1] }, {
-				kind: 'link_value',
-				modulePath: this.modulePath,
-				expression: { kind: 'export', exportPath, value: integerConstant(address) },
-			});
-		}
+	/** An extern is the address of the linker symbol of its name. */
+	private extern(name: string, node: LuaNode): StaticValue {
+		return { kind: 'link_value', modulePath: this.modulePath,
+			expression: { kind: 'export', exportPath: name, value: integerConstant(0), range: this.semantics.locations.range(node.span) } };
 	}
 
 	private bind(symbolHandle: string, value: StaticValue | string): void {
-		if (symbolHandle === this.exportSymbol && this.linkValues !== undefined && typeof value !== 'string'
-			&& value.kind === 'table' && value.table.kind === 'program') this.link(value.table);
 		if (typeof value === 'string') {
 			this.symbols.delete(symbolHandle);
 			this.runtimeModules.set(symbolHandle, value);
@@ -489,10 +458,9 @@ export function evaluateConstModule(
 	moduleProtoId: string,
 	chunk: LuaChunk,
 	returnExpression: LuaExpression,
-	linkValues: ReadonlyMap<string, number> | undefined,
 	semantics: LuaSemanticFrontendFile,
 	staticStorage: boolean,
 	scope: ConstModuleScope,
 ): ConstModule {
-	return new ConstModuleEvaluator(modulePath, moduleProtoId, semantics, staticStorage, scope).evaluate(chunk, returnExpression, linkValues);
+	return new ConstModuleEvaluator(modulePath, moduleProtoId, semantics, staticStorage, scope).evaluate(chunk, returnExpression);
 }

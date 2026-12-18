@@ -247,7 +247,7 @@ function resolveConstValueRelocation(
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
 	rodataAddress: number,
-	values: ReadonlyMap<string, number> | undefined,
+	values: ReadonlyMap<string, number>,
 ): NumberConstant {
 	switch (reloc.kind) {
 		case 'data_addr':
@@ -273,7 +273,7 @@ function resolveConstValues(
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
 	rodataAddress: number,
-	values: ReadonlyMap<string, number> | undefined,
+	values: ReadonlyMap<string, number>,
 ): ObjectConstant[] {
 	const resolved = constants.slice();
 	for (let index = 0; index < relocs.length; index += 1) {
@@ -441,15 +441,15 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const dataObjectRodataOffsets: number[] = [];
 	const dataObjectDataOffsets: number[] = [];
 	const dataSymbols = new Map<string, LinkedDataSymbol>();
-	// Data object symbols are the link values; without any, exports resolve to their placeholders.
-	let values: Map<string, number> | undefined;
+	// Data object symbols are the link values externs name.
+	const values = new Map<string, number>();
 	const place = (section: ProgramObjectDataSection, at: number, base: number, offsets: number[]): number => {
 		at = alignDataObject(at, section);
 		offsets.push(at);
 		for (const symbol of section.symbols) {
 			const address = base + at + symbol.offset;
 			dataSymbols.set(symbol.name, { address, byteCount: symbol.byteCount });
-			(values ??= new Map()).set(symbol.name, address);
+			values.set(symbol.name, address);
 		}
 		return at + section.bytes.byteLength;
 	};
@@ -884,7 +884,7 @@ export function linkCartDataBlua32Image(
 }
 
 function writeWordLinkValue(bytes: Uint8Array, valueOffset: number, expression: ProgramLinkValueExpression, range: LuaSourceRange,
-	values: ReadonlyMap<string, number> | undefined): void {
+	values: ReadonlyMap<string, number>): void {
 	const word = numberConstantValue(evaluateProgramLinkValueExpression(expression, values));
 	if (!Number.isInteger(word)) throw compileError('link-value', 'Static word initializer must link to an integer.', range);
 	writeLE32(bytes, valueOffset, word);

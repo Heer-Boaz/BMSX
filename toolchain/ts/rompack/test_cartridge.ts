@@ -167,15 +167,13 @@ export async function buildTestCartridge(
 		assetReplacements: new Map([['lua', sourceReplacements]]), assetAdditions: sourceAdditions,
 	};
 	const publicAssets = readBlua32PublicAssets(layer, changes);
-	const assetModule = buildRomAssetSymbolModule(publicAssets);
 	const built = buildBlua32Image({
 		luaModules: derivedProgramModules,
 		preloadModules: [testModulePath, TEST_EXECUTION_MODULE_PATH],
 		generatedLuaModules: [
 			{
 				path: ROM_ASSET_SYMBOL_MODULE_PATH,
-				source: assetModule.source,
-				linkValues: assetModule.linkValues,
+				source: buildRomAssetSymbolModule(publicAssets),
 			},
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },

@@ -54,13 +54,13 @@ for (const optLevel of [3] as const) test(`O${optLevel}: numeric evaluation reta
 	const source = `local a<const> = require('a')
 local b<const> = require('b')
 return -a.a_len, ~a.a_len, a.a_len + 4, 4 - a.a_len, a.a_len - a.a_len, a.a_len + b.b_len`;
-	const a = 'module<const>\nlocal a_len<const> = 6156\nreturn { a_len = a_len }';
-	const b = 'module<const>\nlocal b_len<const> = 8\nreturn { b_len = b_len }';
+	const a = 'module<const>\nlocal a_len<extern>\nreturn { a_len = a_len }';
+	const b = 'module<const>\nlocal b_len<extern>\nreturn { b_len = b_len }';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [
-		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a').chunk, linkValues: new Map([['a_len', 6156]]) },
-		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk, linkValues: new Map([['b_len', 8]]) },
+		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a').chunk },
+		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk },
 	], { entrySource: source, programDomain: 'system', optLevel });
-	// The linker evaluates every expression over the data object symbols the exports name.
+	// The linker evaluates every expression over the data object symbols the externs name.
 	const symbol = (name: string) => ({ rodata: { bytes: new Uint8Array(4), symbols: [{ name, offset: 0, byteCount: 4, alignment: 4 }] },
 		data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: [] });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes,

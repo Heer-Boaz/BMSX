@@ -1114,6 +1114,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private localCount = 0;
 	private tempTop = 0;
 	private maxStack = 1;
+	/** A module's static scope evaluates declarations at compile time; its frame never runs, so it has no register limit. */
+	private frameRuns = true;
 	private compileTimeValue: ProgramConstant = null;
 	private compileTimeNumberValue: NumberConstant = null;
 	private compileTimeHasNumberValue = false;
@@ -1233,6 +1235,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// the static values the module evaluated (its body never runs); another
 	// module's `<const>` locals hold their compile-time values.
 	public compileStaticModuleScope(chunk: LuaChunk, constModule: ConstModule | null): void {
+		this.frameRuns = false;
 		this.pushScope(chunk.locations.range(chunk.span));
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			const statement = cursor.statement;
@@ -1244,6 +1247,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				continue;
 			}
 			const local = statement as LuaLocalAssignmentStatement;
+			if (constModule === null) this.refuseExtern(local);
 			for (let nameIndex = 0; nameIndex < local.names.length; nameIndex += 1) {
 				const value = local.attributes[nameIndex] === 'const' && nameIndex < local.values.length ? local.values[nameIndex] : null;
 				this.declareStaticModuleLocal(getResolvedDeclaration(this.environment.semantics, local.names[nameIndex]), constModule, value);
@@ -1502,6 +1506,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	/** The authored node that makes the program invalid owns the diagnostic's range. */
+	/** An extern is a top-level declaration of a `module<const>`, as `extern` is a C file-scope declaration. */
+	private refuseExtern(statement: LuaLocalAssignmentStatement): void {
+		const index = statement.attributes.indexOf('extern');
+		if (index !== -1) throw this.refuse('link-value', `Extern '${statement.names[index].name}' belongs at the top level of a module<const>.`, statement.names[index]);
+	}
+
 	private refuse(code: LuaDiagnosticCode, message: string, node: LuaNode): LuaCompileError {
 		return compileError(code, message, this.environment.semantics.locations.range(node.span));
 	}
@@ -2330,7 +2340,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	 */
 	private growFrame(end: number, local: LuaSourceRange | null): void {
 		if (end <= this.maxStack) return;
-		if (end > MAX_FRAME_SLOTS) {
+		if (end > MAX_FRAME_SLOTS && this.frameRuns) {
 			throw local === null
 				? compileError('register-limit', `This expression needs more than the ${MAX_FRAME_SLOTS} registers of a function.`, this.currentRange!)
 				: compileError('register-limit', `Too many locals live at once: a function has ${MAX_FRAME_SLOTS} registers.`, local);
@@ -3114,6 +3124,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const tempsBase = this.tempTop;
 		const names = statement.names;
 		const attributes = statement.attributes;
+		this.refuseExtern(statement);
 		const pointerTypeRefs = statement.pointerTypeRefs;
 		const values = statement.values;
 		if (isRecursiveConstClosureDeclaration(statement)) {
@@ -5570,12 +5581,10 @@ function buildCompilerSemanticFrontend(
 		analysis: buildLuaFileSemanticData(entrySource, entryChunk.locations.path, undefined, entryChunk),
 	}];
 	const moduleFiles = new Map<string, string>();
-	const linkExports = new Map<string, ReadonlySet<string>>();
 	for (let index = 0; index < modules.length; index += 1) {
 		const module = modules[index];
 		const source = requireModuleSource(module);
 		moduleFiles.set(module.path, module.path);
-		if (module.linkValues !== undefined) linkExports.set(module.path, new Set(module.linkValues.keys()));
 		sources.push({
 			path: module.path,
 			source,
@@ -5592,7 +5601,6 @@ function buildCompilerSemanticFrontend(
 	}
 	return buildLuaSemanticFrontend(sources, new Map(sources.map(source => [source.path, moduleBindings])), {
 		extraGlobalNames: PROGRAM_BOOT_GLOBAL_NAMES[programDomain],
-		linkExports,
 	});
 }
 

@@ -464,6 +464,14 @@ code; only the first keeps the linker ignorant of Lua source generation.
      ConstModule `link`) goes; the generated asset module declares its
      names as `<extern>` locals. Lengths stay constants in the generated
      source, as grit writes `#define fontTilesLen`.
+     Done. `<extern>` is allowed only at the top level of a `module<const>`
+     (elsewhere a link-value refusal); the IDE's `linkExports` went with
+     the side channel: source reads see the extern itself. Found on the
+     way: a module's static scope (the compile-time evaluation of its
+     declarations) enforced the 248-register frame limit although that
+     frame never runs; Pietious's ~250 asset externs hit it. Like PUC
+     Lua's compile-time constants, those locals now take no register. The
+     manual (book1, BLua programs) does not describe `<extern>` yet.
    - 6b. Object file. A data object on disk: rodata and data sections with
      symbols (name, offset, size, alignment) and storage relocations, i.e.
      `ProgramDataObject` serialized. Program objects stay in process: the

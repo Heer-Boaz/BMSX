@@ -4,7 +4,6 @@ import { LuaCompletionAnalysis, type LuaSourceControlFlow } from '../analysis/co
 import type { LuaStatementSequence } from '../syntax/statement_sequence';
 import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot } from '../semantic/model';
 import { getLuaModuleAliasTarget } from '../semantic/module_bindings';
-import { buildModuleExportPathKey } from '../module_path';
 import { readLuaExpressionSource } from '../semantic/value_graph';
 import { writtenSourceExpression, type LuaWrittenSource } from '../semantic/written_sources';
 import type { LuaAuthoredSourceTrace } from '../semantic/authored_sources';
@@ -245,7 +244,6 @@ export class LuaStaticSourceReads {
 		const resolver = this.snapshot.symbolResolver;
 		const trace = resolver.authoredSources.trace(resolver.writtenSources.expression(file, expression));
 		if (!trace.unconditional && !this.dominatedBindings(file, expression, trace)) return undefined;
-		if (this.snapshot.linkExports.size !== 0 && this.hasLinkedValue(trace)) return undefined;
 		let origin: LuaWrittenSource | undefined;
 		for (const terminal of trace.terminals) {
 			if (origin !== undefined) return undefined;
@@ -257,27 +255,6 @@ export class LuaStaticSourceReads {
 			origin = boundary.source;
 		}
 		return origin;
-	}
-
-	/** Follow only selected value contributions, never receiver/dependency evidence. */
-	private hasLinkedValue(trace: LuaAuthoredSourceTrace): boolean {
-		const query = this.snapshot.symbolResolver.writtenSources;
-		let source = trace.root;
-		for (let step = 0; step < trace.sources.length; step++) {
-			const target = getLuaModuleAliasTarget(source.file, source.value);
-			if (target !== null && target.memberPath.length !== 0) {
-				const path = this.snapshot.resolveModule(target.referrer, target.module);
-				if (path !== undefined && this.snapshot.linkExports.get(path)?.has(buildModuleExportPathKey(target.memberPath))) return true;
-			}
-			const inputs = query.inputs(source);
-			if (inputs.kind === 'contributions' && inputs.sources.length === 1) source = inputs.sources[0];
-			else if (inputs.kind === 'boundary' && inputs.reason === 'member-read') {
-				const member = trace.memberReads.find(read => read.source === source);
-				if (member === undefined || member.origins.length !== 1) return false;
-				source = member.origins[0];
-			} else return false;
-		}
-		return false;
 	}
 
 	/** Prove each non-module binding on its own written consumer edge. */
@@ -318,7 +295,6 @@ export class LuaStaticSourceReads {
 		if (target === null || target.memberPath.length === 0) return undefined;
 		const path = this.snapshot.resolveModule(target.referrer, target.module);
 		if (path === undefined || !this.snapshot.getFileData(path)!.chunk.constModule) return undefined;
-		if (this.snapshot.linkExports.get(path)?.has(buildModuleExportPathKey(target.memberPath))) return undefined;
 		return this.authoredOrigin(file, expression);
 	}
 
@@ -333,6 +309,7 @@ export class LuaStaticSourceReads {
 		const origin = this.moduleOrigin(file, expression);
 		if (origin === undefined) return undefined;
 		if (origin.kind === 'binding-input') {
+			if (origin.declaration.extern) return { kind: 'link_value' };
 			switch (origin.declaration.kind) {
 				case 'bss': return { kind: 'bss_addr' };
 				case 'data': return { kind: 'data_addr' };

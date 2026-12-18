@@ -12,7 +12,7 @@ import {
 	type Ref,
 	type SymbolID,
 } from './model';
-import type { LuaModuleLinkExports, LuaProjectModuleBindings } from './module_resolution';
+import type { LuaProjectModuleBindings } from './module_resolution';
 import {
 	computeLuaDiagnosticsFromAnalysis,
 	getDefaultLuaBuiltinDescriptors,
@@ -52,7 +52,6 @@ export type LuaSemanticFrontendOptions = {
 	builtinDescriptors?: readonly LuaBuiltinDescriptor[];
 	extraGlobalNames?: readonly string[];
 	externalGlobalSymbols?: readonly LuaSymbolEntry[];
-	linkExports?: LuaModuleLinkExports;
 };
 
 // The binder already owns lexical identity. Only free names require a
@@ -162,7 +161,7 @@ export function buildLuaSemanticFrontend(
 	moduleBindings: LuaProjectModuleBindings,
 	options: LuaSemanticFrontendOptions = {},
 ): LuaSemanticFrontend {
-	const snapshot = buildLuaSemanticWorkspaceSnapshot(sources, moduleBindings, options.linkExports);
+	const snapshot = buildLuaSemanticWorkspaceSnapshot(sources, moduleBindings);
 	return buildLuaSemanticFrontendFromSnapshot(snapshot, options);
 }
 

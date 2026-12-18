@@ -36,9 +36,10 @@ export function evaluateProgramLinkValueExpression(
 ): NumberConstant {
 	switch (expression.kind) {
 		case 'export':
-			return values === undefined
-				? expression.value
-				: integerConstant(values.get(expression.exportPath)!);
+			if (values === undefined) return expression.value;
+			const address = values.get(expression.exportPath);
+			if (address === undefined) throw compileError('link-value', `Nothing in the link defines extern '${expression.exportPath}'.`, expression.range);
+			return integerConstant(address);
 		case 'number':
 			return expression.value;
 	}

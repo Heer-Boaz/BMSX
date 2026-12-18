@@ -1304,21 +1304,21 @@ return first.text, first.item == assets.data_other.item, first.item.spans[1] == 
 	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards,
 	cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
 			values('audio:bell', true, true, 3, false, 'café', false, 2, 33),
-			{ 'bmsx/assets': buildRomAssetSymbolModule(entries).source }, 'cart']),
+			{ 'bmsx/assets': buildRomAssetSymbolModule(entries) }, 'cart']),
 	]],
 ];
 
 /** One refusal: its code, the source it is in and the range of the responsible syntax (line, column, inclusive end). */
 export type Refusal = readonly [code: LuaDiagnosticCode, path: string, startLine: number, startColumn: number, endLine: number, endColumn: number];
 export type RefusedProgram = readonly [name: string, source: string, refusals: readonly Refusal[], modules?: Readonly<Record<string, string>>,
-	linkValues?: Readonly<Record<string, Readonly<Record<string, number>>>>];
+	externs?: readonly string[]];
 
 /** A program that requires const module `m`, whose body follows `module<const>` on line 1. */
 const constModule = (name: string, body: string, refusal: Refusal): RefusedProgram =>
 	[name, 'local m<const> = require("m")\nreturn m', [refusal], { m: `module<const>\n${body}` }];
 
 /** Programs the compiler refuses (tests/CONTRACTS.md, 9): every refusal it reaches, at the syntax that causes it. */
-const LINKED_MODULE = 'module<const>\nlocal len<const> = 0\nreturn { len = len }';
+const LINKED_MODULE = 'module<const>\nlocal len<extern>\nreturn { len = len }';
 export const REFUSED: readonly (readonly [topic: string, programs: readonly RefusedProgram[]])[] = [
 	['syntax and names', [
 		['a token where an expression belongs', 'local x = = 1', [['syntax', 'program', 1, 11, 1, 11]]],
@@ -1401,11 +1401,14 @@ export const REFUSED: readonly (readonly [topic: string, programs: readonly Refu
 	]],
 	// The linker places `len`; an operation on it is refused where it is written.
 	['link values', [
-		['an integer division by a linked zero', 'local m<const> = require("m")\nreturn 7 // m.len', [['link-value', 'program', 2, 8, 2, 17]],
-			{ m: LINKED_MODULE }, { m: { len: 0 } }],
-		['a bitwise operation on a linked fraction', 'local m<const> = require("m")\nreturn m.len / 2 | 1', [['link-value', 'program', 2, 8, 2, 20]],
-			{ m: LINKED_MODULE }, { m: { len: 3 } }],
-		['a word initializer that links to a fraction', 'local m<const> = require("m")\ndata half: word = m.len / 2\nreturn half',
-			[['link-value', 'program', 2, 19, 2, 27]], { m: LINKED_MODULE }, { m: { len: 3 } }],
+		['an integer division by a linked zero', 'local m<const> = require("m")\nreturn 7 // (m.len - m.len)', [['link-value', 'program', 2, 8, 2, 26]],
+			{ m: LINKED_MODULE }, ['len']],
+		['a bitwise operation on a linked fraction', 'local m<const> = require("m")\nreturn (m.len + 1) / 2 | 1', [['link-value', 'program', 2, 9, 2, 26]],
+			{ m: LINKED_MODULE }, ['len']],
+		['a word initializer that links to a fraction', 'local m<const> = require("m")\ndata half: word = (m.len + 1) / 2\nreturn half',
+			[['link-value', 'program', 2, 20, 2, 33]], { m: LINKED_MODULE }, ['len']],
+		['an extern nothing in the link defines', 'local m<const> = require("m")\nreturn m.len', [['link-value', 'm', 2, 7, 2, 9]],
+			{ m: LINKED_MODULE }],
+		['an extern outside a module<const>', 'local len<extern>\nreturn len', [['link-value', 'program', 1, 7, 1, 9]]],
 	]],
 ];

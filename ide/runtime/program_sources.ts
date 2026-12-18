@@ -11,7 +11,6 @@ export type ProgramSourceModule = {
 	sourcePath: string;
 	chunk: LuaChunk;
 	source: string;
-	linkValues?: ReadonlyMap<string, number>;
 };
 
 /** A module a program may include, by its text: project modules always count, library modules once required. */
@@ -20,7 +19,6 @@ export type ProgramSourceText = {
 	readonly sourcePath: string;
 	readonly source: string;
 	readonly role: 'project' | 'library' | 'generated';
-	readonly linkValues?: ReadonlyMap<string, number>;
 };
 
 export type ProgramSources = {
@@ -52,7 +50,7 @@ export function collectProgramSources(
 		if (module !== undefined) return module;
 		const text = available.get(path);
 		if (text === undefined) throw new Error(`Program module '${path}' is not available in this workspace.`);
-		module = { path, sourcePath: text.sourcePath, source: text.source, chunk: parseLuaChunk(text.source, path).chunk, linkValues: text.linkValues };
+		module = { path, sourcePath: text.sourcePath, source: text.source, chunk: parseLuaChunk(text.source, path).chunk };
 		parsed.set(path, module);
 		return module;
 	};

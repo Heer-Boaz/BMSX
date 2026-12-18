@@ -47,7 +47,7 @@ import { parseLuaChunkWithRecovery, updateLuaChunk, type ParsedLuaChunk } from '
 import { LuaCompletionAnalysis, LuaCompletion } from '../analysis/completion';
 import type { LuaSyntaxError } from '../errors';
 import { createSymbolId, type SemanticSymbolKind, type SymbolID } from './symbols';
-import type { LuaModuleLinkExports, LuaProjectModuleBindings } from './module_resolution';
+import type { LuaProjectModuleBindings } from './module_resolution';
 import { LUA_BUILTIN_TABLE_ITERATOR_ARGUMENTS } from '../builtin_descriptors';
 import {
 	findLuaModuleExport,
@@ -104,6 +104,8 @@ export type Decl = {
 	isGlobal: boolean;
 	/** `global<const>`: a read-only declaration of the global (Lua 5.5 §3.3.7). */
 	readOnly?: true;
+	/** `local x<extern>`: the address of the linker symbol `x`. */
+	extern?: true;
 	/** Only explicitly annotated locals carry a typed address view. */
 	pointerType?: LuaTypeReference;
 };
@@ -212,7 +214,6 @@ export class LuaSemanticWorkspaceSnapshot {
 		version: number,
 		files: readonly FileSemanticData[],
 		symbolResolver: WorkspaceSymbolResolver,
-		public readonly linkExports: LuaModuleLinkExports,
 	) {
 		this.version = version;
 		this.files = files;
@@ -250,17 +251,14 @@ function createWorkspaceSnapshotFromIndex(index: LuaProjectIndex): LuaSemanticWo
 		index.getVersion(),
 		index.orderedFiles,
 		index.symbolResolver,
-		index.linkExports,
 	);
 }
 
 export function buildLuaSemanticWorkspaceSnapshot(
 	sources: ReadonlyArray<LuaSemanticWorkspaceSnapshotInput>,
 	moduleBindings: LuaProjectModuleBindings,
-	linkExports?: LuaModuleLinkExports,
 ): LuaSemanticWorkspaceSnapshot {
 	const workspace = new LuaSemanticWorkspace(moduleBindings);
-	if (linkExports !== undefined) workspace.setLinkExports(linkExports);
 	const analyses = new Array<FileSemanticData>(sources.length);
 	for (let index = 0; index < sources.length; index += 1) {
 		const source = sources[index];
@@ -461,7 +459,6 @@ class LuaProjectIndex {
 	private resolver: WorkspaceSymbolResolver | undefined;
 	private version = 0;
 	private nextFileOrder = 1;
-	public linkExports: LuaModuleLinkExports = new Map();
 
 	constructor(private moduleBindings: LuaProjectModuleBindings) {}
 
@@ -474,13 +471,6 @@ class LuaProjectIndex {
 		if (bindings === this.moduleBindings) return false;
 		this.moduleBindings = bindings;
 		this.resolver = undefined;
-		this.version += 1;
-		return true;
-	}
-
-	public setLinkExports(exports: LuaModuleLinkExports): boolean {
-		if (exports === this.linkExports) return false;
-		this.linkExports = exports;
 		this.version += 1;
 		return true;
 	}
@@ -785,6 +775,7 @@ class SemanticBuilder {
 					const name = localAssignment.names[index];
 					const kind = localAssignment.attributes[index] !== null ? 'constant' : 'local';
 					const decl = this.declareLocal(name, kind, false);
+					if (localAssignment.attributes[index] === 'extern') decl.extern = true;
 					pending.push(decl);
 					const pointerTypeRef = localAssignment.pointerTypeRefs[index];
 					if (pointerTypeRef !== null) {
@@ -2311,6 +2302,7 @@ function toDecl(internal: InternalDecl): Decl {
 		visibleFrom: internal.visibleFrom,
 		isGlobal: internal.isGlobal,
 		readOnly: internal.readOnly,
+		extern: internal.extern,
 		pointerType: internal.pointerType,
 	};
 }
@@ -2370,12 +2362,6 @@ export class LuaSemanticWorkspace {
 
 	public setModuleBindings(bindings: LuaProjectModuleBindings): boolean {
 		if (!this.index.setModuleBindings(bindings)) return false;
-		this.snapshot = null;
-		return true;
-	}
-
-	public setLinkExports(exports: LuaModuleLinkExports): boolean {
-		if (!this.index.setLinkExports(exports)) return false;
 		this.snapshot = null;
 		return true;
 	}
