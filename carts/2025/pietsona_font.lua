@@ -69,7 +69,7 @@ local pulse<const> = {
 	['•'] = rom.image_pulse_8226, ['—'] = rom.image_pulse_8212, ['–'] = rom.image_pulse_45,
 	['█'] = rom.image_pulse_9608, ['¡'] = rom.image_pulse_161,
 }
-font.define('default', { ascii = pulse_ascii, glyphs = pulse, line_height = 10 })
+font.define('pulse', { ascii = pulse_ascii, glyphs = pulse, line_height = 10 })
 font.define('rush', { ascii = rush_ascii, line_height = 8 })
 
 local typesetter<const> = function(face)
@@ -81,6 +81,7 @@ local typesetter<const> = function(face)
 end
 
 return {
-	layout = typesetter(font.get('default')),
+	pulse = font.get('pulse'),
+	layout = typesetter(font.get('pulse')),
 	heading = typesetter(font.get('rush')),
 }

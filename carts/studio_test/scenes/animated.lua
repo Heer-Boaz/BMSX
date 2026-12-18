@@ -1,14 +1,13 @@
 local rom<const> = require('bmsx/assets')
-local system_glyphs<const> = require('gpu/system_glyphs')
-rodata idle_frames: word[] = { rom.image_studio_test_marker, system_glyphs['A'] }
+rodata idle_frames: word[] = { rom.image_studio_test_marker, rom.image_tiny_font_0x41 }
 rodata alternate_frames: word[] = {
-	system_glyphs['B'], system_glyphs['C'],
+	rom.image_tiny_font_0x42, rom.image_tiny_font_0x43,
 }
 rodata hidden_frames: word[] = {
-	system_glyphs['D'],
+	rom.image_tiny_font_0x44,
 }
 rodata sequence_frames: word[] = {
-	system_glyphs['E'], system_glyphs['F'],
+	rom.image_tiny_font_0x45, rom.image_tiny_font_0x46,
 }
 local scenes<const> = require('cartlib/world/scene_library')
 local prefab<const> = require('cartlib/world/prefab')

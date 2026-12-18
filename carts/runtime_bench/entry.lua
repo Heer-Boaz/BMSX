@@ -7,6 +7,8 @@ local world<const> = require('cartlib/world/world')
 local vblank<const> = require('cartlib/gx/vblank')
 local simulation<const> = require('simulation')
 local presentation<const> = require('presentation')
+local atlas<const> = require('cartlib/gx/atlas')
+local rom<const> = require('bmsx/assets')
 
 display.reset_320x240()
 input.add_player(1)
@@ -26,6 +28,8 @@ presentation.install()
 runtime_bench = simulation.state
 simulation.reset(3, 1)
 presentation.reset()
+-- The tiny font's atlas, once VRAM is configured.
+atlas.load(rom.texture_tiny_font)
 world.start()
 runtime_bench_ready = true
 

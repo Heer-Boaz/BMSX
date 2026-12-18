@@ -6,6 +6,7 @@ local custom_visual_component<const> = require('cartlib/component/custom_visual_
 local surface_component<const> = require('cartlib/component/surface_component')
 local rectangle_component<const> = require('cartlib/component/rectangle_component')
 local overlay_component<const> = require('overlay_component')
+local pulse<const> = require('pietsona_font').pulse
 
 local presentation<const> = {
 	sprite = 'p3.sprite', text = 'p3.text', surface = 'p3.surface',
@@ -38,7 +39,7 @@ function presentation.register()
 	prefab.define({ def_id = presentation.graphic, class = graphic,
 		components = { function(owner) return custom_visual_component.new(owner, owner) end } })
 	prefab.define({ def_id = presentation.sprite, class = sprite_object })
-	prefab.define({ def_id = presentation.text, class = text_object })
+	prefab.define({ def_id = presentation.text, class = text_object, defaults = { font = pulse } })
 	prefab.define({ def_id = presentation.surface, class = surface,
 		components = { function(owner) return surface_component.new(owner, owner) end } })
 	prefab.define({ def_id = presentation.rectangle, class = rectangle,

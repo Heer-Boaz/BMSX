@@ -11,6 +11,8 @@ local bt_system<const> = require('cartlib/behaviour_tree/bt_system')
 local timeline_system<const> = require('cartlib/timeline/timeline_system')
 local game<const> = require('game')
 local renderer<const> = require('scene_renderer')
+local atlas<const> = require('cartlib/gx/atlas')
+local rom<const> = require('bmsx/assets')
 local vblank_pending = 0
 
 display.reset_320x240()
@@ -38,6 +40,8 @@ local init<const> = function()
 end
 init()
 starcatch = game.new()
+-- The tiny font's atlas, once VRAM is configured.
+atlas.load(rom.texture_tiny_font)
 world.start()
 
 while true do

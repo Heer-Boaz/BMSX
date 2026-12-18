@@ -1,4 +1,3 @@
-local system_glyphs<const> = require('gpu/system_glyphs')
 local command_list<const> = require('cartlib/gx/command_list')
 local byte<const> = string.byte
 local read_utf8<const> = utf8.read
@@ -50,9 +49,6 @@ function font_catalog.replace(id, definition)
 end
 
 function font_catalog.get(id)
-	if id == 'default' and not fonts[id] then
-		return build_font(id, { glyphs = system_glyphs, line_height = 6 })
-	end
 	return fonts[id]
 end
 

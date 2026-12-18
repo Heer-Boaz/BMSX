@@ -1,4 +1,5 @@
-local system_glyphs<const> = require('gpu/system_glyphs')
+local rom<const> = require('bmsx/assets')
+local tiny_font<const> = require('tiny_font')
 local scenes<const> = require('cartlib/world/scene_library')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -32,10 +33,10 @@ end
 function text_scene.register()
 	font.define('studio_test.caption', {
 		glyphs = {
-			['S'] = system_glyphs['S'], ['T'] = system_glyphs['T'],
-			['U'] = system_glyphs['U'], ['D'] = system_glyphs['D'],
-			['I'] = system_glyphs['I'], ['O'] = system_glyphs['O'],
-			['?'] = system_glyphs['?'], [' '] = system_glyphs[' '],
+			['S'] = rom.image_tiny_font_0x53, ['T'] = rom.image_tiny_font_0x54,
+			['U'] = rom.image_tiny_font_0x55, ['D'] = rom.image_tiny_font_0x44,
+			['I'] = rom.image_tiny_font_0x49, ['O'] = rom.image_tiny_font_0x4f,
+			['?'] = rom.image_tiny_font_0x3f, [' '] = rom.image_tiny_font_0x20,
 		},
 		line_height = 10, advance_padding = 2,
 	})
@@ -43,7 +44,7 @@ function text_scene.register()
 		defaults = { font = font.get('studio_test.caption'), text = 'STUDIO', color = 0xff26a3bb },
 		components = { function(owner) return text_component.new(owner, owner) end } })
 	prefab.define({ def_id = 'studio_test.default_text', class = object_2d,
-		components = { text_component.factory({ text = 'Default', color = 0xffbd7841 }) } })
+		components = { text_component.factory({ text = 'Default', color = 0xffbd7841, font = tiny_font }) } })
 	scenes.register('studio_test.text', { objects = {
 		{ member_id = 'caption', definition_id = 'studio_test.caption', x = 32, y = 48,
 			options = { text = 'STUDIO' } },

@@ -1,5 +1,6 @@
 module<entry>
 local rom<const> = require('bmsx/assets')
+local atlas<const> = require('cartlib/gx/atlas')
 local display<const> = require('cartlib/gx/display')
 local vblank<const> = require('cartlib/gx/vblank')
 local world<const> = require('cartlib/world/world')
@@ -70,6 +71,8 @@ function new_game()
 end
 
 new_game()
+-- The tiny font's atlas, once VRAM is configured.
+atlas.load(rom.texture_tiny_font)
 world.start()
 -- The Studio evaluator compiles at runtime without link-time imports.
 studio_test_world = world

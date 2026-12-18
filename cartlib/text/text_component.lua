@@ -21,7 +21,6 @@ function text_component._initialize(self, input, defaults)
 	if defaults == nil then defaults = empty_definition end
 	self.font = input.font
 	if self.font == nil then self.font = defaults.font end
-	if self.font == nil then self.font = font_catalog.get('default') end
 	self.line_height = input.line_height
 	if self.line_height == nil then self.line_height = defaults.line_height end
 	if self.line_height == nil then self.line_height = self.font.line_height end

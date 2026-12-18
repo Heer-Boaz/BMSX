@@ -7,6 +7,7 @@ local actioneffect_component<const> = require('cartlib/actioneffects/actioneffec
 local input_component<const> = require('cartlib/input/actioneffect/actioneffect_component')
 local custom_visual<const> = require('cartlib/component/custom_visual_component')
 local text_component<const> = require('cartlib/text/text_component')
+local tiny_font<const> = require('tiny_font')
 local renderer<const> = require('scene_renderer')
 local actions<const> = require('actions')
 local poses<const> = require('poses')
@@ -64,6 +65,7 @@ function combat.install()
 	prefab.define({ def_id = 'starcatch.caption', class = caption,
 		defaults = {
 			text = '',
+			font = tiny_font,
 			color = 0xffffffff,
 			center_block_width = 320,
 			order = 1000,

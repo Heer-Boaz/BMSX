@@ -4,6 +4,7 @@ local object_2d<const> = require('cartlib/world/object_2d')
 local visual_component<const> = require('cartlib/component/visual_component')
 local text_component<const> = require('cartlib/text/text_component')
 local simulation<const> = require('simulation')
+local tiny_font<const> = require('tiny_font')
 
 local presentation<const> = {}
 local names<const> = { 'LUA TABLES', 'WORLD NO DRAW', 'WORLD DRAW' }
@@ -28,7 +29,7 @@ end
 function presentation.install()
 	prefab.define({ def_id = 'bench.visual', components = { create_visual } })
 	prefab.define({ def_id = 'bench.caption', class = object_2d,
-		components = { text_component.factory({ id_local = 'text', color = 0xffffffff }) } })
+		components = { text_component.factory({ id_local = 'text', color = 0xffffffff, font = tiny_font }) } })
 end
 
 function presentation.reset()
