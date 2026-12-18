@@ -358,9 +358,11 @@ code; only the first keeps the linker ignorant of Lua source generation.
      2026 cart tests fault in `image.acquire` on the title screen
      (`cause 34h`, address 0) on master too, so they could not check
      sound here.
-   - Still open: AEM is cartlib, but its playback test lives in
-     `tests/machine/aem_playback.test.ts`. It belongs in a cartlib test
-     cart.
+   - Follow-up: AEM is cartlib, so its playback test moved from
+     `tests/machine` to `carts/cartlib_test/tests/aem_assert.lua`. It
+     tests the cartlib contract from guest Lua (playbacks, completions,
+     channels, transport) and reads only APU registers; the APU's own
+     sound output is the machine suite's concern.
 5. Other converters.
 6. Remove cartlib knowledge from BMSX.
 7. Verify standalone builds.

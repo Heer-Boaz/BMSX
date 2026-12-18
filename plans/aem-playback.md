@@ -339,13 +339,14 @@ de TS-sommen zijn al breed. Geen simulatie van een deler of interne chipcycli.
   De ALARM-interrupt levert inzetten, gates en curvepunten, geen game-events.
   De gemeten voorbereiding op −64 is de gekozen voorloop; patchgroepen
   krijgen minimaal acht samples. Het is geen latencygarantie bij overbelasting.
-* [Spelerproeven](../tests/machine/aem_playback.test.ts) op O0/O3 in TS en
-  C++ vergelijken PCM en waarnemingen. Getest: een akkoord van 19 met twee
-  identieke stereo-uitvoeringen, verdringing van twee van 32 noten,
-  onderbreken tijdens pauze en herstart met echo, natuurlijke release,
-  fractionele lus met rust en pauze en beide helften van de crossfade.
-  Alle proeven controleren ook LATE en DROP. De ROM-scan leest een echte
-  `.score`; Studio maakt een benoemd kanaal en formatteert transportacties.
+* De [AEM-proeven](../carts/cartlib_test/tests/aem_assert.lua) draaien als
+  cartlib-test in de testcart en lezen alleen APU-registers: rust houdt de
+  uitvoering vast, eindactie bereikt de oorspronkelijke zender, identieke
+  stereo-uitvoeringen en verdringing van twee van 32 noten, stop tijdens
+  pauze, pauze en hervatten, lussynchronisatie, crossfade en curve. Alle
+  proeven controleren ook LATE en DROP. Of de APU de opdrachten goed laat
+  klinken is een machinetest, geen AEM-test. Studio maakt een benoemd kanaal
+  en formatteert transportacties.
 * De cartproeven voor `2025`, `nemesis_s`, `pietious`, `starcatch` en
   `apu_manual` gebruiken geen vaste stemmenroute. De integratie van de
   afzonderlijke cartbranch `2026` en de kosten op de fysieke Mini zijn

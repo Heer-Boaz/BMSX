@@ -1,3 +1,4 @@
+local aem<const> = require('cartlib/aem')
 local input_system<const> = require('cartlib/input/input_system')
 local overlap_2d_system<const> = require('cartlib/collision/overlap_2d_system')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
@@ -14,5 +15,5 @@ return {
 	gameplay_interval_vblanks = tick_interval_vblanks,
 	frame_interval_vblanks = tick_interval_vblanks,
 	spaces = { 'main' },
-	ticks = { input_system.frame_tick, input_system.gameplay_tick, overlap_2d_system.tick },
+	ticks = { aem.tick, input_system.frame_tick, input_system.gameplay_tick, overlap_2d_system.tick },
 }

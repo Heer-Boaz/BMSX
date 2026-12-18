@@ -1,0 +1,33 @@
+channels:
+    band: { max_playbacks: 1 }
+    hits: { max_playbacks: 2 }
+events:
+    aem_test.tone:
+        channel: hits
+        rules:
+            - go: { audio: { $asset: audio:held } }
+    aem_test.cue:
+        channel: band
+        on_finished: aem_test.done
+        rules:
+            - go: { audio: { $asset: audio:echo } }
+    aem_test.replace:
+        channel: band
+        rules:
+            - go: { music_transition: { audio: { $asset: audio:other }, crossfade_ms: 100 } }
+    aem_test.fade_out:
+        channel: band
+        rules:
+            - go: { fade: { channel: band } }
+    aem_test.next_bar:
+        channel: band
+        rules:
+            - go: { music_transition: { audio: { $asset: audio:other }, sync: loop } }
+    aem_test.hold:
+        channel: band
+        rules:
+            - go: { pause: { channel: band } }
+    aem_test.continue:
+        channel: band
+        rules:
+            - go: { resume: { channel: band } }
