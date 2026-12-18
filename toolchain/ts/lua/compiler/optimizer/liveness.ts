@@ -120,6 +120,8 @@ export function visitInstructionUses<T>(
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
+		case OpCode.SAL:
+		case OpCode.SAR:
 		case OpCode.EQ:
 		case OpCode.LT:
 		case OpCode.LE:
@@ -215,6 +217,8 @@ export function visitInstructionDefs<T>(
 		case OpCode.BXOR:
 		case OpCode.SHL:
 		case OpCode.SHR:
+		case OpCode.SAL:
+		case OpCode.SAR:
 		case OpCode.CONCAT:
 		case OpCode.UNM:
 		case OpCode.NOT:

@@ -31,6 +31,18 @@ export function luaShiftRight(value: number, count: number): number {
 	if (count >= 32 || count <= -32) return 0;
 	return count < 0 ? value << -count : (value >>> count) | 0;
 }
+// The arithmetic shifts keep the sign: a right shift past the word fills it
+// with the sign bit, as floor division by 2^count does.
+export function luaArithmeticShiftLeft(value: number, count: number): number {
+	if (count >= 32) return 0;
+	if (count <= -32) return value >> 31;
+	return count < 0 ? value >> -count : value << count;
+}
+export function luaArithmeticShiftRight(value: number, count: number): number {
+	if (count >= 32) return value >> 31;
+	if (count <= -32) return 0;
+	return count < 0 ? value << -count : value >> count;
+}
 export const enum NumericOrder { Less = -1, Equal = 0, Greater = 1, Unordered = 2 }
 export function luaCompareIntegerFloat(integer: number, value: number): NumericOrder {
 	// JS represents every int32 and binary32 exactly. No fround on the Integer.

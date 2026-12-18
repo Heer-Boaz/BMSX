@@ -5,7 +5,7 @@ import { scanNumeral } from '../../../machine/ts/machine/cpu/values/numeral';
 import { valueIsInteger } from '../../../machine/ts/machine/cpu/values/value';
 import {
 	luaFloatResultBits, luaFloatToInteger, luaIntegerFloorDivide, luaIntegerModulo,
-	luaFloatFloorDivideBits, luaFloatModuloBits, luaShiftLeft, luaShiftRight
+	luaFloatFloorDivideBits, luaFloatModuloBits, luaShiftLeft, luaShiftRight, luaArithmeticShiftLeft, luaArithmeticShiftRight,
 } from '../../../machine/ts/spec/blua32/numeric';
 import { luaPow } from '../../../machine/ts/spec/blua32/pow';
 import { LuaBinaryOperator, LuaUnaryOperator } from './syntax/ast';
@@ -40,7 +40,8 @@ export function evaluateNumberUnary(operator: LuaUnaryOperator, value: NumberCon
 export function evaluateNumberBinary(operator: LuaBinaryOperator, left: NumberConstant, right: NumberConstant): NumberConstant | undefined {
 	const integers = left.kind === 'integer' && right.kind === 'integer';
 	if (operator === LuaBinaryOperator.BitwiseOr || operator === LuaBinaryOperator.BitwiseXor || operator === LuaBinaryOperator.BitwiseAnd
-		|| operator === LuaBinaryOperator.ShiftLeft || operator === LuaBinaryOperator.ShiftRight) {
+		|| operator === LuaBinaryOperator.ShiftLeft || operator === LuaBinaryOperator.ShiftRight
+		|| operator === LuaBinaryOperator.ArithmeticShiftLeft || operator === LuaBinaryOperator.ArithmeticShiftRight) {
 		const a = numberConstantInteger(left), b = numberConstantInteger(right);
 		if (a === null || b === null) return undefined;
 		switch (operator) {
@@ -49,6 +50,8 @@ export function evaluateNumberBinary(operator: LuaBinaryOperator, left: NumberCo
 			case LuaBinaryOperator.BitwiseAnd: return integerConstant(a & b);
 			case LuaBinaryOperator.ShiftLeft: return integerConstant(luaShiftLeft(a, b));
 			case LuaBinaryOperator.ShiftRight: return integerConstant(luaShiftRight(a, b));
+			case LuaBinaryOperator.ArithmeticShiftLeft: return integerConstant(luaArithmeticShiftLeft(a, b));
+			case LuaBinaryOperator.ArithmeticShiftRight: return integerConstant(luaArithmeticShiftRight(a, b));
 		}
 	}
 	if (integers) {

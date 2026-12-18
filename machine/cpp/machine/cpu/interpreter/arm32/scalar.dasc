@@ -326,13 +326,14 @@
 |
 |.macro shift, forward, reverse
 |  integers
-|// ARM only uses the low byte of a shift count. BLua uses all 32 bits.
+|// ARM shifts by the low byte of the count and BLua by all 32 bits. Saturated
+|// to -64..63, every count past the word is a shift by 32..64: zero, or the
+|// sign word for ASR. SSAT takes the saturation width-1.
+|  ssat CARG3, #6, CARG3
 |  cmp CARG3, #0
 |  rsblt CARG3, CARG3, #0
 |  forward..ge CARG1, CARG1, CARG3
 |  reverse..lt CARG1, CARG1, CARG3
-|  cmp CARG3, #32
-|  movhs CARG1, #0
 |.endmacro
 |
 |.macro divrem
@@ -456,17 +457,36 @@
 |  binary_form BXOR, BXOR, VV, bitwise, eor, 0
 |  binary_form SHL, SHL, VV, shift, lsl, lsr
 |  binary_form SHR, SHR, VV, shift, lsr, lsl
+|  binary_form SAL, SAL, VV, shift, lsl, asr
+|  binary_form SAR, SAR, VV, shift, asr, lsl
 |
-|// BC_SAR: A = B // 2^C. An integer shifts and a Float divides by the
+|// A shift by a literal count C, 0..31: an Integer shifts; the runtime takes
+|// any other operand.
+|.macro shift_literal, label, op
+|=>BC_..label:
+|  decode_RB8 RB, INS
+|   ubfx RC, INS, #16, #7  // C. UBFX takes width-1.
+|  ldrd CARG12, [BASE, RB]
+|  cmp CARG2, #tag_int
+|  bne ->done
+|  op CARG1, CARG1, RC
+|  result cost_..label
+|.endmacro
+|  shift_literal SHLI, lsl
+|  shift_literal SHRI, lsr
+|  shift_literal SALI, lsl
+|  shift_literal SARI, asr
+|
+|// BC_IDIVP2: A = B // 2^C. An integer shifts and a Float divides by the
 |// binary32 word of 2^C, (127+C)<<23; the runtime takes any other operand.
-|=>BC_SAR:
+|=>BC_IDIVP2:
 |  decode_RB8 RB, INS
 |   ubfx RC, INS, #16, #7  // C. UBFX takes width-1.
 |  ldrd CARG12, [BASE, RB]
 |  cmp CARG2, #tag_int
 |  bne >1
 |  asr CARG1, CARG1, RC
-|  result cost_SAR
+|  result cost_IDIVP2
 |1:
 |  cmp CARG2, #tag_float
 |  bne ->done
@@ -474,7 +494,7 @@
 |  lsl CARG2, CARG2, #23
 |  bl extern number_idiv
 |  mov CARG2, #tag_float
-|  result cost_SAR
+|  result cost_IDIVP2
 |
 |// vm_arm.dasc vmeta_arith_vn/nv/vv. Pass the original operands,
 |// not their numeric conversions, the event and the destination.

@@ -147,13 +147,16 @@ export function encodeFunctionBytecode(
 	};
 	const str = (constIndex: number): number => intern(kgc, { kind: 'value', constIndex });
 	const num = (constIndex: number): number => intern(kn, { kind: 'value', constIndex });
-	// A floor division by an integer constant 2^k is SAR with C = k.
-	const shiftCount = (instruction: Instruction): number => {
-		if (instruction.op !== OpCode.FLOORDIV || !isRkConstant(instruction, RK_C)) return -1;
+	// The literal C of a shift by an integer constant 0..31 (SHLI..SARI) or of a
+	// floor division by an integer constant 2^C (IDIVP2); otherwise -1.
+	const literalCount = (instruction: Instruction): number => {
+		const op = instruction.op;
+		if ((op !== OpCode.FLOORDIV && (op < OpCode.SHL || op > OpCode.SAR)) || !isRkConstant(instruction, RK_C)) return -1;
 		const value = constPool[rkConstIndex(instruction.c)];
 		if (value === null || typeof value !== 'object' || value.kind !== 'integer') return -1;
-		const divisor = value.word | 0;
-		return divisor > 0 && (divisor & (divisor - 1)) === 0 ? 31 - Math.clz32(divisor) : -1;
+		const word = value.word | 0;
+		if (op !== OpCode.FLOORDIV) return word >= 0 && word < 32 ? word : -1;
+		return word > 0 && (word & (word - 1)) === 0 ? 31 - Math.clz32(word) : -1;
 	};
 	const pri = (constIndex: number): number => {
 		const value = constPool[constIndex];
@@ -172,7 +175,7 @@ export function encodeFunctionBytecode(
 			if (isRkConstant(instruction, RK_C) && isString(rkConstIndex(instruction.c))) str(rkConstIndex(instruction.c));
 		} else if (op === OpCode.SETT) {
 			if (isRkConstant(instruction, RK_B) && isString(rkConstIndex(instruction.b))) str(rkConstIndex(instruction.b));
-		} else if (isArithmetic(op) && shiftCount(instruction) < 0) {
+		} else if (isArithmetic(op) && literalCount(instruction) < 0) {
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
 			if (cConst !== bConst) {
 				const constIndex = rkConstIndex(cConst ? instruction.c : instruction.b);
@@ -227,11 +230,12 @@ export function encodeFunctionBytecode(
 		};
 		const branch = (target: number): void => emit(index, instructionAD(Bc.JMP, 0, 0), target);
 
-		const shift = shiftCount(instruction);
+		const count = literalCount(instruction);
 		if (isClosureLoad(instruction)) {
 			emit(index, instructionAD(Bc.FNEW, a, intern(kgc, closureConstant(instruction))));
-		} else if (shift >= 0) {
-			emit(index, instructionABC(Bc.SAR, a, operandRegister(b, RK_B), shift));
+		} else if (count >= 0) {
+			const bc = op === OpCode.FLOORDIV ? Bc.IDIVP2 : Bc.SHLI + op - OpCode.SHL;
+			emit(index, instructionABC(bc, a, operandRegister(b, RK_B), count));
 		} else if (isArithmetic(op)) {
 			const variant = BC_ARITH_OPERATIONS.indexOf(op);
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
@@ -349,9 +353,10 @@ export function encodeFunctionBytecode(
 				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, a, b)); break;
 				case OpCode.LEN: emit(index, instructionAD(Bc.LEN, a, b)); break;
 				case OpCode.BNOT: emit(index, instructionAD(Bc.BNOT, a, b)); break;
-				case OpCode.POW: case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR: case OpCode.SHL: case OpCode.SHR: {
-					const bc = op === OpCode.POW ? Bc.POW : op === OpCode.BAND ? Bc.BAND : op === OpCode.BOR ? Bc.BOR
-						: op === OpCode.BXOR ? Bc.BXOR : op === OpCode.SHL ? Bc.SHL : Bc.SHR;
+				case OpCode.POW: case OpCode.BAND: case OpCode.BOR: case OpCode.BXOR:
+				case OpCode.SHL: case OpCode.SHR: case OpCode.SAL: case OpCode.SAR: {
+					// POW..SAR keep the OpCode order.
+					const bc = Bc.POW + op - OpCode.POW;
 					const left = operandRegister(b, RK_B);
 					emit(index, instructionABC(bc, a, left, operandRegister(c, RK_C)));
 					break;

@@ -21,8 +21,8 @@ namespace bmsx {
 enum class MachineString : uint32_t {
 	IndexKey, NewIndexKey, LengthKey, CallKey, CloseKey, ConcatKey, EqualKey, LessKey, LessEqualKey,
 	MetatableKey, ToStringKey, NameKey, ModeKey, PackCountKey,
-	// Arithmetic events in OpCode order ADD..SHR, then the unary events.
-	AddKey, SubKey, MulKey, DivKey, ModKey, IdivKey, PowKey, BandKey, BorKey, BxorKey, ShlKey, ShrKey, UnmKey, BnotKey,
+	// Arithmetic events in OpCode order ADD..SAR, then the unary events.
+	AddKey, SubKey, MulKey, DivKey, ModKey, IdivKey, PowKey, BandKey, BorKey, BxorKey, ShlKey, ShrKey, SalKey, SarKey, UnmKey, BnotKey,
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
@@ -37,7 +37,7 @@ inline constexpr size_t MACHINE_STRING_COUNT = static_cast<size_t>(MachineString
 inline constexpr std::array<std::string_view, MACHINE_STRING_COUNT> MACHINE_STRING_TEXTS = {
 	"__index", "__newindex", "__len", "__call", "__close", "__concat", "__eq", "__lt", "__le",
 	"__metatable", "__tostring", "__name", "__mode", "n",
-	"__add", "__sub", "__mul", "__div", "__mod", "__idiv", "__pow", "__band", "__bor", "__bxor", "__shl", "__shr", "__unm", "__bnot",
+	"__add", "__sub", "__mul", "__div", "__mod", "__idiv", "__pow", "__band", "__bor", "__bxor", "__shl", "__shr", "__sal", "__sar", "__unm", "__bnot",
 	"error in error handling",
 	"Attempted to get length of an unsupported value.",
 	"Attempted to call a non-function value.",

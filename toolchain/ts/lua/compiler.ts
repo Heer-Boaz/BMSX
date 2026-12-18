@@ -2817,6 +2817,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case LuaBinaryOperator.BitwiseAnd:
 			case LuaBinaryOperator.ShiftLeft:
 			case LuaBinaryOperator.ShiftRight:
+			case LuaBinaryOperator.ArithmeticShiftLeft:
+			case LuaBinaryOperator.ArithmeticShiftRight:
 			case LuaBinaryOperator.Add:
 			case LuaBinaryOperator.Subtract:
 			case LuaBinaryOperator.Multiply:
@@ -4564,6 +4566,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case LuaBinaryOperator.BitwiseXor:
 			case LuaBinaryOperator.ShiftLeft:
 			case LuaBinaryOperator.ShiftRight:
+			case LuaBinaryOperator.ArithmeticShiftLeft:
+			case LuaBinaryOperator.ArithmeticShiftRight:
 				return true;
 			default:
 				return false;
@@ -5004,6 +5008,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			case LuaBinaryOperator.ShiftRight:
 				this.compileArithmetic(OpCode.SHR, expression.left, expression.right, target);
+				return;
+			case LuaBinaryOperator.ArithmeticShiftLeft:
+				this.compileArithmetic(OpCode.SAL, expression.left, expression.right, target);
+				return;
+			case LuaBinaryOperator.ArithmeticShiftRight:
+				this.compileArithmetic(OpCode.SAR, expression.left, expression.right, target);
 				return;
 			case LuaBinaryOperator.Add:
 				this.compileArithmetic(OpCode.ADD, expression.left, expression.right, target);

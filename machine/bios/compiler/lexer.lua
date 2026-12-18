@@ -411,6 +411,17 @@ function lexer.next(state)
 		state.token_kind = token.floor_divide
 		return
 	end
+	if (code == ascii_less or code == ascii_greater) and state.current_code == code then
+		advance(state)
+		local arithmetic<const> = state.current_code == code
+		if arithmetic then advance(state) end
+		if code == ascii_less then
+			state.token_kind = arithmetic and token.arithmetic_shift_left or token.shift_left
+		else
+			state.token_kind = arithmetic and token.arithmetic_shift_right or token.shift_right
+		end
+		return
+	end
 	if state.current_code == ascii_equal then
 		local combined_kind
 		if code == ascii_equal then

@@ -121,9 +121,12 @@ function codegen.number_operand(state, value)
 	end
 end
 
--- A floor division by an integer constant 2^k is SAR with C = k.
-function codegen.shift_count(value)
-	if type(value) ~= 'number' or number_type(value) ~= 'integer' or value <= 0 or value & (value - 1) ~= 0 then return end
+-- The literal C of a shift by an integer constant 0..31 or, for power, of a
+-- floor division by an integer constant 2^C.
+function codegen.literal_count(value, power)
+	if type(value) ~= 'number' or number_type(value) ~= 'integer' then return end
+	if not power then return value >= 0 and value < 32 and value or nil end
+	if value <= 0 or value & (value - 1) ~= 0 then return end
 	local count = 0
 	while value > 1 do
 		value = value >> 1

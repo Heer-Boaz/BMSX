@@ -51,6 +51,10 @@ local syntax<const> = {
 	binary_or = 14,
 	binary_bitwise_and = 15,
 	binary_concat = 16,
+	binary_shift_left = 17,
+	binary_shift_right = 18,
+	binary_arithmetic_shift_left = 19,
+	binary_arithmetic_shift_right = 20,
 }
 
 return syntax

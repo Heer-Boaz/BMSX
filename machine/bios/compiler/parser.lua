@@ -63,6 +63,7 @@ local parse_unary_expression
 local parse_multiplicative_expression
 local parse_additive_expression
 local parse_concat_expression
+local parse_shift_expression
 local parse_bitwise_and_expression
 local parse_comparison_expression
 local parse_and_expression
@@ -109,6 +110,13 @@ local comparison_operator_by_token<const> = {
 	[token.less_equal] = syntax.binary_less_equal,
 	[token.greater] = syntax.binary_greater,
 	[token.greater_equal] = syntax.binary_greater_equal,
+}
+
+local shift_operator_by_token<const> = {
+	[token.shift_left] = syntax.binary_shift_left,
+	[token.shift_right] = syntax.binary_shift_right,
+	[token.arithmetic_shift_left] = syntax.binary_arithmetic_shift_left,
+	[token.arithmetic_shift_right] = syntax.binary_arithmetic_shift_right,
 }
 
 local bitwise_and_operator_by_token<const> = {
@@ -353,10 +361,18 @@ parse_concat_expression = function(state)
 		right = parse_concat_expression(state), line = left.line, column = left.column}
 end
 
-parse_bitwise_and_expression = function(state)
+parse_shift_expression = function(state)
 	return parse_left_associative_expression(
 		state,
 		parse_concat_expression,
+		shift_operator_by_token
+	)
+end
+
+parse_bitwise_and_expression = function(state)
+	return parse_left_associative_expression(
+		state,
+		parse_shift_expression,
 		bitwise_and_operator_by_token
 	)
 end

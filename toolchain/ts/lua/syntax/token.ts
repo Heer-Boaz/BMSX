@@ -34,6 +34,8 @@ export const enum LuaTokenType {
 	GreaterEqual,
 	ShiftLeft,
 	ShiftRight,
+	ArithmeticShiftLeft,
+	ArithmeticShiftRight,
 	FloorDivide,
 	Colon,
 	DoubleColon,

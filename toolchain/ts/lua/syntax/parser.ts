@@ -121,6 +121,8 @@ const BITWISE_AND_BINARY_OPERATORS: readonly LuaBinaryOperatorSpec[] = [[LuaToke
 const SHIFT_BINARY_OPERATORS: readonly LuaBinaryOperatorSpec[] = [
 	[LuaTokenType.ShiftLeft, LuaBinaryOperator.ShiftLeft],
 	[LuaTokenType.ShiftRight, LuaBinaryOperator.ShiftRight],
+	[LuaTokenType.ArithmeticShiftLeft, LuaBinaryOperator.ArithmeticShiftLeft],
+	[LuaTokenType.ArithmeticShiftRight, LuaBinaryOperator.ArithmeticShiftRight],
 ];
 const ADDITIVE_BINARY_OPERATORS: readonly LuaBinaryOperatorSpec[] = [
 	[LuaTokenType.Plus, LuaBinaryOperator.Add],

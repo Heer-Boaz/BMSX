@@ -179,14 +179,14 @@ export class LuaLexer {
 				return;
 			case '<':
 				if (this.match('<')) {
-					this.pushToken(LuaTokenType.ShiftLeft, null);
+					this.pushToken(this.match('<') ? LuaTokenType.ArithmeticShiftLeft : LuaTokenType.ShiftLeft, null);
 					return;
 				}
 				this.pushToken(this.match('=') ? LuaTokenType.LessEqual : LuaTokenType.Less, null);
 				return;
 			case '>':
 				if (this.match('>')) {
-					this.pushToken(LuaTokenType.ShiftRight, null);
+					this.pushToken(this.match('>') ? LuaTokenType.ArithmeticShiftRight : LuaTokenType.ShiftRight, null);
 					return;
 				}
 				this.pushToken(this.match('=') ? LuaTokenType.GreaterEqual : LuaTokenType.Greater, null);

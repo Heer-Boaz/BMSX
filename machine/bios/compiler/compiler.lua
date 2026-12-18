@@ -28,6 +28,20 @@ local opcode_by_binary_operator<const> = {
 	[syntax.binary_floor_divide] = isa.op_idivvv,
 	[syntax.binary_modulus] = isa.op_modvv,
 	[syntax.binary_bitwise_and] = isa.op_band,
+	[syntax.binary_shift_left] = isa.op_shl,
+	[syntax.binary_shift_right] = isa.op_shr,
+	[syntax.binary_arithmetic_shift_left] = isa.op_sal,
+	[syntax.binary_arithmetic_shift_right] = isa.op_sar,
+}
+
+-- A shift by an integer constant 0..31 and a floor division by an integer
+-- constant 2^C name C as a literal.
+local literal_opcode_by_binary_operator<const> = {
+	[syntax.binary_floor_divide] = isa.op_idivp2,
+	[syntax.binary_shift_left] = isa.op_shli,
+	[syntax.binary_shift_right] = isa.op_shri,
+	[syntax.binary_arithmetic_shift_left] = isa.op_sali,
+	[syntax.binary_arithmetic_shift_right] = isa.op_sari,
 }
 
 local comparison_operators<const> = {
@@ -339,16 +353,19 @@ local emit_binary_expression<const> = function(state, words, expression, target,
 		return emit_comparison_expression(state, words, expression, target, target_is_temporary)
 	end
 	local temporary_base<const> = state.free_register
-	local shift<const> = operator == syntax.binary_floor_divide and codegen.shift_count(expression.right.constant_value)
-	if shift then
-		emit_abc(words, isa.op_sar, target, emit_value_register(state, words, expression.left), shift)
+	local literal_opcode<const> = literal_opcode_by_binary_operator[operator]
+	local count<const> = literal_opcode
+		and codegen.literal_count(expression.right.constant_value, literal_opcode == isa.op_idivp2)
+	if count then
+		emit_abc(words, literal_opcode, target, emit_value_register(state, words, expression.left), count)
 		state.free_register = temporary_base
 		return target
 	end
 	local opcode<const> = opcode_by_binary_operator[operator]
-	-- One number constant selects VN or NV; BAND has only the VV form.
-	local right = opcode ~= isa.op_band and codegen.number_operand(state, expression.right.constant_value)
-	local left = not right and opcode ~= isa.op_band and codegen.number_operand(state, expression.left.constant_value)
+	-- One number constant selects VN or NV of ADD..IDIV; the others have only the VV form.
+	local constant_forms<const> = opcode < isa.op_pow
+	local right = constant_forms and codegen.number_operand(state, expression.right.constant_value)
+	local left = not right and constant_forms and codegen.number_operand(state, expression.left.constant_value)
 	if not left then left = emit_value_register(state, words, expression.left) end
 	if not right then right = emit_value_register(state, words, expression.right) end
 	codegen.emit_arithmetic(words, opcode, target, left, right)

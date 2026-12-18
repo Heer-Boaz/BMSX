@@ -56,6 +56,8 @@ local ok = pcall(function() local f <close> = closer('f') error('boom') end)
 local u = '\\u{48}\\u{20AC}\\u{7FFFFFFF}'
 return log, r1, r2, ok, (pcall(function() local x <close> = 1 end)), u == 'H\\226\\130\\172\\253\\191\\191\\191\\191\\191']])
 return chunk()`, ['body b a c1 c2 d f! ', 'r1', 'r2', false, false, true]],
+	['loaded code shifts with the precedence of Lua', `return (load('local x, n = ... return x >>> n, x <<< n, x >>> 2, x << 1, x >> 28, (x + 1) >>> 1 << 2, 1 + 6 >>> 1, x & 3 << 1'))(-7, 1)`,
+		[-4, -14, -2, -14, 15, -12, 3, 0]],
 	['floor division by a power of two rounds down', `return (load('local x, y = ... return x // 1, x // 2, x // 65536, y // 4'))(-7, -7.5)`, [-7, -4, -1, float(-2)]],
 	['unary & takes an address, and loaded code has no addressable storage: it does not compile', `return load('local x = 1 return &x'), load('return &"name"'), (load('return 6 & 3'))()`, [null, null, 2]],
 	['a local list with two to-be-closed variables does not compile', `return load('local a <close>, b <close> = nil, nil'), (load('local a <close> = nil a = 1'))`, [null, null]],

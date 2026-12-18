@@ -37,6 +37,9 @@ return a, b, c, d, e, g, h, i, j, k, f(-7.5)`,
 	['bitwise operators work on 32 bits and shifts fill with zeros', 'return 3 | 4, 6 & 3, 5 ~ 1, ~0, 1 << 4, -8 >> 1, 8 << -1, 1 << 32, 2.0 | 1',
 		[7, 2, 4, -1, 16, 2147483644, 4, 0, 3]],
 	['a Float with a fraction is no bitwise operand', 'return (pcall(function() local f = 1.5 return f | 1 end))', [false]],
+	['shifts by a constant count work on every operand', `local function s(x) return x << 4, x >> 4, x << 31, x >> 31 end
+local a, b, c, d = s(-8)
+return a, b, c, d, s(2.0)`, [-128, 268435455, 0, 1, 32, 0, 0, 0]],
 	['arithmetic on a Boolean, a table without metamethods or nil is an error', `local results = {}
 for index, operand in next, { true, {} } do results[index] = pcall(function() return operand + 1 end) end
 local unset

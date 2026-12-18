@@ -27,7 +27,7 @@ Text compiled while the program runs uses the smaller language of
 | Intrinsics | `blua32.closure`, `blua32.float_bits`, `blua32.float_from_bits`, `blua32.trace`, `blua32.trace_sink` | [blua32](#sec-blua-programs-intrinsic-calls-blua32) |
 | Interrupt wait | `halt_until_irq` | [halt_until_irq](#sec-blua-programs-interrupt-waiting-halt_until_irq) |
 | Augmented assignment | `+=`, `-=`, `*=`, `/=`, `%=`, `^=` | [Augmented assignment](#sec-blua-programs-augmented-assignment) |
-| Operators | `&`, `->` | [`&`](#sec-blua-programs-unary-storage-address-or-string), [`->`](#sec-blua-programs-named-members-with) |
+| Operators | `&`, `->`, `<<<`, `>>>` | [`&`](#sec-blua-programs-unary-storage-address-or-string), [`->`](#sec-blua-programs-named-members-with), [`<<<` and `>>>`](#sec-blua-programs-arithmetic-shifts) |
 
 ## Static storage {#sec-blua-programs-typed-storage-layouts-and-address-views}
 
@@ -355,6 +355,15 @@ value.
 ### -> {#sec-blua-programs-named-members-with}
 
 `p->field` is the same as `p.field`.
+
+### <<< and >>> {#sec-blua-programs-arithmetic-shifts}
+
+`a >>> n` shifts a right and keeps its sign: for an integer it is `a // 2^n`.
+`a <<< n` is `a >>> -n`; for n from 0 it is the same as `a << n`. As with `<<`
+and `>>`, both operands are converted to integers, a negative count shifts the
+other way, and the precedence is that of `<<` and `>>`: `a + b >>> 1` is
+`(a + b) >>> 1`. A right shift by 32 or more gives 0 or −1, a left shift by 32
+or more gives 0. A table operand takes the metamethod `__sar` or `__sal`.
 
 ### Names {#sec-blua-programs-names-and-a-line-leading}
 

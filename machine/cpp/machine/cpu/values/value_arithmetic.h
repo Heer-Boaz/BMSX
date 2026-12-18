@@ -88,6 +88,8 @@ inline Value valueArithmetic(OpCode operation, Value a, Value b) {
 		case OpCode::BXOR: return valueInteger(integerOperand(a) ^ integerOperand(b));
 		case OpCode::SHL: return valueInteger(luaShiftLeft(integerOperand(a), integerOperand(b)));
 		case OpCode::SHR: return valueInteger(luaShiftRight(integerOperand(a), integerOperand(b)));
+		case OpCode::SAL: return valueInteger(luaArithmeticShiftLeft(integerOperand(a), integerOperand(b)));
+		case OpCode::SAR: return valueInteger(luaArithmeticShiftRight(integerOperand(a), integerOperand(b)));
 		case OpCode::UNM: return valueNegate(a);
 		default: return valueInteger(static_cast<i32>(~static_cast<u32>(integerOperand(a))));
 	}

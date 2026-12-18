@@ -47,6 +47,7 @@ local token<const> = {
 	colon = 45,
 	concat = 46,
 	left_brace = 47, right_brace = 48, dots = 49, keyword_in = 50,
+	shift_left = 51, shift_right = 52, arithmetic_shift_left = 53, arithmetic_shift_right = 54,
 }
 
 token.keyword_by_text = {
@@ -113,6 +114,10 @@ token.name = {
 	[token.less_equal] = '<=',
 	[token.greater] = '>',
 	[token.greater_equal] = '>=',
+	[token.shift_left] = '<<',
+	[token.shift_right] = '>>',
+	[token.arithmetic_shift_left] = '<<<',
+	[token.arithmetic_shift_right] = '>>>',
 	[token.comma] = ',',
 	[token.dot] = '.',
 	[token.concat] = '..',

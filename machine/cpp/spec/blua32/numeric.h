@@ -42,6 +42,18 @@ inline int32_t luaShiftRight(int32_t value, int32_t count) {
 	const uint32_t word = static_cast<uint32_t>(value);
 	return static_cast<int32_t>(count < 0 ? word << -count : word >> count);
 }
+// The arithmetic shifts keep the sign: a right shift past the word fills it
+// with the sign bit, as floor division by 2^count does.
+inline int32_t luaArithmeticShiftLeft(int32_t value, int32_t count) {
+	if (count >= 32) return 0;
+	if (count <= -32) return value >> 31;
+	return count < 0 ? value >> -count : static_cast<int32_t>(static_cast<uint32_t>(value) << count);
+}
+inline int32_t luaArithmeticShiftRight(int32_t value, int32_t count) {
+	if (count >= 32) return value >> 31;
+	if (count <= -32) return 0;
+	return count < 0 ? static_cast<int32_t>(static_cast<uint32_t>(value) << -count) : value >> count;
+}
 
 enum class NumericOrder : int { Less = -1, Equal = 0, Greater = 1, Unordered = 2 };
 

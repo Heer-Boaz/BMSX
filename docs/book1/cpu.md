@@ -282,6 +282,7 @@ instruction takes no cycles.
 | `//`, `%`, `^` | `IDIV`, `MOD`, `POW` |
 | `&`, `\|`, `~` | `BAND`, `BOR`, `BXOR` |
 | `<<`, `>>` | `SHL`, `SHR` |
+| `<<<`, `>>>` | `SAL`, `SAR` |
 | Unary `-`, `not`, `~`, `#` | `UNM`, `NOT`, `BNOT`, `LEN` |
 | `==`, `~=` | `EQ`, `NE` |
 | `<`, `<=` | `LT`, `LE` |
@@ -358,7 +359,8 @@ R[A] is not written. The times do not depend on the operands.
 ADD, SUB, MUL and UNM wrap at 32 bits: −(−2147483648) = −2147483648. IDIV
 rounds down; MOD satisfies a = (a // b) × b + a % b, with a non-zero remainder
 having the sign of b. Integer IDIV and MOD by 0 raise Invalid argument (10).
-−2147483648 // −1 = −2147483648, remainder 0.
+−2147483648 // −1 = −2147483648, remainder 0. IDIVP2 is IDIV by 2^C,
+with C from 0 to 30 in the instruction; for an Integer it is SAR.
 
 **Floats.** If one operand is a Float, the other is converted and the result
 is a Float. DIV and POW always give a Float. Rounding is to nearest, ties to
@@ -377,6 +379,8 @@ by 0 gives infinity or NaN.
 | BXOR | `24H`, `30H`, `3CH` | B, C | B XOR C | 2 |
 | SHL | `25H`, `31H`, `3DH` | B, C | B shifted left by C | 2 |
 | SHR | `26H`, `32H`, `3EH` | B, C | B shifted right by C | 2 |
+| SAL | — | B, C | B shifted left by C, keeping the sign | 2 |
+| SAR | — | B, C | B shifted right by C, keeping the sign | 2 |
 | BNOT | `42H` | R[D] | NOT D | 2 |
 
 The operands must be Integers, or Floats with an exact integer value in the
@@ -384,6 +388,12 @@ The operands must be Integers, or Floats with an exact integer value in the
 Shifts fill with zeros; a negative count shifts the other way, and a count of
 32 or more gives 0. So `−8 >> 1` is 2147483644, `8 << −1` is 4 and `1 << 32`
 is 0.
+
+SAR fills with the sign bit: for an Integer B it gives B // 2^C, rounding
+down, and a count of 32 or more gives 0 or −1. SAL B, C is SAR B, −C: for a
+count from 0 it equals SHL. So `−8 >>> 1` is −4, `−8 <<< −1` is −4 and
+`−8 >>> 32` is −1. SHLI, SHRI, SALI and SARI are SHL, SHR, SAL and SAR with
+C as a count from 0 to 31 in the instruction.
 
 ### Truth, length and text {#sec-cpu-truth-length-and-text}
 
@@ -849,9 +859,9 @@ stay written.
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `5BH`–`62H` | `LDW` … `LDI16 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
-| `63H`–`68H` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
-| `69H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
+| `62H`–`69H` | `LDW` … `LDI16 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
+| `6AH`–`6FH` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
+| `70H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
 
 The opcodes follow the order of the format table; the signed formats have no
 store, since STU8 and STU16 write the same bits. LDF64 and STF64 take 2 more
@@ -1061,10 +1071,10 @@ the last HALT, it returns at once. HALT works in user and supervisor mode. See
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `6AH` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
-| `6BH` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
-| `6CH` | `RFE` | Return from exception | 1 |
-| `6DH` | `HALT` | Wait for an interrupt | 1 |
+| `71H` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
+| `72H` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
+| `73H` | `RFE` | Return from exception | 1 |
+| `74H` | `HALT` | Wait for an interrupt | 1 |
 
 ### Example: reading CP0 in an interrupt {#sec-cpu-read-cp0-in-a-cartridge-irq}
 

@@ -199,6 +199,19 @@ return mem16le[area + 1]`, 'exception'],
 ]);
 
 check('intrinsics and operators', [
+	['arithmetic shifts keep the sign and reverse for a negative count', `local function f(x, n) return x >>> n, x <<< n end
+local function k(x) return x >>> 0, x >>> 4, x >>> 31, x <<< 4, x <<< 31 end
+local a, b = f(-8, 1) local c, d = f(-8, -1) local e, g = f(-8, 32) local h, i = f(8, 40) local j, l = f(-8, -40)
+local m, n, o, p, q = k(-99) local r, s = f(8.0, 1)
+return a, b, c, d, e, g, h, i, j, l, m, n, o, p, q, r, s, -8 >>> 1, 1 <<< 31, 1 + 6 >>> 1`,
+		[-4, -16, -16, -4, -1, 0, 0, 0, 0, -1, -99, -7, -1, -1584, -2147483648, 4, 16, -4, -2147483648, 3]],
+	['arithmetic shifts take a Float with a fraction as an error and a table by __sar and __sal', `local t = setmetatable({}, {
+	__sar = function(_, n) return n + 100 end, __sal = function(_, n) return n + 200 end, __shl = function(_, n) return n + 300 end })
+local function f(x, n) return x >>> n, x <<< n end
+local function k(x) return x >>> 3, x <<< 3, x << 3 end
+local h = 1.5 local a, b = f(t, -2)
+return (pcall(function() return h >>> 1 end)), (pcall(function() return h <<< 1 end)), a, b, k(t)`,
+		[false, false, 98, 198, 103, 203, 303]],
 	['float_bits and float_from_bits keep every bit', `local minus_zero = blua32.float_from_bits(0x80000000)
 return blua32.float_bits(minus_zero), blua32.float_bits(1.5), blua32.float_from_bits(0x3fc00000), 1 / minus_zero < 0`, [-2147483648, 0x3fc00000, float(1.5), true]],
 	['a wrong argument type is an error', 'local text = "x" return (pcall(function() return blua32.float_bits(text) end)), (pcall(function() return blua32.float_from_bits(1.5) end))', [false, false]],

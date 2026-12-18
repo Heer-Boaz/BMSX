@@ -78,6 +78,8 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.BXOR:
 			case OpCode.SHL:
 			case OpCode.SHR:
+			case OpCode.SAL:
+			case OpCode.SAR:
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:

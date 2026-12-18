@@ -6,8 +6,8 @@ export function bcCategory(bc: number): string {
 	if (bc === Bc.MOV) return 'load/move';
 	if (bc === Bc.NOT) return 'logical';
 	if (bc === Bc.LEN) return 'length';
-	if (bc === Bc.BNOT || (bc >= Bc.BAND && bc <= Bc.SAR)) return 'bitwise';
-	if (bc <= Bc.POW) return 'arithmetic';
+	if (bc === Bc.BNOT || (bc >= Bc.BAND && bc <= Bc.SARI)) return 'bitwise';
+	if (bc <= Bc.POW || bc === Bc.IDIVP2) return 'arithmetic';
 	if (bc === Bc.CAT) return 'string concat';
 	if (bc <= Bc.KNIL) return 'load/move';
 	if (bc <= Bc.USETP) return 'upvalue';

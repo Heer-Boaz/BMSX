@@ -189,10 +189,33 @@ DISPATCH_ARITHMETIC_KIND(BOR, BOR, REG(OP_B), REG(OP_C), valueInteger(integerOpe
 DISPATCH_ARITHMETIC_KIND(BXOR, BXOR, REG(OP_B), REG(OP_C), valueInteger(integerOperand(left) ^ integerOperand(right)))
 DISPATCH_ARITHMETIC_KIND(SHL, SHL, REG(OP_B), REG(OP_C), valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right))))
 DISPATCH_ARITHMETIC_KIND(SHR, SHR, REG(OP_B), REG(OP_C), valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC_KIND(SAL, SAL, REG(OP_B), REG(OP_C), valueInteger(luaArithmeticShiftLeft(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC_KIND(SAR, SAR, REG(OP_B), REG(OP_C), valueInteger(luaArithmeticShiftRight(integerOperand(left), integerOperand(right))))
 #undef DISPATCH_ARITHMETIC_KIND
 
-// BC_SAR: A = B // 2^C. An integer shifts; any other operand divides.
-DISPATCH_LABEL(SAR) {
+// BC_SHLI .. BC_SARI: a shift by the literal count C, 0..31. An integer
+// shifts; any other operand takes the operation with the count C.
+#define DISPATCH_SHIFT_LITERAL(label, operation, shifted) \
+	DISPATCH_LABEL(label) { \
+		const Value left = REG(OP_B); \
+		if (valueIsInteger(left)) { \
+			const u32 bits = static_cast<u32>(asInteger(left)); \
+			SET_REGISTER_FAST(OP_A, valueInteger(static_cast<i32>(shifted))); \
+			DISPATCH_NEXT(); \
+		} \
+		const Value right = valueInteger(static_cast<i32>(OP_C)); \
+		if (!valueIsNumber(left)) DISPATCH_ARITHMETIC_SLOW(operation, left, right); \
+		SET_REGISTER_FAST(OP_A, valueArithmetic(OpCode::operation, left, right)); \
+		DISPATCH_NEXT(); \
+	}
+DISPATCH_SHIFT_LITERAL(SHLI, SHL, bits << OP_C)
+DISPATCH_SHIFT_LITERAL(SHRI, SHR, bits >> OP_C)
+DISPATCH_SHIFT_LITERAL(SALI, SAL, bits << OP_C)
+DISPATCH_SHIFT_LITERAL(SARI, SAR, static_cast<i32>(bits) >> OP_C)
+#undef DISPATCH_SHIFT_LITERAL
+
+// BC_IDIVP2: A = B // 2^C. An integer shifts; any other operand divides.
+DISPATCH_LABEL(IDIVP2) {
 	const Value left = REG(OP_B);
 	if (valueIsInteger(left)) {
 		SET_REGISTER_FAST(OP_A, valueInteger(asInteger(left) >> OP_C));

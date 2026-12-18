@@ -406,6 +406,8 @@ export const enum LuaBinaryOperator {
 	BitwiseAnd,
 	ShiftLeft,
 	ShiftRight,
+	ArithmeticShiftLeft,
+	ArithmeticShiftRight,
 	Concat,
 	Add,
 	Subtract,

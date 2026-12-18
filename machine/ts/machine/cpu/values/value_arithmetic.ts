@@ -2,6 +2,7 @@ import { valuePayload, valueTag, ValueTag, type Value } from '../../../spec/blua
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
 import {
 	luaIntegerFloorDivide, luaIntegerModulo, luaFloatFloorDivideBits, luaFloatModuloBits, luaFloatNegateBits, luaShiftLeft, luaShiftRight,
+	luaArithmeticShiftLeft, luaArithmeticShiftRight,
 } from '../../../spec/blua32/numeric';
 import { OpCode } from '../../../spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
@@ -94,6 +95,8 @@ export function valueArithmetic(operation: OpCode, a: Value, b: Value): Value {
 		case OpCode.BXOR: return valueInteger(integerOperand(a) ^ integerOperand(b));
 		case OpCode.SHL: return valueInteger(luaShiftLeft(integerOperand(a), integerOperand(b)));
 		case OpCode.SHR: return valueInteger(luaShiftRight(integerOperand(a), integerOperand(b)));
+		case OpCode.SAL: return valueInteger(luaArithmeticShiftLeft(integerOperand(a), integerOperand(b)));
+		case OpCode.SAR: return valueInteger(luaArithmeticShiftRight(integerOperand(a), integerOperand(b)));
 		case OpCode.UNM: return valueNegate(a);
 		default: return valueInteger(~integerOperand(a));
 	}

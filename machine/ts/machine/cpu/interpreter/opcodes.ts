@@ -28,8 +28,8 @@ import { executeMemoryLoad, executeMemoryStore, executeWordStores } from './memo
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { executeLength, executeSetMulti, finishTableRead, prepareTableCall, storeTableIndex } from './table_ops';
 
-// The operators that exist in the VV kind only, and the unary math operators, in opcode order.
-const VV_OPERATIONS: readonly OpCode[] = [OpCode.POW, OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR];
+// The operators of POW..SAR in opcode order; SHLI..SARI name the shifts from SHL on.
+const VV_OPERATIONS: readonly OpCode[] = [OpCode.POW, OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.SAL, OpCode.SAR];
 
 // Like LuaJIT saving BASE and PC before entering the runtime (vm_arm.dasc), publish the live
 // window here, not on every Lua-to-Lua transfer. `ip` is the word index after the issuing
@@ -143,7 +143,7 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 			case Bc.ADDVN: case Bc.SUBVN: case Bc.MULVN: case Bc.DIVVN: case Bc.MODVN: case Bc.IDIVVN:
 			case Bc.ADDNV: case Bc.SUBNV: case Bc.MULNV: case Bc.DIVNV: case Bc.MODNV: case Bc.IDIVNV:
 			case Bc.ADDVV: case Bc.SUBVV: case Bc.MULVV: case Bc.DIVVV: case Bc.MODVV: case Bc.IDIVVV:
-			case Bc.POW: case Bc.BAND: case Bc.BOR: case Bc.BXOR: case Bc.SHL: case Bc.SHR: {
+			case Bc.POW: case Bc.BAND: case Bc.BOR: case Bc.BXOR: case Bc.SHL: case Bc.SHR: case Bc.SAL: case Bc.SAR: {
 				const c = (word >>> 16) & 0xff, variable = registers.get(word >>> 24);
 				const other = op < Bc.ADDVV ? valueFromTag(words[k + 2 * c + 1], words[k + 2 * c]) : registers.get(c);
 				const swapped = op >= Bc.ADDNV && op < Bc.ADDVV, left = swapped ? other : variable, right = swapped ? variable : other;
@@ -157,8 +157,25 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
-			// BC_SAR: A = B // 2^C. An integer shifts; any other operand divides.
-			case Bc.SAR: {
+			// BC_SHLI .. BC_SARI: a shift by the literal count C, 0..31. An integer
+			// shifts; any other operand takes the operation with the count C.
+			case Bc.SHLI: case Bc.SHRI: case Bc.SALI: case Bc.SARI: {
+				const b = word >>> 24, c = (word >>> 16) & 0xff;
+				if (registers.getTag(b) === ValueTag.Integer) {
+					const value = registers.getInteger(b);
+					registers.setInteger(a, op === Bc.SHRI ? (value >>> c) | 0 : op === Bc.SARI ? value >> c : value << c);
+					break;
+				}
+				const left = registers.get(b), right = valueInteger(c), operation = VV_OPERATIONS[op - Bc.SHLI + Bc.SHL - Bc.POW];
+				if (valueIsNumber(left)) { registers.set(a, valueArithmetic(operation, left, right)); break; }
+				publishScalarFrontier(frame, ip); pending = false;
+				if (executeArithmetic(cpu, frame, operation, a, left, right)) return;
+				pending = true;
+				if (cpu.gc.finalMarkPending()) keep = false;
+				break;
+			}
+			// BC_IDIVP2: A = B // 2^C. An integer shifts; any other operand divides.
+			case Bc.IDIVP2: {
 				const b = word >>> 24, c = (word >>> 16) & 0xff;
 				if (registers.getTag(b) === ValueTag.Integer) { registers.setInteger(a, registers.getInteger(b) >> c); break; }
 				const left = registers.get(b), right = valueInteger(1 << c);

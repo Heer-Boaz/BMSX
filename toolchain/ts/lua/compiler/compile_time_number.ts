@@ -15,6 +15,8 @@ export function resolveCompileTimeNumberBinaryOperator(
 		case LuaBinaryOperator.BitwiseAnd:
 		case LuaBinaryOperator.ShiftLeft:
 		case LuaBinaryOperator.ShiftRight:
+		case LuaBinaryOperator.ArithmeticShiftLeft:
+		case LuaBinaryOperator.ArithmeticShiftRight:
 		case LuaBinaryOperator.Add:
 		case LuaBinaryOperator.Subtract:
 		case LuaBinaryOperator.Multiply:

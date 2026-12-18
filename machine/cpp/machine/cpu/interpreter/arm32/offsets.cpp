@@ -111,7 +111,7 @@ void ScalarWindow::emitOffsets() {
 	EQU(name_float, machineString(MachineString::TypeFloat));
 #define ARITH(name) EQU(arith_##name, static_cast<int>(OpCode::name))
 	ARITH(ADD); ARITH(SUB); ARITH(MUL); ARITH(DIV); ARITH(MOD); ARITH(FLOORDIV); ARITH(POW);
-	ARITH(BAND); ARITH(BOR); ARITH(BXOR); ARITH(SHL); ARITH(SHR); ARITH(UNM); ARITH(BNOT);
+	ARITH(BAND); ARITH(BOR); ARITH(BXOR); ARITH(SHL); ARITH(SHR); ARITH(SAL); ARITH(SAR); ARITH(UNM); ARITH(BNOT);
 #undef ARITH
 #define OPC(name, bc) EQU(op_##name, static_cast<int>(Bc::bc))
 	OPC(call, CALL); OPC(callm, CALLM); OPC(callt, CALLT); OPC(callmt, CALLMT);

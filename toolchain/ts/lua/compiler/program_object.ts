@@ -67,6 +67,8 @@ export type ProgramLinkValueBinaryOperator =
 	| LuaBinaryOperator.BitwiseAnd
 	| LuaBinaryOperator.ShiftLeft
 	| LuaBinaryOperator.ShiftRight
+	| LuaBinaryOperator.ArithmeticShiftLeft
+	| LuaBinaryOperator.ArithmeticShiftRight
 	| LuaBinaryOperator.Add
 	| LuaBinaryOperator.Subtract
 	| LuaBinaryOperator.Multiply
