@@ -9,6 +9,7 @@ import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type Stu
 import { RomArtifactStore, type PreparedRomArtifact } from '../../../scripts/rompacker/artifacts';
 import type { MediaBuildOptions } from '../../../scripts/rompacker/build';
 import type { WorkspaceProjects } from '../workspace/projects';
+import { SYSTEM_ROM_NAME } from '../../../toolchain/ts/rompack/system';
 
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
 type WorkerMessage = { type: 'progress'; phase: string } | { type: 'prepared'; result: PreparedRomArtifact } | { type: 'failed'; error: string };
@@ -146,7 +147,8 @@ export class StudioBuildJobs {
 		try {
 			job = this.transition(job, { state: 'running', phase: 'Capture inputs' });
 			const options: MediaBuildOptions = { domain: 'cart', target: job.project.target,
-				respath: join(job.project.cartridge.projectRoot, 'res'), systemRoot: job.project.system.projectRoot,
+				respath: join(job.project.cartridge.projectRoot, 'res'),
+				systemRom: join(this.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`),
 				debug: job.request.debug, optLevel: job.request.optLevel, force: false, inputAccess: { kind: 'rooted', root: this.workspace } };
 			running.child.send({ options, root: this.root, stage });
 			await exited;

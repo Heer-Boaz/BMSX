@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { parseArgs } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from './artifacts';
@@ -18,6 +19,7 @@ async function main(): Promise<void> {
 		verbose: { type: 'boolean', short: 'v', default: false },
 		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
 		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
+		'system-rom': { type: 'string' },
 		help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
@@ -25,15 +27,17 @@ async function main(): Promise<void> {
 			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
 			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
 			+ '  -respath <dir>      Resource root override\n'
+			+ '  --system-rom <rom>  The exported BIOS build a cart links against (default: <output-dir>/system/bmsx-bios[.debug].rom)\n'
 			+ '  -v, --verbose      Print individual assets and build details\n'
 			+ 'BIOS files live under <output-dir>/system; cartridges live directly under <output-dir>.\n'
-			+ 'Cart builds resolve the BIOS in the cache. Use --mode bios to export it separately.\n');
+			+ 'Build the BIOS first with --mode bios; a cart build never builds it.\n');
 		return;
 	}
 	if (values.mode !== 'bios' && values.mode !== 'rompack') throw new Error('Expected --mode bios or rompack');
 	if (!['0', '1', '2', '3'].includes(values.opt)) throw new Error('Expected optimizer level 0..3');
 	const selection = values.mode === 'bios' ? { domain: 'system' as const }
-		: { domain: 'cart' as const, target: (values.romname ?? process.env.ROM_NAME ?? '').replace(/^\.\/carts\/|^carts\//, '').toLowerCase() };
+		: { domain: 'cart' as const, target: (values.romname ?? process.env.ROM_NAME ?? '').replace(/^\.\/carts\/|^carts\//, '').toLowerCase(),
+			systemRom: values['system-rom'] ?? join(values['output-dir'], 'system', `${SYSTEM_ROM_NAME}${values.debug ? '.debug' : ''}.rom`) };
 	if (selection.domain === 'cart' && !/^[a-z0-9_-]+$/.test(selection.target)) throw new Error('Specify -romname <cart-folder> (letters, digits, underscore or hyphen).');
 	const store = new RomArtifactStore(resolve(values['store-dir'])), stage = store.staging(randomUUID());
 	ui.printBanner(); ui.bullet('Target', selection.domain === 'cart' ? selection.target : 'system'); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);

@@ -53,9 +53,7 @@ done
 cp "$ROOT_DIR/.snesmini/build/core/libretro_bmsx.so" "$ROOT_DIR/.snesmini/build/host/bmsx_libretro_host" "$OUT/"
 
 cd "$ROOT_DIR"
-npm run build:bios -- --force --output-dir "$OUT/bios" > "$OUT/bios.log" 2>&1 || { tail -20 "$OUT/bios.log" >&2; exit 1; }
-cp "$OUT/bios/system/bmsx-bios.rom" "$OUT/system/"
-rm -rf "${OUT:?}/bios"
+npm run build:bios -- --force --output-dir "$OUT" > "$OUT/bios.log" 2>&1 || { tail -20 "$OUT/bios.log" >&2; exit 1; }
 for spec in "$@"; do
 	game=${spec%%=*}
 	npm run build:cart -- "$game" --force --output-dir "$OUT" > "$OUT/$game.build.log" 2>&1 \

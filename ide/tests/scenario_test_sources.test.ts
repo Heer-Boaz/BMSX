@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { buildScenarioTestSourceAssets, collectScenarioTestSourceFiles } from '../../scripts/rompacker/scenario_test_sources';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
-import { prepareMediaBuild } from '../../scripts/rompacker/build';
+import { prepareMediaBuild, type MediaBuildOptions } from '../../scripts/rompacker/build';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -54,14 +54,23 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	await writeFile(join(resources, 'manifest.rommanifest'), 'title: First scenario\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do halt_until_irq end');
 	let build = 0;
-	const compile = (debug: boolean) => store.withSharedAccess(async () => {
+	const stageBuild = async (options: MediaBuildOptions) => {
 		const stage = store.staging(`scenario-${build++}`);
-		const result = await prepareMediaBuild({
-			domain: 'cart', target: 'fresh', debug, optLevel: 0, force: false, respath: resources, inputAccess: { kind: 'filesystem' },
-		}, store, stage, () => {});
+		const result = await prepareMediaBuild(options, store, stage, () => {});
 		await store.publishBuild(stage, result);
 		return result.artifact;
-	});
+	};
+	// A cart links against the BIOS build exported from its store.
+	const exportBios = async (debug: boolean) => {
+		const artifact = await stageBuild({ domain: 'system', debug, optLevel: 0, force: false, inputAccess: { kind: 'filesystem' } });
+		const output = join(directory, 'bios');
+		await store.export(artifact, output);
+		await store.recordExport(artifact, output);
+		return join(output, artifact.outputs.find(file => file.file.endsWith('.rom'))!.file);
+	};
+	const compile = (debug: boolean) => store.withSharedAccess(async () => stageBuild({
+		domain: 'cart', target: 'fresh', debug, optLevel: 0, force: false, respath: resources, systemRom: await exportBios(debug), inputAccess: { kind: 'filesystem' },
+	}));
 	const receipt = await compile(true);
 	const first = store.directory(receipt.id), bios = store.directory(receipt.systemId!);
 	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));

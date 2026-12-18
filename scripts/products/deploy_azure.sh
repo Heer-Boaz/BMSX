@@ -34,6 +34,7 @@ if [[ ! -d "$previous" || ! -f "$receipt" || "$(<"$receipt")" != "$before $(site
 fi
 
 npm run build:product -- --target browser-player
+npm run build:bios
 release=$(mktemp -d "$PWD/.bmsx/hosting/release-XXXXXXXX")
 trap 'rm -rf -- "$release"' EXIT
 node --import tsx scripts/products/azure_release.ts "$release/azure" "$pages" "$previous" "$carts"

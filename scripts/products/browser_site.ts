@@ -8,6 +8,9 @@ import { RomArtifactStore } from '../rompacker/artifacts';
 import { prepareMediaBuild } from '../rompacker/build';
 import { PLAYER_MANIFEST } from './player_page';
 import { packageBrowserGame } from './browser_package';
+import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
+
+const RELEASE_BIOS = join('dist', 'system', `${SYSTEM_ROM_NAME}.rom`);
 
 /** The local HTTPS origin and Azure publish the same library and game pages.
  * Only Azure exports the ROMs to a separate GitHub Pages origin. */
@@ -32,8 +35,7 @@ export async function buildBrowserSite(site: string, targets: readonly string[],
 		const stage = store.staging(randomUUID());
 		try {
 			await store.withSharedAccess(async () => {
-				// The builder resolves the BIOS first and keys this cart on that exact system ID.
-				const result = await prepareMediaBuild({ domain: 'cart', target, debug: false, optLevel: 3,
+				const result = await prepareMediaBuild({ domain: 'cart', target, debug: false, optLevel: 3, systemRom: RELEASE_BIOS,
 					force: false, inputAccess: { kind: 'filesystem' } }, store, stage, reportBuildDiagnostics);
 				await store.publishBuild(stage, result);
 				built ||= !result.reused;

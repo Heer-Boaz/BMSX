@@ -6,7 +6,7 @@ import type { RomArtifact, RomBuildRecipe } from '../../toolchain/ts/rompack/bui
 import { withArtifactStoreLock } from './artifact_lock';
 
 export const DEFAULT_BUILD_STORE = '.bmsx/builds';
-export type PreparedRomArtifact = { artifact: RomArtifact; reused: boolean; dependency?: RomArtifact };
+export type PreparedRomArtifact = { artifact: RomArtifact; reused: boolean };
 export function romBuildKey(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
 function cacheSlot(target: string, recipe: RomBuildRecipe): string {
 	return romBuildKey([target, recipe.domain, recipe.projectRoot, recipe.debug, recipe.optLevel]);
@@ -41,10 +41,7 @@ export class RomArtifactStore {
 	}
 
 	public async publishBuild(stage: string, result: PreparedRomArtifact): Promise<void> {
-		if (result.reused) return;
-		// Commit the dependency before exposing a receipt referencing it.
-		if (result.dependency) await this.publish(join(stage, 'dependency'), result.dependency);
-		await this.publish(stage, result.artifact);
+		if (!result.reused) await this.publish(stage, result.artifact);
 	}
 
 	public async publish(stage: string, artifact: RomArtifact): Promise<void> {
@@ -83,12 +80,11 @@ export class RomArtifactStore {
 
 	/** Look up the exported build, not a newer build for the same project. */
 	public async exportDirectory(path: string): Promise<string> {
-		const ref = join(this.root, 'exports', romBuildKey(resolve(path)));
-		try { return this.directory(await readFile(ref, 'utf8')); }
-		catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-			throw new Error(`No cached build for ${path}. Rebuild the ROM in this workspace to inspect it.`);
-		}
+		return this.directory(await this.exportId(path, `No cached build for ${path}. Rebuild the ROM in this workspace to inspect it.`));
+	}
+
+	public async readExport(path: string, missing: string): Promise<RomArtifact> {
+		return this.read(await this.exportId(path, missing));
 	}
 
 	public async readExportIndex(path: string, domain: 'cart' | 'system'): Promise<Uint8Array> {
@@ -122,6 +118,14 @@ export class RomArtifactStore {
 			await rm(join(this.root, 'staging'), { recursive: true, force: true });
 			return current;
 		});
+	}
+
+	private async exportId(path: string, missing: string): Promise<string> {
+		try { return await readFile(join(this.root, 'exports', romBuildKey(resolve(path))), 'utf8'); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+			throw new Error(missing);
+		}
 	}
 
 	private async publishReference(path: string, artifact: string): Promise<void> {

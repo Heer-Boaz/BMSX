@@ -15,45 +15,40 @@ import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario
 import type { LinkedImageObserver } from './rombuilder';
 import type { FileAccess } from '../lib/file_access';
 
-export type MediaBuildOptions = { debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; respath?: string; systemRoot?: string;
+export type MediaBuildOptions = { debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; respath?: string;
 	inputAccess: FileAccess }
-	& ({ domain: 'system' } | { domain: 'cart'; target: string });
+	& ({ domain: 'system' } | { domain: 'cart'; target: string; systemRom: string });
 export type PreparedUnit = {
 	inputs: RomBuildInputs; recipe: RomBuildRecipe; sourceFiles: string[];
 	scenarioSourceFiles: string[];
 };
 
-/** Capture both domains before compiling either. The cart links to this build's system ROM. */
+/** A BIOS build compiles the BIOS; a cart build links against the BIOS build exported at `systemRom`. */
 export async function prepareMediaBuild(options: MediaBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
 	progress({ type: 'phase', message: 'Capture inputs' });
-	const systemStage = options.domain === 'cart' ? join(stage, 'dependency') : stage;
 	const toolchain = romToolchainIdentity(options.inputAccess);
-	const target = options.domain === 'cart' ? options.target : SYSTEM_ROM_NAME;
-	const systemRoot = options.systemRoot ?? biosSourcePath;
-	// The BIOS's inputs: its Lua and its pre-baked objects.
-	const systemSources = collectCartSourceFiles([systemRoot]);
-	const system: PreparedUnit = { inputs: await prepareRomInputs([join(systemRoot, 'obj')], systemSources, options.inputAccess),
-		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: systemRoot, toolchain },
-		sourceFiles: systemSources, scenarioSourceFiles: [] };
-	let cart: PreparedUnit | undefined;
-	if (options.domain === 'cart') {
-		const respath = options.respath ?? join('carts', target, 'res'), projectRoot = join(respath, '..');
-		const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
-		const debugSources = options.debug && sourceFiles.length !== 0;
-		const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
-		const testRoots = debugSources ? collectCartSourceFiles(['tests/guest']) : [];
-		const roots = debugSources ? [...libraryRoots, join('tests', projectRoot)] : libraryRoots;
-		const modules = indexLuaLibraryFiles([...collectCartSourceFiles(roots), ...testRoots], process.cwd());
-		cart = { inputs: await prepareRomInputs([respath], sourceFiles, options.inputAccess,
-			{ modules, scenarios: scenarioSourceFiles, testRoots }),
-			recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain },
-			sourceFiles, scenarioSourceFiles };
+	if (options.domain === 'system') {
+		const sourceFiles = collectCartSourceFiles([biosSourcePath]);
+		const system: PreparedUnit = { inputs: await prepareRomInputs([join(biosSourcePath, 'obj')], sourceFiles, options.inputAccess),
+			recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: biosSourcePath, toolchain },
+			sourceFiles, scenarioSourceFiles: [] };
+		const key = romBuildKey({ target: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
+		const cached = options.force || observeLinked ? undefined : await store.find(SYSTEM_ROM_NAME, system.recipe, key);
+		return cached !== undefined ? { artifact: cached, reused: true } : { artifact: await stageUnit(system, stage, SYSTEM_ROM_NAME, key), reused: false };
 	}
-	const systemKey = romBuildKey({ target: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
-	const cachedSystem = options.force || observeLinked ? undefined : await store.find(SYSTEM_ROM_NAME, system.recipe, systemKey);
-	const bios = cachedSystem ?? await stageUnit(system, systemStage, SYSTEM_ROM_NAME, systemKey);
-	if (cart === undefined) return { artifact: bios, reused: cachedSystem !== undefined };
-
+	const bios = await store.readExport(options.systemRom, `Build the BIOS first: no BIOS build is exported at ${options.systemRom}.`);
+	const target = options.target;
+	const respath = options.respath ?? join('carts', target, 'res'), projectRoot = join(respath, '..');
+	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
+	const debugSources = options.debug && sourceFiles.length !== 0;
+	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
+	const testRoots = debugSources ? collectCartSourceFiles(['tests/guest']) : [];
+	const roots = debugSources ? [...libraryRoots, join('tests', projectRoot)] : libraryRoots;
+	const modules = indexLuaLibraryFiles([...collectCartSourceFiles(roots), ...testRoots], process.cwd());
+	const cart: PreparedUnit = { inputs: await prepareRomInputs([respath], sourceFiles, options.inputAccess,
+		{ modules, scenarios: scenarioSourceFiles, testRoots }),
+		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain },
+		sourceFiles, scenarioSourceFiles };
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, systemId: bios.id });
 	if (!options.force && !observeLinked) {
 		const cached = await store.find(target, cart.recipe, cartKey);
@@ -62,10 +57,8 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 			return { artifact: cached, reused: true };
 		}
 	}
-	const root = cachedSystem === undefined ? systemStage : store.directory(bios.id);
-	const systemRom = await readFile(join(root, bios.outputs.find(output => output.file.endsWith('.rom'))!.file));
-	const artifact = await stageUnit(cart, stage, target, cartKey, { id: bios.id, bytes: systemRom });
-	return { artifact, reused: false, dependency: cachedSystem === undefined ? bios : undefined };
+	const systemRom = await readFile(join(store.directory(bios.id), bios.outputs.find(output => output.file.endsWith('.rom'))!.file));
+	return { artifact: await stageUnit(cart, stage, target, cartKey, { id: bios.id, bytes: systemRom }), reused: false };
 
 	async function stageUnit(unit: PreparedUnit, root: string, target: string, key: string, bios?: { id: string; bytes: Uint8Array }) {
 		const { compileSystem, compileCart } = await import('./compile');

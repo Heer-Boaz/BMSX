@@ -51,6 +51,15 @@ const EMPTY_HEADER: CartRomHeader = {
 	blua32DiagnosticDirectoryOffset: 0,
 };
 
+
+/** A cart build links against a BIOS build exported from the same store. */
+function buildBios(root: string, store: string, debug: boolean): string {
+	const output = join(root, 'bios');
+	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'bios',
+		...(debug ? ['--debug'] : []), '--output-dir', output, '--store-dir', store], { encoding: 'utf8' });
+	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+	return join(output, 'system', debug ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom');
+}
 test('cartridge package bounds and executable metadata follow declared hardware', () => {
 	assert.doesNotThrow(() => assertCartridgePackageFitsHardware(
 		CART_ROM_SIZE + 1,
@@ -87,7 +96,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const result = spawnSync(process.execPath, [
 		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'rompack',
-		'-romname', 'system', '-respath', resourceRoot,
+		'-romname', 'system', '-respath', resourceRoot, '--system-rom', buildBios(root, store.root, false),
 		'--output-dir', outputRoot, '--store-dir', store.root,
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
@@ -121,7 +130,7 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	await writeFile(join(root, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
 		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'rompack', '--debug',
-		'-romname', 'bmsx-bios', '-respath', resourceRoot,
+		'-romname', 'bmsx-bios', '-respath', resourceRoot, '--system-rom', buildBios(root, join(root, 'store'), true),
 		'--output-dir', outputRoot, '--store-dir', join(root, 'store'),
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
