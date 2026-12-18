@@ -25,8 +25,7 @@ On master since the merge `65e4896ea`; the work branch is deleted.
   of 137 system programs ([tests/toolchain/corpus.ts](../tests/toolchain/corpus.ts),
   run by `tests/toolchain/compiler.test.ts` at O0 and O3 on both machines)
   replaced 23 compiler files in `tests/machine/`.
-- Contracts 9 and 10, language help, cartlib (11), hosts (17): not started; 9 is
-  blocked, see below.
+- Contracts 9 and 10, language help, cartlib (11): done. Hosts (17): not started.
 
 ## The form of a machine test
 
@@ -230,11 +229,17 @@ Still open in the machine area:
   - the `firmware-fsm-parity` conformance suite, with its C++ runner;
   - the `construction_ownership` benchmark.
 
-  Contract 11 still needs its cases in test carts, run on the real BIOS
-  (`cartlib/testing`, `tests/carts/cartlib_test`). Two kinds of coverage went
-  with the old files and have no replacement yet:
-  - the BIOS display set-up: `gpu/gpu` `reset_320x240` and `prepare_supervisor`, from `gx_gpu_lua`; this is a machine contract (4);
-  - the cartlib FSM evaluator giving the same cycles on all four backends.
+  Settled on 2026-12-18: cartlib is a growing engine library, not firmware.
+  The rebuild adds no cartlib tests outside cartlib. Its own tests in
+  `carts/cartlib_test/tests/` run on the headless TS runner
+  (`npm test -- cart cartlib_test <file>`, 11 files, all green); no run per
+  backend, since the machine parity tests already cover the backends. Unused
+  cartlib modules stay: more carts are coming. The GTE PLUS case left the test
+  cart; it tested hardware (covered by `tests/machine/gte.test.ts`). The FSM
+  cycles on four backends are not a cartlib contract. The timeline's
+  `*_syntax.lua` files are no language of their own: they build Lua syntax
+  trees with the BIOS compiler's `lua_compiler.syntax_factory` and compile them
+  with `compile_syntax`, as `input` and `aem` do.
 
   The remaining helpers find BIOS and cartlib modules by following require
   ([tests/helpers/required_modules.ts](../tests/helpers/required_modules.ts)),
@@ -274,13 +279,12 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Cartlib contracts (11), in test carts on the real BIOS.
-2. Host contracts.
-3. C++ and conformance inventory: every test is in a suite that runs or is
+1. Host contracts.
+2. C++ and conformance inventory: every test is in a suite that runs or is
    deleted, including the four conformance directories no suite runs. Check
    there that highlighting and call hierarchy are covered as product
    behaviour where we promise them.
-4. Compiler front end and Studio memory: one Studio holds about 300 MB and
+3. Compiler front end and Studio memory: one Studio holds about 300 MB and
    2.4M objects; look at allocation and retention with the front-end work.
 
 No machine contract does not mean no product contract. The inventory checks
