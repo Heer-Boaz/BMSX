@@ -457,6 +457,25 @@
 |  binary_form SHL, SHL, VV, shift, lsl, lsr
 |  binary_form SHR, SHR, VV, shift, lsr, lsl
 |
+|// BC_SAR: A = B // 2^C. An integer shifts and a Float divides by the
+|// binary32 word of 2^C, (127+C)<<23; the runtime takes any other operand.
+|=>BC_SAR:
+|  decode_RB8 RB, INS
+|   ubfx RC, INS, #16, #7  // C. UBFX takes width-1.
+|  ldrd CARG12, [BASE, RB]
+|  cmp CARG2, #tag_int
+|  bne >1
+|  asr CARG1, CARG1, RC
+|  result cost_SAR
+|1:
+|  cmp CARG2, #tag_float
+|  bne ->done
+|  add CARG2, RC, #127
+|  lsl CARG2, CARG2, #23
+|  bl extern number_idiv
+|  mov CARG2, #tag_float
+|  result cost_SAR
+|
 |// vm_arm.dasc vmeta_arith_vn/nv/vv. Pass the original operands,
 |// not their numeric conversions, the event and the destination.
 |.macro meta_operands, form, left, right

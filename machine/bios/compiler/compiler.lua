@@ -339,6 +339,12 @@ local emit_binary_expression<const> = function(state, words, expression, target,
 		return emit_comparison_expression(state, words, expression, target, target_is_temporary)
 	end
 	local temporary_base<const> = state.free_register
+	local shift<const> = operator == syntax.binary_floor_divide and codegen.shift_count(expression.right.constant_value)
+	if shift then
+		emit_abc(words, isa.op_sar, target, emit_value_register(state, words, expression.left), shift)
+		state.free_register = temporary_base
+		return target
+	end
 	local opcode<const> = opcode_by_binary_operator[operator]
 	-- One number constant selects VN or NV; BAND has only the VV form.
 	local right = opcode ~= isa.op_band and codegen.number_operand(state, expression.right.constant_value)

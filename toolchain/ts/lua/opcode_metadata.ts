@@ -5,7 +5,7 @@ export const BC_NAMES: ReadonlyArray<string> = [
 	'MOV', 'NOT', 'UNM', 'LEN', 'BNOT', 'ADDVN', 'SUBVN', 'MULVN',
 	'DIVVN', 'MODVN', 'IDIVVN', 'ADDNV', 'SUBNV', 'MULNV', 'DIVNV', 'MODNV',
 	'IDIVNV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV', 'POW',
-	'BAND', 'BOR', 'BXOR', 'SHL', 'SHR', 'CAT', 'KSTR', 'KSHORT',
+	'BAND', 'BOR', 'BXOR', 'SHL', 'SHR', 'SAR', 'CAT', 'KSTR', 'KSHORT',
 	'KNUM', 'KPRI', 'KNIL', 'UGET', 'USETV', 'USETS', 'USETN', 'USETP',
 	'UCLO', 'FNEW', 'TNEW', 'TDUP', 'TGETV', 'TGETS', 'TGETB', 'TSETV',
 	'TSETS', 'TSETB', 'TSETM', 'CALLM', 'CALL', 'CALLMT', 'CALLT', 'ITERN',

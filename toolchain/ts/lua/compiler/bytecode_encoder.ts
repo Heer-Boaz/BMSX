@@ -147,6 +147,14 @@ export function encodeFunctionBytecode(
 	};
 	const str = (constIndex: number): number => intern(kgc, { kind: 'value', constIndex });
 	const num = (constIndex: number): number => intern(kn, { kind: 'value', constIndex });
+	// A floor division by an integer constant 2^k is SAR with C = k.
+	const shiftCount = (instruction: Instruction): number => {
+		if (instruction.op !== OpCode.FLOORDIV || !isRkConstant(instruction, RK_C)) return -1;
+		const value = constPool[rkConstIndex(instruction.c)];
+		if (value === null || typeof value !== 'object' || value.kind !== 'integer') return -1;
+		const divisor = value.word | 0;
+		return divisor > 0 && (divisor & (divisor - 1)) === 0 ? 31 - Math.clz32(divisor) : -1;
+	};
 	const pri = (constIndex: number): number => {
 		const value = constPool[constIndex];
 		return value === null ? ValueTag.Nil : value === false ? ValueTag.False : ValueTag.True;
@@ -164,7 +172,7 @@ export function encodeFunctionBytecode(
 			if (isRkConstant(instruction, RK_C) && isString(rkConstIndex(instruction.c))) str(rkConstIndex(instruction.c));
 		} else if (op === OpCode.SETT) {
 			if (isRkConstant(instruction, RK_B) && isString(rkConstIndex(instruction.b))) str(rkConstIndex(instruction.b));
-		} else if (isArithmetic(op)) {
+		} else if (isArithmetic(op) && shiftCount(instruction) < 0) {
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);
 			if (cConst !== bConst) {
 				const constIndex = rkConstIndex(cConst ? instruction.c : instruction.b);
@@ -219,8 +227,11 @@ export function encodeFunctionBytecode(
 		};
 		const branch = (target: number): void => emit(index, instructionAD(Bc.JMP, 0, 0), target);
 
+		const shift = shiftCount(instruction);
 		if (isClosureLoad(instruction)) {
 			emit(index, instructionAD(Bc.FNEW, a, intern(kgc, closureConstant(instruction))));
+		} else if (shift >= 0) {
+			emit(index, instructionABC(Bc.SAR, a, operandRegister(b, RK_B), shift));
 		} else if (isArithmetic(op)) {
 			const variant = BC_ARITH_OPERATIONS.indexOf(op);
 			const bConst = isRkConstant(instruction, RK_B), cConst = isRkConstant(instruction, RK_C);

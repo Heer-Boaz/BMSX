@@ -25,6 +25,10 @@ check('numbers', [
 		[-2147483648, 2147483647, 0, -2, -2147483648]],
 	['division, floor division and remainder', 'return 7 / 2, 7 // 2, -7 // 2, 7 // -2, 7 % 3, -7 % 3, 7 % -3, 7.5 // 2, -7.5 % 2, 2 ^ 10',
 		[float(3.5), 3, -4, -4, 1, 2, -2, float(3), float(0.5), float(1024)]],
+	['floor division by a power of two rounds down for every operand', `local function f(x) return x // 1, x // 2, x // 65536, x // 0x40000000 end
+local a, b, c, d = f(-7) local e, g, h, i = f(0x80000000) local j, k = f('-9')
+return a, b, c, d, e, g, h, i, j, k, f(-7.5)`,
+		[-7, -4, -1, -1, -2147483648, -1073741824, -32768, -2, -9, -5, float(-8), float(-4), float(-1), float(-1)]],
 	['an Integer and a Float give a Float', 'return 1 + 1.5, 2 * 0.5, 3 - 1.0, 3 // 1.0, 3 % 1.5, 1 == 1.0',
 		[float(2.5), float(1), float(2), float(3), float(0), true]],
 	['Float division by zero gives infinity or NaN', 'local z = 0 local nan = 0.0 / z return 1 / z, -1 / z, 1.0 // z, nan == nan', [INF, float(-Infinity), INF, false]],

@@ -23,6 +23,8 @@ export const enum Bc {
 	ADDNV, SUBNV, MULNV, DIVNV, MODNV, IDIVNV,
 	ADDVV, SUBVV, MULVV, DIVVV, MODVV, IDIVVV,
 	POW, BAND, BOR, BXOR, SHL, SHR,
+	// A = B // 2^C: a floor division by a power of two, an arithmetic shift for an integer.
+	SAR,
 	CAT,
 	// Constants.
 	KSTR, KSHORT, KNUM, KPRI, KNIL,
@@ -127,6 +129,7 @@ row(Bc.BOR, dst, reg, reg, price(OpCode.BOR));
 row(Bc.BXOR, dst, reg, reg, price(OpCode.BXOR));
 row(Bc.SHL, dst, reg, reg, price(OpCode.SHL));
 row(Bc.SHR, dst, reg, reg, price(OpCode.SHR));
+row(Bc.SAR, dst, reg, lit, price(OpCode.SHR));
 row(Bc.CAT, dst, rbase, rbase, price(OpCode.CONCAT));
 row(Bc.KSTR, dst, none, str, price(OpCode.LOADK));
 row(Bc.KSHORT, dst, none, lits, price(OpCode.KSMI));

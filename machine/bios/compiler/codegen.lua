@@ -121,6 +121,17 @@ function codegen.number_operand(state, value)
 	end
 end
 
+-- A floor division by an integer constant 2^k is SAR with C = k.
+function codegen.shift_count(value)
+	if type(value) ~= 'number' or number_type(value) ~= 'integer' or value <= 0 or value & (value - 1) ~= 0 then return end
+	local count = 0
+	while value > 1 do
+		value = value >> 1
+		count = count + 1
+	end
+	return count
+end
+
 -- lj_parse.c bcemit_arith: the VN and NV groups precede VV. NV keeps the
 -- variable in B and the constant in C.
 function codegen.emit_arithmetic(words, op, target, left, right)

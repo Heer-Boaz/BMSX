@@ -157,6 +157,18 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 				if (cpu.gc.finalMarkPending()) keep = false;
 				break;
 			}
+			// BC_SAR: A = B // 2^C. An integer shifts; any other operand divides.
+			case Bc.SAR: {
+				const b = word >>> 24, c = (word >>> 16) & 0xff;
+				if (registers.getTag(b) === ValueTag.Integer) { registers.setInteger(a, registers.getInteger(b) >> c); break; }
+				const left = registers.get(b), right = valueInteger(1 << c);
+				if (valueIsNumber(left)) { registers.set(a, valueArithmetic(OpCode.FLOORDIV, left, right)); break; }
+				publishScalarFrontier(frame, ip); pending = false;
+				if (executeArithmetic(cpu, frame, OpCode.FLOORDIV, a, left, right)) return;
+				pending = true;
+				if (cpu.gc.finalMarkPending()) keep = false;
+				break;
+			}
 			// BC_CAT: A = B .. ~ .. C.
 			case Bc.CAT:
 				publishScalarFrontier(frame, ip); pending = false;

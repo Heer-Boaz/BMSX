@@ -191,6 +191,19 @@ DISPATCH_ARITHMETIC_KIND(SHL, SHL, REG(OP_B), REG(OP_C), valueInteger(luaShiftLe
 DISPATCH_ARITHMETIC_KIND(SHR, SHR, REG(OP_B), REG(OP_C), valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
 #undef DISPATCH_ARITHMETIC_KIND
 
+// BC_SAR: A = B // 2^C. An integer shifts; any other operand divides.
+DISPATCH_LABEL(SAR) {
+	const Value left = REG(OP_B);
+	if (valueIsInteger(left)) {
+		SET_REGISTER_FAST(OP_A, valueInteger(asInteger(left) >> OP_C));
+		DISPATCH_NEXT();
+	}
+	const Value right = valueInteger(static_cast<i32>(1u << OP_C));
+	if (!valueIsNumber(left)) DISPATCH_ARITHMETIC_SLOW(FLOORDIV, left, right);
+	SET_REGISTER_FAST(OP_A, valueFloorDivide(left, right));
+	DISPATCH_NEXT();
+}
+
 // BC_CAT: A = B .. ~ .. C.
 DISPATCH_LABEL(CAT) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

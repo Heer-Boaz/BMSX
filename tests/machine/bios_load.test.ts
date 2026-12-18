@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 4, runtime compilation and the BIOS's own additions to the library
 // (docs/book1, "BIOS runtime compilation"). A case is a cart program on the BIOS
@@ -56,6 +56,7 @@ local ok = pcall(function() local f <close> = closer('f') error('boom') end)
 local u = '\\u{48}\\u{20AC}\\u{7FFFFFFF}'
 return log, r1, r2, ok, (pcall(function() local x <close> = 1 end)), u == 'H\\226\\130\\172\\253\\191\\191\\191\\191\\191']])
 return chunk()`, ['body b a c1 c2 d f! ', 'r1', 'r2', false, false, true]],
+	['floor division by a power of two rounds down', `return (load('local x, y = ... return x // 1, x // 2, x // 65536, y // 4'))(-7, -7.5)`, [-7, -4, -1, float(-2)]],
 	['unary & takes an address, and loaded code has no addressable storage: it does not compile', `return load('local x = 1 return &x'), load('return &"name"'), (load('return 6 & 3'))()`, [null, null, 2]],
 	['a local list with two to-be-closed variables does not compile', `return load('local a <close>, b <close> = nil, nil'), (load('local a <close> = nil a = 1'))`, [null, null]],
 	['loaded code declares globals the way Lua 5.5 does', `local chunk = load([[
