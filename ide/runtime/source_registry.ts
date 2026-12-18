@@ -24,7 +24,7 @@ import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import {
 	buildPossibleRomAssetAddressLinkExports,
-	buildRomAssetSymbolModuleSourceFromSymbols,
+	buildRomAssetSymbolModule,
 	collectRomAssetSymbols,
 } from '../../toolchain/ts/rompack/asset_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
@@ -190,7 +190,7 @@ export function buildLuaSources(
 			? SYSTEM_ASSET_SYMBOL_SOURCE_PATH
 			: ROM_ASSET_SYMBOL_SOURCE_PATH;
 		const symbols = collectRomAssetSymbols(assetEntries, payloadId);
-		const source = buildRomAssetSymbolModuleSourceFromSymbols(symbols);
+		const source = buildRomAssetSymbolModule(assetEntries, payloadId).source;
 		const assetSymbols: LuaSourceRecord = {
 			resid: generatedModulePath,
 			type: 'lua',
@@ -202,7 +202,7 @@ export function buildLuaSources(
 			module_path: generatedModulePath,
 			update_timestamp: 0,
 			generated: true,
-			linkExports: buildPossibleRomAssetAddressLinkExports(symbols),
+			linkExports: buildPossibleRomAssetAddressLinkExports(assetEntries, symbols),
 			sourceKind: 'project',
 			program_module: true,
 		};

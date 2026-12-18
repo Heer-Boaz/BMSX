@@ -11,6 +11,7 @@ import {
 import type {
 	ProgramCartObjectImage,
 	ProgramSystemObjectImage,
+	ProgramDataObject,
 } from '../../toolchain/ts/lua/compiler/program_object';
 import type {
 	Blua32ImageLayout,
@@ -375,6 +376,8 @@ export function linkRawTestBlua32Pair(
 		cartRaw.metadata,
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
+		[],
+		undefined,
 	);
 	return {
 		systemImage: system.layout,
@@ -469,6 +472,7 @@ export function linkTestBlua32Pair(
 	systemCompiled: CompiledSystemProgram,
 	cartCompiled: CompiledCartProgram,
 	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
+	dataObjects: readonly ProgramDataObject[] = [],
 ): TestBlua32ImagePair {
 	const linkedSystem = linkTestSystemOnce(systemCompiled);
 	const system = linkedSystem.linked;
@@ -478,6 +482,8 @@ export function linkTestBlua32Pair(
 		cartCompiled.metadata,
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
+		dataObjects,
+		undefined,
 	);
 	return {
 		systemImage: system.layout,

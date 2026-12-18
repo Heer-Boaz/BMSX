@@ -81,6 +81,7 @@ import type {
 	ProgramGlobalSlotReloc,
 	ProgramLinkValueExpression,
 	ProgramSystemObjectImage,
+	ProgramDataObject,
 } from '../lua/compiler/program_object';
 import type {
 	ProgramFunctionConstant,
@@ -104,6 +105,8 @@ type LinkedValueReloc =
 	| { kind: 'value'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression }
 	| { kind: 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
 
+export type LinkedDataSymbol = { address: number; byteCount: number };
+
 export type LinkedBlua32ImageBase = {
 	bytes: Uint8Array;
 	layout: Blua32ImageLayout;
@@ -111,6 +114,8 @@ export type LinkedBlua32ImageBase = {
 	base: Blua32ImageBase;
 	symbols: Blua32SymbolsImage;
 	linkValueRelocs: readonly LinkedValueReloc[];
+	/** Where the link placed every data object symbol, by name. */
+	dataSymbols: ReadonlyMap<string, LinkedDataSymbol>;
 	startupFunctionAddress: number;
 	irqFunctionAddress: number;
 	exceptionFunctionAddress: number;
@@ -138,6 +143,10 @@ type GlobalNameLayout = {
 
 type ImageBuildInputBase = {
 	metadata: ProgramMetadata;
+	/** Converter outputs placed after the object's rodata; their symbols name link values. */
+	dataObjects: readonly ProgramDataObject[];
+	/** Link values the image's other objects do not define, by export name. */
+	linkValues: ReadonlyMap<string, number> | undefined;
 	loadAddress: number;
 	dataAddress: number;
 	bssAddress: number;
@@ -238,6 +247,7 @@ function resolveConstValueRelocation(
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
 	rodataAddress: number,
+	values: ReadonlyMap<string, number> | undefined,
 ): NumberConstant {
 	switch (reloc.kind) {
 		case 'data_addr':
@@ -249,7 +259,7 @@ function resolveConstValueRelocation(
 		case 'rodata_addr':
 			return integerConstant(rodataAddress + rodataSymbols[reloc.symbolIndex].offset + reloc.addend);
 		case 'link_value':
-			return evaluateProgramLinkValueExpression(reloc.expression);
+			return evaluateProgramLinkValueExpression(reloc.expression, values);
 	}
 }
 
@@ -263,6 +273,7 @@ function resolveConstValues(
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
 	rodataAddress: number,
+	values: ReadonlyMap<string, number> | undefined,
 ): ObjectConstant[] {
 	const resolved = constants.slice();
 	for (let index = 0; index < relocs.length; index += 1) {
@@ -276,6 +287,7 @@ function resolveConstValues(
 			bssAddress,
 			rodataSymbols,
 			rodataAddress,
+			values,
 		);
 	}
 	return resolved;
@@ -425,6 +437,24 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	let offset = input.domain === 'system' ? MACHINE_STRINGS_END_ADDRESS - input.loadAddress : BLUA32_IMAGE_HEADER_SIZE;
 	const rodataOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 	offset = rodataOffset + rodata.bytes.byteLength;
+	// Data objects extend the image's rodata; their symbols are link values.
+	const dataObjectOffsets: number[] = [];
+	const dataSymbols = new Map<string, LinkedDataSymbol>();
+	// Without link values, exports resolve to their placeholders.
+	let values = input.linkValues === undefined ? undefined : new Map(input.linkValues);
+	for (const dataObject of input.dataObjects) {
+		let alignment = 4;
+		for (const symbol of dataObject.rodata.symbols) if (symbol.alignment > alignment) alignment = symbol.alignment;
+		offset = alignBlua32ImageOffset(offset, input.loadAddress, alignment);
+		dataObjectOffsets.push(offset);
+		for (const symbol of dataObject.rodata.symbols) {
+			const address = input.loadAddress + offset + symbol.offset;
+			dataSymbols.set(symbol.name, { address, byteCount: symbol.byteCount });
+			(values ??= new Map()).set(symbol.name, address);
+		}
+		offset += dataObject.rodata.bytes.byteLength;
+	}
+	const rodataByteCount = offset - rodataOffset;
 	const dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 	offset = dataLoadOffset + data.bytes.byteLength;
 	const strings = new Blua32RomStringLayout(input.loadAddress + offset, input.base, input.domain === 'system');
@@ -530,6 +560,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		input.bssAddress,
 		rodata.symbols,
 		rodataAddress,
+		values,
 	);
 	const functionConstantAddresses: FunctionConstantAddresses = {
 		functionAddressByProtoIndex: functionAddresses,
@@ -582,7 +613,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, input.loadAddress + stringBucketOffset);
 	writeLE32(bytes, BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, stringBucketCount);
 	writeLE32(bytes, BLUA32_IMAGE_RODATA_ADDRESS_OFFSET, rodataAddress);
-	writeLE32(bytes, BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, rodata.bytes.byteLength);
+	writeLE32(bytes, BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, rodataByteCount);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET, dataLoadAddress);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET, data.bytes.byteLength);
 	writeLE32(bytes, BLUA32_IMAGE_DATA_ADDRESS_OFFSET, input.dataAddress);
@@ -687,12 +718,26 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			if (reloc.kind === 'word') {
 				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression, range: reloc.range };
 				linkValueRelocs.push(word);
-				writeLinkValue(bytes, word);
+				writeLinkValue(bytes, word, values);
 			} else {
 				const address = resolveConstValueRelocation(reloc, data.symbols, input.dataAddress, dataLoadAddress,
-					bss.symbols, input.bssAddress, rodata.symbols, rodataAddress);
+					bss.symbols, input.bssAddress, rodata.symbols, rodataAddress, values);
 				writeLE32(bytes, valueOffset, address.word);
 			}
+		}
+	}
+	for (let index = 0; index < input.dataObjects.length; index += 1) {
+		const dataObject = input.dataObjects[index], objectOffset = dataObjectOffsets[index];
+		bytes.set(dataObject.rodata.bytes, objectOffset);
+		for (const reloc of dataObject.storageRelocs) {
+			const valueOffset = objectOffset + reloc.byteOffset;
+			if (reloc.kind === 'word') {
+				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression, range: reloc.range };
+				linkValueRelocs.push(word);
+				writeLinkValue(bytes, word, values);
+			} else if (reloc.kind === 'rodata_addr') {
+				writeLE32(bytes, valueOffset, input.loadAddress + objectOffset + dataObject.rodata.symbols[reloc.symbolIndex].offset + reloc.addend);
+			} else throw new Error(`[BLua32Linker] A data object has no ${reloc.kind} relocation.`);
 		}
 	}
 
@@ -744,6 +789,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			base: input.base,
 			symbols,
 			linkValueRelocs,
+			dataSymbols,
 			biosImports: blua32BiosImports(layout),
 			startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
 			irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
@@ -757,6 +803,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		base: input.base,
 		symbols,
 		linkValueRelocs,
+		dataSymbols,
 		startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
 		irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
 		exceptionFunctionAddress: functionAddresses[object.vectors.exceptionProtoIndex],
@@ -779,6 +826,8 @@ export function linkSystemBlua32Image(
 		domain: 'system',
 		object,
 		metadata,
+		dataObjects: [],
+		linkValues: undefined,
 		loadAddress: SYSTEM_BLUA32_IMAGE_ADDRESS,
 		dataAddress,
 		bssAddress,
@@ -794,6 +843,8 @@ export function linkCartBlua32Image(
 	metadata: ProgramMetadata,
 	loadAddress: number,
 	ramByteCount: number,
+	dataObjects: readonly ProgramDataObject[],
+	linkValues: ReadonlyMap<string, number> | undefined,
 ): LinkedCartBlua32Image {
 	const dataAddress = biosImports.cartridgeStaticRamBase;
 	const bssAddress = dataAddress + object.sections.data.bytes.byteLength;
@@ -806,6 +857,8 @@ export function linkCartBlua32Image(
 		domain: 'cart',
 		object,
 		metadata,
+		dataObjects,
+		linkValues,
 		loadAddress,
 		dataAddress,
 		bssAddress,
@@ -832,11 +885,14 @@ export function applyBlua32LinkValues(
 	modulePath: string,
 	values: ReadonlyMap<string, number>,
 ): void {
+	// Data object symbols stay where the link placed them.
+	const linkedValues = new Map(values);
+	for (const [name, symbol] of linked.dataSymbols) linkedValues.set(name, symbol.address);
 	for (const reloc of linked.linkValueRelocs) {
 		if (reloc.modulePath !== modulePath) {
 			continue;
 		}
-		writeLinkValue(linked.bytes, reloc, values);
+		writeLinkValue(linked.bytes, reloc, linkedValues);
 	}
 	linked.layout = decodeBlua32Image(linked.bytes, linked.layout.address, linked.base);
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
+import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { compileCart } from '../../scripts/rompacker/compile';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -61,7 +62,7 @@ return value`;
 		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, includeDiagnostics, includeSymbols };
 		const image = domain === 'system'
 			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
-			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, imageOffset: 0x100 });
+			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix(assets, false, { hardware: [{ type: 'rom' }] }) });
 		assert.equal(image.diagnostics !== null, includeDiagnostics);
 		assert.equal(image.symbols !== undefined, includeSymbols);
 		images.push(image);

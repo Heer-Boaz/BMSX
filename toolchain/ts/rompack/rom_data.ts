@@ -15,49 +15,24 @@ export function parseRomDocument(path: string, text: string): RomDocument {
  * Static data uses the ordinary module<const> value graph, not a second
  * serialization inside the image. Only escaping tables become ROM records.
  * A singleton {$asset: "kind:id"} names a resource in this image. A data
- * reference can select a nested map field with #key.subkey. Strings are text.
+ * reference can select a nested map field with #key.subkey; a reference to a
+ * linked asset is its link value. Strings are text.
  */
-export function emitRomDocuments(symbols: readonly RomAssetSymbol[], lines: string[]): void {
+export function emitRomDocuments(symbols: readonly RomAssetSymbol[], linked: ReadonlyMap<string, string>, lines: string[]): void {
 	const byId = new Map<string, RomAssetSymbol>();
 	const groups = new Map<string, Array<AssetToken & { name: string }>>();
 	const pending = new Set<RomAssetSymbol>();
 	const emitted = new Set<RomAssetSymbol>();
 	for (const symbol of symbols) byId.set(`${symbol.assetType}:${symbol.assetId}`, symbol);
-	// The catalog binds audio identities. Only the selected player reads the
-	// format-specific payload; the two payloads share no layout assumptions.
-	lines.push('struct rom_audio', 'priority: word', 'sample: word', 'score: word', 'end',
-		'struct rom_sample', 'addr: word', 'bytes: word',
-		'frames: word', 'hz: word', 'channels: word', 'plane_bytes: word', 'badp: word',
-		'loop_start: word', 'loop_end: word', 'loop_left: word', 'loop_right: word', 'end',
-		'struct rom_score', 'notes: word', 'count: word', 'fade_count: word',
-		'waves: word', 'instruments: word', 'hz: word', 'release: word',
-		'period: word', 'numerator: word', 'denominator: word', 'end',
-		'struct rom_span', 'addr: word', 'bytes: word', 'end');
-	for (const symbol of symbols) {
-		const { name, audio, score } = symbol;
-		if (score) {
-			const [period, numerator, denominator] = score.loop ?? [0, 0, 1];
-			const waves = byId.get('bin:' + score.waves)!;
-			const instruments = byId.get('bin:' + score.instruments)!;
-			lines.push(`rodata score_${name}: rom_score = {`,
-				`notes = assets.${name}_addr, count = ${score.notes}, fade_count = ${score.fade},`,
-				`waves = assets.${waves.name}_addr, instruments = assets.${instruments.name}_addr,`,
-				`hz = ${score.hz}, release = ${score.release}, period = ${period}, numerator = ${numerator}, denominator = ${denominator} }`,
-				`rodata ref_${name}: rom_audio = { priority = ${score.priority}, sample = 0, score = score_${name} }`);
-		} else if (audio) {
-			lines.push(`rodata sample_${name}: rom_sample = {`,
-				`addr = assets.${name}_addr, bytes = assets.${name}_len,`,
-				`frames = ${audio.frames}, hz = ${audio.sampleRate}, channels = ${audio.channels}, plane_bytes = ${audio.planeBytes}, badp = ${audio.format === 'badp' ? 1 : 0},`,
-				`loop_start = ${audio.loopStartFrame}, loop_end = ${audio.loopEndFrame}, loop_left = ${audio.loopLeft}, loop_right = ${audio.loopRight} }`,
-				`rodata ref_${name}: rom_audio = { priority = ${audio.priority}, sample = sample_${name}, score = 0 }`);
-		} else continue;
-		lines.push(`assets.${name} = ref_${name}`);
-		emitted.add(symbol);
-	}
+	lines.push('struct rom_span', 'addr: word', 'bytes: word', 'end');
 	function reference(key: string, path: string): string {
 		const [id, field] = key.split('#');
 		const target = byId.get(id);
-		if (!target) throw new Error(`${path}: unknown ROM resource '${id}'.`);
+		if (!target) {
+			const name = linked.get(id);
+			if (name !== undefined && field === undefined) return 'assets.' + name;
+			throw new Error(`${path}: unknown ROM resource '${id}'.`);
+		}
 		if (target.document) {
 			emit(target);
 			let expr = 'assets.' + target.name;

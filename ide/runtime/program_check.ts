@@ -5,6 +5,7 @@ import type { ProgramCompileDomain } from '../../toolchain/ts/lua/compiler/syste
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../../toolchain/ts/lua/errors';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { linkCartBlua32Image, linkSystemBlua32Image, type LinkedCartBlua32Image, type LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import { collectProgramSources, type ProgramSourceModule, type ProgramSourceText } from './program_sources';
@@ -30,12 +31,13 @@ export function compileSystemBlua32Image(entry: ProgramSourceModule, modules: re
 
 /** A cart links against the BIOS it is built for, loaded at its image's address. */
 export function compileCartBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions,
-	bios: Blua32BiosImports, loadAddress: number): { compiled: CompiledCartProgram; linked: LinkedCartBlua32Image } {
+	bios: Blua32BiosImports, loadAddress: number, dataObjects: readonly ProgramDataObject[], linkValues: ReadonlyMap<string, number> | undefined,
+): { compiled: CompiledCartProgram; linked: LinkedCartBlua32Image } {
 	const compiled = compileLuaChunkToProgram(entry.chunk, modules, {
 		optLevel: options.optLevel, entrySource: entry.source, system: bios.system, programDomain: 'cart',
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 	});
-	return { compiled, linked: linkCartBlua32Image(bios, encodeCompiledProgramObject(compiled), compiled.metadata, loadAddress, options.ramByteCount) };
+	return { compiled, linked: linkCartBlua32Image(bios, encodeCompiledProgramObject(compiled), compiled.metadata, loadAddress, options.ramByteCount, dataObjects, linkValues) };
 }
 
 /** One context's program as its build would compile it, and the documents whose problems are asked. */
@@ -65,7 +67,7 @@ export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports | null
 		const program = collectProgramSources(available, check.entry, check.roots);
 		parsed = program.parsed;
 		if (check.domain === 'system') compileSystemBlua32Image(program.entry, program.modules, check);
-		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress);
+		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress, [], undefined);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics.push(syntaxDiagnostic(error));
 		else if (error instanceof LuaCompileError && error.internalFault === undefined) diagnostics.push(...error.diagnostics);

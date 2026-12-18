@@ -70,6 +70,8 @@ return sine(0x40000000), decode(0x3fa00000, 0, 4), origin, extent, *cartridge_va
 			optLevel,
 			traceStatements: 'erase',
 			biosImports: imports,
+			dataObjects: [],
+			linkValues: new Map(),
 		});
 		assert.equal(cart.linked.layout.header.dataAddress,
 			system.linked.layout.header.bssAddress + system.linked.layout.header.bssByteCount);

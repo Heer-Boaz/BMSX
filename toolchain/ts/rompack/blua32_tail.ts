@@ -21,7 +21,8 @@ import {
 	type RomAssetPayloadLayout,
 } from './asset_layout';
 import type { PackedRomSourceLayer, RomSourceLayer } from './source';
-import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { assetIsLinked, placeLinkedRomAssets } from './asset_symbols';
 import { writeCartRomHeader } from './header_encode';
 import { assertSystemBlua32ImageFits } from './system';
 
@@ -66,6 +67,10 @@ export function layoutBlua32PublicAssets(
 					break;
 				}
 			}
+		}
+		if (assetIsLinked(entry)) {
+			entries.push(entry);
+			continue;
 		}
 		const isEdited = assetEdit !== undefined;
 		const replacement = changes?.assetReplacements?.get(entry.type)?.get(entry.resid);
@@ -135,6 +140,13 @@ export function layoutBlua32PublicAssets(
 	};
 }
 
+/** The layer's linked assets with their payloads, for the converters that rebuild their data objects. */
+export function linkedRomAssets(layer: RomSourceLayer): RomAsset[] {
+	const assets: RomAsset[] = [];
+	for (const entry of layer.index.entries) if (assetIsLinked(entry)) assets.push({ ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
+	return assets;
+}
+
 export function buildBlua32Tail(
 	layer: RomSourceLayer<'system'>,
 	linked: LinkedSystemBlua32Image,
@@ -165,6 +177,7 @@ export function buildBlua32Tail(
 		changes,
 	);
 	const entries: RomAsset[] = publicAssets.entries;
+	placeLinkedRomAssets(entries, linked.dataSymbols, layer.id === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
 	entries.push({ resid: BLUA32_IMAGE_ID, type: 'code', start: imageOffset, end: imageEnd });
 	let payloadByteCount = Math.max(imageEnd, publicAssets.payloadEnd);
 	let diagnosticDirectoryOffset = 0;

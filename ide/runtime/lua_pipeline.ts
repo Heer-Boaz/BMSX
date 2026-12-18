@@ -25,6 +25,7 @@ import {
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
+	linkedRomAssets,
 	type RomAssetEdit,
 	type Blua32PublicAssetChanges,
 } from '../../toolchain/ts/rompack/blua32_tail';
@@ -34,8 +35,12 @@ import type { ResourceDomain, ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
 import {
 	buildRelocatableRomAssetSymbolModule,
+	buildRomAssetAddressLinkValues,
 	type RomAssetSymbolModule,
 } from '../../toolchain/ts/rompack/asset_symbols';
+import { buildAudioDataObjects } from '../../toolchain/ts/rompack/audio_object';
+import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_ASSET_SYMBOL_SOURCE_PATH,
@@ -167,13 +172,12 @@ function applyLinkedAssetModule(
 	diagnosticSources: Map<string, Blua32DiagnosticSource>,
 	linked: LinkedBlua32Image,
 	modulePath: string,
-	assetModule: RomAssetSymbolModule,
+	entries: readonly RomAsset[],
+	romId: RomImageDomain,
+	imageOffset: number,
 ): void {
-	applyBlua32LinkValues(
-		linked,
-		modulePath,
-		assetModule.linkValues,
-	);
+	const assetModule = buildRelocatableRomAssetSymbolModule(entries, romId, imageOffset);
+	applyBlua32LinkValues(linked, modulePath, buildRomAssetAddressLinkValues(entries, romId));
 	sources.set(modulePath, assetModule.source);
 	let moduleIndex = 0;
 	while (modules[moduleIndex].path !== modulePath) {
@@ -286,7 +290,9 @@ export function buildBlua32Media(
 			programSources.diagnosticSources,
 			linked,
 			SYSTEM_ASSET_SYMBOL_MODULE_PATH,
-			buildRelocatableRomAssetSymbolModule(finalAssets.entries, 'system', imageOffset),
+			finalAssets.entries,
+			'system',
+			imageOffset,
 		);
 		biosImports = linked.biosImports;
 		rebuiltSystem = {
@@ -339,7 +345,8 @@ export function buildBlua32Media(
 		);
 		const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, biosImports, CART_ROM_BASE + imageOffset);
+		}, biosImports, CART_ROM_BASE + imageOffset, buildAudioDataObjects(linkedRomAssets(cartridge.rom)),
+		buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'));
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,
 			linked.bytes.byteLength,
@@ -351,11 +358,9 @@ export function buildBlua32Media(
 			programSources.diagnosticSources,
 			linked,
 			ROM_ASSET_SYMBOL_MODULE_PATH,
-			buildRelocatableRomAssetSymbolModule(
-				publicAssets.entries,
-				cartridge.rom.id,
-				imageOffset,
-			),
+			publicAssets.entries,
+			cartridge.rom.id,
+			imageOffset,
 		);
 		rebuiltCartridge = {
 			linked,

@@ -20,6 +20,7 @@ import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic }
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { biosModules, type SourceModule } from './required_modules';
 import { cartridgeCard } from './cartridge';
 
@@ -110,21 +111,25 @@ function biosLibrary(): CompiledSystemProgram {
 		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE });
 }
 
+/** What a cart links besides its program, as a converter emits it: data objects, and the link values of the module that names their symbols. */
+export type CartData = { readonly dataObjects: readonly ProgramDataObject[]; readonly modulePath: string; readonly linkValues: ReadonlyMap<string, number> };
+
 /** Link a cart, compiled from its entry and modules, with the BIOS library that starts it. */
 /** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
-export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false) {
+export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false, data?: CartData) {
 	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, modules, {
 		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(biosLibrary()).system,
 	});
 	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
 		...modules.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
-	return linkTestBlua32Pair(biosLibrary(), cart, diagnostics);
+	return linkTestBlua32Pair(biosLibrary(), cart, diagnostics, data?.dataObjects);
 }
 
 /** Compile one program, with the modules it requires by path, as a cart that the BIOS library starts. */
-export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, debug = false): Program {
-	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	const images = linkCart(source, optLevel, linked, debug);
+export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, debug = false, data?: CartData): Program {
+	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk,
+		linkValues: path === data?.modulePath ? data.linkValues : undefined }));
+	const images = linkCart(source, optLevel, linked, debug, data);
 	return { rom: images.systemRomBytes, cart: images.cartRomBytes };
 }
 
@@ -292,9 +297,10 @@ export function pictureOutcome(name: string, source: string): { outcome: Program
 }
 
 /** The same, with all sound the host received until the program ended: one recording per optimisation level, since a faster program starts its voices earlier. */
-export function soundOutcome(name: string, source: string, domain: 'system' | 'cart' = 'system', modules?: Readonly<Record<string, string>>): { outcome: ProgramOutcome; sounds: Sound[] } {
+export function soundOutcome(name: string, source: string, domain: 'system' | 'cart' = 'system', modules?: Readonly<Record<string, string>>,
+	data?: CartData): { outcome: ProgramOutcome; sounds: Sound[] } {
 	const levels = agreed(name, level => domain === 'cart'
-		? { ...compileCart(source, level, modules), sound: true }
+		? { ...compileCart(source, level, modules, false, data), sound: true }
 		: { rom: compileProgram(source, level, modules), sound: true });
 	return { outcome: levels[0].outcome, sounds: levels.map(level => level.sound!) };
 }

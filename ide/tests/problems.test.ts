@@ -36,7 +36,7 @@ function compilerProblems(source: string, modules: Readonly<Record<string, strin
 	try {
 		const entry = { path: 'program', sourcePath: 'program.lua', source, chunk: parseLuaChunk(source, 'program').chunk };
 		const linked = Object.entries(modules).map(([path, text]) => ({ path, sourcePath: `${path}.lua`, source: text, chunk: parseLuaChunk(text, path).chunk }));
-		compileCartBlua32Image(entry, linked, { optLevel: 0, traceStatements: 'erase', preloadModules: [], ramByteCount: RAM }, BIOS, CART_ROM_BASE);
+		compileCartBlua32Image(entry, linked, { optLevel: 0, traceStatements: 'erase', preloadModules: [], ramByteCount: RAM }, BIOS, CART_ROM_BASE, [], undefined);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics = [syntaxDiagnostic(error)];
 		else if (error instanceof LuaCompileError && error.internalFault === undefined) diagnostics = error.diagnostics;

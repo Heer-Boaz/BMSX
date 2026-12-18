@@ -2,6 +2,42 @@
 -- An accepted DATA still counts against FREE until its result is published.
 local apu<const> = require('cartlib/apu')
 local port<const>: *word = 0x08000120
+
+-- The sound records the audio converter links into the cart: assets.audio_<id>
+-- is a rom_audio, which names either a recorded sample or a score.
+struct rom_audio
+	priority: word
+	sample: word
+	score: word
+end
+
+struct rom_sample
+	addr: word
+	bytes: word
+	frames: word
+	hz: word
+	channels: word
+	plane_bytes: word
+	badp: word
+	loop_start: word
+	loop_end: word
+	loop_left: word
+	loop_right: word
+end
+
+struct rom_score
+	notes: word
+	count: word
+	fade_count: word
+	waves: word
+	instruments: word
+	hz: word
+	release: word
+	period: word
+	numerator: word
+	denominator: word
+end
+
 local voices<const> = {}
 local slots<const> = {}
 local issued, tail, cursor = 0, port[56], 0

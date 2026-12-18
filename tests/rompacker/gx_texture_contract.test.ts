@@ -315,7 +315,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			includeDiagnostics: true,
 			includeSymbols: true,
 			optLevel: 3,
-			imageOffset: cartPrefix.nextOffset,
+			prefix: cartPrefix,
 			domain: 'cart',
 			ramByteCount: 0x00400000,
 			biosImports,

@@ -150,7 +150,7 @@ export async function buildScenarioMediaFixture(
 		optLevel: options?.cartOptLevel ?? 0,
 		ramByteCount: 0x00400000,
 		domain: 'cart',
-		imageOffset: cartLayout.nextOffset,
+		prefix: cartLayout,
 		biosImports: readBlua32BiosImports(systemRom),
 	});
 	const cartridge = await finalizeRompack('cart', {

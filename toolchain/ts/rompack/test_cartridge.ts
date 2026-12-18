@@ -6,7 +6,9 @@ import { collectLuaModuleDependencyClosure } from '../lua/compiler/module_graph'
 import { toLuaModulePath } from '../lua/module_path';
 import {
 	buildRelocatableRomAssetSymbolModule,
+	buildRomAssetAddressLinkValues,
 } from './asset_symbols';
+import { buildAudioDataObjects } from './audio_object';
 import type { RomAsset } from './assets';
 import { readBlua32BiosImports } from './blua32_bios_imports';
 import { BLUA32_IMAGE_ID } from './blua32_image';
@@ -17,6 +19,7 @@ import {
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
+	linkedRomAssets,
 	type Blua32PublicAssetChanges,
 } from './blua32_tail';
 import type { Blua32DiagnosticSourceMap } from './blua32_diagnostics';
@@ -187,6 +190,8 @@ export async function buildTestCartridge(
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
+		dataObjects: buildAudioDataObjects(linkedRomAssets(layer)),
+		linkValues: buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'),
 		loadAddress: CART_ROM_BASE + imageEntry.start!,
 		ramByteCount: options.ramByteCount,
 		optLevel: options.optLevel,
@@ -200,11 +205,7 @@ export async function buildTestCartridge(
 		'cart',
 		imageEntry.start!,
 	);
-	applyBlua32LinkValues(
-		built.linked,
-		ROM_ASSET_SYMBOL_MODULE_PATH,
-		finalAssetModule.linkValues,
-	);
+	applyBlua32LinkValues(built.linked, ROM_ASSET_SYMBOL_MODULE_PATH, buildRomAssetAddressLinkValues(finalAssets.entries, 'cart'));
 	const diagnosticSources = new Map(built.diagnosticSources);
 	diagnosticSources.set(ROM_ASSET_SYMBOL_MODULE_PATH, {
 		displayPath: ROM_ASSET_SYMBOL_SOURCE_PATH,

@@ -58,6 +58,8 @@ return producer
 		traceStatements: ['compile'],
 		domain: 'cart',
 		biosImports: system.linked.biosImports,
+		dataObjects: [],
+		linkValues: new Map(),
 	});
 	assert.ok([...system.linked.layout.strings.values()].includes(traceSinkFieldName('boot')));
 	assert.ok(![...system.linked.layout.strings.values()].includes(traceSinkFieldName('compile')));

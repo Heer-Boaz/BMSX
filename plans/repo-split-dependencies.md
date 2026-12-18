@@ -312,7 +312,55 @@ code; only the first keeps the linker ignorant of Lua source generation.
      as a link value. Records point at each other (`ref_x.score =
      score_x`), so a payload placed after the image (system ROM) needs
      relocation; that is the design question for phase 4, not phase 3.
-4. Audio converter emits objects.
+4. Audio converter emits objects. **Done (2026-12-18).** Option 2: the
+   existing object format and linker, the C `extern` model. Sounds are
+   static link-time constants with absolute addresses filled in by the
+   linker, with no run-time lookup.
+   - `toolchain/ts/rompack/audio_object.ts` writes one rodata object per
+     cart: per sound a `rom_audio` record (symbol `audio_<id>`), its
+     `rom_sample` or `rom_score` and its payload (`audio_<id>.payload`,
+     16-aligned for BADP). Lengths, counts and rates are literal words in
+     the records; pointers between them are `rodata_addr` relocations; a
+     score's banks are `word` relocations on the existing
+     `bin_<id>_addr` link values.
+   - The linker places data objects after the program's rodata (one
+     rodata range in the image header) and resolves their relocations
+     against its link values plus their own symbols. It reports where it
+     placed every data symbol (`dataSymbols`), and
+     `applyBlua32LinkValues` keeps those addresses when it patches.
+   - `assetIsLinked` (audio today) is the one rule the rompacker reads.
+     A linked asset keeps its index entry but gets no prefix payload. The
+     asset module names it as a link value (YAML is unchanged:
+     `$asset: audio:x` becomes `assets.audio_x`), and its index entry is
+     placed from the link result (`placeLinkedRomAssets`, in
+     `finalizeRompack` and `buildBlua32Tail`). There is no second symbol
+     table: Studio and the test cartridge rebuild the object from the
+     layer's index entries and payloads (`linkedRomAssets`).
+   - Compiler: a const module's link values are fields of its export
+     table from the table's creation, so a document can store
+     `assets.audio_x` in the same module. The compiler knows nothing
+     about audio.
+   - The cart tail takes its prefix layout (`prefix`) instead of an image
+     offset: the image follows the prefix, and converter objects link
+     against the prefix's payload addresses.
+   - The structs moved to cartlib (`cartlib/audio/voices.lua`, next to
+     `audio_instrument`); struct types are program-wide, so no require
+     was added. The toolchain still writes cartlib's record layout; that
+     is phase 6.
+   - The BIOS has no audio; the system ROM build and other asset kinds
+     are unchanged. A module with only link values (no source stub) is
+     still postponed until it is needed.
+   - Tests: AEM playback builds its sounds with the converter and links
+     them (`CartData` in `tests/helpers/machine_program.ts`). The corpus
+     document case now refers to a `bin` span instead of a sound.
+   - Verified: `npm test -- lua` (1750 pass); `apu_manual`, `pietious`,
+     `nemesis_s` and 2026 build and boot headless without faults. The
+     2026 cart tests fault in `image.acquire` on the title screen
+     (`cause 34h`, address 0) on master too, so they could not check
+     sound here.
+   - Still open: AEM is cartlib, but its playback test lives in
+     `tests/machine/aem_playback.test.ts`. It belongs in a cartlib test
+     cart.
 5. Other converters.
 6. Remove cartlib knowledge from BMSX.
 7. Verify standalone builds.

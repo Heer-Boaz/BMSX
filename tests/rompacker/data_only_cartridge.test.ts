@@ -200,7 +200,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			includeDiagnostics: false,
 			includeSymbols: false,
 			optLevel: 3,
-			imageOffset: layout.nextOffset,
+			prefix: layout,
 			ramByteCount: 0x00400000,
 			domain: 'cart',
 			biosImports: {
@@ -237,7 +237,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			includeDiagnostics: false,
 			includeSymbols: false,
 			optLevel: 3,
-			imageOffset: 0x100,
+			prefix: layoutRomPrefix([], false, MANIFEST),
 			ramByteCount: 0x00400000,
 			domain: 'cart',
 			biosImports: {

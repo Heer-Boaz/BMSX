@@ -5,6 +5,7 @@ import {
 	CART_ROM_WORD_ALIGNMENT,
 } from '../../../machine/ts/spec/bmsx/rom_package';
 import { type RomAsset } from './assets';
+import { assetIsLinked } from './asset_symbols';
 
 export type RomAssetPayloadRange = {
 	start: number;
@@ -66,11 +67,11 @@ export function layoutRomAssetPayloads(
 		entries.push(entry);
 
 		// Buffer presence owns the extent. Empty data retains start == end.
+		// A linked asset's payload is placed by the link.
 		if (source.sourcemeta && includeSources) entry.sourcemeta = source.sourcemeta;
 		if (source.type === 'lua') {
 			entry.buffer = source.buffer;
-		} else if (source.buffer !== undefined) {
-			if (source.audiometa?.format === 'badp') offset = (offset + 15) & ~15;
+		} else if (source.buffer !== undefined && !assetIsLinked(source)) {
 			const range = appendPayload(source.buffer);
 			entry.start = range.start;
 			entry.end = range.end;

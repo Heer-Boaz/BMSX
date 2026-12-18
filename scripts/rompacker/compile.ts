@@ -8,7 +8,7 @@ import {
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { CartRomBlua32Tail, LinkedImageObserver } from './rombuilder';
-import { buildRomAssetSymbolModuleSourceFromSymbols, collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
+import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import {
 	BLUA32_FIRMWARE_MODULE_PATH,
 	GX_DISPLAY_PRESET_MODULE_PATH,
@@ -121,11 +121,9 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	const romLayout = layoutRomPrefix(romAssets, debug, romManifest);
 	let blua32: CartRomBlua32Tail | null = null;
 	if (biosImports !== undefined) {
-		const assetSymbols = collectRomAssetSymbols(romLayout.entries, 'cart');
-		const assetSymbolModuleSource = buildRomAssetSymbolModuleSourceFromSymbols(assetSymbols);
 		progress({ type: 'phase', message: 'Compile cartridge Lua' });
 		const generatedLuaModules = [
-			{ path: ROM_ASSET_SYMBOL_MODULE_PATH, source: assetSymbolModuleSource },
+			{ path: ROM_ASSET_SYMBOL_MODULE_PATH, ...buildRomAssetSymbolModule(romLayout.entries, 'cart') },
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		];
@@ -134,7 +132,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 			includeDiagnostics: debug,
 			includeSymbols: debug,
 			optLevel,
-			imageOffset: romLayout.nextOffset,
+			prefix: romLayout,
 			ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 			domain: 'cart',
 			biosImports,

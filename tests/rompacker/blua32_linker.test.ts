@@ -353,6 +353,8 @@ test('BLua32 linker resolves ROM function constants of the system and of a cart'
 		cart.metadata,
 		CART_ROM_BASE + 0x100,
 		LINK_TARGET_RAM_BYTES,
+		[],
+		undefined,
 	);
 	assert.deepEqual(linkedCart.layout.functions[0].kn, [{ kind: 'rom_function', address: exportAddress }]);
 });
@@ -383,6 +385,8 @@ test('cartridge global operands follow the BIOS slots and append the cart names'
 		cart.metadata,
 		CART_ROM_BASE + 0x100,
 		LINK_TARGET_RAM_BYTES,
+		[],
+		undefined,
 	);
 
 	assert.deepEqual(linkedCart.layout.globalNames, ['system_private', 'cart_only']);
@@ -436,6 +440,8 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 		cart.metadata,
 		CART_ROM_BASE + 0x200,
 		LINK_TARGET_RAM_BYTES,
+		[],
+		undefined,
 	);
 
 	assert.deepEqual(linkedSystem.layout.functions[0].kn, [

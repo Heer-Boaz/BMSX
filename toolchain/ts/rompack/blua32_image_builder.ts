@@ -4,7 +4,7 @@ import {
 } from '../../../machine/ts/common/serializer/binencoder';
 import { parseLuaChunk } from '../lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../lua/compiler';
-import type { ProgramObjectImage } from '../lua/compiler/program_object';
+import type { ProgramDataObject, ProgramObjectImage } from '../lua/compiler/program_object';
 import { resolveLuaEntryModuleIndex } from '../lua/entry_module';
 import { selectLuaProgramModules } from '../lua/compiler/module_graph';
 import type { LuaChunk } from '../lua/syntax/ast';
@@ -62,6 +62,9 @@ type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'cart';
 	loadAddress: number;
 	biosImports: Blua32BiosImports;
+	dataObjects: readonly ProgramDataObject[];
+	/** Link values of payloads outside the image, by export name. */
+	linkValues: ReadonlyMap<string, number>;
 };
 
 type Blua32ImageBuildOptions =
@@ -170,6 +173,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 				compiled.metadata,
 				options.loadAddress,
 				options.ramByteCount,
+				options.dataObjects,
+				options.linkValues,
 		);
 		return {
 			linked,

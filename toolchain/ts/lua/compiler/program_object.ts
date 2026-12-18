@@ -122,6 +122,12 @@ export type ProgramStorageReloc =
 	/** `range` is the authored initializer, refused here if it does not link to an integer. */
 	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
 
+/** A converter's output: rodata with its named symbols and relocations, linked after a program's rodata. */
+export type ProgramDataObject = {
+	rodata: ProgramObjectDataSection;
+	storageRelocs: ProgramStorageReloc[];
+};
+
 type ProgramObjectImageBase = {
 	vectors: ProgramObjectVectorTable;
 	sections: ProgramObjectSections;
