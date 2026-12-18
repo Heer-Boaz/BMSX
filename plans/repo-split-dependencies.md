@@ -64,15 +64,98 @@ contributions move to a cartlib Studio extension.
 | Games | every other cart, `collision_map` and `pietious/dev/tools` with Pietious |
 | Hardware | `hardware/` (CAD, RTL, reference): no code dependencies found in either direction except `hardware/tools` reading machine/C++ and rompack |
 
+## History and existing mechanisms (2026-12-18, second pass)
+
+### IDE without cartlib existed until September 2026
+
+On 2026-09-01 (`05fad993a`) the IDE held code editor, debugger, find, modal,
+problems and resources; one file named cartlib (`ide/runtime/aem.ts`, an
+export-slot name). The cartlib editors came in with the Studio functional
+design (`33fd74886`, 2026-09-02): Behavior Lens and Scenario Lab 09-02, Scene
+Editor 09-04, Actor Lab 09-15, timeline keys 10-09. That design compared UX
+options A–E built from the games' authoring tasks; it never placed a product
+boundary, so the editors were added as ordinary IDE contributions.
+
+Today the cartlib editors are about 25k of the 110k lines in `ide/`
+(scene_editor 7.7k, behavior_lens 7.5k, actor_lab 4.9k, animation 2.7k,
+lua_program 1.3k, the action strings in scenario_lab). Everything else added
+since September is machine tooling without cartlib knowledge (GPU and GTE
+debuggers, ROM inspector, call hierarchy, events, builds, play).
+
+Eleven IDE files wire the editors in, all composition points:
+`ide/cart_editor.ts` (controllers, panes, serializers), the editor-input union
+in `ide/workbench/common/editor_inputs.ts`, `ide/workbench/workbench.ts`,
+`ide/workbench/play_runtime.ts`, `services/play/session.ts`,
+`ui/tab/group_model.ts`, the Scene quick access in `commands/controller.ts`,
+and four assistant tool files. A Studio composition root that registers its
+contributions at those points restores the September boundary with ordinary
+modules, no plugin loader.
+
+### The ROM build never had a generic phase
+
+The asset pipeline is older than the console: `atlasbuilder` 2023-03,
+`boundingbox_extractor` 2025-05, `gltfloader` 2025-07, written for the
+TypeScript game engine that became cartlib (renamed 2026-06-03). The BLua32
+linker came later (2026-07-24). So there is no earlier generic rompacker to
+restore; the asset/linker split has to be made new.
+
+### What the linker already has
+
+`toolchain/ts/lua/compiler/program_object.ts` is a real object format:
+`text`, `rodata`, `data` and `bss` sections; storage symbols with name,
+offset, size and alignment; relocations for global slots, constant values and
+storage addresses (`bss_addr`, `data_addr`, `data_lma_addr`, `rodata_addr`);
+link-value expressions resolved by name at link time. It is produced once per
+whole program by the compiler; nothing else produces one.
+
+### How assets reach code today
+
+Not as objects. The rombuilder lays asset payloads out in the ROM's asset area
+(`asset_layout.ts`), then `asset_symbols.ts` writes a Lua source module,
+`bmsx/assets`, with `<name>_addr` and `<name>_len` fields; addresses in the
+relocatable tail are bound afterwards as link values. The same generated
+module carries engine records: `emitGxRecords` (cartlib's image records:
+texture page, blit command, extent, collision, UV halves), ROM documents,
+geometry sizes. The machine and BIOS read no asset table, only these
+addresses.
+
+So the BMSX toolchain itself holds cartlib formats: `gx_link.ts`,
+`collision_shape_codec.ts`, `model*.ts`, `gltf.ts`, `audio_score.ts`,
+`rom_data.ts`, besides the rompacker's converters.
+
+### What the GBA model needs from here
+
+An asset converter must be able to hand the linker an object. The existing
+format fits without a new file format: an asset object is a `rodata` section
+(payload bytes) with named storage symbols and alignment, and Lua refers to
+those symbols the way it already refers to link values. The linker then
+places converter output beside compiled code and resolves names; it does not
+need to know what an atlas is. What has to change:
+
+- the linker accepts more than one object (today: one program object);
+- asset payloads become `rodata` of an object instead of a separately laid
+  out asset area, or the asset area becomes a section the linker places;
+- the generated `bmsx/assets` module and its engine records move to the
+  converters that own those formats (cartlib's atlas and image converter
+  emits its own records);
+- `gx_link`, collision shapes, models, scores and documents leave
+  `toolchain/ts/rompack` for cartlib (or the game that uses them).
+
+Open question for this design: should a converter's metadata (record tables,
+not raw payload) be `rodata` with symbols, or Lua source as now? Both reach
+code; only the first keeps the linker ignorant of Lua source generation.
+
 ## Decisions for the user
 
-1. Studio and cartlib: does Studio depend on cartlib, or do the cartlib editors
-   become an extension?
+1. IDE and Studio: restore the September split (IDE without cartlib; Studio =
+   IDE plus the cartlib editors via one composition root)? The history and
+   the eleven wiring points support it.
 2. BIOS interface for carts: the BIOS modules cartlib and the manual carts
    require by source path; publish them how (an SDK folder with the BIOS
    sources, or link-time symbols only)?
-3. Asset processors: a plugin seam in the rompacker, or cartlib ships its own
-   pre-build step that produces generic `bin`/`data` assets?
+3. Assets as link objects (GBA model): converters produce `rodata` objects in
+   the existing program-object format and the linker takes several objects;
+   the build orchestrator, not the linker, knows the converters.
 4. `hardware/`: its own repository too?
 
 ## Not measured yet
