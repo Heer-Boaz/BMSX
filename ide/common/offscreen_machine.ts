@@ -3,10 +3,10 @@ import type { InputControllerInputSource } from '../../machine/ts/machine/device
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { cartridgeMediaFromImage } from './cartridge_media';
-import { initializeMachineVideoPresenter } from './machine_runtime';
-import { OffscreenVideoOutput } from './offscreen_video_output';
-import { RenderPresentationState } from './presentation_state';
+import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
+import { initializeMachineVideoPresenter } from '../../hosts/common/machine_runtime';
+import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
+import { RenderPresentationState } from '../../hosts/common/presentation_state';
 import { FrameBitmap } from './frame_bitmap';
 
 /** Owns an independently clocked machine and its lazy offscreen output, with no test or UI policy. */

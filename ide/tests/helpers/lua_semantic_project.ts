@@ -1,23 +1,9 @@
 import { TEST_SYSTEM_CONTEXT_ID } from './runtime_sources';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import type { LuaProjectModuleBindings } from '../../toolchain/ts/lua/semantic/module_resolution';
-import { buildLuaFileSemanticData, type FileSemanticData, type LuaSemanticWorkspaceSnapshotInput } from '../../toolchain/ts/lua/semantic/model';
-import type { ParsedLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { resourceIdentityKey, type ResourceIdentity } from '../../ide/common/resource';
-
-/** Conventional fixture files share one path-derived import namespace. */
-export function createPathModuleBindingsFixture(paths: readonly string[]): LuaProjectModuleBindings {
-	const modules = new Map<string, string>();
-	for (const path of paths) modules.set(toLuaModulePath(path), path);
-	return new Map(paths.map(path => [path, modules]));
-}
-
-/** Emits complete source/project input; opaque-address tests supply their own bindings. */
-export function createPathModuleProjectFixture<T extends LuaSemanticWorkspaceSnapshotInput>(
-	sources: readonly T[],
-): [readonly T[], LuaProjectModuleBindings] {
-	return [sources, createPathModuleBindingsFixture(sources.map(source => source.path))];
-}
+import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
+import type { LuaProjectModuleBindings } from '../../../toolchain/ts/lua/semantic/module_resolution';
+import { buildLuaFileSemanticData, type FileSemanticData, type LuaSemanticWorkspaceSnapshotInput } from '../../../toolchain/ts/lua/semantic/model';
+import type { ParsedLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
+import { resourceIdentityKey, type ResourceIdentity } from '../../common/resource';
 
 export type ResourceLuaSemanticFixtureFile = FileSemanticData & { readonly resource: ResourceIdentity };
 

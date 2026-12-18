@@ -1,5 +1,5 @@
-import type { AssistantConfiguration, AssistantHistoryPage, AssistantThread } from '../../../../hosts/common/assistant_protocol';
-import type { ConversationObserver, ConversationObserverCommand, ConversationObserverEvent, ConversationObserverFactory, ObservedItem } from '../../../../hosts/common/conversation_observer';
+import type { AssistantConfiguration, AssistantHistoryPage, AssistantThread } from '../../../common/assistant_protocol';
+import type { ConversationObserver, ConversationObserverCommand, ConversationObserverEvent, ConversationObserverFactory, ObservedItem } from '../../../common/conversation_observer';
 import { PieceTreeBuffer } from '../../../editor/text/piece_tree_buffer';
 import { AssistantTranscript, type AssistantEntry } from './transcript';
 

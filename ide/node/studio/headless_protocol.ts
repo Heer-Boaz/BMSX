@@ -1,6 +1,6 @@
 import type { StudioHeadlessCloseResult, StudioSourceAccess, StudioToolOperation, StudioToolResult } from '../../common/studio_tools';
 import type { StudioProjectAdmission } from '../../common/studio_projects';
-import type { WorkspaceDirectoryEntry, WorkspaceRecord } from '../../../ide/workspace/record_provider';
+import type { WorkspaceDirectoryEntry, WorkspaceRecord } from '../../workspace/record_provider';
 
 export type StudioWorkspaceOperation =
 	| { readonly method: 'read'; readonly path: string }

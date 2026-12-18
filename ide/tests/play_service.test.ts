@@ -1,6 +1,6 @@
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { setImmediate } from 'node:timers/promises';
 import { HostAudioDevice } from '../../hosts/common/audio_device';
 import { HostExecutionIntent, HostPauseReason } from '../../hosts/common/execution_control';
 import { Input } from '../../hosts/common/input/manager';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { DiscardingAudioSink } from '../../hosts/node/common/discarding_audio';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';

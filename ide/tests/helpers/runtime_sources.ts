@@ -1,33 +1,33 @@
 import {
 	SYSTEM_RESOURCE_DOMAIN,
 	type ResourceDomain,
-} from '../../ide/common/resource';
+} from '../../common/resource';
 import {
 	createRuntimeSourceState,
 	createLoadedProjectSourceCatalog,
 	enterCartridgeSources,
 	enterSystemSources,
 	type RuntimeSourceState,
-} from '../../ide/runtime/sources';
-import { createLuaSourceRegistry, type LuaSourceRecord, type LuaSourceRegistry, type LuaSourceRoot } from '../../ide/runtime/source_registry';
-import { WorkspaceSourceCatalog } from '../../ide/workspace/source_catalog';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+} from '../../runtime/sources';
+import { createLuaSourceRegistry, type LuaSourceRecord, type LuaSourceRegistry, type LuaSourceRoot } from '../../runtime/source_registry';
+import { WorkspaceSourceCatalog } from '../../workspace/source_catalog';
+import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import type { InputControllerInputSource } from '../../../machine/ts/machine/devices/input/contracts';
+import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
 import {
 	parseCartHeader,
 	type CartRomHeader,
-} from '../../machine/ts/rompack/format';
+} from '../../../machine/ts/rompack/format';
 import type {
 	PackedCartridgeIndex,
 	RomAsset,
 	RomToolingPackage,
-} from '../../toolchain/ts/rompack/assets';
-import type { RomImageDomain } from '../../machine/ts/rompack/image';
-import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
-import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+} from '../../../toolchain/ts/rompack/assets';
+import type { RomImageDomain } from '../../../machine/ts/rompack/image';
+import type { RomToolingLayer } from '../../../toolchain/ts/rompack/loader';
+import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
+import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
 
 class TestInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {

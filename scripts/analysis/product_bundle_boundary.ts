@@ -8,12 +8,6 @@ const PLAYER_FORBIDDEN_SOURCE_PATHS = [
 	'scripts/rompacker/',
 	'scripts/lib/',
 	'node_modules/elkjs/',
-	'scripts/bootrom/platforms/input_timeline.ts',
-	'scripts/bootrom/platforms/node_tooling_entry.ts',
-	'scripts/bootrom/platforms/node_tooling_options.ts',
-	'scripts/bootrom/platforms/node_workspace_bridge.ts',
-	'scripts/bootrom/platforms/headless_capture.ts',
-	'scripts/bootrom/platforms/hostrunner/',
 ] as const;
 
 function repositoryPath(inputPath: string): string {
@@ -22,12 +16,7 @@ function repositoryPath(inputPath: string): string {
 
 function playerForbiddenSource(path: string): boolean {
 	for (let index = 0; index < PLAYER_FORBIDDEN_SOURCE_PATHS.length; index += 1) {
-		const forbiddenPath = PLAYER_FORBIDDEN_SOURCE_PATHS[index];
-		if (forbiddenPath.endsWith('/')) {
-			if (path.startsWith(forbiddenPath)) {
-				return true;
-			}
-		} else if (path === forbiddenPath) {
+		if (path.startsWith(PLAYER_FORBIDDEN_SOURCE_PATHS[index])) {
 			return true;
 		}
 	}

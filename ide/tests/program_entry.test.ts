@@ -1,4 +1,4 @@
-import { createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

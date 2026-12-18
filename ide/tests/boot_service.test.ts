@@ -1,5 +1,5 @@
-import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { Input } from '../../hosts/common/input/manager';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';

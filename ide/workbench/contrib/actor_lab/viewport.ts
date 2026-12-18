@@ -1,4 +1,4 @@
-import type { FrameBitmap } from '../../../../hosts/common/frame_bitmap';
+import type { FrameBitmap } from '../../../common/frame_bitmap';
 import type { InputRecipient } from '../../../../hosts/common/input/channel';
 import type { VideoPresenter } from '../../../../machine/ts/render/video_presenter';
 import type { RuntimeTransport } from '../../../runtime/transport';

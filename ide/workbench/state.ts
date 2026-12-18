@@ -1,8 +1,8 @@
 import type { WorkbenchPreferences } from './services/preferences/preferences';
 import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
-import type { ConversationObserverFactory } from '../../hosts/common/conversation_observer';
+import type { ConversationObserverFactory } from '../common/conversation_observer';
 import type { GameImageCapture, ImageDecoder } from '../../hosts/common/image';
-import type { AssistantConnectionFactory } from '../../hosts/common/assistant_protocol';
+import type { AssistantConnectionFactory } from '../common/assistant_protocol';
 import type { GraphLayoutEngineFactory } from './services/graph_layout/engine';
 import type { HostRewind } from '../../hosts/common/rewind';
 import type { HostExecutionControl } from '../../hosts/common/execution_control';

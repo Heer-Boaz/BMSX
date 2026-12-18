@@ -1,5 +1,5 @@
-import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { InputFocusService } from '../input/focus';

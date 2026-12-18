@@ -13,7 +13,7 @@ import {
 const NODE_PLAYER_ENTRY_PATH = 'scripts/bootrom/platforms/node_entry.ts';
 const NODE_LAUNCH_PATH = 'scripts/bootrom/platforms/node_launch.ts';
 const NODE_OPTION_VALUES_PATH = 'scripts/bootrom/platforms/node_option_values.ts';
-const NODE_TOOLING_ENTRY_PATH = 'scripts/bootrom/platforms/node_tooling_entry.ts';
+const NODE_TOOLING_ENTRY_PATH = 'ide/node/tooling/node_tooling_entry.ts';
 const NODE_PLAYER_SOURCE_ROOTS = [
 	'hosts/node',
 	'hosts/fonts',

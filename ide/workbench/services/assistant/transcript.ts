@@ -1,4 +1,4 @@
-import type { AssistantSourceReference } from '../../../../hosts/common/assistant_protocol';
+import type { AssistantSourceReference } from '../../../common/assistant_protocol';
 import { PieceTreeBuffer } from '../../../editor/text/piece_tree_buffer';
 import type { WorkspaceEditProposal } from '../working_copy/workspace_edit';
 

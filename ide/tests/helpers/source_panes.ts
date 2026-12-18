@@ -24,7 +24,7 @@ import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../../tests/helpers/cpu_test_harness';
 import { linkTestSystemBlua32 } from '../../../tests/helpers/blua32';
 import { createHostFrameFixture } from './host_frame';
-import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../../../tests/helpers/runtime_sources';
+import { createTestRuntime, createTestSystemImageRuntimeSourceState } from './runtime_sources';
 import type { WorkspaceRecords } from '../../workspace/records';
 
 /** Two real Source panes share one real workbench's services, never a substituted editor facade. */

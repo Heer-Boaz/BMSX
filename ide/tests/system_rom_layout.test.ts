@@ -14,7 +14,7 @@ import { SYSTEM_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/memory_ma
 import { buildBlua32Media, layoutBlua32MediaInstallation } from '../runtime/lua_pipeline';
 import { registerLuaSourceRecord } from '../runtime/source_registry';
 import { createTestSystemCpu } from '../../tests/helpers/blua32';
-import { createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
 import { afterTest } from '../../tests/helpers/test_cleanup';

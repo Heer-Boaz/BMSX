@@ -1,5 +1,5 @@
 import type { MessagePort } from 'node:worker_threads';
-import type { WorkspaceDirectoryEntry, WorkspaceRecord, WorkspaceRecordProvider } from '../../../ide/workspace/record_provider';
+import type { WorkspaceDirectoryEntry, WorkspaceRecord, WorkspaceRecordProvider } from '../../workspace/record_provider';
 import type { HeadlessStudioRequest, StudioWorkspaceOperation, StudioWorkspaceReply, StudioWorkspaceValue } from './headless_protocol';
 
 /** Worker documents use the server's canonical filesystem owner, never a second writer realm. */

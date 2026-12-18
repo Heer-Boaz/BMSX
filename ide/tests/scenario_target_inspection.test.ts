@@ -1,5 +1,5 @@
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
@@ -14,7 +14,7 @@ import { enterCartridgeSources } from '../runtime/sources';
 import { EditorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { WorkspaceTestTools } from '../workbench/services/assistant/test_tools';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { TestInput } from '../testing/input';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';

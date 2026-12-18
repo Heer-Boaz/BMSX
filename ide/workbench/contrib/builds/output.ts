@@ -1,4 +1,4 @@
-import type { StudioBuildJob } from '../../../../hosts/common/studio_builds';
+import type { StudioBuildJob } from '../../../common/studio_builds';
 import type { IDisposable } from '../../../common/lifecycle';
 import { PieceTreeBuffer } from '../../../editor/text/piece_tree_buffer';
 import type { TextBuffer } from '../../../editor/text/text_buffer';

@@ -1,5 +1,5 @@
 import type { HostClock } from '../../../hosts/common/clock';
-import type { StudioSourceContext } from '../../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../../common/studio_projects';
 import { LogLevel, type LogOutput } from '../../../hosts/common/log';
 import { showEditorWarningBanner } from '../../common/feedback_state';
 import type { KeyValueStorage } from '../../workspace/key_value_storage';

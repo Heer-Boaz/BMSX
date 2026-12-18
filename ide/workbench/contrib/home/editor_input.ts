@@ -1,5 +1,5 @@
 import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { StudioSourceContext } from '../../../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../../../common/studio_projects';
 import { ReadonlyEditorInput, type AbstractEditorInput } from '../../common/editor_input';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';
 import type { EditorGroupView } from '../../services/editor/editor_group';

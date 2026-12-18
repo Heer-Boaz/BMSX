@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { createLoadedProjectSourceCatalog } from '../../ide/runtime/sources';
-import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../../scripts/rompacker/gltfloader';
 import { generateRomAssets } from '../../scripts/rompacker/rombuilder';
@@ -12,8 +10,6 @@ import { buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
-import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
-import { afterTest } from '../helpers/test_cleanup';
 
 /** External glTF inputs, not a gameplay cart or a substituted model decoder. */
 function fixture() {
@@ -67,24 +63,23 @@ function fixture() {
 	return { document, positions, uv1, indices, image, unused, used };
 }
 
-test('external mesh instances survive the real resource packer, package reader and source catalog', async t => {
+test('external mesh instances survive the real resource packer and package reader', async () => {
 	const f = fixture();
 	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }]);
 	const prefix = layoutRomPrefix(assets, false, null);
-	const header = { ...parseCartHeader(createTestRuntimeRomPayload()),
-		dataOffset: CART_ROM_HEADER_SIZE, dataLength: prefix.payloadEnd - CART_ROM_HEADER_SIZE };
+	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
+		dataOffset: CART_ROM_HEADER_SIZE, dataLength: prefix.payloadEnd - CART_ROM_HEADER_SIZE,
+		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
+		blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0 };
 	const bytes = new Uint8Array(prefix.payloadEnd); writeCartRomHeader(bytes, header);
 	for (const range of prefix.ranges) bytes.set(range.buffer, range.start);
 	finalizePackedRomAssets(prefix.entries);
 	for (const entry of prefix.entries) entry.payload_id = 'system';
 	const layer = buildSystemToolingLayer({ bytes, header }, { entries: prefix.entries, projectRootPath: 'model-fixture', cart_manifest: null });
-	const catalog = createLoadedProjectSourceCatalog({ admission: { id: 'models', projectRoot: 'model-fixture' }, layer }, []);
-	afterTest(t, () => catalog.dispose());
-	const binding = catalog.resolveAsset('models', 'model', 'fixture')!;
-	assert.equal(binding.contextId, 'models'); assert.ok(binding.value === layer.package.model.fixture);
-	const model = binding.value.source;
-	assert.equal(model.meshes[0].primitives[0].positions, binding.value.meshes[0].primitives[0].positions);
-	assert.equal(model.meshes[0].primitives[0].indices, binding.value.meshes[0].primitives[0].indices);
+	const packed = layer.package.model.fixture;
+	const model = packed.source;
+	assert.equal(model.meshes[0].primitives[0].positions, packed.meshes[0].primitives[0].positions);
+	assert.equal(model.meshes[0].primitives[0].indices, packed.meshes[0].primitives[0].indices);
 	assert.equal(model.meshes.length, 2); assert.deepEqual(model.meshes.map(mesh => mesh.primitives.length), [2, 1]);
 	const primitives = [model.meshes[0].primitives[0], model.meshes[0].primitives[1], model.meshes[1].primitives[0]];
 	for (let index = 0; index < primitives.length; index++) {

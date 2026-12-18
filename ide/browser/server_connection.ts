@@ -1,6 +1,6 @@
 import type { HttpWorkspaceBuilds } from './builds';
-import { readJsonLines } from '../../hosts/common/json_lines';
-import { STUDIO_CONNECT_MS, STUDIO_LIVENESS_MS, type StudioSessionDescriptor, type StudioToolEvent } from '../../hosts/common/studio_tools';
+import { readJsonLines } from '../common/json_lines';
+import { STUDIO_CONNECT_MS, STUDIO_LIVENESS_MS, type StudioSessionDescriptor, type StudioToolEvent } from '../common/studio_tools';
 import type { StudioServerConnectionState } from '../workbench/common/server_connection';
 import type { WorkspaceToolService } from '../workbench/services/assistant/tool_service';
 import type { WorkspaceEditProposal } from '../workbench/services/working_copy/workspace_edit';

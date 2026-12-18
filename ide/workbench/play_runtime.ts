@@ -22,7 +22,7 @@ import { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { PlayEvidence } from './services/play/evidence';
 import { PlayFixture, type PlayFixtureBudgets } from '../testing/play_fixture';
 import type { PlaySession, PlaySessionFailure, PlaySessionState } from './services/play/session';
-import type { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import type { OffscreenMachine } from '../common/offscreen_machine';
 import type { PlayInput } from './services/play/input';
 import { RuntimeInstructionObservers } from '../runtime/instruction_observers';
 import { ActorRenderFrames } from './contrib/actor_lab/render_frames';

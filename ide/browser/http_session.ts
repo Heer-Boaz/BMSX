@@ -1,4 +1,4 @@
-import { STUDIO_CONNECT_MS } from '../../hosts/common/studio_tools';
+import { STUDIO_CONNECT_MS } from '../common/studio_tools';
 
 export class StudioAdmissionError extends Error {
 	public constructor(public readonly status: number, detail: string) { super(`Studio admission (${status}): ${detail}`); }

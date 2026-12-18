@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import { DiskWorkspaceRecordProvider } from '../../../ide/node/workspace_records';
+import { DiskWorkspaceRecordProvider } from '../workspace_records';
 import type { StudioHeadlessCloseResult, StudioToolOperation, StudioToolResult } from '../../common/studio_tools';
 import type { HeadlessStudioOptions, HeadlessStudioReply, StudioWorkspaceRequest, StudioWorkspaceReply, StudioWorkspaceValue } from './headless_protocol';
 

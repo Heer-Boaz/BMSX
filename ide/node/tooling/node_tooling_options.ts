@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import {
 	positiveNodeOptionNumber,
 	requiredNodeOptionValue,
-} from './node_option_values';
+} from '../../../scripts/bootrom/platforms/node_option_values';
 
 type CaptureModePaths = { path: string; captureDirectory: string };
 export type NodeToolingMode =

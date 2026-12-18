@@ -1,4 +1,4 @@
-import type { AssistantModel, AssistantModelSelection } from '../../../../hosts/common/assistant_protocol';
+import type { AssistantModel, AssistantModelSelection } from '../../../common/assistant_protocol';
 import type { QuickInputController } from '../../services/quick_input/controller';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';
 import type { EditorGroupView } from '../../services/editor/editor_group';

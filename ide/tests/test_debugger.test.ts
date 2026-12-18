@@ -1,11 +1,11 @@
-import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { TestInput } from '../testing/input';
 import { DEFAULT_TEST_BUDGETS, TestExecution } from '../testing/execution';
 import { RuntimeDebuggerResumeMode as Mode } from '../runtime/source_debugger';

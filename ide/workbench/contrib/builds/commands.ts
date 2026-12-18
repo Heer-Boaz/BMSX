@@ -2,7 +2,7 @@ import type { CartEditor } from '../../../cart_editor';
 import type { DisposableStore } from '../../../common/lifecycle';
 import { showEditorMessage } from '../../../common/feedback_state';
 import { inputFocus, type InputFocusTarget } from '../../../input/focus';
-import { isBuildTerminal, type StudioBuildJob } from '../../../../hosts/common/studio_builds';
+import { isBuildTerminal, type StudioBuildJob } from '../../../common/studio_builds';
 import type { WorkspaceBuilds } from '../../services/builds';
 import type { QuickPickItem } from '../../services/quick_input/provider';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';

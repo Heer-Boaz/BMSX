@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 import type { AssistantAccount, AssistantCommand, AssistantConnection, AssistantConnectionFactory, AssistantEvent, AssistantReply,
-	AssistantSourceReference, AssistantToolResult } from '../../../hosts/common/assistant_protocol';
+	AssistantSourceReference, AssistantToolResult } from '../../common/assistant_protocol';
 
 type CommandType = Exclude<AssistantCommand['type'], 'tool-result'>;
 type Command<K extends CommandType> = Extract<AssistantCommand, { type: K }>;

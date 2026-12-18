@@ -1,4 +1,4 @@
-import type { StudioReviewApproval, StudioSourceAccess, StudioToolOperation, StudioToolReply, StudioToolResult } from '../../../../hosts/common/studio_tools';
+import type { StudioReviewApproval, StudioSourceAccess, StudioToolOperation, StudioToolReply, StudioToolResult } from '../../../common/studio_tools';
 import type { WorkspaceToolContext, WorkspaceToolService } from './tool_service';
 import type { WorkspaceEditProposal } from '../working_copy/workspace_edit';
 import type { StudioUiContext, StudioUiService } from './ui_tools';

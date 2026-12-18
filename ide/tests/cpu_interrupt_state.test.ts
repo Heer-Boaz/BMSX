@@ -1,7 +1,6 @@
 import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
-import { callGuestClosure } from '../../tests/helpers/cpu_execution';
 import { runToFrameCount } from '../../tests/helpers/cpu_execution';
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
@@ -286,6 +285,15 @@ function makeFrameState(): FrameState {
 		cycleCarryGranted: 0,
 		activeCpuUsedCycles: 0,
 	};
+}
+
+/** A host call run to its return: what an IDE consumer does (SuspendedGuestSession.callClosure). */
+export function callGuestClosure(runtime: Runtime, closure: Value, args: ReadonlyArray<Value> = []): ReadonlyArray<Value> {
+	if (!runtime.admitExternalCpuMutation()) throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
+	runtime.history.stop();
+	runtime.machine.cpu.beginCompletionCall(closure, args);
+	advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES);
+	return runtime.readCompletionValues();
 }
 
 test('device scheduler ends an active CPU slice when instrumented execution throws', () => {

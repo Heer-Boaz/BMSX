@@ -23,13 +23,8 @@ test('player bundle boundary rejects IDE, compiler, and tooling sources', () => 
 		'scripts/products/product_build.ts',
 		'scripts/rompacker/rompacker.ts',
 		'scripts/lib/cli_arguments.ts',
-		'scripts/bootrom/platforms/input_timeline.ts',
-		'scripts/bootrom/platforms/node_tooling_entry.ts',
-		'scripts/bootrom/platforms/node_tooling_options.ts',
-		'scripts/bootrom/platforms/node_workspace_bridge.ts',
-		'scripts/bootrom/platforms/headless_capture.ts',
 		'ide/testing/execution.ts',
-		'scripts/bootrom/platforms/hostrunner/test_runner.ts',
+		'ide/node/tooling/node_tooling_entry.ts',
 		'node_modules/elkjs/lib/elk.bundled.js',
 	]) {
 		assert.throws(

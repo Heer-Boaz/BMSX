@@ -1,10 +1,26 @@
-import { createPathModuleBindingsFixture } from './lua_semantic_project';
+import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import type { LuaProjectModuleBindings } from '../../toolchain/ts/lua/semantic/module_resolution';
+import type { LuaSemanticWorkspaceSnapshotInput } from '../../toolchain/ts/lua/semantic/model';
 import {
 	buildLuaSemanticFrontendFromSnapshot,
 	type LuaSemanticPositionTarget,
 } from '../../toolchain/ts/lua/semantic/frontend';
 import { LuaSemanticWorkspace, type FileSemanticData, type LuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
 import { findLuaSemanticOccurrenceAt } from '../../toolchain/ts/lua/semantic/position_query';
+
+/** Conventional fixture files share one path-derived import namespace. */
+export function createPathModuleBindingsFixture(paths: readonly string[]): LuaProjectModuleBindings {
+	const modules = new Map<string, string>();
+	for (const path of paths) modules.set(toLuaModulePath(path), path);
+	return new Map(paths.map(path => [path, modules]));
+}
+
+/** Emits complete source/project input; opaque-address tests supply their own bindings. */
+export function createPathModuleProjectFixture<T extends LuaSemanticWorkspaceSnapshotInput>(
+	sources: readonly T[],
+): [readonly T[], LuaProjectModuleBindings] {
+	return [sources, createPathModuleBindingsFixture(sources.map(source => source.path))];
+}
 
 /** Retain the fixture's binder identities, including recovered syntax, in a real workspace. */
 export function semanticSnapshot(...files: readonly FileSemanticData[]): LuaSemanticWorkspaceSnapshot {

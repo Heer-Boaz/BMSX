@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
 import { createRuntimeFaultState } from '../runtime/fault_state';
 import { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { createTestCodeControl } from './helpers/code_control';

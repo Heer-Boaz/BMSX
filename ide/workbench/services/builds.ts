@@ -1,4 +1,4 @@
-import type { StudioBuildJob, StudioBuildRequest } from '../../../hosts/common/studio_builds';
+import type { StudioBuildJob, StudioBuildRequest } from '../../common/studio_builds';
 
 /** Opening a tab is not successful boot or a registered live target. */
 export type PublishedBuildOpenResult = { readonly status: 'opened' | 'blocked'; readonly url: string };

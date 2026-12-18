@@ -1,4 +1,4 @@
-import type { StudioSourceContext } from '../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../common/studio_projects';
 
 /** Browser-owned source admission. Folder selection is metadata; the durable UUID is the identity. */
 export function resolveBrowserSourceContext(projectRoot: string): Promise<StudioSourceContext> {

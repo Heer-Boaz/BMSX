@@ -2,7 +2,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPathModuleBindingsFixture } from '../../tests/helpers/lua_semantic_project';
+import { createPathModuleBindingsFixture } from '../../tests/helpers/semantic_test_harness';
 import { buildLuaFileSemanticData, LuaSemanticWorkspace, type FileSemanticData } from '../../toolchain/ts/lua/semantic/model';
 import { LuaSyntaxKind, type LuaExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk, parseLuaChunkWithRecovery } from '../../toolchain/ts/lua/analysis/parse';

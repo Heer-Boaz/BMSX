@@ -16,7 +16,7 @@ import { resolveLuaTextFileModel } from '../workbench/services/working_copy/text
 import { luaSourceRangeToTextRange } from '../language/lua/source_edits';
 import { createActualSourcePanes } from './helpers/source_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from './helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { clearWorkspaceSourceCaches } from '../workspace/cache';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';

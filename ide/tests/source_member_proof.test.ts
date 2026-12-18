@@ -4,7 +4,7 @@ import { LuaSourceReader } from '../language/lua/source_reader';
 import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
 import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { readLuaNumberExpression } from '../../toolchain/ts/lua/syntax/number_expression';
-import { createPathModuleProjectFixture } from '../../tests/helpers/lua_semantic_project';
+import { createPathModuleProjectFixture } from '../../tests/helpers/semantic_test_harness';
 
 function fixture(source: string, providers: Readonly<Record<string, string>> = {}) {
 	const file = buildLuaFileSemanticData(source, 'member.lua');

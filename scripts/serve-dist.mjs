@@ -92,19 +92,19 @@ const studioConfiguration = {
 	assistant: PROCESS_SCOPE_SUPPORTED ? '' : undefined,
 	conversations: '', server: { baseUrl: '', tools: true, builds: true, projects: true },
 };
-const { CodexObserverHttpApi } = await import('../hosts/node/codex/observer_http.ts');
-const { AssistantHttpApi } = await import('../hosts/node/assistant/http_api.ts');
-const { CodexSession } = await import('../hosts/node/codex/session.ts');
-const { StudioSessions } = await import('../hosts/node/studio/sessions.ts');
-const { StudioMcpApi } = await import('../hosts/node/studio/mcp.ts');
+const { CodexObserverHttpApi } = await import('../ide/node/codex/observer_http.ts');
+const { AssistantHttpApi } = await import('../ide/node/assistant/http_api.ts');
+const { CodexSession } = await import('../ide/node/codex/session.ts');
+const { StudioSessions } = await import('../ide/node/studio/sessions.ts');
+const { StudioMcpApi } = await import('../ide/node/studio/mcp.ts');
 const { openUrlInBrowser } = await import('../hosts/node/common/open_url.ts');
 const { STUDIO_TOOLS } = await import('../ide/workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
 const { DEFAULT_BUILD_STORE } = await import('./rompacker/artifacts.ts');
-const { StudioBuildJobs } = await import('../hosts/node/builds/jobs.ts');
-const { handleBuildRequest } = await import('../hosts/node/builds/api.ts');
-const { WorkspaceProjects } = await import('../hosts/node/workspace/projects.ts');
-const { handleProjectRequest } = await import('../hosts/node/workspace/projects_api.ts');
+const { StudioBuildJobs } = await import('../ide/node/builds/jobs.ts');
+const { handleBuildRequest } = await import('../ide/node/builds/api.ts');
+const { WorkspaceProjects } = await import('../ide/node/workspace/projects.ts');
+const { handleProjectRequest } = await import('../ide/node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))));
 const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects);
 const studioSessions = new StudioSessions(buildJobs);

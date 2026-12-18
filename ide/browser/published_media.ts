@@ -1,7 +1,7 @@
 import type { RomBuildFiles } from '../../toolchain/ts/rompack/media';
 import type { BrowserBootMedia } from '../../hosts/browser/boot';
-import type { StudioBuildJob } from '../../hosts/common/studio_builds';
-import type { StudioProjectAdmission } from '../../hosts/common/studio_projects';
+import type { StudioBuildJob } from '../common/studio_builds';
+import type { StudioProjectAdmission } from '../common/studio_projects';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import type { StudioHttpSession } from './http_session';
 import type { PublishedBuildOpenResult } from '../workbench/services/builds';

@@ -2,9 +2,9 @@ import { AssistantTranscript, type AssistantEntry } from './transcript';
 import type { WorkspaceToolService, WorkspaceToolContext } from './tool_service';
 import { textFileMode } from '../working_copy/text_file_model';
 import type { RuntimeResource } from '../../../common/resource';
-import type { AssistantSourceReference, AssistantConfiguration, AssistantModels, AssistantModelSelection, AssistantUsage } from '../../../../hosts/common/assistant_protocol';
+import type { AssistantSourceReference, AssistantConfiguration, AssistantModels, AssistantModelSelection, AssistantUsage } from '../../../common/assistant_protocol';
 import type { AssistantAccount, AssistantCommand, AssistantConnection, AssistantConnectionFactory, AssistantEvent, AssistantHistoryPage,
-	AssistantLoginMethod, AssistantQueuedMessage, AssistantReviewUpdate, AssistantThread, AssistantTranscriptPage } from '../../../../hosts/common/assistant_protocol';
+	AssistantLoginMethod, AssistantQueuedMessage, AssistantReviewUpdate, AssistantThread, AssistantTranscriptPage } from '../../../common/assistant_protocol';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import { PieceTreeBuffer } from '../../../editor/text/piece_tree_buffer';
 import type { RuntimeSourceState } from '../../../runtime/sources';

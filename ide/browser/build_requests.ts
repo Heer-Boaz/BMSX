@@ -1,4 +1,4 @@
-import type { StudioBuildRequest } from '../../hosts/common/studio_builds';
+import type { StudioBuildRequest } from '../common/studio_builds';
 
 /** Unacknowledged requests, keyed independently so another window cannot replace the collection. */
 export class StoredBuildRequests {

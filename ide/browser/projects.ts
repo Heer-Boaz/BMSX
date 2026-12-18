@@ -1,4 +1,4 @@
-import type { StudioCartridgeProject, StudioSourceContext } from '../../hosts/common/studio_projects';
+import type { StudioCartridgeProject, StudioSourceContext } from '../common/studio_projects';
 import type { WorkspaceProjects } from '../workbench/services/projects';
 import type { StudioHttpSession } from './http_session';
 

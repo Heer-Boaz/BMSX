@@ -2,17 +2,17 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
-import { createLoadedProjectSourceCatalog } from '../../../../ide/runtime/sources';
-import { stripProjectRootPrefix } from '../../../../ide/workspace/path';
-import { WorkspaceProjects } from '../../../../hosts/node/workspace/projects';
-import type { StudioSourceContext } from '../../../../hosts/common/studio_projects';
-import { ScenarioTestCollection } from '../../../../ide/testing/scenario/test_collection';
-import { ScenarioResultService } from '../../../../ide/testing/scenario/result_service';
-import { TestRun } from '../../../../ide/testing/run';
-import { PSX_MACHINE_SPEC } from '../../../../machine/ts/spec/bmsx/model';
-import type { RomToolingMedia } from '../../../../toolchain/ts/rompack/media';
-import { encodeScreenshotPng } from '../../../../hosts/node/headless/screenshot';
-import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
+import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
+import { stripProjectRootPrefix } from '../../workspace/path';
+import { WorkspaceProjects } from '../workspace/projects';
+import type { StudioSourceContext } from '../../common/studio_projects';
+import { ScenarioTestCollection } from '../../testing/scenario/test_collection';
+import { ScenarioResultService } from '../../testing/scenario/result_service';
+import { TestRun } from '../../testing/run';
+import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import type { RomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import { encodeScreenshotPng } from '../../../hosts/node/headless/screenshot';
+import { OffscreenMachine } from '../../common/offscreen_machine';
 
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
 export async function runGuestTests(media: RomToolingMedia, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {

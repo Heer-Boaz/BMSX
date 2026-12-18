@@ -2,8 +2,8 @@ import { buildCartridgeToolingLayer, buildSystemToolingLayer } from '../../toolc
 import { parseCartridgePackage, parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { ROM_ASSET_SYMBOL_MODULE_PATH, ROM_ASSET_SYMBOL_SOURCE_PATH, SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { createRuntimeSourceState } from '../runtime/sources';
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

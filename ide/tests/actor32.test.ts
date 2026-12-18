@@ -18,7 +18,7 @@ import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts
 import { captureInstalledLuaSources, createLuaSourceRegistry, registerLuaSourceRecord } from '../runtime/source_registry';
 import { createBlua32SourceImage } from '../runtime/sources';
 import { bindFunctionInstructions } from '../runtime/instruction_probe';
-import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../workbench/contrib/actor_lab/runtime';
 import { ActorRenderGeometry } from '../workbench/contrib/actor_lab/render_geometry';

@@ -1,7 +1,7 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
-import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestSystemImageRuntimeSourceState } from '../../tests/helpers/runtime_sources';
-import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../tests/helpers/lua_semantic_project';
+import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestSystemImageRuntimeSourceState } from './helpers/runtime_sources';
+import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from './helpers/lua_semantic_project';
 import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
 import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from './helpers/supervisor_fault';
 import { readRuntimeStackFrames, buildLuaStackFrames } from '../runtime/stack_trace';

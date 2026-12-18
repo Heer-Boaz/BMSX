@@ -1,6 +1,6 @@
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../../machine/ts/spec/blua32/builtin';
-import { createTestRuntime } from '../../../tests/helpers/runtime_sources';
+import { createTestRuntime } from './runtime_sources';
 import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../../../tests/helpers/blua32';
 
 import { Bc } from '../../../machine/ts/spec/blua32/bytecode';

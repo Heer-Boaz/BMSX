@@ -1,6 +1,6 @@
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import type { StudioSourceContext } from '../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../common/studio_projects';
 import type { RomToolingPackage } from '../../toolchain/ts/rompack/assets';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { RomSourceStack, type PackedRomSourceLayer, type RawRomSource } from '../../toolchain/ts/rompack/source';

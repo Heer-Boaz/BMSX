@@ -1,5 +1,5 @@
 import type { TimerHandle } from '../../../hosts/common/clock';
-import type { StudioSourceContext } from '../../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../../common/studio_projects';
 import type { WorkspaceRecord } from '../../workspace/records';
 import {
 	WorkspaceAutosaveChange,

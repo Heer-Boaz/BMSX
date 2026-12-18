@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 import {
 	parseNodeToolingOptions,
-} from '../../scripts/bootrom/platforms/node_tooling_options';
+} from '../node/tooling/node_tooling_options';
 
 test('node tooling resolves artifact-owned ROM paths and mode defaults', () => {
 	const command = parseNodeToolingOptions([

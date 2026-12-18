@@ -13,7 +13,7 @@ import { findStateMachineState, inspectStateMachineState, readStateMachineDefini
 import { linkCart } from '../../tests/helpers/machine_program';
 import { cartlibModules } from '../../tests/helpers/required_modules';
 import { eventHistoryRuntime } from './helpers/event_history';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
 import { afterTest } from '../../tests/helpers/test_cleanup';
 

@@ -5,7 +5,7 @@ import type { KeyInputEvent, TextInputTarget } from '../../hosts/common/input/te
 import type { RectBounds } from '../../machine/ts/common/rect';
 import type { InputRecipient } from '../../hosts/common/input/channel';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import type { FrameBitmap } from '../../hosts/common/frame_bitmap';
+import type { FrameBitmap } from '../common/frame_bitmap';
 import { WORKBENCH_POINTER_SCOPE, type PointerCaptureScope } from './pointer/capture';
 import type { InputInteraction } from './interaction';
 import type { WorkbenchStatusSource } from '../workbench/common/status_bar';

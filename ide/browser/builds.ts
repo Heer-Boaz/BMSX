@@ -1,4 +1,4 @@
-import { compareBuildVersions, isBuildTerminal, type StudioBuildJob, type StudioBuildRequest, type StudioBuildSnapshot, type StudioBuildChange } from '../../hosts/common/studio_builds';
+import { compareBuildVersions, isBuildTerminal, type StudioBuildJob, type StudioBuildRequest, type StudioBuildSnapshot, type StudioBuildChange } from '../common/studio_builds';
 import type { WorkspaceBuilds } from '../workbench/services/builds';
 import { generateUuid } from '../common/uuid';
 import type { StudioHttpSession } from './http_session';

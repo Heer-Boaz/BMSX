@@ -1,7 +1,7 @@
 import { chmod, mkdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CodexAdmissionError } from './protocol';
-import { ProcessScope, ProcessScopeBusyError } from '../process_scope/scope';
+import { ProcessScope, ProcessScopeBusyError } from '../../../hosts/node/process_scope/scope';
 
 /** Persistent, separately connected account; exclusive, private process lifetime. No project cwd. */
 export class CodexProfile {

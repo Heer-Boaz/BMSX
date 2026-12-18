@@ -1,6 +1,6 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { createInterface } from 'node:readline';
-import type { HostControlRequest } from '../../common/control/protocol';
+import type { HostControlRequest } from '../../common/control_protocol';
 
 /** One controller connection; JSON lines and request IDs, separate from process logs. */
 export class HostControlServer {

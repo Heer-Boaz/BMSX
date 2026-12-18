@@ -1,6 +1,6 @@
-import type { PngImageEncoder, GameImageCapture } from './image';
-import type { RenderPresentationState } from './presentation_state';
-import { RuntimeTaskKind, type RuntimeTaskQueue } from './runtime_task_queue';
+import type { PngImageEncoder, GameImageCapture } from '../../hosts/common/image';
+import type { RenderPresentationState } from '../../hosts/common/presentation_state';
+import { RuntimeTaskKind, type RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import type { RgbaImage } from '../../machine/ts/render/image';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
 

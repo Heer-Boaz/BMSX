@@ -239,6 +239,29 @@ code; only the first keeps the linker ignorant of Lua source generation.
 
 1. Cut the edges between Studio and the machine core and hosts: hosts and
    core never import Studio; Studio composes hosts, not the reverse.
+   **Done (branch `feature/studio-core-edges-20261218`).** By moving, not
+   abstracting:
+   - `hosts/node/{studio,assistant,codex,builds,workspace,control}` →
+     `ide/node/`;
+   - the Node tooling host (`node_tooling_entry`, its options, input
+     timeline, headless capture, guest test runner) → `ide/node/tooling/`:
+     it always composes the workbench, so it is the headless Studio;
+   - Studio contracts in `hosts/common` (`studio_{tools,builds,projects}`,
+     `assistant_protocol`, `conversation_observer`, `json_lines`,
+     `game_capture`, `offscreen_machine`, `frame_bitmap`,
+     `control/protocol`, `input/remote`) → `ide/common/`;
+   - `tests/helpers/runtime_sources` and the resource half of
+     `lua_semantic_project` → `ide/tests/helpers`; the path-module fixtures
+     went to `tests/helpers/semantic_test_harness`, `callGuestClosure` into
+     its one Studio test; the rompacker model test reads the package
+     directly instead of through the Studio source catalog.
+   The audit rules now say the reverse of before: every machine, host and
+   `tests/` layer denies `ts-ide`; `ide/` may use hosts. The special layers
+   `ts-suspended-guest`, `ts-studio-composition` and `ts-node-tooling` are
+   gone (all Studio). Left on purpose: `scripts/serve-dist.mjs` (dev server
+   for player and Studio) and the Studio page builders import Studio; they
+   are product composition, above both. `cpu_profile_frame` and the player
+   entry stay in `scripts/bootrom/platforms`.
 2. Remove hard-coded source paths.
 3. Research, then design external symbol references; extend the linker
    to several objects.

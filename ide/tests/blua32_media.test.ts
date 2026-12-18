@@ -5,7 +5,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { linkRawTestBlua32Pair, writeAD } from '../../tests/helpers/blua32';
-import { createTestRuntimeRomPayload } from '../../tests/helpers/runtime_sources';
+import { createTestRuntimeRomPayload } from './helpers/runtime_sources';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const text = new Uint8Array(INSTRUCTION_BYTES);

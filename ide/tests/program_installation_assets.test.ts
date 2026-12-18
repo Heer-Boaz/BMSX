@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID, createLoadedTestRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID, createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { Input } from '../../hosts/common/input/manager';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';

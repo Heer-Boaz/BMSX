@@ -1,13 +1,13 @@
 import type { WorkbenchPreferences } from './services/preferences/preferences';
 import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
-import type { ConversationObserverFactory } from '../../hosts/common/conversation_observer';
-import type { StudioSourceContext } from '../../hosts/common/studio_projects';
-import { GameCaptureService } from '../../hosts/common/game_capture';
+import type { ConversationObserverFactory } from '../common/conversation_observer';
+import type { StudioSourceContext } from '../common/studio_projects';
+import { GameCaptureService } from '../common/game_capture';
 import type { RenderPresentationState } from '../../hosts/common/presentation_state';
 import type { ImageDecoder, PngImageEncoder } from '../../hosts/common/image';
-import type { AssistantConnectionFactory } from '../../hosts/common/assistant_protocol';
+import type { AssistantConnectionFactory } from '../common/assistant_protocol';
 import type { GraphLayoutEngineFactory } from './services/graph_layout/engine';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { PlayRuntimeSession } from './play_runtime';
 import { activateEditor } from './overlay_modes';
 import type { HostRewind } from '../../hosts/common/rewind';

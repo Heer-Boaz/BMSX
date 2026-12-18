@@ -1,6 +1,6 @@
 import { advanceGuest, createGuestGrant } from '../runtime/guest_advance';
-import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
 import { buildFixtureProgram } from '../testing/fixture_media';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { TestInput } from '../testing/input';
 import { TestExecution, DEFAULT_TEST_BUDGETS } from '../testing/execution';
 import { ScenarioResultService } from '../testing/scenario/result_service';

@@ -1,5 +1,5 @@
-import type { AssistantAccount, AssistantCommand, AssistantEvent, AssistantReply } from '../../hosts/common/assistant_protocol';
-import { readJsonLines } from '../../hosts/common/json_lines';
+import type { AssistantAccount, AssistantCommand, AssistantEvent, AssistantReply } from '../common/assistant_protocol';
+import { readJsonLines } from '../common/json_lines';
 import type { StudioHttpSession } from './http_session';
 
 /** A single event-stream lease. No reconnect, command retry, or provider-specific RPC surface. */

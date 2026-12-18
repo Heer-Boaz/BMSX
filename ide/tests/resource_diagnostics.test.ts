@@ -9,7 +9,7 @@ import { registerLuaSourceRecord, type LuaSourceRegistry } from '../runtime/sour
 import { setWorkspaceLuaSourceOverride, deleteWorkspaceLuaSourceOverride } from '../workspace/cache';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from '../../tests/helpers/runtime_sources';
+import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { createProblemsPanelFixture } from './helpers/problems_panel';
 import { afterTest } from '../../tests/helpers/test_cleanup';

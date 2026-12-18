@@ -15,7 +15,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../../tests/helpers/blua32';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
-import { createPathModuleBindingsFixture } from '../../tests/helpers/lua_semantic_project';
+import { createPathModuleBindingsFixture } from '../../tests/helpers/semantic_test_harness';
 
 const noExternalBindings: StaticBindings = { value: () => undefined, storage: () => undefined };
 

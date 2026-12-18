@@ -1,4 +1,4 @@
-import type { StudioSourceContext } from '../../hosts/common/studio_projects';
+import type { StudioSourceContext } from '../common/studio_projects';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import type { RomAsset, RomToolingPackage } from '../../toolchain/ts/rompack/assets';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';

@@ -1,10 +1,10 @@
 import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { NodeProgramCheckEngine } from '../../../ide/node/program_check';
+import { NodeProgramCheckEngine } from '../program_check';
 import { randomUUID } from 'node:crypto';
 import { decodeImage, encodePngImage } from '../../../hosts/node/headless/screenshot';
-import { runGuestTests } from './hostrunner/test_runner';
+import { runGuestTests } from './test_runner';
 import { Worker } from 'node:worker_threads';
-import { NodeGraphLayoutEngine } from '../../../ide/node/graph_layout';
+import { NodeGraphLayoutEngine } from '../graph_layout';
 import { HostExecutionControl } from '../../../hosts/common/execution_control';
 import { HostRewind } from '../../../hosts/common/rewind';
 import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
@@ -13,9 +13,9 @@ import * as path from 'node:path';
 
 import {
 	prepareWorkbenchRuntime,
-} from '../../../ide/workbench/machine_runtime';
-import { runWorkbenchHostFrame } from '../../../ide/workbench/host_frame';
-import { IdeMicrotaskQueue } from '../../../ide/common/microtask_queue';
+} from '../../workbench/machine_runtime';
+import { runWorkbenchHostFrame } from '../../workbench/host_frame';
+import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
 import { Input } from '../../../hosts/common/input/manager';
@@ -31,9 +31,9 @@ import {
 } from '../../../hosts/node/headless/frame_loop';
 import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
 import { HeadlessInputHub } from '../../../hosts/node/headless/input';
-import { MemoryStorage } from '../../../ide/workspace/memory_storage';
-import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
-import { shutdownWorkspaceStorage } from '../../../ide/workbench/workspace/storage';
+import { MemoryStorage } from '../../workspace/memory_storage';
+import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
+import { shutdownWorkspaceStorage } from '../../workbench/workspace/storage';
 import {
 	initializeMachineRuntime,
 	initializeMachineVideoPresenter,
@@ -48,30 +48,30 @@ import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard
 import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
 import { RenderPresentationState } from '../../../hosts/common/presentation_state';
 import { SystemOutputLog } from '../../../hosts/common/system_output_log';
-import { CpuProfilerSession, formatCpuProfilerReport } from '../cpu_profiler';
+import { CpuProfilerSession, formatCpuProfilerReport } from '../../../scripts/bootrom/cpu_profiler';
 import {
 	loadBlua32ToolingImage,
 } from '../../../toolchain/ts/rompack/blua32_media';
-import { RomArtifactStore } from '../../rompacker/artifacts';
+import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
 import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { runCpuProfileHostFrame } from './cpu_profile_frame';
+import { runCpuProfileHostFrame } from '../../../scripts/bootrom/platforms/cpu_profile_frame';
 import { HeadlessCaptureCoordinator } from './headless_capture';
 import { InputTimeline } from './input_timeline';
 import {
 	NODE_TOOLING_HELP,
 	parseNodeToolingOptions,
 } from './node_tooling_options';
-import { DiskWorkspaceRecordProvider } from '../../../ide/node/workspace_records';
-import { WorkspaceProjects } from '../../../hosts/node/workspace/projects';
-import type { RuntimeIdeState } from '../../../ide/workbench/state';
-import type { StudioSourceContext } from '../../../hosts/common/studio_projects';
-import { createLoadedProjectSourceCatalog, type RuntimeSourceBindings } from '../../../ide/runtime/sources';
-import { RemoteInput } from '../../../hosts/common/input/remote';
-import { HostControlServer } from '../../../hosts/node/control/server';
-import { HostControlSession } from '../../../hosts/node/control/session';
+import { DiskWorkspaceRecordProvider } from '../workspace_records';
+import { WorkspaceProjects } from '../workspace/projects';
+import type { RuntimeIdeState } from '../../workbench/state';
+import type { StudioSourceContext } from '../../common/studio_projects';
+import { createLoadedProjectSourceCatalog, type RuntimeSourceBindings } from '../../runtime/sources';
+import { RemoteInput } from '../../common/remote_input';
+import { HostControlServer } from '../control/server';
+import { HostControlSession } from '../control/session';
 import type { HostClock } from '../../../hosts/common/clock';
 import type { FrameLoop } from '../../../hosts/common/frame_loop';
 

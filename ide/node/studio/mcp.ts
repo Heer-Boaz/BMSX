@@ -8,10 +8,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
-import { imageDataUrlContent } from '../../common/image';
+import { imageDataUrlContent } from '../../../hosts/common/image';
 import type { StudioToolDefinition, StudioToolResult } from '../../common/studio_tools';
 import type { StudioSessions } from './sessions';
-import { STUDIO_UI_TOOLS } from '../../../ide/workbench/services/assistant/ui_tool_protocol';
+import { STUDIO_UI_TOOLS } from '../../workbench/services/assistant/ui_tool_protocol';
 
 const INSTRUCTIONS = 'BMSX Studio tools operate on explicit browser or server-owned headless Studio sessions, independently of this conversation. '
 	+ 'Successful results expose the domain value as structuredContent.result and matching JSON text. Images are separate image blocks. '

@@ -3,7 +3,7 @@ import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { HostRewind } from '../../../../hosts/common/rewind';
 import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
-import type { FrameBitmap } from '../../../../hosts/common/frame_bitmap';
+import type { FrameBitmap } from '../../../common/frame_bitmap';
 import type { MachineModelSpec } from '../../../../machine/ts/spec/bmsx/model';
 import type { BuiltFixtureProgram } from '../../../testing/fixture_media';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';

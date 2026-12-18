@@ -1,5 +1,5 @@
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
-import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EditorTextModel } from '../editor/model/text_model';

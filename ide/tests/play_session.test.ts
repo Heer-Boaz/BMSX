@@ -1,6 +1,6 @@
 import { valueTag, valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -10,7 +10,7 @@ import { HostAudioDevice } from '../../hosts/common/audio_device';
 import { HostPauseReason } from '../../hosts/common/execution_control';
 import { Input } from '../../hosts/common/input/manager';
 import { InputChannel } from '../../hosts/common/input/channel';
-import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { OffscreenMachine } from '../common/offscreen_machine';
 import { RuntimeTaskKind } from '../../hosts/common/runtime_task_queue';
 import { DiscardingAudioSink } from '../../hosts/node/common/discarding_audio';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';

@@ -1,4 +1,4 @@
-import type { RemoteInput } from '../../../../hosts/common/input/remote';
+import type { RemoteInput } from '../../../common/remote_input';
 import type { CapturedSurfaceImage } from '../../../../hosts/common/image';
 import type { EditorDisplay } from '../../../common/viewport';
 import type { EditorTextModelService } from '../../../editor/model/model_service';

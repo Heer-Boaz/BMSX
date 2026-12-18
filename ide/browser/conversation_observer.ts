@@ -1,6 +1,6 @@
-import type { AssistantHistoryPage } from '../../hosts/common/assistant_protocol';
-import type { ConversationObserver, ConversationObserverCommand, ConversationObserverEvent } from '../../hosts/common/conversation_observer';
-import { readJsonLines } from '../../hosts/common/json_lines';
+import type { AssistantHistoryPage } from '../common/assistant_protocol';
+import type { ConversationObserver, ConversationObserverCommand, ConversationObserverEvent } from '../common/conversation_observer';
+import { readJsonLines } from '../common/json_lines';
 import type { StudioHttpSession } from './http_session';
 
 export class HttpConversationObserver implements ConversationObserver {
