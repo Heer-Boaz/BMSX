@@ -496,6 +496,17 @@ code; only the first keeps the linker ignorant of Lua source generation.
      (and the Lua that declares them); the BIOS build is Lua plus objects.
      The asset builders may make them; the BIOS build does not run them.
      The tinyfont `gx_image` records serve cartlib and go there.
+     Done. `npm run bake:bios` (`scripts/bios/bake_assets.ts`) turns
+     `machine/bios/res` into `machine/bios/obj/system_assets.o` (system
+     texture upload, terminal glyph table) and `machine/bios/system_assets.lua`
+     (`<extern>` locals for both); `npm run build:bios` links BIOS Lua with
+     the objects in `machine/bios/obj` and scans no resources. The BIOS
+     ships no font for carts: tinyfont is the carts' own copy (studio_test,
+     starcatch, runtime_bench), cartlib has no default font and
+     `gpu/system_glyphs` and `whitepixel` are gone. Studio does not build
+     the BIOS: it loads `bios.rom` as firmware, program checks take the BIOS
+     imports from it, and the editor opens on the cart's sources alone.
+     Verified: frames identical to master for nine carts.
    - 6d. Converters to cartlib. Atlas, BADP/Opus, IMGDEC encoding,
      glTF/models, collision shapes, documents and the asset module move
      to cartlib tools that write objects and Lua; cartlib orchestrates.
