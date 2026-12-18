@@ -277,7 +277,41 @@ code; only the first keeps the linker ignorant of Lua source generation.
    CPU (`scanNumeral`, `valueIsInteger`, `nextPowerOfTwo`) that sit under
    `machine/ts/machine/`; a placement question, not a wrong direction.
 3. Research, then design external symbol references; extend the linker
-   to several objects.
+   to several objects. **Research done (2026-12-18).** Question: can a
+   `require` be resolved from `LuaModuleLinkExports` alone?
+   - Resolver: a module outside the program's sources already exists for
+     the BIOS (`ProgramSystemView.module(path)`, read from the system
+     ROM's module table); a module with no `ProgramModule` at all is
+     refused ("was not provided to the program compiler").
+   - Symbolic fields: yes. `linkValues` turn fields of a const module's
+     table into `link_value`s; arithmetic on them stays a link expression
+     (`static_layout_constants.test.ts`, `blua32_linker.test.ts`); static
+     reads never fold them, so sizes and array lengths cannot depend on
+     them (as with a C `extern`).
+   - Filled from elsewhere: yes, per module, after compilation
+     (`applyBlua32LinkValues(linked, modulePath, values)`); the values map
+     comes from the orchestrator, not from the linker reading another
+     object.
+   - No run-time table: yes; the values sit in `kn` with relocations.
+   - Experiment: a module whose source is only `module<const> return {}`
+     with every field in `linkValues` compiles, links and runs (O0 and O3:
+     `font_addr + 4`, `font_len >> 2`, a linked value cast to `*rec`). So
+     the remaining coupling is a two-line stub: the compiler wants a
+     parsed module to hang `linkValues` on. This is the C `extern`
+     model (Bradius wrote `includedData.h` by hand; here the names come
+     from the orchestrator). Removing the stub means
+     `module_contract.ts` and `buildCompilerSemanticFrontend` accept a
+     `ProgramModule` with `linkValues` and no chunk.
+   - Today carts use no link values: the cart prefix is laid out before
+     compilation, so `bmsx/assets` holds literal addresses. Only the
+     system ROM (assets after the image) compiles with placeholders and
+     patches afterwards.
+   - What link values cannot carry: tables (`assets.groups`) and the
+     records themselves. Records are `rodata` today; they need either the
+     multi-object linker or placement as payload bytes with their address
+     as a link value. Records point at each other (`ref_x.score =
+     score_x`), so a payload placed after the image (system ROM) needs
+     relocation; that is the design question for phase 4, not phase 3.
 4. Audio converter emits objects.
 5. Other converters.
 6. Remove cartlib knowledge from BMSX.
