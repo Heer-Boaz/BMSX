@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -403,10 +405,14 @@ export function linkRawTestBlua32Pair(
 	};
 }
 
+/** The BIOS's pre-baked objects, which its build links with its Lua. */
+export const BIOS_DATA_OBJECTS: readonly ProgramDataObject[] = readdirSync('machine/bios/obj')
+	.map(file => decodeBinary(readFileSync(`machine/bios/obj/${file}`)) as ProgramDataObject);
+
 export function linkTestSystemBlua32(
 	compiled: CompiledSystemProgram,
 	diagnosticSources: Blua32DiagnosticSourceMap | null = null,
-	dataObjects: readonly ProgramDataObject[] = [],
+	dataObjects: readonly ProgramDataObject[] = BIOS_DATA_OBJECTS,
 ): TestBlua32Image {
 	const linked = linkSystemBlua32Image(
 		encodeCompiledProgramObject(compiled),
@@ -467,7 +473,7 @@ function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
 			encodeCompiledProgramObject(systemCompiled),
 			systemCompiled.metadata,
 			LINK_TARGET_RAM_BYTES,
-			[],
+			BIOS_DATA_OBJECTS,
 		);
 		linkedSystem = { linked, romBytes: writeTestBlua32Rom(linked) };
 		linkedSystems.set(systemCompiled, linkedSystem);

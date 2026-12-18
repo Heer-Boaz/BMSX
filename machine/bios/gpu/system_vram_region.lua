@@ -1,5 +1,5 @@
 module<const>
-local assets<const> = require('bmsx/system_assets')
+local assets<const> = require('system_assets')
 local terminal_layout<const> = require('tty/layout')
 
 -- The standard system reservation is the bounding region of the firmware

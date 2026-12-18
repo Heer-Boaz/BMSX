@@ -17,7 +17,7 @@ import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('the full production debug BIOS fits its ROM window and retains both source lookup contracts', async t => {
+test('the full production debug BIOS fits its ROM window and maps its instructions to source in both symbol forms', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const store = new RomArtifactStore(join(directory, 'store'));
@@ -31,7 +31,7 @@ test('the full production debug BIOS fits its ROM window and retains both source
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 
 	const rom = parseSystemRomImage(bytes);
-	const { entries, symbols: external } = await loadRomAssetList(bytes, 'system', await readFile(join(stage, prepared.artifact.outputs[1].file)));
+	const { symbols: external } = await loadRomAssetList(bytes, 'system', await readFile(join(stage, prepared.artifact.outputs[1].file)));
 	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, external);
 	assert.ok(tooling?.symbols, 'Studio supplies the host symbol graph');
 	const { layout, symbols } = tooling;
@@ -42,11 +42,6 @@ test('the full production debug BIOS fits its ROM window and retains both source
 		assert.ok(symbols.metadata.compiledModulePaths.includes(path), `the production module ${path} is included`);
 
 	const modulePath = 'table';
-	const source = entries.find(entry => entry.type === 'lua' && entry.resid === modulePath);
-	assert.ok(source, 'the build retains the original production source');
-	const authored = new Uint8Array(await readFile(`machine/bios/${modulePath}.lua`));
-	assert.deepEqual(new Uint8Array(source.buffer!), authored);
-	assert.equal(Buffer.from(bytes).includes(authored), false);
 	const word = symbols.metadata.debugRanges.findIndex(range => range?.path === modulePath);
 	assert.ok(word >= 0, 'the production Table library has a mapped source instruction');
 	const pc = layout.header.textAddress + word * INSTRUCTION_BYTES;
@@ -73,6 +68,6 @@ test('the full production debug BIOS fits its ROM window and retains both source
 		+ (lineFile & 0xffff) * D.BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE;
 	const pathStart = directoryOffset + field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET);
 	const pathBytes = field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET);
-	assert.equal(new TextDecoder().decode(bytes.subarray(pathStart, pathStart + pathBytes)), source.source_path);
+	assert.equal(new TextDecoder().decode(bytes.subarray(pathStart, pathStart + pathBytes)), `${modulePath}.lua`);
 	t.diagnostic(`Production debug/O3 BIOS: ${bytes.byteLength} bytes; ${layout.header.textByteCount} executable text bytes.`);
 });

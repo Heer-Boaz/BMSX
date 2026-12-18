@@ -12,7 +12,7 @@ local source_location<const> = require('shell/source_location')
 local vblank<const> = require('kernel/vblank')
 local dma_transfer<const> = require('kernel/dma')
 local gx_gpu<const> = require('gpu/gpu')
-local assets<const> = require('bmsx/system_assets')
+local assets<const> = require('system_assets')
 
 local byte<const> = __bmsx_string_byte
 local monitor<const> = {}

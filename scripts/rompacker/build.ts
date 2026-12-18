@@ -30,10 +30,10 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 	const toolchain = romToolchainIdentity(options.inputAccess);
 	const target = options.domain === 'cart' ? options.target : SYSTEM_ROM_NAME;
 	const systemRoot = options.systemRoot ?? biosSourcePath;
-	const systemResources = options.domain === 'system' && options.respath !== undefined ? options.respath : join(systemRoot, 'res');
+	// The BIOS's inputs: its Lua and its pre-baked objects.
 	const systemSources = collectCartSourceFiles([systemRoot]);
-	const system: PreparedUnit = { inputs: await prepareRomInputs([systemResources], systemSources, options.inputAccess),
-		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: join(systemResources, '..'), toolchain },
+	const system: PreparedUnit = { inputs: await prepareRomInputs([join(systemRoot, 'obj')], systemSources, options.inputAccess),
+		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: systemRoot, toolchain },
 		sourceFiles: systemSources, scenarioSourceFiles: [] };
 	let cart: PreparedUnit | undefined;
 	if (options.domain === 'cart') {

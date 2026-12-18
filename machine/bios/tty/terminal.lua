@@ -1,4 +1,4 @@
-local assets<const> = require('bmsx/system_assets')
+local assets<const> = require('system_assets')
 local dma_transfer<const> = require('kernel/dma')
 local gx_gpu<const> = require('gpu/gpu')
 local gx_commandlist<const> = require('gpu/commandlist')

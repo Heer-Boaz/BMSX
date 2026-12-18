@@ -200,8 +200,7 @@ export function syncRuntimeSourceActivity(state: RuntimeSourceState, domain: Res
 	if (domain === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(state); else enterCartridgeSources(state);
 }
 export function runtimeSourcesSupportIde(state: RuntimeSourceState): boolean {
-	const active = state.catalog.getContext(state.activeContextId);
-	return state.catalog.getContext(state.systemContextId).luaSources.can_boot_from_source && active.luaSources.can_boot_from_source;
+	return state.cartridge !== null && state.catalog.getContext(state.cartridge.contextId).luaSources.can_boot_from_source;
 }
 
 export function installRuntimeRomLayers(state: RuntimeSourceState, cartridgeLayer: PackedRomSourceLayer<'cart'>): void {

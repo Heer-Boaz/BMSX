@@ -47,6 +47,7 @@ temp/**
 
 # Object files
 *.o
+!machine/bios/obj/*.o
 *.obj
 *.o.d
 

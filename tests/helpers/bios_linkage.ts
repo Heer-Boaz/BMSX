@@ -1,3 +1,4 @@
+import { BIOS_DATA_OBJECTS } from './blua32';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
@@ -30,7 +31,7 @@ export function buildPublicBiosFixture(source: string, optLevel: 0 | 3) {
 	const sources = [{ path: 'entry', source, chunk: entry }, ...biosModules([entry], [], [...BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE])];
 	const built = buildBlua32Image({
 		domain: 'system',
-		dataObjects: [],
+		dataObjects: BIOS_DATA_OBJECTS,
 		luaModules: sources.map(module => ({ ...module, displayPath: `${module.path}.lua` })),
 		generatedLuaModules: [],
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
