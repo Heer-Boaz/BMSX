@@ -22,7 +22,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 40, y = 64,
 				options = {
-					imgid = rom.image_intro_konami_addr,
+					imgid = rom.image_intro_konami,
 					region = { x = 0, y = 0, width = 168, height = 1 },
 					id = 'intro.logo',
 					space_id = 'intro',

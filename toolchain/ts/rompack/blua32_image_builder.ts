@@ -48,6 +48,7 @@ type Blua32ImageBuildOptionsBase = {
 	optLevel: 0 | 1 | 2 | 3;
 	traceStatements: TraceStatementSelection;
 	preloadModules?: readonly string[];
+	dataObjects: readonly ProgramDataObject[];
 };
 
 type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
@@ -62,7 +63,6 @@ type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'cart';
 	loadAddress: number;
 	biosImports: Blua32BiosImports;
-	dataObjects: readonly ProgramDataObject[];
 	/** Link values of payloads outside the image, by export name. */
 	linkValues: ReadonlyMap<string, number>;
 };
@@ -197,6 +197,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			object,
 			compiled.metadata,
 			options.ramByteCount,
+			options.dataObjects,
+			undefined,
 	);
 	return {
 		linked,

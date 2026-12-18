@@ -91,7 +91,7 @@ function stafffoe.register()
 		components = { enemy_base.new_collider, bt_component.factory(tree_id) },
 		defaults = {
 			order = 250,
-			imgid = rom.image_stafffoe_addr,
+			imgid = rom.image_stafffoe,
 			damage = 4,
 			max_health = 10,
 			health = 10,

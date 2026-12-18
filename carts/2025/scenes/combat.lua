@@ -11,7 +11,7 @@ function scene.register()
 			{
 				member_id = 'monster', definition_id = presentation.sprite,
 				options = {
-					imgid = rom.image_monster_snoozer_addr,
+					imgid = rom.image_monster_snoozer,
 					visible = false,
 					order = 200,
 					attachment_affine = { 1, 0, 0, 1, 208, 60 },
@@ -21,7 +21,7 @@ function scene.register()
 			{
 				member_id = 'maya_a', definition_id = presentation.sprite,
 				options = {
-					imgid = rom.image_maya_a_addr,
+					imgid = rom.image_maya_a,
 					visible = false,
 					order = 300,
 					attachment_affine = { 1, 0, 0, 1, 0, 240 },
@@ -31,7 +31,7 @@ function scene.register()
 			{
 				member_id = 'maya_b', definition_id = presentation.sprite,
 				options = {
-					imgid = rom.image_maya_b_addr,
+					imgid = rom.image_maya_b,
 					visible = false,
 					order = 300,
 					attachment_affine = { 1, 0, 0, 1, 320, 240 },
@@ -41,7 +41,7 @@ function scene.register()
 			{
 				member_id = 'all_out', definition_id = presentation.surface,
 				options = {
-					imgid = rom.image_all_out_addr,
+					imgid = rom.image_all_out,
 					visible = false,
 					order = 800,
 					id = 'p3.combat.all_out',
@@ -50,7 +50,7 @@ function scene.register()
 			{
 				member_id = 'portrait', definition_id = presentation.sprite,
 				options = {
-					imgid = rom.image_maya_v_s_addr,
+					imgid = rom.image_maya_v_s,
 					visible = false,
 					order = 750,
 					attachment_affine = { 1, 0, 0, 1, 25, 240 },

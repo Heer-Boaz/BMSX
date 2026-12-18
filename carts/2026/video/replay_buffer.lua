@@ -150,7 +150,7 @@ local draw<const> = function(match,batch)
 	stadium.project_goals(view)
 	local variant<const> = draw_poses(batch,tape.head)
 	goal_mesh(batch,variant,stadium.posts)
-	if match:has_tag('replay_skippable') then images.panel(batch,rom.image_replay_addr,8,8,96,32,0) end
+	if match:has_tag('replay_skippable') then images.panel(batch,rom.image_replay,8,8,96,32,0) end
 	wipe(match,batch)
 end
 

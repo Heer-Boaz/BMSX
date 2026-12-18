@@ -27,7 +27,7 @@ local goal<const> = function(own)
 	assert(a.goals==(own and 0 or 1) and m.cup.pads[0].goals==a.goals)
 	for i=1,32 do match.advance(m,0) end
 	local pad<const> = m.cup.pads[0]
-	assert(captains[pad.portrait]==(own and assets.image_captain_0_idle_addr or assets.image_captain_0_win_0_addr))
+	assert(captains[pad.portrait]==(own and assets.image_captain_0_idle or assets.image_captain_0_win_0))
 	for i=33,96 do match.advance(m,0) end
 	assert(m.tracking.locked and m.tracking.lock==a)
 	if own then
@@ -51,12 +51,12 @@ return {kind='unit',tests={
 		deliver(m,m.owner,-0x1c00,0xc20,35)
 		for i=1,33 do match.advance(m,0) end
 		assert(m.score.goals[0]==2)
-		assert(captains[home.portrait]==assets.image_captain_0_cheer_0_addr)
-		assert(captains[away.portrait]==assets.image_captain_7_loss_0_addr)
+		assert(captains[home.portrait]==assets.image_captain_0_cheer_0)
+		assert(captains[away.portrait]==assets.image_captain_7_loss_0)
 		for i=1,10 do match.advance(m,0) end
-		assert(captains[home.portrait]==assets.image_captain_0_cheer_1_addr)
+		assert(captains[home.portrait]==assets.image_captain_0_cheer_1)
 		for i=1,6 do match.advance(m,0) end
-		assert(captains[home.portrait]==assets.image_captain_0_cheer_2_addr)
+		assert(captains[home.portrait]==assets.image_captain_0_cheer_2)
 	end,
 	pass_into_opposing_goal=function() goal(false) end,
 	pass_into_own_goal=function() goal(true) end,

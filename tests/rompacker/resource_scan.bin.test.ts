@@ -65,8 +65,7 @@ test('scores enter the audio catalog with a sorted ROM stream and shared bank re
 		const words = new DataView(data.buffer, data.byteOffset, data.byteLength);
 		assert.deepEqual(Array.from({ length: words.byteLength / 4 }, (_, i) => words.getUint32(i * 4, true)),
 			[...notes[1], ...notes[0], ...notes[2], 1, 4096, 8, 0]);
-		const symbols = collectRomAssetSymbols(layoutRomAssetPayloads(assets, true).entries, 'cart');
-		assert.deepEqual(symbols.find(symbol => symbol.assetId === 'bar')!.score, { ...bank, notes: 3, fade: 2 });
+		assert.deepEqual(score.scoremeta, { ...bank, notes: 3, fade: 2 });
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
@@ -179,7 +178,6 @@ test('ROM writer materializes word-aligned payload ranges', async () => {
 		const assets: RomAsset[] = [
 			{ type: 'data', resid: 'odd', buffer: Buffer.from([0x11]) },
 			{ type: 'model', resid: 'model', model_texture_buffer: Buffer.from([0x22, 0x33]) },
-			{ type: 'image', resid: 'sprite', collision_bin_buffer: Buffer.from([0x44, 0x55, 0x66, 0x77]) },
 		];
 		const entrySource = 'module<entry>\nreturn 0';
 		const blua32 = buildRomBlua32Tail([...assets, {
@@ -207,11 +205,8 @@ test('ROM writer materializes word-aligned payload ranges', async () => {
 		const rom = await readFile(join(outputDirectory, 'aligned.rom'));
 		const index = await loadRomAssetList(rom, 'cart', indexBytes);
 		const model = index.entries.find(entry => entry.resid === 'model')!;
-		const sprite = index.entries.find(entry => entry.resid === 'sprite')!;
 		assert.equal(model.model_texture_start, ranges[1].start);
 		assert.equal(model.model_texture_end, ranges[1].end);
-		assert.equal(sprite.collision_bin_start, ranges[2].start);
-		assert.equal(sprite.collision_bin_end, ranges[2].end);
 		assert.equal(rom.readUInt32LE(0), CART_ROM_MAGIC);
 		for (let index = 0; index < ranges.length; index += 1) {
 			const range = ranges[index];

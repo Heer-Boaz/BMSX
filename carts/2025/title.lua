@@ -12,8 +12,8 @@ local timeline<const> = require('cartlib/timeline/timeline')
 
 local title<const> = {}
 local pages<const> = {
-	{ edition = 'classic', bg = rom.image_titel_addr, label = heading('CLASSIC'), glint_x = 166, glint_y = 157 },
-	{ edition = 'extended', bg = rom.image_titel_extended_addr, label = heading('EXTENDED'), glint_x = 173, glint_y = 148 },
+	{ edition = 'classic', bg = rom.image_titel, label = heading('CLASSIC'), glint_x = 166, glint_y = 157 },
+	{ edition = 'extended', bg = rom.image_titel_extended, label = heading('EXTENDED'), glint_x = 173, glint_y = 148 },
 }
 local prompt<const> = { 'Ⓐ Start' }
 local immediate<const> = { typed = false, snap = true }

@@ -12,14 +12,14 @@ enemy_explosion.__index = enemy_explosion
 setmetatable(enemy_explosion, { __index = sprite_object })
 
 local explosion_frames<const> = timeline.build_frame_sequence({
-	{ value = rom.image_explosion_2_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_3_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_1_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_2_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_3_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_1_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_2_addr, hold = enemy_explosion_pose_frames },
-	{ value = rom.image_explosion_3_addr, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_2, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_3, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_1, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_2, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_3, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_1, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_2, hold = enemy_explosion_pose_frames },
+	{ value = rom.image_explosion_3, hold = enemy_explosion_pose_frames },
 })
 
 local loot_spawn_sequence = 0
@@ -50,7 +50,7 @@ function enemy_explosion:spawn_loot()
 	local loot_id<const> = string.format('%s.loot.%d', self.id, loot_spawn_sequence)
 	self.room.scene:spawn('loot_drop', {
 		x = pose_x, y = pose_y,
-		imgid = self.loot_type == 'life' and rom.image_item_health_addr or rom.image_ammo_addr,
+		imgid = self.loot_type == 'life' and rom.image_item_health or rom.image_ammo,
 		id = loot_id,
 		room = self.room,
 		player = self.player,
@@ -87,7 +87,7 @@ local register_enemy_explosion_definition<const> = function()
 		components = { timeline_component.new, fsm_component.factory({ 'enemy_explosion' }) },
 		defaults = {
 			order = 114,
-			imgid = rom.image_explosion_2_addr,
+			imgid = rom.image_explosion_2,
 			loot_type = nil,
 		},
 	})

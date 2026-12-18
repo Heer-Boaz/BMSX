@@ -33,7 +33,7 @@ local apply_spin_state<const> = function(self)
 	local collision_right
 	local collision_bottom
 	if self.cross_spin_direction == 'left' then
-		imgid = rom.image_crossfoe_turned_addr
+		imgid = rom.image_crossfoe_turned
 		flip_h = false
 		flip_v = false
 		collision_left = turned_collision_left
@@ -41,7 +41,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = turned_collision_right
 		collision_bottom = turned_collision_bottom
 	elseif self.cross_spin_direction == 'right' then
-		imgid = rom.image_crossfoe_turned_addr
+		imgid = rom.image_crossfoe_turned
 		flip_h = true
 		flip_v = false
 		collision_left = turned_collision_left
@@ -49,7 +49,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = turned_collision_right
 		collision_bottom = turned_collision_bottom
 	elseif self.cross_spin_direction == 'up' then
-		imgid = rom.image_crossfoe_addr
+		imgid = rom.image_crossfoe
 		flip_h = false
 		flip_v = true
 		collision_left = upright_collision_left
@@ -57,7 +57,7 @@ local apply_spin_state<const> = function(self)
 		collision_right = upright_collision_right
 		collision_bottom = upright_collision_bottom
 	else
-		imgid = rom.image_crossfoe_addr
+		imgid = rom.image_crossfoe
 		flip_h = false
 		flip_v = false
 		collision_left = upright_collision_left
@@ -241,7 +241,7 @@ function crossfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = rom.image_crossfoe_addr,
+			imgid = rom.image_crossfoe,
 			damage = 4,
 			max_health = 3,
 			health = 3,

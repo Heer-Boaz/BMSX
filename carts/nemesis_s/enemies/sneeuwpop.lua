@@ -1,6 +1,6 @@
 local rom<const> = require('bmsx/assets')
 rodata flash_frames: word[] = {
-	rom.image_schoorsteen_flash_1_addr, rom.image_schoorsteen_flash_2_addr,
+	rom.image_schoorsteen_flash_1, rom.image_schoorsteen_flash_2,
 }
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
@@ -120,7 +120,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_sneeuwpop_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_sneeuwpop_addr,
+			imgid = rom.image_sneeuwpop,
 			order = sneeuwpop_draw_z,
 			max_health = sneeuwpop_health,
 			small_fry = false,

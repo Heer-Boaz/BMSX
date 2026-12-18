@@ -19,7 +19,7 @@ setmetatable(rook_generator, { __index = ground_foe })
 local generation_started_event<const> = 'rook_generator.generation.started'
 local spawn_event<const> = 'rook_generator.spawn'
 local opening_frames<const> = timeline.build_frame_sequence({
-	{ value = assets.image_rook_generator_open_addr, hold = rook_generator_opening_updates },
+	{ value = assets.image_rook_generator_open, hold = rook_generator_opening_updates },
 })
 local spawn_keys<const> = {}
 for spawn_index = 1, rook_generator_spawn_count do
@@ -40,12 +40,12 @@ end
 
 function rook_generator:enter_closed()
 	self.vulnerable = false
-	self.sprite_component:set_imgid(assets.image_rook_generator_closed_addr)
+	self.sprite_component:set_imgid(assets.image_rook_generator_closed)
 end
 
 function rook_generator:enter_generating()
 	self.vulnerable = true
-	self.sprite_component:set_imgid(assets.image_rook_generator_open_addr)
+	self.sprite_component:set_imgid(assets.image_rook_generator_open)
 end
 
 function rook_generator:spawn_rook(_state, rise_distance)
@@ -153,7 +153,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_rook_generator_fsm }),
 		},
 		defaults = {
-			imgid = assets.image_rook_generator_closed_addr,
+			imgid = assets.image_rook_generator_closed,
 			order = rook_generator_draw_z,
 			max_health = rook_generator_health,
 			body_width = rook_generator_width,

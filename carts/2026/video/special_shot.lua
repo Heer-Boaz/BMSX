@@ -30,8 +30,8 @@ local draw<const> = function(batch,g)
 		-- 23986 submits these bands with line scroll. Their settled
 		-- PF origin in the active display is 1 pixel past the tile grid.
 		local out<const> = math.max(0,n-98)*16
-		images.panel(batch,g.variant==2 and rom.image_announce_hyper_addr or rom.image_announce_super_addr,33+math.max(0,18-n)*16-out,64,160,48,0)
-		images.panel(batch,rom.image_announce_shoot_addr,129-math.max(0,18-math.max(0,n-28))*16+out,112,160,48,0)
+		images.panel(batch,g.variant==2 and rom.image_announce_hyper or rom.image_announce_super,33+math.max(0,18-n)*16-out,64,160,48,0)
+		images.panel(batch,rom.image_announce_shoot,129-math.max(0,18-math.max(0,n-28))*16+out,112,160,48,0)
 	end
 end
 return {draw=draw}

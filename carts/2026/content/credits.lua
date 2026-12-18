@@ -52,7 +52,7 @@ key(headings,false)
 key(names,false)
 key(lens,false)
 frame=opening
-key(names,{image=rom.image_credit_project_addr,y=48,h=128})
+key(names,{image=rom.image_credit_project,y=48,h=128})
 key(lens,frame)
 frame=frame+32
 key(lens,false)
@@ -67,38 +67,38 @@ local alternating<const> = {1,-1,1,-1,1}
 local first_line<const> = {1,0}
 local labelled<const> = {0,1}
 local cast<const> = {0,1,0,1}
-section(rom.image_credit_planner_addr,64,{
-	{image=rom.image_credit_planner_names_addr,glint=alternating,y=112,h=32,hold=252},
+section(rom.image_credit_planner,64,{
+	{image=rom.image_credit_planner_names,glint=alternating,y=112,h=32,hold=252},
 })
-section(rom.image_credit_characters_addr,48,{
-	{image=rom.image_credit_characters_a_addr,glint=alternating,y=96,h=96,hold=252},
-	{image=rom.image_credit_characters_b_addr,glint=alternating,y=96,h=96,gap=1,hold=252},
+section(rom.image_credit_characters,48,{
+	{image=rom.image_credit_characters_a,glint=alternating,y=96,h=96,hold=252},
+	{image=rom.image_credit_characters_b,glint=alternating,y=96,h=96,gap=1,hold=252},
 })
-section(rom.image_credit_software_addr,16,{
-	{image=rom.image_credit_software_a_addr,glint=alternating,y=48,h=160,hold=252},
-	{image=rom.image_credit_software_b_addr,glint={0,0,1,-1},y=48,h=128,gap=1,hold=252},
+section(rom.image_credit_software,16,{
+	{image=rom.image_credit_software_a,glint=alternating,y=48,h=160,hold=252},
+	{image=rom.image_credit_software_b,glint={0,0,1,-1},y=48,h=128,gap=1,hold=252},
 })
-section(rom.image_credit_design_addr,48,{
-	{image=rom.image_credit_design_names_addr,glint=alternating,y=80,h=64,hold=252},
+section(rom.image_credit_design,48,{
+	{image=rom.image_credit_design_names,glint=alternating,y=80,h=64,hold=252},
 })
-section(rom.image_credit_sound_addr,64,{
-	{image=rom.image_credit_sound_names_addr,glint=first_line,y=112,h=64,hold=252},
+section(rom.image_credit_sound,64,{
+	{image=rom.image_credit_sound_names,glint=first_line,y=112,h=64,hold=252},
 })
-section(rom.image_credit_hardware_addr,64,{
-	{image=rom.image_credit_hardware_names_addr,glint=alternating,y=112,h=32,hold=252},
+section(rom.image_credit_hardware,64,{
+	{image=rom.image_credit_hardware_names,glint=alternating,y=112,h=32,hold=252},
 })
-section(rom.image_credit_cast_addr,32,{
-	{image=rom.image_credit_players_addr,glint=labelled,y=80,h=64,hold=253},
-	{image=rom.image_credit_manager_addr,glint={0,1,-1},y=80,h=96,hold=253},
-	{image=rom.image_credit_officials_addr,glint=cast,y=64,h=128,hold=253},
-	{image=rom.image_credit_medics_addr,glint=cast,y=64,h=128,hold=252},
-	{image=rom.image_credit_stunt_addr,glint=labelled,y=80,h=64,gap=1,hold=252},
+section(rom.image_credit_cast,32,{
+	{image=rom.image_credit_players,glint=labelled,y=80,h=64,hold=253},
+	{image=rom.image_credit_manager,glint={0,1,-1},y=80,h=96,hold=253},
+	{image=rom.image_credit_officials,glint=cast,y=64,h=128,hold=253},
+	{image=rom.image_credit_medics,glint=cast,y=64,h=128,hold=252},
+	{image=rom.image_credit_stunt,glint=labelled,y=80,h=64,gap=1,hold=252},
 })
-section(rom.image_credit_assistant_addr,64,{
-	{image=rom.image_credit_assistant_names_addr,glint=alternating,y=112,h=32,hold=252},
+section(rom.image_credit_assistant,64,{
+	{image=rom.image_credit_assistant_names,glint=alternating,y=112,h=32,hold=252},
 })
-section(rom.image_credit_director_addr,48,{
-	{image=rom.image_credit_director_names_addr,glint=first_line,y=96,h=64,hold=252},
+section(rom.image_credit_director,48,{
+	{image=rom.image_credit_director_names,glint=first_line,y=96,h=64,hold=252},
 })
 key(headings,false)
 key(names,false)
@@ -106,9 +106,9 @@ key(lens,false)
 -- 27C14 / 27C38: both closing rows enter with the alternating
 -- scanlines of a name page, but neither starts a palette sweep.
 frame=frame+2
-key(headings,{image=rom.image_credit_presented_by_addr,y=64,h=32,start=frame})
+key(headings,{image=rom.image_credit_presented_by,y=64,h=32,start=frame})
 frame=frame+254
-key(names,{image=rom.image_credit_publisher_addr,x=32,y=112,w=112,h=32,start=frame})
+key(names,{image=rom.image_credit_publisher,x=32,y=112,w=112,h=32,start=frame})
 
 -- 27494: the score outlives the last page. Its fade still fires if a
 -- player has already started dimming the picture.

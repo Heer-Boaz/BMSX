@@ -42,7 +42,7 @@ prefab.define({ def_id = 'studio_test.actor', class = object_2d,
 	defaults = { width = 64, height = 48, color = 0xff26a3bb },
 	components = { function(owner) return rectangle_component.new(owner, owner) end } })
 prefab.define({ def_id = 'studio_test.marker', class = sprite_object,
-	defaults = { imgid = rom.image_studio_test_marker_addr } })
+	defaults = { imgid = rom.image_studio_test_marker } })
 local root_scene<const> = require('scenes/root')
 root_scene.register()
 require('scenes/space')

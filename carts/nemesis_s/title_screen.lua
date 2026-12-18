@@ -37,10 +37,10 @@ local ignition_cycles<const> = 15
 local burst_hold_duration_frames<const> = 49
 local departure_blackout_duration_frames<const> = 107
 local ship_images<const> = {
-	[0] = assets.image_title_startup_metalion_addr,
-	[1] = assets.image_title_startup_metalion_burst_1_addr,
-	[2] = assets.image_title_startup_metalion_burst_2_addr,
-	[3] = assets.image_title_startup_metalion_burst_3_addr,
+	[0] = assets.image_title_startup_metalion,
+	[1] = assets.image_title_startup_metalion_burst_1,
+	[2] = assets.image_title_startup_metalion_burst_2,
+	[3] = assets.image_title_startup_metalion_burst_3,
 }
 local selection_flash_frames<const> = timeline.build_frame_sequence({
 	{

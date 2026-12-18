@@ -40,31 +40,31 @@ local death_image_count<const> = 8
 local keep_current_pose<const> = false
 local poses<const> = {
 	walk_1 = {
-		imgid = assets.image_world1_daemon_walk_1_addr,
+		imgid = assets.image_world1_daemon_walk_1,
 		shape_asset = assets.collision_shape_world1_daemon_walk_1_body_addr,
 	},
 	walk_2 = {
-		imgid = assets.image_world1_daemon_walk_2_addr,
+		imgid = assets.image_world1_daemon_walk_2,
 		shape_asset = assets.collision_shape_world1_daemon_walk_2_body_addr,
 	},
 	spawn_prepare_1 = {
-		imgid = assets.image_world1_daemon_spawn_prepare_1_addr,
+		imgid = assets.image_world1_daemon_spawn_prepare_1,
 		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_1_body_addr,
 	},
 	spawn_prepare_2 = {
-		imgid = assets.image_world1_daemon_spawn_prepare_2_addr,
+		imgid = assets.image_world1_daemon_spawn_prepare_2,
 		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_2_body_addr,
 	},
 	pounce_prepare_1 = {
-		imgid = assets.image_world1_daemon_pounce_prepare_1_addr,
+		imgid = assets.image_world1_daemon_pounce_prepare_1,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_1_body_addr,
 	},
 	pounce_prepare_2 = {
-		imgid = assets.image_world1_daemon_pounce_prepare_2_addr,
+		imgid = assets.image_world1_daemon_pounce_prepare_2,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_2_body_addr,
 	},
 	pounce = {
-		imgid = assets.image_world1_daemon_pounce_addr,
+		imgid = assets.image_world1_daemon_pounce,
 		shape_asset = assets.collision_shape_world1_daemon_pounce_body_addr,
 	},
 }
@@ -630,7 +630,7 @@ local register_world1_daemon_definition<const> = function()
 		def_id = 'world1_daemon_key',
 		class = world1_daemon_key,
 		defaults = {
-			imgid = assets.image_world_key_addr,
+			imgid = assets.image_world_key,
 			order = 142,
 		},
 		components = {
@@ -649,7 +649,7 @@ local register_world1_daemon_definition<const> = function()
 			fsm_component.factory({ 'world1_daemon' }),
 		},
 		defaults = {
-			imgid = assets.image_world1_daemon_walk_1_addr,
+			imgid = assets.image_world1_daemon_walk_1,
 			order = 250,
 			damage = boss_world1_contact_damage,
 			max_health = boss_world1_max_health,

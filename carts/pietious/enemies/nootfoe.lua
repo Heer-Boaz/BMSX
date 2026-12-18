@@ -44,7 +44,7 @@ function nootfoe.register()
 			speed_y_num = 0,
 			speed_den = 1,
 			order = 250,
-			imgid = rom.image_muzieknootfoe_addr,
+			imgid = rom.image_muzieknootfoe,
 			damage = 2,
 			max_health = 1,
 			health = 1,

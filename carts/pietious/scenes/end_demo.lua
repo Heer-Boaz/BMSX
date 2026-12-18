@@ -11,7 +11,7 @@ function scene.register()
 				member_id = 'background',
 				definition_id = 'pietious.sprite',
 				options = {
-					imgid = rom.image_end_demo_addr,
+					imgid = rom.image_end_demo,
 					id = 'end_demo.background',
 					space_id = 'end_demo',
 				},

@@ -49,8 +49,6 @@ export function emitRomDocuments(symbols: readonly RomAssetSymbol[], linked: Rea
 			return expr;
 		}
 		if (field !== undefined) throw new Error(`${path}: '${id}' is not structured data.`);
-		if (target.image) return target.imageName!;
-		if (target.texture) return 'desc_' + target.name;
 		const name = target.name;
 		// Storage initializers, unlike scalar copies of provisional addresses,
 		// reference the final link expressions even when the tail moves.

@@ -11,7 +11,7 @@ local hud<const> = require('content/hud')
 local credits_font<const> = require('content/selection').credits
 
 local credit_panel<const> = function(batch,x,match,tick)
-	images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
+	images.panel(batch,rom.image_hud_vacant,x,16,48,32,0)
 	-- The second offer clears both WAIT rows. The FIX task writes
 	-- again only on its next CREDIT or INSERT COIN strobe.
 	local f<const> = match.result
@@ -26,16 +26,16 @@ local credit_panel<const> = function(batch,x,match,tick)
 	local credits<const> = match.credits
 	local waiting<const> = match.shootout and not match.shootout.finished
 	if (tick&127)<((waiting or credits~=0) and 48 or 30) then
-		images.panel(batch,rom.image_hud_credit_addr,x,24,48,8,0)
+		images.panel(batch,rom.image_hud_credit,x,24,48,8,0)
 		images.panel(batch,credits_font[0],x+16,32,8,8,0)
 		images.panel(batch,credits_font[credits],x+24,32,8,8,0)
-	elseif waiting then images.panel(batch,rom.image_hud_wait_addr,x,24,48,8,0)
-	else images.panel(batch,credits~=0 and rom.image_hud_start_addr or rom.image_hud_insert_addr,x,24,48,16,0) end
+	elseif waiting then images.panel(batch,rom.image_hud_wait,x,24,48,8,0)
+	else images.panel(batch,credits~=0 and rom.image_hud_start or rom.image_hud_insert,x,24,48,16,0) end
 end
 
 -- The zoom is clipped and split at texture pages by the panel renderer.
 local goal<const> = function(batch,sx,sy,step)
-	images.panel(batch,rom.image_hud_goal_addr,-(sx//step),-(sy//step),(240<<8)//step,(96<<8)//step,0)
+	images.panel(batch,rom.image_hud_goal,-(sx//step),-(sy//step),(240<<8)//step,(96<<8)//step,0)
 end
 
 local draw<const> = function(batch,match,tint)
@@ -51,7 +51,7 @@ local draw<const> = function(batch,match,tint)
 		images.panel(batch,hud.score[fr%10],240,0,32,48,0,tint)
 		if not match.shootout then
 			images.panel(batch,hud.clock[s.minutes],128,16,16,16,0,tint)
-			images.panel(batch,rom.image_hud_colon_addr,144,16,16,16,0,tint)
+			images.panel(batch,rom.image_hud_colon,144,16,16,16,0,tint)
 			images.panel(batch,hud.clock[s.seconds//10],160,16,16,16,0,tint)
 			images.panel(batch,hud.clock[s.seconds%10],176,16,16,16,0,tint)
 		end
@@ -66,7 +66,7 @@ local draw<const> = function(batch,match,tint)
 		local selection<const> = station.director.current_id
 		if selection == 'member' then
 			images.captain(batch,port,pad.member,x,16,port)
-			images.panel(batch,rom.image_hud_select_addr,x,40,48,8,0)
+			images.panel(batch,rom.image_hud_select,x,40,48,8,0)
 		elseif selection == 'team' or selection == 'confirming' then
 			-- 1E5E0 draws the first flag poses once, independently of the score.
 			images.panel(batch,hud.flags[home],x,16,48,16,0)
@@ -75,7 +75,7 @@ local draw<const> = function(batch,match,tint)
 				images.panel(batch,hud.cursor[station.cursor],x,16+station.choice*16,48,16,0)
 			end
 		elseif pad.actor and f and f.director.current_id=='offer' and f.age>0 and f.portrait<0 then
-			images.panel(batch,rom.image_hud_vacant_addr,x,16,48,32,0)
+			images.panel(batch,rom.image_hud_vacant,x,16,48,32,0)
 		elseif not pad.actor or f and (f.director.current_id=='offer' and f.watch_on or f.director.current_id=='refused')
 			and f.paid&(1<<port)==0 then credit_panel(batch,x,match,tick)
 		else
@@ -124,7 +124,7 @@ local draw<const> = function(batch,match,tint)
 	elseif s.large then
 		local x<const> = s.slide
 		if us>=10 then images.panel(batch,digits[us//10],x,64,64,80,0) end
-		images.panel(batch,digits[us%10],x+64,64,64,80,0);images.panel(batch,rom.image_score_separator_addr,x+128,64,64,80,0)
+		images.panel(batch,digits[us%10],x+64,64,64,80,0);images.panel(batch,rom.image_score_separator,x+128,64,64,80,0)
 		if fr>=10 then
 			images.panel(batch,digits[fr//10],x+192,64,64,80,0);images.panel(batch,digits[fr%10],x+256,64,64,80,0)
 		else images.panel(batch,digits[fr],x+192,64,64,80,0) end

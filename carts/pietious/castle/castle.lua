@@ -1,7 +1,7 @@
 local rom<const> = require('bmsx/assets')
 rodata seal_images: word[] = {
-	rom.image_seal_addr, rom.image_seal_dissolve_1_addr, rom.image_seal_dissolve_2_addr,
-	rom.image_seal_dissolve_3_addr, rom.image_seal_dissolve_4_addr, rom.image_seal_dissolve_5_addr,
+	rom.image_seal, rom.image_seal_dissolve_1, rom.image_seal_dissolve_2,
+	rom.image_seal_dissolve_3, rom.image_seal_dissolve_4, rom.image_seal_dissolve_5,
 }
 local world_object<const> = require('cartlib/world/world_object')
 local fsm_library<const> = require('cartlib/fsm/library')

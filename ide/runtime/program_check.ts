@@ -19,14 +19,14 @@ export type Blua32ImageOptions = {
 };
 
 /** The system program is the BIOS: its public modules and string index are part of it. */
-export function compileSystemBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions):
-	{ compiled: CompiledSystemProgram; linked: LinkedSystemBlua32Image } {
+export function compileSystemBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions,
+	dataObjects: readonly ProgramDataObject[]): { compiled: CompiledSystemProgram; linked: LinkedSystemBlua32Image } {
 	const compiled = compileLuaChunkToProgram(entry.chunk, modules, {
 		optLevel: options.optLevel, entrySource: entry.source, programDomain: 'system',
 		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE,
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 	});
-	return { compiled, linked: linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, options.ramByteCount) };
+	return { compiled, linked: linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, options.ramByteCount, dataObjects, undefined) };
 }
 
 /** A cart links against the BIOS it is built for, loaded at its image's address. */
@@ -66,7 +66,7 @@ export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports | null
 	try {
 		const program = collectProgramSources(available, check.entry, check.roots);
 		parsed = program.parsed;
-		if (check.domain === 'system') compileSystemBlua32Image(program.entry, program.modules, check);
+		if (check.domain === 'system') compileSystemBlua32Image(program.entry, program.modules, check, []);
 		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress, [], undefined);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics.push(syntaxDiagnostic(error));

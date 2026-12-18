@@ -13,15 +13,15 @@ explosion.__index = explosion
 setmetatable(explosion, { __index = sprite_object })
 
 local small_frames<const> = {
-	rom.image_small_explosion_1_addr,
-	rom.image_small_explosion_2_addr,
-	rom.image_small_explosion_3_addr,
-	rom.image_small_explosion_4_addr,
+	rom.image_small_explosion_1,
+	rom.image_small_explosion_2,
+	rom.image_small_explosion_3,
+	rom.image_small_explosion_4,
 }
 local large_frames<const> = {
-	rom.image_large_explosion_1_addr,
-	rom.image_large_explosion_2_addr,
-	rom.image_large_explosion_3_addr,
+	rom.image_large_explosion_1,
+	rom.image_large_explosion_2,
+	rom.image_large_explosion_3,
 }
 
 function explosion:finish()

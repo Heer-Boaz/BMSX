@@ -40,7 +40,7 @@ function disappearingwall.register()
 			direction = nil,
 			width_tiles = 1,
 			height_tiles = 1,
-			tiletype = rom.image_frontworld_l_addr,
+			tiletype = rom.image_frontworld_l,
 			enemy_kind = 'disappearingwall',
 		},
 	})

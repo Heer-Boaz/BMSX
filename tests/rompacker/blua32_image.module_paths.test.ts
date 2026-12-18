@@ -42,6 +42,7 @@ return function(value) return value + delta.amount end`],
 			optLevel,
 			traceStatements: 'erase',
 			domain: 'system',
+			dataObjects: [],
 			publicModules: ['public'],
 		});
 		assert.deepEqual(system.linked.symbols.metadata.compiledModulePaths, ['entry', 'dependency', 'public']);

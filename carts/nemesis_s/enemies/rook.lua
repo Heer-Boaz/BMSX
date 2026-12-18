@@ -1,6 +1,6 @@
 local rom<const> = require('bmsx/assets')
 rodata rook_frames: word[] = {
-	rom.image_rook_1_addr, rom.image_rook_2_addr, rom.image_rook_3_addr,
+	rom.image_rook_1, rom.image_rook_2, rom.image_rook_3,
 }
 local collision_storage<const> = require('collision_storage')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
@@ -111,7 +111,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_rook_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_rook_1_addr,
+			imgid = rom.image_rook_1,
 			order = rook_draw_z,
 			max_health = rook_health,
 			small_fry = true,

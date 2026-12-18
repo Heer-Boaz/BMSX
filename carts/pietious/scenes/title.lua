@@ -10,7 +10,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				options = {
 					order = 350,
-					imgid = rom.image_title_screen_addr,
+					imgid = rom.image_title_screen,
 					id = 'title.background',
 					space_id = 'title',
 				},
@@ -21,7 +21,7 @@ function scene.register()
 				x = 96, y = 71,
 				options = {
 					order = 351,
-					imgid = rom.image_tsf4_addr,
+					imgid = rom.image_tsf4,
 					id = 'title.sparkle',
 					space_id = 'title',
 				},

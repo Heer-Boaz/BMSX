@@ -6,7 +6,7 @@ local slide<const> = require('content/announcements').slide
 local call<const>, run<const>, grab<const> = 6, 32, 90
 local toss<const>, land<const>, tie<const> = 98, 126, 150
 local shoulder<const>, sprint<const>, exit<const> = 178, 198, 246
-local sign<const> = {image=rom.image_announce_spain_addr, x=32, y=52, w=256, h=96}
+local sign<const> = {image=rom.image_announce_spain, x=32, y=52, w=256, h=96}
 
 local events<const> = {
 	{frame=call, event='show_coaches', direction='forward'},
@@ -23,20 +23,20 @@ local events<const> = {
 
 -- One field-size atlas, two four-pose strides. The second run carries the
 -- full weight over the shoulder and the sound lands on the passing feet.
-local approach<const> = {rom.image_piet_run_reach_addr, rom.image_piet_run_pass_addr,
-	rom.image_piet_run_extend_addr, rom.image_piet_run_land_addr}
-local escape<const> = {rom.image_piet_sprint_reach_addr, rom.image_piet_sprint_pass_addr,
-	rom.image_piet_sprint_extend_addr, rom.image_piet_sprint_land_addr}
+local approach<const> = {rom.image_piet_run_reach, rom.image_piet_run_pass,
+	rom.image_piet_run_extend, rom.image_piet_run_land}
+local escape<const> = {rom.image_piet_sprint_reach, rom.image_piet_sprint_pass,
+	rom.image_piet_sprint_extend, rom.image_piet_sprint_land}
 local poses<const> = {{frame=0,value=0}}
 for i=0,11 do poses[#poses+1] = {frame=run+i*4,value=approach[i%4+1]} end
-poses[#poses+1] = {frame=grab-10,value=rom.image_piet_brake_addr}
-poses[#poses+1] = {frame=grab-5,value=rom.image_piet_bend_addr}
-poses[#poses+1] = {frame=grab,value=rom.image_piet_grab_addr}
-poses[#poses+1] = {frame=toss+3,value=rom.image_piet_lift_addr}
-poses[#poses+1] = {frame=land-11,value=rom.image_piet_open_addr}
-poses[#poses+1] = {frame=tie-5,value=rom.image_piet_pull_addr}
-poses[#poses+1] = {frame=tie,value=rom.image_piet_tie_addr}
-poses[#poses+1] = {frame=shoulder,value=rom.image_piet_shoulder_addr}
+poses[#poses+1] = {frame=grab-10,value=rom.image_piet_brake}
+poses[#poses+1] = {frame=grab-5,value=rom.image_piet_bend}
+poses[#poses+1] = {frame=grab,value=rom.image_piet_grab}
+poses[#poses+1] = {frame=toss+3,value=rom.image_piet_lift}
+poses[#poses+1] = {frame=land-11,value=rom.image_piet_open}
+poses[#poses+1] = {frame=tie-5,value=rom.image_piet_pull}
+poses[#poses+1] = {frame=tie,value=rom.image_piet_tie}
+poses[#poses+1] = {frame=shoulder,value=rom.image_piet_shoulder}
 for i=0,11 do
 	local step<const> = sprint + i*4
 	poses[#poses+1] = {frame=step,value=escape[i%4+1]}

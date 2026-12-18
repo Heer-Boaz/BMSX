@@ -30,6 +30,7 @@ export function buildPublicBiosFixture(source: string, optLevel: 0 | 3) {
 	const sources = [{ path: 'entry', source, chunk: entry }, ...biosModules([entry], [], [...BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE])];
 	const built = buildBlua32Image({
 		domain: 'system',
+		dataObjects: [],
 		luaModules: sources.map(module => ({ ...module, displayPath: `${module.path}.lua` })),
 		generatedLuaModules: [],
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,

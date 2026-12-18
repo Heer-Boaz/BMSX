@@ -15,7 +15,7 @@ moon_small_ray.__index = moon_small_ray
 setmetatable(moon_small_ray, { __index = object_2d })
 
 local new_ray_strip<const> = tile_strip_component.factory({
-	imgid = rom.image_schoorsteen_ray_addr,
+	imgid = rom.image_schoorsteen_ray,
 	step_x = 0,
 	step_y = 0,
 	first_tile = 0,

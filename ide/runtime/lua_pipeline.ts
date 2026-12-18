@@ -37,7 +37,7 @@ import {
 	buildRomAssetAddressLinkValues,
 	type RomAssetSymbolModule,
 } from '../../toolchain/ts/rompack/asset_symbols';
-import { buildAudioDataObjects } from '../../toolchain/ts/rompack/audio_object';
+import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import {
@@ -275,7 +275,7 @@ export function buildBlua32Media(
 		);
 		const { linked } = compileSystemBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		});
+		}, buildRomDataObjects(linkedRomAssets(sources.systemRom)));
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
 			programSources.modules,
@@ -338,7 +338,7 @@ export function buildBlua32Media(
 		);
 		const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, biosImports, CART_ROM_BASE + imageOffset, buildAudioDataObjects(linkedRomAssets(cartridge.rom)),
+		}, biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(linkedRomAssets(cartridge.rom)),
 		buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'));
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,

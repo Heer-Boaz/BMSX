@@ -40,7 +40,7 @@ import { encodeDirect16GxUpload } from '../../toolchain/ts/rompack/gp0_encode';
 import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
 import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildRelocatableRomAssetSymbolModule, buildRomAssetAddressLinkValues, placeLinkedRomAssets } from '../../toolchain/ts/rompack/asset_symbols';
-import { buildAudioDataObjects } from '../../toolchain/ts/rompack/audio_object';
+import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
 import { applyBlua32LinkValues, type LinkedBlua32Image, type LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
@@ -79,7 +79,7 @@ import { prepareModelTextures } from './model_textures';
 import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
 import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
-import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_IMAGE_ID,
 	type Blua32BootHeader,
@@ -808,6 +808,7 @@ type BuildCartRomBlua32TailOptions = Extract<
 
 type RomBlua32TailCommon = {
 	symbols?: Uint8Array;
+	dataSymbols: ReadonlyMap<string, LinkedDataSymbol>;
 	boot: Blua32BootHeader;
 	layout: RomAssetPayloadLayout;
 	diagnostics: Blua32DiagnosticImage | null;
@@ -820,7 +821,6 @@ type SystemRomBlua32Tail = RomBlua32TailCommon & {
 
 export type CartRomBlua32Tail = RomBlua32TailCommon & {
 	domain: 'cart';
-	dataSymbols: ReadonlyMap<string, LinkedDataSymbol>;
 };
 
 export type RomBlua32Tail = SystemRomBlua32Tail | CartRomBlua32Tail;
@@ -845,6 +845,7 @@ export function buildRomBlua32Tail(
 		const built = buildBlua32Image({
 			luaModules,
 			generatedLuaModules: [{ path: SYSTEM_ASSET_SYMBOL_MODULE_PATH, ...assetModule }, ...options.generatedLuaModules],
+			dataObjects: buildRomDataObjects(assetList),
 			ramByteCount: options.ramByteCount,
 			optLevel: options.optLevel,
 			traceStatements: options.traceStatements ?? 'erase',
@@ -875,6 +876,7 @@ export function buildRomBlua32Tail(
 		return {
 			domain: 'system',
 			symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
+			dataSymbols: linked.dataSymbols,
 			publicAssets,
 			boot: {
 				imageOffset,
@@ -895,7 +897,7 @@ export function buildRomBlua32Tail(
 	const built = buildBlua32Image({
 		luaModules,
 		generatedLuaModules: options.generatedLuaModules,
-		dataObjects: buildAudioDataObjects(assetList),
+		dataObjects: buildRomDataObjects(assetList),
 		linkValues: buildRomAssetAddressLinkValues(options.prefix.entries, 'cart'),
 		loadAddress: CART_ROM_BASE + imageOffset,
 		ramByteCount: options.ramByteCount,
@@ -1037,7 +1039,7 @@ export async function finalizeRompack(
 	const entries = blua32 === null
 		? layout.entries.slice()
 		: layout.entries.concat(blua32.layout.entries);
-	if (blua32?.domain === 'cart') placeLinkedRomAssets(entries, blua32.dataSymbols, CART_ROM_BASE);
+	if (blua32 !== null) placeLinkedRomAssets(entries, blua32.dataSymbols, blua32.domain === 'cart' ? CART_ROM_BASE : SYSTEM_ROM_BASE);
 	let diagnosticDirectoryOffset = 0;
 	if (blua32 !== null && blua32.diagnostics) {
 		diagnosticDirectoryOffset = alignRomAssetOffset(dataEnd);

@@ -159,7 +159,7 @@ function muziekfoe.register()
 		},
 		defaults = {
 			order = 250,
-			imgid = rom.image_muziekfoe_addr,
+			imgid = rom.image_muziekfoe,
 			damage = 4,
 			max_health = 3,
 			health = 3,

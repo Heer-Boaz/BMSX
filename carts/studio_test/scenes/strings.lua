@@ -16,7 +16,7 @@ function string_scene.register()
 		components = { text.factory({ text = root_scene.id .. ' TEXT', color = 0xff26a3bb }) } })
 	prefab.define({ def_id = 'studio_test.string_sprite', class = object_2d,
 		scale_x = 4, scale_y = 4,
-		components = { sprite.factory({ imgid = rom.image_studio_test_marker_addr }) } })
+		components = { sprite.factory({ imgid = rom.image_studio_test_marker }) } })
 
 	scenes.register('studio_test.strings', { objects = {
 		{ member_id = 'literal', definition_id = 'studio_test.literal_string', x = 24, y = 32 },

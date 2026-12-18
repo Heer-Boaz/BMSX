@@ -4,9 +4,9 @@ local visual_2d<const> = require('cartlib/component/visual_2d_component')
 local gp0<const> = require('cartlib/gx/gp0')
 local castle_map<const> = require('castle/map')
 local sources<const> = {
-	normal = rom.image_room_proxy_addr,
-	current = rom.image_room_proxy_red_addr,
-	boss = rom.image_room_proxy_blue_addr,
+	normal = rom.image_room_proxy,
+	current = rom.image_room_proxy_red,
+	boss = rom.image_room_proxy_blue,
 }
 local map_visual<const> = {}
 map_visual.__index = map_visual

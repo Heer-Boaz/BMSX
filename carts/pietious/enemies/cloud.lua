@@ -1,6 +1,6 @@
 local rom<const> = require('bmsx/assets')
 rodata cloud_frames: word[] = {
-	rom.image_cloud_1_addr, rom.image_cloud_2_addr,
+	rom.image_cloud_1, rom.image_cloud_2,
 }
 local bt_result<const> = require('cartlib/behaviour_tree/result')
 local bt_running<const> = bt_result.running

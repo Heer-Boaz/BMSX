@@ -13,7 +13,7 @@ local show<const> = function(t,prior)
 	local m<const> = tournament.current
 	local s<const>,a<const> = m.score,m.players[16]
 	a.goals=prior;m.owner=a;m.ball.x=0x1a10<<16;score.award(m,0x13b8)
-	local kind<const> = prior==2 and rom.image_announce_hat_trick_addr or rom.image_announce_double_hat_trick_addr
+	local kind<const> = prior==2 and rom.image_announce_hat_trick or rom.image_announce_double_hat_trick
 	t:wait_until('milestone at rest',function() return s.banner and s.banner.image==kind and s.slide==0 end,480)
 	-- Check the gameplay state now. By the time the centred page reaches
 	-- scanout the next gameplay group may already be sliding the sign out.

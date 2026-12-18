@@ -13,8 +13,8 @@ local starfield<const> = {
 }
 setmetatable(starfield, { __index = object_2d })
 local blink_timeline_id<const> = 'nemesis_s.starfield.blink'
-local yellow_source<const> = rom.image_star_yellow_addr
-local blue_source<const> = rom.image_star_blue_addr
+local yellow_source<const> = rom.image_star_yellow
+local blue_source<const> = rom.image_star_blue
 local yellow_points<const> = {
 	{ x = 4, y = 10 },
 	{ x = 92, y = 10 },

@@ -104,9 +104,9 @@ return {
 	publish_zoom = publish_zoom,
 	goal = goal, own_goal = own_goal, scoreboard = scoreboard, kickoff = kickoff,
 	hat_trick = milestone({
-		image=rom.image_announce_hat_trick_addr, x=32, y=96, w=272, h=48,
+		image=rom.image_announce_hat_trick, x=32, y=96, w=272, h=48,
 	}, 'hat_trick_call'),
 	double_hat_trick = milestone({
-		image=rom.image_announce_double_hat_trick_addr, x=32, y=48, w=256, h=144,
+		image=rom.image_announce_double_hat_trick, x=32, y=48, w=256, h=144,
 	}, 'double_hat_trick_call'),
 }

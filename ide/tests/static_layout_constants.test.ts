@@ -61,7 +61,7 @@ return -a.len, ~a.len, a.len + 4, 4 - a.len, a.len - a.len, a.len + b.len`;
 		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk, linkValues: new Map([['len', 8]]) },
 	], { entrySource: source, programDomain: 'system', optLevel });
 	// The linker recomputes every expression over link values when they change.
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes);
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [], undefined);
 	applyBlua32LinkValues(linked, 'a', new Map([['len', 100]]));
 	applyBlua32LinkValues(linked, 'b', new Map([['len', 3]]));
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });

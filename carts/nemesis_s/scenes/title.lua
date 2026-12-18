@@ -11,7 +11,7 @@ function title_scene.register()
 				member_id = 'background',
 				definition_id = presentation.sprite_definition_id,
 				options = {
-					images = { rom.image_title_screen_1_addr, rom.image_title_screen_2_addr },
+					images = { rom.image_title_screen_1, rom.image_title_screen_2 },
 				},
 			},
 			{
@@ -19,7 +19,7 @@ function title_scene.register()
 				definition_id = presentation.sprite_definition_id,
 				x = 80, y = 136,
 				options = {
-					imgid = rom.image_title_selector_addr,
+					imgid = rom.image_title_selector,
 					order = 1,
 				},
 			},

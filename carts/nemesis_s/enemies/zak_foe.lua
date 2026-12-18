@@ -65,7 +65,7 @@ function zak_foe:enter_jumping()
 		0,
 		zak_foe_vertical_acceleration_px_per_second_squared
 	)
-	self.sprite_component:set_imgid(rom.image_zak_foe_jump_addr)
+	self.sprite_component:set_imgid(rom.image_zak_foe_jump)
 end
 
 function zak_foe:update_jumping()
@@ -108,7 +108,7 @@ function zak_foe:enter_recovering()
 	motion.fraction_y = 0
 	local next_y<const> = self.ground_y
 	self:set_global_position(pose_x, next_y)
-	self.sprite_component:set_imgid(rom.image_zak_foe_recover_addr)
+	self.sprite_component:set_imgid(rom.image_zak_foe_recover)
 end
 
 local define_fsm<const> = function()
@@ -117,7 +117,7 @@ local define_fsm<const> = function()
 		states = {
 			prepare_jump = {
 				entering_state = function(self)
-					self.sprite_component:set_imgid(rom.image_zak_foe_stand_addr)
+					self.sprite_component:set_imgid(rom.image_zak_foe_stand)
 				end,
 				update = zak_foe.update_stationary,
 				timelines = {
@@ -182,7 +182,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_zak_foe_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_zak_foe_stand_addr,
+			imgid = rom.image_zak_foe_stand,
 			order = zak_foe_draw_z,
 			max_health = zak_foe_health,
 			small_fry = true,

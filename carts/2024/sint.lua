@@ -1,5 +1,5 @@
 local rom<const> = require('bmsx/assets')
-local question_art<const> = { film = rom.image_film_addr, sport = rom.image_sport_addr }
+local question_art<const> = { film = rom.image_film, sport = rom.image_sport }
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local prefab<const> = require('cartlib/world/prefab')
@@ -27,7 +27,7 @@ local define_fsm<const> = function()
 	local scoped_question_event<const> = {
 		emitter = quiz.controller_instance_id,
 		go = function(self, _state, question)
-			self:set_image(question_art[question.imgid] or rom.image_hmm_addr)
+			self:set_image(question_art[question.imgid] or rom.image_hmm)
 			return '/question'
 		end,
 	}
@@ -52,7 +52,7 @@ local define_fsm<const> = function()
 		states = {
 			intro = {
 				entering_state = function(self)
-					self:set_image(rom.image_quiz_addr)
+					self:set_image(rom.image_quiz)
 				end,
 			},
 			question = {
@@ -69,12 +69,12 @@ local define_fsm<const> = function()
 			},
 			answer = {
 				entering_state = function(self)
-					self:set_image(rom.image_goed_addr)
+					self:set_image(rom.image_goed)
 				end,
 			},
 			complete = {
 				entering_state = function(self)
-					self:set_image(rom.image_klaar_addr)
+					self:set_image(rom.image_klaar)
 				end,
 			},
 		},
@@ -85,7 +85,7 @@ local register_definition<const> = function()
 	prefab.define({
 		def_id = portrait_def_id,
 		class = portrait,
-		defaults = { imgid = rom.image_quiz_addr },
+		defaults = { imgid = rom.image_quiz },
 		components = {
 			fsm_component.factory({ portrait_fsm_id }),
 		},

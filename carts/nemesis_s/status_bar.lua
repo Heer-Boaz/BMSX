@@ -25,34 +25,34 @@ local row_height<const> = 8
 local description_x<const> = 160
 local life_x<const> = 240
 local ship_x<const> = 248
-local speed_description<const> = rom.image_status_description_speed_addr
-local option_description<const> = rom.image_status_description_option_addr
+local speed_description<const> = rom.image_status_description_speed
+local option_description<const> = rom.image_status_description_option
 local sources<const> = {
-	empty = rom.image_status_powerup_empty_addr,
-	filled = rom.image_status_powerup_filled_addr,
-	taken = rom.image_status_powerup_taken_addr,
-	taken_current = rom.image_status_powerup_taken_current_addr,
+	empty = rom.image_status_powerup_empty,
+	filled = rom.image_status_powerup_filled,
+	taken = rom.image_status_powerup_taken,
+	taken_current = rom.image_status_powerup_taken_current,
 	description = {
 		{ speed_description, speed_description, speed_description },
 		{
-			rom.image_status_description_missile_1_addr,
-			rom.image_status_description_missile_2_addr,
-			rom.image_status_description_napalm_addr,
+			rom.image_status_description_missile_1,
+			rom.image_status_description_missile_2,
+			rom.image_status_description_napalm,
 		},
 		{
-			rom.image_status_description_laser_1_addr,
-			rom.image_status_description_laser_2_addr,
-			rom.image_status_description_extended_laser_addr,
+			rom.image_status_description_laser_1,
+			rom.image_status_description_laser_2,
+			rom.image_status_description_extended_laser,
 		},
 		{
-			rom.image_status_description_uplaser_1_addr,
-			rom.image_status_description_uplaser_2_addr,
+			rom.image_status_description_uplaser_1,
+			rom.image_status_description_uplaser_2,
 		},
 		{ option_description, option_description, option_description, option_description },
-		{ rom.image_status_description_shield_addr },
+		{ rom.image_status_description_shield },
 	},
-	enabled = rom.image_status_description_enabled_addr,
-	ship = rom.image_status_ship_addr,
+	enabled = rom.image_status_description_enabled,
+	ship = rom.image_status_ship,
 }
 
 local draw_status_bar<const> = function(component, draw)

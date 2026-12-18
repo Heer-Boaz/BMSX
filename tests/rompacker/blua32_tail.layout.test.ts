@@ -66,16 +66,8 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			luaAsset(initialSource),
 			{
 				resid: 'sprite',
-				type: 'image',
+				type: 'bin',
 				buffer: Buffer.from([0x11, 0x22, 0x33]),
-				imgmeta: {
-					width: 1,
-					height: 1,
-					texture_u: 0,
-					texture_v: 0,
-					gx_source_x: 768,
-					gx_source_y: 960,
-				},
 			},
 			{
 				resid: 'terminal-font',
@@ -128,6 +120,7 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			optLevel: 0,
 			traceStatements: 'erase',
 			domain: 'system',
+			dataObjects: [],
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
@@ -164,7 +157,6 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		assert.equal(rebuiltImageEntry.start, imageStart);
 		const movedSprite = rebuilt.index.entries.find(entry => entry.resid === 'sprite')!;
 		assert.ok(movedSprite.start! >= rebuiltImageEntry.end!);
-		assert.equal(movedSprite.imgmeta, spriteEntry.imgmeta, 'installed tooling retains decoded image metadata without re-decoding');
 		assert.equal(rebuilt.index.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta, fontEntry.sourcemeta,
 			'asset relocation retains the installed authored-source provenance');
 		assert.equal(rebuiltHeader.manifestOffset, initialHeader.manifestOffset);

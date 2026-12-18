@@ -8,11 +8,11 @@ local timeline_component<const> = require('cartlib/timeline/timeline_component')
 require('constants')
 
 local world_entrance_sprite_ids<const> = {
-	closed = rom.image_world_entrance_addr,
-	opening_1 = rom.image_world_entrance_addr,
-	opening_2 = rom.image_world_entrance_half_open_addr,
-	opening_3 = rom.image_world_entrance_open_addr,
-	open = rom.image_world_entrance_open_addr,
+	closed = rom.image_world_entrance,
+	opening_1 = rom.image_world_entrance,
+	opening_2 = rom.image_world_entrance_half_open,
+	opening_3 = rom.image_world_entrance_open,
+	open = rom.image_world_entrance_open,
 }
 
 local opening_timeline_id<const> = 'world_entrance.opening'

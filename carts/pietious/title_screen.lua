@@ -35,18 +35,18 @@ local title_exit_events<const> = {
 }
 
 local sparkle_sweep_sprite_ids<const> = {
-	rom.image_tsf4_addr,
-	rom.image_tsf5_addr,
-	rom.image_tsf6_addr,
-	rom.image_tsf7_addr,
+	rom.image_tsf4,
+	rom.image_tsf5,
+	rom.image_tsf6,
+	rom.image_tsf7,
 }
 
 local sparkle_sweep_start_x<const> = 0
 local sparkle_sweep_y<const> = 0
 local sparkle_sweep_stage_frames<const> = 7
 local sparkle_sweep_step_x<const> = 2
-local sparkle_burst_single<const> = { sprite_id = rom.image_tsf_burst_single_addr, x = 64, y = -8 }
-local sparkle_burst_pair<const> = { sprite_id = rom.image_tsf_pair_addr, x = 62, y = -8 }
+local sparkle_burst_single<const> = { sprite_id = rom.image_tsf_burst_single, x = 64, y = -8 }
+local sparkle_burst_pair<const> = { sprite_id = rom.image_tsf_pair, x = 62, y = -8 }
 
 local sparkle_delay_frames<const> = 48
 local sparkle_burst_single_frames<const> = 16
@@ -111,20 +111,20 @@ local build_title_start_frames<const> = function()
 	local frames<const> = {}
 	for _ = 1, flow_title_start_blink_cycles do
 		frames[#frames + 1] = {
-			value = rom.image_title_screen_play_start_addr,
+			value = rom.image_title_screen_play_start,
 			hold = flow_title_start_blink_phase_frames,
 		}
 		frames[#frames + 1] = {
-			value = rom.image_title_screen_play_start_blink_addr,
+			value = rom.image_title_screen_play_start_blink,
 			hold = flow_title_start_blink_phase_frames,
 		}
 	end
 	frames[#frames + 1] = {
-		value = rom.image_title_screen_play_start_addr,
+		value = rom.image_title_screen_play_start,
 		hold = flow_title_start_blink_phase_frames,
 	}
 	frames[#frames + 1] = {
-		value = rom.image_title_screen_play_start_blink_addr,
+		value = rom.image_title_screen_play_start_blink,
 		hold = flow_title_start_blink_tail_frames,
 	}
 	return timeline.build_frame_sequence(frames)
@@ -162,7 +162,7 @@ local define_title_screen_fsm<const> = function()
 			hidden = {},
 			idle = {
 				entering_state = function(self)
-					self.members.background.sprite_component:set_imgid(rom.image_title_screen_addr)
+					self.members.background.sprite_component:set_imgid(rom.image_title_screen)
 				end,
 				timelines = {
 					[sparkle_timeline_id] = {

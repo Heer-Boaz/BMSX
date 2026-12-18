@@ -71,5 +71,5 @@ export function buildAudioDataObjects(assets: readonly RomAsset[]): ProgramDataO
 		for (let index = 0; index < values.length; index += 1) writeLE32(bytes, offset + index * 4, values[index]);
 	}
 	for (const { symbolIndex, buffer } of payloads) bytes.set(buffer, writer.symbols[symbolIndex].offset);
-	return [{ rodata: { bytes, symbols: writer.symbols }, storageRelocs: writer.relocs }];
+	return [{ rodata: { bytes, symbols: writer.symbols }, data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: writer.relocs }];
 }

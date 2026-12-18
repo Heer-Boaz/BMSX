@@ -27,7 +27,7 @@ end
 
 function bel:center()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets.image_bel_middle_addr)
+	self.sprite_component:set_imgid(assets.image_bel_middle)
 	sprite.flip_h = false
 	sprite:set_attachment_origin(0, 0)
 	self.collider:set_local_origin(0, 0)
@@ -72,7 +72,7 @@ end
 
 function bel:enter_left()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets.image_bel_side_addr)
+	self.sprite_component:set_imgid(assets.image_bel_side)
 	sprite.flip_h = false
 	sprite:set_attachment_origin(-bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(-bel_side_offset_x, bel_side_offset_y)
@@ -83,7 +83,7 @@ end
 
 function bel:enter_right()
 	local sprite<const> = self.sprite_component
-	self.sprite_component:set_imgid(assets.image_bel_side_addr)
+	self.sprite_component:set_imgid(assets.image_bel_side)
 	sprite.flip_h = true
 	sprite:set_attachment_origin(bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(bel_side_offset_x, bel_side_offset_y)
@@ -203,7 +203,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_bel_fsm }),
 		},
 		defaults = {
-			imgid = assets.image_bel_middle_addr,
+			imgid = assets.image_bel_middle,
 			order = bel_draw_z,
 			max_health = bel_health,
 			small_fry = false,

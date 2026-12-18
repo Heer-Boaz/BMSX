@@ -46,7 +46,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_kerk_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_kerk_addr,
+			imgid = rom.image_kerk,
 			order = kerk_draw_z,
 			max_health = 0,
 			small_fry = false,

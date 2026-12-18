@@ -21,7 +21,7 @@ function intro_scene.register()
 				member_id = 'logo',
 				definition_id = presentation.sprite_definition_id,
 				x = 40, y = 64,
-				options = { imgid = rom.image_intro_konami_addr },
+				options = { imgid = rom.image_intro_konami },
 			},
 		},
 	})

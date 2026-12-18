@@ -58,7 +58,6 @@ export function layoutBlua32PublicAssets(
 			|| (
 				(entry.start != null && entry.start >= imageOffset)
 				|| (entry.model_texture_start != null && entry.model_texture_start >= imageOffset)
-				|| (entry.collision_bin_start != null && entry.collision_bin_start >= imageOffset)
 			);
 		if (!movePayloads) {
 			entries.push({ ...entry });
@@ -72,9 +71,6 @@ export function layoutBlua32PublicAssets(
 			model_texture_buffer: entry.model_texture_start == null
 				? undefined
 				: layer.bytes.subarray(entry.model_texture_start, entry.model_texture_end!),
-			collision_bin_buffer: entry.collision_bin_start == null
-				? undefined
-				: layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!),
 		} : { ...replacement };
 		relocatedEntryIndices.push(entries.length);
 		relocatedSources.push(source);
@@ -103,7 +99,12 @@ export function layoutBlua32PublicAssets(
 /** The layer's linked assets with their payloads, for the converters that rebuild their data objects. */
 export function linkedRomAssets(layer: RomSourceLayer): RomAsset[] {
 	const assets: RomAsset[] = [];
-	for (const entry of layer.index.entries) if (assetIsLinked(entry)) assets.push({ ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
+	for (const entry of layer.index.entries) {
+		if (!assetIsLinked(entry)) continue;
+		if (entry.type === 'image') assets.push({ ...entry, collision_bin_buffer: entry.collision_bin_start === undefined
+			? undefined : layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!) });
+		else assets.push({ ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
+	}
 	return assets;
 }
 

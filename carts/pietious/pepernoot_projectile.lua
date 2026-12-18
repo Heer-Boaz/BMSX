@@ -81,7 +81,7 @@ local register_pepernoot_projectile_definition<const> = function()
 		},
 		defaults = {
 			order = 140,
-			imgid = rom.image_pepernoot_16_addr,
+			imgid = rom.image_pepernoot_16,
 			owner_id = 'pietolon',
 			direction = 1,
 		},

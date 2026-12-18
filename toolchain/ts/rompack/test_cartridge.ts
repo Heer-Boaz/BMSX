@@ -8,7 +8,7 @@ import {
 	buildRelocatableRomAssetSymbolModule,
 	buildRomAssetAddressLinkValues,
 } from './asset_symbols';
-import { buildAudioDataObjects } from './audio_object';
+import { buildRomDataObjects } from './data_objects';
 import type { RomAsset } from './assets';
 import { readBlua32BiosImports } from './blua32_bios_imports';
 import { BLUA32_IMAGE_ID } from './blua32_image';
@@ -190,7 +190,7 @@ export async function buildTestCartridge(
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
-		dataObjects: buildAudioDataObjects(linkedRomAssets(layer)),
+		dataObjects: buildRomDataObjects(linkedRomAssets(layer)),
 		linkValues: buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'),
 		loadAddress: CART_ROM_BASE + imageEntry.start!,
 		ramByteCount: options.ramByteCount,

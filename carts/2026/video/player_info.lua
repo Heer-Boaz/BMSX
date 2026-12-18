@@ -30,7 +30,7 @@ local byte_at<const> = function(right,y,n)
 	cell(right,y,48+n%10,gold)
 end
 local draw<const> = function(batch,p)
-	local sheet<const>: *gx_image = image.acquire(batch,rom.image_hud_font_addr)
+	local sheet<const>: *gx_image = image.acquire(batch,rom.image_hud_font)
 	local page<const>: *gx_page = sheet.page
 	if bound~=p or issue~=p.issue or mode~=page.mode or gold~=page.clut then
 		mode,gold,white=page.mode,page.clut,art.banks[0x14a]

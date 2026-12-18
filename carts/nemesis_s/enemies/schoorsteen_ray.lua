@@ -21,7 +21,7 @@ local max_tiles<const> = schoorsteen_ray_initial_tiles
 	+ schoorsteen_ray_growth_updates * schoorsteen_ray_growth_tiles
 local contraction_updates<const> = schoorsteen_ray_growth_updates + 1
 local new_ray_strip<const> = tile_strip_component.factory({
-	imgid = rom.image_schoorsteen_ray_addr,
+	imgid = rom.image_schoorsteen_ray,
 	step_x = 0,
 	step_y = -schoorsteen_ray_tile_size,
 	first_tile = initial_first_tile,

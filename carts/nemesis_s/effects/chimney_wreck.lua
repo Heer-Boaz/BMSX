@@ -34,7 +34,7 @@ function chimney_wreck.register()
 			fsm_component.factory({ ids_chimney_wreck_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_stadsburg_geschut_wrak_addr,
+			imgid = rom.image_stadsburg_geschut_wrak,
 			order = large_explosion_draw_z - 1,
 			stage_scroll_width = wreck_width,
 		},

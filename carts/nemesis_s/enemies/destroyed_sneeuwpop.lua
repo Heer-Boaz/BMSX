@@ -35,7 +35,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_destroyed_sneeuwpop_fsm }),
 		},
 		defaults = {
-			imgid = assets.image_sneeuwpop_destroyed_addr,
+			imgid = assets.image_sneeuwpop_destroyed,
 			order = sneeuwpop_draw_z,
 			max_health = 0,
 			small_fry = false,

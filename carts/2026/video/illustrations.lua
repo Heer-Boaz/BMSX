@@ -94,7 +94,7 @@ struct ic_start_line
 end
 local lines<const>: *ic_start_line = rom.bin_ic_start_addr
 local background<const> = function(batch,tick,minimum_ink)
-	local ribbon<const>: *gx_image = image.acquire(batch,rom.image_menu_background_addr)
+	local ribbon<const>: *gx_image = image.acquire(batch,rom.image_menu_background)
 	local first<const> = ribbon.tiles+sizeof(word)
 	local y=0
 	while y<224 do

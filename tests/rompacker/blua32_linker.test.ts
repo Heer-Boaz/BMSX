@@ -191,7 +191,7 @@ test('BLua32 linker emits one self-describing physical image', () => {
 	object.sections.rodata.bytes = new Uint8Array([1, 2, 3, 4]);
 	object.sections.data.bytes = new Uint8Array([5, 6, 7, 8]);
 	const loadAddress = SYSTEM_BLUA32_IMAGE_ADDRESS;
-	const linked = linkSystemBlua32Image(object, metadata, LINK_TARGET_RAM_BYTES);
+	const linked = linkSystemBlua32Image(object, metadata, LINK_TARGET_RAM_BYTES, [], undefined);
 	const image = linked.layout;
 
 	assert.equal(image.address, loadAddress);
@@ -239,7 +239,7 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 	const linked = linkSystemBlua32Image(
 		object,
 		metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 
 	const firstWord = (linked.layout.functions[0].address - linked.layout.header.textAddress) / INSTRUCTION_BYTES;
 	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChainIds.slice(firstWord, firstWord + 5), [0, 1, 1, 0, 0]);
@@ -255,7 +255,7 @@ test('compiler vectors become distinct physical BLua32 function addresses', () =
 		programDomain: 'system',
 	});
 	const object = encodeCompiledProgramObject(compiled);
-	const linked = linkSystemBlua32Image(object, compiled.metadata, LINK_TARGET_RAM_BYTES);
+	const linked = linkSystemBlua32Image(object, compiled.metadata, LINK_TARGET_RAM_BYTES, [], undefined);
 	const addresses = linked.symbols.functionAddresses;
 	const irq = linked.layout.functions[object.vectors.irqProtoIndex];
 	const irqOps: number[] = [];
@@ -295,11 +295,11 @@ test('compiler object and physical BLua32 image ignore source registry enumerati
 	const forwardImage = linkSystemBlua32Image(
 		encodeCompiledProgramObject(forward),
 		forward.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 	const reverseImage = linkSystemBlua32Image(
 		encodeCompiledProgramObject(reverse),
 		reverse.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 
 	assert.deepEqual(reverseImage.bytes, forwardImage.bytes);
 	assert.deepEqual(reverseImage.symbols, forwardImage.symbols);
@@ -336,7 +336,7 @@ test('BLua32 linker resolves ROM function constants of the system and of a cart'
 	];
 	system.object.sections.text.protos[0].kn = [{ kind: 'rom_function', protoId: 'system/export' }];
 	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export']);
-	const linkedSystem = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES);
+	const linkedSystem = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES, [], undefined);
 	const exportAddress = linkedSystem.symbols.functionAddresses[1];
 	assert.equal(linkedSystem.symbols.metadata.functionIds[1], 'system/export');
 	assert.deepEqual(linkedSystem.layout.functions[0].kn, [{ kind: 'rom_function', address: exportAddress }]);
@@ -366,7 +366,7 @@ test('cartridge global operands follow the BIOS slots and append the cart names'
 	const linkedSystem = linkSystemBlua32Image(
 		system.object,
 		system.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 
 	const cart = makeCartObject([
 		FUNC,
@@ -416,7 +416,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 	const linkedSystem = linkSystemBlua32Image(
 		system.object,
 		system.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 
 	const cart = makeCartObject([FUNC, instructionAD(Bc.RET0, 0, 1)], [0, 0, 0].map(integerConstant));
 	cart.object.sections.rodata.bytes = new Uint8Array([0x21, 0x22, 0x23, 0x24]);
@@ -482,7 +482,7 @@ test('static relocations select section symbol indices even when display labels 
 		{ constIndex: 6, kind: 'rodata_addr', symbolIndex: 0, addend: 4 },
 		{ constIndex: 7, kind: 'rodata_addr', symbolIndex: 1, addend: 4 },
 	];
-	const linked = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES);
+	const linked = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES, [], undefined);
 	const { dataAddress, dataLoadAddress, bssAddress, rodataAddress } = linked.layout.header;
 	assert.deepEqual(linked.layout.functions[0].kn, [
 		dataAddress + 4, dataAddress + 12,
@@ -526,7 +526,7 @@ test('late link values update every use without overwriting an unrelated functio
 	const linked = linkSystemBlua32Image(
 		system.object,
 		system.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 	assert.deepEqual(linked.layout.functions[0].kn, [73, 1539].map(integerConstant));
 	assert.deepEqual(linked.layout.functions[0].kgc, [linked.symbols.functionAddresses[1] - BLUA32_PROTO_SIZE]);
 	assert.deepEqual(linked.layout.functions[1].kn, [integerConstant(1539)]);
@@ -553,7 +553,7 @@ test('BLua32 linker preserves string literals that resemble obsolete relocation 
 	const linked = linkSystemBlua32Image(
 		linkedSource.object,
 		linkedSource.metadata,
-		LINK_TARGET_RAM_BYTES);
+		LINK_TARGET_RAM_BYTES, [], undefined);
 	assert.equal(linked.layout.strings.get(linked.layout.functions[0].kgc[0]), literal);
 });
 
@@ -564,7 +564,7 @@ test('BLua32 linker rejects static storage beyond the declared target RAM region
 		() => linkSystemBlua32Image(
 			source.object,
 			source.metadata,
-			LINK_TARGET_RAM_BYTES),
+			LINK_TARGET_RAM_BYTES, [], undefined),
 		/BLua32 static storage exceeds RAM/,
 	);
 });
@@ -572,7 +572,7 @@ test('BLua32 linker rejects static storage beyond the declared target RAM region
 test('the system link writes the machine strings at their spec places, and equal text is that record', () => {
 	const source = "local parts = { '__ind', 'ex' }\nreturn '__index', parts[1] .. parts[2], 'a BIOS literal'";
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source), [], { entrySource: source, programDomain: 'system' });
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, LINK_TARGET_RAM_BYTES);
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, LINK_TARGET_RAM_BYTES, [], undefined);
 	const records = new Map<string, number>();
 	for (const [address, value] of linked.layout.strings) records.set(value, address);
 	for (let name = 0; name < MachineString.Count; ++name) assert.equal(records.get(MACHINE_STRING_TEXTS[name]), machineString(name));

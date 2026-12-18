@@ -11,9 +11,9 @@ spawn_projectile.__index = spawn_projectile
 setmetatable(spawn_projectile, { __index = enemy_base })
 
 rodata projectile_images: word[] = {
-	rom.image_world1_daemon_spawn_cadeau_addr,
-	rom.image_world1_daemon_spawn_letter_addr,
-	rom.image_world1_daemon_spawn_kruidnoten_addr,
+	rom.image_world1_daemon_spawn_cadeau,
+	rom.image_world1_daemon_spawn_letter,
+	rom.image_world1_daemon_spawn_kruidnoten,
 }
 local projectile_hit_area<const> = {
 	left = 2,

@@ -27,7 +27,7 @@ end
 function mini_moon:onspawn()
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	if self.red then
-		self.sprite_component:set_imgid(rom.image_mini_moon_red_addr)
+		self.sprite_component:set_imgid(rom.image_mini_moon_red)
 		self.drop_definition_id = ids_roodje_def
 	end
 	local target_x<const>, target_y<const> = self.target:get_global_position()
@@ -73,7 +73,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_mini_moon_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_mini_moon_addr,
+			imgid = rom.image_mini_moon,
 			order = mini_moon_draw_z,
 			max_health = mini_moon_health,
 			red = false,

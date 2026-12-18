@@ -26,7 +26,7 @@ function staffspawn.register()
 			speed_y_num = 0,
 			speed_den = 1,
 			order = 250,
-			imgid = rom.image_staffspawn_addr,
+			imgid = rom.image_staffspawn,
 			damage = 2,
 			max_health = 1,
 			health = 1,

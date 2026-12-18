@@ -22,12 +22,12 @@ local hud_hidden_events<const> = {
 	'title',
 }
 local sources<const> = {
-	header = rom.image_game_header_addr,
-	health_stripe = rom.image_energybar_stripe_blue_addr,
-	weapon_stripe = rom.image_energybar_stripe_red_addr,
+	header = rom.image_game_header,
+	health_stripe = rom.image_energybar_stripe_blue,
+	weapon_stripe = rom.image_energybar_stripe_red,
 	secondary_weapon = {
-		pepernoot = rom.image_pepernoot_16_addr,
-		spyglass = rom.image_spyglass_addr,
+		pepernoot = rom.image_pepernoot_16,
+		spyglass = rom.image_spyglass,
 	},
 }
 local health_animation_timeline_id<const> = 'ui.tl.health'

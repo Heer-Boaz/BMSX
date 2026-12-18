@@ -380,6 +380,20 @@ code; only the first keeps the linker ignorant of Lua source generation.
      not `assets.image_x_addr` (today the second is an alias of the
      first; the alias goes, carts are renamed). The geometry maxima become
      constant link values.
+     **Done (2026-12-18).** `buildGxDataObjects` (`gx_link.ts`, beside
+     `readGxImage`) writes the object for the cart and the system ROM
+     alike, so `emitGxRecords` is gone; `buildRomDataObjects`
+     (`data_objects.ts`) is the one list of converters. The linker places
+     object data after the program's data (same distance in ROM and RAM)
+     and derives bss from the total; object relocations go through the
+     program's resolver (`rodata_addr`, `data_addr`). Linked image index
+     entries take their collision range from the link
+     (`romImageCollisionSymbolName`); the prefix no longer holds image
+     collision data. The unused tail asset edits went first. Verified:
+     `lua` and `rompacker` suites, all cartlib_test files, and frames 300,
+     600, 900 and 1500 of pietious, nemesis_s, starcatch and 2025
+     byte-identical to master. Note: the `rompacker` suite is not part of
+     `lua`; phase 4 missed it (a `resource_scan` assertion, fixed here).
    - 5b. Collision shapes and raw bins: `collision_shape_x` and `bin_x`
      name the payload; a bin's byte length stays a constant link value
      (`bin_x_len`), as in `objcopy -I binary`.
@@ -394,7 +408,10 @@ code; only the first keeps the linker ignorant of Lua source generation.
    document's `$asset` reference is a link value. Found on the way: the
    BIOS ships cartlib `gx_image` records for its system glyphs
    (`gpu/system_glyphs`, read by `cartlib/text/font_catalog.lua`); that
-   is phase 6.
+   is phase 6. The user: the BIOS can work with much rawer constructs,
+   fonts included (its terminal already draws from the raw
+   `bin_bios_terminal_glyphs`); the tinyfont records serve only cartlib
+   and `studio_test`.
 6. Remove cartlib knowledge from BMSX.
 7. Verify standalone builds.
 8. Physical repository split.

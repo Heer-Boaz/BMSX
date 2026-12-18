@@ -7,9 +7,9 @@ local death_visual<const> = {}
 death_visual.__index = death_visual
 setmetatable(death_visual, { __index = visual_2d })
 rodata images: word[] = {
-	rom.image_world1_daemon_death_1_addr, rom.image_world1_daemon_death_2_addr, rom.image_world1_daemon_death_3_addr,
-	rom.image_world1_daemon_death_4_addr, rom.image_world1_daemon_death_5_addr, rom.image_world1_daemon_death_6_addr,
-	rom.image_world1_daemon_death_7_addr, rom.image_world1_daemon_death_8_addr,
+	rom.image_world1_daemon_death_1, rom.image_world1_daemon_death_2, rom.image_world1_daemon_death_3,
+	rom.image_world1_daemon_death_4, rom.image_world1_daemon_death_5, rom.image_world1_daemon_death_6,
+	rom.image_world1_daemon_death_7, rom.image_world1_daemon_death_8,
 }
 
 local draw_parity<const> = function(self, draw, tile, parity)

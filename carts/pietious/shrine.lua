@@ -67,7 +67,7 @@ local register_room_shrine_definition<const> = function()
 		def_id = 'room_shrine',
 		class = room_shrine,
 		defaults = {
-			imgid = rom.image_shrine_addr,
+			imgid = rom.image_shrine,
 			order = 22,
 		},
 	})

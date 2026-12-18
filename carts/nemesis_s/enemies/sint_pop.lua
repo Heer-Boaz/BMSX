@@ -52,7 +52,7 @@ function sint_pop.register()
 			fixed_point_velocity_component.new,
 		},
 		defaults = {
-			imgid = rom.image_sint_pop_addr,
+			imgid = rom.image_sint_pop,
 			order = sint_pop_draw_z,
 			group_type = sint_pop_group_up,
 			flight_phase = sint_pop_flight_approach,

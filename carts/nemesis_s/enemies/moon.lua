@@ -1,6 +1,6 @@
 local rom<const> = require('bmsx/assets')
 rodata flash_frames: word[] = {
-	rom.image_schoorsteen_flash_1_addr, rom.image_schoorsteen_flash_2_addr,
+	rom.image_schoorsteen_flash_1, rom.image_schoorsteen_flash_2,
 }
 local behaviour_tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local behaviour_tree_result<const> = require('cartlib/behaviour_tree/result')
@@ -59,56 +59,56 @@ local new_flash_right<const> = sprite_animation_component.factory({
 
 local rotation_poses<const> = {
 	{
-		imgid = rom.image_moon_up_addr,
+		imgid = rom.image_moon_up,
 		armor = rom.collision_shape_moon_up_armor_addr,
 		core = rom.collision_shape_moon_up_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = rom.image_moon_up_right_addr,
+		imgid = rom.image_moon_up_right,
 		armor = rom.collision_shape_moon_up_right_armor_addr,
 		core = rom.collision_shape_moon_up_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = rom.image_moon_right_addr,
+		imgid = rom.image_moon_right,
 		armor = rom.collision_shape_moon_right_armor_addr,
 		core = rom.collision_shape_moon_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = rom.image_moon_down_right_addr,
+		imgid = rom.image_moon_down_right,
 		armor = rom.collision_shape_moon_down_right_armor_addr,
 		core = rom.collision_shape_moon_down_right_core_addr,
 		flip_h = false,
 		flip_v = false,
 	},
 	{
-		imgid = rom.image_moon_up_addr,
+		imgid = rom.image_moon_up,
 		armor = rom.collision_shape_moon_down_armor_addr,
 		core = rom.collision_shape_moon_down_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = rom.image_moon_up_right_addr,
+		imgid = rom.image_moon_up_right,
 		armor = rom.collision_shape_moon_down_left_armor_addr,
 		core = rom.collision_shape_moon_down_left_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = rom.image_moon_right_addr,
+		imgid = rom.image_moon_right,
 		armor = rom.collision_shape_moon_left_armor_addr,
 		core = rom.collision_shape_moon_left_core_addr,
 		flip_h = true,
 		flip_v = true,
 	},
 	{
-		imgid = rom.image_moon_down_right_addr,
+		imgid = rom.image_moon_down_right,
 		armor = rom.collision_shape_moon_up_left_armor_addr,
 		core = rom.collision_shape_moon_up_left_core_addr,
 		flip_h = true,
@@ -490,7 +490,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_moon_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_moon_down_right_addr,
+			imgid = rom.image_moon_down_right,
 			order = moon_draw_z,
 			max_health = moon_health,
 			facing = moon_rotation_down_right,

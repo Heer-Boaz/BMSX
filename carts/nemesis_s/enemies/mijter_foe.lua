@@ -16,14 +16,14 @@ setmetatable(mijter_foe, { __index = foe })
 
 local images_by_type<const> = {
 	[mijter_foe_type_blue] = {
-		neutral = rom.image_mijter_foe_blue_neutral_addr,
-		up = rom.image_mijter_foe_blue_up_addr,
-		down = rom.image_mijter_foe_blue_down_addr,
+		neutral = rom.image_mijter_foe_blue_neutral,
+		up = rom.image_mijter_foe_blue_up,
+		down = rom.image_mijter_foe_blue_down,
 	},
 	[mijter_foe_type_red] = {
-		neutral = rom.image_mijter_foe_red_neutral_addr,
-		up = rom.image_mijter_foe_red_up_addr,
-		down = rom.image_mijter_foe_red_down_addr,
+		neutral = rom.image_mijter_foe_red_neutral,
+		up = rom.image_mijter_foe_red_up,
+		down = rom.image_mijter_foe_red_down,
 	},
 }
 
@@ -99,7 +99,7 @@ function mijter_foe.register()
 			fsm_component.factory({ ids_mijter_foe_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_mijter_foe_blue_neutral_addr,
+			imgid = rom.image_mijter_foe_blue_neutral,
 			order = mijter_foe_draw_z,
 			mijter_type = mijter_foe_type_blue,
 			max_health = 1,

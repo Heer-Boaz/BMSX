@@ -2,23 +2,23 @@ local rom<const> = require('bmsx/assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local figures<const> = {
-	{image=rom.image_result_player_1_addr,x=32,w=208,h=208},
-	{image=rom.image_result_player_2_addr,x=40,w=240,h=224},
-	{image=rom.image_result_player_3_addr,x=56,w=208,h=224},
-	{image=rom.image_result_player_4_addr,x=88,w=144,h=224},
+	{image=rom.image_result_player_1,x=32,w=208,h=208},
+	{image=rom.image_result_player_2,x=40,w=240,h=224},
+	{image=rom.image_result_player_3,x=56,w=208,h=224},
+	{image=rom.image_result_player_4,x=88,w=144,h=224},
 }
-local seats<const> = {[0]=rom.image_result_seat_1_addr,rom.image_result_seat_2_addr}
+local seats<const> = {[0]=rom.image_result_seat_1,rom.image_result_seat_2}
 local stats<const> = {
-	[0]=rom.image_result_stat_0_addr, rom.image_result_stat_1_addr, rom.image_result_stat_2_addr,
-	rom.image_result_stat_3_addr, rom.image_result_stat_4_addr, rom.image_result_stat_5_addr,
-	rom.image_result_stat_6_addr, rom.image_result_stat_7_addr, rom.image_result_stat_8_addr,
-	rom.image_result_stat_9_addr,
+	[0]=rom.image_result_stat_0, rom.image_result_stat_1, rom.image_result_stat_2,
+	rom.image_result_stat_3, rom.image_result_stat_4, rom.image_result_stat_5,
+	rom.image_result_stat_6, rom.image_result_stat_7, rom.image_result_stat_8,
+	rom.image_result_stat_9,
 }
 local totals<const> = {
-	[0]=rom.image_result_total_0_addr, rom.image_result_total_1_addr, rom.image_result_total_2_addr,
-	rom.image_result_total_3_addr, rom.image_result_total_4_addr, rom.image_result_total_5_addr,
-	rom.image_result_total_6_addr, rom.image_result_total_7_addr, rom.image_result_total_8_addr,
-	rom.image_result_total_9_addr,
+	[0]=rom.image_result_total_0, rom.image_result_total_1, rom.image_result_total_2,
+	rom.image_result_total_3, rom.image_result_total_4, rom.image_result_total_5,
+	rom.image_result_total_6, rom.image_result_total_7, rom.image_result_total_8,
+	rom.image_result_total_9,
 }
 rodata slot_x: u16[] = {160,112,64,32,32,32,64,112,160,208,256,288,288,288,256,208}
 rodata slot_y: u16[] = {213,213,197,165,133,101,69,53,53,53,69,101,133,165,197,213}
@@ -36,7 +36,7 @@ local opponent<const> = function(batch,f)
 	for i=0,15 do
 		frame(batch,board.flags[f.deck[i]],304-slot_x[i]+offset,228-slot_y[i],32,32,unit,0)
 	end
-	frame(batch,rom.image_opponent_title_addr,80+offset,95,176,16,unit,0)
+	frame(batch,rom.image_opponent_title,80+offset,95,176,16,unit,0)
 	frame(batch,board.rounds[f.next_round],144+offset,63,32,16,unit,0)
 	if f.timer and not f.next_team then
 		images.panel(batch,board.cursors[f.marker_port],296-slot_x[f.marker],224-slot_y[f.marker],48,32,0)
@@ -59,13 +59,13 @@ local draw<const> = function(batch,match)
 		return
 	end
 	if reveal>0 then
-		images.panel(batch,(round==1 or round==5) and rom.image_result_opening_addr or rom.image_result_round_addr,0,0,320,224,0,nil,nil,reveal)
+		images.panel(batch,(round==1 or round==5) and rom.image_result_opening or rom.image_result_round,0,0,320,224,0,nil,nil,reveal)
 	end
 	local figure<const> = figures[(round-1)%4+1]
 	images.panel(batch,figure.image,figure.x-f.player_x//65536,0,figure.w,figure.h,0)
 	if scene=='opponent_select' then opponent(batch,f)
 	elseif scene=='champion' then
-		images.panel(batch,rom.image_announce_champion_addr,f.caption_x,16,256,192,0)
+		images.panel(batch,rom.image_announce_champion,f.caption_x,16,256,192,0)
 		-- 200D0: all five banks brighten together, +12 every four ticks.
 		if f.age>=250 then images.lighten(batch,12*(1+(f.age-250)//4)) end
 	elseif scene=='qualified' then
@@ -80,12 +80,12 @@ local draw<const> = function(batch,match)
 					images.captain(batch,p.port,p.portrait,x+16,y,i==2 and 1 or 0)
 				end
 				if panel.x>=0x1000 then -- 1fd98: thresholds in the task's 10.6 scroll
-					images.panel(batch,rom.image_result_stats_addr,x+64,y,48,32,0)
+					images.panel(batch,rom.image_result_stats,x+64,y,48,32,0)
 					images.panel(batch,stats[math.min(9,p.goals)],x+112,y,16,16,0)
 					images.panel(batch,stats[math.min(9,p.fouls)],x+112,y+16,16,16,0)
 				end
 				if panel.x>=0x2400 then
-					images.panel(batch,rom.image_result_total_addr,x+144,y,96,32,0)
+					images.panel(batch,rom.image_result_total,x+144,y,96,32,0)
 					if p.total>=10 then images.panel(batch,totals[p.total//10],x+224,y,16,32,0) end
 					images.panel(batch,totals[p.total%10],x+240,y,16,32,0)
 				end

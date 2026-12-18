@@ -1,6 +1,6 @@
 local rom<const> = require('bmsx/assets')
 local system_glyphs<const> = require('gpu/system_glyphs')
-rodata idle_frames: word[] = { rom.image_studio_test_marker_addr, system_glyphs['A'] }
+rodata idle_frames: word[] = { rom.image_studio_test_marker, system_glyphs['A'] }
 rodata alternate_frames: word[] = {
 	system_glyphs['B'], system_glyphs['C'],
 }

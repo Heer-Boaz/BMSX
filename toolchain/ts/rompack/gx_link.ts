@@ -1,84 +1,119 @@
+import { writeLE32 } from '../../../machine/ts/common/endian';
 import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../../machine/ts/spec/gx/gp0';
-import type { RomAssetSymbol } from './asset_symbols';
+import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from '../lua/compiler/program_object';
+import { romAssetSymbolName } from './asset_symbols';
+import type { RomAsset } from './assets';
 import { gxImageBlitCommand, gxImagePage, gxImageUv } from './gp0_encode';
 
-type Page = { name: string; x: number; y: number; row: number };
-type Texture = { symbol: RomAssetSymbol; pages: Map<number, Page> };
+// The records cartlib reads: gx_image (cartlib/gx/gp0.lua), gx_texture and
+// gx_page_placement (cartlib/gx/atlas.lua). An image's symbol names its
+// gx_image record, a texture's its gx_texture record.
+type Section = { bytes: number; symbols: ProgramObjectDataSection['symbols']; words: [offset: number, value: number][]; blobs: [offset: number, bytes: Uint8Array][] };
+type Ref = { section: Section; symbol: number };
+type Word = number | Ref;
+type Page = { x: number; y: number; row: number; ref: Ref | null };
+type Texture = { asset: RomAsset; pages: Map<number, Page>; payload: Ref | null; desc: Ref | null };
 
-/** Emit typed storage declarations for GX image records. No directory is installed in guest RAM.
- * A page belongs to its texture, not to the physical VRAM slot it currently occupies.
- */
-export function emitGxRecords(symbols: readonly RomAssetSymbol[], lines: string[]): void {
+function reserve(section: Section, name: string, byteCount: number): Ref {
+	const offset = (section.bytes + 3) & ~3;
+	section.bytes = offset + byteCount;
+	section.symbols.push({ name, offset, byteCount, alignment: 4 });
+	return { section, symbol: section.symbols.length - 1 };
+}
+
+/** One object holding every GX image and texture of a ROM: payloads and records in rodata, texture pages in data
+ * (a page records the VRAM slot its texture occupies). None without images. A page belongs to its texture, not to
+ * the physical VRAM slot it currently occupies. */
+export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObject[] {
+	const rodata: Section = { bytes: 0, symbols: [], words: [], blobs: [] };
+	const data: Section = { bytes: 0, symbols: [], words: [], blobs: [] };
+	const relocs: ProgramStorageReloc[] = [];
 	const textures = new Map<string, Texture>();
 	const fixed = new Map<number, Page>();
-	for (const symbol of symbols) {
-		if (symbol.texture) textures.set(symbol.assetId, { symbol, pages: new Map() });
-	}
-	const records: string[] = [];
-	for (const symbol of symbols) {
-		const meta = symbol.image;
-		if (!meta) continue;
+	const images: { asset: RomAsset; texture: Texture | undefined; rects: { page: Page; words: number[]; xy: number }[] }[] = [];
+	for (const asset of assets) if (asset.type === 'texture') textures.set(asset.resid, { asset, pages: new Map(), payload: null, desc: null });
+	for (const asset of assets) {
+		if (asset.type !== 'image') continue;
+		const meta = asset.imgmeta!;
 		const texture = meta.gx_atlas_id === undefined ? undefined : textures.get(meta.gx_atlas_id);
-		if (meta.gx_atlas_id !== undefined && !texture) {
-			throw new Error(`Image '${symbol.assetId}' requires texture '${meta.gx_atlas_id}'.`);
-		}
+		if (meta.gx_atlas_id !== undefined && !texture) throw new Error(`Image '${asset.resid}' requires texture '${meta.gx_atlas_id}'.`);
 		const pages = texture ? texture.pages : fixed;
-		const owner = texture ? texture.symbol.name : 'fixed';
-		const pageAt = (x: number, y: number): string => {
-			const row = texture?.symbol.texture!.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? meta.gx_clut_row! : 0;
-			const key = (x >> 8) | ((y >> 8) << 8) | (row << 16);
+		const row = texture?.asset.texturemeta!.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? meta.gx_clut_row! : 0;
+		// blit command, extent and four UV halves of one rectangle.
+		const rect = (u: number, v: number, w: number, h: number, xy: number) => {
+			const key = (u >> 8) | ((v >> 8) << 8) | (row << 16);
 			let page = pages.get(key);
-			if (!page) {
-				page = { name: `page_${owner}_${pages.size}`, x: x & ~255, y: y & ~255, row };
-				pages.set(key, page);
-			}
-			return page.name;
-		};
-		const name = symbol.imageName!;
-		const ref = texture ? `desc_${owner}` : '0';
-		// gx_image: texture, live page, blit command, extent, collision,
-		// split list, four UV halves. A split child appends its local XY.
-		const rect = (u: number, v: number, w: number, h: number, collision: string): string => {
+			if (!page) pages.set(key, page = { x: u & ~255, y: v & ~255, row, ref: null });
 			const right = u + w - 1, bottom = v + h - 1;
-			const topUv = gxImageUv(u, v) | (gxImageUv(right, v) << 16);
-			const bottomUv = gxImageUv(u, bottom) | (gxImageUv(right, bottom) << 16);
-			return `${ref}, ${pageAt(u, v)}, ${gxImageBlitCommand(w, h)}, ${w | (h << 16)}, ${collision}, 0, 0x${(topUv >>> 0).toString(16)}, 0x${(bottomUv >>> 0).toString(16)}`;
+			return { page, xy, words: [gxImageBlitCommand(w, h), w | (h << 16),
+				gxImageUv(u, v) | (gxImageUv(right, v) << 16), gxImageUv(u, bottom) | (gxImageUv(right, bottom) << 16)] };
 		};
-		const collision = `assets.${symbol.name}_addr`;
 		const tiles = meta.gx_page_tiles;
-		if (tiles) {
-			records.push(`rodata tiles_${name}: word[] = { ${tiles.length},`);
-			for (const tile of tiles) {
-				records.push(`\t${rect(tile.u, tile.v, tile.w, tile.h, '0')}, ${tile.x | (tile.y << 16)},`);
-			}
-			records.push('}', `rodata ${name}: word[] = { ${ref}, 0, 0, ${meta.width | (meta.height << 16)}, ${collision}, tiles_${name}, 0, 0 }`);
-		} else {
-			const x = texture ? meta.texture_u : meta.gx_source_x!;
-			const y = texture ? meta.texture_v : meta.gx_source_y!;
-			records.push(`rodata ${name}: word[] = { ${rect(x, y, meta.width, meta.height, collision)} }`);
-		}
-		records.push(`assets.${name}_addr = ${name}`);
+		images.push({ asset, texture, rects: tiles
+			? tiles.map(tile => rect(tile.u, tile.v, tile.w, tile.h, tile.x | (tile.y << 16)))
+			: [rect(texture ? meta.texture_u : meta.gx_source_x!, texture ? meta.texture_v : meta.gx_source_y!, meta.width, meta.height, 0)] });
 	}
-	for (const page of fixed.values()) {
-		lines.push(`rodata ${page.name}: word[] = { ${gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, page.x, page.y)}, 0 }`);
+	if (images.length === 0 && textures.size === 0) return [];
+	let fixedCount = 0;
+	for (const page of fixed.values()) page.ref = reserve(rodata, `gx.page${fixedCount++}`, 8);
+	for (const texture of textures.values()) {
+		const name = romAssetSymbolName('texture', texture.asset.resid), meta = texture.asset.texturemeta!;
+		texture.payload = reserve(rodata, name + '.payload', texture.asset.buffer!.byteLength);
+		let index = 0;
+		for (const page of texture.pages.values()) page.ref = reserve(data, `${name}.page${index++}`, 8);
+		texture.desc = reserve(rodata, name, (8 + texture.pages.size * (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? 4 : 3)) * 4);
 	}
-	for (const { symbol, pages } of textures.values()) {
-		const name = symbol.name, meta = symbol.texture!;
-		for (const page of pages.values()) {
-			lines.push(`data ${page.name}: word[2] = { ${gxImagePage(meta.mode, page.x, page.y)}, 0 }`);
+	const write = (at: Ref, values: readonly Word[]) => {
+		const section = at.section, base = section.symbols[at.symbol].offset;
+		for (let index = 0; index < values.length; index += 1) {
+			const value = values[index], byteOffset = base + index * 4;
+			if (typeof value === 'number') { section.words.push([byteOffset, value]); continue; }
+			relocs.push({ kind: value.section === data ? 'data_addr' : 'rodata_addr', section: section === data ? '.data' : '.rodata',
+				byteOffset, symbolIndex: value.symbol, addend: 0 });
 		}
-		lines.push(`rodata desc_${name}: word[] = {`,
-			`\tassets.${name}_addr, ${symbol.byteLength >>> 2}, ${meta.mode}, ${meta.word_width}, ${meta.height},`,
-			`\t${meta.texture_word_count}, ${meta.clut_word_count}, ${pages.size},`);
-		for (const page of pages.values()) lines.push(`\t${page.name}, ${page.x}, ${page.y},`);
+	};
+	for (const page of fixed.values()) write(page.ref!, [gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, page.x, page.y), 0]);
+	for (const texture of textures.values()) {
+		const meta = texture.asset.texturemeta!, buffer = texture.asset.buffer!;
+		rodata.blobs.push([rodata.symbols[texture.payload!.symbol].offset, buffer]);
+		const desc: Word[] = [texture.payload!, buffer.byteLength >>> 2, meta.mode, meta.word_width, meta.height,
+			meta.texture_word_count, meta.clut_word_count, texture.pages.size];
+		for (const page of texture.pages.values()) {
+			write(page.ref!, [gxImagePage(meta.mode, page.x, page.y), 0]);
+			desc.push(page.ref!, page.x, page.y);
+		}
 		// Keep the placement list (page, x, y) identical for every mode.
 		// Only indexed 8-bit textures carry per-image palette rows.
-		if (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8) {
-			for (const page of pages.values()) lines.push(`\t${page.row},`);
-		}
-		lines.push('}', `assets.${name} = desc_${name}`);
+		if (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8) for (const page of texture.pages.values()) desc.push(page.row);
+		write(texture.desc!, desc);
 	}
-	for (const line of records) lines.push(line);
+	for (const { asset, texture, rects } of images) {
+		const name = romAssetSymbolName('image', asset.resid), meta = asset.imgmeta!;
+		const ref: Word = texture ? texture.desc! : 0;
+		let collision: Word = 0;
+		if (asset.collision_bin_buffer) {
+			const at = reserve(rodata, name + '.collision', asset.collision_bin_buffer.byteLength);
+			rodata.blobs.push([rodata.symbols[at.symbol].offset, asset.collision_bin_buffer]);
+			collision = at;
+		}
+		// gx_image: texture, live page, blit command, extent, collision, split list, two UV words.
+		// A split child appends its local XY.
+		const image = (rect: typeof rects[number], withCollision: Word): Word[] => [ref, rect.page.ref!, rect.words[0], rect.words[1], withCollision, 0, rect.words[2], rect.words[3]];
+		if (meta.gx_page_tiles) {
+			const tiles = reserve(rodata, name + '.tiles', 4 + rects.length * (GX_IMAGE_BYTES + 4));
+			const words: Word[] = [rects.length];
+			for (const rect of rects) words.push(...image(rect, 0), rect.xy);
+			write(tiles, words);
+			write(reserve(rodata, name, GX_IMAGE_BYTES), [ref, 0, 0, meta.width | (meta.height << 16), collision, tiles, 0, 0]);
+		} else write(reserve(rodata, name, GX_IMAGE_BYTES), image(rects[0], collision));
+	}
+	const bytes = (section: Section): ProgramObjectDataSection => {
+		const out = new Uint8Array((section.bytes + 3) & ~3);
+		for (const [offset, value] of section.words) writeLE32(out, offset, value);
+		for (const [offset, blob] of section.blobs) out.set(blob, offset);
+		return { bytes: out, symbols: section.symbols };
+	};
+	return [{ rodata: bytes(rodata), data: bytes(data), storageRelocs: relocs }];
 }
 
 export const GX_IMAGE_SIZE_OFFSET = 12;

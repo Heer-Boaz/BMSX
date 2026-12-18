@@ -58,7 +58,7 @@ export function layoutRomAssetPayloads(
 		if (source.update_timestamp !== undefined) entry.update_timestamp = source.update_timestamp;
 		if (source.program_module !== undefined) entry.program_module = source.program_module;
 		if (source.type === 'collision_shape') entry.geometryBytes = readLE32(source.buffer!, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
-		if (source.imgmeta && source.collision_bin_buffer) entry.geometryBytes = readLE32(source.collision_bin_buffer, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		if (source.type === 'image' && source.collision_bin_buffer) entry.geometryBytes = readLE32(source.collision_bin_buffer, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
 		if (source.document) entry.document = source.document;
 		if (source.imgmeta) entry.imgmeta = source.imgmeta;
 		if (source.texturemeta) entry.texturemeta = source.texturemeta;
@@ -80,11 +80,6 @@ export function layoutRomAssetPayloads(
 			const range = appendPayload(source.model_texture_buffer);
 			entry.model_texture_start = range.start;
 			entry.model_texture_end = range.end;
-		}
-		if (source.collision_bin_buffer !== undefined) {
-			const range = appendPayload(source.collision_bin_buffer);
-			entry.collision_bin_start = range.start;
-			entry.collision_bin_end = range.end;
 		}
 	}
 	return {

@@ -78,7 +78,7 @@ function breakablewall.register()
 			direction = nil,
 			width_tiles = 1,
 			height_tiles = 1,
-			tiletype = rom.image_castle_front_blue_1_addr,
+			tiletype = rom.image_castle_front_blue_1,
 			enemy_kind = 'breakablewall',
 		},
 	})

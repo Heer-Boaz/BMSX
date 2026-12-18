@@ -11,7 +11,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 0, y = 32,
 				options = {
-					imgid = rom.image_f1_screen_addr,
+					imgid = rom.image_f1_screen,
 					id = 'inventory.background',
 					space_id = 'item',
 				},
@@ -110,7 +110,7 @@ function scene.register()
 				x = 112, y = 163,
 				options = {
 					order = 2,
-					imgid = rom.image_f1_selector_white_addr,
+					imgid = rom.image_f1_selector_white,
 					id = 'inventory.selector',
 					space_id = 'item',
 				},
@@ -121,7 +121,7 @@ function scene.register()
 				x = 49, y = 135,
 				options = {
 					order = 3,
-					imgid = rom.image_f1_map_title_addr,
+					imgid = rom.image_f1_map_title,
 					id = 'inventory.map_title',
 					space_id = 'item',
 				},

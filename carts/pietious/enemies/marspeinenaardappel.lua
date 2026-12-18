@@ -52,7 +52,7 @@ function marspeinenaardappel.register()
 			speed_x_num = 0,
 			speed_y_num = 0,
 			order = 250,
-			imgid = rom.image_marspeinenaardappel_addr,
+			imgid = rom.image_marspeinenaardappel,
 			damage = 2,
 			max_health = 1,
 			health = 1,

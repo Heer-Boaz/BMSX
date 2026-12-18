@@ -224,12 +224,12 @@ end
 local resolve_wall_tiletype<const> = function(room_subtype, tiletype)
 	if frontworld_blue_tiletypes[tiletype] then
 		if room_subtype == 'castlegold' then
-			return assets.image_castle_front_gold_1_addr
+			return assets.image_castle_front_gold_1
 		end
 		if room_subtype == 'world' then
-			return assets.image_frontworld_l_addr
+			return assets.image_frontworld_l
 		end
-		return assets.image_castle_front_blue_1_addr
+		return assets.image_castle_front_blue_1
 	end
 	return tiletype
 end

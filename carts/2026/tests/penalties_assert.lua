@@ -99,15 +99,15 @@ local route<const> = function(played,wrong_way)
 		if played then
 			if tick==0x2f2c or tick==0x30ee then assert(captain.portrait==0)
 			elseif tick==0x2f2d or tick==0x2f4b or tick==0x30ef then
-				assert(captains[captain.portrait]==assets.image_captain_0_win_0_addr)
-			elseif tick==0x2f37 then assert(captains[captain.portrait]==assets.image_captain_0_win_1_addr)
-			elseif tick==0x2f39 then assert(captains[captain.portrait]==assets.image_captain_0_win_2_addr)
+				assert(captains[captain.portrait]==assets.image_captain_0_win_0)
+			elseif tick==0x2f37 then assert(captains[captain.portrait]==assets.image_captain_0_win_1)
+			elseif tick==0x2f39 then assert(captains[captain.portrait]==assets.image_captain_0_win_2)
 			end
 		else
 			if tick==0x3005 then assert(captain.portrait==0)
-			elseif tick==0x3006 or tick==0x301e then assert(captains[captain.portrait]==assets.image_captain_0_loss_0_addr)
-			elseif tick==0x3012 then assert(captains[captain.portrait]==assets.image_captain_0_loss_1_addr)
-			elseif tick==0x3016 then assert(captains[captain.portrait]==assets.image_captain_0_loss_2_addr)
+			elseif tick==0x3006 or tick==0x301e then assert(captains[captain.portrait]==assets.image_captain_0_loss_0)
+			elseif tick==0x3012 then assert(captains[captain.portrait]==assets.image_captain_0_loss_1)
+			elseif tick==0x3016 then assert(captains[captain.portrait]==assets.image_captain_0_loss_2)
 			end
 		end
 		-- 18d50: landing positions include the fractional word of D2.
@@ -256,9 +256,9 @@ return {kind='unit',tests={
 		-- Each row opens on drawing 1, ten ticks apart. Check the image
 		-- consumed by the renderer, not only the numeric pose.
 		for i=77,83 do match.advance(field,0) end
-		assert(captains[home.portrait]==assets.image_captain_0_loss_1_addr)
+		assert(captains[home.portrait]==assets.image_captain_0_loss_1)
 		for i=1,10 do match.advance(field,0) end
-		assert(captains[away.portrait]==assets.image_captain_7_win_1_addr)
+		assert(captains[away.portrait]==assets.image_captain_7_win_1)
 	end,
 	two_humans_draw_then_only_right_pays=function()
 		local c<const> = cup.new(0x13,0,0)

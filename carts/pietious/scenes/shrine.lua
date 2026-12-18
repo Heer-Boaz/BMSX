@@ -10,7 +10,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 0, y = 32,
 				options = {
-					imgid = rom.image_shrine_inside_addr,
+					imgid = rom.image_shrine_inside,
 					id = 'shrine.background',
 					space_id = 'shrine',
 				},

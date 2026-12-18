@@ -21,7 +21,7 @@ local fire<const> = function(v,sec,tick,move)
 	local clock<const> = m.score.fraction
 	repeat
 		match.advance(m,0)
-		if total==4 then assert(captains[m.cup.pads[0].portrait]==assets.image_captain_0_knockdown_0_addr) end
+		if total==4 then assert(captains[m.cup.pads[0].portrait]==assets.image_captain_0_knockdown_0) end
 		if g.caption~=0 then caption=caption+1 end
 		assert(m.score.fraction==clock and m.score.seconds==sec,'clock during special')
 		total=total+1

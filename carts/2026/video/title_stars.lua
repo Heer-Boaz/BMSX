@@ -48,7 +48,7 @@ local launch<const> = function(cabinet)
 end
 
 local draw<const> = function(batch,tick)
-	local sheet<const> = image.acquire(batch,rom.image_title_stars_addr)
+	local sheet<const> = image.acquire(batch,rom.image_title_stars)
 	local phase=ink_phase[tick]
 	if batch.word_count+257>batch.word_capacity then list.submit(batch) end
 	for i=0,63 do

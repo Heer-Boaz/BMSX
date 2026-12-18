@@ -11,7 +11,7 @@ local register_lithograph_definition<const> = function()
 		class = lithograph,
 		defaults = {
 			order = 10,
-			imgid = rom.image_lithograph_addr,
+			imgid = rom.image_lithograph,
 			text = nil,
 			room_number = 0,
 		},

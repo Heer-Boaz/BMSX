@@ -209,7 +209,7 @@ local compare<const> = function(t,f,kind,prior)
 			if prior then
 				assert((s.banner~=nil)==(tick>=0x145e and tick<0x14d8),'milestone visibility')
 				assert(s.large==(tick>=0x14db and tick<0x1555),'large result overlaps milestone')
-				if tick==0x1486 then assert(s.slide==0 and s.banner.image==(prior==2 and rom.image_announce_hat_trick_addr or rom.image_announce_double_hat_trick_addr)) end
+				if tick==0x1486 then assert(s.slide==0 and s.banner.image==(prior==2 and rom.image_announce_hat_trick or rom.image_announce_double_hat_trick)) end
 			end
 			if tick==0x145b then
 				assert(string.from_bytes(s.info.country,3)=='FRA' and string.from_bytes(s.info.name,13)=='   N.MONLO   ')

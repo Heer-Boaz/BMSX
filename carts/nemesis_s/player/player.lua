@@ -1,9 +1,9 @@
 local rom<const> = require('bmsx/assets')
 rodata strong_frames: word[] = {
-	rom.image_force_field_1_addr, rom.image_force_field_2_addr,
+	rom.image_force_field_1, rom.image_force_field_2,
 }
 rodata weak_frames: word[] = {
-	rom.image_force_field_3_addr, rom.image_force_field_4_addr,
+	rom.image_force_field_3, rom.image_force_field_4,
 }
 local actioneffects<const> = require('cartlib/actioneffects')
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
@@ -62,7 +62,7 @@ local new_player_collider<const> = collider_2d_component.factory({
 })
 local new_death_visual<const> = sprite_component.factory({
 	id_local = player_death_visual_id,
-	imgid = rom.image_player_death_3_addr,
+	imgid = rom.image_player_death_3,
 	attachment_affine = { 1, 0, 0, 1, -8, 0 },
 	order = player_draw_z + 1,
 	enabled = false,
@@ -87,10 +87,10 @@ local new_force_field_visual<const> = sprite_animation_component.factory({
 	enabled = false,
 })
 local player_death_frames<const> = timeline.build_frame_sequence({
-	{ value = rom.image_player_death_3_addr, hold = 3 },
-	{ value = rom.image_player_death_1_addr, hold = 5 },
-	{ value = rom.image_player_death_2_addr, hold = 4 },
-	{ value = rom.image_player_death_3_addr, hold = 4 },
+	{ value = rom.image_player_death_3, hold = 3 },
+	{ value = rom.image_player_death_1, hold = 5 },
+	{ value = rom.image_player_death_2, hold = 4 },
+	{ value = rom.image_player_death_3, hold = 4 },
 })
 local player_respawn_frames<const> = {
 	{ visible = true },
@@ -143,56 +143,56 @@ local powerup_slot_shield<const> = powerup_slot.shield
 local player_vessel_source_sets<const> = {
 	{
 		standard = {
-			neutral = rom.image_metallion_n_addr,
-			neutral_shield = rom.image_metallion_n_shield_addr,
-			up = rom.image_metallion_u_addr,
-			down = rom.image_metallion_d_addr,
-			down_shield = rom.image_metallion_d_shield_addr,
+			neutral = rom.image_metallion_n,
+			neutral_shield = rom.image_metallion_n_shield,
+			up = rom.image_metallion_u,
+			down = rom.image_metallion_d,
+			down_shield = rom.image_metallion_d_shield,
 		},
 		cheat = {
-			neutral = rom.image_metallion_n_cheat_addr,
-			neutral_shield = rom.image_metallion_n_shield_cheat_addr,
-			up = rom.image_metallion_u_cheat_addr,
-			down = rom.image_metallion_d_cheat_addr,
-			down_shield = rom.image_metallion_d_shield_cheat_addr,
+			neutral = rom.image_metallion_n_cheat,
+			neutral_shield = rom.image_metallion_n_shield_cheat,
+			up = rom.image_metallion_u_cheat,
+			down = rom.image_metallion_d_cheat,
+			down_shield = rom.image_metallion_d_shield_cheat,
 		},
 	},
 	{
 		standard = {
-			neutral = rom.image_metallion_n_p2_addr,
-			neutral_shield = rom.image_metallion_n_shield_p2_addr,
-			up = rom.image_metallion_u_p2_addr,
-			down = rom.image_metallion_d_p2_addr,
-			down_shield = rom.image_metallion_d_shield_p2_addr,
+			neutral = rom.image_metallion_n_p2,
+			neutral_shield = rom.image_metallion_n_shield_p2,
+			up = rom.image_metallion_u_p2,
+			down = rom.image_metallion_d_p2,
+			down_shield = rom.image_metallion_d_shield_p2,
 		},
 		cheat = {
-			neutral = rom.image_metallion_n_cheat_p2_addr,
-			neutral_shield = rom.image_metallion_n_shield_cheat_p2_addr,
-			up = rom.image_metallion_u_cheat_p2_addr,
-			down = rom.image_metallion_d_cheat_p2_addr,
-			down_shield = rom.image_metallion_d_shield_cheat_p2_addr,
+			neutral = rom.image_metallion_n_cheat_p2,
+			neutral_shield = rom.image_metallion_n_shield_cheat_p2,
+			up = rom.image_metallion_u_cheat_p2,
+			down = rom.image_metallion_d_cheat_p2,
+			down_shield = rom.image_metallion_d_shield_cheat_p2,
 		},
 	},
 }
 rodata option_frames_p1: word[] = {
-	rom.image_option1_addr, rom.image_option2_addr, rom.image_option3_addr, rom.image_option4_addr,
+	rom.image_option1, rom.image_option2, rom.image_option3, rom.image_option4,
 }
 rodata option_frames_p2: word[] = {
-	rom.image_option1_p2_addr, rom.image_option2_p2_addr, rom.image_option3_p2_addr, rom.image_option4_p2_addr,
+	rom.image_option1_p2, rom.image_option2_p2, rom.image_option3_p2, rom.image_option4_p2,
 }
 rodata player_option_frames: word[] = { option_frames_p1, option_frames_p2 }
 local no_powerup_slot<const> = player_state_module.no_powerup_slot
 local weapon_sources<const> = {
-	bullet = rom.image_kogeltje_addr,
-	laser = rom.image_laser_addr,
-	extended_laser = rom.image_extended_laser_addr,
-	missile_falling = rom.image_missile1_addr,
-	missile_flying = rom.image_missile2_addr,
-	napalm_missile_falling = rom.image_napalm_missile_falling_addr,
-	napalm_missile_flying = rom.image_napalm_missile_flying_addr,
+	bullet = rom.image_kogeltje,
+	laser = rom.image_laser,
+	extended_laser = rom.image_extended_laser,
+	missile_falling = rom.image_missile1,
+	missile_flying = rom.image_missile2,
+	napalm_missile_falling = rom.image_napalm_missile_falling,
+	napalm_missile_flying = rom.image_napalm_missile_flying,
 	napalm_blast = {
-		rom.image_napalm_blast_1_addr,
-		rom.image_napalm_blast_2_addr,
+		rom.image_napalm_blast_1,
+		rom.image_napalm_blast_2,
 	},
 }
 
@@ -1469,7 +1469,7 @@ local register_player_definition<const> = function()
 			actioneffect_component.factory({ player_actioneffects.effect_ids.fire_salvo }),
 		},
 		defaults = {
-			imgid = rom.image_metallion_n_addr,
+			imgid = rom.image_metallion_n,
 			order = player_draw_z,
 			player_index = 1,
 			frame = 0,

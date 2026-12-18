@@ -142,7 +142,7 @@ function molen:turn()
             local tip<const> = art.tips[dir+1]
             self.scene:spawn(ids_enemy_bullet_def,{
                 x=x+tip[1]-2,y=y+tip[2]-2,stage=self.stage,
-                imgid=rom.image_molen_ijs_addr,order=enemy_bullet_draw_z,
+                imgid=rom.image_molen_ijs,order=enemy_bullet_draw_z,
                 velocity_x=-400,velocity_y=dir==6 and 400 or -400,
             })
         end
@@ -224,7 +224,7 @@ end
 
 function molen.register()
     players=world.active_definition_view(ids_player_def)
-    tile_sheet=rom.image_molen_tegels_addr
+    tile_sheet=rom.image_molen_tegels
     fsm_library.register(mill_fsm_id,{
         initial='turning', listen = {[wreck_event]='/wreck'},
         states={turning={update=molen.turn},wreck={update=enemy.update_stage_follower}},

@@ -93,7 +93,7 @@ local register_elevator_definition<const> = function()
 		},
 		defaults = {
 			order = 21,
-			imgid = rom.image_elevator_platform_addr,
+			imgid = rom.image_elevator_platform,
 			path = nil,
 			vertical_to_point = nil,
 			going_to = 1,

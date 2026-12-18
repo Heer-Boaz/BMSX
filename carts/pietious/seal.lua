@@ -25,7 +25,7 @@ local register_seal_definition<const> = function()
 		components = { new_input },
 		defaults = {
 			order = 23,
-			imgid = rom.image_seal_addr,
+			imgid = rom.image_seal,
 		},
 	})
 end

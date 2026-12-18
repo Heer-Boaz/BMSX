@@ -20,32 +20,32 @@ local fire_event<const> = 'schoorsteen.fire'
 local closed_event<const> = 'schoorsteen.closed'
 -- The same chamber remains luminous through charging, focusing and discharge.
 local roof_opening<const> = {
-	assets.image_schoorsteen_foe_1_addr,
-	assets.image_schoorsteen_foe_2_addr,
-	assets.image_schoorsteen_foe_3_addr,
-	assets.image_stadsburg_laser_fill_addr,
-	assets.image_stadsburg_laser_fill_addr,
-	assets.image_stadsburg_laser_pulse_addr,
-	assets.image_stadsburg_laser_charged_addr,
-	assets.image_stadsburg_laser_pulse_addr,
-	assets.image_stadsburg_laser_charged_addr,
-	assets.image_stadsburg_laser_pulse_addr,
-	assets.image_stadsburg_laser_pulse_addr,
-	assets.image_stadsburg_laser_charged_addr,
-	assets.image_stadsburg_laser_channel_addr,
-	assets.image_stadsburg_laser_channel_addr,
+	assets.image_schoorsteen_foe_1,
+	assets.image_schoorsteen_foe_2,
+	assets.image_schoorsteen_foe_3,
+	assets.image_stadsburg_laser_fill,
+	assets.image_stadsburg_laser_fill,
+	assets.image_stadsburg_laser_pulse,
+	assets.image_stadsburg_laser_charged,
+	assets.image_stadsburg_laser_pulse,
+	assets.image_stadsburg_laser_charged,
+	assets.image_stadsburg_laser_pulse,
+	assets.image_stadsburg_laser_pulse,
+	assets.image_stadsburg_laser_charged,
+	assets.image_stadsburg_laser_channel,
+	assets.image_stadsburg_laser_channel,
 }
 local roof_closing<const> = {
-	assets.image_stadsburg_laser_charged_addr,
-	assets.image_schoorsteen_foe_2_addr,
-	assets.image_schoorsteen_foe_1_addr,
+	assets.image_stadsburg_laser_charged,
+	assets.image_schoorsteen_foe_2,
+	assets.image_schoorsteen_foe_1,
 }
 local quay_opening<const> = {
-    assets.image_kade_idle_addr, assets.image_kade_idle_addr, assets.image_kade_idle_addr, assets.image_kade_fill_addr, assets.image_kade_fill_addr,
-    assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_pulse_addr,
-    assets.image_kade_pulse_addr, assets.image_kade_charged_addr, assets.image_kade_channel_addr, assets.image_kade_channel_addr,
+    assets.image_kade_idle, assets.image_kade_idle, assets.image_kade_idle, assets.image_kade_fill, assets.image_kade_fill,
+    assets.image_kade_pulse, assets.image_kade_charged, assets.image_kade_pulse, assets.image_kade_charged, assets.image_kade_pulse,
+    assets.image_kade_pulse, assets.image_kade_charged, assets.image_kade_channel, assets.image_kade_channel,
 }
-local quay_closing<const> = { assets.image_kade_charged_addr, assets.image_kade_fill_addr, assets.image_kade_idle_addr }
+local quay_closing<const> = { assets.image_kade_charged, assets.image_kade_fill, assets.image_kade_idle }
 local players_view
 
 function schoorsteen_foe:onspawn()
@@ -241,12 +241,12 @@ function schoorsteen_foe.register()
 	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition(ids_schoorsteen_foe_def,
-		assets.image_schoorsteen_foe_1_addr, assets.image_stadsburg_laser_firing_addr, {
+		assets.image_schoorsteen_foe_1, assets.image_stadsburg_laser_firing, {
 			width = schoorsteen_foe_width, height = schoorsteen_foe_height,
 			collision = assets.collision_shape_schoorsteen_foe_body_addr,
 			direction = -1, ray_origin_y = schoorsteen_ray_offset_y,
 		}, roof_opening, roof_closing)
-	register_definition(ids_kadekanon_def, assets.image_kade_idle_addr, assets.image_kade_firing_addr, {
+	register_definition(ids_kadekanon_def, assets.image_kade_idle, assets.image_kade_firing, {
 		width = kadekanon_width, height = kadekanon_height,
 		collision = assets.collision_shape_kadekanon_body_addr,
 		direction = 1, ray_origin_y = kadekanon_ray_offset_y,

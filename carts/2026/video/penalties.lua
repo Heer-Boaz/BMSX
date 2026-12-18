@@ -30,15 +30,15 @@ rodata grips: word[] = {
 	0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, -- 0x158f
 }
 
-local seats<const> = {[0]=rom.image_pk_first_addr,rom.image_pk_second_addr}
-local markers<const> = {[0]=rom.image_pk_player_1_addr,rom.image_pk_player_2_addr}
-local kick<const> = {[0]=rom.image_pk_kick_1_addr,rom.image_pk_kick_2_addr}
-local save<const> = {[0]=rom.image_pk_save_1_addr,rom.image_pk_save_2_addr}
-local attempts<const> = {[0]=rom.image_pk_scored_addr,rom.image_pk_missed_addr,rom.image_pk_unused_addr}
+local seats<const> = {[0]=rom.image_pk_first,rom.image_pk_second}
+local markers<const> = {[0]=rom.image_pk_player_1,rom.image_pk_player_2}
+local kick<const> = {[0]=rom.image_pk_kick_1,rom.image_pk_kick_2}
+local save<const> = {[0]=rom.image_pk_save_1,rom.image_pk_save_2}
+local attempts<const> = {[0]=rom.image_pk_scored,rom.image_pk_missed,rom.image_pk_unused}
 
 local marker<const> = function(batch,pad,sx,sy,scale,tint)
 	local lift<const> = scale*192//524288
-	images.panel(batch,pad and markers[pad.port] or rom.image_pk_cpu_addr,136-sx+lift,240-sy-lift,64,16,0,tint)
+	images.panel(batch,pad and markers[pad.port] or rom.image_pk_cpu,136-sx+lift,240-sy-lift,64,16,0,tint)
 end
 
 local draw<const> = function(batch,match,tint)
@@ -94,12 +94,12 @@ local draw<const> = function(batch,match,tint)
 		art.draw_plane(batch,net,shootout.net_u,shootout.net_v,dx,dy)
 		art.draw_plane(batch,net+1,shootout.net_u,shootout.net_v,dx,dy)
 	end
-	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk_addr,128+shootout.penalty_slide,96,80,48,0) end
-	images.panel(batch,rom.image_pk_meter_addr,272,80,32,144,0,tint)
+	if shootout.penalty_slide then images.panel(batch,rom.image_announce_pk,128+shootout.penalty_slide,96,80,48,0) end
+	images.panel(batch,rom.image_pk_meter,272,80,32,144,0,tint)
 	local power<const> = shootout.fill
 	if power>0 then
-		images.panel(batch,rom.image_pk_power_addr,288,208-power,16,112,0,tint,nil,208)
-		if power%16==1 then images.panel(batch,rom.image_pk_tip_addr,288,208-power,16,1,0,tint) end
+		images.panel(batch,rom.image_pk_power,288,208-power,16,112,0,tint,nil,208)
+		if power%16==1 then images.panel(batch,rom.image_pk_tip,288,208-power,16,1,0,tint) end
 	end
 	if shootout.show_prompts then
 		if shootout.taker then images.panel(batch,kick[shootout.taker.port],128,32,64,48,0,tint) end
@@ -107,8 +107,8 @@ local draw<const> = function(batch,match,tint)
 	end
 	local h<const> = shootout.board_scale_y
 	if not h then return end
-	local first<const> = shootout.paired and rom.image_pk_pair_addr or seats[shootout.first_port]
-	local second<const> = shootout.versus and rom.image_pk_opponent_addr or rom.image_pk_computer_addr
+	local first<const> = shootout.paired and rom.image_pk_pair or seats[shootout.first_port]
+	local second<const> = shootout.versus and rom.image_pk_opponent or rom.image_pk_computer
 	-- 2ce24: the plate and both labels unfold around (56,200).
 	if h==1 then
 		-- At minimum height the flipped sprite chain samples only the
@@ -124,7 +124,7 @@ local draw<const> = function(batch,match,tint)
 	end
 	-- All three sprite strips share one cell height.
 	local rows<const> = h>>4
-	images.panel(batch,rom.image_pk_board_addr,0,200+(-24*h)//256,112,3*rows,0,tint)
+	images.panel(batch,rom.image_pk_board,0,200+(-24*h)//256,112,3*rows,0,tint)
 	images.panel(batch,first,5,200+(-12*h)//256,32,rows,0,tint)
 	images.panel(batch,second,5,200+h//256,32,rows,0,tint)
 	if h<256 then return end

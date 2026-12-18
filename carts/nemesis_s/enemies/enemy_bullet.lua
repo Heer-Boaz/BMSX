@@ -139,7 +139,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_enemy_bullet_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_enemy_bullet_addr,
+			imgid = rom.image_enemy_bullet,
 			order = enemy_bullet_draw_z,
 			force_field_hit = player_force_field_hit_standard,
 		},

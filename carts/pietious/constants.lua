@@ -223,18 +223,18 @@ world_item_inventory = {
 }
 
 world_item_sprite = {
-	ammo = rom.image_ammo_addr,
-	ammofromrock = rom.image_ammo_addr,
-	life = rom.image_item_health_addr,
-	lifefromrock = rom.image_item_health_addr,
-	keyworld1 = rom.image_world_key_addr,
-	map_world1 = rom.image_map_addr,
-	halo = rom.image_halo_addr,
-	pepernoot = rom.image_pepernoot_16_addr,
-	spyglass = rom.image_spyglass_addr,
-	lamp = rom.image_item_lamp_addr,
-	schoentjes = rom.image_schoentjes_addr,
-	greenvase = rom.image_item_greenvase_addr,
+	ammo = rom.image_ammo,
+	ammofromrock = rom.image_ammo,
+	life = rom.image_item_health,
+	lifefromrock = rom.image_item_health,
+	keyworld1 = rom.image_world_key,
+	map_world1 = rom.image_map,
+	halo = rom.image_halo,
+	pepernoot = rom.image_pepernoot_16,
+	spyglass = rom.image_spyglass,
+	lamp = rom.image_item_lamp,
+	schoentjes = rom.image_schoentjes,
+	greenvase = rom.image_item_greenvase,
 }
 
 collision_world_layer = 1

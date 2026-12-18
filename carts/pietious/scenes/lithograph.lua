@@ -10,7 +10,7 @@ function scene.register()
 				definition_id = 'pietious.sprite',
 				x = 32, y = 48,
 				options = {
-					imgid = rom.image_lithograph_mode_addr,
+					imgid = rom.image_lithograph_mode,
 					id = 'lithograph.background',
 					space_id = 'lithograph',
 				},

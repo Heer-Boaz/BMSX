@@ -12,7 +12,7 @@ function hangar_scene.register()
 				member_id = 'background',
 				definition_id = presentation.sprite_definition_id,
 				options = {
-					images = { rom.image_title_hangar_1_addr, rom.image_title_hangar_2_addr },
+					images = { rom.image_title_hangar_1, rom.image_title_hangar_2 },
 				},
 			},
 			{
@@ -25,7 +25,7 @@ function hangar_scene.register()
 				definition_id = presentation.sprite_definition_id,
 				x = 0, y = 128,
 				options = {
-					imgid = rom.image_title_hangar_bottom_hider_addr,
+					imgid = rom.image_title_hangar_bottom_hider,
 					order = 4,
 				},
 			},

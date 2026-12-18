@@ -70,7 +70,7 @@ local register_definition<const> = function()
 			fsm_component.factory({ ids_roodje_fsm }),
 		},
 		defaults = {
-			imgid = rom.image_roodje_addr,
+			imgid = rom.image_roodje,
 			order = roodje_draw_z,
 		},
 	})

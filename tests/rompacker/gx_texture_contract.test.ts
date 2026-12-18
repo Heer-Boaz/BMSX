@@ -6,7 +6,6 @@ import { test } from 'node:test';
 import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { decodeRomAssetImage } from '../../toolchain/ts/rompack/asset_image';
@@ -265,11 +264,6 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	});
 	assert.equal(assets[1].imgmeta!.gx_atlas_id, textureId);
 	assert.equal(assets[2].imgmeta!.gx_atlas_id, textureId);
-	const payloadLayout = layoutRomAssetPayloads(assets, true);
-	assert.equal(payloadLayout.entries[0].start, payloadLayout.ranges[0].start);
-	assert.equal(payloadLayout.entries[0].end, payloadLayout.ranges[0].end);
-	assert.equal(payloadLayout.entries[1].model_texture_start, undefined);
-	assert.equal(payloadLayout.entries[2].model_texture_start, undefined);
 
 	await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	try {
@@ -310,7 +304,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			program_module: true,
 			source_path: 'cart.lua',
 		}];
-		const cartBlua32 = buildRomBlua32Tail(cartExecutableSources, {
+		const cartBlua32 = buildRomBlua32Tail([...assets, ...cartExecutableSources], {
 			generatedLuaModules: [],
 			includeDiagnostics: true,
 			includeSymbols: true,

@@ -13,7 +13,7 @@ collision.use_workspace(overlap_workspace, sizeof(word[32]))
 local pool<const> = geometry_pool.new(geometry, 64, 2)
 prefab.define({ def_id = 'cartlib_test.flipped_sprite', class = object_2d,
 	x = 10, y = 20,
-	components = { sprite.factory({ imgid = rom.image_collision_asymmetric_addr }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
+	components = { sprite.factory({ imgid = rom.image_collision_asymmetric }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
 })
 prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
 	x = 12.25, y = 20.25,

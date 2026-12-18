@@ -27,7 +27,7 @@ return {
 
 	klas = {
 		kind = 'dialogue',
-		bg = rom.image_klas1_addr,
+		bg = rom.image_klas1,
 		typed = true,
 		pages = {
 			{ 'Het is een dag zoals andere dagen.', 'Gehaast en gestrest naar school.' },
@@ -45,7 +45,7 @@ return {
 
 	schoolplein = {
 		kind = 'dialogue',
-		bg = rom.image_vriendin_addr,
+		bg = rom.image_vriendin,
 		typed = true,
 		pages = {
 			schoolplein,
@@ -60,7 +60,7 @@ return {
 
 	vriendin_choice = {
 		kind = 'choice',
-		bg = rom.image_vriendin_addr,
+		bg = rom.image_vriendin,
 		prompt = { 'Wat zeg je?' },
 		options = {
 			{
@@ -91,7 +91,7 @@ return {
 
 	monday_evening = {
 		kind = 'dialogue',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_kamer_avond,
 		typed = true,
 		pages = {
 			{ 'Op haar bureau liggen haar boeken.', 'Daarnaast ligt de controller.' },
@@ -102,7 +102,7 @@ return {
 
 	monday_evening_choice = {
 		kind = 'choice',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_kamer_avond,
 		prompt = { speaker = 'maya', '"Wat zal ik eens openslaan?"' },
 		options = {
 			{
@@ -131,7 +131,7 @@ return {
 
 	monday_study = {
 		kind = 'dialogue',
-		bg = rom.image_avondstudie_addr,
+		bg = rom.image_avondstudie,
 		typed = true,
 		pages = {
 			{ 'Na een halfuur heeft Maya nog precies één vraag.' },
@@ -149,7 +149,7 @@ return {
 
 	monday_gamen = {
 		kind = 'dialogue',
-		bg = rom.image_gamen_addr,
+		bg = rom.image_gamen,
 		typed = true,
 		pages = {
 			{ 'Maya besluit thuis lekker Persona 4 te spelen.' },
@@ -169,7 +169,7 @@ return {
 
 	monday_night = {
 		kind = 'dialogue',
-		bg = rom.image_slaap_n_addr,
+		bg = rom.image_slaap_n,
 		typed = true,
 		pages = {
 			{ 'Maya ligt \'s avonds lekker te ronken.', },
@@ -186,7 +186,7 @@ return {
 
 	igor = {
 		kind = 'dialogue',
-		bg = rom.image_igor_addr,
+		bg = rom.image_igor,
 		typed = true,
 		pages = {
 			{ 'Een mysterieuze figuur verschijnt.', 'Hij noemt zichzelf Sintigor.' },
@@ -199,7 +199,7 @@ return {
 
 	igor_choice = {
 		kind = 'choice',
-		bg = rom.image_igor_addr,
+		bg = rom.image_igor,
 		prompt = { speaker = 'sintigor', '"Je zult het snel genoeg ontdekken."',},
 		options = {
 			{
@@ -234,7 +234,7 @@ return {
 
 	ochtendpijn = {
 		kind = 'dialogue',
-		bg = rom.image_ochtendpijn_addr,
+		bg = rom.image_ochtendpijn,
 		typed = true,
 		pages = {
 			wekker, rotwekker,
@@ -246,7 +246,7 @@ return {
 
 	combat_wekker = {
 		kind = 'combat',
-		monster_imgid = rom.image_monster_snoozer_addr,
+		monster_imgid = rom.image_monster_snoozer,
 		rounds = {
 			{
 				prompt = { 'De wekker gaat af.', 'Tijd voor een snooze?' },
@@ -281,7 +281,7 @@ return {
 
 	after_combat_wekker = {
 		kind = 'dialogue',
-		bg = rom.image_ochtendpijn_addr,
+		bg = rom.image_ochtendpijn,
 		typed = true,
 		pages = {
 			{ 'De wekker is verslagen...', 'Tijd voor de volgende uitdaging.' },
@@ -298,7 +298,7 @@ return {
 
 	tuesday_schoolday = {
 		kind = 'dialogue',
-		bg = rom.image_klas_dinsdag_addr,
+		bg = rom.image_klas_dinsdag,
 		typed = true,
 		pages = {
 			{ 'Net voor de bel ploft Maya op haar stoel.' },
@@ -318,7 +318,7 @@ return {
 
 	huiswerk = {
 		kind = 'dialogue',
-		bg = rom.image_huiswerk_addr,
+		bg = rom.image_huiswerk,
 		typed = true,
 		pages = {
 			{ 'Na school kiepert Maya haar tas leeg op het bureau.' },
@@ -338,7 +338,7 @@ return {
 
 	tuesday_evening = {
 		kind = 'dialogue',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_kamer_avond,
 		typed = true,
 		pages = {
 			{ 'Morgen is de toets.', 'Maya overhoort zichzelf nog één keer.' },
@@ -354,7 +354,7 @@ return {
 
 	tuesday_evening_choice = {
 		kind = 'choice',
-		bg = rom.image_kamer_avond_addr,
+		bg = rom.image_kamer_avond,
 		prompt = { 'Dinsdagavond. Wat doe je?' },
 		options = {
 			{
@@ -406,7 +406,7 @@ return {
 
 	tuesday_evening_study = {
 		kind = 'dialogue',
-		bg = rom.image_avondstudie_addr,
+		bg = rom.image_avondstudie,
 		typed = true,
 		pages = {
 			{ 'Je kijkt naar je planning.', 'Het is saai.', 'Dat is het punt.' },
@@ -423,7 +423,7 @@ return {
 
 	tuesday_evening_gamen = {
 		kind = 'dialogue',
-		bg = rom.image_gamen_addr,
+		bg = rom.image_gamen,
 		typed = true,
 		pages = {
 			{ 'Je gamet.', 'Het is heerlijk.' },
@@ -440,7 +440,7 @@ return {
 
 	tuesday_evening_makeup = {
 		kind = 'dialogue',
-		bg = rom.image_badkamer_makeup_addr,
+		bg = rom.image_badkamer_makeup,
 		typed = true,
 		pages = {
 			{ 'Alles ligt klaar.', 'Het voelt bijna professioneel.' },
@@ -459,7 +459,7 @@ return {
 
 	tuesday_night = {
 		kind = 'dialogue',
-		bg = rom.image_slaap_n_addr,
+		bg = rom.image_slaap_n,
 		typed = true,
 		pages = {
 			{ 'Maya ligt te slapen.', 'Lekker te ronken.' },
@@ -479,7 +479,7 @@ return {
 
 	wednesday_schoolday = {
 		kind = 'dialogue',
-		bg = rom.image_klas_woensdag_addr,
+		bg = rom.image_klas_woensdag,
 		typed = true,
 		pages = {
 			{ 'Woensdagochtend. De juf deelt een oefentoets uit.' },
@@ -499,7 +499,7 @@ return {
 
 	woensdag_schoolplein = {
 		kind = 'dialogue',
-		bg = rom.image_vriendin_addr,
+		bg = rom.image_vriendin,
 		typed = true,
 		pages = {
 			{ speaker = 'maya', '"Jij had zeker alles al af?"' },
@@ -518,7 +518,7 @@ return {
 
 	huiswerkberg = {
 		kind = 'dialogue',
-		bg = rom.image_stapel_addr,
+		bg = rom.image_stapel,
 		typed = true,
 		pages = {
 			{ 'Thuis legt Maya de oefentoets naast haar schrift.', 'Ze pakt er even haar boek bij.' },
@@ -532,7 +532,7 @@ return {
 
 	combat_huiswerkberg = {
 		kind = 'combat',
-		monster_imgid = rom.image_monster_huiswerkberg_addr,
+		monster_imgid = rom.image_monster_huiswerkberg,
 		rounds = {
 			{
 				prompt = { 'De Huiswerkberg groeit!', 'Waar begin je?' },
@@ -567,7 +567,7 @@ return {
 
 	after_combat_huiswerkberg = {
 		kind = 'dialogue',
-		bg = rom.image_bericht_addr,
+		bg = rom.image_bericht,
 		typed = true,
 		pages = {
 			{ 'De berg is geslonken tot één vel papier.', 'Onder het vel ligt haar telefoon.' },
@@ -586,7 +586,7 @@ return {
 
 	wednesday_evening_choice = {
 		kind = 'choice',
-		bg = rom.image_bellen_addr,
+		bg = rom.image_bellen,
 		prompt = { 'De telefoon gaat. Je vriendin!', 'Wat zeg je?' },
 		options = {
 			{
@@ -640,7 +640,7 @@ return {
 
 	wednesday_night = {
 		kind = 'dialogue',
-		bg = rom.image_slaap_n_addr,
+		bg = rom.image_slaap_n,
 		typed = true,
 		pages = {
 			{ 'Maya telt schaapjes.', 'Bij zeven valt ze in slaap.' },
@@ -665,7 +665,7 @@ return {
 
 	toetsdag = {
 		kind = 'dialogue',
-		bg = rom.image_kamer_ochtend_ubertoets_addr,
+		bg = rom.image_kamer_ochtend_ubertoets,
 		typed = true,
 		pages = {
 			{ 'Vandaag is de toets!', 'Maya is zowaar wakker voor de wekker.' },
@@ -682,7 +682,7 @@ return {
 
 	spiegel = {
 		kind = 'dialogue',
-		bg = rom.image_badkamer_makeup_addr,
+		bg = rom.image_badkamer_makeup,
 		typed = true,
 		pages = {
 			{ 'De dodelijkste strijd gaat beginnen!' },
@@ -694,7 +694,7 @@ return {
 
 	combat_spiegel = {
 		kind = 'combat',
-		monster_imgid = rom.image_monster_spiegel_addr,
+		monster_imgid = rom.image_monster_spiegel,
 		rounds = {
 			{
 				prompt = { 'Wat wordt het vandaag?', 'Extra eyeliner of lipstick?' },
@@ -728,7 +728,7 @@ return {
 
 	after_combat_spiegel = {
 		kind = 'dialogue',
-		bg = rom.image_badkamer_spiegel_addr,
+		bg = rom.image_badkamer_spiegel,
 		typed = true,
 		pages = {
 			{ 'YES, JE ZIET ER WEER GOED UIT!' },
@@ -747,7 +747,7 @@ return {
 
 	schoolpoort = {
 		kind = 'dialogue',
-		bg = rom.image_schoolpoort_klok_addr,
+		bg = rom.image_schoolpoort_klok,
 		typed = true,
 		pages = {
 			{ 'Voor de schoolpoort hangen er allemaal klokken.' },
@@ -767,7 +767,7 @@ return {
 
 	toets = {
 		kind = 'dialogue',
-		bg = rom.image_toets_addr,
+		bg = rom.image_toets,
 		typed = true,
 		pages = {
 			{ 'Maya zit in de klas, klaar voor de toets.' },
@@ -790,7 +790,7 @@ return {
 
 	combat_heer_later = {
 		kind = 'combat',
-		monster_imgid = rom.image_monster_heer_later_addr,
+		monster_imgid = rom.image_monster_heer_later,
 		rounds = {
 			{
 				prompt = { 'EINDTOETS MODE.', 'Je ziet ALLE vragen ineens.', 'Je brein wil alles tegelijk lezen.' },
@@ -847,7 +847,7 @@ return {
 
 	after_combat_heer_later = {
 		kind = 'dialogue',
-		bg = rom.image_toets_addr,
+		bg = rom.image_toets,
 		typed = true,
 		pages = {
 			{ 'Heer Later wankelt. De klokken vallen stil.', 'Maya hoort weer potloden krassen.' },
@@ -868,7 +868,7 @@ return {
 
 	na_de_toets = {
 		kind = 'dialogue',
-		bg = rom.image_vriendin_addr,
+		bg = rom.image_vriendin,
 		typed = true,
 		pages = {
 			{ speaker = 'vriendin', '"En? De achterkant?"' },
@@ -887,7 +887,7 @@ return {
 
 	pakjesavond = {
 		kind = 'dialogue',
-		bg = rom.image_envelop_addr,
+		bg = rom.image_envelop,
 		typed = true,
 		pages = {
 			{ 'Thuis ligt er een envelop op het bureau.', 'In keurige krulletters staat er: MAYA.' },
@@ -912,7 +912,7 @@ return {
 	ending = {
 		speaker = 'sint',
 		kind = 'dialogue',
-		bg = rom.image_sint_blij_addr,
+		bg = rom.image_sint_blij,
 		typed = true,
 		pages = {
 			{ 'Maya, dat heb je toch weer redelijk gedaan!' },
@@ -933,7 +933,7 @@ return {
 
 	theend = {
 		kind = 'ending',
-		bg = rom.image_sint_blij_addr,
+		bg = rom.image_sint_blij,
 	},
 
 	__inline_dialogue = {

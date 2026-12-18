@@ -21,7 +21,7 @@ local expansion_timeline_id<const> = 'nemesis_s.enemy.moon_death_ray.expansion'
 local hold_timeline_id<const> = 'nemesis_s.enemy.moon_death_ray.hold'
 local new_ray_strip<const> = tile_strip_component.factory({
 	id_local = moon_death_ray_strip_id,
-	imgid = rom.image_moon_death_ray_addr,
+	imgid = rom.image_moon_death_ray,
 	step_x = -moon_death_ray_tile_size,
 	step_y = 0,
 	first_tile = 1,
@@ -39,7 +39,7 @@ local new_ray_strip_collider<const> = tile_strip_collider_2d_component.factory({
 })
 local new_ray_cap<const> = sprite_component.factory({
 	id_local = moon_death_ray_cap_id,
-	imgid = rom.image_moon_death_ray_start_addr,
+	imgid = rom.image_moon_death_ray_start,
 	order = name_table_weapon_draw_z,
 })
 local new_ray_cap_collider<const> = collider_2d_component.factory({

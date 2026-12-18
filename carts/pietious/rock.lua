@@ -42,7 +42,7 @@ function rock:begin_break()
 	local room<const> = self.room
 	room:mark_rock_destroyed(self.scene_member_id)
 	self.collider:set_enabled(false)
-	self.sprite_component:set_imgid(rom.image_stone_broken_addr)
+	self.sprite_component:set_imgid(rom.image_stone_broken)
 	-- An intact rock has no scheduled work. Attach the same one-shot
 	-- gameplay transport only when its terminal drawing state starts.
 	local transport<const> = self:add_component(timeline_component.new(self))
@@ -107,7 +107,7 @@ local register_rock_definition<const> = function()
 		},
 		defaults = {
 			order = 140,
-			imgid = rom.image_stone_addr,
+			imgid = rom.image_stone,
 			item_type = nil,
 			max_health = rock_max_health,
 			health = rock_max_health,

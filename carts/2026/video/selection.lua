@@ -22,14 +22,14 @@ local empty<const> = function(batch,cabinet,seat,port)
 	local x<const> = port*256
 	-- FIX rows start four lines below the playfield tile grid.
 	if seat.show_credit then
-		images.panel(batch,rom.image_prompt_credit_addr,x,172,56,8,0)
+		images.panel(batch,rom.image_prompt_credit,x,172,56,8,0)
 		images.panel(batch,board.credits[cabinet.credits],x+56,172,8,8,0)
 	elseif seat.director.current_id=='waiting' then
-		images.panel(batch,rom.image_prompt_wait_addr,x,156,56,24,0)
+		images.panel(batch,rom.image_prompt_wait,x,156,56,24,0)
 	elseif seat.director.current_id=='invited' then
-		images.panel(batch,rom.image_prompt_push_select_addr,x,156,48,24,0)
+		images.panel(batch,rom.image_prompt_push_select,x,156,48,24,0)
 	else
-		images.panel(batch,rom.image_prompt_insert_coin_addr,x,156,48,24,0)
+		images.panel(batch,rom.image_prompt_insert_coin,x,156,48,24,0)
 	end
 end
 
@@ -54,7 +54,7 @@ local portraits<const> = function(batch,cabinet,unit,dy)
 end
 
 local people<const> = function(batch,cabinet,dy,unit)
-	frame(batch,rom.image_select_members_addr,64,32+dy,192,16,unit,0)
+	frame(batch,rom.image_select_members,64,32+dy,192,16,unit,0)
 	for i=0,7 do frame(batch,faces.icons[i],32+32*i,96+dy,32,48,unit,0) end
 	if cabinet.director.current_id=='opening' then return end
 	for n=0,1 do
@@ -68,7 +68,7 @@ local people<const> = function(batch,cabinet,dy,unit)
 end
 
 local flags<const> = function(batch,cabinet,dy,unit)
-	frame(batch,rom.image_select_teams_addr,64,32+dy,192,16,unit,0)
+	frame(batch,rom.image_select_teams,64,32+dy,192,16,unit,0)
 	local left<const>,right<const> = cabinet.ports[0],cabinet.ports[1]
 	for i=0,29 do
 		local id<const> = countries[i]
