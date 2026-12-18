@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local figures<const> = {

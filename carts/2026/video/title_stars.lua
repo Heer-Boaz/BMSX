@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local random<const> = require('game/random').advance
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')

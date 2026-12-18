@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local prefab<const> = require('cartlib/world/prefab')

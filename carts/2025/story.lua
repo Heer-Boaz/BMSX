@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local schoolplein<const> = { 'Op het schoolplein spreek je met je vriendin.', 'Ze lijkt bezorgd.' }
 local wekker<const> = { 'De wekker gaat af.', 'Maya wordt semi-wakker.' }
 local rotwekker<const> = { '"Die rotwekker ook!" denkt ze bij zichzelf.' }

@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local events<const> = require('cartlib/event_emitter')
 local apu<const>: *word = 0x08000120
 local owner<const> = {id = 'aem_test'}

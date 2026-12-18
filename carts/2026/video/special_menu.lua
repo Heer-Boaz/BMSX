@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local panel<const> = require('video/illustrations').panel
 local digits<const> = require('content/selection').credits
 local cost<const> = require('rules/special_menu').cost

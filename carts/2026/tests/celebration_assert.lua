@@ -1,5 +1,5 @@
 local relations<const> = require('game/relations')
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local assign<const> = require('game/controls').assign
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')

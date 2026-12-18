@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local playing<const> = require('tests/cabinet_start').playing
 local entry<const> = require('tests/treatment_entry')
 

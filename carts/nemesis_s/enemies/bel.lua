@@ -1,4 +1,4 @@
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')

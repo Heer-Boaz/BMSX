@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 -- player.lua
 -- player character FSM, physics, and presentation.
 --

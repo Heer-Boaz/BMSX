@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local theme<const> = require('theme')
 local menu<const> = require('combat_menu')
 local game_text<const> = require('game_text')

@@ -1,5 +1,5 @@
 -- The 4x6 tiny font, U+0020..U+007E.
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local font<const> = require('cartlib/font')
 
 rodata ascii: word[] = {

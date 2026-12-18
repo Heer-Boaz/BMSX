@@ -3,7 +3,7 @@ local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
-local table_base<const>: *u16 = require('bmsx/assets').bin_ic_lens
+local table_base<const>: *u16 = require('cart_assets').bin_ic_lens
 -- 68e4..6970: 79d8 indexes the reverse quarter-wave at 255-angle.
 -- Only a change of lens requires new projection coefficients.
 local latch<const> = function(c)

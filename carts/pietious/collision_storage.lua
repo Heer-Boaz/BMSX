@@ -1,4 +1,4 @@
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local sprite_slot_bytes<const> = assets.image_geometry_bytes

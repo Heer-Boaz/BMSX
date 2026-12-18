@@ -3,7 +3,7 @@ module<entry>
 local apu<const> = require('cartlib/apu')
 local dma<const> = require('cartlib/dma')
 local irq<const> = require('cartlib/irq')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local state<const> = require('results')
 local result<const>: *apu_manual_result = state.result
 local port<const>: *word = 0x08000120

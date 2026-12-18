@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local base<const> = rom.bin_ic_teams
 -- DBFC: operator speed offset is independent of the current round.
 local cpu_speed<const> = require('rules/cabinet').difficulty-1

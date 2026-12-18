@@ -1,5 +1,5 @@
 local gp0<const> = require('cartlib/gx/gp0')
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
 local art<const> = require('video/indexed')

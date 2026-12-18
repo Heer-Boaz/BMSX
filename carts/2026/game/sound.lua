@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local aem<const> = require('cartlib/aem')
 -- 18be/18c8: CHEERS WITHOUT suppresses only bits set in the World
 -- dispatch mask; referee, speech, music and even cue 3D remain enabled.

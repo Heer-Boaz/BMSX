@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local visual_2d<const> = require('cartlib/component/visual_2d_component')
 local font<const> = require('cartlib/font')

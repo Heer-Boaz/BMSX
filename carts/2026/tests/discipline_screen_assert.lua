@@ -2,7 +2,7 @@ local camera<const> = require('video/camera')
 local assign<const> = require('game/controls').assign
 local start<const> = require('tests/cabinet_start').start
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 
 -- World 2098c: the first and third offenders have roles 2 and 5.
 local show<const> = function(t,red)

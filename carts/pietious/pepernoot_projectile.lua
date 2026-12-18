@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 -- pepernoot_projectile.lua
 -- player thrown projectile (pepernoot) — fires horizontally, disposes on
 -- collision with terrain, room bounds, or enemies.

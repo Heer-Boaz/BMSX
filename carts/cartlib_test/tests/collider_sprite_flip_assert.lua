@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local collision<const> = require('cartlib/collision/collision_2d')

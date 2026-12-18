@@ -2,7 +2,7 @@ local cabinet<const> = require('tests/cabinet_start')
 local world<const> = require('cartlib/world/world')
 local set<const> = require('game/set_piece')
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 
 return {kind='integration',tests={
 	corner_after_interruption=function(t)

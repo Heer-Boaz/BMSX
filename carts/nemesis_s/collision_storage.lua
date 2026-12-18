@@ -1,4 +1,4 @@
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 -- Cart-owned retained collision storage. Area/projectile slots are exact
 -- four-vertex outputs; packed actor slots use this cart's actual source bound.
 local pool<const> = require('cartlib/collision/geometry_pool')

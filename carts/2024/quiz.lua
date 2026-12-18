@@ -1,5 +1,5 @@
 local world_object<const> = require('cartlib/world/world_object')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local gameplay_clock<const> = require('cartlib/clock').gameplay

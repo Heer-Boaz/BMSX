@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 rodata flash_frames: word[] = {
 	rom.image_schoorsteen_flash_1, rom.image_schoorsteen_flash_2,
 }

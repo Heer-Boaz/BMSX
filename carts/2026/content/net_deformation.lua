@@ -1,7 +1,7 @@
 local s16<const> = require('game/words').signed16
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
-local data<const>: *u16 = require('bmsx/assets').bin_ic_net
+local data<const>: *u16 = require('cart_assets').bin_ic_net
 
 -- 2c6f2: the three parallel strips describe a single physical motion.
 -- The renderer sees the position before this turn's displacement.

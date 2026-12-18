@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local score<const> = {
 	[0]=rom.image_hud_score_0, rom.image_hud_score_1, rom.image_hud_score_2,
 	rom.image_hud_score_3, rom.image_hud_score_4, rom.image_hud_score_5,

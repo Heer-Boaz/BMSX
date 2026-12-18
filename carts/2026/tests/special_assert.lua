@@ -1,5 +1,5 @@
 require('tests/football_world')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local captains<const> = require('content/portraits').captains
 local camera<const> = require('video/camera')
 local entry<const> = require('tests/special_entry')

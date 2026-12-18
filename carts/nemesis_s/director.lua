@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local world_object<const> = require('cartlib/world/world_object')
 local bool01<const> = require('cartlib/util/bool01')
 local clock<const> = require('cartlib/clock')

@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local apu<const>: *word = 0x08000120
 local start<const> = require('tests/cabinet_start').start
 return {kind='integration',tests={

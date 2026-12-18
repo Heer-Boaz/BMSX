@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 -- 18F06 matches the upward flight row at 81C8: 03 08 0B 0A.
 local spin_frames<const>: *u8 = rom.bin_ic_ball_spin + 24
 local image<const> = require('cartlib/gx/image')

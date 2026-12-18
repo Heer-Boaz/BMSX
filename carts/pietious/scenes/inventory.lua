@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local scene_library<const> = require('cartlib/world/scene_library')
 require('constants')
 local scene<const> = { id = 'pietious.inventory' }

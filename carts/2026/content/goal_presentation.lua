@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock_source<const> = require('cartlib/timeline/clock_source')
 

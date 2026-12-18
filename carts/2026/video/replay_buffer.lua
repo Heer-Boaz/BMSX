@@ -5,7 +5,7 @@ local field<const> = require('video/field')
 local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local images<const> = require('video/illustrations')
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 
 -- 30f0/3184/31c2: store submitted composites in painter order, not
 -- simulated actors or GPU packets (atlas addresses change between draws).

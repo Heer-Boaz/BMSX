@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 rodata ascii: word[] = {
 	rom.image_pf_sp, rom.image_pf_excl, 0, 0, -- 32
 	0, rom.image_pf_percent, 0, rom.image_pf_apo, -- 36

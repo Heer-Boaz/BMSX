@@ -1,5 +1,5 @@
 local terrain_layout<const> = require('room/terrain_layout')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 require('constants')
 local scene_library<const> = require('cartlib/world/scene_library')
 local shallow_copy<const> = table.copy

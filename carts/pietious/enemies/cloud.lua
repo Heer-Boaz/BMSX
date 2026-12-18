@@ -1,4 +1,4 @@
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 rodata cloud_frames: word[] = {
 	rom.image_cloud_1, rom.image_cloud_2,
 }

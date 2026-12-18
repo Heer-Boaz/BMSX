@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local start<const> = require('tests/cabinet_start').start
 
 -- Controlled comparison, as on MAME at 3c7c: set just the end-of-game

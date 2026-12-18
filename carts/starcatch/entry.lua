@@ -12,7 +12,7 @@ local timeline_system<const> = require('cartlib/timeline/timeline_system')
 local game<const> = require('game')
 local renderer<const> = require('scene_renderer')
 local atlas<const> = require('cartlib/gx/atlas')
-local rom<const> = require('bmsx/assets')
+local rom<const> = require('cart_assets')
 local vblank_pending = 0
 
 display.reset_320x240()
