@@ -421,16 +421,22 @@ code; only the first keeps the linker ignorant of Lua source generation.
      prefix `_addr` symbols and tail payload ranges went: in a linked build
      nothing reaches either any more. Verified as 5b, plus frames of
      model_pass_test (a drawn model) and studio_test.
-   - 5d. What 5c left behind: in a linked build the payload area is empty,
-     and the system ROM's bins and tinyfont images were already objects
-     (5a, 5b). So the payload area (`asset_layout.ts`), `_addr`/`_len`
-     generation, the payload half of `collectRomAssetSymbols`, tail
-     payload relocation and the system two-pass go. Open: a data-only
-     cartridge is the last user of the payload area (`layoutRomPrefix`'s
-     `linked` flag). Judge whether it can go through the linker as an
-     image of data objects alone, with no invented code object; if
-     nothing fundamental stands in the way, do that instead of keeping
-     the payload layout for one case.
+   - 5d. Done. There is one link for every ROM: header | manifest | image
+     | diagnostics, in one pass, for the BIOS, an executable cart and a
+     cart of data alone. The payload area, payload relocation, `_addr`,
+     `assetIsLinked`, `layoutRomPrefix`'s `linked` flag, the BIOS two-pass,
+     the linker's `linkValues` input and its post-link patching went
+     (`asset_layout.ts` became `asset_entries.ts`; rominspector
+     `--asset-symbols` went). Linked asset names are ordinary link values
+     resolved from data-object symbols. A data-only cart is what GCC makes
+     of a GBA cart without code: the linker places its data objects in an
+     image with no functions and zero vectors, and the BIOS reports it as
+     not bootable. The linker models "no program" as empty sections, not
+     as an invented object. A cart with nothing to link has no image.
+     Data needs a ROM device: without one the cart is rejected, because
+     a data object needs a ROM address. Verified with the `lua`,
+     `rompacker` and cartlib_test suites, lint against master, and 24
+     frames byte-identical to master.
    Documents stay Lua: a YAML or JSON document is a Lua value graph, and
    the compiler is its converter (ROM tables for `module<const>`); writing
    ROM tables from TypeScript would duplicate the compiler. After 5d the
