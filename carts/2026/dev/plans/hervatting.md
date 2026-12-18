@@ -72,7 +72,6 @@ python3 "$S/restart_digests.py" "$O"/{flank-shot,right,variant-*}
 for s in celebration restart score boot kickoff attack duel opposition flight reaction regroup keeper service distribution; do
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test "carts/2026/tests/${s}_assert.lua" 2026 || exit 1
 done
-npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test tests/carts/powergoal/intcup94_reuse_assert.lua powergoal
 npm run test:exec -- ctest --test-dir build-libretro-wsl -R '^bmsx_cpu_compiled_calls_tests$' --output-on-failure
 ```
 

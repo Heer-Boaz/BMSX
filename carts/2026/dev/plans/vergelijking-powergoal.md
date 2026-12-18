@@ -1,10 +1,11 @@
 # International Cup ’94 wordt de cartridge
 
 Doel: de World-versie **International Cup ’94, 2.2O (26 mei 1994)**, niet een
-Power Goal-cart met andere namen of plaatjes. De bestaande speelbare
-`carts/powergoal/`, de C-reconstructie, de assemblykaart en de extractors
-blijven beschikbaar als referentie. De proef hieronder verandert geen van
-beide spellen. Op dit vergelijkingsmeetpunt bestond er nog geen speelbare
+Power Goal-cart met andere namen of plaatjes. De C-reconstructie, de
+assemblykaart en de extractors van Power Goal blijven beschikbaar als
+referentie in [`dev/reference/powergoal`](../reference/powergoal/); de
+speelbare Power Goal-cart is na `ac7b50fe5` verwijderd. De proef hieronder
+veranderde geen van beide spellen. Op dit vergelijkingsmeetpunt bestond er nog geen speelbare
 `2026.rom`; zie inmiddels de [uitvoerbare aftrap en bouwinstructies](aftrap.md).
 
 ## Wat kan mee?
@@ -157,7 +158,7 @@ configuratie of momentopname wordt hergebruikt.
 
 ```sh
 S=carts/2026/dev/tools
-REF=carts/powergoal/dev/reference
+REF=carts/2026/dev/reference/powergoal
 uv pip install --python "$PY" -e tools/arcade -e tools/taito_football
 O="$PWD/.bmsx/intcup94/herhaling"  # nieuwe, private uitvoerlocatie
 mkdir -p "$O"
@@ -182,16 +183,8 @@ npm run test:exec -- "$PY" -m taito_football.compare_logic \
   --out "$O/logic.json"
 ```
 
-Met de bestaande gegenereerde Power Goal-resources, actuele BIOS en toolchain:
-
-```sh
-npm run build:bios -- --debug
-npm run build:cart -- powergoal --debug
-npm run build:product:node-headless-tooling -- --debug
-npm run test:exec -- node dist/host_headless_tooling.debug.js --debug \
-  --test tests/carts/powergoal/intcup94_reuse_assert.lua powergoal
-```
-
-De vier testgevallen voeren de gastcode uit in de TypeScript-headlesshost.
+De hergebruiktest draaide op de Power Goal-cart, die na `ac7b50fe5` is
+verwijderd; de vier testgevallen voerden de gastcode uit in de
+TypeScript-headlesshost.
 Er is in deze vergelijking geen ’94-cartridge op Studio, libretro of een
 SNES Mini getest.

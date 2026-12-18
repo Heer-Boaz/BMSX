@@ -39,9 +39,6 @@ for s in score restart boot kickoff attack duel opposition flight reaction regro
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug \
     --test "carts/2026/tests/${s}_assert.lua" 2026 || exit 1
 done
-# Met de bestaande debug-Power Goal-cart en zijn lokale afgeleide media:
-npm run test:exec -- node dist/host_headless_tooling.debug.js --debug \
-  --test tests/carts/powergoal/intcup94_reuse_assert.lua powergoal
 ```
 
 Herhaal de [native aanroep zoals bij de onderschepping](onderschepping.md) met `stoppage_frames.json` (VS scoort), `opposition_frames.json` (Frankrijk scoort), `kickoff_frames.json`, `duel_frames.json`, `throw_frames.json`, `punt_frames.json`, `france_punt_frames.json`. Gebruik voor de gemeten hosttijden 285 opwarmframes. Voer de portretcontrole uit op de eerste twee routes met Pillow beschikbaar:
