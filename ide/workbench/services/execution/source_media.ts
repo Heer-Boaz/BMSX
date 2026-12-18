@@ -1,7 +1,7 @@
 import { readWorkspaceLuaSourceText } from '../../../workspace/files';
 import { releaseWorkspaceSourceOverrides } from '../../../workspace/cache';
 import { createRuntimeSourceState, type RuntimeSourceState } from '../../../runtime/sources';
-import { blua32MediaRequiresRebuild, prepareBlua32SourceBuildRequest, buildBlua32Media, layoutBlua32MediaInstallation } from '../../../runtime/lua_pipeline';
+import { blua32MediaRequiresRebuild, buildBlua32Media, layoutBlua32MediaInstallation } from '../../../runtime/lua_pipeline';
 import { applyAllWorkspaceSourceOverrides, applyLuaTextModelSources } from '../../../workspace/workspace';
 import type { LuaTextModelSourceSnapshot } from '../working_copy/lua_sources';
 import type { WorkspaceRecord } from '../../../workspace/records';
@@ -34,9 +34,9 @@ export async function buildExecutionMedia(authoring: RuntimeSourceState, dirtyRe
 	try {
 		const sources = snapshot.sources;
 		const installation = blua32MediaRequiresRebuild(sources) ? layoutBlua32MediaInstallation(sources,
-			buildBlua32Media(sources, machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources))) : undefined;
-		return { systemRom: installation?.systemLayer?.bytes ?? sources.systemRom.bytes,
-			cartridgeRom: installation?.cartridgeLayer?.bytes ?? sources.cartridge!.rom.bytes,
+			buildBlua32Media(sources, machineModel.ramBytes)) : undefined;
+		return { systemRom: sources.systemRom.bytes,
+			cartridgeRom: installation?.cartridgeLayer.bytes ?? sources.cartridge!.rom.bytes,
 			currentBlua32Media: installation === undefined ? sources.currentBlua32Media : installation.sourceMedia, machineModel };
 	} finally { snapshot.dispose(); }
 }
@@ -75,19 +75,13 @@ export async function buildFixtureMedia(
 	machineModel: MachineModelSpec,
 ): Promise<FixtureMedia> {
 	// The cartridge image is compiled once, below, with the selected fixture.
-	// Only the BIOS participates in dependency builds.
 	const snapshot = await ExecutionSourceSnapshot.capture(authoring, dirtyRecords, programSources, contextId, false);
 	const sources = snapshot.sources, context = sources.catalog.getContext(contextId);
 	try {
 		const primaryRom = context.previewRom!.bytes;
 		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE, context.previewRom!.index.symbols,
 			sources.currentBlua32Media.system!.biosImports.base)!;
-		let system: Pick<typeof sources.systemRom, 'bytes' | 'index'> = sources.systemRom;
-		if (blua32MediaRequiresRebuild(sources)) {
-			const media = layoutBlua32MediaInstallation(sources, buildBlua32Media(sources,
-				machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources)));
-			if (media.systemLayer !== null) system = media.systemLayer;
-		}
+		const system = sources.systemRom;
 		const registry = sources.catalog.getContext(contextId).luaSources;
 		const modules = new Map<string, TestCartridgeSourceInput>();
 		for (const record of registry.records) if (!record.generated) modules.set(record.module_path, {

@@ -17,7 +17,7 @@ export class BrowserProgramCheckEngine implements ProgramCheckEngine, IDisposabl
 		worker.onmessageerror = () => this.terminate(new Error('Program check worker reply could not be deserialized'));
 	}
 
-	public check(check: ProgramCheck, systemRom: Uint8Array | null): Promise<readonly LuaDiagnostic[]> { return this.requests.check(check, systemRom); }
+	public check(check: ProgramCheck, systemRom: Uint8Array): Promise<readonly LuaDiagnostic[]> { return this.requests.check(check, systemRom); }
 	public dispose(): void { this.terminate(new Error('Program check worker disposed')); }
 
 	private terminate(error: Error): void {

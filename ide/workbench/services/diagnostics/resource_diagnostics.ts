@@ -168,7 +168,7 @@ export class ResourceDiagnosticsService {
 			}
 			// disable-next-line silent_catch_fallback_pattern -- a failed check is reported as the documents' status.
 			try {
-				const diagnostics = await (this.engine ??= this.createEngine()).check(check, check.domain === 'cart' ? this.sources.systemRom.bytes : null);
+				const diagnostics = await (this.engine ??= this.createEngine()).check(check, this.sources.systemRom.bytes);
 				const byModel = new Map<EditorTextModel, EditorDiagnostic[]>();
 				for (const diagnostic of diagnostics) {
 					const model = byModule.get(diagnostic.range.path);

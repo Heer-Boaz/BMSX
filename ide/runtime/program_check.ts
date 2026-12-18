@@ -1,13 +1,11 @@
-import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledCartProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledCartProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
-import type { ProgramCompileDomain } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../../toolchain/ts/lua/errors';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
-import { linkCartBlua32Image, linkSystemBlua32Image, type LinkedCartBlua32Image, type LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
+import { linkCartBlua32Image, type LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { collectProgramSources, type ProgramSourceModule, type ProgramSourceText } from './program_sources';
 
 /** How the Studio builds an image from a program: the build and the Studio's problems compile it alike. */
@@ -17,17 +15,6 @@ export type Blua32ImageOptions = {
 	readonly preloadModules: readonly string[];
 	readonly ramByteCount: number;
 };
-
-/** The system program is the BIOS: its public modules and string index are part of it. */
-export function compileSystemBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions,
-	dataObjects: readonly ProgramDataObject[]): { compiled: CompiledSystemProgram; linked: LinkedSystemBlua32Image } {
-	const compiled = compileLuaChunkToProgram(entry.chunk, modules, {
-		optLevel: options.optLevel, entrySource: entry.source, programDomain: 'system',
-		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE,
-		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
-	});
-	return { compiled, linked: linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, options.ramByteCount, dataObjects) };
-}
 
 /** A cart links against the BIOS it is built for, loaded at its image's address. */
 export function compileCartBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions,
@@ -42,7 +29,6 @@ export function compileCartBlua32Image(entry: ProgramSourceModule, modules: read
 
 /** One context's program as its build would compile it, and the documents whose problems are asked. */
 export type ProgramCheck = Blua32ImageOptions & {
-	readonly domain: ProgramCompileDomain;
 	/** The entry module; undefined selects the module<entry>. */
 	readonly entry: string | undefined;
 	/** Modules the build includes besides what the entry requires. */
@@ -58,7 +44,7 @@ export type ProgramCheck = Blua32ImageOptions & {
  * The problems of the open documents: what the compiler and linker refuse in the program, and the
  * syntax errors of documents outside it. Anything else the compiler throws is an internal fault.
  */
-export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports | null): LuaDiagnostic[] {
+export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports): LuaDiagnostic[] {
 	const available = new Map(check.sources.map(text => [text.path, text]));
 	const diagnostics: LuaDiagnostic[] = [];
 	let parsed: ReadonlyMap<string, ProgramSourceModule> | undefined;
@@ -66,8 +52,7 @@ export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports | null
 	try {
 		const program = collectProgramSources(available, check.entry, check.roots);
 		parsed = program.parsed;
-		if (check.domain === 'system') compileSystemBlua32Image(program.entry, program.modules, check, []);
-		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress, []);
+		compileCartBlua32Image(program.entry, program.modules, check, bios, check.loadAddress, []);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics.push(syntaxDiagnostic(error));
 		else if (error instanceof LuaCompileError && error.internalFault === undefined) diagnostics.push(...error.diagnostics);

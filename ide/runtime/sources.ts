@@ -64,10 +64,8 @@ export type RuntimeSourceState = {
 	activeRomSource: RawRomSource;
 	activeContextId: string;
 	activeDomain: ResourceDomain;
-	systemBlua32MediaDirty: boolean;
 	cartridgeBlua32MediaDirty: boolean;
 	systemInstalledBlua32Sources: ReadonlyMap<string, string>;
-	systemSourceRevision: number;
 	currentBlua32Media: Blua32SourceMedia;
 };
 
@@ -165,8 +163,8 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		systemPackage: systemLayer.package, activePackage: systemLayer.package,
 		systemRomSource: systemSource, activeRomSource: systemSource,
 		activeContextId: systemContextId, activeDomain: SYSTEM_RESOURCE_DOMAIN,
-		systemBlua32MediaDirty: false, cartridgeBlua32MediaDirty: false,
-		systemInstalledBlua32Sources, systemSourceRevision: sourceRevisionForInstallation(catalog, systemContextId, systemImage, systemInstalledBlua32Sources),
+		cartridgeBlua32MediaDirty: false,
+		systemInstalledBlua32Sources,
 		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemSourceImage(
 			systemImage.layout, systemImage.symbols, biosImports!,
 			compiledSystemSources, systemContextId), cartridge: cartridgeImage },
@@ -206,21 +204,12 @@ export function runtimeSourcesSupportIde(state: RuntimeSourceState): boolean {
 	return state.catalog.getContext(state.systemContextId).luaSources.can_boot_from_source && active.luaSources.can_boot_from_source;
 }
 
-export function installRuntimeRomLayers(state: RuntimeSourceState, systemLayer: PackedRomSourceLayer<'system'> | null,
-	cartridgeLayer: PackedRomSourceLayer<'cart'> | null): void {
-	if (systemLayer !== null) {
-		state.systemRom.index = systemLayer.index;
-		state.systemRom.bytes = systemLayer.bytes;
-		state.systemRom.header = parseCartHeader(systemLayer.bytes);
-		state.systemRomSource = new RomSourceStack([systemLayer]);
-	}
-	if (cartridgeLayer !== null) {
-		const cartridge = state.cartridge!;
-		cartridge.rom.index = cartridgeLayer.index;
-		cartridge.rom.bytes = cartridgeLayer.bytes;
-		cartridge.rom.header = parseCartHeader(cartridgeLayer.bytes);
-		cartridge.romSource = new RomSourceStack([cartridgeLayer]);
-	}
+export function installRuntimeRomLayers(state: RuntimeSourceState, cartridgeLayer: PackedRomSourceLayer<'cart'>): void {
+	const cartridge = state.cartridge!;
+	cartridge.rom.index = cartridgeLayer.index;
+	cartridge.rom.bytes = cartridgeLayer.bytes;
+	cartridge.rom.header = parseCartHeader(cartridgeLayer.bytes);
+	cartridge.romSource = new RomSourceStack([cartridgeLayer]);
 	state.activeRomSource = state.activeDomain === SYSTEM_RESOURCE_DOMAIN
 		? state.systemRomSource : state.cartridge!.romSource;
 }

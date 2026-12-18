@@ -9,7 +9,7 @@ export type ProgramCheckReply = { readonly diagnostics: readonly LuaDiagnostic[]
 
 /** Compiles a program off the UI thread for the Studio's problems; one check at a time. */
 export interface ProgramCheckEngine {
-	check(check: ProgramCheck, systemRom: Uint8Array | null): Promise<readonly LuaDiagnostic[]>;
+	check(check: ProgramCheck, systemRom: Uint8Array): Promise<readonly LuaDiagnostic[]>;
 }
 
 export type ProgramCheckEngineFactory = () => ProgramCheckEngine & IDisposable;
@@ -24,10 +24,10 @@ export class ProgramCheckRequests {
 
 	public constructor(private readonly send: (request: ProgramCheckRequest) => void) {}
 
-	public check(check: ProgramCheck, systemRom: Uint8Array | null): Promise<readonly LuaDiagnostic[]> {
+	public check(check: ProgramCheck, systemRom: Uint8Array): Promise<readonly LuaDiagnostic[]> {
 		if (this.terminalError !== undefined) return Promise.reject(this.terminalError);
-		const request: ProgramCheckRequest = systemRom === null || systemRom === this.sentSystemRom ? { check } : { check, systemRom };
-		if (systemRom !== null) this.sentSystemRom = systemRom;
+		const request: ProgramCheckRequest = systemRom === this.sentSystemRom ? { check } : { check, systemRom };
+		this.sentSystemRom = systemRom;
 		return new Promise((resolve, reject) => {
 			this.pending = { resolve, reject };
 			this.send(request);

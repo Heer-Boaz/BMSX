@@ -10,11 +10,7 @@ import { buildRomBlua32Tail, finalizeRompack } from '../../scripts/rompacker/rom
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import { SYSTEM_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/memory_map';
-import { buildBlua32Media, layoutBlua32MediaInstallation } from '../runtime/lua_pipeline';
-import { registerLuaSourceRecord } from '../runtime/source_registry';
 import { createTestSystemCpu } from '../../tests/helpers/blua32';
-import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
-import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
 import { afterTest } from '../../tests/helpers/test_cleanup';
 
@@ -55,26 +51,3 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 			valueInteger(0x12345678), valueInteger(payload.start),
 		]);
 	});
-
-test('system source rebuild relocates asset references after code growth without moving BIOS import slots', async t => {
-	const directory = await mkdtemp(join(tmpdir(), 'bmsx-compact-system-relink-'));
-	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	const fixture = await buildScenarioMediaFixture(directory, [], { systemSource: source, systemModules: [],
-		cartSource: 'module<entry>\nreturn true', systemAssets: [probe], systemOptLevel: 0 });
-	const loaded = fixture.tooling;
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
-	afterTest(t, () => sources.catalog.dispose());
-	const registry = sources.catalog.getContext(sources.systemContextId).luaSources;
-	const original = registry.module2lua.entry;
-	const changed = source.replace('return *p,', `local function grow(n)\n${'n = n + 1\n'.repeat(128)}return n end\nreturn grow(*p),`);
-	registerLuaSourceRecord(registry, { ...original, src: changed });
-	const rebuilt = buildBlua32Media(sources, RAM_BYTES, { system: 'workspace', cartridge: null });
-	const installation = layoutBlua32MediaInstallation(sources, rebuilt), bytes = installation.systemLayer!.bytes;
-	const before = parseCartHeader(fixture.systemRom), after = parseCartHeader(bytes);
-	const payload = installation.systemLayer!.index.entries.find(entry => entry.resid === probe.resid)!;
-	assert.equal(after.blua32ImageOffset, before.blua32ImageOffset);
-	assert.ok(after.blua32ImageByteCount > before.blua32ImageByteCount);
-	const { cpu } = createTestSystemCpu({ romBytes: bytes });
-	runGuestToHalt(cpu, 100_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0x12345678 + 128), valueInteger(payload.start)]);
-});

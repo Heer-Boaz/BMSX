@@ -8,7 +8,7 @@ export function createProgramCheckWorker(): (request: ProgramCheckRequest) => Pr
 	return request => {
 		if (request.systemRom !== undefined) bios = readBlua32BiosImports(request.systemRom);
 		// disable-next-line silent_catch_fallback_pattern -- an internal fault travels to the Studio, which reports it.
-		try { return { diagnostics: checkProgram(request.check, bios) }; } catch (error) {
+		try { return { diagnostics: checkProgram(request.check, bios!) }; } catch (error) {
 			return { fault: error instanceof Error ? error.stack ?? error.message : String(error) };
 		}
 	};

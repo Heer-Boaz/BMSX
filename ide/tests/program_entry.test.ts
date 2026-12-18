@@ -39,8 +39,7 @@ test('program entry selection is prepared without mutation and survives admissio
 	const prepared = prepareBlua32MediaBoot(sources, runtime, false, { sourcePath: 'experiments/actor.lua' });
 	assert.equal(cartridge.rom, originalRom, 'preparation does not install');
 	assert.equal(registry.entrySourcePath, 'entry.lua');
-	assert.equal(prepared!.rebuilt.cartridge!.entrySourcePath, 'experiments/actor.lua');
-	assert.equal(prepared!.systemLayer, null);
+	assert.equal(prepared!.rebuilt.entrySourcePath, 'experiments/actor.lua');
 	installBlua32Media(sources, runtime, prepared!);
 	assert.equal(registry.entrySourcePath, 'entry.lua', 'installing an entry selection does not change source-context build configuration');
 	assert.equal(sources.currentBlua32Media.cartridge!.symbols!.metadata.compiledModulePaths[0], 'experiments/actor');
@@ -59,7 +58,7 @@ test('program entry selection is prepared without mutation and survives admissio
 
 	sources.cartridgeBlua32MediaDirty = true;
 	const rebuild = prepareBlua32MediaBoot(sources, runtime, true);
-	assert.equal(rebuild!.rebuilt.cartridge!.entrySourcePath, 'experiments/actor.lua',
+	assert.equal(rebuild!.rebuilt.entrySourcePath, 'experiments/actor.lua',
 		'a later rebuild keeps the root of the installed generation, not the catalog boot default');
 	assert.equal(sources.currentBlua32Media.cartridge!.symbols!.metadata.compiledModulePaths[0], 'experiments/actor',
 		'preparing the rebuild does not replace the installed generation');

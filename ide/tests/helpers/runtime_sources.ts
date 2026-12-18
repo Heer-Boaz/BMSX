@@ -190,7 +190,6 @@ export function createTestRuntimeSourceState(
 	// These fixtures explicitly install the supplied source generations; they do
 	// not make the mutable authoring registry an installed-media owner.
 	sources.systemInstalledBlua32Sources = installedSources(systemLuaSources);
-	sources.systemSourceRevision = 0;
 	if (cartridgeLuaSources !== null) {
 		sources.cartridge!.installedBlua32Sources = installedSources(cartridgeLuaSources);
 		sources.cartridge!.installedSourceRevision = 0;
@@ -204,7 +203,6 @@ export function createTestSystemImageRuntimeSourceState(systemRom: Uint8Array, s
 	const catalog = admitFixtureContexts(layer, null, systemLuaSources, null, { system: layer.index.entries, cartridge: [] });
 	const sources = createRuntimeSourceState(layer, null, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextId: null });
 	sources.systemInstalledBlua32Sources = installedSources(systemLuaSources);
-	sources.systemSourceRevision = 0;
 	return sources;
 }
 
