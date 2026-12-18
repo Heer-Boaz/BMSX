@@ -22,7 +22,6 @@ RUN printf '%s\n' \
 	ninja-build=1.10.1-1 \
 	pkg-config=0.29.2-1 \
 	python3=3.9.2-3 \
-	qemu-user-static=1:5.2+dfsg-11+deb11u5 \
 	util-linux=2.36.1-8+deb11u2 \
 	xz-utils=5.2.5-2.1~deb11u1 \
 	&& rm -rf /var/lib/apt/lists/*

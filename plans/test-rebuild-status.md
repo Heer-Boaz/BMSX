@@ -260,7 +260,7 @@ Still open in the machine area:
   fixtures, and the Mini QEMU core smoke (`libretro_smoke.c`). The browser
   backends (WebGL2, WebGPU) are no longer compared with the software picture.
   Still in `tests/platform` for the inventory: the Studio, assistant, workspace
-  and tooling files. The Mini host build still runs its two QEMU CLI checks.
+  and tooling files. The Mini builds run nothing under QEMU any more.
 - **C++ tests** (80 `*_test.cpp`) and `tests/conformance/`: not inventoried.
   No suite runs `tests/conformance/behavior_graph`, `graph_viewport`,
   `lua_source` or `imgdec_streaming` (the last one still uses
