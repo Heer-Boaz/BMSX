@@ -148,7 +148,7 @@ Current artifact names encode that split:
 - `libbmsx.a` in its CMake build tree: C++ machine/runtime.
 - `dist/libretro_bmsx.so`: libretro core built around the C++ machine runtime.
 - `dist/host_headless.js` and `dist/host_cli.js`: IDE-free Node player modes with their statically linked runtime composition.
-- `dist/host_headless_tooling.js`: Node timelines, captures, scenario tests, IDE tests, and profiling.
+- `dist/host_headless_tooling.js`: Node timelines, captures, scenario tests, and profiling.
 
 ## Timing integration
 

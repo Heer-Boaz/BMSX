@@ -1,0 +1,1165 @@
+import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
+import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
+import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+import { callGuestClosure } from '../../tests/helpers/cpu_execution';
+import { runToFrameCount } from '../../tests/helpers/cpu_execution';
+import { Input } from '../../hosts/common/input/manager';
+import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
+import { HeadlessInputHub } from '../../hosts/node/headless/input';
+import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { cartridgeCard } from '../../tests/helpers/cartridge';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { AcceptedInterruptKind, CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/run_result';
+import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { integerConstant } from '../../toolchain/ts/lua/number';
+import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import {
+	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat, valueNil,
+} from '../../machine/ts/machine/cpu/values/value';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import {
+	COP0_CAUSE,
+	COP0_EXEC,
+	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
+	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
+	CPU_CAUSE_CODE_DATA_BUS_ERROR,
+	CPU_STATUS_SYSTEM_ENTRY,
+} from '../../machine/ts/spec/blua32/cop0';
+import {
+	BUS_FAULT_ACCESS_READ,
+	BUS_FAULT_ACCESS_U8,
+	BUS_FAULT_UNMAPPED,
+	IO_IRQ_MASK,
+	IO_IRQ_FLAGS,
+	IO_SYS_BUS_FAULT_ACCESS,
+	IO_SYS_BUS_FAULT_ACK,
+	IO_SYS_BUS_FAULT_ADDR,
+	IO_SYS_BUS_FAULT_CODE,
+	IRQ_VBLANK,
+} from '../../machine/ts/spec/bmsx/io';
+import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
+import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
+import { Machine } from '../../machine/ts/machine/machine';
+import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from '../../machine/ts/machine/save_state';
+import { Memory } from '../../machine/ts/machine/memory/memory';
+import { CART_ROM_BASE, IO_WORD_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
+import {
+	CpuExecutionResult,
+	CpuExecutionState,
+} from '../../machine/ts/machine/runtime/cpu_executor';
+import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
+import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, linkTestBlua32Pair, type TestBlua32Image, type TestBlua32ImagePair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../../tests/helpers/blua32';
+import { materializeCpuCompletionValues, parseLuaChunk } from '../../tests/helpers/cpu_test_harness';
+import {
+	ALL_EXECUTION_DOMAINS_MASK,
+	executionDomainBit,
+	SYSTEM_EXECUTION_DOMAIN_MASK,
+} from '../../machine/ts/spec/blua32/execution_domain';
+
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
+/** The address of word `word` of a function's body, behind its header word. */
+function bodyPc(image: Blua32ImageLayout, functionIndex: number, word = 0): number {
+	return image.functions[functionIndex].address + (1 + word) * INSTRUCTION_BYTES;
+}
+
+/** Runs until the next instruction is the one at `pc`. */
+function runToPc(cpu: CPU, pc: number): void {
+	cpu.setExecutionHook((_domain, at) => at === pc, ALL_EXECUTION_DOMAINS_MASK, 0);
+	assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
+	cpu.setExecutionHook(null, 0, 0);
+}
+
+const CART_LAUNCHER_SYSTEM_CODE = new Uint8Array(5 * INSTRUCTION_BYTES);
+writeAD(CART_LAUNCHER_SYSTEM_CODE, 0, Bc.KNUM, 0, 0);
+writeABC(CART_LAUNCHER_SYSTEM_CODE, 1, Bc.LDU32, 0, 0, 0);
+writeAD(CART_LAUNCHER_SYSTEM_CODE, 2, Bc.MTC0, 0, COP0_EXEC);
+writeAD(CART_LAUNCHER_SYSTEM_CODE, 3, Bc.RET0, 0, 1);
+writeAD(CART_LAUNCHER_SYSTEM_CODE, 4, Bc.RFE, 0, 0);
+const CART_LAUNCHER_SYSTEM_IMAGE_SOURCE: TestBlua32Source = {
+	systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
+	text: CART_LAUNCHER_SYSTEM_CODE,
+	functions: [
+		{ firstWord: 0, wordCount: 4 },
+		{ firstWord: 4, wordCount: 1 },
+	],
+	constants: [integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)],
+	startupFunctionIndex: 0,
+	irqFunctionIndex: 1,
+	exceptionFunctionIndex: 1,
+};
+
+function makeHaltTestImages(startupFunctionIndex: number): TestBlua32ImagePair {
+	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.HALT, 0, 0);
+	writeAD(code, 1, Bc.RET0, 0, 1);
+	writeAD(code, 2, Bc.RET0, 0, 1);
+	writeAD(code, 3, Bc.RFE, 0, 0);
+
+	writeAD(code, 4, Bc.FNEW, 0, 0);
+	writeAD(code, 5, Bc.RET1, 0, 2);
+	return linkRawTestBlua32Pair(
+		CART_LAUNCHER_SYSTEM_IMAGE_SOURCE,
+		{
+			text: code,
+			functions: [
+				{ firstWord: 0, wordCount: 2 },
+				{ firstWord: 2, wordCount: 1 },
+				{ firstWord: 3, wordCount: 1 },
+				{ firstWord: 4, wordCount: 2, maxStack: 1 },
+			],
+			closureRelocations: [{ wordIndex: 4, functionIndex: 0 }],
+			functionIds: ['halt', 'idle', 'interrupt_return', 'return_halt'],
+			startupFunctionIndex,
+			irqFunctionIndex: 2,
+			exceptionFunctionIndex: 2,
+		}, RAM_CODE_FIXTURE_BYTES,
+	);
+}
+
+const HALT_TEST_IMAGES = makeHaltTestImages(0);
+const HALT_CLOSURE_TEST_IMAGES = makeHaltTestImages(3);
+
+function makeHaltCpu(): {
+	memory: Memory;
+	cpu: CPU;
+	irqController: IrqController;
+	haltFunctionAddress: number;
+	cartIrqFunctionAddress: number;
+	systemExceptionFunctionAddress: number;
+} {
+	const { memory, cpu, irqController } = createTestBlua32PairCpu(HALT_TEST_IMAGES);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	return {
+		memory,
+		cpu,
+		irqController,
+		haltFunctionAddress: HALT_TEST_IMAGES.cartSymbols.functionAddresses[0],
+		cartIrqFunctionAddress: HALT_TEST_IMAGES.cartSymbols.functionAddresses[2],
+		systemExceptionFunctionAddress: HALT_TEST_IMAGES.systemSymbols.functionAddresses[1],
+	};
+}
+
+function makeCompletionLatchTestImage(): TestBlua32Image {
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+
+	writeAD(code, 0, Bc.FNEW, 0, 0);
+	writeAD(code, 1, Bc.RET1, 0, 2);
+	writeAD(code, 2, Bc.TNEW, 0, 0);
+	writeAD(code, 3, Bc.RET1, 0, 2);
+	writeAD(code, 4, Bc.RFE, 0, 0);
+	return linkRawTestSystemBlua32({
+		text: code,
+		functions: [
+			{ firstWord: 0, wordCount: 2 },
+			{ firstWord: 2, wordCount: 2, maxStack: 1 },
+			{ firstWord: 4, wordCount: 1 },
+		],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+		functionIds: ['return_function', 'return_table', 'interrupt_return'],
+		startupFunctionIndex: 0,
+		irqFunctionIndex: 2,
+		exceptionFunctionIndex: 2,
+	}, RAM_CODE_FIXTURE_BYTES);
+}
+
+const COMPLETION_LATCH_TEST_IMAGE = makeCompletionLatchTestImage();
+
+function makeRuntime(cpu: CPU, irqController: IrqController, sliceStats?: { begin: number; end: number }): Runtime {
+	const scheduler = new DeviceScheduler(cpu);
+	if (sliceStats) {
+		const beginCpuSlice = scheduler.beginCpuSlice.bind(scheduler);
+		const endCpuSlice = scheduler.endCpuSlice.bind(scheduler);
+		scheduler.beginCpuSlice = (budget) => {
+			beginCpuSlice(budget);
+			sliceStats.begin += 1;
+		};
+		scheduler.endCpuSlice = () => {
+			endCpuSlice();
+			sliceStats.end += 1;
+		};
+	}
+	const runtime = {
+		history: { stop: () => {} },
+		machine: {
+			cpu,
+			memory: cpu.memory,
+			irqController,
+			systemController: {
+				cpuHeld: () => false,
+				takeResetRequest: () => false,
+				},
+				gxGpu: { backendServiceBlocksMachine: () => false },
+			dmaController: { cpuBusHeld: () => false },
+			scheduler,
+		},
+		vblank: {
+			tickCompleted: false,
+		},
+		completionValues: [],
+		cpuExecution: null,
+		admitExternalCpuMutation: Runtime.prototype.admitExternalCpuMutation,
+		readCompletionValues: Runtime.prototype.readCompletionValues,
+		completionCallPending: Runtime.prototype.completionCallPending,
+	} as unknown as Runtime;
+	(runtime as unknown as { cpuExecution: CpuExecutionState }).cpuExecution = new CpuExecutionState(runtime);
+	return runtime;
+}
+
+function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }): {
+	cpu: CPU;
+	cpuExecution: CpuExecutionState;
+	images: TestBlua32ImagePair;
+	runtime: Runtime;
+} {
+	const systemCode = new Uint8Array(7 * INSTRUCTION_BYTES);
+	writeAD(systemCode, 0, Bc.KNUM, 0, 0);
+	writeABC(systemCode, 1, Bc.LDU32, 0, 0, 0);
+	writeAD(systemCode, 2, Bc.MTC0, 0, COP0_EXEC);
+	writeAD(systemCode, 3, Bc.RET0, 0, 1);
+	writeAD(systemCode, 4, Bc.RFE, 0, 0);
+	writeAD(systemCode, 5, Bc.KSHORT, 0, 0);
+	writeAD(systemCode, 6, Bc.RET0, 0, 1);
+	// The cart entry loads the system leaf, a ROM function value, and calls it.
+	const cartCode = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(cartCode, 0, Bc.KNUM, 0, 0);
+	writeABC(cartCode, 1, Bc.CALL, 0, 1, 1);
+	writeAD(cartCode, 2, Bc.KSHORT, 0, 0);
+	writeAD(cartCode, 3, Bc.RET0, 0, 1);
+	writeAD(cartCode, 4, Bc.RFE, 0, 0);
+	const images = linkRawTestBlua32Pair(
+		{
+			text: systemCode,
+			functions: [
+				{ firstWord: 0, wordCount: 4 },
+				{ firstWord: 4, wordCount: 1 },
+				{ firstWord: 5, wordCount: 2 },
+			],
+			constants: [integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)],
+			startupFunctionIndex: 0,
+			irqFunctionIndex: 1,
+			exceptionFunctionIndex: 1,
+		},
+		systemFunctionAddresses => ({
+			text: cartCode,
+			functions: [
+				{ firstWord: 0, wordCount: 4, maxStack: 1, kn: [{ kind: 'system_function', address: systemFunctionAddresses[2] }] },
+				{ firstWord: 4, wordCount: 1 },
+			],
+			startupFunctionIndex: 0,
+			irqFunctionIndex: 1,
+			exceptionFunctionIndex: 1,
+		}), RAM_CODE_FIXTURE_BYTES,
+	);
+	const memory = new Memory({ systemRom: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const irqController = new IrqController(memory);
+	const cpu = new CPU(memory, irqController, new ExecutionAddressSpace(memory));
+	const dma = new DmaController(memory, cpu, irqController, new DeviceScheduler(cpu));
+	memory.cartridgeController.connect(memory, irqController, dma);
+	cpu.reset();
+	runToPc(cpu, bodyPc(images.cartImage, 0));
+	assert.equal(cpu.getFrameDepth(), 1);
+	assert.equal(cpu.readFrameExecutionDomain(0), 0);
+	const runtime = makeRuntime(cpu, irqController, sliceStats);
+	return { cpu, cpuExecution: runtime.cpuExecution, images, runtime };
+}
+
+/** Runs the cart entry's first instruction: R0 then holds the system leaf. */
+function systemLeafClosure(cpu: CPU, images: TestBlua32ImagePair): Value {
+	runToPc(cpu, bodyPc(images.cartImage, 0, 1));
+	return cpu.readFrameRegister(0, 0);
+}
+
+function makeFrameState(): FrameState {
+	return {
+		updateExecuted: false,
+		cycleBudgetRemaining: 100,
+		cycleBudgetGranted: 100,
+		cycleCarryGranted: 0,
+		activeCpuUsedCycles: 0,
+	};
+}
+
+test('device scheduler ends an active CPU slice when instrumented execution throws', () => {
+	const { cpu } = makeCrossDomainHookRuntime({ begin: 0, end: 0 });
+	const scheduler = new DeviceScheduler(cpu);
+	const failure = new Error('execution hook failure');
+	cpu.setExecutionHook(
+		() => {
+			throw failure;
+		},
+		executionDomainBit(0),
+		0,
+	);
+
+	assert.throws(
+		() => scheduler.runCpuSlice(100),
+		(error) => error === failure,
+	);
+	assert.equal(scheduler.isCpuSliceActive(), false);
+});
+
+test('instrumented execution fence stops before a pending IRQ is delivered', () => {
+	const sliceStats = { begin: 0, end: 0 };
+	const { cpu, cpuExecution, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
+	const cartEntryPc = bodyPc(images.cartImage, 0);
+	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	runtime.machine.irqController.raise(IRQ_VBLANK);
+	cpu.setExecutionHook(
+		(executionDomainId, pc) => executionDomainId === 0 && pc === cartEntryPc,
+		executionDomainBit(0),
+		executionDomainBit(0),
+	);
+
+	assert.equal(cpuExecution.runWithBudget(makeFrameState()), CpuExecutionResult.ExecutionStopped);
+	assert.equal(cpu.getFrameDepth(), 1);
+	assert.equal(cpu.readFramePc(0), cartEntryPc);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
+	assert.deepEqual(sliceStats, { begin: 1, end: 1 });
+});
+
+test('instrumented maskable-interrupt fence does not delay a pending NMI', () => {
+	const sliceStats = { begin: 0, end: 0 };
+	const { cpu, cpuExecution, images } = makeCrossDomainHookRuntime(sliceStats);
+	const cartEntryPc = bodyPc(images.cartImage, 0);
+	cpu.requestNonMaskableInterrupt();
+	cpu.setExecutionHook(
+		(executionDomainId, pc) => executionDomainId === 0 && pc === cartEntryPc,
+		executionDomainBit(0),
+		executionDomainBit(0),
+	);
+
+	assert.equal(cpuExecution.runWithBudget(makeFrameState()), CpuExecutionResult.ExecutionStopped);
+	assert.equal(cpu.peekPendingInterrupt(), AcceptedInterruptKind.None);
+	assert.equal(cpu.getFrameDepth(), 1);
+	assert.equal(cpu.readFramePc(0), cartEntryPc);
+	assert.deepEqual(sliceStats, { begin: 1, end: 1 });
+});
+
+test('the guest advance keeps an address-based completion call pending at a debugger stop and resumes to base depth', () => {
+	const sliceStats = { begin: 0, end: 0 };
+	const { cpu, runtime, images } = makeCrossDomainHookRuntime(sliceStats);
+	const baseDepth = cpu.getFrameDepth();
+	const systemLeafPc = bodyPc(images.systemImage, 2);
+	cpu.beginCompletionCall(systemLeafClosure(cpu, images));
+	cpu.setExecutionHook(
+		(executionDomainId, pc) => executionDomainId === -1 && pc === systemLeafPc,
+		SYSTEM_EXECUTION_DOMAIN_MASK,
+		0,
+	);
+
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Stopped,
+	);
+	assert.equal(cpu.completionCallPending(), true);
+	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
+	assert.deepEqual(sliceStats, { begin: 1, end: 1 });
+
+	cpu.setExecutionHook(null, 0, 0);
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
+	);
+	assert.equal(cpu.completionCallPending(), false);
+	assert.equal(cpu.getFrameDepth(), baseDepth);
+	assert.deepEqual(sliceStats, { begin: 2, end: 2 });
+});
+
+test('the guest advance observes CPU hook reconfiguration at the next burst', () => {
+	const sliceStats = { begin: 0, end: 0 };
+	const { cpu, runtime, images } = makeCrossDomainHookRuntime(sliceStats);
+	cpu.beginCompletionCall(systemLeafClosure(cpu, images));
+	runtime.machine.scheduler.nextDeadline = () => runtime.machine.scheduler.nowCycles + 1;
+	let hookCalls = 0;
+	cpu.setExecutionHook(
+		() => {
+			hookCalls += 1;
+			cpu.setExecutionHook(null, 0, 0);
+			return false;
+		},
+		SYSTEM_EXECUTION_DOMAIN_MASK,
+		0,
+	);
+
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
+	);
+	assert.equal(hookCalls, 1);
+	assert.ok(sliceStats.begin > 1);
+	assert.equal(sliceStats.end, sliceStats.begin);
+});
+
+test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
+	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const closure = materializeCpuCompletionValues(cpu)[0];
+	const sliceStats = { begin: 0, end: 0 };
+	const runtime = makeRuntime(cpu, irqController, sliceStats);
+	const baseDepth = cpu.getFrameDepth();
+	const startCycle = runtime.machine.scheduler.nowCycles;
+	runtime.machine.systemController.cpuHeld = () => true;
+	runtime.machine.scheduler.nextDeadline = () => startCycle + 7;
+	cpu.beginCompletionCall(closure);
+
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Pending,
+	);
+	assert.equal(runtime.completionCallPending(), true);
+	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
+	assert.equal(runtime.machine.scheduler.nowCycles, startCycle);
+	assert.deepEqual(sliceStats, { begin: 0, end: 0 });
+});
+
+function makeMachine(
+	memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes),
+): Machine {
+	const input = {
+		getPlayerInput: () => ({
+			checkActionTriggered: () => false,
+			consumeAction: () => {},
+			popContext: () => {},
+			pushContext: () => {},
+		}),
+		beginFrame: () => {},
+	};
+	const machine = new Machine(memory, input as never, PSX_MACHINE_SPEC);
+	machine.resetDevices();
+	return machine;
+}
+
+function makeHaltFrameRuntime(): Runtime {
+	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
+	const runtime = new Runtime({
+		systemRomBytes: HALT_TEST_IMAGES.systemRomBytes,
+		cartridge: cartridgeCard(HALT_TEST_IMAGES.cartRomBytes),
+		machineModel: { ...PSX_MACHINE_SPEC, cpuFreqHz: 5_000 },
+	}, input);
+	runtime.boot();
+	runToPc(runtime.machine.cpu, bodyPc(HALT_TEST_IMAGES.cartImage, 0));
+	// Isolate IRQ waiting from automatically scheduled peripheral interrupts.
+	runtime.machine.scheduler.nextDeadline = () => Number.MAX_SAFE_INTEGER;
+	return runtime;
+}
+
+const CART_LAUNCHER_SYSTEM_LUA_SOURCE = `
+function irq() end
+function exception() end
+cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
+`;
+
+function makeCompiledCartCpu(
+	systemSource: string,
+	cartSource: string,
+	optLevel: OptimizationLevel = 0,
+): {
+	cpu: CPU;
+	memory: Memory;
+	irqController: IrqController;
+	images: TestBlua32ImagePair;
+} {
+	const system = compileLuaChunkToProgram(
+		parseLuaChunk(systemSource, 'system_vector'),
+		[],
+		{ entrySource: systemSource, programDomain: 'system' },
+	);
+	const cart = compileLuaChunkToProgram(
+		parseLuaChunk(cartSource, 'cart_vector'),
+		[],
+		{ entrySource: cartSource, programDomain: 'cart', optLevel },
+	);
+	const images = linkTestBlua32Pair(system, cart);
+	const { cpu, memory, irqController } = createTestBlua32PairCpu(images);
+	return { cpu, memory, irqController, images };
+}
+
+test('cartridge IRQ context survives an active coroutine and CPU restore', () => {
+	const { cpu, memory, irqController, images } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, `
+function irq(flags) end
+function exception() end
+local worker = coroutine.create(function()
+    halt_until_irq
+end)
+coroutine.resume(worker)
+`);
+	const coroutine = cpu.createTable(0, 2);
+	cpu.gc.tables.setStringKey(coroutine, cpu.stringPool.intern('create'), valueBuiltinFunction(BuiltinFunctionId.CoroutineCreate));
+	cpu.gc.tables.setStringKey(coroutine, cpu.stringPool.intern('resume'), valueBuiltinFunction(BuiltinFunctionId.CoroutineResume));
+	cpu.setGlobalByKey(cpu.stringPool.intern('coroutine'), valueTable(coroutine));
+	let result = RunResult.Yielded;
+	for (let step = 0; step < 10 && result === RunResult.Yielded; step += 1) result = cpu.run(100000);
+	assert.equal(result, RunResult.Halted);
+	const suspended = cpu.captureRuntimeState();
+	assert.notEqual(suspended.activeThreadAddress, suspended.rootThreadAddress);
+	cpu.restoreRuntimeState(cpu.captureRuntimeState());
+	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.readFrameExecutionDomain(cpu.getFrameDepth() - 1), 0);
+	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), images.cartVectors.irqFunctionAddress);
+});
+
+
+function assertVblankIrqClear(memory: Memory, irqController: IrqController): void {
+	assert.equal(irqController.hasAssertedMaskableInterruptLine(), false);
+	assert.equal(memory.readIoU32(IO_IRQ_FLAGS), 0);
+	assert.equal(memory.readIoU32(IO_IRQ_MASK), 0);
+}
+
+function assertVblankIrqAsserted(memory: Memory, irqController: IrqController): void {
+	assert.equal(irqController.hasAssertedMaskableInterruptLine(), true);
+	assert.equal((memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) !== 0, true);
+	assert.equal(memory.readIoU32(IO_IRQ_MASK), IRQ_VBLANK);
+}
+
+function assertFrameFunctionAddresses(cpu: CPU, expected: readonly number[]): void {
+	assert.equal(cpu.getFrameDepth(), expected.length);
+	for (let frameIndex = 0; frameIndex < expected.length; frameIndex += 1) {
+		assert.equal(cpu.readFrameFunctionAddress(frameIndex), expected[frameIndex]);
+	}
+}
+
+function assertInterruptFrameActive(cpu: CPU): void {
+	assertFrameFunctionAddresses(cpu, [
+		HALT_TEST_IMAGES.cartSymbols.functionAddresses[0],
+		HALT_TEST_IMAGES.cartSymbols.functionAddresses[2],
+	]);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), false);
+}
+
+function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU, irqController: IrqController): void {
+	irqController.acknowledge(IRQ_VBLANK);
+	runtime.cpuExecution.runWithBudget(state);
+	assert.equal(cpu.getFrameDepth(), 0);
+}
+
+test('CPU closure calls that execute HALT without a scheduled interrupt park without host exception', () => {
+	const { cpu, irqController } = createTestBlua32PairCpu(HALT_CLOSURE_TEST_IMAGES);
+	runToPc(cpu, bodyPc(HALT_CLOSURE_TEST_IMAGES.cartImage, 3, 1));
+	const haltClosure = cpu.readFrameRegister(0, 0);
+	const runtime = makeRuntime(cpu, irqController);
+
+	const out = callGuestClosure(runtime, haltClosure, EMPTY_CALL_ARGS);
+
+	assert.equal(cpu.isHaltedUntilIrq(), true);
+	assert.equal(cpu.getFrameDepth(), 2);
+	assert.deepEqual(out, []);
+});
+
+for (const isVararg of [false, true]) {
+	test(`IRQ between CALL and ${isVararg ? 'FUNCV' : 'FUNCF'} preserves omitted arguments`, () => {
+		const code = new Uint8Array(8 * INSTRUCTION_BYTES);
+		// Pass one argument. The slot beyond it still holds an unrelated integer.
+		writeAD(code, 0, Bc.FNEW, 0, 0);
+		writeAD(code, 1, Bc.KSHORT, 1, 42);
+		writeAD(code, 2, Bc.KSHORT, 2, 8);
+		writeABC(code, 3, Bc.CALL, 0, 3, 2);
+		writeAD(code, 4, Bc.HALT, 0, 0);
+		writeAD(code, 5, Bc.RET0, 0, 1);
+		writeAD(code, 6, Bc.RET, 0, 3);
+		writeAD(code, 7, Bc.RFE, 0, 0);
+		const images = linkRawTestBlua32Pair(CART_LAUNCHER_SYSTEM_IMAGE_SOURCE, {
+			text: code,
+			functions: [
+				{ firstWord: 0, wordCount: 6, maxStack: 3 },
+				{ firstWord: 6, wordCount: 1, numParams: 2, maxStack: 4, isVararg },
+				{ firstWord: 7, wordCount: 1 },
+			],
+			closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+			startupFunctionIndex: 0,
+			irqFunctionIndex: 2,
+			exceptionFunctionIndex: 2,
+		}, RAM_CODE_FIXTURE_BYTES);
+		const { cpu } = createTestBlua32PairCpu(images);
+		runToPc(cpu, bodyPc(images.cartImage, 0, 3));
+		cpu.run(1); // Issue the CALL outside the instrumented loop.
+		assert.equal(cpu.readFramePc(1), images.cartImage.functions[1].address);
+		cpu.requestNonMaskableInterrupt();
+		assert.equal(cpu.enterPendingInterrupt(), true);
+		runToPc(cpu, bodyPc(images.cartImage, 0, 4));
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(42));
+		assert.equal(cpu.readFrameRegister(0, 1), valueNil());
+	});
+}
+
+test('exception return depth names the outer continuation across a nested NMI', () => {
+	const { cpu, memory, irqController } = makeHaltCpu();
+	const depth = cpu.getFrameDepth();
+	const pc = cpu.readFramePc(depth - 1);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
+	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), depth);
+	cpu.requestNonMaskableInterrupt();
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.getFrameDepth(), depth + 2);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), depth, 'nested exception does not replace the outer return target');
+	assert.ok(runToFrameCount(cpu, depth, 100), 'both handlers return');
+	assert.equal(cpu.getFrameDepth(), depth);
+	assert.equal(cpu.readFramePc(depth - 1), pc, 'actual RFE returns without executing the interrupted instruction');
+	assert.equal(cpu.isUserMode(), true);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
+});
+
+test('explicit-domain completion retains dynamic captures and accepts arguments above a parked cart', () => {
+	const { cpu } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, `
+local amount = 7
+operation = function(value) amount = amount + value; return amount end
+while true do end
+`);
+	assert.equal(cpu.run(2000), RunResult.Yielded);
+	const baseDepth = cpu.getFrameDepth();
+	const pc = cpu.readFramePc(baseDepth - 1);
+	const closure = cpu.getGlobalByKey(cpu.stringPool.find('operation')!);
+	for (const [argument, expected] of [[3, 10], [5, 15]]) {
+		cpu.beginCompletionCall(closure, [valueInteger(argument)]);
+		assert.equal(cpu.run(2000), RunResult.Returned, 'the run ends where the call returns to the parked cart');
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(expected)]);
+		assert.equal(cpu.readFramePc(baseDepth - 1), pc);
+	}
+});
+
+test('a host call ends the wait of the frame it runs above', () => {
+	// The waiting frame keeps a closure of 'idle' in R0 for the host call above it.
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.FNEW, 0, 0);
+	writeAD(code, 1, Bc.HALT, 0, 0);
+	writeAD(code, 2, Bc.RET0, 0, 1);
+	writeAD(code, 3, Bc.RET0, 0, 1);
+	writeAD(code, 4, Bc.RFE, 0, 0);
+	const images = linkRawTestBlua32Pair(CART_LAUNCHER_SYSTEM_IMAGE_SOURCE, {
+		text: code,
+		functions: [{ firstWord: 0, wordCount: 3, maxStack: 1 }, { firstWord: 3, wordCount: 1 }, { firstWord: 4, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+		irqFunctionIndex: 2,
+		exceptionFunctionIndex: 2,
+	}, RAM_CODE_FIXTURE_BYTES);
+	const { cpu, irqController } = createTestBlua32PairCpu(images);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const runtime = makeRuntime(cpu, irqController);
+	const baseDepth = cpu.getFrameDepth();
+	const completionPc = bodyPc(images.cartImage, 1);
+
+	cpu.beginCompletionCall(cpu.readFrameRegister(baseDepth - 1, 0));
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+	const suspendedState = cpu.captureRuntimeState();
+	assert.equal(suspendedState.waitingForInterrupt, false);
+	cpu.restoreRuntimeState(suspendedState);
+
+	runtime.machine.cpu.setExecutionHook(
+		(executionDomainId, pc) => executionDomainId === 0 && pc === completionPc,
+		executionDomainBit(0),
+		0,
+	);
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Stopped,
+	);
+	assert.equal(cpu.completionCallPending(), true);
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+
+	runtime.machine.cpu.setExecutionHook(null, 0, 0);
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
+	);
+	assert.equal(cpu.completionCallPending(), false);
+	assert.equal(cpu.getFrameDepth(), baseDepth);
+	// The frame below runs again and re-tests its condition, as after any wake-up.
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+});
+
+test('IRQ mask starts closed and gates pending maskable IRQs', () => {
+	const { memory, cpu, irqController: irq } = makeHaltCpu();
+
+	irq.raise(IRQ_VBLANK);
+	assert.equal(memory.readIoU32(IO_IRQ_MASK), 0);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), false);
+
+	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	assert.equal(memory.readIoU32(IO_IRQ_MASK), IRQ_VBLANK);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
+
+	memory.writeMappedWord(IO_IRQ_MASK, 0);
+	assert.equal(memory.readIoU32(IO_IRQ_MASK), 0);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), false);
+});
+
+test('completion-call return routing survives save-state through the raw CPU latch', () => {
+	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const closure = materializeCpuCompletionValues(cpu)[0];
+	const closureKey = cpu.stringPool.intern('completion_call');
+	cpu.setGlobalByKey(closureKey, closure);
+
+	cpu.beginCompletionCall(closure);
+	assert.equal(cpu.run(1), RunResult.Yielded);
+	const state = cpu.captureRuntimeState();
+	assert.equal(cpu.getFrameDepth(), 1);
+	assert.equal(cpu.rootThread.currentFrame!.returnToCompletionLatch, true);
+
+	cpu.restoreRuntimeState(state);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const restoredTable = valuePayload(materializeCpuCompletionValues(cpu)[0]);
+	cpu.collectTrackedHeapBytes();
+	assert.equal(valuePayload(materializeCpuCompletionValues(cpu)[0]), restoredTable);
+
+	const restoredClosure = cpu.getGlobalByKey(closureKey);
+	const runtime = makeRuntime(cpu, irqController);
+	const results = callGuestClosure(runtime, restoredClosure);
+	assert.equal(results, runtime.readCompletionValues());
+	const borrowedTable = valuePayload(results[0]);
+	cpu.collectTrackedHeapBytes();
+	assert.equal(valuePayload(results[0]), borrowedTable);
+});
+
+test('a host call leaves its completion frame pending when the driver hits a breakpoint', () => {
+	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const closure = materializeCpuCompletionValues(cpu)[0];
+	const runtime = makeRuntime(cpu, irqController);
+	const closurePc = bodyPc(COMPLETION_LATCH_TEST_IMAGE.image, 1);
+	runtime.machine.cpu.setExecutionHook(
+		(executionDomainId, pc) => executionDomainId === -1 && pc === closurePc,
+		SYSTEM_EXECUTION_DOMAIN_MASK,
+		0,
+	);
+	const before = runtime.machine.scheduler.nowCycles;
+
+	assert.deepEqual(callGuestClosure(runtime, closure), []);
+	assert.equal(runtime.machine.scheduler.nowCycles, before, 'the breakpoint stops before the first instruction');
+	assert.equal(runtime.machine.scheduler.isCpuSliceActive(), false);
+	assert.equal(runtime.completionCallPending(), true);
+	assert.equal(cpu.readFramePc(0), closurePc);
+
+	runtime.machine.cpu.setExecutionHook(null, 0, 0);
+	// The call's frame is the thread's first: the run ends on the empty thread, not on a return to a caller.
+	assert.equal(
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Pending,
+	);
+	assert.equal(runtime.completionCallPending(), false);
+	assert.equal(runtime.readCompletionValues().length, 1);
+});
+
+test('frame loop yields after HALT instead of continuing in the same host slice', () => {
+	const runtime = makeHaltFrameRuntime();
+	runtime.frameLoop.beginFrameState(runtime.timing.cycleBudgetPerFrame, 0);
+
+	const progressed = runtime.frameLoop.tickUpdate();
+
+	assert.equal(progressed, false);
+	assert.equal(runtime.pendingCall, 'entry');
+	assert.equal(runtime.machine.cpu.isHaltedUntilIrq(), true);
+	assert.notEqual(runtime.frameLoop.currentFrameState, null);
+});
+
+test('HALT consumes an interrupt accepted before the wait instruction', () => {
+	const runtime = makeHaltFrameRuntime();
+	const cpu = runtime.machine.cpu;
+	const irqController = runtime.machine.irqController;
+	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	irqController.raise(IRQ_VBLANK);
+
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.captureRuntimeState().interruptEventPending, true);
+	irqController.acknowledge(IRQ_VBLANK);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+
+	assert.equal(cpu.getFrameDepth(), 0);
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+	assert.equal(cpu.captureRuntimeState().interruptEventPending, false);
+});
+
+test('frame loop vectors a pending IRQ above a halted cart frame', () => {
+	const runtime = makeHaltFrameRuntime();
+	const cpu = runtime.machine.cpu;
+	const irqController = runtime.machine.irqController;
+
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.equal(cpu.isHaltedUntilIrq(), true);
+	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+
+	irqController.raise(IRQ_VBLANK);
+	const state = makeFrameState();
+	const tickCompleted = runtime.cpuExecution.runStoppedCpu(state);
+
+	assert.equal(tickCompleted, false);
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+	assert.equal(cpu.getFrameDepth(), 2);
+	assertInterruptFrameActive(cpu);
+
+	returnFromInterruptFrame(runtime, state, cpu, irqController);
+	assert.equal(cpu.isHaltedUntilIrq(), false);
+	assert.equal((irqController.captureState().pendingFlags & IRQ_VBLANK) === 0, true);
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
+});
+
+test('linked system and cart handlers remain distinct across CPU save-state', () => {
+	const systemSource = `
+bss system_seen: word
+local irq_ack_addr<const> = 0x08000004
+local irq_mask_addr<const> = 0x08000008
+local irq_vblank<const> = 0x0004
+function irq(flags)
+	*system_seen = flags
+	mem[irq_ack_addr] = flags
+end
+function exception() end
+mem[irq_mask_addr] = irq_vblank
+halt_until_irq
+cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
+`;
+	const cartSource = `
+bss cart_seen: word
+local irq_ack_addr<const> = 0x08000004
+local irq_mask_addr<const> = 0x08000008
+local irq_vblank<const> = 0x0004
+function irq(flags)
+	*cart_seen = flags
+	mem[irq_ack_addr] = flags
+end
+function exception() end
+mem[irq_mask_addr] = irq_vblank
+halt_until_irq
+`;
+	const system = compileLuaChunkToProgram(parseLuaChunk(systemSource, 'system'), [], {
+		entrySource: systemSource,
+		programDomain: 'system',
+	});
+	const cart = compileLuaChunkToProgram(parseLuaChunk(cartSource, 'cart'), [], {
+		entrySource: cartSource,
+		programDomain: 'cart',
+	});
+	const linked = linkTestBlua32Pair(system, cart);
+	const systemSeenAddress = linked.systemImage.header.bssAddress;
+	const cartSeenAddress = linked.cartImage.header.bssAddress;
+	const memory = new Memory({ systemRom: linked.systemRomBytes, cartridge: cartridgeCard(linked.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const irqController = new IrqController(memory);
+	const executionAddressSpace = new ExecutionAddressSpace(memory);
+	const cpu = new CPU(memory, irqController, executionAddressSpace);
+	cpu.reset();
+	assert.equal(cpu.run(100000), RunResult.Halted);
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.run(100000), RunResult.Halted);
+	assert.equal(memory.readMappedU32LE(systemSeenAddress), IRQ_VBLANK);
+	assert.equal(memory.readMappedU32LE(cartSeenAddress), 0);
+	const saved = cpu.captureRuntimeState();
+	assert.notEqual(saved.systemGlobals.base, saved.globals.base, 'same-name ordinary and system IRQ slots are in different banks');
+	cpu.restoreRuntimeState(saved);
+
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.equal(memory.readMappedU32LE(cartSeenAddress), IRQ_VBLANK);
+});
+
+test('CPU save-state captured inside an interrupt frame restores and returns to the cart frame', () => {
+	const runtime = makeHaltFrameRuntime();
+	const cpu = runtime.machine.cpu;
+	const irqController = runtime.machine.irqController;
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	irqController.raise(IRQ_VBLANK);
+	const state = makeFrameState();
+	runtime.cpuExecution.runStoppedCpu(state);
+	assertInterruptFrameActive(cpu);
+
+	const snapshot = cpu.captureRuntimeState();
+	cpu.restoreRuntimeState(snapshot);
+	assertInterruptFrameActive(cpu);
+
+	returnFromInterruptFrame(runtime, state, cpu, irqController);
+	irqController.raise(IRQ_VBLANK);
+	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
+});
+
+test('CPU mapped bus errors enter the system exception vector without committing a faulting tail', () => {
+	const unmappedAddress = 0x06000000;
+	const systemCode = new Uint8Array(14 * INSTRUCTION_BYTES);
+	writeAD(systemCode, 0, Bc.KNUM, 0, 0);
+	writeABC(systemCode, 1, Bc.LDU32, 0, 0, 0);
+	writeAD(systemCode, 2, Bc.MTC0, 0, COP0_EXEC);
+	writeAD(systemCode, 3, Bc.RET0, 0, 1);
+	writeAD(systemCode, 4, Bc.MFC0, 0, COP0_CAUSE);
+	writeAD(systemCode, 5, Bc.RFE, 0, 0);
+	writeAD(systemCode, 6, Bc.KNUM, 0, 1);
+	writeAD(systemCode, 7, Bc.KSHORT, 1, 1);
+	writeAD(systemCode, 8, Bc.KSHORT, 2, 1);
+	writeAD(systemCode, 9, Bc.KSHORT, 3, 1);
+	writeAD(systemCode, 10, Bc.KSHORT, 4, 1);
+	writeAD(systemCode, 11, Bc.KSHORT, 5, 1);
+	writeABC(systemCode, 12, Bc.STWORDS, 1, 0, 5);
+	writeAD(systemCode, 13, Bc.RET0, 0, 1);
+	const systemSource: TestBlua32Source = {
+		text: systemCode,
+		constants: [
+			integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET),
+			integerConstant(IO_SYS_BUS_FAULT_CODE - IO_WORD_SIZE),
+		],
+		functions: [
+			{ firstWord: 0, wordCount: 4 },
+			{ firstWord: 4, wordCount: 2 },
+			{ firstWord: 6, wordCount: 8, maxStack: 6 },
+		],
+		functionIds: ['cart_launcher', 'system_exception', 'system_bus_burst'],
+		startupFunctionIndex: 0,
+		irqFunctionIndex: 1,
+		exceptionFunctionIndex: 1,
+	};
+	const cartCode = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(cartCode, 0, Bc.KNUM, 0, 0);
+	writeAD(cartCode, 1, Bc.KSHORT, 1, 1);
+	writeABC(cartCode, 2, Bc.LDW, 1, 0, 0);
+	writeAD(cartCode, 3, Bc.RET1, 1, 2);
+	writeAD(cartCode, 4, Bc.RFE, 0, 0);
+	const images = linkRawTestBlua32Pair(systemSource, {
+		text: cartCode,
+		constants: [integerConstant(unmappedAddress)],
+		functions: [
+			{ firstWord: 0, wordCount: 4, maxStack: 2 },
+			{ firstWord: 4, wordCount: 1 },
+		],
+		functionIds: ['user_bus_load', 'cart_irq'],
+		startupFunctionIndex: 0,
+		irqFunctionIndex: 1,
+		exceptionFunctionIndex: 1,
+	}, RAM_CODE_FIXTURE_BYTES);
+	const { memory, cpu } = createTestBlua32PairCpu(images);
+	const systemExceptionAddress = images.systemSymbols.functionAddresses[1];
+
+	runToPc(cpu, bodyPc(images.systemImage, 1));
+	const loadFault = cpu.captureRuntimeState();
+	assert.equal(loadFault.causeWord, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+	assert.equal(loadFault.epcWord, bodyPc(images.cartImage, 0, 2));
+	assert.equal(loadFault.badAddressWord, 0);
+	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), systemExceptionAddress);
+	assert.equal(cpu.readFrameRegister(0, 1), valueInteger(1));
+	loadFault.epcWord += INSTRUCTION_BYTES;
+	cpu.restoreRuntimeState(loadFault);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);
+
+	memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
+	memory.readMappedU8(unmappedAddress);
+	const systemBurstImage = linkRawTestSystemBlua32({
+		...systemSource,
+		startupFunctionIndex: 2,
+	}, RAM_CODE_FIXTURE_BYTES);
+	memory.installSystemRom(systemBurstImage.romBytes);
+	cpu.reset();
+	runToPc(cpu, bodyPc(systemBurstImage.image, 1));
+	const burstFault = cpu.captureRuntimeState();
+	assert.equal(burstFault.causeWord, CPU_CAUSE_CODE_DATA_BUS_ERROR);
+	assert.equal(burstFault.epcWord, bodyPc(systemBurstImage.image, 2, 6));
+	assert.equal(burstFault.statusWord, CPU_STATUS_SYSTEM_ENTRY << 2);
+	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), systemBurstImage.symbols.functionAddresses[1]);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE - IO_WORD_SIZE), 1);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), unmappedAddress);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U8);
+});
+
+test('CPU mapped memory accepts byte addresses and four-byte-aligned f64 addresses', () => {
+	const byteAddress = RAM_BASE + 0x101;
+	const f64Address = RAM_BASE + 0x104;
+	const code = new Uint8Array(7 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.KNUM, 0, 0);
+	writeABC(code, 1, Bc.LDU8, 1, 0, 0);
+	writeAD(code, 2, Bc.KNUM, 0, 1);
+	writeABC(code, 3, Bc.LDF64, 2, 0, 0);
+	writeAD(code, 4, Bc.RET, 1, 3);
+	writeAD(code, 5, Bc.HALT, 0, 0);
+	writeAJ(code, 6, Bc.JMP, 0, -2);
+
+	const image = linkRawTestSystemBlua32({
+		text: code,
+		constants: [integerConstant(byteAddress), integerConstant(f64Address)],
+		functions: [
+			{ firstWord: 0, wordCount: 5, maxStack: 3 },
+			{ firstWord: 5, wordCount: 2 },
+		],
+		functionIds: ['mapped_memory', 'interrupt_halt'],
+		startupFunctionIndex: 0,
+		irqFunctionIndex: 1,
+		exceptionFunctionIndex: 1,
+	}, RAM_CODE_FIXTURE_BYTES);
+	const { memory, cpu } = createTestSystemCpu(image);
+	memory.writeMappedU8(byteAddress, 0x5a);
+	memory.writeMappedF64LE(f64Address, Math.PI);
+
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0x5a), valueFloat(Math.PI)]);
+});
+
+test('CPU address errors vector before any mapped-memory bus cycle or destination commit', () => {
+	const alignedAddress = RAM_BASE + 0x100;
+	const faultAddress = alignedAddress + 1;
+	const cases = [
+		{ name: 'LOAD_MEM_D u16', op: Bc.LDU16, operandC: 0, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },
+		{ name: 'LOAD_MEM f64', op: Bc.LDF64, operandC: 0, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD },
+		{ name: 'STORE_MEM_D u32', op: Bc.STU32, operandC: 0, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
+		{ name: 'STORE_MEM f64', op: Bc.STF64, operandC: 0, valueCount: 1, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
+		{ name: 'STORE_MEM_WORDS', op: Bc.STWORDS, operandC: 2, valueCount: 2, cause: CPU_CAUSE_CODE_ADDRESS_ERROR_STORE },
+	] as const;
+
+	for (const testCase of cases) {
+		const memoryInstruction = 3 + testCase.valueCount;
+		const instructionCount = memoryInstruction + 2;
+		const code = new Uint8Array(instructionCount * INSTRUCTION_BYTES);
+		writeAD(code, 0, Bc.HALT, 0, 0);
+		writeAJ(code, 1, Bc.JMP, 0, -2);
+		writeAD(code, 2, Bc.KNUM, 0, 0);
+		for (let value = 0; value < testCase.valueCount; value += 1) {
+			writeAD(code, 3 + value, Bc.KSHORT, 1 + value, 1);
+		}
+		writeABC(code, memoryInstruction, testCase.op, 1, 0, testCase.operandC);
+		writeAD(code, memoryInstruction + 1, Bc.RET0, 0, 1);
+
+		const image = linkRawTestSystemBlua32({
+			text: code,
+			constants: [integerConstant(faultAddress)],
+			functions: [
+				{ firstWord: 0, wordCount: 2 },
+				{ firstWord: 2, wordCount: instructionCount - 2, maxStack: testCase.valueCount + 1 },
+			],
+			functionIds: ['system_exception', `address_error/${testCase.name}`],
+			startupFunctionIndex: 1,
+			irqFunctionIndex: 0,
+			exceptionFunctionIndex: 0,
+		}, RAM_CODE_FIXTURE_BYTES);
+		const { memory, cpu } = createTestSystemCpu(image);
+		memory.writeMappedU32LE(alignedAddress, 0x11223344);
+		memory.writeMappedU32LE(alignedAddress + 4, 0x55667788);
+		memory.writeMappedU32LE(alignedAddress + 8, 0x99aabbcc);
+		const faultSequence = memory.readBusFaultSequence();
+
+		assert.equal(cpu.run(1000), RunResult.Halted, testCase.name);
+		const state = cpu.captureRuntimeState();
+		assert.equal(state.causeWord, testCase.cause, testCase.name);
+		assert.equal(state.epcWord, bodyPc(image.image, 1, memoryInstruction - 2), testCase.name);
+		assert.equal(state.badAddressWord, faultAddress, testCase.name);
+		assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), image.symbols.functionAddresses[0], testCase.name);
+		assert.equal(memory.readBusFaultSequence(), faultSequence, testCase.name);
+		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(1), testCase.name);
+		assert.deepEqual([
+			memory.readMappedU32LE(alignedAddress),
+			memory.readMappedU32LE(alignedAddress + 4),
+			memory.readMappedU32LE(alignedAddress + 8),
+		], [0x11223344, 0x55667788, 0x99aabbcc], testCase.name);
+	}
+});
+
+test('CPU runtime snapshot preserves nested table object identities', () => {
+	const { cpu } = makeHaltCpu();
+	const rootName = cpu.stringPool.intern('root');
+	const childKey = cpu.stringPool.intern('child');
+	const parentKey = cpu.stringPool.intern('parent');
+	const objectKeyName = cpu.stringPool.intern('object_key');
+	const root = cpu.createTable(0, 64);
+	const child = cpu.createTable(0, 1);
+	const objectKey = cpu.createTable(0, 0);
+	cpu.gc.tables.setStringKey(child, parentKey, valueTable(root));
+	cpu.gc.tables.setStringKey(root, childKey, valueTable(child));
+	cpu.gc.tables.setStringKey(root, objectKeyName, valueTable(objectKey));
+	cpu.gc.tables.set(root, valueTable(objectKey), valueTable(child));
+	cpu.setGlobalByKey(rootName, valueTable(root));
+	const snapshot = cpu.captureRuntimeState();
+	cpu.restoreRuntimeState(snapshot);
+
+	const restoredRoot = valuePayload(cpu.getGlobalByKey(rootName));
+	const restoredChild = valuePayload(cpu.gc.tables.getStringKey(restoredRoot, childKey));
+	const restoredObjectKey = cpu.gc.tables.getStringKey(restoredRoot, objectKeyName);
+	assert.notEqual(restoredChild, restoredRoot);
+	assert.equal(valuePayload(cpu.gc.tables.getStringKey(restoredChild, parentKey)), restoredRoot);
+	assert.equal(valuePayload(cpu.gc.tables.get(restoredRoot, restoredObjectKey)), restoredChild);
+});
+
+test('frame scheduler does not burn active CPU budget while halted for IRQ without host time', () => {
+	const runtime = makeHaltFrameRuntime();
+
+	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
+	assert.equal(runtime.machine.cpu.isHaltedUntilIrq(), true);
+	const frameState = runtime.frameLoop.currentFrameState!;
+	const remaining = frameState.cycleBudgetRemaining;
+
+	runtime.frameScheduler.run(0);
+
+	assert.equal(frameState.cycleBudgetRemaining, remaining);
+	assert.equal(runtime.machine.cpu.isHaltedUntilIrq(), true);
+});
+
+test('frame scheduler discards host time spent waiting for GPU backend execution', () => {
+	const runtime = makeHaltFrameRuntime();
+	let backendBlocked = true;
+	runtime.machine.gxGpu.backendServiceBlocksMachine = () => backendBlocked;
+
+	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
+	assert.equal(runtime.frameLoop.currentFrameState, null);
+
+	backendBlocked = false;
+	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
+	assert.equal(runtime.frameLoop.currentFrameState, null);
+
+	runtime.frameScheduler.run(runtime.timing.frameDurationMs);
+	assert.notEqual(runtime.frameLoop.currentFrameState, null);
+});
+
+test('IRQ state restore preserves asserted line and cart-visible flags', () => {
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	const irq = new IrqController(memory);
+
+	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	irq.raise(IRQ_VBLANK);
+	const state = irq.captureState();
+	irq.reset();
+
+	assertVblankIrqClear(memory, irq);
+
+	irq.restoreState(state);
+
+	assertVblankIrqAsserted(memory, irq);
+});
+
+test('Machine full-state restore preserves asserted IRQ line and cart-visible flags', () => {
+	const machine = makeMachine();
+
+	machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	machine.irqController.raise(IRQ_VBLANK);
+	const state = captureMachineState(machine);
+	machine.irqController.reset();
+
+	assertVblankIrqClear(machine.memory, machine.irqController);
+
+	restoreMachineState(machine, state);
+
+	assertVblankIrqAsserted(machine.memory, machine.irqController);
+});
+
+test('Machine save-state restore preserves asserted IRQ line and cart-visible flags', () => {
+	const machine = makeMachine();
+
+	machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
+	machine.irqController.raise(IRQ_VBLANK);
+	const state = captureMachineSaveState(machine);
+	machine.irqController.reset();
+
+	assertVblankIrqClear(machine.memory, machine.irqController);
+
+	restoreMachineSaveState(machine, state);
+
+	assertVblankIrqAsserted(machine.memory, machine.irqController);
+});

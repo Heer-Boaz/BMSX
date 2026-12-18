@@ -277,11 +277,18 @@ Still open in the machine area:
     `platform` suites, the manual and game guest tests in `tests/carts` (kept:
     `studio_test`, `emptycart`'s BIOS builtins, two render-parity timelines),
     21 unused Lua fixtures and every helper no suite reaches.
-  - Open: the unrun Studio and profiling files in
-    `tests/conformance/runtime_replay` (waiting for approval); moving the
-    Studio tests (`tests/studio`, the Studio services in `tests/rompacker`,
-    `tests/ide/user_io_authoring.mjs`, the `ide` suite) into Studio's own
-    folder.
+  - `tests/conformance/runtime_replay` keeps its runner, cartridge build,
+    the two TS runners, `host_rewind.lua` and the observation; its unrun Studio
+    and profiling files are gone (`8e3fac1d1`).
+  - Dedicated test carts keep their guest tests in `carts/<cart>/tests/`
+    (`renderhwtest`, `vblanktest`, `studio_test`).
+- **Studio tests in Studio's folder: done** (2026-12-18). `tests/studio`, the
+  Studio services from `tests/rompacker`, the language-help test and
+  `user_io_authoring.mjs` live in `ide/tests/`, their helpers and fixtures in
+  `ide/tests/helpers` and `ide/tests/fixtures`, together with the headless
+  harness from `ide/testing`. The `ide` suite and the tooling host's
+  `--ide-test` mode are gone; the `ide-authoring` flow is a stage of the full
+  suite. The compiler corpus stays in `tests/toolchain`.
 
 ## Budget
 
@@ -309,8 +316,7 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Studio tests into Studio's own folder.
-2. Compiler front end and Studio memory: one Studio holds about 300 MB and
+1. Compiler front end and Studio memory: one Studio holds about 300 MB and
    2.4M objects; look at allocation and retention with the front-end work.
 
 No machine contract does not mean no product contract. The inventory checks

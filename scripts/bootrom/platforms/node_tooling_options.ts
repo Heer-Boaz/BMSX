@@ -10,8 +10,7 @@ export type NodeToolingMode =
 	| { kind: 'plain' }
 	| ({ kind: 'timeline' } & CaptureModePaths)
 	| ({ kind: 'host-test'; caseName?: string } & CaptureModePaths)
-	| { kind: 'control'; port: number; stepped: boolean; workspaceRoot?: string }
-	| ({ kind: 'ide-test' } & CaptureModePaths);
+	| { kind: 'control'; port: number; stepped: boolean; workspaceRoot?: string };
 
 export interface NodeToolingOptions {
 	debug: boolean;
@@ -41,7 +40,6 @@ Options:
   --input-timeline <file>    Schedule a JSON input/capture timeline.
   --test <file>              Run a packaged Lua test suite.
   --case <name>              Select one named case from --test.
-  --ide-test <file>          Run a host-side Studio test.
   --capture-dir <dir>        Store timeline or test captures separately from the source.
   --control <port>           Live host control on loopback TCP (0 chooses a port).
   --stepped-control          Advance the virtual host clock only for frame requests from --control.
@@ -128,12 +126,11 @@ export function parseNodeToolingOptions(
 				index += 2;
 				continue;
 			case '--input-timeline':
-			case '--test':
-			case '--ide-test': {
+			case '--test': {
 				if (mode.kind !== 'plain') throw new Error('Only one tooling mode may be selected.');
 				const source = path.resolve(requiredNodeOptionValue(argv, index, argument));
 				mode = {
-					kind: argument === '--input-timeline' ? 'timeline' : argument === '--test' ? 'host-test' : 'ide-test',
+					kind: argument === '--input-timeline' ? 'timeline' : 'host-test',
 					path: source,
 					captureDirectory: path.join(path.dirname(source), 'screenshots'),
 				};
@@ -175,11 +172,11 @@ export function parseNodeToolingOptions(
 		mode.stepped = true;
 	}
 	if (captureDirectory !== undefined) {
-		if (!('path' in mode)) throw new Error('--capture-dir requires --input-timeline, --test or --ide-test.');
+		if (!('path' in mode)) throw new Error('--capture-dir requires --input-timeline or --test.');
 		mode.captureDirectory = captureDirectory;
 	}
-	if (cpuProfile && (mode.kind === 'host-test' || mode.kind === 'ide-test' || mode.kind === 'control')) {
-		throw new Error('--cpu-profile cannot be combined with --test, --ide-test or --control.');
+	if (cpuProfile && (mode.kind === 'host-test' || mode.kind === 'control')) {
+		throw new Error('--cpu-profile cannot be combined with --test or --control.');
 	}
 
 	let resolvedRomPath: string;

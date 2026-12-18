@@ -1,0 +1,267 @@
+import { advanceGuest, createGuestGrant } from '../runtime/guest_advance';
+import { TEST_SYSTEM_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../tests/helpers/runtime_sources';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
+import { buildFixtureProgram } from '../testing/fixture_media';
+import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
+import { TestInput } from '../testing/input';
+import { TestExecution, DEFAULT_TEST_BUDGETS } from '../testing/execution';
+import { ScenarioResultService } from '../testing/scenario/result_service';
+import type { ScenarioTestItem } from '../testing/scenario/test_collection';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import {
+	IO_GX_GPU_GP0, IO_GEO_CMD, IO_GEO_COUNT, IO_GEO_SRC0, IO_GEO_SRC1, IO_GEO_SRC2,
+	IO_GEO_DST0, IO_GEO_DST1, IO_GEO_STRIDE0, IO_GEO_STRIDE1, IO_GEO_STRIDE2,
+	IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT, SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH,
+} from '../../machine/ts/spec/bmsx/io';
+import {
+	IO_CMD_GEO_XFORM2_BATCH, GEO_XFORM2_RECORD_BYTES, GEO_XFORM2_MATRIX_BYTES,
+	GEO_VERTEX2_BYTES, GEO_XFORM2_RECORD_DST1_INDEX_OFFSET, GEO_INDEX_NONE,
+} from '../../machine/ts/machine/devices/geometry/contracts';
+import { GX_GPU_GP0_FILL_RECTANGLE } from '../../machine/ts/spec/gx/gp0';
+import { RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
+import { readSupervisorFaultReport } from '../runtime/fault_state';
+
+for (const optLevel of [3] as const) {
+for (const workload of ['GEO', 'GPU'] as const)
+test(`O${optLevel}: a fixture drains a held ${workload} fault boundary with bounded device/backend service before reporting the physical fault`, async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-fixture-fault-drain-'));
+	const resumed = RAM_BASE;
+	const jobBase = resumed + HEAP_PAGE_SIZE;
+	// One marker page, then separate GEO records, vertices, matrices and output.
+	const workspaceWords = workload === 'GEO' ? 5 * HEAP_PAGE_SIZE / IO_WORD_SIZE : 1;
+	try {
+		const source = `return { kind = 'integration', tests = {
+ ready = function(t) t:log('ready'); mem[${resumed}] = 1 end,
+} }`;
+		const fixture = await buildScenarioMediaFixture(directory, [{ path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source }], {
+			systemSource: `module<entry>
+require('base')
+coroutine = require('coroutine')
+function exception()
+ mem[${IO_SYS_CONTROL}] = ${SYS_CONTROL_SUPERVISOR_FAULT}
+ mem[${IO_SYS_CONTROL}] = ${SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH}
+ halt_until_irq
+end
+cop0.exec = mem[0x10000028]`,
+			systemModules: [
+				{ path: 'base', source: `setmetatable = __bmsx_setmetatable` },
+			],
+			cartSource: `module<entry>
+bss fault_workspace: word[${workspaceWords}]
+${workload === 'GEO' ? `mem[${IO_GEO_CMD}] = ${IO_CMD_GEO_XFORM2_BATCH}` : `mem[${IO_GX_GPU_GP0}] = ${GX_GPU_GP0_FILL_RECTANGLE << 24}
+mem[${IO_GX_GPU_GP0}] = 0
+mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
+local fault = mem[0x07000000]
+fault_workspace[0] = 2`,
+		});
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
+			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID],
+			machineModel: PSX_MACHINE_SPEC, optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
+		const results = new ScenarioResultService();
+		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:fault', caseName: 'ready',
+			parentId: 'scenario-module:0:fixture', label: 'ready', assetId: 'fixture', sourceTimestamp: 0,
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
+		const result = results.startItem(run, 0, 0);
+		const execution = new TestExecution(target, program, results, result);
+		try {
+			for (let grant = 0; result.logs.length === 0 && grant < 1000; grant++) execution.advance();
+			assert.equal(result.logs.length, 1, 'fixture is suspended at a completed log yield');
+			const runtime = target.runtime, machine = runtime.machine, cpu = machine.cpu;
+			if (workload === 'GEO') {
+				for (let record = 0; record < 64; record++) {
+					for (let offset = 0; offset < GEO_XFORM2_RECORD_BYTES; offset += 4)
+						machine.memory.writeMappedU32LE(jobBase + record * GEO_XFORM2_RECORD_BYTES + offset,
+							offset === GEO_XFORM2_RECORD_DST1_INDEX_OFFSET ? GEO_INDEX_NONE : 0);
+				}
+				for (const [address, value] of [[IO_GEO_SRC0, jobBase], [IO_GEO_SRC1, jobBase + HEAP_PAGE_SIZE],
+					[IO_GEO_SRC2, jobBase + 2 * HEAP_PAGE_SIZE], [IO_GEO_DST0, jobBase + 3 * HEAP_PAGE_SIZE], [IO_GEO_DST1, 0],
+					[IO_GEO_COUNT, 64], [IO_GEO_STRIDE0, GEO_XFORM2_RECORD_BYTES],
+					[IO_GEO_STRIDE1, GEO_VERTEX2_BYTES], [IO_GEO_STRIDE2, GEO_XFORM2_MATRIX_BYTES]])
+					machine.memory.writeMappedU32LE(address, value);
+			}
+			// Admit a physical game fault between fixture calls. Accepted device work
+			// must quiesce before the exception handler can publish the fault.
+			for (let grant = 0; execution.active && !machine.systemController.cpuHeld() && grant < 1000; grant++) {
+				target.serviceBackend();
+				advanceGuest(runtime, createGuestGrant(), DEFAULT_TEST_BUDGETS.quantumCycles);
+			}
+			assert.equal(machine.systemController.cpuHeld(), true);
+			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);
+			assert.equal(readSupervisorFaultReport(runtime), undefined);
+			const frameState = runtime.frameLoop.captureState(), pc = cpu.readFramePc(cpu.getFrameDepth() - 1);
+			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.commandCount;
+			let advanced = 0;
+			for (let grant = 0; execution.active && machine.systemController.cpuHeld() && grant < 1000; grant++) {
+				target.serviceBackend();
+				if (!machine.systemController.cpuHeld()) break;
+				const before = machine.scheduler.nowCycles, phaseBefore = execution.phaseCycles;
+				execution.advance();
+				const consumed = machine.scheduler.nowCycles - before;
+				assert.ok(consumed >= 0 && consumed <= DEFAULT_TEST_BUDGETS.quantumCycles);
+				assert.equal(execution.phaseCycles - phaseBefore, consumed);
+				assert.equal(cpu.readFramePc(cpu.getFrameDepth() - 1), pc, 'device grants never execute or admit a guest call');
+				advanced += consumed;
+			}
+			assert.equal(machine.systemController.cpuHeld(), false, 'bounded device grants finish supervisor quiescence');
+			if (workload === 'GEO') assert.ok(advanced > 0, 'unfinished geometry advances to its hardware deadline');
+			else {
+				assert.ok(gpuCommands > 0, 'completed GPU commands still await actual backend execution');
+				assert.equal(machine.gxGpu.readDeviceOutput().commandBuffer.commandCount, 0, 'backend service retires the real command fence');
+			}
+			assert.deepEqual(runtime.frameLoop.captureState(), frameState, 'fixture grants preserve the game frame owner');
+			for (let grant = 0; execution.active && grant < 1000; grant++) execution.advance();
+			assert.equal(execution.active, false);
+			assert.equal(result.state, 'failed');
+			assert.equal(result.failures.length, 1);
+			assert.equal(result.failures[0].message, readSupervisorFaultReport(runtime));
+			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
+			assert.equal(machine.memory.readMappedU32LE(resumed), 0, 'neither the pending fixture nor the faulted game resumes');
+		} finally { execution.dispose(); target.dispose(); }
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+
+test(`O${optLevel}: integration code waits sequentially, injects ICU samples, stops at publication and captures an accepted frame`, async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-integration-runner-'));
+	try {
+		const source = `local game<const> = require('game')
+return { kind = 'integration', tests = {
+ input_and_boundary = function(t)
+  t:wait_until('game starts', function() return game.updates >= 2 end, 10)
+  t:press('KeyA', 3)
+  assert(game.down_samples == 3)
+  assert(mem[0x0800006c] & 0x10 == 0)
+  local interrupt = { reached = false }
+  game.interrupt = interrupt
+  t:at_boundary(interrupt, 10)
+  assert(game.acknowledged and not game.ran_after_irq)
+  game.interrupt = nil
+  local receipt = { reached = false }
+  game.receipt = receipt
+  t:at_boundary(receipt, 10)
+  assert(game.after_publication == 0)
+  t:wait_ticks(2)
+  assert(game.after_publication == 1)
+  t:capture('accepted')
+ end,
+} }`;
+		const fixture = await buildScenarioMediaFixture(directory, [{ path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source }], {
+			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
+			systemModules: [
+				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
+			],
+			cartModules: [{ path: 'game', source: `return { updates = 0, down_samples = 0, after_publication = 0 }` }],
+			cartSource: `module<entry>
+local game<const> = require('game')
+function irq(flags)
+ if game.interrupt then
+  game.interrupt.reached = true
+  game.acknowledged = true
+ end
+ if mem[0x0800006c] & 0x10 ~= 0 then game.down_samples = game.down_samples + 1 end
+ mem[0x08000064] = 1
+ mem[0x08000004] = flags
+end
+mem[0x08000064] = 1
+mem[0x08000008] = 4
+while true do
+ if game.interrupt and game.acknowledged then game.ran_after_irq = true end
+ game.updates = game.updates + 1
+ if game.receipt ~= nil then
+  game.receipt.reached = true
+  game.after_publication = 1
+ end
+ halt_until_irq
+end`,
+		});
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
+		const results = new ScenarioResultService();
+		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:integration', caseName: 'input_and_boundary',
+			parentId: 'scenario-module:0:fixture', label: 'input_and_boundary', assetId: 'fixture', sourceTimestamp: 0,
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
+		const result = results.startItem(run, 0, 0);
+		let captures = 0;
+		const execution = new TestExecution(target, program, results, result, DEFAULT_TEST_BUDGETS, (captured, label) => {
+			assert.equal(label, 'accepted');
+			assert.ok(captured.backend.framebufferPixels.length > 0);
+			captures += 1;
+		});
+		for (let grant = 0; execution.active && grant < 10000; grant += 1) execution.advance();
+		assert.equal(execution.active, false);
+		assert.equal(result.state, 'passed', JSON.stringify(result.failures));
+		assert.equal(captures, 1);
+		assert.ok(result.captures.at(0).presentedFrame! > 0);
+		execution.dispose();
+		target.dispose();
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test(`O${optLevel}: cooperative and uncooperative cancellation have bounded, independent cleanup`, async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-cleanup-'));
+	try {
+		const source = `return { kind = 'integration',
+ setup = function(t, fixture) fixture.started = true; t:log('setup') end,
+ teardown = function(t, fixture)
+  assert(fixture.started); t:log('cleanup'); t:wait_ticks(1)
+  cleanup_receipt = { reached = false }
+  t:at_boundary(cleanup_receipt, 10)
+  assert(not after_cleanup_boundary)
+ end,
+ tests = {
+  waiting = function(t) t:wait_ticks(100); error('cancelled body resumed') end,
+  spinning = function() while true do end end,
+ }
+}`;
+		const fixture = await buildScenarioMediaFixture(directory, [{ path: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source }], {
+			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
+			systemModules: [
+				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
+			], cartSource: `module<entry>
+function irq(flags) mem[0x08000004] = flags end
+mem[0x08000008] = 4
+while true do
+ if cleanup_receipt then cleanup_receipt.reached = true; after_cleanup_boundary = true end
+ halt_until_irq
+end`,
+		});
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		for (const caseName of ['waiting', 'spinning']) {
+			const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
+			const results = new ScenarioResultService();
+			const declaration = program.suite.tests.find(test => test.name === caseName)!;
+			const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: `scenario:0:${caseName}`, caseName,
+				parentId: 'scenario-module:0:fixture', label: caseName, assetId: 'fixture', sourceTimestamp: 0,
+				resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: declaration.range };
+			const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
+			const result = results.startItem(run, 0, 0);
+			const execution = new TestExecution(target, program, results, result);
+			// Setup's log yield, setup return, then a body yield or one busy CPU grant.
+			for (let grant = 0; result.logs.length === 0 && grant < 1000; grant++) execution.advance();
+			execution.advance(); execution.advance();
+			execution.cancel();
+			for (let grant = 0; execution.active && grant < 1000; grant++) { execution.cancel(); execution.advance(); }
+			assert.equal(execution.active, false);
+			assert.equal(result.state, 'cancelled');
+			assert.equal(result.logs.length, caseName === 'waiting' ? 2 : 1);
+			if (caseName === 'waiting') {
+				assert.equal(result.logs.at(1).text, 'cleanup');
+				assert.deepEqual(result.failures, []);
+			} else assert.match(result.failures[0].message, /Cleanup incomplete/);
+			execution.dispose();
+			target.dispose();
+		}
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+}

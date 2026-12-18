@@ -34,10 +34,10 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all three Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
+	lua: { about: 'the machine, toolchain and Studio Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
 	machine: { about: 'tests/machine', steps: [bios, ...monitorCarts, areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
-	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
+	studio: { about: 'ide/tests', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
 
@@ -53,7 +53,7 @@ const suites = {
 	'ide-authoring': {
 		about: 'headless Studio authoring',
 		steps: [product('node-headless-tooling', '--debug'), bios, debugCart('edit_restart_test'),
-			[node, '--test', '--test-concurrency=1', 'tests/ide/user_io_authoring.mjs']],
+			[node, '--test', '--test-concurrency=1', 'ide/tests/user_io_authoring.mjs']],
 	},
 
 	// One built cart on the headless tooling host
@@ -62,13 +62,6 @@ const suites = {
 		steps(args) {
 			const [[rom, test], options] = operands(this.usage, 2, args);
 			return [[...tooling, '--test', test, rom, ...options]];
-		},
-	},
-	ide: {
-		about: 'an IDE test file on a built cart', usage: 'ide <rom> <ide-test-file> [host options]',
-		steps(args) {
-			const [[rom, test], options] = operands(this.usage, 2, args);
-			return [[...tooling, ...options, '--ide-test', test, rom]];
 		},
 	},
 

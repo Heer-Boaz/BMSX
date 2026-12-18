@@ -23,24 +23,15 @@ commands produce the release artifacts; `--force` rebuilds without the cache.
 
 ## Guest test
 
-A cart's Lua tests live in `tests/carts/<cart>/`:
+A cart's Lua tests live in `carts/<cart>/tests/` or `tests/carts/<cart>/`:
 
 ```sh
-npm test -- cart <cart> tests/carts/<cart>/<cart>_assert.lua
+npm test -- cart <cart> carts/<cart>/tests/<cart>_assert.lua
 ```
 
 The test runs a derived image that links the cart's program with the
 assertions, on a fresh machine. Its linked addresses need not match those of
 the ordinary ROM. Host options follow the test file.
-
-## IDE test
-
-A test that drives the BIOS terminal or Studio with real input uses the same
-host:
-
-```sh
-npm test -- ide <cart> tests/ide/<name>.idetest.js
-```
 
 ## Ordinary playback
 

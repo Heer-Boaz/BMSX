@@ -9,7 +9,6 @@ import { HostExecutionControl } from '../../../hosts/common/execution_control';
 import { HostRewind } from '../../../hosts/common/rewind';
 import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
 import * as fs from 'node:fs/promises';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {
@@ -17,7 +16,6 @@ import {
 } from '../../../ide/workbench/machine_runtime';
 import { runWorkbenchHostFrame } from '../../../ide/workbench/host_frame';
 import { IdeMicrotaskQueue } from '../../../ide/common/microtask_queue';
-import { createHeadlessIdeHarness } from '../../../ide/testing/headless_harness';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
 import { Input } from '../../../hosts/common/input/manager';
@@ -35,10 +33,7 @@ import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
 import { HeadlessInputHub } from '../../../hosts/node/headless/input';
 import { MemoryStorage } from '../../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
-import {
-	persistWorkspaceSessionLocally,
-	shutdownWorkspaceStorage,
-} from '../../../ide/workbench/workspace/storage';
+import { shutdownWorkspaceStorage } from '../../../ide/workbench/workspace/storage';
 import {
 	initializeMachineRuntime,
 	initializeMachineVideoPresenter,
@@ -64,7 +59,6 @@ import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/me
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { runCpuProfileHostFrame } from './cpu_profile_frame';
 import { HeadlessCaptureCoordinator } from './headless_capture';
-import { runIdeTest } from './hostrunner/ide_test_runner';
 import { InputTimeline } from './input_timeline';
 import {
 	NODE_TOOLING_HELP,
@@ -75,7 +69,6 @@ import { WorkspaceProjects } from '../../../hosts/node/workspace/projects';
 import type { RuntimeIdeState } from '../../../ide/workbench/state';
 import type { StudioSourceContext } from '../../../hosts/common/studio_projects';
 import { createLoadedProjectSourceCatalog, type RuntimeSourceBindings } from '../../../ide/runtime/sources';
-import { RecordingLogOutput } from '../../../ide/testing/recording_log_output';
 import { RemoteInput } from '../../../hosts/common/input/remote';
 import { HostControlServer } from '../../../hosts/node/control/server';
 import { HostControlSession } from '../../../hosts/node/control/session';
@@ -103,7 +96,7 @@ async function main(): Promise<void> {
 		fs.readFile(options.romPath),
 	]);
 
-	const sourceMedia = options.cpuProfile || options.mode.kind === 'ide-test' || options.mode.kind === 'host-test'
+	const sourceMedia = options.cpuProfile || options.mode.kind === 'host-test'
 		|| (options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)
 		? await loadRomToolingMedia(systemRom, cartridgeRom,
 			await new RomArtifactStore().readExportIndexes(options.systemRomPath, options.romPath)) : undefined;
@@ -139,14 +132,7 @@ async function main(): Promise<void> {
 		PSX_MACHINE_SPEC.gxGpuVramBytes,
 	);
 	const consoleLogOutput = new ConsoleLogOutput();
-	let ideTestLogOutput: RecordingLogOutput;
-	let logOutput: LogOutput;
-	if (options.mode.kind === 'ide-test') {
-		ideTestLogOutput = new RecordingLogOutput(consoleLogOutput);
-		logOutput = ideTestLogOutput;
-	} else {
-		logOutput = consoleLogOutput;
-	}
+	const logOutput: LogOutput = consoleLogOutput;
 	const runtime = initializeMachineRuntime(
 		systemRom,
 		cartridgeRom,
@@ -197,7 +183,7 @@ async function main(): Promise<void> {
 		});
 		console.log('[bootrom:headless] Fantasy CPU profiler enabled.');
 	}
-	if (options.mode.kind !== 'ide-test' && !(options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)) {
+	if (!(options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)) {
 		runtime.resetForSystemBoot();
 		runtime.boot();
 		systemOutput.flush(runtime, logOutput);
@@ -281,134 +267,6 @@ async function main(): Promise<void> {
 			}
 			return;
 		}
-		case 'ide-test': {
-				const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'bmsx-ide-test-'));
-				try {
-					const media = sourceMedia!;
-					const projects = new WorkspaceProjects(workspaceRoot, path.join(workspaceRoot, '.bmsx/studio'));
-					let context: StudioSourceContext;
-					let sourceBindings: RuntimeSourceBindings;
-					try {
-						const system = await projects.resolveSource(media.system.index.projectRootPath);
-						const cartridgeLayer = media.cartridge;
-						const cartridge = cartridgeLayer === null ? null : await projects.resolveSource(cartridgeLayer.index.projectRootPath);
-						context = cartridge ?? system;
-						const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system },
-							cartridgeLayer === null ? [] : [{ admission: cartridge!, layer: cartridgeLayer }]);
-						sourceBindings = { catalog, systemContextId: system.id, cartridgeContextId: cartridge === null ? null : cartridge.id };
-					} finally { await projects.close(); }
-					const microtasks = new IdeMicrotaskQueue();
-					const storage = new MemoryStorage();
-					const capture = new HeadlessCaptureCoordinator(
-						videoBackend,
-						options.mode.captureDirectory,
-						() => clock.now(),
-					);
-					console.log(
-						`[bootrom:headless:input] [capture] screenshots -> ${capture.outputDir}`,
-					);
-					const ide = await prepareWorkbenchRuntime(
-						media,
-						runtime,
-						presenter,
-						presentation,
-						encodePngImage,
-						decodeImage,
-						videoOutput,
-						new WorkbenchPreferences(new MemoryStorage()),
-						input,
-						audioOutput,
-						runtimeTasks,
-						execution,
-						rewind,
-						hostOverlayMenu,
-						storage,
-						context,
-						sourceBindings,
-						randomUUID(),
-						new DiskWorkspaceRecordProvider(workspaceRoot),
-						clock,
-						new HeadlessClipboard(),
-						microtasks,
-						logOutput,
-						() => new NodeGraphLayoutEngine(new Worker(path.join(__dirname, 'graph-layout.node-worker.cjs'))),
-						() => new NodeProgramCheckEngine(new Worker(path.join(__dirname, 'program-check.node-worker.cjs'))),
-					);
-					const controlInput = new RemoteInput(input, clock, input.dispatchEditingKey.bind(input),
-						event => ide.editor.dispatchPointer(event), event => ide.editor.dispatchWheel(event));
-					systemOutput.flush(runtime, logOutput);
-					audioOutput.device.select(audioOutput);
-					const interrupt = (): never => {
-						persistWorkspaceSessionLocally();
-						process.exit(130);
-					};
-					const terminate = (): never => {
-						persistWorkspaceSessionLocally();
-						process.exit(143);
-					};
-					process.once('SIGINT', interrupt);
-					process.once('SIGTERM', terminate);
-					let passed = false;
-					try {
-						runtime.frameScheduler.clearQueuedTime();
-						const frameLoop = frames.start((currentTime) => {
-							const result = runWorkbenchHostFrame(
-								frameSession,
-								runtime,
-								presenter,
-								input,
-								audioOutput,
-								systemOutput,
-								logOutput,
-								ide,
-								presentation,
-								hostOverlayMenu,
-								currentTime,
-							);
-							if (result === HostFrameRunResult.ExitRequested) {
-								frameLoop.stop();
-								persistWorkspaceSessionLocally();
-								process.exit(0);
-							}
-						});
-						await Promise.race([
-							runIdeTest({
-								testPath: options.mode.path,
-								frameIntervalMs: options.frameIntervalMs,
-								ide: createHeadlessIdeHarness(
-									ide,
-									runtime,
-									ideTestLogOutput,
-								),
-								logger: inputLogger,
-								clock,
-								input: inputHub,
-								controlInput,
-								capture,
-							}),
-							new Promise<never>((_resolve, reject) => {
-								clock.scheduleOnce(options.ttlMs, () => {
-									reject(new Error('IDE test did not finish before TTL.'));
-								});
-							}),
-						]);
-						passed = true;
-					} finally {
-						controlInput.release();
-						process.removeListener('SIGINT', interrupt);
-						process.removeListener('SIGTERM', terminate);
-						await capture.flushWrites(passed);
-						capture.dispose();
-					}
-				} finally {
-					try {
-						await shutdownWorkspaceStorage();
-					} finally {
-						await fs.rm(workspaceRoot, { recursive: true });
-					}
-				}
-				return;
-			}
 			case 'timeline': {
 				const capture = new HeadlessCaptureCoordinator(
 					videoBackend,

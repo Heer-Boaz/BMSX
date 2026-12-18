@@ -30,7 +30,7 @@ test('node tooling resolves artifact-owned ROM paths and mode defaults', () => {
 });
 
 test('node tooling capture paths are independent of timeline and packaged test paths', () => {
-	for (const mode of ['--input-timeline', '--test', '--ide-test']) {
+	for (const mode of ['--input-timeline', '--test']) {
 		const command = parseNodeToolingOptions(['--capture-dir', 'captures/a', mode, 'elsewhere/source', 'game'], true, 20);
 		assert(command.kind === 'run' && 'path' in command.options.mode);
 		assert.equal(command.options.mode.path, path.resolve('elsewhere/source'));
@@ -69,8 +69,8 @@ test('node tooling rejects conflicting concrete modes', () => {
 			'cart.rom',
 			'--test',
 			'test.lua',
-			'--ide-test',
-			'test.js',
+			'--input-timeline',
+			'timeline.json',
 		], false, 20),
 		/Only one tooling mode/,
 	);

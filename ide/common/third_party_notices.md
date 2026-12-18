@@ -28,7 +28,7 @@ Source: https://github.com/microsoft/vscode/blob/7f59d5e01a7fafeba8e83cdfd9d8493
 from the same revision's `src/vs/base/common/fuzzyScorer.ts`. The file Quick Pick
 provider applies its path identity, basename prefix/name, and path scoring
 priorities. BMSX retains matrix/position storage and relates case-folded indices
-to original text. `tests/helpers/vscode_fuzzy_scorer.ts` preserves the original
+to original text. `ide/tests/helpers/vscode_fuzzy_scorer.ts` preserves the original
 recurrence as the score-and-position conformance oracle.
 
 Source: https://github.com/microsoft/vscode/blob/7f59d5e01a7fafeba8e83cdfd9d8493f2beeeaca/src/vs/base/common/fuzzyScorer.ts
@@ -38,7 +38,7 @@ recurrence in `filters.ts`, using the weak-first/full-match policy of
 `scoreFuzzy2`. Its minimum/maximum bounds, gap penalties and alignment restoration
 are retained; BMSX replaces the fixed 128-character tables with retained dynamic
 storage. The separator predicate includes the same `strings.ts` imprecise emoji
-classification. `tests/helpers/vscode_fuzzy_symbol_scorer.ts` retains the original
+classification. `ide/tests/helpers/vscode_fuzzy_symbol_scorer.ts` retains the original
 recurrence and bound as the score/position oracle. Quick Input's retained
 field-local highlight union follows `fuzzyScorer.ts`'s `normalizeMatches` sweep.
 

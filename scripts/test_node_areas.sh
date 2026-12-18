@@ -15,12 +15,13 @@ case "${1-}" in
 			--test --test-concurrency=1 "$@"
 		;;
 	all|headless)
-		files=(tests/{machine,toolchain,studio}/*.test.ts)
+		files=(tests/{machine,toolchain}/*.test.ts ide/tests/*.test.ts)
 		if [[ $1 == headless ]]; then files+=(tests/rompacker/*.ts); fi
 		;;
 	rompacker) files=(tests/rompacker/*.ts) ;;
 	browser-platform) files=(tests/platform/browser_*.test.ts) ;;
-	machine|toolchain|studio) files=(tests/"$1"/*.test.ts) ;;
+	machine|toolchain) files=(tests/"$1"/*.test.ts) ;;
+	studio) files=(ide/tests/*.test.ts) ;;
 	*) echo 'Expected a Node test area: all, headless, machine, toolchain, studio, rompacker or browser-platform' >&2; exit 2 ;;
 esac
 if [[ $# != 1 ]]; then
@@ -92,7 +93,7 @@ else
 	if [[ $1 == all || $1 == headless || $1 == studio ]]; then
 		# One process per Studio file: the runner keeps finished tests and their
 		# closures, so a flow's Studio stays alive until its process ends.
-		start_lane 'Studio' --test --max-old-space-size=768 --test-concurrency="$shards" "$compiled"/tests/studio/*.test.mjs
+		start_lane 'Studio' --test --max-old-space-size=768 --test-concurrency="$shards" "$compiled"/ide/tests/*.test.mjs
 	fi
 fi
 
