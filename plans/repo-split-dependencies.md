@@ -145,18 +145,56 @@ Open question for this design: should a converter's metadata (record tables,
 not raw payload) be `rodata` with symbols, or Lua source as now? Both reach
 code; only the first keeps the linker ignorant of Lua source generation.
 
-## Decisions for the user
+## Decisions (2026-12-18)
 
-1. IDE and Studio: restore the September split (IDE without cartlib; Studio =
-   IDE plus the cartlib editors via one composition root)? The history and
-   the eleven wiring points support it.
-2. BIOS interface for carts: the BIOS modules cartlib and the manual carts
-   require by source path; publish them how (an SDK folder with the BIOS
-   sources, or link-time symbols only)?
-3. Assets as link objects (GBA model): converters produce `rodata` objects in
-   the existing program-object format and the linker takes several objects;
-   the build orchestrator, not the linker, knows the converters.
-4. `hardware/`: its own repository too?
+1. **The project owns the build.** CLI, headless tooling, IDE and Studio are
+   equal clients of one build chain. The project names its sources, assets
+   and converters; cartlib supplies its converters; the orchestrator runs
+   what the project names. The cart's existing `res/manifest/*.rommanifest`
+   (with `lua-libraries.json`) is the place to look first; no new manifest
+   format unless that one cannot carry it. A cartlib game builds without
+   Studio and without the IDE, and the environment never changes the ROM.
+2. **IDE and Studio split as in September 2026.** The IDE knows no cartlib;
+   Studio is the IDE plus the cartlib editors, wired at one composition root
+   of plain modules. The eleven wiring points are the scope, including the
+   four assistant tools. No extension framework.
+3. **Carts may use every BIOS module.** No public/private split, no export
+   lists, no checks. Consistent with no versioning: a cart is built against
+   one BIOS. Phase 2 is therefore only removing the hard-coded source paths
+   (`carts/` and `machine/bios/` in `toolchain/ts/lua/module_path.ts`,
+   `["cartlib"]` in `lua-libraries.json`): the build passes source roots,
+   the compiler knows module names only. A cart already links against the
+   system ROM (`scripts/rompacker/build.ts`), so no BIOS sources are copied.
+4. **Converters produce objects, not Lua source.** Today's records are
+   already `rodata` declarations written as Lua text and parsed back
+   (`gx_link.ts`, `rom_data.ts`); they become `rodata` in program objects
+   directly. One form per interface: converters do not also emit Lua.
+   `assets.groups` (the only real Lua table) is decided separately.
+5. **External symbols: research before design.** Before phase 3, look at
+   how established toolchains bind code to data symbols (C `extern` with
+   bin2o/grit on GBA, `@embedFile`/`include_bytes!`, LuaJIT `-b` object
+   files with `luaJIT_BC_*` symbols, Playdate/PICO-8 as counterexamples
+   that load by name at run time) and whether a Lua dialect already has
+   static external data symbols. Candidates in BMSX: linked names
+   (CONST/LINKED globals) and `ProgramLinkValueExpression`. No asset-only
+   mechanism, no run-time registry, no lookup through tables for names
+   known at compile time.
+6. **First converter: audio.** Payload, records with references and
+   alignment, referenced from Lua; small enough to shape the object
+   contract from real use.
+7. **`hardware/` stays in BMSX.**
+
+### Order
+
+1. Split IDE and Studio logically, assistant tools included.
+2. Remove hard-coded source paths.
+3. Research, then design external symbol references; extend the linker
+   to several objects.
+4. Audio converter emits objects.
+5. Other converters.
+6. Remove cartlib knowledge from BMSX and the IDE.
+7. Verify standalone builds (the IDE counts as standalone only here).
+8. Physical repository split.
 
 ## Not measured yet
 
