@@ -1149,15 +1149,6 @@ function player:start_world_or_shrine_interaction_from_down()
 		return true
 	end
 
-	local castle<const> = self.castle
-	if castle:has_tag('c.seal.active') then
-		if castle:has_tag('c.seal.sequence') then
-			return false
-		end
-		self.director:emit('seal_dissolution_start')
-		return true
-	end
-
 	return false
 end
 

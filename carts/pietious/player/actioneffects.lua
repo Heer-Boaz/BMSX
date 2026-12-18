@@ -113,7 +113,7 @@ player_actioneffects.input_program = {
 					tag = player_actioneffects.equip_tags.pepernoot,
 				},
 			},
-			on = { press = 'b[jp]' },
+			on = { press = 'b[jp] || rb[jp]' },
 			go = {
 				press = {
 					['effect.trigger'] = 'pepernoot',
@@ -127,7 +127,7 @@ player_actioneffects.input_program = {
 					tag = player_actioneffects.equip_tags.spyglass,
 				},
 			},
-			on = { press = 'b[jp]' },
+			on = { press = 'b[jp] || rb[jp]' },
 			go = {
 				press = {
 					['effect.trigger'] = 'spyglass',

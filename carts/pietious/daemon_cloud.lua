@@ -1,3 +1,4 @@
+local rom<const> = require('bmsx/assets')
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local prefab<const> = require('cartlib/world/prefab')
@@ -40,10 +41,10 @@ local define_daemon_cloud_fsm<const> = function()
 					[anim_timeline_id] = {
 						def = {
 							frames = timeline.build_frame_sequence({
-								{ value = 'daemon_smoke_small', hold = 10 },
-								{ value = 'daemon_smoke_large', hold = 10 },
-								{ value = 'daemon_smoke_small', hold = 10 },
-								{ value = 'daemon_smoke_large', hold = 10 },
+								{ value = rom.image_daemon_smoke_small_addr, hold = 10 },
+								{ value = rom.image_daemon_smoke_large_addr, hold = 10 },
+								{ value = rom.image_daemon_smoke_small_addr, hold = 10 },
+								{ value = rom.image_daemon_smoke_large_addr, hold = 10 },
 							}),
 							playback_mode = 'once',
 							phase = 'presentation',
