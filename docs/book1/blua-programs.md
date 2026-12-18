@@ -19,7 +19,7 @@ Text compiled while the program runs uses the smaller language of
 
 | Extension | Forms | Section |
 | --- | --- | --- |
-| Modules | `module<entry>`, `module<const>`, `require` | [Modules](#sec-blua-programs-module-modes-static-imports-and-init) |
+| Modules | `module<entry>`, `module<const>`, `require`, `<extern>` | [Modules](#sec-blua-programs-module-modes-static-imports-and-init), [extern](#sec-blua-programs-extern-linker-symbols) |
 | Static storage | `struct`, `bss`, `data`, `rodata` | [Storage](#sec-blua-programs-typed-storage-layouts-and-address-views) |
 | Typed access | `local p: *type`, `*p`, `p.field`, `p[i]`, `&`, `sizeof`, `offsetof`, `#` | [Views](#sec-blua-programs-views-selection-and-byte-addresses) |
 | Memory access | `mem`, `mem8`, `mem16le`, `mem32le`, `memf32le`, `memf64le` | [Memory access](#sec-blua-programs-byte-addressed-memory-maps) |
@@ -457,6 +457,23 @@ end`) is called directly and is not a value: it cannot be stored, passed or
 returned. Static functions use numbers, booleans, locals, memory access and
 other static functions; they do not use tables, globals, closures, varargs or
 String operations.
+
+### extern {#sec-blua-programs-extern-linker-symbols}
+
+```lua
+module<const>
+local bin_font<extern>
+return { bin_font = bin_font, bin_font_len = 2048 }
+```
+
+A local declared `<extern>` is the address of the linker symbol of the same
+name. It has no initializer: the link gives its value, and in the compiled
+program it is a constant like any other field of the module. A program, data
+or other object in the link defines the symbol; when nothing defines it, the
+link fails with an error at the declaration. Nothing is looked up at run time.
+
+`<extern>` is allowed only on top-level locals of a `module<const>`; elsewhere
+it is a compile error.
 
 ## BIOS functions {#sec-blua-programs-named-bios-function-imports}
 
