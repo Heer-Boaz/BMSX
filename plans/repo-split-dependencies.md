@@ -448,7 +448,42 @@ code; only the first keeps the linker ignorant of Lua source generation.
    fonts included (its terminal already draws from the raw
    `bin_bios_terminal_glyphs`); the tinyfont records serve only cartlib
    and `studio_test`.
-6. Remove cartlib knowledge from BMSX.
+6. The ROM builder knows no assets. BMSX defines formats (BADP, IMGDEC,
+   GX, collision shapes) and implements the machine; it does not say how
+   data for that machine is made. Converters, the asset pipeline and asset
+   naming are cartlib's (or a game's); the dependency points one way: a
+   converter knows BMSX, BMSX does not know the converter. The model is a
+   GBA cart: grit/bin2o write an object and a header that declares its
+   symbols; the game's build runs them; `ld` knows none of it.
+   - 6a. Extern names in source. A local declared `<extern>` without an
+     initializer is the address of the linker symbol of the same name, as
+     `extern const u8 font[];` is in C. It is an ordinary link value
+     (constant folding and relocations already handle those); an
+     undefined symbol is a link error. The rompacker's `linkValues` side
+     channel (`ProgramModule.linkValues`, the module contract and
+     ConstModule `link`) goes; the generated asset module declares its
+     names as `<extern>` locals. Lengths stay constants in the generated
+     source, as grit writes `#define fontTilesLen`.
+   - 6b. Object file. A data object on disk: rodata and data sections with
+     symbols (name, offset, size, alignment) and storage relocations, i.e.
+     `ProgramDataObject` serialized. Program objects stay in process: the
+     BMSX build compiles Lua and links in one call, as `gcc *.c *.o`.
+     A BMSX build CLI takes the manifest, Lua sources and object files and
+     writes the ROM.
+   - 6c. BIOS on pre-baked data. The BIOS's assets are committed objects
+     (and the Lua that declares them); the BIOS build is Lua plus objects.
+     The asset builders may make them; the BIOS build does not run them.
+     The tinyfont `gx_image` records serve cartlib and go there.
+   - 6d. Converters to cartlib. Atlas, BADP/Opus, IMGDEC encoding,
+     glTF/models, collision shapes, documents and the asset module move
+     to cartlib tools that write objects and Lua; cartlib orchestrates.
+     The rompacker's asset half goes. No converter registry or asset
+     framework in BMSX.
+   - 6e. Index without assets. `resid`, asset type and the other asset
+     metadata leave the ROM index; cartlib writes them to a resources file
+     in the cart's project folder, which Studio reads through its server
+     and simply lacks without one. The ROM keeps what the linker knows
+     (symbols) and debug data (Lua sources).
 7. Verify standalone builds.
 8. Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
