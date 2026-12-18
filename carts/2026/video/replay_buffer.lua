@@ -6,9 +6,11 @@ local stadium<const> = require('video/stadium')
 local goal_mesh<const> = require('video/stadium_planes').goal_mesh
 local images<const> = require('video/illustrations')
 local rom<const> = require('bmsx/assets')
+local s16<const> = require('game/words').signed16
 
 -- 30f0/3184/31c2: store submitted composites in painter order, not
 -- simulated actors or GPU packets (atlas addresses change between draws).
+-- i16 fields load without sign; their readers apply s16.
 struct replay_pose
 	x: i16
 	y: i16
@@ -110,7 +112,7 @@ local draw_poses<const> = function(batch,index)
 	local frame<const>: *replay_picture = &poses[index&8191]
 	for i=index+2,index+frame.span-1 do
 		local pose<const>: *replay_pose = &poses[i&8191]
-		art.draw(batch,pose.graphic,pose.ink&32767,pose.x,pose.y,pose.width,pose.height,pose.ink&32768~=0)
+		art.draw(batch,pose.graphic,pose.ink&32767,s16(pose.x),s16(pose.y),pose.width,pose.height,pose.ink&32768~=0)
 	end
 	return frame.variant
 end
@@ -139,8 +141,8 @@ local draw<const> = function(match,batch)
 	local frame<const>: *replay_picture = &poses[tape.head&8191]
 	local view<const> = tape.view
 	local lens<const> = view.tracking
-	view.scroll_x,view.scroll_y=frame.scroll_x,frame.scroll_y
-	lens.raster_x,lens.raster_y,lens.split_y=frame.raster_x,frame.raster_y,frame.split_y
+	view.scroll_x,view.scroll_y=s16(frame.scroll_x),s16(frame.scroll_y)
+	lens.raster_x,lens.raster_y,lens.split_y=s16(frame.raster_x),s16(frame.raster_y),s16(frame.split_y)
 	lens.angle,lens.height,lens.focal=frame.angle,frame.height,frame.focal
 	camera.latch(lens)
 	view.crowd.frame=frame.crowd
