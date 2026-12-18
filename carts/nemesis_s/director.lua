@@ -295,10 +295,12 @@ function director:emit_telemetry_event(name, extra)
 	print(string.format('%s|kind=director|f=%d|name=%s', telemetry_event_prefix, self.frame, name))
 end
 
-local director_event_handlers<const> = {
+-- The cheat input program dispatches commands directly to the machine.
+local director_command_handlers<const> = {
 	[metalion_cheat_command] = director.toggle_metalion_cheat,
 	[full_loadout_cheat_command] = director.grant_full_loadout,
 }
+local director_event_handlers<const> = {}
 if telemetry_enabled then
 	director_event_handlers['star_blink_toggle'] = {
 		emitter = starfield.instance_id,
@@ -391,6 +393,7 @@ local define_director_fsm<const> = function()
 	fsm_library.register(ids_director_fsm, {
 		clock_source = timeline_clock_source.frame,
 		initial = 'boot',
+		on = director_command_handlers,
 		listen = director_event_handlers,
 		states = {
 			boot = {

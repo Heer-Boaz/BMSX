@@ -1,6 +1,6 @@
 channels:
     music: { max_playbacks: 1 }
-    sfx: { max_playbacks: 4 }
+    sfx: { max_playbacks: 1 }
 
 events:
     story:

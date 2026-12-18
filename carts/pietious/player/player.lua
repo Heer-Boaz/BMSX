@@ -3234,20 +3234,23 @@ local define_player_fsm<const> = function()
 				all = { state_tags.group.sword, state_tags.variant.quiet_stairs },
 			},
 		},
-		-- ROOT ON HANDLERS — catch-all event subscriptions.
-		-- These fire regardless of which movement state is active.
+		-- ROOT HANDLERS — these fire regardless of which movement state is active.
+		-- `on` takes the commands the input program dispatches directly;
+		-- `listen` takes emitted events.
 		--
 		-- Entries with { emitter = 'd', go = … } filter by director emitter,
 		-- preventing accidental reactions to same-named events from other sources.
 		--
+		on = {
+			[player_actioneffects.command_ids.activate_sword] = function(self)
+				self:activate_sword()
+			end,
+		},
 		listen = {
 			['daemon.defeated'] = {
 				emitter = false,
 				go = '/daemon_defeated',
 			},
-			[player_actioneffects.command_ids.activate_sword] = function(self)
-				self:activate_sword()
-			end,
 			['player.world_emerge'] = {
 				emitter = 'd',
 				go = function(self)
