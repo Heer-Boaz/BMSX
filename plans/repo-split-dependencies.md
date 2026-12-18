@@ -363,7 +363,38 @@ code; only the first keeps the linker ignorant of Lua source generation.
      tests the cartlib contract from guest Lua (playbacks, completions,
      channels, transport) and reads only APU registers; the APU's own
      sound output is the machine suite's concern.
-5. Other converters.
+5. Other converters. Inventory (2026-12-18): besides audio, `bmsx/assets`
+   still carries `<name>_addr`/`_len` for prefix payloads (bin, texture,
+   collision shapes, image collision, models, collision maps), the
+   `image_geometry_bytes`/`shape_geometry_bytes` maxima, the GX records
+   (`gx_link.ts`: image records, tile lists, fixed and texture pages,
+   texture descriptors) and the documents (`rom_data.ts`). Lua reads
+   `image_*_addr` ~220 times, `collision_shape_*_addr` 16, `bin_*_addr` 4.
+   Steps, each one converter on the phase 4 pattern, each merged alone:
+   - 5a. Images and textures: one GX object per cart with texture
+     payloads, image collision payloads, image records, tile lists and
+     texture descriptors in `rodata`, and texture pages in `data` (a page
+     records its live VRAM slot, so it is writable). The linker's data
+     objects gain a `data` section, placed after the program's data like
+     its own. An image's link value is its record: `assets.image_x`,
+     not `assets.image_x_addr` (today the second is an alias of the
+     first; the alias goes, carts are renamed). The geometry maxima become
+     constant link values.
+   - 5b. Collision shapes and raw bins: `collision_shape_x` and `bin_x`
+     name the payload; a bin's byte length stays a constant link value
+     (`bin_x_len`), as in `objcopy -I binary`.
+   - 5c. Models, collision maps and what remains of the prefix.
+   - 5d. The system ROM: its bins and the tinyfont images become objects;
+     then the payload area (`asset_layout.ts`), `_addr`/`_len`
+     generation, `collectRomAssetSymbols` and the system two-pass go.
+   Documents stay Lua: a YAML or JSON document is a Lua value graph, and
+   the compiler is its converter (ROM tables for `module<const>`); writing
+   ROM tables from TypeScript would duplicate the compiler. After 5d the
+   generated module holds only documents and `assets.groups`, and a
+   document's `$asset` reference is a link value. Found on the way: the
+   BIOS ships cartlib `gx_image` records for its system glyphs
+   (`gpu/system_glyphs`, read by `cartlib/text/font_catalog.lua`); that
+   is phase 6.
 6. Remove cartlib knowledge from BMSX.
 7. Verify standalone builds.
 8. Physical repository split.
