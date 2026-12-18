@@ -1,4 +1,4 @@
-import type { ProgramDataObject, ProgramStorageSymbol } from '../lua/compiler/program_object';
+import type { ProgramDataObject, ProgramStorageSymbol } from '../../toolchain/ts/lua/compiler/program_object';
 import { assetIsRawPayload, romAssetSymbolName, romModelImagesSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
 

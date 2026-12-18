@@ -5,7 +5,7 @@ import {
 	encodeCollisionShapeVariants,
 	type CollisionShapeVariant,
 	type CollisionShapeVariants,
-} from '../../toolchain/ts/rompack/collision_shape_codec';
+} from '../../cartlib/tools/collision_shape_codec';
 
 const variantNames = ['original', 'fliph', 'flipv', 'fliphv'] as const;
 

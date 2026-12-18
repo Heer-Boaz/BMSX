@@ -3,9 +3,9 @@ import { test } from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { LuaCompileError } from '../../toolchain/ts/lua/errors';
-import { buildRomAssetEntries } from '../../toolchain/ts/rompack/asset_entries';
+import { buildRomAssetEntries } from '../../cartlib/tools/asset_entries';
 import { parseBlua32SourceModules } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { romLuaSources } from '../../toolchain/ts/rompack/assets';
+import { romLuaSources } from '../../cartlib/tools/assets';
 
 for (const optLevel of [3] as const) test(`Build sources recompile without persisted syntax at O${optLevel}`, () => {
 	const source = 'module<entry>\r\n-- é😀\r\nlocal function f(n) return n + 2 end\r\nreturn f(3)';

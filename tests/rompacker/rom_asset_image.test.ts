@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from 'canvas';
 import { createTextureAtlases, generateRomAssets } from '../../scripts/rompacker/rombuilder';
-import type { ImageResource, Resource, TextureAtlasResource } from '../../scripts/rompacker/rompacker.rompack';
-import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../toolchain/ts/rompack/asset_image';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import { encodeDirect16GxUpload } from '../../toolchain/ts/rompack/gp0_encode';
-import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
-import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
-import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../toolchain/ts/rompack/system_texture';
+import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
+import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../cartlib/tools/asset_image';
+import type { RomAsset } from '../../cartlib/tools/assets';
+import { encodeDirect16GxUpload } from '../../cartlib/tools/gp0_encode';
+import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../../cartlib/tools/gx_texture_codec';
+import { encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
+import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../scripts/bios/system_texture';
 
 const pixels = new Uint8ClampedArray([
 	255, 0, 0, 255,

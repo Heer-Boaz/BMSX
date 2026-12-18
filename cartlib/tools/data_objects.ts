@@ -1,4 +1,4 @@
-import type { ProgramDataObject } from '../lua/compiler/program_object';
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { RomAsset } from './assets';
 import { buildAudioDataObjects } from './audio_object';
 import { buildGxDataObjects } from './gx_link';

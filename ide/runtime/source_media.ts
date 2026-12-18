@@ -1,5 +1,5 @@
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import type { Blua32PublicAssetChanges } from '../../toolchain/ts/rompack/blua32_tail';
 import type { RomSourceLayer } from '../../toolchain/ts/rompack/source';
 import type { ProgramSourceModule } from './program_sources';

@@ -2,9 +2,9 @@ import type { Affine3 } from '../../machine/ts/common/affine3';
 import { HostMesh } from '../../machine/ts/render/host_overlay/mesh';
 import { HostBitmap } from '../../machine/ts/render/host_overlay/bitmap';
 import { GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
-import { MODEL_STATIC_FEATURE, type ModelAsset } from '../../toolchain/ts/rompack/model';
-import { decodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
-import { decodeGxTextureImage } from '../../toolchain/ts/rompack/gx_texture_codec';
+import { MODEL_STATIC_FEATURE, type ModelAsset } from '../../cartlib/tools/model';
+import { decodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
+import { decodeGxTextureImage } from '../../cartlib/tools/gx_texture_codec';
 
 export type ModelRenderPart = { readonly affine: Readonly<Affine3>; readonly meshes: readonly HostMesh[] };
 export type ModelRenderScene = { readonly parts: readonly ModelRenderPart[] };

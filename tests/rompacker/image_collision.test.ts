@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from 'canvas';
 import { generateRomAssets } from '../../scripts/rompacker/rombuilder';
-import type { ImageResource } from '../../scripts/rompacker/rompacker.rompack';
-import { decodeCollisionShapeVariant } from '../../toolchain/ts/rompack/collision_shape_codec';
+import type { ImageResource } from '../../cartlib/tools/resource_types';
+import { decodeCollisionShapeVariant } from '../../cartlib/tools/collision_shape_codec';
 
 for (const collisionType of ['aabb', 'convex', 'concave'] as const) {
 	test(`image ${collisionType} variants reflect the same pixel-center geometry and bounds`, async () => {

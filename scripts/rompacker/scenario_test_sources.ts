@@ -1,6 +1,6 @@
 import { join, relative } from 'node:path';
 
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import {
 	SCENARIO_TEST_SOURCE_SUFFIX,
 	scenarioTestAssetId,

@@ -1,5 +1,5 @@
 import type { RuntimeResource } from '../../../common/resource';
-import type { RomAsset } from '../../../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../../../cartlib/tools/assets';
 import type { RomToolingLayer } from '../../../../toolchain/ts/rompack/loader';
 
 export type ResourceViewerContent = {

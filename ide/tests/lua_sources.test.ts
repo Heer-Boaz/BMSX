@@ -16,7 +16,7 @@ import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_registe
 import type {
 	CartridgeIndex,
 	RomAsset,
-} from '../../toolchain/ts/rompack/assets';
+} from '../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { buildLuaSources, captureInstalledLuaSources } from '../runtime/source_registry';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';

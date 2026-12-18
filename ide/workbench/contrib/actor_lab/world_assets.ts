@@ -2,9 +2,9 @@ import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
 import { CART_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import { ModelRenderResources } from '../../../common/model_resources';
 import type { RuntimeSourceState } from '../../../runtime/sources';
-import { decodeImgDecStream } from '../../../../toolchain/ts/rompack/imgdec_codec';
-import { decodeGxTextureImage } from '../../../../toolchain/ts/rompack/gx_texture_codec';
-import { decodeRomAssetImage } from '../../../../toolchain/ts/rompack/asset_image';
+import { decodeImgDecStream } from '../../../../cartlib/tools/imgdec_codec';
+import { decodeGxTextureImage } from '../../../../cartlib/tools/gx_texture_codec';
+import { decodeRomAssetImage } from '../../../../cartlib/tools/asset_image';
 import type { WorldModelKey, WorldTexture } from './world_geometry';
 
 /** Exact installed media, never the workspace's possibly newer preview assets.

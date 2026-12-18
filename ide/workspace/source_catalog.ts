@@ -1,5 +1,5 @@
 import type { StudioSourceContext } from '../common/studio_projects';
-import type { RomAsset, RomToolingPackage } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset, RomToolingPackage } from '../../cartlib/tools/assets';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import {
 	resourceIdentityKey, resourceIdentityKeyFromParts,

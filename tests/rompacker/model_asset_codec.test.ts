@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GLTFModel, GLTFPrimitive } from '../../toolchain/ts/rompack/gltf';
-import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
+import type { GLTFModel, GLTFPrimitive } from '../../cartlib/tools/gltf';
+import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
 
 for (const inputKind of ['uint8-subview', 'node-buffer', 'node-buffer-subview'] as const) {
 	test(`model transport retains grouped geometry and complete typed attributes from ${inputKind}`, () => {

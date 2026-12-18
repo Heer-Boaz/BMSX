@@ -1,4 +1,4 @@
-import type { vec3arr, vec4arr } from '../../../machine/ts/common/vector';
+import type { vec3arr, vec4arr } from '../../machine/ts/common/vector';
 
 export interface GLTFMaterial {
 	baseColorFactor?: vec4arr;

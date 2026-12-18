@@ -1,4 +1,4 @@
-import { GX_IMAGE_BYTES, GX_IMAGE_TILES_OFFSET, readGxImage } from '../../../../toolchain/ts/rompack/gx_link';
+import { GX_IMAGE_BYTES, GX_IMAGE_TILES_OFFSET, readGxImage } from '../../../../cartlib/tools/gx_link';
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
 import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
 import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';

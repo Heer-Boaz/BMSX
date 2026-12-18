@@ -1,6 +1,6 @@
 import { emitRomDocuments } from './rom_data';
 import { type RomAsset } from './assets';
-import type { LinkedDataSymbol } from './blua32_linker';
+import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 
 function sanitizeAssetSymbolSegment(value: string): string {
 	let out = '';

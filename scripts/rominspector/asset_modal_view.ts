@@ -1,15 +1,15 @@
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { formatHexDumpRow } from '../../machine/ts/common/byte_hex_string';
-import type { CartridgeIndex, RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import { loadModelFromBuffer } from '../../toolchain/ts/rompack/model_asset';
+import { loadModelFromBuffer } from '../../cartlib/tools/model_asset';
 import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { asciiWaveBraille, generateBrailleAsciiArt, generatePixelPerfectAsciiArt, renderBufferBar } from './asciiart';
 import { decodeAudioPreviewToPcm } from './audio_preview';
-import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../../toolchain/ts/rompack/collision_shape_codec';
-import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../toolchain/ts/rompack/asset_image';
-export type { RomTextureDecodeCache as TextureDecodeCache } from '../../toolchain/ts/rompack/asset_image';
+import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../../cartlib/tools/collision_shape_codec';
+import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../cartlib/tools/asset_image';
+export type { RomTextureDecodeCache as TextureDecodeCache } from '../../cartlib/tools/asset_image';
 import {
 	disassembleBlua32Image,
 	loadBlua32ImageFromAssets,

@@ -2,8 +2,8 @@ import { decodeBinary } from '../../../machine/ts/common/serializer/binencoder';
 import { parseCartridgePackage, type CartridgePackage, type RomImage, type RomImageDomain } from '../../../machine/ts/rompack/image';
 import { decodeBlua32SymbolsImage } from './blua32_symbols';
 import { RomSourceStack, type RawRomSource } from './source';
-import type { RomAsset, PackedRomAsset, RomToolingPackage, CartridgeIndex, PackedCartridgeIndex } from './assets';
-import { loadModelFromBuffer } from './model_asset';
+import type { RomAsset, PackedRomAsset, RomToolingPackage, CartridgeIndex, PackedCartridgeIndex } from '../../../cartlib/tools/assets';
+import { loadModelFromBuffer } from '../../../cartlib/tools/model_asset';
 
 /** Only the tooling host admits a build index. Never pair a working copy or
  * another build's symbols with the installed instruction addresses. */

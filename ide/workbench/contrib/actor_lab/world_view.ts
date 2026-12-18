@@ -1,6 +1,6 @@
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import { GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y } from '../../../../toolchain/ts/rompack/system_texture';
+import { GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y } from '../../../../scripts/bios/system_texture';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { api } from '../../../runtime/overlay_api';
 import { ARTWORK_COLORS } from '../../../theme/artwork_colors';

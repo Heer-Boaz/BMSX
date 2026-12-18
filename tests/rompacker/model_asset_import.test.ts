@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import { prepareGLTFDocument, loadGLTFModel } from '../../scripts/rompacker/gltfloader';
+import { prepareGLTFDocument, loadGLTFModel } from '../../cartlib/tools/gltfloader';
 import { buildRomBlua32Tail, generateRomAssets } from '../../scripts/rompacker/rombuilder';
 import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
-import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
+import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
+import { finalizePackedRomAssets } from '../../cartlib/tools/assets';
 
 /** External glTF inputs, not a gameplay cart or a substituted model decoder. */
 function fixture() {

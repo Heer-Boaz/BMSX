@@ -1,6 +1,6 @@
-import type { CartridgeIndex, PackedCartridgeIndex, RomAsset } from './assets';
+import type { CartridgeIndex, PackedCartridgeIndex, RomAsset } from '../../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import type { AssetId, AssetType } from './asset_entry';
+import type { AssetId, AssetType } from '../../../cartlib/tools/asset_entry';
 
 export type RomSourceLayer<TDomain extends RomImageDomain = RomImageDomain> = {
 	id: TDomain;

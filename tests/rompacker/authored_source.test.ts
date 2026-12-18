@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildRomBlua32Tail, finalizeRompack, generateRomAssets, getResMetaByFilename } from '../../scripts/rompacker/rombuilder';
-import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../toolchain/ts/rompack/assets';
+import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../cartlib/tools/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { afterTest } from '../helpers/test_cleanup';

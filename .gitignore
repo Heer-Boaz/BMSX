@@ -22,7 +22,6 @@
 **.tsbuildinfo
 **.rom
 **.d.ts
-!scripts/rompacker/rompacker.rompack.d.ts
 !resourceids.d.ts
 !rompack.d.ts
 bmsx/**.js

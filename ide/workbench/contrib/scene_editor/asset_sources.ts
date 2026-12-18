@@ -1,7 +1,7 @@
 import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
-import { romAssetSymbolName } from '../../../../toolchain/ts/rompack/asset_symbols';
+import { romAssetSymbolName } from '../../../../cartlib/tools/asset_symbols';
 import { ROM_ASSET_SYMBOL_MODULE_PATH } from '../../../../toolchain/ts/rompack/generated_modules';
 import { resourceIdentityKeyFromParts } from '../../../common/resource';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';

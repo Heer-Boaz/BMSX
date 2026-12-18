@@ -1,4 +1,4 @@
-import { encodeCollisionShapeVariants } from '../../toolchain/ts/rompack/collision_shape_codec';
+import { encodeCollisionShapeVariants } from '../../cartlib/tools/collision_shape_codec';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';

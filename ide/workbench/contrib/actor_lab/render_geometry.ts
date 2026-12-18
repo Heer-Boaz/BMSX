@@ -1,4 +1,4 @@
-import { GX_IMAGE_SIZE_OFFSET } from '../../../../toolchain/ts/rompack/gx_link';
+import { GX_IMAGE_SIZE_OFFSET } from '../../../../cartlib/tools/gx_link';
 import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Affine2 } from '../../../common/affine2';
 import { ActorWorldGeometry } from './world_geometry';

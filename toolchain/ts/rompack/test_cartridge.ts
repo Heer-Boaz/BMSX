@@ -4,9 +4,9 @@ import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/me
 import { parseLuaChunk } from '../lua/analysis/parse';
 import { collectLuaModuleDependencyClosure } from '../lua/compiler/module_graph';
 import { toLuaModulePath } from '../lua/module_path';
-import { buildRomAssetSymbolModule } from './asset_symbols';
-import { buildRomDataObjects } from './data_objects';
-import type { RomAsset } from './assets';
+import { buildRomAssetSymbolModule } from '../../../cartlib/tools/asset_symbols';
+import { buildRomDataObjects } from '../../../cartlib/tools/data_objects';
+import type { RomAsset } from '../../../cartlib/tools/assets';
 import { readBlua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
 import { BLUA32_IMAGE_ID } from './blua32_image';
 import {
@@ -27,7 +27,7 @@ import {
 } from './generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from './gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from './gx_register_module';
-import type { CartridgeIndex } from './assets';
+import type { CartridgeIndex } from '../../../cartlib/tools/assets';
 import type { LinkedCartBlua32Image } from './blua32_linker';
 import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
 import type { ScenarioTestSource } from './scenario_test';

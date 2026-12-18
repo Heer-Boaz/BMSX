@@ -16,7 +16,7 @@ import {
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { CART_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CART_PACKAGE_MAX_BYTE_COUNT, CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';

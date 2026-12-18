@@ -1,9 +1,9 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
 import type { RomAsset } from './assets';
 import { GX_GPU_CPU_TO_VRAM_HEADER_BYTES } from './gp0_encode';
 import { decodeGxTextureImage, decodeGxRegionInto, type GxDecodedImage } from './gx_texture_codec';
 import { decodeImgDecStream } from './imgdec_codec';
-import { GX_SYSTEM_TEXTURE_ASSET_ID } from './system_texture';
+import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../scripts/bios/system_texture';
 
 /** Decoded atlas payloads owned by a reader of one immutable ROM image. */
 export type RomTextureDecodeCache = Map<string, Uint8Array>;

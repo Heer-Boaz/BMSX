@@ -3,8 +3,8 @@ import test from 'node:test';
 
 import { createCanvas } from 'canvas';
 
-import { createTextureAtlas } from '../../scripts/rompacker/atlasbuilder';
-import type { ImageResource } from '../../scripts/rompacker/rompacker.rompack';
+import { createTextureAtlas } from '../../cartlib/tools/atlasbuilder';
+import type { ImageResource } from '../../cartlib/tools/resource_types';
 
 function imageResource(name: string, id: number, width: number, height: number): ImageResource {
 	return {

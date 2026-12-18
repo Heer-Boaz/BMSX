@@ -1,5 +1,5 @@
 import { ModelRenderResources } from '../common/model_resources';
-import type { ModelAsset } from '../../toolchain/ts/rompack/model';
+import type { ModelAsset } from '../../cartlib/tools/model';
 import type { WorkspaceSourceCatalog, WorkspaceSourceContext } from './source_catalog';
 
 type Binding = {

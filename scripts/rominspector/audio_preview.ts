@@ -1,6 +1,6 @@
 import { stepBadp } from '../../machine/ts/common/badp_decoder';
 import { readI16LE } from '../../machine/ts/common/endian';
-import type { PackedAudioMeta } from '../../toolchain/ts/rompack/assets';
+import type { PackedAudioMeta } from '../../cartlib/tools/assets';
 
 export function decodeAudioPreviewToPcm(bytes: Uint8Array, meta: PackedAudioMeta) {
 	const { channels, frames, sampleRate, planeBytes, format } = meta;

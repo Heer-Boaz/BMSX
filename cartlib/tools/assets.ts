@@ -1,17 +1,17 @@
 import type { ScoreMeta } from './audio_score';
-import type { Blua32SymbolsImage } from './blua32_symbols';
+import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type {
 	AssetId,
 	AssetEntry,
 } from './asset_entry';
-import type { RomImageDomain } from '../../../machine/ts/rompack/image';
+import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { hashAssetId } from './tokens';
 import type { RomDocument } from './rom_data';
 import type { ModelAsset } from './model';
-import type { CartManifest } from '../../../machine/ts/rompack/manifest';
-import { utf8FatalDecoder } from '../../../machine/ts/common/serializer/binencoder';
-import { toLuaModulePath } from '../lua/module_path';
-import type { LuaSourceFile } from './blua32_image_builder';
+import type { CartManifest } from '../../machine/ts/rompack/manifest';
+import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
+import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import type { LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
 
 export type AudioType = 'sfx' | 'music' | 'ui';
 

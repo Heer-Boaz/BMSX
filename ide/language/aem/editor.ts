@@ -1,4 +1,4 @@
-import { parseRomDocument } from '../../../toolchain/ts/rompack/rom_data';
+import { parseRomDocument } from '../../../cartlib/tools/rom_data';
 import { aemDocumentFormat } from './document';
 import { formatAemYamlDocument } from './yaml_formatter';
 

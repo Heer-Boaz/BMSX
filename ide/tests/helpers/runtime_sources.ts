@@ -21,7 +21,7 @@ import type {
 	PackedCartridgeIndex,
 	RomAsset,
 	RomToolingPackage,
-} from '../../../toolchain/ts/rompack/assets';
+} from '../../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import type { RomToolingLayer } from '../../../toolchain/ts/rompack/loader';
 import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';

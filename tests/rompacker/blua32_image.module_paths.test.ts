@@ -12,7 +12,7 @@ import {
 } from '../../toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';

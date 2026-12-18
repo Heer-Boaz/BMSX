@@ -4,7 +4,7 @@ import type { CartRomHeader } from '../../../machine/ts/rompack/format';
 import { assertCartridgePackageFitsHardware } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
-import { alignRomAssetOffset } from './asset_entries';
+import { alignRomAssetOffset } from '../../../cartlib/tools/asset_entries';
 import type { Blua32BiosImports } from './blua32_bios_imports';
 import { encodeBlua32DiagnosticDirectory, type Blua32DiagnosticImage, type Blua32DiagnosticSourceMap } from './blua32_diagnostics';
 import type { Blua32BootHeader } from './blua32_image';

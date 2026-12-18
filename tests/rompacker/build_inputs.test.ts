@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { lintCartSources } from '../../scripts/lint/cart_lua_linter';
-import { loadGLTFModel } from '../../scripts/rompacker/gltfloader';
+import { loadGLTFModel } from '../../cartlib/tools/gltfloader';
 import { generateRomAssets, getResMetaList, getResourcesList } from '../../scripts/rompacker/rombuilder';
 import { afterTest } from '../helpers/test_cleanup';
 

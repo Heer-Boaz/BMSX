@@ -1,4 +1,4 @@
-import type { CartridgeIndex, RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
 import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../toolchain/ts/rompack/inspection';
 import { clamp } from '../../machine/ts/common/clamp';

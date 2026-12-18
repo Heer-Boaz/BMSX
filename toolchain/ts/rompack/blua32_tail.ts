@@ -13,12 +13,12 @@ import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package'
 import {
 	parseCartHeader,
 } from '../../../machine/ts/rompack/format';
-import { finalizePackedRomAssets, type RomAsset } from './assets';
-import type { AssetId, AssetType } from './asset_entry';
-import { alignRomAssetOffset } from './asset_entries';
+import { finalizePackedRomAssets, type RomAsset } from '../../../cartlib/tools/assets';
+import type { AssetId, AssetType } from '../../../cartlib/tools/asset_entry';
+import { alignRomAssetOffset } from '../../../cartlib/tools/asset_entries';
 import type { PackedRomSourceLayer, RomSourceLayer } from './source';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
-import { placeLinkedRomAssets } from './asset_symbols';
+import { placeLinkedRomAssets } from '../../../cartlib/tools/asset_symbols';
 import { writeCartRomHeader } from './header_encode';
 import { assertSystemBlua32ImageFits } from './system';
 

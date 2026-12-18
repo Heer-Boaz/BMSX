@@ -6,21 +6,21 @@ import { test } from 'node:test';
 import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { decodeRomAssetImage } from '../../toolchain/ts/rompack/asset_image';
+import { decodeRomAssetImage } from '../../cartlib/tools/asset_image';
 import {
 	decodeGxTextureImage,
 	encodeDirect16GxTexture,
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
-} from '../../toolchain/ts/rompack/gx_texture_codec';
-import { gxImagePage } from '../../toolchain/ts/rompack/gp0_encode';
+} from '../../cartlib/tools/gx_texture_codec';
+import { gxImagePage } from '../../cartlib/tools/gp0_encode';
 import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
-import { resolveTextureAtlasName } from '../../scripts/rompacker/atlasbuilder';
-import { decodeImgDecStream, encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
+import { resolveTextureAtlasName } from '../../cartlib/tools/atlasbuilder';
+import { decodeImgDecStream, encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
 import {
 	buildRomBlua32Tail,
 	createTextureAtlases,
@@ -29,8 +29,8 @@ import {
 	getResourcesList,
 	parseImageMeta,
 } from '../../scripts/rompacker/rombuilder';
-import type { ImageResource, Resource, TextureAtlasResource } from '../../scripts/rompacker/rompacker.rompack';
-import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../scripts/rompacker/texture_atlas_contract';
+import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
+import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../cartlib/tools/texture_atlas_contract';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 

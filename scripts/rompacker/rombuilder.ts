@@ -1,11 +1,11 @@
-import { packAudioScore } from '../../toolchain/ts/rompack/audio_score';
-import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
+import { packAudioScore } from '../../cartlib/tools/audio_score';
+import { parseRomDocument } from '../../cartlib/tools/rom_data';
 import { createHash } from 'node:crypto';
 import { join, parse, relative, resolve, sep } from 'node:path';
 import { loadImage } from 'canvas';
 import { load as parseYaml } from 'js-yaml';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import { assetIdFromSourceName, structuredTextAssetFromPath } from '../../toolchain/ts/rompack/assets';
+import { assetIdFromSourceName, structuredTextAssetFromPath } from '../../cartlib/tools/assets';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import type { Polygon, RectBounds } from '../../machine/ts/common/rect';
 import type {
@@ -13,55 +13,55 @@ import type {
 	ImgMeta,
 	RomAsset,
 	TextureMeta,
-} from '../../toolchain/ts/rompack/assets';
-import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
+} from '../../cartlib/tools/assets';
+import { packModelAsset } from '../../cartlib/tools/model_asset';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
-import { buildRomAssetEntries } from '../../toolchain/ts/rompack/asset_entries';
+import { buildRomAssetEntries } from '../../cartlib/tools/asset_entries';
 import {
 	encodeDirect16GxTexture,
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
 	type Direct16GxTexture,
-} from '../../toolchain/ts/rompack/gx_texture_codec';
-import { encodeDirect16GxUpload } from '../../toolchain/ts/rompack/gp0_encode';
-import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
+} from '../../cartlib/tools/gx_texture_codec';
+import { encodeDirect16GxUpload } from '../../cartlib/tools/gp0_encode';
+import { encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { buildRomAssetSymbolModule, placeLinkedRomAssets } from '../../toolchain/ts/rompack/asset_symbols';
-import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
+import { buildRomAssetSymbolModule, placeLinkedRomAssets } from '../../cartlib/tools/asset_symbols';
+import { buildRomDataObjects } from '../../cartlib/tools/data_objects';
 import type { LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { encodeRom, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import { publishFileBytes } from '../lib/file_publish';
 import { ROM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
-import { finalizePackedRomAssets, romLuaSources } from '../../toolchain/ts/rompack/assets';
-import { encodeAudioAsset } from './adpcm';
+import { finalizePackedRomAssets, romLuaSources } from '../../cartlib/tools/assets';
+import { encodeAudioAsset } from '../../cartlib/tools/adpcm';
 import {
 	parseBlua32SourceModules,
 	type GeneratedLuaModule,
 } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { createTextureAtlas, createPalette8Atlas, resolveTextureAtlasName } from './atlasbuilder';
-import { decodeIndexedPng } from './indexed_png';
+import { createTextureAtlas, createPalette8Atlas, resolveTextureAtlasName } from '../../cartlib/tools/atlasbuilder';
+import { decodeIndexedPng } from '../../cartlib/tools/indexed_png';
 import {
 	GX_SYSTEM_TEXTURE_ATLAS_NAME,
 	GX_TEXTURE_PAGE_PIXELS,
-} from './texture_atlas_contract';
+} from '../../cartlib/tools/texture_atlas_contract';
 import {
 	GX_GPU_TRANSFER_MAX_HEIGHT,
 	GX_GPU_TRANSFER_MAX_WIDTH,
 } from '../../machine/ts/spec/gx/gp0';
-import { BIOS_TERMINAL_GLYPHS_ASSET_ID, buildBiosTerminalGlyphTable } from './bios_terminal_font';
+import { BIOS_TERMINAL_GLYPHS_ASSET_ID, buildBiosTerminalGlyphTable } from '../bios/terminal_font';
 import {
 	GX_SYSTEM_TEXTURE_ASSET_ID,
 	GX_SYSTEM_TEXTURE_HEIGHT,
 	GX_SYSTEM_TEXTURE_WIDTH,
 	GX_SYSTEM_TEXTURE_X,
 	GX_SYSTEM_TEXTURE_Y,
-} from '../../toolchain/ts/rompack/system_texture';
-import { BoundingBoxExtractor } from './boundingbox_extractor';
-import { loadGLTFModel } from './gltfloader';
-import { prepareModelTextures } from './model_textures';
+} from '../bios/system_texture';
+import { BoundingBoxExtractor } from '../../cartlib/tools/boundingbox_extractor';
+import { loadGLTFModel } from '../../cartlib/tools/gltfloader';
+import { prepareModelTextures } from '../../cartlib/tools/model_textures';
 import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
-import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
+import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from '../../cartlib/tools/resource_types';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_IMAGE_ID,
@@ -75,8 +75,8 @@ import {
 import {
 	convexCollisionPiece,
 	encodeCollisionShapeVariants,
-} from '../../toolchain/ts/rompack/collision_shape_codec';
-import { compileCollisionMap } from './collision_map_compiler';
+} from '../../cartlib/tools/collision_shape_codec';
+import { compileCollisionMap } from '../../cartlib/tools/collision_map_compiler';
 
 
 export function normalizeWorkspacePath(input: string): string {

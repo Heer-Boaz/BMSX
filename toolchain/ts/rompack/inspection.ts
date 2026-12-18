@@ -1,6 +1,6 @@
 import type { CartRomHeader } from '../../../machine/ts/rompack/format';
-import type { AssetType } from './asset_entry';
-import type { RomAsset } from './assets';
+import type { AssetType } from '../../../cartlib/tools/asset_entry';
+import type { RomAsset } from '../../../cartlib/tools/assets';
 import { BLUA32_IMAGE_ID } from './blua32_image';
 
 export type RomAssetRangeKind = 'data' | 'model-texture' | 'collision';

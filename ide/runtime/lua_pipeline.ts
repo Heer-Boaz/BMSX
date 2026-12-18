@@ -27,8 +27,8 @@ import { buildLuaSourceAssetChanges } from './source_media';
 import type { PackedRomSourceLayer } from '../../toolchain/ts/rompack/source';
 import type { ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
-import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
-import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
+import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
+import { buildRomDataObjects } from '../../cartlib/tools/data_objects';
 import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_ASSET_SYMBOL_SOURCE_PATH,

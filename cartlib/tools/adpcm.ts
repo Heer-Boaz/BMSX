@@ -1,4 +1,4 @@
-import type { AudioMeta, PackedAudioMeta } from '../../toolchain/ts/rompack/assets';
+import type { AudioMeta, PackedAudioMeta } from './assets';
 import { decodeWavToPcm } from '../../machine/ts/common/wav';
 import { OggVorbisDecoder } from '@wasm-audio-decoders/ogg-vorbis';
 

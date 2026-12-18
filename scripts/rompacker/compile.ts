@@ -17,7 +17,7 @@ import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildScenarioTestSourceAssets } from './scenario_test_sources';
 import { getRomManifest } from './build_inputs';
-import { romLuaSources, type RomAsset } from '../../toolchain/ts/rompack/assets';
+import { romLuaSources, type RomAsset } from '../../cartlib/tools/assets';
 import { builtinLuaModules, linkRomImage } from '../../toolchain/ts/rompack/rom_build';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
 import type { GeneratedLuaModule, LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';

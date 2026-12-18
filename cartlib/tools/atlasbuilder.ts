@@ -1,8 +1,8 @@
 import { resolve as resolvePath, sep as pathSep } from 'node:path';
 import { createCanvas, type Canvas } from 'canvas';
-import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
-import type { ImageResource } from './rompacker.rompack';
-import { encodeGxClut8, encodePalette8GxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
+import type { GxTexturePageTile } from './assets';
+import type { ImageResource } from './resource_types';
+import { encodeGxClut8, encodePalette8GxTexture } from './gx_texture_codec';
 import {
 	GX_SYSTEM_TEXTURE_ATLAS_NAME,
 	GX_TEXTURE_PAGE_PIXEL_SHIFT,

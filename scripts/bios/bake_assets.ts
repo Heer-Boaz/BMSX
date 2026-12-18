@@ -1,8 +1,8 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import { buildPayloadDataObjects } from '../../toolchain/ts/rompack/payload_object';
-import { romAssetSymbolName } from '../../toolchain/ts/rompack/asset_symbols';
+import { buildPayloadDataObjects } from '../../cartlib/tools/payload_object';
+import { romAssetSymbolName } from '../../cartlib/tools/asset_symbols';
 import { biosResPath, biosSourcePath, prepareRomInputs } from '../rompacker/build_inputs';
 import { createTextureAtlases, generateRomAssets, getResMetaList, getResourcesList } from '../rompacker/rombuilder';
 

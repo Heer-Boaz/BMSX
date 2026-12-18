@@ -25,7 +25,7 @@ import {
 	parseCartHeader,
 	type CartRomHeader,
 } from '../../machine/ts/rompack/format';
-import type { CartridgeIndex, RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
 
 export const ROM_MANIFEST_ASSET_ID = '__rom_manifest__';
 export const ROM_MANIFEST_SOURCE_PATH = 'manifest.rommanifest';

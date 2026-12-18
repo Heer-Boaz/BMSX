@@ -1,6 +1,6 @@
-import { writeLE32 } from '../../../machine/ts/common/endian';
-import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../../machine/ts/spec/gx/gp0';
-import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from '../lua/compiler/program_object';
+import { writeLE32 } from '../../machine/ts/common/endian';
+import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
+import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from '../../toolchain/ts/lua/compiler/program_object';
 import { romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
 import { gxImageBlitCommand, gxImagePage, gxImageUv } from './gp0_encode';

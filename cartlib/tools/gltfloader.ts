@@ -1,5 +1,5 @@
 import { Buffer } from 'buffer';
-import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFNode, GLTFPrimitive, GLTFSampler, GLTFScene, GLTFSkin, GLTFTexture } from '../../toolchain/ts/rompack/gltf';
+import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFNode, GLTFPrimitive, GLTFSampler, GLTFScene, GLTFSkin, GLTFTexture } from './gltf';
 import { dirname, extname, resolve } from 'node:path';
 
 type GLBParseResult = { json: any; bin?: Uint8Array };

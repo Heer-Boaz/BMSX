@@ -1,4 +1,4 @@
-import { decodeBinary, encodeBinary, typedArrayFromBytes } from '../../../machine/ts/common/serializer/binencoder';
+import { decodeBinary, encodeBinary, typedArrayFromBytes } from '../../machine/ts/common/serializer/binencoder';
 import { alignRomAssetOffset } from './asset_entries';
 import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFPrimitive } from './gltf';
 import type { ModelAsset, ModelMesh, ModelPrimitive, ModelTextures } from './model';

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import type { GLTFModel } from '../../toolchain/ts/rompack/gltf';
-import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
+import type { GLTFModel } from '../../cartlib/tools/gltf';
+import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
 import {
 	MODEL_ASSET_HEADER, MODEL_ASSET_HEADER_BYTE_LENGTH,
 	MODEL_MESH, MODEL_MESH_BYTE_LENGTH,
 	MODEL_PRIMITIVE, MODEL_PRIMITIVE_BYTE_LENGTH,
-} from '../../toolchain/ts/rompack/model_asset_layout';
+} from '../../cartlib/tools/model_asset_layout';
 
 test('model directories expose one aligned geometry generation without deserializing rich fields', () => {
 	const positionWords = new Uint32Array([0x80000000, 0x7fa12345, 0x3f800000]);

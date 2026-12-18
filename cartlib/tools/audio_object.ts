@@ -1,8 +1,8 @@
-import { writeLE32 } from '../../../machine/ts/common/endian';
-import type { ProgramDataObject, ProgramRodataSymbol, ProgramStorageReloc } from '../lua/compiler/program_object';
+import { writeLE32 } from '../../machine/ts/common/endian';
+import type { ProgramDataObject, ProgramRodataSymbol, ProgramStorageReloc } from '../../toolchain/ts/lua/compiler/program_object';
 import { romAssetPayloadSymbolName, romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
-import { ROM_ASSET_SYMBOL_MODULE_PATH } from './generated_modules';
+import { ROM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 
 // The records cartlib/audio/voices.lua declares, word for word: rom_audio,
 // rom_sample and rom_score. A sound's symbol names its rom_audio record.

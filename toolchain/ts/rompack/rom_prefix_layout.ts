@@ -1,6 +1,6 @@
 import { encodeBinary } from '../../../machine/ts/common/serializer/binencoder';
 import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
-import { alignRomAssetOffset } from './asset_entries';
+import { alignRomAssetOffset } from '../../../cartlib/tools/asset_entries';
 import type { CartManifest } from '../../../machine/ts/rompack/manifest';
 
 /** A cartridge's prefix: its manifest right after the header; the image, if any, follows. */

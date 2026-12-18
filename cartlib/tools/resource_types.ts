@@ -3,9 +3,9 @@
  */
 import { Buffer } from 'buffer';
 import type { Canvas, Image as NodeCanvasImage } from 'canvas';
-import type { NativeGxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
-import type { GxTexturePageTile } from '../../toolchain/ts/rompack/assets';
-import type { AssetType } from '../../toolchain/ts/rompack/asset_entry';
+import type { NativeGxTexture } from './gx_texture_codec';
+import type { GxTexturePageTile } from './assets';
+import type { AssetType } from './asset_entry';
 import type { GLTFDocument } from './gltfloader';
 import type { IndexedImage } from './indexed_png';
 

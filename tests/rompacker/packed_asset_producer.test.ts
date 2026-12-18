@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { hashAssetId } from '../../toolchain/ts/rompack/tokens';
-import { finalizePackedRomAssets, type RomAsset } from '../../toolchain/ts/rompack/assets';
+import { hashAssetId } from '../../cartlib/tools/tokens';
+import { finalizePackedRomAssets, type RomAsset } from '../../cartlib/tools/assets';
 
 test('physical directory completion retains records and matches encoded token pairs and program flags', () => {
 	const completeToken = hashAssetId('complete-pair');

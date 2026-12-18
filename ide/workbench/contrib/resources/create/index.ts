@@ -6,7 +6,7 @@ import { editorTextModelService } from '../../../../editor/model/model_service';
 import { collectAnimationDefinitions } from '../../animation/definitions';
 import type { CartEditor } from '../../../../cart_editor';
 import type { HostClock } from '../../../../../hosts/common/clock';
-import { structuredTextAssetFromPath } from '../../../../../toolchain/ts/rompack/assets';
+import { structuredTextAssetFromPath } from '../../../../../cartlib/tools/assets';
 import type { WorkspaceSourceCatalog } from '../../../../workspace/source_catalog';
 import { createPreparedTextResource, prepareTextResourceCreation } from '../../../../workspace/workspace';
 import { openLuaCodeTab } from '../../../ui/code_tab/io';

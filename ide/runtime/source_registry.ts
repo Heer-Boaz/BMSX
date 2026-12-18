@@ -14,10 +14,10 @@ import type {
 	CartridgeIndex,
 	RomAsset,
 	RomLuaAsset,
-} from '../../toolchain/ts/rompack/assets';
+} from '../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
-import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
+import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import { isScenarioTestAsset } from '../../toolchain/ts/rompack/scenario_test';

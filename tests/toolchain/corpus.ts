@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { Build, ProgramOutcome, ProgramValue } from '../helpers/machine_program';
 import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
-import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
+import type { RomAsset } from '../../cartlib/tools/assets';
+import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
+import { parseRomDocument } from '../../cartlib/tools/rom_data';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system

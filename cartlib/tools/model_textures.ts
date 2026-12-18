@@ -1,9 +1,9 @@
 import { createCanvas, loadImage } from 'canvas';
 import { PNG } from 'pngjs';
-import type { GLTFModel } from '../../toolchain/ts/rompack/gltf';
-import type { ModelTextures } from '../../toolchain/ts/rompack/model';
-import { encodeDirect16GxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
-import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
+import type { GLTFModel } from './gltf';
+import type { ModelTextures } from './model';
+import { encodeDirect16GxTexture } from './gx_texture_codec';
+import { encodeImgDecStream } from './imgdec_codec';
 
 /** Model images use the same native texture codec/upload path as atlas images.
  * Opaque materials ignore source alpha; black remains an opaque Direct16 word. */

@@ -1,6 +1,6 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { compareAssetTokens, hashAssetId, type AssetToken } from './tokens';
-import { quoteLuaString } from '../lua/syntax/string_literal';
+import { quoteLuaString } from '../../toolchain/ts/lua/syntax/string_literal';
 import { romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
 

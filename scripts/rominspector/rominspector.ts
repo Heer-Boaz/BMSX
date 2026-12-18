@@ -9,7 +9,7 @@ import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
+import type { RomAsset } from '../../cartlib/tools/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
 import { loadRomAssetList, parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';

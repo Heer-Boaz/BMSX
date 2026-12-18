@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encodeAudioAsset } from '../../scripts/rompacker/adpcm';
+import { encodeAudioAsset } from '../../cartlib/tools/adpcm';
 
 import { decodeAudioPreviewToPcm } from '../../scripts/rominspector/audio_preview';
 

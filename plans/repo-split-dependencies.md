@@ -520,16 +520,31 @@ code; only the first keeps the linker ignorant of Lua source generation.
      host control are visible and identical to master.
      Left for 6d: actor lab's fixed-page texture lookup reads a BIOS index
      image that no longer exists.
-   - 6d. Converters to cartlib. Atlas, BADP/Opus, IMGDEC encoding,
-     glTF/models, collision shapes, documents and the asset module move
-     to cartlib tools that write objects and Lua; cartlib orchestrates.
-     The rompacker's asset half goes. No converter registry or asset
-     framework in BMSX.
-   - 6e. Index without assets. `resid`, asset type and the other asset
-     metadata leave the ROM index; cartlib writes them to a resources file
-     in the cart's project folder, which Studio reads through its server
-     and simply lacks without one. The ROM keeps what the linker knows
-     (symbols) and debug data (Lua sources).
+   - 6d+6e (merged, 2026-12-18: a pass-through of cartlib's records
+     into the index until 6e would be temporary code). BMSX knows no asset:
+     no PNG/WAV/glTF, no atlas, no manifest of assets, no resid or asset
+     type, no AEM or cartlib record. Contract:
+     - BMSX cart build: Lua source roots, object files, the ROM manifest
+       and an exported BIOS give the ROM and `index.bin` = digest, project
+       root, symbols, the Lua source records (debug). The debug symbols
+       carry the linker map: every data symbol's name, address and size.
+     - cartlib tooling (`cartlib/tools`, TypeScript) scans `res`, reads the
+       filename annotations, runs the converters (atlas, image collision,
+       ADPCM/Opus, scores, glTF, collision maps, documents, bins) and
+       writes `<cart>/.bmsx/assets/`: the data objects (`*.o`), the module
+       `cart_assets.lua` (module path `cart_assets`, was `bmsx/assets`) and
+       `resources.bin` (each resource's resid, type, data symbols, source
+       path and metadata). `npm run build:cart` is cartlib's build: assets
+       first, then BMSX's link.
+     - Studio reads `resources.bin` and the objects through its server
+       and lacks them without one; it relinks from the project's Lua and
+       objects (debugging a ROM and rebuilding it are separate
+       capabilities) and finds a resource's bytes through the linker map.
+     - The BIOS baker is a dev script on cartlib's converters; the BIOS
+       build links committed objects only.
+     - Actor Lab's fixed-page texture (GX image with texture word 0) and
+       the system-atlas branch of the GX link are dead since 6c: deleted,
+       not replaced.
 7. Verify standalone builds.
 8. Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 

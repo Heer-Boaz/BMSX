@@ -10,7 +10,7 @@ import {
 	IMGDEC_TOKEN_KIND_SHIFT,
 	IMGDEC_TOKEN_KIND_ZERO,
 	IMGDEC_TOKEN_RUN_LENGTH_MASK,
-} from '../../../machine/ts/spec/imgdec/stream';
+} from '../../machine/ts/spec/imgdec/stream';
 
 const MATCH_HASH_BITS = 16;
 const MATCH_HASH_SIZE = 1 << MATCH_HASH_BITS;

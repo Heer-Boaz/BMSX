@@ -3,8 +3,8 @@ import {
 	getResMetaList,
 	getResourcesList,
 } from '../rompacker/rombuilder';
-import type { ImageResource, Resource } from '../rompacker/rompacker.rompack';
-import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../rompacker/texture_atlas_contract';
+import type { ImageResource, Resource } from '../../cartlib/tools/resource_types';
+import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../cartlib/tools/texture_atlas_contract';
 
 import { createCanvas, type Image } from 'canvas';
 import potpack from 'potpack';
