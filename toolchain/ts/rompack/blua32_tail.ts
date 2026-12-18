@@ -54,15 +54,12 @@ export function layoutBlua32PublicAssets(
 			entries.push(entry.type === 'image'
 				? { ...entry, collision_bin_buffer: entry.collision_bin_start === undefined
 					? undefined : layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!) }
-				: { ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
+				: { ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!), model_texture_buffer: entry.model_texture_start === undefined
+					? undefined : layer.bytes.subarray(entry.model_texture_start, entry.model_texture_end!) });
 			continue;
 		}
 		const replacement = changes?.assetReplacements?.get(entry.type)?.get(entry.resid);
-		const movePayloads = replacement !== undefined
-			|| (
-				(entry.start != null && entry.start >= imageOffset)
-				|| (entry.model_texture_start != null && entry.model_texture_start >= imageOffset)
-			);
+		const movePayloads = replacement !== undefined || (entry.start != null && entry.start >= imageOffset);
 		if (!movePayloads) {
 			entries.push({ ...entry });
 			continue;
@@ -72,9 +69,6 @@ export function layoutBlua32PublicAssets(
 			buffer: entry.type === 'lua' ? entry.buffer : entry.start == null
 				? undefined
 				: layer.bytes.subarray(entry.start, entry.end!),
-			model_texture_buffer: entry.model_texture_start == null
-				? undefined
-				: layer.bytes.subarray(entry.model_texture_start, entry.model_texture_end!),
 		} : { ...replacement };
 		relocatedEntryIndices.push(entries.length);
 		relocatedSources.push(source);

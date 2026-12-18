@@ -186,12 +186,12 @@ test('release BLua32 images do not synthesize editable Lua source records', () =
 
 test('generated asset source records publish producer-owned link-dependent exports', () => {
 	const entry = luaEntry('main', 'entry.lua', 'cart', 0);
-	const payload: RomAsset = { resid: 'title', type: 'data', payload_id: 'cart', start: 0x100, end: 0x110 };
+	const payload: RomAsset = { resid: 'title', type: 'bin', payload_id: 'cart', start: 0x100, end: 0x110 };
 	const source = new TestRomSource([entry, payload], { main: 'return true', title: '0123456789abcdef' });
 	const registry = buildLuaSources(source, source, makeIndex([entry, payload]), 'cart', 'entry', []);
 	const generated = registry.module2lua[ROM_ASSET_SYMBOL_MODULE_PATH];
-	assert.deepEqual([...generated.linkExports!], ['data_title']);
-	assert.match(generated.src, /data_title_len = 16,/);
+	assert.deepEqual([...generated.linkExports!], ['bin_title']);
+	assert.match(generated.src, /bin_title_len = 16,/);
 });
 
 test('system source registry retains the BLua32 compile-time firmware module', () => {

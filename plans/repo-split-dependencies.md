@@ -411,9 +411,26 @@ code; only the first keeps the linker ignorant of Lua source generation.
      Remaining `_addr` symbols belong to models only. Verified as 5a, plus
      lint equal to master.
    - 5c. Models, collision maps and what remains of the prefix.
-   - 5d. The system ROM: its bins and the tinyfont images become objects;
-     then the payload area (`asset_layout.ts`), `_addr`/`_len`
-     generation, `collectRomAssetSymbols` and the system two-pass go.
+     **Done (2026-12-18).** Collision maps were already collision shapes
+     (one per layer, at build time), so 5b covered them. A model's buffer
+     is self-relative (its IMGDEC streams included) and goes into the
+     payload object as `model_x`; its glTF source images, read only by
+     tooling, follow as `model_x.images`, and the index entry takes its
+     `model_texture_*` range from the link. `_len` is now emitted for bins
+     only: nothing read it for collision shapes or raw data. The tests of
+     prefix `_addr` symbols and tail payload ranges went: in a linked build
+     nothing reaches either any more. Verified as 5b, plus frames of
+     model_pass_test (a drawn model) and studio_test.
+   - 5d. What 5c left behind: in a linked build the payload area is empty,
+     and the system ROM's bins and tinyfont images were already objects
+     (5a, 5b). So the payload area (`asset_layout.ts`), `_addr`/`_len`
+     generation, the payload half of `collectRomAssetSymbols`, tail
+     payload relocation and the system two-pass go. Open: a data-only
+     cartridge is the last user of the payload area (`layoutRomPrefix`'s
+     `linked` flag). Judge whether it can go through the linker as an
+     image of data objects alone, with no invented code object; if
+     nothing fundamental stands in the way, do that instead of keeping
+     the payload layout for one case.
    Documents stay Lua: a YAML or JSON document is a Lua value graph, and
    the compiler is its converter (ROM tables for `module<const>`); writing
    ROM tables from TypeScript would duplicate the compiler. After 5d the

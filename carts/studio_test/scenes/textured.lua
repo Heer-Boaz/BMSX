@@ -6,7 +6,7 @@ local camera<const> = require('cartlib/component/model_renderer_component')
 local scenes<const> = require('cartlib/world/scene_library')
 
 prefab.define({ def_id = 'studio_test.textured', class = object_3d,
-	components = { model.factory({ model_id = rom.model_studio_test_textured_addr }) } })
+	components = { model.factory({ model_id = rom.model_studio_test_textured }) } })
 prefab.define({ def_id = 'studio_test.camera', class = object_3d,
 	components = { camera.factory({ width = 256, height = 192, focal_length = 128, near = 1 }) } })
 

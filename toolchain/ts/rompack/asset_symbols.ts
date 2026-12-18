@@ -50,9 +50,13 @@ export function assetIsLinked(asset: RomAsset): boolean {
 	return asset.type === 'audio' || asset.type === 'texture' || asset.type === 'image' || assetIsRawPayload(asset);
 }
 
-/** Bytes the build only places: bins, raw data and collision shapes. A document is a Lua value instead. */
+/** Bytes the build only places: bins, raw data, collision shapes and models. A document is a Lua value instead. */
 export function assetIsRawPayload(asset: RomAsset): boolean {
-	return asset.type === 'bin' || asset.type === 'collision_shape' || (asset.type === 'data' && asset.document === undefined);
+	switch (asset.type) {
+		case 'bin': case 'collision_shape': case 'model': return true;
+		case 'data': return asset.document === undefined;
+		default: return false;
+	}
 }
 
 /** The data object symbol of a linked asset's payload. */
@@ -65,10 +69,15 @@ export function romImageCollisionSymbolName(id: string): string {
 	return `${romAssetSymbolName('image', id)}.collision`;
 }
 
+/** The data object symbol of a model's source images, kept for tooling. */
+export function romModelImagesSymbolName(id: string): string {
+	return `${romAssetSymbolName('model', id)}.images`;
+}
+
 /** Index entries of linked assets, given the payload extents where the link placed them; the payload they carried stays in the image. */
 export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyMap<string, LinkedDataSymbol>, romBase: number): void {
 	for (let index = 0; index < entries.length; index += 1) {
-		const { buffer: _payload, collision_bin_buffer: _collision, ...entry } = entries[index];
+		const { buffer: _payload, collision_bin_buffer: _collision, model_texture_buffer: _images, ...entry } = entries[index];
 		if (!assetIsLinked(entry)) continue;
 		if (entry.type === 'image') {
 			const collision = dataSymbols.get(romImageCollisionSymbolName(entry.resid));
@@ -80,6 +89,11 @@ export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyM
 		const payload = dataSymbols.get(assetIsRawPayload(entry) ? romAssetSymbolName(entry.type, entry.resid) : romAssetPayloadSymbolName(entry.type, entry.resid))!;
 		const start = payload.address - romBase;
 		entries[index] = { ...entry, start, end: start + payload.byteCount };
+		if (entry.type !== 'model') continue;
+		const images = dataSymbols.get(romModelImagesSymbolName(entry.resid));
+		if (images === undefined) continue;
+		const imagesStart = images.address - romBase;
+		entries[index] = { ...entries[index], model_texture_start: imagesStart, model_texture_end: imagesStart + images.byteCount };
 	}
 }
 
@@ -143,8 +157,8 @@ function assetModuleSource(assetList: ReadonlyArray<RomAsset>, symbols: Readonly
 			if (asset.type === 'image') imageGeometryBytes = Math.max(imageGeometryBytes, asset.geometryBytes);
 			else shapeGeometryBytes = Math.max(shapeGeometryBytes, asset.geometryBytes);
 		}
-		// A raw payload's length is known before the link places it.
-		if (assetIsRawPayload(asset)) lines.push(`	${romAssetSymbolName(asset.type, asset.resid)}_len = ${asset.buffer!.byteLength},`);
+		// A bin's length is known before the link places it.
+		if (asset.type === 'bin') lines.push(`	${romAssetSymbolName(asset.type, asset.resid)}_len = ${asset.buffer!.byteLength},`);
 	}
 	for (const symbol of symbols) {
 		if (symbol.document) continue;

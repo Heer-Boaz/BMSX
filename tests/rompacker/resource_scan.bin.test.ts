@@ -1,25 +1,13 @@
 import { indexLuaLibraryFiles } from '../../scripts/rompacker/lua_inputs';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
-import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
-import {
-	CART_ROM_HEADER_SIZE,
-	CART_ROM_MAGIC,
-	CART_ROM_WORD_ALIGNMENT,
-} from '../../machine/ts/spec/bmsx/rom_package';
-import { type RomAsset } from '../../toolchain/ts/rompack/assets';
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 import {
-	buildRomBlua32Tail,
-	finalizeRompack,
 	generateRomAssets,
 	getResMetaList,
 	getResourcesList,
@@ -132,90 +120,5 @@ test('source-only scenario roots retain library source without base compilation'
 		assert.equal(luaAssets[2].program_module, true);
 	} finally {
 		await rm(root, { recursive: true, force: true });
-	}
-});
-
-test('ROM asset symbols expose concrete memory addresses without runtime lookup', () => {
-	const assets: RomAsset[] = [
-		{ type: 'lua', resid: 'cart', program_module: true, buffer: Buffer.from('--') },
-		{ type: 'model', resid: 'stage-1', buffer: Buffer.from([1, 2, 3]) },
-	];
-	const entries = layoutRomAssetPayloads(assets, true, false).entries;
-	entries.push({ type: 'model', resid: 'raw.bin', start: 0x200, end: 0x208, payload_id: 'cart' });
-	const symbols = collectRomAssetSymbols(entries, 'cart');
-
-	assert.deepEqual(symbols.map(symbol => [symbol.name, symbol.address, symbol.byteLength]), [
-		['model_stage_1', CART_ROM_BASE + CART_ROM_HEADER_SIZE, 3],
-		['model_raw_bin', CART_ROM_BASE + 0x200, 8],
-	]);
-
-	entries.push({ type: 'model', resid: 'stage_1', start: 0x210, end: 0x218 });
-	assert.throws(() => collectRomAssetSymbols(entries, 'cart'), /stage-1.*stage_1/);
-});
-
-test('ROM asset layout produces the build entries consumed by symbols', () => {
-	const assets: RomAsset[] = [
-		{ type: 'lua', resid: 'cart', program_module: true, buffer: Buffer.from('--') },
-		{ type: 'model', resid: 'stage-1', buffer: Buffer.from([1, 2, 3]) },
-	];
-	const layout = layoutRomAssetPayloads(assets, true, false);
-	assert.deepEqual(layout.ranges.map(range => [range.start, range.end]), [
-		[CART_ROM_HEADER_SIZE, CART_ROM_HEADER_SIZE + 3],
-	]);
-	assert.deepEqual(layout.entries, [
-		{ type: 'lua', resid: 'cart', program_module: true, buffer: assets[0].buffer },
-		{ type: 'model', resid: 'stage-1', start: CART_ROM_HEADER_SIZE, end: CART_ROM_HEADER_SIZE + 3 },
-	]);
-	assert.deepEqual(collectRomAssetSymbols(layout.entries, 'cart').map(symbol => symbol.address), [
-		CART_ROM_BASE + CART_ROM_HEADER_SIZE,
-	]);
-});
-
-test('ROM writer materializes word-aligned payload ranges', async () => {
-	const outputDirectory = join(ROOT, 'output');
-	await rm(ROOT, { recursive: true, force: true });
-	try {
-		const assets: RomAsset[] = [
-			{ type: 'model', resid: 'model', buffer: Buffer.from([0x11]), model_texture_buffer: Buffer.from([0x22, 0x33]) },
-		];
-		const entrySource = 'module<entry>\nreturn 0';
-		const blua32 = buildRomBlua32Tail([...assets, {
-			type: 'lua',
-			resid: 'entry',
-			buffer: Buffer.from(entrySource),
-			program_module: true,
-			source_path: 'entry.lua',
-		}], {
-			generatedLuaModules: [],
-			includeDiagnostics: false,
-			includeSymbols: false,
-			optLevel: 3,
-			includeSources: false,
-			domain: 'system',
-			ramByteCount: 0x00400000,
-			publicModules: [],
-		});
-		const ranges = blua32.publicAssets.ranges;
-		const { index: indexBytes } = await finalizeRompack('aligned', {
-			debug: false,
-			blua32,
-			outputDirectory,
-		});
-		const rom = await readFile(join(outputDirectory, 'aligned.rom'));
-		const index = await loadRomAssetList(rom, 'cart', indexBytes);
-		const model = index.entries.find(entry => entry.resid === 'model')!;
-		assert.equal(model.model_texture_start, ranges[1].start);
-		assert.equal(model.model_texture_end, ranges[1].end);
-		assert.equal(rom.readUInt32LE(0), CART_ROM_MAGIC);
-		for (let index = 0; index < ranges.length; index += 1) {
-			const range = ranges[index];
-			assert.equal(range.start & (CART_ROM_WORD_ALIGNMENT - 1), 0);
-			assert.deepEqual(rom.subarray(range.start, range.end), range.buffer);
-			if (index > 0) {
-				assert.deepEqual(rom.subarray(ranges[index - 1].end, range.start), Buffer.alloc(range.start - ranges[index - 1].end));
-			}
-		}
-	} finally {
-		await rm(ROOT, { recursive: true, force: true });
 	}
 });

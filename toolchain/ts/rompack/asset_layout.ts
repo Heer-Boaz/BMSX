@@ -77,6 +77,7 @@ export function layoutRomAssetPayloads(
 		} else if (linked && assetIsLinked(source)) {
 			entry.buffer = source.buffer;
 			entry.collision_bin_buffer = collision;
+			entry.model_texture_buffer = source.model_texture_buffer;
 		} else {
 			if (source.buffer !== undefined) {
 				const range = appendPayload(source.buffer);
@@ -88,11 +89,11 @@ export function layoutRomAssetPayloads(
 				entry.collision_bin_start = range.start;
 				entry.collision_bin_end = range.end;
 			}
-		}
-		if (source.model_texture_buffer !== undefined) {
-			const range = appendPayload(source.model_texture_buffer);
-			entry.model_texture_start = range.start;
-			entry.model_texture_end = range.end;
+			if (source.model_texture_buffer !== undefined) {
+				const range = appendPayload(source.model_texture_buffer);
+				entry.model_texture_start = range.start;
+				entry.model_texture_end = range.end;
+			}
 		}
 	}
 	return {
