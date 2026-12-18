@@ -314,10 +314,24 @@ Written as `todo` tests unless noted.
   says F32 (`0x1001`).
 - No test: breakpoints in code inlined at O3 (open since the Studio rebuild).
 
-## Order of the remaining work (2026-12-17)
+## Closed (2026-12-18)
 
-1. Compiler front end and Studio memory: one Studio holds about 300 MB and
-   2.4M objects; look at allocation and retention with the front-end work.
+The test rebuild is done. The suites follow `tests/CONTRACTS.md`; Studio tests
+live in `ide/tests/`, dedicated test carts keep their guest tests. The
+`ide-authoring` run that reported no passing test was a cancelled hang, and
+the suite did fail on it: the test sent an Enter for a picker that does not
+exist, which emptied `program.lua` whenever the save had already settled
+(fixed in `297c0ec77`, 100 of 100 runs pass).
+
+What follows is not test work. Order agreed on 2026-12-18:
+
+1. Dependency graph for splitting the repository (BMSX, Studio, cartlib,
+   rompacker, games).
+2. Split along it.
+3. Compiler front end: analyse and simplify.
+4. Studio memory (about 300 MB and 2.4M objects per Studio): profile by kind
+   (machine, syntax/semantics, workspace and assets, rendering, compiler
+   temporaries, retained garbage) before reducing.
 
 No machine contract does not mean no product contract. The inventory checks
 that what the removed runtime and host tests guarded as product behaviour is
