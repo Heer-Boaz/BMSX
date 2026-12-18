@@ -827,33 +827,6 @@ if(BMSX_BUILD_TESTS)
 			target_include_directories(bmsx_libretro_host_sdl_ports_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
 			target_link_libraries(bmsx_libretro_host_sdl_ports_tests PRIVATE SDL2::SDL2)
 			add_test(NAME bmsx_libretro_host_sdl_ports_tests COMMAND bmsx_libretro_host_sdl_ports_tests)
-
-			find_package(Python3 REQUIRED COMPONENTS Interpreter)
-			add_library(bmsx_libretro_host_signal_test_core SHARED
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_signal_core.c)
-			target_include_directories(bmsx_libretro_host_signal_test_core PRIVATE ${BMSX_LIBRETRO_DIR})
-			add_library(bmsx_libretro_host_cpu_clock_fixture SHARED
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_cpu_clock_fixture.c)
-			target_link_libraries(bmsx_libretro_host_cpu_clock_fixture PRIVATE dl)
-			add_test(NAME bmsx_libretro_host_cpu_timing_tests
-				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/platform/libretro_host_cpu_timing_test.py
-					$<TARGET_FILE:bmsx_libretro_host> $<TARGET_FILE:bmsx_libretro_host_signal_test_core>
-					$<TARGET_FILE:bmsx_libretro_host_cpu_clock_fixture>)
-			add_test(NAME bmsx_libretro_host_signals_tests
-				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/platform/libretro_host_signals_test.py
-					$<TARGET_FILE:bmsx_libretro_host> $<TARGET_FILE:bmsx_libretro_host_signal_test_core>)
-			add_test(NAME bmsx_libretro_host_execution_profile_tests
-				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/platform/libretro_host_execution_profile_test.py
-					$<TARGET_FILE:bmsx_libretro_host> $<TARGET_FILE:bmsx_libretro_host_signal_test_core>)
-			add_test(NAME bmsx_libretro_host_guest_timing_tests
-				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/platform/libretro_host_guest_timing_test.py
-					$<TARGET_FILE:bmsx_libretro_host> $<TARGET_FILE:bmsx_libretro_host_signal_test_core>)
-			add_library(bmsx_libretro_host_clover_test_core SHARED
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_clover_core.c)
-			target_include_directories(bmsx_libretro_host_clover_test_core PRIVATE ${BMSX_LIBRETRO_DIR})
-			add_test(NAME bmsx_libretro_host_clover_tests
-				COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/platform/libretro_host_clover_test.py
-					$<TARGET_FILE:bmsx_libretro_host> $<TARGET_FILE:bmsx_libretro_host_clover_test_core>)
 		endif()
 		add_executable(bmsx_libretro_host_audio_queue_tests
 			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_audio_queue_test.c

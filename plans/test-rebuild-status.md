@@ -25,7 +25,7 @@ On master since the merge `65e4896ea`; the work branch is deleted.
   of 137 system programs ([tests/toolchain/corpus.ts](../tests/toolchain/corpus.ts),
   run by `tests/toolchain/compiler.test.ts` at O0 and O3 on both machines)
   replaced 23 compiler files in `tests/machine/`.
-- Contracts 9 and 10, language help, cartlib (11): done. Hosts (17): not started.
+- Contracts 9 and 10, language help, cartlib (11), hosts (17): done.
 
 ## The form of a machine test
 
@@ -244,9 +244,23 @@ Still open in the machine area:
   The remaining helpers find BIOS and cartlib modules by following require
   ([tests/helpers/required_modules.ts](../tests/helpers/required_modules.ts)),
   not from lists.
-- **Hosts (17).** 30 machine and host files still in `tests/studio/`;
-  `audio_output_resampler`, `headless_present_surface`, `webgl_backend_state`,
-  `device_quantize_lut` in `tests/machine/`.
+- **Hosts (17): done** (2026-12-18). The three smoke tests:
+  - a key pressed in the browser reaches the cart, and the browser player shows
+    its picture: [tests/platform/browser_player.test.ts](../tests/platform/browser_player.test.ts)
+    on `carts/host_smoke` (suite `browser-platform`);
+  - the libretro core runs a cart: native renderer parity (`render-parity`, and
+    the packaged-host stage of `suite`).
+
+  Removed as implementation detail: `tests/hosts/` (the area is gone), the host
+  files in `tests/machine/` and `tests/studio/` (`host_*`, `frame_scheduler`,
+  `offscreen_*`, input channels), every other `tests/platform/browser_*` file and
+  the platform host files (`host_bitmap`, `host_mesh_gpu`, `gx_gpu_dirty_regions`,
+  `crt_noise`, `display_geometry`, `pointer_cancel`, `system_output_log`), their
+  helpers, the libretro host Python tests (including Clover state) with their C
+  fixtures, and the Mini QEMU core smoke (`libretro_smoke.c`). The browser
+  backends (WebGL2, WebGPU) are no longer compared with the software picture.
+  Still in `tests/platform` for the inventory: the Studio, assistant, workspace
+  and tooling files. The Mini host build still runs its two QEMU CLI checks.
 - **C++ tests** (80 `*_test.cpp`) and `tests/conformance/`: not inventoried.
   No suite runs `tests/conformance/behavior_graph`, `graph_viewport`,
   `lua_source` or `imgdec_streaming` (the last one still uses
@@ -279,12 +293,11 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. Host contracts.
-2. C++ and conformance inventory: every test is in a suite that runs or is
+1. C++ and conformance inventory: every test is in a suite that runs or is
    deleted, including the four conformance directories no suite runs. Check
    there that highlighting and call hierarchy are covered as product
    behaviour where we promise them.
-3. Compiler front end and Studio memory: one Studio holds about 300 MB and
+2. Compiler front end and Studio memory: one Studio holds about 300 MB and
    2.4M objects; look at allocation and retention with the front-end work.
 
 No machine contract does not mean no product contract. The inventory checks

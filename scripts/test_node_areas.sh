@@ -7,7 +7,7 @@ case "${1-}" in
 	selected)
 		shift
 		if [[ $# == 0 ]]; then
-			echo 'Usage: npm test -- [node test options] <test files>; name a suite such as lua for all four areas.' >&2
+			echo 'Usage: npm test -- [node test options] <test files>; name a suite such as lua for all three areas.' >&2
 			exit 2
 		fi
 		# Build workers inherit the loader config but operate in their workspace.
@@ -15,13 +15,13 @@ case "${1-}" in
 			--test --test-concurrency=1 "$@"
 		;;
 	all|headless)
-		files=(tests/{machine,toolchain,hosts,studio}/*.test.ts)
+		files=(tests/{machine,toolchain,studio}/*.test.ts)
 		if [[ $1 == headless ]]; then files+=(tests/rompacker/*.ts); fi
 		;;
 	rompacker) files=(tests/rompacker/*.ts) ;;
 	browser-platform) files=(tests/platform/browser_*.test.ts) ;;
-	machine|toolchain|hosts|studio) files=(tests/"$1"/*.test.ts) ;;
-	*) echo 'Expected a Node test area: all, headless, machine, toolchain, hosts, studio, rompacker or browser-platform' >&2; exit 2 ;;
+	machine|toolchain|studio) files=(tests/"$1"/*.test.ts) ;;
+	*) echo 'Expected a Node test area: all, headless, machine, toolchain, studio, rompacker or browser-platform' >&2; exit 2 ;;
 esac
 if [[ $# != 1 ]]; then
 	echo 'For selected files or test-name patterns, use npm test -- <node options> <test files>.' >&2
@@ -66,19 +66,7 @@ start_shards() {
 
 if [[ $1 == browser-platform ]]; then
 	export TSX_TSCONFIG_PATH="$PWD/tsconfig.base.json"
-	accelerated=tests/platform/browser_gpu.test.ts
-	keyboard=tests/platform/browser_onscreen_keyboard.test.ts
-	shared=("$keyboard")
-	for file in "${files[@]}"; do
-		case $file in
-			"$accelerated"|"$keyboard") ;;
-			*) shared+=("$file") ;;
-		esac
-	done
-	# Keep SwiftShader tests serial on their own GPU process. Only input,
-	# layout and ordinary paint share a worker and browser processes.
-	start_lane 'Browser GPU' "${source_loader[@]}" --test --test-concurrency=1 "$accelerated"
-	start_lane 'Browser platform' "${source_loader[@]}" scripts/test_browser_platform.mjs "${shared[@]}"
+	start_lane 'Browser platform' "${source_loader[@]}" --test "${files[@]}"
 else
 	readonly compiled="$reports/js"
 	node scripts/build_node_tests.mjs "$compiled" "${files[@]}"
@@ -86,16 +74,11 @@ else
 
 	case $1 in
 		all|headless)
-			# Each shared worker loads its common compiler and runtime modules
-			# once. Keep independent process lifetimes for host and packer
-			# integration, within the existing eight non-Studio worker slots.
-			isolated=("$compiled"/tests/hosts/*.test.mjs)
-			label='Hosts'
+			# The ROM packer keeps its own process lifetimes, within the eight
+			# non-Studio worker slots.
 			if [[ $1 == headless ]]; then
-				isolated+=("$compiled"/tests/rompacker/*.mjs)
-				label='Hosts and ROM packer'
+				start_lane 'ROM packer' --test --test-concurrency=2 "$compiled"/tests/rompacker/*.mjs
 			fi
-			start_lane "$label" --test --test-concurrency=2 "${isolated[@]}"
 			start_shards 'Machine and toolchain' 6 "$compiled"/tests/{machine,toolchain}/*.test.mjs
 			;;
 		machine|toolchain)

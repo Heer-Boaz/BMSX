@@ -279,7 +279,7 @@ Eis binnen BMSX nul sampleverschil tussen backends, nul gemiste aangeleverde dea
 
 ### Fysieke Mini na optimalisatie
 
-Na de [eerste proef](apu-mini-32.md) en de [blokmixer](apu-mini-optimization.md) begrenzen ook de APU-servicemomenten en fades de blokken niet meer onnodig. In aparte Mini-profielen (173 µs, zonder GLES-worker) zat de eerdere meerprijs bij pietious / nemesis_s vooral in de APU zelf (+0,79 / +0,89 ms) en de timerafhandeling (+0,23 / +0,22 ms), nauwelijks in de VM (+0,02 / +0,06 ms). Dit zijn steekproeven, geen exclusieve cartlib-timers.
+Na de [eerste proef](apu-mini-32.md) en de blokmixer begrenzen ook de APU-servicemomenten en fades de blokken niet meer onnodig. In aparte Mini-profielen (173 µs, zonder GLES-worker) zat de eerdere meerprijs bij pietious / nemesis_s vooral in de APU zelf (+0,79 / +0,89 ms) en de timerafhandeling (+0,23 / +0,22 ms), nauwelijks in de VM (+0,02 / +0,06 ms). Dit zijn steekproeven, geen exclusieve cartlib-timers.
 
 [Eerdere threaded release op de Mini](apu-mini-gameplay-windows.tsv), vóór de herverdeling: pietious 4,099 en nemesis_s 4,028 ms per gasttick, tegen 4,186 en 4,060 met de oude APU. 24 PCM- en 8 BADP-stemmen met filters en beide effecten: 2,545 ms boven rust op 1× en 4,306 ms op 32×. Nul gemiste deadlines tijdens spel en stress. De 4 ms bij 32× zijn geen integratie-eis meer. Koude starts misten ook vóór deze wijziging deadlines. De 2026-mix vereist nog een eigen routemeting.
 

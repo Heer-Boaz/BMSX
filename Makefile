@@ -4,16 +4,12 @@ SNESMINI_RUNTIME_ROOT := $(SNESMINI_ROOT)/rootfs
 SNESMINI_BUILD_ROOT := $(SNESMINI_ROOT)/build
 SNESMINI_BUILD_DIR = $(SNESMINI_BUILD_ROOT)/core
 SNESMINI_BUILD_DIR_HOST = $(SNESMINI_BUILD_ROOT)/host
-SNESMINI_BUILD_DIR_SMOKE = $(SNESMINI_BUILD_ROOT)/smoke
 SNESMINI_BUILD_TYPE ?= Release
 SNESMINI_ENABLE_LTO := $(if $(filter Release,$(SNESMINI_BUILD_TYPE)),ON,OFF)
 SNESMINI_TOOLCHAIN_FILE := $(CURDIR)/machine/cpp/cmake/toolchains/snesmini.cmake
 SNESMINI_LIBRETRO_ENTRY := $(CURDIR)/hosts/libretro/entry.cpp
 SNESMINI_DIST_DIR := $(CURDIR)/dist
 SNESMINI_PUBLISH_DIR ?= $(SNESMINI_DIST_DIR)
-SNESMINI_SYSTEM_DIR ?= $(SNESMINI_DIST_DIR)/system
-SNESMINI_ROM ?= $(SNESMINI_DIST_DIR)/bare_metal_cart.rom
-SNESMINI_SMOKE_FRAMES ?= 16
 SNESMINI_SDK_USR_LIB_DIR := $(SNESMINI_SDK_SYSROOT)/usr/lib/arm-linux-gnueabihf
 SNESMINI_CMAKE_COMMON_ARGS = \
 	-G Ninja \
@@ -109,26 +105,12 @@ libretro-host-snesmini-audit-inner:
 	cp "$(SNESMINI_BUILD_DIR_HOST)/bmsx_libretro_host" "$(SNESMINI_PUBLISH_DIR)/bmsx_libretro_host"
 	cp "$(SNESMINI_BUILD_DIR_HOST)/bmsx_snesmini_input" "$(SNESMINI_PUBLISH_DIR)/bmsx_snesmini_input"
 
-.PHONY: snesmini-qemu-build-inner
-snesmini-qemu-build-inner: libretro-snesmini-build-inner
-	cmake -S tests/platform/snesmini -B "$(SNESMINI_BUILD_DIR_SMOKE)" \
-		$(SNESMINI_CMAKE_COMMON_ARGS)
-	cmake --build "$(SNESMINI_BUILD_DIR_SMOKE)" --config "$(SNESMINI_BUILD_TYPE)" --parallel "$$(nproc)" \
-		--target bmsx_snesmini_libretro_smoke
-
-.PHONY: snesmini-qemu-audit-inner
-snesmini-qemu-audit-inner:
+.PHONY: libretro-snesmini-audit-inner
+libretro-snesmini-audit-inner:
 	python3 scripts/snesmini/check_abi.py \
 		--rootfs "$(SNESMINI_RUNTIME_ROOT)" \
 		--libretro-core "$(SNESMINI_BUILD_DIR)/libretro_bmsx.so" \
-		--libretro-map "$(CURDIR)/hosts/libretro/libretro.map" \
-		--artifact "$(SNESMINI_BUILD_DIR_SMOKE)/bmsx_snesmini_libretro_smoke"
-	qemu-arm-static -L "$(SNESMINI_RUNTIME_ROOT)" \
-		"$(SNESMINI_BUILD_DIR_SMOKE)/bmsx_snesmini_libretro_smoke" \
-		"$(SNESMINI_BUILD_DIR)/libretro_bmsx.so" \
-		"$(SNESMINI_SYSTEM_DIR)" \
-		"$(SNESMINI_ROM)" \
-		"$(SNESMINI_SMOKE_FRAMES)"
+		--libretro-map "$(CURDIR)/hosts/libretro/libretro.map"
 	@mkdir -p "$(SNESMINI_PUBLISH_DIR)"
 	cp "$(SNESMINI_BUILD_DIR)/libretro_bmsx.so" "$(SNESMINI_PUBLISH_DIR)/libretro_bmsx.so"
 	@core_name=$$(sed -nE 's/.*CORE_NAME = "([^"]*)".*/\1/p' "$(SNESMINI_LIBRETRO_ENTRY)"); \

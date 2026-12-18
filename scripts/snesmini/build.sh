@@ -33,7 +33,6 @@ fi
 mkdir -p "$ROOT_DIR/.snesmini" "$ROOT_DIR/dist"
 
 BUILD_TYPE="${SNESMINI_BUILD_TYPE:-Release}"
-SMOKE_FRAMES="${SNESMINI_SMOKE_FRAMES:-16}"
 SDK_RECIPE_ID="$(python3 "$ROOT_DIR/scripts/snesmini/sdk_recipe_id.py" "$ROOT_DIR")"
 BUILDER_IID_FILE="$(mktemp)"
 trap 'rm -f "$BUILDER_IID_FILE"' EXIT
@@ -69,8 +68,8 @@ exec 4>&-
 TOOLCHAIN_ID="$(python3 "$ROOT_DIR/scripts/snesmini/toolchain_id.py" "$ROOT_DIR")"
 case "${BMSX_SNESMINI_WORKFLOW:-core}" in
 	core)
-		BUILD_TARGET="snesmini-qemu-build-inner"
-		AUDIT_TARGET="snesmini-qemu-audit-inner"
+		BUILD_TARGET="libretro-snesmini-build-inner"
+		AUDIT_TARGET="libretro-snesmini-audit-inner"
 		PUBLISH_KIND="core"
 		;;
 	host)
@@ -95,20 +94,12 @@ flock 7
 exec 6>"$ROOT_DIR/.snesmini/runtime-root.lock"
 flock -s 6
 STAGING_ROOT="$(mktemp -d "$PUBLISH_BASE/.publish-$PUBLISH_KIND.XXXXXXXX")"
-INPUT_ROOT="$(mktemp -d "$PUBLISH_BASE/.inputs-$PUBLISH_KIND.XXXXXXXX")"
-trap 'rm -rf "$STAGING_ROOT" "$INPUT_ROOT"' EXIT
+trap 'rm -rf "$STAGING_ROOT"' EXIT
 RUNTIME_ROOT="$ROOT_DIR/.snesmini/rootfs"
 if ! python3 "$ROOT_DIR/scripts/snesmini/runtime_manifest.py" verify "$RUNTIME_ROOT"; then
 	echo "Import an exact SNES Mini root filesystem before building:" >&2
 	echo "  bash scripts/snesmini/import_runtime_root.sh /path/to/rootfs" >&2
 	exit 1
-fi
-if [ "$PUBLISH_KIND" = "core" ]; then
-	(
-		cd "$ROOT_DIR"
-		npm run build:bios -- --force --output-dir "$INPUT_ROOT"
-		npm run build:cart -- bare_metal_cart --force --output-dir "$INPUT_ROOT"
-	)
 fi
 # Host minilua and buildvm need /usr/include. The ARM compiler uses
 # -nostdinc and the imported Mini sysroot for target headers.
@@ -119,7 +110,6 @@ docker run --rm \
 	--env CCACHE_DIR=/src/.snesmini/ccache \
 	--env BMSX_SNESMINI_BUILDER_IMAGE_ID="$BUILDER_IMAGE_ID" \
 	--env SNESMINI_BUILD_TYPE="$BUILD_TYPE" \
-	--env SNESMINI_SMOKE_FRAMES="$SMOKE_FRAMES" \
 	--volume "$ROOT_DIR:/src:ro" \
 	--tmpfs /src/.snesmini:rw,noexec,nosuid,nodev,size=64k \
 	--volume "$ROOT_DIR/.snesmini/sdk-sysroot:/src/.snesmini/sdk-sysroot:ro" \
@@ -138,13 +128,9 @@ docker run --rm \
 	--env HOME=/tmp \
 	--env SNESMINI_PUBLISH_DIR=/out \
 	--memory=8g --memory-swap=8g \
-	--env SNESMINI_SYSTEM_DIR=/inputs/system \
-	--env SNESMINI_ROM=/inputs/bare_metal_cart.rom \
 	--env SNESMINI_BUILD_TYPE="$BUILD_TYPE" \
-	--env SNESMINI_SMOKE_FRAMES="$SMOKE_FRAMES" \
 	--volume "$ROOT_DIR:/src:ro" \
 	--volume "$STAGING_ROOT:/out" \
-	--volume "$INPUT_ROOT:/inputs:ro" \
 	--tmpfs /src/.snesmini:rw,noexec,nosuid,nodev,size=64k \
 	--volume "$RUNTIME_ROOT:/src/.snesmini/rootfs:ro" \
 	--volume "$BUILD_ROOT:/src/.snesmini/build:ro" \
@@ -156,21 +142,8 @@ docker run --rm \
 	printf 'toolchain_id=%s\n' "$TOOLCHAIN_ID"
 	printf 'builder_image_id=%s\n' "$BUILDER_IMAGE_ID"
 	printf 'build_type=%s\n' "$BUILD_TYPE"
-	if [ "$PUBLISH_KIND" = "core" ]; then
-		printf 'smoke_frames=%s\n' "$SMOKE_FRAMES"
-	fi
 	printf 'runtime_manifest_sha256=%s\n' \
 		"$(sha256sum "$RUNTIME_ROOT/.bmsx-snesmini-runtime" | cut -d ' ' -f 1)"
-	(
-		cd "$INPUT_ROOT"
-		find . -type f -printf '%P\0' | sort -z |
-			while IFS= read -r -d '' input; do
-				checksum="$(sha256sum < "$input")"
-				printf 'input_sha256=%s %s\n' \
-					"${checksum%% *}" \
-					"$input"
-			done
-	)
 	for artifact in "$STAGING_ROOT"/*; do
 		printf 'artifact_sha256=%s %s\n' \
 			"$(sha256sum "$artifact" | cut -d ' ' -f 1)" \
@@ -181,5 +154,4 @@ mv "$STAGING_ROOT/.acceptance.tmp" "$STAGING_ROOT/acceptance.txt"
 
 PUBLISH_ROOT="$PUBLISH_BASE/$PUBLISH_KIND"
 python3 "$ROOT_DIR/scripts/snesmini/releases.py" publish "$PUBLISH_ROOT" "$STAGING_ROOT" "$BUILD_TYPE"
-rm -rf "$INPUT_ROOT"
 trap - EXIT

@@ -20,9 +20,10 @@ if (mode === undefined || mode === 'suite') {
 	const ready = await Promise.all([
 		execute('npm', ['run', 'build:product', '--', '--target', 'node-host-tools']),
 		execute('npm', ['run', 'build:product', '--', '--target', 'browser-studio', '--debug']),
+		execute('npm', ['run', 'build:product', '--', '--target', 'browser-player', '--debug']),
 		(async () => {
 			if (!await execute('npm', ['run', 'build:bios', '--', '--debug'])) return false;
-			for (const cart of ['studio_test', 'edit_restart_test']) {
+			for (const cart of ['studio_test', 'edit_restart_test', 'host_smoke']) {
 				if (!await execute('npm', ['run', 'build:cart', '--', cart, '--debug'])) return false;
 			}
 			return true;
@@ -37,8 +38,7 @@ if (mode === undefined || mode === 'suite') {
 	const loader = ['--import', 'tsx', '--import', './tests/helpers/test_setup.ts'];
 	const isolated = execute(node, [...loader, '--test', '--test-concurrency=3', ...files]);
 	const browser = execute('bash', ['scripts/test_node_areas.sh', 'browser-platform']);
-	const lanes = [isolated, browser,
-		execute('python3', ['-m', 'unittest', 'discover', '-s', platform, '-p', 'snesmini_*_test.py'])];
+	const lanes = [isolated, browser];
 	if (mode === 'suite') {
 		// Do not stack the packaged hosts on top of both Studio pools.
 		lanes.push(Promise.all([isolated, browser]).then(() =>

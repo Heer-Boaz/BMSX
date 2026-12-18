@@ -15,6 +15,8 @@ const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...fla
 const debugCart = name => cart(name, '--debug');
 // The carts tests/machine/monitor.test.ts runs on the debug BIOS.
 const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(debugCart);
+// The browser player and the cart tests/platform/browser_player.test.ts runs on it.
+const browserPlayer = [product('browser-player', '--debug'), bios, debugCart('host_smoke')];
 const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
@@ -34,13 +36,12 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
+	lua: { about: 'all three Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
 	machine: { about: 'tests/machine', steps: [bios, ...monitorCarts, areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
-	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
 	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
-	'browser-platform': { about: 'tests/platform/browser_*', steps: [areas('browser-platform')] },
+	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
 
 	// Integration
 	suite: {
@@ -55,7 +56,7 @@ const suites = {
 		about: 'tests/platform with its packaged inputs; all of it, or the given files', usage: 'platform [test files]',
 		steps: files => files.length === 0 ? [[node, 'scripts/test_platform.mjs']] : [
 			['npx', 'playwright', 'install', 'chromium'],
-			product('node-host-tools'), product('browser-studio', '--debug'), bios,
+			product('node-host-tools'), product('browser-studio', '--debug'), ...browserPlayer,
 			debugCart('studio_test'), debugCart('edit_restart_test'),
 			selected(files),
 		],
