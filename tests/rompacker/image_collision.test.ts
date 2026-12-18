@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas, loadImage } from 'canvas';
-import { generateRomAssets } from '../../scripts/rompacker/rombuilder';
+import { generateRomAssets } from '../../cartlib/tools/convert';
 import type { ImageResource } from '../../cartlib/tools/resource_types';
 import { decodeCollisionShapeVariant } from '../../cartlib/tools/collision_shape_codec';
 
@@ -16,7 +16,7 @@ for (const collisionType of ['aabb', 'convex', 'concave'] as const) {
 			targetAtlasName: 'fixture', textureU: 0, textureV: 0,
 			img: await loadImage(image.toBuffer('image/png')),
 		};
-		const [asset] = await generateRomAssets([source]);
+		const [asset] = await generateRomAssets([source], false);
 		const metadata = asset.imgmeta!;
 		assert.deepEqual(Object.keys(metadata).sort(), ['gx_atlas_id', 'height', 'texture_u', 'texture_v', 'width'],
 			'image metadata must not duplicate the ROM collision geometry');

@@ -1297,14 +1297,14 @@ blua32.trace(subject, 'sample', evaluate())
 return evaluations`, values(0), {}, { trace: 'emit' }],
 		...[ROM_ASSETS, [...ROM_ASSETS].reverse()].map((entries, index): CorpusProgram => [
 			`ROM data reaches the cart by kind and id, whatever the source order (${index === 0 ? 'as listed' : 'reversed'})`, `
-local assets<const> = require('bmsx/assets')
+local assets<const> = require('cart_assets')
 local first = assets.data_first
 local cards = assets.groups.cards
 return first.text, first.item == assets.data_other.item, first.item.spans[1] == first.item.spans[2],
 	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards,
 	cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
 			values('audio:bell', true, true, 3, false, 'café', false, 2, 33),
-			{ 'bmsx/assets': buildRomAssetSymbolModule(entries) }, 'cart']),
+			{ 'cart_assets': buildRomAssetSymbolModule(entries) }, 'cart']),
 	]],
 ];
 

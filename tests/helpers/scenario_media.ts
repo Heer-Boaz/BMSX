@@ -1,4 +1,4 @@
-import { loadRomToolingMedia, type RomToolingMedia } from '../../toolchain/ts/rompack/media';
+import { loadRomToolingMedia, type RomToolingMedia } from '../../cartlib/tools/media';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -6,15 +6,11 @@ import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { biosModules } from './required_modules';
-import { SYSTEM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import type { RomAsset } from '../../cartlib/tools/assets';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import {
-	buildRomBlua32Tail,
-	finalizeRompack,
-} from '../../scripts/rompacker/rombuilder';
+import { linkAssetRom, writeAssetRom } from './asset_rom';
 
 const MANIFEST: CartManifest = { hardware: [{ type: 'rom' }] };
 const SYSTEM_PROJECT_ROOT = 'test-fixtures/scenario/system';
@@ -62,7 +58,6 @@ export async function buildScenarioMediaFixture(
 		systemModules: readonly { path: string; source: string }[];
 		cartSource: string;
 		cartModules?: readonly { path: string; source: string }[];
-		systemAssets?: readonly RomAsset[];
 		cartAssets?: readonly RomAsset[];
 	},
 ): Promise<ScenarioMediaFixture> {
@@ -72,8 +67,7 @@ export async function buildScenarioMediaFixture(
 	// and doubles of the other public BIOS modules, which a BIOS rebuild publishes; the string
 	// index module's double exports a table, as the string index requires. The build writes the
 	// system asset symbols from the ROM's own assets.
-	const systemModules: { path: string; source: string }[] = biosModules([parseLuaChunk(systemSource, 'entry').chunk], options?.systemModules ?? [])
-		.filter(module => module.path !== SYSTEM_ASSET_SYMBOL_MODULE_PATH);
+	const systemModules: { path: string; source: string }[] = biosModules([parseLuaChunk(systemSource, 'entry').chunk], options?.systemModules ?? []);
 	for (const path of BIOS_PUBLIC_MODULES) if (!systemModules.some(module => module.path === path)) {
 		systemModules.push({ path, source: path === BIOS_STRING_INDEX_MODULE
 			? 'module<const>\nreturn {}' : 'module<const>\nreturn function(value) return value end' });
@@ -82,24 +76,16 @@ export async function buildScenarioMediaFixture(
 		systemAssets.push({ resid: module.path, type: 'lua', buffer: Buffer.from(module.source), program_module: true,
 			source_path: `${module.path}.lua`, normalized_source_path: `${SYSTEM_PROJECT_ROOT}/${module.path}.lua` });
 	}
-	if (options?.systemAssets !== undefined) systemAssets.push(...options.systemAssets);
-	const systemBlua32 = buildRomBlua32Tail(systemAssets, {
+	const systemBuild = linkAssetRom(systemAssets, {
 		generatedLuaModules: [],
-		includeDiagnostics: true,
-		includeSymbols: true,
+		debug: true,
 		optLevel: options?.systemOptLevel ?? 0,
 		ramByteCount: 0x00400000,
 		domain: 'system',
-		includeSources: true,
 		publicModules: BIOS_PUBLIC_MODULES,
 		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 	});
-	const system = await finalizeRompack('system', {
-		projectRootPath: SYSTEM_PROJECT_ROOT,
-		debug: true,
-		outputDirectory,
-		blua32: systemBlua32,
-	});
+	const system = await writeAssetRom('system', systemBuild, { projectRootPath: SYSTEM_PROJECT_ROOT, debug: true, outputDirectory });
 	const systemRom = new Uint8Array(await readFile(join(outputDirectory, 'system.debug.rom')));
 
 	const sourceOnlyModule: RomAsset = {
@@ -143,28 +129,20 @@ export async function buildScenarioMediaFixture(
 
 	if (options?.cartAssets !== undefined) cartAssets.push(...options.cartAssets);
 	const cartLayout = layoutRomPrefix(MANIFEST);
-	const cartBlua32 = buildRomBlua32Tail(cartAssets, {
+	const cartBuild = linkAssetRom(cartAssets, {
 		generatedLuaModules: [],
-		includeDiagnostics: true,
-		includeSymbols: true,
-		includeSources: true,
+		debug: true,
 		optLevel: options?.cartOptLevel ?? 0,
 		ramByteCount: 0x00400000,
 		domain: 'cart',
 		prefix: cartLayout,
 		biosImports: readBlua32BiosImports(systemRom),
 	});
-	const cartridge = await finalizeRompack('cart', {
-		projectRootPath: 'carts/example',
-		debug: true,
-		prefix: cartLayout,
-		outputDirectory,
-		blua32: cartBlua32,
-	});
+	const cartridge = await writeAssetRom('cart', cartBuild, { projectRootPath: 'carts/example', debug: true, prefix: cartLayout, outputDirectory });
 
 	const cartRom = new Uint8Array(await readFile(join(outputDirectory, 'cart.debug.rom')));
 	const tooling = await loadRomToolingMedia(systemRom, cartRom, {
-		system: system.index, cartridge: cartridge.index,
+		system: system.index, cartridge: cartridge.index, resources: cartridge.resources,
 	});
 	return { systemRom, cartRom, tooling };
 }

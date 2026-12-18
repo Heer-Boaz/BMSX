@@ -4,13 +4,13 @@ import test from 'node:test';
 import { PNG } from 'pngjs';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../../cartlib/tools/gltfloader';
-import { buildRomBlua32Tail, generateRomAssets } from '../../scripts/rompacker/rombuilder';
+import { generateRomAssets } from '../../cartlib/tools/convert';
+import { linkAssetRom } from '../helpers/asset_rom';
 import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
+import { buildSystemToolingLayer, romBuildEntries } from '../../cartlib/tools/loader';
 import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { finalizePackedRomAssets } from '../../cartlib/tools/assets';
 
 /** External glTF inputs, not a gameplay cart or a substituted model decoder. */
 function fixture() {
@@ -66,20 +66,20 @@ function fixture() {
 
 test('external mesh instances survive the real resource packer and package reader', async () => {
 	const f = fixture();
-	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }]);
-	const tail = buildRomBlua32Tail(assets, { generatedLuaModules: [], includeDiagnostics: false, includeSymbols: false, includeSources: false,
+	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }], false);
+	const built = linkAssetRom(assets, { generatedLuaModules: [], debug: false,
 		optLevel: 3, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
-	const end = tail.boot.imageOffset + tail.image.byteLength;
+	const end = built.part.boot.imageOffset + built.part.image.byteLength;
 	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
 		dataOffset: CART_ROM_HEADER_SIZE, dataLength: end - CART_ROM_HEADER_SIZE,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
 		blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0 };
 	const bytes = new Uint8Array(end); writeCartRomHeader(bytes, header);
-	bytes.set(tail.image, tail.boot.imageOffset);
-	const entries = tail.entries;
-	finalizePackedRomAssets(entries);
+	bytes.set(built.part.image, built.part.boot.imageOffset);
+	// The cart link placed them; the fixture installs the bytes as the system layer.
+	const entries = romBuildEntries(bytes, 'cart', [], built.resources, built.linked.dataSymbols);
 	for (const entry of entries) entry.payload_id = 'system';
-	const layer = buildSystemToolingLayer({ bytes, header }, { entries, projectRootPath: 'model-fixture', cart_manifest: null });
+	const layer = buildSystemToolingLayer({ bytes, header }, { entries, resources: built.resources, objects: [], projectRootPath: 'model-fixture', cart_manifest: null });
 	const packed = layer.package.model.fixture;
 	const model = packed.source;
 	assert.equal(model.meshes[0].primitives[0].positions, packed.meshes[0].primitives[0].positions);

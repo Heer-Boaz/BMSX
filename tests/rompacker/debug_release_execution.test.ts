@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
+import { linkAssetRom } from '../helpers/asset_rom';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { compileCart } from '../../scripts/rompacker/compile';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
@@ -28,7 +28,8 @@ for i = 1, 100 do
   count = count + i
 end
 return count`);
-	const inputs = await prepareRomInputs([root], [entry], { kind: 'filesystem' });
+	const inputs = await prepareRomInputs([], [entry], { kind: 'filesystem' },
+		{ modules: new Map(), scenarios: [], testRoots: [] }, join(root, 'fixture.rommanifest'));
 	const system = linkTestSystemBlua32(compileLuaSource(`cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`));
 	const builds = [];
 	for (const debug of [false, true]) {
@@ -58,14 +59,14 @@ return value`;
 	const assets = [{ resid: 'entry', type: 'lua' as const, buffer: Buffer.from(source), program_module: true, source_path: 'entry.lua' }];
 	const biosImports = linkTestSystemBlua32(compileLuaSource('return 0')).biosImports;
 	const images = [];
-	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
-		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, includeDiagnostics, includeSymbols };
-		const image = domain === 'system'
-			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
-			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, includeSources: false, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
-		assert.equal(image.diagnostics !== null, includeDiagnostics);
-		assert.equal(image.symbols !== undefined, includeSymbols);
-		images.push(image);
+	for (const debug of [false, true]) {
+		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, debug };
+		const built = domain === 'system'
+			? linkAssetRom(assets, { ...options, domain: 'system', publicModules: [] })
+			: linkAssetRom(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
+		assert.equal(built.part.diagnostics !== null, debug);
+		assert.equal(built.symbols !== undefined, debug);
+		images.push(built.part);
 	}
 	// Every executable byte (not only opcode counts or return values) must match.
 	for (const image of images) {

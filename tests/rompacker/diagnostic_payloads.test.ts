@@ -1,4 +1,4 @@
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { biosModules } from '../helpers/required_modules';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
@@ -8,7 +8,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildRomBlua32Tail, finalizeRompack } from '../../scripts/rompacker/rombuilder';
+import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET } from '../../machine/ts/spec/bmsx/rom_package';
 import { readLE32 } from '../../machine/ts/common/endian';
@@ -38,34 +38,29 @@ const assets = [
 ].map(module => ({ resid: module.path, type: 'lua' as const, source_path: `${module.path}.lua`,
 	program_module: true, buffer: Buffer.from(module.source) }));
 
-test('public BIOS diagnostics and external Studio symbols are independently selectable', async t => {
+test('a debug build carries BIOS diagnostics and Studio symbols; neither changes the executable', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-diagnostic-payloads-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
-	let withoutSymbols: Uint8Array;
-	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
-		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
-			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
-		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
-		const { rom, index: tooling } = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });
+	for (const debug of [false, true]) {
+		const built = linkAssetRom(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
+			ramByteCount: 0x00400000, optLevel: 0, debug });
+		const { rom, index: tooling, resources } = await writeAssetRom('diagnostics', built, { debug, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
-		if (includeSymbols) assert.deepEqual(bytes, withoutSymbols!, 'Studio symbols do not change any ROM byte');
-		else withoutSymbols = bytes;
-		const index = await loadRomAssetList(bytes, 'system', tooling);
+		const index = await loadRomAssetList(bytes, 'system', tooling, resources);
 		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols)!;
 		assert.equal(Buffer.from(bytes).includes(source), false);
 		const changed = bytes.slice();
 		changed[changed.length - 1] ^= 1;
-		await assert.rejects(loadRomAssetList(changed, 'system', tooling), /does not match/);
-		assert.equal(image.symbols !== null, includeSymbols);
-		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, includeDiagnostics);
+		await assert.rejects(loadRomAssetList(changed, 'system', tooling, resources), /does not match/);
+		assert.equal(image.symbols !== null, debug);
+		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, debug);
 		executables.push(image.layout.bytes);
 		const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
-		if (!includeDiagnostics || includeSymbols) continue;
-		assert.equal(image.symbols, null, 'the BIOS proof has no embedded host symbol graph');
-		const metadata = tail.diagnostics!.symbols.metadata;
+		if (!debug) continue;
+		const metadata = built.linked.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
 		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.address)]);

@@ -3,9 +3,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildRomBlua32Tail, finalizeRompack, generateRomAssets, getResMetaByFilename } from '../../scripts/rompacker/rombuilder';
+import { generateRomAssets, getResMetaByFilename } from '../../cartlib/tools/convert';
+import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { afterTest } from '../helpers/test_cleanup';
 import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
@@ -36,7 +37,7 @@ test('workspace and packer classify the same authored filenames and asset ids', 
 	}
 });
 
-test('debug packages retain exact authored text independently of cooked bytes; release packages omit it', async t => {
+test('the resources retain exact authored text independently of cooked bytes, for debug and release builds alike', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-authored-source-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const yaml = '# Keep accents, comments, anchors and CRLF: café 🐉\r\nbase: &base "01"\r\nvalue: *base\r\n';
@@ -47,20 +48,20 @@ test('debug packages retain exact authored text independently of cooked bytes; r
 		{ type: 'data', name: 'json', id: 2, datatype: 'json', sourcePath: 'res/value.json', buffer: Buffer.from(json) },
 		{ type: 'data', name: 'events', id: 3, datatype: 'yaml', sourcePath: 'res/events.aem.yaml', buffer: Buffer.from(aem) },
 		{ type: 'bin', name: 'binary', id: 4, buffer: Buffer.from([0xff, 0x00, 0x01]) },
-	]);
+	], false);
 	const authored = new Map([['stage', yaml], ['json', json], ['events', aem]]);
 	for (const debug of [true, false]) {
 		const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
-		const blua32 = buildRomBlua32Tail(assets, { generatedLuaModules: [], includeDiagnostics: debug, includeSymbols: debug,
-			includeSources: debug, optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
-		const { index: indexBytes } = await finalizeRompack('authored', { debug, blua32, prefix, outputDirectory: directory });
+		const built = linkAssetRom(assets, { generatedLuaModules: [], debug,
+			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
+		const { index: indexBytes, resources } = await writeAssetRom('authored', built, { debug, prefix, outputDirectory: directory });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
-		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes);
+		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes, resources);
 		for (const entry of entries) {
 			if (entry.type === 'code') continue;
 			const asset = assets.find(asset => asset.resid === entry.resid)!;
 			assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));
-			assert.equal(entry.sourcemeta?.text, debug ? authored.get(entry.resid) : undefined);
+			assert.equal(entry.sourcemeta?.text, authored.get(entry.resid));
 		}
 	}
 });

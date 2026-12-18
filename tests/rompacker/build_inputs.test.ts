@@ -6,10 +6,10 @@ import test from 'node:test';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { lintCartSources } from '../../scripts/lint/cart_lua_linter';
 import { loadGLTFModel } from '../../cartlib/tools/gltfloader';
-import { generateRomAssets, getResMetaList, getResourcesList } from '../../scripts/rompacker/rombuilder';
+import { captureAssetInputs } from '../../cartlib/tools/inputs';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('discovery, lint and packaged source consume captured bytes after disk changes', async t => {
+test('lint and the build consume captured source bytes after disk changes', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-build-inputs-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const path = join(root, 'entry.lua');
@@ -17,19 +17,15 @@ test('discovery, lint and packaged source consume captured bytes after disk chan
 	await writeFile(path, source);
 	const inputs = await prepareRomInputs([root], [path], { kind: 'filesystem' });
 	await writeFile(path, 'module<entry>\nreturn (');
-	const metadata = await getResMetaList(inputs, { domain: 'cart', virtualRoot: root });
-	const assets = await generateRomAssets(await getResourcesList(metadata));
 	await lintCartSources({ sources: [inputs.files.get(path)!], profile: 'cart' });
-	assert.equal(assets[0].buffer!.toString(), source);
-	assert.equal(assets[0].update_timestamp, inputs.files.get(path)!.modifiedMs);
-	assert.equal(assets[0].program_module, true);
+	assert.equal(inputs.files.get(path)!.text, source);
 	assert.notEqual((await prepareRomInputs([root], [], { kind: 'filesystem' })).identity, inputs.identity);
 });
 
 test('content and membership changes invalidate even when mtimes do not advance', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-build-membership-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
-	const path = join(root, 'data.bin');
+	const path = join(root, 'data.o');
 	await writeFile(path, 'first');
 	const initial = await prepareRomInputs([root], [], { kind: 'filesystem' });
 	const metadata = await stat(path);
@@ -39,7 +35,7 @@ test('content and membership changes invalidate even when mtimes do not advance'
 	await utimes(path, metadata.atime, metadata.mtime);
 	const edited = await prepareRomInputs([root], [], { kind: 'filesystem' });
 	assert.notEqual(edited.identity, initial.identity);
-	const moved = join(root, 'moved.bin');
+	const moved = join(root, 'moved.o');
 	await rename(path, moved);
 	const renamed = await prepareRomInputs([root], [], { kind: 'filesystem' });
 	assert.notEqual(renamed.identity, edited.identity);
@@ -60,7 +56,7 @@ test('GLTF buffers and images outside the resource root are captured before conv
 	await writeFile(mesh, JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri: '../geometry.bin', byteLength: vertices.byteLength }],
 		bufferViews: [{ buffer: 0, byteLength: vertices.byteLength }], accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }],
 		meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], images: [{ uri: '../texture.png' }] }));
-	const inputs = await prepareRomInputs([resources], [], { kind: 'filesystem' });
+	const inputs = await captureAssetInputs(resources, { kind: 'filesystem' });
 	assert.ok(inputs.modelBufferFiles.has(buffer));
 	assert.equal(inputs.files.size, 3);
 	await writeFile(buffer, Buffer.from([9, 10, 11, 12]));
@@ -68,5 +64,5 @@ test('GLTF buffers and images outside the resource root are captured before conv
 	const model = await loadGLTFModel(inputs.models.get(mesh)!, 'mesh');
 	assert.deepEqual(new Uint8Array(model.imageBuffers[0]), new Uint8Array([5, 6, 7, 8]));
 	assert.deepEqual(model.meshes[0].primitives[0].positions, vertices);
-	assert.notEqual((await prepareRomInputs([resources], [], { kind: 'filesystem' })).identity, inputs.identity);
+	assert.notEqual((await captureAssetInputs(resources, { kind: 'filesystem' })).identity, inputs.identity);
 });

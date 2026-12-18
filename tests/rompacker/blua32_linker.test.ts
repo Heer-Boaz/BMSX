@@ -525,7 +525,7 @@ test('a link value resolves through the data object symbol it names, in every us
 		system.object,
 		system.metadata,
 		LINK_TARGET_RAM_BYTES, [font]);
-	const quarter = linked.dataSymbols.get('font_len')!.address >> 2;
+	const quarter = linked.dataSymbols.find(symbol => symbol.name === 'font_len')!.address >> 2;
 	assert.deepEqual(linked.layout.functions[0].kn, [73, quarter].map(integerConstant));
 	assert.deepEqual(linked.layout.functions[0].kgc, [linked.symbols.functionAddresses[1] - BLUA32_PROTO_SIZE]);
 	assert.deepEqual(linked.layout.functions[1].kn, [integerConstant(quarter)]);

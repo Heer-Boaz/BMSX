@@ -1,14 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from 'canvas';
-import { createTextureAtlases, generateRomAssets } from '../../scripts/rompacker/rombuilder';
+import { createTextureAtlases, generateRomAssets } from '../../cartlib/tools/convert';
 import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../cartlib/tools/asset_image';
 import type { RomAsset } from '../../cartlib/tools/assets';
-import { encodeDirect16GxUpload } from '../../cartlib/tools/gp0_encode';
 import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../../cartlib/tools/gx_texture_codec';
 import { encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
-import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../scripts/bios/system_texture';
 
 const pixels = new Uint8ClampedArray([
 	255, 0, 0, 255,
@@ -57,23 +55,6 @@ for (const encode of [encodeDirect16GxTexture, encodePalette4GxTexture]) {
 	});
 }
 
-test('system image preview follows its raw upload packet and respects a ROM subarray byte offset', () => {
-	const texture = encodeDirect16GxTexture(4, 1, pixels);
-	const upload = encodeDirect16GxUpload(texture, 0, 0);
-	const allocation = new Uint8Array(upload.length + 20);
-	const rom = allocation.subarray(8);
-	rom.set(upload, 4);
-	const image: RomAsset = {
-		resid: 'glyph', type: 'image',
-		imgmeta: { width: 1, height: 1, texture_u: 2, texture_v: 0 },
-	};
-	const uploadAsset: RomAsset = { resid: GX_SYSTEM_TEXTURE_ASSET_ID, type: 'bin', start: 4, end: 4 + upload.length };
-	const preview = decodeRomAssetImage(rom, [image, uploadAsset], image, new Map());
-	assert.deepEqual([preview.width, preview.height], [1, 1]);
-	assert.deepEqual(Array.from(preview.rgba), [0, 0, 255, 255]);
-});
-
-
 test('multi-page images remain contiguous in their produced atlas while drawing tiles cross hardware page boundaries', async () => {
 	const canvas = createCanvas(264, 264);
 	const context = canvas.getContext('2d');
@@ -92,7 +73,7 @@ test('multi-page images remain contiguous in their produced atlas while drawing 
 	};
 	const resources: Resource[] = [atlas, source];
 	await createTextureAtlases(resources);
-	const assets = await generateRomAssets(resources);
+	const assets = await generateRomAssets(resources, false);
 	const texture = assets.find(asset => asset.type === 'texture')!;
 	const image = assets.find(asset => asset.type === 'image')!;
 	texture.start = 0;

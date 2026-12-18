@@ -3,7 +3,6 @@ import { parseRomDocument } from '../../cartlib/tools/rom_data';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { romLuaSources } from '../../cartlib/tools/assets';
 import { test } from 'node:test';
 
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
@@ -13,17 +12,11 @@ import {
 	parseCartHeader,
 } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { buildRomDataObjects } from '../../cartlib/tools/data_objects';
+import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import {
-	buildBlua32Tail,
-	readBlua32PublicAssets,
-} from '../../toolchain/ts/rompack/blua32_tail';
-import {
-	buildRomBlua32Tail,
-	finalizeRompack,
-} from '../../scripts/rompacker/rombuilder';
+import { buildBlua32Tail } from '../../cartlib/tools/blua32_tail';
+import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
+import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import {
 	buildBlua32Image,
 	parseBlua32SourceModules,
@@ -64,24 +57,18 @@ test('system rebuilds relink linked payloads into the actual image while preserv
 				sourcemeta: { text: authoredData },
 			},
 		];
-		const blua32 = buildRomBlua32Tail(assets, {
+		const built = linkAssetRom(assets, {
 			generatedLuaModules: [],
-			includeDiagnostics: true,
-			includeSymbols: true,
+			debug: true,
 			optLevel: 0,
-			includeSources: true,
 			domain: 'system',
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
-		const { index: indexBytes } = await finalizeRompack('tail', {
-			debug: true,
-			outputDirectory: ROOT,
-			blua32,
-		});
+		const { index: indexBytes, resources } = await writeAssetRom('tail', built, { debug: true, outputDirectory: ROOT });
 
 		const initialPayload = new Uint8Array(await readFile(join(ROOT, 'tail.debug.rom')));
-		const index = { ...await loadRomAssetList(initialPayload, 'system', indexBytes), cart_manifest: null };
+		const index = { ...await loadRomAssetList(initialPayload, 'system', indexBytes, resources), cart_manifest: null };
 		for (const id of [BLUA32_IMAGE_ID, BLUA32_DIAGNOSTICS_IMAGE_ID])
 			assert.equal(index.entries.find(entry => entry.resid === id)!.source_path, undefined, 'generated records have identity, not a fabricated source file');
 		const imageEntry = index.entries.find(entry => entry.resid === BLUA32_IMAGE_ID)!;
@@ -103,13 +90,16 @@ test('system rebuilds relink linked payloads into the actual image while preserv
 
 		const changedSource = `local value = 0\n${'value = value + 1\n'.repeat(128)}return value`;
 		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };
+		const changedEntry = `module<entry>\n${changedSource}`;
 		const changed = buildBlua32Image({
-			luaModules: parseBlua32SourceModules(romLuaSources([luaAsset(changedSource)])),
+			luaModules: parseBlua32SourceModules([{ path: toLuaModulePath(ENTRY_PATH), displayPath: ENTRY_PATH, source: changedEntry },
+				...index.entries.filter(entry => entry.type === 'lua' && entry.resid !== 'entry')
+					.map(entry => ({ path: entry.resid, displayPath: entry.source_path!, source: Buffer.from(entry.buffer!).toString('utf8') }))]),
 			generatedLuaModules: [],
 			optLevel: 0,
 			traceStatements: 'erase',
 			domain: 'system',
-			dataObjects: buildRomDataObjects(readBlua32PublicAssets(systemLayer)),
+			dataObjects: index.objects,
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
@@ -145,18 +135,18 @@ test('a document links a binary payload at its final address in the system image
 	await mkdir(ROOT, { recursive: true });
 	try {
 		const assets: RomAsset[] = [
-			luaAsset(`local assets<const> = require('bmsx/system_assets')
+			luaAsset(`local assets<const> = require('cart_assets')
 local rows = assets.data_records
 local bytes<const>: *u8 = rows[1].source
 return assets.bin_payload_len, bytes[0], bytes[assets.bin_payload_len - 1]`),
 			{ type: 'data', resid: 'records', document: parseRomDocument('records.yaml', '- source: { $asset: bin:payload }') },
 			{ type: 'bin', resid: 'payload', buffer: Uint8Array.of(17, 43, 61) },
 		];
-		const blua32 = buildRomBlua32Tail(assets, {
-			generatedLuaModules: [], includeDiagnostics: false, includeSymbols: false,
-			optLevel: 3, includeSources: false, domain: 'system', ramByteCount: LINK_RAM_BYTES, publicModules: [],
+		const built = linkAssetRom(assets, {
+			generatedLuaModules: [], debug: false,
+			optLevel: 3, domain: 'system', ramByteCount: LINK_RAM_BYTES, publicModules: [],
 		});
-		await finalizeRompack('spans', { debug: false, outputDirectory: ROOT, blua32 });
+		await writeAssetRom('spans', built, { debug: false, outputDirectory: ROOT });
 		const rom = await readFile(join(ROOT, 'spans.rom'));
 		assert.deepEqual(runProgram({ rom }).outcome, { values: [3, 17, 61] });
 	} finally {

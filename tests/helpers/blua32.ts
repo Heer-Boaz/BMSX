@@ -51,7 +51,7 @@ import {
 	type LinkedBlua32Image,
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
+import { replaceRomImage } from '../../toolchain/ts/rompack/rom_image_replace';
 import { cartridgeCard } from './cartridge';
 const TEST_EXECUTABLE_OFFSET = 0x100;
 // Reserve BSS in fixtures that execute code generated in main RAM.
@@ -166,14 +166,7 @@ export function writeTestBlua32Rom(linked: LinkedBlua32Image, diagnosticSources:
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
 		blua32DiagnosticDirectoryOffset: 0,
 	});
-	const index = {
-		entries: [],
-		projectRootPath: '',
-		cart_manifest: null,
-	};
-	return linked.domain === 'system'
-		? buildBlua32Tail({ id: 'system', index, bytes: rom }, linked, diagnosticSources).bytes
-		: buildBlua32Tail({ id: 'cart', index, bytes: rom }, linked, diagnosticSources).bytes;
+	return replaceRomImage(rom, linked.domain, linked, diagnosticSources);
 }
 
 function testVectors(compiled: CompiledProgram, linked: LinkedBlua32Image): TestBlua32Vectors {

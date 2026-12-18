@@ -7,13 +7,9 @@ import {
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
-	ROM_ASSET_SYMBOL_MODULE_PATH,
-	ROM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
@@ -83,44 +79,6 @@ test('explicit program entry selects a module without rewriting the project entr
 	assert.throws(() => resolveLuaEntryModuleIndex(modules, 'missing'), /not in the program/);
 });
 
-test('BLua32 image rejects a cart Lua module that collides with generated asset symbols', () => {
-	const entrySource = 'module<entry>\nreturn true';
-	const cartAssetSource = 'return { scene = 1 }';
-	const generatedAssetSource = 'return { scene = 2 }';
-	const assets: RomAsset[] = [
-		{
-			resid: 'cart',
-			type: 'lua',
-			buffer: Buffer.from(entrySource),
-			program_module: true,
-			source_path: 'cart.lua',
-		},
-		{
-			resid: 'cart_assets',
-			type: 'lua',
-			buffer: Buffer.from(cartAssetSource),
-			program_module: true,
-			source_path: ROM_ASSET_SYMBOL_SOURCE_PATH,
-		},
-	];
-	assert.throws(
-		() => buildRomBlua32Tail(assets, {
-			generatedLuaModules: [{
-				path: ROM_ASSET_SYMBOL_MODULE_PATH,
-				source: generatedAssetSource,
-			}],
-			includeDiagnostics: true,
-			includeSymbols: true,
-			optLevel: 3,
-			includeSources: true,
-			domain: 'system',
-			ramByteCount: 0x00400000,
-			publicModules: [],
-		}),
-		/Generated Lua module 'bmsx\/assets' conflicts with a ROM Lua asset/,
-	);
-});
-
 for (const generated of [
 	{
 		path: GX_DISPLAY_PRESET_MODULE_PATH,
@@ -136,34 +94,21 @@ for (const generated of [
 	test(`BLua32 image rejects a cart Lua module that collides with generated ${generated.path}`, () => {
 		const entrySource = 'module<entry>\nreturn true';
 		const cartGeneratedSource = 'module<const>\nreturn { conflicting_word = 0 }';
-		const assets: RomAsset[] = [
-			{
-				resid: 'cart',
-				type: 'lua',
-				buffer: Buffer.from(entrySource),
-				program_module: true,
-				source_path: 'cart.lua',
-			},
-			{
-				resid: 'cart_generated_gx_contract',
-				type: 'lua',
-				buffer: Buffer.from(cartGeneratedSource),
-				program_module: true,
-				source_path: generated.sourcePath,
-			},
-		];
 		assert.throws(
-			() => buildRomBlua32Tail(assets, {
+			() => buildBlua32Image({
+				luaModules: [
+					{ path: 'cart', displayPath: 'cart.lua', source: entrySource, chunk: parseLuaChunk(entrySource, 'cart') },
+					{ path: generated.path, displayPath: generated.sourcePath, source: cartGeneratedSource, chunk: parseLuaChunk(cartGeneratedSource, generated.path) },
+				],
 				generatedLuaModules: [{ path: generated.path, source: generated.source }],
-				includeDiagnostics: true,
-				includeSymbols: true,
 				optLevel: 3,
-				includeSources: true,
+				traceStatements: 'erase',
 				domain: 'system',
+				dataObjects: [],
 				ramByteCount: 0x00400000,
 				publicModules: [],
 			}),
-			new RegExp(`Generated Lua module '${generated.path}' conflicts with a ROM Lua asset`),
+			new RegExp(`Generated Lua module '${generated.path}' conflicts with a program source`),
 		);
 	});
 }

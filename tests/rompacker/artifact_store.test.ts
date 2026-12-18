@@ -30,7 +30,7 @@ test('exports are independent writable ROMs and never pin stale compiler outputs
 	assert.deepEqual(await store.prune(), new Set([next.id]));
 	assert.deepEqual(await readdir(join(store.root, 'artifacts')), [next.id]);
 	assert.equal(await readFile(copy, 'utf8'), 'an external mutable export');
-	await assert.rejects(store.exportDirectory(copy));
+	await assert.rejects(store.readExportFile(copy, 'index.bin'));
 	assert.equal(await store.find(first.target, first.recipe, first.key), undefined);
 	assert.equal((await store.find(next.target, next.recipe, next.key))!.id, next.id);
 });

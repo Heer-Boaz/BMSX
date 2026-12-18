@@ -32,11 +32,11 @@ test('ROM recipe ignores npm commands, not module resolution or locked dependenc
 	const builder = pathToFileURL(resolve('scripts/rompacker/build_state.ts')).href;
 	const { stdout } = await run(process.execPath, ['--import', createRequire(import.meta.url).resolve('tsx'), '--input-type=module', '-e', `
 		import { writeFileSync } from 'node:fs';
-		import { romToolchainIdentity } from ${JSON.stringify(builder)};
+		import { sourceTreeIdentity, TOOLCHAIN_ROOTS } from ${JSON.stringify(builder)};
 		for (const [manifest, lock] of JSON.parse(process.argv[1])) {
 			writeFileSync('package.json', JSON.stringify(manifest));
 			writeFileSync('package-lock.json', JSON.stringify(lock));
-			console.log(romToolchainIdentity({ kind: 'filesystem' }));
+			console.log(sourceTreeIdentity(TOOLCHAIN_ROOTS, { kind: 'filesystem' }));
 		}
 	`, JSON.stringify(variants)], { cwd: root });
 	const [initial, commandEdit, moduleType, importOrder, lockEdit] = stdout.trim().split('\n');

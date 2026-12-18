@@ -7,7 +7,7 @@ import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { RomAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { decodeRomAssetImage } from '../../cartlib/tools/asset_image';
 import {
 	decodeGxTextureImage,
@@ -19,35 +19,12 @@ import { gxImagePage } from '../../cartlib/tools/gp0_encode';
 import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
-import { resolveTextureAtlasName } from '../../cartlib/tools/atlasbuilder';
 import { decodeImgDecStream, encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
-import {
-	buildRomBlua32Tail,
-	createTextureAtlases,
-	finalizeRompack,
-	generateRomAssets,
-	getResourcesList,
-	parseImageMeta,
-} from '../../scripts/rompacker/rombuilder';
+import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../../cartlib/tools/convert';
+import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
 import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
-import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../cartlib/tools/texture_atlas_contract';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
-
-test('system and cart producers resolve distinct named atlases', () => {
-	assert.equal(
-		resolveTextureAtlasName('/workspace/system/font.png', ['/workspace/system'], undefined),
-		GX_SYSTEM_TEXTURE_ATLAS_NAME,
-	);
-	assert.equal(
-		resolveTextureAtlasName('/workspace/cart/player@atlas=gameplay.png', ['/workspace/system'], 'gameplay'),
-		'gameplay',
-	);
-	assert.throws(
-		() => resolveTextureAtlasName('/workspace/cart/player.png', ['/workspace/system'], undefined),
-		/must declare a named @atlas=<name>/,
-	);
-});
 
 test('direct16 production emits destination-free RGB555 STP words', () => {
 	const texture = encodeDirect16GxTexture(3, 1, new Uint8ClampedArray([
@@ -153,7 +130,7 @@ test('palette8 atlas preserves duplicate pens, transparency and independent pale
 	}
 	const resources = await getResourcesList(inputs);
 	await createTextureAtlases(resources);
-	const assets = await generateRomAssets(resources);
+	const assets = await generateRomAssets(resources, false);
 	const atlas = assets.find(a => a.type === 'texture')!;
 	const meta = atlas.texturemeta!;
 	assert.equal(meta.clut_word_count, 2 * 128);
@@ -250,7 +227,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	assert.deepEqual([first.textureU, first.textureV], [0, 0]);
 	assert.deepEqual([second.textureU, second.textureV], [16, 0]);
 
-	const assets = await generateRomAssets(resources);
+	const assets = await generateRomAssets(resources, false);
 	const textureId = 'story';
 	assert.deepEqual(assets.map(asset => asset.resid), [textureId, 'first', 'second']);
 	const texture = assets[0];
@@ -276,21 +253,15 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			program_module: true,
 			source_path: 'entry.lua',
 		}];
-		const systemBlua32 = buildRomBlua32Tail(systemExecutableSources, {
+		const systemBuild = linkAssetRom(systemExecutableSources, {
 			generatedLuaModules: [],
-			includeDiagnostics: true,
-			includeSymbols: true,
+			debug: false,
 			optLevel: 3,
-			includeSources: false,
 			domain: 'system',
 			ramByteCount: 0x00400000,
 			publicModules: [],
 		});
-		await finalizeRompack('texture-contract-system', {
-			debug: false,
-			blua32: systemBlua32,
-			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
-		});
+		await writeAssetRom('texture-contract-system', systemBuild, { debug: false, outputDirectory: PACKED_TEXTURE_ROM_ROOT });
 		const systemRom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract-system.rom'));
 		const biosImports = readBlua32BiosImports(systemRom);
 
@@ -302,25 +273,20 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			program_module: true,
 			source_path: 'cart.lua',
 		}];
-		const cartBlua32 = buildRomBlua32Tail([...assets, ...cartExecutableSources], {
+		const cartBuild = linkAssetRom([...assets, ...cartExecutableSources], {
 			generatedLuaModules: [],
-			includeDiagnostics: true,
-			includeSymbols: true,
-			includeSources: true,
+			debug: false,
 			optLevel: 3,
 			prefix: cartPrefix,
 			domain: 'cart',
 			ramByteCount: 0x00400000,
 			biosImports,
 		});
-		const { index: indexBytes } = await finalizeRompack('texture-contract', {
-			debug: false,
-			blua32: cartBlua32,
-			prefix: cartPrefix,
-			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
+		const { index: indexBytes, resources } = await writeAssetRom('texture-contract', cartBuild, {
+			debug: false, prefix: cartPrefix, outputDirectory: PACKED_TEXTURE_ROM_ROOT,
 		});
 		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));
-		const loaded = await loadRomAssetList(rom, 'cart', indexBytes);
+		const loaded = await loadRomAssetList(rom, 'cart', indexBytes, resources);
 		const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
 		const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
 		const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;
