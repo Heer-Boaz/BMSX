@@ -203,6 +203,24 @@ code; only the first keeps the linker ignorant of Lua source generation.
    paths; the compiler should read declarations from the objects so there
    is no second declaration list; record types travel with the object
    (BMSX `rodata` structs already have them).
+   **Smallest form found so far (2026-12-18).** No change to the object
+   format, no types in objects, no second identity layer:
+   - Types stay with the consumer, as now: cartlib reads a record with
+     `local audio<const>: *rom_audio = address` (`cartlib/aem.lua`). The
+     `struct rom_audio` declaration moves from `rom_data.ts` into cartlib
+     Lua source, next to its only reader.
+   - The compiler already takes `LuaModuleLinkExports` (module path → names
+     bound at link time, `toolchain/ts/lua/compiler.ts`); today a module
+     carries them beside generated source. Phase 3 checks whether a module
+     may consist of link exports alone, fed from the objects' existing
+     storage symbols by the orchestrator. If so, the compiler never reads
+     objects or runs converters.
+   - Symbol names: the existing `romAssetSymbolName(type, id)`; no new
+     naming scheme.
+   Reject: module identity or typed symbols in objects, a type registry,
+   declaration lists, normalisation layers between file path, asset id,
+   module path and symbol.
+
 6. **First converter: audio.** Payload, records with references and
    alignment, referenced from Lua; small enough to shape the object
    contract from real use.
