@@ -5,8 +5,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
-import { GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH, ROM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
+import { GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import { buildRomBlua32Tail, finalizeRompack, generateRomAssets, getResMetaList, getResourcesList } from '../../scripts/rompacker/rombuilder';
@@ -35,18 +34,17 @@ export async function buildSourceCartridgeFixture(
 		domain: 'cart', extraLuaFiles: programFiles, virtualRoot: root,
 	});
 	const assets = await generateRomAssets(await getResourcesList(metadata));
-	const layout = layoutRomPrefix(assets, true, { hardware: [{ type: 'rom' }] }, true);
+	const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
 	const blua32 = buildRomBlua32Tail(assets, {
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
-		domain: 'cart', includeDiagnostics: true, includeSymbols: true, optLevel: 3, prefix: layout,
+		domain: 'cart', includeDiagnostics: true, includeSymbols: true, includeSources: true, optLevel: 3, prefix,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		biosImports: readBlua32BiosImports(systemRom),
 		generatedLuaModules: [
-			{ path: ROM_ASSET_SYMBOL_MODULE_PATH, ...buildRomAssetSymbolModule(layout.entries, 'cart') },
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
 	});
-	const { index } = await finalizeRompack('fixture', { projectRootPath, debug: true, layout, blua32, outputDirectory: workspace });
+	const { index } = await finalizeRompack('fixture', { projectRootPath, debug: true, prefix, blua32, outputDirectory: workspace });
 	return { bytes: new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom'))), index };
 }

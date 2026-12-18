@@ -62,14 +62,14 @@ return value`;
 		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, includeDiagnostics, includeSymbols };
 		const image = domain === 'system'
 			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
-			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix(assets, false, { hardware: [{ type: 'rom' }] }, true) });
+			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, includeSources: false, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
 		assert.equal(image.diagnostics !== null, includeDiagnostics);
 		assert.equal(image.symbols !== undefined, includeSymbols);
 		images.push(image);
 	}
 	// Every executable byte (not only opcode counts or return values) must match.
 	for (const image of images) {
-		assert.deepEqual(image.layout.ranges[0].buffer, images[0].layout.ranges[0].buffer);
+		assert.deepEqual(image.image, images[0].image);
 		assert.deepEqual(image.boot, images[0].boot);
 	}
 });

@@ -8,12 +8,10 @@ import {
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { CartRomBlua32Tail, LinkedImageObserver } from './rombuilder';
-import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import {
 	BLUA32_FIRMWARE_MODULE_PATH,
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
-	ROM_ASSET_SYMBOL_MODULE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
@@ -99,7 +97,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 		recipe: { debug, optLevel, projectRoot: virtualRoot } } = prepared;
 	const romManifest = getRomManifest(inputs);
 	if (romManifest === null) throw new Error(`ROM manifest missing in ${virtualRoot}`);
-	const biosImports = cartSourceFiles.length === 0 ? undefined : readBlua32BiosImports(systemRom);
+	const biosImports = readBlua32BiosImports(systemRom);
 	const { buildRomBlua32Tail, createTextureAtlases, finalizeRompack, generateRomAssets,
 		getResMetaList, getResourcesList } = await import('./rombuilder');
 	progress({ type: 'phase', message: 'Scan resources' });
@@ -118,12 +116,12 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	progress({ type: 'phase', message: 'Generate ROM assets' });
 	const romAssets = await generateRomAssets(resources, progress);
 	romAssets.push(...buildScenarioTestSourceAssets(scenarioSourceFiles.map(file => inputs.files.get(resolve(file))!), virtualRoot));
-	const romLayout = layoutRomPrefix(romAssets, debug, romManifest, biosImports !== undefined);
+	const prefix = layoutRomPrefix(romManifest);
 	let blua32: CartRomBlua32Tail | null = null;
-	if (biosImports !== undefined) {
-		progress({ type: 'phase', message: 'Compile cartridge Lua' });
+	// A cart with nothing to link, no program and no assets, has no image.
+	if (romAssets.length !== 0) {
+		progress({ type: 'phase', message: cartSourceFiles.length === 0 ? 'Link cartridge data' : 'Compile cartridge Lua' });
 		const generatedLuaModules = [
-			{ path: ROM_ASSET_SYMBOL_MODULE_PATH, ...buildRomAssetSymbolModule(romLayout.entries, 'cart') },
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		];
@@ -131,8 +129,9 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 			observeLinked,
 			includeDiagnostics: debug,
 			includeSymbols: debug,
+			includeSources: debug,
 			optLevel,
-			prefix: romLayout,
+			prefix,
 			ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 			domain: 'cart',
 			biosImports,
@@ -140,5 +139,5 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 		}), romAssets, generatedLuaModules);
 	}
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
-	return finalizeRompack(name, { projectRootPath: virtualRoot, status: progress, debug, blua32, layout: romLayout, outputDirectory });
+	return finalizeRompack(name, { projectRootPath: virtualRoot, status: progress, debug, blua32, prefix, outputDirectory });
 }

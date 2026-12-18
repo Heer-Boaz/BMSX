@@ -267,9 +267,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 
 	await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	try {
-		const cartPrefix = layoutRomPrefix(assets, true, {
-			hardware: [{ type: 'rom' }],
-		}, true);
+		const cartPrefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
 		const systemEntrySource = 'module<entry>\nreturn 0';
 		const systemExecutableSources: RomAsset[] = [{
 			type: 'lua',
@@ -308,6 +306,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 			generatedLuaModules: [],
 			includeDiagnostics: true,
 			includeSymbols: true,
+			includeSources: true,
 			optLevel: 3,
 			prefix: cartPrefix,
 			domain: 'cart',
@@ -317,7 +316,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		const { index: indexBytes } = await finalizeRompack('texture-contract', {
 			debug: false,
 			blua32: cartBlua32,
-			layout: cartPrefix,
+			prefix: cartPrefix,
 			outputDirectory: PACKED_TEXTURE_ROM_ROOT,
 		});
 		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));

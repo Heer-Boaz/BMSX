@@ -1304,7 +1304,7 @@ return first.text, first.item == assets.data_other.item, first.item.spans[1] == 
 	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards,
 	cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
 			values('audio:bell', true, true, 3, false, 'café', false, 2, 33),
-			{ 'bmsx/assets': buildRomAssetSymbolModule(entries, 'cart').source }, 'cart']),
+			{ 'bmsx/assets': buildRomAssetSymbolModule(entries).source }, 'cart']),
 	]],
 ];
 

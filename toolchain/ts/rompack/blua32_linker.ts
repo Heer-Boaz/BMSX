@@ -48,9 +48,6 @@ import {
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_TABLE_TEMPLATE_ALIGNMENT,
-	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
-	BLUA32_TABLE_TEMPLATE_NODE_SIZE,
-	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
 	blua32TableTemplateBytes,
 } from '../../../machine/ts/spec/blua32/image_format';
 import {
@@ -61,8 +58,7 @@ import {
 	type Blua32ImageLayout,
 } from './blua32_image';
 import { TableTemplateBuilder } from './blua32_table_template';
-import { VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, valueFromTag, type Value } from '../../../machine/ts/spec/blua32/value';
-import { staticTableNode } from '../../../machine/ts/spec/blua32/static_table';
+import { VALUE_TAG_OFFSET, ValueTag, valueFromTag, type Value } from '../../../machine/ts/spec/blua32/value';
 import { tableHashCapacity } from '../../../machine/ts/spec/blua32/table_format';
 import {
 	type Blua32DebugMetadata,
@@ -103,10 +99,6 @@ import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time
 import { compileError } from '../lua/errors';
 import type { LuaSourceRange } from '../lua/syntax/ast';
 
-type LinkedValueReloc =
-	| { kind: 'value'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression }
-	| { kind: 'word'; valueOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
-
 export type LinkedDataSymbol = { address: number; byteCount: number };
 
 export type LinkedBlua32ImageBase = {
@@ -115,7 +107,6 @@ export type LinkedBlua32ImageBase = {
 	/** What the image links against. Tooling only. */
 	base: Blua32ImageBase;
 	symbols: Blua32SymbolsImage;
-	linkValueRelocs: readonly LinkedValueReloc[];
 	/** Where the link placed every data object symbol, by name. */
 	dataSymbols: ReadonlyMap<string, LinkedDataSymbol>;
 	startupFunctionAddress: number;
@@ -147,8 +138,6 @@ type ImageBuildInputBase = {
 	metadata: ProgramMetadata;
 	/** Converter outputs placed after the object's rodata and data; their symbols name link values. */
 	dataObjects: readonly ProgramDataObject[];
-	/** Link values the image's other objects do not define, by export name. */
-	linkValues: ReadonlyMap<string, number> | undefined;
 	loadAddress: number;
 	dataAddress: number;
 	ramByteCount: number;
@@ -452,8 +441,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const dataObjectRodataOffsets: number[] = [];
 	const dataObjectDataOffsets: number[] = [];
 	const dataSymbols = new Map<string, LinkedDataSymbol>();
-	// Without link values, exports resolve to their placeholders.
-	let values = input.linkValues === undefined ? undefined : new Map(input.linkValues);
+	// Data object symbols are the link values; without any, exports resolve to their placeholders.
+	let values: Map<string, number> | undefined;
 	const place = (section: ProgramObjectDataSection, at: number, base: number, offsets: number[]): number => {
 		at = alignDataObject(at, section);
 		offsets.push(at);
@@ -585,19 +574,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		localModuleAddressByPath,
 		templateAddressByIndex,
 	};
-	const linkValueByObjectIndex = new Map<number, Extract<ProgramConstValueReloc, { kind: 'link_value' }>>();
-	for (const reloc of object.link.constValueRelocs)
-		if (reloc.kind === 'link_value') linkValueByObjectIndex.set(reloc.constIndex, reloc);
-	const linkValueRelocs: LinkedValueReloc[] = [];
-	const recordLinkValue = (objectIndex: number, valueOffset: number): void => {
-		const reloc = linkValueByObjectIndex.get(objectIndex);
-		if (reloc !== undefined) linkValueRelocs.push({ kind: 'value', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression });
-	};
 	// The records in their table storage layout, with final String ids and addresses.
 	const templateValue = (value: ProgramTemplateValue): Value => constantValue(typeof value === 'number'
 		? objectConstants[value]
 		: resolveFunctionConstant(value, objectConstants, functionConstantAddresses));
-	const linkedTemplates = templates.map((template, ordinal) => {
+	const linkedTemplates = templates.map(template => {
 		const linked = new TableTemplateBuilder(template.array.length, template.keyedFields);
 		for (let slot = 0; slot < template.array.length; slot += 1) {
 			linked.set(valueFromTag(ValueTag.Integer, slot + 1), templateValue(template.array[slot]));
@@ -606,17 +587,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			linked.set(templateValue(template.entries[index]), templateValue(template.entries[index + 1]));
 		}
 		linked.finish();
-		const record = tableTemplateOffset + templateOffsets[ordinal] + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
-		for (let slot = 0; slot < template.array.length; slot += 1) {
-			const value = template.array[slot];
-			if (typeof value === 'number') recordLinkValue(value, record + slot * BLUA32_TABLE_TEMPLATE_VALUE_SIZE);
-		}
-		for (let index = 0; index < template.entries.length; index += 2) {
-			const value = template.entries[index + 1];
-			if (typeof value !== 'number' || !linkValueByObjectIndex.has(value)) continue;
-			const node = staticTableNode(linked.nodes, 0, linked.hashSize, canonicalTableKey(templateValue(template.entries[index])));
-			recordLinkValue(value, record + template.array.length * BLUA32_TABLE_TEMPLATE_VALUE_SIZE + node * BLUA32_TABLE_TEMPLATE_NODE_SIZE);
-		}
 		return linked;
 	});
 	const bytes = new Uint8Array(imageByteCount);
@@ -690,7 +660,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		}
 		for (let index = 0; index < proto.kn.length; index += 1) {
 			const entry = proto.kn[index], valueOffset = at + layout.k + BLUA32_KN_SIZE * index;
-			if (entry.kind === 'value') recordLinkValue(entry.constIndex, valueOffset);
 			writeValue(valueOffset, constantValue(resolveFunctionConstant(entry, objectConstants, functionConstantAddresses)));
 		}
 		for (let index = 0; index < proto.upvalueDescs.length; index += 1) {
@@ -733,9 +702,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		} else {
 			const valueOffset = (reloc.section === '.data' ? dataLoadOffset : rodataOffset) + reloc.byteOffset;
 			if (reloc.kind === 'word') {
-				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression, range: reloc.range };
-				linkValueRelocs.push(word);
-				writeLinkValue(bytes, word, values);
+				writeWordLinkValue(bytes, valueOffset, reloc.expression, reloc.range, values);
 			} else {
 				const address = resolveConstValueRelocation(reloc, data.symbols, input.dataAddress, dataLoadAddress,
 					bss.symbols, bssAddress, rodata.symbols, rodataAddress, values);
@@ -753,9 +720,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			if (reloc.kind === 'string') throw new Error('[BLua32Linker] A data object has no string relocation.');
 			const valueOffset = (reloc.section === '.data' ? dataLoadOffset + dataObjectOffset : rodataObjectOffset) + reloc.byteOffset;
 			if (reloc.kind === 'word') {
-				const word: LinkedValueReloc = { kind: 'word', valueOffset, modulePath: reloc.modulePath, expression: reloc.expression, range: reloc.range };
-				linkValueRelocs.push(word);
-				writeLinkValue(bytes, word, values);
+				writeWordLinkValue(bytes, valueOffset, reloc.expression, reloc.range, values);
 			} else {
 				const address = resolveConstValueRelocation(reloc, dataObject.data.symbols, input.dataAddress + dataObjectOffset,
 					dataLoadAddress + dataObjectOffset, NO_SYMBOLS, 0, dataObject.rodata.symbols, input.loadAddress + rodataObjectOffset, values);
@@ -804,6 +769,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		metadata,
 	};
 	const layout = decodeBlua32Image(bytes, input.loadAddress, input.base);
+	// An image without text has no vectors: nothing in it can be started.
+	const vector = (protoIndex: number): number => functionCount === 0 ? 0 : functionAddresses[protoIndex];
 	if (input.domain === 'system') {
 		return {
 			domain: 'system',
@@ -811,12 +778,11 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			layout,
 			base: input.base,
 			symbols,
-			linkValueRelocs,
 			dataSymbols,
 			biosImports: blua32BiosImports(layout),
-			startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
-			irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
-			exceptionFunctionAddress: functionAddresses[object.vectors.exceptionProtoIndex],
+			startupFunctionAddress: vector(object.vectors.resetProtoIndex),
+			irqFunctionAddress: vector(object.vectors.irqProtoIndex),
+			exceptionFunctionAddress: vector(object.vectors.exceptionProtoIndex),
 		};
 	}
 	return {
@@ -825,11 +791,10 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		layout,
 		base: input.base,
 		symbols,
-		linkValueRelocs,
 		dataSymbols,
-		startupFunctionAddress: functionAddresses[object.vectors.resetProtoIndex],
-		irqFunctionAddress: functionAddresses[object.vectors.irqProtoIndex],
-		exceptionFunctionAddress: functionAddresses[object.vectors.exceptionProtoIndex],
+		startupFunctionAddress: vector(object.vectors.resetProtoIndex),
+		irqFunctionAddress: vector(object.vectors.irqProtoIndex),
+		exceptionFunctionAddress: vector(object.vectors.exceptionProtoIndex),
 	};
 }
 
@@ -838,14 +803,12 @@ export function linkSystemBlua32Image(
 	metadata: ProgramMetadata,
 	ramByteCount: number,
 	dataObjects: readonly ProgramDataObject[],
-	linkValues: ReadonlyMap<string, number> | undefined,
 ): LinkedSystemBlua32Image {
 	return buildImage({
 		domain: 'system',
 		object,
 		metadata,
 		dataObjects,
-		linkValues,
 		loadAddress: SYSTEM_BLUA32_IMAGE_ADDRESS,
 		dataAddress: RAM_BASE,
 		ramByteCount,
@@ -862,14 +825,12 @@ export function linkCartBlua32Image(
 	loadAddress: number,
 	ramByteCount: number,
 	dataObjects: readonly ProgramDataObject[],
-	linkValues: ReadonlyMap<string, number> | undefined,
 ): LinkedCartBlua32Image {
 	return buildImage({
 		domain: 'cart',
 		object,
 		metadata,
 		dataObjects,
-		linkValues,
 		loadAddress,
 		dataAddress: biosImports.cartridgeStaticRamBase,
 		ramByteCount,
@@ -879,31 +840,52 @@ export function linkCartBlua32Image(
 	});
 }
 
-function writeLinkValue(bytes: Uint8Array, reloc: LinkedValueReloc, values?: ReadonlyMap<string, number>): void {
-	const value = evaluateProgramLinkValueExpression(reloc.expression, values);
-	if (reloc.kind === 'word') {
-		const word = numberConstantValue(value);
-		if (!Number.isInteger(word)) throw compileError('link-value', 'Static word initializer must link to an integer.', reloc.range);
-		writeLE32(bytes, reloc.valueOffset, word);
-		return;
-	}
-	writeLE32(bytes, reloc.valueOffset, value.word);
-	writeLE32(bytes, reloc.valueOffset + VALUE_TAG_OFFSET, value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float);
+/** No program: what an image of data objects alone links in place of one. No text, names, tables or vectors. */
+const NO_PROGRAM_SYMBOLS: ProgramRuntimeSymbols = {
+	protoIds: [], globalNames: [], systemGlobalNames: [], constGlobals: {}, moduleTable: null, stringIndex: null,
+};
+const NO_PROGRAM: ProgramCartObjectImage = {
+	domain: 'cart',
+	vectors: { resetProtoIndex: 0, sectionInitProtoIndex: 0, irqProtoIndex: 0, exceptionProtoIndex: 0 },
+	sections: {
+		text: { code: new Uint8Array(0), protos: [] },
+		rodata: { constPool: [], tableTemplates: [], moduleProtos: [], staticModulePaths: [], bytes: new Uint8Array(0), symbols: [] },
+		data: { bytes: new Uint8Array(0), symbols: [] },
+		bss: { byteCount: 0, symbols: [] },
+	},
+	link: { globalSlotRelocs: [], constValueRelocs: [], storageRelocs: [], symbols: NO_PROGRAM_SYMBOLS },
+};
+const NO_PROGRAM_METADATA: ProgramMetadata = {
+	...NO_PROGRAM_SYMBOLS, optLevel: 0, staticScopes: { declarations: [], globals: [] }, traceStatements: 'erase',
+	preloadModules: [], compiledModulePaths: [], functionDefinitionsByProto: [], protoDisplayNames: [], debugRanges: [],
+	debugInlineCallSites: [], statementPointsByProto: [], localSlotsByProto: [], lexicalDeclarations: [], upvalueBindingsByProto: [],
+};
+
+/** A cartridge of data alone, as `ld` links one from data objects: the image holds them at their
+ * addresses and has no vectors, so the BIOS finds nothing to start. */
+export function linkCartDataBlua32Image(
+	biosImports: Blua32BiosImports,
+	loadAddress: number,
+	ramByteCount: number,
+	dataObjects: readonly ProgramDataObject[],
+): LinkedCartBlua32Image {
+	return buildImage({
+		domain: 'cart',
+		object: NO_PROGRAM,
+		metadata: NO_PROGRAM_METADATA,
+		dataObjects,
+		loadAddress,
+		dataAddress: biosImports.cartridgeStaticRamBase,
+		ramByteCount,
+		globalNames: NO_PROGRAM_SYMBOLS.globalNames,
+		systemGlobalNames: NO_PROGRAM_SYMBOLS.systemGlobalNames,
+		base: biosImports.base,
+	});
 }
 
-export function applyBlua32LinkValues(
-	linked: LinkedBlua32Image,
-	modulePath: string,
-	values: ReadonlyMap<string, number>,
-): void {
-	// Data object symbols stay where the link placed them.
-	const linkedValues = new Map(values);
-	for (const [name, symbol] of linked.dataSymbols) linkedValues.set(name, symbol.address);
-	for (const reloc of linked.linkValueRelocs) {
-		if (reloc.modulePath !== modulePath) {
-			continue;
-		}
-		writeLinkValue(linked.bytes, reloc, linkedValues);
-	}
-	linked.layout = decodeBlua32Image(linked.bytes, linked.layout.address, linked.base);
+function writeWordLinkValue(bytes: Uint8Array, valueOffset: number, expression: ProgramLinkValueExpression, range: LuaSourceRange,
+	values: ReadonlyMap<string, number> | undefined): void {
+	const word = numberConstantValue(evaluateProgramLinkValueExpression(expression, values));
+	if (!Number.isInteger(word)) throw compileError('link-value', 'Static word initializer must link to an integer.', range);
+	writeLE32(bytes, valueOffset, word);
 }

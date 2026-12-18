@@ -17,28 +17,21 @@ import {
 	type RuntimeSourceState,
 } from './sources';
 import {
-	applyBlua32LinkValues,
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import {
 	buildBlua32Tail,
-	layoutBlua32PublicAssets,
+	readBlua32PublicAssets,
 	type Blua32PublicAssetChanges,
 } from '../../toolchain/ts/rompack/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
 import type { PackedRomSourceLayer } from '../../toolchain/ts/rompack/source';
 import type { ResourceDomain, ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
-import {
-	buildRelocatableRomAssetSymbolModule,
-	buildRomAssetAddressLinkValues,
-	type RomAssetSymbolModule,
-} from '../../toolchain/ts/rompack/asset_symbols';
+import { buildRomAssetSymbolModule, type RomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_ASSET_SYMBOL_SOURCE_PATH,
@@ -90,8 +83,8 @@ export type Blua32CartridgeEntry = {
 export function blua32InstallationNeedsRebuild(sources: RuntimeSourceState, domain: ResourceDomain): boolean {
 	const attachment = domain === -1 ? null : sources.cartridge;
 	if (domain !== -1 && attachment === null) return false;
-	// A data-only cartridge has no executable installation to rebuild.
-	if (domain !== -1 && attachment!.rom.header.blua32ImageOffset === 0) return false;
+	// A cartridge of data alone has no program to rebuild.
+	if (domain !== -1 && attachment!.rom.header.blua32StartupFunctionAddress === 0) return false;
 	const context = sources.catalog.getContext(domain === -1 ? sources.systemContextId : attachment!.contextId);
 	if ((domain === -1 ? sources.systemBlua32MediaDirty : sources.cartridgeBlua32MediaDirty)
 		|| context.programRevision !== (domain === -1 ? sources.systemSourceRevision : attachment!.installedSourceRevision)) return true;
@@ -159,39 +152,15 @@ function prepareBlua32ProgramSources(
 	};
 }
 
-function applyLinkedAssetModule(
-	modules: ProgramSourceModule[],
-	sources: Map<string, string>,
-	diagnosticSources: Map<string, Blua32DiagnosticSource>,
-	linked: LinkedBlua32Image,
-	modulePath: string,
-	entries: readonly RomAsset[],
-	romId: RomImageDomain,
-	imageOffset: number,
-): void {
-	const assetModule = buildRelocatableRomAssetSymbolModule(entries, romId, imageOffset);
-	applyBlua32LinkValues(linked, modulePath, buildRomAssetAddressLinkValues(entries, romId));
-	sources.set(modulePath, assetModule.source);
-	let moduleIndex = 0;
-	while (modules[moduleIndex].path !== modulePath) {
-		moduleIndex += 1;
+const checkAssetModules = new WeakMap<RomToolingLayer, RomAssetSymbolModule>();
+
+/** The asset symbol module a program of this ROM compiles against. */
+function checkAssetModule(rom: RomToolingLayer): RomAssetSymbolModule {
+	let module = checkAssetModules.get(rom);
+	if (module === undefined) {
+		module = buildRomAssetSymbolModule(readBlua32PublicAssets(rom));
+		checkAssetModules.set(rom, module);
 	}
-	modules[moduleIndex].source = assetModule.source;
-	modules[moduleIndex].linkValues = assetModule.linkValues;
-	diagnosticSources.set(modules[moduleIndex].chunk.locations.path, {
-		displayPath: modules[moduleIndex].sourcePath,
-		source: assetModule.source,
-	});
-}
-
-const checkAssetModules = new WeakMap<RomToolingLayer, { readonly imageByteCount: number; readonly module: RomAssetSymbolModule }>();
-
-/** The asset symbol module a program of this ROM compiles against, its assets laid out after an image of this size. */
-function checkAssetModule(rom: RomToolingLayer, imageByteCount: number): RomAssetSymbolModule {
-	const cached = checkAssetModules.get(rom);
-	if (cached?.imageByteCount === imageByteCount) return cached.module;
-	const module = buildRelocatableRomAssetSymbolModule(layoutBlua32PublicAssets(rom, imageByteCount).entries, rom.id, rom.header.blua32ImageOffset);
-	checkAssetModules.set(rom, { imageByteCount, module });
 	return module;
 }
 
@@ -212,7 +181,7 @@ export function describeProgramCheck(sources: RuntimeSourceState, contextId: str
 	const rom: RomToolingLayer | null = system ? sources.systemRom : cartridge?.rom ?? context.previewRom;
 	const texts = programSourceTexts(registry, text);
 	if (rom !== null) {
-		const module = checkAssetModule(rom, installed?.layout.bytes.byteLength ?? 0);
+		const module = checkAssetModule(rom);
 		const path = system ? SYSTEM_ASSET_SYMBOL_MODULE_PATH : ROM_ASSET_SYMBOL_MODULE_PATH;
 		texts.set(path, { path, sourcePath: system ? SYSTEM_ASSET_SYMBOL_SOURCE_PATH : ROM_ASSET_SYMBOL_SOURCE_PATH,
 			source: module.source, role: 'generated', linkValues: module.linkValues });
@@ -248,7 +217,6 @@ export function buildBlua32Media(
 	let biosImports = installedSystem.biosImports;
 	let rebuiltSystem: RebuiltBlua32Image<LinkedSystemBlua32Image> | null = null;
 	if (request.system !== null) {
-		const imageOffset = sources.systemRom.header.blua32ImageOffset;
 		const metadata = installedSystem.symbols!.metadata;
 		const selected = request.system === 'workspace'
 			? collectProgramSources(programSourceTexts(systemRegistry), metadata.compiledModulePaths[0],
@@ -257,35 +225,16 @@ export function buildBlua32Media(
 		const assetChanges: Blua32PublicAssetChanges | undefined = request.system === 'workspace'
 			? buildLuaSourceAssetChanges(sources.systemRom, systemRegistry, sources.systemInstalledBlua32Sources, selected.parsed)
 			: undefined;
-		const publicAssets = layoutBlua32PublicAssets(
-			sources.systemRom,
-			installedSystem.layout.bytes.byteLength,
-			assetChanges,
-		);
+		const publicAssets = readBlua32PublicAssets(sources.systemRom, assetChanges);
 		const programSources = prepareBlua32ProgramSources(
 			selected,
 			SYSTEM_ASSET_SYMBOL_MODULE_PATH,
 			SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
-			buildRelocatableRomAssetSymbolModule(
-				publicAssets.entries,
-				sources.systemRom.id,
-				imageOffset,
-			),
+			buildRomAssetSymbolModule(publicAssets),
 		);
 		const { linked } = compileSystemBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, buildRomDataObjects(publicAssets.entries));
-		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
-		applyLinkedAssetModule(
-			programSources.modules,
-			programSources.sources,
-			programSources.diagnosticSources,
-			linked,
-			SYSTEM_ASSET_SYMBOL_MODULE_PATH,
-			finalAssets.entries,
-			'system',
-			imageOffset,
-		);
+		}, buildRomDataObjects(publicAssets));
 		biosImports = linked.biosImports;
 		rebuiltSystem = {
 			linked,
@@ -300,8 +249,8 @@ export function buildBlua32Media(
 
 	let rebuiltCartridge: RebuiltBlua32Image<LinkedCartBlua32Image> | null = null;
 	const cartridge = sources.cartridge;
-	const imageOffset = cartridge === null ? 0 : cartridge.rom.header.blua32ImageOffset;
-	if (cartridge !== null && imageOffset !== 0 && (request.system !== null || request.cartridge !== null)) {
+	if (cartridge !== null && cartridge.rom.header.blua32StartupFunctionAddress !== 0 && (request.system !== null || request.cartridge !== null)) {
+		const imageOffset = cartridge.rom.header.blua32ImageOffset;
 		const installed = sources.currentBlua32Media.cartridge!;
 		// A BIOS relink must not admit pending cart edits merely because its imports changed.
 		const sourceSelection = request.cartridge ?? 'installed';
@@ -320,40 +269,16 @@ export function buildBlua32Media(
 		const assetChanges: Blua32PublicAssetChanges | undefined = sourceSelection === 'workspace'
 			? buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed)
 			: undefined;
-		const compileAssets = layoutBlua32PublicAssets(
-			cartridge.rom,
-			installed.layout.bytes.byteLength,
-			assetChanges,
-		);
+		const publicAssets = readBlua32PublicAssets(cartridge.rom, assetChanges);
 		const programSources = prepareBlua32ProgramSources(
 			selected,
 			ROM_ASSET_SYMBOL_MODULE_PATH,
 			ROM_ASSET_SYMBOL_SOURCE_PATH,
-			buildRelocatableRomAssetSymbolModule(
-				compileAssets.entries,
-				cartridge.rom.id,
-				imageOffset,
-			),
+			buildRomAssetSymbolModule(publicAssets),
 		);
 		const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(compileAssets.entries),
-		buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'));
-		const publicAssets = layoutBlua32PublicAssets(
-			cartridge.rom,
-			linked.bytes.byteLength,
-			assetChanges,
-		);
-		applyLinkedAssetModule(
-			programSources.modules,
-			programSources.sources,
-			programSources.diagnosticSources,
-			linked,
-			ROM_ASSET_SYMBOL_MODULE_PATH,
-			publicAssets.entries,
-			cartridge.rom.id,
-			imageOffset,
-		);
+		}, biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(publicAssets));
 		rebuiltCartridge = {
 			linked,
 			sourceSelection,

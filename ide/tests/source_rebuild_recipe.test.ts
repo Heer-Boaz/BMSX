@@ -1,6 +1,5 @@
 import { buildCartridgeToolingLayer, buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { parseCartridgePackage, parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { ROM_ASSET_SYMBOL_MODULE_PATH, ROM_ASSET_SYMBOL_SOURCE_PATH, SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { createRuntimeSourceState } from '../runtime/sources';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
@@ -60,19 +59,10 @@ test('BIOS-only relinking consumes the installed cartridge generation, not its a
 		systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextId: TEST_CARTRIDGE_CONTEXT_ID });
 	const context = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(context.luaSources.module2lua.generation_b, undefined, 'the authored namespace remains generation A, not the installed image');
-	assert.equal(sources.currentBlua32Media.system!.symbols!.metadata.compiledModulePaths.includes(SYSTEM_ASSET_SYMBOL_MODULE_PATH), true);
-	const image = sources.currentBlua32Media.cartridge!;
-	assert.equal(image.symbols!.metadata.compiledModulePaths.includes(ROM_ASSET_SYMBOL_MODULE_PATH), false);
-	assert.equal(image.sources.has(ROM_ASSET_SYMBOL_MODULE_PATH), false, 'source capture does not invent a compiler input absent from the installed manifest');
 	const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: null });
 	assert.equal(rebuilt.cartridge!.sourceSelection, 'installed');
 	assert.equal(rebuilt.cartridge!.sources.get('entry'), sourceB);
 	assert.equal(rebuilt.cartridge!.sources.get('generation_b'), 'return 29');
 	assert.equal(rebuilt.cartridge!.sources.has('generation_a'), false);
-	assert.equal(rebuilt.system!.linked.symbols.metadata.compiledModulePaths.includes(SYSTEM_ASSET_SYMBOL_MODULE_PATH), true);
-	assert.equal(rebuilt.system!.diagnosticSources.get(SYSTEM_ASSET_SYMBOL_MODULE_PATH)!.displayPath, SYSTEM_ASSET_SYMBOL_SOURCE_PATH);
-	assert.equal(rebuilt.cartridge!.linked.symbols.metadata.compiledModulePaths.includes(ROM_ASSET_SYMBOL_MODULE_PATH), true);
-	assert.equal(rebuilt.cartridge!.diagnosticSources.get(ROM_ASSET_SYMBOL_MODULE_PATH)!.displayPath, ROM_ASSET_SYMBOL_SOURCE_PATH);
-	assert.equal(sources.currentBlua32Media.cartridge!.sources.has(ROM_ASSET_SYMBOL_MODULE_PATH), false, 'a candidate build does not rewrite prior installation provenance');
 	assert.equal(context.luaSources.module2lua.generation_b, undefined, 'relinking does not admit installed-generation members into authored source');
 });

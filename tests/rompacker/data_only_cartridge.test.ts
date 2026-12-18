@@ -21,7 +21,7 @@ import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
-import { BLUA32_SYSTEM_IMAGE_BASE } from '../../toolchain/ts/rompack/blua32_image';
+import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import {
 	buildRomBlua32Tail,
@@ -82,7 +82,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const store = new RomArtifactStore(join(root, 'store'));
 	await mkdir(resourceRoot);
 	await writeFile(join(resourceRoot, 'manifest.rommanifest'),
-		'title: External data probe\nhardware:\n    - type: ram\n      bytes: 256\n    - type: mailbox\n');
+		'title: External data probe\nhardware:\n    - type: rom\n    - type: mailbox\n');
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const result = spawnSync(process.execPath, [
@@ -93,11 +93,12 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const packageBytes = await readFile(join(outputRoot, 'system.rom'));
 	const image = parseCartridgePackage(packageBytes);
-	assert.deepEqual(image.manifest.hardware, MANIFEST.hardware);
-	assert.equal(image.header.blua32ImageByteCount, 0);
+	assert.deepEqual(image.manifest.hardware, [{ type: 'rom' }, { type: 'mailbox' }]);
+	assert.equal(image.header.blua32StartupFunctionAddress, 0, 'data alone links into an image with nothing to start');
 	const index = await parseCartridgeIndex(packageBytes, await store.readExportIndex(join(outputRoot, 'system.rom'), 'cart'));
-	assert.deepEqual(index.entries.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
-	const [probe] = index.entries;
+	const data = index.entries.filter(entry => entry.type !== 'code');
+	assert.deepEqual(data.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
+	const [probe] = data;
 	assert.deepEqual(packageBytes.subarray(probe.start!, probe.end!), probeBytes);
 
 	const artifact = (await store.currentArtifacts()).find(artifact => artifact.target === 'system');
@@ -137,47 +138,49 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	assert.deepEqual(await store.prune(), new Set([artifact.id, artifact.systemId]));
 });
 
-test('package producer emits a source-free hardware cartridge without a BLua32 tail', async () => {
+test('a hardware cartridge with nothing to link has no image', async () => {
 	await rm(ROOT, { recursive: true, force: true });
 	try {
-		const data = Buffer.from([0x11, 0x22, 0x33]);
-		const assets: RomAsset[] = [{
-			type: 'data',
-			resid: 'payload',
-			buffer: data,
-		}];
-		const layout = layoutRomPrefix(assets, true, MANIFEST, false);
-		const { index: indexBytes } = await finalizeRompack('data-only', {
-			debug: true,
-			blua32: null,
-			layout,
-			outputDirectory: ROOT,
-		});
-
-		const rom = await readFile(join(ROOT, 'data-only.debug.rom'));
+		await finalizeRompack('hardware-only', { debug: true, blua32: null, prefix: layoutRomPrefix(MANIFEST), outputDirectory: ROOT });
+		const rom = await readFile(join(ROOT, 'hardware-only.debug.rom'));
 		const header = parseCartHeader(rom);
 		assert.equal(header.blua32ImageOffset, 0);
 		assert.equal(header.blua32ImageByteCount, 0);
 		assert.equal(header.blua32StartupFunctionAddress, 0);
+		assert.equal(header.blua32DiagnosticDirectoryOffset, 0);
+		assert.deepEqual(parseCartridgePackage(rom).manifest, MANIFEST);
+		const contradictory = Uint8Array.from(rom);
+		writeCartRomHeader(contradictory, { ...header, blua32ImageOffset: CART_ROM_HEADER_SIZE });
+		assert.throws(() => parseCartridgePackage(contradictory), /requires an installed ROM device/);
+	} finally {
+		await rm(ROOT, { recursive: true, force: true });
+	}
+});
+
+test('a cartridge of data alone links its data objects into an image with nothing to start', async () => {
+	await rm(ROOT, { recursive: true, force: true });
+	try {
+		const data = Buffer.from([0x11, 0x22, 0x33]);
+		const assets: RomAsset[] = [{ type: 'data', resid: 'payload', buffer: data }];
+		const build = (manifest: CartManifest) => buildRomBlua32Tail(assets, {
+			generatedLuaModules: [], includeDiagnostics: true, includeSymbols: true, includeSources: true, optLevel: 3,
+			prefix: layoutRomPrefix(manifest), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS,
+		});
+		const withRom: CartManifest = { ...MANIFEST, hardware: [{ type: 'rom' }, ...MANIFEST.hardware] };
+		const { index: indexBytes } = await finalizeRompack('data-only', { debug: true, blua32: build(withRom),
+			prefix: layoutRomPrefix(withRom), outputDirectory: ROOT });
+		const rom = await readFile(join(ROOT, 'data-only.debug.rom'));
+		const header = parseCartHeader(rom);
+		assert.notEqual(header.blua32ImageOffset, 0);
+		assert.equal(header.blua32StartupFunctionAddress, 0);
 		assert.equal(header.blua32IrqFunctionAddress, 0);
 		assert.equal(header.blua32ExceptionFunctionAddress, 0);
 		assert.equal(header.blua32DiagnosticDirectoryOffset, 0);
-
-		const image = parseCartridgePackage(rom);
-		assert.deepEqual(image.manifest, MANIFEST);
-		const contradictory = Uint8Array.from(rom);
-		writeCartRomHeader(contradictory, {
-			...header,
-			blua32ImageOffset: CART_ROM_HEADER_SIZE,
-		});
-		assert.throws(
-			() => parseCartridgePackage(contradictory),
-			/requires an installed ROM device/,
-		);
 		const index = await parseCartridgeIndex(rom, indexBytes);
-		assert.equal(index.entries.some(entry => entry.type === 'code'), false);
 		const payload = index.entries.find(entry => entry.resid === 'payload')!;
 		assert.deepEqual(rom.subarray(payload.start!, payload.end!), data);
+		await assert.rejects(finalizeRompack('data-without-rom', { debug: true, blua32: build(MANIFEST),
+			prefix: layoutRomPrefix(MANIFEST), outputDirectory: ROOT }), /requires an installed ROM device/);
 	} finally {
 		await rm(ROOT, { recursive: true, force: true });
 	}
@@ -194,26 +197,23 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			program_module: true,
 			source_path: 'entry.lua',
 		}];
-		const layout = layoutRomPrefix(assets, false, MANIFEST, false);
+		const prefix = layoutRomPrefix(MANIFEST);
 		const blua32 = buildRomBlua32Tail(assets, {
 			generatedLuaModules: [],
 			includeDiagnostics: false,
 			includeSymbols: false,
+			includeSources: false,
 			optLevel: 3,
-			prefix: layout,
+			prefix,
 			ramByteCount: 0x00400000,
 			domain: 'cart',
-			biosImports: {
-				cartridgeStaticRamBase: 0,
-				system: { constGlobals: new Map(), module: () => undefined, construct: () => undefined },
-				base: BLUA32_SYSTEM_IMAGE_BASE,
-			},
+			biosImports: TEST_BIOS_IMPORTS,
 		});
 		await assert.rejects(
 			finalizeRompack('executable-without-rom', {
 				debug: false,
 				blua32,
-				layout,
+				prefix,
 				outputDirectory: EXECUTABLE_ROOT,
 			}),
 			/requires an installed ROM device/,
@@ -236,15 +236,12 @@ test('a cart with Lua source still requires a module entry', () => {
 			generatedLuaModules: [],
 			includeDiagnostics: false,
 			includeSymbols: false,
+			includeSources: false,
 			optLevel: 3,
-			prefix: layoutRomPrefix([], false, MANIFEST, true),
+			prefix: layoutRomPrefix(MANIFEST),
 			ramByteCount: 0x00400000,
 			domain: 'cart',
-			biosImports: {
-				cartridgeStaticRamBase: 0,
-				system: { constGlobals: new Map(), module: () => undefined, construct: () => undefined },
-				base: BLUA32_SYSTEM_IMAGE_BASE,
-			},
+			biosImports: TEST_BIOS_IMPORTS,
 		}),
 		/module<entry>/,
 	);

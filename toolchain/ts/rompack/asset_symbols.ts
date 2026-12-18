@@ -1,28 +1,10 @@
-import { emitRomDocuments, type RomDocument } from './rom_data';
+import { emitRomDocuments } from './rom_data';
 import { type RomAsset } from './assets';
-import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import type { LinkedDataSymbol } from './blua32_linker';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
-
-export type RomAssetSymbol = {
-	name: string;
-	assetId: string;
-	assetType: string;
-	payloadId: RomImageDomain;
-	offset: number;
-	address: number;
-	byteLength: number;
-	document?: RomDocument;
-};
 
 export type RomAssetSymbolModule = {
 	source: string;
 	linkValues: ReadonlyMap<string, number>;
-};
-
-const romBaseByPayloadId: Record<RomImageDomain, number> = {
-	system: SYSTEM_ROM_BASE,
-	cart: CART_ROM_BASE,
 };
 
 function sanitizeAssetSymbolSegment(value: string): string {
@@ -43,11 +25,6 @@ function sanitizeAssetSymbolSegment(value: string): string {
 
 export function romAssetSymbolName(type: string, id: string): string {
 	return `${sanitizeAssetSymbolSegment(type)}_${sanitizeAssetSymbolSegment(id)}`;
-}
-
-/** An asset its converter emits as a linked data object: the asset module names it, the linker places it. */
-export function assetIsLinked(asset: RomAsset): boolean {
-	return asset.type === 'audio' || asset.type === 'texture' || asset.type === 'image' || assetIsRawPayload(asset);
 }
 
 /** Bytes the build only places: bins, raw data, collision shapes and models. A document is a Lua value instead. */
@@ -74,151 +51,67 @@ export function romModelImagesSymbolName(id: string): string {
 	return `${romAssetSymbolName('model', id)}.images`;
 }
 
-/** Index entries of linked assets, given the payload extents where the link placed them; the payload they carried stays in the image. */
+/** Index entries given the payload extents where the link placed them; the payloads they carried stay in the image.
+ * Lua source keeps its text; a document is a Lua value and has no extent. */
 export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyMap<string, LinkedDataSymbol>, romBase: number): void {
+	const extent = (name: string): { start: number; end: number } | undefined => {
+		const symbol = dataSymbols.get(name);
+		if (symbol === undefined) return undefined;
+		const start = symbol.address - romBase;
+		return { start, end: start + symbol.byteCount };
+	};
 	for (let index = 0; index < entries.length; index += 1) {
+		if (entries[index].type === 'lua' || entries[index].document !== undefined) continue;
 		const { buffer: _payload, collision_bin_buffer: _collision, model_texture_buffer: _images, ...entry } = entries[index];
-		if (!assetIsLinked(entry)) continue;
-		if (entry.type === 'image') {
-			const collision = dataSymbols.get(romImageCollisionSymbolName(entry.resid));
-			if (collision === undefined) { entries[index] = entry; continue; }
-			const start = collision.address - romBase;
-			entries[index] = { ...entry, collision_bin_start: start, collision_bin_end: start + collision.byteCount };
-			continue;
+		switch (entry.type) {
+			case 'image': {
+				const collision = extent(romImageCollisionSymbolName(entry.resid));
+				entries[index] = collision === undefined ? entry : { ...entry, collision_bin_start: collision.start, collision_bin_end: collision.end };
+				break;
+			}
+			case 'audio': case 'texture':
+				entries[index] = { ...entry, ...extent(romAssetPayloadSymbolName(entry.type, entry.resid))! };
+				break;
+			default: {
+				const placed: RomAsset = { ...entry, ...extent(romAssetSymbolName(entry.type, entry.resid))! };
+				const images = entry.type === 'model' ? extent(romModelImagesSymbolName(entry.resid)) : undefined;
+				if (images !== undefined) {
+					placed.model_texture_start = images.start;
+					placed.model_texture_end = images.end;
+				}
+				entries[index] = placed;
+			}
 		}
-		const payload = dataSymbols.get(assetIsRawPayload(entry) ? romAssetSymbolName(entry.type, entry.resid) : romAssetPayloadSymbolName(entry.type, entry.resid))!;
-		const start = payload.address - romBase;
-		entries[index] = { ...entry, start, end: start + payload.byteCount };
-		if (entry.type !== 'model') continue;
-		const images = dataSymbols.get(romModelImagesSymbolName(entry.resid));
-		if (images === undefined) continue;
-		const imagesStart = images.address - romBase;
-		entries[index] = { ...entries[index], model_texture_start: imagesStart, model_texture_end: imagesStart + images.byteCount };
 	}
 }
 
-function assetIsPublicRomPayload(asset: RomAsset): asset is RomAsset & { start: number; end: number } {
-	return asset.start !== undefined
-		&& asset.type !== 'lua'
-		&& asset.type !== 'code';
-}
-
-export function collectRomAssetSymbols(
-	assetList: ReadonlyArray<RomAsset>,
-	defaultPayloadId: RomImageDomain,
-): RomAssetSymbol[] {
-	const symbols: RomAssetSymbol[] = [];
-	const names = new Map<string, string>();
-	for (let index = 0; index < assetList.length; index += 1) {
-		const asset = assetList[index];
-		if (assetIsLinked(asset) || (!asset.document && !assetIsPublicRomPayload(asset))) {
-			continue;
-		}
-		const payloadId = asset.payload_id === undefined ? defaultPayloadId : asset.payload_id;
-		const name = romAssetSymbolName(asset.type, asset.resid);
-		const previous = names.get(name);
-		if (previous !== undefined) throw new Error(`ROM assets '${previous}' and '${asset.resid}' both export '${name}'.`);
-		names.set(name, asset.resid);
-		const start = asset.start;
-		const end = asset.end!;
-		symbols.push({
-			name,
-			document: asset.document,
-			assetId: asset.resid,
-			assetType: asset.type,
-			payloadId,
-			offset: start === undefined ? 0 : start,
-			address: start === undefined ? 0 : romBaseByPayloadId[payloadId] + start,
-			byteLength: start === undefined ? 0 : end - start,
-		});
-	}
-	return symbols;
-}
-
-/** Each linked asset's export name, by kind and id. */
-function linkedRomAssetNames(assetList: ReadonlyArray<RomAsset>): Map<string, string> {
-	const names = new Map<string, string>();
-	for (const asset of assetList) if (assetIsLinked(asset)) names.set(`${asset.type}:${asset.resid}`, romAssetSymbolName(asset.type, asset.resid));
-	return names;
-}
-
-/** Each linked asset's export, its address bound by the link. */
-function linkedRomAssetValues(linked: ReadonlyMap<string, string>, values: Map<string, number>): Map<string, number> {
-	for (const name of linked.values()) values.set(name, 0);
-	return values;
-}
-
-/** `linked` names the linked assets by kind and id: a document refers to one by its link value. */
-function assetModuleSource(assetList: ReadonlyArray<RomAsset>, symbols: ReadonlyArray<RomAssetSymbol>, linked: ReadonlyMap<string, string>): string {
+/** The export descriptor is compile-time only. Escaping tables and typed
+ * storage live in the BLua image; every asset but a document is a link value
+ * the link binds to its data object symbol. No module initializer runs in the guest. */
+export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>): RomAssetSymbolModule {
 	const lines = ['module<const>', 'local assets<const> = {'];
+	const linked = new Map<string, string>();
+	const linkValues = new Map<string, number>();
+	const owners = new Map<string, string>();
 	let imageGeometryBytes = 0, shapeGeometryBytes = 0;
 	for (const asset of assetList) {
+		if (asset.type === 'lua') continue;
+		const name = romAssetSymbolName(asset.type, asset.resid);
+		const previous = owners.get(name);
+		if (previous !== undefined) throw new Error(`ROM assets '${previous}' and '${asset.resid}' both export '${name}'.`);
+		owners.set(name, asset.resid);
+		if (asset.document !== undefined) continue;
+		linked.set(`${asset.type}:${asset.resid}`, name);
+		linkValues.set(name, 0);
 		if (asset.geometryBytes !== undefined) {
 			if (asset.type === 'image') imageGeometryBytes = Math.max(imageGeometryBytes, asset.geometryBytes);
 			else shapeGeometryBytes = Math.max(shapeGeometryBytes, asset.geometryBytes);
 		}
 		// A bin's length is known before the link places it.
-		if (asset.type === 'bin') lines.push(`	${romAssetSymbolName(asset.type, asset.resid)}_len = ${asset.buffer!.byteLength},`);
-	}
-	for (const symbol of symbols) {
-		if (symbol.document) continue;
-		lines.push(`	${symbol.name}_addr = ${symbol.address},`, `	${symbol.name}_len = ${symbol.byteLength},`);
+		if (asset.type === 'bin') lines.push(`	${name}_len = ${asset.buffer!.byteLength},`);
 	}
 	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
-	emitRomDocuments(symbols, linked, lines);
+	emitRomDocuments(assetList, linked, lines);
 	lines.push('return assets');
-	return lines.join('\n');
-}
-
-export function buildRomAssetAddressLinkValuesFromSymbols(
-	symbols: ReadonlyArray<RomAssetSymbol>,
-): ReadonlyMap<string, number> {
-	const values = new Map<string, number>();
-	for (let index = 0; index < symbols.length; index += 1) {
-		const symbol = symbols[index];
-		if (!symbol.document) values.set(`${symbol.name}_addr`, symbol.address);
-	}
-	return values;
-}
-
-/** Before image layout, payload addresses in either domain may belong to the relocatable tail; linked assets always do. */
-export function buildPossibleRomAssetAddressLinkExports(assetList: ReadonlyArray<RomAsset>, symbols: ReadonlyArray<RomAssetSymbol>): ReadonlySet<string> {
-	const exports = new Set<string>();
-	for (const symbol of symbols) if (!symbol.document) exports.add(`${symbol.name}_addr`);
-	for (const asset of assetList) if (assetIsLinked(asset)) exports.add(romAssetSymbolName(asset.type, asset.resid));
-	return exports;
-}
-
-export function buildRelocatableRomAssetSymbolModule(
-	assetList: ReadonlyArray<RomAsset>,
-	payloadId: RomImageDomain,
-	imageOffset: number,
-): RomAssetSymbolModule {
-	const symbols = collectRomAssetSymbols(assetList, payloadId);
-	const relocatedSymbols: RomAssetSymbol[] = [];
-	for (let index = 0; index < symbols.length; index += 1) {
-		const symbol = symbols[index];
-		if (symbol.payloadId === payloadId
-			&& symbol.offset >= imageOffset) {
-			relocatedSymbols.push(symbol);
-		}
-	}
-	const linked = linkedRomAssetNames(assetList);
-	return {
-		source: assetModuleSource(assetList, symbols, linked),
-		linkValues: linkedRomAssetValues(linked, new Map(buildRomAssetAddressLinkValuesFromSymbols(relocatedSymbols))),
-	};
-}
-
-/** The export descriptor is compile-time only. Escaping tables and typed
- * storage live in the BLua image; linked assets are bound by the link.
- * No module initializer runs in the guest. */
-export function buildRomAssetSymbolModule(assetList: ReadonlyArray<RomAsset>, payloadId: RomImageDomain): RomAssetSymbolModule {
-	const linked = linkedRomAssetNames(assetList);
-	return { source: assetModuleSource(assetList, collectRomAssetSymbols(assetList, payloadId), linked), linkValues: linkedRomAssetValues(linked, new Map()) };
-}
-
-/** Every payload address of these assets, by export name: what converter relocations resolve against. */
-export function buildRomAssetAddressLinkValues(assetList: ReadonlyArray<RomAsset>, payloadId: RomImageDomain): ReadonlyMap<string, number> {
-	return buildRomAssetAddressLinkValuesFromSymbols(collectRomAssetSymbols(assetList, payloadId));
+	return { source: lines.join('\n'), linkValues };
 }

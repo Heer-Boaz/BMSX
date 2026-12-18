@@ -62,7 +62,6 @@ return operation(35)`;
 			domain: 'cart',
 			biosImports: system.linked.biosImports,
 			dataObjects: [],
-			linkValues: new Map(),
 		});
 		const { cpu } = createTestBlua32PairCpu({
 			systemRomBytes: writeTestBlua32Rom(system.linked),

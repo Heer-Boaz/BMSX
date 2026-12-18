@@ -142,11 +142,12 @@ export async function buildScenarioMediaFixture(
 	}
 
 	if (options?.cartAssets !== undefined) cartAssets.push(...options.cartAssets);
-	const cartLayout = layoutRomPrefix(cartAssets, true, MANIFEST, true);
+	const cartLayout = layoutRomPrefix(MANIFEST);
 	const cartBlua32 = buildRomBlua32Tail(cartAssets, {
 		generatedLuaModules: [],
 		includeDiagnostics: true,
 		includeSymbols: true,
+		includeSources: true,
 		optLevel: options?.cartOptLevel ?? 0,
 		ramByteCount: 0x00400000,
 		domain: 'cart',
@@ -156,7 +157,7 @@ export async function buildScenarioMediaFixture(
 	const cartridge = await finalizeRompack('cart', {
 		projectRootPath: 'carts/example',
 		debug: true,
-		layout: cartLayout,
+		prefix: cartLayout,
 		outputDirectory,
 		blua32: cartBlua32,
 	});

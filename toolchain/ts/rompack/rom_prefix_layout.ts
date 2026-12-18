@@ -1,54 +1,18 @@
 import { encodeBinary } from '../../../machine/ts/common/serializer/binencoder';
-import {
-	alignRomAssetOffset,
-	layoutRomAssetPayloads,
-	type RomAssetPayloadRange,
-} from './asset_layout';
-import type { RomAsset } from './assets';
+import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
+import { alignRomAssetOffset } from './asset_entries';
 import type { CartManifest } from '../../../machine/ts/rompack/manifest';
+
+/** A cartridge's prefix: its manifest right after the header; the image, if any, follows. */
 export type RomPrefixLayout = {
-	entries: RomAsset[];
-	ranges: RomAssetPayloadRange[];
-	manifest: CartManifest | null;
+	manifest: CartManifest;
+	manifestBytes: Uint8Array;
 	manifestOffset: number;
-	manifestLength: number;
-	payloadEnd: number;
-	nextOffset: number;
+	imageOffset: number;
 };
 
-export function layoutRomPrefix(
-	assetList: ReadonlyArray<RomAsset>,
-	includeSources: boolean,
-	manifest: CartManifest | null,
-	linked: boolean,
-	initialOffset?: number,
-): RomPrefixLayout {
-	const assetLayout = layoutRomAssetPayloads(assetList, includeSources, linked, initialOffset);
-	const ranges = assetLayout.ranges;
-	let offset = assetLayout.nextOffset;
-	let payloadEnd = assetLayout.payloadEnd;
-	let manifestOffset = 0;
-	let manifestLength = 0;
-	if (manifest !== null) {
-		manifestOffset = offset;
-		const encodedManifest = encodeBinary(manifest);
-		manifestLength = encodedManifest.byteLength;
-		ranges.push({
-			start: manifestOffset,
-			end: manifestOffset + manifestLength,
-			buffer: encodedManifest,
-		});
-		payloadEnd = manifestOffset + manifestLength;
-		offset = alignRomAssetOffset(payloadEnd);
-	}
-
-	return {
-		entries: assetLayout.entries,
-		ranges,
-		manifest,
-		manifestOffset,
-		manifestLength,
-		payloadEnd,
-		nextOffset: offset,
-	};
+export function layoutRomPrefix(manifest: CartManifest): RomPrefixLayout {
+	const manifestBytes = encodeBinary(manifest);
+	return { manifest, manifestBytes, manifestOffset: CART_ROM_HEADER_SIZE,
+		imageOffset: alignRomAssetOffset(CART_ROM_HEADER_SIZE + manifestBytes.byteLength) };
 }

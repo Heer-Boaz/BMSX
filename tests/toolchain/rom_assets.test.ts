@@ -13,5 +13,5 @@ for (const reference of ['image:snd-1', 'audio:snd_1', 'data:rules']) test(`a re
 	assert.throws(() => buildRomAssetSymbolModule([
 		{ type: 'audio', resid: 'snd-1', start: 64, end: 72, audiometa: { ...wave, priority: 2, audiotype: 'music' } },
 		{ type: 'data', resid: 'rules', document: parseRomDocument('rules.yaml', `item: { $asset: ${reference} }`) },
-	], 'cart'), /rules.yaml/);
+	]), /rules.yaml/);
 });

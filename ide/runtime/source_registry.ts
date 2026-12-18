@@ -22,12 +22,7 @@ import type {
 } from '../../toolchain/ts/rompack/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
-import {
-	buildPossibleRomAssetAddressLinkExports,
-	assetIsRawPayload,
-	buildRomAssetSymbolModule,
-	collectRomAssetSymbols,
-} from '../../toolchain/ts/rompack/asset_symbols';
+import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import { isScenarioTestAsset } from '../../toolchain/ts/rompack/scenario_test';
@@ -181,8 +176,8 @@ export function buildLuaSources(
 		for (let index = 0; index < entries.length; index += 1) {
 			const entry = entries[index];
 			if (entry.payload_id === payloadId) {
-				// The module states a raw payload's length from its bytes.
-				assetEntries.push(assetIsRawPayload(entry) ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
+				// The module states a bin's length from its bytes.
+				assetEntries.push(entry.type === 'bin' ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
 			}
 		}
 		const generatedModulePath = payloadId === 'system'
@@ -191,8 +186,8 @@ export function buildLuaSources(
 		const generatedSourcePath = payloadId === 'system'
 			? SYSTEM_ASSET_SYMBOL_SOURCE_PATH
 			: ROM_ASSET_SYMBOL_SOURCE_PATH;
-		const symbols = collectRomAssetSymbols(assetEntries, payloadId);
-		const source = buildRomAssetSymbolModule(assetEntries, payloadId).source;
+		const module = buildRomAssetSymbolModule(assetEntries);
+		const source = module.source;
 		const assetSymbols: LuaSourceRecord = {
 			resid: generatedModulePath,
 			type: 'lua',
@@ -204,7 +199,7 @@ export function buildLuaSources(
 			module_path: generatedModulePath,
 			update_timestamp: 0,
 			generated: true,
-			linkExports: buildPossibleRomAssetAddressLinkExports(assetEntries, symbols),
+			linkExports: new Set(module.linkValues.keys()),
 			sourceKind: 'project',
 			program_module: true,
 		};

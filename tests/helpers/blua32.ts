@@ -19,6 +19,7 @@ import {
 	type Blua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import { BLUA32_SYSTEM_IMAGE_BASE } from '../../toolchain/ts/rompack/blua32_image';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
@@ -51,6 +52,13 @@ import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
 import { cartridgeCard } from './cartridge';
 const TEST_EXECUTABLE_OFFSET = 0x100;
 // Reserve BSS in fixtures that execute code generated in main RAM.
+/** BIOS imports with no BIOS behind them: enough for a cart that links no system name. */
+export const TEST_BIOS_IMPORTS: Blua32BiosImports = {
+	cartridgeStaticRamBase: 0,
+	system: { constGlobals: new Map(), module: () => undefined, construct: () => undefined },
+	base: BLUA32_SYSTEM_IMAGE_BASE,
+};
+
 export const RAM_CODE_FIXTURE_BYTES = 0x10000;
 const LINK_TARGET_RAM_BYTES = PSX_MACHINE_SPEC.ramBytes;
 
@@ -352,7 +360,6 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 		raw.metadata,
 		LINK_TARGET_RAM_BYTES,
 		[],
-		undefined,
 	);
 	return testImage(linked, rawTestVectors(source, linked));
 }
@@ -369,7 +376,6 @@ export function linkRawTestBlua32Pair(
 		systemRaw.metadata,
 		LINK_TARGET_RAM_BYTES,
 		[],
-		undefined,
 	);
 	const cartSource = typeof cartProgram === 'function' ? cartProgram(system.symbols.functionAddresses) : cartProgram;
 	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount);
@@ -380,7 +386,6 @@ export function linkRawTestBlua32Pair(
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
-		undefined,
 	);
 	return {
 		systemImage: system.layout,
@@ -406,7 +411,6 @@ export function linkTestSystemBlua32(
 		compiled.metadata,
 		LINK_TARGET_RAM_BYTES,
 		[],
-		undefined,
 	);
 	return {
 		image: linked.layout,
@@ -462,7 +466,6 @@ function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
 			systemCompiled.metadata,
 			LINK_TARGET_RAM_BYTES,
 			[],
-			undefined,
 		);
 		linkedSystem = { linked, romBytes: writeTestBlua32Rom(linked) };
 		linkedSystems.set(systemCompiled, linkedSystem);
@@ -489,7 +492,6 @@ export function linkTestBlua32Pair(
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
-		undefined,
 	);
 	return {
 		systemImage: system.layout,

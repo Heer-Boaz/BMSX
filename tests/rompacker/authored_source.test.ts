@@ -3,11 +3,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { finalizeRompack, generateRomAssets, getResMetaByFilename } from '../../scripts/rompacker/rombuilder';
+import { buildRomBlua32Tail, finalizeRompack, generateRomAssets, getResMetaByFilename } from '../../scripts/rompacker/rombuilder';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../toolchain/ts/rompack/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { afterTest } from '../helpers/test_cleanup';
+import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {
 	const filenames: readonly [string, StructuredTextAsset][] = [
@@ -49,11 +50,14 @@ test('debug packages retain exact authored text independently of cooked bytes; r
 	]);
 	const authored = new Map([['stage', yaml], ['json', json], ['events', aem]]);
 	for (const debug of [true, false]) {
-		const { index: indexBytes } = await finalizeRompack('authored', { debug, blua32: null, outputDirectory: directory,
-			layout: layoutRomPrefix(assets, debug, { hardware: [{ type: 'rom' }] }, false) });
+		const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
+		const blua32 = buildRomBlua32Tail(assets, { generatedLuaModules: [], includeDiagnostics: debug, includeSymbols: debug,
+			includeSources: debug, optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
+		const { index: indexBytes } = await finalizeRompack('authored', { debug, blua32, prefix, outputDirectory: directory });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
 		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes);
 		for (const entry of entries) {
+			if (entry.type === 'code') continue;
 			const asset = assets.find(asset => asset.resid === entry.resid)!;
 			assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));
 			assert.equal(entry.sourcemeta?.text, debug ? authored.get(entry.resid) : undefined);

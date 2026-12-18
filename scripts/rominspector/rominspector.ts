@@ -11,7 +11,6 @@ import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_im
 import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
-import { collectRomAssetSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
 import { loadRomAssetList, parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import {
@@ -77,26 +76,6 @@ function printAssetList(assets: RomAsset[], romByteLength: number): void {
 	printTable(headers, rows);
 }
 
-function printAssetSymbols(assets: RomAsset[]): void {
-	const symbols = collectRomAssetSymbols(assets, 'cart');
-	let addressHexWidth = 1;
-	for (let index = 0; index < symbols.length; index += 1) {
-		const endAddressWidth = (symbols[index].address + symbols[index].byteLength).toString(16).length;
-		if (endAddressWidth > addressHexWidth) {
-			addressHexWidth = endAddressWidth;
-		}
-	}
-	const rows = symbols.map(symbol => [
-		symbol.name,
-		symbol.assetType,
-		symbol.assetId,
-		symbol.payloadId,
-		formatNumberAsHex(symbol.address, addressHexWidth),
-		formatByteSize(symbol.byteLength),
-	]);
-	printTable(['symbol', 'type', 'asset', 'payload', 'address', 'length'], rows);
-}
-
 function printManifest(manifest: CartManifest | null, projectRootPath: string | null): void {
 	if (!manifest) {
 		console.log('Manifest: <missing>');
@@ -120,7 +99,6 @@ async function main() {
 			ui: { type: 'boolean' },
 			'ui-native': { type: 'boolean' },
 			'list-assets': { type: 'boolean' },
-			'asset-symbols': { type: 'boolean' },
 			manifest: { type: 'boolean' },
 			'blua32-asm': { type: 'boolean' },
 			'blua32-symbols': { type: 'boolean' },
@@ -132,7 +110,6 @@ async function main() {
 	const uiFlag = values.ui === true;
 	const nativeUiFlag = values['ui-native'] === true;
 	const listAssetsFlag = values['list-assets'] === true;
-	const assetSymbolsFlag = values['asset-symbols'] === true;
 	const manifestFlag = values.manifest === true;
 	const blua32AsmFlag = values['blua32-asm'] === true;
 	const blua32SymbolsFlag = values['blua32-symbols'] === true;
@@ -140,14 +117,13 @@ async function main() {
 	const romfile = positionals[0];
 
 	if (!romfile) {
-		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
+		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--ui-native] [--list-assets] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
 		console.error(`  --store-dir <dir>   Build cache used by the ROM exporter (default: ${DEFAULT_BUILD_STORE})`);
 		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
 		console.error('  --list-assets   Print asset list to stdout (default)');
-		console.error('  --asset-symbols Print generated bmsx/assets ROM address symbols');
 		console.error('  --manifest      Print cart manifest details to stdout');
 		console.error('  --cycle-cost    Print fantasy CPU cycle cost analysis');
 		console.error('  --blua32-asm    Print physical BLua32 disassembly and exit');
@@ -216,17 +192,11 @@ async function main() {
 
 	if (manifestFlag) {
 		printManifest(romManifest, romProjectRootPath);
-		if (!uiFlag && !listAssetsFlag && !assetSymbolsFlag) {
-			process.exit(0);
-		}
-	}
-
-	if (assetSymbolsFlag) {
-		printAssetSymbols(assetList);
 		if (!uiFlag && !listAssetsFlag) {
 			process.exit(0);
 		}
 	}
+
 
 	// Print assets by default; UI is only enabled with --ui
 	if ((!uiFlag && !nativeUiFlag) || listAssetsFlag) {

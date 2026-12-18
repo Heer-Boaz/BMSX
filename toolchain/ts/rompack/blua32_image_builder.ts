@@ -63,8 +63,6 @@ type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'cart';
 	loadAddress: number;
 	biosImports: Blua32BiosImports;
-	/** Link values of payloads outside the image, by export name. */
-	linkValues: ReadonlyMap<string, number>;
 };
 
 type Blua32ImageBuildOptions =
@@ -174,7 +172,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 				options.loadAddress,
 				options.ramByteCount,
 				options.dataObjects,
-				options.linkValues,
 		);
 		return {
 			linked,
@@ -198,7 +195,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			compiled.metadata,
 			options.ramByteCount,
 			options.dataObjects,
-			undefined,
 	);
 	return {
 		linked,

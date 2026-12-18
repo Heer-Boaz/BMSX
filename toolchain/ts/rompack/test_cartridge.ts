@@ -4,10 +4,7 @@ import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/me
 import { parseLuaChunk } from '../lua/analysis/parse';
 import { collectLuaModuleDependencyClosure } from '../lua/compiler/module_graph';
 import { toLuaModulePath } from '../lua/module_path';
-import {
-	buildRelocatableRomAssetSymbolModule,
-	buildRomAssetAddressLinkValues,
-} from './asset_symbols';
+import { buildRomAssetSymbolModule } from './asset_symbols';
 import { buildRomDataObjects } from './data_objects';
 import type { RomAsset } from './assets';
 import { readBlua32BiosImports } from './blua32_bios_imports';
@@ -18,7 +15,7 @@ import {
 } from './blua32_image_builder';
 import {
 	buildBlua32Tail,
-	layoutBlua32PublicAssets,
+	readBlua32PublicAssets,
 	type Blua32PublicAssetChanges,
 } from './blua32_tail';
 import type { Blua32DiagnosticSourceMap } from './blua32_diagnostics';
@@ -26,13 +23,12 @@ import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	ROM_ASSET_SYMBOL_MODULE_PATH,
-	ROM_ASSET_SYMBOL_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
 } from './generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from './gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from './gx_register_module';
 import type { CartridgeIndex } from './assets';
-import { applyBlua32LinkValues, type LinkedCartBlua32Image } from './blua32_linker';
+import type { LinkedCartBlua32Image } from './blua32_linker';
 import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
 import type { ScenarioTestSource } from './scenario_test';
 import type { RomSourceLayer } from './source';
@@ -170,13 +166,8 @@ export async function buildTestCartridge(
 	const changes: Blua32PublicAssetChanges = {
 		assetReplacements: new Map([['lua', sourceReplacements]]), assetAdditions: sourceAdditions,
 	};
-	const imageByteCount = imageEntry.end! - imageEntry.start!;
-	const compileAssets = layoutBlua32PublicAssets(layer, imageByteCount, changes);
-	const assetModule = buildRelocatableRomAssetSymbolModule(
-		compileAssets.entries,
-		'cart',
-		imageEntry.start!,
-	);
+	const publicAssets = readBlua32PublicAssets(layer, changes);
+	const assetModule = buildRomAssetSymbolModule(publicAssets);
 	const built = buildBlua32Image({
 		luaModules: derivedProgramModules,
 		preloadModules: [testModulePath, TEST_EXECUTION_MODULE_PATH],
@@ -189,8 +180,7 @@ export async function buildTestCartridge(
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
-		dataObjects: buildRomDataObjects(compileAssets.entries),
-		linkValues: buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'),
+		dataObjects: buildRomDataObjects(publicAssets),
 		loadAddress: CART_ROM_BASE + imageEntry.start!,
 		ramByteCount: options.ramByteCount,
 		optLevel: options.optLevel,
@@ -198,18 +188,7 @@ export async function buildTestCartridge(
 		domain: 'cart',
 		biosImports,
 	});
-	const finalAssets = layoutBlua32PublicAssets(layer, built.linked.bytes.byteLength, changes);
-	const finalAssetModule = buildRelocatableRomAssetSymbolModule(
-		finalAssets.entries,
-		'cart',
-		imageEntry.start!,
-	);
-	applyBlua32LinkValues(built.linked, ROM_ASSET_SYMBOL_MODULE_PATH, buildRomAssetAddressLinkValues(finalAssets.entries, 'cart'));
-	const diagnosticSources = new Map(built.diagnosticSources);
-	diagnosticSources.set(ROM_ASSET_SYMBOL_MODULE_PATH, {
-		displayPath: ROM_ASSET_SYMBOL_SOURCE_PATH,
-		source: finalAssetModule.source,
-	});
+	const diagnosticSources = built.diagnosticSources;
 	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE, systemIndex.symbols)!;
 	return {
 		suite,

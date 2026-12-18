@@ -4,7 +4,8 @@ import test from 'node:test';
 import { PNG } from 'pngjs';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../../scripts/rompacker/gltfloader';
-import { generateRomAssets } from '../../scripts/rompacker/rombuilder';
+import { buildRomBlua32Tail, generateRomAssets } from '../../scripts/rompacker/rombuilder';
+import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { buildSystemToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { loadModelFromBuffer, packModelAsset } from '../../toolchain/ts/rompack/model_asset';
@@ -66,16 +67,19 @@ function fixture() {
 test('external mesh instances survive the real resource packer and package reader', async () => {
 	const f = fixture();
 	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }]);
-	const prefix = layoutRomPrefix(assets, false, null, false);
+	const tail = buildRomBlua32Tail(assets, { generatedLuaModules: [], includeDiagnostics: false, includeSymbols: false, includeSources: false,
+		optLevel: 3, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
+	const end = tail.boot.imageOffset + tail.image.byteLength;
 	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
-		dataOffset: CART_ROM_HEADER_SIZE, dataLength: prefix.payloadEnd - CART_ROM_HEADER_SIZE,
+		dataOffset: CART_ROM_HEADER_SIZE, dataLength: end - CART_ROM_HEADER_SIZE,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
 		blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0 };
-	const bytes = new Uint8Array(prefix.payloadEnd); writeCartRomHeader(bytes, header);
-	for (const range of prefix.ranges) bytes.set(range.buffer, range.start);
-	finalizePackedRomAssets(prefix.entries);
-	for (const entry of prefix.entries) entry.payload_id = 'system';
-	const layer = buildSystemToolingLayer({ bytes, header }, { entries: prefix.entries, projectRootPath: 'model-fixture', cart_manifest: null });
+	const bytes = new Uint8Array(end); writeCartRomHeader(bytes, header);
+	bytes.set(tail.image, tail.boot.imageOffset);
+	const entries = tail.entries;
+	finalizePackedRomAssets(entries);
+	for (const entry of entries) entry.payload_id = 'system';
+	const layer = buildSystemToolingLayer({ bytes, header }, { entries, projectRootPath: 'model-fixture', cart_manifest: null });
 	const packed = layer.package.model.fixture;
 	const model = packed.source;
 	assert.equal(model.meshes[0].primitives[0].positions, packed.meshes[0].primitives[0].positions);
@@ -98,7 +102,7 @@ test('external mesh instances survive the real resource packer and package reade
 	assert.deepEqual(model.samplers, f.document.json.samplers);
 	assert.deepEqual(model.imageBuffers, [f.unused, f.image, f.used]);
 	for (const image of model.imageBuffers!) assert.ok(image.buffer === bytes.buffer, 'images borrow this exact immutable packed generation');
-	assert.equal(model.imageBuffers![1].byteOffset, prefix.entries[0].model_texture_start! + f.unused.length);
+	assert.equal(model.imageBuffers![1].byteOffset, entries[0].model_texture_start! + f.unused.length);
 });
 
 test('accessors cannot read beyond their declared external buffer view into another payload', () => {

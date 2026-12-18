@@ -10,7 +10,7 @@ import { visitStaticStorageInitializer } from '../../toolchain/ts/lua/static/ini
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../../toolchain/ts/lua/static/scalar';
 import { indexedStructType, StructTypes } from '../../toolchain/ts/lua/static/struct_types';
 import { LuaBinaryOperator, LuaSyntaxKind, LuaUnaryOperator } from '../../toolchain/ts/lua/syntax/ast';
-import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../../tests/helpers/blua32';
@@ -50,23 +50,25 @@ return entry`;
 	} else assert.throws(read);
 });
 
-for (const optLevel of [3] as const) test(`O${optLevel}: numeric evaluation retains linker operands, order and module identity`, () => {
+for (const optLevel of [3] as const) test(`O${optLevel}: numeric evaluation retains linker operands and order`, () => {
 	const source = `local a<const> = require('a')
 local b<const> = require('b')
-return -a.len, ~a.len, a.len + 4, 4 - a.len, a.len - a.len, a.len + b.len`;
-	const a = 'module<const>\nlocal len<const> = 6156\nreturn { len = len }';
-	const b = 'module<const>\nlocal len<const> = 8\nreturn { len = len }';
+return -a.a_len, ~a.a_len, a.a_len + 4, 4 - a.a_len, a.a_len - a.a_len, a.a_len + b.b_len`;
+	const a = 'module<const>\nlocal a_len<const> = 6156\nreturn { a_len = a_len }';
+	const b = 'module<const>\nlocal b_len<const> = 8\nreturn { b_len = b_len }';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [
-		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a').chunk, linkValues: new Map([['len', 6156]]) },
-		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk, linkValues: new Map([['len', 8]]) },
+		{ path: 'a', source: a, chunk: parseLuaChunk(a, 'a').chunk, linkValues: new Map([['a_len', 6156]]) },
+		{ path: 'b', source: b, chunk: parseLuaChunk(b, 'b').chunk, linkValues: new Map([['b_len', 8]]) },
 	], { entrySource: source, programDomain: 'system', optLevel });
-	// The linker recomputes every expression over link values when they change.
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [], undefined);
-	applyBlua32LinkValues(linked, 'a', new Map([['len', 100]]));
-	applyBlua32LinkValues(linked, 'b', new Map([['len', 3]]));
+	// The linker evaluates every expression over the data object symbols the exports name.
+	const symbol = (name: string) => ({ rodata: { bytes: new Uint8Array(4), symbols: [{ name, offset: 0, byteCount: 4, alignment: 4 }] },
+		data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: [] });
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes,
+		[symbol('a_len'), symbol('b_len')]);
+	const x = linked.dataSymbols.get('a_len')!.address, y = linked.dataSymbols.get('b_len')!.address;
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
 	runGuestToHalt(cpu, 100000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [-100, ~100, 104, -96, 0, 103].map(valueInteger));
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [-x, ~x, x + 4, 4 - x, 0, x + y].map(valueInteger));
 });
 
 for (const optLevel of [3] as const) test(`O${optLevel}: static f32 initialization retains target rounding and negative zero`, () => {

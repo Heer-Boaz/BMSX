@@ -12,13 +12,12 @@ import {
 	parseCartHeader,
 } from '../../machine/ts/rompack/format';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	buildBlua32Tail,
-	layoutBlua32PublicAssets,
+	readBlua32PublicAssets,
 } from '../../toolchain/ts/rompack/blua32_tail';
 import {
 	buildRomBlua32Tail,
@@ -43,19 +42,6 @@ function luaAsset(source: string): RomAsset {
 		source_path: ENTRY_PATH,
 	};
 }
-
-test('BLua32 asset relocation keeps final payload lengths concrete', () => {
-	const values = buildRomAssetAddressLinkValuesFromSymbols([{
-		name: 'data_events',
-		assetId: 'events',
-		assetType: 'data',
-		payloadId: 'cart',
-		offset: 0x1234,
-		address: 0x00801234,
-		byteLength: 6156,
-	}]);
-	assert.deepEqual(Array.from(values), [['data_events_addr', 0x00801234]]);
-});
 
 test('system rebuilds relink linked payloads into the actual image while preserving them, metadata and the program base', async () => {
 	await rm(ROOT, { recursive: true, force: true });
@@ -122,7 +108,7 @@ test('system rebuilds relink linked payloads into the actual image while preserv
 			optLevel: 0,
 			traceStatements: 'erase',
 			domain: 'system',
-			dataObjects: buildRomDataObjects(layoutBlua32PublicAssets(systemLayer, initialImageEnd - imageStart).entries),
+			dataObjects: buildRomDataObjects(readBlua32PublicAssets(systemLayer)),
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});

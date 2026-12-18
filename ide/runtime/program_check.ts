@@ -26,18 +26,18 @@ export function compileSystemBlua32Image(entry: ProgramSourceModule, modules: re
 		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE,
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 	});
-	return { compiled, linked: linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, options.ramByteCount, dataObjects, undefined) };
+	return { compiled, linked: linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, options.ramByteCount, dataObjects) };
 }
 
 /** A cart links against the BIOS it is built for, loaded at its image's address. */
 export function compileCartBlua32Image(entry: ProgramSourceModule, modules: readonly ProgramSourceModule[], options: Blua32ImageOptions,
-	bios: Blua32BiosImports, loadAddress: number, dataObjects: readonly ProgramDataObject[], linkValues: ReadonlyMap<string, number> | undefined,
+	bios: Blua32BiosImports, loadAddress: number, dataObjects: readonly ProgramDataObject[],
 ): { compiled: CompiledCartProgram; linked: LinkedCartBlua32Image } {
 	const compiled = compileLuaChunkToProgram(entry.chunk, modules, {
 		optLevel: options.optLevel, entrySource: entry.source, system: bios.system, programDomain: 'cart',
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 	});
-	return { compiled, linked: linkCartBlua32Image(bios, encodeCompiledProgramObject(compiled), compiled.metadata, loadAddress, options.ramByteCount, dataObjects, linkValues) };
+	return { compiled, linked: linkCartBlua32Image(bios, encodeCompiledProgramObject(compiled), compiled.metadata, loadAddress, options.ramByteCount, dataObjects) };
 }
 
 /** One context's program as its build would compile it, and the documents whose problems are asked. */
@@ -67,7 +67,7 @@ export function checkProgram(check: ProgramCheck, bios: Blua32BiosImports | null
 		const program = collectProgramSources(available, check.entry, check.roots);
 		parsed = program.parsed;
 		if (check.domain === 'system') compileSystemBlua32Image(program.entry, program.modules, check, []);
-		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress, [], undefined);
+		else compileCartBlua32Image(program.entry, program.modules, check, bios!, check.loadAddress, []);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics.push(syntaxDiagnostic(error));
 		else if (error instanceof LuaCompileError && error.internalFault === undefined) diagnostics.push(...error.diagnostics);

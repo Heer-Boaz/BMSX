@@ -15,14 +15,10 @@ import {
 } from '../../../machine/ts/rompack/format';
 import { finalizePackedRomAssets, type RomAsset } from './assets';
 import type { AssetId, AssetType } from './asset_entry';
-import {
-	alignRomAssetOffset,
-	layoutRomAssetPayloads,
-	type RomAssetPayloadLayout,
-} from './asset_layout';
+import { alignRomAssetOffset } from './asset_entries';
 import type { PackedRomSourceLayer, RomSourceLayer } from './source';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
-import { assetIsLinked, placeLinkedRomAssets } from './asset_symbols';
+import { placeLinkedRomAssets } from './asset_symbols';
 import { writeCartRomHeader } from './header_encode';
 import { assertSystemBlua32ImageFits } from './system';
 
@@ -31,67 +27,28 @@ export type Blua32PublicAssetChanges = {
 	assetReplacements?: ReadonlyMap<AssetType, ReadonlyMap<AssetId, RomAsset>>;
 };
 
-export function layoutBlua32PublicAssets(
+/** An installed ROM's assets as a relink takes them: each entry with the payloads its data object is
+ * built from, read from the installed image, and Lua source as the changes give it. */
+export function readBlua32PublicAssets(
 	layer: RomSourceLayer,
-	imageByteCount: number,
 	changes?: Blua32PublicAssetChanges,
-): RomAssetPayloadLayout {
-	const header = parseCartHeader(layer.bytes);
-	const imageOffset = header.blua32ImageOffset;
-	const assetAdditions = changes?.assetAdditions;
+): RomAsset[] {
 	const entries: RomAsset[] = [];
-	const relocatedSources: RomAsset[] = [];
-	const relocatedEntryIndices: number[] = [];
-	const tailOffset = alignRomAssetOffset(imageOffset + imageByteCount);
-	for (let index = 0; index < layer.index.entries.length; index += 1) {
-		const entry = layer.index.entries[index];
-		if (entry.resid === BLUA32_IMAGE_ID
-			|| entry.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) {
-			continue;
-		}
-		// A linked asset carries its installed payload until the link places it again.
-		if (assetIsLinked(entry)) {
-			entries.push(entry.type === 'image'
-				? { ...entry, collision_bin_buffer: entry.collision_bin_start === undefined
-					? undefined : layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!) }
-				: { ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!), model_texture_buffer: entry.model_texture_start === undefined
-					? undefined : layer.bytes.subarray(entry.model_texture_start, entry.model_texture_end!) });
-			continue;
-		}
+	const range = (start: number | undefined, end: number | undefined): Uint8Array | undefined =>
+		start === undefined ? undefined : layer.bytes.subarray(start, end!);
+	for (const entry of layer.index.entries) {
+		if (entry.resid === BLUA32_IMAGE_ID || entry.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) continue;
 		const replacement = changes?.assetReplacements?.get(entry.type)?.get(entry.resid);
-		const movePayloads = replacement !== undefined || (entry.start != null && entry.start >= imageOffset);
-		if (!movePayloads) {
-			entries.push({ ...entry });
-			continue;
-		}
-		const source: RomAsset = replacement === undefined ? {
-			...entry,
-			buffer: entry.type === 'lua' ? entry.buffer : entry.start == null
-				? undefined
-				: layer.bytes.subarray(entry.start, entry.end!),
-		} : { ...replacement };
-		relocatedEntryIndices.push(entries.length);
-		relocatedSources.push(source);
-		entries.push(entry);
+		if (replacement !== undefined) { entries.push(replacement); continue; }
+		if (entry.type === 'lua' || entry.document !== undefined) { entries.push(entry); continue; }
+		const { start: _start, end: _end, collision_bin_start: _collisionStart, collision_bin_end: _collisionEnd,
+			model_texture_start: _imagesStart, model_texture_end: _imagesEnd, ...identity } = entry;
+		entries.push({ ...identity, buffer: range(entry.start, entry.end),
+			collision_bin_buffer: range(entry.collision_bin_start, entry.collision_bin_end),
+			model_texture_buffer: range(entry.model_texture_start, entry.model_texture_end) });
 	}
-	if (assetAdditions) {
-		for (let index = 0; index < assetAdditions.length; index += 1) {
-			relocatedEntryIndices.push(entries.length);
-			relocatedSources.push(assetAdditions[index]);
-			entries.push(assetAdditions[index]);
-		}
-	}
-	const layout = layoutRomAssetPayloads(relocatedSources, true, true, tailOffset);
-	for (let index = 0; index < layout.entries.length; index += 1) {
-		const entryIndex = relocatedEntryIndices[index];
-		entries[entryIndex] = layout.entries[index];
-	}
-	return {
-		entries,
-		ranges: layout.ranges,
-		payloadEnd: layout.payloadEnd,
-		nextOffset: layout.nextOffset,
-	};
+	if (changes?.assetAdditions) entries.push(...changes.assetAdditions);
+	return entries;
 }
 
 export function buildBlua32Tail(
@@ -106,6 +63,8 @@ export function buildBlua32Tail(
 	diagnosticSources: Blua32DiagnosticSourceMap | null,
 	changes?: Blua32PublicAssetChanges,
 ): PackedRomSourceLayer<'cart'>;
+/** The ROM with its image replaced: the header and manifest stay, the new image follows them with the
+ * data objects it links, and the index places the assets where this link put them. */
 export function buildBlua32Tail(
 	layer: RomSourceLayer,
 	linked: LinkedBlua32Image,
@@ -118,15 +77,10 @@ export function buildBlua32Tail(
 	if (layer.id === 'system') {
 		assertSystemBlua32ImageFits(imageEnd);
 	}
-	const publicAssets = layoutBlua32PublicAssets(
-		layer,
-		linked.bytes.byteLength,
-		changes,
-	);
-	const entries: RomAsset[] = publicAssets.entries;
+	const entries = readBlua32PublicAssets(layer, changes);
 	placeLinkedRomAssets(entries, linked.dataSymbols, layer.id === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
 	entries.push({ resid: BLUA32_IMAGE_ID, type: 'code', start: imageOffset, end: imageEnd });
-	let payloadByteCount = Math.max(imageEnd, publicAssets.payloadEnd);
+	let payloadByteCount = imageEnd;
 	let diagnosticDirectoryOffset = 0;
 	let diagnostics: Uint8Array | undefined;
 	if (diagnosticSources) {
@@ -146,10 +100,6 @@ export function buildBlua32Tail(
 	const payload = new Uint8Array(payloadByteCount);
 	payload.set(layer.bytes.subarray(0, imageOffset));
 	payload.set(linked.bytes, imageOffset);
-	for (let index = 0; index < publicAssets.ranges.length; index += 1) {
-		const range = publicAssets.ranges[index];
-		payload.set(range.buffer, range.start);
-	}
 	if (diagnostics) payload.set(diagnostics, diagnosticDirectoryOffset);
 	writeCartRomHeader(payload, {
 		...header,
@@ -161,8 +111,7 @@ export function buildBlua32Tail(
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
 	});
-	// Layout emits domain-independent packed entries; this producer publishes
-	// a source layer whose entries address these ROM bytes directly.
+	// The entries address these ROM bytes directly.
 	for (const entry of entries) entry.payload_id = layer.id;
 	return {
 		id: layer.id,
