@@ -56,7 +56,7 @@ end
 function stage:build_tape()
 	print('nemesis_s.stage.build.begin', os.clock())
 	local stage_data<const> = assets.data_nemesis_s_stage_runtime
-	local tape<const> = stage_tape.open(assets.bin_nemesis_s_stage_tape_addr)
+	local tape<const> = stage_tape.open(assets.bin_nemesis_s_stage_tape)
 	self:apply_stage_config(stage_data)
 	self.tile_rows = tape.height
 	self.tape_length_tiles = tape.width

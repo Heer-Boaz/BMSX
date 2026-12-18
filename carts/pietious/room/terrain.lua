@@ -16,7 +16,7 @@ local body_words
 local body_mode
 
 local terrain<const> = {
-	tape = assets.bin_pietious_terrain_tape_addr,
+	tape = assets.bin_pietious_terrain_tape,
 }
 
 -- A stair span has a tile column, an inclusive first row and an exclusive end.

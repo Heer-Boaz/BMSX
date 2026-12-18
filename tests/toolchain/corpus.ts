@@ -4,7 +4,6 @@ import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { buildRomAssetSymbolModule } from '../../toolchain/ts/rompack/asset_symbols';
 import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system
@@ -249,10 +248,10 @@ const ORDERED_MODULES = {
 /** Data documents that refer to each other and to packed assets, as the build lays them out. */
 const ROM_ASSETS: RomAsset[] = [
 	{ type: 'data', resid: 'first', document: parseRomDocument('first.cards.yaml',
-		'code: 11\nspan: { $asset: bin:letters }\ntext: "audio:bell"\nitem: { $asset: "data:other#item" }\nvalues: [0, false, "café"]') },
+		'code: 11\ntext: "audio:bell"\nitem: { $asset: "data:other#item" }\nvalues: [0, false, "café"]') },
 	{ type: 'data', resid: 'other', document: parseRomDocument('other.cards.json',
-		'{"code":22,"item":{"spans":[{"$asset":"bin:letters"},{"$asset":"bin:letters"}]}}') },
-	{ type: 'bin', resid: 'letters', start: 768, end: 821 },
+		'{"code":22,"item":{"spans":[{"$asset":"data:letters"},{"$asset":"data:letters"}]}}') },
+	{ type: 'data', resid: 'letters', document: parseRomDocument('letters.json', '{"text":"abc"}') },
 ];
 
 export const CORPUS: readonly (readonly [topic: string, programs: readonly CorpusProgram[]])[] = [
@@ -1301,11 +1300,10 @@ return evaluations`, values(0), {}, { trace: 'emit' }],
 local assets<const> = require('bmsx/assets')
 local first = assets.data_first
 local cards = assets.groups.cards
-local span<const>: *rom_span = first.span
 return first.text, first.item == assets.data_other.item, first.item.spans[1] == first.item.spans[2],
-	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards, span.addr, span.bytes,
+	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards,
 	cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
-			values('audio:bell', true, true, 3, false, 'café', false, 2, CART_ROM_BASE + 768, 53, 33),
+			values('audio:bell', true, true, 3, false, 'café', false, 2, 33),
 			{ 'bmsx/assets': buildRomAssetSymbolModule(entries, 'cart').source }, 'cart']),
 	]],
 ];

@@ -3,7 +3,7 @@ local progression<const> = require('cartlib/progression')
 local tournament_rules<const> = require('rules/tournament')
 local rolls<const> = require('game/random')
 local random<const> = rolls.advance
-local world<const>: *u8 = require('bmsx/assets').bin_ic_cup_addr
+local world<const>: *u8 = require('bmsx/assets').bin_ic_cup
 
 local controls<const> = require('game/controls')
 local new<const> = function(country,member,port,format)

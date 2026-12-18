@@ -30,7 +30,7 @@ local register_definition<const> = function()
 		def_id = ids_destroyed_sneeuwpop_def,
 		class = destroyed_sneeuwpop,
 		components = {
-			enemy.collider_factory(assets.collision_shape_sneeuwpop_destroyed_body_addr),
+			enemy.collider_factory(assets.collision_shape_sneeuwpop_destroyed_body),
 			stage_scroll_follower_component.new,
 			fsm_component.factory({ ids_destroyed_sneeuwpop_fsm }),
 		},

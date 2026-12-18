@@ -24,9 +24,11 @@ export function alignRomAssetOffset(offset: number): number {
 	return (offset + CART_ROM_WORD_ALIGNMENT - 1) & ~(CART_ROM_WORD_ALIGNMENT - 1);
 }
 
+/** `linked`: a program links this ROM, so its linkable assets are data objects and get no payload here. */
 export function layoutRomAssetPayloads(
 	assetList: ReadonlyArray<RomAsset>,
 	includeSources: boolean,
+	linked: boolean,
 	initialOffset = CART_ROM_HEADER_SIZE,
 ): RomAssetPayloadLayout {
 	const entries: RomAsset[] = [];
@@ -58,7 +60,8 @@ export function layoutRomAssetPayloads(
 		if (source.update_timestamp !== undefined) entry.update_timestamp = source.update_timestamp;
 		if (source.program_module !== undefined) entry.program_module = source.program_module;
 		if (source.type === 'collision_shape') entry.geometryBytes = readLE32(source.buffer!, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
-		if (source.type === 'image' && source.collision_bin_buffer) entry.geometryBytes = readLE32(source.collision_bin_buffer, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
+		const collision = source.collision_bin_buffer;
+		if (source.type === 'image' && collision) entry.geometryBytes = readLE32(collision, GEO_COLLISION_OUTPUT_BYTES_OFFSET);
 		if (source.document) entry.document = source.document;
 		if (source.imgmeta) entry.imgmeta = source.imgmeta;
 		if (source.texturemeta) entry.texturemeta = source.texturemeta;
@@ -67,14 +70,24 @@ export function layoutRomAssetPayloads(
 		entries.push(entry);
 
 		// Buffer presence owns the extent. Empty data retains start == end.
-		// A linked asset's payload is placed by the link.
+		// A linked asset carries its payload until the link places it.
 		if (source.sourcemeta && includeSources) entry.sourcemeta = source.sourcemeta;
 		if (source.type === 'lua') {
 			entry.buffer = source.buffer;
-		} else if (source.buffer !== undefined && !assetIsLinked(source)) {
-			const range = appendPayload(source.buffer);
-			entry.start = range.start;
-			entry.end = range.end;
+		} else if (linked && assetIsLinked(source)) {
+			entry.buffer = source.buffer;
+			entry.collision_bin_buffer = collision;
+		} else {
+			if (source.buffer !== undefined) {
+				const range = appendPayload(source.buffer);
+				entry.start = range.start;
+				entry.end = range.end;
+			}
+			if (collision !== undefined) {
+				const range = appendPayload(collision);
+				entry.collision_bin_start = range.start;
+				entry.collision_bin_end = range.end;
+			}
 		}
 		if (source.model_texture_buffer !== undefined) {
 			const range = appendPayload(source.model_texture_buffer);

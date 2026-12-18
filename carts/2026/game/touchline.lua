@@ -2,7 +2,7 @@ local flags<const> = require('game/field_flags')
 local camera<const> = require('video/camera')
 local member<const> = require('actors/bench')
 local s16<const> = require('game/words').signed16
-local records<const>: *u16 = require('bmsx/assets').bin_ic_touchline_addr+120
+local records<const>: *u16 = require('bmsx/assets').bin_ic_touchline+120
 -- 21ca6 slots 29..34: scene composition and projection share seat order.
 local register<const> = function(objects)
 	member.register()

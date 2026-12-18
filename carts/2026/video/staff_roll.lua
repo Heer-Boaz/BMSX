@@ -94,7 +94,7 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,head)
 	if shining and not palette then
 		list.submit(batch)
 		palette=atlas.allocate(32,6,16,1)
-		upload(rom.bin_ic_staff_glint_addr,palette.x,palette.y,32,6)
+		upload(rom.bin_ic_staff_glint,palette.x,palette.y,32,6)
 		for i=1,6 do glints[i]=gp0.uv_clut(0,0,palette.x,palette.y+i-1) end
 	end
 	local src<const>: *gx_image = image.acquire(batch,page.image)

@@ -31,7 +31,7 @@ function bel:center()
 	sprite.flip_h = false
 	sprite:set_attachment_origin(0, 0)
 	self.collider:set_local_origin(0, 0)
-	self.collider:set_shape_asset(assets.collision_shape_bel_middle_body_addr)
+	self.collider:set_shape_asset(assets.collision_shape_bel_middle_body)
 end
 
 function bel:ring()
@@ -76,7 +76,7 @@ function bel:enter_left()
 	sprite.flip_h = false
 	sprite:set_attachment_origin(-bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(-bel_side_offset_x, bel_side_offset_y)
-	self.collider:set_shape_asset(assets.collision_shape_bel_side_body_addr)
+	self.collider:set_shape_asset(assets.collision_shape_bel_side_body)
 	self.ring_count = self.ring_count + 1
 	self:ring()
 end
@@ -87,7 +87,7 @@ function bel:enter_right()
 	sprite.flip_h = true
 	sprite:set_attachment_origin(bel_side_offset_x, bel_side_offset_y)
 	self.collider:set_local_origin(bel_side_offset_x, bel_side_offset_y)
-	self.collider:set_shape_asset(assets.collision_shape_bel_side_body_addr)
+	self.collider:set_shape_asset(assets.collision_shape_bel_side_body)
 	self.collider:set_shape_flip(true, false)
 	self.ring_count = self.ring_count + 1
 	self:ring()
@@ -197,7 +197,7 @@ local register_definition<const> = function()
 		def_id = ids_bel_def,
 		class = bel,
 		components = {
-			enemy.collider_factory(assets.collision_shape_bel_middle_body_addr),
+			enemy.collider_factory(assets.collision_shape_bel_middle_body),
 			stage_scroll_follower_component.new,
 			timeline_component.new,
 			fsm_component.factory({ ids_bel_fsm }),

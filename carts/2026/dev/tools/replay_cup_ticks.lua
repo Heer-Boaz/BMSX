@@ -5,7 +5,7 @@ module<entry>
 local rom<const> = require('bmsx/assets')
 local vblank<const> = require('cartlib/gx/vblank')
 local session<const> = require('game/session')
-local buttons<const>: *u8 = rom.bin_ic_test_buttons_addr
+local buttons<const>: *u8 = rom.bin_ic_test_buttons
 local world<const> = require('cartlib/world/world')
 require('cartlib/gx/display').reset_320x240_arcade()
 world.configure({

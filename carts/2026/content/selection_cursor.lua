@@ -1,7 +1,7 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 -- Packed by dev/tools/selection_art.py in the order of the selection tables.
-local countries<const>: *u8 = require('bmsx/assets').bin_ic_select_addr
+local countries<const>: *u8 = require('bmsx/assets').bin_ic_select
 local offsets<const>: *u8 = countries + 30
 local flares<const>: *u8 = countries + 38
 local movement<const>: *u8 = countries + 82

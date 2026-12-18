@@ -13,7 +13,7 @@ for (const optLevel of [3] as const) test(`Build sources recompile without persi
 		// An unfinished source-only file must not enter the ordinary compilation.
 		{ resid: 'test', type: 'lua' as const, program_module: false, source_path: 'test.lua', buffer: Buffer.from('return (') },
 	];
-	const layout = layoutRomAssetPayloads(assets, true, 0);
+	const layout = layoutRomAssetPayloads(assets, true, false, 0);
 	assert.ok(layout.entries.filter(entry => entry.type === 'lua').every(entry => entry.start === undefined));
 	const modules = parseBlua32SourceModules(layout.entries);
 	assert.equal(modules.length, 1);
@@ -38,7 +38,7 @@ test('empty sources remain outside physical assets', () => {
 	const layout = layoutRomAssetPayloads([
 		{ resid: 'empty', type: 'lua', program_module: true, source_path: 'empty.lua', buffer: new Uint8Array(0) },
 		{ resid: 'other', type: 'bin', buffer: new Uint8Array([0xff, 0xfe, 0xfd]) },
-	], true);
+	], true, false);
 	assert.ok(layout.entries.filter(entry => entry.type === 'lua').every(entry => entry.start === undefined));
 	const modules = parseBlua32SourceModules(layout.entries);
 	assert.equal(modules.length, 1);

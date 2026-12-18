@@ -50,7 +50,7 @@ test('debug packages retain exact authored text independently of cooked bytes; r
 	const authored = new Map([['stage', yaml], ['json', json], ['events', aem]]);
 	for (const debug of [true, false]) {
 		const { index: indexBytes } = await finalizeRompack('authored', { debug, blua32: null, outputDirectory: directory,
-			layout: layoutRomPrefix(assets, debug, { hardware: [{ type: 'rom' }] }) });
+			layout: layoutRomPrefix(assets, debug, { hardware: [{ type: 'rom' }] }, false) });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
 		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes);
 		for (const entry of entries) {

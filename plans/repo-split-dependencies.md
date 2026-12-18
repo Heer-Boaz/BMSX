@@ -368,7 +368,7 @@ code; only the first keeps the linker ignorant of Lua source generation.
    collision shapes, image collision, models, collision maps), the
    `image_geometry_bytes`/`shape_geometry_bytes` maxima, the GX records
    (`gx_link.ts`: image records, tile lists, fixed and texture pages,
-   texture descriptors) and the documents (`rom_data.ts`). Lua reads
+   texture descriptors) and the documents (`rom_data.ts`). Lua read
    `image_*_addr` ~220 times, `collision_shape_*_addr` 16, `bin_*_addr` 4.
    Steps, each one converter on the phase 4 pattern, each merged alone:
    - 5a. Images and textures: one GX object per cart with texture
@@ -397,6 +397,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
    - 5b. Collision shapes and raw bins: `collision_shape_x` and `bin_x`
      name the payload; a bin's byte length stays a constant link value
      (`bin_x_len`), as in `objcopy -I binary`.
+     **Done (2026-12-18).** `buildPayloadDataObjects` (`payload_object.ts`)
+     writes one rodata object: a symbol `<type>_<id>` per bin, collision
+     shape and raw (non-document) data payload, which `assetIsRawPayload`
+     names. The asset module states `_len` from the payload bytes; the IDE's
+     source view gives index entries their bytes for it. A document's
+     `$asset: bin:x` is now the payload's address; the `rom_span` record
+     (address and length), used only by tests, is gone. A linked entry
+     carries its payload through the prefix and tail layouts until the link
+     places it (`linkedRomAssets` is gone). A data-only cartridge has no
+     link, so `layoutRomPrefix` takes `linked` and lays out every payload
+     there; before this, its linked assets would have had no bytes.
+     Remaining `_addr` symbols belong to models only. Verified as 5a, plus
+     lint equal to master.
    - 5c. Models, collision maps and what remains of the prefix.
    - 5d. The system ROM: its bins and the tinyfont images become objects;
      then the payload area (`asset_layout.ts`), `_addr`/`_len`
@@ -414,7 +427,7 @@ code; only the first keeps the linker ignorant of Lua source generation.
    and `studio_test`.
 6. Remove cartlib knowledge from BMSX.
 7. Verify standalone builds.
-8. Physical repository split.
+8. Physical repository split? Or root-folder layout only? (Edited by BP)
 
 ## Not measured yet
 

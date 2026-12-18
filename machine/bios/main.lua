@@ -120,7 +120,7 @@ local init<const> = function()
 	gx_gpu.reset_320x240()
 	gx_gpu.display_origin(terminal_layout.vram_origin)
 	gx_gpu.draw_target(terminal_layout.vram_origin)
-	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
+	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture, assets.bin_gx_system_texture_len >> 2)
 	initialize_boot_output()
 	terminal.flush()
 end

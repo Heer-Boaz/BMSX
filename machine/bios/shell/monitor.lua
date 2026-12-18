@@ -459,7 +459,7 @@ function monitor.enter(error_value)
 		error_value,
 		terminal.columns,
 		retained_frames)
-	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
+	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture, assets.bin_gx_system_texture_len >> 2)
 	console_display.write_line('BMSX BIOS MONITOR', palette_prompt)
 	console_display.flush()
 	if monitor_commands.start_fault() == monitor_commands.action_output then

@@ -5,22 +5,22 @@ local gp0<const> = require('cartlib/gx/gp0')
 local visual2d<const> = require('cartlib/component/visual_2d_component')
 local collision_storage<const> = require('collision_storage')
 rodata mill_sails: word[] = {
-	rom.collision_shape_molenslag_s00_wiek_addr,
-	rom.collision_shape_molenslag_s01_wiek_addr,
-	rom.collision_shape_molenslag_s02_wiek_addr,
-	rom.collision_shape_molenslag_s03_wiek_addr,
-	rom.collision_shape_molenslag_s04_wiek_addr,
-	rom.collision_shape_molenslag_s05_wiek_addr,
-	rom.collision_shape_molenslag_s06_wiek_addr,
-	rom.collision_shape_molenslag_s07_wiek_addr,
-	rom.collision_shape_molenslag_s08_wiek_addr,
-	rom.collision_shape_molenslag_s09_wiek_addr,
-	rom.collision_shape_molenslag_s10_wiek_addr,
-	rom.collision_shape_molenslag_s11_wiek_addr,
-	rom.collision_shape_molenslag_s12_wiek_addr,
-	rom.collision_shape_molenslag_s13_wiek_addr,
-	rom.collision_shape_molenslag_s14_wiek_addr,
-	rom.collision_shape_molenslag_s15_wiek_addr,
+	rom.collision_shape_molenslag_s00_wiek,
+	rom.collision_shape_molenslag_s01_wiek,
+	rom.collision_shape_molenslag_s02_wiek,
+	rom.collision_shape_molenslag_s03_wiek,
+	rom.collision_shape_molenslag_s04_wiek,
+	rom.collision_shape_molenslag_s05_wiek,
+	rom.collision_shape_molenslag_s06_wiek,
+	rom.collision_shape_molenslag_s07_wiek,
+	rom.collision_shape_molenslag_s08_wiek,
+	rom.collision_shape_molenslag_s09_wiek,
+	rom.collision_shape_molenslag_s10_wiek,
+	rom.collision_shape_molenslag_s11_wiek,
+	rom.collision_shape_molenslag_s12_wiek,
+	rom.collision_shape_molenslag_s13_wiek,
+	rom.collision_shape_molenslag_s14_wiek,
+	rom.collision_shape_molenslag_s15_wiek,
 }
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')

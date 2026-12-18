@@ -40,7 +40,7 @@ end
 -- The cursor still charges both records against the 8192-slot ring.
 bss poses: replay_pose[8193]
 
-local merged<const>: *u8 = rom.bin_ic_replay_layers_addr
+local merged<const>: *u8 = rom.bin_ic_replay_layers
 local append<const> = function(tape,graphic,ink,x,y,width,height,mirror)
 	local pose<const>: *replay_pose = &poses[tape.cursor&8191]
 	pose.x,pose.y,pose.graphic=x,y,graphic

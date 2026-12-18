@@ -141,7 +141,7 @@ function title_screen:ondespawn()
 end
 
 local define_fsm<const> = function()
-	local source<const> = assets.bin_nemesis_s_presentation_steps_addr
+	local source<const> = assets.bin_nemesis_s_presentation_steps
 	local idle_clip<const>, idle_length<const> = packed_steps.clip(source, 9)
 	local hangar_clip<const>, hangar_length<const> = packed_steps.clip(source, 10)
 	local lift_clip<const>, lift_length<const> = packed_steps.clip(source, 11)

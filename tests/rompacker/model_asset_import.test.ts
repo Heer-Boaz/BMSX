@@ -66,7 +66,7 @@ function fixture() {
 test('external mesh instances survive the real resource packer and package reader', async () => {
 	const f = fixture();
 	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }]);
-	const prefix = layoutRomPrefix(assets, false, null);
+	const prefix = layoutRomPrefix(assets, false, null, true);
 	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
 		dataOffset: CART_ROM_HEADER_SIZE, dataLength: prefix.payloadEnd - CART_ROM_HEADER_SIZE,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,

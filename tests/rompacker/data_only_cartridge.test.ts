@@ -146,7 +146,7 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 			resid: 'payload',
 			buffer: data,
 		}];
-		const layout = layoutRomPrefix(assets, true, MANIFEST);
+		const layout = layoutRomPrefix(assets, true, MANIFEST, false);
 		const { index: indexBytes } = await finalizeRompack('data-only', {
 			debug: true,
 			blua32: null,
@@ -194,7 +194,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			program_module: true,
 			source_path: 'entry.lua',
 		}];
-		const layout = layoutRomPrefix(assets, false, MANIFEST);
+		const layout = layoutRomPrefix(assets, false, MANIFEST, false);
 		const blua32 = buildRomBlua32Tail(assets, {
 			generatedLuaModules: [],
 			includeDiagnostics: false,
@@ -237,7 +237,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			includeDiagnostics: false,
 			includeSymbols: false,
 			optLevel: 3,
-			prefix: layoutRomPrefix([], false, MANIFEST),
+			prefix: layoutRomPrefix([], false, MANIFEST, true),
 			ramByteCount: 0x00400000,
 			domain: 'cart',
 			biosImports: {

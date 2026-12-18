@@ -12,7 +12,7 @@ struct ic_color_patch
 	source: u16
 	offset: word
 end
-local colors<const> = rom.bin_ic_colors_addr
+local colors<const> = rom.bin_ic_colors
 local patch_count<const>: *word = colors
 local patches<const>: *ic_color_patch = colors+4
 struct ic_pose
@@ -24,16 +24,16 @@ struct ic_pose
 	bank: u16
 	flip: u16
 end
-local sheet<const>: *word = rom.bin_ic_players_addr
-local poses<const>: *ic_pose = rom.bin_ic_players_addr+12
-local pixels<const> = rom.bin_ic_players_addr+12+sheet[2]
+local sheet<const>: *word = rom.bin_ic_players
+local poses<const>: *ic_pose = rom.bin_ic_players+12
+local pixels<const> = rom.bin_ic_players+12+sheet[2]
 local surface,surface_offset,mode_left,mode_right
 local cluts
 local banks<const> = {}
 local sources<const> = {}
 local previous<const> = {[0]=-1,-1,-1,-1,-1,-1}
 local chroma_row,chroma_phase
-local cycles<const> = rom.bin_ic_chroma_addr
+local cycles<const> = rom.bin_ic_chroma
 -- e6aa's line coefficients keep 5/8 of the playfield intensity.
 -- GP0 modulates the sampled texture directly: no framebuffer copy, second
 -- palette set or full-screen alpha pass. FIX and the unshaded PF use raw texels.
@@ -55,7 +55,7 @@ function indexed.init()
 	mode_right=gp0.palette8_draw_mode(surface.x,256,surface.y,0)
 	local rows<const> = rom.bin_ic_cluts_len//132
 	cluts=vram.allocate(64,rows,16,1)
-	local p=rom.bin_ic_cluts_addr
+	local p=rom.bin_ic_cluts
 	for row=0,rows-1 do
 		local index<const>: *word = p
 		if *index==0x8a then chroma_row=cluts.y+row;chroma_phase=0 end

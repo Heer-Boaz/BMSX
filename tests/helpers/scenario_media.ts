@@ -142,7 +142,7 @@ export async function buildScenarioMediaFixture(
 	}
 
 	if (options?.cartAssets !== undefined) cartAssets.push(...options.cartAssets);
-	const cartLayout = layoutRomPrefix(cartAssets, true, MANIFEST);
+	const cartLayout = layoutRomPrefix(cartAssets, true, MANIFEST, true);
 	const cartBlua32 = buildRomBlua32Tail(cartAssets, {
 		generatedLuaModules: [],
 		includeDiagnostics: true,

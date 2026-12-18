@@ -147,7 +147,7 @@ local register_definition<const> = function()
 		def_id = ids_rook_generator_def,
 		class = rook_generator,
 		components = {
-			enemy.collider_factory(assets.collision_shape_rook_generator_body_addr),
+			enemy.collider_factory(assets.collision_shape_rook_generator_body),
 			stage_scroll_follower_component.new,
 			timeline_component.new,
 			fsm_component.factory({ ids_rook_generator_fsm }),

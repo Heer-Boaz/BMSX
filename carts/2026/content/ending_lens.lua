@@ -1,6 +1,6 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
-local keys<const>: *i16 = require('bmsx/assets').bin_ic_ending_lens_addr
+local keys<const>: *i16 = require('bmsx/assets').bin_ic_ending_lens
 local divs<const> = require('game/words').divs
 
 -- 26608 truncates the signed increment once per key, not the interpolated

@@ -1,9 +1,9 @@
 local rom<const> = require('bmsx/assets')
-local base<const> = rom.bin_ic_teams_addr
+local base<const> = rom.bin_ic_teams
 -- DBFC: operator speed offset is independent of the current round.
 local cpu_speed<const> = require('rules/cabinet').difficulty-1
 local starting_stamina<const> = 240
-local cup<const> = rom.bin_ic_cup_addr
+local cup<const> = rom.bin_ic_cup
 
 -- DAAA writes country values; DB54/DB5C and DBD6 add or subtract
 -- individual rows. The order matters on an extension and on late entry.

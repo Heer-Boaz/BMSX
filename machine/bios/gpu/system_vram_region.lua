@@ -8,7 +8,7 @@ local terminal_layout<const> = require('tty/layout')
 -- header, so this BIOS boundary publishes those retained words instead of
 -- duplicating a cart-visible layout constant.
 return function()
-	local texture_upload<const>: *word = assets.bin_gx_system_texture_addr
+	local texture_upload<const>: *word = assets.bin_gx_system_texture
 	local texture_origin<const> = texture_upload[1]
 	local texture_size<const> = texture_upload[2]
 	local texture_x<const> = texture_origin & 0x0000ffff

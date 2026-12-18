@@ -49,8 +49,12 @@ export function layoutBlua32PublicAssets(
 			|| entry.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) {
 			continue;
 		}
+		// A linked asset carries its installed payload until the link places it again.
 		if (assetIsLinked(entry)) {
-			entries.push(entry);
+			entries.push(entry.type === 'image'
+				? { ...entry, collision_bin_buffer: entry.collision_bin_start === undefined
+					? undefined : layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!) }
+				: { ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
 			continue;
 		}
 		const replacement = changes?.assetReplacements?.get(entry.type)?.get(entry.resid);
@@ -83,7 +87,7 @@ export function layoutBlua32PublicAssets(
 			entries.push(assetAdditions[index]);
 		}
 	}
-	const layout = layoutRomAssetPayloads(relocatedSources, true, tailOffset);
+	const layout = layoutRomAssetPayloads(relocatedSources, true, true, tailOffset);
 	for (let index = 0; index < layout.entries.length; index += 1) {
 		const entryIndex = relocatedEntryIndices[index];
 		entries[entryIndex] = layout.entries[index];
@@ -94,18 +98,6 @@ export function layoutBlua32PublicAssets(
 		payloadEnd: layout.payloadEnd,
 		nextOffset: layout.nextOffset,
 	};
-}
-
-/** The layer's linked assets with their payloads, for the converters that rebuild their data objects. */
-export function linkedRomAssets(layer: RomSourceLayer): RomAsset[] {
-	const assets: RomAsset[] = [];
-	for (const entry of layer.index.entries) {
-		if (!assetIsLinked(entry)) continue;
-		if (entry.type === 'image') assets.push({ ...entry, collision_bin_buffer: entry.collision_bin_start === undefined
-			? undefined : layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!) });
-		else assets.push({ ...entry, buffer: layer.bytes.subarray(entry.start!, entry.end!) });
-	}
-	return assets;
 }
 
 export function buildBlua32Tail(

@@ -24,6 +24,7 @@ import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import {
 	buildPossibleRomAssetAddressLinkExports,
+	assetIsRawPayload,
 	buildRomAssetSymbolModule,
 	collectRomAssetSymbols,
 } from '../../toolchain/ts/rompack/asset_symbols';
@@ -180,7 +181,8 @@ export function buildLuaSources(
 		for (let index = 0; index < entries.length; index += 1) {
 			const entry = entries[index];
 			if (entry.payload_id === payloadId) {
-				assetEntries.push(entry);
+				// The module states a raw payload's length from its bytes.
+				assetEntries.push(assetIsRawPayload(entry) ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
 			}
 		}
 		const generatedModulePath = payloadId === 'system'

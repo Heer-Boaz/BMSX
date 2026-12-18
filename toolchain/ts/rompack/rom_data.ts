@@ -24,7 +24,6 @@ export function emitRomDocuments(symbols: readonly RomAssetSymbol[], linked: Rea
 	const pending = new Set<RomAssetSymbol>();
 	const emitted = new Set<RomAssetSymbol>();
 	for (const symbol of symbols) byId.set(`${symbol.assetType}:${symbol.assetId}`, symbol);
-	lines.push('struct rom_span', 'addr: word', 'bytes: word', 'end');
 	function reference(key: string, path: string): string {
 		const [id, field] = key.split('#');
 		const target = byId.get(id);
@@ -48,15 +47,7 @@ export function emitRomDocuments(symbols: readonly RomAssetSymbol[], linked: Rea
 			}
 			return expr;
 		}
-		if (field !== undefined) throw new Error(`${path}: '${id}' is not structured data.`);
-		const name = target.name;
-		// Storage initializers, unlike scalar copies of provisional addresses,
-		// reference the final link expressions even when the tail moves.
-		if (!emitted.has(target)) {
-			emitted.add(target);
-			lines.push(`rodata ref_${name}: rom_span = { addr = assets.${name}_addr, bytes = assets.${name}_len }`);
-		}
-		return 'ref_' + name;
+		throw new Error(`${path}: '${id}' is not structured data.`);
 	}
 	function literal(value: Datum, path: string): string {
 		if (value === null) return 'nil';

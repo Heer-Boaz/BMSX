@@ -7,7 +7,7 @@ local layout<const> = require('tty/layout')
 local byte<const> = __bmsx_string_byte
 local terminal<const> = {}
 
-local terminal_glyphs<const>: *word = assets.bin_bios_terminal_glyphs_addr
+local terminal_glyphs<const>: *word = assets.bin_bios_terminal_glyphs
 
 local glyph_width<const> = layout.cell_width
 local glyph_height<const> = layout.cell_height

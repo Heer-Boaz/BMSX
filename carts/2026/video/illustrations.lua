@@ -92,7 +92,7 @@ struct ic_start_line
 	offset: u16
 	bank: u16
 end
-local lines<const>: *ic_start_line = rom.bin_ic_start_addr
+local lines<const>: *ic_start_line = rom.bin_ic_start
 local background<const> = function(batch,tick,minimum_ink)
 	local ribbon<const>: *gx_image = image.acquire(batch,rom.image_menu_background)
 	local first<const> = ribbon.tiles+sizeof(word)

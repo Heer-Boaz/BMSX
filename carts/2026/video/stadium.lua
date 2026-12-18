@@ -1,7 +1,7 @@
 local rom<const> = require('bmsx/assets')
 local camera<const> = require('video/camera')
 local s16<const> = require('game/words').signed16
-local records<const>: *u16 = rom.bin_ic_touchline_addr
+local records<const>: *u16 = rom.bin_ic_touchline
 
 local boards<const> = function(match,batch,emit)
 	-- 21b30: boards span 0x480 world units. The sprite is anchored at the

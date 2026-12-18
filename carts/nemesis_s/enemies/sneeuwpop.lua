@@ -113,7 +113,7 @@ local register_definition<const> = function()
 		def_id = ids_sneeuwpop_def,
 		class = sneeuwpop,
 		components = {
-			enemy.collider_factory(rom.collision_shape_sneeuwpop_body_addr),
+			enemy.collider_factory(rom.collision_shape_sneeuwpop_body),
 			new_flash_animation,
 			stage_scroll_follower_component.new,
 			timeline_component.new,

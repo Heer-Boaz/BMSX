@@ -269,7 +269,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	try {
 		const cartPrefix = layoutRomPrefix(assets, true, {
 			hardware: [{ type: 'rom' }],
-		});
+		}, true);
 		const systemEntrySource = 'module<entry>\nreturn 0';
 		const systemExecutableSources: RomAsset[] = [{
 			type: 'lua',

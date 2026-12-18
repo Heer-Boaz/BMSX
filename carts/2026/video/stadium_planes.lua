@@ -9,7 +9,7 @@ local divs<const> = require('game/words').divs
 
 -- PF2/PF3 share 128 pens. Keep normal rows in one page and only the
 -- visible rows of the current goal celebration in five replaceable slots.
-local stadium<const> = rom.bin_ic_stadium_addr
+local stadium<const> = rom.bin_ic_stadium
 local terrace_rows<const>: *u8 = stadium
 local stand,events,stand_mode,event_mode,stand_clut
 local stand_loaded=0

@@ -20,9 +20,10 @@ export function layoutRomPrefix(
 	assetList: ReadonlyArray<RomAsset>,
 	includeSources: boolean,
 	manifest: CartManifest | null,
+	linked: boolean,
 	initialOffset?: number,
 ): RomPrefixLayout {
-	const assetLayout = layoutRomAssetPayloads(assetList, includeSources, initialOffset);
+	const assetLayout = layoutRomAssetPayloads(assetList, includeSources, linked, initialOffset);
 	const ranges = assetLayout.ranges;
 	let offset = assetLayout.nextOffset;
 	let payloadEnd = assetLayout.payloadEnd;

@@ -14,6 +14,7 @@ import {
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	buildBlua32Tail,
@@ -56,7 +57,7 @@ test('BLua32 asset relocation keeps final payload lengths concrete', () => {
 	assert.deepEqual(Array.from(values), [['data_events_addr', 0x00801234]]);
 });
 
-test('system rebuilds compact assets behind the actual image while preserving payloads, metadata and the program base', async () => {
+test('system rebuilds relink linked payloads into the actual image while preserving them, metadata and the program base', async () => {
 	await rm(ROOT, { recursive: true, force: true });
 	try {
 		await mkdir(ROOT, { recursive: true });
@@ -114,36 +115,17 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		const immutableBody = initialPayload.slice(CART_ROM_HEADER_SIZE, imageStart);
 
 		const changedSource = `local value = 0\n${'value = value + 1\n'.repeat(128)}return value`;
+		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };
 		const changed = buildBlua32Image({
 			luaModules: parseBlua32SourceModules([luaAsset(changedSource)]),
 			generatedLuaModules: [],
 			optLevel: 0,
 			traceStatements: 'erase',
 			domain: 'system',
-			dataObjects: [],
+			dataObjects: buildRomDataObjects(layoutBlua32PublicAssets(systemLayer, initialImageEnd - imageStart).entries),
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
-		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };
-		const prelinkedAssetLayout = layoutBlua32PublicAssets(
-			systemLayer,
-			changed.linked.bytes.byteLength,
-		);
-		const largerImageAssetLayout = layoutBlua32PublicAssets(
-			systemLayer,
-			changed.linked.bytes.byteLength + 0x10000,
-		);
-		const prelinkedSprite = prelinkedAssetLayout.entries.find(entry => entry.resid === 'sprite')!;
-		const largerImageSprite = largerImageAssetLayout.entries.find(entry => entry.resid === 'sprite')!;
-		const prelinkedFont = prelinkedAssetLayout.entries.find(entry => entry.resid === 'terminal-font')!;
-		assert.ok(prelinkedFont.start! >= imageStart + changed.linked.bytes.byteLength);
-		assert.equal(prelinkedFont.end! - prelinkedFont.start!, fontEnd - fontStart);
-		assert.equal(prelinkedSprite.start! + 0x10000, largerImageSprite.start);
-		assert.equal(prelinkedSprite.end! + 0x10000, largerImageSprite.end);
-		assert.equal(prelinkedSprite.end! - prelinkedSprite.start!, spriteEnd - spriteStart);
-		assert.ok(prelinkedSprite.end! <= prelinkedFont.start!);
-		assert.equal(prelinkedAssetLayout.payloadEnd + 0x10000, largerImageAssetLayout.payloadEnd);
-		assert.equal(prelinkedAssetLayout.nextOffset + 0x10000, largerImageAssetLayout.nextOffset);
 		const rebuilt = buildBlua32Tail(
 			systemLayer,
 			changed.linked,
@@ -156,7 +138,7 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 
 		assert.equal(rebuiltImageEntry.start, imageStart);
 		const movedSprite = rebuilt.index.entries.find(entry => entry.resid === 'sprite')!;
-		assert.ok(movedSprite.start! >= rebuiltImageEntry.end!);
+		assert.ok(movedSprite.start! >= rebuiltImageEntry.start! && movedSprite.end! <= rebuiltImageEntry.end!);
 		assert.equal(rebuilt.index.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta, fontEntry.sourcemeta,
 			'asset relocation retains the installed authored-source provenance');
 		assert.equal(rebuiltHeader.manifestOffset, initialHeader.manifestOffset);
@@ -172,15 +154,14 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 	}
 });
 
-test('a document links a binary span behind the final system image, not its provisional base', async () => {
+test('a document links a binary payload at its final address in the system image', async () => {
 	await mkdir(ROOT, { recursive: true });
 	try {
 		const assets: RomAsset[] = [
 			luaAsset(`local assets<const> = require('bmsx/system_assets')
 local rows = assets.data_records
-local ref<const>: *rom_span = rows[1].source
-local bytes<const>: *u8 = ref.addr
-return ref.bytes, bytes[0], bytes[ref.bytes - 1]`),
+local bytes<const>: *u8 = rows[1].source
+return assets.bin_payload_len, bytes[0], bytes[assets.bin_payload_len - 1]`),
 			{ type: 'data', resid: 'records', document: parseRomDocument('records.yaml', '- source: { $asset: bin:payload }') },
 			{ type: 'bin', resid: 'payload', buffer: Uint8Array.of(17, 43, 61) },
 		];

@@ -25,7 +25,6 @@ import {
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
-	linkedRomAssets,
 	type Blua32PublicAssetChanges,
 } from '../../toolchain/ts/rompack/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
@@ -275,7 +274,7 @@ export function buildBlua32Media(
 		);
 		const { linked } = compileSystemBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, buildRomDataObjects(linkedRomAssets(sources.systemRom)));
+		}, buildRomDataObjects(publicAssets.entries));
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
 			programSources.modules,
@@ -338,7 +337,7 @@ export function buildBlua32Media(
 		);
 		const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
 			optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-		}, biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(linkedRomAssets(cartridge.rom)),
+		}, biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(compileAssets.entries),
 		buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'));
 		const publicAssets = layoutBlua32PublicAssets(
 			cartridge.rom,

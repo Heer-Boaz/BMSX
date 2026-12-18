@@ -243,12 +243,12 @@ function schoorsteen_foe.register()
 	register_definition(ids_schoorsteen_foe_def,
 		assets.image_schoorsteen_foe_1, assets.image_stadsburg_laser_firing, {
 			width = schoorsteen_foe_width, height = schoorsteen_foe_height,
-			collision = assets.collision_shape_schoorsteen_foe_body_addr,
+			collision = assets.collision_shape_schoorsteen_foe_body,
 			direction = -1, ray_origin_y = schoorsteen_ray_offset_y,
 		}, roof_opening, roof_closing)
 	register_definition(ids_kadekanon_def, assets.image_kade_idle, assets.image_kade_firing, {
 		width = kadekanon_width, height = kadekanon_height,
-		collision = assets.collision_shape_kadekanon_body_addr,
+		collision = assets.collision_shape_kadekanon_body,
 		direction = 1, ray_origin_y = kadekanon_ray_offset_y,
 	}, quay_opening, quay_closing)
 end

@@ -41,31 +41,31 @@ local keep_current_pose<const> = false
 local poses<const> = {
 	walk_1 = {
 		imgid = assets.image_world1_daemon_walk_1,
-		shape_asset = assets.collision_shape_world1_daemon_walk_1_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_walk_1_body,
 	},
 	walk_2 = {
 		imgid = assets.image_world1_daemon_walk_2,
-		shape_asset = assets.collision_shape_world1_daemon_walk_2_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_walk_2_body,
 	},
 	spawn_prepare_1 = {
 		imgid = assets.image_world1_daemon_spawn_prepare_1,
-		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_1_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_1_body,
 	},
 	spawn_prepare_2 = {
 		imgid = assets.image_world1_daemon_spawn_prepare_2,
-		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_2_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_spawn_prepare_2_body,
 	},
 	pounce_prepare_1 = {
 		imgid = assets.image_world1_daemon_pounce_prepare_1,
-		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_1_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_1_body,
 	},
 	pounce_prepare_2 = {
 		imgid = assets.image_world1_daemon_pounce_prepare_2,
-		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_2_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_pounce_prepare_2_body,
 	},
 	pounce = {
 		imgid = assets.image_world1_daemon_pounce,
-		shape_asset = assets.collision_shape_world1_daemon_pounce_body_addr,
+		shape_asset = assets.collision_shape_world1_daemon_pounce_body,
 	},
 }
 
@@ -102,7 +102,7 @@ end
 local death_hidden_frame<const> = death_frame
 local new_collider<const> = collider_2d_component.factory({
 	geometry_pool = collision_storage.boss,
-	shape_asset = assets.collision_shape_world1_daemon_walk_1_body_addr,
+	shape_asset = assets.collision_shape_world1_daemon_walk_1_body,
 	layer = collision_enemy_layer,
 	mask = collision_enemy_mask,
 	enabled = false,

@@ -840,12 +840,12 @@ export function buildRomBlua32Tail(
 	const luaModules = parseBlua32SourceModules(assetList);
 	if (options.domain === 'system') {
 		const imageOffset = SYSTEM_BLUA32_IMAGE_OFFSET;
-		const compileAssets = layoutRomAssetPayloads(assetList, options.includeSources, imageOffset);
+		const compileAssets = layoutRomAssetPayloads(assetList, options.includeSources, true, imageOffset);
 		const assetModule = buildRelocatableRomAssetSymbolModule(compileAssets.entries, 'system', imageOffset);
 		const built = buildBlua32Image({
 			luaModules,
 			generatedLuaModules: [{ path: SYSTEM_ASSET_SYMBOL_MODULE_PATH, ...assetModule }, ...options.generatedLuaModules],
-			dataObjects: buildRomDataObjects(assetList),
+			dataObjects: buildRomDataObjects(compileAssets.entries),
 			ramByteCount: options.ramByteCount,
 			optLevel: options.optLevel,
 			traceStatements: options.traceStatements ?? 'erase',
@@ -857,7 +857,7 @@ export function buildRomBlua32Tail(
 		const linked = built.linked;
 		const imageEndOffset = imageOffset + linked.bytes.byteLength;
 		assertSystemBlua32ImageFits(imageEndOffset);
-		const publicAssets = layoutRomPrefix(assetList, options.includeSources, null, alignRomAssetOffset(imageEndOffset));
+		const publicAssets = layoutRomPrefix(assetList, options.includeSources, null, true, alignRomAssetOffset(imageEndOffset));
 		const finalAssetModule = buildRelocatableRomAssetSymbolModule(publicAssets.entries, 'system', imageOffset);
 		applyBlua32LinkValues(linked, SYSTEM_ASSET_SYMBOL_MODULE_PATH, finalAssetModule.linkValues);
 		options.observeLinked?.(linked);
@@ -872,7 +872,7 @@ export function buildRomBlua32Tail(
 				linked.bytes.byteOffset,
 				linked.bytes.byteLength,
 			),
-		}], true, imageOffset);
+		}], true, true, imageOffset);
 		return {
 			domain: 'system',
 			symbols: options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
@@ -897,7 +897,7 @@ export function buildRomBlua32Tail(
 	const built = buildBlua32Image({
 		luaModules,
 		generatedLuaModules: options.generatedLuaModules,
-		dataObjects: buildRomDataObjects(assetList),
+		dataObjects: buildRomDataObjects(options.prefix.entries),
 		linkValues: buildRomAssetAddressLinkValues(options.prefix.entries, 'cart'),
 		loadAddress: CART_ROM_BASE + imageOffset,
 		ramByteCount: options.ramByteCount,
@@ -929,7 +929,7 @@ export function buildRomBlua32Tail(
 			irqFunctionAddress: linked.irqFunctionAddress,
 			exceptionFunctionAddress: linked.exceptionFunctionAddress,
 		},
-		layout: layoutRomAssetPayloads(executableAssets, true, imageOffset),
+		layout: layoutRomAssetPayloads(executableAssets, true, true, imageOffset),
 		diagnostics: options.includeDiagnostics ? {
 			image: linked.layout,
 			symbols: linked.symbols,
@@ -1052,7 +1052,7 @@ export async function finalizeRompack(
 				diagnosticPayload.byteOffset,
 				diagnosticPayload.byteLength,
 			),
-		}], true, diagnosticDirectoryOffset);
+		}], true, true, diagnosticDirectoryOffset);
 		entries.push(...diagnosticLayout.entries);
 		physicalSpans.push(...diagnosticLayout.ranges);
 		dataEnd = diagnosticLayout.payloadEnd;

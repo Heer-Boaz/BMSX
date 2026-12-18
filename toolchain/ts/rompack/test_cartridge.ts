@@ -19,7 +19,6 @@ import {
 import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
-	linkedRomAssets,
 	type Blua32PublicAssetChanges,
 } from './blua32_tail';
 import type { Blua32DiagnosticSourceMap } from './blua32_diagnostics';
@@ -190,7 +189,7 @@ export async function buildTestCartridge(
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
-		dataObjects: buildRomDataObjects(linkedRomAssets(layer)),
+		dataObjects: buildRomDataObjects(compileAssets.entries),
 		linkValues: buildRomAssetAddressLinkValues(compileAssets.entries, 'cart'),
 		loadAddress: CART_ROM_BASE + imageEntry.start!,
 		ramByteCount: options.ramByteCount,

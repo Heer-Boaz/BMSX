@@ -102,7 +102,7 @@ local build_slide_states<const> = function()
 		local slide<const> = story_slides[slide_index]
 		local venom<const> = slide_index == 6
 		local timeline_id<const> = 'nemesis_s.story.slide.' .. tostring(slide_index)
-		local clip<const>, length<const> = packed_steps.clip(assets.bin_nemesis_s_presentation_steps_addr, slide_index - 1)
+		local clip<const>, length<const> = packed_steps.clip(assets.bin_nemesis_s_presentation_steps, slide_index - 1)
 		local on_finished
 		if slide_index == #story_slides then
 			on_finished = finish_story

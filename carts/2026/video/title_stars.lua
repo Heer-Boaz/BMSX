@@ -3,7 +3,7 @@ local random<const> = require('game/random').advance
 local image<const> = require('cartlib/gx/image')
 local list<const> = require('cartlib/gx/command_list')
 local inks<const> = require('video/indexed').banks
-local programs<const>: *u8 = rom.bin_ic_title_stars_addr
+local programs<const>: *u8 = rom.bin_ic_title_stars
 
 struct title_star
 	x: word

@@ -62,7 +62,7 @@ return value`;
 		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, includeDiagnostics, includeSymbols };
 		const image = domain === 'system'
 			? buildRomBlua32Tail(assets, { ...options, domain: 'system', publicModules: [], includeSources: true })
-			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix(assets, false, { hardware: [{ type: 'rom' }] }) });
+			: buildRomBlua32Tail(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix(assets, false, { hardware: [{ type: 'rom' }] }, true) });
 		assert.equal(image.diagnostics !== null, includeDiagnostics);
 		assert.equal(image.symbols !== undefined, includeSymbols);
 		images.push(image);

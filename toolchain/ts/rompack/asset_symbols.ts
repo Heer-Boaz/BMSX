@@ -12,7 +12,6 @@ export type RomAssetSymbol = {
 	offset: number;
 	address: number;
 	byteLength: number;
-	geometryBytes?: number;
 	document?: RomDocument;
 };
 
@@ -48,7 +47,12 @@ export function romAssetSymbolName(type: string, id: string): string {
 
 /** An asset its converter emits as a linked data object: the asset module names it, the linker places it. */
 export function assetIsLinked(asset: RomAsset): boolean {
-	return asset.type === 'audio' || asset.type === 'texture' || asset.type === 'image';
+	return asset.type === 'audio' || asset.type === 'texture' || asset.type === 'image' || assetIsRawPayload(asset);
+}
+
+/** Bytes the build only places: bins, raw data and collision shapes. A document is a Lua value instead. */
+export function assetIsRawPayload(asset: RomAsset): boolean {
+	return asset.type === 'bin' || asset.type === 'collision_shape' || (asset.type === 'data' && asset.document === undefined);
 }
 
 /** The data object symbol of a linked asset's payload. */
@@ -61,19 +65,19 @@ export function romImageCollisionSymbolName(id: string): string {
 	return `${romAssetSymbolName('image', id)}.collision`;
 }
 
-/** Index entries of linked assets, given the payload extents where the link placed them. */
+/** Index entries of linked assets, given the payload extents where the link placed them; the payload they carried stays in the image. */
 export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyMap<string, LinkedDataSymbol>, romBase: number): void {
 	for (let index = 0; index < entries.length; index += 1) {
-		const entry = entries[index];
+		const { buffer: _payload, collision_bin_buffer: _collision, ...entry } = entries[index];
 		if (!assetIsLinked(entry)) continue;
 		if (entry.type === 'image') {
 			const collision = dataSymbols.get(romImageCollisionSymbolName(entry.resid));
-			if (collision === undefined) continue;
+			if (collision === undefined) { entries[index] = entry; continue; }
 			const start = collision.address - romBase;
 			entries[index] = { ...entry, collision_bin_start: start, collision_bin_end: start + collision.byteCount };
 			continue;
 		}
-		const payload = dataSymbols.get(romAssetPayloadSymbolName(entry.type, entry.resid))!;
+		const payload = dataSymbols.get(assetIsRawPayload(entry) ? romAssetSymbolName(entry.type, entry.resid) : romAssetPayloadSymbolName(entry.type, entry.resid))!;
 		const start = payload.address - romBase;
 		entries[index] = { ...entry, start, end: start + payload.byteCount };
 	}
@@ -105,7 +109,6 @@ export function collectRomAssetSymbols(
 		const end = asset.end!;
 		symbols.push({
 			name,
-			geometryBytes: asset.geometryBytes,
 			document: asset.document,
 			assetId: asset.resid,
 			assetType: asset.type,
@@ -135,12 +138,17 @@ function linkedRomAssetValues(linked: ReadonlyMap<string, string>, values: Map<s
 function assetModuleSource(assetList: ReadonlyArray<RomAsset>, symbols: ReadonlyArray<RomAssetSymbol>, linked: ReadonlyMap<string, string>): string {
 	const lines = ['module<const>', 'local assets<const> = {'];
 	let imageGeometryBytes = 0, shapeGeometryBytes = 0;
-	for (const asset of assetList) if (asset.type === 'image' && asset.geometryBytes !== undefined) imageGeometryBytes = Math.max(imageGeometryBytes, asset.geometryBytes);
+	for (const asset of assetList) {
+		if (asset.geometryBytes !== undefined) {
+			if (asset.type === 'image') imageGeometryBytes = Math.max(imageGeometryBytes, asset.geometryBytes);
+			else shapeGeometryBytes = Math.max(shapeGeometryBytes, asset.geometryBytes);
+		}
+		// A raw payload's length is known before the link places it.
+		if (assetIsRawPayload(asset)) lines.push(`	${romAssetSymbolName(asset.type, asset.resid)}_len = ${asset.buffer!.byteLength},`);
+	}
 	for (const symbol of symbols) {
 		if (symbol.document) continue;
-		const name = symbol.name;
-		if (symbol.geometryBytes !== undefined) shapeGeometryBytes = Math.max(shapeGeometryBytes, symbol.geometryBytes);
-		lines.push(`	${name}_addr = ${symbol.address},`, `	${name}_len = ${symbol.byteLength},`);
+		lines.push(`	${symbol.name}_addr = ${symbol.address},`, `	${symbol.name}_len = ${symbol.byteLength},`);
 	}
 	lines.push(`	image_geometry_bytes = ${imageGeometryBytes},`, `	shape_geometry_bytes = ${shapeGeometryBytes},`, '}');
 	emitRomDocuments(symbols, linked, lines);

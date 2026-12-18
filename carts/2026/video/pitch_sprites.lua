@@ -5,8 +5,8 @@ local camera<const> = require('video/camera')
 local stadium<const> = require('video/stadium')
 local piet_art<const> = require('video/piet')
 local rom<const> = require('bmsx/assets')
-local ball_spin<const>: *u8 = rom.bin_ic_ball_spin_addr
-local stretcher<const>: *u16 = rom.bin_ic_stretcher_addr
+local ball_spin<const>: *u8 = rom.bin_ic_ball_spin
+local stretcher<const>: *u16 = rom.bin_ic_stretcher
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
 -- 807C: only the ball shadow selects one of three sizes.

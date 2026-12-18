@@ -35,7 +35,7 @@ export async function buildSourceCartridgeFixture(
 		domain: 'cart', extraLuaFiles: programFiles, virtualRoot: root,
 	});
 	const assets = await generateRomAssets(await getResourcesList(metadata));
-	const layout = layoutRomPrefix(assets, true, { hardware: [{ type: 'rom' }] });
+	const layout = layoutRomPrefix(assets, true, { hardware: [{ type: 'rom' }] }, true);
 	const blua32 = buildRomBlua32Tail(assets, {
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 		domain: 'cart', includeDiagnostics: true, includeSymbols: true, optLevel: 3, prefix: layout,

@@ -40,7 +40,7 @@ local release<const> = function()
 end
 
 local select_pitch<const> = function(pk,shade)
-	local src=pk and rom.bin_ic_pk_pitch_addr or rom.bin_ic_pitch_addr
+	local src=pk and rom.bin_ic_pk_pitch or rom.bin_ic_pitch
 	if not palette then
 		palette=atlas.allocate(256,1,16,1)
 		bank=gp0.uv_clut(0,0,palette.x,palette.y)

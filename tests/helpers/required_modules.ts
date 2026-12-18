@@ -21,7 +21,7 @@ const BIOS_FILES = new Map(luaFiles('machine/bios', ''));
 const BIOS_GENERATED = new Map<string, string>([[BLUA32_FIRMWARE_MODULE_PATH, BLUA32_FIRMWARE_MODULE_SOURCE], ...GX_MODULES,
 	[SYSTEM_ASSET_SYMBOL_MODULE_PATH, `module<const>
 rodata texture: word[3] = { 0xa0000000, 0x02d002c0, 0x00fc0140 }
-return { bin_gx_system_texture_addr = texture }`]]);
+return { bin_gx_system_texture = texture }`]]);
 const CARTLIB_FILES = new Map(luaFiles('cartlib', 'cartlib/'));
 const CART_GENERATED = new Map<string, string>(GX_MODULES);
 
