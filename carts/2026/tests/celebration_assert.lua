@@ -89,7 +89,7 @@ local compare<const> = function(t,f,kind,prior)
 	end
 	for i=f.goal+1,f.start-1 do
 		-- At handoff the players still see the previous ball publication.
-		if i==f.start-1 then relations.rank(m,m.ranks,b.x//65536,b.y//65536,true) end
+		if i==f.start-1 then relations.rank(m,m.ranks,b.x >>> 16,b.y >>> 16,true) end
 		b:advance(i);m.net:advance(b);m.state_machines:update_clock(clock.gameplay)
 		m.field_effects:advance()
 	end
@@ -264,7 +264,7 @@ local compare<const> = function(t,f,kind,prior)
 			assert(lens==e[9] and pan==e[10],'camera tilt, focal distance or scroll')
 			assert(centre==e[11] and homes==e[12],'centre return or formation')
 			assert(active==e[1] and spot==e[2] and display==e[3]+3 and tick==e[4],'restart timing')
-			assert(whistles==1 and m.referee.x//65536==0 and m.referee.y//65536==0x1000,
+			assert(whistles==1 and m.referee.x >>> 16==0 and m.referee.y >>> 16==0x1000,
 				'referee signals the restart at the centre')
 			assert(bench==e[13] and staff==e[14],'visible bench/goal-line actors')
 			assert(s.minutes==f.minutes and s.seconds==seconds and s.fraction==f.fraction,'clock ran during stoppage')
@@ -272,7 +272,7 @@ local compare<const> = function(t,f,kind,prior)
 			match.advance(m,0)
 			local us_goal<const> = owner.side==0
 			assert(m.owner.side==1-owner.side and m.owner.slot==0 and b.flags==(us_goal and 0xc001 or 0x8000),'kickoff ownership')
-			assert(b.x//65536==(us_goal and 27 or -30) and b.y//65536==(us_goal and 3669 or 3727)
+			assert(b.x >>> 16==(us_goal and 27 or -30) and b.y >>> 16==(us_goal and 3669 or 3727)
 				and b.heading==(us_goal and 248 or 112) and b.speed==26 and b.vz==684032,'first kick')
 			return
 		end
@@ -330,7 +330,7 @@ return {kind='integration',phase_cycles={usa_row=203212800,french_touchline=2032
 				assert(moving, 'opposing players move while the scorer kneels')
 				assert(kneeling==420 and player.goals==0 and m.score.goals[1]==1)
 				assert(not m.tracking.locked and m.restart.pending==0)
-				assert(ball.x//65536==0 and ball.y//65536==0xe80)
+				assert(ball.x >>> 16==0 and ball.y >>> 16==0xe80)
 				return
 			end
 		end

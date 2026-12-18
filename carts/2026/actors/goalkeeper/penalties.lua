@@ -102,7 +102,7 @@ local defend<const> = function(goalkeeper,match,kick,tick)
 	-- 18a6a: only the low strip halves lateral travel after the
 	-- final rising sample. 18e44 tests the integer height word.
 	if stance.takeoff==low_takeoff and rising and stance.vertical_speed<=0 then
-		stance.velocity_x=stance.velocity_x//2
+		stance.velocity_x=stance.velocity_x >>> 1
 	end
 	if stance.z<0x10000 then
 		stance.z,stance.landed_at=0,age
@@ -117,7 +117,7 @@ end
 -- 18b30: resolve the catch after the ball's step and before the goal-line verdict.
 local try_save<const> = function(goalkeeper,kick)
 	local stance<const> = goalkeeper.penalty
-	if not stance.can_reach or kick.power==rules.full_power or kick.y//65536>0x500 then return false end
+	if not stance.can_reach or kick.power==rules.full_power or kick.y >>> 16>0x500 then return false end
 	if stance.landed_at or stance.dive_ticks<stance.takeoff then return false end
 	kick.y=0x501<<16 -- 18B16: stop just beyond the catch plane.
 	stance.saved,stance.caught_at=true,stance.dive_ticks

@@ -11,8 +11,8 @@ local centre<const> = {
 		local group<const>,tracking<const>,ball<const> = match.restart,match.tracking,match.ball
 		ball.x=((group.from_x+turn*group.step_x)&0xffff0000)|(ball.x&65535)
 		ball.y=((group.from_y+turn*group.step_y)&0xffff0000)|(ball.y&65535)
-		tracking.angle=(group.from_angle+turn*group.step_angle)//65536
-		tracking.focal=(group.from_focal+turn*group.step_focal)//65536
+		tracking.angle=(group.from_angle+turn*group.step_angle) >>> 16
+		tracking.focal=(group.from_focal+turn*group.step_focal) >>> 16
 		if turn>16 then tracking.offset_y=64-turn end
 	end,
 }

@@ -102,7 +102,7 @@ local draw<const> = function(batch,match,f,level)
 		local sc,lod,kit = scales[i],0,a.kit*2
 		local goal<const>,model<const> = a.is_goalkeeper,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end
-		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
+		local unit<const> = 256-math.max(0,(0x40000-sc) >>> 10)
 		local x<const>,y<const> = xs[i],ys[i]
 		local id=a.graphic+lod
 		if goal and model==2 then id=id+0xf0d-0xb9 end

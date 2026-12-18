@@ -9,8 +9,8 @@ local expose<const> = function(match)
 	local lens<const> = match.tracking
 	lens.angle_frac, lens.height_frac = lens.angle_frac + lens.angle_step, lens.height_frac + lens.height_step
 	lens.focal_frac, lens.offset_frac = lens.focal_frac + lens.focal_step, lens.offset_frac + lens.offset_step
-	lens.angle, lens.height = lens.angle_frac // 65536, lens.height_frac // 65536
-	lens.focal, lens.offset_y = lens.focal_frac // 65536, lens.offset_frac // 65536
+	lens.angle, lens.height = lens.angle_frac >>> 16, lens.height_frac >>> 16
+	lens.focal, lens.offset_y = lens.focal_frac >>> 16, lens.offset_frac >>> 16
 end
 
 -- 265ba can move the locked subject on the same exposure.

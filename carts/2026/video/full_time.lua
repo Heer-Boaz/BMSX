@@ -40,10 +40,10 @@ local choices<const> = {[0]=rom.image_continue_pk,rom.image_continue_normal}
 -- The choices arrive from the centre of the menu. The rejected label
 -- folds back onto its own centre without moving the selected row.
 local label<const> = function(batch,index,scale,pivot)
-	local left<const> = 164+(-48*scale)//256
+	local left<const> = 164+((-48*scale) >>> 8)
 	local top<const> = 164+24*index-pivot
-	local y<const> = pivot+(top*scale)//256
-	images.panel(batch,choices[index],left,y,164+(48*scale)//256-left,pivot+((top+16)*scale)//256-y,0)
+	local y<const> = pivot+((top*scale) >>> 8)
+	images.panel(batch,choices[index],left,y,164+((48*scale) >>> 8)-left,pivot+(((top+16)*scale) >>> 8)-y,0)
 end
 
 -- 22a42: four FIX outlines enter four turns apart. At the outer

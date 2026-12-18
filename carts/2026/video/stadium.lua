@@ -18,7 +18,7 @@ local boards<const> = function(match,batch,emit)
 			graphic=0x138f+records[i+2]
 		end
 		if graphic then
-			local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
+			local unit<const> = 256-math.max(0,(0x40000-sc) >>> 10)
 			emit(batch,graphic,0,160-sx,240-sy,unit,unit)
 		end
 	end
@@ -42,20 +42,20 @@ local project_goals<const> = function(match)
 		local vertical<const> = ((((sc>>4)&65535)*match.tracking.sin)>>16)<<5
 		local lift<const> = j==1 and vertical*40 or ((vertical>>2)&65535)*160
 		p.roof=p.y-(lift>>16)
-		p.h=math.min(256,(vertical+1023)//1024)
+		p.h=math.min(256,(vertical+1023) >>> 10)
 		p.visible=sc>0 and sx> -224 and sx<(j==1 and 168 or 184) and sy<240
 	end
 	return records[i+2]
 end
 local draw_post<const> = function(batch,variant,p,emit)
-	local unit<const> = 256-math.max(0,(0x40000-p.scale)//1024)
+	local unit<const> = 256-math.max(0,(0x40000-p.scale) >>> 10)
 	emit(batch,0x1472+variant,0,p.x,p.y,unit,p.h)
 end
 local bench<const> = function(match,batch,emit)
 	for i=1,6 do
 		local c<const> = match.bench[i]
 		if c.visible then
-			local u<const> = 256-math.max(0,(0x40000-c.scale)//1024)
+			local u<const> = 256-math.max(0,(0x40000-c.scale) >>> 10)
 			emit(batch,c.pose,c.kit<<1,160-c.sx,240-c.sy,u,u)
 		end
 	end

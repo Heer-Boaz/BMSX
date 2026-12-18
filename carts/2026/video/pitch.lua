@@ -24,7 +24,7 @@ local bound_match,bound_revision
 local whiteout<const> = function(batch,level)
 	if batch.word_count+4>batch.word_capacity then list.submit(batch) end
 	batch:mode(gp0.draw_mode_blend_add)
-	batch:semitransparent_rect(0,0,320,224,(level*228//8)*0x010101)
+	batch:semitransparent_rect(0,0,320,224,(level*228 >>> 3)*0x010101)
 end
 
 -- The World owns the page clear, command storage, fence and flip. Only

@@ -182,7 +182,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		relations.scan(match,footballer,x,y)
 		if keys&32~=0 and footballer.last_command&32~=0 and combat.try_duel(match,footballer,x,y,stick) then return true
 		elseif keys&16~=0 and footballer.last_command&16~=0 then
-			if ball.flags&ball_flags.held==0 and ball.z//65536>=0x100
+			if ball.flags&ball_flags.held==0 and ball.z >>> 16>=0x100
 				and (footballer.distance<0x200 or (footballer.mark_dist~0x80000000)>=(0xc4000~0x80000000)) then
 				return footballer.state_machines:dispatch('contest_header')
 			end
@@ -223,7 +223,7 @@ function footballer_actor:update(match,field_clock)
 	if self.place~=0 then
 		regroup(match,self)
 	elseif restart and not released then
-		if self.control then self.target=geometry.polar(ball.x//65536-self.x,ball.y//65536-self.y)
+		if self.control then self.target=geometry.polar((ball.x >>> 16)-self.x,(ball.y >>> 16)-self.y)
 		else
 			-- 2e752: before task 08 arrives, 2924 is still the
 			-- previous formation anchor, not the rolling ball.

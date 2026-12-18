@@ -35,7 +35,7 @@ local guards<const> = function(match,pad,leader)
 	end
 	pad.leader=leader
 	local delta<const> = ((leader.target-leader.guard_heading+128)&255)-128
-	local step<const> = delta>0 and math.min(6,delta//8+1) or math.max(-6,delta//8)
+	local step<const> = delta>0 and math.min(6,(delta >>> 3)+1) or math.max(-6,delta >>> 3)
 	leader.guard_heading=(leader.guard_heading+step)&255
 end
 

@@ -73,7 +73,7 @@ local react<const> = function(self)
 		match.ball:drop(match.owner,self)
 		if self.command&15~=15 then
 			local dx<const>,dy<const> = geo.vector(self.facing,48)
-			self.leap_dx,self.leap_dy=dx//0x20000,dy//0x20000
+			self.leap_dx,self.leap_dy=dx >>> 17,dy >>> 17
 			return '/victim/tripping'
 		end
 		-- C5D6 rejoins C646 for a stationary opponent.
@@ -143,8 +143,8 @@ end
 local sweep_step<const> = function(self, frame)
 	self.action = frame
 	local dx<const>,dy<const> = geo.vector(self.hit_heading,self.hit_speed)
-	self.x=s16(self.x+dx//0x20000)
-	self.y=s16(self.y+dy//0x20000)
+	self.x=s16(self.x+(dx >>> 17))
+	self.y=s16(self.y+(dy >>> 17))
 end
 
 local skid<const> = function(self, frame)

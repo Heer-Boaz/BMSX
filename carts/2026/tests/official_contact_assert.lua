@@ -16,7 +16,7 @@ local hit<const> = function(captain,facing,slow)
 	deliver(match,player,slow and -0x1000 or 0x1000,0x1000,slow and 28 or 40)
 	match:advance(0)
 	official.facing=facing
-	local start<const> = official.x//65536
+	local start<const> = official.x >>> 16
 	match:advance(0)
 	local expected_hits<const> = slow and 0 or 1
 	assert(impacts==expected_hits and not player.has_ball and match:has_tag('live_play'))
@@ -26,11 +26,11 @@ local hit<const> = function(captain,facing,slow)
 		official.state_machines:update_clock(clock.gameplay)
 		if slow then
 			-- 2117C: a direct stumble still carries momentum until A84.
-			if i==29 then assert(official.x//65536==start-295) end
-			if i==161 then assert(official.x//65536==start-415) end
+			if i==29 then assert(official.x >>> 16==start-295) end
+			if i==161 then assert(official.x >>> 16==start-415) end
 		elseif not captain then
-			if i<313 then assert(official.x//65536==start,'official drifted at '..i) end
-			if i==313 then assert(official.x//65536==start+(facing==0 and 120 or -120),'wrong recovery step') end
+			if i<313 then assert(official.x >>> 16==start,'official drifted at '..i) end
+			if i==313 then assert(official.x >>> 16==start+(facing==0 and 120 or -120),'wrong recovery step') end
 		end
 	end
 	assert(not official.busy and impacts==expected_hits)

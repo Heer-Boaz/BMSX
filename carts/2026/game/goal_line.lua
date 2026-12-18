@@ -34,7 +34,7 @@ local advance<const> = function(match)
 		group.count = 0
 		return
 	end
-	local bx<const>, by<const> = ball.x // 65536, ball.y // 65536
+	local bx<const>, by<const> = ball.x >>> 16, ball.y >>> 16
 	group.count = 0
 	for i = 1, 16 do
 		local member<const> = group[i]
@@ -54,7 +54,7 @@ local advance<const> = function(match)
 				director:update()
 			end
 			member.pose = 0x13dd + member.cell + (far and 25 or 0)
-			if member.double then member.offset = s16(scale >> 4) * member.shift * 4 // 65536 end
+			if member.double then member.offset = s16(scale >> 4) * member.shift * 4 >>> 16 end
 		end
 	end
 end

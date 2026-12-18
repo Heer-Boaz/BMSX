@@ -71,7 +71,7 @@ local depart<const> = function(match)
 	player.held_by, match.piet.player, match.score.info.name = nil, nil, nil
 	roster.remove(match, player)
 	local ball<const> = match.ball
-	relations.rank(match, match.ranks, ball.x // 65536, ball.y // 65536, true)
+	relations.rank(match, match.ranks, ball.x >>> 16, ball.y >>> 16, true)
 	return '/open_play'
 end
 

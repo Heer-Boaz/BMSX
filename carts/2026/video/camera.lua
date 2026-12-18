@@ -15,30 +15,30 @@ local latch<const> = function(c)
 	local product<const> = 2*cs*focal
 	c.projected_angle,c.projected_focal,c.sin,c.cos=angle,focal,sn,cs
 	c.projected_height=c.height;c.field_y=nil
-	c.factor=product//65536;c.base=(focal<<16)//c.height
-	c.slope=words.divs((focal<<16)//(c.height+sn*1024//65536)-c.base,product//((c.height<<7)+sn*2))
+	c.factor=product >>> 16;c.base=(focal<<16)//c.height
+	c.slope=words.divs((focal<<16)//(c.height+(sn*1024 >>> 16))-c.base,product//((c.height<<7)+sn*2))
 end
 
 -- 6760 / 67d2. Unlike 2.5O, the flight path DOES NOT add z to zoom.
 -- The stage's actor/ground rows use the affine progression from 69b0.
 local project_relative<const> = function(l,dx,dy,z)
-	local div<const> = s16(l.height+(l.sin*dy)//0x80000)
+	local div<const> = s16(l.height+((l.sin*dy) >>> 19))
 	if div<=0 then return 0,dx,-256 end
 	local row,scale
 	if z==0 then
-		row=words.divs(l.factor*dy,div)//16
+		row=words.divs(l.factor*dy,div) >>> 4
 		-- 6794 tests the word before 6798 tests the full quotient.
 		local line<const> = s16(row)
 		if line>=0 and row<0 then return 0,dx,-256 end
 		scale=l.base+line*l.slope
 	else
-		row=words.divs(s16((l.sin*(z&65535)+l.cos*dy)//0x80000)*l.focal,div)
+		row=words.divs(s16((l.sin*(z&65535)+l.cos*dy) >>> 19)*l.focal,div)
 		scale=(l.focal<<16)//div
 	end
 	local lo<const> = dx*(scale&65535)
-	local hi<const> = dx*(scale//65536)+lo//65536
+	local hi<const> = dx*(scale >>> 16)+(lo >>> 16)
 	if hi < -32768 or hi>32767 then return 0,s16(lo),256 end
-	return scale,hi//16,s16(row+16)
+	return scale,hi >>> 4,s16(row+16)
 end
 
 local project<const> = function(c,x,y,z)
@@ -59,7 +59,7 @@ end
 -- projected X's fractional word. Keep this out of every other projection.
 local publish_official<const> = function(official)
 	local match<const> = official.scene.members.match
-	local x<const>,y<const> = official.x//65536,official.y//65536
+	local x<const>,y<const> = official.x >>> 16,official.y >>> 16
 	local scale<const>,sx<const>,sy<const> = project(match,x,y,0)
 	local dx<const> = x-(match.scroll_x<<4)
 	official.x,official.y=(x<<16)|(((dx*scale)>>4)&65535),y<<16
@@ -123,7 +123,7 @@ local opening<const> = function(match,frame)
 	else
 		lens.angle,lens.height=angle,math.min(2+angle,views.play.height)
 		local offset<const> = words.divs(0xa57e0000,table_base[255-angle])
-		match.scroll_y=160+((65536+offset)*112)//65536
+		match.scroll_y=160+(((65536+offset)*112) >>> 16)
 	end
 	latch(lens)
 end
@@ -148,7 +148,7 @@ local follow<const> = function(match)
 	local a,x,y
 	if c.lock then a=c.lock elseif b.flags&ball_flags.held==0 then a=b else a=match.owner end
 	if a==b then
-		x,y=b.x//65536,b.y//65536
+		x,y=b.x >>> 16,b.y >>> 16
 		c.lead=b.heading;c.heading=8 -- 16ba6 BFFFO on the zero command byte
 	else
 		x,y=a.x,a.y
@@ -161,8 +161,8 @@ local follow<const> = function(match)
 	local dx,dy
 	-- 16C42 / 16D40: sentinel rows force a turn even against the previous pan.
 	if row==256 or row==-256 then
-		dx=(x//16>=match.scroll_x) and 28 or -28
-		dy=(y//16>=match.scroll_y) and 48 or -48
+		dx=(x >>> 4>=match.scroll_x) and 28 or -28
+		dy=(y >>> 4>=match.scroll_y) and 48 or -48
 		c.frac_x=0
 		c.last_dx,c.last_dy=dx,dy
 	else
@@ -170,8 +170,8 @@ local follow<const> = function(match)
 		local set<const> = c.locked or c.offset_x~=0
 		if not set and c.delay<0 then
 			local vx<const>,vy<const> = geo.vector(c.lead,64)
-			col=col+(vx+128)//65536
-			row=row+(vy+128)//131072
+			col=col+((vx+128) >>> 16)
+			row=row+((vy+128) >>> 17)
 		end
 		if col==0 then c.last_dx,c.frac_x=0,0 end
 		if set then
@@ -181,11 +181,11 @@ local follow<const> = function(match)
 			dx=words.divs(xstep,65536);c.frac_x=xstep-dx*65536
 			if row==0 then c.last_dy,c.frac_y=0,0 end
 			local ystep<const> = (math.max(-768,math.min(768,row))<<12)+c.frac_y
-			dy=ystep//65536;c.frac_y=ystep-words.divs(ystep,65536)*65536
+			dy=ystep >>> 16;c.frac_y=ystep-words.divs(ystep,65536)*65536
 		else
-			col=math.max(-2*c.pan_limit,math.min(2*c.pan_limit,col))+8;dx=col//16
+			col=math.max(-2*c.pan_limit,math.min(2*c.pan_limit,col))+8;dx=col >>> 4
 			if col<0 and col>=-14 then dx=0 end
-			dy=math.max(-768,math.min(768,row))//16
+			dy=math.max(-768,math.min(768,row)) >>> 4
 			-- 16DF0 also clears the carry from the previous locked pan.
 			if dy==0 then c.last_dy,c.frac_y=0,0 end
 		end

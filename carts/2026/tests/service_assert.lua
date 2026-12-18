@@ -13,7 +13,7 @@ local rng<const> = require('game/random').advance
 local compare<const> = function(s,e,key_at,keys,ambient,release,speed)
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,b<const> = m.players[s.keeper],m.ball
-	a.fx,a.fy,a.facing,a.gait=s[2],s[3],s[4],s[5];a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
+	a.fx,a.fy,a.facing,a.gait=s[2],s[3],s[4],s[5];a.x,a.y=a.fx >>> 16,a.fy >>> 16;a.visible=true
 	m.scroll_x,m.scroll_y=s16(s[14]),s[15]
 	m.tracking.heading,m.tracking.lead,m.tracking.delay=s[16],s[17],s[18]
 	a.walk=s[13] -- live 2c(a2), including the score difference after France's first goal

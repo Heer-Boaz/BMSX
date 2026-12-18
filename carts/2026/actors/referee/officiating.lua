@@ -18,7 +18,7 @@ local check_restart<const> = function(self)
 end
 
 local brake<const> = function(self)
-	local drag<const> = self.vx//8
+	local drag<const> = self.vx >>> 3
 	if drag==0 then publish(self);return self.backward and '/stagger' or '/recover' end
 	self.vx=self.vx-drag
 	self.x=self.x+(self.vx<<16)
@@ -193,7 +193,7 @@ local register<const> = function()
 				entering_state=function(self)
 					self.appearance,self.backward='surprise',true
 					-- 211E6 adds the integer part of the pursuit velocity.
-					self.vx=self.vx//65536
+					self.vx=self.vx >>> 16
 				end,
 				timelines={balance={def=poses.surprise,on_finished=movement.observe}},
 				update=hold_pose('balance'),
@@ -209,7 +209,7 @@ local register<const> = function()
 			face_line={
 				entering_state=function(self)
 					self.appearance='standing'
-					self.aim=self.y//65536>=0xe80 and 192 or 64
+					self.aim=self.y >>> 16>=0xe80 and 192 or 64
 					return face_line(self)
 				end,
 				update=face_line,
@@ -241,7 +241,7 @@ local register<const> = function()
 				entering_state=function(self)
 					local match<const> = self.scene.members.match
 					local restart<const> = match.set_piece
-					self.facing=restart.offender.y>=self.y//65536 and 64 or 192
+					self.facing=restart.offender.y>=self.y >>> 16 and 64 or 192
 					self.appearance='card'
 					restart.raised=true
 					info.publish(match,restart.offender) -- 20986: not at the foul decision

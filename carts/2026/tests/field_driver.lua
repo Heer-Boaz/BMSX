@@ -26,7 +26,7 @@ local play<const> = function(m,attack)
 		if a.y<0xc80 then return 9 elseif a.y>0xf80 then return 10 end
 		return 8
 	end
-	local dx<const>,dy<const> = b.x//65536-a.x,b.y//65536-a.y
+	local dx<const>,dy<const> = (b.x >>> 16)-a.x,(b.y >>> 16)-a.y
 	local x<const>,y<const> = math.abs(dx),math.abs(dy)
 	local keys=0
 	if x>0x30 and x*2>=y then keys=dx<0 and 8 or 4 end

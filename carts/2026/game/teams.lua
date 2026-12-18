@@ -26,7 +26,7 @@ local adjust<const> = function(match,side,member,sign)
 		-- DBE6 bounds only the five-byte CPU tuning row, not the match level.
 		row=cup+96+5*math.min(32,match.difficulty&65535)
 		speed=sign*(((row[2]~128)-128)+cpu_speed)
-		pace,duel,bonus=speed//2,0,0
+		pace,duel,bonus=speed >>> 1,0,0
 	end
 	local evasion<const> = sign*row[1]
 	t.tackle,t.evasion=(t.tackle+sign*row[0])&255,(t.evasion+evasion)&255

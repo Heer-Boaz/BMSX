@@ -62,7 +62,7 @@ local duet<const> = {
 				local match<const> = self.scene.members.match
 				if motion.advance(self, match) then return end
 				local part<const> = self.celebration
-				part.dx = self.route.vx // 65536
+				part.dx = self.route.vx >>> 16
 				if match.restart.routine.duet == 'jump' then
 					part.laps = clips.jumping_laps
 					part.prop = part.dx < 0 and kit.jump_prop_left or kit.jump_prop_right

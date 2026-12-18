@@ -41,7 +41,7 @@ local receive<const> = function(player)
 		player.state_machines:dispatch('interrupted')
 	end
 	player.action, player.pose_stride, player.z = 0, 8, 0
-	player.target = player.y < player.scene.members.match.referee.y // 65536 and 64 or 192
+	player.target = player.y < player.scene.members.match.referee.y >>> 16 and 64 or 192
 	player.facing = player.facing & 0xf8
 	return '/card/facing'
 end
@@ -60,7 +60,7 @@ rodata protest_face: u8[] = {160,224,96,32}
 local approach<const> = function(player)
 	local match<const> = player.scene.members.match
 	local official<const> = match.referee
-	local x<const>, y<const> = official.x // 65536, official.y // 65536
+	local x<const>, y<const> = official.x >>> 16, official.y >>> 16
 	local index<const> = player.protest * 2
 	player.scene_step, player.scene_frac = 0, 0
 	motion.travel(player, x + protest_offset[index] * (x < player.x and 1 or -1),
@@ -73,8 +73,8 @@ local arrive<const> = function(player)
 	if motion.advance(player, match) then return end
 	local group<const>, official<const> = player.assignment, match.referee
 	group.protesters = group.protesters - 1
-	local quadrant<const> = (player.x < official.x // 65536 and 1 or 0)
-		+ (player.y < official.y // 65536 and 2 or 0)
+	local quadrant<const> = (player.x < official.x >>> 16 and 1 or 0)
+		+ (player.y < official.y >>> 16 and 2 or 0)
 	player.facing = protest_face[quadrant]
 	return '/card/choose'
 end

@@ -14,7 +14,7 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 local ball_shadow<const> = function(emit,batch,game,x,y,z,scale,sx,sy)
 	local lod<const> = scale<=0x20000 and -1 or (scale<=0x40000 and 0 or 1)
 	if z~=0 then scale,sx,sy=camera.project(game,x,y,0) end
-	local unit<const> = lod<0 and 256 or math.min(256,((scale>>lod)+1023)//1024)
+	local unit<const> = lod<0 and 256 or math.min(256,((scale>>lod)+1023) >>> 10)
 	emit(batch,0x9e+lod,0,160-sx,240-sy,unit,unit)
 	return lod
 end
@@ -24,8 +24,8 @@ local compose<const> = function(game,batch,emit)
 	local b<const> = game.ball
 	local bx,by,bs,bcol,brow,ball_lod
 	if not b.parked then
-		bx,by=b.x//65536,b.y//65536
-		local z<const> = b.z//65536
+		bx,by=b.x >>> 16,b.y >>> 16
+		local z<const> = b.z >>> 16
 		bs,bcol,brow=camera.project(game,bx,by,z)
 		if bs>0 and bs<=0x80000 then
 			ball_lod=ball_shadow(emit,batch,game,bx,by,z,bs,bcol,brow)
@@ -56,7 +56,7 @@ local compose<const> = function(game,batch,emit)
 			-- bodies, so their pose and screen clipping do not own it.
 			if a.shadow_y or (a.draw_z>0 and not a.shadowless) or (a==impact and not a.squeeze) then
 				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.shadow_y or a.y,0)
-				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
+				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc) >>> 10)
 				emit(batch,field_kit.ground_shadow,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.air_y or a.y
@@ -86,7 +86,7 @@ local compose<const> = function(game,batch,emit)
 			-- 18544: the flying boot always projects shadow 9E at ground level.
 			if p.draw_shadow then
 				local ground<const>,gx<const>,gy<const> = camera.project(game,p.draw_x,y,0)
-				local size<const> = 256-math.max(0,(0x40000-ground)//1024)
+				local size<const> = 256-math.max(0,(0x40000-ground) >>> 10)
 				emit(batch,0x9e,0,160-gx,240-gy,size,size)
 			end
 		elseif i>last_flag then
@@ -100,7 +100,7 @@ local compose<const> = function(game,batch,emit)
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
 			local official<const> = game.referee
-			y=official.y//65536;scale,sx,sy=camera.project(game,official.x//65536,y,0)
+			y=official.y >>> 16;scale,sx,sy=camera.project(game,official.x >>> 16,y,0)
 			-- 20E28/20EDA: ordinary gait. 21266 allows a wider sideways
 			-- fall than the spins and layered poses at 21380/2147E.
 			local pose<const> = official.appearance
@@ -137,7 +137,7 @@ local compose<const> = function(game,batch,emit)
 				lod=0x6e6;sc=sc*2
 			end
 		end
-		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
+		local unit<const> = 256-math.max(0,(0x40000-sc) >>> 10)
 		if i>last_effect and medics then
 			local medic<const> = medics[i-last_effect]
 			if medic.graphic then emit(batch,medic.graphic,0,x,y,unit,unit,medics.mirror)
@@ -249,7 +249,7 @@ local compose<const> = function(game,batch,emit)
 				if pad.marker_graphic then
 					local size<const> = pad.marker_flying and 128 or 256
 					emit(batch,pad.marker_graphic,0,
-						160-pad.marker_x//65536,240-pad.marker_y//65536-pad.marker_lift,size,size)
+						160-(pad.marker_x >>> 16),240-(pad.marker_y >>> 16)-pad.marker_lift,size,size)
 				end
 				if pad.show_captain then emit(batch,0x11f5+port,0,160-pad.captain_x,240-pad.captain_y,256,256) end
 			end

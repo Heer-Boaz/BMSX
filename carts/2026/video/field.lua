@@ -118,7 +118,7 @@ local draw_ground<const> = function(batch,axis,bottom,pk,edge)
 		local v0<const> = v&255
 		local v1<const> = math.min(255,v0+(stop-top)*dv)
 		local u<const> = axis+ray.origin
-		for page=u//65536,(u+319*step)//65536 do
+		for page=u >>> 16,(u+319*step) >>> 16 do
 			local origin<const> = page<0 and u+0x4000 or u-(page<<16)
 			local left<const>,right<const>,u0<const>,u1<const> = gp0.texture_axis(origin,step,page<0 and 64 or 256,320)
 			-- Both exterior 64-texel repeats share the first packed strip.

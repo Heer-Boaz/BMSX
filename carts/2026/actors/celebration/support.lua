@@ -19,8 +19,8 @@ local orbit_step<const> = function(player)
 	local group<const> = match.restart
 	local inward<const> = geo.polar(part.x - player.x, part.y - player.y)
 	local heading<const> = inward + part.turn
-	local x<const> = group.x + s16(cosine[heading & 255]) * part.radius // 65536
-	local y<const> = group.y + s16(cosine[(heading + 192) & 255]) * part.radius // 65536
+	local x<const> = group.x + (s16(cosine[heading & 255]) * part.radius >>> 16)
+	local y<const> = group.y + (s16(cosine[(heading + 192) & 255]) * part.radius >>> 16)
 	motion.chase(player, geo.polar(x - player.x, y - player.y), part.control, part.speed, true, part.face_mark and inward)
 	motion.advance(player, match)
 end
@@ -32,7 +32,7 @@ local wander<const> = function(player)
 	if part.runs == 0 then
 		part.runs = (rng(match) & 15) + 9
 		local roll<const> = rng(match)
-		part.x, part.y = s16(roll) // 128, player.y + (((roll & 255) ~ 128) - 128)
+		part.x, part.y = s16(roll) >>> 7, player.y + (((roll & 255) ~ 128) - 128)
 	end
 	part.runs = part.runs - 1
 	pursue(player, part.x, part.y, 0x50c, 30 + jitter[rng(match) & 15])

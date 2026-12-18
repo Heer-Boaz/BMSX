@@ -120,14 +120,14 @@ local attempt<const> = function(match)
 	local tick<const> = (match.field_clock+match.tick)&65535
 	shootout.goalkeeper:defend_penalty(match,shootout,tick)
 	clips.follow_shot(match,shootout)
-	if shootout.y//65536<=0x300 then
+	if shootout.y >>> 16<=0x300 then
 		shootout.resolved=scored
 		shootout.net=shootout.target
 		sound.play(cues.net_impact) -- 18ec6
 	else
 		ball:advance_flight(shootout,tick)
-		if shootout.z//65536==0 then ball.speed=ball.speed>>1 end
-		if shootout.goalkeeper:try_save_penalty(shootout) or (ball.speed==0 and shootout.z//65536==0) then
+		if shootout.z >>> 16==0 then ball.speed=ball.speed>>1 end
+		if shootout.goalkeeper:try_save_penalty(shootout) or (ball.speed==0 and shootout.z >>> 16==0) then
 			shootout.resolved=missed
 		end
 	end

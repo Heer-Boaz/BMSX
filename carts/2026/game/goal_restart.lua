@@ -80,7 +80,7 @@ local advance<const> = function(match)
 	end
 	-- 25554 suspends the ball task, including its 80D0 ranking pass.
 	if not celebration.pan then
-		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
+		relations.rank(match,match.ranks,ball.x >>> 16,ball.y >>> 16,true)
 		ball.parked=false
 		if not celebration.spotted then
 			local tick<const> = match.tick+match.field_clock

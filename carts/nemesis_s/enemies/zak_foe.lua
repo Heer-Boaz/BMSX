@@ -199,7 +199,7 @@ function zak_foe.register()
 		calculate_cooldown_ms = function()
 			local wait_ms<const> = math.random(zak_foe_fire_min_ms, zak_foe_fire_max_ms)
 			if #players_view.objects == 2 then
-				return wait_ms // 2
+				return wait_ms >>> 1
 			end
 			return wait_ms
 		end,

@@ -118,14 +118,14 @@ local exchange<const> = {
 			match.ball.x, match.ball.y = (cast[24] * match.tracking.direction) << 16, cast[25] << 16
 		end),
 		trade = lens.shot(300, '/exchange/down'),
-		down = lens.travel(16, '/exchange/last', nil, function(match) return match.ball.x // 65536, cast[81] end),
+		down = lens.travel(16, '/exchange/last', nil, function(match) return match.ball.x >>> 16, cast[81] end),
 		last = lens.shot(500, '/exchange/pullback', function(match)
 			match.ball.x = (cast[80] * match.tracking.direction) << 16
 		end),
 		pullback = lens.travel(17, '/exchange/exit'),
 		exit = lens.travel(18, '/idle', nil, function(match)
 			match.state_machines:dispatch('leave_field')
-			return match.ball.x // 65536, 8192
+			return match.ball.x >>> 16, 8192
 		end),
 	},
 }

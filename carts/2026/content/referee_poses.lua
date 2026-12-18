@@ -29,7 +29,7 @@ end
 
 -- 213bc: the three-cel loop gives way to a second, two-layer fall.
 local fall<const> = {}
-for frame=0,58,4 do fall[#fall+1]={frame=frame,value=0x1262+(frame//4)%3} end
+for frame=0,58,4 do fall[#fall+1]={frame=frame,value=0x1262+(frame >>> 2)%3} end
 local fall_time=59
 for i,hold in ipairs({4,4,4,5,5,5,5,5,5,8,12,14,18,22,26,30,72}) do
 	local pose<const> = i<=12 and 0x1264+i or 0x126e+math.abs((i-14)%4-2)
@@ -57,7 +57,7 @@ end
 local surprise<const> = motion(209+152,startled,{{frame=209+132,event='plant_foot',direction='forward'}})
 surprise.apply=function(official,frame)
 	if frame==69 then official.facing=(official.facing+64)&128 end
-	local bank<const> = frame<210 and 0x1a0+math.min(14,frame//4) or 0x1af+math.min(14,(frame-210)//4)
+	local bank<const> = frame<210 and 0x1a0+math.min(14,frame >>> 2) or 0x1af+math.min(14,(frame-210) >>> 2)
 	official.blush=bank-0x18
 end
 

@@ -216,7 +216,7 @@ return { kind = 'unit', phase_cycles = {
 		for turn = 0, 9 do
 			if turn > 0 then assert(player:resume_action()) end
 			player:publish_pose()
-			assert(player.graphic == 0x235 + (turn // 2) * 8)
+			assert(player.graphic == 0x235 + (turn >>> 1) * 8)
 		end
 		assert(not player:resume_action() and player.x == start - 9 * player.dribble)
 	end,

@@ -50,11 +50,11 @@ local collide<const> = function(match,boot)
 			((boot.z-player.z)&65535)<448 then
 			match:emit('boot_hit')
 			hit(player,nil,contact.flying_boot|contact.keep_facing)
-			boot.vx=boot.vx//2
+			boot.vx=boot.vx >>> 1
 			-- 184da is ASR.L D1,D1, not the immediate shift used for X.
 			local shift<const> = boot.vy&63
 			boot.vy=shift>=31 and (boot.vy<0 and -1 or 0) or boot.vy//(1<<shift)
-			boot.vz=math.abs(boot.vz)//2
+			boot.vz=math.abs(boot.vz) >>> 1
 			if not boot.hit then
 				boot.hit=true
 				settle(match,player)
@@ -83,9 +83,9 @@ local advance<const> = function(match,boot)
 			boot.fz,boot.vz=0,(-boot.vz)>>1
 			if boot.vz<0x68000 then boot.vz=0 end
 			boot.speed=boot.speed-(boot.speed>>2)
-			boot.vx,boot.vy=boot.vx-boot.vx//4,boot.vy-boot.vy//4
+			boot.vx,boot.vy=boot.vx-(boot.vx >>> 2),boot.vy-(boot.vy >>> 2)
 		end
-		boot.x,boot.y,boot.z=boot.fx//65536,boot.fy//65536,boot.fz//65536
+		boot.x,boot.y,boot.z=boot.fx >>> 16,boot.fy >>> 16,boot.fz >>> 16
 		if boot.age>=30 then collide(match,boot) end
 		boot.frame=boot.frame+1
 	end

@@ -49,7 +49,7 @@ local verify<const> = function(s, lose_ball, expected)
 		h = (h ~ s.second_sound) * 0x1000193
 		h = (h ~ s.boundary) * 0x1000193
 		if tick % 16 == 0 or tick == 43 then
-			assert(h == expected[(tick+15) // 16], string.format('68020 divergence at interval %d: %08x',tick,h))
+			assert(h == expected[(tick+15) >>> 4], string.format('68020 divergence at interval %d: %08x',tick,h))
 		end
 	end
 	assert(s.boundary == 0x14c10)

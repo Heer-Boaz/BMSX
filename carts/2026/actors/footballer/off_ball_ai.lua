@@ -17,7 +17,7 @@ local formation<const> = function(match, player)
 	if ball.flags & 0xa000 == 0x2000 and ball.land_ticks >= 0 then
 		choose_lane(match, player, ball.land_x, ball.land_y, true)
 	else
-		choose_lane(match, player, ball.x // 65536, ball.y // 65536, true)
+		choose_lane(match, player, ball.x >>> 16, ball.y >>> 16, true)
 	end
 	local sx <const> = player.screen_x
 	player.boost = (player.defending and player.defend_bonus or player.attack_bonus) + ((sx < -232 or sx >= 232) and 10 or 0)
@@ -26,7 +26,7 @@ end
 
 -- 2FC9A/2FCDA use the signed team axis, then an unsigned word test.
 local screen_goal<const> = function(player,ball)
-	local x<const> = ball.x//65536
+	local x<const> = ball.x >>> 16
 	return ((player.side==0 and x or -x)&65535)>=0xa00
 end
 
@@ -96,7 +96,7 @@ local defend<const> = function(match, player, tick)
 	local withdraw
 	if first and held then
 		if ball.speed~=0 and player.distance>512 then
-			local dx<const>,dy<const> = player.aim_x-ball.x//65536,player.aim_y-ball.y//65536
+			local dx<const>,dy<const> = player.aim_x-(ball.x >>> 16),player.aim_y-(ball.y >>> 16)
 			withdraw=dx*dx+dy*dy>0x640000
 		end
 	else
@@ -140,8 +140,8 @@ local make_space<const> = function(match, player)
 		if (player.side == 0 and heading >= 64 and heading <= 192) or
 			(player.side ~= 0 and (heading <= 64 or heading >= 192)) then
 			local dx<const>, dy<const> = geo.vector(heading, 1280)
-			player.aim_x = math.max(-0x1980, math.min(0x1980, match.owner.x + dx // 65536))
-			player.aim_y = math.max(0x180, math.min(0x1880, match.owner.y + dy // 65536))
+			player.aim_x = math.max(-0x1980, math.min(0x1980, match.owner.x + (dx >>> 16)))
+			player.aim_y = math.max(0x180, math.min(0x1880, match.owner.y + (dy >>> 16)))
 			player.boost = (player.defending and player.defend_bonus or player.attack_bonus) + ((player.screen_x < -232 or player.screen_x >= 232) and 10 or 0)
 			position(match, player, player.aim_x, player.aim_y, 32)
 			return
@@ -166,10 +166,10 @@ local offer_pass<const> = function(match, player)
 				player.boost = 4
 				position(match, player, player.aim_x, player.aim_y, 32)
 			else
-				local heading<const> = geo.polar(ball.x // 65536 - player.aim_x, ball.y // 65536 - player.aim_y)
+				local heading<const> = geo.polar((ball.x >>> 16) - player.aim_x, (ball.y >>> 16) - player.aim_y)
 				local dx<const>, dy<const> = geo.vector(heading, 768)
 				player.boost = 2
-				position(match, player, player.aim_x + dx // 65536, player.aim_y + dy // 65536, 64)
+				position(match, player, player.aim_x + (dx >>> 16), player.aim_y + (dy >>> 16), 64)
 			end
 			return
 		end
@@ -210,7 +210,7 @@ local escort<const> = function(match, player, leader)
 	end
 
 	local dx<const>, dy<const> = geo.vector(leader.guard_heading+player.flank, 384)
-	local x, y = leader.x+dx//65536, leader.y+dy//65536
+	local x, y = leader.x+(dx >>> 16), leader.y+(dy >>> 16)
 	if player.in_position then
 		player.boost = leader.walk+leader.boost-player.walk
 		player.command = leader.command
@@ -220,7 +220,7 @@ local escort<const> = function(match, player, leader)
 		player.moving = true
 		if distance > 64 then
 			player.target = heading
-			player.boost = 56-math.max(0,2048-distance)//64-player.walk
+			player.boost = 56-(math.max(0,2048-distance) >>> 6)-player.walk
 			x, y = player:step_for_ai()
 		else
 			player.in_position = true

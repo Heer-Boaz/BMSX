@@ -43,7 +43,7 @@ return {kind='integration',tests={
 			assert(game.tick<deadline,'players did not return for kickoff')
 			step(tournament,0)
 		end
-		assert(game.ball.x//65536==0 and game.ball.y//65536==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
+		assert(game.ball.x >>> 16==0 and game.ball.y >>> 16==0xe80 and game.score.seconds==seconds and game.score.minutes==minutes)
 		t:wait_until('France plays the first ball',function() return game.ball.flags&0x8000~=0 end,430)
 		assert(tournament.current==game and game.owner.side==1 and game.owner.slot==0 and game.score.goals[0]==1 and game.score.goals[1]==0,
 			'wrong first touch after 1-0')
@@ -56,7 +56,7 @@ return {kind='integration',tests={
 		t:wait_until('kickoff',function() return tournament~=nil and tournament.current:has_tag('live_play') end,600)
 		t:down('ArrowDown')
 		t:wait_until('touchline',function() return tournament.current:has_tag('boundary_restart') end,700)
-		assert(tournament.current.ball.flags&0x40~=0 and tournament.current.ball.y//65536<0x100,'not over the near line')
+		assert(tournament.current.ball.flags&0x40~=0 and tournament.current.ball.y >>> 16<0x100,'not over the near line')
 		t:up('ArrowDown')
 		local game<const>,seconds<const>,fraction<const> = tournament.current,tournament.current.score.seconds,tournament.current.score.fraction
 		t:wait_until('France holds the ball overhead',function() return game.ball.parked and game.owner.throw_strip end,500)

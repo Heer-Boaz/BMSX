@@ -2,7 +2,7 @@ module<const>
 
 -- Arithmetic at the 2.5O program's byte/word/long boundaries.
 local signed16<const> = function(value)
-	return (value << 16) // 65536
+	return (value << 16) >>> 16
 end
 
 -- 68020 DIVS.L truncates towards zero; BLua32 // rounds down.

@@ -64,7 +64,7 @@ local receive<const> = function(self)
 		if self.command&0x30~=0x30 then return '/ready' end
 	end
 	-- C2A0 samples the contact height once, before the next bounce.
-	local height<const> = ball.z//65536
+	local height<const> = ball.z >>> 16
 	self.action = height<=0x40 and kit.trap_low or (height<=0xc0 and kit.trap_mid or kit.trap_high)
 	return '/trap'
 end
@@ -165,7 +165,7 @@ local register<const> = function()
 							-- A85C: BPL keeps A8B6 (68B); negative selects A8C6 (68F).
 							self.chip_offset = ((self.target + 64) & 128) ~= 0 and 4 or 0
 							local dx<const>, dy<const> = geo.vector(self.target, 16)
-							self.air_dx, self.air_dy = dx // 65536, dy // 65536
+							self.air_dx, self.air_dy = dx >>> 16, dy >>> 16
 						end,
 						timelines = { kick_pose = { def = clips.chip, on_finished = function()
 							-- CB00 → A870: both sounds and the next field turn

@@ -85,14 +85,14 @@ return {kind='unit',phase_cycles={flank_boot=240000000,invasion=420000000,corner
 			local stick<const> = tick<2606 and 0 or tick<2686 and 5 or tick<3366 and 4 or 0
 			m:advance(stick)
 			if tick==0xe1f then
-				assert(official.x//65536==0xf0e and official.y//65536==0x1562,'interception')
+				assert(official.x >>> 16==0xf0e and official.y >>> 16==0x1562,'interception')
 			elseif tick==0xf5e then
 				assert(surprise==tick and m.invader.x==0x1448,'surprise beside the referee')
-				assert(official.x//65536==0x1292 and official.y//65536==0x1574,'end of pursuit')
+				assert(official.x >>> 16==0x1292 and official.y >>> 16==0x1574,'end of pursuit')
 			elseif tick==0x10b3 then
-				assert(official.x//65536==0x1292,'referee still down')
+				assert(official.x >>> 16==0x1292,'referee still down')
 			elseif tick==0x10b4 then
-				assert(official.x//65536==0x120a,'referee back on his feet')
+				assert(official.x >>> 16==0x120a,'referee back on his feet')
 			elseif tick==0x120d then
 				assert(not m:has_tag('live_play') and m.ball.speed==0,'premature corner')
 			end

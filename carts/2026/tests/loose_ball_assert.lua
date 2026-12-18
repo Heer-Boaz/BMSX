@@ -57,7 +57,7 @@ local pickup_shot<const> = function(speed)
 			assert(runner.has_ball,'wind up the volley before contact')
 			runner:update(m,tick)
 		end
-		assert(not runner.has_ball and m.ball.speed==63 and m.ball.z//65536==0xc0,'volley a moving pickup')
+		assert(not runner.has_ball and m.ball.speed==63 and m.ball.z >>> 16==0xc0,'volley a moving pickup')
 	end
 	m.scene:dispose()
 end

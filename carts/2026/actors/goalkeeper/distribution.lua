@@ -56,7 +56,7 @@ end
 
 local deliver<const> = function(match,goalkeeper,delivery)
 	local dx<const>,dy<const> = geo.vector(goalkeeper.facing,delivery.range)
-	kick.pass_to(match,goalkeeper,goalkeeper.x+dx//65536,math.max(0x400,math.min(0x1600,goalkeeper.y+dy//65536)),delivery.speed)
+	kick.pass_to(match,goalkeeper,goalkeeper.x+(dx >>> 16),math.max(0x400,math.min(0x1600,goalkeeper.y+(dy >>> 16))),delivery.speed)
 end
 
 -- Ball contact is posted after the keeper's turn. Sample height and park
@@ -70,9 +70,9 @@ local collect<const> = function(self)
 	-- 121AC / 122F4: securing the ball is a second touch after pickup.
 	possession.claim(match,self)
 	ball.parked=true
-	ball.speed=ball.speed//2
+	ball.speed=ball.speed >>> 1
 	local octant<const> = ((self.facing+16)&255)>>5
-	if powered or ((ball.z//65536-self.z)&65535)>128 then
+	if powered or (((ball.z >>> 16)-self.z)&65535)>128 then
 		ball.flags=ball.flags & ball_flags.clear_power
 		self:emit('keeper_high_catch')
 		self.flash=15
@@ -181,16 +181,16 @@ local catch_bounce<const> = function(self)
 	local choice<const> = poll(self)
 	if choice then return choice end
 	local ball<const> = self.scene.members.match.ball
-	if ball.vz>0 and ball.z//65536>=192 then
+	if ball.vz>0 and ball.z >>> 16>=192 then
 		-- 12642: catching enters a new wait and polls again this turn.
 		ball.parked=true
 		return '/service/bounce_repeat'
 	end
-	if ball.z//65536==0 then
+	if ball.z >>> 16==0 then
 		ball.vz=0x200000
 		self:emit('keeper_bounce')
 	end
-	self.graphic=self.base+(ball.z//65536<160 and 3 or 2)
+	self.graphic=self.base+(ball.z >>> 16<160 and 3 or 2)
 end
 
 local winding_up<const> = function(self,stage)
@@ -223,8 +223,8 @@ local drop_punt<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
 	local dx<const>,dy<const> = geo.vector(self.facing,128)
-	ball.x=((self.x+dx//131072)<<16)|(ball.x&65535)
-	ball.y=((self.y+dy//131072)<<16)|(ball.y&65535)
+	ball.x=((self.x+(dx >>> 17))<<16)|(ball.x&65535)
+	ball.y=((self.y+(dy >>> 17))<<16)|(ball.y&65535)
 	ball.z=(strips.punt.height<<16)|(ball.z&65535)
 	ball.parked=false
 	ball:release(match.owner,self,self.facing,self.walk+6,0) -- 127B6 enters at 852A, without a kick.

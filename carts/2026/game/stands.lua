@@ -20,7 +20,7 @@ end
 
 -- 7f7e: the ball task changes both gains only on entering another fifth.
 local zone<const> = function(match)
-	local fifth<const> = math.min(math.abs(match.ball.x // 65536), 0x19fe) // 0x533
+	local fifth<const> = math.min(math.abs(match.ball.x >>> 16), 0x19fe) // 0x533
 	if match.stand_zone == fifth then return end
 	match.stand_zone = fifth
 	for bank = 0, 1 do

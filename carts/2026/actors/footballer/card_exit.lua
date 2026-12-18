@@ -39,10 +39,10 @@ end
 local stumble<const> = function(player, cel)
 	player.graphic = kit.knockdown + 8 * cel.pose + (((player.facing + 16) & 255) >> 5)
 	local route<const> = player.route
-	local step<const> = route.vx // 65536
+	local step<const> = route.vx >>> 16
 	if cel.grounded then
 		if step >= -1 and step <= 1 then return end
-		route.vx = route.vx - route.vx // 8
+		route.vx = route.vx - (route.vx >>> 3)
 	end
 	player.x = player.x + step
 end

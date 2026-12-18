@@ -22,14 +22,14 @@ return {kind='integration',tests={
 		t:wait_until('surprise',function() return aem.current('sfx',assets.audio_cue_62) end,600)
 		t:capture('World pitch interruption')
 		local official<const> = match.referee
-		local x<const>,y<const> = official.x//65536,official.y//65536
+		local x<const>,y<const> = official.x >>> 16,official.y >>> 16
 		t:wait_ticks(110)
-		assert(official.x//65536==x and official.y//65536==y,'referee stops chasing')
+		assert(official.x >>> 16==x and official.y >>> 16==y,'referee stops chasing')
 		t:capture('Referee loses balance')
 		t:wait_ticks(125)
 		t:capture('Referee on the pitch')
 		t:wait_ticks(112)
-		assert(math.abs(official.x//65536-x)>=100,'referee steps back up')
+		assert(math.abs((official.x >>> 16)-x)>=100,'referee steps back up')
 		t:wait_until('return to corner',function() return match:has_tag('await_restart_call') end,1200)
 		assert(not match:has_tag('pitch_invasion') and match.set_piece.side==side and match.set_piece.x==spot)
 		t:wait_until('ball back in play',function() return match:has_tag('live_play') end,900)

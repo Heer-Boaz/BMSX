@@ -37,7 +37,7 @@ local save<const> = {[0]=rom.image_pk_save_1,rom.image_pk_save_2}
 local attempts<const> = {[0]=rom.image_pk_scored,rom.image_pk_missed,rom.image_pk_unused}
 
 local marker<const> = function(batch,pad,sx,sy,scale,tint)
-	local lift<const> = scale*192//524288
+	local lift<const> = scale*192 >>> 19
 	images.panel(batch,pad and markers[pad.port] or rom.image_pk_cpu,136-sx+lift,240-sy-lift,64,16,0,tint)
 end
 
@@ -47,43 +47,43 @@ local draw<const> = function(batch,match,tint)
 	-- 18e0e / 18f52: project both shadows at ground height before the actors.
 	local pose<const> = stance.sprite-keeper.penalty_ready
 	local shadow<const> = shadows[pose]
-	local keeper_x<const> = stance.x//65536
+	local keeper_x<const> = stance.x >>> 16
 	if shadow~=0 then
 		local scale<const>,sx<const>,sy<const> = camera.project(match,keeper_x,0x480,0)
-		local unit<const> = math.min(256,(scale+1023)//1024)
+		local unit<const> = math.min(256,(scale+1023) >>> 10)
 		art.draw(batch,shadow,0,160-sx,240-sy,unit,unit)
 	end
-	if not stance.saved and shootout.z//65536~=0 then
-		local floor_sc,sx<const>,sy<const> = camera.project(match,shootout.x//65536,shootout.y//65536,0)
+	if not stance.saved and shootout.z >>> 16~=0 then
+		local floor_sc,sx<const>,sy<const> = camera.project(match,shootout.x >>> 16,shootout.y >>> 16,0)
 		floor_sc=floor_sc*2//3
 		local id=0x9f
 		if floor_sc>=0x20000 then floor_sc=floor_sc>>1;id=0xa0 end
-		local u<const> = math.min(256,(floor_sc+1023)//1024)
+		local u<const> = math.min(256,(floor_sc+1023) >>> 10)
 		art.draw(batch,id,0,160-sx,240-sy,u,u)
 	end
 	local sc,sx,sy=camera.project(match,0x180,0x1080,0)
-	local unit=math.min(256,(sc+1023)//1024)
+	local unit=math.min(256,(sc+1023) >>> 10)
 	art.draw(batch,shootout.shooter_pose,2*shootout.shooter_kit,160-sx,240-sy,unit,unit)
 	if not shootout.locked then marker(batch,shootout.taker,sx,sy,sc,tint) end
-	sc,sx,sy=camera.project(match,keeper_x,0x480,stance.z//65536)
+	sc,sx,sy=camera.project(match,keeper_x,0x480,stance.z >>> 16)
 	-- 18db4 submits the caught ball behind the gloves at three-quarter
 	-- scale. The last catch drawings already contain the tucked ball.
 	if stance.saved then
 		local dx<const>,dy<const> = grips[pose*2],grips[pose*2+1]
 		if dx~=0 then
-			local size<const> = math.min(256,(sc-(sc>>2)+1023)//1024)
-			art.draw(batch,0x51,0,160-sx-(dx*sc//0x40000),240-sy-(dy*sc//0x40000),size,size)
+			local size<const> = math.min(256,(sc-(sc>>2)+1023) >>> 10)
+			art.draw(batch,0x51,0,160-sx-(dx*sc >>> 18),240-sy-(dy*sc >>> 18),size,size)
 		end
 	end
-	unit=math.min(256,(sc+1023)//1024)
+	unit=math.min(256,(sc+1023) >>> 10)
 	art.draw(batch,stance.sprite,2*shootout.goalkeeper.side,160-sx,240-sy,unit,unit)
 	if not shootout.locked then marker(batch,stance.controller,sx,sy,sc,tint) end
 	if not stance.saved then
-		sc,sx,sy=camera.project(match,shootout.x//65536,shootout.y//65536,shootout.z//65536)
+		sc,sx,sy=camera.project(match,shootout.x >>> 16,shootout.y >>> 16,shootout.z >>> 16)
 		sc=sc*2//3
 		local base=0x51
 		if sc>=0x20000 then sc=sc>>1;base=0x62 end
-		unit=math.min(256,(sc+1023)//1024)
+		unit=math.min(256,(sc+1023) >>> 10)
 		local spin<const> = (shootout.spin>>4)&3
 		art.draw(batch,base+spin_frames[spin],0,160-sx,240-sy,unit,unit)
 	end
@@ -114,7 +114,7 @@ local draw<const> = function(batch,match,tint)
 		-- At minimum height the flipped sprite chain samples only the
 		-- last row of each label. The plate's last row is transparent.
 		local w<const> = shootout.board_scale_x
-		local left<const>,right<const> = 56-(51*w)//256,56-(19*w)//256
+		local left<const>,right<const> = 56-((51*w) >>> 8),56-((19*w) >>> 8)
 		for i=1,2 do
 			local src<const> = image.acquire(batch,i==1 and second or first)
 			if batch.word_count+10>batch.word_capacity then list.submit(batch) end
@@ -124,9 +124,9 @@ local draw<const> = function(batch,match,tint)
 	end
 	-- All three sprite strips share one cell height.
 	local rows<const> = h>>4
-	images.panel(batch,rom.image_pk_board,0,200+(-24*h)//256,112,3*rows,0,tint)
-	images.panel(batch,first,5,200+(-12*h)//256,32,rows,0,tint)
-	images.panel(batch,second,5,200+h//256,32,rows,0,tint)
+	images.panel(batch,rom.image_pk_board,0,200+((-24*h) >>> 8),112,3*rows,0,tint)
+	images.panel(batch,first,5,200+((-12*h) >>> 8),32,rows,0,tint)
+	images.panel(batch,second,5,200+(h >>> 8),32,rows,0,tint)
 	if h<256 then return end
 	for i=0,9 do
 		local mark<const> = shootout.marks[i]

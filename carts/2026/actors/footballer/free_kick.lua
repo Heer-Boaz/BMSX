@@ -62,7 +62,7 @@ local position<const> = function(self)
 	-- 17EEA: the high view tracks the taker only after the approach.
 	camera.lock,camera.locked,camera.lens_target=self,true,views.set_piece
 	local vx<const>,vy<const> = geo.vector(self.assignment.base,1)
-	camera.offset_x,camera.offset_y=vx*0xa0//131072,vy*0x60//131072
+	camera.offset_x,camera.offset_y=vx*0xa0 >>> 17,vy*0x60 >>> 17
 	self:stand(((self.facing+16)&255)>>5)
 	self.formation_ticks=rules.formation_turns
 	return wait_for_formation(self)
@@ -82,7 +82,7 @@ local select_target<const> = function(self)
 	else
 		local match<const> = self.scene.members.match
 		local rx<const>,ry<const> = geo.vector(random(match),1)
-		local receiver<const> = set.pick(match,self.side,self.x+rx//32,self.y+ry//32,self)
+		local receiver<const> = set.pick(match,self.side,self.x+(rx >>> 5),self.y+(ry >>> 5),self)
 		heading=geo.polar(receiver.x-self.x,receiver.y-self.y)
 	end
 	-- 18084/136e2 uses the same approach and turn as the first placement.
@@ -97,8 +97,8 @@ local strike<const> = function(self)
 	local arc<const> = rules.long_kick.half_angle
 	local kick<const> = ((heading-restart.base+arc)&255)<=2*arc and rules.long_kick or rules.short_kick
 	local dx<const>,dy<const> = geo.vector(heading,kick.range)
-	pass(match,self,math.max(-0x1980,math.min(0x1980,restart.x+dx//65536)),
-		math.max(0x180,math.min(0x1880,restart.y+dy//65536)),kick.speed)
+	pass(match,self,math.max(-0x1980,math.min(0x1980,restart.x+(dx >>> 16))),
+		math.max(0x180,math.min(0x1880,restart.y+(dy >>> 16))),kick.speed)
 	match.referee.busy=false
 	return set.strike(match,self)
 end

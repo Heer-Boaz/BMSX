@@ -29,7 +29,7 @@ local entrance<const> = function(batch,cursor,top,ox,oy,step,tint)
 		local limit<const> = w*256
 		if origin<limit and origin+319*step>=0 then
 			local left<const>,right<const>,u<const>,end_u<const> = gp0.texture_axis(origin,step,w,320)
-			if batch.word_count+1+9*((h+1)//2)>batch.word_capacity then list.submit(batch) end
+			if batch.word_count+1+9*((h+1) >>> 1)>batch.word_capacity then list.submit(batch) end
 			for v=(parity-oy)&1,h-1,2 do
 				local y<const> = top+oy+v
 				image.draw_quad(cursor,batch,u,v,end_u,v,u,v,end_u,v,
@@ -52,13 +52,13 @@ local sweep<const> = function(batch,cursor,page,ox,oy,phase,tint)
 	local right<const>,bottom<const> = ox+(tile.size&65535),oy+(tile.size>>16)
 	local y=oy
 	while y<bottom do
-		local band<const> = y//32
+		local band<const> = y >>> 5
 		local direction<const> = page.glint[band+1]
 		local h<const> = math.min(bottom,(band+1)*32)-y
 		local center<const> = direction==1 and phase-5 or 24-phase
 		local x=ox
 		while x<right do
-			local column<const> = x//16
+			local column<const> = x >>> 4
 			local level<const> = 6-math.abs(column-center)
 			local edge=right
 			local clut
@@ -79,7 +79,7 @@ local sweep<const> = function(batch,cursor,page,ox,oy,phase,tint)
 end
 
 local block<const> = function(batch,page,width,zoom,scroll,tint,head)
-	local x<const> = page.x or (320-width)//2
+	local x<const> = page.x or (320-width) >>> 1
 	local age<const> = page.start and head-page.start
 	local entering<const> = age and age<43
 	local shining<const> = page.glint and age>=43 and age<43+32*2
@@ -114,7 +114,7 @@ local block<const> = function(batch,page,width,zoom,scroll,tint,head)
 		if entering then
 			entrance(batch,cursor,page.y,x+ox,oy,1+6*age,tint)
 		elseif shining then
-			sweep(batch,cursor,page,ox,oy,(age-43)//2,tint)
+			sweep(batch,cursor,page,ox,oy,(age-43) >>> 1,tint)
 		else
 			zoom_tile(batch,cursor,sx-ox*256,sy-oy*256,step,tint)
 		end

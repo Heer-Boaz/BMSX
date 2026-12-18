@@ -53,7 +53,7 @@ local approach<const> = function(match,frame)
 		local role<const>,actor<const> = attendants[i],crew[i]
 		local elapsed<const> = frame-role.delay
 		if elapsed>0 and elapsed<=actor.steps+#role.poses then
-			local offset<const> = elapsed<=actor.steps and elapsed//4%6 or role.poses[elapsed-actor.steps]
+			local offset<const> = elapsed<=actor.steps and (elapsed >>> 2)%6 or role.poses[elapsed-actor.steps]
 			actor.graphic=role.base+offset
 			actor.x=crew.x+crew.direction*math.min(role.stop,elapsed*role.speed-distance)
 		end
@@ -63,7 +63,7 @@ local approach<const> = function(match,frame)
 	match.stop_x,match.stop_y=crew.x,crew.y
 	if frame<arrival then
 		litter.x=crew.x+crew.direction*((frame-delay)*speed-distance)
-		litter.pose=(frame-delay)//4%6
+		litter.pose=((frame-delay) >>> 2)%6
 	else
 		litter.x=crew.x
 		litter.pose=lift[frame-arrival+1]
@@ -79,7 +79,7 @@ local carry<const> = function(match,frame)
 	local crew<const>,patient<const> = match.medics,match.set_piece.patient
 	local litter<const> = crew[3]
 	litter.x=litter.x+crew.direction*speed
-	litter.pose=14+((frame+1)//4)%6
+	litter.pose=14+((frame+1) >>> 2)%6
 	if math.abs(litter.x-crew.x)<150*speed then patient.x=litter.x end
 	match.stop_x=patient.x
 	project_stretcher(match,litter)

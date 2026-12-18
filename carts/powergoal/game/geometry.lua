@@ -17,8 +17,8 @@ end
 -- table used by field players (71 of the ROM coefficients differ).
 local keeper_vector<const> = function(angle, length)
 	local speed<const> = signed16(length)
-	return (((signed16(q15[angle & 255])+1) // 2)*speed*4) >> 16,
-		(((signed16(q15[(angle+192) & 255])+1) // 2)*speed*4) >> 16
+	return (((signed16(q15[angle & 255])+1) >>> 1)*speed*4) >> 16,
+		(((signed16(q15[(angle+192) & 255])+1) >>> 1)*speed*4) >> 16
 end
 
 -- ADD.B then LSR.W; the high byte is not cleared by the addition.

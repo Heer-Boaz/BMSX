@@ -16,7 +16,7 @@ local waving<const> = function(self)
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
 	if ball.flags&flags.held==0 and ball.speed~=0 and ball.z>>16<144 and
-		((ball.x//65536-self.x+96)&65535)<192 and ((ball.y//65536-self.y+96)&65535)<192 then
+		(((ball.x >>> 16)-self.x+96)&65535)<192 and (((ball.y >>> 16)-self.y+96)&65535)<192 then
 		self:emit('flag_struck')
 		self.hits=self.hits+1
 		if self.hits==5 or ball.speed>=42 then return '/broken' end
@@ -53,7 +53,7 @@ function flag.register(objects)
 	})
 	-- 21ca6 slots 23..28, including both halfway markers.
 	for slot=1,6 do
-		local side<const> = 1-(slot-1)//2
+		local side<const> = 1-((slot-1) >>> 1)
 		objects[#objects+1]={
 			member_id='flag_'..slot,definition_id='field_flag',
 			options={slot=slot,x=side*pitch.corner_x,y=slot&1==1 and pitch.far_restart or pitch.near_restart,drift=2*side},

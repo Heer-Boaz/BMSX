@@ -8,7 +8,7 @@ local columns<const>: *u16 = geo.lane_x
 -- always issues a fresh one. Both consume a word even on an unchanged lane.
 local choose<const> = function(match,footballer,bx,by,keep)
 	local r<const> = rng(match)
-	local col=math.min(11,math.max(0,(bx+0x1800)//1024))
+	local col=math.min(11,math.max(0,(bx+0x1800) >>> 10))
 	if footballer.side~=0 then col=11-col end
 	local lanes<const>: *u8 = footballer.lanes
 	local lane<const> = lanes[col]&127
@@ -26,7 +26,7 @@ local choose<const> = function(match,footballer,bx,by,keep)
 			local heading<const>,distance<const> = geo.polar(x-bx,y-by)
 			if distance<=0x400 then
 				local dx<const>,dy<const> = geo.vector(heading,0x400)
-				x,y=bx+dx//65536,by+dy//65536
+				x,y=bx+(dx >>> 16),by+(dy >>> 16)
 			end
 		elseif match.set_piece.kind==restart_kind.throw_in then
 			y=y+(by<0xe80 and 0x300 or -0x300)
@@ -71,7 +71,7 @@ local regroup<const> = function(match,footballer)
 		if footballer:run_to_mark(footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end
 		settle(footballer)
 	end
-	footballer.target=geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
+	footballer.target=geo.polar((match.ball.x >>> 16)-footballer.x,(match.ball.y >>> 16)-footballer.y)
 	footballer:turn_toward(footballer.target);footballer:set_ready_stance()
 end
 -- 3AF4 / DC74: the opening formation stays until side zero scores.

@@ -27,7 +27,7 @@ local flight<const> = {
 		local pole<const> = group.origin
 		local x<const>,y<const> = pole.x+turn*pole.drift,pole.y+4*turn
 		-- Sum of (64-i) ASR 1 over the first 'turn' steps.
-		local z<const> = 32*turn-((turn+1)*(turn+1)//4)
+		local z<const> = 32*turn-((turn+1)*(turn+1) >>> 2)
 		local shadow<const>,cloth<const> = group.shadow,group.cloth
 		local ground<const> = project(match,shadow,x,y,0)
 		if ground then shadow.pose,shadow.y=ground+33+turn%5,y end

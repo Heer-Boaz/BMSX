@@ -50,7 +50,7 @@ local shot_angle<const> = function(a, facing, rng)
 	if angle < 0x50 or angle > 0xb0 then return facing end
 	x = signed16(x-0x1c00)
 	if x >= 0 or x < -0xa00 then return facing end
-	local octant<const> = x // 256
+	local octant<const> = x >>> 8
 	local target = geo.polar(x, 0xd0a-a.y)
 	local jitter<const> = (rng >> 8) & 3
 	if ((angle-target) & 255) <= ((octant+0x1b) & 255) then target = target-jitter

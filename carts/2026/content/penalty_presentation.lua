@@ -117,7 +117,7 @@ end
 -- 1922c / 7022: task 34 drives the field transition in four-turn
 -- steps. A series uses its own transition between pairs instead.
 local cover<const> = function(match,age)
-	if age>=0 and match.shootout.single_side then match.whiteout=math.min(8,age//4) end
+	if age>=0 and match.shootout.single_side then match.whiteout=math.min(8,age >>> 2) end
 end
 
 -- 1914A: the covered field comes back one turn after the fade.

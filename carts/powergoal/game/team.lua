@@ -81,12 +81,12 @@ local formation<const> = function(m, a)
 	if m.phase=='corner' then
 		-- 33002 (request 4, subtype 1). The formation is anchored to the
 		-- restart spot even while the ball is still rolling behind the line.
-		local eighth<const> = a.home_x // 8
-		ox=a.home_x-eighth-eighth // 2
+		local eighth<const> = a.home_x >>> 3
+		ox=a.home_x-eighth-(eighth >>> 1)
 		x=signed16(m.spot_x)
-		x=math.max(-0x1000,math.min(0x1000,x-x // 4))
-		x=x+x // 8
-		y=(signed16(m.spot_y)-0x1000) // 8
+		x=math.max(-0x1000,math.min(0x1000,x-(x >>> 2)))
+		x=x+(x >>> 3)
+		y=(signed16(m.spot_y)-0x1000) >>> 3
 	else
 		ox=a.home_x
 		x,y=b.x,b.y
@@ -94,9 +94,9 @@ local formation<const> = function(m, a)
 		elseif (b.flags & 0x8000)~=0 then x,y=b.owner.x,b.owner.y end
 		x=signed16(x)
 		if b.owner.side==a.side then x=x+(a.side==1 and 0x300 or -0x300) end
-		x=math.max(-0x1000,math.min(0x1000,x-x // 4))
-		y=(signed16(y)-0x1000) // 2
-		y=y-y // 4
+		x=math.max(-0x1000,math.min(0x1000,x-(x >>> 2)))
+		y=(signed16(y)-0x1000) >>> 1
+		y=y-(y >>> 2)
 	end
 	local angle<const>, dist<const> = geo.polar(ox+x-a.x,a.home_y+y-a.y)
 	local distance, threshold = dist >> 4, 3
@@ -114,7 +114,7 @@ local formation<const> = function(m, a)
 		if a.slow >= 0 then a.slow = a.slow-1 end
 		a.heading = angle
 		if a.slow >= 0 then distance = distance >> 1 else distance = math.min(a.run+3, distance) end
-		local change = (distance-a.speed) // 16
+		local change = (distance-a.speed) >>> 4
 		if change == 0 then change = 1 end
 		a.speed = math.min(a.run+3, a.speed+change)
 		if (m.tick & 3) == 0 then a.look = a.heading end
@@ -146,7 +146,7 @@ local attack<const> = function(m, t, a)
 			end
 		else
 			angle, dist = geo.polar(goal-a.x, (keeper.y < a.y and 0x11e0 or 0xe20)-a.y)
-			local jitter<const> = (((m.rng & 255) ~ 128)-128) // 32
+			local jitter<const> = (((m.rng & 255) ~ 128)-128) >>> 5
 			angle = (angle+jitter) & 255
 			if dist <= 0x600 then strength = 1 end
 		end

@@ -11,7 +11,7 @@ end
 -- A606 / CDD8: follow the adjusted shot heading for the whole strip.
 local run<const> = function(self, pose)
 	local dx<const>, dy<const> = geo.vector(self.target, self.dribble + self.boost)
-	self.x, self.y = self.x + dx // 65536, self.y + dy // 65536
+	self.x, self.y = self.x + (dx >>> 16), self.y + (dy >>> 16)
 	self.kick_graphic = pose + (((self.facing + 16) & 255) >> 5)
 end
 
@@ -37,7 +37,7 @@ end
 
 local flight<const> = function(self, pose, clip, evaluation)
 	self.draw_z = clip.heights[evaluation.frame + 1]
-	self.x, self.y = self.x + self.air_dx // 65536, self.y + self.air_dy // 65536
+	self.x, self.y = self.x + (self.air_dx >>> 16), self.y + (self.air_dy >>> 16)
 	-- CB3E precedes CE26: resolve the octant at publication, after
 	-- contact can turn the head. CB52 / CBEA use the drawing's shadow
 	-- flag even when the last flight sample is at ground level.
@@ -50,7 +50,7 @@ local flight<const> = function(self, pose, clip, evaluation)
 	local x, y = self.x, self.y
 	if clip.twisting then
 		local dx<const>, dy<const> = geo.vector(self.facing, 0x50)
-		x, y = x + dx // 65536, y + dy // 65536
+		x, y = x + (dx >>> 16), y + (dy >>> 16)
 	end
 	ball.x, ball.y = (x << 16) | (ball.x & 65535), (y << 16) | (ball.y & 65535)
 	ball.z = ((self.draw_z + clip.reach) << 16) | (ball.z & 65535)

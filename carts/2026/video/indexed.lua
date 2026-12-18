@@ -144,8 +144,8 @@ function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 	local frame<const>: *ic_pose = &poses[graphic]
 	local w<const>,h<const> = frame.width,frame.height
 	local left<const> = mirror and -frame.left-w or frame.left
-	local x0<const>,x1<const> = x+(left*unit)//256,x+((left+w)*unit)//256
-	local y0<const>,y1<const> = y+(frame.top*height)//256,y+((frame.top+h)*height)//256
+	local x0<const>,x1<const> = x+((left*unit) >>> 8),x+(((left+w)*unit) >>> 8)
+	local y0<const>,y1<const> = y+((frame.top*height) >>> 8),y+(((frame.top+h)*height) >>> 8)
 	if x1<=0 or x0>=320 or y1<=0 or y0>=224 or x1<=x0 or y1<=y0 then return end
 
 	if surface_offset~=frame.offset then upload_pose(batch,frame.offset,w,h) end
@@ -174,7 +174,7 @@ function indexed.draw(batch,graphic,palette_offset,x,y,unit,height,mirror,clut)
 		indexed.quad(batch,x0,x1,y0,x0,x1,y1,u0,u1,0,h-1,ink,mode_left)
 	else
 		-- The full-size billboards and three cutaway poses span two UV pages.
-		local edge<const> = x+((left+(flip and w-256 or 256))*unit)//256
+		local edge<const> = x+(((left+(flip and w-256 or 256))*unit) >>> 8)
 		indexed.quad(batch,x0,edge,y0,x0,edge,y1,u0&255,flip and 0 or 255,0,h-1,ink,flip and mode_right or mode_left)
 		indexed.quad(batch,edge,x1,y0,edge,x1,y1,flip and 255 or 0,u1&255,0,h-1,ink,flip and mode_left or mode_right)
 	end

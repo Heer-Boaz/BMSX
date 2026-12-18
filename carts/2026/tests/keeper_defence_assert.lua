@@ -98,7 +98,7 @@ end
 local restart_gesture<const> = function(delivery)
 	local match<const>,keeper<const>,carrier<const>,ball<const> = setup(3)
 	-- 11384 only offers a gesture to a keeper in the camera shot.
-	camera.cut(match,keeper.x//16,keeper.y//16-16)
+	camera.cut(match,keeper.x >>> 4,(keeper.y >>> 4)-16)
 	camera.publish_actor(match,keeper)
 	match.rng=0x803
 	match.flow:transition_to('/ball_out')

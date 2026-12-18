@@ -68,7 +68,7 @@ local box<const> = function(side,score_goal,expired,red)
 	assert(returned and verdict~=0 and m.score.fraction==clock,'single penalty did not return to regulation')
 	assert(m.score.goals[side]==(verdict==3 and 1 or 0) and m.score.goals[1-side]==0)
 	if red then assert(m.teams[0].outfield_count==9) end
-	if score_goal then assert(verdict==3 and m.ball.x//65536==0 and m.ball.y//65536==0xe80 and not m.ball.parked,'no goal and centre restart')
+	if score_goal then assert(verdict==3 and m.ball.x >>> 16==0 and m.ball.y >>> 16==0xe80 and not m.ball.parked,'no goal and centre restart')
 	else assert(verdict==2 and m.owner.has_ball and m.owner.is_goalkeeper and m.owner.side~=side,'no keeper restart after miss') end
 	if score_goal then
 		assert(call and whistle and m.whiteout==0,'restart is visible, announced and whistled')
@@ -217,7 +217,7 @@ local card_invasion<const> = function(red)
 		m:advance(flank_keys(tick))
 		if tick==reaction then
 			assert(surprise==tick and m.score.caption==0,'unobstructed reaction after the card')
-			assert(m.referee.x//65536==(red and 250 or -95) and m.referee.y//65536==(red and 1520 or 1295))
+			assert(m.referee.x >>> 16==(red and 250 or -95) and m.referee.y >>> 16==(red and 1520 or 1295))
 			assert(m.set_piece.side==0 and m.teams[1].outfield_count==(red and 9 or 10))
 		elseif tick==(red and 0x141e or 0x120b) then
 			assert(m.ball.speed==0 and not m:has_tag('live_play'),'premature free kick')
@@ -279,9 +279,9 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 			game.ball.speed,game.ball.heading=24,heading
 			official.state_machines:dispatch('ball_contact')
 			for tick=0xa67,turn-1 do official.state_machines:update_clock(clock.gameplay) end
-			assert(official.x//65536==before,'before step: '..(official.x//65536))
+			assert(official.x >>> 16==before,'before step: '..(official.x >>> 16))
 			official.state_machines:update_clock(clock.gameplay)
-			assert(official.x//65536==after,'after step: '..(official.x//65536))
+			assert(official.x >>> 16==after,'after step: '..(official.x >>> 16))
 		end
 		check(0,128,0xb08,-295,-415)
 		check(128,0,0xb04,304,431)
@@ -337,7 +337,7 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 		player.state_machines:dispatch('receive_card')
 		for turn=0,79 do
 			player.restart_director:update()
-			assert(player.graphic==0x4db+math.min(3,turn//8))
+			assert(player.graphic==0x4db+math.min(3,turn >>> 3))
 		end
 	end,
 	dismissal_interrupts_protest = function()
@@ -423,7 +423,7 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 			elseif tick==3060 then
 				assert(m.scroll_x<booking_pan,'camera did not follow the free kick')
 			elseif tick==3121 then
-				assert(m.ball.x//65536==-1266 and m.ball.y//65536==3292 and m.ball.speed==0)
+				assert(m.ball.x >>> 16==-1266 and m.ball.y >>> 16==3292 and m.ball.speed==0)
 			elseif tick==3484 then
 				assert(not m.set_piece and m.ball.speed==44 and m.ball.heading==128)
 			elseif tick==3504 then assert(m.cup.pads[0].actor==m.players[9])
@@ -557,14 +557,14 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 			m:advance(tick==3301 and 24 or flank_keys(tick))
 			if tick==3444 then assert(m.score.goals[0]==1,'penalty not credited')
 			elseif tick==3657 then
-				assert(m.ball.x//65536==0 and m.scroll_x<0,'camera missed the return pan')
+				assert(m.ball.x >>> 16==0 and m.scroll_x<0,'camera missed the return pan')
 			elseif tick==3843 then
 				assert(not m.set_piece and m.tracking.focal==432,'field lens changed before kickoff')
 			elseif tick==3844 then
-				assert(m.ball.x//65536==28 and m.ball.y//65536==3670,'first touch after penalty goal')
+				assert(m.ball.x >>> 16==28 and m.ball.y >>> 16==3670,'first touch after penalty goal')
 			end
 		end
-		assert(m.tracking.focal==344 and m.ball.x//65536~=0,'play did not resume')
+		assert(m.tracking.focal==344 and m.ball.x >>> 16~=0,'play did not resume')
 		m.scene:dispose()
 	end,
 	-- Same foul, same power, straight down the middle. Task 28 whistles
@@ -587,12 +587,12 @@ return {kind='unit',phase_cycles={flank_save=380000000,flank_penalty=380000000,f
 				if tick<3754 then assert(m.ball.speed==0,'early distribution') end
 			end
 		end
-		assert(m.ball.x//65536==-6077 and m.ball.y//65536==3565,'drop after penalty save')
+		assert(m.ball.x >>> 16==-6077 and m.ball.y >>> 16==3565,'drop after penalty save')
 		assert(m.ball.speed==30 and m.ball.vx>0 and m.ball.vy<0,'expected a diagonal punt')
 		for tick=3755,3830 do m:advance(0) end
 		local ball<const> = m.ball
-		assert(ball.x//65536==-3857 and ball.y//65536==1929 and ball.z//65536==1784,
-			'keeper pass trajectory '..(ball.x//65536)..','..(ball.y//65536)..','..(ball.z//65536))
+		assert(ball.x >>> 16==-3857 and ball.y >>> 16==1929 and ball.z >>> 16==1784,
+			'keeper pass trajectory '..(ball.x >>> 16)..','..(ball.y >>> 16)..','..(ball.z >>> 16))
 		m.scene:dispose()
 	end,
 	red_penalty_miss=function() box(1,false,false,true) end,

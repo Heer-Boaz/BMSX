@@ -60,7 +60,7 @@ local fall_run<const> = function(slot, initial, marks)
 		h=mix(mix(mix(h,a.x),a.y),a.height)
 		h=mix(mix(mix(h,a.heading),a.facing),a.speed)
 		h=mix(mix(mix(h,a.phase),a.impulse),a.rise_pose)
-		if i % 16 == 0 or i == 86 then assert(h == marks[(i+15)//16],string.format('MAME fall slot %d: %08x',i,h)) end
+		if i % 16 == 0 or i == 86 then assert(h == marks[(i+15) >>> 4],string.format('MAME fall slot %d: %08x',i,h)) end
 	end
 	match.advance(m,0)
 	assert(a.pending == 0 and a.action == 0 and (a.flags & 0xc000) == 0)

@@ -21,7 +21,7 @@ local moves<const> = require('content/contact_poses')
 -- Unlike 7692 (a slide) a victim does not have to be carrying the ball.
 local probe<const> = function(match,challenger,reach,effect)
 	local dx<const>,dy<const> = geo.vector(challenger.facing,reach)
-	local x<const>,y<const> = challenger.x+dx//0x20000,challenger.y+dy//0x20000
+	local x<const>,y<const> = challenger.x+(dx >>> 17),challenger.y+(dy >>> 17)
 	local opponent<const> = relations.opponent_at(match,challenger,x,y)
 	if not opponent then return false end
 	reaction.hit(opponent,challenger,effect)
@@ -288,7 +288,7 @@ local tackle<const> = function(challenger,x,y)
 	local mx<const>,my<const>,facing<const> = relations.mark_pose(challenger)
 	local relative_heading<const> = (geo.polar(x-mx,y-my)-facing+16)&0xe0
 	local dx<const>,dy<const> = geo.vector(challenger.target,48)
-	challenger.leap_dx,challenger.leap_dy=dx//0x20000,dy//0x20000
+	challenger.leap_dx,challenger.leap_dy=dx >>> 17,dy >>> 17
 	challenger.pursuing=false
 	if relative_heading==128 then
 		challenger:face_sideways()

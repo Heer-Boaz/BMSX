@@ -43,7 +43,7 @@ local strike<const> = function(net, ball)
 	net.reaction, net.recoil, net.entry_speed = reaction, false, ball.speed
 	net.mirror = ball.x >= 0
 	net.x = net.mirror and 0x1c80 or -0x1c80
-	net.section = clips.sections[math.max(0, math.min(2, (ball.y // 65536 - near_post) // 512))]
+	net.section = clips.sections[math.max(0, math.min(2, ((ball.y >>> 16) - near_post) >>> 9))]
 	ball.vz = 0
 	net.timelines:play('deformation', reaction)
 end
@@ -64,8 +64,8 @@ local rebound<const> = function(net, ball, slot)
 		end
 		return
 	else
-		if ball.z // 65536 <= 0 then ball.vz = (16 << 16) | (ball.vz & 65535) end
-		if math.abs(ball.x // 65536) > rear or stretched then return end
+		if ball.z >>> 16 <= 0 then ball.vz = (16 << 16) | (ball.vz & 65535) end
+		if math.abs(ball.x >>> 16) > rear or stretched then return end
 	end
 	if net.motion.playing then net.timelines:stop('deformation') end
 	slot.base, slot.frame = net.reaction.spray_base, net.reaction.debris_frame
@@ -95,14 +95,14 @@ function goal_net:carry(ball, keeper_x)
 	if math.abs(keeper_x) >= rear and ball.flags & flags.in_net == 0 then
 		ball.flags = ball.flags | flags.in_net
 		sound.play(cues.powered_net_impact)
-		self.scene.members.match.field_effects:reserve(self, keeper_x, ball.y // 65536)
+		self.scene.members.match.field_effects:reserve(self, keeper_x, ball.y >>> 16)
 	end
 end
 
 -- 7DAE latches entry before the scoring gate. Even a dead ball can
 -- stretch the back of the net; only a fresh crossing tests the frame.
 function goal_net:advance(ball)
-	local depth<const> = math.abs(ball.x // 65536)
+	local depth<const> = math.abs(ball.x >>> 16)
 	if depth <= goal_line then
 		self.planes = 0
 		return false
@@ -115,7 +115,7 @@ function goal_net:advance(ball)
 	-- 7E06–7E44: without a free field effect the ball reflects immediately,
 	-- one unit inside the rear plane. The impact sound plays in either case.
 	if inside and depth >= rear and ball.flags & flags.in_net == 0 then
-		if self.scene.members.match.field_effects:reserve(self, ball.x // 65536, ball.y // 65536) then
+		if self.scene.members.match.field_effects:reserve(self, ball.x >>> 16, ball.y >>> 16) then
 			ball.flags = ball.flags | flags.in_net
 		else
 			local edge<const> = ball.x < 0 and 1 - rear or rear - 1
@@ -127,10 +127,10 @@ function goal_net:advance(ball)
 	end
 
 	-- 7E58: a side or roof bounce keeps the ball on its original side.
-	local y<const> = ball.y // 65536
+	local y<const> = ball.y >>> 16
 	local planes = ((inside or depth < rear) and before_rear or 0)
 		| (y >= near_post and y < far_post and between_posts or 0)
-		| (ball.z // 65536 <= roof and below_roof or 0)
+		| (ball.z >>> 16 <= roof and below_roof or 0)
 	if not inside and planes == enclosed and (previous == 0 or previous == enclosed) then
 		self.planes = enclosed
 		return true
@@ -147,7 +147,7 @@ function goal_net:advance(ball)
 		if crossed & below_roof ~= 0 then
 			planes = planes ~ below_roof
 			ball.z = (roof << 16) | (ball.z & 65535)
-			ball.vz, ball.speed = (-ball.vz) // 2, ball.speed >> 1
+			ball.vz, ball.speed = (-ball.vz) >>> 1, ball.speed >> 1
 		end
 	end
 	self.planes = planes | (self.planes & entered)

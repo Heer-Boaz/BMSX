@@ -125,8 +125,8 @@ end
 local drift<const> = function(self, frame)
 	self.action = frame
 	local dx<const>,dy<const> = geo.vector(self.facing,self.slide_speed)
-	self.x=s16(self.x+dx//0x20000)
-	self.y=s16(self.y+dy//0x20000)
+	self.x=s16(self.x+(dx >>> 17))
+	self.y=s16(self.y+(dy >>> 17))
 	-- CD6C–CD80: subtraction below zero ends the trail. The last
 	-- positive step still raises spray, including during recovery.
 	if self.sweep and self.slide_speed>0 then
@@ -141,7 +141,7 @@ local tackle<const> = function(self,match)
 	local other<const> = match.owner
 	if not other or not other.has_ball or other.side==self.side or other.is_goalkeeper or not relations.available(other) then return end
 	local dx<const>,dy<const> = geo.vector(self.facing,64)
-	if ((self.x+dx//0x20000-other.x+128)&65535)>=256 or ((self.y+dy//0x20000-other.y+128)&65535)>=256 then return end
+	if ((self.x+(dx >>> 17)-other.x+128)&65535)>=256 or ((self.y+(dy >>> 17)-other.y+128)&65535)>=256 then return end
 	-- CD70 clears the whole D6 on underflow. The final ordinary
 	-- contact still wins the ball, but no longer knocks the carrier down.
 	local effect = contact.knockdown

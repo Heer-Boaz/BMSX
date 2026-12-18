@@ -30,7 +30,7 @@ local rebound<const> = function(t,mode)
 	ball.x,ball.y,ball.z=(direction*0x19e0)<<16,0xb08<<16,0
 	deliver(match,scorer,direction*0x1c00,0xb08,35)
 	step(tournament,0)
-	assert(score.goals[0]==0 and ball.x//65536==direction*0x19ff)
+	assert(score.goals[0]==0 and ball.x >>> 16==direction*0x19ff)
 	ball.y,ball.heading=0xc20<<16,own and 0 or 128
 	if mode=='dribble' then
 		-- Recover the rebound and carry it across instead of shooting again.

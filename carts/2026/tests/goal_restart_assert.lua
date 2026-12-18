@@ -26,8 +26,8 @@ local play<const> = function(last_touch,landing,spot,kickoff)
 			if tick==0xeca then assert(not score.info.name,'early scorer card') end
 			if tick==0xecb then assert(score.info.name,'missing scorer card') end
 		end
-		if tick==spot-1 then assert(ball.x//65536~=0 or ball.y//65536~=0xe80,'ball returned to centre early') end
-		if tick==spot then assert(ball.x//65536==0 and ball.y//65536==0xe80,'ball not on the centre spot') end
+		if tick==spot-1 then assert(ball.x >>> 16~=0 or ball.y >>> 16~=0xe80,'ball returned to centre early') end
+		if tick==spot then assert(ball.x >>> 16==0 and ball.y >>> 16==0xe80,'ball not on the centre spot') end
 		assert(match:has_tag('live_play')==(tick==kickoff),'kickoff at '..tick)
 	end
 	match.scene:dispose()

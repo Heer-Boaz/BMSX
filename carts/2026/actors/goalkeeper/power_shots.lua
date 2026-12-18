@@ -67,7 +67,7 @@ end
 local push<const> = function(self)
 	move(self,self.vx,self.vy)
 	if math.abs(self.x)>=0x1900 then
-		self.vx=self.vx-self.vx//16
+		self.vx=self.vx-(self.vx >>> 4)
 		return '/power/flattened'
 	end
 	compress(self,0)
@@ -85,7 +85,7 @@ local slow_down<const> = function(self)
 	local playback<const> = self.timelines:advance('handling')
 	if playback.ended then return end
 	move(self,self.vx,self.vy)
-	self.vx=self.vx-self.vx//16
+	self.vx=self.vx-(self.vx >>> 4)
 end
 
 local crushed<const> = function(self)
@@ -111,7 +111,7 @@ local dust<const> = function(self)
 	-- The plume grows from its last displayed size, not elapsed time:
 	-- a zoomed-out turn can hide it without advancing the expansion.
 	local size<const> = self.dust3==nil and 256 or self.dust3+4
-	local zoom<const> = math.min(255,((256-math.min(256,(self.scale+1023)//1024))*size)>>8)
+	local zoom<const> = math.min(255,((256-math.min(256,(self.scale+1023) >>> 10))*size)>>8)
 	if zoom<192 then
 		self.layer3=self.graphic-3+((size>>4)%3)
 		self.plain,self.dust3=6,size
@@ -129,12 +129,12 @@ local carry_step<const> = function(self)
 		if self.carry_age>=5 then
 			self.vz=math.max(-0x800000,self.vz-0x4000)
 			self.fz=self.fz+self.vz
-			if self.fz//65536==0 then self.vz=0 end
+			if self.fz >>> 16==0 then self.vz=0 end
 		end
 		move(self,self.vx,self.vy)
 		-- 12D4E precedes the visibility check, including skipped spray poses.
 		match.net:carry(ball,self.x)
-		self.z=self.fz//65536
+		self.z=self.fz >>> 16
 		self.draw_z=self.z
 		if self.carry_age<=5 or self.carry_age>16 then break end
 		camera.publish_actor(match,self)
@@ -160,7 +160,7 @@ local rebound_step<const> = function(self)
 	self.fz=self.fz+self.vz
 	if self.fz<0 then self.fz=self.fz&65535 end
 	move(self,self.vx,0)
-	self.z=self.fz//65536
+	self.z=self.fz >>> 16
 	self.draw_z=self.z
 	local tick<const> = match.field_clock+match.tick
 	match.ball:advance(tick)
@@ -226,7 +226,7 @@ local states<const> = function()
 		},
 		second_bounce={
 			entering_state=function(self)
-				self.vx,self.vz=self.vx//2,(-self.vz)>>1
+				self.vx,self.vz=self.vx >>> 1,(-self.vz)>>1
 				self.graphic=self.base+3
 				rebound_step(self)
 			end,

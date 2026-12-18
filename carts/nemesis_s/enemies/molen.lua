@@ -77,7 +77,7 @@ end
 function molen:show_pose()
     -- The four intact silhouettes repeat each quarter turn. Rotate the physical
     -- identities with them so that a broken sail stays missing for a full turn.
-    local quarter<const> = self.step // 4
+    local quarter<const> = self.step >>> 2
     local mask<const> = ((self.live_mask << quarter) | (self.live_mask >> (4-quarter))) & 15
     local rules<const>: *u16 = art.rules
     local shared<const>: *u16 = art.shared
@@ -153,7 +153,7 @@ end
 -- several native colliders in one tick. Bounds and spans are half-open.
 local first_sail_pixel<const> = function(shape, left, top, right, bottom)
     local first<const> = math.max(0,(top-shape.y)//2)
-    local last<const> = math.min(shape.h//2-1,(bottom-1-shape.y)//2)
+    local last<const> = math.min((shape.h >>> 1)-1,(bottom-1-shape.y)//2)
     local nearest
     for row=first,last do
         local low<const> = shape.spans[row*2+1]

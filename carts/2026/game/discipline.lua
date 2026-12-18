@@ -45,7 +45,7 @@ local penalty<const> = function(match)
 	ball.flags=ball.flags&0xe400;ball.parked=false
 	if kick.resolved==pk.scored and match.teams[1-restart.side].outfield_count>0 then
 		-- The camera and keepers see the shot before the centre spot.
-		ball:spot(kick.x//65536,kick.y//65536,kick.z//65536)
+		ball:spot(kick.x >>> 16,kick.y >>> 16,kick.z >>> 16)
 		tracking.lock=ball
 		camera.follow(match)
 		match.flow:transition_to('/penalty_kickoff')
@@ -87,7 +87,7 @@ local penalty<const> = function(match)
 			::next_player::
 		end
 		match.owner:publish_pose()
-		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
+		relations.rank(match,match.ranks,ball.x >>> 16,ball.y >>> 16,true)
 		match.flow:transition_to('/penalty_service')
 	end
 end

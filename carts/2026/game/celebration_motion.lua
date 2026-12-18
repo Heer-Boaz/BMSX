@@ -62,8 +62,8 @@ local bend<const> = function(player,route,heading,control,speed,orbit)
 		-- 24406 keeps the remainder; 24394 snaps to the requested facing.
 		if orbit then player.facing=(heading+(d<128 and -step or step))&255 end
 	else player.facing=(player.facing+(d<128 and step or -step))&255 end
-	route.vx=(s16(cosine[player.facing])*speed//65536)*2
-	route.vy=(s16(cosine[(player.facing+192)&255])*speed//65536)*2
+	route.vx=(s16(cosine[player.facing])*speed >>> 16)*2
+	route.vy=(s16(cosine[(player.facing+192)&255])*speed >>> 16)*2
 	route.remaining=1+(control>>8)
 end
 
@@ -90,14 +90,14 @@ local advance<const> = function(player,match)
 	if route.linear then
 		turn(player,route.heading)
 		route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
-		player.x,player.y=route.fx//65536,route.fy//65536
+		player.x,player.y=route.fx >>> 16,route.fy >>> 16
 		if route.clamp and player.y>0x1980 then player.y=0x1980 end
 		stride(player,route.speed,field_kit.run,80)
 		if route.quick and route.remaining>0 then
 			local _<const>,sx<const>,sy<const> = project(match,player.x,player.y,0)
 			if ((sx+208)&65535)>=416 or ((sy+80)&65535)>=336 then
 				route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
-				player.x,player.y=route.fx//65536,route.fy//65536
+				player.x,player.y=route.fx >>> 16,route.fy >>> 16
 				route.remaining=route.remaining-1
 			end
 		end

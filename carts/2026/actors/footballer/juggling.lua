@@ -24,8 +24,8 @@ local lift<const> = function(self)
 	if self.juggle_touch == 1 then
 		local dx<const>, dy<const> = geo.vector(self.facing, 0x50)
 		ball.flags = ball.flags | flags.stopped
-		ball.x = ((self.x + dx // 65536) << 16) | (ball.x & 65535)
-		ball.y = ((self.y + dy // 65536) << 16) | (ball.y & 65535)
+		ball.x = ((self.x + (dx >>> 16)) << 16) | (ball.x & 65535)
+		ball.y = ((self.y + (dy >>> 16)) << 16) | (ball.y & 65535)
 	end
 	local touch<const> = touches[self.juggle_touch]
 	ball.speed, ball.heading, ball.vz = touch.speed, (self.facing + touch.turn) & 255, 0x200000
@@ -73,7 +73,7 @@ local state<const> = {
 		fall = {
 			update = function(self)
 				local ball<const> = self.scene.members.match.ball
-				if self.has_ball and ball.vz < 0 and ball.z // 65536 < touches[self.juggle_touch].height then
+				if self.has_ball and ball.vz < 0 and ball.z >>> 16 < touches[self.juggle_touch].height then
 					self.juggle_touch = self.juggle_touch % #touches + 1
 					return '/juggling/lift'
 				end

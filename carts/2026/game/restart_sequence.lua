@@ -31,7 +31,7 @@ local gather_protesters<const> = function(match)
 		for i=footballer.side*11+1,footballer.side*11+10 do
 			local teammate<const> = match.players[i]
 			if teammate~=footballer and not teammate.sent_off and not teammate.assignment then
-				local distance<const> = math.abs(teammate.x-official.x//65536)+math.abs(teammate.y-official.y//65536)
+				local distance<const> = math.abs(teammate.x-(official.x >>> 16))+math.abs(teammate.y-(official.y >>> 16))
 				if distance<=closest_distance then closest_distance,best=distance,teammate end
 			end
 		end

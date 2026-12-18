@@ -13,8 +13,8 @@ local visible_foul<const> = function(match, referee, challenger)
 	local team<const> = match.teams[challenger.side]
 	if challenger.is_goalkeeper or (team.count>0 and (team.ref_bonus~=0 or challenger.escort)) then return end
 	if ((challenger.screen_x + 176) & 65535) >= 352 or ((challenger.screen_y + 32) & 65535) >= 480 then return end
-	local dx<const> = challenger.x - referee.x // 65536
-	local dy<const> = challenger.y - referee.y // 65536
+	local dx<const> = challenger.x - (referee.x >>> 16)
+	local dy<const> = challenger.y - (referee.y >>> 16)
 	if ((dx + sight_range) & 65535) >= 2 * sight_range or ((dy + sight_range) & 65535) >= 2 * sight_range then return end
 	local heading<const> = geo.polar(dx, dy)
 	if ((heading - referee.facing + half_view) & 255) < 2 * half_view then return heading end

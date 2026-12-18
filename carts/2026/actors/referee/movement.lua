@@ -16,8 +16,8 @@ end
 -- random stream for a direction which cannot trigger that gesture.
 local observe<const> = function(self)
 	local match<const> = self.scene.members.match
-	local dx<const> = match.ball.x//65536-self.x//65536
-	local dy<const> = match.ball.y//65536-self.y//65536
+	local dx<const> = (match.ball.x >>> 16)-(self.x >>> 16)
+	local dy<const> = (match.ball.y >>> 16)-(self.y >>> 16)
 	self.busy=false
 	self.aim=geo.polar(dx,dy)&0xf0
 	local octant<const> = (self.aim+16)&0xe0
@@ -91,7 +91,7 @@ end
 local chase<const> = function(self)
 	local match<const> = self.scene.members.match
 	local target<const> = match.invader.focus
-	local x<const>,y<const> = self.x//65536,self.y//65536
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
 	local dx<const>,dy<const> = target.x-x,target.y-y
 	-- 20F96 tests reach before 20F9C renews the exhausted vector.
 	local reached<const> = within_reach(dx,dy)
@@ -119,7 +119,7 @@ end
 local wait_for_invader<const> = function(self)
 	if self.check_in==0 then
 		local target<const> = self.scene.members.match.invader.focus
-		local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
+		local dx<const>,dy<const> = target.x-(self.x >>> 16),target.y-(self.y >>> 16)
 		if not within_reach(dx,dy) then return '/escort' end
 		self.aim=geo.polar(dx,dy)
 	end
@@ -130,7 +130,7 @@ end
 
 local escort<const> = function(self)
 	local target<const> = self.scene.members.match.invader.focus
-	local dx<const>,dy<const> = target.x-self.x//65536,target.y-self.y//65536
+	local dx<const>,dy<const> = target.x-(self.x >>> 16),target.y-(self.y >>> 16)
 	if self.check_in==0 then
 		if within_reach(dx,dy) then return '/watch_invader' end
 		self.aim=geo.polar(dx,dy)
@@ -144,7 +144,7 @@ local escort<const> = function(self)
 end
 
 local centre_run<const> = function(self)
-	local x<const>,y<const> = self.x//65536,self.y//65536
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
 	approach(self,x,y,-x,0x1000-y,36)
 end
 
@@ -153,7 +153,7 @@ end
 local line_run<const> = function(self)
 	local restart<const> = self.scene.members.match.set_piece
 	local throwing<const> = restart.kind==throw_in
-	local x<const>,y<const> = self.x//65536,self.y//65536
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
 	local left<const> = restart.x<(throwing and x or 0)
 	self.mirror=left
 	local dx<const> = restart.x+(left and 256 or -256)-x
@@ -164,7 +164,7 @@ end
 -- 20948: approach one body length short of the offender.
 local card_run<const> = function(self)
 	local offender<const> = self.scene.members.match.set_piece.offender
-	local x<const>,y<const> = self.x//65536,self.y//65536
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
 	approach(self,x,y,offender.x-x,offender.y-y+(offender.y>=y and -256 or 256),32)
 end
 
@@ -176,8 +176,8 @@ local free_kick_run<const> = function(self)
 	local angle<const> = geo.polar(restart.x-goal,restart.y-pitch.restart_split)
 	local quarter<const> = restart.side==0 and -64 or 64
 	local dx<const>,dy<const> = geo.vector(angle+(restart.y<pitch.restart_split and -quarter or quarter),0x300)
-	local x<const>,y<const> = self.x//65536,self.y//65536
-	approach(self,x,y,restart.x+dx//65536-x,restart.y+dy//65536-y,20)
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
+	approach(self,x,y,restart.x+(dx >>> 16)-x,restart.y+(dy >>> 16)-y,20)
 end
 
 local run<const> = function(plan,stride,arrival)

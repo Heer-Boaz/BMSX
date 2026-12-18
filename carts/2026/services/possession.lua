@@ -44,8 +44,8 @@ local resolve_power_contact<const> = function(match)
 	local ball<const> = match.ball
 	ball.contact_delay=0 -- 7A90: a powered flight cancels pass protection before testing the box.
 	local keeper<const> = match.teams[1-(ball.flags&1)].goalkeeper
-	if ((ball.x//65536-keeper.x+40)&65535)<80 and ((ball.y//65536-keeper.y+32)&65535)<64
-		and ((ball.z//65536-keeper.z)&65535)<0x1c0 then
+	if (((ball.x >>> 16)-keeper.x+40)&65535)<80 and (((ball.y >>> 16)-keeper.y+32)&65535)<64
+		and (((ball.z >>> 16)-keeper.z)&65535)<0x1c0 then
 		return keeper.actioneffects:trigger(keeper_effects.power_contact)
 	end
 	return false
@@ -54,7 +54,7 @@ end
 -- 81EA: in slot order, stop at the first accepted contact.
 local scan<const> = function(match,first,last,half_width,half_depth)
 	local ball<const> = match.ball
-	local x<const>,y<const>,z<const> = ball.x//65536,ball.y//65536,ball.z//65536
+	local x<const>,y<const>,z<const> = ball.x >>> 16,ball.y >>> 16,ball.z >>> 16
 	local actors<const>,width<const>,height<const> = match.players,2*half_width+1,2*half_depth+1
 	for index=first,last do
 		local player<const> = actors[index]

@@ -33,7 +33,7 @@ local jump_speed<const> = 16
 local jump_turns<const> = 2*jump_speed+1
 local jump_step<const> = function(player,frame)
 	local turn<const> = frame+1
-	local height<const> = turn*(jump_turns-turn)//2
+	local height<const> = turn*(jump_turns-turn) >>> 1
 	local pose<const> = turn>jump_speed+1 and 16 or 8
 	player.z,player.draw_z=height,height
 	player.graphic=kit.lap+pose+(((player.facing+16)&255)>>5)
@@ -45,9 +45,9 @@ end
 local leap_turns<const> = 24
 local leap<const> = function(player,frame)
 	local part<const>,turn<const> = player.celebration,frame+1
-	player.x=(part.launch_x+part.vx*turn)//65536
-	player.y=(part.launch_y+part.vy*turn)//65536
-	local height<const> = (0xd0000*turn-0xe000*(turn*(turn-1)//2))//65536
+	player.x=(part.launch_x+part.vx*turn) >>> 16
+	player.y=(part.launch_y+part.vy*turn) >>> 16
+	local height<const> = (0xd0000*turn-0xe000*(turn*(turn-1) >>> 1)) >>> 16
 	player.z,player.draw_z,player.graphic=height,height,part.base
 end
 
@@ -60,8 +60,8 @@ local slide_step<const> = function(player,frame)
 	if frame==slide_drag_turns then group.raised=true;return end
 	local route<const> = player.route
 	route.fx,route.fy=route.fx+route.vx,route.fy+route.vy
-	route.vx,route.vy=route.vx-route.vx//32,route.vy-route.vy//32
-	player.x,player.y=route.fx//65536,route.fy//65536
+	route.vx,route.vy=route.vx-(route.vx >>> 5),route.vy-(route.vy >>> 5)
+	player.x,player.y=route.fx >>> 16,route.fy >>> 16
 	group.x,group.y=player.x,player.y
 end
 

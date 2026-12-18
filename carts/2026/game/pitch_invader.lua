@@ -30,8 +30,8 @@ end
 -- program enters at 2560a + 25e = 25868, not the alternative 257d0.
 local arrive<const> = function(match)
 	local target<const> = match.tracking.lock or match.ball
-	local x<const> = math.max(-0x1700,math.min(0x1700,target==match.ball and target.x//65536 or target.x))
-	local y<const> = target==match.ball and target.y//65536 or target.y
+	local x<const> = math.max(-0x1700,math.min(0x1700,target==match.ball and target.x >>> 16 or target.x))
+	local y<const> = target==match.ball and target.y >>> 16 or target.y
 	local direction<const> = x>=0 and 1 or -1
 	local focus<const> = {x=x-2048*direction,y=(y<0xe80 and 0x300 or 0x1500)+(random(match)&511),facing=0}
 	match.invader={x=focus.x-1024*direction,y=focus.y,direction=direction,focus=focus,run_frame=0}
@@ -45,7 +45,7 @@ local run<const> = function(match)
 	actor.x=actor.x+12*actor.direction
 	actor.focus.x=actor.x
 	actor.run_frame=actor.run_frame+1
-	actor.graphic=0x149c+6+(actor.run_frame//8)%6
+	actor.graphic=0x149c+6+(actor.run_frame >>> 3)%6
 end
 
 -- 258b8: turn, surprise, then four waves. The last two poses alternate
@@ -69,7 +69,7 @@ end
 local leave<const> = function(match,frame)
 	local actor<const> = match.invader
 	actor.x=actor.x+8*actor.direction
-	actor.graphic=0x149c+34+(frame//8)%6
+	actor.graphic=0x149c+34+(frame >>> 3)%6
 	local scale<const>,sx<const>,sy<const> = camera.project(match,actor.x,actor.y,0)
 	if scale<=0 or sx< -224 or sx>=224 or sy< -104 or sy>=248 then
 		match.state_machines:dispatch('invader_departed')

@@ -67,7 +67,7 @@ local register<const> = function()
 			entering_state = function(self)
 				self.x, self.y = self.route.x, self.route.y
 				local ball<const> = self.scene.members.match.ball
-				local heading<const> = (geo.polar(ball.x // 65536 - self.x, ball.y // 65536 - self.y) + 16) & 0xe0
+				local heading<const> = (geo.polar((ball.x >>> 16) - self.x, (ball.y >>> 16) - self.y) + 16) & 0xe0
 				self.celebration.heading = heading
 				-- Even a player already facing the ball submits one ready stance.
 				motion.turn(self, heading)

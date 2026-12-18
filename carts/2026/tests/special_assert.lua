@@ -29,7 +29,7 @@ local fire<const> = function(v,sec,tick,move)
 	assert(total==(v==0 and 195 or (v==1 and 221 or 234)) and caption==110,'World cut to kick: '..total..' / '..caption)
 	assert(not b.parked and m.owner==g.actor and not g.actor.has_ball)
 	assert(b.speed==64 and b.heading==128 and b.flags&0x300==(v==2 and 0x300 or 0x100))
-	assert(b.z//65536==(v==1 and 0x60 or 0x120))
+	assert(b.z >>> 16==(v==1 and 0x60 or 0x120))
 	for i=1,400 do
 		match.advance(m,0)
 		if goals[0]~=home or b.flags&0x100==0 then break end
@@ -56,7 +56,7 @@ local cross<const> = function(y)
 	local effects<const> = m.field_effects
 	for i=1,effects.visible do
 		local particle<const> = effects.draws[i]
-		if particle.draw_x==b.x//65536 then return m,true end
+		if particle.draw_x==b.x >>> 16 then return m,true end
 	end
 	return m,false
 end
@@ -78,7 +78,7 @@ local parry<const> = function(seed,peak,landing)
 	local highest=0
 	for tick=2669,landing do
 		ball:advance(tick)
-		highest=math.max(highest,ball.z//65536)
+		highest=math.max(highest,ball.z >>> 16)
 		if tick<landing then assert(ball.z>0,'early bounce') end
 	end
 	assert(highest==peak and ball.z==0 and ball.speed==24,'parry arc '..highest)
@@ -145,7 +145,7 @@ return {kind='unit',phase_cycles={second_extension=635040000,extension_after_hyp
 		ball:advance(2668)
 		keeper:update()
 		local runner<const> = m.players[1]
-		runner.x,runner.y=ball.x//65536,ball.y//65536
+		runner.x,runner.y=ball.x >>> 16,ball.y >>> 16
 		possession.resolve_contacts(m)
 		assert(runner.has_ball,'pass protection must not block a rebound')
 		m.scene:dispose()
@@ -208,8 +208,8 @@ return {kind='unit',phase_cycles={second_extension=635040000,extension_after_hyp
 			end
 			match.advance(m,0)
 			assert(m.net.graphic==0,'late second strike after the keeper hit the net')
-			if tick==2690 then assert(ball.x//65536==-0x1e00,'keeper rebound slowed by the mesh') end
-			if tick==2767 then assert(m.score.goals[0]==1 and ball.x//65536==-0x2806) end
+			if tick==2690 then assert(ball.x >>> 16==-0x1e00,'keeper rebound slowed by the mesh') end
+			if tick==2767 then assert(m.score.goals[0]==1 and ball.x >>> 16==-0x2806) end
 		end
 		m.scene:dispose()
 	end,

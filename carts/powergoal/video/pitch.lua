@@ -36,7 +36,7 @@ end
 -- Broadcast follow view for the open match. World X and Y grow opposite to
 -- screen axes on the flipped F3. Pitch planes and player inputs share one
 -- orientation. Camera coordinates are presentation only, never actor input.
-local px<const> = function(x) return 160+(cx-x) // 16 end
+local px<const> = function(x) return 160+((cx-x) >>> 4) end
 local py<const> = function(y) return 111+(cy-y) // 20 end
 
 local line<const> = function(x0, y0, x1, y1)
@@ -129,15 +129,15 @@ local present<const> = function(m, target)
 		local a<const>, x<const>, y<const> = actors[j], xs[j], ys[j]
 		if a.slot==10 then
 			for i=1,a.draw_count do
-				sprites.draw(batch,a.ids[i],a.draw_kits[i],px(signed16(a.xs[i])),py(a.ys[i])-signed16(a.zs[i]) // 16)
+				sprites.draw(batch,a.ids[i],a.draw_kits[i],px(signed16(a.xs[i])),py(a.ys[i])-(signed16(a.zs[i]) >>> 4))
 			end
-		else sprites.draw(batch,a.graphic,a.kit,x,y-signed16(a.height) // 16) end
+		else sprites.draw(batch,a.graphic,a.kit,x,y-(signed16(a.height) >>> 4)) end
 		if a == m.selected then
-			local head<const> = y-signed16(a.height) // 16
+			local head<const> = y-(signed16(a.height) >>> 4)
 			batch:triangle(x-4,head-32,x+4,head-32,x,head-27,0xffffda46)
 		end
 	end
-	if not m.ball_stopped then sprites.draw(batch,0x295,0,bx,by-b.z // 16) end
+	if not m.ball_stopped then sprites.draw(batch,0x295,0,bx,by-(b.z >>> 4)) end
 	-- Radar communicates where the goal/teammates are beyond the camera.
 	batch:rect(225,178,318,222,0xff123c39)
 	batch:rect(227,180,316,220,0xff247754)

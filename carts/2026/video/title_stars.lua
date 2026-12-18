@@ -32,7 +32,7 @@ local launch<const> = function(cabinet)
 		local spread<const> = random(cabinet)&255
 		local travel<const> = 416*birth-3*birth*(birth-1)
 		star.velocity=(416-6*birth)<<11
-		star.x=((253-(travel+31)//32)<<16)+spread*spread*spread
+		star.x=((253-((travel+31) >>> 5))<<16)+spread*spread*spread
 		star.y=60-(random(cabinet)>>10)
 		ink_phase[star.first]=ink_phase[star.first]+1
 		ink_phase[star.last]=ink_phase[star.last]-1
@@ -58,10 +58,10 @@ local draw<const> = function(batch,tick)
 			local age<const> = tick-star.first
 			local frame<const> = star.strip+3*age
 			local size<const> = programs[frame+2]
-			local x<const> = 160-((star.x+(age+1)*star.velocity)//65536)-size//2
+			local x<const> = 160-((star.x+(age+1)*star.velocity) >>> 16)-(size >>> 1)
 			if x<320 and x+size>0 then
 				image.draw_source_rect(sheet,batch,programs[frame],programs[frame+1],size,size,
-					x,star.y-size//2,0xffffffff,0,0,inks[0x159+(phase&3)])
+					x,star.y-(size >>> 1),0xffffffff,0,0,inks[0x159+(phase&3)])
 			end
 		end
 	end

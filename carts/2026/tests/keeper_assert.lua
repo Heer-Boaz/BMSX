@@ -87,7 +87,7 @@ local replay<const> = function(t,e,last,fx,fy,face,gait,x,y,z,vz,heading,r,ek,eb
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const>,b<const> = m.players[11],m.ball
 	m.flow:transition_to('/open_play');m.rng=r
-	a.fx,a.fy,a.x,a.y=fx,fy,fx//65536,fy//65536
+	a.fx,a.fy,a.x,a.y=fx,fy,fx >>> 16,fy >>> 16
 	a.facing,a.gait=face,gait;a.visible=true
 	b.kicks=1;b.flags=0x5001;b.x,b.y,b.z,b.vz=x,y,z,vz;b.speed=54;b.heading=heading
 	local hk,hb=0x811c9dc5,0x811c9dc5
@@ -216,7 +216,7 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 			keeper:update()
 			ball:advance(tick)
 		end
-		assert(ball.speed==27 and ball.y//65536==3691,'lob did not rebound')
+		assert(ball.speed==27 and ball.y >>> 16==3691,'lob did not rebound')
 		m.cup.special_menu=true
 		local pad<const> = m.cup.pads[0]
 		pad.order,pad.curving=actions.banana,true
@@ -226,7 +226,7 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 			keeper:update()
 			ball:advance(tick)
 		end
-		assert(ball.x//65536==6328 and ball.y//65536==3638,'rebound '..(ball.x//65536)..','..(ball.y//65536))
+		assert(ball.x >>> 16==6328 and ball.y >>> 16==3638,'rebound '..(ball.x >>> 16)..','..(ball.y >>> 16))
 		m.scene:dispose()
 	end,
 	turn_after_deflected_lob=function()
@@ -321,7 +321,7 @@ return {kind='unit',phase_cycles={open_play_both_goals=67737600},tests={
 				possession.resolve_contacts(m)
 				assert(keeper.z==0 and keeper.has_ball,'expected a standing reception')
 			else
-				assert(keeper.z==29 and ball.speed==27 and ball.x//65536<6472,
+				assert(keeper.z==29 and ball.speed==27 and ball.x >>> 16<6472,
 					'low parry from '..height..': jump '..keeper.z..', ball speed '..ball.speed)
 			end
 			m.scene:dispose()

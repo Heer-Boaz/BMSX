@@ -49,7 +49,7 @@ local leap<const> = function(match)
 	player.layer2, player.layer3, player.plain = 0, 0, 0
 	focus(match)
 	local dx<const>, dy<const> = geo.vector(player.facing, 64)
-	shot.step_x, shot.step_y = dx // 131072, dy // 131072
+	shot.step_x, shot.step_y = dx >>> 17, dy >>> 17
 end
 
 -- 10c6e: the ball drops independently until the freeze stops both tasks.
@@ -226,7 +226,7 @@ local publish<const> = function(match)
 	shot.scale, shot.col, shot.row = camera.project(match, player.x, player.y, player.z)
 	if shot.boot then
 		local ball<const> = match.ball
-		shot.bs, shot.bcol, shot.brow = camera.project(match, ball.x // 65536, ball.y // 65536, ball.z // 65536)
+		shot.bs, shot.bcol, shot.brow = camera.project(match, ball.x >>> 16, ball.y >>> 16, ball.z >>> 16)
 	end
 end
 

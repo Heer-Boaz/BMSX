@@ -302,8 +302,8 @@ return {kind='unit',phase_cycles={french_attack_before_and_after_goal=635040000,
 		local receiver<const> = m.owner
 		match.advance(m,0)
 		local ball<const> = m.ball
-		assert(receiver.has_ball and math.abs(ball.x//65536-receiver.x)<0x40
-			and math.abs(ball.y//65536-receiver.y)<0x40,'first touch ran away from the boot')
+		assert(receiver.has_ball and math.abs((ball.x >>> 16)-receiver.x)<0x40
+			and math.abs((ball.y >>> 16)-receiver.y)<0x40,'first touch ran away from the boot')
 		for tick=2884,2918 do
 			match.advance(m,0)
 			assert(receiver.has_ball,'early turnover')

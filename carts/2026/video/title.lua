@@ -19,7 +19,7 @@ local bands<const> = function(batch,tick)
 	if elapsed<0 then return end
 	local brake<const> = math.min(57,math.max(0,elapsed-97))
 	local distance<const> = math.min(154,elapsed)*128-brake*(brake-1)+math.max(0,elapsed-154)*16
-	local right<const>,left<const> = 1+(distance+31)//32,321-distance//32
+	local right<const>,left<const> = 1+((distance+31) >>> 5),321-(distance >>> 5)
 	local pattern<const> = image.acquire(batch,rom.image_title_pattern)
 	if batch.word_count+175>batch.word_capacity then list.submit(batch) end
 	for row=0,6 do
@@ -38,9 +38,9 @@ local heading<const> = function(batch,n)
 		local t<const> = math.min(n,70)
 		local back<const> = n-t
 		local travel<const> = 416*t-3*t*(t-1)-96*back-3*back*(back-1)
-		x=-421+(travel+31)//32
+		x=-421+((travel+31) >>> 5)
 		if n<42 then
-			art.draw(batch,0x62+(((14-n)>>2)&3),0,-37+(travel+416-6*n+31)//32,64,256,256)
+			art.draw(batch,0x62+(((14-n)>>2)&3),0,-37+((travel+416-6*n+31) >>> 5),64,256,256)
 		end
 	end
 	images.panel(batch,rom.image_title_logo,x,0,320,80,0)

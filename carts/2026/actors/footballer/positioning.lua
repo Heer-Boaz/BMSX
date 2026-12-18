@@ -36,7 +36,7 @@ end
 local position<const> = function(match, player, x, y, stop)
 	local heading<const>, distance<const> = geo.polar(x - player.x, y - player.y)
 	if distance <= stop then stand(player); return end
-	player.boost = player.boost + (math.min(distance, 640) - 640) // 64
+	player.boost = player.boost + ((math.min(distance, 640) - 640) >>> 6)
 	if ((heading - player.target + 3) & 255) > 6 then player.target = heading end
 	run_step(match,player)
 end
@@ -54,7 +54,7 @@ local intercept_landing<const> = function(self,direct)
 	else
 		local heading<const> = geo.polar((self.side==0 and 0x1a00 or -0x1a00)-x,0xe80-y)
 		local dx<const>,dy<const> = geo.vector(heading,768)
-		position(match,self,x+dx//65536,y+dy//65536,64)
+		position(match,self,x+(dx >>> 16),y+(dy >>> 16),64)
 	end
 end
 
@@ -106,9 +106,9 @@ local screen_goal<const> = function(self)
 	if not self.defending then return '/recover' end
 	local match<const> = self.scene.members.match
 	local ball<const> = match.ball
-	local bx<const>, by<const> = ball.x // 65536, ball.y // 65536
+	local bx<const>, by<const> = ball.x >>> 16, ball.y >>> 16
 	local heading<const>, distance<const> = geo.polar(
-		bx + ((self.side==0 and 0x1900 or -0x1900) - bx) // 2 - self.x, by + (0xe80 - by) // 2 - self.y)
+		bx + (((self.side==0 and 0x1900 or -0x1900) - bx) >>> 1) - self.x, by + ((0xe80 - by) >>> 1) - self.y)
 	if distance <= 64 then return '/shape' end
 	self.target = heading
 	local x<const>, y<const> = self:step_for_ai()
@@ -234,7 +234,7 @@ local register<const> = function()
 				end,
 				update=function(self)
 					local ball<const> = self.mark
-					self.target=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
+					self.target=geo.polar((ball.x >>> 16)-self.x,(ball.y >>> 16)-self.y)
 					self:turn_toward(self.target)
 					self:set_ready_stance()
 				end,

@@ -121,10 +121,10 @@ local boundaries<const> = function(m)
 		if b.y < 0xd30 or b.y > 0x12d0 or b.z > 0x250 then
 			b.owner.flags = b.owner.flags & 0xffbf
 			b.flags, b.flight, b.curve, b.protection = (b.flags & 0x47ff) | 4, -1, 0, 0xffff
-			b.angle = (128-b.angle-((((m.rng >> 8) ~ 128)-128) // 8)) & 255
-			b.speed = b.speed-(b.speed // 4)
+			b.angle = (128-b.angle-((((m.rng >> 8) ~ 128)-128) >>> 3)) & 255
+			b.speed = b.speed-(b.speed >>> 2)
 			local hi<const> = signed16(b.vz >> 16)
-			b.vz = ((hi-(hi // 4)) << 16) | (b.vz & 0xffff)
+			b.vz = ((hi-(hi >>> 2)) << 16) | (b.vz & 0xffff)
 			b.x = x < 0 and 0xe400 or 0x1c00
 			m.impact = (m.impact+16) & 0xffff
 			sound(m,0x70); sound(m,0x89)

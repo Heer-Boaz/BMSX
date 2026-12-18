@@ -66,9 +66,9 @@ end
 
 -- 1d216 anchors PF zoom/scroll at the centre of the 320x224 active area.
 local frame<const> = function(batch,id,x,y,w,h,unit,flip,clut)
-	local left = 160+((x-160)*unit)//256
-	if flip==1 then left=left+(-w*unit)//256 end
-	panel(batch,id,left,112+((y-112)*unit)//256,(w*unit)//256,(h*unit)//256,flip,nil,clut)
+	local left = 160+(((x-160)*unit) >>> 8)
+	if flip==1 then left=left+((-w*unit) >>> 8) end
+	panel(batch,id,left,112+(((y-112)*unit) >>> 8),(w*unit) >>> 8,(h*unit) >>> 8,flip,nil,clut)
 end
 
 local lighten<const> = function(batch,lift)
@@ -104,7 +104,7 @@ local background<const> = function(batch,tick,minimum_ink)
 		local upper<const>: *ic_start_line = &lines[y]
 		local lower<const>: *ic_start_line = &lines[math.min(223,bottom)]
 		local middle<const>: *ic_start_line = &lines[(y+bottom)>>1]
-		local phase<const> = (63+tick+((v//32)%6)*64)<<8
+		local phase<const> = (63+tick+((v >>> 5)%6)*64)<<8
 		local a<const>,b<const> = phase+upper.offset,phase+lower.offset
 		local du<const>,dv<const> = upper.step,lower.step
 		local u=math.min(a,b)

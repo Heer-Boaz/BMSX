@@ -89,8 +89,8 @@ function schoorsteen_foe:on_destroyed(projectile)
 	if self.ray_direction == -1 then
 		local x<const>, y<const> = self:get_global_position()
 		self:set_global_position(
-			x - (large_explosion_size - self.body_width) // 2,
-			y - (large_explosion_size - self.body_height) // 2)
+			x - ((large_explosion_size - self.body_width) >>> 1),
+			y - ((large_explosion_size - self.body_height) >>> 1))
 	end
 	ground_foe.on_destroyed(self, projectile)
 end
@@ -229,7 +229,7 @@ local register_definition<const> = function(def_id, idle_image, firing_image, ge
 			idle_image = idle_image, firing_image = firing_image,
 			body_width = geometry.width, body_height = geometry.height,
 			ray_direction = geometry.direction,
-			ray_origin_x = (geometry.width - schoorsteen_ray_tile_size) // 2,
+			ray_origin_x = (geometry.width - schoorsteen_ray_tile_size) >>> 1,
 			ray_origin_y = geometry.ray_origin_y,
 			small_fry = false,
 			stage_scroll_width = geometry.width,

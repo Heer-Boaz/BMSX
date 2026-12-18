@@ -93,7 +93,7 @@ local partner<const> = {
 	update = function(player)
 		local route<const> = player.route
 		route.fx, route.fy = route.fx + route.vx, route.fy + route.vy
-		player.x, player.y = route.fx // 65536, route.fy // 65536
+		player.x, player.y = route.fx >>> 16, route.fy >>> 16
 		route.remaining = route.remaining - 1
 		if route.remaining > 0 then return end
 		if route.mark == 3 then

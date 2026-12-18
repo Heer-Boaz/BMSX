@@ -29,7 +29,7 @@ local crossing<const> = function(goalkeeper,ball_x,ball_y,cos_heading,sin_headin
 		else
 			local intercept<const> = ball_y*256-ball_x*slope
 			x=s16(divs(divs(goalkeeper.x<<16,slope)+goalkeeper.y*256-intercept,s16(slope-divs(-65536,slope))))
-			y=s16((x*slope+intercept)//256)
+			y=s16((x*slope+intercept) >>> 8)
 		end
 	end
 	return x,y
@@ -37,7 +37,7 @@ end
 local arrival<const> = function(ball,x,y,ball_x,ball_y)
 	local _<const>,distance<const> = geo.polar(x-ball_x,y-ball_y)
 	local arrival_ticks<const> = distance//ball.speed
-	return arrival_ticks,s16((ball.z>>16)+((ball.vz*arrival_ticks-(ball.flags&0x2000~=0 and 0xd000 or 0xf000)*arrival_ticks*arrival_ticks)//65536))
+	return arrival_ticks,s16((ball.z>>16)+((ball.vz*arrival_ticks-(ball.flags&0x2000~=0 and 0xd000 or 0xf000)*arrival_ticks*arrival_ticks) >>> 16))
 end
 
 -- 116d0 predicts the goal-plane crossing; 11882 first tries the nearer
@@ -46,14 +46,14 @@ end
 local plan_save<const> = function(goalkeeper,match,ball)
 	local shot_heading<const> = ball.heading & 255
 	local cos_heading<const>,sin_heading<const> = s16(cosine[shot_heading]),s16(cosine[(shot_heading+192)&255])
-	local ball_x<const>,ball_y<const> = ball.x//65536,ball.y//65536
+	local ball_x<const>,ball_y<const> = ball.x >>> 16,ball.y >>> 16
 	local goal_x<const> = goalkeeper.side==0 and pitch.goal_line or -pitch.goal_line
 	local goal=false
 	if cos_heading~=0 and ((cos_heading<0)==(goalkeeper.side==1)) then
 		local slope=divs(sin_heading*256,cos_heading)
 		if slope< -32768 or slope>32767 then slope=0 end -- DIVS.V at 116f8
-		local y<const> = s16(ball_y-(slope*ball_x)//256+(slope*goal_x)//256)
-		goalkeeper.line_x,goalkeeper.line_y=goal_x+(-256*cos_heading)//65536,y+(-256*sin_heading)//65536
+		local y<const> = s16(ball_y-((slope*ball_x) >>> 8)+((slope*goal_x) >>> 8))
+		goalkeeper.line_x,goalkeeper.line_y=goal_x+((-256*cos_heading) >>> 16),y+((-256*sin_heading) >>> 16)
 		goal=y>=0xa80 and y<0x1180
 	end
 	-- 11486 / 11524: an on-target shot stays excluded from pass coverage
@@ -64,7 +64,7 @@ local plan_save<const> = function(goalkeeper,match,ball)
 		-- 114B0: 75A6 doubles the Q15 products, as geo.vector does.
 		-- Test the full projected depth but only the midpoint across goal.
 		local dx<const>,dy<const> = geo.vector(shot_heading,ball.speed*32)
-		goal=math.abs(s16(ball_x+dx//65536))>0x1880 and ((s16(ball_y*2+dy//65536)//2-0xb00)&65535)<0x600
+		goal=math.abs(s16(ball_x+(dx >>> 16)))>0x1880 and (((s16(ball_y*2+(dy >>> 16)) >>> 1)-0xb00)&65535)<0x600
 	end
 	if not goal or ball.speed==0 or ball.flags&ball_flags.power_mask~=0 then return end
 	local x,y=crossing(goalkeeper,ball_x,ball_y,cos_heading,sin_heading)
@@ -124,8 +124,8 @@ local contact<const> = function(match,goalkeeper,parry_only)
 	if goalkeeper.touched then return end
 	if not parry_only and not match:has_tag('live_play') then return end
 	local ball<const> = match.ball
-	if (((ball.x//65536-goalkeeper.x)+64)&65535)>128 or (((ball.y//65536-goalkeeper.y)+48)&65535)>96 or
-		((ball.z//65536-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
+	if ((((ball.x >>> 16)-goalkeeper.x)+64)&65535)>128 or ((((ball.y >>> 16)-goalkeeper.y)+48)&65535)>96 or
+		(((ball.z >>> 16)-goalkeeper.z)&65535)>=(goalkeeper.low_jump and 0x1c0 or 0x218) then return end
 	-- 11FDC / 12058: a new kick can arrive during an earlier save.
 	-- Hyper bypasses the power check. Failure re-enters 1101A immediately,
 	-- not via the ball task's pending contact on the next field turn.
@@ -136,7 +136,7 @@ local contact<const> = function(match,goalkeeper,parry_only)
 		ball.flags=ball.flags&ball_flags.clear_power
 	end
 	goalkeeper.touched=true
-	goalkeeper.vx,goalkeeper.vy=goalkeeper.vx//2,goalkeeper.vy//2
+	goalkeeper.vx,goalkeeper.vy=goalkeeper.vx >>> 1,goalkeeper.vy >>> 1
 	if not parry_only and random.succeeds(match,goalkeeper.catch_skill) then
 		match.flow:transition_to('/keeper_possession')
 		sound.play(cues.keeper_catch)
@@ -146,7 +146,7 @@ local contact<const> = function(match,goalkeeper,parry_only)
 		return
 	end
 	sound.play(cues.keeper_parry) -- 1207A
-	ball.vz=math.max(0,ball.vz);ball.speed=ball.speed//2
+	ball.vz=math.max(0,ball.vz);ball.speed=ball.speed >>> 1
 	-- 120A2–120C0: a punch redirects the low byte. D9C0 still
 	-- steers from the full turn accumulated before contact.
 	local angle<const> = (goalkeeper.side==0 and 128 or 0)+(random.advance(match)&63)-32
@@ -170,7 +170,7 @@ local approach<const> = function(self)
 		motion.step(self,self.vx,self.vy)
 		self.gait=(self.gait+8)&65535
 		if self.shuffle_save then
-			self.move_heading=geo.polar(ball.x//65536-self.x,ball.y//65536-self.y)
+			self.move_heading=geo.polar((ball.x >>> 16)-self.x,(ball.y >>> 16)-self.y)
 			self.facing=geo.turn_toward(self.facing,self.move_heading)
 			self.movement=state.movement.shuffling
 		else
@@ -246,11 +246,11 @@ local airborne<const> = function(self)
 	local style<const> = self.save_style
 	flight_step(self)
 	-- 11DA2 and 11DC4 both step on the transition into descent.
-	if style==state.style.reaching_catch and not self.apex and (self.jump_vz<0 or self.fz//65536<=0) then
+	if style==state.style.reaching_catch and not self.apex and (self.jump_vz<0 or self.fz >>> 16<=0) then
 		self.apex=true
 		flight_step(self)
 	end
-	self.z=self.fz//65536
+	self.z=self.fz >>> 16
 	if self.z<=0 then
 		self.z,self.fz,self.draw_z=0,0,0
 		return landing[style]

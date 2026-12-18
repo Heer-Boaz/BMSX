@@ -46,13 +46,13 @@ end
 local approach<const> = function(footballer,ball)
 	if footballer.approach then
 		local dx<const>,dy<const> = geometry.vector(footballer.target,footballer.walk)
-		footballer.x,footballer.y=s16(footballer.x+dx//65536),s16(footballer.y+dy//65536)
+		footballer.x,footballer.y=s16(footballer.x+(dx >>> 16)),s16(footballer.y+(dy >>> 16))
 		turn(footballer,footballer.target)
 		footballer.moving=true
 		if ((footballer.home_x-footballer.x+0x30)&65535)<0x60 then footballer.approach=false end
 	else
 		footballer.x=footballer.home_x
-		footballer.target=geometry.polar((ball.x//65536)-footballer.x,(ball.y//65536)-footballer.y)
+		footballer.target=geometry.polar((ball.x >>> 16)-footballer.x,(ball.y >>> 16)-footballer.y)
 		turn(footballer,footballer.target)
 		footballer.moving=false;ready(footballer)
 	end
@@ -62,7 +62,7 @@ end
 local run<const> = function(footballer)
 	local dx<const>,dy<const> = geometry.vector(footballer.target,(footballer.has_ball and footballer.dribble or footballer.walk)+footballer.boost)
 	footballer.command=cpu_keys[footballer.target>>5];turn(footballer,footballer.target)
-	return s16(footballer.x+dx//65536),s16(footballer.y+dy//65536)
+	return s16(footballer.x+(dx >>> 16)),s16(footballer.y+(dy >>> 16))
 end
 
 local animate<const> = function(footballer,match)

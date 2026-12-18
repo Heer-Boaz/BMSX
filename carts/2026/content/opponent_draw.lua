@@ -9,7 +9,7 @@ local entrance<const> = {
 	apply=function(match,frame)
 		if frame<3 then return end
 		local step<const> = math.min(frame-3,31)
-		match.result.board_offset=(0x1420000-0x100000*step+0x3000*step*(step-1))//65536
+		match.result.board_offset=(0x1420000-0x100000*step+0x3000*step*(step-1)) >>> 16
 	end,
 }
 

@@ -3,7 +3,7 @@ local state<const> = require('actors/goalkeeper/states')
 -- 135c6/135e4/13624: the keeper carries two 16.16 registers even
 -- though the other actors read only the published integer halves.
 local move<const> = function(goalkeeper,velocity_x,velocity_y)
-	goalkeeper.fx,goalkeeper.fy=goalkeeper.fx+velocity_x,goalkeeper.fy+velocity_y;goalkeeper.x,goalkeeper.y=goalkeeper.fx//65536,goalkeeper.fy//65536
+	goalkeeper.fx,goalkeeper.fy=goalkeeper.fx+velocity_x,goalkeeper.fy+velocity_y;goalkeeper.x,goalkeeper.y=goalkeeper.fx >>> 16,goalkeeper.fy >>> 16
 end
 local inside<const> = function(x,y)
 	local depth<const> = math.abs(x)
@@ -24,7 +24,7 @@ local face_restart<const> = function(goalkeeper,heading)
 	local facing<const> = geometry.turn_toward(goalkeeper.facing,heading)
 	if facing==goalkeeper.facing then goalkeeper.facing=heading;return false end
 	goalkeeper.facing=facing
-	goalkeeper.x,goalkeeper.y=goalkeeper.fx//65536,goalkeeper.fy//65536
+	goalkeeper.x,goalkeeper.y=goalkeeper.fx >>> 16,goalkeeper.fy >>> 16
 	goalkeeper.movement=state.movement.ready
 	return true
 end

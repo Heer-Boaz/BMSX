@@ -45,7 +45,7 @@ local place<const> = function(self)
 	ball.speed,ball.vz,ball.parked=0,0,false
 	ball.flags=ball.flags&0xe41b
 	possession.claim(match,self)
-	self.x,self.y=self.fx//65536,self.fy//65536
+	self.x,self.y=self.fx >>> 16,self.fy >>> 16
 	self.movement=state.movement.ready
 	self.human_kick=match.teams[self.side].count>0
 	self.kick_command=(match.tick+match.field_clock)&3>1 and 62 or 63
@@ -68,9 +68,9 @@ end
 
 local run_up<const> = function(self)
 	local ball<const> = self.scene.members.match.ball
-	local heading<const>,distance<const> = geo.polar(ball.x//65536-self.fx//65536,ball.y//65536-self.fy//65536)
+	local heading<const>,distance<const> = geo.polar((ball.x >>> 16)-(self.fx >>> 16),(ball.y >>> 16)-(self.fy >>> 16))
 	local vx<const>,vy<const> = geo.vector(heading,math.max(0,distance-16))
-	self.run_dx,self.run_dy=(vx//65536)<<12,(vy//65536)<<12
+	self.run_dx,self.run_dy=(vx >>> 16)<<12,(vy >>> 16)<<12
 	self.kick_heading=heading
 	-- 131AE latches the composite independently of the changing facing.
 	self.base=kit.goal_kick+9*(((heading+16)&255)>>5)

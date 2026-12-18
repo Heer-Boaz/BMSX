@@ -11,7 +11,7 @@ local slide<const> = function(cabinet, frame)
 	local steps<const> = math.max(0, frame - 14)
 	local rise<const> = math.min(50, steps)
 	local fall<const> = steps - rise
-	cabinet.scroll = 0x3465 * (rise * (rise + 1) + fall * (99 - fall)) // 2
+	cabinet.scroll = 0x3465 * (rise * (rise + 1) + fall * (99 - fall)) >>> 1
 end
 
 return {

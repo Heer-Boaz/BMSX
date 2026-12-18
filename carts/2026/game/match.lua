@@ -206,7 +206,7 @@ function fixture:award_foul(offender,opponent,heading)
 		self:emit('crowd_foul')
 	end
 	-- 2081e: the formation starts from the actual midpoint until 17dd6.
-	self.stop_x,self.stop_y=(offender.x+opponent.x)//2,(offender.y+opponent.y)//2
+	self.stop_x,self.stop_y=(offender.x+opponent.x) >>> 1,(offender.y+opponent.y) >>> 1
 	local x<const>,y<const> = officiating.spot(self.stop_x,self.stop_y)
 	-- 207F2: latch one penalty record at contact, before a possible join.
 	local team<const> = self.teams[offender.side]
@@ -286,7 +286,7 @@ local advance_play<const> = function(match,keys)
 	end
 	-- No decision reads these records before the end of the opening wait.
 	if not ball.parked then
-		if match.tick>=opening.release_tick-1 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
+		if match.tick>=opening.release_tick-1 then relations.rank(match,match.ranks,ball.x >>> 16,ball.y >>> 16,true) end
 		if ball.flags&ball_flags.powered~=0 then possession.resolve_power_contact(match)
 		elseif ball.flags & ball_flags.boundary_mask == 0 and not match:has_tag('regroup') then possession.resolve_contacts(match) end
 		if not ball.parked then
@@ -294,15 +294,15 @@ local advance_play<const> = function(match,keys)
 			-- consumes the contact at its next field turn.
 			local official<const> = match.referee
 			if ball.speed>16 and not official.busy and (ball.z>>16)<448
-				and ((ball.x//65536-official.x//65536+40)&65535)<80
-				and ((ball.y//65536-official.y//65536+32)&65535)<64 then
+				and (((ball.x >>> 16)-(official.x >>> 16)+40)&65535)<80
+				and (((ball.y >>> 16)-(official.y >>> 16)+32)&65535)<64 then
 				official.state_machines:dispatch('ball_contact')
 			end
 			ball:advance(field_clock_tick)
 		end
 	end
 	if not serving and match:has_tag('keeper_service') then
-		match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
+		match.stop_x,match.stop_y=ball.x >>> 16,ball.y >>> 16
 		recall(match)
 	end
 	local pending<const> = match.set_piece

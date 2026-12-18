@@ -25,7 +25,7 @@ end
 function ball_actor:follow_boot(footballer)
 	if footballer.x==self.last_x and footballer.y==self.last_y then self.speed=0 end
 	self.last_x,self.last_y=footballer.x,footballer.y
-	local angle<const>,dist=geo.polar(self.x//65536-footballer.x,self.y//65536-footballer.y)
+	local angle<const>,dist=geo.polar((self.x >>> 16)-footballer.x,(self.y >>> 16)-footballer.y)
 	local d<const> = ((angle-footballer.facing+128)&255)-128
 	local reposition=false
 	if d==0 then
@@ -44,8 +44,8 @@ function ball_actor:follow_boot(footballer)
 	end
 	if reposition then
 		local dx<const>,dy<const> = geo.vector(self.heading,dist)
-		self.x=((footballer.x+dx//65536)<<16)|(self.x&65535)
-		self.y=((footballer.y+dy//65536)<<16)|(self.y&65535)
+		self.x=((footballer.x+(dx >>> 16))<<16)|(self.x&65535)
+		self.y=((footballer.y+(dy >>> 16))<<16)|(self.y&65535)
 	end
 	if dist<=self.inner then self.speed,self.vz=0x22,-0x130000 end
 end
@@ -67,7 +67,7 @@ function ball_actor:advance_flight(position,tick)
 			if hard then
 				self.vz=(-self.vz)>>1
 				if self.speed>32 or (self.vz>0x200000 and (position.y>>16)<=0x1a00) then
-					self.scene.members.match.field_effects:spray(position.x//65536,position.y//65536,self.heading)
+					self.scene.members.match.field_effects:spray(position.x >>> 16,position.y >>> 16,self.heading)
 				end
 			else self.vz=0 end
 			position.z=0
@@ -93,8 +93,8 @@ function ball_actor:advance(tick)
 	-- 7cb4..7cf6: on service re-entry clear only the out flags
 	-- whose plane is actually back in bounds.
 	if self.flags&ball_flags.reentering~=0 then
-		if math.abs(self.x//65536)<pitch.goal_line then self.flags=self.flags & ball_flags.clear_end_plane end
-		if ((self.y//65536-pitch.touchline)&65535)<=pitch.playing_width then self.flags=self.flags & ball_flags.clear_touchline end
+		if math.abs(self.x >>> 16)<pitch.goal_line then self.flags=self.flags & ball_flags.clear_end_plane end
+		if (((self.y >>> 16)-pitch.touchline)&65535)<=pitch.playing_width then self.flags=self.flags & ball_flags.clear_touchline end
 		if self.flags & ball_flags.boundary_mask==0 then self.flags=self.flags&~ball_flags.reentering end
 	end
 end
@@ -102,8 +102,8 @@ end
 -- 7FD0 skips both animation clocks, not the powered trail. Sample the
 -- field lens here, before task 4D shakes the camera, even on undrawn ticks.
 function ball_actor:animate(match,tick)
-	local x<const>,y<const> = self.x//65536,self.y//65536
-	local scale<const> = camera.project(match,x,y,self.z//65536)
+	local x<const>,y<const> = self.x >>> 16,self.y >>> 16
+	local scale<const> = camera.project(match,x,y,self.z >>> 16)
 	if scale>=0 and scale<=0x80000 then
 		self.spin=(self.spin+self.speed)&65535
 		if self.flags&ball_flags.hyper~=0 then match.chroma=(match.chroma+1)%31 end
@@ -123,7 +123,7 @@ end
 -- 7d12..7dcc: only the open goal mouth scores. A frame hit returns the
 -- centre one unit inside the pitch without disturbing the fraction.
 function ball_actor:resolve_boundaries(open_play)
-	local x<const>, y<const> = self.x // 65536, self.y // 65536
+	local x<const>, y<const> = self.x >>> 16, self.y >>> 16
 	local depth<const> = math.abs(x)
 	local net<const> = self.scene.members.net
 	local aperture = false
@@ -131,7 +131,7 @@ function ball_actor:resolve_boundaries(open_play)
 		aperture = net:advance(self)
 		-- 7D80 precedes the restart gate: a dead ball still hits the frame.
 		if aperture and (y < pitch.near_post + pitch.frame_width or y > pitch.far_post - pitch.frame_width
-			or self.z // 65536 > pitch.crossbar - pitch.frame_width) then
+			or self.z >>> 16 > pitch.crossbar - pitch.frame_width) then
 			self:emit('goal_frame_hit')
 			self.scene.members.match.highlight=weight.woodwork
 			self.flags = self.flags & ball_flags.clear_power

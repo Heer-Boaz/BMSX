@@ -30,7 +30,7 @@ local opponent<const> = function(batch,f)
 	if not offset then return end
 	local age<const> = f.next_team and f.age or 0
 	-- 2038A: after the zoom word carries only the photographs remain.
-	local lift<const> = 6*((age+1)//2)
+	local lift<const> = 6*((age+1) >>> 1)
 	if age>=64 then images.lighten(batch,lift);return end
 	local unit<const> = 65536//(256-((0x80+age*0x3fe)>>8))
 	for i=0,15 do
@@ -45,7 +45,7 @@ local opponent<const> = function(batch,f)
 	-- 205D6: ten is already on the incoming board. The clock shares
 	-- its zoom but not the 206D6 palette fade.
 	if age>0 then images.lighten(batch,lift) end
-	local sec<const> = not f.timer and 10 or math.max(0,f.timer-1)//64
+	local sec<const> = not f.timer and 10 or math.max(0,f.timer-1) >>> 6
 	if sec>=10 then frame(batch,board.countdown[1],144+offset,127,16,32,unit,0) end
 	frame(batch,board.countdown[sec%10],160+offset,127,16,32,unit,0)
 end
@@ -62,18 +62,18 @@ local draw<const> = function(batch,match)
 		images.panel(batch,(round==1 or round==5) and rom.image_result_opening or rom.image_result_round,0,0,320,224,0,nil,nil,reveal)
 	end
 	local figure<const> = figures[(round-1)%4+1]
-	images.panel(batch,figure.image,figure.x-f.player_x//65536,0,figure.w,figure.h,0)
+	images.panel(batch,figure.image,figure.x-(f.player_x >>> 16),0,figure.w,figure.h,0)
 	if scene=='opponent_select' then opponent(batch,f)
 	elseif scene=='champion' then
 		images.panel(batch,rom.image_announce_champion,f.caption_x,16,256,192,0)
 		-- 200D0: all five banks brighten together, +12 every four ticks.
-		if f.age>=250 then images.lighten(batch,12*(1+(f.age-250)//4)) end
+		if f.age>=250 then images.lighten(batch,12*(1+((f.age-250) >>> 2))) end
 	elseif scene=='qualified' then
 		for i=1,#f.panels do
 			local panel<const> = f.panels[i]
 			if panel.visible then
 				local p<const> = panel.pad
-				local x<const>,y<const> = 321-panel.scroll//64,64*i
+				local x<const>,y<const> = 321-(panel.scroll >>> 6),64*i
 				-- 20026 tests the row (bits 4/5 of 1dc80), not the
 				-- controller number. 1d3ba reverses the three PF cells.
 				if panel.face_on then
@@ -89,7 +89,7 @@ local draw<const> = function(batch,match)
 					if p.total>=10 then images.panel(batch,totals[p.total//10],x+224,y,16,32,0) end
 					images.panel(batch,totals[p.total%10],x+240,y,16,32,0)
 				end
-				images.panel(batch,seats[p.port],336-panel.x//64,y+16,48,16,0)
+				images.panel(batch,seats[p.port],336-(panel.x >>> 6),y+16,48,16,0)
 			end
 		end
 	end

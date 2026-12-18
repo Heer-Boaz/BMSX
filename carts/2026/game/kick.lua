@@ -51,7 +51,7 @@ end
 local pass_to<const> = function(match,kicker,tx,ty,speed)
 	if kicker~=match.owner then return end -- 846a, before touching any flight word
 	local ball<const> = match.ball
-	local angle<const>,distance<const> = geo.polar(tx-ball.x//65536,ty-ball.y//65536)
+	local angle<const>,distance<const> = geo.polar(tx-(ball.x >>> 16),ty-(ball.y >>> 16))
 	ball.flags=(ball.flags & 0x77ff)|0x3000
 	ball.land_x,ball.land_y,ball.land_ticks=tx,ty,distance//speed
 	rank(match,match.landing,tx,ty,false)
@@ -61,12 +61,12 @@ end
 local pass<const> = function(match,kicker,x,y,speed,reach)
 	local ball<const> = match.ball
 	local dx<const>,dy<const> = geo.vector(kicker.target,reach)
-	local tx<const>,ty<const> = s16(x+dx//0x20000),s16(y+dy//0x20000)
-	local ex<const>,ey<const> = s16(ball.x//65536-x),s16(ball.y//65536-y)
+	local tx<const>,ty<const> = s16(x+(dx >>> 17)),s16(y+(dy >>> 17))
+	local ex<const>,ey<const> = s16((ball.x >>> 16)-x),s16((ball.y >>> 16)-y)
 	if ex*ex+ey*ey>=0x1000 then
 		local fx<const>,fy<const> = geo.vector(kicker.target,0x80)
-		ball.x=((x+fx//0x20000)<<16)|(ball.x&65535)
-		ball.y=((y+fy//0x20000)<<16)|(ball.y&65535)
+		ball.x=((x+(fx >>> 17))<<16)|(ball.x&65535)
+		ball.y=((y+(fy >>> 17))<<16)|(ball.y&65535)
 	end
 	kicker.facing=kicker.target
 	ball.z=ball.z&65535 -- a9b4 belongs to the field pass, not to the shared release

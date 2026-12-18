@@ -41,7 +41,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	assert(g.taker==a,'wrong player appointed')
 	if aim then lineup(m,a.side,aim) end
 	a.fx,a.fy,a.facing=entry[1],entry[2],entry[3]
-	a.x,a.y=a.fx//65536,a.fy//65536;a.visible=true
+	a.x,a.y=a.fx >>> 16,a.fy >>> 16;a.visible=true
 	local ha,hp,hb,hs=0x811c9dc5,0x811c9dc5,0x811c9dc5,0x811c9dc5
 	local ci=1
 	for t=out+31,release+5 do
@@ -123,8 +123,8 @@ local outside_net<const> = function(side,y,heading,high,wall,speed)
 	assert(m.set_piece.kind==award and ball.speed==64,'miss before net contact')
 	match.advance(m,0)
 	assert(ball.speed==speed,'net contact speed '..ball.speed)
-	assert(ball.y//65536==wall and ball.heading==((-heading)&255),'side net did not return the ball')
-	if high then assert(ball.z//65536==0x260 and ball.vz==0x4dfff,'roof did not return the ball') end
+	assert(ball.y >>> 16==wall and ball.heading==((-heading)&255),'side net did not return the ball')
+	if high then assert(ball.z >>> 16==0x260 and ball.vz==0x4dfff,'roof did not return the ball') end
 	match.advance(m,0)
 	assert(ball.speed==speed and m.set_piece.kind==award and m.set_piece.side==1)
 	assert(m.score.goals[0]==0 and m.score.goals[1]==0)

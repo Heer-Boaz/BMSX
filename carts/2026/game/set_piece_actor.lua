@@ -72,7 +72,7 @@ local restart_in_hand<const> = function(match,side)
 	claim(match,goalkeeper)
 	-- Normal tracking follows the holder, then the released ball.
 	match.tracking.lock=nil
-	match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
+	match.stop_x,match.stop_y=ball.x >>> 16,ball.y >>> 16
 	recall(match)
 end
 return {strike=strike,pick=pick,whistle=whistle,restart_in_hand=restart_in_hand}

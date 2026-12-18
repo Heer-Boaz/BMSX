@@ -33,7 +33,7 @@ local backup<const> = function(order,player,ball)
 	local heading = ball.heading
 	if player.defending then
 		local goal_x<const> = player.side==0 and pitch.goal_line or -pitch.goal_line
-		heading=geo.polar(goal_x-ball.x//65536,pitch.restart_split-ball.y//65536)
+		heading=geo.polar(goal_x-(ball.x >>> 16),pitch.restart_split-(ball.y >>> 16))
 	end
 	for i=2,#order do
 		local angle<const> = (order[i].bearing-heading)&255
@@ -107,7 +107,7 @@ end
 -- publishes an opponent. Contacts use field coordinates for either.
 local mark_pose<const> = function(player)
 	local mark<const> = player.mark
-	if mark==player.scene.members.match.ball then return mark.x//65536,mark.y//65536,mark.heading end
+	if mark==player.scene.members.match.ball then return mark.x >>> 16,mark.y >>> 16,mark.heading end
 	return mark.x,mark.y,mark.facing
 end
 return {nearest=nearest,mark_pose=mark_pose,rank=rank,backup=backup,scan=scan,sweep=sweep,committed=committed,available=available,opponent_at=opponent_at}

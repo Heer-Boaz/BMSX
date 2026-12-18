@@ -20,7 +20,7 @@ local draw<const> = function(batch,piet,x,y,unit)
 		local head_y<const> = y+((56-math.round(piet.peek))*unit>>8)
 		art.draw(batch,kit.peeking_head,player.kit<<1,rim_x,head_y,unit,unit)
 	end
-	panel(batch,piet.cel,x-size//2,y-(size*7)//8,size,size,piet.direction==1 and 0 or 1)
+	panel(batch,piet.cel,x-(size >>> 1),y-((size*7) >>> 3),size,size,piet.direction==1 and 0 or 1)
 end
 
 return {draw=draw}

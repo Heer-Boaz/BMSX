@@ -44,7 +44,7 @@ local verify<const> = function(s, count, expected)
 		h = (h ~ s.sound) * 0x1000193
 		h = (h ~ a.action) * 0x1000193
 		if tick % 16 == 0 or tick == count then
-			assert(h == expected[(tick + 15) // 16], string.format('68020 divergence at interval %d: %08x', tick, h))
+			assert(h == expected[(tick + 15) >>> 4], string.format('68020 divergence at interval %d: %08x', tick, h))
 		end
 	end
 	assert(a.action == 0x14ba8, 'no tail JMP')

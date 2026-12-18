@@ -68,7 +68,7 @@ local shoot<const> = function(row,credits,intercept,delay)
 	end
 	assert(match.owner==runner and match.ball.speed==64)
 	assert(match.ball.flags&flags.power_mask==(row==actions.hyper and flags.power_mask or flags.powered))
-	assert(match.ball.z//65536==(overhead and 0x60 or 0x120),'launch height follows the clock at the end of the pass')
+	assert(match.ball.z >>> 16==(overhead and 0x60 or 0x120),'launch height follows the clock at the end of the pass')
 	match.scene:dispose()
 end
 

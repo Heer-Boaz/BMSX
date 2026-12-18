@@ -126,7 +126,7 @@ local tumble<const> = function(particle)
 	if particle.z < 0 then
 		particle.vz = (-particle.vz) >> 1
 		particle.z = particle.z + particle.vz
-		if particle.z < 0 then particle.z, particle.vx = 0, particle.vx // 2 end
+		if particle.z < 0 then particle.z, particle.vx = 0, particle.vx >>> 1 end
 	end
 	if particle.z >= 8 then
 		particle.frame = particle.frame + 0x55

@@ -23,7 +23,7 @@ local release_throw<const> = function(taker)
 	local dx<const>,dy<const> = geo.vector(taker.facing,1)
 	ball.parked=false
 	taker:emit('ball_thrown')
-	pass(match,taker,taker.x+dx//32,taker.y+dy//32,32)
+	pass(match,taker,taker.x+(dx >>> 5),taker.y+(dy >>> 5),32)
 	ball.flags=ball.flags|ball_flags.reentering
 end
 
@@ -48,7 +48,7 @@ local begin<const> = function(self)
 		match.tracking.lens_target=views.play
 		self.fx,self.fy=self.x<<16,self.y<<16
 		local dx<const>,dy<const> = geo.vector(restart.base+128,0x80)
-		self.mark_x,self.mark_y=restart.x+dx//65536,restart.y+dy//65536
+		self.mark_x,self.mark_y=restart.x+(dx >>> 16),restart.y+(dy >>> 16)
 		self.restart_heading=restart.base
 	else
 		match.tracking.lock,match.tracking.locked=self,true
@@ -102,10 +102,10 @@ local steer<const> = function(taker)
 				if delta~=0 and delta~=-128 then taker.facing=(heading+(delta<0 and -16 or 15))&255 end
 			end
 		end
-	elseif taker.input_ticks_left==rules.cpu_turns//2-1 then
+	elseif taker.input_ticks_left==(rules.cpu_turns >>> 1)-1 then
 		if throwing then
 			local dx<const>,dy<const> = geo.vector(heading+2*((rng(match)&63)-32),1)
-			local receiver<const> = set.pick(match,taker.side,taker.x+dx//32,taker.y+dy//32,taker)
+			local receiver<const> = set.pick(match,taker.side,taker.x+(dx >>> 5),taker.y+(dy >>> 5),taker)
 			local dir<const> = geo.polar(receiver.x-taker.x,receiver.y-taker.y)
 			local delta<const> = ((dir-heading+128)&255)-128
 			taker.facing=(heading+math.max(-32,math.min(32,delta)))&255
@@ -123,12 +123,12 @@ local place<const> = function(taker)
 	camera.offset_y=taker.y>0xe80 and -40 or 0
 	if restart.kind==restart_kind.throw_in then
 		ball.x=(taker.x<<16)|(ball.x&65535);ball.y=(taker.y<<16)|(ball.y&65535);ball.z=(448<<16)|(ball.z&65535)
-		taker.x,taker.y=taker.fx//65536,taker.fy//65536
+		taker.x,taker.y=taker.fx >>> 16,taker.fy >>> 16
 		ball.parked=true
 	else
 		camera.offset_x=(restart.y>0xe80 and 88 or 128)*(restart.x>0 and -1 or 1)
 		local dx<const>,dy<const> = geo.vector(taker.restart_heading,1)
-		ball.x=((restart.x+dx//256)<<16)|(ball.x&65535);ball.y=((restart.y+dy//256)<<16)|(ball.y&65535)
+		ball.x=((restart.x+(dx >>> 8))<<16)|(ball.x&65535);ball.y=((restart.y+(dy >>> 8))<<16)|(ball.y&65535)
 		ball.z=ball.z&65535
 	end
 	ball.speed,ball.vz=0,0;taker.moving=false;taker.layer3=0
@@ -167,7 +167,7 @@ local corner<const> = function(taker)
 	local match<const> = taker.scene.members.match
 	local ball<const> = match.ball
 	local dx<const>,dy<const> = geo.vector(taker.facing,1)
-	pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
+	pass(match,taker,(ball.x >>> 16)+(dx >>> 4),(ball.y >>> 16)+(dy >>> 4),48)
 	return set.strike(match,taker)
 end
 

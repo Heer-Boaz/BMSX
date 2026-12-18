@@ -76,7 +76,7 @@ local flags<const> = function(batch,cabinet,dy,unit)
 		if left.country==id then flash=left.flash end
 		if right.country==id then flash=math.min(flash,right.flash) end
 		local fade
-		if flash~=23 then fade=art.banks[0x17a+(22-flash)//2] end
+		if flash~=23 then fade=art.banks[0x17a+((22-flash) >>> 1)] end
 		frame(batch,board.flags[id],64+32*(i%6),56+24*(i//6)+dy,32,32,unit,0,fade)
 	end
 	if cabinet.director.current_id=='change_board' then return end
@@ -111,9 +111,9 @@ local draw<const> = function(batch,cabinet)
 	-- background remains during the final palette steps.
 	local unit=256
 	if exit and cabinet.age<64 then unit=65536//(256-((0x80+cabinet.age*0x3fe)>>8)) end
-	local shift<const> = cabinet.scroll//65536
+	local shift<const> = cabinet.scroll >>> 16
 	if not exit or cabinet.age<64 then
-		portraits(batch,cabinet,unit,exit and (cabinet.age*24)//64 or 0)
+		portraits(batch,cabinet,unit,exit and (cabinet.age*24) >>> 6 or 0)
 		if shift<224 then people(batch,cabinet,-shift,unit)
 		elseif shift>288 then flags(batch,cabinet,512-shift,unit) end
 	end
@@ -136,12 +136,12 @@ local draw<const> = function(batch,cabinet)
 				local b<const> = seat.bursts[i];local left<const> = b.until_tick-cabinet.tick-1
 				if left>=0 then
 					local zoom<const> = 256-burst_zoom[left]
-					local lo<const>,size<const> = -zoom//16,zoom//16-(-zoom//16)
+					local lo<const>,size<const> = -zoom >>> 4,(zoom >>> 4)-(-zoom >>> 4)
 					images.panel(batch,board.sparks[burst_pose[left]],b.x+lo,b.y-shift+lo,size,size,0)
 				end
 			end
 		end
 	end
-	if exit and cabinet.age>1 then images.lighten(batch,6*(cabinet.age//2)) end
+	if exit and cabinet.age>1 then images.lighten(batch,6*(cabinet.age >>> 1)) end
 end
 return {draw=draw}

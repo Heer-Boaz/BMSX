@@ -40,7 +40,7 @@ local close_down<const> = function(zone,spacing,pace)
 		local match<const> = self.scene.members.match
 		local ball<const> = match.ball
 		if ball.flags&flags.held==0 or ball.flags&1==self.side then return result.failure end
-		local x<const>,y<const> = ball.x//65536,ball.y//65536
+		local x<const>,y<const> = ball.x >>> 16,ball.y >>> 16
 		if (x<0)~=(self.side==1) or math.abs(x)<zone.start or math.abs(x)>=zone.stop
 			or y<zone.top or y>=zone.bottom then return result.failure end
 		local carrier<const> = match.owner
@@ -75,7 +75,7 @@ local cover_pass<const> = function(line,top,bottom,lead)
 		if (ball.x<0)~=(self.side==1) or ball.flags&flags.held~=0 or ball.flags&1==self.side then return result.failure end
 		local _<const>,vy<const> = geo.vector(ball.heading,ball.speed)
 		local anticipation<const> = (lead-self.lag)&255
-		local y<const> = ball.y//65536+vy*anticipation//65536
+		local y<const> = (ball.y >>> 16)+(vy*anticipation >>> 16)
 		if y<top or y>bottom then return result.failure end
 		cover(self,self.side==0 and line or -line,y,self.walk,movement.ready)
 		return result.success
@@ -90,7 +90,7 @@ local sweep<const> = function(zone,pace,entering)
 		local match<const> = self.scene.members.match
 		local ball<const> = match.ball
 		if self.tracking_flight or ball.flags&flags.held~=0 then return result.failure end
-		local x<const>,y<const> = ball.x//65536,ball.y//65536
+		local x<const>,y<const> = ball.x >>> 16,ball.y >>> 16
 		if (x<0)~=(self.side==1) or math.abs(x)<zone.start or math.abs(x)>=zone.stop
 			or y<zone.top or y>=zone.bottom then return result.failure end
 		local heading,distance<const> = geo.polar(x-self.x,y-self.y)
@@ -135,14 +135,14 @@ end
 
 local guard_arc<const> = function(self)
 	local ball<const> = self.scene.members.match.ball
-	local x<const>,y<const> = ball.x//65536,ball.y//65536
+	local x<const>,y<const> = ball.x >>> 16,ball.y >>> 16
 	local goal<const> = self.side==0 and pitch.goal_line or -pitch.goal_line
 	local centre
-	if y>0xe00 then centre=(math.min(y,0x1100)+0xb00)//2
-	else centre=(math.min(y,0xb00)+0x1100)//2 end
+	if y>0xe00 then centre=(math.min(y,0x1100)+0xb00) >>> 1
+	else centre=(math.min(y,0xb00)+0x1100) >>> 1 end
 	local facing<const> = (geo.polar(goal-x,centre-y)+128)&255
 	local dx<const>,dy<const> = geo.vector(facing,1)
-	cover(self,goal+dx*self.arc_x//131072,centre+dy*self.arc_y//131072,self.walk,movement.guarding,facing)
+	cover(self,goal+(dx*self.arc_x >>> 17),centre+(dy*self.arc_y >>> 17),self.walk,movement.guarding,facing)
 end
 
 return {sweep=sweep,cover_delivery=cover_delivery,close_down=close_down,cover_pass=cover_pass,guard_arc=guard_arc}

@@ -67,7 +67,7 @@ return {
 		timelines={selection_board={
 			def={phase='physical',clock_source=clock.manual,frames=timeline.range(fade*2+120+2),
 				apply=function(self,frame)
-					local level<const> = math.min(15,1+(frame-1)//4,math.max(0,15-(frame+3-fade-120)//4))
+					local level<const> = math.min(15,1+((frame-1) >>> 2),math.max(0,15-((frame+3-fade-120) >>> 2)))
 					self.publisher_tint=(17*level)*0x010101
 				end},
 			on_finished='/title',

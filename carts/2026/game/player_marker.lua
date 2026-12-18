@@ -20,7 +20,7 @@ local sample<const> = function(pad)
 	local player<const> = pad.actor
 	local x<const>, y<const> = player.screen_x, player.screen_y
 	if pad.marker_flying then
-		local dx<const>, dy<const> = x - pad.marker_x//65536, y - pad.marker_y//65536
+		local dx<const>, dy<const> = x - (pad.marker_x >>> 16), y - (pad.marker_y >>> 16)
 		local w<const>, h<const> = math.abs(dx), math.abs(dy)
 		if (w >= 16 or h >= 16) and w < 768 and h < 768 then
 			if w >= h then

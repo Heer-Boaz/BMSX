@@ -53,7 +53,7 @@ local pass<const> = function(match, striker, tick, heading, reach, redirect)
 		-- 2EAA0..2EB00: test the unsigned span before limiting a pass.
 		-- From round two a long cross skips even the first-touch volley.
 		local forced<const> = reach >= 0x1500 and match.round >= 2
-		local bonus<const> = math.abs(match.ball.x // 65536) > 0x1000 and 3 or 0
+		local bonus<const> = math.abs(match.ball.x >>> 16) > 0x1000 and 3 or 0
 		if forced or (tick & 15) + 1 < match.round + striker.conceded + bonus then
 			if not forced and striker.held_ticks == 0 then
 				aerial.begin(match, striker, tick, incoming, match.ball.speed >= 16 and (match.ball.z >> 16) >= 16)
@@ -133,7 +133,7 @@ local decide<const> = function(match, striker, tick)
 		end
 		if not pressured then
 			if striker.slot <= match.teams[striker.side].carry_role_limit then return false end
-			local dx<const>, dy<const> = striker.aim_x - match.ball.x // 65536, striker.aim_y - match.ball.y // 65536
+			local dx<const>, dy<const> = striker.aim_x - (match.ball.x >>> 16), striker.aim_y - (match.ball.y >>> 16)
 			if dx * dx + dy * dy <= 0x640000 and receiver.distance > 0xa00 + 8 * (match.difficulty + match.round + striker.conceded) then return false end
 		elseif match.round >= 4 then
 			local blocked<const> = (opponent.bearing + 16) & 0xe0
@@ -218,7 +218,7 @@ local start_carry<const> = function(match, player, tick)
 		heading = (heading + steer) & 255
 	end
 	player.target = (heading + 128) & 255
-	player.run_left = math.max(5, 19 - ((((tick & 7) + match.difficulty) // 2 + player.conceded + match.round) // 2))
+	player.run_left = math.max(5, 19 - (((((tick & 7) + match.difficulty) >>> 1) + player.conceded + match.round) >>> 1))
 	return '/carry'
 end
 

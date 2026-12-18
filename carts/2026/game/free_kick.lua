@@ -17,12 +17,12 @@ local begin<const> = function(match,restart)
 	claim(match,footballer)
 	local defenders<const> = rules.wall_size(d)
 	if defenders>0 then
-		local mx<const>,my<const> = (gx+restart.x)//2,(0xe00+restart.y)//2
+		local mx<const>,my<const> = (gx+restart.x) >>> 1,(0xe00+restart.y) >>> 1
 		for n=defenders-1,0,-1 do
 			local p<const>,found<const> = nearest(match,1-restart.side,mx,my)
 			if not found then break end
 			local x<const>,y<const> = geo.vector(h+192+((n&1)<<7),n<<7)
-			p.aim_x,p.aim_y=mx+x//65536,my+y//65536
+			p.aim_x,p.aim_y=mx+(x >>> 16),my+(y >>> 16)
 			p.state_machines:dispatch('join_wall');p.place=0
 		end
 	end

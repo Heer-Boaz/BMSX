@@ -8,7 +8,7 @@ local draw<const> = function(batch,g)
 	if g.graphic~=0 and g.scale>0 then
 		local sc=g.scale>>1
 		if g.aura then sc=(g.scale*g.aura)//40+1 end
-		local u<const> = math.min(256,(sc+1023)//1024)
+		local u<const> = math.min(256,(sc+1023) >>> 10)
 		local x<const>,y<const> = 160-g.col,240-g.row
 		local mirror<const> = a.side~=0
 		if g.variant~=2 then
@@ -22,7 +22,7 @@ local draw<const> = function(batch,g)
 		end
 	end
 	if g.boot and g.bs>0 then
-		local u<const> = math.min(256,((g.bs>>1)+1023)//1024)
+		local u<const> = math.min(256,((g.bs>>1)+1023) >>> 10)
 		art.draw(batch,0x51,2*0x45,160-g.bcol,240-g.brow,u,u)
 	end
 	if g.caption~=0 then

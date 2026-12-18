@@ -111,7 +111,7 @@ local goal_mesh<const> = function(batch,variant,posts)
 		local q<const> = divs(xq,sc)
 		-- DIVSL at e596 keeps the negative zoom remainder in D4.
 		-- e5b6 feeds it back into the low six rowscroll bits.
-		local fine<const> = (((0x1000000-z*sc)<<4)-((q>>16)&65535))//65536
+		local fine<const> = (((0x1000000-z*sc)<<4)-((q>>16)&65535)) >>> 16
 		local start=(4*(q-fine-1)-10*step-4096)&0x1ffff
 		if start>0x1f000 then start=start-0x20000 end
 		local l<const>,r<const> = math.max(0,-((-start)//step)),math.min(320,-((-start-4096)//step))

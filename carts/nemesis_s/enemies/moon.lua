@@ -207,7 +207,7 @@ function moon:spawn_mini_moon()
 	local red<const> = math.random(1, 100) <= mini_moon_red_chance_percent
 		and #roodjes_view.objects < mini_moon_red_pickup_limit
 	self.scene:spawn(ids_mini_moon_def, {
-		x = pose_x + moon_width // 2, y = pose_y + moon_height // 2,
+		x = pose_x + (moon_width >>> 1), y = pose_y + (moon_height >>> 1),
 		stage = self.stage,
 		target = target,
 		red = red,

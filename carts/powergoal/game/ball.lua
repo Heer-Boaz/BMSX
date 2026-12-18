@@ -8,7 +8,7 @@ local corner_angles<const>: *u8 = require('game/rom_data').corner_release_angles
 -- one in four frames. The other branch reads (does not advance) the RNG.
 local release_target<const> = function(m,a)
 	if (m.tick & 3)~=0 then
-		local j<const> = signed16(m.rng) // 4096
+		local j<const> = signed16(m.rng) >>> 12
 		local spread<const> = (((m.rng & 255) ~ 128)-128)*8
 		if m.phase=='corner' then
 			local b<const> = m.ball
@@ -62,7 +62,7 @@ local pass<const> = function(m, a, angle, distance, speed, curve, airborne)
 	if curve ~= 0 then
 		local turn = b.flight >> 3
 		if (curve & 128) ~= 0 then turn = (turn & 0xff00) | ((-turn) & 255) end
-		angle, distance = angle+turn, distance-signed16(distance)//64
+		angle, distance = angle+turn, distance-(signed16(distance) >>> 6)
 	end
 	local dx<const>, dy<const> = vector(angle, distance)
 	b.target_x, b.target_y = (b.x+dx) & 0xffff, (b.y+dy) & 0xffff
@@ -98,7 +98,7 @@ local step<const> = function(b, curve)
 		b.z = (b.z + (b.vz >> 16)) & 0xffff
 		if signed16(b.z) < 0 then
 			b.z, curve = 0, 0
-			if b.vz >= -0xc0000 then b.vz = 0 else b.vz = (-b.vz) // 2 end
+			if b.vz >= -0xc0000 then b.vz = 0 else b.vz = (-b.vz) >>> 1 end
 			if (b.flags & 2) == 0 then
 				if b.speed == 0 then b.dx, b.dy = 0, 0; return curve end
 				local drag = 1
