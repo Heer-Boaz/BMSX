@@ -170,8 +170,6 @@ CONT
 
 `reg(0)` gives 16777216 (`01000000H`).
 
-![Monitor after the assignment, before CONT](figures/memory-fault-repair.png){#fig-memory-fault-repair}
-
 After `CONT` the first read succeeds, and the program reads the second word.
 The bus-fault CODE stays 1 until the program clears it. The diagnostic output
 is:
