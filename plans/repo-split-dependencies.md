@@ -170,15 +170,39 @@ code; only the first keeps the linker ignorant of Lua source generation.
    (`gx_link.ts`, `rom_data.ts`); they become `rodata` in program objects
    directly. One form per interface: converters do not also emit Lua.
    `assets.groups` (the only real Lua table) is decided separately.
-5. **External symbols: research before design.** Before phase 3, look at
-   how established toolchains bind code to data symbols (C `extern` with
-   bin2o/grit on GBA, `@embedFile`/`include_bytes!`, LuaJIT `-b` object
-   files with `luaJIT_BC_*` symbols, Playdate/PICO-8 as counterexamples
-   that load by name at run time) and whether a Lua dialect already has
-   static external data symbols. Candidates in BMSX: linked names
-   (CONST/LINKED globals) and `ProgramLinkValueExpression`. No asset-only
-   mechanism, no run-time registry, no lookup through tables for names
-   known at compile time.
+5. **External symbols: research before design.** The question is narrow:
+   modules are already link-time namespaces (`module<const>`, `<const>
+   require`, ROM tables), so can the compiler take a module's declarations
+   from an object's symbol table instead of from Lua source? Research set:
+   GNU ld + `objcopy -I binary` (the user's own GBA game, below), wasm-ld
+   (linker for a virtual machine), RGBDS/ca65 (ROM-bound, `INCBIN` +
+   sections), LuaJIT `-b`. Terra, Nelua and Pallene only if a quick look
+   shows static data symbols (Nelua and Pallene compile to C and inherit C
+   `extern`). Candidates in BMSX: linked names and
+   `ProgramLinkValueExpression`. No asset-only mechanism, no run-time
+   registry, no lookup through tables for names known at compile time.
+
+   **Reference: Bradius (the user's GBA game, `S:\Projects\Old GBA\Bradius`).**
+   The game owned its build (`Make.bat`: `g++ Bradius.cpp includedData.o
+   sinTable.o`, then `objcopy -O binary`); the platform (crt0, the
+   devkitadv linker script, libgcc, libAAS) came as a vendor SDK. Two asset
+   routes reached the same linker:
+   - Raw data: `objcopy -I binary` per file gives `.data` with
+     `_binary_<path>_start/_end/_size`; ~410 assets pre-merged into
+     `IncludedData.o`. Code declares each one again in `includedData.h`
+     (`extern const u16 _binary_..._start;`) and uses `&..._start`.
+     Weak points: every symbol is declared twice (object and header), the
+     element type lives only in the header, and the names carry the build
+     machine's path (`D__Projects_Old GBA_...`), which broke when the
+     folder name gained a space.
+   - Audio: Conv2AAS writes assembly (`AAS_Data.s`) and a header. MODs are
+     a byte index; SFX are start/end words relocated against
+     `AAS_SampleData`. A converter emitting source text was normal there,
+     because assembling is cheap; the Lua front end is not.
+   Lessons: symbol names come from project-relative asset ids, never file
+   paths; the compiler should read declarations from the objects so there
+   is no second declaration list; record types travel with the object
+   (BMSX `rodata` structs already have them).
 6. **First converter: audio.** Payload, records with references and
    alignment, referenced from Lua; small enough to shape the object
    contract from real use.
