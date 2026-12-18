@@ -4,7 +4,6 @@ import { ModelRenderResources } from '../../../common/model_resources';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { decodeImgDecStream } from '../../../../cartlib/tools/imgdec_codec';
 import { decodeGxTextureImage } from '../../../../cartlib/tools/gx_texture_codec';
-import { decodeRomAssetImage } from '../../../../cartlib/tools/asset_image';
 import type { WorldModelKey, WorldTexture } from './world_geometry';
 
 /** Exact installed media, never the workspace's possibly newer preview assets.
@@ -12,18 +11,9 @@ import type { WorldModelKey, WorldTexture } from './world_geometry';
 export class ActorWorldAssets {
 	private readonly textures = [new Map<number, HostBitmap>(), new Map<number, HostBitmap>()];
 	private readonly models = new Map<number, ModelRenderResources>();
-	private fixed: HostBitmap | undefined;
 	public revision = 0;
 	public constructor(private readonly sources: RuntimeSourceState) {}
 	public texture(source: WorldTexture): HostBitmap {
-		if (source.address === null) {
-			if (this.fixed === undefined) {
-				const rom = this.sources.systemRom, image = rom.index.entries.find(entry => entry.type === 'image' && entry.imgmeta.gx_atlas_id === undefined)!;
-				const decoded = decodeRomAssetImage(rom.bytes, rom.index.entries, image, new Map(), 'atlas');
-				this.fixed = new HostBitmap({ width: decoded.width, height: decoded.height, pixels: decoded.rgba });
-			}
-			return this.fixed;
-		}
 		const system = source.address < CART_ROM_BASE, domain = system ? -1 : source.domain, cache = this.textures[domain + 1];
 		let bitmap = cache.get(source.address);
 		if (bitmap === undefined) {
@@ -48,6 +38,6 @@ export class ActorWorldAssets {
 	public dispose(): void {
 		for (const cache of this.textures) { for (const bitmap of cache.values()) bitmap.dispose(); cache.clear(); }
 		for (const resources of this.models.values()) resources.dispose(); this.models.clear();
-		this.fixed?.dispose(); this.fixed = undefined; this.revision++;
+		this.revision++;
 	}
 }

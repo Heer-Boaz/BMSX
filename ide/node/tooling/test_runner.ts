@@ -10,7 +10,7 @@ import { ScenarioTestCollection } from '../../testing/scenario/test_collection';
 import { ScenarioResultService } from '../../testing/scenario/result_service';
 import { TestRun } from '../../testing/run';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import type { RomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import type { RomToolingMedia } from '../../../cartlib/tools/media';
 import { encodeScreenshotPng } from '../../../hosts/node/headless/screenshot';
 import { OffscreenMachine } from '../../common/offscreen_machine';
 

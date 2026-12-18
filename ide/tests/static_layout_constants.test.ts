@@ -65,7 +65,7 @@ return -a.a_len, ~a.a_len, a.a_len + 4, 4 - a.a_len, a.a_len - a.a_len, a.a_len 
 		data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: [] });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes,
 		[symbol('a_len'), symbol('b_len')]);
-	const x = linked.dataSymbols.get('a_len')!.address, y = linked.dataSymbols.get('b_len')!.address;
+	const x = linked.dataSymbols.find(symbol => symbol.name === 'a_len')!.address, y = linked.dataSymbols.find(symbol => symbol.name === 'b_len')!.address;
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
 	runGuestToHalt(cpu, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [-x, ~x, x + 4, 4 - x, 0, x + y].map(valueInteger));

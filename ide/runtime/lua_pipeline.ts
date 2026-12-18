@@ -1,9 +1,8 @@
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
-import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { collectProgramSources, programSourceTexts, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { compileCartBlua32Image, type ProgramCheck } from './program_check';
 import type { LuaSourceRecord } from './source_registry';
-import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
+import type { RomToolingLayer } from '../../cartlib/tools/loader';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -18,21 +17,11 @@ import {
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import {
-	buildBlua32Tail,
-	readBlua32PublicAssets,
-	type Blua32PublicAssetChanges,
-} from '../../toolchain/ts/rompack/blua32_tail';
+import { buildBlua32Tail, type RomLuaSourceChanges } from '../../cartlib/tools/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
-import type { PackedRomSourceLayer } from '../../toolchain/ts/rompack/source';
+import type { PackedRomSourceLayer } from '../../cartlib/tools/source';
 import type { ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
-import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
-import { buildRomDataObjects } from '../../cartlib/tools/data_objects';
-import {
-	ROM_ASSET_SYMBOL_MODULE_PATH,
-	ROM_ASSET_SYMBOL_SOURCE_PATH,
-} from '../../toolchain/ts/rompack/generated_modules';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
@@ -46,7 +35,7 @@ export type RebuiltBlua32Image<
 	sources: ReadonlyMap<string, string>;
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	entrySourcePath: string;
-	assetChanges: Blua32PublicAssetChanges;
+	sourceChanges: RomLuaSourceChanges;
 };
 
 /** Studio rebuilds the cartridge only: the BIOS is a firmware image it loads, built by the BMSX toolchain. */
@@ -75,25 +64,13 @@ export function blua32MediaRequiresRebuild(sources: RuntimeSourceState): boolean
 	return false;
 }
 
-function prepareBlua32ProgramSources(
-	programSources: ProgramSources,
-	assetModulePath: string,
-	assetSourcePath: string,
-	assetSource: string,
-): {
+function prepareBlua32ProgramSources(programSources: ProgramSources): {
 	entry: ProgramSourceModule;
 	modules: ProgramSourceModule[];
 	sources: Map<string, string>;
 	diagnosticSources: Map<string, Blua32DiagnosticSource>;
 	entrySourcePath: string;
 } {
-	// This build's asset directory owns its generated module, independently of
-	// whether the preceding executable included an asset-symbol compiler input.
-	const generated: ProgramSourceModule = { path: assetModulePath, sourcePath: assetSourcePath,
-		source: assetSource, chunk: parseLuaChunk(assetSource, assetModulePath).chunk };
-	const generatedIndex = programSources.modules.findIndex(module => module.path === assetModulePath);
-	if (generatedIndex === -1) programSources.modules.push(generated);
-	else programSources.modules[generatedIndex] = generated;
 	const entryPath = programSources.entry.path;
 	const entrySource = programSources.entry.source;
 	const modules = programSources.modules;
@@ -121,18 +98,6 @@ function prepareBlua32ProgramSources(
 	};
 }
 
-const checkAssetModules = new WeakMap<RomToolingLayer, string>();
-
-/** The asset symbol module a program of this ROM compiles against. */
-function checkAssetModule(rom: RomToolingLayer): string {
-	let module = checkAssetModules.get(rom);
-	if (module === undefined) {
-		module = buildRomAssetSymbolModule(readBlua32PublicAssets(rom));
-		checkAssetModules.set(rom, module);
-	}
-	return module;
-}
-
 /**
  * The program a cart context's build compiles, with the given open documents, for the Studio's problems:
  * the installed program's entry and options when the context has one installed, else its entry
@@ -147,10 +112,6 @@ export function describeProgramCheck(sources: RuntimeSourceState, contextId: str
 	const metadata = cartridge === null ? undefined : sources.currentBlua32Media.cartridge?.symbols?.metadata;
 	const rom: RomToolingLayer | null = cartridge?.rom ?? context.previewRom;
 	const texts = programSourceTexts(registry, text);
-	if (rom !== null) {
-		texts.set(ROM_ASSET_SYMBOL_MODULE_PATH, { path: ROM_ASSET_SYMBOL_MODULE_PATH, sourcePath: ROM_ASSET_SYMBOL_SOURCE_PATH,
-			source: checkAssetModule(rom), role: 'generated' });
-	}
 	const preloadModules = metadata?.preloadModules ?? [];
 	return {
 		entry: metadata?.compiledModulePaths[0] ?? registry.path2lua[registry.entrySourcePath]?.module_path,
@@ -182,24 +143,18 @@ export function buildBlua32Media(
 		? entry.sourcePath === undefined ? undefined : registry.path2lua[entry.sourcePath].module_path
 		: metadata.compiledModulePaths[0];
 	const selected = collectProgramSources(programSourceTexts(registry), entryModule, metadata.preloadModules);
-	const assetChanges = buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed);
-	const publicAssets = readBlua32PublicAssets(cartridge.rom, assetChanges);
-	const programSources = prepareBlua32ProgramSources(
-		selected,
-		ROM_ASSET_SYMBOL_MODULE_PATH,
-		ROM_ASSET_SYMBOL_SOURCE_PATH,
-		buildRomAssetSymbolModule(publicAssets),
-	);
+	const sourceChanges = buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed);
+	const programSources = prepareBlua32ProgramSources(selected);
 	const { linked } = compileCartBlua32Image(programSources.entry, programSources.modules, {
 		optLevel: metadata.optLevel, traceStatements: metadata.traceStatements, preloadModules: metadata.preloadModules, ramByteCount,
-	}, sources.currentBlua32Media.system!.biosImports, CART_ROM_BASE + imageOffset, buildRomDataObjects(publicAssets));
+	}, sources.currentBlua32Media.system!.biosImports, CART_ROM_BASE + imageOffset, cartridge.rom.index.objects);
 	return {
 		linked,
 		sourceRevision: context.programRevision,
 		sources: programSources.sources,
 		diagnosticSources: programSources.diagnosticSources,
 		entrySourcePath: programSources.entrySourcePath,
-		assetChanges,
+		sourceChanges,
 	};
 }
 
@@ -211,7 +166,7 @@ export function layoutBlua32MediaInstallation(
 		sources.cartridge!.rom,
 		rebuilt.linked,
 		rebuilt.diagnosticSources,
-		rebuilt.assetChanges,
+		rebuilt.sourceChanges,
 	);
 	return {
 		rebuilt,

@@ -90,7 +90,7 @@ export class RomInspectorContentModel {
 					{ warning: false, label: 'Image dimensions', value: `${meta.width} x ${meta.height}`, description: '' },
 					{ warning: false, label: 'Texture coordinates', value: `${meta.texture_u}, ${meta.texture_v}`, description: '' },
 				);
-				if (meta.gx_atlas_id !== undefined) this.propertyRows.push({ warning: false, label: 'Atlas', value: meta.gx_atlas_id, description: `${meta.gx_source_x}, ${meta.gx_source_y}` });
+				this.propertyRows.push({ warning: false, label: 'Atlas', value: meta.gx_atlas_id, description: '' });
 				if (meta.gx_page_tiles !== undefined) this.propertyRows.push({ warning: false, label: 'Texture page tiles', value: String(meta.gx_page_tiles.length), description: '' });
 			}
 			if (asset.texturemeta !== undefined) {

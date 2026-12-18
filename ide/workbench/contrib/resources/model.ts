@@ -1,6 +1,6 @@
 import type { RuntimeResource } from '../../../common/resource';
 import type { RomAsset } from '../../../../cartlib/tools/assets';
-import type { RomToolingLayer } from '../../../../toolchain/ts/rompack/loader';
+import type { RomToolingLayer } from '../../../../cartlib/tools/loader';
 
 export type ResourceViewerContent = {
 	resource: RuntimeResource;

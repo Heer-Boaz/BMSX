@@ -23,7 +23,7 @@ import type {
 	RomToolingPackage,
 } from '../../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import type { RomToolingLayer } from '../../../toolchain/ts/rompack/loader';
+import type { RomToolingLayer } from '../../../cartlib/tools/loader';
 import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
 import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
 
@@ -73,6 +73,8 @@ export function createTestSourceOnlyLuaRecord(path: string, source: string, norm
 function cartridgeIndex(projectRootPath: string): PackedCartridgeIndex {
 	return {
 		entries: [],
+		resources: [],
+		objects: [],
 		projectRootPath,
 		cart_manifest: null,
 	};

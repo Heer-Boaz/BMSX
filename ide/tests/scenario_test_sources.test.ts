@@ -3,16 +3,14 @@ import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildScenarioTestSourceAssets, collectScenarioTestSourceFiles } from '../../scripts/rompacker/scenario_test_sources';
-import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
 import { prepareMediaBuild, type MediaBuildOptions } from '../../scripts/rompacker/build';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
+import { parseCartridgeIndex } from '../../cartlib/tools/loader';
+import { loadRomToolingMedia } from '../../cartlib/tools/media';
 
 import { createTextResource } from '../workspace/workspace';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
@@ -26,24 +24,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { setImmediate } from 'node:timers/promises';
 import { afterTest } from '../../tests/helpers/test_cleanup';
 
-const STUDIO_SCENARIO_PATH = 'carts/studio_test/tests/studio_assert.lua';
-
-test('debug scenario discovery packages each authored assertion as one source-only Lua asset', async () => {
-	const sourceFiles = collectScenarioTestSourceFiles('carts/studio_test');
-	const inputs = await prepareRomInputs([], sourceFiles, { kind: 'filesystem' });
-	const collected = { sourceFiles, assets: buildScenarioTestSourceAssets(sourceFiles.map(file => inputs.files.get(file)!)) };
-	const sourceIndex = collected.assets.findIndex(
-		asset => asset.source_path === STUDIO_SCENARIO_PATH,
-	);
-	assert.notEqual(sourceIndex, -1);
-	const asset = collected.assets[sourceIndex];
-	assert.equal(collected.sourceFiles[sourceIndex].endsWith(STUDIO_SCENARIO_PATH), true);
-	assert.equal(asset.resid, scenarioTestAssetId(STUDIO_SCENARIO_PATH));
-	assert.equal(asset.type, 'lua');
-	assert.equal(asset.normalized_source_path, STUDIO_SCENARIO_PATH);
-	assert.equal(asset.program_module, false);
-	assert.match(Buffer.from(asset.buffer!).toString('utf8'), /\bboot = function\(t\)/);
-});
 
 test('a debug cart with no packed tests can execute its first workspace-created suite; rebuild preserves source-only membership', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-first-scenario-'));
@@ -69,7 +49,8 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 		return join(output, artifact.outputs.find(file => file.file.endsWith('.rom'))!.file);
 	};
 	const compile = (debug: boolean) => store.withSharedAccess(async () => stageBuild({
-		domain: 'cart', target: 'fresh', debug, optLevel: 0, force: false, respath: resources, systemRom: await exportBios(debug), inputAccess: { kind: 'filesystem' },
+		domain: 'cart', target: 'fresh', projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), debug, optLevel: 0, force: false,
+		systemRom: await exportBios(debug), inputAccess: { kind: 'filesystem' },
 	}));
 	const receipt = await compile(true);
 	const first = store.directory(receipt.id), bios = store.directory(receipt.systemId!);
@@ -78,6 +59,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const media = await loadRomToolingMedia(system, cartridge, {
 		system: await readFile(join(bios, 'system/index.bin')),
 		cartridge: await readFile(join(first, 'index.bin')),
+		resources: null,
 	});
 	const index = media.cartridge!.index;
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
@@ -112,7 +94,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	for (const debug of [true, false]) {
 		const output = store.directory((await compile(debug)).id);
 		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
-		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(output, 'index.bin')));
+		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(output, 'index.bin')), null);
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {
 			const suite = rebuilt.entries.find(entry => entry.source_path === path);
 			if (debug) { assert.ok(suite, path); assert.equal(suite.resid, scenarioTestAssetId(path)); assert.equal(suite.program_module, false); }

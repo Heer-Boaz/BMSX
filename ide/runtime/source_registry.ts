@@ -1,23 +1,20 @@
-import type { RawRomSource } from '../../toolchain/ts/rompack/source';
+import type { RawRomSource } from '../../cartlib/tools/source';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
-	ROM_ASSET_SYMBOL_MODULE_PATH,
-	ROM_ASSET_SYMBOL_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
 } from '../../toolchain/ts/rompack/generated_modules';
+import { CART_ASSETS_MODULE_PATH } from '../../cartlib/tools/asset_symbols';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
 	CartridgeIndex,
-	RomAsset,
 	RomLuaAsset,
 } from '../../cartlib/tools/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
-import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import { isScenarioTestAsset } from '../../toolchain/ts/rompack/scenario_test';
@@ -149,7 +146,8 @@ export function buildLuaSources(
 			...entry, src, base_src: baseSrc,
 			base_update_timestamp: entry.update_timestamp,
 			module_path: modulePath,
-			generated: ROM_GENERATED_MODULE_PATHS.includes(modulePath),
+			// The asset module is cartlib's build output, not an authored source.
+			generated: modulePath === CART_ASSETS_MODULE_PATH || ROM_GENERATED_MODULE_PATHS.includes(modulePath),
 			sourceKind: isScenarioTestAsset(entry) ? 'source-only'
 				: sourceRoot === undefined ? entry.program_module ? 'project' : 'source-only' : sourceRoot.sourceKind,
 			program_module: entry.program_module,
@@ -163,33 +161,6 @@ export function buildLuaSources(
 	registry.can_boot_from_source = programSourceCount > 0 && entrySource !== undefined;
 	if (entrySource !== undefined) registry.entrySourcePath = entrySource.source_path;
 	if (programSourceCount > 0) {
-		const assetEntries: RomAsset[] = [];
-		const entries = romSource.list();
-		for (let index = 0; index < entries.length; index += 1) {
-			const entry = entries[index];
-			// The image's own entries are no assets.
-			if (entry.payload_id === 'cart' && entry.type !== 'code') {
-				// The module states a bin's length from its bytes.
-				assetEntries.push(entry.type === 'bin' ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
-			}
-		}
-		const generatedModulePath = ROM_ASSET_SYMBOL_MODULE_PATH, generatedSourcePath = ROM_ASSET_SYMBOL_SOURCE_PATH;
-		const source = buildRomAssetSymbolModule(assetEntries);
-		const assetSymbols: LuaSourceRecord = {
-			resid: generatedModulePath,
-			type: 'lua',
-			src: source,
-			base_src: source,
-			base_update_timestamp: 0,
-			source_path: generatedSourcePath,
-			normalized_source_path: generatedSourcePath,
-			module_path: generatedModulePath,
-			update_timestamp: 0,
-			generated: true,
-			sourceKind: 'project',
-			program_module: true,
-		};
-		registerLuaSourceRecord(registry, assetSymbols);
 		registerLuaSourceRecord(registry, {
 			resid: GX_DISPLAY_PRESET_MODULE_PATH,
 			type: 'lua',

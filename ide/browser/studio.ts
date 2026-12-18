@@ -5,7 +5,7 @@ import { resolveBrowserSourceContext } from './source_contexts';
 import { openBrowserWorkspaceSession } from './workspace_session';
 import { importWorkspaceFiles } from './file_import';
 import { loadPublishedBuild, openPublishedBuild } from './published_media';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
+import { loadRomToolingMedia } from '../../cartlib/tools/media';
 import { createLoadedProjectSourceCatalog } from '../runtime/sources';
 import { showEditorMessage } from '../common/feedback_state';
 import { HttpConversationObserver } from './conversation_observer';
@@ -58,18 +58,20 @@ import { runWorkbenchHostFrame } from '../workbench/host_frame';
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 async function loadRawStudioMedia(system: string, cartridge: string, session?: StudioHttpSession) {
-	const buildFile = async (path: string, index: string) => {
+	/** A file the build exported at `path` published next to its ROM; null when it published none. */
+	const buildFile = async (path: string, folder: '' | 'system/', file: string) => {
 		// Static workspaces can mount one immutable build without a build service.
-		if (!session) return fetchBuffer('build/' + index);
-		const url = new URL(path, document.baseURI);
-		const response = await session.request('/__bmsx__/builds/exports' + url.pathname);
-		if (!response.ok) throw new Error(`No workspace build for ${url.pathname}. Rebuild it before opening Studio.`);
+		const response = session
+			? await session.request(`/__bmsx__/builds/exports${new URL(path, document.baseURI).pathname}/${file}`)
+			: await fetch(`build/${folder}${file}`, { cache: 'no-cache' });
+		if (response.status === 404 && file !== 'index.bin') return null;
+		if (!response.ok) throw new Error(`No workspace build for ${path}. Rebuild it before opening Studio.`);
 		return new Uint8Array(await response.arrayBuffer());
 	};
-	const [systemRom, cartridgeRom, biosIndex, cartIndex] = await Promise.all([
-		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'system/index.bin'), buildFile(cartridge, 'index.bin'),
+	const [systemRom, cartridgeRom, biosIndex, cartIndex, resources] = await Promise.all([
+		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'system/', 'index.bin'), buildFile(cartridge, '', 'index.bin'), buildFile(cartridge, '', 'resources.bin'),
 	]);
-	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex, cartridge: cartIndex } };
+	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex!, cartridge: cartIndex!, resources } };
 }
 
 async function startBrowserStudio(): Promise<void> {

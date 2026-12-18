@@ -10,7 +10,7 @@ import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { ActorRenderQuad, ActorVisualKind } from './render_geometry';
 
 export type WorldActor = { domain: ResourceDomain; hashId: number; label: string };
-export type WorldTexture = { readonly domain: ResourceDomain; readonly address: number | null; readonly bytes: number; readonly decodedWords: number;
+export type WorldTexture = { readonly domain: ResourceDomain; readonly address: number; readonly bytes: number; readonly decodedWords: number;
 	readonly mode: number; readonly wordWidth: number; readonly height: number };
 type Image = { readonly texture: WorldTexture; readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 export type WorldPacket = { readonly image?: Image; readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly color: number; readonly flipH: boolean; readonly flipV: boolean };

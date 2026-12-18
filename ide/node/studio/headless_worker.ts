@@ -1,4 +1,5 @@
 import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { NodeProgramCheckEngine } from '../program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
@@ -31,7 +32,8 @@ import { capturePresentedImage, decodeImage, encodePngImage } from '../../../hos
 import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import { CART_RESOURCES_FILE } from '../../../cartlib/tools/resources';
+import { loadRomToolingMedia } from '../../../cartlib/tools/media';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { editorTextModelService } from '../../editor/model/model_service';
 import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
@@ -92,9 +94,11 @@ class HeadlessStudioRuntime {
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
 		cartridgeRom: Uint8Array): Promise<void> {
+		const build = dirname(options.cartridgeRomPath);
 		const media = await loadRomToolingMedia(systemRom, cartridgeRom, {
 			system: await readFile(join(dirname(options.systemRomPath), 'index.bin')),
-			cartridge: await readFile(join(dirname(options.cartridgeRomPath), 'index.bin')),
+			cartridge: await readFile(join(build, 'index.bin')),
+			resources: existsSync(join(build, CART_RESOURCES_FILE)) ? await readFile(join(build, CART_RESOURCES_FILE)) : null,
 		});
 		const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;

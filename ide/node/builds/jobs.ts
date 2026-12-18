@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
 import { RomArtifactStore, type PreparedRomArtifact } from '../../../scripts/rompacker/artifacts';
-import type { MediaBuildOptions } from '../../../scripts/rompacker/build';
+import type { CartBuildOptions } from '../../../cartlib/tools/build';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { SYSTEM_ROM_NAME } from '../../../toolchain/ts/rompack/system';
 
@@ -105,7 +105,7 @@ export class StudioBuildJobs {
 			while (this.queue.length !== 0 && !this.closing) {
 				const id = this.queue.shift()!;
 				const job = this.jobs.get(id)!;
-				const child = fork(fileURLToPath(new URL('../../../scripts/rompacker/worker.ts', import.meta.url)), [], {
+				const child = fork(fileURLToPath(new URL('../../../cartlib/tools/build_worker.ts', import.meta.url)), [], {
 					cwd: this.workspace, execArgv: ['--import', createRequire(import.meta.url).resolve('tsx')], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
 				});
 				const running: Running = { id, child, publishing: false, done: undefined };
@@ -146,8 +146,7 @@ export class StudioBuildJobs {
 		});
 		try {
 			job = this.transition(job, { state: 'running', phase: 'Capture inputs' });
-			const options: MediaBuildOptions = { domain: 'cart', target: job.project.target,
-				respath: join(job.project.cartridge.projectRoot, 'res'),
+			const options: CartBuildOptions = { target: job.project.target, projectRoot: job.project.cartridge.projectRoot,
 				systemRom: join(this.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`),
 				debug: job.request.debug, optLevel: job.request.optLevel, force: false, inputAccess: { kind: 'rooted', root: this.workspace } };
 			running.child.send({ options, root: this.root, stage });

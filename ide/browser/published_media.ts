@@ -1,4 +1,4 @@
-import type { RomBuildFiles } from '../../toolchain/ts/rompack/media';
+import type { RomBuildFiles } from '../../cartlib/tools/media';
 import type { BrowserBootMedia } from '../../hosts/browser/boot';
 import type { StudioBuildJob } from '../common/studio_builds';
 import type { StudioProjectAdmission } from '../common/studio_projects';
@@ -24,17 +24,19 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 	};
 	const artifact = await receiptFor(job.artifact!);
 	const bios = await receiptFor(artifact.systemId!);
-	const load = async (unit: RomArtifact, suffix: string): Promise<Uint8Array> => {
-		const output = unit.outputs.find(output => output.file.endsWith(suffix))!;
+	/** The unit's published file whose name ends with `suffix`; null when it published none. */
+	const load = async (unit: RomArtifact, suffix: string): Promise<Uint8Array | null> => {
+		const output = unit.outputs.find(output => output.file.endsWith(suffix));
+		if (output === undefined) return null;
 		const response = await session.request(`${base}${unit.id}/${output.file}`);
 		if (!response.ok) throw new Error(`Cannot load published ROM (${response.status}): ${await response.text()}`);
 		return new Uint8Array(await response.arrayBuffer());
 	};
-	const [systemRom, cart, system, cartridge] = await Promise.all([
+	const [systemRom, cart, system, cartridge, resources] = await Promise.all([
 		load(bios, '.rom'), load(artifact, '.rom'),
-		load(bios, 'index.bin'), load(artifact, 'index.bin'),
+		load(bios, 'index.bin'), load(artifact, 'index.bin'), load(artifact, 'resources.bin'),
 	]);
-	return { media: { systemRom, cartridgeRom: cart }, files: { system, cartridge }, project: job.project };
+	return { media: { systemRom: systemRom!, cartridgeRom: cart! }, files: { system: system!, cartridge: cartridge!, resources }, project: job.project };
 }
 
 /** Explicit new-window navigation preserves the current machine and all its unsaved working copies. */

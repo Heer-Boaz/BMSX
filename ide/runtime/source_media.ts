@@ -1,7 +1,7 @@
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import type { RomAsset } from '../../cartlib/tools/assets';
-import type { Blua32PublicAssetChanges } from '../../toolchain/ts/rompack/blua32_tail';
-import type { RomSourceLayer } from '../../toolchain/ts/rompack/source';
+import type { RomLuaSourceChanges } from '../../cartlib/tools/blua32_tail';
+import type { RomSourceLayer } from '../../cartlib/tools/source';
 import type { ProgramSourceModule } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import type { LuaSourceRegistry } from './source_registry';
@@ -14,13 +14,13 @@ export function buildLuaSourceAssetChanges(
 	registry: LuaSourceRegistry,
 	installedSources: ReadonlyMap<string, string>,
 	parsed: ReadonlyMap<string, ProgramSourceModule>,
-): Blua32PublicAssetChanges {
+): RomLuaSourceChanges {
 	const packedLua = new Map<string, RomAsset>();
 	for (const asset of layer.index.entries) {
 		if (asset.type === 'lua') packedLua.set(asset.resid, asset);
 	}
-	const luaReplacements = new Map<string, RomAsset>();
-	const assetAdditions: RomAsset[] = [];
+	const replacements = new Map<string, RomAsset>();
+	const additions: RomAsset[] = [];
 	for (const record of registry.records) {
 		if (record.generated) continue;
 		const programModule = parsed.has(record.module_path);
@@ -38,8 +38,8 @@ export function buildLuaSourceAssetChanges(
 			buffer: sourceEncoder.encode(source),
 			program_module: programModule,
 		};
-		if (packed !== undefined) luaReplacements.set(record.resid, asset);
-		else assetAdditions.push(asset);
+		if (packed !== undefined) replacements.set(record.resid, asset);
+		else additions.push(asset);
 	}
-	return { assetReplacements: new Map([['lua', luaReplacements]]), assetAdditions };
+	return { replacements, additions };
 }

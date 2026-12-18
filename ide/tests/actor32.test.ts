@@ -9,7 +9,7 @@ import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io'
 import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
-import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
+import { loadRomToolingMedia } from '../../cartlib/tools/media';
 import { ActorRenderObservation } from '../workbench/contrib/actor_lab/render_observation';
 import * as v from '../../machine/ts/machine/cpu/values/value';
 import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';

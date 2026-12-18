@@ -6,7 +6,7 @@ import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_a
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
-import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from '../../toolchain/ts/rompack/test_cartridge';
+import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from '../../cartlib/tools/test_cartridge';
 
 const EXECUTION_SLOT = buildModuleSlotName(TEST_EXECUTION_MODULE_PATH);
 

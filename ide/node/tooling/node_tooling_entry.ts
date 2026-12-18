@@ -52,8 +52,9 @@ import { CpuProfilerSession, formatCpuProfilerReport } from '../../../scripts/bo
 import {
 	loadBlua32ToolingImage,
 } from '../../../toolchain/ts/rompack/blua32_media';
+import { readExportedRomBuildFiles } from '../../../cartlib/tools/resources';
 import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
-import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import { loadRomToolingMedia } from '../../../cartlib/tools/media';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -99,7 +100,7 @@ async function main(): Promise<void> {
 	const sourceMedia = options.cpuProfile || options.mode.kind === 'host-test'
 		|| (options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)
 		? await loadRomToolingMedia(systemRom, cartridgeRom,
-			await new RomArtifactStore().readExportIndexes(options.systemRomPath, options.romPath)) : undefined;
+			await readExportedRomBuildFiles(new RomArtifactStore(), options.systemRomPath, options.romPath)) : undefined;
 	if (options.mode.kind === 'host-test') {
 		await runGuestTests(sourceMedia!, options.mode.path, options.mode.captureDirectory, options.ttlMs, options.mode.caseName);
 		return;

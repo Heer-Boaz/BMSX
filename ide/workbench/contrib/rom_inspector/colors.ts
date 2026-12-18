@@ -1,6 +1,6 @@
 import type { AssetType } from '../../../../cartlib/tools/asset_entry';
 import type { RomAsset } from '../../../../cartlib/tools/assets';
-import type { RomInspectionSection } from '../../../../toolchain/ts/rompack/inspection';
+import type { RomInspectionSection } from '../../../../cartlib/tools/inspection';
 import * as palette from '../../../theme/tokens';
 
 export type RomInspectionCategoryId = AssetType | Exclude<RomInspectionSection['kind'], 'asset'>;

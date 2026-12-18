@@ -45,10 +45,12 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
 		} else if (request.method === 'GET' && route[0] === 'exports') {
-			const file = route.slice(1).join('/');
-			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(file)) throw new BuildRequestError(400, 'Invalid ROM export');
-			const index = await jobs.artifacts.readExportIndex(join(exportRoot, file), route[1] === 'system' ? 'system' : 'cart');
-			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(index);
+			// exports/<rom>/<file>: a file the exported build published next to the ROM.
+			const rom = route.slice(1, -1).join('/'), name = route[route.length - 1];
+			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(rom) || !/^[a-z0-9_-]+\.bin$/.test(name)) throw new BuildRequestError(400, 'Invalid ROM export');
+			const file = await jobs.artifacts.readExportFile(join(exportRoot, rom), name);
+			if (file === null) throw new BuildRequestError(404, 'The exported build published no such file');
+			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(file);
 			return;
 		} else if (request.method === 'GET' && route[0] === 'artifacts') {
 			await jobs.artifacts.withSharedAccess(async () => {

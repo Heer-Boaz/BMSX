@@ -1,4 +1,4 @@
-import { buildCartridgeToolingLayer } from '../../toolchain/ts/rompack/loader';
+import { buildCartridgeToolingLayer } from '../../cartlib/tools/loader';
 import { parseCartridgePackage } from '../../machine/ts/rompack/image';
 import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';

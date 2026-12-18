@@ -31,7 +31,7 @@ test('program installation rebinds authored data to its installed asset without 
 	const media = await buildScenarioMediaFixture(directory, [], {
 		systemSource,
 		systemModules: [],
-		cartSource, systemAssets: [mapAsset], cartAssets: [mapAsset],
+		cartSource, cartAssets: [mapAsset],
 	});
 	const loaded = media.tooling;
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
@@ -56,10 +56,9 @@ test('program installation rebinds authored data to its installed asset without 
 		const resource = sources.catalog.resources.find(resource => resource.contextId === model.identity.contextId && resource.path === model.identity.path)!;
 		assert.equal(model.resource, resource, 'program installation rebinds the existing resource to its installed asset');
 		assert.equal(resource.source.sourcemeta!.text, mapSource);
-		for (const layer of [sources.systemRom, sources.cartridge!.rom]) {
-			const asset = layer.index.entries.find(asset => asset.type === 'data' && asset.resid === resource.source.resid)!;
-			assert.deepEqual(layer.bytes.subarray(asset.start, asset.end), mapBytes);
-		}
+		const layer = sources.cartridge!.rom;
+		const asset = layer.index.entries.find(asset => asset.type === 'data' && asset.resid === resource.source.resid)!;
+		assert.deepEqual(layer.bytes.subarray(asset.start, asset.end), mapBytes);
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'pending', 'program-only installation preserves the original map provenance');
 		model.undo();
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied');

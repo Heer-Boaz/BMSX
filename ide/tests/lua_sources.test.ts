@@ -3,14 +3,14 @@ import { collectInstalledProgramSources } from '../runtime/program_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { RomSourceStack, type RawRomSource } from '../../toolchain/ts/rompack/source';
+import { RomSourceStack, type RawRomSource } from '../../cartlib/tools/source';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
-	ROM_ASSET_SYMBOL_MODULE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
+import { CART_ASSETS_MODULE_PATH, CART_ASSETS_SOURCE_PATH } from '../../cartlib/tools/asset_symbols';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
@@ -74,6 +74,8 @@ class TestRomSource implements RawRomSource {
 function makeIndex(entries: RomAsset[]): CartridgeIndex {
 	return {
 		entries,
+		resources: [],
+		objects: [],
 		projectRootPath: 'carts/test',
 		cart_manifest: null,
 	};
@@ -114,7 +116,6 @@ test('buildLuaSources registers real Lua assets in one pass', () => {
 	assert.equal(record.update_timestamp, 22);
 	assert.equal(record.generated, false);
 	assert.equal(record.program_module, true);
-	assert.equal(registry.module2lua[ROM_ASSET_SYMBOL_MODULE_PATH].generated, true);
 	const displayPresets = registry.module2lua[GX_DISPLAY_PRESET_MODULE_PATH];
 	assert.equal(displayPresets.source_path, GX_DISPLAY_PRESET_SOURCE_PATH);
 	assert.equal(displayPresets.src, GX_DISPLAY_PRESET_MODULE_SOURCE);
@@ -181,14 +182,13 @@ test('release BLua32 images do not synthesize editable Lua source records', () =
 	assert.equal(registry.path2lua['boot/bootrom.lua'], undefined);
 });
 
-test('generated asset sources declare linked assets as externs', () => {
+test('the asset module cartlib generated is a source of the ROM, not an authored one', () => {
 	const entry = luaEntry('main', 'entry.lua', 'cart', 0);
-	const payload: RomAsset = { resid: 'title', type: 'bin', payload_id: 'cart', start: 0x100, end: 0x110 };
-	const source = new TestRomSource([entry, payload], { main: 'return true', title: '0123456789abcdef' });
-	const registry = buildLuaSources(source, source, makeIndex([entry, payload]), 'entry', []);
-	const generated = registry.module2lua[ROM_ASSET_SYMBOL_MODULE_PATH];
-	assert.match(generated.src, /^local bin_title<extern>$/m);
-	assert.match(generated.src, /bin_title_len = 16,/);
+	const assets = luaEntry(CART_ASSETS_MODULE_PATH, CART_ASSETS_SOURCE_PATH, 'cart', 0);
+	const source = new TestRomSource([entry, assets], { main: 'module<entry>\nreturn true', [CART_ASSETS_MODULE_PATH]: 'module<const>\nreturn {}' });
+	const registry = buildLuaSources(source, source, makeIndex([entry, assets]), 'entry', []);
+	assert.equal(registry.module2lua[CART_ASSETS_MODULE_PATH].generated, true);
+	assert.equal(registry.module2lua.entry.generated, false);
 });
 
 test('a source registry retains the generated GX modules', () => {

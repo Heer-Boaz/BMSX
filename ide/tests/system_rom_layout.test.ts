@@ -1,4 +1,3 @@
-import { encodeCollisionShapeVariants } from '../../cartlib/tools/collision_shape_codec';
 import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -6,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
-import { buildRomBlua32Tail, finalizeRompack } from '../../scripts/rompacker/rombuilder';
-import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
+import { linkAssetRom, writeAssetRom } from '../../tests/helpers/asset_rom';
+import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import { SYSTEM_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/memory_map';
 import { createTestSystemCpu } from '../../tests/helpers/blua32';
@@ -16,7 +15,7 @@ import { afterTest } from '../../tests/helpers/test_cleanup';
 
 const RAM_BYTES = 0x00400000;
 const source = `module<entry>
-local assets<const> = require('bmsx/system_assets')
+local assets<const> = require('cart_assets')
 local p: *word = assets.bin_probe
 return *p, assets.bin_probe + assets.bin_probe_len - 4`;
 const probe = { type: 'bin' as const, resid: 'probe', buffer: Buffer.from([0x78, 0x56, 0x34, 0x12]) };
@@ -25,18 +24,12 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 	test(`compact system ROM executes final asset-address relocations (${debug ? 'debug' : 'release'} O${optLevel})`, async t => {
 		const directory = await mkdtemp(join(tmpdir(), 'bmsx-compact-system-'));
 		afterTest(t, () => rm(directory, { recursive: true, force: true }));
-		const box = { bounds: { left: 0, top: 0, right: 5, bottom: 3 } };
-		const sprite = { type: 'image' as const, resid: 'tile-high',
-			imgmeta: { width: 5, height: 3, texture_u: 221, texture_v: 40, gx_source_x: 989, gx_source_y: 1000 },
-			collision_bin_buffer: encodeCollisionShapeVariants({ original: box, fliph: box, flipv: box, fliphv: box }) };
-		const entry = source.replace('return *p,', 'local image<const>: *word = assets.image_tile_high\nreturn image[6], image[7], image[4], assets.image_geometry_bytes, *p,');
-		const built = buildRomBlua32Tail([probe, sprite, { type: 'lua', resid: 'entry', program_module: true,
-			source_path: 'entry.lua', buffer: Buffer.from(entry) }], { domain: 'system',
-			generatedLuaModules: [], publicModules: [], ramByteCount: RAM_BYTES, optLevel,
-			includeSources: debug, includeSymbols: debug, includeDiagnostics: debug });
-		const { index: indexBytes } = await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
+		const built = linkAssetRom([probe, { type: 'lua', resid: 'entry', program_module: true,
+			source_path: 'entry.lua', buffer: Buffer.from(source) }], { domain: 'system',
+			generatedLuaModules: [], publicModules: [], ramByteCount: RAM_BYTES, optLevel, debug });
+		const { index: indexBytes, resources } = await writeAssetRom('system', built, { debug, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, `system${debug ? '.debug' : ''}.rom`)));
-		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system', indexBytes);
+		const header = parseCartHeader(bytes), index = await loadRomAssetList(bytes, 'system', indexBytes, resources);
 		const payload = index.entries.find(entry => entry.resid === probe.resid)!;
 		assert.equal(header.blua32ImageOffset, SYSTEM_BLUA32_IMAGE_OFFSET);
 		assert.ok(payload.start! >= header.blua32ImageOffset && payload.end! <= header.blua32ImageOffset + header.blua32ImageByteCount);
@@ -44,10 +37,5 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 		assert.ok(bytes.byteLength < SYSTEM_BLUA32_IMAGE_LIMIT, 'the program budget is not serialized as zero padding');
 		const { cpu } = createTestSystemCpu({ romBytes: bytes });
 		runGuestToHalt(cpu, 100_000);
-		const tile = index.entries.find(item => item.resid === sprite.resid)!;
-		// In particular, never round the low UV through a decimal Float literal.
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [
-			valueInteger(0xe8e1e8dd), valueInteger(0xeae1eadd), valueInteger(tile.collision_bin_start!), valueInteger(64),
-			valueInteger(0x12345678), valueInteger(payload.start),
-		]);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0x12345678), valueInteger(payload.start)]);
 	});

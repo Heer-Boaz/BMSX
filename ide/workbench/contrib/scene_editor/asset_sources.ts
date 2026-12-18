@@ -2,7 +2,7 @@ import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/s
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
 import { romAssetSymbolName } from '../../../../cartlib/tools/asset_symbols';
-import { ROM_ASSET_SYMBOL_MODULE_PATH } from '../../../../toolchain/ts/rompack/generated_modules';
+import { CART_ASSETS_MODULE_PATH } from '../../../../cartlib/tools/asset_symbols';
 import { resourceIdentityKeyFromParts } from '../../../common/resource';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import type { WorkspaceSourceContext } from '../../../workspace/source_catalog';
@@ -14,14 +14,14 @@ export class SceneAssetSources {
 	private readonly models = new Map<LuaWrittenExpression, string>();
 
 	public constructor(private readonly reader: LuaSourceReader, context: WorkspaceSourceContext) {
-		const record = context.luaSources.module2lua[ROM_ASSET_SYMBOL_MODULE_PATH];
+		const record = context.luaSources.module2lua[CART_ASSETS_MODULE_PATH];
 		if (!record?.generated) return;
 		const file = reader.snapshot.getFileData(resourceIdentityKeyFromParts(context.id, record.source_path));
 		if (file?.source !== record.src) return;
 		const images = new Map<string, string>();
 		for (const id of Object.keys(context.previewPackage.img)) images.set(romAssetSymbolName('image', id), id);
 		this.images.set(file, images);
-		const exports = reader.module(file, ROM_ASSET_SYMBOL_MODULE_PATH);
+		const exports = reader.module(file, CART_ASSETS_MODULE_PATH);
 		if (exports === undefined) return;
 		for (const id of Object.keys(context.previewPackage.model)) {
 			const model = reader.member(file, exports.expression, romAssetSymbolName('model', id) + '_addr');
