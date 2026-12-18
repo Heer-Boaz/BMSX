@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CORPUS, REFUSED, corpusFile } from '../../tests/toolchain/corpus';
+import { CORPUS, REFUSED } from '../../tests/toolchain/corpus';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { afterTest } from '../../tests/helpers/test_cleanup';
@@ -31,11 +31,11 @@ const sorted = (problems: Problem[]) => problems.sort((left, right) => left.join
 /** What the compiler and linker refuse in the cart, as the build compiles it. */
 function compilerProblems(source: string, modules: Readonly<Record<string, string>>): Problem[] {
 	let diagnostics: readonly LuaDiagnostic[] = [];
-	const files = new Map(Object.keys({ program: source, ...modules }).map(module => [module, corpusFile(module)]));
+	const files = new Map(Object.keys({ program: source, ...modules }).map(module => [module, `${module}.lua`]));
 	// disable-next-line silent_catch_fallback_pattern -- a refusal is the oracle's result.
 	try {
 		const entry = { path: 'program', sourcePath: 'program.lua', source, chunk: parseLuaChunk(source, 'program').chunk };
-		const linked = Object.entries(modules).map(([path, text]) => ({ path, sourcePath: corpusFile(path), source: text, chunk: parseLuaChunk(text, path).chunk }));
+		const linked = Object.entries(modules).map(([path, text]) => ({ path, sourcePath: `${path}.lua`, source: text, chunk: parseLuaChunk(text, path).chunk }));
 		compileCartBlua32Image(entry, linked, { optLevel: 0, traceStatements: 'erase', preloadModules: [], ramByteCount: RAM }, BIOS, CART_ROM_BASE);
 	} catch (error) {
 		if (error instanceof LuaSyntaxError) diagnostics = [syntaxDiagnostic(error)];
@@ -59,12 +59,12 @@ test('the Studio shows the compiler\'s refusals for every corpus program', async
 		const contextId = `problems-${index}`;
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
 		const texts: Record<string, string> = { program: source, ...modules };
-		for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: corpusFile(module), type: 'lua', src: text, base_src: text,
-			base_update_timestamp: 0, source_path: corpusFile(module), normalized_source_path: corpusFile(module), module_path: module,
+		for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: `${module}.lua`, type: 'lua', src: text, base_src: text,
+			base_update_timestamp: 0, source_path: `${module}.lua`, normalized_source_path: `${module}.lua`, module_path: module,
 			update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 		admitTestCartridgeContext(sources.catalog, contextId, registry);
 		const open = Object.entries(texts).map(([module, text]) =>
-			models.retain(sources.catalog.resolveResource({ contextId, path: corpusFile(module) })!, 'lua', text));
+			models.retain(sources.catalog.resolveResource({ contextId, path: `${module}.lua` })!, 'lua', text));
 		await service.computePending();
 		for (const model of open) {
 			const entry = service.get(model)!;

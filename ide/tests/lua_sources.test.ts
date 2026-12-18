@@ -215,12 +215,11 @@ test('system source registry retains the BLua32 compile-time firmware module', (
 	assert.equal(gxRegisters.generated, true);
 });
 
-test('toLuaModulePath normalizes source paths through the loader contract', () => {
+test('toLuaModulePath reads a root-relative source path as a module path', () => {
 	assert.equal(toLuaModulePath('cart.lua'), 'cart');
 	assert.equal(toLuaModulePath('system/font.lua'), 'system/font');
-	assert.equal(toLuaModulePath('carts/pietious/cart.lua'), 'cart');
-	assert.equal(toLuaModulePath('carts/pietious/room/room.lua'), 'room/room');
-	assert.equal(toLuaModulePath('carts\\pietious\\room\\room.lua'), 'room/room');
+	assert.equal(toLuaModulePath('room\\room.lua'), 'room/room');
+	assert.equal(toLuaModulePath('cartlib/gx/atlas.lua'), 'cartlib/gx/atlas');
 });
 
 

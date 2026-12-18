@@ -44,7 +44,7 @@ Real-process tests run the installed CLI. In particular:
 
 ## Ownership
 
-`hosts/node/codex/history.ts` is the external durable-state boundary: thread
+`ide/node/codex/history.ts` is the external durable-state boundary: thread
 listing, paginated transcript/queue reads, thread selection/loading and native
 representation conversion. It never parses home-directory JSONL or synthesizes
 assistant history. `input.ts` owns the provider text-input representation,
@@ -112,7 +112,7 @@ item stores the exact source domain/path with its UTF-16 prompt range; a basenam
 alone is never guessed into an attachment. User text and semantic references travel
 together through start, Direct, queue, queue editing and historical messages.
 
-The provider adapter in `hosts/node/codex/input.ts` owns their native representation:
+The provider adapter in `ide/node/codex/input.ts` owns their native representation:
 an optional structured-data text block before the unchanged final user-prompt block,
 alongside the existing workspace/review data. The installed Codex input's
 [Mention variant](https://github.com/openai/codex/blob/main/codex-rs/protocol/src/user_input.rs)

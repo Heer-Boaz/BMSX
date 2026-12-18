@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { Build, ProgramOutcome, ProgramValue } from '../helpers/machine_program';
 import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
@@ -11,9 +10,6 @@ import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 // program with the outcome it has at every optimisation level. The programs are system
 // programs without the BIOS; `modules` are the modules they require, by module path. `build` states
 // the options of a scenario test build, or 'cart' for a cart the BIOS library starts.
-
-/** The workspace file of a module path, for the Studio: the file `toLuaModulePath` turns into that path. */
-export const corpusFile = (module: string): string => toLuaModulePath(`${module}.lua`) === module ? `${module}.lua` : `res/${module}.lua`;
 
 export type CorpusProgram = readonly [name: string, source: string, outcome: ProgramOutcome, modules?: Readonly<Record<string, string>>,
 	build?: Build | 'cart'];
@@ -1119,14 +1115,12 @@ rodata cells: word[] = { 11, 12, 13, 14 }
 return { nested = { count = 3 }, cells = cells }`,
 			other_limits: 'module<const>\nreturn { count = 9 }',
 		}],
-		...[["local exact<const> = require('res/foo')", "local prefixed<const> = require('res/res/foo')"],
-			["local prefixed<const> = require('res/res/foo')", "local exact<const> = require('res/foo')"]].map((imports, index): CorpusProgram =>
-			[`require paths bind the exact module, in either order (${index + 1})`, [...imports, "local ordinary<const> = require('foo.lua')",
-				'struct record', '\tfirst: word[exact.count]', '\tsecond: word[prefixed.count]', '\tthird: word[ordinary.count]',
-				'end', 'return sizeof(record), exact.count, prefixed.count, ordinary.count'].join('\n'), values(32, 3, 3, 2), {
-				foo: 'module<const>\nreturn { count = 2 }',
-				'res/foo': 'module<const>\nreturn { count = 3 }',
-			}]),
+		['a require path binds the exact module, else the module of the path as a file', ["local exact<const> = require('res/foo')",
+			"local ordinary<const> = require('foo.lua')", 'struct record', '\tfirst: word[exact.count]', '\tsecond: word[ordinary.count]',
+			'end', 'return sizeof(record), exact.count, ordinary.count'].join('\n'), values(20, 3, 2), {
+			foo: 'module<const>\nreturn { count = 2 }',
+			'res/foo': 'module<const>\nreturn { count = 3 }',
+		}],
 	]],
 	['limits', [
 		['a long run of branch joins', `local function count(input)

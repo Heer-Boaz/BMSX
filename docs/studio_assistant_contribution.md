@@ -96,7 +96,7 @@ There are no globally reserved gameplay keys or automatic guest evaluation.
 - The assistant and review inputs are deliberately absent from session
   serialization. Codex owns saved conversation text and queue persistence; editor
   session restoration cannot resurrect edit rights.
-- `hosts/common/assistant_protocol.ts` is a narrow platform contract, with no
+- `ide/common/assistant_protocol.ts` is a narrow platform contract, with no
   browser/Node/runtime implementation imports. Browser composition supplies the
   connection factory and shares `StudioHttpSession` with ordinary file IO.
   File retry semantics are not inherited by assistant commands.

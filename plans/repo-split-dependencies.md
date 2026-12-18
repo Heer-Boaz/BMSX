@@ -262,7 +262,20 @@ code; only the first keeps the linker ignorant of Lua source generation.
    for player and Studio) and the Studio page builders import Studio; they
    are product composition, above both. `cpu_profile_frame` and the player
    entry stay in `scripts/bootrom/platforms`.
-2. Remove hard-coded source paths.
+2. Remove hard-coded source paths. **Done.** `toLuaModulePath` only
+   normalises slashes and drops `.lua`; it reads a path relative to its
+   source root. The rompacker already gave project sources root-relative
+   `source_path` (`virtualRoot`) and libraries workspace-relative paths
+   (`cartlib/...` keeps its name), so only fixtures relied on the
+   stripping: the corpus `res/res/foo` case and `corpusFile` went, and
+   `profile_lua_semantics.ts` takes `<project-root> [<library-root>...]`.
+   No Lua file lived under `res/`. `lua-libraries.json` stays the library
+   configuration (read by the rompacker and Studio, never the compiler);
+   `join('carts', target, 'res')` stays the build CLI default and
+   `ide/node/workspace/projects.ts` keeps Studio's project folder.
+   The three remaining audit hits are pure helpers shared by compiler and
+   CPU (`scanNumeral`, `valueIsInteger`, `nextPowerOfTwo`) that sit under
+   `machine/ts/machine/`; a placement question, not a wrong direction.
 3. Research, then design external symbol references; extend the linker
    to several objects.
 4. Audio converter emits objects.

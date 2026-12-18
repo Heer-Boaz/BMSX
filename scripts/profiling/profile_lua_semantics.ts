@@ -50,17 +50,17 @@ type HoverProfile = {
 const EDIT_ITERATION_COUNT = 12;
 const EDIT_WARMUP_COUNT = 2;
 
-function collectLuaSources(workspaceRoot: string, directory: string, sources: LuaSource[]): void {
+/** Module paths are relative to `moduleRoot`: the project directory, or the workspace for a library. */
+function collectLuaSources(workspaceRoot: string, moduleRoot: string, directory: string, sources: LuaSource[]): void {
 	for (const name of readdirSync(directory)) {
 		const absolutePath = path.join(directory, name);
 		const stats = statSync(absolutePath);
 		if (stats.isDirectory()) {
-			collectLuaSources(workspaceRoot, absolutePath, sources);
+			collectLuaSources(workspaceRoot, moduleRoot, absolutePath, sources);
 		} else if (name.endsWith('.lua')) {
-			const sourcePath = path.relative(workspaceRoot, absolutePath);
 			sources.push({
-				path: sourcePath,
-				modulePath: toLuaModulePath(sourcePath),
+				path: path.relative(workspaceRoot, absolutePath),
+				modulePath: toLuaModulePath(path.relative(moduleRoot, absolutePath)),
 				source: readFileSync(absolutePath, 'utf8'),
 			});
 		}
@@ -104,7 +104,7 @@ const { values, positionals } = parseArgs({
 const editPath = positionals[0];
 const sourceRoots = positionals.slice(1);
 if (editPath === undefined || sourceRoots.length === 0) {
-	throw new Error('Usage: profile_lua_semantics.ts [--incoming <path>:<line>:<column> | --outgoing <path>:<line>:<column> | --hover <path>:<line>:<column>] <edit-file> <source-root>...');
+	throw new Error('Usage: profile_lua_semantics.ts [--incoming <path>:<line>:<column> | --outgoing <path>:<line>:<column> | --hover <path>:<line>:<column>] <edit-file> <project-root> [<library-root>...]');
 }
 const selectedQueryCount = Number(values.incoming !== undefined)
 	+ Number(values.outgoing !== undefined)
@@ -121,8 +121,9 @@ const callHierarchyLocation = parseSemanticQueryLocation(
 const hoverLocation = parseSemanticQueryLocation(values.hover, 'hover');
 
 const sources: LuaSource[] = [];
-for (const root of sourceRoots) {
-	collectLuaSources(workspaceRoot, path.resolve(workspaceRoot, root), sources);
+for (let index = 0; index < sourceRoots.length; index += 1) {
+	const root = path.resolve(workspaceRoot, sourceRoots[index]);
+	collectLuaSources(workspaceRoot, index === 0 ? root : workspaceRoot, root, sources);
 }
 sources.sort((left, right) => left.path.localeCompare(right.path));
 if (sources.length < 2) {

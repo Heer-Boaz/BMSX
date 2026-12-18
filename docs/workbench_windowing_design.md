@@ -75,7 +75,7 @@ rendering and physical input retain their own domain responsibilities.
 | Hover | [`PointerHoverService`](../ide/input/pointer/hover.ts) | Revoke covered/retired hover immediately, including cached Actor preview picking. |
 | Rendering | [`OverlayRenderer`](../ide/runtime/overlay_renderer.ts), [`overlay_api`](../ide/runtime/overlay_api.ts) | Reuse pooled commands, clip/transform stacks and publication. No second display list or rasterizer. |
 | Physical input | [`Input`](../hosts/common/input/manager.ts), [`PointerInput`](../hosts/common/input/pointer.ts), [`InputChannel`](../hosts/common/input/channel.ts) | Own separate focus-derived keyboard/controller and routed guest-pointer contributions. |
-| Platform delivery | [`BrowserInput`](../hosts/browser/input.ts), [`RemoteInput`](../hosts/common/input/remote.ts) | Keep event production/native contact capture; share the admission result at the common input owner. |
+| Platform delivery | [`BrowserInput`](../hosts/browser/input.ts), [`RemoteInput`](../ide/common/remote_input.ts) | Keep event production/native contact capture; share the admission result at the common input owner. |
 | Feature content | Existing pane/controllers, [`WorkbenchPropertyInspector`](../ide/workbench/ui/property_inspector/control.ts) | Own content data, actions, layout and control input; retirement stays scoped to the owning surface. |
 | Scoped resources | [`DisposableStore`](../ide/common/lifecycle.ts) | Reuse attachment lifetimes rather than inventing a second disposal framework. |
 

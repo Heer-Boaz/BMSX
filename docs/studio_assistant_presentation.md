@@ -185,7 +185,7 @@ Known current choices are initially selected. Fast is offered only when the cata
 advertises it; its usage description is visible before selection. Selecting a
 different model uses normal speed until the user explicitly chooses Fast.
 
-`hosts/node/codex/models.ts` owns catalog paging, account-lifetime caching,
+`ide/node/codex/models.ts` owns catalog paging, account-lifetime caching,
 default resolution and selection admission. Native `config/read` deliberately
 returns null for unset model/effort, and even `thread/start` can report an unset
 effort while inference uses the model default. On connection/account change,

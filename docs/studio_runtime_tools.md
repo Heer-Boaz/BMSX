@@ -151,7 +151,7 @@ pixel copy or model request is introduced. Outstanding reads use the existing
 runtime task admission boundary; cancellation must not poison that queue or
 silently resume the target.
 
-Capture/PNG ownership lives in `hosts/common/game_capture.ts`, injected through
+Capture/PNG ownership lives in `ide/common/game_capture.ts`, injected through
 the `GameImageCapture` contract. RuntimeInspectionService owns paused-target
 admission and current observation metadata. A paused request can await an
 already admitted history readback without borrowing globals or allocating an

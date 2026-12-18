@@ -30,7 +30,7 @@ sends no model request. Explicit chat/history/account use owns coalesced process
   local tool/review rights immediately; its `closed` promise joins local stream
   consumption, not remote process exit. The server independently joins actual
   exit and releases the private process lease before admitting a replacement.
-- `hosts/common/assistant_protocol.ts` describes Studio operations/events.
+- `ide/common/assistant_protocol.ts` describes Studio operations/events.
   `json_lines.ts` owns incremental UTF-8/JSON framing: fragments are joined once
   per message, including split Unicode; corrupt/truncated frames end the stream,
   never skip or repair an event. No per-frame/game/runtime polling is involved.

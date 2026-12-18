@@ -113,7 +113,7 @@ must still be accounted for when composing a production profile.
 
 ## Owned Node adapter
 
-`hosts/node/codex` is the process boundary, not an IDE model owner or a general
+`ide/node/codex` is the process boundary, not an IDE model owner or a general
 process-launch service:
 
 - `profile.ts` prepares the persistent account directory and admits a native

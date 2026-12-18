@@ -66,7 +66,7 @@ not an automatic reset whenever a producer publishes new bytes.
 
 ## Saved-input publication
 
-`hosts/node/workspace/files.mjs` owns complete-file publication for both the
+`ide/node/workspace/files.mjs` owns complete-file publication for both the
 workspace HTTP API and `DiskWorkspaceRecordProvider`. Save writes source bytes,
 timestamp and existing permission bits to a staged inode on the destination
 filesystem before replacing the destination. Exclusive creation publishes with
@@ -134,7 +134,7 @@ not another copy of the build. An immutable local result is consumed directly;
 mutable exports are checked separately so a no-op does not rewrite them. Ordinary
 exports remain separate file replacements, **not** the publication catalog.
 
-`hosts/node/builds/ledger.ts` owns durable request receipts in `jobs.sqlite`.
+`ide/node/builds/ledger.ts` owns durable request receipts in `jobs.sqlite`.
 SQLite exclusive locking keeps one server owner per store, including between
 commits; a killed process releases the OS lock. No stale PID-file guessing or
 manual lock-directory deletion. This uses Node's built-in SQLite API (Node 22.23

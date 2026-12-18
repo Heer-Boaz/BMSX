@@ -14,7 +14,7 @@ import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
 import { LuaSourceLocations } from '../../toolchain/ts/lua/syntax/source_locations';
 import { compileProgram } from '../../tests/helpers/machine_program';
-import { CORPUS, corpusFile } from '../../tests/toolchain/corpus';
+import { CORPUS } from '../../tests/toolchain/corpus';
 import { resolveLuaRequirePath } from '../../toolchain/ts/lua/module_path';
 import { listLuaBuiltinDescriptors } from '../runtime/lua_builtins';
 import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
@@ -75,9 +75,9 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 	const texts: Record<string, string> = { program: ENTRY + source, prelude: PRELUDE, ...modules };
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	const modulePaths = new Set(Object.keys(texts));
-	const moduleOf = new Map([...modulePaths].map(module => [corpusFile(module), module]));
-	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: corpusFile(module), type: 'lua', src: text, base_src: text,
-		base_update_timestamp: 0, source_path: corpusFile(module), normalized_source_path: corpusFile(module), module_path: module, update_timestamp: 0,
+	const moduleOf = new Map([...modulePaths].map(module => [`${module}.lua`, module]));
+	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: `${module}.lua`, type: 'lua', src: text, base_src: text,
+		base_update_timestamp: 0, source_path: `${module}.lua`, normalized_source_path: `${module}.lua`, module_path: module, update_timestamp: 0,
 		generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(createTestRuntimeRomPayload(), registry);
 	const { documents, clock } = createTestCodeDocuments(t, editorTextModelService);
@@ -85,7 +85,7 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 	const notOffered: string[] = [];
 	const completed = new Set<string>();
 	for (const [module, text] of Object.entries(texts)) {
-		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: corpusFile(module) })!, 'lua', text);
+		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: `${module}.lua` })!, 'lua', text);
 		const lines = text.split('\n');
 		const view = createCodeEditorViewState();
 		const code = createTestCodeControl(t, model, documents, clock, view);

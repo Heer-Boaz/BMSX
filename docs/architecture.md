@@ -329,7 +329,7 @@ Process-local source/model owners are never swapped between live sessions.
 The shared Studio frame pump owns physical
 operation ordering; frontends supply input and presentation policy around it.
 
-`hosts/node/studio` is Studio application/server composition, not the standalone
+`ide/node/studio` is Studio application/server composition, not the standalone
 Node player host. It owns explicit hosted-session lifetime and MCP routing, not
 another debugger, compiler, source model or machine loop. Standalone Node player
 roots and host execution services remain independent of Studio composition.
