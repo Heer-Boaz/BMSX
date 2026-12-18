@@ -1,5 +1,4 @@
 import { advanceGuest, createGuestGrant } from '../runtime/guest_advance';
-import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -62,7 +61,7 @@ local fault = mem[0x07000000]
 fault_workspace[0] = 2`,
 		});
 		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
-			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID],
+			sourceSelection: { kind: 'packaged' }, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID,
 			machineModel: PSX_MACHINE_SPEC, optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
@@ -183,7 +182,7 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:integration', caseName: 'input_and_boundary',
@@ -235,7 +234,7 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemIndex: fixture.tooling.system.index, cartridgeIndex: fixture.tooling.cartridge!.index, systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		for (const caseName of ['waiting', 'spinning']) {
 			const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 			const results = new ScenarioResultService();

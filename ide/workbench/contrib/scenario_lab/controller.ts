@@ -172,7 +172,7 @@ export class ScenarioLabController {
 			return;
 		}
 		quickInput.pick('ACTIONEFFECT SOURCES', 'Choose a definition', (_origin, lifetime) => {
-			lifetime.add(subscribeToLuaModelChanges(editorTextModelService, this.runs.collection.catalog, contextId, () => quickInput.hide()));
+			lifetime.add(subscribeToLuaModelChanges(editorTextModelService, contextId, () => quickInput.hide()));
 			return new TextQuickPickProvider(sources.map(registration => createBehaviorQuickPickItem(registration, this.runs.collection.catalog.getContext(registration.resource.contextId).projectRootPath)));
 		}, item => this.openSource(group, { resource: item.registration.resource,
 			line: item.registration.range.start.line, column: item.registration.range.start.column }));

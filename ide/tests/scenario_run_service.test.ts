@@ -15,7 +15,6 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
-import { enterCartridgeSources } from '../runtime/sources';
 import { EditorTextModelService, editorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { OffscreenMachine } from '../common/offscreen_machine';
@@ -225,7 +224,6 @@ test('cartridge test runs keep their ROM data and source identity; runner errors
 		const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC,
 			(systemRom, cartridge, model, input) => new OffscreenMachine(systemRom, cartridge, model, input));
 		const collection = runs.collection;
-		enterCartridgeSources(sources);
 		assert.equal(collection.refresh(), false, 'execution-domain changes do not change authored discovery');
 		assert.equal(collection.roots.some(root => root.contextId === TEST_CARTRIDGE_CONTEXT_ID), true);
 		assert.equal(collection.refresh(), false);

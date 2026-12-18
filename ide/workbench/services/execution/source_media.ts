@@ -48,12 +48,9 @@ class ExecutionSourceSnapshot {
 		programSources: readonly LuaTextModelSourceSnapshot[], contextId: string, includePrimary: boolean): Promise<ExecutionSourceSnapshot> {
 		const context = authoring.catalog.getContext(contextId);
 		if (context.previewRom === null) throw new Error(`Source context '${contextId}' has no admitted cartridge build inputs.`);
-		if (context.systemContextId === null) throw new Error(`Source context '${contextId}' has no BIOS build binding.`);
-		const system = authoring.catalog.getContext(context.systemContextId);
-		if (system.previewRom === null) throw new Error(`BIOS context '${system.id}' has no admitted build inputs.`);
-		const snapshot = new ExecutionSourceSnapshot(createRuntimeSourceState({ ...system.previewRom, id: 'system' },
+		const snapshot = new ExecutionSourceSnapshot(createRuntimeSourceState(authoring.systemRom,
 			includePrimary ? { ...context.previewRom, id: 'cart' } : null,
-			{ catalog: authoring.catalog.fork(), systemContextId: system.id, cartridgeContextId: includePrimary ? contextId : null }));
+			{ catalog: authoring.catalog.fork(), cartridgeContextId: includePrimary ? contextId : null }));
 		try {
 			await applyAllWorkspaceSourceOverrides(snapshot.sources.catalog, new Map(dirtyRecords));
 			applyLuaTextModelSources(snapshot.sources.catalog, programSources);
@@ -89,7 +86,7 @@ export async function buildFixtureMedia(
 			displayPath: record.source_path, content: { kind: 'text', text: readWorkspaceLuaSourceText(registry, record) },
 		});
 		const entry = registry.path2lua[registry.entrySourcePath];
-		return { systemRom: system.bytes, systemIndex: system.index, cartridgeIndex: context.previewRom!.index, cartridgeRom: primaryRom, sourceContexts: [sources.systemContextId, contextId],
+		return { systemRom: system.bytes, systemIndex: system.index, cartridgeIndex: context.previewRom!.index, cartridgeRom: primaryRom, sourceContextId: contextId,
 			sourceSelection: { kind: 'authored', entryModulePath: entry?.module_path, modules },
 			machineModel, optLevel: primaryImage.symbols!.metadata.optLevel };
 	} finally { snapshot.dispose(); }

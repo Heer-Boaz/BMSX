@@ -573,18 +573,19 @@ export function findStaticDefinitionLocation(
 	path: string,
 	activeContext: CodeEditorContext,
 ): LuaDefinitionLocation {
-	const source = catalog.resolveLuaSource({ contextId: activeContext.model.resource.contextId, path });
+	const contextId = activeContext.model.resource.contextId;
+	const source = catalog.resolveLuaSource({ contextId, path });
 	if (!source) {
 		return null;
 	}
 	const sourcePath = source.record.source_path;
-	const project = getOrCreateSemanticProject(editorTextModelService, activeContext.model.resource.contextId);
+	const project = getOrCreateSemanticProject(editorTextModelService, contextId);
 	project.synchronizeSources(catalog);
 	if (activeContext.model.resource.path === sourcePath) {
 		project.analyzeDocument(activeContext.model.identity, activeContext.model.buffer);
 	}
-	const frontend = createEditorSemanticFrontend(project.getSnapshot(), catalog.getContext(activeContext.model.resource.contextId).programDomain);
-	const symbols = frontend.findSymbolsByPosition(resourceIdentityKey({ contextId: activeContext.model.resource.contextId, path: sourcePath }), usageRow, usageColumn);
+	const frontend = createEditorSemanticFrontend(project.getSnapshot());
+	const symbols = frontend.findSymbolsByPosition(resourceIdentityKey({ contextId, path: sourcePath }), usageRow, usageColumn);
 	return symbols && symbols.targets.length === 1
 		? definitionLocationFromSourceRange(symbols.targets[0].range)
 		: null;

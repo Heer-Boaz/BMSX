@@ -117,7 +117,8 @@ export class SceneLiveService {
 		const memberIndex = asInteger(guest.readStringMember(guest.cpu.gc.tables.get(valuePayload(guest.readStringMember(plan, 'members_by_id')), id), 'index'));
 		const member: SceneLiveIdentity = { domain, actorHashId, worldHashId: guest.identityScalar(world!, ValueTag.Table), sceneHashId: guest.identityScalar(scene, ValueTag.Table),
 			memberIndex, generation: this.generation };
-		const contextId = domain === -1 ? this.sources.systemContextId : this.sources.cartridge!.contextId;
+		if (domain === -1) return; // Studio has no BIOS sources.
+		const contextId = this.sources.cartridge!.contextId;
 		let result: SceneLiveSource | undefined;
 		for (const call of registration.calls) {
 			const resource = this.sources.catalog.resolveModule(contextId, call.path);

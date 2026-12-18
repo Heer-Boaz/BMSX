@@ -1,7 +1,5 @@
 import type { RawRomSource } from '../../toolchain/ts/rompack/source';
 import {
-	BLUA32_FIRMWARE_MODULE_PATH,
-	BLUA32_FIRMWARE_SOURCE_PATH,
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
@@ -9,10 +7,7 @@ import {
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_ASSET_SYMBOL_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
-	SYSTEM_ASSET_SYMBOL_MODULE_PATH,
-	SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
@@ -134,7 +129,6 @@ export function buildLuaSources(
 	cartSource: RawRomSource,
 	romSource: RawRomSource,
 	index: CartridgeIndex,
-	payloadId: RomImageDomain,
 	entrySourcePath: string | undefined,
 	sourceRoots: readonly LuaSourceRoot[],
 ): LuaSourceRegistry {
@@ -142,7 +136,7 @@ export function buildLuaSources(
 
 	let programSourceCount = 0;
 	for (const entry of romSource.list('lua') as PackedLuaSourceAsset[]) {
-		if (entry.payload_id !== payloadId) {
+		if (entry.payload_id !== 'cart') {
 			continue;
 		}
 		const baseEntry = cartSource.getEntry('lua', entry.resid);
@@ -174,17 +168,12 @@ export function buildLuaSources(
 		for (let index = 0; index < entries.length; index += 1) {
 			const entry = entries[index];
 			// The image's own entries are no assets.
-			if (entry.payload_id === payloadId && entry.type !== 'code') {
+			if (entry.payload_id === 'cart' && entry.type !== 'code') {
 				// The module states a bin's length from its bytes.
 				assetEntries.push(entry.type === 'bin' ? { ...entry, buffer: romSource.getBytesView(entry) } : entry);
 			}
 		}
-		const generatedModulePath = payloadId === 'system'
-			? SYSTEM_ASSET_SYMBOL_MODULE_PATH
-			: ROM_ASSET_SYMBOL_MODULE_PATH;
-		const generatedSourcePath = payloadId === 'system'
-			? SYSTEM_ASSET_SYMBOL_SOURCE_PATH
-			: ROM_ASSET_SYMBOL_SOURCE_PATH;
+		const generatedModulePath = ROM_ASSET_SYMBOL_MODULE_PATH, generatedSourcePath = ROM_ASSET_SYMBOL_SOURCE_PATH;
 		const source = buildRomAssetSymbolModule(assetEntries);
 		const assetSymbols: LuaSourceRecord = {
 			resid: generatedModulePath,
@@ -229,22 +218,6 @@ export function buildLuaSources(
 			sourceKind: 'project',
 			program_module: true,
 		});
-		if (payloadId === 'system') {
-			registerLuaSourceRecord(registry, {
-				resid: BLUA32_FIRMWARE_MODULE_PATH,
-				type: 'lua',
-				src: BLUA32_FIRMWARE_MODULE_SOURCE,
-				base_src: BLUA32_FIRMWARE_MODULE_SOURCE,
-				base_update_timestamp: 0,
-				source_path: BLUA32_FIRMWARE_SOURCE_PATH,
-				normalized_source_path: BLUA32_FIRMWARE_SOURCE_PATH,
-				module_path: BLUA32_FIRMWARE_MODULE_PATH,
-				update_timestamp: 0,
-				generated: true,
-				sourceKind: 'project',
-				program_module: true,
-			});
-		}
 	}
 
 	return registry;

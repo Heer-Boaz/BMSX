@@ -65,7 +65,7 @@ export async function initializeIdeFeatures(
 	execution: HostExecutionControl,
 	rewind: HostRewind,
 	storage: KeyValueStorage,
-	workspaceContext: StudioSourceContext,
+	workspaceContext: StudioSourceContext | null,
 	recoverySessionId: string,
 	workspaceFiles: WorkspaceRecordProvider,
 	clock: HostClock,
@@ -89,7 +89,7 @@ export async function initializeIdeFeatures(
 		workspacePayload = await initializeWorkspaceStorage(
 			storage,
 			clock,
-			workspaceContext,
+			workspaceContext!,
 			recoverySessionId,
 			sources.catalog,
 			workspaceFiles,

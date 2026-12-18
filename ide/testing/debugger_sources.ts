@@ -14,7 +14,7 @@ export class TestDebuggerSources {
 	public constructor(id: string, program: BuiltFixtureProgram, private readonly changed: () => void) {
 		for (const domain of [-1, 0] as const) {
 			const image = domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge;
-			if (image === null) continue;
+			if (image === null || !('sources' in image)) continue;
 			for (const [module, record] of image.sources) {
 				const source = `${id}/source/${this.entries.size}`;
 				this.entries.set(source, { domain, module, image, record, points: [] });

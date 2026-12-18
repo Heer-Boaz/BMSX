@@ -32,7 +32,7 @@ export function openDefinitionSearch(pane: CodeEditorPane, row: number, column: 
 	}
 	pane.code.references.clear();
 	pane.part.quickInput.pick(`DEFINITIONS: ${query.label}`, 'Type to filter definitions', (_origin, lifetime) => {
-		lifetime.add(subscribeToLuaModelChanges(editorTextModelService, pane.sources.catalog, resource.contextId, () => pane.part.quickInput.hide()));
+		lifetime.add(subscribeToLuaModelChanges(editorTextModelService, resource.contextId, () => pane.part.quickInput.hide()));
 		return new TextQuickPickProvider(buildDefinitionQuickPickItems(query.definitions));
 	}, item => navigateToLuaDefinition(pane, item.target.resource, item.target.location),
 		lifetime => lifetime.add({ dispose: input.onWillDispose(() => pane.part.quickInput.hide()) }));

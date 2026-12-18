@@ -54,8 +54,7 @@ export function isEditorWorkspaceCommandEnabled(command: EditorWorkspaceCommandI
 		case 'runCurrentFile': {
 			if (group === undefined) return false;
 			const resource = input?.resource;
-			if (resource === undefined
-				|| sources.catalog.getContext(resource.contextId).programDomain !== 'cart') return false;
+			if (resource === undefined) return false;
 			const source = sources.catalog.resolveLuaSource(resource);
 			return source !== null && source.record.sourceKind !== 'source-only' && !source.record.generated
 				&& canRunSource(sources, boots, tasks, 'file', resource.contextId);

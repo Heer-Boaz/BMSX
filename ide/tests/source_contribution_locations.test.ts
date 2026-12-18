@@ -52,7 +52,7 @@ function fixture(t: TestContext) {
 
 function openVisual(f: ReturnType<typeof fixture>, kind: 'scene' | 'behavior' | 'animation') {
 	const group = f.firstGroup, path = kind === 'scene' ? 'scene.lua' : kind === 'behavior' ? 'tree.lua' : 'animation.lua';
-	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path })!;
+	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.cartridge!.contextId, path })!;
 	if (kind === 'scene') {
 		f.editor.sceneEditor.openResource(group, resource); const input = group.model.activeTab;
 		assert.ok(input instanceof SceneEditorInput); input.view.refresh(); selectSceneOutlineRow(input.view.hierarchy, 1);
@@ -124,7 +124,7 @@ test('Scene Source to Side consumes the actual focused draft before reading the 
 });
 
 test('Animation frames selection names the written frames field while selected imported frames retain their own owner', t => {
-	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path: 'sprite.lua' })!;
+	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: f.sources.cartridge!.contextId, path: 'sprite.lua' })!;
 	const input = f.editor.animations.openResource(f.firstGroup, resource), controller = f.editor.animations;
 	assert.ok(input !== undefined);
 	controller.selectTrack(input, input.tracks.rows.findIndex(row => row.frames));
@@ -141,7 +141,7 @@ test('Animation frames selection names the written frames field while selected i
 
 test('Animation Producer Source to Side certifies the imported producer after an external edit without borrowing a foreign view', async t => {
 	const f = fixture(t), controller = f.editor.animations;
-	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path: 'generated.lua' })!;
+	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.cartridge!.contextId, path: 'generated.lua' })!;
 	const input = controller.openResource(f.firstGroup, resource);
 	assert.ok(input !== undefined);
 	const index = input.details.rows.findIndex(row => staticLuaTableFieldName(row.element.field) === 'frame_duration');
@@ -179,9 +179,9 @@ for (const kind of ['AEM', 'Map'] as const) test(`${kind} generic Source to Side
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
 	const f = fixture(t); afterTest(t, async () => { await closeWorkspaceRecords(); clearWorkspaceSourceCaches(); });
 	const path = kind === 'AEM' ? 'res/data/events.aem.yaml' : 'res/data/castle_map.yaml';
-	f.sources.catalog.registerTextSources(f.sources.systemContextId, [{ type: 'data', resid: kind, source_path: path,
+	f.sources.catalog.registerTextSources(f.sources.cartridge!.contextId, [{ type: 'data', resid: kind, source_path: path,
 		sourcemeta: { text: kind === 'AEM' ? 'events: {}\n' : '1: { map: [".."], objects: [] }\n' } }]);
-	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path })!;
+	const resource = f.sources.catalog.resolveResource({ contextId: f.sources.cartridge!.contextId, path })!;
 	await f.editor.navigation.openResource(f.firstGroup, resource);
 	const input = f.firstGroup.model.activeTab; assert.ok(input?.kind === 'aem_editor' || input?.kind === 'cart_map');
 	assert.equal(input.kind, kind === 'AEM' ? 'aem_editor' : 'cart_map');
@@ -195,7 +195,7 @@ for (const kind of ['AEM', 'Map'] as const) test(`${kind} generic Source to Side
 });
 
 test('Lua Program generic Source to Side retains its exact program input and canonical authored occurrence', async t => {
-	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: f.sources.systemContextId, path: 'program.lua' })!;
+	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: f.sources.cartridge!.contextId, path: 'program.lua' })!;
 	f.editor.luaPrograms.openResource(f.firstGroup, resource, 'progression');
 	const input = f.firstGroup.model.activeTab; assert.ok(input?.kind === 'lua_program');
 	const pane = f.firstGroup.panes.activePane!, location = await pane.getSourceLocation!(); assert.ok(location?.selection !== undefined);

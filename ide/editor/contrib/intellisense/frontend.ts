@@ -6,7 +6,7 @@ import type { TextBuffer } from '../../text/text_buffer';
 import type { ResourceIdentity } from '../../../common/resource';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { listLuaBuiltinDescriptors } from '../../../runtime/lua_builtins';
-import { PROGRAM_BOOT_GLOBAL_NAMES, type ProgramCompileDomain } from '../../../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../../../toolchain/ts/lua/compiler/system_boot_symbols';
 
 export function buildEditorSemanticSnapshot(
 	catalog: WorkspaceSourceCatalog,
@@ -19,14 +19,13 @@ export function buildEditorSemanticSnapshot(
 	return project.getSnapshot();
 }
 
-const semanticEnvironments = new Map<ProgramCompileDomain, LuaSemanticFrontendEnvironment>();
+let semanticEnvironment: LuaSemanticFrontendEnvironment | undefined;
 
-export function createEditorSemanticFrontend(snapshot: LuaSemanticWorkspaceSnapshot, programDomain: ProgramCompileDomain): ReturnType<typeof createLuaSemanticFrontendFromSnapshot> {
+/** Studio's sources are cart code. */
+export function createEditorSemanticFrontend(snapshot: LuaSemanticWorkspaceSnapshot): ReturnType<typeof createLuaSemanticFrontendFromSnapshot> {
 	const builtinDescriptors = listLuaBuiltinDescriptors();
-	let semanticEnvironment = semanticEnvironments.get(programDomain);
 	if (semanticEnvironment === undefined || semanticEnvironment.builtinDescriptors !== builtinDescriptors) {
-		semanticEnvironment = { builtinDescriptors, extraGlobalNames: PROGRAM_BOOT_GLOBAL_NAMES[programDomain] };
-		semanticEnvironments.set(programDomain, semanticEnvironment);
+		semanticEnvironment = { builtinDescriptors, extraGlobalNames: PROGRAM_BOOT_GLOBAL_NAMES.cart };
 	}
 	return createLuaSemanticFrontendFromSnapshot(snapshot, semanticEnvironment);
 }
@@ -36,5 +35,5 @@ export function buildEditorSemanticFrontend(
 	identity: ResourceIdentity,
 	buffer: TextBuffer,
 ): ReturnType<typeof createLuaSemanticFrontendFromSnapshot> {
-	return createEditorSemanticFrontend(buildEditorSemanticSnapshot(catalog, identity, buffer), catalog.getContext(identity.contextId).programDomain);
+	return createEditorSemanticFrontend(buildEditorSemanticSnapshot(catalog, identity, buffer));
 }

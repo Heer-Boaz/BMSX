@@ -3,12 +3,11 @@ import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memor
 import type { StudioSourceContext } from '../common/studio_projects';
 import type { RomToolingPackage } from '../../toolchain/ts/rompack/assets';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
-import { RomSourceStack, type PackedRomSourceLayer, type RawRomSource } from '../../toolchain/ts/rompack/source';
+import { RomSourceStack, type PackedRomSourceLayer } from '../../toolchain/ts/rompack/source';
 import {
 	buildLuaSources, captureInstalledLuaSources,
 	type LuaSourceRoot,
 } from './source_registry';
-import { CARTRIDGE_RESOURCE_DOMAIN, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain } from '../common/resource';
 import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
@@ -22,32 +21,33 @@ import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolc
 
 export const enum Blua32GlobalRegisterFile { Global = 1, System = 2 }
 
-type Blua32SourceIndex = {
+export type Blua32InstalledImage = Blua32ToolingImage & {
 	readonly globalRegisterFileByName: ReadonlyMap<string, Blua32GlobalRegisterFile>;
+};
+export type Blua32SourceImage = Blua32InstalledImage & {
 	readonly sourceContextId: string;
 	/** Canonical module keys; records retain their admitted logical resource paths. */
 	readonly sources: ReadonlyMap<string, Blua32CompiledSource>;
 };
-export type Blua32SourceImage = Blua32ToolingImage & Blua32SourceIndex;
-export type Blua32SystemSourceImage = Blua32SourceImage & { readonly biosImports: Blua32BiosImports };
+/** The firmware's code as its ROM describes it: Studio has no BIOS sources. */
+export type Blua32SystemImage = Blua32InstalledImage & { readonly biosImports: Blua32BiosImports };
+/** Either installed image; only a cart image has sources. */
+export type Blua32Image = Blua32SourceImage | Blua32SystemImage;
 
 /** Physical code and exact installed source provenance, without mutable authoring registries. */
 export type Blua32InstalledMedia = {
-	readonly system: Blua32SourceImage | null;
+	readonly system: Blua32SystemImage | null;
 	readonly cartridge: Blua32SourceImage | null;
 };
-export type Blua32SourceMedia = Blua32InstalledMedia & { readonly system: Blua32SystemSourceImage | null };
 export type RuntimeInstalledSourceState = { readonly currentBlua32Media: Blua32InstalledMedia };
 export type RuntimeSourceBindings = {
 	readonly catalog: WorkspaceSourceCatalog;
-	readonly systemContextId: string;
 	readonly cartridgeContextId: string | null;
 };
 export type RuntimeCartridgeSourceState = {
 	contextId: string;
 	rom: RomToolingLayer<'cart'>;
 	package: RomToolingPackage;
-	romSource: RawRomSource;
 	installedBlua32Sources: ReadonlyMap<string, string>;
 	installedSourceRevision: number;
 };
@@ -55,18 +55,10 @@ export type RuntimeCartridgeSourceState = {
 /** Execution attachments reference the independently retained workspace catalog. */
 export type RuntimeSourceState = {
 	catalog: WorkspaceSourceCatalog;
-	systemContextId: string;
 	systemRom: RomToolingLayer<'system'>;
 	cartridge: RuntimeCartridgeSourceState | null;
-	systemPackage: RomToolingPackage;
-	activePackage: RomToolingPackage;
-	systemRomSource: RawRomSource;
-	activeRomSource: RawRomSource;
-	activeContextId: string;
-	activeDomain: ResourceDomain;
 	cartridgeBlua32MediaDirty: boolean;
-	systemInstalledBlua32Sources: ReadonlyMap<string, string>;
-	currentBlua32Media: Blua32SourceMedia;
+	currentBlua32Media: Blua32InstalledMedia;
 };
 
 const NO_INSTALLED_SOURCE_TEXT: ReadonlyMap<string, Blua32CompiledSource> = new Map();
@@ -91,38 +83,31 @@ export function createBlua32SourceImage(layout: Blua32ImageLayout, symbols: Blua
 	return { layout, symbols, sources, sourceContextId, globalRegisterFileByName: indexBlua32GlobalRegisterFiles(symbols) };
 }
 
-export function createBlua32SystemSourceImage(layout: Blua32ImageLayout, symbols: Blua32SymbolsImage | null,
-	biosImports: Blua32BiosImports, sources: ReadonlyMap<string, Blua32CompiledSource>, sourceContextId: string): Blua32SystemSourceImage {
-	return { ...createBlua32SourceImage(layout, symbols, sources, sourceContextId), biosImports };
+export function createBlua32SystemImage(layout: Blua32ImageLayout, symbols: Blua32SymbolsImage | null, biosImports: Blua32BiosImports): Blua32SystemImage {
+	return { layout, symbols, biosImports, globalRegisterFileByName: indexBlua32GlobalRegisterFiles(symbols) };
 }
 
-/** The caller explicitly selects one source seed per admitted namespace. */
-export function createLoadedProjectSourceCatalog(
-	system: { readonly admission: StudioSourceContext; readonly layer: RomToolingLayer<'system'> },
+/** Cart projects only: the BIOS is firmware, not a source namespace. */
+export function createLoadedProjectSourceCatalog(systemLayer: RomToolingLayer<'system'>,
 	cartridges: readonly { readonly admission: StudioSourceContext; readonly layer: RomToolingLayer<'cart'> }[],
 ): WorkspaceSourceCatalog {
 	const catalog = new WorkspaceSourceCatalog();
-	const seeds = [system, ...cartridges];
-	for (const { admission, layer } of seeds) {
+	for (const { admission, layer } of cartridges) {
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
 		// A cart decodes against the BIOS it was built with.
-		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE, layer.index.symbols)
-			: loadBlua32ToolingImage(layer, CART_ROM_BASE, layer.index.symbols, readBlua32BiosImports(system.layer.bytes).base);
+		const image = loadBlua32ToolingImage(layer, CART_ROM_BASE, layer.index.symbols, readBlua32BiosImports(systemLayer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
-		if (layer.id === 'cart') {
-			for (const path of libraryRoots) {
-				if (layer.index.entries.some(entry => entry.type === 'lua' && entry.normalized_source_path!.startsWith(path + '/'))) {
-					sourceRoots.push({ path, resourcePathPrefix: path, modulePathPrefix: path, structured: false, sourceKind: 'library' });
-				}
+		for (const path of libraryRoots) {
+			if (layer.index.entries.some(entry => entry.type === 'lua' && entry.normalized_source_path!.startsWith(path + '/'))) {
+				sourceRoots.push({ path, resourcePathPrefix: path, modulePathPrefix: path, structured: false, sourceKind: 'library' });
 			}
 		}
-		const registry = buildLuaSources(source, source, layer.index, layer.id,
+		const registry = buildLuaSources(source, source, layer.index,
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], sourceRoots);
 		const previewPackage = { ...layer.package, img: { ...layer.package.img }, audio: { ...layer.package.audio },
 			model: { ...layer.package.model }, data: { ...layer.package.data }, bin: { ...layer.package.bin },
 			collision_shape: { ...layer.package.collision_shape } };
-		catalog.admitContext({ admission, programDomain: layer.id, systemContextId: layer.id === 'cart' ? system.admission.id : null, luaSources: registry, sourceRoots,
-			dependencyContextIds: layer.id === 'cart' ? [system.admission.id] : [], previewPackage,
+		catalog.admitContext({ admission, luaSources: registry, sourceRoots, previewPackage,
 			previewRom: { ...layer, package: previewPackage }, assetSources: source.list() });
 	}
 	return catalog;
@@ -132,12 +117,9 @@ export function createLoadedProjectSourceCatalog(
 export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	cartridgeLayer: RomToolingLayer<'cart'> | null,
 	bindings: RuntimeSourceBindings): RuntimeSourceState {
-	const { catalog, systemContextId } = bindings;
-	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
+	const { catalog } = bindings;
 	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE, systemLayer.index.symbols);
 	const biosImports = systemImage === null ? null : readBlua32BiosImports(systemLayer.bytes);
-	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
-		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
 	let cartridge: RuntimeCartridgeSourceState | null = null;
 	let cartridgeImage: Blua32SourceImage | null = null;
 	if (cartridgeLayer !== null) {
@@ -146,28 +128,19 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		// A BIOS without an image gives its cart nothing to link against.
 		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, cartridgeLayer.index.symbols,
 			biosImports === null ? BLUA32_SYSTEM_IMAGE_BASE : biosImports.base);
-		const registry = buildLuaSources(source, source, cartridgeLayer.index, 'cart',
+		const registry = buildLuaSources(source, source, cartridgeLayer.index,
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);
 		const compiledSources = image === null || image.symbols === null ? NO_INSTALLED_SOURCE_TEXT
 			: captureInstalledLuaSources(registry, image.symbols.metadata.compiledModulePaths);
 		const installedBlua32Sources = indexInstalledBlua32Sources(compiledSources);
-		cartridge = { contextId, rom: cartridgeLayer, package: cartridgeLayer.package, romSource: source,
+		cartridge = { contextId, rom: cartridgeLayer, package: cartridgeLayer.package,
 			installedBlua32Sources, installedSourceRevision: sourceRevisionForInstallation(catalog, contextId, image, installedBlua32Sources) };
 		cartridgeImage = image === null ? null : createBlua32SourceImage(image.layout, image.symbols, compiledSources, contextId);
 	}
-	const compiledSystemSources = systemImage === null || systemImage.symbols === null ? NO_INSTALLED_SOURCE_TEXT
-		: captureInstalledLuaSources(systemLuaSources, systemImage.symbols.metadata.compiledModulePaths);
-	const systemInstalledBlua32Sources = indexInstalledBlua32Sources(compiledSystemSources);
 	return {
-		catalog, systemContextId, systemRom: systemLayer, cartridge,
-		systemPackage: systemLayer.package, activePackage: systemLayer.package,
-		systemRomSource: systemSource, activeRomSource: systemSource,
-		activeContextId: systemContextId, activeDomain: SYSTEM_RESOURCE_DOMAIN,
-		cartridgeBlua32MediaDirty: false,
-		systemInstalledBlua32Sources,
-		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemSourceImage(
-			systemImage.layout, systemImage.symbols, biosImports!,
-			compiledSystemSources, systemContextId), cartridge: cartridgeImage },
+		catalog, systemRom: systemLayer, cartridge, cartridgeBlua32MediaDirty: false,
+		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemImage(systemImage.layout, systemImage.symbols, biosImports!),
+			cartridge: cartridgeImage },
 	};
 }
 
@@ -182,23 +155,6 @@ function sourceRevisionForInstallation(catalog: WorkspaceSourceCatalog, contextI
 	return context.programRevision;
 }
 
-export function enterSystemSources(state: RuntimeSourceState): void {
-	state.activeDomain = SYSTEM_RESOURCE_DOMAIN;
-	state.activeContextId = state.systemContextId;
-	state.activePackage = state.systemPackage;
-	state.activeRomSource = state.systemRomSource;
-}
-export function enterCartridgeSources(state: RuntimeSourceState): void {
-	const cartridge = state.cartridge!;
-	state.activeDomain = CARTRIDGE_RESOURCE_DOMAIN;
-	state.activeContextId = cartridge.contextId;
-	state.activePackage = cartridge.package;
-	state.activeRomSource = cartridge.romSource;
-}
-export function syncRuntimeSourceActivity(state: RuntimeSourceState, domain: ResourceDomain): void {
-	if (state.activeDomain === domain) return;
-	if (domain === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(state); else enterCartridgeSources(state);
-}
 export function runtimeSourcesSupportIde(state: RuntimeSourceState): boolean {
 	return state.cartridge !== null && state.catalog.getContext(state.cartridge.contextId).luaSources.can_boot_from_source;
 }
@@ -208,9 +164,6 @@ export function installRuntimeRomLayers(state: RuntimeSourceState, cartridgeLaye
 	cartridge.rom.index = cartridgeLayer.index;
 	cartridge.rom.bytes = cartridgeLayer.bytes;
 	cartridge.rom.header = parseCartHeader(cartridgeLayer.bytes);
-	cartridge.romSource = new RomSourceStack([cartridgeLayer]);
-	state.activeRomSource = state.activeDomain === SYSTEM_RESOURCE_DOMAIN
-		? state.systemRomSource : state.cartridge!.romSource;
 }
 
 /** Build-owned source copies retain admission identities and exact attachment provenance. */

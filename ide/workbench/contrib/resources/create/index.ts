@@ -43,7 +43,7 @@ export function openCreateResourcePrompt(
 	// not the socket currently executing (which may be BIOS supervisor code).
 	const projects: Array<QuickPickItem & { contextId: string }> = [];
 	for (const context of catalog.contexts.values()) {
-		projects.push({ contextId: context.id, label: context.projectRootPath, description: context.programDomain, detail: '' });
+		projects.push({ contextId: context.id, label: context.projectRootPath, description: '', detail: '' });
 	}
 	quickInput.pick(kind === 'aem' ? 'NEW AUDIO EVENT MAP' : 'NEW LUA FILE', 'Choose project folder', () => new TextQuickPickProvider(projects),
 		project => showNewSourceInput(editor, quickInput, group, catalog, clock, project.contextId, newSourceInitialName(kind, ''), kind),

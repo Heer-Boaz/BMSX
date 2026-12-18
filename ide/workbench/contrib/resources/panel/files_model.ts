@@ -196,14 +196,12 @@ export class ResourceFilesModel {
 							if (ancestor === root.node) { selected = null; break; }
 						}
 					}
-					const suffix = catalog.getContext(resource.contextId).programDomain;
 					const rootPath = location.kind === 'project' ? location.projectRootPath : '';
 					const name = location.kind === 'project'
 						? rootPath.length === 0 ? 'Project' : rootPath.slice(rootPath.lastIndexOf('/') + 1)
 						: location.kind === 'workspace' ? 'Shared' : 'Generated';
 					root = { node: this.append(null, { kind: 'root', locationKind: location.kind, contextId: resource.contextId, path: rootPath,
-						label: `${name} ${suffix}`, line: '', contentStartColumn: 0 }), directories: new Map() };
-					if (suffix === 'system') root.node.collapsed = true;
+						label: name, line: '', contentStartColumn: 0 }), directories: new Map() };
 					context.set(location.kind, root);
 				}
 				let parent: FileNode = root.node;
@@ -243,7 +241,7 @@ export class ResourceFilesModel {
 				node.visible = visible;
 			}
 		}
-		for (const root of this.directories?.roots ?? []) changed = this.syncPhysical(catalog, root, publication, filter) || changed;
+		for (const root of this.directories?.roots ?? []) changed = this.syncPhysical(root, publication, filter) || changed;
 		for (const [key, node] of this.physicalFiles) {
 			if (node.seen !== publication) { this.physicalFiles.delete(key); changed = true; }
 			else {
@@ -353,7 +351,7 @@ export class ResourceFilesModel {
 	}
 
 	/** Physical directory entries enrich the catalog projection without manufacturing semantic resources. */
-	private syncPhysical(catalog: WorkspaceSourceCatalog, physicalRoot: WorkspaceDirectoryRoot, publication: number, filter: ResourcePanelFilterMode): boolean {
+	private syncPhysical(physicalRoot: WorkspaceDirectoryRoot, publication: number, filter: ResourcePanelFilterMode): boolean {
 		let changed = this.directoryRevision !== this.directories!.revision;
 		let context = this.contexts.get(physicalRoot.contextId);
 		if (context === undefined) { context = new Map(); this.contexts.set(physicalRoot.contextId, context); }
@@ -361,7 +359,7 @@ export class ResourceFilesModel {
 		if (root === undefined || root.node.element.path !== physicalRoot.projectRootPath) {
 			root = { node: this.append(null, { kind: 'root', contextId: physicalRoot.contextId, path: physicalRoot.projectRootPath,
 				locationKind: 'project', label: physicalRoot.label, line: '', contentStartColumn: 0 }), directories: new Map() };
-			root.node.collapsed = catalog.getContext(physicalRoot.contextId).programDomain === 'system'; context.set('project', root); changed = true;
+			context.set('project', root); changed = true;
 		}
 		const visit = (parent: FileNode, path: string): void => {
 			parent.seen = parent.included = publication;

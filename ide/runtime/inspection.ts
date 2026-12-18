@@ -10,7 +10,7 @@ import type { ResourceDomain } from '../common/resource';
 import { DisposableStore } from '../common/lifecycle';
 import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, RuntimeDebuggerStopReason, type RuntimeDebuggerState } from './debugger_state';
 import { hasActiveRuntimeFault, type RuntimeFaultState } from './fault_state';
-import type { Blua32SourceImage, RuntimeSourceState } from './sources';
+import type { Blua32Image, RuntimeSourceState } from './sources';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { InspectionValues } from './inspection_values';
 export type { InspectedEntry, InspectedValue } from './inspection_values';
@@ -203,7 +203,7 @@ export class RuntimeInspection {
 		return { inspection: this.id, frame: reference, scopes: frame.scopes };
 	}
 
-	private addScope(domain: ResourceDomain, image: Blua32SourceImage | null): void {
+	private addScope(domain: ResourceDomain, image: Blua32Image | null): void {
 		if (image === null || image.symbols === null) {
 			this.scopes.push({ domain, status: image === null ? 'not-loaded' : 'symbols-unavailable' });
 			return;

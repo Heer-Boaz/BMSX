@@ -9,7 +9,8 @@ import { ROM_CATEGORIES, romAssetCategory, romInspectionSectionCategory, type Ro
 
 export type RomInspectorSnapshot = {
 	readonly domain: ResourceDomain;
-	readonly sourceContextId: string;
+	/** Null for the BIOS: Studio has no BIOS sources. */
+	readonly sourceContextId: string | null;
 	readonly label: string;
 	readonly rom: Uint8Array;
 	readonly header: CartRomHeader;

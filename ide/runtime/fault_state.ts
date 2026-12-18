@@ -16,7 +16,7 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
 import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
-import type { Blua32SourceImage, RuntimeInstalledSourceState } from './sources';
+import type { Blua32Image, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
@@ -68,7 +68,7 @@ export class RuntimeGuestFault extends Error {
 
 export type RuntimeCpuFaultFrame = {
 	readonly executionDomainId: ExecutionDomainId;
-	readonly toolingImage: Blua32SourceImage;
+	readonly toolingImage: Blua32Image;
 	readonly functionAddress: number;
 	readonly function: Value;
 	readonly functionIndex: number;

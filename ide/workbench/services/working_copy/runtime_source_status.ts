@@ -10,9 +10,7 @@ type InstallationStatus = RuntimeSourceInstallation & { installedSource: string 
 type SourceStatusCache = {
 	sources: RuntimeSourceState;
 	media: RuntimeSourceState['currentBlua32Media'];
-	systemRom: Uint8Array;
 	cartridgeRom: Uint8Array | undefined;
-	systemContextId: string;
 	cartridgeContextId: string | undefined;
 	resourceSource: EditorTextModel['resource']['source'];
 	version: number;
@@ -35,17 +33,13 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 	let cache = statusByModel.get(model);
 	let changed = false;
 	if (cache === undefined || cache.sources !== sources || cache.media !== sources.currentBlua32Media || cache.resourceSource !== model.resource.source
-		|| cache.systemRom !== sources.systemRom.bytes || cache.cartridgeRom !== sources.cartridge?.rom.bytes
-		|| cache.systemContextId !== sources.systemContextId || cache.cartridgeContextId !== sources.cartridge?.contextId) {
+		|| cache.cartridgeRom !== sources.cartridge?.rom.bytes || cache.cartridgeContextId !== sources.cartridge?.contextId) {
 		const installations: InstallationStatus[] = [];
 		const record = model.mode === 'lua' ? sources.catalog.resolveLuaSource(model.resource)!.record : undefined;
-		for (const domain of [-1, 0] as const) {
-			const attachment = domain === -1 ? null : sources.cartridge;
-			if (domain !== -1 && attachment === null) continue;
-			const contextId = domain === -1 ? sources.systemContextId : attachment!.contextId;
-			if (contextId !== model.resource.contextId) continue;
-			const layer = domain === -1 ? sources.systemRom : attachment!.rom;
-			const image = domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
+		// Studio's sources are cart sources: the cart is their one installation.
+		const attachment = sources.cartridge;
+		if (attachment !== null && attachment.contextId === model.resource.contextId) {
+			const domain = 0, layer = attachment.rom, image = sources.currentBlua32Media.cartridge;
 			let installedSource: string | undefined;
 			let status: RuntimeSourceStatus = 'pending';
 			if (record !== undefined) {
@@ -59,9 +53,8 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 			}
 			installations.push({ domain, image, rom: layer.bytes, installedSource, status });
 		}
-		cache = { sources, media: sources.currentBlua32Media, systemRom: sources.systemRom.bytes,
-			cartridgeRom: sources.cartridge?.rom.bytes,
-			systemContextId: sources.systemContextId, cartridgeContextId: sources.cartridge?.contextId,
+		cache = { sources, media: sources.currentBlua32Media,
+			cartridgeRom: sources.cartridge?.rom.bytes, cartridgeContextId: sources.cartridge?.contextId,
 			resourceSource: model.resource.source, version: -1, installations, status: 'pending' };
 		statusByModel.set(model, cache);
 		changed = true;

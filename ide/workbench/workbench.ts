@@ -23,7 +23,7 @@ import { RuntimeGteHistory } from '../runtime/gte_history';
 import { RuntimeInspectionService } from '../runtime/inspection';
 import { RuntimeLuaEvaluation } from '../runtime/lua_evaluation';
 import { seedDefaultLuaBuiltins } from '../runtime/lua_builtins';
-import { syncRuntimeSourceActivity, type RuntimeSourceState } from '../runtime/sources';
+import type { RuntimeSourceState } from '../runtime/sources';
 import { SuspendedGuestSession, type GuestInvalidationReason } from '../runtime/suspended_guest';
 import { RuntimeTransport } from '../runtime/transport';
 import type { TestTargetFactory } from '../testing/target';
@@ -208,7 +208,6 @@ export class StudioWorkbench {
 		clearFaultSnapshot(this.fault);
 		this.fault.hostFrameFailure = undefined;
 		this.fault.supervisorFaultSequence = this.runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE);
-		syncRuntimeSourceActivity(this.sources, this.runtime.machine.cpu.activeExecutionDomain());
 		for (const listener of this.replacedListeners) listener(reason);
 	}
 

@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -52,7 +52,7 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3,
 		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' }], cartSource: GAME,
 		cartModules: [{ path: 'game', source: 'return { updates=0, down_samples=0, after_publication=0 }' }],
 	});
-	const program = await buildFixtureProgram({ systemIndex: media.tooling.system.index, cartridgeIndex: media.tooling.cartridge!.index, systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
+	const program = await buildFixtureProgram({ systemIndex: media.tooling.system.index, cartridgeIndex: media.tooling.cartridge!.index, systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
 	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const logs: string[] = [], captures: { tick: number; label: string; sequence?: number }[] = [];
 	const output: FixtureOutput = {

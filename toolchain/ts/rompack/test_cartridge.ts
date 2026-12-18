@@ -7,7 +7,7 @@ import { toLuaModulePath } from '../lua/module_path';
 import { buildRomAssetSymbolModule } from './asset_symbols';
 import { buildRomDataObjects } from './data_objects';
 import type { RomAsset } from './assets';
-import { readBlua32BiosImports } from './blua32_bios_imports';
+import { readBlua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
 import { BLUA32_IMAGE_ID } from './blua32_image';
 import {
 	buildBlua32Image,
@@ -61,27 +61,16 @@ export type TestCartridgeBuildOptions = {
 	optLevel: 0 | 1 | 2 | 3;
 };
 
-function romDebugSources(entries: readonly RomAsset[], image: Blua32ToolingImage): ReadonlyMap<string, Blua32CompiledSource> {
-	const sources = new Map<string, Blua32CompiledSource>();
-	if (image.symbols === null) return sources;
-	const available = new Map<string, RomAsset>();
-	for (const entry of entries) if (entry.type === 'lua') available.set(toLuaModulePath(entry.source_path!), entry);
-	for (const path of image.symbols.metadata.compiledModulePaths) {
-		const entry = available.get(path);
-		if (entry !== undefined) sources.set(path, { displayPath: entry.source_path!,
-			content: { kind: 'utf8', bytes: entry.buffer! } });
-	}
-	return sources;
-}
-
 export type TestDebugImage = {
 	readonly image: Blua32ToolingImage;
 	readonly sources: ReadonlyMap<string, Blua32CompiledSource>;
 };
+/** The firmware as its ROM describes it; its sources are no test input. */
+export type TestSystemImage = { readonly image: Blua32ToolingImage; readonly biosImports: Blua32BiosImports };
 
 export type BuiltTestCartridge = {
 	layer: RomSourceLayer<'cart'>;
-	debugImages: readonly [system: TestDebugImage, cartridge: TestDebugImage];
+	debugImages: readonly [system: TestSystemImage, cartridge: TestDebugImage];
 	linked: LinkedCartBlua32Image;
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	suite: GuestTestSuite;
@@ -191,7 +180,7 @@ export async function buildTestCartridge(
 	return {
 		suite,
 		debugImages: [
-			{ image: systemImage, sources: romDebugSources(systemIndex.entries, systemImage) },
+			{ image: systemImage, biosImports },
 			{ image: built.linked,
 				sources: compiledBlua32Sources(diagnosticSources) },
 		],

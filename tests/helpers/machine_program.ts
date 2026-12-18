@@ -101,25 +101,30 @@ export type Card = { ramByteCount?: number; mailbox?: boolean };
 // and the string index with the modules they require, and the hand-over to the cart that the
 // BIOS does after its boot screen.
 const BIOS_HANDOVER = `require('library')\ncop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]\n`;
-let compiledBiosLibrary: CompiledSystemProgram | undefined;
-/** The library is built once, as the BIOS is: the optimisation level under test is that of the cart. */
-function biosLibrary(): CompiledSystemProgram {
-	if (compiledBiosLibrary !== undefined) return compiledBiosLibrary;
-	const entry = parseLuaChunk(BIOS_HANDOVER, 'bios').chunk;
+const compiledBiosLibraries = new Map<string, CompiledSystemProgram>();
+/** The library is built once per firmware, as the BIOS is: the optimisation level under test is that of the cart.
+ * `firmware` is BIOS code that runs before the hand-over, such as an exception handler. */
+function biosLibrary(firmware = ''): CompiledSystemProgram {
+	let compiled = compiledBiosLibraries.get(firmware);
+	if (compiled !== undefined) return compiled;
+	const source = firmware + BIOS_HANDOVER, entry = parseLuaChunk(source, 'bios').chunk;
 	const modules = biosModules([entry], [], [...BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE]);
-	return compiledBiosLibrary = compileLuaChunkToProgram(entry, modules, { entrySource: BIOS_HANDOVER, optLevel: 3, programDomain: 'system',
+	compiled = compileLuaChunkToProgram(entry, modules, { entrySource: source, optLevel: 3, programDomain: 'system',
 		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE });
+	compiledBiosLibraries.set(firmware, compiled);
+	return compiled;
 }
 
 /** Link a cart, compiled from its entry and modules, with the BIOS library that starts it. */
 /** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
-export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false) {
+export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false, firmware = '') {
+	const bios = biosLibrary(firmware);
 	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, modules, {
-		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(biosLibrary()).system,
+		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(bios).system,
 	});
 	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
 		...modules.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
-	return linkTestBlua32Pair(biosLibrary(), cart, diagnostics);
+	return linkTestBlua32Pair(bios, cart, diagnostics);
 }
 
 /** Compile one program, with the modules it requires by path, as a cart that the BIOS library starts. */

@@ -46,7 +46,7 @@ export async function prepareWorkbenchRuntime(
 	rewind: HostRewind,
 	hostMenu: HostOverlayMenu,
 	storage: KeyValueStorage,
-	workspaceContext: StudioSourceContext,
+	workspaceContext: StudioSourceContext | null,
 	sourceBindings: RuntimeSourceBindings,
 	recoverySessionId: string,
 	workspaceFiles: WorkspaceRecordProvider,

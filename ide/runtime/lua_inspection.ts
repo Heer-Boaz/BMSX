@@ -19,7 +19,7 @@ import { sourceRangesEqual, type SourcePosition, type SourceRange } from '../../
 import { SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type ResourceIdentity } from '../common/resource';
 import type { ValueSnapshot } from './value_snapshot';
 import type { RuntimeCpuFaultFrame, RuntimeFaultState } from './fault_state';
-import { Blua32GlobalRegisterFile, type Blua32SourceImage, type RuntimeSourceState, type RuntimeInstalledSourceState } from './sources';
+import { Blua32GlobalRegisterFile, type Blua32Image, type Blua32SourceImage, type RuntimeSourceState, type RuntimeInstalledSourceState } from './sources';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import type { SuspendedGuestRead, SuspendedGuestSession, SuspendedGuestValue, RuntimeFunctionLocationBuffer } from './suspended_guest';
 import type { RuntimeStackFrame } from './stack_trace';
@@ -158,10 +158,10 @@ type ModuleBindings = {
 	statics: ReadonlyMap<string, ReadonlyMap<string, number>> | undefined;
 	readonly captures: Map<string, Map<number, Map<string, number>>>;
 };
-const moduleBindings = new WeakMap<Blua32SourceImage, ModuleBindings>();
+const moduleBindings = new WeakMap<Blua32Image, ModuleBindings>();
 const captureLocation: RuntimeFunctionLocationBuffer = { domain: null, address: 0 };
 
-function moduleBindingsOf(image: Blua32SourceImage): ModuleBindings {
+function moduleBindingsOf(image: Blua32Image): ModuleBindings {
 	let bindings = moduleBindings.get(image);
 	if (bindings === undefined) moduleBindings.set(image, bindings = { statics: undefined, captures: new Map() });
 	return bindings;
@@ -213,7 +213,7 @@ export function capturedLuaSourceAtPc(image: Blua32SourceImage, pc: number): Cap
 		range: { path: source.displayPath, start: range.start, end: range.end }, installedSource: readBlua32CompiledSource(source) };
 }
 
-function resolveModuleCaptureSlot(image: Blua32SourceImage, modulePath: string, functionAddress: number, name: string): number {
+function resolveModuleCaptureSlot(image: Blua32Image, modulePath: string, functionAddress: number, name: string): number {
 	const symbols = image.symbols!;
 	const module = symbols.moduleFunctions.find(entry => entry.path === modulePath);
 	if (module === undefined) return CAPTURE_NOT_LOADED;
@@ -260,7 +260,8 @@ export function runtimeLuaFunctionSource(sources: RuntimeInstalledSourceState, g
 	const location = guest.linkedFunctionLocation(value);
 	if (location === undefined) return undefined;
 	const { domain, address } = location;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
+	// Only cart code has sources.
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? null : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return undefined;
 	const index = blua32FunctionIndexAtAddress(image.layout, address);
 	if (index < 0) return undefined;
@@ -318,12 +319,11 @@ export function readRuntimeLuaValue(
 	line: number,
 	column: number,
 ): RuntimeLuaInspectionValue | CapturedRead {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
+	// Studio's sources are cart sources.
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? null : sources.currentBlua32Media.cartridge;
 	if (image === null || image.sourceContextId !== identity.contextId) return NOT_LOADED;
 	const record = sources.catalog.resolveLuaSource(identity)!.record;
-	const installed = domain === SYSTEM_RESOURCE_DOMAIN
-		? sources.systemInstalledBlua32Sources : sources.cartridge!.installedBlua32Sources;
-	const installedSource = installed.get(record.module_path);
+	const installedSource = sources.cartridge!.installedBlua32Sources.get(record.module_path);
 	if (installedSource === undefined) return NOT_LOADED;
 	if (analysis.source !== installedSource) return SOURCE_CHANGED;
 
@@ -333,18 +333,17 @@ export function readRuntimeLuaValue(
 		&& occurrence.declaration.name === name
 		? { kind: 'declaration' as const, declaration: occurrence.declaration }
 		: findLuaLexicalBindingAt(analysis, name, line, column);
-	const installedImage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (binding.kind === 'declaration' && isLuaStaticDeclaration(binding.declaration)) {
 		if (binding.declaration.kind === 'type') return NOT_RUNTIME_VALUE;
-		if (installedImage === null || installedImage.symbols === null) return NOT_LOADED;
+		if (image === null || image.symbols === null) return NOT_LOADED;
 		const definition = { ...analysis.chunk.locations.range(binding.declaration.span), path: record.module_path };
-		const declaration = installedImage.symbols.metadata.staticScopes.declarations.find(entry => sourceRangesEqual(entry.definition, definition));
+		const declaration = image.symbols.metadata.staticScopes.declarations.find(entry => sourceRangesEqual(entry.definition, definition));
 		if (declaration === undefined) return NOT_LOADED;
 		return declaration.kind === StaticDeclarationKind.Type ? NOT_RUNTIME_VALUE : guest.readStringPath(valueInteger(declaration.address!), parts, 1);
 	}
 	if (binding.kind === 'global' || binding.kind === 'declaration' && binding.declaration.isGlobal) {
-		if (installedImage === null) return NOT_LOADED;
-		const statics = installedImage.symbols?.metadata.staticScopes;
+		if (image === null) return NOT_LOADED;
+		const statics = image.symbols?.metadata.staticScopes;
 		if (statics !== undefined) {
 			const index = statics.globals.find(index => statics.declarations[index].name === name);
 			if (index !== undefined) {
@@ -352,7 +351,7 @@ export function readRuntimeLuaValue(
 				return declaration.kind === StaticDeclarationKind.Type ? NOT_RUNTIME_VALUE : guest.readStringPath(valueInteger(declaration.address!), parts, 1);
 			}
 		}
-		const registerFile = installedImage.globalRegisterFileByName.get(name);
+		const registerFile = image.globalRegisterFileByName.get(name);
 		if (registerFile === undefined) return NOT_LOADED;
 		if (fault.faultSnapshot !== null) return { kind: 'unavailable', reason: 'not_captured' };
 		const root = registerFile === Blua32GlobalRegisterFile.System ? guest.systemGlobal(name) : guest.global(name);

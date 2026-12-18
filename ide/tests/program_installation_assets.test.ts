@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID, createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -37,8 +37,7 @@ test('program installation rebinds authored data to its installed asset without 
 	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 	const models = new EditorTextModelService();
 	afterTest(t, () => models.clear());
-	const maps = ([-1, 0] as const).map(domain => {
-		const contextId = domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_ID;
+	const maps = [TEST_CARTRIDGE_CONTEXT_ID].map(contextId => {
 		const resource = sources.catalog.resources.find(resource => resource.contextId === contextId && resource.path === 'map.yaml')!;
 		const model = models.retain(resource, 'yaml', resource.source.sourcemeta!.text);
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied');
@@ -50,10 +49,8 @@ test('program installation rebinds authored data to its installed asset without 
 	const target = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC,
 		new Input(clock, new HeadlessInputHub(), -1));
 	afterTest(t, () => target.dispose());
-	for (const domain of [-1, 0] as const) {
-		await saveLuaResourceSource(clock, sources.catalog, { contextId: domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' },
-			`${domain === -1 ? systemSource : cartSource}\n-- accepted source revision`);
-	}
+	await saveLuaResourceSource(clock, sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' },
+		`${cartSource}\n-- accepted source revision`);
 	installBlua32Media(sources, target.runtime, prepareBlua32MediaBoot(sources, target.runtime, true)!);
 	for (const model of maps) {
 		const resource = sources.catalog.resources.find(resource => resource.contextId === model.identity.contextId && resource.path === model.identity.path)!;

@@ -31,10 +31,11 @@ export abstract class TestInspection {
 		const domains: ResourceDomain[] = active === -1 ? [-1] : [-1, active];
 		for (const domain of domains) {
 			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge)!;
-			if (image.symbols === null) globals.push({ domain, sourceContextId: image.sourceContextId, status: 'symbols-unavailable' as const });
+			const sourceContextId = 'sources' in image ? image.sourceContextId : null;
+			if (image.symbols === null) globals.push({ domain, sourceContextId, status: 'symbols-unavailable' as const });
 			else {
 				const names = image.globalRegisterFileByName;
-				globals.push({ domain, sourceContextId: image.sourceContextId, status: 'available' as const, count: names.size, reference: this.values.globals(names) });
+				globals.push({ domain, sourceContextId, status: 'available' as const, count: names.size, reference: this.values.globals(names) });
 			}
 		}
 		this.globals = globals;

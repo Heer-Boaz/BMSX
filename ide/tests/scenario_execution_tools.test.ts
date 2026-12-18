@@ -1,4 +1,4 @@
-import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
+import { openScenarioAuthoring } from './helpers/scenario_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
@@ -11,7 +11,6 @@ import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
 
-import { EditorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { WorkspaceTestTools } from '../workbench/services/assistant/test_tools';
 import { OffscreenMachine } from '../common/offscreen_machine';
@@ -38,10 +37,7 @@ return { kind = 'integration',
 			{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable' },
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = media.tooling;
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
-	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
-	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
+	const { sources, models, authoring, initial, installed } = openScenarioAuthoring(media);
 	const targets: OffscreenMachine<TestInput>[] = [];
 	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, carts, model, input) => {
 			const target = new OffscreenMachine(bios, carts, model, input); targets.push(target); return target;

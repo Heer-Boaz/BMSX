@@ -19,8 +19,7 @@ export type WorkspaceTextSearchFile = {
 
 /** Scope follows admitted provenance; generated source is not project/shared authored text. */
 export function captureWorkspaceSearchResources(catalog: WorkspaceSourceCatalog, contextId: string, includeShared: boolean): readonly RuntimeResource[] {
-	const contexts = new Set(includeShared ? catalog.getSourceContexts(contextId).map(context => context.id) : [contextId]);
-	return catalog.resources.filter(resource => contexts.has(resource.contextId) && resource.location.kind !== 'generated'
+	return catalog.resources.filter(resource => resource.contextId === contextId && resource.location.kind !== 'generated'
 		&& (includeShared || resource.location.kind === 'project') && textFileMode(resource) !== undefined);
 }
 

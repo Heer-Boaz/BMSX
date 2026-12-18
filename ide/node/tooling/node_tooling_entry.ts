@@ -199,16 +199,14 @@ async function main(): Promise<void> {
 			if (workspaceRoot !== undefined) {
 				const media = sourceMedia!;
 				const projects = new WorkspaceProjects(workspaceRoot, path.join(workspaceRoot, '.bmsx/studio'));
-				let context: StudioSourceContext;
+				let context: StudioSourceContext | null;
 				let sourceBindings: RuntimeSourceBindings;
 				try {
-					const system = await projects.resolveSource(media.system.index.projectRootPath);
 					const cartridgeLayer = media.cartridge;
-					const cartridge = cartridgeLayer === null ? null : await projects.resolveSource(cartridgeLayer.index.projectRootPath);
-					context = cartridge ?? system;
-					const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system },
-						cartridgeLayer === null ? [] : [{ admission: cartridge!, layer: cartridgeLayer }]);
-					sourceBindings = { catalog, systemContextId: system.id, cartridgeContextId: cartridge === null ? null : cartridge.id };
+					context = cartridgeLayer === null ? null : await projects.resolveSource(cartridgeLayer.index.projectRootPath);
+					const catalog = createLoadedProjectSourceCatalog(media.system,
+						context === null ? [] : [{ admission: context, layer: cartridgeLayer! }]);
+					sourceBindings = { catalog, cartridgeContextId: context === null ? null : context.id };
 				} finally { await projects.close(); }
 				ide = await prepareWorkbenchRuntime(
 					media, runtime, presenter, presentation, encodePngImage, decodeImage, videoOutput,

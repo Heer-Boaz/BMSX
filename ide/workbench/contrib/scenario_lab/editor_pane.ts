@@ -148,7 +148,7 @@ export class ScenarioLabEditorPane extends WorkbenchViewEditorPane<ScenarioLabIn
 			this.rowFeedback.clear();
 			lifetime.add({ dispose: controller.runs.onDidChangeRun(() => contextMenu.hide()) });
 			for (const root of this.input.view.collection.roots)
-				lifetime.add(subscribeToLuaModelChanges(editorTextModelService, this.controller.runs.collection.catalog, root.contextId, () => contextMenu.hide()));
+				lifetime.add(subscribeToLuaModelChanges(editorTextModelService, root.contextId, () => contextMenu.hide()));
 		};
 		this.focusTarget.next = this.resultsFocus;
 		this.resultsFocus.previous = this.focusTarget;

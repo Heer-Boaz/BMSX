@@ -14,16 +14,15 @@ export function resolveCallHierarchyAt(code: CodeEditorControl, catalog: Workspa
 	const resource = code.model.resource;
 	const path = resourceIdentityKey(resource);
 	const snapshot = buildEditorSemanticSnapshot(catalog, resource, code.model.buffer);
-	const frontend = createEditorSemanticFrontend(snapshot, catalog.getContext(resource.contextId).programDomain);
+	const frontend = createEditorSemanticFrontend(snapshot);
 	const symbols = frontend.findSymbolsByPosition(path, row + 1, column + 1);
 	if (!symbols) {
 		return { kind: 'missing_definition' };
 	}
 	const rootReadOnly = !!resource.source.generated;
-	const allowedContexts = new Set(catalog.getSourceContexts(resource.contextId).map(context => context.id));
 	const allowedPaths = new Set<string>();
 	for (const candidate of catalog.luaResources) {
-		if (allowedContexts.has(candidate.contextId) && !!candidate.source.generated === rootReadOnly) {
+		if (candidate.contextId === resource.contextId && !!candidate.source.generated === rootReadOnly) {
 			allowedPaths.add(resourceIdentityKey(candidate));
 		}
 	}

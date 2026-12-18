@@ -1,5 +1,5 @@
 import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
-import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
+import { openScenarioAuthoring } from './helpers/scenario_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
@@ -10,12 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
-import { enterCartridgeSources } from '../runtime/sources';
-import { EditorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { WorkspaceTestTools } from '../workbench/services/assistant/test_tools';
 import { OffscreenMachine } from '../common/offscreen_machine';
-import { TestInput } from '../testing/input';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { TestTargetInspectionModel } from '../workbench/contrib/scenario_lab/target_inspection_model';
@@ -48,11 +45,7 @@ return { kind = 'unit',
 			{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = function(message) raise(message) end\nsetmetatable = __bmsx_setmetatable' },
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = media.tooling;
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
-	enterCartridgeSources(sources);
-	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
-	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
+	const { sources, models, authoring, initial, installed } = openScenarioAuthoring(media);
 	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, cartridge, model, input) => new OffscreenMachine(bios, cartridge, model, input));
 	const connection = new AbortController(), tools = new WorkspaceTestTools(service, connection.signal);
 	afterTest(t, () => { tools.dispose(); service.dispose(); models.clear(); authoring.dispose(); });
@@ -86,15 +79,13 @@ return { kind = 'unit',
 		const frames = stack.data.frames.filter(frame => frame.kind === 'source'
 			&& frame.resource.contextId === module.resource.contextId && frame.resource.path === module.resource.path);
 		assert.ok(frames.length > 0); assert.ok(frames.every(frame => frame.domain === 0));
-		// The builtin raise has a system-domain frame of its own, without source; its BIOS caller has source.
 		// The builtin raise stays on the stack by name: it has no position, source or scopes.
 		const raise = stack.data.frames[0];
 		assert.deepEqual([raise.kind, raise.functionName, 'pc' in raise, 'instructionAddress' in raise], ['builtin', '__bmsx_error', false, false]);
 		const raiseScopes = await tools.execute('studio_read_test_frame_scopes', { frame: raise.reference }); assert.ok(raiseScopes.kind === 'test-frame-scopes');
 		assert.deepEqual(raiseScopes.data.scopes, []);
-		const bios = stack.data.frames.find(frame => frame.domain === -1 && frame.kind === 'source')!;
-		const biosSource = await tools.execute('studio_read_test_frame_source', { frame: bios.reference }); assert.ok(biosSource.kind === 'test-frame-source');
-		assert.equal(biosSource.data.status, 'available'); assert.match(biosSource.data.text!, /raise\(message\)/);
+		// Studio holds no BIOS sources: the BIOS caller is an instruction frame.
+		assert.deepEqual(stack.data.frames.filter(frame => frame.domain === -1 && frame.kind !== 'builtin').map(frame => frame.kind), ['instruction']);
 		let foundSame = false;
 		for (const frame of frames) {
 			const compiled = await tools.execute('studio_read_test_frame_source', { frame: frame.reference }); assert.ok(compiled.kind === 'test-frame-source');

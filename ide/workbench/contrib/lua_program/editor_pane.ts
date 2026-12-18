@@ -115,7 +115,7 @@ export class LuaProgramEditorPane extends WorkbenchViewEditorPane<LuaProgramInpu
 				run: () => { this.input.interaction.running = false; this.input.interaction.transport!.navigation.step(direction); },
 			});
 		}
-		this.focusTarget.registerCommand('luaProgram.testInput', { isEnabled: () => this.input.programKind === 'input' && this.tester.canStart(this.input.workingCopy.resource.contextId),
+		this.focusTarget.registerCommand('luaProgram.testInput', { isEnabled: () => this.input.programKind === 'input' && this.tester.canStart(),
 			capture: () => this.captureSourceCommand('luaProgram.testInput'), run: () => inputFocus.executeCommand('luaProgram.testInput', this.focusTarget) });
 		this.focusTarget.registerCommand('contextMenu', { isEnabled: () => true, run: () => {
 			const tree = this.input.liveVisible ? this.input.live : this.input.tree;
@@ -170,7 +170,7 @@ export class LuaProgramEditorPane extends WorkbenchViewEditorPane<LuaProgramInpu
 		};
 		const enabled = (property: LuaProgramProperty | undefined) => {
 			if (command === 'luaProgram.testInput') return isCurrent() && input.programKind === 'input'
-				&& this.tester.canStart(input.workingCopy.resource.contextId);
+				&& this.tester.canStart();
 			if (command === 'luaProgram.add') return property?.table?.structural === true && !input.sourceModels.get(property.table.file.file)!.readOnly;
 			return property?.field !== undefined && (command === 'luaProgram.edit' ? property.inlineEditable : property.container!.structural)
 				&& !input.sourceModels.get(property.file.file)!.readOnly;

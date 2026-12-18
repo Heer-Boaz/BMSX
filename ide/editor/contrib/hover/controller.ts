@@ -11,7 +11,7 @@ import type { LuaHover } from '../../../../toolchain/ts/lua/semantic/hover';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
 import type { EditorTextModel } from '../../model/text_model';
 import type { EditorFont } from '../../ui/view/font';
-import type { Blua32SourceMedia } from '../../../runtime/sources';
+import type { Blua32InstalledMedia } from '../../../runtime/sources';
 import { writeWrappedMeasuredLine } from '../../../common/text';
 import {
 	buildEditorSemanticSnapshot,
@@ -35,7 +35,7 @@ type HoverQueryState = {
 	executionPc: number;
 	executionFrameDepth: number;
 	executionCycles: number;
-	media: Blua32SourceMedia | undefined;
+	media: Blua32InstalledMedia | undefined;
 	faultSnapshot: RuntimeFaultState['faultSnapshot'];
 	semanticSnapshot: LuaSemanticWorkspaceSnapshot;
 };
@@ -105,7 +105,7 @@ export class CodeEditorHoverController {
 			this.code.model.resource,
 			this.code.model.buffer,
 		);
-		const frontend = createEditorSemanticFrontend(snapshot, this.sources.catalog.getContext(this.code.model.resource.contextId).programDomain);
+		const frontend = createEditorSemanticFrontend(snapshot);
 		const semanticHover = frontend.provideHover(path, row + 1, column + 1);
 		const evaluatableExpression = frontend.provideEvaluatableExpression(path, row + 1, column + 1);
 		const runtimeInspection = evaluatableExpression === null

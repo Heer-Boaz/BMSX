@@ -98,17 +98,12 @@ async function startBrowserStudio(): Promise<void> {
 		// A raw-media open admits its selected source folder. Only a build receipt
 		// can supply the named project's identity; matching filesystem roots cannot.
 		const workspaceCartridge = sourceMedia.cartridge;
-		const sourceRoot = (workspaceCartridge ?? sourceMedia.system).index.projectRootPath;
-		const workspaceContext = buildRequest !== null ? published!.project.cartridge
-			: workspace.kind === 'browser' ? await resolveBrowserSourceContext(sourceRoot)
-				: await new HttpWorkspaceProjects(httpSession(workspace.baseUrl)).resolveSource(sourceRoot);
-		const resolveSource = (root: string) => workspace.kind === 'browser' ? resolveBrowserSourceContext(root)
-			: new HttpWorkspaceProjects(httpSession(workspace.baseUrl)).resolveSource(root);
-		const systemContext = published === undefined ? await resolveSource(sourceMedia.system.index.projectRootPath) : published.project.system;
-		const sourceSeeds = workspaceCartridge === null ? [] : [{ admission: workspaceContext, layer: workspaceCartridge }];
-		const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: sourceMedia.system }, sourceSeeds);
-		const sourceBindings = { catalog, systemContextId: systemContext.id,
-			cartridgeContextId: workspaceCartridge === null ? null : workspaceContext.id };
+		const workspaceContext = workspaceCartridge === null ? null : buildRequest !== null ? published!.project.cartridge
+			: workspace.kind === 'browser' ? await resolveBrowserSourceContext(workspaceCartridge.index.projectRootPath)
+				: await new HttpWorkspaceProjects(httpSession(workspace.baseUrl)).resolveSource(workspaceCartridge.index.projectRootPath);
+		const sourceBindings = workspaceContext === null
+			? { catalog: createLoadedProjectSourceCatalog(sourceMedia.system, []), cartridgeContextId: null }
+			: { catalog: createLoadedProjectSourceCatalog(sourceMedia.system, [{ admission: workspaceContext, layer: workspaceCartridge! }]), cartridgeContextId: workspaceContext.id };
 		const browserSession = await openBrowserWorkspaceSession();
 		if (workspace.kind === 'browser') browserFiles = await IndexedDbWorkspaceRecordProvider.open();
 		const workspaceFiles = workspace.kind === 'browser' ? browserFiles! : new HttpWorkspaceRecordProvider(httpSession(workspace.baseUrl));

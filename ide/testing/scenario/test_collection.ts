@@ -79,7 +79,6 @@ export class ScenarioTestCollection {
 			changed = true;
 		}
 		for (const context of this.catalog.contexts.values()) {
-			if (context.programDomain !== 'cart') continue;
 			const registry = context.luaSources;
 			if (this.sourceRevisions.get(context.id) === registry.revision) continue;
 			changed = true;

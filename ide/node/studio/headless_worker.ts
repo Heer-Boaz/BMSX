@@ -96,13 +96,12 @@ class HeadlessStudioRuntime {
 			system: await readFile(join(dirname(options.systemRomPath), 'index.bin')),
 			cartridge: await readFile(join(dirname(options.cartridgeRomPath), 'index.bin')),
 		});
-		const catalog = createLoadedProjectSourceCatalog({ admission: options.project.system, layer: media.system },
-			[{ admission: options.project.cartridge, layer: media.cartridge! }]);
+		const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;
 		this.workbench = await prepareWorkbenchRuntime(media, this.runtime, this.presenter, this.presentation,
 			encodePngImage, decodeImage, this.videoOutput, new WorkbenchPreferences(new MemoryStorage()), this.input, this.audioOutput, this.tasks, this.execution,
 			this.rewind, this.hostMenu, new MemoryStorage(), options.project.cartridge, { catalog,
-				systemContextId: options.project.system.id, cartridgeContextId: options.project.cartridge.id },
+				cartridgeContextId: options.project.cartridge.id },
 			options.recoveryIdentity, new WorkerWorkspaceRecordProvider(parentPort!), this.clock, new HeadlessClipboard(),
 			new IdeMicrotaskQueue(), this.log,
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../../../ide/node/graph_layout_worker.cjs', import.meta.url))),

@@ -87,7 +87,7 @@ export class SceneSourceDocuments {
 		let projection = this.visualProjections.get(snapshot);
 		if (projection === undefined) {
 			const prefabs = this.getPrefabSources(snapshot);
-			const assets = new SceneAssetSources(prefabs.reader, this.catalog.getSourceContexts(model.resource.contextId));
+			const assets = new SceneAssetSources(prefabs.reader, this.catalog.getContext(model.resource.contextId));
 			projection = new SceneVisualProjection(prefabs, this.getSpatialProjection(model, document)!, assets);
 			this.visualProjections.set(snapshot, projection);
 		}

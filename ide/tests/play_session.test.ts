@@ -1,5 +1,4 @@
 import { valueTag, valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -63,7 +62,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameS
 		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }],
 		cartSource: gameSource, cartModules: [{ path: 'game', source: 'return {updates=0,down_samples=0}' }, ...modules],
 	});
-	const program = await buildFixtureProgram({ systemIndex: media.tooling.system.index, cartridgeIndex: media.tooling.cartridge!.index, systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, sourceContextId], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source: scene });
+	const program = await buildFixtureProgram({ systemIndex: media.tooling.system.index, cartridgeIndex: media.tooling.cartridge!.index, systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContextId, machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source: scene });
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new PlayInput(new InputChannel(input)));
 	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, input);

@@ -19,15 +19,10 @@ export async function runGuestTests(media: RomToolingMedia, testPath: string, ou
 	const workspacePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));
-	let systemContext: StudioSourceContext, cartridgeContext: StudioSourceContext;
-	try {
-		[systemContext, cartridgeContext] = await Promise.all([
-			projects.resolveSource(media.system.index.projectRootPath),
-			projects.resolveSource(media.cartridge!.index.projectRootPath),
-		]);
-	} finally { await projects.close(); }
-	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system },
-		[{ admission: cartridgeContext, layer: media.cartridge! }]);
+	let cartridgeContext: StudioSourceContext;
+	try { cartridgeContext = await projects.resolveSource(media.cartridge!.index.projectRootPath); }
+	finally { await projects.close(); }
+	const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: cartridgeContext, layer: media.cartridge! }]);
 	const collection = new ScenarioTestCollection(catalog);
 	const sourcePath = stripProjectRootPrefix(workspacePath, cartridgeContext.projectRoot);
 	const module = collection.findModuleBySourcePath(cartridgeContext.id, sourcePath);
@@ -42,7 +37,7 @@ export async function runGuestTests(media: RomToolingMedia, testPath: string, ou
 	let captureIndex = 0;
 	const run = new TestRun(result, { systemRom: media.system.bytes, cartridgeRom: media.cartridge!.bytes,
 		systemIndex: media.system.index, cartridgeIndex: media.cartridge!.index,
-		sourceContexts: [systemContext.id, cartridgeContext.id],
+		sourceContextId: cartridgeContext.id,
 		sourceSelection: { kind: 'packaged' },
 		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results, catalog,
 		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input), () => {}, undefined,

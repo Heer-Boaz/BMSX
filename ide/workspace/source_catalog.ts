@@ -1,5 +1,4 @@
 import type { StudioSourceContext } from '../common/studio_projects';
-import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import type { RomAsset, RomToolingPackage } from '../../toolchain/ts/rompack/assets';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import {
@@ -32,12 +31,8 @@ export type WorkspaceSourceContext = {
 	programRevision: number;
 	readonly id: string;
 	readonly projectRootPath: string;
-	readonly programDomain: RomImageDomain;
-	/** Explicit build linkage; module dependency order does not select a BIOS. */
-	readonly systemContextId: string | null;
 	readonly luaSources: LuaSourceRegistry;
 	readonly sourceRoots: readonly LuaSourceRoot[];
-	readonly dependencyContextIds: readonly string[];
 	readonly previewPackage: RomToolingPackage;
 	readonly previewRom: RomToolingLayer | null;
 	readonly assetSources: readonly RomAsset[];
@@ -57,7 +52,6 @@ export class WorkspaceSourceCatalog {
 	private readonly contextSubscriptions = new Map<string, () => void>();
 	private readonly moduleScopes = new Map<string, ReadonlyMap<string, string>>();
 	private readonly assetScopes = new Map<string, AssetBindings>();
-	private readonly sourceScopes = new Map<string, readonly WorkspaceSourceContext[]>();
 
 	public getContext(contextId: string): WorkspaceSourceContext {
 		return this.contexts.get(contextId)!;
@@ -106,7 +100,6 @@ export class WorkspaceSourceCatalog {
 		this.workspaceTextSources.clear();
 		this.moduleScopes.clear();
 		this.assetScopes.clear();
-		this.sourceScopes.clear();
 	}
 
 	public resolveResource(identity: ResourceIdentity): RuntimeResource | undefined {
@@ -119,31 +112,12 @@ export class WorkspaceSourceCatalog {
 		return record === null ? null : { contextId: identity.contextId, registry, record };
 	}
 
-	/** Primary and explicitly bound dependency membership; no physical-domain lookup. */
-	public getSourceContexts(contextId: string): readonly WorkspaceSourceContext[] {
-		let contexts = this.sourceScopes.get(contextId);
-		if (contexts !== undefined) return contexts;
-		const result: WorkspaceSourceContext[] = [];
-		const seen = new Set<string>();
-		const visit = (id: string): void => {
-			if (seen.has(id)) return;
-			seen.add(id);
-			const context = this.getContext(id);
-			result.push(context);
-			for (const dependencyId of context.dependencyContextIds) visit(dependencyId);
-		};
-		visit(contextId);
-		contexts = result;
-		this.sourceScopes.set(contextId, contexts);
-		return contexts;
-	}
-
 	public getModuleBindings(contextId: string): ReadonlyMap<string, string> {
 		const existing = this.moduleScopes.get(contextId);
 		if (existing !== undefined) return existing;
 		const bindings = new Map<string, string>();
-		for (const context of this.getSourceContexts(contextId)) for (const record of context.luaSources.records) {
-			if (!bindings.has(record.module_path)) bindings.set(record.module_path, resourceIdentityKeyFromParts(context.id, record.source_path));
+		for (const record of this.getContext(contextId).luaSources.records) {
+			if (!bindings.has(record.module_path)) bindings.set(record.module_path, resourceIdentityKeyFromParts(contextId, record.source_path));
 		}
 		this.moduleScopes.set(contextId, bindings);
 		return bindings;
@@ -161,19 +135,14 @@ export class WorkspaceSourceCatalog {
 			this.assetScopes.set(contextId, bindings);
 		}
 		let binding = bindings[kind];
-		if (binding === undefined) bindings[kind] = binding = this.bindAssets(this.getSourceContexts(contextId), kind) as AssetBindings[K];
+		if (binding === undefined) bindings[kind] = binding = this.bindAssets(this.getContext(contextId), kind) as AssetBindings[K];
 		return binding;
 	}
 
-	private bindAssets<K extends WorkspaceAssetKind>(contexts: readonly WorkspaceSourceContext[], kind: K): Map<string, WorkspaceAssetBinding<K>> {
+	private bindAssets<K extends WorkspaceAssetKind>(context: WorkspaceSourceContext, kind: K): Map<string, WorkspaceAssetBinding<K>> {
 		const bindings = new Map<string, WorkspaceAssetBinding<K>>();
-		for (const context of contexts) {
-			const assets = context.previewPackage[kind];
-			for (const id of Object.keys(assets)) if (!bindings.has(id)) {
-				const value = assets[id] as RomToolingPackage[K][string];
-				bindings.set(id, { contextId: context.id, value });
-			}
-		}
+		const assets = context.previewPackage[kind];
+		for (const id of Object.keys(assets)) bindings.set(id, { contextId: context.id, value: assets[id] as RomToolingPackage[K][string] });
 		return bindings;
 	}
 
@@ -266,7 +235,6 @@ export class WorkspaceSourceCatalog {
 		this.revision++;
 		this.moduleScopes.clear();
 		this.assetScopes.clear();
-		this.sourceScopes.clear();
 	}
 
 	private sortResources(): void {

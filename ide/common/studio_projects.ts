@@ -4,9 +4,8 @@ export type StudioCartridgeProject = { target: string; projectRoot: string; entr
 /** Workspace-admitted source namespace. File locations and build generations are not its identity. */
 export type StudioSourceContext = { readonly id: string; readonly projectRoot: string };
 
-/** The selected cartridge context and its explicitly bound BIOS context. */
+/** The selected cartridge context. */
 export type StudioProjectAdmission = {
 	readonly target: string;
-	readonly system: StudioSourceContext;
 	readonly cartridge: StudioSourceContext;
 };

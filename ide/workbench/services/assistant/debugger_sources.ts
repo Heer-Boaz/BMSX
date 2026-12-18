@@ -19,7 +19,7 @@ export class DebuggerSourceContext {
 		this.sources.clear();
 		for (const domain of [-1, 0] as const) {
 			const image = domain === -1 ? state.currentBlua32Media.system : state.currentBlua32Media.cartridge;
-			if (image === null) continue;
+			if (image === null || !('sources' in image)) continue;
 			for (const [modulePath, record] of image.sources) {
 				const resource = { contextId: image.sourceContextId, path: record.displayPath }, source = `${this.id}/${this.serial++}`;
 				this.sources.set(source, { resource, domain, modulePath, text: readBlua32CompiledSource(record), image });

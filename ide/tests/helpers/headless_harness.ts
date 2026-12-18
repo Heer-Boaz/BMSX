@@ -116,8 +116,8 @@ export function createHeadlessIdeHarness(
 			return source.code.hoverTooltip;
 		},
 		toggleLuaBreakpoint: (path: string, line: number) => {
-			const resource = (ide.sources.catalog.resolveResource({ contextId: ide.sources.activeContextId, path })
-				?? ide.sources.catalog.resolveModule(ide.sources.activeContextId, path))!;
+			const resource = (ide.sources.catalog.resolveResource({ contextId: ide.sources.cartridge!.contextId, path })
+				?? ide.sources.catalog.resolveModule(ide.sources.cartridge!.contextId, path))!;
 			ide.debugger.breakpoints.toggle(resource, line);
 		},
 		isDebuggerStopped: () => ide.debugger.source.stop !== undefined,
@@ -126,7 +126,7 @@ export function createHeadlessIdeHarness(
 			ide.runTargets, { action: 'reboot', presentation: captureEditorActionPresentation(inputFocus.target) },
 		),
 		executeCommand: command => ide.editor.commands.execute(command),
-		openLuaSource: (path: string, contextId = ide.sources.activeContextId) => {
+		openLuaSource: (path: string, contextId = ide.sources.cartridge!.contextId) => {
 			activateEditor(
 				ide.editor,
 				ide.sources,

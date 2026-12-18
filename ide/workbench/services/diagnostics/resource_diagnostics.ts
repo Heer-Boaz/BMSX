@@ -101,7 +101,7 @@ export class ResourceDiagnosticsService {
 		// Lua files may publish globals, not just imports. Revalidate retained
 		// consumers in the affected project; the semantic owner reuses syntax.
 		for (const [model, entry] of this.entries) {
-			if (model.mode !== 'lua' || !this.sources.catalog.getSourceContexts(model.identity.contextId).some(context => context.id === contextId)) continue;
+			if (model.mode !== 'lua' || model.identity.contextId !== contextId) continue;
 			if (entry.status !== 'pending' || entry.version !== model.version) {
 				this.entries.set(model, { model, version: model.version, status: 'pending' });
 			}

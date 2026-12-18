@@ -1,9 +1,9 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/values/value';
-import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestSystemImageRuntimeSourceState } from './helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, createTestRuntime, createTestCartImageRuntimeSourceState } from './helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from './helpers/lua_semantic_project';
-import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
-import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from './helpers/supervisor_fault';
+import { registerLuaSourceRecord, type LuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
+import { SUPERVISOR_FAULT_FIRMWARE, runToSupervisorFault } from './helpers/supervisor_fault';
 import { readRuntimeStackFrames, buildLuaStackFrames } from '../runtime/stack_trace';
 import { readActorMethods } from '../workbench/contrib/actor_lab/methods';
 import { ActorTimelineTransport } from '../workbench/contrib/actor_lab/timeline';
@@ -15,28 +15,24 @@ import { test } from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
-import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createRuntimeFaultState, recordSupervisorFault } from '../runtime/fault_state';
-import { linkTestSystemBlua32 } from '../../tests/helpers/blua32';
+import { linkCart } from '../../tests/helpers/machine_program';
 import {
-	SYSTEM_RESOURCE_DOMAIN,
+	CARTRIDGE_RESOURCE_DOMAIN,
 	resourceIdentityKey,
 } from '../common/resource';
 import { readRuntimeLuaValue } from '../runtime/lua_inspection';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
 import { SuspendedGuestSession } from '../runtime/suspended_guest';
-import {
-	createBlua32SystemSourceImage,
-} from '../runtime/sources';
 import { runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
 
 const intellisenseEngineModulePromise = import('../editor/contrib/intellisense/engine');
 
-const runtimeResource = { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'cart.lua' } as const;
+const runtimeResource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'program.lua' } as const;
 
 function parseLuaChunk(source: string, path: string) {
 	const lexer = new LuaLexer(source, path);
@@ -45,18 +41,20 @@ function parseLuaChunk(source: string, path: string) {
 	return parser.parseChunk();
 }
 
-function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules: Record<string, string> = {}) {
-	const sourcePath = 'cart.lua';
-	const modulePath = 'cart';
-	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, modulePath), Object.entries(modules).map(([path, text]) => ({
-		path, source: text, chunk: parseLuaChunk(text, path),
-	})), {
-		entrySource: source,
-		optLevel,
-		programDomain: 'system',
-	});
-	const image = linkTestSystemBlua32(compiled);
-	const runtime = createTestRuntime(image.romBytes);
+function haltedIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules: Record<string, string> = {}) {
+	const created = createIntellisenseRuntime(source, optLevel, modules);
+	created.runtime.machine.cpu.reset();
+	runGuestToHalt(created.runtime.machine.cpu, 10_000);
+	return created;
+}
+
+function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules: Record<string, string> = {}, firmware = '') {
+	// The program is a cart, started by the BIOS library.
+	const sourcePath = 'program.lua';
+	const modulePath = 'program';
+	const images = linkCart(source, optLevel, Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path) })), false, firmware);
+	const image = { image: images.cartImage, symbols: images.cartSymbols };
+	const runtime = createTestRuntime(images.systemRomBytes, images.cartRomBytes);
 	const record: LuaSourceRecord = {
 		resid: sourcePath,
 		type: 'lua',
@@ -70,7 +68,7 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 		generated: false,
 		sourceKind: 'project', program_module: true,
 	};
-	const systemLuaSources: LuaSourceRegistry = {
+	const cartLuaSources: LuaSourceRegistry = {
 		records: [],
 		path2lua: {},
 		module2lua: {},
@@ -79,15 +77,11 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 		can_boot_from_source: true,
 		revision: 0,
 	};
-	registerLuaSourceRecord(systemLuaSources, record);
-	for (const [path, text] of Object.entries(modules)) registerLuaSourceRecord(systemLuaSources, {
+	registerLuaSourceRecord(cartLuaSources, record);
+	for (const [path, text] of Object.entries(modules)) registerLuaSourceRecord(cartLuaSources, {
 		...record, src: text, base_src: text, resid: `${path}.lua`, source_path: `${path}.lua`, normalized_source_path: `${path}.lua`, module_path: path,
 	});
-	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, systemLuaSources);
-	sources.currentBlua32Media = {
-		system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(systemLuaSources, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridge: null,
-	};
+	const sources = createTestCartImageRuntimeSourceState(images, cartLuaSources);
 	const bridge = { sources, suspendedGuest: new SuspendedGuestSession(runtime) };
 
 	return {
@@ -96,7 +90,7 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 		runtime,
 		sourcePath,
 		analysis: buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, runtimeResource),
-			...Object.entries(modules).map(([path, text]) => buildResourceLuaSemanticFixtureFile(text, { contextId: TEST_SYSTEM_CONTEXT_ID, path: `${path}.lua` }))], [])).getFileData(resourceIdentityKey(runtimeResource))!,
+			...Object.entries(modules).map(([path, text]) => buildResourceLuaSemanticFixtureFile(text, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: `${path}.lua` }))], [])).getFileData(resourceIdentityKey(runtimeResource))!,
 	};
 }
 
@@ -187,7 +181,7 @@ test('intellisense live locals resolve editor source paths against CPU module pa
 		fault,
 		bridge.suspendedGuest,
 		analysis,
-		runtimeResource, SYSTEM_RESOURCE_DOMAIN,
+		runtimeResource, CARTRIDGE_RESOURCE_DOMAIN,
 		['counter'],
 		1,
 		counterColumn,
@@ -221,7 +215,7 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 		+ inlinePoint.wordOffset * INSTRUCTION_BYTES;
 	runtime.machine.cpu.setExecutionHook(
 		(_executionDomainId, pc) => pc === stopPc,
-		SYSTEM_EXECUTION_DOMAIN_MASK,
+		ALL_EXECUTION_DOMAINS_MASK,
 		0,
 	);
 	runtime.machine.cpu.reset();
@@ -242,7 +236,7 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 		fault,
 		bridge.suspendedGuest,
 		analysis,
-		runtimeResource, SYSTEM_RESOURCE_DOMAIN,
+		runtimeResource, CARTRIDGE_RESOURCE_DOMAIN,
 		['seed'],
 		8,
 		callerLine.indexOf('seed') + 1,
@@ -257,8 +251,7 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 for (const optLevel of [3] as const) {
 
 	test(`actor method choices follow Lua shadowing without evaluating guest code at O${optLevel}`, () => {
-		const source = `require('test_boot')
-ancestor = {}
+		const source = `ancestor = {}
 function ancestor:inherited(value) self.value = self.value + value; return self.value end
 function ancestor:overridden() return 1 end
 function ancestor:masked() return 2 end
@@ -269,7 +262,7 @@ function subject:own() return self.value end
 index_calls = 0
 dynamic = setmetatable({}, { __index = function() index_calls = index_calls + 1; return ancestor.inherited end })
 halt_until_irq`;
-		const { runtime, bridge } = createIntellisenseRuntime(source, optLevel, { test_boot: 'setmetatable = __bmsx_setmetatable' });
+		const { runtime, bridge } = createIntellisenseRuntime(source, optLevel);
 		const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
 		cpu.reset();
 		runGuestToHalt(cpu, 100000);
@@ -277,7 +270,7 @@ halt_until_irq`;
 		const bytes = cpu.luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 		const methods = readActorMethods(bridge.sources, guest, subject);
 		assert.deepEqual(methods.map(method => method.name), ['inherited', 'overridden', 'own']);
-		assert.equal(methods[1].source!.resource.path, 'cart.lua'); assert.equal(methods[1].source!.range.start.line, 7);
+		assert.equal(methods[1].source!.resource.path, 'program.lua'); assert.equal(methods[1].source!.range.start.line, 6);
 		assert.deepEqual(readActorMethods(bridge.sources, guest, guest.global('dynamic')), []);
 		assert.equal(guest.global('index_calls'), valueInteger(0));
 		assert.equal(cpu.luaHeap.usedBytes(), bytes);
@@ -289,14 +282,12 @@ halt_until_irq`;
 
 	test(`suspended inspection distinguishes a nil member from an unreadable path at O${optLevel}`, () => {
 		const source = 'input_value = {}\nlocal target = input_value\nhalt_until_irq\nreturn target.missing.value';
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 10_000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const fault = createRuntimeFaultState();
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'missing'], 4, 8), { kind: 'value', value: valueNil() });
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target', 'missing'], 4, 8), { kind: 'value', value: valueNil() });
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'missing', 'value'], 4, 8), { kind: 'unavailable', reason: 'not_a_table' });
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target', 'missing', 'value'], 4, 8), { kind: 'unavailable', reason: 'not_a_table' });
 	});
 
 	test(`suspended inspection resolves static declarations by installed definition, never globals at O${optLevel}`, t => {
@@ -310,34 +301,30 @@ do
  return buffer
 end
 return buffer`;
-		const { runtime, bridge, analysis, image } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 10000);
+		const { runtime, bridge, analysis, image } = haltedIntellisenseRuntime(source, optLevel);
 		const reads = t.mock.method(bridge.suspendedGuest, 'global');
 		const fault = createRuntimeFaultState();
 		for (const [line, column, address] of [[1, 5, image.image.header.bssAddress], [6, 7, image.image.header.dataAddress], [8, 9, image.image.header.dataAddress]]) {
 			assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis,
-				runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['buffer'], line, column), { kind: 'value', value: valueInteger(address) });
+				runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['buffer'], line, column), { kind: 'value', value: valueInteger(address) });
 		}
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis,
-			runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['shape'], 2, 8), { kind: 'unavailable', reason: 'not_runtime_value' });
+			runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['shape'], 2, 8), { kind: 'unavailable', reason: 'not_runtime_value' });
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis,
-			runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['buffer', 'field'], 8, 9), { kind: 'unavailable', reason: 'not_a_table' }, 'an address is not a Lua table');
+			runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['buffer', 'field'], 8, 9), { kind: 'unavailable', reason: 'not_a_table' }, 'an address is not a Lua table');
 		assert.equal(reads.mock.callCount(), 0);
 	});
 
 	test(`suspended inspection consumes the installed static global publication across modules at O${optLevel}`, t => {
 		const source = "require('storage')\nhalt_until_irq\nreturn exported, sizeof(shape)";
-		const { runtime, bridge, analysis, image } = createIntellisenseRuntime(source, optLevel,
+		const { runtime, bridge, analysis, image } = haltedIntellisenseRuntime(source, optLevel,
 			{ storage: 'bss exported: word\nstruct shape\n field: word\nend' });
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 10000);
 		const reads = t.mock.method(bridge.suspendedGuest, 'global');
 		const fault = createRuntimeFaultState();
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis,
-			runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['exported'], 3, 8), { kind: 'value', value: valueInteger(image.image.header.bssAddress) });
+			runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['exported'], 3, 8), { kind: 'value', value: valueInteger(image.image.header.bssAddress) });
 		assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis,
-			runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['shape'], 3, 25), { kind: 'unavailable', reason: 'not_runtime_value' });
+			runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['shape'], 3, 25), { kind: 'unavailable', reason: 'not_runtime_value' });
 		assert.equal(reads.mock.callCount(), 0);
 	});
 
@@ -360,18 +347,16 @@ return buffer`;
 			assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, codeAddress + range.end * INSTRUCTION_BYTES), false, 'interval end is exclusive');
 		}
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target'], 6, 8);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target'], 6, 8);
 		assert.equal(result.kind, 'value');
 		if (result.kind === 'value') assert.equal(result.value, valueInteger(42));
 	});
 
 	test(`suspended inspection does not invent a location for a folded local at O${optLevel}`, () => {
 		const source = 'local value = 11\nhalt_until_irq\nreturn value + 1';
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 10_000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['value'], 3, 8);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['value'], 3, 8);
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
 	});
 
@@ -433,20 +418,20 @@ return descend(1)`,
 			const { runtime, bridge, analysis } = createIntellisenseRuntime(scenario.source, optLevel);
 			const cpu = runtime.machine.cpu;
 			cpu.reset();
-			runGuestToHalt(cpu, 1000);
+			runGuestToHalt(cpu, 10_000);
 			const fault = createRuntimeFaultState();
 			const column = scenario.source.split('\n')[scenario.line - 1].indexOf('value') + 1;
 			assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest,
-				analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['value'], scenario.line, column), scenario.expected);
+				analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['value'], scenario.line, column), scenario.expected);
 
-			const faultSource = "require('supervisor_fault'); " + scenario.source.replace('halt_until_irq', "raise_fault('recursive stop')");
-			const faulted = createIntellisenseRuntime(faultSource, optLevel, { [SUPERVISOR_FAULT_MODULE.path]: SUPERVISOR_FAULT_MODULE.source });
+			const faultSource = scenario.source.replace('halt_until_irq', "error('recursive stop')");
+			const faulted = createIntellisenseRuntime(faultSource, optLevel, {}, SUPERVISOR_FAULT_FIRMWARE);
 			faulted.runtime.machine.cpu.reset();
 			runToSupervisorFault(faulted.runtime);
 			recordSupervisorFault(fault, faulted.bridge.sources, faulted.runtime, faulted.bridge.suspendedGuest);
 			faulted.runtime.machine.cpu.reset();
 			assert.deepEqual(readRuntimeLuaValue(faulted.runtime, faulted.bridge.sources, fault, faulted.bridge.suspendedGuest,
-				faulted.analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['value'], scenario.line, column),
+				faulted.analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['value'], scenario.line, column),
 				scenario.expected.kind === 'value' ? { kind: 'snapshot', value: { kind: 'integer', value: 0 } } : scenario.expected,
 				'captured fault frames retain the same invocation after the physical stack is replaced');
 		});
@@ -461,11 +446,9 @@ end
 halt_until_irq
 return dormant
 `;
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'value'], 4, 9);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target', 'value'], 4, 9);
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
 	});
 
@@ -478,11 +461,9 @@ local function probe()
 end
 return probe(), target.value
 `;
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 10000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'value'], 4, 2);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target', 'value'], 4, 2);
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
 	});
 
@@ -495,9 +476,9 @@ return table
 		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
 
 		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
+		runGuestToHalt(runtime.machine.cpu, 10_000);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['table'], 4, 8);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['table'], 4, 8);
 		assert.equal(result.kind, 'value');
 		if (result.kind === 'value') assert.equal(valueTag(result.value), ValueTag.Nil);
 	});
@@ -511,13 +492,11 @@ do
 end
 return value
 `;
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const fault = createRuntimeFaultState();
 		for (const [line, column, expected] of [[7, 8, 11], [5, 11, 22]]) {
 			const result = readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest,
-				analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['value', 'number'], line, column);
+				analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['value', 'number'], line, column);
 			assert.equal(result.kind, 'value');
 			if (result.kind === 'value') assert.equal(result.value, valueInteger(expected));
 		}
@@ -531,19 +510,15 @@ end
 local pending = make()
 return pending
 `;
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
+		const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source, optLevel);
 		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['pending'], 6, 8);
+			analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['pending'], 6, 8);
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
 	});
 }
 
 test('suspended inspection borrowers release on invalidation and before an explicit guest call', () => {
-	const { runtime, bridge } = createIntellisenseRuntime('callback = function() return 7 end\nhalt_until_irq');
-	runtime.machine.cpu.reset();
-	runGuestToHalt(runtime.machine.cpu, 10_000);
+	const { bridge } = haltedIntellisenseRuntime('callback = function() return 7 end\nhalt_until_irq');
 	const guest = bridge.suspendedGuest, events: string[] = [];
 	const releaseFirst = guest.onDidInvalidate(() => { events.push('first'); releaseFirst(); });
 	const releaseSecond = guest.onDidInvalidate(() => { events.push('second'); releaseSecond(); });
@@ -556,14 +531,12 @@ test('suspended inspection borrowers release on invalidation and before an expli
 
 test('suspended inspection requires installed source correspondence, and regains it after Undo', async () => {
 	const source = 'local target = 42\nhalt_until_irq\nreturn target';
-	const { runtime, bridge, analysis } = createIntellisenseRuntime(source);
-	runtime.machine.cpu.reset();
-	runGuestToHalt(runtime.machine.cpu, 10_000);
+	const { runtime, bridge, analysis } = haltedIntellisenseRuntime(source);
 	const fault = createRuntimeFaultState();
 	const changed = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source.replace('target', 'edited'), runtimeResource)], [])).getFileData(resourceIdentityKey(runtimeResource))!;
 	assert.deepEqual(readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest,
-		changed, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target'], 3, 8), { kind: 'unavailable', reason: 'source_changed' });
-	const result = readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target'], 3, 8);
+		changed, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target'], 3, 8), { kind: 'unavailable', reason: 'source_changed' });
+	const result = readRuntimeLuaValue(runtime, bridge.sources, fault, bridge.suspendedGuest, analysis, runtimeResource, CARTRIDGE_RESOURCE_DOMAIN, ['target'], 3, 8);
 	assert.equal(result.kind, 'value');
 	if (result.kind === 'value') assert.equal(result.value, valueInteger(42));
 	const { inspectLuaRuntimeExpression } = await intellisenseEngineModulePromise;

@@ -9,7 +9,7 @@ import type { RomInspectorSnapshot } from './model';
 /** Capture installed packed bytes at invocation, independently of later source/media changes. */
 export function openRomInspector(group: EditorGroupView, picker: QuickInputController, sources: RuntimeSourceState): void {
 	const choices: { label: string; description: string; detail: string; snapshot: RomInspectorSnapshot }[] = [
-		{ label: 'System ROM', description: 'BIOS', detail: `${sources.systemRom.bytes.byteLength} bytes`, snapshot: { domain: SYSTEM_RESOURCE_DOMAIN, sourceContextId: sources.systemContextId, label: 'System ROM', rom: sources.systemRom.bytes, header: sources.systemRom.header, assets: sources.systemRom.index.entries, code: sources.currentBlua32Media.system } },
+		{ label: 'System ROM', description: 'BIOS', detail: `${sources.systemRom.bytes.byteLength} bytes`, snapshot: { domain: SYSTEM_RESOURCE_DOMAIN, sourceContextId: null, label: 'System ROM', rom: sources.systemRom.bytes, header: sources.systemRom.header, assets: sources.systemRom.index.entries, code: sources.currentBlua32Media.system } },
 	];
 	const cart = sources.cartridge;
 	if (cart !== null) choices.push({ label: 'Cartridge ROM', description: cart.package.cart_manifest?.title ?? '',

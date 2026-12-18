@@ -5,8 +5,7 @@ import { joinWorkspacePaths, normalizeRelativeWorkspacePath } from '../../../wor
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';
 
 export function importCartridgeFiles(editor: CartEditor, catalog: WorkspaceSourceCatalog): void {
-	const projects = [...catalog.contexts.values()].filter(context => context.programDomain === 'cart')
-		.map(context => ({ label: context.projectRootPath, description: '', detail: '' }));
+	const projects = [...catalog.contexts.values()].map(context => ({ label: context.projectRootPath, description: '', detail: '' }));
 	editor.quickInput.pick('IMPORT FILES', 'Choose the destination cartridge', () => new TextQuickPickProvider(projects), project => {
 		const lifetime = new AbortController();
 		editor.quickInput.input(`IMPORT FILES - ${project.label}`, 'Destination folder; then choose files. Existing files are not replaced.', 'res',

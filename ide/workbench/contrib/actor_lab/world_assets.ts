@@ -37,12 +37,10 @@ export class ActorWorldAssets {
 	public get(key: WorldModelKey): ModelRenderResources {
 		let resources = this.models.get(key.address);
 		if (resources === undefined) {
-			const system = key.address < CART_ROM_BASE;
-			const rom = system ? this.sources.systemRom : this.sources.cartridge!.rom;
-			const offset = system ? key.address : key.address - CART_ROM_BASE;
-			const entry = rom.index.entries.find(asset => asset.type === 'model' && asset.start === offset)!;
-			const assets = system ? this.sources.systemPackage : this.sources.cartridge!.package;
-			resources = new ModelRenderResources(assets.model[entry.resid]);
+			// Models are cart assets; the BIOS has none.
+			const cartridge = this.sources.cartridge!, offset = key.address - CART_ROM_BASE;
+			const entry = cartridge.rom.index.entries.find(asset => asset.type === 'model' && asset.start === offset)!;
+			resources = new ModelRenderResources(cartridge.package.model[entry.resid]);
 			this.models.set(key.address, resources);
 		}
 		return resources;

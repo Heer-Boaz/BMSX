@@ -1,6 +1,6 @@
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { resourceIdentityKey, type ResourceIdentity } from '../common/resource';
-import type { Blua32SourceImage, Blua32SourceMedia, RuntimeSourceState } from './sources';
+import type { Blua32SourceImage, Blua32InstalledMedia, RuntimeSourceState } from './sources';
 import { bindSourceBreakpoints, type SourceBreakpoint } from './source_breakpoints';
 
 export type SerializedBreakpoints = (ResourceIdentity & { lines: number[] })[];
@@ -8,7 +8,7 @@ export type RuntimeSourceBreakpoint = Omit<SourceBreakpoint, 'locations'> & {
 	locations: { domain: ExecutionDomainId; image: Blua32SourceImage; pc: number; column: number; inlineDepth: number }[];
 };
 export type RuntimeBreakpointBindings = {
-	media: Blua32SourceMedia;
+	media: Blua32InstalledMedia;
 	pcs: [Map<number, number>, Map<number, number>];
 	sources: Map<string, RuntimeSourceBreakpoint[]>;
 	installations: [Map<string, SourceBreakpoint[]>, Map<string, SourceBreakpoint[]>];
@@ -65,13 +65,14 @@ export class RuntimeBreakpoints {
 	}
 
 	/** Rebuild at request/image publication, never in the execution hook. */
-	public compile(media: Blua32SourceMedia): RuntimeBreakpointBindings {
+	public compile(media: Blua32InstalledMedia): RuntimeBreakpointBindings {
 		const bindings: RuntimeBreakpointBindings = { media, pcs: [new Map(), new Map()], sources: new Map(), installations: [new Map(), new Map()] };
 		for (const [key, { lines }] of this.requested) bindings.sources.set(key, [...lines].sort((a, b) => a - b)
 			.map(line => ({ line, status: 'image-unavailable', locations: [] })));
 		for (const domain of [-1, 0] as const) {
 			const image = domain === -1 ? media.system : media.cartridge;
-			if (image === null) continue;
+			// Source breakpoints need sources; the BIOS image has none.
+			if (image === null || !('sources' in image)) continue;
 			const requests = new Map<string, { resource: ResourceIdentity; lines: ReadonlySet<number> }>();
 			for (const [key, request] of this.requested) if (request.resource.contextId === image.sourceContextId) requests.set(key, request);
 			for (const [key, request] of this.installedRequests[domain + 1]) if (request.image === image) {

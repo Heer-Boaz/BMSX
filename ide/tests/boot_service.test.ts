@@ -1,4 +1,3 @@
-import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
@@ -61,7 +60,7 @@ async function fixture(t: TestContext) {
 }
 
 test('rebuilt cart source layers support direct Scenario Lab forks as well as reload from bytes', async t => {
-	const f = await fixture(t), registry = f.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources;
+	const f = await fixture(t), registry = f.sources.catalog.getContext(f.sources.cartridge!.contextId).luaSources;
 	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '\n-- rebuilt source\n' }]);
 	assert.equal((await f.service.reboot().completion).status, 'reset');
 	const fork = forkRuntimeSourceState(f.sources);
@@ -71,9 +70,8 @@ test('rebuilt cart source layers support direct Scenario Lab forks as well as re
 	const decoded = { system: f.sources.systemRom, cartridge: f.sources.cartridge!.rom };
 	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	for (const state of [fork, reopened]) {
-		assert.deepEqual(state.systemInstalledBlua32Sources, f.sources.systemInstalledBlua32Sources);
 		assert.deepEqual(state.cartridge!.installedBlua32Sources, f.sources.cartridge!.installedBlua32Sources);
-		assert.notEqual(state.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.records[0], registry.records[0]);
+		assert.notEqual(state.catalog.getContext(state.cartridge!.contextId).luaSources.records[0], registry.records[0]);
 	}
 	for (const layer of [f.sources.systemRom, f.sources.cartridge!.rom]) {
 		assert.ok(layer.index.entries.every(entry => entry.payload_id === layer.id), 'each derived entry names its owning ROM bytes');
@@ -121,9 +119,6 @@ test('Reboot links a newly imported workspace library without compiling or packi
 	files.records.set('cartlib/unrelated.lua', { contents: 'end end', updatedAt: 1 });
 	await discoverWorkspaceSources(f.sources.catalog);
 	const cart = f.sources.cartridge!;
-	const system = f.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources;
-	assert.equal(system.module2lua['cartlib/new_module'], undefined);
-	assert.equal(system.module2lua['cartlib/unrelated'], undefined);
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/new_module'].src, 'return { value = 37 }');
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/new_module'].sourceKind, 'library');
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/unrelated'].sourceKind, 'library');

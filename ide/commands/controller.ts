@@ -250,10 +250,11 @@ export class IdeCommandController {
 				return;
 			case 'input.testActionString': {
 				const resource = (input === undefined ? documentGroup?.model.activeTab : input)?.resource;
-				if (resource !== undefined && this.editor.actionStrings.canStart(resource.contextId)) { this.editor.actionStrings.open(resource.contextId, group, part.quickInput); return; }
-				const contexts = [...this.sources.catalog.contexts.values()].filter(context => this.editor.actionStrings.canStart(context.id));
+				if (!this.editor.actionStrings.canStart()) return;
+				if (resource !== undefined) { this.editor.actionStrings.open(resource.contextId, group, part.quickInput); return; }
+				const contexts = [...this.sources.catalog.contexts.values()];
 				part.quickInput.pick('INPUT EXPERIMENT PROJECT', 'Choose the authored project', () => new TextQuickPickProvider(contexts.map(context => ({
-					label: context.projectRootPath, description: context.programDomain, detail: '', contextId: context.id,
+					label: context.projectRootPath, description: '', detail: '', contextId: context.id,
 				}))), item => this.editor.actionStrings.open(item.contextId, group, part.quickInput));
 				return;
 			}
@@ -502,8 +503,7 @@ export class IdeCommandController {
 				return this.editor.assistantCommands.isEnabled(command, group);
 			case 'builds.start': return this.editor.builds !== undefined;
 			case 'projects.createCartridge': return this.editor.projects !== undefined;
-			case 'resources.import': return this.editor.importFiles !== undefined
-				&& [...this.sources.catalog.contexts.values()].some(context => context.programDomain === 'cart');
+			case 'resources.import': return this.editor.importFiles !== undefined && this.sources.catalog.contexts.size !== 0;
 			case 'builds.jobs': case 'builds.output.choose': return this.editor.builds !== undefined;
 			case 'server.connection': return true;
 			case 'conversations.history':
@@ -547,7 +547,7 @@ export class IdeCommandController {
 			case 'debugStepOut':
 				return selected?.debuggerExecution.canResume(command === 'debugStepInto' ? 'into' : command === 'debugStepOver' ? 'over' : 'out') === true;
 			case 'aem': return true;
-			case 'input.testActionString': return [...this.sources.catalog.contexts.keys()].some(contextId => this.editor.actionStrings.canStart(contextId));
+			case 'input.testActionString': return this.sources.catalog.contexts.size !== 0 && this.editor.actionStrings.canStart();
 			case 'animation': case 'progression': case 'inputBindings':
 			case 'scenarioLab':
 			case 'behaviorLens':

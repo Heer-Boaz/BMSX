@@ -10,10 +10,8 @@ import { resolveRootedPath } from '../../../scripts/dev/rooted_path.mjs';
 /** Canonical project creation. Builds and opening a machine are separate explicit operations. */
 export class WorkspaceProjects {
 	private readonly database: DatabaseSync;
-	private readonly readSystem: StatementSync;
 	private readonly readCartridge: StatementSync;
 	private readonly writeContext: StatementSync;
-	private readonly selectSystem: StatementSync;
 	private readonly selectCartridge: StatementSync;
 	private readonly readTargets: StatementSync;
 	private readonly readSource: StatementSync;
@@ -27,16 +25,12 @@ export class WorkspaceProjects {
 		try {
 			this.database.exec(`PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;
 				CREATE TABLE IF NOT EXISTS source_contexts(id TEXT PRIMARY KEY, project_root TEXT NOT NULL);
-				CREATE TABLE IF NOT EXISTS system_selection(singleton INTEGER PRIMARY KEY CHECK(singleton = 1),
-					context_id TEXT NOT NULL REFERENCES source_contexts(id));
 				CREATE TABLE IF NOT EXISTS cartridge_selections(target TEXT PRIMARY KEY,
 					context_id TEXT NOT NULL REFERENCES source_contexts(id));
 				CREATE TABLE IF NOT EXISTS source_open_selections(project_root TEXT PRIMARY KEY,
 					context_id TEXT NOT NULL REFERENCES source_contexts(id));`);
-			this.readSystem = this.database.prepare('SELECT c.id, c.project_root AS projectRoot FROM system_selection s JOIN source_contexts c ON c.id = s.context_id WHERE s.singleton = 1');
 			this.readCartridge = this.database.prepare('SELECT c.id, c.project_root AS projectRoot FROM cartridge_selections s JOIN source_contexts c ON c.id = s.context_id WHERE s.target = ?');
 			this.writeContext = this.database.prepare('INSERT INTO source_contexts(id, project_root) VALUES (?, ?)');
-			this.selectSystem = this.database.prepare('INSERT INTO system_selection(singleton, context_id) VALUES (1, ?)');
 			this.selectCartridge = this.database.prepare('INSERT INTO cartridge_selections(target, context_id) VALUES (?, ?)');
 			this.readTargets = this.database.prepare('SELECT target FROM cartridge_selections');
 			this.readSource = this.database.prepare('SELECT c.id, c.project_root AS projectRoot FROM source_open_selections s JOIN source_contexts c ON c.id = s.context_id WHERE s.project_root = ?');
@@ -74,14 +68,6 @@ export class WorkspaceProjects {
 	public async resolveCartridge(target: string): Promise<StudioProjectAdmission> {
 		this.database.exec('BEGIN IMMEDIATE');
 		try {
-			const selectedSystem = this.readSystem.get();
-			const system: StudioSourceContext = selectedSystem === undefined
-				? { id: randomUUID(), projectRoot: 'machine/bios' }
-				: { id: selectedSystem.id as string, projectRoot: selectedSystem.projectRoot as string };
-			if (selectedSystem === undefined) {
-				this.writeContext.run(system.id, system.projectRoot);
-				this.selectSystem.run(system.id);
-			}
 			const selectedCartridge = this.readCartridge.get(target);
 			const cartridge: StudioSourceContext = selectedCartridge === undefined
 				? { id: randomUUID(), projectRoot: `carts/${target}` }
@@ -91,7 +77,7 @@ export class WorkspaceProjects {
 				this.selectCartridge.run(target, cartridge.id);
 			}
 			this.database.exec('COMMIT');
-			return { target, system, cartridge };
+			return { target, cartridge };
 		} catch (error) { this.database.exec('ROLLBACK'); throw error; }
 	}
 

@@ -11,7 +11,6 @@ import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { didExecuteRuntimeDebuggerPlan, didFaultRuntimeDebuggerPlan, runtimeDebuggerExecutionIntent,
 	willExecuteRuntimeDebuggerPlan } from '../runtime/debugger_state';
-import { syncRuntimeSourceActivity } from '../runtime/sources';
 import { runBackgroundTasks } from '../common/background_tasks';
 import { handleSupervisorFault } from './runtime_errors';
 import type { StudioWorkbench } from './workbench';
@@ -50,7 +49,6 @@ export function advanceStudioFrame(
 		hostMenuInput,
 		executionIntent,
 	);
-	const machineWillAdvance = action === HostFrameAction.Execute;
 	if (action === HostFrameAction.Execute) {
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
@@ -80,9 +78,6 @@ export function advanceStudioFrame(
 		action = HostFrameAction.PresentPending;
 	}
 	workbench.microtasks.flush();
-	if (machineWillAdvance) {
-		syncRuntimeSourceActivity(workbench.sources, runtime.machine.cpu.activeExecutionDomain());
-	}
 	runBackgroundTasks(workbench.clock);
 	return action;
 }

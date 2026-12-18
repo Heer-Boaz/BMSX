@@ -47,8 +47,7 @@ export class EditorLuaSemanticProject {
 	private readonly pendingPaths = new Set<string>();
 	private readonly modelBaselines = new Map<string, ModelAnalysisBaseline>();
 	private readonly resourcesByAddress = new Map<string, ResourceIdentity>();
-	private readonly contextBindings = new Map<string, LuaModuleBindings>();
-	private readonly sourceContextIds = new Set<string>();
+	private moduleScope: LuaModuleBindings = new Map();
 	private moduleBindingsDirty = false;
 	private readonly fileModuleBindings = new Map<string, {
 		readonly analysis: FileSemanticData | undefined;
@@ -64,17 +63,16 @@ export class EditorLuaSemanticProject {
 	private catalog: WorkspaceSourceCatalog | undefined;
 	private sourcesDirty = false;
 	private catalogRevision = -1;
-	private readonly sourceRevisions = new Map<string, { registry: LuaSourceRegistry; revision: number }>();
+	private sourceRegistry: LuaSourceRegistry | undefined;
+	private sourceRevision = -1;
 
 	public constructor(
 		private readonly contextId: string,
 		private readonly models: EditorTextModelService,
 	) {
-		this.sourceContextIds.add(contextId);
-		this.contextBindings.set(contextId, new Map());
 		const queueModel = (model: EditorTextModel): void => {
 			if (model.resource.source.type === 'lua'
-				&& this.sourceContextIds.has(model.identity.contextId)) {
+				&& model.identity.contextId === this.contextId) {
 				const address = this.admitResource(model.identity);
 				this.pendingPaths.add(address);
 				this.invalidate();
@@ -89,7 +87,7 @@ export class EditorLuaSemanticProject {
 			}),
 			models.onDidRemoveModel(model => {
 				if (this.modelBaselines.get(resourceIdentityKey(model.identity))?.model === model) this.modelBaselines.delete(resourceIdentityKey(model.identity));
-				if (model.resource.source.type === 'lua' && this.sourceContextIds.has(model.identity.contextId)) this.documentPaths.delete(resourceIdentityKey(model.identity));
+				if (model.resource.source.type === 'lua' && model.identity.contextId === this.contextId) this.documentPaths.delete(resourceIdentityKey(model.identity));
 				queueModel(model);
 			}),
 		];
@@ -109,8 +107,8 @@ export class EditorLuaSemanticProject {
 
 	public get generation(): number { return this.generationValue; }
 
-	/** Admitted import contexts, without synchronizing or querying a source generation. */
-	public hasSourceContext(contextId: string): boolean { return this.sourceContextIds.has(contextId); }
+	/** The admitted context, without synchronizing or querying a source generation. */
+	public hasSourceContext(contextId: string): boolean { return contextId === this.contextId; }
 
 	public onDidInvalidate(listener: () => void): () => void {
 		this.invalidationListeners.add(listener);
@@ -135,40 +133,29 @@ export class EditorLuaSemanticProject {
 	/** Context membership and import policy are supplied once by the catalog owner. */
 	private refreshSources(catalog: WorkspaceSourceCatalog): boolean {
 		this.sourcesDirty = false;
-		const contexts = catalog.getSourceContexts(this.contextId);
-		let changed = this.catalog !== catalog || this.catalogRevision !== catalog.revision || this.sourceRevisions.size !== contexts.length;
-		if (!changed) for (const context of contexts) {
-			const previous = this.sourceRevisions.get(context.id);
-			if (previous?.registry !== context.luaSources || previous.revision !== context.luaSources.revision) { changed = true; break; }
-		}
-		if (!changed) return false;
+		const registry = catalog.getContext(this.contextId).luaSources;
+		if (this.catalog === catalog && this.catalogRevision === catalog.revision && this.sourceRegistry === registry && this.sourceRevision === registry.revision) return false;
 		if (this.catalog !== catalog) {
 			this.catalogSubscription?.();
 			this.catalogSubscription = catalog.onDidChange(contextId => {
-				if (!this.sourceContextIds.has(contextId) || this.sourcesDirty) return;
+				if (contextId !== this.contextId || this.sourcesDirty) return;
 				this.sourcesDirty = true;
 				this.invalidate();
 			});
 		}
 		this.catalog = catalog;
 		this.catalogRevision = catalog.revision;
-		this.sourceContextIds.clear();
-		this.sourceRevisions.clear();
-		this.contextBindings.clear();
+		this.sourceRegistry = registry;
+		this.sourceRevision = registry.revision;
+		this.moduleScope = catalog.getModuleBindings(this.contextId);
 		const nextBaseSources = new Map<string, ProjectBaseSource>();
-		for (const context of contexts) {
-			this.sourceContextIds.add(context.id);
-			const registry = context.luaSources;
-			this.sourceRevisions.set(context.id, { registry, revision: registry.revision });
-			this.contextBindings.set(context.id, catalog.getModuleBindings(context.id));
-			for (const record of registry.records) {
-				const resource = { contextId: context.id, path: record.source_path };
-				const address = this.admitResource(resource);
-				nextBaseSources.set(address, { resource, registry, record });
-				this.pendingPaths.add(address);
-			}
+		for (const record of registry.records) {
+			const resource = { contextId: this.contextId, path: record.source_path };
+			const address = this.admitResource(resource);
+			nextBaseSources.set(address, { resource, registry, record });
+			this.pendingPaths.add(address);
 		}
-		for (const model of this.models.models) if (model.resource.source.type === 'lua' && this.sourceContextIds.has(model.identity.contextId)) {
+		for (const model of this.models.models) if (model.resource.source.type === 'lua' && model.identity.contextId === this.contextId) {
 			this.pendingPaths.add(this.admitResource(model.identity));
 		}
 		for (const path of this.baseSources.keys()) if (!nextBaseSources.has(path)) this.pendingPaths.add(path);
@@ -267,9 +254,9 @@ export class EditorLuaSemanticProject {
 	}
 
 	/** Preferred import names come from admitted module metadata, not written-spelling aliases. */
-	public getModuleCatalog(resource: ResourceIdentity): LuaModuleBindings {
+	public getModuleCatalog(): LuaModuleBindings {
 		this.synchronizeDocuments();
-		return this.contextBindings.get(resource.contextId)!;
+		return this.moduleScope;
 	}
 
 	/** Semantic file addresses stay opaque outside their owning project. */
@@ -289,8 +276,8 @@ export class EditorLuaSemanticProject {
 	private publishModuleBindings(): void {
 		if (!this.moduleBindingsDirty) return;
 		const bindings = new Map<string, LuaModuleBindings>();
-		for (const [address, resource] of this.resourcesByAddress) {
-			const scope = this.contextBindings.get(resource.contextId)!;
+		const scope = this.moduleScope;
+		for (const address of this.resourcesByAddress.keys()) {
 			const analysis = this.workspace.getFileData(address);
 			let cached = this.fileModuleBindings.get(address);
 			if (cached === undefined || cached.analysis !== analysis || cached.scope !== scope) {

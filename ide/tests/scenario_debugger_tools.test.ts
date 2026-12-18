@@ -1,5 +1,5 @@
 import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
-import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
+import { openScenarioAuthoring } from './helpers/scenario_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
@@ -11,13 +11,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../../tests/helpers/scenario_media';
-import { enterCartridgeSources } from '../runtime/sources';
 import { RuntimeDebuggerResumeMode as Mode } from '../runtime/source_debugger';
-import { EditorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { WorkspaceTestTools } from '../workbench/services/assistant/test_tools';
 import { OffscreenMachine } from '../common/offscreen_machine';
-import { TestInput } from '../testing/input';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { TestTargetInspectionModel } from '../workbench/contrib/scenario_lab/target_inspection_model';
@@ -50,11 +47,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0) {
 		cartOptLevel: optLevel,
 		cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = media.tooling;
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
-	enterCartridgeSources(sources);
-	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
-	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
+	const { sources, models, authoring, initial, installed } = openScenarioAuthoring(media);
 	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, cartridge, model, input) => new OffscreenMachine(bios, cartridge, model, input));
 	const connection = new AbortController(), tools = new WorkspaceTestTools(service, connection.signal);
 	afterTest(t, () => { tools.dispose(); service.dispose(); models.clear(); authoring.dispose(); });

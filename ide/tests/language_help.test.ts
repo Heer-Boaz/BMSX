@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
+import { createTestRuntime, createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { createRuntimeFaultState } from '../runtime/fault_state';
 import { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { createTestCodeControl } from './helpers/code_control';
@@ -79,13 +79,13 @@ function studioAnswers(t: TestContext, source: string, modules: Readonly<Record<
 	for (const [module, text] of Object.entries(texts)) registerLuaSourceRecord(registry, { resid: `${module}.lua`, type: 'lua', src: text, base_src: text,
 		base_update_timestamp: 0, source_path: `${module}.lua`, normalized_source_path: `${module}.lua`, module_path: module, update_timestamp: 0,
 		generated: false, sourceKind: 'project', program_module: true });
-	const sources = createTestSystemImageRuntimeSourceState(createTestRuntimeRomPayload(), registry);
+	const sources = createTestRuntimeSourceState(registry);
 	const { documents, clock } = createTestCodeDocuments(t, editorTextModelService);
 	const unresolved: string[] = [];
 	const notOffered: string[] = [];
 	const completed = new Set<string>();
 	for (const [module, text] of Object.entries(texts)) {
-		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: `${module}.lua` })!, 'lua', text);
+		const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: `${module}.lua` })!, 'lua', text);
 		const lines = text.split('\n');
 		const view = createCodeEditorViewState();
 		const code = createTestCodeControl(t, model, documents, clock, view);

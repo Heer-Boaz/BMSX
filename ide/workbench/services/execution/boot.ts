@@ -4,7 +4,7 @@ import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
 import { HostPauseReason, type HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import { enterSystemSources, type RuntimeSourceState } from '../../../runtime/sources';
+import type { RuntimeSourceState } from '../../../runtime/sources';
 import { blua32MediaRequiresRebuild, bootInstalledBlua32Media, installBlua32Media,
 	prepareBlua32MediaBoot, type Blua32CartridgeEntry, type Blua32MediaInstallation } from '../../../runtime/lua_pipeline';
 import type { WorkspaceRecord } from '../../../workspace/records';
@@ -167,7 +167,6 @@ export class BootService {
 
 	private reset(operation: PendingBoot): void {
 		operation.phase = 'resetting';
-		enterSystemSources(this.sources);
 		bootInstalledBlua32Media(this.fault, this.runtime);
 		operation.reset = true;
 	}

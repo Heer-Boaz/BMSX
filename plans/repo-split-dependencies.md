@@ -507,6 +507,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
      the BIOS: it loads `bios.rom` as firmware, program checks take the BIOS
      imports from it, and the editor opens on the cart's sources alone.
      Verified: frames identical to master for nine carts.
+     Follow-up, done. Cart builds never build the BIOS: they link against an
+     exported BIOS build named by `--system-rom` (default
+     `<output-dir>/system/bmsx-bios[.debug].rom`), found through the
+     artifact store's export record, and stop with "Build the BIOS first"
+     without one. Studio has no BIOS project administration: no system
+     source context, no selected-BIOS row, no BIOS sources in its runtime
+     state. The catalog holds cart contexts only; the system image carries
+     symbols and the BIOS imports, so BIOS frames stay debuggable as
+     instruction frames with symbols, and BIOS memory stays part of the
+     machine. Verified: boot screen and BIOS monitor frames captured through
+     host control are visible and identical to master.
+     Left for 6d: actor lab's fixed-page texture lookup reads a BIOS index
+     image that no longer exists.
    - 6d. Converters to cartlib. Atlas, BADP/Opus, IMGDEC encoding,
      glTF/models, collision shapes, documents and the asset module move
      to cartlib tools that write objects and Lua; cartlib orchestrates.

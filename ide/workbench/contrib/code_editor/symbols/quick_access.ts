@@ -27,7 +27,7 @@ export function openSymbolSearch(pane: CodeEditorPane, scope: 'file' | 'workspac
 			const symbols = scope === 'file'
 				? listLuaSymbols(pane.sources.catalog, resource.contextId, resource.path)
 				: listGlobalLuaSymbols(pane.sources.catalog, resource.contextId);
-			lifetime.add(subscribeToLuaModelChanges(editorTextModelService, pane.sources.catalog, resource.contextId, () => pane.part.quickInput.hide()));
+			lifetime.add(subscribeToLuaModelChanges(editorTextModelService, resource.contextId, () => pane.part.quickInput.hide()));
 			return new SymbolQuickPickProvider(buildSymbolQuickPickItems(symbols, scope), scope);
 		}, item => navigateToLuaDefinition(pane, item.symbol.resource, item.symbol.location),
 		lifetime => lifetime.add({ dispose: input.onWillDispose(() => pane.part.quickInput.hide()) }));

@@ -552,7 +552,7 @@ export class CompletionController {
 			path,
 			file,
 			analysis: frontend.snapshot.getFileData(path)!,
-			moduleTargets: getOrCreateSemanticProject(editorTextModelService, this.getActiveContextId()).getModuleCatalog(this.code.model.resource),
+			moduleTargets: getOrCreateSemanticProject(editorTextModelService, this.getActiveContextId()).getModuleCatalog(),
 		};
 		this.localCompletionCache.set(key, updated);
 		return updated;

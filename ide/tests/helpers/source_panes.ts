@@ -13,27 +13,24 @@ import { editorRuntimeState } from '../../editor/common/runtime_state';
 import { editorViewState } from '../../editor/ui/view/state';
 import { inputFocus } from '../../input/focus';
 import { pointerCapture } from '../../input/pointer/capture';
-import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRegistry } from '../../runtime/source_registry';
-import { createBlua32SystemSourceImage } from '../../runtime/sources';
+import { registerLuaSourceRecord, type LuaSourceRegistry } from '../../runtime/source_registry';
 import { api } from '../../runtime/overlay_api';
 import { CodeEditorPane } from '../../workbench/contrib/code_editor/editor_pane';
 import { RuntimeIdeState } from '../../workbench/state';
 import type { GraphLayoutEngineFactory } from '../../workbench/services/graph_layout/engine';
 import { resolveLuaCodeEditorInput } from '../../workbench/ui/code_tab/io';
-import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
-import { parseLuaChunk } from '../../../tests/helpers/cpu_test_harness';
-import { linkTestSystemBlua32 } from '../../../tests/helpers/blua32';
+import { linkCart } from '../../../tests/helpers/machine_program';
 import { createHostFrameFixture } from './host_frame';
-import { createTestRuntime, createTestSystemImageRuntimeSourceState } from './runtime_sources';
+import { createTestRuntime, createTestCartImageRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './runtime_sources';
 import type { WorkspaceRecords } from '../../workspace/records';
 
 /** Two real Source panes share one real workbench's services, never a substituted editor facade. */
 export function createActualSourcePanes(t: TestContext, sameModel = false, additionalSources: readonly (readonly [string, string])[] = [],
 	createGraphLayoutEngine?: GraphLayoutEngineFactory, workspaceFiles?: WorkspaceRecords) {
 	const source = 'local alpha = 1\nreturn alpha\n', otherSource = 'local beta = 2\nreturn beta\n';
-	const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'first'), [],
-		{ entrySource: source, programDomain: 'system', optLevel: 0 }));
-	const host = createHostFrameFixture(createTestRuntime(image.romBytes)); host.runtime.boot();
+	// The program is a cart, started by the BIOS library.
+	const images = linkCart(source, 0, []);
+	const host = createHostFrameFixture(createTestRuntime(images.systemRomBytes, images.cartRomBytes)); host.runtime.boot();
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'first.lua',
 		projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	for (const [path, text] of [['first.lua', source], ['second.lua', otherSource], ...additionalSources]) {
@@ -41,9 +38,7 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 			source_path: path, normalized_source_path: path, module_path: path.slice(0, -4), update_timestamp: 0,
 			base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	}
-	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports,
-		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), sources.systemContextId), cartridge: null };
+	const sources = createTestCartImageRuntimeSourceState(images, registry);
 	const externalWork = (): never => { throw new Error('Source pane acceptance does not request external work.'); };
 	const clipboard = new HeadlessClipboard();
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: externalWork }, externalWork,
@@ -56,11 +51,11 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 	const secondBounds = { left: 400, top: 32, right: 800, bottom: 290 };
 	const firstPart = editor.editorParts.createDocument({ requestedBounds: firstBounds }), firstGroup = firstPart.activeGroup;
 	const secondPart = editor.editorParts.createDocument({ requestedBounds: secondBounds }), secondGroup = secondPart.activeGroup;
-	const firstInput = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: sources.systemContextId, path: 'first.lua' })!);
+	const firstInput = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'first.lua' })!);
 	firstGroup.openEditor(firstInput);
 	const first = firstGroup.panes.getPane('code_editor') as CodeEditorPane;
 	const secondInput = resolveLuaCodeEditorInput(sources.catalog, sameModel ? firstInput.workingCopy.resource
-		: sources.catalog.resolveResource({ contextId: sources.systemContextId, path: 'second.lua' })!);
+		: sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'second.lua' })!);
 	secondGroup.openEditor(secondInput);
 	const second = secondGroup.panes.getPane('code_editor') as CodeEditorPane;
 	const arrange = () => {

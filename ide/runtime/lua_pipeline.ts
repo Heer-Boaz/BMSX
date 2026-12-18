@@ -11,7 +11,7 @@ import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io'
 import {
 	createBlua32SourceImage,
 	installRuntimeRomLayers,
-	type Blua32SourceMedia,
+	type Blua32InstalledMedia,
 	type RuntimeSourceState,
 } from './sources';
 import {
@@ -53,7 +53,7 @@ export type RebuiltBlua32Image<
 export type Blua32MediaInstallation = {
 	rebuilt: RebuiltBlua32Image<LinkedCartBlua32Image>;
 	cartridgeLayer: PackedRomSourceLayer<'cart'>;
-	sourceMedia: Blua32SourceMedia;
+	sourceMedia: Blua32InstalledMedia;
 };
 
 export type Blua32CartridgeEntry = {
@@ -136,11 +136,11 @@ function checkAssetModule(rom: RomToolingLayer): string {
 /**
  * The program a cart context's build compiles, with the given open documents, for the Studio's problems:
  * the installed program's entry and options when the context has one installed, else its entry
- * module. `text` gives a document's current text. Null for the BIOS, which Studio does not build.
+ * module. `text` gives a document's current text. Null when the BIOS has no image to link against.
  */
 export function describeProgramCheck(sources: RuntimeSourceState, contextId: string, ramByteCount: number,
 	open: readonly LuaSourceRecord[], text: (record: LuaSourceRecord) => string): ProgramCheck | null {
-	if (contextId === sources.systemContextId || sources.currentBlua32Media.system === null) return null;
+	if (sources.currentBlua32Media.system === null) return null;
 	const context = sources.catalog.getContext(contextId);
 	const registry = context.luaSources;
 	const cartridge = sources.cartridge?.contextId === contextId ? sources.cartridge : null;

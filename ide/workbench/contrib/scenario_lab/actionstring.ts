@@ -13,9 +13,8 @@ import type { EditorGroupView } from '../../services/editor/editor_group';
 export class ActionStringTester {
 	public constructor(private readonly catalog: WorkspaceSourceCatalog, private readonly clock: HostClock,
 		private readonly runs: ScenarioRunService, private readonly lab: ScenarioLabController) {}
-	public canStart(contextId: string): boolean { return this.catalog.getContext(contextId).programDomain === 'cart' && !this.runs.active; }
+	public canStart(): boolean { return !this.runs.active; }
 	public open(contextId: string, group: EditorGroupView, quickInput: QuickInputController, pattern = ''): void {
-		if (this.catalog.getContext(contextId).programDomain !== 'cart') throw new Error('Input experiments require a cartridge project.');
 		quickInput.input('TEST ACTIONSTRING', "Uses the cart's real player mappings; no replacement bindings", pattern, async text => text, expression => {
 			quickInput.input('INPUT EXPERIMENT', 'Lua: player, clock.frame / clock.gameplay, steps; optional verify(t, index, match) for cart assertions',
 				"{ player = 1, clock = clock.frame, steps = { { key = 'KeyX', down = true, expect = true, max_ticks = 30 }, { key = 'KeyX', down = false, expect = false, max_ticks = 30 } } }",

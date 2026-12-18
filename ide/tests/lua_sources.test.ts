@@ -5,15 +5,12 @@ import { test } from 'node:test';
 
 import { RomSourceStack, type RawRomSource } from '../../toolchain/ts/rompack/source';
 import {
-	BLUA32_FIRMWARE_MODULE_PATH,
-	BLUA32_FIRMWARE_SOURCE_PATH,
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
 	ROM_ASSET_SYMBOL_MODULE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
@@ -106,7 +103,7 @@ test('buildLuaSources registers real Lua assets in one pass', () => {
 		sys: 'return 3',
 	});
 
-	const registry = buildLuaSources(cartSource, activeSource, makeIndex([cartEntry]), 'cart', 'cart', []);
+	const registry = buildLuaSources(cartSource, activeSource, makeIndex([cartEntry]), 'cart', []);
 	const record = registry.path2lua['cart.lua'];
 
 	assert.equal(registry.can_boot_from_source, true);
@@ -150,7 +147,7 @@ test('buildLuaSources retains source-only Lua without admitting it to the progra
 		__test_source__: 'return { kind=\'unit\', tests={ sample=function() end } }',
 	});
 
-	const registry = buildLuaSources(source, source, makeIndex([entry, testSource]), 'cart', 'cart', []);
+	const registry = buildLuaSources(source, source, makeIndex([entry, testSource]), 'cart', []);
 	const retained = registry.path2lua['tests/carts/test/cart_assert.lua'];
 
 	assert.equal(registry.can_boot_from_source, true);
@@ -168,16 +165,16 @@ test('packed Scenario sources in the library tree keep their source-only role', 
 	const source = new TestRomSource([entry, scenario], {
 		main: 'module<entry>\nreturn 1', [scenario.resid]: 'return (',
 	});
-	const registry = buildLuaSources(source, source, makeIndex([entry, scenario]), 'cart', 'entry', []);
+	const registry = buildLuaSources(source, source, makeIndex([entry, scenario]), 'entry', []);
 	assert.equal(registry.path2lua[testPath].sourceKind, 'source-only');
 	const selected = collectProgramSources(programSourceTexts(registry), 'entry', []);
 	assert.equal(selected.parsed.has('cartlib/example_assert'), false);
 });
 
 test('release BLua32 images do not synthesize editable Lua source records', () => {
-	const imageEntry: RomAsset = { resid: BLUA32_IMAGE_ID, type: 'code', payload_id: 'system' };
+	const imageEntry: RomAsset = { resid: BLUA32_IMAGE_ID, type: 'code', payload_id: 'cart' };
 	const source = new TestRomSource([imageEntry], {});
-	const registry = buildLuaSources(source, source, makeIndex([imageEntry]), 'system', undefined, []);
+	const registry = buildLuaSources(source, source, makeIndex([imageEntry]), undefined, []);
 
 	assert.equal(registry.can_boot_from_source, false);
 	assert.deepEqual(registry.records, []);
@@ -188,23 +185,16 @@ test('generated asset sources declare linked assets as externs', () => {
 	const entry = luaEntry('main', 'entry.lua', 'cart', 0);
 	const payload: RomAsset = { resid: 'title', type: 'bin', payload_id: 'cart', start: 0x100, end: 0x110 };
 	const source = new TestRomSource([entry, payload], { main: 'return true', title: '0123456789abcdef' });
-	const registry = buildLuaSources(source, source, makeIndex([entry, payload]), 'cart', 'entry', []);
+	const registry = buildLuaSources(source, source, makeIndex([entry, payload]), 'entry', []);
 	const generated = registry.module2lua[ROM_ASSET_SYMBOL_MODULE_PATH];
 	assert.match(generated.src, /^local bin_title<extern>$/m);
 	assert.match(generated.src, /bin_title_len = 16,/);
 });
 
-test('system source registry retains the BLua32 compile-time firmware module', () => {
-	const entry = luaEntry('boot', 'boot.lua', 'system', 0);
-	const source = new TestRomSource([entry], {
-		boot: 'module<entry>\nreturn require(\'bmsx/blua32\').instruction_bytes',
-	});
-	const registry = buildLuaSources(source, source, makeIndex([entry]), 'system', 'boot', []);
-	const firmware = registry.module2lua[BLUA32_FIRMWARE_MODULE_PATH];
-
-	assert.equal(firmware.source_path, BLUA32_FIRMWARE_SOURCE_PATH);
-	assert.equal(firmware.src, BLUA32_FIRMWARE_MODULE_SOURCE);
-	assert.equal(firmware.generated, true);
+test('a source registry retains the generated GX modules', () => {
+	const entry = luaEntry('boot', 'boot.lua', 'cart', 0);
+	const source = new TestRomSource([entry], { boot: 'module<entry>\nreturn 0' });
+	const registry = buildLuaSources(source, source, makeIndex([entry]), 'boot', []);
 	const displayPresets = registry.module2lua[GX_DISPLAY_PRESET_MODULE_PATH];
 	assert.equal(displayPresets.source_path, GX_DISPLAY_PRESET_SOURCE_PATH);
 	assert.equal(displayPresets.src, GX_DISPLAY_PRESET_MODULE_SOURCE);
@@ -226,7 +216,7 @@ test('toLuaModulePath reads a root-relative source path as a module path', () =>
 for (const entrySourcePath of ['stripped_entry', undefined]) test(`partial embedded source retains its available files without an authored entry (${entrySourcePath})`, () => {
 	const available = luaEntry('available', 'available.lua', 'cart', 1);
 	const source = new TestRomSource([available], { available: 'return 17' });
-	const registry = buildLuaSources(source, source, makeIndex([available]), 'cart', entrySourcePath, []);
+	const registry = buildLuaSources(source, source, makeIndex([available]), entrySourcePath, []);
 	assert.equal(registry.can_boot_from_source, false);
 	assert.equal(registry.entrySourcePath, '');
 	assert.equal(registry.module2lua.available.src, 'return 17');
@@ -240,7 +230,7 @@ test('installed source capture joins compiler membership to available text, neve
 	const included = { ...luaEntry('included', 'module/included.lua', 'cart', 1), program_module: false };
 	const unused = luaEntry('unused', 'unused.lua', 'cart', 1);
 	const source = new TestRomSource([entry, included, unused], { entry: 'module<entry>\nreturn 17', included: 'return 29', unused: 'return 37' });
-	const registry = buildLuaSources(source, source, makeIndex([entry, included, unused]), 'cart', 'entry', []);
+	const registry = buildLuaSources(source, source, makeIndex([entry, included, unused]), 'entry', []);
 	const captured = captureInstalledLuaSources(registry, ['entry', 'module/included', 'stripped']);
 	assert.deepEqual([...captured.keys()], ['entry', 'module/included']);
 	assert.equal(captured.get('module/included')!.displayPath, 'module/included.lua');

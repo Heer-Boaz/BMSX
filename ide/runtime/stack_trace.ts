@@ -3,7 +3,7 @@ import {
 	blua32InlineCallSitesAtPc,
 	blua32SourceRangeAtPc,
 } from '../../toolchain/ts/rompack/blua32_symbols';
-import type { Blua32SourceImage, RuntimeSourceState } from './sources';
+import type { Blua32Image, RuntimeSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -40,7 +40,7 @@ export type StackTraceFrame = SourceStackTraceFrame | InstructionStackTraceFrame
 
 export type RuntimeStackFrame = {
 	readonly executionDomainId: ExecutionDomainId;
-	readonly toolingImage: Blua32SourceImage;
+	readonly toolingImage: Blua32Image;
 	/** 0 for a builtin, which has no code: `function` then names it. */
 	readonly functionAddress: number;
 	readonly function: Value;
@@ -78,10 +78,10 @@ export type CapturedLuaStack = {
 export function buildLuaStackFrames(faultFrames: readonly RuntimeStackFrame[]): CapturedLuaStack {
 	const frames: RuntimeStackTraceFrame[] = [];
 	const sources = new Map<SourceStackTraceFrame, Blua32CompiledSource>();
-	const appendSourceFrame = (image: Blua32SourceImage, range: SourceRange,
+	const appendSourceFrame = (image: Blua32Image, range: SourceRange,
 		functionName: string, physicalFrameIndex: number, inlineDepth: number): void => {
-		const record = image.sources.get(range.path);
-		if (record === undefined) {
+		const record = 'sources' in image ? image.sources.get(range.path) : undefined;
+		if (record === undefined || !('sources' in image)) {
 			// Symbols without retained source bytes identify instructions, not an authored file.
 			const physical = faultFrames[physicalFrameIndex];
 			frames.push({ kind: 'instruction', executionDomainId: physical.executionDomainId,

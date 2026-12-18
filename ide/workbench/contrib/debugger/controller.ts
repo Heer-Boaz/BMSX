@@ -51,8 +51,8 @@ export async function presentRuntimeDebuggerStop(
 		image.layout.header.textAddress,
 		stop.pc,
 	)!;
-	const source = image.sources.get(range.path);
-	if (source === undefined) {
+	const source = 'sources' in image ? image.sources.get(range.path) : undefined;
+	if (source === undefined || !('sources' in image)) {
 		showEditorMessage('Paused without retained source text.', 'info', 1.4);
 		return;
 	}

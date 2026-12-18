@@ -179,9 +179,8 @@ export class RuntimeGteHistory implements GxGteCommandObserver, GxGtePlusObserve
 			// The storing instruction is the word before the running frame's published PC.
 			const top = cpu.getFrameDepth() - 1;
 			record.domain = cpu.readFrameExecutionDomain(top); record.pc = cpu.readFramePc(top) - INSTRUCTION_BYTES;
-			const image = record.domain === -1 ? this.sources.currentBlua32Media.system
-				: this.sources.currentBlua32Media.cartridge;
-			// Domain ownership also covers dynamically loaded RAM code, not just installed text.
+			// Only cart code has sources; domain ownership also covers dynamically loaded RAM code, not just installed text.
+			const image = record.domain === -1 ? null : this.sources.currentBlua32Media.cartridge;
 			record.image = image !== null && record.pc >= image.layout.header.textAddress
 				&& record.pc < image.layout.header.textAddress + image.layout.header.textByteCount ? image : null;
 		}

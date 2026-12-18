@@ -12,7 +12,7 @@ import type { Clipboard } from '../../../hosts/common/clipboard';
 import type { ImageDecoder, PngImageEncoder } from '../../../hosts/common/image';
 import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
 import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
-import { TEST_STUDIO_SYSTEM_CONTEXT_ID, TEST_STUDIO_CARTRIDGE_CONTEXT_ID } from './studio_source_contexts';
+import { TEST_STUDIO_CARTRIDGE_CONTEXT_ID } from './studio_source_contexts';
 import { getCodeAreaBounds, resolveTextPositionBounds } from '../../editor/ui/view/view';
 import type { RectBounds } from '../../../machine/ts/common/rect';
 import { HostExecutionControl } from '../../../hosts/common/execution_control';
@@ -110,10 +110,9 @@ export async function createStudioDriver(host: StudioHost) {
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
 	const media = await loadRomToolingMedia(bios, cart, host.files);
 	const context = { id: TEST_STUDIO_CARTRIDGE_CONTEXT_ID, projectRoot: media.cartridge!.index.projectRootPath };
-	const system = { id: TEST_STUDIO_SYSTEM_CONTEXT_ID, projectRoot: media.system.index.projectRootPath };
-	const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, [{ admission: context, layer: media.cartridge! }]);
+	const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: context, layer: media.cartridge! }]);
 	const ide = await prepareWorkbenchRuntime(media, runtime, presenter, screen, host.encodePngImage, host.decodeImage, display, new WorkbenchPreferences(host.storage), input,
-		audio, tasks, execution, rewind, menu, host.storage, context, { catalog, systemContextId: system.id, cartridgeContextId: context.id }, 'runtime-replay-session',
+		audio, tasks, execution, rewind, menu, host.storage, context, { catalog, cartridgeContextId: context.id }, 'runtime-replay-session',
 		host.workspace, clock, clipboard, new IdeMicrotaskQueue(), log, host.createGraphLayoutEngine, host.createProgramCheckEngine, host.connectAssistant);
 	const remote = new RemoteInput(input, clock, input.dispatchEditingKey.bind(input),
 		event => ide.editor.dispatchPointer(event), event => ide.editor.dispatchWheel(event));

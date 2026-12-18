@@ -46,7 +46,7 @@ test('program entry selection is prepared without mutation and survives admissio
 
 	const reloaded = { system: sources.systemRom, cartridge: sources.cartridge!.rom };
 	const reattached = createRuntimeSourceState(reloaded.system, reloaded.cartridge, {
-		catalog: sources.catalog, systemContextId: sources.systemContextId, cartridgeContextId: sources.cartridge!.contextId,
+		catalog: sources.catalog, cartridgeContextId: sources.cartridge!.contextId,
 	});
 	assert.equal(reattached.catalog.getContext(cartridge.contextId).luaSources, registry,
 		'loading the selected physical generation retains the admitted authoring context');

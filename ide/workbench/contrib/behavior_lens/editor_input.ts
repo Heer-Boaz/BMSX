@@ -43,7 +43,7 @@ export class BehaviorLensInput extends CompositeTextEditorInput<BehaviorLensTabI
 	private ownedDefinition: BehaviorSourceNode | undefined;
 
 	/** workingCopy anchors the registration; it is not necessarily an edit target. */
-	public constructor(public readonly workingCopy: EditorTextModel, public readonly view: BehaviorLensViewState, sourceContexts: ReadonlySet<string>, createEngine: GraphLayoutEngineFactory,
+	public constructor(public readonly workingCopy: EditorTextModel, public readonly view: BehaviorLensViewState, createEngine: GraphLayoutEngineFactory,
 		createView?: (source: BehaviorLensInput) => BehaviorLensInput, initialWorkingCopies: readonly EditorTextModel[] = [workingCopy]) {
 		super(
 			`behavior:${nextInputId++}`,
@@ -56,7 +56,7 @@ export class BehaviorLensInput extends CompositeTextEditorInput<BehaviorLensTabI
 		this.setWorkingCopies(new Set(initialWorkingCopies));
 		this.updateDefinition();
 		this.disposables.add({ dispose: editorTextModelService.onDidChangeContent((model, event) => {
-			if (model.mode !== 'lua' || !sourceContexts.has(model.resource.contextId)) return;
+			if (model.mode !== 'lua' || model.resource.contextId !== workingCopy.resource.contextId) return;
 			view.source.invalidate();
 			if (view.source.models.get(resourceIdentityKey(model.resource)) === model) mapBehaviorLensSourceRanges(view, model.resource, event);
 			this.invalidatePresentation();

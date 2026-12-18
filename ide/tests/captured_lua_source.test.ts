@@ -1,11 +1,10 @@
-import { TEST_SYSTEM_CONTEXT_ID } from './helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { InputFocusService } from '../input/focus';
 import { PointerCaptureService } from '../input/pointer/capture';
 import { ContextMenuController } from '../workbench/services/context_menu/controller';
-import { resourceIdentityKey, type ResourceDomain } from '../common/resource';
+import { resourceIdentityKey } from '../common/resource';
 import { EditorTextModelService } from '../editor/model/model_service';
 import { capturedLuaSourceAtPc } from '../runtime/lua_inspection';
 import { advanceLuaSourceRevision, registerLuaSourceRecord } from '../runtime/source_registry';
@@ -24,11 +23,10 @@ const linked = linkRawTestSystemBlua32({ text: new Uint8Array(8), functions: [{ 
 /** The first authored word of the image: bc[1] of its first function. */
 const FIRST_WORD = (image: { functions: ReadonlyArray<{ address: number }> }) => image.functions[0].address + 4;
 
-function fixture(t: TestContext, domain: ResourceDomain = 0) {
-	const record = createScenarioTestSourceRecord('src/logic.lua', 1, TEXT), sources = createScenarioTestSourceState(domain === 0 ? [record] : []);
-	if (domain === -1) registerLuaSourceRecord(sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources, record);
-	const registry = domain === -1 ? sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources : sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources;
-	const contextId = domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_ID;
+function fixture(t: TestContext) {
+	const record = createScenarioTestSourceRecord('src/logic.lua', 1, TEXT), sources = createScenarioTestSourceState([record]);
+	const registry = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources;
+	const contextId = TEST_CARTRIDGE_CONTEXT_ID;
 	const resource = sources.catalog.registerLuaResource(contextId, record);
 	const models = new EditorTextModelService();
 	const compiled: Blua32CompiledSource = { displayPath: resource.path, content: { kind: 'utf8', bytes: new TextEncoder().encode(TEXT) } };
@@ -38,14 +36,12 @@ function fixture(t: TestContext, domain: ResourceDomain = 0) {
 	return { record, sources, registry, resource, models, compiled, captured, pc, binding };
 }
 
-test('captured PC uses the captured source domain and written display path, not the physical execution domain or module alias', t => {
-	for (const domain of [-1, 0] as const) {
-		const f = fixture(t, domain), location = capturedLuaSourceAtPc(f.captured, f.pc)!;
-		assert.deepEqual(location.resource, { contextId: f.captured.sourceContextId, path: 'src/logic.lua' });
-		assert.deepEqual(location.range, { ...RANGE, path: 'src/logic.lua' });
-		assert.equal(location.installedSource, TEXT); assert.equal(f.compiled.content.kind, 'text');
-		f.binding.bind(f.captured, f.pc); assert.equal(f.binding.status, 'available');
-	}
+test('captured PC uses the captured source and written display path, not the module alias', t => {
+	const f = fixture(t), location = capturedLuaSourceAtPc(f.captured, f.pc)!;
+	assert.deepEqual(location.resource, { contextId: f.captured.sourceContextId, path: 'src/logic.lua' });
+	assert.deepEqual(location.range, { ...RANGE, path: 'src/logic.lua' });
+	assert.equal(location.installedSource, TEXT); assert.equal(f.compiled.content.kind, 'text');
+	f.binding.bind(f.captured, f.pc); assert.equal(f.binding.status, 'available');
 });
 
 test('current dirty working copies and ordinary Undo determine captured-source admission without Save or installing overrides', t => {
