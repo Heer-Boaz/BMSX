@@ -15,7 +15,7 @@
 |.endif
 |.endmacro
 |
-|.macro load, name, width, tag
+|.macro load, name, width, tag, sign
 |=>BC_..name:
 |  address width
 |  cmp CARG1, #ram_base
@@ -52,7 +52,15 @@
 |.elif width == 4
 |  ldr CARG1, [RB, CARG1]
 |.elif width == 2
+|.if sign
+|  ldrsh CARG1, [RB, CARG1]
+|.else
 |  ldrh CARG1, [RB, CARG1]
+|.endif
+|.elif sign
+|// DynASM checks LDRSB like LDRD: the offset register must differ from
+|// the destination. The sum is the same.
+|  ldrsb CARG1, [CARG1, RB]
 |.else
 |  ldrb CARG1, [RB, CARG1]
 |.endif
@@ -109,17 +117,19 @@
 |.endif
 |  ins_next cost_..name
 |.endmacro
-|  load LDW, 4, tag_int
-|  load LDU8, 1, tag_int
-|  load LDU16, 2, tag_int
-|  load LDU32, 4, tag_int
-|  load LDF32, 4, tag_float
+|  load LDW, 4, tag_int, 0
+|  load LDU8, 1, tag_int, 0
+|  load LDU16, 2, tag_int, 0
+|  load LDU32, 4, tag_int, 0
+|  load LDF32, 4, tag_float, 0
+|  load LDI8, 1, tag_int, 1
+|  load LDI16, 2, tag_int, 1
 |  store STW, 4, 0
 |  store STU8, 1, 0
 |  store STU16, 2, 0
 |  store STU32, 4, 0
 |  store STF32, 4, 1
 |.if HAS_FPU
-|  load LDF64, 8, tag_float
+|  load LDF64, 8, tag_float, 0
 |  store STF64, 8, 1
 |.endif

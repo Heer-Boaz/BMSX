@@ -3,7 +3,6 @@ import {
 	Bc,
 	BC_ARITH_OPERATIONS,
 	BC_LOAD_FIRST,
-	BC_MEMORY_KINDS,
 	BC_STORE_FIRST,
 	tnewOperand,
 } from '../../../../machine/ts/spec/blua32/bytecode';
@@ -22,7 +21,6 @@ import {
 	instructionASD,
 	writeInstructionWord,
 } from '../../../../machine/ts/spec/blua32/instruction_format';
-import type { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
 import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { ProgramConstant, ProgramFunctionConstant } from './program';
 import type { ProgramGlobalSlotReloc } from './program_object';
@@ -52,10 +50,6 @@ export type EncodedFunction = {
 };
 
 type Word = { instruction: number; word: number; jumpTarget: number; globalSlot: number };
-
-function memoryVariant(kind: MemoryAccessKind): number {
-	return BC_MEMORY_KINDS.indexOf(kind);
-}
 
 function functionConstantKey(constant: ProgramFunctionConstant): string {
 	switch (constant.kind) {
@@ -404,7 +398,7 @@ export function encodeFunctionBytecode(
 						throw new Error(`[BytecodeEncoder] Displacement operand exceeds range: ${disp}`);
 					}
 					const first = op === OpCode.LOAD_MEM_D ? BC_LOAD_FIRST : BC_STORE_FIRST;
-					emit(index, instructionABC(first + memoryVariant(c as MemoryAccessKind), a, b, disp));
+					emit(index, instructionABC(first + c, a, b, disp));
 					break;
 				}
 				case OpCode.STORE_MEM_WORDS: emit(index, instructionABC(Bc.STWORDS, a, b, c)); break;

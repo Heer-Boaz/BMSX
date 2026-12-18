@@ -3,8 +3,7 @@ local motion<const> = require('game/celebration_motion')
 local clips<const> = require('content/celebrations')
 local kit<const> = require('content/footballer_poses')
 local rng<const> = require('game/random').advance
-local s16<const> = require('game/words').signed16
-local lineup_x<const>: *u16 = clips.lineup_x
+local lineup_x<const>: *i16 = clips.lineup_x
 local quartet<const>: *u16 = clips.quartet_xy
 
 local lineup_pose<const> = function(def,exit)
@@ -28,7 +27,7 @@ local lineup<const> = {
 			entering_state = function(self)
 				local match<const> = self.scene.members.match
 				local group<const> = match.restart
-				local x<const> = s16(lineup_x[group.row]) * self.celebration.sign
+				local x<const> = lineup_x[group.row] * self.celebration.sign
 				group.row, group.barrier = group.row + 1, group.barrier + 1
 				motion.travel(self, x, clips.lineup_y, 28)
 				motion.advance(self, match)

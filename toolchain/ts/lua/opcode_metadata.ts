@@ -11,8 +11,7 @@ export const BC_NAMES: ReadonlyArray<string> = [
 	'TSETS', 'TSETB', 'TSETM', 'CALLM', 'CALL', 'CALLMT', 'CALLT', 'ITERN',
 	'VARG', 'ISNEXT', 'RETM', 'RET', 'RET0', 'RET1', 'FORI', 'FORL',
 	'ITERL', 'JMP', 'FUNCF', 'FUNCV', 'TBC', 'ERRNNIL', 'GETGL', 'SETGL',
-	'GETSGL', 'SETSGL', 'MOVIS', 'ABS', 'FLOOR', 'CEIL',
-	'ROUND', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32', 'LDF64', 'STW',
-	'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS', 'MFC0', 'MTC0',
-	'RFE', 'HALT',
+	'GETSGL', 'SETSGL', 'MOVIS', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
+	'LDF64', 'LDI8', 'LDI16', 'STW', 'STU8', 'STU16', 'STU32', 'STF32',
+	'STF64', 'STWORDS', 'MFC0', 'MTC0', 'RFE', 'HALT',
 ];

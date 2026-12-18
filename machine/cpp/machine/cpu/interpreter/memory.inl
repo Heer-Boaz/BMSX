@@ -13,6 +13,8 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 		case MemoryAccessKind::U32LE: payload = m_memory.readMappedU32LE(address); break;
 		case MemoryAccessKind::F32LE: tag = ValueTag::Float; payload = m_memory.readMappedU32LE(address); break;
 		case MemoryAccessKind::F64LE: tag = ValueTag::Float; payload = luaFloatResultBits(static_cast<float>(m_memory.readMappedF64LE(address))); break;
+		case MemoryAccessKind::I8: payload = static_cast<u32>(static_cast<i32>(static_cast<i8>(m_memory.readMappedU8(address)))); break;
+		case MemoryAccessKind::I16LE: payload = static_cast<u32>(static_cast<i32>(static_cast<i16>(m_memory.readMappedU16LE(address)))); break;
 		default: BMSX_UNREACHABLE();
 	}
 	if (m_memory.readBusFaultSequence() != faultSequence) {

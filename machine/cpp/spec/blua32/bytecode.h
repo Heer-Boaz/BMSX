@@ -27,9 +27,10 @@ enum class Bc : uint8_t {
 
 inline constexpr size_t BC_COUNT = static_cast<size_t>(Bc::HALT) + 1u;
 inline constexpr uint8_t BC_ARITH_COUNT = static_cast<uint8_t>(Bc::ADDNV) - static_cast<uint8_t>(Bc::ADDVN);
+// LD* and ST* follow MemoryAccessKind: the variant is the format. Stores
+// stop before the signed formats.
 inline constexpr uint8_t BC_LOAD_FIRST = static_cast<uint8_t>(Bc::LDW);
 inline constexpr uint8_t BC_STORE_FIRST = static_cast<uint8_t>(Bc::STW);
-inline constexpr uint8_t BC_MEMORY_KIND_COUNT = 6u;
 
 // lj_bc.h BCMode: what an operand field names.
 enum class BcMode : uint8_t {
@@ -52,11 +53,6 @@ enum class BcMode : uint8_t {
 // Arithmetic operators in variant order.
 inline constexpr std::array<OpCode, BC_ARITH_COUNT> BC_ARITH_OPERATIONS{
 	OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV,
-};
-// Memory access kinds in LD*/ST* variant order.
-inline constexpr std::array<MemoryAccessKind, BC_MEMORY_KIND_COUNT> BC_MEMORY_KINDS{
-	MemoryAccessKind::Word, MemoryAccessKind::U8, MemoryAccessKind::U16LE,
-	MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE,
 };
 
 namespace detail {
@@ -159,10 +155,8 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::GETSGL, dst, none, lit, price(OpCode::GETGL));
 	row(Bc::SETSGL, var, none, lit, price(OpCode::SETGL));
 	row(Bc::MOVIS, dst, none, var, price(OpCode::MOV));
-	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
-		row(static_cast<Bc>(BC_LOAD_FIRST + i), dst, var, lit, price(OpCode::LOAD_MEM_D));
-		row(static_cast<Bc>(BC_STORE_FIRST + i), var, var, lit, price(OpCode::STORE_MEM_D));
-	}
+	for (uint8_t op = BC_LOAD_FIRST; op < BC_STORE_FIRST; ++op) row(static_cast<Bc>(op), dst, var, lit, price(OpCode::LOAD_MEM_D));
+	for (uint8_t op = BC_STORE_FIRST; op < static_cast<uint8_t>(Bc::STWORDS); ++op) row(static_cast<Bc>(op), var, var, lit, price(OpCode::STORE_MEM_D));
 	row(Bc::STWORDS, rbase, var, lit, price(OpCode::STORE_MEM_WORDS));
 	row(Bc::MFC0, dst, none, lit, price(OpCode::MFC0));
 	row(Bc::MTC0, var, none, lit, price(OpCode::MTC0));

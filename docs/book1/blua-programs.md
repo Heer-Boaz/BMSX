@@ -196,21 +196,24 @@ local sum, count = write_pair(written, 17, 25)
 
 | Type | Bytes | Alignment | Load |
 |---|---:|---:|---|
-| `u8`, `i8` | 1 | 1 | Byte, 0–255 |
-| `u16`, `i16` | 2 | 2 | 16 bits, 0–65535 |
+| `u8` | 1 | 1 | Byte, 0–255 |
+| `i8` | 1 | 1 | Byte, −128–127 |
+| `u16` | 2 | 2 | 16 bits, 0–65535 |
+| `i16` | 2 | 2 | 16 bits, −32768–32767 |
 | `u32`, `i32`, `word`, `addr` | 4 | 4 | 32-bit Integer |
 | `f32` | 4 | 4 | Float |
 | `f64` | 8 | 4 | Double, rounded to Float |
 | `string` | 4 | 4 | A String constant |
 
-Values are little-endian. A store writes the low bits. `i8` and `i16` load
-without sign; to obtain the signed value:
+Values are little-endian. A store writes the low bits, so `u8` and `i8` (and
+`u16` and `i16`) store alike; only the load differs:
 
 ```lua
 bss delta: i8
 *delta = -3
-local raw = *delta                  -- 253
-local signed = (raw ~ 0x80) - 0x80  -- -3
+local signed = *delta                -- -3
+local raw<const>: *u8 = delta
+local unsigned = *raw                -- 253
 ```
 
 A `string` field refers to a String constant (`rodata` only); it does not hold

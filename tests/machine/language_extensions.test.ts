@@ -87,14 +87,27 @@ return preset[0].enabled, preset[0].period, preset[1].enabled, preset[1].period,
 ]);
 
 check('types', [
-	['a store writes the low bits and a load is unsigned', `bss byte: i8
+	['a store writes the low bits; only i8 and i16 load with sign', `bss byte: i8
 bss half: u16
 bss full: u32
 *byte = -3
 *half = 0x12345
 *full = -1
-local raw = *byte
-return raw, (raw ~ 0x80) - 0x80, *half, *full`, [253, -3, 0x2345, -1]],
+local raw<const>: *u8 = byte
+return *byte, *raw, *half, *full`, [-3, 253, 0x2345, -1]],
+	['i16 fields and initializers keep their sign', `struct point
+	tag: u16
+	x: i16
+	y: i16
+end
+rodata origins: point[1] = { { tag = 1, x = -208, y = 32767 } }
+bss moves: point[2]
+local origin<const>: *point = origins
+local moved<const>: *point = moves
+moved[1].x = origin[0].x * 2
+moved[1].y = 0x18000
+local halves<const>: *u16 = &moved[1].x
+return origin[0].x, origin[0].y, moved[1].x, moved[1].y, halves[0]`, [-208, 32767, -416, -32768, 0xfe60]],
 	['values are little-endian', `bss full: word
 *full = 0x11223344
 local bytes<const>: *u8 = full

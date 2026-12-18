@@ -30,6 +30,8 @@ export function executeMemoryLoad(cpu: CPU, frame: CallFrame, destination: numbe
 		case MemoryAccessKind.U32LE: payload = cpu.memory.readMappedU32LE(address); break;
 		case MemoryAccessKind.F32LE: tag = ValueTag.Float; payload = cpu.memory.readMappedU32LE(address); break;
 		case MemoryAccessKind.F64LE: tag = ValueTag.Float; payload = luaFloatResultBits(cpu.memory.readMappedF64LE(address)); break;
+		case MemoryAccessKind.I8: payload = (cpu.memory.readMappedU8(address) << 24) >> 24; break;
+		case MemoryAccessKind.I16LE: payload = (cpu.memory.readMappedU16LE(address) << 16) >> 16; break;
 	}
 	if (cpu.memory.readBusFaultSequence() !== faultSequence) {
 		cpu.enterSynchronousException(frame, CPU_CAUSE_CODE_DATA_BUS_ERROR);

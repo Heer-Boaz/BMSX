@@ -3092,9 +3092,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		switch (access.memoryKind) {
 			case MemoryAccessKind.U8:
+			case MemoryAccessKind.I8:
 				out.setUint8(byteOffset, value);
 				return;
 			case MemoryAccessKind.U16LE:
+			case MemoryAccessKind.I16LE:
 				out.setUint16(byteOffset, value, true);
 				return;
 			case MemoryAccessKind.U32LE:
@@ -4882,7 +4884,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABCd(OpCode.LOAD_MEM_D, target, this.emitMemoryAddress(addrConst, addrReg, byteOffset), accessKind, 0);
 	}
 
-	private emitMemoryStore(accessKind: MemoryAccessKind, addrConst: number | undefined, addrReg: number | undefined, addrOffsetBytes: number | undefined, valueReg: number): void {
+	private emitMemoryStore(format: MemoryAccessKind, addrConst: number | undefined, addrReg: number | undefined, addrOffsetBytes: number | undefined, valueReg: number): void {
+		// A store writes the low bits; only a load distinguishes the signed formats.
+		const accessKind = format === MemoryAccessKind.I8 ? MemoryAccessKind.U8 : format === MemoryAccessKind.I16LE ? MemoryAccessKind.U16LE : format;
 		const byteOffset = addrOffsetBytes ?? 0;
 		if (addrReg !== undefined && this.canUseDisplacedMemoryOpcode(byteOffset)) {
 			this.emitABCd(OpCode.STORE_MEM_D, valueReg, addrReg, accessKind, byteOffset >> 2);

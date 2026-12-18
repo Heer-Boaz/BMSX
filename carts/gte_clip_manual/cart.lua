@@ -69,7 +69,6 @@ data[gte.data_sz3] = 0
 *gp0 = 0xe2000000
 *gp0 = 0xe6000001
 
--- Compute in numeric locals; i16 storage reads are raw unsigned halves.
 local ax<const> = 0
 local ay<const> = -32
 local az<const> = 128

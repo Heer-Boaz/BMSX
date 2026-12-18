@@ -3,7 +3,7 @@ local clips<const> = require('content/celebrations')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
-local jitter<const>: *u16 = clips.pace_variation
+local jitter<const>: *i16 = clips.pace_variation
 local cosine<const>: *u16 = geo.cosine
 
 -- Sample a new heading only at a bend. The first stride belongs to
@@ -35,7 +35,7 @@ local wander<const> = function(player)
 		part.x, part.y = s16(roll) // 128, player.y + (((roll & 255) ~ 128) - 128)
 	end
 	part.runs = part.runs - 1
-	pursue(player, part.x, part.y, 0x50c, 30 + s16(jitter[rng(match) & 15]))
+	pursue(player, part.x, part.y, 0x50c, 30 + jitter[rng(match) & 15])
 end
 
 local register_states<const> = function(states)
@@ -54,13 +54,13 @@ local register_states<const> = function(states)
 			local roll<const> = rng(self.scene.members.match)
 			part.x = self.x + (self.x < 0 and roll & 255 or -(roll & 255))
 			part.y = self.y - (roll >> 8)
-			pursue(self, part.x, part.y, 0x306, 30 + s16(jitter[rng(self.scene.members.match) & 15]))
+			pursue(self, part.x, part.y, 0x306, 30 + jitter[rng(self.scene.members.match) & 15])
 		end,
 		update = function(self)
 			local match<const>, part<const> = self.scene.members.match, self.celebration
 			if motion.advance(self, match) then return end
 			if not match.restart.active then return '/home' end
-			pursue(self, part.x, part.y, 0x306, 30 + s16(jitter[rng(match) & 15]))
+			pursue(self, part.x, part.y, 0x306, 30 + jitter[rng(match) & 15])
 		end,
 	}
 	states.close_in = {
@@ -70,7 +70,7 @@ local register_states<const> = function(states)
 			local roll<const> = rng(match)
 			part.dx, part.dy = ((roll & 255) ~ 128) - 128, ((roll >> 8) ~ 128) - 128
 			part.closing = false
-			pursue(self, group.x + part.dx * 2, group.y + part.dy, 0x306, 25 + s16(jitter[rng(match) & 15]))
+			pursue(self, group.x + part.dx * 2, group.y + part.dy, 0x306, 25 + jitter[rng(match) & 15])
 		end,
 		update = function(self)
 			local match<const>, part<const> = self.scene.members.match, self.celebration
@@ -80,7 +80,7 @@ local register_states<const> = function(states)
 				return '/orbit'
 			end
 			part.closing = group.raised
-			pursue(self, group.x + part.dx * 2, group.y + part.dy, 0x306, 25 + s16(jitter[rng(match) & 15]))
+			pursue(self, group.x + part.dx * 2, group.y + part.dy, 0x306, 25 + jitter[rng(match) & 15])
 		end,
 	}
 	states.follow = {
@@ -89,7 +89,7 @@ local register_states<const> = function(states)
 			local roll<const> = rng(self.scene.members.match)
 			part.dx = ((roll & 255) ~ 128) - 128
 			part.dy = (((roll >> 7) & 511) ~ 256) - 256 - 0x180
-			part.speed = 31 + s16(jitter[rng(self.scene.members.match) & 15])
+			part.speed = 31 + jitter[rng(self.scene.members.match) & 15]
 			pursue(self, group.x + part.dx, group.y + part.dy, 0x307, part.speed)
 		end,
 		update = function(self)

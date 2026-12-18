@@ -187,8 +187,8 @@ opcode.
 
 | Instruction | A | B | C | Word | Bytes |
 |---|---:|---:|---:|---|---|
-| `LDU16 0,1,0` | 0 | 1 | 0 | `01000066H` | `66 00 00 01` |
-| `LDU32 2,1,0` | 2 | 1 | 0 | `01000267H` | `67 02 00 01` |
+| `LDU16 0,1,0` | 0 | 1 | 0 | `0100005DH` | `5D 00 00 01` |
+| `LDU32 2,1,0` | 2 | 1 | 0 | `0100025EH` | `5E 02 00 01` |
 
 ### Calls and branches {#sec-cpu-linkage-operands-and-encoding-examples}
 
@@ -792,9 +792,12 @@ The opcode selects the format:
 | `LDU32` | `STU32` | `U32LE` | 4 | Integer, all 32 bits | The low 32 bits | 4 |
 | `LDF32` | `STF32` | `F32LE` | 4 | Float | The number as a single-precision Float | 4 |
 | `LDF64` | `STF64` | `F64LE` | 8 | Float, rounded from double precision | The number as a double-precision value | **4** |
+| `LDI8` | — | `I8` | 1 | Integer −128–127 | — | 1 |
+| `LDI16` | — | `I16LE` | 2 | Integer −32768–32767 | — | 2 |
 
 All formats are little-endian. `Word` and `U32LE` transfer the same bits; they
-are reported differently in the bus-fault registers. F32LE keeps all 32 bits,
+are reported differently in the bus-fault registers. `I8` and `I16LE` are bus
+reads of `U8` and `U16LE`, reported as those, and extend the sign of the result. F32LE keeps all 32 bits,
 NaN payloads included. An F64LE NaN loads as `7FC00000H`. F64LE is two word
 accesses: the low word at the address, then the high word 4 bytes further on.
 
@@ -846,12 +849,13 @@ stay written.
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `66H`–`6BH` | `LDW` … `LDF64 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
-| `6CH`–`71H` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
-| `72H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
+| `5BH`–`62H` | `LDW` … `LDI16 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
+| `63H`–`68H` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
+| `69H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
 
-The opcodes follow the order of the format table. LDF64 and STF64 take 2
-more cycles.
+The opcodes follow the order of the format table; the signed formats have no
+store, since STU8 and STU16 write the same bits. LDF64 and STF64 take 2 more
+cycles.
 
 ## Branches {#sec-cpu-branches}
 
@@ -1057,10 +1061,10 @@ the last HALT, it returns at once. HALT works in user and supervisor mode. See
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `73H` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
-| `74H` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
-| `75H` | `RFE` | Return from exception | 1 |
-| `76H` | `HALT` | Wait for an interrupt | 1 |
+| `6AH` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
+| `6BH` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
+| `6CH` | `RFE` | Return from exception | 1 |
+| `6DH` | `HALT` | Wait for an interrupt | 1 |
 
 ### Example: reading CP0 in an interrupt {#sec-cpu-read-cp0-in-a-cartridge-irq}
 

@@ -576,25 +576,35 @@ DISPATCH_LABEL(MOVIS) {
 }
 
 // Displaced memory access: address = reg[B] + C words.
-#define DISPATCH_MEMORY(load, store, kind) \
+#define DISPATCH_LOAD(load, kind) \
 	DISPATCH_LABEL(load) { \
 		PUBLISH_SCALAR_FRONTIER(); \
 		executeMemoryLoad(FRAME, OP_A, kind, wordOperand(REG(OP_B)) + (static_cast<u32>(OP_C) << 2u)); \
 		DISPATCH_CONTINUE(); \
-	} \
+	}
+#define DISPATCH_STORE(store, kind) \
 	DISPATCH_LABEL(store) { \
 		PUBLISH_SCALAR_FRONTIER(); \
 		if (!executeMemoryStore(FRAME, OP_A, kind, wordOperand(REG(OP_B)) + (static_cast<u32>(OP_C) << 2u))) DISPATCH_BLOCKED(); \
 		DISPATCH_CONTINUE(); \
 	}
 
-DISPATCH_MEMORY(LDW, STW, MemoryAccessKind::Word)
-DISPATCH_MEMORY(LDU8, STU8, MemoryAccessKind::U8)
-DISPATCH_MEMORY(LDU16, STU16, MemoryAccessKind::U16LE)
-DISPATCH_MEMORY(LDU32, STU32, MemoryAccessKind::U32LE)
-DISPATCH_MEMORY(LDF32, STF32, MemoryAccessKind::F32LE)
-DISPATCH_MEMORY(LDF64, STF64, MemoryAccessKind::F64LE)
-#undef DISPATCH_MEMORY
+DISPATCH_LOAD(LDW, MemoryAccessKind::Word)
+DISPATCH_LOAD(LDU8, MemoryAccessKind::U8)
+DISPATCH_LOAD(LDU16, MemoryAccessKind::U16LE)
+DISPATCH_LOAD(LDU32, MemoryAccessKind::U32LE)
+DISPATCH_LOAD(LDF32, MemoryAccessKind::F32LE)
+DISPATCH_LOAD(LDF64, MemoryAccessKind::F64LE)
+DISPATCH_LOAD(LDI8, MemoryAccessKind::I8)
+DISPATCH_LOAD(LDI16, MemoryAccessKind::I16LE)
+DISPATCH_STORE(STW, MemoryAccessKind::Word)
+DISPATCH_STORE(STU8, MemoryAccessKind::U8)
+DISPATCH_STORE(STU16, MemoryAccessKind::U16LE)
+DISPATCH_STORE(STU32, MemoryAccessKind::U32LE)
+DISPATCH_STORE(STF32, MemoryAccessKind::F32LE)
+DISPATCH_STORE(STF64, MemoryAccessKind::F64LE)
+#undef DISPATCH_LOAD
+#undef DISPATCH_STORE
 
 DISPATCH_LABEL(STWORDS) {
 	PUBLISH_SCALAR_FRONTIER();

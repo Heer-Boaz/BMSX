@@ -1,7 +1,7 @@
 import { SCALAR_BUILTINS } from '../builtins/scalar';
 import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
 import {
-	BC_ARITH_COUNT, BC_ARITH_OPERATIONS, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX,
+	BC_ARITH_COUNT, BC_ARITH_OPERATIONS, BC_CYCLES, BC_LOAD_FIRST, BC_STORE_FIRST, Bc, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX,
 } from '../../../spec/blua32/bytecode';
 import {
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
@@ -398,13 +398,12 @@ export function executeCode(cpu: CPU, frame: CallFrame): true | undefined {
 			// The word in D is a String id, as a rodata string field holds it.
 			case Bc.MOVIS: registers.setString(a, wordOperand(registers.get(word >>> 16))); break;
 			// Displaced memory access: address = reg[B] + C words.
-			case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64:
+			case Bc.LDW: case Bc.LDU8: case Bc.LDU16: case Bc.LDU32: case Bc.LDF32: case Bc.LDF64: case Bc.LDI8: case Bc.LDI16:
 			case Bc.STW: case Bc.STU8: case Bc.STU16: case Bc.STU32: case Bc.STF32: case Bc.STF64: {
-				const kind = BC_MEMORY_KINDS[(op - BC_LOAD_FIRST) % BC_MEMORY_KINDS.length];
 				const address = (wordOperand(registers.get(word >>> 24)) + (((word >>> 16) & 0xff) << 2)) >>> 0;
 				publishScalarFrontier(frame, ip); pending = false;
-				if (op < BC_STORE_FIRST) executeMemoryLoad(cpu, frame, a, kind, address);
-				else executeMemoryStore(cpu, frame, a, kind, address);
+				if (op < BC_STORE_FIRST) executeMemoryLoad(cpu, frame, a, op - BC_LOAD_FIRST, address);
+				else executeMemoryStore(cpu, frame, a, op - BC_STORE_FIRST, address);
 				return;
 			}
 			case Bc.STWORDS:

@@ -1,5 +1,5 @@
 import { BASE_CYCLES, OpCode } from './opcode';
-import { F64_ACCESS_EXTRA_CYCLES, MemoryAccessKind } from './memory_access_kind';
+import { F64_ACCESS_EXTRA_CYCLES } from './memory_access_kind';
 
 // BLua32 opcodes: LuaJIT's lj_bc.h BCDEF, in its order, plus the Lua 5.5 and
 // hardware instructions LuaJIT has no counterpart for. Operand kinds are part
@@ -47,7 +47,7 @@ export const enum Bc {
 	// Word and number conversions.
 	MOVIS,
 	// Bus access.
-	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
+	LDW, LDU8, LDU16, LDU32, LDF32, LDF64, LDI8, LDI16,
 	STW, STU8, STU16, STU32, STF32, STF64,
 	STWORDS,
 	// System control.
@@ -56,6 +56,8 @@ export const enum Bc {
 
 export const BC_COUNT = Bc.HALT + 1;
 export const BC_ARITH_COUNT = Bc.ADDNV - Bc.ADDVN;
+// LD* and ST* follow MemoryAccessKind: the variant is the format. Stores
+// stop before the signed formats.
 export const BC_LOAD_FIRST = Bc.LDW;
 export const BC_STORE_FIRST = Bc.STW;
 
@@ -80,11 +82,6 @@ export const enum BcMode {
 // Arithmetic operators in variant order.
 export const BC_ARITH_OPERATIONS: readonly OpCode[] = [
 	OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV,
-];
-// Memory access kinds in LD*/ST* variant order.
-export const BC_MEMORY_KINDS: readonly MemoryAccessKind[] = [
-	MemoryAccessKind.Word, MemoryAccessKind.U8, MemoryAccessKind.U16LE,
-	MemoryAccessKind.U32LE, MemoryAccessKind.F32LE, MemoryAccessKind.F64LE,
 ];
 
 const modeA = new Uint8Array(BC_COUNT), modeB = new Uint8Array(BC_COUNT), modeCD = new Uint8Array(BC_COUNT);
@@ -177,10 +174,8 @@ row(Bc.SETGL, reg, none, lit, price(OpCode.SETGL));
 row(Bc.GETSGL, dst, none, lit, price(OpCode.GETGL));
 row(Bc.SETSGL, reg, none, lit, price(OpCode.SETGL));
 row(Bc.MOVIS, dst, none, reg, price(OpCode.MOV));
-for (let i = 0; i < BC_MEMORY_KINDS.length; i += 1) {
-	row(BC_LOAD_FIRST + i, dst, reg, lit, price(OpCode.LOAD_MEM_D));
-	row(BC_STORE_FIRST + i, reg, reg, lit, price(OpCode.STORE_MEM_D));
-}
+for (let op = Bc.LDW; op < Bc.STW; op += 1) row(op, dst, reg, lit, price(OpCode.LOAD_MEM_D));
+for (let op = Bc.STW; op < Bc.STWORDS; op += 1) row(op, reg, reg, lit, price(OpCode.STORE_MEM_D));
 cycles[Bc.LDF64] += F64_ACCESS_EXTRA_CYCLES;
 cycles[Bc.STF64] += F64_ACCESS_EXTRA_CYCLES;
 row(Bc.STWORDS, rbase, reg, lit, price(OpCode.STORE_MEM_WORDS));
