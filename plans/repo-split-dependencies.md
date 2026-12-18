@@ -526,25 +526,34 @@ code; only the first keeps the linker ignorant of Lua source generation.
      type, no AEM or cartlib record. Contract:
      - BMSX cart build: Lua source roots, object files, the ROM manifest
        and an exported BIOS give the ROM and `index.bin` = digest, project
-       root, symbols, the Lua source records (debug). The debug symbols
-       carry the linker map: every data symbol's name, address and size.
+       root, the linker map (every data symbol's name, address and size,
+       in release too), symbols, and in debug the Lua source records and
+       the encoded objects it linked. Files named as attachments are
+       published unread beside the ROM and are part of the input identity.
      - cartlib tooling (`cartlib/tools`, TypeScript) scans `res`, reads the
        filename annotations, runs the converters (atlas, image collision,
        ADPCM/Opus, scores, glTF, collision maps, documents, bins) and
        writes `<cart>/.bmsx/assets/`: the data objects (`*.o`), the module
        `cart_assets.lua` (module path `cart_assets`, was `bmsx/assets`) and
        `resources.bin` (each resource's resid, type, data symbols, source
-       path and metadata). `npm run build:cart` is cartlib's build: assets
-       first, then BMSX's link.
-     - Studio reads `resources.bin` and the objects through its server
-       and lacks them without one; it relinks from the project's Lua and
-       objects (debugging a ROM and rebuilding it are separate
-       capabilities) and finds a resource's bytes through the linker map.
+       path and metadata, release included), attached to the link.
+       `npm run build:cart` is cartlib's build: assets first, then BMSX's
+       link.
+     - Studio reads `resources.bin` through its server and lacks it
+       without one; it relinks from the debug index's Lua sources and
+       objects (the ones the project build linked) and finds a resource's
+       bytes through the linker map. The BIOS layer has no resources.
      - The BIOS baker is a dev script on cartlib's converters; the BIOS
        build links committed objects only.
      - Actor Lab's fixed-page texture (GX image with texture word 0) and
        the system-atlas branch of the GX link are dead since 6c: deleted,
        not replaced.
+     Done 2026-12-19: all 16 ROMs (BIOS and seven carts, debug and
+     release) byte-identical to master; the baker reproduces the BIOS
+     objects byte-identically. toolchain, machine, hosts and
+     scripts/rompacker import nothing from cartlib. Authored text of a
+     resource now travels in release builds too (resources.bin is not
+     debug-gated).
 7. Verify standalone builds.
 8. Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
