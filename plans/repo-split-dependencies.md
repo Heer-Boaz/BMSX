@@ -154,10 +154,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
    (with `lua-libraries.json`) is the place to look first; no new manifest
    format unless that one cannot carry it. A cartlib game builds without
    Studio and without the IDE, and the environment never changes the ROM.
-2. **IDE and Studio split as in September 2026.** The IDE knows no cartlib;
-   Studio is the IDE plus the cartlib editors, wired at one composition root
-   of plain modules. The eleven wiring points are the scope, including the
-   four assistant tools. No extension framework.
+2. **IDE and Studio are one product (revised 2026-12-18).** The attempted
+   split (branch `feature/ide-studio-split-20261218`, not merged) found
+   ~30 IDE files with cartlib concepts beyond 110 imports, including the
+   guest test protocol (`'fsm'`, `'actioneffects'`); separating them needed
+   registries in eight places. The boundary that matters is instead
+   Studio (IDE included) against the machine core and the hosts. Measured
+   wrong-way edges: `hosts/node/studio` (19 imports into `ide/`),
+   `scripts/bootrom/platforms` (16), `tests/helpers` (6), the Studio page
+   scripts; `ide/` into `hosts/common` (27 audit hits) and
+   `hosts/common` presentation (3); `ide/runtime/suspended_guest.ts`
+   (machine layer) into `ide/` (3). Studio keeps using the TS machine as an
+   in-process library; a protocol between Studio and any host is a separate,
+   later question.
 3. **Carts may use every BIOS module.** No public/private split, no export
    lists, no checks. Consistent with no versioning: a cart is built against
    one BIOS. Phase 2 is therefore only removing the hard-coded source paths
@@ -228,14 +237,15 @@ code; only the first keeps the linker ignorant of Lua source generation.
 
 ### Order
 
-1. Split IDE and Studio logically, assistant tools included.
+1. Cut the edges between Studio and the machine core and hosts: hosts and
+   core never import Studio; Studio composes hosts, not the reverse.
 2. Remove hard-coded source paths.
 3. Research, then design external symbol references; extend the linker
    to several objects.
 4. Audio converter emits objects.
 5. Other converters.
-6. Remove cartlib knowledge from BMSX and the IDE.
-7. Verify standalone builds (the IDE counts as standalone only here).
+6. Remove cartlib knowledge from BMSX.
+7. Verify standalone builds.
 8. Physical repository split.
 
 ## Not measured yet
