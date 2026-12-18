@@ -131,17 +131,14 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			ramByteCount: LINK_RAM_BYTES,
 			publicModules: [],
 		});
-		const editedSpriteBytes = Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd, 0xee);
 		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };
 		const prelinkedAssetLayout = layoutBlua32PublicAssets(
 			systemLayer,
 			changed.linked.bytes.byteLength,
-			{ assetEdits: [['image', 'sprite', editedSpriteBytes]] },
 		);
 		const largerImageAssetLayout = layoutBlua32PublicAssets(
 			systemLayer,
 			changed.linked.bytes.byteLength + 0x10000,
-			{ assetEdits: [['image', 'sprite', editedSpriteBytes]] },
 		);
 		const prelinkedSprite = prelinkedAssetLayout.entries.find(entry => entry.resid === 'sprite')!;
 		const largerImageSprite = largerImageAssetLayout.entries.find(entry => entry.resid === 'sprite')!;
@@ -150,7 +147,7 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		assert.equal(prelinkedFont.end! - prelinkedFont.start!, fontEnd - fontStart);
 		assert.equal(prelinkedSprite.start! + 0x10000, largerImageSprite.start);
 		assert.equal(prelinkedSprite.end! + 0x10000, largerImageSprite.end);
-		assert.equal(prelinkedSprite.end! - prelinkedSprite.start!, editedSpriteBytes.byteLength);
+		assert.equal(prelinkedSprite.end! - prelinkedSprite.start!, spriteEnd - spriteStart);
 		assert.ok(prelinkedSprite.end! <= prelinkedFont.start!);
 		assert.equal(prelinkedAssetLayout.payloadEnd + 0x10000, largerImageAssetLayout.payloadEnd);
 		assert.equal(prelinkedAssetLayout.nextOffset + 0x10000, largerImageAssetLayout.nextOffset);
@@ -174,50 +171,10 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		assert.equal(rebuiltHeader.manifestLength, initialHeader.manifestLength);
 		assert.deepEqual(rebuilt.bytes.subarray(CART_ROM_HEADER_SIZE, imageStart), immutableBody);
 		assert.deepEqual(rebuilt.bytes.subarray(movedSprite.start, movedSprite.end), spriteBytes);
+		const movedFont = rebuilt.index.entries.find(entry => entry.resid === 'terminal-font')!;
+		assert.deepEqual(rebuilt.bytes.subarray(movedFont.start, movedFont.end), fontBytes);
 		assert.ok(rebuiltImageEntry.end! > initialImageEnd);
 
-		const assetEdited = buildBlua32Tail(
-			systemLayer,
-			changed.linked,
-			changed.diagnosticSources,
-			{ assetEdits: [['image', 'sprite', editedSpriteBytes]] },
-		);
-		const assetEditedFont = assetEdited.index.entries.find(entry => entry.resid === 'terminal-font')!;
-		const assetEditedSprite = assetEdited.index.entries.find(entry => entry.resid === 'sprite')!;
-		assert.equal(assetEditedFont.start, prelinkedFont.start);
-		assert.equal(assetEditedFont.end, prelinkedFont.end);
-		assert.deepEqual(assetEdited.bytes.subarray(assetEditedFont.start, assetEditedFont.end), fontBytes);
-		assert.notEqual(assetEditedSprite.start, spriteStart);
-		assert.deepEqual(
-			assetEdited.bytes.subarray(assetEditedSprite.start!, assetEditedSprite.end!),
-			editedSpriteBytes,
-		);
-
-		const editedFontBytes = Uint8Array.of(0x91, 0x92, 0x93);
-		const batchEdited = buildBlua32Tail(
-			systemLayer,
-			changed.linked,
-			changed.diagnosticSources,
-			{
-				assetEdits: [
-					['image', 'sprite', editedSpriteBytes],
-					['data', 'terminal-font', editedFontBytes],
-				],
-			},
-		);
-		const batchEditedFont = batchEdited.index.entries.find(entry => entry.resid === 'terminal-font')!;
-		const batchEditedSprite = batchEdited.index.entries.find(entry => entry.resid === 'sprite')!;
-		assert.deepEqual(
-			batchEdited.bytes.subarray(batchEditedFont.start!, batchEditedFont.end!),
-			editedFontBytes,
-		);
-		assert.deepEqual(
-			batchEdited.bytes.subarray(batchEditedSprite.start!, batchEditedSprite.end!),
-			editedSpriteBytes,
-		);
-		const batchSource = batchEdited.index.entries.find(entry => entry.resid === 'entry')!;
-		assert.equal(batchSource.buffer, sourceEntry.buffer);
-		assert.equal(batchEdited.index.entries.find(entry => entry.resid === 'terminal-font')!.sourcemeta!.text, authoredData);
 	} finally {
 		await rm(ROOT, { recursive: true, force: true });
 	}

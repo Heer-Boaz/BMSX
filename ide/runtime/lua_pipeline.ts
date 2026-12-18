@@ -26,7 +26,6 @@ import {
 	buildBlua32Tail,
 	layoutBlua32PublicAssets,
 	linkedRomAssets,
-	type RomAssetEdit,
 	type Blua32PublicAssetChanges,
 } from '../../toolchain/ts/rompack/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
@@ -87,11 +86,6 @@ export type Blua32CartridgeEntry = {
 	/** Omit to use the project's module<entry>; otherwise compile this source as the root. */
 	readonly sourcePath?: string;
 };
-
-export type RuntimeRomAssetEditBatch = readonly [
-	system: ReadonlyArray<RomAssetEdit>,
-	cartridge: ReadonlyArray<RomAssetEdit>,
-];
 
 /** Command-boundary comparison against each attachment's actual compiled members. */
 export function blua32InstallationNeedsRebuild(sources: RuntimeSourceState, domain: ResourceDomain): boolean {
@@ -247,7 +241,6 @@ export function buildBlua32Media(
 	sources: RuntimeSourceState,
 	ramByteCount: number,
 	request: Blua32BuildRequest,
-	assetEdits?: RuntimeRomAssetEditBatch,
 	entry?: Blua32CartridgeEntry,
 ): RebuiltBlua32Media {
 	const systemContext = sources.catalog.getContext(sources.systemContextId);
@@ -262,9 +255,9 @@ export function buildBlua32Media(
 			? collectProgramSources(programSourceTexts(systemRegistry), metadata.compiledModulePaths[0],
 				[...metadata.preloadModules, ...BIOS_PUBLIC_MODULES])
 			: collectInstalledProgramSources(installedSystem.sources, metadata.compiledModulePaths);
-		const assetChanges: Blua32PublicAssetChanges = request.system === 'workspace'
-			? buildLuaSourceAssetChanges(sources.systemRom, systemRegistry, sources.systemInstalledBlua32Sources, selected.parsed, assetEdits?.[0])
-			: { assetEdits: assetEdits?.[0] };
+		const assetChanges: Blua32PublicAssetChanges | undefined = request.system === 'workspace'
+			? buildLuaSourceAssetChanges(sources.systemRom, systemRegistry, sources.systemInstalledBlua32Sources, selected.parsed)
+			: undefined;
 		const publicAssets = layoutBlua32PublicAssets(
 			sources.systemRom,
 			installedSystem.layout.bytes.byteLength,
@@ -325,9 +318,9 @@ export function buildBlua32Media(
 				: metadata.compiledModulePaths[0];
 			selected = collectProgramSources(programSourceTexts(registry), entryModule, metadata.preloadModules);
 		} else selected = collectInstalledProgramSources(installed.sources, metadata.compiledModulePaths);
-		const assetChanges: Blua32PublicAssetChanges = sourceSelection === 'workspace'
-			? buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed, assetEdits?.[1])
-			: { assetEdits: assetEdits?.[1] };
+		const assetChanges: Blua32PublicAssetChanges | undefined = sourceSelection === 'workspace'
+			? buildLuaSourceAssetChanges(cartridge.rom, context.luaSources, cartridge.installedBlua32Sources, selected.parsed)
+			: undefined;
 		const compileAssets = layoutBlua32PublicAssets(
 			cartridge.rom,
 			installed.layout.bytes.byteLength,
@@ -466,7 +459,6 @@ export function prepareBlua32MediaBoot(
 			sources,
 			runtime.machine.memory.ramByteCount(),
 			entry === undefined ? request : { ...request, cartridge: 'workspace' },
-			undefined,
 			entry,
 		);
 		installation = layoutBlua32MediaInstallation(sources, rebuilt);

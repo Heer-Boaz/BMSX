@@ -26,14 +26,7 @@ import { assetIsLinked, placeLinkedRomAssets } from './asset_symbols';
 import { writeCartRomHeader } from './header_encode';
 import { assertSystemBlua32ImageFits } from './system';
 
-export type RomAssetEdit = readonly [
-	type: AssetType,
-	id: AssetId,
-	payload: Uint8Array,
-];
-
 export type Blua32PublicAssetChanges = {
-	assetEdits?: ReadonlyArray<RomAssetEdit>;
 	assetAdditions?: ReadonlyArray<RomAsset>;
 	assetReplacements?: ReadonlyMap<AssetType, ReadonlyMap<AssetId, RomAsset>>;
 };
@@ -45,36 +38,23 @@ export function layoutBlua32PublicAssets(
 ): RomAssetPayloadLayout {
 	const header = parseCartHeader(layer.bytes);
 	const imageOffset = header.blua32ImageOffset;
-	const assetEdits = changes?.assetEdits;
 	const assetAdditions = changes?.assetAdditions;
 	const entries: RomAsset[] = [];
 	const relocatedSources: RomAsset[] = [];
 	const relocatedEntryIndices: number[] = [];
 	const tailOffset = alignRomAssetOffset(imageOffset + imageByteCount);
-	let editedAssetCount = 0;
 	for (let index = 0; index < layer.index.entries.length; index += 1) {
 		const entry = layer.index.entries[index];
 		if (entry.resid === BLUA32_IMAGE_ID
 			|| entry.resid === BLUA32_DIAGNOSTICS_IMAGE_ID) {
 			continue;
 		}
-		let assetEdit: RomAssetEdit | undefined;
-		if (assetEdits !== undefined) {
-			for (let editIndex = 0; editIndex < assetEdits.length; editIndex += 1) {
-				const candidate = assetEdits[editIndex];
-				if (entry.type === candidate[0] && entry.resid === candidate[1]) {
-					assetEdit = candidate;
-					break;
-				}
-			}
-		}
 		if (assetIsLinked(entry)) {
 			entries.push(entry);
 			continue;
 		}
-		const isEdited = assetEdit !== undefined;
 		const replacement = changes?.assetReplacements?.get(entry.type)?.get(entry.resid);
-		const movePayloads = isEdited || replacement !== undefined
+		const movePayloads = replacement !== undefined
 			|| (
 				(entry.start != null && entry.start >= imageOffset)
 				|| (entry.model_texture_start != null && entry.model_texture_start >= imageOffset)
@@ -96,10 +76,6 @@ export function layoutBlua32PublicAssets(
 				? undefined
 				: layer.bytes.subarray(entry.collision_bin_start, entry.collision_bin_end!),
 		} : { ...replacement };
-		if (isEdited) {
-			source.buffer = assetEdit[2];
-			editedAssetCount += 1;
-		}
 		relocatedEntryIndices.push(entries.length);
 		relocatedSources.push(source);
 		entries.push(entry);
@@ -115,22 +91,6 @@ export function layoutBlua32PublicAssets(
 	for (let index = 0; index < layout.entries.length; index += 1) {
 		const entryIndex = relocatedEntryIndices[index];
 		entries[entryIndex] = layout.entries[index];
-	}
-	if (assetEdits !== undefined && editedAssetCount !== assetEdits.length) {
-		for (let editIndex = 0; editIndex < assetEdits.length; editIndex += 1) {
-			const assetEdit = assetEdits[editIndex];
-			let present = false;
-			for (let entryIndex = 0; entryIndex < layer.index.entries.length; entryIndex += 1) {
-				const entry = layer.index.entries[entryIndex];
-				if (entry.type === assetEdit[0] && entry.resid === assetEdit[1]) {
-					present = true;
-					break;
-				}
-			}
-			if (!present) {
-				throw new Error(`${assetEdit[0]} asset '${assetEdit[1]}' is not present in the ROM.`);
-			}
-		}
 	}
 	return {
 		entries,
