@@ -68,6 +68,24 @@ validation (contract 6) and determinism under host cycle grants (contract 7).
 The old files they replace are gone, and so are the files without a contract
 (save state, internal maps and codecs, allocator, RAM history, accounting).
 
+The BIOS monitor (2026-12-18): `tests/machine/monitor.test.ts` boots the debug
+BIOS with debug cart builds (`monitor_test`, `memory_fault_manual`,
+`memory_recovery_manual`, `monitor_fault_probe`) and types at it through
+`tests/helpers/monitor_session.ts`; the diagnostic output is the transcript,
+and `bmsx_monitor_runner` must give the same bytes. Covered: entry on a memory
+fault and on a Lua fault, MEM, FAULT, FAULT CLEAR, CONT faulting again, a
+repair with `LUA --FRAME … setreg` and CONT, entry and exit on the request
+line with the cart resuming, HELP, unknown commands, LUA in a session and on
+the cart's globals (results, errors, refused chunks), FRAMES, the pager and
+REBOOT. Four sessions, 0.25 to 0.5 s each bundled. The terminal conformance
+and the three monitor idetests are gone. Decided with the user: the monitor
+knows no variable names and no inline depth (`LUA --FRAME INDEX` with
+registers and captured variables only); the manual's repair example now
+does that. The named frame evaluation in `shell/repl` and `debug/frame` is
+Studio's (`ide/runtime/lua_evaluation.ts`); whether Studio needs it is a
+question for contract 14. The manual figure `memory-fault-repair.png`
+still shows the old command.
+
 The runners take, besides a ROM and input: the card's RAM size and mailbox
 (`cardOutcome`), a cart image the case may change (`imageOutcome`), the monitor
 request line per VBlank (`monitorOutcome`) and a host cycle grant
@@ -84,9 +102,6 @@ Behaviour adopted where it differed from the manual; the manual now states it
 
 Still open in the machine area:
 
-- The BIOS monitor itself (entry from the request line, leaving, the cart
-  resuming). It needs the full BIOS build (`main.lua` with assets), so it
-  belongs with the test carts on the real BIOS, not the machine runners.
 - GPU: interlace line skipping, GP0 through DMA.
 - PCRTC: interlaced pictures, settings taking effect only at VBlank.
 - APU: stereo BADP and BADP seeking, live changes through the selected-slot
@@ -259,14 +274,13 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. The BIOS monitor on the full BIOS build.
-2. Cartlib contracts (11), in test carts on the real BIOS.
-3. Host contracts.
-4. C++ and conformance inventory: every test is in a suite that runs or is
+1. Cartlib contracts (11), in test carts on the real BIOS.
+2. Host contracts.
+3. C++ and conformance inventory: every test is in a suite that runs or is
    deleted, including the four conformance directories no suite runs. Check
    there that highlighting and call hierarchy are covered as product
    behaviour where we promise them.
-5. Compiler front end and Studio memory: one Studio holds about 300 MB and
+4. Compiler front end and Studio memory: one Studio holds about 300 MB and
    2.4M objects; look at allocation and retention with the front-end work.
 
 No machine contract does not mean no product contract. The inventory checks

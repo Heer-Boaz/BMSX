@@ -13,5 +13,4 @@ type:
 
 Manual: [Example: an unmapped load](../../docs/book1/bios-monitor.md#sec-memory-inspect-an-actual-unmapped-load)
 
-IDE test: `tests/ide/memory_fault_manual.idetest.js`, which types these
-commands. See [Building and running a cart](../README.md).
+Test: `tests/machine/monitor.test.ts`. See [Building and running a cart](../README.md).

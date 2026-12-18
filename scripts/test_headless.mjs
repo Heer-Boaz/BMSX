@@ -49,7 +49,12 @@ try {
 	const bios = run('Debug BIOS', 'npm', ['run', 'build:bios', '--', '--debug']);
 	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:cart', '--', 'emptycart', '--debug']));
 	const units = bios.then(async ready => {
-		if (ready && await run('Studio ROM', 'npm', ['run', 'build:cart', '--', 'studio_test', '--debug'])) {
+		let built = ready;
+		// The carts of the Studio flows and of tests/machine/monitor.test.ts.
+		for (const cart of ['studio_test', 'edit_restart_test', 'monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe']) {
+			built = built && await run(`Cart ${cart}`, 'npm', ['run', 'build:cart', '--', cart, '--debug']);
+		}
+		if (built) {
 			await run('Node test areas', 'bash', ['scripts/test_node_areas.sh', 'headless'], {
 				...process.env,
 				BMSX_TEST_NATIVE_BUILD_DIR: release,
@@ -98,7 +103,6 @@ try {
 			['symbols-parity', [], debug],
 		])),
 		replay.then(() => conformance([
-			['terminal-parity', [], release],
 			['gc-pressure', [], release],
 		])),
 	]);

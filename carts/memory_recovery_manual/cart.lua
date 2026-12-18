@@ -16,6 +16,8 @@ local source: *word = *source_address
 local fault_code<const>: *word = 0x08010208
 local fault_ack<const>: *word = 0x08010214
 
+print(string.format('SAFE WORDS AT %08X', safe_words))
+
 result.first = *source
 source = source + sizeof(word)
 result.second = *source

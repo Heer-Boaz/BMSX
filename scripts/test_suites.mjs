@@ -13,7 +13,9 @@ const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--t
 const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
 const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...flags];
 const debugCart = name => cart(name, '--debug');
-const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom'];
+// The carts tests/machine/monitor.test.ts runs on the debug BIOS.
+const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(debugCart);
+const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const source = entry => [join(root, 'node_modules/.bin/tsx'), '--tsconfig', 'tsconfig.base.json', entry];
@@ -32,8 +34,8 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('all')], native: machineTargets },
-	machine: { about: 'tests/machine', steps: [areas('machine')], native: machineTargets },
+	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
+	machine: { about: 'tests/machine', steps: [bios, ...monitorCarts, areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
 	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
@@ -93,7 +95,6 @@ const suites = {
 	},
 
 	// Conformance and backend parity
-	'terminal-parity': { steps: [bundled('tests/conformance/terminal/run.ts')] },
 	'frame-evaluation-parity': { steps: [bundled('tests/conformance/frame_evaluation/run.ts')] },
 	'bios-float-parity': { steps: [source('tests/conformance/bios_float/run.ts')] },
 	'pow-parity': { steps: [source('tests/conformance/pow/run.ts')] },

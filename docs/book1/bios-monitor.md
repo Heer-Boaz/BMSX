@@ -109,9 +109,8 @@ load faults again. To continue past the fault, first repair its cause.
 
 ### Example: repairing a load {#sec-memory-repair-a-word-load-and-retry}
 
-Here the address is held in a local variable, which the monitor can change.
-The program needs the [diagnostic directory](#sec-memory-optional-bios-diagnostic-directory)
-for its source and variable names.
+Here the address is held in a local variable, which the monitor can change in
+the stopped frame. The program first prints the address of `safe_words`.
 
 ```lua
 module<entry>
@@ -132,6 +131,8 @@ local source: *word = *source_address
 local fault_code<const>: *word = 0x08010208
 local fault_ack<const>: *word = 0x08010214
 
+print(string.format('SAFE WORDS AT %08X', safe_words))
+
 result.first = *source
 source = source + sizeof(word)
 result.second = *source
@@ -148,24 +149,26 @@ while true do
 end
 ```
 
-The first read faults because `source` holds `01000000H`. Set `source` to the
-address of `safe_words` and continue; EPC stays the same, so the read is
-repeated.
+The program prints `SAFE WORDS AT 0C005CD8`, and the first read faults because
+`source` holds `01000000H`. Set `source` to the address of `safe_words` and
+continue; EPC stays the same, so the read is repeated.
 
 The monitor runs on the interrupted thread, above the exception frame.
-`FRAMES` lists the frames below that frame, not the monitor’s calls.
-It lists the active functions: for each one its index, function-record
-address and PC, followed by its source scopes (`DEPTH`), inlined functions
-included. Here the function that faulted is index `00000001`, depth
-`00000000`. Selectors are given in hexadecimal with `0x`:
+`FRAMES` lists the frames below that frame, not the monitor’s calls: for each
+active function its index, function-record address, PC and its numbers of
+registers and captured variables. The function that faulted is index
+`0x00000000`. `LUA --FRAME` runs a chunk in which `reg(i)`, `setreg(i, v)`,
+`upvalue(i)`, `setupvalue(i, v)` and `pc` reach that frame; the monitor knows no
+variable names. Here `source` is register 0:
 
 ```text
 FRAMES
-LUA --FRAME 0x00000001 0x00000000 source = safe_words
+LUA --FRAME 0x00000000 return reg(0)
+LUA --FRAME 0x00000000 setreg(0, 0x0C005CD8)
 CONT
 ```
 
-A variable can be changed only where it is live and not constant.
+`reg(0)` gives 16777216 (`01000000H`).
 
 ![Monitor after the assignment, before CONT](figures/memory-fault-repair.png){#fig-memory-fault-repair}
 
@@ -187,9 +190,10 @@ Reading CP0 in an interrupt handler is shown in
 ## Diagnostic directory {#sec-memory-optional-bios-diagnostic-directory}
 
 The ROM word at offset `34H` gives the offset of a diagnostic directory in the
-ROM, or 0 if there is none. The directory gives the BIOS the source lines and
-variable names of the program. Without it, the program runs normally, but the
-monitor cannot show source or variables.
+ROM, or 0 if there is none. The directory gives the source lines and variable
+names of the program; the monitor shows the source line of a fault, and a
+debugger on the development system uses the variable names. Without it, the
+program runs normally, but the monitor cannot show source.
 
 All words are 32-bit little-endian. The header is 76 bytes; offsets are from
 the start of the directory, and counts are numbers of records.
@@ -227,7 +231,7 @@ source can be the ordinary source in ROM.
 
 ### Variables {#sec-memory-named-frame-scopes}
 
-The scope functions are sorted by function-record address. For a PC, the BIOS
+The scope functions are sorted by function-record address. For a PC, a debugger
 finds the function, computes the word position `(PC − code address) >> 2` and
 selects the frame with the requested depth whose active interval contains it.
 
