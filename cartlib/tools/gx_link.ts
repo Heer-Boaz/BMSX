@@ -1,5 +1,5 @@
 import { writeLE32 } from '../../machine/ts/common/endian';
-import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
 import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from '../../toolchain/ts/lua/compiler/program_object';
 import { romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
@@ -29,16 +29,15 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 	const data: Section = { bytes: 0, symbols: [], words: [], blobs: [] };
 	const relocs: ProgramStorageReloc[] = [];
 	const textures = new Map<string, Texture>();
-	const fixed = new Map<number, Page>();
-	const images: { asset: RomAsset; texture: Texture | undefined; rects: { page: Page; words: number[]; xy: number }[] }[] = [];
+	const images: { asset: RomAsset; texture: Texture; rects: { page: Page; words: number[]; xy: number }[] }[] = [];
 	for (const asset of assets) if (asset.type === 'texture') textures.set(asset.resid, { asset, pages: new Map(), payload: null, desc: null });
 	for (const asset of assets) {
 		if (asset.type !== 'image') continue;
 		const meta = asset.imgmeta!;
-		const texture = meta.gx_atlas_id === undefined ? undefined : textures.get(meta.gx_atlas_id);
-		if (meta.gx_atlas_id !== undefined && !texture) throw new Error(`Image '${asset.resid}' requires texture '${meta.gx_atlas_id}'.`);
-		const pages = texture ? texture.pages : fixed;
-		const row = texture?.asset.texturemeta!.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? meta.gx_clut_row! : 0;
+		const texture = textures.get(meta.gx_atlas_id);
+		if (!texture) throw new Error(`Image '${asset.resid}' requires texture '${meta.gx_atlas_id}'.`);
+		const pages = texture.pages;
+		const row = texture.asset.texturemeta!.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? meta.gx_clut_row! : 0;
 		// blit command, extent and four UV halves of one rectangle.
 		const rect = (u: number, v: number, w: number, h: number, xy: number) => {
 			const key = (u >> 8) | ((v >> 8) << 8) | (row << 16);
@@ -51,11 +50,9 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 		const tiles = meta.gx_page_tiles;
 		images.push({ asset, texture, rects: tiles
 			? tiles.map(tile => rect(tile.u, tile.v, tile.w, tile.h, tile.x | (tile.y << 16)))
-			: [rect(texture ? meta.texture_u : meta.gx_source_x!, texture ? meta.texture_v : meta.gx_source_y!, meta.width, meta.height, 0)] });
+			: [rect(meta.texture_u, meta.texture_v, meta.width, meta.height, 0)] });
 	}
 	if (images.length === 0 && textures.size === 0) return [];
-	let fixedCount = 0;
-	for (const page of fixed.values()) page.ref = reserve(rodata, `gx.page${fixedCount++}`, 8);
 	for (const texture of textures.values()) {
 		const name = romAssetSymbolName('texture', texture.asset.resid), meta = texture.asset.texturemeta!;
 		texture.payload = reserve(rodata, name + '.payload', texture.asset.buffer!.byteLength);
@@ -72,7 +69,6 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 				byteOffset, symbolIndex: value.symbol, addend: 0 });
 		}
 	};
-	for (const page of fixed.values()) write(page.ref!, [gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, page.x, page.y), 0]);
 	for (const texture of textures.values()) {
 		const meta = texture.asset.texturemeta!, buffer = texture.asset.buffer!;
 		rodata.blobs.push([rodata.symbols[texture.payload!.symbol].offset, buffer]);
@@ -89,7 +85,7 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 	}
 	for (const { asset, texture, rects } of images) {
 		const name = romAssetSymbolName('image', asset.resid), meta = asset.imgmeta!;
-		const ref: Word = texture ? texture.desc! : 0;
+		const ref: Word = texture.desc!;
 		let collision: Word = 0;
 		if (asset.collision_bin_buffer) {
 			const at = reserve(rodata, name + '.collision', asset.collision_bin_buffer.byteLength);
@@ -126,25 +122,17 @@ export function readGxImage(memory: { readU32(address: number): number }, image:
 	const texture = memory.readU32(image), page = memory.readU32(image + 4);
 	const size = memory.readU32(image + GX_IMAGE_SIZE_OFFSET), uv = memory.readU32(image + 24);
 	let x = uv & 255, y = (uv >> 8) & 255;
-	if (texture === 0) {
-		const mode = memory.readU32(page);
-		x += (mode & 15) << 6;
-		y += ((mode & 16) << 4) | ((mode & 2048) >> 2);
-	} else {
-		const end = texture + 32 + memory.readU32(texture + 28) * 12;
-		for (let entry = texture + 32; entry < end; entry += 12) {
-			if (memory.readU32(entry) !== page) continue;
-			x += memory.readU32(entry + 4);
-			y += memory.readU32(entry + 8);
-			break;
-		}
+	const end = texture + 32 + memory.readU32(texture + 28) * 12;
+	for (let entry = texture + 32; entry < end; entry += 12) {
+		if (memory.readU32(entry) !== page) continue;
+		x += memory.readU32(entry + 4);
+		y += memory.readU32(entry + 8);
+		break;
 	}
 	return {
 		x, y, width: size & 0xffff, height: size >>> 16,
-		texture: texture === 0
-			? { address: null, bytes: 0, decodedWords: 0, mode: GX_GPU_TEXTURE_MODE_DIRECT16, wordWidth: 0, height: 0 }
-			: { address: memory.readU32(texture), bytes: memory.readU32(texture + 4) * 4,
-				mode: memory.readU32(texture + 8), wordWidth: memory.readU32(texture + 12), height: memory.readU32(texture + 16),
-				decodedWords: memory.readU32(texture + 20) + memory.readU32(texture + 24) },
+		texture: { address: memory.readU32(texture), bytes: memory.readU32(texture + 4) * 4,
+			mode: memory.readU32(texture + 8), wordWidth: memory.readU32(texture + 12), height: memory.readU32(texture + 16),
+			decodedWords: memory.readU32(texture + 20) + memory.readU32(texture + 24) },
 	};
 }

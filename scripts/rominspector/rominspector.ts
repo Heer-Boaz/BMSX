@@ -12,7 +12,8 @@ import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/fo
 import type { RomAsset } from '../../cartlib/tools/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
-import { loadRomAssetList, parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
+import { CART_RESOURCES_FILE } from '../../cartlib/tools/resources';
+import { loadRomAssetList, parseCartridgeIndex } from '../../cartlib/tools/loader';
 import {
 	buildManifestAsset,
 	disassembleBlua32Image,
@@ -21,7 +22,7 @@ import {
 	loadBlua32ImageFromAssets,
 	sortAssetsById,
 } from './shared';
-import { inspectRom, romAssetByteLength } from '../../toolchain/ts/rompack/inspection';
+import { inspectRom, romAssetByteLength } from '../../cartlib/tools/inspection';
 import { runNativeInspectorUI } from './native_ui';
 import { generateCycleCostReport } from './cycle_cost_analysis';
 
@@ -153,10 +154,11 @@ async function main() {
 		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)}`
 	);
 
-	const tooling = await new RomArtifactStore(values['store-dir']).readExportIndex(romfile, header.manifestLength === 0 ? 'system' : 'cart');
+	const store = new RomArtifactStore(values['store-dir']);
+	const [tooling, resources] = await Promise.all([store.readExportFile(romfile, 'index.bin'), store.readExportFile(romfile, CART_RESOURCES_FILE)]);
 	const index = header.manifestLength === 0
-		? { ...await loadRomAssetList(rombin, 'system', tooling), cart_manifest: null }
-		: await parseCartridgeIndex(rombin, tooling);
+		? { ...await loadRomAssetList(rombin, 'system', tooling!, null), cart_manifest: null }
+		: await parseCartridgeIndex(rombin, tooling!, resources);
 	const { entries, cart_manifest: romManifest, projectRootPath: romProjectRootPath } = index;
 	const inspection = inspectRom(rombin, header, entries);
 	assetList = entries.filter(entry => entry.type !== 'lua');

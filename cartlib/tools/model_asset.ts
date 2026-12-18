@@ -1,5 +1,5 @@
 import { decodeBinary, encodeBinary, typedArrayFromBytes } from '../../machine/ts/common/serializer/binencoder';
-import { alignRomAssetOffset } from './asset_entries';
+import { alignRomOffset } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFPrimitive } from './gltf';
 import type { ModelAsset, ModelMesh, ModelPrimitive, ModelTextures } from './model';
 import {
@@ -53,7 +53,7 @@ export function packModelAsset(model: GLTFModel, textures: ModelTextures = NO_TE
 				words[index] = (u & 255) | ((v & 255) << 8);
 			}
 			images.set(imageIndex, words); streamOffsets.set(words, geometryByteLength);
-			geometryByteLength += alignRomAssetOffset(words.byteLength);
+			geometryByteLength += alignRomOffset(words.byteLength);
 		}
 		pageTexcoords.set(primitive, words);
 	}
@@ -63,11 +63,11 @@ export function packModelAsset(model: GLTFModel, textures: ModelTextures = NO_TE
 			primitiveCount += 1;
 			if (streamOffsets.get(positions) === undefined) {
 				streamOffsets.set(positions, geometryByteLength);
-				geometryByteLength += alignRomAssetOffset(positions.byteLength);
+				geometryByteLength += alignRomOffset(positions.byteLength);
 			}
 			if (indices !== undefined && streamOffsets.get(indices) === undefined) {
 				streamOffsets.set(indices, geometryByteLength);
-				geometryByteLength += alignRomAssetOffset(indices.byteLength);
+				geometryByteLength += alignRomOffset(indices.byteLength);
 			}
 			return primitive;
 		}),
@@ -86,7 +86,7 @@ export function packModelAsset(model: GLTFModel, textures: ModelTextures = NO_TE
 	}
 	for (const image of textures) {
 		if (image === undefined) continue;
-		streamOffsets.set(image.stream, geometryByteLength); geometryByteLength += alignRomAssetOffset(image.stream.byteLength);
+		streamOffsets.set(image.stream, geometryByteLength); geometryByteLength += alignRomOffset(image.stream.byteLength);
 	}
 	const rich = encodeBinary({ ...model, meshes, imageBuffers: undefined, imageOffsets });
 	const meshDirectoryOffset = MODEL_ASSET_HEADER_BYTE_LENGTH;

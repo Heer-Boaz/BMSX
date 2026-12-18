@@ -1,38 +1,31 @@
-import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
-import { loadBlua32ToolingImage, type Blua32ToolingImage } from './blua32_media';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
-import { parseLuaChunk } from '../lua/analysis/parse';
-import { collectLuaModuleDependencyClosure } from '../lua/compiler/module_graph';
-import { toLuaModulePath } from '../lua/module_path';
-import { buildRomAssetSymbolModule } from '../../../cartlib/tools/asset_symbols';
-import { buildRomDataObjects } from '../../../cartlib/tools/data_objects';
-import type { RomAsset } from '../../../cartlib/tools/assets';
-import { readBlua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
-import { BLUA32_IMAGE_ID } from './blua32_image';
+import { parseSystemRomImage, parseCartridgePackage } from '../../machine/ts/rompack/image';
+import { loadBlua32ToolingImage, type Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
+import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import type { RomAsset } from './assets';
+import { readBlua32BiosImports, type Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import {
 	buildBlua32Image,
 	type Blua32SourceModule,
-} from './blua32_image_builder';
-import {
-	buildBlua32Tail,
-	readBlua32PublicAssets,
-	type Blua32PublicAssetChanges,
-} from './blua32_tail';
-import type { Blua32DiagnosticSourceMap } from './blua32_diagnostics';
+} from '../../toolchain/ts/rompack/blua32_image_builder';
+import { buildBlua32Tail, type RomLuaSourceChanges } from './blua32_tail';
+import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
-	ROM_ASSET_SYMBOL_MODULE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
-} from './generated_modules';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from './gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from './gx_register_module';
-import type { CartridgeIndex } from '../../../cartlib/tools/assets';
-import type { LinkedCartBlua32Image } from './blua32_linker';
-import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
-import type { ScenarioTestSource } from './scenario_test';
+} from '../../toolchain/ts/rompack/generated_modules';
+import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
+import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
+import type { CartridgeIndex } from './assets';
+import type { LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import { discoverGuestTestSuite, type GuestTestSuite } from '../../toolchain/ts/rompack/test_suite';
+import type { ScenarioTestSource } from '../../toolchain/ts/rompack/scenario_test';
 import type { RomSourceLayer } from './source';
-import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from './blua32_sources';
+import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 
 export const TEST_EXECUTION_MODULE_PATH = 'tests/guest/execution';
 
@@ -139,8 +132,8 @@ export async function buildTestCartridge(
 	dependencyPaths.delete(entry.path);
 	const derivedProgramModules = [entry];
 	for (const path of dependencyPaths) derivedProgramModules.push(loadSourceModule(path));
-	const sourceReplacements = new Map<string, RomAsset>();
-	const sourceAdditions: RomAsset[] = [];
+	const replacements = new Map<string, RomAsset>();
+	const additions: RomAsset[] = [];
 	for (const [path, module] of sourceModuleByPath) {
 		const input = availableSources.get(path)!;
 		const packed = packedSources.get(path);
@@ -149,25 +142,18 @@ export async function buildTestCartridge(
 			update_timestamp: input.updateTimestamp, program_module: packed === undefined ? false : packed.program_module,
 			buffer: utf8Encoder.encode(module.source),
 		};
-		if (packed === undefined) sourceAdditions.push(asset);
-		else sourceReplacements.set(packed.resid, asset);
+		if (packed === undefined) additions.push(asset);
+		else replacements.set(packed.resid, asset);
 	}
-	const changes: Blua32PublicAssetChanges = {
-		assetReplacements: new Map([['lua', sourceReplacements]]), assetAdditions: sourceAdditions,
-	};
-	const publicAssets = readBlua32PublicAssets(layer, changes);
+	const changes: RomLuaSourceChanges = { replacements, additions };
 	const built = buildBlua32Image({
 		luaModules: derivedProgramModules,
 		preloadModules: [testModulePath, TEST_EXECUTION_MODULE_PATH],
 		generatedLuaModules: [
-			{
-				path: ROM_ASSET_SYMBOL_MODULE_PATH,
-				source: buildRomAssetSymbolModule(publicAssets),
-			},
 			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
-		dataObjects: buildRomDataObjects(publicAssets),
+		dataObjects: cartridgeIndex.objects,
 		loadAddress: CART_ROM_BASE + imageEntry.start!,
 		ramByteCount: options.ramByteCount,
 		optLevel: options.optLevel,

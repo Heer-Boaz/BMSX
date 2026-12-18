@@ -5,14 +5,13 @@ import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
 import { parseCartManifest, type CartManifest } from '../../machine/ts/rompack/manifest';
-import { prepareGLTFDocument, type GLTFDocument } from '../../cartlib/tools/gltfloader';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
 
-export const biosResPath = './machine/bios/res';
 export const biosSourcePath = './machine/bios';
 
-const RESOURCE_SCAN_EXCLUDE = new Set(['.rom', '.js', '.ts', '.map', '.tsbuildinfo']);
+/** What a link root contributes: Lua sources and object files. */
+const LINK_INPUTS = new Set(['.lua', '.o']);
 
 /** One captured file. Consumers borrow these bytes; they never reopen its path. */
 export class RomInputFile {
@@ -26,37 +25,35 @@ export class RomInputFile {
 
 export type RomBuildInputs = {
 	readonly libraries?: LuaLibrarySources;
-	readonly resourceRoots: readonly string[];
-	readonly resourceFiles: readonly string[];
+	/** The Lua sources and object files under the link roots, sorted. */
+	readonly linkFiles: readonly string[];
+	readonly manifest?: string;
+	/** Files the build publishes next to the ROM without reading them. */
+	readonly attachments: readonly string[];
 	readonly files: ReadonlyMap<string, RomInputFile>;
-	readonly models: ReadonlyMap<string, GLTFDocument>;
-	readonly modelBufferFiles: ReadonlySet<string>;
 	readonly identity: string;
 };
 
-export function getRomManifest(inputs: RomBuildInputs): CartManifest | null {
-	const files = inputs.resourceFiles.filter(file => extname(file).toLowerCase() === '.rommanifest');
-	if (files.length > 1) throw new Error(`More than one rommanifest found in ${inputs.resourceRoots.join(', ')}.`);
-	if (files.length === 0) return null;
-	return parseCartManifest(parseYaml(inputs.files.get(files[0])!.text), `ROM manifest "${files[0]}"`);
+export function getRomManifest(inputs: RomBuildInputs): CartManifest {
+	return parseCartManifest(parseYaml(inputs.files.get(inputs.manifest!)!.text), `ROM manifest "${inputs.manifest}"`);
 }
 
-async function collectResources(directory: string, files: string[], access: FileAccess): Promise<void> {
-	const actualDirectory = resolveReadPath(access, directory);
-	const entries = await readdir(actualDirectory, { withFileTypes: true });
+async function collectLinkFiles(directory: string, files: string[], access: FileAccess): Promise<void> {
+	const entries = await readdir(resolveReadPath(access, directory), { withFileTypes: true });
 	for (const entry of entries) {
 		if (PROJECT_EXCLUDED_DIRECTORIES.has(entry.name)) continue;
 		const path = join(directory, entry.name);
 		const directoryEntry = entry.isSymbolicLink()
 			? (await stat(resolveReadPath(access, path))).isDirectory()
 			: entry.isDirectory();
-		if (directoryEntry) await collectResources(path, files, access);
-		else if (!RESOURCE_SCAN_EXCLUDE.has(extname(entry.name).toLowerCase())) files.push(resolve(path));
+		if (directoryEntry) await collectLinkFiles(path, files, access);
+		else if (LINK_INPUTS.has(extname(entry.name).toLowerCase())) files.push(resolve(path));
 	}
 }
 
-/** Preparation owns all disk access, including model dependencies outside resource roots. */
-export async function prepareRomInputs(resourceRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess, selection?: LuaLibrarySelection): Promise<RomBuildInputs> {
+/** Preparation owns all disk access. */
+export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess,
+	selection?: LuaLibrarySelection, manifest?: string, attached: readonly string[] = []): Promise<RomBuildInputs> {
 	const files = new Map<string, RomInputFile>();
 	const capture = (path: string): RomInputFile => {
 		path = resolve(path);
@@ -72,28 +69,20 @@ export async function prepareRomInputs(resourceRoots: readonly string[], sourceF
 		return file;
 	};
 	const discovered: string[] = [];
-	for (const root of resourceRoots) await collectResources(root, discovered, access);
-	const resourceFiles = [...new Set(discovered)].sort();
-	for (const path of resourceFiles) capture(path);
+	for (const root of linkRoots) await collectLinkFiles(root, discovered, access);
+	const linkFiles = [...new Set(discovered)].sort();
+	for (const path of linkFiles) capture(path);
 	for (const path of sourceFiles) capture(path);
-	const libraries = selection && captureLuaLibraries(sourceFiles, selection, capture);
-	const models = new Map<string, GLTFDocument>();
-	const modelBufferFiles = new Set<string>();
-	for (const path of resourceFiles) {
-		const extension = extname(path).toLowerCase();
-		if (extension !== '.gltf' && extension !== '.glb') continue;
-		const document = prepareGLTFDocument(files.get(path)!.bytes, path, dependency => capture(dependency).bytes);
-		models.set(path, document);
-		for (const dependency of document.bufferFiles) modelBufferFiles.add(dependency);
-	}
+	if (manifest !== undefined) manifest = capture(manifest).path;
+	const attachments = attached.map(path => capture(path).path);
+	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
 	const identity = createHash('sha256');
-	identity.update(JSON.stringify(resourceRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
-	identity.update(JSON.stringify(resourceFiles.map(path => relative(process.cwd(), path).replace(/\\/g, '/'))));
+	identity.update(JSON.stringify(linkRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
 	for (const path of [...files.keys()].sort()) {
 		const file = files.get(path)!;
 		// Lua timestamps are emitted into source records and affect workspace reconciliation.
 		identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), file.digest,
 			extname(path).toLowerCase() === '.lua' ? file.modifiedMs : undefined]));
 	}
-	return { libraries, resourceRoots, resourceFiles, files, models, modelBufferFiles, identity: identity.digest('hex') };
+	return { libraries, linkFiles, manifest, attachments, files, identity: identity.digest('hex') };
 }

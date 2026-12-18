@@ -2,6 +2,10 @@ import { emitRomDocuments } from './rom_data';
 import { type RomAsset } from './assets';
 import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 
+/** The module cartlib's build writes for a cart's assets, and the path a program requires. */
+export const CART_ASSETS_MODULE_PATH = 'cart_assets';
+export const CART_ASSETS_SOURCE_PATH = `${CART_ASSETS_MODULE_PATH}.lua`;
+
 function sanitizeAssetSymbolSegment(value: string): string {
 	let out = '';
 	for (let index = 0; index < value.length; index += 1) {
@@ -48,7 +52,9 @@ export function romModelImagesSymbolName(id: string): string {
 
 /** Index entries given the payload extents where the link placed them; the payloads they carried stay in the image.
  * Lua source keeps its text; a document is a Lua value and has no extent. */
-export function placeLinkedRomAssets(entries: RomAsset[], dataSymbols: ReadonlyMap<string, LinkedDataSymbol>, romBase: number): void {
+export function placeLinkedRomAssets(entries: RomAsset[], linkerMap: readonly LinkedDataSymbol[], romBase: number): void {
+	const dataSymbols = new Map<string, LinkedDataSymbol>();
+	for (const symbol of linkerMap) dataSymbols.set(symbol.name, symbol);
 	const extent = (name: string): { start: number; end: number } | undefined => {
 		const symbol = dataSymbols.get(name);
 		if (symbol === undefined) return undefined;

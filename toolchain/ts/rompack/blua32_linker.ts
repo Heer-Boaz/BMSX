@@ -99,7 +99,8 @@ import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time
 import { compileError } from '../lua/errors';
 import type { LuaSourceRange } from '../lua/syntax/ast';
 
-export type LinkedDataSymbol = { address: number; byteCount: number };
+/** The linker map: where the link placed a data object symbol. */
+export type LinkedDataSymbol = { name: string; address: number; byteCount: number };
 
 export type LinkedBlua32ImageBase = {
 	bytes: Uint8Array;
@@ -108,7 +109,7 @@ export type LinkedBlua32ImageBase = {
 	base: Blua32ImageBase;
 	symbols: Blua32SymbolsImage;
 	/** Where the link placed every data object symbol, by name. */
-	dataSymbols: ReadonlyMap<string, LinkedDataSymbol>;
+	dataSymbols: LinkedDataSymbol[];
 	startupFunctionAddress: number;
 	irqFunctionAddress: number;
 	exceptionFunctionAddress: number;
@@ -440,7 +441,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	// Data objects extend the image's rodata and data; their symbols are link values.
 	const dataObjectRodataOffsets: number[] = [];
 	const dataObjectDataOffsets: number[] = [];
-	const dataSymbols = new Map<string, LinkedDataSymbol>();
+	const dataSymbols: LinkedDataSymbol[] = [];
 	// Data object symbols are the link values externs name.
 	const values = new Map<string, number>();
 	const place = (section: ProgramObjectDataSection, at: number, base: number, offsets: number[]): number => {
@@ -448,7 +449,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		offsets.push(at);
 		for (const symbol of section.symbols) {
 			const address = base + at + symbol.offset;
-			dataSymbols.set(symbol.name, { address, byteCount: symbol.byteCount });
+			dataSymbols.push({ name: symbol.name, address, byteCount: symbol.byteCount });
 			values.set(symbol.name, address);
 		}
 		return at + section.bytes.byteLength;

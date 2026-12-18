@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { RomArtifact, RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
 import { withArtifactStoreLock } from './artifact_lock';
 
@@ -78,24 +78,17 @@ export class RomArtifactStore {
 		await this.publishReference(join(this.root, 'exports', romBuildKey(resolve(outputDirectory, rom.file))), artifact.id);
 	}
 
-	/** Look up the exported build, not a newer build for the same project. */
-	public async exportDirectory(path: string): Promise<string> {
-		return this.directory(await this.exportId(path, `No cached build for ${path}. Rebuild the ROM in this workspace to inspect it.`));
-	}
 
 	public async readExport(path: string, missing: string): Promise<RomArtifact> {
 		return this.read(await this.exportId(path, missing));
 	}
 
-	public async readExportIndex(path: string, domain: 'cart' | 'system'): Promise<Uint8Array> {
-		return readFile(join(await this.exportDirectory(path), domain === 'system' ? 'system/index.bin' : 'index.bin'));
-	}
-
-	public async readExportIndexes(systemPath: string, cartridgePath: string) {
-		const [system, cartridge] = await Promise.all([
-			this.readExportIndex(systemPath, 'system'), this.readExportIndex(cartridgePath, 'cart'),
-		]);
-		return { system, cartridge };
+	/** A file the build exported at `path` published next to its ROM (`index.bin`, or one the cart's
+	 * tools attached); null when it published none by that name. */
+	public async readExportFile(path: string, file: string): Promise<Buffer | null> {
+		const artifact = await this.readExport(path, `No cached build for ${path}. Rebuild the ROM in this workspace to inspect it.`);
+		const output = artifact.outputs.find(output => basename(output.file) === file);
+		return output === undefined ? null : readFile(join(this.directory(artifact.id), output.file));
 	}
 
 	/** Only current compiler outputs and their linked BIOSes are cache entries.

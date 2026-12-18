@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { escapeUTF8 } from 'entities';
 import { reportBuildDiagnostics } from '../lib/build_reporter';
 import { RomArtifactStore } from '../rompacker/artifacts';
-import { prepareMediaBuild } from '../rompacker/build';
+import { prepareCartBuild } from '../../cartlib/tools/build';
 import { PLAYER_MANIFEST } from './player_page';
 import { packageBrowserGame } from './browser_package';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
@@ -35,7 +35,7 @@ export async function buildBrowserSite(site: string, targets: readonly string[],
 		const stage = store.staging(randomUUID());
 		try {
 			await store.withSharedAccess(async () => {
-				const result = await prepareMediaBuild({ domain: 'cart', target, debug: false, optLevel: 3, systemRom: RELEASE_BIOS,
+				const result = await prepareCartBuild({ target, projectRoot: join('carts', target), debug: false, optLevel: 3, systemRom: RELEASE_BIOS,
 					force: false, inputAccess: { kind: 'filesystem' } }, store, stage, reportBuildDiagnostics);
 				await store.publishBuild(stage, result);
 				built ||= !result.reused;

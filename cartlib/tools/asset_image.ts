@@ -1,9 +1,7 @@
-import { GX_GPU_TEXTURE_MODE_DIRECT16, GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE8 } from '../../machine/ts/spec/gx/gp0';
 import type { RomAsset } from './assets';
-import { GX_GPU_CPU_TO_VRAM_HEADER_BYTES } from './gp0_encode';
 import { decodeGxTextureImage, decodeGxRegionInto, type GxDecodedImage } from './gx_texture_codec';
 import { decodeImgDecStream } from './imgdec_codec';
-import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../scripts/bios/system_texture';
 
 /** Decoded atlas payloads owned by a reader of one immutable ROM image. */
 export type RomTextureDecodeCache = Map<string, Uint8Array>;
@@ -24,16 +22,6 @@ export function decodeRomAssetImage(
 		textureV: image.texture_v,
 		clutRow: image.gx_clut_row,
 	};
-	if (image !== undefined && image.gx_atlas_id === undefined) {
-		const systemTexture = assets.find(entry => entry.resid === GX_SYSTEM_TEXTURE_ASSET_ID)!;
-		const uploadStart = systemTexture.start;
-		const uploadSize = new DataView(rom.buffer, rom.byteOffset + uploadStart + 8, 4).getUint32(0, true);
-		return decodeGxTextureImage(
-			rom.subarray(uploadStart + GX_GPU_CPU_TO_VRAM_HEADER_BYTES, systemTexture.end),
-			{ mode: GX_GPU_TEXTURE_MODE_DIRECT16, wordWidth: uploadSize & 0xffff, height: uploadSize >>> 16 },
-			region,
-		);
-	}
 	const texture = image === undefined ? asset : assets.find(entry => entry.resid === image.gx_atlas_id)!;
 	let payload = cache.get(texture.resid);
 	if (payload === undefined) {

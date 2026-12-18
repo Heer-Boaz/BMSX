@@ -57,7 +57,7 @@
 		"build:product": "tsx scripts/products/product_builder.ts",
 		"build:bios": "tsx scripts/rompacker/rompacker.ts --mode bios",
 		"bake:bios": "tsx scripts/bios/bake_assets.ts",
-		"build:cart": "tsx scripts/rompacker/rompacker.ts --mode rompack -romname",
+		"build:cart": "tsx cartlib/tools/build_cli.ts",
 		"build:rom": "tsx scripts/rombuild/rombuild.ts",
 		"headless": "bash scripts/headless.sh",
 		"setup:https": "node scripts/dev/setup_https.mjs",

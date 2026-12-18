@@ -11,6 +11,7 @@ import type { ModelAsset } from './model';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
 
 export type AudioType = 'sfx' | 'music' | 'ui';
@@ -77,10 +78,8 @@ export interface ImgMeta {
 	height: number;
 	texture_u: number;
 	texture_v: number;
-	gx_atlas_id?: AssetId;
+	gx_atlas_id: AssetId;
 	gx_clut_row?: number;
-	gx_source_x?: number;
-	gx_source_y?: number;
 	gx_page_tiles?: GxTexturePageTile[];
 }
 
@@ -127,6 +126,10 @@ export type RomLuaAsset = RomAsset & {
 export type CartridgeIndex = {
 	symbols?: Blua32SymbolsImage;
 	entries: RomAsset[];
+	/** The cart's assets as cartlib's build described them, before a link placed them. */
+	resources: RomAsset[];
+	/** The data objects a debug build linked: a relink takes them with the sources. */
+	objects: ProgramDataObject[];
 	projectRootPath: string;
 	cart_manifest: CartManifest | null;
 };

@@ -4,14 +4,13 @@ import type { CartRomHeader } from '../../../machine/ts/rompack/format';
 import { assertCartridgePackageFitsHardware } from '../../../machine/ts/rompack/image';
 import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
-import { alignRomAssetOffset } from '../../../cartlib/tools/asset_entries';
 import type { Blua32BiosImports } from './blua32_bios_imports';
 import { encodeBlua32DiagnosticDirectory, type Blua32DiagnosticImage, type Blua32DiagnosticSourceMap } from './blua32_diagnostics';
 import type { Blua32BootHeader } from './blua32_image';
 import { buildBlua32Image, type Blua32SourceModule, type GeneratedLuaModule } from './blua32_image_builder';
 import { linkCartDataBlua32Image, type LinkedBlua32Image } from './blua32_linker';
 import { writeCartRomHeader } from './header_encode';
-import type { RomPrefixLayout } from './rom_prefix_layout';
+import { alignRomOffset, type RomPrefixLayout } from './rom_prefix_layout';
 import { assertSystemBlua32ImageFits } from './system';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from './blua32_firmware_module';
 import { BLUA32_FIRMWARE_MODULE_PATH, GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH } from './generated_modules';
@@ -122,7 +121,7 @@ export function encodeRom(prefix: RomPrefixLayout | undefined, part: RomImagePar
 	if (part !== null) {
 		addSpan(part.boot.imageOffset, part.image);
 		if (part.diagnostics !== null) {
-			diagnosticDirectoryOffset = alignRomAssetOffset(end);
+			diagnosticDirectoryOffset = alignRomOffset(end);
 			addSpan(diagnosticDirectoryOffset, encodeBlua32DiagnosticDirectory(part.diagnostics));
 		}
 	}

@@ -1,6 +1,6 @@
 import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
 import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
-import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../toolchain/ts/rompack/inspection';
+import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../cartlib/tools/inspection';
 import { clamp } from '../../machine/ts/common/clamp';
 import { bufferSegmentGlyph, buildBufferBarModel, type BufferBarCell, type BufferBarModel, type BufferHitRegion, type BufferLegendEntry, type BufferRegion } from './asciiart';
 import {

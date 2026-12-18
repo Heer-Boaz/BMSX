@@ -114,7 +114,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	for (let index = 0; index < options.generatedLuaModules.length; index += 1) {
 		const generated = options.generatedLuaModules[index];
 		if (modulePaths.has(generated.path)) {
-			throw new Error(`Generated Lua module '${generated.path}' conflicts with a ROM Lua asset.`);
+			throw new Error(`Generated Lua module '${generated.path}' conflicts with a program source.`);
 		}
 		modulePaths.add(generated.path);
 		modules.push({

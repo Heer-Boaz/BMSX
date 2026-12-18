@@ -1,11 +1,6 @@
 import { readLE32 } from '../../machine/ts/common/endian';
 import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
-import { CART_ROM_WORD_ALIGNMENT } from '../../machine/ts/spec/bmsx/rom_package';
 import { type RomAsset } from './assets';
-
-export function alignRomAssetOffset(offset: number): number {
-	return (offset + CART_ROM_WORD_ALIGNMENT - 1) & ~(CART_ROM_WORD_ALIGNMENT - 1);
-}
 
 /** The build's index entries: each asset's identity and metadata, with the payloads its converter
  * turns into a data object until the link places them (placeLinkedRomAssets). Lua source keeps its

@@ -1,10 +1,8 @@
-import { resolve as resolvePath, sep as pathSep } from 'node:path';
 import { createCanvas, type Canvas } from 'canvas';
 import type { GxTexturePageTile } from './assets';
 import type { ImageResource } from './resource_types';
 import { encodeGxClut8, encodePalette8GxTexture } from './gx_texture_codec';
 import {
-	GX_SYSTEM_TEXTURE_ATLAS_NAME,
 	GX_TEXTURE_PAGE_PIXEL_SHIFT,
 	GX_TEXTURE_PAGE_PIXELS,
 } from './texture_atlas_contract';
@@ -61,24 +59,6 @@ function buildTexturePageTiles(image: ImageResource, x: number, y: number): GxTe
 		sourceY += height;
 	}
 	return tiles;
-}
-
-export function resolveTextureAtlasName(
-	filepath: string,
-	systemResourceRoots: readonly string[],
-	authoredName: string | undefined,
-): string {
-	const absolutePath = resolvePath(filepath);
-	for (let index = 0; index < systemResourceRoots.length; index += 1) {
-		const absoluteSystemRoot = resolvePath(systemResourceRoots[index]);
-		if (absolutePath === absoluteSystemRoot || absolutePath.startsWith(absoluteSystemRoot + pathSep)) {
-			return GX_SYSTEM_TEXTURE_ATLAS_NAME;
-		}
-	}
-	if (authoredName == null) {
-		throw new Error(`[RomPacker] Cart image '${filepath}' must declare a named @atlas=<name> residency group.`);
-	}
-	return authoredName;
 }
 
 function sortedImages(images: ImageResource[]): ImageResource[] {

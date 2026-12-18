@@ -1,14 +1,13 @@
-import { prepareMediaBuild } from './build';
-import { RomArtifactStore } from './artifacts';
-import type { MediaBuildOptions } from './build';
-import { reportBuildDiagnostics } from '../lib/build_reporter';
+import { prepareCartBuild, type CartBuildOptions } from './build';
+import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
+import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
 
 // Workers cannot publish. Losing their owner ends compilation, not just observation.
 const orphaned = () => process.exit(1);
 process.once('disconnect', orphaned);
-process.once('message', async ({ options, root, stage }: { options: MediaBuildOptions; root: string; stage: string }) => {
+process.once('message', async ({ options, root, stage }: { options: CartBuildOptions; root: string; stage: string }) => {
 	try {
-		const result = await prepareMediaBuild(options, new RomArtifactStore(root), stage,
+		const result = await prepareCartBuild(options, new RomArtifactStore(root), stage,
 			event => {
 				if (event.type === 'diagnostic') reportBuildDiagnostics(event);
 				else process.send!({ type: 'progress', phase: event.message });

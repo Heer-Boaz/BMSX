@@ -1,8 +1,7 @@
 import { writeLE32 } from '../../machine/ts/common/endian';
 import type { ProgramDataObject, ProgramRodataSymbol, ProgramStorageReloc } from '../../toolchain/ts/lua/compiler/program_object';
-import { romAssetPayloadSymbolName, romAssetSymbolName } from './asset_symbols';
+import { CART_ASSETS_MODULE_PATH, romAssetPayloadSymbolName, romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
-import { ROM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 
 // The records cartlib/audio/voices.lua declares, word for word: rom_audio,
 // rom_sample and rom_score. A sound's symbol names its rom_audio record.
@@ -52,7 +51,7 @@ export function buildAudioDataObjects(assets: readonly RomAsset[]): ProgramDataO
 			const range = { path: asset.source_path!, start: { line: 1, column: 1 }, end: { line: 1, column: 1 } };
 			for (const [word, bank] of [[3, score.waves], [4, score.instruments]] as const) {
 				writer.relocs.push({ kind: 'word', section: '.rodata', byteOffset: writer.symbols[scoreRecord].offset + word * 4,
-					modulePath: ROM_ASSET_SYMBOL_MODULE_PATH,
+					modulePath: CART_ASSETS_MODULE_PATH,
 					expression: { kind: 'export', exportPath: romAssetSymbolName('bin', bank), value: { kind: 'integer', word: 0 }, range }, range });
 			}
 		} else {
