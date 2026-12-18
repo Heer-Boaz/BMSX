@@ -8,9 +8,6 @@ this one case, one vertex outside and two inside, not general clipping.
 
 Manual: [Programming example: near-plane clipping](../../docs/book1/gte.md#sec-gte-near-plane-clipping-actual-output)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/gte_clip_manual/gte_clip_manual_assert.lua`.
-Playback timeline: `tests/carts/gte_clip_manual/gte_clip_manual_demo.json`
-with `--ttl 5`; it captures frames 1 and 4. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

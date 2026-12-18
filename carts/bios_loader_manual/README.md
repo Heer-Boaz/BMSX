@@ -10,5 +10,4 @@ Manual: [BIOS runtime compilation](../../docs/book1/bios-loader.md#sec-bios-load
 `results.lua` keeps closures, environments and error values in an exported
 table besides its typed BSS, so it must not be declared `module<const>`.
 
-Timeline: `tests/carts/bios_loader_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

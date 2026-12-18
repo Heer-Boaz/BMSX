@@ -242,55 +242,30 @@ npm run build:cart -- studio_test --debug
 ```
 
 `npm test` without arguments lists the named suites; a suite builds the inputs
-it needs. Use `npm test -- machine`, `toolchain`, `hosts`, or `studio` for a
-whole area. `lua` covers all four; `rompacker`, native CTest, and the
-conformance runners are separate. Area runs compile the TypeScript test files
-with shared Node ESM chunks, and print one report per worker lane. The Studio
-shards share a process within each lane; the other areas keep file isolation.
-Focused `npm test` runs load the selected source files directly.
+it needs. Use `npm test -- machine`, `toolchain` or `studio` for a whole area;
+`lua` covers all three, and `rompacker` is separate. Area runs compile the
+TypeScript test files with shared Node ESM chunks and print one report per
+worker lane. Focused `npm test` runs load the selected source files directly.
+Tests protect the contracts in `tests/CONTRACTS.md`; machine cases run on the
+TypeScript and the C++ machine through the native runners in `tests/cpp`.
 
-For a native edit, configure once, rebuild the affected target, then select its
-test:
-
-```bash
-cmake -S machine/cpp -B build-cpp-tests-debug -G Ninja -DBMSX_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Debug
-cmake --build build-cpp-tests-debug --target bmsx_geometry_steps_tests
-npm run test:exec -- ctest --test-dir build-cpp-tests-debug -R '^bmsx_geometry_steps_tests$' --output-on-failure
-```
-
-The runtime replay test can also consume runners from a completed native
+Rewind and replay run on the TypeScript host, the C++ host and the libretro
+core: `npm test -- runtime-replay`, or with runners from a completed native
 Release build: `npm test -- runtime-replay --native-build-dir build-cpp-tests`.
-Build the replay targets first (the command without that flag does this) and
-rebuild them after native source changes. Replay uses a dedicated
-audio/video/input cartridge. It compares small observations after real restore,
-seek, playback, and branching, not encoded state blobs. The desktop and
-SNES Mini rewind retention policies are tested separately by CTest.
-The cartridge, terminal, BIOS-float, frame-evaluation, GC stress, coroutine,
-table-iteration and symbol conformance commands also accept
-`BMSX_TEST_NATIVE_BUILD_DIR` to use an existing build without running CMake.
-The firmware scope, table, coroutine and GC conformance runs batch ordinary
-guest cases into shared ROMs; the host steps in only at real suspension,
-interrupt, completion or collection boundaries.
+Replay uses a dedicated audio/video/input cartridge and compares small
+observations after real restore, seek, playback and branching.
 
-Run the Node areas, ROM packer, Debug CTest, headless conformance and the two
-headless host presentation scenarios together in one memory budget with:
+Run the Node areas, the ROM packer, rewind and the BIOS builtins together in
+one memory budget with:
 
 ```bash
-npm test -- headless build-cpp-tests build-cpp-tests-debug
+npm test -- headless build-cpp-tests
 ```
 
-Use Release and Debug builds with `BMSX_BUILD_TESTS=ON`, in that order.
-Build all test targets in the Debug tree. The Release tree
-needs `bmsx_runtime_replay_conformance_runner`, `bmsx_host_rewind_conformance_runner`,
-and `bmsx_libretro_rewind_conformance_runner`, plus `bmsx_terminal_conformance_runner`,
-`bmsx_frame_evaluation_runner`, and `bmsx_gc_stress_runner`,
-as well as `bmsx_numeric32_tests`, `bmsx_value32_tests`,
-and `bmsx_value_storage_tests` for the machine cases. It also
-needs `bmsx_coroutine_runner` and `bmsx_cpu32_tests`.
-Rebuild these binaries after native changes.
-The headless command does not build C++; it refreshes the required ROMs and
-Node tooling through the normal artifact cache. Chromium, desktop/OS and
-hardware checks still have separate entrypoints.
+The Release tree (`BMSX_BUILD_TESTS=ON`) needs `bmsx_program_runner`,
+`bmsx_execute_rom`, `bmsx_monitor_runner` and the three rewind runners
+(`bmsx_runtime_replay_conformance_runner`, `bmsx_host_rewind_conformance_runner`,
+`bmsx_libretro_rewind_conformance_runner`).
 
 For routine integration on Linux/WSL, run the automated suite with:
 
@@ -298,30 +273,11 @@ For routine integration on Linux/WSL, run the automated suite with:
 npm test -- suite build-cpp-tests build-cpp-tests-debug
 ```
 
-Enable `BMSX_BUILD_LIBRETRO_HOST=ON` and `BMSX_BUILD_EGL_TESTS=ON` in the Debug
-tree and build it first, so CTest also exercises SDL host and offscreen EGL.
-Build the Release libretro core with GLES2 enabled. The packaged host checks
-reuse that core and the Debug SDL host without running a second C++ build.
-Install Chromium with `npx playwright install chromium` and have the `codex`
-CLI on PATH for the local Studio transport checks. The suite runs the headless
-groups, the platform tests (including Studio, Chromium and SNES Mini tooling),
-the headless authoring workflow, and native renderer parity.
-The standalone renderer parity entrypoint still prepares its own products.
-This is not a physical SNES Mini, a Windows Job Object, an
-external desktop clipboard (`tests/platform/studio_external_clipboard.test.ts`), or a run of the manually
-selected cart and IDE scenarios. The long bare-metal demo is an explicit
-diagnostic (`npm test -- presentation bare-metal-frame-scan`). The default renderer parity check keeps
-only the BIOS monitor smoke and consecutive GX/depth-mesh frames.
-
-`npm test -- platform` runs just the platform tests and refreshes their shared
-packaged inputs once; followed by test files, it refreshes those inputs and
-runs only these files. Use `npm test -- <test files>` while editing and the suite
-for integration.
-
-Use `npm test -- browser-platform` for the browser-host fixtures, including
-real Chromium input, media and rendering. Install the matching browser with
-`npx playwright install chromium` if needed. This does not run Studio's
-end-to-end workflows or the desktop clipboard tests.
+It runs the headless groups, the browser player smoke test
+(`npm test -- browser-platform`; install Chromium with
+`npx playwright install chromium`) and native renderer parity. Build the
+Release libretro core with GLES2 and the Debug tree with
+`BMSX_BUILD_LIBRETRO_HOST=ON` first.
 
 All test scripts use `scripts/test.sh`: a shared cgroup v2 `memory.max` cap of
 **at most 8 GiB** for the test process and its ordinary subprocesses. Existing
@@ -352,7 +308,7 @@ systemd paths do not.
 Select the delegated parent explicitly:
 
 ```bash
-BMSX_TEST_CGROUP_PARENT=/sys/fs/cgroup/bmsx-tests npm test -- tests/platform/test_runner.test.mjs
+BMSX_TEST_CGROUP_PARENT=/sys/fs/cgroup/bmsx-tests npm test -- machine
 ```
 
 The same variable works with `npm run test:exec -- <command> [arguments...]`.
@@ -369,7 +325,7 @@ process-scope tests) can run outside it; this is a guardrail, not a sandbox.
 Run an explicit scenario test:
 
 ```bash
-npm test -- cart pietious tests/carts/pietious/pietious_room_reload_assert.lua
+npm test -- cart cartlib_test carts/cartlib_test/tests/timeline_assert.lua
 ```
 
 Important:
@@ -381,7 +337,7 @@ Important:
 - scenario tests are always explicit; the player does not auto-load assert modules
 - the ordinary player never scans `tests/` or auto-loads `<cart>_demo.json`
 - headless tooling timelines run unpaced, so the full scenario completes as fast as the emulator can simulate it
-- use `--capture-dir <dir>` with a headless timeline, guest test or IDE test to keep its images separate from the source directory; otherwise captures go in the source's sibling `screenshots/` directory
+- use `--capture-dir <dir>` with a headless timeline or guest test to keep its images separate from the source directory; otherwise captures go in the source's sibling `screenshots/` directory
 - `npm test -- cart <rom> <test-file>` is the explicit scenario-test path
 - Lua scenario tests run through the shared
   `ide/workbench/contrib/scenario_lab/execution_service.ts` owner; the headless

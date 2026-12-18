@@ -7,8 +7,4 @@ instead of consecutive pixels.
 
 Manual: [Horizontal sampling](../../docs/book1/pcrtc.md#sec-pcrtc-6-horizontal-source-sampling)
 
-Guest test:
-`tests/carts/pcrtc_sampling_manual/pcrtc_sampling_manual_assert.lua`.
-Timeline for the ordinary ROM, capturing frame 1:
-`tests/carts/pcrtc_sampling_manual/pcrtc_sampling_manual_demo.json` with
-`--ttl 5`. See [Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

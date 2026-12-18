@@ -7,6 +7,4 @@ NaN, references, nil deletion), and metatable `__index` lookups. It prints 18
 
 Manual: [Example: zero signs and inherited fields](../../docs/book1/cpu.md#sec-cpu-worked-values-signed-zero-and-inherited-fields)
 
-Guest test: `tests/carts/cpu_values_manual/cpu_values_manual_assert.lua`;
-timeline: `tests/carts/cpu_values_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

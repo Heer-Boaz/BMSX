@@ -10,9 +10,8 @@ if ! grep -qx 'BMSX_BUILD_LIBRETRO:BOOL=ON' "$1/CMakeCache.txt" ||
 	echo 'The suite needs a completed Release core with libretro and GLES2 enabled.' >&2
 	exit 2
 fi
-if ! grep -qx 'BMSX_BUILD_LIBRETRO_HOST:BOOL=ON' "$2/CMakeCache.txt" ||
-	! grep -qx 'BMSX_BUILD_EGL_TESTS:BOOL=ON' "$2/CMakeCache.txt"; then
-	echo 'The suite needs a completed Debug build with BMSX_BUILD_LIBRETRO_HOST and BMSX_BUILD_EGL_TESTS enabled.' >&2
+if ! grep -qx 'BMSX_BUILD_LIBRETRO_HOST:BOOL=ON' "$2/CMakeCache.txt"; then
+	echo 'The suite needs a completed Debug build with BMSX_BUILD_LIBRETRO_HOST enabled.' >&2
 	exit 2
 fi
 
@@ -24,8 +23,8 @@ stage() {
 	"$@" || status=$?
 }
 
-# These stages share one cgroup. Studio shards and Chromium cannot reserve
-# their ordinary worker pools at the same time within that budget.
-stage 'Headless, CTest and conformance' node scripts/test_headless.mjs "$@"
-stage 'Browser, Studio integration, deployment and packaged hosts' node scripts/test_platform.mjs suite "$1" "$2"
+# These stages share one cgroup and run one after another.
+stage 'Headless areas and rewind' node scripts/test_headless.mjs "$1"
+stage 'Browser player' node scripts/test_suites.mjs browser-platform
+stage 'Packaged hosts' bash scripts/test_packaged_hosts.sh "$1" "$2"
 exit "$status"

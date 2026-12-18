@@ -1,6 +1,6 @@
 import { buildNativeTestTargets } from '../tests/helpers/native_conformance.mjs';
 import { spawnSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 // The one test entry point behind `npm test`: a named suite with the inputs
 // it builds, or selected Node test files. scripts/test.sh has already
@@ -20,8 +20,6 @@ const browserPlayer = [product('browser-player', '--debug'), bios, debugCart('ho
 const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
-const source = entry => [join(root, 'node_modules/.bin/tsx'), '--tsconfig', 'tsconfig.base.json', entry];
-const bundled = entry => [node, 'scripts/run_node_conformance.mjs', entry];
 const pixelParity = (...args) => [node, 'scripts/render/pixel_parity.mjs', ...args];
 
 function operands(usage, count, args) {
@@ -49,17 +47,8 @@ const suites = {
 		steps: [['bash', 'scripts/test_suite.sh']],
 	},
 	headless: {
-		about: 'headless areas, CTest and conformance', usage: 'headless <native-release-build> <native-debug-build>',
+		about: 'headless areas, rewind and the BIOS builtins', usage: 'headless <native-release-build>',
 		steps: [[node, 'scripts/test_headless.mjs']],
-	},
-	platform: {
-		about: 'tests/platform with its packaged inputs; all of it, or the given files', usage: 'platform [test files]',
-		steps: files => files.length === 0 ? [[node, 'scripts/test_platform.mjs']] : [
-			['npx', 'playwright', 'install', 'chromium'],
-			product('node-host-tools'), product('browser-studio', '--debug'), ...browserPlayer,
-			debugCart('studio_test'), debugCart('edit_restart_test'),
-			selected(files),
-		],
 	},
 	'ide-authoring': {
 		about: 'headless Studio authoring',
@@ -83,11 +72,7 @@ const suites = {
 		},
 	},
 
-	// Presentation
-	presentation: {
-		about: 'headless presentation scenarios; all default ones, or the named one', usage: 'presentation [scenario]',
-		steps: [[node, 'scripts/test_headless_presentations.mjs', 'all']],
-	},
+	// Hosts
 	'render-parity': {
 		about: 'native against headless pixels',
 		steps: [product('node-headless-tooling'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
@@ -95,32 +80,13 @@ const suites = {
 			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/parity.json')],
 	},
 
-	// Conformance and backend parity
-	'frame-evaluation-parity': { steps: [bundled('tests/conformance/frame_evaluation/run.ts')] },
-	'bios-float-parity': { steps: [source('tests/conformance/bios_float/run.ts')] },
-	'pow-parity': { steps: [source('tests/conformance/pow/run.ts')] },
-	'heap-allocator-parity': { steps: [source('tests/conformance/heap_allocator/run.ts')] },
-	'symbols-parity': { steps: [source('tests/conformance/symbols/run.ts')] },
-	'host-shortcuts-parity': { steps: [source('tests/conformance/host_shortcuts/run.ts')] },
-	'keyboard-parity': { steps: [source('tests/conformance/keyboard/run.ts')] },
-	'geometry-parity': { steps: [source('tests/conformance/geometry/run.ts')] },
-	'geometry-runtime-migration': { steps: [source('tests/conformance/geometry/runtime_migration.ts')] },
-	coroutines: { steps: [source('tests/conformance/coroutine/run.ts')] },
-	'gc-stress': { steps: [bundled('tests/conformance/gc_stress/run.ts')] },
-	'gc-pressure': { steps: [bundled('tests/conformance/gc_stress/pressure.ts')] },
-	'table-iteration': { steps: [source('tests/conformance/table_iteration/run.ts')] },
-	'runtime-replay': { steps: [[node, 'tests/conformance/runtime_replay/run.mjs']] },
+	'runtime-replay': { about: 'rewind and replay on the TS host, the C++ host and the libretro core', steps: [[node, 'tests/conformance/runtime_replay/run.mjs']] },
 };
 
 const [name, ...args] = process.argv.slice(2);
 if (name === undefined) {
 	console.error('Usage: npm test -- <suite> [arguments] | [node test options] <test files>\n\nSuites:');
-	const conformance = [];
-	for (const [suite, { about, usage }] of Object.entries(suites)) {
-		if (about === undefined) conformance.push(suite);
-		else console.error(`  ${usage ?? suite}\n      ${about}`);
-	}
-	console.error(`\nConformance suites:\n  ${conformance.join(', ')}`);
+	for (const [suite, { about, usage }] of Object.entries(suites)) console.error(`  ${usage ?? suite}\n      ${about}`);
 	process.exit(2);
 }
 

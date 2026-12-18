@@ -11,12 +11,6 @@ namespace {
 constexpr size_t MIN_GROWTH_BYTES = 256;
 }
 
-#if defined(BMSX_GC_STRESS)
-// Defined by the stress runner. Only its allocator translation unit uses this
-// seam; ordinary cores contain neither a callback nor a runtime mode check.
-void stressHeapAllocation(LuaHeap& heap);
-#endif
-
 LuaHeap::LuaHeap(CPU& cpu)
 	: m_cpu(cpu), m_targetAddress(cpu.heapAllocator().managementAddress() + HEAP_COLLECTION_TARGET_OFFSET),
 	  m_occupiedAddress(cpu.heapAllocator().managementAddress() + HEAP_LOGICAL_OCCUPIED_OFFSET),
@@ -37,9 +31,6 @@ size_t LuaHeap::usedBytes() const {
 }
 
 bool LuaHeap::prepareAllocation(size_t byteCount, size_t reservation, Value root0, Value root1, Value root2, u32 growingThread) {
-#if defined(BMSX_GC_STRESS)
-	stressHeapAllocation(*this);
-#endif
 	const size_t nextBytes = usedBytes() + byteCount;
 	const size_t limit = capacity();
 	if (nextBytes > limit) return false;

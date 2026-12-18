@@ -9,7 +9,4 @@ D looks the same as B on screen; only the output alpha differs.
 
 Manual: [Example: mixing](../../docs/book1/pcrtc.md#sec-pcrtc-7-composition-constant-coefficient-and-source-alpha)
 
-Guest test: `tests/carts/pcrtc_mix_manual/pcrtc_mix_manual_assert.lua`.
-Timeline for the ordinary ROM, capturing frames 1, 4, 7 and 10 (A to D):
-`tests/carts/pcrtc_mix_manual/pcrtc_mix_manual_demo.json` with `--ttl 5`.
 See [Building and running a cart](../README.md).

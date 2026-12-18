@@ -34,13 +34,6 @@ allocation was denied. Known allocation failure is never accepted as a passing
 test or retried without the cap. Processes delegated to external services are
 not ordinary descendants; this launcher is not a system-wide sandbox.
 
-The small Windows-only gate regressions are
-`tests/platform/test_windows_job.ps1`. They exercise exit propagation,
-descendant cleanup, timeout, rejection of a raised limit, and a 64 MiB job
-denying a 128 MiB untouched commit. The denial test fails explicitly if its
-notification is missing; it does not claim that Windows guarantees delivery.
-No 8 GiB allocation or BMSX runtime is needed for these gate checks.
-
 ## Identical-ROM interpreter comparison
 
 Build the C++ runner in a Release tree with `BMSX_BUILD_TESTS=ON`. Run the

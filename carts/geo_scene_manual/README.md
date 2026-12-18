@@ -18,7 +18,4 @@ Manual: [Example: two drones](../../docs/book1/geo.md#sec-geo-an-authored-sprite
 VRAM use: framebuffers at (0, 0) and (0, 256), each 256 × 192; the 64 × 64
 drone texture at (640, 0).
 
-Guest test: `tests/carts/geo_scene_manual/geo_scene_manual_assert.lua`.
-Playback timeline: `tests/carts/geo_scene_manual/geo_scene_manual_demo.json`
-with `--ttl 5`; it captures the six pictures at frames 4, 13, 22, 31, 40 and
-49. See [Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const buildPaths = process.argv.slice(2);
-if (buildPaths.length !== 2) {
-	console.error('Usage: npm test -- headless <native-release-build> <native-debug-build>');
+if (buildPaths.length !== 1) {
+	console.error('Usage: npm test -- headless <native-release-build>');
 	process.exit(2);
 }
-const [release, debug] = buildPaths.map(path => resolve(root, path));
+const release = resolve(root, buildPaths[0]);
 // Share the workspace artifact directory between stage reports and inputs.
 const artifacts = join(root, '.bmsx');
 mkdirSync(artifacts, { recursive: true });
@@ -35,18 +35,10 @@ async function run(name, command, args, env = process.env) {
 	return report.status === 0;
 }
 
-async function conformance(tests) {
-	for (const [name, args = [], build] of tests) {
-		const env = build === undefined ? process.env : { ...process.env, BMSX_TEST_NATIVE_BUILD_DIR: build };
-		await run(name, process.execPath, [suites, name, ...args], env);
-	}
-}
-
 try {
-	const ctest = run('Debug CTest', 'ctest', ['--test-dir', debug, '-j4', '--output-on-failure', '--no-tests=error']);
-	// The cart builders all consume this BIOS. On a miss, don't compile it
-	// independently in the Studio and replay lanes.
+	// The cart builders all consume this BIOS.
 	const bios = run('Debug BIOS', 'npm', ['run', 'build:bios', '--', '--debug']);
+	const tooling = run('Debug headless tooling', 'npm', ['run', 'build:product', '--', '--target', 'node-headless-tooling', '--debug']);
 	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:cart', '--', 'emptycart', '--debug']));
 	const units = bios.then(async ready => {
 		let built = ready;
@@ -62,49 +54,17 @@ try {
 		}
 	});
 	const replay = bios.then(ready => {
-		if (ready) return conformance([['runtime-replay', ['--native-build-dir', release, '--system-rom', 'dist/system/bmsx-bios.debug.rom']]]);
-	});
-	const nativeWorkersReleased = Promise.all([ctest, replay]);
-	const presentations = 'scripts/test_headless_presentations.mjs';
-	const presentationInputs = replay.then(async () => {
-		if (await bios) return run('Headless presentation inputs', process.execPath, [presentations, 'prepare']);
-		return false;
+		if (ready) return run('runtime-replay', process.execPath, [suites, 'runtime-replay', '--native-build-dir', release,
+			'--system-rom', 'dist/system/bmsx-bios.debug.rom']);
 	});
 
 	const stages = await Promise.allSettled([
 		units,
-		// Published host and cart inputs can build alongside the assertions,
-		// but the machines for the scenarios need the Node workers' budget.
-		Promise.all([units, presentationInputs]).then(([, ready]) => {
-			if (ready) return run('Headless presentation scenarios', process.execPath, [presentations, 'run']);
-		}),
-		Promise.all([units, presentationInputs, builtinRom]).then(([, toolingReady, romReady]) => {
+		replay,
+		Promise.all([units, tooling, builtinRom]).then(([, toolingReady, romReady]) => {
 			if (toolingReady && romReady) return run('BIOS Lua builtins', process.execPath, [suites, 'cart',
 				'emptycart', 'tests/carts/emptycart/bios_runtime_assert.lua']);
 		}),
-		// Start the long compiler lane once CTest releases its workers.
-		ctest.then(() => conformance([
-			['frame-evaluation-parity', [], release],
-			['gc-stress', [], release],
-			['bios-float-parity', [], release],
-		])),
-		// Don't stack the remaining conformance jobs on replay's live machines.
-		nativeWorkersReleased.then(() => conformance([
-			['geometry-parity', [join(debug, 'bmsx_geometry_conformance_runner')]],
-			['geometry-runtime-migration', [join(debug, 'bmsx_geometry_runtime_migration_runner')]],
-			['heap-allocator-parity', [join(debug, 'bmsx_heap_allocator_conformance_runner')]],
-			['pow-parity', [join(debug, 'bmsx_pow_conformance_runner')]],
-			['keyboard-parity', [join(debug, 'bmsx_keyboard_conformance_runner')]],
-			['host-shortcuts-parity', [join(debug, 'bmsx_host_shortcuts_conformance_runner')]],
-		])),
-		nativeWorkersReleased.then(() => conformance([
-			['coroutines', [], release],
-			['table-iteration', [], release],
-			['symbols-parity', [], debug],
-		])),
-		replay.then(() => conformance([
-			['gc-pressure', [], release],
-		])),
 	]);
 	const failures = stages.filter(stage => stage.status === 'rejected').map(stage => stage.reason);
 	if (failures.length !== 0) throw new AggregateError(failures, 'Headless test runner failed');

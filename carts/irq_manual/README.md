@@ -9,7 +9,6 @@ drawn.
 
 Manual: [Programming example: GPU marker](../../docs/book1/irq.md#sec-irq-program-and-service-a-gpu-marker)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/irq_manual/irq_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

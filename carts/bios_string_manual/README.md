@@ -7,5 +7,4 @@ lines.
 
 Manual: [BIOS String library](../../docs/book1/bios-string.md#sec-bios-string-example-codepoints-and-mapped-utf-8)
 
-Timeline: `tests/carts/bios_string_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

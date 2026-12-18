@@ -10,6 +10,4 @@ with the counts and sums.
 
 Manual: [Numeric for](../../docs/book1/blua-programs.md#sec-blua-programs-numeric-for)
 
-Guest test: `tests/carts/loops_manual/loops_manual_assert.lua`. Timeline for
-the ordinary ROM: `tests/carts/loops_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

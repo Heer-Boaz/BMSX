@@ -14,7 +14,6 @@ option(BMSX_BUILD_LIBRETRO_HOST "Build libretro host executable" OFF)
 option(BMSX_BUILD_SDL "Build SDL standalone executable" OFF)
 option(BMSX_BUILD_TESTS "Build unit tests" OFF)
 option(BMSX_ARM32_DISPATCH "Use the ARM32 assembly interpreter for scalar execution" OFF)
-option(BMSX_BUILD_EGL_TESTS "Build headless EGL renderer conformance tests (requires GLES2 and EGL 1.5)" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
 option(BMSX_DIAGNOSTIC_GEO "Report overlap work and thread CPU time per libretro run (Linux)" OFF)
 option(BMSX_DIAGNOSTIC_APU "Measure APU and libretro audio blocks for timing reports" OFF)
@@ -668,249 +667,58 @@ endif()
 # ======================================================================# Tests
 # ======================================================================
 if(BMSX_BUILD_TESTS)
-	enable_testing()
-	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-		add_executable(bmsx_snesmini_input_merge_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/snesmini_input_merge_test.c
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
-		)
-		target_include_directories(bmsx_snesmini_input_merge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy)
-		add_test(NAME bmsx_snesmini_input_merge_tests COMMAND bmsx_snesmini_input_merge_tests)
-		add_executable(bmsx_snesmini_input_proxy_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/snesmini_input_proxy_test.c
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
-		)
-		target_include_directories(bmsx_snesmini_input_proxy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy)
-		add_test(NAME bmsx_snesmini_input_proxy_tests COMMAND bmsx_snesmini_input_proxy_tests)
-		set_tests_properties(bmsx_snesmini_input_proxy_tests PROPERTIES TIMEOUT 10)
-	endif()
-	add_executable(bmsx_gx_gpu_dirty_regions_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gx_gpu_dirty_regions_test.cpp)
-	target_include_directories(bmsx_gx_gpu_dirty_regions_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_gx_gpu_dirty_regions_tests COMMAND bmsx_gx_gpu_dirty_regions_tests)
-	add_executable(bmsx_heap_allocator_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/heap_allocator_conformance_runner.cpp)
-	target_link_libraries(bmsx_heap_allocator_conformance_runner PRIVATE bmsx_core)
+	# Runners the test suites drive, and benchmarks. Tests protect contracts
+	# through programs that both machines run; see tests/CONTRACTS.md.
+	add_executable(bmsx_program_runner
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/program_runner.cpp
+	)
+	target_link_libraries(bmsx_program_runner PRIVATE bmsx_host_support)
+
+	add_executable(bmsx_execute_rom ../../tests/cpp/execute_rom.cpp)
+	target_link_libraries(bmsx_execute_rom PRIVATE bmsx_core)
 	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_heap_allocator_conformance_runner PRIVATE -static-libstdc++ -static-libgcc)
+		target_link_options(bmsx_execute_rom PRIVATE -static-libstdc++ -static-libgcc)
 	endif()
-	add_executable(bmsx_pow_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/pow_conformance_runner.cpp)
-	target_link_libraries(bmsx_pow_conformance_runner PRIVATE bmsx_core)
-	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_pow_conformance_runner PRIVATE -static-libstdc++ -static-libgcc)
-	endif()
-	add_executable(bmsx_geometry_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_conformance_runner.cpp)
-	target_link_libraries(bmsx_geometry_conformance_runner PRIVATE bmsx_core)
-	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_geometry_conformance_runner PRIVATE -static-libstdc++ -static-libgcc)
-	endif()
-	add_executable(bmsx_geometry_steps_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_steps_test.cpp)
-	target_link_libraries(bmsx_geometry_steps_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_geometry_steps_tests COMMAND bmsx_geometry_steps_tests)
-	add_executable(bmsx_geometry_xform_intervals_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_xform_intervals_test.cpp)
-	target_link_libraries(bmsx_geometry_xform_intervals_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_geometry_xform_intervals_tests COMMAND bmsx_geometry_xform_intervals_tests)
-	add_executable(bmsx_geometry_sat_intervals_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_sat_intervals_test.cpp)
-	target_link_libraries(bmsx_geometry_sat_intervals_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_geometry_sat_intervals_tests COMMAND bmsx_geometry_sat_intervals_tests)
-	add_library(bmsx_test_rom OBJECT ../../tests/cpp/support/blua32_test_rom.cpp)
-	target_link_libraries(bmsx_test_rom PRIVATE bmsx_core)
-	set(BMSX_TEST_ROM_OBJECTS $<TARGET_OBJECTS:bmsx_test_rom>)
-	add_executable(bmsx_heap_floor_tests ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/heap_floor_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_heap_floor_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_heap_floor_tests COMMAND bmsx_heap_floor_tests)
 
-	add_executable(bmsx_libretro_host_frame_pacer_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_frame_pacer_test.c
-		${BMSX_LIBRETRO_HOST_DIR}/frame_pacer.c
+	add_executable(bmsx_monitor_runner
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/monitor_runner.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
+		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	)
-	target_include_directories(bmsx_libretro_host_frame_pacer_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-	add_test(NAME bmsx_libretro_host_frame_pacer_tests COMMAND bmsx_libretro_host_frame_pacer_tests)
+	target_link_libraries(bmsx_monitor_runner PRIVATE bmsx_host_support bmsx_rom_image)
+	target_include_directories(bmsx_monitor_runner PRIVATE ${BMSX_LIBRETRO_DIR})
 
-	add_executable(bmsx_libretro_host_frame_timing_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_frame_timing_test.c
-		${BMSX_LIBRETRO_HOST_DIR}/frame_timing.c
-		${BMSX_LIBRETRO_HOST_DIR}/execution_profile.c
+	# Rewind and replay: tests/conformance/runtime_replay.
+	add_executable(bmsx_runtime_replay_conformance_runner
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_replay_conformance_runner.cpp
+		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
+		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	)
-	target_include_directories(bmsx_libretro_host_frame_timing_tests PRIVATE
-		${BMSX_LIBRETRO_HOST_DIR}
-		${BMSX_LIBRETRO_DIR}
-	)
-	add_test(NAME bmsx_libretro_host_frame_timing_tests COMMAND bmsx_libretro_host_frame_timing_tests)
-
-	add_executable(bmsx_libretro_host_core_options_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_core_options_test.c
-		${BMSX_LIBRETRO_HOST_DIR}/core_options.c
-	)
-	target_include_directories(bmsx_libretro_host_core_options_tests PRIVATE
-		${BMSX_LIBRETRO_HOST_DIR}
-		${BMSX_LIBRETRO_DIR}
-	)
-	add_test(NAME bmsx_libretro_host_core_options_tests COMMAND bmsx_libretro_host_core_options_tests)
-
-	add_executable(bmsx_libretro_host_shortcuts_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_shortcuts_test.c
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_include_directories(bmsx_libretro_host_shortcuts_tests PRIVATE
-		${BMSX_LIBRETRO_DIR}
-	)
-	add_test(NAME bmsx_libretro_host_shortcuts_tests COMMAND bmsx_libretro_host_shortcuts_tests)
-
-	add_executable(bmsx_libretro_host_software_frame_blitter_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_software_frame_blitter_test.c
-		${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-		${BMSX_LIBRETRO_HOST_DIR}/software_frame_blitter.c
-	)
-	target_include_directories(bmsx_libretro_host_software_frame_blitter_tests PRIVATE
-		${BMSX_LIBRETRO_HOST_DIR}
-	)
-	add_test(
-		NAME bmsx_libretro_host_software_frame_blitter_tests
-		COMMAND bmsx_libretro_host_software_frame_blitter_tests
-	)
-
-	if(UNIX AND NOT APPLE)
-		if(BMSX_ENABLE_GLES2 OR BMSX_BUILD_LIBRETRO_HOST)
-			foreach(platform IN ITEMS fbdev snesmini)
-				add_executable(bmsx_libretro_host_video_context_${platform}_tests
-					${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_video_context_test.c
-					${BMSX_LIBRETRO_HOST_DIR}/video_context.c
-					${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-				)
-				target_include_directories(bmsx_libretro_host_video_context_${platform}_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-				target_link_libraries(bmsx_libretro_host_video_context_${platform}_tests PRIVATE dl)
-				target_link_options(bmsx_libretro_host_video_context_${platform}_tests PRIVATE
-					LINKER:--wrap=open LINKER:--wrap=ioctl LINKER:--wrap=close LINKER:--wrap=mmap LINKER:--wrap=munmap)
-				if(platform STREQUAL "snesmini")
-					target_compile_definitions(bmsx_libretro_host_video_context_${platform}_tests PRIVATE BMSX_LIBRETRO_HOST_SNESMINI=1)
-				endif()
-				add_test(NAME bmsx_libretro_host_video_context_${platform}_tests COMMAND bmsx_libretro_host_video_context_${platform}_tests)
-			endforeach()
-
-			add_executable(bmsx_libretro_host_input_timeline_tests
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_input_timeline_test.c
-				${BMSX_LIBRETRO_HOST_DIR}/input_timeline.c
-				${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
-				${BMSX_LIBRETRO_HOST_DIR}/video_presenter.c
-				${BMSX_LIBRETRO_HOST_DIR}/software_frame_blitter.c
-				${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-			)
-			target_include_directories(bmsx_libretro_host_input_timeline_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
-			target_link_libraries(bmsx_libretro_host_input_timeline_tests PRIVATE m)
-			add_test(NAME bmsx_libretro_host_input_timeline_tests COMMAND bmsx_libretro_host_input_timeline_tests)
-		endif()
-		if(BMSX_BUILD_LIBRETRO_HOST AND NOT CMAKE_CROSSCOMPILING)
-			add_executable(bmsx_libretro_host_input_devices_tests
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_input_devices_test.c
-				${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-				${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
-				${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-			)
-			target_compile_definitions(bmsx_libretro_host_input_devices_tests PRIVATE BMSX_LIBRETRO_HOST_SDL=1)
-			target_include_directories(bmsx_libretro_host_input_devices_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
-			target_link_libraries(bmsx_libretro_host_input_devices_tests PRIVATE SDL2::SDL2)
-			add_test(NAME bmsx_libretro_host_input_devices_tests COMMAND bmsx_libretro_host_input_devices_tests)
-
-			add_executable(bmsx_libretro_host_sdl_ports_tests
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_sdl_ports_test.c
-				${BMSX_LIBRETRO_HOST_DIR}/input_devices.c
-				${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
-				${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-			)
-			target_compile_definitions(bmsx_libretro_host_sdl_ports_tests PRIVATE BMSX_LIBRETRO_HOST_SDL=1)
-			target_include_directories(bmsx_libretro_host_sdl_ports_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
-			target_link_libraries(bmsx_libretro_host_sdl_ports_tests PRIVATE SDL2::SDL2)
-			add_test(NAME bmsx_libretro_host_sdl_ports_tests COMMAND bmsx_libretro_host_sdl_ports_tests)
-		endif()
-		add_executable(bmsx_libretro_host_audio_queue_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_audio_queue_test.c
-			${BMSX_LIBRETRO_HOST_DIR}/audio_queue.c
+	target_link_libraries(bmsx_runtime_replay_conformance_runner PRIVATE bmsx_host_support bmsx_rom_image)
+	target_include_directories(bmsx_runtime_replay_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
+	foreach(runner IN ITEMS host_rewind libretro_rewind)
+		add_executable(bmsx_${runner}_conformance_runner
+			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/${runner}_conformance_runner.cpp
+			${BMSX_LIBRETRO_CORE_SOURCES}
 		)
-		target_include_directories(bmsx_libretro_host_audio_queue_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-		target_link_libraries(bmsx_libretro_host_audio_queue_tests PRIVATE pthread)
-		add_test(NAME bmsx_libretro_host_audio_queue_tests COMMAND bmsx_libretro_host_audio_queue_tests)
-		if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-			add_executable(bmsx_libretro_host_audio_output_tests
-				${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_host_audio_output_test.c
-				${BMSX_LIBRETRO_HOST_DIR}/audio_output.c
-				${BMSX_LIBRETRO_HOST_DIR}/audio_queue.c
-				${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c
-			)
-			target_include_directories(bmsx_libretro_host_audio_output_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-			target_link_libraries(bmsx_libretro_host_audio_output_tests PRIVATE pthread)
-			target_link_options(bmsx_libretro_host_audio_output_tests PRIVATE
-				-Wl,--wrap=open -Wl,--wrap=ioctl -Wl,--wrap=close -Wl,--wrap=pthread_setschedparam)
-			add_test(NAME bmsx_libretro_host_audio_output_tests COMMAND bmsx_libretro_host_audio_output_tests)
+		target_link_libraries(bmsx_${runner}_conformance_runner PRIVATE bmsx_host_support bmsx_blua32_tooling)
+		target_include_directories(bmsx_${runner}_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
+		if(BMSX_SNESMINI_TARGET)
+			target_compile_definitions(bmsx_${runner}_conformance_runner PRIVATE BMSX_PLATFORM_SNESMINI=1)
+			target_link_options(bmsx_${runner}_conformance_runner PRIVATE -static-libstdc++ -static-libgcc)
 		endif()
-	endif()
-	add_executable(bmsx_gx_gte_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gx_gte_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
+	endforeach()
+	target_sources(bmsx_libretro_rewind_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR}/entry.cpp)
+
+	# Benchmarks.
+	add_executable(bmsx_imgdec_throughput_benchmark
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/imgdec_throughput_benchmark.cpp
 	)
-	target_link_libraries(bmsx_gx_gte_tests PRIVATE bmsx_core bmsx_rom_tooling)
-	add_test(NAME bmsx_gx_gte_tests COMMAND bmsx_gx_gte_tests)
-
-	add_executable(bmsx_gx_gpu_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gx_gpu_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
+	target_link_libraries(bmsx_imgdec_throughput_benchmark PRIVATE bmsx_core)
+	add_executable(bmsx_table_lookup_benchmark
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_lookup_benchmark.cpp
 	)
-	target_link_libraries(bmsx_gx_gpu_tests PRIVATE bmsx_host_support bmsx_rom_tooling)
-	add_test(NAME bmsx_gx_gpu_tests COMMAND bmsx_gx_gpu_tests)
-
-	add_executable(bmsx_device_quantize_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/device_quantize_test.cpp
-	)
-	target_link_libraries(bmsx_device_quantize_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_device_quantize_tests COMMAND bmsx_device_quantize_tests)
-
-	add_executable(bmsx_host_system_atlas_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_system_atlas_test.cpp
-	)
-	target_link_libraries(bmsx_host_system_atlas_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_host_system_atlas_tests COMMAND bmsx_host_system_atlas_tests)
-
-	add_executable(bmsx_host_overlay_clip_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_overlay_clip_test.cpp
-	)
-	target_link_libraries(bmsx_host_overlay_clip_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_host_overlay_clip_tests COMMAND bmsx_host_overlay_clip_tests)
-
-	add_executable(bmsx_gx_gpu_span_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gx_gpu_span_test.cpp
-	)
-	target_link_libraries(bmsx_gx_gpu_span_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_gx_gpu_span_tests COMMAND bmsx_gx_gpu_span_tests)
-
-	add_executable(bmsx_video_presenter_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/video_presenter_test.cpp
-	)
-	target_link_libraries(bmsx_video_presenter_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_video_presenter_tests COMMAND bmsx_video_presenter_tests)
-
-	add_executable(bmsx_software_pixels_tests ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/software_pixels_test.cpp)
-	target_link_libraries(bmsx_software_pixels_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_software_pixels_tests COMMAND bmsx_software_pixels_tests)
-
-	add_executable(bmsx_crt_software_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/crt_software_test.cpp
-	)
-	target_link_libraries(bmsx_crt_software_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_crt_software_tests COMMAND bmsx_crt_software_tests)
-
-	if(UNIX AND NOT APPLE AND BMSX_ENABLE_GLES2)
-		add_executable(bmsx_gles2_draw_state_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gles2_draw_state_test.cpp
-			render/backend/gles2/draw_state.cpp)
-		target_include_directories(bmsx_gles2_draw_state_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-		add_test(NAME bmsx_gles2_draw_state_tests COMMAND bmsx_gles2_draw_state_tests)
-	endif()
-
+	target_link_libraries(bmsx_table_lookup_benchmark PRIVATE bmsx_core)
 	if(UNIX AND NOT APPLE AND BMSX_ENABLE_GLES2)
 		find_library(BMSX_TEST_EGL_LIBRARY EGL REQUIRED)
 		add_executable(bmsx_runtime_execution_benchmark
@@ -919,187 +727,18 @@ if(BMSX_BUILD_TESTS)
 			${BMSX_LIBRETRO_DIR}/presentation_state.cpp)
 		target_include_directories(bmsx_runtime_execution_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
 		target_link_libraries(bmsx_runtime_execution_benchmark PRIVATE bmsx_host_support bmsx_rom_image ${BMSX_TEST_EGL_LIBRARY})
-		configure_file("${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/support/gx_gpu_words_shader.h.in"
-			"${CMAKE_CURRENT_BINARY_DIR}/generated/tests/gx_gpu_words_shader.h" @ONLY)
-		add_executable(bmsx_gles2_gx_words_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gles2_gx_words_test.cpp
-			${BMSX_LIBRETRO_HOST_DIR}/video_context.c
-			${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c)
-		target_include_directories(bmsx_gles2_gx_words_tests PRIVATE
-			${CMAKE_CURRENT_BINARY_DIR}/generated/tests ${BMSX_LIBRETRO_HOST_DIR})
-		target_link_libraries(bmsx_gles2_gx_words_tests PRIVATE bmsx_host_support ${BMSX_TEST_EGL_LIBRARY} dl)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_gles2_gx_words_tests PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-		add_test(NAME bmsx_gles2_gx_words_tests COMMAND bmsx_gles2_gx_words_tests)
-		# Opt-in architecture probe: candidate mismatches are experimental results,
-		# not permission to change the installed renderer or relax normal tests.
-		add_executable(bmsx_gles2_vram_experiment
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gles2_vram_format_experiment.cpp
-			${BMSX_LIBRETRO_HOST_DIR}/video_context.c
-			${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c)
-		target_include_directories(bmsx_gles2_vram_experiment PRIVATE
-			${CMAKE_CURRENT_BINARY_DIR}/generated/tests ${BMSX_LIBRETRO_HOST_DIR})
-		target_link_libraries(bmsx_gles2_vram_experiment PRIVATE bmsx_host_support ${BMSX_TEST_EGL_LIBRARY} dl)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_gles2_vram_experiment PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-		if(BMSX_GLES2_SOFTWARE_GX)
-			add_executable(bmsx_software_gx_gles2_tests ../../tests/cpp/software_gx_gles2_test.cpp)
-			target_link_libraries(bmsx_software_gx_gles2_tests PRIVATE bmsx_host_support ${BMSX_TEST_EGL_LIBRARY})
-			add_test(NAME bmsx_software_gx_gles2_tests COMMAND bmsx_software_gx_gles2_tests)
-		else()
-		add_executable(bmsx_gx_gpu_textured_gles2_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gx_gpu_textured_gles2_test.cpp
-			${BMSX_LIBRETRO_HOST_DIR}/video_context.c
-			${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c)
-		target_include_directories(bmsx_gx_gpu_textured_gles2_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-		target_link_libraries(bmsx_gx_gpu_textured_gles2_tests PRIVATE bmsx_host_support ${BMSX_TEST_EGL_LIBRARY} dl)
-		target_link_options(bmsx_gx_gpu_textured_gles2_tests PRIVATE
-			LINKER:--wrap=glBindBuffer LINKER:--wrap=glBufferData LINKER:--wrap=glBufferSubData LINKER:--wrap=glReadPixels LINKER:--wrap=glDrawArrays LINKER:--wrap=glTexSubImage2D)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_gx_gpu_textured_gles2_tests PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-		add_test(NAME bmsx_gx_gpu_textured_gles2_tests COMMAND bmsx_gx_gpu_textured_gles2_tests)
-		endif()
-		add_executable(bmsx_gles_frame_worker_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gles_frame_worker_test.cpp
-			${BMSX_TEST_ROM_OBJECTS}
-			${BMSX_LIBRETRO_DIR}/entry.cpp
-			${BMSX_LIBRETRO_CORE_SOURCES})
-		target_include_directories(bmsx_gles_frame_worker_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_gles_frame_worker_tests PRIVATE bmsx_host_support bmsx_blua32_tooling ${BMSX_TEST_EGL_LIBRARY})
-		target_link_options(bmsx_gles_frame_worker_tests PRIVATE LINKER:--wrap=glDrawArrays)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_gles_frame_worker_tests PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-		add_test(NAME bmsx_gles_frame_worker_tests COMMAND bmsx_gles_frame_worker_tests)
-		set_tests_properties(bmsx_gles_frame_worker_tests PROPERTIES TIMEOUT 120)
-		add_executable(bmsx_crt_gles2_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/crt_gles2_test.cpp
-			${BMSX_LIBRETRO_HOST_DIR}/video_context.c
-			${BMSX_LIBRETRO_HOST_DIR}/host_fatal.c)
-		target_include_directories(bmsx_crt_gles2_tests PRIVATE ${BMSX_LIBRETRO_HOST_DIR})
-		target_link_libraries(bmsx_crt_gles2_tests PRIVATE bmsx_host_support ${BMSX_TEST_EGL_LIBRARY} dl)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_crt_gles2_tests PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-		add_test(NAME bmsx_crt_gles2_tests COMMAND bmsx_crt_gles2_tests)
-		add_test(NAME bmsx_crt_gles2_scale1_tests COMMAND bmsx_crt_gles2_tests --scale 1)
 	endif()
-
-	if(BMSX_BUILD_EGL_TESTS)
-		if(NOT BMSX_ENABLE_GLES2)
-			message(FATAL_ERROR "BMSX_BUILD_EGL_TESTS requires BMSX_ENABLE_GLES2")
+	if(BMSX_DIAGNOSTIC_CPU_TIMING)
+		add_executable(bmsx_lua_rebuild_benchmark
+			../../tests/cpp/lua_rebuild_benchmark.cpp
+			common/mmap_file.cpp
+			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
+		target_include_directories(bmsx_lua_rebuild_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
+		target_link_libraries(bmsx_lua_rebuild_benchmark PRIVATE bmsx_core bmsx_rom_image)
+		if(BMSX_SNESMINI_TARGET)
+			target_link_options(bmsx_lua_rebuild_benchmark PRIVATE -static-libstdc++ -static-libgcc)
 		endif()
-		find_package(PkgConfig REQUIRED)
-		pkg_check_modules(EGL REQUIRED IMPORTED_TARGET egl>=1.5)
-		add_executable(bmsx_host_overlay_gles2_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_overlay_gles2_test.cpp
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_overlay_gles2_batch_test.cpp
-		)
-		target_link_libraries(bmsx_host_overlay_gles2_tests PRIVATE bmsx_host_support PkgConfig::EGL)
-		target_link_options(bmsx_host_overlay_gles2_tests PRIVATE
-			LINKER:--wrap=glBufferData LINKER:--wrap=glDrawArrays LINKER:--wrap=glTexParameteri)
-		add_test(NAME bmsx_host_overlay_gles2_tests COMMAND bmsx_host_overlay_gles2_tests)
-		add_executable(bmsx_game_capture_tests ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/game_capture_test.cpp)
-		target_link_libraries(bmsx_game_capture_tests PRIVATE bmsx_host_support PkgConfig::EGL)
-		add_test(NAME bmsx_game_capture_tests COMMAND bmsx_game_capture_tests)
 	endif()
-
-	add_executable(bmsx_glyph_runs_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/glyph_runs_test.cpp
-	)
-	target_link_libraries(bmsx_glyph_runs_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_glyph_runs_tests COMMAND bmsx_glyph_runs_tests)
-
-	add_executable(bmsx_dma_controller_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/dma_controller_test.cpp
-	)
-	target_link_libraries(bmsx_dma_controller_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_dma_controller_tests COMMAND bmsx_dma_controller_tests)
-
-	add_executable(bmsx_gpu_command_timeline_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/gpu_command_timeline_test.cpp
-	)
-	target_link_libraries(bmsx_gpu_command_timeline_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_gpu_command_timeline_tests COMMAND bmsx_gpu_command_timeline_tests)
-
-	add_executable(bmsx_cartridge_controller_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_controller_test.cpp
-	)
-	target_link_libraries(bmsx_cartridge_controller_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_cartridge_controller_tests COMMAND bmsx_cartridge_controller_tests)
-
-	add_executable(bmsx_cartridge_card_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_card_test.cpp
-	)
-	target_link_libraries(bmsx_cartridge_card_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_cartridge_card_tests COMMAND bmsx_cartridge_card_tests)
-
-	add_executable(bmsx_cartridge_manifest_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_manifest_test.cpp
-	)
-	target_link_libraries(bmsx_cartridge_manifest_tests PRIVATE bmsx_rom_image)
-	add_test(NAME bmsx_cartridge_manifest_tests COMMAND bmsx_cartridge_manifest_tests)
-
-	add_executable(bmsx_rompack_format_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/rompack_format_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_rompack_format_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_rompack_format_tests COMMAND bmsx_rompack_format_tests)
-
-	add_executable(bmsx_blua32_media_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/blua32_media_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_blua32_media_tests PRIVATE bmsx_blua32_tooling)
-	add_test(NAME bmsx_blua32_media_tests COMMAND bmsx_blua32_media_tests)
-
-	add_executable(bmsx_symbols_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/symbols_conformance_runner.cpp
-	)
-	target_link_libraries(bmsx_symbols_conformance_runner PRIVATE bmsx_blua32_tooling)
-
-	add_executable(bmsx_imgdec_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/imgdec_test.cpp
-	)
-	target_link_libraries(bmsx_imgdec_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_imgdec_tests COMMAND bmsx_imgdec_tests)
-
-	add_executable(bmsx_imgdec_throughput_benchmark
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/imgdec_throughput_benchmark.cpp
-	)
-	target_link_libraries(bmsx_imgdec_throughput_benchmark PRIVATE bmsx_core)
-
-	add_executable(bmsx_audio_controller_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/audio_controller_test.cpp
-	)
-	target_link_libraries(bmsx_audio_controller_tests PRIVATE bmsx_host_support)
-	add_test(NAME bmsx_audio_controller_tests COMMAND bmsx_audio_controller_tests)
-
-	add_executable(bmsx_memory_bus_fault_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/memory_bus_fault_test.cpp
-	)
-	target_link_libraries(bmsx_memory_bus_fault_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_memory_bus_fault_tests COMMAND bmsx_memory_bus_fault_tests)
-
-
-	add_executable(bmsx_coroutine_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/coroutine_runner.cpp
-	)
-	target_link_libraries(bmsx_coroutine_runner PRIVATE bmsx_core)
-
-	add_executable(bmsx_program_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/program_runner.cpp
-	)
-	target_link_libraries(bmsx_program_runner PRIVATE bmsx_host_support)
-
-	add_executable(bmsx_frame_evaluation_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/frame_evaluation_runner.cpp
-	)
-	target_link_libraries(bmsx_frame_evaluation_runner PRIVATE bmsx_core)
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		add_executable(bmsx_trace_tick_cost
 			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
@@ -1120,334 +759,6 @@ if(BMSX_BUILD_TESTS)
 			target_compile_definitions(bmsx_luajit_compare_runner PRIVATE BMSX_COMPARE_ARM_TIMING_MODEL)
 			target_link_options(bmsx_luajit_compare_runner PRIVATE -static -no-pie)
 		endif()
-	endif()
-
-	add_executable(bmsx_binary_stream_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/binary_stream_test.cpp
-	)
-	target_link_libraries(bmsx_binary_stream_tests PRIVATE bmsx_binary_codec)
-	add_test(NAME bmsx_binary_stream_tests COMMAND bmsx_binary_stream_tests)
-	add_executable(bmsx_binary_codec_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/binary_codec_test.cpp
-	)
-	target_link_libraries(bmsx_binary_codec_tests PRIVATE bmsx_binary_codec)
-	add_test(NAME bmsx_binary_codec_tests COMMAND bmsx_binary_codec_tests)
-
-	add_executable(bmsx_object_storage_pool_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/object_storage_pool_test.cpp
-	)
-	target_include_directories(bmsx_object_storage_pool_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_object_storage_pool_tests COMMAND bmsx_object_storage_pool_tests)
-
-	add_executable(bmsx_small_block_pool_tests ../../tests/cpp/small_block_pool_test.cpp)
-	target_include_directories(bmsx_small_block_pool_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_small_block_pool_tests COMMAND bmsx_small_block_pool_tests)
-	add_executable(bmsx_execute_rom ../../tests/cpp/execute_rom.cpp)
-	target_link_libraries(bmsx_execute_rom PRIVATE bmsx_core)
-	add_executable(bmsx_value32_tests ../../tests/cpp/value32_test.cpp)
-	target_link_libraries(bmsx_value32_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_value32_tests COMMAND bmsx_value32_tests)
-	add_executable(bmsx_numeric32_tests ../../tests/cpp/numeric32_test.cpp spec/blua32/numeric.cpp)
-	target_include_directories(bmsx_numeric32_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_numeric32_tests COMMAND bmsx_numeric32_tests)
-	add_executable(bmsx_numeral_tests ../../tests/cpp/numeral_test.cpp)
-	target_link_libraries(bmsx_numeral_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_numeral_tests COMMAND bmsx_numeral_tests)
-	add_executable(bmsx_value_storage_tests ../../tests/cpp/value_storage_test.cpp)
-	target_include_directories(bmsx_value_storage_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_value_storage_tests COMMAND bmsx_value_storage_tests)
-	add_executable(bmsx_heap_reference_tests ../../tests/cpp/heap_reference_test.cpp ${BMSX_TEST_ROM_OBJECTS})
-	target_link_libraries(bmsx_heap_reference_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_heap_reference_tests COMMAND bmsx_heap_reference_tests)
-	add_executable(bmsx_table_storage_pool_tests ../../tests/cpp/table_storage_pool_test.cpp)
-	target_link_libraries(bmsx_table_storage_pool_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_table_storage_pool_tests COMMAND bmsx_table_storage_pool_tests)
-	if(BMSX_SNESMINI_TARGET)
-		target_link_options(bmsx_small_block_pool_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_execute_rom PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_value32_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_numeric32_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_numeral_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_value_storage_tests PRIVATE -static-libstdc++ -static-libgcc)
-		target_link_options(bmsx_table_storage_pool_tests PRIVATE -static-libstdc++ -static-libgcc)
-	endif()
-
-	add_executable(bmsx_runtime_save_state_codec_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_save_state_codec_test.cpp
-	)
-	target_link_libraries(bmsx_runtime_save_state_codec_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_runtime_save_state_codec_tests COMMAND bmsx_runtime_save_state_codec_tests)
-
-
-
-	# Link the instrumented allocator directly, instead of the archive's ordinary
-	# allocator object. No other test or product target enables allocation stress.
-	add_executable(bmsx_gc_stress_runner ../../tests/cpp/gc_stress_runner.cpp machine/cpu/heap/lua_heap.cpp)
-	target_compile_definitions(bmsx_gc_stress_runner PRIVATE BMSX_GC_STRESS=1)
-	target_link_libraries(bmsx_gc_stress_runner PRIVATE bmsx_core)
-
-
-
-	if(BMSX_DIAGNOSTIC_CPU_TIMING)
-		add_executable(bmsx_lua_rebuild_benchmark
-			../../tests/cpp/lua_rebuild_benchmark.cpp
-			common/mmap_file.cpp
-			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
-		target_include_directories(bmsx_lua_rebuild_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_lua_rebuild_benchmark PRIVATE bmsx_core bmsx_rom_image)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_lua_rebuild_benchmark PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-	endif()
-	if(BMSX_SNESMINI_TARGET)
-	endif()
-
-	add_executable(bmsx_value_conversion_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/value_conversion_test.cpp
-	)
-	target_link_libraries(bmsx_value_conversion_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_value_conversion_tests COMMAND bmsx_value_conversion_tests)
-	add_executable(bmsx_value_classification_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/value_classification_test.cpp
-	)
-	target_link_libraries(bmsx_value_classification_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_value_classification_tests COMMAND bmsx_value_classification_tests)
-
-	add_executable(bmsx_table_inspection_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_inspection_test.cpp
-	)
-	target_link_libraries(bmsx_table_inspection_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_table_inspection_tests COMMAND bmsx_table_inspection_tests)
-	add_executable(bmsx_table_lookup_benchmark
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_lookup_benchmark.cpp
-	)
-	target_link_libraries(bmsx_table_lookup_benchmark PRIVATE bmsx_core)
-	add_executable(bmsx_table_string_key_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_string_key_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_table_string_key_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_table_string_key_tests COMMAND bmsx_table_string_key_tests)
-
-	add_executable(bmsx_string_pool_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/string_pool_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_string_pool_tests PRIVATE bmsx_core bmsx_blua32_tooling)
-	add_test(NAME bmsx_string_pool_tests COMMAND bmsx_string_pool_tests)
-
-	add_executable(bmsx_word_fifo_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/word_fifo_test.cpp
-	)
-	target_include_directories(bmsx_word_fifo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	add_test(NAME bmsx_word_fifo_tests COMMAND bmsx_word_fifo_tests)
-
-	add_executable(bmsx_input_controller_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/input_controller_test.cpp
-	)
-	target_link_libraries(bmsx_input_controller_tests PRIVATE bmsx_core)
-	add_test(NAME bmsx_input_controller_tests COMMAND bmsx_input_controller_tests)
-
-	add_executable(bmsx_system_controller_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/system_controller_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_system_controller_tests PRIVATE bmsx_core bmsx_rom_tooling)
-	add_test(NAME bmsx_system_controller_tests COMMAND bmsx_system_controller_tests)
-
-	add_executable(bmsx_frame_scheduler_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/frame_scheduler_test.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/support/boot_rom_fixture.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_frame_scheduler_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-	add_test(NAME bmsx_frame_scheduler_tests COMMAND bmsx_frame_scheduler_tests)
-
-	add_executable(bmsx_ram_history_tests ../../tests/cpp/ram_history_test.cpp)
-	target_link_libraries(bmsx_ram_history_tests PRIVATE bmsx_core)
-	if(BMSX_SNESMINI_TARGET)
-		# The SDK links libstdc++ statically, after the explicit libraries.
-		target_link_options(bmsx_ram_history_tests PRIVATE -pthread)
-	endif()
-	add_test(NAME bmsx_ram_history_tests COMMAND bmsx_ram_history_tests)
-
-	add_executable(bmsx_geometry_store_deadline_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_store_deadline_test.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-	)
-	target_link_libraries(bmsx_geometry_store_deadline_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-	add_test(NAME bmsx_geometry_store_deadline_tests COMMAND bmsx_geometry_store_deadline_tests)
-
-	add_executable(bmsx_geometry_runtime_migration_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/geometry_runtime_migration_runner.cpp)
-	target_link_libraries(bmsx_geometry_runtime_migration_runner PRIVATE bmsx_core)
-
-	add_executable(bmsx_libretro_save_state_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_save_state_test.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/support/boot_rom_fixture.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-		${BMSX_LIBRETRO_DIR}/content.cpp
-		${BMSX_LIBRETRO_DIR}/libretro_state.cpp
-		${BMSX_LIBRETRO_DIR}/mem_snapshot.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_libretro_save_state_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-	target_include_directories(bmsx_libretro_save_state_tests PRIVATE
-		${BMSX_LIBRETRO_DIR}
-	)
-	add_test(NAME bmsx_libretro_save_state_tests COMMAND bmsx_libretro_save_state_tests)
-
-	add_executable(bmsx_libretro_environment_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_environment_test.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/support/boot_rom_fixture.cpp
-		${BMSX_TEST_ROM_OBJECTS}
-		${BMSX_LIBRETRO_DIR}/entry.cpp
-		${BMSX_LIBRETRO_CORE_SOURCES}
-	)
-	target_link_libraries(bmsx_libretro_environment_tests PRIVATE bmsx_host_support bmsx_blua32_tooling)
-	target_include_directories(bmsx_libretro_environment_tests PRIVATE
-		${BMSX_LIBRETRO_DIR}
-	)
-	add_test(NAME bmsx_libretro_environment_tests COMMAND bmsx_libretro_environment_tests)
-
-	add_executable(bmsx_monitor_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/monitor_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
-		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-	)
-	target_link_libraries(bmsx_monitor_runner PRIVATE bmsx_host_support bmsx_rom_image)
-	target_include_directories(bmsx_monitor_runner PRIVATE ${BMSX_LIBRETRO_DIR})
-
-	add_executable(bmsx_runtime_replay_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_replay_conformance_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
-		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-	)
-	target_link_libraries(bmsx_runtime_replay_conformance_runner PRIVATE bmsx_host_support bmsx_rom_image)
-	target_include_directories(bmsx_runtime_replay_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
-
-	add_executable(bmsx_host_ui_input_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_ui_input_test.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/ui_input.cpp
-		${BMSX_LIBRETRO_DIR}/button_repeat.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_host_ui_input_tests PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_host_ui_input_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_host_ui_input_tests COMMAND bmsx_host_ui_input_tests)
-
-	add_executable(bmsx_libretro_input_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_input_test.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_libretro_input_tests PRIVATE bmsx_core)
-	target_include_directories(bmsx_libretro_input_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_libretro_input_tests COMMAND bmsx_libretro_input_tests)
-
-	add_executable(bmsx_host_shortcuts_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_shortcuts_conformance_runner.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_host_shortcuts_conformance_runner PRIVATE bmsx_core)
-	target_include_directories(bmsx_host_shortcuts_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
-
-	add_executable(bmsx_host_keyboard_interaction_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_keyboard_interaction_test.cpp
-		${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
-		${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/ui_input.cpp
-		${BMSX_LIBRETRO_DIR}/button_repeat.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_host_keyboard_interaction_tests PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_host_keyboard_interaction_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_host_keyboard_interaction_tests COMMAND bmsx_host_keyboard_interaction_tests)
-
-	add_executable(bmsx_keyboard_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/keyboard_conformance_runner.cpp
-		${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
-		${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/ui_input.cpp
-		${BMSX_LIBRETRO_DIR}/button_repeat.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_keyboard_conformance_runner PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_keyboard_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
-
-	add_executable(bmsx_on_screen_keyboard_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/on_screen_keyboard_test.cpp
-		${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_on_screen_keyboard_tests PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_on_screen_keyboard_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_on_screen_keyboard_tests COMMAND bmsx_on_screen_keyboard_tests)
-
-	add_executable(bmsx_host_on_screen_keyboard_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_on_screen_keyboard_test.cpp
-		${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_host_on_screen_keyboard_tests PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_host_on_screen_keyboard_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_host_on_screen_keyboard_tests COMMAND bmsx_host_on_screen_keyboard_tests)
-
-	add_executable(bmsx_host_overlay_menu_tests
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/host_overlay_menu_test.cpp
-		${BMSX_LIBRETRO_DIR}/button_repeat.cpp
-		${BMSX_LIBRETRO_DIR}/host_overlay_menu.cpp
-		${BMSX_LIBRETRO_DIR}/host_keyboard_interaction.cpp
-		${BMSX_LIBRETRO_DIR}/host_on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/on_screen_keyboard.cpp
-		${BMSX_LIBRETRO_DIR}/input.cpp
-		${BMSX_LIBRETRO_DIR}/ui_input.cpp
-		${BMSX_LIBRETRO_DIR}/rewind.cpp
-		${BMSX_LIBRETRO_DIR}/rewind_timeline.cpp
-		${BMSX_LIBRETRO_DIR}/presentation_state.cpp
-		${BMSX_LIBRETRO_DIR}/host_shortcuts.c
-	)
-	target_link_libraries(bmsx_host_overlay_menu_tests PRIVATE bmsx_host_support)
-	target_include_directories(bmsx_host_overlay_menu_tests PRIVATE ${BMSX_LIBRETRO_DIR})
-	add_test(NAME bmsx_host_overlay_menu_tests COMMAND bmsx_host_overlay_menu_tests)
-
-	foreach(runner IN ITEMS host_rewind libretro_rewind)
-		add_executable(bmsx_${runner}_conformance_runner
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/${runner}_conformance_runner.cpp
-			${BMSX_LIBRETRO_CORE_SOURCES}
-		)
-		target_link_libraries(bmsx_${runner}_conformance_runner PRIVATE bmsx_host_support bmsx_blua32_tooling)
-		target_include_directories(bmsx_${runner}_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR})
-		if(BMSX_SNESMINI_TARGET)
-			target_compile_definitions(bmsx_${runner}_conformance_runner PRIVATE BMSX_PLATFORM_SNESMINI=1)
-		endif()
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_${runner}_conformance_runner PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-	endforeach()
-	target_sources(bmsx_libretro_rewind_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR}/entry.cpp)
-
-	if(BMSX_ENABLE_GLES2)
-		add_executable(bmsx_libretro_hw_context_tests
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/libretro_hw_context_test.cpp
-		)
-		target_link_libraries(bmsx_libretro_hw_context_tests PRIVATE bmsx_host_support)
-		target_include_directories(bmsx_libretro_hw_context_tests PRIVATE
-			${BMSX_LIBRETRO_DIR}
-		)
-		add_test(NAME bmsx_libretro_hw_context_tests COMMAND bmsx_libretro_hw_context_tests)
 	endif()
 endif()
 

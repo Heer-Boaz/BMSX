@@ -7,6 +7,4 @@ diagnostic lines and keeps the exact values in typed BSS.
 
 Manual: [Example: numbers and bytes](../../docs/book1/cpu.md#sec-cpu-worked-computation-numbers-words-and-stored-bytes)
 
-Guest test: `tests/carts/cpu_manual/cpu_manual_assert.lua`; timeline:
-`tests/carts/cpu_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

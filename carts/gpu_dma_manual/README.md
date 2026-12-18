@@ -10,5 +10,4 @@ Manual: [Programming example: DMA](../../docs/book1/gpu.md#sec-gpu-move-a-raw-im
 `storage.lua` holds the upload data and the return buffer; `cart.lua` is the
 transfer sequence.
 
-Guest test: `tests/carts/gpu_dma_manual/gpu_dma_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

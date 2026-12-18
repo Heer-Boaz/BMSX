@@ -7,5 +7,4 @@ and uploads them again as a small witness patch.
 
 Manual: [Programming example](../../docs/book1/gpu.md#sec-gpu-program-a-complete-picture-in-blua)
 
-Guest test: `tests/carts/gpu_manual/gpu_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

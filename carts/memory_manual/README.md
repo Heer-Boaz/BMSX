@@ -11,7 +11,4 @@ Manual: [Example: copying records](../../docs/book1/blua-programs.md#sec-blua-pr
 - `cart.lua`: the entry; records the initial counter and output contents, then
   copies the records.
 
-Guest tests: `tests/carts/memory_manual/memory_manual_assert.lua` and
-`tests/carts/memory_manual/memory_vram_assert.lua` (the BIOS
-`gpu/system_vram_region` query).
 See [Building and running a cart](../README.md).

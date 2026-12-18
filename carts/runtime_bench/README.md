@@ -52,9 +52,4 @@ Build with `-O3`; for the release cartridge:
 npm run build:cart -- runtime_bench -O3
 ```
 
-The timelines `tests/carts/runtime_bench/{plain,world,draw}_{16,128,512}.json`
-select mode and population, restart the run at frame 480 and end at frame
-2400. These are host frames, not simulation steps: the libretro host counts
-`retro_run()` calls, the Node tooling host presented frames. Check `finished`
-and the completed-work fields, and use the same host for both runs of a
-comparison. See [Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

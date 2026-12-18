@@ -7,7 +7,6 @@ The cart draws nothing and does not use the cartlib action mapper.
 
 Manual: [Programming example](../../docs/book1/input.md#sec-input-sample-input-in-blua)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/input_manual/input_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

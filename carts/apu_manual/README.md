@@ -13,5 +13,4 @@ Manual: [Audio processing unit](../../docs/book1/apu.md#sec-apu)
 - `res/audio/tone.wav`: mono PCM16 source that the build packs as BADP; the
   program addresses it through `bmsx/assets.audio_tone_addr` / `_len`.
 
-Guest test: `tests/carts/apu_manual/apu_manual_assert.lua`.
 See [Building and running a cart](../README.md).

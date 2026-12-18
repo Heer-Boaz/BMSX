@@ -7,5 +7,4 @@ prints 17 diagnostic lines.
 
 Manual: [Protected calls and coroutines](../../docs/book1/coroutines.md#sec-coroutines-programming-examples)
 
-Timeline: `tests/carts/coroutines_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

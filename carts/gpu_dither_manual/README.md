@@ -7,6 +7,4 @@ panel is dithered.
 
 Manual: [Example: dithering](../../docs/book1/gpu.md#sec-gpu-compare-polygon-dither-with-a-rectangle-control)
 
-Guest test: `tests/carts/gpu_dither_manual/gpu_dither_manual_assert.lua`.
-There is no timeline; play the ordinary ROM in the headless player with
-`--ttl 2`. See [Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

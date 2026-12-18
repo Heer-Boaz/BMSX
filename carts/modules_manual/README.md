@@ -14,6 +14,4 @@ Manual: [Modules](../../docs/book1/blua-programs.md#sec-blua-programs-module-mod
 - `lib/false_export.lua`, `lib/nil_export.lua`: modules that return `false`
   and `nil`; the first requires the second.
 
-Guest test: `tests/carts/modules_manual/modules_manual_assert.lua`. Timeline
-for the ordinary ROM: `tests/carts/modules_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

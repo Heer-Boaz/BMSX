@@ -12,5 +12,4 @@ The matrices, projection, vertices and normals are `rodata` records of the
 [`cartlib/gx/gte.lua`](../../cartlib/gx/gte.lua), copied to the GTE registers
 as whole words.
 
-Guest test: `tests/carts/gte_manual/gte_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

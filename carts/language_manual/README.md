@@ -15,5 +15,4 @@ a typed BSS record; it draws nothing.
 
 Manual: [Values and storage](../../docs/book1/blua-programs.md#sec-memory-language-execution-storage-and-byte-ram)
 
-Guest test: `tests/carts/language_manual/language_manual_assert.lua`.
 See [Building and running a cart](../README.md).

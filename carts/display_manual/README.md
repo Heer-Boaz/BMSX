@@ -7,9 +7,6 @@ fresh VBlank.
 
 Manual: [Example: two pictures](../../docs/book1/gpu.md#sec-memory-prepare-publish-and-reuse-two-surfaces)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/display_manual/display_manual_assert.lua`. Playback
-timeline: `tests/carts/display_manual/display_manual_demo.json` with `--ttl 5`;
-it captures frames 1, 4 and 7. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

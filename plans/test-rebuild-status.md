@@ -261,11 +261,27 @@ Still open in the machine area:
   backends (WebGL2, WebGPU) are no longer compared with the software picture.
   Still in `tests/platform` for the inventory: the Studio, assistant, workspace
   and tooling files. The Mini builds run nothing under QEMU any more.
-- **C++ tests** (80 `*_test.cpp`) and `tests/conformance/`: not inventoried.
-  No suite runs `tests/conformance/behavior_graph`, `graph_viewport`,
-  `lua_source` or `imgdec_streaming` (the last one still uses
-  `tests/helpers/imgdec_streaming.ts`); `geometry-parity` and
-  `geometry-runtime-migration` still run old geometry cases.
+- **C++ and conformance inventory: done** (2026-12-18). Rule: machine
+  contracts run as programs on both machines, so no C++ unit tests; Studio and
+  games are not part of the machine.
+  - `tests/cpp` keeps the runners the suites drive (`program_runner`,
+    `execute_rom`, `monitor_runner`, the three rewind runners) and the
+    benchmarks; ~70 unit tests and CTest are gone, with the GC-stress seam in
+    `lua_heap.cpp` and the `BMSX_BUILD_EGL_TESTS` option.
+  - Conformance keeps `runtime-replay` (rewind on the TS host, the C++ host and
+    libretro). The parity suites (pow, bios-float, table-iteration, coroutines,
+    frame-evaluation, gc-stress/pressure, heap-allocator, symbols, geometry,
+    keyboard, host-shortcuts) and the never-run directories are gone.
+  - Gone: `tests/ide/*.idetest.js`, the rest of `tests/platform` (Studio
+    browser flows, Codex protocol, test infrastructure), the `presentation` and
+    `platform` suites, the manual and game guest tests in `tests/carts` (kept:
+    `studio_test`, `emptycart`'s BIOS builtins, two render-parity timelines),
+    21 unused Lua fixtures and every helper no suite reaches.
+  - Open: the unrun Studio and profiling files in
+    `tests/conformance/runtime_replay` (waiting for approval); moving the
+    Studio tests (`tests/studio`, the Studio services in `tests/rompacker`,
+    `tests/ide/user_io_authoring.mjs`, the `ide` suite) into Studio's own
+    folder.
 
 ## Budget
 
@@ -293,10 +309,7 @@ Written as `todo` tests unless noted.
 
 ## Order of the remaining work (2026-12-17)
 
-1. C++ and conformance inventory: every test is in a suite that runs or is
-   deleted, including the four conformance directories no suite runs. Check
-   there that highlighting and call hierarchy are covered as product
-   behaviour where we promise them.
+1. Studio tests into Studio's own folder.
 2. Compiler front end and Studio memory: one Studio holds about 300 MB and
    2.4M objects; look at allocation and retention with the front-end work.
 

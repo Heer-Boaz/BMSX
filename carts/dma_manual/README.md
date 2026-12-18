@@ -13,7 +13,6 @@ not programmed.
 
 Manual: [Setting example](../../docs/book1/dma.md#sec-dma-program-a-transfer)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/dma_manual/dma_manual_assert.lua`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

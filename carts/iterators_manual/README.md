@@ -9,6 +9,4 @@ controls received and the values the body saw.
 
 Manual: [Generic for](../../docs/book1/blua-programs.md#sec-blua-programs-generic-for)
 
-Timeline for the ordinary ROM:
-`tests/carts/iterators_manual/ordinary_timeline.json`.
 See [Building and running a cart](../README.md).

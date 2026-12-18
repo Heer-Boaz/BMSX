@@ -9,5 +9,4 @@ Manual: [Example: reading back sample RAM](../../docs/book1/apu.md#sec-apu-worke
 The program polls DMA0 directly; do not combine it with the `cartlib/dma`
 callback route used by `apu_manual`.
 
-Guest test: `tests/carts/apu_download_manual/apu_download_manual_assert.lua`.
 See [Building and running a cart](../README.md).

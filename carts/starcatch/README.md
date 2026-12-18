@@ -44,7 +44,4 @@ npm run build:cart -- starcatch --debug -O3
 
 Then open `/studio.debug.html?rom=starcatch.debug.rom` on the existing server.
 
-Guest test: `tests/carts/starcatch/starcatch_assert.lua`, also listed in
-**Scenario Lab**. Its three cases play the game with keyboard input: arrival,
-movement, firing, upgrades, victory, damage, defeat and retry.
 See [Building and running a cart](../README.md).

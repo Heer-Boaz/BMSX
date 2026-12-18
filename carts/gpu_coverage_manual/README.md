@@ -7,6 +7,4 @@ twice are visibly brighter.
 
 Manual: [Triangle edges: example](../../docs/book1/gpu.md#sec-gpu-see-shared-edges-and-repeated-writes)
 
-Guest test: `tests/carts/gpu_coverage_manual/gpu_coverage_manual_assert.lua`.
-There is no timeline; play the ordinary ROM in the headless player with
-`--ttl 2`. See [Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

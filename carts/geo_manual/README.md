@@ -11,7 +11,4 @@ Manual: [Geometry batch unit](../../docs/book1/geo.md#sec-geo)
 `results.lua` declares the layouts and BSS that `cart.lua` fills and the test
 reads.
 
-Guest test: `tests/carts/geo_manual/geo_manual_assert.lua`. A separate
-conformance suite covers SAT2 and OVERLAP2D result bits:
-`npm test -- geometry-parity`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).

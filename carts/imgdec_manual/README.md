@@ -14,8 +14,6 @@ enlarged over a purple rectangle:
 
 Manual: [Programming example](../../docs/book1/imgdec.md#sec-imgdec-programming-imgdec-in-blua)
 
-`results.lua` declares the BSS record that `cart.lua` fills and the test reads.
+`results.lua` declares the BSS record that `cart.lua` fills.
 
-Guest test: `tests/carts/imgdec_manual/imgdec_manual_assert.lua`. There is no
-timeline; play the ordinary ROM in the headless player with `--ttl 2`. See
-[Building and running a cart](../README.md).
+See [Building and running a cart](../README.md).
