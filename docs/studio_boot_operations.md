@@ -112,12 +112,10 @@ Validation of this correction:
   typechecks and the strict boundary audit pass. Browser debug/release and Node
   tooling debug products were rebuilt. No native parity rerun is claimed.
 
-Reproduce the retained regression with a rebuilt debug Studio and debug
-BIOS/Nemesis ROMs:
+Reproduce the retained regression with:
 
 ```sh
-node --import tsx --test tests/rompacker/boot_service.test.ts
-node --import tsx --test tests/platform/studio_standalone.test.ts
+npm test -- ide/tests/boot_service.test.ts
 ```
 
 ## Production references studied before implementation

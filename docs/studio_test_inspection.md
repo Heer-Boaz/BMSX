@@ -17,7 +17,7 @@ References studied before implementation:
 
 Live owners were inspected: `TestRun` retains one failed execution,
 `TestExecution` receives the actual failed phase thread, and guest
-`cartlib/testing/execution.lua` retains phase threads. Teardown runs in a different
+`tests/guest/execution.lua` retains phase threads. Teardown runs in a different
 thread; the author's CPU and its active frame indices cannot describe these
 values. Historical `ScenarioResultService` records must not retain guest values.
 

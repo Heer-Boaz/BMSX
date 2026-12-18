@@ -49,7 +49,7 @@ Delete the inline use of:
 - the home-slot surcharge in `emitStringValueAddress` and `emitReceiverSearch`
 - `TABLE_INDEX_VISIT_CYCLES` (8) on the inline path, from [machine/cpp/spec/blua32/opcode.h](machine/cpp/spec/blua32/opcode.h) and the TypeScript opcode table
 
-A miss, a metatable walk, or a hash mutation is a side exit. The helper charges one fixed cost for that exit, not a per-node or per-visit cost. Pick that fixed cost once, use it in both languages, and rewrite the tests that encode the old numbers. Known owners include [tests/cpp/cpu_table_index_work_test.cpp](tests/cpp/cpu_table_index_work_test.cpp) and the TypeScript table and timing tests that mention visit cycles. Search for the deleted constants and update every assertion. Do not keep the old numbers behind a comment.
+A miss, a metatable walk, or a hash mutation is a side exit. The helper charges one fixed cost for that exit, not a per-node or per-visit cost. Pick that fixed cost once, use it in both languages, and rewrite the tests that encode the old numbers. Known owners include the TypeScript table and timing tests that mention visit cycles. Search for the deleted constants and update every assertion. Do not keep the old numbers behind a comment.
 
 `OwnSlot` versus `StringLookup` then collapses for the hit. The hit is linear and fixed-cost. The miss remains a checkpoint because it can run guest code. Delete the plan distinction if nothing else reads it. Do not leave it as a dead tag.
 

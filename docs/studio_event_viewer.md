@@ -214,20 +214,6 @@ These references establish ownership patterns, not BMSX performance guarantees.
   selection at O0/O3: erased argument side effects/constants, return values,
   executable size, cycles and guest heap. At a fixed link address, symbol inclusion
   also compares the entire executable payload byte-for-byte.
-- `tests/studio/event_history.test.ts`, `function_probe.test.ts` and
-  `cpu_superinstructions.test.ts` cover actual cartlib snapshots, complete CPU
-  equivalence, inline source bindings/unavailable arguments, source-stop ordering,
-  warm-cache observer installation/removal and fusion boundaries. Native CPU
-  supervisor tests exercise the mirrored dispatch.
-- `tests/conformance/runtime_replay/profile_event_history.ts` alternates automatic
-  history and no observer on the **same erased-code image**, with identical input
-  and checkpoints. It compares complete runtime state separately from host timing:
-
-  ```sh
-  npx tsx --tsconfig tsconfig.base.json tests/conformance/runtime_replay/profile_event_history.ts \
-    dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom
-  ```
-
 The profiler measures CPU/devices/audio/GPU command work, not browser rendering
 or an open viewer. Results are workload-specific. Event-heavy gameplay and large
 payloads require their own measurements; this is not a universal FPS claim.

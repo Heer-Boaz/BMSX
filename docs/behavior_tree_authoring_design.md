@@ -146,11 +146,8 @@ entries/table zijn bestaande syntaxobjecten. Alleen het expliciete command
 zoekt de twee lexical indices en maakt één lossless lexerscan en editbatch.
 Er is geen nieuwe cartlib-, CPU-, IRQ-, renderer-device- of worldtick-callsite.
 
-Metingen en reproductie: `tests/conformance/behavior_graph/profile.ts`,
-`tests/conformance/lua_source/moves.ts`,
-`tests/conformance/runtime_replay/browser.mjs`; artifacts onder
-`/tmp/bmsx-bt-move/`. Zie de validatieresultaten hieronder voor de afgebakende
-hostkosten, niet een totale Studio-frame- of doelhardwaregarantie.
+Zie de validatieresultaten hieronder voor de afgebakende hostkosten, niet een
+totale Studio-frame- of doelhardwaregarantie.
 
 ## `STUDIO-BT-DRAG-REORDER-01`: interactiecontract
 

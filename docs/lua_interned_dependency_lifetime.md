@@ -115,13 +115,6 @@ The cold-construction, relation-traversal and cross-edit gates remain open.
 This slice does not finish B04 or authorize B03/B06 source edits. In particular,
 one resolved callee or one known source contribution is not a completeness proof.
 
-Reproduction:
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/lua_source/profile_access_paths.ts
-```
-
 Paired harnesses, CPU profile, intermediate experiments and validation output
 are retained in `/tmp/bmsx-query-latency/`. Measurements exclude concurrent
 builds, tests and browsers; actual Studio workflows are a separate gate.

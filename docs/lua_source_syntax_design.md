@@ -153,7 +153,7 @@ editing.
 ### Retained-source movement (2026-09-09)
 
 The current implementation supersedes the single-replacement operation above.
-`tests/conformance/lua_source/moves.ts` exercises both adjacent directions and
+A corpus harness exercised both adjacent directions and
 both end-to-end directions on the current corpus: **312 files, 2,147,702 bytes,
 5,272 tables, 23,262 moves**. Each move uses actual PieceTree history, compares
 the complete reparsed AST against exactly the requested field permutation,

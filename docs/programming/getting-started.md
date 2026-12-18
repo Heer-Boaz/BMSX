@@ -137,22 +137,11 @@ project-relative module paths; exactly one source declares `module<entry>`.
 The manifest is `res/manifest/manifest.rommanifest`. Keep project sources and
 resources separate from fixtures under `tests/carts/<folder>`.
 
-To inspect the typed-storage example through the supplied test runner:
+To run the typed-storage example with the player:
 
 ```sh
-npm run build:product -- --target node-headless-tooling --debug
+npm run build:product -- --target node-headless-player --debug
 npm run build:cart -- memory_manual --debug
-npm test -- cart memory_manual tests/carts/memory_manual/memory_manual_assert.lua
-```
-
-The tooling product is needed for this test route, not for the first-picture
-player. Tests compile isolated derived images; they are not byte-identical
-ordinary-ROM playback. Their absolute linked addresses may differ. A passed
-suite checks its selected results, not all hardware behavior or every backend.
-
-Run an ordinary debug cartridge separately with the player:
-
-```sh
 npm run headless -- memory_manual --ttl 2
 ```
 
@@ -161,51 +150,40 @@ host, BIOS or cartridge. TTL is virtual
 host time in seconds; reaching it does not assert output. Captures and input
 timelines use
 `npm run headless -- --tooling --debug --input-timeline <file> <cart>`.
-Use the supplied timeline under the matching `tests/carts` directory rather
-than creating another observer or copying recorded frame numbers into code.
 
 ## Supplied examples
 
-Each row identifies an existing optional project and its principal assertion
-suite. Invoke it with the same build/test sequence above, replacing both paths.
+Each row identifies an existing optional project. Build and run it with the
+sequence above, replacing the cartridge name.
 Consult the source for full diagnostic layouts; the books contain the hardware
 and BIOS contracts, not these projects' retained-result conventions.
 
-| Subject | Cartridge | Suite in `tests/carts/<cartridge>/` |
-|---|---|---|
-| Typed storage | `memory_manual` | `memory_manual_assert.lua` |
-| Language values and bytes | `language_manual` | `language_manual_assert.lua` |
-| CPU values | `cpu_values_manual` | `cpu_values_manual_assert.lua` |
-| CP0 inside IRQ | `cpu_irq_manual` | `cpu_irq_manual_assert.lua` |
-| DMA | `dma_manual` | `dma_manual_assert.lua` |
-| Input | `input_manual` | `input_manual_assert.lua` |
-| Interrupt handling | `irq_manual` | `irq_manual_assert.lua` |
-| System context | `system_manual` | `system_manual_assert.lua` |
-| Graphics packets | `gpu_manual` | `gpu_manual_assert.lua` |
-| GPU dithering | `gpu_dither_manual` | `gpu_dither_manual_assert.lua` |
-| GPU shared edges | `gpu_coverage_manual` | `gpu_coverage_manual_assert.lua` |
-| GTE pipeline | `gte_manual` | `gte_manual_assert.lua` |
-| Display composition | `pcrtc_mix_manual` | `pcrtc_mix_manual_assert.lua` |
-| Horizontal sampling | `pcrtc_sampling_manual` | `pcrtc_sampling_manual_assert.lua` |
-| GEO arithmetic | `geo_manual` | `geo_manual_assert.lua` |
-| Sprites and collision hulls | `geo_scene_manual` | `geo_scene_manual_assert.lua` |
-| Image decoding | `imgdec_manual` | `imgdec_manual_assert.lua` |
-| Audio sources | `apu_manual` | `apu_manual_assert.lua` |
-| Sample-RAM download | `apu_download_manual` | `apu_download_manual_assert.lua` |
-| Module linkage | `modules_manual` | `modules_manual_assert.lua` |
-| Numeric loops | `loops_manual` | `loops_manual_assert.lua` |
+| Subject | Cartridge |
+|---|---|
+| Typed storage | `memory_manual` |
+| Language values and bytes | `language_manual` |
+| CPU values | `cpu_values_manual` |
+| CP0 inside IRQ | `cpu_irq_manual` |
+| DMA | `dma_manual` |
+| Input | `input_manual` |
+| Interrupt handling | `irq_manual` |
+| System context | `system_manual` |
+| Graphics packets | `gpu_manual` |
+| GPU dithering | `gpu_dither_manual` |
+| GPU shared edges | `gpu_coverage_manual` |
+| GTE pipeline | `gte_manual` |
+| Display composition | `pcrtc_mix_manual` |
+| Horizontal sampling | `pcrtc_sampling_manual` |
+| GEO arithmetic | `geo_manual` |
+| Sprites and collision hulls | `geo_scene_manual` |
+| Image decoding | `imgdec_manual` |
+| Audio sources | `apu_manual` |
+| Sample-RAM download | `apu_download_manual` |
+| Module linkage | `modules_manual` |
+| Numeric loops | `loops_manual` |
 
 The BIOS library demo cartridges are not separate test targets. Their API checks
 share the [BIOS suite](../guest_testing.md#running-the-suites).
-
-The two-card project additionally needs `cartridge_manual_data` installed in
-socket 1. Build both projects, then use the existing `--slot1` argument:
-
-```sh
-npm run build:cart -- cartridge_manual --debug
-npm run build:cart -- cartridge_manual_data --debug
-npm test -- cart cartridge_manual tests/carts/cartridge_manual/cartridge_manual_assert.lua --slot1 dist/cartridge_manual_data.debug.rom
-```
 
 ## BIOS monitor and frame selection
 

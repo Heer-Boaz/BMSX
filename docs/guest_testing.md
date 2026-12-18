@@ -4,7 +4,7 @@ Current authoring and execution contract for the guest-test tools.
 
 ## Authoring
 
-A suite can live beside cart source (for example `carts/bricklane/keyboard_assert.lua`)
+A suite can live in the cart (for example `carts/vblanktest/tests/vblanktest_irq_assert.lua`)
 or under the corresponding `tests/carts/<cart>/` directory. Both are source-only
 debug assets, including suites under a cart's `res/` directory; neither enters
 gameplay compilation or release media. Debug production includes the test runner
@@ -99,8 +99,8 @@ entry wrapper, ready/update callback or command-return protocol.
 
 `ide/testing/{target,input,execution,run}.ts` owns physical targets, input,
 bounded phase execution and serial run lifetime respectively. Studio and the
-Node CLI use this same owner. `cartlib/testing/execution.lua` retains phase coroutines;
-`cartlib/testing/context.lua` supplies sequential integration operations using ordinary
+Node CLI use this same owner. `tests/guest/execution.lua` retains phase coroutines;
+`tests/guest/context.lua` supplies sequential integration operations using ordinary
 Lua yield/resume. The CPU knows nothing about tests.
 
 Studio projects project/module/case nodes and current source ranges. Edited
@@ -109,7 +109,7 @@ resolves the current selection and current sources. Test builds own editable
 source records, including saved source-only helpers. They never install media,
 restore state or attach a test continuation to the authoring Runtime.
 
-`workbench/services/testing/scenario_runs.ts` owns that workspace admission,
+`ide/workbench/services/testing/scenario_runs.ts` owns that workspace admission,
 not the Scenario Lab view. Clients pass a stable project/module/case identity;
 the service resolves current declarations and captures its own document models
 and source revisions before preparation yields. Later typing cannot alter an
@@ -223,7 +223,7 @@ scenarios still run through the same host owner, with `--case` for a specific
 test. For example:
 
 ```sh
-npm test -- cart nemesis_s tests/carts/nemesis_s/nemesis_s_pause_assert.lua --case input_pause_retains_simulation_and_music
+npm test -- cart vblanktest carts/vblanktest/tests/vblanktest_irq_assert.lua --case vblank_interrupts_resume_the_entry_loop
 ```
 
 References studied: [Lua coroutines](https://github.com/lua/lua/blob/v5.4.8/lcorolib.c),

@@ -136,16 +136,15 @@ bounded; the frame never runs a whole-program fixpoint.
 
 ## Precision contract
 
-| idetest (nemesis_s) | Under this model |
+| Case (nemesis_s) | Under this model |
 |---|---|
 | `semantic_inherited_factory` | kept: `prefab.define` prototype summary, inherited `self:emit` method, factory return |
 | `semantic_dynamic_receiver` (`enemy`, `primary.collider`) | receivers are callback parameters / collision results: unknown without annotations |
 | `semantic_heap_effect_receiver` (`owner.state_machines`) | field attached by another component at run time: unknown without a `---@field` |
 
-The latter two now assert the contract: a receiver determined by definitions
-resolves (`self:initialize_options`, `self:rebind_effect`), and the dynamic
-receivers carry no semantic label rather than a wrong one. They are extended
-again when annotations land.
+A receiver determined by definitions resolves (`self:initialize_options`,
+`self:rebind_effect`); the dynamic receivers carry no semantic label rather
+than a wrong one.
 
 The solver's own specification tests (`semantic_value_graph`,
 `semantic_recursive_parameters`, `semantic_keyed_shapes`,
@@ -159,7 +158,7 @@ which call hierarchy uses. Interactive APIs never reach it.
 1. `typeOf` / `membersOf` with the table's rules and tests; switch hover and go
    to definition for member references.
 2. Completion (`getMembers`) and signature help.
-3. Prototype summaries (`prefab.define`); inherited-factory idetest.
+3. Prototype summaries (`prefab.define`); inherited factories.
 4. Find references through the layer; the solver remains only for call
    hierarchy.
 5. Per-file fact caching across snapshots (edit cost).
