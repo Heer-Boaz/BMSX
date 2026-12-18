@@ -1,18 +1,13 @@
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
-import {
-	utf8FatalDecoder,
-} from '../../../machine/ts/common/serializer/binencoder';
 import { parseLuaChunk } from '../lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../lua/compiler';
 import type { ProgramDataObject, ProgramObjectImage } from '../lua/compiler/program_object';
 import { resolveLuaEntryModuleIndex } from '../lua/entry_module';
 import { selectLuaProgramModules } from '../lua/compiler/module_graph';
 import type { LuaChunk } from '../lua/syntax/ast';
-import { toLuaModulePath } from '../lua/module_path';
 import type {
 	Blua32BiosImports,
 } from './blua32_bios_imports';
-import type { RomAsset } from './assets';
 import {
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
@@ -76,17 +71,18 @@ export type BuiltBlua32Image<TLinked extends LinkedBlua32Image = LinkedBlua32Ima
 	diagnosticSources: Blua32DiagnosticSourceMap;
 };
 
+/** A Lua source file of the program: its module path, the path diagnostics show, and its text. */
+export type LuaSourceFile = {
+	readonly path: string;
+	readonly displayPath: string;
+	readonly source: string;
+};
+
 /** Parse canonical program sources once for this compilation; syntax never lives in ROM. */
-export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua32SourceModule[] {
+export function parseBlua32SourceModules(sources: ReadonlyArray<LuaSourceFile>): Blua32SourceModule[] {
 	const modules: Blua32SourceModule[] = [];
 	const diagnostics: LuaDiagnostic[] = [];
-	for (let index = 0; index < assets.length; index += 1) {
-		const asset = assets[index];
-		if (asset.type !== 'lua' || !asset.program_module) {
-			continue;
-		}
-		const path = toLuaModulePath(asset.source_path);
-		const source = utf8FatalDecoder.decode(asset.buffer!);
+	for (const { path, displayPath, source } of sources) {
 		let chunk: LuaChunk;
 		try {
 			chunk = parseLuaChunk(source, path).chunk;
@@ -95,12 +91,7 @@ export function parseBlua32SourceModules(assets: ReadonlyArray<RomAsset>): Blua3
 			diagnostics.push(syntaxDiagnostic(error));
 			continue;
 		}
-		modules.push({
-			path,
-			displayPath: asset.source_path!,
-			chunk,
-			source,
-		});
+		modules.push({ path, displayPath, chunk, source });
 	}
 	if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
 	return modules;

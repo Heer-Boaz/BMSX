@@ -126,7 +126,8 @@ export type ProgramStorageReloc =
 	/** `range` is the authored initializer, refused here if it does not link to an integer. */
 	| { kind: 'word'; section: '.data' | '.rodata'; byteOffset: number; modulePath: string; expression: ProgramLinkValueExpression; range: LuaSourceRange };
 
-/** A converter's output: rodata and data with their named symbols and relocations, linked after the program's own. */
+/** A converter's output: rodata and data with their named symbols and relocations, linked after the program's own.
+ * An object file is this value as the binary serializer (`encodeBinary`) writes it. */
 export type ProgramDataObject = {
 	rodata: ProgramObjectDataSection;
 	data: ProgramObjectDataSection;

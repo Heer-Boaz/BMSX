@@ -3,6 +3,7 @@ import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { romLuaSources } from '../../toolchain/ts/rompack/assets';
 import { test } from 'node:test';
 
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
@@ -103,7 +104,7 @@ test('system rebuilds relink linked payloads into the actual image while preserv
 		const changedSource = `local value = 0\n${'value = value + 1\n'.repeat(128)}return value`;
 		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };
 		const changed = buildBlua32Image({
-			luaModules: parseBlua32SourceModules([luaAsset(changedSource)]),
+			luaModules: parseBlua32SourceModules(romLuaSources([luaAsset(changedSource)])),
 			generatedLuaModules: [],
 			optLevel: 0,
 			traceStatements: 'erase',

@@ -470,14 +470,28 @@ code; only the first keeps the linker ignorant of Lua source generation.
      way: a module's static scope (the compile-time evaluation of its
      declarations) enforced the 248-register frame limit although that
      frame never runs; Pietious's ~250 asset externs hit it. Like PUC
-     Lua's compile-time constants, those locals now take no register. The
-     manual (book1, BLua programs) does not describe `<extern>` yet.
+     Lua's compile-time constants, those locals now take no register.
    - 6b. Object file. A data object on disk: rodata and data sections with
      symbols (name, offset, size, alignment) and storage relocations, i.e.
      `ProgramDataObject` serialized. Program objects stay in process: the
      BMSX build compiles Lua and links in one call, as `gcc *.c *.o`.
      A BMSX build CLI takes the manifest, Lua sources and object files and
      writes the ROM.
+     Done. An object file is a `ProgramDataObject` as the binary serializer
+     writes it; nothing was added to the object. The generic half of the
+     build moved to `toolchain/ts/rompack/rom_build.ts`: `linkRomImage`
+     (compile and link with data objects), `encodeRom` (header, manifest,
+     image, diagnostics as one buffer; the streamed span writer went) and
+     `builtinLuaModules` (the GX and firmware modules BMSX gives every
+     program). `npm run build:rom` (`scripts/rombuild/rombuild.ts`) takes
+     `-o`, `--system` or `--manifest` with `--system-rom`, `--root`, `.lua`
+     sources and object files; a source's module path is its path from the
+     root. The rompacker calls the same functions; its asset half
+     (converters, asset module, index entries) stays until 6d. Verified: the
+     rompacker's data objects and Lua dumped to disk and rebuilt by the CLI
+     give byte-identical ROMs for the BIOS and six carts, and the
+     rompacker's ROMs are byte-identical to master. The manual describes
+     `<extern>` (book1, BLua programs).
    - 6c. BIOS on pre-baked data. The BIOS's assets are committed objects
      (and the Lua that declares them); the BIOS build is Lua plus objects.
      The asset builders may make them; the BIOS build does not run them.

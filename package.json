@@ -57,6 +57,7 @@
 		"build:product": "tsx scripts/products/product_builder.ts",
 		"build:bios": "tsx scripts/rompacker/rompacker.ts --mode bios -respath ./machine/bios/res",
 		"build:cart": "tsx scripts/rompacker/rompacker.ts --mode rompack -romname",
+		"build:rom": "tsx scripts/rombuild/rombuild.ts",
 		"headless": "bash scripts/headless.sh",
 		"setup:https": "node scripts/dev/setup_https.mjs",
 		"preserve": "npm run build:product -- --target node-host-tools",

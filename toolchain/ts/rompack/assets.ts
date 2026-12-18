@@ -9,6 +9,9 @@ import { hashAssetId } from './tokens';
 import type { RomDocument } from './rom_data';
 import type { ModelAsset } from './model';
 import type { CartManifest } from '../../../machine/ts/rompack/manifest';
+import { utf8FatalDecoder } from '../../../machine/ts/common/serializer/binencoder';
+import { toLuaModulePath } from '../lua/module_path';
+import type { LuaSourceFile } from './blua32_image_builder';
 
 export type AudioType = 'sfx' | 'music' | 'ui';
 
@@ -154,3 +157,13 @@ export type RomToolingPackage = {
 	project_root_path: string;
 	cart_manifest: CartManifest | null;
 };
+
+/** The program's Lua sources among a ROM's assets. */
+export function romLuaSources(assets: ReadonlyArray<RomAsset>): LuaSourceFile[] {
+	const sources: LuaSourceFile[] = [];
+	for (const asset of assets) {
+		if (asset.type !== 'lua' || !asset.program_module) continue;
+		sources.push({ path: toLuaModulePath(asset.source_path!), displayPath: asset.source_path!, source: utf8FatalDecoder.decode(asset.buffer!) });
+	}
+	return sources;
+}

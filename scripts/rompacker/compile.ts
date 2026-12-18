@@ -8,49 +8,18 @@ import {
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { CartRomBlua32Tail, LinkedImageObserver } from './rombuilder';
-import {
-	BLUA32_FIRMWARE_MODULE_PATH,
-	GX_DISPLAY_PRESET_MODULE_PATH,
-	GX_REGISTER_MODULE_PATH,
-} from '../../toolchain/ts/rompack/generated_modules';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildScenarioTestSourceAssets } from './scenario_test_sources';
 import { getRomManifest } from './build_inputs';
-import { LuaCompileError } from '../../toolchain/ts/lua/errors';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import type { RomAsset } from '../../toolchain/ts/rompack/assets';
-import type { GeneratedLuaModule } from '../../toolchain/ts/rompack/blua32_image_builder';
+import { romLuaSources, type RomAsset } from '../../toolchain/ts/rompack/assets';
+import { builtinLuaModules } from '../../toolchain/ts/rompack/rom_build';
+import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
+import type { GeneratedLuaModule, LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
 
-/** The terminal shows each refusal at its authored file, with the line and a caret. */
-function compileLua<T>(compile: () => T, assets: readonly RomAsset[], generated: readonly GeneratedLuaModule[]): T {
-	try { return compile(); } catch (error) {
-		if (!(error instanceof LuaCompileError)) throw error;
-		throw new Error(formatLuaCompileError(error, assets, generated));
-	}
-}
-
-function formatLuaCompileError(error: LuaCompileError, assets: readonly RomAsset[], generated: readonly GeneratedLuaModule[]): string {
-	const sources = new Map<string, { readonly displayPath: string; readonly source: string }>();
-	const decoder = new TextDecoder();
-	for (const asset of assets) {
-		if (asset.type === 'lua' && asset.program_module) sources.set(toLuaModulePath(asset.source_path!), { displayPath: asset.source_path!, source: decoder.decode(asset.buffer!) });
-	}
-	for (const module of generated) sources.set(module.path, { displayPath: module.path, source: module.source });
-	const lines: string[] = [];
-	for (const diagnostic of error.diagnostics) {
-		const { path, start } = diagnostic.range;
-		const file = sources.get(path)!;
-		lines.push(`${file.displayPath}:${start.line}:${start.column}: ${diagnostic.message} [${diagnostic.code}]`);
-		// disable-next-line newline_normalization_pattern -- Diagnostic line numbers refer to captured source.
-		const line = file.source.split(/\r\n|\r|\n/)[start.line - 1];
-		lines.push(line, `${line.slice(0, start.column - 1).replace(/[^\t]/g, ' ')}^`);
-	}
-	if (error.internalFault !== undefined) lines.push('', 'Internal compiler error after these refusals:', error.internalFault.stack!);
-	return lines.join('\n');
+/** Diagnostics show the program's own files and the generated modules by their module path. */
+function luaSources(assets: readonly RomAsset[], generated: readonly GeneratedLuaModule[]): LuaSourceFile[] {
+	return [...romLuaSources(assets), ...generated.map(module => ({ path: module.path, displayPath: module.path, source: module.source }))];
 }
 
 export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
@@ -71,12 +40,8 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	progress({ type: 'phase', message: 'Build system assets' });
 	const BIOSRomAssets = await generateRomAssets(BIOSResources, progress);
 	progress({ type: 'phase', message: 'Compile system Lua' });
-	const generatedLuaModules = [
-		{ path: BLUA32_FIRMWARE_MODULE_PATH, source: BLUA32_FIRMWARE_MODULE_SOURCE },
-		{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
-		{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
-	];
-	const BIOSBlua32 = compileLua(() => buildRomBlua32Tail(BIOSRomAssets, {
+	const generatedLuaModules = builtinLuaModules('system');
+	const BIOSBlua32 = reportLuaCompileErrors(() => buildRomBlua32Tail(BIOSRomAssets, {
 		observeLinked,
 		generatedLuaModules,
 		includeDiagnostics: debug,
@@ -87,7 +52,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		domain: 'system',
-	}), BIOSRomAssets, generatedLuaModules);
+	}), luaSources(BIOSRomAssets, generatedLuaModules));
 	progress({ type: 'phase', message: 'Write system ROM' });
 	return finalizeRompack(SYSTEM_ROM_NAME, { projectRootPath: virtualRoot, status: progress, debug, blua32: BIOSBlua32, outputDirectory });
 }
@@ -121,11 +86,8 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	// A cart with nothing to link, no program and no assets, has no image.
 	if (romAssets.length !== 0) {
 		progress({ type: 'phase', message: cartSourceFiles.length === 0 ? 'Link cartridge data' : 'Compile cartridge Lua' });
-		const generatedLuaModules = [
-			{ path: GX_DISPLAY_PRESET_MODULE_PATH, source: GX_DISPLAY_PRESET_MODULE_SOURCE },
-			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
-		];
-		blua32 = compileLua(() => buildRomBlua32Tail(romAssets, {
+		const generatedLuaModules = builtinLuaModules('cart');
+		blua32 = reportLuaCompileErrors(() => buildRomBlua32Tail(romAssets, {
 			observeLinked,
 			includeDiagnostics: debug,
 			includeSymbols: debug,
@@ -136,7 +98,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 			domain: 'cart',
 			biosImports,
 			generatedLuaModules,
-		}), romAssets, generatedLuaModules);
+		}), luaSources(romAssets, generatedLuaModules));
 	}
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
 	return finalizeRompack(name, { projectRootPath: virtualRoot, status: progress, debug, blua32, prefix, outputDirectory });

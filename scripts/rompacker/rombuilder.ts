@@ -1,17 +1,12 @@
 import { packAudioScore } from '../../toolchain/ts/rompack/audio_score';
 import { parseRomDocument } from '../../toolchain/ts/rompack/rom_data';
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
-import { createWriteStream } from 'node:fs';
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { join, parse, relative, resolve, sep } from 'node:path';
-import { finished } from 'node:stream/promises';
 import { loadImage } from 'canvas';
 import { load as parseYaml } from 'js-yaml';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { assetIdFromSourceName, structuredTextAssetFromPath } from '../../toolchain/ts/rompack/assets';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import type { Polygon, RectBounds } from '../../machine/ts/common/rect';
 import type {
 	AudioMeta,
@@ -20,12 +15,8 @@ import type {
 	TextureMeta,
 } from '../../toolchain/ts/rompack/assets';
 import { packModelAsset } from '../../toolchain/ts/rompack/model_asset';
-import {
-	assertCartridgePackageFitsHardware,
-	type RomImageDomain,
-} from '../../machine/ts/rompack/image';
-import { alignRomAssetOffset, buildRomAssetEntries } from '../../toolchain/ts/rompack/asset_entries';
-import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
+import type { RomImageDomain } from '../../machine/ts/rompack/image';
+import { buildRomAssetEntries } from '../../toolchain/ts/rompack/asset_entries';
 import {
 	encodeDirect16GxTexture,
 	encodePalette4GxTexture,
@@ -37,20 +28,16 @@ import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildRomAssetSymbolModule, placeLinkedRomAssets } from '../../toolchain/ts/rompack/asset_symbols';
 import { buildRomDataObjects } from '../../toolchain/ts/rompack/data_objects';
-import { linkCartDataBlua32Image, type LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import type { LinkedBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import { encodeRom, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
+import { publishFileBytes } from '../lib/file_publish';
 import { ROM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
-import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
-import {
-	type Blua32BiosImports,
-} from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { assertSystemBlua32ImageFits } from '../../toolchain/ts/rompack/system';
+import { finalizePackedRomAssets, romLuaSources } from '../../toolchain/ts/rompack/assets';
 import { encodeAudioAsset } from './adpcm';
 import {
-	buildBlua32Image,
 	parseBlua32SourceModules,
 	type GeneratedLuaModule,
 } from '../../toolchain/ts/rompack/blua32_image_builder';
-import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { createTextureAtlas, createPalette8Atlas, resolveTextureAtlasName } from './atlasbuilder';
 import { decodeIndexedPng } from './indexed_png';
 import {
@@ -75,19 +62,15 @@ import { prepareModelTextures } from './model_textures';
 import { reportBuildDiagnostics, type BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
 import type { TextureAtlasResource, ImageResource, Resource, resourcetype } from './rompacker.rompack';
-import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import {
 	BLUA32_IMAGE_ID,
-	type Blua32BootHeader,
 } from '../../toolchain/ts/rompack/blua32_image';
 import {
 	encodeBlua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
 import {
 	BLUA32_DIAGNOSTICS_IMAGE_ID,
-	encodeBlua32DiagnosticDirectory,
-	type Blua32DiagnosticImage,
-	type Blua32DiagnosticSourceMap,
 } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import {
 	convexCollisionPiece,
@@ -95,7 +78,6 @@ import {
 } from '../../toolchain/ts/rompack/collision_shape_codec';
 import { compileCollisionMap } from './collision_map_compiler';
 
-const ROM_ZERO_FILL_CHUNK = Buffer.alloc(64 * 1024);
 
 export function normalizeWorkspacePath(input: string): string {
 	const replaced = input.replace(/\\/g, '/').trim();
@@ -769,47 +751,22 @@ export async function generateRomAssets(
 
 export type LinkedImageObserver = (image: LinkedBlua32Image) => void;
 
-type BuildRomBlua32TailOptions = {
+type BuildRomBlua32TailOptions = RomLinkOptions & {
 	observeLinked?: LinkedImageObserver;
 	generatedLuaModules: GeneratedLuaModule[];
-	traceStatements?: TraceStatementSelection;
-	preloadModules?: readonly string[];
 	includeDiagnostics: boolean;
 	includeSymbols: boolean;
 	includeSources: boolean;
-	optLevel: 0 | 1 | 2 | 3;
-	ramByteCount: number;
-} & (
-	| {
-		domain: 'system';
-		publicModules: readonly string[];
-		stringIndexModule?: string;
-	}
-	| {
-		domain: 'cart';
-		/** The cart's prefix: the image follows it. */
-		prefix: RomPrefixLayout;
-		biosImports: Blua32BiosImports;
-	}
-);
+};
 
-type BuildSystemRomBlua32TailOptions = Extract<
-	BuildRomBlua32TailOptions,
-	{ domain: 'system' }
->;
+type BuildSystemRomBlua32TailOptions = Omit<Extract<BuildRomBlua32TailOptions, { domain: 'system' }>, 'dataObjects'>;
 
-type BuildCartRomBlua32TailOptions = Extract<
-	BuildRomBlua32TailOptions,
-	{ domain: 'cart' }
->;
+type BuildCartRomBlua32TailOptions = Omit<Extract<BuildRomBlua32TailOptions, { domain: 'cart' }>, 'dataObjects'>;
 
-type RomBlua32TailCommon = {
+type RomBlua32TailCommon = RomImagePart & {
 	symbols?: Uint8Array;
 	/** The index entries, placed where the link put their data objects. */
 	entries: RomAsset[];
-	image: Uint8Array;
-	boot: Blua32BootHeader;
-	diagnostics: Blua32DiagnosticImage | null;
 };
 
 type SystemRomBlua32Tail = RomBlua32TailCommon & {
@@ -822,18 +779,8 @@ export type CartRomBlua32Tail = RomBlua32TailCommon & {
 
 export type RomBlua32Tail = SystemRomBlua32Tail | CartRomBlua32Tail;
 
-function blua32BootHeader(imageOffset: number, linked: LinkedBlua32Image): Blua32BootHeader {
-	return {
-		imageOffset,
-		imageByteCount: linked.bytes.byteLength,
-		startupFunctionAddress: linked.startupFunctionAddress,
-		irqFunctionAddress: linked.irqFunctionAddress,
-		exceptionFunctionAddress: linked.exceptionFunctionAddress,
-	};
-}
-
-/** The ROM's image: its program, if any, linked with the data objects its assets convert to. A cart
- * without a program links its data objects alone. The asset module is the program's view of them. */
+/** The ROM's image linked with the data objects its assets convert to. The asset module is the
+ * program's view of them. */
 export function buildRomBlua32Tail(
 	assetList: ReadonlyArray<RomAsset>,
 	options: BuildSystemRomBlua32TailOptions,
@@ -844,56 +791,16 @@ export function buildRomBlua32Tail(
 ): CartRomBlua32Tail;
 export function buildRomBlua32Tail(
 	assetList: ReadonlyArray<RomAsset>,
-	options: BuildRomBlua32TailOptions,
+	options: BuildSystemRomBlua32TailOptions | BuildCartRomBlua32TailOptions,
 ): RomBlua32Tail {
-	const luaModules = parseBlua32SourceModules(assetList);
 	const entries = buildRomAssetEntries(assetList, options.includeSources);
-	const dataObjects = buildRomDataObjects(entries);
 	const assetModulePath = options.domain === 'system' ? SYSTEM_ASSET_SYMBOL_MODULE_PATH : ROM_ASSET_SYMBOL_MODULE_PATH;
 	const assetModule = { path: assetModulePath, source: buildRomAssetSymbolModule(entries) };
-	const generatedLuaModules = [assetModule, ...options.generatedLuaModules];
-	let imageOffset: number;
-	let linked: LinkedBlua32Image;
-	let diagnosticSources: Blua32DiagnosticSourceMap | null = null;
-	if (options.domain === 'system') {
-		imageOffset = SYSTEM_BLUA32_IMAGE_OFFSET;
-		const built = buildBlua32Image({
-			luaModules,
-			generatedLuaModules,
-			dataObjects,
-			ramByteCount: options.ramByteCount,
-			optLevel: options.optLevel,
-			traceStatements: options.traceStatements ?? 'erase',
-			preloadModules: options.preloadModules,
-			domain: 'system',
-			publicModules: options.publicModules,
-			stringIndexModule: options.stringIndexModule,
-		});
-		linked = built.linked;
-		assertSystemBlua32ImageFits(imageOffset + linked.bytes.byteLength);
-		diagnosticSources = built.diagnosticSources;
-	} else {
-		imageOffset = options.prefix.imageOffset;
-		const loadAddress = CART_ROM_BASE + imageOffset;
-		if (luaModules.length === 0) {
-			linked = linkCartDataBlua32Image(options.biosImports, loadAddress, options.ramByteCount, dataObjects);
-		} else {
-			const built = buildBlua32Image({
-				luaModules,
-				generatedLuaModules,
-				dataObjects,
-				loadAddress,
-				ramByteCount: options.ramByteCount,
-				optLevel: options.optLevel,
-				traceStatements: options.traceStatements ?? 'erase',
-				preloadModules: options.preloadModules,
-				domain: 'cart',
-				biosImports: options.biosImports,
-			});
-			linked = built.linked;
-			diagnosticSources = built.diagnosticSources;
-		}
-	}
+	const { linked, boot, diagnosticSources } = linkRomImage(parseBlua32SourceModules(romLuaSources(assetList)), {
+		...options,
+		generatedLuaModules: [assetModule, ...options.generatedLuaModules],
+		dataObjects: buildRomDataObjects(entries),
+	});
 	options.observeLinked?.(linked);
 	placeLinkedRomAssets(entries, linked.dataSymbols, options.domain === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
 	const program = diagnosticSources !== null;
@@ -902,7 +809,7 @@ export function buildRomBlua32Tail(
 		symbols: program && options.includeSymbols ? encodeBlua32SymbolsImage(linked.symbols) : undefined,
 		entries,
 		image: linked.bytes,
-		boot: blua32BootHeader(imageOffset, linked),
+		boot,
 		diagnostics: program && options.includeDiagnostics ? {
 			image: linked.layout,
 			symbols: linked.symbols,
@@ -998,106 +905,20 @@ export async function finalizeRompack(
 	)
 ) {
 	const outfileBasename = `${rom_name}${options.debug ? '.debug' : ''}.rom`;
-	const outputPath = join(options.outputDirectory, outfileBasename);
-	const romDigest = createHash('sha256');
-	const status = options.status;
 	const blua32 = options.blua32;
-	const prefix = options.prefix;
-	const physicalSpans: { start: number; end: number; buffer: Uint8Array }[] = [];
+	const { bytes, header } = encodeRom(options.prefix, blua32);
 	const entries: RomAsset[] = [];
-	let dataEnd = CART_ROM_HEADER_SIZE;
-	const addSpan = (start: number, buffer: Uint8Array): void => {
-		physicalSpans.push({ start, end: start + buffer.byteLength, buffer });
-		dataEnd = start + buffer.byteLength;
-	};
-	if (prefix !== undefined) addSpan(prefix.manifestOffset, prefix.manifestBytes);
-	let diagnosticDirectoryOffset = 0;
 	if (blua32 !== null) {
 		entries.push(...blua32.entries);
-		addSpan(blua32.boot.imageOffset, blua32.image);
-		entries.push({ resid: BLUA32_IMAGE_ID, type: 'code', start: blua32.boot.imageOffset, end: dataEnd });
-		if (blua32.diagnostics) {
-			diagnosticDirectoryOffset = alignRomAssetOffset(dataEnd);
-			addSpan(diagnosticDirectoryOffset, encodeBlua32DiagnosticDirectory(blua32.diagnostics));
-			entries.push({ resid: BLUA32_DIAGNOSTICS_IMAGE_ID, type: 'code', start: diagnosticDirectoryOffset, end: dataEnd });
+		entries.push({ resid: BLUA32_IMAGE_ID, type: 'code', start: header.blua32ImageOffset, end: header.blua32ImageOffset + header.blua32ImageByteCount });
+		if (header.blua32DiagnosticDirectoryOffset !== 0) {
+			entries.push({ resid: BLUA32_DIAGNOSTICS_IMAGE_ID, type: 'code', start: header.blua32DiagnosticDirectoryOffset, end: header.dataOffset + header.dataLength });
 		}
 	}
-
-	const dataOffset = physicalSpans.length === 0 ? CART_ROM_HEADER_SIZE : physicalSpans[0].start;
-	const packageByteCount = dataEnd;
-	const header = {
-		headerSize: CART_ROM_HEADER_SIZE,
-		manifestOffset: prefix === undefined ? 0 : prefix.manifestOffset,
-		manifestLength: prefix === undefined ? 0 : prefix.manifestBytes.byteLength,
-		dataOffset,
-		dataLength: dataEnd - dataOffset,
-		blua32ImageOffset: blua32 === null ? 0 : blua32.boot.imageOffset,
-		blua32ImageByteCount: blua32 === null ? 0 : blua32.boot.imageByteCount,
-		blua32StartupFunctionAddress: blua32 === null ? 0 : blua32.boot.startupFunctionAddress,
-		blua32IrqFunctionAddress: blua32 === null ? 0 : blua32.boot.irqFunctionAddress,
-		blua32ExceptionFunctionAddress: blua32 === null ? 0 : blua32.boot.exceptionFunctionAddress,
-		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
-	};
-	if (prefix === undefined) {
-		if (packageByteCount > SYSTEM_ROM_SIZE) {
-			throw new Error(`ROM payload (${packageByteCount} bytes) exceeds the ${SYSTEM_ROM_SIZE}-byte system ROM window by ${packageByteCount - SYSTEM_ROM_SIZE} bytes.`);
-		}
-	} else {
-		assertCartridgePackageFitsHardware(
-			packageByteCount,
-			header,
-			prefix.manifest.hardware,
-		);
-	}
-	const headerBuffer = Buffer.alloc(CART_ROM_HEADER_SIZE);
-	writeCartRomHeader(headerBuffer, header);
-
-	await mkdir(options.outputDirectory, { recursive: true });
-
-	const tempDirectory = await mkdtemp(join(options.outputDirectory, '.rompack-'));
-	const tempFile = join(tempDirectory, outfileBasename);
-	try {
-		const writer = createWriteStream(tempFile);
-		let offset = 0;
-
-		const writeBuffer = async (payload: Uint8Array) => {
-			if (payload.byteLength === 0) return;
-			romDigest.update(payload);
-			const ok = writer.write(payload);
-			offset += payload.byteLength;
-			if (!ok) {
-				await once(writer, 'drain');
-			}
-		};
-		const writePaddingTo = async (targetOffset: number) => {
-			let remaining = targetOffset - offset;
-			while (remaining >= ROM_ZERO_FILL_CHUNK.byteLength) {
-				await writeBuffer(ROM_ZERO_FILL_CHUNK);
-				remaining -= ROM_ZERO_FILL_CHUNK.byteLength;
-			}
-			if (remaining !== 0) {
-				await writeBuffer(ROM_ZERO_FILL_CHUNK.subarray(0, remaining));
-			}
-		};
-		try {
-			await writeBuffer(headerBuffer);
-			status?.({ type: 'detail', message: 'Write ROM payloads' });
-			for (let index = 0; index < physicalSpans.length; index += 1) {
-				const span = physicalSpans[index];
-				await writePaddingTo(span.start);
-				await writeBuffer(span.buffer);
-			}
-		} finally {
-			writer.end();
-		}
-
-		await finished(writer);
-		await rename(tempFile, outputPath);
-		const digest = romDigest.digest('hex');
-		finalizePackedRomAssets(entries);
-		const index = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
-		return { rom: { file: outfileBasename, digest }, index };
-	} finally {
-		await rm(tempDirectory, { recursive: true, force: true });
-	}
+	options.status?.({ type: 'detail', message: 'Write ROM payloads' });
+	await publishFileBytes(join(options.outputDirectory, outfileBasename), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+	const digest = createHash('sha256').update(bytes).digest('hex');
+	finalizePackedRomAssets(entries);
+	const index = encodeBinary({ digest, entries, projectRootPath: options.projectRootPath, symbols: blua32?.symbols });
+	return { rom: { file: outfileBasename, digest }, index };
 }
