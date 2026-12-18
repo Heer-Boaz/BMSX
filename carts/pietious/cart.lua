@@ -1,5 +1,5 @@
 module<entry>
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local gx_display<const> = require('cartlib/gx/display')
 local atlas<const> = require('cartlib/gx/atlas')
 local vblank<const> = require('cartlib/gx/vblank')

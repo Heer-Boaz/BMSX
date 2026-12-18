@@ -534,7 +534,7 @@ code; only the first keeps the linker ignorant of Lua source generation.
        filename annotations, runs the converters (atlas, image collision,
        ADPCM/Opus, scores, glTF, collision maps, documents, bins) and
        writes `<cart>/.bmsx/assets/`: the data objects (`*.o`), the module
-       `cart_assets.lua` (module path `cart_assets`, was `bmsx/assets`) and
+       `data.lua` (module path `data`, was `bmsx/assets`) and
        `resources.bin` (each resource's resid, type, data symbols, source
        path and metadata, release included), attached to the link.
        `npm run build:cart` is cartlib's build: assets first, then BMSX's

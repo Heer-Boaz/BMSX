@@ -6,7 +6,7 @@ import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layo
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { finalizeRompack } from '../../scripts/rompacker/rombuilder';
 import { buildRomAssetEntries } from '../../cartlib/tools/asset_entries';
-import { buildRomAssetSymbolModule, CART_ASSETS_SOURCE_PATH } from '../../cartlib/tools/asset_symbols';
+import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from '../../cartlib/tools/asset_symbols';
 import { buildRomDataObjects } from '../../cartlib/tools/data_objects';
 import type { RomAsset } from '../../cartlib/tools/assets';
 import type { CartResources } from '../../cartlib/tools/resources';
@@ -24,7 +24,7 @@ export function linkAssetRom(assets: readonly RomAsset[], options: AssetRomOptio
 	const entries = buildRomAssetEntries(assets, true);
 	const resources = entries.filter(entry => entry.type !== 'lua');
 	const sources = entries.filter(entry => entry.type === 'lua').map(romSource);
-	if (sources.some(source => source.program_module)) sources.push({ source_path: CART_ASSETS_SOURCE_PATH, normalized_source_path: CART_ASSETS_SOURCE_PATH,
+	if (sources.some(source => source.program_module)) sources.push({ source_path: DATA_SOURCE_PATH, normalized_source_path: DATA_SOURCE_PATH,
 		update_timestamp: 0, program_module: true, src: buildRomAssetSymbolModule(entries) });
 	const objects = buildRomDataObjects(entries);
 	const program = sources.filter(source => source.program_module)

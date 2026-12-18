@@ -8,7 +8,7 @@ local vblank<const> = require('cartlib/gx/vblank')
 local simulation<const> = require('simulation')
 local presentation<const> = require('presentation')
 local atlas<const> = require('cartlib/gx/atlas')
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 
 display.reset_320x240()
 input.add_player(1)

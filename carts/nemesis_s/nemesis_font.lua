@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata ascii: word[] = {
 	rom.image_font_space, rom.image_font_exclamation, 0, 0, -- 32
 	0, 0, 0, rom.image_font_apostrophe, -- 36

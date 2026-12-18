@@ -3,8 +3,8 @@ import { type RomAsset } from './assets';
 import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 
 /** The module cartlib's build writes for a cart's assets, and the path a program requires. */
-export const CART_ASSETS_MODULE_PATH = 'cart_assets';
-export const CART_ASSETS_SOURCE_PATH = `${CART_ASSETS_MODULE_PATH}.lua`;
+export const DATA_MODULE_PATH = 'data';
+export const DATA_SOURCE_PATH = `${DATA_MODULE_PATH}.lua`;
 
 function sanitizeAssetSymbolSegment(value: string): string {
 	let out = '';

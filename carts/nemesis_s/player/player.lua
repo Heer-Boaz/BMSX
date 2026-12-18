@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata strong_frames: word[] = {
 	rom.image_force_field_1, rom.image_force_field_2,
 }

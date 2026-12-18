@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local scene_library<const> = require('cartlib/world/scene_library')
 local game_text_module<const> = require('game_text')
 local game_text<const>: *game_text_record = game_text_module.game_text

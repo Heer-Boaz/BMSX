@@ -1,7 +1,7 @@
 local camera<const> = require('video/camera')
 local s16<const> = require('game/words').signed16
 local actor<const> = require('actors/attendant')
-local records<const>: *u16 = require('cart_assets').bin_ic_touchline + 156
+local records<const>: *u16 = require('data').bin_ic_touchline + 156
 
 -- 21ca6 slots 35..50. One set of objects serves both ends. 22b14
 -- reflects their X and the composite; it does not allocate another row.

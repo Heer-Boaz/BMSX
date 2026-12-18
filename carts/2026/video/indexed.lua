@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local atlas<const> = require('cartlib/gx/atlas')
 local vram<const> = require('cartlib/gx/vram')
 local gp0<const> = require('cartlib/gx/gp0')

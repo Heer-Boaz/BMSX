@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local apu<const>: *word = 0x08000120
 return {kind='integration',tests={
 	paid_prompt_plays_beside_credit=function(t)

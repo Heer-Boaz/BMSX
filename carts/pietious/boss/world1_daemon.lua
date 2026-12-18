@@ -1,4 +1,4 @@
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local behaviour_tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local behaviour_tree_result<const> = require('cartlib/behaviour_tree/result')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')

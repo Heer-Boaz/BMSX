@@ -1,6 +1,6 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
-local frames<const>: *u8 = require('cart_assets').bin_ic_touchline + 252
+local frames<const>: *u8 = require('data').bin_ic_touchline + 252
 local cell<const> = {'cell'}
 
 -- 22422 / 223f6. All backwards branches in this bank return to the

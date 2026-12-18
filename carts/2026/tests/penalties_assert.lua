@@ -8,7 +8,7 @@ local slide<const> = require('content/announcements').slide
 local series<const> = require('rules/shootout')
 local finish<const> = require('game/full_time')
 local captains<const> = require('content/portraits').captains
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local aem<const> = require('cartlib/aem')
 -- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
 -- 1 = second side, 2 = first side, FF = open a new pair on an equal score.

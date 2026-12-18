@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local list<const> = require('cartlib/gx/command_list')
 local banks<const> = require('video/indexed').banks
 local images<const> = require('video/illustrations')

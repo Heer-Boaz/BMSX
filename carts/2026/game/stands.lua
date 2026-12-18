@@ -1,6 +1,6 @@
 local aem<const> = require('cartlib/aem')
 local enabled<const> = require('game/sound').enabled
-local presets<const> = require('cart_assets').data_stands
+local presets<const> = require('data').data_stands
 
 -- The operator switch gates requests, not the four independent strips.
 local ambience<const>, applause<const>, reaction<const> = 0x3c, 0x3d, 0x3e

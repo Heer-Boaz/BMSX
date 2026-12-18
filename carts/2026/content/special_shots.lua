@@ -1,7 +1,7 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
 local kit<const> = require('content/footballer_poses')
-local data<const> = require('cart_assets').bin_ic_special
+local data<const> = require('data').bin_ic_special
 local poses<const>: *u16 = data
 local costumes<const>: *u8 = data + 136
 

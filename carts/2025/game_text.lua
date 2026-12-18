@@ -1,5 +1,5 @@
 local theme<const> = require('theme')
-local skip<const> = require('cart_assets').image_skip_hint
+local skip<const> = require('data').image_skip_hint
 local blit<const> = require('cartlib/gx/command_list').blit
 
 local draw_skip<const> = function(hint, draw)

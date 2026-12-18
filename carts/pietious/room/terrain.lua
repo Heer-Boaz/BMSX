@@ -4,7 +4,7 @@ local atlas<const> = require('cartlib/gx/atlas')
 local commands<const> = require('cartlib/gx/command_list')
 local layout<const> = require('room/terrain_layout')
 local body_capacity<const> = layout.body_words
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 require('constants')
 
 bss modes: word[256]

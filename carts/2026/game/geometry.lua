@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
 local address<const> = rom.bin_ic_geometry

@@ -487,7 +487,7 @@ observations and callback state live in explicit BSS.
 Supply the mono 44,100 Hz, 4,410-frame tone resource distributed with this
 example. Include it as an audio resource named `tone`. Its ordinary audio
 packing produces the BADP source exported as
-`audio_tone_addr` and `audio_tone_len` by `cart_assets`. The last part reads its
+`audio_tone_addr` and `audio_tone_len` by `data`. The last part reads its
 existing `badp_header` record and explicitly programs the source fields.
 The APU does not parse that record to fill the staging bank for the cartridge.
 
@@ -603,7 +603,7 @@ module<entry>
 local apu<const> = require('cartlib/apu')
 local dma<const> = require('cartlib/dma')
 local irq<const> = require('cartlib/irq')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local state<const> = require('results')
 local result<const>: *apu_manual_result = state.result
 local commands<const>: *apu_command_registers = 0x08000120

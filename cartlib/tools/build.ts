@@ -11,7 +11,7 @@ import { sourceTreeIdentity } from '../../scripts/rompacker/build_state';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import { buildRomAssetEntries } from './asset_entries';
-import { buildRomAssetSymbolModule, CART_ASSETS_SOURCE_PATH } from './asset_symbols';
+import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from './asset_symbols';
 import { createTextureAtlases, generateRomAssets, getResMetaList, getResourcesList } from './convert';
 import { buildRomDataObjects } from './data_objects';
 import { captureAssetInputs } from './inputs';
@@ -42,7 +42,7 @@ export async function convertCartAssets(projectRoot: string, access: FileAccess,
 	await mkdir(directory, { recursive: true });
 	const objects = buildRomDataObjects(entries);
 	for (let index = 0; index < objects.length; index += 1) await writeFile(join(directory, `assets_${index}.o`), encodeBinary(objects[index]));
-	if (executable) await writeFile(join(directory, CART_ASSETS_SOURCE_PATH), buildRomAssetSymbolModule(entries));
+	if (executable) await writeFile(join(directory, DATA_SOURCE_PATH), buildRomAssetSymbolModule(entries));
 	const index: CartResources = { resources: entries.map(({ buffer: _payload, collision_bin_buffer: _collision, model_texture_buffer: _images, ...entry }) => entry) };
 	await writeFile(join(directory, CART_RESOURCES_FILE), encodeBinary(index));
 	await writeFile(inputsFile, identity);

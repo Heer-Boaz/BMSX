@@ -15,7 +15,7 @@ import { afterTest } from '../../tests/helpers/test_cleanup';
 
 const RAM_BYTES = 0x00400000;
 const source = `module<entry>
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local p: *word = assets.bin_probe
 return *p, assets.bin_probe + assets.bin_probe_len - 4`;
 const probe = { type: 'bin' as const, resid: 'probe', buffer: Buffer.from([0x78, 0x56, 0x34, 0x12]) };

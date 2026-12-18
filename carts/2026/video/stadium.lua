@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local camera<const> = require('video/camera')
 local s16<const> = require('game/words').signed16
 local records<const>: *u16 = rom.bin_ic_touchline

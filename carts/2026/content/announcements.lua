@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 -- 23ab0/23ad2. The same sign motion serves goals, set pieces and time up.
 local slide<const> = function(frame)
 	if frame<40 then return 320-8*frame end

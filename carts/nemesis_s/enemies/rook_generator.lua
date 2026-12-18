@@ -1,4 +1,4 @@
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')

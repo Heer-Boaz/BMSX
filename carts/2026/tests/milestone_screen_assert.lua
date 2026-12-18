@@ -1,6 +1,6 @@
 local world<const> = require('cartlib/world/world')
 local framebuffer<const>: *word = 0x0801035c -- PCRTC DISPFB1
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local aem<const> = require('cartlib/aem')
 local active<const>: *word = 0x08000154 -- APU active voices
 local start<const> = require('tests/cabinet_start').start

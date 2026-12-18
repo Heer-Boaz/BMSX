@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata rook_frames: word[] = {
 	rom.image_rook_1, rom.image_rook_2, rom.image_rook_3,
 }

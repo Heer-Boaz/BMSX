@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 -- player.lua
 -- player character FSM, physics, and presentation.
 --

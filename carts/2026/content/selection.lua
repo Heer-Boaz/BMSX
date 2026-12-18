@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local flags<const> = {
 	[0]=rom.image_flag_0, rom.image_flag_1, rom.image_flag_2,
 	rom.image_flag_3, rom.image_flag_4, rom.image_flag_5,

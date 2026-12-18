@@ -1,5 +1,5 @@
 module<const>
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 rodata banks: word[] = {
 	assets.image_achtergrond_bank_0,
 	assets.image_achtergrond_bank_1,

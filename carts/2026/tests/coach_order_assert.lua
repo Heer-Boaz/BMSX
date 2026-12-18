@@ -1,6 +1,6 @@
 local start<const> = require('tests/cabinet_start').start
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local active<const>: *word = 0x08000154 -- APU active voices
 
 local on_field<const> = function(match, side)

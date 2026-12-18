@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata idle_frames: word[] = { rom.image_studio_test_marker, rom.image_tiny_font_0x41 }
 rodata alternate_frames: word[] = {
 	rom.image_tiny_font_0x42, rom.image_tiny_font_0x43,

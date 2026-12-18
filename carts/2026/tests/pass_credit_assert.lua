@@ -1,5 +1,5 @@
 require('tests/football_world')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local captains<const> = require('content/portraits').captains
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')

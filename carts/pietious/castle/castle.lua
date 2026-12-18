@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata seal_images: word[] = {
 	rom.image_seal, rom.image_seal_dissolve_1, rom.image_seal_dissolve_2,
 	rom.image_seal_dissolve_3, rom.image_seal_dissolve_4, rom.image_seal_dissolve_5,

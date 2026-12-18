@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 flow_room_transition_frames = 8
 flow_banner_prewait_frames = 32
 flow_world_banner_frames = 62

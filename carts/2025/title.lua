@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local theme<const> = require('theme')
 local background<const> = require('background')
 local story<const> = require('story')

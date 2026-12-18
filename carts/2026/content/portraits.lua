@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local icons<const> = {
 	[0]=rom.image_captain_0_icon, rom.image_captain_1_icon, rom.image_captain_2_icon,
 	rom.image_captain_3_icon, rom.image_captain_4_icon, rom.image_captain_5_icon,

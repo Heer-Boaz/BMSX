@@ -135,7 +135,7 @@ test('a document links a binary payload at its final address in the system image
 	await mkdir(ROOT, { recursive: true });
 	try {
 		const assets: RomAsset[] = [
-			luaAsset(`local assets<const> = require('cart_assets')
+			luaAsset(`local assets<const> = require('data')
 local rows = assets.data_records
 local bytes<const>: *u8 = rows[1].source
 return assets.bin_payload_len, bytes[0], bytes[assets.bin_payload_len - 1]`),

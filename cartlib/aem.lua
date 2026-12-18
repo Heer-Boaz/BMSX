@@ -5,7 +5,7 @@ local event_emitter<const> = require('cartlib/event_emitter')
 local compile<const> = require('cartlib/aem/compiler')
 local op<const> = require('cartlib/aem/program')
 local player<const> = require('cartlib/audio/player')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local tick_group<const> = require('cartlib/world/tick_group')
 
 local aem<const> = {}

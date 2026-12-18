@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local images<const> = require('video/illustrations')
 local art<const> = require('video/indexed')
 -- 10bfc/10858/10ca6 use HALF the ordinary actor zoom and no field

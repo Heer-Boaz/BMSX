@@ -1,5 +1,5 @@
 local orders<const> = require('video/special_menu')
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local images<const> = require('video/illustrations')
 local portraits<const> = require('content/portraits')
 local art<const> = require('video/indexed')

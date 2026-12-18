@@ -1,6 +1,6 @@
 require('tests/football_world')
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local captains<const> = require('content/portraits').captains
 local field<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')

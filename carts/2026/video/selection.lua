@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local images<const> = require('video/illustrations')
 local board<const> = require('content/selection')
 local faces<const> = require('content/portraits')

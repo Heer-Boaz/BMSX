@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 return {kind='integration',tests={
 	two_paid_boards_to_first_field=function(t)
 		t:wait_until('World title',function() return tournament and tournament.current==tournament and tournament.credits==0 and not tournament.selection end,100)

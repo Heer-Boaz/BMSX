@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local prefab<const> = require('cartlib/world/prefab')
 require('constants')
 local bouncing_movement_component<const> = require('cartlib/physics/bouncing_movement_component')

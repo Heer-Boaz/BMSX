@@ -1,4 +1,4 @@
-local roster<const> = require('cart_assets').bin_ic_player_info
+local roster<const> = require('data').bin_ic_player_info
 -- Each match owns one FIX presentation. 2a148 writes these values once;
 -- a late join, possession switch or change of stats does not edit the text.
 local publish<const> = function(match,footballer)

@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local object_2d<const> = require('cartlib/world/object_2d')
 local prefab<const> = require('cartlib/world/prefab')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')

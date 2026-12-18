@@ -1,5 +1,5 @@
 local stars<const> = require('video/title_stars')
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local images<const> = require('video/illustrations')
 local image<const> = require('cartlib/gx/image')
 local art<const> = require('video/indexed')

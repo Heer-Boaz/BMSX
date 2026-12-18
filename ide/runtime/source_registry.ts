@@ -6,7 +6,7 @@ import {
 	GX_REGISTER_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { CART_ASSETS_MODULE_PATH } from '../../cartlib/tools/asset_symbols';
+import { DATA_MODULE_PATH } from '../../cartlib/tools/asset_symbols';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
@@ -147,7 +147,7 @@ export function buildLuaSources(
 			base_update_timestamp: entry.update_timestamp,
 			module_path: modulePath,
 			// The asset module is cartlib's build output, not an authored source.
-			generated: modulePath === CART_ASSETS_MODULE_PATH || ROM_GENERATED_MODULE_PATHS.includes(modulePath),
+			generated: modulePath === DATA_MODULE_PATH || ROM_GENERATED_MODULE_PATHS.includes(modulePath),
 			sourceKind: isScenarioTestAsset(entry) ? 'source-only'
 				: sourceRoot === undefined ? entry.program_module ? 'project' : 'source-only' : sourceRoot.sourceKind,
 			program_module: entry.program_module,

@@ -1,5 +1,5 @@
 local clock<const> = require('cartlib/clock')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
 local atlas<const> = require('cartlib/gx/atlas')

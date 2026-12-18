@@ -1,7 +1,7 @@
 local available<const> = require('game/relations').available
 local pitch<const> = require('rules/pitch')
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 require('tests/football_world')
 local field_entry<const> = require('tests/field_entry').players
 local clock<const> = require('cartlib/clock')

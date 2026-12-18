@@ -8,7 +8,7 @@ local planes<const> = require('video/stadium_planes')
 local atlas<const> = require('cartlib/gx/atlas')
 local vram<const> = require('cartlib/gx/vram')
 local upload<const> = require('cartlib/gx/upload').packed16
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 
 -- 69b0 latches horizontal scroll only on a change of quantised zoom.
 -- The lens determines these runs and the distance of each scanline

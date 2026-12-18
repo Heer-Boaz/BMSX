@@ -1,4 +1,4 @@
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local affine2<const> = require('cartlib/math/affine2')
 local hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 local base_component<const> = require('cartlib/component/base_component')

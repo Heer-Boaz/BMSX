@@ -1,6 +1,6 @@
 local timeline<const> = require('cartlib/timeline/timeline')
 local clock<const> = require('cartlib/timeline/clock_source')
-local rom<const> = require('cart_assets').bin_ic_ending_cast
+local rom<const> = require('data').bin_ic_ending_cast
 local poses<const>: *u8 = rom + 204
 
 -- 26f64/26fc8: retain the dwell of repeated drawings, not thousands of

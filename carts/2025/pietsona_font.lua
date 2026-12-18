@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 rodata pulse_ascii: word[] = {
 	rom.image_pulse_32, rom.image_pulse_33, rom.image_pulse_34,
 	rom.image_pulse_35, rom.image_pulse_36, rom.image_pulse_37,

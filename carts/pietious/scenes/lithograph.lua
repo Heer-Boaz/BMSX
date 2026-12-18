@@ -1,4 +1,4 @@
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local scene_library<const> = require('cartlib/world/scene_library')
 local scene<const> = { id = 'pietious.lithograph' }
 

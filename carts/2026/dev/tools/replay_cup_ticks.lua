@@ -2,7 +2,7 @@
 -- Judge each qualification by the teams and the score, not by the route
 -- through the match, the presentation or the random-number stream.
 module<entry>
-local rom<const> = require('cart_assets')
+local rom<const> = require('data')
 local vblank<const> = require('cartlib/gx/vblank')
 local session<const> = require('game/session')
 local buttons<const>: *u8 = rom.bin_ic_test_buttons

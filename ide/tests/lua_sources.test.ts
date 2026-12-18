@@ -10,7 +10,7 @@ import {
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { CART_ASSETS_MODULE_PATH, CART_ASSETS_SOURCE_PATH } from '../../cartlib/tools/asset_symbols';
+import { DATA_MODULE_PATH, DATA_SOURCE_PATH } from '../../cartlib/tools/asset_symbols';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
@@ -184,10 +184,10 @@ test('release BLua32 images do not synthesize editable Lua source records', () =
 
 test('the asset module cartlib generated is a source of the ROM, not an authored one', () => {
 	const entry = luaEntry('main', 'entry.lua', 'cart', 0);
-	const assets = luaEntry(CART_ASSETS_MODULE_PATH, CART_ASSETS_SOURCE_PATH, 'cart', 0);
-	const source = new TestRomSource([entry, assets], { main: 'module<entry>\nreturn true', [CART_ASSETS_MODULE_PATH]: 'module<const>\nreturn {}' });
+	const assets = luaEntry(DATA_MODULE_PATH, DATA_SOURCE_PATH, 'cart', 0);
+	const source = new TestRomSource([entry, assets], { main: 'module<entry>\nreturn true', [DATA_MODULE_PATH]: 'module<const>\nreturn {}' });
 	const registry = buildLuaSources(source, source, makeIndex([entry, assets]), 'entry', []);
-	assert.equal(registry.module2lua[CART_ASSETS_MODULE_PATH].generated, true);
+	assert.equal(registry.module2lua[DATA_MODULE_PATH].generated, true);
 	assert.equal(registry.module2lua.entry.generated, false);
 });
 

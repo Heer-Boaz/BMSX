@@ -11,6 +11,6 @@ Manual: [Audio processing unit](../../docs/book1/apu.md#sec-apu)
 - `cart.lua`: the four routes and the APU event callback.
 - `results.lua`: retained observations in typed BSS.
 - `res/audio/tone.wav`: mono PCM16 source that the build packs as BADP; the
-  program addresses it through `cart_assets.audio_tone_addr` / `_len`.
+  program addresses it through `data.audio_tone_addr` / `_len`.
 
 See [Building and running a cart](../README.md).

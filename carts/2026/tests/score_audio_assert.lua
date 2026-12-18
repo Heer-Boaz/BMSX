@@ -1,5 +1,5 @@
 local aem<const> = require('cartlib/aem')
-local assets<const> = require('cart_assets')
+local assets<const> = require('data')
 local sound<const> = require('game/sound')
 local stands<const> = require('game/stands')
 local cues<const> = require('audio/field_cues')
