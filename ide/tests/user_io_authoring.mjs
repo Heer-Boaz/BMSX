@@ -74,9 +74,8 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 		await wait(3);
 		await press('Enter');
 	};
-	const saveFile = async (file, text) => {
-		await press('ControlLeft+KeyS');
-		// Advancing guest frames does not complete the host workspace write.
+	// Advancing guest frames does not complete the host workspace write.
+	const expectSaved = async (file, text) => {
 		const target = path.join(workspace, 'carts/edit_restart_test', file);
 		const deadline = performance.now() + 5000;
 		let saved = await fs.readFile(target, 'utf8');
@@ -86,14 +85,20 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 		}
 		assert.equal(saved, text, `${file} must contain the revision saved through Studio`);
 	};
-	const newFile = async (file, text) => {
+	const saveFile = async (file, text) => {
+		await press('ControlLeft+KeyS');
+		await expectSaved(file, text);
+	};
+	// Left unsaved, so the next Run or Reboot always asks to save it first.
+	const createFile = async (file, text) => {
 		await press('ControlLeft+KeyN');
 		await press('ControlLeft+KeyA');
 		await paste(file);
 		await press('Enter');
-		await wait(3);
+		// The tab opens once the host has written the file; a new Lua file holds one empty line.
+		const deadline = performance.now() + 5000;
+		while (await editorText() !== '\n' && performance.now() < deadline) await waitForIO(20);
 		await replaceText(text);
-		await saveFile(file, text);
 	};
 	const expectColor = async channel => {
 		const frame = await capture();
@@ -109,7 +114,8 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 		await openFile('entry.lua');
 		assert.equal(await editorText(), await fs.readFile('carts/edit_restart_test/entry.lua', 'utf8'));
 		const paint = 'local color<const> = function()\n\treturn 0xff00ff00\nend\nreturn { color = color }\n';
-		await newFile('authoring/paint.lua', paint);
+		await createFile('authoring/paint.lua', paint);
+		await saveFile('authoring/paint.lua', paint);
 		const program = `module<entry>
 local gpu<const> = require('cartlib/gx/gpu')
 local display<const> = require('cartlib/gx/display')
@@ -133,9 +139,10 @@ while true do
 	if ticks % 50 == 0 then print('authoring:tick') end
 end
 `;
-		await newFile('authoring/program.lua', program);
+		await createFile('authoring/program.lua', program);
 		await palette('Run Current Lua File');
-		await press('Enter'); // The fixture has one admitted cartridge slot.
+		await press('Enter'); // Save & Run through the dirty-source prompt.
+		await expectSaved('authoring/program.lua', program);
 		await wait(160);
 		await expectColor(1);
 		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 1, 'new program must execute its entry');
@@ -149,7 +156,7 @@ end
 		await expectColor(0);
 		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 2, 'Reboot must restart the edited program');
 		await press('ControlRight+ShiftRight');
-		await newFile('authoring/palette.lua', 'return { blue = 0xff0000ff }\n');
+		await createFile('authoring/palette.lua', 'return { blue = 0xff0000ff }\n');
 		await openFile('authoring/paint.lua');
 		const importedPaint = "local colors<const> = require('authoring/palette')\n" + paint.replace('0xff00ff00', 'colors.blue');
 		await replaceText(importedPaint);
@@ -172,8 +179,9 @@ end
 		await press('ControlRight+ShiftRight');
 		await openFile('authoring/paint.lua');
 		await replaceText(importedPaint + '\nend end\n');
-		await saveFile('authoring/paint.lua', importedPaint + '\nend end\n');
 		await palette('Run: Reboot');
+		await press('Enter');
+		await expectSaved('authoring/paint.lua', importedPaint + '\nend end\n');
 		await wait(10);
 		await capture();
 		await press('Escape');
