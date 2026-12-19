@@ -1,4 +1,4 @@
-import type { RawRomSource } from '../../cartlib/tools/source';
+import type { RawRomSource } from 'cartlib/tools/source';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_DISPLAY_PRESET_SOURCE_PATH,
@@ -6,13 +6,13 @@ import {
 	GX_REGISTER_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { DATA_MODULE_PATH } from '../../cartlib/tools/asset_symbols';
+import { DATA_MODULE_PATH } from 'cartlib/tools/asset_symbols';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type {
 	CartridgeIndex,
 	RomLuaAsset,
-} from '../../cartlib/tools/assets';
+} from 'cartlib/tools/assets';
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';

@@ -9,8 +9,8 @@ import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseCartridgeIndex } from '../../cartlib/tools/loader';
-import { loadRomToolingMedia } from '../../cartlib/tools/media';
+import { parseCartridgeIndex } from 'cartlib/tools/loader';
+import { loadRomToolingMedia } from 'cartlib/tools/media';
 
 import { createTextResource } from '../workspace/workspace';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';

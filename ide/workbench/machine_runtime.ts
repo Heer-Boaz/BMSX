@@ -16,7 +16,7 @@ import type { HostOverlayMenu } from '../../hosts/common/host_overlay_menu';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { createRuntimeSourceState, type RuntimeSourceBindings } from '../runtime/sources';
 import type { RuntimeIdeState } from './state';
-import type { RomToolingMedia } from '../../cartlib/tools/media';
+import type { RomToolingMedia } from 'cartlib/tools/media';
 import * as workbenchMode from './mode';
 import type { Clipboard } from '../../hosts/common/clipboard';
 import type { MicrotaskQueue } from '../common/microtask_queue';

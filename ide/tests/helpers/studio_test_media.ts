@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
-import { readExportedRomBuildFiles } from '../../../cartlib/tools/resources';
-import type { RomBuildFiles } from '../../../cartlib/tools/media';
+import { readExportedRomBuildFiles } from 'cartlib/tools/resources';
+import type { RomBuildFiles } from 'cartlib/tools/media';
 
 // A suite installs its media before starting the workers. Share only the immutable inputs.
 const media = new Map<string, Promise<{ bios: Uint8Array; cart: Uint8Array; files: RomBuildFiles }>>();

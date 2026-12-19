@@ -1,9 +1,9 @@
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { StudioSourceContext } from '../common/studio_projects';
-import type { RomToolingPackage } from '../../cartlib/tools/assets';
-import type { RomToolingLayer } from '../../cartlib/tools/loader';
-import { RomSourceStack, type PackedRomSourceLayer } from '../../cartlib/tools/source';
+import type { RomToolingPackage } from 'cartlib/tools/assets';
+import type { RomToolingLayer } from 'cartlib/tools/loader';
+import { RomSourceStack, type PackedRomSourceLayer } from 'cartlib/tools/source';
 import {
 	buildLuaSources, captureInstalledLuaSources,
 	type LuaSourceRoot,

@@ -17,9 +17,9 @@ import type {
 	PackedCartridgeIndex,
 	RomAsset,
 	RomToolingPackage,
-} from '../../../cartlib/tools/assets';
+} from 'cartlib/tools/assets';
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import type { RomToolingLayer } from '../../../cartlib/tools/loader';
+import type { RomToolingLayer } from 'cartlib/tools/loader';
 import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
 
 class TestInputSource implements InputControllerInputSource {

@@ -7,10 +7,10 @@ import type { ResourceEditorIdentity } from '../../common/editor_input';
 import { computeResourceTabTitle, sourceTabDescription, sourceTabDirectory } from '../../ui/tab/titles';
 import { buildResourceViewerContent } from './viewer';
 import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
-import { decodeRomAssetImage } from '../../../../cartlib/tools/asset_image';
+import { decodeRomAssetImage } from 'cartlib/tools/asset_image';
 import { WorkbenchImageViewport, type WorkbenchImageViewState } from '../../ui/image_viewport';
-import type { RomAsset } from '../../../../cartlib/tools/assets';
-import type { RomToolingLayer } from '../../../../cartlib/tools/loader';
+import type { RomAsset } from 'cartlib/tools/assets';
+import type { RomToolingLayer } from 'cartlib/tools/loader';
 
 export const WORKBENCH_RESOURCE_VIEWER_ID = 'workbench.editor.resourceViewer';
 

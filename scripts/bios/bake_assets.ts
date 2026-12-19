@@ -1,12 +1,12 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import { buildPayloadDataObjects } from '../../cartlib/tools/payload_object';
-import { romAssetSymbolName } from '../../cartlib/tools/asset_symbols';
-import { createTextureAtlas } from '../../cartlib/tools/atlasbuilder';
-import { encodeDirect16GxTexture } from '../../cartlib/tools/gx_texture_codec';
-import { encodeDirect16GxUpload } from '../../cartlib/tools/gp0_encode';
-import type { RomAsset } from '../../cartlib/tools/assets';
+import { buildPayloadDataObjects } from 'cartlib/tools/payload_object';
+import { romAssetSymbolName } from 'cartlib/tools/asset_symbols';
+import { createTextureAtlas } from 'cartlib/tools/atlasbuilder';
+import { encodeDirect16GxTexture } from 'cartlib/tools/gx_texture_codec';
+import { encodeDirect16GxUpload } from 'cartlib/tools/gp0_encode';
+import type { RomAsset } from 'cartlib/tools/assets';
 import { BIOS_IMAGE_PATH, loadSystemImages } from './system_images';
 import { biosSourcePath } from '../rompacker/build_inputs';
 import { BIOS_TERMINAL_GLYPHS_ASSET_ID, buildBiosTerminalGlyphTable } from './terminal_font';

@@ -2,8 +2,8 @@ import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
 import { CART_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import { ModelRenderResources } from '../../../common/model_resources';
 import type { RuntimeSourceState } from '../../../runtime/sources';
-import { decodeImgDecStream } from '../../../../cartlib/tools/imgdec_codec';
-import { decodeGxTextureImage } from '../../../../cartlib/tools/gx_texture_codec';
+import { decodeImgDecStream } from 'cartlib/tools/imgdec_codec';
+import { decodeGxTextureImage } from 'cartlib/tools/gx_texture_codec';
 import type { WorldModelKey, WorldTexture } from './world_geometry';
 
 /** Exact installed media, never the workspace's possibly newer preview assets.

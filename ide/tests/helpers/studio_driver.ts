@@ -10,7 +10,7 @@ import { RemoteInput } from '../../common/remote_input';
 import type { AssistantConnectionFactory } from '../../common/assistant_protocol';
 import type { Clipboard } from '../../../hosts/common/clipboard';
 import type { ImageDecoder, PngImageEncoder } from '../../../hosts/common/image';
-import { loadRomToolingMedia } from '../../../cartlib/tools/media';
+import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
 import { TEST_STUDIO_CARTRIDGE_CONTEXT_ID } from './studio_source_contexts';
 import { getCodeAreaBounds, resolveTextPositionBounds } from '../../editor/ui/view/view';
@@ -59,7 +59,7 @@ export function check(condition: boolean, message: string): void {
 /** The platform owners one Studio host supplies; the workbench composition is shared. */
 export type StudioHost = {
 	readonly bios: Uint8Array;
-	readonly files: import('../../../cartlib/tools/media').RomBuildFiles;
+	readonly files: import('cartlib/tools/media').RomBuildFiles;
 	readonly cart: Uint8Array;
 	readonly clock: VirtualHeadlessClock;
 	readonly input: Input;

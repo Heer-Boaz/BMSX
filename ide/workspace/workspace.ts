@@ -4,7 +4,7 @@ import type { HostClock } from '../../hosts/common/clock';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { ROM_GENERATED_MODULE_PATHS } from '../../toolchain/ts/rompack/generated_modules';
 import { isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
-import { assetIdFromSourceName } from '../../cartlib/tools/assets';
+import { assetIdFromSourceName } from 'cartlib/tools/assets';
 import {
 	resourceIdentityKeyFromParts,
 	type TextResourceCreationRequest,

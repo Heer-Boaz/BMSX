@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { load } from 'js-yaml';
-import { romAssetSymbolName } from '../../../../cartlib/tools/asset_symbols';
+import { romAssetSymbolName } from 'cartlib/tools/asset_symbols';
 
 const SEAL_DISSOLVE_COUNT = 7;
 const DOOR_HEIGHT = 3;

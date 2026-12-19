@@ -2,7 +2,7 @@ import { isAemPath } from '../language/aem/document';
 import { PROJECT_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
 import type { WorkspaceRecordProvider } from './record_provider';
 import { joinWorkspacePaths, stripProjectRootPrefix } from './path';
-import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../cartlib/tools/assets';
+import { structuredTextAssetFromPath, type StructuredTextAsset } from 'cartlib/tools/assets';
 
 export type WorkspaceSourceFileKind = 'lua' | 'aem';
 

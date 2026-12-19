@@ -2,7 +2,7 @@ import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources
 import { collectProgramSources, programSourceTexts, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { compileCartBlua32Image, type ProgramCheck } from './program_check';
 import type { LuaSourceRecord } from './source_registry';
-import type { RomToolingLayer } from '../../cartlib/tools/loader';
+import type { RomToolingLayer } from 'cartlib/tools/loader';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -17,9 +17,9 @@ import {
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import { buildBlua32Tail, type RomLuaSourceChanges } from '../../cartlib/tools/blua32_tail';
+import { buildBlua32Tail, type RomLuaSourceChanges } from 'cartlib/tools/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
-import type { PackedRomSourceLayer } from '../../cartlib/tools/source';
+import type { PackedRomSourceLayer } from 'cartlib/tools/source';
 import type { ResourceIdentity } from '../common/resource';
 import type { RuntimeFaultState } from './fault_state';
 import type {

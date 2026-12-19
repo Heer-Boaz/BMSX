@@ -1,6 +1,6 @@
 import { HostBitmap } from '../../machine/ts/render/host_overlay/bitmap';
-import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../cartlib/tools/asset_image';
-import type { RomAsset } from '../../cartlib/tools/assets';
+import { decodeRomAssetImage, type RomTextureDecodeCache } from 'cartlib/tools/asset_image';
+import type { RomAsset } from 'cartlib/tools/assets';
 import type { WorkspaceSourceCatalog, WorkspaceSourceContext } from './source_catalog';
 
 type ImageBinding = {

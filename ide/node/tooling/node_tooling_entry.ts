@@ -52,9 +52,9 @@ import { CpuProfilerSession, formatCpuProfilerReport } from '../../../scripts/bo
 import {
 	loadBlua32ToolingImage,
 } from '../../../toolchain/ts/rompack/blua32_media';
-import { readExportedRomBuildFiles } from '../../../cartlib/tools/resources';
+import { readExportedRomBuildFiles } from 'cartlib/tools/resources';
 import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
-import { loadRomToolingMedia } from '../../../cartlib/tools/media';
+import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';

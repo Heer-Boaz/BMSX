@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { escapeUTF8 } from 'entities';
 import { reportBuildDiagnostics } from '../lib/build_reporter';
 import { RomArtifactStore } from '../rompacker/artifacts';
-import { prepareCartBuild } from '../../cartlib/tools/build';
+import { prepareCartBuild } from 'cartlib/tools/build';
 import { PLAYER_MANIFEST } from './player_page';
 import { packageBrowserGame } from './browser_package';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';

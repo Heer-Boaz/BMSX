@@ -1,5 +1,5 @@
 import { createCanvas, loadImage } from 'canvas';
-import type { ImageResource, Resource } from '../../cartlib/tools/resource_types';
+import type { ImageResource, Resource } from 'cartlib/tools/resource_types';
 
 /** Bake host punctuation and text styles once; the glyph draw datapath stays unchanged. */
 export async function addHostFontResources(resources: Resource[]): Promise<void> {

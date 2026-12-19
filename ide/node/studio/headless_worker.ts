@@ -32,8 +32,8 @@ import { capturePresentedImage, decodeImage, encodePngImage } from '../../../hos
 import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { CART_RESOURCES_FILE } from '../../../cartlib/tools/resources';
-import { loadRomToolingMedia } from '../../../cartlib/tools/media';
+import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
+import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { editorTextModelService } from '../../editor/model/model_service';
 import { createLoadedProjectSourceCatalog } from '../../runtime/sources';

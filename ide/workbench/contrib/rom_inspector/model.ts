@@ -1,10 +1,10 @@
 import { formatByteSize, formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
 import type { CartRomHeader } from '../../../../machine/ts/rompack/format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
-import type { PackedRomAsset, RomAsset } from '../../../../cartlib/tools/assets';
+import type { PackedRomAsset, RomAsset } from 'cartlib/tools/assets';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { inspectRom, romEntryByteLength, romHeaderEntries, type RomInspectionSection } from '../../../../toolchain/ts/rompack/rom_inspection';
-import { romAssetEntry } from '../../../../cartlib/tools/inspection';
+import { romAssetEntry } from 'cartlib/tools/inspection';
 import type { ResourceDomain } from '../../../common/resource';
 import { ROM_CATEGORIES, romAssetCategory, romInspectionSectionCategory, type RomInspectionCategory, type RomInspectorEntry } from './colors';
 

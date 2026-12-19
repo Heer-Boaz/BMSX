@@ -1,4 +1,4 @@
-import type { ImageResource, Resource } from '../../cartlib/tools/resource_types';
+import type { ImageResource, Resource } from 'cartlib/tools/resource_types';
 import { BIOS_IMAGE_PATH, loadSystemImages } from '../bios/system_images';
 
 import { createCanvas, type Image } from 'canvas';

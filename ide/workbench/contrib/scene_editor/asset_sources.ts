@@ -1,8 +1,8 @@
 import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
 import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
 import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
-import { romAssetSymbolName } from '../../../../cartlib/tools/asset_symbols';
-import { DATA_MODULE_PATH } from '../../../../cartlib/tools/asset_symbols';
+import { romAssetSymbolName } from 'cartlib/tools/asset_symbols';
+import { DATA_MODULE_PATH } from 'cartlib/tools/asset_symbols';
 import { resourceIdentityKeyFromParts } from '../../../common/resource';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import type { WorkspaceSourceContext } from '../../../workspace/source_catalog';

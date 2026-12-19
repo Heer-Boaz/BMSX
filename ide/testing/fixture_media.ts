@@ -1,4 +1,4 @@
-import type { CartridgeIndex } from '../../cartlib/tools/assets';
+import type { CartridgeIndex } from 'cartlib/tools/assets';
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
 import type { ScenarioTestSource } from '../../toolchain/ts/rompack/scenario_test';
 import { buildTestCartridge, type BuiltTestCartridge, type TestCartridgeSourceSelection } from './test_cartridge';

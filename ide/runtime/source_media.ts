@@ -1,7 +1,7 @@
 import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import type { RomLuaSourceChanges } from '../../cartlib/tools/blua32_tail';
-import type { RomSourceLayer } from '../../cartlib/tools/source';
+import type { RomAsset } from 'cartlib/tools/assets';
+import type { RomLuaSourceChanges } from 'cartlib/tools/blua32_tail';
+import type { RomSourceLayer } from 'cartlib/tools/source';
 import type { ProgramSourceModule } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import type { LuaSourceRegistry } from './source_registry';

@@ -1,7 +1,7 @@
 import { formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
 import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
-import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../../../cartlib/tools/asset_image';
-import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../../../../cartlib/tools/collision_shape_codec';
+import { decodeRomAssetImage, type RomTextureDecodeCache } from 'cartlib/tools/asset_image';
+import { decodeCollisionShapeVariant, type CollisionShapeVariant } from 'cartlib/tools/collision_shape_codec';
 import { indexBlua32FunctionInstructions } from '../../../../toolchain/ts/rompack/disassembler';
 import { WorkbenchImageViewport } from '../../ui/image_viewport';
 import type { InspectedProperty } from '../../ui/property_inspector/model';

@@ -4,10 +4,9 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
 import { RomArtifactStore, type PreparedRomArtifact } from '../../../scripts/rompacker/artifacts';
-import type { CartBuildOptions } from '../../../cartlib/tools/build';
+import type { CartBuildOptions } from 'cartlib/tools/build';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { SYSTEM_ROM_NAME } from '../../../toolchain/ts/rompack/system';
 
@@ -105,7 +104,7 @@ export class StudioBuildJobs {
 			while (this.queue.length !== 0 && !this.closing) {
 				const id = this.queue.shift()!;
 				const job = this.jobs.get(id)!;
-				const child = fork(fileURLToPath(new URL('../../../cartlib/tools/build_worker.ts', import.meta.url)), [], {
+				const child = fork(createRequire(import.meta.url).resolve('cartlib/tools/build_worker'), [], {
 					cwd: this.workspace, execArgv: ['--import', createRequire(import.meta.url).resolve('tsx')], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
 				});
 				const running: Running = { id, child, publishing: false, done: undefined };

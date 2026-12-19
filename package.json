@@ -79,5 +79,8 @@
 	"allowScripts": {
 		"canvas": true,
 		"esbuild": true
-	}
+	},
+	"workspaces": [
+		"cartlib"
+	]
 }

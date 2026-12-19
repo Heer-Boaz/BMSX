@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, parse } from 'node:path';
 import { loadImage } from 'canvas';
-import type { ImageResource } from '../../cartlib/tools/resource_types';
+import type { ImageResource } from 'cartlib/tools/resource_types';
 import { biosSourcePath } from '../rompacker/build_inputs';
 
 /** The images the BIOS's system texture holds; the host overlay atlas draws them too. */

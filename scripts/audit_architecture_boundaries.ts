@@ -5,8 +5,11 @@ import ts from 'typescript';
 type AliasRule = { from: string; to: string };
 type LayerRule = { name: string; paths: string[] };
 type BoundaryRule = { from: string; deny: string[]; reason: string };
+/** A product folder: other products reach it only by its package name, through its exports. */
+type PackageRule = { name: string; root: string };
 type BoundaryConfig = {
 	roots: string[];
+	packages: PackageRule[];
 	tsAliases: AliasRule[];
 	cppIncludeRoots: string[];
 	layers: LayerRule[];
@@ -22,13 +25,16 @@ type BoundaryIssue = {
 	specifier: string;
 	reason: string;
 };
+type PackageIssue = { file: string; line: number; column: number; text: string; target: string };
 type CliOptions = {
 	configPath: string;
 	failOnIssues: boolean;
 	summaryOnly: boolean;
+	packagesOnly: boolean;
 };
 
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts'];
+const JS_EXTENSIONS = ['.mjs', '.js'];
 const CPP_EXTENSIONS = ['.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.hxx', '.inl'];
 const DEFAULT_CONFIG_PATH = 'scripts/architecture_boundary_rules.json';
 
@@ -48,8 +54,13 @@ function parseArgs(args: string[]): CliOptions {
 	let configPath = DEFAULT_CONFIG_PATH;
 	let failOnIssues = false;
 	let summaryOnly = false;
+	let packagesOnly = false;
 	for (let index = 0; index < args.length; index += 1) {
 		const arg = args[index];
+		if (arg === '--packages') {
+			packagesOnly = true;
+			continue;
+		}
 		if (arg === '--fail-on-issues') {
 			failOnIssues = true;
 			continue;
@@ -69,11 +80,11 @@ function parseArgs(args: string[]): CliOptions {
 		}
 		throw new Error(`Unknown argument: ${arg}`);
 	}
-	return { configPath, failOnIssues, summaryOnly };
+	return { configPath, failOnIssues, summaryOnly, packagesOnly };
 }
 
 function printHelp(): void {
-	console.log('Usage: npx tsx scripts/audit_architecture_boundaries.ts [--summary-only] [--fail-on-issues] [--config <path>]');
+	console.log('Usage: npx tsx scripts/audit_architecture_boundaries.ts [--packages] [--summary-only] [--fail-on-issues] [--config <path>]');
 }
 
 function collectFiles(root: string, out: string[]): void {
@@ -82,12 +93,13 @@ function collectFiles(root: string, out: string[]): void {
 	for (const entry of fs.readdirSync(fullRoot, { withFileTypes: true })) {
 		const full = path.join(fullRoot, entry.name);
 		if (entry.isDirectory()) {
+			if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
 			collectFiles(repoPath(full), out);
 			continue;
 		}
 		if (!entry.isFile()) continue;
 		const extension = path.extname(entry.name);
-		if (TS_EXTENSIONS.includes(extension) || CPP_EXTENSIONS.includes(extension)) {
+		if (TS_EXTENSIONS.includes(extension) || JS_EXTENSIONS.includes(extension) || CPP_EXTENSIONS.includes(extension)) {
 			out.push(repoPath(full));
 		}
 	}
@@ -171,20 +183,25 @@ function addIssue(
 	issues.push({ file, line, column, sourceLayer, targetLayer, target, specifier, reason: rule.reason });
 }
 
+function walkTsFile(file: string, onNode: (node: ts.Node, source: ts.SourceFile) => void): void {
+	const source = ts.createSourceFile(file, fs.readFileSync(path.join(process.cwd(), file), 'utf8'), ts.ScriptTarget.Latest, true);
+	const visit = (node: ts.Node): void => {
+		onNode(node, source);
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+}
+
 function collectTsIssues(file: string, config: BoundaryConfig, issues: BoundaryIssue[]): void {
 	const sourceLayer = layerForFile(file, config);
-	const text = fs.readFileSync(path.join(process.cwd(), file), 'utf8');
-	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-	const visit = (node: ts.Node): void => {
+	walkTsFile(file, (node, source) => {
 		if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
 			const specifier = node.moduleSpecifier.text;
 			const target = resolveTsImport(file, specifier, config);
 			const position = source.getLineAndCharacterOfPosition(node.moduleSpecifier.getStart(source));
 			addIssue(issues, config, file, position.line + 1, position.character + 1, sourceLayer, target, specifier);
 		}
-		ts.forEachChild(node, visit);
-	};
-	visit(source);
+	});
 }
 
 function existingCppCandidate(base: string): string | null {
@@ -218,6 +235,42 @@ function collectCppIssues(file: string, config: BoundaryConfig, issues: Boundary
 	}
 }
 
+function packageForFile(file: string, config: BoundaryConfig): string | null {
+	for (const rule of config.packages) if (file === rule.root || file.startsWith(`${rule.root}/`)) return rule.name;
+	return null;
+}
+
+/** A relative path may not enter a package from outside it. */
+function crossesPackage(file: string, target: string, config: BoundaryConfig): boolean {
+	const destination = packageForFile(target, config);
+	return destination !== null && destination !== packageForFile(file, config);
+}
+
+/** Every relative string in a TS or JS file: static, type and dynamic imports, URLs and file paths alike. */
+function collectTsPackageIssues(file: string, config: BoundaryConfig, issues: PackageIssue[]): void {
+	walkTsFile(file, (node, source) => {
+		if (!ts.isStringLiteralLike(node) || !(node.text.startsWith('./') || node.text.startsWith('../'))) return;
+		const target = normalizePath(path.posix.normalize(path.posix.join(path.posix.dirname(file), node.text)));
+		if (!crossesPackage(file, target, config)) return;
+		const position = source.getLineAndCharacterOfPosition(node.getStart(source));
+		issues.push({ file, line: position.line + 1, column: position.character + 1, text: node.text, target });
+	});
+}
+
+function collectAliasPackageIssues(config: BoundaryConfig, issues: PackageIssue[]): void {
+	for (const alias of config.tsAliases) {
+		if (packageForFile(alias.to, config) === null) continue;
+		issues.push({ file: DEFAULT_CONFIG_PATH, line: 0, column: 0, text: alias.from, target: alias.to });
+	}
+}
+
+function printPackageIssues(issues: PackageIssue[]): void {
+	console.log(`package_boundary_issues,${issues.length}`);
+	for (const issue of issues) {
+		console.log(`${issue.file}:${issue.line}:${issue.column}: '${issue.text}' reaches ${issue.target} past its package; import it by package name through its exports.`);
+	}
+}
+
 function printIssues(issues: BoundaryIssue[], summaryOnly: boolean): void {
 	const byEdge = new Map<string, number>();
 	for (const issue of issues) {
@@ -239,6 +292,14 @@ function main(): void {
 	const config = readConfig(options.configPath);
 	const files: string[] = [];
 	for (const root of config.roots) collectFiles(root, files);
+	const packageIssues: PackageIssue[] = [];
+	collectAliasPackageIssues(config, packageIssues);
+	for (const file of files) if (!CPP_EXTENSIONS.includes(path.extname(file))) collectTsPackageIssues(file, config, packageIssues);
+	if (packageIssues.length !== 0) {
+		printPackageIssues(packageIssues);
+		process.exit(1);
+	}
+	if (options.packagesOnly) return;
 	const issues: BoundaryIssue[] = [];
 	for (const file of files) {
 		const extension = path.extname(file);

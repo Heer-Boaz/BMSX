@@ -595,3 +595,30 @@ code; only the first keeps the linker ignorant of Lua source generation.
 - Build scripts and `package.json` scripts that name paths (Makefile, CMake,
   `scripts/products`).
 - The `docs/` books: which belong to BMSX, which to Studio or cartlib.
+9. Products as workspace packages (decided 2026-12-19). One folder per
+   product, each with its own `package.json`; the root is only a workspace
+   container. A product imports another only by package name and only through
+   the other's `exports`, an explicit list of public modules: no wildcard, so
+   the resolver refuses everything else and every new public module is a
+   visible decision. The surface is made explicit first, then shrunk. The
+   physical split comes later and is then a move (`git filter-repo` per
+   package; dependencies as submodules pinned to a commit, like
+   `third_party/retroarch-gles2`). One repository per game.
+   Measured surface (2026-12-19): Studio uses 203 BMSX modules (523
+   symbols: machine/ts 68, toolchain/ts 72, hosts/common 36, rest small);
+   cartlib uses 46 BMSX modules; Studio, BMSX scripts and Pietious use 25
+   cartlib tool modules; games import no TypeScript from BMSX.
+   Steps: (1) cartlib as package `cartlib` (folder unchanged); (2) BMSX
+   into `bmsx/` with its exports, consumers by name, the `bmsx/*` path alias
+   gone; (3) Studio into `studio/`, with its own test runner; (4) each game a
+   package whose cart build takes its Lua libraries from its dependencies
+   instead of `lua-libraries.json`; (5) shrink the surfaces.
+   Enforcement: `scripts/architecture_boundary_rules.json` lists the
+   packages; `audit_architecture_boundaries.ts --packages` fails on any
+   relative string (import, dynamic import, URL, file path) that enters a
+   package from outside, and on a tsconfig alias into one. Every `npm test`
+   runs it first. Deploy scripts may later move out (the user's website
+   repository).
+   Step 1 done (2026-12-19): `cartlib` is a workspace package exporting 23
+   tool modules (incl. `build_worker`, which Studio forks by package name);
+   Studio, BMSX scripts and Pietious import it by name.

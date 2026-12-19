@@ -1,4 +1,4 @@
-import type { ImageResource, Resource } from '../../cartlib/tools/resource_types';
+import type { ImageResource, Resource } from 'cartlib/tools/resource_types';
 import { GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y } from './system_texture';
 
 export const BIOS_TERMINAL_GLYPHS_ASSET_ID = 'bios_terminal_glyphs';

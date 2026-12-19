@@ -5,7 +5,7 @@ import { resolveBrowserSourceContext } from './source_contexts';
 import { openBrowserWorkspaceSession } from './workspace_session';
 import { importWorkspaceFiles } from './file_import';
 import { loadPublishedBuild, openPublishedBuild } from './published_media';
-import { loadRomToolingMedia } from '../../cartlib/tools/media';
+import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { createLoadedProjectSourceCatalog } from '../runtime/sources';
 import { showEditorMessage } from '../common/feedback_state';
 import { HttpConversationObserver } from './conversation_observer';

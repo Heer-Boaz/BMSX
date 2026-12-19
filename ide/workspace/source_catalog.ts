@@ -1,6 +1,6 @@
 import type { StudioSourceContext } from '../common/studio_projects';
-import type { RomAsset, RomToolingPackage } from '../../cartlib/tools/assets';
-import type { RomToolingLayer } from '../../cartlib/tools/loader';
+import type { RomAsset, RomToolingPackage } from 'cartlib/tools/assets';
+import type { RomToolingLayer } from 'cartlib/tools/loader';
 import {
 	resourceIdentityKey, resourceIdentityKeyFromParts,
 	type ResourceIdentity, type RuntimeResource, type RuntimeResourceLocation,

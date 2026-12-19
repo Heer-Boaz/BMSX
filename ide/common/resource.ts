@@ -1,4 +1,4 @@
-import type { RomAsset } from '../../cartlib/tools/assets';
+import type { RomAsset } from 'cartlib/tools/assets';
 
 export const SYSTEM_RESOURCE_DOMAIN = -1;
 export const CARTRIDGE_RESOURCE_DOMAIN = 0;

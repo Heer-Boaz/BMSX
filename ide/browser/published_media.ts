@@ -1,4 +1,4 @@
-import type { RomBuildFiles } from '../../cartlib/tools/media';
+import type { RomBuildFiles } from 'cartlib/tools/media';
 import type { BrowserBootMedia } from '../../hosts/browser/boot';
 import type { StudioBuildJob } from '../common/studio_builds';
 import type { StudioProjectAdmission } from '../common/studio_projects';

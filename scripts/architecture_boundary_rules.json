@@ -1,5 +1,10 @@
 {
+	"packages": [
+		{ "name": "cartlib", "root": "cartlib" }
+	],
 	"roots": [
+		"cartlib",
+		"carts",
 		"machine/ts",
 		"toolchain/ts",
 		"machine/cpp",

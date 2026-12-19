@@ -1,0 +1,29 @@
+{
+	"name": "cartlib",
+	"private": true,
+	"exports": {
+		"./tools/asset_entry": "./tools/asset_entry.ts",
+		"./tools/asset_image": "./tools/asset_image.ts",
+		"./tools/asset_symbols": "./tools/asset_symbols.ts",
+		"./tools/assets": "./tools/assets.ts",
+		"./tools/atlasbuilder": "./tools/atlasbuilder.ts",
+		"./tools/blua32_tail": "./tools/blua32_tail.ts",
+		"./tools/build": "./tools/build.ts",
+		"./tools/build_worker": "./tools/build_worker.ts",
+		"./tools/collision_shape_codec": "./tools/collision_shape_codec.ts",
+		"./tools/gp0_encode": "./tools/gp0_encode.ts",
+		"./tools/gx_link": "./tools/gx_link.ts",
+		"./tools/gx_texture_codec": "./tools/gx_texture_codec.ts",
+		"./tools/imgdec_codec": "./tools/imgdec_codec.ts",
+		"./tools/inputs": "./tools/inputs.ts",
+		"./tools/inspection": "./tools/inspection.ts",
+		"./tools/loader": "./tools/loader.ts",
+		"./tools/media": "./tools/media.ts",
+		"./tools/model": "./tools/model.ts",
+		"./tools/payload_object": "./tools/payload_object.ts",
+		"./tools/resource_types": "./tools/resource_types.ts",
+		"./tools/resources": "./tools/resources.ts",
+		"./tools/rom_data": "./tools/rom_data.ts",
+		"./tools/source": "./tools/source.ts"
+	}
+}
