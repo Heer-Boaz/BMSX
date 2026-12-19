@@ -1,0 +1,87 @@
+# Building a cart from scratch (2026-12-19)
+
+How would we build this today if no build infrastructure existed? Rule:
+complexity comes from the console, the language or the development
+process, never from how our own software happens to be organised.
+
+## What a cart needs
+
+```text
+pietious/                         npm install
+├── res/  *.lua  package.json     npm run build      → dist/pietious.rom + dist/pietious.d/
+└── res/manifest/manifest.rommanifest  (shortname, title, hardware)
+```
+
+Playing: `bmsx-headless dist/pietious.rom`. Developing: Studio on the
+folder, running the same `npm run build`.
+
+## Measured (release toolchain, fresh clones, 2026-12-19)
+
+| | Pietious | 2026 |
+|---|---|---|
+| cold: convert + compile + link | 3.60 s | 1.89 s |
+| warm, nothing changed (ROM cache hit) | 0.51 s | 0.56 s |
+| relink with `--force`, assets cached | 1.43 s | 1.65 s |
+| same, debug | 1.65 s | 1.91 s |
+
+The ROM cache saves about one second, and only for a build in which
+nothing changed: an edit misses it anyway. The asset conversion cache saves
+about two seconds per Pietious build.
+
+## The design
+
+- **One program links a cart:** `bmsx-rompacker` takes the project
+  (sources, libraries, manifest, link roots, attachments) and writes
+  `dist/<shortname>.rom` and `dist/<shortname>.d/` directly, each through a
+  temporary name and a rename, so a failed or cancelled build leaves the
+  previous one intact and nothing ever sees a half-written build. It
+  always compiles and links: about a second.
+- **One cache:** cartlib's converted assets in `.bmsx/assets`, keyed by
+  their inputs and the converter identity. It is disposable; deleting it
+  only costs time.
+- **The BIOS** is a file the toolchain ships (checkout: `dist/system`); a
+  cart links against it or against `--system-rom`, and the export places it
+  beside the cart for the hosts.
+- **Distribution:** the three release tarballs. **Development:** Linux or
+  WSL, Node, npm, the checkouts linked with `npm link`, tsx on the PATH.
+  Windows is supported through the releases. No other combinations are
+  products.
+- **Studio** runs the project's build command and reads `dist/` (later,
+  in its own step).
+
+## What goes
+
+| What | Why it existed | Without it |
+|---|---|---|
+| Artifact store: `artifacts.ts`, `artifact_lock.ts`, `publish.ts`, `stage.ts`, `build_manifest.ts`'s artifact records, `--store-dir`, `current` slots, prune, export step | cache plus Studio's publication arbitration | direct write to `dist/` by rename |
+| Toolchain identity: `build_state.ts`, `toolchainIdentity` seam, `BMSX_TOOLCHAIN_IDENTITY` | keyed the ROM cache across toolchain edits | nothing to key: every build compiles |
+| `build:rom` (`scripts/rombuild/rombuild.ts` and its test) | links explicit files to `-o` | the rompacker; no production user |
+| Studio's own build path (`build_worker.ts`, job publication into the store) | built inside Studio | `npm run build` (Studio step) |
+| Store-based tests (`artifact_store`, `build_state`, `rom_build_cli`) | tested the above | — |
+
+About 600 lines of rompacker and test code, plus Studio's build jobs. The
+artifact store is used by six Studio files (jobs, api, sessions, tools,
+the build worker, a test), so its removal follows the Studio build step.
+
+## What stays, and why
+
+- **Asset conversion cache and converter identity:** two measured seconds
+  per Pietious build.
+- **Companion folders:** where the index and attachments of a ROM live.
+- **Release bundles:** a release holds no BMSX source and no dependencies.
+  The bundling, the `released_*` swaps and the hashbang line are small; the
+  checkout/release split itself is the cost, and it buys an install
+  without tsx or sources.
+- **Node's own TypeScript** (type stripping) could run the checkout's
+  programs without tsx, but needs `.ts` in every import specifier and only
+  erasable syntax (no parameter properties, enums or namespaces): a large
+  mechanical change; not now.
+
+## Order
+
+1. Rompacker writes `dist/` directly and always links; the toolchain
+   identity and `--store-dir` go, and so does the BIOS build's use of the
+   store. The store remains only behind Studio's build jobs until step 3.
+2. `build:rom` goes.
+3. Studio builds through the project command; the store's last users go.
+4. The remaining Studio–cartlib imports (Actor Lab, decoding, inspection).
