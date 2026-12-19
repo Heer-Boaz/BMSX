@@ -47,14 +47,6 @@
 		"experimentalDecorators": false,
 		"emitDecoratorMetadata": false,
 		"allowArbitraryExtensions": true,
-		"allowImportingTsExtensions": true,
-		"ignoreDeprecations": "6.0",
-		"baseUrl": ".",
-		"paths": {
-			"bmsx": ["machine/ts/index.ts"],
-			"bmsx/*": ["machine/ts/*"],
-			"bmsx-browser-host/*": ["hosts/browser/*"],
-			"bmsx-node-host/*": ["hosts/node/*"]
-		}
+		"allowImportingTsExtensions": true
 	}
 }

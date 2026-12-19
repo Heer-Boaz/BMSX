@@ -1,8 +1,5 @@
 {
-	"packages": [
-		{ "name": "cartlib", "root": "cartlib" },
-		{ "name": "studio", "root": "studio" }
-	],
+	"relativeDebt": { "studio": ["bmsx"] },
 	"roots": [
 		"cartlib",
 		"carts",
@@ -20,12 +17,6 @@
 		"scripts/rompacker",
 		"scripts/lib",
 		"tests"
-	],
-	"tsAliases": [
-		{ "from": "bmsx", "to": "machine/ts/index.ts" },
-		{ "from": "bmsx/", "to": "machine/ts/" },
-		{ "from": "bmsx-browser-host/", "to": "hosts/browser/" },
-		{ "from": "bmsx-node-host/", "to": "hosts/node/" }
 	],
 	"cppIncludeRoots": [
 		"machine/cpp",

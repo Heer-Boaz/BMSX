@@ -1,4 +1,4 @@
-import type { RomArtifactStore } from '../../scripts/rompacker/artifacts';
+import type { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import type { RomAsset } from './assets';
 import type { RomBuildFiles } from './media';
 

@@ -1,5 +1,3 @@
-import { clamp } from './clamp';
-
 export type DecodedWavPcm = {
 	samples: Int16Array;
 	sampleRate: number;
@@ -172,9 +170,9 @@ export function decodeWavToPcm(buffer: ArrayBuffer): DecodedWavPcm {
 				throw new Error('[decodeWavToPcm] Unsupported WAV bit depth.');
 			}
 		}
-		const clamped = clamp(sample, -1, 1);
+		const clamped = Math.min(Math.max(sample, -1), 1);
 		const scaled = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
-		out[index] = clamp(scaled, -32768, 32767) | 0;
+		out[index] = Math.min(Math.max(scaled, -32768), 32767) | 0;
 		cursor += bytesPerSample;
 	}
 

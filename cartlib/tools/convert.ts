@@ -1,10 +1,10 @@
 import { parse, relative, sep } from 'node:path';
 import { loadImage } from 'canvas';
 import { load as parseYaml } from 'js-yaml';
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import type { Polygon, RectBounds } from '../../machine/ts/common/rect';
-import { GX_GPU_TRANSFER_MAX_HEIGHT, GX_GPU_TRANSFER_MAX_WIDTH } from '../../machine/ts/spec/gx/gp0';
-import { reportBuildDiagnostics, type BuildReporter } from '../../scripts/lib/build_reporter';
+import { encodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
+import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
+import { GX_GPU_TRANSFER_MAX_HEIGHT, GX_GPU_TRANSFER_MAX_WIDTH } from 'bmsx/machine/ts/spec/gx/gp0';
+import { reportBuildDiagnostics, type BuildReporter } from 'bmsx/scripts/lib/build_reporter';
 import { encodeAudioAsset } from './adpcm';
 import { assetIdFromSourceName, structuredTextAssetFromPath, type AudioMeta, type ImgMeta, type RomAsset, type TextureMeta } from './assets';
 import { createPalette8Atlas, createTextureAtlas } from './atlasbuilder';

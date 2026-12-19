@@ -1,6 +1,6 @@
 import { prepareCartBuild, type CartBuildOptions } from './build';
-import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
-import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
+import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
+import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
 
 // Workers cannot publish. Losing their owner ends compilation, not just observation.
 const orphaned = () => process.exit(1);

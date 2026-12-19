@@ -1,6 +1,6 @@
 import { createCanvas } from 'canvas';
-import type { Polygon, RectBounds } from '../../machine/ts/common/rect';
-import type { vec2arr } from '../../machine/ts/common/vector';
+import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
+import type { vec2arr } from 'bmsx/machine/ts/common/vector';
 import type { ImageResource } from './resource_types';
 import earcut from 'earcut';
 

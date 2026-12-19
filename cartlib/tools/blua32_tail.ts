@@ -1,6 +1,6 @@
-import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import type { LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { replaceRomImage } from '../../toolchain/ts/rompack/rom_image_replace';
+import type { Blua32DiagnosticSourceMap } from 'bmsx/toolchain/ts/rompack/blua32_diagnostics';
+import type { LinkedCartBlua32Image } from 'bmsx/toolchain/ts/rompack/blua32_linker';
+import { replaceRomImage } from 'bmsx/toolchain/ts/rompack/rom_image_replace';
 import type { RomAsset } from './assets';
 import type { AssetId } from './asset_entry';
 import { romBuildEntries } from './loader';

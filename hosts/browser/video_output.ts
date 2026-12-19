@@ -1,6 +1,6 @@
 import type { VideoOutput, VideoOutputBounds } from '../../machine/ts/render/video_output';
 import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../machine/ts/common/rect';
-import { GX_GPU_DISPLAY_ASPECT_HEIGHT, GX_GPU_DISPLAY_ASPECT_WIDTH } from 'bmsx/spec/bmsx/model';
+import { GX_GPU_DISPLAY_ASPECT_HEIGHT, GX_GPU_DISPLAY_ASPECT_WIDTH } from '../../machine/ts/spec/bmsx/model';
 import type { BrowserOnscreenGamepadView } from './onscreen_gamepad_view';
 import { CONTROL_GAP, WIDE_PORTRAIT_WIDTH } from './onscreen_gamepad_layout';
 import { WorkspaceDisplay } from '../common/workspace_display';

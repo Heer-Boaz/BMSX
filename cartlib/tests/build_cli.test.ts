@@ -5,8 +5,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseCartridgePackage } from '../../machine/ts/rompack/image';
-import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
+import { parseCartridgePackage } from 'bmsx/machine/ts/rompack/image';
+import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { parseCartridgeIndex } from '../tools/loader';
 
 /** A cart build links against a BIOS build exported from the same store. */

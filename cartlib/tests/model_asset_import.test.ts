@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+import { CART_ROM_HEADER_SIZE } from 'bmsx/machine/ts/spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
 import { generateRomAssets } from '../tools/convert';
 import { linkAssetRom } from './helpers/asset_rom';
 import { EXPORTED_BIOS_IMPORTS } from './helpers/exported_bios';
-import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
+import { writeCartRomHeader } from 'bmsx/toolchain/ts/rompack/header_encode';
 import { buildSystemToolingLayer, romBuildEntries } from '../tools/loader';
 import { loadModelFromBuffer, packModelAsset } from '../tools/model_asset';
-import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
+import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 
 /** External glTF inputs, not a gameplay cart or a substituted model decoder. */
 function fixture() {

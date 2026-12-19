@@ -1,16 +1,17 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
-type AliasRule = { from: string; to: string };
 type LayerRule = { name: string; paths: string[] };
 type BoundaryRule = { from: string; deny: string[]; reason: string };
-/** A product folder: other products reach it only by its package name, through its exports. */
+/** A package: the repository root or an npm workspace. Other packages reach it only by its name,
+ * through its exports. */
 type PackageRule = { name: string; root: string };
 type BoundaryConfig = {
 	roots: string[];
-	packages: PackageRule[];
-	tsAliases: AliasRule[];
+	/** Packages that may still reach another by relative path: the debt that is left. */
+	relativeDebt: Record<string, string[]>;
 	cppIncludeRoots: string[];
 	layers: LayerRule[];
 	rules: BoundaryRule[];
@@ -150,17 +151,10 @@ function existingTsCandidate(base: string): string | null {
 	return null;
 }
 
-function resolveTsImport(fromFile: string, specifier: string, config: BoundaryConfig): string | null {
+function resolveTsImport(fromFile: string, specifier: string): string | null {
 	if (specifier.startsWith('.')) {
 		const base = normalizePath(path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier)));
 		return existingTsCandidate(base);
-	}
-	for (const alias of config.tsAliases) {
-		if (alias.from.endsWith('/')) {
-			if (!specifier.startsWith(alias.from)) continue;
-			return existingTsCandidate(`${alias.to}${specifier.slice(alias.from.length)}`);
-		}
-		if (specifier === alias.from) return existingTsCandidate(alias.to);
 	}
 	return null;
 }
@@ -197,7 +191,7 @@ function collectTsIssues(file: string, config: BoundaryConfig, issues: BoundaryI
 	walkTsFile(file, (node, source) => {
 		if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
 			const specifier = node.moduleSpecifier.text;
-			const target = resolveTsImport(file, specifier, config);
+			const target = resolveTsImport(file, specifier);
 			const position = source.getLineAndCharacterOfPosition(node.moduleSpecifier.getStart(source));
 			addIssue(issues, config, file, position.line + 1, position.character + 1, sourceLayer, target, specifier);
 		}
@@ -235,32 +229,50 @@ function collectCppIssues(file: string, config: BoundaryConfig, issues: Boundary
 	}
 }
 
-function packageForFile(file: string, config: BoundaryConfig): string | null {
-	for (const rule of config.packages) if (file === rule.root || file.startsWith(`${rule.root}/`)) return rule.name;
-	return null;
+/** The root package and the npm workspaces, deepest first. */
+function readPackages(): PackageRule[] {
+	const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8')) as { name: string; workspaces: string[] };
+	const packages: PackageRule[] = [{ name: manifest.name, root: '' }];
+	for (const pattern of manifest.workspaces) {
+		const roots = pattern.endsWith('/*')
+			? fs.readdirSync(pattern.slice(0, -2), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => `${pattern.slice(0, -1)}${entry.name}`)
+			: [pattern];
+		for (const root of roots) {
+			const file = path.join(root, 'package.json');
+			if (fs.existsSync(file)) packages.push({ name: (JSON.parse(fs.readFileSync(file, 'utf8')) as { name: string }).name, root });
+		}
+	}
+	return packages.sort((left, right) => right.root.length - left.root.length);
 }
 
-/** A relative path may not enter a package from outside it. */
-function crossesPackage(file: string, target: string, config: BoundaryConfig): boolean {
-	const destination = packageForFile(target, config);
-	return destination !== null && destination !== packageForFile(file, config);
+function packageForFile(file: string, packages: readonly PackageRule[]): string {
+	return packages.find(rule => rule.root === '' || file === rule.root || file.startsWith(`${rule.root}/`))!.name;
+}
+
+/** A relative path may not enter another package, except where the debt list still allows it. */
+function crossesPackage(file: string, target: string, packages: readonly PackageRule[], config: BoundaryConfig): boolean {
+	const source = packageForFile(file, packages), destination = packageForFile(target, packages);
+	return destination !== source && !config.relativeDebt[source]?.includes(destination);
 }
 
 /** Every relative string in a TS or JS file: static, type and dynamic imports, URLs and file paths alike. */
-function collectTsPackageIssues(file: string, config: BoundaryConfig, issues: PackageIssue[]): void {
+function collectTsPackageIssues(file: string, packages: readonly PackageRule[], config: BoundaryConfig, issues: PackageIssue[]): void {
 	walkTsFile(file, (node, source) => {
 		if (!ts.isStringLiteralLike(node) || !(node.text.startsWith('./') || node.text.startsWith('../'))) return;
 		const target = normalizePath(path.posix.normalize(path.posix.join(path.posix.dirname(file), node.text)));
-		if (!crossesPackage(file, target, config)) return;
+		if (!crossesPackage(file, target, packages, config)) return;
 		const position = source.getLineAndCharacterOfPosition(node.getStart(source));
 		issues.push({ file, line: position.line + 1, column: position.character + 1, text: node.text, target });
 	});
 }
 
-function collectAliasPackageIssues(config: BoundaryConfig, issues: PackageIssue[]): void {
-	for (const alias of config.tsAliases) {
-		if (packageForFile(alias.to, config) === null) continue;
-		issues.push({ file: DEFAULT_CONFIG_PATH, line: 0, column: 0, text: alias.from, target: alias.to });
+/** A path alias would name another package's files without its exports: no tsconfig declares one. */
+function collectPathAliasIssues(issues: PackageIssue[]): void {
+	const listed = spawnSync('git', ['ls-files', '-z', '--', '*tsconfig*.json'], { encoding: 'utf8' });
+	for (const file of listed.stdout.split('\0').filter(Boolean)) {
+		const options = (ts.readConfigFile(file, ts.sys.readFile).config as { compilerOptions?: { paths?: Record<string, string[]> } }).compilerOptions;
+		if (options?.paths === undefined) continue;
+		for (const alias of Object.keys(options.paths)) issues.push({ file, line: 0, column: 0, text: alias, target: 'a path alias' });
 	}
 }
 
@@ -293,8 +305,9 @@ function main(): void {
 	const files: string[] = [];
 	for (const root of config.roots) collectFiles(root, files);
 	const packageIssues: PackageIssue[] = [];
-	collectAliasPackageIssues(config, packageIssues);
-	for (const file of files) if (!CPP_EXTENSIONS.includes(path.extname(file))) collectTsPackageIssues(file, config, packageIssues);
+	const packages = readPackages();
+	collectPathAliasIssues(packageIssues);
+	for (const file of files) if (!CPP_EXTENSIONS.includes(path.extname(file))) collectTsPackageIssues(file, packages, config, packageIssues);
 	if (packageIssues.length !== 0) {
 		printPackageIssues(packageIssues);
 		process.exit(1);

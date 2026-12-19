@@ -1,9 +1,9 @@
-import { decodeBinary } from '../../../machine/ts/common/serializer/binencoder';
-import { formatByteSize } from '../../../machine/ts/common/byte_hex_string';
-import type { RomEntry } from '../../../toolchain/ts/rompack/rom_inspection';
-import { asciiWaveBraille } from '../../../scripts/rominspector/asciiart';
-import { buildPreviewSection, previewFixedLine, type RomEntryPreview, type RomEntryPreviewContext, type RomInspectorLayer } from '../../../scripts/rominspector/entry_view';
-import type { RomInspectorLayerLoader } from '../../../scripts/rominspector/inspector';
+import { decodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
+import { formatByteSize } from 'bmsx/machine/ts/common/byte_hex_string';
+import type { RomEntry } from 'bmsx/toolchain/ts/rompack/rom_inspection';
+import { asciiWaveBraille } from './wave_art';
+import { buildPreviewSection, previewFixedLine, type RomEntryPreview, type RomEntryPreviewContext, type RomInspectorLayer } from 'bmsx/scripts/rominspector/entry_view';
+import type { RomInspectorLayerLoader } from 'bmsx/scripts/rominspector/inspector';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from '../asset_image';
 import type { RomAsset } from '../assets';
 import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../collision_shape_codec';

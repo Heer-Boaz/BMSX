@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { createCliUi } from '../../scripts/lib/cli_ui';
-import { DEFAULT_BUILD_STORE } from '../../scripts/rompacker/artifacts';
-import { publishRomBuild } from '../../scripts/rompacker/publish';
+import { createCliUi } from 'bmsx/scripts/lib/cli_ui';
+import { DEFAULT_BUILD_STORE } from 'bmsx/scripts/rompacker/artifacts';
+import { publishRomBuild } from 'bmsx/scripts/rompacker/publish';
 import { prepareCartBuild } from './build';
 
 const ui = createCliUi({ bannerTitle: 'CART BUILDER', labelWidth: 14 });

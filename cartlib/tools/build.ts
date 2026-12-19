@@ -2,15 +2,16 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
-import type { BuildReporter } from '../../scripts/lib/build_reporter';
-import type { FileAccess } from '../../scripts/lib/file_access';
-import type { RomArtifactStore, PreparedRomArtifact } from '../../scripts/rompacker/artifacts';
-import { prepareCartLink } from '../../scripts/rompacker/build';
-import { sourceTreeIdentity } from '../../scripts/rompacker/build_state';
-import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
-import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
+import { encodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
+import type { BuildReporter } from 'bmsx/scripts/lib/build_reporter';
+import type { FileAccess } from 'bmsx/scripts/lib/file_access';
+import type { RomArtifactStore, PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
+import { prepareCartLink } from 'bmsx/scripts/rompacker/build';
+import { toolchainIdentity } from 'bmsx/scripts/rompacker/system_build';
+import { collectCartSourceFiles } from 'bmsx/scripts/rompacker/cart_source_files';
+import { SCENARIO_TEST_SOURCE_SUFFIX } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { buildRomAssetEntries } from './asset_entries';
+import { cartlibIdentity } from './cartlib_identity';
 import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from './asset_symbols';
 import { createTextureAtlases, generateRomAssets, getResMetaList, getResourcesList } from './convert';
 import { buildRomDataObjects } from './data_objects';
@@ -20,8 +21,6 @@ import { CART_RESOURCES_FILE, type CartResources } from './resources';
 /** Where cartlib's build writes a cart's converted assets, in the cart's project. */
 export const CART_ASSETS_DIRECTORY = '.bmsx/assets';
 const INPUTS_FILE = 'inputs';
-/** The code a conversion runs. */
-const CONVERTER_ROOTS = ['cartlib/tools', 'machine/ts/common', 'machine/ts/spec', 'toolchain/ts', 'scripts/lib', 'package-lock.json'];
 
 /** Convert the cart's `res` folder into data objects, the asset module (for a cart with a program) and
  * `resources.bin` under `<project>/.bmsx/assets`, unless that folder holds the conversion of these
@@ -31,7 +30,8 @@ export async function convertCartAssets(projectRoot: string, access: FileAccess,
 	progress({ type: 'phase', message: 'Capture assets' });
 	const inputs = await captureAssetInputs(join(projectRoot, 'res'), access);
 	const executable = collectCartSourceFiles([projectRoot]).some(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
-	const identity = createHash('sha256').update(JSON.stringify([inputs.identity, executable, sourceTreeIdentity(CONVERTER_ROOTS, access)])).digest('hex');
+	// A conversion runs cartlib's tools on the toolchain's formats.
+	const identity = createHash('sha256').update(JSON.stringify([inputs.identity, executable, cartlibIdentity(access), toolchainIdentity(access)])).digest('hex');
 	const inputsFile = join(directory, INPUTS_FILE);
 	if (existsSync(inputsFile) && await readFile(inputsFile, 'utf8') === identity) return directory;
 	progress({ type: 'phase', message: 'Convert assets' });

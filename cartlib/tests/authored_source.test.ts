@@ -7,7 +7,7 @@ import { generateRomAssets, getResMetaByFilename } from '../tools/convert';
 import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
-import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
+import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 import { EXPORTED_BIOS_IMPORTS } from './helpers/exported_bios';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {

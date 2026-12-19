@@ -1,6 +1,9 @@
 {
 	"name": "cartlib",
 	"private": true,
+	"dependencies": {
+		"bmsx": "file:.."
+	},
 	"exports": {
 		"./package.json": "./package.json",
 		"./tools/asset_entry": "./tools/asset_entry.ts",

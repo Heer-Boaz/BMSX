@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
-import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
 import type { RomAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
 import { decodeRomAssetImage } from '../tools/asset_image';
@@ -16,8 +16,8 @@ import {
 	gxTextureFitsPalette4,
 } from '../tools/gx_texture_codec';
 import { gxImagePage } from '../tools/gp0_encode';
-import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
-import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
+import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx/machine/ts/spec/gx/gp0';
+import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';
