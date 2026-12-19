@@ -220,27 +220,11 @@ take exported Release cartridges, and a game's cover is its attached `artwork/co
 
 `npm test -- release` builds carts that way outside the repository, Pietious among them.
 
-ROM builds share immutable, content-addressed output bytes in `.bmsx/builds`.
-Exports in `dist` remain independent writable copies. Retention keeps only explicitly
-owned output: the current selected result per build configuration, open build-backed
-Studio sessions, current exports and published browser packages. Selecting a cached
-result updates its current slot regardless of the file's publication date. Receipt
-and log history does not retain ROM files; collected output is no longer offered
-for opening Studio. The workspace server collects on startup
-and after its build queue drains; CLI builds collect when no server owns the store.
-
-Existing stores can first admit their existing exports/publication receipts and
-inspect deduplication or collection without changing artifact contents:
-
-```bash
-npx tsx scripts/rompacker/store.ts -- deduplicate --publication-root .bmsx/hosting --export-root dist
-npx tsx scripts/rompacker/store.ts -- collect --publication-root .bmsx/hosting --export-root dist
-```
-
-Add `--apply` to perform the selected operation. Offline collection requires the
-workspace server to be stopped: its exclusive ownership protects active sessions,
-including sessions in older server versions. Maintenance never removes the
-publication/export directories, authored files or source recovery records.
+ROM builds cache immutable, content-addressed results in `.bmsx/builds`. The cache is
+disposable: exports in `dist` are independent writable copies that run, inspect and deploy
+without it, and a cart's BIOS is an ordinary link input keyed by its bytes. Collection
+keeps the current result per build configuration. The workspace server collects on
+startup and after its build queue drains; CLI builds collect when no server owns the store.
 
 Build the browser player:
 

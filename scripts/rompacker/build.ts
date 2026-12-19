@@ -12,11 +12,11 @@ import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import type { LinkedImageObserver } from './rombuilder';
 import { reattach, stageUnit, type PreparedUnit, type RomAttachment } from './stage';
-import { readToolchainBios, toolchainIdentity } from './system_build';
+import { toolchainBios, toolchainIdentity } from './system_build';
 
 /** A cart is its project's Lua, the Lua and objects under its link root (made by tools that run
- * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS build
- * exported at `systemRom`. Each attached file is published in the ROM's companion folder under its name,
+ * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS ROM at
+ * `systemRom`. Each attached file is published in the ROM's companion folder under its name,
  * each attached folder's files under its name there; attachments are no input of the compilation. */
 export type CartLinkOptions = { target: string; projectRoot: string; manifest: string; linkRoot?: string;
 	attachments: readonly string[]; systemRom?: string;
@@ -40,8 +40,8 @@ async function readAttachments(access: FileAccess, paths: readonly string[]): Pr
 
 export async function prepareCartLink(options: CartLinkOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
 	progress({ type: 'phase', message: 'Capture inputs' });
-	const bios = options.systemRom === undefined ? await readToolchainBios(options.debug)
-		: await store.readExportRom(options.systemRom, `No BIOS build is exported at ${options.systemRom}.`);
+	// The BIOS is an input like any other: its bytes key the build and, when it compiles, the link reads its imports.
+	const system = options.systemRom ?? toolchainBios(options.debug), bios = await readFile(system);
 	const { target, projectRoot, linkRoot } = options;
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 	const debugSources = options.debug && sourceFiles.length !== 0;
@@ -51,13 +51,13 @@ export async function prepareCartLink(options: CartLinkOptions, store: RomArtifa
 		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain: toolchainIdentity(options.inputAccess) },
 		sourceFiles, scenarioSourceFiles, linkRoot };
 	const attachments = await readAttachments(options.inputAccess, options.attachments);
-	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, systemId: bios.id });
+	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, bios: createHash('sha256').update(bios).digest('hex') });
 	if (!options.force && !observeLinked) {
 		const cached = await store.find(target, cart.recipe, cartKey);
 		if (cached !== undefined) {
 			progress({ type: 'phase', message: 'Unchanged inputs and recipe' });
-			return { ...await reattach(store, cached, stage, attachments), system: bios.rom };
+			return { ...await reattach(store, cached, stage, attachments), system };
 		}
 	}
-	return { artifact: await stageUnit(cart, stage, target, cartKey, progress, observeLinked, bios, attachments), reused: false, system: bios.rom };
+	return { artifact: await stageUnit(cart, stage, target, cartKey, progress, observeLinked, bios, attachments), reused: false, system };
 }

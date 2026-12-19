@@ -1,13 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { build } from 'esbuild';
 import ts from 'typescript';
 
-import { romBuildFiles } from '../../toolchain/ts/rompack/build_manifest';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
-import { RomArtifactStore } from '../rompacker/artifacts';
+import { exportRom } from '../rompacker/artifacts';
 import { sourceTreeIdentity, TOOLCHAIN_ROOTS } from '../rompacker/build_state';
 
 /** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
@@ -101,21 +100,17 @@ function run(args: readonly string[]): void {
 /** Build both BIOS recipes, bundle the tools with the BIOS builds in place of the BIOS sources, and
  * pack the result. Returns the tarball's path. */
 export async function buildToolchainRelease(): Promise<string> {
-	const store = new RomArtifactStore();
 	const stage = join(RELEASE_DIRECTORY, PACKAGE);
 	// The package serves each public module under its workspace specifier, bundled.
 	const manifest = JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string>; bin: Record<string, string> };
 	const exported = PUBLIC_ENTRY_POINTS.map(entry => [entry, manifest.exports[`./${entry}`]] as const);
 	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	await rm(stage, { recursive: true, force: true });
+	// The release ships the BIOS ROMs, with their indexes, as dist/system holds them.
 	for (const debug of [false, true]) {
 		run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : []]);
-		const artifact = await store.readExport(join('dist', 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`), 'The BIOS build was not exported.');
-		const directory = join(stage, 'bios', debug ? 'debug' : 'release');
-		for (const file of ['artifact.json', ...romBuildFiles(artifact).map(output => output.file)]) {
-			await mkdir(dirname(join(directory, file)), { recursive: true });
-			await copyFile(join(store.directory(artifact.id), file), join(directory, file));
-		}
+		const rom = `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`;
+		await exportRom(join('dist', 'system', rom), join(stage, 'system', rom));
 	}
 	await build({
 		entryPoints: { ...Object.fromEntries(tools.map(([, name, target]) => [name, target])), ...Object.fromEntries(exported) },

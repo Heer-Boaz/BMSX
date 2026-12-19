@@ -836,16 +836,14 @@ code; only the first keeps the linker ignorant of Lua source generation.
    and Studio read companion files; the ROM inspector inspects a ROM alone
    (header, manifest, disassembly) and adds names and assets when the
    index is there.
-   Open (research done, not implemented): the BIOS as a plain link input.
-   `LinkedBios.id`/`systemId` serve the cart cache key (the BIOS ROM
-   digest suffices: the linker reads only `readBlua32BiosImports(rom)`),
-   prune retention and the export records behind `--system-rom` and
-   `readToolchainBios` (both could read the BIOS file directly), and
-   Studio's exact pairing of a published cart with its BIOS
-   (`published_media.ts`, `sessions.ts`). Removing it drops `systemId`,
-   `LinkedBios.id`, retention, `recordExport`/`readExport`/`readExportRom`
-   and the `exports/` records; Studio would open a published cart with the
-   workspace's current BIOS.
+   BIOS as a plain link input (2026-12-19, user): the cart key takes the
+   BIOS ROM's digest (one read serves key and link); `systemId`,
+   `LinkedBios.id`, prune retention, `recordExport`/`readExport`/
+   `readExportRom` and the store's `exports/` records are gone.
+   `--system-rom` and `toolchainBios(debug)` name a BIOS ROM file (the
+   checkout's dist/system, the release's `system/`); exporting a ROM onto
+   itself does nothing. Studio runs a published cart with the workspace's
+   BIOS of the build's recipe.
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
    not in use). Decided shape: split. BMSX keeps the walk and the 43
    general rules (the `general` profile's set), cartlib takes the 41 cart

@@ -40,7 +40,7 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	await writeFile(timeline, CAPTURE);
 	run('npm', ['install', '--offline', '--no-audit', '--no-fund'], project);
 	run('npx', build, project);
-	const played = run('npx', ['bmsx-headless', '--system-rom', 'node_modules/bmsx/bios/release/system/bmsx-bios.rom', '--rom', `dist/${cart}.rom`,
+	const played = run('npx', ['bmsx-headless', '--system-rom', 'dist/system/bmsx-bios.rom', '--rom', `dist/${cart}.rom`,
 		'--input-timeline', timeline, '--capture-dir', join(root, 'captures/outside')], project);
 	run(process.execPath, [...repositoryBuild, '--output-dir', join(root, 'repository')], repository);
 	const replayed = run(process.execPath, ['dist/host_headless.js', '--system-rom', 'dist/system/bmsx-bios.rom', '--rom', join(root, `repository/${cart}.rom`),

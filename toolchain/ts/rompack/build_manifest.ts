@@ -7,12 +7,11 @@ export type RomBuildRecipe = {
 };
 /** file is relative to the build's root, not necessarily a basename. */
 export type RomBuildOutput = { file: string; digest: string };
-// One target, one immutable result. A cartridge references the system it linked against.
+// One target, one immutable result.
 export type RomArtifact = {
 	id: string; key: string; target: string; recipe: RomBuildRecipe; inputs: string;
 	/** The ROM; its index and the files attached to the build lie in its companion folder. */
 	rom: RomBuildOutput; index: RomBuildOutput; attachments: readonly RomBuildOutput[];
-	systemId?: string;
 };
 
 /** The folder beside a ROM that holds its build's index and attachments: its path without `.rom`

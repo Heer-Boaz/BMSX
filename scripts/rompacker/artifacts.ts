@@ -63,34 +63,11 @@ export class RomArtifactStore {
 		return exportRom(join(this.directory(artifact.id), artifact.rom.file), join(outputDirectory, artifact.rom.file));
 	}
 
-	public async recordExport(artifact: RomArtifact, outputDirectory: string): Promise<void> {
-		await this.publishReference(join(this.root, 'exports', romBuildKey(resolve(outputDirectory, artifact.rom.file))), artifact.id);
-	}
-
-
-	public async readExport(path: string, missing: string): Promise<RomArtifact> {
-		return this.read(await this.exportId(path, missing));
-	}
-
-	/** The build exported at `path` and its ROM as the store holds it. */
-	public async readExportRom(path: string, missing: string): Promise<{ id: string; rom: string }> {
-		const artifact = await this.readExport(path, missing);
-		return { id: artifact.id, rom: join(this.directory(artifact.id), artifact.rom.file) };
-	}
-
-	/** Only current compiler outputs and their linked BIOSes are cache entries.
-	 * Export lookups never extend their lifetime. Readers hold the shared lock. */
+	/** Only current compiler outputs are cache entries; exports never depend on them. Readers hold the shared lock. */
 	public prune(): Promise<Set<string>> {
 		return withArtifactStoreLock(this.root, 'exclusive', async () => {
 			const current = new Set<string>();
-			for (const artifact of await this.currentArtifacts()) {
-				current.add(artifact.id);
-				if (artifact.systemId) current.add(artifact.systemId);
-			}
-			for (const entry of await this.directoryEntries(join(this.root, 'exports'))) {
-				const path = join(this.root, 'exports', entry.name);
-				if (!current.has(await readFile(path, 'utf8'))) await rm(path);
-			}
+			for (const artifact of await this.currentArtifacts()) current.add(artifact.id);
 			await mkdir(join(this.root, 'staging'), { recursive: true });
 			for (const entry of await this.directoryEntries(join(this.root, 'artifacts'))) {
 				if (!current.has(entry.name)) await rename(this.directory(entry.name), this.staging(randomUUID()));
@@ -98,14 +75,6 @@ export class RomArtifactStore {
 			await rm(join(this.root, 'staging'), { recursive: true, force: true });
 			return current;
 		});
-	}
-
-	private async exportId(path: string, missing: string): Promise<string> {
-		try { return await readFile(join(this.root, 'exports', romBuildKey(resolve(path))), 'utf8'); }
-		catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-			throw new Error(missing);
-		}
 	}
 
 	private async publishReference(path: string, artifact: string): Promise<void> {
@@ -124,6 +93,8 @@ export class RomArtifactStore {
 /** Copy the ROM at `source` to `destination` and its companion folder to the destination's, replacing
  * what was there. Exports are mutable files, never aliases of immutable store content. */
 export async function exportRom(source: string, destination: string): Promise<void> {
+	// A ROM already at its export location, like a BIOS linked from dist/system, is exported.
+	if (resolve(source) === resolve(destination)) return;
 	const files = [source, ...await companionFiles(romCompanion(source))];
 	const companion = romCompanion(destination);
 	await rm(companion, { recursive: true, force: true });

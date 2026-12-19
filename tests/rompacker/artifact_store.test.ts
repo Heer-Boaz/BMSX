@@ -25,7 +25,6 @@ test('exports are independent writable ROMs and never pin stale compiler outputs
 	assert.notEqual((await stat(copy)).ino, (await stat(original)).ino); assert.ok(((await stat(copy)).mode & 0o200) !== 0);
 	await writeFile(copy, 'an external mutable export');
 	assert.equal(await readFile(original, 'utf8'), 'cartridge test 1');
-	await store.recordExport(first, output);
 	const next = await publish(store, 2);
 	assert.deepEqual(await store.prune(), new Set([next.id]));
 	assert.deepEqual(await readdir(join(store.root, 'artifacts')), [next.id]);

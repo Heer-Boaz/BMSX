@@ -72,7 +72,7 @@ async function startBrowserStudio(): Promise<void> {
 		if (parameters.has('artifact')) throw new Error('An artifact does not identify a source project. Open the completed request from Studio Build Jobs.');
 		const buildRequest = parameters.get('build');
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
-		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest);
+		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest, document.body.dataset.systemRom!);
 		const { media, files } = published === undefined
 			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom),
 				configuration.workspace.kind === 'http' ? httpSession(configuration.workspace.baseUrl) : undefined)

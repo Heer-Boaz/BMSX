@@ -2,6 +2,7 @@ import type { StudioBuildJobs } from '../builds/jobs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
 import { join } from 'node:path';
 import type { StudioBrowserSessionInfo, StudioHeadlessCloseResult, StudioHeadlessSessionInfo, StudioHeadlessStartRequest,
 	StudioHeadlessStartResult, StudioSessionDescriptor, StudioSessionInfo, StudioToolEvent, StudioToolOperation, StudioToolReply, StudioToolResult } from '../../common/studio_tools';
@@ -60,8 +61,8 @@ export class StudioSessions {
 			if (!job.artifactAvailable) throw new Error('This build output has been collected. Rebuild the project before starting headless Studio.');
 			const artifact = await this.builds.artifacts.read(job.artifact!);
 			const directory = this.builds.artifacts.directory(artifact.id);
-			const bios = await this.builds.artifacts.read(artifact.systemId!);
-			const systemRomPath = join(this.builds.artifacts.directory(bios.id), bios.rom.file);
+			// The workspace's BIOS of the build's recipe: the workspace owns the platform, the build only its cartridge.
+			const systemRomPath = join(this.builds.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`);
 			const cartridgeRomPath = join(directory, artifact.rom.file);
 			if (this.closing) throw new Error('Studio sessions are shutting down');
 			const { HeadlessStudio } = await import('./headless');

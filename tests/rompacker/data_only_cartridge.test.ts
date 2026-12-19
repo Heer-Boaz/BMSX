@@ -103,10 +103,8 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	const store = new RomArtifactStore(join(root, 'store'));
 	const artifact = (await store.currentArtifacts()).find(item => item.recipe.domain === 'cart')!;
 	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', 'bmsx-bios.debug', filename]);
-	const systemRom = await readFile(join(store.directory(artifact.systemId!), 'system', filename));
-	const imports = readBlua32BiosImports(systemRom);
+	const imports = readBlua32BiosImports(await readFile(join(outputRoot, 'system', filename)));
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
-	assert.deepEqual(await store.prune(), new Set([artifact.id, artifact.systemId]));
 });
 
 test('a hardware cartridge with nothing to link has no image', async () => {

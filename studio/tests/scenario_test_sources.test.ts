@@ -42,12 +42,11 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 		await store.publishBuild(stage, result);
 		return result.artifact;
 	};
-	// A cart links against the BIOS build exported from its store.
+	// A cart links against the BIOS ROM exported beside the project.
 	const exportBios = async (debug: boolean) => {
 		const artifact = await stageBuild(stage => prepareBiosBuild({ debug, optLevel: 0, force: false }, store, stage, () => {}));
 		const output = join(directory, 'bios');
 		await store.export(artifact, output);
-		await store.recordExport(artifact, output);
 		return join(output, artifact.rom.file);
 	};
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
@@ -56,7 +55,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 			debug, optLevel: 0, force: false, systemRom, inputAccess: { kind: 'filesystem' } }, store, stage, () => {}));
 	});
 	const receipt = await compile(true);
-	const first = store.directory(receipt.id), bios = store.directory(receipt.systemId!);
+	const first = store.directory(receipt.id), bios = join(directory, 'bios');
 	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
