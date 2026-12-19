@@ -3,7 +3,7 @@
 
 One authored map owns terrain and native enemy triggers. Runtime collision
 words and sparse bank-cell rows are derived here, never authored separately.
-Run from the repository: python carts/nemesis_s/dev/tools/stadsburg/build_level.py
+Run: python dev/tools/stadsburg/build_level.py
 """
 from pathlib import Path
 from collections import Counter
@@ -18,7 +18,7 @@ from bake_stadsgroen import greenery_poses
 from bake_achtergrond import compile_background
 from stage_map import ACTOR_SYMBOLS, compile_actor_cells, compile_stage_tape, stage_runtime_config
 
-ROOT = Path(__file__).resolve().parents[5] / 'carts/nemesis_s'
+ROOT = Path(__file__).resolve().parents[3]
 
 class FlowRow(list):
     pass
@@ -384,9 +384,9 @@ def main():
     out=ROOT/'res/data';out.mkdir(parents=True,exist_ok=True)
     (out/'nemesis_s_stage.yaml').write_text(yaml.dump(runtime,Dumper=Dumper,sort_keys=False,width=100000,allow_unicode=True))
     (out/'nemesis_s_stage_tape.bin').write_bytes(compile_stage_tape(runtime))
-    banks = ''.join(f'\tassets.image_{name}_addr,\n' for name in runtime['tile_banks']['assets'])
+    banks = ''.join(f'\tassets.image_{name},\n' for name in runtime['tile_banks']['assets'])
     (ROOT/'stage_banks.lua').write_text(
-        "module<const>\nlocal assets<const> = require('bmsx/assets')\n"
+        "module<const>\nlocal assets<const> = require('data')\n"
         "rodata banks: word[] = {\n" + banks + "}\nreturn { banks = banks }\n")
     (out/'nemesis_s_stage_runtime.yaml').write_text(yaml.dump(stage_runtime_config(runtime),Dumper=Dumper,sort_keys=False,width=100000,allow_unicode=True))
     (ROOT/'dev/authoring/tileset.yaml').write_text(yaml.safe_dump(catalog,sort_keys=False,allow_unicode=True,width=120))

@@ -4,10 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-const workspaceRoot = process.cwd();
-const outputDir = path.join(workspaceRoot, 'carts/nemesis_s/res/img');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/img');
 const sourceRoot = path.join(
-	workspaceRoot,
+	projectRoot,
 	'.external/nemesis-s-bdx/UltimateMechSpaceWar/UltimateMechSpaceWarContent/Images',
 );
 

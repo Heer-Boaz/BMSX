@@ -4,8 +4,8 @@ import argparse
 import sys
 from pathlib import Path
 
-WORKSPACE = Path(__file__).resolve().parents[4]
-PYMSX_ROOT = WORKSPACE / ".external/py-msx-emulator"
+PROJECT = Path(__file__).resolve().parents[2]
+PYMSX_ROOT = PROJECT / ".external/py-msx-emulator"
 sys.path.insert(0, str(PYMSX_ROOT))
 
 from msx_research.z80_rom import (
@@ -14,8 +14,8 @@ from msx_research.z80_rom import (
     find_bytes,
 )
 
-DEFAULT_ROM_PATH = WORKSPACE / ".external/nemesis2rom/extracted/Nemesis2[File-Hunter.com].rom"
-DEFAULT_OUTPUT_DIR = WORKSPACE / ".external/nemesis2rom"
+DEFAULT_ROM_PATH = PROJECT / ".external/nemesis2rom/extracted/Nemesis2[File-Hunter.com].rom"
+DEFAULT_OUTPUT_DIR = PROJECT / ".external/nemesis2rom"
 BASE_ADDRESS = 0x4000
 BANK_SIZE = 0x2000
 

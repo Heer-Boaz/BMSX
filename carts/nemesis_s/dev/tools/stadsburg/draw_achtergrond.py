@@ -14,8 +14,8 @@ import yaml
 from PIL import Image, ImageDraw
 
 
-ROOT = Path(__file__).resolve().parents[5]
-ART = ROOT / 'carts/nemesis_s/dev/authoring/achtergrond'
+ROOT = Path(__file__).resolve().parents[3]
+ART = ROOT / 'dev/authoring/achtergrond'
 BLUE = (32, 32, 224)
 
 

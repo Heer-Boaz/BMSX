@@ -139,7 +139,7 @@ def compile_harbor(root, plan, prefabs, tiles, entries, cells, placements, palet
                                'fixed_background_rows':layer['background_rows']})
     (root/'dev/authoring/stadsgroen/windcontrole.json').write_text(json.dumps({
         'new_clips':greenery_proof,'original_linden_clip':'linde','greenery_clips':len(greenery_proof)+1,
-        'runtime_module':'carts/nemesis_s/havenanimatie.lua',
+        'runtime_module':'havenanimatie.lua',
         'runtime_module_unchanged':True,'background_is_not_translated':True,
         'tree_motion':'native secondary-twig cels share a fixed canvas and root, overlapping gust response and separate settling; masked trunk and main limbs stay fixed',
         'tree_cycle_updates':76,

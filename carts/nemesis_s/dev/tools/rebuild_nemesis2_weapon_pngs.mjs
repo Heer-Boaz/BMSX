@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-const outputDir = path.join(process.cwd(), 'carts/nemesis_s/res/img');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/img');
 const rom = fs.readFileSync(path.join(
-	process.cwd(),
+	projectRoot,
 	'.external/nemesis2rom/extracted/Nemesis2[File-Hunter.com].rom',
 ));
 

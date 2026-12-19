@@ -3,10 +3,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const workspaceRoot = process.cwd();
-const outputDir = path.join(workspaceRoot, 'carts/nemesis_s/res/sound');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/sound');
 const sourceDir = path.join(
-	workspaceRoot,
+	projectRoot,
 	'.external/nemesis-s-bdx/UltimateMechSpaceWar/UltimateMechSpaceWarContent/Sound',
 );
 

@@ -7,8 +7,8 @@ from collections import deque
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-WORKSPACE = Path(__file__).resolve().parents[4]
-PYMSX_ROOT = WORKSPACE / ".external/py-msx-emulator"
+PROJECT = Path(__file__).resolve().parents[2]
+PYMSX_ROOT = PROJECT / ".external/py-msx-emulator"
 sys.path.insert(0, str(PYMSX_ROOT))
 
 from msx.diagnostics.logger import DebugLogger
@@ -18,8 +18,8 @@ from msx.vdp._geometry import OUTPUT_H
 from msx_research.frame_capture import write_rgb24_ppm
 from msx_research.z80_rom import mapped_banked_rom_offset
 
-DEFAULT_ROM_PATH = WORKSPACE / ".external/nemesis2rom/extracted/Nemesis2[File-Hunter.com].rom"
-DEFAULT_OUTPUT_ROOT = WORKSPACE / ".external/nemesis2rom/traces"
+DEFAULT_ROM_PATH = PROJECT / ".external/nemesis2rom/extracted/Nemesis2[File-Hunter.com].rom"
+DEFAULT_OUTPUT_ROOT = PROJECT / ".external/nemesis2rom/traces"
 MACHINE_NAME = "cbios_msx1_jp"
 CARTRIDGE_FIRST_ADDRESS = 0x4000
 CARTRIDGE_LAST_ADDRESS = 0xBFFF

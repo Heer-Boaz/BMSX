@@ -1,13 +1,12 @@
 # Stadsburg authoring
 
-The editable level lives in `carts/nemesis_s/dev/authoring`. The builders write directly
-to `carts/nemesis_s/res`; the cartridge build consumes those checked-in resources.
-Run these commands from the repository root:
+The editable level lives in `dev/authoring`. The builders write directly
+to `res`; the cartridge build consumes those checked-in resources.
+Run these commands from the game's folder, then build the cartridge:
 
 ```sh
-python -m pip install -r carts/nemesis_s/dev/tools/stadsburg/requirements.txt
-python carts/nemesis_s/dev/tools/stadsburg/build_level.py
-npm run build:cart -- carts/nemesis_s --debug
+python -m pip install -r dev/tools/stadsburg/requirements.txt
+python dev/tools/stadsburg/build_level.py
 ```
 
 This produces `dist/nemesis_s.debug.rom` and its matching BIOS. After pulling
@@ -48,9 +47,9 @@ After editing source art or registration, validate the greenery and import all
 static town drawings before building the level:
 
 ```sh
-python carts/nemesis_s/dev/tools/stadsburg/bake_stadsgroen.py
-python carts/nemesis_s/dev/tools/stadsburg/bake_stad.py
-python carts/nemesis_s/dev/tools/stadsburg/build_level.py
+python dev/tools/stadsburg/bake_stadsgroen.py
+python dev/tools/stadsburg/bake_stad.py
+python dev/tools/stadsburg/build_level.py
 ```
 
 The `source_provenance` record and `houtbron_r24` rasters retain the older source
@@ -228,7 +227,7 @@ independent of these visual compositions.
 The generated drawings are checked in as 256×256 pattern banks; the cartridge
 shares their 8×8 views across foreground, backdrop, animation and new games.
 
-Run `python carts/nemesis_s/dev/tools/stadsburg/draw_achtergrond.py` after deliberately
+Run `python dev/tools/stadsburg/draw_achtergrond.py` after deliberately
 editing the architecture atlas or its block composition. It stamps the complete
 drawings at their exact native sizes into the five editable source PNGs.
 Normal level builds consume those five PNGs directly, including any subsequent

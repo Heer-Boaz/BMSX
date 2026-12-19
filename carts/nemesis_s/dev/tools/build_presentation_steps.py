@@ -123,5 +123,5 @@ def compile_presentation_steps():
 
 
 if __name__ == '__main__':
-    target = Path(__file__).resolve().parents[4] / 'carts/nemesis_s/res/data/nemesis_s_presentation_steps.bin'
+    target = Path(__file__).resolve().parents[2] / 'res/data/nemesis_s_presentation_steps.bin'
     target.write_bytes(compile_presentation_steps())

@@ -4,14 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-const workspaceRoot = process.cwd();
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
 const sourceRoot = process.argv[2];
 if (!sourceRoot) {
 	throw new Error('Usage: extract_metal_gear_konami_logo.mjs <MetalGear source root> [output PNG]');
 }
 const outputPath = process.argv[3] || path.join(
-	workspaceRoot,
-	'carts/nemesis_s/res/img/intro_konami@atlas=intro.png',
+	projectRoot,
+	'res/img/intro_konami@atlas=intro.png',
 );
 
 const tileSources = [

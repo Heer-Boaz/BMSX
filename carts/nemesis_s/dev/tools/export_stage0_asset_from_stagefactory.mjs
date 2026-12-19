@@ -3,16 +3,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const workspaceRoot = process.cwd();
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
 const sourcePath = path.join(
-	workspaceRoot,
+	projectRoot,
 	'.external/nemesis-s-bdx/UltimateMechSpaceWar/UltimateMechSpaceWar/Models/Stages/StageFactory.cs',
 );
 const stageSourcePath = path.join(
-	workspaceRoot,
+	projectRoot,
 	'.external/nemesis-s-bdx/UltimateMechSpaceWar/UltimateMechSpaceWar/Models/Stages/Stage.cs',
 );
-const outputPath = path.join(workspaceRoot, 'carts/nemesis_s/res/data/nemesis_s_stage.yaml');
+const outputPath = path.join(projectRoot, 'res/data/nemesis_s_stage.yaml');
 const musicCueBySourceName = {
 	StageIntro: {
 		event: 'stage.music.intro',

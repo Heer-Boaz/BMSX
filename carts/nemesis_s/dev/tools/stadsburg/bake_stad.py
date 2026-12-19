@@ -11,7 +11,7 @@ import numpy as np
 import yaml
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[5] / 'carts/nemesis_s'
+ROOT = Path(__file__).resolve().parents[3]
 ART = ROOT / 'dev/authoring/stad'
 BROWN = (185, 122, 87)
 GRAY = (160, 160, 160)

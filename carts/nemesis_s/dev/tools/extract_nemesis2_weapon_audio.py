@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 import sys
 
-WORKSPACE = Path(__file__).resolve().parents[4]
-PYMSX_ROOT = WORKSPACE / ".external/py-msx-emulator"
+PROJECT = Path(__file__).resolve().parents[2]
+PYMSX_ROOT = PROJECT / ".external/py-msx-emulator"
 sys.path.insert(0, str(PYMSX_ROOT))
 
 from msx.machine_loader import build_machine, load_device_registry, load_machine_spec
@@ -16,7 +16,7 @@ from msx.psg import SAMPLE_RATE, SAMPLES_PER_FRAME
 
 from trace_nemesis2 import DEFAULT_ROM_PATH, MACHINE_NAME
 
-OUTPUT_DIR = WORKSPACE / "carts/nemesis_s/res/sound"
+OUTPUT_DIR = PROJECT / "res/sound"
 FIRE_FRAME = 760
 FIRST_FRAME = 1
 LAST_FRAME = 850

@@ -14,7 +14,7 @@ import json
 import yaml
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[5] / 'carts/nemesis_s'
+ROOT = Path(__file__).resolve().parents[3]
 ART = ROOT / 'dev/authoring/stadsgroen'
 SPEC = json.loads((ART / 'registratie.json').read_text())
 ASSETS = {item['name']: item for item in SPEC['assets']}
