@@ -246,7 +246,25 @@ a ROM alone without it. Deployment packages those files for players and builds n
 `scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
 take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.
 
-`npm test -- release` builds carts that way outside the repository, Pietious among them.
+`npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
+
+**Developing against a local SDK (Linux/WSL).** For everyday SDK changes, link instead of
+replacing a tarball or changing a game lockfile. Build the BIOS and the desired products
+above first. With `tsx` on PATH, run this in the cart project, omitting unused packages:
+
+```bash
+sdk=/path/to/BMSX
+npm link --no-save "$sdk" "$sdk/cartlib" "$sdk/dist/release/bmsx-headless" \
+  "$sdk/dist/release/bmsx-libretro-linux-x64" "$sdk/dist/release/bmsx-snesmini"
+```
+
+Compiler and cartlib edits are live. Rebuild the relevant product after changing a
+host or test runner; the existing link follows the rebuilt directory. `npm ci` restores
+the project's pinned dependencies. With the same npm prefix, relink by name:
+
+```bash
+npm link --offline bmsx cartlib bmsx-headless bmsx-libretro-linux-x64 bmsx-snesmini
+```
 
 Studio's build jobs publish their builds in `.bmsx/builds` and keep the current build of
 each configuration; the workspace server collects older ones on startup and after its build

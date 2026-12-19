@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, constants, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -16,6 +16,15 @@ const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}` }
 const NOT_CHECKED_IN = new Set(['node_modules', '.bmsx', 'dist']);
 // The carts take no input: the timeline only captures a frame after they started.
 const CAPTURE = JSON.stringify([{ frame: 30, capture: true }]);
+
+test('a development link can execute the rebuilt tools without another npm install', async () => {
+	// npm fixes permissions on install or link. Existing links use the files exactly as built.
+	for (const name of Object.keys(TOOLS)) {
+		const stage = join(repository, 'dist/release', name);
+		const { bin } = JSON.parse(await readFile(join(stage, 'package.json'), 'utf8'));
+		for (const file of Object.values(bin)) await access(join(stage, file), constants.X_OK);
+	}
+});
 
 function run(command, args, cwd) {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
