@@ -19,7 +19,7 @@ test('the CLI publishes external source-free resources as the cartridge its mani
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const build = (...args: string[]) => {
 		const result = spawnSync(process.execPath, ['--import', 'tsx', 'tools/build_cli.ts', projectRoot,
-			'--output-dir', outputRoot, '--store-dir', join(root, 'store'), ...args], { encoding: 'utf8' });
+			'--output-dir', outputRoot, ...args], { encoding: 'utf8' });
 		assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	};
 	build();

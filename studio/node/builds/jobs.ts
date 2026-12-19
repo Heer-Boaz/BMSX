@@ -6,13 +6,14 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
-import { RomArtifactStore, type PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
+import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
+import type { RomArtifact } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import type { CartBuildOptions } from './build_worker';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
 
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
-type WorkerMessage = { type: 'progress'; phase: string } | { type: 'prepared'; result: PreparedRomArtifact } | { type: 'failed'; error: string };
+type WorkerMessage = { type: 'progress'; phase: string } | { type: 'prepared'; artifact: RomArtifact } | { type: 'failed'; error: string };
 type Running = { id: string; child: ChildProcess; stop?: 'cancelled' | 'interrupted'; publishing: boolean; done: Promise<void> };
 
 /** Build requests and diagnostics live only for this server session. */
@@ -126,7 +127,7 @@ export class StudioBuildJobs {
 	private async execute(job: StudioBuildJob, running: Running): Promise<void> {
 		const stage = this.artifacts.staging(randomUUID());
 		const log = this.logs.get(job.request.requestId)!;
-		let logged = 0, result: PreparedRomArtifact | undefined, failure: string | undefined, progressTimer: ReturnType<typeof setTimeout> | undefined, phase = '';
+		let logged = 0, artifact: RomArtifact | undefined, failure: string | undefined, progressTimer: ReturnType<typeof setTimeout> | undefined, phase = '';
 		const output = (bytes: Buffer) => {
 			if (logged >= LOG_BYTES) return;
 			const chunk = bytes.subarray(0, LOG_BYTES - logged);
@@ -136,7 +137,7 @@ export class StudioBuildJobs {
 		running.child.stdout!.on('data', output); running.child.stderr!.on('data', output);
 		const flushProgress = () => { progressTimer = undefined; this.changed({ ...this.jobs.get(job.request.requestId)!, phase, updatedAt: Date.now() }); };
 		running.child.on('message', (message: WorkerMessage) => {
-			if (message.type === 'prepared') result = message.result;
+			if (message.type === 'prepared') artifact = message.artifact;
 			else if (message.type === 'failed') failure = message.error;
 			else { phase = message.phase; if (progressTimer === undefined) progressTimer = setTimeout(flushProgress, 100); }
 		});
@@ -148,17 +149,17 @@ export class StudioBuildJobs {
 			job = this.transition(job, { state: 'running', phase: 'Capture inputs' });
 			const options: CartBuildOptions = { projectRoot: job.project.cartridge.projectRoot,
 				systemRom: join(this.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`),
-				debug: job.request.debug, optLevel: job.request.optLevel, force: false, inputAccess: { kind: 'rooted', root: this.workspace } };
-			running.child.send({ options, root: this.root, stage });
+				debug: job.request.debug, optLevel: job.request.optLevel, inputAccess: { kind: 'rooted', root: this.workspace } };
+			running.child.send({ options, stage });
 			await exited;
 			clearTimeout(progressTimer);
 			if (running.stop !== undefined) { this.transition(job, { state: running.stop, phase: 'Producer stopped' }); return; }
-			if (failure !== undefined || result === undefined) throw new Error(failure ?? 'Build worker exited without a result');
+			if (failure !== undefined || artifact === undefined) throw new Error(failure ?? 'Build worker exited without a result');
 			running.publishing = true;
-			job = this.transition(job, { state: 'publishing', phase: 'Publish complete artifact', artifact: result.artifact.id });
+			job = this.transition(job, { state: 'publishing', phase: 'Publish complete artifact', artifact: artifact.id });
 			// No await between cancellation arbitration and entering publication; publication wins from here.
-			await this.artifacts.publishBuild(stage, result);
-			this.transition(job, { state: 'completed', artifactAvailable: true, phase: result.reused ? 'Unchanged artifact available' : 'New artifact available' });
+			await this.artifacts.publish(stage, artifact);
+			this.transition(job, { state: 'completed', artifactAvailable: true, phase: 'Artifact available' });
 		} catch (error) {
 			running.child.kill('SIGKILL'); await exited;
 			this.transition(job, { state: running.stop ?? 'failed', phase: 'Producer stopped', error: error instanceof Error ? error.message : String(error) });

@@ -20,7 +20,7 @@ export async function buildCart(t: TestContext, files: Readonly<Record<string, s
 		await writeFile(join(project, 'res', path), bytes);
 	}
 	const result = spawnSync(process.execPath, ['--import', 'tsx', 'tools/build_cli.ts', project,
-		'--output-dir', join(root, 'dist'), '--store-dir', join(root, 'store'), ...debug ? ['--debug'] : []], { encoding: 'utf8' });
+		'--output-dir', join(root, 'dist'), ...debug ? ['--debug'] : []], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const rom = join(root, 'dist', `cart${debug ? '.debug' : ''}.rom`);
 	return { rom: await readFile(rom), index: (await readRomCompanionFile(rom, 'index.bin'))!, resources: (await readRomCompanionFile(rom, CART_RESOURCES_FILE))! };

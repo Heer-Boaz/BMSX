@@ -1,8 +1,7 @@
 import { captureLuaLibraries, type LuaLibrarySelection, type LuaLibrarySources } from './lua_inputs';
-import { createHash } from 'node:crypto';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
-import { extname, join, relative, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
 import { requireObject } from 'bmsx-common/serializer/binencoder';
 import { parseCartManifest, type CartManifest } from 'bmsx-spec/rompack/manifest';
@@ -17,10 +16,7 @@ const LINK_INPUTS = new Set(['.lua', '.o']);
 /** One captured file. Consumers borrow these bytes; they never reopen its path. */
 export class RomInputFile {
 	private decodedText: string | undefined;
-	public readonly digest: string;
-	public constructor(public readonly path: string, public readonly bytes: Buffer, public readonly modifiedMs: number) {
-		this.digest = createHash('sha256').update(bytes).digest('hex');
-	}
+	public constructor(public readonly path: string, public readonly bytes: Buffer, public readonly modifiedMs: number) {}
 	public get text(): string { return this.decodedText ??= this.bytes.toString('utf8'); }
 }
 
@@ -30,7 +26,6 @@ export type RomBuildInputs = {
 	readonly linkFiles: readonly string[];
 	readonly manifest?: RomManifest;
 	readonly files: ReadonlyMap<string, RomInputFile>;
-	readonly identity: string;
 };
 
 /** A ROM manifest: the cartridge's short name, which names its builds, and the manifest its ROM carries. */
@@ -81,15 +76,5 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 	for (const path of sourceFiles) capture(path);
 	const romManifest = manifest === undefined ? undefined : parseRomManifest(capture(manifest).text, `ROM manifest "${manifest}"`);
 	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
-	const identity = createHash('sha256');
-	identity.update(JSON.stringify(linkRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
-	// A library's name names its modules.
-	if (selection !== undefined) identity.update(JSON.stringify(selection.libraries));
-	for (const path of [...files.keys()].sort()) {
-		const file = files.get(path)!;
-		// Lua timestamps are emitted into source records and affect workspace reconciliation.
-		identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), file.digest,
-			extname(path).toLowerCase() === '.lua' ? file.modifiedMs : undefined]));
-	}
-	return { libraries, linkFiles, manifest: romManifest, files, identity: identity.digest('hex') };
+	return { libraries, linkFiles, manifest: romManifest, files };
 }

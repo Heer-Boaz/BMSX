@@ -34,7 +34,7 @@ return count`);
 	const builds = [];
 	for (const debug of [false, true]) {
 		await compileCart({ inputs, sourceFiles: [entry], scenarioSourceFiles: [],
-			recipe: { domain: 'cart', debug, optLevel, projectRoot: root, toolchain: 'execution-equivalence' },
+			recipe: { domain: 'cart', debug, optLevel, projectRoot: root },
 		}, join(root, 'out'), 'fixture', system.romBytes, () => {});
 		const rom = new Uint8Array(await readFile(join(root, 'out', `fixture${debug ? '.debug' : ''}.rom`)));
 		const image = decodeBlua32RomImage(rom, CART_ROM_BASE, system.biosImports.base)!;

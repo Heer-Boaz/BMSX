@@ -1,36 +1,43 @@
-import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
-import type { CliUi } from '../lib/cli_ui';
+import { cp, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { romCompanion, type RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import type { BuildReporter } from '../lib/build_reporter';
-import { exportRom, RomArtifactStore, type PreparedRomArtifact } from './artifacts';
+import type { CliUi } from '../lib/cli_ui';
 
-export type RomPublishOptions = { outputDirectory: string; storeDirectory: string; verbose: boolean };
+export type RomPublishOptions = { outputDirectory: string; verbose: boolean };
 
-/** Prepare a build in a staging folder, publish it unless the store already holds it, and export
- * its files to the output folder; a cart's with the BIOS it links against under `system/`. */
+/** Build into a folder inside the output folder and, once the build has succeeded, move each of its ROMs
+ * with its companion folder into place: a failed build leaves the previous one. A cart's build brings the
+ * BIOS it links against under `system/`. */
 export async function publishRomBuild(ui: CliUi, options: RomPublishOptions,
-	prepare: (store: RomArtifactStore, stage: string, progress: BuildReporter) => Promise<PreparedRomArtifact>): Promise<void> {
-	const store = new RomArtifactStore(resolve(options.storeDirectory)), stage = store.staging(randomUUID());
+	build: (root: string, progress: BuildReporter) => Promise<{ artifact: RomArtifact; system?: string }>): Promise<void> {
+	const output = resolve(options.outputDirectory);
+	await mkdir(output, { recursive: true });
+	const root = await mkdtemp(join(output, '.build-'));
 	const progress = ui.createProgress(options.verbose);
 	try {
-		const reused = await store.withSharedAccess(async () => {
-			const result = await prepare(store, stage, progress.report);
-			if (!result.reused) {
-				progress.report({ type: 'phase', message: 'Publish artifact' });
-				await store.publishBuild(stage, result);
+		const { artifact, system } = await build(root, progress.report);
+		const roms = [artifact.rom.file];
+		if (system !== undefined) {
+			const bios = join('system', basename(system));
+			// A BIOS linked from its place in the output folder stays there.
+			if (resolve(system) !== join(output, bios)) {
+				await cp(system, join(root, bios));
+				await cp(romCompanion(system), join(root, romCompanion(bios)), { recursive: true });
+				roms.push(bios);
 			}
-			progress.report({ type: 'phase', message: 'Export artifact' });
-			await store.export(result.artifact, resolve(options.outputDirectory));
-			if (result.system !== undefined) await exportRom(result.system, join(resolve(options.outputDirectory), 'system', basename(result.system)));
-			progress.finish(result.reused ? 'Up to date; exact artifact exported' : 'Build published and exported');
-			ui.bullet('Target', result.artifact.target);
-			ui.bullet('Artifact', result.artifact.id);
-			return result.reused;
-		});
-		if (!reused) await store.prune();
+		}
+		progress.report({ type: 'phase', message: 'Write output' });
+		for (const rom of roms) {
+			await mkdir(dirname(join(output, rom)), { recursive: true });
+			await rm(join(output, romCompanion(rom)), { recursive: true, force: true });
+			await rename(join(root, romCompanion(rom)), join(output, romCompanion(rom)));
+			await rename(join(root, rom), join(output, rom));
+		}
+		progress.finish('Build written');
+		ui.bullet('Target', artifact.target);
 	} catch (error) {
 		progress.fail();
 		throw error;
-	} finally { await rm(stage, { recursive: true, force: true }); }
+	} finally { await rm(root, { recursive: true, force: true }); }
 }

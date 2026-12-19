@@ -30,7 +30,7 @@ async function main(): Promise<void> {
 		runRomPacker(['--help']);
 		return;
 	}
-	// Project paths are working-directory relative, as the build cache records them.
+	// Project paths are working-directory relative, as the ROM's index records them.
 	const projectRoot = relative(process.cwd(), resolve(project)) || '.';
 	const verbose = args.includes('--verbose') || args.includes('-v');
 	const assets = await convertCartAssets(projectRoot, { kind: 'filesystem' }, event => {

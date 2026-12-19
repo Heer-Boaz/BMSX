@@ -5,9 +5,6 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import ts from 'typescript';
 
-import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
-import { exportRom } from '../rompacker/artifacts';
-import { sourceTreeIdentity, TOOLCHAIN_ROOT, TOOLCHAIN_ROOTS } from '../rompacker/build_state';
 
 /** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
  * the modules it exports with their declarations, and the BIOS builds they link against. It holds no
@@ -106,11 +103,7 @@ export async function buildToolchainRelease(): Promise<string> {
 	const programs = new Set(tools.map(([, , target]) => resolve(target)));
 	await rm(stage, { recursive: true, force: true });
 	// The release ships the BIOS ROMs, with their indexes, as dist/system holds them.
-	for (const debug of [false, true]) {
-		run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : []]);
-		const rom = `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`;
-		await exportRom(join('dist', 'system', rom), join(stage, 'system', rom));
-	}
+	for (const debug of [false, true]) run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : [], '--output-dir', stage]);
 	await build({
 		entryPoints: { ...Object.fromEntries(tools.map(([, name, target]) => [name, target])), ...Object.fromEntries(exported) },
 		outdir: stage,
@@ -122,7 +115,6 @@ export async function buildToolchainRelease(): Promise<string> {
 		target: 'node22',
 		// Bundled CommonJS dependencies still call require.
 		banner: { js: "#!/usr/bin/env node\nimport { createRequire as bmsxCreateRequire } from 'node:module';\nconst require = bmsxCreateRequire(import.meta.url);" },
-		define: { BMSX_TOOLCHAIN_IDENTITY: JSON.stringify(sourceTreeIdentity(TOOLCHAIN_ROOT, TOOLCHAIN_ROOTS)) },
 		plugins: [{
 			name: 'released-system',
 			setup(context) {

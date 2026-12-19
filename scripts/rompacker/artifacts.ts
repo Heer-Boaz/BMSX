@@ -1,18 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { chmod, copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve } from 'node:path';
-import { romBuildFiles, romCompanion, type RomArtifact, type RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
+import { chmod, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { romBuildFiles, type RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { withArtifactStoreLock } from './artifact_lock';
 
 export const DEFAULT_BUILD_STORE = '.bmsx/builds';
-/** A prepared build; a cart's names the ROM of the BIOS it links against, which its export carries. */
-export type PreparedRomArtifact = { artifact: RomArtifact; reused: boolean; system?: string };
-export function romBuildKey(value: unknown): string { return createHash('sha256').update(JSON.stringify(value)).digest('hex'); }
-function cacheSlot(target: string, recipe: RomBuildRecipe): string {
-	return romBuildKey([target, recipe.domain, recipe.projectRoot, recipe.debug, recipe.optLevel]);
-}
 
-/** Immutable bundles commit by directory rename. Mutable exports are never the publication catalog. */
+/** Studio's builds: immutable bundles that commit by directory rename. */
 export class RomArtifactStore {
 	public constructor(public readonly root = DEFAULT_BUILD_STORE) {}
 	public directory(id: string): string { return join(this.root, 'artifacts', id); }
@@ -32,18 +26,6 @@ export class RomArtifactStore {
 		return JSON.parse(await readFile(join(this.directory(id), 'artifact.json'), 'utf8'));
 	}
 
-	public async find(target: string, recipe: RomBuildRecipe, key: string): Promise<RomArtifact | undefined> {
-		let id: string;
-		try { id = await readFile(join(this.root, 'current', cacheSlot(target, recipe)), 'utf8'); }
-		catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined; throw error; }
-		const artifact = await this.read(id);
-		return artifact.key === key ? artifact : undefined;
-	}
-
-	public async publishBuild(stage: string, result: PreparedRomArtifact): Promise<void> {
-		if (!result.reused) await this.publish(stage, result.artifact);
-	}
-
 	public async publish(stage: string, artifact: RomArtifact): Promise<void> {
 		await mkdir(join(this.root, 'artifacts'), { recursive: true });
 		for (const output of romBuildFiles(artifact)) await chmod(join(stage, output.file), 0o444 & ~process.umask());
@@ -54,16 +36,13 @@ export class RomArtifactStore {
 			if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY' && (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 			await rm(stage, { recursive: true }); // Concurrent publication of the identical content-addressed bundle.
 		}
-		await this.publishReference(join(this.root, 'current', cacheSlot(artifact.target, artifact.recipe)), artifact.id);
+		// The current build of a target and recipe.
+		const { target, recipe } = artifact;
+		const slot = createHash('sha256').update(JSON.stringify([target, recipe.domain, recipe.projectRoot, recipe.debug, recipe.optLevel])).digest('hex');
+		await this.publishReference(join(this.root, 'current', slot), artifact.id);
 	}
 
-	/** Export a build: its ROM at `outputDirectory/<rom>` and its companion folder, which the export
-	 * replaces whole, so no file of an earlier build stays beside the ROM. */
-	public export(artifact: RomArtifact, outputDirectory: string): Promise<void> {
-		return exportRom(join(this.directory(artifact.id), artifact.rom.file), join(outputDirectory, artifact.rom.file));
-	}
-
-	/** Only current compiler outputs are cache entries; exports never depend on them. Readers hold the shared lock. */
+	/** Only current builds stay. Readers hold the shared lock. */
 	public prune(): Promise<Set<string>> {
 		return withArtifactStoreLock(this.root, 'exclusive', async () => {
 			const current = new Set<string>();
@@ -88,28 +67,4 @@ export class RomArtifactStore {
 		try { return await readdir(path, { withFileTypes: true }); }
 		catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; }
 	}
-}
-
-/** Copy the ROM at `source` to `destination` and its companion folder to the destination's, replacing
- * what was there. Exports are mutable files, never aliases of immutable store content. */
-export async function exportRom(source: string, destination: string): Promise<void> {
-	// A ROM already at its export location, like a BIOS linked from dist/system, is exported.
-	if (resolve(source) === resolve(destination)) return;
-	const files = [source, ...await companionFiles(romCompanion(source))];
-	const companion = romCompanion(destination);
-	await rm(companion, { recursive: true, force: true });
-	for (const file of files) {
-		const target = file === source ? destination : join(companion, relative(romCompanion(source), file));
-		await mkdir(dirname(target), { recursive: true });
-		const temporary = `${target}.${randomUUID()}.tmp`;
-		try {
-			await copyFile(file, temporary);
-			await chmod(temporary, 0o666 & ~process.umask());
-			await rename(temporary, target);
-		} finally { await rm(temporary, { force: true }); }
-	}
-}
-
-async function companionFiles(directory: string): Promise<string[]> {
-	return (await readdir(directory, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name));
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -17,20 +17,13 @@ async function fixture(t: TestContext) {
 	return new RomArtifactStore(root);
 }
 
-test('exports are independent writable ROMs and never pin stale compiler outputs', async t => {
-	const store = await fixture(t), first = await publish(store, 1);
-	const output = join(store.root, 'export'); await store.withSharedAccess(() => store.export(first, output));
-	const copy = join(output, 'test.rom'), original = join(store.directory(first.id), 'test.rom');
-	assert.deepEqual((await readdir(output)).sort(), ['test.d', 'test.rom']);
-	assert.notEqual((await stat(copy)).ino, (await stat(original)).ino); assert.ok(((await stat(copy)).mode & 0o200) !== 0);
-	await writeFile(copy, 'an external mutable export');
-	assert.equal(await readFile(original, 'utf8'), 'cartridge test 1');
+test('collection keeps only the current build of each target and recipe', async t => {
+	const store = await fixture(t);
+	await publish(store, 1);
 	const next = await publish(store, 2);
 	assert.deepEqual(await store.prune(), new Set([next.id]));
 	assert.deepEqual(await readdir(join(store.root, 'artifacts')), [next.id]);
-	assert.equal(await readFile(copy, 'utf8'), 'an external mutable export');
-	assert.equal(await store.find(first.target, first.recipe, first.key), undefined);
-	assert.equal((await store.find(next.target, next.recipe, next.key))!.id, next.id);
+	assert.deepEqual((await store.currentArtifacts()).map(artifact => artifact.id), [next.id]);
 });
 
 test('concurrent identical publication converges on one immutable bundle', async t => {
@@ -38,14 +31,6 @@ test('concurrent identical publication converges on one immutable bundle', async
 	const [first, second] = await Promise.all([publish(store, 1), publish(store, 1)]);
 	assert.equal(first.id, second.id); assert.equal((await readdir(join(store.root, 'artifacts'))).length, 1);
 	assert.equal(await readFile(join(store.directory(first.id), 'test.rom'), 'utf8'), 'cartridge test 1');
-});
-
-test('a rejected export removes its private temporary copy without changing an existing destination', async t => {
-	const store = await fixture(t), artifact = await publish(store, 1), output = join(store.root, 'export');
-	await mkdir(join(output, 'test.rom'), { recursive: true });
-	await assert.rejects(store.withSharedAccess(() => store.export(artifact, output)));
-	assert.equal((await stat(join(output, 'test.rom'))).isDirectory(), true);
-	assert.equal((await readdir(output)).some(name => name.endsWith('.tmp')), false);
 });
 
 test('parallel readers coexist and exclusive collection waits without blocking the event loop', async t => {

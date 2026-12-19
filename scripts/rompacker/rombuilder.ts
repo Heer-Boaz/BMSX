@@ -1,16 +1,14 @@
 import { createHash } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encodeBinary } from 'bmsx-common/serializer/binencoder';
-import type { LinkedBlua32Image, LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
+import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import { encodeBlua32SymbolsImage, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { encodeRom, type RomImagePart } from '../../toolchain/ts/rompack/rom_build';
 import type { RomBuildIndex, RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { publishFileBytes } from '../lib/file_publish';
 
-export type LinkedImageObserver = (image: LinkedBlua32Image) => void;
-
-/** Writes the ROM to its atomically published file and returns its build index. */
+/** Writes the ROM into `outputDirectory` and returns its build index. */
 export async function finalizeRompack(
 	romName: string,
 	options: {
@@ -30,7 +28,8 @@ export async function finalizeRompack(
 ) {
 	const file = `${romName}${options.debug ? '.debug' : ''}.rom`;
 	const { bytes } = encodeRom(options.prefix, options.part);
-	await publishFileBytes(join(options.outputDirectory, file), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+	await mkdir(options.outputDirectory, { recursive: true });
+	await writeFile(join(options.outputDirectory, file), bytes);
 	const digest = createHash('sha256').update(bytes).digest('hex');
 	const index: RomBuildIndex = { digest, projectRootPath: options.projectRootPath, libraries: options.libraries, dataSymbols: options.dataSymbols, sources: options.sources, objects: options.objects,
 		symbols: options.symbols === undefined ? undefined : encodeBlua32SymbolsImage(options.symbols) };

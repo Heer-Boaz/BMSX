@@ -18,9 +18,9 @@ npm run build:product -- --target node-headless-tooling --debug
 npm run build:cart -- carts/<cart> --debug
 ```
 
-The cart build also builds the BIOS it depends on. The headless hosts only
-need rebuilding when the host sources change. Without `--debug` these
-commands produce the release artifacts; `--force` rebuilds without the cache.
+The cart links against the BIOS in `dist/system` (`npm run build:bios`). The
+headless hosts only need rebuilding when the host sources change. Without
+`--debug` these commands produce the release artifacts.
 
 ## Guest test
 

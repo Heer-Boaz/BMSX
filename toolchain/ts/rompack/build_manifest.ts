@@ -3,13 +3,12 @@ export type RomBuildRecipe = {
 	debug: boolean;
 	optLevel: 0 | 1 | 2 | 3;
 	projectRoot: string;
-	toolchain: string;
 };
 /** file is relative to the build's root, not necessarily a basename. */
 export type RomBuildOutput = { file: string; digest: string };
-// One target, one immutable result.
+/** One build of a target: `id` names its content. */
 export type RomArtifact = {
-	id: string; key: string; target: string; recipe: RomBuildRecipe; inputs: string;
+	id: string; target: string; recipe: RomBuildRecipe;
 	/** The ROM; its index and the files attached to the build lie in its companion folder. */
 	rom: RomBuildOutput; index: RomBuildOutput; attachments: readonly RomBuildOutput[];
 };

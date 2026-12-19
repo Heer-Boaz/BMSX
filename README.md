@@ -178,13 +178,13 @@ and [PCRTC](docs/book1/pcrtc.md) references, not a second table in this README.
 Build BIOS debug artifacts:
 
 ```bash
-npm run build:bios -- --debug --force
+npm run build:bios -- --debug
 ```
 
 Build a cart debug ROM:
 
 ```bash
-npm run build:cart -- carts/pietious --debug --force
+npm run build:cart -- carts/pietious --debug
 ```
 
 Pack the releases a cart project builds with, outside a BMSX checkout:
@@ -211,22 +211,21 @@ A cart without cartlib needs only the toolchain:
 npx bmsx-rompacker --manifest res/manifest/manifest.rommanifest
 ```
 
-The manifest's `shortname` names the cart, and the build exports `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
+The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
 (`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
-project's `artwork/`). The export replaces that folder whole. The BIOS the cart links
-against goes to `dist/system/`. The ROM inspectors read the index beside a ROM and inspect
+project's `artwork/`). The build replaces that folder whole. The BIOS the cart links
+against goes to `dist/system/`. Every build compiles and links; a build that fails leaves
+the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. Deployment packages those files for players and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
 `scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
-take exported Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.
+take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.
 
 `npm test -- release` builds carts that way outside the repository, Pietious among them.
 
-ROM builds cache immutable, content-addressed results in `.bmsx/builds`. The cache is
-disposable: exports in `dist` are independent writable copies that run, inspect and deploy
-without it, and a cart's BIOS is an ordinary link input keyed by its bytes. Collection
-keeps the current result per build configuration. The workspace server collects on
-startup and after its build queue drains; CLI builds collect when no server owns the store.
+Studio's build jobs publish their builds in `.bmsx/builds` and keep the current build of
+each configuration; the workspace server collects older ones on startup and after its build
+queue drains.
 
 Build the browser player:
 
@@ -387,8 +386,8 @@ Libretro requires non-debug BIOS and non-debug cart ROMs. Do not run it against 
 Build the non-debug BIOS and cart ROM:
 
 ```bash
-npm run build:bios -- --force
-npm run build:cart -- carts/pietious --force
+npm run build:bios
+npm run build:cart -- carts/pietious
 ```
 
 Build the libretro core:

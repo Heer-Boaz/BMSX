@@ -1,18 +1,16 @@
-import { createHash } from 'node:crypto';
 import { readdirSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import type { BuildReporter } from '../lib/build_reporter';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
-import { romBuildKey, type PreparedRomArtifact, type RomArtifactStore } from './artifacts';
+import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { prepareRomInputs } from './build_inputs';
 import { readCartLuaLibraries } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
-import type { LinkedImageObserver } from './rombuilder';
-import { reattach, stageUnit, type PreparedUnit, type RomAttachment } from './stage';
-import { toolchainBios, toolchainIdentity } from './system_build';
+import { stageUnit, type PreparedUnit, type RomAttachment } from './stage';
+import { toolchainBios } from './system_build';
 
 /** A cart is its project's Lua, the Lua and objects under its link root (made by tools that run
  * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS ROM at
@@ -20,7 +18,10 @@ import { toolchainBios, toolchainIdentity } from './system_build';
  * each attached folder's files under its name there; attachments are no input of the compilation. */
 export type CartLinkOptions = { projectRoot: string; manifest: string; linkRoot?: string;
 	attachments: readonly string[]; systemRom?: string;
-	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess };
+	debug: boolean; optLevel: 0 | 1 | 2 | 3; inputAccess: FileAccess };
+
+/** A cart's build and the BIOS ROM it links against. */
+export type CartBuild = { artifact: RomArtifact; system: string };
 
 /** An attached file is published under its name, an attached folder's files under the folder's name. */
 async function readAttachments(access: FileAccess, paths: readonly string[]): Promise<RomAttachment[]> {
@@ -33,14 +34,14 @@ async function readAttachments(access: FileAccess, paths: readonly string[]): Pr
 	return Promise.all(files.map(async ({ file, path }) => {
 		// The companion folder holds the build's index under this name.
 		if (file === 'index.bin') throw new Error(`An attachment cannot be named index.bin: ${path}.`);
-		const bytes = await readFile(path);
-		return { file, bytes, digest: createHash('sha256').update(bytes).digest('hex') };
+		return { file, bytes: await readFile(path) };
 	}));
 }
 
-export async function prepareCartLink(options: CartLinkOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
+/** Build the cart into `root`: its ROM, and its index and attachments in the ROM's companion folder. */
+export async function packCart(options: CartLinkOptions, root: string, progress: BuildReporter): Promise<CartBuild> {
 	progress({ type: 'phase', message: 'Capture inputs' });
-	// The BIOS is an input like any other: its bytes key the build and, when it compiles, the link reads its imports.
+	// The link reads the BIOS's imports.
 	const system = options.systemRom ?? toolchainBios(options.debug), bios = await readFile(system);
 	const { projectRoot, linkRoot } = options;
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
@@ -48,18 +49,9 @@ export async function prepareCartLink(options: CartLinkOptions, store: RomArtifa
 	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
 	const cart: PreparedUnit = { inputs: await prepareRomInputs(linkRoot === undefined ? [] : [linkRoot], sourceFiles, options.inputAccess,
 		{ libraries: readCartLuaLibraries(projectRoot), scenarios: scenarioSourceFiles }, options.manifest),
-		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain: toolchainIdentity() },
+		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot },
 		sourceFiles, scenarioSourceFiles, linkRoot };
-	// The manifest names the cartridge and so its builds.
-	const target = cart.inputs.manifest!.shortname;
 	const attachments = await readAttachments(options.inputAccess, options.attachments);
-	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, bios: createHash('sha256').update(bios).digest('hex') });
-	if (!options.force && !observeLinked) {
-		const cached = await store.find(target, cart.recipe, cartKey);
-		if (cached !== undefined) {
-			progress({ type: 'phase', message: 'Unchanged inputs and recipe' });
-			return { ...await reattach(store, cached, stage, attachments), system };
-		}
-	}
-	return { artifact: await stageUnit(cart, stage, target, cartKey, progress, observeLinked, bios, attachments), reused: false, system };
+	// The manifest names the cartridge and so its builds.
+	return { artifact: await stageUnit(cart, root, cart.inputs.manifest!.shortname, progress, bios, attachments), system };
 }

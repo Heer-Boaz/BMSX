@@ -13,7 +13,7 @@ import type { RomBuildInputs } from './build_inputs';
 import { builtinLuaModules, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
-import { finalizeRompack, type LinkedImageObserver } from './rombuilder';
+import { finalizeRompack } from './rombuilder';
 
 /** A source's path from the first root that holds it, under that root's name: a project root is
  * unnamed, a library root carries its package name. */
@@ -33,32 +33,31 @@ function objectFiles(inputs: RomBuildInputs): Uint8Array[] {
 }
 
 /** Compile the program, if any, and link it with the data objects. A cart with nothing to link has no image. */
-function linkProgram(sources: readonly RomLuaSource[], options: RomLinkOptions, debug: boolean, observeLinked?: LinkedImageObserver) {
+function linkProgram(sources: readonly RomLuaSource[], options: RomLinkOptions, debug: boolean) {
 	const program: LuaSourceFile[] = sources.filter(source => source.program_module)
 		.map(source => ({ path: toLuaModulePath(source.source_path), displayPath: source.source_path, source: source.src }));
 	if (options.domain === 'cart' && program.length === 0 && options.dataObjects.length === 0) return { part: null, dataSymbols: [], symbols: undefined };
 	const shown = [...program, ...options.generatedLuaModules.map(module => ({ path: module.path, displayPath: module.path, source: module.source }))];
 	const { linked, boot, diagnosticSources } = reportLuaCompileErrors(() => linkRomImage(parseBlua32SourceModules(program), options), shown);
-	observeLinked?.(linked);
 	const part: RomImagePart = { image: linked.bytes, boot,
 		diagnostics: debug && diagnosticSources !== null ? { image: linked.layout, symbols: linked.symbols, sources: diagnosticSources } : null };
 	return { part, dataSymbols: linked.dataSymbols, symbols: debug && diagnosticSources !== null ? linked.symbols : undefined };
 }
 
 /** The BIOS is its Lua and its pre-baked objects (machine/bios/obj). */
-export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
+export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter) {
 	const { inputs, sourceFiles, recipe: { debug, optLevel, projectRoot } } = prepared;
 	progress({ type: 'phase', message: 'Compile system Lua' });
 	const roots = [{ name: '', path: projectRoot }];
 	const sources = sourceFiles.map(file => luaSource(inputs, file, roots, true));
 	const { part, dataSymbols, symbols } = linkProgram(sources, { domain: 'system', generatedLuaModules: builtinLuaModules('system'), dataObjects: objectFiles(inputs).map(bytes => decodeBinary(bytes) as ProgramDataObject),
-		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE }, debug, observeLinked);
+		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE }, debug);
 	progress({ type: 'phase', message: 'Write system ROM' });
 	return finalizeRompack(SYSTEM_ROM_NAME, { projectRootPath: projectRoot, libraries: [], debug, outputDirectory, part: part!, dataSymbols, symbols, sources: [], objects: [] });
 }
 
 /** A cart is its project's Lua with the Lua and objects of its link root, and the libraries they reach. */
-export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
+export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter) {
 	const { inputs, sourceFiles, scenarioSourceFiles, linkRoot, recipe: { debug, optLevel, projectRoot } } = prepared;
 	const prefix: RomPrefixLayout = layoutRomPrefix(inputs.manifest!.cart);
 	// A cart's inputs always select its libraries.
@@ -72,7 +71,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	const objects = objectFiles(inputs);
 	progress({ type: 'phase', message: programFiles.length === 0 ? 'Link cartridge data' : 'Compile cartridge Lua' });
 	const { part, dataSymbols, symbols } = linkProgram(sources, { domain: 'cart', generatedLuaModules: builtinLuaModules('cart'), dataObjects: objects.map(bytes => decodeBinary(bytes) as ProgramDataObject),
-		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, prefix, biosImports: readBlua32BiosImports(systemRom) }, debug, observeLinked);
+		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, prefix, biosImports: readBlua32BiosImports(systemRom) }, debug);
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
 	return finalizeRompack(name, { projectRootPath: projectRoot, libraries: libraries.libraries, debug, outputDirectory, prefix, part, dataSymbols, symbols, sources: debug ? sources : [], objects: debug ? objects : [] });
 }
