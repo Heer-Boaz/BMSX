@@ -1,3 +1,4 @@
+shortname: loops_manual
 title: BLua Numeric Loops Manual
 hardware:
     - type: rom

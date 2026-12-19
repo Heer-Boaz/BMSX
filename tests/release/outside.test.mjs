@@ -55,8 +55,8 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 test('a cart outside the repository builds with the installed toolchain and plays on the installed headless host as in the repository', async t => {
 	const printed = output => output.split('\n').filter(line => line.startsWith('CPU:'));
 	const [played, replayed] = await playOutside(t, 'cpu_manual', { devDependencies: TOOLS },
-		['bmsx-rompacker', '-romname', 'cpu_manual', '--manifest', 'res/manifest/manifest.rommanifest'],
-		['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '-romname', 'cpu_manual', '--project', 'carts/cpu_manual',
+		['bmsx-rompacker', '--manifest', 'res/manifest/manifest.rommanifest'],
+		['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--project', 'carts/cpu_manual',
 			'--manifest', 'carts/cpu_manual/res/manifest/manifest.rommanifest', '--system-rom', 'dist/system/bmsx-bios.rom']);
 	assert.notEqual(printed(played).length, 0);
 	assert.deepEqual(printed(played), printed(replayed));

@@ -1,3 +1,4 @@
+shortname: memory_fault_manual
 title: Memory Fault Manual
 hardware:
     - type: rom

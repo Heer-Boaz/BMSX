@@ -60,7 +60,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 /** A cart is its project's Lua with the Lua and objects of its link root, and the libraries they reach. */
 export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
 	const { inputs, sourceFiles, scenarioSourceFiles, linkRoot, recipe: { debug, optLevel, projectRoot } } = prepared;
-	const prefix: RomPrefixLayout = layoutRomPrefix(getRomManifest(inputs));
+	const prefix: RomPrefixLayout = layoutRomPrefix(getRomManifest(inputs).cart);
 	// A cart's inputs always select its libraries.
 	const libraries = inputs.libraries!;
 	// Innermost roots first: installed libraries and the link root lie in the project, and their

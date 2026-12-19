@@ -1,3 +1,4 @@
+shortname: imgdec_manual
 title: IMGDEC Manual Example
 hardware:
     - type: rom

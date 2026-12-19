@@ -16,7 +16,7 @@ test('the build CLI links a cartridge from Lua sources and object files', async 
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const bios = compileCart('module<entry>\nreturn 0', 0).rom;
 	await writeFile(join(root, 'bios.rom'), bios);
-	await writeFile(join(root, 'cart.rommanifest'), 'title: Object probe\nhardware:\n    - type: rom\n');
+	await writeFile(join(root, 'cart.rommanifest'), 'shortname: probe\ntitle: Object probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(root, 'entry.lua'), "module<entry>\nlocal data<const> = require('data')\nreturn mem32le[data.probe]\n");
 	await writeFile(join(root, 'data.lua'), 'module<const>\nlocal probe<extern>\nreturn { probe = probe }\n');
 	const bytes = new Uint8Array(4);

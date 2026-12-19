@@ -1,3 +1,4 @@
+shortname: bios_loader_manual
 title: BIOS Loader Manual
 hardware:
     - type: rom

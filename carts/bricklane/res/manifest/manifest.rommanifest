@@ -1,3 +1,4 @@
+shortname: bricklane
 title: bricklane
 hardware:
   - type: rom

@@ -1,3 +1,4 @@
+shortname: vblanktest
 title: VBLANK Test
 hardware:
     - type: rom

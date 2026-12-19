@@ -1,3 +1,4 @@
+shortname: gpu_coverage_manual
 title: GPU Coverage Manual Example
 hardware:
     - type: rom

@@ -1,3 +1,4 @@
+shortname: model_pass_test
 title: Model Pass Test
 hardware:
     - type: rom

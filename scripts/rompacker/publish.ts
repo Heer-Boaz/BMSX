@@ -24,6 +24,7 @@ export async function publishRomBuild(ui: CliUi, options: RomPublishOptions,
 			await store.export(result.artifact, resolve(options.outputDirectory));
 			if (result.system !== undefined) await exportRom(result.system, join(resolve(options.outputDirectory), 'system', basename(result.system)));
 			progress.finish(result.reused ? 'Up to date; exact artifact exported' : 'Build published and exported');
+			ui.bullet('Target', result.artifact.target);
 			ui.bullet('Artifact', result.artifact.id);
 			return result.reused;
 		});

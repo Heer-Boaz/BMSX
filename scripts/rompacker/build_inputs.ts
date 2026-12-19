@@ -4,6 +4,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
+import { requireObject } from 'bmsx-common/serializer/binencoder';
 import { parseCartManifest, type CartManifest } from 'bmsx-spec/rompack/manifest';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
@@ -32,8 +33,19 @@ export type RomBuildInputs = {
 	readonly identity: string;
 };
 
-export function getRomManifest(inputs: RomBuildInputs): CartManifest {
-	return parseCartManifest(parseYaml(inputs.files.get(inputs.manifest!)!.text), `ROM manifest "${inputs.manifest}"`);
+/** A ROM manifest: the cartridge's short name, which names its builds, and the manifest its ROM carries. */
+export type RomManifest = { shortname: string; cart: CartManifest };
+
+export function parseRomManifest(text: string, label: string): RomManifest {
+	const { shortname, ...cart } = requireObject(parseYaml(text), label);
+	if (typeof shortname !== 'string' || !/^[a-z0-9_-]+$/.test(shortname)) {
+		throw new Error(`${label}.shortname must name the cartridge in lowercase letters, digits, underscores or hyphens.`);
+	}
+	return { shortname, cart: parseCartManifest(cart, label) };
+}
+
+export function getRomManifest(inputs: RomBuildInputs): RomManifest {
+	return parseRomManifest(inputs.files.get(inputs.manifest!)!.text, `ROM manifest "${inputs.manifest}"`);
 }
 
 async function collectLinkFiles(directory: string, files: string[], access: FileAccess): Promise<void> {

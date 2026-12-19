@@ -1,3 +1,4 @@
+shortname: system_manual
 title: System Controller Manual
 hardware:
     - type: rom

@@ -1,3 +1,4 @@
+shortname: memory_manual
 title: Memory Manual Example
 hardware:
     - type: rom

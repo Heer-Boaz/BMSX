@@ -1,3 +1,4 @@
+shortname: bios_string_manual
 title: BIOS String Operations Manual
 hardware:
     - type: rom

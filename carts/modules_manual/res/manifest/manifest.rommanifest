@@ -1,3 +1,4 @@
+shortname: modules_manual
 title: BLua Modules Manual
 hardware:
     - type: rom

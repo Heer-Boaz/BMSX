@@ -1,3 +1,4 @@
+shortname: monitor_test
 title: Monitor Test
 hardware:
     - type: rom

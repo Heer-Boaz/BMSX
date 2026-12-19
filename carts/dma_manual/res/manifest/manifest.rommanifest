@@ -1,3 +1,4 @@
+shortname: dma_manual
 title: DMA Manual Example
 hardware:
     - type: rom

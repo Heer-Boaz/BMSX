@@ -1,3 +1,4 @@
+shortname: cartlib_test
 title: Cartlib Test
 hardware:
     - type: rom

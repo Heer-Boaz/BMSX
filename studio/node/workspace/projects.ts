@@ -104,6 +104,7 @@ export class WorkspaceProjects {
 			readFile(await resolveRootedPath(this.root, 'carts/emptycart/res/manifest/manifest.rommanifest'), 'utf8'),
 		]);
 		const manifest = load(manifestText) as Record<string, unknown>;
+		manifest.shortname = target;
 		manifest.title = target;
 		// Directory creation is exclusive. Existing projects (even empty ones) are never overwritten.
 		await mkdir(destination);

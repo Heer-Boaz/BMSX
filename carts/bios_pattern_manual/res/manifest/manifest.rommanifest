@@ -1,3 +1,4 @@
+shortname: bios_pattern_manual
 title: BIOS String Patterns Manual
 hardware:
     - type: rom

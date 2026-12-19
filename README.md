@@ -208,10 +208,10 @@ npx cartlib-build --debug
 A cart without cartlib needs only the toolchain:
 
 ```bash
-npx bmsx-rompacker -romname <cart> --manifest res/manifest/manifest.rommanifest
+npx bmsx-rompacker --manifest res/manifest/manifest.rommanifest
 ```
 
-A build exports `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
+The manifest's `shortname` names the cart, and the build exports `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
 (`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
 project's `artwork/`). The export replaces that folder whole. The BIOS the cart links

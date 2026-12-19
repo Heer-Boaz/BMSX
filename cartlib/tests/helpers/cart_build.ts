@@ -7,7 +7,7 @@ import type { TestContext } from 'node:test';
 import { readRomCompanionFile } from '../../tools/exported_build';
 import { CART_RESOURCES_FILE } from '../../tools/resources';
 
-const MANIFEST = 'title: Test cart\nhardware:\n    - type: rom\n';
+const MANIFEST = 'shortname: cart\ntitle: Test cart\nhardware:\n    - type: rom\n';
 
 /** A cart project holding these resource files (paths below `res`), built with cartlib-build as a
  * cart project builds: the exported ROM, its index and its resources. */

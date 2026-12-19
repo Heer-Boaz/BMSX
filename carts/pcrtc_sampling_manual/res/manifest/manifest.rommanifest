@@ -1,3 +1,4 @@
+shortname: pcrtc_sampling_manual
 title: PCRTC Source Sampling Manual Example
 hardware:
     - type: rom

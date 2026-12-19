@@ -1,3 +1,4 @@
+shortname: input_manual
 title: Input Controller Manual
 hardware:
     - type: rom

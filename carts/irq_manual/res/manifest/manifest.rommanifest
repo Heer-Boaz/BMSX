@@ -1,3 +1,4 @@
+shortname: irq_manual
 title: IRQ Manual Example
 hardware:
     - type: rom

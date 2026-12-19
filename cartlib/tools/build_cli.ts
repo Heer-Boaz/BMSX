@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
 import { convertCartAssets } from './build';
 import { CART_RESOURCES_FILE } from './resources';
@@ -27,22 +27,20 @@ async function main(): Promise<void> {
 	if (args.includes('--help') || args.includes('-h')) {
 		process.stdout.write('Usage: cartlib-build [<project>] [ROM packer options]\n'
 			+ '  Converts the res folder of the cart project <project> (default: the current directory) into\n'
-			+ `  <project>/.bmsx/assets, then links the cart, named after the folder, with bmsx-rompacker,\n`
+			+ `  <project>/.bmsx/assets, then links the cart with bmsx-rompacker, which names it after its manifest,\n`
 			+ `  attaching ${CART_RESOURCES_FILE} and <project>/${ARTWORK_DIRECTORY}. Other options are the ROM packer's:\n\n`);
 		runRomPacker(['--help']);
 		return;
 	}
 	// Project paths are working-directory relative, as the build cache records them.
 	const projectRoot = relative(process.cwd(), resolve(project)) || '.';
-	const target = basename(resolve(projectRoot));
-	if (!/^[a-z0-9_-]+$/.test(target)) throw new Error(`Not a cart name: ${target}.`);
 	const verbose = args.includes('--verbose') || args.includes('-v');
 	const assets = await convertCartAssets(projectRoot, { kind: 'filesystem' }, event => {
 		if (event.type === 'diagnostic') reportBuildDiagnostics(event);
 		else if (verbose || event.type === 'phase') process.stdout.write(`${event.message}\n`);
 	});
 	const artwork = join(projectRoot, ARTWORK_DIRECTORY);
-	runRomPacker(['--romname', target, '--project', projectRoot, '--manifest', join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'),
+	runRomPacker(['--project', projectRoot, '--manifest', join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'),
 		'--link-dir', assets, '--attach', join(assets, CART_RESOURCES_FILE), ...(existsSync(artwork) ? ['--attach', artwork] : []), ...args]);
 }
 

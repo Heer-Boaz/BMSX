@@ -1,3 +1,4 @@
+shortname: gpu_manual
 title: GPU Manual Example
 hardware:
     - type: rom

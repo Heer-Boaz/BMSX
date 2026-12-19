@@ -1,3 +1,4 @@
+shortname: bios_pack_manual
 title: BIOS Binary Packing Manual
 hardware:
     - type: rom

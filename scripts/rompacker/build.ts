@@ -5,7 +5,7 @@ import { basename, join, relative } from 'node:path';
 import type { BuildReporter } from '../lib/build_reporter';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { romBuildKey, type PreparedRomArtifact, type RomArtifactStore } from './artifacts';
-import { prepareRomInputs } from './build_inputs';
+import { getRomManifest, prepareRomInputs } from './build_inputs';
 import { readCartLuaLibraries } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
@@ -18,7 +18,7 @@ import { toolchainBios, toolchainIdentity } from './system_build';
  * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS ROM at
  * `systemRom`. Each attached file is published in the ROM's companion folder under its name,
  * each attached folder's files under its name there; attachments are no input of the compilation. */
-export type CartLinkOptions = { target: string; projectRoot: string; manifest: string; linkRoot?: string;
+export type CartLinkOptions = { projectRoot: string; manifest: string; linkRoot?: string;
 	attachments: readonly string[]; systemRom?: string;
 	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess };
 
@@ -42,7 +42,7 @@ export async function prepareCartLink(options: CartLinkOptions, store: RomArtifa
 	progress({ type: 'phase', message: 'Capture inputs' });
 	// The BIOS is an input like any other: its bytes key the build and, when it compiles, the link reads its imports.
 	const system = options.systemRom ?? toolchainBios(options.debug), bios = await readFile(system);
-	const { target, projectRoot, linkRoot } = options;
+	const { projectRoot, linkRoot } = options;
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 	const debugSources = options.debug && sourceFiles.length !== 0;
 	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
@@ -50,6 +50,8 @@ export async function prepareCartLink(options: CartLinkOptions, store: RomArtifa
 		{ libraries: readCartLuaLibraries(projectRoot), scenarios: scenarioSourceFiles }, options.manifest),
 		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain: toolchainIdentity(options.inputAccess) },
 		sourceFiles, scenarioSourceFiles, linkRoot };
+	// The manifest names the cartridge and so its builds.
+	const target = getRomManifest(cart.inputs).shortname;
 	const attachments = await readAttachments(options.inputAccess, options.attachments);
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, bios: createHash('sha256').update(bios).digest('hex') });
 	if (!options.force && !observeLinked) {

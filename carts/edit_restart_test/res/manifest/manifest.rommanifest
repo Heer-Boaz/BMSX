@@ -1,3 +1,4 @@
+shortname: edit_restart_test
 title: Edit Restart Test
 hardware:
     - type: rom

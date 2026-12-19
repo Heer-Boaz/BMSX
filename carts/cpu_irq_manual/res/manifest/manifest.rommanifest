@@ -1,3 +1,4 @@
+shortname: cpu_irq_manual
 title: CPU IRQ Privilege Manual
 hardware:
   - type: rom

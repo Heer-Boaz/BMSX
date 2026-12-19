@@ -1,3 +1,4 @@
+shortname: cpu_manual
 title: CPU Programming Manual
 hardware:
     - type: rom

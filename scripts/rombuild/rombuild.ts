@@ -1,8 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { load as parseYaml } from 'js-yaml';
-import { parseCartManifest } from 'bmsx-spec/rompack/manifest';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
@@ -13,6 +11,7 @@ import { builtinLuaModules, encodeRom, linkRomImage, type RomImagePart } from '.
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import { publishFileBytes } from '../lib/file_publish';
+import { parseRomManifest } from '../rompacker/build_inputs';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
 
 const USAGE = `Usage: build:rom -- -o <rom> (--system | --manifest <rommanifest> --system-rom <bios rom>) [--root <dir>] [--debug] [-O0..-O3] <file>...
@@ -54,7 +53,7 @@ async function main(): Promise<void> {
 	const allSources = [...sources, ...generatedLuaModules.map(module => ({ path: module.path, displayPath: module.path, source: module.source }))];
 	const common = { generatedLuaModules, dataObjects, optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes };
 	const prefix = values.manifest === undefined ? undefined
-		: layoutRomPrefix(parseCartManifest(parseYaml(await readFile(values.manifest, 'utf8')), `ROM manifest "${values.manifest}"`));
+		: layoutRomPrefix(parseRomManifest(await readFile(values.manifest, 'utf8'), `ROM manifest "${values.manifest}"`).cart);
 	const biosImports = values['system-rom'] === undefined ? undefined : readBlua32BiosImports(await readFile(values['system-rom']));
 	let part: RomImagePart | null = null;
 	// A cart with nothing to link has no image.

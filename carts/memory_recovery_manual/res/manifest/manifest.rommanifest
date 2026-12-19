@@ -1,3 +1,4 @@
+shortname: memory_recovery_manual
 title: Memory Recovery Manual
 hardware:
   - type: rom

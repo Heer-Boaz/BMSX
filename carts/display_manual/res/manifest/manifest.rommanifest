@@ -1,3 +1,4 @@
+shortname: display_manual
 title: Shared Display Storage Manual
 hardware:
     - type: rom

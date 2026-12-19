@@ -1,3 +1,4 @@
+shortname: host_smoke
 title: Host Smoke
 hardware:
     - type: rom

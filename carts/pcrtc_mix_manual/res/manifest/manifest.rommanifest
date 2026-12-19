@@ -1,3 +1,4 @@
+shortname: pcrtc_mix_manual
 title: PCRTC Composition Manual Example
 hardware:
     - type: rom

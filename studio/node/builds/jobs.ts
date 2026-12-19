@@ -146,7 +146,7 @@ export class StudioBuildJobs {
 		});
 		try {
 			job = this.transition(job, { state: 'running', phase: 'Capture inputs' });
-			const options: CartBuildOptions = { target: job.project.target, projectRoot: job.project.cartridge.projectRoot,
+			const options: CartBuildOptions = { projectRoot: job.project.cartridge.projectRoot,
 				systemRom: join(this.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`),
 				debug: job.request.debug, optLevel: job.request.optLevel, force: false, inputAccess: { kind: 'rooted', root: this.workspace } };
 			running.child.send({ options, root: this.root, stage });

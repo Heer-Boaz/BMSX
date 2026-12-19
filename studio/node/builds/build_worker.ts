@@ -8,7 +8,7 @@ import { convertCartAssets } from 'cartlib/tools/build';
 import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
 export type CartBuildOptions = {
-	target: string; projectRoot: string; systemRom: string;
+	projectRoot: string; systemRom: string;
 	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess;
 };
 

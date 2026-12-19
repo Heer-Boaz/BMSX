@@ -131,8 +131,9 @@ rather than treating the hardware examples as ordinary Lua.
 
 ## Project files and commands
 
-Cartridge projects live under `carts/<folder>`. The folder, not its manifest
-title or an entry filename, is the builder's cartridge argument. Sources use
+Cartridge projects live under `carts/<folder>`. The folder is the builder's
+project argument. The manifest's `shortname` names the cartridge and its ROM
+files; its `title` is the name players see. Sources use
 project-relative module paths; exactly one source declares `module<entry>`.
 The manifest is `res/manifest/manifest.rommanifest`. Keep project sources and
 resources separate from fixtures under `tests/carts/<folder>`.

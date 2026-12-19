@@ -1,3 +1,4 @@
+shortname: bare_metal_cart
 title: Bare Metal Cart
 hardware:
     - type: rom

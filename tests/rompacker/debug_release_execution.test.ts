@@ -19,7 +19,7 @@ for (const optLevel of [3] as const) test(`packer debug metadata cannot change t
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-debug-release-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const entry = join(root, 'entry.lua');
-	await writeFile(join(root, 'fixture.rommanifest'), 'hardware:\n  - type: rom\n');
+	await writeFile(join(root, 'fixture.rommanifest'), 'shortname: fixture\nhardware:\n  - type: rom\n');
 	await writeFile(entry, `module<entry>
 local count = 0
 blua32.trace_sink((function() count = count + 1; return {} end)(), 'event.emit', {})

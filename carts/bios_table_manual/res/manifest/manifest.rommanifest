@@ -1,3 +1,4 @@
+shortname: bios_table_manual
 title: BIOS Table Library Manual
 hardware:
     - type: rom

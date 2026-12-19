@@ -1,3 +1,4 @@
+shortname: gpu_dma_manual
 title: GPU Image DMA Manual Example
 hardware:
     - type: rom

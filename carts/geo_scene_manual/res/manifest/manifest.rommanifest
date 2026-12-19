@@ -1,3 +1,4 @@
+shortname: geo_scene_manual
 title: GEO Docking Scene Manual
 hardware:
     - type: rom

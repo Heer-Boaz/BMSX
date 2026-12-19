@@ -1,3 +1,4 @@
+shortname: bios_math_manual
 title: BIOS Math Manual
 hardware:
     - type: rom

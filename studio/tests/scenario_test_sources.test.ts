@@ -33,7 +33,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const resources = join(directory, 'res');
 	const store = new RomArtifactStore(join(directory, 'store'));
 	await mkdir(resources);
-	await writeFile(join(resources, 'manifest.rommanifest'), 'title: First scenario\nhardware:\n  - type: rom\n');
+	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do halt_until_irq end');
 	let build = 0;
 	const stageBuild = async (prepare: (stage: string) => Promise<PreparedRomArtifact>) => {
@@ -51,7 +51,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	};
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
 		const systemRom = await exportBios(debug);
-		return stageBuild(stage => prepareCartLink({ target: 'fresh', projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
+		return stageBuild(stage => prepareCartLink({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
 			debug, optLevel: 0, force: false, systemRom, inputAccess: { kind: 'filesystem' } }, store, stage, () => {}));
 	});
 	const receipt = await compile(true);

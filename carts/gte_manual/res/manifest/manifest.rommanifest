@@ -1,3 +1,4 @@
+shortname: gte_manual
 title: GTE Manual Example
 hardware:
     - type: rom

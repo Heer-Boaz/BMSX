@@ -1,3 +1,4 @@
+shortname: bios_os_manual
 title: BIOS OS Manual
 hardware:
     - type: rom

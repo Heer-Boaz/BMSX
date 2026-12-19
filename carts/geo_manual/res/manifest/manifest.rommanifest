@@ -1,3 +1,4 @@
+shortname: geo_manual
 title: GEO Manual Example
 hardware:
     - type: rom

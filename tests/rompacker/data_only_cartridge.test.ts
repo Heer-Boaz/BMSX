@@ -86,11 +86,11 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	const projectRoot = join(root, 'project'), manifest = join(root, 'cart.rommanifest');
 	const outputRoot = join(root, 'output');
 	await mkdir(projectRoot);
-	await writeFile(manifest, 'title: External source probe\nhardware:\n    - type: rom\n');
+	await writeFile(manifest, 'shortname: bmsx-bios\ntitle: External source probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(projectRoot, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
 		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--debug',
-		'-romname', 'bmsx-bios', '--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root, join(root, 'store'), true),
+		'--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root, join(root, 'store'), true),
 		'--output-dir', outputRoot, '--store-dir', join(root, 'store'),
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

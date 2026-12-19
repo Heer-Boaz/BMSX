@@ -1,3 +1,4 @@
+shortname: bios_base_manual
 title: BIOS Base Services Manual
 hardware:
     - type: rom

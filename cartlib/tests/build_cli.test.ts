@@ -7,14 +7,14 @@ import { test } from 'node:test';
 import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
 import { parseCartridgeIndex } from '../tools/loader';
 
-test('the CLI publishes external source-free resources as a cartridge even when named system', async t => {
+test('the CLI publishes external source-free resources as the cartridge its manifest names, even system', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-data-cart-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const projectRoot = join(root, 'system'), resourceRoot = join(projectRoot, 'res');
+	const projectRoot = join(root, 'project'), resourceRoot = join(projectRoot, 'res');
 	const outputRoot = join(root, 'output');
 	await mkdir(join(resourceRoot, 'manifest'), { recursive: true });
 	await writeFile(join(resourceRoot, 'manifest', 'manifest.rommanifest'),
-		'title: External data probe\nhardware:\n    - type: rom\n    - type: mailbox\n');
+		'shortname: system\ntitle: External data probe\nhardware:\n    - type: rom\n    - type: mailbox\n');
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const build = (...args: string[]) => {

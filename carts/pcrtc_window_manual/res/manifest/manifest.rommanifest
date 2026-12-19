@@ -1,3 +1,4 @@
+shortname: pcrtc_window_manual
 title: PCRTC Source and Window Manual Example
 hardware:
     - type: rom

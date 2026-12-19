@@ -1,3 +1,4 @@
+shortname: language_manual
 title: BLua Values and Byte Storage Manual
 hardware:
     - type: rom
