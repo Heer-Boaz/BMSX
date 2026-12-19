@@ -51,7 +51,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	};
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
 		const systemRom = await exportBios(debug);
-		return stageBuild(stage => prepareCartLink({ target: 'fresh', projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'),
+		return stageBuild(stage => prepareCartLink({ target: 'fresh', projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
 			debug, optLevel: 0, force: false, systemRom, inputAccess: { kind: 'filesystem' } }, store, stage, () => {}));
 	});
 	const receipt = await compile(true);

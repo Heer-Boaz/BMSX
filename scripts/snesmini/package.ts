@@ -106,7 +106,7 @@ export async function prepareMiniPackage(options: {
 		const game = {
 			target, code: cloverCode(target),
 			title: cart.title ?? parseCartridgePackage(bytes).manifest.title ?? target,
-			icon: artifact.outputs.some(output => output.file === 'cover.png') ? join(store.directory(artifact.id), 'cover.png')
+			icon: artifact.outputs.some(output => output.file === 'artwork/cover.png') ? join(store.directory(artifact.id), 'artwork/cover.png')
 				: join(repository, 'hosts/browser/res/icons/icon-512.png'),
 		};
 		result.games.push(game);

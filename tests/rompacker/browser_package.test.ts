@@ -68,8 +68,9 @@ async function fixture(t: TestContext) {
 test('browser package takes the icons the cart build publishes and the host\'s otherwise', async t => {
 	const { root, args, artifact, store } = await fixture(t);
 	const icon = Buffer.from('cart icon');
-	const outputs = [...artifact.outputs, { file: 'icon-512.png', digest: createHash('sha256').update(icon).digest('hex') }];
-	await writeFile(join(store, 'artifacts', artifact.id, 'icon-512.png'), icon);
+	const outputs = [...artifact.outputs, { file: 'artwork/icon-512.png', digest: createHash('sha256').update(icon).digest('hex') }];
+	await mkdir(join(store, 'artifacts', artifact.id, 'artwork'));
+	await writeFile(join(store, 'artifacts', artifact.id, 'artwork', 'icon-512.png'), icon);
 	await writeFile(join(store, 'artifacts', artifact.id, 'artifact.json'), JSON.stringify({ ...artifact, outputs }));
 	const output = join(root, 'player');
 	await run(process.execPath, [...args, '--output-dir', output]);

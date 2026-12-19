@@ -62,9 +62,11 @@ const ARTWORK_DIRECTORY = 'artwork';
 export async function prepareCartBuild(options: CartBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter): Promise<PreparedRomArtifact> {
 	const linkRoot = await convertCartAssets(options.projectRoot, options.inputAccess, progress);
 	const artwork = join(options.projectRoot, ARTWORK_DIRECTORY);
-	const attachments = [join(linkRoot, CART_RESOURCES_FILE)];
+	const attachments = [{ file: CART_RESOURCES_FILE, path: join(linkRoot, CART_RESOURCES_FILE) }];
 	if (existsSync(resolveReadPath(options.inputAccess, artwork))) {
-		for (const file of (await readdir(resolveReadPath(options.inputAccess, artwork))).sort()) attachments.push(join(artwork, file));
+		for (const file of (await readdir(resolveReadPath(options.inputAccess, artwork))).sort()) {
+			attachments.push({ file: `${ARTWORK_DIRECTORY}/${file}`, path: join(artwork, file) });
+		}
 	}
 	return prepareCartLink({ ...options, manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
 		attachments }, store, stage, progress);

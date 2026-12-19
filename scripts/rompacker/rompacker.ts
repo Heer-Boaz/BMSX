@@ -37,7 +37,7 @@ async function main(): Promise<void> {
 	if (values.manifest === undefined) throw new Error('Specify --manifest <rommanifest>.');
 	ui.printBanner(); ui.bullet('Target', target); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
 	await publishRomBuild(ui, { outputDirectory: values['output-dir'], storeDirectory: values['store-dir'], verbose: values.verbose },
-		(store, stage, progress) => prepareCartLink({ target, projectRoot: values.project, manifest: values.manifest!, linkRoot: values['link-dir'],
+		(store, stage, progress) => prepareCartLink({ target, projectRoot: values.project, manifest: values.manifest!, linkRoot: values['link-dir'], attachments: [],
 			systemRom: values['system-rom'], debug: values.debug, optLevel: Number(values.opt) as 0 | 1 | 2 | 3, force: values.force,
 			inputAccess: { kind: 'filesystem' } }, store, stage, progress));
 }

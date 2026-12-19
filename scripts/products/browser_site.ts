@@ -4,7 +4,7 @@ import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { escapeUTF8 } from 'entities';
 import { reportBuildDiagnostics } from '../lib/build_reporter';
-import { RomArtifactStore } from '../rompacker/artifacts';
+import { romBuildKey, RomArtifactStore } from '../rompacker/artifacts';
 import { prepareCartBuild } from 'cartlib/tools/build';
 import { PLAYER_MANIFEST } from './player_page';
 import { packageBrowserGame } from './browser_package';
@@ -44,12 +44,16 @@ export async function buildBrowserSite(site: string, projects: readonly string[]
 				built ||= !result.reused;
 				const { artifact } = result;
 				console.log(`${target}: ${result.reused ? 'cached' : 'built'} ${artifact.id}, BIOS ${artifact.systemId}`);
-				const mediaPath = `bmsx-media/${artifact.id}/`;
+				// Media are published once per pair of ROMs, whatever else the build publishes.
+				const system = await store.read(artifact.systemId!);
+				const mediaPath = `bmsx-media/${romBuildKey([system, artifact].map(build => build.outputs.find(output => output.file.endsWith('.rom'))!.digest))}/`;
 				const game = await packageBrowserGame(store, artifact, {
 					host: 'dist', output: join(site, target), variant: 'player-with-ios',
 					media: pages ? { directory: join(pages, mediaPath), base: new URL(mediaPath, 'https://heer-boaz.github.io/') } : undefined,
 				});
-				if (artifact.outputs.some(output => output.file === 'cover.png')) await writeFile(join(site, target, 'cover.png'), await readFile(join(store.directory(artifact.id), 'cover.png')));
+				if (artifact.outputs.some(output => output.file === 'artwork/cover.png')) {
+					await writeFile(join(site, target, 'cover.png'), await readFile(join(store.directory(artifact.id), 'artwork/cover.png')));
+				}
 				titles.set(target, game.title);
 				files.push(...game.files);
 				urls.push(...game.urls);

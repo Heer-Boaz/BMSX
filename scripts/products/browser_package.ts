@@ -29,9 +29,10 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 		await store.export(artifact, mediaOutput);
 		const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;
 		// The cart's build publishes its own icons from its artwork folder; the host's serve otherwise.
-		const shared = await Promise.all([script, PLAYER_MANIFEST, ...BROWSER_ICONS].map(async file => ({
-			file, bytes: await readFile(artifact.outputs.some(output => output.file === file) ? join(store.directory(artifact.id), file) : join(host, file)),
-		})));
+		const icons = BROWSER_ICONS.map(file => artifact.outputs.some(output => output.file === `artwork/${file}`)
+			? { file, path: join(store.directory(artifact.id), 'artwork', file) } : { file, path: join(host, file) });
+		const shared = await Promise.all([{ file: script, path: join(host, script) }, { file: PLAYER_MANIFEST, path: join(host, PLAYER_MANIFEST) }, ...icons]
+			.map(async ({ file, path }) => ({ file, bytes: await readFile(path) })));
 		await writePage(stage, options.variant === 'trace');
 		if (options.variant === 'player-with-ios') {
 			const ios = join(stage, 'ios');

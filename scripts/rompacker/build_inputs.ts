@@ -28,8 +28,6 @@ export type RomBuildInputs = {
 	/** The Lua sources and object files under the link roots, sorted. */
 	readonly linkFiles: readonly string[];
 	readonly manifest?: string;
-	/** Files the build publishes next to the ROM without reading them. */
-	readonly attachments: readonly string[];
 	readonly files: ReadonlyMap<string, RomInputFile>;
 	readonly identity: string;
 };
@@ -53,7 +51,7 @@ async function collectLinkFiles(directory: string, files: string[], access: File
 
 /** Preparation owns all disk access. */
 export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess,
-	selection?: LuaLibrarySelection, manifest?: string, attached: readonly string[] = []): Promise<RomBuildInputs> {
+	selection?: LuaLibrarySelection, manifest?: string): Promise<RomBuildInputs> {
 	const files = new Map<string, RomInputFile>();
 	const capture = (path: string): RomInputFile => {
 		path = resolve(path);
@@ -74,7 +72,6 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 	for (const path of linkFiles) capture(path);
 	for (const path of sourceFiles) capture(path);
 	if (manifest !== undefined) manifest = capture(manifest).path;
-	const attachments = attached.map(path => capture(path).path);
 	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
 	const identity = createHash('sha256');
 	identity.update(JSON.stringify(linkRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
@@ -86,5 +83,5 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 		identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), file.digest,
 			extname(path).toLowerCase() === '.lua' ? file.modifiedMs : undefined]));
 	}
-	return { libraries, linkFiles, manifest, attachments, files, identity: identity.digest('hex') };
+	return { libraries, linkFiles, manifest, files, identity: identity.digest('hex') };
 }

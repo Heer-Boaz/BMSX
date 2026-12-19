@@ -774,7 +774,14 @@ code; only the first keeps the linker ignorant of Lua source generation.
    icons and the library and the Mini their `cover.png` from that build,
    the host's images otherwise (the old `deploy/icons/<game>`,
    `deploy/azure/<game>.png` and the Mini profile's icon paths). No
-   default game list remains in BMSX. Azure entries kept from the previous
+   default game list remains in BMSX. Attachments are no compile input:
+   `prepareCartLink` reads them itself, a cache hit with other attachments
+   becomes a build of the same compilation (its ROM and index copied, no
+   compile), and each keeps its path (`artwork/cover.png`), so artwork
+   never stands in for a host file. Azure media paths follow the published
+   ROM pair, not the artifact id. Verified: a cover-only change keeps the
+   compilation; `prepareMiniPackage` (scope game) packs the build covers
+   and the host icon for a cart without artwork. Azure entries kept from the previous
    release show their 512 icon until republished, as their cover lived at
    the site root.
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
