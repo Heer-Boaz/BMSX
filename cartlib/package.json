@@ -14,11 +14,13 @@
 	"dependencies": {
 		"@wasm-audio-decoders/ogg-vorbis": "*",
 		"bmsx": "file:..",
+		"cross-spawn": "*",
 		"fast-png": "^8.0.0",
 		"js-yaml": "*",
 		"pngjs": "*"
 	},
 	"devDependencies": {
+		"@types/cross-spawn": "*",
 		"@types/node": "*",
 		"esbuild": "*",
 		"tsx": "*",

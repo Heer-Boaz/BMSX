@@ -9,7 +9,7 @@ import { converterIdentity } from './tools/converter_identity';
 
 /** cartlib as a cart project installs it: the Lua library, and the asset converter and ROM
  * inspector as programs built with what they use of BMSX. The build hands the converted assets to
- * the installed BMSX toolchain's linker. It holds no tool source.
+ * the toolchain's linker, `bmsx-rompacker` on the PATH. It holds no tool source.
  * `npm run release -w cartlib` packs it as dist/cartlib-0.0.0.tgz. */
 const PACKAGE = 'cartlib';
 const cartlib = import.meta.dirname;
@@ -53,7 +53,6 @@ try {
 		type: 'module',
 		exports: { './package.json': './package.json' },
 		bin: { 'cartlib-build': './bin/build.js', 'cartlib-rominspector': './bin/rominspector.js' },
-		peerDependencies: { bmsx: '*' },
 		engines: { node: '>=22.5' },
 	}, null, '\t')}\n`);
 	await mkdir(releaseDirectory, { recursive: true });

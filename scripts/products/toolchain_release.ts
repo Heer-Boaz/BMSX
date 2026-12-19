@@ -16,6 +16,8 @@ const PACKAGE = 'bmsx';
 const RELEASE_DIRECTORY = 'dist/release';
 const SYSTEM_BUILD = resolve('scripts/rompacker/system_build.ts');
 const RELEASED_SYSTEM = resolve('scripts/rompacker/released_system.ts');
+/** The package's programs, built from the sources the checkout's launchers run. */
+const TOOLS = { 'bmsx-rompacker': 'scripts/rompacker/rompacker.ts', 'bmsx-rominspector': 'scripts/rominspector/rominspector.ts' };
 
 /** The modules the development kit publishes, each at `bmsx/<entry>`, with the package's bin. This list
  * is the kit's API, chosen here: the workspace's own exports also serve the monorepo and are no
@@ -100,9 +102,9 @@ function run(args: readonly string[]): void {
 export async function buildToolchainRelease(): Promise<string> {
 	const stage = join(RELEASE_DIRECTORY, PACKAGE);
 	// The package serves each public module under its workspace specifier, bundled.
-	const manifest = JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string>; bin: Record<string, string> };
+	const manifest = JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string> };
 	const exported = PUBLIC_ENTRY_POINTS.map(entry => [entry, manifest.exports[`./${entry}`]] as const);
-	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
+	const tools = Object.entries(TOOLS).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	await rm(stage, { recursive: true, force: true });
 	// The release ships the BIOS ROMs, with their indexes, as dist/system holds them.
 	for (const debug of [false, true]) {

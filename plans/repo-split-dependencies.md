@@ -641,12 +641,48 @@ code; only the first keeps the linker ignorant of Lua source generation.
    and `npm run build` gives a ROM and resources.bin identical to the
    repository's build for every game (2026 with its local `dev/generated`
    and `res/img` copied in) and plays headless. Findings: the cart name
-   comes from the project folder, so a clone under another directory name
-   builds another ROM name; 2026's tracked and historical Power Goal
+   came from the project folder (settled below: the manifest names it); 2026's tracked and historical Power Goal
    reconstruction (original assembly, work-RAM captures, PC maps) is
    already public through BMSX; two historical 2026 symlinks point at
    `../../powergoal/game/`, outside the repository; the game test scripts
-   (`tests/*_assert.lua`) run through Studio and wait for its split.
+   (`tests/*_assert.lua`) run through Studio; whether cart behaviour tests
+   need Studio at all, rather than a headless test host, is a separate
+   architecture question (parked).
+   Programs and names (2026-12-19): each program owns its executability.
+   The BMSX and cartlib checkouts start their TypeScript through launchers
+   in `bin/` that load their own tsx; the releases ship them built.
+   cartlib-build starts `bmsx-rompacker` from the PATH (cross-spawn, for
+   npm's command shims on Windows) and knows no BMSX package. The ROM
+   manifest's `shortname` names the cartridge and its files; the rompacker
+   owns it and `-romname` is gone (it is no ROM content: the machine never
+   sees it). Verified: monorepo, all releases, BMSX release with a linked
+   cartlib checkout, and all releases on Windows (Node 26, a path with a
+   space) give a Pietious ROM identical to master's. A linked BMSX
+   checkout fails outside the BMSX root: the toolchain identity scans
+   `TOOLCHAIN_ROOTS` through `git ls-files` in the working directory
+   (pre-existing; settled with the cache question below). Git on Windows
+   checks out symlinks such as `artwork/cover.png` as files only with
+   symlink support enabled.
+   Build infrastructure direction (user, 2026-12-19): BMSX needs a console
+   compiler, not an artifact management system.
+   - Studio runs the project's own build command (`npm run build` with its
+     debug and optimisation options) and consumes `dist/`; it does not know
+     cartlib-build. It cancels the whole process tree, keeps its file
+     access bounded and never opens an incomplete build. This removes
+     Studio's build dependency on cartlib only; its other `cartlib/tools/*`
+     imports (Actor Lab, asset decoding, ROM inspection, debugging) are a
+     separate question.
+   - The artifact store goes unless a concrete need remains: `dist/` holds
+     the build, `.bmsx/` only disposable caches that measurably speed it
+     up. A temporary location that keeps a failed or cancelled build from
+     damaging the previous result is fine.
+   - `build:rom` has no production user (only its own test): find what it
+     alone offers; fold that into the rompacker if wanted, else delete it.
+   - Measure compiling and linking on representative carts (Pietious,
+     2026) before deciding which caches and identities remain.
+   Order: finish the program entries, split the games, `build:rom`, Studio
+   builds through the project command (not the whole Studio migration),
+   artifact store, remaining caches, the other Studio–cartlib imports.
    Original note: Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
 ## Not measured yet

@@ -1,7 +1,6 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import spawn from 'cross-spawn';
 import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
 import { convertCartAssets } from './build';
 import { CART_RESOURCES_FILE } from './resources';
@@ -9,13 +8,12 @@ import { CART_RESOURCES_FILE } from './resources';
 /** Where a cart keeps the artwork published with its builds: covers and icons for the hosts' menus. */
 const ARTWORK_DIRECTORY = 'artwork';
 
-/** Run the toolchain's ROM packer as this process runs: the release's JavaScript directly, a
- * checkout's TypeScript through the loader this process runs under. */
+/** Run the toolchain's ROM packer, the program `bmsx-rompacker` on the PATH. cross-spawn starts
+ * the command shims npm installs on Windows, which Node's own spawn does not. */
 function runRomPacker(args: readonly string[]): void {
-	const manifest = createRequire(import.meta.url).resolve('bmsx/package.json');
-	const packer = join(dirname(manifest), JSON.parse(readFileSync(manifest, 'utf8')).bin['bmsx-rompacker']);
-	const result = spawnSync(process.execPath, [...process.execArgv, packer, ...args], { stdio: 'inherit' });
-	if (result.error !== undefined) throw result.error;
+	const result = spawn.sync('bmsx-rompacker', args, { stdio: 'inherit' });
+	// cross-spawn reports success with a null error.
+	if (result.error) throw result.error;
 	process.exitCode = result.status!;
 }
 
