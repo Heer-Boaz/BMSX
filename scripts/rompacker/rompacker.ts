@@ -1,3 +1,4 @@
+#!/usr/bin/env tsx
 import { parseArgs } from 'node:util';
 import { createCliUi } from '../lib/cli_ui';
 import { DEFAULT_BUILD_STORE } from './artifacts';

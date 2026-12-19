@@ -16,8 +16,9 @@ const cartlib = import.meta.dirname;
 const releaseDirectory = join(cartlib, 'dist');
 const IDENTITY = join(cartlib, 'tools/converter_identity.ts');
 const RELEASED_IDENTITY = join(cartlib, 'tools/released_converter_identity.ts');
-// What the release does not carry as Lua: its tools, the checkout's launchers of them, their tests, and its own build.
-const NOT_LIBRARY = new Set(['tools', 'bin', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
+const PROGRAMS = { 'bin/build': join(cartlib, 'tools/build_cli.ts'), 'bin/rominspector': join(cartlib, 'tools/rominspector/rominspector.ts') };
+// What the release does not carry as Lua: its tools, their tests, and its own build.
+const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
 
 // The package is staged outside cartlib, whose folders are all read as its Lua.
 const stage = await mkdtemp(join(tmpdir(), 'cartlib-release-'));
@@ -26,7 +27,7 @@ try {
 		if (!NOT_LIBRARY.has(name)) await cp(join(cartlib, name), join(stage, name), { recursive: true });
 	}
 	await build({
-		entryPoints: { 'bin/build': join(cartlib, 'tools/build_cli.ts'), 'bin/rominspector': join(cartlib, 'tools/rominspector/rominspector.ts') },
+		entryPoints: PROGRAMS,
 		outdir: stage,
 		bundle: true,
 		splitting: true,
@@ -42,6 +43,11 @@ try {
 			setup(context) {
 				context.onLoad({ filter: /converter_identity\.ts$/ }, async args => args.path === IDENTITY
 					? { contents: await readFile(RELEASED_IDENTITY, 'utf8'), loader: 'ts', resolveDir: dirname(RELEASED_IDENTITY) }
+					: undefined);
+				// The released programs run on Node, which the banner names: the checkout's run through tsx.
+				const programs = new Set(Object.values(PROGRAMS));
+				context.onLoad({ filter: /[\\/](build_cli|rominspector)\.ts$/ }, async args => programs.has(args.path)
+					? { contents: (await readFile(args.path, 'utf8')).replace(/^#!.*/, ''), loader: 'ts' }
 					: undefined);
 			},
 		}],

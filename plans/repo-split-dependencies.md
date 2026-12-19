@@ -649,20 +649,23 @@ code; only the first keeps the linker ignorant of Lua source generation.
    need Studio at all, rather than a headless test host, is a separate
    architecture question (parked).
    Programs and names (2026-12-19): each program owns its executability.
-   The BMSX and cartlib checkouts start their TypeScript through launchers
-   in `bin/` that load their own tsx; the releases ship them built.
-   cartlib-build starts `bmsx-rompacker` from the PATH (cross-spawn, for
-   npm's command shims on Windows) and knows no BMSX package. The ROM
-   manifest's `shortname` names the cartridge and its files; the rompacker
-   owns it and `-romname` is gone (it is no ROM content: the machine never
-   sees it). Verified: monorepo, all releases, BMSX release with a linked
-   cartlib checkout, and all releases on Windows (Node 26, a path with a
-   space) give a Pietious ROM identical to master's. A linked BMSX
-   checkout fails outside the BMSX root: the toolchain identity scans
-   `TOOLCHAIN_ROOTS` through `git ls-files` in the working directory
-   (pre-existing; settled with the cache question below). Git on Windows
-   checks out symlinks such as `artwork/cover.png` as files only with
-   symlink support enabled.
+   The checkouts' TypeScript entry points carry `#!/usr/bin/env tsx`, so a
+   checkout needs tsx on the PATH (a game's own devDependency or a global
+   install); the releases bundle them for Node and drop that line.
+   cartlib-build starts `bmsx-rompacker` from the PATH (cross-spawn 8, for
+   npm's command shims on Windows) and knows no BMSX package. The toolchain
+   reads its own code from its own checkout (`TOOLCHAIN_ROOT`), never from
+   the user's working directory. The ROM manifest's `shortname` names the
+   cartridge and its files; the rompacker owns it and `-romname` is gone (it
+   is no ROM content: the machine never sees it). Verified with Pietious
+   ROMs identical to master's: the monorepo, all releases, the BMSX release
+   with a linked cartlib checkout, a game's own Git repository with both
+   checkouts linked, and all releases on Windows (Node 26, a path with a
+   space). On Windows, tsx-shebang programs through `npm link` and their
+   cross-spawn call were verified with two minimal programs of the same
+   shape, not with a Windows install of the BMSX checkout; a checkout with
+   its symlinks unchanged (e.g. `artwork/cover.png`) was not tried: Git on
+   Windows checks symlinks out as links only with symlink support enabled.
    Build infrastructure direction (user, 2026-12-19): BMSX needs a console
    compiler, not an artifact management system.
    - Studio runs the project's own build command (`npm run build` with its

@@ -4,8 +4,8 @@
 	"version": "1.0.0",
 	"description": "",
 	"bin": {
-		"bmsx-rompacker": "./bin/rompacker.mjs",
-		"bmsx-rominspector": "./bin/rominspector.mjs"
+		"bmsx-rompacker": "./scripts/rompacker/rompacker.ts",
+		"bmsx-rominspector": "./scripts/rominspector/rominspector.ts"
 	},
 	"dependencies": {
 		"bmsx-common": "file:machine/ts/common",

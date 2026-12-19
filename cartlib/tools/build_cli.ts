@@ -1,6 +1,7 @@
+#!/usr/bin/env tsx
 import { existsSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import spawn from 'cross-spawn';
+import { spawnSync } from 'cross-spawn';
 import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
 import { convertCartAssets } from './build';
 import { CART_RESOURCES_FILE } from './resources';
@@ -11,9 +12,8 @@ const ARTWORK_DIRECTORY = 'artwork';
 /** Run the toolchain's ROM packer, the program `bmsx-rompacker` on the PATH. cross-spawn starts
  * the command shims npm installs on Windows, which Node's own spawn does not. */
 function runRomPacker(args: readonly string[]): void {
-	const result = spawn.sync('bmsx-rompacker', args, { stdio: 'inherit' });
-	// cross-spawn reports success with a null error.
-	if (result.error) throw result.error;
+	const result = spawnSync('bmsx-rompacker', args, { stdio: 'inherit' });
+	if (result.error !== undefined) throw result.error;
 	process.exitCode = result.status!;
 }
 
