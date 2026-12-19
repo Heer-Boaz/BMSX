@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
 	IMGDEC_TOKEN_KIND_SHIFT,
 	IMGDEC_TOKEN_KIND_ZERO,
-} from 'bmsx-spec/imgdec/stream';
+} from 'bmsx/spec/imgdec/stream';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 
 test('IMGDEC word stream round-trips literal, repeat, zero, and overlapping back-reference runs', () => {

@@ -5,18 +5,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
+import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
 import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { parseCartridgeIndex } from '../tools/loader';
-
-/** A cart build links against a BIOS build exported from the same store. */
-function buildBios(root: string, store: string): string {
-	const output = join(root, 'bios');
-	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts',
-		'--output-dir', output, '--store-dir', store], { encoding: 'utf8' });
-	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-	return join(output, 'system', 'bmsx-bios.rom');
-}
 
 test('the CLI publishes external source-free resources as a cartridge even when named system', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-data-cart-'));
@@ -30,8 +21,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const result = spawnSync(process.execPath, [
-		'--import', 'tsx', 'cartlib/tools/build_cli.ts', projectRoot,
-		'--system-rom', buildBios(root, store.root),
+		'--import', 'tsx', 'tools/build_cli.ts', projectRoot,
 		'--output-dir', outputRoot, '--store-dir', store.root,
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

@@ -22,7 +22,7 @@ export type CartLinkOptions = { target: string; projectRoot: string; manifest: s
 
 export async function prepareCartLink(options: CartLinkOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
 	progress({ type: 'phase', message: 'Capture inputs' });
-	const bios = options.systemRom === undefined ? await readToolchainBios(store, options.debug)
+	const bios = options.systemRom === undefined ? await readToolchainBios(options.debug)
 		: await store.readExportRom(options.systemRom, `No BIOS build is exported at ${options.systemRom}.`);
 	const { target, projectRoot, linkRoot } = options;
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));

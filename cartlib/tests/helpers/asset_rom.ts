@@ -1,4 +1,4 @@
-import { utf8FatalDecoder, encodeBinary } from 'bmsx-common/serializer/binencoder';
+import { utf8FatalDecoder, encodeBinary } from 'bmsx/common/serializer/binencoder';
 import type { RomLinkOptions } from 'bmsx/toolchain/ts/rompack/rom_build';
 import type { RomLuaSource } from 'bmsx/toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';

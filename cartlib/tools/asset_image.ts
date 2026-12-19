@@ -1,4 +1,4 @@
-import { GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx-spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx/spec/gx/gp0';
 import type { RomAsset } from './assets';
 import { decodeGxTextureImage, decodeGxRegionInto, type GxDecodedImage } from './gx_texture_codec';
 import { decodeImgDecStream } from './imgdec_codec';

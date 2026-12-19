@@ -4,9 +4,9 @@ import { loadGLTFModel, prepareGLTFDocument } from '../../tools/gltfloader';
 import { prepareModelTextures } from '../../tools/model_textures';
 import { loadModelFromBuffer, packModelAsset } from '../../tools/model_asset';
 
-/** One explicit cart asset exercises external image/UV bindings and both consumers. */
+/** One textured model exercises external image/UV bindings and both consumers. */
 export async function createTexturedModelFixture() {
-	const path = resolve('carts/studio_test/res/studio_test_textured.gltf');
+	const path = resolve('tests/fixtures/textured.gltf');
 	const document = prepareGLTFDocument(readFileSync(path), path, readFileSync);
 	const imported = loadGLTFModel(document, 'studio_test_textured');
 	const textures = prepareModelTextures(imported);

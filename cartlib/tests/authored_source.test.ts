@@ -8,7 +8,7 @@ import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
 import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
-import { EXPORTED_BIOS_IMPORTS } from './helpers/exported_bios';
+import { TOOLCHAIN_BIOS_IMPORTS } from './helpers/toolchain_bios';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {
 	const filenames: readonly [string, StructuredTextAsset][] = [
@@ -52,7 +52,7 @@ test('the resources retain exact authored text independently of cooked bytes, fo
 	for (const debug of [true, false]) {
 		const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
 		const built = linkAssetRom(assets, { generatedLuaModules: [], debug,
-			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: EXPORTED_BIOS_IMPORTS });
+			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TOOLCHAIN_BIOS_IMPORTS });
 		const { index: indexBytes, resources } = await writeAssetRom('authored', built, { debug, prefix, outputDirectory: directory });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
 		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes, resources);

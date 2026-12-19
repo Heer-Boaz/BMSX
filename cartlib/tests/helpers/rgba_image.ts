@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import type { RgbaImage } from 'bmsx-common/rgba_image';
+import type { RgbaImage } from 'bmsx/common/rgba_image';
 
 /** An opaque rectangle: x, y, width, height and its 0xRRGGBB colour. */
 export type Fill = readonly [x: number, y: number, width: number, height: number, color: number];

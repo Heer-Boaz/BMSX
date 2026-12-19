@@ -765,6 +765,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
    BMSX: its own repository builds and plays `tests/pietious_demo.json`
    with the installed releases; until that repository exists nothing
    replays the demo.
+   cartlib develops standalone (2026-12-19): one BMSX development kit
+   (user): the `bmsx` distribution exposes the spec and common modules
+   cartlib uses as entry points `bmsx/spec/*` and `bmsx/common/*` (no
+   separate spec/common releases), and ships generated declarations under
+   `types/` (tsc emit; specifiers that resolve to BMSX sources become paths
+   in that tree; `@types/node` an optional peer). cartlib depends on `bmsx`
+   and its npm packages only, declares its development tools, has its own
+   tsconfig, and runs its tests from its own folder; the toolchain's BIOS
+   is found through the `bmsx` package, not the caller's folder; the
+   textured-model fixture is cartlib's own. `tests/release/outside.test.mjs`
+   runs `npm install`, `npm run typecheck`, `npm test` and `npm run release`
+   in a Git checkout of cartlib outside the repository against the
+   installed release.
    Deploy without game names (2026-12-19): the browser library
    (`build:site`, `deploy_azure.sh`) and the SNES Mini profile and
    `--game` take cart project folders; a game's target is the folder name,

@@ -1,5 +1,5 @@
-import { decodeBinary } from 'bmsx-common/serializer/binencoder';
-import { formatByteSize } from 'bmsx-common/byte_hex_string';
+import { decodeBinary } from 'bmsx/common/serializer/binencoder';
+import { formatByteSize } from 'bmsx/common/byte_hex_string';
 import type { RomEntry } from 'bmsx/toolchain/ts/rompack/rom_inspection';
 import { asciiWaveBraille } from './wave_art';
 import { buildPreviewSection, previewFixedLine, type RomEntryPreview, type RomEntryPreviewContext, type RomInspectorLayer } from 'bmsx/scripts/rominspector/entry_view';

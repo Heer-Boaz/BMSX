@@ -2,7 +2,7 @@ import type { AudioMeta, PackedAudioMeta } from './assets';
 import { decodeWavToPcm } from './wav';
 import { OggVorbisDecoder } from '@wasm-audio-decoders/ogg-vorbis';
 
-import { BADP_STEP_TABLE, badpPredictor, stepBadp } from 'bmsx-common/badp_decoder';
+import { BADP_STEP_TABLE, badpPredictor, stepBadp } from 'bmsx/common/badp_decoder';
 
 type PcmData = {
 	samples: Int16Array;

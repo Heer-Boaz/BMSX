@@ -1,4 +1,4 @@
-import type { Affine3 } from 'bmsx-common/affine3';
+import type { Affine3 } from 'bmsx/common/affine3';
 import type { GLTFIndexArray, GLTFModel } from './gltf';
 
 // Static-renderer capabilities, not restrictions on importing rich models.

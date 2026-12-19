@@ -1,7 +1,4 @@
 {
-	"extends": "../../tsconfig.base.json",
-	"compilerOptions": {
-		"noEmit": true
-	},
-	"include": ["**/*.ts", "**/*.d.ts"]
+	"extends": "../tsconfig.json",
+	"include": ["**/*.ts"]
 }

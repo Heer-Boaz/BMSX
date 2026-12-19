@@ -17,7 +17,7 @@ const installedExternal = {
 };
 
 // cartlib's tooling tests: every file, or the files named, bundled and run
-// side by side.
+// side by side from cartlib's folder, as `npm test` runs them in a checkout.
 const cartlib = resolve(import.meta.dirname, '..');
 const args = process.argv.slice(2);
 const named = args.filter(arg => arg.endsWith('.ts')).map(file => resolve(file));
@@ -35,7 +35,7 @@ try {
 	});
 	const bundles = tests.map(test => join(compiled, test.slice(cartlib.length + 1).replace(/\.ts$/, '.mjs')));
 	status = spawnSync(process.execPath, ['--enable-source-maps', '--test', '--test-concurrency=16',
-		...args.filter(arg => !arg.endsWith('.ts')), ...bundles], { stdio: 'inherit' }).status ?? 1;
+		...args.filter(arg => !arg.endsWith('.ts')), ...bundles], { cwd: cartlib, stdio: 'inherit' }).status ?? 1;
 } finally {
 	rmSync(compiled, { recursive: true, force: true });
 }

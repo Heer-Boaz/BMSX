@@ -12,7 +12,7 @@ declare const BMSX_TOOLCHAIN_IDENTITY: string;
 export const toolchainIdentity: typeof SystemBuild.toolchainIdentity = () => BMSX_TOOLCHAIN_IDENTITY;
 
 /** The shipped BIOS build of the requested recipe. */
-export const readToolchainBios: typeof SystemBuild.readToolchainBios = async (_store, debug) => {
+export const readToolchainBios: typeof SystemBuild.readToolchainBios = async debug => {
 	const directory = join(dirname(fileURLToPath(import.meta.resolve('bmsx/package.json'))), 'bios', debug ? 'debug' : 'release');
 	const artifact: RomArtifact = JSON.parse(await readFile(join(directory, 'artifact.json'), 'utf8'));
 	return { id: artifact.id, rom: join(directory, artifact.outputs.find(output => output.file.endsWith('.rom'))!.file) };

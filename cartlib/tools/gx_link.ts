@@ -1,5 +1,5 @@
-import { writeLE32 } from 'bmsx-common/endian';
-import { GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx-spec/gx/gp0';
+import { writeLE32 } from 'bmsx/common/endian';
+import { GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx/spec/gx/gp0';
 import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from 'bmsx/toolchain/ts/lua/compiler/program_object';
 import { romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';

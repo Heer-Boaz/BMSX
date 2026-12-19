@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { encodeBinary } from 'bmsx-common/serializer/binencoder';
+import { encodeBinary } from 'bmsx/common/serializer/binencoder';
 import type { BuildReporter } from 'bmsx/scripts/lib/build_reporter';
 import { resolveReadPath, type FileAccess } from 'bmsx/scripts/lib/file_access';
 import type { RomArtifactStore, PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';

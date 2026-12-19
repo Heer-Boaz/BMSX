@@ -3,16 +3,22 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"release": "tsx release.ts"
+		"release": "tsx release.ts",
+		"test": "node tests/run.mjs",
+		"typecheck": "tsc -p tools && tsc -p tests"
 	},
 	"dependencies": {
 		"@wasm-audio-decoders/ogg-vorbis": "*",
 		"bmsx": "file:..",
-		"bmsx-common": "file:../machine/ts/common",
-		"bmsx-spec": "file:../machine/ts/spec",
 		"fast-png": "^8.0.0",
 		"js-yaml": "*",
 		"pngjs": "*"
+	},
+	"devDependencies": {
+		"@types/node": "*",
+		"esbuild": "*",
+		"tsx": "*",
+		"typescript": "^6.0.3"
 	},
 	"exports": {
 		"./behaviour_tree/library.lua": "./behaviour_tree/library.lua",

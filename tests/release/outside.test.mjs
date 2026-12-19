@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -67,4 +67,18 @@ test('a cart outside the repository builds with the installed toolchain and play
 test('a cartlib cart outside the repository builds and plays with the installed BMSX and cartlib releases as in the repository', async t => {
 	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${cartlib}` }, devDependencies: TOOLS },
 		['cartlib-build'], ['--import', 'tsx', 'cartlib/tools/build_cli.ts', 'carts/cartlib_test']);
+});
+
+// cartlib's development outside the repository: its own Git checkout and the installed BMSX release, nothing else.
+test('cartlib installs, type-checks, tests and releases from its own checkout with the installed BMSX release alone', async t => {
+	const root = await mkdtemp(join(tmpdir(), 'cartlib-checkout-'));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	for (const file of run('git', ['ls-files', 'cartlib'], repository).split('\n').filter(Boolean)) await cp(join(repository, file), join(root, file));
+	const checkout = join(root, 'cartlib');
+	run('git', ['init', '--quiet'], checkout);
+	const manifest = JSON.parse(await readFile(join(checkout, 'package.json'), 'utf8'));
+	manifest.dependencies.bmsx = `file:${toolchain}`;
+	await writeFile(join(checkout, 'package.json'), JSON.stringify(manifest));
+	for (const command of [['install', '--offline', '--no-audit', '--no-fund'], ['run', 'typecheck'], ['test'], ['run', 'release']]) run('npm', command, checkout);
+	await access(join(checkout, 'dist/cartlib-0.0.0.tgz'));
 });
