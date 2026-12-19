@@ -588,6 +588,36 @@ code; only the first keeps the linker ignorant of Lua source generation.
    Studio's (`ide/testing`, `ide/tests/helpers`); the system overload of
    cartlib's relink was dead and went with its tests. Step 2 inventory:
    `plans/studio-machine-coupling-20261219.md`.
+   Games split, prepared (2026-12-19). Order (user): games first, then
+   cartlib's remaining dependencies, cartlib standalone, the Studio–cartlib
+   distribution boundary (Studio imports `cartlib/tools/build`, `inputs`
+   and more, which cartlib's release does not export), cartlib split,
+   Studio last. Dry run: 2024, 2025, 2026, pietious, nemesis_s, bricklane
+   and starcatch, each copied out of the repository with the toolchain,
+   headless and cartlib releases installed and nothing else, build with
+   `cartlib-build` and play headless; all but 2026 give ROMs identical to
+   the repository's build. 2026 builds from its local, unversioned
+   `dev/generated` (excluded in `.git/info/exclude`; it derives from the
+   arcade ROMs), outside as inside. Game tools find their project from
+   their own location and import no BMSX or cartlib module. What moves or
+   changes with the games:
+   - `tools/arcade`, `tools/taito_football` (Python, used by 2026 alone)
+     go with 2026;
+   - each game's package.json gains `bmsx` and `bmsx-headless` as
+     devDependencies and a `build` script (`cartlib-build`); the root
+     workspaces and lockfile lose them;
+   - `scripts/snesmini/deploy_profile.json` names the user's games
+     (`dist/2025.rom`, `dist/nemesis_s.rom`, `dist/pietious.rom`): the
+     default profile becomes the deployer's own file;
+   - README examples that build Pietious, `carts/README.md`'s game rows and
+     the libretro and snesmini READMEs that name the games;
+   - Studio's `cart_maps` is a Pietious room-map editor inside Studio: it
+     stays until the Studio decision and does not block the move (it
+     parses the open project's sources).
+   Open for the user: one repository per game or one for all games;
+   history kept per game (path-filtered) or a fresh start; how game
+   repositories receive the releases (local tarballs, a registry or Git
+   URLs).
    Original note: Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
 ## Not measured yet
