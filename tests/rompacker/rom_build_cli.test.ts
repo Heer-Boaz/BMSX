@@ -19,6 +19,7 @@ test('the rompacker links a cartridge from Lua sources and object files, again o
 	// A BIOS build: its ROM and its companion folder.
 	const bios = compileCart('module<entry>\nreturn 0', 0).rom;
 	await writeFile(join(root, 'bios.rom'), bios); await mkdir(join(root, 'bios.d'));
+	await writeFile(join(root, 'bios.d', 'index.bin'), 'bios index');
 	await writeFile(join(root, 'cart.rommanifest'), 'shortname: probe\ntitle: Object probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(project, 'entry.lua'), "module<entry>\nlocal data<const> = require('data')\nreturn mem32le[data.probe]\n");
 	await writeFile(join(project, 'data.lua'), 'module<const>\nlocal probe<extern>\nreturn { probe = probe }\n');
@@ -51,15 +52,27 @@ test('the rompacker links a cartridge from Lua sources and object files, again o
 	await writeFile(join(root, 'notes.txt'), 'notes');
 	assert.doesNotMatch(built('--attach', join(root, 'notes.txt')), /Compile cartridge Lua/);
 	assert.equal(await readFile(join(output, 'probe.d', 'notes.txt'), 'utf8'), 'notes');
-	// A missing output is made again.
+	// A missing output is made again, the BIOS's too.
 	await rm(join(output, 'probe.d', 'index.bin'));
 	assert.match(built('--attach', join(root, 'notes.txt')), /Build written/);
 	await readFile(join(output, 'probe.d', 'index.bin'));
+	await rm(join(output, 'system', 'bios.d', 'index.bin'));
+	assert.match(built('--attach', join(root, 'notes.txt')), /Build written/);
+	assert.equal(await readFile(join(output, 'system', 'bios.d', 'index.bin'), 'utf8'), 'bios index');
 	assert.match(built('--attach', join(root, 'notes.txt'), '--force'), /Build written/);
 	await writeFile(join(project, 'entry.lua'), "module<entry>\nlocal data<const> = require('data')\nreturn mem32le[data.probe] + 1\n");
 	assert.match(built(), /Build written/);
 	const edited = await readFile(join(output, 'probe.rom'));
 	assert.deepEqual(runProgram({ rom: bios, cart: edited }).outcome, { values: [PROBE + 1] });
+	// Another project's cartridge of the same name in the same folder is no longer this build.
+	const other = join(root, 'other');
+	await mkdir(other);
+	await writeFile(join(other, 'entry.lua'), 'module<entry>\nreturn 7\n');
+	const replaced = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--project', other,
+		'--manifest', join(root, 'cart.rommanifest'), '--system-rom', join(root, 'bios.rom'), '--output-dir', output], { encoding: 'utf8' });
+	assert.equal(replaced.status, 0, replaced.stdout + replaced.stderr);
+	assert.match(built(), /Build written/);
+	assert.deepEqual(await readFile(join(output, 'probe.rom')), edited);
 
 	// A failed build leaves the previous one.
 	await rm(join(objects, 'probe.o'));

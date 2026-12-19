@@ -108,15 +108,17 @@ the build worker, a test), so its removal follows the Studio build step.
    its link read (the toolchain's bundle identity, the recipe, the output
    folder, the libraries, every captured file by name, the BIOS; a debug
    build also its Lua times, which its index records) and its
-   attachments. It links again only when the link digest changed or the
-   ROM or its index is missing, republishes changed or missing
-   attachments without linking, and copies a missing BIOS. Every Lua
+   attachments, with the files it left in the output folder (name, size,
+   time, inode). It links again when the link digest changed or those
+   files are not as it left them (missing, or replaced by another
+   project's build of the same name), and republishes changed
+   attachments without linking. Every Lua
    file of the declared libraries counts as input (173 cartlib files read
    and hashed in ~3 ms), so no list of reached modules is kept: an edit
    to an unused cartlib module relinks. Capture no longer parses; the
    link selects the reached modules. `--force` is back: the rompacker
    and build:bios link again, cartlib-build also converts again. Net
-   production code +73 lines (+201/−128), tests +23. Unchanged builds
+   production code +89 lines with the output check, tests +36. Unchanged builds
    of the seven games from fresh clones and new releases: 0.18–0.26 s
    through `npm run build` (Pietious 0.22 s; 0.15 s calling cartlib-build
    directly), against 1.4 s without it and 0.5 s with the old store;
