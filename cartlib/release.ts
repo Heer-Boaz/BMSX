@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
@@ -16,7 +16,7 @@ const releaseDirectory = join(cartlib, 'dist');
 const IDENTITY = join(cartlib, 'tools/cartlib_identity.ts');
 const RELEASED_IDENTITY = join(cartlib, 'tools/released_identity.ts');
 // What the release does not carry as Lua: its tools, their tests, and its own build.
-const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', 'package.json', 'release.ts']);
+const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
 
 // The package is staged outside cartlib, whose folders are all read as its Lua.
 const stage = await mkdtemp(join(tmpdir(), 'cartlib-release-'));
@@ -56,6 +56,7 @@ try {
 		peerDependencies: { bmsx: '*' },
 		engines: { node: '>=22.5' },
 	}, null, '\t')}\n`);
+	await mkdir(releaseDirectory, { recursive: true });
 	const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', releaseDirectory], { cwd: stage, encoding: 'utf8' });
 	if (packed.status !== 0) throw new Error(packed.stderr);
 	process.stdout.write(`${relative(process.cwd(), join(releaseDirectory, (JSON.parse(packed.stdout) as Record<string, { filename: string }>)[PACKAGE].filename))}\n`);
