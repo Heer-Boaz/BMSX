@@ -5,7 +5,7 @@ import { basename, join, relative } from 'node:path';
 import type { BuildReporter } from '../lib/build_reporter';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { romBuildKey, type PreparedRomArtifact, type RomArtifactStore } from './artifacts';
-import { getRomManifest, prepareRomInputs } from './build_inputs';
+import { prepareRomInputs } from './build_inputs';
 import { readCartLuaLibraries } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
@@ -48,10 +48,10 @@ export async function prepareCartLink(options: CartLinkOptions, store: RomArtifa
 	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
 	const cart: PreparedUnit = { inputs: await prepareRomInputs(linkRoot === undefined ? [] : [linkRoot], sourceFiles, options.inputAccess,
 		{ libraries: readCartLuaLibraries(projectRoot), scenarios: scenarioSourceFiles }, options.manifest),
-		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain: toolchainIdentity(options.inputAccess) },
+		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain: toolchainIdentity() },
 		sourceFiles, scenarioSourceFiles, linkRoot };
 	// The manifest names the cartridge and so its builds.
-	const target = getRomManifest(cart.inputs).shortname;
+	const target = cart.inputs.manifest!.shortname;
 	const attachments = await readAttachments(options.inputAccess, options.attachments);
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, bios: createHash('sha256').update(bios).digest('hex') });
 	if (!options.force && !observeLinked) {

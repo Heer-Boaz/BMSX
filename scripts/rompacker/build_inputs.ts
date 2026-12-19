@@ -28,7 +28,7 @@ export type RomBuildInputs = {
 	readonly libraries?: LuaLibrarySources;
 	/** The Lua sources and object files under the link roots, sorted. */
 	readonly linkFiles: readonly string[];
-	readonly manifest?: string;
+	readonly manifest?: RomManifest;
 	readonly files: ReadonlyMap<string, RomInputFile>;
 	readonly identity: string;
 };
@@ -42,10 +42,6 @@ export function parseRomManifest(text: string, label: string): RomManifest {
 		throw new Error(`${label}.shortname must name the cartridge in lowercase letters, digits, underscores or hyphens.`);
 	}
 	return { shortname, cart: parseCartManifest(cart, label) };
-}
-
-export function getRomManifest(inputs: RomBuildInputs): RomManifest {
-	return parseRomManifest(inputs.files.get(inputs.manifest!)!.text, `ROM manifest "${inputs.manifest}"`);
 }
 
 async function collectLinkFiles(directory: string, files: string[], access: FileAccess): Promise<void> {
@@ -83,7 +79,7 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 	const linkFiles = [...new Set(discovered)].sort();
 	for (const path of linkFiles) capture(path);
 	for (const path of sourceFiles) capture(path);
-	if (manifest !== undefined) manifest = capture(manifest).path;
+	const romManifest = manifest === undefined ? undefined : parseRomManifest(capture(manifest).text, `ROM manifest "${manifest}"`);
 	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
 	const identity = createHash('sha256');
 	identity.update(JSON.stringify(linkRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
@@ -95,5 +91,5 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 		identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), file.digest,
 			extname(path).toLowerCase() === '.lua' ? file.modifiedMs : undefined]));
 	}
-	return { libraries, linkFiles, manifest, files, identity: identity.digest('hex') };
+	return { libraries, linkFiles, manifest: romManifest, files, identity: identity.digest('hex') };
 }

@@ -9,7 +9,7 @@ import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE, SYSTEM_ROM_NAME } from '
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { getRomManifest, type RomBuildInputs } from './build_inputs';
+import type { RomBuildInputs } from './build_inputs';
 import { builtinLuaModules, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
@@ -60,7 +60,7 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 /** A cart is its project's Lua with the Lua and objects of its link root, and the libraries they reach. */
 export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter, observeLinked?: LinkedImageObserver) {
 	const { inputs, sourceFiles, scenarioSourceFiles, linkRoot, recipe: { debug, optLevel, projectRoot } } = prepared;
-	const prefix: RomPrefixLayout = layoutRomPrefix(getRomManifest(inputs).cart);
+	const prefix: RomPrefixLayout = layoutRomPrefix(inputs.manifest!.cart);
 	// A cart's inputs always select its libraries.
 	const libraries = inputs.libraries!;
 	// Innermost roots first: installed libraries and the link root lie in the project, and their

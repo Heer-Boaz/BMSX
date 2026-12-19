@@ -1,23 +1,24 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { collectSourceFiles } from '../lib/file_scan';
-import { resolveReadPath, type FileAccess } from '../lib/file_access';
 
 const TOOLCHAIN_EXTENSIONS = new Set(['.ts', '.glsl', '.wgsl', '.js', '.jsx', '.tsx', '.html', '.css', '.json', '.xml', '.lua']);
-/** The code a ROM build runs: its recipe depends on it. */
+/** The checkout whose code a build runs, wherever the build runs. */
+export const TOOLCHAIN_ROOT = resolve(import.meta.dirname, '../..');
+/** The code a ROM build runs, below TOOLCHAIN_ROOT: its recipe depends on it. */
 export const TOOLCHAIN_ROOTS = ['machine/ts/common', 'machine/ts/spec',
 	'scripts/rompacker', 'scripts/lib', 'toolchain/ts',
 	'package.json', 'package-lock.json', 'scripts/tsconfig.json', 'tsconfig.base.json', 'tsconfig.json'];
 
-/** The identity of the code under `roots`, as a build that runs it depends on it: hashed once
- * without retaining a second code tree. */
-export function sourceTreeIdentity(roots: readonly string[], access: FileAccess): string {
+/** The identity of the code under `roots` of the tree at `base`, as a build that runs it depends
+ * on it: hashed once without retaining a second code tree. */
+export function sourceTreeIdentity(base: string, roots: readonly string[]): string {
 	const hash = createHash('sha256');
 	hash.update(JSON.stringify([process.version, process.platform, process.arch]));
-	for (const path of collectSourceFiles(roots, TOOLCHAIN_EXTENSIONS).sort()) {
-		const name = relative(process.cwd(), path).replace(/\\/g, '/');
-		const bytes = readFileSync(resolveReadPath(access, path));
+	for (const path of collectSourceFiles(base, roots, TOOLCHAIN_EXTENSIONS).sort()) {
+		const name = relative(base, path).replace(/\\/g, '/');
+		const bytes = readFileSync(path);
 		const content = createHash('sha256');
 		if (name === 'package.json') {
 			// npm commands select the invocation. The resolved options enter the

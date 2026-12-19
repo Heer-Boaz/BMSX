@@ -592,7 +592,7 @@ function printIssueCsvReport(
 function runStandaloneReport(): void {
 	const config = loadAnalysisConfig();
 	const options = parseStandaloneArgs(process.argv.slice(2), config);
-	const files = collectSourceFiles(options.roots, FILE_EXTENSIONS);
+	const files = collectSourceFiles(process.cwd(), options.roots, FILE_EXTENSIONS);
 	if (files.length === 0) {
 		console.log('No C++ files found.');
 		return;

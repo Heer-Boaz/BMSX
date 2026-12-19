@@ -35,15 +35,17 @@ function collectExternalSourceFiles(
 	}
 }
 
-export function collectSourceFiles(roots: readonly string[], extensions: ReadonlySet<string>): string[] {
+/** The sources with these extensions under `roots`, which are relative to `base`: the Git
+ * workspace at `base` selects them, or a walk for roots outside it. */
+export function collectSourceFiles(base: string, roots: readonly string[], extensions: ReadonlySet<string>): string[] {
 	// Give Git the selection up front. Its index/pathspec walker prunes by
 	// common prefix; offline reference trees must not travel over this pipe
 	// to discover a handful of sources for a completely different cart.
 	const files: string[] = [];
 	const specs = new Set<string>();
 	for (const root of roots) {
-		const absolute = resolveInputPath(root);
-		const key = relative(process.cwd(), absolute).replace(/\\/g, '/');
+		const absolute = resolve(base, root);
+		const key = relative(base, absolute).replace(/\\/g, '/');
 		if (key === '..' || key.startsWith('../') || isAbsolute(key)) {
 			collectExternalSourceFiles(absolute, extensions, files);
 			continue;
@@ -54,13 +56,13 @@ export function collectSourceFiles(roots: readonly string[], extensions: Readonl
 	}
 	if (specs.size !== 0) {
 		const git = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--', ...specs],
-			{ encoding: 'utf8', maxBuffer: Infinity });
+			{ cwd: base, encoding: 'utf8', maxBuffer: Infinity });
 		if (git.error) throw git.error;
 		if (git.status !== 0) throw new Error(`git ls-files: ${git.stderr.trim()}`);
 		let start = 0;
 		for (let end = git.stdout.indexOf('\0'); end >= 0; end = git.stdout.indexOf('\0', start)) {
-			const path = git.stdout.slice(start, end);
-			if (extensions.has(extname(path)) && existsSync(path)) files.push(resolve(path));
+			const path = resolve(base, git.stdout.slice(start, end));
+			if (extensions.has(extname(path)) && existsSync(path)) files.push(path);
 			start = end + 1;
 		}
 	}

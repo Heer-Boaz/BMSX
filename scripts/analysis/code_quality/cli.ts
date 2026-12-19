@@ -230,7 +230,7 @@ export function runNativeQualityCsvUnified(args: readonly string[]): number {
 export function detectProjectLanguage(roots: readonly string[]): ProjectLanguage {
 	let hasTypeScript = false;
 	let hasNativeSources = false;
-	const files = collectSourceFiles(roots, new Set([...FILE_EXTENSIONS, ...CPP_FILE_EXTENSIONS]));
+	const files = collectSourceFiles(process.cwd(), roots, new Set([...FILE_EXTENSIONS, ...CPP_FILE_EXTENSIONS]));
 	for (let index = 0; index < files.length; index += 1) {
 		const extension = extname(files[index]);
 		if (FILE_EXTENSIONS.has(extension)) {
@@ -644,7 +644,7 @@ export function run(): void {
 		console.log('No TypeScript or C++ files found in the provided roots.');
 		return;
 	}
-	const fileList = collectSourceFiles(options.paths, FILE_EXTENSIONS);
+	const fileList = collectSourceFiles(process.cwd(), options.paths, FILE_EXTENSIONS);
 	const buckets = new Map<string, DuplicateLocation[]>();
 	const classInfosByKey = new Map<string, ClassInfo>();
 	const classInfosByName = new Map<string, ClassInfo[]>();

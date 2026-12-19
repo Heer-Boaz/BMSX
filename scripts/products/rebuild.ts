@@ -28,7 +28,7 @@ export async function productNeedsRebuild(
 	}
 	const outputMtimeMs = (await stat(outputPath)).mtimeMs;
 
-	const sourceFiles = collectSourceFiles(sourceRoots, PRODUCT_SOURCE_EXTENSIONS);
+	const sourceFiles = collectSourceFiles(process.cwd(), sourceRoots, PRODUCT_SOURCE_EXTENSIONS);
 	for (let index = 0; index < sourceFiles.length; index += 1) {
 		if ((await stat(sourceFiles[index])).mtimeMs > outputMtimeMs) {
 			return true;

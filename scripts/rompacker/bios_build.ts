@@ -19,7 +19,7 @@ export async function prepareBiosBuild(options: BiosBuildOptions, store: RomArti
 	const access = { kind: 'filesystem' } as const;
 	const sourceFiles = collectCartSourceFiles([biosSourcePath]);
 	const system: PreparedUnit = { inputs: await prepareRomInputs([join(biosSourcePath, 'obj')], sourceFiles, access),
-		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: biosSourcePath, toolchain: toolchainIdentity(access) },
+		recipe: { domain: 'system', debug: options.debug, optLevel: options.optLevel, projectRoot: biosSourcePath, toolchain: toolchainIdentity() },
 		sourceFiles, scenarioSourceFiles: [] };
 	const key = romBuildKey({ target: SYSTEM_ROM_NAME, recipe: system.recipe, inputs: system.inputs.identity });
 	const cached = options.force || observeLinked ? undefined : await store.find(SYSTEM_ROM_NAME, system.recipe, key);
