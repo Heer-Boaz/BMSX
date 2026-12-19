@@ -608,11 +608,13 @@ code; only the first keeps the linker ignorant of Lua source generation.
    symbols: machine/ts 68, toolchain/ts 72, hosts/common 36, rest small);
    cartlib uses 46 BMSX modules; Studio, BMSX scripts and Pietious use 25
    cartlib tool modules; games import no TypeScript from BMSX.
-   Steps: (1) cartlib as package `cartlib` (folder unchanged); (2) BMSX
-   into `bmsx/` with its exports, consumers by name, the `bmsx/*` path alias
-   gone; (3) Studio into `studio/`, with its own test runner; (4) each game a
-   package whose cart build takes its Lua libraries from its dependencies
-   instead of `lua-libraries.json`; (5) shrink the surfaces.
+   Steps: (1) cartlib as package `cartlib` (folder unchanged); (2) Studio
+   into `studio/`, with its own test runner; (3) each game a package whose
+   cart build takes its Lua libraries from its dependencies instead of
+   `lua-libraries.json`; (4) BMSX, the rest of the root, into `bmsx/` with
+   its exports, consumers by name, the `bmsx/*` path alias gone; (5) shrink
+   the surfaces. BMSX moves last so that no step leaves BMSX knowing a
+   consumer (its test runner still runs Studio's tests today).
    Enforcement: `scripts/architecture_boundary_rules.json` lists the
    packages; `audit_architecture_boundaries.ts --packages` fails on any
    relative string (import, dynamic import, URL, file path) that enters a
@@ -622,3 +624,12 @@ code; only the first keeps the linker ignorant of Lua source generation.
    Step 1 done (2026-12-19): `cartlib` is a workspace package exporting 23
    tool modules (incl. `build_worker`, which Studio forks by package name);
    Studio, BMSX scripts and Pietious import it by name.
+   Step 2a done (2026-12-19): each product runs its own tests. `npm test`
+   stays the root dispatcher inside the memory budget: it builds the inputs
+   (BIOS, carts) and calls `ide/tests/run.mjs` (suite `studio`, any `ide/`
+   file) or `cartlib/tests/run.mjs` (suite `cartlib-tools`, any `cartlib/`
+   file); BMSX's `test_node_areas.sh` knows only `tests/`, and `lua` is the
+   machine and toolchain areas. Consumers bundling BMSX source must know two
+   BMSX build details (the `.glsl/.wgsl/.rgba` loaders and the `bmsx-bundle`
+   condition of `#bmsx/scalable-font-pixels`); the BMSX package has to carry
+   them itself in step 4.

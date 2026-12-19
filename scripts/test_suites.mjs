@@ -21,6 +21,8 @@ const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const pixelParity = (...args) => [node, 'scripts/render/pixel_parity.mjs', ...args];
+const studioTests = [node, 'ide/tests/run.mjs'];
+const cartlibTests = [node, 'cartlib/tests/run.mjs'];
 
 function operands(usage, count, args) {
 	if (args.length < count) {
@@ -34,12 +36,12 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'the machine, toolchain and Studio Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), ...monitorCarts, areas('all')], native: machineTargets },
+	lua: { about: 'the machine and toolchain Node test areas', steps: [bios, ...monitorCarts, areas('all')], native: machineTargets },
 	machine: { about: 'tests/machine', steps: [bios, ...monitorCarts, areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
-	studio: { about: 'ide/tests', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
+	studio: { about: "Studio's tests, by its own runner", steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), studioTests] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
-	'cartlib-tools': { about: 'cartlib/tests: the asset build, converters and ROM tooling', steps: [bios, areas('cartlib-tools')] },
+	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
 
 	// Integration
@@ -94,6 +96,10 @@ if (Object.hasOwn(suites, name)) {
 		steps = suite.steps.slice();
 		steps.push([...steps.pop(), ...args]);
 	}
+} else if (name.startsWith('ide/')) {
+	steps = [[...studioTests, name, ...args]];
+} else if (name.startsWith('cartlib/')) {
+	steps = [[...cartlibTests, name, ...args]];
 } else {
 	steps = [selected([name, ...args])];
 }
