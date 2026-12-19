@@ -6,7 +6,7 @@ import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import type { BuildReporter } from '../../scripts/lib/build_reporter';
 import type { FileAccess } from '../../scripts/lib/file_access';
 import type { RomArtifactStore, PreparedRomArtifact } from '../../scripts/rompacker/artifacts';
-import { prepareMediaBuild } from '../../scripts/rompacker/build';
+import { prepareCartLink } from '../../scripts/rompacker/build';
 import { sourceTreeIdentity } from '../../scripts/rompacker/build_state';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
@@ -50,14 +50,14 @@ export async function convertCartAssets(projectRoot: string, access: FileAccess,
 }
 
 export type CartBuildOptions = {
-	target: string; projectRoot: string; systemRom: string;
+	target: string; projectRoot: string; systemRom?: string;
 	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess;
 };
 
 /** A cart's build: its assets converted, then BMSX's link of its Lua and objects against the BIOS. */
 export async function prepareCartBuild(options: CartBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter): Promise<PreparedRomArtifact> {
 	const linkRoot = await convertCartAssets(options.projectRoot, options.inputAccess, progress);
-	return prepareMediaBuild({ ...options, domain: 'cart', manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
+	return prepareCartLink({ ...options, manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
 		attachments: [join(linkRoot, CART_RESOURCES_FILE)] }, store, stage, progress);
 }
 

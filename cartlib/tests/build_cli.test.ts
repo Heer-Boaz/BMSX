@@ -12,7 +12,7 @@ import { parseCartridgeIndex } from '../tools/loader';
 /** A cart build links against a BIOS build exported from the same store. */
 function buildBios(root: string, store: string): string {
 	const output = join(root, 'bios');
-	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'bios',
+	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts',
 		'--output-dir', output, '--store-dir', store], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	return join(output, 'system', 'bmsx-bios.rom');

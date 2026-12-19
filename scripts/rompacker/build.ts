@@ -1,6 +1,5 @@
 import type { BuildReporter } from '../lib/build_reporter';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import type { FileAccess } from '../lib/file_access';
 import { romBuildKey, type PreparedRomArtifact, type RomArtifactStore } from './artifacts';
 import { prepareRomInputs } from './build_inputs';
 import { readCartLuaLibraries } from './lua_inputs';
@@ -9,20 +8,20 @@ import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import type { LinkedImageObserver } from './rombuilder';
 import { stageUnit, type PreparedUnit } from './stage';
-import { prepareSystemBuild, toolchainIdentity, type SystemBuildOptions } from './system_build';
+import { readToolchainBios, toolchainIdentity } from './system_build';
 
 /** A cart is its project's Lua, the Lua and objects under its link root (made by tools that run
- * before the link) and its ROM manifest, linked against the BIOS build exported at `systemRom`.
- * `attachments` are published with the build, unread, for the tools that made them. */
-export type CartBuildSelection = { domain: 'cart'; target: string; projectRoot: string; manifest: string; linkRoot?: string;
-	attachments?: readonly string[]; systemRom: string };
-export type MediaBuildOptions = SystemBuildOptions & ({ domain: 'system' } | CartBuildSelection);
+ * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS build
+ * exported at `systemRom`. `attachments` are published with the build, unread, for the tools that
+ * made them. */
+export type CartLinkOptions = { target: string; projectRoot: string; manifest: string; linkRoot?: string;
+	attachments?: readonly string[]; systemRom?: string;
+	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess };
 
-/** A BIOS build compiles the BIOS; a cart build links against the BIOS build exported at `systemRom`. */
-export async function prepareMediaBuild(options: MediaBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
+export async function prepareCartLink(options: CartLinkOptions, store: RomArtifactStore, stage: string, progress: BuildReporter, observeLinked?: LinkedImageObserver): Promise<PreparedRomArtifact> {
 	progress({ type: 'phase', message: 'Capture inputs' });
-	if (options.domain === 'system') return prepareSystemBuild(options, store, stage, progress, observeLinked);
-	const bios = await store.readExport(options.systemRom, `Build the BIOS first: no BIOS build is exported at ${options.systemRom}.`);
+	const bios = options.systemRom === undefined ? await readToolchainBios(store, options.debug)
+		: await store.readExportRom(options.systemRom, `No BIOS build is exported at ${options.systemRom}.`);
 	const { target, projectRoot, linkRoot } = options;
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 	const debugSources = options.debug && sourceFiles.length !== 0;
@@ -39,6 +38,5 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 			return { artifact: cached, reused: true };
 		}
 	}
-	const systemRom = await readFile(join(store.directory(bios.id), bios.outputs.find(output => output.file.endsWith('.rom'))!.file));
-	return { artifact: await stageUnit(cart, stage, target, cartKey, progress, observeLinked, { id: bios.id, bytes: systemRom }), reused: false };
+	return { artifact: await stageUnit(cart, stage, target, cartKey, progress, observeLinked, bios), reused: false };
 }

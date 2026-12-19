@@ -55,7 +55,7 @@
 		"audit": "node scripts/render/generate_gx_gpu_software_scanout_specializations.mjs --check && node scripts/render/generate_device_quantize_luts.mjs --check && tsx scripts/audit_core_parity.ts && tsx scripts/audit_architecture_boundaries.ts",
 		"build:site": "npm run build:product -- --target browser-player && npm run build:bios && tsx scripts/products/local_site.ts",
 		"build:product": "tsx scripts/products/product_builder.ts",
-		"build:bios": "tsx scripts/rompacker/rompacker.ts --mode bios",
+		"build:bios": "tsx scripts/rompacker/bios.ts",
 		"bake:bios": "tsx scripts/bios/bake_assets.ts",
 		"build:cart": "tsx cartlib/tools/build_cli.ts",
 		"build:rom": "tsx scripts/rombuild/rombuild.ts",

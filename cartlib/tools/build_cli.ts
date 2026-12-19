@@ -3,7 +3,6 @@ import { parseArgs } from 'node:util';
 import { createCliUi } from '../../scripts/lib/cli_ui';
 import { DEFAULT_BUILD_STORE } from '../../scripts/rompacker/artifacts';
 import { publishRomBuild } from '../../scripts/rompacker/publish';
-import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { prepareCartBuild } from './build';
 
 const ui = createCliUi({ bannerTitle: 'CART BUILDER', labelWidth: 14 });
@@ -25,7 +24,7 @@ async function main(): Promise<void> {
 			+ '  --project <dir>     The cart project (default: carts/<cart>)\n'
 			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
 			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
-			+ '  --system-rom <rom>  The exported BIOS build to link against (default: <output-dir>/system/bmsx-bios[.debug].rom)\n'
+			+ '  --system-rom <rom>  Link against the BIOS build exported at <rom> (default: the toolchain\'s BIOS)\n'
 			+ '  -v, --verbose       Print individual assets and build details\n');
 		return;
 	}
@@ -36,7 +35,7 @@ async function main(): Promise<void> {
 	ui.printBanner(); ui.bullet('Target', target); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
 	await publishRomBuild(ui, { outputDirectory: values['output-dir'], storeDirectory: values['store-dir'], verbose: values.verbose },
 		(store, stage, progress) => prepareCartBuild({ target, projectRoot: values.project ?? join('carts', target),
-			systemRom: values['system-rom'] ?? join(values['output-dir'], 'system', `${SYSTEM_ROM_NAME}${values.debug ? '.debug' : ''}.rom`),
+			systemRom: values['system-rom'],
 			debug: values.debug, optLevel: Number(values.opt) as 0 | 1 | 2 | 3, force: values.force, inputAccess: { kind: 'filesystem' } }, store, stage, progress));
 }
 

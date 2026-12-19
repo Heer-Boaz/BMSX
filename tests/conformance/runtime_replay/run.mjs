@@ -35,7 +35,7 @@ function readReplayTrace(path) {
 }
 
 if (values['system-rom'] === undefined) {
-	await run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'bios', '--debug']);
+	await run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts', '--debug']);
 }
 if (prebuilt === undefined) {
 	await run('cmake', ['-S', 'machine/cpp', '-B', nativeBuild, '-G', 'Ninja', '-DBMSX_BUILD_TESTS=ON',

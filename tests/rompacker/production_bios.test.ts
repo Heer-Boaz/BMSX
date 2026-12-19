@@ -10,7 +10,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
-import { prepareMediaBuild } from '../../scripts/rompacker/build';
+import { prepareBiosBuild } from '../../scripts/rompacker/bios_build';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32SourceRangeAtPc, decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
@@ -22,9 +22,7 @@ test('the full production debug BIOS fits its ROM window and maps its instructio
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const store = new RomArtifactStore(join(directory, 'store'));
 	const stage = store.staging('production');
-	const prepared = await store.withSharedAccess(() => prepareMediaBuild({
-		domain: 'system', debug: true, optLevel: 3, force: false, inputAccess: { kind: 'filesystem' },
-	}, store, stage, reportBuildDiagnostics));
+	const prepared = await store.withSharedAccess(() => prepareBiosBuild({ debug: true, optLevel: 3, force: false }, store, stage, reportBuildDiagnostics));
 	assert.equal(prepared.reused, false, 'the production gate must compile all current BIOS inputs');
 	assert.deepEqual(prepared.artifact.outputs.map(output => output.file), [`system/${SYSTEM_ROM_NAME}.debug.rom`, 'system/index.bin']);
 	const bytes = new Uint8Array(await readFile(join(stage, prepared.artifact.outputs[0].file)));

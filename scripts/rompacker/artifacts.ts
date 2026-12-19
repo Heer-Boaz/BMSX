@@ -83,6 +83,12 @@ export class RomArtifactStore {
 		return this.read(await this.exportId(path, missing));
 	}
 
+	/** The build exported at `path` and its ROM as the store holds it. */
+	public async readExportRom(path: string, missing: string): Promise<{ id: string; rom: string }> {
+		const artifact = await this.readExport(path, missing);
+		return { id: artifact.id, rom: join(this.directory(artifact.id), artifact.outputs.find(output => output.file.endsWith('.rom'))!.file) };
+	}
+
 	/** A file the build exported at `path` published next to its ROM (`index.bin`, or one the cart's
 	 * tools attached); null when it published none by that name. */
 	public async readExportFile(path: string, file: string): Promise<Buffer | null> {

@@ -28,7 +28,7 @@ export async function buildToolchainRelease(): Promise<string> {
 	const stage = join(RELEASE_DIRECTORY, TOOLCHAIN_PACKAGE);
 	await rm(stage, { recursive: true, force: true });
 	for (const debug of [false, true]) {
-		run([ENTRIES.rompacker, '--mode', 'bios', ...debug ? ['--debug'] : []]);
+		run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : []]);
 		const artifact = await store.readExport(join('dist', 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`), 'The BIOS build was not exported.');
 		const directory = join(stage, 'bios', debug ? 'debug' : 'release');
 		for (const file of ['artifact.json', ...artifact.outputs.map(output => output.file)]) {

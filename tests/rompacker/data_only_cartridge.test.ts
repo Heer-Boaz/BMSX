@@ -52,7 +52,7 @@ const EMPTY_HEADER: CartRomHeader = {
 /** A cart build links against a BIOS build exported from the same store. */
 function buildBios(root: string, store: string, debug: boolean): string {
 	const output = join(root, 'bios');
-	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'bios',
+	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts',
 		...(debug ? ['--debug'] : []), '--output-dir', output, '--store-dir', store], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	return join(output, 'system', debug ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom');
@@ -89,7 +89,7 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	await writeFile(manifest, 'title: External source probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(projectRoot, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
-		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'rompack', '--debug',
+		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--debug',
 		'-romname', 'bmsx-bios', '--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root, join(root, 'store'), true),
 		'--output-dir', outputRoot, '--store-dir', join(root, 'store'),
 	], { encoding: 'utf8' });

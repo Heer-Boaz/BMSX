@@ -22,9 +22,8 @@ test('a cart outside the repository builds with the installed toolchain exactly 
 	await cp(join(repository, 'carts/cpu_manual'), project, { recursive: true });
 	await writeFile(join(project, 'package.json'), JSON.stringify({ name: 'cpu_manual', private: true }));
 	run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', tarball], project);
-	run('npx', ['bmsx-rompacker', '--mode', 'bios'], project);
-	run('npx', ['bmsx-rompacker', '--mode', 'rompack', '-romname', 'cpu_manual', '--manifest', 'res/manifest/manifest.rommanifest'], project);
-	run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--mode', 'rompack', '-romname', 'cpu_manual',
+	run('npx', ['bmsx-rompacker', '-romname', 'cpu_manual', '--manifest', 'res/manifest/manifest.rommanifest'], project);
+	run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '-romname', 'cpu_manual',
 		'--project', 'carts/cpu_manual', '--manifest', 'carts/cpu_manual/res/manifest/manifest.rommanifest',
 		'--system-rom', 'dist/system/bmsx-bios.rom', '--output-dir', join(root, 'repository')], repository);
 	assert.deepEqual(await readFile(join(project, 'dist/cpu_manual.rom')), await readFile(join(root, 'repository/cpu_manual.rom')));

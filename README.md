@@ -179,12 +179,12 @@ against, as `dist/release/bmsx-toolchain-0.0.0.tgz`:
 npm run build:product -- --target toolchain
 ```
 
-A cart project installs it and builds without a BMSX checkout:
+A cart project installs it and builds without a BMSX checkout; carts link against the BIOS the
+toolchain ships:
 
 ```bash
 npm install <path>/bmsx-toolchain-0.0.0.tgz
-npx bmsx-rompacker --mode bios
-npx bmsx-rompacker --mode rompack -romname <cart> --manifest res/manifest/manifest.rommanifest
+npx bmsx-rompacker -romname <cart> --manifest res/manifest/manifest.rommanifest
 ```
 
 `npm test -- release` builds a cart that way outside the repository.
