@@ -1,9 +1,9 @@
-import { numberConstantValue } from '../lua/number';
-import { LuaSyntaxError } from '../lua/errors';
-import { toLuaModulePath } from '../lua/module_path';
-import { findLuaModuleExport } from '../lua/semantic/module_bindings';
-import { visitNamedTableFields } from '../lua/compiler/passes/expression_paths';
-import { LuaSyntaxKind, type LuaChunk, type LuaExpression, type LuaSourceRange } from '../lua/syntax/ast';
+import { numberConstantValue } from '../../../toolchain/ts/lua/number';
+import { LuaSyntaxError } from '../../../toolchain/ts/lua/errors';
+import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
+import { findLuaModuleExport } from '../../../toolchain/ts/lua/semantic/module_bindings';
+import { visitNamedTableFields } from '../../../toolchain/ts/lua/compiler/passes/expression_paths';
+import { LuaSyntaxKind, type LuaChunk, type LuaExpression, type LuaSourceRange } from '../../../toolchain/ts/lua/syntax/ast';
 
 export type GuestTestCase = {
 	readonly name: string;

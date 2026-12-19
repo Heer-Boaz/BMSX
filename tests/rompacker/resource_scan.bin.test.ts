@@ -25,7 +25,7 @@ test('source-only scenario roots retain library source without base compilation'
 
 		const libraryFiles = collectCartSourceFiles([libraryRoot]);
 		const inputs = await prepareRomInputs([], [join(projectRoot, 'entry.lua')], { kind: 'filesystem' },
-			{ modules: indexLuaLibraryFiles(libraryFiles, root), scenarios: [scenarioPath], testRoots: [] });
+			{ modules: indexLuaLibraryFiles(libraryFiles, root), scenarios: [scenarioPath] });
 		assert.ok(!inputs.files.has(join(libraryRoot, 'unused.lua')));
 		assert.deepEqual(inputs.libraries!.program, []);
 		assert.deepEqual([...inputs.libraries!.sourceOnly].sort(), [join(libraryRoot, 'trace.lua'), join(libraryRoot, 'trace_storage.lua')]);

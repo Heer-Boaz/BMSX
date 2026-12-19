@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 5, memory and bus access: access rules and the bus-fault record as a program
 // sees them (docs/book1, "Memory and bus access"). A case is a system program whose

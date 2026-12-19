@@ -22,14 +22,118 @@ import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_d
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import type { CartridgeIndex } from '../../cartlib/tools/assets';
 import type { LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { discoverGuestTestSuite, type GuestTestSuite } from '../../toolchain/ts/rompack/test_suite';
+import { discoverGuestTestSuite, type GuestTestSuite } from './scenario/test_suite';
 import type { ScenarioTestSource } from '../../toolchain/ts/rompack/scenario_test';
 import type { RomSourceLayer } from '../../cartlib/tools/source';
 import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 
-export const TEST_EXECUTION_MODULE_PATH = 'tests/guest/execution';
+/** The guest half of the test runner: it runs each phase of a suite in its own thread and yields
+ * the integration operations (`t`) to the fixture. Every test cartridge links it. */
+export const TEST_EXECUTION_MODULE_PATH = 'studio/test_execution';
+const TEST_EXECUTION_SOURCE = `local context<const> = {}
+context.__index = context
 
-export const UNIT_TEST_ENTRY_MODULE_PATH = 'tests/guest/unit_entry';
+function context.new(kind)
+	return setmetatable({ kind = kind }, context)
+end
+
+function context:log(message)
+	coroutine.yield('log', message)
+end
+
+function context:wait_ticks(ticks)
+	assert(self.kind == 'integration', 'wait_ticks requires an integration test')
+	if ticks == 0 then return end
+	coroutine.yield('ticks', ticks)
+end
+
+function context:wait_until(label, predicate, max_ticks)
+	local elapsed = 0
+	while not predicate() do
+		assert(elapsed < max_ticks, 'Timed out: ' .. label)
+		self:wait_ticks(1)
+		elapsed = elapsed + 1
+	end
+end
+
+function context:at_boundary(receipt, max_ticks)
+	assert(self.kind == 'integration', 'at_boundary requires an integration test')
+	if receipt.reached then return end
+	assert(coroutine.yield('boundary', receipt, max_ticks), 'Mutation boundary timed out')
+end
+
+function context:press(code, samples, gamepad)
+	assert(self.kind == 'integration', 'press requires an integration test')
+	coroutine.yield('press', code, samples, gamepad)
+end
+
+function context:down(code, gamepad)
+	assert(self.kind == 'integration', 'down requires an integration test')
+	coroutine.yield('key', code, true, gamepad)
+end
+
+function context:up(code, gamepad)
+	assert(self.kind == 'integration', 'up requires an integration test')
+	coroutine.yield('key', code, false, gamepad)
+end
+
+function context:capture(label)
+	assert(self.kind == 'integration', 'capture requires an integration test')
+	return coroutine.yield('capture', label)
+end
+
+function context:observe_fsm_transitions(recorder)
+	self.fsm_recorder = recorder
+	coroutine.yield('fsm', recorder)
+end
+
+function context:observe_actioneffects(recorder)
+	self.actioneffect_recorder = recorder
+	coroutine.yield('actioneffects', recorder)
+end
+
+
+local execution<const> = {}
+local suite, name, fixture, t
+local threads<const> = {}
+
+function execution.bind(definition, case_name)
+	suite = definition
+	name = case_name
+	fixture = {}
+	t = context.new(suite.kind)
+	execution.context = t
+end
+
+local response<const> = function(thread, ok, ...)
+	if not ok then return 'failed', thread, (...) end
+	if coroutine.status(thread) == 'dead' then return 'returned' end
+	return 'yielded', ...
+end
+
+-- The module, not the adapter's borrowed values, retains every phase thread.
+-- In particular, teardown does not unwind or replace a failed body stack.
+function execution.resume(phase, ...)
+	local thread = threads[phase]
+	if thread == nil then
+		local fn
+		if phase == 'body' then fn = suite.tests[name] else fn = suite[phase] end
+		thread = coroutine.create(fn)
+		threads[phase] = thread
+		return response(thread, coroutine.resume(thread, t, fixture))
+	end
+	return response(thread, coroutine.resume(thread, ...))
+end
+
+function execution.cancel(phase)
+	local thread<const> = threads[phase]
+	if thread ~= nil then coroutine.close(thread) end
+	return 'returned'
+end
+
+return execution`;
+
+const UNIT_TEST_ENTRY_MODULE_PATH = 'studio/unit_entry';
 const UNIT_TEST_ENTRY_SOURCE = 'module<entry>\nreturn';
 
 /** One captured source namespace, independent of the original build index. */
@@ -126,11 +230,12 @@ export async function buildTestCartridge(
 		entry = loadSourceModule(entryModulePath);
 	}
 	const modulePaths = new Set(availableSources.keys());
-	const dependencyPaths = new Set([testModulePath, TEST_EXECUTION_MODULE_PATH, ...collectLuaModuleDependencyClosure(
-		[entry.chunk, testChunk, loadSourceModule(TEST_EXECUTION_MODULE_PATH).chunk], modulePaths, path => loadSourceModule(path).chunk,
+	const dependencyPaths = new Set([testModulePath, ...collectLuaModuleDependencyClosure(
+		[entry.chunk, testChunk], modulePaths, path => loadSourceModule(path).chunk,
 	)]);
 	dependencyPaths.delete(entry.path);
-	const derivedProgramModules = [entry];
+	const derivedProgramModules = [entry, { path: TEST_EXECUTION_MODULE_PATH, displayPath: `${TEST_EXECUTION_MODULE_PATH}.lua`,
+		source: TEST_EXECUTION_SOURCE, chunk: parseLuaChunk(TEST_EXECUTION_SOURCE, TEST_EXECUTION_MODULE_PATH).chunk }];
 	for (const path of dependencyPaths) derivedProgramModules.push(loadSourceModule(path));
 	const replacements = new Map<string, RomAsset>();
 	const additions: RomAsset[] = [];

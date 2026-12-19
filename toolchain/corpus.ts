@@ -1,11 +1,22 @@
 import { readFileSync } from 'node:fs';
-import type { Build, ProgramOutcome, ProgramValue } from '../helpers/machine_program';
-import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
+import type { LuaDiagnosticCode } from './ts/lua/errors';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system
 // programs without the BIOS; `modules` are the modules they require, by module path. `build` states
 // the options of a scenario test build, or 'cart' for a cart the BIOS library starts.
+
+/** What a program hands back, in host terms. A Float is written `{ float }` so that 1 and 1.0 stay apart. */
+export type ProgramValue = null | boolean | number | string | { float: number } | { kind: 'table' | 'function' | 'thread' };
+/** How a program ended: with its returned values, with the fault reason the CPU reports, or not at all within the frames it was given. */
+export type ProgramOutcome = { values: ProgramValue[]; vibrations?: Vibration[] } | { fault: number } | { unfinished: true };
+/** One vibration the program asked the host for: pad, duration in ms, intensity from 0 to 1. */
+export type Vibration = [pad: number, milliseconds: number, intensity: number];
+/**
+ * The build options a scenario test build uses: `preload` modules start before the entry, in
+ * order; `trace` 'emit' keeps the trace statements every other build erases.
+ */
+export type Build = { readonly preload?: readonly string[]; readonly trace?: 'emit' };
 
 export type CorpusProgram = readonly [name: string, source: string, outcome: ProgramOutcome, modules?: Readonly<Record<string, string>>,
 	build?: Build | 'cart'];
@@ -293,7 +304,37 @@ return a, b, first(1, 3, 1), first(1, 3, 1.0)`, values(2, 4, 1, float(1))],
 	return captured(step), object.y + 1, object.y / list[1], sum, list[1.0]
 end
 return work(7, 4)`, values(11, float(3), float(2 / 3), 87, 3)],
-		['constructor and assignment lists take the adjusted result list', readFileSync('tests/fixtures/lua_list_results.lua', 'utf8'), values(true)],
+		['constructor and assignment lists take the adjusted result list', `local function tuple(...) return ... end
+local function list(...) return {8, ...} end
+local function none() end
+local function recur(n)
+  if n == 0 then return 7, nil, 9 end
+  return recur(n - 1)
+end
+
+local key = -1
+local t = {name = tuple(4, 5); [key] = 3, 10, recur(1),}
+local grouped = {(tuple(6, 8))}
+local prefix = {tuple(1, 2), 5, none()}
+local held = { [8] = tuple(6, 11) }
+local zero, missing = {}, {none()}
+local varied = list(5, nil, 7)
+local a, b, c, d = recur(0)
+local before = a
+local a, b = 2, a
+a, b = b, a
+local was = t
+t[key], key, t = 14, 3, {}
+local calls = 0
+local function touch() calls = calls + 1; return 13 end
+local only = 12, touch()
+only = touch(), touch()
+return was[1] == 10 and was[2] == 7 and was[3] == nil and was[4] == 9
+   and was.name == 4 and was[-1] == 14 and key == 3 and t[-1] == nil
+   and #grouped == 1 and grouped[1] == 6 and #prefix == 2 and prefix[2] == 5
+   and held[8] == 6 and held[9] == nil and #zero == 0 and #missing == 0
+   and varied[1] == 8 and varied[2] == 5 and varied[3] == nil and varied[4] == 7
+   and before == 7 and a == 7 and b == 2 and c == 9 and d == nil and calls == 3 and only == 13`, values(true)],
 		['empty returns, fall-through and discarded calls give no values', `local function empty() return end
 local function implicit() end
 local function nilvalue() return nil end
@@ -665,7 +706,22 @@ tick = function(n) count = count + 1 if n > 0 then return tock(n - 1) end return
 tock = function(n) return tick(n) end
 return is_even(10), is_odd(7), fact(5), tick(3)`, values(true, true, 120, 4)],
 		['a captured slot that branches and returns leave open keeps its value', `local run<const> = (function()
-${readFileSync('tests/benchmarks/luajit_compare/fixtures/open_slot.lua', 'utf8')}
+local function stepper(state, cold, captured)
+    state.read = function() return captured end
+    while state.i < 200 do
+        state.i = state.i + 1
+        captured = state.i * 2
+        if state.i == 199 then
+            state.sum = state.sum + cold
+        else
+            state.sum = state.sum + state.i
+        end
+    end
+    return state.sum + state.read()
+end
+return function()
+    return stepper({sum = 0, i = 0}, 900, 1)
+end
 end)()
 return run()`, values(21201)],
 	]],

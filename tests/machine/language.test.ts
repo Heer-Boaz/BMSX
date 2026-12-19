@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileProgram, float, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { compileProgram, float, outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 1: the language is Lua 5.5 with 32-bit Integers and single-precision
 // Floats, plus the BLua extensions. A case is a program and the values it returns. An

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { INPUT_READING_WORDS, outcome, sameOnNativeMachine, type InputReadings, type ProgramValue, type Vibration } from '../helpers/machine_program';
+import { INPUT_READING_WORDS, outcome, sameOnNativeMachine, type InputReadings } from '../helpers/machine_program';
+import type { ProgramValue, Vibration } from '../../toolchain/corpus';
 
 // Contract 5, input controller: readings and vibration as a program sees them
 // (docs/book1, "Input controller"). The host presents a prepared series of readings; a

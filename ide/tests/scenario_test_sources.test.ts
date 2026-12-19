@@ -62,7 +62,6 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	});
 	const index = media.cartridge!.index;
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
-	assert.equal(index.entries.find(entry => entry.source_path === 'tests/guest/execution.lua')!.program_module, false);
 	assert.ok(!index.entries.some(entry => entry.source_path?.startsWith('cartlib/')));
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const authoring = new OffscreenMachine(system, cartridge, PSX_MACHINE_SPEC, new TestInput());

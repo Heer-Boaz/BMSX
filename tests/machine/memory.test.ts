@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 3: memory as a program sees it. Allocation keeps working while a program
 // drops what it made, what it still holds stays intact, and memory that is really

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CORPUS, REFUSED } from '../../tests/toolchain/corpus';
+import { CORPUS, REFUSED } from '../../toolchain/corpus';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { registerLuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';

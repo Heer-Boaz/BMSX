@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 5, DMA: memory transfers as a program sees them (docs/book1, "Direct memory
 // access"). Transfers to and from a device are tested with that device. A case is a

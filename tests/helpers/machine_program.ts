@@ -22,13 +22,8 @@ import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimize
 import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
 import { biosModules, type SourceModule } from './required_modules';
 import { cartridgeCard } from './cartridge';
+import type { Build, ProgramOutcome, ProgramValue, Vibration } from '../../toolchain/corpus';
 
-/** What a program hands back, in host terms. A Float is written `{ float }` so that 1 and 1.0 stay apart. */
-export type ProgramValue = null | boolean | number | string | { float: number } | { kind: 'table' | 'function' | 'thread' };
-/** How a program ended: with its returned values, with the fault reason the CPU reports, or not at all within the frames it was given. */
-export type ProgramOutcome = { values: ProgramValue[]; vibrations?: Vibration[] } | { fault: number } | { unfinished: true };
-/** One vibration the program asked the host for: pad, duration in ms, intensity from 0 to 1. */
-export type Vibration = [pad: number, milliseconds: number, intensity: number];
 /**
  * What the host's input devices hold at each reading the program takes, in register
  * order: 8 keyboard words, 4 pointer words, 7 words for each of the 4 pads, and the mask
@@ -46,12 +41,6 @@ export const LEVELS: readonly OptimizationLevel[] = [0, 3];
 /** The names the BIOS gives the machine's own functions, for a program that runs without the BIOS. */
 const PRELUDE = ['next', 'type', 'setmetatable', 'getmetatable', 'rawget', 'rawset', 'rawequal', 'select', 'error', 'pcall', 'xpcall']
 	.map(name => `${name} = __bmsx_${name}`).join('\n');
-
-/**
- * The build options a scenario test build uses: `preload` modules start before the entry, in
- * order; `trace` 'emit' keeps the trace statements every other build erases.
- */
-export type Build = { readonly preload?: readonly string[]; readonly trace?: 'emit' };
 
 /** Compile one program, with the modules it requires by path, as a whole system image: it runs on a machine without BIOS or cart. */
 export function compileProgram(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, build: Build = {}): Uint8Array {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS, cartOutcome, outcome, refusals, sameOnNativeMachine } from '../helpers/machine_program';
-import { CORPUS, REFUSED } from './corpus';
+import { CORPUS, REFUSED } from '../../toolchain/corpus';
 
 // Contract 8: a valid program gives the same result at every optimisation level. Every
 // program of the corpus runs at O0 and O3 on the TypeScript and the C++ machine, and

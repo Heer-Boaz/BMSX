@@ -45,11 +45,10 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 	const debugSources = options.debug && sourceFiles.length !== 0;
 	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
-	const testRoots = debugSources ? collectCartSourceFiles(['tests/guest']) : [];
 	const roots = debugSources ? [...libraryRoots, join('tests', projectRoot)] : libraryRoots;
-	const modules = indexLuaLibraryFiles([...collectCartSourceFiles(roots), ...testRoots], process.cwd());
+	const modules = indexLuaLibraryFiles(collectCartSourceFiles(roots), process.cwd());
 	const cart: PreparedUnit = { inputs: await prepareRomInputs(linkRoot === undefined ? [] : [linkRoot], sourceFiles, options.inputAccess,
-		{ modules, scenarios: scenarioSourceFiles, testRoots }, options.manifest, options.attachments),
+		{ modules, scenarios: scenarioSourceFiles }, options.manifest, options.attachments),
 		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain },
 		sourceFiles, scenarioSourceFiles, linkRoot };
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, systemId: bios.id });

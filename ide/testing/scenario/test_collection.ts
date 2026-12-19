@@ -4,7 +4,7 @@ import { isScenarioTestAsset, SCENARIO_TEST_SOURCE_SUFFIX } from '../../../toolc
 import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
 import { LuaSyntaxError } from '../../../toolchain/ts/lua/errors';
 import type { LuaSourceRange } from '../../../toolchain/ts/lua/syntax/ast';
-import { discoverGuestTestSuite, type GuestTestSuite } from '../../../toolchain/ts/rompack/test_suite';
+import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
 
 export type ScenarioTestId = `scenario:${string}`;
 export type ScenarioTestRootId = `scenario-root:${string}`;

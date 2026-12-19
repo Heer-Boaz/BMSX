@@ -1,4 +1,5 @@
 import test, { type TestContext } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createTestRuntime, createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import { createRuntimeFaultState } from '../runtime/fault_state';
@@ -13,8 +14,7 @@ import { CompletionController } from '../workbench/contrib/code_editor/suggest/c
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
 import { LuaSourceLocations } from '../../toolchain/ts/lua/syntax/source_locations';
-import { compileProgram } from '../../tests/helpers/machine_program';
-import { CORPUS } from '../../tests/toolchain/corpus';
+import { CORPUS } from '../../toolchain/corpus';
 import { resolveLuaRequirePath } from '../../toolchain/ts/lua/module_path';
 import { listLuaBuiltinDescriptors } from '../runtime/lua_builtins';
 import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
@@ -33,8 +33,8 @@ const ENTRY = "require('prelude')\n";
 const BUILTIN = new Set(['struct', 'bss', 'data', 'rodata', 'sizeof', 'offsetof', 'module',
 	'u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'f32', 'f64', 'addr', 'word', 'string', ...listLuaBuiltinDescriptors().map(descriptor => descriptor.name.split('.')[0]), ...PROGRAM_BOOT_GLOBAL_NAMES.system]);
 
-/** A machine that is not running a program: completion offers what the sources declare. */
-const runtime = createTestRuntime(compileProgram('return', 0));
+/** A machine that is not running the program: completion offers what the sources declare. */
+const runtime = createTestRuntime(readFileSync('dist/system/bmsx-bios.debug.rom'));
 const guest = new SuspendedGuestSession(runtime);
 const fault = createRuntimeFaultState();
 

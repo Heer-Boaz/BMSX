@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, float, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 4, math and os: as Lua 5.5 defines them, with 32-bit Integers and
 // single-precision Floats. A case is a cart program on the BIOS library and the values it

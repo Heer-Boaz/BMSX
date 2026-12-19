@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, compileProgram, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, compileProgram, outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // A const module's value is known before the program runs: its tables are ROM
 // tables and its functions capture nothing. A ROM table reads like any table, in

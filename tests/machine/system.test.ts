@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { monitorOutcome, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { monitorOutcome, outcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 5, system controller: timer, frame timing and the supervisor fault report as
 // a program sees them (docs/book1, "System control and timing"). A case is a system

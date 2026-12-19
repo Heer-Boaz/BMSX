@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, float, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 4, runtime compilation and the BIOS's own additions to the library
 // (docs/book1, "BIOS runtime compilation"). A case is a cart program on the BIOS

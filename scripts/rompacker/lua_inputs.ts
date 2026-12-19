@@ -9,7 +9,6 @@ export type LuaLibrarySelection = {
 	/** Module name to candidate file. Candidates are not build inputs until reached. */
 	modules: ReadonlyMap<string, string>;
 	scenarios: readonly string[];
-	testRoots: readonly string[];
 };
 
 export type LuaLibrarySources = {
@@ -21,7 +20,7 @@ export type LuaLibrarySources = {
  * share a module with gameplay but never promote a test-only dependency. */
 export function captureLuaLibraries(program: readonly string[], selection: LuaLibrarySelection,
 	capture: (path: string) => RomInputFile): LuaLibrarySources {
-	const { modules, scenarios, testRoots } = selection;
+	const { modules, scenarios } = selection;
 	const chunks = new Map<string, LuaChunk>();
 	const parse = (path: string) => {
 		let chunk = chunks.get(path);
@@ -35,9 +34,7 @@ export function captureLuaLibraries(program: readonly string[], selection: LuaLi
 	const dependencies = (roots: readonly string[]) =>
 		collectLuaModuleDependencyClosure(roots.map(parse), modules, load).map(name => resolve(modules.get(name)!));
 	const linked = new Set(dependencies(program));
-	const sourceOnly = new Set<string>();
-	for (const file of testRoots) sourceOnly.add(resolve(file));
-	for (const file of dependencies([...scenarios, ...testRoots])) sourceOnly.add(file);
+	const sourceOnly = new Set(dependencies(scenarios));
 	for (const file of linked) sourceOnly.delete(file);
 	return { program: [...linked], sourceOnly };
 }

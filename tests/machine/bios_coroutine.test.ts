@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 4, coroutine: the library as Lua 5.5 defines it. A case is a cart program on
 // the BIOS library and the values it returns; the wording of an error message is not

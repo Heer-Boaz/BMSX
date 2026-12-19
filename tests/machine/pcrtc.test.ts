@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { outcome, pictureOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { outcome, pictureOutcome, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 5, PCRTC: the registers, events and timing as a program sees them, and the
 // picture the screen receives (docs/book1, "PCRTC Display Controller"). A case is a

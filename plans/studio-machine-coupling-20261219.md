@@ -77,3 +77,24 @@ an interface.
   `runtimeComponentIsInstance` mirrors cartlib's `component_class.is_instance`
   (Studio→cartlib, allowed); it no longer bounds cartlib's class chain with the
   machine's index-chain limit, which cartlib's own walk does not have.
+- Done: the compiler corpus is a published BMSX conformance corpus,
+  `toolchain/corpus.ts`. It carries its programs, their expected outcomes and
+  the outcome types (`ProgramValue`, `ProgramOutcome`, `Vibration`, `Build`),
+  with no test helper or `tests/` file behind it. The two fixtures only it
+  read are inline (`open_slot.lua` was no benchmark fixture). BMSX's compiler
+  test and Studio's contract-9 tests (`problems`, `language_help`) each test
+  it their own way; `machine_program` stays BMSX-internal, and language help
+  runs on the exported BIOS.
+- Done: the guest test runner is Studio's. `tests/guest/{context,execution}.lua`
+  were the guest half of Studio's fixture protocol (only `guest_fixture`
+  resumes it, only Studio answers its yields), yet the generic rompacker put
+  them into every debug cart. They are now one module,
+  `studio/test_execution`, that Studio links into each test cartridge, as it
+  already did with the unit entry. The rompacker's `testRoots` is gone, and
+  suite discovery (`test_suite.ts`) moved from `toolchain/ts/rompack` to
+  `ide/testing/scenario`; its unit test went, the test-run flows cover it.
+  `docs/guest_testing.md` and `docs/studio_test_inspection.md` still name
+  `tests/guest`.
+- Kept: `studio_test_media` reads the exported build files through
+  `RomArtifactStore` exactly as Studio's tooling host does
+  (`node_tooling_entry.ts`); the dependency is production's, not the test's.

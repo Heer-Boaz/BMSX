@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, compileCart, debugCartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, compileCart, debugCartOutcome, float, sameOnNativeMachine } from '../helpers/machine_program';
+import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 4, the basic functions and table: as Lua 5.5 defines them. A case is a cart
 // program on the BIOS library and the values it returns; the wording of an error
