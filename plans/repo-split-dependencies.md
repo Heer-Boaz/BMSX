@@ -844,6 +844,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
    checkout's dist/system, the release's `system/`); exporting a ROM onto
    itself does nothing. Studio runs a published cart with the workspace's
    BIOS of the build's recipe.
+   The converter's identity (2026-12-19, user): a conversion's cache key is
+   its inputs, whether the cart has a program, and the converter program.
+   cartlib's release bundles what it uses of BMSX (formats, encoders,
+   inspector) instead of importing the installed toolchain; at run time it
+   needs BMSX only for `bmsx-rompacker`. The release fixes the converter's
+   identity as the digest of the bundle esbuild makes of
+   `cartlib/tools/build.ts`; the checkout computes the same (~20 ms). A
+   change the bundle does not reach, such as the optimizer or an unused
+   export, converts nothing again. Captured resource files are bytes
+   (`RomInputFile` was the toolchain's); the release no longer exports
+   `build_inputs` and `build_state`. Still imported by cartlib's tests:
+   `rombuilder` (asset_rom helper), `artifacts` (build_cli test),
+   `system_build` (the toolchain's BIOS).
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
    not in use). Decided shape: split. BMSX keeps the walk and the 43
    general rules (the `general` profile's set), cartlib takes the 41 cart

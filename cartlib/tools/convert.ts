@@ -344,7 +344,7 @@ export async function getResMetaList(
 	});
 
 	for (const resource of result) {
-		if (resource.filepath !== undefined) resource.buffer = inputs.files.get(resource.filepath)!.bytes;
+		if (resource.filepath !== undefined) resource.buffer = inputs.files.get(resource.filepath)!;
 	}
 
 	const checkDuplicateNames = (type: string) => {

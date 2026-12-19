@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto';
-import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
-import { RomInputFile } from 'bmsx/scripts/rompacker/build_inputs';
 import { resolveReadPath, type FileAccess } from 'bmsx/scripts/lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from 'bmsx/toolchain/ts/lua/source_paths';
 import { prepareGLTFDocument, type GLTFDocument } from './gltfloader';
@@ -14,7 +13,7 @@ const NOT_ASSETS = new Set(['.lua', '.rommanifest', '.rom', '.js', '.ts', '.map'
 export type AssetInputs = {
 	readonly resourceRoot: string;
 	readonly resourceFiles: readonly string[];
-	readonly files: ReadonlyMap<string, RomInputFile>;
+	readonly files: ReadonlyMap<string, Buffer>;
 	readonly models: ReadonlyMap<string, GLTFDocument>;
 	readonly modelBufferFiles: ReadonlySet<string>;
 	/** Changes with any captured file's path or bytes. */
@@ -33,16 +32,13 @@ async function collect(access: FileAccess, directory: string, files: string[]): 
 
 /** Capture owns all disk access, model buffers outside the resource root included. */
 export async function captureAssetInputs(resourceRoot: string, access: FileAccess): Promise<AssetInputs> {
-	const files = new Map<string, RomInputFile>();
-	const capture = (path: string): RomInputFile => {
+	const files = new Map<string, Buffer>();
+	const capture = (path: string): Buffer => {
 		path = resolve(path);
 		let file = files.get(path);
 		if (file === undefined) {
-			const descriptor = openSync(resolveReadPath(access, path), 'r');
-			try {
-				file = new RomInputFile(path, readFileSync(descriptor), fstatSync(descriptor).mtimeMs);
-				files.set(path, file);
-			} finally { closeSync(descriptor); }
+			file = readFileSync(resolveReadPath(access, path));
+			files.set(path, file);
 		}
 		return file;
 	};
@@ -55,11 +51,11 @@ export async function captureAssetInputs(resourceRoot: string, access: FileAcces
 	for (const path of resourceFiles) {
 		const extension = extname(path).toLowerCase();
 		if (extension !== '.gltf' && extension !== '.glb') continue;
-		const document = prepareGLTFDocument(files.get(path)!.bytes, path, dependency => capture(dependency).bytes);
+		const document = prepareGLTFDocument(files.get(path)!, path, capture);
 		models.set(path, document);
 		for (const dependency of document.bufferFiles) modelBufferFiles.add(dependency);
 	}
 	const identity = createHash('sha256');
-	for (const path of [...files.keys()].sort()) identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), files.get(path)!.digest]));
+	for (const path of [...files.keys()].sort()) identity.update(JSON.stringify([relative(process.cwd(), path).replace(/\\/g, '/'), createHash('sha256').update(files.get(path)!).digest('hex')]));
 	return { resourceRoot, resourceFiles, files, models, modelBufferFiles, identity: identity.digest('hex') };
 }

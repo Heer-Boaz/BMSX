@@ -91,14 +91,12 @@ test('build capture during Save sees the previous complete file, then the newly 
 		await writing.promise;
 		const captured = await captureAssetInputs(root, { kind: 'filesystem' });
 		assert.deepEqual(captured.resourceFiles, [path], 'staging files are not ROM inputs');
-		assert.equal(captured.files.get(path)!.text, previous);
-		assert.equal(captured.files.get(path)!.modifiedMs, 100000);
+		assert.equal(captured.files.get(path)!.toString('utf8'), previous);
 	} finally { resume.resolve(); }
 	assert.equal((await saving).status, 204);
 	const published = await captureAssetInputs(root, { kind: 'filesystem' });
 	assert.deepEqual(published.resourceFiles, [path]);
-	assert.equal(published.files.get(path)!.text, next);
-	assert.equal(published.files.get(path)!.modifiedMs, 200000);
+	assert.equal(published.files.get(path)!.toString('utf8'), next);
 	assert.equal(await reader.readFile('utf8'), previous, 'an already opened input keeps its original inode and bytes');
 	assert.equal((await stat(path)).mode & 0o777, 0o751);
 	assert.deepEqual(await readdir(join(root, '.bmsx/saves')), []);
@@ -138,8 +136,7 @@ test('an incomplete failed Save never changes the previous source or publishes a
 	assert.equal((await save('new.yaml', 'rooms: [new]\n', 200000, true)).status, 500);
 	const captured = await captureAssetInputs(root, { kind: 'filesystem' });
 	assert.deepEqual(captured.resourceFiles, [path]);
-	assert.equal(captured.files.get(path)!.text, previous);
-	assert.equal(captured.files.get(path)!.modifiedMs, 100000);
+	assert.equal(captured.files.get(path)!.toString('utf8'), previous);
 	assert.deepEqual(await readdir(join(root, '.bmsx/saves')), []);
 });
 

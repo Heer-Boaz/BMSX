@@ -37,8 +37,8 @@ const PUBLIC_ENTRY_POINTS = [
 	'toolchain/ts/rompack/scenario_test',
 	// The tool plumbing those tools share with the bin.
 	'scripts/lib/build_reporter', 'scripts/lib/file_access', 'scripts/rominspector/entry_view', 'scripts/rominspector/inspector',
-	'scripts/rompacker/artifacts', 'scripts/rompacker/build_inputs', 'scripts/rompacker/build_state',
-	'scripts/rompacker/cart_source_files', 'scripts/rompacker/rombuilder', 'scripts/rompacker/system_build',
+	'scripts/rompacker/artifacts', 'scripts/rompacker/cart_source_files', 'scripts/rompacker/rombuilder',
+	'scripts/rompacker/system_build',
 ];
 
 /** A release's declaration tree: the sources under `root`, their declarations in the same layout under `types`. */

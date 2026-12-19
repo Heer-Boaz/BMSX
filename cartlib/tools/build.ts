@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { encodeBinary } from 'bmsx/common/serializer/binencoder';
 import type { BuildReporter } from 'bmsx/scripts/lib/build_reporter';
 import type { FileAccess } from 'bmsx/scripts/lib/file_access';
-import { toolchainIdentity } from 'bmsx/scripts/rompacker/system_build';
 import { collectCartSourceFiles } from 'bmsx/scripts/rompacker/cart_source_files';
 import { SCENARIO_TEST_SOURCE_SUFFIX } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { buildRomAssetEntries } from './asset_entries';
-import { cartlibIdentity } from './cartlib_identity';
+import { converterIdentity } from './converter_identity';
 import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from './asset_symbols';
 import { createTextureAtlases, generateRomAssets, getResMetaList, getResourcesList } from './convert';
 import { buildRomDataObjects } from './data_objects';
@@ -28,8 +27,7 @@ export async function convertCartAssets(projectRoot: string, access: FileAccess,
 	progress({ type: 'phase', message: 'Capture assets' });
 	const inputs = await captureAssetInputs(join(projectRoot, 'res'), access);
 	const executable = collectCartSourceFiles([projectRoot]).some(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
-	// A conversion runs cartlib's tools on the toolchain's formats.
-	const identity = createHash('sha256').update(JSON.stringify([inputs.identity, executable, cartlibIdentity(access), toolchainIdentity(access)])).digest('hex');
+	const identity = createHash('sha256').update(JSON.stringify([inputs.identity, executable, converterIdentity()])).digest('hex');
 	const inputsFile = join(directory, INPUTS_FILE);
 	if (existsSync(inputsFile) && await readFile(inputsFile, 'utf8') === identity) return directory;
 	progress({ type: 'phase', message: 'Convert assets' });

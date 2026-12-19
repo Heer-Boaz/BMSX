@@ -190,9 +190,11 @@ npm run build:cart -- carts/pietious --debug --force
 Pack the releases a cart project builds with, outside a BMSX checkout:
 
 - `npm run build:product -- --target toolchain` packs `dist/release/bmsx-0.0.0.tgz`: the ROM
-  builder and inspector, the modules cartlib uses, and the BIOS builds carts link against.
+  builder and inspector, the modules cartlib's tools are built from, and the BIOS builds carts link
+  against.
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
-  asset converter and ROM inspector, which run on the installed toolchain.
+  asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
+  the installed toolchain's `bmsx-rompacker`.
 
 A cart project takes cartlib, which links into its ROM, as a dependency and the toolchain as a
 tool, then builds from its own folder:

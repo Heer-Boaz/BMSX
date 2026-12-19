@@ -5,16 +5,17 @@ import { dirname, join, relative } from 'node:path';
 
 import { build } from 'esbuild';
 
-import { cartlibIdentity } from './tools/cartlib_identity';
+import { converterIdentity } from './tools/converter_identity';
 
 /** cartlib as a cart project installs it: the Lua library, and the asset converter and ROM
- * inspector, which run on the installed BMSX toolchain. It holds no tool source.
+ * inspector as programs built with what they use of BMSX. The build hands the converted assets to
+ * the installed BMSX toolchain's linker. It holds no tool source.
  * `npm run release -w cartlib` packs it as dist/cartlib-0.0.0.tgz. */
 const PACKAGE = 'cartlib';
 const cartlib = import.meta.dirname;
 const releaseDirectory = join(cartlib, 'dist');
-const IDENTITY = join(cartlib, 'tools/cartlib_identity.ts');
-const RELEASED_IDENTITY = join(cartlib, 'tools/released_identity.ts');
+const IDENTITY = join(cartlib, 'tools/converter_identity.ts');
+const RELEASED_IDENTITY = join(cartlib, 'tools/released_converter_identity.ts');
 // What the release does not carry as Lua: its tools, their tests, and its own build.
 const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
 
@@ -33,14 +34,13 @@ try {
 		platform: 'node',
 		format: 'esm',
 		target: 'node22',
-		external: ['bmsx/*'],
 		// Bundled CommonJS dependencies still call require.
 		banner: { js: "#!/usr/bin/env node\nimport { createRequire as cartlibCreateRequire } from 'node:module';\nconst require = cartlibCreateRequire(import.meta.url);" },
-		define: { CARTLIB_IDENTITY: JSON.stringify(cartlibIdentity({ kind: 'filesystem' })) },
+		define: { CONVERTER_IDENTITY: JSON.stringify(converterIdentity()) },
 		plugins: [{
 			name: 'released-identity',
 			setup(context) {
-				context.onLoad({ filter: /cartlib_identity\.ts$/ }, async args => args.path === IDENTITY
+				context.onLoad({ filter: /converter_identity\.ts$/ }, async args => args.path === IDENTITY
 					? { contents: await readFile(RELEASED_IDENTITY, 'utf8'), loader: 'ts', resolveDir: dirname(RELEASED_IDENTITY) }
 					: undefined);
 			},
