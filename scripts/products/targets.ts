@@ -10,12 +10,14 @@ export type ProductBuildTarget =
 	| 'node-host-tools'
 	| 'toolchain'
 	| 'headless'
+	| 'snesmini'
+	| 'libretro-linux-x64'
 	| 'libretro-wsl'
 	| 'libretro-win';
 
 export type JavaScriptProductTarget = Exclude<
 	ProductBuildTarget,
-	'libretro-wsl' | 'libretro-win' | 'node-host-tools' | 'toolchain' | 'headless'
+	'libretro-wsl' | 'libretro-win' | 'node-host-tools' | 'toolchain' | 'headless' | 'snesmini' | 'libretro-linux-x64'
 >;
 
 export function javascriptProductFilename(

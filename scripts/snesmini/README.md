@@ -1,5 +1,37 @@
 # SNES Mini deployment
 
+## From a cart project
+
+Install the optional `bmsx-snesmini` tarball as a dev dependency. Linux/WSL needs Bash,
+tar and SSH. No BMSX checkout, compiler for ARM or local Hakchi collection is needed.
+Exit any running game first. Use a Release ROM, its adjacent `system/` and a timeline
+with a final capture. Pick a fresh output directory for each run.
+
+```sh
+npm run build
+npx bmsx-snesmini-run --ssh root@169.254.13.37 --rom dist/mycart.rom \
+  --input-timeline tests/demo.json --out .bmsx/mini/demo
+```
+
+This temporarily stops Clover, runs the packaged ARM host and core with the cart's
+BIOS and an empty save directory, retrieves `run.log` and `screenshots/`, and restarts
+Clover. It does not install a menu entry. Capture readbacks affect frame timings.
+For permanent installation, use `npx bmsx-snesmini` instead of `npx tsx scripts/snesmini/deploy.ts`
+below. Use `bmsx-snesmini-control` instead of `python3 scripts/snesmini/control.py`
+for remote input (requires Python 3; keyboard mode also needs Tk).
+
+## Producing the SDK in BMSX
+
+```sh
+npm run build:bios
+make libretro-snesmini libretro-host-snesmini
+npm run build:product -- --target snesmini
+```
+
+The last step packs those completed builds into `dist/release/bmsx-snesmini-0.0.0.tgz`.
+
+## Permanent installation
+
 Install completed Release carts, the accepted libretro core and the custom host
 directly over SSH:
 
@@ -138,8 +170,8 @@ Other platform builds use hardware GLES2 drawing by default. Set
 `BMSX_GLES2_SOFTWARE_GX=OFF` when comparing the hardware drawing modes below.
 
 Rebuild the BIOS and cartridges with the current toolchain when updating the core:
-the shared activation-stack call ABI requires matching program images. The deploy
-script's `--build` route builds the selected carts and BIOS together with the core.
+the shared activation-stack call ABI requires matching program images. Deployment
+with `--build` only rebuilds the native core and host in the BMSX checkout.
 
 ## Measuring games
 

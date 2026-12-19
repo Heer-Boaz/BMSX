@@ -49,6 +49,7 @@
 		"./common/runtime_task_queue": "./common/runtime_task_queue.ts",
 		"./common/system_output_log": "./common/system_output_log.ts",
 		"./common/workspace_display": "./common/workspace_display.ts",
+		"./node/common/png": "./node/common/png.ts",
 		"./node/common/discarding_audio": "./node/common/discarding_audio.ts",
 		"./node/common/open_url.ts": "./node/common/open_url.ts",
 		"./node/headless/clipboard": "./node/headless/clipboard.ts",

@@ -195,6 +195,12 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
   asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
   the installed toolchain's `bmsx-rompacker`.
+- `npm run build:product -- --target headless` packs the Node player and Lua test runner
+  together. They are separate executables: playing a ROM does not load test or Studio code.
+- For native replays on Linux/WSL x64 (glibc, SDL2), build the host and core with
+  `make libretro-host-wsl` and `npm run build:product -- --target libretro-wsl`, then
+  `npm run build:product -- --target libretro-linux-x64` packs both.
+- [SNES Mini](scripts/snesmini/README.md) is a separate, optional target.
 
 A cart project takes cartlib, which links into its ROM, as a dependency and the toolchain as a
 tool, then builds from its own folder:
@@ -204,6 +210,22 @@ npm install <path>/cartlib-0.0.0.tgz
 npm install --save-dev <path>/bmsx-0.0.0.tgz
 npx cartlib-build --debug
 ```
+
+With the optional tools installed as dev dependencies, run these **in the cart project**.
+Replace `mycart` with the manifest shortname. The test runner uses the debug build and
+its companion files. Both replay commands below use the release build.
+
+```bash
+npm run build -- --debug
+npx bmsx-test mycart --test tests/boot_assert.lua --case opening
+npm run build
+npx bmsx-headless mycart --input-timeline tests/demo.json --ttl 180
+npx bmsx-libretro dist/mycart.rom --input-timeline tests/demo.json
+```
+
+By default both players write captures to `screenshots/` beside the timeline. Use
+`--capture-dir` on Node to keep both sets. Only Node runs Lua test cases. The native
+player uses the packaged Linux libretro core without a display or audio device.
 
 A cart without cartlib needs only the toolchain:
 

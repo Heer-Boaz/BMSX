@@ -9,10 +9,11 @@ import {
 	buildBrowserStudioPackage,
 	buildMachineRuntime,
 } from './browser_build';
-import { buildLibretroProduct } from './libretro_build';
+import { buildLibretroProduct, packLinuxLibretro } from './libretro_build';
 import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
+import { buildMiniRelease } from './snesmini_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
@@ -47,6 +48,8 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'node-host-tools':
 		case 'toolchain':
 		case 'headless':
+		case 'snesmini':
+		case 'libretro-linux-x64':
 			return normalized;
 		default:
 			throw new Error(`Unknown product build target "${value}".`);
@@ -71,6 +74,8 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  node-cli-player, node-headless-player, node-headless-tooling\n');
 		ui.writeOut('  node-host-tools (optional Studio server native tools)\n');
 		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
+		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
+		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
 		ui.writeOut('  headless (the installable headless host, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
@@ -96,7 +101,7 @@ async function main(): Promise<void> {
 	ui.bullet('Debug', debug ? pc.green('enabled') : pc.dim('disabled'));
 
 	// The native Studio server tools and the toolchain draw no host atlases.
-	if (target !== 'node-host-tools' && target !== 'toolchain') {
+	if (target !== 'node-host-tools' && target !== 'toolchain' && target !== 'snesmini' && target !== 'libretro-linux-x64') {
 		ui.bullet('Host atlases', await generateHostAtlases() ? pc.green('generated') : pc.dim('up-to-date'));
 	}
 
@@ -162,6 +167,14 @@ async function main(): Promise<void> {
 		}
 		case 'toolchain': {
 			ui.ok(`Toolchain release → ${pc.white(await buildToolchainRelease())}`);
+			break;
+		}
+		case 'libretro-linux-x64': {
+			ui.ok(`Linux libretro release → ${pc.white(await packLinuxLibretro())}`);
+			break;
+		}
+		case 'snesmini': {
+			ui.ok(`SNES Mini release → ${pc.white(await buildMiniRelease())}`);
 			break;
 		}
 		case 'headless': {

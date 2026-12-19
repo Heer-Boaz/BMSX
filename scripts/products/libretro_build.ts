@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
+import { packRelease, stageRelease } from './release_package';
 
 export type LibretroTarget = 'libretro-wsl' | 'libretro-win';
 
@@ -160,4 +161,18 @@ export async function buildLibretroProduct(
 ): Promise<string> {
 	buildLibretroCore(target, debug);
 	return stageLibretroArtifacts(target);
+}
+
+/** The SDL host is also the native headless runner with SDL_VIDEODRIVER=dummy. */
+export async function packLinuxLibretro(): Promise<string> {
+	const name = 'bmsx-libretro-linux-x64';
+	const stage = await stageRelease(name);
+	for (const file of ['bmsx_libretro_host.wsl', libretroCoreFilename('libretro-wsl'), `${LIBRETRO_CORE_BASENAME}.info`]) {
+		await copyFile(join('dist', file), join(stage, file));
+	}
+	await copyFile('hosts/libretro_host/headless.sh', join(stage, 'headless.sh'));
+	return packRelease(stage, {
+		name, os: ['linux'], cpu: ['x64'], libc: ['glibc'],
+		bin: { 'bmsx-libretro': './headless.sh' },
+	});
 }

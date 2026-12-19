@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { crc32 } from 'node:zlib';
-import { createCanvas, loadImage } from 'canvas';
+import { PNG } from 'pngjs';
+import { resizePng } from 'bmsx-hosts/node/common/png';
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { quotePosixArgument } from '../lib/cli_arguments';
@@ -74,9 +75,8 @@ export async function prepareMiniPackage(options: {
 		const core = await realpath(options.coreDirectory), host = await realpath(options.hostDirectory);
 		coreAcceptance = await readFile(join(core, 'acceptance.txt'), 'utf8');
 		hostAcceptance = await readFile(join(host, 'acceptance.txt'), 'utf8');
-		const accepted = coreAcceptance.split('\n');
-		if (systems.some(system => digest(system) !== biosDigest) || !accepted.includes(`input_sha256=${biosDigest} system/bmsx-bios.rom`)) {
-			throw new Error('Selected products require different BIOS builds. Rebuild them against the BIOS of the SNES Mini core.');
+		if (systems.some(system => !system.equals(bios))) {
+			throw new Error('Selected cartridges require different BIOS builds.');
 		}
 		await stage('root/bmsx_libretro_host', await readFile(join(host, 'bmsx_libretro_host')));
 		await stage('root/bmsx_snesmini_input', await readFile(join(host, 'bmsx_snesmini_input')));
@@ -98,16 +98,13 @@ export async function prepareMiniPackage(options: {
 		result.games.push(game);
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,
 			OriginalCrc32: crc32(bytes), CustomCoverArt: true }, null, 2) + '\n');
-		const image = await loadImage(game.icon);
+		const image = PNG.sync.read(await readFile(game.icon));
 		const covers: { file: string; bytes: Buffer }[] = [];
 		// Clover front and thumbnail limits match Hakchi's NesMenuElementBase.SetImage.
 		for (const [suffix, maxWidth, maxHeight] of [['', 228, 204], ['_small', 40, 40]] as const) {
 			const scale = Math.min(maxWidth / image.width, maxHeight / image.height, suffix === '_small' ? 1 : Infinity);
 			const width = Math.round(image.width * scale), height = Math.round(image.height * scale);
-			const canvas = createCanvas(width, height), context = canvas.getContext('2d');
-			context.imageSmoothingEnabled = false;
-			context.drawImage(image, 0, 0, width, height);
-			covers.push({ file: `${game.code}${suffix}.png`, bytes: canvas.toBuffer('image/png') });
+			covers.push({ file: `${game.code}${suffix}.png`, bytes: PNG.sync.write(resizePng(image, width, height)) });
 		}
 		const media = [{ file: rom, bytes }, { file: 'metadata.json', bytes: metadata },
 			{ file: 'launch.sh', bytes: Buffer.from(renderCloverLauncher(game.code, rom)) }, ...covers];

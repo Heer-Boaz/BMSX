@@ -8,23 +8,24 @@ import { deployMiniPackage, installedMiniCarts } from './device';
 import { updateHakchiCollection } from './hakchi';
 import { prepareMiniPackage, type MiniProfile } from './package';
 
+const repository = resolve(import.meta.dirname, '../..');
 const ui = createCliUi({ bannerTitle: 'BMSX SNES MINI', labelWidth: 14 });
 
 async function main(): Promise<void> {
 	const { values } = parseArgs({ options: {
 		'hakchi-dir': { type: 'string' }, ssh: { type: 'string' },
 		profile: { type: 'string' },
-		'core-dir': { type: 'string', default: 'dist/snesmini/core/current' },
-		'host-dir': { type: 'string', default: 'dist/snesmini/host/current' },
+		'core-dir': { type: 'string', default: join(repository, 'dist/snesmini/core/current') },
+		'host-dir': { type: 'string', default: join(repository, 'dist/snesmini/host/current') },
 		game: { type: 'string' }, 'runtime-only': { type: 'boolean' },
 		build: { type: 'boolean', default: false },
 		'collection-only': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --profile <file> --ssh root@<mini-address> [--game <cart.rom> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
+		ui.writeOut('Usage: bmsx-snesmini --profile <file> --ssh root@<mini-address> [--game <cart.rom> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
 			+ '  --game <rom>        Install any exported Release cartridge against the BIOS on the Mini.\n'
 			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
-			+ '  --build             Build the SNES Mini core and host first.\n'
+			+ '  --build             Build the core and host first (BMSX checkout only).\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
 			+ '  --profile <file>    The deployment: console, collection, menu folder and games (exported Release cartridges).\n'
@@ -50,7 +51,7 @@ async function main(): Promise<void> {
 	}
 	if (values.build && scope !== 'game') {
 		for (const [command, ...args] of [['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini']]) {
-			const result = spawnSync(command, args, { stdio: 'inherit' });
+			const result = spawnSync(command, args, { stdio: 'inherit', cwd: repository });
 			if (result.error !== undefined) throw result.error;
 			if (result.status !== 0) throw new Error(`Build failed: ${command} ${args.join(' ')}`);
 		}
@@ -58,13 +59,13 @@ async function main(): Promise<void> {
 	const installed = scope === 'runtime' ? await installedMiniCarts(values.ssh, profile.console) : [];
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-mini-'));
 	try {
-		const bundle = await prepareMiniPackage({ repository: process.cwd(),
+		const bundle = await prepareMiniPackage({ repository,
 			directory, profile, scope, installed, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
 		if (values['hakchi-dir'] !== undefined) {
 			await updateHakchiCollection({ hakchiDirectory: resolve(values['hakchi-dir']), profile, bundle });
 			ui.ok(`Hakchi collection updated: ${bundle.games.map(game => game.title).join(', ')}`);
 		}
-		if (!values['collection-only']) ui.ok(await deployMiniPackage(values.ssh, bundle, resolve('scripts/snesmini/install_hakchi.sh')));
+		if (!values['collection-only']) ui.ok(await deployMiniPackage(values.ssh, bundle, join(import.meta.dirname, 'install_hakchi.sh')));
 	} finally { await rm(directory, { recursive: true, force: true }); }
 }
 
