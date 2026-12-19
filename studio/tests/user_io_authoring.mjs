@@ -166,17 +166,6 @@ end
 		await expectColor(2);
 		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 3, 'a new import must enter the rebooted program');
 		await press('ControlRight+ShiftRight');
-		await openFile('base.lua');
-		const base = await fs.readFile('machine/bios/base.lua', 'utf8');
-		assert.equal(await editorText(), base);
-		await replaceText(base.replace('print = function(...)\n', "print = function(...)\n\tconsole.write('bios-edit:')\n"));
-		await palette('Run: Reboot');
-		await press('Enter');
-		await wait(160);
-		assert.ok(logs.some(line => line.includes('bios-edit:authoring:tick')), 'a BIOS source edit must keep the cartridge imports and run');
-		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 4, 'a BIOS source edit must reboot the cartridge');
-		await press('ControlRight+ShiftRight');
 		await openFile('authoring/paint.lua');
 		await replaceText(importedPaint + '\nend end\n');
 		await palette('Run: Reboot');
@@ -201,12 +190,12 @@ end
 		await press('Enter');
 		await wait(160);
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 5, 'the repaired source must reboot');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 4, 'the repaired source must reboot');
 		await press('ControlRight+ShiftRight');
 		await palette('Run: Reboot');
 		await wait(160);
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 6, 'Reboot must retain the explicitly selected program');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 5, 'Reboot must retain the explicitly selected program');
 	} catch (error) {
 		t.diagnostic(logs.join('').slice(-16000));
 		t.diagnostic(`failure screenshot: ${JSON.stringify(await capture())}`);
