@@ -1,13 +1,13 @@
 import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { FrameLoopState } from '../../machine/ts/machine/runtime/frame/loop';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
-import { runToFrameCount } from '../../tests/helpers/cpu_execution';
+import { runToFrameCount } from '../helpers/cpu_execution';
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeCard } from '../../tests/helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -55,8 +55,8 @@ import {
 } from '../../machine/ts/machine/runtime/cpu_executor';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, linkTestBlua32Pair, type TestBlua32Image, type TestBlua32ImagePair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../../tests/helpers/blua32';
-import { materializeCpuCompletionValues, parseLuaChunk } from '../../tests/helpers/cpu_test_harness';
+import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, linkTestBlua32Pair, type TestBlua32Image, type TestBlua32ImagePair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import {
 	ALL_EXECUTION_DOMAINS_MASK,
 	executionDomainBit,

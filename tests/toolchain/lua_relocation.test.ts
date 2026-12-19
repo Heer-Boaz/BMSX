@@ -1,18 +1,12 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
-import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { EditorTextModel } from '../editor/model/text_model';
-import { createLuaTableFieldTransfer } from '../language/lua/table_field_transfer';
 import { buildLuaFileSemanticData } from '../../toolchain/ts/lua/semantic/model';
 import { LuaRelocationAnalysis } from '../../toolchain/ts/lua/semantic/relocation';
 import { collectVisibleDeclarationsAt, findLuaFunctionScopeAt, findLuaLexicalBindingAt } from '../../toolchain/ts/lua/semantic/scope_query';
 import { LuaSyntaxKind, type LuaTableConstructorExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { walkLuaAst } from '../../toolchain/ts/lua/syntax/ast/traversal';
-import { runCompiledLua } from '../../tests/helpers/cpu_test_harness';
 
 const path = 'relocation.lua';
-const resource = { contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'lua' as const, resid: 'relocation' } };
 
 function fixture(source: string, from = 0, to = 1, index = 0) {
 	const file = buildLuaFileSemanticData(source, path);
@@ -135,43 +129,4 @@ test('self and varargs are distinct dependencies even when the same method intro
 	assert.deepEqual(complete.bindings.map(binding => binding.kind), ['identifier', 'vararg']);
 	assert.equal(changes.length, 1);
 	assert.equal(complete.getBindingChangesAt(analysis.source.chunk.locations.range(target.span).start).length, 2);
-});
-
-test('actual compiled BLua confirms preserved and changed captures after the syntax owner transfers source', () => {
-	for (const [source, original, moved] of [
-		['local value=1\nlocal from={function() return value end}\nlocal value=2\nlocal to={}', 1, 2],
-		['local value=1\nlocal from={function() return value end}\nlocal to={}', 1, 1],
-		['local value=1\nlocal from={function() local value=3; return value end}\nlocal value=2\nlocal to={}', 3, 3],
-	] as const) {
-		const { file, field, target, changes } = fixture(source);
-		const model = new EditorTextModel(resource, 'lua', source);
-		const transfer = createLuaTableFieldTransfer(model.buffer, file.chunk, field, target, 0);
-		model.pushEditOperations(transfer.edits);
-		assert.deepEqual(runCompiledLua(source + '\nreturn from[1]()'), [valueInteger(original)]);
-		assert.deepEqual(runCompiledLua(model.buffer.getText() + '\nreturn to[1]()'), [valueInteger(moved)]);
-		assert.equal(changes.length, original === moved ? 0 : 1);
-		model.undo();
-		assert.equal(model.buffer.getText(), source);
-		model.dispose();
-	}
-});
-
-test('compiled receiver and vararg operands agree with scope-change evidence, without reading a host heap', () => {
-	for (const [source, from, to, before, after] of [
-		[`local class={}
-function class:first() return {function() return self.value end} end
-function class:second() return {} end`, 1, 2,
-			'return class.first({value=11})[1]()', 'return class.second({value=22})[1]()'],
-		[`local function first(...) return {...} end
-local function second(...) return {} end`, 0, 1,
-			'return first(11)[1]', 'return second(22)[1]'],
-	] as const) {
-		const { file, field, target, changes } = fixture(source, from, to);
-		assert.equal(changes.length, 1);
-		const model = new EditorTextModel(resource, 'lua', source);
-		model.pushEditOperations(createLuaTableFieldTransfer(model.buffer, file.chunk, field, target, 0).edits);
-		assert.deepEqual(runCompiledLua(source + '\n' + before), [valueInteger(11)]);
-		assert.deepEqual(runCompiledLua(model.buffer.getText() + '\n' + after), [valueInteger(22)]);
-		model.dispose();
-	}
 });

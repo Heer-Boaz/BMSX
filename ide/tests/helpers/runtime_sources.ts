@@ -1,13 +1,9 @@
 import {
-	createBlua32SourceImage,
-	createBlua32SystemImage,
 	createRuntimeSourceState,
 	createLoadedProjectSourceCatalog,
 	type RuntimeSourceState,
 } from '../../runtime/sources';
-import { captureInstalledLuaSources, type LuaSourceRecord, type LuaSourceRegistry } from '../../runtime/source_registry';
-import type { TestBlua32ImagePair } from '../../../tests/helpers/blua32';
-import { cartridgeCard } from '../../../tests/helpers/cartridge';
+import { type LuaSourceRegistry } from '../../runtime/source_registry';
 import { WorkspaceSourceCatalog } from '../../workspace/source_catalog';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import type { InputControllerInputSource } from '../../../machine/ts/machine/devices/input/contracts';
@@ -25,7 +21,6 @@ import type {
 import type { RomImageDomain } from '../../../machine/ts/rompack/image';
 import type { RomToolingLayer } from '../../../cartlib/tools/loader';
 import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
-import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
 
 class TestInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {
@@ -42,7 +37,7 @@ class TestInputSource implements InputControllerInputSource {
 export function createTestRuntime(systemRom: Uint8Array, cartRom: Uint8Array | null = null): Runtime {
 	return new Runtime({
 		systemRomBytes: systemRom,
-		cartridge: cartRom === null ? null : cartridgeCard(cartRom),
+		cartridge: cartRom === null ? null : { rom: cartRom, ramByteCount: null, mailboxPresent: false },
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: 5_000_000,
@@ -61,13 +56,6 @@ export function createTestToolingPackage(projectRootPath: string): RomToolingPac
 		project_root_path: projectRootPath,
 		cart_manifest: null,
 	};
-}
-
-/** Ordinary authored data, without the asset identity that admits a Scenario test suite. */
-export function createTestSourceOnlyLuaRecord(path: string, source: string, normalizedSourcePath: string, generated = false): LuaSourceRecord {
-	return { resid: path, type: 'lua', src: source, base_src: source, source_path: path, normalized_source_path: normalizedSourcePath,
-		module_path: toLuaModulePath(path), update_timestamp: 1, base_update_timestamp: 1, generated,
-		sourceKind: 'source-only', program_module: false };
 }
 
 function cartridgeIndex(projectRootPath: string): PackedCartridgeIndex {
@@ -164,23 +152,6 @@ export function createTestRuntimeSourceState(
 	// not make the mutable authoring registry an installed-media owner.
 	sources.cartridge!.installedBlua32Sources = installedSources(cartridgeLuaSources);
 	sources.cartridge!.installedSourceRevision = 0;
-	return sources;
-}
-
-/** A linked BIOS and cart, with the cart's sources in `registry` installed as its image. */
-export function createTestCartImageRuntimeSourceState(images: TestBlua32ImagePair, registry: LuaSourceRegistry): RuntimeSourceState {
-	const system = createTestRomToolingLayer('system', '', images.systemRomBytes);
-	const cartridge = createTestRomToolingLayer('cart', registry.projectRootPath, images.cartRomBytes);
-	const catalog = new WorkspaceSourceCatalog();
-	admitCartridgeContext(catalog, TEST_CARTRIDGE_CONTEXT_ID, registry, cartridge, []);
-	const sources = createRuntimeSourceState(system, cartridge, { catalog, cartridgeContextId: TEST_CARTRIDGE_CONTEXT_ID });
-	sources.cartridge!.installedBlua32Sources = installedSources(registry);
-	sources.cartridge!.installedSourceRevision = 0;
-	sources.currentBlua32Media = {
-		system: createBlua32SystemImage(images.systemImage, images.systemSymbols, images.systemBiosImports),
-		cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols,
-			captureInstalledLuaSources(registry, images.cartSymbols.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID),
-	};
 	return sources;
 }
 

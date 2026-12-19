@@ -2,7 +2,6 @@ import { MemoryStorage } from '../../workspace/memory_storage';
 import { createTestProgramCheckEngine } from './program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
-import { afterTest } from '../../../tests/helpers/test_cleanup';
 import { measureText, measureTextRange } from '../../editor/common/text/layout';
 import { clearBackgroundTasks, runBackgroundTasks } from '../../common/background_tasks';
 import type { TestContext } from 'node:test';
@@ -19,18 +18,16 @@ import { CodeEditorPane } from '../../workbench/contrib/code_editor/editor_pane'
 import { RuntimeIdeState } from '../../workbench/state';
 import type { GraphLayoutEngineFactory } from '../../workbench/services/graph_layout/engine';
 import { resolveLuaCodeEditorInput } from '../../workbench/ui/code_tab/io';
-import { linkCart } from '../../../tests/helpers/machine_program';
+import { readFileSync } from 'node:fs';
 import { createHostFrameFixture } from './host_frame';
-import { createTestRuntime, createTestCartImageRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './runtime_sources';
+import { createTestRuntime, createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from './runtime_sources';
 import type { WorkspaceRecords } from '../../workspace/records';
 
 /** Two real Source panes share one real workbench's services, never a substituted editor facade. */
 export function createActualSourcePanes(t: TestContext, sameModel = false, additionalSources: readonly (readonly [string, string])[] = [],
 	createGraphLayoutEngine?: GraphLayoutEngineFactory, workspaceFiles?: WorkspaceRecords) {
 	const source = 'local alpha = 1\nreturn alpha\n', otherSource = 'local beta = 2\nreturn beta\n';
-	// The program is a cart, started by the BIOS library.
-	const images = linkCart(source, 0, []);
-	const host = createHostFrameFixture(createTestRuntime(images.systemRomBytes, images.cartRomBytes)); host.runtime.boot();
+	const host = createHostFrameFixture(createTestRuntime(readFileSync('dist/system/bmsx-bios.debug.rom'))); host.runtime.boot();
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'first.lua',
 		projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	for (const [path, text] of [['first.lua', source], ['second.lua', otherSource], ...additionalSources]) {
@@ -38,7 +35,7 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 			source_path: path, normalized_source_path: path, module_path: path.slice(0, -4), update_timestamp: 0,
 			base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	}
-	const sources = createTestCartImageRuntimeSourceState(images, registry);
+	const sources = createTestRuntimeSourceState(registry);
 	const externalWork = (): never => { throw new Error('Source pane acceptance does not request external work.'); };
 	const clipboard = new HeadlessClipboard();
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: externalWork }, externalWork,
@@ -72,7 +69,7 @@ export function createActualSourcePanes(t: TestContext, sameModel = false, addit
 		arrange(); editor.update(0); ide.overlayRenderer.beginFrame(); api.beginFrame(ide.overlayRenderer);
 		editor.draw(); ide.overlayRenderer.endFrame(); return host.presenter.hostOverlayQueue.consumeOverlayFrame();
 	};
-	afterTest(t, async () => {
+	t.after(async () => {
 		inputFocus.setTarget(null); pointerCapture.interrupt(false);
 		await editor.shutdown(); clearBackgroundTasks(); host.audio.dispose(); host.input.dispose();
 	});

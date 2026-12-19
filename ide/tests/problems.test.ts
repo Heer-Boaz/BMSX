@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { CORPUS, REFUSED } from '../../tests/toolchain/corpus';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
-import { afterTest } from '../../tests/helpers/test_cleanup';
 import { registerLuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
 import { editorTextModelService as models } from '../editor/model/model_service';
 import { ResourceDiagnosticsService } from '../workbench/services/diagnostics/resource_diagnostics';
@@ -54,7 +53,7 @@ const programs: [string, string, Readonly<Record<string, string>>][] = [
 test('the Studio shows the compiler\'s refusals for every corpus program', async t => {
 	const sources = createTestBiosRuntimeSourceState(SYSTEM_ROM);
 	const service = new ResourceDiagnosticsService(models, sources, new VirtualHeadlessClock(), RAM, createTestProgramCheckEngine);
-	afterTest(t, () => { service.dispose(); models.clear(); });
+	t.after(() => { service.dispose(); models.clear(); });
 	for (const [index, [name, source, modules]] of programs.entries()) await t.test(name, async () => {
 		const contextId = `problems-${index}`;
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };

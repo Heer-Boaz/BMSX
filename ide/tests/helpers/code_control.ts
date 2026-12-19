@@ -7,7 +7,6 @@ import type { CodeDocumentProjections } from '../../editor/ui/code/document_proj
 import { CodeEditorControl } from '../../editor/ui/code_editor_control';
 import { createCodeEditorViewState, type CodeEditorViewState } from '../../editor/ui/code_editor_state';
 import { EditorFont } from '../../editor/ui/view/font';
-import { afterTest } from '../../../tests/helpers/test_cleanup';
 
 /** A real Source control with explicit document, clock and per-control lifetime. */
 export function createTestCodeControl(
@@ -22,6 +21,6 @@ export function createTestCodeControl(
 	const code = new CodeEditorControl(new InputFocusScope(Symbol('test-source')), font, clock);
 	code.attach(model, view, documents.get(model));
 	code.setBounds(bounds);
-	afterTest(t, () => { code.dispose(); });
+	t.after(() => { code.dispose(); });
 	return code;
 }

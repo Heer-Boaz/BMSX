@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { LuaSourceReader } from '../language/lua/source_reader';
 import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot, LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
-import { createPathModuleBindingsFixture, createPathModuleProjectFixture } from '../../tests/helpers/semantic_test_harness';
+import { createPathModuleBindingsFixture, createPathModuleProjectFixture } from './helpers/lua_semantic_project';
 
 function fixture(source: string, providers: Readonly<Record<string, string>> = {}) {
 	const file = buildLuaFileSemanticData(source, 'strings.lua');

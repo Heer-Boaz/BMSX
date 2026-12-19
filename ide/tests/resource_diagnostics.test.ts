@@ -12,7 +12,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { createProblemsPanelFixture } from './helpers/problems_panel';
-import { afterTest } from '../../tests/helpers/test_cleanup';
 
 // Contract 9, language help: the Problems of open documents. A document's problems are what the
 // compiler refuses in its context's program (ide/tests/problems.test.ts checks them against the
@@ -28,7 +27,7 @@ function fixture(t: TestContext, createEngine: ProgramCheckEngineFactory = creat
 		const engine = createEngine();
 		return { check: (check, rom) => { checks++; return engine.check(check, rom); }, dispose: () => engine.dispose() };
 	});
-	afterTest(t, () => { service.dispose(); owner.clear(); });
+	t.after(() => { service.dispose(); owner.clear(); });
 	/** A cart project whose entry is program.lua, with these saved files. */
 	const project = (contextId: string, files: Readonly<Record<string, string>>): LuaSourceRegistry => {
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'program.lua', projectRootPath: '', can_boot_from_source: true, revision: 0 };
@@ -117,7 +116,7 @@ test('contexts are checked apart; repeated reads and visibility changes do not c
 	assert.deepEqual(firstResult.byRow.get(0), firstResult.diagnostics);
 	assert.notEqual(firstResult.byRow, secondResult.byRow);
 	const view = new CodeEditorInput(first), sibling = new CodeEditorInput(first);
-	afterTest(t, () => sibling.dispose());
+	t.after(() => sibling.dispose());
 	view.dispose();
 	assert.equal(service.get(sibling.workingCopy), firstResult, 'closing a view does not retire the document\'s problems');
 	let changes = 0; service.onDidChange(() => changes++);
@@ -179,7 +178,7 @@ test('working copies of another model service are not this workspace\'s sources'
 	const { service, sources, project, open } = fixture(t, createTestProgramCheckEngine, owned);
 	project('cart', { 'program.lua': 'require("provider")\nreturn owned_global', 'provider.lua': 'owned_global = 1' });
 	models.retain(sources.catalog.resolveResource({ contextId: 'cart', path: 'provider.lua' })!, 'lua', 'foreign = 1');
-	afterTest(t, () => models.clear());
+	t.after(() => models.clear());
 	open('cart', 'program.lua', 'require("provider")\nreturn owned_global');
 	await service.computePending();
 	assert.deepEqual(messages(service), []);
@@ -188,7 +187,7 @@ test('working copies of another model service are not this workspace\'s sources'
 test('a newly opened document cannot move the Problems selection to the first resource', async t => {
 	const { service, project, open } = fixture(t), panel = createProblemsPanelFixture(t).controller;
 	const unsubscribe = service.onDidChange(() => panel.setDiagnostics(service.diagnostics, service.coverage));
-	afterTest(t, unsubscribe);
+	t.after(unsubscribe);
 	project('cart', { 'program.lua': 'require("intro")\nreturn missing_cart', 'intro.lua': 'return missing_intro', 'new.lua': 'return 1' });
 	open('cart', 'program.lua', 'require("intro")\nreturn missing_cart'); const intro = open('cart', 'intro.lua', 'return missing_intro');
 	await service.computePending(); panel.setSelectionIndex(1);

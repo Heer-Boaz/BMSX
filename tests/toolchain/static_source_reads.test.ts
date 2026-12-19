@@ -2,7 +2,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPathModuleBindingsFixture } from '../../tests/helpers/semantic_test_harness';
+import { createPathModuleBindingsFixture } from '../helpers/semantic_test_harness';
 import { buildLuaFileSemanticData, LuaSemanticWorkspace, type FileSemanticData } from '../../toolchain/ts/lua/semantic/model';
 import { LuaSyntaxKind, type LuaExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { parseLuaChunk, parseLuaChunkWithRecovery } from '../../toolchain/ts/lua/analysis/parse';
@@ -10,8 +10,8 @@ import { SourceChangeMap } from '../../toolchain/ts/text/source_changes';
 import { LuaCompileError } from '../../toolchain/ts/lua/errors';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { createTestSystemCpu, linkTestSystemBlua32 } from '../../tests/helpers/blua32';
-import { materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../../tests/helpers/cpu_test_harness';
+import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
+import { materializeCpuCompletionValues, runCompiledLua, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 function fixture(source: string) {
 	const workspace = new LuaSemanticWorkspace(createPathModuleBindingsFixture(['reads.lua']));

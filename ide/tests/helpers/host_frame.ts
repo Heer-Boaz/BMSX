@@ -1,3 +1,4 @@
+import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { HostAudioDevice } from '../../../hosts/common/audio_device';
 import { HostAudioOutput } from '../../../hosts/common/audio_output';
 import { HostExecutionControl } from '../../../hosts/common/execution_control';
@@ -9,11 +10,10 @@ import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
 import { DiscardingAudioSink } from '../../../hosts/node/common/discarding_audio';
 import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../../hosts/node/headless/input';
-import { createFrameRuntime } from './frame_runtime';
 import { createHostOverlayFixture } from './host_overlay';
 
 /** Production host owners with an offscreen presenter and a device-free audio sink. */
-export function createHostFrameFixture(runtime = createFrameRuntime()) {
+export function createHostFrameFixture(runtime: Runtime) {
 	const clock = new VirtualHeadlessClock();
 	const inputHub = new HeadlessInputHub();
 	const input = new Input(clock, inputHub, -1);

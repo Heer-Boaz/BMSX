@@ -1,4 +1,4 @@
-import { cartridgeCard } from '../../tests/helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
 import assert from 'node:assert/strict';
@@ -48,7 +48,7 @@ import type { InputControllerInputSource } from '../../machine/ts/machine/device
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
-import { linkRawTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../../tests/helpers/blua32';
+import { linkRawTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 class SystemResetInputSource implements InputControllerInputSource {

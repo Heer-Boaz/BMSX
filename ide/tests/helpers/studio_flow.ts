@@ -22,7 +22,6 @@ import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend'
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import type { ScriptedAssistant } from './scripted_assistant';
 import { createStudioDriver } from './studio_driver';
-import { afterTest } from '../../../tests/helpers/test_cleanup';
 import { MemoryWorkspaceFiles } from './workspace_files';
 
 const WINDOW_WIDTH = 768, WINDOW_HEIGHT = 576;
@@ -112,9 +111,9 @@ export async function startStudio(t: TestContext, {
 		}
 	};
 	let closed: Promise<void> | undefined;
-	afterTest(t, () => closed ??= close());
+	t.after(() => closed ??= close());
 	const toolLifetime = new AbortController();
-	afterTest(t, () => toolLifetime.abort());
+	t.after(() => toolLifetime.abort());
 	let toolContext: ReturnType<typeof ide.editor.tools.open> | undefined;
 	/**
 	 * Call an assistant tool as a provider's tool request does, without a conversation,

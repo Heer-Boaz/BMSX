@@ -33,7 +33,6 @@ import { EditorPane, type EditorPaneConstraints } from '../../workbench/services
 import type { EditorFont } from '../../editor/ui/view/font';
 import type { EditorPaneContributions } from '../../workbench/services/editor/editor_panes';
 import { EditorGroupView, type EditorGroupPresentation } from '../../workbench/services/editor/editor_group';
-import type { CloseEditors } from '../../workbench/services/editor/editor_close';
 import { inputFocus, InputFocusScope, type InputFocusTarget } from '../../input/focus';
 import { WorkbenchSurfaceService } from '../../workbench/services/windows/service';
 import { EditorParts } from '../../workbench/services/editor/editor_parts';
@@ -42,15 +41,6 @@ import { ContextMenuController } from '../../workbench/services/context_menu/con
 import { pointerCapture } from '../../input/pointer/capture';
 import { drawEditorText } from '../../editor/render/text_renderer';
 import { editorViewState } from '../../editor/ui/view/state';
-import { measureText, measureTextRange } from '../../editor/common/text/layout';
-import { afterTest } from '../../../tests/helpers/test_cleanup';
-
-export const TEST_EDITOR_TAB_LAYOUT_CONTEXT = {
-	get font() { return editorViewState.font.renderFont(); },
-	get tabBarHeight() { return editorViewState.tabBarHeight; },
-	get charAdvance() { return editorViewState.charAdvance; },
-	measureText, measureTextRange,
-};
 
 export const TEST_EDITOR_TAB_RENDER_CONTEXT = {
 	drawText(text: string, x: number, y: number, z: number, color: number): void {
@@ -135,19 +125,13 @@ class TestCodeEditorPane extends TestEditorPane<CodeEditorInput> {
 function activateViewInput(_input: EditorInput): void {
 }
 
-/** Mechanical group fixtures explicitly retire views without workspace close admission. */
-const retireTestEditors: CloseEditors = targets => {
-	for (const { group, input } of targets) group.removeEditor(input);
-	return Promise.resolve(true);
-};
-
 /** Mechanical fixtures still use the real close/input-operation owner. */
 export function createTestEditorCloseDependencies(t: TestContext, presentation: EditorGroupPresentation) {
 	const models = new EditorTextModelService(), catalog = new WorkspaceSourceCatalog();
 	const saves = new TextFileSaveService(models, new VirtualHeadlessClock(), catalog);
 	const prompt = new ActionPrompt(inputFocus, pointerCapture, () => presentation.surfaces.changed(), undefined,
 		{ kind: 'workspace', scope: presentation.focusScope, bounds: presentation.workArea });
-	afterTest(t, async () => { await saves.shutdown(); prompt.dispose(); models.clear(); catalog.dispose(); });
+	t.after(async () => { await saves.shutdown(); prompt.dispose(); models.clear(); catalog.dispose(); });
 	return { models, saves, prompt };
 }
 
@@ -176,7 +160,7 @@ export function createTestEditorWorkspace(
 		focusReturn: inputFocus.createTarget(null, presentation.focusScope), layoutMain,
 	});
 	layoutMain();
-	afterTest(t, () => { parts.dispose(); main.dispose(); contextMenu.dispose(); surfaces.dispose(); });
+	t.after(() => { parts.dispose(); main.dispose(); contextMenu.dispose(); surfaces.dispose(); });
 	return { editorParts: parts, mainWorkspace: main };
 }
 
@@ -187,16 +171,6 @@ export function createTestEditorParts(
 	workArea?: Readonly<RectBounds>,
 ): EditorParts {
 	return createTestEditorWorkspace(t, commands, contributions, workArea).editorParts;
-}
-
-/** Editor-group lifecycle used by tests that exercise workspace and navigation owners. */
-export function createTestEditorGroup(
-	commands: EditorCommandRunner = { isEnabled: () => false, execute() {} },
-	codePane?: (scope: InputFocusScope, group: EditorGroupView) => EditorPane<CodeEditorInput>,
-	closeEditors: CloseEditors = retireTestEditors,
-	presentation: EditorGroupPresentation = createTestGroupPresentation(),
-): EditorGroupView {
-	return new EditorGroupView(createTestEditorPaneContributions(commands, presentation.contextMenu, codePane), commands, closeEditors, presentation);
 }
 
 /** Mechanical test inputs explicitly declare no intrinsic contribution constraints. */

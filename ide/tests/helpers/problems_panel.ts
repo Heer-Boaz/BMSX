@@ -13,7 +13,6 @@ import { api } from '../../runtime/overlay_api';
 import { ProblemsPanelController } from '../../workbench/contrib/problems/panel/controller';
 import { WorkbenchSurfaceService } from '../../workbench/services/windows/service';
 import { createTestEditorParts } from './editor_panes';
-import { afterTest } from '../../../tests/helpers/test_cleanup';
 
 /** A real native content attachment; its external host owns these supplied bounds and its lifetime. */
 export function createProblemsPanelFixture(t: TestContext, variant: 'tiny' | 'msx' = 'tiny',
@@ -41,7 +40,7 @@ export function createProblemsPanelFixture(t: TestContext, variant: 'tiny' | 'ms
 		controller.layout(allocation, headerBounds);
 	};
 	arrange(); controller.attach(bounds, headerBounds);
-	afterTest(t, () => { controller.dispose(); inputFocus.setTarget(null); pointerHover.clear(); pointerCapture.cancel(); surfaces.dispose(); });
+	t.after(() => { controller.dispose(); inputFocus.setTarget(null); pointerHover.clear(); pointerCapture.cancel(); surfaces.dispose(); });
 	const wheel = (deltaY: number) => controller.handleWheel({ valid: true, insideViewport: true, viewportX: bounds.left + 1,
 		viewportY: bounds.top + 1, modifiers: KeyModifier.none, deltaX: 0, deltaY });
 	return { controller, surfaces, owner, headerFeedback, feedback, parts, group: parts.main.activeGroup, bounds, headerBounds, area, wheel, arrange };

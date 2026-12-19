@@ -5,13 +5,7 @@ import type {
 import { createLuaSourceRegistry, registerLuaSourceRecord } from '../../runtime/source_registry';
 import type { RuntimeSourceState } from '../../runtime/sources';
 import { scenarioTestAssetId } from '../../../toolchain/ts/rompack/scenario_test';
-import { createLoadedTestRuntimeSourceState, createTestRuntimeSourceState } from './runtime_sources';
-import type { ScenarioMediaFixture } from './scenario_media';
-import { EditorTextModelService } from '../../editor/model/model_service';
-import { OffscreenMachine } from '../../common/offscreen_machine';
-import { TestInput } from '../../testing/input';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { captureRuntimeMachineState } from '../../../machine/ts/machine/runtime/machine_state';
+import { createTestRuntimeSourceState } from './runtime_sources';
 
 function scenarioSourceRegistry(
 	projectRootPath: string,
@@ -49,11 +43,4 @@ export function createScenarioTestSourceState(
 	records: readonly LuaSourceRecord[],
 ): RuntimeSourceState {
 	return createTestRuntimeSourceState(scenarioSourceRegistry('carts/nemesis_s', records));
-}
-
-/** The Studio side of a scenario fixture: its sources, an authoring machine and the state both start from. */
-export function openScenarioAuthoring(media: ScenarioMediaFixture) {
-	const sources = createLoadedTestRuntimeSourceState(media.tooling.system, media.tooling.cartridge);
-	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
-	return { sources, models: new EditorTextModelService(), authoring, initial: captureRuntimeMachineState(authoring.runtime), installed: sources.currentBlua32Media };
 }
