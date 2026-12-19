@@ -2,8 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import { PNG } from 'pngjs';
 
-const workspaceRoot = process.cwd();
-const outputDir = path.join(workspaceRoot, 'carts/pietious/res/img/castle_stuff');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/img/castle_stuff');
 const basePath = path.join(outputDir, 'water_surface_msx@atlas=gameplay.png');
 const frameCount = 64;
 

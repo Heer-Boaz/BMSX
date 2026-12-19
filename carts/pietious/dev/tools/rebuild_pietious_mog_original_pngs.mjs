@@ -5,8 +5,9 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { PNG } from 'pngjs';
 
-const workspaceRoot = process.cwd();
-const outputDir = path.join(workspaceRoot, 'carts/pietious/res/img');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/img');
 const mogRoot = process.env.MOG_EMSCRIPTEN_ROOT ?? '/tmp/mog-emscripten-ref';
 const xnaRoot = process.env.MAZE_OF_NICOLAAS_XNA_ROOT ?? '/tmp/Maze-of-Nicolaas-XNA-ref/Maze of Nicolaas XNA';
 const xnaSourceRoots = [
@@ -385,7 +386,7 @@ function parseGametilesCandidates() {
 }
 
 function parseLegacyMappings() {
-	const scriptPath = path.join(workspaceRoot, 'carts/pietious/dev/tools/rebuild_pietious_xna_pngs.mjs');
+	const scriptPath = path.join(projectRoot, 'dev/tools/rebuild_pietious_xna_pngs.mjs');
 	const text = fs.readFileSync(scriptPath, 'utf8');
 	const begin = text.indexOf('function createMappings()');
 	const end = text.indexOf('function ensureAllOutputsCovered');

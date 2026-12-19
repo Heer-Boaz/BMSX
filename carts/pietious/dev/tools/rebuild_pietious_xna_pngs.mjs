@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
 
-const workspaceRoot = process.cwd();
-const outputDir = path.join(workspaceRoot, 'carts/pietious/res/img');
+// The project folder, wherever it is checked out.
+const projectRoot = path.join(import.meta.dirname, '../..');
+const outputDir = path.join(projectRoot, 'res/img');
 const sourceProjectRoot = process.env.MAZE_OF_NICOLAAS_XNA_ROOT ?? '/tmp/Maze-of-Nicolaas-XNA-ref/Maze of Nicolaas XNA';
 const cppSourceRoot = path.join(sourceProjectRoot, 'Images');
 const xnaSourceRoot = path.join(sourceProjectRoot, 'Maze of Nicolaas XNAContent');
