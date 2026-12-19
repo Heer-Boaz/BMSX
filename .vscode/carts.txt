@@ -1,2 +1,4 @@
-# Games for the shared VS Code launch, build and deployment pickers.
-# Add new games here, one per line. Exclude test and manual carts.
+# Carts for the shared VS Code launch, build and run pickers: the test games that
+# live in BMSX, one per line. Games live in their own repositories.
+bricklane
+starcatch

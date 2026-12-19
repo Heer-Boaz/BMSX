@@ -4,7 +4,7 @@ Install completed Release carts, the accepted libretro core and the custom host
 directly over SSH:
 
 ```sh
-npx tsx scripts/snesmini/deploy.ts -- --profile <file> --ssh root@169.254.13.37
+npx tsx scripts/snesmini/deploy.ts --profile <file> --ssh root@169.254.13.37
 ```
 
 This does not require the Windows Hakchi application or its PC collection. The
@@ -35,7 +35,7 @@ installs one cartridge.
 Optionally keep a PC Hakchi collection in sync too:
 
 ```sh
-npx tsx scripts/snesmini/deploy.ts -- --profile <file> --ssh root@169.254.13.37 \
+npx tsx scripts/snesmini/deploy.ts --profile <file> --ssh root@169.254.13.37 \
   --hakchi-dir /mnt/c/Users/boazp/apps/hakchi2
 ```
 

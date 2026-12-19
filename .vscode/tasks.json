@@ -373,10 +373,10 @@
 		},
 		{
 			"label": "DEPLOY · SNES Mini · game",
-			"detail": "Build one Release game and install its ROM, cover, launcher and Clover entry. Requires matching BIOS.",
+			"detail": "Install one exported Release cartridge, by its ROM path: ROM, cover, launcher and Clover entry. Requires matching BIOS.",
 			"type": "process",
 			"command": "node",
-			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--profile", "${input:miniProfile}", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:romtobuild}"],
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--profile", "${input:miniProfile}", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:miniRom}"],
 			"problemMatcher": [],
 			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
@@ -617,6 +617,11 @@
 			"id": "miniProfile",
 			"type": "promptString",
 			"description": "SNES Mini deployment profile (scripts/snesmini/README.md)"
+		},
+		{
+			"id": "miniRom",
+			"type": "promptString",
+			"description": "ROM path of an exported Release cartridge (<project>/dist/<cart>.rom)"
 		},
 		{
 			"id": "azureCarts",

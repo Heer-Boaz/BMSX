@@ -75,7 +75,7 @@ and timing still require the real SNES Mini.
 Close Hakchi on the PC and return the mini to its Clover menu. From Linux/WSL:
 
 ```bash
-npx tsx scripts/snesmini/deploy.ts -- --profile <file> \
+npx tsx scripts/snesmini/deploy.ts --profile <file> \
   --hakchi-dir /path/to/hakchi2 \
   --ssh root@169.254.13.37 --build
 ```
