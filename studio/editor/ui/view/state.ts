@@ -1,4 +1,4 @@
-import type { FontVariant } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { FontVariant } from 'bmsx-machine/render/shared/bmsx_font';
 import type { InlineFieldMetrics } from '../inline/text_field';
 import { EditorFont } from './font';
 

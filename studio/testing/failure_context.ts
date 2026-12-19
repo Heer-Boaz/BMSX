@@ -1,4 +1,4 @@
-import type { CPU } from '../../machine/ts/machine/cpu/cpu';
+import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { ScenarioRunFailure } from './scenario/result_service';
 import { TestStack } from './stack';

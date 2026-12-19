@@ -1,4 +1,4 @@
-import { decodeBinary } from '../../../machine/ts/common/serializer/binencoder';
+import { decodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { LinkedDataSymbol } from './blua32_linker';
 
 /** A Lua source a build index carries for tooling: the program's modules, and in a debug build also

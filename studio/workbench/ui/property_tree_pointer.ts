@@ -1,9 +1,9 @@
 import type { PointerHoverService, PointerHoverTarget } from '../../input/pointer/hover';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { PointerClickSequence } from '../../input/pointer/click_sequence';
 import type { PointerSnapshot } from '../../common/models';
 import type { InputFocusService, InputFocusTarget } from '../../input/focus';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { WorkbenchSurface } from '../services/windows/model';
 import type { WorkbenchSurfaceService } from '../services/windows/service';
 import { WorkbenchTooltip } from './tooltip';

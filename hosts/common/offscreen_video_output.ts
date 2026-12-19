@@ -1,5 +1,5 @@
-import type { VideoOutput, VideoOutputBounds } from '../../machine/ts/render/video_output';
-import type { RectBounds } from '../../machine/ts/common/rect';
+import type { VideoOutput, VideoOutputBounds } from 'bmsx-machine/render/video_output';
+import type { RectBounds } from 'bmsx-common/rect';
 import { WorkspaceDisplay } from './workspace_display';
 import type { PointerCursor } from './input/pointer_event';
 import { DisplayGeometry } from './display_geometry';

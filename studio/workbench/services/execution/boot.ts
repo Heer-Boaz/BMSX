@@ -1,8 +1,8 @@
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
-import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
-import { HostPauseReason, type HostExecutionControl } from '../../../../hosts/common/execution_control';
-import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { blua32MediaRequiresRebuild, bootInstalledBlua32Media, installBlua32Media,

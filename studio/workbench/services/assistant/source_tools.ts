@@ -4,7 +4,7 @@ import type { EditorDocumentMode, EditorModelEdit, EditorTextModel } from '../..
 import type { RuntimeResource } from '../../../common/resource';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
-import type { HostClock } from '../../../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { EditorDiagnostic } from '../../../common/models';
 import type { ResourceDiagnostics, ResourceDiagnosticsService } from '../diagnostics/resource_diagnostics';
 import { WorkspaceSourceContext, type CapturedWorkspaceSource } from '../working_copy/source_context';

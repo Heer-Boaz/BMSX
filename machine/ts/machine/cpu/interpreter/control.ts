@@ -1,7 +1,7 @@
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
-} from '../../../spec/blua32/cop0';
+} from 'bmsx-spec/blua32/cop0';
 import type { CPU } from '../cpu';
 import type { CallFrame } from '../frames/call_state';
 import { wordOperand } from '../values/value_arithmetic';

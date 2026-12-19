@@ -1,8 +1,8 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
-import { copy_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton, type PointerCursor } from '../../../../hosts/common/input/pointer_event';
+import { copy_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton, type PointerCursor } from 'bmsx-hosts/common/input/pointer_event';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { PointerInputSnapshot, PointerSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { ELLIPSIS, truncateMeasuredText, type TextRangeMeasure } from '../../../common/text';

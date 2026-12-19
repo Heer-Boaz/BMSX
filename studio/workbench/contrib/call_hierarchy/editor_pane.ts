@@ -1,7 +1,7 @@
 import type { CallHierarchyElement } from './tree';
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { showEditorMessage } from '../../../common/feedback_state';

@@ -1,6 +1,6 @@
-import type { Value } from '../../../../machine/ts/spec/blua32/value';
+import type { Value } from 'bmsx-spec/blua32/value';
 import { OffscreenMachine } from '../../../common/offscreen_machine';
-import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
+import { ALL_EXECUTION_DOMAINS_MASK } from 'bmsx-spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
 import { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { TestInput } from '../../../testing/input';

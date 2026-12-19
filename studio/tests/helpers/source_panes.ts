@@ -1,12 +1,12 @@
 import { MemoryStorage } from '../../workspace/memory_storage';
 import { createTestProgramCheckEngine } from './program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
-import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
+import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
 import { measureText, measureTextRange } from '../../editor/common/text/layout';
 import { clearBackgroundTasks, runBackgroundTasks } from '../../common/background_tasks';
 import type { TestContext } from 'node:test';
-import { KeyInputEvent, KeyModifier } from '../../../hosts/common/input/text';
-import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
+import { KeyInputEvent, KeyModifier } from 'bmsx-hosts/common/input/text';
+import { HeadlessClipboard } from 'bmsx-hosts/node/headless/clipboard';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { editorRuntimeState } from '../../editor/common/runtime_state';
 import { editorViewState } from '../../editor/ui/view/state';

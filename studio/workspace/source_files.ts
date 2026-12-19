@@ -1,5 +1,5 @@
 import { isAemPath } from '../language/aem/document';
-import { PROJECT_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from '../../toolchain/ts/lua/source_paths';
+import { PROJECT_EXCLUDED_DIRECTORIES, isProjectSourcePath, isRuntimeLuaSourcePath } from 'bmsx/toolchain/ts/lua/source_paths';
 import type { WorkspaceRecordProvider } from './record_provider';
 import { joinWorkspacePaths, stripProjectRootPrefix } from './path';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from 'cartlib/tools/assets';

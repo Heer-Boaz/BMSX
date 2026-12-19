@@ -1,8 +1,8 @@
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { inlineCallSiteChainsEqual } from '../../toolchain/ts/lua/compiler/inline_debug';
-import type { InlineCallSite } from '../../toolchain/ts/lua/compiler/program';
-import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { inlineCallSiteChainsEqual } from 'bmsx/toolchain/ts/lua/compiler/inline_debug';
+import type { InlineCallSite } from 'bmsx/toolchain/ts/lua/compiler/program';
+import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32SlotLiveAtPc } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
 
 export type FunctionProbe = { readonly pc: number; readonly registers: readonly number[] };
 export type FunctionProbeBinding =

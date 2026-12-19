@@ -1,20 +1,20 @@
 // Count the real owners' memory operations; fixture preparation/result inspection
 // bypass only the counters, not processRecord's actual Memory implementation.
 import assert from 'node:assert/strict';
-import { readLE32, writeLE32 } from '../../machine/ts/common/endian.ts';
-import { Memory } from '../../machine/ts/machine/memory/memory.ts';
-import { GeometryXform2Unit } from '../../machine/ts/machine/devices/geometry/xform2.ts';
-import { GeometrySat2Unit } from '../../machine/ts/machine/devices/geometry/sat2.ts';
-import type { GeometryJobState } from '../../machine/ts/machine/devices/geometry/job.ts';
+import { readLE32, writeLE32 } from 'bmsx-common/endian.ts';
+import { Memory } from 'bmsx-machine/machine/memory/memory.ts';
+import { GeometryXform2Unit } from 'bmsx-machine/machine/devices/geometry/xform2.ts';
+import { GeometrySat2Unit } from 'bmsx-machine/machine/devices/geometry/sat2.ts';
+import type { GeometryJobState } from 'bmsx-machine/machine/devices/geometry/job.ts';
 import {
     GEO_SHAPE_CONVEX_POLY, GEO_VERTEX2_BYTES, GEO_XFORM2_RECORD_BYTES,
     GEO_XFORM2_MATRIX_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_SAT2_PAIR_BYTES,
     GEO_SAT2_DESC_BYTES, GEO_SAT2_RESULT_WORDS, IO_CMD_GEO_XFORM2_BATCH,
     IO_CMD_GEO_SAT2_BATCH,
-} from '../../machine/ts/machine/devices/geometry/contracts.ts';
-import { cyclesUntilBudgetUnits } from '../../machine/ts/machine/scheduler/budget.ts';
-import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map.ts';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model.ts';
+} from 'bmsx-machine/machine/devices/geometry/contracts.ts';
+import { cyclesUntilBudgetUnits } from 'bmsx-machine/machine/scheduler/budget.ts';
+import { RAM_BASE } from 'bmsx-spec/bmsx/memory_map.ts';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model.ts';
 
 class CountedMemory extends Memory {
     public reads = 0;

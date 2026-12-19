@@ -6,11 +6,11 @@ import type { EditorTextModelService } from '../../../editor/model/model_service
 import type { EditorLuaSemanticProject } from '../../../editor/contrib/intellisense/semantic/workspace/project';
 import { getOrCreateSemanticProject } from '../../../editor/contrib/intellisense/semantic/workspace/state';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 import type { SceneSourceDefinition, SceneSourceDocument } from './model';
 import { buildSceneSourceDocument } from './source';
 import { SceneSpatialProjection, type SceneSpatialTopology } from './spatial_projection';
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { EditorSourceLocation } from '../../../editor/navigation/source_location';
 import { luaSourceLocation } from '../../../language/lua/source_location';
 import { LuaSourceReader } from '../../../language/lua/source_reader';

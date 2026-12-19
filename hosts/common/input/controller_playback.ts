@@ -4,7 +4,7 @@ import {
 	INPUT_CONTROLLER_PAD_AXIS_COUNT,
 	INPUT_CONTROLLER_PAD_COUNT,
 	type InputControllerSnapshot,
-} from '../../../machine/ts/machine/devices/input/contracts';
+} from 'bmsx-machine/machine/devices/input/contracts';
 import { inputControllerGamepadButtonBit } from './gamepad_buttons';
 import { hidKeyUsageForCode } from './hid_keys';
 

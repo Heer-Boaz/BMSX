@@ -1,5 +1,5 @@
 import type { TestContext } from 'node:test';
-import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
 import { EditorTextModelService } from '../../editor/model/model_service';
 import { resetSemanticProjects } from '../../editor/contrib/intellisense/semantic/workspace/state';
 import { CodeDocumentProjections } from '../../editor/ui/code/document_projections';

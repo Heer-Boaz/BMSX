@@ -1,5 +1,5 @@
 import type { CartEditor } from '../../cart_editor';
-import type { KeyInputEvent } from '../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { inputFocus } from '../focus';
 import { handleClipboardBindings } from '../clipboard';
 import { pointerCapture } from '../pointer/capture';

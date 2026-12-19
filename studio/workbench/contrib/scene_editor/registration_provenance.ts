@@ -1,12 +1,12 @@
-import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import type { ValueSlots } from '../../../../machine/ts/machine/cpu/values/value_slots';
-import { Bc } from '../../../../machine/ts/spec/blua32/bytecode';
-import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
-import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
-import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from '../../../../toolchain/ts/rompack/blua32_symbols';
-import type { SourceRange } from '../../../../toolchain/ts/lua/source_range';
+import type { CPU, InstructionObserverBinding } from 'bmsx-machine/machine/cpu/cpu';
+import type { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
+import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
 import { bindFunctionInstructions } from '../../../runtime/instruction_probe';
-import type { DecodedInstruction } from '../../../../toolchain/ts/rompack/disassembler';
+import type { DecodedInstruction } from 'bmsx/toolchain/ts/rompack/disassembler';
 
 export type ScenePlanRegistration = {
 	readonly planHashId: number;

@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { ValueInput } from '../../editor/ui/inline/value_input';
 import { drawValueInput } from '../../editor/ui/inline/value_input_render';
 import { editorViewState } from '../../editor/ui/view/state';

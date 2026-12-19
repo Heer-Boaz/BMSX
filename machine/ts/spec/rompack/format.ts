@@ -4,7 +4,7 @@ import {
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-} from '../spec/bmsx/rom_header';
+} from '../bmsx/rom_header';
 import {
 	CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET,
 	CART_ROM_HEADER_DATA_LENGTH_OFFSET,
@@ -15,8 +15,8 @@ import {
 	CART_ROM_HEADER_SIZE,
 	CART_ROM_HEADER_SIZE_OFFSET,
 	CART_ROM_MAGIC,
-} from '../spec/bmsx/rom_package';
-import { formatNumberAsHex } from '../common/byte_hex_string';
+} from '../bmsx/rom_package';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 
 export type CartRomHeader = {
 	headerSize: number;

@@ -1,5 +1,5 @@
-import type { RemoteInput } from '../../../../hosts/common/input/remote_input';
-import type { CapturedSurfaceImage } from '../../../../hosts/common/image';
+import type { RemoteInput } from 'bmsx-hosts/common/input/remote_input';
+import type { CapturedSurfaceImage } from 'bmsx-hosts/common/image';
 import type { EditorDisplay } from '../../../common/viewport';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import { StudioToolInputError } from './tool_input';

@@ -1,7 +1,7 @@
-import { create_rect_bounds, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import type { AnimationKeyViewport } from './key_viewport';
 import type { AnimationTrackSource } from './model';
-import { formatFloat } from '../../../../machine/ts/common/number_format';
+import { formatFloat } from 'bmsx-common/number_format';
 
 export type AnimationCurveField = 'value' | 'arrive' | 'leave';
 const enum ResolvedFields { Value = 1, Arrive = 2, Leave = 4 }

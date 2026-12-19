@@ -1,7 +1,7 @@
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
-import { CONCAT_KEY } from '../../../spec/blua32/machine_strings';
-import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
-import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from 'bmsx-spec/blua32/cop0';
+import { CONCAT_KEY } from 'bmsx-spec/blua32/machine_strings';
+import { ValueTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
+import { MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import type { CPU } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError } from '../errors';
 import { FRAME_CONT_CAT, type CallFrame } from '../frames/call_state';

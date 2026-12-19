@@ -1,5 +1,5 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { PointerSnapshot } from '../../../common/models';
 import type { TextRangeMeasure } from '../../../common/text';
 import type { InputFocusTarget } from '../../../input/focus';

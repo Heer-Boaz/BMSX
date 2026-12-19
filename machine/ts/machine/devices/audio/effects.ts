@@ -1,5 +1,5 @@
-import { readI16LE, writeLE16 } from '../../../common/endian';
-import { clamp } from '../../../common/clamp';
+import { readI16LE, writeLE16 } from 'bmsx-common/endian';
+import { clamp } from 'bmsx-common/clamp';
 import { lowSignedHalfword, highSignedHalfword, shiftRightSigned } from '../../common/numeric';
 import type { ApuEffectsState } from './save_state';
 

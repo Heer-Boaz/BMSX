@@ -1,6 +1,6 @@
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
 import { createFsmStatePath } from '../../../language/cartlib/fsm_state_path';
-import { LuaSyntaxKind, type LuaStringLiteralExpression } from '../../../../toolchain/ts/lua/syntax/ast';
+import { LuaSyntaxKind, type LuaStringLiteralExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceDocument } from './model';
 import type { StateMachineScope, StateMachineSourceDefinition, StateMachineSourceOutcome,
 	StateMachineSourcePath, StateMachineSourceTransition } from './state_machine_model';

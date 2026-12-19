@@ -1,5 +1,5 @@
-import { ThreadStatus } from '../../machine/ts/machine/cpu/frames/thread';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { ThreadStatus } from 'bmsx-machine/machine/cpu/frames/thread';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { TestFailureContext } from './failure_context';
 import type { ScenarioTestResult } from './scenario/result_service';

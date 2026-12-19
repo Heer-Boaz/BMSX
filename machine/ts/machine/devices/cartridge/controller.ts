@@ -6,7 +6,7 @@ import {
 	IO_CART_ROM_BYTE_COUNT,
 	IO_CART_RAM_BYTE_COUNT,
 	IRQ_CARTRIDGE,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import type { Memory } from '../../memory/memory';
 import type { DmaController } from '../dma/controller';
 import type { IrqController } from '../irq/controller';
@@ -14,7 +14,7 @@ import {
 	CARTRIDGE_DMA_BURST_WORD_CAPACITY,
 	CARTRIDGE_FAULT_NONE,
 	CARTRIDGE_STATUS_PRESENT,
-} from '../../../spec/bmsx/cartridge';
+} from 'bmsx-spec/bmsx/cartridge';
 import {
 	type CartridgeByteView,
 	type CartridgeCardMedia,

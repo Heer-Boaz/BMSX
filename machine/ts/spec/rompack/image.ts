@@ -7,8 +7,8 @@ import {
 	type CartManifest,
 	type CartridgeDeviceConfig,
 } from './manifest';
-import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../spec/bmsx/memory_map';
-import { CART_PACKAGE_MAX_BYTE_COUNT } from '../spec/bmsx/rom_package';
+import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../bmsx/memory_map';
+import { CART_PACKAGE_MAX_BYTE_COUNT } from '../bmsx/rom_package';
 
 export type RomImageDomain = 'system' | 'cart';
 

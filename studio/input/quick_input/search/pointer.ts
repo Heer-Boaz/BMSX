@@ -1,5 +1,5 @@
 import { pointerHover } from '../../pointer/hover';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import * as constants from '../../../common/constants';
 import type { EditorSearchController } from '../../../workbench/contrib/code_editor/find/search';
 import type { SourceInlineBars } from '../../../workbench/contrib/code_editor/inline_bar/source_inline_bars';

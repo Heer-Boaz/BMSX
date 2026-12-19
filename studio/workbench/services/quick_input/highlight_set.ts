@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import type { QuickPickHighlight } from './provider';
 
 /** Candidate match ranges; normalize only after every query term has matched. */

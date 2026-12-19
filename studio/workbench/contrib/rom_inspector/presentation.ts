@@ -1,4 +1,4 @@
-import { formatByteSize, formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
+import { formatByteSize, formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 import * as colors from '../../../common/constants';
 import { truncateMeasuredText } from '../../../common/text';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';

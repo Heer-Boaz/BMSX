@@ -1,5 +1,5 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostAudioOutput } from './audio_output';
 import type { Input } from './input/manager';
 import { HostMenuExecution, HostMenuInput, type HostOverlayMenu } from './host_overlay_menu';

@@ -1,5 +1,5 @@
-import { write_rect_bounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { write_rect_bounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import * as constants from '../../../common/constants';
 import { editorViewState } from '../../../editor/ui/view/state';
 import type { WorkbenchChromeLayout } from '../../common/layout';

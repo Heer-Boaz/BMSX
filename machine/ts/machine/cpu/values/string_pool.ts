@@ -1,18 +1,18 @@
-import { type Value } from '../../../spec/blua32/value';
-import { byteStringFromBytes, byteStringToText, writeByteString } from '../../../common/byte_string';
-import { readLE32 } from '../../../common/endian';
-import { hashBytes, hashText } from '../../../common/hash';
-import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+import { type Value } from 'bmsx-spec/blua32/value';
+import { byteStringFromBytes, byteStringToText, writeByteString } from 'bmsx-common/byte_string';
+import { readLE32 } from 'bmsx-common/endian';
+import { hashBytes, hashText } from 'bmsx-common/hash';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import {
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
-} from '../../../spec/blua32/image_format';
-import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/blua32/image_format';
+import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { Memory, MemoryByteView } from '../../memory/memory';
 import { HEAP_STRING_METADATA_OFFSET, type HeapAllocator } from '../heap/heap_allocator';
 import type { ValueSlots } from './value_slots';
 import type { LuaHeap } from '../heap/lua_heap';
-import { scanNumeral } from './numeral';
+import { scanNumeral } from 'bmsx-spec/blua32/numeral';
 import { valueNil, valueString } from './value';
 
 export type StringId = number;

@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { RuntimeErrorDetails } from '../../../runtime/fault_state';
 import type { SourceStackTraceFrame } from '../../../runtime/stack_trace';
 

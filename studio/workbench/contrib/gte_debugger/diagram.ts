@@ -1,6 +1,6 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import type { HostOverlayTransform } from '../../../../machine/ts/render/host_overlay/transform';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import type { HostOverlayTransform } from 'bmsx-machine/render/host_overlay/transform';
 import * as colors from '../../../common/constants';
 import { forEachWrappedMeasuredRange } from '../../../common/text';
 import { measureTextRange } from '../../../editor/common/text/layout';

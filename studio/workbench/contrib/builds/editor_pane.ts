@@ -1,5 +1,5 @@
-import type { Clipboard } from '../../../../hosts/common/clipboard';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { Clipboard } from 'bmsx-hosts/common/clipboard';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { InputFocusScope } from '../../../input/focus';
 import type { ContextMenuController } from '../../services/context_menu/controller';

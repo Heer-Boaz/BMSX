@@ -1,6 +1,6 @@
 import { PNG } from 'pngjs';
 import type { CapturedSurfaceImage, ImageDecoder, PngImageEncoder } from '../../common/image';
-import type { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
+import type { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 
 /** Read the actual composed CPU presentation, not the machine's game-frame history. */
 export function capturePresentedImage(backend: HeadlessGPUBackend): CapturedSurfaceImage {

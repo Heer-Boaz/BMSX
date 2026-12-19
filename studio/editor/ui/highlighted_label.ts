@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { ELLIPSIS, findMeasuredPrefixEnd } from '../../common/text';
 import { api } from '../../runtime/overlay_api';
 import { measureTextRange } from '../common/text/layout';

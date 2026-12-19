@@ -1,9 +1,9 @@
 import { SOURCE_EXECUTION_MODES, type SourceExecutionMode } from './source_debugger';
-import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import { interruptRuntimeDebuggerExecution, resumeRuntimeDebugger, RuntimeDebuggerStopReason, type SourceExecutionState, type RuntimeDebuggerState } from './debugger_state';
 import type { RuntimeDebuggerControlPlan, RuntimeDebuggerExecutionContext } from './debugger_plans';
 import type { RuntimeFaultState } from './fault_state';

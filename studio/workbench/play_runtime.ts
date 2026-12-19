@@ -1,14 +1,14 @@
-import type { HostAudioOutput } from '../../hosts/common/audio_output';
-import type { HostAudioDevice } from '../../hosts/common/audio_device';
-import { HostExecutionControl, HostPauseReason } from '../../hosts/common/execution_control';
-import { executeHostUpdate } from '../../hosts/common/machine_step';
-import type { HostFrameSession } from '../../hosts/common/frame_session';
-import type { LogOutput } from '../../hosts/common/log';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { createHostServices } from '../../hosts/common/host_machine';
-import type { SystemOutputLog } from '../../hosts/common/system_output_log';
-import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import type { HostAudioDevice } from 'bmsx-hosts/common/audio_device';
+import { HostExecutionControl, HostPauseReason } from 'bmsx-hosts/common/execution_control';
+import { executeHostUpdate } from 'bmsx-hosts/common/machine_step';
+import type { HostFrameSession } from 'bmsx-hosts/common/frame_session';
+import type { LogOutput } from 'bmsx-hosts/common/log';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import { createHostServices } from 'bmsx-hosts/common/host_machine';
+import type { SystemOutputLog } from 'bmsx-hosts/common/system_output_log';
+import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 import type { BuiltFixtureProgram } from '../testing/fixture_media';
 import { createRuntimeFaultState, hasActiveRuntimeFault, readSupervisorFaultReport } from '../runtime/fault_state';
 import { createSourceExecutionState, runtimeDebuggerExecutionIntent, willExecuteRuntimeDebuggerPlan, didExecuteRuntimeDebuggerPlan,

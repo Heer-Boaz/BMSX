@@ -7,14 +7,14 @@ import { test } from 'node:test';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { afterTest } from '../helpers/test_cleanup';
 
-import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
+import { parseCartHeader, type CartRomHeader } from 'bmsx-spec/rompack/format';
 import {
 	assertCartridgePackageFitsHardware,
 	parseCartridgePackage,
-} from '../../machine/ts/rompack/image';
-import type { CartManifest } from '../../machine/ts/rompack/manifest';
-import { CART_ROM_BASE, CART_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { CART_PACKAGE_MAX_BYTE_COUNT, CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+} from 'bmsx-spec/rompack/image';
+import type { CartManifest } from 'bmsx-spec/rompack/manifest';
+import { CART_ROM_BASE, CART_ROM_SIZE } from 'bmsx-spec/bmsx/memory_map';
+import { CART_PACKAGE_MAX_BYTE_COUNT, CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';

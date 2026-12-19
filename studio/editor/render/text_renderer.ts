@@ -1,9 +1,9 @@
 import type { EditorFont } from '../ui/view/font';
-import type { Font } from '../../../machine/ts/render/shared/bmsx_font';
+import type { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import { expandTabs as expandTabsExternal, uppercaseOutsideStrings } from '../../common/text';
 import * as constants from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
-import { ScratchBuffer } from '../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 
 let CASE_INSENSITIVE_EDITOR = true;
 

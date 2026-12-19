@@ -1,7 +1,7 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
-import type { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
+import type { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { TestInput } from './input';
 
 /** Compiled fixture operations use a physical machine, not an authoring runtime or an input facade. */

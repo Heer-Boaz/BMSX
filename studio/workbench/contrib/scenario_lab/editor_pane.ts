@@ -1,9 +1,9 @@
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { WorkbenchSplitControl } from '../../ui/split_control';
 import { scrollWorkbenchList, workbenchListContainsPosition } from '../../ui/list_view';
 import { drawWorkbenchSplit } from '../../render/split_view';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import { ScenarioTargetInspection } from './target_inspection';
 import { WorkbenchPropertyInspector } from '../../ui/property_inspector/control';
 import { drawWorkbenchPropertyInspector } from '../../render/property_inspector';
@@ -15,7 +15,7 @@ import { measureText, measureTextRange } from '../../../editor/common/text/layou
 import { pointerHover } from '../../../input/pointer/hover';
 import type { EditorTextSelection } from '../../../editor/navigation/text_selection';
 import { ScenarioLabNavigationSelection } from './navigation_selection';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { editorViewState } from '../../../editor/ui/view/state';
 import type { IdeCommandController } from '../../../commands/controller';

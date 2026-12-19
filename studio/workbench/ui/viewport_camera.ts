@@ -1,4 +1,4 @@
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 export type ViewportCameraPoint = { originX: number; originY: number; originZ: number; x: number; y: number; z: number };
 

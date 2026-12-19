@@ -1,7 +1,7 @@
 import { executeBehaviorGraphNavigation } from './graph_navigation';
 import { executeStateGraphNavigation } from './state_graph_navigation';
-import { clamp } from '../../../../machine/ts/common/clamp';
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import { clamp } from 'bmsx-common/clamp';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import {
 	findVisibleRowIndex,
 	rebuildBehaviorLensRows,

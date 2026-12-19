@@ -1,7 +1,7 @@
 import { generateUuid } from '../common/uuid';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { BuiltFixtureProgram } from './fixture_media';
-import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 import type { ResourceDomain } from '../common/resource';
 import { InspectionValues } from '../runtime/inspection_values';
 import { runtimeLuaFrameScopes, type RuntimeLuaFrameScope } from '../runtime/lua_inspection';

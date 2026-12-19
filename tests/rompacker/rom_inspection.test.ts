@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import type { CartRomHeader } from '../../machine/ts/rompack/format';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
+import type { CartRomHeader } from 'bmsx-spec/rompack/format';
 import { inspectRom, romDataSymbolEntries, romEntryByteLength, romEntryIntersectsRange, romHeaderEntries, type RomEntry } from '../../toolchain/ts/rompack/rom_inspection';
 
 const header: CartRomHeader = {

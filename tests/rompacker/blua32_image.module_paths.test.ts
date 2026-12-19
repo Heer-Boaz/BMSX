@@ -1,4 +1,4 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -11,9 +11,9 @@ import {
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from 'bmsx-spec/bmsx/rom_header';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { createTestBlua32PairCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { resolveLuaEntryModuleIndex } from '../../toolchain/ts/lua/entry_module';

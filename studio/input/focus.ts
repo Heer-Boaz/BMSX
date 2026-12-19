@@ -1,10 +1,10 @@
-import type { ClipboardTarget } from '../../hosts/common/clipboard';
+import type { ClipboardTarget } from 'bmsx-hosts/common/clipboard';
 import type { EditorCommandId, EditorCommandRunner } from '../common/commands';
-import type { PlayerInput } from '../../hosts/common/input/player';
-import type { KeyInputEvent, TextInputTarget } from '../../hosts/common/input/text';
-import type { RectBounds } from '../../machine/ts/common/rect';
-import type { InputRecipient } from '../../hosts/common/input/channel';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
+import type { KeyInputEvent, TextInputTarget } from 'bmsx-hosts/common/input/text';
+import type { RectBounds } from 'bmsx-common/rect';
+import type { InputRecipient } from 'bmsx-hosts/common/input/channel';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { FrameBitmap } from '../common/frame_bitmap';
 import { WORKBENCH_POINTER_SCOPE, type PointerCaptureScope } from './pointer/capture';
 import type { InputInteraction } from './interaction';

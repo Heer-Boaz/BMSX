@@ -1,6 +1,6 @@
 import * as colors from '../../common/constants';
 import type { WorkbenchGraphViewport } from '../ui/graph/viewport';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { api } from '../../runtime/overlay_api';
 import { GRAPH_NODE_PADDING } from '../ui/graph/model';
 import type { WorkbenchGraphNodeDragFeedback } from '../ui/graph/drag';

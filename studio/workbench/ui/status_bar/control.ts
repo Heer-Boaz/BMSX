@@ -1,7 +1,7 @@
-import type { Clipboard } from '../../../../hosts/common/clipboard';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import type { Clipboard } from 'bmsx-hosts/common/clipboard';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandRunner } from '../../../common/commands';
 import { editorFeedbackState } from '../../../common/feedback_state';
 import type { PointerInputSnapshot } from '../../../common/models';

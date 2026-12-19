@@ -1,5 +1,5 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { ELLIPSIS, truncateMeasuredText } from '../../../common/text';
 import type { EditorFont } from '../../../editor/ui/view/font';
 import type { WorkbenchStatusItem } from '../../common/status_bar';

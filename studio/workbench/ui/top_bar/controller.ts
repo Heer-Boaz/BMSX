@@ -1,6 +1,6 @@
-import { point_in_rect } from '../../../../machine/ts/common/rect';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { point_in_rect } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { IdeCommandController } from '../../../commands/controller';
 import type { PointerSnapshot } from '../../../common/models';
 import type { ContextMenuController } from '../../services/context_menu/controller';
@@ -15,7 +15,7 @@ import { measureText, measureTextRange } from '../../../editor/common/text/layou
 import { WorkbenchTooltip } from '../tooltip';
 import type { WorkbenchSurfaceService } from '../../services/windows/service';
 import type { WorkbenchSurface } from '../../services/windows/model';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 /** Menubar coordinates headers; the shared popup owns all dropdown interaction. */
 export class MenubarController {

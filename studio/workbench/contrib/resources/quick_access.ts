@@ -1,4 +1,4 @@
-import { KeyModifier } from '../../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { CartEditor } from '../../../cart_editor';
 import type { RuntimeResource } from '../../../common/resource';
 import { editorTextModelService } from '../../../editor/model/model_service';

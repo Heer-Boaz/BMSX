@@ -1,13 +1,13 @@
-import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+import { ValueTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
-import { CART_ROM_BASE } from '../../../spec/bmsx/memory_map';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { Memory } from '../../memory/memory';
 import {
 	BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET, BLUA32_PROTO_NUMPARAMS_OFFSET,
 	BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEBC_OFFSET, BLUA32_PROTO_SIZEKGC_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET,
 	BLUA32_PROTO_UV_OFFSET, BLUA32_PROTO_VARARG,
-} from '../../../spec/blua32/image_format';
-import { CART_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+} from 'bmsx-spec/blua32/image_format';
+import { CART_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 
 // lj_obj.h GCproto, read in place. A function names its prototype by the
 // guest address of bc[0] (GCfuncL.pc): the header lies BLUA32_PROTO_SIZE

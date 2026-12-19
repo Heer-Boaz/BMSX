@@ -1,7 +1,7 @@
 import type { EditorGroupView } from '../../services/editor/editor_group';
-import { formatByteSize, formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
-import { point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { formatByteSize, formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+import { point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { EditorCommandId, EditorCommandRunner } from '../../../common/commands';
 import type { DisposableStore } from '../../../common/lifecycle';
 import * as colors from '../../../common/constants';

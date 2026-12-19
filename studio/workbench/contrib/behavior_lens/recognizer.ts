@@ -1,5 +1,5 @@
-import type { LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
-import type { LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
+import type { LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import { collectBehaviorRegistrations, type BehaviorRegistration } from './registrations';
 import { buildActionEffectBody } from './action_effect';

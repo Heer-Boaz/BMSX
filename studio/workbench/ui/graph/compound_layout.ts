@@ -1,7 +1,7 @@
 import type { ElkExtendedEdge, ElkNode } from 'elkjs/lib/elk-api';
 import type { GraphLayoutEngine } from '../../services/graph_layout/engine';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { createWorkbenchGraphEdge, createWorkbenchGraphLabel, createWorkbenchGraphModel, type WorkbenchGraphEdge,
 	type WorkbenchGraphLabel, type WorkbenchGraphModel, type WorkbenchGraphNode } from './model';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { instructionABC, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { instructionABC, readInstructionWord, writeInstructionWord } from 'bmsx-spec/blua32/instruction_format';
 
 test('BLua32 instruction words remain unsigned raw 32-bit words', () => {
 	const word = instructionABC(0xff, 0xff, 0xff, 0xff);

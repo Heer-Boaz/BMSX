@@ -1,6 +1,6 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import type { GPUBackend } from '../../machine/ts/render/backend/backend';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
 import type { HostAudioOutput } from './audio_output';
 import type { RenderPresentationState } from './presentation_state';
 import type { HostFrameSession } from './frame_session';

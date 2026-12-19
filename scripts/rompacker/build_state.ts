@@ -6,7 +6,7 @@ import { resolveReadPath, type FileAccess } from '../lib/file_access';
 
 const TOOLCHAIN_EXTENSIONS = new Set(['.ts', '.glsl', '.wgsl', '.js', '.jsx', '.tsx', '.html', '.css', '.json', '.xml', '.lua']);
 /** The code a ROM build runs: its recipe depends on it. */
-export const TOOLCHAIN_ROOTS = ['machine/ts/common', 'machine/ts/rompack', 'machine/ts/spec',
+export const TOOLCHAIN_ROOTS = ['machine/ts/common', 'machine/ts/spec',
 	'scripts/rompacker', 'scripts/lib', 'toolchain/ts',
 	'package.json', 'package-lock.json', 'scripts/tsconfig.json', 'tsconfig.base.json', 'tsconfig.json'];
 

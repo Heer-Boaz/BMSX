@@ -1,6 +1,6 @@
-import { APU_SAMPLE_RAM_BYTES, APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
+import { APU_SAMPLE_RAM_BYTES, APU_SAMPLE_RATE_HZ } from 'bmsx-spec/audio/apu';
 import { IO_APU_FAULT_CODE, IO_APU_FAULT_DETAIL, IO_APU_FAULT_ACK, IO_APU_MUSIC_TIME,
-	IO_APU_SAMPLE_SEQUENCE, IO_APU_TRANSFER_DATA, IRQ_APU } from '../../../spec/bmsx/io';
+	IO_APU_SAMPLE_SEQUENCE, IO_APU_TRANSFER_DATA, IRQ_APU } from 'bmsx-spec/bmsx/io';
 import { toSignedWord } from '../../common/numeric';
 import type { CPU } from '../../cpu/cpu';
 import { IoWriteStorage, type Memory } from '../../memory/memory';

@@ -1,10 +1,10 @@
 // Exercise the actual CPU's logical accounting for recursive stack slots and
 // image globals. This is not an ASIC size estimate or a large-name test.
 import { linkRawTestSystemBlua32, createTestSystemCpu } from '../../tests/helpers/blua32';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { ValueTag } from '../../machine/ts/machine/cpu/values/value';
-import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/frames/thread';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
+import { INSTRUCTION_BYTES, writeInstruction } from 'bmsx-spec/blua32/instruction_format';
+import { ValueTag } from 'bmsx-machine/machine/cpu/values/value';
+import { THREAD_STACK_SLOT_BYTES } from 'bmsx-machine/machine/cpu/frames/thread';
 
 const text = new Uint8Array(3 * INSTRUCTION_BYTES);
 writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0);

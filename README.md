@@ -86,10 +86,26 @@ The [authoring guide](docs/manual/README.md) describes source conventions.
 
 ## Project Layout
 
+The TypeScript source is split into packages, built from one commit. A
+package reaches another only by name, through its exports, and only if it
+declares it; `npm run audit` enforces this.
+
+| Package | Directory | Depends on |
+| --- | --- | --- |
+| `bmsx-common` | `machine/ts/common` | — |
+| `bmsx-spec` | `machine/ts/spec` | common |
+| `bmsx` (toolchain, BIOS ROM) | repository root | spec, common |
+| `bmsx-machine` | `machine/ts` | spec, common |
+| `bmsx-hosts` | `hosts` | machine, spec, common |
+| `cartlib` | `cartlib` | bmsx, spec, common |
+| `studio` | `studio` | all of the above |
+
 - `machine/ts/machine`: TypeScript CPU, memory, MMIO bus, device controllers, program loader, and runtime lifecycle
-- `machine/ts/common`: low-level shared helpers
+- `machine/ts/spec`: architecture definitions and BMSX binary formats shared by the toolchain and the machine
+- `machine/ts/common`: generic byte, number, hash, and serialization helpers
 - `machine/ts/audio`: host-side audio playback/output code, not the machine audio device
-- `ide`: editor, terminal, workbench, and IDE runtime tooling
+- `toolchain/ts`: BLua32 compiler, linker, and ROM image builders
+- `studio`: editor, terminal, workbench, and Studio tooling
 - `machine/bios`: the guest system-ROM source, organized by BIOS responsibility
 - `cartlib`: independent cartridge software, not installed BIOS or firmware; linked into carts that choose to use it
 - `hosts/browser`: browser player/product owners
@@ -100,7 +116,6 @@ The [authoring guide](docs/manual/README.md) describes source conventions.
 - `carts`: Lua cart software for the machine and cart-local resources
 - `scripts/rompacker`: BIOS/cart compiler, linker, asset, and ROM builders
 - `scripts/products`: deployable player, Studio, Node, and libretro product builders
-- `scripts/bootrom`: Node player and tooling entrypoints
 - `dist`: generated ROMs and runtime artifacts
 
 ## Build Model

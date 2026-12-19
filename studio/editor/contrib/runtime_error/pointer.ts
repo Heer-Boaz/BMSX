@@ -1,5 +1,5 @@
 import { pointerHover, type PointerHoverTarget } from '../../../input/pointer/hover';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import * as constants from '../../../common/constants';
 import { computeRuntimeErrorOverlayMaxWidth } from '../../common/text/layout';
 import type { PointerSnapshot } from '../../../common/models';

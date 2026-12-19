@@ -1,8 +1,8 @@
 import { serviceNextGxBackendRequest } from './machine_step';
-import { clamp } from '../../machine/ts/common/clamp';
-import { HistoryMode, HistorySeekResult, type HistoryOptions } from '../../machine/ts/machine/runtime/history/history';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import { clamp } from 'bmsx-common/clamp';
+import { HistoryMode, HistorySeekResult, type HistoryOptions } from 'bmsx-machine/machine/runtime/history/history';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostAudioOutput } from './audio_output';
 import { LogLevel, type LogOutput } from './log';
 import type { RenderPresentationState } from './presentation_state';

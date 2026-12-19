@@ -1,7 +1,7 @@
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { romEntryByteLength, romEntryIntersectsRange, type RomEntry, type RomInspection } from '../../toolchain/ts/rompack/rom_inspection';
 import type { InspectedRom } from './shared';
-import { clamp } from '../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import { bufferSegmentGlyph, buildBufferBarModel, type BufferBarCell, type BufferBarModel, type BufferHitRegion, type BufferLegendEntry, type BufferRegion } from './asciiart';
 import {
 	buildEntryView,

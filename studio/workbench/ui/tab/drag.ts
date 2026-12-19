@@ -1,9 +1,9 @@
 import * as constants from '../../../common/constants';
 import type { PointerInputSnapshot } from '../../../common/models';
-import type { KeyModifier } from '../../../../hosts/common/input/text';
+import type { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { PointerCaptureService, PointerCaptureScope, PointerCaptureTarget } from '../../../input/pointer/capture';
 import { copyPointerInputSnapshot } from '../../../input/pointer/frame';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { EditorTabGroupModel } from './group_model';
 import type { EditorInput } from '../../common/editor_inputs';
 import type { ProspectiveEditorOpenSource } from '../../services/editor/editor_opening';

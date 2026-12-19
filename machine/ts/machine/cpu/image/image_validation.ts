@@ -1,6 +1,6 @@
-import { readLE32 } from '../../../common/endian';
-import { hashBytes } from '../../../common/hash';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../../spec/blua32/execution_domain';
+import { readLE32 } from 'bmsx-common/endian';
+import { hashBytes } from 'bmsx-common/hash';
+import { SYSTEM_EXECUTION_DOMAIN_ID } from 'bmsx-spec/blua32/execution_domain';
 import {
 	BLUA32_GLOBAL_CONST,
 	BLUA32_GLOBAL_LINKED,
@@ -21,21 +21,21 @@ import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_FREE_OFFSET, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_BORDER_OFFSET, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_NODE_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE, blua32TableTemplateBytes,
-} from '../../../spec/blua32/image_format';
+} from 'bmsx-spec/blua32/image_format';
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD,
-} from '../../../spec/blua32/table_format';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag } from '../../../spec/blua32/value';
-import { staticTableBorder } from '../../../spec/blua32/static_table';
+} from 'bmsx-spec/blua32/table_format';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag } from 'bmsx-spec/blua32/value';
+import { staticTableBorder } from 'bmsx-spec/blua32/static_table';
 import {
 	CARTRIDGE_FAULT_CONSTANT, CARTRIDGE_FAULT_TEXT, CARTRIDGE_FAULT_GLOBAL_NAME, CARTRIDGE_FAULT_IMAGE_HEADER,
 	CARTRIDGE_FAULT_NONE, CARTRIDGE_FAULT_STRING_DIRECTORY, CARTRIDGE_FAULT_TEMPLATE,
-} from '../../../spec/bmsx/cartridge';
-import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/cartridge';
+import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { Blua32ExecutionBoot } from '../../execution_address_space';
 import type { Memory } from '../../memory/memory';
 import type { ExecutionImageFault } from './execution_image';
-import { BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
+import { BUILTIN_FUNCTION_COUNT } from 'bmsx-spec/blua32/builtin';
 import type { GlobalBank } from '../global_bank';
 import type { StringPool } from '../values/string_pool';
 import { valueIsNaN } from '../values/value';

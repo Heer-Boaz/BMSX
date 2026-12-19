@@ -1,6 +1,6 @@
 import type { AssistantEntry } from '../../services/assistant/transcript';
 import type { WorkspaceEditProposalState } from '../../services/working_copy/workspace_edit';
-import { clamp } from '../../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import { FenwickPrefix } from '../../../common/fenwick';
 import { MarkdownDocument, TextStyle } from '../../../common/markdown/model';
 import { MarkdownLayout, type MarkdownRow, type StyledMeasure } from '../../../common/markdown/layout';

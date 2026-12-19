@@ -2,25 +2,25 @@ import {
 	describeBlua32InstructionAtPc,
 	describeMappedBlua32InstructionAtPc,
 	type InstructionOperandDebugInfo,
-} from '../../toolchain/ts/rompack/disassembler';
-import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+} from 'bmsx/toolchain/ts/rompack/disassembler';
+import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { formatValueSnapshot, type ValueSnapshot } from '../runtime/value_snapshot';
-import { LogLevel, type LogOutput } from '../../hosts/common/log';
+import { LogLevel, type LogOutput } from 'bmsx-hosts/common/log';
 import {
 	recordSupervisorFault,
 	type RuntimeCpuFaultFrame,
 	type RuntimeFaultState,
 } from '../runtime/fault_state';
 import type { RuntimeSourceState } from '../runtime/sources';
-import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 import {
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
-} from '../../machine/ts/spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 
 function formatInstructionOperandDebug(
 	operand: InstructionOperandDebugInfo,

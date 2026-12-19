@@ -9,7 +9,7 @@ import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { createLoadedProjectSourceCatalog } from '../runtime/sources';
 import { showEditorMessage } from '../common/feedback_state';
 import { HttpConversationObserver } from './conversation_observer';
-import { captureCanvasImage, decodeImage, encodePngImage } from '../../hosts/browser/image';
+import { captureCanvasImage, decodeImage, encodePngImage } from 'bmsx-hosts/browser/image';
 import { StudioUiService } from '../workbench/services/assistant/ui_tools';
 import { AssistantHttpConnection } from './assistant_connection';
 import { StudioServerConnection } from './server_connection';
@@ -22,9 +22,9 @@ import {
 	prepareBrowserStartup,
 	browserCartridgePath, fetchBuffer,
 	showBrowserBootError,
-} from '../../hosts/browser/boot';
-import { BrowserClipboard } from '../../hosts/browser/clipboard';
-import { BrowserTextInput } from '../../hosts/browser/text_input';
+} from 'bmsx-hosts/browser/boot';
+import { BrowserClipboard } from 'bmsx-hosts/browser/clipboard';
+import { BrowserTextInput } from 'bmsx-hosts/browser/text_input';
 import { reportClipboardFailure } from '../input/clipboard';
 import { HttpWorkspaceRecordProvider } from './workspace_records';
 import { IndexedDbWorkspaceRecordProvider } from './indexeddb_workspace_records';
@@ -34,7 +34,7 @@ import { IdeMicrotaskQueue } from '../common/microtask_queue';
 import { prepareWorkbenchRuntime } from '../workbench/machine_runtime';
 import { persistWorkspaceSessionLocally } from '../workbench/workspace/storage';
 import { runWorkbenchHostFrame } from '../workbench/host_frame';
-import { createBrowserMachine, runBrowserFrames } from '../../hosts/browser/machine';
+import { createBrowserMachine, runBrowserFrames } from 'bmsx-hosts/browser/machine';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 

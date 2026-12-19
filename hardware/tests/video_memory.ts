@@ -1,7 +1,7 @@
 // Probe the actual address owner; do not copy its address encoding here.
 import assert from 'node:assert/strict';
 import { gxGpuLocalMemoryAddress32, gxGpuLocalMemoryAddressGpu24 }
-    from '../../machine/ts/machine/devices/gx/gpu_local_memory.ts';
+    from 'bmsx-machine/machine/devices/gx/gpu_local_memory.ts';
 
 let checks = 0;
 // All low-coordinate residues. Higher page/block/base terms are even.

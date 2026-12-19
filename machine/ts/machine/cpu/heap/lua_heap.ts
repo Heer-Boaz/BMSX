@@ -1,4 +1,4 @@
-import { type Value } from '../../../spec/blua32/value';
+import { type Value } from 'bmsx-spec/blua32/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../errors';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from './heap_allocator';
 import { GC_PACE_PAY_AT, GcPhase } from './gc_heap';

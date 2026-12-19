@@ -1,5 +1,5 @@
-import type { HostClock, TimerHandle } from '../../../../hosts/common/clock';
-import { LogLevel, type LogOutput } from '../../../../hosts/common/log';
+import type { HostClock, TimerHandle } from 'bmsx-hosts/common/clock';
+import { LogLevel, type LogOutput } from 'bmsx-hosts/common/log';
 import type { EditorTextModelReplacement, EditorTextModelService } from '../../../editor/model/model_service';
 import { EditorTextModel } from '../../../editor/model/text_model';
 import { getTextSnapshot } from '../../../editor/text/source_text';

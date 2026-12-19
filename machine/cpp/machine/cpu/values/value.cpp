@@ -1,6 +1,6 @@
 #include "machine/cpu/values/value.h"
 #include "machine/cpu/values/string_pool.h"
-#include "machine/cpu/values/numeral.h"
+#include "spec/blua32/numeral.h"
 #include "machine/cpu/errors.h"
 #include "common/number_format.h"
 #include "spec/blua32/machine_strings.h"

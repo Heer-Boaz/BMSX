@@ -1,4 +1,4 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { RuntimeDebuggerPlanResult, type RuntimeDebuggerControlPlan } from './debugger_plans';
 
 /** Publish submitted GPU work at a real video edge without resuming the stopped

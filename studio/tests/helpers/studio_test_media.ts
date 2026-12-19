@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
+import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { readExportedRomBuildFiles } from 'cartlib/tools/resources';
 import type { RomBuildFiles } from 'cartlib/tools/media';
 

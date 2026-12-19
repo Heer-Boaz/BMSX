@@ -1,4 +1,4 @@
-import type { Vec2 } from '../../common/vector';
+import type { Vec2 } from 'bmsx-common/vector';
 
 export const TEXTURE_WRAP_CLAMP_TO_EDGE = 0x812f;
 export const TEXTURE_FILTER_NEAREST = 0x2600;

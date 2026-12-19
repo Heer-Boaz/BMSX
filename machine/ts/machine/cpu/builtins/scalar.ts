@@ -1,14 +1,14 @@
 import type { CPU } from '../cpu';
 import type { ValueSlots } from '../values/value_slots';
-import { type Value, ValueTag, canonicalTableKey, valueFromTag } from '../../../spec/blua32/value';
-import { MachineString, METATABLE_KEY, luaTypeName, machineString } from '../../../spec/blua32/machine_strings';
-import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from '../../../spec/blua32/builtin';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
+import { type Value, ValueTag, canonicalTableKey, valueFromTag } from 'bmsx-spec/blua32/value';
+import { MachineString, METATABLE_KEY, luaTypeName, machineString } from 'bmsx-spec/blua32/machine_strings';
+import { BuiltinFunctionId as Id, BUILTIN_FUNCTION_COUNT } from 'bmsx-spec/blua32/builtin';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_READ_ONLY_TABLE } from 'bmsx-spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
 import { asInteger, valueIsInteger, valueFloat, isNil, valueTable, valueIsNaN, valueBool, valueInteger, valueNil, valuesEqual, valueString } from '../values/value';
-import { luaSin, luaCos, luaTan } from '../../../spec/blua32/trig';
-import { luaAsin, luaAcos, luaAtan, luaAtan2 } from '../../../spec/blua32/inverse_trig';
-import { luaExp, luaLog, luaLog2, luaLog10 } from '../../../spec/blua32/exp_log';
+import { luaSin, luaCos, luaTan } from 'bmsx-spec/blua32/trig';
+import { luaAsin, luaAcos, luaAtan, luaAtan2 } from 'bmsx-spec/blua32/inverse_trig';
+import { luaExp, luaLog, luaLog2, luaLog10 } from 'bmsx-spec/blua32/exp_log';
 import { valueUnaryMath } from '../values/value_arithmetic';
 import { libraryInteger, libraryNumber, libraryToInteger } from './string_library';
 

@@ -1,7 +1,7 @@
-import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
-import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
-import { asStringId, valueString, valueToString } from '../../machine/ts/machine/cpu/values/value';
-import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { valuePayload, type Value } from 'bmsx-spec/blua32/value';
+import type { ExecutionHook } from 'bmsx-machine/machine/cpu/cpu';
+import { asStringId, valueString, valueToString } from 'bmsx-machine/machine/cpu/values/value';
+import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
 import type { BuiltFixtureProgram } from './fixture_media';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import { TestFailureContext } from './failure_context';

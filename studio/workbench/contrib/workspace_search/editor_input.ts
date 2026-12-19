@@ -1,5 +1,5 @@
 import { WorkspaceSearchPresentation } from './render';
-import type { HostClock, TimerHandle } from '../../../../hosts/common/clock';
+import type { HostClock, TimerHandle } from 'bmsx-hosts/common/clock';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { ReadonlyEditorInput } from '../../common/editor_input';

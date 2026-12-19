@@ -1,7 +1,7 @@
 import { consumeIdeKey } from '../../../../input/keyboard/key_input';
 import { isKeyJustPressed } from '../../../../input/keyboard/key_input';
 import type { RenameController } from './controller';
-import type { KeyInputEvent } from '../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleRenameControllerInput(
 	playerInput: KeyInputEvent,

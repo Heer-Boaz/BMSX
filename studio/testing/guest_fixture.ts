@@ -1,11 +1,11 @@
-import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { type Value, valuePayload } from 'bmsx-spec/blua32/value';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 
-import { valueNil, valueString } from '../../machine/ts/machine/cpu/values/value';
-import { CpuExecutionResult } from '../../machine/ts/machine/runtime/cpu_executor';
-import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
+import { valueNil, valueString } from 'bmsx-machine/machine/cpu/values/value';
+import { CpuExecutionResult } from 'bmsx-machine/machine/runtime/cpu_executor';
+import type { FrameState } from 'bmsx-machine/machine/runtime/frame/state';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import { buildModuleSlotName } from 'bmsx/toolchain/ts/lua/module_path';
 import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from './test_cartridge';
 
 const EXECUTION_SLOT = buildModuleSlotName(TEST_EXECUTION_MODULE_PATH);

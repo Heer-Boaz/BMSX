@@ -1,8 +1,8 @@
-import { HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
+import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 import { runtimeDebuggerExecutionRequested, type SourceExecutionState } from './debugger_state';
 import type { RuntimeFaultState } from './fault_state';
 import type { SuspendedGuestSession } from './suspended_guest';

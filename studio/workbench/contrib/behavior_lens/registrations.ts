@@ -1,7 +1,7 @@
-import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData, LuaCallSite } from '../../../../toolchain/ts/lua/semantic/model';
-import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from '../../../../toolchain/ts/lua/semantic/module_bindings';
-import type { LuaModuleImportQuery } from '../../../../toolchain/ts/lua/semantic/module_import_query';
+import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData, LuaCallSite } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
+import type { LuaModuleImportQuery } from 'bmsx/toolchain/ts/lua/semantic/module_import_query';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import type { BehaviorKind, BehaviorRegistrationSource } from './model';

@@ -1,7 +1,7 @@
-import { f32BitsToNumber, numberToF32Bits } from '../../../common/float32';
+import { f32BitsToNumber, numberToF32Bits } from 'bmsx-common/float32';
 import type { Memory } from '../../memory/memory';
 import type { MemoryWordCounters } from '../../memory/word_counters';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { geometryByteAddr, geometryByteSpanFits, geometryIndexedAddr, geometryIndexedSpanFits } from './addressing';
 import {
 	GEO_FAULT_BAD_RECORD_FLAGS,

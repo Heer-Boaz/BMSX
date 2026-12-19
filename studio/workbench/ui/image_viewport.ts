@@ -1,6 +1,6 @@
-import { clamp } from '../../../machine/ts/common/clamp';
-import { create_rect_bounds, write_rect_bounds } from '../../../machine/ts/common/rect';
-import type { HostOverlayTransform } from '../../../machine/ts/render/host_overlay/transform';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
+import type { HostOverlayTransform } from 'bmsx-machine/render/host_overlay/transform';
 import { SCROLLBAR_WIDTH } from '../../common/constants';
 import { Scrollbar } from './scrollbar';
 

@@ -2,12 +2,12 @@
 // composition use the actual TS scanout row owners, with separate memories so
 // that constructing a blend oracle does not alter the source image.
 import {readFileSync} from 'node:fs';
-import {writeGenericCircuitRows} from '../../machine/ts/render/backend/software/gx_gpu_scanout_specialized.generated';
+import {writeGenericCircuitRows} from 'bmsx-machine/render/backend/software/gx_gpu_scanout_specialized.generated';
 import {GxGpuPcrtcTiming,GxGpuPcrtcScanout,GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB as RGB,GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA as RGBA,
  GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA as ALPHA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB as SRC_RGB,
  GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA as SRC_RGBA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB as C_RGB,
- GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA} from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import {GX_GPU_PCRTC_RESET_CONFIG_WORDS} from '../../machine/ts/spec/gx/pcrtc';
+ GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA} from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import {GX_GPU_PCRTC_RESET_CONFIG_WORDS} from 'bmsx-spec/gx/pcrtc';
 const sat=process.argv.includes('--saturate');const rows=readFileSync('build/tests/gfx-pcrtc-window-vectors.txt','utf8').trim().split('\n').slice(1).map(v=>v.split(' ').map(x=>parseInt(x,16)>>>0));
 const count=sat?256:rows.length;let seed=0x76e7bc21;function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function hex(v:number){return(v>>>0).toString(16).padStart(8,'0');}

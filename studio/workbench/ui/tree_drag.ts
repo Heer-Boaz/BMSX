@@ -1,7 +1,7 @@
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
-import type { KeyModifier } from '../../../hosts/common/input/text';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import type { KeyModifier } from 'bmsx-hosts/common/input/text';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { POINTER_DRAG_ACTIVATION_THRESHOLD } from '../../common/constants';
 import type { PointerInputSnapshot } from '../../common/models';
 import type { PointerCaptureScope, PointerCaptureService, PointerCaptureTarget } from '../../input/pointer/capture';

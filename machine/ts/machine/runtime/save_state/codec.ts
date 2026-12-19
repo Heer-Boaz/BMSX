@@ -1,7 +1,7 @@
-import type { Value } from '../../../spec/blua32/value';
+import type { Value } from 'bmsx-spec/blua32/value';
 import type { PendingMemoryKind } from '../../cpu/interpreter/memory_operation';
-import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
-import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
+import type { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
+import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from 'bmsx-common/serializer/binary_stream';
 import type { MachineSaveState } from '../../save_state';
 import type { CpuRuntimeState } from '../../cpu/cpu';
 import type { IrqControllerState } from '../../devices/irq/save_state';
@@ -30,13 +30,13 @@ import type { FrameLoopStateSnapshot } from '../frame/loop';
 import type { FrameState } from '../frame/state';
 import type { RuntimeSaveMachineState } from '../save_machine_state';
 import type { RuntimeSaveState } from '../save_state';
-import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
-import { APU_SAMPLE_RAM_BYTES } from '../../../spec/audio/apu';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import { APU_SAMPLE_RAM_BYTES } from 'bmsx-spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { INPUT_CONTROLLER_KEY_WORD_COUNT, INPUT_CONTROLLER_PAD_AXIS_COUNT, INPUT_CONTROLLER_PAD_COUNT } from '../../devices/input/contracts';
-import { GX_GPU_PCRTC_COMPOSITION_WORD_COUNT, GX_GPU_PCRTC_CONFIG_WORD_COUNT } from '../../../spec/gx/pcrtc';
+import { GX_GPU_PCRTC_COMPOSITION_WORD_COUNT, GX_GPU_PCRTC_CONFIG_WORD_COUNT } from 'bmsx-spec/gx/pcrtc';
 import { GX_GTE_CONTROL_REGISTER_COUNT, GX_GTE_DATA_REGISTER_COUNT, GX_GTE_PLUS_REGISTER_COUNT } from '../../devices/gx/gte';
 
 // BMSX identifies the container. Only the current payload layout is accepted.

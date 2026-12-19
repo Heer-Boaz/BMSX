@@ -1,4 +1,4 @@
-import { gxGpuVramYAddress } from '../../../spec/gx/vram';
+import { gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import {
 	GX_GPU_DISPLAY_MODE_RGB24_BIT,
 	GX_GPU_DISPLAY_MODE_VERTICAL_INTERLACE_BIT,
@@ -6,7 +6,7 @@ import {
 	GX_GPU_VERTICAL_DISPLAY_RANGE_END_MASK,
 	GX_GPU_VERTICAL_DISPLAY_RANGE_END_SHIFT,
 	GX_GPU_VERTICAL_DISPLAY_RANGE_START_MASK,
-} from '../../../spec/gx/gp1';
+} from 'bmsx-spec/gx/gp1';
 export const GX_GPU_SCANOUT_INTERPRETATION_MASK = GX_GPU_DISPLAY_MODE_VERTICAL_RESOLUTION_BIT
 	| GX_GPU_DISPLAY_MODE_RGB24_BIT
 	| GX_GPU_DISPLAY_MODE_VERTICAL_INTERLACE_BIT;

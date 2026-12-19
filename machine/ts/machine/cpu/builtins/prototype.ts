@@ -1,12 +1,12 @@
-import { Bc } from '../../../spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 import {
 	BLUA32_KGC_SIZE, BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_GCLIST_OFFSET, BLUA32_PROTO_K_OFFSET,
 	BLUA32_PROTO_NUMPARAMS_OFFSET, BLUA32_PROTO_SIZE, BLUA32_PROTO_SIZEBC_OFFSET, BLUA32_PROTO_SIZEKGC_OFFSET,
 	BLUA32_PROTO_SIZEKN_OFFSET, BLUA32_PROTO_SIZEPT_OFFSET, BLUA32_PROTO_SIZEUV_OFFSET, BLUA32_PROTO_UV_OFFSET, BLUA32_PROTO_VARARG,
 	BLUA32_UV_SIZE, blua32ProtoLayout,
-} from '../../../spec/blua32/image_format';
-import { instructionA, instructionOp } from '../../../spec/blua32/instruction_format';
-import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/image_format';
+import { instructionA, instructionOp } from 'bmsx-spec/blua32/instruction_format';
+import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import * as Closure from '../frames/closure';
 import * as Upvalue from '../frames/upvalue';

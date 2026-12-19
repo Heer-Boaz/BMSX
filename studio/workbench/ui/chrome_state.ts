@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import { create_rect_bounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import type { MenuId } from './top_bar/menu';
 
 type EditorChromeState = {

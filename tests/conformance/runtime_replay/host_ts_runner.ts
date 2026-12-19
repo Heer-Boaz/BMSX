@@ -1,27 +1,27 @@
-import { createHostServices, createPresentedMachine } from '../../../hosts/common/host_machine';
+import { createHostServices, createPresentedMachine } from 'bmsx-hosts/common/host_machine';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
-import { HostPauseReason } from '../../../hosts/common/execution_control';
-import { runHostFrame } from '../../../hosts/common/host_frame';
-import { HostOverlayMenu, HostMenuExecution } from '../../../hosts/common/host_overlay_menu';
-import { HostOnScreenKeyboard } from '../../../hosts/common/host_on_screen_keyboard';
-import { HostKeyboardInteraction } from '../../../hosts/common/input/host_keyboard_interaction';
-import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard';
-import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
-import { type AudioOutputPuller as Puller } from '../../../hosts/common/audio_output';
-import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { Input } from '../../../hosts/common/input/manager';
-import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
-import { HeadlessInputHub } from '../../../hosts/node/headless/input';
-import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
-import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../../machine/ts/spec/bmsx/io';
-import { HistoryMode } from '../../../machine/ts/machine/runtime/history/history';
+import { HostPauseReason } from 'bmsx-hosts/common/execution_control';
+import { runHostFrame } from 'bmsx-hosts/common/host_frame';
+import { HostOverlayMenu, HostMenuExecution } from 'bmsx-hosts/common/host_overlay_menu';
+import { HostOnScreenKeyboard } from 'bmsx-hosts/common/host_on_screen_keyboard';
+import { HostKeyboardInteraction } from 'bmsx-hosts/common/input/host_keyboard_interaction';
+import { OnScreenKeyboard } from 'bmsx-hosts/common/input/on_screen_keyboard';
+import { NATIVE_KEYBOARD_PAGES } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
+import { type AudioOutputPuller as Puller } from 'bmsx-hosts/common/audio_output';
+import { HostAudioDevice } from 'bmsx-hosts/common/audio_device';
+import { Input } from 'bmsx-hosts/common/input/manager';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
+import { HeadlessInputHub } from 'bmsx-hosts/node/headless/input';
+import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { IO_APU_ACTIVE_MASK, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
+import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import { observeReplay } from './observation';
-import { Host2DKind } from '../../../machine/ts/render/host_overlay/commands';
+import { Host2DKind } from 'bmsx-machine/render/host_overlay/commands';
 
 async function main(): Promise<void> {
 	const [systemPath, cartPath, outputDirectory] = process.argv.slice(2);
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
 		let found = false;
 		for (let index = 0; index < bar.commandCount; index += 1) {
 			if (bar.commandKinds[index] !== Host2DKind.Glyphs) continue;
-			const label = bar.commandRefs[index] as import('../../../machine/ts/render/shared/submissions').GlyphRenderSubmission;
+			const label = bar.commandRefs[index] as import('bmsx-machine/render/shared/submissions').GlyphRenderSubmission;
 			if (label.items !== labelText) continue;
 			found = true;
 			input.inputAxis2('pointer:0', 'pointer_position',

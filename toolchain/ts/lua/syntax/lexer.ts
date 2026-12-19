@@ -1,4 +1,4 @@
-import { textToByteString } from '../../../../machine/ts/common/byte_string';
+import { textToByteString } from 'bmsx-common/byte_string';
 import { parseNumberConstant } from '../number';
 import { OwnedSourceText } from '../../text/owned_source_text';
 import { LuaSourceLocations } from './source_locations';

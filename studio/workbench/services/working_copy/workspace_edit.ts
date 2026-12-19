@@ -3,7 +3,7 @@ import type { EditorModelEdit, EditorTextModel } from '../../../editor/model/tex
 import { EditorWorkspaceEditConflict } from '../../../editor/model/undo_redo_service';
 import { createTextEditPreview, type TextEditPreviewHunk } from '../../../editor/text/edit_preview';
 import type { WorkspaceSourceContext } from './source_context';
-import type { HostClock } from '../../../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { TextResourceCreationRequest, ResourceIdentity } from '../../../common/resource';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { createPreparedTextResource, prepareTextResourceCreation } from '../../../workspace/workspace';

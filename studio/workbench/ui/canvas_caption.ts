@@ -1,4 +1,4 @@
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { ELLIPSIS, firstLineTextPreview, truncateMeasuredText } from '../../common/text';
 import { measureTextRange } from '../../editor/common/text/layout';
 import { editorViewState } from '../../editor/ui/view/state';

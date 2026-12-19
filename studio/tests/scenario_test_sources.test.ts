@@ -3,11 +3,11 @@ import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
-import { prepareCartLink } from '../../scripts/rompacker/build';
-import { prepareBiosBuild } from '../../scripts/rompacker/bios_build';
-import type { PreparedRomArtifact } from '../../scripts/rompacker/artifacts';
-import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
+import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import { prepareCartLink } from 'bmsx/scripts/rompacker/build';
+import { prepareBiosBuild } from 'bmsx/scripts/rompacker/bios_build';
+import type { PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
+import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,12 +17,12 @@ import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { createTextResource } from '../workspace/workspace';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
-import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
 import { EditorTextModelService } from '../editor/model/model_service';
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { OffscreenMachine } from '../common/offscreen_machine';
 import { TestInput } from '../testing/input';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { setImmediate } from 'node:timers/promises';
 
 

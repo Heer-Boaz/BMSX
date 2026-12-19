@@ -1,5 +1,5 @@
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import * as colors from '../../../common/constants';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { writeWrappedMeasuredText } from '../../../common/text';

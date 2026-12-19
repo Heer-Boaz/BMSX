@@ -1,6 +1,6 @@
 import { pickViewportCanvas, measureViewportCanvas } from './canvas_geometry';
-import { create_rect_bounds, copy_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, copy_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { editorViewState } from '../../../../editor/ui/view/state';
 import { WorkbenchCanvasCaption } from '../../../ui/canvas_caption';
 import { createWorkbenchActionBar, layoutWorkbenchActionBar } from '../../../ui/action_bar';

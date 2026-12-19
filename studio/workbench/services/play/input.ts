@@ -1,5 +1,5 @@
-import type { InputChannel } from '../../../../hosts/common/input/channel';
-import type { InputControllerInputSource, InputControllerSnapshot } from '../../../../machine/ts/machine/devices/input/contracts';
+import type { InputChannel } from 'bmsx-hosts/common/input/channel';
+import type { InputControllerInputSource, InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
 import { TestInput } from '../../../testing/input';
 
 /** The session selects scripted admission/cleanup or physical play, never a merged snapshot. */

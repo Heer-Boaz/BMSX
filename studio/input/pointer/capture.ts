@@ -1,7 +1,7 @@
-import { PointerButton, type PointerCursor, type PointerInputEvent } from '../../../hosts/common/input/pointer_event';
+import { PointerButton, type PointerCursor, type PointerInputEvent } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerInputSnapshot, PointerSnapshot, WheelInputSnapshot } from '../../common/models';
 import type { GuestInputBinding } from '../focus';
-import type { KeyModifier } from '../../../hosts/common/input/text';
+import type { KeyModifier } from 'bmsx-hosts/common/input/text';
 
 export type PointerCaptureScope = symbol;
 export const WORKBENCH_POINTER_SCOPE: PointerCaptureScope = Symbol('workbench');

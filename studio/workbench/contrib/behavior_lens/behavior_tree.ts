@@ -1,10 +1,10 @@
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
 import {
 	LuaSyntaxKind,
 	type LuaExpression,
 	type LuaTableConstructorExpression,
 	type LuaTableField,
-} from '../../../../toolchain/ts/lua/syntax/ast';
+} from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { BehaviorDynamicSourceNode, BehaviorSourceNode } from './model';
 import type {
 	BehaviorTreeSourceAttachment, BehaviorTreeSourceAttachmentGroup, BehaviorTreeSourceBody,

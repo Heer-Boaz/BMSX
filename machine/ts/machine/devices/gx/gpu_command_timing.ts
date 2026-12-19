@@ -30,7 +30,7 @@ import {
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
 	gxGpuSigned11,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
 	GX_GPU_COMMAND_DRAW_LINE,

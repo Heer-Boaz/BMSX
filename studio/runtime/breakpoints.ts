@@ -1,4 +1,4 @@
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import { resourceIdentityKey, type ResourceIdentity } from '../common/resource';
 import type { Blua32SourceImage, Blua32InstalledMedia, RuntimeSourceState } from './sources';
 import { bindSourceBreakpoints, type SourceBreakpoint } from './source_breakpoints';

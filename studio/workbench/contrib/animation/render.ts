@@ -2,7 +2,7 @@ import { api } from '../../../runtime/overlay_api';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { drawEditorText } from '../../../editor/render/text_renderer';
 import * as colors from '../../../common/constants';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { renderWorkbenchActionBar } from '../../render/action_bar';
 import { drawWorkbenchPropertyTree } from '../../render/property_tree';
 import type { AnimationEditorInput } from './editor_input';

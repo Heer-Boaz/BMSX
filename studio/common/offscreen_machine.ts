@@ -1,12 +1,12 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
-import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
-import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { createPresentedMachine } from '../../hosts/common/host_machine';
-import { serviceNextGxBackendRequest } from '../../hosts/common/machine_step';
-import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import type { RenderPresentationState } from '../../hosts/common/presentation_state';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { createPresentedMachine } from 'bmsx-hosts/common/host_machine';
+import { serviceNextGxBackendRequest } from 'bmsx-hosts/common/machine_step';
+import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
+import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
 import { FrameBitmap } from './frame_bitmap';
 
 /** Owns an independently clocked machine and its offscreen output, with no test or UI policy. */

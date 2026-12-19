@@ -1,4 +1,4 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -8,8 +8,8 @@ import { linkLuaRom, luaSource } from '../helpers/lua_rom';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { compileCart } from '../../scripts/rompacker/compile';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from 'bmsx-spec/bmsx/rom_header';
 import { decodeBlua32RomImage } from '../../toolchain/ts/rompack/blua32_image';
 import { createTestBlua32PairCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';

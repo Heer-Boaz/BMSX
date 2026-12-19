@@ -1,5 +1,5 @@
 import type { PointerHoverService, PointerHoverTarget } from '../../../input/pointer/hover';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
 import type { PointerSnapshot } from '../../../common/models';
 import { workbenchListRowIndexAtPosition } from '../../ui/list_view';

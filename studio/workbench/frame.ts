@@ -1,14 +1,14 @@
-import type { HostAudioOutput } from '../../hosts/common/audio_output';
-import { beginHostFrame, HostFrameAction, HostFrameRunResult, type HostFramePresentation, prepareHostUpdate, presentHostPresentation } from '../../hosts/common/host_frame';
-import type { HostFrameSession } from '../../hosts/common/frame_session';
-import { HostMenuInput } from '../../hosts/common/host_overlay_menu';
-import type { Input } from '../../hosts/common/input/manager';
-import { executeHostUpdate } from '../../hosts/common/machine_step';
-import type { RenderPresentationState } from '../../hosts/common/presentation_state';
-import type { SystemOutputLog } from '../../hosts/common/system_output_log';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import { beginHostFrame, HostFrameAction, HostFrameRunResult, type HostFramePresentation, prepareHostUpdate, presentHostPresentation } from 'bmsx-hosts/common/host_frame';
+import type { HostFrameSession } from 'bmsx-hosts/common/frame_session';
+import { HostMenuInput } from 'bmsx-hosts/common/host_overlay_menu';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import { executeHostUpdate } from 'bmsx-hosts/common/machine_step';
+import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
+import type { SystemOutputLog } from 'bmsx-hosts/common/system_output_log';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { didExecuteRuntimeDebuggerPlan, didFaultRuntimeDebuggerPlan, runtimeDebuggerExecutionIntent,
 	willExecuteRuntimeDebuggerPlan } from '../runtime/debugger_state';
 import { runBackgroundTasks } from '../common/background_tasks';

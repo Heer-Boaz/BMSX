@@ -1,7 +1,7 @@
 // Expected window/coordinates are derived from real PCRTC scanout traversal
 // owners, not from the RTL's reciprocal table or a second fixed-point encoder.
-import {GxGpuPcrtcTiming,GxGpuPcrtcScanout} from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import {GX_GPU_PCRTC_RESET_CONFIG_WORDS} from '../../machine/ts/spec/gx/pcrtc';
+import {GxGpuPcrtcTiming,GxGpuPcrtcScanout} from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import {GX_GPU_PCRTC_RESET_CONFIG_WORDS} from 'bmsx-spec/gx/pcrtc';
 let seed=0xc10c7e75;function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function hex(v:number){return (v>>>0).toString(16).padStart(8,'0');}
 function div(n:number,d:number){return (n-n%d)/d;}

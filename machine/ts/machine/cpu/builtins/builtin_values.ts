@@ -1,4 +1,4 @@
-import { ValueTag, type Value } from '../../../spec/blua32/value';
+import { ValueTag, type Value } from 'bmsx-spec/blua32/value';
 import { ValueSlots } from '../values/value_slots';
 
 export const FFH_TAILCALL = -1;

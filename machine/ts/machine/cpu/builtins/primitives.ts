@@ -1,24 +1,24 @@
-import { NumericOrder } from '../../../spec/blua32/numeric';
+import { NumericOrder } from 'bmsx-spec/blua32/numeric';
 import { runBuiltinClosure } from './prototype';
 import { SCALAR_BUILTINS } from './scalar';
 import type { CPU } from '../cpu';
 import {
 	EMPTY_STRING, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY,
-} from '../../../spec/blua32/machine_strings';
-import { HASH_NODE_BYTES } from '../../../spec/blua32/table_format';
+} from 'bmsx-spec/blua32/machine_strings';
+import { HASH_NODE_BYTES } from 'bmsx-spec/blua32/table_format';
 import {
 	VALUE_BYTES, ValueTag, valuePayload, valueTag, valueTagIsFunction,
-} from '../../../spec/blua32/value';
-import { numberHighWord } from '../../../common/float64';
-import { formatFloatLiteral } from '../../../common/number_format';
+} from 'bmsx-spec/blua32/value';
+import { numberHighWord } from 'bmsx-common/float64';
+import { formatFloatLiteral } from 'bmsx-common/number_format';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { checkMathNumber, integerOperand } from '../values/value_arithmetic';
-import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
+import { MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import type { StringId } from '../values/string_pool';
 import { libraryString, libraryInteger, libraryNumber } from './string_library';
 import { putTable } from './join_buffer';
-import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from '../../../spec/blua32/cop0';
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
+import { LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_ITERATE_NON_TABLE } from 'bmsx-spec/blua32/cop0';
+import { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
 import {
 	valueTable, valueNil, valueInteger, valueToByteString, valueString, valueBool, valueThread, isNil,
 	valueFloat, asFloat, valueIsInteger, valueIsFloat, valueToInteger, valueIsNumber, compareNumbers, valueBuiltinFunction, valueTypeNameForLuaTag,

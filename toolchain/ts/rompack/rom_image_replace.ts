@@ -1,9 +1,9 @@
 import { encodeBlua32DiagnosticDirectory, type Blua32DiagnosticSourceMap } from './blua32_diagnostics';
 import type { LinkedBlua32Image } from './blua32_linker';
-import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
-import { parseCartHeader } from '../../../machine/ts/rompack/format';
-import type { RomImageDomain } from '../../../machine/ts/rompack/image';
-import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
+import { parseCartHeader } from 'bmsx-spec/rompack/format';
+import type { RomImageDomain } from 'bmsx-spec/rompack/image';
+import { CART_ROM_SIZE, SYSTEM_ROM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { alignRomOffset } from './rom_prefix_layout';
 import { writeCartRomHeader } from './header_encode';
 import { assertSystemBlua32ImageFits } from './system';

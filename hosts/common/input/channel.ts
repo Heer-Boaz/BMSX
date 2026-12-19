@@ -1,4 +1,4 @@
-import type { InputControllerInputSource, InputControllerSnapshot } from '../../../machine/ts/machine/devices/input/contracts';
+import type { InputControllerInputSource, InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
 import type { Input } from './manager';
 import { PointerInputContribution } from './pointer';
 

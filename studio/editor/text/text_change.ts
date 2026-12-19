@@ -1,4 +1,4 @@
-import type { SourceTextChange } from '../../../toolchain/ts/text/source_changes';
+import type { SourceTextChange } from 'bmsx/toolchain/ts/text/source_changes';
 
 /** One replacement in application order; owned by the shared source-change contract. */
 export type EditorTextChange = SourceTextChange;

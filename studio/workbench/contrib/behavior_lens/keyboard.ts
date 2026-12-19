@@ -1,5 +1,5 @@
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown, isShiftDown } from '../../../input/keyboard/key_input';
 import type { BehaviorLensController } from './controller';
 import type { BehaviorLensInput } from './editor_input';

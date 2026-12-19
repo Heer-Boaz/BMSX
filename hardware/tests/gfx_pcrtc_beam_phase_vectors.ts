@@ -2,8 +2,8 @@
 // obtained from the real TS PCRTC timing owner. Sampled FIELD, VBlank and
 // beam position are also checked against the actual runtime service owner.
 // No software rendering output or DAC waveform is claimed by these vectors.
-import { GxGpuPcrtc, GxGpuPcrtcTiming } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from '../../machine/ts/spec/gx/pcrtc';
+import { GxGpuPcrtc, GxGpuPcrtcTiming } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from 'bmsx-spec/gx/pcrtc';
 let seed=0xc30182f9;function rand(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function hex(v:number){return (v>>>0).toString(16).padStart(8,'0');}
 const count=1024;process.stdout.write(`${count}\n`);

@@ -1,4 +1,4 @@
-import { OpCode, opcodeHasBranchTarget } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, opcodeHasBranchTarget } from 'bmsx-spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type { Instruction, InstructionSet } from './optimizer';
 

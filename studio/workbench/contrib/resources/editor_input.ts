@@ -6,7 +6,7 @@ import type { ResourceViewerContent, ResourceViewerState } from './model';
 import type { ResourceEditorIdentity } from '../../common/editor_input';
 import { computeResourceTabTitle, sourceTabDescription, sourceTabDirectory } from '../../ui/tab/titles';
 import { buildResourceViewerContent } from './viewer';
-import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
 import { decodeRomAssetImage } from 'cartlib/tools/asset_image';
 import { WorkbenchImageViewport, type WorkbenchImageViewState } from '../../ui/image_viewport';
 import type { RomAsset } from 'cartlib/tools/assets';

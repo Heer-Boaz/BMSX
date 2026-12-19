@@ -1,11 +1,11 @@
-import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
 import {
 	Bc,
 	BC_ARITH_OPERATIONS,
 	BC_LOAD_FIRST,
 	BC_STORE_FIRST,
 	tnewOperand,
-} from '../../../../machine/ts/spec/blua32/bytecode';
+} from 'bmsx-spec/blua32/bytecode';
 import {
 	INSTRUCTION_BYTES,
 	MAX_FUNCTION_SLOTS,
@@ -20,8 +20,8 @@ import {
 	instructionAJ,
 	instructionASD,
 	writeInstructionWord,
-} from '../../../../machine/ts/spec/blua32/instruction_format';
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+} from 'bmsx-spec/blua32/instruction_format';
+import { ValueTag } from 'bmsx-spec/blua32/value';
 import type { ProgramConstant, ProgramFunctionConstant } from './program';
 import type { ProgramGlobalSlotReloc } from './program_object';
 import type { Instruction } from './optimizer';

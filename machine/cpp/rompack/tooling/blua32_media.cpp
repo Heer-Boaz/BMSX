@@ -1,6 +1,6 @@
 #include "rompack/tooling/blua32_media.h"
 
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 
 #include <utility>
 

@@ -9,8 +9,8 @@ import {
 	blua32SourceRangeAtPc,
 	type Blua32SymbolsImage,
 } from './blua32_symbols';
-import type { ExecutionDomainId } from '../../../machine/ts/spec/blua32/execution_domain';
-import type { RomImage } from '../../../machine/ts/rompack/image';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import type { RomImage } from 'bmsx-spec/rompack/image';
 export type Blua32ToolingImage = {
 	readonly layout: Blua32ImageLayout;
 	readonly symbols: Blua32SymbolsImage | null;

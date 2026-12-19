@@ -5,10 +5,10 @@ import { realpath, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
-import { RomArtifactStore, type PreparedRomArtifact } from '../../../scripts/rompacker/artifacts';
+import { RomArtifactStore, type PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
 import type { CartBuildOptions } from 'cartlib/tools/build';
 import type { WorkspaceProjects } from '../workspace/projects';
-import { SYSTEM_ROM_NAME } from '../../../toolchain/ts/rompack/system';
+import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
 
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
 type WorkerMessage = { type: 'progress'; phase: string } | { type: 'prepared'; result: PreparedRomArtifact } | { type: 'failed'; error: string };

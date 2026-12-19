@@ -1,5 +1,5 @@
-import type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
-export type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
+import type { UpvalueDesc } from 'bmsx-spec/blua32/image_format';
+export type { UpvalueDesc } from 'bmsx-spec/blua32/image_format';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
 import type { LexicalDeclarationKind } from './declaration_kind';

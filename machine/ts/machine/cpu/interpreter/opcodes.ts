@@ -1,15 +1,15 @@
 import { SCALAR_BUILTINS } from '../builtins/scalar';
-import { BuiltinFunctionId, BUILTIN_CYCLES } from '../../../spec/blua32/builtin';
+import { BuiltinFunctionId, BUILTIN_CYCLES } from 'bmsx-spec/blua32/builtin';
 import {
 	BC_ARITH_COUNT, BC_ARITH_OPERATIONS, BC_CYCLES, BC_LOAD_FIRST, BC_STORE_FIRST, Bc, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX,
-} from '../../../spec/blua32/bytecode';
+} from 'bmsx-spec/blua32/bytecode';
 import {
 	LUA_FAULT_REASON_GLOBAL_DEFINED, CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE, cop0FieldImplemented, COP0_EXEC,
-} from '../../../spec/blua32/cop0';
-import { INSTRUCTION_JUMP_BIAS } from '../../../spec/blua32/instruction_format';
-import { NumericOrder } from '../../../spec/blua32/numeric';
-import { OpCode } from '../../../spec/blua32/opcode';
-import { ValueTag, valuePayload, valueFromTag, valueTag } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/cop0';
+import { INSTRUCTION_JUMP_BIAS } from 'bmsx-spec/blua32/instruction_format';
+import { NumericOrder } from 'bmsx-spec/blua32/numeric';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
+import { ValueTag, valuePayload, valueFromTag, valueTag } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { FRAME_MARK, frameVarargWord, type CallFrame } from '../frames/call_state';

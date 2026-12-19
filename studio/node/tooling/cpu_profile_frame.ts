@@ -1,16 +1,16 @@
-import type { HostAudioOutput } from '../../../hosts/common/audio_output';
-import { beginHostFrame, executeHostMenuAction, HostFrameAction, HostFrameRunResult, prepareHostUpdate, presentHostPresentation } from '../../../hosts/common/host_frame';
-import { type HostFrameSession } from '../../../hosts/common/frame_session';
-import { syncAfterRuntimeUpdate } from '../../../hosts/common/machine_step';
-import { HostMenuInput, type HostOverlayMenu } from '../../../hosts/common/host_overlay_menu';
-import type { Input } from '../../../hosts/common/input/manager';
-import type { LogOutput } from '../../../hosts/common/log';
-import type { RenderPresentationState } from '../../../hosts/common/presentation_state';
-import type { SystemOutputLog } from '../../../hosts/common/system_output_log';
-import { InstructionStepResult } from '../../../machine/ts/machine/runtime/frame/state';
-import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../../machine/ts/render/video_presenter';
-import type { CpuProfilerSession } from '../cpu_profiler';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import { beginHostFrame, executeHostMenuAction, HostFrameAction, HostFrameRunResult, prepareHostUpdate, presentHostPresentation } from 'bmsx-hosts/common/host_frame';
+import { type HostFrameSession } from 'bmsx-hosts/common/frame_session';
+import { syncAfterRuntimeUpdate } from 'bmsx-hosts/common/machine_step';
+import { HostMenuInput, type HostOverlayMenu } from 'bmsx-hosts/common/host_overlay_menu';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import type { LogOutput } from 'bmsx-hosts/common/log';
+import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
+import type { SystemOutputLog } from 'bmsx-hosts/common/system_output_log';
+import { InstructionStepResult } from 'bmsx-machine/machine/runtime/frame/state';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { CpuProfilerSession } from './cpu_profiler';
 
 export function runCpuProfileHostFrame(
 	frameSession: HostFrameSession,

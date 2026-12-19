@@ -1,5 +1,5 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { EditorCommandRunner } from '../../common/commands';
 import type { IDisposable } from '../../common/lifecycle';
 import * as colors from '../../common/constants';
@@ -8,7 +8,7 @@ import { measureTextRange } from '../../editor/common/text/layout';
 import { editorViewState } from '../../editor/ui/view/state';
 import { InputFocusScope, inputFocus, type InputFocusTarget } from '../../input/focus';
 import { consumeIdeKey, isKeyJustPressed } from '../../input/keyboard/key_input';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerCapture } from '../../input/pointer/capture';
 import { api } from '../../runtime/overlay_api';
 import { drawImagePreview, type ImagePreview, type ImagePreviewCache } from './image_preview';

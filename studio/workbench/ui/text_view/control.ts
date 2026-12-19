@@ -1,6 +1,6 @@
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import * as colors from '../../../common/constants';
 import type { PointerInputSnapshot, PointerSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { drawSingleLineField } from '../../../editor/ui/inline/single_line_render';

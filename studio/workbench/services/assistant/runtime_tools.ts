@@ -8,7 +8,7 @@ import type { ActorExecutionService } from '../../contrib/actor_lab/execution';
 import type { RuntimeDebuggerExecution } from '../../../runtime/debugger_execution';
 import { DebuggerSourceContext } from './debugger_sources';
 import type { RuntimeInspection, RuntimeInspectionService } from '../../../runtime/inspection';
-import type { GameImageCapture } from '../../../../hosts/common/image';
+import type { GameImageCapture } from 'bmsx-hosts/common/image';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
 import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import { decodeRuntimeToolRequest, encodeBootOperation } from './runtime_tool_protocol';

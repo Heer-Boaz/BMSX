@@ -1,4 +1,4 @@
-import type { RectBounds } from 'bmsx/machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import {
 	aabbCollisionPiece,
 	encodeCollisionShapeVariants,

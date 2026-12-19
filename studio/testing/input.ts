@@ -1,5 +1,5 @@
-import { InputControllerPlayback } from '../../hosts/common/input/controller_playback';
-import type { InputControllerInputSource, InputControllerSnapshot } from '../../machine/ts/machine/devices/input/contracts';
+import { InputControllerPlayback } from 'bmsx-hosts/common/input/controller_playback';
+import type { InputControllerInputSource, InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
 
 /** Case-owned input, sampled by the normal ICU. Physical Studio input never enters it. */
 export class TestInput implements InputControllerInputSource {

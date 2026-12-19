@@ -1,9 +1,9 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import type { KeyInputEvent } from '../../../hosts/common/input/text';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerPosition, PointerSnapshot } from '../../common/models';
 import * as colors from '../../common/constants';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../input/keyboard/key_input';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerCapture, type PointerCaptureTarget } from '../../input/pointer/capture';
 import { pointerHover } from '../../input/pointer/hover';
 import { editorViewState } from '../../editor/ui/view/state';

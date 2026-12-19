@@ -1,5 +1,5 @@
 import type { EditorTextModelService } from '../../../editor/model/model_service';
-import type { LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 import { getOrCreateSemanticProject } from '../../../editor/contrib/intellisense/semantic/workspace/state';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type {

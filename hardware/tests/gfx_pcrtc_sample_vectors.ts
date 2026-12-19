@@ -1,6 +1,6 @@
-import { writeGenericCircuitRows } from '../../machine/ts/render/backend/software/gx_gpu_scanout_specialized.generated';
-import { GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import {gxGpuLocalMemoryAddress32,gxGpuLocalMemoryAddress16,gxGpuLocalMemoryAddress16S,gxGpuLocalMemoryAddressGx16,gxGpuLocalMemoryAddressGpu24} from '../../machine/ts/machine/devices/gx/gpu_local_memory';
+import { writeGenericCircuitRows } from 'bmsx-machine/render/backend/software/gx_gpu_scanout_specialized.generated';
+import { GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import {gxGpuLocalMemoryAddress32,gxGpuLocalMemoryAddress16,gxGpuLocalMemoryAddress16S,gxGpuLocalMemoryAddressGx16,gxGpuLocalMemoryAddressGpu24} from 'bmsx-machine/machine/devices/gx/gpu_local_memory';
 let seed=0x8a7b2913; function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function hex(v:number){return (v>>>0).toString(16).padStart(8,'0');}
 function word(a:number){const index=a>>>1; return (((a&1)?0xa5a5:0x5a5a)^(index&0xffff)^(index>>>16))&0xffff;}

@@ -1,4 +1,4 @@
-import { fmix32 } from '../../../common/hash';
+import { fmix32 } from 'bmsx-common/hash';
 
 export const CRT_NOISE_WIDTH = 512;
 export const CRT_NOISE_HEIGHT = 256;

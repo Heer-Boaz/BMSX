@@ -1,4 +1,4 @@
-import { clamp } from '../../../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import { gotoDiagnostic } from '../../code_editor/diagnostics/navigation';
 import type { ProblemsPanelController } from './controller';
 import type { EditorParts } from '../../../services/editor/editor_parts';

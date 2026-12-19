@@ -1,12 +1,12 @@
-import { KeyModifier } from '../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import { copyPointerSnapshot } from '../../input/pointer/frame';
 import { CodeEditorTextInput } from '../input/native_text';
 import { RuntimeErrorOverlayPointer } from '../contrib/runtime_error/pointer';
 import { advanceToggleBlink, resetBlinkState } from './view/caret/blink';
 import { CODE_LINE_LEADING, CURSOR_BLINK_INTERVAL, SCROLLBAR_WIDTH } from '../../common/constants';
-import type { HostClock } from '../../../hosts/common/clock';
-import { create_rect_bounds, copy_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import { clamp } from '../../../machine/ts/common/clamp';
+import type { HostClock } from 'bmsx-hosts/common/clock';
+import { create_rect_bounds, copy_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { clamp } from 'bmsx-common/clamp';
 import { inputFocus, InputFocusScope } from '../../input/focus';
 import { pointerCapture, type PointerCaptureTarget } from '../../input/pointer/capture';
 import type { EditContext, PointerSnapshot, PointerInputSnapshot, VisualLineSegment } from '../../common/models';

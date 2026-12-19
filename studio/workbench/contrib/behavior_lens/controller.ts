@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { ValueTag } from 'bmsx-spec/blua32/value';
 import type { BehaviorLensNavigationSelection } from './navigation_selection';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import type { TrackedTextRange } from '../../../editor/text/text_change';
@@ -40,7 +40,7 @@ import type { StateMachineRetargetCheck } from './state_machine_retarget';
 import { createStateMachineInitialEdits, stateMachineInitialTarget } from './state_machine_initial';
 import { beginBehaviorTreeDrag, type BehaviorTreeTransferDrop } from './behavior_tree_drag';
 import type { WorkbenchGraphDragSession } from '../../ui/graph/drag';
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { BehaviorTreeTransferAnalysis, BehaviorTreeTransferCheck } from './behavior_tree_transfer';
 import { createStateMachineRetargetEdit } from './state_machine_edit';
 import { behaviorTreeTransferImpacts } from './behavior_tree_review';
@@ -55,7 +55,7 @@ import { inspectActionEffectDefinition, readActionEffectInstances, type ActionEf
 import { inspectStateMachineDefinition, readStateMachineDefinitionStates, readStateMachineInstances, readStateMachineStates, type StateMachineInstanceChoice } from './state_machine_runtime';
 import { readBehaviorDefinitions, type BehaviorDefinitionChoice } from './runtime_definitions';
 import { readBehaviorTreeInstances, type BehaviorTreeInstanceChoice } from './behavior_tree_runtime';
-import type { HostRewind } from '../../../../hosts/common/rewind';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import { BehaviorRuntimeInspection, type BehaviorRuntimeSelection } from './runtime_inspection';
 import type { RuntimeTransport } from '../../../runtime/transport';
 import { captureBehaviorLensView, restoreBehaviorLensView } from './view_snapshot';

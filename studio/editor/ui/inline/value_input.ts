@@ -3,14 +3,14 @@ import { showEditorMessage } from '../../../common/feedback_state';
 import type { InlineInputOptions, PointerInputSnapshot } from '../../../common/models';
 import type { InputEdit, InputFocusTarget } from '../../../input/focus';
 import { consumeIdeKey, isKeyJustPressed } from '../../../input/keyboard/key_input';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { pointerCapture, type PointerCaptureTarget } from '../../../input/pointer/capture';
 import { resetInlineBlink } from '../../render/caret';
 import { TextField } from './text_field_model';
 import { applyInlineFieldEditing, applyInlineFieldPointer, selectAll, setFieldText } from './text_field';
 import { SingleLineFieldViewport } from './single_line_viewport';
 import { editorViewState } from '../view/state';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 export type ValueInputResult<Value> = { readonly value: Value } | { readonly error: string };
 export type ValueInputFormat<Value> = {

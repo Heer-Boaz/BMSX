@@ -1,5 +1,5 @@
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
-import { create_rect_bounds, point_in_rect, type RectBounds } from '../../../machine/ts/common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { create_rect_bounds, point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import { POINTER_DRAG_ACTIVATION_THRESHOLD } from '../../common/constants';
 import type { PointerInputSnapshot } from '../../common/models';
 import type { InputFocusService, InputFocusTarget } from '../../input/focus';

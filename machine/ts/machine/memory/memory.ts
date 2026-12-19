@@ -11,7 +11,7 @@ import {
 	RAM_BASE,
 	SYSTEM_ROM_BASE,
 	SYSTEM_ROM_SIZE,
-} from '../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/memory_map';
 import { CartridgeController } from '../devices/cartridge/controller';
 import { bindDlmalloc, DLMALLOC_WASM_PAGE_COUNT, type DlmallocArena } from './dlmalloc_wasm';
 import { RomStorage } from './rom_storage';
@@ -84,8 +84,8 @@ import {
 	IO_SYS_SUPERVISOR_FAULT_LUA_REASON,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_TIME_MS,
-} from '../../spec/bmsx/io';
-import { readLE16, readLE32, writeLE16, writeLE32 } from '../../common/endian';
+} from 'bmsx-spec/bmsx/io';
+import { readLE16, readLE32, writeLE16, writeLE32 } from 'bmsx-common/endian';
 import {
 	MAPPED_BUS_INSTRUCTION_FETCH,
 	MAPPED_BUS_MASTER_CPU,

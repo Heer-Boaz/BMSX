@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../common/models';
 import type { EditorSourceLocationRequest } from '../../editor/navigation/source_location';
 import type { EditorFont } from '../../editor/ui/view/font';

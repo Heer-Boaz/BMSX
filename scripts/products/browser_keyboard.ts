@@ -1,7 +1,7 @@
 import { escapeAttribute, escapeText } from 'entities';
 
-import { BrowserKeyboardAction, BROWSER_KEYBOARD_KEY_LABELS, BROWSER_KEYBOARD_PAGES } from '../../hosts/browser/onscreen_keyboard_layout';
-import { ON_SCREEN_KEY_DEFINITIONS } from '../../hosts/common/input/on_screen_keyboard_keys';
+import { BrowserKeyboardAction, BROWSER_KEYBOARD_KEY_LABELS, BROWSER_KEYBOARD_PAGES } from 'bmsx-hosts/browser/onscreen_keyboard_layout';
+import { ON_SCREEN_KEY_DEFINITIONS } from 'bmsx-hosts/common/input/on_screen_keyboard_keys';
 import { applyTemplateValues } from './html_template';
 
 /** Expands gamebase.html's authored fragments at package time, never in the browser. */

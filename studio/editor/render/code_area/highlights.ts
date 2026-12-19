@@ -1,10 +1,10 @@
 import type { CodeEditorControl } from '../../ui/code_editor_control';
 import { CodeTextDecoration } from '../../../common/models';
-import type { Font } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import * as constants from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
 import type { CodeRowDecorations } from './decorations';
-import { nextCodePointOffset } from '../../../../machine/ts/common/utf16';
+import { nextCodePointOffset } from 'bmsx-common/utf16';
 
 export function drawHighlightSlice(code: CodeEditorControl,
 	renderFont: Font,

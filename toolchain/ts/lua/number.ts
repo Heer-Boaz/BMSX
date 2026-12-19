@@ -1,13 +1,12 @@
-import { valuePayload } from '../../../machine/ts/spec/blua32/value';
-import { f32BitsToNumber, numberToF32Bits } from '../../../machine/ts/common/float32';
-import { formatFloatBits, formatInteger } from '../../../machine/ts/common/number_format';
-import { scanNumeral } from '../../../machine/ts/machine/cpu/values/numeral';
-import { valueIsInteger } from '../../../machine/ts/machine/cpu/values/value';
+import { valuePayload, valueTag, ValueTag } from 'bmsx-spec/blua32/value';
+import { f32BitsToNumber, numberToF32Bits } from 'bmsx-common/float32';
+import { formatFloatBits, formatInteger } from 'bmsx-common/number_format';
+import { scanNumeral } from 'bmsx-spec/blua32/numeral';
 import {
 	luaFloatResultBits, luaFloatToInteger, luaIntegerFloorDivide, luaIntegerModulo,
 	luaFloatFloorDivideBits, luaFloatModuloBits, luaShiftLeft, luaShiftRight, luaArithmeticShiftLeft, luaArithmeticShiftRight,
-} from '../../../machine/ts/spec/blua32/numeric';
-import { luaPow } from '../../../machine/ts/spec/blua32/pow';
+} from 'bmsx-spec/blua32/numeric';
+import { luaPow } from 'bmsx-spec/blua32/pow';
 import { LuaBinaryOperator, LuaUnaryOperator } from './syntax/ast';
 
 /** Compile-time Numbers retain their subtype and raw payload, including NaN signs. */
@@ -27,7 +26,7 @@ export function numberConstantInteger(value: NumberConstant): number | null { re
 /** The lexer admits the spelling. Float conversion rounds to binary32, including infinity. */
 export function parseNumberConstant(text: string): NumberConstant {
 	const value = scanNumeral(text);
-	return { kind: valueIsInteger(value) ? 'integer' : 'float', word: valuePayload(value) };
+	return { kind: valueTag(value) === ValueTag.Integer ? 'integer' : 'float', word: valuePayload(value) };
 }
 export function evaluateNumberUnary(operator: LuaUnaryOperator, value: NumberConstant): NumberConstant | undefined {
 	if (operator === LuaUnaryOperator.Negate) return value.kind === 'integer' ? integerConstant(-value.word) : { kind: 'float', word: (value.word ^ 0x80000000) >>> 0 };

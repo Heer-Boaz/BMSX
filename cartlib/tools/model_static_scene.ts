@@ -1,4 +1,4 @@
-import { affine3FromTRS, appendAffine3, type Affine3 } from 'bmsx/machine/ts/common/affine3';
+import { affine3FromTRS, appendAffine3, type Affine3 } from 'bmsx-common/affine3';
 import type { GLTFModel, GLTFNode } from './gltf';
 import { MODEL_STATIC_FEATURE, type ModelPart, type ModelScene, type ModelMaterial, type ModelTextures } from './model';
 

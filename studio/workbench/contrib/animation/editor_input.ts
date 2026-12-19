@@ -18,7 +18,7 @@ import { AnimationOverview } from './overview';
 import { AnimationFramePreview } from './frame_preview';
 import { WorkbenchSplitView } from '../../ui/split_view';
 import type { AnimationEditorLayout } from './layout';
-import { create_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import { animationPropertyEditState, type AnimationSourceSelection } from './source_selection';
 
 export type AnimationTrackRow = { readonly track: AnimationTrackSource | undefined; readonly clip: AnimationClipSource | undefined; readonly frames: boolean; readonly preserveCase: boolean; label: string; text: string };

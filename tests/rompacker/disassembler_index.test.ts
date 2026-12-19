@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { describeBlua32InstructionAtPc, indexBlua32FunctionInstructions } from '../../toolchain/ts/rompack/disassembler';
 import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 test('function browsing includes only the instructions in the selected function', () => {
 	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.RET0, 0, 1);

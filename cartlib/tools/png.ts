@@ -1,6 +1,6 @@
 import { decode } from 'fast-png';
 import { PNG } from 'pngjs';
-import type { RgbaImage } from 'bmsx/machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 
 export type IndexedImage = {
 	width: number;

@@ -1,6 +1,6 @@
-import { encodeBinary } from '../../../machine/ts/common/serializer/binencoder';
-import { CART_ROM_HEADER_SIZE, CART_ROM_WORD_ALIGNMENT } from '../../../machine/ts/spec/bmsx/rom_package';
-import type { CartManifest } from '../../../machine/ts/rompack/manifest';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
+import { CART_ROM_HEADER_SIZE, CART_ROM_WORD_ALIGNMENT } from 'bmsx-spec/bmsx/rom_package';
+import type { CartManifest } from 'bmsx-spec/rompack/manifest';
 
 /** A cartridge's prefix: its manifest right after the header; the image, if any, follows. */
 /** A ROM offset rounded up to the ROM's word alignment. */

@@ -1,5 +1,5 @@
 import type { CodeEditorControl } from '../ui/code_editor_control';
-import type { color } from '../../../machine/ts/render/shared/submissions';
+import type { color } from 'bmsx-machine/render/shared/submissions';
 import { invertThemeToken, resolveThemeTokenColor } from '../../theme/tokens';
 import type { OverlayApi as Api } from '../../runtime/overlay_api';
 import * as constants from '../../common/constants';

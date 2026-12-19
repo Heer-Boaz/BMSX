@@ -7,8 +7,8 @@ import { ResourceDiagnosticsService } from '../workbench/services/diagnostics/re
 import type { ProgramCheckEngineFactory } from '../workbench/services/diagnostics/program_check_engine';
 import { registerLuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
 import { setWorkspaceLuaSourceOverride, deleteWorkspaceLuaSourceOverride } from '../workspace/cache';
-import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { createProblemsPanelFixture } from './helpers/problems_panel';

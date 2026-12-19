@@ -1,11 +1,11 @@
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_BORDER_OFFSET, BLUA32_TABLE_TEMPLATE_FREE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
-} from '../../../spec/blua32/image_format';
-import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../../spec/blua32/cop0';
-import { staticTableGet, staticTableNode } from '../../../spec/blua32/static_table';
-import { HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD } from '../../../spec/blua32/table_format';
-import { VALUE_BYTES, ValueTag, canonicalTableKey, valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/image_format';
+import { LUA_FAULT_REASON_INVALID_NEXT_KEY } from 'bmsx-spec/blua32/cop0';
+import { staticTableGet, staticTableNode } from 'bmsx-spec/blua32/static_table';
+import { HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD } from 'bmsx-spec/blua32/table_format';
+import { VALUE_BYTES, ValueTag, canonicalTableKey, valueFromTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import { LuaExecutionError } from '../errors';
 import type { StringId } from './string_pool';
 import type { StoredEntryVisitor, TableTemplate } from './table';

@@ -1,5 +1,5 @@
-import { formatByteSize } from '../../../../machine/ts/common/byte_hex_string';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import { formatByteSize } from 'bmsx-common/byte_hex_string';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandRunner } from '../../../common/commands';
 import * as colors from '../../../common/constants';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';

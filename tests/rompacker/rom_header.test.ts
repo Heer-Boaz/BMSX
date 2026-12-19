@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { parseCartHeader } from '../../machine/ts/rompack/format';
+import { parseCartHeader } from 'bmsx-spec/rompack/format';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import type { CartRomHeader } from '../../machine/ts/rompack/format';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
+import type { CartRomHeader } from 'bmsx-spec/rompack/format';
 
 const EMPTY_CART_HEADER: CartRomHeader = {
 	headerSize: CART_ROM_HEADER_SIZE,

@@ -1,9 +1,9 @@
-import { clamp } from '../../../common/clamp';
-import { BadpDecoder, badpPredictor, stepBadp } from '../../../common/badp_decoder';
-import { readI16LE } from '../../../common/endian';
+import { clamp } from 'bmsx-common/clamp';
+import { BadpDecoder, badpPredictor, stepBadp } from 'bmsx-common/badp_decoder';
+import { readI16LE } from 'bmsx-common/endian';
 import { lowSignedHalfword, highSignedHalfword, shiftRightSigned, toSignedWord } from '../../common/numeric';
 import type { Memory } from '../../memory/memory';
-import { APU_BADP_MAX_STEP_Q16, APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
+import { APU_BADP_MAX_STEP_Q16, APU_SAMPLE_RATE_HZ } from 'bmsx-spec/audio/apu';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
 
 // Derived on binding, never serialized.

@@ -1,6 +1,6 @@
-import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
-import type { LuaProjectModuleBindings } from '../../../toolchain/ts/lua/semantic/module_resolution';
-import type { LuaSemanticWorkspaceSnapshotInput } from '../../../toolchain/ts/lua/semantic/model';
+import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
+import type { LuaProjectModuleBindings } from 'bmsx/toolchain/ts/lua/semantic/module_resolution';
+import type { LuaSemanticWorkspaceSnapshotInput } from 'bmsx/toolchain/ts/lua/semantic/model';
 
 /** Conventional fixture files share one path-derived import namespace. */
 export function createPathModuleBindingsFixture(paths: readonly string[]): LuaProjectModuleBindings {

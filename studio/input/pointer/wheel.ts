@@ -1,15 +1,15 @@
 import type { CartEditor } from '../../cart_editor';
 import type { WorkbenchSurfaceService } from '../../workbench/services/windows/service';
 import type { WorkbenchSurface } from '../../workbench/services/windows/model';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { ResourcePanelController } from '../../workbench/contrib/resources/panel/controller';
 import type { WheelInputSnapshot } from '../../common/models';
 import { isShiftDown } from '../keyboard/key_input';
 import { editorViewState } from '../../editor/ui/view/state';
 import { inputFocus } from '../focus';
-import type { WheelInputEvent } from '../../../hosts/common/input/pointer_event';
+import type { WheelInputEvent } from 'bmsx-hosts/common/input/pointer_event';
 import { projectGuestPointer } from './guest';
-import { DisplayPointMappingResult } from '../../../machine/ts/render/video_output';
+import { DisplayPointMappingResult } from 'bmsx-machine/render/video_output';
 import { pointerCapture } from './capture';
 
 const guestPoint = { x: 0, y: 0 };

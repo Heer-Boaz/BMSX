@@ -1,11 +1,11 @@
 import { showEditorMessage } from '../../../common/feedback_state';
-import { create_rect_bounds, point_in_rect, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds } from 'bmsx-common/rect';
 import type { PointerPosition, PointerSnapshot } from '../../../common/models';
 import * as colors from '../../../common/constants';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { inputFocus, type InputFocusTarget } from '../../../input/focus';
 import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { api } from '../../../runtime/overlay_api';
 import { drawImagePreview, type ImagePreviewCache } from '../../ui/image_preview';
 import type { AssistantAttachments } from './attachments';

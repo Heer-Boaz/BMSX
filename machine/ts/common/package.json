@@ -1,0 +1,27 @@
+{
+	"name": "bmsx-common",
+	"private": true,
+	"exports": {
+		"./affine3": "./affine3.ts",
+		"./badp_decoder": "./badp_decoder.ts",
+		"./byte_hex_string": "./byte_hex_string.ts",
+		"./byte_string": "./byte_string.ts",
+		"./clamp": "./clamp.ts",
+		"./endian": "./endian.ts",
+		"./endian.ts": "./endian.ts",
+		"./fixed_point": "./fixed_point.ts",
+		"./float32": "./float32.ts",
+		"./float64": "./float64.ts",
+		"./hash": "./hash.ts",
+		"./number_format": "./number_format.ts",
+		"./rect": "./rect.ts",
+		"./rgba_image": "./rgba_image.ts",
+		"./scratchbuffer": "./scratchbuffer.ts",
+		"./serializer/binary_stream": "./serializer/binary_stream.ts",
+		"./serializer/binencoder": "./serializer/binencoder.ts",
+		"./uint32": "./uint32.ts",
+		"./utf16": "./utf16.ts",
+		"./utf8": "./utf8.ts",
+		"./vector": "./vector.ts"
+	}
+}

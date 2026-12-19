@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { CaseFoldedText } from '../../../common/search_text';
 import { appendQuickPickSourceRange } from './highlights';
 import type { QuickPickHighlight, QuickPickItem, QuickPickMatch, QuickPickProjection, QuickPickProvider } from './provider';

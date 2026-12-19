@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import type { Clipboard } from '../../common/clipboard';
 import type { HostControlCapture, HostControlRequest } from '../../common/control_protocol';
 import { RemoteInput } from '../../common/input/remote_input';
-import type { HeadlessGPUBackend, HeadlessPresentedFrame } from '../../../machine/ts/render/headless/backend';
+import type { HeadlessGPUBackend, HeadlessPresentedFrame } from 'bmsx-machine/render/headless/backend';
 import { encodeScreenshotPng } from './screenshot';
 
 /** Observes host/presentation boundaries, never CPU or editor internals. */

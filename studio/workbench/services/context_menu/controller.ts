@@ -1,5 +1,5 @@
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { editorCommandTitle } from '../../../commands/catalog';
 import type { EditorCommandId, EditorCommandRunner } from '../../../common/commands';
 import type { EditorInput } from '../../common/editor_inputs';
@@ -7,7 +7,7 @@ import { DisposableStore } from '../../../common/lifecycle';
 import type { PointerSnapshot } from '../../../common/models';
 import { InputFocusScope, type InputFocusService, type InputFocusTarget } from '../../../input/focus';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerCaptureService, PointerCaptureTarget } from '../../../input/pointer/capture';
 import type { WorkbenchMenuItem } from '../../ui/menu/registry';
 import type { WorkbenchMenuPresentation } from '../../ui/menu/model';

@@ -1,11 +1,11 @@
 // Pair actual TS scanout samples with actual TS composition operations. The
 // C++ oracle independently re-fetches the two source pixels before blending.
 import { readFileSync } from 'node:fs';
-import { writeGenericCircuitRows } from '../../machine/ts/render/backend/software/gx_gpu_scanout_specialized.generated';
+import { writeGenericCircuitRows } from 'bmsx-machine/render/backend/software/gx_gpu_scanout_specialized.generated';
 import { GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB as RGB,GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA as RGBA,
  GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA as ALPHA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB as SRC_RGB,
  GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA as SRC_RGBA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB as C_RGB,
- GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
+ GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
 const rows=readFileSync('build/tests/gfx-pcrtc-sample-vectors.txt','utf8').trim().split('\n').slice(1).map(s=>s.split(' ').map(x=>parseInt(x,16)>>>0));
 const sat=process.argv.includes('--saturate');
 const lanes=[rows.filter(v=>v[0]===0&&(!sat||((v[1]!>>>15)&31)===18)),rows.filter(v=>v[0]===1&&(!sat||((v[1]!>>>15)&31)===0))];

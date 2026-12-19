@@ -1,4 +1,4 @@
-import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from 'cartlib/tools/asset_image';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { WorkbenchImageViewport } from '../../ui/image_viewport';

@@ -1,5 +1,5 @@
-import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
-import type { LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
+import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 import { CARTRIDGE_RESOURCE_DOMAIN, resourceIdentityEquals, type ResourceDomain, type ResourceIdentity, type RuntimeResource } from '../../../common/resource';
 import { editorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';
@@ -21,7 +21,7 @@ import { collectLuaPrograms, projectLuaProgram, type LuaProgramKind, type LuaPro
 import { LuaProgramInput } from './editor_input';
 import { LuaProgramRuntimeProjection, readProgramInstances, type ProgramInstanceChoice } from './runtime';
 import { programFieldTemplates, programEntryTemplate } from './schema';
-import type { HostRewind } from '../../../../hosts/common/rewind';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTransport } from '../../../runtime/transport';
 import { captureWorkbenchTreeView, restoreWorkbenchTreeView } from '../../ui/tree_view';
 import { WorkspaceSourceContext } from '../../services/working_copy/source_context';

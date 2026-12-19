@@ -3,7 +3,7 @@ import { TextStyle, type SourceTextStyle } from '../../../common/markdown/model'
 import type { StyledMeasure } from '../../../common/markdown/layout';
 import { getCursorOffset } from './text_field';
 import type { InlineFieldCaretView, TextField } from './text_field_model';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorFont } from '../view/font';
 
 export type MultilineFieldRow = { readonly text: string; readonly offset: number; readonly advances: readonly number[]; readonly styles?: readonly SourceTextStyle[] };

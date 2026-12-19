@@ -11,8 +11,8 @@ import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../..
 import { indexedStructType, StructTypes } from '../../toolchain/ts/lua/static/struct_types';
 import { LuaBinaryOperator, LuaSyntaxKind, LuaUnaryOperator } from '../../toolchain/ts/lua/syntax/ast';
 import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createPathModuleBindingsFixture } from '../helpers/semantic_test_harness';

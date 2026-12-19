@@ -1,4 +1,4 @@
-import { InputControllerGamepadButtonBit } from '../../../machine/ts/machine/devices/input/contracts';
+import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 
 export const GAMEPAD_BUTTON_IDS = [
 	'a',

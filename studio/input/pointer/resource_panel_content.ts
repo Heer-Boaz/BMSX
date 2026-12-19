@@ -1,8 +1,8 @@
 import { pointerHover } from './hover';
 import type { ResourcePanelController } from '../../workbench/contrib/resources/panel/controller';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { PointerInputSnapshot } from '../../common/models';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { isAltDown } from '../keyboard/key_input';
 
 export function handleResourcePanelPointer(

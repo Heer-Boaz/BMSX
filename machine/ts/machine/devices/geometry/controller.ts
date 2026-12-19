@@ -21,8 +21,8 @@ import {
 	IO_GEO_STRIDE2,
 	IRQ_GEO_DONE,
 	IRQ_GEO_ERROR,
-} from '../../../spec/bmsx/io';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/io';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import {
 	GEO_CTRL_ABORT,
 	GEO_OVERLAP2D_INSTANCE_WORDS,
@@ -51,7 +51,7 @@ import {
 	IO_CMD_GEO_XFORM2_BATCH,
 } from './contracts';
 import { GeometryOverlap2dPhase, GeometryOverlap2dUnit } from './overlap2d';
-import { PSX_DMA_RAM_CYCLES_PER_WORD, PSX_DMA_SYSTEM_ROM_CYCLES_PER_WORD, PSX_DMA_CART_ROM_CYCLES_PER_WORD } from '../../../spec/bmsx/model';
+import { PSX_DMA_RAM_CYCLES_PER_WORD, PSX_DMA_SYSTEM_ROM_CYCLES_PER_WORD, PSX_DMA_CART_ROM_CYCLES_PER_WORD } from 'bmsx-spec/bmsx/model';
 import { GeometrySat2Phase, GeometrySat2Unit } from './sat2';
 import { GeometryXform2Phase, GeometryXform2Unit } from './xform2';
 import type { GeometryJobState } from './job';

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LuaSourceReader } from '../language/lua/source_reader';
-import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot, LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
-import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
+import { buildLuaFileSemanticData, buildLuaSemanticWorkspaceSnapshot, LuaSemanticWorkspace } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { createPathModuleBindingsFixture, createPathModuleProjectFixture } from './helpers/lua_semantic_project';
 
 function fixture(source: string, providers: Readonly<Record<string, string>> = {}) {

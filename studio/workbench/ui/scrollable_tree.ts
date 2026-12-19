@@ -1,4 +1,4 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds } from '../../../machine/ts/common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds } from 'bmsx-common/rect';
 import { SCROLLBAR_WIDTH } from '../../common/constants';
 import type { WheelInputSnapshot } from '../../common/models';
 import { layoutWorkbenchList } from './list_view';

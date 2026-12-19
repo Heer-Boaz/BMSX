@@ -1,6 +1,6 @@
-import type { Input } from '../../../../hosts/common/input/manager';
-import { InputChannel } from '../../../../hosts/common/input/channel';
-import type { MachineModelSpec } from '../../../../machine/ts/spec/bmsx/model';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import { InputChannel } from 'bmsx-hosts/common/input/channel';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import { buildFixtureProgram } from '../../../testing/fixture_media';
 import { generateUuid } from '../../../common/uuid';
 import type { EditorTextModelService } from '../../../editor/model/model_service';

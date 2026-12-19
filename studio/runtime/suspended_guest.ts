@@ -1,21 +1,21 @@
-import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
-import { type Value, valuePayload, valueTag, ValueTag, valueTagIsLuaFunction } from '../../machine/ts/spec/blua32/value';
-import { functionValuePc, pcDomain } from '../../machine/ts/machine/cpu/frames/closure';
-import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
-import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import type { StringId, StringPool } from '../../machine/ts/machine/cpu/values/string_pool';
+import { INDEX_KEY } from 'bmsx-spec/blua32/machine_strings';
+import { type Value, valuePayload, valueTag, ValueTag, valueTagIsLuaFunction } from 'bmsx-spec/blua32/value';
+import { functionValuePc, pcDomain } from 'bmsx-machine/machine/cpu/frames/closure';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
+import type { StringId, StringPool } from 'bmsx-machine/machine/cpu/values/string_pool';
 import {
 	TABLE_INDEX_CHAIN_LIMIT,
 	TableLookupStatus,
 	type TableLookupResult,
-} from '../../machine/ts/machine/cpu/values/table';
-import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
+} from 'bmsx-machine/machine/cpu/values/table';
+import { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
 import {
 	EMPTY_CALL_ARGS, asInteger, asStringId, isTruthy, valueNil, valueString, valueToString,
-} from '../../machine/ts/machine/cpu/values/value';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+} from 'bmsx-machine/machine/cpu/values/value';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import { MAX_CPU_SLICE_CYCLES } from 'bmsx-machine/machine/runtime/cpu_executor';
 
 export type SuspendedGuestValue = Value;
 /** Owned semantic identity within one physical heap; RAM String addresses can be reused. */

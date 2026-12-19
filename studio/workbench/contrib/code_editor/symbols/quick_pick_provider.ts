@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { CaseFoldedText } from '../../../../common/search_text';
 import { FuzzySymbolScorer } from '../../../../common/fuzzy_symbol_scorer';
 import { QuickPickHighlightSet } from '../../../services/quick_input/highlight_set';

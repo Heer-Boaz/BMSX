@@ -1,4 +1,4 @@
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 
 #include "spec/bmsx/memory_map.h"
 #include "spec/bmsx/rom_package.h"

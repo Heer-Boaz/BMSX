@@ -1,4 +1,4 @@
-import { IO_IRQ_ACK, IO_IRQ_FLAGS, IO_IRQ_MASK } from '../../../spec/bmsx/io';
+import { IO_IRQ_ACK, IO_IRQ_FLAGS, IO_IRQ_MASK } from 'bmsx-spec/bmsx/io';
 import { Memory } from '../../memory/memory';
 import type { IrqControllerState } from './save_state';
 

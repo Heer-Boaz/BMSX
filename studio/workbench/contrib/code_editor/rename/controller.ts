@@ -1,12 +1,12 @@
-import type { KeyInputEvent } from '../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { WorkspaceSourceCatalog } from '../../../../workspace/source_catalog';
 import { resolveReferenceLookup, type ReferenceLookupOptions } from '../../../../editor/contrib/references/lookup';
 import { type ReferenceMatchInfo } from '../../../../editor/contrib/references/state';
 import type { SearchMatch } from '../../../../common/models';
 import { TextField } from '../../../../editor/ui/inline/text_field_model';
 import { applyInlineFieldEditing, setFieldText } from '../../../../editor/ui/inline/text_field';
-import { clamp } from '../../../../../machine/ts/common/clamp';
-import { LuaLexer } from '../../../../../toolchain/ts/lua/syntax/lexer';
+import { clamp } from 'bmsx-common/clamp';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
 import { showEditorMessage } from '../../../../common/feedback_state';
 import { setSingleCursorSelectionAnchor } from '../../../../editor/editing/cursor/state';
 import { commitRename } from './operations';
@@ -24,7 +24,7 @@ import type { EditorGroupView } from '../../../services/editor/editor_group';
 import { WorkspaceEditReviewInput } from '../../edit_review/editor_input';
 import { WorkspaceSourceContext, WorkspaceSourceContextConflict } from '../../../services/working_copy/source_context';
 import { InlineBarFieldLayout } from '../inline_bar/field';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as constants from '../../../../common/constants';
 
 export type RenameStartOptions = ReferenceLookupOptions;

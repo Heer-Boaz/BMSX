@@ -1,4 +1,4 @@
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 export function advanceQuickInputSelection(currentIndex: number, itemCount: number, delta: number): number {
 	if (itemCount <= 0) {

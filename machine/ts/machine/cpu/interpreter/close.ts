@@ -1,9 +1,9 @@
 import {
 	LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY,
-} from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { CLOSE_KEY, ERROR_IN_ERROR_HANDLING_STRING, luaFaultMessageString } from '../../../spec/blua32/machine_strings';
-import { ValueTag, valuePayload, type Value } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { CLOSE_KEY, ERROR_IN_ERROR_HANDLING_STRING, luaFaultMessageString } from 'bmsx-spec/blua32/machine_strings';
+import { ValueTag, valuePayload, type Value } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import {

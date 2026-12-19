@@ -1,4 +1,4 @@
-import { fmix32, scramble32, signed8FromHash, xorshift32 } from '../../../common/hash';
+import { fmix32, scramble32, signed8FromHash, xorshift32 } from 'bmsx-common/hash';
 
 const GX_GPU_VRAM_POWER_ON_BLOCK_BYTES = 32;
 const GX_GPU_VRAM_POWER_ON_BLOCK_WORDS = GX_GPU_VRAM_POWER_ON_BLOCK_BYTES >>> 2;

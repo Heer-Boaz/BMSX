@@ -1,4 +1,4 @@
-import type { Value } from '../../spec/blua32/value';
+import type { Value } from 'bmsx-spec/blua32/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';
@@ -7,7 +7,7 @@ import { TimingState } from './timing/state';
 import { VblankState } from './vblank';
 import { CpuExecutionState } from './cpu_executor';
 import { refreshDeviceTimings } from './timing/config';
-import { HZ_SCALE } from '../../spec/bmsx/timing';
+import { HZ_SCALE } from 'bmsx-spec/bmsx/timing';
 import type { GxGpuPcrtcTiming } from '../devices/gx/gpu_pcrtc';
 import type { InputControllerInputSource } from '../devices/input/contracts';
 import { Machine } from '../machine';

@@ -3,7 +3,7 @@ import type { CodeEditorPane } from '../editor_pane';
 import { showEditorMessage } from '../../../../common/feedback_state';
 import { resolveReferenceLookup } from '../../../../editor/contrib/references/lookup';
 import { buildReferenceSources, type ReferenceSource } from '../../../../editor/contrib/references/sources';
-import { sourcePositionInRange } from '../../../../../toolchain/ts/lua/semantic/source_range';
+import { sourcePositionInRange } from 'bmsx/toolchain/ts/lua/semantic/source_range';
 import { definitionLocationFromSourceRange } from '../../../../editor/navigation/source_range';
 import { subscribeToLuaModelChanges } from '../../../../editor/contrib/intellisense/model_lifetime';
 import { editorTextModelService } from '../../../../editor/model/model_service';

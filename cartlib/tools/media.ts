@@ -6,7 +6,7 @@ import {
 import {
 	parseCartridgePackage,
 	parseSystemRomImage,
-} from 'bmsx/machine/ts/rompack/image';
+} from 'bmsx-spec/rompack/image';
 
 export type RomToolingMedia = {
 	system: RomToolingLayer<'system'>;

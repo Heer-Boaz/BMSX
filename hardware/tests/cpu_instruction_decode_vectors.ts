@@ -1,10 +1,10 @@
 // Exercise the actual TypeScript CPU decode owner, not a parallel field decoder.
 // Mocked bus/frame bindings supply raw words; no instruction is executed.
-import {CPU} from '../../machine/ts/machine/cpu/cpu';
-import {createDecodedInstructionPage,DecodedDispatchOp} from '../../machine/ts/machine/cpu/image/execution_image';
-import {ValueTag} from '../../machine/ts/machine/cpu/values/value';
-import {OpCode,OPCODE_RK_OPERANDS,OPCODE_USES_BX,OPCODE_USES_DISP,RK_OPERAND_B,RK_OPERAND_C,opcodeHasBranchTarget} from '../../machine/ts/spec/blua32/opcode';
-import {SYSTEM_GLOBAL_BX,signExtend,writeInstructionWord} from '../../machine/ts/spec/blua32/instruction_format';
+import {CPU} from 'bmsx-machine/machine/cpu/cpu';
+import {createDecodedInstructionPage,DecodedDispatchOp} from 'bmsx-machine/machine/cpu/image/execution_image';
+import {ValueTag} from 'bmsx-machine/machine/cpu/values/value';
+import {OpCode,OPCODE_RK_OPERANDS,OPCODE_USES_BX,OPCODE_USES_DISP,RK_OPERAND_B,RK_OPERAND_C,opcodeHasBranchTarget} from 'bmsx-spec/blua32/opcode';
+import {SYSTEM_GLOBAL_BX,signExtend,writeInstructionWord} from 'bmsx-spec/blua32/instruction_format';
 import {decodeBlua32InstructionAtPc} from '../../toolchain/ts/rompack/disassembler';
 const cpu:any=Object.create(CPU.prototype),page=createDecodedInstructionPage({key:0,cacheable:false,readBytes:null,readByteOffset:0,writeWatches:null,writeWatchIndex:0});
 const code=new Uint8Array(8);

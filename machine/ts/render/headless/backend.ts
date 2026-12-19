@@ -1,4 +1,4 @@
-import type { vec4arr } from '../../common/vector';
+import type { vec4arr } from 'bmsx-common/vector';
 import {
 	type GPUBackend,
 	type BackendCaps,

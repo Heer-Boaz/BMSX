@@ -1,4 +1,4 @@
-import { type HostClock } from '../../hosts/common/clock';
+import { type HostClock } from 'bmsx-hosts/common/clock';
 
 export type BackgroundTask = () => boolean;
 

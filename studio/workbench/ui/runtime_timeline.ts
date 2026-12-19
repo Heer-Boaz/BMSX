@@ -1,5 +1,5 @@
-import { create_rect_bounds, write_rect_bounds } from '../../../machine/ts/common/rect';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { WorkbenchActionBarState } from './action_bar';
 import { WORKBENCH_ICON_SIZE } from './icon';
 import type { WorkbenchSlider } from './slider';

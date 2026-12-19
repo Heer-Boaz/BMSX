@@ -1,5 +1,5 @@
 import { ReadonlyEditorInput } from '../../common/editor_input';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';
 import type { WorkspaceEditProposal, WorkspaceEditProposalState } from '../../services/working_copy/workspace_edit';
 import { createWorkbenchActionBar, type WorkbenchActionBarState } from '../../ui/action_bar';

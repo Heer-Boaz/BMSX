@@ -25,8 +25,8 @@ import { WorkbenchPropertyInspector } from '../../ui/property_inspector/control'
 import { drawWorkbenchPropertyInspector } from '../../render/property_inspector';
 import { WORKBENCH_MENUS } from '../../ui/menu/registry';
 import { describePlaySession, type PlayDetailsProperty } from './details';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { point_in_rect } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PlayController } from './controller';
 import type { QuickInputController } from '../../services/quick_input/controller';
 import type { EditorPaneClearReason } from '../../services/editor/editor_pane';

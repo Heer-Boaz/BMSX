@@ -1,5 +1,5 @@
 import { advanceLuaSourceRevision, type LuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
-import type { HostClock } from '../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import {
 	deleteWorkspaceLuaSourceOverride,
 	getWorkspaceLuaSourceOverride,

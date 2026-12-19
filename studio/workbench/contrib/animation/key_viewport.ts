@@ -1,6 +1,6 @@
 import { WorkbenchSlider } from '../../ui/slider';
 import type { AnimationKeyUnit, AnimationSourceDocument, AnimationTrackSource } from './model';
-import { formatFloat } from '../../../../machine/ts/common/number_format';
+import { formatFloat } from 'bmsx-common/number_format';
 import { AnimationCurve } from './curve';
 import { animationKeyTimeIndex, EMPTY_ANIMATION_KEY_INDEX } from './key_index';
 

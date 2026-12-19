@@ -1,6 +1,6 @@
 import type { PointerSnapshot, ScrollbarKind } from '../../common/models';
-import { point_in_rect } from '../../../machine/ts/common/rect';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { point_in_rect } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerCaptureService } from '../../input/pointer/capture';
 import type { Scrollbar } from './scrollbar';
 import { ScrollbarPointerControl } from './scrollbar_pointer';

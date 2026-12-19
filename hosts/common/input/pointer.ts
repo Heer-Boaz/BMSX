@@ -8,8 +8,8 @@ import {
 	INP_POINTER_BUTTON_PRIMARY,
 	INP_POINTER_BUTTON_SECONDARY,
 	type InputControllerSnapshot,
-} from '../../../machine/ts/machine/devices/input/contracts';
-import { encodeSignedFix16 } from '../../../machine/ts/machine/common/numeric';
+} from 'bmsx-machine/machine/devices/input/contracts';
+import { encodeSignedFix16 } from 'bmsx-machine/machine/common/numeric';
 import type { PointerInputEvent } from './pointer_event';
 
 /** DOM/UI masks order secondary before auxiliary; the ICU uses button indices. */

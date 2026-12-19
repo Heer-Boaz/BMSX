@@ -16,7 +16,7 @@
 // Adapted from V8 12.4.254 src/base/ieee754.cc. See third_party/fdlibm/LICENSE.
 // Evaluate the same operations in TS and C++; round at the binary32 boundary.
 
-import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from '../../common/float64';
+import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from 'bmsx-common/float64';
 
 // Private scratch, as in common/float64. No calls out of the reduction.
 const iq = new Int32Array(20);

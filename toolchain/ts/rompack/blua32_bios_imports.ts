@@ -1,14 +1,14 @@
-import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
-import { instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
-import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
+import { instructionOp, instructionA, instructionB, instructionC, instructionD, INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
-} from '../../../machine/ts/spec/blua32/image_format';
-import { staticTableGet } from '../../../machine/ts/spec/blua32/static_table';
-import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../../machine/ts/spec/blua32/value';
+} from 'bmsx-spec/blua32/image_format';
+import { staticTableGet } from 'bmsx-spec/blua32/static_table';
+import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import { integerConstant } from '../lua/number';
 import {
 	ProgramStaticTable,

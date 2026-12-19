@@ -47,8 +47,8 @@ import {
 	type LuaWhileStatement,
 	type LuaGotoStatement,
 } from './syntax/ast';
-import { BuiltinFunctionId } from '../../../machine/ts/spec/blua32/builtin';
-import { OpCode, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
+import { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
+import { OpCode, decodeValueCount, encodeFixedValueCount } from 'bmsx-spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
 import type {
@@ -119,7 +119,7 @@ import {
 	type ProgramLinkValueExpression,
 	type ProgramSystemObjectImage,
 } from './compiler/program_object';
-import { INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from 'bmsx-spec/blua32/instruction_format';
 import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT, MAX_FRAME_SLOTS } from './compiler/bytecode_encoder';
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
@@ -138,7 +138,7 @@ import {
 	classifyAssignmentTargetPreparation,
 	classifyFunctionDeclarationTarget,
 } from './compiler/target_semantics';
-import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
 import { getMemoryAccessKindForName } from './memory_access_syntax';
 import { StructTypes, indexedStructType, type StructResolvedType } from './static/struct_types';
 import { evaluateStaticNumeric, type StaticNumericContext, type StaticNumericValue } from './static/numeric';
@@ -150,8 +150,8 @@ import {
 	traceSinkFieldName,
 	type TraceStatementSelection,
 } from './compiler/trace_statement';
-import { IO_IRQ_FLAGS } from '../../../machine/ts/spec/bmsx/io';
-import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS } from '../../../machine/ts/spec/blua32/cop0';
+import { IO_IRQ_FLAGS } from 'bmsx-spec/bmsx/io';
+import { COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS } from 'bmsx-spec/blua32/cop0';
 import {
 	locateProgramLocals,
 	buildProgramStatementPoints,

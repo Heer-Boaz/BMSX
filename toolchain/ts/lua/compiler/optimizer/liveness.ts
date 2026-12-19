@@ -1,7 +1,7 @@
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
-import { nextSetBit } from '../../../../../machine/ts/common/bitset';
+import { OpCode, decodeValueCount } from 'bmsx-spec/blua32/opcode';
+import { nextSetBit } from './bitset';
 import { buildBasicBlocks, buildBlockGraph, type Block, type BlockGraph } from '../control_flow';
-import type { UpvalueLocation } from '../../../../../machine/ts/spec/blua32/image_format';
+import type { UpvalueLocation } from 'bmsx-spec/blua32/image_format';
 import { JUMP_COPY_DEFINES, type Instruction } from './index';
 import { isRegisterOperand } from './instructions';
 

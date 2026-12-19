@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import { GX_GPU_DISPLAY_ASPECT_WIDTH, GX_GPU_DISPLAY_ASPECT_HEIGHT } from '../../../machine/ts/spec/bmsx/model';
+import type { RectBounds } from 'bmsx-common/rect';
+import { GX_GPU_DISPLAY_ASPECT_WIDTH, GX_GPU_DISPLAY_ASPECT_HEIGHT } from 'bmsx-spec/bmsx/model';
 
 /** Embedded previews retain a useful image, not merely a nonzero aspect-fit result. */
 export const GAME_FRAME_MINIMUM_WIDTH = 160;

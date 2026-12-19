@@ -1,9 +1,9 @@
 import {
 	DisplayPointMappingResult, mapDisplayPointToViewport,
 	type VideoOutputBounds,
-} from '../../../machine/ts/render/video_output';
+} from 'bmsx-machine/render/video_output';
 import type { GuestInputBinding } from '../focus';
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 const imageBounds: VideoOutputBounds = { left: 0, top: 0, width: 0, height: 0 };
 

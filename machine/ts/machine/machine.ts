@@ -14,7 +14,7 @@ import { IrqController } from './devices/irq/controller';
 import { SystemController } from './devices/system/controller';
 import { SystemDebugTransmit } from './devices/system/debug_transmit';
 import { Memory } from './memory/memory';
-import type { MachineModelSpec } from '../spec/bmsx/model';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import {
 	DEVICE_SERVICE_APU,
 	DEVICE_SERVICE_DMA,

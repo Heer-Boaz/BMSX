@@ -1,5 +1,5 @@
-import { clamp } from '../../../machine/ts/common/clamp';
-import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { WorkbenchViewSizeConstraints } from './layout';
 import type { MainWorkspaceActivitySizeConstraints } from './main_workspace_activity';
 import { WorkbenchFixedEdgeSplitView, WORKBENCH_SPLIT_SIZE } from '../ui/split_view';

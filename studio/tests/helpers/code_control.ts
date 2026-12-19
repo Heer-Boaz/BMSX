@@ -1,6 +1,6 @@
 import type { TestContext } from 'node:test';
-import type { HostClock } from '../../../hosts/common/clock';
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { HostClock } from 'bmsx-hosts/common/clock';
+import type { RectBounds } from 'bmsx-common/rect';
 import { InputFocusScope } from '../../input/focus';
 import type { EditorTextModel } from '../../editor/model/text_model';
 import type { CodeDocumentProjections } from '../../editor/ui/code/document_projections';

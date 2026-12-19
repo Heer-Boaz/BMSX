@@ -1,4 +1,4 @@
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import { getOrCreateSemanticProject } from '../../../editor/contrib/intellisense/semantic/workspace/state';
 import type { EditorTextEdit, EditorTextModel } from '../../../editor/model/text_model';

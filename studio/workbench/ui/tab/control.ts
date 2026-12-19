@@ -1,7 +1,7 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
-import { copy_rect_bounds, create_rect_bounds, point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { copy_rect_bounds, create_rect_bounds, point_in_rect, type RectBounds } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerInputSnapshot, PointerSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { EditorCommandRunner } from '../../../common/commands';
 import { SCROLLBAR_WIDTH } from '../../../common/constants';

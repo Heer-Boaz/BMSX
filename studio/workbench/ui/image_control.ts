@@ -1,9 +1,9 @@
-import { point_in_rect } from '../../../machine/ts/common/rect';
-import { KeyModifier, type KeyInputEvent } from '../../../hosts/common/input/text';
+import { point_in_rect } from 'bmsx-common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerSnapshot, WheelInputSnapshot } from '../../common/models';
 import type { InputFocusService, InputFocusTarget } from '../../input/focus';
 import { consumeIdeKey, isKeyDown } from '../../input/keyboard/key_input';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { type PointerCaptureScope, type PointerCaptureService, type PointerCaptureTarget } from '../../input/pointer/capture';
 import type { WorkbenchImageViewport } from './image_viewport';
 import { ScrollbarPointerControl } from './scrollbar_pointer';

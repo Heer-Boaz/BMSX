@@ -2,7 +2,7 @@ import type { CodeEditorControl } from '../../../../../editor/ui/code_editor_con
 import * as TextEditing from '../../../../../editor/editing/text_editing_and_selection';
 import { moveCursorDown, moveCursorEnd, moveCursorHome, moveCursorLeft, moveCursorRight, moveCursorUp, pageDown, pageUp } from '../../../../../editor/ui/view/caret/caret';
 import { consumeIdeKey, isAltDown, isShiftDown, isKeyDown } from '../../../../../input/keyboard/key_input';
-import type { KeyInputEvent } from '../../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleEditorNavigationKeys(code: CodeEditorControl, playerInput: KeyInputEvent): void {
 	const shiftDown = isShiftDown(playerInput);

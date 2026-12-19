@@ -1,5 +1,5 @@
 import type { HostAtlas } from '../host_overlay/atlas';
-import { codePointTextAt } from '../../common/utf16';
+import { codePointTextAt } from 'bmsx-common/utf16';
 
 export type GlyphMap = Record<string, string>;
 export type FontSampling = 'nearest' | 'linear';

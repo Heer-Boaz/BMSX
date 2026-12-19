@@ -1,6 +1,6 @@
 import { readFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH } from '../../../toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../../toolchain/ts/rompack/gx_display_preset_module';

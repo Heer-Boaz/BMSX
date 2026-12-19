@@ -1,7 +1,7 @@
 import { applyInlineFieldEditing } from '../../../editor/ui/inline/text_field';
 import { consumeIdeKey, isAltDown, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown, isKeyDown } from '../../keyboard/key_input';
 import type { EditorSearchController } from '../../../workbench/contrib/code_editor/find/search';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleSearchInput(
 	playerInput: KeyInputEvent,

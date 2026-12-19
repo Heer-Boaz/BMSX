@@ -1,5 +1,5 @@
-import { clipboardAction, ClipboardAccessError, type Clipboard, type ClipboardAction, type ClipboardTarget } from '../../hosts/common/clipboard';
-import type { KeyInputEvent } from '../../hosts/common/input/text';
+import { clipboardAction, ClipboardAccessError, type Clipboard, type ClipboardAction, type ClipboardTarget } from 'bmsx-hosts/common/clipboard';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { showEditorMessage } from '../common/feedback_state';
 import type { InputFocusTarget } from './focus';
 import { consumeIdeKey, isAltDown, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown } from './keyboard/key_input';

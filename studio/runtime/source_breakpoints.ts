@@ -1,5 +1,5 @@
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
 
 export type SourceBreakpoint = {
 	line: number;

@@ -1,4 +1,4 @@
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import { clampWorkbenchListScroll, revealWorkbenchListSelection, type WorkbenchListLayout, type WorkbenchListState } from './list_view';
 
 /** Retained topology; visible list rows refer to these same nodes. */

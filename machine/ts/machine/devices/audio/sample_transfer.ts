@@ -1,5 +1,5 @@
-import { readLE32, writeLE32 } from '../../../common/endian';
-import { stepBadp } from '../../../common/badp_decoder';
+import { readLE32, writeLE32 } from 'bmsx-common/endian';
+import { stepBadp } from 'bmsx-common/badp_decoder';
 import type { DmaController } from '../dma/controller';
 import { DmaEndpoint } from '../dma/endpoints';
 import type { AudioControllerState, ApuTransferState } from './save_state';

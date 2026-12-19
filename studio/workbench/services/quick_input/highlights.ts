@@ -1,4 +1,4 @@
-import type { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import type { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import type { CaseFoldedText } from '../../../common/search_text';
 import type { QuickPickHighlight, QuickPickItem } from './provider';
 

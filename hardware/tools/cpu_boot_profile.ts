@@ -1,18 +1,18 @@
-import { Closure, CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, UPVALUE_RECORD_KIND } from '../../machine/ts/machine/cpu/frames/closure';
+import { Closure, CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, UPVALUE_RECORD_KIND } from 'bmsx-machine/machine/cpu/frames/closure';
 // Bounded sampling of guest RAM allocations and selected frame boundaries
 // in the headless runtime, not a whole-game peak or host RSS measurement.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { TableHeader } from '../../machine/ts/machine/cpu/values/table';
-import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/frames/thread';
-import { ValueTag } from '../../machine/ts/machine/cpu/values/value';
-import { BLUA32_STRING_RECORD_KIND } from '../../machine/ts/spec/blua32/image_format';
-import type { InputControllerSnapshot } from '../../machine/ts/machine/devices/input/contracts';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
-import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { TableHeader } from 'bmsx-machine/machine/cpu/values/table';
+import { THREAD_RECORD_KIND } from 'bmsx-machine/machine/cpu/frames/thread';
+import { ValueTag } from 'bmsx-machine/machine/cpu/values/value';
+import { BLUA32_STRING_RECORD_KIND } from 'bmsx-spec/blua32/image_format';
+import type { InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { parseSystemRomImage } from 'bmsx-spec/rompack/image';
+import { cartridgeMediaFromImage } from 'bmsx-hosts/common/cartridge_media';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
 function main(): void {
 	const [biosPath, cartridgePath, frameCountArg] = process.argv.slice(2);

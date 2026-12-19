@@ -32,7 +32,7 @@ import {
 	setSingleCursorSelectionAnchor,
 } from './cursor/state';
 import { findWordBoundsInLine, findWordLeftOffset, findWordRightOffset } from './cursor/words';
-import { nextCodePointOffset, previousCodePointOffset } from '../../../machine/ts/common/utf16';
+import { nextCodePointOffset, previousCodePointOffset } from 'bmsx-common/utf16';
 
 
 function editorAllowsMutation(code: CodeEditorControl): boolean {

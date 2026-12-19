@@ -1,9 +1,9 @@
-import type { Value } from '../../machine/ts/spec/blua32/value';
+import type { Value } from 'bmsx-spec/blua32/value';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import assert from 'node:assert/strict';
-import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { RunResult } from '../../machine/ts/machine/cpu/run_result';
+import { type CPU } from 'bmsx-machine/machine/cpu/cpu';
+import { RunResult } from 'bmsx-machine/machine/cpu/run_result';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { publishedValue } from './cpu_execution';

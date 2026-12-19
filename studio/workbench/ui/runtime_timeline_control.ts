@@ -15,13 +15,13 @@ import { drawRuntimeTimeline } from '../render/runtime_timeline';
 import { WorkbenchTooltip } from './tooltip';
 import type { WorkbenchSurfaceService } from '../services/windows/service';
 import type { WorkbenchSurface } from '../services/windows/model';
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import { measureText, measureTextRange } from '../../editor/common/text/layout';
 import { editorCommandTitle } from '../../commands/catalog';
 import type { ContextMenuController } from '../services/context_menu/controller';
 import { WORKBENCH_MENUS } from './menu/registry';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 
 /** Docked host timeline. Ordinary controls feed the existing finite navigation owner. */
 export class RuntimeTimelineControl {

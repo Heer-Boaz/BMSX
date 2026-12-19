@@ -1,7 +1,7 @@
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandId } from '../../../common/commands';
 import { showEditorMessage } from '../../../common/feedback_state';
 import type { IdeCommandController } from '../../../commands/controller';
@@ -10,7 +10,7 @@ import { measureText, measureTextRange } from '../../../editor/common/text/layou
 import { inputFocus, type InputFocusScope } from '../../../input/focus';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../../input/keyboard/key_input';
 import { pointerCapture } from '../../../input/pointer/capture';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerHover } from '../../../input/pointer/hover';
 import { formatValueSnapshot } from '../../../runtime/value_snapshot';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';

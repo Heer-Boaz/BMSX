@@ -2,7 +2,7 @@ import {
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
 	gxGpuSigned11,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
 	GX_GPU_COMMAND_DRAW_LINE,
@@ -32,7 +32,7 @@ import {
 	gxGpuTextureV,
 	gxGpuVertexY,
 } from '../gx_gpu_render_rules';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import {
 	gxGpuSoftwareRgb888WordToRgb555,
 	gxGpuSoftwareVramIndex,

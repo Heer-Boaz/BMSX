@@ -1,4 +1,4 @@
-import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 
 export type EditorKeyHandler = () => boolean;
 export type RuntimeEditorKeyHandler = (runtime: Runtime) => boolean;

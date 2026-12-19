@@ -1,4 +1,4 @@
-import { hashCanonicalTableKey, valuePayload, valueTag, ValueTag, type Value } from '../../spec/blua32/value';
+import { hashCanonicalTableKey, valuePayload, valueTag, ValueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './heap/gc_heap';
 import type { StringId } from './values/string_pool';

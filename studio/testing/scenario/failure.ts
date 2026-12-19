@@ -1,4 +1,4 @@
-import { LuaCompileError, LuaError } from '../../../toolchain/ts/lua/errors';
+import { LuaCompileError, LuaError } from 'bmsx/toolchain/ts/lua/errors';
 import type { WorkspaceSourceCatalog } from '../../workspace/source_catalog';
 import type { ScenarioRunFailure } from './result_service';
 

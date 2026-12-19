@@ -1,5 +1,5 @@
-import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
-import type { vec2arr } from 'bmsx/machine/ts/common/vector';
+import type { Polygon, RectBounds } from 'bmsx-common/rect';
+import type { vec2arr } from 'bmsx-common/vector';
 import type { ImageResource } from './resource_types';
 
 type ConvexPiece = {

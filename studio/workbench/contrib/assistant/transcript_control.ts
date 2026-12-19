@@ -1,13 +1,13 @@
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { AssistantEntry } from '../../services/assistant/transcript';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';
 import type { PointerSnapshot } from '../../../common/models';
 import type { InputFocusTarget } from '../../../input/focus';
 import { inputFocus } from '../../../input/focus';
 import { pointerCapture } from '../../../input/pointer/capture';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../../input/keyboard/key_input';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { api } from '../../../runtime/overlay_api';
 import * as colors from '../../../common/constants';
 import { truncateMeasuredText } from '../../../common/text';

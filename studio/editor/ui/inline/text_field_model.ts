@@ -1,10 +1,10 @@
 import type { InlineInputOptions, Position } from '../../../common/models';
-import type { ClipboardContents, ClipboardImage, ClipboardTarget } from '../../../../hosts/common/clipboard';
+import type { ClipboardContents, ClipboardImage, ClipboardTarget } from 'bmsx-hosts/common/clipboard';
 import { inputFocus, type InputFocusScope, type InputFocusTarget } from '../../../input/focus';
 import { deleteSelection, pasteFieldText, selectedText, getCursorOffset, selectionAnchorOffset,
 	setCursorFromOffset, setSelectionAnchorFromOffset, clearSelection } from './text_field';
 import { showEditorMessage } from '../../../common/feedback_state';
-import type { TextInputTarget, TextInputState } from '../../../../hosts/common/input/text';
+import type { TextInputTarget, TextInputState } from 'bmsx-hosts/common/input/text';
 
 export type TextFieldAnnotation<T = unknown> = { from: number; to: number; data: T };
 

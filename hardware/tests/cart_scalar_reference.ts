@@ -1,4 +1,4 @@
-import { CartridgeCard } from '../../machine/ts/machine/devices/cartridge/card';
+import { CartridgeCard } from 'bmsx-machine/machine/devices/cartridge/card';
 
 const card = new CartridgeCard({ rom: Uint8Array.of(0x10, 0x11, 0x12, 0x13, 0x14), ramByteCount: 5, mailboxPresent: true }, 0);
 const ram = 0x30000000, rom = 0x10000000, mmio = 0x30f00000;

@@ -1,9 +1,9 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
-import { point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { HostOverlayTransform } from '../../../../machine/ts/render/host_overlay/transform';
+import { clamp } from 'bmsx-common/clamp';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+import { point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { HostOverlayTransform } from 'bmsx-machine/render/host_overlay/transform';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { DisposableStore } from '../../../common/lifecycle';
 import * as colors from '../../../common/constants';

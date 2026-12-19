@@ -1,5 +1,5 @@
 import { numberConstantValue, type NumberConstant } from '../number';
-import { MemoryAccessKind } from '../../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
 import type { FileSemanticData } from '../semantic/model';
 import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from '../syntax/ast';
 import { compileError } from '../errors';

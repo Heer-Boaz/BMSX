@@ -16,7 +16,7 @@
 // Adapted from V8 12.4.254 src/base/ieee754.cc. See third_party/fdlibm/LICENSE.
 // Evaluate the same operations in TS and C++; round at the binary32 boundary.
 
-import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from '../../common/float64';
+import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from 'bmsx-common/float64';
 
 const halF = [0.5, -0.5];
 const ln2HI = [6.93147180369123816490e-01, -6.93147180369123816490e-01];

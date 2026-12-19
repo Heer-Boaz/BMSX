@@ -1,4 +1,4 @@
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
 import type { UpvalueDesc } from '../program';
 import type { Instruction } from './index';
 

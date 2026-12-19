@@ -1,8 +1,8 @@
-import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../../spec/blua32/cop0';
-import { Bc } from '../../../spec/blua32/bytecode';
-import { INSTRUCTION_BYTES, instructionA, instructionB, instructionOp } from '../../../spec/blua32/instruction_format';
-import { decodeValueCount } from '../../../spec/blua32/opcode';
-import { ValueTag, valueTagIsLuaFunction } from '../../../spec/blua32/value';
+import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from 'bmsx-spec/blua32/cop0';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
+import { INSTRUCTION_BYTES, instructionA, instructionB, instructionOp } from 'bmsx-spec/blua32/instruction_format';
+import { decodeValueCount } from 'bmsx-spec/blua32/opcode';
+import { ValueTag, valueTagIsLuaFunction } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { FRAME_MARK, FRAME_TYPE_MASK, frameFunctionTag, type CallFrame } from '../frames/call_state';

@@ -1,4 +1,4 @@
-import type { KeyInputEvent } from '../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isMetaDown } from '../../../../input/keyboard/key_input';
 import { resetInlineBlink } from '../../../../editor/render/caret';
 import type { ResourcePanelController } from './controller';

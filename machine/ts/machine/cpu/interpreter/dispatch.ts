@@ -1,8 +1,8 @@
-import { LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../../spec/blua32/cop0';
-import { executionDomainBit } from '../../../spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { luaFaultMessageString } from '../../../spec/blua32/machine_strings';
-import { valueFromTag, type Value } from '../../../spec/blua32/value';
+import { LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_OUT_OF_MEMORY } from 'bmsx-spec/blua32/cop0';
+import { executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { luaFaultMessageString } from 'bmsx-spec/blua32/machine_strings';
+import { valueFromTag, type Value } from 'bmsx-spec/blua32/value';
 import { type CPU, RunSignal, AcceptedInterruptKind } from '../cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from '../errors';
 import { frameIsBuiltin, frameVarargWord, type CallFrame } from '../frames/call_state';

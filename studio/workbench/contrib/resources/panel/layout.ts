@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
-import { copy_rect_bounds, create_rect_bounds, write_rect_bounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { copy_rect_bounds, create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import * as constants from '../../../../common/constants';
 import { editorViewState } from '../../../../editor/ui/view/state';
 import { getWorkbenchEditorBounds } from '../../../common/layout';

@@ -1,4 +1,4 @@
-import { decodeBinary, encodeBinary, typedArrayFromBytes } from 'bmsx/machine/ts/common/serializer/binencoder';
+import { decodeBinary, encodeBinary, typedArrayFromBytes } from 'bmsx-common/serializer/binencoder';
 import { alignRomOffset } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFPrimitive } from './gltf';
 import type { ModelAsset, ModelMesh, ModelPrimitive, ModelTextures } from './model';

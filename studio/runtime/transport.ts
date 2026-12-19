@@ -1,6 +1,6 @@
-import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { RuntimeFrameNavigation } from './frame_navigation';
 
 /** Playback intent and finite navigation of one explicit physical target. Views own only their focus/projection. */

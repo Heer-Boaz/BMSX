@@ -1,7 +1,7 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
-import type { LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
-import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
+import { ValueTag } from 'bmsx-spec/blua32/value';
+import { isNil, numberToHost } from 'bmsx-machine/machine/cpu/values/value';
+import type { LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
 import type { ResourceDomain } from '../../../common/resource';
 import { showEditorMessage } from '../../../common/feedback_state';
 import { readLuaSourceRange } from '../../../language/lua/source_edits';

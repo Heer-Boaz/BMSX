@@ -11,13 +11,13 @@ import { editorTextModelService } from '../editor/model/model_service';
 import { createCodeEditorViewState } from '../editor/ui/code_editor_state';
 import { queryDefinitionsAt } from '../editor/contrib/definitions/query';
 import { CompletionController } from '../workbench/contrib/code_editor/suggest/completion_controller';
-import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
-import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
-import { LuaSourceLocations } from '../../toolchain/ts/lua/syntax/source_locations';
-import { CORPUS } from '../../toolchain/corpus';
-import { resolveLuaRequirePath } from '../../toolchain/ts/lua/module_path';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { LuaSourceLocations } from 'bmsx/toolchain/ts/lua/syntax/source_locations';
+import { CORPUS } from 'bmsx/toolchain/corpus';
+import { resolveLuaRequirePath } from 'bmsx/toolchain/ts/lua/module_path';
 import { listLuaBuiltinDescriptors } from '../runtime/lua_builtins';
-import { PROGRAM_BOOT_GLOBAL_NAMES } from '../../toolchain/ts/lua/compiler/system_boot_symbols';
+import { PROGRAM_BOOT_GLOBAL_NAMES } from 'bmsx/toolchain/ts/lua/compiler/system_boot_symbols';
 
 // Contract 9, language help: go-to-definition and completion answer for the corpus.
 // Definitions: every name resolves to a declaration that spells it; a member after . only

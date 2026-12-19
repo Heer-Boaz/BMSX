@@ -1,6 +1,6 @@
 import type { BitmapFontSourceGlyph, GlyphMap } from '../shared/bitmap_font';
 import type { HostAtlas } from './atlas';
-import { SCALABLE_FONT_ATLAS } from '../../../../hosts/fonts/jetbrains_mono/scalable_font.generated';
+import { SCALABLE_FONT_ATLAS } from './scalable_font.generated';
 
 export type ScalableFontGlyph = BitmapFontSourceGlyph & {
 	id: string;

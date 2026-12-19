@@ -1,6 +1,6 @@
 // System-cycle programmed writes and beam state from the actual TS owner.
-import { GxGpuPcrtc, GxGpuPcrtcTiming } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from '../../machine/ts/spec/gx/pcrtc';
+import { GxGpuPcrtc, GxGpuPcrtcTiming } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from 'bmsx-spec/gx/pcrtc';
 const total=8192, d=new GxGpuPcrtc(), words=Uint32Array.from(GX_GPU_PCRTC_RESET_CONFIG_WORDS);
 let seed=0x73ad1931;function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 const indices=[12,13,16,17,18,19,20,21,14,15,0,2];

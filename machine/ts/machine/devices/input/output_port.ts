@@ -1,4 +1,4 @@
-import { IO_INP_OUTPUT_CTRL } from '../../../spec/bmsx/io';
+import { IO_INP_OUTPUT_CTRL } from 'bmsx-spec/bmsx/io';
 import { Memory } from '../../memory/memory';
 import { InputControllerRegisterFile } from './registers';
 import {

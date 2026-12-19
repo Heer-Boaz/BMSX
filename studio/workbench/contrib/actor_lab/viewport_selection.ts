@@ -1,5 +1,5 @@
-import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import type { ResourceDomain } from '../../../common/resource';
 import { api } from '../../../runtime/overlay_api';
 import type { ActorRenderFrame } from './render_geometry';

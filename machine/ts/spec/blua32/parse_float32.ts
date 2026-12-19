@@ -1,4 +1,4 @@
-import { f32BitsToNumber, numberToF32Bits } from './float32';
+import { f32BitsToNumber, numberToF32Bits } from 'bmsx-common/float32';
 
 /** Round a positive radix significand times its scale once, to binary32.
  * The numeral scanner bounds the significand and the scale before this call. */

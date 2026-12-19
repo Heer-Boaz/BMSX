@@ -1,14 +1,14 @@
-import { KeyModifier } from '../../../../hosts/common/input/text';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import type { PointerSnapshot } from '../../../common/models';
 import { COLOR_FOCUS_BORDER } from '../../../common/constants';
 import { inputFocus, InputFocusScope, type InputFocusTarget } from '../../../input/focus';
 import type { InputInteraction } from '../../../input/interaction';
 import { consumeIdeKey, isKeyJustPressed } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { api } from '../../../runtime/overlay_api';
 import { pointerCapture } from '../../../input/pointer/capture';
-import type { InputRecipient } from '../../../../hosts/common/input/channel';
+import type { InputRecipient } from 'bmsx-hosts/common/input/channel';
 import type { GuestInputBinding, GuestInputPresentation } from '../../../input/focus';
 
 /** Focus and input lifetime of one embedded scanout viewport. Playback belongs to its logical client. */

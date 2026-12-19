@@ -1,4 +1,4 @@
-import { quoteLuaString } from '../../../../../toolchain/ts/lua/syntax/string_literal';
+import { quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
 import { DEFAULT_NEW_LUA_RESOURCE_CONTENT } from '../../../../common/constants';
 import type { EditorResourceCreationCommandId } from '../../../../common/commands';
 import { workspaceSourceDirectoryAccepts, type WorkspaceSourceFileKind } from '../../../../workspace/source_files';

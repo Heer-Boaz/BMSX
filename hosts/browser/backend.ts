@@ -1,6 +1,6 @@
-import type { GPUBackend } from '../../machine/ts/render/backend/backend';
-import { WebGLBackend } from '../../machine/ts/render/backend/webgl/backend';
-import { WebGPUBackend } from '../../machine/ts/render/backend/webgpu/backend';
+import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
+import { WebGLBackend } from 'bmsx-machine/render/backend/webgl/backend';
+import { WebGPUBackend } from 'bmsx-machine/render/backend/webgpu/backend';
 import { CanvasSoftwareBackend } from './software_backend';
 
 const WEBGL2_CONTEXT_ATTRIBUTES = { alpha: true, depth: true, antialias: false, premultipliedAlpha: true };

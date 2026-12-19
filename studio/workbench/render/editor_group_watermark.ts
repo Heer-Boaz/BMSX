@@ -7,7 +7,7 @@ import { drawEditorText } from '../../editor/render/text_renderer';
 import type { EditorFont } from '../../editor/ui/view/font';
 import { editorViewState } from '../../editor/ui/view/state';
 import { api } from '../../runtime/overlay_api';
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 /** Entry points for an empty editor group, as VS Code's editor group watermark. */
 const WATERMARK_COMMANDS: readonly EditorCommandId[] = ['commandPalette', 'resourceSearch', 'resources', 'createResource'];

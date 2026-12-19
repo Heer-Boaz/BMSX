@@ -1,15 +1,15 @@
 import type { PointerInputSnapshot } from '../../common/models';
-import { PointerButton, type PointerInputEvent } from '../../../hosts/common/input/pointer_event';
+import { PointerButton, type PointerInputEvent } from 'bmsx-hosts/common/input/pointer_event';
 import { handleResourcePanelPointer } from './resource_panel_content';
 import { handleEditorChromePointerDispatch } from './chrome_dispatch';
 import type { CartEditor } from '../../cart_editor';
 import type { WorkbenchSurfaceService } from '../../workbench/services/windows/service';
 import { pointerCapture, WORKBENCH_POINTER_SCOPE } from './capture';
 import { pointerHover } from './hover';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import { inputFocus } from '../focus';
 import { projectGuestPointer } from './guest';
-import { DisplayPointMappingResult } from '../../../machine/ts/render/video_output';
+import { DisplayPointMappingResult } from 'bmsx-machine/render/video_output';
 
 const guestPoint = { x: 0, y: 0 };
 

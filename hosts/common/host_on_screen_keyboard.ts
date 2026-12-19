@@ -1,15 +1,15 @@
-import { LAYER_2D_IDE } from '../../machine/ts/render/shared/layers';
+import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import {
 	RectRenderKind,
 	type GlyphRenderSubmission,
 	type HostImageRenderSubmission,
 	type RectRenderSubmission,
-} from '../../machine/ts/render/shared/submissions';
-import { hostSystemAtlasImage } from '../../machine/ts/render/host_overlay/atlas';
-import { Host2DKind, type Host2DRef } from '../../machine/ts/render/host_overlay/commands';
-import type { HostOverlayFrame } from '../../machine/ts/render/host_overlay/overlay_queue';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { point_in_rect } from '../../machine/ts/common/rect';
+} from 'bmsx-machine/render/shared/submissions';
+import { hostSystemAtlasImage } from 'bmsx-machine/render/host_overlay/atlas';
+import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
+import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { point_in_rect } from 'bmsx-common/rect';
 import { OnScreenKeyboard } from './input/on_screen_keyboard';
 import { ON_SCREEN_KEYBOARD_POSITION_TARGET, ON_SCREEN_KEYBOARD_TARGET_COUNT, ON_SCREEN_KEY_INDEX_BY_CODE, type OnScreenKeyboardRow } from './input/on_screen_keyboard_keys';
 

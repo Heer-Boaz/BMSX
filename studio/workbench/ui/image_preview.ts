@@ -1,6 +1,6 @@
-import type { RgbaImage } from '../../../machine/ts/render/image';
-import type { ImageDecoder } from '../../../hosts/common/image';
-import { HostBitmap } from '../../../machine/ts/render/host_overlay/bitmap';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
+import type { ImageDecoder } from 'bmsx-hosts/common/image';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
 import type { IDisposable } from '../../common/lifecycle';
 import { api } from '../../runtime/overlay_api';
 

@@ -1,4 +1,4 @@
-import { LUA_BOOT_PRIMITIVES } from '../../../../machine/ts/spec/blua32/builtin';
+import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 
 export type ProgramCompileDomain = 'cart' | 'system';
 

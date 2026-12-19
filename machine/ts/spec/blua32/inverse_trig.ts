@@ -16,7 +16,7 @@
 // Adapted from V8 12.4.254 src/base/ieee754.cc. See third_party/fdlibm/LICENSE.
 // Evaluate the same operations in TS and C++; round at the binary32 boundary.
 
-import { numberHighWord, numberLowWord, numberWithLowWord } from '../../common/float64';
+import { numberHighWord, numberLowWord, numberWithLowWord } from 'bmsx-common/float64';
 
 const atanhi = [
       4.63647609000806093515e-01,

@@ -1,7 +1,7 @@
 import { FenwickPrefix } from '../../../common/fenwick';
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { nextCodePointOffset, splitsSurrogatePair } from '../../../../machine/ts/common/utf16';
+import { clamp } from 'bmsx-common/clamp';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import { nextCodePointOffset, splitsSurrogatePair } from 'bmsx-common/utf16';
 import type { CodeLineView, DisplayRange, HighlightLine, VisualLineSegment } from '../../../common/models';
 import type { EditorFont } from '../view/font';
 import type { InlineEditState } from '../code_editor_state';

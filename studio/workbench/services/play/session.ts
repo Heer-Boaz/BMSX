@@ -1,10 +1,10 @@
 import type { ActorRenderFrames } from '../../contrib/actor_lab/render_frames';
-import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
-import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
-import type { HostRewind } from '../../../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { FrameBitmap } from '../../../common/frame_bitmap';
-import type { MachineModelSpec } from '../../../../machine/ts/spec/bmsx/model';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import type { BuiltFixtureProgram } from '../../../testing/fixture_media';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { SourceExecutionState } from '../../../runtime/debugger_state';

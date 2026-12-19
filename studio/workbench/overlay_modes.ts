@@ -1,5 +1,5 @@
-import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { blua32ToolingImageForDomain } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState } from '../runtime/sources';
 import type { OverlayRenderer } from '../runtime/overlay_renderer';

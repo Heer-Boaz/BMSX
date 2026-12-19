@@ -1,8 +1,8 @@
 import { parse, relative, sep } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
-import { encodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
-import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
-import { GX_GPU_TRANSFER_MAX_HEIGHT, GX_GPU_TRANSFER_MAX_WIDTH } from 'bmsx/machine/ts/spec/gx/gp0';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
+import type { Polygon, RectBounds } from 'bmsx-common/rect';
+import { GX_GPU_TRANSFER_MAX_HEIGHT, GX_GPU_TRANSFER_MAX_WIDTH } from 'bmsx-spec/gx/gp0';
 import { reportBuildDiagnostics, type BuildReporter } from 'bmsx/scripts/lib/build_reporter';
 import { encodeAudioAsset } from './adpcm';
 import { assetIdFromSourceName, structuredTextAssetFromPath, type AudioMeta, type ImgMeta, type RomAsset, type TextureMeta } from './assets';

@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
-import { segmentDistanceSquared } from '../../../../../machine/ts/common/vector';
+import type { RectBounds } from 'bmsx-common/rect';
+import { segmentDistanceSquared } from 'bmsx-common/vector';
 import type { SceneSourceAffine } from '../model';
 import type { WorkbenchViewportCamera } from '../../../ui/viewport_camera';
 

@@ -5,22 +5,22 @@ import {
 } from '../../runtime/sources';
 import { type LuaSourceRegistry } from '../../runtime/source_registry';
 import { WorkspaceSourceCatalog } from '../../workspace/source_catalog';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import type { InputControllerInputSource } from '../../../machine/ts/machine/devices/input/contracts';
-import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { CART_ROM_HEADER_SIZE } from '../../../machine/ts/spec/bmsx/rom_package';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import {
 	parseCartHeader,
 	type CartRomHeader,
-} from '../../../machine/ts/rompack/format';
+} from 'bmsx-spec/rompack/format';
 import type {
 	PackedCartridgeIndex,
 	RomAsset,
 	RomToolingPackage,
 } from 'cartlib/tools/assets';
-import type { RomImageDomain } from '../../../machine/ts/rompack/image';
+import type { RomImageDomain } from 'bmsx-spec/rompack/image';
 import type { RomToolingLayer } from 'cartlib/tools/loader';
-import { writeCartRomHeader } from '../../../toolchain/ts/rompack/header_encode';
+import { writeCartRomHeader } from 'bmsx/toolchain/ts/rompack/header_encode';
 
 class TestInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {

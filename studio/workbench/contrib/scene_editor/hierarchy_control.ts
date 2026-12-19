@@ -1,8 +1,8 @@
 import { ScrollbarPointerControl } from '../../ui/scrollbar_pointer';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { RectBounds } from 'bmsx-common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { EditorCommandRunner } from '../../../common/commands';
 import { DisposableStore } from '../../../common/lifecycle';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';

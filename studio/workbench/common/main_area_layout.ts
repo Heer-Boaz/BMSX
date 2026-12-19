@@ -1,4 +1,4 @@
-import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { clear_rect_bounds, copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { WorkbenchSplitView, WORKBENCH_SPLIT_SIZE } from '../ui/split_view';
 
 export const WORKBENCH_MAIN_AREA_GAP = 4;

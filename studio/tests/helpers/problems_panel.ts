@@ -1,6 +1,6 @@
 import type { TestContext } from 'node:test';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import { KeyModifier } from '../../../hosts/common/input/text';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import { COLOR_CODE_BACKGROUND } from '../../common/constants';
 import type { EditorCommandRunner } from '../../common/commands';
 import { mainWorkspaceActivityHeaderHeight } from '../../workbench/common/main_workspace_activity';

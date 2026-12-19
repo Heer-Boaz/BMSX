@@ -1,6 +1,5 @@
-import { type Value } from '../../../spec/blua32/value';
-import { numeralFloat32Bits } from '../../../common/parse_float32';
-import { valueFloatBits, valueInteger, valueNil } from './value';
+import { numeralFloat32Bits } from './parse_float32';
+import { valueFromTag, ValueTag, type Value } from './value';
 
 // The host lexer owns a source string; the running machine owns an immutable
 // byte range in ROM or RAM. Neither needs to manufacture another token.
@@ -12,7 +11,7 @@ function space(c: number): boolean { return c === 32 || (c >= 9 && c <= 13); }
 export function scanNumeral(source: NumeralSource, start = 0, end = source.length, radix = 0): Value {
 	while (start < end && space(byte(source, start))) ++start;
 	while (end > start && space(byte(source, end - 1))) --end;
-	if (start === end) return valueNil();
+	if (start === end) return valueFromTag(ValueTag.Nil);
 	const first = byte(source, start), negative = first === 45;
 	if (negative || first === 43) ++start;
 	const hex = !radix && start + 1 < end && byte(source, start) === 48 && (byte(source, start + 1) | 32) === 120;
@@ -25,8 +24,8 @@ export function scanNumeral(source: NumeralSource, start = 0, end = source.lengt
 		if (!radix && !hex && (word > 214748364 || (word === 214748364 && d > (negative ? 8 : 7)))) break;
 		word = (word * base + d) >>> 0;
 	}
-	if (p === end && p > start) return valueInteger(negative ? -word : word);
-	if (radix) return valueNil();
+	if (p === end && p > start) return valueFromTag(ValueTag.Integer, (negative ? -word : word) >>> 0);
+	if (radix) return valueFromTag(ValueTag.Nil);
 
 	// Like lj_strscan_dec, collect a bounded significand and a sticky tail.
 	// All binary32 midpoints fit within 113 significant decimal digits.
@@ -44,7 +43,7 @@ export function scanNumeral(source: NumeralSource, start = 0, end = source.lengt
 			else if (d) sticky = true;
 		}
 	}
-	if (!digits) return valueNil();
+	if (!digits) return valueFromTag(ValueTag.Nil);
 	let e = 0;
 	if (p < end && (byte(source, p) | 32) === (hex ? 112 : 101)) {
 		++p;
@@ -56,15 +55,15 @@ export function scanNumeral(source: NumeralSource, start = 0, end = source.lengt
 			if (d < 0 || d > 9) break;
 			if (e <= 4 * (end - start) + 150) e = e * 10 + d;
 		}
-		if (firstExponent === p) return valueNil();
+		if (firstExponent === p) return valueFromTag(ValueTag.Nil);
 		if (sign === 45) e = -e;
 	}
-	if (p !== end) return valueNil();
+	if (p !== end) return valueFromTag(ValueTag.Nil);
 	const sign = negative ? 0x80000000 : 0, unit = hex ? 4 : 1;
 	const order = e + (count - 1 - fraction) * unit;
-	if (!count || order < (hex ? -153 : -46)) return valueFloatBits(sign);
-	if (order > (hex ? 127 : 38)) return valueFloatBits(sign + 0x7f800000);
+	if (!count || order < (hex ? -153 : -46)) return valueFromTag(ValueTag.Float, sign);
+	if (order > (hex ? 127 : 38)) return valueFromTag(ValueTag.Float, sign + 0x7f800000);
 	let scale = order - (Math.min(count, 128) - 1) * unit;
 	if (sticky) { large = large * BigInt(base) + 1n; scale -= unit; }
-	return valueFloatBits(sign + numeralFloat32Bits(small, large, scale, hex));
+	return valueFromTag(ValueTag.Float, sign + numeralFloat32Bits(small, large, scale, hex));
 }

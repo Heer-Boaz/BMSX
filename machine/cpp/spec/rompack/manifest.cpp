@@ -1,4 +1,4 @@
-#include "rompack/manifest.h"
+#include "spec/rompack/manifest.h"
 
 #include "common/serializer/binencoder.h"
 #include "spec/bmsx/memory_map.h"

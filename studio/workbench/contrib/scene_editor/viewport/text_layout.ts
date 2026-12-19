@@ -1,4 +1,4 @@
-import { luaFloorDivide } from '../../../../../machine/ts/spec/blua32/numeric';
+import { luaFloorDivide } from 'bmsx-spec/blua32/numeric';
 import type { WorkspaceImageAsset, WorkspaceImageAssets } from '../../../../workspace/image_assets';
 import type { SceneTextInputs } from '../text_source';
 

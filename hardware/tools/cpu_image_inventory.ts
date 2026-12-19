@@ -3,13 +3,13 @@
 // This reports image metadata, not runtime heap usage or compatibility.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readLE32 } from '../../machine/ts/common/endian';
+import { readLE32 } from 'bmsx-common/endian';
 import {
 	Blua32ConstantTag,
 	BLUA32_CONSTANT_RECORD_SIZE,
 	BLUA32_CONSTANT_TAG_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+} from 'bmsx-spec/blua32/image_format';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { decodeBlua32RomImage } from '../../toolchain/ts/rompack/blua32_image';
 
 const encoder = new TextEncoder();

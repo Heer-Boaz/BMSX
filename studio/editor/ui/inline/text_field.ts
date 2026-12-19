@@ -2,8 +2,8 @@ import * as constants from '../../../common/constants';
 import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown, isKeyDown } from '../../../input/keyboard/key_input';
 import type { Position } from '../../../common/models';
 import type { TextField, TextFieldAnnotation } from './text_field_model';
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { LuaLexer } from '../../../../toolchain/ts/lua/syntax/lexer';
+import { clamp } from 'bmsx-common/clamp';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
 import { advanceToggleBlink, resetBlinkState } from '../view/caret/blink';
 import { editorCaretState } from '../view/caret/state';
 import {
@@ -15,7 +15,7 @@ import {
 } from '../../editing/cursor/state';
 import { findWordBoundsInLine, findWordLeftOffset, findWordRightOffset } from '../../editing/cursor/words';
 import { editorRuntimeState } from '../../common/runtime_state';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { showEditorMessage } from '../../../common/feedback_state';
 
 export type InlineFieldMetrics = {

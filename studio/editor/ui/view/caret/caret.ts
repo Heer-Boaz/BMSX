@@ -8,8 +8,8 @@ import { ensureSingleCursorSelectionAnchor } from '../../../editing/cursor/state
 import type { VisualLineSegment } from '../../../../common/models';
 import { revealCursor, resolveViewportCapacity, setCursorFromVisualIndex, updateDesiredColumn } from './view';
 import { resolveCursorVisualIndex } from './visual_index';
-import type { ModifierState } from '../../../../../hosts/common/input/text';
-import { nextCodePointOffset, previousCodePointOffset, splitsSurrogatePair } from '../../../../../machine/ts/common/utf16';
+import type { ModifierState } from 'bmsx-hosts/common/input/text';
+import { nextCodePointOffset, previousCodePointOffset, splitsSurrogatePair } from 'bmsx-common/utf16';
 
 export function resolveIndentAwareHome(code: CodeEditorControl, line: string, segment: VisualLineSegment, currentColumn: number): number {
 	const lineLength = line.length;

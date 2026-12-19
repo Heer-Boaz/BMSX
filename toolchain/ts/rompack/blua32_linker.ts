@@ -1,4 +1,4 @@
-import { textToByteString } from '../../../machine/ts/common/byte_string';
+import { textToByteString } from 'bmsx-common/byte_string';
 import { integerConstant, numberConstantValue, type NumberConstant } from '../lua/number';
 import type { ProgramConstant } from '../lua/compiler/program';
 import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
@@ -8,7 +8,7 @@ import {
 	instructionAD,
 	readInstructionWord,
 	writeInstructionWord,
-} from '../../../machine/ts/spec/blua32/instruction_format';
+} from 'bmsx-spec/blua32/instruction_format';
 import {
 	BLUA32_KGC_SIZE, BLUA32_KN_SIZE,
 	BLUA32_PROTO_ALIGNMENT, BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET,
@@ -49,7 +49,7 @@ import {
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_TABLE_TEMPLATE_ALIGNMENT,
 	blua32TableTemplateBytes,
-} from '../../../machine/ts/spec/blua32/image_format';
+} from 'bmsx-spec/blua32/image_format';
 import {
 	alignBlua32ImageOffset,
 	BLUA32_SYSTEM_IMAGE_BASE,
@@ -58,8 +58,8 @@ import {
 	type Blua32ImageLayout,
 } from './blua32_image';
 import { TableTemplateBuilder } from './blua32_table_template';
-import { VALUE_TAG_OFFSET, ValueTag, valueFromTag, type Value } from '../../../machine/ts/spec/blua32/value';
-import { tableHashCapacity } from '../../../machine/ts/spec/blua32/table_format';
+import { VALUE_TAG_OFFSET, ValueTag, valueFromTag, type Value } from 'bmsx-spec/blua32/value';
+import { tableHashCapacity } from 'bmsx-spec/blua32/table_format';
 import {
 	type Blua32DebugMetadata,
 	type Blua32InlineCallSite,
@@ -89,12 +89,12 @@ import type {
 	ProgramTableTemplate,
 	ProgramTemplateValue,
 } from '../lua/compiler/program';
-import { RAM_BASE, SYSTEM_BLUA32_IMAGE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
-import { writeLE32 } from '../../../machine/ts/common/endian';
-import { fmix32, hashText } from '../../../machine/ts/common/hash';
+import { RAM_BASE, SYSTEM_BLUA32_IMAGE_ADDRESS } from 'bmsx-spec/bmsx/memory_map';
+import { writeLE32 } from 'bmsx-common/endian';
+import { fmix32, hashText } from 'bmsx-common/hash';
 import { Blua32RomStringLayout } from './blua32_rom_strings';
 import { blua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
-import { MACHINE_STRINGS_END_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
+import { MACHINE_STRINGS_END_ADDRESS } from 'bmsx-spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 import { compileError } from '../lua/errors';
 import type { LuaSourceRange } from '../lua/syntax/ast';

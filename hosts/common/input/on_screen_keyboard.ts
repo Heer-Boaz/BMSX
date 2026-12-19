@@ -1,6 +1,6 @@
 import { Input } from './manager';
 import type { KeyboardInput } from './keyboard';
-import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT } from '../../../machine/ts/machine/devices/input/contracts';
+import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
 import {
 	OnScreenKeyboardCommand, OnScreenKeyboardAction, ON_SCREEN_KEY_DEFINITIONS, ON_SCREEN_KEY_INDEX_BY_CODE,
 	ON_SCREEN_KEYBOARD_POSITION_TARGET, ON_SCREEN_KEYBOARD_TARGET_COUNT,

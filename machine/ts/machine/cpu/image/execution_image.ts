@@ -1,4 +1,4 @@
-import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 
 /** The first failed check of an image: the ROM address of the failing record and a host message. */
 export type ExecutionImageFault = { address: number; reason: string };

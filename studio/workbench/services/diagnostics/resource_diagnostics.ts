@@ -1,10 +1,10 @@
 import { EMPTY_DIAGNOSTICS_BY_ROW, type EditorDiagnosticsByRow } from '../../../editor/contrib/diagnostics/model';
-import type { HostClock, TimerHandle } from '../../../../hosts/common/clock';
+import type { HostClock, TimerHandle } from 'bmsx-hosts/common/clock';
 import type { EditorDiagnostic } from '../../../common/models';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import { getTextSnapshot } from '../../../editor/text/source_text';
-import type { LuaDiagnostic } from '../../../../toolchain/ts/lua/errors';
+import type { LuaDiagnostic } from 'bmsx/toolchain/ts/lua/errors';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { LuaSourceRecord } from '../../../runtime/source_registry';
 import { describeProgramCheck } from '../../../runtime/lua_pipeline';

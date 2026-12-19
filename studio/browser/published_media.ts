@@ -1,8 +1,8 @@
 import type { RomBuildFiles } from 'cartlib/tools/media';
-import type { BrowserBootMedia } from '../../hosts/browser/boot';
+import type { BrowserBootMedia } from 'bmsx-hosts/browser/boot';
 import type { StudioBuildJob } from '../common/studio_builds';
 import type { StudioProjectAdmission } from '../common/studio_projects';
-import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
+import type { RomArtifact } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import type { StudioHttpSession } from './http_session';
 import type { PublishedBuildOpenResult } from '../workbench/services/builds';
 import { createBrowserWorkspaceIdentity } from './workspace_session';

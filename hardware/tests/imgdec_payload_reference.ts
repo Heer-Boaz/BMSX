@@ -1,12 +1,12 @@
 // Run the shared compressed words through the actual machine IMGDEC owner.
 import { readFileSync } from 'node:fs';
-import { Machine } from '../../machine/ts/machine/machine';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { IO_IMGDEC_CONTROL, IO_IMGDEC_DATA, IO_IMGDEC_INPUT_WORD_COUNT, IO_IMGDEC_TEXTURE_DESTINATION, IO_IMGDEC_TEXTURE_SIZE, IO_IMGDEC_CLUT_DESTINATION } from '../../machine/ts/spec/bmsx/io';
-import { IMGDEC_CONTROL_START } from '../../machine/ts/spec/imgdec/registers';
-import { IMGDEC_STREAM_MAGIC } from '../../machine/ts/spec/imgdec/stream';
-import type { InputControllerSnapshot } from '../../machine/ts/machine/devices/input/contracts';
+import { Machine } from 'bmsx-machine/machine/machine';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { IO_IMGDEC_CONTROL, IO_IMGDEC_DATA, IO_IMGDEC_INPUT_WORD_COUNT, IO_IMGDEC_TEXTURE_DESTINATION, IO_IMGDEC_TEXTURE_SIZE, IO_IMGDEC_CLUT_DESTINATION } from 'bmsx-spec/bmsx/io';
+import { IMGDEC_CONTROL_START } from 'bmsx-spec/imgdec/registers';
+import { IMGDEC_STREAM_MAGIC } from 'bmsx-spec/imgdec/stream';
+import type { InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
 
 const input = readFileSync('tests/imgdec_payload_vectors.hex', 'utf8').trim().split(/\s+/).map((v) => parseInt(v, 16));
 const packet = process.argv.includes('--packet');

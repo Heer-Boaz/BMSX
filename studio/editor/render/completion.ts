@@ -9,7 +9,7 @@ import {
 	type TextRangeMeasure,
 } from '../../common/text';
 import type { CompletionSession, CursorScreenInfo } from '../../common/models';
-import type { LuaSignatureHelp } from '../../../toolchain/ts/lua/semantic/signature_help';
+import type { LuaSignatureHelp } from 'bmsx/toolchain/ts/lua/semantic/signature_help';
 import { drawEditorText } from './text_renderer';
 
 export type CompletionRenderBounds = {

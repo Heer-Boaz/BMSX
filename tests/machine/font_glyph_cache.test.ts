@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BFont, TAB_SPACES, type BitmapFontSource, type FontRendering } from '../../machine/ts/render/shared/bitmap_font';
-import { Font } from '../../machine/ts/render/shared/bmsx_font';
+import { BFont, TAB_SPACES, type BitmapFontSource, type FontRendering } from 'bmsx-machine/render/shared/bitmap_font';
+import { Font } from 'bmsx-machine/render/shared/bmsx_font';
 
 function sourceFixture() {
 	const resolutions = new Map<string, number>();

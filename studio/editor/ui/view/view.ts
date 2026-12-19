@@ -1,7 +1,7 @@
 import type { CodeEditorControl } from '../code_editor_control';
 import type { EditorTextModel } from '../../model/text_model';
 import type { EditorFont } from './font';
-import { write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 
 import * as constants from '../../../common/constants';
 import { resolveCodeAreaViewport } from '../code/area_viewport';

@@ -1,10 +1,10 @@
-import type { Input } from '../../hosts/common/input/manager';
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from '../../machine/ts/spec/bmsx/io';
-import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from 'bmsx-spec/bmsx/io';
+import { ALL_EXECUTION_DOMAINS_MASK } from 'bmsx-spec/blua32/execution_domain';
 import { showEditorWarningBanner } from '../common/feedback_state';
 import { extractErrorMessage } from '../common/errors';
 import { pushRuntimeDebuggerControlPlan, type RuntimeDebuggerState } from './debugger_state';

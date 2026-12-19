@@ -1,5 +1,5 @@
 // WebGL backend implementation extracted from legacy gpu_backend.ts
-import type { vec4arr } from '../../../common/vector';
+import type { vec4arr } from 'bmsx-common/vector';
 // Legacy-specific pipeline hooks removed; pipelines own their setup/exec.
 import * as GLR from './gl_resources';
 import { GPUBackend, GraphicsPipelineBindingLayout, GraphicsPipelineBuildDesc, PassEncoder, RenderPassDesc, RenderPassInstanceHandle, RenderPassStateRegistry, RenderTargetHandle, type SizedArrayBufferView, type TextureSource } from '../backend';
@@ -14,7 +14,7 @@ import { createFrameUniformState, FRAME_UNIFORM_BINDING, updateAndBindFrameUnifo
 import type { RenderPassLibrary } from '../pass/library';
 import { captureRenderedVramSnapshot, executeGxGpuVramCommands, registerGxGpuPass, type WebGLGxGpuState } from './gx_gpu';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
-import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 
 // (Texture units sourced from render_view constants to avoid duplication.)
 const FBO_CACHE_DEPTH_ID_STRIDE = 0x1000000;

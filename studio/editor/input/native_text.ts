@@ -1,4 +1,4 @@
-import type { TextInputState, TextInputTarget } from '../../../hosts/common/input/text';
+import type { TextInputState, TextInputTarget } from 'bmsx-hosts/common/input/text';
 import type { CodeEditorControl } from '../ui/code_editor_control';
 import { clearSelection, deleteSelection, getSelectionRange, insertText } from '../editing/text_editing_and_selection';
 import { setSingleCursorPosition, setSingleCursorSelectionAnchor } from '../editing/cursor/state';

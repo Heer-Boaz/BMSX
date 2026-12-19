@@ -3,8 +3,8 @@ import { HostUiInput } from './ui';
 import { OnScreenKeyboard } from './on_screen_keyboard';
 import { OnScreenKeyboardAction, OnScreenKeyboardCommand, ON_SCREEN_KEYBOARD_POSITION_TARGET } from './on_screen_keyboard_keys';
 import { HostOnScreenKeyboard } from '../host_on_screen_keyboard';
-import type { VideoPresenter } from '../../../machine/ts/render/video_presenter';
-import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadButtonBit as Button } from '../../../machine/ts/machine/devices/input/contracts';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadButtonBit as Button } from 'bmsx-machine/machine/devices/input/contracts';
 
 const COMMAND_BINDINGS = [
 	{ button: Button.Y, command: OnScreenKeyboardCommand.TogglePage, requiresSelect: true },

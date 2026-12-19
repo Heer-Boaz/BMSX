@@ -1,7 +1,7 @@
-import { LuaLexer } from '../../../toolchain/ts/lua/syntax/lexer';
-import type { LuaTokenSequence } from '../../../toolchain/ts/lua/syntax/token_sequence';
-import { LuaSourceLocations } from '../../../toolchain/ts/lua/syntax/source_locations';
-import { isLuaTrivia, LuaTokenType } from '../../../toolchain/ts/lua/syntax/token';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import type { LuaTokenSequence } from 'bmsx/toolchain/ts/lua/syntax/token_sequence';
+import { LuaSourceLocations } from 'bmsx/toolchain/ts/lua/syntax/source_locations';
+import { isLuaTrivia, LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import { changedTextRange } from '../../common/text';
 

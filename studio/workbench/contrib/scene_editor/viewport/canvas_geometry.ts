@@ -1,7 +1,7 @@
 import type { Affine2 } from '../../../../common/affine2';
-import { clamp } from '../../../../../machine/ts/common/clamp';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
-import type { HostBitmap } from '../../../../../machine/ts/render/host_overlay/bitmap';
+import { clamp } from 'bmsx-common/clamp';
+import type { RectBounds } from 'bmsx-common/rect';
+import type { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
 import type { WorkbenchViewportCamera } from '../../../ui/viewport_camera';
 
 type QuadGeometry = {

@@ -1,8 +1,10 @@
-#include "machine/cpu/values/numeral.h"
+#include "spec/blua32/numeral.h"
 
 #include <algorithm>
 #include <bit>
 #include <fast_float/fast_float.h>
+#include "common/primitives.h"
+#include "spec/blua32/numeric.h"
 
 namespace bmsx {
 namespace {
@@ -30,28 +32,28 @@ Value scanHexFloat(std::string_view text, bool negative) {
 		if (head < 0x10000000u) head = (head << 4) | d;
 		else { scale += 4; sticky |= d != 0; }
 	}
-	if (!hasDigit) return valueNil();
+	if (!hasDigit) return valueFromTag(ValueTag::Nil);
 	if (p != end) {
-		if ((*p++ | 32) != 'p') return valueNil();
+		if ((*p++ | 32) != 'p') return valueFromTag(ValueTag::Nil);
 		const bool minus = p != end && *p == '-';
 		if (p != end && (minus || *p == '+')) ++p;
-		if (p == end) return valueNil();
+		if (p == end) return valueFromTag(ValueTag::Nil);
 		// Once larger than every possible compensating mantissa shift, the
 		// exponent already decides zero/infinity. Still consume all digits.
 		const i64 limit = 4 * static_cast<i64>(text.size()) + 150;
 		i64 exponent = 0;
 		for (; p != end; ++p) {
 			const unsigned d = static_cast<unsigned char>(*p) - static_cast<unsigned>('0');
-			if (d > 9) return valueNil();
+			if (d > 9) return valueFromTag(ValueTag::Nil);
 			if (exponent <= limit) exponent = exponent * 10 + d;
 		}
 		scale += minus ? -exponent : exponent;
 	}
 	const u32 sign = negative ? 0x80000000u : 0u;
-	if (head == 0) return valueFloatBits(sign);
+	if (head == 0) return valueFromTag(ValueTag::Float, sign);
 	const i64 exponent = scale + static_cast<int>(std::bit_width(head)) - 1;
-	if (exponent < -150) return valueFloatBits(sign);
-	if (exponent > 127) return valueFloatBits(sign | 0x7f800000u);
+	if (exponent < -150) return valueFromTag(ValueTag::Float, sign);
+	if (exponent > 127) return valueFromTag(ValueTag::Float, sign | 0x7f800000u);
 
 	// Subnormal and normal numbers round once, at their final quantum.
 	const int discard = static_cast<int>(std::max<i64>(exponent - 23, -149) - scale);
@@ -65,7 +67,7 @@ Value scanHexFloat(std::string_view text, bool negative) {
 		significand = head << -discard;
 	}
 	const u32 base = exponent < -126 ? 0u : static_cast<u32>(exponent + 126) << 23;
-	return valueFloatBits(sign | (base + significand));
+	return valueFromTag(ValueTag::Float, sign | (base + significand));
 }
 } // namespace
 
@@ -77,7 +79,7 @@ Value scanNumeral(std::string_view text, unsigned radix) {
 	if (negative || text.starts_with('+')) text.remove_prefix(1);
 	const bool hex = !radix && (text.starts_with("0x") || text.starts_with("0X"));
 	if (hex) text.remove_prefix(2);
-	if (text.empty()) return valueNil();
+	if (text.empty()) return valueFromTag(ValueTag::Nil);
 
 	const char* first = text.data();
 	const char* end = first + text.size();
@@ -90,16 +92,16 @@ Value scanNumeral(std::string_view text, unsigned radix) {
 		if (digit >= base || (!radix && !hex && (word > max / 10 || (word == max / 10 && digit > max % 10)))) break;
 		word = word * base + digit;
 	}
-	if (p == end) return valueInteger(static_cast<i32>(negative ? 0u - word : word));
+	if (p == end) return valueFromTag(ValueTag::Integer, negative ? 0u - word : word);
 	// Do not admit the host spellings inf/nan, or a second sign.
-	if (radix || (p == first && *p != '.')) return valueNil();
+	if (radix || (p == first && *p != '.')) return valueFromTag(ValueTag::Nil);
 	if (hex) return scanHexFloat(text, negative);
 
 	// fast_float rounds directly to binary32 from a byte range. On range
 	// errors it supplies the rounded infinity or zero as well.
 	float f;
 	const auto result = fast_float::from_chars(first, end, f);
-	if (result.ptr != end || result.ec == std::errc::invalid_argument) return valueNil();
-	return valueFloat(negative ? -f : f);
+	if (result.ptr != end || result.ec == std::errc::invalid_argument) return valueFromTag(ValueTag::Nil);
+	return valueFromTag(ValueTag::Float, luaFloatResultBits(negative ? -f : f));
 }
 } // namespace bmsx

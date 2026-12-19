@@ -4,7 +4,7 @@ import { notifyReadOnlyEdit } from '../../editor/ui/view/view';
 import { toggleLineComments } from '../../editor/editing/line_comments';
 import { indentSelectionOrLine, unindentSelectionOrLine } from '../../editor/editing/text_editing_and_selection';
 import { consumeIdeKey, isAltDown, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown } from './key_input';
-import type { KeyInputEvent } from '../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleSearchNavigationKeybinding(find: EditorSearchController, input: KeyInputEvent): boolean {
 	if (find.state.query.length === 0 || !isKeyJustPressed('F3', input)) return false;

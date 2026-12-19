@@ -1,4 +1,4 @@
-import { GX_GPU_VRAM_ADDRESS_WORD_COUNT } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_ADDRESS_WORD_COUNT } from 'bmsx-spec/gx/vram';
 
 export const GX_GPU_PSMCT32 = 0;
 export const GX_GPU_PSMCT24 = 1;

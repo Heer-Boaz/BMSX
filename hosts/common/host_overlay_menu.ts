@@ -1,10 +1,10 @@
 import { HostPauseReason, type HostExecutionControl } from './execution_control';
-import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from '../../machine/ts/render/shared/submissions';
-import { LAYER_2D_IDE } from '../../machine/ts/render/shared/layers';
-import { Host2DKind, type Host2DRef } from '../../machine/ts/render/host_overlay/commands';
+import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
+import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
+import { Host2DKind, type Host2DRef } from 'bmsx-machine/render/host_overlay/commands';
 import { Input } from './input/manager';
 import { HostUiInput, HostUiInputSource } from './input/ui';
-import { InputControllerGamepadButtonBit } from '../../machine/ts/machine/devices/input/contracts';
+import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import {
 	GAMEPAD_REMAP_CONTROLS,
 	gamepadRemapChoiceIndex,
@@ -17,22 +17,22 @@ import {
 	HOST_ON_SCREEN_KEYBOARD_BUTTON,
 	HOST_MENU_HOLD_MS,
 } from './input/shortcuts';
-import { Font } from '../../machine/ts/render/shared/bmsx_font';
-import { clamp } from '../../machine/ts/common/clamp';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { Font } from 'bmsx-machine/render/shared/bmsx_font';
+import { clamp } from 'bmsx-common/clamp';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
 import { HostRewindTimeline, TimelineAction, type TimelineState } from './rewind_timeline';
-import type { DeviceQuantizeMode } from '../../machine/ts/render/post/device_quantize/mode';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import type { HostOverlayFrame } from '../../machine/ts/render/host_overlay/overlay_queue';
-import { RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import type { DeviceQuantizeMode } from 'bmsx-machine/render/post/device_quantize/mode';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
+import { RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { HostKeyboardInteraction } from './input/host_keyboard_interaction';
 import {
 	create_rect_bounds,
 	point_in_rect,
 	write_rect_bounds,
 	type RectBounds,
-} from '../../machine/ts/common/rect';
+} from 'bmsx-common/rect';
 
 type HostMenuValue = {
 	readonly label: string;

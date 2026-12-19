@@ -1,4 +1,4 @@
-import { readLE32 } from '../../common/endian';
+import { readLE32 } from 'bmsx-common/endian';
 
 export class WordFifo {
 	private readonly words: Uint32Array;

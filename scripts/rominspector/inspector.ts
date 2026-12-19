@@ -4,11 +4,11 @@
 import * as fs from 'fs/promises';
 import { parseArgs } from 'node:util';
 import * as path from 'node:path';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
-import { parseCartridgePackage } from '../../machine/ts/rompack/image';
+import { parseCartHeader, type CartRomHeader } from 'bmsx-spec/rompack/format';
+import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols_codec';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { inspectRom, romDataSymbolEntries, romEntryByteLength, romHeaderEntries, type RomEntry } from '../../toolchain/ts/rompack/rom_inspection';

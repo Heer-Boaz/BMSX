@@ -1,10 +1,10 @@
 // Expected pixels via the actual TS scanout row owners, including the public
 // PMODE/window composition rules. CT32 makes every source RGBA bit observable.
-import { writeGenericCircuitRows } from '../../machine/ts/render/backend/software/gx_gpu_scanout_specialized.generated';
+import { writeGenericCircuitRows } from 'bmsx-machine/render/backend/software/gx_gpu_scanout_specialized.generated';
 import { GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGB as RGB,GX_GPU_PCRTC_SCANOUT_DRAW_RAW_RGBA as RGBA,
  GX_GPU_PCRTC_SCANOUT_DRAW_RAW_ALPHA as ALPHA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGB as SRC_RGB,
  GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_SOURCE_RGBA as SRC_RGBA,GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGB as C_RGB,
- GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
+ GX_GPU_PCRTC_SCANOUT_DRAW_BLEND_CONSTANT_RGBA as C_RGBA } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
 let seed=0x7a839d11;function random(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function hex(v:number){return (v>>>0).toString(16).padStart(8,'0');}
 const vram=new Uint16Array(1<<20),software={vram,vramWordMask:0xfffff},state={width:1},target=new Uint32Array(1);

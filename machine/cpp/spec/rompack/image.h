@@ -6,8 +6,8 @@
 #define BMSX_ROMPACK_IMAGE_H
 
 #include "common/primitives.h"
-#include "rompack/format.h"
-#include "rompack/manifest.h"
+#include "spec/rompack/format.h"
+#include "spec/rompack/manifest.h"
 
 #include <span>
 

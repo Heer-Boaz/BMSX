@@ -1,7 +1,7 @@
-import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../../spec/blua32/value';
+import { ValueTag, valueTag, valuePayload, valueFromTag, type Value } from 'bmsx-spec/blua32/value';
 import type { StringId } from './string_pool';
-import type { BuiltinFunctionId } from '../../../spec/blua32/builtin';
-import { luaFloatResultBits } from '../../../spec/blua32/numeric';
+import type { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
+import { luaFloatResultBits } from 'bmsx-spec/blua32/numeric';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS, ValueStorage } from './value_storage';
 import type { Memory } from '../../memory/memory';
 

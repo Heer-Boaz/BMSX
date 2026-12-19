@@ -20,8 +20,8 @@ import {
 	SYS_STATUS_SUPERVISOR_ACTIVE,
 	SYS_STATUS_SUPERVISOR_EXIT_REQUESTED,
 	SYS_STATUS_SUPERVISOR_RESUMABLE,
-} from '../../../spec/bmsx/io';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/io';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import type { CPU } from '../../cpu/cpu';
 import type { AudioController } from '../audio/controller';
 import type { DmaController } from '../dma/controller';

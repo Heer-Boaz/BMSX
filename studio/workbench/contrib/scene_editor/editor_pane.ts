@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { RectBounds } from 'bmsx-common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { EditorTextSelection } from '../../../editor/navigation/text_selection';
 import { inputFocus, InputFocusScope } from '../../../input/focus';

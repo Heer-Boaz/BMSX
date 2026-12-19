@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { compileCart, runProgram } from '../helpers/machine_program';
 import { afterTest } from '../helpers/test_cleanup';

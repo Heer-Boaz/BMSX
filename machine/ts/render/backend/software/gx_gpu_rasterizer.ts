@@ -1,4 +1,4 @@
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import {
 	GX_GPU_TEXTURE_MODE_PALETTE4,
 	GX_GPU_TEXTURE_MODE_PALETTE8,
@@ -7,7 +7,7 @@ import {
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
 	gxGpuSigned11,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import { type GxGpuCommandBufferView } from '../../../machine/devices/gx/gpu_command_buffer';
 import {
 	GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS,

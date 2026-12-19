@@ -1,5 +1,5 @@
-import type { FontVariant } from '../../../../machine/ts/render/shared/bmsx_font';
-import type { FontSampling } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { FontVariant } from 'bmsx-machine/render/shared/bmsx_font';
+import type { FontSampling } from 'bmsx-machine/render/shared/bitmap_font';
 import type { Viewport } from '../../../common/viewport';
 import { TAB_SPACES } from '../../../common/constants';
 import type { InlineFieldMetrics } from '../inline/text_field';

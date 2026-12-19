@@ -1,20 +1,8 @@
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
-
-// Workspace packages are sources and get bundled; what resolves into
-// node_modules is installed and stays external.
-const installedExternal = {
-	name: 'installed-external',
-	setup(bundle) {
-		bundle.onResolve({ filter: /^[^./]/ }, async ({ path, kind, resolveDir, pluginData }) => {
-			if (pluginData === installedExternal) return undefined;
-			const resolved = await bundle.resolve(path, { kind, resolveDir, pluginData: installedExternal });
-			return resolved.path.includes(`${sep}node_modules${sep}`) ? { path, external: true } : resolved;
-		});
-	},
-};
+import { join, resolve } from 'node:path';
+import { installedExternal } from 'bmsx/scripts/lib/node_test_bundle.mjs';
 
 // Studio's tests: every file, or the files named. Each is bundled, so shaders
 // load as text and the guest runs at bundled speed; one process per file,

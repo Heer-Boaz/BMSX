@@ -1,4 +1,4 @@
-import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../machine/ts/common/rect';
+import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { COLOR_FRAME, SCROLLBAR_WIDTH, SCROLLBAR_THUMB_COLOR } from '../common/constants';
 import type { EditorCommandRunner } from '../common/commands';
 import { InputFocusScope, inputFocus, type InputFocusTarget } from '../input/focus';

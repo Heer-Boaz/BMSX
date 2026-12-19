@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { LinkedBlua32Image, LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import { encodeBlua32SymbolsImage, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { encodeRom, type RomImagePart } from '../../toolchain/ts/rompack/rom_build';

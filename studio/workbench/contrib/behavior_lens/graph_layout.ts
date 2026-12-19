@@ -1,5 +1,5 @@
 import { layoutBehaviorTreeGraph } from './graph_geometry';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { BehaviorLensGraph, BehaviorLensViewState } from './view_model';
 import { projectBehaviorTreeGraph } from './graph_projection';
 import { updateBehaviorLensStatus } from './navigation';

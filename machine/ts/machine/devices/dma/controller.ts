@@ -18,9 +18,9 @@ import {
 	IO_IMGDEC_DATA,
 	IRQ_DMA0_DONE,
 	IRQ_DMA1_DONE,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import type { CPU } from '../../cpu/cpu';
-import { CART_MMIO_BASE, CART_MMIO_END, IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+import { CART_MMIO_BASE, CART_MMIO_END, IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { DmaEndpoint } from './endpoints';
 import {
 	MAPPED_BUS_MASTER_DMA,

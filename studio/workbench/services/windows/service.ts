@@ -1,4 +1,4 @@
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import type { IDisposable } from '../../../common/lifecycle';
 import type { WorkbenchSurface, WorkbenchSurfaceOptions, WorkbenchSurfacePainter } from './model';
 

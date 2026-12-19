@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import type { RenderPassInstanceHandle } from '../../machine/ts/render/backend/backend';
-import { RenderPassLibrary } from '../../machine/ts/render/backend/pass/library';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import type { RenderPassInstanceHandle } from 'bmsx-machine/render/backend/backend';
+import { RenderPassLibrary } from 'bmsx-machine/render/backend/pass/library';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
 class LifecycleBackend extends HeadlessGPUBackend {
 	readonly destroyedPipelines: RenderPassInstanceHandle[] = [];

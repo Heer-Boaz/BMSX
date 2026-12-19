@@ -1,6 +1,6 @@
 import { charAdvance, getCursorOffset, type InlineFieldMetrics } from './text_field';
 import type { InlineFieldCaretView, TextField } from './text_field_model';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorFont } from '../view/font';
 
 /** Whole-glyph viewport for a canvas line edit. Text and its history stay intact. */

@@ -1,7 +1,7 @@
 import { textLanguageConfiguration, type EditorDocumentMode, type TextLanguageConfiguration } from '../../language/configuration';
 import * as constants from '../../common/constants';
 import type { EditContext, Position } from '../../common/models';
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import type { ResourceIdentity, RuntimeResource } from '../../common/resource';
 import { PieceTreeBuffer } from '../text/piece_tree_buffer';
 import { getTextSnapshot } from '../text/source_text';

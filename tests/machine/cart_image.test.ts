@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeLE32 } from '../../machine/ts/common/endian';
+import { writeLE32 } from 'bmsx-common/endian';
 import {
 	BLUA32_GLOBAL_LINKED, BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET,
 	BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_STRING_NEXT_OFFSET, BLUA32_STRING_RECORD_ALIGNMENT,
 	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
-} from '../../machine/ts/spec/blua32/image_format';
-import { HASH_NODE_LINK } from '../../machine/ts/spec/blua32/table_format';
-import { ValueTag } from '../../machine/ts/spec/blua32/value';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+} from 'bmsx-spec/blua32/image_format';
+import { HASH_NODE_LINK } from 'bmsx-spec/blua32/table_format';
+import { ValueTag } from 'bmsx-spec/blua32/value';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { TestBlua32ImagePair } from '../helpers/blua32';
 import { imageOutcome, sameOnNativeMachine } from '../helpers/machine_program';
 

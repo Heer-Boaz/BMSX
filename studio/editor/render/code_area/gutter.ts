@@ -1,5 +1,5 @@
 import type { CodeEditorControl } from '../../ui/code_editor_control';
-import type { Font } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import * as constants from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
 import type { CodeAreaViewport } from '../../ui/code/area_viewport';

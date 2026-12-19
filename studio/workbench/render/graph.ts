@@ -1,5 +1,5 @@
 import * as colors from '../../common/constants';
-import { rects_intersect } from '../../../machine/ts/common/rect';
+import { rects_intersect } from 'bmsx-common/rect';
 import { api } from '../../runtime/overlay_api';
 import { GRAPH_LABEL_PADDING, GRAPH_NODE_PADDING, type WorkbenchGraphItem } from '../ui/graph/model';
 import type { WorkbenchGraphViewport } from '../ui/graph/viewport';

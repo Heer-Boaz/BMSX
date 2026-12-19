@@ -4,7 +4,7 @@ import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { load as parseYaml } from 'js-yaml';
-import { parseCartManifest, type CartManifest } from '../../machine/ts/rompack/manifest';
+import { parseCartManifest, type CartManifest } from 'bmsx-spec/rompack/manifest';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
 

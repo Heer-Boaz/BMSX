@@ -1,4 +1,4 @@
-import { utf8FatalDecoder } from '../../../machine/ts/common/serializer/binencoder';
+import { utf8FatalDecoder } from 'bmsx-common/serializer/binencoder';
 import type { Blua32DiagnosticSourceMap } from './blua32_diagnostics';
 
 /** Admitted source bytes/text and their written path, independent of a working copy. */

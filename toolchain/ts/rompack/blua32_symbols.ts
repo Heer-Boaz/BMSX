@@ -1,7 +1,7 @@
 import type { OptimizationLevel } from '../lua/compiler/optimizer';
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import type { LexicalDeclarationKind, StaticDeclarationKind } from '../lua/compiler/declaration_kind';
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import type { SourceRange } from '../lua/source_range';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 import { inlineCallSiteChainStartsWith } from '../lua/compiler/inline_debug';

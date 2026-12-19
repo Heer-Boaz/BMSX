@@ -1,9 +1,9 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { dragScrollSpeed } from '../drag_scroll';
 import { ScrollbarPointerControl } from '../scrollbar_pointer';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import { POINTER_DRAG_ACTIVATION_THRESHOLD } from '../../../common/constants';
 import type { PointerSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { InputFocusService, InputFocusTarget } from '../../../input/focus';

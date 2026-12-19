@@ -1,5 +1,5 @@
 /// <reference types="@webgpu/types" />
-import type { vec4arr } from '../../../common/vector';
+import type { vec4arr } from 'bmsx-common/vector';
 import { BackendCaps, ColorAttachmentSpec, GPUBackend, GraphicsPipelineBuildDesc, PassEncoder, RenderPassDesc, RenderPassInstanceHandle, RenderPassStateId, TextureFormat, TextureHandle, type TextureSource } from '../backend';
 import type { TextureParams } from '../texture_params';
 import { createSolidRgba8Pixels, writeSolidRgba8Pixels } from '../../shared/solid_pixels';
@@ -16,7 +16,7 @@ import {
 import { createFrameUniformState, updateAndBindFrameUniforms } from '../frame_uniforms';
 import type { RenderPassLibrary } from '../pass/library';
 import { registerHostOverlayPassesWebGPU } from '../../host_overlay/webgpu/pipeline';
-import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 
 const WEBGPU_ZERO_CLEAR: GPUColor = [0, 0, 0, 0];
 

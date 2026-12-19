@@ -12,7 +12,7 @@
 #include "render/post/device_quantize/mode.h"
 #include "render/host_overlay/overlay_queue.h"
 #include "render/video_output.h"
-#include "render/image.h"
+#include "common/rgba_image.h"
 #include "render/gx_gpu_presentation.h"
 #include <optional>
 #include <array>

@@ -1,9 +1,9 @@
 import { GX_IMAGE_BYTES, GX_IMAGE_TILES_OFFSET, readGxImage } from 'cartlib/tools/gx_link';
-import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, numberToHost } from '../../../../machine/ts/machine/cpu/values/value';
-import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import type { Affine3 } from '../../../../machine/ts/common/affine3';
+import { ValueTag, type Value, valuePayload } from 'bmsx-spec/blua32/value';
+import { isNil, numberToHost } from 'bmsx-machine/machine/cpu/values/value';
+import { luaFloorDivide } from 'bmsx-spec/blua32/numeric';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import type { Affine3 } from 'bmsx-common/affine3';
 import type { Affine2 } from '../../../common/affine2';
 import type { ResourceDomain } from '../../../common/resource';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';

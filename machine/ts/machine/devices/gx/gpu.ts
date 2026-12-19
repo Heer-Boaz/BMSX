@@ -11,9 +11,9 @@ import {
 	IO_GX_PCRTC_WORD_COUNT,
 	IRQ_GPU,
 	IRQ_GX_PCRTC,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import type { Memory } from '../../memory/memory';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import {
 	MAPPED_BUS_DMA_BLOCK_END,
 	MAPPED_BUS_MASTER_CPU,
@@ -31,7 +31,7 @@ import {
 	GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH,
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_EMPTY_READBACK_PIXEL_BYTES,
 	GX_GPU_COMMAND_CAPACITY,
@@ -74,7 +74,7 @@ import {
 	GX_GPU_GP0_TEXTURE_WINDOW,
 	GX_GPU_GP0_VRAM_TO_CPU_FIRST,
 	GX_GPU_GP0_VRAM_TO_CPU_LAST,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_DISPLAY_MODE_MASK,
 	GX_GPU_DISPLAY_START_MASK,
@@ -98,7 +98,7 @@ import {
 	GX_GPU_RESET_HORIZONTAL_DISPLAY_RANGE_WORD,
 	GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD,
 	GX_GPU_VERTICAL_DISPLAY_RANGE_MASK,
-} from '../../../spec/gx/gp1';
+} from 'bmsx-spec/gx/gp1';
 import {
 	GX_GPU_PCRTC_COMPOSITION_WORD_COUNT,
 	GX_GPU_PCRTC_CONFIG_WORD_COUNT,
@@ -108,7 +108,7 @@ import {
 	GX_GPU_PCRTC_IMR_LOW,
 	GX_GPU_PCRTC_WORD_COUNT,
 	gxGpuPcrtcRegisterAddress,
-} from '../../../spec/gx/pcrtc';
+} from 'bmsx-spec/gx/pcrtc';
 import {
 	gxGpuDisplayStartY,
 } from './gpu_display';

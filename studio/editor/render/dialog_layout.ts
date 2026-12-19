@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 export function writeCenteredDialogBounds(out: RectBounds, area: Readonly<RectBounds>, dialogWidth: number, dialogHeight: number, margin: number): void {
 	const centeredLeft = area.left + ((area.right - area.left - dialogWidth) >> 1);

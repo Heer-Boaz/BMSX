@@ -1,6 +1,6 @@
-import { HZ_SCALE } from '../../../spec/bmsx/timing';
+import { HZ_SCALE } from 'bmsx-spec/bmsx/timing';
 import { calcCyclesPerFrameScaled } from './index';
-import type { MachineModelSpec } from '../../../spec/bmsx/model';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import {
 	GX_GPU_PCRTC_RESET_ACTIVE_DISPLAY_HALF_LINES,
 	GX_GPU_PCRTC_RESET_REFRESH_UFPS_SCALED,

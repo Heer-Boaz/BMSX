@@ -1,5 +1,5 @@
-#ifndef BMSX_RENDER_IMAGE_H
-#define BMSX_RENDER_IMAGE_H
+#ifndef BMSX_COMMON_RGBA_IMAGE_H
+#define BMSX_COMMON_RGBA_IMAGE_H
 
 #include "common/types.h"
 #include <vector>

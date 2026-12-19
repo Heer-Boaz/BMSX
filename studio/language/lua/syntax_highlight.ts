@@ -1,11 +1,11 @@
-import type { SemanticSymbolKind } from '../../../toolchain/ts/lua/semantic/symbols';
-import type { SemanticAnnotations } from '../../../toolchain/ts/lua/semantic/tokens';
+import type { SemanticSymbolKind } from 'bmsx/toolchain/ts/lua/semantic/symbols';
+import type { SemanticAnnotations } from 'bmsx/toolchain/ts/lua/semantic/tokens';
 import type { HighlightLine } from '../../common/models';
 import * as constants from '../../common/constants';
-import { DEFAULT_LUA_BUILTIN_NAMES } from '../../../toolchain/ts/lua/builtin_descriptors';
-import { LuaLexer } from '../../../toolchain/ts/lua/syntax/lexer';
-import { KEYWORDS } from '../../../toolchain/ts/lua/syntax/token';
-import { clamp } from '../../../machine/ts/common/clamp';
+import { DEFAULT_LUA_BUILTIN_NAMES } from 'bmsx/toolchain/ts/lua/builtin_descriptors';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { KEYWORDS } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { clamp } from 'bmsx-common/clamp';
 
 // Lightweight Lua syntax highlighter used by the IDE.
 // Pure functions with no runtime/editor state dependencies beyond provided inputs.

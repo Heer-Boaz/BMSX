@@ -1,4 +1,4 @@
-import type { Affine3 } from '../../common/affine3';
+import type { Affine3 } from 'bmsx-common/affine3';
 import type { HostBitmap } from './bitmap';
 
 /** Normalized UVs are affine in screen space, with point sampling and no vertex lighting. */

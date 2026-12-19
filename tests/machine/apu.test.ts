@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { configureFade } from '../../machine/ts/machine/devices/audio/voice';
-import { ApuOutputMixer } from '../../machine/ts/machine/devices/audio/output';
-import { AudioControllerState } from '../../machine/ts/machine/devices/audio/save_state';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { APU_SAMPLE_RAM_BYTES } from '../../machine/ts/spec/audio/apu';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { configureFade } from 'bmsx-machine/machine/devices/audio/voice';
+import { ApuOutputMixer } from 'bmsx-machine/machine/devices/audio/output';
+import { AudioControllerState } from 'bmsx-machine/machine/devices/audio/save_state';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { APU_SAMPLE_RAM_BYTES } from 'bmsx-spec/audio/apu';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { outcome, sameOnNativeMachine, soundOutcome } from '../helpers/machine_program';
 
 const setup = `

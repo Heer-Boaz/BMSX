@@ -1,6 +1,6 @@
 import * as path from 'node:path';
 
-import { HEADLESS_OPTIONS_HELP, parseHeadlessOptions, requiredOptionValue, type HeadlessOptions } from '../../../hosts/node/headless/options';
+import { HEADLESS_OPTIONS_HELP, parseHeadlessOptions, requiredOptionValue, type HeadlessOptions } from 'bmsx-hosts/node/headless/options';
 
 /** What Studio's tooling host adds to the headless host: a Lua test suite on the cart, Studio on
  * real workspace files under host control, and the fantasy-CPU profiler. */

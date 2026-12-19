@@ -1,6 +1,6 @@
-import { KeyModifier } from '../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { PointerCaptureScope } from './capture';
-import type { PointerCursor } from '../../../hosts/common/input/pointer_event';
+import type { PointerCursor } from 'bmsx-hosts/common/input/pointer_event';
 
 export interface PointerHoverTarget {
 	readonly pointerCursor?: PointerCursor;

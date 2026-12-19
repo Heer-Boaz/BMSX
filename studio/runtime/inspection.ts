@@ -1,11 +1,11 @@
 import { generateUuid } from '../common/uuid';
 import type { RuntimeDebuggerExecution } from './debugger_execution';
 import type { RuntimeFrameNavigation } from './frame_navigation';
-import { HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import type { GameImageCapture } from '../../hosts/common/image';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { GameImageCapture } from 'bmsx-hosts/common/image';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { ResourceDomain } from '../common/resource';
 import { DisposableStore } from '../common/lifecycle';
 import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, RuntimeDebuggerStopReason, type RuntimeDebuggerState } from './debugger_state';

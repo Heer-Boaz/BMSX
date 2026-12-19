@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { SingleLineFieldViewport } from '../../../../editor/ui/inline/single_line_viewport';
 import type { TextField } from '../../../../editor/ui/inline/text_field_model';
 import type { EditorFont } from '../../../../editor/ui/view/font';

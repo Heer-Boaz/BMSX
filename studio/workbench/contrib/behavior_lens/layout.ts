@@ -1,7 +1,7 @@
 import { SCROLLBAR_WIDTH } from '../../../common/constants';
 import { GRAPH_NODE_PADDING } from '../../ui/graph/model';
 import { measureWorkbenchPropertyTreeMinimumWidth } from '../../ui/property_tree';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { uppercaseOutsideStrings } from '../../../common/text';
 import { measureText, truncateTextToWidth } from '../../../editor/common/text/layout';
 import { editorViewState } from '../../../editor/ui/view/state';

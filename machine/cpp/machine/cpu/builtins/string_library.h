@@ -3,7 +3,7 @@
 #include <algorithm>
 #include "machine/cpu/builtins/builtin_values.h"
 #include "machine/cpu/errors.h"
-#include "machine/cpu/values/numeral.h"
+#include "spec/blua32/numeral.h"
 #include "machine/cpu/values/string_pool.h"
 
 namespace bmsx {

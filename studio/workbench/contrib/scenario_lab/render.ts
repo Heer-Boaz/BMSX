@@ -3,7 +3,7 @@ import { editorViewState } from '../../../editor/ui/view/state';
 import { api } from '../../../runtime/overlay_api';
 import { drawWorkbenchIcon } from '../../render/icon';
 import { WORKBENCH_ICON_SIZE } from '../../ui/icon';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import {
 	renderWorkbenchActionBar,
 } from '../../render/action_bar';

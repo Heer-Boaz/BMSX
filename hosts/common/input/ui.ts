@@ -1,7 +1,7 @@
 import { Input } from './manager';
 import { ButtonRepeat } from './button_repeat';
-import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadAxis, InputControllerGamepadButtonBit } from '../../../machine/ts/machine/devices/input/contracts';
-import type { VideoPresenter } from '../../../machine/ts/render/video_presenter';
+import { INPUT_CONTROLLER_GAMEPAD_BUTTON_BIT_COUNT, InputControllerGamepadAxis, InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { KeyInputEvent } from './text';
 
 export const enum HostUiInputSource { None = 0, Keyboard = 1, Gamepad = 2, LeftStick = 4, Pointer = 8 }

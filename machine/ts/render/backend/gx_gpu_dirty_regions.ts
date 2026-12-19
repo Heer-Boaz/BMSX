@@ -1,4 +1,4 @@
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD, GX_GPU_VRAM_Y_ADDRESS_PERIOD, gxGpuVramYAddressMask } from '../../spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD, GX_GPU_VRAM_Y_ADDRESS_PERIOD, gxGpuVramYAddressMask } from 'bmsx-spec/gx/vram';
 import { gxGpuVramWrappedHeight, gxGpuVramWrappedWidth } from './gx_gpu_render_rules';
 
 const CELL_SHIFT = 4;

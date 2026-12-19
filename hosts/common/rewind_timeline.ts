@@ -1,9 +1,9 @@
-import { clamp } from '../../machine/ts/common/clamp';
-import { clear_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds } from '../../machine/ts/common/rect';
-import { Host2DKind, type Host2DRef, type Host2DCommandList } from '../../machine/ts/render/host_overlay/commands';
-import type { BFont } from '../../machine/ts/render/shared/bitmap_font';
-import { LAYER_2D_IDE } from '../../machine/ts/render/shared/layers';
-import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from '../../machine/ts/render/shared/submissions';
+import { clamp } from 'bmsx-common/clamp';
+import { clear_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds } from 'bmsx-common/rect';
+import { Host2DKind, type Host2DRef, type Host2DCommandList } from 'bmsx-machine/render/host_overlay/commands';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
+import { RectRenderKind, type GlyphRenderSubmission, type RectRenderSubmission } from 'bmsx-machine/render/shared/submissions';
 
 const enum TimelineRect { Panel, Track, Fill, Cursor }
 const enum TimelineLabel { Position, Previous, Playback, Next, Present, Resume, Cancel }

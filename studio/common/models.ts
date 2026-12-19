@@ -1,6 +1,6 @@
-import type { PointerButtons } from '../../hosts/common/input/pointer_event';
-import type { KeyModifier } from '../../hosts/common/input/text';
-import type { LuaMemberCompletionContext } from '../../toolchain/ts/lua/semantic/completion';
+import type { PointerButtons } from 'bmsx-hosts/common/input/pointer_event';
+import type { KeyModifier } from 'bmsx-hosts/common/input/text';
+import type { LuaMemberCompletionContext } from 'bmsx/toolchain/ts/lua/semantic/completion';
 import type { TextField } from '../editor/ui/inline/text_field_model';
 import type { EditorTextModel } from '../editor/model/text_model';
 export type { RuntimeResource } from './resource';

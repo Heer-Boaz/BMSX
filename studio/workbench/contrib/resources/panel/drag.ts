@@ -1,7 +1,7 @@
 import { POINTER_DRAG_ACTIVATION_THRESHOLD } from '../../../../common/constants';
 import type { PointerInputSnapshot } from '../../../../common/models';
-import type { KeyModifier } from '../../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../../hosts/common/input/pointer_event';
+import type { KeyModifier } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { copyPointerInputSnapshot } from '../../../../input/pointer/frame';
 import { pointerCapture, type PointerCaptureTarget } from '../../../../input/pointer/capture';
 import type { ProspectiveEditorOpenSource } from '../../../services/editor/editor_opening';

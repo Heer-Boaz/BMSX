@@ -15,7 +15,7 @@ import { buildProcessScope } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
-import { PROCESS_SCOPE_SUPPORTED } from '../../hosts/node/process_scope/product';
+import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
 import {
 	javascriptProductFilename,
 	type ProductBuildTarget,

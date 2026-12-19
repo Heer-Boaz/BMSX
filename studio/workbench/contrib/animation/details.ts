@@ -1,12 +1,12 @@
-import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
-import { LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import { LuaTableFieldKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import { readLuaExpressionPreview } from '../../../language/lua/source_edits';
 import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/property_tree';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows } from '../../ui/tree_view';
 import type { AnimationTableSource } from './model';
-import type { LuaTableField } from '../../../../toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
+import type { LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
 import type { LuaWrittenProducer } from '../../../language/lua/source_reader';
 
 export type AnimationProperty = WorkbenchPropertyElement & {

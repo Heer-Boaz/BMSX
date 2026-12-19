@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import type { AnimationEditorInput } from './editor_input';
 import type { AnimationSourceDocument } from './model';
 import { animationKeyTimeIndex } from './key_index';

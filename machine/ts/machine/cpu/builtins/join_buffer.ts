@@ -1,8 +1,8 @@
-import { EMPTY_STRING } from '../../../spec/blua32/machine_strings';
-import { valueFromTag, valuePayload, valueTag, VALUE_BYTES, ValueTag, type Value } from '../../../spec/blua32/value';
-import { BLUA32_STRING_RECORD_HEADER_SIZE } from '../../../spec/blua32/image_format';
-import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
-import { LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP } from '../../../spec/blua32/cop0';
+import { EMPTY_STRING } from 'bmsx-spec/blua32/machine_strings';
+import { valueFromTag, valuePayload, valueTag, VALUE_BYTES, ValueTag, type Value } from 'bmsx-spec/blua32/value';
+import { BLUA32_STRING_RECORD_HEADER_SIZE } from 'bmsx-spec/blua32/image_format';
+import { MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
+import { LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP } from 'bmsx-spec/blua32/cop0';
 import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
 import type { ConcatBuffer } from '../interpreter/concat_buffer';
 import { LuaExecutionError, LUA_OUT_OF_MEMORY_SIGNAL } from '../errors';

@@ -2,16 +2,16 @@ import {
 	blua32FunctionDisplayNameById,
 	blua32InlineCallSitesAtPc,
 	blua32SourceRangeAtPc,
-} from '../../toolchain/ts/rompack/blua32_symbols';
+} from 'bmsx/toolchain/ts/rompack/blua32_symbols';
 import type { Blua32Image, RuntimeSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
-import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
-import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
-import type { SourceRange } from '../../toolchain/ts/lua/source_range';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
+import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
+import { valuePayload, type Value } from 'bmsx-spec/blua32/value';
+import { blua32FunctionIndexAtAddress } from 'bmsx/toolchain/ts/rompack/blua32_image';
+import type { Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
 
 export type SourceStackTraceFrame = {
 	readonly kind: 'source';

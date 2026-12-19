@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/primitives.h"
-#include "rompack/format.h"
+#include "spec/rompack/format.h"
 
 #include <optional>
 #include <span>

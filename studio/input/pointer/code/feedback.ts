@@ -1,7 +1,7 @@
 import type { CodeEditorControl } from '../../../editor/ui/code_editor_control';
 import type { CodeEditorHoverController } from '../../../editor/contrib/hover/controller';
 import type { RuntimeSourceState } from '../../../runtime/sources';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { refreshGotoHoverHighlight } from '../../../editor/contrib/intellisense/engine';
 import { resolvePointerTextPosition, type CodeAreaBounds } from '../../../editor/ui/view/view';
 import type { PointerInputSnapshot } from '../../../common/models';

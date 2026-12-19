@@ -1,4 +1,4 @@
-import type { vec2, vec4arr } from '../../common/vector';
+import type { vec2, vec4arr } from 'bmsx-common/vector';
 import type { GxGpu } from '../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../machine/devices/gx/device_output';
 import type { Host2DKind, Host2DRef } from '../host_overlay/commands';

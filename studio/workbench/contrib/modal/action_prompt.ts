@@ -1,10 +1,10 @@
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { PointerSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { InputFocusScope, type InputFocusService, type InputFocusTarget } from '../../../input/focus';
 import { consumeIdeKey, isKeyDown } from '../../../input/keyboard/key_input';
 import { editorViewState } from '../../../editor/ui/view/state';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerCaptureService, PointerCaptureTarget } from '../../../input/pointer/capture';
 import { ActionPromptView, type ActionPromptRequest, type ActionPromptChoice } from './action_prompt_view';
 import type { WorkbenchModalPresentation } from '../../services/windows/model';

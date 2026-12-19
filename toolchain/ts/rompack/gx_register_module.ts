@@ -13,12 +13,12 @@ import {
 	GX_GPU_VERTICAL_DISPLAY_RANGE_END_SHIFT,
 	GX_GPU_VERTICAL_DISPLAY_RANGE_START_MASK,
 	gxGpuGp1CommandWord,
-} from '../../../machine/ts/spec/gx/gp1';
-import { GX_GPU_DMA_DIRECTION_CPU_TO_GP0 } from '../../../machine/ts/spec/gx/gp0';
+} from 'bmsx-spec/gx/gp1';
+import { GX_GPU_DMA_DIRECTION_CPU_TO_GP0 } from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_PCRTC_PMODE_EN1,
 	GX_GPU_PCRTC_PMODE_EN2,
-} from '../../../machine/ts/spec/gx/pcrtc';
+} from 'bmsx-spec/gx/pcrtc';
 
 export const GX_REGISTER_MODULE_SOURCE = [
 	'module<const>',

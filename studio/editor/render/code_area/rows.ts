@@ -2,7 +2,7 @@ import type { CodeEditorControl } from '../../ui/code_editor_control';
 import type { EditorDiagnosticsByRow } from '../../contrib/diagnostics/model';
 import type { CodeLayout } from '../../ui/code/layout';
 import type { SearchMatch } from '../../../common/models';
-import type { Font } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import { drawEditorText } from '../text_renderer';
 import * as constants from '../../../common/constants';
 import { drawHighlightSlice } from './highlights';

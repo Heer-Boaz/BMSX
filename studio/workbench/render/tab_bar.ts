@@ -1,6 +1,6 @@
 import { api } from '../../runtime/overlay_api';
 import * as constants from '../../common/constants';
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { EditorTabStrip } from '../ui/tab/control';
 import { renderWorkbenchActionBar } from './action_bar';
 

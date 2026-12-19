@@ -20,11 +20,15 @@ Studio runs on the packages a standalone cart project installs (`bmsx`,
 - Studio stays in the BMSX repository (no repository of its own), as a
   separate package whose boundaries the audit enforces.
 - Source packages, in this repository and built from one commit:
-  `bmsx-spec` (machine/ts/spec: architecture definitions, no helper bucket),
+  `bmsx-common` (machine/ts/common: generic byte, number, hash and
+  serialization code several packages use), `bmsx-spec` (machine/ts/spec:
+  architecture definitions and BMSX binary formats, no helper bucket),
   `bmsx` (toolchain and BIOS ROM), `bmsx-machine` (machine/ts),
-  `bmsx-hosts` (hosts/, internal). The toolchain depends on the spec only.
-  Products are releases: `bmsx`, `bmsx-headless`, `bmsx-browser`,
-  `bmsx-libretro`, `bmsx-studio`; Studio ships complete.
+  `bmsx-hosts` (hosts/, internal). The toolchain depends on the spec and
+  common only. Products are releases: `bmsx`, `bmsx-headless`,
+  `bmsx-browser`, `bmsx-libretro`, `bmsx-studio`; Studio ships complete.
+  Internal packages have no release of their own: each product bundles what
+  it uses of them.
 
 ## Steps
 
@@ -39,9 +43,23 @@ Studio runs on the packages a standalone cart project installs (`bmsx`,
    presented machine and Play on the host services. One backend-service step
    (`serviceNextGxBackendRequest`) replaces five copies. The browser player's
    PICTURE menu item moved into the browser startup, so Studio has it too.
-2. The four source packages; Studio imports each by name, which pays off
-   `relativeDebt: studio → bmsx`, and the toolchain release holds only the
-   toolchain.
+2. The source packages. **Done (2026-12-19).** Every import that crosses a
+   package names the package (`bmsx-spec/blua32/value`); each package
+   exports exactly what others import and declares the internal packages it
+   names (`file:` dependencies, no versions). The audit
+   (`scripts/audit_architecture_boundaries.ts`) enforces it: no relative
+   string leaves its package, every named package is declared, and what a
+   package's exports and bin reach names only its dependencies, never its
+   dev dependencies (the root's machine and hosts dev dependencies serve its
+   tests and scripts). Layer rules resolve package names, so they still see
+   cross-package edges. `relativeDebt` is gone. The toolchain no longer
+   reaches the machine: the numeral scanner moved into the spec (TS and
+   C++), the ROM package readers into `spec/rompack` (TS and C++), and
+   `RgbaImage` into common (TS and C++). Single-owner helpers went to their
+   owner (bitset → compiler, text_lines → Studio, the CPU profiler →
+   Studio's tooling, the Codex process scope → Studio). The host overlay
+   font moved from hosts into the machine's host overlay, its only consumer.
+   The toolchain release takes its tools from the root manifest's `bin`.
 3. Project model: the server serves one project (its directory is the root);
    recent projects live in the user's Studio state; Open Project and New
    Cartridge take any directory; switching re-roots the server and reloads
@@ -50,7 +68,6 @@ Studio runs on the packages a standalone cart project installs (`bmsx`,
 4. Studio release: `bmsx-studio` package with the server, the browser page
    and workers, and the tooling host (guest tests). The BIOS comes from the
    project's `node_modules/bmsx`, builds from its `node_modules/cartlib`.
-   BMSX's product builder stops building Studio.
 5. Acceptance: a Pietious copy with the four tarballs installed opens in the
    installed Studio, which builds and runs it, and Pietious's scenario tests
    run on the installed tooling host.

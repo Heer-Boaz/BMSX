@@ -1,4 +1,4 @@
-import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
+import { LuaSyntaxKind, LuaTableFieldKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { LuaFieldValueEdit } from '../../../language/lua/field_value_edit';
 import { luaSourceRangeToTextRange } from '../../../language/lua/source_edits';
 import { mapTrackedTextLocation } from '../../../editor/text/text_location';

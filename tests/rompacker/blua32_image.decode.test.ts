@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
+import { readLE32, writeLE32 } from 'bmsx-common/endian';
 import {
 	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET,
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_STRING_RECORD_HEADER_SIZE,
-} from '../../machine/ts/spec/blua32/image_format';
+} from 'bmsx-spec/blua32/image_format';
 import { decodeBlua32Image } from '../../toolchain/ts/rompack/blua32_image';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 test('BLua32 image byte count immediately follows the signature', () => {
 	const { image } = linkRawTestSystemBlua32({
 		text: new Uint8Array(INSTRUCTION_BYTES),

@@ -1,7 +1,7 @@
 import {
 	InputControllerGamepadAxis,
 	InputControllerGamepadButtonBit,
-} from '../../../machine/ts/machine/devices/input/contracts';
+} from 'bmsx-machine/machine/devices/input/contracts';
 import {
 	GAMEPAD_REMAP_UNBOUND,
 	type GamepadPortRemap,

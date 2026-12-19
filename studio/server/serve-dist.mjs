@@ -85,7 +85,7 @@ const workspaceSession = new WorkspaceHttpSession(host, projectRoot);
 // Constructing the endpoint starts no process and opens no account profile.
 await import('tsx');
 const { serveStudioPage, STUDIO_PAGE_ROUTES } = await import('./studio_page.ts');
-const { PROCESS_SCOPE_SUPPORTED } = await import('../../hosts/node/process_scope/product.ts');
+const { PROCESS_SCOPE_SUPPORTED } = await import('studio/node/codex/process_scope/product');
 /** @type {import('../common/studio_configuration.ts').StudioConfiguration} */
 const studioConfiguration = {
 	workspace: { kind: 'http', baseUrl: '' },
@@ -97,10 +97,10 @@ const { AssistantHttpApi } = await import('../node/assistant/http_api.ts');
 const { CodexSession } = await import('../node/codex/session.ts');
 const { StudioSessions } = await import('../node/studio/sessions.ts');
 const { StudioMcpApi } = await import('../node/studio/mcp.ts');
-const { openUrlInBrowser } = await import('../../hosts/node/common/open_url.ts');
+const { openUrlInBrowser } = await import('bmsx-hosts/node/common/open_url.ts');
 const { STUDIO_TOOLS } = await import('../workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
-const { DEFAULT_BUILD_STORE } = await import('../../scripts/rompacker/artifacts.ts');
+const { DEFAULT_BUILD_STORE } = await import('bmsx/scripts/rompacker/artifacts');
 const { StudioBuildJobs } = await import('../node/builds/jobs.ts');
 const { handleBuildRequest } = await import('../node/builds/api.ts');
 const { WorkspaceProjects } = await import('../node/workspace/projects.ts');

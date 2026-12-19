@@ -1,7 +1,7 @@
-import { ValueTag, valueTag, valuePayload, type Value } from '../../../spec/blua32/value';
-import { writeByteString } from '../../../common/byte_string';
-import { MAX_NUMBER_TEXT_BYTES, formatInteger, formatFloatBits } from '../../../common/number_format';
-import { MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
+import { ValueTag, valueTag, valuePayload, type Value } from 'bmsx-spec/blua32/value';
+import { writeByteString } from 'bmsx-common/byte_string';
+import { MAX_NUMBER_TEXT_BYTES, formatInteger, formatFloatBits } from 'bmsx-common/number_format';
+import { MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../errors';
 import type { StringPool } from '../values/string_pool';
 import { asInteger } from '../values/value';

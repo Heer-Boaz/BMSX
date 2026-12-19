@@ -1,5 +1,5 @@
-import { ScratchBuffer } from '../../common/scratchbuffer';
-import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_WRAP_ERR, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import { BuiltinFunctionId, BUILTIN_CYCLES, FF_COROUTINE_WRAP_ERR, LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 import {
 	COP0_BAD_ADDRESS, COP0_CAUSE, COP0_EPC, COP0_EXEC, COP0_LUA_FAULT_REASON, COP0_STATUS,
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
@@ -8,23 +8,23 @@ import {
 	CPU_STATUS_SYSTEM_ENTRY, CPU_STATUS_USER_MODE_CURRENT, LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_ASSIGN_CONST, LUA_FAULT_REASON_EXPLICIT_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT,
 	LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION,
-} from '../../spec/blua32/cop0';
+} from 'bmsx-spec/blua32/cop0';
 import {
 	CART_EXECUTION_DOMAIN_ID, EXECUTION_DOMAIN_COUNT, SYSTEM_EXECUTION_DOMAIN_ID, executionDomainBit,
 	type ExecutionDomainId, type ExecutionDomainMask,
-} from '../../spec/blua32/execution_domain';
+} from 'bmsx-spec/blua32/execution_domain';
 import {
 	BLUA32_PROTO_SIZE, BLUA32_PROTO_PROGRAM_ENTRY, BLUA32_UV_INDEX_MASK, BLUA32_UV_LOCAL, BLUA32_UV_IMMUTABLE, BLUA32_UV_SIZE,
 	BLUA32_GLOBAL_CONST, BLUA32_GLOBAL_NAME_FLAGS_OFFSET, BLUA32_GLOBAL_NAME_RECORD_SIZE,
-} from '../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionA, instructionB } from '../../spec/blua32/instruction_format';
-import { MachineString, machineString } from '../../spec/blua32/machine_strings';
-import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
-import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from '../../spec/blua32/value';
-import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
+} from 'bmsx-spec/blua32/image_format';
+import { INSTRUCTION_BYTES, instructionA, instructionB } from 'bmsx-spec/blua32/instruction_format';
+import { MachineString, machineString } from 'bmsx-spec/blua32/machine_strings';
+import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
+import { ValueTag, valuePayload, valueFromTag, valueTag, valueTagIsFunction, type Value } from 'bmsx-spec/blua32/value';
+import { CARTRIDGE_FAULT_NONE } from 'bmsx-spec/bmsx/cartridge';
 import {
 	MAIN_RAM_SIZE, RAM_BASE,
-} from '../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/memory_map';
 import type { IrqController } from '../devices/irq/controller';
 import { ExecutionAddressSpace, type Blua32ExecutionBoot } from '../execution_address_space';
 import type { Memory, MemoryByteView } from '../memory/memory';

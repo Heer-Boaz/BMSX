@@ -1,11 +1,11 @@
-import { readLE16, readLE32, writeLE16, writeLE32 } from '../../../common/endian';
+import { readLE16, readLE32, writeLE16, writeLE32 } from 'bmsx-common/endian';
 import { RomStorage } from '../../memory/rom_storage';
 import {
 	CART_BUS_END,
 	CART_MMIO_BASE,
 	CART_RAM_BASE,
 	CART_ROM_BASE,
-} from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/memory_map';
 import type {
 	CartridgeByteView,
 	CartridgeCardState,

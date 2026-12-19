@@ -1,5 +1,5 @@
-import { clamp } from '../../../machine/ts/common/clamp';
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as colors from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
 import type { WorkbenchTreeDragFeedback } from '../ui/tree_drag';

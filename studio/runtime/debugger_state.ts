@@ -1,7 +1,7 @@
-import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
-import { HostExecutionIntent } from '../../hosts/common/execution_control';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
+import type { ExecutionHook } from 'bmsx-machine/machine/cpu/cpu';
+import { HostExecutionIntent } from 'bmsx-hosts/common/execution_control';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
 import type { RuntimeSourceState } from './sources';
 import { RuntimeBreakpoints } from './breakpoints';
 import { SourceDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerSourceStop } from './source_debugger';

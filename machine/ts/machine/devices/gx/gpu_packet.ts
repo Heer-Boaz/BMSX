@@ -1,4 +1,4 @@
-import { GX_GPU_GP0_COMMAND_BUFFER_WORDS } from '../../../spec/gx/gp0';
+import { GX_GPU_GP0_COMMAND_BUFFER_WORDS } from 'bmsx-spec/gx/gp0';
 
 export const GX_GPU_COMMAND_DRAW_POLYGON = 1;
 export const GX_GPU_COMMAND_DRAW_LINE = 2;

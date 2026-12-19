@@ -1,5 +1,5 @@
 import { blitRgba } from 'cartlib/tools/png';
-import type { RgbaImage } from '../../machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 import type { ImageResource, Resource } from 'cartlib/tools/resource_types';
 import { BIOS_IMAGE_PATH, loadSystemImages } from '../bios/system_images';
 

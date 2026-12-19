@@ -7,14 +7,14 @@ import type { TextFileSaveService } from '../workbench/services/working_copy/tex
 import { saveAllTextFilesFromCommand, saveTextFileFromCommand } from './source_save';
 import { captureEditorActionPresentation } from './actions';
 import type { BootService } from '../workbench/services/execution/boot';
-import type { HostClock } from '../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { EditorCommandId, EditorWorkspaceCommandId } from '../common/commands';
 import { RESOURCE_CREATION_KINDS } from '../workbench/contrib/resources/create/source_templates';
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState } from '../runtime/sources';
 import { canRunSource, runSource } from './run_source';
 import type { RunTargetSelection } from '../workbench/services/execution/run_target';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import { inputFocus, type FocusCommandInvocation, type InputFocusTarget } from '../input/focus';
 
 export function isEditorWorkspaceCommand(command: EditorCommandId): command is EditorWorkspaceCommandId {

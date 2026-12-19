@@ -2,8 +2,8 @@ import {
 	decodeBinary,
 	requireObject,
 	requireObjectKey,
-} from '../common/serializer/binencoder';
-import { CART_RAM_SIZE } from '../spec/bmsx/memory_map';
+} from 'bmsx-common/serializer/binencoder';
+import { CART_RAM_SIZE } from '../bmsx/memory_map';
 import type { CartRomHeader } from './format';
 
 export type CartridgeRamDeviceConfig = {

@@ -1,5 +1,5 @@
-import { ValueTag, valuePayload, type Value } from '../../../spec/blua32/value';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { ValueTag, valuePayload, type Value } from 'bmsx-spec/blua32/value';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from 'bmsx-spec/blua32/cop0';
 import { LuaExecutionError } from '../errors';
 import type { StringPool } from '../values/string_pool';
 import { asFloat, asInteger, numberAsFloat, valueInteger, valueIsFloat, valueIsInteger, valueIsNumber, valueIsString } from '../values/value';

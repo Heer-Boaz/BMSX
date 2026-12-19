@@ -5,8 +5,8 @@ import type { InputEventWriter, InputEvt } from '../../common/input/contracts';
 import {
 	HeadlessGPUBackend,
 	type HeadlessPresentedFrame,
-} from '../../../machine/ts/render/headless/backend';
-import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
+} from 'bmsx-machine/render/headless/backend';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { HeadlessCaptureCoordinator } from './capture';
 
 type TimelineFrameSchedule = {

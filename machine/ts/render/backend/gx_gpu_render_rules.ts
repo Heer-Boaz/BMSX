@@ -4,12 +4,12 @@ import {
 	GX_GPU_DRAW_MODE_TEXTURE_RECTANGLE_Y_FLIP,
 	gxGpuSigned11,
 	gxGpuTextureAttribute,
-} from '../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_VRAM_X_ADDRESS_PERIOD,
 	gxGpuVramYAddress,
 	gxGpuVramYAddressMask,
-} from '../../spec/gx/vram';
+} from 'bmsx-spec/gx/vram';
 
 export const GX_GPU_MAX_PRIMITIVE_WIDTH = 1024;
 export const GX_GPU_MAX_PRIMITIVE_HEIGHT = 512;

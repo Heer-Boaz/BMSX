@@ -1,6 +1,6 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { clamp } from 'bmsx-common/clamp';
+import type { RectBounds } from 'bmsx-common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { SCROLLBAR_WIDTH } from '../../../common/constants';
 import { CaseFoldedText } from '../../../common/search_text';
 import { changedTextRange } from '../../../common/text';

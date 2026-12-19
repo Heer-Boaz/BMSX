@@ -1,9 +1,9 @@
 import type { IDisposable } from '../common/lifecycle';
-import { GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT, GX_GPU_COMMAND_WORD_CAPACITY, type GxGpuCommandBufferView } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
-import type { GxGpuOperationObserver } from '../../machine/ts/machine/devices/gx/gpu';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
-import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
+import { GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT, GX_GPU_COMMAND_WORD_CAPACITY, type GxGpuCommandBufferView } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
+import type { GxGpuOperationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
+import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 
 /** Borrowed metadata expires when its event slot is reused. No issuing CPU/GTE identity is inferred. */
 export class GpuOperationRecord {

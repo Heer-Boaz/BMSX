@@ -1,10 +1,10 @@
 import { resetInlineBlink } from '../../render/caret';
-import type { ClipboardImage } from '../../../../hosts/common/clipboard';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import type { ClipboardImage } from 'bmsx-hosts/common/clipboard';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import type { PointerSnapshot } from '../../../common/models';
 import { consumeIdeKey, isCtrlDown, isMetaDown, isShiftDown, isKeyDown } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerCapture, type PointerCaptureTarget } from '../../../input/pointer/capture';
 import { applyInlineFieldEditing, clearSelection, getCursorOffset, insertValue, moveCursor, setCursorFromOffset, setSelectionAnchorFromOffset } from './text_field';
 import type { TextField } from './text_field_model';

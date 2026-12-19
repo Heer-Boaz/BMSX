@@ -1,4 +1,4 @@
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { parseLuaChunk } from '../lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../lua/compiler';
 import type { ProgramDataObject, ProgramObjectImage } from '../lua/compiler/program_object';

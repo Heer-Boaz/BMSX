@@ -11,7 +11,7 @@ import type { ActorRow } from './projection';
 import type { ResourceDomain } from '../../../common/resource';
 import { ActorTimelineTransport } from './timeline';
 import { ActorTimelineLayout } from './timeline_layout';
-import { create_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import type { GuestInvalidationReason } from '../../../runtime/suspended_guest';
 import type { ActorStateGraph } from './state_graph';
 import { ActorActivityFollow } from './activity_follow';

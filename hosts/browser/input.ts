@@ -1,6 +1,6 @@
 import { KeyModifier } from '../common/input/text';
 import type { PointerInputEvent, WheelInputEvent } from '../common/input/pointer_event';
-import { mapDisplayPointToViewport } from '../../machine/ts/render/video_output';
+import { mapDisplayPointToViewport } from 'bmsx-machine/render/video_output';
 import { clipboardAction, type ClipboardAction } from '../common/clipboard';
 import {
 	type GamepadDevice as HostGamepadDevice,

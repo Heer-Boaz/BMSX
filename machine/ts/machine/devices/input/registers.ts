@@ -11,8 +11,8 @@ import {
 	IO_INP_POINTER_WHEEL,
 	IO_INP_POINTER_X,
 	IO_INP_POINTER_Y,
-} from '../../../spec/bmsx/io';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/io';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { Memory } from '../../memory/memory';
 import {
 	INPUT_CONTROLLER_KEY_WORD_COUNT,

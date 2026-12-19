@@ -1,4 +1,4 @@
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import type { InlineCallSite, ProgramReferenceValue } from '../program';
 import type { ClosureUpvalueResolver } from './liveness';

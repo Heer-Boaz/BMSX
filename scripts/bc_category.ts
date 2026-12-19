@@ -1,4 +1,4 @@
-import { Bc } from '../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 
 /** The reporting category of a bytecode, by its group in the Bc order. */
 export function bcCategory(bc: number): string {

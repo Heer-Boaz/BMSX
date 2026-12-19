@@ -1,6 +1,6 @@
-import type { LuaSourceLocations } from '../../../../toolchain/ts/lua/syntax/source_locations';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaTableField, type LuaStringLiteralExpression, type LuaBooleanLiteralExpression } from '../../../../toolchain/ts/lua/syntax/ast';
-import { formatLuaNumberExpression, readLuaNumberLiteral } from '../../../../toolchain/ts/lua/syntax/number_expression';
+import type { LuaSourceLocations } from 'bmsx/toolchain/ts/lua/syntax/source_locations';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaTableField, type LuaStringLiteralExpression, type LuaBooleanLiteralExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { formatLuaNumberExpression, readLuaNumberLiteral } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
 import { firstLineTextPreview } from '../../../common/text';
 import type { TextBuffer } from '../../../editor/text/text_buffer';
 import { readLuaExpressionPreview, readLuaSourceRange } from '../../../language/lua/source_edits';

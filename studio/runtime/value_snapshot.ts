@@ -1,9 +1,9 @@
-import { ValueTag } from '../../machine/ts/spec/blua32/value';
-import type { StringPool } from '../../machine/ts/machine/cpu/values/string_pool';
-import type { GcHeap } from '../../machine/ts/machine/cpu/heap/gc_heap';
-import { formatInteger, formatFloatBits } from '../../machine/ts/common/number_format';
-import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
-import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
+import { ValueTag } from 'bmsx-spec/blua32/value';
+import type { StringPool } from 'bmsx-machine/machine/cpu/values/string_pool';
+import type { GcHeap } from 'bmsx-machine/machine/cpu/heap/gc_heap';
+import { formatInteger, formatFloatBits } from 'bmsx-common/number_format';
+import { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
+import type { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
 
 /** Detached data, not UI text or live inspection handles. Also lossless across JSON transport. */
 export type ValueSnapshot =

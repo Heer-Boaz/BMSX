@@ -1,14 +1,14 @@
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
 import type { InputFocusScope } from '../../../input/focus';
 import type { EditorCommandRunner } from '../../../common/commands';
-import type { ImageDecoder } from '../../../../hosts/common/image';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { ImageDecoder } from 'bmsx-hosts/common/image';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import * as colors from '../../../common/constants';
 import { measureTextRange } from '../../../editor/common/text/layout';
 import { measureStyledText } from '../../../editor/render/markdown';
 import { editorViewState } from '../../../editor/ui/view/state';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { api } from '../../../runtime/overlay_api';
 import { updateFullWidthWorkbenchLayout } from '../../common/layout';
 import { WorkbenchViewEditorPane } from '../../ui/editor_pane/workbench_view_pane';

@@ -1,5 +1,5 @@
 import type { WheelInputSnapshot } from '../../../common/models';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { SCROLLBAR_WIDTH, SCROLLBAR_TRACK_COLOR, SCROLLBAR_THUMB_COLOR, COLOR_RESOURCE_VIEWER_BACKGROUND,
 	COLOR_RESOURCE_VIEWER_TEXT, COLOR_HEADER_BUTTON_BORDER, COLOR_FOCUS_BORDER,
 	COLOR_CANVAS_GRID_MINOR, COLOR_CANVAS_GRID_MAJOR, COLOR_CANVAS_BOUNDARY,

@@ -26,11 +26,6 @@
 			"reason": "rom_authoring_wav_decoder"
 		},
 		{
-			"pattern": "machine/ts/common/text_lines.ts",
-			"category": "language",
-			"reason": "source_text_line_splitter"
-		},
-		{
 			"pattern": "machine/ts/render/backend/webgl/**",
 			"category": "host",
 			"reason": "browser_webgl_render_backend"
@@ -1020,8 +1015,8 @@
 		},
 		{
 			"present": [
-				"scripts/bootrom/cpu_profiler.ts",
-				"scripts/bootrom/platforms/cpu_profile_frame.ts"
+				"studio/node/tooling/cpu_profiler.ts",
+				"studio/node/tooling/cpu_profile_frame.ts"
 			],
 			"absent": [
 				"machine/cpp/machine/cpu/profiler.h",
@@ -1090,10 +1085,10 @@
 			"reason": "cartridge_physical_socket_controller_filename_parity"
 		},
 		{
-			"ts": "machine/ts/rompack/manifest.ts",
+			"ts": "machine/ts/spec/rompack/manifest.ts",
 			"cpp": [
-				"machine/cpp/rompack/manifest.h",
-				"machine/cpp/rompack/manifest.cpp"
+				"machine/cpp/spec/rompack/manifest.h",
+				"machine/cpp/spec/rompack/manifest.cpp"
 			],
 			"reason": "cartridge_package_hardware_manifest_filename_parity"
 		},

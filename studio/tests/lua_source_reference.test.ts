@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EditorTextModel } from '../editor/model/text_model';
 import { mapLuaSourceReference, type LuaSourceReference } from '../language/lua/source_reference';
-import { LuaTokenType } from '../../toolchain/ts/lua/syntax/token';
+import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
 
 for (const [label, source, spelling, token, offset, inserted, retained] of [
 	['identifier suffix', 'return spec.first', 'first', LuaTokenType.Identifier, 17, '_new', false],

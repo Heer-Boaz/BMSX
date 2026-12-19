@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { staticLuaTableFieldName } from '../../toolchain/ts/lua/syntax/table_fields';
+import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
 import { editorTextModelService } from '../editor/model/model_service';
 import { INTEGER_INPUT_FORMAT } from '../editor/ui/inline/integer_input';
 import { setFieldText } from '../editor/ui/inline/text_field';

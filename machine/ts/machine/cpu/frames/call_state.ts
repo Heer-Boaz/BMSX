@@ -1,6 +1,6 @@
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { RAM_BASE, MAIN_RAM_SIZE } from '../../../spec/bmsx/memory_map';
-import { ValueTag } from '../../../spec/blua32/value';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { RAM_BASE, MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
+import { ValueTag } from 'bmsx-spec/blua32/value';
 import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, functionCaptureCount, functionPc, protoNumParams } from './closure';
 import { ValueSlots } from '../values/value_slots';

@@ -1,6 +1,6 @@
-import type { FontVariant } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { FontVariant } from 'bmsx-machine/render/shared/bmsx_font';
 import type { KeyValueStorage } from '../../../workspace/key_value_storage';
-import type { FontSampling } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { FontSampling } from 'bmsx-machine/render/shared/bitmap_font';
 
 const FONT_VARIANT_KEY = 'bmsx.studio.fontVariant';
 const FONT_SAMPLING_KEY = 'bmsx.studio.fontSampling';

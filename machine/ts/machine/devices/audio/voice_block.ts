@@ -1,5 +1,5 @@
-import { readLE32 } from '../../../common/endian';
-import { APU_SAMPLE_RATE_HZ } from '../../../spec/audio/apu';
+import { readLE32 } from 'bmsx-common/endian';
+import { APU_SAMPLE_RATE_HZ } from 'bmsx-spec/audio/apu';
 import { highSignedHalfword, lowSignedHalfword } from '../../common/numeric';
 import { publishEffects, renderEffects } from './effects';
 import type { ApuOutputRing } from './output_ring';

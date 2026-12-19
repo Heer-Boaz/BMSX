@@ -1,16 +1,16 @@
-import { resolveLuaRequirePath } from '../../../../../../toolchain/ts/lua/module_path';
-import { SourceChangeMap } from '../../../../../../toolchain/ts/text/source_changes';
-import { updateLuaChunk, type ParsedLuaChunk } from '../../../../../../toolchain/ts/lua/analysis/parse';
+import { resolveLuaRequirePath } from 'bmsx/toolchain/ts/lua/module_path';
+import { SourceChangeMap } from 'bmsx/toolchain/ts/text/source_changes';
+import { updateLuaChunk, type ParsedLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
 import {
 	buildLuaFileSemanticData,
 	LuaSemanticWorkspace,
 	type FileSemanticData,
 	type LuaSemanticWorkspaceSnapshot,
-} from '../../../../../../toolchain/ts/lua/semantic/model';
+} from 'bmsx/toolchain/ts/lua/semantic/model';
 import { type LuaSourceRecord, type LuaSourceRegistry } from '../../../../../runtime/source_registry';
 import type { WorkspaceSourceCatalog } from '../../../../../workspace/source_catalog';
 import { type ResourceIdentity, resourceIdentityKey } from '../../../../../common/resource';
-import type { LuaModuleBindings } from '../../../../../../toolchain/ts/lua/semantic/module_resolution';
+import type { LuaModuleBindings } from 'bmsx/toolchain/ts/lua/semantic/module_resolution';
 import { readWorkspaceLuaSourceText } from '../../../../../workspace/files';
 import type { EditorTextModelService } from '../../../../model/model_service';
 import type { EditorTextModel } from '../../../../model/text_model';

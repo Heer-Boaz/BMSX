@@ -1,4 +1,4 @@
-import type { MachineModelSpec } from '../../../../machine/ts/spec/bmsx/model';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { WorkspaceRecord } from '../../../workspace/records';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
@@ -9,7 +9,7 @@ import { TestRun } from '../../../testing/run';
 import type { TestTargetFactory } from '../../../testing/target';
 import { ScenarioResultService, type ScenarioRun, type ScenarioRunMode, type ScenarioTestResult } from '../../../testing/scenario/result_service';
 import { ScenarioTestCollection, type ScenarioTestModule, type ScenarioTestNodeId } from '../../../testing/scenario/test_collection';
-import { isScenarioTestAsset } from '../../../../toolchain/ts/rompack/scenario_test';
+import { isScenarioTestAsset } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { scenarioFailureFromError } from '../../../testing/scenario/failure';
 import { buildFixtureMedia } from '../execution/source_media';
 

@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { SerializedEditorGroup } from './editor_serialization';
 import type { WindowPlacement } from '../../ui/window/model';
 

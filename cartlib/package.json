@@ -8,12 +8,20 @@
 	"dependencies": {
 		"@wasm-audio-decoders/ogg-vorbis": "*",
 		"bmsx": "file:..",
+		"bmsx-common": "file:../machine/ts/common",
+		"bmsx-spec": "file:../machine/ts/spec",
 		"fast-png": "^8.0.0",
 		"js-yaml": "*",
 		"pngjs": "*"
 	},
 	"exports": {
+		"./behaviour_tree/library.lua": "./behaviour_tree/library.lua",
+		"./dist/cartlib-0.0.0.tgz": "./dist/cartlib-0.0.0.tgz",
+		"./gx/atlas.lua": "./gx/atlas.lua",
+		"./gx/vram.lua": "./gx/vram.lua",
 		"./package.json": "./package.json",
+		"./progression.lua": "./progression.lua",
+		"./tests/run.mjs": "./tests/run.mjs",
 		"./tools/asset_entry": "./tools/asset_entry.ts",
 		"./tools/asset_image": "./tools/asset_image.ts",
 		"./tools/asset_symbols": "./tools/asset_symbols.ts",
@@ -21,6 +29,7 @@
 		"./tools/atlasbuilder": "./tools/atlasbuilder.ts",
 		"./tools/blua32_tail": "./tools/blua32_tail.ts",
 		"./tools/build": "./tools/build.ts",
+		"./tools/build_cli.ts": "./tools/build_cli.ts",
 		"./tools/build_worker": "./tools/build_worker.ts",
 		"./tools/collision_shape_codec": "./tools/collision_shape_codec.ts",
 		"./tools/gp0_encode": "./tools/gp0_encode.ts",
@@ -37,6 +46,11 @@
 		"./tools/resource_types": "./tools/resource_types.ts",
 		"./tools/resources": "./tools/resources.ts",
 		"./tools/rom_data": "./tools/rom_data.ts",
-		"./tools/source": "./tools/source.ts"
+		"./tools/source": "./tools/source.ts",
+		"./world/object_2d.lua": "./world/object_2d.lua",
+		"./world/object_3d.lua": "./world/object_3d.lua",
+		"./world/prefab.lua": "./world/prefab.lua",
+		"./world/scene_library.lua": "./world/scene_library.lua",
+		"./world/world_object.lua": "./world/world_object.lua"
 	}
 }

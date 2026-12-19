@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { computeSourceLabel } from '../../../common/paths';
 import { CaseFoldedText } from '../../../common/search_text';
 import { FuzzyScorer } from '../../../common/fuzzy_scorer';

@@ -1,5 +1,5 @@
-import { write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import { formatFloat } from '../../../../machine/ts/common/number_format';
+import { write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { formatFloat } from 'bmsx-common/number_format';
 import * as constants from '../../../common/constants';
 import { forEachWrappedMeasuredRange, uppercaseOutsideStrings, writeWrappedMeasuredText } from '../../../common/text';
 import { measureTextRange, truncateTextToWidth } from '../../../editor/common/text/layout';

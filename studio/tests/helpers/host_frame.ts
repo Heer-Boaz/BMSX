@@ -1,11 +1,11 @@
-import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { createHostServices } from '../../../hosts/common/host_machine';
-import { Input } from '../../../hosts/common/input/manager';
-import { RenderPresentationState } from '../../../hosts/common/presentation_state';
-import { DiscardingAudioSink } from '../../../hosts/node/common/discarding_audio';
-import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
-import { HeadlessInputHub } from '../../../hosts/node/headless/input';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HostAudioDevice } from 'bmsx-hosts/common/audio_device';
+import { createHostServices } from 'bmsx-hosts/common/host_machine';
+import { Input } from 'bmsx-hosts/common/input/manager';
+import { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
+import { DiscardingAudioSink } from 'bmsx-hosts/node/common/discarding_audio';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
+import { HeadlessInputHub } from 'bmsx-hosts/node/headless/input';
 import { createHostOverlayFixture } from './host_overlay';
 
 /** Production host owners with an offscreen presenter and a device-free audio sink. */

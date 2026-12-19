@@ -4,7 +4,7 @@
  * Machine-visible render state enters through device output snapshots; this
  * graph only orders frontend texture passes and owns no emulated state.
  */
-import type { vec4arr } from '../../common/vector';
+import type { vec4arr } from 'bmsx-common/vector';
 import type {
 	ColorAttachmentSpec,
 	DepthAttachmentSpec,
@@ -15,7 +15,7 @@ import type {
 	TextureHandle,
 } from '../backend/backend';
 import type { GxGpuDeviceOutput } from '../../machine/devices/gx/device_output';
-import type { RgbaImage } from '../image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 
 // Internal graph texture handle, distinct from backend TextureHandle.
 export type RGTexHandle = number;

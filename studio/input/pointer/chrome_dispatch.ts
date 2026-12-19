@@ -1,5 +1,5 @@
 import { getWorkbenchConnectionBounds } from '../../workbench/common/layout';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { CartEditor } from '../../cart_editor';
 import type { PointerSnapshot } from '../../common/models';
 

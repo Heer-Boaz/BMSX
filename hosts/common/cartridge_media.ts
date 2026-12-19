@@ -1,5 +1,5 @@
-import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
-import { parseCartridgePackage, type CartridgePackage } from '../../machine/ts/rompack/image';
+import type { CartridgeCardMedia } from 'bmsx-machine/machine/devices/cartridge/contracts';
+import { parseCartridgePackage, type CartridgePackage } from 'bmsx-spec/rompack/image';
 
 /** Decode the immutable socket image at host construction, not in IDE features. */
 export function cartridgeMediaFromImage(bytes: Uint8Array | null): CartridgeCardMedia | null {

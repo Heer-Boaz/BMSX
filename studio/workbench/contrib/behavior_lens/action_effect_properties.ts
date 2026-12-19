@@ -1,6 +1,6 @@
 import { indexActionEffectWrites, type EffectPropertyWrite } from './action_effect_index';
 import { ACTION_EFFECT_FIELDS, type EffectPropertyGroup } from './action_effect_fields';
-import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
+import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { readLuaExpressionPreview, readLuaSourceLinePreview } from '../../../language/lua/source_edits';
 import { uppercaseOutsideStrings } from '../../../common/text';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';

@@ -1,10 +1,10 @@
-import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import { isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/values/value';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
-import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
-import type { HostRewind } from '../../../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
+import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from 'bmsx-spec/blua32/value';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { isNil, numberToHost, valueFloat, valueNil, valueString } from 'bmsx-machine/machine/cpu/values/value';
+import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';

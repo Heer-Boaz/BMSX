@@ -1,5 +1,5 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { copy_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { copy_rect_bounds, create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { PointerInputSnapshot } from '../../../common/models';
 import { COLOR_FOCUS_BORDER } from '../../../common/constants';
 import { extractErrorMessage } from '../../../common/errors';

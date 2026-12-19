@@ -1,9 +1,9 @@
-import { encodeUtf8Codepoint } from '../../../common/utf8';
+import { encodeUtf8Codepoint } from 'bmsx-common/utf8';
 import {
 	IO_SYS_PRINT_CHAR,
 	IO_SYS_PRINT_FLUSH,
 	SYS_PRINT_BUFFER_BYTES,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import { Memory } from '../../memory/memory';
 
 export type SystemDebugTransmitState = {

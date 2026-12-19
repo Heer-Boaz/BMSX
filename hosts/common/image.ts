@@ -1,4 +1,4 @@
-import type { RgbaImage } from '../../machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 
 /** Physical position of an accepted image; held repainting cannot change it. */
 export type PublishedGameFrame = { presentationSequence: number | undefined; cycles: number; videoTick: number };

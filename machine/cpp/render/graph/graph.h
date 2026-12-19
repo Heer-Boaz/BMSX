@@ -7,7 +7,7 @@
 
 #include "../backend/backend.h"
 #include "../shared/submissions.h"
-#include "../image.h"
+#include "common/rgba_image.h"
 #include <array>
 #include <memory>
 #include <optional>

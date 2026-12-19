@@ -1,4 +1,4 @@
-import type { Clipboard } from '../../../../hosts/common/clipboard';
+import type { Clipboard } from 'bmsx-hosts/common/clipboard';
 import type { EditorCommandId } from '../../../common/commands';
 import type { AssistantConversation } from '../../services/assistant/conversation';
 import type { EditorGroupView } from '../../services/editor/editor_group';

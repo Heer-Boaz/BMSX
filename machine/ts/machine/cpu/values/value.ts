@@ -1,9 +1,9 @@
-import { MACHINE_STRING_TEXTS, luaTypeName } from '../../../spec/blua32/machine_strings';
-import { formatInteger, formatFloatBits } from '../../../common/number_format';
-import { f32BitsToNumber } from '../../../common/float32';
-import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../../spec/blua32/numeric';
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
-import { canonicalTableKey, valueFromTag, valuePayload, valueTag, ValueTag, type Value } from '../../../spec/blua32/value';
+import { MACHINE_STRING_TEXTS, luaTypeName } from 'bmsx-spec/blua32/machine_strings';
+import { formatInteger, formatFloatBits } from 'bmsx-common/number_format';
+import { f32BitsToNumber } from 'bmsx-common/float32';
+import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from 'bmsx-spec/blua32/numeric';
+import { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
+import { canonicalTableKey, valueFromTag, valuePayload, valueTag, ValueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { StringId, StringPool } from './string_pool';
 
 export const EMPTY_CALL_ARGS: ReadonlyArray<Value> = [];

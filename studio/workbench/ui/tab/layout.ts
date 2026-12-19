@@ -1,6 +1,6 @@
-import { clear_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { clear_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import * as constants from '../../../common/constants';
 import { ELLIPSIS, truncateMeasuredText, type TextRangeMeasure } from '../../../common/text';
 import type { EditorTabGroupModel } from './group_model';

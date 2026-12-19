@@ -1,6 +1,6 @@
 import { STATUS_PRIORITY_HINT, type WorkbenchStatusItem } from '../../common/status_bar';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
-import { create_rect_bounds, point_in_rect, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { create_rect_bounds, point_in_rect, write_rect_bounds } from 'bmsx-common/rect';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { EditorCommandId } from '../../../common/commands';
 import * as colors from '../../../common/constants';

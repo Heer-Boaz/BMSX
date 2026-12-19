@@ -1,7 +1,7 @@
-import { appendAffine3, type Affine3 } from '../../../../../machine/ts/common/affine3';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
-import { HostMesh, HostMeshScene, hostMeshReflected, type HostMeshInstance } from '../../../../../machine/ts/render/host_overlay/mesh';
-import { clamp } from '../../../../../machine/ts/common/clamp';
+import { appendAffine3, type Affine3 } from 'bmsx-common/affine3';
+import type { RectBounds } from 'bmsx-common/rect';
+import { HostMesh, HostMeshScene, hostMeshReflected, type HostMeshInstance } from 'bmsx-machine/render/host_overlay/mesh';
+import { clamp } from 'bmsx-common/clamp';
 import type { ModelRenderPart, ModelRenderResources } from '../../../../common/model_resources';
 import type { SceneSourceObject } from '../model';
 import type { SceneTransformPreview } from '../transform_proposal';

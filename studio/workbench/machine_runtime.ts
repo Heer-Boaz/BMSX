@@ -3,32 +3,32 @@ import type { ProgramCheckEngineFactory } from './services/diagnostics/program_c
 import type { ConversationObserverFactory } from '../common/conversation_observer';
 import type { StudioSourceContext } from '../common/studio_projects';
 import { GameCaptureService } from '../common/game_capture';
-import type { RenderPresentationState } from '../../hosts/common/presentation_state';
-import type { ImageDecoder, PngImageEncoder } from '../../hosts/common/image';
+import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
+import type { ImageDecoder, PngImageEncoder } from 'bmsx-hosts/common/image';
 import type { AssistantConnectionFactory } from '../common/assistant_protocol';
 import type { GraphLayoutEngineFactory } from './services/graph_layout/engine';
 import { OffscreenMachine } from '../common/offscreen_machine';
 import { PlayRuntimeSession } from './play_runtime';
 import { activateEditor } from './overlay_modes';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostOverlayMenu } from '../../hosts/common/host_overlay_menu';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostOverlayMenu } from 'bmsx-hosts/common/host_overlay_menu';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import { createRuntimeSourceState, type RuntimeSourceBindings } from '../runtime/sources';
 import type { RuntimeIdeState } from './state';
 import type { RomToolingMedia } from 'cartlib/tools/media';
 import * as workbenchMode from './mode';
-import type { Clipboard } from '../../hosts/common/clipboard';
+import type { Clipboard } from 'bmsx-hosts/common/clipboard';
 import type { MicrotaskQueue } from '../common/microtask_queue';
 import type { KeyValueStorage } from '../workspace/key_value_storage';
 import type { WorkspaceRecordProvider } from '../workspace/record_provider';
 import type { WorkbenchDisplay } from '../common/viewport';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import type { Input } from '../../hosts/common/input/manager';
-import type { HostAudioOutput } from '../../hosts/common/audio_output';
-import type { HostClock } from '../../hosts/common/clock';
-import type { LogOutput } from '../../hosts/common/log';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import type { HostClock } from 'bmsx-hosts/common/clock';
+import type { LogOutput } from 'bmsx-hosts/common/log';
 
 export async function prepareWorkbenchRuntime(
 	media: RomToolingMedia,

@@ -1,7 +1,7 @@
 import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_DETAIL, type WorkbenchStatusItem } from '../../common/status_bar';
 import type { QuickInputController } from '../../services/quick_input/controller';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import type { RectBounds } from 'bmsx-common/rect';
 import { executeTextHistoryCommand } from '../../../editor/editing/history_commands';
 import { pointerHover } from '../../../input/pointer/hover';
 import type { ContextMenuController } from '../../services/context_menu/controller';
@@ -14,7 +14,7 @@ import { WorkbenchGraphControl, WorkbenchGraphPointerResult } from '../../ui/gra
 import { scrollWorkbenchList } from '../../ui/list_view';
 import { acceptBehaviorGraphSelection } from './graph_navigation';
 import { acceptStateGraphSelection } from './state_graph_navigation';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';
 import { editorViewState } from '../../../editor/ui/view/state';

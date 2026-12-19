@@ -12,7 +12,7 @@ import { InlineBarFieldLayout } from '../inline_bar/field';
 import { InlineBarFieldPointer } from '../../../../input/quick_input/pointer/field';
 import { handleLineJumpInput } from '../../../../input/quick_input/line_jump/input';
 import type { LineJumpState } from '../../../../common/models';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as constants from '../../../../common/constants';
 
 /** A line-jump draft belongs to this Source control, never its resource model. */

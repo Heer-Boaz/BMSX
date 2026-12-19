@@ -40,17 +40,6 @@ export function decodeSignedFix16(value: number): number {
 	return (value | 0) / FIX16_SCALE;
 }
 
-export function nextPowerOfTwo(value: number): number {
-	if (value <= 0) {
-		return 0;
-	}
-	let power = 1;
-	while (power < value) {
-		power *= 2;
-	}
-	return power;
-}
-
 export function ceilLog2(value: number): number {
 	let log = 0;
 	let power = 1;

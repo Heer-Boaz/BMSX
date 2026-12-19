@@ -1,5 +1,5 @@
-import { PointerButton } from '../../../../../hosts/common/input/pointer_event';
-import { point_in_rect } from '../../../../../machine/ts/common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { PointerInputSnapshot } from '../../../../common/models';
 import { gotoDiagnostic } from '../../code_editor/diagnostics/navigation';
 import type { ProblemsPanelController } from './controller';

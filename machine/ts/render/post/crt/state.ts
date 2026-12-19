@@ -1,7 +1,7 @@
 import { CRT_NOISE_PHASE_MASK } from './noise';
 import type { CRTPipelineState, PresentPipelineState, RenderGraphPassContext } from '../../backend/backend';
 import type { VideoPresenter } from '../../video_presenter';
-import { fmix32 } from '../../../common/hash';
+import { fmix32 } from 'bmsx-common/hash';
 import { DeviceQuantizeMode } from '../device_quantize/mode';
 
 export function shouldExecuteAutoPresentPass(presenter: VideoPresenter): boolean {

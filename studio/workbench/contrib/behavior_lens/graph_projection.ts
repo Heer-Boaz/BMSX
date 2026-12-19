@@ -1,5 +1,5 @@
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import type { LuaSourceRange, LuaTableField } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import type { LuaSourceRange, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { uppercaseOutsideStrings } from '../../../common/text';
 import { createWorkbenchGraphNode } from '../../ui/graph/model';
 import type { BehaviorTreeSourceDefinition, BehaviorTreeSourceMember, BehaviorTreeSourceNode } from './behavior_tree_model';

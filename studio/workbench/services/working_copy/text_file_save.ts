@@ -1,4 +1,4 @@
-import type { HostClock } from '../../../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { EditorTextModel, EditorTextModelSnapshot } from '../../../editor/model/text_model';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';

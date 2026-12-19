@@ -1,8 +1,8 @@
 import type { Blua32ImageLayout } from './blua32_image';
 import type { Blua32SymbolsImage } from './blua32_symbols';
-import { writeLE32 } from '../../../machine/ts/common/endian';
-import * as D from '../../../machine/ts/spec/blua32/diagnostics';
-import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
+import { writeLE32 } from 'bmsx-common/endian';
+import * as D from 'bmsx-spec/blua32/diagnostics';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import type { SourceRange } from '../lua/source_range';
 
 export const BLUA32_DIAGNOSTICS_IMAGE_ID = '__blua32_diagnostics__';

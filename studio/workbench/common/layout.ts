@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { measureText } from '../../editor/common/text/layout';
 import { editorViewState } from '../../editor/ui/view/state';
 import { RESOURCE_PANEL_DIVIDER_DRAG_MARGIN } from '../../common/constants';

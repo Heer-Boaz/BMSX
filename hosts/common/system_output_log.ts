@@ -1,5 +1,5 @@
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { SYS_PRINT_BUFFER_BYTES } from '../../machine/ts/spec/bmsx/io';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { SYS_PRINT_BUFFER_BYTES } from 'bmsx-spec/bmsx/io';
 import { LogLevel, type LogOutput } from './log';
 
 const systemOutputDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });

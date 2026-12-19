@@ -2,7 +2,7 @@ import { generateUuid } from '../../../common/uuid';
 import type { ResourceDomain, ResourceIdentity } from '../../../common/resource';
 import type { RuntimeDebuggerState } from '../../../runtime/debugger_state';
 import type { Blua32SourceImage } from '../../../runtime/sources';
-import { readBlua32CompiledSource } from '../../../../toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 import { StudioToolInputError } from './tool_input';
 
 type DebugSource = { resource: ResourceIdentity; domain: ResourceDomain; modulePath: string; text: string; image: Blua32SourceImage };

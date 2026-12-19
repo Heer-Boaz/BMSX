@@ -1,6 +1,6 @@
-import type { HostClock, TimerHandle } from '../../../../hosts/common/clock';
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
-import { getLuaSemanticAnnotations } from '../../../../toolchain/ts/lua/semantic/tokens';
+import type { HostClock, TimerHandle } from 'bmsx-hosts/common/clock';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { getLuaSemanticAnnotations } from 'bmsx/toolchain/ts/lua/semantic/tokens';
 import type { HighlightLine } from '../../../common/models';
 import { highlightTextLine } from '../../../language/lua/syntax_highlight';
 import { highlightAemTextLine } from '../../../language/aem/syntax_highlight';

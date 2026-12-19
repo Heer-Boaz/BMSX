@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { CART_BUS_END } from '../machine/ts/spec/bmsx/memory_map';
+import { CART_BUS_END } from 'bmsx-spec/bmsx/memory_map';
 
 // The fixed Wasm backing is the guest's address space and one host page
 // after it for the module's own data and stack.

@@ -1,9 +1,9 @@
 import { computeSourceLabel } from '../../common/paths';
 import type { WorkspaceSourceCatalog } from '../../workspace/source_catalog';
-import { isScenarioTestAsset, SCENARIO_TEST_SOURCE_SUFFIX } from '../../../toolchain/ts/rompack/scenario_test';
-import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
-import { LuaSyntaxError } from '../../../toolchain/ts/lua/errors';
-import type { LuaSourceRange } from '../../../toolchain/ts/lua/syntax/ast';
+import { isScenarioTestAsset, SCENARIO_TEST_SOURCE_SUFFIX } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
+import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { discoverGuestTestSuite, type GuestTestSuite } from './test_suite';
 
 export type ScenarioTestId = `scenario:${string}`;

@@ -2,7 +2,7 @@ import type { GxGpuPipelineState } from '../backend';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { GxGpuCommandBufferView, GxGpuReadbackPortView } from '../../../machine/devices/gx/gpu_command_buffer';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 import { executeGxGpuSoftwareCommands } from './gx_gpu_commands';
 import { scanoutGxGpuSoftwareVram } from './gx_gpu_scanout';
 import type { GxGpuSoftwareState } from './gx_gpu_state';

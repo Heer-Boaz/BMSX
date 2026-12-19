@@ -1,10 +1,10 @@
-import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/spec/blua32/value';
+import { type Value, ValueTag, valueFromTag, valueTag } from 'bmsx-spec/blua32/value';
 import assert from 'node:assert/strict';
-import { CPU, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
-import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { PendingMemoryKind } from '../../machine/ts/machine/cpu/interpreter/memory_operation';
-import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { CPU, type CpuRuntimeState } from 'bmsx-machine/machine/cpu/cpu';
+import { RunResult } from 'bmsx-machine/machine/cpu/run_result';
+import { PendingMemoryKind } from 'bmsx-machine/machine/cpu/interpreter/memory_operation';
+import { ALL_EXECUTION_DOMAINS_MASK } from 'bmsx-spec/blua32/execution_domain';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 /** Test observation, not a canonicalization of CPU registers or checkpoints. */
 export function publishedValue(value: Value): Value {
 	const tag = valueTag(value);

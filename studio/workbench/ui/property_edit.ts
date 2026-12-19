@@ -1,5 +1,5 @@
-import { clamp } from '../../../machine/ts/common/clamp';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { DisposableStore } from '../../common/lifecycle';
 import type { PointerSnapshot } from '../../common/models';
 import type { EditorTextModel } from '../../editor/model/text_model';
@@ -9,7 +9,7 @@ import { measureTextRange } from '../../editor/common/text/layout';
 import { truncateMeasuredText } from '../../common/text';
 import { inputFocus, InputFocusScope, type InputFocusTarget } from '../../input/focus';
 import { pointerCapture } from '../../input/pointer/capture';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { drawWorkbenchPropertyEdit } from '../render/property_edit';
 import type { WorkbenchSurface } from '../services/windows/model';
 import type { WorkbenchSurfaceService } from '../services/windows/service';

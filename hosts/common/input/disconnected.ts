@@ -1,4 +1,4 @@
-import type { InputControllerInputSource } from '../../../machine/ts/machine/devices/input/contracts';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
 import { InputControllerPlayback } from './controller_playback';
 
 const idle = new InputControllerPlayback();

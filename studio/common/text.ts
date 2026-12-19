@@ -1,5 +1,5 @@
 import * as constants from './constants';
-import { nextCodePointOffset, splitsSurrogatePair } from '../../machine/ts/common/utf16';
+import { nextCodePointOffset, splitsSurrogatePair } from 'bmsx-common/utf16';
 
 type LuaCommentTextBuffer = {
 	readonly version: number;

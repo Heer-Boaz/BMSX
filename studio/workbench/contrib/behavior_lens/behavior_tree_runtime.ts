@@ -1,5 +1,5 @@
-import { canonicalTableKey, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, valueInteger } from '../../../../machine/ts/machine/cpu/values/value';
+import { canonicalTableKey, type Value, valuePayload } from 'bmsx-spec/blua32/value';
+import { isNil, valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';

@@ -1,4 +1,4 @@
-import type { RgbaImage } from '../image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 import type { color } from '../shared/submissions';
 
 /** Owned host pixels. Only this resource publishes updates; views own its lifetime, not guest assets. */

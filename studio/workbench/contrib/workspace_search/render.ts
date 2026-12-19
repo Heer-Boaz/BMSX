@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as colors from '../../../common/constants';
 import { buildTextSearchSnippet } from '../../../common/search_text';
 import { truncateTextToWidth } from '../../../editor/common/text/layout';

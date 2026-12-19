@@ -4,7 +4,7 @@ import type {
 } from '../../runtime/source_registry';
 import { createLuaSourceRegistry, registerLuaSourceRecord } from '../../runtime/source_registry';
 import type { RuntimeSourceState } from '../../runtime/sources';
-import { scenarioTestAssetId } from '../../../toolchain/ts/rompack/scenario_test';
+import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { createTestRuntimeSourceState } from './runtime_sources';
 
 function scenarioSourceRegistry(

@@ -1,6 +1,6 @@
-import { formatHexDumpRow, formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import { describeBlua32InstructionAtPc } from '../../../../toolchain/ts/rompack/disassembler';
+import { formatHexDumpRow, formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { describeBlua32InstructionAtPc } from 'bmsx/toolchain/ts/rompack/disassembler';
 import * as colors from '../../../common/constants';
 import { measureText } from '../../../editor/common/text/layout';
 import { api } from '../../../runtime/overlay_api';

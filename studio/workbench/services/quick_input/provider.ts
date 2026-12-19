@@ -1,4 +1,4 @@
-import type { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import type { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 
 /** Display fields; providers retain their actual resource/symbol/command in T. */
 export type QuickPickItem = {

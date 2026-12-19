@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as colors from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
 import type { WorkbenchActionBarState } from '../ui/action_bar';

@@ -1,4 +1,4 @@
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { parseBlua32SourceModules } from '../../toolchain/ts/rompack/blua32_image_builder';

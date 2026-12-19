@@ -3,8 +3,8 @@ import { WorkbenchCheckboxControl, type WorkbenchCheckboxInput } from '../../ui/
 import { inputFocus } from '../../../input/focus';
 import { pointerCapture } from '../../../input/pointer/capture';
 import type { PointerInputSnapshot } from '../../../common/models';
-import { point_in_rect } from '../../../../machine/ts/common/rect';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { point_in_rect } from 'bmsx-common/rect';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { FocusCommand, InputFocusTarget } from '../../../input/focus';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
 import { createLuaBooleanValueEdit, createLuaStringValueEdit, createLuaTableFieldNumberEdits, luaSourceRangeMatchesTextRange,

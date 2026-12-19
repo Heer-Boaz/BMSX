@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import * as constants from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
 import { drawSingleLineField } from './single_line_render';

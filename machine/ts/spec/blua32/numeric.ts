@@ -1,4 +1,4 @@
-import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
+import { f32BitsToNumber, numberToF32Bits } from 'bmsx-common/float32';
 
 export function luaFloorDivide(left: number, right: number): number {
 	const quotient = left / right;

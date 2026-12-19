@@ -1,9 +1,9 @@
 import type { ResourceIdentity } from '../../../common/resource';
-import { splitText } from '../../../../machine/ts/common/text_lines';
-import { compareSourcePosition } from '../../../../toolchain/ts/lua/semantic/source_range';
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import { splitText } from '../../../common/text_lines';
+import { compareSourcePosition } from 'bmsx/toolchain/ts/lua/semantic/source_range';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { ReferenceMatchInfo } from './state';
-import type { FileSemanticData, Ref } from '../../../../toolchain/ts/lua/semantic/model';
+import type { FileSemanticData, Ref } from 'bmsx/toolchain/ts/lua/semantic/model';
 
 export type ReferenceSource = {
 	readonly range: LuaSourceRange;

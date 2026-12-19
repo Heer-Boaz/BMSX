@@ -1,5 +1,5 @@
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
-import { stringLiteralValue } from '../../../../toolchain/ts/lua/syntax/literals';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { stringLiteralValue } from 'bmsx/toolchain/ts/lua/syntax/literals';
 import type { TrackedTextRange } from '../../../editor/text/text_change';
 import { luaSourceRangeToTextRange, readLuaExpressionPreview, readLuaSourceRange } from '../../../language/lua/source_edits';
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';

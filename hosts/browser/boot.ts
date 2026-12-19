@@ -1,5 +1,5 @@
 // IMPORTANT: IMPORTS TO `bmsx/blabla` ARE NOT ALLOWED!!!!!! THIS WILL CAUSE PROBLEMS WITH .GLSL FILES BEING INCLUDED AND THE ROMPACKER CANNOT HANDLE THIS!!!!!
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { Input } from '../common/input/manager';
 import { BrowserVibration } from './vibration';
 import { HOST_SUPERVISOR_KEY_CODE } from '../common/input/shortcuts';
@@ -15,7 +15,7 @@ import { createAudioContext, resumeAudio, type BootAudioState } from './boot_aud
 import { createBrowserBackend } from './backend';
 import type { HostAudioSink } from '../common/audio_output';
 import type { LogOutput } from '../common/log';
-import type { GPUBackend } from '../../machine/ts/render/backend/backend';
+import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
 import type { HostMenuValueOption } from '../common/host_overlay_menu';
 import type {} from './input_trace_contract';
 

@@ -8,15 +8,15 @@ import {
 	CART_ROM_HEADER_SIZE,
 	CART_ROM_HEADER_SIZE_OFFSET,
 	CART_ROM_MAGIC,
-} from '../../../machine/ts/spec/bmsx/rom_package';
-import { type CartRomHeader } from '../../../machine/ts/rompack/format';
+} from 'bmsx-spec/bmsx/rom_package';
+import { type CartRomHeader } from 'bmsx-spec/rompack/format';
 import {
 	BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IMAGE_BYTE_COUNT_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-} from '../../../machine/ts/spec/bmsx/rom_header';
+} from 'bmsx-spec/bmsx/rom_header';
 
 export function writeCartRomHeader(target: Uint8Array, header: CartRomHeader): void {
 	const view = new DataView(target.buffer, target.byteOffset, CART_ROM_HEADER_SIZE);

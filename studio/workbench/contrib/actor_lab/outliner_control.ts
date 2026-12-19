@@ -1,6 +1,6 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import * as colors from '../../../common/constants';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { ResourceDomain } from '../../../common/resource';

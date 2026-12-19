@@ -1,5 +1,4 @@
 {
-	"relativeDebt": { "studio": ["bmsx"] },
 	"roots": [
 		"cartlib",
 		"carts",
@@ -12,7 +11,6 @@
 		"hosts/node",
 		"hosts/libretro",
 		"hosts/libretro_host",
-		"scripts/bootrom/platforms",
 		"scripts/products",
 		"scripts/rompacker",
 		"scripts/lib",
@@ -31,7 +29,6 @@
 		{ "name": "ts-machine", "paths": ["machine/ts/machine/**"] },
 		{ "name": "ts-blua-toolchain", "paths": ["toolchain/ts/lua/**"] },
 		{ "name": "ts-rompack-toolchain", "paths": ["toolchain/ts/rompack/**"] },
-		{ "name": "ts-rompack", "paths": ["machine/ts/rompack/**"] },
 		{ "name": "ts-runtime-api", "paths": ["machine/ts/*.ts"] },
 		{ "name": "ts-core", "paths": ["machine/ts/core/**"] },
 		{ "name": "ts-studio", "paths": ["studio/**"] },
@@ -75,7 +72,7 @@
 		},
 		{
 			"from": "ts-machine-spec",
-			"deny": ["ts-studio", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-rompack", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS machine specification files are dependency leaves shared by producers and consumers; they must not import emulator, compiler, tooling, host, IDE, or product implementation."
 		},
 		{
@@ -107,11 +104,6 @@
 			"from": "ts-rompack-toolchain",
 			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "ROM authoring consumes BLua object code and machine wire contracts; it must not depend on emulator, product, host, IDE, or backend implementation."
-		},
-		{
-			"from": "ts-rompack",
-			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
-			"reason": "TS ROM wire-format code must not depend on emulator, core, host, IDE, render, input, audio, or language implementation."
 		},
 		{
 			"from": "ts-core",

@@ -2,7 +2,7 @@
 
 #include <cmath>
 #include "machine/cpu/errors.h"
-#include "machine/cpu/values/numeral.h"
+#include "spec/blua32/numeral.h"
 #include "machine/cpu/values/string_pool.h"
 #include "spec/blua32/cop0.h"
 

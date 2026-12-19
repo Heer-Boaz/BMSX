@@ -1,6 +1,6 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { LuaLexer } from '../../../../toolchain/ts/lua/syntax/lexer';
-import type { SourceRange } from '../../../../toolchain/ts/lua/source_range';
+import { clamp } from 'bmsx-common/clamp';
+import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
 import type { LuaCompletionItem, LuaCompletionKind } from '../../../common/models';
 
 export type CompletionMatchMode = 'prefix' | 'substring';

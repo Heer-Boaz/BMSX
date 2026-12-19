@@ -4,7 +4,7 @@ import { selectAllSingleCursor } from '../../../editor/editing/cursor/state';
 import { revealCursor, updateDesiredColumn } from '../../../editor/ui/view/caret/caret';
 import { resetBlinkState } from '../../../editor/ui/view/caret/blink';
 import { consumeIdeKey, isAltDown, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown } from '../../../input/keyboard/key_input';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 function handleLocalFindBinding(playerInput: KeyInputEvent, commands: EditorCommandRunner): boolean {
 	if (!(isCtrlDown(playerInput) || isMetaDown(playerInput)) || isShiftDown(playerInput) || isAltDown(playerInput) || !isKeyJustPressed('KeyF', playerInput)) {

@@ -6,7 +6,7 @@ import {
 	IO_DMA_TRANSFER_COUNTS,
 	IO_DMA_TRIGGERS,
 	IO_DMA_WRITE_ADDRS,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import type { Memory } from '../../memory/memory';
 
 export type DmaChannelState = {

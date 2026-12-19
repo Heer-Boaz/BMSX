@@ -1,4 +1,4 @@
-import type { CartRomHeader } from '../../../machine/ts/rompack/format';
+import type { CartRomHeader } from 'bmsx-spec/rompack/format';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from './blua32_diagnostics';
 import { BLUA32_IMAGE_ID } from './blua32_image';
 import type { LinkedDataSymbol } from './blua32_linker';

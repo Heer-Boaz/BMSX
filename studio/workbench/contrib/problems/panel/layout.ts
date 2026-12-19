@@ -1,8 +1,8 @@
 import type { EditorDiagnostic, EditorDiagnosticSeverity } from '../../../../common/models';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { EditorFont } from '../../../../editor/ui/view/font';
 import { writeWrappedMeasuredText, truncateMeasuredText } from '../../../../common/text';
-import { clamp } from '../../../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import * as constants from '../../../../common/constants';
 import { computeSourceLabel } from '../../../../common/paths';
 import { sourceTabDescription } from '../../../ui/tab/titles';

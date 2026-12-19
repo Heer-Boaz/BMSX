@@ -4,7 +4,7 @@ import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_outpu
 import {
 	GX_GPU_CLUT_4BIT_WORDS,
 	GX_GPU_CLUT_8BIT_WORDS,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_TRANSFER_MAX_BYTE_COUNT,
 	GX_GPU_TRANSFER_MAX_HEIGHT,
@@ -15,7 +15,7 @@ import {
 	gxGpuDrawingAreaRightExclusive,
 	gxGpuDrawingAreaTop,
 	gxGpuSigned11,
-} from '../../../spec/gx/gp0';
+} from 'bmsx-spec/gx/gp0';
 import {
 	GX_GPU_COMMAND_COPY_VRAM_TO_VRAM,
 	GX_GPU_COMMAND_DRAW_LINE,
@@ -103,7 +103,7 @@ import {
 	GX_GPU_VRAM_Y_ADDRESS_EXTENSION_BIT,
 	gxGpuVramYAddress,
 	gxGpuVramYAddressMask,
-} from '../../../spec/gx/vram';
+} from 'bmsx-spec/gx/vram';
 import type { RenderGraphPassContext, RenderPassStateRegistry } from '../backend';
 import type { RenderPassLibrary } from '../pass/library';
 import type { WebGPUBackend } from './backend';

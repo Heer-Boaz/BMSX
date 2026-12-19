@@ -1,5 +1,5 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import type { RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import * as colors from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
 import { drawWorkbenchSurfaceShadow } from './surface';

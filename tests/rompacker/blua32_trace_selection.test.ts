@@ -1,9 +1,9 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from 'bmsx-spec/bmsx/rom_header';
 import { traceSinkFieldName } from '../../toolchain/ts/lua/compiler/trace_statement';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { createTestBlua32PairCpu, writeTestBlua32Rom } from '../helpers/blua32';

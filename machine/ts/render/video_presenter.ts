@@ -1,5 +1,5 @@
 import { BFont } from './shared/bitmap_font';
-import type { vec2 } from '../common/vector';
+import type { vec2 } from 'bmsx-common/vector';
 import type { BackendContext, GPUBackend, PresentationMode, TextureHandle } from './backend/backend';
 import { RGBA8_LINEAR_TEXTURE_PARAMS, RGBA8_SRGB_TEXTURE_PARAMS } from './backend/texture_params';
 import { RenderPassLibrary } from './backend/pass/library';
@@ -12,8 +12,8 @@ import {
 } from './video_output';
 import type { GxGpuDeviceOutput } from '../machine/devices/gx/device_output';
 import { HostOverlayQueue } from './host_overlay/overlay_queue';
-import type { RgbaImage } from './image';
-import type { RectBounds } from '../common/rect';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
+import type { RectBounds } from 'bmsx-common/rect';
 
 /** Published completed image only; held/partial repaints do not notify. */
 export type GameFrameObserver = { committed(sequence: number): void };

@@ -1,5 +1,5 @@
 import { executeTextHistoryCommand } from '../../../editor/editing/history_commands';
-import { KeyModifier } from '../../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { EditorCommandId } from '../../../common/commands';
 import type { QuickInputController } from '../../services/quick_input/controller';
 import type { QuickPickItem } from '../../services/quick_input/provider';

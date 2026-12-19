@@ -1,5 +1,5 @@
-import { KeyModifier, type KeyInputEvent } from '../../../hosts/common/input/text';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../common/models';
 import type { EditorFont } from '../../editor/ui/view/font';
 import type { InputFocusService, InputFocusTarget } from '../../input/focus';
@@ -10,7 +10,7 @@ import { workbenchListRowIndexAtPosition } from './list_view';
 import { ScrollbarPointerControl } from './scrollbar_pointer';
 import type { ScrollableWorkbenchTree } from './scrollable_tree';
 import { navigateWorkbenchTree, setWorkbenchTreeCollapsed, workbenchTreeTwistieContainsPosition, WorkbenchTreeNavigationResult, type WorkbenchTreeNavigation, type WorkbenchTreeNode } from './tree_view';
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { drawWorkbenchTree } from '../render/tree';
 import { WORKBENCH_ICON_SIZE } from './icon';
 

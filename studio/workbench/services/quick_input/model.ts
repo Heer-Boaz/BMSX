@@ -1,5 +1,5 @@
-import { point_in_rect } from '../../../../machine/ts/common/rect';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { point_in_rect } from 'bmsx-common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { HighlightedLabel } from '../../../editor/ui/highlighted_label';
 import { WorkbenchScrollViewport } from '../../ui/scroll_viewport';
 import type { QuickPickHighlight, QuickPickItem, QuickPickMatch, QuickPickProvider } from './provider';

@@ -1,9 +1,9 @@
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from 'bmsx-spec/blua32/cop0';
 import { MM_EQUAL } from '../values/table';
-import { EQUAL_KEY, LESS_EQUAL_KEY, LESS_KEY, arithmeticEventKey } from '../../../spec/blua32/machine_strings';
-import { Bc } from '../../../spec/blua32/bytecode';
-import { OpCode } from '../../../spec/blua32/opcode';
-import { ValueTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+import { EQUAL_KEY, LESS_EQUAL_KEY, LESS_KEY, arithmeticEventKey } from 'bmsx-spec/blua32/machine_strings';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
+import { ValueTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { FRAME_CONT_CONDF, FRAME_CONT_CONDT, FRAME_CONT_RA, type CallFrame } from '../frames/call_state';

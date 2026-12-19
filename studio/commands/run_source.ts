@@ -3,7 +3,7 @@ import { editorTextModelService } from '../editor/model/model_service';
 import type { ResourceIdentity } from '../common/resource';
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState, Blua32SourceImage } from '../runtime/sources';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { BootService } from '../workbench/services/execution/boot';
 import type { RunTargetSelection } from '../workbench/services/execution/run_target';
 import type { FocusCommand, InputFocusTarget } from '../input/focus';

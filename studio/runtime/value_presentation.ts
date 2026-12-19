@@ -1,6 +1,6 @@
-import { valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { valueNil } from '../../machine/ts/machine/cpu/values/value';
-import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
+import { valuePayload, valueTag, ValueTag } from 'bmsx-spec/blua32/value';
+import { valueNil } from 'bmsx-machine/machine/cpu/values/value';
+import { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
 import { STORED_ENTRIES_PREVIEW_LIMIT, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';
 
 type ValuePart = { tag: ValueTag; scalar: number | string; entries: number };

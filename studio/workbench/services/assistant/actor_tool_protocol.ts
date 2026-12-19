@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { ValueTag } from 'bmsx-spec/blua32/value';
 import { StudioToolInputError, toolArguments } from './tool_input';
 
 export type ActorToolRequest =

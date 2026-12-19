@@ -6,7 +6,7 @@ import { CompositeTextEditorInput } from '../../common/composite_text_editor_inp
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import type { BehaviorLensTabId } from '../../ui/tab/id';
 import type { BehaviorLensViewState } from './view_model';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { AsyncGraphLayout } from '../../services/graph_layout/async_layout';
 import type { GraphLayoutEngineFactory } from '../../services/graph_layout/engine';
 import type { StateGraphModel } from './state_graph_model';

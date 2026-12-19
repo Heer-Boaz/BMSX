@@ -1,4 +1,4 @@
-import { HostPauseReason } from '../../../../hosts/common/execution_control';
+import { HostPauseReason } from 'bmsx-hosts/common/execution_control';
 import type { InputFocusScope, InputFocusService, InputFocusTarget } from '../../../input/focus';
 import type { InputInteraction } from '../../../input/interaction';
 import type { RuntimeTransport } from '../../../runtime/transport';

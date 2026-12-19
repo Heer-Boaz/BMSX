@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rects_intersect } from '../../machine/ts/common/rect';
+import { rects_intersect } from 'bmsx-common/rect';
 
 test('half-open bounds exclude touching edges while an explicit stroke margin admits them', () => {
 	const clip = { left: -10, top: -4, right: 20, bottom: 12 };

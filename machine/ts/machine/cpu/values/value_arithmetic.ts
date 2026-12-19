@@ -1,13 +1,13 @@
-import { valuePayload, valueTag, ValueTag, type Value } from '../../../spec/blua32/value';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../../spec/blua32/cop0';
+import { valuePayload, valueTag, ValueTag, type Value } from 'bmsx-spec/blua32/value';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from 'bmsx-spec/blua32/cop0';
 import {
 	luaIntegerFloorDivide, luaIntegerModulo, luaFloatFloorDivideBits, luaFloatModuloBits, luaFloatNegateBits, luaShiftLeft, luaShiftRight,
 	luaArithmeticShiftLeft, luaArithmeticShiftRight,
-} from '../../../spec/blua32/numeric';
-import { OpCode } from '../../../spec/blua32/opcode';
-import { BuiltinFunctionId } from '../../../spec/blua32/builtin';
-import { numberToF32Bits } from '../../../common/float32';
-import { luaPow } from '../../../spec/blua32/pow';
+} from 'bmsx-spec/blua32/numeric';
+import { OpCode } from 'bmsx-spec/blua32/opcode';
+import { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
+import { numberToF32Bits } from 'bmsx-common/float32';
+import { luaPow } from 'bmsx-spec/blua32/pow';
 import type { StringPool } from './string_pool';
 import { LuaExecutionError } from '../errors';
 import {

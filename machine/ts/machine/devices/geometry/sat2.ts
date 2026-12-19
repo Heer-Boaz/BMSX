@@ -35,7 +35,7 @@ import { GeometryProjectionSpan } from './projection';
 import type { GeometryJobState } from './job';
 import type { Memory } from '../../memory/memory';
 import type { MemoryWordCounters } from '../../memory/word_counters';
-import { IO_WORD_SIZE } from '../../../spec/bmsx/memory_map';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import {
 	FIX16_SCALE,
 	saturateRoundedI32,

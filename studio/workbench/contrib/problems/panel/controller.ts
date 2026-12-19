@@ -1,6 +1,6 @@
-import { clamp } from '../../../../../machine/ts/common/clamp';
-import { copy_rect_bounds, create_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
-import { ScratchBuffer } from '../../../../../machine/ts/common/scratchbuffer';
+import { clamp } from 'bmsx-common/clamp';
+import { copy_rect_bounds, create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import * as constants from '../../../../common/constants';
 import type { EditorCommandRunner } from '../../../../common/commands';
 import type { EditorDiagnostic, PointerInputSnapshot, WheelInputSnapshot } from '../../../../common/models';

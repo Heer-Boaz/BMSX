@@ -1,4 +1,4 @@
-import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { resourceIdentityKey } from '../../../common/resource';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import { EditorEditStateType, type EditorEditSource } from '../../../editor/model/edit_state';

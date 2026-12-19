@@ -1,4 +1,4 @@
-import type { RectBounds } from '../common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 export type VideoOutputBounds = {
 	width: number;

@@ -2,7 +2,7 @@ import type { CodeEditorControl } from '../../code_editor_control';
 import { ensureVisualLines } from '../../../common/text/layout';
 import { resolveCodeAreaViewport, type CodeAreaViewport } from '../../code/area_viewport';
 import { resolveCursorVisualIndex } from './visual_index';
-import { previousCodePointOffset, splitsSurrogatePair } from '../../../../../machine/ts/common/utf16';
+import { previousCodePointOffset, splitsSurrogatePair } from 'bmsx-common/utf16';
 
 export function revealCursor(code: CodeEditorControl): void {
 	code.caret.cursorRevealSuspended = false;

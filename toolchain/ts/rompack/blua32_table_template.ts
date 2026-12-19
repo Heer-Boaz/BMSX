@@ -1,4 +1,4 @@
-import { writeLE32 } from '../../../machine/ts/common/endian';
+import { writeLE32 } from 'bmsx-common/endian';
 import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_FREE_OFFSET,
@@ -6,8 +6,8 @@ import {
 	BLUA32_TABLE_TEMPLATE_BORDER_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
 	blua32TableTemplateBytes,
-} from '../../../machine/ts/spec/blua32/image_format';
-import { staticTableBorder, staticTableNode } from '../../../machine/ts/spec/blua32/static_table';
+} from 'bmsx-spec/blua32/image_format';
+import { staticTableBorder, staticTableNode } from 'bmsx-spec/blua32/static_table';
 import {
 	HASH_NODE_BYTES,
 	HASH_NODE_KEY_TAG,
@@ -15,7 +15,7 @@ import {
 	HASH_NODE_LINK,
 	HASH_NODE_VALUE_TAG,
 	tableHashCapacity,
-} from '../../../machine/ts/spec/blua32/table_format';
+} from 'bmsx-spec/blua32/table_format';
 import {
 	ValueTag,
 	canonicalTableKey,
@@ -24,7 +24,7 @@ import {
 	valuePayload,
 	valueTag,
 	type Value,
-} from '../../../machine/ts/spec/blua32/value';
+} from 'bmsx-spec/blua32/value';
 
 const VALUE_WORDS = 2, NODE_WORDS = HASH_NODE_BYTES >>> 2;
 const NODE_VALUE_TAG = HASH_NODE_VALUE_TAG >>> 2, NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2;

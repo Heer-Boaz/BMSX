@@ -1,9 +1,9 @@
 import { GX_IMAGE_SIZE_OFFSET } from 'cartlib/tools/gx_link';
-import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { Affine2 } from '../../../common/affine2';
 import { ActorWorldGeometry } from './world_geometry';
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { numberToHost, isNil, valueIsNumber } from '../../../../machine/ts/machine/cpu/values/value';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import { numberToHost, isNil, valueIsNumber } from 'bmsx-machine/machine/cpu/values/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 

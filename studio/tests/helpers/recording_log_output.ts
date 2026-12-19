@@ -1,4 +1,4 @@
-import type { LogLevel, LogOutput } from '../../../hosts/common/log';
+import type { LogLevel, LogOutput } from 'bmsx-hosts/common/log';
 
 export type RecordedLogMessage = {
 	readonly level: LogLevel;

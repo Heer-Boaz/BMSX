@@ -1,25 +1,25 @@
-import { readLE32 } from '../common/endian';
+import { readLE32 } from 'bmsx-common/endian';
 import { MemoryRegionKind, type Memory, type MemoryByteView } from './memory/memory';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import {
 	CART_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_ID,
 	type ExecutionDomainId,
-} from '../spec/blua32/execution_domain';
+} from 'bmsx-spec/blua32/execution_domain';
 import {
 	BMSX_ROM_BOOT_HEADER_SIZE,
 	BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-} from '../spec/bmsx/rom_header';
+} from 'bmsx-spec/bmsx/rom_header';
 import {
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_DATA_ADDRESS_OFFSET,
 	BLUA32_IMAGE_DATA_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
-} from '../spec/blua32/image_format';
+} from 'bmsx-spec/blua32/image_format';
 
 export type Blua32ExecutionBoot = {
 	imageAddress: number;

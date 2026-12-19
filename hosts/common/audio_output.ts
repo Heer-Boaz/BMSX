@@ -1,5 +1,5 @@
-import { AudioOutputResampler } from '../../machine/ts/audio/output_resampler';
-import type { AudioController } from '../../machine/ts/machine/devices/audio/controller';
+import { AudioOutputResampler } from 'bmsx-machine/audio/output_resampler';
+import type { AudioController } from 'bmsx-machine/machine/devices/audio/controller';
 import type { HostAudioDevice } from './audio_device';
 
 export type AudioOutputPuller = (

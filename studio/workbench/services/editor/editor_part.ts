@@ -1,10 +1,10 @@
-import { create_rect_bounds, copy_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, copy_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { InputFocusScope, inputFocus, type InputFocusTarget } from '../../../input/focus';
 import { pointerCapture } from '../../../input/pointer/capture';
 import { pointerHover } from '../../../input/pointer/hover';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { api } from '../../../runtime/overlay_api';
 import * as colors from '../../../common/constants';
 import type { EditorCommandRunner } from '../../../common/commands';

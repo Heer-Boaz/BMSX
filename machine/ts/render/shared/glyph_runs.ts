@@ -1,6 +1,6 @@
 import { TAB_SPACES, type FontGlyph } from './bitmap_font';
 import type { GlyphRenderSubmission } from './submissions';
-import { codePointTextAt } from '../../common/utf16';
+import { codePointTextAt } from 'bmsx-common/utf16';
 
 export function forEachBatchBlitGlyph<T>(command: GlyphRenderSubmission, context: T, fn: (context: T, item: FontGlyph, x: number, y: number) => void): void {
 	const font = command.font;

@@ -1,8 +1,8 @@
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
-import { walkLuaAst } from '../../../../toolchain/ts/lua/syntax/ast/traversal';
-import { findNamedLuaTableField } from '../../../../toolchain/ts/lua/syntax/table_fields';
-import { findLuaModuleExport, getLuaModuleAliasTarget } from '../../../../toolchain/ts/lua/semantic/module_bindings';
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { walkLuaAst } from 'bmsx/toolchain/ts/lua/syntax/ast/traversal';
+import { findNamedLuaTableField } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import { findLuaModuleExport, getLuaModuleAliasTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import type { TextBuffer } from '../../../editor/text/text_buffer';
 import type { TrackedTextRange } from '../../../editor/text/text_change';

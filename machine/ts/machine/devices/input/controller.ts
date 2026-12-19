@@ -7,7 +7,7 @@ import {
 	IO_INP_OUTPUT_INTENSITY_Q16,
 	IO_INP_OUTPUT_PORT,
 	IO_INP_STATUS,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import { Memory } from '../../memory/memory';
 import type { SystemController } from '../system/controller';
 import type { InputControllerState } from './save_state';

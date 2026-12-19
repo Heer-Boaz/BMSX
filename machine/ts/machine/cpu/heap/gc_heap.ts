@@ -1,10 +1,10 @@
 import {
 	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD,
-} from '../../../spec/blua32/table_format';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/table_format';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valuePayload, valueFromTag, type Value } from 'bmsx-spec/blua32/value';
 import { JOIN_BUFFER_BYTES, releaseJoinBuffer } from '../builtins/join_buffer';
-import { MAIN_RAM_SIZE, RAM_BASE } from '../../../spec/bmsx/memory_map';
-import { BLUA32_PROTO_SIZE } from '../../../spec/blua32/image_format';
+import { MAIN_RAM_SIZE, RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BLUA32_PROTO_SIZE } from 'bmsx-spec/blua32/image_format';
 import type { CPU } from '../cpu';
 import type { Memory } from '../../memory/memory';
 import { HEAP_GC_CONTROL_OFFSET, type HeapAllocator } from './heap_allocator';
@@ -13,7 +13,7 @@ import * as Closure from '../frames/closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from '../frames/upvalue';
 import * as Upvalue from '../frames/upvalue';
 import { TableRecords, type TableStringProbe } from '../values/table';
-import { MODE_KEY } from '../../../spec/blua32/machine_strings';
+import { MODE_KEY } from 'bmsx-spec/blua32/machine_strings';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from '../frames/thread_record';
 import { stackSlotTag, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from '../frames/call_state';
 import { valueTagHasGcEdge, valueNil } from '../values/value';

@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { COLOR_SURFACE_SHADOW } from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
 

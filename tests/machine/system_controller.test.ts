@@ -1,6 +1,6 @@
 import { cartridgeCard } from '../helpers/cartridge';
-import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
-import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from 'bmsx-spec/gx/gp0';
+import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -22,10 +22,10 @@ import {
 	SYS_STATUS_SUPERVISOR_ACTIVE,
 	SYS_STATUS_SUPERVISOR_EXIT_REQUESTED,
 	SYS_STATUS_SUPERVISOR_RESUMABLE,
-} from '../../machine/ts/spec/bmsx/io';
-import { Machine } from '../../machine/ts/machine/machine';
-import { SYSTEM_SUPERVISOR_PHASE_ENTRY_VECTOR } from '../../machine/ts/machine/devices/system/controller';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+} from 'bmsx-spec/bmsx/io';
+import { Machine } from 'bmsx-machine/machine/machine';
+import { SYSTEM_SUPERVISOR_PHASE_ENTRY_VECTOR } from 'bmsx-machine/machine/devices/system/controller';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import {
 	GX_GPU_PCRTC_SMODE1_HIGH,
 	GX_GPU_PCRTC_SMODE1_LOW,
@@ -36,21 +36,21 @@ import {
 	GX_GPU_PCRTC_SYNCV_HIGH,
 	GX_GPU_PCRTC_SYNCV_LOW,
 	gxGpuPcrtcRegisterAddress,
-} from '../../machine/ts/spec/gx/pcrtc';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+} from 'bmsx-spec/gx/pcrtc';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from 'bmsx-spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
-import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
+import { COP0_EXEC } from 'bmsx-spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { applyRuntimeSaveState, captureRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
+import { decodeRuntimeSaveState, encodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
 import { linkRawTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 class SystemResetInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {
 	}

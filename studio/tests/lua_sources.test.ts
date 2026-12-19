@@ -1,4 +1,4 @@
-import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
+import { compiledBlua32Sources } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 import { collectInstalledProgramSources } from '../runtime/program_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -9,19 +9,19 @@ import {
 	GX_DISPLAY_PRESET_SOURCE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
-} from '../../toolchain/ts/rompack/generated_modules';
+} from 'bmsx/toolchain/ts/rompack/generated_modules';
 import { DATA_MODULE_PATH, DATA_SOURCE_PATH } from 'cartlib/tools/asset_symbols';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
+import { GX_DISPLAY_PRESET_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_display_preset_module';
+import { GX_REGISTER_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_register_module';
 import type {
 	CartridgeIndex,
 	RomAsset,
 } from 'cartlib/tools/assets';
-import type { RomImageDomain } from '../../machine/ts/rompack/image';
+import type { RomImageDomain } from 'bmsx-spec/rompack/image';
 import { buildLuaSources, captureInstalledLuaSources } from '../runtime/source_registry';
-import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
-import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
+import { BLUA32_IMAGE_ID } from 'bmsx/toolchain/ts/rompack/blua32_image';
+import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
+import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { collectProgramSources, programSourceTexts } from '../runtime/program_sources';
 
 const textEncoder = new TextEncoder();

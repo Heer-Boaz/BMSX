@@ -1,8 +1,8 @@
-import { KeyModifier, type KeyInputEvent } from '../../../hosts/common/input/text';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerSnapshot } from '../../common/models';
 import type { InputFocusService, InputFocusTarget } from '../../input/focus';
 import { consumeIdeKey, isKeyDown, isKeyJustPressed } from '../../input/keyboard/key_input';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerCaptureService, PointerCaptureTarget } from '../../input/pointer/capture';
 import type { PointerHoverService, PointerHoverTarget } from '../../input/pointer/hover';
 import type { WorkbenchSashView } from './split_view';

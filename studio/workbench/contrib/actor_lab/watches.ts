@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { ValueTag } from 'bmsx-spec/blua32/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { GuestInvalidationReason, SuspendedGuestSession } from '../../../runtime/suspended_guest';

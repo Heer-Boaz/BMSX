@@ -6,7 +6,7 @@ import type { EditorCommandId, EditorSearchCommandId } from '../common/commands'
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState } from '../runtime/sources';
 import type { EditorGroupView } from '../workbench/services/editor/editor_group';
-import type { HostClock } from '../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import { editorTextModelService } from '../editor/model/model_service';
 import { workspaceState } from '../workbench/workspace/state';
 import { WorkspaceSearchInput } from '../workbench/contrib/workspace_search/editor_input';

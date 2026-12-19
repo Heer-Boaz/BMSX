@@ -1,31 +1,31 @@
-import { parseSystemRomImage, parseCartridgePackage } from '../../machine/ts/rompack/image';
-import { loadBlua32ToolingImage, type Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { parseSystemRomImage, parseCartridgePackage } from 'bmsx-spec/rompack/image';
+import { loadBlua32ToolingImage, type Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
+import { collectLuaModuleDependencyClosure } from 'bmsx/toolchain/ts/lua/compiler/module_graph';
+import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
 import type { RomAsset } from 'cartlib/tools/assets';
-import { readBlua32BiosImports, type Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
+import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
+import { BLUA32_IMAGE_ID } from 'bmsx/toolchain/ts/rompack/blua32_image';
 import {
 	buildBlua32Image,
 	type Blua32SourceModule,
-} from '../../toolchain/ts/rompack/blua32_image_builder';
+} from 'bmsx/toolchain/ts/rompack/blua32_image_builder';
 import { buildBlua32Tail, type RomLuaSourceChanges } from 'cartlib/tools/blua32_tail';
-import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
+import type { Blua32DiagnosticSourceMap } from 'bmsx/toolchain/ts/rompack/blua32_diagnostics';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
-} from '../../toolchain/ts/rompack/generated_modules';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
+} from 'bmsx/toolchain/ts/rompack/generated_modules';
+import { GX_DISPLAY_PRESET_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_display_preset_module';
+import { GX_REGISTER_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_register_module';
 import type { CartridgeIndex } from 'cartlib/tools/assets';
-import type { LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import type { LinkedCartBlua32Image } from 'bmsx/toolchain/ts/rompack/blua32_linker';
 import { discoverGuestTestSuite, type GuestTestSuite } from './scenario/test_suite';
-import type { ScenarioTestSource } from '../../toolchain/ts/rompack/scenario_test';
+import type { ScenarioTestSource } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import type { RomSourceLayer } from 'cartlib/tools/source';
-import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
+import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 
 /** The guest half of the test runner: it runs each phase of a suite in its own thread and yields
  * the integration operations (`t`) to the fixture. Every test cartridge links it. */

@@ -1,4 +1,4 @@
-import type { HostAudioOutput } from '../../../../hosts/common/audio_output';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
 import type { RuntimeDebuggerExecution } from '../../../runtime/debugger_execution';
 import type { SourceExecutionState } from '../../../runtime/debugger_state';
 import type { RuntimeTransport } from '../../../runtime/transport';

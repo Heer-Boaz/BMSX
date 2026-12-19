@@ -1,5 +1,5 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { SCROLLBAR_WIDTH } from '../../../common/constants';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { measureText, truncateTextToWidth } from '../../../editor/common/text/layout';

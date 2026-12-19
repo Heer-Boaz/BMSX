@@ -6,7 +6,7 @@ import type { Position } from '../../../../common/models';
 import { editorRuntimeState } from '../../../../editor/common/runtime_state';
 import { showEditorMessage } from '../../../../common/feedback_state';
 import * as constants from '../../../../common/constants';
-import { clamp, clamp_wrap } from '../../../../../machine/ts/common/clamp';
+import { clamp, clamp_wrap } from 'bmsx-common/clamp';
 import { getSelectionRange, getSelectionText } from '../../../../editor/editing/text_editing_and_selection';
 import type { SearchMatch } from '../../../../common/models';
 import { enqueueBackgroundTask } from '../../../../common/background_tasks';
@@ -20,7 +20,7 @@ import { setSingleCursorPosition, setSingleCursorSelectionAnchor } from '../../.
 import type { CodeEditorControl } from '../../../../editor/ui/code_editor_control';
 import { TextField } from '../../../../editor/ui/inline/text_field_model';
 import { InlineBarFieldLayout } from '../inline_bar/field';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { handleSearchInput } from '../../../../input/quick_input/search/input';
 import { InlineBarFieldPointer } from '../../../../input/quick_input/pointer/field';
 import type { EditorTextModel } from '../../../../editor/model/text_model';

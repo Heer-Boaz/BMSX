@@ -1,4 +1,4 @@
-import { clamp } from '../../../common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import type { HeadlessHost2DContext } from '../../headless/host_2d';
 import { blendPixel } from '../../headless/pixel_ops';
 import { gxGpuSoftwareRgb555ChannelTo8, gxGpuSoftwareTextureModulationChannel5 } from '../../backend/software/gx_gpu_vram';

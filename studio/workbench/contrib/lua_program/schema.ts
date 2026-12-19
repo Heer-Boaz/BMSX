@@ -1,5 +1,5 @@
-import { LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField } from '../../../../toolchain/ts/lua/syntax/table_fields';
+import { LuaTableFieldKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { findNamedLuaTableField } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
 import type { LuaProgramKind, LuaProgramProperty } from './source';
 
 type FieldTemplate = { readonly name: string; readonly value: string };

@@ -7,8 +7,8 @@ import {
 	INPUT_CONTROLLER_PAD_AXIS_COUNT,
 	InputControllerGamepadAxis,
 	type InputControllerPadSnapshot,
-} from '../../../machine/ts/machine/devices/input/contracts';
-import { encodeSignedFix16 } from '../../../machine/ts/machine/common/numeric';
+} from 'bmsx-machine/machine/devices/input/contracts';
+import { encodeSignedFix16 } from 'bmsx-machine/machine/common/numeric';
 
 export class GamepadInput implements GamepadInputHandler {
 	public readonly gamepadIndex: number;

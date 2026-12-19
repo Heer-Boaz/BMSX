@@ -1,11 +1,11 @@
-import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
+import { valuePayload, type Value } from 'bmsx-spec/blua32/value';
 import { generateUuid } from '../common/uuid';
 import { FsmTransitionObservation } from './observations/fsm_transition';
 import { ActionEffectObservation } from './observations/actioneffect';
-import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
+import type { ExecutionHook } from 'bmsx-machine/machine/cpu/cpu';
 
-import { asStringId, valueString, valueToString } from '../../machine/ts/machine/cpu/values/value';
-import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
+import { asStringId, valueString, valueToString } from 'bmsx-machine/machine/cpu/values/value';
+import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { ScenarioResultService, ScenarioTestResult, ScenarioRunFailure, ScenarioRunMode } from './scenario/result_service';

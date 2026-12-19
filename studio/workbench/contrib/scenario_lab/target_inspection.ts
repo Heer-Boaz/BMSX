@@ -1,8 +1,8 @@
 import type { IdeCommandController } from '../../../commands/controller';
 import type { TestStopInspection } from '../../../testing/stop_inspection';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { PointerPosition, PointerSnapshot } from '../../../common/models';
 import type { EditorCommandId } from '../../../common/commands';
 import { inputFocus, type InputFocusTarget } from '../../../input/focus';

@@ -1,4 +1,4 @@
-import { point_in_rect } from '../../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { RenameController } from '../../../workbench/contrib/code_editor/rename/controller';
 import type { SourceInlineBars } from '../../../workbench/contrib/code_editor/inline_bar/source_inline_bars';
 import type { PointerSnapshot } from '../../../common/models';

@@ -2,7 +2,7 @@ import type {
 	EditorCommandEnablement,
 	EditorCommandId,
 } from '../../common/commands';
-import { KeyModifier } from '../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import { inputFocus, type InputFocusTarget } from '../focus';
 import { pointerCapture } from '../pointer/capture';
 

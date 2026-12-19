@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { relativeAffine2 } from '../../../common/affine2';
 import type { PointerInputSnapshot } from '../../../common/models';
 import type { InputFocusTarget } from '../../../input/focus';

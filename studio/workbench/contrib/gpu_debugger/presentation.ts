@@ -1,9 +1,9 @@
-import { formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import * as commands from '../../../../machine/ts/machine/devices/gx/gpu_command_buffer';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import * as commands from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
 import { gxGpuDrawingAreaBottomExclusive, gxGpuDrawingAreaLeft, gxGpuDrawingAreaRightExclusive, gxGpuDrawingAreaTop,
-	gxGpuSigned11, gxGpuTransferHeight, gxGpuTransferWidth } from '../../../../machine/ts/spec/gx/gp0';
-import * as rules from '../../../../machine/ts/render/backend/gx_gpu_render_rules';
+	gxGpuSigned11, gxGpuTransferHeight, gxGpuTransferWidth } from 'bmsx-spec/gx/gp0';
+import * as rules from 'bmsx-machine/render/backend/gx_gpu_render_rules';
 import type { GpuOperationRecord, GpuOperationSnapshot, RuntimeGpuHistory } from '../../../runtime/gpu_history';
 import type { InspectedProperty } from '../../ui/property_inspector/model';
 

@@ -6,7 +6,7 @@ import type { NativeGxTexture } from './gx_texture_codec';
 import type { GxTexturePageTile } from './assets';
 import type { AssetType } from './asset_entry';
 import type { GLTFDocument } from './gltfloader';
-import type { RgbaImage } from 'bmsx/machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 import type { IndexedImage } from './png';
 
 export type resourcetype = Exclude<AssetType, 'texture' | 'collision_shape'> | 'atlas' | 'collision_map';

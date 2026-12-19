@@ -1,5 +1,5 @@
-import { formatLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
-import { quoteLuaByteString } from '../../../../toolchain/ts/lua/syntax/string_literal';
+import { formatLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
+import { quoteLuaByteString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
 import type { TextBuffer } from '../../../editor/text/text_buffer';
 import { createLuaTableFieldsInsertionEdits } from '../../../language/lua/table_field_insertion';

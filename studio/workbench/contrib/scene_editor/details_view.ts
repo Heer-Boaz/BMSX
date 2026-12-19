@@ -1,4 +1,4 @@
-import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';
 import { WorkbenchScrollViewport } from '../../ui/scroll_viewport';
 import type { SceneAuthoringContext } from './authoring_context';

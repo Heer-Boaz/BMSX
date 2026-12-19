@@ -1,7 +1,7 @@
 import { AssistantAttachments } from './attachments';
 import { TextStyle, type SourceTextStyle } from '../../../common/markdown/model';
 import type { ResourceIdentity } from '../../../common/resource';
-import { create_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import { TextField } from '../../../editor/ui/inline/text_field_model';
 import { MultilineFieldViewport } from '../../../editor/ui/inline/multiline_viewport';
 import { ReadonlyEditorInput } from '../../common/editor_input';

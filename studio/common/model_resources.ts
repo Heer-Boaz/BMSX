@@ -1,7 +1,7 @@
-import type { Affine3 } from '../../machine/ts/common/affine3';
-import { HostMesh } from '../../machine/ts/render/host_overlay/mesh';
-import { HostBitmap } from '../../machine/ts/render/host_overlay/bitmap';
-import { GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
+import type { Affine3 } from 'bmsx-common/affine3';
+import { HostMesh } from 'bmsx-machine/render/host_overlay/mesh';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
+import { GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-spec/gx/gp0';
 import { MODEL_STATIC_FEATURE, type ModelAsset } from 'cartlib/tools/model';
 import { decodeImgDecStream } from 'cartlib/tools/imgdec_codec';
 import { decodeGxTextureImage } from 'cartlib/tools/gx_texture_codec';

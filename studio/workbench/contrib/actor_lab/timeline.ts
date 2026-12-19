@@ -1,6 +1,6 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
-import { numberToHost, isNil } from '../../../../machine/ts/machine/cpu/values/value';
-import { formatFloat } from '../../../../machine/ts/common/number_format';
+import { ValueTag } from 'bmsx-spec/blua32/value';
+import { numberToHost, isNil } from 'bmsx-machine/machine/cpu/values/value';
+import { formatFloat } from 'bmsx-common/number_format';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { WorkbenchSlider } from '../../ui/slider';
 import type { ActorNode } from './runtime';

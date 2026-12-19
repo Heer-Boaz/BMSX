@@ -1,6 +1,6 @@
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
-export { formatNumberAsHex, formatByteSize } from '../../machine/ts/common/byte_hex_string';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+export { formatNumberAsHex, formatByteSize } from 'bmsx-common/byte_hex_string';
 import {
 	type Blua32ImageBase,
 	type Blua32ImageLayout,
@@ -14,16 +14,16 @@ import {
 } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
-} from '../../machine/ts/spec/blua32/instruction_format';
+} from 'bmsx-spec/blua32/instruction_format';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import {
 	CART_ROM_BASE,
 	SYSTEM_ROM_BASE,
-} from '../../machine/ts/spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/memory_map';
 import {
 	type CartRomHeader,
-} from '../../machine/ts/rompack/format';
-import type { CartManifest } from '../../machine/ts/rompack/manifest';
+} from 'bmsx-spec/rompack/format';
+import type { CartManifest } from 'bmsx-spec/rompack/manifest';
 import type { RomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 
 /** A ROM with its own build's index, and the BIOS base its image links against. */

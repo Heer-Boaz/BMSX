@@ -1,5 +1,5 @@
 import { InputInteraction } from '../../../input/interaction';
-import { create_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import { GteCommandSnapshot, type RuntimeGteHistory } from '../../../runtime/gte_history';
 import { ReadonlyEditorInput } from '../../common/editor_input';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { parseCartridgePackage } from '../../machine/ts/rompack/image';
+import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
 import { BROWSER_ICONS, CARTRIDGE_ICONS } from './browser_icons';
 import { javascriptProductFilename } from './targets';

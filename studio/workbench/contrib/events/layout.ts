@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { measureText } from '../../../editor/common/text/layout';
 import { SCROLLBAR_WIDTH } from '../../../common/constants';

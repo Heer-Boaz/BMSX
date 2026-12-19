@@ -1,5 +1,5 @@
 import type { EditorTextModel } from '../../../editor/model/text_model';
-import { stringLiteralValue } from '../../../../toolchain/ts/lua/syntax/literals';
+import { stringLiteralValue } from 'bmsx/toolchain/ts/lua/syntax/literals';
 import { readLuaSourceRange } from '../../../language/lua/source_edits';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { resourceIdentityKey } from '../../../common/resource';

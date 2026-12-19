@@ -32,14 +32,14 @@ import {
 	GX_GPU_DISPLAY_TIMING_SYNCH2_HIGH_WORD,
 	GX_GPU_DISPLAY_TIMING_SYNCH2_LOW_WORD,
 	GX_GPU_DISPLAY_TIMING_SYNCV_HIGH_WORD,
-} from '../../../machine/ts/spec/gx/display_presets';
+} from 'bmsx-spec/gx/display_presets';
 import {
 	GX_GPU_GP1_DISPLAY_MODE,
 	GX_GPU_GP1_HORIZONTAL_DISPLAY_RANGE,
 	GX_GPU_GP1_VERTICAL_DISPLAY_RANGE,
 	gxGpuGp1CommandWord,
-} from '../../../machine/ts/spec/gx/gp1';
-import { gxGpuPair16 } from '../../../machine/ts/spec/gx/gp0';
+} from 'bmsx-spec/gx/gp1';
+import { gxGpuPair16 } from 'bmsx-spec/gx/gp0';
 
 type GxDisplayPresetWords = readonly [number, number, number, number, number, number, number, number];
 

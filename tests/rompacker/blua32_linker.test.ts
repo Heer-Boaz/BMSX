@@ -1,34 +1,34 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
-import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 import { test } from 'node:test';
 
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
-import { BLUA32_PROTO_SIZE } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_PROTO_SIZE } from 'bmsx-spec/blua32/image_format';
 import type {
 	ProgramConstant,
 	ProgramMetadata,
 	ProgramRuntimeSymbols,
 	Proto,
 } from '../../toolchain/ts/lua/compiler/program';
-import { INSTRUCTION_BYTES, instructionAD, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionAD, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from 'bmsx-spec/blua32/instruction_format';
 import {
 	CART_ROM_BASE,
 	RAM_BASE,
 	SYSTEM_BLUA32_IMAGE_ADDRESS,
-} from '../../machine/ts/spec/bmsx/memory_map';
+} from 'bmsx-spec/bmsx/memory_map';
 import {
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { valueInteger, valueString } from '../../machine/ts/machine/cpu/values/value';
-import { valuePayload } from '../../machine/ts/spec/blua32/value';
-import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, machineString } from '../../machine/ts/spec/blua32/machine_strings';
+import { RunResult } from 'bmsx-machine/machine/cpu/run_result';
+import { valueInteger, valueString } from 'bmsx-machine/machine/cpu/values/value';
+import { valuePayload } from 'bmsx-spec/blua32/value';
+import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, machineString } from 'bmsx-spec/blua32/machine_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { LuaBinaryOperator } from '../../toolchain/ts/lua/syntax/ast';

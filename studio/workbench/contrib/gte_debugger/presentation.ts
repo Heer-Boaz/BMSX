@@ -1,7 +1,7 @@
-import { formatNumberAsHex } from '../../../../machine/ts/common/byte_hex_string';
-import { decodeSignedQ16_16 } from '../../../../machine/ts/common/fixed_point';
-import { highSignedHalfword, lowSignedHalfword, toSignedWord } from '../../../../machine/ts/machine/common/numeric';
-import * as gte from '../../../../machine/ts/machine/devices/gx/gte';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
+import { decodeSignedQ16_16 } from 'bmsx-common/fixed_point';
+import { highSignedHalfword, lowSignedHalfword, toSignedWord } from 'bmsx-machine/machine/common/numeric';
+import * as gte from 'bmsx-machine/machine/devices/gx/gte';
 import type { GteCommandRecord, GteCommandSnapshot, RuntimeGteHistory } from '../../../runtime/gte_history';
 import type { InspectedProperty } from '../../ui/property_inspector/model';
 

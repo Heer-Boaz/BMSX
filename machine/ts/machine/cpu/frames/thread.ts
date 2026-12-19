@@ -1,11 +1,11 @@
-import { valueFromTag, valuePayload, valueTag, type Value } from '../../../spec/blua32/value';
+import { valueFromTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import type { GcHeap } from '../heap/gc_heap';
 import { valueNil } from '../values/value';
-import { writeLE32 } from '../../../common/endian';
+import { writeLE32 } from 'bmsx-common/endian';
 import { ValueSlots } from '../values/value_slots';
 import * as Upvalue from './upvalue';
 

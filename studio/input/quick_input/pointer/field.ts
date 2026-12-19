@@ -1,4 +1,4 @@
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerSnapshot } from '../../../common/models';
 import * as constants from '../../../common/constants';
 import { pointerCapture, type PointerCaptureTarget } from '../../pointer/capture';

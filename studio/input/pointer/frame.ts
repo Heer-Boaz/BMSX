@@ -1,5 +1,5 @@
-import { mapDisplayPointToViewport, DisplayPointMappingResult } from '../../../machine/ts/render/video_output';
-import type { PointerInputEvent, WheelInputEvent } from '../../../hosts/common/input/pointer_event';
+import { mapDisplayPointToViewport, DisplayPointMappingResult } from 'bmsx-machine/render/video_output';
+import type { PointerInputEvent, WheelInputEvent } from 'bmsx-hosts/common/input/pointer_event';
 import { editorViewState } from '../../editor/ui/view/state';
 import type { PointerInputSnapshot, WheelInputSnapshot, PointerPosition, PointerSnapshot } from '../../common/models';
 import type { EditorDisplay } from '../../common/viewport';

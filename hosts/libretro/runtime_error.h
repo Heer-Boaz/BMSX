@@ -1,7 +1,7 @@
 #pragma once
 
 #include "bmsx_libretro.h"
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 #include "spec/bmsx/cartridge.h"
 
 #include <array>

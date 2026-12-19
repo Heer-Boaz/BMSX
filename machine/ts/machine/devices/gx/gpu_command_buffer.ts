@@ -10,8 +10,8 @@ import {
 	GX_GPU_TRANSFER_MAX_PIXEL_COUNT,
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
-} from '../../../spec/gx/gp0';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from '../../../spec/gx/vram';
+} from 'bmsx-spec/gx/gp0';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vram';
 
 export const GX_GPU_COMMAND_CAPACITY = 4096;
 export const GX_GPU_COMMAND_WORD_CAPACITY = 0x80000;

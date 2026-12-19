@@ -1,6 +1,6 @@
-import { DEFAULT_FONT_VARIANT, Font, fontEmSize, type FontVariant, type FontStyle } from '../../../../machine/ts/render/shared/bmsx_font';
-import type { FontSampling } from '../../../../machine/ts/render/shared/bitmap_font';
-import { codePointTextAt } from '../../../../machine/ts/common/utf16';
+import { DEFAULT_FONT_VARIANT, Font, fontEmSize, type FontVariant, type FontStyle } from 'bmsx-machine/render/shared/bmsx_font';
+import type { FontSampling } from 'bmsx-machine/render/shared/bitmap_font';
+import { codePointTextAt } from 'bmsx-common/utf16';
 
 export class EditorFont {
 	private font: Font | null = null;

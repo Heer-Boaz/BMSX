@@ -1,4 +1,4 @@
-import { InputControllerGamepadButtonBit } from '../../machine/ts/machine/devices/input/contracts';
+import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import { OnscreenActionBank, type BrowserOnscreenGamepad, type OnscreenActionGeometry, type OnscreenGamepadGeometry, type OnscreenDirectionalMode } from './onscreen_gamepad';
 import type { BrowserInputDiagnostics } from './input_trace_contract';
 import { layoutShoulderOutline } from './onscreen_control_shapes';

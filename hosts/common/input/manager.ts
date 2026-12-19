@@ -32,7 +32,7 @@ import {
 	type InputControllerPadSnapshot,
 	InputControllerSampleContext,
 	type InputControllerSnapshot,
-} from '../../../machine/ts/machine/devices/input/contracts';
+} from 'bmsx-machine/machine/devices/input/contracts';
 import type { InputControllerPlayback } from './controller_playback';
 import type { InputRecipient } from './channel';
 import { KeyInputEvent, KeyInputSource, KeyModifier, type TextInputHost } from './text';

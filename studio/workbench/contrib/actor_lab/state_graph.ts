@@ -1,5 +1,5 @@
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import { create_rect_bounds, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import { createWorkbenchGraphModel, createWorkbenchGraphNode, createWorkbenchTreeEdge, type WorkbenchGraphEdge, type WorkbenchGraphModel } from '../../ui/graph/model';
 import { layoutWorkbenchTree } from '../../ui/graph/tree_layout';
 import { WorkbenchGraphViewport } from '../../ui/graph/viewport';

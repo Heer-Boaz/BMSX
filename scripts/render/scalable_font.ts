@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { Msdfgen } from 'msdfgen-wasm';
 import potpack from 'potpack';
-import type { ScalableFontGlyph } from '../../machine/ts/render/host_overlay/scalable_font';
+import type { ScalableFontGlyph } from 'bmsx-machine/render/host_overlay/scalable_font';
 import { writeIfChanged } from './atlas_artifact';
 
 const EM_SIZE = 8;
@@ -19,7 +19,7 @@ export async function generateScalableFontAtlas(): Promise<boolean> {
 	const boxes: { glyph: ScalableFontGlyph; pixels: Uint8Array; w: number; h: number; x: number; y: number }[] = [];
 	let lineHeight = 0;
 	for (const style of ['Regular', 'Italic']) {
-		generator.loadFont(await readFile(`hosts/fonts/jetbrains_mono/JetBrainsMono-${style}.ttf`));
+		generator.loadFont(await readFile(`machine/ts/render/host_overlay/jetbrains_mono/JetBrainsMono-${style}.ttf`));
 		generator.loadGlyphs(characters);
 		lineHeight = generator.metrics.lineHeight * EM_SIZE;
 		for (const glyph of generator.glyphs) {
@@ -47,8 +47,8 @@ export async function generateScalableFontAtlas(): Promise<boolean> {
 	const glyphs = boxes.map(box => box.glyph).sort((a, b) => a.id < b.id ? -1 : 1);
 	const distanceRange = PIXEL_RANGE / RASTER_SIZE * EM_SIZE;
 	const ts = HEADER + [
-		"import type { ScalableFontAtlas } from '../../../machine/ts/render/host_overlay/scalable_font';",
-		"import pixels from '#bmsx/scalable-font-pixels';",
+		"import type { ScalableFontAtlas } from './scalable_font';",
+		"import pixels from '#scalable-font-pixels';",
 		'export const SCALABLE_FONT_ATLAS: ScalableFontAtlas = {',
 		`\twidth: ${width}, height: ${height}, emSize: ${EM_SIZE}, lineHeight: ${lineHeight}, distanceRange: ${distanceRange},`,
 		'\tpixels, srgb: false,',
@@ -64,9 +64,9 @@ export async function generateScalableFontAtlas(): Promise<boolean> {
 		'};', '}', `const ScalableFontAtlas SCALABLE_FONT_ATLAS{{${width}u, ${height}u, SCALABLE_FONT_PIXELS, false}, ${EM_SIZE.toFixed(8)}F, ${lineHeight.toFixed(8)}F, ${distanceRange.toFixed(8)}F, GLYPHS};`, '}', '',
 	].join('\n');
 	const changed = await Promise.all([
-		writeIfChanged('hosts/fonts/jetbrains_mono/scalable_font.generated.ts', ts),
+		writeIfChanged('machine/ts/render/host_overlay/scalable_font.generated.ts', ts),
 		writeIfChanged('machine/cpp/render/host_overlay/scalable_font.generated.cpp', cpp),
-		writeIfChanged('hosts/fonts/jetbrains_mono/scalable_font.rgba', pixels),
+		writeIfChanged('machine/ts/render/host_overlay/jetbrains_mono/scalable_font.rgba', pixels),
 	]);
 	return changed.some(Boolean);
 }

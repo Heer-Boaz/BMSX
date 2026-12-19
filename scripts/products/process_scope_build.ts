@@ -4,20 +4,19 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { PROCESS_SCOPE_PRODUCT_DIRECTORY, PROCESS_SCOPE_PRODUCT_FILE, type ProcessScopeProduct } from '../../hosts/node/process_scope/product';
+import { PROCESS_SCOPE_NATIVE_DIRECTORY, PROCESS_SCOPE_PRODUCT_DIRECTORY, PROCESS_SCOPE_PRODUCT_FILE, type ProcessScopeProduct } from 'studio/node/codex/process_scope/product';
 import { msvcEnvironment } from '../lib/msvc';
 
 const execute = promisify(execFile);
 
 /** Build/install owner. Connecting to Codex only consumes this published product. */
 export async function buildProcessScope(options: { debug: boolean; force: boolean }): Promise<string> {
-	const native = fileURLToPath(new URL('../../hosts/node/process_scope/native/', import.meta.url));
-	const source = join(native, process.platform === 'win32' ? 'scope_windows.cpp' : 'scope_linux.cpp');
+	const source = join(PROCESS_SCOPE_NATIVE_DIRECTORY, process.platform === 'win32' ? 'scope_windows.cpp' : 'scope_linux.cpp');
 	const hash = createHash('sha256');
 	hash.update(JSON.stringify([process.platform, process.arch, options.debug, process.env.CXX]));
 	const inputs = [fileURLToPath(import.meta.url), fileURLToPath(new URL('../lib/msvc.ts', import.meta.url)),
-		source, join(native, 'protocol.hpp'), join(native, 'workspace.hpp')];
-	if (process.platform === 'linux') inputs.push(join(native, 'linux_unit.hpp'), join(native, 'linux_unit.cpp'));
+		source, join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'protocol.hpp'), join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'workspace.hpp')];
+	if (process.platform === 'linux') inputs.push(join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'linux_unit.hpp'), join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'linux_unit.cpp'));
 	for (const file of inputs) {
 		hash.update(await readFile(file));
 	}
@@ -37,7 +36,7 @@ export async function buildProcessScope(options: { debug: boolean; force: boolea
 				`/Fe:${binary}`, `/Fo:${join(output, 'scope.obj')}`], { env: await msvcEnvironment(), windowsHide: true });
 		} else {
 			await execute(process.env.CXX ?? 'c++', ['-std=c++17', options.debug ? '-O0' : '-O2', '-g', '-Wall', '-Wextra', '-Werror',
-				source, join(native, 'linux_unit.cpp'), '-lsystemd', '-o', binary]);
+				source, join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'linux_unit.cpp'), '-lsystemd', '-o', binary]);
 		}
 		const product: ProcessScopeProduct = { fingerprint, executable: join(basename(output), name) };
 		const publication = join(output, 'product.json');

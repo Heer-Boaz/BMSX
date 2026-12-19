@@ -1,4 +1,4 @@
-import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
+import { utf8FatalDecoder } from 'bmsx-common/serializer/binencoder';
 import type { RomAsset } from 'cartlib/tools/assets';
 import type { RomLuaSourceChanges } from 'cartlib/tools/blua32_tail';
 import type { RomSourceLayer } from 'cartlib/tools/source';

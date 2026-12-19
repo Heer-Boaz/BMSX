@@ -1,4 +1,4 @@
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, decodeValueCount } from 'bmsx-spec/blua32/opcode';
 import type { Instruction } from './index';
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>

@@ -1,6 +1,6 @@
-import { LuaMemberOperator, LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import { readLuaExpressionSource } from '../../../../toolchain/ts/lua/semantic/value_graph';
-import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
+import { LuaMemberOperator, LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { readLuaExpressionSource } from 'bmsx/toolchain/ts/lua/semantic/value_graph';
+import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 /** Proves the primary Sprite construction prefix, not the initializer's final

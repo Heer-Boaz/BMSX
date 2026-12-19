@@ -1,7 +1,7 @@
 // Feed the actual TS owner the existing system-beam trace. Service the old
 // timing before each write and service a restart due on the same edge after it.
 import { readFileSync } from 'node:fs';
-import { GxGpuPcrtc } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
+import { GxGpuPcrtc } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
 const rows=readFileSync('build/tests/gfx-pcrtc-system-beam-vectors.txt','utf8').trim().split('\n');
 const total=Number(rows.shift()), d=new GxGpuPcrtc();d.reset(0);d.setCpuHz(33868800,0);
 let before=0,after=0,both=0,writeBefore=0;

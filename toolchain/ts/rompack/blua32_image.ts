@@ -1,9 +1,9 @@
-import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
+import { byteStringFromBytes, byteStringToText } from 'bmsx-common/byte_string';
 import type { ProgramConstant, ProgramLinkedReference } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
-import { readLE32 } from '../../../machine/ts/common/endian';
-import { VALUE_TAG_OFFSET, ValueTag } from '../../../machine/ts/spec/blua32/value';
-import { HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD } from '../../../machine/ts/spec/blua32/table_format';
+import { readLE32 } from 'bmsx-common/endian';
+import { VALUE_TAG_OFFSET, ValueTag } from 'bmsx-spec/blua32/value';
+import { HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD } from 'bmsx-spec/blua32/table_format';
 import {
 	BLUA32_KGC_SIZE, BLUA32_KN_SIZE,
 	BLUA32_PROTO_ALIGNMENT, BLUA32_PROTO_FLAGS_OFFSET, BLUA32_PROTO_FRAMESIZE_OFFSET, BLUA32_PROTO_K_OFFSET,
@@ -53,7 +53,7 @@ import {
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
 	blua32TableTemplateBytes,
 	type UpvalueDesc,
-} from '../../../machine/ts/spec/blua32/image_format';
+} from 'bmsx-spec/blua32/image_format';
 import {
 	BMSX_ROM_BOOT_HEADER_SIZE,
 	BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET,
@@ -61,7 +61,7 @@ import {
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
-} from '../../../machine/ts/spec/bmsx/rom_header';
+} from 'bmsx-spec/bmsx/rom_header';
 
 export const BLUA32_IMAGE_ID = '__blua32__';
 

@@ -1,4 +1,4 @@
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { uppercaseOutsideStrings } from '../../../common/text';
 import type { GraphLayoutEngine } from '../../services/graph_layout/engine';
 import { layoutWorkbenchCompoundGraph } from '../../ui/graph/compound_layout';

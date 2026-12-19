@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { SCROLLBAR_WIDTH } from '../../common/constants';
 import { Scrollbar } from './scrollbar';
 

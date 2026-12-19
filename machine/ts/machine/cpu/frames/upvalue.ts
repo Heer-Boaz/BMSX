@@ -1,4 +1,4 @@
-import { type Value, type ValueTag, valueFromTag } from '../../../spec/blua32/value';
+import { type Value, type ValueTag, valueFromTag } from 'bmsx-spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { GcHeap } from '../heap/gc_heap';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../heap/gc_object';

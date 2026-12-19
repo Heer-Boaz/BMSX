@@ -1,4 +1,4 @@
-import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../machine/ts/common/serializer/binary_stream';
+import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from 'bmsx-common/serializer/binary_stream';
 import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import { sourceRangeKey } from '../lua/semantic/source_range';

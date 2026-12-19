@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline';
 import { finished } from 'node:stream/promises';
-import type { ProcessScope, ProcessExit } from '../../../hosts/node/process_scope/scope';
+import type { ProcessScope, ProcessExit } from './process_scope/scope';
 import { CodexProtocolError, parseRpcMessage, type RpcMessage } from './protocol';
 import { CodexRpc } from './rpc';
 

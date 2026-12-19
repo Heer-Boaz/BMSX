@@ -1,4 +1,4 @@
-import { RAM_BASE } from '../../spec/bmsx/memory_map';
+import { RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { DLMALLOC_WASM_BASE64 } from './dlmalloc_wasm.generated';
 
 export { DLMALLOC_WASM_PAGE_COUNT } from './dlmalloc_wasm.generated';

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import { buildPayloadDataObjects } from 'cartlib/tools/payload_object';
 import { romAssetSymbolName } from 'cartlib/tools/asset_symbols';
 import { createTextureAtlas } from 'cartlib/tools/atlasbuilder';

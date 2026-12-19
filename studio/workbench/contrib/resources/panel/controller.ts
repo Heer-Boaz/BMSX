@@ -1,14 +1,14 @@
 import { openProjectScene } from '../../scene_editor/opening';
 import { ScrollbarController } from '../../../ui/scrollbar_controller';
 import { pointerHover, type PointerHoverTarget } from '../../../../input/pointer/hover';
-import { clamp } from '../../../../../machine/ts/common/clamp';
-import { create_rect_bounds, write_rect_bounds, point_in_rect } from '../../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, write_rect_bounds, point_in_rect } from 'bmsx-common/rect';
 import type { PointerInputSnapshot, PointerSnapshot } from '../../../../common/models';
 import { pointerCapture } from '../../../../input/pointer/capture';
-import { ScratchBuffer } from '../../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import type { Scrollbar } from '../../../ui/scrollbar';
 import { renderResourcePanel } from '../../../render/resource_panel';
-import type { RectBounds } from '../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { showEditorMessage } from '../../../../common/feedback_state';
 import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_HINT, type WorkbenchStatusItem } from '../../../common/status_bar';
 import { editorViewState } from '../../../../editor/ui/view/state';
@@ -26,7 +26,7 @@ import {
 } from './navigation';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../../common/resource';
 import type { CartEditor } from '../../../../cart_editor';
-import type { HostClock } from '../../../../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { FocusCommandInvocation } from '../../../../input/focus';
 import type { EditorResourceCreationCommandId } from '../../../../common/commands';
 import { canCreateNewSourceInDirectory, RESOURCE_CREATION_KINDS, type NewSourceKind } from '../create/source_templates';

@@ -1,7 +1,7 @@
 // Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
-import { INDEX_KEY } from '../../../../machine/ts/spec/blua32/machine_strings';
-import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
-import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/values/value';
+import { INDEX_KEY } from 'bmsx-spec/blua32/machine_strings';
+import { ValueTag, type Value, valuePayload } from 'bmsx-spec/blua32/value';
+import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from 'bmsx-machine/machine/cpu/values/value';
 import { createFsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';

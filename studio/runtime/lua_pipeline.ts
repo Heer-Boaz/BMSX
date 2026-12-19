@@ -1,12 +1,12 @@
-import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
+import { compiledBlua32Sources } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 import { collectProgramSources, programSourceTexts, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { compileCartBlua32Image, type ProgramCheck } from './program_check';
 import type { LuaSourceRecord } from './source_registry';
 import type { RomToolingLayer } from 'cartlib/tools/loader';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import {
 	createBlua32SourceImage,
 	installRuntimeRomLayers,
@@ -16,7 +16,7 @@ import {
 import {
 	type LinkedCartBlua32Image,
 	type LinkedBlua32Image,
-} from '../../toolchain/ts/rompack/blua32_linker';
+} from 'bmsx/toolchain/ts/rompack/blua32_linker';
 import { buildBlua32Tail, type RomLuaSourceChanges } from 'cartlib/tools/blua32_tail';
 import { buildLuaSourceAssetChanges } from './source_media';
 import type { PackedRomSourceLayer } from 'cartlib/tools/source';
@@ -25,7 +25,7 @@ import type { RuntimeFaultState } from './fault_state';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
-} from '../../toolchain/ts/rompack/blua32_diagnostics';
+} from 'bmsx/toolchain/ts/rompack/blua32_diagnostics';
 
 export type RebuiltBlua32Image<
 	TLinkedImage extends LinkedBlua32Image = LinkedBlua32Image,

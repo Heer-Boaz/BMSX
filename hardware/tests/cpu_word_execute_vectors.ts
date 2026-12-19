@@ -1,10 +1,10 @@
 // Decode via the actual TS CPU and read numeric values through its RK owner and
 // ValueSlots. Storage is a deterministic fixture, not a complete VM frame.
-import {CPU} from '../../machine/ts/machine/cpu/cpu';
-import {createDecodedInstructionPage} from '../../machine/ts/machine/cpu/image/execution_image';
-import {ValueSlots} from '../../machine/ts/machine/cpu/values/value_slots';
-import {ValueTag} from '../../machine/ts/machine/cpu/values/value';
-import {signExtend, writeInstructionWord} from '../../machine/ts/spec/blua32/instruction_format';
+import {CPU} from 'bmsx-machine/machine/cpu/cpu';
+import {createDecodedInstructionPage} from 'bmsx-machine/machine/cpu/image/execution_image';
+import {ValueSlots} from 'bmsx-machine/machine/cpu/values/value_slots';
+import {ValueTag} from 'bmsx-machine/machine/cpu/values/value';
+import {signExtend, writeInstructionWord} from 'bmsx-spec/blua32/instruction_format';
 import {decodeBlua32InstructionAtPc} from '../../toolchain/ts/rompack/disassembler';
 const data=new DataView(new ArrayBuffer(8));
 function num(v:bigint){data.setBigUint64(0,v,true);return data.getFloat64(0,true);}

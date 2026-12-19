@@ -1,4 +1,4 @@
-import { create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { StudioSourceContext } from '../../../common/studio_projects';
 import { ReadonlyEditorInput, type AbstractEditorInput } from '../../common/editor_input';
 import type { FullWidthWorkbenchLayout } from '../../common/layout';

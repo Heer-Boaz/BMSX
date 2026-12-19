@@ -1,4 +1,4 @@
-import { valueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, valueTagIsLuaFunction, type Value } from 'bmsx-spec/blua32/value';
 import { runtimeLuaFunctionSource, type RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';

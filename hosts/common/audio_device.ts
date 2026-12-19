@@ -1,4 +1,4 @@
-import { HZ_SCALE } from '../../machine/ts/spec/bmsx/timing';
+import { HZ_SCALE } from 'bmsx-spec/bmsx/timing';
 import type { HostAudioOutput, HostAudioSink } from './audio_output';
 
 /** One physical transport. Only its selected runtime may change the callback, timing or mute state. */

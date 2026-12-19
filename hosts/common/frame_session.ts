@@ -1,10 +1,10 @@
 import { HostPauseReason, type HostExecutionControl } from './execution_control';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostAudioOutput } from './audio_output';
 import type { VibrationInitialization } from './input/contracts';
 import { LogLevel, type LogOutput } from './log';
 import type { HostRewind } from './rewind';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../machine/ts/spec/bmsx/io';
+import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 
 export class HostFrameSession {
 	public currentTimeMs: number;

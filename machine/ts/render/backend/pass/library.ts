@@ -1,7 +1,7 @@
 import type { GxGpuDeviceOutput } from '../../../machine/devices/gx/device_output';
 import type { VideoPresenter } from '../../video_presenter';
 import { RenderGraphRuntime, type PassContext } from '../../graph/graph';
-import type { vec4arr } from '../../../common/vector';
+import type { vec4arr } from 'bmsx-common/vector';
 import { GPUBackend, PassEncoder, RenderGraphPassContext, RenderGraphSlot, RenderPassDef, RenderPassDesc, RenderPassInstanceHandle, RenderPassStateId, RenderPassStateRegistry } from '../backend';
 
 const FRAME_CLEAR_COLOR: vec4arr = [0, 0, 0, 1];

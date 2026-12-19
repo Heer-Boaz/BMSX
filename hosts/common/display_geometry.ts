@@ -1,4 +1,4 @@
-import type { VideoOutputBounds } from '../../machine/ts/render/video_output';
+import type { VideoOutputBounds } from 'bmsx-machine/render/video_output';
 
 /** Published mapping of raster pixels and logical composition to client units.
  * The output owns measurement; input/IME consume the logical viewport, never

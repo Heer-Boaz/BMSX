@@ -1,12 +1,12 @@
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import type { IDisposable } from '../common/lifecycle';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import { GX_GTE_PLUS_COMMAND, GX_GTE_PLUS_CYCLES, GX_GTE_PLUS_CYCLES_BUSY, GX_GTE_PLUS_REGISTER_COUNT as PLUS_REGISTER_COUNT,
-	type GxGteCommandObserver, type GxGtePlusObserver } from '../../machine/ts/machine/devices/gx/gte';
-import { MAPPED_BUS_MASTER_DMA, type MappedBusSignals } from '../../machine/ts/machine/memory/bus_signals';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
-import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
+	type GxGteCommandObserver, type GxGtePlusObserver } from 'bmsx-machine/machine/devices/gx/gte';
+import { MAPPED_BUS_MASTER_DMA, type MappedBusSignals } from 'bmsx-machine/machine/memory/bus_signals';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
+import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 
 const REGISTER_COUNT = 32;

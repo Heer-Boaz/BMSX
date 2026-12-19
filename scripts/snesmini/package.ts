@@ -3,7 +3,7 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, posix } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from 'canvas';
-import { parseCartridgePackage } from '../../machine/ts/rompack/image';
+import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { quotePosixArgument } from '../lib/cli_arguments';
 import { RomArtifactStore } from '../rompacker/artifacts';

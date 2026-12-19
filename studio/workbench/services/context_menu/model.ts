@@ -1,5 +1,5 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { editorCommandTitle } from '../../../commands/catalog';
 import { EDITOR_COMMAND_KEYBINDING_LABELS } from '../../../input/keyboard/command_keybindings';
 import type { EditorCommandId } from '../../../common/commands';

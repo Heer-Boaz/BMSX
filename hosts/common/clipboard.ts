@@ -1,4 +1,4 @@
-import type { RgbaImage } from '../../machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 
 export interface Clipboard {
 	/** Whether the host offers programmatic Paste. Native user Paste is independent. */

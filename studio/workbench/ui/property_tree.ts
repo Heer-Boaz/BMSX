@@ -1,4 +1,4 @@
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { firstLineTextPreview, truncateMeasuredText, writeWrappedMeasuredText, type TextRangeMeasure } from '../../common/text';
 import { clampWorkbenchListScroll, layoutWorkbenchList } from './list_view';
 import { WORKBENCH_ICON_SIZE } from './icon';

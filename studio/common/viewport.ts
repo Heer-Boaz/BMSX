@@ -1,7 +1,7 @@
-import type { VideoOutputBounds } from '../../machine/ts/render/video_output';
-import type { WorkspaceDisplay } from '../../hosts/common/workspace_display';
-import type { PointerCursor } from '../../hosts/common/input/pointer_event';
-import type { DisplayGeometry } from '../../hosts/common/display_geometry';
+import type { VideoOutputBounds } from 'bmsx-machine/render/video_output';
+import type { WorkspaceDisplay } from 'bmsx-hosts/common/workspace_display';
+import type { PointerCursor } from 'bmsx-hosts/common/input/pointer_event';
+import type { DisplayGeometry } from 'bmsx-hosts/common/display_geometry';
 
 export type Viewport = {
 	width: number;

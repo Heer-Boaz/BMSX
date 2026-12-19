@@ -1,4 +1,4 @@
-import { clamp } from '../../../common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import type { InputControllerInputSource } from '../../devices/input/contracts';
 import type { Runtime } from '../runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, requirePublishedRuntimeState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';

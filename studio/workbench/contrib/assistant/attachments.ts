@@ -1,5 +1,5 @@
-import type { RgbaImage } from '../../../../machine/ts/render/image';
-import type { ClipboardImage } from '../../../../hosts/common/clipboard';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
+import type { ClipboardImage } from 'bmsx-hosts/common/clipboard';
 
 export type DraftImage = { state: 'loading' | 'ready' | 'error'; url?: string; preview?: RgbaImage; error?: string };
 

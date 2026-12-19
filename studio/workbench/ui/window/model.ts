@@ -1,6 +1,6 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { clamp } from 'bmsx-common/clamp';
+import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 
 export const WINDOW_RESIZE_MARGIN = 3;
 export const WINDOW_HEADER_VERTICAL_PADDING = 8;

@@ -1,11 +1,11 @@
-import type { HostBitmap } from '../../machine/ts/render/host_overlay/bitmap';
-import type { HostMeshScene } from '../../machine/ts/render/host_overlay/mesh';
-import type { BFont } from '../../machine/ts/render/shared/bitmap_font';
-import { type color } from '../../machine/ts/render/shared/submissions';
-import { LAYER_2D_IDE } from '../../machine/ts/render/shared/layers';
+import type { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
+import type { HostMeshScene } from 'bmsx-machine/render/host_overlay/mesh';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { type color } from 'bmsx-machine/render/shared/submissions';
+import { LAYER_2D_IDE } from 'bmsx-machine/render/shared/layers';
 import { resolveThemeTokenColor, THEME_TOKEN_WHITE } from '../theme/tokens';
 import { OverlayRenderer } from './overlay_renderer';
-import type { HostOverlayTransform } from '../../machine/ts/render/host_overlay/transform';
+import type { HostOverlayTransform } from 'bmsx-machine/render/host_overlay/transform';
 
 export class OverlayApi {
 	private renderer: OverlayRenderer;

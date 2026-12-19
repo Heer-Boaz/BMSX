@@ -1,8 +1,8 @@
-import type { PngImageEncoder, GameImageCapture } from '../../hosts/common/image';
-import type { RenderPresentationState } from '../../hosts/common/presentation_state';
-import { RuntimeTaskKind, type RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import type { RgbaImage } from '../../machine/ts/render/image';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { PngImageEncoder, GameImageCapture } from 'bmsx-hosts/common/image';
+import type { RenderPresentationState } from 'bmsx-hosts/common/presentation_state';
+import { RuntimeTaskKind, type RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 
 /** Captures a renderer-owned frame; never runs the guest or renders a substitute. */
 export class GameCaptureService implements GameImageCapture {

@@ -1,6 +1,6 @@
-import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from '../../../spec/bmsx/memory_map';
-import { HASH_NODE_LINK } from '../../../spec/blua32/table_format';
-import { writeLE32 } from '../../../common/endian';
+import { HEAP_PAGE_SIZE, RAM_BASE, RUNTIME_MANAGEMENT_SIZE } from 'bmsx-spec/bmsx/memory_map';
+import { HASH_NODE_LINK } from 'bmsx-spec/blua32/table_format';
+import { writeLE32 } from 'bmsx-common/endian';
 import type { DlmallocArena } from '../../memory/dlmalloc_wasm';
 import type { Memory } from '../../memory/memory';
 

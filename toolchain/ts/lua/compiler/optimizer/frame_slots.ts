@@ -1,7 +1,7 @@
 import {
 	OpCode, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, decodeValueCount,
-} from '../../../../../machine/ts/spec/blua32/opcode';
+} from 'bmsx-spec/blua32/opcode';
 import type { Instruction } from './index';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,

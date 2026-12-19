@@ -1,10 +1,10 @@
 import type { EditorCommandRunner } from '../../common/commands';
 import { showEditorMessage } from '../../common/feedback_state';
-import type { HostClock, TimerHandle } from '../../../hosts/common/clock';
+import type { HostClock, TimerHandle } from 'bmsx-hosts/common/clock';
 import type { InputFocusService, InputFocusTarget } from '../focus';
 import { editorKeybindingStrokeLabel, resolveEditorCommandKeybinding, type EditorCommandKeybinding, type EditorKeybindingPress } from './command_keybindings';
 import { consumeIdeKey } from './key_input';
-import { KeyModifier, type KeyInputEvent } from '../../../hosts/common/input/text';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 /** One application command route owns draft settlement and the captured local subject. */
 function runKeybinding(focus: InputFocusService, binding: EditorCommandKeybinding, event: KeyInputEvent, commands: EditorCommandRunner | undefined, target: InputFocusTarget | null): void {

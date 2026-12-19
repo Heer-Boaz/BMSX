@@ -1,7 +1,7 @@
 import type {
 	ExecutionDomainId,
 	ExecutionDomainMask,
-} from '../../machine/ts/spec/blua32/execution_domain';
+} from 'bmsx-spec/blua32/execution_domain';
 
 export const enum RuntimeDebuggerPlanResult {
 	Active,

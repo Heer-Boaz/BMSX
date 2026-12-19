@@ -1,5 +1,5 @@
-import { HostBitmap } from '../../../../machine/ts/render/host_overlay/bitmap';
-import { CART_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
+import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { ModelRenderResources } from '../../../common/model_resources';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { decodeImgDecStream } from 'cartlib/tools/imgdec_codec';

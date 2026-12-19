@@ -18,23 +18,18 @@ const NODE_TOOLING_ENTRY_PATH = packages.resolve('studio/node/tooling/node_tooli
 const GRAPH_LAYOUT_WORKER_PATH = packages.resolve('studio/node/graph_layout_worker.cjs');
 const NODE_PLAYER_SOURCE_ROOTS = [
 	'hosts/node',
-	'hosts/fonts',
 	'package.json',
 	'hosts/common',
 	'machine/ts',
-	'runtime',
 	'scripts/products/node_build.ts',
 ] as const;
 const NODE_TOOLING_SOURCE_ROOTS = [
 	'hosts/node',
-	'hosts/fonts',
 	'package.json',
 	'hosts/common',
 	'studio',
 	'package-lock.json',
 	'machine/ts',
-	'runtime',
-	'scripts/bootrom',
 	'scripts/products/node_build.ts',
 	'toolchain/ts',
 ] as const;

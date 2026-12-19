@@ -2,7 +2,7 @@
 #include "cartridge_media.h"
 #include "machine/runtime/runtime.h"
 #include "render/backend/backend.h"
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 #include "spec/bmsx/model.h"
 
 #include <fstream>

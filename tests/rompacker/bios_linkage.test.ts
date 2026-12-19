@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as v from '../../machine/ts/machine/cpu/values/value';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import * as v from 'bmsx-machine/machine/cpu/values/value';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { StaticValue } from '../../toolchain/ts/lua/compiler/static_value';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';

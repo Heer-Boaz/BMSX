@@ -4,7 +4,7 @@ import type { EditorFont } from '../../../editor/ui/view/font';
 import type { EditorGroupView, EditorInputOpenResult } from './editor_group';
 import { inputFocus, type InputFocusScope } from '../../../input/focus';
 import { pointerCapture } from '../../../input/pointer/capture';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 
 export type EditorPaneContribution<TInput extends EditorInput> = {
 	create(group: EditorGroupView): EditorPane<TInput>;

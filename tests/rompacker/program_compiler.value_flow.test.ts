@@ -3,13 +3,13 @@ import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/values/value';
+import { valueBool, valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import {
 	INP_CTRL_ARM,
 	IO_INP_CTRL,
 	IO_INP_OUTPUT_DURATION_MS,
 	IO_INP_OUTPUT_PORT,
-} from '../../machine/ts/spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { runCompiledLua } from '../helpers/cpu_test_harness';
 

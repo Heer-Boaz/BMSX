@@ -1,9 +1,9 @@
-import type { HostBitmap, HostBitmapRenderSubmission } from '../../machine/ts/render/host_overlay/bitmap';
-import type { HostMeshScene, HostMeshSceneRenderSubmission } from '../../machine/ts/render/host_overlay/mesh';
-import type { BFont } from '../../machine/ts/render/shared/bitmap_font';
-import { Host2DKind, type Host2DRef, type Host2DCommandList, type HostSolidQuadRenderSubmission } from '../../machine/ts/render/host_overlay/commands';
-import type { HostOverlayClipRect } from '../../machine/ts/render/host_overlay/clip';
-import { IDENTITY_HOST_OVERLAY_TRANSFORM, type HostOverlayTransform } from '../../machine/ts/render/host_overlay/transform';
+import type { HostBitmap, HostBitmapRenderSubmission } from 'bmsx-machine/render/host_overlay/bitmap';
+import type { HostMeshScene, HostMeshSceneRenderSubmission } from 'bmsx-machine/render/host_overlay/mesh';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import { Host2DKind, type Host2DRef, type Host2DCommandList, type HostSolidQuadRenderSubmission } from 'bmsx-machine/render/host_overlay/commands';
+import type { HostOverlayClipRect } from 'bmsx-machine/render/host_overlay/clip';
+import { IDENTITY_HOST_OVERLAY_TRANSFORM, type HostOverlayTransform } from 'bmsx-machine/render/host_overlay/transform';
 import {
 	RectRenderKind,
 	type GlyphRenderSubmission,
@@ -12,9 +12,9 @@ import {
 	type PolyRenderSubmission,
 	type RectRenderSubmission,
 	type color,
-} from '../../machine/ts/render/shared/submissions';
-import { LAYER_2D_IDE, type Layer2D } from '../../machine/ts/render/shared/layers';
-import type { HostOverlayFrame, HostOverlayQueue } from '../../machine/ts/render/host_overlay/overlay_queue';
+} from 'bmsx-machine/render/shared/submissions';
+import { LAYER_2D_IDE, type Layer2D } from 'bmsx-machine/render/shared/layers';
+import type { HostOverlayFrame, HostOverlayQueue } from 'bmsx-machine/render/host_overlay/overlay_queue';
 import type { Viewport } from '../common/viewport';
 
 type OverlayCommandBuffer = {

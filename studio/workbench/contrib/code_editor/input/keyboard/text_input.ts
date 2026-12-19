@@ -1,10 +1,10 @@
-import type { Input } from '../../../../../../hosts/common/input/manager';
+import type { Input } from 'bmsx-hosts/common/input/manager';
 import { handleEditorBreakpointInput } from '../../../../../input/keyboard/debug_input';
 import { handleEditorNavigationKeys } from './navigation_input';
 import { handleEditorEditingKeys } from './editing_input';
 import type { CodeEditorControl } from '../../../../../editor/ui/code_editor_control';
 import type { BreakpointController } from '../../../debugger/controller';
-import type { KeyInputEvent } from '../../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleSourceInput(code: CodeEditorControl, input: KeyInputEvent, breakpoints: BreakpointController): void {
 	if (handleEditorBreakpointInput(code, input, breakpoints)) return;

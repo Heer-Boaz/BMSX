@@ -1,13 +1,13 @@
 import { resourceIdentityKey } from '../../../common/resource';
-import { create_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds } from 'bmsx-common/rect';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { editorTextModelService } from '../../model/model_service';
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import * as constants from '../../../common/constants';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import type { LuaSemanticWorkspaceSnapshot } from '../../../../toolchain/ts/lua/semantic/model';
-import type { LuaHover } from '../../../../toolchain/ts/lua/semantic/hover';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { LuaHover } from 'bmsx/toolchain/ts/lua/semantic/hover';
 import type { CodeEditorControl } from '../../ui/code_editor_control';
 import type { EditorTextModel } from '../../model/text_model';
 import type { EditorFont } from '../../ui/view/font';

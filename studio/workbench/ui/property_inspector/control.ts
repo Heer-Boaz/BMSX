@@ -1,7 +1,7 @@
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { EditorCommandId } from '../../../common/commands';
 import { DisposableStore } from '../../../common/lifecycle';
 import type { PointerPosition, PointerSnapshot } from '../../../common/models';
@@ -9,7 +9,7 @@ import { truncateMeasuredText, type TextRangeMeasure } from '../../../common/tex
 import { InputFocusScope, type InputFocusService, type InputFocusTarget } from '../../../input/focus';
 import type { InputInteraction } from '../../../input/interaction';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { PointerHoverService, PointerHoverTarget } from '../../../input/pointer/hover';
 import type { PointerCaptureService } from '../../../input/pointer/capture';
 import { createWorkbenchActionBar, layoutWorkbenchActionBar } from '../action_bar';

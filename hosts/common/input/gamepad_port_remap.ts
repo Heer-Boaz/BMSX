@@ -4,7 +4,7 @@ import {
 	InputControllerGamepadAxis,
 	type InputControllerGamepadButtonBit,
 	type InputControllerPadSnapshot,
-} from '../../../machine/ts/machine/devices/input/contracts';
+} from 'bmsx-machine/machine/devices/input/contracts';
 
 export const GAMEPAD_REMAP_UNBOUND = -1;
 

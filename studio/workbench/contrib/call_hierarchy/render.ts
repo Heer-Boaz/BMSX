@@ -1,7 +1,7 @@
 import * as colors from '../../../common/constants';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { api } from '../../../runtime/overlay_api';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import { renderWorkbenchActionBar } from '../../render/action_bar';
 import { drawWorkbenchIcon } from '../../render/icon';
 import { WORKBENCH_ICON_SIZE } from '../../ui/icon';

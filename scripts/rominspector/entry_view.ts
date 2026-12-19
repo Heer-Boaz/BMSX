@@ -1,5 +1,5 @@
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import { formatByteSize, formatHexDumpRow } from '../../machine/ts/common/byte_hex_string';
+import { formatByteSize, formatHexDumpRow } from 'bmsx-common/byte_hex_string';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { ROM_MANIFEST_ENTRY_ID, type RomEntry } from '../../toolchain/ts/rompack/rom_inspection';
 import { generateBrailleAsciiArt, generatePixelPerfectAsciiArt, renderBufferBar } from './asciiart';

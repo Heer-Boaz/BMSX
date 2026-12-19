@@ -1,5 +1,5 @@
 import type { IDisposable } from '../../../common/lifecycle';
-import type { LuaDiagnostic } from '../../../../toolchain/ts/lua/errors';
+import type { LuaDiagnostic } from 'bmsx/toolchain/ts/lua/errors';
 import type { ProgramCheck } from '../../../runtime/program_check';
 
 /** A check, and the system ROM a cart links against when the worker does not hold it yet. */

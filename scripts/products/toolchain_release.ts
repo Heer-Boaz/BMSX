@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 import { build } from 'esbuild';
 
@@ -8,11 +8,10 @@ import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { RomArtifactStore } from '../rompacker/artifacts';
 import { sourceTreeIdentity, TOOLCHAIN_ROOTS } from '../rompacker/build_state';
 
-/** The toolchain as a cart project installs it: the ROM builder and inspector, the modules the
- * package exports to cartlib, and the BIOS builds they link against. It holds no BMSX source. */
+/** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
+ * the modules it exports, and the BIOS builds they link against. It holds no BMSX source. */
 const PACKAGE = 'bmsx';
 const RELEASE_DIRECTORY = 'dist/release';
-const TOOLS = { rompacker: 'scripts/rompacker/rompacker.ts', rominspector: 'scripts/rominspector/rominspector.ts' };
 const SYSTEM_BUILD = resolve('scripts/rompacker/system_build.ts');
 const RELEASED_SYSTEM = resolve('scripts/rompacker/released_system.ts');
 
@@ -27,7 +26,9 @@ export async function buildToolchainRelease(): Promise<string> {
 	const store = new RomArtifactStore();
 	const stage = join(RELEASE_DIRECTORY, PACKAGE);
 	// The package serves each module it exports under the same specifier, bundled.
-	const exported = Object.keys((JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string> }).exports).map(specifier => specifier.slice(2));
+	const manifest = JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string>; bin: Record<string, string> };
+	const exported = Object.entries(manifest.exports).filter(([, target]) => target.endsWith('.ts')).map(([specifier, target]) => [specifier.slice(2), target] as const);
+	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	await rm(stage, { recursive: true, force: true });
 	for (const debug of [false, true]) {
 		run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : []]);
@@ -39,7 +40,7 @@ export async function buildToolchainRelease(): Promise<string> {
 		}
 	}
 	await build({
-		entryPoints: { ...TOOLS, ...Object.fromEntries(exported.map(path => [path, `${path}.ts`])) },
+		entryPoints: { ...Object.fromEntries(tools.map(([, name, target]) => [name, target])), ...Object.fromEntries(exported) },
 		outdir: stage,
 		bundle: true,
 		splitting: true,
@@ -64,8 +65,8 @@ export async function buildToolchainRelease(): Promise<string> {
 		name: PACKAGE,
 		version: '0.0.0',
 		type: 'module',
-		exports: { './package.json': './package.json', ...Object.fromEntries(exported.map(path => [`./${path}`, `./${path}.js`])) },
-		bin: { 'bmsx-rompacker': './rompacker.js', 'bmsx-rominspector': './rominspector.js' },
+		exports: { './package.json': './package.json', ...Object.fromEntries(exported.map(([path]) => [`./${path}`, `./${path}.js`])) },
+		bin: Object.fromEntries(tools.map(([command, name]) => [command, `./${name}.js`])),
 		engines: { node: '>=22.5' },
 	}, null, '\t')}\n`);
 	const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', resolve(RELEASE_DIRECTORY)], { cwd: stage, encoding: 'utf8' });

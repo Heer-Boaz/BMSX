@@ -1,8 +1,8 @@
-import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../machine/ts/common/rect';
+import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandId, EditorCommandRunner } from '../common/commands';
 import { COLOR_FRAME, COLOR_HEADER_BUTTON_TEXT, COLOR_HEADER_BUTTON_TEXT_DISABLED } from '../common/constants';
 import type { PointerInputSnapshot } from '../common/models';
-import { PointerButton } from '../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { editorViewState } from '../editor/ui/view/state';
 import { measureText } from '../editor/common/text/layout';
 import type { EditorFont } from '../editor/ui/view/font';

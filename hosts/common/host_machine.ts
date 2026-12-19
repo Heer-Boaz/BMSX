@@ -1,7 +1,7 @@
-import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
-import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
-import type { VideoOutput } from '../../machine/ts/render/video_output';
-import type { GPUBackend } from '../../machine/ts/render/backend/backend';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
+import type { VideoOutput } from 'bmsx-machine/render/video_output';
+import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
 import type { HostAudioDevice } from './audio_device';
 import { HostAudioOutput } from './audio_output';
 import { HostExecutionControl } from './execution_control';

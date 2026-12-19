@@ -1,5 +1,5 @@
 import { appendAffine2, type Affine2 } from '../../../common/affine2';
-import { appendAffine3, type Affine3 } from '../../../../machine/ts/common/affine3';
+import { appendAffine3, type Affine3 } from 'bmsx-common/affine3';
 import type { SceneSourceAffine, SceneSourceObject } from './model';
 import type { SceneSpatialReadModel } from './spatial_projection';
 

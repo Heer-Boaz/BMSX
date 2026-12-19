@@ -1,4 +1,4 @@
-import { collectLuaSourceEvaluation } from '../../../../toolchain/ts/lua/semantic/source_evaluation';
+import { collectLuaSourceEvaluation } from 'bmsx/toolchain/ts/lua/semantic/source_evaluation';
 import { luaSourceRangeToTextRange, readLuaSourceRange } from '../../../language/lua/source_edits';
 import type { SourceReviewItem } from '../../common/source_review';
 import type { BehaviorTreeTransferAnalysis, BehaviorTreeTransferCheck } from './behavior_tree_transfer';

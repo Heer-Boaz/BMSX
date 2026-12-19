@@ -1,4 +1,4 @@
-import type { LuaSourceRange } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { WorkbenchGraphEdge, WorkbenchGraphModel, WorkbenchGraphNode } from '../../ui/graph/model';
 import type { BehaviorSourceNode, BehaviorSourceRowKey } from './model';
 import type { BehaviorTreeSourceMember } from './behavior_tree_model';

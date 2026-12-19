@@ -1,4 +1,4 @@
-import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
 
 /** Software framebuffer presented through the canvas 2D backing store. */
 export class CanvasSoftwareBackend extends HeadlessGPUBackend {

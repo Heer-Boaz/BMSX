@@ -1,5 +1,5 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
-import { clamp } from '../../../machine/ts/common/clamp';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import { clamp } from 'bmsx-common/clamp';
 
 /** Reserved geometry for the shared sash's complete pointer target. */
 export const WORKBENCH_SPLIT_SIZE = 8;

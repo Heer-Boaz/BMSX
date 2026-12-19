@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { decodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import assert from 'node:assert/strict';
 
 import {
@@ -24,9 +24,9 @@ import {
 import type { Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { BLUA32_SYSTEM_IMAGE_BASE } from '../../toolchain/ts/rompack/blua32_image';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
-import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { CPU } from 'bmsx-machine/machine/cpu/cpu';
+import { RunResult } from 'bmsx-machine/machine/cpu/run_result';
+import { ExecutionAddressSpace } from 'bmsx-machine/machine/execution_address_space';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
@@ -36,14 +36,14 @@ import {
 	instructionOp,
 	readInstructionWord,
 	writeInstructionWord,
-} from '../../machine/ts/spec/blua32/instruction_format';
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+} from 'bmsx-spec/blua32/instruction_format';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
+import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
-import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+import { IrqController } from 'bmsx-machine/machine/devices/irq/controller';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
 	linkCartBlua32Image,

@@ -1,6 +1,6 @@
 import { generateUuid } from '../common/uuid';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import type { BuiltFixtureProgram } from './fixture_media';
 import { RuntimeDebuggerResumeMode, RuntimeDebuggerStopReason, SourceDebugger } from '../runtime/source_debugger';
 import { TestDebuggerSources } from './debugger_sources';

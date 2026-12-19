@@ -1,8 +1,8 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
 import type { EditorGroupView } from '../../services/editor/editor_group';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import { point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { DOUBLE_CLICK_MAX_INTERVAL_MS } from '../../../common/constants';
 import type { EditorCommandId, EditorCommandRunner } from '../../../common/commands';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
@@ -14,7 +14,7 @@ import { resetInlineBlink } from '../../../editor/render/caret';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { inputFocus, type InputFocusScope } from '../../../input/focus';
 import { consumeIdeKey, isKeyJustPressed, isKeyDown } from '../../../input/keyboard/key_input';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerCapture } from '../../../input/pointer/capture';
 import { pointerHover } from '../../../input/pointer/hover';
 import type { RuntimeSourceState } from '../../../runtime/sources';
@@ -35,7 +35,7 @@ import type { RomInspectorRow, RomInspectorSort } from './model';
 import { drawRomInspector, RomInspectorPresentation } from './presentation';
 import { RomMapKeyWindow } from './key_window';
 import { RomEntryInspectorWindow } from './reader_window';
-import { clamp } from '../../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 const COMMANDS = ['romInspector.key', 'romInspector.inspect', 'romInspector.assets', 'romInspector.structure', 'romInspector.code', 'romInspector.sort', 'romInspector.source'] as const;
 const NAVIGATION = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'] as const;

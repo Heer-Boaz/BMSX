@@ -2,7 +2,7 @@ import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../../../workspace/files';
 import { type RuntimeResource } from '../../../common/resource';
 import { computeResourceTabTitle } from '../../ui/tab/titles';
-import { appendTextLines } from '../../../../machine/ts/common/text_lines';
+import { appendTextLines } from '../../../common/text_lines';
 import type { ResourceViewerContent } from './model';
 
 export function buildResourceViewerContent(catalog: WorkspaceSourceCatalog, resource: RuntimeResource): ResourceViewerContent {

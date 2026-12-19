@@ -1,5 +1,5 @@
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
-import { LogLevel, type LogOutput } from '../../hosts/common/log';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import { LogLevel, type LogOutput } from 'bmsx-hosts/common/log';
 import type { BootService, BootOperation } from '../workbench/services/execution/boot';
 import { deactivateEditor } from '../workbench/overlay_modes';
 import type { EditorActionPresentation, EditorActionRequest } from './action_request';

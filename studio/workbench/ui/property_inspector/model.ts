@@ -1,6 +1,6 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../machine/ts/render/shared/bitmap_font';
+import { clamp } from 'bmsx-common/clamp';
+import type { RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { SCROLLBAR_WIDTH } from '../../../common/constants';
 import { ELLIPSIS, firstLineTextPreview, truncateMeasuredText, writeWrappedMeasuredLine, type TextRangeMeasure } from '../../../common/text';
 import type { WorkbenchPropertyElement } from '../property_tree';

@@ -1,9 +1,9 @@
 // Produce operations and expectations from the real TypeScript memory and
 // SystemDebugTransmit owners. Concurrent sink transfers occur before writes,
 // matching the RTL interface's specified ordering at the accepting edge.
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { SystemDebugTransmit } from '../../machine/ts/machine/devices/system/debug_transmit';
-import { IO_SYS_PRINT_CHAR, IO_SYS_PRINT_FLUSH } from '../../machine/ts/spec/bmsx/io';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { SystemDebugTransmit } from 'bmsx-machine/machine/devices/system/debug_transmit';
+import { IO_SYS_PRINT_CHAR, IO_SYS_PRINT_FLUSH } from 'bmsx-spec/bmsx/io';
 
 const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, 4096);
 const tx = new SystemDebugTransmit(memory);

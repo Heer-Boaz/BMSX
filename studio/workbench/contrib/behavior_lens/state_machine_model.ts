@@ -1,6 +1,6 @@
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
 import type { LuaExpression, LuaFunctionExpression, LuaReturnStatement,
-	LuaTableConstructorExpression, LuaTableField } from '../../../../toolchain/ts/lua/syntax/ast';
+	LuaTableConstructorExpression, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceTableSection, ResolvedSourceTable, SourceTableIssue } from './source';
 import type { BehaviorDynamicSourceNode, BehaviorSourceNode, BehaviorSourceRowKey } from './model';
 

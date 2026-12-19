@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
-import { imageDataUrlContent } from '../../../hosts/common/image';
+import { imageDataUrlContent } from 'bmsx-hosts/common/image';
 import type { StudioToolDefinition, StudioToolResult } from '../../common/studio_tools';
 import type { StudioSessions } from './sessions';
 import { STUDIO_UI_TOOLS } from '../../workbench/services/assistant/ui_tool_protocol';

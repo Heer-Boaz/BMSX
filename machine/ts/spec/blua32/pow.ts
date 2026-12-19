@@ -17,7 +17,7 @@
 // License: third_party/fdlibm/LICENSE. Keep operation order identical in TS/C++.
 // BLua owns this algorithm; the host Math.pow/libm is not part of its contract.
 
-import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from '../../common/float64';
+import { numberHighWord, numberLowWord, numberWithHighWord, numberWithLowWord } from 'bmsx-common/float64';
 
 const
       bp = [1.0, 1.5],

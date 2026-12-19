@@ -1,4 +1,4 @@
-import { multiplyHighU32 } from '../../../common/uint32';
+import { multiplyHighU32 } from 'bmsx-common/uint32';
 import {
 	GX_GPU_PCRTC_BGCOLOR_HIGH,
 	GX_GPU_PCRTC_BGCOLOR_LOW,
@@ -42,7 +42,7 @@ import {
 	GX_GPU_PCRTC_SYNCH2_LOW,
 	GX_GPU_PCRTC_SYNCV_HIGH,
 	GX_GPU_PCRTC_SYNCV_LOW,
-} from '../../../spec/gx/pcrtc';
+} from 'bmsx-spec/gx/pcrtc';
 import {
 	GX_GPU_PSGPU24,
 	GX_GPU_PSMCT16,

@@ -1,5 +1,5 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { clamp } from '../../../../machine/ts/common/clamp';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
+import { clamp } from 'bmsx-common/clamp';
 import { SCROLLBAR_WIDTH, TAB_SPACES } from '../../../common/constants';
 import { expandTabs, forEachWrappedMeasuredRange } from '../../../common/text';
 import type { EditorFont } from '../../../editor/ui/view/font';

@@ -1,4 +1,4 @@
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 /** Retained viewport geometry owned by one workbench list. */
 export type WorkbenchListLayout = {

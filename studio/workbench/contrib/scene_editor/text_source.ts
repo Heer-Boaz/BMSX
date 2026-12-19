@@ -1,7 +1,7 @@
-import { byteStringToText } from '../../../../machine/ts/common/byte_string';
-import { LuaSyntaxKind, LuaTableFieldKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
-import { luaFloorDivide } from '../../../../machine/ts/spec/blua32/numeric';
+import { byteStringToText } from 'bmsx-common/byte_string';
+import { LuaSyntaxKind, LuaTableFieldKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { luaFloorDivide } from 'bmsx-spec/blua32/numeric';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import type { SceneConstructorInputs } from './constructor_inputs';
 import { SceneFontSources, type SceneFontSource } from './font_sources';

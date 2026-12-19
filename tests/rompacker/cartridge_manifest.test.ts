@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
+import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import {
 	decodeCartManifest,
 	parseCartManifest,
-} from '../../machine/ts/rompack/manifest';
-import type { CartRomHeader } from '../../machine/ts/rompack/format';
-import { CART_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
+} from 'bmsx-spec/rompack/manifest';
+import type { CartRomHeader } from 'bmsx-spec/rompack/format';
+import { CART_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 
 const EMPTY_HEADER: CartRomHeader = {

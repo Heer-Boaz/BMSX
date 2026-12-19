@@ -1,7 +1,7 @@
 import type { HostBitmapRenderSubmission } from '../host_overlay/bitmap';
 import type { HeadlessHost2DContext } from './host_2d';
 import { blendPixel } from './pixel_ops';
-import { clamp } from '../../common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 /** Pixel-centre affine coverage; sampling follows the host GPU's nearest/clamp sampler. */
 export function drawHostBitmap(context: HeadlessHost2DContext, command: HostBitmapRenderSubmission): void {

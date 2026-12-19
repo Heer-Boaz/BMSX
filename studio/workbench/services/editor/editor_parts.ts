@@ -1,5 +1,5 @@
 import { beginNavigationCapture, completeNavigation, navigationState, withNavigationCaptureSuspended, type NavigationHistorySource } from '../../../navigation/navigation_history';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { editorViewState } from '../../../editor/ui/view/state';
 import { inputFocus, type InputFocusScope, type InputFocusTarget } from '../../../input/focus';
 import type { EditorCommandRunner } from '../../../common/commands';

@@ -1,6 +1,6 @@
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { PointerSnapshot } from '../../common/models';
-import { PointerButton } from '../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { type PointerCaptureScope, type PointerCaptureService, type PointerCaptureTarget } from '../../input/pointer/capture';
 import type { Scrollbar, ScrollbarDragStart } from './scrollbar';
 import { pointerHover, type PointerHoverService, type PointerHoverTarget } from '../../input/pointer/hover';

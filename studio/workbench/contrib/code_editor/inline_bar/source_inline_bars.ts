@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import * as constants from '../../../../common/constants';
 import type { CodeEditorControl } from '../../../../editor/ui/code_editor_control';
 import type { EditorSearchController } from '../find/search';

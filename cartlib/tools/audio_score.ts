@@ -1,4 +1,4 @@
-import { writeLE32 } from 'bmsx/machine/ts/common/endian';
+import { writeLE32 } from 'bmsx-common/endian';
 
 // Times are absolute stereo frames at the APU clock. The loop retains
 // its fractional frame so repeated bars do not drift from the score.

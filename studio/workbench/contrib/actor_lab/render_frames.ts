@@ -1,9 +1,9 @@
-import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import type { GxGpuPresentationObserver } from '../../../../machine/ts/machine/devices/gx/gpu';
-import { GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from '../../../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import { GX_GPU_STATUS_GPU_IDLE } from '../../../../machine/ts/machine/devices/gx/gpu';
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from '../../../../machine/ts/spec/gx/vram';
-import type { GameFrameObserver, VideoPresenter } from '../../../../machine/ts/render/video_presenter';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { GxGpuPresentationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
+import { GX_GPU_PCRTC_COMPOSE_GX16_DIRECT_CIRCUIT1, type GxGpuPcrtcScanout } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import { GX_GPU_STATUS_GPU_IDLE } from 'bmsx-machine/machine/devices/gx/gpu';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
+import type { GameFrameObserver, VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { RuntimeInstructionObservers } from '../../../runtime/instruction_observers';

@@ -1,4 +1,4 @@
-import { splitsSurrogatePair } from '../../machine/ts/common/utf16';
+import { splitsSurrogatePair } from 'bmsx-common/utf16';
 
 /** Search representation and its mapping back to original UTF-16 text offsets. */
 export class CaseFoldedText {

@@ -1,4 +1,4 @@
-import type { FontVariant } from '../../../../machine/ts/render/shared/bmsx_font';
+import type { FontVariant } from 'bmsx-machine/render/shared/bmsx_font';
 import type { WORKBENCH_PREFERENCE_DEFAULTS, WorkbenchPreferences, WorkbenchTheme } from '../../services/preferences/preferences';
 import type { ValueInputResult } from '../../../editor/ui/inline/value_input';
 

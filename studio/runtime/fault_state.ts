@@ -1,4 +1,4 @@
-import type { Value } from '../../machine/ts/spec/blua32/value';
+import type { Value } from 'bmsx-spec/blua32/value';
 import {
 	buildErrorStackString,
 	formatRuntimeErrorLocation,
@@ -10,12 +10,12 @@ import {
 	type StackTraceFrame,
 	type CapturedLuaStack,
 } from './stack_trace';
-import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
-import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import { blua32FunctionIndexAtAddress } from 'bmsx/toolchain/ts/rompack/blua32_image';
+import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { GuestValueSnapshot, type ValueSnapshot } from './value_snapshot';
-import { ValueSlots } from '../../machine/ts/machine/cpu/values/value_slots';
+import { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
 import type { Blua32Image, RuntimeInstalledSourceState } from './sources';
 import type { ResourceIdentity } from '../common/resource';
 import {
@@ -25,17 +25,17 @@ import {
 	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
 	CPU_CAUSE_CODE_MASK,
 	CPU_CAUSE_CODE_TRAP,
-} from '../../machine/ts/spec/blua32/cop0';
-import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
+} from 'bmsx-spec/blua32/cop0';
+import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 import {
 	IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS,
 	IO_SYS_SUPERVISOR_FAULT_CAUSE,
 	IO_SYS_SUPERVISOR_FAULT_DOMAIN,
 	IO_SYS_SUPERVISOR_FAULT_EPC,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
-} from '../../machine/ts/spec/bmsx/io';
-import { protoSizeBc } from '../../machine/ts/machine/cpu/frames/closure';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+} from 'bmsx-spec/bmsx/io';
+import { protoSizeBc } from 'bmsx-machine/machine/cpu/frames/closure';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 
 type RuntimeErrorLocation = {
 	resource: ResourceIdentity | undefined;

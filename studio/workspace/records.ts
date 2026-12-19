@@ -1,4 +1,4 @@
-import type { HostClock } from '../../hosts/common/clock';
+import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { KeyValueStorage } from './key_value_storage';
 import type { WorkspaceDirectoryEntry, WorkspaceRecord, WorkspaceRecordProvider } from './record_provider';
 export type { WorkspaceRecord } from './record_provider';

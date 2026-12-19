@@ -2,8 +2,8 @@ import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/
 import { InputInteraction } from '../../../input/interaction';
 import type { RuntimeTransport } from '../../../runtime/transport';
 import type { InputFocusScope } from '../../../input/focus';
-import type { InputRecipient } from '../../../../hosts/common/input/channel';
-import type { VideoPresenter } from '../../../../machine/ts/render/video_presenter';
+import type { InputRecipient } from 'bmsx-hosts/common/input/channel';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { PointerInputSnapshot } from '../../../common/models';
 import * as colors from '../../../common/constants';
 import { measureText } from '../../../editor/common/text/layout';

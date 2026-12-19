@@ -4,7 +4,7 @@ import * as constants from '../../../../common/constants';
 import { editorRuntimeState } from '../../../common/runtime_state';
 import { resolveCodeAreaViewport, type CodeAreaViewport } from '../../code/area_viewport';
 import { resolveCursorVisualIndex } from './visual_index';
-import { codePointTextAt } from '../../../../../machine/ts/common/utf16';
+import { codePointTextAt } from 'bmsx-common/utf16';
 
 /** Borrowed glyph geometry from the same source/inline projection and viewport used by painting. */
 export function resolveCursorScreenInfo(code: CodeEditorControl, viewport: CodeAreaViewport): CursorScreenInfo | null {

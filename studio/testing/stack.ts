@@ -1,11 +1,11 @@
-import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FRAME_COMPLETION, FRAME_EXCEPTION } from '../../machine/ts/machine/cpu/frames/call_state';
-import { pcDomain } from '../../machine/ts/machine/cpu/frames/closure';
-import { valueFromTag } from '../../machine/ts/spec/blua32/value';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
+import { FRAME_COMPLETION, FRAME_EXCEPTION } from 'bmsx-machine/machine/cpu/frames/call_state';
+import { pcDomain } from 'bmsx-machine/machine/cpu/frames/closure';
+import { valueFromTag } from 'bmsx-spec/blua32/value';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import type { BuiltFixtureProgram } from './fixture_media';
-import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
-import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
+import type { Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import { blua32FunctionIndexAtAddress } from 'bmsx/toolchain/ts/rompack/blua32_image';
 import { buildLuaStackFrames, type RuntimeStackFrame, type RuntimeStackTraceFrame, type SourceStackTraceFrame } from '../runtime/stack_trace';
 
 /** Compiled locations of one borrowed physical thread, captured before that thread can execute again. */

@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { WorkbenchGraphEdge, WorkbenchGraphItem, WorkbenchGraphNode } from './model';
 import type { WorkbenchGraphConnectionEnd, WorkbenchGraphConnectionEnds, WorkbenchGraphConnectionPreview } from './connection';
 

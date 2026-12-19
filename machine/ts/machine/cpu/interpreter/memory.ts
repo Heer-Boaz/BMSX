@@ -1,12 +1,12 @@
-import { numberToF32Bits } from '../../../common/float32';
+import { numberToF32Bits } from 'bmsx-common/float32';
 import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD, LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
-} from '../../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES } from '../../../spec/blua32/instruction_format';
-import { MemoryAccessKind, MEMORY_ACCESS_KIND_ALIGNMENT_MASKS } from '../../../spec/blua32/memory_access_kind';
-import { luaFloatResultBits } from '../../../spec/blua32/numeric';
-import { ValueTag, valuePayload } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
+import { MemoryAccessKind, MEMORY_ACCESS_KIND_ALIGNMENT_MASKS } from 'bmsx-spec/blua32/memory_access_kind';
+import { luaFloatResultBits } from 'bmsx-spec/blua32/numeric';
+import { ValueTag, valuePayload } from 'bmsx-spec/blua32/value';
 import { NO_BLOCKED_MAPPED_WRITE } from '../../memory/memory';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';

@@ -1,8 +1,8 @@
-import { clamp } from '../../../machine/ts/common/clamp';
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { SCROLLBAR_MIN_THUMB_HEIGHT, SCROLLBAR_THUMB_HOVER_COLOR, SCROLLBAR_THUMB_ACTIVE_COLOR } from '../../common/constants';
 import { api } from '../../runtime/overlay_api';
-import { KeyModifier } from '../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { WheelInputSnapshot } from '../../common/models';
 
 export type ScrollbarDragStart = { readonly pointer: number; readonly scroll: number; readonly scale: number };

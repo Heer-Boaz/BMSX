@@ -1,23 +1,23 @@
-import { readLE32 } from '../../../common/endian';
+import { readLE32 } from 'bmsx-common/endian';
 import { DmaEndpoint } from '../dma/endpoints';
 import {
 	IO_IMGDEC_CONFIG_ADDRS,
 	IO_IMGDEC_CONTROL, IO_IMGDEC_DATA, IO_IMGDEC_DECODED_WORD_COUNT,
 	IO_IMGDEC_INPUT_WORD_COUNT, IO_IMGDEC_INPUT_WORDS_RECEIVED,
 	IO_IMGDEC_OUTPUT_WORD_COUNT, IO_IMGDEC_STATUS, IRQ_IMGDEC,
-} from '../../../spec/bmsx/io';
+} from 'bmsx-spec/bmsx/io';
 import {
 	IMGDEC_CONTROL_START, IMGDEC_INPUT_FIFO_WORD_CAPACITY, IMGDEC_OUTPUT_BLOCK_WORD_CAPACITY,
 	IMGDEC_STATUS_BUSY, IMGDEC_STATUS_DONE, IMGDEC_STATUS_FORMAT_FAULT,
 	IMGDEC_STATUS_INPUT_REQUEST, IMGDEC_STATUS_OUTPUT_REQUEST,
-} from '../../../spec/imgdec/registers';
+} from 'bmsx-spec/imgdec/registers';
 import {
 	IMGDEC_HISTORY_WORD_CAPACITY, IMGDEC_HISTORY_WORD_MASK,
 	IMGDEC_TOKEN_BACK_REFERENCE_DISTANCE_MASK, IMGDEC_TOKEN_BACK_REFERENCE_LENGTH_MASK,
 	IMGDEC_TOKEN_BACK_REFERENCE_LENGTH_SHIFT, IMGDEC_TOKEN_BACK_REFERENCE_MIN_LENGTH,
 	IMGDEC_TOKEN_KIND_BACK_REFERENCE, IMGDEC_TOKEN_KIND_LITERAL, IMGDEC_TOKEN_KIND_REPEAT,
 	IMGDEC_TOKEN_KIND_SHIFT, IMGDEC_TOKEN_KIND_ZERO, IMGDEC_TOKEN_RUN_LENGTH_MASK,
-} from '../../../spec/imgdec/stream';
+} from 'bmsx-spec/imgdec/stream';
 import type { CPU } from '../../cpu/cpu';
 import type { DmaWordView, Memory, MemoryByteView } from '../../memory/memory';
 import { MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_MASTER_DMA, type MappedBusSignals } from '../../memory/bus_signals';

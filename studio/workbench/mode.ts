@@ -1,33 +1,33 @@
-import { FONT_VARIANTS } from '../../machine/ts/render/shared/bmsx_font';
+import { FONT_VARIANTS } from 'bmsx-machine/render/shared/bmsx_font';
 import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import type { WorkbenchPreferences } from './services/preferences/preferences';
 import { openHome } from './contrib/home/editor_input';
 import type { StudioSourceContext } from '../common/studio_projects';
 import type { ConversationObserverFactory } from '../common/conversation_observer';
-import type { GameImageCapture, ImageDecoder } from '../../hosts/common/image';
+import type { GameImageCapture, ImageDecoder } from 'bmsx-hosts/common/image';
 import type { AssistantConnectionFactory } from '../common/assistant_protocol';
 import type { GraphLayoutEngineFactory } from './services/graph_layout/engine';
 import type { TestTargetFactory } from '../testing/target';
 import type { PlaySessionFactory } from './services/play/session';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { KeyModifier } from '../../hosts/common/input/text';
-import type { HostAudioOutput } from '../../hosts/common/audio_output';
-import type { Input } from '../../hosts/common/input/manager';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import type { Clipboard } from '../../hosts/common/clipboard';
-import type { HostClock } from '../../hosts/common/clock';
-import { type LogOutput } from '../../hosts/common/log';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
+import type { HostAudioOutput } from 'bmsx-hosts/common/audio_output';
+import type { Input } from 'bmsx-hosts/common/input/manager';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { Clipboard } from 'bmsx-hosts/common/clipboard';
+import type { HostClock } from 'bmsx-hosts/common/clock';
+import { type LogOutput } from 'bmsx-hosts/common/log';
 import type { MicrotaskQueue } from '../common/microtask_queue';
 import type { KeyValueStorage } from '../workspace/key_value_storage';
 import type { WorkspaceRecordProvider } from '../workspace/record_provider';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { WorkbenchDisplay, Viewport } from '../common/viewport';
 import * as constants from '../common/constants';
 import {
 	HOST_IDE_BUTTON,
-} from '../../hosts/common/input/shortcuts';
+} from 'bmsx-hosts/common/input/shortcuts';
 import { api as overlay_api } from '../runtime/overlay_api';
 import {
 	runtimeSourcesSupportIde,

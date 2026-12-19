@@ -1,7 +1,7 @@
-import { decodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
-import { parseCartridgePackage, type CartridgePackage, type RomImage, type RomImageDomain } from 'bmsx/machine/ts/rompack/image';
-import { parseCartHeader } from 'bmsx/machine/ts/rompack/format';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx/machine/ts/spec/bmsx/memory_map';
+import { decodeBinary } from 'bmsx-common/serializer/binencoder';
+import { parseCartridgePackage, type CartridgePackage, type RomImage, type RomImageDomain } from 'bmsx-spec/rompack/image';
+import { parseCartHeader } from 'bmsx-spec/rompack/format';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { decodeBlua32SymbolsImage } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
 import { BLUA32_IMAGE_ID } from 'bmsx/toolchain/ts/rompack/blua32_image';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from 'bmsx/toolchain/ts/rompack/blua32_diagnostics';

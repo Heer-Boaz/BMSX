@@ -1,25 +1,25 @@
-import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
-import { FrameLoopState } from '../../machine/ts/machine/runtime/frame/loop';
-import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+import { valuePayload, type Value } from 'bmsx-spec/blua32/value';
+import { FrameLoopState } from 'bmsx-machine/machine/runtime/frame/loop';
+import { MAX_CPU_SLICE_CYCLES } from 'bmsx-machine/machine/runtime/cpu_executor';
 import { runToFrameCount } from '../helpers/cpu_execution';
-import { Input } from '../../hosts/common/input/manager';
-import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
-import { HeadlessInputHub } from '../../hosts/node/headless/input';
-import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { Input } from 'bmsx-hosts/common/input/manager';
+import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
+import { HeadlessInputHub } from 'bmsx-hosts/node/headless/input';
+import type { FrameState } from 'bmsx-machine/machine/runtime/frame/state';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { AcceptedInterruptKind, CPU } from '../../machine/ts/machine/cpu/cpu';
-import { RunResult } from '../../machine/ts/machine/cpu/run_result';
-import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { AcceptedInterruptKind, CPU } from 'bmsx-machine/machine/cpu/cpu';
+import { RunResult } from 'bmsx-machine/machine/cpu/run_result';
+import { ExecutionAddressSpace } from 'bmsx-machine/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 import {
 	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat, valueNil,
-} from '../../machine/ts/machine/cpu/values/value';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+} from 'bmsx-machine/machine/cpu/values/value';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import {
 	COP0_CAUSE,
 	COP0_EXEC,
@@ -27,7 +27,7 @@ import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
 	CPU_STATUS_SYSTEM_ENTRY,
-} from '../../machine/ts/spec/blua32/cop0';
+} from 'bmsx-spec/blua32/cop0';
 import {
 	BUS_FAULT_ACCESS_READ,
 	BUS_FAULT_ACCESS_U8,
@@ -39,31 +39,31 @@ import {
 	IO_SYS_BUS_FAULT_ADDR,
 	IO_SYS_BUS_FAULT_CODE,
 	IRQ_VBLANK,
-} from '../../machine/ts/spec/bmsx/io';
-import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
-import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
-import { Machine } from '../../machine/ts/machine/machine';
-import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from '../../machine/ts/machine/save_state';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, IO_WORD_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
+} from 'bmsx-spec/bmsx/io';
+import { IrqController } from 'bmsx-machine/machine/devices/irq/controller';
+import { DmaController } from 'bmsx-machine/machine/devices/dma/controller';
+import { Machine } from 'bmsx-machine/machine/machine';
+import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from 'bmsx-machine/machine/save_state';
+import { Memory } from 'bmsx-machine/machine/memory/memory';
+import { CART_ROM_BASE, IO_WORD_SIZE, RAM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from 'bmsx-spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import {
 	CpuExecutionResult,
 	CpuExecutionState,
-} from '../../machine/ts/machine/runtime/cpu_executor';
-import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+} from 'bmsx-machine/machine/runtime/cpu_executor';
+import { DeviceScheduler } from 'bmsx-machine/machine/scheduler/device';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, linkTestBlua32Pair, type TestBlua32Image, type TestBlua32ImagePair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import {
 	ALL_EXECUTION_DOMAINS_MASK,
 	executionDomainBit,
 	SYSTEM_EXECUTION_DOMAIN_MASK,
-} from '../../machine/ts/spec/blua32/execution_domain';
+} from 'bmsx-spec/blua32/execution_domain';
 
-import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { Bc } from 'bmsx-spec/blua32/bytecode';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 /** The address of word `word` of a function's body, behind its header word. */
 function bodyPc(image: Blua32ImageLayout, functionIndex: number, word = 0): number {

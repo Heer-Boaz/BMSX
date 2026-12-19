@@ -1,4 +1,4 @@
-import { create_rect_bounds, write_rect_bounds } from '../../../../machine/ts/common/rect';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import type { WorkbenchGraphNodeDragFeedback, WorkbenchGraphDragSession } from '../../ui/graph/drag';
 import type { WorkbenchGraphViewport } from '../../ui/graph/viewport';

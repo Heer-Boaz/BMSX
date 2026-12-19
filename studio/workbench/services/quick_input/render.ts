@@ -1,5 +1,5 @@
 import { drawQuickPickRows, layoutQuickPickRows } from './list_render';
-import { write_rect_bounds } from '../../../../machine/ts/common/rect';
+import { write_rect_bounds } from 'bmsx-common/rect';
 import * as constants from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
 import { appendMeasuredTruncationMarker } from '../../../common/text';

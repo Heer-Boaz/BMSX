@@ -2,10 +2,10 @@ import { extractSourceRangeText } from './source_text';
 import {
 	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionSD,
 	readInstructionWord,
-} from '../../../machine/ts/spec/blua32/instruction_format';
-import { BC_MODE_A, BC_MODE_B, BC_MODE_CD, Bc, BcMode, bcHasB } from '../../../machine/ts/spec/blua32/bytecode';
+} from 'bmsx-spec/blua32/instruction_format';
+import { BC_MODE_A, BC_MODE_B, BC_MODE_CD, Bc, BcMode, bcHasB } from 'bmsx-spec/blua32/bytecode';
 import { BC_NAMES } from '../lua/opcode_metadata';
-import { BLUA32_PROTO_SIZE } from '../../../machine/ts/spec/blua32/image_format';
+import { BLUA32_PROTO_SIZE } from 'bmsx-spec/blua32/image_format';
 import { numberConstantText } from '../lua/number';
 import {
 	blua32FunctionIndexAtAddress,

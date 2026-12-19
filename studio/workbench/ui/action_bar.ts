@@ -1,11 +1,11 @@
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import { create_rect_bounds, write_rect_bounds } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
 import { editorCommandTitle } from '../../commands/catalog';
 import type { EditorCommandId } from '../../common/commands';
 import { WORKBENCH_MENUS, type WorkbenchActionMenuId, type WorkbenchMenuCommandItem, type WorkbenchMenuItem } from './menu/registry';
 import type { WorkbenchMenuEntry, WorkbenchMenuPresentation, WorkbenchMenuProjection } from './menu/model';
 import { WorkbenchActionBarPresentation } from './action_bar_presentation';
-import type { BFont } from '../../../machine/ts/render/shared/bitmap_font';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import { WORKBENCH_ICON_SIZE, type WorkbenchIcon } from './icon';
 
 export const WORKBENCH_ACTION_BAR_ITEM_PADDING_X = 3;

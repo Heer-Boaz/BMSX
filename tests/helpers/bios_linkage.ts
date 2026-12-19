@@ -1,9 +1,9 @@
 import { BIOS_DATA_OBJECTS } from './blua32';
-import { writeLE32 } from '../../machine/ts/common/endian';
+import { writeLE32 } from 'bmsx-common/endian';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { CART_ROM_MAGIC } from '../../machine/ts/spec/bmsx/rom_package';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { CART_ROM_MAGIC } from 'bmsx-spec/bmsx/rom_package';
 import {
 	BMSX_ROM_BOOT_HEADER_SIZE,
 	BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET,
@@ -11,7 +11,7 @@ import {
 	BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_IRQ_FUNCTION_ADDRESS_OFFSET,
 	BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET,
-} from '../../machine/ts/spec/bmsx/rom_header';
+} from 'bmsx-spec/bmsx/rom_header';
 import { parseLuaChunk } from './cpu_test_harness';
 import { biosModules } from './required_modules';
 

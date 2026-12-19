@@ -1,4 +1,4 @@
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 export type CodeHoverTooltip = {
 	readonly contentLines: readonly string[];

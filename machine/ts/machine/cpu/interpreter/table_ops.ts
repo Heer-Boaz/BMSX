@@ -2,9 +2,9 @@ import {
 	LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP,
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_READ_ONLY_TABLE, LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_UNKNOWN,
-} from '../../../spec/blua32/cop0';
-import { CALL_KEY, LENGTH_KEY } from '../../../spec/blua32/machine_strings';
-import { ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/cop0';
+import { CALL_KEY, LENGTH_KEY } from 'bmsx-spec/blua32/machine_strings';
+import { ValueTag, valuePayload, valueTag, valueTagIsFunction, type Value } from 'bmsx-spec/blua32/value';
 import type { CPU } from '../cpu';
 import { LuaExecutionError } from '../errors';
 import { FRAME_CONT_CAT, FRAME_CONT_NOP, FRAME_CONT_RA, FRAME_IMPLICIT_RESULT, type CallFrame } from '../frames/call_state';

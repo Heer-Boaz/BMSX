@@ -1,6 +1,6 @@
 import { applyInlineFieldEditing } from '../../../editor/ui/inline/text_field';
 import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown } from '../../keyboard/key_input';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { CodeEditorLineJump } from '../../../workbench/contrib/code_editor/find/line_jump';
 
 export function handleLineJumpInput(input: KeyInputEvent, lineJump: CodeEditorLineJump): void {

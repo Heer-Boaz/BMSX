@@ -6,7 +6,7 @@
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/devices/input/contracts.h"
 #include "machine/runtime/runtime.h"
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 
 #include <memory>
 #include <optional>

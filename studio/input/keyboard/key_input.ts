@@ -1,4 +1,4 @@
-import { KeyModifier, type KeyInputEvent, type ModifierState } from '../../../hosts/common/input/text';
+import { KeyModifier, type KeyInputEvent, type ModifierState } from 'bmsx-hosts/common/input/text';
 
 export function isKeyJustPressed(code: string, event: KeyInputEvent): boolean {
 	return event.code === code && event.down && !event.repeat && !event.consumed;

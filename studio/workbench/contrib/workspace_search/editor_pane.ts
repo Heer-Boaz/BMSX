@@ -1,8 +1,8 @@
 import { PointerClickSequence } from '../../../input/pointer/click_sequence';
 import { EMPTY_STATUS_ITEMS } from '../../common/status_bar';
-import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { create_rect_bounds, point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import type { EditorCommandRunner } from '../../../common/commands';
 import { DOUBLE_CLICK_MAX_INTERVAL_MS } from '../../../common/constants';
 import { showEditorMessage } from '../../../common/feedback_state';

@@ -1,11 +1,11 @@
-import { type Value } from '../../machine/ts/spec/blua32/value';
+import { type Value } from 'bmsx-spec/blua32/value';
 import { readRuntimeStackFrames, type RuntimeStackTraceFrame } from './stack_trace';
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
-import type { HostRewind } from '../../hosts/common/rewind';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { isTruthy, valueBool, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/values/value';
-import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../machine/ts/spec/bmsx/io';
+import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import type { HostRewind } from 'bmsx-hosts/common/rewind';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import { isTruthy, valueBool, valueInteger, valueString, valueTable } from 'bmsx-machine/machine/cpu/values/value';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
 import type { RuntimeFaultState } from './fault_state';
 import { scheduleRuntimeGuestCall } from './guest_call';

@@ -7,7 +7,7 @@ import type { CodeEditorLineJump } from '../../find/line_jump';
 import type { RenameController } from '../../rename/controller';
 import type { SourceInlineBars } from '../../inline_bar/source_inline_bars';
 import type { CodeEditorControl } from '../../../../../editor/ui/code_editor_control';
-import type { RectBounds } from '../../../../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
 
 const drawSearchResultRow = (code: CodeEditorControl, entry: SearchResultEntry, rowTop: number, bounds: Readonly<RectBounds>, selected: boolean, hovered: boolean): void => {
 	const paddingX = bounds.left + constants.QUICK_OPEN_RESULT_PADDING_X;

@@ -1,5 +1,5 @@
-import type { FileSemanticData } from '../../../../toolchain/ts/lua/semantic/model';
-import type { LuaExpression, LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { LuaExpression, LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceNode } from './model';
 import type { StateMachineSourceSlot } from './state_machine_model';
 import { appendBehaviorSourcePath, behaviorSourceFieldSegment, buildResolvedTableSection, buildTableArraySection,

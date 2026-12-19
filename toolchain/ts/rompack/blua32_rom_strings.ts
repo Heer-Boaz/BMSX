@@ -1,7 +1,6 @@
-import { writeByteString } from '../../../machine/ts/common/byte_string';
-import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
-import { hashText } from '../../../machine/ts/common/hash';
-import { nextPowerOfTwo } from '../../../machine/ts/machine/common/numeric';
+import { writeByteString } from 'bmsx-common/byte_string';
+import { readLE32, writeLE32 } from 'bmsx-common/endian';
+import { hashText } from 'bmsx-common/hash';
 import {
 	BLUA32_STRING_HASH_OFFSET,
 	BLUA32_STRING_LENGTH_OFFSET,
@@ -10,8 +9,8 @@ import {
 	BLUA32_STRING_RECORD_HEADER_SIZE,
 	BLUA32_STRING_RECORD_KIND,
 	BLUA32_STRING_RECORD_ROM_FLAG,
-} from '../../../machine/ts/spec/blua32/image_format';
-import { MACHINE_STRING_TEXTS, MachineString, machineString } from '../../../machine/ts/spec/blua32/machine_strings';
+} from 'bmsx-spec/blua32/image_format';
+import { MACHINE_STRING_TEXTS, MachineString, machineString } from 'bmsx-spec/blua32/machine_strings';
 import { alignBlua32ImageOffset, type Blua32ImageBase } from './blua32_image';
 
 /**
@@ -47,7 +46,7 @@ export class Blua32RomStringLayout {
 	}
 
 	public addressOf(value: string): number { return this.own.get(value) ?? this.external.get(value)!; }
-	public bucketCount(): number { return nextPowerOfTwo(Math.max(1, this.own.size)); }
+	public bucketCount(): number { const size = this.own.size; return size <= 1 ? 1 : 2 ** (32 - Math.clz32(size - 1)); }
 
 	// Records are linked in address order, so each chain runs toward lower addresses.
 	public write(bytes: Uint8Array, base: number, bucketOffset: number, bucketCount: number): void {

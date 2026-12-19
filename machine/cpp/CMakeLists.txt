@@ -237,9 +237,9 @@ add_library(bmsx_blua32_spec STATIC
 )
 
 add_library(bmsx_rom_image STATIC
-	rompack/format.cpp
-	rompack/image.cpp
-	rompack/manifest.cpp
+	spec/rompack/format.cpp
+	spec/rompack/image.cpp
+	spec/rompack/manifest.cpp
 )
 
 target_link_libraries(bmsx_rom_image PUBLIC bmsx_binary_codec)
@@ -284,7 +284,7 @@ add_library(bmsx_core STATIC
 	machine/cpu/interpreter/dispatch.cpp
 	machine/cpu/interpreter/numeric_for.cpp
 	machine/cpu/interpreter/table_ops.cpp
-	machine/cpu/values/numeral.cpp
+	spec/blua32/numeral.cpp
 	machine/cpu/values/string_pool.cpp
 	machine/cpu/values/table.cpp
 	machine/cpu/values/value.cpp
@@ -402,10 +402,10 @@ endif()
 set(SCALABLE_FONT_PIXELS "${CMAKE_CURRENT_BINARY_DIR}/generated/render/host_overlay/scalable_font_pixels.h")
 add_custom_command(OUTPUT "${SCALABLE_FONT_PIXELS}"
 	COMMAND ${CMAKE_COMMAND}
-		-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/../../hosts/fonts/jetbrains_mono/scalable_font.rgba
+		-DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/../ts/render/host_overlay/jetbrains_mono/scalable_font.rgba
 		-DOUTPUT=${SCALABLE_FONT_PIXELS} -DSYMBOL=SCALABLE_FONT_PIXELS
 		-P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_bytes.cmake
-	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../../hosts/fonts/jetbrains_mono/scalable_font.rgba
+	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../ts/render/host_overlay/jetbrains_mono/scalable_font.rgba
 		${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_bytes.cmake
 	VERBATIM
 )

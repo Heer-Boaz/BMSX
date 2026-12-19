@@ -1,5 +1,5 @@
-import { parseCartHeader } from '../../machine/ts/rompack/format';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { parseCartHeader } from 'bmsx-spec/rompack/format';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { StudioSourceContext } from '../common/studio_projects';
 import type { RomToolingPackage } from 'cartlib/tools/assets';
 import type { RomToolingLayer } from 'cartlib/tools/loader';
@@ -12,11 +12,11 @@ import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
-} from '../../toolchain/ts/rompack/blua32_media';
-import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
-import { readBlua32BiosImports, type Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
+} from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageLayout } from 'bmsx/toolchain/ts/rompack/blua32_image';
+import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
+import type { Blua32SymbolsImage } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
 
 export const enum Blua32GlobalRegisterFile { Global = 1, System = 2 }
 

@@ -3,7 +3,7 @@
  * source-specific input contracts. The machine ICU only sees raw snapshot words.
  */
 
-import type { InputControllerPadSnapshot, InputControllerSnapshot } from '../../../machine/ts/machine/devices/input/contracts';
+import type { InputControllerPadSnapshot, InputControllerSnapshot } from 'bmsx-machine/machine/devices/input/contracts';
 import { GAMEPAD_BUTTON_IDS } from './gamepad_buttons';
 
 // Host-owned input vocabulary. The machine ICU only sees raw snapshot words;

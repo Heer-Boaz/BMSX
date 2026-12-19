@@ -1,5 +1,5 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { copy_rect_bounds, create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { WORKBENCH_SPLIT_SIZE, WorkbenchSplitView } from '../../ui/split_view';
 
 export type EditorGroupDirection = 'left' | 'right' | 'up' | 'down';

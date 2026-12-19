@@ -1,4 +1,4 @@
-import { MemoryAccessKind } from '../../../machine/ts/spec/blua32/memory_access_kind';
+import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
 
 export function getMemoryAccessKindForName(name: string): MemoryAccessKind | null {
 	switch (name) {

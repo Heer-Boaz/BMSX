@@ -1,7 +1,7 @@
 #pragma once
 
 #include "machine/devices/cartridge/contracts.h"
-#include "rompack/image.h"
+#include "spec/rompack/image.h"
 
 namespace bmsx {
 

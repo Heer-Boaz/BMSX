@@ -1,8 +1,8 @@
-import { buildLuaSemanticFrontendFromSnapshot, type LuaSemanticFrontend } from '../../../../../../toolchain/ts/lua/semantic/frontend';
-import type { LuaBuiltinDescriptor, LuaSymbolEntry } from '../../../../../../toolchain/ts/lua/semantic_contracts';
-import type { LuaSemanticWorkspaceSnapshot } from '../../../../../../toolchain/ts/lua/semantic/model';
+import { buildLuaSemanticFrontendFromSnapshot, type LuaSemanticFrontend } from 'bmsx/toolchain/ts/lua/semantic/frontend';
+import type { LuaBuiltinDescriptor, LuaSymbolEntry } from 'bmsx/toolchain/ts/lua/semantic_contracts';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
 
-export { LuaSemanticWorkspace } from '../../../../../../toolchain/ts/lua/semantic/model';
+export { LuaSemanticWorkspace } from 'bmsx/toolchain/ts/lua/semantic/model';
 
 export type LuaSemanticFrontendEnvironment = {
 	readonly builtinDescriptors?: readonly LuaBuiltinDescriptor[];

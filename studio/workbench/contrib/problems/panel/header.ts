@@ -1,5 +1,5 @@
-import { create_rect_bounds, write_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
-import type { BFont } from '../../../../../machine/ts/render/shared/bitmap_font';
+import { create_rect_bounds, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
+import type { BFont } from 'bmsx-machine/render/shared/bitmap_font';
 import type { EditorCommandRunner } from '../../../../common/commands';
 import { PROBLEMS_PANEL_HEADER_PADDING_X } from '../../../../common/constants';
 import { truncateMeasuredText } from '../../../../common/text';

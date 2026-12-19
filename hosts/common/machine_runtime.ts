@@ -1,13 +1,13 @@
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { gxGpuDisplayModeScreenWidth, gxGpuVerticalVisibleLines } from '../../machine/ts/machine/devices/gx/gpu_display';
-import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
-import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
-import { RenderPassLibrary } from '../../machine/ts/render/backend/pass/library';
-import { Font } from '../../machine/ts/render/shared/bmsx_font';
-import { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import type { VideoOutput } from '../../machine/ts/render/video_output';
-import type { GPUBackend } from '../../machine/ts/render/backend/backend';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { gxGpuDisplayModeScreenWidth, gxGpuVerticalVisibleLines } from 'bmsx-machine/machine/devices/gx/gpu_display';
+import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
+import { parseSystemRomImage } from 'bmsx-spec/rompack/image';
+import type { InputControllerInputSource } from 'bmsx-machine/machine/devices/input/contracts';
+import { RenderPassLibrary } from 'bmsx-machine/render/backend/pass/library';
+import { Font } from 'bmsx-machine/render/shared/bmsx_font';
+import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import type { VideoOutput } from 'bmsx-machine/render/video_output';
+import type { GPUBackend } from 'bmsx-machine/render/backend/backend';
 import { cartridgeMediaFromImage } from './cartridge_media';
 
 export function initializeMachineRuntime(

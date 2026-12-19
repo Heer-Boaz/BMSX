@@ -1,7 +1,7 @@
 import { getPressedState, Input, makeButtonState } from './manager';
 import { inputBindingId, type ButtonState, type KeyboardButtonId, type KeyboardInputHandler, type KeyOrButtonId2ButtonState } from './models';
 import type { HostClock } from '../clock';
-import { INPUT_CONTROLLER_KEY_WORD_COUNT } from '../../../machine/ts/machine/devices/input/contracts';
+import { INPUT_CONTROLLER_KEY_WORD_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
 import { HID_MODIFIER_FIRST_USAGE, HID_MODIFIER_MASK_ALT, HID_MODIFIER_MASK_CONTROL, HID_MODIFIER_MASK_SHIFT, hidKeyUsageForCode } from './hid_keys';
 import { KeyInputSource, KeyModifier } from './text';
 

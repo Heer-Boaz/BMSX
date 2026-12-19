@@ -2,7 +2,7 @@ import type { CodeEditorControl } from '../../../../../editor/ui/code_editor_con
 import { insertText } from '../../../../../editor/editing/text_editing_and_selection';
 import * as TextEditing from '../../../../../editor/editing/text_editing_and_selection';
 import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isShiftDown, isKeyDown } from '../../../../../input/keyboard/key_input';
-import type { KeyInputEvent } from '../../../../../../hosts/common/input/text';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 
 export function handleEditorEditingKeys(code: CodeEditorControl, playerInput: KeyInputEvent): void {
 	const ctrlDown = isCtrlDown(playerInput);

@@ -1,6 +1,6 @@
-import type { PlayerInput } from '../../../hosts/common/input/player';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
 
-import { PointerButton, type PointerButtons } from '../../../hosts/common/input/pointer_event';
+import { PointerButton, type PointerButtons } from 'bmsx-hosts/common/input/pointer_event';
 
 const BUTTONS = [
 	{ code: 'pointer_primary', bit: PointerButton.Primary },

@@ -1,9 +1,9 @@
 import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
 import type { EditorGroupView } from '../../services/editor/editor_group';
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
-import { point_in_rect, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
+import { point_in_rect, type RectBounds } from 'bmsx-common/rect';
 import type { IdeCommandController } from '../../../commands/controller';
 import type { EditorCommandId } from '../../../common/commands';
 import { showEditorMessage } from '../../../common/feedback_state';

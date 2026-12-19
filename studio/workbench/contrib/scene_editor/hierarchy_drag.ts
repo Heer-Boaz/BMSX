@@ -1,4 +1,4 @@
-import { KeyModifier } from '../../../../hosts/common/input/text';
+import { KeyModifier } from 'bmsx-hosts/common/input/text';
 import type { WorkbenchTreeDragSession } from '../../ui/tree_drag';
 import { measureText } from '../../../editor/common/text/layout';
 import { editorViewState } from '../../../editor/ui/view/state';

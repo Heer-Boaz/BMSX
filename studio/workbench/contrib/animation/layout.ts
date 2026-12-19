@@ -3,7 +3,7 @@ import { editorViewState } from '../../../editor/ui/view/state';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';
 import { editorCommandTitle } from '../../../commands/catalog';
 import { truncateMeasuredText } from '../../../common/text';
-import { write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import { layoutWorkbenchActionBar, WORKBENCH_ACTION_BAR_ICON_MIN_WIDTH, WORKBENCH_ACTION_BAR_ITEM_PADDING_X, WORKBENCH_ACTION_BAR_ITEM_SPACING } from '../../ui/action_bar';
 import { clampWorkbenchListScroll, layoutWorkbenchList } from '../../ui/list_view';
 import { layoutWorkbenchPropertyTree, measureWorkbenchPropertyTreeMinimumWidth } from '../../ui/property_tree';

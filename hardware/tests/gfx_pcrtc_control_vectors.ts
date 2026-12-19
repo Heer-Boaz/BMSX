@@ -1,6 +1,6 @@
 // System-edge ordering oracle from the actual TS PCRTC implementation.
-import { GxGpuPcrtc } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
-import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from '../../machine/ts/spec/gx/pcrtc';
+import { GxGpuPcrtc } from 'bmsx-machine/machine/devices/gx/gpu_pcrtc';
+import { GX_GPU_PCRTC_RESET_CONFIG_WORDS } from 'bmsx-spec/gx/pcrtc';
 const count=16384, d=new GxGpuPcrtc();let seed=0x49f70b65;
 function rnd(){seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;return seed>>>0;}
 function w(x:number){return (x>>>0).toString(16).padStart(8,'0');}

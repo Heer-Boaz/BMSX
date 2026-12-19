@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { CART_ROM_HEADER_SIZE } from 'bmsx/machine/ts/spec/bmsx/rom_package';
+import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
 import { generateRomAssets } from '../tools/convert';
 import { linkAssetRom } from './helpers/asset_rom';

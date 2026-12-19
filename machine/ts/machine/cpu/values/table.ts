@@ -1,19 +1,19 @@
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD, tableHashCapacity,
-} from '../../../spec/blua32/table_format';
-import { INDEX_KEY, NEW_INDEX_KEY } from '../../../spec/blua32/machine_strings';
+} from 'bmsx-spec/blua32/table_format';
+import { INDEX_KEY, NEW_INDEX_KEY } from 'bmsx-spec/blua32/machine_strings';
 import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
-} from '../../../spec/blua32/value';
+} from 'bmsx-spec/blua32/value';
 import { HEAP_NIL_NODE_OFFSET } from '../heap/heap_allocator';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from '../heap/gc_object';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../../spec/blua32/cop0';
+import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from 'bmsx-spec/blua32/cop0';
 import { RomTables } from './rom_table';
 import { LuaExecutionError } from '../errors';
 import { LuaAllocationRecovery } from '../heap/lua_heap';
 import type { GcHeap } from '../heap/gc_heap';
-import { readLE32, writeLE32 } from '../../../common/endian';
+import { readLE32, writeLE32 } from 'bmsx-common/endian';
 import type { StringId } from './string_pool';
 import { asInteger, isNil, valueInteger, valueIsNaN, valueNil, valueString, valueTable } from './value';
 import type { ValueSlots, ValueWriteTarget } from './value_slots';

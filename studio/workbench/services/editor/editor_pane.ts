@@ -1,6 +1,6 @@
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
-import type { RectBounds } from '../../../../machine/ts/common/rect';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
+import type { RectBounds } from 'bmsx-common/rect';
 import type { PointerInputSnapshot, WheelInputSnapshot } from '../../../common/models';
 import type { EditorTextSelection } from '../../../editor/navigation/text_selection';
 import type { EditorPaneSelection } from './editor_selection';

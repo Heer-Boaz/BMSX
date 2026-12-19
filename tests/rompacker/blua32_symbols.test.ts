@@ -2,7 +2,7 @@ import { LexicalDeclarationKind, StaticDeclarationKind } from '../../toolchain/t
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import {
 	blua32InlineCallSitesAtPc,
 	blua32SlotLiveAtPc,

@@ -1,5 +1,5 @@
 import type { HostAudioOutput } from './audio_output';
-import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 
 export const enum RuntimeTaskKind { Mutation, History }
 

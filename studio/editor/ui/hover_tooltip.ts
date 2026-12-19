@@ -1,14 +1,14 @@
-import { clamp } from '../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 import { api } from '../../runtime/overlay_api';
 import * as constants from '../../common/constants';
 import { drawEditorText } from '../render/text_renderer';
 import type { PointerPosition } from '../../common/models';
 import { ensureVisualLines } from '../common/text/layout';
 import { getCodeAreaBounds, resolvePointerTextPosition } from './view/view';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import type { CodeHoverTooltip } from '../contrib/hover/state';
 import type { CodeEditorControl } from './code_editor_control';
-import { write_rect_bounds } from '../../../machine/ts/common/rect';
+import { write_rect_bounds } from 'bmsx-common/rect';
 
 export function drawHoverTooltip(code: CodeEditorControl, codeTop: number, codeBottom: number, textLeft: number): void {
 	const tooltip = code.hoverTooltip;

@@ -1,5 +1,5 @@
 import type { ClipboardImageData } from '../common/clipboard';
-import type { RgbaImage } from '../../machine/ts/render/image';
+import type { RgbaImage } from 'bmsx-common/rgba_image';
 import type { CapturedSurfaceImage, ImageDecoder, PngImageEncoder } from '../common/image';
 
 /** Call immediately after presentation, before a discardable drawing buffer is cleared. */

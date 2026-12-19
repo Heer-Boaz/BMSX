@@ -1,8 +1,8 @@
-import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
+import { OffscreenVideoOutput } from 'bmsx-hosts/common/offscreen_video_output';
 import { OverlayRenderer } from '../../runtime/overlay_renderer';
-import { VideoPresenter } from '../../../machine/ts/render/video_presenter';
-import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
+import { VideoPresenter } from 'bmsx-machine/render/video_presenter';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 
 export function createHostOverlayFixture(width: number, height: number) {
 	const backend = new HeadlessGPUBackend(width, height, PSX_MACHINE_SPEC.gxGpuVramBytes);

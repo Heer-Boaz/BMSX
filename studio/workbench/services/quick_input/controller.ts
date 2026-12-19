@@ -1,9 +1,9 @@
 import { pointerHover } from '../../../input/pointer/hover';
 import type { ContextMenuController } from '../context_menu/controller';
-import { PointerButton } from '../../../../hosts/common/input/pointer_event';
+import { PointerButton } from 'bmsx-hosts/common/input/pointer_event';
 import { pointerCapture, type PointerCaptureTarget } from '../../../input/pointer/capture';
-import { create_rect_bounds, point_in_rect } from '../../../../machine/ts/common/rect';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
+import { create_rect_bounds, point_in_rect } from 'bmsx-common/rect';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import { DisposableStore, type ILifetime } from '../../../common/lifecycle';
 import type { PointerInputSnapshot } from '../../../common/models';
 import * as constants from '../../../common/constants';

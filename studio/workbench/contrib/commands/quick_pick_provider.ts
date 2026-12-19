@@ -1,4 +1,4 @@
-import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
+import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { CaseFoldedText } from '../../../common/search_text';
 import { WordMatcher } from '../../../common/word_matcher';
 import type { EditorCommandId } from '../../../common/commands';

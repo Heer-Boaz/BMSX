@@ -15,29 +15,24 @@ import { renderStudioPage, STANDALONE_STUDIO_CONFIGURATION, STUDIO_CONFIGURATION
 
 const MACHINE_RUNTIME_SOURCE_ROOTS = [
 	'machine/ts',
-	'hosts/fonts',
 	'package.json',
 	'scripts/products/browser_build.ts',
 ] as const;
 const BROWSER_PLAYER_SOURCE_ROOTS = [
 	'hosts/browser',
-	'hosts/fonts',
 	'package.json',
 	'hosts/common',
 	'machine/ts',
-	'runtime',
 	'scripts/products/browser_build.ts',
 ] as const;
 // Studio's entry points, by package name through its exports.
 const packages = createRequire(import.meta.url);
 const BROWSER_STUDIO_SOURCE_ROOTS = [
 	'hosts/browser',
-	'hosts/fonts',
 	'package.json',
 	'hosts/common',
 	'studio',
 	'machine/ts',
-	'runtime',
 	'scripts/products/browser_build.ts',
 	'toolchain/ts',
 	'package-lock.json',

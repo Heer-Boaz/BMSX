@@ -7,15 +7,15 @@ import { computeRuntimeErrorOverlayMaxWidth, ensureVisualLines } from '../common
 import type { RuntimeErrorDetails } from '../../runtime/fault_state';
 import type { SourceStackTraceFrame } from '../../runtime/stack_trace';
 import type { RuntimeErrorOverlay } from '../contrib/runtime_error/model';
-import type { RectBounds } from '../../../machine/ts/common/rect';
-import { point_in_rect } from '../../../machine/ts/common/rect';
+import type { RectBounds } from 'bmsx-common/rect';
+import { point_in_rect } from 'bmsx-common/rect';
 import { api } from '../../runtime/overlay_api';
 import { centerCursorVertically, revealCursor, updateDesiredColumn } from '../ui/view/caret/caret';
 import * as constants from '../../common/constants';
 import { rebuildRuntimeErrorOverlayView } from '../contrib/runtime_error/overlay';
 import { resetBlinkState } from '../ui/view/caret/blink';
 import { formatRuntimeErrorLocation } from '../../runtime/error_format';
-import { splitText } from '../../../machine/ts/common/text_lines';
+import { splitText } from '../../common/text_lines';
 import { resolveThemeTokenColor } from '../../theme/tokens';
 
 export interface ErrorOverlayBounds {

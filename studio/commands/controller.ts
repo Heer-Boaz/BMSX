@@ -7,10 +7,10 @@ import { executeClipboardAction } from '../input/clipboard';
 import type { RuntimeTransport } from '../runtime/transport';
 import type { RunTargetSelection } from '../workbench/services/execution/run_target';
 import { navigationState } from '../navigation/navigation_history';
-import { HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
+import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
 import type { BootService } from '../workbench/services/execution/boot';
-import type { HostClock } from '../../hosts/common/clock';
-import type { LogOutput } from '../../hosts/common/log';
+import type { HostClock } from 'bmsx-hosts/common/clock';
+import type { LogOutput } from 'bmsx-hosts/common/log';
 import type { CartEditor } from '../cart_editor';
 import type { EditorCommandId } from '../common/commands';
 import type { EditorInput } from '../workbench/common/editor_inputs';
@@ -29,7 +29,7 @@ import { saveTextFileFromCommand } from './source_save';
 import { type RuntimeSourceState } from '../runtime/sources';
 import type { RuntimeFaultState } from '../runtime/fault_state';
 import type { OverlayRenderer } from '../runtime/overlay_renderer';
-import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
+import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import {
 	resumeRuntimeDebugger, RuntimeDebuggerResumeMode,
 	type RuntimeDebuggerState,

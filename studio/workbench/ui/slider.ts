@@ -1,5 +1,5 @@
-import { create_rect_bounds, write_rect_bounds } from '../../../machine/ts/common/rect';
-import { clamp, clamp01 } from '../../../machine/ts/common/clamp';
+import { create_rect_bounds, write_rect_bounds } from 'bmsx-common/rect';
+import { clamp, clamp01 } from 'bmsx-common/clamp';
 
 /** Numeric range and pixel mapping; readback is separate from user input. */
 export class WorkbenchSlider {

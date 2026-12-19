@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { FRAME_IMPLICIT_RESULT } from '../../../machine/ts/machine/cpu/frames/call_state';
-import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { parseSystemRomImage, parseCartridgePackage } from '../../../machine/ts/rompack/image';
-import { cartridgeMediaFromPackage } from '../../../hosts/common/cartridge_media';
-import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../../machine/ts/spec/bmsx/io';
-import { captureRuntimeSaveState, applyRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
-import { encodeRuntimeSaveState, decodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
-import { HistoryMode, HistorySeekResult } from '../../../machine/ts/machine/runtime/history/history';
+import { FRAME_IMPLICIT_RESULT } from 'bmsx-machine/machine/cpu/frames/call_state';
+import { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { parseSystemRomImage, parseCartridgePackage } from 'bmsx-spec/rompack/image';
+import { cartridgeMediaFromPackage } from 'bmsx-hosts/common/cartridge_media';
+import { HeadlessGPUBackend } from 'bmsx-machine/render/headless/backend';
+import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
+import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
+import { captureRuntimeSaveState, applyRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
+import { encodeRuntimeSaveState, decodeRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state/codec';
+import { HistoryMode, HistorySeekResult } from 'bmsx-machine/machine/runtime/history/history';
 import { observeReplay } from './observation';
-import { type InputControllerSnapshot as Snapshot } from '../../../machine/ts/machine/devices/input/contracts';
+import { type InputControllerSnapshot as Snapshot } from 'bmsx-machine/machine/devices/input/contracts';
 
 async function main(): Promise<void> {
 	const [systemPath, cartPath, outputPrefix] = process.argv.slice(2);

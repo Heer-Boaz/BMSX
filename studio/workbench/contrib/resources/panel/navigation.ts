@@ -1,4 +1,4 @@
-import { clamp } from '../../../../../machine/ts/common/clamp';
+import { clamp } from 'bmsx-common/clamp';
 
 export function resourcePanelIndexAtRelativeY(scroll: number, relativeY: number, lineHeight: number, itemCount: number): number {
 	const index = (scroll | 0) + ((relativeY / lineHeight) | 0);

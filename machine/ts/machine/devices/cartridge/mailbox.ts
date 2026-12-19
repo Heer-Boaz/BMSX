@@ -7,7 +7,7 @@ import {
 	CARTRIDGE_MAILBOX_IRQ_ACK_OFFSET,
 	CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING,
 	CARTRIDGE_MAILBOX_STATUS_OFFSET,
-} from '../../../spec/bmsx/cartridge';
+} from 'bmsx-spec/bmsx/cartridge';
 
 import {
 	CARTRIDGE_CARD_DREQ_READ,

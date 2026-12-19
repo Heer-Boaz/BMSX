@@ -5,7 +5,7 @@ import { encodeScreenshotPng } from './screenshot';
 import {
 	HeadlessGPUBackend,
 	type HeadlessPresentedFrame,
-} from '../../../machine/ts/render/headless/backend';
+} from 'bmsx-machine/render/headless/backend';
 
 export interface ScheduledHeadlessCapture {
 	dueTimeMs: number;

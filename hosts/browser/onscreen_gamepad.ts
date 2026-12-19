@@ -2,7 +2,7 @@ import type { GamepadDevice, InputEventSink } from '../common/input/contracts';
 import type { HostClock } from '../common/clock';
 import type { BrowserVibration } from './vibration';
 import { GAMEPAD_BUTTON_IDS } from '../common/input/gamepad_buttons';
-import { InputControllerGamepadButtonBit } from '../../machine/ts/machine/devices/input/contracts';
+import { InputControllerGamepadButtonBit } from 'bmsx-machine/machine/devices/input/contracts';
 import { contactIntersectsCircle, contactIntersectsRoundedCircularArc, pointDistanceToRoundedCircularArc,
 	type RoundedCircularArc } from './touch_geometry';
 

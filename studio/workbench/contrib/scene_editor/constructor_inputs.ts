@@ -1,6 +1,6 @@
-import { LuaSyntaxKind } from '../../../../toolchain/ts/lua/syntax/ast';
-import { readLuaNumberExpression } from '../../../../toolchain/ts/lua/syntax/number_expression';
-import type { LuaWrittenExpression } from '../../../../toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { readLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
+import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 export type SceneConstructorSource = LuaWrittenExpression | null | undefined;

@@ -1,6 +1,6 @@
 import { projectViewportCanvas, type ViewportCanvasQuad } from './canvas_geometry';
 import { appendAffine2, type Affine2 } from '../../../../common/affine2';
-import { create_rect_bounds, type RectBounds } from '../../../../../machine/ts/common/rect';
+import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { WorkspaceImageAsset, WorkspaceImageAssets } from '../../../../workspace/image_assets';
 import type { SceneSourceObject } from '../model';
 import type { SceneSpriteSource, SceneRectangleSource, SceneTextSource, SceneCanvasSource, SceneVisualReadModel } from '../visual_projection';

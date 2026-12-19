@@ -2,7 +2,7 @@ import type { CodeDocumentProjection } from '../../../editor/ui/code/document_pr
 import type { CodeEditorControl } from '../../../editor/ui/code_editor_control';
 import type { ResourceIdentity } from '../../../common/resource';
 import type { CodeTabContext } from './model';
-import type { LuaDefinitionLocation } from '../../../../toolchain/ts/lua/semantic_contracts';
+import type { LuaDefinitionLocation } from 'bmsx/toolchain/ts/lua/semantic_contracts';
 import { ensureCursorVisible, updateDesiredColumn } from '../../../editor/ui/view/caret/caret';
 import { resetBlinkState } from '../../../editor/ui/view/caret/blink';
 import { clearEditorPointerSelectionState } from '../../../input/pointer/state';

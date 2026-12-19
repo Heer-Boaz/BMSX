@@ -1,6 +1,6 @@
 import type { AssetType } from 'cartlib/tools/asset_entry';
 import type { RomAsset } from 'cartlib/tools/assets';
-import type { RomEntry, RomInspectionSection } from '../../../../toolchain/ts/rompack/rom_inspection';
+import type { RomEntry, RomInspectionSection } from 'bmsx/toolchain/ts/rompack/rom_inspection';
 import type { RomAssetEntry } from 'cartlib/tools/inspection';
 import * as palette from '../../../theme/tokens';
 

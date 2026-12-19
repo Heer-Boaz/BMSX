@@ -1,10 +1,10 @@
-import type { LuaFileSemanticRevision } from '../../../toolchain/ts/lua/semantic/model';
+import type { LuaFileSemanticRevision } from 'bmsx/toolchain/ts/lua/semantic/model';
 import type { EditorLuaSemanticProject } from '../../editor/contrib/intellisense/semantic/workspace/project';
 import type { EditorSourceLocation } from '../../editor/navigation/source_location';
 import { resourceIdentityEquals } from '../../common/resource';
 import type { EditorTextModel } from '../../editor/model/text_model';
 import type { TrackedTextLocation } from '../../editor/text/text_location';
-import type { LuaSourceRange } from '../../../toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
 import { luaSourcePositionMatchesTextRange, luaSourcePositionToTextRange, luaSourceRangeMatchesTextRange, luaSourceRangeToTextRange } from './source_edits';
 
 /** Opaque semantic file addresses resolve to their retained working copies. */

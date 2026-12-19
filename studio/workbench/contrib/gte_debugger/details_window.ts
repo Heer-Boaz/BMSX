@@ -1,6 +1,6 @@
-import { clamp } from '../../../../machine/ts/common/clamp';
-import { KeyModifier, type KeyInputEvent } from '../../../../hosts/common/input/text';
-import { point_in_rect, write_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { clamp } from 'bmsx-common/clamp';
+import { KeyModifier, type KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import { point_in_rect, write_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { DisposableStore } from '../../../common/lifecycle';
 import { measureText, measureTextRange } from '../../../editor/common/text/layout';

@@ -1,11 +1,11 @@
-import type { KeyInputEvent } from '../../../../hosts/common/input/text';
-import type { PlayerInput } from '../../../../hosts/common/input/player';
+import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
+import type { PlayerInput } from 'bmsx-hosts/common/input/player';
 import {
 	consumeIdeKey,
 	isKeyJustPressed,
 	isKeyDown,
 } from '../../../input/keyboard/key_input';
-import type { BGamepadButton } from '../../../../hosts/common/input/models';
+import type { BGamepadButton } from 'bmsx-hosts/common/input/models';
 import type { EditorScenarioLabCommandId } from '../../../common/commands';
 import type { IdeCommandController } from '../../../commands/controller';
 import type { ScenarioLabNavigationCommand } from './navigation';

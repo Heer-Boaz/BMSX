@@ -1,4 +1,4 @@
-import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from '../../../spec/gx/vram';
+import { GX_GPU_VRAM_X_ADDRESS_PERIOD } from 'bmsx-spec/gx/vram';
 import type { GxGpuSoftwareState } from './gx_gpu_state';
 
 export function loadGxGpuSoftwareVramBytes(software: GxGpuSoftwareState, source: Uint8Array): void {

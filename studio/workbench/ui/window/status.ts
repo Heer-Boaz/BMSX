@@ -1,4 +1,4 @@
-import { copy_rect_bounds, create_rect_bounds, type RectBounds } from '../../../../machine/ts/common/rect';
+import { copy_rect_bounds, create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
 import type { EditorCommandRunner } from '../../../common/commands';
 import { inputFocus } from '../../../input/focus';
 import { pointerCapture } from '../../../input/pointer/capture';

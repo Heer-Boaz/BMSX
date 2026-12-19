@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asInteger } from '../../machine/ts/machine/cpu/values/value';
+import { asInteger } from 'bmsx-machine/machine/cpu/values/value';
 import { startStudio, type StudioFlow } from './helpers/studio_flow';
 
 // Contract 14: breakpoint, step, stack and locals. get() ends in a tail call, so its frame is not on the stack. The flow installs this module through
