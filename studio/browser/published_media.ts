@@ -2,7 +2,8 @@ import type { RomBuildFiles } from 'cartlib/tools/media';
 import type { BrowserBootMedia } from 'bmsx-hosts/browser/boot';
 import type { StudioBuildJob } from '../common/studio_builds';
 import type { StudioProjectAdmission } from '../common/studio_projects';
-import type { RomArtifact } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romCompanion, type RomArtifact, type RomBuildOutput } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 import type { StudioHttpSession } from './http_session';
 import type { PublishedBuildOpenResult } from '../workbench/services/builds';
 import { createBrowserWorkspaceIdentity } from './workspace_session';
@@ -24,19 +25,17 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 	};
 	const artifact = await receiptFor(job.artifact!);
 	const bios = await receiptFor(artifact.systemId!);
-	/** The unit's published file whose name ends with `suffix`; null when it published none. */
-	const load = async (unit: RomArtifact, suffix: string): Promise<Uint8Array | null> => {
-		const output = unit.outputs.find(output => output.file.endsWith(suffix));
-		if (output === undefined) return null;
+	const load = async (unit: RomArtifact, output: RomBuildOutput): Promise<Uint8Array> => {
 		const response = await session.request(`${base}${unit.id}/${output.file}`);
 		if (!response.ok) throw new Error(`Cannot load published ROM (${response.status}): ${await response.text()}`);
 		return new Uint8Array(await response.arrayBuffer());
 	};
-	const [systemRom, cart, system, cartridge, resources] = await Promise.all([
-		load(bios, '.rom'), load(artifact, '.rom'),
-		load(bios, 'index.bin'), load(artifact, 'index.bin'), load(artifact, 'resources.bin'),
+	const resourcesFile = artifact.attachments.find(output => output.file === `${romCompanion(artifact.rom.file)}/${CART_RESOURCES_FILE}`);
+	const [systemRom, cartridgeRom, system, cartridge, resources] = await Promise.all([
+		load(bios, bios.rom), load(artifact, artifact.rom), load(bios, bios.index), load(artifact, artifact.index),
+		resourcesFile === undefined ? null : load(artifact, resourcesFile),
 	]);
-	return { media: { systemRom: systemRom!, cartridgeRom: cart! }, files: { system: system!, cartridge: cartridge!, resources }, project: job.project };
+	return { media: { systemRom, cartridgeRom }, files: { system, cartridge, resources }, project: job.project };
 }
 
 /** Explicit new-window navigation preserves the current machine and all its unsaved working copies. */

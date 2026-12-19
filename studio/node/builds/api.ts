@@ -3,6 +3,8 @@ import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
+import { romBuildFiles } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { readRomCompanionFile } from 'cartlib/tools/exported_build';
 import type { StudioBuildRequest } from '../../common/studio_builds';
 import type { StudioBuildJobs } from './jobs';
 
@@ -45,10 +47,10 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
 		} else if (request.method === 'GET' && route[0] === 'exports') {
-			// exports/<rom>/<file>: a file the exported build published next to the ROM.
+			// exports/<rom>/<file>: a file of the exported build in the ROM's companion folder.
 			const rom = route.slice(1, -1).join('/'), name = route[route.length - 1];
 			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(rom) || !/^[a-z0-9_-]+\.bin$/.test(name)) throw new BuildRequestError(400, 'Invalid ROM export');
-			const file = await jobs.artifacts.readExportFile(join(exportRoot, rom), name);
+			const file = await readRomCompanionFile(join(exportRoot, rom), name);
 			if (file === null) throw new BuildRequestError(404, 'The exported build published no such file');
 			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(file);
 			return;
@@ -58,7 +60,7 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 				if (route.length === 2) response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(artifact));
 				else {
 					const path = route.slice(2).join('/');
-					const output = artifact.outputs.find(output => output.file === path);
+					const output = romBuildFiles(artifact).find(output => output.file === path);
 					if (output === undefined) throw new BuildRequestError(404, 'Artifact file not found');
 					const file = join(jobs.artifacts.directory(id), output.file), metadata = await stat(file);
 					response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': metadata.size,

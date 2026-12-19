@@ -35,6 +35,7 @@
 		"./tools/atlasbuilder": "./tools/atlasbuilder.ts",
 		"./tools/blua32_tail": "./tools/blua32_tail.ts",
 		"./tools/build": "./tools/build.ts",
+		"./tools/exported_build": "./tools/exported_build.ts",
 		"./tools/build_cli.ts": "./tools/build_cli.ts",
 		"./tools/collision_shape_codec": "./tools/collision_shape_codec.ts",
 		"./tools/gp0_encode": "./tools/gp0_encode.ts",

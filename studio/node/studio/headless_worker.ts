@@ -1,5 +1,3 @@
-import { dirname, join } from 'node:path';
-import { existsSync } from 'node:fs';
 import { NodeProgramCheckEngine } from '../program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
@@ -12,7 +10,7 @@ import { createHeadlessMachine } from 'bmsx-hosts/node/headless/host';
 import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS, RealtimeHeadlessFrameLoop } from 'bmsx-hosts/node/headless/frame_loop';
 import { capturePresentedImage, decodeImage, encodePngImage } from 'bmsx-hosts/node/headless/screenshot';
 import { HeadlessClipboard } from 'bmsx-hosts/node/headless/clipboard';
-import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
+import { readExportedRomBuildFiles } from 'cartlib/tools/exported_build';
 import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { editorTextModelService } from '../../editor/model/model_service';
@@ -49,12 +47,7 @@ class HeadlessStudioRuntime {
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
 		cartridgeRom: Uint8Array): Promise<void> {
-		const build = dirname(options.cartridgeRomPath), resources = join(build, options.project.target, CART_RESOURCES_FILE);
-		const media = await loadRomToolingMedia(systemRom, cartridgeRom, {
-			system: await readFile(join(dirname(options.systemRomPath), 'index.bin')),
-			cartridge: await readFile(join(build, 'index.bin')),
-			resources: existsSync(resources) ? await readFile(resources) : null,
-		});
+		const media = await loadRomToolingMedia(systemRom, cartridgeRom, await readExportedRomBuildFiles(options.systemRomPath, options.cartridgeRomPath));
 		const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;
 		this.workbench = await prepareWorkbenchRuntime(media, this.machine.runtime, this.machine.presenter, this.machine.presentation,

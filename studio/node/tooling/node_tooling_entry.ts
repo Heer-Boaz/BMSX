@@ -22,8 +22,7 @@ import { WorkbenchPreferences } from '../../workbench/services/preferences/prefe
 import { shutdownWorkspaceStorage } from '../../workbench/workspace/storage';
 import { CpuProfilerSession, formatCpuProfilerReport } from './cpu_profiler';
 import { loadBlua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { readExportedRomBuildFiles } from 'cartlib/tools/resources';
-import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
+import { readExportedRomBuildFiles } from 'cartlib/tools/exported_build';
 import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
@@ -47,7 +46,7 @@ async function main(): Promise<void> {
 	console.log(`[tooling] Loading system ROM: ${options.systemRomPath}`);
 	const [systemRom, cartridgeRom] = await Promise.all([fs.readFile(options.systemRomPath), fs.readFile(options.romPath)]);
 	const media = await loadRomToolingMedia(systemRom, cartridgeRom,
-		await readExportedRomBuildFiles(new RomArtifactStore(), options.systemRomPath, options.romPath));
+		await readExportedRomBuildFiles(options.systemRomPath, options.romPath));
 	if (tooling.kind === 'test') {
 		await runGuestTests(media, tooling.path, captureDirectoryFor(options, tooling.path), options.ttlMs === 0 ? 60_000 : options.ttlMs, tooling.caseName);
 		return;

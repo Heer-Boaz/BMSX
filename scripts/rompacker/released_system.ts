@@ -15,5 +15,5 @@ export const toolchainIdentity: typeof SystemBuild.toolchainIdentity = () => BMS
 export const readToolchainBios: typeof SystemBuild.readToolchainBios = async debug => {
 	const directory = join(dirname(fileURLToPath(import.meta.resolve('bmsx/package.json'))), 'bios', debug ? 'debug' : 'release');
 	const artifact: RomArtifact = JSON.parse(await readFile(join(directory, 'artifact.json'), 'utf8'));
-	return { id: artifact.id, rom: join(directory, artifact.outputs.find(output => output.file.endsWith('.rom'))!.file) };
+	return { id: artifact.id, rom: join(directory, artifact.rom.file) };
 };

@@ -3,7 +3,7 @@ import { formatByteSize, formatHexDumpRow } from 'bmsx-common/byte_hex_string';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { ROM_MANIFEST_ENTRY_ID, type RomEntry } from '../../toolchain/ts/rompack/rom_inspection';
 import { generateBrailleAsciiArt, generatePixelPerfectAsciiArt, renderBufferBar } from './asciiart';
-import { disassembleBlua32Image, loadBlua32Image, type InspectedRom } from './shared';
+import { disassembleBlua32Image, loadBlua32Image, manifestDescription, type InspectedRom } from './shared';
 
 const PER_PIXEL_RENDERING_THRESHOLD = 64;
 const HEX_BYTES_PER_LINE = 16;
@@ -208,7 +208,7 @@ function codePreview(entry: RomEntry, rom: InspectedRom): RomEntryPreview {
 
 function builtinPreview(entry: RomEntry, rom: InspectedRom): RomEntryPreview | null {
 	if (entry.id === ROM_MANIFEST_ENTRY_ID) {
-		return { details: [], previewFixedLines: [], previewSections: [], preview: JSON.stringify({ project_root_path: rom.index.projectRootPath, manifest: rom.manifest }, null, 2) };
+		return { details: [], previewFixedLines: [], previewSections: [], preview: manifestDescription(rom) };
 	}
 	if (entry.id === BLUA32_IMAGE_ID || entry.id === BLUA32_DIAGNOSTICS_IMAGE_ID) return codePreview(entry, rom);
 	return null;

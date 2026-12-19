@@ -31,10 +31,16 @@ export type InspectedRom = {
 	readonly rombin: Uint8Array;
 	readonly header: CartRomHeader;
 	readonly imageBase: Blua32ImageBase;
-	readonly index: RomBuildIndex;
+	/** The build's index beside the ROM; null when the ROM is inspected alone. */
+	readonly index: RomBuildIndex | null;
 	readonly symbols: Blua32SymbolsImage | undefined;
 	readonly manifest: CartManifest | null;
 };
+
+/** The manifest, with the project its build names when the index is there. */
+export function manifestDescription(rom: InspectedRom): string {
+	return JSON.stringify(rom.index === null ? { manifest: rom.manifest } : { project_root_path: rom.index.projectRootPath, manifest: rom.manifest }, null, 2);
+}
 
 function luaSourceLookup(index: RomBuildIndex): Map<string, string> {
 	const sources = new Map<string, string>();
@@ -54,7 +60,8 @@ export function loadBlua32Image(rom: InspectedRom): InspectedBlua32Image {
 	if (header.blua32ImageByteCount === 0) throw new Error('ROM has no BLua32 executable image.');
 	const romBaseAddress = header.blua32StartupFunctionAddress < CART_ROM_BASE ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, rom.symbols, rom.imageBase)!;
-	const sourceMap = symbols ? luaSourceLookup(rom.index) : null;
+	// Symbols come from the index.
+	const sourceMap = symbols ? luaSourceLookup(rom.index!) : null;
 	const missingSourcePaths = new Set<string>();
 	if (symbols && sourceMap && sourceMap.size > 0) {
 		for (const range of symbols.metadata.debugRanges) {

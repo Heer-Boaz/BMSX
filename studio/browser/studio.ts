@@ -35,22 +35,24 @@ import { prepareWorkbenchRuntime } from '../workbench/machine_runtime';
 import { persistWorkspaceSessionLocally } from '../workbench/workspace/storage';
 import { runWorkbenchHostFrame } from '../workbench/host_frame';
 import { createBrowserMachine, runBrowserFrames } from 'bmsx-hosts/browser/machine';
+import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
 async function loadRawStudioMedia(system: string, cartridge: string, session?: StudioHttpSession) {
-	/** A file the build exported at `path` published next to its ROM; null when it published none. */
-	const buildFile = async (path: string, folder: '' | 'system/', file: string) => {
+	/** A file of the build exported at `path`, in its ROM's companion folder; null when it published none. */
+	const buildFile = async (path: string, file: string) => {
 		// Static workspaces can mount one immutable build without a build service.
 		const response = session
 			? await session.request(`/__bmsx__/builds/exports${new URL(path, document.baseURI).pathname}/${file}`)
-			: await fetch(`build/${folder}${file}`, { cache: 'no-cache' });
+			: await fetch(`${romCompanion(path)}/${file}`, { cache: 'no-cache' });
 		if (response.status === 404 && file !== 'index.bin') return null;
 		if (!response.ok) throw new Error(`No workspace build for ${path}. Rebuild it before opening Studio.`);
 		return new Uint8Array(await response.arrayBuffer());
 	};
 	const [systemRom, cartridgeRom, biosIndex, cartIndex, resources] = await Promise.all([
-		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'system/', 'index.bin'), buildFile(cartridge, '', 'index.bin'), buildFile(cartridge, '', 'resources.bin'),
+		fetchBuffer(system), fetchBuffer(cartridge), buildFile(system, 'index.bin'), buildFile(cartridge, 'index.bin'), buildFile(cartridge, CART_RESOURCES_FILE),
 	]);
 	return { media: { systemRom, cartridgeRom }, files: { system: biosIndex!, cartridge: cartIndex!, resources } };
 }

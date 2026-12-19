@@ -25,12 +25,13 @@ async function main(): Promise<void> {
 			+ '  --project <dir>     The cart project whose Lua is the program (default: the current folder)\n'
 			+ '  --manifest <file>   The cart\'s ROM manifest\n'
 			+ '  --link-dir <dir>    Lua sources and object files made before the link (e.g. by an asset build)\n'
-			+ '  --attach <path>     Publish this file, or this folder\'s files, with the build under <cart>/ (not compiled)\n'
-			+ '  --output-dir <dir>  Export the build: the cartridge, its attachments and the BIOS it links against (default: dist)\n'
+			+ '  --attach <path>     Publish this file, or this folder\'s files, in the ROM\'s companion folder (not compiled)\n'
+			+ '  --output-dir <dir>  Export the build and the BIOS it links against (default: dist)\n'
 			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
 			+ '  --system-rom <rom>  Link against the BIOS build exported at <rom> (default: the toolchain\'s BIOS)\n'
 			+ '  -v, --verbose       Print build details\n'
-			+ 'The cartridge is exported as <output-dir>/<cart>.rom, its attachments under <output-dir>/<cart>/, its BIOS under <output-dir>/system/.\n');
+			+ 'The cartridge is exported as <output-dir>/<cart>[.debug].rom with its index and attachments in the companion folder\n'
+			+ '<output-dir>/<cart>[.debug]/, which the export replaces whole; its BIOS under <output-dir>/system/.\n');
 		return;
 	}
 	if (!['0', '1', '2', '3'].includes(values.opt)) throw new Error('Expected optimizer level 0..3');

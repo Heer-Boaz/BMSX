@@ -61,8 +61,8 @@ export class StudioSessions {
 			const artifact = await this.builds.artifacts.read(job.artifact!);
 			const directory = this.builds.artifacts.directory(artifact.id);
 			const bios = await this.builds.artifacts.read(artifact.systemId!);
-			const systemRomPath = join(this.builds.artifacts.directory(bios.id), bios.outputs.find(output => output.file.endsWith('.rom'))!.file);
-			const cartridgeRomPath = join(directory, artifact.outputs.find(output => output.file.endsWith('.rom'))!.file);
+			const systemRomPath = join(this.builds.artifacts.directory(bios.id), bios.rom.file);
+			const cartridgeRomPath = join(directory, artifact.rom.file);
 			if (this.closing) throw new Error('Studio sessions are shutting down');
 			const { HeadlessStudio } = await import('./headless');
 			const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: artifact.target, tools: true, builds: false,

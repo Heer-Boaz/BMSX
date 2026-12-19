@@ -10,6 +10,7 @@ import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../coll
 import { romAssetEntry } from '../inspection';
 import { romBuildEntries } from '../loader';
 import { loadModelFromBuffer } from '../model_asset';
+import { readRomCompanionFile } from '../exported_build';
 import { CART_RESOURCES_FILE, type CartResources } from '../resources';
 import { decodeAudioPreviewToPcm } from './audio_preview';
 
@@ -127,9 +128,9 @@ export function assetPreview(asset: RomAsset, assets: readonly RomAsset[], textu
 }
 
 /** The resources cartlib's build attached to the ROM, placed by its linker map. */
-export const loadAssetLayer: RomInspectorLayerLoader = async (rom, store, romfile) => {
-	const file = await store.readExportFile(romfile, CART_RESOURCES_FILE);
-	if (file === null) return null;
+export const loadAssetLayer: RomInspectorLayerLoader = async (rom, romfile) => {
+	const file = await readRomCompanionFile(romfile, CART_RESOURCES_FILE);
+	if (file === null || rom.index === null) return null;
 	const { resources } = decodeBinary(file) as CartResources;
 	const assets = romBuildEntries(rom.rombin, rom.manifest === null ? 'system' : 'cart', [], resources, rom.index.dataSymbols).filter(asset => asset.type !== 'code');
 	const byId = new Map<string, RomAsset>(assets.map(asset => [asset.resid, asset]));

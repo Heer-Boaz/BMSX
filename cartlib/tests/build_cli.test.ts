@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
 import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
+import { romBuildFiles } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import { parseCartridgeIndex } from '../tools/loader';
 
 test('the CLI publishes external source-free resources as a cartridge even when named system', async t => {
@@ -29,8 +30,9 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const image = parseCartridgePackage(packageBytes);
 	assert.deepEqual(image.manifest.hardware, [{ type: 'rom' }, { type: 'mailbox' }]);
 	assert.equal(image.header.blua32StartupFunctionAddress, 0, 'data alone links into an image with nothing to start');
-	const index = await parseCartridgeIndex(packageBytes, (await store.readExportFile(join(outputRoot, 'system.rom'), 'index.bin'))!,
-		await store.readExportFile(join(outputRoot, 'system.rom'), 'resources.bin'));
+	// The export is the build: the ROM with its index and attachments in its companion folder.
+	const index = await parseCartridgeIndex(packageBytes, await readFile(join(outputRoot, 'system', 'index.bin')),
+		await readFile(join(outputRoot, 'system', 'resources.bin')));
 	const data = index.entries.filter(entry => entry.type !== 'code');
 	assert.deepEqual(data.map(entry => [entry.type, entry.resid]), [['bin', 'probe']]);
 	const [probe] = data;
@@ -39,10 +41,10 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const artifact = (await store.currentArtifacts()).find(artifact => artifact.target === 'system');
 	assert.ok(artifact);
 	assert.equal(artifact.recipe.domain, 'cart');
-	for (const output of artifact.outputs) {
+	for (const output of romBuildFiles(artifact)) {
 		const published = await readFile(join(store.directory(artifact.id), output.file));
 		assert.equal(createHash('sha256').update(published).digest('hex'), output.digest);
-		if (output.file.endsWith('.rom')) assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
+		assert.deepEqual(await readFile(join(outputRoot, output.file)), published);
 	}
 });
 

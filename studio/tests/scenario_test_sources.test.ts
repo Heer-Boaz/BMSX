@@ -10,6 +10,7 @@ import type { PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
 import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import { join } from 'node:path';
 import { parseCartridgeIndex } from 'cartlib/tools/loader';
 import { loadRomToolingMedia } from 'cartlib/tools/media';
@@ -47,7 +48,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 		const output = join(directory, 'bios');
 		await store.export(artifact, output);
 		await store.recordExport(artifact, output);
-		return join(output, artifact.outputs.find(file => file.file.endsWith('.rom'))!.file);
+		return join(output, artifact.rom.file);
 	};
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
 		const systemRom = await exportBios(debug);
@@ -59,8 +60,8 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(bios, 'system/index.bin')),
-		cartridge: await readFile(join(first, 'index.bin')),
+		system: await readFile(join(bios, 'system/bmsx-bios.debug/index.bin')),
+		cartridge: await readFile(join(first, 'fresh.debug/index.bin')),
 		resources: null,
 	});
 	const index = media.cartridge!.index;
@@ -95,7 +96,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	for (const debug of [true, false]) {
 		const output = store.directory((await compile(debug)).id);
 		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
-		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(output, 'index.bin')), null);
+		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(romCompanion(filename), 'index.bin')), null);
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {
 			const suite = rebuilt.entries.find(entry => entry.source_path === path);
 			if (debug) { assert.ok(suite, path); assert.equal(suite.resid, scenarioTestAssetId(path)); assert.equal(suite.program_module, false); }

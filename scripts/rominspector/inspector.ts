@@ -1,6 +1,7 @@
 // ROM inspector: what BMSX knows about a ROM (its header, code image and linker map). A layer that
 // knows what the data symbols hold gives its own entries and previews (cartlib's inspector).
 
+import { existsSync } from 'node:fs';
 import * as fs from 'fs/promises';
 import { parseArgs } from 'node:util';
 import * as path from 'node:path';
@@ -12,16 +13,16 @@ import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols_codec';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { inspectRom, romDataSymbolEntries, romEntryByteLength, romHeaderEntries, type RomEntry } from '../../toolchain/ts/rompack/rom_inspection';
-import { DEFAULT_BUILD_STORE, RomArtifactStore } from '../rompacker/artifacts';
-import { disassembleBlua32Image, formatByteSize, formatNumberAsHex, loadBlua32Image, type InspectedRom } from './shared';
+import { romCompanion } from '../../toolchain/ts/rompack/build_manifest';
+import { disassembleBlua32Image, formatByteSize, formatNumberAsHex, loadBlua32Image, manifestDescription, type InspectedRom } from './shared';
 import type { RomInspectorLayer } from './entry_view';
 import { runNativeInspectorUI } from './native_ui';
 import { generateCycleCostReport } from './cycle_cost_analysis';
 
 const ENTRY_ID_COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
-/** Gives the layer for an inspected ROM, or null when the ROM's build left nothing for it. */
-export type RomInspectorLayerLoader = (rom: InspectedRom, store: RomArtifactStore, romfile: string) => Promise<RomInspectorLayer | null>;
+/** Gives the layer for an inspected ROM, or null when the ROM's build left nothing for it beside the ROM. */
+export type RomInspectorLayerLoader = (rom: InspectedRom, romfile: string) => Promise<RomInspectorLayer | null>;
 
 async function loadRompackFromFile(romfile: string): Promise<Uint8Array> {
 	console.log(`Reading ROM file from "${romfile}"...`);
@@ -68,7 +69,7 @@ function printEntryList(entries: readonly RomEntry[], romByteLength: number): vo
 }
 
 function printManifest(rom: InspectedRom): void {
-	console.log(rom.manifest === null ? 'Manifest: <missing>' : JSON.stringify({ project_root_path: rom.index.projectRootPath, manifest: rom.manifest }, null, 2));
+	console.log(rom.manifest === null ? 'Manifest: <missing>' : manifestDescription(rom));
 }
 
 // A cart's image names its BIOS Strings: decoding it needs the BIOS it was built against.
@@ -91,7 +92,6 @@ export async function runRomInspector(argv: readonly string[], loadLayer: RomIns
 			'blua32-symbols': { type: 'boolean' },
 			'cycle-cost': { type: 'boolean' },
 			bios: { type: 'string' },
-			'store-dir': { type: 'string' },
 		},
 	});
 	const uiFlag = values.ui === true;
@@ -106,7 +106,6 @@ export async function runRomInspector(argv: readonly string[], loadLayer: RomIns
 	if (!romfile) {
 		console.error('Usage: rominspector <romfile> [--bios <path>] [--ui] [--ui-native] [--list] [--manifest] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
-		console.error(`  --store-dir <dir>   Build cache used by the ROM exporter (default: ${DEFAULT_BUILD_STORE})`);
 		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
@@ -140,21 +139,17 @@ export async function runRomInspector(argv: readonly string[], loadLayer: RomIns
 		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)}`
 	);
 
-	const store = new RomArtifactStore(values['store-dir']);
-	const indexFile = await store.readExportFile(romfile, 'index.bin');
-	if (indexFile === null) {
-		console.error(`No build index for "${romfile}": inspect a ROM the build store exported.`);
-		process.exit(1);
-	}
-	const index = await decodeRomBuildIndex(rombin, indexFile);
+	// The build's index beside the ROM adds names and sources; the ROM alone inspects without them.
+	const indexFile = path.join(romCompanion(romfile), 'index.bin');
+	const index = existsSync(indexFile) ? await decodeRomBuildIndex(rombin, await fs.readFile(indexFile)) : null;
 	const rom: InspectedRom = {
 		rombin, header, imageBase, index,
-		symbols: index.symbols === undefined ? undefined : decodeBlua32SymbolsImage(index.symbols),
+		symbols: index?.symbols === undefined ? undefined : decodeBlua32SymbolsImage(index.symbols),
 		manifest: header.manifestLength === 0 ? null : parseCartridgePackage(rombin).manifest,
 	};
-	const layer = loadLayer === null ? null : await loadLayer(rom, store, romfile);
+	const layer = loadLayer === null ? null : await loadLayer(rom, romfile);
 	const romBase = header.blua32StartupFunctionAddress < CART_ROM_BASE && header.manifestLength === 0 ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-	const entries = [...romHeaderEntries(header), ...(layer === null ? romDataSymbolEntries(index.dataSymbols, romBase) : layer.entries)];
+	const entries = [...romHeaderEntries(header), ...(layer !== null ? layer.entries : index !== null ? romDataSymbolEntries(index.dataSymbols, romBase) : [])];
 	const inspection = inspectRom(rombin, header, entries);
 	if (blua32AsmFlag) {
 		const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32Image(rom);

@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import ts from 'typescript';
 
+import { romBuildFiles } from '../../toolchain/ts/rompack/build_manifest';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { RomArtifactStore } from '../rompacker/artifacts';
 import { sourceTreeIdentity, TOOLCHAIN_ROOTS } from '../rompacker/build_state';
@@ -30,7 +31,7 @@ const PUBLIC_ENTRY_POINTS = [
 	// Object files, the link and its index, as tools that make objects or read ROMs use them.
 	'toolchain/ts/lua/compiler/program_object', 'toolchain/ts/lua/module_path', 'toolchain/ts/lua/source_paths',
 	'toolchain/ts/lua/syntax/string_literal',
-	'toolchain/ts/rompack/blua32_bios_imports', 'toolchain/ts/rompack/blua32_diagnostics', 'toolchain/ts/rompack/blua32_image',
+	'toolchain/ts/rompack/build_manifest', 'toolchain/ts/rompack/blua32_bios_imports', 'toolchain/ts/rompack/blua32_diagnostics', 'toolchain/ts/rompack/blua32_image',
 	'toolchain/ts/rompack/blua32_image_builder', 'toolchain/ts/rompack/blua32_linker', 'toolchain/ts/rompack/blua32_symbols',
 	'toolchain/ts/rompack/header_encode', 'toolchain/ts/rompack/rom_build', 'toolchain/ts/rompack/rom_image_replace',
 	'toolchain/ts/rompack/rom_index', 'toolchain/ts/rompack/rom_inspection', 'toolchain/ts/rompack/rom_prefix_layout',
@@ -111,7 +112,7 @@ export async function buildToolchainRelease(): Promise<string> {
 		run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : []]);
 		const artifact = await store.readExport(join('dist', 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`), 'The BIOS build was not exported.');
 		const directory = join(stage, 'bios', debug ? 'debug' : 'release');
-		for (const file of ['artifact.json', ...artifact.outputs.map(output => output.file)]) {
+		for (const file of ['artifact.json', ...romBuildFiles(artifact).map(output => output.file)]) {
 			await mkdir(dirname(join(directory, file)), { recursive: true });
 			await copyFile(join(store.directory(artifact.id), file), join(directory, file));
 		}
