@@ -2,7 +2,6 @@
 import { INDEX_KEY } from '../../../../machine/ts/spec/blua32/machine_strings';
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
 import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/values/value';
-import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/values/table';
 import { createFsmStatePath } from '../../../language/cartlib/fsm_state_path';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
@@ -75,7 +74,7 @@ export function runtimeComponentIsInstance(guest: SuspendedGuestSession, compone
 	const tables = guest.cpu.gc.tables;
 	const target = valuePayload(type);
 	let address = tables.metatableAddress(valuePayload(component));
-	for (let depth = 0; address !== 0 && depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
+	while (address !== 0) {
 		if (address === target) return true;
 		const parent = tables.metafield(address, INDEX_KEY);
 		if (!valueIsTable(parent)) return false;

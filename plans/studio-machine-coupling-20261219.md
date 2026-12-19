@@ -65,5 +65,15 @@ an interface.
   Studio's test fixture still lets time pass on a held CPU with
   `cpuExecution.runStoppedCpu`, because after the release it must not run
   the code below on its own.
-- Open: the `__index` chain walk duplicated in `suspended_guest` and
-  `actor_lab/runtime` (step 3).
+- Done (step 3): the `__index` walks are not duplicated machine
+  implementation. `SuspendedGuestSession.visitTableStringMembers` (editor
+  completion on a suspended guest, Actor Lab's method list) enumerates what a
+  field read would find without calling a function; single reads already use
+  the machine's `resolveIndex`. Its rules (tables follow `__index`, ROM tables
+  and the string index end the chain, a function ends enumeration, Lua's
+  MAXTAGLOOP limit) are guest-observable language semantics, so only an
+  architectural change can make it disagree. Sharing a walk would need a
+  machine enumeration API with Studio as its only user. Kept.
+  `runtimeComponentIsInstance` mirrors cartlib's `component_class.is_instance`
+  (Studio→cartlib, allowed); it no longer bounds cartlib's class chain with the
+  machine's index-chain limit, which cartlib's own walk does not have.
