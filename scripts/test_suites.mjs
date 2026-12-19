@@ -73,7 +73,8 @@ const suites = {
 	'render-parity': {
 		about: 'native against headless pixels',
 		steps: [product('node-headless-player'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
-			['npm', 'run', 'build:bios'], cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
+			['npm', 'run', 'build:bios'], cart('bare_metal_cart'),
+			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/monitor.json'),
 			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/parity.json')],
 	},
 

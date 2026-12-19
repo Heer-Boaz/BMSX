@@ -40,7 +40,7 @@ test('a Lua fault shows its message and source position', () => {
 	const entry = after(consoleSession('monitor_fault_probe', new ConsoleScript().wait(150)), 'MONITOR FAULT PROBE BOOTED');
 	assert.match(entry, /^BMSX BIOS MONITOR\nEXCEPTION TRAP {2}LUA RUNTIME FAULT\n/);
 	assert.match(entry, /\nLUA {5}00000001 Attempted to call a non-function value\.\n/);
-	assert.match(entry, /\nentry\.lua:15:3\n/);
+	assert.match(entry, /\nentry\.lua:8:3\n/);
 });
 
 test('the request line opens the monitor on a running cart; commands, Lua, the pager, leaving and REBOOT', () => {

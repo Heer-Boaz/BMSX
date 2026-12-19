@@ -735,3 +735,23 @@ code; only the first keeps the linker ignorant of Lua source generation.
    (assertions) arrive with the Studio release (step 6). Next: step 5, a
    game built and tested outside the repository, then Studio on the same
    distributions.
+   Studio source packages (2026-12-19): see plans/studio-release.md step 2;
+   the remaining Studio steps (project model, Studio release) are a
+   separate track.
+   Gap (e), BMSX's tests without cartlib (2026-12-19): the monitor carts
+   (`monitor_test`, `monitor_fault_probe`) are bare carts with their own
+   `irq()` and no package; the BIOS monitor parity timeline runs on
+   `bare_metal_cart` (`tests/carts/bare_metal_cart/monitor.json`), so
+   pixel parity no longer builds `renderhwtest`; `pixel_parity.mjs` takes
+   the cart and timeline explicitly. The `cartlib/gx/vram` cases moved from
+   `tests/machine` to `carts/cartlib_test/tests/gx_vram_assert.lua`
+   (contract 11). BMSX's machine, toolchain, parity and monitor tests now
+   build no cart that requires cartlib. Carts left in `carts/` that require
+   cartlib belong to others: the games (own repositories); cartlib's
+   (`cartlib_test`, `emptycart` as template, the manuals `apu_manual`,
+   `gte_manual`, `gte_clip_manual`, `gte_cue_manual` that cartlib's
+   PROGRAMMING.md demonstrates, `renderhwtest`, `vblanktest`,
+   `model_pass_test`); Studio's (`studio_test`, `edit_restart_test`).
+   Still open: gap (d), the Lua linter (rules on the compiler front end,
+   generic Lua rules next to cartlib-specific ones, framework shared with
+   the TypeScript lint), and the release suite's Pietious acceptance test.

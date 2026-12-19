@@ -10,7 +10,7 @@ import { PNG } from 'pngjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '../..');
-const { values: { debug, timeline, host, core }, positionals: [cartName = 'renderhwtest'] } = parseArgs({
+const { values: { debug, timeline, host, core }, positionals: [cartName] } = parseArgs({
 	allowPositionals: true,
 	options: {
 		debug: { type: 'boolean' },
@@ -22,9 +22,8 @@ const { values: { debug, timeline, host, core }, positionals: [cartName = 'rende
 const suffix = debug ? '.debug' : '';
 const systemRomPath = path.join(repoRoot, 'dist', 'system', `bmsx-bios${suffix}.rom`);
 const cartridgePath = path.join(repoRoot, 'dist', `${cartName}${suffix}.rom`);
-const sourceTimeline = timeline === undefined
-	? path.join(repoRoot, 'tests/carts', cartName, `${cartName}_demo.json`)
-	: path.resolve(repoRoot, timeline);
+if (cartName === undefined || timeline === undefined) throw new Error('Usage: pixel_parity.mjs <cart> --timeline <file> [--debug] [--host <path>] [--core <path>]');
+const sourceTimeline = path.resolve(repoRoot, timeline);
 const workRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `bmsx-${cartName}-pixel-parity-`));
 const systemDirectory = path.join(workRoot, 'system');
 const referenceRoot = path.join(workRoot, 'ts-software');
