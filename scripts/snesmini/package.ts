@@ -8,8 +8,8 @@ import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { quotePosixArgument } from '../lib/cli_arguments';
 import { RomArtifactStore } from '../rompacker/artifacts';
 
-// A game is a cart project folder; its icon is a path inside that project.
-type MiniCart = { project: string; title?: string; icon?: string; artifact?: string };
+// A game is a cart project folder; its menu art is the cover its build publishes.
+type MiniCart = { project: string; title?: string; artifact?: string };
 type MiniGame = { target: string; code: string; title: string; icon: string };
 
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniCart[] };
@@ -106,7 +106,8 @@ export async function prepareMiniPackage(options: {
 		const game = {
 			target, code: cloverCode(target),
 			title: cart.title ?? parseCartridgePackage(bytes).manifest.title ?? target,
-			icon: cart.icon === undefined ? join(repository, 'hosts/browser/res/icons/icon-512.png') : join(cart.project, cart.icon),
+			icon: artifact.outputs.some(output => output.file === 'cover.png') ? join(store.directory(artifact.id), 'cover.png')
+				: join(repository, 'hosts/browser/res/icons/icon-512.png'),
 		};
 		result.games.push(game);
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,

@@ -84,9 +84,9 @@ npx tsx scripts/snesmini/deploy.ts -- \
 entrypoints. Omit it to install the selected completed products without building.
 The default profile, `scripts/snesmini/deploy_profile.json`, installs **pietsona** (`carts/2025`),
 **Nemesis S** and **Pietious** in the existing **More games...** folder. Each game
-is a cart project folder; its display name and its artwork, a path inside that
-project, live in this deployment profile, and its stable Clover ID derives from
-the folder name. `--game <project>` installs one cart project. `--profile`
+is a cart project folder; its display name lives in this deployment profile, its
+menu art is the `artwork/cover.png` its build publishes (the BMSX icon without
+one), and its stable Clover ID derives from the folder name. `--game <project>` installs one cart project. `--profile`
 selects another profile. A game's optional `artifact` pins an exact ROM artifact;
 otherwise its current Release build is selected from the build store.
 

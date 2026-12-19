@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { BuildReporter } from 'bmsx/scripts/lib/build_reporter';
-import type { FileAccess } from 'bmsx/scripts/lib/file_access';
+import { resolveReadPath, type FileAccess } from 'bmsx/scripts/lib/file_access';
 import type { RomArtifactStore, PreparedRomArtifact } from 'bmsx/scripts/rompacker/artifacts';
 import { prepareCartLink } from 'bmsx/scripts/rompacker/build';
 import { toolchainIdentity } from 'bmsx/scripts/rompacker/system_build';
@@ -54,10 +54,19 @@ export type CartBuildOptions = {
 	debug: boolean; optLevel: 0 | 1 | 2 | 3; force: boolean; inputAccess: FileAccess;
 };
 
-/** A cart's build: its assets converted, then BMSX's link of its Lua and objects against the BIOS. */
+/** Where a cart keeps the artwork its build publishes with the ROM: covers and icons for the hosts' menus. */
+const ARTWORK_DIRECTORY = 'artwork';
+
+/** A cart's build: its assets converted, then BMSX's link of its Lua and objects against the BIOS.
+ * Every file in `<project>/artwork` is published with the build. */
 export async function prepareCartBuild(options: CartBuildOptions, store: RomArtifactStore, stage: string, progress: BuildReporter): Promise<PreparedRomArtifact> {
 	const linkRoot = await convertCartAssets(options.projectRoot, options.inputAccess, progress);
+	const artwork = join(options.projectRoot, ARTWORK_DIRECTORY);
+	const attachments = [join(linkRoot, CART_RESOURCES_FILE)];
+	if (existsSync(resolveReadPath(options.inputAccess, artwork))) {
+		for (const file of (await readdir(resolveReadPath(options.inputAccess, artwork))).sort()) attachments.push(join(artwork, file));
+	}
 	return prepareCartLink({ ...options, manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
-		attachments: [join(linkRoot, CART_RESOURCES_FILE)] }, store, stage, progress);
+		attachments }, store, stage, progress);
 }
 

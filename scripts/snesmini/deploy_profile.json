@@ -5,18 +5,15 @@
 	"games": [
 		{
 			"project": "carts/2025",
-			"title": "pietsona",
-			"icon": "res/titel@atlas=title.png"
+			"title": "pietsona"
 		},
 		{
 			"project": "carts/nemesis_s",
-			"title": "Nemesis S",
-			"icon": "res/img/title_screen_1@atlas=title.png"
+			"title": "Nemesis S"
 		},
 		{
 			"project": "carts/pietious",
-			"title": "Pietious",
-			"icon": "res/img/ui/title_screen@atlas=gameplay.png"
+			"title": "Pietious"
 		}
 	]
 }

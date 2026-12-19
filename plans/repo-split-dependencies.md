@@ -764,9 +764,12 @@ code; only the first keeps the linker ignorant of Lua source generation.
    Deploy without game names (2026-12-19): the browser library
    (`build:site`, `deploy_azure.sh`) and the SNES Mini profile and
    `--game` take cart project folders; a game's target is the folder name,
-   as `build:cart` derives it. A project's `browser/` folder holds its
-   home-screen icons and library cover (the old `deploy/icons/<game>` and
-   `deploy/azure/<game>.png`); without one the host's icons serve. No
+   as `build:cart` derives it. Artwork by convention, no configuration
+   (user): cartlib-build publishes every file in `<project>/artwork/` with
+   the build (the rompacker's attachments); the browser package takes its
+   icons and the library and the Mini their `cover.png` from that build,
+   the host's images otherwise (the old `deploy/icons/<game>`,
+   `deploy/azure/<game>.png` and the Mini profile's icon paths). No
    default game list remains in BMSX. Azure entries kept from the previous
    release show their 512 icon until republished, as their cover lived at
    the site root.

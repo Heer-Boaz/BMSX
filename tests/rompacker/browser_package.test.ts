@@ -65,15 +65,17 @@ async function fixture(t: TestContext) {
 	return { root, id, args, title, cart, system, host, artifact, store };
 }
 
-test('browser package takes home screen and manifest icons from the selected icon folder', async t => {
-	const { root, args } = await fixture(t);
-	const output = join(root, 'player'), icons = join(root, 'browser');
-	await mkdir(icons);
-	for (const file of BROWSER_ICONS) await writeFile(join(icons, file), `cart ${file}`);
-	await run(process.execPath, [...args, '--icon-dir', icons, '--output-dir', output]);
+test('browser package takes the icons the cart build publishes and the host\'s otherwise', async t => {
+	const { root, args, artifact, store } = await fixture(t);
+	const icon = Buffer.from('cart icon');
+	const outputs = [...artifact.outputs, { file: 'icon-512.png', digest: createHash('sha256').update(icon).digest('hex') }];
+	await writeFile(join(store, 'artifacts', artifact.id, 'icon-512.png'), icon);
+	await writeFile(join(store, 'artifacts', artifact.id, 'artifact.json'), JSON.stringify({ ...artifact, outputs }));
+	const output = join(root, 'player');
+	await run(process.execPath, [...args, '--output-dir', output]);
 	const receipt = JSON.parse(await readFile(join(output, 'package.json'), 'utf8'));
 	for (const file of BROWSER_ICONS) {
-		assert.equal(await readFile(join(output, file), 'utf8'), `cart ${file}`);
+		assert.deepEqual(await readFile(join(output, file)), file === 'icon-512.png' ? icon : Buffer.from([9]));
 		assert.ok(receipt.host.some((asset: { file: string }) => asset.file === file));
 	}
 });
@@ -81,7 +83,7 @@ test('browser package takes home screen and manifest icons from the selected ico
 test('local library game and iOS page launch their linked media relative to their own install scope', async t => {
 	const { root, host, artifact, store, cart, system } = await fixture(t);
 	const output = join(root, 'site', 'game');
-	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, icons: host, output, variant: 'player-with-ios' });
+	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, output, variant: 'player-with-ios' });
 	for (const directory of [output, join(output, 'ios')]) {
 		const manifest = JSON.parse(await readFile(join(directory, PLAYER_MANIFEST), 'utf8'));
 		const start = join(directory, manifest.start_url);
@@ -97,7 +99,7 @@ test('Azure player and iOS trace share one published cartridge and its linked BI
 	const output = join(root, 'site'), directory = join(root, 'media');
 	const base = new URL(`https://media.example/${artifact.id}/`);
 	const result = await packageBrowserGame(new RomArtifactStore(store), artifact, {
-		host, icons: host, output, variant: 'player-with-ios', media: { directory, base },
+		host, output, variant: 'player-with-ios', media: { directory, base },
 	});
 	assert.deepEqual(result.files, [join(directory, 'system/bios.rom'), join(directory, 'cart.rom')]);
 	assert.deepEqual(await readFile(result.files[0]), system);

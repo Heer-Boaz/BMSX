@@ -9,10 +9,10 @@ import type { RomArtifactStore } from '../rompacker/artifacts';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 
 export async function packageBrowserGame(store: RomArtifactStore, artifact: RomArtifact, options: {
-	host: string; icons: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
+	host: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
 	media?: { directory: string; base: URL };
 }) {
-	const { host, icons, output, media } = options;
+	const { host, output, media } = options;
 	const debug = artifact.recipe.debug;
 	if (artifact.systemId === undefined) throw new Error('A browser package requires a cartridge artifact, not a system-only build.');
 	const system = await store.read(artifact.systemId);
@@ -28,8 +28,9 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 		await store.export(system, mediaOutput);
 		await store.export(artifact, mediaOutput);
 		const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;
+		// The cart's build publishes its own icons from its artwork folder; the host's serve otherwise.
 		const shared = await Promise.all([script, PLAYER_MANIFEST, ...BROWSER_ICONS].map(async file => ({
-			file, bytes: await readFile(join(file === script || file === PLAYER_MANIFEST ? host : icons, file)),
+			file, bytes: await readFile(artifact.outputs.some(output => output.file === file) ? join(store.directory(artifact.id), file) : join(host, file)),
 		})));
 		await writePage(stage, options.variant === 'trace');
 		if (options.variant === 'player-with-ios') {

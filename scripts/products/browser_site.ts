@@ -14,8 +14,7 @@ const RELEASE_BIOS = join('dist', 'system', `${SYSTEM_ROM_NAME}.rom`);
 
 /** The local HTTPS origin and Azure publish the same library and game pages.
  * Only Azure exports the ROMs to a separate GitHub Pages origin. Each game is
- * a cart project folder; its optional browser/ folder holds the home-screen
- * icons and the library cover. */
+ * a cart project folder; the library shows the cover its build publishes. */
 export async function buildBrowserSite(site: string, projects: readonly string[], azure?: { pages: string; previous: string }) {
 	const targets = projects.map(project => basename(resolve(project)));
 	const pages = azure?.pages;
@@ -36,7 +35,6 @@ export async function buildBrowserSite(site: string, projects: readonly string[]
 	let built = false;
 	for (const project of projects) {
 		const projectRoot = relative(process.cwd(), resolve(project)) || '.', target = basename(resolve(project));
-		const artwork = join(projectRoot, 'browser'), custom = existsSync(artwork);
 		const stage = store.staging(randomUUID());
 		try {
 			await store.withSharedAccess(async () => {
@@ -48,10 +46,10 @@ export async function buildBrowserSite(site: string, projects: readonly string[]
 				console.log(`${target}: ${result.reused ? 'cached' : 'built'} ${artifact.id}, BIOS ${artifact.systemId}`);
 				const mediaPath = `bmsx-media/${artifact.id}/`;
 				const game = await packageBrowserGame(store, artifact, {
-					host: 'dist', icons: custom ? artwork : 'dist', output: join(site, target), variant: 'player-with-ios',
+					host: 'dist', output: join(site, target), variant: 'player-with-ios',
 					media: pages ? { directory: join(pages, mediaPath), base: new URL(mediaPath, 'https://heer-boaz.github.io/') } : undefined,
 				});
-				if (custom) await cp(join(artwork, 'cover.png'), join(site, target, 'cover.png'), { dereference: true });
+				if (artifact.outputs.some(output => output.file === 'cover.png')) await writeFile(join(site, target, 'cover.png'), await readFile(join(store.directory(artifact.id), 'cover.png')));
 				titles.set(target, game.title);
 				files.push(...game.files);
 				urls.push(...game.urls);
