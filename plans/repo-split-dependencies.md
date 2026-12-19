@@ -668,3 +668,28 @@ code; only the first keeps the linker ignorant of Lua source generation.
    `scripts/lint/lua.ts` in BMSX; (e) BMSX's own test carts and four
    manuals require cartlib, so BMSX's tests depend on cartlib: they need
    rewriting on BIOS modules only or move to cartlib.
+   Release order (agreed 2026-12-19): toolchain release; repository path
+   assumptions out; cartlib release; headless host release; a game built
+   and tested outside the repository; Studio on the same distributions;
+   then the physical split, which is administration by then. Local
+   tarballs suffice, no registry or pipeline. Ownership: cartlib's Lua
+   linter, demo carts and manuals that demonstrate cartlib go to cartlib;
+   BMSX machine tests run without cartlib; cart tests run on the
+   installed host. cartlib's 46 BMSX imports are not exported as they
+   are: the public surface follows what cartlib needs, existing functions
+   where they fit, no wrappers made for the boundary.
+   Release step 1 done (2026-12-19): `npm run build:product -- --target
+   toolchain` packs `dist/release/bmsx-toolchain-0.0.0.tgz` (ESM bundles
+   of `rompacker` and `rominspector`, both BIOS builds as store
+   artifacts). The bundle swaps one module, `system_build.ts` (BIOS
+   compile, toolchain identity from the source tree), for
+   `released_system.ts` (publish the shipped BIOS build, identity fixed at
+   release time), so `--mode bios` and `--mode rompack` work the same in
+   the repository and in a cart project. `--project` defaults to the
+   current folder; cart sources are a filesystem walk pruning the
+   excluded folders (it was `git ls-files`, which broke outside a Git
+   repository). `npm test -- release` (also a stage of `suite`) builds
+   `cpu_manual` in a temporary folder from the installed tarball and
+   compares the ROM byte for byte with the repository's build. Not yet in
+   the release: the TypeScript API cartlib needs (step 3), the compiler
+   corpus (Studio, step 6).

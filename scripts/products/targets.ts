@@ -8,12 +8,13 @@ export type ProductBuildTarget =
 	| 'node-headless-player'
 	| 'node-headless-tooling'
 	| 'node-host-tools'
+	| 'toolchain'
 	| 'libretro-wsl'
 	| 'libretro-win';
 
 export type JavaScriptProductTarget = Exclude<
 	ProductBuildTarget,
-	'libretro-wsl' | 'libretro-win' | 'node-host-tools'
+	'libretro-wsl' | 'libretro-win' | 'node-host-tools' | 'toolchain'
 >;
 
 export function javascriptProductFilename(

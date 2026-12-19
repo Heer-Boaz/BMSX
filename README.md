@@ -172,6 +172,23 @@ Build a cart debug ROM:
 npm run build:cart -- pietious --debug --force
 ```
 
+Pack the toolchain release, the ROM builder and inspector with the BIOS builds they link
+against, as `dist/release/bmsx-toolchain-0.0.0.tgz`:
+
+```bash
+npm run build:product -- --target toolchain
+```
+
+A cart project installs it and builds without a BMSX checkout:
+
+```bash
+npm install <path>/bmsx-toolchain-0.0.0.tgz
+npx bmsx-rompacker --mode bios
+npx bmsx-rompacker --mode rompack -romname <cart> --manifest res/manifest/manifest.rommanifest
+```
+
+`npm test -- release` builds a cart that way outside the repository.
+
 ROM builds share immutable, content-addressed output bytes in `.bmsx/builds`.
 Exports in `dist` remain independent writable copies. Retention keeps only explicitly
 owned output: the current selected result per build configuration, open build-backed

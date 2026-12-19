@@ -3,7 +3,7 @@ import { decodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { parseBlua32SourceModules, type LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
-import type { PreparedUnit } from './build';
+import type { PreparedUnit } from './stage';
 import type { BuildReporter } from '../lib/build_reporter';
 import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE, SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';

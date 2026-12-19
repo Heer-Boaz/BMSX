@@ -28,4 +28,5 @@ stage 'Headless areas and rewind' node scripts/test_headless.mjs "$1"
 stage 'Studio authoring' node scripts/test_suites.mjs studio-authoring
 stage 'Browser player' node scripts/test_suites.mjs browser-platform
 stage 'Packaged hosts' bash scripts/test_packaged_hosts.sh "$1" "$2"
+stage 'Releases outside the repository' node scripts/test_suites.mjs release
 exit "$status"

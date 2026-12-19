@@ -12,6 +12,7 @@ import {
 import { buildLibretroProduct } from './libretro_build';
 import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
+import { buildToolchainRelease } from './toolchain_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from '../../hosts/node/process_scope/product';
 import {
@@ -43,6 +44,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'node-headless-player':
 		case 'node-headless-tooling':
 		case 'node-host-tools':
+		case 'toolchain':
 			return normalized;
 		default:
 			throw new Error(`Unknown product build target "${value}".`);
@@ -66,6 +68,7 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  machine-runtime, browser-player, browser-studio\n');
 		ui.writeOut('  node-cli-player, node-headless-player, node-headless-tooling\n');
 		ui.writeOut('  node-host-tools (optional Studio server native tools)\n');
+		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
 		ui.writeOut('  --debug                   Build debug artifacts\n');
@@ -89,8 +92,8 @@ async function main(): Promise<void> {
 	ui.bullet('Target', pc.cyan(target));
 	ui.bullet('Debug', debug ? pc.green('enabled') : pc.dim('disabled'));
 
-	// The native Studio server tools are the one product without the machine.
-	if (target !== 'node-host-tools') {
+	// The native Studio server tools and the toolchain draw no host atlases.
+	if (target !== 'node-host-tools' && target !== 'toolchain') {
 		ui.bullet('Host atlases', await generateHostAtlases() ? pc.green('generated') : pc.dim('up-to-date'));
 	}
 
@@ -152,6 +155,10 @@ async function main(): Promise<void> {
 		case 'libretro-win': {
 			const filename = await buildLibretroProduct(target, debug);
 			ui.ok(`Libretro core → ${pc.white(`dist/${filename}`)}`);
+			break;
+		}
+		case 'toolchain': {
+			ui.ok(`Toolchain release → ${pc.white(await buildToolchainRelease())}`);
 			break;
 		}
 		case 'node-host-tools': {

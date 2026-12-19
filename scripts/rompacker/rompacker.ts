@@ -13,7 +13,7 @@ async function main(): Promise<void> {
 	const args = process.argv.slice(2).map(arg => /^-romname$/.test(arg) ? `-${arg}` : /^-O[0-3]$/.test(arg) ? `--opt=${arg[2]}` : arg);
 	const { values } = parseArgs({ args, options: {
 		romname: { type: 'string' }, mode: { type: 'string', default: 'rompack' },
-		project: { type: 'string' }, manifest: { type: 'string' }, 'link-dir': { type: 'string' },
+		project: { type: 'string', default: '.' }, manifest: { type: 'string' }, 'link-dir': { type: 'string' },
 		opt: { type: 'string', default: '3' }, debug: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
 		verbose: { type: 'boolean', short: 'v', default: false },
 		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
@@ -24,7 +24,7 @@ async function main(): Promise<void> {
 	if (values.help) {
 		ui.writeOut('Usage: rompacker --mode bios [--debug] [-O0..-O3] [--force]\n'
 			+ '       rompacker --mode rompack -romname <cart> --manifest <rommanifest> [--project <dir>] [--link-dir <dir>] [--debug] [-O0..-O3] [--force]\n'
-			+ '  --project <dir>     The cart project whose Lua is the program (default: carts/<cart>)\n'
+			+ '  --project <dir>     The cart project whose Lua is the program (default: the current folder)\n'
 			+ '  --manifest <file>   The cart\'s ROM manifest\n'
 			+ '  --link-dir <dir>    Lua sources and object files made before the link (e.g. by an asset build)\n'
 			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
@@ -42,7 +42,7 @@ async function main(): Promise<void> {
 		const target = (values.romname ?? '').toLowerCase();
 		if (!/^[a-z0-9_-]+$/.test(target)) throw new Error('Specify -romname <cart> (letters, digits, underscore or hyphen).');
 		if (values.manifest === undefined) throw new Error('Specify --manifest <rommanifest>.');
-		selection = { domain: 'cart', target, projectRoot: values.project ?? join('carts', target), manifest: values.manifest, linkRoot: values['link-dir'],
+		selection = { domain: 'cart', target, projectRoot: values.project, manifest: values.manifest, linkRoot: values['link-dir'],
 			systemRom: values['system-rom'] ?? join(values['output-dir'], 'system', `${SYSTEM_ROM_NAME}${values.debug ? '.debug' : ''}.rom`) };
 	}
 	ui.printBanner(); ui.bullet('Target', selection.domain === 'cart' ? selection.target : 'system'); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
