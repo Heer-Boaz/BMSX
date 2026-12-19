@@ -22,7 +22,7 @@ export function createScenarioTestSourceRecord(
 	path: string,
 	timestamp: number,
 	source = `return { kind = 'unit', tests = { sample = function() end } }`,
-	normalizedSourcePath = `carts/nemesis_s/${path}`,
+	normalizedSourcePath = `carts/studio_test/${path}`,
 ): LuaSourceRecord {
 	return {
 		resid: scenarioTestAssetId(path),
@@ -42,5 +42,5 @@ export function createScenarioTestSourceRecord(
 export function createScenarioTestSourceState(
 	records: readonly LuaSourceRecord[],
 ): RuntimeSourceState {
-	return createTestRuntimeSourceState(scenarioSourceRegistry('carts/nemesis_s', records));
+	return createTestRuntimeSourceState(scenarioSourceRegistry('carts/studio_test', records));
 }
