@@ -752,6 +752,13 @@ code; only the first keeps the linker ignorant of Lua source generation.
    `gte_manual`, `gte_clip_manual`, `gte_cue_manual` that cartlib's
    PROGRAMMING.md demonstrates, `renderhwtest`, `vblanktest`,
    `model_pass_test`); Studio's (`studio_test`, `edit_restart_test`).
-   Still open: gap (d), the Lua linter (rules on the compiler front end,
-   generic Lua rules next to cartlib-specific ones, framework shared with
-   the TypeScript lint), and the release suite's Pietious acceptance test.
+   Still open: the release suite's Pietious acceptance test.
+   Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
+   not in use). Decided shape: split. BMSX keeps the walk and the 43
+   general rules (the `general` profile's set), cartlib takes the 41 cart
+   rules (plus `fsm_forbidden_legacy_fields`) and composes both in its own
+   bin. Prerequisite: the eight `rules/common` files the Lua lint uses hold
+   TS and C++ variants in the same file (reaching `typescript` through
+   `ts_node`); their Lua variants need modules of their own first, or
+   BMSX's export would bundle the TS and C++ lint. `table_fields.ts`
+   imports the driver back for its recursion; the walk's hooks remove that.
