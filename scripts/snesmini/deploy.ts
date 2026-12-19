@@ -23,8 +23,8 @@ async function main(): Promise<void> {
 		'collection-only': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --ssh root@<mini-address> [--game <target> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
-			+ '  --game <target>     Install any cartridge against the BIOS on the Mini.\n'
+		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --ssh root@<mini-address> [--game <cart-project> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
+			+ '  --game <project>    Install any cart project\'s cartridge against the BIOS on the Mini.\n'
 			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
 			+ '  --build             Build the selected Release products first.\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
@@ -46,14 +46,14 @@ async function main(): Promise<void> {
 	const scope = values['runtime-only'] ? 'runtime' : values.game !== undefined ? 'game' : 'all';
 	const profile: MiniProfile = JSON.parse(await readFile(resolve(values.profile), 'utf8'));
 	if (values.game !== undefined) {
-		const target = values.game;
-		profile.games = [profile.games.find(game => game.target === target) ?? { target }];
+		const project = resolve(values.game);
+		profile.games = [profile.games.find(game => resolve(game.project) === project) ?? { project: values.game }];
 	}
 	if (values.build) {
 		const builds: string[][] = [];
 		if (scope !== 'game') builds.push(['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini']);
 		if (scope !== 'runtime') {
-			for (const game of profile.games) builds.push(['npm', 'run', 'build:cart', '--', `carts/${game.target}`]);
+			for (const game of profile.games) builds.push(['npm', 'run', 'build:cart', '--', game.project]);
 		}
 		for (const [command, ...args] of builds) {
 			const result = spawnSync(command, args, { stdio: 'inherit' });
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
 			const bundle = await prepareMiniPackage({ repository: process.cwd(),
 				directory, profile, scope, installed, store, coreDirectory: resolve(values['core-dir']), hostDirectory: resolve(values['host-dir']) });
 			if (values['hakchi-dir'] !== undefined) {
-				await updateHakchiCollection({ repository: process.cwd(), hakchiDirectory: resolve(values['hakchi-dir']), profile, bundle });
+				await updateHakchiCollection({ hakchiDirectory: resolve(values['hakchi-dir']), profile, bundle });
 				ui.ok(`Hakchi collection updated: ${bundle.games.map(game => game.title).join(', ')}`);
 			}
 			if (!values['collection-only']) ui.ok(await deployMiniPackage(values.ssh, bundle, resolve('scripts/snesmini/install_hakchi.sh')));

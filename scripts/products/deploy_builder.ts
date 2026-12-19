@@ -10,13 +10,14 @@ const ui = createCliUi({ bannerTitle: 'BMSX PACKAGE', labelWidth: 14 });
 /** Package one exact media result and an explicitly selected existing browser host product. No builds. */
 async function main(): Promise<void> {
 	const { values } = parseArgs({ options: {
-		artifact: { type: 'string' }, 'host-dir': { type: 'string' }, 'output-dir': { type: 'string' },
+		artifact: { type: 'string' }, 'host-dir': { type: 'string' }, 'icon-dir': { type: 'string' }, 'output-dir': { type: 'string' },
 		'media-base-url': { type: 'string' }, 'media-output-dir': { type: 'string' },
 		'input-trace': { type: 'boolean', default: false }, 'push-media': { type: 'boolean', default: false },
 		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npx tsx scripts/products/deploy_builder.ts --artifact <id> --host-dir <built-player-dir> --output-dir <new-export-dir> [--store-dir <dir>]\n'
+		ui.writeOut('Usage: npx tsx scripts/products/deploy_builder.ts --artifact <id> --host-dir <built-player-dir> --output-dir <new-export-dir> [--icon-dir <dir>] [--store-dir <dir>]\n'
+			+ '  --icon-dir <dir>  Take the home-screen icons from this folder, such as the cart project\'s browser/, not the host.\n'
 			+ '  --media-base-url <https://host/path/> --media-output-dir <dir>  Export media separately and use its public URLs.\n');
 		ui.writeOut('  --input-trace  Package the built native-input trace page and its early diagnostic script.\n');
 		ui.writeOut('  --push-media   Commit and push only this package\'s ROMs in the media output\'s git checkout.\n');
@@ -31,7 +32,8 @@ async function main(): Promise<void> {
 		const artifact = await store.read(values.artifact!);
 		const output = resolve(values['output-dir']);
 		const media = mediaBaseUrl && { directory: resolve(values['media-output-dir']!), base: mediaBaseUrl };
-		const result = await packageBrowserGame(store, artifact, { host: resolve(values['host-dir']), output,
+		const result = await packageBrowserGame(store, artifact, { host: resolve(values['host-dir']),
+			icons: resolve(values['icon-dir'] ?? values['host-dir']), output,
 			variant: values['input-trace'] ? 'trace' : 'player', media });
 		ui.ok(`Published package → ${output}`); ui.bullet('Artifact', artifact.id);
 		if (media) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import { cp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { escapeUTF8 } from 'entities';
 import { reportBuildDiagnostics } from '../lib/build_reporter';
 import { RomArtifactStore } from '../rompacker/artifacts';
@@ -13,8 +13,11 @@ import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 const RELEASE_BIOS = join('dist', 'system', `${SYSTEM_ROM_NAME}.rom`);
 
 /** The local HTTPS origin and Azure publish the same library and game pages.
- * Only Azure exports the ROMs to a separate GitHub Pages origin. */
-export async function buildBrowserSite(site: string, targets: readonly string[], azure?: { pages: string; previous: string }) {
+ * Only Azure exports the ROMs to a separate GitHub Pages origin. Each game is
+ * a cart project folder; its optional browser/ folder holds the home-screen
+ * icons and the library cover. */
+export async function buildBrowserSite(site: string, projects: readonly string[], azure?: { pages: string; previous: string }) {
+	const targets = projects.map(project => basename(resolve(project)));
 	const pages = azure?.pages;
 	const titles = new Map<string, string>();
 	const store = new RomArtifactStore();
@@ -31,11 +34,13 @@ export async function buildBrowserSite(site: string, targets: readonly string[],
 		}
 	}
 	let built = false;
-	for (const target of targets) {
+	for (const project of projects) {
+		const projectRoot = relative(process.cwd(), resolve(project)) || '.', target = basename(resolve(project));
+		const artwork = join(projectRoot, 'browser'), custom = existsSync(artwork);
 		const stage = store.staging(randomUUID());
 		try {
 			await store.withSharedAccess(async () => {
-				const result = await prepareCartBuild({ target, projectRoot: join('carts', target), debug: false, optLevel: 3, systemRom: RELEASE_BIOS,
+				const result = await prepareCartBuild({ target, projectRoot, debug: false, optLevel: 3, systemRom: RELEASE_BIOS,
 					force: false, inputAccess: { kind: 'filesystem' } }, store, stage, reportBuildDiagnostics);
 				await store.publishBuild(stage, result);
 				built ||= !result.reused;
@@ -43,9 +48,10 @@ export async function buildBrowserSite(site: string, targets: readonly string[],
 				console.log(`${target}: ${result.reused ? 'cached' : 'built'} ${artifact.id}, BIOS ${artifact.systemId}`);
 				const mediaPath = `bmsx-media/${artifact.id}/`;
 				const game = await packageBrowserGame(store, artifact, {
-					host: 'dist', output: join(site, target), variant: 'player-with-ios',
+					host: 'dist', icons: custom ? artwork : 'dist', output: join(site, target), variant: 'player-with-ios',
 					media: pages ? { directory: join(pages, mediaPath), base: new URL(mediaPath, 'https://heer-boaz.github.io/') } : undefined,
 				});
+				if (custom) await cp(join(artwork, 'cover.png'), join(site, target, 'cover.png'), { dereference: true });
 				titles.set(target, game.title);
 				files.push(...game.files);
 				urls.push(...game.urls);
@@ -55,9 +61,8 @@ export async function buildBrowserSite(site: string, targets: readonly string[],
 	if (pages && built) await store.prune();
 	const index = join(site, 'index.html');
 	const template = await readFile(index, 'utf8');
-	const assets = new Set(await readdir(site));
 	const entries = [...titles.keys()].sort().map(target => {
-		const cover = assets.has(`${target}.png`) ? `${target}.png` : `${target}/icon-512.png`;
+		const cover = `${target}/${existsSync(join(site, target, 'cover.png')) ? 'cover' : 'icon-512'}.png`;
 		return `<li><a href="${target}/"><img src="${cover}" alt=""><span class="label">${escapeUTF8(titles.get(target)!)}</span></a></li>`;
 	});
 	await writeFile(index, template.replace('{{BMSX_GAMES}}', () => entries.join('\n\t\t\t\t')));

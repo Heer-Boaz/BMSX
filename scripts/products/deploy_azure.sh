@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-carts="${1:?Select at least one cart to publish}"
+carts="${1:?Select the cart project folders to publish, comma-separated}"
 pages="${BMSX_PAGES_DIR:-$HOME/heer-boaz.github.io}"
 git -C "$pages" rev-parse --show-toplevel
 mkdir -p .bmsx/hosting

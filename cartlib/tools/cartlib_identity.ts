@@ -1,5 +1,5 @@
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { FileAccess } from 'bmsx/scripts/lib/file_access';
 import { sourceTreeIdentity } from 'bmsx/scripts/rompacker/build_state';
 
@@ -9,5 +9,5 @@ import { sourceTreeIdentity } from 'bmsx/scripts/rompacker/build_state';
 /** The identity of cartlib's tools, as the conversions they run depend on it. */
 // disable-next-line single_line_method_pattern -- the seam cartlib's release replaces with its fixed identity.
 export function cartlibIdentity(access: FileAccess): string {
-	return sourceTreeIdentity([join(dirname(fileURLToPath(import.meta.resolve('cartlib/package.json'))), 'tools')], access);
+	return sourceTreeIdentity([join(dirname(createRequire(import.meta.url).resolve('cartlib/package.json')), 'tools')], access);
 }

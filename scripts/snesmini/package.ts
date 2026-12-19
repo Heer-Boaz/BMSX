@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, posix } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from 'canvas';
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
@@ -8,7 +8,8 @@ import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 import { quotePosixArgument } from '../lib/cli_arguments';
 import { RomArtifactStore } from '../rompacker/artifacts';
 
-type MiniCart = { target: string; title?: string; icon?: string; artifact?: string };
+// A game is a cart project folder; its icon is a path inside that project.
+type MiniCart = { project: string; title?: string; icon?: string; artifact?: string };
 type MiniGame = { target: string; code: string; title: string; icon: string };
 
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniCart[] };
@@ -55,10 +56,10 @@ export async function prepareMiniPackage(options: {
 	const selected: RomArtifact[] = [];
 	for (const game of games) {
 		if (game.artifact !== undefined) { selected.push(await store.read(game.artifact)); continue; }
-		const artifact = current.find(artifact => artifact.target === game.target && artifact.recipe.domain === 'cart'
-			&& !artifact.recipe.debug && artifact.recipe.optLevel === 3
-			&& artifact.recipe.projectRoot === `carts/${game.target}`);
-		if (artifact === undefined) throw new Error(`Build the Release cartridge ${game.target} first, or use --build.`);
+		const projectRoot = relative(process.cwd(), resolve(game.project)) || '.';
+		const artifact = current.find(artifact => artifact.recipe.domain === 'cart' && !artifact.recipe.debug
+			&& artifact.recipe.optLevel === 3 && artifact.recipe.projectRoot === projectRoot);
+		if (artifact === undefined) throw new Error(`Build the Release cartridge ${game.project} first, or use --build.`);
 		selected.push(artifact);
 	}
 	const systems = await Promise.all([...new Set(selected.map(cart => cart.systemId!))].map(id => store.read(id)));
@@ -101,15 +102,16 @@ export async function prepareMiniPackage(options: {
 		const cart = games[index], artifact = selected[index];
 		const output = artifact.outputs.find(output => output.file.endsWith('.rom'))!;
 		const rom = basename(output.file), bytes = await readFile(join(store.directory(artifact.id), output.file));
+		const target = basename(resolve(cart.project));
 		const game = {
-			target: cart.target, code: cloverCode(cart.target),
-			title: cart.title ?? parseCartridgePackage(bytes).manifest.title ?? cart.target,
-			icon: cart.icon ?? 'hosts/browser/res/icons/icon-512.png',
+			target, code: cloverCode(target),
+			title: cart.title ?? parseCartridgePackage(bytes).manifest.title ?? target,
+			icon: cart.icon === undefined ? join(repository, 'hosts/browser/res/icons/icon-512.png') : join(cart.project, cart.icon),
 		};
 		result.games.push(game);
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,
 			OriginalCrc32: crc32(bytes), CustomCoverArt: true }, null, 2) + '\n');
-		const image = await loadImage(join(repository, game.icon));
+		const image = await loadImage(game.icon);
 		const covers: { file: string; bytes: Buffer }[] = [];
 		// Clover front and thumbnail limits match Hakchi's NesMenuElementBase.SetImage.
 		for (const [suffix, maxWidth, maxHeight] of [['', 228, 204], ['_small', 40, 40]] as const) {

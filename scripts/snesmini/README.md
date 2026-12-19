@@ -14,8 +14,9 @@ files are installed with checksums; existing saves and unrelated games remain
 untouched, and the Clover menu is restarted after installation.
 
 Add `--build` to build the Release carts, core and host first. The default
-`scripts/snesmini/deploy_profile.json` selects games, stable menu IDs, folder and artwork;
-`--profile <file>` selects another profile.
+`scripts/snesmini/deploy_profile.json` selects the games as cart project folders, the
+menu folder and artwork inside each project; `--profile <file>` selects another
+profile and `--game <project>` installs one cart project.
 
 Optionally keep a PC Hakchi collection in sync too:
 

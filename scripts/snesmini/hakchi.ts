@@ -5,9 +5,9 @@ import { renderCloverDesktop, type MiniPackage, type MiniProfile } from './packa
 
 /** Optional PC collection publication; the SSH package has no PC dependency. */
 export async function updateHakchiCollection(options: {
-	repository: string; hakchiDirectory: string; profile: MiniProfile; bundle: MiniPackage;
+	hakchiDirectory: string; profile: MiniProfile; bundle: MiniPackage;
 }): Promise<void> {
-	const { repository, hakchiDirectory, profile, bundle } = options;
+	const { hakchiDirectory, profile, bundle } = options;
 	const configPath = join(hakchiDirectory, 'config/config.json');
 	const config = JSON.parse(await readFile(configPath, 'utf8'));
 	const selectedGames: string[] = config.gamesCollectionSettings[profile.collection].SelectedGames;
@@ -20,7 +20,7 @@ export async function updateHakchiCollection(options: {
 			await publishFileBytes(join(pcDirectory, file.path.slice(mediaPrefix.length)),
 				await readFile(join(bundle.directory, file.path)));
 		}
-		await publishFileBytes(join(pcDirectory, `${game.code}_original.png`), await readFile(join(repository, game.icon)));
+		await publishFileBytes(join(pcDirectory, `${game.code}_original.png`), await readFile(game.icon));
 		await publishFileBytes(join(pcDirectory, `${game.code}.desktop`), Buffer.from(renderCloverDesktop(game, '/var/games')));
 	}
 	// Preserve originals, other consoles, folder preferences and unknown settings.

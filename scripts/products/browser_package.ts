@@ -3,16 +3,16 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
-import { BROWSER_ICONS, CARTRIDGE_ICONS } from './browser_icons';
+import { BROWSER_ICONS } from './browser_icons';
 import { javascriptProductFilename } from './targets';
 import type { RomArtifactStore } from '../rompacker/artifacts';
 import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
 
 export async function packageBrowserGame(store: RomArtifactStore, artifact: RomArtifact, options: {
-	host: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
+	host: string; icons: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
 	media?: { directory: string; base: URL };
 }) {
-	const { host, output, media } = options;
+	const { host, icons, output, media } = options;
 	const debug = artifact.recipe.debug;
 	if (artifact.systemId === undefined) throw new Error('A browser package requires a cartridge artifact, not a system-only build.');
 	const system = await store.read(artifact.systemId);
@@ -23,14 +23,13 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 	const systemUrl = media ? new URL(systemRom, media.base).href : systemRom;
 	const cartUrl = media ? new URL(cartRom, media.base).href : cartRom;
 	const script = javascriptProductFilename('browser-player', debug);
-	const iconDir = CARTRIDGE_ICONS.get(artifact.target) ?? host;
 	await mkdir(stage, { recursive: true });
 	try {
 		await store.export(system, mediaOutput);
 		await store.export(artifact, mediaOutput);
 		const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;
 		const shared = await Promise.all([script, PLAYER_MANIFEST, ...BROWSER_ICONS].map(async file => ({
-			file, bytes: await readFile(join(file === script || file === PLAYER_MANIFEST ? host : iconDir, file)),
+			file, bytes: await readFile(join(file === script || file === PLAYER_MANIFEST ? host : icons, file)),
 		})));
 		await writePage(stage, options.variant === 'trace');
 		if (options.variant === 'player-with-ios') {

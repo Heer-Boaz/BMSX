@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { decodeHTML } from 'entities';
 import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
+import { BROWSER_ICONS } from '../../scripts/products/browser_icons';
 import { packageBrowserGame } from '../../scripts/products/browser_package';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerPage } from '../../scripts/products/player_page';
@@ -18,7 +19,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const run = promisify(execFile);
 
-async function fixture(t: TestContext, target = 'cart') {
+async function fixture(t: TestContext) {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-browser-package-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const id = 'a'.repeat(64), store = join(root, 'store'), host = join(root, 'host');
@@ -47,14 +48,14 @@ async function fixture(t: TestContext, target = 'cart') {
 		outputs: [{ file: 'system/bios.rom', digest: createHash('sha256').update(system).digest('hex') }],
 	};
 	const artifact: RomArtifact = {
-		id, systemId, target, key: 'cart', inputs: 'cart-inputs',
+		id, systemId, target: 'cart', key: 'cart', inputs: 'cart-inputs',
 		recipe: { domain: 'cart', debug: false, optLevel: 3, projectRoot: 'carts/cart', toolchain: 'test' },
 		outputs: [{ file: 'cart.rom', digest: createHash('sha256').update(cart).digest('hex') }],
 	};
 	await writeFile(join(systemDir, 'artifact.json'), JSON.stringify(bios));
 	await writeFile(join(artifactDir, 'artifact.json'), JSON.stringify(artifact));
 	await writeFile(join(host, 'engine.js'), '/* selected host */');
-	for (const icon of ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png']) await writeFile(join(host, icon), Buffer.from([9]));
+	for (const icon of BROWSER_ICONS) await writeFile(join(host, icon), Buffer.from([9]));
 	await writeFile(join(host, PLAYER_MANIFEST), JSON.stringify({ name: 'BMSX', short_name: 'BMSX', start_url: './', scope: './' }));
 	await writeFile(join(host, 'player.template.html'), '<title>{{BMSX_TITLE}}</title><body data-default-rom="{{BMSX_CARTRIDGE}}" data-system-rom="{{BMSX_SYSTEM_ROM}}">');
 	await writeFile(join(host, 'player.input-trace.template.html'), '<title>{{BMSX_TITLE}}</title><body data-default-rom="{{BMSX_CARTRIDGE}}" data-system-rom="{{BMSX_SYSTEM_ROM}}"><div id="player-surface"></div>'
@@ -64,27 +65,23 @@ async function fixture(t: TestContext, target = 'cart') {
 	return { root, id, args, title, cart, system, host, artifact, store };
 }
 
-for (const target of ['2025', 'nemesis_s']) {
-	test(`browser package uses ${target} artwork for home screen and manifest icons`, async t => {
-		const { root, args } = await fixture(t, target);
-		const output = join(root, 'player');
-		await run(process.execPath, [...args, '--output-dir', output]);
-		const receipt = JSON.parse(await readFile(join(output, 'package.json'), 'utf8'));
-		for (const size of [180, 192, 512]) {
-			const file = size === 180 ? 'apple-touch-icon.png' : `icon-${size}.png`;
-			const bytes = await readFile(join(output, file));
-			assert.deepEqual(bytes, await readFile(join('deploy/icons', target, file)));
-			assert.equal(bytes.readUInt32BE(16), size);
-			assert.equal(bytes.readUInt32BE(20), size);
-			assert.ok(receipt.host.some((asset: { file: string }) => asset.file === file));
-		}
-	});
-}
+test('browser package takes home screen and manifest icons from the selected icon folder', async t => {
+	const { root, args } = await fixture(t);
+	const output = join(root, 'player'), icons = join(root, 'browser');
+	await mkdir(icons);
+	for (const file of BROWSER_ICONS) await writeFile(join(icons, file), `cart ${file}`);
+	await run(process.execPath, [...args, '--icon-dir', icons, '--output-dir', output]);
+	const receipt = JSON.parse(await readFile(join(output, 'package.json'), 'utf8'));
+	for (const file of BROWSER_ICONS) {
+		assert.equal(await readFile(join(output, file), 'utf8'), `cart ${file}`);
+		assert.ok(receipt.host.some((asset: { file: string }) => asset.file === file));
+	}
+});
 
 test('local library game and iOS page launch their linked media relative to their own install scope', async t => {
 	const { root, host, artifact, store, cart, system } = await fixture(t);
 	const output = join(root, 'site', 'game');
-	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, output, variant: 'player-with-ios' });
+	await packageBrowserGame(new RomArtifactStore(store), artifact, { host, icons: host, output, variant: 'player-with-ios' });
 	for (const directory of [output, join(output, 'ios')]) {
 		const manifest = JSON.parse(await readFile(join(directory, PLAYER_MANIFEST), 'utf8'));
 		const start = join(directory, manifest.start_url);
@@ -100,7 +97,7 @@ test('Azure player and iOS trace share one published cartridge and its linked BI
 	const output = join(root, 'site'), directory = join(root, 'media');
 	const base = new URL(`https://media.example/${artifact.id}/`);
 	const result = await packageBrowserGame(new RomArtifactStore(store), artifact, {
-		host, output, variant: 'player-with-ios', media: { directory, base },
+		host, icons: host, output, variant: 'player-with-ios', media: { directory, base },
 	});
 	assert.deepEqual(result.files, [join(directory, 'system/bios.rom'), join(directory, 'cart.rom')]);
 	assert.deepEqual(await readFile(result.files[0]), system);

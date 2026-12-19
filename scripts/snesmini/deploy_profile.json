@@ -4,19 +4,19 @@
 	"folder": "001",
 	"games": [
 		{
-			"target": "2025",
+			"project": "carts/2025",
 			"title": "pietsona",
-			"icon": "carts/2025/res/titel@atlas=title.png"
+			"icon": "res/titel@atlas=title.png"
 		},
 		{
-			"target": "nemesis_s",
+			"project": "carts/nemesis_s",
 			"title": "Nemesis S",
-			"icon": "carts/nemesis_s/res/img/title_screen_1@atlas=title.png"
+			"icon": "res/img/title_screen_1@atlas=title.png"
 		},
 		{
-			"target": "pietious",
+			"project": "carts/pietious",
 			"title": "Pietious",
-			"icon": "carts/pietious/res/img/ui/title_screen@atlas=gameplay.png"
+			"icon": "res/img/ui/title_screen@atlas=gameplay.png"
 		}
 	]
 }
