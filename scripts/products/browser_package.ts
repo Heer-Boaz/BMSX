@@ -1,23 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
 import { PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, renderPlayerManifest, renderPlayerPage } from './player_page';
 import { BROWSER_ICONS } from './browser_icons';
 import { javascriptProductFilename } from './targets';
-import type { RomArtifactStore } from '../rompacker/artifacts';
-import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
+import type { CartDistribution } from './cart_distribution';
 
-export async function packageBrowserGame(store: RomArtifactStore, artifact: RomArtifact, options: {
+export async function packageBrowserGame(cart: CartDistribution, options: {
 	host: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
 	media?: { directory: string; base: URL };
 }) {
 	const { host, output, media } = options;
-	const debug = artifact.recipe.debug;
-	if (artifact.systemId === undefined) throw new Error('A browser package requires a cartridge artifact, not a system-only build.');
-	const system = await store.read(artifact.systemId);
-	const systemRom = system.outputs.find(output => output.file.endsWith('.rom'))!.file;
-	const cartRom = artifact.outputs.find(output => output.file.endsWith('.rom'))!.file;
+	const { debug } = cart;
+	const systemRom = `system/${basename(cart.system)}`, cartRom = basename(cart.rom);
 	const stage = join(dirname(output), `.bmsx-package-${randomUUID()}`);
 	const mediaOutput = media ? media.directory : stage;
 	const systemUrl = media ? new URL(systemRom, media.base).href : systemRom;
@@ -25,12 +22,14 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 	const script = javascriptProductFilename('browser-player', debug);
 	await mkdir(stage, { recursive: true });
 	try {
-		await store.export(system, mediaOutput);
-		await store.export(artifact, mediaOutput);
-		const title = parseCartridgePackage(await readFile(join(store.directory(artifact.id), cartRom))).manifest.title ?? artifact.target;
-		// The cart's build publishes its own icons from its artwork folder; the host's serve otherwise.
-		const icons = BROWSER_ICONS.map(file => artifact.outputs.some(output => output.file === `artwork/${file}`)
-			? { file, path: join(store.directory(artifact.id), 'artwork', file) } : { file, path: join(host, file) });
+		const rom = await readFile(cart.rom);
+		await mkdir(join(mediaOutput, 'system'), { recursive: true });
+		await writeFile(join(mediaOutput, systemRom), await readFile(cart.system));
+		await writeFile(join(mediaOutput, cartRom), rom);
+		const title = parseCartridgePackage(rom).manifest.title ?? cart.target;
+		// The cart's build publishes its own icons in its artwork folder; the host's serve otherwise.
+		const icons = BROWSER_ICONS.map(file => existsSync(join(cart.attachments, 'artwork', file))
+			? { file, path: join(cart.attachments, 'artwork', file) } : { file, path: join(host, file) });
 		const shared = await Promise.all([{ file: script, path: join(host, script) }, { file: PLAYER_MANIFEST, path: join(host, PLAYER_MANIFEST) }, ...icons]
 			.map(async ({ file, path }) => ({ file, bytes: await readFile(path) })));
 		await writePage(stage, options.variant === 'trace');
@@ -57,7 +56,7 @@ export async function packageBrowserGame(store: RomArtifactStore, artifact: RomA
 				await writeFile(join(directory, file), bytes);
 				files.push({ file, digest: createHash('sha256').update(bytes).digest('hex') });
 			}
-			await writeFile(join(directory, 'package.json'), JSON.stringify({ artifact: artifact.id, host: files,
+			await writeFile(join(directory, 'package.json'), JSON.stringify({ host: files,
 				media: { system: systemRomUrl, cartridge: cartRomUrl } }, null, 2));
 		}
 	} finally { await rm(stage, { recursive: true, force: true }); }

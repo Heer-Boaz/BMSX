@@ -12,6 +12,7 @@ async function main(): Promise<void> {
 	const { values } = parseArgs({ args, options: {
 		romname: { type: 'string' },
 		project: { type: 'string', default: '.' }, manifest: { type: 'string' }, 'link-dir': { type: 'string' },
+		attach: { type: 'string', multiple: true, default: [] },
 		opt: { type: 'string', default: '3' }, debug: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
 		verbose: { type: 'boolean', short: 'v', default: false },
 		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
@@ -20,15 +21,16 @@ async function main(): Promise<void> {
 		help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: rompacker -romname <cart> --manifest <rommanifest> [--project <dir>] [--link-dir <dir>] [--debug] [-O0..-O3] [--force]\n'
+		ui.writeOut('Usage: rompacker -romname <cart> --manifest <rommanifest> [--project <dir>] [--link-dir <dir>] [--attach <path>]... [--debug] [-O0..-O3] [--force]\n'
 			+ '  --project <dir>     The cart project whose Lua is the program (default: the current folder)\n'
 			+ '  --manifest <file>   The cart\'s ROM manifest\n'
 			+ '  --link-dir <dir>    Lua sources and object files made before the link (e.g. by an asset build)\n'
-			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
+			+ '  --attach <path>     Publish this file, or this folder\'s files, with the build under <cart>/ (not compiled)\n'
+			+ '  --output-dir <dir>  Export the build: the cartridge, its attachments and the BIOS it links against (default: dist)\n'
 			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
 			+ '  --system-rom <rom>  Link against the BIOS build exported at <rom> (default: the toolchain\'s BIOS)\n'
 			+ '  -v, --verbose       Print build details\n'
-			+ 'The cartridge is exported directly under <output-dir>.\n');
+			+ 'The cartridge is exported as <output-dir>/<cart>.rom, its attachments under <output-dir>/<cart>/, its BIOS under <output-dir>/system/.\n');
 		return;
 	}
 	if (!['0', '1', '2', '3'].includes(values.opt)) throw new Error('Expected optimizer level 0..3');
@@ -37,7 +39,7 @@ async function main(): Promise<void> {
 	if (values.manifest === undefined) throw new Error('Specify --manifest <rommanifest>.');
 	ui.printBanner(); ui.bullet('Target', target); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
 	await publishRomBuild(ui, { outputDirectory: values['output-dir'], storeDirectory: values['store-dir'], verbose: values.verbose },
-		(store, stage, progress) => prepareCartLink({ target, projectRoot: values.project, manifest: values.manifest!, linkRoot: values['link-dir'], attachments: [],
+		(store, stage, progress) => prepareCartLink({ target, projectRoot: values.project, manifest: values.manifest!, linkRoot: values['link-dir'], attachments: values.attach,
 			systemRom: values['system-rom'], debug: values.debug, optLevel: Number(values.opt) as 0 | 1 | 2 | 3, force: values.force,
 			inputAccess: { kind: 'filesystem' } }, store, stage, progress));
 }

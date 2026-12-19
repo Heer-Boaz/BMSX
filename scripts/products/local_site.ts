@@ -1,9 +1,9 @@
 import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { buildBrowserSite } from './browser_site';
 
-// Build the complete library from the cart projects on the command line before
-// replacing the served site. Studio and individual ROM exports live alongside
-// it, outside this publication root.
+// Build the complete library from the exported cart ROMs on the command line
+// before replacing the served site. Studio and individual ROM exports live
+// alongside it, outside this publication root.
 async function main() {
 	const stage = await mkdtemp('dist/.site-');
 	try {

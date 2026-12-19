@@ -209,6 +209,13 @@ A cart without cartlib needs only the toolchain:
 npx bmsx-rompacker -romname <cart> --manifest res/manifest/manifest.rommanifest
 ```
 
+A build exports its distribution: `dist/<cart>.rom`, the files attached to it
+(`--attach`; cartlib-build attaches `resources.bin` and the project's `artwork/`) under
+`dist/<cart>/`, and the BIOS it links against under `dist/system/`. Deployment packages
+those files and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
+`scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
+take exported Release cartridges, and a game's cover is its attached `artwork/cover.png`.
+
 `npm test -- release` builds carts that way outside the repository, Pietious among them.
 
 ROM builds share immutable, content-addressed output bytes in `.bmsx/builds`.

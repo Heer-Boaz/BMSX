@@ -797,6 +797,33 @@ code; only the first keeps the linker ignorant of Lua source generation.
    and the host icon for a cart without artwork. Azure entries kept from the previous
    release show their 512 icon until republished, as their cover lived at
    the site root.
+   Build boundary (2026-12-19, user: CLI boundary like a console
+   toolchain): cartlib converts assets into objects; the toolchain alone
+   compiles, links and owns its store, staging and cache; the game project
+   owns its recipe; deployment consumes build products. `bmsx-rompacker`
+   takes `--attach <path>` (generic: a file under its name, a folder's
+   files under the folder's name, symlinks followed), published at
+   `<cart>/...`; the linker knows no artwork. A cart build publishes the
+   BIOS ROM it links against under `system/`, and the export is the
+   distribution: everything but `index.bin`. `cartlib-build` converts,
+   then runs the installed `bmsx-rompacker` (`--link-dir .bmsx/assets`,
+   attaching `resources.bin` and `artwork/`, every other option passed
+   through); cartlib no longer imports the store, publish or the link.
+   Browser site, `deploy_azure.sh`, `deploy_builder --rom` and the Mini
+   profile/`--game` take exported ROMs (`scripts/products/cart_distribution.ts`)
+   and import neither cartlib nor the store; deploy `--build` builds only
+   the Mini core and host. Studio's build worker moved unchanged into
+   Studio (Studio itself postponed). The release publishes an explicit
+   entry list (`PUBLIC_ENTRY_POINTS` in `toolchain_release.ts`), separate
+   from the workspace's exports; its declarations type-check without
+   `skipLibCheck` (strict), after emitting sources reached through
+   workspace links (TypeScript treats those as external libraries).
+   Acceptance: two carts built into folder A, A copied to B, store deleted;
+   site, one package and a Mini package published from B.
+   Still on cartlib's side of the kit: the store for tooling reads
+   (`readExportFile` for `index.bin`, which the export leaves out), the
+   conversion cache identity (`build_state`, `system_build`),
+   `RomInputFile`, and `rombuilder` in a test helper.
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
    not in use). Decided shape: split. BMSX keeps the walk and the 43
    general rules (the `general` profile's set), cartlib takes the 41 cart

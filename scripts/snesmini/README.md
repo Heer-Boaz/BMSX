@@ -13,10 +13,13 @@ used by this installer. Exit any running BMSX game before deploying. Changed
 files are installed with checksums; existing saves and unrelated games remain
 untouched, and the Clover menu is restarted after installation.
 
-Add `--build` to build the Release carts, core and host first. The default
-`scripts/snesmini/deploy_profile.json` selects the games as cart project folders and
-the menu folder; a game's menu art is the `artwork/cover.png` its build publishes.
-`--profile <file>` selects another profile and `--game <project>` installs one cart project.
+Add `--build` to build the core and host first; deployment never builds carts.
+Build each game with `npm run build:cart -- carts/<cart>`, which exports
+`dist/<cart>.rom`, its attachments under `dist/<cart>/` and its BIOS under
+`dist/system/`. The default `scripts/snesmini/deploy_profile.json` selects the
+games as those exported cartridges and the menu folder; a game's menu art is the
+`artwork/cover.png` attached to it. `--profile <file>` selects another profile
+and `--game <rom>` installs one cartridge.
 
 Optionally keep a PC Hakchi collection in sync too:
 

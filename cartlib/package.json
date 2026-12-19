@@ -36,7 +36,6 @@
 		"./tools/blua32_tail": "./tools/blua32_tail.ts",
 		"./tools/build": "./tools/build.ts",
 		"./tools/build_cli.ts": "./tools/build_cli.ts",
-		"./tools/build_worker": "./tools/build_worker.ts",
 		"./tools/collision_shape_codec": "./tools/collision_shape_codec.ts",
 		"./tools/gp0_encode": "./tools/gp0_encode.ts",
 		"./tools/gx_link": "./tools/gx_link.ts",

@@ -49,11 +49,11 @@ class HeadlessStudioRuntime {
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
 		cartridgeRom: Uint8Array): Promise<void> {
-		const build = dirname(options.cartridgeRomPath);
+		const build = dirname(options.cartridgeRomPath), resources = join(build, options.project.target, CART_RESOURCES_FILE);
 		const media = await loadRomToolingMedia(systemRom, cartridgeRom, {
 			system: await readFile(join(dirname(options.systemRomPath), 'index.bin')),
 			cartridge: await readFile(join(build, 'index.bin')),
-			resources: existsSync(join(build, CART_RESOURCES_FILE)) ? await readFile(join(build, CART_RESOURCES_FILE)) : null,
+			resources: existsSync(resources) ? await readFile(resources) : null,
 		});
 		const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;

@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, posix, relative, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import { crc32 } from 'node:zlib';
 import { createCanvas, loadImage } from 'canvas';
 import { parseCartridgePackage } from 'bmsx-spec/rompack/image';
-import type { RomArtifact } from '../../toolchain/ts/rompack/build_manifest';
+import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { quotePosixArgument } from '../lib/cli_arguments';
-import { RomArtifactStore } from '../rompacker/artifacts';
+import { cartDistribution } from '../products/cart_distribution';
 
-// A game is a cart project folder; its menu art is the cover its build publishes.
-type MiniCart = { project: string; title?: string; artifact?: string };
+// A game is an exported Release cart build; its menu art is the cover attached to it.
+type MiniCart = { rom: string; title?: string };
 type MiniGame = { target: string; code: string; title: string; icon: string };
 
 export type MiniProfile = { console: string; collection: string; folder: string; games: readonly MiniCart[] };
@@ -48,21 +49,16 @@ function renderCloverLauncher(code: string, rom: string): string {
 
 export async function prepareMiniPackage(options: {
 	repository: string; directory: string; profile: MiniProfile; scope: 'game' | 'runtime' | 'all'; installed: readonly InstalledMiniCart[];
-	store: RomArtifactStore; coreDirectory: string; hostDirectory: string;
+	coreDirectory: string; hostDirectory: string;
 }): Promise<MiniPackage> {
-	const { repository, directory, profile, store, scope } = options;
+	const { repository, directory, profile, scope } = options;
 	const games = scope === 'runtime' ? [] : profile.games;
-	const current = await store.currentArtifacts();
-	const selected: RomArtifact[] = [];
-	for (const game of games) {
-		if (game.artifact !== undefined) { selected.push(await store.read(game.artifact)); continue; }
-		const projectRoot = relative(process.cwd(), resolve(game.project)) || '.';
-		const artifact = current.find(artifact => artifact.recipe.domain === 'cart' && !artifact.recipe.debug
-			&& artifact.recipe.optLevel === 3 && artifact.recipe.projectRoot === projectRoot);
-		if (artifact === undefined) throw new Error(`Build the Release cartridge ${game.project} first, or use --build.`);
-		selected.push(artifact);
-	}
-	const systems = await Promise.all([...new Set(selected.map(cart => cart.systemId!))].map(id => store.read(id)));
+	const carts = games.map(game => cartDistribution(resolve(game.rom)));
+	const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+	// Without games, the runtime installs the BIOS this checkout exports; games bring the BIOS they link against.
+	const systems = await Promise.all(scope === 'runtime' ? [readFile(join(repository, 'dist', 'system', `${SYSTEM_ROM_NAME}.rom`))]
+		: carts.map(cart => readFile(cart.system)));
+	const bios = systems[0], biosDigest = digest(bios);
 	const result: MiniPackage = { directory, games: [], files: [], saves: [] };
 	async function stage(path: string, bytes: Buffer): Promise<void> {
 		const destination = join(directory, path);
@@ -73,41 +69,31 @@ export async function prepareMiniPackage(options: {
 	const storage = `/var/lib/hakchi/games/${profile.console}/.storage`;
 	let coreAcceptance: string, hostAcceptance: string;
 	if (scope === 'game') {
-		result.requiredBios = systems[0].outputs.find(output => output.file.endsWith('.rom'))!.digest;
+		result.requiredBios = biosDigest;
 	} else {
 		const core = await realpath(options.coreDirectory), host = await realpath(options.hostDirectory);
 		coreAcceptance = await readFile(join(core, 'acceptance.txt'), 'utf8');
 		hostAcceptance = await readFile(join(host, 'acceptance.txt'), 'utf8');
 		const accepted = coreAcceptance.split('\n');
-		const system = scope === 'runtime'
-			? current.find(item => item.recipe.domain === 'system' && !item.recipe.debug
-				&& item.recipe.optLevel === 3 && item.recipe.projectRoot === 'machine/bios')
-			: systems[0];
-		if (!system) throw new Error('Build the SNES Mini core with its matching BIOS first, or use --build.');
-		const bios = system.outputs.find(output => output.file.endsWith('.rom'))!;
-		if (systems.some(artifact => artifact.outputs.find(output => output.file.endsWith('.rom'))!.digest !== bios.digest)
-			|| !accepted.includes(`input_sha256=${bios.digest} system/bmsx-bios.rom`)) {
-			throw new Error('Selected products require different BIOS builds. Rebuild them together with --build.');
+		if (systems.some(system => digest(system) !== biosDigest) || !accepted.includes(`input_sha256=${biosDigest} system/bmsx-bios.rom`)) {
+			throw new Error('Selected products require different BIOS builds. Rebuild them against the BIOS of the SNES Mini core.');
 		}
 		await stage('root/bmsx_libretro_host', await readFile(join(host, 'bmsx_libretro_host')));
 		await stage('root/bmsx_snesmini_input', await readFile(join(host, 'bmsx_snesmini_input')));
 		await stage('root/bmsx_libretro.so', await readFile(join(core, 'libretro_bmsx.so')));
-		await stage('root/bmsx-bios.rom', await readFile(join(store.directory(system.id), bios.file)));
+		await stage('root/bmsx-bios.rom', bios);
 	}
 	for (const { code, rom } of options.installed) {
 		await stage(posix.join(storage.slice(1), code, 'launch.sh'), Buffer.from(renderCloverLauncher(code, rom)));
 	}
-	const receipts: { target: string; artifact: string }[] = [];
+	const receipts: { target: string; rom: string }[] = [];
 	for (let index = 0; index < games.length; ++index) {
-		const cart = games[index], artifact = selected[index];
-		const output = artifact.outputs.find(output => output.file.endsWith('.rom'))!;
-		const rom = basename(output.file), bytes = await readFile(join(store.directory(artifact.id), output.file));
-		const target = basename(resolve(cart.project));
+		const cart = carts[index], rom = basename(cart.rom), bytes = await readFile(cart.rom);
+		const { target } = cart, cover = join(cart.attachments, 'artwork', 'cover.png');
 		const game = {
 			target, code: cloverCode(target),
-			title: cart.title ?? parseCartridgePackage(bytes).manifest.title ?? target,
-			icon: artifact.outputs.some(output => output.file === 'artwork/cover.png') ? join(store.directory(artifact.id), 'artwork/cover.png')
-				: join(repository, 'hosts/browser/res/icons/icon-512.png'),
+			title: games[index].title ?? parseCartridgePackage(bytes).manifest.title ?? target,
+			icon: existsSync(cover) ? cover : join(repository, 'hosts/browser/res/icons/icon-512.png'),
 		};
 		result.games.push(game);
 		const metadata = Buffer.from(JSON.stringify({ System: 'BMSX', Core: '', OriginalFilename: rom,
@@ -131,7 +117,7 @@ export async function prepareMiniPackage(options: {
 		await stage(`var/lib/hakchi/games/${profile.console}/${profile.folder}/${game.code}/${game.code}.desktop`,
 			Buffer.from(renderCloverDesktop(game, storage)));
 		result.saves.push(`/var/saves/${game.code}`);
-		receipts.push({ target: game.target, artifact: artifact.id });
+		receipts.push({ target: game.target, rom: digest(bytes) });
 	}
 	await writeFile(join(directory, 'package.json'), JSON.stringify({ games: receipts, files: result.files,
 		core: coreAcceptance, host: hostAcceptance, requiredBios: result.requiredBios }, null, 2) + '\n');

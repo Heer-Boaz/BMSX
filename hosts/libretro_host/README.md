@@ -80,15 +80,16 @@ npx tsx scripts/snesmini/deploy.ts -- \
   --ssh root@169.254.13.37 --build
 ```
 
-`--build` first invokes the existing Release core, host and cartridge build
-entrypoints. Omit it to install the selected completed products without building.
-The default profile, `scripts/snesmini/deploy_profile.json`, installs **pietsona** (`carts/2025`),
-**Nemesis S** and **Pietious** in the existing **More games...** folder. Each game
-is a cart project folder; its display name lives in this deployment profile, its
-menu art is the `artwork/cover.png` its build publishes (the BMSX icon without
-one), and its stable Clover ID derives from the folder name. `--game <project>` installs one cart project. `--profile`
-selects another profile. A game's optional `artifact` pins an exact ROM artifact;
-otherwise its current Release build is selected from the build store.
+`--build` first invokes the existing Release core and host build entrypoints;
+deployment never builds carts. Build each game first with
+`npm run build:cart -- carts/<cart>`, which exports `dist/<cart>.rom` with its
+attachments and BIOS. The default profile, `scripts/snesmini/deploy_profile.json`,
+installs **pietsona** (`dist/2025.rom`), **Nemesis S** and **Pietious** in the
+existing **More games...** folder. Each game is an exported Release cartridge;
+its display name lives in this deployment profile, its menu art is the
+`artwork/cover.png` attached to it (the BMSX icon without one), and its stable
+Clover ID derives from the cart name. `--game <rom>` installs one cartridge.
+`--profile` selects another profile.
 
 The script updates the PC's `games` collection (`games_snes` when separate local
 storage is enabled) and its selected-games list.

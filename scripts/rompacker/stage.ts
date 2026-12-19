@@ -47,20 +47,28 @@ export async function reattach(store: RomArtifactStore, cached: RomArtifact, roo
 	return { artifact, reused: false };
 }
 
-/** Compile a unit into `root` and describe the artifact it makes with its attachments. A cart links against `bios`. */
+/** Compile a unit into `root` and describe the artifact it makes with its attachments. A cart links
+ * against `bios` and publishes that BIOS ROM under `system/`, so the build runs wherever it is copied. */
 export async function stageUnit(unit: PreparedUnit, root: string, target: string, key: string, progress: BuildReporter,
 	observeLinked?: LinkedImageObserver, bios?: LinkedBios, attachments: readonly RomAttachment[] = []) {
 	const { compileSystem, compileCart } = await import('./compile');
 	const prefix = bios === undefined ? 'system/' : '';
 	const directory = join(root, prefix);
-	const { rom, index } = bios === undefined
+	const system = bios === undefined ? undefined : await readFile(bios.rom);
+	const { rom, index } = system === undefined
 		? await compileSystem(unit, directory, progress, observeLinked)
-		: await compileCart(unit, directory, target, await readFile(bios.rom), progress, observeLinked);
+		: await compileCart(unit, directory, target, system, progress, observeLinked);
 	await writeFile(join(directory, 'index.bin'), index);
 	const compiled = [
 		{ file: prefix + rom.file, digest: rom.digest },
 		{ file: prefix + 'index.bin', digest: createHash('sha256').update(index).digest('hex') },
 	];
+	if (system !== undefined) {
+		const file = `system/${basename(bios!.rom)}`;
+		await mkdir(join(root, 'system'), { recursive: true });
+		await writeFile(join(root, file), system);
+		compiled.push({ file, digest: createHash('sha256').update(system).digest('hex') });
+	}
 	await writeAttachments(root, attachments);
 	return describe({ key, target, recipe: unit.recipe, inputs: unit.inputs.identity, systemId: bios?.id }, compiled, attachments);
 }

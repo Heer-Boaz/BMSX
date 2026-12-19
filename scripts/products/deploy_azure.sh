@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-carts="${1:?Select the cart project folders to publish, comma-separated}"
+carts="${1:?Select the exported Release cart ROMs to publish, comma-separated}"
 pages="${BMSX_PAGES_DIR:-$HOME/heer-boaz.github.io}"
 git -C "$pages" rev-parse --show-toplevel
 mkdir -p .bmsx/hosting
@@ -34,7 +34,6 @@ if [[ ! -d "$previous" || ! -f "$receipt" || "$(<"$receipt")" != "$before $(site
 fi
 
 npm run build:product -- --target browser-player
-npm run build:bios
 release=$(mktemp -d "$PWD/.bmsx/hosting/release-XXXXXXXX")
 trap 'rm -rf -- "$release"' EXIT
 node --import tsx scripts/products/azure_release.ts "$release/azure" "$pages" "$previous" "$carts"

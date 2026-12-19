@@ -4,15 +4,15 @@
 	"folder": "001",
 	"games": [
 		{
-			"project": "carts/2025",
+			"rom": "dist/2025.rom",
 			"title": "pietsona"
 		},
 		{
-			"project": "carts/nemesis_s",
+			"rom": "dist/nemesis_s.rom",
 			"title": "Nemesis S"
 		},
 		{
-			"project": "carts/pietious",
+			"rom": "dist/pietious.rom",
 			"title": "Pietious"
 		}
 	]

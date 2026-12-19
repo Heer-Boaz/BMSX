@@ -1,43 +1,49 @@
-import { basename, relative, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
-import { createCliUi } from 'bmsx/scripts/lib/cli_ui';
-import { DEFAULT_BUILD_STORE } from 'bmsx/scripts/rompacker/artifacts';
-import { publishRomBuild } from 'bmsx/scripts/rompacker/publish';
-import { prepareCartBuild } from './build';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
+import { convertCartAssets } from './build';
+import { CART_RESOURCES_FILE } from './resources';
 
-const ui = createCliUi({ bannerTitle: 'CART BUILDER', labelWidth: 14 });
+/** Where a cart keeps the artwork published with its builds: covers and icons for the hosts' menus. */
+const ARTWORK_DIRECTORY = 'artwork';
 
-async function main(): Promise<void> {
-	const args = process.argv.slice(2).map(arg => /^-O[0-3]$/.test(arg) ? `--opt=${arg[2]}` : arg);
-	const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-		opt: { type: 'string', default: '3' }, debug: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
-		verbose: { type: 'boolean', short: 'v', default: false },
-		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
-		'store-dir': { type: 'string', default: DEFAULT_BUILD_STORE },
-		'system-rom': { type: 'string' },
-		help: { type: 'boolean', short: 'h' },
-	} });
-	if (values.help) {
-		ui.writeOut('Usage: cartlib-build [<project>] [--debug] [-O0..-O3] [--force]\n'
-			+ '  Converts the res folder of the cart project <project> (default: the current directory) into\n'
-			+ '  <project>/.bmsx/assets, then links the cart, named after the folder, against the BIOS.\n'
-			+ '  --output-dir <dir>  Export the exact published files (default: dist)\n'
-			+ `  --store-dir <dir>   Immutable artifact store (default: ${DEFAULT_BUILD_STORE})\n`
-			+ '  --system-rom <rom>  Link against the BIOS build exported at <rom> (default: the toolchain\'s BIOS)\n'
-			+ '  -v, --verbose       Print individual assets and build details\n');
-		return;
-	}
-	if (positionals.length > 1) throw new Error('Specify at most one cart project.');
-	// Project paths are working-directory relative, as the build index records them.
-	const projectRoot = relative(process.cwd(), resolve(positionals[0] ?? '.')) || '.';
-	const target = basename(resolve(projectRoot));
-	if (!/^[a-z0-9_-]+$/.test(target)) throw new Error(`Not a cart name: ${target}.`);
-	if (!['0', '1', '2', '3'].includes(values.opt)) throw new Error('Expected optimizer level 0..3');
-	ui.printBanner(); ui.bullet('Target', target); ui.bullet('Recipe', `${values.debug ? 'debug' : 'release'} -O${values.opt}`);
-	await publishRomBuild(ui, { outputDirectory: values['output-dir'], storeDirectory: values['store-dir'], verbose: values.verbose },
-		(store, stage, progress) => prepareCartBuild({ target, projectRoot,
-			systemRom: values['system-rom'],
-			debug: values.debug, optLevel: Number(values.opt) as 0 | 1 | 2 | 3, force: values.force, inputAccess: { kind: 'filesystem' } }, store, stage, progress));
+/** Run the toolchain's ROM packer as this process runs: the release's JavaScript directly, a
+ * checkout's TypeScript through the loader this process runs under. */
+function runRomPacker(args: readonly string[]): void {
+	const manifest = createRequire(import.meta.url).resolve('bmsx/package.json');
+	const packer = join(dirname(manifest), JSON.parse(readFileSync(manifest, 'utf8')).bin['bmsx-rompacker']);
+	const result = spawnSync(process.execPath, [...process.execArgv, packer, ...args], { stdio: 'inherit' });
+	if (result.error !== undefined) throw result.error;
+	process.exitCode = result.status!;
 }
 
-main().catch(error => { ui.writeOut(`${error instanceof Error ? error.message : String(error)}\n`, 'error'); process.exitCode = 1; });
+/** cartlib's standard cart build: convert the project's `res` folder into objects, then link the cart
+ * with the toolchain's ROM packer, attaching `resources.bin` and the project's artwork folder. */
+async function main(): Promise<void> {
+	const args = process.argv.slice(2);
+	const project = args.length !== 0 && !args[0].startsWith('-') ? args.shift()! : '.';
+	if (args.includes('--help') || args.includes('-h')) {
+		process.stdout.write('Usage: cartlib-build [<project>] [ROM packer options]\n'
+			+ '  Converts the res folder of the cart project <project> (default: the current directory) into\n'
+			+ `  <project>/.bmsx/assets, then links the cart, named after the folder, with bmsx-rompacker,\n`
+			+ `  attaching ${CART_RESOURCES_FILE} and <project>/${ARTWORK_DIRECTORY}. Other options are the ROM packer's:\n\n`);
+		runRomPacker(['--help']);
+		return;
+	}
+	// Project paths are working-directory relative, as the build cache records them.
+	const projectRoot = relative(process.cwd(), resolve(project)) || '.';
+	const target = basename(resolve(projectRoot));
+	if (!/^[a-z0-9_-]+$/.test(target)) throw new Error(`Not a cart name: ${target}.`);
+	const verbose = args.includes('--verbose') || args.includes('-v');
+	const assets = await convertCartAssets(projectRoot, { kind: 'filesystem' }, event => {
+		if (event.type === 'diagnostic') reportBuildDiagnostics(event);
+		else if (verbose || event.type === 'phase') process.stdout.write(`${event.message}\n`);
+	});
+	const artwork = join(projectRoot, ARTWORK_DIRECTORY);
+	runRomPacker(['--romname', target, '--project', projectRoot, '--manifest', join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'),
+		'--link-dir', assets, '--attach', join(assets, CART_RESOURCES_FILE), ...(existsSync(artwork) ? ['--attach', artwork] : []), ...args]);
+}
+
+main().catch(error => { process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 1; });

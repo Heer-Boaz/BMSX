@@ -57,9 +57,11 @@ export class RomArtifactStore {
 		await this.publishReference(join(this.root, 'current', cacheSlot(artifact.target, artifact.recipe)), artifact.id);
 	}
 
+	/** Export a build as its distribution: every file it publishes but its linker index (for a cart, its
+	 * ROM, its attachments and the BIOS it links against), which runs and deploys without this store. */
 	public async export(artifact: RomArtifact, outputDirectory: string): Promise<void> {
 		for (const output of artifact.outputs) {
-			if (!output.file.endsWith('.rom')) continue;
+			if (basename(output.file) === 'index.bin') continue;
 			const destination = join(outputDirectory, output.file);
 			try { if (await this.digest(destination) === output.digest) continue; }
 			catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
