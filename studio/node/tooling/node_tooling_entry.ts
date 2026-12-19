@@ -4,7 +4,6 @@ import { decodeImage, encodePngImage } from 'bmsx-hosts/node/headless/screenshot
 import { runGuestTests } from './test_runner';
 import { Worker } from 'node:worker_threads';
 import { NodeGraphLayoutEngine } from '../graph_layout';
-import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { prepareWorkbenchRuntime } from '../../workbench/machine_runtime';
@@ -14,7 +13,6 @@ import { HeadlessClipboard } from 'bmsx-hosts/node/headless/clipboard';
 import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS } from 'bmsx-hosts/node/headless/frame_loop';
 import { bootHeadlessMachine, createHeadlessFrames, createHeadlessMachine, headlessControlCaptureDirectory, playHeadless,
 	playHeadlessTimeline, serveHeadlessControl, type HeadlessFrame } from 'bmsx-hosts/node/headless/host';
-import { captureDirectoryFor } from 'bmsx-hosts/node/headless/options';
 import { HostControlSession } from 'bmsx-hosts/node/headless/control_session';
 import { RemoteInput } from 'bmsx-hosts/common/input/remote_input';
 import { MemoryStorage } from '../../workspace/memory_storage';
@@ -22,8 +20,7 @@ import { WorkbenchPreferences } from '../../workbench/services/preferences/prefe
 import { shutdownWorkspaceStorage } from '../../workbench/workspace/storage';
 import { CpuProfilerSession, formatCpuProfilerReport } from './cpu_profiler';
 import { loadBlua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { readExportedRomBuildFiles } from 'cartlib/tools/exported_build';
-import { loadRomToolingMedia } from 'cartlib/tools/media';
+import { readToolingMedia } from './media';
 import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { runCpuProfileHostFrame } from './cpu_profile_frame';
@@ -44,15 +41,10 @@ async function main(): Promise<void> {
 	const { options, tooling } = command;
 	console.log(`[tooling] Loading ROM: ${options.romPath}`);
 	console.log(`[tooling] Loading system ROM: ${options.systemRomPath}`);
-	const [systemRom, cartridgeRom] = await Promise.all([fs.readFile(options.systemRomPath), fs.readFile(options.romPath)]);
-	const media = await loadRomToolingMedia(systemRom, cartridgeRom,
-		await readExportedRomBuildFiles(options.systemRomPath, options.romPath));
-	if (tooling.kind === 'test') {
-		await runGuestTests(media, tooling.path, captureDirectoryFor(options, tooling.path), options.ttlMs === 0 ? 60_000 : options.ttlMs, tooling.caseName);
-		return;
-	}
+	const media = await readToolingMedia(options);
+	if (tooling.kind === 'test') return runGuestTests(media, options, tooling);
 	const { clock, frames, stepped } = createHeadlessFrames(options.mode, options.frameIntervalMs, false);
-	const machine = createHeadlessMachine(systemRom, cartridgeRom, clock);
+	const machine = createHeadlessMachine(media.system.bytes, media.cartridge!.bytes, clock);
 	if (tooling.kind === 'studio') {
 		const projects = new WorkspaceProjects(tooling.workspaceRoot, path.join(tooling.workspaceRoot, '.bmsx/studio'));
 		let context: StudioSourceContext | null;

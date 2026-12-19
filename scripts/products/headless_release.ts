@@ -1,30 +1,24 @@
-import { spawnSync } from 'node:child_process';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 
-import { buildNodePlayer } from './node_build';
+import { buildNodeBundle, buildNodePlayer } from './node_build';
 import { javascriptProductFilename } from './targets';
+import { packRelease, stageRelease } from './release_package';
 
-/** The headless host as a cart project installs it: the release Node player, which plays BMSX ROMs,
- * replays input timelines with captures and serves host control. It knows no toolchain or cartlib. */
 const PACKAGE = 'bmsx-headless';
-const RELEASE_DIRECTORY = 'dist/release';
 
-/** Build the release headless player and pack it. Returns the tarball's path. */
+/** Keep the player free of tooling; only the test command needs the guest compiler and test services. */
 export async function buildHeadlessRelease(): Promise<string> {
 	await buildNodePlayer('headless', { debug: false, force: false });
-	const stage = join(RELEASE_DIRECTORY, PACKAGE);
-	await rm(stage, { recursive: true, force: true });
-	await mkdir(stage, { recursive: true });
+	const stage = await stageRelease(PACKAGE);
 	const player = await readFile(join('dist', javascriptProductFilename('node-headless-player', false)), 'utf8');
 	await writeFile(join(stage, `${PACKAGE}.js`), `#!/usr/bin/env node\n${player}`);
-	await writeFile(join(stage, 'package.json'), `${JSON.stringify({
+	await buildNodeBundle(createRequire(import.meta.url).resolve('studio/node/tooling/test_entry'),
+		join(stage, 'bmsx-test.js'), 'headless', false);
+	return packRelease(stage, {
 		name: PACKAGE,
-		version: '0.0.0',
-		bin: { [PACKAGE]: `./${PACKAGE}.js` },
+		bin: { [PACKAGE]: `./${PACKAGE}.js`, 'bmsx-test': './bmsx-test.js' },
 		engines: { node: '>=22.5' },
-	}, null, '\t')}\n`);
-	const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', resolve(RELEASE_DIRECTORY)], { cwd: stage, encoding: 'utf8' });
-	if (packed.status !== 0) throw new Error(packed.stderr);
-	return join(RELEASE_DIRECTORY, (JSON.parse(packed.stdout) as Record<string, { filename: string }>)[PACKAGE].filename);
+	});
 }

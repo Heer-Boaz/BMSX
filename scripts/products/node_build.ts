@@ -39,7 +39,7 @@ type NodeProductBuildOptions = {
 	force: boolean;
 };
 
-async function buildNodeBundle(
+export async function buildNodeBundle(
 	entryPath: string,
 	outPath: string,
 	target: NodePlayerTarget,

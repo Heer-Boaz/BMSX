@@ -11,11 +11,16 @@ import { ScenarioResultService } from '../../testing/scenario/result_service';
 import { TestRun } from '../../testing/run';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import type { RomToolingMedia } from 'cartlib/tools/media';
+import { captureDirectoryFor, type HeadlessOptions } from 'bmsx-hosts/node/headless/options';
+import type { NodeToolingMode } from './node_tooling_options';
 import { encodeScreenshotPng } from 'bmsx-hosts/node/headless/screenshot';
 import { OffscreenMachine } from '../../common/offscreen_machine';
 
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
-export async function runGuestTests(media: RomToolingMedia, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
+export async function runGuestTests(media: RomToolingMedia, options: HeadlessOptions, test: Extract<NodeToolingMode, { kind: 'test' }>): Promise<void> {
+	const { path: testPath, caseName } = test;
+	const outputDir = captureDirectoryFor(options, testPath);
+	const ttlMs = options.ttlMs === 0 ? 60_000 : options.ttlMs;
 	const workspacePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));

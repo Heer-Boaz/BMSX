@@ -20,6 +20,7 @@
 		"./node/graph_layout_worker.cjs": "./node/graph_layout_worker.cjs",
 		"./node/program_check_worker": "./node/program_check_worker.ts",
 		"./node/program_check_worker.mjs": "./node/program_check_worker.mjs",
+		"./node/tooling/test_entry": "./node/tooling/test_entry.ts",
 		"./node/tooling/node_tooling_entry": "./node/tooling/node_tooling_entry.ts",
 		"./node/tooling/node_tooling_entry.ts": "./node/tooling/node_tooling_entry.ts",
 		"./testing/execution.ts": "./testing/execution.ts",

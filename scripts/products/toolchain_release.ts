@@ -1,17 +1,17 @@
 import { spawnSync } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 import { build } from 'esbuild';
 import ts from 'typescript';
 
 import { toolchainIdentity } from '../rompacker/system_build';
+import { packRelease, stageRelease } from './release_package';
 
 /** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
  * the modules it exports with their declarations, and the BIOS builds they link against. It holds no
  * BMSX source. */
 const PACKAGE = 'bmsx';
-const RELEASE_DIRECTORY = 'dist/release';
 const SYSTEM_BUILD = resolve('scripts/rompacker/system_build.ts');
 const RELEASED_SYSTEM = resolve('scripts/rompacker/released_system.ts');
 
@@ -96,13 +96,12 @@ function run(args: readonly string[]): void {
 /** Build both BIOS recipes, bundle the tools with the BIOS builds in place of the BIOS sources, and
  * pack the result. Returns the tarball's path. */
 export async function buildToolchainRelease(): Promise<string> {
-	const stage = join(RELEASE_DIRECTORY, PACKAGE);
+	const stage = await stageRelease(PACKAGE);
 	// The package serves each public module under its workspace specifier, bundled.
 	const manifest = JSON.parse(await readFile('package.json', 'utf8')) as { exports: Record<string, string>; bin: Record<string, string> };
 	const exported = PUBLIC_ENTRY_POINTS.map(entry => [entry, manifest.exports[`./${entry}`]] as const);
 	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	const programs = new Set(tools.map(([, , target]) => resolve(target)));
-	await rm(stage, { recursive: true, force: true });
 	// The release ships the BIOS ROMs, with their indexes, as dist/system holds them.
 	for (const debug of [false, true]) run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : [], '--output-dir', stage]);
 	await build({
@@ -132,9 +131,8 @@ export async function buildToolchainRelease(): Promise<string> {
 		logLevel: 'warning',
 	});
 	const declarations = emitDeclarations(stage, exported.map(([, target]) => target));
-	await writeFile(join(stage, 'package.json'), `${JSON.stringify({
+	return packRelease(stage, {
 		name: PACKAGE,
-		version: '0.0.0',
 		type: 'module',
 		exports: { './package.json': './package.json',
 			...Object.fromEntries(exported.map(([path, target]) => [`./${path}`, { types: declarations.get(target), default: `./${path}.js` }])) },
@@ -143,8 +141,5 @@ export async function buildToolchainRelease(): Promise<string> {
 		peerDependencies: { '@types/node': '*' },
 		peerDependenciesMeta: { '@types/node': { optional: true } },
 		engines: { node: '>=22.5' },
-	}, null, '\t')}\n`);
-	const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', resolve(RELEASE_DIRECTORY)], { cwd: stage, encoding: 'utf8' });
-	if (packed.status !== 0) throw new Error(packed.stderr);
-	return join(RELEASE_DIRECTORY, (JSON.parse(packed.stdout) as Record<string, { filename: string }>)[PACKAGE].filename);
+	});
 }

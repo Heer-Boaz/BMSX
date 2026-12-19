@@ -49,6 +49,11 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	const frames = await captures(join(root, 'captures/outside'));
 	assert.notEqual(frames.length, 0);
 	assert.deepEqual(frames, await captures(join(root, 'captures/repository')));
+	if (cart === 'cartlib_test') {
+		run('npx', [...build, '--debug'], project);
+		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/eventmatcher_assert.lua', '--case', 'matching_and_composition'], project);
+		assert.match(result, /matching_and_composition: passed/);
+	}
 	return [played, replayed];
 }
 
