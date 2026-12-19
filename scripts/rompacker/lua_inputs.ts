@@ -6,12 +6,13 @@ import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compil
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import type { RomLuaLibrary } from '../../toolchain/ts/rompack/rom_index';
-import type { RomInputFile } from './build_inputs';
+import type { RomBuildInputs } from './build_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 
-export type LuaLibrarySelection = {
+/** A cart's Lua libraries and every Lua file in them, by module name. */
+export type LuaLibraryFiles = {
 	libraries: readonly RomLuaLibrary[];
-	scenarios: readonly string[];
+	modules: ReadonlyMap<string, string>;
 };
 
 export type LuaLibrarySources = {
@@ -31,28 +32,27 @@ export function readCartLuaLibraries(projectRoot: string): RomLuaLibrary[] {
 		path: relative(process.cwd(), dirname(packages.resolve(`${name}/package.json`))).split(sep).join('/') }));
 }
 
-/** Every Lua file of the libraries, by module name. Candidates are not build inputs until reached. */
-function indexLuaLibraries(libraries: readonly RomLuaLibrary[]): Map<string, string> {
+/** Every Lua file of the libraries, by module name. All are inputs of a build; its link takes those
+ * the program reaches. */
+export function indexLuaLibraries(libraries: readonly RomLuaLibrary[]): LuaLibraryFiles {
 	const modules = new Map<string, string>();
 	for (const library of libraries) {
 		for (const path of collectCartSourceFiles([library.path])) {
 			modules.set(toLuaModulePath(posix.join(library.name, relative(library.path, path).split(sep).join('/'))), path);
 		}
 	}
-	return modules;
+	return { libraries, modules };
 }
 
-/** Resolve literal imports while capturing input bytes. A debug scenario can
- * share a module with gameplay but never promote a test-only dependency. */
-export function captureLuaLibraries(program: readonly string[], selection: LuaLibrarySelection,
-	capture: (path: string) => RomInputFile): LuaLibrarySources {
-	const { libraries, scenarios } = selection;
-	const modules = indexLuaLibraries(libraries);
+/** The library modules the program and the debug scenarios reach through literal imports. A debug
+ * scenario can share a module with gameplay but never promote a test-only dependency. */
+export function selectLuaLibraries(inputs: RomBuildInputs, program: readonly string[], scenarios: readonly string[]): LuaLibrarySources {
+	const { libraries, modules } = inputs.libraries!;
 	const chunks = new Map<string, LuaChunk>();
 	const parse = (path: string) => {
 		let chunk = chunks.get(path);
 		if (!chunk) {
-			chunk = parseLuaChunk(capture(path).text, path).chunk;
+			chunk = parseLuaChunk(inputs.files.get(resolve(path))!.text, path).chunk;
 			chunks.set(path, chunk);
 		}
 		return chunk;

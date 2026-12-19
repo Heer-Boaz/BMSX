@@ -37,8 +37,8 @@ about two seconds per Pietious build.
   place only after the build has succeeded: a failed build leaves the
   previous one intact, and a successful build leaves consistent output.
   The two renames are not one atomic publication, and concurrent builds
-  into the same `dist/` are not supported. It always compiles and links:
-  about a second.
+  into the same `dist/` are not supported. It links again only when its
+  inputs changed or an output is missing (see "Incremental builds").
 - **One cache:** cartlib's converted assets in `.bmsx/assets`, keyed by
   their inputs and the converter identity. It is disposable; deleting it
   only costs time.
@@ -102,5 +102,28 @@ the build worker, a test), so its removal follows the Studio build step.
    freshly installed from new releases, build release and debug ROMs,
    `resources.bin` and artwork identical to master's; an unchanged
    Pietious build now relinks in 1.4 s.
+2b. Incremental builds (done). Removing the store had also removed
+   incremental building; they are separate things. A build records two
+   digests in the project's disposable `.bmsx/link/<rom>.inputs`: what
+   its link read (the toolchain's bundle identity, the recipe, the output
+   folder, the libraries, every captured file by name, the BIOS; a debug
+   build also its Lua times, which its index records) and its
+   attachments. It links again only when the link digest changed or the
+   ROM or its index is missing, republishes changed or missing
+   attachments without linking, and copies a missing BIOS. Every Lua
+   file of the declared libraries counts as input (173 cartlib files read
+   and hashed in ~3 ms), so no list of reached modules is kept: an edit
+   to an unused cartlib module relinks. Capture no longer parses; the
+   link selects the reached modules. `--force` is back: the rompacker
+   and build:bios link again, cartlib-build also converts again. Net
+   production code +73 lines (+201/−128), tests +23. Unchanged builds
+   of the seven games from fresh clones and new releases: 0.18–0.26 s
+   through `npm run build` (Pietious 0.22 s; 0.15 s calling cartlib-build
+   directly), against 1.4 s without it and 0.5 s with the old store;
+   ROMs identical to master's.
+2c. Next: parse once. The link parses every Lua file to select the
+   library modules, and the compiler parses them all again
+   (`selectLuaLibraries` builds the chunks, `parseBlua32SourceModules`
+   discards them). That costs ~350 ms of a Pietious link.
 3. Studio builds through the project command; the store's last users go.
 4. The remaining Studio–cartlib imports (Actor Lab, decoding, inspection).

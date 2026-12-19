@@ -8,6 +8,12 @@ import { encodeRom, type RomImagePart } from '../../toolchain/ts/rompack/rom_bui
 import type { RomBuildIndex, RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 
+/** The file of a ROM: its name, and `.debug` for a debug build. */
+// disable-next-line single_line_method_pattern -- the one statement of the naming rule the build and its CLI share.
+export function romFileName(name: string, debug: boolean): string {
+	return `${name}${debug ? '.debug' : ''}.rom`;
+}
+
 /** Writes the ROM into `outputDirectory` and returns its build index. */
 export async function finalizeRompack(
 	romName: string,
@@ -26,7 +32,7 @@ export async function finalizeRompack(
 		| { part: RomImagePart | null; prefix: RomPrefixLayout }
 	),
 ) {
-	const file = `${romName}${options.debug ? '.debug' : ''}.rom`;
+	const file = romFileName(romName, options.debug);
 	const { bytes } = encodeRom(options.prefix, options.part);
 	await mkdir(options.outputDirectory, { recursive: true });
 	await writeFile(join(options.outputDirectory, file), bytes);

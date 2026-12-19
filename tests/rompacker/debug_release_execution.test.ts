@@ -28,14 +28,13 @@ for i = 1, 100 do
   count = count + i
 end
 return count`);
-	const inputs = await prepareRomInputs([], [entry], { kind: 'filesystem' },
-		{ libraries: [], scenarios: [] }, join(root, 'fixture.rommanifest'));
+	const inputs = await prepareRomInputs([], [entry], { kind: 'filesystem' }, [], join(root, 'fixture.rommanifest'));
 	const system = linkTestSystemBlua32(compileLuaSource(`cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]`));
 	const builds = [];
 	for (const debug of [false, true]) {
-		await compileCart({ inputs, sourceFiles: [entry], scenarioSourceFiles: [],
-			recipe: { domain: 'cart', debug, optLevel, projectRoot: root },
-		}, join(root, 'out'), 'fixture', system.romBytes, () => {});
+		await compileCart({ inputs, sourceFiles: [entry], scenarioSourceFiles: [], target: 'fixture', attachments: [],
+			bios: { path: 'bios.rom', bytes: Buffer.from(system.romBytes) }, recipe: { domain: 'cart', debug, optLevel, projectRoot: root },
+		}, join(root, 'out'), () => {});
 		const rom = new Uint8Array(await readFile(join(root, 'out', `fixture${debug ? '.debug' : ''}.rom`)));
 		const image = decodeBlua32RomImage(rom, CART_ROM_BASE, system.biosImports.base)!;
 		const { cpu } = createTestBlua32PairCpu({ systemRomBytes: system.romBytes, cartRomBytes: rom });

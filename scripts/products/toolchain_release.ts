@@ -5,6 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import ts from 'typescript';
 
+import { toolchainIdentity } from '../rompacker/system_build';
 
 /** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
  * the modules it exports with their declarations, and the BIOS builds they link against. It holds no
@@ -115,6 +116,7 @@ export async function buildToolchainRelease(): Promise<string> {
 		target: 'node22',
 		// Bundled CommonJS dependencies still call require.
 		banner: { js: "#!/usr/bin/env node\nimport { createRequire as bmsxCreateRequire } from 'node:module';\nconst require = bmsxCreateRequire(import.meta.url);" },
+		define: { BMSX_TOOLCHAIN_IDENTITY: JSON.stringify(toolchainIdentity()) },
 		plugins: [{
 			name: 'released-system',
 			setup(context) {

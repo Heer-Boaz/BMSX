@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { reportBuildDiagnostics, type BuildReporter } from 'bmsx/scripts/lib/build_reporter';
 import { resolveReadPath, type FileAccess } from 'bmsx/scripts/lib/file_access';
-import { packCart } from 'bmsx/scripts/rompacker/build';
+import { captureCart } from 'bmsx/scripts/rompacker/build';
+import { stageUnit } from 'bmsx/scripts/rompacker/stage';
 import { convertCartAssets } from 'cartlib/tools/build';
 import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
@@ -23,8 +24,8 @@ process.once('message', async ({ options, stage }: { options: CartBuildOptions; 
 		// cartlib's standard build: its converted assets, attaching resources.bin and the project's artwork.
 		const linkRoot = await convertCartAssets(options.projectRoot, options.inputAccess, progress);
 		const artwork = join(options.projectRoot, 'artwork');
-		const { artifact } = await packCart({ ...options, manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
-			attachments: [join(linkRoot, CART_RESOURCES_FILE), ...(existsSync(resolveReadPath(options.inputAccess, artwork)) ? [artwork] : [])] },
+		const artifact = await stageUnit(await captureCart({ ...options, manifest: join(options.projectRoot, 'res', 'manifest', 'manifest.rommanifest'), linkRoot,
+			attachments: [join(linkRoot, CART_RESOURCES_FILE), ...(existsSync(resolveReadPath(options.inputAccess, artwork)) ? [artwork] : [])] }, progress),
 			stage, progress);
 		process.send!({ type: 'prepared', artifact }, () => { process.removeListener('disconnect', orphaned); process.disconnect(); });
 	} catch (error) { process.send!({ type: 'failed', error: error instanceof Error ? error.message : String(error) }, () => { process.removeListener('disconnect', orphaned); process.disconnect(); }); }

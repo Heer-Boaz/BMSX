@@ -1,4 +1,5 @@
-import { captureLuaLibraries, type LuaLibrarySelection, type LuaLibrarySources } from './lua_inputs';
+import { indexLuaLibraries, type LuaLibraryFiles } from './lua_inputs';
+import type { RomLuaLibrary } from '../../toolchain/ts/rompack/rom_index';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
@@ -21,7 +22,7 @@ export class RomInputFile {
 }
 
 export type RomBuildInputs = {
-	readonly libraries?: LuaLibrarySources;
+	readonly libraries?: LuaLibraryFiles;
 	/** The Lua sources and object files under the link roots, sorted. */
 	readonly linkFiles: readonly string[];
 	readonly manifest?: RomManifest;
@@ -52,9 +53,10 @@ async function collectLinkFiles(directory: string, files: string[], access: File
 	}
 }
 
-/** Preparation owns all disk access. */
+/** Preparation owns all disk access: the link roots' files, the sources, every Lua file of the
+ * libraries and the manifest. */
 export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles: readonly string[], access: FileAccess,
-	selection?: LuaLibrarySelection, manifest?: string): Promise<RomBuildInputs> {
+	luaLibraries?: readonly RomLuaLibrary[], manifest?: string): Promise<RomBuildInputs> {
 	const files = new Map<string, RomInputFile>();
 	const capture = (path: string): RomInputFile => {
 		path = resolve(path);
@@ -75,6 +77,7 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 	for (const path of linkFiles) capture(path);
 	for (const path of sourceFiles) capture(path);
 	const romManifest = manifest === undefined ? undefined : parseRomManifest(capture(manifest).text, `ROM manifest "${manifest}"`);
-	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
+	const libraries = luaLibraries && indexLuaLibraries(luaLibraries);
+	if (libraries !== undefined) for (const path of libraries.modules.values()) capture(path);
 	return { libraries, linkFiles, manifest: romManifest, files };
 }

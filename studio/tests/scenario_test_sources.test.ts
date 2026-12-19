@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
-import { packCart } from 'bmsx/scripts/rompacker/build';
-import { packBios } from 'bmsx/scripts/rompacker/bios_build';
+import { captureCart } from 'bmsx/scripts/rompacker/build';
+import { captureBios } from 'bmsx/scripts/rompacker/bios_build';
+import { stageUnit } from 'bmsx/scripts/rompacker/stage';
 import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -38,10 +39,10 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const bios = join(directory, 'bios');
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {
 		// A cart links against a BIOS build beside the project.
-		const systemRom = join(bios, (await packBios({ debug, optLevel: 0 }, bios, () => {})).rom.file);
+		const systemRom = join(bios, (await stageUnit(await captureBios({ debug, optLevel: 0 }, () => {}), bios, () => {})).rom.file);
 		const stage = store.staging(`scenario-${build++}`);
-		const { artifact } = await packCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
-			debug, optLevel: 0, systemRom, inputAccess: { kind: 'filesystem' } }, stage, () => {});
+		const artifact = await stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
+			debug, optLevel: 0, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), stage, () => {});
 		await store.publish(stage, artifact);
 		return artifact;
 	});

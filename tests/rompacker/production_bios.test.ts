@@ -9,7 +9,8 @@ import * as D from 'bmsx-spec/blua32/diagnostics';
 import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
-import { packBios } from '../../scripts/rompacker/bios_build';
+import { captureBios } from '../../scripts/rompacker/bios_build';
+import { stageUnit } from '../../scripts/rompacker/stage';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32SourceRangeAtPc, decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
@@ -19,7 +20,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('the full production debug BIOS fits its ROM window and maps its instructions to source in both symbol forms', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	const artifact = await packBios({ debug: true, optLevel: 3 }, directory, reportBuildDiagnostics);
+	const artifact = await stageUnit(await captureBios({ debug: true, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
 	assert.equal(artifact.rom.file, `system/${SYSTEM_ROM_NAME}.debug.rom`);
 	assert.equal(artifact.index.file, `system/${SYSTEM_ROM_NAME}.debug.d/index.bin`);
 	const bytes = new Uint8Array(await readFile(join(directory, artifact.rom.file)));

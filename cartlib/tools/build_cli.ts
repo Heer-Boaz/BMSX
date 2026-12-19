@@ -1,9 +1,10 @@
 #!/usr/bin/env tsx
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { spawnSync } from 'cross-spawn';
 import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
-import { convertCartAssets } from './build';
+import { CART_ASSETS_DIRECTORY, convertCartAssets } from './build';
 import { CART_RESOURCES_FILE } from './resources';
 
 /** Where a cart keeps the artwork published with its builds: covers and icons for the hosts' menus. */
@@ -26,13 +27,16 @@ async function main(): Promise<void> {
 		process.stdout.write('Usage: cartlib-build [<project>] [ROM packer options]\n'
 			+ '  Converts the res folder of the cart project <project> (default: the current directory) into\n'
 			+ `  <project>/.bmsx/assets, then links the cart with bmsx-rompacker, which names it after its manifest,\n`
-			+ `  attaching ${CART_RESOURCES_FILE} and <project>/${ARTWORK_DIRECTORY}. Other options are the ROM packer's:\n\n`);
+			+ `  attaching ${CART_RESOURCES_FILE} and <project>/${ARTWORK_DIRECTORY}. --force converts the assets again too.\n`
+			+ `  Other options are the ROM packer's:\n\n`);
 		runRomPacker(['--help']);
 		return;
 	}
 	// Project paths are working-directory relative, as the ROM's index records them.
 	const projectRoot = relative(process.cwd(), resolve(project)) || '.';
 	const verbose = args.includes('--verbose') || args.includes('-v');
+	// The converted assets are a disposable cache.
+	if (args.includes('--force')) await rm(join(projectRoot, CART_ASSETS_DIRECTORY), { recursive: true, force: true });
 	const assets = await convertCartAssets(projectRoot, { kind: 'filesystem' }, event => {
 		if (event.type === 'diagnostic') reportBuildDiagnostics(event);
 		else if (verbose || event.type === 'phase') process.stdout.write(`${event.message}\n`);

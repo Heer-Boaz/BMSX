@@ -215,8 +215,11 @@ The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom
 (`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
 project's `artwork/`). The build replaces that folder whole. The BIOS the cart links
-against goes to `dist/system/`. Every build compiles and links; a build that fails leaves
-the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
+against goes to `dist/system/`. A build links again only when what it links changed (sources,
+libraries, objects, manifest, BIOS, options or the toolchain) or an output is missing; changed
+attachments are published without linking, and `--force` rebuilds everything the command builds.
+What the last build linked is recorded in the project's disposable `.bmsx/link/`. A build that
+fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. Deployment packages those files for players and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
 `scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
 take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.

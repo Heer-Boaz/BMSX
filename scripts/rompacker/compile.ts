@@ -5,11 +5,12 @@ import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { parseBlua32SourceModules, type LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
 import type { PreparedUnit } from './stage';
 import type { BuildReporter } from '../lib/build_reporter';
-import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE, SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { RomBuildInputs } from './build_inputs';
+import { selectLuaLibraries } from './lua_inputs';
 import { builtinLuaModules, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
@@ -53,15 +54,14 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 	const { part, dataSymbols, symbols } = linkProgram(sources, { domain: 'system', generatedLuaModules: builtinLuaModules('system'), dataObjects: objectFiles(inputs).map(bytes => decodeBinary(bytes) as ProgramDataObject),
 		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE }, debug);
 	progress({ type: 'phase', message: 'Write system ROM' });
-	return finalizeRompack(SYSTEM_ROM_NAME, { projectRootPath: projectRoot, libraries: [], debug, outputDirectory, part: part!, dataSymbols, symbols, sources: [], objects: [] });
+	return finalizeRompack(prepared.target, { projectRootPath: projectRoot, libraries: [], debug, outputDirectory, part: part!, dataSymbols, symbols, sources: [], objects: [] });
 }
 
 /** A cart is its project's Lua with the Lua and objects of its link root, and the libraries they reach. */
-export async function compileCart(prepared: PreparedUnit, outputDirectory: string, name: string, systemRom: Uint8Array, progress: BuildReporter) {
+export async function compileCart(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter) {
 	const { inputs, sourceFiles, scenarioSourceFiles, linkRoot, recipe: { debug, optLevel, projectRoot } } = prepared;
 	const prefix: RomPrefixLayout = layoutRomPrefix(inputs.manifest!.cart);
-	// A cart's inputs always select its libraries.
-	const libraries = inputs.libraries!;
+	const libraries = selectLuaLibraries(inputs, [...sourceFiles, ...inputs.linkFiles.filter(file => file.endsWith('.lua'))], scenarioSourceFiles);
 	// Innermost roots first: installed libraries and the link root lie in the project, and their
 	// files are named from them.
 	const roots = [...libraries.libraries, ...linkRoot === undefined ? [] : [{ name: '', path: linkRoot }], { name: '', path: projectRoot }];
@@ -71,7 +71,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	const objects = objectFiles(inputs);
 	progress({ type: 'phase', message: programFiles.length === 0 ? 'Link cartridge data' : 'Compile cartridge Lua' });
 	const { part, dataSymbols, symbols } = linkProgram(sources, { domain: 'cart', generatedLuaModules: builtinLuaModules('cart'), dataObjects: objects.map(bytes => decodeBinary(bytes) as ProgramDataObject),
-		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, prefix, biosImports: readBlua32BiosImports(systemRom) }, debug);
+		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, prefix, biosImports: readBlua32BiosImports(prepared.bios!.bytes) }, debug);
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
-	return finalizeRompack(name, { projectRootPath: projectRoot, libraries: libraries.libraries, debug, outputDirectory, prefix, part, dataSymbols, symbols, sources: debug ? sources : [], objects: debug ? objects : [] });
+	return finalizeRompack(prepared.target, { projectRootPath: projectRoot, libraries: libraries.libraries, debug, outputDirectory, prefix, part, dataSymbols, symbols, sources: debug ? sources : [], objects: debug ? objects : [] });
 }

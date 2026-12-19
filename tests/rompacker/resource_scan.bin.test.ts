@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
+import { selectLuaLibraries } from '../../scripts/rompacker/lua_inputs';
 
 test('source-only scenario roots retain library source without base compilation', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-source-only-scenario-'));
@@ -21,11 +22,11 @@ test('source-only scenario roots retain library source without base compilation'
 		await writeFile(join(libraryRoot, 'unused.lua'), 'return {}');
 		await writeFile(scenarioPath, "return require('cartlib/trace')");
 
-		const inputs = await prepareRomInputs([], [join(projectRoot, 'entry.lua')], { kind: 'filesystem' },
-			{ libraries: [{ name: 'cartlib', path: libraryRoot }], scenarios: [scenarioPath] });
-		assert.ok(!inputs.files.has(join(libraryRoot, 'unused.lua')));
-		assert.deepEqual(inputs.libraries!.program, []);
-		assert.deepEqual([...inputs.libraries!.sourceOnly].sort(), [join(libraryRoot, 'trace.lua'), join(libraryRoot, 'trace_storage.lua')]);
+		const inputs = await prepareRomInputs([], [join(projectRoot, 'entry.lua'), scenarioPath], { kind: 'filesystem' },
+			[{ name: 'cartlib', path: libraryRoot }]);
+		const selected = selectLuaLibraries(inputs, [join(projectRoot, 'entry.lua')], [scenarioPath]);
+		assert.deepEqual(selected.program, []);
+		assert.deepEqual([...selected.sourceOnly].sort(), [join(libraryRoot, 'trace.lua'), join(libraryRoot, 'trace_storage.lua')]);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

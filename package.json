@@ -112,6 +112,7 @@
 		"./scripts/rompacker/build_inputs": "./scripts/rompacker/build_inputs.ts",
 		"./scripts/rompacker/cart_source_files": "./scripts/rompacker/cart_source_files.ts",
 		"./scripts/rompacker/rombuilder": "./scripts/rompacker/rombuilder.ts",
+		"./scripts/rompacker/stage": "./scripts/rompacker/stage.ts",
 		"./scripts/rompacker/system_build": "./scripts/rompacker/system_build.ts",
 		"./spec/bmsx/memory_map": "./machine/ts/spec/bmsx/memory_map.ts",
 		"./spec/bmsx/rom_package": "./machine/ts/spec/bmsx/rom_package.ts",
