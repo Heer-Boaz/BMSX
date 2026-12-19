@@ -13,7 +13,7 @@ const ui = createCliUi({ bannerTitle: 'BMSX SNES MINI', labelWidth: 14 });
 async function main(): Promise<void> {
 	const { values } = parseArgs({ options: {
 		'hakchi-dir': { type: 'string' }, ssh: { type: 'string' },
-		profile: { type: 'string', default: 'scripts/snesmini/deploy_profile.json' },
+		profile: { type: 'string' },
 		'core-dir': { type: 'string', default: 'dist/snesmini/core/current' },
 		'host-dir': { type: 'string', default: 'dist/snesmini/host/current' },
 		game: { type: 'string' }, 'runtime-only': { type: 'boolean' },
@@ -21,16 +21,17 @@ async function main(): Promise<void> {
 		'collection-only': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --ssh root@<mini-address> [--game <cart.rom> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
+		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts --profile <file> --ssh root@<mini-address> [--game <cart.rom> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
 			+ '  --game <rom>        Install any exported Release cartridge against the BIOS on the Mini.\n'
 			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
 			+ '  --build             Build the SNES Mini core and host first.\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
-			+ '  --profile <file>    Select batch games (exported Release cartridges) and menu folder.\n'
+			+ '  --profile <file>    The deployment: console, collection, menu folder and games (exported Release cartridges).\n'
 			+ '  --core-dir/--host-dir select existing completed builds of the core and host.\n');
 		return;
 	}
+	if (values.profile === undefined) throw new Error('Specify --profile <file>.');
 	if (values['collection-only'] ? values['hakchi-dir'] === undefined : values.ssh === undefined) {
 		throw new Error('Specify --ssh, or use --hakchi-dir with --collection-only.');
 	}

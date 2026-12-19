@@ -1,7 +1,0 @@
-{
-	"name": "2026",
-	"private": true,
-	"dependencies": {
-		"cartlib": "*"
-	}
-}

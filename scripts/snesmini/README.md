@@ -4,7 +4,7 @@ Install completed Release carts, the accepted libretro core and the custom host
 directly over SSH:
 
 ```sh
-npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37
+npx tsx scripts/snesmini/deploy.ts -- --profile <file> --ssh root@169.254.13.37
 ```
 
 This does not require the Windows Hakchi application or its PC collection. The
@@ -14,17 +14,28 @@ files are installed with checksums; existing saves and unrelated games remain
 untouched, and the Clover menu is restarted after installation.
 
 Add `--build` to build the core and host first; deployment never builds carts.
-Build each game with `npm run build:cart -- carts/<cart>`, which exports
+Build each game in its own project with `npm run build`, which exports
 `dist/<cart>.rom`, its attachments under `dist/<cart>.d/` and its BIOS under
-`dist/system/`. The default `scripts/snesmini/deploy_profile.json` selects the
-games as those exported cartridges and the menu folder; a game's menu art is the
-`artwork/cover.png` attached to it. `--profile <file>` selects another profile
-and `--game <rom>` installs one cartridge.
+`dist/system/`. The deployment profile, `--profile <file>`, names the Clover
+console, collection and menu folder and the games as those exported cartridges,
+each with its menu title:
+
+```json
+{
+	"console": "snes-eur",
+	"collection": "SNES_EUR",
+	"folder": "001",
+	"games": [{ "rom": "../my-cart/dist/my-cart.rom", "title": "My cart" }]
+}
+```
+
+A game's menu art is the `artwork/cover.png` attached to it. `--game <rom>`
+installs one cartridge.
 
 Optionally keep a PC Hakchi collection in sync too:
 
 ```sh
-npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37 \
+npx tsx scripts/snesmini/deploy.ts -- --profile <file> --ssh root@169.254.13.37 \
   --hakchi-dir /mnt/c/Users/boazp/apps/hakchi2
 ```
 

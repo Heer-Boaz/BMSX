@@ -184,7 +184,7 @@ npm run build:bios -- --debug
 Build a cart debug ROM:
 
 ```bash
-npm run build:cart -- carts/pietious --debug
+npm run build:cart -- carts/bricklane --debug
 ```
 
 Pack the releases a cart project builds with, outside a BMSX checkout:
@@ -390,7 +390,7 @@ Build the non-debug BIOS and cart ROM:
 
 ```bash
 npm run build:bios
-npm run build:cart -- carts/pietious
+npm run build:cart -- carts/bricklane
 ```
 
 Build the libretro core:

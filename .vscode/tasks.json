@@ -376,7 +376,7 @@
 			"detail": "Build one Release game and install its ROM, cover, launcher and Clover entry. Requires matching BIOS.",
 			"type": "process",
 			"command": "node",
-			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:romtobuild}"],
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--profile", "${input:miniProfile}", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:romtobuild}"],
 			"problemMatcher": [],
 			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
@@ -386,7 +386,7 @@
 			"detail": "Build and install the shared Release runtime and refresh existing game launchers. No game ROMs.",
 			"type": "process",
 			"command": "node",
-			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--ssh", "root@169.254.13.37", "--build", "--runtime-only"],
+			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--profile", "${input:miniProfile}", "--ssh", "root@169.254.13.37", "--build", "--runtime-only"],
 			"problemMatcher": [],
 			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
 			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
@@ -613,6 +613,11 @@
 		}
 	],
 	"inputs": [
+		{
+			"id": "miniProfile",
+			"type": "promptString",
+			"description": "SNES Mini deployment profile (scripts/snesmini/README.md)"
+		},
 		{
 			"id": "azureCarts",
 			"type": "command",

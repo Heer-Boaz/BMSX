@@ -75,21 +75,20 @@ and timing still require the real SNES Mini.
 Close Hakchi on the PC and return the mini to its Clover menu. From Linux/WSL:
 
 ```bash
-npx tsx scripts/snesmini/deploy.ts -- \
+npx tsx scripts/snesmini/deploy.ts -- --profile <file> \
   --hakchi-dir /path/to/hakchi2 \
   --ssh root@169.254.13.37 --build
 ```
 
 `--build` first invokes the existing Release core and host build entrypoints;
-deployment never builds carts. Build each game first with
-`npm run build:cart -- carts/<cart>`, which exports `dist/<cart>.rom` with its
-attachments and BIOS. The default profile, `scripts/snesmini/deploy_profile.json`,
-installs **pietsona** (`dist/2025.rom`), **Nemesis S** and **Pietious** in the
-existing **More games...** folder. Each game is an exported Release cartridge;
-its display name lives in this deployment profile, its menu art is the
-`artwork/cover.png` attached to it (the BMSX icon without one), and its stable
-Clover ID derives from the cart name. `--game <rom>` installs one cartridge.
-`--profile` selects another profile.
+deployment never builds carts. Build each game first in its own project with
+`npm run build`, which exports `dist/<cart>.rom` with its attachments and BIOS.
+The deployment profile, `--profile <file>` (format in
+[scripts/snesmini/README.md](../../scripts/snesmini/README.md)), names the menu
+folder and the games. Each game is an exported Release cartridge; its display
+name lives in the profile, its menu art is the `artwork/cover.png` attached to
+it (the BMSX icon without one), and its stable Clover ID derives from the cart
+name. `--game <rom>` installs one cartridge.
 
 The script updates the PC's `games` collection (`games_snes` when separate local
 storage is enabled) and its selected-games list.
