@@ -16,8 +16,8 @@ const cartlib = import.meta.dirname;
 const releaseDirectory = join(cartlib, 'dist');
 const IDENTITY = join(cartlib, 'tools/converter_identity.ts');
 const RELEASED_IDENTITY = join(cartlib, 'tools/released_converter_identity.ts');
-// What the release does not carry as Lua: its tools, their tests, and its own build.
-const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
+// What the release does not carry as Lua: its tools, the checkout's launchers of them, their tests, and its own build.
+const NOT_LIBRARY = new Set(['tools', 'bin', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
 
 // The package is staged outside cartlib, whose folders are all read as its Lua.
 const stage = await mkdtemp(join(tmpdir(), 'cartlib-release-'));

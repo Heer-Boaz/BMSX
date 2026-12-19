@@ -2,6 +2,10 @@
 	"name": "cartlib",
 	"private": true,
 	"type": "module",
+	"bin": {
+		"cartlib-build": "./bin/build.mjs",
+		"cartlib-rominspector": "./bin/rominspector.mjs"
+	},
 	"scripts": {
 		"release": "tsx release.ts",
 		"test": "node tests/run.mjs",
