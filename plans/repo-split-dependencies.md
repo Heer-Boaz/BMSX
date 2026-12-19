@@ -614,10 +614,39 @@ code; only the first keeps the linker ignorant of Lua source generation.
    - Studio's `cart_maps` is a Pietious room-map editor inside Studio: it
      stays until the Studio decision and does not block the move (it
      parses the open project's sources).
-   Open for the user: one repository per game or one for all games;
-   history kept per game (path-filtered) or a fresh start; how game
-   repositories receive the releases (local tarballs, a registry or Git
-   URLs).
+   Decided (user): one repository per game under its current name; full
+   history path-filtered with `git filter-repo` (the game folder becomes
+   the root, BMSX history stays unrewritten, the games leave BMSX later in
+   an ordinary commit); rolling releases of bmsx, bmsx-headless and cartlib
+   under stable asset names, local tarballs for daily work, numbered
+   releases only at milestones; Lua libraries stay package.json
+   dependencies resolved by `require`, `npm link cartlib` for active
+   cartlib work (the cartlib checkout offers `cartlib-build` and
+   `cartlib-rominspector` like its release). Open: whether cartlib-build
+   starts `bmsx-rompacker` through PATH instead of resolving
+   `bmsx/package.json`.
+   Local trial (2026-12-19), not pushed: all seven filtered repositories
+   have a root tree equal to `master:carts/<game>` (2026 adds
+   `dev/research/` from `tools/`). Mapping beyond the game folder:
+   `src/carts/<game>` and `tests/carts/<game>` (→ `tests/`); 2024 keeps its
+   predecessor `src/sint2024`; 2025 and nemesis_s take `deploy/icons/<game>`
+   (→ `browser/`, later `artwork/`); nemesis_s takes `scripts/nemesis_s`
+   and two `scripts/research/msx` tools (→ `dev/tools/`) and its scene
+   migration doc (→ `dev/docs/`); pietious takes `scripts/pietious`, its
+   asset sync script and terrain test (→ `dev/tools/`); 2026 takes
+   `carts/intcup94` (→ root), the concurrent `carts/powergoal`
+   (→ `dev/powergoal/`) and `tools/` (→ `dev/research/`). The
+   `deploy/azure/<game>.png` symlinks stay behind (BMSX-relative targets;
+   `artwork/cover.png` replaced them). A fresh clone with only `npm ci`
+   and `npm run build` gives a ROM and resources.bin identical to the
+   repository's build for every game (2026 with its local `dev/generated`
+   and `res/img` copied in) and plays headless. Findings: the cart name
+   comes from the project folder, so a clone under another directory name
+   builds another ROM name; 2026's tracked and historical Power Goal
+   reconstruction (original assembly, work-RAM captures, PC maps) is
+   already public through BMSX; two historical 2026 symlinks point at
+   `../../powergoal/game/`, outside the repository; the game test scripts
+   (`tests/*_assert.lua`) run through Studio and wait for its split.
    Original note: Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
 ## Not measured yet
