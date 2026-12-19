@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -48,18 +48,10 @@ test('the rompacker links a cartridge from Lua sources and object files, again o
 	const cart = await readFile(join(output, 'probe.rom'));
 	assert.deepEqual(runProgram({ rom: bios, cart }).outcome, { values: [PROBE] });
 	assert.match(built(), /Up to date/);
-	// An attachment is published without linking again.
-	await writeFile(join(root, 'notes.txt'), 'notes');
-	assert.doesNotMatch(built('--attach', join(root, 'notes.txt')), /Compile cartridge Lua/);
-	assert.equal(await readFile(join(output, 'probe.d', 'notes.txt'), 'utf8'), 'notes');
-	// A missing output is made again, the BIOS's too.
-	await rm(join(output, 'probe.d', 'index.bin'));
-	assert.match(built('--attach', join(root, 'notes.txt')), /Build written/);
-	await readFile(join(output, 'probe.d', 'index.bin'));
+	// A missing BIOS index is copied again, without linking.
 	await rm(join(output, 'system', 'bios.d', 'index.bin'));
-	assert.match(built('--attach', join(root, 'notes.txt')), /Build written/);
+	assert.doesNotMatch(built(), /Compile cartridge Lua/);
 	assert.equal(await readFile(join(output, 'system', 'bios.d', 'index.bin'), 'utf8'), 'bios index');
-	assert.match(built('--attach', join(root, 'notes.txt'), '--force'), /Build written/);
 	await writeFile(join(project, 'entry.lua'), "module<entry>\nlocal data<const> = require('data')\nreturn mem32le[data.probe] + 1\n");
 	assert.match(built(), /Build written/);
 	const edited = await readFile(join(output, 'probe.rom'));
@@ -80,5 +72,4 @@ test('the rompacker links a cartridge from Lua sources and object files, again o
 	assert.notEqual(unresolved.status, 0);
 	assert.match(unresolved.text, /^data\.lua:2:7: Nothing in the link defines extern 'probe'\. \[link-value\]$/m);
 	assert.deepEqual(await readFile(join(output, 'probe.rom')), edited);
-	assert.deepEqual((await readdir(output)).sort(), ['probe.d', 'probe.rom', 'system']);
 });

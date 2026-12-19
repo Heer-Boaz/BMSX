@@ -62,8 +62,7 @@ about two seconds per Pietious build.
 | Studio's own build path (`build_worker.ts`, job publication into the store) | built inside Studio | `npm run build` (Studio step) |
 | Store-based tests (`artifact_store`, `build_state`, `rom_build_cli`) | tested the above | — |
 
-About 600 lines of rompacker and test code, plus Studio's build jobs. The
-artifact store is used by six Studio files (jobs, api, sessions, tools,
+The artifact store is used by six Studio files (jobs, api, sessions, tools,
 the build worker, a test), so its removal follows the Studio build step.
 
 ## What stays, and why
@@ -97,28 +96,28 @@ the build worker, a test), so its removal follows the Studio build step.
    export step, the unused linked-image observer and `build:rom`. Its
    test now drives the rompacker: an object file linked with Lua, the
    result run, the missing-extern diagnostic, and the previous build
-   intact after the failed one. Net production code −234 lines
-   (+135/−369), tests −87 (+58/−145). All seven game repositories,
+   intact after the failed one. All seven game repositories,
    freshly installed from new releases, build release and debug ROMs,
    `resources.bin` and artwork identical to master's; an unchanged
    Pietious build now relinks in 1.4 s.
 2b. Incremental builds (done). Removing the store had also removed
    incremental building; they are separate things. A build records two
-   digests in the project's disposable `.bmsx/link/<rom>.inputs`: what
-   its link read (the toolchain's bundle identity, the recipe, the output
-   folder, the libraries, every captured file by name, the BIOS; a debug
-   build also its Lua times, which its index records) and its
-   attachments, with the files it left in the output folder (name, size,
-   time, inode). It links again when the link digest changed or those
-   files are not as it left them (missing, or replaced by another
-   project's build of the same name), and republishes changed
-   attachments without linking. Every Lua
+   digests in its ROM's companion folder, `<cart>.d/inputs`: what its
+   link read (the toolchain's bundle identity, the recipe, the libraries,
+   every captured file by name, the BIOS; a debug build also its Lua
+   times, which its index records) and its attachments. The record
+   belongs to the ROM, not to the project that built it: whatever
+   replaces the build replaces the record. (A first version kept it in
+   the project's `.bmsx/`; another project's cart of the same name in the
+   same folder then stayed "up to date" with the wrong ROM.) It links
+   again when the link digest changed or the ROM or its index is
+   missing, republishes changed or missing attachments without linking,
+   and copies a BIOS whose ROM or index is missing. Every Lua
    file of the declared libraries counts as input (173 cartlib files read
    and hashed in ~3 ms), so no list of reached modules is kept: an edit
    to an unused cartlib module relinks. Capture no longer parses; the
    link selects the reached modules. `--force` is back: the rompacker
-   and build:bios link again, cartlib-build also converts again. Net
-   production code +89 lines with the output check, tests +36. Unchanged builds
+   and build:bios link again, cartlib-build also converts again. Unchanged builds
    of the seven games from fresh clones and new releases: 0.18–0.26 s
    through `npm run build` (Pietious 0.22 s; 0.15 s calling cartlib-build
    directly), against 1.4 s without it and 0.5 s with the old store;

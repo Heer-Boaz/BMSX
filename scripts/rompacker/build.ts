@@ -27,8 +27,8 @@ async function readAttachments(access: FileAccess, paths: readonly string[]): Pr
 			.filter(file => statSync(file).isFile()).sort().map(file => ({ file: join(basename(path), relative(directory, file)), path: file }));
 	});
 	return Promise.all(files.map(async ({ file, path }) => {
-		// The companion folder holds the build's index under this name.
-		if (file === 'index.bin') throw new Error(`An attachment cannot be named index.bin: ${path}.`);
+		// The companion folder holds the build's index and the inputs it was linked from under these names.
+		if (file === 'index.bin' || file === 'inputs') throw new Error(`An attachment cannot be named ${file}: ${path}.`);
 		return { file, bytes: await readFile(path) };
 	}));
 }

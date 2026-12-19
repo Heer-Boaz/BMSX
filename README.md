@@ -218,7 +218,7 @@ project's `artwork/`). The build replaces that folder whole. The BIOS the cart l
 against goes to `dist/system/`. A build links again only when what it links changed (sources,
 libraries, objects, manifest, BIOS, options or the toolchain) or an output is missing; changed
 attachments are published without linking, and `--force` rebuilds everything the command builds.
-What the last build linked is recorded in the project's disposable `.bmsx/link/`. A build that
+What a ROM was linked from is recorded beside its index, in `<cart>.d/inputs`. A build that
 fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. Deployment packages those files for players and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
 `scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
