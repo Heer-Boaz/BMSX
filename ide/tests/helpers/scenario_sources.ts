@@ -6,7 +6,7 @@ import { createLuaSourceRegistry, registerLuaSourceRecord } from '../../runtime/
 import type { RuntimeSourceState } from '../../runtime/sources';
 import { scenarioTestAssetId } from '../../../toolchain/ts/rompack/scenario_test';
 import { createLoadedTestRuntimeSourceState, createTestRuntimeSourceState } from './runtime_sources';
-import type { ScenarioMediaFixture } from '../../../tests/helpers/scenario_media';
+import type { ScenarioMediaFixture } from '../../../cartlib/tests/helpers/scenario_media';
 import { EditorTextModelService } from '../../editor/model/model_service';
 import { OffscreenMachine } from '../../common/offscreen_machine';
 import { TestInput } from '../../testing/input';

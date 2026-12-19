@@ -8,9 +8,8 @@ import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { GX_DISPLAY_PRESET_MODULE_PATH, GX_REGISTER_MODULE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_register_module';
-import { linkAssetRom, writeAssetRom } from './asset_rom';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { linkLuaRom, writeLuaRom } from './lua_rom';
+import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
 import { collectCartSourceFiles } from '../../scripts/rompacker/cart_source_files';
 
@@ -32,14 +31,15 @@ export async function buildSourceCartridgeFixture(
 	const libraryFiles = collectCartSourceFiles(['cartlib']);
 	const inputs = await prepareRomInputs([], programFiles, { kind: 'filesystem' },
 		{ modules: indexLuaLibraryFiles(libraryFiles, process.cwd()), scenarios: [], testRoots: [] });
-	const assets: RomAsset[] = [...programFiles, ...inputs.libraries!.program].map(path => {
+	const sources = [...programFiles, ...inputs.libraries!.program].map(path => {
 		const file = inputs.files.get(resolve(path))!, workspacePath = relative(process.cwd(), file.path);
 		const sourcePath = workspacePath.startsWith(projectRootPath + sep) ? relative(root, file.path) : workspacePath;
-		return { resid: toLuaModulePath(sourcePath), type: 'lua', buffer: file.bytes, program_module: true,
-			source_path: sourcePath, normalized_source_path: workspacePath, update_timestamp: file.modifiedMs };
+		return { source_path: sourcePath, normalized_source_path: workspacePath, update_timestamp: file.modifiedMs, program_module: true,
+			src: utf8FatalDecoder.decode(file.bytes) };
 	});
 	const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
-	const built = linkAssetRom(assets, {
+	const built = linkLuaRom(sources, {
+		dataObjects: [],
 		traceStatements: options.traceStatements, preloadModules: options.preloadModules,
 		domain: 'cart', debug: true, optLevel: 3, prefix,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
@@ -49,6 +49,6 @@ export async function buildSourceCartridgeFixture(
 			{ path: GX_REGISTER_MODULE_PATH, source: GX_REGISTER_MODULE_SOURCE },
 		],
 	});
-	const { index } = await writeAssetRom('fixture', built, { projectRootPath, debug: true, prefix, outputDirectory: workspace });
+	const { index } = await writeLuaRom('fixture', built, { projectRootPath, debug: true, prefix, outputDirectory: workspace });
 	return { bytes: new Uint8Array(await readFile(join(workspace, 'fixture.debug.rom'))), index };
 }

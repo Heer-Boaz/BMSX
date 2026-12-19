@@ -7,7 +7,7 @@ import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
-import type { RomBuildIndex, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
+import { decodeRomBuildIndex, type RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { SCENARIO_TEST_SOURCE_SUFFIX, scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
 import { RomSourceStack, type RawRomSource } from './source';
@@ -48,11 +48,7 @@ export function romBuildEntries(rom: Uint8Array, domain: RomImageDomain, lua: re
  * another build's symbols with the installed instruction addresses. `resources` is the
  * `resources.bin` cartlib's build attached, when it made the ROM. */
 export async function loadRomAssetList(rom: Uint8Array, domain: RomImageDomain, tooling: Uint8Array, resourceFile: Uint8Array | null) {
-	const index = decodeBinary(tooling) as RomBuildIndex;
-	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', rom as Uint8Array<ArrayBuffer>));
-	if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== index.digest) {
-		throw new Error('Studio build index does not match the installed ' + domain + ' ROM.');
-	}
+	const index = await decodeRomBuildIndex(rom, tooling);
 	const resources = resourceFile === null ? [] : (decodeBinary(resourceFile) as CartResources).resources;
 	return {
 		entries: romBuildEntries(rom, domain, index.sources.map(romLuaEntry), resources, index.dataSymbols),

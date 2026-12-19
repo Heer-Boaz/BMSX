@@ -19,10 +19,11 @@ case "${1-}" in
 		if [[ $1 == headless ]]; then files+=(tests/rompacker/*.ts); fi
 		;;
 	rompacker) files=(tests/rompacker/*.ts) ;;
+	cartlib-tools) files=(cartlib/tests/*.test.ts) ;;
 	browser-platform) files=(tests/platform/browser_*.test.ts) ;;
 	machine|toolchain) files=(tests/"$1"/*.test.ts) ;;
 	studio) files=(ide/tests/*.test.ts) ;;
-	*) echo 'Expected a Node test area: all, headless, machine, toolchain, studio, rompacker or browser-platform' >&2; exit 2 ;;
+	*) echo 'Expected a Node test area: all, headless, machine, toolchain, studio, rompacker, cartlib-tools or browser-platform' >&2; exit 2 ;;
 esac
 if [[ $# != 1 ]]; then
 	echo 'For selected files or test-name patterns, use npm test -- <node options> <test files>.' >&2
@@ -86,6 +87,9 @@ else
 			start_shards "$1" "$shards" "$compiled"/tests/"$1"/*.test.mjs
 			;;
 		studio) ;;
+		cartlib-tools)
+			start_lane 'cartlib tools' --test --test-concurrency=16 "$compiled"/cartlib/tests/*.test.mjs
+			;;
 		*)
 			start_lane "$1" --test --test-concurrency=16 "$compiled"/tests/"$1"/*.mjs
 			;;

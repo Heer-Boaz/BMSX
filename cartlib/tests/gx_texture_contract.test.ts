@@ -6,23 +6,23 @@ import { test } from 'node:test';
 import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../cartlib/tools/loader';
-import { decodeRomAssetImage } from '../../cartlib/tools/asset_image';
+import type { RomAsset } from '../tools/assets';
+import { loadRomAssetList } from '../tools/loader';
+import { decodeRomAssetImage } from '../tools/asset_image';
 import {
 	decodeGxTextureImage,
 	encodeDirect16GxTexture,
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
-} from '../../cartlib/tools/gx_texture_codec';
-import { gxImagePage } from '../../cartlib/tools/gp0_encode';
+} from '../tools/gx_texture_codec';
+import { gxImagePage } from '../tools/gp0_encode';
 import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
-import { decodeImgDecStream, encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
-import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../../cartlib/tools/convert';
-import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
-import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
+import { assetPreview } from '../tools/rominspector/asset_view';
+import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
+import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';
+import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
+import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 
@@ -297,29 +297,14 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		assert.deepEqual(loadedFirst.imgmeta, assets[1].imgmeta);
 		assert.deepEqual(loadedSecond.imgmeta, assets[2].imgmeta);
 
-		const decodedTexture = new Map<string, Uint8Array>();
-		const modalContext = {
-			rombin: rom,
-			imageBase: biosImports.base,
-			assetList: loaded.entries,
-			index: { ...loaded, cart_manifest: null },
-			decodedTexture,
-			manifest: null,
-			projectRootPath: null,
-			formatByteSize: (size: number) => `${size} bytes`,
-			modalWidth: 80,
-			modalHeight: 24,
-			previewZoom: 1,
-		};
-		const firstView = await buildAssetModalView(loadedFirst, modalContext);
-		const secondView = await buildAssetModalView(loadedSecond, modalContext);
+		const textures = new Map<string, Uint8Array>(), context = { rombin: rom, modalWidth: 80, modalHeight: 24, previewZoom: 1 };
+		const firstView = assetPreview(loadedFirst, loaded.entries, textures, context);
+		const secondView = assetPreview(loadedSecond, loaded.entries, textures, context);
 		assert.deepEqual(Array.from(firstView.previewSections[0].rgba.subarray(0, 4)), [255, 0, 0, 255]);
 		assert.deepEqual(Array.from(secondView.previewSections[0].rgba.subarray(0, 4)), [0, 255, 0, 255]);
 		assert.ok(loadedFirst.collision_bin_start !== undefined);
 		assert.equal(Object.hasOwn(loadedFirst.imgmeta, 'hitpolygons'), false);
 		assert.ok(firstView.previewSections[1].rgba.some(channel => channel !== 0));
-		const removedView = await buildAssetModalView({ resid: first.name, type: 'image', op: 'delete' }, modalContext);
-		assert.equal(removedView.previewSections.length, 0);
 	} finally {
 		await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	}

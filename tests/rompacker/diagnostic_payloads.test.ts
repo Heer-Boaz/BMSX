@@ -1,4 +1,5 @@
-import { loadRomAssetList } from '../../cartlib/tools/loader';
+import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
+import { decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { biosModules } from '../helpers/required_modules';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
@@ -8,7 +9,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
+import { linkLuaRom, luaSource, writeLuaRom } from '../helpers/lua_rom';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET } from '../../machine/ts/spec/bmsx/rom_package';
 import { readLE32 } from '../../machine/ts/common/endian';
@@ -32,27 +33,26 @@ local probe_target = function(value, ...)
 	return retained
 end
 return probe_target(41)`;
-const assets = [
+const sources = [
 	{ path: 'diagnostic_probe', source },
 	...biosModules([parseLuaChunk(source, 'diagnostic_probe').chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]),
-].map(module => ({ resid: module.path, type: 'lua' as const, source_path: `${module.path}.lua`,
-	program_module: true, buffer: Buffer.from(module.source) }));
+].map(module => luaSource(`${module.path}.lua`, module.source));
 
 test('a debug build carries BIOS diagnostics and Studio symbols; neither changes the executable', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-diagnostic-payloads-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
 	for (const debug of [false, true]) {
-		const built = linkAssetRom(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
-			ramByteCount: 0x00400000, optLevel: 0, debug });
-		const { rom, index: tooling, resources } = await writeAssetRom('diagnostics', built, { debug, outputDirectory: directory });
+		const built = linkLuaRom(sources, { domain: 'system', generatedLuaModules: [], publicModules: [],
+			ramByteCount: 0x00400000, optLevel: 0, debug, dataObjects: [] });
+		const { rom, index: tooling } = await writeLuaRom('diagnostics', built, { debug, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
-		const index = await loadRomAssetList(bytes, 'system', tooling, resources);
-		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols)!;
+		const index = await decodeRomBuildIndex(bytes, tooling);
+		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols === undefined ? undefined : decodeBlua32SymbolsImage(index.symbols))!;
 		assert.equal(Buffer.from(bytes).includes(source), false);
 		const changed = bytes.slice();
 		changed[changed.length - 1] ^= 1;
-		await assert.rejects(loadRomAssetList(changed, 'system', tooling, resources), /does not match/);
+		await assert.rejects(decodeRomBuildIndex(changed, tooling), /does not match/);
 		assert.equal(image.symbols !== null, debug);
 		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, debug);
 		executables.push(image.layout.bytes);

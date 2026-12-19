@@ -400,29 +400,28 @@ Important:
 
 ## ROM Inspection
 
-`scripts/rominspector/rominspector.ts` is a CLI for inspecting a built `.rom`
-file. It reads the raw ROM, parses the cart header and TOC, and reports asset
-layout, manifest, and physical BLua32 details. This is the tool for confirming
-the `bmsx/assets` address/length symbols and the rest of the ROM layout without
-disassembling by hand.
+Two CLIs inspect a built `.rom` together with the `index.bin` its build exported:
 
-Run it directly with `tsx`:
+- `scripts/rominspector/rominspector.ts` (BMSX) knows the header, the BLua32
+  image and the linker map: every data symbol is an entry with its ROM range.
+- `cartlib/tools/rominspector/rominspector.ts` is the same inspector with
+  cartlib's resources (`resources.bin`): resource ids, types, source paths and
+  previews of images, textures, audio, models and documents.
 
 ```bash
-npx tsx scripts/rominspector/rominspector.ts dist/nemesis_s.debug.rom --list-assets
+npx tsx cartlib/tools/rominspector/rominspector.ts dist/nemesis_s.debug.rom --list
+npx tsx scripts/rominspector/rominspector.ts dist/nemesis_s.debug.rom --blua32-asm
 ```
 
 Options:
 
-- `--list-assets` print the asset table to stdout (id, type, path, size, and
-  buffer/metabuffer start/end offsets in hex); this is the default when no other
-  output flag is given
+- `--list` print the entries to stdout (id, type, path, size and start/end
+  offsets in hex); this is the default when no other output flag is given
 - `--manifest` print the cart manifest (and project root path) as JSON
 - `--blua32-asm` print the physical BLua32 disassembly and exit; source-line
-  comments are included when the ROM is not stripped
+  comments are included in a debug build
 - `--blua32-symbols` print the BLua32 symbol tables (function and module
   function counts, system and cart global names) and exit
-- `--asset-symbols` print the generated `bmsx/assets` ROM address symbols
 - `--cycle-cost` print a BLua32 cycle-cost analysis
 - `--ui` / `--ui-native` open the interactive native inspector UI
 

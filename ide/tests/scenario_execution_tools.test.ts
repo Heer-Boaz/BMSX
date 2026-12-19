@@ -9,7 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../cartlib/tests/helpers/scenario_media';
 
 import { ScenarioRunService } from '../workbench/services/testing/scenario_runs';
 import { WorkspaceTestTools } from '../workbench/services/assistant/test_tools';

@@ -2,7 +2,6 @@ import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media'
 import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
 export { formatNumberAsHex, formatByteSize } from '../../machine/ts/common/byte_hex_string';
 import {
-	BLUA32_IMAGE_ID,
 	type Blua32ImageBase,
 	type Blua32ImageLayout,
 } from '../../toolchain/ts/rompack/blua32_image';
@@ -22,48 +21,24 @@ import {
 	SYSTEM_ROM_BASE,
 } from '../../machine/ts/spec/bmsx/memory_map';
 import {
-	parseCartHeader,
 	type CartRomHeader,
 } from '../../machine/ts/rompack/format';
-import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
+import type { CartManifest } from '../../machine/ts/rompack/manifest';
+import type { RomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 
-export const ROM_MANIFEST_ASSET_ID = '__rom_manifest__';
-export const ROM_MANIFEST_SOURCE_PATH = 'manifest.rommanifest';
+/** A ROM with its own build's index, and the BIOS base its image links against. */
+export type InspectedRom = {
+	readonly rombin: Uint8Array;
+	readonly header: CartRomHeader;
+	readonly imageBase: Blua32ImageBase;
+	readonly index: RomBuildIndex;
+	readonly symbols: Blua32SymbolsImage | undefined;
+	readonly manifest: CartManifest | null;
+};
 
-const ASSET_ID_COLLATOR = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-
-export function buildManifestAsset(header: CartRomHeader): RomAsset {
-	const start = header.manifestOffset;
-	const end = header.manifestOffset + header.manifestLength;
-	return {
-		resid: ROM_MANIFEST_ASSET_ID,
-		type: 'data',
-		source_path: ROM_MANIFEST_SOURCE_PATH,
-		normalized_source_path: ROM_MANIFEST_SOURCE_PATH,
-		start,
-		end,
-	};
-}
-
-export function sortAssetsById(assets: RomAsset[]): RomAsset[] {
-	return [...assets].sort((left, right) => ASSET_ID_COLLATOR.compare(left.resid, right.resid));
-}
-
-export function buildLuaSourceLookup(assets: readonly RomAsset[]): Map<string, string> {
+function luaSourceLookup(index: RomBuildIndex): Map<string, string> {
 	const sources = new Map<string, string>();
-	for (const asset of assets) {
-		if (asset.type !== 'lua') {
-			continue;
-		}
-		if (!asset.source_path) {
-			throw new Error(`Lua asset '${asset.resid}' is missing its source path.`);
-		}
-		const path = toLuaModulePath(asset.source_path);
-		if (sources.has(path)) {
-			throw new Error(`Duplicate Lua source path '${path}'.`);
-		}
-		sources.set(path, Buffer.from(asset.buffer!).toString('utf8'));
-	}
+	for (const source of index.sources) sources.set(toLuaModulePath(source.source_path), source.src);
 	return sources;
 }
 
@@ -74,31 +49,19 @@ export type InspectedBlua32Image = {
 	missingSourcePaths: string[];
 };
 
-/** `imageBase` is what the image links against: nothing for a BIOS, the BIOS for a cart. */
-export function loadBlua32ImageFromAssets(rombin: Uint8Array, index: CartridgeIndex, imageBase: Blua32ImageBase): InspectedBlua32Image {
-	const header = parseCartHeader(rombin);
-	if (header.blua32ImageByteCount === 0) {
-		throw new Error('ROM has no BLua32 executable image.');
-	}
-	const romBaseAddress = header.blua32StartupFunctionAddress < CART_ROM_BASE
-		? SYSTEM_ROM_BASE
-		: CART_ROM_BASE;
-	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, index.symbols, imageBase)!;
-	const sourceMap = symbols ? buildLuaSourceLookup(index.entries) : null;
+export function loadBlua32Image(rom: InspectedRom): InspectedBlua32Image {
+	const { rombin, header } = rom;
+	if (header.blua32ImageByteCount === 0) throw new Error('ROM has no BLua32 executable image.');
+	const romBaseAddress = header.blua32StartupFunctionAddress < CART_ROM_BASE ? SYSTEM_ROM_BASE : CART_ROM_BASE;
+	const { layout: image, symbols } = loadBlua32ToolingImage({ bytes: rombin, header }, romBaseAddress, rom.symbols, rom.imageBase)!;
+	const sourceMap = symbols ? luaSourceLookup(rom.index) : null;
 	const missingSourcePaths = new Set<string>();
 	if (symbols && sourceMap && sourceMap.size > 0) {
 		for (const range of symbols.metadata.debugRanges) {
-			if (range !== null && !sourceMap.has(range.path)) {
-				missingSourcePaths.add(range.path);
-			}
+			if (range !== null && !sourceMap.has(range.path)) missingSourcePaths.add(range.path);
 		}
 	}
-	return {
-		image,
-		symbols,
-		sourceTextByPath: sourceMap,
-		missingSourcePaths: Array.from(missingSourcePaths.values()).sort(),
-	};
+	return { image, symbols, sourceTextByPath: sourceMap, missingSourcePaths: Array.from(missingSourcePaths.values()).sort() };
 }
 
 export function disassembleBlua32Image(
@@ -153,4 +116,3 @@ export function disassembleBlua32Image(
 	return lines.join('\n');
 }
 
-export { BLUA32_IMAGE_ID };

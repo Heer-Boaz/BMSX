@@ -7,8 +7,8 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
 import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { discoverGuestTestSuite } from '../../toolchain/ts/rompack/test_suite';
-import { buildTestCartridge, UNIT_TEST_ENTRY_MODULE_PATH } from '../../cartlib/tools/test_cartridge';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../helpers/scenario_media';
+import { buildTestCartridge, UNIT_TEST_ENTRY_MODULE_PATH } from '../tools/test_cartridge';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from './helpers/scenario_media';
 
 const path = SCENARIO_FIXTURE_TEST_SOURCE_PATH;
 const source = `local fixture<const> = require('cartlib/testing/fixture')

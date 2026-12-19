@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { studioTestMedia } from '../../tests/helpers/rom_artifact';
+import { studioTestMedia } from './helpers/studio_test_media';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
 import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';

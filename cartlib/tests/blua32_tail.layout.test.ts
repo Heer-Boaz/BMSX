@@ -1,5 +1,5 @@
-import { runProgram } from '../helpers/machine_program';
-import { parseRomDocument } from '../../cartlib/tools/rom_data';
+import { runProgram } from '../../tests/helpers/machine_program';
+import { parseRomDocument } from '../tools/rom_data';
 import assert from 'node:assert/strict';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,11 +11,11 @@ import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import {
 	parseCartHeader,
 } from '../../machine/ts/rompack/format';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../cartlib/tools/loader';
+import type { RomAsset } from '../tools/assets';
+import { loadRomAssetList } from '../tools/loader';
 import { BLUA32_DIAGNOSTICS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import { buildBlua32Tail } from '../../cartlib/tools/blua32_tail';
-import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
+import { buildBlua32Tail } from '../tools/blua32_tail';
+import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import {
 	buildBlua32Image,

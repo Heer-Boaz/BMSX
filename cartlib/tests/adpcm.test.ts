@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { encodeAudioAsset } from '../../cartlib/tools/adpcm';
+import { encodeAudioAsset } from '../tools/adpcm';
 
-import { decodeAudioPreviewToPcm } from '../../scripts/rominspector/audio_preview';
+import { decodeAudioPreviewToPcm } from '../tools/rominspector/audio_preview';
 
 test('continuous BADP has a pre-loop anchor and no block or seek headers', async () => {
 	const frames = 4097;

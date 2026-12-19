@@ -12,8 +12,8 @@ import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
 import { prepareMediaBuild } from '../../scripts/rompacker/build';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { loadRomAssetList } from '../../cartlib/tools/loader';
+import { blua32SourceRangeAtPc, decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
+import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -31,8 +31,8 @@ test('the full production debug BIOS fits its ROM window and maps its instructio
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 
 	const rom = parseSystemRomImage(bytes);
-	const { symbols: external } = await loadRomAssetList(bytes, 'system', await readFile(join(stage, prepared.artifact.outputs[1].file)), null);
-	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, external);
+	const { symbols: external } = await decodeRomBuildIndex(bytes, await readFile(join(stage, prepared.artifact.outputs[1].file)));
+	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, decodeBlua32SymbolsImage(external!));
 	assert.ok(tooling?.symbols, 'Studio supplies the host symbol graph');
 	const { layout, symbols } = tooling;
 	assert.equal(symbols.metadata.debugRanges.length, layout.header.textByteCount / INSTRUCTION_BYTES);

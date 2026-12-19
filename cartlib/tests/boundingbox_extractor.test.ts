@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from 'canvas';
 
-import { BoundingBoxExtractor } from '../../cartlib/tools/boundingbox_extractor';
+import { BoundingBoxExtractor } from '../tools/boundingbox_extractor';
 
 function assertIntegerPolygons(polys: number[][]): void {
 	for (const poly of polys) {

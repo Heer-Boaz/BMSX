@@ -1,15 +1,15 @@
-import { loadRomToolingMedia, type RomToolingMedia } from '../../cartlib/tools/media';
+import { loadRomToolingMedia, type RomToolingMedia } from '../../tools/media';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { CartManifest } from '../../machine/ts/rompack/manifest';
-import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
-import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { biosModules } from './required_modules';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
-import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
+import type { CartManifest } from '../../../machine/ts/rompack/manifest';
+import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../../toolchain/ts/rompack/system';
+import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
+import { biosModules } from '../../../tests/helpers/required_modules';
+import type { RomAsset } from '../../tools/assets';
+import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
+import { scenarioTestAssetId } from '../../../toolchain/ts/rompack/scenario_test';
+import { layoutRomPrefix } from '../../../toolchain/ts/rompack/rom_prefix_layout';
 import { linkAssetRom, writeAssetRom } from './asset_rom';
 
 const MANIFEST: CartManifest = { hardware: [{ type: 'rom' }] };

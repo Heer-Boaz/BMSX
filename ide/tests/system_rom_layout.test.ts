@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
-import { linkAssetRom, writeAssetRom } from '../../tests/helpers/asset_rom';
+import { linkAssetRom, writeAssetRom } from '../../cartlib/tests/helpers/asset_rom';
 import { loadRomAssetList } from '../../cartlib/tools/loader';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
 import { SYSTEM_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/memory_map';

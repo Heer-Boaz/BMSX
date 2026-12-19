@@ -5,7 +5,7 @@ import {
 	encodeCollisionShapeVariants,
 	type CollisionShapeVariant,
 	type CollisionShapeVariants,
-} from '../../cartlib/tools/collision_shape_codec';
+} from '../tools/collision_shape_codec';
 
 const variantNames = ['original', 'fliph', 'flipv', 'fliphv'] as const;
 

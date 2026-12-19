@@ -39,6 +39,7 @@ const suites = {
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
 	studio: { about: 'ide/tests', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')], native: ['bmsx_execute_rom'] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
+	'cartlib-tools': { about: 'cartlib/tests: the asset build, converters and ROM tooling', steps: [areas('cartlib-tools')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
 
 	// Integration

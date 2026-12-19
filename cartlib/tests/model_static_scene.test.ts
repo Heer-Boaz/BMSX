@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GLTFModel } from '../../cartlib/tools/gltf';
-import { packModelAsset, loadModelFromBuffer } from '../../cartlib/tools/model_asset';
+import type { GLTFModel } from '../tools/gltf';
+import { packModelAsset, loadModelFromBuffer } from '../tools/model_asset';
 import { MODEL_ASSET_HEADER, MODEL_MATERIAL, MODEL_MATERIAL_BYTE_LENGTH,
-	MODEL_PART, MODEL_PART_BYTE_LENGTH, MODEL_SCENE, MODEL_SCENE_BYTE_LENGTH } from '../../cartlib/tools/model_asset_layout';
-import { MODEL_STATIC_FEATURE } from '../../cartlib/tools/model';
+	MODEL_PART, MODEL_PART_BYTE_LENGTH, MODEL_SCENE, MODEL_SCENE_BYTE_LENGTH } from '../tools/model_asset_layout';
+import { MODEL_STATIC_FEATURE } from '../tools/model';
 
 test('static scene descriptors retain node identity, shared meshes and complete Number affines', () => {
 	const model: GLTFModel = {

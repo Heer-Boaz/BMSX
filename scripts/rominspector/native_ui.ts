@@ -1,16 +1,16 @@
-import type { CartridgeIndex, RomAsset } from '../../cartlib/tools/assets';
-import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
-import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../cartlib/tools/inspection';
+import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
+import { romEntryByteLength, romEntryIntersectsRange, type RomEntry, type RomInspection } from '../../toolchain/ts/rompack/rom_inspection';
+import type { InspectedRom } from './shared';
 import { clamp } from '../../machine/ts/common/clamp';
 import { bufferSegmentGlyph, buildBufferBarModel, type BufferBarCell, type BufferBarModel, type BufferHitRegion, type BufferLegendEntry, type BufferRegion } from './asciiart';
 import {
-	buildAssetModalView,
+	buildEntryView,
 	renderPreviewSectionWindow,
 	setAssetModalPreviewZoom,
 	type AssetModalView,
 	type AssetPreviewSection,
-	type TextureDecodeCache,
-} from './asset_modal_view';
+	type RomInspectorLayer,
+} from './entry_view';
 import { TuiInput, type TuiMouseEvent } from './tui_input';
 import { TuiScreen, TUI_COLORS, type TuiStyle } from './tui_screen';
 
@@ -45,13 +45,10 @@ const MODAL_TAB_LABELS = ['Preview', 'Details', 'Hex'] as const;
 
 type NativeUiContext = {
 	romfile: string;
-	rombin: Uint8Array;
-	imageBase: Blua32ImageBase;
-	assets: RomAsset[];
-	index: CartridgeIndex;
+	rom: InspectedRom;
+	assets: RomEntry[];
+	layer: RomInspectorLayer | null;
 	inspection: RomInspection;
-	manifest: any;
-	projectRootPath: string | null;
 	formatByteSize(size: number): string;
 	formatNumberAsHex(n: number, width?: number): string;
 };
@@ -115,40 +112,31 @@ function bufferRegionKey(region: BufferRegion): string {
 	return `${region.label}:${region.start}:${region.end}`;
 }
 
-function assetLocation(asset: RomAsset): number | undefined {
-	if (asset.start !== undefined) {
-		return asset.start;
-	}
-	return undefined;
+function assetLocation(asset: RomEntry): number | undefined {
+	return asset.ranges.length === 0 ? undefined : asset.ranges[0].start;
 }
 
-function assetSourcePath(asset: RomAsset): string {
-	if (asset.source_path !== undefined) {
-		return asset.source_path;
-	}
-	if (asset.normalized_source_path !== undefined) {
-		return asset.normalized_source_path;
-	}
-	return '';
+function assetSourcePath(asset: RomEntry): string {
+	return asset.path === undefined ? '' : asset.path;
 }
 
-function compareAssets(left: RomAsset, right: RomAsset, sortKey: AssetSortKey): number {
+function compareAssets(left: RomEntry, right: RomEntry, sortKey: AssetSortKey): number {
 	if (sortKey === 'id') {
-		return ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+		return ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 	}
 	if (sortKey === 'type') {
 		const typeCompare = ASSET_TEXT_COLLATOR.compare(left.type, right.type);
-		return typeCompare !== 0 ? typeCompare : ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+		return typeCompare !== 0 ? typeCompare : ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 	}
 	if (sortKey === 'size') {
-		const sizeCompare = romAssetByteLength(left) - romAssetByteLength(right);
-		return sizeCompare !== 0 ? sizeCompare : ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+		const sizeCompare = romEntryByteLength(left) - romEntryByteLength(right);
+		return sizeCompare !== 0 ? sizeCompare : ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 	}
 	const leftOffset = assetLocation(left);
 	const rightOffset = assetLocation(right);
 	if (leftOffset === undefined) {
 		if (rightOffset === undefined) {
-			return ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+			return ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 		}
 		return 1;
 	}
@@ -156,30 +144,30 @@ function compareAssets(left: RomAsset, right: RomAsset, sortKey: AssetSortKey): 
 		return -1;
 	}
 	const offsetCompare = leftOffset - rightOffset;
-	return offsetCompare !== 0 ? offsetCompare : ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+	return offsetCompare !== 0 ? offsetCompare : ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 }
 
-function sortAssets(assetList: RomAsset[], sortState: SortState): RomAsset[] {
+function sortAssets(assetList: RomEntry[], sortState: SortState): RomEntry[] {
 	return [...assetList].sort((left, right) => {
 		const compare = compareAssets(left, right, sortState.key);
 		if (compare === 0) {
-			return ASSET_TEXT_COLLATOR.compare(left.resid, right.resid);
+			return ASSET_TEXT_COLLATOR.compare(left.id, right.id);
 		}
 		return sortState.descending ? -compare : compare;
 	});
 }
 
 function getFilteredAssets(
-	assetList: RomAsset[],
+	assetList: RomEntry[],
 	filter: string,
 	sortState: SortState,
 	bufferFilter: BufferFilter | null,
 	regionsByLabel: Map<string, BufferRegion[]>,
-): RomAsset[] {
+): RomEntry[] {
 	const lowered = filter.toLowerCase();
 	return sortAssets(assetList.filter(asset => {
 		if (bufferFilter) {
-			if (bufferFilter.kind === 'region' && !romAssetIntersectsRange(asset, bufferFilter.region.start, bufferFilter.region.end)) {
+			if (bufferFilter.kind === 'region' && !romEntryIntersectsRange(asset, bufferFilter.region.start, bufferFilter.region.end)) {
 				return false;
 			}
 			if (bufferFilter.kind === 'label') {
@@ -189,7 +177,7 @@ function getFilteredAssets(
 				}
 				let matchesLabel = false;
 				for (const region of labelRegions) {
-					if (romAssetIntersectsRange(asset, region.start, region.end)) {
+					if (romEntryIntersectsRange(asset, region.start, region.end)) {
 						matchesLabel = true;
 						break;
 					}
@@ -202,10 +190,9 @@ function getFilteredAssets(
 		if (!filter) {
 			return true;
 		}
-		return asset.resid.toLowerCase().includes(lowered)
+		return asset.id.toLowerCase().includes(lowered)
 			|| asset.type.toLowerCase().includes(lowered)
-			|| (asset.source_path !== undefined && asset.source_path.toLowerCase().includes(lowered))
-			|| (asset.normalized_source_path !== undefined && asset.normalized_source_path.toLowerCase().includes(lowered));
+			|| (asset.path !== undefined && asset.path.toLowerCase().includes(lowered));
 	}), sortState);
 }
 
@@ -594,8 +581,8 @@ function headerLabel(column: TableColumn, sortState: SortState): string {
 	return `${column.label} ${sortState.descending ? '▼' : '▲'}`;
 }
 
-function makeRegionLabel(asset: RomAsset): string {
-	if (asset.resid === BLUA32_IMAGE_ID) {
+function makeRegionLabel(asset: RomEntry): string {
+	if (asset.id === BLUA32_IMAGE_ID) {
 		return 'blua32';
 	}
 	return asset.type;
@@ -618,9 +605,9 @@ function makeRegionColorTag(label: string): string {
 function totalSummarySegments(ctx: NativeUiContext): string[] {
 	return [
 		`Total: ${ctx.formatByteSize(ctx.inspection.byteLength)}`,
-		...ctx.inspection.assetTypes.map(summary =>
+		...ctx.inspection.entryTypes.map(summary =>
 			`${summary.type}: ${summary.count} / ${ctx.formatByteSize(summary.byteLength)}`),
-		'Asset sizes include their nested metadata; buffer bar shows physical sections.',
+		'Entry sizes count all their ranges; the buffer bar shows physical sections.',
 	];
 }
 
@@ -861,14 +848,14 @@ function drawSummaryLegendAndTotals(
 function drawTable(
 	screen: TuiScreen,
 	layout: UiLayout,
-	filteredAssets: RomAsset[],
+	filteredAssets: RomEntry[],
 	selectedIndex: number,
 	scrollRow: number,
 	sortState: SortState,
 	mouseX: number,
 	mouseY: number,
 	modalOpen: boolean,
-	getRowText: (asset: RomAsset, columns: TableColumn[]) => [string, string, string, string],
+	getRowText: (asset: RomEntry, columns: TableColumn[]) => [string, string, string, string],
 ): void {
 	screen.fillRect(0, layout.tableTop, layout.tableContentWidth, 1, STYLE_HEADER);
 	let hoveredHeader: TableColumn | null = null;
@@ -1073,13 +1060,13 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 	const screen = new TuiScreen();
 	const input = new TuiInput();
 	const regions: BufferRegion[] = ctx.inspection.sections.map(section => {
-		const label = section.kind === 'asset'
-			? section.buffer === 'data' ? makeRegionLabel(section.asset) : section.buffer
-			: section.kind;
+		// An entry's first range carries its type; further ranges (a model's texture, a collision shape) their own role.
+		const label = section.kind !== 'entry' ? section.kind
+			: section.range === section.entry!.ranges[0].kind ? makeRegionLabel(section.entry!) : section.range!;
 		return { start: section.start, end: section.end, label, colorTag: makeRegionColorTag(label) };
 	});
 	const regionsByLabel = buildRegionsByLabel(regions);
-	const offsetHexWidth = Math.max(1, Math.max(0, ctx.rombin.byteLength - 1).toString(16).length);
+	const offsetHexWidth = Math.max(1, Math.max(0, ctx.rom.rombin.byteLength - 1).toString(16).length);
 	let filterMode = false;
 	let filterValue = '';
 	let bufferFilter: BufferFilter | null = null;
@@ -1094,7 +1081,6 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 	let modalScroll = 0;
 	let modalScrollX = 0;
 	const modalContentByTab: ModalTabContent[] = [];
-	const decodedTexture: TextureDecodeCache = new Map();
 	let modalPreviewZoom = 1;
 	let loadingModal = false;
 	let lastLayout: UiLayout | null = null;
@@ -1120,7 +1106,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 		}
 		let count = 0;
 		for (const asset of ctx.assets) {
-			if (romAssetIntersectsRange(asset, region.start, region.end)) {
+			if (romEntryIntersectsRange(asset, region.start, region.end)) {
 				count += 1;
 			}
 		}
@@ -1132,7 +1118,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 		let count = 0;
 		for (const asset of ctx.assets) {
 			for (const region of labelRegions) {
-				if (romAssetIntersectsRange(asset, region.start, region.end)) {
+				if (romEntryIntersectsRange(asset, region.start, region.end)) {
 					count += 1;
 					break;
 				}
@@ -1236,26 +1222,26 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 		return hoverStatusCache;
 	};
 
-	const getTableRowText = (asset: RomAsset, columns: TableColumn[]): [string, string, string, string] => {
+	const getTableRowText = (asset: RomEntry, columns: TableColumn[]): [string, string, string, string] => {
 		const tableWidth = columns[3].x + columns[3].width;
 		if (tableWidth !== tableRowCacheWidth) {
 			tableRowCacheWidth = tableWidth;
 			tableRowCache = new Map<string, [string, string, string, string]>();
 		}
-		const cached = tableRowCache.get(asset.resid);
+		const cached = tableRowCache.get(asset.id);
 		if (cached) {
 			return cached;
 		}
-		const size = ctx.formatByteSize(romAssetByteLength(asset));
+		const size = ctx.formatByteSize(romEntryByteLength(asset));
 		const location = assetLocation(asset);
 		const offset = location === undefined ? '' : ctx.formatNumberAsHex(location, offsetHexWidth);
 		const row: [string, string, string, string] = [
-			pad(asset.resid, columns[0].width),
+			pad(asset.id, columns[0].width),
 			pad(asset.type, columns[1].width),
 			pad(size, columns[2].width),
 			pad(offset, columns[3].width),
 		];
-		tableRowCache.set(asset.resid, row);
+		tableRowCache.set(asset.id, row);
 		return row;
 	};
 
@@ -1291,7 +1277,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 
 	const imagePreviewActive = () => modalView !== null
 		&& modalTab === 0
-		&& filteredAssets[selectedIndex].type === 'image';
+		&& modalView.previewSections.length > 0;
 
 	const computeLayout = (width: number, height: number, summaryLineCount: number): UiLayout => {
 		const tableTop = summaryLineCount + 1;
@@ -1404,7 +1390,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 
 		const bottomInfo = filteredAssets.length === 0
 			? 'No assets match the current filter.'
-			: `Row ${selectedIndex + 1}/${filteredAssets.length} | ${filteredAssets[selectedIndex].resid} | ${assetSourcePath(filteredAssets[selectedIndex])}`;
+			: `Row ${selectedIndex + 1}/${filteredAssets.length} | ${filteredAssets[selectedIndex].id} | ${assetSourcePath(filteredAssets[selectedIndex])}`;
 		writeLine(screen, 0, height - 2, width, bottomInfo, STYLE_DIM);
 		const footerText = loadingModal ? 'Loading asset view...' : hoverStatus !== null ? hoverStatus : statusLine;
 		writeLine(screen, 0, height - 1, width, footerText, STYLE_STATUS);
@@ -1420,7 +1406,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 
 	const refreshFilteredAssets = () => {
 		const selectedAsset = filteredAssets[selectedIndex];
-		const selectedAssetId = selectedAsset ? selectedAsset.resid : undefined;
+		const selectedAssetId = selectedAsset ? selectedAsset.id : undefined;
 		filteredAssets = getFilteredAssets(ctx.assets, filterValue, sortState, bufferFilter, regionsByLabel);
 		if (filteredAssets.length === 0) {
 			selectedIndex = 0;
@@ -1428,7 +1414,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 			return;
 		}
 		if (selectedAssetId !== undefined) {
-			const nextIndex = filteredAssets.findIndex(asset => asset.resid === selectedAssetId);
+			const nextIndex = filteredAssets.findIndex(asset => asset.id === selectedAssetId);
 			if (nextIndex >= 0) {
 				selectedIndex = nextIndex;
 				return;
@@ -1481,15 +1467,8 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 	};
 
 	const rebuildModalView = async () => {
-		modalView = await buildAssetModalView(filteredAssets[selectedIndex], {
-			rombin: ctx.rombin,
-			imageBase: ctx.imageBase,
-			assetList: ctx.assets,
-			index: ctx.index,
-			decodedTexture,
-			manifest: ctx.manifest,
-			projectRootPath: ctx.projectRootPath,
-			formatByteSize: ctx.formatByteSize,
+		modalView = await buildEntryView(filteredAssets[selectedIndex], ctx.rom, ctx.layer, {
+			rombin: ctx.rom.rombin,
 			modalWidth: Math.max(20, Math.floor(screen.width() * 0.8) - 4),
 			modalHeight: Math.max(8, Math.floor(screen.height() * 0.8) - 8),
 			previewZoom: modalPreviewZoom,
@@ -1536,7 +1515,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 		previewDrag = null;
 		try {
 			await rebuildModalView();
-			statusLine = `Opened ${filteredAssets[selectedIndex].resid}.`;
+			statusLine = `Opened ${filteredAssets[selectedIndex].id}.`;
 		} finally {
 			loadingModal = false;
 		}

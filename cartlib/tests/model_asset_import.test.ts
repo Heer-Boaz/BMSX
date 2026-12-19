@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
-import { prepareGLTFDocument, loadGLTFModel } from '../../cartlib/tools/gltfloader';
-import { generateRomAssets } from '../../cartlib/tools/convert';
-import { linkAssetRom } from '../helpers/asset_rom';
-import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
+import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
+import { generateRomAssets } from '../tools/convert';
+import { linkAssetRom } from './helpers/asset_rom';
+import { TEST_BIOS_IMPORTS } from '../../tests/helpers/blua32';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { buildSystemToolingLayer, romBuildEntries } from '../../cartlib/tools/loader';
-import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
+import { buildSystemToolingLayer, romBuildEntries } from '../tools/loader';
+import { loadModelFromBuffer, packModelAsset } from '../tools/model_asset';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 
 /** External glTF inputs, not a gameplay cart or a substituted model decoder. */

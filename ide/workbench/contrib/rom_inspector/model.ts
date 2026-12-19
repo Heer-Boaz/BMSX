@@ -3,9 +3,10 @@ import type { CartRomHeader } from '../../../../machine/ts/rompack/format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';
 import type { PackedRomAsset, RomAsset } from '../../../../cartlib/tools/assets';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
-import { inspectRom, romAssetByteLength, romAssetRanges, type RomAssetRangeKind, type RomInspectionSection } from '../../../../cartlib/tools/inspection';
+import { inspectRom, romEntryByteLength, romHeaderEntries, type RomInspectionSection } from '../../../../toolchain/ts/rompack/rom_inspection';
+import { romAssetEntry } from '../../../../cartlib/tools/inspection';
 import type { ResourceDomain } from '../../../common/resource';
-import { ROM_CATEGORIES, romAssetCategory, romInspectionSectionCategory, type RomInspectionCategory } from './colors';
+import { ROM_CATEGORIES, romAssetCategory, romInspectionSectionCategory, type RomInspectionCategory, type RomInspectorEntry } from './colors';
 
 export type RomInspectorSnapshot = {
 	readonly domain: ResourceDomain;
@@ -19,12 +20,11 @@ export type RomInspectorSnapshot = {
 	readonly code: Blua32ToolingImage | null;
 };
 const ENTRY_ORDER = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const NO_RANGES: readonly RomInspectorByteRange[] = [];
 
 export type RomInspectorMode = 'assets' | 'structure' | 'code';
 export type RomInspectorSort = 'name' | 'type' | 'size' | 'offset';
 export type RomInspectorByteRange = {
-	readonly kind: RomAssetRangeKind | RomInspectionSection['kind'] | 'instructions';
+	readonly kind: string;
 	readonly start: number;
 	readonly end: number;
 };
@@ -76,10 +76,11 @@ export class RomInspectorModel {
 	private selectedRow: RomInspectorRow | undefined;
 
 	public constructor(public readonly snapshot: RomInspectorSnapshot) {
-		this.inspection = inspectRom(snapshot.rom, snapshot.header, snapshot.assets);
-		this.assets = snapshot.assets.map(asset => {
-			const ranges = asset.op === 'delete' ? NO_RANGES : romAssetRanges(asset), first = ranges[0];
-			const byteLength = romAssetByteLength(asset), sourcePath = asset.source_path, category = romAssetCategory(asset);
+		const assetEntries = snapshot.assets.map(romAssetEntry);
+		this.inspection = inspectRom<RomInspectorEntry>(snapshot.rom, snapshot.header, [...romHeaderEntries(snapshot.header), ...assetEntries.filter(entry => entry.type !== 'code')]);
+		this.assets = assetEntries.map(entry => {
+			const { asset, ranges } = entry, first = ranges[0];
+			const byteLength = romEntryByteLength(entry), sourcePath = asset.source_path, category = romAssetCategory(asset);
 			return { kind: 'asset', label: asset.resid, type: asset.type, category, byteLength, start: first?.start, end: first?.end, ranges, asset, sourcePath,
 				searchText: `${asset.resid} ${asset.type} ${category.label} ${sourcePath ?? ''}`.toLowerCase(), sizeText: formatByteSize(byteLength) };
 		});
@@ -100,12 +101,13 @@ export class RomInspectorModel {
 		this.keyEntries = entries;
 		this.project();
 	}
-	private sectionRow(section: RomInspectionSection): RomInspectorRow {
-		const label = section.asset === undefined ? section.kind : `${section.asset.resid} / ${section.buffer}`;
+	private sectionRow(section: RomInspectionSection<RomInspectorEntry>): RomInspectorRow {
+		const entry = section.entry, asset = entry !== undefined && 'asset' in entry ? entry.asset : undefined;
+		const label = entry === undefined ? section.kind : asset === undefined ? entry.id : `${entry.id} / ${section.range}`;
 		const byteLength = section.end - section.start, category = romInspectionSectionCategory(section);
 		return { kind: 'section', label, type: category.id, category, byteLength, start: section.start, end: section.end,
-			ranges: [{ kind: section.buffer ?? section.kind, start: section.start, end: section.end }], asset: section.asset,
-			sourcePath: section.asset?.source_path, searchText: `${label} ${category.id} ${category.label} ${section.kind}`.toLowerCase(), sizeText: formatByteSize(byteLength) };
+			ranges: [{ kind: section.range === undefined ? section.kind : section.range, start: section.start, end: section.end }], asset,
+			sourcePath: asset?.source_path, searchText: `${label} ${category.id} ${category.label} ${section.kind}`.toLowerCase(), sizeText: formatByteSize(byteLength) };
 	}
 	public get selection(): RomInspectorRow | undefined { return this.selectedRow; }
 	public setMode(mode: RomInspectorMode): void {

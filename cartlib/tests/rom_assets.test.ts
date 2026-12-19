@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
-import { parseRomDocument } from '../../cartlib/tools/rom_data';
+import { buildRomAssetSymbolModule } from '../tools/asset_symbols';
+import { parseRomDocument } from '../tools/rom_data';
 
 // Contract 10: a data document refers to an asset by its declared kind and original id; a
 // reference that names no such asset fails the build, naming the document.

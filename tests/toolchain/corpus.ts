@@ -1,9 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Build, ProgramOutcome, ProgramValue } from '../helpers/machine_program';
 import type { LuaDiagnosticCode } from '../../toolchain/ts/lua/errors';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { buildRomAssetSymbolModule } from '../../cartlib/tools/asset_symbols';
-import { parseRomDocument } from '../../cartlib/tools/rom_data';
 
 // The program corpus of the compiler and language help (tests/CONTRACTS.md, 8 to 10): each
 // program with the outcome it has at every optimisation level. The programs are system
@@ -244,15 +241,6 @@ const ORDERED_MODULES = {
 	game: "local common<const> = require('common')\ncommon.order = common.order * 10 + 3\nreturn common",
 	constants: 'module<const>\nreturn { value = 7 }',
 };
-
-/** Data documents that refer to each other and to packed assets, as the build lays them out. */
-const ROM_ASSETS: RomAsset[] = [
-	{ type: 'data', resid: 'first', document: parseRomDocument('first.cards.yaml',
-		'code: 11\ntext: "audio:bell"\nitem: { $asset: "data:other#item" }\nvalues: [0, false, "café"]') },
-	{ type: 'data', resid: 'other', document: parseRomDocument('other.cards.json',
-		'{"code":22,"item":{"spans":[{"$asset":"data:letters"},{"$asset":"data:letters"}]}}') },
-	{ type: 'data', resid: 'letters', document: parseRomDocument('letters.json', '{"text":"abc"}') },
-];
 
 export const CORPUS: readonly (readonly [topic: string, programs: readonly CorpusProgram[]])[] = [
 	['numbers', [
@@ -1295,16 +1283,6 @@ local evaluations = 0
 local evaluate<const> = function() evaluations = evaluations + 1; return evaluations end
 blua32.trace(subject, 'sample', evaluate())
 return evaluations`, values(0), {}, { trace: 'emit' }],
-		...[ROM_ASSETS, [...ROM_ASSETS].reverse()].map((entries, index): CorpusProgram => [
-			`ROM data reaches the cart by kind and id, whatever the source order (${index === 0 ? 'as listed' : 'reversed'})`, `
-local assets<const> = require('data')
-local first = assets.data_first
-local cards = assets.groups.cards
-return first.text, first.item == assets.data_other.item, first.item.spans[1] == first.item.spans[2],
-	#first.values, first.values[2], first.values[3], (pcall(function() first.item.spans[1] = nil end)), #cards,
-	cards[1].code ~= cards[2].code and cards[1].code + cards[2].code`,
-			values('audio:bell', true, true, 3, false, 'café', false, 2, 33),
-			{ 'data': buildRomAssetSymbolModule(entries) }, 'cart']),
 	]],
 ];
 

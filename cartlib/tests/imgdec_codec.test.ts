@@ -5,7 +5,7 @@ import {
 	IMGDEC_TOKEN_KIND_SHIFT,
 	IMGDEC_TOKEN_KIND_ZERO,
 } from '../../machine/ts/spec/imgdec/stream';
-import { decodeImgDecStream, encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
+import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 
 test('IMGDEC word stream round-trips literal, repeat, zero, and overlapping back-reference runs', () => {
 	const textureWordCount = 5000;

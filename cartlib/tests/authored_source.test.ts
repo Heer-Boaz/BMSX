@@ -3,13 +3,13 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { generateRomAssets, getResMetaByFilename } from '../../cartlib/tools/convert';
-import { linkAssetRom, writeAssetRom } from '../helpers/asset_rom';
-import { structuredTextAssetFromPath, type StructuredTextAsset } from '../../cartlib/tools/assets';
-import { loadRomAssetList } from '../../cartlib/tools/loader';
+import { generateRomAssets, getResMetaByFilename } from '../tools/convert';
+import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
+import { structuredTextAssetFromPath, type StructuredTextAsset } from '../tools/assets';
+import { loadRomAssetList } from '../tools/loader';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { afterTest } from '../helpers/test_cleanup';
-import { TEST_BIOS_IMPORTS } from '../helpers/blua32';
+import { afterTest } from '../../tests/helpers/test_cleanup';
+import { TEST_BIOS_IMPORTS } from '../../tests/helpers/blua32';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {
 	const filenames: readonly [string, StructuredTextAsset][] = [

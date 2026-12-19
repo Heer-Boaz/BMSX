@@ -1,4 +1,4 @@
-import { studioTestMedia } from '../../../tests/helpers/rom_artifact';
+import { studioTestMedia } from './studio_test_media';
 import { createTestProgramCheckEngine } from './program_check';
 import type { TestContext } from 'node:test';
 import { readdirSync, readFileSync, statSync } from 'node:fs';

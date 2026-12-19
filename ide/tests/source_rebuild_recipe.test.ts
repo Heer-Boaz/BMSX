@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
+import { buildScenarioMediaFixture } from '../../cartlib/tests/helpers/scenario_media';
 
 import { buildBlua32Media, layoutBlua32MediaInstallation } from '../runtime/lua_pipeline';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../workspace/records';

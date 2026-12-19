@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MODEL_ASSET_HEADER, MODEL_MATERIAL, MODEL_MATERIAL_BYTE_LENGTH, MODEL_PRIMITIVE, MODEL_PRIMITIVE_BYTE_LENGTH,
-	MODEL_TEXTURE, MODEL_TEXTURE_BYTE_LENGTH } from '../../cartlib/tools/model_asset_layout';
-import { decodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
-import { MODEL_STATIC_FEATURE } from '../../cartlib/tools/model';
-import { prepareModelStaticScenes } from '../../cartlib/tools/model_static_scene';
-import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
-import { createTexturedModelFixture } from '../helpers/textured_model';
+	MODEL_TEXTURE, MODEL_TEXTURE_BYTE_LENGTH } from '../tools/model_asset_layout';
+import { decodeImgDecStream } from '../tools/imgdec_codec';
+import { MODEL_STATIC_FEATURE } from '../tools/model';
+import { prepareModelStaticScenes } from '../tools/model_static_scene';
+import { loadModelFromBuffer, packModelAsset } from '../tools/model_asset';
+import { createTexturedModelFixture } from './helpers/textured_model';
 
 test('imported base-color textures compile to shared native images, selected page UVs and flat modulation', async () => {
 	const { imported, textures: compiledTextures, model, packed } = await createTexturedModelFixture();

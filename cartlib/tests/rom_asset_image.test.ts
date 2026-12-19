@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCanvas } from 'canvas';
-import { createTextureAtlases, generateRomAssets } from '../../cartlib/tools/convert';
-import type { ImageResource, Resource, TextureAtlasResource } from '../../cartlib/tools/resource_types';
-import { decodeRomAssetImage, type RomTextureDecodeCache } from '../../cartlib/tools/asset_image';
-import type { RomAsset } from '../../cartlib/tools/assets';
-import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../../cartlib/tools/gx_texture_codec';
-import { encodeImgDecStream } from '../../cartlib/tools/imgdec_codec';
+import { createTextureAtlases, generateRomAssets } from '../tools/convert';
+import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
+import { decodeRomAssetImage, type RomTextureDecodeCache } from '../tools/asset_image';
+import type { RomAsset } from '../tools/assets';
+import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../tools/gx_texture_codec';
+import { encodeImgDecStream } from '../tools/imgdec_codec';
 
 const pixels = new Uint8ClampedArray([
 	255, 0, 0, 255,

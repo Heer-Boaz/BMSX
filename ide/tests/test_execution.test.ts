@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../tests/helpers/scenario_media';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../../cartlib/tests/helpers/scenario_media';
 import { buildFixtureProgram } from '../testing/fixture_media';
 import { OffscreenMachine } from '../common/offscreen_machine';
 import { TestInput } from '../testing/input';

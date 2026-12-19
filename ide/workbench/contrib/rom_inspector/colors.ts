@@ -1,9 +1,12 @@
 import type { AssetType } from '../../../../cartlib/tools/asset_entry';
 import type { RomAsset } from '../../../../cartlib/tools/assets';
-import type { RomInspectionSection } from '../../../../cartlib/tools/inspection';
+import type { RomEntry, RomInspectionSection } from '../../../../toolchain/ts/rompack/rom_inspection';
+import type { RomAssetEntry } from '../../../../cartlib/tools/inspection';
 import * as palette from '../../../theme/tokens';
 
-export type RomInspectionCategoryId = AssetType | Exclude<RomInspectionSection['kind'], 'asset'>;
+export type RomInspectionCategoryId = AssetType | 'header' | 'manifest' | 'blua32' | 'unreferenced';
+/** What Studio inspects: the header's entries and the resources. */
+export type RomInspectorEntry = RomAssetEntry | RomEntry;
 export type RomInspectionCategory = {
 	readonly id: RomInspectionCategoryId;
 	readonly label: string;
@@ -31,10 +34,17 @@ export function romAssetCategory(asset: RomAsset): RomInspectionCategory {
 	return ROM_CATEGORIES[asset.type];
 }
 
+const HEADER_ENTRY_CATEGORIES: Readonly<Record<string, RomInspectionCategory>> = {
+	manifest: ROM_CATEGORIES.manifest,
+	code: ROM_CATEGORIES.blua32,
+	diagnostics: ROM_CATEGORIES.code,
+};
+
 /** Physical buffer roles take precedence over the owning asset's logical type. */
-export function romInspectionSectionCategory(section: RomInspectionSection): RomInspectionCategory {
-	if (section.kind !== 'asset') return ROM_CATEGORIES[section.kind];
-	if (section.buffer === 'model-texture') return ROM_CATEGORIES.texture;
-	if (section.buffer === 'collision') return ROM_CATEGORIES.collision_shape;
-	return romAssetCategory(section.asset!);
+export function romInspectionSectionCategory(section: RomInspectionSection<RomInspectorEntry>): RomInspectionCategory {
+	if (section.kind !== 'entry') return ROM_CATEGORIES[section.kind];
+	if (section.range === 'model-texture') return ROM_CATEGORIES.texture;
+	if (section.range === 'collision') return ROM_CATEGORIES.collision_shape;
+	const entry = section.entry!;
+	return 'asset' in entry ? romAssetCategory(entry.asset) : HEADER_ENTRY_CATEGORIES[entry.type];
 }

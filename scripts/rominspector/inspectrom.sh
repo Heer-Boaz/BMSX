@@ -13,7 +13,7 @@ for arg in "$@"; do
 done
 
 if [[ -z "$romfile" ]]; then
-	echo 'Usage: scripts/rominspector/inspectrom.sh <romname> [--ui] [--list-assets] [--manifest] [--blua32-asm] [--blua32-symbols]' >&2
+	echo 'Usage: scripts/rominspector/inspectrom.sh <romname> [--ui] [--list] [--manifest] [--blua32-asm] [--blua32-symbols]' >&2
 	exit 1
 fi
 

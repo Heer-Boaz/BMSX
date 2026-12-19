@@ -3,8 +3,8 @@ import test from 'node:test';
 
 import { createCanvas } from 'canvas';
 
-import { createTextureAtlas } from '../../cartlib/tools/atlasbuilder';
-import type { ImageResource } from '../../cartlib/tools/resource_types';
+import { createTextureAtlas } from '../tools/atlasbuilder';
+import type { ImageResource } from '../tools/resource_types';
 
 function imageResource(name: string, id: number, width: number, height: number): ImageResource {
 	return {

@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { loadGLTFModel, prepareGLTFDocument } from '../../cartlib/tools/gltfloader';
-import { prepareModelTextures } from '../../cartlib/tools/model_textures';
-import { loadModelFromBuffer, packModelAsset } from '../../cartlib/tools/model_asset';
+import { loadGLTFModel, prepareGLTFDocument } from '../../tools/gltfloader';
+import { prepareModelTextures } from '../../tools/model_textures';
+import { loadModelFromBuffer, packModelAsset } from '../../tools/model_asset';
 
 /** One explicit cart asset exercises external image/UV bindings and both consumers. */
 export async function createTexturedModelFixture() {

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { linkAssetRom } from '../helpers/asset_rom';
+import { linkLuaRom, luaSource } from '../helpers/lua_rom';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { compileCart } from '../../scripts/rompacker/compile';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
@@ -56,14 +56,14 @@ local function emit(n)
 end
 for i = 1, 10 do emit(i) end
 return value`;
-	const assets = [{ resid: 'entry', type: 'lua' as const, buffer: Buffer.from(source), program_module: true, source_path: 'entry.lua' }];
+	const sources = [luaSource('entry.lua', source)];
 	const biosImports = linkTestSystemBlua32(compileLuaSource('return 0')).biosImports;
 	const images = [];
 	for (const debug of [false, true]) {
-		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, debug };
+		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, debug, dataObjects: [] };
 		const built = domain === 'system'
-			? linkAssetRom(assets, { ...options, domain: 'system', publicModules: [] })
-			: linkAssetRom(assets, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
+			? linkLuaRom(sources, { ...options, domain: 'system', publicModules: [] })
+			: linkLuaRom(sources, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
 		assert.equal(built.part.diagnostics !== null, debug);
 		assert.equal(built.symbols !== undefined, debug);
 		images.push(built.part);

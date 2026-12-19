@@ -1,3 +1,4 @@
+import { decodeBinary } from '../../../machine/ts/common/serializer/binencoder';
 import type { LinkedDataSymbol } from './blua32_linker';
 
 /** A Lua source a build index carries for tooling: the program's modules, and in a debug build also
@@ -24,3 +25,11 @@ export type RomBuildIndex = {
 	/** Encoded `.o` files, in link order. */
 	objects: Uint8Array[];
 };
+
+/** The index of exactly these ROM bytes: another build's symbols would name the wrong instructions. */
+export async function decodeRomBuildIndex(rom: Uint8Array, bytes: Uint8Array): Promise<RomBuildIndex> {
+	const index = decodeBinary(bytes) as RomBuildIndex;
+	const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', rom as Uint8Array<ArrayBuffer>));
+	if (Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') !== index.digest) throw new Error('The build index does not match the ROM.');
+	return index;
+}

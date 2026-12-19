@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildScenarioMediaFixture } from '../../tests/helpers/scenario_media';
+import { buildScenarioMediaFixture } from '../../cartlib/tests/helpers/scenario_media';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';

@@ -26,7 +26,7 @@ import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/mac
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../../tests/helpers/scenario_media';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../../cartlib/tests/helpers/scenario_media';
 import { MemoryWorkspaceFiles } from './helpers/workspace_files';
 import { createTextResource } from '../workspace/workspace';
 import { afterTest } from '../../tests/helpers/test_cleanup';
