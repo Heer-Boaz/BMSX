@@ -6,7 +6,7 @@ import { mapDisplayPointToViewport, type VideoOutput } from '../../../machine/ts
 import type { CodeEditorPane } from '../../workbench/contrib/code_editor/editor_pane';
 import type { EditorGroupView } from '../../workbench/services/editor/editor_group';
 import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { RemoteInput } from '../../common/remote_input';
+import { RemoteInput } from '../../../hosts/common/input/remote_input';
 import type { AssistantConnectionFactory } from '../../common/assistant_protocol';
 import type { Clipboard } from '../../../hosts/common/clipboard';
 import type { ImageDecoder, PngImageEncoder } from '../../../hosts/common/image';

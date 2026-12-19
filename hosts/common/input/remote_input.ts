@@ -1,9 +1,9 @@
-import { PointerButton, type PointerInputEvent, type WheelInputEvent } from '../../hosts/common/input/pointer_event';
-import { KeyModifier } from '../../hosts/common/input/text';
-import type { HostClock } from '../../hosts/common/clock';
-import type { HostControlInputEvent } from './control_protocol';
-import type { InputEventSink } from '../../hosts/common/input/contracts';
-import { HOST_SUPERVISOR_KEY_CODE } from '../../hosts/common/input/shortcuts';
+import { PointerButton, type PointerInputEvent, type WheelInputEvent } from './pointer_event';
+import { KeyModifier } from './text';
+import type { HostClock } from '../clock';
+import type { HostControlInputEvent } from '../control_protocol';
+import type { InputEventSink } from './contracts';
+import { HOST_SUPERVISOR_KEY_CODE } from './shortcuts';
 
 /** Owns physical press lifetimes; clients never manufacture timestamps or press IDs. */
 export class RemoteInput {

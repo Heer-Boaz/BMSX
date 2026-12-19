@@ -1,217 +1,67 @@
 import * as path from 'node:path';
 
-import {
-	positiveNodeOptionNumber,
-	requiredNodeOptionValue,
-} from '../../../scripts/bootrom/platforms/node_option_values';
+import { HEADLESS_OPTIONS_HELP, parseHeadlessOptions, requiredOptionValue, type HeadlessOptions } from '../../../hosts/node/headless/options';
 
-type CaptureModePaths = { path: string; captureDirectory: string };
+/** What Studio's tooling host adds to the headless host: a Lua test suite on the cart, Studio on
+ * real workspace files under host control, and the fantasy-CPU profiler. */
 export type NodeToolingMode =
-	| { kind: 'plain' }
-	| ({ kind: 'timeline' } & CaptureModePaths)
-	| ({ kind: 'host-test'; caseName?: string } & CaptureModePaths)
-	| { kind: 'control'; port: number; stepped: boolean; workspaceRoot?: string };
-
-export interface NodeToolingOptions {
-	debug: boolean;
-	romPath: string;
-	frameIntervalMs: number;
-	ttlMs: number;
-	systemRomPath: string;
-	mode: NodeToolingMode;
-	cpuProfile: boolean;
-}
+	| { kind: 'test'; path: string; caseName: string | undefined }
+	| { kind: 'studio'; workspaceRoot: string; port: number; stepped: boolean }
+	| { kind: 'profile' };
 
 export type NodeToolingCommand =
 	| { kind: 'help' }
-	| { kind: 'run'; options: NodeToolingOptions };
+	| { kind: 'run'; options: HeadlessOptions; tooling: NodeToolingMode };
 
 export const NODE_TOOLING_HELP = `Run BMSX validation tooling in a headless Node host.
 
 Usage: node <bundle>.js [options] [romFolder]
 
 Options:
-  --rom, -r <path>           Cartridge ROM.
-  --frame-interval <ms>      Override the host frame interval.
-  --debug                    Use debug ROM artifacts.
-  --no-debug                 Use release ROM artifacts.
-  --ttl <seconds>            Stop after the given duration.
-  --system-rom <path>        System ROM path.
-  --input-timeline <file>    Schedule a JSON input/capture timeline.
+${HEADLESS_OPTIONS_HELP}
   --test <file>              Run a packaged Lua test suite.
   --case <name>              Select one named case from --test.
-  --capture-dir <dir>        Store timeline or test captures separately from the source.
-  --control <port>           Live host control on loopback TCP (0 chooses a port).
-  --stepped-control          Advance the virtual host clock only for frame requests from --control.
   --studio-workspace <dir>   Run Studio with real workspace files; requires --control.
-  --cpu-profile              Profile fantasy-CPU instructions.
-  --help, -h                 Show this help.`;
+  --cpu-profile              Profile fantasy-CPU instructions, plain or with --input-timeline.`;
 
 export function parseNodeToolingOptions(
 	argv: readonly string[],
 	artifactDebug: boolean,
 	defaultFrameIntervalMs: number,
 ): NodeToolingCommand {
-	let romPath = '';
-	let romFolder = '';
-	let systemRomPath = '';
-	let debug = artifactDebug;
-	let ttlMs = 0;
-	let frameIntervalMs = defaultFrameIntervalMs;
-	let mode: NodeToolingMode = { kind: 'plain' };
-	let cpuProfile = false;
-	let steppedControl = false;
-	let help = false;
+	let test: string | undefined;
 	let caseName: string | undefined;
 	let workspaceRoot: string | undefined;
-	let captureDirectory: string | undefined;
-
-	let index = 0;
-	while (index < argv.length) {
-		const argument = argv[index];
-		switch (argument) {
+	let cpuProfile = false;
+	const options = parseHeadlessOptions(argv, artifactDebug, defaultFrameIntervalMs, (args, index) => {
+		switch (args[index]) {
+			case '--test':
+				test = path.resolve(requiredOptionValue(args, index, '--test'));
+				return 2;
 			case '--case':
-				caseName = requiredNodeOptionValue(argv, index, argument);
-				index += 2;
-				continue;
-			case '--control': {
-				if (mode.kind !== 'plain') throw new Error('Only one tooling mode may be selected.');
-				const port = Number(requiredNodeOptionValue(argv, index, argument));
-				if (!(port >= 0 && port <= 65535 && port % 1 === 0)) throw new Error('Invalid TCP port.');
-				mode = { kind: 'control', port, stepped: false };
-				index += 2;
-				continue;
-			}
-			case '--stepped-control':
-				steppedControl = true;
-				index += 1;
-				continue;
+				caseName = requiredOptionValue(args, index, '--case');
+				return 2;
 			case '--studio-workspace':
-				workspaceRoot = path.resolve(requiredNodeOptionValue(argv, index, argument));
-				index += 2;
-				continue;
-			case '--capture-dir':
-				captureDirectory = path.resolve(requiredNodeOptionValue(argv, index, argument));
-				index += 2;
-				continue;
-			case '--rom':
-			case '-r':
-				romPath = requiredNodeOptionValue(argv, index, argument);
-				index += 2;
-				continue;
-			case '--frame-interval':
-				frameIntervalMs = positiveNodeOptionNumber(
-					requiredNodeOptionValue(argv, index, argument),
-					'frame interval',
-				);
-				index += 2;
-				continue;
-			case '--debug':
-				debug = true;
-				index += 1;
-				continue;
-			case '--no-debug':
-				debug = false;
-				index += 1;
-				continue;
-			case '--ttl':
-				ttlMs = positiveNodeOptionNumber(
-					requiredNodeOptionValue(argv, index, argument),
-					'TTL',
-				) * 1000;
-				index += 2;
-				continue;
-			case '--system-rom':
-				systemRomPath = requiredNodeOptionValue(argv, index, argument);
-				index += 2;
-				continue;
-			case '--input-timeline':
-			case '--test': {
-				if (mode.kind !== 'plain') throw new Error('Only one tooling mode may be selected.');
-				const source = path.resolve(requiredNodeOptionValue(argv, index, argument));
-				mode = {
-					kind: argument === '--input-timeline' ? 'timeline' : 'host-test',
-					path: source,
-					captureDirectory: path.join(path.dirname(source), 'screenshots'),
-				};
-				index += 2;
-				continue;
-			}
+				workspaceRoot = path.resolve(requiredOptionValue(args, index, '--studio-workspace'));
+				return 2;
 			case '--cpu-profile':
 				cpuProfile = true;
-				index += 1;
-				continue;
-			case '--help':
-			case '-h':
-				help = true;
-				index += 1;
-				continue;
+				return 1;
 		}
-		if (!argument.startsWith('-') && !romFolder) {
-			romFolder = argument;
-			index += 1;
-			continue;
-		}
-		throw new Error(`Unrecognized argument: ${argument}`);
-	}
-
-	if (caseName !== undefined) {
-		if (mode.kind !== 'host-test') throw new Error('--case requires --test.');
-		mode.caseName = caseName;
-	}
-
-	if (help) {
-		return { kind: 'help' };
+		return 0;
+	});
+	if (options === 'help') return { kind: 'help' };
+	if (caseName !== undefined && test === undefined) throw new Error('--case requires --test.');
+	if (test !== undefined) {
+		if (options.mode.kind !== 'plain' || workspaceRoot !== undefined || cpuProfile) throw new Error('--test runs alone.');
+		return { kind: 'run', options, tooling: { kind: 'test', path: test, caseName } };
 	}
 	if (workspaceRoot !== undefined) {
-		if (mode.kind !== 'control') throw new Error('--studio-workspace requires --control.');
-		mode.workspaceRoot = workspaceRoot;
+		if (options.mode.kind !== 'control' || cpuProfile) throw new Error('--studio-workspace requires --control.');
+		return { kind: 'run', options, tooling: { kind: 'studio', workspaceRoot, port: options.mode.port, stepped: options.mode.stepped } };
 	}
-	if (steppedControl) {
-		if (mode.kind !== 'control') throw new Error('--stepped-control requires --control.');
-		mode.stepped = true;
+	if (!cpuProfile || options.mode.kind === 'control') {
+		throw new Error('Studio tooling runs --test, --studio-workspace with --control, or --cpu-profile; the headless host plays, replays timelines and serves control.');
 	}
-	if (captureDirectory !== undefined) {
-		if (!('path' in mode)) throw new Error('--capture-dir requires --input-timeline or --test.');
-		mode.captureDirectory = captureDirectory;
-	}
-	if (cpuProfile && (mode.kind === 'host-test' || mode.kind === 'control')) {
-		throw new Error('--cpu-profile cannot be combined with --test or --control.');
-	}
-
-	let resolvedRomPath: string;
-	if (romPath) {
-		resolvedRomPath = path.resolve(romPath);
-	} else if (romFolder) {
-		resolvedRomPath = path.resolve(
-			'dist',
-			`${romFolder}${debug ? '.debug' : ''}.rom`,
-		);
-	} else {
-		throw new Error('ROM path is required. Pass --rom <path> or supply a romFolder.');
-	}
-
-	const resolvedSystemRomPath = systemRomPath
-		? path.resolve(systemRomPath)
-		: path.join(
-			path.dirname(resolvedRomPath),
-			'system',
-			debug ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom',
-		);
-	if (!ttlMs && mode.kind !== 'control') {
-		ttlMs = mode.kind === 'plain' ? 1_000 : 60_000;
-	}
-
-	return {
-		kind: 'run',
-		options: {
-			debug,
-			romPath: resolvedRomPath,
-			frameIntervalMs,
-			ttlMs,
-			systemRomPath: resolvedSystemRomPath,
-			mode,
-			cpuProfile,
-		},
-	};
+	return { kind: 'run', options, tooling: { kind: 'profile' } };
 }

@@ -303,8 +303,8 @@ variant, not another emulated machine or firmware layer.
 | `dist/libbmsx.js` | Importable JavaScript machine/runtime library |
 | `dist/engine.js` | Browser player |
 | `dist/studio.js` | Browser host with Studio and authoring tooling |
-| `dist/host_headless.js`, `dist/host_cli.js` | Node player modes |
-| `dist/host_headless_tooling.js` | Explicit Node validation and source-aware tooling |
+| `dist/host_headless.js`, `dist/host_cli.js` | Node player modes; headless also replays input timelines and serves host control |
+| `dist/host_headless_tooling.js` | Studio's Node tooling: scenario tests, Studio under host control, profiling |
 | `libbmsx.a` | Native machine/runtime archive in its build tree |
 | `dist/libretro_bmsx.*` | Native libretro core |
 

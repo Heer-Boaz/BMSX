@@ -14,7 +14,7 @@ import { HostOnScreenKeyboard } from '../../../hosts/common/host_on_screen_keybo
 import { HostKeyboardInteraction } from '../../../hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard';
 import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
-import { RemoteInput } from '../../common/remote_input';
+import { RemoteInput } from '../../../hosts/common/input/remote_input';
 import { Input } from '../../../hosts/common/input/manager';
 import { ConsoleLogOutput } from '../../../hosts/common/log';
 import { initializeMachineRuntime, initializeMachineVideoPresenter } from '../../../hosts/common/machine_runtime';

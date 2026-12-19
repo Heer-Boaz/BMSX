@@ -149,7 +149,7 @@ npm run headless -- memory_manual --ttl 2
 host, BIOS or cartridge. TTL is virtual
 host time in seconds; reaching it does not assert output. Captures and input
 timelines use
-`npm run headless -- --tooling --debug --input-timeline <file> <cart>`.
+`npm run headless -- --debug --input-timeline <file> <cart>`.
 
 ## Supplied examples
 

@@ -147,8 +147,8 @@ Current artifact names encode that split:
 - `dist/studio.js`: browser Studio composition with IDE and compiler tooling.
 - `libbmsx.a` in its CMake build tree: C++ machine/runtime.
 - `dist/libretro_bmsx.so`: libretro core built around the C++ machine runtime.
-- `dist/host_headless.js` and `dist/host_cli.js`: IDE-free Node player modes with their statically linked runtime composition.
-- `dist/host_headless_tooling.js`: Node timelines, captures, scenario tests, and profiling.
+- `dist/host_headless.js` and `dist/host_cli.js`: IDE-free Node player modes with their statically linked runtime composition; the headless player also replays input timelines with captures and serves host control.
+- `dist/host_headless_tooling.js`: Studio's Node tooling: scenario tests, Studio under host control, and profiling.
 
 ## Timing integration
 
@@ -357,10 +357,10 @@ Important:
 - `npm run headless` takes the cart folder name
 - `npm test -- render-parity` incrementally builds the render test carts and compares exact pixels from TS headless software, C++ libretro software and offscreen GLES2
 - headless runs `dist/host_headless.debug.js` with `dist/system/bmsx-bios.debug.rom`; it does not dynamically load `dist/libbmsx.debug.js`
-- `npm run headless -- --tooling` runs the separate `dist/host_headless_tooling.debug.js` validation product
+- `npm run headless -- --tooling` runs Studio's separate `dist/host_headless_tooling.debug.js` product for scenario tests and profiling
 - scenario tests are always explicit; the player does not auto-load assert modules
 - the ordinary player never scans `tests/` or auto-loads `<cart>_demo.json`
-- headless tooling timelines run unpaced, so the full scenario completes as fast as the emulator can simulate it
+- headless timelines run unpaced, so the full scenario completes as fast as the emulator can simulate it
 - use `--capture-dir <dir>` with a headless timeline or guest test to keep its images separate from the source directory; otherwise captures go in the source's sibling `screenshots/` directory
 - `npm test -- cart <rom> <test-file>` is the explicit scenario-test path
 - Lua scenario tests run through the shared

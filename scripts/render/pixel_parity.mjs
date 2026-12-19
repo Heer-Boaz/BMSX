@@ -128,7 +128,7 @@ try {
 	console.log(`[pixel-parity] media: ${debug ? 'debug' : 'release'}`);
 	const captures = await Promise.allSettled([
 		runCapture('TS software', process.execPath, [
-			`dist/host_headless_tooling${suffix}.js`,
+			`dist/host_headless${suffix}.js`,
 			'--system-rom', systemRomPath,
 			'--input-timeline', referenceTimeline,
 			cartName,

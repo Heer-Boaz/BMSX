@@ -11,9 +11,7 @@ import {
 	type NodePlayerTarget,
 } from './targets';
 
-const NODE_PLAYER_ENTRY_PATH = 'scripts/bootrom/platforms/node_entry.ts';
-const NODE_LAUNCH_PATH = 'scripts/bootrom/platforms/node_launch.ts';
-const NODE_OPTION_VALUES_PATH = 'scripts/bootrom/platforms/node_option_values.ts';
+const NODE_PLAYER_ENTRY_PATH = 'hosts/node/headless/entry.ts';
 // Studio's entry points, by package name through its exports.
 const packages = createRequire(import.meta.url);
 const NODE_TOOLING_ENTRY_PATH = packages.resolve('studio/node/tooling/node_tooling_entry');
@@ -25,9 +23,6 @@ const NODE_PLAYER_SOURCE_ROOTS = [
 	'hosts/common',
 	'machine/ts',
 	'runtime',
-	NODE_PLAYER_ENTRY_PATH,
-	NODE_LAUNCH_PATH,
-	NODE_OPTION_VALUES_PATH,
 	'scripts/products/node_build.ts',
 ] as const;
 const NODE_TOOLING_SOURCE_ROOTS = [

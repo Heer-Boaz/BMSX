@@ -1812,10 +1812,11 @@ prerequisite. With the [checkout prerequisites](../docs/programming/getting-star
 repository root:
 
 ```sh
+npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
 npm run build:cart -- carts/gte_cue_manual --debug
 npm test -- cart gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
-npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
+npm run headless -- --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
 ```
 
 The cartridge build exports `dist/gte_cue_manual.debug.rom` and its matching
@@ -1849,10 +1850,11 @@ No earlier example cartridge is needed. With the [checkout prerequisites](../doc
 run from the repository root:
 
 ```sh
+npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
 npm run build:cart -- carts/gte_clip_manual --debug
 npm test -- cart gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
-npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
+npm run headless -- --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
 ```
 
 The build exports `dist/gte_clip_manual.debug.rom` and its matching

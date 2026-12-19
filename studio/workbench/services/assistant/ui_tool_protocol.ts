@@ -1,4 +1,4 @@
-import type { HostControlInputEvent } from '../../../common/control_protocol';
+import type { HostControlInputEvent } from '../../../../hosts/common/control_protocol';
 import type { StudioToolDefinition } from '../../../common/studio_tools';
 import { hidKeyUsageForCode } from '../../../../hosts/common/input/hid_keys';
 import { StudioToolInputError, toolArguments } from './tool_input';

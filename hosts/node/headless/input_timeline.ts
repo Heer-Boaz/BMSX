@@ -1,13 +1,13 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import type { InputEventWriter, InputEvt } from '../../../hosts/common/input/contracts';
+import type { InputEventWriter, InputEvt } from '../../common/input/contracts';
 import {
 	HeadlessGPUBackend,
 	type HeadlessPresentedFrame,
 } from '../../../machine/ts/render/headless/backend';
 import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { HeadlessCaptureCoordinator } from './headless_capture';
+import { HeadlessCaptureCoordinator } from './capture';
 
 type TimelineFrameSchedule = {
 	frame: number;

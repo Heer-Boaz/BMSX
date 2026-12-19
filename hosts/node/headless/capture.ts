@@ -1,6 +1,6 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
-import { encodeScreenshotPng } from '../../../hosts/node/headless/screenshot';
+import { encodeScreenshotPng } from './screenshot';
 
 import {
 	HeadlessGPUBackend,

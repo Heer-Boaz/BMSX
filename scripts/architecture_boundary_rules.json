@@ -44,8 +44,6 @@
 		{ "name": "ts-host-ui", "paths": ["hosts/common/rewind_timeline.ts"] },
 		{ "name": "ts-host-common", "paths": ["hosts/common/**"] },
 		{ "name": "ts-browser-host", "paths": ["hosts/browser/**"] },
-		{ "name": "ts-node-launch", "paths": ["scripts/bootrom/platforms/node_launch.ts", "scripts/bootrom/platforms/node_option_values.ts"] },
-		{ "name": "ts-node-player-entry", "paths": ["scripts/bootrom/platforms/node_entry.ts"] },
 		{ "name": "ts-node-host", "paths": ["hosts/node/**"] },
 		{ "name": "ts-product-build", "paths": ["scripts/products/**"] },
 		{ "name": "ts-rompacker-tool", "paths": ["scripts/rompacker/**"] },
@@ -77,7 +75,7 @@
 		},
 		{
 			"from": "ts-machine-spec",
-			"deny": ["ts-studio", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-rompack", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-rompack", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS machine specification files are dependency leaves shared by producers and consumers; they must not import emulator, compiler, tooling, host, IDE, or product implementation."
 		},
 		{
@@ -102,12 +100,12 @@
 		},
 		{
 			"from": "ts-blua-toolchain",
-			"deny": ["ts-studio", "ts-rompack-toolchain", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-rompack-toolchain", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "The BLua frontend and compiler produce object code from machine specification contracts; they must not depend on ROM authoring, emulator, product, host, IDE, or backend implementation."
 		},
 		{
 			"from": "ts-rompack-toolchain",
-			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "ROM authoring consumes BLua object code and machine wire contracts; it must not depend on emulator, product, host, IDE, or backend implementation."
 		},
 		{
@@ -132,17 +130,17 @@
 		},
 		{
 			"from": "ts-host-execution",
-			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "Execution policy and rewind own retained host control state; neither may depend on a frame-loop or modal composition owner."
 		},
 		{
 			"from": "ts-host-presentation",
-			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-host-execution", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-host-execution", "ts-browser-host", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "Retained frame presentation is consumed by host execution services and composition, not an IDE feature dependency or an execution-policy owner."
 		},
 		{
 			"from": "ts-host-tasks",
-			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The injected runtime operation queue is a shared host service, not a product or workbench composition root."
 		},
 		{
@@ -156,23 +154,13 @@
 			"reason": "The browser player host must remain usable without Studio, IDE, compiler, or tooling implementation."
 		},
 		{
-			"from": "ts-node-launch",
-			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
-			"reason": "Shared Node launch parsing and artifact selection must stay independent from Studio and validation tooling."
-		},
-		{
-			"from": "ts-node-player-entry",
-			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
-			"reason": "The Node player entrypoint must remain usable without Studio, IDE, compiler, or test-tooling implementation."
-		},
-		{
 			"from": "ts-node-host",
 			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The Node host implementation must not depend on Studio, IDE, compiler, or test-tooling implementation."
 		},
 		{
 			"from": "ts-rompacker-tool",
-			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-product-build", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host"],
+			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-product-build", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-host"],
 			"reason": "ROM and source tooling must not depend on emulator, core, deployable products, hosts, runtime composition, Studio, or host validation tooling."
 		},
 		{

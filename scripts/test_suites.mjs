@@ -43,7 +43,7 @@ const suites = {
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
-	release: { about: 'carts outside the repository, built with the installed releases alone', steps: [product('toolchain'), ['npm', 'run', 'release', '-w', 'cartlib'], [node, '--test', 'tests/release/toolchain.test.mjs', 'tests/release/cartlib.test.mjs']] },
+	release: { about: 'carts outside the repository, built and played with the installed releases alone', steps: [product('toolchain'), product('headless'), ['npm', 'run', 'release', '-w', 'cartlib'], [node, '--test', 'tests/release/toolchain.test.mjs', 'tests/release/pietious.test.mjs']] },
 
 	// Integration
 	suite: {
@@ -72,7 +72,7 @@ const suites = {
 	// Hosts
 	'render-parity': {
 		about: 'native against headless pixels',
-		steps: [product('node-headless-tooling'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
+		steps: [product('node-headless-player'), product('libretro-wsl'), ['make', 'libretro-host-wsl'],
 			['npm', 'run', 'build:bios'], cart('renderhwtest'), cart('bare_metal_cart'), pixelParity('renderhwtest'),
 			pixelParity('bare_metal_cart', '--timeline', 'tests/carts/bare_metal_cart/parity.json')],
 	},

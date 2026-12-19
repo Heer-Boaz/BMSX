@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run a built cart on the debug headless player, or with --tooling first on
-# the tooling host that accepts tests, timelines and captures.
+# Run a built cart on the debug headless player (plays, replays input timelines,
+# serves host control), or with --tooling first on Studio's tooling host
+# (Lua test suites, Studio under control, the fantasy-CPU profiler).
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 host=host_headless
 if [[ ${1-} == --tooling ]]; then

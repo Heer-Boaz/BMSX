@@ -714,5 +714,24 @@ code; only the first keeps the linker ignorant of Lua source generation.
    as installed ones lie inside it. `npm test -- release` now also copies
    Pietious to a temporary folder, installs both tarballs offline, builds
    with `npx cartlib-build` and compares the ROM byte for byte with the
-   repository's build. Next: the headless host release, then Pietious's
-   tests run on it outside the repository.
+   repository's build.
+   Release step 4 done (2026-12-19): machine control moved from Studio to
+   BMSX's Node host (`hosts/node/headless/`: options, machine
+   composition, input timeline, captures, control server and session;
+   the protocol and `RemoteInput` under `hosts/common/`). The headless
+   player plays a ROM, replays an input timeline with captures and serves
+   host control (`--control`, `--stepped-control`); it knows no cartlib,
+   toolchain or Studio. Studio's tooling bundle keeps only what is
+   Studio's: `--test` (the guest test runner), `--studio-workspace` with
+   `--control`, and `--cpu-profile`, composed on the same host modules.
+   `npm run build:product -- --target headless` packs
+   `dist/release/bmsx-headless-0.0.0.tgz`: the release player (Node
+   built-ins only) with bin `bmsx-headless`. Pietious owns its demo
+   timeline again (`carts/pietious/tests/pietious_demo.json`, removed
+   with BMSX's game tests). `npm test -- release` now installs all three
+   tarballs into a Pietious copy, builds, replays the demo with
+   `npx bmsx-headless` and compares ROM and every capture byte for byte
+   with the repository's build on the repository's host. Scenario tests
+   (assertions) arrive with the Studio release (step 6). Next: step 5, a
+   game built and tested outside the repository, then Studio on the same
+   distributions.

@@ -13,12 +13,13 @@ goes in the cart's `dev/` folder, which the packer and Studio skip entirely.
 ## Build
 
 ```sh
+npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
 npm run build:cart -- carts/<cart> --debug
 ```
 
-The cart build also builds the BIOS it depends on. The headless tooling only
-needs rebuilding when the host sources change. Without `--debug` these
+The cart build also builds the BIOS it depends on. The headless hosts only
+need rebuilding when the host sources change. Without `--debug` these
 commands produce the release artifacts; `--force` rebuilds without the cache.
 
 ## Guest test
@@ -35,11 +36,11 @@ the ordinary ROM. Host options follow the test file.
 
 ## Ordinary playback
 
-To run the ordinary ROM instead of a test image, give the tooling host an
+To run the ordinary ROM instead of a test image, give the headless player an
 input timeline, which may also capture frames:
 
 ```sh
-npm run headless -- --tooling --debug --input-timeline tests/carts/<cart>/<timeline>.json <cart>
+npm run headless -- --debug --input-timeline tests/carts/<cart>/<timeline>.json <cart>
 ```
 
 `--ttl <seconds>` bounds the run in virtual host time. Captures go to the

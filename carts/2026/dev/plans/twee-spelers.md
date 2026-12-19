@@ -44,7 +44,7 @@ mkdir -p "$O/f3" "$O/coop" "$O/versus"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
 npm run build:cart -- carts/2026
 npm run build:cart -- carts/2026 --debug
-npm run build:product:node-headless-tooling -- --debug
+npm run build:product -- --target node-headless-tooling --debug
 npm run build:product:libretro-wsl
 npm run build:libretro-host-wsl:debug
 for n in two_ports two_keyboard; do

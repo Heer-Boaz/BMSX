@@ -82,12 +82,13 @@ npm run build:cart -- carts/2026
 
 npm run build:bios -- --debug
 npm run build:cart -- carts/2026 --debug
-npm run build:product:node-headless-tooling -- --debug
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:product -- --target node-headless-player --debug
 H=dist/host_headless_tooling.debug.js
 for t in kickoff_assert flight_assert boot_assert restart_assert; do
   npm run test:exec -- node "$H" --debug --test "carts/2026/tests/$t.lua" 2026 || exit 1
 done
-npm run test:exec -- node "$H" --input-timeline carts/2026/tests/kickoff_frames.json \
+npm run test:exec -- node dist/host_headless.debug.js --input-timeline carts/2026/tests/kickoff_frames.json \
   --capture-dir .bmsx/intcup94/veldbeelden 2026
 ```
 
