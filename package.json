@@ -59,7 +59,6 @@
 		"build:bios": "tsx scripts/rompacker/bios.ts",
 		"bake:bios": "tsx scripts/bios/bake_assets.ts",
 		"build:cart": "tsx cartlib/tools/build_cli.ts",
-		"build:rom": "tsx scripts/rombuild/rombuild.ts",
 		"headless": "bash scripts/headless.sh",
 		"setup:https": "node studio/server/setup_https.mjs",
 		"preserve": "npm run build:product -- --target node-host-tools",

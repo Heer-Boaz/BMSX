@@ -32,10 +32,13 @@ about two seconds per Pietious build.
 
 - **One program links a cart:** `bmsx-rompacker` takes the project
   (sources, libraries, manifest, link roots, attachments) and writes
-  `dist/<shortname>.rom` and `dist/<shortname>.d/` directly, each through a
-  temporary name and a rename, so a failed or cancelled build leaves the
-  previous one intact and nothing ever sees a half-written build. It
-  always compiles and links: about a second.
+  `dist/<shortname>.rom` and `dist/<shortname>.d/`. It compiles into a
+  folder inside `dist/` and moves the companion folder and the ROM into
+  place only after the build has succeeded: a failed build leaves the
+  previous one intact, and a successful build leaves consistent output.
+  The two renames are not one atomic publication, and concurrent builds
+  into the same `dist/` are not supported. It always compiles and links:
+  about a second.
 - **One cache:** cartlib's converted assets in `.bmsx/assets`, keyed by
   their inputs and the converter identity. It is disposable; deleting it
   only costs time.
@@ -83,5 +86,21 @@ the build worker, a test), so its removal follows the Studio build step.
    identity and `--store-dir` go, and so does the BIOS build's use of the
    store. The store remains only behind Studio's build jobs until step 3.
 2. `build:rom` goes.
+
+   Steps 1 and 2 are done. One compilation path remains: `packCart` and
+   `packBios` compile into a folder. The rompacker and `build:bios` point
+   them at a folder inside the output folder and move the result into
+   place; Studio's build worker points them at a store staging folder,
+   which its jobs publish as before. Gone: the ROM cache lookup and
+   reattachment, the toolchain and input identities (and the hashing of
+   every input file), `--force` and `--store-dir` on both CLIs, the
+   export step, the unused linked-image observer and `build:rom`. Its
+   test now drives the rompacker: an object file linked with Lua, the
+   result run, the missing-extern diagnostic, and the previous build
+   intact after the failed one. Net production code −234 lines
+   (+135/−369), tests −87 (+58/−145). All seven game repositories,
+   freshly installed from new releases, build release and debug ROMs,
+   `resources.bin` and artwork identical to master's; an unchanged
+   Pietious build now relinks in 1.4 s.
 3. Studio builds through the project command; the store's last users go.
 4. The remaining Studio–cartlib imports (Actor Lab, decoding, inspection).
