@@ -1,0 +1,7 @@
+{
+	"name": "studio_test",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

@@ -1,0 +1,11 @@
+{
+	"name": "pietious",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	},
+	"devDependencies": {
+		"js-yaml": "*",
+		"pngjs": "*"
+	}
+}

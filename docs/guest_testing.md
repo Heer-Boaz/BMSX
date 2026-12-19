@@ -214,7 +214,7 @@ ticks before comparing the BIOS clock to the machine timer.
 ```sh
 npm run build:product -- --target node-headless-tooling --debug
 npm run build:cart -- emptycart --debug
-npm test -- cart emptycart tests/carts/emptycart/bios_runtime_assert.lua
+npm test -- cart emptycart carts/emptycart/tests/bios_runtime_assert.lua
 ```
 
 The same BIOS suite runs as part of `npm test -- headless`. Named cartridge

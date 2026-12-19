@@ -1,0 +1,7 @@
+{
+	"name": "apu_manual",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

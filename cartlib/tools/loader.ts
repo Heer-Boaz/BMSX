@@ -55,6 +55,7 @@ export async function loadRomAssetList(rom: Uint8Array, domain: RomImageDomain, 
 		resources,
 		objects: index.objects.map(bytes => decodeBinary(bytes) as ProgramDataObject),
 		projectRootPath: index.projectRootPath,
+		libraries: index.libraries,
 		symbols: index.symbols === undefined ? undefined : decodeBlua32SymbolsImage(index.symbols),
 	};
 }

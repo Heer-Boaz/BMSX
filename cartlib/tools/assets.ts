@@ -13,6 +13,7 @@ import { utf8FatalDecoder } from '../../machine/ts/common/serializer/binencoder'
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import type { LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
+import type { RomLuaLibrary } from '../../toolchain/ts/rompack/rom_index';
 
 export type AudioType = 'sfx' | 'music' | 'ui';
 
@@ -131,6 +132,8 @@ export type CartridgeIndex = {
 	/** The data objects a debug build linked: a relink takes them with the sources. */
 	objects: ProgramDataObject[];
 	projectRootPath: string;
+	/** The packages the cart's library modules come from. */
+	libraries: readonly RomLuaLibrary[];
 	cart_manifest: CartManifest | null;
 };
 

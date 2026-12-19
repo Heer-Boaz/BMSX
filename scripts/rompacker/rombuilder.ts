@@ -4,7 +4,7 @@ import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import type { LinkedBlua32Image, LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import { encodeBlua32SymbolsImage, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { encodeRom, type RomImagePart } from '../../toolchain/ts/rompack/rom_build';
-import type { RomBuildIndex, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
+import type { RomBuildIndex, RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { publishFileBytes } from '../lib/file_publish';
 
@@ -15,6 +15,7 @@ export async function finalizeRompack(
 	romName: string,
 	options: {
 		projectRootPath: string;
+		libraries: readonly RomLuaLibrary[];
 		debug: boolean;
 		outputDirectory: string;
 		dataSymbols: LinkedDataSymbol[];
@@ -31,7 +32,7 @@ export async function finalizeRompack(
 	const { bytes } = encodeRom(options.prefix, options.part);
 	await publishFileBytes(join(options.outputDirectory, file), Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
 	const digest = createHash('sha256').update(bytes).digest('hex');
-	const index: RomBuildIndex = { digest, projectRootPath: options.projectRootPath, dataSymbols: options.dataSymbols, sources: options.sources, objects: options.objects,
+	const index: RomBuildIndex = { digest, projectRootPath: options.projectRootPath, libraries: options.libraries, dataSymbols: options.dataSymbols, sources: options.sources, objects: options.objects,
 		symbols: options.symbols === undefined ? undefined : encodeBlua32SymbolsImage(options.symbols) };
 	return { rom: { file, digest }, index: encodeBinary(index) };
 }

@@ -1,0 +1,7 @@
+{
+	"name": "vblanktest",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

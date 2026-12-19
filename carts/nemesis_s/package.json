@@ -1,0 +1,10 @@
+{
+	"name": "nemesis_s",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	},
+	"devDependencies": {
+		"pngjs": "*"
+	}
+}

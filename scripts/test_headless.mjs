@@ -64,7 +64,7 @@ try {
 		replay,
 		Promise.all([units, tooling, builtinRom]).then(([, toolingReady, romReady]) => {
 			if (toolingReady && romReady) return run('BIOS Lua builtins', process.execPath, [suites, 'cart',
-				'emptycart', 'tests/carts/emptycart/bios_runtime_assert.lua']);
+				'emptycart', 'carts/emptycart/tests/bios_runtime_assert.lua']);
 		}),
 	]);
 	const failures = stages.filter(stage => stage.status === 'rejected').map(stage => stage.reason);

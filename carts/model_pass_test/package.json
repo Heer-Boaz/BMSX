@@ -1,0 +1,7 @@
+{
+	"name": "model_pass_test",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

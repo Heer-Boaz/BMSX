@@ -1,0 +1,7 @@
+{
+	"name": "edit_restart_test",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

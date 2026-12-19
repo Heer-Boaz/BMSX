@@ -6,8 +6,7 @@ import { RomArtifactStore, romBuildKey, type PreparedRomArtifact } from './artif
 import { sourceTreeIdentity, TOOLCHAIN_ROOTS } from './build_state';
 import type { RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
 import { biosSourcePath, prepareRomInputs, type RomBuildInputs } from './build_inputs';
-import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
-import { indexLuaLibraryFiles } from './lua_inputs';
+import { readCartLuaLibraries } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import { collectScenarioTestSourceFiles } from './scenario_test_sources';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
@@ -45,10 +44,8 @@ export async function prepareMediaBuild(options: MediaBuildOptions, store: RomAr
 	const sourceFiles = collectCartSourceFiles([projectRoot]).filter(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
 	const debugSources = options.debug && sourceFiles.length !== 0;
 	const scenarioSourceFiles = debugSources ? collectScenarioTestSourceFiles(projectRoot) : [];
-	const roots = debugSources ? [...libraryRoots, join('tests', projectRoot)] : libraryRoots;
-	const modules = indexLuaLibraryFiles(collectCartSourceFiles(roots), process.cwd());
 	const cart: PreparedUnit = { inputs: await prepareRomInputs(linkRoot === undefined ? [] : [linkRoot], sourceFiles, options.inputAccess,
-		{ modules, scenarios: scenarioSourceFiles }, options.manifest, options.attachments),
+		{ libraries: readCartLuaLibraries(projectRoot), scenarios: scenarioSourceFiles }, options.manifest, options.attachments),
 		recipe: { domain: 'cart', debug: options.debug, optLevel: options.optLevel, projectRoot, toolchain },
 		sourceFiles, scenarioSourceFiles, linkRoot };
 	const cartKey = romBuildKey({ target, recipe: cart.recipe, inputs: cart.inputs.identity, systemId: bios.id });

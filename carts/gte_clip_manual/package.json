@@ -1,0 +1,7 @@
+{
+	"name": "gte_clip_manual",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

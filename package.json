@@ -82,6 +82,7 @@
 	},
 	"workspaces": [
 		"cartlib",
-		"studio"
+		"studio",
+		"carts/*"
 	]
 }

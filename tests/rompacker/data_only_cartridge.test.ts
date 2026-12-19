@@ -110,7 +110,7 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 test('a hardware cartridge with nothing to link has no image', async () => {
 	await rm(ROOT, { recursive: true, force: true });
 	try {
-		await finalizeRompack('hardware-only', { projectRootPath: 'hardware-only', debug: true, part: null, prefix: layoutRomPrefix(MANIFEST),
+		await finalizeRompack('hardware-only', { projectRootPath: 'hardware-only', libraries: [], debug: true, part: null, prefix: layoutRomPrefix(MANIFEST),
 			outputDirectory: ROOT, dataSymbols: [], symbols: undefined, sources: [], objects: [] });
 		const rom = await readFile(join(ROOT, 'hardware-only.debug.rom'));
 		const header = parseCartHeader(rom);

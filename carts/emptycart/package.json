@@ -1,0 +1,7 @@
+{
+	"name": "emptycart",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

@@ -78,6 +78,8 @@ export async function prepareRomInputs(linkRoots: readonly string[], sourceFiles
 	const libraries = selection && captureLuaLibraries([...sourceFiles, ...linkFiles.filter(path => path.endsWith('.lua'))], selection, capture);
 	const identity = createHash('sha256');
 	identity.update(JSON.stringify(linkRoots.map(path => relative(process.cwd(), resolve(path)).replace(/\\/g, '/'))));
+	// A library's name names its modules.
+	if (selection !== undefined) identity.update(JSON.stringify(selection.libraries));
 	for (const path of [...files.keys()].sort()) {
 		const file = files.get(path)!;
 		// Lua timestamps are emitted into source records and affect workspace reconciliation.

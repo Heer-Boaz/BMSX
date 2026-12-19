@@ -1,0 +1,7 @@
+{
+	"name": "monitor_fault_probe",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

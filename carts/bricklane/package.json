@@ -1,0 +1,7 @@
+{
+	"name": "bricklane",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

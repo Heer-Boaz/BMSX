@@ -10,7 +10,6 @@ import {
 } from './source_registry';
 import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import libraryRoots from '../../lua-libraries.json' with { type: 'json' };
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
 } from '../../toolchain/ts/rompack/blua32_media';
@@ -97,10 +96,8 @@ export function createLoadedProjectSourceCatalog(systemLayer: RomToolingLayer<'s
 		// A cart decodes against the BIOS it was built with.
 		const image = loadBlua32ToolingImage(layer, CART_ROM_BASE, layer.index.symbols, readBlua32BiosImports(systemLayer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
-		for (const path of libraryRoots) {
-			if (layer.index.entries.some(entry => entry.type === 'lua' && entry.normalized_source_path!.startsWith(path + '/'))) {
-				sourceRoots.push({ path, resourcePathPrefix: path, modulePathPrefix: path, structured: false, sourceKind: 'library' });
-			}
+		for (const { name, path } of layer.index.libraries) {
+			sourceRoots.push({ path, resourcePathPrefix: name, modulePathPrefix: name, structured: false, sourceKind: 'library' });
 		}
 		const registry = buildLuaSources(source, source, layer.index,
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], sourceRoots);

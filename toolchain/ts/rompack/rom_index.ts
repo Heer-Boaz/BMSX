@@ -13,12 +13,16 @@ export type RomLuaSource = {
 	src: string;
 };
 
+/** A package a cart depends on, at `path` in the workspace: its Lua modules are named `name/...`. */
+export type RomLuaLibrary = { name: string; path: string };
+
 /** `index.bin`, written next to a ROM: what tooling needs besides the ROM. Every build has the
  * linker map; only a debug build has symbols, sources and the data objects it linked, which with the
  * sources are what a relink takes. */
 export type RomBuildIndex = {
 	digest: string;
 	projectRootPath: string;
+	libraries: readonly RomLuaLibrary[];
 	dataSymbols: LinkedDataSymbol[];
 	symbols?: Uint8Array;
 	sources: RomLuaSource[];

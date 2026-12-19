@@ -77,6 +77,7 @@ function makeIndex(entries: RomAsset[]): CartridgeIndex {
 		resources: [],
 		objects: [],
 		projectRootPath: 'carts/test',
+		libraries: [],
 		cart_manifest: null,
 	};
 }

@@ -1,0 +1,7 @@
+{
+	"name": "monitor_test",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

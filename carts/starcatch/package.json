@@ -1,0 +1,7 @@
+{
+	"name": "starcatch",
+	"private": true,
+	"dependencies": {
+		"cartlib": "*"
+	}
+}

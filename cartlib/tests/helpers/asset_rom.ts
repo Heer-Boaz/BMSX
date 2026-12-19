@@ -43,7 +43,7 @@ export type LinkedAssetRom = ReturnType<typeof linkAssetRom>;
 export async function writeAssetRom(name: string, built: LinkedAssetRom, options: {
 	outputDirectory: string; projectRootPath?: string; debug: boolean; prefix?: RomPrefixLayout;
 }) {
-	const index = { projectRootPath: options.projectRootPath === undefined ? name : options.projectRootPath, debug: options.debug,
+	const index = { projectRootPath: options.projectRootPath === undefined ? name : options.projectRootPath, libraries: [], debug: options.debug,
 		outputDirectory: options.outputDirectory, dataSymbols: built.linked.dataSymbols, symbols: built.symbols, sources: built.sources,
 		objects: options.debug ? built.objects : [] };
 	const { rom, index: indexBytes } = options.prefix === undefined

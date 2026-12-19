@@ -79,7 +79,7 @@ test('external mesh instances survive the real resource packer and package reade
 	// The cart link placed them; the fixture installs the bytes as the system layer.
 	const entries = romBuildEntries(bytes, 'cart', [], built.resources, built.linked.dataSymbols);
 	for (const entry of entries) entry.payload_id = 'system';
-	const layer = buildSystemToolingLayer({ bytes, header }, { entries, resources: built.resources, objects: [], projectRootPath: 'model-fixture', cart_manifest: null });
+	const layer = buildSystemToolingLayer({ bytes, header }, { entries, resources: built.resources, objects: [], projectRootPath: 'model-fixture', libraries: [], cart_manifest: null });
 	const packed = layer.package.model.fixture;
 	const model = packed.source;
 	assert.equal(model.meshes[0].primitives[0].positions, packed.meshes[0].primitives[0].positions);

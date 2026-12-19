@@ -64,6 +64,7 @@ function cartridgeIndex(projectRootPath: string): PackedCartridgeIndex {
 		resources: [],
 		objects: [],
 		projectRootPath,
+		libraries: [],
 		cart_manifest: null,
 	};
 }
