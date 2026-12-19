@@ -19,7 +19,7 @@ import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
 } from './blua32_diagnostics';
-import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../lua/errors';
+import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic } from '../lua/errors';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 
 export type GeneratedLuaModule = {
@@ -78,23 +78,14 @@ export type LuaSourceFile = {
 	readonly source: string;
 };
 
-/** Parse canonical program sources once for this compilation; syntax never lives in ROM. */
-export function parseBlua32SourceModules(sources: ReadonlyArray<LuaSourceFile>): Blua32SourceModule[] {
-	const modules: Blua32SourceModule[] = [];
-	const diagnostics: LuaDiagnostic[] = [];
-	for (const { path, displayPath, source } of sources) {
-		let chunk: LuaChunk;
-		try {
-			chunk = parseLuaChunk(source, path).chunk;
-		} catch (error) {
-			if (!(error instanceof LuaSyntaxError)) throw error;
-			diagnostics.push(syntaxDiagnostic(error));
-			continue;
-		}
-		modules.push({ path, displayPath, chunk, source });
+/** Parse a program source once for this compilation; syntax never lives in ROM. */
+export function parseBlua32SourceModule({ path, displayPath, source }: LuaSourceFile): Blua32SourceModule {
+	try {
+		return { path, displayPath, chunk: parseLuaChunk(source, path).chunk, source };
+	} catch (error) {
+		if (!(error instanceof LuaSyntaxError)) throw error;
+		throw new LuaCompileError([syntaxDiagnostic(error)]);
 	}
-	if (diagnostics.length > 0) throw new LuaCompileError(diagnostics);
-	return modules;
 }
 
 export function buildBlua32Image(options: SystemBlua32ImageBuildOptions): BuiltBlua32Image<LinkedSystemBlua32Image>;

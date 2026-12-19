@@ -1,17 +1,16 @@
 import { LuaCompileError } from '../../toolchain/ts/lua/errors';
 import type { LuaSourceFile } from '../../toolchain/ts/rompack/blua32_image_builder';
 
-/** The terminal shows each refusal at its authored file, with the line and a caret. */
-export function reportLuaCompileErrors<T>(compile: () => T, sources: readonly LuaSourceFile[]): T {
+/** The terminal shows each refusal at its authored file, with the line and a caret. `files` holds
+ * the compilation's sources by module path. */
+export function reportLuaCompileErrors<T>(compile: () => T, files: ReadonlyMap<string, LuaSourceFile>): T {
 	try { return compile(); } catch (error) {
 		if (!(error instanceof LuaCompileError)) throw error;
-		throw new Error(formatLuaCompileError(error, sources));
+		throw new Error(formatLuaCompileError(error, files));
 	}
 }
 
-function formatLuaCompileError(error: LuaCompileError, sources: readonly LuaSourceFile[]): string {
-	const files = new Map<string, LuaSourceFile>();
-	for (const file of sources) files.set(file.path, file);
+function formatLuaCompileError(error: LuaCompileError, files: ReadonlyMap<string, LuaSourceFile>): string {
 	const lines: string[] = [];
 	for (const diagnostic of error.diagnostics) {
 		const { path, start } = diagnostic.range;

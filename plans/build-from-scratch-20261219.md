@@ -122,9 +122,13 @@ the build worker, a test), so its removal follows the Studio build step.
    through `npm run build` (Pietious 0.22 s; 0.15 s calling cartlib-build
    directly), against 1.4 s without it and 0.5 s with the old store;
    ROMs identical to master's.
-2c. Next: parse once. The link parses every Lua file to select the
-   library modules, and the compiler parses them all again
-   (`selectLuaLibraries` builds the chunks, `parseBlua32SourceModules`
-   discards them). That costs ~350 ms of a Pietious link.
+2c. Done: parse once. A compilation parses each Lua file once, under its
+   module path; selecting the library modules and compiling share the
+   chunks, and nothing is kept between builds. The whole compile, the
+   selection included, reports through the compile diagnostics, so a
+   syntax error in a cart now shows its file, line and caret. A real
+   Lua edit relinks Pietious (bundled, release) in ~1.18 s instead of
+   ~1.29 s, for an edit in the cart as for one in cartlib; ROMs and
+   indexes are unchanged.
 3. Studio builds through the project command; the store's last users go.
 4. The remaining Studio–cartlib imports (Actor Lab, decoding, inspection).

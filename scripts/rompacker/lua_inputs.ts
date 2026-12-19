@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
-import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
@@ -16,7 +15,6 @@ export type LuaLibraryFiles = {
 };
 
 export type LuaLibrarySources = {
-	libraries: readonly RomLuaLibrary[];
 	program: readonly string[];
 	sourceOnly: ReadonlySet<string>;
 };
@@ -44,24 +42,16 @@ export function indexLuaLibraries(libraries: readonly RomLuaLibrary[]): LuaLibra
 	return { libraries, modules };
 }
 
-/** The library modules the program and the debug scenarios reach through literal imports. A debug
- * scenario can share a module with gameplay but never promote a test-only dependency. */
-export function selectLuaLibraries(inputs: RomBuildInputs, program: readonly string[], scenarios: readonly string[]): LuaLibrarySources {
-	const { libraries, modules } = inputs.libraries!;
-	const chunks = new Map<string, LuaChunk>();
-	const parse = (path: string) => {
-		let chunk = chunks.get(path);
-		if (!chunk) {
-			chunk = parseLuaChunk(inputs.files.get(resolve(path))!.text, path).chunk;
-			chunks.set(path, chunk);
-		}
-		return chunk;
-	};
+/** The library modules the program and the debug scenarios reach through literal imports, from the
+ * compilation's parse of each file. A debug scenario can share a module with gameplay but never
+ * promote a test-only dependency. */
+export function selectLuaLibraries(inputs: RomBuildInputs, program: readonly string[], scenarios: readonly string[], parse: (file: string) => LuaChunk): LuaLibrarySources {
+	const { modules } = inputs.libraries!;
 	const load = (name: string) => parse(modules.get(name)!);
 	const dependencies = (roots: readonly string[]) =>
 		collectLuaModuleDependencyClosure(roots.map(parse), modules, load).map(name => resolve(modules.get(name)!));
 	const linked = new Set(dependencies(program));
 	const sourceOnly = new Set(dependencies(scenarios));
 	for (const file of linked) sourceOnly.delete(file);
-	return { libraries, program: [...linked], sourceOnly };
+	return { program: [...linked], sourceOnly };
 }
