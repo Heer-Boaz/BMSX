@@ -19,6 +19,7 @@
   owner. If a prerequisite is missing, stop and report it.
 - Before finishing, review the whole subsystem: what can be removed or
   simplified?
+- A helper isn't spec just because several packages use it.
 
 ## Read when relevant
 
