@@ -854,9 +854,17 @@ code; only the first keeps the linker ignorant of Lua source generation.
    change the bundle does not reach, such as the optimizer or an unused
    export, converts nothing again. Captured resource files are bytes
    (`RomInputFile` was the toolchain's); the release no longer exports
-   `build_inputs` and `build_state`. Still imported by cartlib's tests:
-   `rombuilder` (asset_rom helper), `artifacts` (build_cli test),
-   `system_build` (the toolchain's BIOS).
+   `build_inputs` and `build_state`.
+   Before the split (2026-12-19, user): cartlib's tests build carts with
+   cartlib-build (`cartlib/tests/helpers/cart_build.ts`) instead of linking
+   in process; the asset_rom and toolchain_bios helpers and the CLI test's
+   store inspection are gone, and the toolchain release exports seven
+   modules fewer (artifacts, rombuilder, system_build, rom_package,
+   blua32_bios_imports, header_encode, rom_build). A companion folder is
+   the ROM path with `.d` for `.rom` (`pietious.d/`), so a cart named
+   `system` no longer replaces the BIOS's `system/` folder. The release
+   suite's cartlib release is the one cartlib's own checkout packs; it
+   builds the outside cart.
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
    not in use). Decided shape: split. BMSX keeps the walk and the 43
    general rules (the `general` profile's set), cartlib takes the 41 cart

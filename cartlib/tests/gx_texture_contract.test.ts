@@ -1,11 +1,7 @@
 import assert from 'node:assert/strict';
-import { readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { encode } from 'fast-png';
-import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
-import type { RomAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
 import { decodeRomAssetImage } from '../tools/asset_image';
 import {
@@ -16,15 +12,12 @@ import {
 } from '../tools/gx_texture_codec';
 import { gxImagePage } from '../tools/gp0_encode';
 import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx/spec/gx/gp0';
-import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';
-import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
+import { buildCart } from './helpers/cart_build';
 import { encodePng, filledImage } from './helpers/rgba_image';
 import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
-
-const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 
 test('direct16 production emits destination-free RGB555 STP words', () => {
 	const texture = encodeDirect16GxTexture(3, 1, new Uint8Array([
@@ -189,7 +182,8 @@ test('palette4 admission is selected only when the native GX palette is lossless
 	assert.equal(gxTextureFitsPalette4(rgba), false);
 });
 
-test('a packed cart texture resolves through the ROM loader and inspector', async () => {
+test('a packed cart texture resolves through the ROM loader and inspector', async t => {
+	const red = filledImage(16, 16, [[0, 0, 16, 16, 0xff0000]]), green = filledImage(16, 16, [[0, 0, 16, 16, 0x00ff00]]);
 	const group: TextureAtlasResource = {
 		type: 'atlas',
 		name: 'story',
@@ -201,7 +195,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		id: 2,
 		collisionType: 'aabb',
 		targetAtlasName: 'story',
-		img: filledImage(16, 16, [[0, 0, 16, 16, 0xff0000]]),
+		img: red,
 	};
 	const second: ImageResource = {
 		type: 'image',
@@ -209,7 +203,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		id: 3,
 		collisionType: 'aabb',
 		targetAtlasName: 'story',
-		img: filledImage(16, 16, [[0, 0, 16, 16, 0x00ff00]]),
+		img: green,
 	};
 	const resources: Resource[] = [group, first, second];
 
@@ -234,72 +228,26 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	assert.equal(assets[1].imgmeta!.gx_atlas_id, textureId);
 	assert.equal(assets[2].imgmeta!.gx_atlas_id, textureId);
 
-	await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
-	try {
-		const cartPrefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
-		const systemEntrySource = 'module<entry>\nreturn 0';
-		const systemExecutableSources: RomAsset[] = [{
-			type: 'lua',
-			resid: 'entry',
-			buffer: Buffer.from(systemEntrySource),
-			program_module: true,
-			source_path: 'entry.lua',
-		}];
-		const systemBuild = linkAssetRom(systemExecutableSources, {
-			generatedLuaModules: [],
-			debug: false,
-			optLevel: 3,
-			domain: 'system',
-			ramByteCount: 0x00400000,
-			publicModules: [],
-		});
-		await writeAssetRom('texture-contract-system', systemBuild, { debug: false, outputDirectory: PACKED_TEXTURE_ROM_ROOT });
-		const systemRom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract-system.rom'));
-		const biosImports = readBlua32BiosImports(systemRom);
+	const built = await buildCart(t, { 'first@atlas=story.png': encodePng(red), 'second@atlas=story.png': encodePng(green) }, false);
+	const rom = built.rom, loaded = await loadRomAssetList(rom, 'cart', built.index, built.resources);
+	const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
+	const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
+	const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;
+	assert.equal(loadedTexture.resid, textureId);
+	assert.deepEqual(loadedTexture.texturemeta, texture.texturemeta);
+	assert.equal(loadedFirst.imgmeta!.gx_atlas_id, textureId);
+	assert.equal(loadedSecond.imgmeta!.gx_atlas_id, textureId);
+	assert.deepEqual(loadedFirst.imgmeta, assets[1].imgmeta);
+	assert.deepEqual(loadedSecond.imgmeta, assets[2].imgmeta);
 
-		const cartEntrySource = 'module<entry>\nreturn 0';
-		const cartExecutableSources: RomAsset[] = [{
-			type: 'lua',
-			resid: 'cart',
-			buffer: Buffer.from(cartEntrySource),
-			program_module: true,
-			source_path: 'cart.lua',
-		}];
-		const cartBuild = linkAssetRom([...assets, ...cartExecutableSources], {
-			generatedLuaModules: [],
-			debug: false,
-			optLevel: 3,
-			prefix: cartPrefix,
-			domain: 'cart',
-			ramByteCount: 0x00400000,
-			biosImports,
-		});
-		const { index: indexBytes, resources } = await writeAssetRom('texture-contract', cartBuild, {
-			debug: false, prefix: cartPrefix, outputDirectory: PACKED_TEXTURE_ROM_ROOT,
-		});
-		const rom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract.rom'));
-		const loaded = await loadRomAssetList(rom, 'cart', indexBytes, resources);
-		const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
-		const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;
-		const loadedSecond = loaded.entries.find(asset => asset.resid === second.name)!;
-		assert.equal(loadedTexture.resid, textureId);
-		assert.deepEqual(loadedTexture.texturemeta, texture.texturemeta);
-		assert.equal(loadedFirst.imgmeta!.gx_atlas_id, textureId);
-		assert.equal(loadedSecond.imgmeta!.gx_atlas_id, textureId);
-		assert.deepEqual(loadedFirst.imgmeta, assets[1].imgmeta);
-		assert.deepEqual(loadedSecond.imgmeta, assets[2].imgmeta);
-
-		const textures = new Map<string, Uint8Array>(), context = { rombin: rom, modalWidth: 80, modalHeight: 24, previewZoom: 1 };
-		const firstView = assetPreview(loadedFirst, loaded.entries, textures, context);
-		const secondView = assetPreview(loadedSecond, loaded.entries, textures, context);
-		assert.deepEqual(Array.from(firstView.previewSections[0].rgba.subarray(0, 4)), [255, 0, 0, 255]);
-		assert.deepEqual(Array.from(secondView.previewSections[0].rgba.subarray(0, 4)), [0, 255, 0, 255]);
-		assert.ok(loadedFirst.collision_bin_start !== undefined);
-		assert.equal(Object.hasOwn(loadedFirst.imgmeta, 'hitpolygons'), false);
-		assert.ok(firstView.previewSections[1].rgba.some(channel => channel !== 0));
-	} finally {
-		await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
-	}
+	const textures = new Map<string, Uint8Array>(), context = { rombin: rom, modalWidth: 80, modalHeight: 24, previewZoom: 1 };
+	const firstView = assetPreview(loadedFirst, loaded.entries, textures, context);
+	const secondView = assetPreview(loadedSecond, loaded.entries, textures, context);
+	assert.deepEqual(Array.from(firstView.previewSections[0].rgba.subarray(0, 4)), [255, 0, 0, 255]);
+	assert.deepEqual(Array.from(secondView.previewSections[0].rgba.subarray(0, 4)), [0, 255, 0, 255]);
+	assert.ok(loadedFirst.collision_bin_start !== undefined);
+	assert.equal(Object.hasOwn(loadedFirst.imgmeta, 'hitpolygons'), false);
+	assert.ok(firstView.previewSections[1].rgba.some(channel => channel !== 0));
 });
 
 test('GX image pages address the second column in units of 64 VRAM words', () => {

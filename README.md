@@ -211,14 +211,14 @@ A cart without cartlib needs only the toolchain:
 npx bmsx-rompacker -romname <cart> --manifest res/manifest/manifest.rommanifest
 ```
 
-A build exports `dist/<cart>.rom` with its companion folder `dist/<cart>/`
-(`dist/<cart>.debug/` beside a debug ROM): the build's `index.bin` for development tools
+A build exports `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
+(`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
 project's `artwork/`). The export replaces that folder whole. The BIOS the cart links
 against goes to `dist/system/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. Deployment packages those files for players and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
 `scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
-take exported Release cartridges, and a game's cover is its attached `artwork/cover.png`.
+take exported Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.
 
 `npm test -- release` builds carts that way outside the repository, Pietious among them.
 

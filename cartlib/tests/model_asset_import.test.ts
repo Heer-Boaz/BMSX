@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { CART_ROM_HEADER_SIZE } from 'bmsx/spec/bmsx/rom_package';
+import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
 import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
-import { generateRomAssets } from '../tools/convert';
-import { linkAssetRom } from './helpers/asset_rom';
-import { TOOLCHAIN_BIOS_IMPORTS } from './helpers/toolchain_bios';
-import { writeCartRomHeader } from 'bmsx/toolchain/ts/rompack/header_encode';
-import { buildSystemToolingLayer, romBuildEntries } from '../tools/loader';
+import { buildCart } from './helpers/cart_build';
+import { buildCartridgeToolingLayer, parseCartridgeIndex } from '../tools/loader';
 import { loadModelFromBuffer, packModelAsset } from '../tools/model_asset';
-import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
 
-/** External glTF inputs, not a gameplay cart or a substituted model decoder. */
+/** External glTF inputs, not a gameplay cart or a substituted model decoder. Its files lie in
+ * `model-fixture`, which a cart project keeps beside its `res` folder. */
 function fixture() {
 	const positions = new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
 	const uv = new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), uv1 = new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]);
@@ -27,7 +24,7 @@ function fixture() {
 	const json = {
 		asset: { version: '2.0' },
 		extensionsUsed: ['KHR_materials_unlit'],
-		buffers: data.map((value, index) => ({ uri: `${index}.bin`, byteLength: value.byteLength })),
+		buffers: data.map((value, index) => ({ uri: `../model-fixture/${index}.bin`, byteLength: value.byteLength })),
 		bufferViews: data.map((value, index) => ({ buffer: index, byteLength: value.byteLength })),
 		accessors: [
 			{ bufferView: 0, componentType: 5126, count: 4, type: 'VEC3' },
@@ -52,7 +49,7 @@ function fixture() {
 			{ emissiveTexture: { index: 0 }, emissiveFactor: [0.1, 0.2, 0.3] },
 			{ extensions: { KHR_materials_unlit: {} } },
 		],
-		images: [{ uri: 'unused.png' }, { bufferView: 7, mimeType: 'image/png' }, { uri: 'used.png' }],
+		images: [{ uri: '../model-fixture/unused.png' }, { bufferView: 7, mimeType: 'image/png' }, { uri: '../model-fixture/used.png' }],
 		textures: [{ source: 2, sampler: 1 }, { source: 2, sampler: 0 }, {}],
 		samplers: [{ magFilter: 9728, wrapS: 33071, wrapT: 33071 }, { minFilter: 9729, wrapS: 10497, wrapT: 10497 }],
 	};
@@ -61,26 +58,17 @@ function fixture() {
 	files.set(resolve('model-fixture', 'unused.png'), unused);
 	files.set(resolve('model-fixture', 'used.png'), used);
 	const document = prepareGLTFDocument(Buffer.from(JSON.stringify(json)), path, file => files.get(file)!);
-	return { document, positions, uv1, indices, image, unused, used };
+	return { document, json, files, positions, uv1, indices, image, unused, used };
 }
 
-test('external mesh instances survive the real resource packer and package reader', async () => {
+test('external mesh instances survive the real resource packer and package reader', async t => {
 	const f = fixture();
-	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }], false);
-	const built = linkAssetRom(assets, { generatedLuaModules: [], debug: false,
-		optLevel: 3, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }), ramByteCount: 0x00400000, domain: 'cart', biosImports: TOOLCHAIN_BIOS_IMPORTS });
-	const end = built.part.boot.imageOffset + built.part.image.byteLength;
-	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
-		dataOffset: CART_ROM_HEADER_SIZE, dataLength: end - CART_ROM_HEADER_SIZE,
-		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
-		blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0 };
-	const bytes = new Uint8Array(end); writeCartRomHeader(bytes, header);
-	bytes.set(built.part.image, built.part.boot.imageOffset);
-	// The cart link placed them; the fixture installs the bytes as the system layer.
-	const entries = romBuildEntries(bytes, 'cart', [], built.resources, built.linked.dataSymbols);
-	for (const entry of entries) entry.payload_id = 'system';
-	const layer = buildSystemToolingLayer({ bytes, header }, { entries, resources: built.resources, objects: [], projectRootPath: 'model-fixture', libraries: [], cart_manifest: null });
-	const packed = layer.package.model.fixture;
+	const { rom, index, resources } = await buildCart(t, { 'scene.gltf': JSON.stringify(f.json),
+		...Object.fromEntries([...f.files].map(([path, bytes]) => [`../model-fixture/${basename(path)}`, bytes])) }, false);
+	const image = new Uint8Array(rom.buffer, rom.byteOffset, rom.byteLength);
+	const layer = buildCartridgeToolingLayer(parseCartridgePackage(image), await parseCartridgeIndex(image, index, resources));
+	const bytes = layer.bytes, entries = layer.index.entries.filter(entry => entry.type === 'model');
+	const packed = layer.package.model.scene;
 	const model = packed.source;
 	assert.equal(model.meshes[0].primitives[0].positions, packed.meshes[0].primitives[0].positions);
 	assert.equal(model.meshes[0].primitives[0].indices, packed.meshes[0].primitives[0].indices);
@@ -130,7 +118,7 @@ for (const [contract, mutate] of [
 	['vertex attribute counts', (f: ReturnType<typeof fixture>) => { f.document.json.accessors[2].count = 3; }],
 	['tangent dimensions', (f: ReturnType<typeof fixture>) => { f.document.json.meshes[0].primitives[0].attributes.TANGENT = 6; }],
 	['triangle-list index count', (f: ReturnType<typeof fixture>) => { f.document.json.accessors[3].count = 5; }],
-	['index vertex range', (f: ReturnType<typeof fixture>) => { f.document.external.get('3.bin')![0] = 4; }],
+	['index vertex range', (f: ReturnType<typeof fixture>) => { f.document.external.get('../model-fixture/3.bin')![0] = 4; }],
 	['primitive material reference', (f: ReturnType<typeof fixture>) => { f.document.json.meshes[0].primitives[0].material = 9; }],
 	['node mesh reference', (f: ReturnType<typeof fixture>) => { f.document.json.nodes[1].mesh = 9; }],
 	['node complete affine matrix', (f: ReturnType<typeof fixture>) => { f.document.json.nodes[1].matrix = [1, 0, 0]; }],

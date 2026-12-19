@@ -1,14 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import test from 'node:test';
 import { generateRomAssets, getResMetaByFilename } from '../tools/convert';
-import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
+import { buildCart } from './helpers/cart_build';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
-import { layoutRomPrefix } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
-import { TOOLCHAIN_BIOS_IMPORTS } from './helpers/toolchain_bios';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {
 	const filenames: readonly [string, StructuredTextAsset][] = [
@@ -37,25 +32,20 @@ test('workspace and packer classify the same authored filenames and asset ids', 
 });
 
 test('the resources retain exact authored text independently of cooked bytes, for debug and release builds alike', async t => {
-	const directory = await mkdtemp(join(tmpdir(), 'bmsx-authored-source-'));
-	t.after(() => rm(directory, { recursive: true, force: true }));
 	const yaml = '# Keep accents, comments, anchors and CRLF: café 🐉\r\nbase: &base "01"\r\nvalue: *base\r\n';
 	const json = '{\r\n  "value": "01"\r\n}\r\n';
 	const aem = '# Authored event layout\r\nevents: {}\r\n';
 	const assets = await generateRomAssets([
 		{ type: 'data', name: 'stage', id: 1, datatype: 'yaml', sourcePath: 'res/stage.yaml', buffer: Buffer.from(yaml) },
-		{ type: 'data', name: 'json', id: 2, datatype: 'json', sourcePath: 'res/value.json', buffer: Buffer.from(json) },
+		{ type: 'data', name: 'value', id: 2, datatype: 'json', sourcePath: 'res/value.json', buffer: Buffer.from(json) },
 		{ type: 'data', name: 'events', id: 3, datatype: 'yaml', sourcePath: 'res/events.aem.yaml', buffer: Buffer.from(aem) },
 		{ type: 'bin', name: 'binary', id: 4, buffer: Buffer.from([0xff, 0x00, 0x01]) },
 	], false);
-	const authored = new Map([['stage', yaml], ['json', json], ['events', aem]]);
+	const authored = new Map([['stage', yaml], ['value', json], ['events', aem]]);
 	for (const debug of [true, false]) {
-		const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
-		const built = linkAssetRom(assets, { generatedLuaModules: [], debug,
-			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TOOLCHAIN_BIOS_IMPORTS });
-		const { index: indexBytes, resources } = await writeAssetRom('authored', built, { debug, prefix, outputDirectory: directory });
-		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
-		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes, resources);
+		const { rom: bytes, index, resources } = await buildCart(t, { 'stage.yaml': yaml, 'value.json': json, 'events.aem.yaml': aem,
+			'binary.bin': assets[3].buffer! }, debug);
+		const { entries } = await loadRomAssetList(bytes, 'cart', index, resources);
 		for (const entry of entries) {
 			if (entry.type === 'code') continue;
 			const asset = assets.find(asset => asset.resid === entry.resid)!;

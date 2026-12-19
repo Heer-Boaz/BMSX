@@ -31,7 +31,7 @@ async function main(): Promise<void> {
 			+ '  --system-rom <rom>  Link against the BIOS build exported at <rom> (default: the toolchain\'s BIOS)\n'
 			+ '  -v, --verbose       Print build details\n'
 			+ 'The cartridge is exported as <output-dir>/<cart>[.debug].rom with its index and attachments in the companion folder\n'
-			+ '<output-dir>/<cart>[.debug]/, which the export replaces whole; its BIOS under <output-dir>/system/.\n');
+			+ '<output-dir>/<cart>[.debug].d/, which the export replaces whole; its BIOS under <output-dir>/system/.\n');
 		return;
 	}
 	if (!['0', '1', '2', '3'].includes(values.opt)) throw new Error('Expected optimizer level 0..3');

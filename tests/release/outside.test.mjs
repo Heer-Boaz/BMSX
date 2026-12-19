@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -11,7 +11,6 @@ import { test } from 'node:test';
 const repository = resolve(import.meta.dirname, '../..');
 const toolchain = join(repository, 'dist/release/bmsx-0.0.0.tgz');
 const headless = join(repository, 'dist/release/bmsx-headless-0.0.0.tgz');
-const cartlib = join(repository, 'cartlib/dist/cartlib-0.0.0.tgz');
 const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}` };
 // What a cart's checkout does not hold: installed packages and build output.
 const NOT_CHECKED_IN = new Set(['node_modules', '.bmsx', 'dist']);
@@ -63,14 +62,10 @@ test('a cart outside the repository builds with the installed toolchain and play
 	assert.deepEqual(printed(played), printed(replayed));
 });
 
-// cartlib's release check; it moves to cartlib with cartlib's own repository.
-test('a cartlib cart outside the repository builds and plays with the installed BMSX and cartlib releases as in the repository', async t => {
-	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${cartlib}` }, devDependencies: TOOLS },
-		['cartlib-build'], ['--import', 'tsx', 'cartlib/tools/build_cli.ts', 'carts/cartlib_test']);
-});
-
-// cartlib's development outside the repository: its own Git checkout and the installed BMSX release, nothing else.
-test('cartlib installs, type-checks, tests and releases from its own checkout with the installed BMSX release alone', async t => {
+// cartlib's development and release outside the repository: its own Git checkout and the installed BMSX
+// release, nothing else. The cartlib release it packs builds a cart outside the repository that plays as
+// the repository's build does. It moves to cartlib with cartlib's own repository.
+test('cartlib releases from its own checkout with the installed BMSX release alone, and its release builds a cart that plays as in the repository', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'cartlib-checkout-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	for (const file of run('git', ['ls-files', 'cartlib'], repository).split('\n').filter(Boolean)) await cp(join(repository, file), join(root, file));
@@ -80,5 +75,6 @@ test('cartlib installs, type-checks, tests and releases from its own checkout wi
 	manifest.dependencies.bmsx = `file:${toolchain}`;
 	await writeFile(join(checkout, 'package.json'), JSON.stringify(manifest));
 	for (const command of [['install', '--offline', '--no-audit', '--no-fund'], ['run', 'typecheck'], ['test'], ['run', 'release']]) run('npm', command, checkout);
-	await access(join(checkout, 'dist/cartlib-0.0.0.tgz'));
+	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${join(checkout, 'dist/cartlib-0.0.0.tgz')}` }, devDependencies: TOOLS },
+		['cartlib-build'], ['--import', 'tsx', 'cartlib/tools/build_cli.ts', 'carts/cartlib_test']);
 });

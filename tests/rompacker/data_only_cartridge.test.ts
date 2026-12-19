@@ -96,13 +96,13 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	const filename = 'bmsx-bios.debug.rom';
 	// The export: the cartridge, its index in its companion folder and the BIOS it links against.
-	assert.deepEqual((await readdir(outputRoot)).sort(), ['bmsx-bios.debug', filename, 'system']);
-	assert.deepEqual((await readdir(join(outputRoot, 'system'))).sort(), ['bmsx-bios.debug', filename]);
+	assert.deepEqual((await readdir(outputRoot)).sort(), ['bmsx-bios.debug.d', filename, 'system']);
+	assert.deepEqual((await readdir(join(outputRoot, 'system'))).sort(), ['bmsx-bios.debug.d', filename]);
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
 	const store = new RomArtifactStore(join(root, 'store'));
 	const artifact = (await store.currentArtifacts()).find(item => item.recipe.domain === 'cart')!;
-	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', 'bmsx-bios.debug', filename]);
+	assert.deepEqual((await readdir(store.directory(artifact.id))).sort(), ['artifact.json', 'bmsx-bios.debug.d', filename]);
 	const imports = readBlua32BiosImports(await readFile(join(outputRoot, 'system', filename)));
 	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
 });

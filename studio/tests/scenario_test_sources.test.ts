@@ -59,8 +59,8 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(bios, 'system/bmsx-bios.debug/index.bin')),
-		cartridge: await readFile(join(first, 'fresh.debug/index.bin')),
+		system: await readFile(join(bios, 'system/bmsx-bios.debug.d/index.bin')),
+		cartridge: await readFile(join(first, 'fresh.debug.d/index.bin')),
 		resources: null,
 	});
 	const index = media.cartridge!.index;

@@ -22,7 +22,7 @@ const RELEASED_SYSTEM = resolve('scripts/rompacker/released_system.ts');
  * part of it. A game engine converts its assets into objects with these and links them with the bin. */
 const PUBLIC_ENTRY_POINTS = [
 	// The machine's formats.
-	'spec/bmsx/memory_map', 'spec/bmsx/rom_package', 'spec/gx/gp0', 'spec/imgdec/stream',
+	'spec/bmsx/memory_map', 'spec/gx/gp0', 'spec/imgdec/stream',
 	'spec/rompack/format', 'spec/rompack/image', 'spec/rompack/manifest',
 	// The data structures of those formats.
 	'common/affine3', 'common/badp_decoder', 'common/byte_hex_string', 'common/endian', 'common/rect',
@@ -30,15 +30,13 @@ const PUBLIC_ENTRY_POINTS = [
 	// Object files, the link and its index, as tools that make objects or read ROMs use them.
 	'toolchain/ts/lua/compiler/program_object', 'toolchain/ts/lua/module_path', 'toolchain/ts/lua/source_paths',
 	'toolchain/ts/lua/syntax/string_literal',
-	'toolchain/ts/rompack/build_manifest', 'toolchain/ts/rompack/blua32_bios_imports', 'toolchain/ts/rompack/blua32_diagnostics', 'toolchain/ts/rompack/blua32_image',
+	'toolchain/ts/rompack/build_manifest', 'toolchain/ts/rompack/blua32_diagnostics', 'toolchain/ts/rompack/blua32_image',
 	'toolchain/ts/rompack/blua32_image_builder', 'toolchain/ts/rompack/blua32_linker', 'toolchain/ts/rompack/blua32_symbols',
-	'toolchain/ts/rompack/header_encode', 'toolchain/ts/rompack/rom_build', 'toolchain/ts/rompack/rom_image_replace',
-	'toolchain/ts/rompack/rom_index', 'toolchain/ts/rompack/rom_inspection', 'toolchain/ts/rompack/rom_prefix_layout',
-	'toolchain/ts/rompack/scenario_test',
+	'toolchain/ts/rompack/rom_image_replace', 'toolchain/ts/rompack/rom_index', 'toolchain/ts/rompack/rom_inspection',
+	'toolchain/ts/rompack/rom_prefix_layout', 'toolchain/ts/rompack/scenario_test',
 	// The tool plumbing those tools share with the bin.
 	'scripts/lib/build_reporter', 'scripts/lib/file_access', 'scripts/rominspector/entry_view', 'scripts/rominspector/inspector',
-	'scripts/rompacker/artifacts', 'scripts/rompacker/cart_source_files', 'scripts/rompacker/rombuilder',
-	'scripts/rompacker/system_build',
+	'scripts/rompacker/cart_source_files',
 ];
 
 /** A release's declaration tree: the sources under `root`, their declarations in the same layout under `types`. */

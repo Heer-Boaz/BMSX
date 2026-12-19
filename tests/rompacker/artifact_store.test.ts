@@ -21,7 +21,7 @@ test('exports are independent writable ROMs and never pin stale compiler outputs
 	const store = await fixture(t), first = await publish(store, 1);
 	const output = join(store.root, 'export'); await store.withSharedAccess(() => store.export(first, output));
 	const copy = join(output, 'test.rom'), original = join(store.directory(first.id), 'test.rom');
-	assert.deepEqual((await readdir(output)).sort(), ['test', 'test.rom']);
+	assert.deepEqual((await readdir(output)).sort(), ['test.d', 'test.rom']);
 	assert.notEqual((await stat(copy)).ino, (await stat(original)).ino); assert.ok(((await stat(copy)).mode & 0o200) !== 0);
 	await writeFile(copy, 'an external mutable export');
 	assert.equal(await readFile(original, 'utf8'), 'cartridge test 1');

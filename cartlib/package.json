@@ -22,7 +22,6 @@
 	},
 	"exports": {
 		"./behaviour_tree/library.lua": "./behaviour_tree/library.lua",
-		"./dist/cartlib-0.0.0.tgz": "./dist/cartlib-0.0.0.tgz",
 		"./gx/atlas.lua": "./gx/atlas.lua",
 		"./gx/vram.lua": "./gx/vram.lua",
 		"./package.json": "./package.json",

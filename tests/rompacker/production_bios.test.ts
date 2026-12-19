@@ -25,7 +25,7 @@ test('the full production debug BIOS fits its ROM window and maps its instructio
 	const prepared = await store.withSharedAccess(() => prepareBiosBuild({ debug: true, optLevel: 3, force: false }, store, stage, reportBuildDiagnostics));
 	assert.equal(prepared.reused, false, 'the production gate must compile all current BIOS inputs');
 	assert.equal(prepared.artifact.rom.file, `system/${SYSTEM_ROM_NAME}.debug.rom`);
-	assert.equal(prepared.artifact.index.file, `system/${SYSTEM_ROM_NAME}.debug/index.bin`);
+	assert.equal(prepared.artifact.index.file, `system/${SYSTEM_ROM_NAME}.debug.d/index.bin`);
 	const bytes = new Uint8Array(await readFile(join(stage, prepared.artifact.rom.file)));
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 

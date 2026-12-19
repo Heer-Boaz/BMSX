@@ -53,8 +53,8 @@ async function fixture(t: TestContext) {
 test('browser package takes the icons attached to the cart build and the host\'s otherwise', async t => {
 	const { root, args, distribution } = await fixture(t);
 	const icon = Buffer.from('cart icon');
-	await mkdir(join(distribution, 'cart', 'artwork'), { recursive: true });
-	await writeFile(join(distribution, 'cart', 'artwork', 'icon-512.png'), icon);
+	await mkdir(join(distribution, 'cart.d', 'artwork'), { recursive: true });
+	await writeFile(join(distribution, 'cart.d', 'artwork', 'icon-512.png'), icon);
 	const output = join(root, 'player');
 	await run(process.execPath, [...args, '--output-dir', output]);
 	const receipt = JSON.parse(await readFile(join(output, 'package.json'), 'utf8'));

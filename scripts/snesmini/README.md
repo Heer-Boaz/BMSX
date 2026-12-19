@@ -15,7 +15,7 @@ untouched, and the Clover menu is restarted after installation.
 
 Add `--build` to build the core and host first; deployment never builds carts.
 Build each game with `npm run build:cart -- carts/<cart>`, which exports
-`dist/<cart>.rom`, its attachments under `dist/<cart>/` and its BIOS under
+`dist/<cart>.rom`, its attachments under `dist/<cart>.d/` and its BIOS under
 `dist/system/`. The default `scripts/snesmini/deploy_profile.json` selects the
 games as those exported cartridges and the menu folder; a game's menu art is the
 `artwork/cover.png` attached to it. `--profile <file>` selects another profile
