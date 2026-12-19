@@ -1,4 +1,5 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 
 import { build } from 'esbuild';
 import { glsl } from 'esbuild-plugin-glsl';
@@ -10,7 +11,7 @@ import { applyTemplateValues } from './html_template';
 import { PLAYER_CARTRIDGE_SLOT, PLAYER_INPUT_TRACE_SCRIPT, PLAYER_MANIFEST, PLAYER_SYSTEM_ROM_SLOT, PLAYER_TITLE_SLOT } from './player_page';
 import { productNeedsRebuild } from './rebuild';
 import { javascriptProductFilename } from './targets';
-import { renderStudioPage, STANDALONE_STUDIO_CONFIGURATION, STUDIO_CONFIGURATION_ELEMENT, STUDIO_PAGES } from './studio_page';
+import { renderStudioPage, STANDALONE_STUDIO_CONFIGURATION, STUDIO_CONFIGURATION_ELEMENT, STUDIO_PAGES } from 'studio/browser/studio_page';
 
 const MACHINE_RUNTIME_SOURCE_ROOTS = [
 	'machine/ts',
@@ -27,12 +28,14 @@ const BROWSER_PLAYER_SOURCE_ROOTS = [
 	'runtime',
 	'scripts/products/browser_build.ts',
 ] as const;
+// Studio's entry points, by package name through its exports.
+const packages = createRequire(import.meta.url);
 const BROWSER_STUDIO_SOURCE_ROOTS = [
 	'hosts/browser',
 	'hosts/fonts',
 	'package.json',
 	'hosts/common',
-	'ide',
+	'studio',
 	'machine/ts',
 	'runtime',
 	'scripts/products/browser_build.ts',
@@ -136,13 +139,13 @@ export async function buildBrowserStudio(options: BrowserProductBuildOptions): P
 	}
 
 	await ensureBrowserOutputDirectories();
-	const inputs = await buildBrowserBundle('./ide/browser/studio.ts', distPath, options.debug, 'iife');
+	const inputs = await buildBrowserBundle(packages.resolve('studio/browser/studio'), distPath, options.debug, 'iife');
 	assertStudioBundleBoundary('Browser Studio UI', inputs);
 	// Standalone worker assets: the layout engine and the program checks run off the Studio UI thread.
 	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', workerPath);
-	await buildBrowserBundle('./ide/browser/program_check_worker.ts', programCheckPath, options.debug, 'iife');
+	await buildBrowserBundle(packages.resolve('studio/browser/program_check_worker'), programCheckPath, options.debug, 'iife');
 	await copyFile('./node_modules/elkjs/LICENSE.md', './dist/elkjs.LICENSE.txt');
-	await copyFile('./ide/common/third_party_notices.md', './dist/studio.THIRD_PARTY_NOTICES.txt');
+	await copyFile(packages.resolve('studio/common/third_party_notices.md'), './dist/studio.THIRD_PARTY_NOTICES.txt');
 }
 
 async function readBrowserImageData(): Promise<Readonly<Record<string, string>>> {

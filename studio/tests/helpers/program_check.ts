@@ -8,4 +8,4 @@ import type { ProgramCheckEngineFactory } from '../../workbench/services/diagnos
  * tests, or for tests run from source the entry that loads through the loader the thread inherits.
  */
 export const createTestProgramCheckEngine: ProgramCheckEngineFactory = () =>
-	new NodeProgramCheckEngine(new Worker(process.env.BMSX_PROGRAM_CHECK_WORKER ?? resolve('ide/node/program_check_worker.mjs')));
+	new NodeProgramCheckEngine(new Worker(process.env.BMSX_PROGRAM_CHECK_WORKER ?? resolve('studio/node/program_check_worker.mjs')));

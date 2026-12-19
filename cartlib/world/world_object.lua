@@ -1,5 +1,5 @@
 -- Studio reads id, active, parent and _components in place and classifies each
--- component by its metatable chain (ide/workbench/contrib/actor_lab/runtime.ts,
+-- component by its metatable chain (studio/workbench/contrib/actor_lab/runtime.ts,
 -- behavior_lens/runtime_components.ts).
 -- world_object.lua
 -- base class for all world objects (game entities)

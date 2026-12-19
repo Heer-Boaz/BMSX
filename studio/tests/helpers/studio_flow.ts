@@ -88,7 +88,7 @@ export async function startStudio(t: TestContext, {
 		clipboard: new HeadlessClipboard(), storage, workspace: files, encodePngImage, decodeImage,
 		connectAssistant: assistant?.connect,
 		createGraphLayoutEngine: () => {
-			const engine = new NodeGraphLayoutEngine(new Worker(resolve('ide/node/graph_layout_worker.cjs')));
+			const engine = new NodeGraphLayoutEngine(new Worker(resolve('studio/node/graph_layout_worker.cjs')));
 			engines.push(engine);
 			return engine;
 		},

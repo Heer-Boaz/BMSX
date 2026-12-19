@@ -97,7 +97,7 @@ The linker already owns module export slots and generic module preloads. The
 runner uses those slots; there is no authored host/test global, synthetic game
 entry wrapper, ready/update callback or command-return protocol.
 
-`ide/testing/{target,input,execution,run}.ts` owns physical targets, input,
+`studio/testing/{target,input,execution,run}.ts` owns physical targets, input,
 bounded phase execution and serial run lifetime respectively. Studio and the
 Node CLI use this same owner. Studio links its guest module `studio/test_execution`
 into every test cartridge; it retains phase coroutines and supplies sequential
@@ -110,7 +110,7 @@ resolves the current selection and current sources. Test builds own editable
 source records, including saved source-only helpers. They never install media,
 restore state or attach a test continuation to the authoring Runtime.
 
-`ide/workbench/services/testing/scenario_runs.ts` owns that workspace admission,
+`studio/workbench/services/testing/scenario_runs.ts` owns that workspace admission,
 not the Scenario Lab view. Clients pass a stable project/module/case identity;
 the service resolves current declarations and captures its own document models
 and source revisions before preparation yields. Later typing cannot alter an

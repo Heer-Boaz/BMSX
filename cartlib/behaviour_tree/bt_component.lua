@@ -1,5 +1,5 @@
 -- Studio reads tree_id, blackboard and the _execution_* state in place
--- (ide/workbench/contrib/behavior_lens/behavior_tree_runtime.ts).
+-- (studio/workbench/contrib/behavior_lens/behavior_tree_runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
 local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local clock<const> = require('cartlib/clock')

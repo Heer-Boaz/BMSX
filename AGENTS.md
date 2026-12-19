@@ -26,7 +26,7 @@
   the interpreter: read [machine/tips.md](machine/tips.md) first.
 - Changing the language, a compiler (including the BIOS compiler) or opcodes:
   read [toolchain/tips.md](toolchain/tips.md) first.
-- Working under `ide/`: read [ide/tips.md](ide/tips.md) first.
+- Working under `studio/`: read [studio/tips.md](studio/tips.md) first.
 
 ## Tests and docs
 

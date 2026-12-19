@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
 if (args[0] === '--help') {
-	console.log('Usage: node scripts/dev/studio-codex.mjs -- [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
+	console.log('Usage: node studio/server/studio-codex.mjs -- [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
 		+ 'Start the existing BMSX server first. Use -- resume <thread-id> to continue a conversation.');
 } else {
 	try {
@@ -27,7 +27,7 @@ if (args[0] === '--help') {
 			'-c', 'mcp_servers.bmsx.required=true',
 			'-c', 'mcp_servers.bmsx.startup_readiness="connection"',
 			'-c', `mcp_servers.bmsx.url=${JSON.stringify(endpoint)}`,
-			'-c', `mcp_servers.bmsx.http_headers_helper=${JSON.stringify(`node scripts/dev/studio-mcp-headers.mjs ${quotedServer}`)}`,
+			'-c', `mcp_servers.bmsx.http_headers_helper=${JSON.stringify(`node studio/server/studio-mcp-headers.mjs ${quotedServer}`)}`,
 		];
 		// Native subcommand config flags replace the root flag list. Route raw overrides
 		// through one native scope so tool filters survive, with our admission values last.

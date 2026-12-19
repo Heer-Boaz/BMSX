@@ -14,7 +14,7 @@ ELK engine. Node worker bundling changes packaging, not the upstream code.
 
 ---
 
-`ide/common/word_matcher.ts` adapts the word-boundary recurrence from VS Code
+`studio/common/word_matcher.ts` adapts the word-boundary recurrence from VS Code
 `src/vs/base/common/filters.ts` (`matchesWords`), revision
 7f59d5e01a7fafeba8e83cdfd9d8493f2beeeaca. BMSX uses retained iterative storage
 and restores matching character positions from that retained matrix. It does not
@@ -24,21 +24,21 @@ recursive implementation.
 
 Source: https://github.com/microsoft/vscode/blob/7f59d5e01a7fafeba8e83cdfd9d8493f2beeeaca/src/vs/base/common/filters.ts
 
-`ide/common/fuzzy_scorer.ts` adapts the non-contiguous `scoreFuzzy` recurrence
+`studio/common/fuzzy_scorer.ts` adapts the non-contiguous `scoreFuzzy` recurrence
 from the same revision's `src/vs/base/common/fuzzyScorer.ts`. The file Quick Pick
 provider applies its path identity, basename prefix/name, and path scoring
 priorities. BMSX retains matrix/position storage and relates case-folded indices
-to original text. `ide/tests/helpers/vscode_fuzzy_scorer.ts` preserves the original
+to original text. `studio/tests/helpers/vscode_fuzzy_scorer.ts` preserves the original
 recurrence as the score-and-position conformance oracle.
 
 Source: https://github.com/microsoft/vscode/blob/7f59d5e01a7fafeba8e83cdfd9d8493f2beeeaca/src/vs/base/common/fuzzyScorer.ts
 
-`ide/common/fuzzy_symbol_scorer.ts` adapts the same revision's `fuzzyScore`
+`studio/common/fuzzy_symbol_scorer.ts` adapts the same revision's `fuzzyScore`
 recurrence in `filters.ts`, using the weak-first/full-match policy of
 `scoreFuzzy2`. Its minimum/maximum bounds, gap penalties and alignment restoration
 are retained; BMSX replaces the fixed 128-character tables with retained dynamic
 storage. The separator predicate includes the same `strings.ts` imprecise emoji
-classification. `ide/tests/helpers/vscode_fuzzy_symbol_scorer.ts` retains the original
+classification. `studio/tests/helpers/vscode_fuzzy_symbol_scorer.ts` retains the original
 recurrence and bound as the score/position oracle. Quick Input's retained
 field-local highlight union follows `fuzzyScorer.ts`'s `normalizeMatches` sweep.
 

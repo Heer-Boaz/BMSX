@@ -15,7 +15,7 @@ test('player bundle boundary accepts machine and host sources', () => {
 
 test('player bundle boundary rejects IDE, compiler, and tooling sources', () => {
 	for (const source of [
-		'ide/workbench/machine_runtime.ts',
+		'studio/workbench/machine_runtime.ts',
 		'toolchain/ts/lua/compiler.ts',
 		'toolchain/ts/lua/compiler/optimizer/index.ts',
 		'toolchain/ts/rompack/blua32_linker.ts',
@@ -23,8 +23,8 @@ test('player bundle boundary rejects IDE, compiler, and tooling sources', () => 
 		'scripts/products/product_build.ts',
 		'scripts/rompacker/rompacker.ts',
 		'scripts/lib/cli_arguments.ts',
-		'ide/testing/execution.ts',
-		'ide/node/tooling/node_tooling_entry.ts',
+		'studio/testing/execution.ts',
+		'studio/node/tooling/node_tooling_entry.ts',
 		'node_modules/elkjs/lib/elk.bundled.js',
 	]) {
 		assert.throws(
@@ -36,11 +36,11 @@ test('player bundle boundary rejects IDE, compiler, and tooling sources', () => 
 
 test('Studio main-thread bundles accept native worker clients but never the layout engine, including in-process ELK', () => {
 	assert.doesNotThrow(() => assertStudioBundleBoundary('Studio', {
-		'ide/browser/graph_layout.ts': {},
-		'ide/node/graph_layout.ts': {},
-		'ide/workbench/services/graph_layout/worker_requests.ts': {},
-		'ide/workbench/services/graph_layout/async_layout.ts': {},
-		'ide/workbench/ui/graph/compound_layout.ts': {},
+		'studio/browser/graph_layout.ts': {},
+		'studio/node/graph_layout.ts': {},
+		'studio/workbench/services/graph_layout/worker_requests.ts': {},
+		'studio/workbench/services/graph_layout/async_layout.ts': {},
+		'studio/workbench/ui/graph/compound_layout.ts': {},
 	}));
 	for (const path of ['elk.bundled.js', 'elk-api.js', 'elk-worker.min.js', 'main.js']) {
 		assert.throws(() => assertStudioBundleBoundary('Studio', { [`node_modules/elkjs/lib/${path}`]: {} }), /worker-only/);

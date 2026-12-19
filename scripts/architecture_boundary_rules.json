@@ -1,6 +1,7 @@
 {
 	"packages": [
-		{ "name": "cartlib", "root": "cartlib" }
+		{ "name": "cartlib", "root": "cartlib" },
+		{ "name": "studio", "root": "studio" }
 	],
 	"roots": [
 		"cartlib",
@@ -8,7 +9,7 @@
 		"machine/ts",
 		"toolchain/ts",
 		"machine/cpp",
-		"ide",
+		"studio",
 		"hosts/common",
 		"hosts/browser",
 		"hosts/node",
@@ -42,7 +43,7 @@
 		{ "name": "ts-rompack", "paths": ["machine/ts/rompack/**"] },
 		{ "name": "ts-runtime-api", "paths": ["machine/ts/*.ts"] },
 		{ "name": "ts-core", "paths": ["machine/ts/core/**"] },
-		{ "name": "ts-ide", "paths": ["ide/**"] },
+		{ "name": "ts-studio", "paths": ["studio/**"] },
 		{ "name": "ts-host-execution", "paths": ["hosts/common/execution_control.ts", "hosts/common/rewind.ts", "hosts/common/frame_session.ts", "hosts/common/machine_step.ts"] },
 		{ "name": "ts-host-presentation", "paths": ["hosts/common/presentation_state.ts"] },
 		{ "name": "ts-host-tasks", "paths": ["hosts/common/runtime_task_queue.ts"] },
@@ -80,143 +81,143 @@
 	"rules": [
 		{
 			"from": "ts-host-ui",
-			"deny": ["ts-ide", "ts-host-execution", "ts-host-common", "ts-host-presentation", "ts-machine", "ts-browser-host", "ts-node-host"],
+			"deny": ["ts-studio", "ts-host-execution", "ts-host-common", "ts-host-presentation", "ts-machine", "ts-browser-host", "ts-node-host"],
 			"reason": "Shared timeline presentation consumes cycles, fonts and render contracts, not execution services or product composition."
 		},
 		{
 			"from": "ts-machine-spec",
-			"deny": ["ts-ide", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-rompack", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-gx-machine", "ts-machine", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-rompack", "ts-runtime-api", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-rompacker-tool", "ts-script-lib", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS machine specification files are dependency leaves shared by producers and consumers; they must not import emulator, compiler, tooling, host, IDE, or product implementation."
 		},
 		{
 			"from": "ts-gx-machine",
-			"deny": ["ts-ide", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS GX machine code must emit the GPU command contract, not depend on render backends."
 		},
 		{
 			"from": "ts-gx-webgl-render",
-			"deny": ["ts-ide", "ts-software-render"],
+			"deny": ["ts-studio", "ts-software-render"],
 			"reason": "TS GX WebGL must remain a host-GPU accelerated backend, not import software rendering."
 		},
 		{
 			"from": "ts-software-render",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "TS software rendering consumes machine render state without depending on Studio runtime tooling."
 		},
 		{
 			"from": "ts-machine",
-			"deny": ["ts-ide", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS machine code must stay below host, IDE, render, input, audio, and language layers."
 		},
 		{
 			"from": "ts-blua-toolchain",
-			"deny": ["ts-ide", "ts-rompack-toolchain", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-rompack-toolchain", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "The BLua frontend and compiler produce object code from machine specification contracts; they must not depend on ROM authoring, emulator, product, host, IDE, or backend implementation."
 		},
 		{
 			"from": "ts-rompack-toolchain",
-			"deny": ["ts-ide", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host", "ts-product-build", "ts-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "ROM authoring consumes BLua object code and machine wire contracts; it must not depend on emulator, product, host, IDE, or backend implementation."
 		},
 		{
 			"from": "ts-rompack",
-			"deny": ["ts-ide", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
+			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-render", "ts-gx-webgl-render", "ts-software-render", "ts-frontend-input", "ts-audio", "ts-host-audio"],
 			"reason": "TS ROM wire-format code must not depend on emulator, core, host, IDE, render, input, audio, or language implementation."
 		},
 		{
 			"from": "ts-core",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
 			"reason": "TS core owns machine construction from raw ROM media; authoring metadata, compiler, IDE, application, and validation tooling compose above it."
 		},
 		{
 			"from": "ts-runtime-api",
-			"deny": ["ts-ide", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
+			"deny": ["ts-studio", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
 			"reason": "TS runtime entrypoints must stay below the IDE composition layer."
 		},
 		{
 			"from": "ts-render",
-			"deny": ["ts-ide", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
+			"deny": ["ts-studio", "ts-host-contracts", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation"],
 			"reason": "TS render primitives and backends consume mirrored render contracts and must not depend on host or IDE policy."
 		},
 		{
 			"from": "ts-host-execution",
-			"deny": ["ts-ide", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "Execution policy and rewind own retained host control state; neither may depend on a frame-loop or modal composition owner."
 		},
 		{
 			"from": "ts-host-presentation",
-			"deny": ["ts-ide", "ts-host-ui", "ts-host-common", "ts-host-execution", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-host-execution", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "Retained frame presentation is consumed by host execution services and composition, not an IDE feature dependency or an execution-policy owner."
 		},
 		{
 			"from": "ts-host-tasks",
-			"deny": ["ts-ide", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-host-ui", "ts-host-common", "ts-browser-host", "ts-node-player-entry", "ts-node-host", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The injected runtime operation queue is a shared host service, not a product or workbench composition root."
 		},
 		{
 			"from": "ts-host-common",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The player composition must not depend on Studio, IDE, compiler, or tooling implementation."
 		},
 		{
 			"from": "ts-browser-host",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The browser player host must remain usable without Studio, IDE, compiler, or tooling implementation."
 		},
 		{
 			"from": "ts-node-launch",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "Shared Node launch parsing and artifact selection must stay independent from Studio and validation tooling."
 		},
 		{
 			"from": "ts-node-player-entry",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The Node player entrypoint must remain usable without Studio, IDE, compiler, or test-tooling implementation."
 		},
 		{
 			"from": "ts-node-host",
-			"deny": ["ts-ide", "ts-blua-toolchain", "ts-rompack-toolchain"],
+			"deny": ["ts-studio", "ts-blua-toolchain", "ts-rompack-toolchain"],
 			"reason": "The Node host implementation must not depend on Studio, IDE, compiler, or test-tooling implementation."
 		},
 		{
 			"from": "ts-rompacker-tool",
-			"deny": ["ts-ide", "ts-machine", "ts-core", "ts-product-build", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host"],
+			"deny": ["ts-studio", "ts-machine", "ts-core", "ts-product-build", "ts-host-ui", "ts-host-common", "ts-host-tasks", "ts-host-execution", "ts-host-presentation", "ts-browser-host", "ts-node-launch", "ts-node-player-entry", "ts-node-host"],
 			"reason": "ROM and source tooling must not depend on emulator, core, deployable products, hosts, runtime composition, Studio, or host validation tooling."
 		},
 		{
 			"from": "ts-host-audio",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Host audio remains independent from Studio runtime tooling."
 		},
 		{
 			"from": "ts-frontend-input",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Frontend input remains independent from Studio runtime tooling."
 		},
 		{
 			"from": "ts-host-contracts",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Host contracts remain below Studio runtime tooling."
 		},
 		{
 			"from": "ts-script-lib",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Shared script support remains below product and IDE runtime owners."
 		},
 		{
 			"from": "ts-audio",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Machine audio support remains independent from Studio runtime tooling."
 		},
 		{
 			"from": "ts-common",
-			"deny": ["ts-ide"],
+			"deny": ["ts-studio"],
 			"reason": "Machine common utilities remain dependency leaves below Studio runtime tooling."
 		},
 		{
 			"from": "ts-tests",
-			"deny": ["ts-ide"],
-			"reason": "Machine, toolchain and host tests exercise BMSX without Studio; Studio tests live in ide/tests."
+			"deny": ["ts-studio"],
+			"reason": "Machine, toolchain and host tests exercise BMSX without Studio; Studio tests live in studio/tests."
 		},
 		{
 			"from": "cpp-machine-spec",

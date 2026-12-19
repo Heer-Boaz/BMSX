@@ -14,7 +14,7 @@ import { createTestProgramCheckEngine } from './helpers/program_check';
 import { createProblemsPanelFixture } from './helpers/problems_panel';
 
 // Contract 9, language help: the Problems of open documents. A document's problems are what the
-// compiler refuses in its context's program (ide/tests/problems.test.ts checks them against the
+// compiler refuses in its context's program (studio/tests/problems.test.ts checks them against the
 // corpus); this file checks when they are computed, published and withdrawn.
 
 const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.debug.rom');

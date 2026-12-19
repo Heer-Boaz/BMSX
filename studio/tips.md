@@ -1,6 +1,6 @@
 # Studio/IDE agent instructions
 
-These rules extend the repository `AGENTS.md` for work under `ide/`.
+These rules extend the repository `AGENTS.md` for work under `studio/`.
 
 ## Command surfaces
 

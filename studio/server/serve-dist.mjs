@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Development server for the player and Studio, including workspace and Codex access over the LAN.
-// Usage: node scripts/serve-dist.mjs [--dir dist] [--port 8080] [--host 127.0.0.1] [--spa] [--cache <seconds|no-store>]
+// Usage: node studio/server/serve-dist.mjs [--dir dist] [--port 8080] [--host 127.0.0.1] [--spa] [--cache <seconds|no-store>]
 
 import { createServer } from 'node:https';
-import { getLocalIPs, serverCredentials } from './dev/https.mjs';
+import { getLocalIPs, serverCredentials } from './https.mjs';
 import { stat, access, readdir, realpath } from 'node:fs/promises';
 import { createReadStream, constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { HttpError, WorkspaceHttpSession } from './dev/http_security.mjs';
-import { resolveRootedPath } from './dev/rooted_path.mjs';
-import { handleWorkspaceRequest } from './dev/workspace_api.mjs';
-import { handleFileImport } from './dev/file_import.mjs';
+import { HttpError, WorkspaceHttpSession } from './http_security.mjs';
+import { resolveRootedPath } from './rooted_path.mjs';
+import { handleWorkspaceRequest } from './workspace_api.mjs';
+import { handleFileImport } from './file_import.mjs';
 
 const args = process.argv.slice(2);
 function getArg(name, short, def) {
@@ -26,7 +26,7 @@ function getArg(name, short, def) {
 
 if (args.includes('--help') || args.includes('-h')) {
 	console.log(`HTTPS development server for ./dist
-Usage: node scripts/serve-dist.mjs [options]
+Usage: node studio/server/serve-dist.mjs [options]
 Options:
   --site <path>         Mount the packaged game library at / alongside development files
   --build-store <path>  Artifact and job store (default: .bmsx/builds)
@@ -84,27 +84,27 @@ const workspaceSession = new WorkspaceHttpSession(host, projectRoot);
 // The existing plain-Node entry owns its TypeScript support, not a separate launch mode.
 // Constructing the endpoint starts no process and opens no account profile.
 await import('tsx');
-const { serveStudioPage, STUDIO_PAGE_ROUTES } = await import('./dev/studio_page.ts');
-const { PROCESS_SCOPE_SUPPORTED } = await import('../hosts/node/process_scope/product.ts');
-/** @type {import('../ide/common/studio_configuration.ts').StudioConfiguration} */
+const { serveStudioPage, STUDIO_PAGE_ROUTES } = await import('./studio_page.ts');
+const { PROCESS_SCOPE_SUPPORTED } = await import('../../hosts/node/process_scope/product.ts');
+/** @type {import('../common/studio_configuration.ts').StudioConfiguration} */
 const studioConfiguration = {
 	workspace: { kind: 'http', baseUrl: '' },
 	assistant: PROCESS_SCOPE_SUPPORTED ? '' : undefined,
 	conversations: '', server: { baseUrl: '', tools: true, builds: true, projects: true },
 };
-const { CodexObserverHttpApi } = await import('../ide/node/codex/observer_http.ts');
-const { AssistantHttpApi } = await import('../ide/node/assistant/http_api.ts');
-const { CodexSession } = await import('../ide/node/codex/session.ts');
-const { StudioSessions } = await import('../ide/node/studio/sessions.ts');
-const { StudioMcpApi } = await import('../ide/node/studio/mcp.ts');
-const { openUrlInBrowser } = await import('../hosts/node/common/open_url.ts');
-const { STUDIO_TOOLS } = await import('../ide/workbench/services/assistant/tool_catalog.ts');
+const { CodexObserverHttpApi } = await import('../node/codex/observer_http.ts');
+const { AssistantHttpApi } = await import('../node/assistant/http_api.ts');
+const { CodexSession } = await import('../node/codex/session.ts');
+const { StudioSessions } = await import('../node/studio/sessions.ts');
+const { StudioMcpApi } = await import('../node/studio/mcp.ts');
+const { openUrlInBrowser } = await import('../../hosts/node/common/open_url.ts');
+const { STUDIO_TOOLS } = await import('../workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
-const { DEFAULT_BUILD_STORE } = await import('./rompacker/artifacts.ts');
-const { StudioBuildJobs } = await import('../ide/node/builds/jobs.ts');
-const { handleBuildRequest } = await import('../ide/node/builds/api.ts');
-const { WorkspaceProjects } = await import('../ide/node/workspace/projects.ts');
-const { handleProjectRequest } = await import('../ide/node/workspace/projects_api.ts');
+const { DEFAULT_BUILD_STORE } = await import('../../scripts/rompacker/artifacts.ts');
+const { StudioBuildJobs } = await import('../node/builds/jobs.ts');
+const { handleBuildRequest } = await import('../node/builds/api.ts');
+const { WorkspaceProjects } = await import('../node/workspace/projects.ts');
+const { handleProjectRequest } = await import('../node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))));
 const buildJobs = await StudioBuildJobs.open(projectRoot, path.resolve(getArg('build-store', null, path.join(projectRoot, DEFAULT_BUILD_STORE))), projects);
 const studioSessions = new StudioSessions(buildJobs);
@@ -292,7 +292,7 @@ server.listen(port, host, () => {
 	console.log(`Studio APIs: same-origin, session-authorized; ${PROCESS_SCOPE_SUPPORTED ? 'Codex starts on Connect' : `embedded Codex unavailable on ${process.platform}`}`);
 	console.log(`Studio MCP: https://127.0.0.1:${port}/__bmsx__/mcp (existing CLI conversations; no Studio login required)`);
 	console.log('Studio MCP can explicitly start isolated headless Studios from completed workspace builds; no browser window required.');
-	console.log(`Studio Codex: node scripts/dev/studio-codex.mjs -- --server https://127.0.0.1:${port} (requires native Studio tools)`);
+	console.log(`Studio Codex: node studio/server/studio-codex.mjs -- --server https://127.0.0.1:${port} (requires native Studio tools)`);
 	if ((host === '0.0.0.0' || host === '::') && ips.length) {
 		console.log('On your LAN:');
 		for (const ip of ips) console.log(`  https://${ip}:${port}/`);

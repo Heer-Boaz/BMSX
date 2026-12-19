@@ -1,6 +1,6 @@
 -- Studio reads this module in place while the guest is suspended (same build,
 -- read-only): `objects` through world.visit_admitted_components and the
--- cartlib_world_objects_revision word (ide/workbench/contrib/actor_lab/runtime.ts,
+-- cartlib_world_objects_revision word (studio/workbench/contrib/actor_lab/runtime.ts,
 -- world_outliner.ts), `definitions` through world.definition and gameplay_time
 -- through world.gameplay_time_ms. Rename them together with those readers.
 -- world.lua

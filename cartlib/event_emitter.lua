@@ -253,7 +253,7 @@ end
 -- listeners added during dispatch start with the next emission.
 -- Studio observes formal arguments, not their spellings: self=0, event=1,
 -- emitter=2, payload=3, emitter identity=4, bound once per installed image
--- (ide/runtime/event_history.ts). Keep the formal order with that reader.
+-- (studio/runtime/event_history.ts). Keep the formal order with that reader.
 function event_emitter:emit(event_type, emitter, payload, emitter_id)
 	blua32.trace(self, 'event.emit', event_type, emitter_id, payload)
 	local scope<const> = self._scoped_listeners[event_type]

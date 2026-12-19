@@ -1,5 +1,5 @@
 import { escapeAttribute } from 'entities';
-import type { StudioConfiguration } from '../../ide/common/studio_configuration';
+import type { StudioConfiguration } from '../common/studio_configuration';
 
 export const STUDIO_CONFIGURATION_ELEMENT = '<meta id="bmsx-studio-configuration" data-settings="{{STUDIO_CONFIGURATION}}">';
 export const STANDALONE_STUDIO_CONFIGURATION: StudioConfiguration = { workspace: { kind: 'browser' } };

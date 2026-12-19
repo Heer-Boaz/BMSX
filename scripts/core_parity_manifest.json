@@ -17,7 +17,7 @@
 		},
 		{
 			"pattern": "machine/ts/common/pool.ts",
-			"category": "ide",
+			"category": "studio",
 			"reason": "studio_intellisense_diagnostic_pool"
 		},
 		{
@@ -967,10 +967,10 @@
 				"toolchain/ts/lua/compiler/program_object.ts",
 				"toolchain/ts/lua/compiler/passes",
 				"toolchain/ts/lua/compiler/optimizer",
-				"ide/runtime/source_registry.ts",
-				"ide/runtime/program_sources.ts",
-				"ide/runtime/lua_pipeline.ts",
-				"ide/runtime/sources.ts",
+				"studio/runtime/source_registry.ts",
+				"studio/runtime/program_sources.ts",
+				"studio/runtime/lua_pipeline.ts",
+				"studio/runtime/sources.ts",
 				"toolchain/ts/rompack/blua32_linker.ts",
 				"toolchain/ts/rompack/blua32_tail.ts",
 				"toolchain/ts/rompack/rom_prefix_layout.ts"
@@ -979,9 +979,9 @@
 				"machine/cpp/lua/syntax",
 				"machine/ts/machine/program",
 				"machine/cpp/machine/program",
-				"ide/language/lua/interpreter",
-				"ide/runtime/lua_tooling.ts",
-				"ide/runtime/native_bridge.ts",
+				"studio/language/lua/interpreter",
+				"studio/runtime/lua_tooling.ts",
+				"studio/runtime/native_bridge.ts",
 				"machine/ts/machine/runtime/host/native_bridge.ts",
 				"machine/ts/machine/runtime/resume_snapshot.ts"
 			],
@@ -1004,7 +1004,7 @@
 				"hosts/libretro/runtime_error.cpp"
 			],
 			"absent": [
-				"ide/runtime/blua32_media.ts",
+				"studio/runtime/blua32_media.ts",
 				"machine/ts/machine/cpu/blua32_symbols.ts",
 				"machine/ts/machine/cpu/disassembler.ts",
 				"machine/ts/machine/cpu/source_text.ts",
@@ -1682,7 +1682,7 @@
 			"reason": "gles2_device_quantize_draw_must_reuse_retained_resources_without_heap_work"
 		},
 		{
-			"file": "ide/runtime/overlay_renderer.ts",
+			"file": "studio/runtime/overlay_renderer.ts",
 			"functions": [
 				"endFrame"
 			],

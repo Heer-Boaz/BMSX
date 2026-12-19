@@ -5,7 +5,7 @@
 		"cppHeaderFilter": ".*"
 	},
 	"architecture": {
-		"rootSegment": "ide",
+		"rootSegment": "studio",
 		"layers": ["common", "language", "runtime", "terminal", "editor", "workbench"],
 		"rules": [
 			{

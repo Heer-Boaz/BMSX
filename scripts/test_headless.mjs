@@ -51,7 +51,7 @@ try {
 				...process.env,
 				BMSX_TEST_NATIVE_BUILD_DIR: release,
 			});
-			await run('Studio tests', process.execPath, ['ide/tests/run.mjs']);
+			await run('Studio tests', process.execPath, ['studio/tests/run.mjs']);
 		}
 	});
 	const replay = bios.then(ready => {

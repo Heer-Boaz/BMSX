@@ -21,7 +21,7 @@ const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const pixelParity = (...args) => [node, 'scripts/render/pixel_parity.mjs', ...args];
-const studioTests = [node, 'ide/tests/run.mjs'];
+const studioTests = [node, 'studio/tests/run.mjs'];
 const cartlibTests = [node, 'cartlib/tests/run.mjs'];
 
 function operands(usage, count, args) {
@@ -53,10 +53,10 @@ const suites = {
 		about: 'headless areas, rewind and the BIOS builtins', usage: 'headless <native-release-build>',
 		steps: [[node, 'scripts/test_headless.mjs']],
 	},
-	'ide-authoring': {
+	'studio-authoring': {
 		about: 'headless Studio authoring',
 		steps: [product('node-headless-tooling', '--debug'), bios, debugCart('edit_restart_test'),
-			[node, '--test', '--test-concurrency=1', 'ide/tests/user_io_authoring.mjs']],
+			[node, '--test', '--test-concurrency=1', 'studio/tests/user_io_authoring.mjs']],
 	},
 
 	// One built cart on the headless tooling host
@@ -96,7 +96,7 @@ if (Object.hasOwn(suites, name)) {
 		steps = suite.steps.slice();
 		steps.push([...steps.pop(), ...args]);
 	}
-} else if (name.startsWith('ide/')) {
+} else if (name.startsWith('studio/')) {
 	steps = [[...studioTests, name, ...args]];
 } else if (name.startsWith('cartlib/')) {
 	steps = [[...cartlibTests, name, ...args]];

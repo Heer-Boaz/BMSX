@@ -1,4 +1,5 @@
 import { access, copyFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 import { build, type BuildOptions } from 'esbuild';
@@ -13,7 +14,10 @@ import {
 const NODE_PLAYER_ENTRY_PATH = 'scripts/bootrom/platforms/node_entry.ts';
 const NODE_LAUNCH_PATH = 'scripts/bootrom/platforms/node_launch.ts';
 const NODE_OPTION_VALUES_PATH = 'scripts/bootrom/platforms/node_option_values.ts';
-const NODE_TOOLING_ENTRY_PATH = 'ide/node/tooling/node_tooling_entry.ts';
+// Studio's entry points, by package name through its exports.
+const packages = createRequire(import.meta.url);
+const NODE_TOOLING_ENTRY_PATH = packages.resolve('studio/node/tooling/node_tooling_entry');
+const GRAPH_LAYOUT_WORKER_PATH = packages.resolve('studio/node/graph_layout_worker.cjs');
 const NODE_PLAYER_SOURCE_ROOTS = [
 	'hosts/node',
 	'hosts/fonts',
@@ -31,7 +35,7 @@ const NODE_TOOLING_SOURCE_ROOTS = [
 	'hosts/fonts',
 	'package.json',
 	'hosts/common',
-	'ide',
+	'studio',
 	'package-lock.json',
 	'machine/ts',
 	'runtime',
@@ -102,17 +106,17 @@ export async function buildNodeHeadlessTooling(options: NodeProductBuildOptions)
 		javascriptProductFilename('node-headless-tooling', options.debug),
 	);
 	if (!options.force && !await productNeedsRebuild(outPath, NODE_TOOLING_SOURCE_ROOTS)
-		&& !await productNeedsRebuild('dist/graph-layout.node-worker.cjs', ['ide/node/graph_layout_worker.cjs', 'package-lock.json'])
+		&& !await productNeedsRebuild('dist/graph-layout.node-worker.cjs', [GRAPH_LAYOUT_WORKER_PATH, 'package-lock.json'])
 		&& !await productNeedsRebuild('dist/program-check.node-worker.cjs', NODE_TOOLING_SOURCE_ROOTS)) {
 		return;
 	}
 
 	await mkdir(join(process.cwd(), 'dist'), { recursive: true });
-	await build({ entryPoints: ['ide/node/graph_layout_worker.cjs'], outfile: 'dist/graph-layout.node-worker.cjs',
+	await build({ entryPoints: [GRAPH_LAYOUT_WORKER_PATH], outfile: 'dist/graph-layout.node-worker.cjs',
 		bundle: true, platform: 'node', target: 'node22', format: 'cjs', legalComments: 'eof' });
-	await buildNodeBundle('ide/node/program_check_worker.ts', 'dist/program-check.node-worker.cjs', 'headless', options.debug);
+	await buildNodeBundle(packages.resolve('studio/node/program_check_worker'), 'dist/program-check.node-worker.cjs', 'headless', options.debug);
 	await copyFile('node_modules/elkjs/LICENSE.md', 'dist/elkjs.LICENSE.txt');
-	await copyFile('ide/common/third_party_notices.md', 'dist/studio.THIRD_PARTY_NOTICES.txt');
+	await copyFile(packages.resolve('studio/common/third_party_notices.md'), 'dist/studio.THIRD_PARTY_NOTICES.txt');
 	const inputs = await buildNodeBundle(
 		NODE_TOOLING_ENTRY_PATH,
 		outPath,

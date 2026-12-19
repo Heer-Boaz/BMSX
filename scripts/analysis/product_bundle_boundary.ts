@@ -1,7 +1,7 @@
 import { relative, resolve } from 'node:path';
 
 const PLAYER_FORBIDDEN_SOURCE_PATHS = [
-	'ide/',
+	'studio/',
 	'toolchain/ts/',
 	'scripts/analysis/',
 	'scripts/products/',

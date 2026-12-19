@@ -1,5 +1,5 @@
 /* VS Code fuzzyScore at 7f59d5e01a7fafeba8e83cdfd9d8493f2beeeaca.
- * Copyright (c) Microsoft Corporation. MIT licensed; see ide/common/third_party_notices.md.
+ * Copyright (c) Microsoft Corporation. MIT licensed; see studio/common/third_party_notices.md.
  * Unchanged recurrence/restoration and original 128-character bound. Debug-only
  * printing is removed; local constants and the upstream emoji classifier replace imports.
  */

@@ -340,7 +340,7 @@ Important:
 - use `--capture-dir <dir>` with a headless timeline or guest test to keep its images separate from the source directory; otherwise captures go in the source's sibling `screenshots/` directory
 - `npm test -- cart <rom> <test-file>` is the explicit scenario-test path
 - Lua scenario tests run through the shared
-  `ide/workbench/contrib/scenario_lab/execution_service.ts` owner; the headless
+  `studio/workbench/contrib/scenario_lab/execution_service.ts` owner; the headless
   host only adapts that owner to its frame and capture lifecycle. The packaged
   Lua API exposes `host.press(code, ticks)`, `host.down(code)`,
   `host.up(code)`, `host.at(tick, command)`, `host.capture(label)`, and

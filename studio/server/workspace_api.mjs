@@ -1,7 +1,7 @@
 import { constants } from 'node:fs';
 import { open, readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createWorkspaceDirectory, deleteWorkspaceRecord, publishWorkspaceRecord, WORKSPACE_SAVE_DIRECTORY } from '../../ide/node/workspace/files.mjs';
+import { createWorkspaceDirectory, deleteWorkspaceRecord, publishWorkspaceRecord, WORKSPACE_SAVE_DIRECTORY } from '../node/workspace/files.mjs';
 import { HttpError } from './http_security.mjs';
 import { resolveRootedPath } from './rooted_path.mjs';
 

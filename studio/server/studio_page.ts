@@ -1,8 +1,8 @@
 import { constants } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { StudioConfiguration } from '../../ide/common/studio_configuration';
-import { renderStudioPage, STUDIO_PAGES } from '../products/studio_page';
+import type { StudioConfiguration } from '../common/studio_configuration';
+import { renderStudioPage, STUDIO_PAGES } from '../browser/studio_page';
 import { resolveRootedPath } from './rooted_path.mjs';
 
 export const STUDIO_PAGE_ROUTES: ReadonlyMap<string, string> = new Map(STUDIO_PAGES.map(page => [`/${page.page}`, page.template]));

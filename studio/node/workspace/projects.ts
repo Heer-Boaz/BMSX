@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { load, dump } from 'js-yaml';
 import type { StudioCartridgeProject, StudioProjectAdmission, StudioSourceContext } from '../../common/studio_projects';
-import { resolveRootedPath } from '../../../scripts/dev/rooted_path.mjs';
+import { resolveRootedPath } from '../../server/rooted_path.mjs';
 
 /** Canonical project creation. Builds and opening a machine are separate explicit operations. */
 export class WorkspaceProjects {

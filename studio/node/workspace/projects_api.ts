@@ -2,8 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { relative, sep } from 'node:path';
 import type { WorkspaceProjects } from './projects';
-import { resolveRootedPath } from '../../../scripts/dev/rooted_path.mjs';
-import { HttpError } from '../../../scripts/dev/http_security.mjs';
+import { resolveRootedPath } from '../../server/rooted_path.mjs';
+import { HttpError } from '../../server/http_security.mjs';
 
 /** Untrusted HTTP and tool arguments enter through the same project-name boundary. */
 export function decodeCartridgeTarget(target: unknown): string {

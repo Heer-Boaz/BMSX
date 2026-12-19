@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Serve the player and Studio on the trusted LAN, with the ordinary workspace and Codex APIs.
-# Usage: bash scripts/serve-dist-wsl.sh [--port 8080] [--dir dist] [--spa] [--cache no-store]
+# Usage: bash studio/server/serve-dist-wsl.sh [--port 8080] [--dir dist] [--spa] [--cache no-store]
 
 PORT=8080
 DIR="dist"
@@ -74,5 +74,5 @@ fi
 
 cd "${ROOT_DIR}"
 read -ra windows_addresses <<< "$WIN_IPS"
-node scripts/dev/setup_https.mjs "${windows_addresses[@]}"
-exec node scripts/serve-dist.mjs --dir "${DIR}" --host 0.0.0.0 --port "${PORT}" "${EXTRA_OPTS[@]}"
+node studio/server/setup_https.mjs "${windows_addresses[@]}"
+exec node studio/server/serve-dist.mjs --dir "${DIR}" --host 0.0.0.0 --port "${PORT}" "${EXTRA_OPTS[@]}"

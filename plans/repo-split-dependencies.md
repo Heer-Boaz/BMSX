@@ -633,3 +633,13 @@ code; only the first keeps the linker ignorant of Lua source generation.
    BMSX build details (the `.glsl/.wgsl/.rgba` loaders and the `bmsx-bundle`
    condition of `#bmsx/scalable-font-pixels`); the BMSX package has to carry
    them itself in step 4.
+   Step 2b done (2026-12-19): `ide/` is `studio/`, a workspace package.
+   Its server moved in with it (`scripts/dev` and the serve scripts are
+   `studio/server`, the page renderer `studio/browser/studio_page.ts`).
+   `studio` exports only the entry points the product builder bundles (the
+   browser Studio and its program-check worker, the Node tooling entry and
+   workers, the page renderer, the third-party notices); the builder resolves
+   them by package name. Left for step 4, when the root stops being BMSX:
+   the test dispatcher and `tests/rompacker/product_bundle_boundary.test.ts`
+   name Studio files by repository path; both belong to the composition
+   layer, not to BMSX.
