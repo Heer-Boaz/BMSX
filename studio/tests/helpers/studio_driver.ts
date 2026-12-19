@@ -1,3 +1,4 @@
+import { createHostServices, createPresentedMachine } from '../../../hosts/common/host_machine';
 import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import type { ProgramCheckEngineFactory } from '../../workbench/services/diagnostics/program_check_engine';
 import { asInteger } from '../../../machine/ts/machine/cpu/values/value';
@@ -15,19 +16,13 @@ import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
 import { TEST_STUDIO_CARTRIDGE_CONTEXT_ID } from './studio_source_contexts';
 import { getCodeAreaBounds, resolveTextPositionBounds } from '../../editor/ui/view/view';
 import type { RectBounds } from '../../../machine/ts/common/rect';
-import { HostExecutionControl } from '../../../hosts/common/execution_control';
-import { HostAudioOutput, type AudioOutputPuller } from '../../../hosts/common/audio_output';
-import { HostFrameSession } from '../../../hosts/common/frame_session';
+import { type AudioOutputPuller } from '../../../hosts/common/audio_output';
 import { HostOverlayMenu } from '../../../hosts/common/host_overlay_menu';
 import { HostOnScreenKeyboard } from '../../../hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from '../../../hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard';
 import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
 import type { Input } from '../../../hosts/common/input/manager';
-import { initializeMachineRuntime, initializeMachineVideoPresenter } from '../../../hosts/common/machine_runtime';
-import { RenderPresentationState } from '../../../hosts/common/presentation_state';
-import { HostRewind } from '../../../hosts/common/rewind';
-import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
 import { SystemOutputLog } from '../../../hosts/common/system_output_log';
 import type { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
 import { prepareWorkbenchRuntime } from '../../workbench/machine_runtime';
@@ -86,24 +81,19 @@ export type StudioHost = {
 /** Actual Studio composition and its keyboard/pointer driver; the host is the only difference. */
 export async function createStudioDriver(host: StudioHost) {
 	const { bios, cart, clock, input, display, backend, clipboard } = host;
-	const runtime = initializeMachineRuntime(bios, cart, PSX_MACHINE_SPEC, input);
-	const presenter = initializeMachineVideoPresenter(runtime, display, backend);
+	const machine = createPresentedMachine(bios, cart, PSX_MACHINE_SPEC, input, display, backend);
+	const { runtime, presenter, presentation: screen } = machine;
 	host.layoutDisplay();
 	presenter.crt_postprocessing_enabled = false;
 	let puller: AudioOutputPuller | null = null;
 	const observations = { hostFrames: 0, audioFrames: 0, suspended: false, expectedFaultSequence: 0 };
 	const samples = new Int16Array(2048);
-	const audio = new HostAudioOutput(new HostAudioDevice({
+	const log = new RecordingLogOutput({ log(level, message) { if (level === 3) console.error(message); } });
+	const { audioOutput: audio, runtimeTasks: tasks, execution, rewind, frameSession: session } = createHostServices(machine, new HostAudioDevice({
 		setRuntimeAudioPuller(value) { puller = value; },
 		pumpRuntimeAudio() { if (puller) observations.audioFrames += puller(samples, 960, 48000); },
 		resume() { observations.suspended = false; }, suspend() { observations.suspended = true; }, setEmulationFrameTimeSec() {},
-	}), runtime.machine.audioController, runtime.timing.ufpsScaled);
-	const log = new RecordingLogOutput({ log(level, message) { if (level === 3) console.error(message); } });
-	const tasks = new RuntimeTaskQueue(audio, presenter);
-	const screen = new RenderPresentationState();
-	const execution = new HostExecutionControl(audio);
-	const rewind = new HostRewind(runtime, presenter, screen, tasks, audio, log);
-	const session = new HostFrameSession(runtime.timing.ufpsScaled, clock.now(), rewind, execution);
+	}), clock.now(), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);

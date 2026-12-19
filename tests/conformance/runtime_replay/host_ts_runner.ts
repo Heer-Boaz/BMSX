@@ -1,22 +1,17 @@
+import { createHostServices, createPresentedMachine } from '../../../hosts/common/host_machine';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 
-import { HostExecutionControl, HostPauseReason } from '../../../hosts/common/execution_control';
-import { initializeMachineRuntime, initializeMachineVideoPresenter } from '../../../hosts/common/machine_runtime';
+import { HostPauseReason } from '../../../hosts/common/execution_control';
 import { runHostFrame } from '../../../hosts/common/host_frame';
-import { HostFrameSession } from '../../../hosts/common/frame_session';
 import { HostOverlayMenu, HostMenuExecution } from '../../../hosts/common/host_overlay_menu';
 import { HostOnScreenKeyboard } from '../../../hosts/common/host_on_screen_keyboard';
 import { HostKeyboardInteraction } from '../../../hosts/common/input/host_keyboard_interaction';
 import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard';
 import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
-import { HostRewind } from '../../../hosts/common/rewind';
-import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
-import { RenderPresentationState } from '../../../hosts/common/presentation_state';
-import { HostAudioOutput, type AudioOutputPuller as Puller } from '../../../hosts/common/audio_output';
+import { type AudioOutputPuller as Puller } from '../../../hosts/common/audio_output';
 import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { SystemOutputLog } from '../../../hosts/common/system_output_log';
 import { Input } from '../../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../../hosts/node/headless/input';
@@ -33,15 +28,15 @@ async function main(): Promise<void> {
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, new HeadlessInputHub(), -1);
 	input.connectInputDevice({ id: 'gamepad:0', kind: 'gamepad', gamepadIndex: 0, label: 'CONFORMANCE PAD', vibrationInitialization: null, supportsVibration: false, setVibration() {} });
-	const runtime = initializeMachineRuntime(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input);
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	let vramCaptures = 0;
 	let restores = 0;
-	runtime.onStateRestored = () => { restores += 1; };
 	const captureVram = backend.captureGxGpuVramSnapshot.bind(backend);
 	backend.captureGxGpuVramSnapshot = gpu => { vramCaptures += 1; captureVram(gpu); };
 	const video = new OffscreenVideoOutput(256, 212);
-	const presenter = initializeMachineVideoPresenter(runtime, video, backend);
+	const machine = createPresentedMachine(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input, video, backend);
+	const { runtime, presenter, presentation } = machine;
+	runtime.onStateRestored = () => { restores += 1; };
 	presenter.crt_postprocessing_enabled = false;
 	let puller: Puller | null = null;
 	let audioFrames = 0;
@@ -60,19 +55,13 @@ async function main(): Promise<void> {
 		suspend() { suspensions += 1; },
 		setEmulationFrameTimeSec(_seconds: number) {},
 	};
-	const audioOutput = new HostAudioOutput(new HostAudioDevice(sink), runtime.machine.audioController, runtime.timing.ufpsScaled);
 	const errors: string[] = [];
 	const log = { log(level: number, message: string) { if (level === 3) errors.push(message); } };
-	const tasks = new RuntimeTaskQueue(audioOutput, presenter);
-	const presentation = new RenderPresentationState();
-	const execution = new HostExecutionControl(audioOutput);
-	const rewind = new HostRewind(runtime, presenter, presentation, tasks, audioOutput, log);
-	const session = new HostFrameSession(runtime.timing.ufpsScaled, clock.now(), rewind, execution);
+	const { audioOutput, runtimeTasks: tasks, execution, rewind, frameSession: session, systemOutput: output } = createHostServices(machine, new HostAudioDevice(sink), clock.now(), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
-	const output = new SystemOutputLog();
 	const history = runtime.history;
 	const frame = async () => {
 		const publishedSequence = presenter.gameFrameSequence;

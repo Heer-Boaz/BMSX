@@ -2,7 +2,7 @@ import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { gxGpuDisplayModeScreenWidth, gxGpuVerticalVisibleLines } from '../../machine/ts/machine/devices/gx/gpu_display';
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { Input } from './input/manager';
+import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { RenderPassLibrary } from '../../machine/ts/render/backend/pass/library';
 import { Font } from '../../machine/ts/render/shared/bmsx_font';
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
@@ -14,16 +14,14 @@ export function initializeMachineRuntime(
 	systemRom: Uint8Array,
 	cartridgeRom: Uint8Array | null,
 	machineModel: MachineModelSpec,
-	input: Input,
+	input: InputControllerInputSource,
 ): Runtime {
 	const systemImage = parseSystemRomImage(systemRom);
-	const runtime = new Runtime({
+	return new Runtime({
 		systemRomBytes: systemImage.bytes,
 		cartridge: cartridgeMediaFromImage(cartridgeRom),
 		machineModel,
 	}, input);
-	input.setFrameDurationMs(runtime.timing.frameDurationMs);
-	return runtime;
 }
 
 export function initializeMachineVideoPresenter(

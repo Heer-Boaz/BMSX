@@ -17,9 +17,6 @@ import { WorkspaceEditReviewInput } from '../workbench/contrib/edit_review/edito
 import { StudioHttpSession } from './http_session';
 import { BrowserGraphLayoutEngine } from './graph_layout';
 import { BrowserProgramCheckEngine } from './program_check';
-import { HostExecutionControl } from '../../hosts/common/execution_control';
-import { HostRewind } from '../../hosts/common/rewind';
-import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import {
 	completeBrowserBoot,
 	prepareBrowserStartup,
@@ -35,25 +32,9 @@ import { ScopedKeyValueStorage } from '../workspace/key_value_storage';
 import type { StudioConfiguration } from '../common/studio_configuration';
 import { IdeMicrotaskQueue } from '../common/microtask_queue';
 import { prepareWorkbenchRuntime } from '../workbench/machine_runtime';
-import { bindBrowserFullscreenShortcut } from '../../hosts/browser/fullscreen';
-import { BrowserOnscreenKeyboard } from '../../hosts/browser/onscreen_keyboard';
-import { BrowserHostControls } from '../../hosts/browser/host_controls';
-import { BROWSER_KEYBOARD_PAGES } from '../../hosts/browser/onscreen_keyboard_layout';
-import { OnScreenKeyboard } from '../../hosts/common/input/on_screen_keyboard';
-import { HostKeyboardInteraction } from '../../hosts/common/input/host_keyboard_interaction';
 import { persistWorkspaceSessionLocally } from '../workbench/workspace/storage';
-import {
-	initializeMachineRuntime,
-	initializeMachineVideoPresenter,
-} from '../../hosts/common/machine_runtime';
-import { HostAudioOutput } from '../../hosts/common/audio_output';
-import { HostAudioDevice } from '../../hosts/common/audio_device';
-import { HostFrameRunResult } from '../../hosts/common/host_frame';
-import { HostFrameSession } from '../../hosts/common/frame_session';
-import { HostOverlayMenu, HostOverlayOutcome } from '../../hosts/common/host_overlay_menu';
-import { RenderPresentationState } from '../../hosts/common/presentation_state';
-import { SystemOutputLog } from '../../hosts/common/system_output_log';
 import { runWorkbenchHostFrame } from '../workbench/host_frame';
+import { createBrowserMachine, runBrowserFrames } from '../../hosts/browser/machine';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
@@ -94,7 +75,7 @@ async function startBrowserStudio(): Promise<void> {
 			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom),
 				configuration.workspace.kind === 'http' ? httpSession(configuration.workspace.baseUrl) : undefined)
 			: published;
-		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media, 'fit');
+		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media);
 		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt
@@ -111,51 +92,8 @@ async function startBrowserStudio(): Promise<void> {
 		const workspaceFiles = workspace.kind === 'browser' ? browserFiles! : new HttpWorkspaceRecordProvider(httpSession(workspace.baseUrl));
 		const storage = workspace.kind === 'browser'
 			? new ScopedKeyValueStorage(window.localStorage, 'bmsx.standalone:') : window.localStorage;
-		const runtime = initializeMachineRuntime(
-			options.systemRom,
-			options.cartridgeRom,
-			options.machineModel,
-			options.input,
-		);
-		const presenter = initializeMachineVideoPresenter(
-			runtime,
-			options.videoOutput,
-			options.videoBackend,
-		);
-		const audioOutput = new HostAudioOutput(
-			new HostAudioDevice(options.audio),
-			runtime.machine.audioController,
-			runtime.timing.ufpsScaled,
-		);
-		const systemOutput = new SystemOutputLog();
-		const runtimeTasks = new RuntimeTaskQueue(audioOutput, presenter);
-		const presentation = new RenderPresentationState();
-		const execution = new HostExecutionControl(audioOutput);
-		const rewind = new HostRewind(runtime, presenter, presentation, runtimeTasks, audioOutput, options.logOutput);
-		const session = new HostFrameSession(
-			runtime.timing.ufpsScaled,
-			options.clock.now(),
-			rewind,
-			execution,
-		);
-		const keyboardModel = new OnScreenKeyboard(options.input, BROWSER_KEYBOARD_PAGES);
-		const keyboardInteraction = new HostKeyboardInteraction(options.input, keyboardModel, presenter, undefined);
-		const hostOverlayMenu = new HostOverlayMenu(
-			presenter,
-			runtime,
-			options.input,
-			rewind,
-			execution,
-			keyboardInteraction,
-			options.menuOptions,
-		);
-		options.browserInput.setOnscreenKeyboard(new BrowserOnscreenKeyboard(
-			document, keyboardModel, () => hostOverlayMenu.dismiss(HostOverlayOutcome.Cancel),
-		));
-		options.browserInput.setForegroundPointerCapture(keyboardInteraction.capturesPointer);
-		options.browserInput.setHostControls(new BrowserHostControls(
-			document, hostOverlayMenu.requestToggleKeyboard, hostOverlayMenu.requestToggleMenu,
-		));
+		const machine = createBrowserMachine(options);
+		const { runtime, presenter, audioOutput, systemOutput, runtimeTasks, presentation, execution, rewind, frameSession, hostOverlayMenu } = machine;
 		const clipboard = new BrowserClipboard();
 		const ide = await prepareWorkbenchRuntime(
 			sourceMedia,
@@ -196,17 +134,6 @@ async function startBrowserStudio(): Promise<void> {
 		options.browserInput.setNativeWheelHandler(event => ide.editor.dispatchWheel(event));
 		if (workspace.kind === 'http') ide.editor.importFiles = (directory, signal) => importWorkspaceFiles(httpSession(workspace.baseUrl), directory, signal);
 		systemOutput.flush(runtime, options.logOutput);
-		bindBrowserFullscreenShortcut(
-			options.input,
-			execution,
-			options.logOutput,
-		);
-		window.addEventListener('beforeunload', (event) => {
-			if (!BMSX_BROWSER_DEBUG) {
-				event.preventDefault();
-				event.returnValue = 'Are you sure you want to exit this awesome game?';
-			}
-		});
 		window.addEventListener('pagehide', (event) => {
 			ide.editor.assistant.disconnect();
 			ide.editor.observedConversation.disconnect();
@@ -223,30 +150,12 @@ async function startBrowserStudio(): Promise<void> {
 		// Keep the lease for this document's lifetime, including a cached page.
 		// The browser releases it when the document dies, not merely on pagehide.
 		window.addEventListener('pageshow', event => { if (event.persisted) browserSession.activate(); });
-		runtime.frameScheduler.clearQueuedTime();
-		const frameLoop = options.frames.start((currentTime) => {
-			options.browserInput.poll(currentTime);
-			const result = runWorkbenchHostFrame(
-				session,
-				runtime,
-				presenter,
-				options.input,
-				audioOutput,
-				systemOutput,
-				options.logOutput,
-				ide,
-				presentation,
-				hostOverlayMenu,
-				currentTime,
-			);
+		runBrowserFrames(options, machine, currentTime => {
+			const result = runWorkbenchHostFrame(frameSession, runtime, presenter, options.input, audioOutput, systemOutput,
+				options.logOutput, ide, presentation, hostOverlayMenu, currentTime);
 			textInput.refresh();
 			ui.afterFrame(presenter.presentationSequence);
-			if (result === HostFrameRunResult.ExitRequested) {
-				window.close();
-				if (window.closed) {
-					frameLoop.stop();
-				}
-			}
+			return result;
 		});
 		document.title = `${workspaceContext.projectRoot}${buildRequest === null ? '' : ` [opened ${buildRequest.slice(0, 12)}]`} - BMSX Studio`;
 		const server = configuration.server;

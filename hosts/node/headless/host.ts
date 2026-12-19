@@ -1,13 +1,11 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { HostAudioDevice } from '../../common/audio_device';
-import { HostAudioOutput } from '../../common/audio_output';
 import type { HostClock } from '../../common/clock';
-import { HostExecutionControl } from '../../common/execution_control';
 import type { FrameLoop } from '../../common/frame_loop';
-import { HostFrameSession } from '../../common/frame_session';
 import { HostFrameRunResult } from '../../common/host_frame';
+import { HostAudioDevice } from '../../common/audio_device';
+import { createHostServices, createPresentedMachine } from '../../common/host_machine';
 import { HostOnScreenKeyboard } from '../../common/host_on_screen_keyboard';
 import { HostOverlayMenu } from '../../common/host_overlay_menu';
 import { HostKeyboardInteraction } from '../../common/input/host_keyboard_interaction';
@@ -15,12 +13,7 @@ import { Input } from '../../common/input/manager';
 import { OnScreenKeyboard } from '../../common/input/on_screen_keyboard';
 import { NATIVE_KEYBOARD_PAGES } from '../../common/input/on_screen_keyboard_keys';
 import { ConsoleLogOutput } from '../../common/log';
-import { initializeMachineRuntime, initializeMachineVideoPresenter } from '../../common/machine_runtime';
 import { OffscreenVideoOutput } from '../../common/offscreen_video_output';
-import { RenderPresentationState } from '../../common/presentation_state';
-import { HostRewind } from '../../common/rewind';
-import { RuntimeTaskQueue } from '../../common/runtime_task_queue';
-import { SystemOutputLog } from '../../common/system_output_log';
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { DiscardingAudioSink } from '../common/discarding_audio';
@@ -58,21 +51,15 @@ export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8
 	const input = new Input(clock, inputHub, -1);
 	const videoOutput = new OffscreenVideoOutput(256, 212);
 	const videoBackend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	const runtime = initializeMachineRuntime(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input);
-	const presenter = initializeMachineVideoPresenter(runtime, videoOutput, videoBackend);
-	const audioOutput = new HostAudioOutput(new HostAudioDevice(new DiscardingAudioSink()), runtime.machine.audioController, runtime.timing.ufpsScaled);
 	const logOutput = new ConsoleLogOutput();
-	const systemOutput = new SystemOutputLog();
-	const runtimeTasks = new RuntimeTaskQueue(audioOutput, presenter);
-	const presentation = new RenderPresentationState();
-	const execution = new HostExecutionControl(audioOutput);
-	const rewind = new HostRewind(runtime, presenter, presentation, runtimeTasks, audioOutput, logOutput);
-	const frameSession = new HostFrameSession(runtime.timing.ufpsScaled, clock.now(), rewind, execution);
+	const machine = createPresentedMachine(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input, videoOutput, videoBackend);
+	const services = createHostServices(machine, new HostAudioDevice(new DiscardingAudioSink()), clock.now(), logOutput);
+	const { runtime, presenter } = machine;
+	const { rewind, execution } = services;
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, new HostOnScreenKeyboard(presenter, keyboardModel));
 	const hostOverlayMenu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
-	return { inputHub, input, videoOutput, videoBackend, runtime, presenter, audioOutput, logOutput, systemOutput,
-		runtimeTasks, presentation, execution, rewind, frameSession, hostOverlayMenu };
+	return { ...machine, ...services, inputHub, input, videoOutput, videoBackend, logOutput, hostOverlayMenu };
 }
 
 export type HeadlessMachine = ReturnType<typeof createHeadlessMachine>;

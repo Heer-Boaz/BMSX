@@ -1,20 +1,20 @@
-import { Runtime } from '../../machine/ts/machine/runtime/runtime';
+import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import type { MachineModelSpec } from '../../machine/ts/spec/bmsx/model';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
-import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
-import { initializeMachineVideoPresenter } from '../../hosts/common/machine_runtime';
+import { createPresentedMachine } from '../../hosts/common/host_machine';
+import { serviceNextGxBackendRequest } from '../../hosts/common/machine_step';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import { RenderPresentationState } from '../../hosts/common/presentation_state';
+import type { RenderPresentationState } from '../../hosts/common/presentation_state';
 import { FrameBitmap } from './frame_bitmap';
 
-/** Owns an independently clocked machine and its lazy offscreen output, with no test or UI policy. */
+/** Owns an independently clocked machine and its offscreen output, with no test or UI policy. */
 export class OffscreenMachine<TInput extends InputControllerInputSource> {
 	public readonly runtime: Runtime;
-	public readonly presentation = new RenderPresentationState();
-	private videoBackend: HeadlessGPUBackend | null = null;
-	private videoPresenter: VideoPresenter | null = null;
+	public readonly presenter: VideoPresenter;
+	public readonly presentation: RenderPresentationState;
+	public readonly backend: HeadlessGPUBackend;
 	private frames: FrameBitmap | undefined;
 
 	public constructor(
@@ -23,23 +23,11 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 		machineModel: MachineModelSpec,
 		public readonly input: TInput,
 	) {
-		this.runtime = new Runtime({ systemRomBytes: systemRom, cartridge: cartridgeMediaFromImage(cartridgeRom), machineModel }, input);
+		this.backend = new HeadlessGPUBackend(256, 212, machineModel.gxGpuVramBytes);
+		({ runtime: this.runtime, presenter: this.presenter, presentation: this.presentation }
+			= createPresentedMachine(systemRom, cartridgeRom, machineModel, input, new OffscreenVideoOutput(256, 212), this.backend));
+		this.presenter.crt_postprocessing_enabled = false;
 		this.runtime.boot();
-	}
-
-	public get backend(): HeadlessGPUBackend {
-		if (this.videoBackend === null) {
-			this.videoBackend = new HeadlessGPUBackend(256, 212, this.runtime.model.gxGpuVramBytes);
-		}
-		return this.videoBackend;
-	}
-
-	public get presenter(): VideoPresenter {
-		if (this.videoPresenter === null) {
-			this.videoPresenter = initializeMachineVideoPresenter(this.runtime, new OffscreenVideoOutput(256, 212), this.backend);
-			this.videoPresenter.crt_postprocessing_enabled = false;
-		}
-		return this.videoPresenter;
 	}
 
 	/** Subscribe before admission; only subsequent completed frames are published. */
@@ -50,15 +38,12 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 
 	public serviceBackend(): void {
 		const gpu = this.runtime.machine.gxGpu;
-		if (gpu.backendServicePending()) {
-			if (gpu.backendCommandDrainPending()) this.backend.executeGxGpuCommandDrain(gpu);
-			else this.backend.executeGxGpuReadback(gpu);
-		} else if (this.runtime.machine.systemController.cpuHeld()
-			&& gpu.readDeviceOutput().commandBuffer.commandCount !== 0) {
+		if (gpu.backendServicePending()) serviceNextGxBackendRequest(this.runtime, this.backend);
+		else if (this.runtime.machine.systemController.cpuHeld() && gpu.readDeviceOutput().commandBuffer.commandCount !== 0) {
 			// Supervisor quiescence also retires completed draws when no frame is being presented.
 			this.backend.executeGxGpuCommandDrain(gpu);
-		} else return;
-		this.runtime.frameScheduler.synchronizeBackendService();
+			this.runtime.frameScheduler.synchronizeBackendService();
+		}
 	}
 
 	public advanceGame(cycles: number): boolean {
@@ -93,13 +78,13 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 	/** Reset the installed console without reallocating its memory or video backend. */
 	public reboot(): void {
 		this.runtime.rebootSystem();
-		this.presentation.reset(this.videoPresenter, this.runtime);
+		this.presentation.reset(this.presenter, this.runtime);
 		this.frames?.dispose();
 	}
 
 	public dispose(): void {
 		this.runtime.machine.cpu.setExecutionHook(null, 0, 0);
 		this.frames?.dispose();
-		this.videoPresenter?.dispose();
+		this.presenter.dispose();
 	}
 }

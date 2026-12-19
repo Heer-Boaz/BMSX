@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
@@ -17,7 +16,7 @@ if (args[0] === '--help') {
 			|| server.pathname !== '/' || server.search !== '' || server.hash !== '') {
 			throw new Error('--server requires an HTTPS server origin, without credentials, path, query or fragment.');
 		}
-		const root = await realpath(fileURLToPath(new URL('../../', import.meta.url)));
+		const root = await realpath(process.cwd());
 		const endpoint = new URL('/__bmsx__/mcp', server).href;
 		// The native headers helper deliberately does not inherit arbitrary environment.
 		// This is a non-secret shell argument, serialized for the helper's actual shell.

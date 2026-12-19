@@ -1,12 +1,13 @@
-import { HostAudioOutput } from '../../hosts/common/audio_output';
+import type { HostAudioOutput } from '../../hosts/common/audio_output';
 import type { HostAudioDevice } from '../../hosts/common/audio_device';
 import { HostExecutionControl, HostPauseReason } from '../../hosts/common/execution_control';
 import { executeHostUpdate } from '../../hosts/common/machine_step';
-import { HostFrameSession } from '../../hosts/common/frame_session';
+import type { HostFrameSession } from '../../hosts/common/frame_session';
 import type { LogOutput } from '../../hosts/common/log';
-import { HostRewind } from '../../hosts/common/rewind';
-import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { SystemOutputLog } from '../../hosts/common/system_output_log';
+import type { HostRewind } from '../../hosts/common/rewind';
+import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
+import { createHostServices } from '../../hosts/common/host_machine';
+import type { SystemOutputLog } from '../../hosts/common/system_output_log';
 import { RuntimeRestoreOrigin } from '../../machine/ts/machine/runtime/save_state';
 import type { BuiltFixtureProgram } from '../testing/fixture_media';
 import { createRuntimeFaultState, hasActiveRuntimeFault, readSupervisorFaultReport } from '../runtime/fault_state';
@@ -50,7 +51,7 @@ export class PlayRuntimeSession implements PlaySession {
 	public readonly currentBlua32Media: Blua32InstalledMedia;
 	private readonly fault = createRuntimeFaultState();
 	public failure: PlaySessionFailure | undefined;
-	private readonly systemOutput = new SystemOutputLog();
+	private readonly systemOutput: SystemOutputLog;
 	private stopRequested = false;
 	private closing = false;
 	private closeOperation: Promise<void> | undefined;
@@ -61,12 +62,9 @@ export class PlayRuntimeSession implements PlaySession {
 		const runtime = target.runtime;
 		this.frames = target.frameOutput;
 		this.guest = new SuspendedGuestSession(runtime);
-		this.audio = new HostAudioOutput(device, runtime.machine.audioController, runtime.timing.ufpsScaled);
-		this.execution = new HostExecutionControl(this.audio);
+		({ audioOutput: this.audio, execution: this.execution, runtimeTasks: this.tasks, rewind: this.rewind, frameSession: this.frameSession,
+			systemOutput: this.systemOutput } = createHostServices(target, device, 0, log));
 		this.execution.setPauseReason(HostPauseReason.AwaitingLaunch, true);
-		this.tasks = new RuntimeTaskQueue(this.audio, target.presenter);
-		this.rewind = new HostRewind(runtime, target.presenter, target.presentation, this.tasks, this.audio, log);
-		this.frameSession = new HostFrameSession(runtime.timing.ufpsScaled, 0, this.rewind, this.execution);
 		this.currentBlua32Media = program.sourceMedia;
 		this.instructionObservers = new RuntimeInstructionObservers(runtime.machine.cpu);
 		this.actorFrames = new ActorRenderFrames(runtime, this, this.guest, this.instructionObservers);

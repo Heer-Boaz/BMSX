@@ -4,34 +4,14 @@ import { NodeProgramCheckEngine } from '../program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
 import { parentPort, workerData, Worker } from 'node:worker_threads';
-import { HostAudioDevice } from '../../../hosts/common/audio_device';
-import { HostAudioOutput } from '../../../hosts/common/audio_output';
-import { HostExecutionControl } from '../../../hosts/common/execution_control';
-import { HostFrameSession } from '../../../hosts/common/frame_session';
 import { HostFrameRunResult } from '../../../hosts/common/host_frame';
-import { HostOverlayMenu } from '../../../hosts/common/host_overlay_menu';
-import { HostOnScreenKeyboard } from '../../../hosts/common/host_on_screen_keyboard';
-import { HostKeyboardInteraction } from '../../../hosts/common/input/host_keyboard_interaction';
-import { OnScreenKeyboard } from '../../../hosts/common/input/on_screen_keyboard';
-import { NATIVE_KEYBOARD_PAGES } from '../../../hosts/common/input/on_screen_keyboard_keys';
 import { RemoteInput } from '../../../hosts/common/input/remote_input';
-import { Input } from '../../../hosts/common/input/manager';
-import { ConsoleLogOutput } from '../../../hosts/common/log';
-import { initializeMachineRuntime, initializeMachineVideoPresenter } from '../../../hosts/common/machine_runtime';
-import { OffscreenVideoOutput } from '../../../hosts/common/offscreen_video_output';
-import { RenderPresentationState } from '../../../hosts/common/presentation_state';
-import { HostRewind } from '../../../hosts/common/rewind';
-import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
-import { SystemOutputLog } from '../../../hosts/common/system_output_log';
 import type { StudioHeadlessCloseResult } from '../../common/studio_tools';
-import { DiscardingAudioSink } from '../../../hosts/node/common/discarding_audio';
 import { RealtimeHeadlessClock } from '../../../hosts/node/headless/clock';
+import { createHeadlessMachine } from '../../../hosts/node/headless/host';
 import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS, RealtimeHeadlessFrameLoop } from '../../../hosts/node/headless/frame_loop';
-import { HeadlessInputHub } from '../../../hosts/node/headless/input';
 import { capturePresentedImage, decodeImage, encodePngImage } from '../../../hosts/node/headless/screenshot';
 import { HeadlessClipboard } from '../../../hosts/node/headless/clipboard';
-import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
-import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 import { loadRomToolingMedia } from 'cartlib/tools/media';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
@@ -53,20 +33,7 @@ import { WorkerWorkspaceRecordProvider } from './workspace';
 /** The ordinary workbench and compositor, hosted without a browser or desktop input. */
 class HeadlessStudioRuntime {
 	private readonly clock = new RealtimeHeadlessClock();
-	private readonly input = new Input(this.clock, new HeadlessInputHub(), -1);
-	private readonly runtime;
-	private readonly presenter;
-	private readonly videoOutput = new OffscreenVideoOutput(256, 212);
-	private readonly backend;
-	private readonly hostMenu;
-	private readonly audioOutput;
-	private readonly tasks;
-	private readonly execution;
-	private readonly rewind;
-	private readonly session;
-	private readonly presentation = new RenderPresentationState();
-	private readonly log = new ConsoleLogOutput();
-	private readonly systemOutput = new SystemOutputLog();
+	private readonly machine;
 	private workbench: RuntimeIdeState | undefined;
 	private catalog: WorkspaceSourceCatalog | undefined;
 	private ui: StudioUiService | undefined;
@@ -76,20 +43,8 @@ class HeadlessStudioRuntime {
 	private disposal: Promise<void> | undefined;
 
 	public constructor(systemRom: Uint8Array, cartridgeRom: Uint8Array) {
-		this.runtime = initializeMachineRuntime(systemRom, cartridgeRom, PSX_MACHINE_SPEC, this.input);
-		this.backend = new HeadlessGPUBackend(256, 212, this.runtime.model.gxGpuVramBytes);
-		this.presenter = initializeMachineVideoPresenter(this.runtime, this.videoOutput, this.backend);
-		this.presenter.crt_postprocessing_enabled = false;
-		this.audioOutput = new HostAudioOutput(new HostAudioDevice(new DiscardingAudioSink()),
-			this.runtime.machine.audioController, this.runtime.timing.ufpsScaled);
-		this.tasks = new RuntimeTaskQueue(this.audioOutput, this.presenter);
-		this.execution = new HostExecutionControl(this.audioOutput);
-		this.rewind = new HostRewind(this.runtime, this.presenter, this.presentation, this.tasks, this.audioOutput, this.log);
-		this.session = new HostFrameSession(this.runtime.timing.ufpsScaled, this.clock.now(), this.rewind, this.execution);
-		const keyboard = new OnScreenKeyboard(this.input, NATIVE_KEYBOARD_PAGES);
-		const keyboardView = new HostOnScreenKeyboard(this.presenter, keyboard);
-		this.hostMenu = new HostOverlayMenu(this.presenter, this.runtime, this.input, this.rewind, this.execution,
-			new HostKeyboardInteraction(this.input, keyboard, this.presenter, keyboardView));
+		this.machine = createHeadlessMachine(systemRom, cartridgeRom, this.clock);
+		this.machine.presenter.crt_postprocessing_enabled = false;
 	}
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,
@@ -102,29 +57,29 @@ class HeadlessStudioRuntime {
 		});
 		const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: options.project.cartridge, layer: media.cartridge! }]);
 		this.catalog = catalog;
-		this.workbench = await prepareWorkbenchRuntime(media, this.runtime, this.presenter, this.presentation,
-			encodePngImage, decodeImage, this.videoOutput, new WorkbenchPreferences(new MemoryStorage()), this.input, this.audioOutput, this.tasks, this.execution,
-			this.rewind, this.hostMenu, new MemoryStorage(), options.project.cartridge, { catalog,
+		this.workbench = await prepareWorkbenchRuntime(media, this.machine.runtime, this.machine.presenter, this.machine.presentation,
+			encodePngImage, decodeImage, this.machine.videoOutput, new WorkbenchPreferences(new MemoryStorage()), this.machine.input, this.machine.audioOutput, this.machine.runtimeTasks, this.machine.execution,
+			this.machine.rewind, this.machine.hostOverlayMenu, new MemoryStorage(), options.project.cartridge, { catalog,
 				cartridgeContextId: options.project.cartridge.id },
 			options.recoveryIdentity, new WorkerWorkspaceRecordProvider(parentPort!), this.clock, new HeadlessClipboard(),
-			new IdeMicrotaskQueue(), this.log,
+			new IdeMicrotaskQueue(), this.machine.logOutput,
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../../../studio/node/graph_layout_worker.cjs', import.meta.url))),
 			() => new NodeProgramCheckEngine(new Worker(new URL('../../../studio/node/program_check_worker.mjs', import.meta.url))),
 			undefined, undefined, 'installed');
 		const editor = this.workbench.editor;
-		this.ui = new StudioUiService(() => capturePresentedImage(this.backend), this.presenter.canvasSize, this.videoOutput,
-			editorTextModelService, new RemoteInput(this.input, this.clock, this.input.dispatchEditingKey.bind(this.input),
+		this.ui = new StudioUiService(() => capturePresentedImage(this.machine.videoBackend), this.machine.presenter.canvasSize, this.machine.videoOutput,
+			editorTextModelService, new RemoteInput(this.machine.input, this.clock, this.machine.input.dispatchEditingKey.bind(this.machine.input),
 				event => editor.dispatchPointer(event), event => editor.dispatchWheel(event)));
-		this.systemOutput.flush(this.runtime, this.log);
+		this.machine.systemOutput.flush(this.machine.runtime, this.machine.logOutput);
 		this.requests = new StudioToolRequests(this.workbench.tools,
 			{ sourceAccess: options.sourceAccess, reviewApproval: 'agent' }, this.ui);
-		this.runtime.frameScheduler.clearQueuedTime();
-		this.session.currentTimeMs = this.clock.now();
+		this.machine.runtime.frameScheduler.clearQueuedTime();
+		this.machine.frameSession.currentTimeMs = this.clock.now();
 		this.frameLoop = new RealtimeHeadlessFrameLoop(this.clock, HEADLESS_DEFAULT_FRAME_INTERVAL_MS).start(currentTime => {
 			this.ui!.beforeFrame();
-			const result = runWorkbenchHostFrame(this.session, this.runtime, this.presenter, this.input, this.audioOutput,
-				this.systemOutput, this.log, this.workbench!, this.presentation, this.hostMenu, currentTime);
-			this.ui!.afterFrame(this.presenter.presentationSequence);
+			const result = runWorkbenchHostFrame(this.machine.frameSession, this.machine.runtime, this.machine.presenter, this.machine.input, this.machine.audioOutput,
+				this.machine.systemOutput, this.machine.logOutput, this.workbench!, this.machine.presentation, this.machine.hostOverlayMenu, currentTime);
+			this.ui!.afterFrame(this.machine.presenter.presentationSequence);
 			if (result === HostFrameRunResult.ExitRequested) void this.dispose(false).then(() => parentPort!.close());
 		});
 	}
@@ -176,7 +131,7 @@ class HeadlessStudioRuntime {
 			try { await this.workbench?.shutdown(); }
 			finally {
 				try {
-					await this.tasks.join();
+					await this.machine.runtimeTasks.join();
 					if (discardUnsaved) for (const model of editorTextModelService.models) if (model.dirty) model.revert();
 				} finally {
 					try {
@@ -188,9 +143,9 @@ class HeadlessStudioRuntime {
 							editorTextModelService.clear();
 							this.catalog?.dispose();
 						}
-						this.input.dispose();
-						this.audioOutput.dispose();
-						this.presenter.dispose();
+						this.machine.input.dispose();
+						this.machine.audioOutput.dispose();
+						this.machine.presenter.dispose();
 					}
 				}
 			}

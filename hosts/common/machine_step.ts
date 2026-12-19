@@ -1,5 +1,6 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
+import type { GPUBackend } from '../../machine/ts/render/backend/backend';
 import type { HostAudioOutput } from './audio_output';
 import type { RenderPresentationState } from './presentation_state';
 import type { HostFrameSession } from './frame_session';
@@ -15,16 +16,11 @@ export function syncAfterRuntimeUpdate(
 	screen.syncAfterRuntimeUpdate(runtime, previousTickSequence);
 }
 
-function serviceNextGxBackendRequest(
-	runtime: Runtime,
-	presenter: VideoPresenter,
-): void {
+/** Serve the GX GPU's pending backend request: a command drain or a readback. */
+export function serviceNextGxBackendRequest(runtime: Runtime, backend: GPUBackend): void {
 	const gxGpu = runtime.machine.gxGpu;
-	if (gxGpu.backendCommandDrainPending()) {
-		presenter.backend.executeGxGpuCommandDrain(gxGpu);
-	} else {
-		presenter.backend.executeGxGpuReadback(gxGpu);
-	}
+	if (gxGpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gxGpu);
+	else backend.executeGxGpuReadback(gxGpu);
 	runtime.frameScheduler.synchronizeBackendService();
 }
 
@@ -58,7 +54,7 @@ export function executeHostUpdate(
 	runtime.frameScheduler.run(session.execution.consumeElapsedTime(hostDeltaMs));
 	const gxGpu = runtime.machine.gxGpu;
 	while (gxGpu.backendServicePending()) {
-		serviceNextGxBackendRequest(runtime, presenter);
+		serviceNextGxBackendRequest(runtime, presenter.backend);
 		runtime.frameScheduler.run(0);
 	}
 	syncAfterRuntimeUpdate(
@@ -85,7 +81,7 @@ export function executeHostLogicalTick(
 		: runtime.frameScheduler.runToNextLogicalTick();
 	const gxGpu = runtime.machine.gxGpu;
 	while (gxGpu.backendServicePending()) {
-		serviceNextGxBackendRequest(runtime, presenter);
+		serviceNextGxBackendRequest(runtime, presenter.backend);
 		if (!completed) {
 			completed = devicesOnly ? runtime.frameScheduler.runDevicesToNextLogicalTick(0) : runtime.frameScheduler.runToNextLogicalTick();
 		}

@@ -1,3 +1,4 @@
+import { serviceNextGxBackendRequest } from './machine_step';
 import { clamp } from '../../machine/ts/common/clamp';
 import { HistoryMode, HistorySeekResult, type HistoryOptions } from '../../machine/ts/machine/runtime/history/history';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -191,9 +192,7 @@ export class HostRewind {
 		}
 		const gpu = runtime.machine.gxGpu;
 		while (gpu.backendServicePending()) {
-			if (gpu.backendCommandDrainPending()) this.presenter.backend.executeGxGpuCommandDrain(gpu);
-			else this.presenter.backend.executeGxGpuReadback(gpu);
-			runtime.frameScheduler.synchronizeBackendService();
+			serviceNextGxBackendRequest(runtime, this.presenter.backend);
 		}
 		if (gpu.backendServiceBlocksMachine()) return;
 		switch (this.request) {
@@ -252,9 +251,7 @@ export class HostRewind {
 			while (history.mode === HistoryMode.Replaying) {
 				let result = history.advanceSeek(REPLAY_CYCLE_GRANT);
 				while (gpu.backendServicePending()) {
-					if (gpu.backendCommandDrainPending()) this.presenter.backend.executeGxGpuCommandDrain(gpu);
-					else this.presenter.backend.executeGxGpuReadback(gpu);
-					runtime.frameScheduler.synchronizeBackendService();
+					serviceNextGxBackendRequest(runtime, this.presenter.backend);
 				}
 				if (this.stepTargetTick !== 0 && runtime.frameScheduler.lastTickSequence === this.stepTargetTick) {
 					history.cancelSeek();
@@ -301,9 +298,7 @@ export class HostRewind {
 		const previousTick = runtime.frameScheduler.lastTickSequence;
 		history.advancePlayback(hostDeltaMs);
 		while (gpu.backendServicePending()) {
-			if (gpu.backendCommandDrainPending()) this.presenter.backend.executeGxGpuCommandDrain(gpu);
-			else this.presenter.backend.executeGxGpuReadback(gpu);
-			runtime.frameScheduler.synchronizeBackendService();
+			serviceNextGxBackendRequest(runtime, this.presenter.backend);
 			history.advancePlayback(0);
 		}
 		this.presentation.syncAfterRuntimeUpdate(runtime, previousTick);
