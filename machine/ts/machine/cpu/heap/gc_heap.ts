@@ -60,9 +60,6 @@ export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
 export const enum GcRootBank { None, SystemGlobals, Globals, Completion, End }
 export class GcHeap {
 	public diagnostics: GcDiagnostics | null = null;
-	// An inspector may end the lifetimes it observed; allocation never
-	// creates host identities. A replacement invalidates the whole view.
-	public onRecordRetirement: ((address: number | null) => void) | null = null;
 	private readonly control: number;
 	public phase(): GcPhase {
 		return this.memory.readRamRecordByte(this.control);
@@ -657,12 +654,10 @@ export class GcHeap {
 		}
 		if (kind === ValueTag.Buffer) {
 			releaseJoinBuffer(this, address); this.budget.releaseObject(address, JOIN_BUFFER_BYTES);
-			this.onRecordRetirement?.(address);
 			return GC_SWEEP_COST;
 		}
 		if (kind === ValueTag.Table) {
 			this.tables.freeRecord(address);
-			this.onRecordRetirement?.(address);
 			return GC_SWEEP_COST;
 		}
 		if (kind !== THREAD_RECORD_KIND) {
@@ -670,7 +665,6 @@ export class GcHeap {
 				: kind === ValueTag.Proto ? Closure.protoSizePt(this.memory.guestWords, address + BLUA32_PROTO_SIZE)
 				: Closure.closureRecordBytes(Closure.captureCount(this.memory, address));
 			this.budget.releaseObject(address, bytes);
-			if (kind === ValueTag.Closure) this.onRecordRetirement?.(address);
 			return GC_SWEEP_COST;
 		}
 		const layout = this.threadLayout;
@@ -679,7 +673,6 @@ export class GcHeap {
 		this.budget.releaseRecord(layout.block, layout.capacity * THREAD_STACK_SLOT_BYTES);
 		if (layout.protectedBlock !== 0) this.budget.releaseRecord(layout.protectedBlock, layout.continuations * PROTECTED_CALL_BYTES);
 		this.budget.releaseObject(address, THREAD_HEAP_BYTES);
-		this.onRecordRetirement?.(address);
 		return GC_SWEEP_COST;
 	}
 	private accountMarkWork(work: number): void {

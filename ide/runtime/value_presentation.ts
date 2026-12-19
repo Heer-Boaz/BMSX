@@ -49,7 +49,7 @@ export class SuspendedValuePresentation {
 	}
 
 	private capture(value: SuspendedGuestValue): number {
-		const index = this.cursor++, tag = valueTag(value), scalar = this.guest.observedIdentityScalar(value, tag);
+		const index = this.cursor++, tag = valueTag(value), scalar = this.guest.identityScalar(value, tag);
 		const part = this.parts[index];
 		if (part === undefined) {
 			this.parts.push({ tag, scalar, entries: 0 });

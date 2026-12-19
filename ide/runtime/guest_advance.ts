@@ -23,8 +23,7 @@ export function createGuestGrant(): FrameState {
  * waiting one) and ends where a completion frame returns, so the frame below does not continue. */
 export function advanceGuest(runtime: Runtime, grant: FrameState, cycles: number): GuestAdvance {
 	const machine = runtime.machine, cpu = machine.cpu, scheduler = machine.scheduler, execution = runtime.cpuExecution;
-	// Scheduled work still owes physical edges to the frame owner.
-	if (scheduler.acceptedCpuCycles !== 0) return GuestAdvance.Pending;
+	if (!runtime.admitExternalCpuMutation()) return GuestAdvance.Pending;
 	grant.cycleBudgetRemaining = cycles;
 	grant.cycleBudgetGranted = cycles;
 	for (;;) {

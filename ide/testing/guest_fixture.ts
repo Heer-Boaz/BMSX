@@ -39,7 +39,7 @@ export class GuestFixture {
 	}
 
 	public advanceInitialization(cycles: number): void {
-		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0) return;
+		if (!this.runtime.admitExternalCpuMutation()) return;
 		if (this.runtime.machine.systemController.cpuHeld()) {
 			this.advanceHeldCpu(cycles);
 			return;
@@ -65,7 +65,7 @@ export class GuestFixture {
 	public advance(args: readonly Value[], cycles: number): boolean {
 		const runtime = this.runtime, cpu = runtime.machine.cpu;
 		this.lastCallCycles = 0;
-		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return false;
+		if (!runtime.admitExternalCpuMutation()) return false;
 		const before = runtime.machine.scheduler.nowCycles;
 		if (runtime.machine.systemController.cpuHeld()) {
 			this.advanceHeldCpu(cycles);
@@ -86,7 +86,6 @@ export class GuestFixture {
 				this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
 				return false;
 			}
-			if (!runtime.admitExternalCpuMutation()) return false;
 			this.beginCall('resume', args);
 		}
 		const status = advanceGuest(runtime, this.runGrant, cycles);

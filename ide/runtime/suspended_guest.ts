@@ -17,7 +17,6 @@ import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import { advanceGuest, createGuestGrant } from './guest_advance';
-import { observedRecordLifetime, retireObservedRecordLifetimes } from './record_lifetimes';
 
 export type SuspendedGuestValue = Value;
 /** Owned semantic identity within one physical heap; RAM String addresses can be reused. */
@@ -110,7 +109,6 @@ export class SuspendedGuestSession {
 	}
 
 	public invalidate(reason: GuestInvalidationReason = 'execution'): void {
-		if (reason === 'heap-replaced') retireObservedRecordLifetimes(this.cpu.gc);
 		for (const listener of this.invalidationListeners) listener(reason);
 	}
 
@@ -128,10 +126,10 @@ export class SuspendedGuestSession {
 		const tag = valueTag(value);
 		return tag === ValueTag.String
 			? { tag, scalar: this.stringPool.bytes(asStringId(value)) }
-			: { tag, scalar: this.observedIdentityScalar(value, tag) };
+			: { tag, scalar: this.identityScalar(value, tag) };
 	}
 	public matchesIdentity(value: Value, identity: SuspendedValueIdentity): boolean {
-		return valueTag(value) === identity.tag && this.observedIdentityScalar(value, identity.tag) === identity.scalar;
+		return valueTag(value) === identity.tag && this.identityScalar(value, identity.tag) === identity.scalar;
 	}
 	/** Strings retain their bytes; reference selection uses the physical address in its heap and history context. */
 	public identityScalar(value: Value, tag: Exclude<ValueTag, ValueTag.String>): number;
@@ -144,16 +142,6 @@ export class SuspendedGuestSession {
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
 			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
-		}
-	}
-
-	/** An observation is not a history address: recycling a slot ends the observed lifetime. */
-	public observedIdentityScalar(value: Value, tag: Exclude<ValueTag, ValueTag.String>): number;
-	public observedIdentityScalar(value: Value, tag: ValueTag): number | string;
-	public observedIdentityScalar(value: Value, tag: ValueTag): number | string {
-		switch (tag) {
-			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return observedRecordLifetime(this.cpu.gc, valuePayload(value));
-			default: return this.identityScalar(value, tag);
 		}
 	}
 

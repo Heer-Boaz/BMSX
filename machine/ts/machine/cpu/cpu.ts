@@ -1512,7 +1512,6 @@ export class CPU {
 	public restoreRuntimeState(state: CpuRuntimeState): void {
 		this.requirePublishedState();
 		this.clearCompletionValues();
-		this.gc.onRecordRetirement?.(null);
 		for (const bank of this.threadBanks) {
 			bank.bindAddress(0);
 		}

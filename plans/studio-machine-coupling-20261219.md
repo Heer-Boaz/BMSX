@@ -36,3 +36,29 @@ an interface.
 - Per internal in the table above: does the machine own a public operation
   for it, or does Studio stop needing it.
 - Where `machine/ts/common` utilities belong.
+
+## Decisions and progress (2026-12-19)
+
+- `TableRecords` stays on `GcHeap` (user): tables are heap objects using
+  allocation, barriers and sweep; moving the field is a rename, not a gain.
+- Done: `GcHeap.onRecordRetirement` (a TS-only sweep hook for Studio) and
+  Studio's record-lifetime tokens are gone. Studio's identity for tables,
+  closures, threads and buffers is the guest address; after the slot is
+  recycled a retained pin or selection may follow the new object at that
+  address, as in any memory debugger. Heap replacement still retires views.
+- Done: Studio's own `acceptedCpuCycles` reads became
+  `Runtime.admitExternalCpuMutation()`, the predicate the hosts also use.
+- Kept, with reason: `scheduler.isCpuSliceActive()` answers "is an
+  instruction executing now", which observers running inside a slice need
+  (GTE attribution, inspection reentrancy). `MAX_CPU_SLICE_CYCLES` is the
+  largest grant (0x7fffffff), used for an unbounded host call, not slice
+  policy.
+- Open: `ide/runtime/guest_advance.ts` (`advanceGuest`) is Studio's own
+  driver for a host completion call, composed from the frame loop's parts
+  (`cpuExecution.runWithBudget/runStoppedCpu`, `frameLoop.abandonFrameState`,
+  `vblank.tickCompleted`, `CpuExecutionResult`). It mirrors
+  `FrameLoopState.runUpdatePhase`, differing in that a returned completion
+  frame ends the run. Completion calls themselves are machine features
+  (TS and C++ CPU). Whether the machine owns this driver is a decision.
+- Open: the `__index` chain walk duplicated in `suspended_guest` and
+  `actor_lab/runtime` (step 3).
