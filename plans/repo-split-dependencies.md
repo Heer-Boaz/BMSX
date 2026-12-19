@@ -752,7 +752,24 @@ code; only the first keeps the linker ignorant of Lua source generation.
    `gte_manual`, `gte_clip_manual`, `gte_cue_manual` that cartlib's
    PROGRAMMING.md demonstrates, `renderhwtest`, `vblanktest`,
    `model_pass_test`); Studio's (`studio_test`, `edit_restart_test`).
-   Still open: the release suite's Pietious acceptance test.
+   Still open: the release suite's Pietious acceptance test. It moves with
+   Pietious when its repository exists: its package.json then takes
+   `bmsx`, `bmsx-headless` and `cartlib`, and the comparison with a
+   repository build goes. Inside the monorepo the project cannot declare
+   `bmsx-headless`, a product rather than a workspace. Once it leaves,
+   BMSX's release suite installs the headless release without playing
+   anything (`cpu_manual` has no timeline; `bare_metal_cart` needs
+   cartlib's asset build), and the three-release cartlib build belongs to
+   cartlib's release test. Both need a cart; open.
+   Deploy without game names (2026-12-19): the browser library
+   (`build:site`, `deploy_azure.sh`) and the SNES Mini profile and
+   `--game` take cart project folders; a game's target is the folder name,
+   as `build:cart` derives it. A project's `browser/` folder holds its
+   home-screen icons and library cover (the old `deploy/icons/<game>` and
+   `deploy/azure/<game>.png`); without one the host's icons serve. No
+   default game list remains in BMSX. Azure entries kept from the previous
+   release show their 512 icon until republished, as their cover lived at
+   the site root.
    Gap (d), the Lua linter, is postponed (user, 2026-12-19; its results are
    not in use). Decided shape: split. BMSX keeps the walk and the 43
    general rules (the `general` profile's set), cartlib takes the 41 cart
