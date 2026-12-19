@@ -579,7 +579,16 @@ code; only the first keeps the linker ignorant of Lua source generation.
    `serve-dist.mjs` compose products. `cartlib/tests` uses BMSX's test
    helpers (`tests/helpers`); the conformance replay cart selects cartlib
    Lua as a library. Both are questions for phase 8 (packaging).
-8. Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
+8. Packaging and physical split. Step 1 done (2026-12-19): the runtime
+   replay conformance cart is bare metal (BIOS-generated modules, its own
+   `irq()`), the dead preload fixture and `source_cartridge` helper are gone;
+   cartlib/tests import nothing from `tests/` (carts link against the
+   exported BIOS, `t.after` directly, the document test became a
+   cartlib_test cart case); `test_cartridge` and `scenario_media` are
+   Studio's (`ide/testing`, `ide/tests/helpers`); the system overload of
+   cartlib's relink was dead and went with its tests. Step 2 inventory:
+   `plans/studio-machine-coupling-20261219.md`.
+   Original note: Physical repository split? Or root-folder layout only? (Edited by BP) So, in the end, the following would need to be possible: having a repo that only contains cart-code and assets, which can be built independently of the emulator repo, just like a real cart would. So, a cart author would pull the cart repo, install the rombuilder and also install the cartlib toolchain extensions and test the cart on a distribution of the BMSX emulator-host. That is how the workflow should ideally function for cart authors because that is the closest approximation to how real carts are developed and tested. This would also imply that the cart repo should not have hard dependencies on the emulator repo, and any shared tooling or libraries should be accessible as separate packages or modules. The same goes for cartlib, which should be independently buildable and not rely on the emulator repo for its core functionality.
 
 ## Not measured yet
 

@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { buildScenarioMediaFixture } from '../../cartlib/tests/helpers/scenario_media';
+import { buildScenarioMediaFixture } from './helpers/scenario_media';
 import { OffscreenMachine } from '../common/offscreen_machine';
 import { Input } from '../../hosts/common/input/manager';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';

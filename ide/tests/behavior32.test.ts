@@ -1,5 +1,5 @@
 import { ValueTag } from '../../machine/ts/spec/blua32/value';
-import { WORLD_ACTOR_FIXTURE } from '../../tests/helpers/world_actor_fixture';
+import { WORLD_ACTOR_FIXTURE } from './helpers/world_actor_fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { asInteger, isNil } from '../../machine/ts/machine/cpu/values/value';

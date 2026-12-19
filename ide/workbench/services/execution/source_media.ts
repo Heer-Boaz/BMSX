@@ -8,7 +8,7 @@ import type { WorkspaceRecord } from '../../../workspace/records';
 import { buildFixtureProgram, type BuiltFixtureProgram, type FixtureMedia } from '../../../testing/fixture_media';
 import type { ScenarioTestSource } from '../../../../toolchain/ts/rompack/scenario_test';
 import type { MachineModelSpec } from '../../../../machine/ts/spec/bmsx/model';
-import type { TestCartridgeSourceInput } from '../../../../cartlib/tools/test_cartridge';
+import type { TestCartridgeSourceInput } from '../../../testing/test_cartridge';
 import { loadBlua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
 import { ROM_GENERATED_MODULE_PATHS } from '../../../../toolchain/ts/rompack/generated_modules';
 import { CART_ROM_BASE } from '../../../../machine/ts/spec/bmsx/memory_map';

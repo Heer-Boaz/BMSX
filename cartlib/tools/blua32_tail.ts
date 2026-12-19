@@ -1,5 +1,5 @@
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
-import type { LinkedBlua32Image, LinkedCartBlua32Image, LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import type { LinkedCartBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { replaceRomImage } from '../../toolchain/ts/rompack/rom_image_replace';
 import type { RomAsset } from './assets';
 import type { AssetId } from './asset_entry';
@@ -20,14 +20,10 @@ export function readRomLuaSources(layer: RomSourceLayer, changes?: RomLuaSourceC
 	return sources;
 }
 
-export function buildBlua32Tail(layer: RomSourceLayer<'system'>, linked: LinkedSystemBlua32Image,
-	diagnosticSources: Blua32DiagnosticSourceMap | null, changes?: RomLuaSourceChanges): PackedRomSourceLayer<'system'>;
+/** The cart ROM with its image replaced by a relink, and its entries where that link placed them. */
 export function buildBlua32Tail(layer: RomSourceLayer<'cart'>, linked: LinkedCartBlua32Image,
-	diagnosticSources: Blua32DiagnosticSourceMap | null, changes?: RomLuaSourceChanges): PackedRomSourceLayer<'cart'>;
-/** The ROM with its image replaced by a relink, and its entries where that link placed them. */
-export function buildBlua32Tail(layer: RomSourceLayer, linked: LinkedBlua32Image,
-	diagnosticSources: Blua32DiagnosticSourceMap | null, changes?: RomLuaSourceChanges): PackedRomSourceLayer {
-	const bytes = replaceRomImage(layer.bytes, layer.id, linked, diagnosticSources);
-	return { id: layer.id, bytes, index: { ...layer.index, symbols: linked.symbols,
-		entries: romBuildEntries(bytes, layer.id, readRomLuaSources(layer, changes), layer.index.resources, linked.dataSymbols) } };
+	diagnosticSources: Blua32DiagnosticSourceMap | null, changes?: RomLuaSourceChanges): PackedRomSourceLayer<'cart'> {
+	const bytes = replaceRomImage(layer.bytes, 'cart', linked, diagnosticSources);
+	return { id: 'cart', bytes, index: { ...layer.index, symbols: linked.symbols,
+		entries: romBuildEntries(bytes, 'cart', readRomLuaSources(layer, changes), layer.index.resources, linked.dataSymbols) } };
 }

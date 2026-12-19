@@ -29,7 +29,7 @@ import { readRuntimeLuaModuleExport, runtimeLuaFunctionSource, RuntimeLuaFunctio
 import { ActorRuntimeTree, runtimeWorld, runtimeWorldObjects } from '../workbench/contrib/actor_lab/runtime';
 import { readActorChoices } from '../workbench/contrib/actor_lab/projection';
 import { captureActorTarget } from '../workbench/contrib/actor_lab/target';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../../cartlib/tests/helpers/scenario_media';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from './helpers/scenario_media';
 import { afterTest } from '../../tests/helpers/test_cleanup';
 
 const SCENE = `local game<const> = require('game')

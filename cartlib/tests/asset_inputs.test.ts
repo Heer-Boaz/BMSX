@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { loadGLTFModel } from '../tools/gltfloader';
 import { captureAssetInputs } from '../tools/inputs';
-import { afterTest } from '../../tests/helpers/test_cleanup';
 
 test('GLTF buffers and images outside the resource root are captured before conversion', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-build-gltf-'));
-	afterTest(t, () => rm(root, { recursive: true, force: true }));
+	t.after(() => rm(root, { recursive: true, force: true }));
 	const resources = join(root, 'res');
 	await mkdir(resources);
 	const mesh = join(resources, 'mesh.gltf');

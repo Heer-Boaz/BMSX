@@ -14,7 +14,7 @@ import { registerLuaSourceRecord } from '../runtime/source_registry';
 import { createRuntimeSourceState } from '../runtime/sources';
 import { installBlua32Media, prepareBlua32MediaBoot } from '../runtime/lua_pipeline';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
-import { buildScenarioMediaFixture } from '../../cartlib/tests/helpers/scenario_media';
+import { buildScenarioMediaFixture } from './helpers/scenario_media';
 import { afterTest } from '../../tests/helpers/test_cleanup';
 
 test('program entry selection is prepared without mutation and survives admission', async t => {

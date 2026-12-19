@@ -16,7 +16,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildFixtureProgram } from '../testing/fixture_media';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../../cartlib/tests/helpers/scenario_media';
+import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from './helpers/scenario_media';
 import { TestTargetInspectionModel } from '../workbench/contrib/scenario_lab/target_inspection_model';
 import { WorkbenchActionBarControl } from '../workbench/ui/action_bar_control';
 import { layoutWorkbenchActionBar } from '../workbench/ui/action_bar';

@@ -1,0 +1,4 @@
+code: 11
+text: "audio:bell"
+item: { $asset: "data:other#item" }
+values: [0, false, "café"]

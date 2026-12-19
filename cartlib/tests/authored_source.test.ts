@@ -8,8 +8,7 @@ import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
 import { structuredTextAssetFromPath, type StructuredTextAsset } from '../tools/assets';
 import { loadRomAssetList } from '../tools/loader';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
-import { afterTest } from '../../tests/helpers/test_cleanup';
-import { TEST_BIOS_IMPORTS } from '../../tests/helpers/blua32';
+import { EXPORTED_BIOS_IMPORTS } from './helpers/exported_bios';
 
 test('workspace and packer classify the same authored filenames and asset ids', () => {
 	const filenames: readonly [string, StructuredTextAsset][] = [
@@ -39,7 +38,7 @@ test('workspace and packer classify the same authored filenames and asset ids', 
 
 test('the resources retain exact authored text independently of cooked bytes, for debug and release builds alike', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-authored-source-'));
-	afterTest(t, () => rm(directory, { recursive: true, force: true }));
+	t.after(() => rm(directory, { recursive: true, force: true }));
 	const yaml = '# Keep accents, comments, anchors and CRLF: café 🐉\r\nbase: &base "01"\r\nvalue: *base\r\n';
 	const json = '{\r\n  "value": "01"\r\n}\r\n';
 	const aem = '# Authored event layout\r\nevents: {}\r\n';
@@ -53,7 +52,7 @@ test('the resources retain exact authored text independently of cooked bytes, fo
 	for (const debug of [true, false]) {
 		const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
 		const built = linkAssetRom(assets, { generatedLuaModules: [], debug,
-			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
+			optLevel: 3, prefix, ramByteCount: 0x00400000, domain: 'cart', biosImports: EXPORTED_BIOS_IMPORTS });
 		const { index: indexBytes, resources } = await writeAssetRom('authored', built, { debug, prefix, outputDirectory: directory });
 		const bytes = await readFile(join(directory, `authored${debug ? '.debug' : ''}.rom`));
 		const { entries } = await loadRomAssetList(bytes, 'cart', indexBytes, resources);

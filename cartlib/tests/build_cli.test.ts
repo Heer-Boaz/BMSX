@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseCartridgePackage } from '../../machine/ts/rompack/image';
 import { RomArtifactStore } from '../../scripts/rompacker/artifacts';
-import { afterTest } from '../../tests/helpers/test_cleanup';
 import { parseCartridgeIndex } from '../tools/loader';
 
 /** A cart build links against a BIOS build exported from the same store. */
@@ -21,7 +20,7 @@ function buildBios(root: string, store: string): string {
 
 test('the CLI publishes external source-free resources as a cartridge even when named system', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-data-cart-'));
-	afterTest(t, () => rm(root, { recursive: true, force: true }));
+	t.after(() => rm(root, { recursive: true, force: true }));
 	const projectRoot = join(root, 'project'), resourceRoot = join(projectRoot, 'res');
 	const outputRoot = join(root, 'output');
 	const store = new RomArtifactStore(join(root, 'store'));

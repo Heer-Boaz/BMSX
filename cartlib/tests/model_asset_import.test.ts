@@ -6,7 +6,7 @@ import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
 import { generateRomAssets } from '../tools/convert';
 import { linkAssetRom } from './helpers/asset_rom';
-import { TEST_BIOS_IMPORTS } from '../../tests/helpers/blua32';
+import { EXPORTED_BIOS_IMPORTS } from './helpers/exported_bios';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { buildSystemToolingLayer, romBuildEntries } from '../tools/loader';
 import { loadModelFromBuffer, packModelAsset } from '../tools/model_asset';
@@ -68,7 +68,7 @@ test('external mesh instances survive the real resource packer and package reade
 	const f = fixture();
 	const assets = await generateRomAssets([{ type: 'model', name: 'fixture', id: 0, sourcePath: 'scene.gltf', document: f.document }], false);
 	const built = linkAssetRom(assets, { generatedLuaModules: [], debug: false,
-		optLevel: 3, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS });
+		optLevel: 3, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }), ramByteCount: 0x00400000, domain: 'cart', biosImports: EXPORTED_BIOS_IMPORTS });
 	const end = built.part.boot.imageOffset + built.part.image.byteLength;
 	const header = { headerSize: CART_ROM_HEADER_SIZE, manifestOffset: CART_ROM_HEADER_SIZE, manifestLength: 0,
 		dataOffset: CART_ROM_HEADER_SIZE, dataLength: end - CART_ROM_HEADER_SIZE,

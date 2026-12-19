@@ -2,7 +2,10 @@ import { utf8FatalDecoder, encodeBinary } from '../../../machine/ts/common/seria
 import type { RomLinkOptions } from '../../../toolchain/ts/rompack/rom_build';
 import type { RomLuaSource } from '../../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../../toolchain/ts/rompack/rom_prefix_layout';
-import { linkLuaRom, writeLuaRom } from '../../../tests/helpers/lua_rom';
+import { toLuaModulePath } from '../../../toolchain/ts/lua/module_path';
+import { parseBlua32SourceModules } from '../../../toolchain/ts/rompack/blua32_image_builder';
+import { linkRomImage, type RomImagePart } from '../../../toolchain/ts/rompack/rom_build';
+import { finalizeRompack } from '../../../scripts/rompacker/rombuilder';
 import { buildRomAssetEntries } from '../../tools/asset_entries';
 import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from '../../tools/asset_symbols';
 import { buildRomDataObjects } from '../../tools/data_objects';
@@ -24,7 +27,14 @@ export function linkAssetRom(assets: readonly RomAsset[], options: AssetRomOptio
 	const sources = entries.filter(entry => entry.type === 'lua').map(romSource);
 	if (sources.some(source => source.program_module)) sources.push({ source_path: DATA_SOURCE_PATH, normalized_source_path: DATA_SOURCE_PATH,
 		update_timestamp: 0, program_module: true, src: buildRomAssetSymbolModule(entries) });
-	return { ...linkLuaRom(sources, { ...options, dataObjects: buildRomDataObjects(entries) } as RomLinkOptions & { debug: boolean }), resources };
+	const objects = buildRomDataObjects(entries);
+	const program = sources.filter(source => source.program_module)
+		.map(source => ({ path: toLuaModulePath(source.source_path), displayPath: source.source_path, source: source.src }));
+	const { linked, boot, diagnosticSources } = linkRomImage(parseBlua32SourceModules(program), { ...options, dataObjects: objects } as RomLinkOptions);
+	const debug = options.debug && diagnosticSources !== null;
+	const part: RomImagePart = { image: linked.bytes, boot, diagnostics: debug ? { image: linked.layout, symbols: linked.symbols, sources: diagnosticSources } : null };
+	return { linked, part, resources, objects: objects.map(object => encodeBinary(object)),
+		sources: options.debug ? sources : [], symbols: debug ? linked.symbols : undefined };
 }
 
 export type LinkedAssetRom = ReturnType<typeof linkAssetRom>;
@@ -33,8 +43,13 @@ export type LinkedAssetRom = ReturnType<typeof linkAssetRom>;
 export async function writeAssetRom(name: string, built: LinkedAssetRom, options: {
 	outputDirectory: string; projectRootPath?: string; debug: boolean; prefix?: RomPrefixLayout;
 }) {
-	const { rom, index } = await writeLuaRom(name, built, options);
+	const index = { projectRootPath: options.projectRootPath === undefined ? name : options.projectRootPath, debug: options.debug,
+		outputDirectory: options.outputDirectory, dataSymbols: built.linked.dataSymbols, symbols: built.symbols, sources: built.sources,
+		objects: options.debug ? built.objects : [] };
+	const { rom, index: indexBytes } = options.prefix === undefined
+		? await finalizeRompack(name, { ...index, part: built.part })
+		: await finalizeRompack(name, { ...index, part: built.part, prefix: options.prefix });
 	const resources: CartResources = { resources: built.resources.map(({ buffer: _payload, collision_bin_buffer: _collision,
 		model_texture_buffer: _images, ...entry }) => entry) };
-	return { rom, index, resources: encodeBinary(resources) };
+	return { rom, index: indexBytes, resources: encodeBinary(resources) };
 }
