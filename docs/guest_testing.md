@@ -99,9 +99,10 @@ entry wrapper, ready/update callback or command-return protocol.
 
 `ide/testing/{target,input,execution,run}.ts` owns physical targets, input,
 bounded phase execution and serial run lifetime respectively. Studio and the
-Node CLI use this same owner. `tests/guest/execution.lua` retains phase coroutines;
-`tests/guest/context.lua` supplies sequential integration operations using ordinary
-Lua yield/resume. The CPU knows nothing about tests.
+Node CLI use this same owner. Studio links its guest module `studio/test_execution`
+into every test cartridge; it retains phase coroutines and supplies sequential
+integration operations using ordinary Lua yield/resume. The CPU knows nothing
+about tests.
 
 Studio projects project/module/case nodes and current source ranges. Edited
 and newly admitted suites refresh discovery. A run pins its sources; rerun

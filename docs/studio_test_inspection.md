@@ -16,8 +16,8 @@ References studied before implementation:
 - [Debug Adapter Protocol](https://github.com/microsoft/debug-adapter-protocol/blob/main/debugAdapterProtocol.json): stack, scopes and variables have separate identities and suspended lifetimes.
 
 Live owners were inspected: `TestRun` retains one failed execution,
-`TestExecution` receives the actual failed phase thread, and guest
-`tests/guest/execution.lua` retains phase threads. Teardown runs in a different
+`TestExecution` receives the actual failed phase thread, and Studio's guest
+module `studio/test_execution` retains phase threads. Teardown runs in a different
 thread; the author's CPU and its active frame indices cannot describe these
 values. Historical `ScenarioResultService` records must not retain guest values.
 

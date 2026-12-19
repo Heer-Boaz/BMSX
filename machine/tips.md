@@ -19,5 +19,4 @@ precedence over the general design rules in `AGENTS.md`.
 
 LuaJIT (`third_party/luajit/`) is the reference for tables, allocation, GC and
 the interpreter. Read the relevant code, data structures and helpers before
-changing these. Compare ARM32 results using the
-[harness](../tests/benchmarks/luajit_compare/README.md).
+changing these.

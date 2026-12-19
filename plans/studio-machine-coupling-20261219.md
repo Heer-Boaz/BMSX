@@ -98,3 +98,10 @@ an interface.
 - Kept: `studio_test_media` reads the exported build files through
   `RomArtifactStore` exactly as Studio's tooling host does
   (`node_tooling_entry.ts`); the dependency is production's, not the test's.
+- Done: research infrastructure removed (user, 2026-12-19): `tests/benchmarks`
+  (LuaJIT comparison harness with its QEMU plugin, native trace tooling, TS
+  benchmarks), the benchmark executables in `tests/cpp` with their support
+  headers and CMake targets, and the measurement carts `hostbudget_*`,
+  `runtime_bench` and `lua_rebuild_bench`. No functional ARM32 verification
+  used QEMU; runtime-replay and conformance stay. `third_party/luajit` stays
+  for now (it leaves the repository later). Historic plans are not rewritten.

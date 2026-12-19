@@ -667,7 +667,7 @@ endif()
 # ======================================================================# Tests
 # ======================================================================
 if(BMSX_BUILD_TESTS)
-	# Runners the test suites drive, and benchmarks. Tests protect contracts
+	# Runners the test suites drive. Tests protect contracts
 	# through programs that both machines run; see tests/CONTRACTS.md.
 	add_executable(bmsx_program_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/program_runner.cpp
@@ -709,57 +709,6 @@ if(BMSX_BUILD_TESTS)
 		endif()
 	endforeach()
 	target_sources(bmsx_libretro_rewind_conformance_runner PRIVATE ${BMSX_LIBRETRO_DIR}/entry.cpp)
-
-	# Benchmarks.
-	add_executable(bmsx_imgdec_throughput_benchmark
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/imgdec_throughput_benchmark.cpp
-	)
-	target_link_libraries(bmsx_imgdec_throughput_benchmark PRIVATE bmsx_core)
-	add_executable(bmsx_table_lookup_benchmark
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_lookup_benchmark.cpp
-	)
-	target_link_libraries(bmsx_table_lookup_benchmark PRIVATE bmsx_core)
-	if(UNIX AND NOT APPLE AND BMSX_ENABLE_GLES2)
-		find_library(BMSX_TEST_EGL_LIBRARY EGL REQUIRED)
-		add_executable(bmsx_runtime_execution_benchmark
-			../../tests/cpp/runtime_execution_benchmark.cpp
-			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-			${BMSX_LIBRETRO_DIR}/presentation_state.cpp)
-		target_include_directories(bmsx_runtime_execution_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_runtime_execution_benchmark PRIVATE bmsx_host_support bmsx_rom_image ${BMSX_TEST_EGL_LIBRARY})
-	endif()
-	if(BMSX_DIAGNOSTIC_CPU_TIMING)
-		add_executable(bmsx_lua_rebuild_benchmark
-			../../tests/cpp/lua_rebuild_benchmark.cpp
-			common/mmap_file.cpp
-			${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
-		target_include_directories(bmsx_lua_rebuild_benchmark PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_lua_rebuild_benchmark PRIVATE bmsx_core bmsx_rom_image)
-		if(BMSX_SNESMINI_TARGET)
-			target_link_options(bmsx_lua_rebuild_benchmark PRIVATE -static-libstdc++ -static-libgcc)
-		endif()
-	endif()
-	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-		add_executable(bmsx_trace_tick_cost
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/replay.cpp
-			${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp ${BMSX_LIBRETRO_DIR}/cartridge_media.cpp)
-		target_include_directories(bmsx_trace_tick_cost PRIVATE ${BMSX_LIBRETRO_DIR})
-		target_link_libraries(bmsx_trace_tick_cost PRIVATE bmsx_host_support bmsx_rom_image)
-		add_executable(bmsx_luajit_compare_runner
-			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/luajit_compare_runner.cpp
-		)
-		target_link_libraries(bmsx_luajit_compare_runner PRIVATE bmsx_core)
-		option(BMSX_COMPARE_ARM_TIMING_MODEL "Build the scalar comparison driver for gem5 ARM SE" OFF)
-		if(BMSX_COMPARE_ARM_TIMING_MODEL)
-			if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-				message(FATAL_ERROR "The ARM timing-model runner requires an ARM32 interpreter build")
-			endif()
-			enable_language(ASM)
-			target_sources(bmsx_luajit_compare_runner PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../tests/benchmarks/native_trace/model/work.S)
-			target_compile_definitions(bmsx_luajit_compare_runner PRIVATE BMSX_COMPARE_ARM_TIMING_MODEL)
-			target_link_options(bmsx_luajit_compare_runner PRIVATE -static -no-pie)
-		endif()
-	endif()
 endif()
 
 # ======================================================================# Installation

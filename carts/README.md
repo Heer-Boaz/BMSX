@@ -108,5 +108,3 @@ are also checked together by the shared
 |---|---|
 | [bricklane](bricklane/README.md) | Brick-breaker game authored in Studio |
 | [starcatch](starcatch/README.md) | Top-down shooter with GTE-projected ships |
-| [runtime_bench](runtime_bench/README.md) | Interpreter, native and renderer benchmark in three modes |
-| [lua_rebuild_bench](lua_rebuild_bench/README.md) | Matched table and call workload for the native benchmark |
