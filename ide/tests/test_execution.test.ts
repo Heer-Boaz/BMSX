@@ -1,4 +1,3 @@
-import { advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import { TEST_CARTRIDGE_CONTEXT_ID } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -91,7 +90,7 @@ fault_workspace[0] = 2`,
 			// must quiesce before the exception handler can publish the fault.
 			for (let grant = 0; execution.active && !machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();
-				advanceGuest(runtime, createGuestGrant(), DEFAULT_TEST_BUDGETS.quantumCycles);
+				runtime.frameLoop.advanceOutsideFrame(DEFAULT_TEST_BUDGETS.quantumCycles);
 			}
 			assert.equal(machine.systemController.cpuHeld(), true);
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);

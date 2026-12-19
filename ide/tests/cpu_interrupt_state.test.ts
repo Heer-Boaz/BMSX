@@ -1,5 +1,5 @@
 import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
-import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
+import { FrameLoopState } from '../../machine/ts/machine/runtime/frame/loop';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import { runToFrameCount } from '../../tests/helpers/cpu_execution';
 import { Input } from '../../hosts/common/input/manager';
@@ -210,6 +210,7 @@ function makeRuntime(cpu: CPU, irqController: IrqController, sliceStats?: { begi
 		completionCallPending: Runtime.prototype.completionCallPending,
 	} as unknown as Runtime;
 	(runtime as unknown as { cpuExecution: CpuExecutionState }).cpuExecution = new CpuExecutionState(runtime);
+	(runtime as unknown as { frameLoop: FrameLoopState }).frameLoop = new FrameLoopState(runtime);
 	return runtime;
 }
 
@@ -292,7 +293,7 @@ export function callGuestClosure(runtime: Runtime, closure: Value, args: Readonl
 	if (!runtime.admitExternalCpuMutation()) throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 	runtime.history.stop();
 	runtime.machine.cpu.beginCompletionCall(closure, args);
-	advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES);
+	runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES);
 	return runtime.readCompletionValues();
 }
 
@@ -327,7 +328,7 @@ test('instrumented execution fence stops before a pending IRQ is delivered', () 
 		executionDomainBit(0),
 	);
 
-	assert.equal(cpuExecution.runWithBudget(makeFrameState()), CpuExecutionResult.ExecutionStopped);
+	assert.equal(cpuExecution.run(makeFrameState()), CpuExecutionResult.ExecutionStopped);
 	assert.equal(cpu.getFrameDepth(), 1);
 	assert.equal(cpu.readFramePc(0), cartEntryPc);
 	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
@@ -345,7 +346,7 @@ test('instrumented maskable-interrupt fence does not delay a pending NMI', () =>
 		executionDomainBit(0),
 	);
 
-	assert.equal(cpuExecution.runWithBudget(makeFrameState()), CpuExecutionResult.ExecutionStopped);
+	assert.equal(cpuExecution.run(makeFrameState()), CpuExecutionResult.ExecutionStopped);
 	assert.equal(cpu.peekPendingInterrupt(), AcceptedInterruptKind.None);
 	assert.equal(cpu.getFrameDepth(), 1);
 	assert.equal(cpu.readFramePc(0), cartEntryPc);
@@ -365,8 +366,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 	);
 
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Stopped,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.ExecutionStopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
 	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
@@ -374,8 +375,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 
 	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Returned,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.Returned,
 	);
 	assert.equal(cpu.completionCallPending(), false);
 	assert.equal(cpu.getFrameDepth(), baseDepth);
@@ -399,15 +400,15 @@ test('the guest advance observes CPU hook reconfiguration at the next burst', ()
 	);
 
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Returned,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.Returned,
 	);
 	assert.equal(hookCalls, 1);
 	assert.ok(sliceStats.begin > 1);
 	assert.equal(sliceStats.end, sliceStats.begin);
 });
 
-test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
+test('advancing outside the frame returns control without advancing hardware while the system controller holds the CPU', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);
 	const closure = materializeCpuCompletionValues(cpu)[0];
@@ -420,8 +421,8 @@ test('the guest advance returns control without advancing hardware while the sys
 	cpu.beginCompletionCall(closure);
 
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Pending,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.Halted,
 	);
 	assert.equal(runtime.completionCallPending(), true);
 	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
@@ -547,7 +548,7 @@ function assertInterruptFrameActive(cpu: CPU): void {
 
 function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU, irqController: IrqController): void {
 	irqController.acknowledge(IRQ_VBLANK);
-	runtime.cpuExecution.runWithBudget(state);
+	runtime.cpuExecution.run(state);
 	assert.equal(cpu.getFrameDepth(), 0);
 }
 
@@ -671,16 +672,16 @@ test('a host call ends the wait of the frame it runs above', () => {
 		0,
 	);
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Stopped,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.ExecutionStopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Returned,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.Returned,
 	);
 	assert.equal(cpu.completionCallPending(), false);
 	assert.equal(cpu.getFrameDepth(), baseDepth);
@@ -754,8 +755,8 @@ test('a host call leaves its completion frame pending when the driver hits a bre
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
 	// The call's frame is the thread's first: the run ends on the empty thread, not on a return to a caller.
 	assert.equal(
-		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
-		GuestAdvance.Pending,
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES),
+		CpuExecutionResult.Halted,
 	);
 	assert.equal(runtime.completionCallPending(), false);
 	assert.equal(runtime.readCompletionValues().length, 1);

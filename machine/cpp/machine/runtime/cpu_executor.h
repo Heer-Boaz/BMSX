@@ -22,9 +22,9 @@ enum class CpuExecutionResult {
 class CpuExecutionState {
 public:
 	bool runStoppedCpu(Runtime& runtime, FrameState& frameState);
-	// Runs until the budget, a halt, an execution stop or the return of a
-	// completion frame.
-	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState);
+	// Runs the CPU on the budget, or lets time pass while it waits for an interrupt or is held,
+	// until the budget, a VBlank, a halt, an execution stop or the return of a completion frame.
+	CpuExecutionResult run(Runtime& runtime, FrameState& frameState);
 	InstructionStepResult runInstruction(Runtime& runtime, FrameState& frameState);
 
 private:

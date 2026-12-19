@@ -2,7 +2,7 @@ import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 
 import { valueNil, valueString } from '../../machine/ts/machine/cpu/values/value';
-import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
+import { CpuExecutionResult } from '../../machine/ts/machine/runtime/cpu_executor';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
@@ -23,8 +23,9 @@ export class GuestFixture {
 	private exceptionThread = 0;
 	private exceptionDepth = -1;
 	private readonly suiteSlot: string;
-	private readonly stoppedGrant: FrameState = createGuestGrant();
-	private readonly runGrant: FrameState = createGuestGrant();
+	private readonly stoppedGrant: FrameState = {
+		updateExecuted: false, cycleBudgetRemaining: 0, cycleBudgetGranted: 0, cycleCarryGranted: 0, activeCpuUsedCycles: 0,
+	};
 
 	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge,
 		private readonly bindingChanged: () => void) {
@@ -44,7 +45,7 @@ export class GuestFixture {
 			this.advanceHeldCpu(cycles);
 			return;
 		}
-		advanceGuest(this.runtime, this.runGrant, cycles);
+		this.runtime.frameLoop.advanceOutsideFrame(cycles);
 	}
 
 	/** Null binds only the module's shared setup/teardown fixture, not a case body. */
@@ -80,7 +81,7 @@ export class GuestFixture {
 				this.exceptionThread = cpu.activeThread.address;
 				this.exceptionDepth = exceptionDepth;
 				this.bindingChanged();
-				advanceGuest(runtime, this.runGrant, cycles);
+				runtime.frameLoop.advanceOutsideFrame(cycles);
 				this.exceptionDepth = -1;
 				this.bindingChanged();
 				this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
@@ -88,9 +89,9 @@ export class GuestFixture {
 			}
 			this.beginCall('resume', args);
 		}
-		const status = advanceGuest(runtime, this.runGrant, cycles);
+		const status = runtime.frameLoop.advanceOutsideFrame(cycles);
 		this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
-		if (status !== GuestAdvance.Returned) return false;
+		if (status !== CpuExecutionResult.Returned) return false;
 		this.callPending = false;
 		return true;
 	}

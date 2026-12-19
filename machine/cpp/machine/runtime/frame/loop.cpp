@@ -39,6 +39,22 @@ void FrameLoopState::beginFrameState(Runtime& runtime, i64 budget, i64 carry) {
 	frameState.cycleCarryGranted = carry;
 }
 
+CpuExecutionResult FrameLoopState::advanceOutsideFrame(Runtime& runtime, i64 cycles) {
+	auto& cpu = runtime.machine.cpu;
+	auto& scheduler = runtime.machine.scheduler;
+	if (!runtime.admitExternalCpuMutation()) return CpuExecutionResult::Yielded;
+	m_hostGrant.cycleBudgetRemaining = cycles;
+	m_hostGrant.cycleBudgetGranted = cycles;
+	for (;;) {
+		if (runtime.machine.systemController.cpuHeld()) return CpuExecutionResult::Halted;
+		const i64 before = scheduler.nowCycles();
+		const CpuExecutionResult result = runtime.cpuExecution.run(runtime, m_hostGrant);
+		if (runtime.vblank.tickCompleted()) abandonFrameState(runtime);
+		if (result == CpuExecutionResult::Returned || result == CpuExecutionResult::ExecutionStopped
+			|| !cpu.isHaltedUntilIrq() || scheduler.nowCycles() == before) return result;
+	}
+}
+
 void FrameLoopState::abandonFrameState(Runtime& runtime) {
 	frameActive = false;
 	runtime.vblank.abandonTick();
@@ -106,17 +122,7 @@ InstructionStepResult FrameLoopState::runActiveFrameInstruction(Runtime& runtime
 bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 	auto& cpu = runtime.machine.cpu;
 	while (true) {
-		if (cpu.isHaltedUntilIrq() || runtime.machine.systemController.cpuHeld()) {
-			const bool tickCompleted = runtime.cpuExecution.runStoppedCpu(runtime, frameState);
-			if (tickCompleted || cpu.isHaltedUntilIrq() || runtime.machine.systemController.cpuHeld()) {
-				return false;
-			}
-			continue;
-		}
-		if (runtime.m_pendingCall != Runtime::PendingCall::Entry) {
-			return false;
-		}
-		const CpuExecutionResult result = runtime.cpuExecution.runWithBudget(runtime, frameState);
+		const CpuExecutionResult result = runtime.cpuExecution.run(runtime, frameState);
 		if (consumeSystemReset(runtime)) {
 			return false;
 		}
@@ -128,9 +134,6 @@ bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 			runtime.m_pendingCall = Runtime::PendingCall::None;
 			runtime.frameScheduler.clearQueuedTime();
 			abandonFrameState(runtime);
-			return false;
-		}
-		if (cpu.isHaltedUntilIrq()) {
 			return false;
 		}
 		return result == CpuExecutionResult::ExecutionStopped;

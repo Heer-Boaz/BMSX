@@ -19,6 +19,13 @@ export class FrameLoopState {
 		activeCpuUsedCycles: 0,
 	};
 	public frameActive = false;
+	private readonly hostGrant: FrameState = {
+		updateExecuted: false,
+		cycleBudgetRemaining: 0,
+		cycleBudgetGranted: 0,
+		cycleCarryGranted: 0,
+		activeCpuUsedCycles: 0,
+	};
 
 	/** The in-flight frame state while a frame is active, or null when idle. */
 	public get currentFrameState(): FrameState | null {
@@ -143,6 +150,26 @@ export class FrameLoopState {
 		return result;
 	}
 
+	/** Advance by at most `cycles` outside the frame's budget, for a host that began a completion
+	 * call or waits for the guest. It ends where a completion frame returns, so the frame below
+	 * does not continue. A VBlank on the way retires the interrupted frame without presenting it.
+	 * Clock owned by scheduled ticks, and a CPU the system controller holds, are the frame
+	 * owner's: the host gets control back at once. */
+	public advanceOutsideFrame(cycles: number): CpuExecutionResult {
+		const runtime = this.runtime, cpu = runtime.machine.cpu, scheduler = runtime.machine.scheduler, grant = this.hostGrant;
+		if (!runtime.admitExternalCpuMutation()) return CpuExecutionResult.Yielded;
+		grant.cycleBudgetRemaining = cycles;
+		grant.cycleBudgetGranted = cycles;
+		for (;;) {
+			if (runtime.machine.systemController.cpuHeld()) return CpuExecutionResult.Halted;
+			const before = scheduler.nowCycles;
+			const result = runtime.cpuExecution.run(grant);
+			if (runtime.vblank.tickCompleted) this.abandonFrameState();
+			if (result === CpuExecutionResult.Returned || result === CpuExecutionResult.ExecutionStopped
+				|| !cpu.isHaltedUntilIrq() || scheduler.nowCycles === before) return result;
+		}
+	}
+
 	public abandonFrameState(): void {
 		this.frameActive = false;
 		const runtime = this.runtime;
@@ -215,21 +242,9 @@ export class FrameLoopState {
 
 	private runUpdatePhase(): boolean {
 		const runtime = this.runtime;
-		const state = this.frameState;
 		const cpu = runtime.machine.cpu;
-		const cpuExecution = runtime.cpuExecution;
 		while (true) {
-			if (cpu.isHaltedUntilIrq() || runtime.machine.systemController.cpuHeld()) {
-				const tickCompleted = cpuExecution.runStoppedCpu(state);
-				if (tickCompleted || cpu.isHaltedUntilIrq() || runtime.machine.systemController.cpuHeld()) {
-					return false;
-				}
-				continue;
-			}
-			if (runtime.pendingCall !== 'entry') {
-				return false;
-			}
-			const result = runtime.cpuExecution.runWithBudget(state);
+			const result = runtime.cpuExecution.run(this.frameState);
 			if (this.consumeSystemReset()) {
 				return false;
 			}
@@ -241,9 +256,6 @@ export class FrameLoopState {
 				runtime.pendingCall = null;
 				runtime.frameScheduler.clearQueuedTime();
 				this.abandonFrameState();
-				return false;
-			}
-			if (cpu.isHaltedUntilIrq()) {
 				return false;
 			}
 			return result === CpuExecutionResult.ExecutionStopped;

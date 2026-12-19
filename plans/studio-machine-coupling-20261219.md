@@ -53,12 +53,17 @@ an interface.
   (GTE attribution, inspection reentrancy). `MAX_CPU_SLICE_CYCLES` is the
   largest grant (0x7fffffff), used for an unbounded host call, not slice
   policy.
-- Open: `ide/runtime/guest_advance.ts` (`advanceGuest`) is Studio's own
-  driver for a host completion call, composed from the frame loop's parts
-  (`cpuExecution.runWithBudget/runStoppedCpu`, `frameLoop.abandonFrameState`,
-  `vblank.tickCompleted`, `CpuExecutionResult`). It mirrors
-  `FrameLoopState.runUpdatePhase`, differing in that a returned completion
-  frame ends the run. Completion calls themselves are machine features
-  (TS and C++ CPU). Whether the machine owns this driver is a decision.
+- Done: the machine owns host-call execution (TS and C++).
+  `CpuExecutionState.run` is the one "wait or execute" step (it replaced
+  `runWithBudget`); the frame loop's update phase and
+  `FrameLoopState.advanceOutsideFrame(cycles)` are its two stop policies: the
+  frame continues the cart below a returned completion frame, a host call ends
+  there and retires a frame whose VBlank it crossed. The driver checks
+  `admitExternalCpuMutation` (now also in C++) and the system controller hold
+  itself. Studio's `guest_advance.ts` and its grants are gone. The interpreter
+  is untouched: both policies sit above the per-slice `runSlice`.
+  Studio's test fixture still lets time pass on a held CPU with
+  `cpuExecution.runStoppedCpu`, because after the release it must not run
+  the code below on its own.
 - Open: the `__index` chain walk duplicated in `suspended_guest` and
   `actor_lab/runtime` (step 3).

@@ -2,7 +2,6 @@ import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import { OffscreenMachine } from '../../../common/offscreen_machine';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
-import { advanceGuest, createGuestGrant } from '../../../runtime/guest_advance';
 import { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { TestInput } from '../../../testing/input';
 import { PlayFixture } from '../../../testing/play_fixture';
@@ -19,7 +18,6 @@ export class OffscreenExecution {
 	private closing = false;
 	private failed = false;
 	private pending: Promise<void> = Promise.resolve();
-	private readonly callGrant = createGuestGrant();
 	private closeOperation: Promise<void> | undefined;
 	public constructor(public readonly media: ExecutionMedia) {
 		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeRom, media.machineModel, new TestInput());
@@ -60,7 +58,7 @@ export class OffscreenExecution {
 			const cpu = runtime.machine.cpu;
 			cpu.beginCompletionCall(closure, args);
 			await this.pump(() => !cpu.completionCallPending(), () => {
-				advanceGuest(runtime, this.callGrant, runtime.timing.cpuCyclesPerMillisecond * 8);
+				runtime.frameLoop.advanceOutsideFrame(runtime.timing.cpuCyclesPerMillisecond * 8);
 			}, 5000);
 			cpu.readCompletionValues(values);
 		});

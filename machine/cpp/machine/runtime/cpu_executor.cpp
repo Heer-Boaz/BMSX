@@ -70,9 +70,14 @@ bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) 
 	}
 }
 
-CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState& frameState) {
-	CpuExecutionResult result = CpuExecutionResult::Yielded;
+CpuExecutionResult CpuExecutionState::run(Runtime& runtime, FrameState& frameState) {
 	auto& cpu = runtime.machine.cpu;
+	auto& systemController = runtime.machine.systemController;
+	if ((cpu.isHaltedUntilIrq() || systemController.cpuHeld())
+		&& (runStoppedCpu(runtime, frameState) || cpu.isHaltedUntilIrq() || systemController.cpuHeld())) {
+		return CpuExecutionResult::Halted;
+	}
+	CpuExecutionResult result = CpuExecutionResult::Yielded;
 	bool running = true;
 	while (running) {
 		switch (runSlice(runtime, frameState, false)) {

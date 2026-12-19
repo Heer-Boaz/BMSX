@@ -16,7 +16,6 @@ import {
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
-import { advanceGuest, createGuestGrant } from './guest_advance';
 
 export type SuspendedGuestValue = Value;
 /** Owned semantic identity within one physical heap; RAM String addresses can be reused. */
@@ -76,7 +75,6 @@ export class SuspendedGuestSession {
 	private readonly entryScratch = new ScratchBuffer<ValueSlots>(() => new ValueSlots(2));
 	private readonly previewParts = new ScratchBuffer<string[]>(() => []);
 	private readonly previewVisited = new Set<number>();
-	private readonly callGrant = createGuestGrant();
 	private readonly storedParts: string[] = [];
 	private readonly formatStoredEntry = (key: Value, entry: Value): void => {
 		this.storedParts.push(`${this.formatValue(key)}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`);
@@ -157,7 +155,7 @@ export class SuspendedGuestSession {
 		}
 		runtime.history.stop();
 		runtime.machine.cpu.beginCompletionCall(value, args);
-		advanceGuest(runtime, this.callGrant, MAX_CPU_SLICE_CYCLES);
+		runtime.frameLoop.advanceOutsideFrame(MAX_CPU_SLICE_CYCLES);
 		return runtime.readCompletionValues();
 	}
 

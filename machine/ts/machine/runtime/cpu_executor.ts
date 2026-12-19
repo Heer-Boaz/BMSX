@@ -87,10 +87,15 @@ export class CpuExecutionState {
 		}
 	}
 
-	/** Runs until the budget, a halt, an execution stop or the return of a completion frame. */
-	public runWithBudget(state: FrameState): CpuExecutionResult {
+	/** Runs the CPU on the budget, or lets time pass while it waits for an interrupt or is held,
+	 * until the budget, a VBlank, a halt, an execution stop or the return of a completion frame. */
+	public run(state: FrameState): CpuExecutionResult {
+		const machine = this.runtime.machine, cpu = machine.cpu;
+		if ((cpu.isHaltedUntilIrq() || machine.systemController.cpuHeld())
+			&& (this.runStoppedCpu(state) || cpu.isHaltedUntilIrq() || machine.systemController.cpuHeld())) {
+			return CpuExecutionResult.Halted;
+		}
 		let result = CpuExecutionResult.Yielded;
-		const cpu = this.runtime.machine.cpu;
 		let running = true;
 		while (running) {
 			switch (this.runSlice(state, false)) {
