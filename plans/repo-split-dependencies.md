@@ -752,15 +752,19 @@ code; only the first keeps the linker ignorant of Lua source generation.
    `gte_manual`, `gte_clip_manual`, `gte_cue_manual` that cartlib's
    PROGRAMMING.md demonstrates, `renderhwtest`, `vblanktest`,
    `model_pass_test`); Studio's (`studio_test`, `edit_restart_test`).
-   Still open: the release suite's Pietious acceptance test. It moves with
-   Pietious when its repository exists: its package.json then takes
-   `bmsx`, `bmsx-headless` and `cartlib`, and the comparison with a
-   repository build goes. Inside the monorepo the project cannot declare
-   `bmsx-headless`, a product rather than a workspace. Once it leaves,
-   BMSX's release suite installs the headless release without playing
-   anything (`cpu_manual` has no timeline; `bare_metal_cart` needs
-   cartlib's asset build), and the three-release cartlib build belongs to
-   cartlib's release test. Both need a cart; open.
+   Release tests by the contract they check (2026-12-19, ChatGPT's split,
+   user-forwarded): `tests/release/outside.test.mjs` copies a cart out of
+   the repository, installs the releases, builds and plays it with a
+   capture-only timeline (the carts take no input) and compares ROM,
+   captures and printed lines with the repository's build and host.
+   `cpu_manual` checks the toolchain and headless releases (it faulted on
+   the int32 model and was rewritten to its manual's example);
+   `cartlib_test` checks the BMSX and cartlib releases together and moves
+   to cartlib with cartlib's repository (it reads `carts/cartlib_test` and
+   the repository host, outside the cartlib package). Pietious's test left
+   BMSX: its own repository builds and plays `tests/pietious_demo.json`
+   with the installed releases; until that repository exists nothing
+   replays the demo.
    Deploy without game names (2026-12-19): the browser library
    (`build:site`, `deploy_azure.sh`) and the SNES Mini profile and
    `--game` take cart project folders; a game's target is the folder name,

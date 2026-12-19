@@ -70,7 +70,7 @@ Each `*_manual` cart is the complete program behind a section of the manual.
 | [bios_string_manual](bios_string_manual/README.md) | Base `string` functions on UTF-8 text | [bios-string](../docs/book1/bios-string.md#sec-bios-string-example-codepoints-and-mapped-utf-8) |
 | [bios_table_manual](bios_table_manual/README.md) | `table` library: pack, unpack, concat, sort | [bios-table](../docs/book1/bios-table.md#sec-bios-table-programming-examples) |
 | [coroutines_manual](coroutines_manual/README.md) | `pcall`, `xpcall`, `error` and coroutines | [coroutines](../docs/book1/coroutines.md#sec-coroutines-programming-examples) |
-| [cpu_manual](cpu_manual/README.md) | Number and word arithmetic, byte views, calls, closures | [cpu](../docs/book1/cpu.md#sec-cpu-worked-computation-numbers-words-and-stored-bytes) |
+| [cpu_manual](cpu_manual/README.md) | Integer, Float and word arithmetic, byte views, calls, closures | [cpu](../docs/book1/cpu.md#sec-cpu-worked-computation-numbers-words-and-stored-bytes) |
 | [cpu_values_manual](cpu_values_manual/README.md) | Powers, Number text, Table keys, metatables | [cpu](../docs/book1/cpu.md#sec-cpu-worked-values-signed-zero-and-inherited-fields) |
 | [cpu_irq_manual](cpu_irq_manual/README.md) | Reading CP0 inside a VBlank interrupt handler | [cpu](../docs/book1/cpu.md#sec-cpu-read-cp0-in-a-cartridge-irq) |
 | [display_manual](display_manual/README.md) | Two VRAM pictures shown A, B, A redrawn | [gpu](../docs/book1/gpu.md#sec-memory-prepare-publish-and-reuse-two-surfaces) |
