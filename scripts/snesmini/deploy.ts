@@ -53,7 +53,7 @@ async function main(): Promise<void> {
 		const builds: string[][] = [];
 		if (scope !== 'game') builds.push(['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini']);
 		if (scope !== 'runtime') {
-			for (const game of profile.games) builds.push(['npm', 'run', 'build:cart', '--', game.target]);
+			for (const game of profile.games) builds.push(['npm', 'run', 'build:cart', '--', `carts/${game.target}`]);
 		}
 		for (const [command, ...args] of builds) {
 			const result = spawnSync(command, args, { stdio: 'inherit' });

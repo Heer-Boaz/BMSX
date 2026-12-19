@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, parse } from 'node:path';
-import { loadImage } from 'canvas';
+import { decodeRgbaPng } from 'cartlib/tools/png';
 import type { ImageResource } from 'cartlib/tools/resource_types';
 import { biosSourcePath } from '../rompacker/build_inputs';
 
@@ -22,7 +22,7 @@ export async function loadSystemImages(directories: readonly string[]): Promise<
 	files.sort((a, b) => a.localeCompare(b));
 	return Promise.all(files.map(async (filepath, index): Promise<ImageResource> => ({
 		filepath, name: parse(filepath).name, ext: '.png', type: 'image', id: index + 1, collisionType: 'aabb',
-		targetAtlasName: 'system', img: await loadImage(await readFile(filepath)),
+		targetAtlasName: 'system', img: decodeRgbaPng(await readFile(filepath)),
 	})));
 }
 

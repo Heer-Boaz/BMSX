@@ -56,8 +56,8 @@ De [nieuwe invoeropname](../replays/stadium-cup-input.json.gz) speelt de release
 S=carts/2026/dev/tools; T=carts/2026/tests
 O="$PWD/.bmsx/intcup94/beeldproef"; mkdir -p "$O/replay"
 "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for route in right wide-shot touch-far; do
   npm run test:exec -- "$PY" "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
     --route "$route" --stadium --out "$O/mame/$route" || exit 1

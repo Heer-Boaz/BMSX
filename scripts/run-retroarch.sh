@@ -44,7 +44,7 @@ if [[ -n "$ROM_ARG" ]]; then
 	if [[ ! -f "$ROM_PATH" ]]; then
 		echo "ROM not found: $ROM_PATH" >&2
 		echo "Usage: $(basename "$0") <romfile>  (e.g. 2025.debug.rom)" >&2
-		echo "Build with: npm run build:cart -- <cart> --debug" >&2
+		echo "Build with: npm run build:cart -- carts/<cart> --debug" >&2
 		echo "Available in dist:" >&2
 		ls -1 "$ROOT_DIR"/dist/*.rom "$ROOT_DIR"/dist/*.bmsx 2>/dev/null || true
 		exit 1

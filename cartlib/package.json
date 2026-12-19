@@ -1,8 +1,16 @@
 {
 	"name": "cartlib",
 	"private": true,
+	"type": "module",
+	"scripts": {
+		"release": "tsx release.ts"
+	},
 	"dependencies": {
-		"bmsx": "file:.."
+		"@wasm-audio-decoders/ogg-vorbis": "*",
+		"bmsx": "file:..",
+		"fast-png": "^8.0.0",
+		"js-yaml": "*",
+		"pngjs": "*"
 	},
 	"exports": {
 		"./package.json": "./package.json",
@@ -25,6 +33,7 @@
 		"./tools/media": "./tools/media.ts",
 		"./tools/model": "./tools/model.ts",
 		"./tools/payload_object": "./tools/payload_object.ts",
+		"./tools/png": "./tools/png.ts",
 		"./tools/resource_types": "./tools/resource_types.ts",
 		"./tools/resources": "./tools/resources.ts",
 		"./tools/rom_data": "./tools/rom_data.ts",

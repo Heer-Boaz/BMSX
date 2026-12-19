@@ -111,7 +111,7 @@ The [authoring guide](docs/manual/README.md) describes source conventions.
 - shared cart Lua lives in `cartlib`
 - current carts live in `carts/<cart-folder>`
 - current cart resources live in `carts/<cart-folder>/res`
-- `build:cart` takes the cart folder name, not the ROM manifest name
+- `build:cart` takes the cart project folder (`carts/<cart>`), not the ROM manifest name
 - headless/CLI use debug artifacts
 - libretro/custom-host runs require non-debug BIOS and non-debug cart ROMs
 
@@ -169,25 +169,32 @@ npm run build:bios -- --debug --force
 Build a cart debug ROM:
 
 ```bash
-npm run build:cart -- pietious --debug --force
+npm run build:cart -- carts/pietious --debug --force
 ```
 
-Pack the toolchain release, the ROM builder and inspector with the BIOS builds they link
-against, as `dist/release/bmsx-toolchain-0.0.0.tgz`:
+Pack the releases a cart project builds with, outside a BMSX checkout:
+
+- `npm run build:product -- --target toolchain` packs `dist/release/bmsx-0.0.0.tgz`: the ROM
+  builder and inspector, the modules cartlib uses, and the BIOS builds carts link against.
+- `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
+  asset converter and ROM inspector, which run on the installed toolchain.
+
+A cart project takes cartlib, which links into its ROM, as a dependency and the toolchain as a
+tool, then builds from its own folder:
 
 ```bash
-npm run build:product -- --target toolchain
+npm install <path>/cartlib-0.0.0.tgz
+npm install --save-dev <path>/bmsx-0.0.0.tgz
+npx cartlib-build --debug
 ```
 
-A cart project installs it and builds without a BMSX checkout; carts link against the BIOS the
-toolchain ships:
+A cart without cartlib needs only the toolchain:
 
 ```bash
-npm install <path>/bmsx-toolchain-0.0.0.tgz
 npx bmsx-rompacker -romname <cart> --manifest res/manifest/manifest.rommanifest
 ```
 
-`npm test -- release` builds a cart that way outside the repository.
+`npm test -- release` builds carts that way outside the repository, Pietious among them.
 
 ROM builds share immutable, content-addressed output bytes in `.bmsx/builds`.
 Exports in `dist` remain independent writable copies. Retention keeps only explicitly
@@ -255,7 +262,7 @@ inputs change:
 
 ```bash
 npm run build:bios -- --debug
-npm run build:cart -- studio_test --debug
+npm run build:cart -- carts/studio_test --debug
 ```
 
 `npm test` without arguments lists the named suites; a suite builds the inputs
@@ -371,7 +378,7 @@ Build the non-debug BIOS and cart ROM:
 
 ```bash
 npm run build:bios -- --force
-npm run build:cart -- pietious --force
+npm run build:cart -- carts/pietious --force
 ```
 
 Build the libretro core:

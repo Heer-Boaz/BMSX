@@ -58,8 +58,8 @@ S=carts/2026/dev/tools
 O="$PWD/.bmsx/intcup94/mijn-hervatting"
 mkdir -p "$O"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for route in flank-shot right; do
   npm run test:exec -- python3 "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
     --route "$route" --trace-restart --out "$O/$route" || exit 1

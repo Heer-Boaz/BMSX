@@ -6,7 +6,7 @@ in een editor met geïndexeerde kleuren. Sla op als **geïndexeerde PNG**, met
 dezelfde bestandsnaam. Bouw vanuit de reporoot:
 
 ```sh
-npm run build:cart -- 2026
+npm run build:cart -- carts/2026
 ```
 
 Dit is ook de werkwijze voor een compleet nieuwe tekening. Er is geen

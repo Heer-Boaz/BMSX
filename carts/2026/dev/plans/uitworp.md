@@ -82,8 +82,8 @@ Met een eigen legale `intcup94.zip`, de actuele BMSX-checkout en MAME:
 
 ```sh
 python3 carts/2026/dev/tools/prepare_cart.py "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for s in distribution service regroup keeper attack opposition restart duel flight reaction boot kickoff; do
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug \
     --test "carts/2026/tests/${s}_assert.lua" 2026 || exit 1

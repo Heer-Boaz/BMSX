@@ -68,8 +68,8 @@ gebouwd. Onderstaande paden voor ROM, audio, beelden en werkbestanden zijn privÃ
 S="$PWD/carts/2026/dev/tools"; T=carts/2026/tests
 O="$PWD/.bmsx/intcup94/eigen-titel-pk-audio"; mkdir -p "$O"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for test in "$T"/*_assert.lua; do
   n=$(basename "$test" _assert.lua)
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug --test "$test" \

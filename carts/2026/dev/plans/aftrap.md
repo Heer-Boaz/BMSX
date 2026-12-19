@@ -77,11 +77,11 @@ Vanuit de BMSX-repository, met Python 3 en de eigen `intcup94.zip`:
 S=carts/2026/dev/tools
 python3 "$S/prepare_cart.py" /pad/naar/intcup94.zip
 npm run build:bios
-npm run build:cart -- 2026
+npm run build:cart -- carts/2026
 # dist/2026.rom en dist/system/bmsx-bios.rom
 
 npm run build:bios -- --debug
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026 --debug
 npm run build:product:node-headless-tooling -- --debug
 H=dist/host_headless_tooling.debug.js
 for t in kickoff_assert flight_assert boot_assert restart_assert; do

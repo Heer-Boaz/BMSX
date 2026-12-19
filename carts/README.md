@@ -14,7 +14,7 @@ goes in the cart's `dev/` folder, which the packer and Studio skip entirely.
 
 ```sh
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- <cart> --debug
+npm run build:cart -- carts/<cart> --debug
 ```
 
 The cart build also builds the BIOS it depends on. The headless tooling only

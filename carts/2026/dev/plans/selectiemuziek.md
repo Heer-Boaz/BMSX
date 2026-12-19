@@ -32,8 +32,8 @@ Alle **112 cartscenario’s** zijn geslaagd. Twee SDL-spelers bereiken zowel teg
 T=carts/2026; S="$PWD/$T/dev/tools"; W="$PWD/.bmsx/intcup94/herhaal-muziek"
 mkdir -p "$W"/{world,cue2a,play,control,cup}
 "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip" --mame "$MAME"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 
 export SDL_AUDIODRIVER=dummy SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software QT_QPA_PLATFORM=offscreen
 for test in world cue2a; do

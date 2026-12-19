@@ -1,7 +1,8 @@
+import { blitRgba } from 'cartlib/tools/png';
+import type { RgbaImage } from '../../machine/ts/render/image';
 import type { ImageResource, Resource } from 'cartlib/tools/resource_types';
 import { BIOS_IMAGE_PATH, loadSystemImages } from '../bios/system_images';
 
-import { createCanvas, type Image } from 'canvas';
 import potpack from 'potpack';
 
 import { join } from 'node:path';
@@ -22,7 +23,7 @@ type HostAtlasImage = {
 type HostAtlasBuild = {
 	width: number;
 	height: number;
-	pixels: Uint8ClampedArray;
+	pixels: Uint8Array;
 	images: HostAtlasImage[];
 };
 
@@ -39,16 +40,16 @@ const GENERATED_FILE_HEADER = [
 function buildHostAtlasFromResources(resources: readonly Resource[]): HostAtlasBuild {
 	// Host overlay pixels have no GX page/VRAM representation. Pack them directly;
 	// do not send fonts through the guest ROM texture encoder or its 256x64 limit.
-	const boxes = resources.filter((resource): resource is ImageResource<Image> => (
+	const boxes = resources.filter((resource): resource is ImageResource<RgbaImage> => (
 		resource.type === 'image'
 	)).map(resource => ({ resource, w: resource.img!.width + 2, h: resource.img!.height + 2, x: 0, y: 0 }));
 	const { w, h } = potpack(boxes);
-	const atlas = createCanvas(w, h), context = atlas.getContext('2d');
+	const atlas: RgbaImage = { width: w, height: h, pixels: new Uint8Array(w * h * 4) };
 	const images: HostAtlasImage[] = [];
 	for (const box of boxes) {
 		// Transparent gutters isolate coverage filtering from neighbouring glyphs.
 		const width = box.w - 2, height = box.h - 2, u = box.x + 1, v = box.y + 1;
-		context.drawImage(box.resource.img!, u, v);
+		blitRgba(atlas, box.resource.img!, u, v);
 		images.push({ id: box.resource.name, width, height, u, v, w: width, h: height });
 	}
 	images.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -58,12 +59,12 @@ function buildHostAtlasFromResources(resources: readonly Resource[]): HostAtlasB
 	return {
 		width: w,
 		height: h,
-		pixels: context.getImageData(0, 0, w, h).data,
+		pixels: atlas.pixels,
 		images,
 	};
 }
 
-function renderByteRows(bytes: Uint8ClampedArray, indent: string): string[] {
+function renderByteRows(bytes: Uint8Array, indent: string): string[] {
 	const rows: string[] = [];
 	for (let start = 0; start < bytes.length; start += 32) {
 		const values: string[] = [];
@@ -137,7 +138,7 @@ async function writeHostSystemAtlasArtifacts(build: HostAtlasBuild): Promise<boo
 
 async function generateHostSystemAtlasArtifacts(): Promise<boolean> {
 	const resources: Resource[] = await loadSystemImages([BIOS_IMAGE_PATH, HOST_IMAGE_PATH]);
-	await addHostFontResources(resources);
+	addHostFontResources(resources);
 	return writeHostSystemAtlasArtifacts(buildHostAtlasFromResources(resources));
 }
 

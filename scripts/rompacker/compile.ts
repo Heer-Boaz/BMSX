@@ -63,8 +63,9 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	const prefix: RomPrefixLayout = layoutRomPrefix(getRomManifest(inputs));
 	// A cart's inputs always select its libraries.
 	const libraries = inputs.libraries!;
-	// The link root lies in the project: its files are named from it.
-	const roots = [...linkRoot === undefined ? [] : [{ name: '', path: linkRoot }], { name: '', path: projectRoot }, ...libraries.libraries];
+	// Innermost roots first: installed libraries and the link root lie in the project, and their
+	// files are named from them.
+	const roots = [...libraries.libraries, ...linkRoot === undefined ? [] : [{ name: '', path: linkRoot }], { name: '', path: projectRoot }];
 	const programFiles = [...sourceFiles, ...inputs.linkFiles.filter(file => file.endsWith('.lua')), ...libraries.program];
 	const sources = programFiles.map(file => luaSource(inputs, file, roots, true));
 	if (debug) for (const file of [...libraries.sourceOnly, ...scenarioSourceFiles]) sources.push(luaSource(inputs, file, roots, false));

@@ -1,8 +1,6 @@
-import { createCanvas } from 'canvas';
 import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
 import type { vec2arr } from 'bmsx/machine/ts/common/vector';
 import type { ImageResource } from './resource_types';
-import earcut from 'earcut';
 
 type ConvexPiece = {
 	points: vec2arr[];
@@ -24,11 +22,8 @@ function imageAlpha(image: ImageResource['img']) {
 		const { indices, palette } = image;
 		return (pixel: number) => palette[indices[pixel]][3] ?? 255;
 	}
-	const canvas = createCanvas(image.width, image.height);
-	const context = canvas.getContext('2d');
-	context.drawImage(image, 0, 0);
-	const rgba = context.getImageData(0, 0, image.width, image.height).data;
-	return (pixel: number) => rgba[pixel * 4 + 3];
+	const { pixels } = image;
+	return (pixel: number) => pixels[pixel * 4 + 3];
 }
 
 /**
@@ -772,127 +767,6 @@ export class BoundingBoxExtractor {
 		return tris;
 	}
 
-	static decomposeConcaveToConvex(poly: Polygon[], res: ImageResource): Polygon[] {
-		const convexes: Polygon[] = [];
-		const rings = poly
-			.map(p => this.sanitizePolygon(p))
-			.filter(p => (p?.length ?? 0) >= 6);
-
-		for (const grp of this.groupRings(rings)) {
-			const tris = this.triangulateWithHoles(grp);
-			const signedSrc = Math.abs(this.polyArea(grp.outer)) - grp.holes.reduce((s, h) => s + Math.abs(this.polyArea(h)), 0);
-			const aTris = tris.reduce((s, t) => s + Math.abs(this.polyArea(t)), 0);
-			const absErr = Math.abs(signedSrc - aTris);
-			const relErr = signedSrc > 1e-6 ? absErr / signedSrc : 0;
-			// Extra validation: compare with mask area from source image when available
-			let maskRelErr = 0;
-			const canvasLike = res?.img as unknown as { getContext?: (type: '2d') => CanvasRenderingContext2D; width: number; height: number; };
-			if (canvasLike?.getContext) {
-				try {
-					const ctx = canvasLike.getContext('2d');
-					const w = canvasLike.width, h = canvasLike.height;
-					const data = ctx.getImageData(0, 0, w, h).data;
-					let on = 0; for (let i = 3; i < data.length; i += 4) if (data[i] >= this.DEFAULT_ALPHA_T) on++;
-					const maskArea = on; // unit squares
-					maskRelErr = maskArea > 1e-6 ? Math.abs(maskArea - aTris) / maskArea : 0;
-				} catch { }
-			}
-			if (!(aTris > 0) || (absErr > 2 && relErr > 1e-2) || (maskRelErr > 0.2)) {
-				// Fallback to convex hull fan of all ring points
-				const all: number[] = grp.outer.concat(...grp.holes);
-				const hull = this.convexHullFromPoly(all);
-				const fanTris = this.triangulateFan(hull);
-				const aFan = fanTris.reduce((s, t) => s + Math.abs(this.polyArea(t)), 0);
-				const rid = (res.name ?? String(res.id) ?? '<unknown>');
-				console.warn(`[rompacker] Warning: triangulation area mismatch for resource '${rid}': src=${signedSrc.toFixed(3)} tris=${aTris.toFixed(3)} fallback=${aFan.toFixed(3)}`);
-				convexes.push(...fanTris);
-			} else {
-				convexes.push(...tris);
-			}
-		}
-		return convexes;
-	}
-
-	private static polyArea(poly: Polygon): number {
-		let a = 0; const n = poly.length;
-		for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
-			a += (poly[j] * poly[i + 1] - poly[i] * poly[j + 1]);
-		}
-		return a * 0.5;
-	}
-
-	private static sanitizePolygon(poly: Polygon): Polygon {
-		if (!poly || poly.length < 6) return poly;
-		const eps = 1e-6;
-		const n = poly.length;
-		const tmp: number[] = [];
-		// Remove duplicate/near-duplicate consecutive points
-		for (let i = 0; i < n; i += 2) {
-			const x = poly[i], y = poly[i + 1];
-			const px = tmp.length >= 2 ? tmp[tmp.length - 2] : NaN;
-			const py = tmp.length >= 2 ? tmp[tmp.length - 1] : NaN;
-			if (isNaN(px) || Math.hypot(x - px, y - py) > eps) { tmp.push(x, y); }
-		}
-		// Remove non-consecutive duplicates (keep first occurrence)
-		const seen = new Set<string>();
-		const out: number[] = [];
-		for (let i = 0; i < tmp.length; i += 2) {
-			const x = tmp[i], y = tmp[i + 1];
-			const k = `${x}|${y}`;
-			if (seen.has(k)) continue; // drop repeats
-			seen.add(k); out.push(x, y);
-		}
-		// Drop A-B-A spikes and colinear points with intersection guard
-		function colinear(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): boolean {
-			return Math.abs((bx - ax) * (cy - by) - (by - ay) * (cx - bx)) <= eps;
-		}
-		const clean: number[] = [];
-		const m = out.length;
-		if (m < 6) return out;
-		for (let i = 0; i < m; i += 2) {
-			const i0 = (i - 2 + m) % m, i1 = i, i2 = (i + 2) % m;
-			const ax = out[i0], ay = out[i0 + 1];
-			const bx = out[i1], by = out[i1 + 1];
-			const cx = out[i2], cy = out[i2 + 1];
-			// A-B-A spike
-			if (Math.hypot(ax - cx, ay - cy) <= eps) continue;
-			// Colinear removal when safe
-			if (!colinear(ax, ay, bx, by, cx, cy)) { clean.push(bx, by); }
-		}
-		return clean.length >= 6 ? clean : out;
-	}
-
-	private static convexHullFromPoly(poly: Polygon): Polygon {
-		// Monotone chain on set of points from the polygon
-		const pts: { x: number; y: number }[] = [];
-		for (let i = 0; i < poly.length; i += 2) pts.push({ x: poly[i], y: poly[i + 1] });
-		// Unique points
-		const key = (p: { x: number; y: number }) => `${p.x}|${p.y}`;
-		const map = new Map<string, { x: number; y: number }>();
-		for (const p of pts) map.set(key(p), p);
-		const uniq = Array.from(map.values()).sort((a, b) => a.x - b.x || a.y - b.y);
-		if (uniq.length < 3) return poly;
-		const cross = (o: any, a: any, b: any) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-		const lower: any[] = [];
-		for (const p of uniq) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
-		const upper: any[] = [];
-		for (let i = uniq.length - 1; i >= 0; i--) { const p = uniq[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
-		upper.pop(); lower.pop(); const hull = lower.concat(upper);
-		const out: number[] = [];
-		for (const p of hull) out.push(p.x, p.y);
-		return out;
-	}
-
-	private static triangulateFan(poly: Polygon): Polygon[] {
-		// Triangle fan from vertex 0
-		const tris: Polygon[] = [];
-		if (!poly || poly.length < 6) return tris;
-		for (let i = 2; i < poly.length - 2; i += 2) {
-			tris.push([poly[0], poly[1], poly[i], poly[i + 1], poly[i + 2], poly[i + 3]]);
-		}
-		return tris;
-	}
-
 	private static orient(ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number {
 		return (bx - ax) * (cy - ay) - (by - ay) * (cx - bx);
 	}
@@ -931,12 +805,6 @@ export class BoundingBoxExtractor {
 		return false;
 	}
 
-	private static reverseRing(poly: Polygon): Polygon {
-		const out: number[] = [];
-		for (let i = poly.length - 2; i >= 0; i -= 2) out.push(poly[i], poly[i + 1]);
-		return out;
-	}
-
 	private static pointOnSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number, eps = 1e-9): boolean {
 		const cross = (px - ax) * (by - ay) - (py - ay) * (bx - ax);
 		if (Math.abs(cross) > eps) return false;
@@ -963,103 +831,4 @@ export class BoundingBoxExtractor {
 		return inside;
 	}
 
-	private static sampleInside(r: Polygon): [number, number] {
-		let area = 0;
-		let cx = 0;
-		let cy = 0;
-		for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
-			const x0 = r[j], y0 = r[j + 1];
-			const x1 = r[i], y1 = r[i + 1];
-			const cross = x0 * y1 - x1 * y0;
-			area += cross;
-			cx += (x0 + x1) * cross;
-			cy += (y0 + y1) * cross;
-		}
-		if (Math.abs(area) > 1e-12) {
-			cx /= (3 * area);
-			cy /= (3 * area);
-			if (this.pointInPolyInclusive(cx, cy, r)) return [cx, cy];
-		}
-		let sx = 0;
-		let sy = 0;
-		const n = r.length / 2;
-		for (let i = 0; i < r.length; i += 2) {
-			sx += r[i];
-			sy += r[i + 1];
-		}
-		cx = sx / n + 0.0013;
-		cy = sy / n + 0.0017;
-		return [cx, cy];
-	}
-
-	private static groupRings(rings: Polygon[]): { outer: Polygon; holes: Polygon[] }[] {
-		if (rings.length === 0) return [];
-		const areaAbs = rings.map(r => Math.abs(this.polyArea(r)));
-		const parent = new Array<number>(rings.length).fill(-1);
-		const probe: [number, number][] = rings.map(r => this.sampleInside(r));
-		for (let i = 0; i < rings.length; i++) {
-			const [px, py] = probe[i];
-			let best = -1;
-			let bestArea = Infinity;
-			for (let j = 0; j < rings.length; j++) {
-				if (i === j) continue;
-				if (areaAbs[j] <= areaAbs[i]) continue;
-				if (this.pointInPolyInclusive(px, py, rings[j]) && areaAbs[j] < bestArea) {
-					best = j;
-					bestArea = areaAbs[j];
-				}
-			}
-			parent[i] = best;
-		}
-		const depth = new Array<number>(rings.length).fill(0);
-		for (let i = 0; i < rings.length; i++) {
-			let d = 0;
-			let p = parent[i];
-			while (p !== -1) {
-				d++;
-				p = parent[p];
-			}
-			depth[i] = d;
-		}
-		const groups: { outer: Polygon; holes: Polygon[] }[] = [];
-		const outerToGroup = new Map<number, number>();
-		for (let i = 0; i < rings.length; i++) {
-			if ((depth[i] & 1) !== 0) continue;
-			let ring = rings[i];
-			if (!this.isCCW(ring)) ring = this.reverseRing(ring);
-			const gi = groups.push({ outer: ring, holes: [] }) - 1;
-			outerToGroup.set(i, gi);
-		}
-		const evenAncestor = (i: number): number => {
-			let p = parent[i];
-			while (p !== -1 && (depth[p] & 1) === 1) p = parent[p];
-			return p;
-		};
-		for (let i = 0; i < rings.length; i++) {
-			if ((depth[i] & 1) === 0) continue;
-			const ea = evenAncestor(i);
-			const gi = outerToGroup.get(ea);
-			if (gi === undefined) continue;
-			let ring = rings[i];
-			if (this.isCCW(ring)) ring = this.reverseRing(ring);
-			groups[gi].holes.push(ring);
-		}
-		return groups;
-	}
-
-	private static triangulateWithHoles(g: { outer: Polygon; holes: Polygon[] }): Polygon[] {
-		const verts: number[] = [];
-		const holesIdx: number[] = [];
-		const pushRing = (r: Polygon) => { for (let i = 0; i < r.length; i++) verts.push(r[i]); };
-		pushRing(g.outer);
-		let idx = g.outer.length / 2;
-		for (const h of g.holes) { holesIdx.push(idx); pushRing(h); idx += h.length / 2; }
-		const triIdx = earcut(verts, holesIdx, 2);
-		const out: Polygon[] = [];
-		for (let i = 0; i < triIdx.length; i += 3) {
-			const a = triIdx[i] * 2, b = triIdx[i + 1] * 2, c = triIdx[i + 2] * 2;
-			out.push([verts[a], verts[a + 1], verts[b], verts[b + 1], verts[c], verts[c + 1]]);
-		}
-		return out;
-	}
 }

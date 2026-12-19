@@ -7,7 +7,7 @@ Run these commands from the repository root:
 ```sh
 python -m pip install -r carts/nemesis_s/dev/tools/stadsburg/requirements.txt
 python carts/nemesis_s/dev/tools/stadsburg/build_level.py
-npm run build:cart -- nemesis_s --debug
+npm run build:cart -- carts/nemesis_s --debug
 ```
 
 This produces `dist/nemesis_s.debug.rom` and its matching BIOS. After pulling

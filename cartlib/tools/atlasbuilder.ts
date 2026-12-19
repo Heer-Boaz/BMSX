@@ -1,5 +1,6 @@
-import { createCanvas, type Canvas } from 'canvas';
 import type { GxTexturePageTile } from './assets';
+import type { RgbaImage } from 'bmsx/machine/ts/render/image';
+import { blitRgba } from './png';
 import type { ImageResource } from './resource_types';
 import { encodeGxClut8, encodePalette8GxTexture } from './gx_texture_codec';
 import {
@@ -301,16 +302,15 @@ function layoutAtlas(images: ImageResource[], bounds: TexturePackingBounds): Pac
 	return packed;
 }
 
-export function createTextureAtlas(images: ImageResource[], bounds: TexturePackingBounds): Canvas {
+export function createTextureAtlas(images: ImageResource[], bounds: TexturePackingBounds): RgbaImage {
 	const packed = layoutAtlas(images, bounds);
-	const canvas = createCanvas(packed.width, packed.height);
-	const context = canvas.getContext('2d');
+	const atlas: RgbaImage = { width: packed.width, height: packed.height, pixels: new Uint8Array(packed.width * packed.height * 4) };
 	for (const { image, x, y } of packed.images) {
 		const img = image.img!;
 		if ('indices' in img) throw new Error(`Atlas '${image.targetAtlasName}' mixes @palette8 and automatic images.`);
-		context.drawImage(img, x, y);
+		blitRgba(atlas, img, x, y);
 	}
-	return canvas;
+	return atlas;
 }
 
 export function createPalette8Atlas(images: ImageResource[], bounds: TexturePackingBounds) {

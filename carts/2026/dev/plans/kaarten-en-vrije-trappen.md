@@ -49,8 +49,8 @@ Vanaf de repo-root; `PY` is de project-Python met NumPy en Pillow, `MAME` de uit
 ```sh
 T=carts/2026; S=$T/dev/tools; mkdir -p "$O/field" "$O/cup" "$O/voice49"
 "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 npm run test:exec -- "$PY" "$S/capture_discipline.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/f3"
 npm run test:exec -- "$PY" "$S/capture_discipline.py" --mame "$MAME" --rom-dir "$ROMS" --out "$O/box" --in-box
 npm run test:exec -- "$PY" "$S/capture_super.py" --mame "$MAME" --rom-dir "$ROMS" \

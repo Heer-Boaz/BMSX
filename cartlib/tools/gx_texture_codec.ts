@@ -57,7 +57,7 @@ function rgbaToDirect16(r: number, g: number, b: number, a: number): number {
 	return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10) | 0x8000;
 }
 
-export function gxTextureFitsPalette4(rgba: Uint8ClampedArray): boolean {
+export function gxTextureFitsPalette4(rgba: Uint8Array): boolean {
 	const palette = new Set<number>();
 	for (let pixelOffset = 0; pixelOffset < rgba.length; pixelOffset += 4) {
 		palette.add(rgbaToDirect16(
@@ -76,7 +76,7 @@ export function gxTextureFitsPalette4(rgba: Uint8ClampedArray): boolean {
 export function encodeDirect16GxTexture(
 	width: number,
 	height: number,
-	rgba: Uint8ClampedArray,
+	rgba: Uint8Array,
 ): Direct16GxTexture {
 	const words = Buffer.alloc(((width * height + 1) >> 1) << 2);
 	let outputOffset = 0;
@@ -106,7 +106,7 @@ export function encodeDirect16GxTexture(
 	};
 }
 
-function collectPalette4Indices(rgba: Uint8ClampedArray): { indices: Uint8Array; palette: Uint16Array } {
+function collectPalette4Indices(rgba: Uint8Array): { indices: Uint8Array; palette: Uint16Array } {
 	const pixelCount = rgba.length >> 2;
 	const indices = new Uint8Array(pixelCount);
 	const palette = new Uint16Array(GX_GPU_CLUT_4BIT_WORDS);
@@ -133,7 +133,7 @@ function collectPalette4Indices(rgba: Uint8ClampedArray): { indices: Uint8Array;
 export function encodePalette4GxTexture(
 	width: number,
 	height: number,
-	rgba: Uint8ClampedArray,
+	rgba: Uint8Array,
 ): Palette4GxTexture {
 	const palette4 = collectPalette4Indices(rgba);
 	const wordWidth = (width + GX_PALETTE4_PIXELS_PER_WORD - 1) >> 2;

@@ -1754,7 +1754,7 @@ The existing cartridge-library input tick system is a separate sampling owner: i
 Use the [complete APU program](#worked-blua-program):
 
 ```sh
-npm run build:cart -- apu_manual --debug
+npm run build:cart -- carts/apu_manual --debug
 npm test -- cart apu_manual tests/carts/apu_manual/apu_manual_assert.lua
 ```
 
@@ -1772,7 +1772,7 @@ The numeric headless check above runs assertions in a derived test cartridge; it
 
 ```sh
 npm run build:product -- --target browser-player
-npm run build:cart -- apu_manual
+npm run build:cart -- carts/apu_manual
 ```
 
 Reuse the already-running `dist` server on port 8080; do not start a duplicate. Only when starting from scratch, run:
@@ -1813,7 +1813,7 @@ repository root:
 
 ```sh
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- gte_cue_manual --debug
+npm run build:cart -- carts/gte_cue_manual --debug
 npm test -- cart gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
 npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
 ```
@@ -1850,7 +1850,7 @@ run from the repository root:
 
 ```sh
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- gte_clip_manual --debug
+npm run build:cart -- carts/gte_clip_manual --debug
 npm test -- cart gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
 npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
 ```

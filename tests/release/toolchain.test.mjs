@@ -8,7 +8,7 @@ import { test } from 'node:test';
 // A cart project outside the repository builds with the installed toolchain release alone: no
 // BMSX checkout, no BMSX sources, no Git. `npm test -- release` packs the release first.
 const repository = resolve(import.meta.dirname, '../..');
-const tarball = join(repository, 'dist/release/bmsx-toolchain-0.0.0.tgz');
+const tarball = join(repository, 'dist/release/bmsx-0.0.0.tgz');
 
 function run(command, args, cwd) {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8' });
@@ -16,7 +16,7 @@ function run(command, args, cwd) {
 }
 
 test('a cart outside the repository builds with the installed toolchain exactly as the repository builds it', async t => {
-	const root = await mkdtemp(join(tmpdir(), 'bmsx-toolchain-release-'));
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-release-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const project = join(root, 'cpu_manual');
 	await cp(join(repository, 'carts/cpu_manual'), project, { recursive: true });

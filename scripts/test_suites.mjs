@@ -11,7 +11,7 @@ const tooling = [node, 'dist/host_headless_tooling.debug.js', '--system-rom', 'd
 
 const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--target', target, ...flags];
 const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
-const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...flags];
+const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', `carts/${name}`, ...flags];
 const debugCart = name => cart(name, '--debug');
 // The carts tests/machine/monitor.test.ts runs on the debug BIOS.
 const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(debugCart);
@@ -43,7 +43,7 @@ const suites = {
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
-	release: { about: 'carts outside the repository, built with the installed releases alone', steps: [product('toolchain'), [node, '--test', 'tests/release/toolchain.test.mjs']] },
+	release: { about: 'carts outside the repository, built with the installed releases alone', steps: [product('toolchain'), ['npm', 'run', 'release', '-w', 'cartlib'], [node, '--test', 'tests/release/toolchain.test.mjs', 'tests/release/cartlib.test.mjs']] },
 
 	// Integration
 	suite: {

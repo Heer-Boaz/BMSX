@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createCanvas } from 'canvas';
-
 import { createTextureAtlas } from '../tools/atlasbuilder';
 import type { ImageResource } from '../tools/resource_types';
+import { filledImage } from './helpers/rgba_image';
 
 function imageResource(name: string, id: number, width: number, height: number): ImageResource {
 	return {
@@ -13,7 +12,7 @@ function imageResource(name: string, id: number, width: number, height: number):
 		id,
 		collisionType: 'aabb',
 		targetAtlasName: 'test',
-		img: createCanvas(width, height) as unknown as ImageResource['img'],
+		img: filledImage(width, height),
 	};
 }
 

@@ -2,12 +2,12 @@
  * Rombuilder producer types.
  */
 import { Buffer } from 'buffer';
-import type { Canvas, Image as NodeCanvasImage } from 'canvas';
 import type { NativeGxTexture } from './gx_texture_codec';
 import type { GxTexturePageTile } from './assets';
 import type { AssetType } from './asset_entry';
 import type { GLTFDocument } from './gltfloader';
-import type { IndexedImage } from './indexed_png';
+import type { RgbaImage } from 'bmsx/machine/ts/render/image';
+import type { IndexedImage } from './png';
 
 export type resourcetype = Exclude<AssetType, 'texture' | 'collision_shape'> | 'atlas' | 'collision_map';
 export type collisiontype = 'concave' | 'convex' | 'aabb';
@@ -23,7 +23,7 @@ interface BaseResource<TType extends resourcetype> {
 	buffer?: Buffer; // raw data buffer
 }
 
-export interface ImageResource<T = NodeCanvasImage | IndexedImage> extends BaseResource<'image'> {
+export interface ImageResource<T = RgbaImage | IndexedImage> extends BaseResource<'image'> {
 	id: number;
 	collisionType: collisiontype;
 	targetAtlasName: string;
@@ -39,7 +39,6 @@ export interface ImageResource<T = NodeCanvasImage | IndexedImage> extends BaseR
 export interface TextureAtlasResource extends BaseResource<'atlas'> {
 	id: number;
 	gxTexture?: NativeGxTexture;
-	img?: Canvas;
 }
 
 export interface AudioResource extends BaseResource<'audio'> {

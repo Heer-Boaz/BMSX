@@ -21,8 +21,8 @@ const MODULE_PATH = join(biosSourcePath, 'system_assets.lua');
 
 async function main(): Promise<void> {
 	const images = await loadSystemImages([BIOS_IMAGE_PATH]);
-	const canvas = createTextureAtlas(images, { maxPixelWidth: GX_SYSTEM_TEXTURE_WIDTH, maxHeight: GX_SYSTEM_TEXTURE_HEIGHT, pageLocal: true });
-	const texture = encodeDirect16GxTexture(canvas.width, canvas.height, canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data);
+	const atlas = createTextureAtlas(images, { maxPixelWidth: GX_SYSTEM_TEXTURE_WIDTH, maxHeight: GX_SYSTEM_TEXTURE_HEIGHT, pageLocal: true });
+	const texture = encodeDirect16GxTexture(atlas.width, atlas.height, atlas.pixels);
 	const bins: RomAsset[] = [
 		{ resid: GX_SYSTEM_TEXTURE_ASSET_ID, type: 'bin', buffer: encodeDirect16GxUpload(texture, GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y) },
 		{ resid: BIOS_TERMINAL_GLYPHS_ASSET_ID, type: 'bin', buffer: buildBiosTerminalGlyphTable(images) },

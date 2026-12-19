@@ -39,7 +39,7 @@ does not replace the running cartridge; open the completed build to install
 it. For an exported ROM in `dist`:
 
 ```sh
-npm run build:cart -- starcatch --debug -O3
+npm run build:cart -- carts/starcatch --debug -O3
 ```
 
 Then open `/studio.debug.html?rom=starcatch.debug.rom` on the existing server.

@@ -3,7 +3,6 @@ import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { createCanvas } from 'canvas';
 import { encode } from 'fast-png';
 import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
 import type { RomAsset } from '../tools/assets';
@@ -22,12 +21,13 @@ import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';
 import { linkAssetRom, writeAssetRom } from './helpers/asset_rom';
+import { encodePng, filledImage } from './helpers/rgba_image';
 import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 
 test('direct16 production emits destination-free RGB555 STP words', () => {
-	const texture = encodeDirect16GxTexture(3, 1, new Uint8ClampedArray([
+	const texture = encodeDirect16GxTexture(3, 1, new Uint8Array([
 		0xff, 0x00, 0x00, 0xff,
 		0xff, 0xff, 0xff, 0x00,
 		0x00, 0x00, 0xff, 0xff,
@@ -42,7 +42,7 @@ test('direct16 production emits destination-free RGB555 STP words', () => {
 });
 
 test('palette4 production keeps packed texels and the CLUT in one destination-free payload', () => {
-	const texture = encodePalette4GxTexture(4, 1, new Uint8ClampedArray([
+	const texture = encodePalette4GxTexture(4, 1, new Uint8Array([
 		0x00, 0x00, 0x00, 0x00,
 		0xff, 0x00, 0x00, 0xff,
 		0x00, 0xff, 0x00, 0xff,
@@ -58,7 +58,7 @@ test('palette4 production keeps packed texels and the CLUT in one destination-fr
 });
 
 test('ROM inspection decodes raw system textures and decompressed cart texture streams', () => {
-	const direct = encodeDirect16GxTexture(1, 1, new Uint8ClampedArray([0xff, 0x00, 0x00, 0xff]));
+	const direct = encodeDirect16GxTexture(1, 1, new Uint8Array([0xff, 0x00, 0x00, 0xff]));
 	const directImgDec = encodeImgDecStream(direct.words);
 	const directMeta = {
 		width: 1,
@@ -75,7 +75,7 @@ test('ROM inspection decodes raw system textures and decompressed cart texture s
 		[255, 0, 0, 255],
 	);
 
-	const palette = encodePalette4GxTexture(4, 1, new Uint8ClampedArray([
+	const palette = encodePalette4GxTexture(4, 1, new Uint8Array([
 		0x00, 0x00, 0x00, 0x00,
 		0xff, 0x00, 0x00, 0xff,
 		0x00, 0xff, 0x00, 0xff,
@@ -95,7 +95,7 @@ test('ROM inspection decodes raw system textures and decompressed cart texture s
 });
 
 test('palette4 production rejects a seventeenth RGB555 STP color', () => {
-	const rgba = new Uint8ClampedArray(17 * 4);
+	const rgba = new Uint8Array(17 * 4);
 	for (let color = 0; color < 17; color += 1) {
 		const offset = color * 4;
 		rgba[offset] = color << 3;
@@ -171,7 +171,7 @@ test('palette8 keeps the highest index on odd-width scanlines and never quantize
 	await createTextureAtlases(resources);
 	const texture = (resources[1] as TextureAtlasResource).gxTexture!;
 	assert.deepEqual([...texture.words.subarray(0, 8)], [255, 0, 0, 0, 128, 0, 0, 0]);
-	const rgba = createCanvas(1, 1).toBuffer('image/png');
+	const rgba = encodePng(filledImage(1, 1));
 	await assert.rejects(getResourcesList([{ ...source, buffer: rgba }]), /indexed PNG/);
 	const mixed = await getResourcesList([source, { ...source, name: 'auto', palette8: false, buffer: rgba },
 		{ type: 'atlas', id: 2, name: 'inks' }]);
@@ -179,7 +179,7 @@ test('palette8 keeps the highest index on odd-width scanlines and never quantize
 });
 
 test('palette4 admission is selected only when the native GX palette is lossless', () => {
-	const rgba = new Uint8ClampedArray(17 * 4);
+	const rgba = new Uint8Array(17 * 4);
 	for (let color = 0; color < 17; color += 1) {
 		const offset = color * 4;
 		rgba[offset] = color << 3;
@@ -190,14 +190,6 @@ test('palette4 admission is selected only when the native GX palette is lossless
 });
 
 test('a packed cart texture resolves through the ROM loader and inspector', async () => {
-	const firstCanvas = createCanvas(16, 16);
-	const firstContext = firstCanvas.getContext('2d');
-	firstContext.fillStyle = '#ff0000';
-	firstContext.fillRect(0, 0, 16, 16);
-	const secondCanvas = createCanvas(16, 16);
-	const secondContext = secondCanvas.getContext('2d');
-	secondContext.fillStyle = '#00ff00';
-	secondContext.fillRect(0, 0, 16, 16);
 	const group: TextureAtlasResource = {
 		type: 'atlas',
 		name: 'story',
@@ -209,7 +201,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		id: 2,
 		collisionType: 'aabb',
 		targetAtlasName: 'story',
-		img: firstCanvas as unknown as ImageResource['img'],
+		img: filledImage(16, 16, [[0, 0, 16, 16, 0xff0000]]),
 	};
 	const second: ImageResource = {
 		type: 'image',
@@ -217,7 +209,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 		id: 3,
 		collisionType: 'aabb',
 		targetAtlasName: 'story',
-		img: secondCanvas as unknown as ImageResource['img'],
+		img: filledImage(16, 16, [[0, 0, 16, 16, 0x00ff00]]),
 	};
 	const resources: Resource[] = [group, first, second];
 

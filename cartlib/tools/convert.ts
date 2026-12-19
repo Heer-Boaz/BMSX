@@ -1,5 +1,4 @@
 import { parse, relative, sep } from 'node:path';
-import { loadImage } from 'canvas';
 import { load as parseYaml } from 'js-yaml';
 import { encodeBinary } from 'bmsx/machine/ts/common/serializer/binencoder';
 import type { Polygon, RectBounds } from 'bmsx/machine/ts/common/rect';
@@ -15,7 +14,7 @@ import { convexCollisionPiece, encodeCollisionShapeVariants } from './collision_
 import { loadGLTFModel } from './gltfloader';
 import { encodeDirect16GxTexture, encodePalette4GxTexture, gxTextureFitsPalette4 } from './gx_texture_codec';
 import { encodeImgDecStream } from './imgdec_codec';
-import { decodeIndexedPng } from './indexed_png';
+import { decodeIndexedPng, decodeRgbaPng } from './png';
 import type { AssetInputs } from './inputs';
 import { packModelAsset } from './model_asset';
 import { prepareModelTextures } from './model_textures';
@@ -386,7 +385,7 @@ export async function getResourcesList(resMetaList: Resource[]): Promise<Resourc
 				if (!buffer) {
 					throw new Error(`Image resource "${meta.name}" is missing its binary payload.`);
 				}
-				const img = meta.palette8 ? decodeIndexedPng(buffer, meta.filepath) : await loadImage(buffer);
+				const img = meta.palette8 ? decodeIndexedPng(buffer, meta.filepath) : decodeRgbaPng(buffer);
 				return {
 					...meta,
 					buffer,
@@ -493,7 +492,7 @@ export async function generateRomAssets(
 			}
 			case 'model': {
 				const parsed = loadGLTFModel(res.document, resid);
-				const textures = await prepareModelTextures(parsed);
+				const textures = prepareModelTextures(parsed);
 				const packed = packModelAsset(parsed, textures);
 				romAssets.push({ resid, type, ...packed, source_path: sourcePath });
 			}
@@ -566,28 +565,25 @@ export async function createTextureAtlases(
 			});
 			continue;
 		}
-		let canvas = createTextureAtlas(atlasImages, {
+		let image = createTextureAtlas(atlasImages, {
 			maxPixelWidth: GX_GPU_TRANSFER_MAX_WIDTH << 2,
 			maxHeight: GX_GPU_TRANSFER_MAX_HEIGHT,
 			pageLocal,
 		});
 		while (true) {
-			const context = canvas.getContext('2d');
-			const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
-			if (gxTextureFitsPalette4(rgba)) {
-				atlas.gxTexture = encodePalette4GxTexture(canvas.width, canvas.height, rgba);
+			if (gxTextureFitsPalette4(image.pixels)) {
+				atlas.gxTexture = encodePalette4GxTexture(image.width, image.height, image.pixels);
 				break;
 			}
-			if (canvas.width <= GX_GPU_TRANSFER_MAX_WIDTH) {
-				atlas.gxTexture = encodeDirect16GxTexture(canvas.width, canvas.height, rgba);
+			if (image.width <= GX_GPU_TRANSFER_MAX_WIDTH) {
+				atlas.gxTexture = encodeDirect16GxTexture(image.width, image.height, image.pixels);
 				break;
 			}
-			canvas = createTextureAtlas(atlasImages, {
+			image = createTextureAtlas(atlasImages, {
 				maxPixelWidth: GX_GPU_TRANSFER_MAX_WIDTH,
 				maxHeight: GX_GPU_TRANSFER_MAX_HEIGHT,
 				pageLocal,
 			});
 		}
-		atlas.img = canvas;
 	}
 }

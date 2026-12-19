@@ -16,7 +16,7 @@ BIOS/cart pair; it does not replace the original running machine or compile
 newer drafts. For a normal exported ROM instead:
 
 ```sh
-npm run build:cart -- bricklane --debug -O3
+npm run build:cart -- carts/bricklane --debug -O3
 ```
 
 Then open `/studio.debug.html?rom=bricklane.debug.rom` on the existing server.

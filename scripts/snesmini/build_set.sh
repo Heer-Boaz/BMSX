@@ -56,7 +56,7 @@ cd "$ROOT_DIR"
 npm run build:bios -- --force --output-dir "$OUT" > "$OUT/bios.log" 2>&1 || { tail -20 "$OUT/bios.log" >&2; exit 1; }
 for spec in "$@"; do
 	game=${spec%%=*}
-	npm run build:cart -- "$game" --force --output-dir "$OUT" > "$OUT/$game.build.log" 2>&1 \
+	npm run build:cart -- "carts/$game" --force --output-dir "$OUT" > "$OUT/$game.build.log" 2>&1 \
 		|| { tail -20 "$OUT/$game.build.log" >&2; exit 1; }
 	[ "$spec" = "$game" ] || cp "${spec#*=}" "$OUT/$game.json"
 done

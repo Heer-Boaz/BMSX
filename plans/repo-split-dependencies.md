@@ -679,17 +679,40 @@ code; only the first keeps the linker ignorant of Lua source generation.
    are: the public surface follows what cartlib needs, existing functions
    where they fit, no wrappers made for the boundary.
    Release step 1 done (2026-12-19): `npm run build:product -- --target
-   toolchain` packs `dist/release/bmsx-toolchain-0.0.0.tgz` (ESM bundles
-   of `rompacker` and `rominspector`, both BIOS builds as store
-   artifacts). The bundle swaps one module, `system_build.ts` (BIOS
-   compile, toolchain identity from the source tree), for
-   `released_system.ts` (publish the shipped BIOS build, identity fixed at
-   release time), so `--mode bios` and `--mode rompack` work the same in
-   the repository and in a cart project. `--project` defaults to the
+   toolchain` packs the toolchain (ESM bundles of `rompacker` and
+   `rominspector`, both BIOS builds as store artifacts). The bundle swaps
+   one module, `system_build.ts` (toolchain identity from the source tree,
+   the BIOS read from BMSX's export), for `released_system.ts` (identity
+   fixed at release time, the shipped BIOS build), so a cart links the
+   same way in the repository and in a cart project. `--project` defaults to the
    current folder; cart sources are a filesystem walk pruning the
    excluded folders (it was `git ls-files`, which broke outside a Git
    repository). `npm test -- release` (also a stage of `suite`) builds
    `cpu_manual` in a temporary folder from the installed tarball and
    compares the ROM byte for byte with the repository's build. Not yet in
-   the release: the TypeScript API cartlib needs (step 3), the compiler
-   corpus (Studio, step 6).
+   the release: the compiler corpus (Studio, step 6).
+   Release step 3 done (2026-12-19), with step 2's path assumptions that
+   stood in its way: carts link against the toolchain's BIOS (the BIOS
+   build is BMSX's own `npm run build:bios`; `rompacker` has no `--mode`).
+   The root package is `bmsx` and exports exactly the 45 modules cartlib
+   imports; cartlib depends on it (`file:..`) and imports it by name; no
+   tsconfig `paths` remain and the boundary audit derives packages from
+   npm and refuses aliases. The toolchain tarball is
+   `dist/release/bmsx-0.0.0.tgz` and serves those exports as bundled ESM
+   with shared chunks. `npm run release -w cartlib` packs
+   `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library plus `cartlib-build`
+   and `cartlib-rominspector`, bundled with `bmsx/*` external and
+   cartlib's identity fixed (`released_identity.ts`). `cartlib-build`
+   takes a project folder (default `.`, so `build:cart -- carts/<cart>`
+   in the repository). cartlib no longer uses canvas: PNGs decode
+   straight to the machine's `RgbaImage` (pngjs), atlases are row
+   copies, so the release has no native dependency and no install script
+   (Pietious's converted assets are byte-identical to master's). A cart
+   takes cartlib as a dependency (it links into the ROM) and the
+   toolchain as a devDependency (cart Lua libraries are the
+   `dependencies`). Libraries name their files before the project does,
+   as installed ones lie inside it. `npm test -- release` now also copies
+   Pietious to a temporary folder, installs both tarballs offline, builds
+   with `npx cartlib-build` and compares the ROM byte for byte with the
+   repository's build. Next: the headless host release, then Pietious's
+   tests run on it outside the repository.

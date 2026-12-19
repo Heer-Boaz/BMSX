@@ -25,7 +25,7 @@ Vanaf de repo-root met de eigen ROM, MAME, project-Python (NumPy/Pillow) en een 
 ```sh
 T=carts/2026; S=$T/dev/tools; mkdir -p "$O/super" "$O/hyper"
 "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:bios && npm run build:cart -- 2026
+npm run build:bios && npm run build:cart -- carts/2026
 npm run build:product:libretro-wsl && npm run build:libretro-host-wsl:debug
 H=(dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/2026.rom --backend software
    --video sdl --hidden-window --system-dir dist/system --no-audio --rewind off --crt-postprocessing off --dither off)

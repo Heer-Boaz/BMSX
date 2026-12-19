@@ -51,8 +51,8 @@ S="$PWD/carts/2026/dev/tools"; P="$PWD/carts/2026/dev/plans"
 O="$PWD/.bmsx/intcup94/landkeuze-herhaling"
 mkdir -p "$O/replay"
 "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 
 for t in carts/2026/tests/*_assert.lua; do
   n=$(basename "$t" _assert.lua)

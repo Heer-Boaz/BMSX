@@ -30,8 +30,8 @@ Met een eigen ROM, beschikbare MAME en de gewone BMSX-build:
 S=carts/2026/dev/tools
 O="$PWD/.bmsx/intcup94/nieuwe-doelmeting"  # nieuwe, private uitvoermap
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 npm run test:exec -- python3 "$S/capture_match.py" \
   --mame "$MAME" --rom-dir "$ROMS" --route right --trace-goal --out "$O"
 python3 "$S/score_digests.py" "$O"

@@ -697,7 +697,7 @@ master `4729f26e8` (uitsluitend meetmetadata):
 set -e
 npm run build:product -- --target node-headless-tooling --debug
 npm run build:bios -- --debug
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026 --debug
 for suite in carts/2026/tests/*_assert.lua; do
   npm run test:exec -- node dist/host_headless_tooling.debug.js \
     --system-rom dist/system/bmsx-bios.debug.rom --debug --test "$suite" \

@@ -105,7 +105,7 @@
 		{
 			"label": "BUILD · cart",
 			"type": "shell",
-			"command": "npm run build:cart -- ${input:romtobuild} ${input:buildmode}",
+			"command": "npm run build:cart -- carts/${input:romtobuild} ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -302,7 +302,7 @@
 		{
 			"label": "BUILD ALL · browser studio + BIOS + cart (force)",
 			"type": "shell",
-			"command": "npm run build:product -- --target browser-studio ${input:buildmode} --force && npm run build:bios -- ${input:buildmode} --force && npm run build:cart -- ${input:romtobuild} ${input:buildmode} --force",
+			"command": "npm run build:product -- --target browser-studio ${input:buildmode} --force && npm run build:bios -- ${input:buildmode} --force && npm run build:cart -- carts/${input:romtobuild} ${input:buildmode} --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -323,7 +323,7 @@
 		{
 			"label": "BUILD ALL · libretro WSL core + host + BIOS + cart · debug (force)",
 			"type": "shell",
-			"command": "npm run build:product -- --target libretro-wsl --debug --force && make libretro-host-wsl-debug && npm run build:bios -- --debug --force && npm run build:cart -- ${input:romtobuild} --debug --force",
+			"command": "npm run build:product -- --target libretro-wsl --debug --force && make libretro-host-wsl-debug && npm run build:bios -- --debug --force && npm run build:cart -- carts/${input:romtobuild} --debug --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -359,7 +359,7 @@
 				"clear": true,
 				"group": "BUILD"
 			},
-			"command": "npm run build:product -- --target browser-player && npm run build:bios && npm run build:cart -- ${input:romtobuild}"
+			"command": "npm run build:product -- --target browser-player && npm run build:bios && npm run build:cart -- carts/${input:romtobuild}"
 		},
 		{
 			"label": "DEPLOY · Azure Static Web Apps (production)",
@@ -590,7 +590,7 @@
 		{
 			"label": "PRELAUNCH · cart (remembered cart + mode)",
 			"type": "shell",
-			"command": "npm run build:cart -- ${input:rememberedcart} ${input:rememberedflag}",
+			"command": "npm run build:cart -- carts/${input:rememberedcart} ${input:rememberedflag}",
 			"problemMatcher": [
 				"$tsc"
 			],

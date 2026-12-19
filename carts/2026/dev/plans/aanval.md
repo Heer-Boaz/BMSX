@@ -74,8 +74,8 @@ Met het eigen ROM-archief en de gewone BMSX-checkout:
 
 ```sh
 python3 carts/2026/dev/tools/prepare_cart.py "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for s in keeper attack opposition restart duel flight reaction boot kickoff; do
   npm run test:exec -- node dist/host_headless_tooling.debug.js --debug \
     --test "carts/2026/tests/${s}_assert.lua" 2026 || exit 1

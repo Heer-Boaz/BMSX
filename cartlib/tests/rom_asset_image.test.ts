@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCanvas } from 'canvas';
 import { createTextureAtlases, generateRomAssets } from '../tools/convert';
 import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from '../tools/asset_image';
 import type { RomAsset } from '../tools/assets';
 import { encodeDirect16GxTexture, encodePalette4GxTexture } from '../tools/gx_texture_codec';
 import { encodeImgDecStream } from '../tools/imgdec_codec';
+import { filledImage } from './helpers/rgba_image';
 
-const pixels = new Uint8ClampedArray([
+const pixels = new Uint8Array([
 	255, 0, 0, 255,
 	0, 255, 0, 255,
 	0, 0, 255, 255,
@@ -56,20 +56,10 @@ for (const encode of [encodeDirect16GxTexture, encodePalette4GxTexture]) {
 }
 
 test('multi-page images remain contiguous in their produced atlas while drawing tiles cross hardware page boundaries', async () => {
-	const canvas = createCanvas(264, 264);
-	const context = canvas.getContext('2d');
-	context.fillStyle = '#ff0000';
-	context.fillRect(0, 0, 256, 256);
-	context.fillStyle = '#00ff00';
-	context.fillRect(256, 0, 8, 256);
-	context.fillStyle = '#0000ff';
-	context.fillRect(0, 256, 256, 8);
-	context.fillStyle = '#ffffff';
-	context.fillRect(256, 256, 8, 8);
 	const atlas: TextureAtlasResource = { type: 'atlas', name: 'surface', id: 1 };
+	const painted = filledImage(264, 264, [[0, 0, 256, 256, 0xff0000], [256, 0, 8, 256, 0x00ff00], [0, 256, 256, 8, 0x0000ff], [256, 256, 8, 8, 0xffffff]]);
 	const source: ImageResource = {
-		type: 'image', name: 'wide-tall', id: 2, collisionType: 'aabb', targetAtlasName: 'surface',
-		img: canvas as unknown as ImageResource['img'],
+		type: 'image', name: 'wide-tall', id: 2, collisionType: 'aabb', targetAtlasName: 'surface', img: painted,
 	};
 	const resources: Resource[] = [atlas, source];
 	await createTextureAtlases(resources);
@@ -81,6 +71,5 @@ test('multi-page images remain contiguous in their produced atlas while drawing 
 	assert.equal(image.imgmeta!.gx_page_tiles!.length, 4);
 	const preview = decodeRomAssetImage(texture.buffer!, assets, image, new Map());
 	assert.deepEqual([preview.width, preview.height], [264, 264]);
-	const expected = context.getImageData(0, 0, 264, 264).data;
-	assert.deepEqual(preview.rgba, new Uint8Array(expected));
+	assert.deepEqual(preview.rgba, painted.pixels);
 });

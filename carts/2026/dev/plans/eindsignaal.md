@@ -31,8 +31,8 @@ De cart bevat geen opgenomen speeltoestanden. Gebruik een eigen World 2.2O-set e
 S=carts/2026/dev/tools
 O="$PWD/.bmsx/intcup94/eigen-eindsignaal"; mkdir -p "$O"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for input in none skip retry credit; do
   npm run test:exec -- python3 "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
     --route right --trace-full-time --continue-input "$input" --out "$O/loss-$input" || exit 1

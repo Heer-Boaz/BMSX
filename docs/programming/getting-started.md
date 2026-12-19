@@ -62,7 +62,7 @@ From the repository root, run:
 
 ```sh
 npm run build:product -- --target browser-player --debug
-npm run build:cart -- gpu_manual --debug
+npm run build:cart -- carts/gpu_manual --debug
 npm run serve
 ```
 
@@ -141,7 +141,7 @@ To run the typed-storage example with the player:
 
 ```sh
 npm run build:product -- --target node-headless-player --debug
-npm run build:cart -- memory_manual --debug
+npm run build:cart -- carts/memory_manual --debug
 npm run headless -- memory_manual --ttl 2
 ```
 

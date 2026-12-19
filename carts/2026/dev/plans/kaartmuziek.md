@@ -53,7 +53,7 @@ host=(dist/bmsx_libretro_host.wsl --core dist/libretro_bmsx.so dist/2026.rom --b
 for cheers in without with; do
   world=factory; [ "$cheers" = with ] && world=cheers
   "$PY" "$S/prepare_cart.py" "$ROMS/intcup94.zip" --mame "$MAME" --cheers "$cheers"
-  npm run build:cart -- 2026 || exit 1
+  npm run build:cart -- carts/2026 || exit 1
   for route in kaartmuziek kaartmuziek-kort; do
     d="$W/$cheers-$route"; mkdir -p "$d"
     gzip -dc "$T/dev/replays/$route-input.json.gz" >"$d/input.json"

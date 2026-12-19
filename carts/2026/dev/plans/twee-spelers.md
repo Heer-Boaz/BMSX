@@ -42,8 +42,8 @@ Vanaf de repo-root met de eigen ROM, een werkende MAME-omgeving en Python met Pi
 T=carts/2026; S="$PWD/$T/dev/tools"; O="$PWD/.bmsx/intcup94/eigen-twee"
 mkdir -p "$O/f3" "$O/coop" "$O/versus"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 npm run build:product:node-headless-tooling -- --debug
 npm run build:product:libretro-wsl
 npm run build:libretro-host-wsl:debug

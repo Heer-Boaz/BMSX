@@ -34,8 +34,8 @@ Gebruik een lege uitvoermap:
 S=carts/2026/dev/tools
 O="$PWD/.bmsx/intcup94/eigen-uitbal"; mkdir -p "$O"
 python3 "$S/prepare_cart.py" "$ROMS/intcup94.zip"
-npm run build:cart -- 2026
-npm run build:cart -- 2026 --debug
+npm run build:cart -- carts/2026
+npm run build:cart -- carts/2026 --debug
 for r in touch-far touch-us touch-aim corner wide-shot; do
   npm run test:exec -- python3 "$S/capture_match.py" --mame "$MAME" --rom-dir "$ROMS" \
     --route "$r" --trace-out --out "$O/$r" || exit 1

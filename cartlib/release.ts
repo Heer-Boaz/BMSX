@@ -1,0 +1,64 @@
+import { spawnSync } from 'node:child_process';
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
+
+import { build } from 'esbuild';
+
+import { cartlibIdentity } from './tools/cartlib_identity';
+
+/** cartlib as a cart project installs it: the Lua library, and the asset converter and ROM
+ * inspector, which run on the installed BMSX toolchain. It holds no tool source.
+ * `npm run release -w cartlib` packs it as dist/cartlib-0.0.0.tgz. */
+const PACKAGE = 'cartlib';
+const cartlib = import.meta.dirname;
+const releaseDirectory = join(cartlib, 'dist');
+const IDENTITY = join(cartlib, 'tools/cartlib_identity.ts');
+const RELEASED_IDENTITY = join(cartlib, 'tools/released_identity.ts');
+// What the release does not carry as Lua: its tools, their tests, and its own build.
+const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', 'package.json', 'release.ts']);
+
+// The package is staged outside cartlib, whose folders are all read as its Lua.
+const stage = await mkdtemp(join(tmpdir(), 'cartlib-release-'));
+try {
+	for (const name of await readdir(cartlib)) {
+		if (!NOT_LIBRARY.has(name)) await cp(join(cartlib, name), join(stage, name), { recursive: true });
+	}
+	await build({
+		entryPoints: { 'bin/build': join(cartlib, 'tools/build_cli.ts'), 'bin/rominspector': join(cartlib, 'tools/rominspector/rominspector.ts') },
+		outdir: stage,
+		bundle: true,
+		splitting: true,
+		chunkNames: 'bin/chunks/[name]-[hash]',
+		platform: 'node',
+		format: 'esm',
+		target: 'node22',
+		external: ['bmsx/*'],
+		// Bundled CommonJS dependencies still call require.
+		banner: { js: "#!/usr/bin/env node\nimport { createRequire as cartlibCreateRequire } from 'node:module';\nconst require = cartlibCreateRequire(import.meta.url);" },
+		define: { CARTLIB_IDENTITY: JSON.stringify(cartlibIdentity({ kind: 'filesystem' })) },
+		plugins: [{
+			name: 'released-identity',
+			setup(context) {
+				context.onLoad({ filter: /cartlib_identity\.ts$/ }, async args => args.path === IDENTITY
+					? { contents: await readFile(RELEASED_IDENTITY, 'utf8'), loader: 'ts', resolveDir: dirname(RELEASED_IDENTITY) }
+					: undefined);
+			},
+		}],
+		logLevel: 'warning',
+	});
+	await writeFile(join(stage, 'package.json'), `${JSON.stringify({
+		name: PACKAGE,
+		version: '0.0.0',
+		type: 'module',
+		exports: { './package.json': './package.json' },
+		bin: { 'cartlib-build': './bin/build.js', 'cartlib-rominspector': './bin/rominspector.js' },
+		peerDependencies: { bmsx: '*' },
+		engines: { node: '>=22.5' },
+	}, null, '\t')}\n`);
+	const packed = spawnSync('npm', ['pack', '--json', '--pack-destination', releaseDirectory], { cwd: stage, encoding: 'utf8' });
+	if (packed.status !== 0) throw new Error(packed.stderr);
+	process.stdout.write(`${relative(process.cwd(), join(releaseDirectory, (JSON.parse(packed.stdout) as Record<string, { filename: string }>)[PACKAGE].filename))}\n`);
+} finally {
+	await rm(stage, { recursive: true, force: true });
+}

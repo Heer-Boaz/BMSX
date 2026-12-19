@@ -21,7 +21,7 @@ function buildBios(root: string, store: string): string {
 test('the CLI publishes external source-free resources as a cartridge even when named system', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-data-cart-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const projectRoot = join(root, 'project'), resourceRoot = join(projectRoot, 'res');
+	const projectRoot = join(root, 'system'), resourceRoot = join(projectRoot, 'res');
 	const outputRoot = join(root, 'output');
 	const store = new RomArtifactStore(join(root, 'store'));
 	await mkdir(join(resourceRoot, 'manifest'), { recursive: true });
@@ -30,7 +30,7 @@ test('the CLI publishes external source-free resources as a cartridge even when 
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const result = spawnSync(process.execPath, [
-		'--import', 'tsx', 'cartlib/tools/build_cli.ts', 'system', '--project', projectRoot,
+		'--import', 'tsx', 'cartlib/tools/build_cli.ts', projectRoot,
 		'--system-rom', buildBios(root, store.root),
 		'--output-dir', outputRoot, '--store-dir', store.root,
 	], { encoding: 'utf8' });

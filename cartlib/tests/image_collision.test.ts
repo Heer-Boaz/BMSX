@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createCanvas, loadImage } from 'canvas';
 import { generateRomAssets } from '../tools/convert';
 import type { ImageResource } from '../tools/resource_types';
 import { decodeCollisionShapeVariant } from '../tools/collision_shape_codec';
+import { filledImage } from './helpers/rgba_image';
 
 for (const collisionType of ['aabb', 'convex', 'concave'] as const) {
 	test(`image ${collisionType} variants reflect the same pixel-center geometry and bounds`, async () => {
-		const image = createCanvas(14, 11), context = image.getContext('2d');
-		context.fillStyle = '#fff';
-		context.fillRect(1, 1, 3, 3);
-		context.fillRect(8, 4, 3, 3);
 		const source: ImageResource = {
 			type: 'image', name: 'asymmetric', id: 1, collisionType,
 			targetAtlasName: 'fixture', textureU: 0, textureV: 0,
-			img: await loadImage(image.toBuffer('image/png')),
+			img: filledImage(14, 11, [[1, 1, 3, 3, 0xffffff], [8, 4, 3, 3, 0xffffff]]),
 		};
 		const [asset] = await generateRomAssets([source], false);
 		const metadata = asset.imgmeta!;

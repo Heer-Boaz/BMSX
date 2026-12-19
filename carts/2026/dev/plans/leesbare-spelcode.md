@@ -53,7 +53,7 @@ een loos event uit een geheugenbestand voor ongepaceerde uitvoering.
 
 ```bash
 set -eo pipefail
-npm run build:cart -- 2026
+npm run build:cart -- carts/2026
 npm run test:exec -- node --import tsx - <<'JS'
 const {readFileSync:read}=require('fs'), {gunzipSync}=require('zlib'), {resolve}=require('path');
 const {prepareRomInputs,RomInputFile}=require('./scripts/rompacker/build_inputs.ts'),{compileCart}=require('./scripts/rompacker/compile.ts'),{collectCartSourceFiles}=require('./scripts/rompacker/cart_source_files.ts');
