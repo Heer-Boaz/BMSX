@@ -131,8 +131,8 @@ proof that the current workspace/dependencies match. A preparation failure may
 not have executed the captured suite at all. Revision numbers are labels within
 their source owner, not globally unique content identities.
 Details also reports retained log/capture counts and Studio-ring eviction.
-The [assistant evidence tools](studio_test_evidence.md) read these same historical
-records. The separate [execution operations](studio_test_execution.md) use the
+The assistant evidence tools read these same historical
+records. The separate execution operations use the
 shared run service to discover/start/wait/cancel, without installing authoring
 media or attaching a debugger.
 
@@ -142,9 +142,7 @@ breakpoint/step matching with the runner's admission/publication hook; the
 runner still owns every grant, budget and phase. Compiled-source breakpoints,
 Continue/Into/Over/Out, live stop inspection and debug-rerun use this shared owner,
 not the authoring debugger. Live handles expire before execution/cleanup;
-failed-target attachments remain read-only case-end inspection. See the
-[test-debugger contract](studio_test_debugger.md) for control authority,
-prompt-scoped cancellation and the separate live/retained lifetimes.
+failed-target attachments remain read-only case-end inspection.
 
 Machine construction is supplied by Studio/CLI composition through
 `TestTargetFactory`. The run owns test input and case/result policy; the concrete
@@ -175,7 +173,7 @@ does not interrupt already-running cleanup. Host/runner infrastructure failures
 stop the batch and skip its remaining cases. Teardown cannot erase an earlier failure. Disposal releases held input
 and backend resources.
 
-Failed targets support [read-only post-mortem attachments](studio_test_inspection.md)
+Failed targets support read-only post-mortem attachments
 from Scenario Lab and conversation tools: original phase stacks, locals,
 upvalues, tables and compiled source. Values are retained at case end, including
 cleanup mutations; this is not a throw-time heap snapshot. Source and target

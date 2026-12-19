@@ -155,7 +155,7 @@ return table.concat(proxy), rawget(proxy, 3), table.remove(proxy), #store, table
 ]);
 
 // The BIOS declares its library global<const>; a BLua32 program is linked against it as
-// against a C library, so no program assigns those names (plans/bios-rom-symbols-20261211.md).
+// against a C library, so no program assigns those names.
 check('the BIOS globals', [
 	['a BIOS function is the value its global holds', `local p = print
 local function f() return p, type end

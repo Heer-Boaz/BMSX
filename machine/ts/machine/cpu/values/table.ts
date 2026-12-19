@@ -575,7 +575,7 @@ export class TableRecords {
 	// 0 -> 1 -> 2). Band b is taken when 2*sum > 2^b (more than a quarter of
 	// its slots, not PUC Lua's half): a Value is 8 bytes and a hash node 24,
 	// LuaJIT's TValue/Node ratio. Do not reintroduce a band for key 1 alone or
-	// the half-density test (plans/frame-spike-measurement-20261207.md).
+	// the half-density test: both add a resize to most appended lists.
 	private planRehash(record: number, key: Value): void {
 		const plan = this.resizePlan, added = this.getArrayIndex(key);
 		const array = this.arrayCapacity(record), hash = this.hashSize(record);

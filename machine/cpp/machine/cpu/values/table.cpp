@@ -152,8 +152,7 @@ int TableRecord::HashBody::findFreeIndex(int first) const {
 // as LuaJIT's TValue/Node, so the sparser array is also the smaller table.
 //
 // Do not reintroduce a band for key 1 alone or the half-density test: both
-// were measured to add a resize to most appended lists (Pietious boot burst,
-// plans/frame-spike-measurement-20261207.md).
+// were measured to add a resize to most appended lists (Pietious boot burst).
 TableRecord::ResizePlan TableRecord::planRehash(Value key) const {
 	const u32 array = arrayCapacity(), hash = hashSlots(), added = valueIsInteger(key) ? arraySlot(asInteger(key)) : NO_ARRAY_SLOT;
 	// An empty table: the census below would count only the new key. Keys 1

@@ -209,7 +209,6 @@ restore or context teardown. The TypeScript execution route is unchanged.
 For the 2 MiB VRAM model, the command buffers plus snapshot/readback transport
 scratch use approximately 7.28 MiB of additional host RAM, excluding the worker
 stack and renderer resources. Guest VRAM capacity and device timing do not change.
-SNES Mini measurements are in `plans/mini-host-budget-20261209.md`.
 
 ## Independent GLES2 VRAM experiment
 

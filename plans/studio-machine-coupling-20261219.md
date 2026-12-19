@@ -93,8 +93,6 @@ an interface.
   already did with the unit entry. The rompacker's `testRoots` is gone, and
   suite discovery (`test_suite.ts`) moved from `toolchain/ts/rompack` to
   `ide/testing/scenario`; its unit test went, the test-run flows cover it.
-  `docs/guest_testing.md` and `docs/studio_test_inspection.md` still name
-  `tests/guest`.
 - Kept: `studio_test_media` reads the exported build files through
   `RomArtifactStore` exactly as Studio's tooling host does
   (`node_tooling_entry.ts`); the dependency is production's, not the test's.

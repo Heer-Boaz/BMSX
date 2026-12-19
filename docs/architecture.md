@@ -191,9 +191,7 @@ of MMIO writes or an opportunity to normalize representable machine data.
 `RuntimeHistory` owns checkpoints and recorded input. Host rewind and Studio
 navigation admit operations against that history and own presentation/control
 intent. Working copies, source installation records, UI focus, tool handles and
-host pause reasons do not become emulated checkpoint state. See
-[rewind architecture](rewind_architecture.md) for the internal ownership and
-lifetime details.
+host pause reasons do not become emulated checkpoint state.
 
 ### Mirrored implementations
 
@@ -351,17 +349,13 @@ use domain tools instead of controlling their own window.
 Resource-owned text models are the canonical authored source. Undo, saved
 baseline and installed source are distinct states. Builds capture the admitted
 source revision; Save acknowledges actual persistence, not ROM installation.
-Recovery records are not canonical source files. See
-[source lifecycle](studio_source_lifecycle.md) and
-[save acknowledgements](studio_source_save_acknowledgements.md).
+Recovery records are not canonical source files.
 
 The semantic workspace publishes retained source/syntax snapshots consumed by
 completion, navigation, diagnostics and source-authoring features. Feature
 providers do not introduce their own parser, binder, alias walker or mutable
 semantic cache. Domain/project identity belongs to the resource-model owner,
-not merely a path or displayed version. Detailed analysis ownership lives in
-the existing language-service design documents, including
-[semantic-model synchronization](editor_semantic_model_sync.md).
+not merely a path or displayed version.
 
 ### Execution and inspection
 
@@ -369,9 +363,7 @@ Debuggers, Terminal calls, frame navigation and isolated guest tests use the
 real runtime and its scheduler/task boundaries. Source stops are tooling
 policy over raw execution observations; CPU state contains no editor paths or
 stepping policy. Installed symbols locate values without evaluating guest code
-to reconstruct missing metadata. See the
-[source debugger](studio_source_debugger.md) and
-[runtime tools](studio_runtime_tools.md).
+to reconstruct missing metadata.
 
 Finite frame/history navigation owns admission, cancellation and settled
 outcomes for both UI commands and native tools. Ending review either accepts
@@ -407,13 +399,10 @@ See [the GPU reference](book1/gpu.md) for the programming interface.
 Workspace filesystem/browser storage, source saving and session recovery have
 explicit resource lifetimes. Capabilities are injected by product composition;
 standalone Studio does not acquire a server or assistant dependency merely to
-edit or run a program. See [standalone composition](studio_standalone.md) and
-[workspace history](editor_workspace_history.md).
+edit or run a program.
 
 The assistant is an optional Studio consumer. Conversation transport and native
 process/account ownership remain host-side. Source edits use the ordinary
 review/working-copy services; tests and runtime operations use their existing
 isolated-target owners. No provider protocol, process handle or conversation
-state enters emulated machine state. Detailed lifecycle rules belong in
-[assistant integration](studio_assistant_contribution.md) and
-[process ownership](studio_codex_process_contract.md).
+state enters emulated machine state.

@@ -177,8 +177,7 @@ separate publications; neither opens a document nor controls build execution.
 over those shared buffers. Document inputs own readers, not build observations;
 closing one view does not cancel another view's read or retire its source.
 Frontend and native source recovery consume explicit context/session namespaces;
-canonical file Save addresses remain separate from
-[recovery storage](../docs/studio_source_recovery_design.md).
+canonical file Save addresses remain separate from recovery storage.
 
 `contrib/resources/content_index.ts` owns the workspace's shared authored-declaration
 projection over existing semantic/source owners. Files and the Main Scene chooser
