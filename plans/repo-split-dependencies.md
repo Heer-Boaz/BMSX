@@ -602,8 +602,7 @@ code; only the first keeps the linker ignorant of Lua source generation.
    the resolver refuses everything else and every new public module is a
    visible decision. The surface is made explicit first, then shrunk. The
    physical split comes later and is then a move (`git filter-repo` per
-   package; dependencies as submodules pinned to a commit, like
-   `third_party/retroarch-gles2`). One repository per game.
+   package). One repository per game.
    Measured surface (2026-12-19): Studio uses 203 BMSX modules (523
    symbols: machine/ts 68, toolchain/ts 72, hosts/common 36, rest small);
    cartlib uses 46 BMSX modules; Studio, BMSX scripts and Pietious use 25
@@ -643,3 +642,29 @@ code; only the first keeps the linker ignorant of Lua source generation.
    the test dispatcher and `tests/rompacker/product_bundle_boundary.test.ts`
    name Studio files by repository path; both belong to the composition
    layer, not to BMSX.
+   Step 3 done (2026-12-19): a cart's Lua libraries are the packages its
+   `package.json` lists under `dependencies`, resolved by Node from the cart
+   folder; modules are named from the package name, so the same cart links
+   from a workspace or from an installed package. `lua-libraries.json` is
+   gone; the build index records the libraries and Studio reads its library
+   roots from it. Every cart that requires cartlib is a workspace (`carts/*`);
+   game dev tools list theirs under `devDependencies`. A cart takes scenarios
+   only from its own folder (the BIOS scenario moved into emptycart).
+   Delivery decided (2026-12-19), replacing submodules: BMSX and cartlib
+   publish releases. A cart repository plus installed releases is all it
+   takes to build and test a cart: the BLua32 compiler and linker with the
+   BIOS ROM (BMSX), cartlib (Lua library, asset packer, linter), and one
+   emulator host (Node headless, libretro core). No BMSX checkout, no
+   building BMSX. Acceptance test for every later step: a game copied to an
+   empty folder outside the repository, the release tarballs installed,
+   cart built and its tests run. Gaps measured against that test:
+   (a) cartlib's build calls BMSX's rompacker in process and imports 46
+   BMSX modules, so cartlib's release needs a published BMSX toolchain
+   API (the explicit exports become that API) or a CLI boundary;
+   (b) cwd assumptions: `carts/<target>` as default project root
+   (`rompacker.ts`, `browser_site.ts`), `dist/system/bmsx-bios*.rom`, the
+   `.bmsx` artifact store; (c) cart tests run through BMSX's `npm test --
+   cart` dispatcher, not through the host directly; (d) the Lua linter is
+   `scripts/lint/lua.ts` in BMSX; (e) BMSX's own test carts and four
+   manuals require cartlib, so BMSX's tests depend on cartlib: they need
+   rewriting on BIOS modules only or move to cartlib.
