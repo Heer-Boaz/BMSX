@@ -89,7 +89,7 @@ global<const> error = function(message, level)
 	-- An inlined call has no frame of its own, and Lua counts it as a level all
 	-- the same: inner is the depth of inlined calls open where frame index
 	-- stands, depth the one the walk has reached.
-	local directory, record, domain
+	local directory, file, source_line, column, chain, domain
 	local code = 0
 	local inner = 0
 	local depth = 0
@@ -106,7 +106,7 @@ global<const> error = function(message, level)
 				if address ~= 0 then
 					local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
 					domain = owner
-					directory, record, inner = lines.lookup(domain, call_site)
+					directory, file, source_line, column, chain, inner = lines.lookup(domain, call_site)
 				end
 				depth = inner
 			end
@@ -119,7 +119,7 @@ global<const> error = function(message, level)
 	if domain == system_execution_domain then
 		raise(message)
 	end
-	local path_address<const>, path_bytes<const>, line<const> = lines.position(directory, record, depth, inner)
+	local path_address<const>, path_bytes<const>, line<const> = lines.position(directory, file, source_line, column, chain, depth, inner)
 	if path_address == nil then
 		raise(message)
 	end

@@ -1,6 +1,4 @@
 #include "runtime_error.h"
-#include "common/endian.h"
-#include "spec/blua32/diagnostics.h"
 
 #include "machine/devices/system/controller.h"
 #include "machine/runtime/runtime.h"
@@ -14,40 +12,6 @@
 #include <string>
 
 namespace bmsx {
-namespace {
-
-struct Blua32SourcePosition {
-	std::string_view path;
-	u32 line;
-	u32 column;
-};
-
-auto blua32DiagnosticPosition(const RomImage& rom, u32 pc) -> std::optional<Blua32SourcePosition> {
-	const u32 offset = rom.header.blua32DiagnosticDirectoryOffset;
-	if (offset == 0) return std::nullopt;
-	const u8* directory = rom.bytes.data() + offset;
-	const u8* files = directory + readLE32(directory + BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET);
-	u32 first = 0, last = readLE32(directory + BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_COUNT_OFFSET);
-	const u8* ranges = files - last * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
-	while (first < last) {
-		const u32 mid = (first + last) >> 1;
-		if (readLE32(ranges + mid * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE) <= pc) first = mid + 1;
-		else last = mid;
-	}
-	if (first == 0) return std::nullopt;
-	const u8* range = ranges + (first - 1) * BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
-	const u32 lineFile = readLE32(range + BLUA32_DIAGNOSTIC_RANGE_LINE_FILE_OFFSET);
-	if (lineFile == BLUA32_DIAGNOSTIC_NO_SOURCE) return std::nullopt;
-	const u8* file = files + (lineFile & 0xffffu) * BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE;
-	const auto* path = reinterpret_cast<const char*>(directory + readLE32(file + BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET));
-	return Blua32SourcePosition{
-		std::string_view(path, readLE32(file + BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET)),
-		lineFile >> 16, readLE32(range + BLUA32_DIAGNOSTIC_RANGE_COLUMN_OFFSET)
-	};
-}
-
-} // namespace
-
 void flushLibretroSystemOutput(
 	Runtime& runtime,
 	const retro_log_callback& logging

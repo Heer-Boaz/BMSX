@@ -3,21 +3,19 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { readLE32 } from 'bmsx-common/endian';
 import { parseSystemRomImage } from 'bmsx-spec/rompack/image';
-import * as D from 'bmsx-spec/blua32/diagnostics';
 import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { reportBuildDiagnostics } from '../../scripts/lib/build_reporter';
 import { captureBios } from '../../scripts/rompacker/bios_build';
 import { stageUnit } from '../../scripts/rompacker/stage';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
-import { blua32SourceRangeAtPc, decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
+import { decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('the full production debug BIOS fits its ROM window and maps its instructions to source in both symbol forms', async t => {
+test('the production BIOS fits its ROM window and has the same source map with and without external symbols', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	await stageUnit(await captureBios({ debug: true, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
@@ -35,33 +33,10 @@ test('the full production debug BIOS fits its ROM window and maps its instructio
 	for (const path of ['main', 'base', 'table', 'kernel/interrupts'])
 		assert.ok(symbols.metadata.compiledModulePaths.includes(path), `the production module ${path} is included`);
 
-	const modulePath = 'table';
-	const word = symbols.metadata.debugRanges.findIndex(range => range?.path === modulePath);
-	assert.ok(word >= 0, 'the production Table library has a mapped source instruction');
-	const pc = layout.header.textAddress + word * INSTRUCTION_BYTES;
-	const range = blua32SourceRangeAtPc(symbols, layout.header.textAddress, pc)!;
-
-	// The public BIOS directory must resolve the same production instruction
-	// without consulting the private host symbol graph.
 	const directoryOffset = rom.header.blua32DiagnosticDirectoryOffset;
 	assert.notEqual(directoryOffset, 0);
-	const field = (record: number, offset: number) => readLE32(bytes, directoryOffset + record + offset);
-	const rangeCount = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_COUNT_OFFSET);
-	const ranges = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET) - rangeCount * D.BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
-	let selected = ranges;
-	for (let index = 1; index < rangeCount; index++) {
-		const record = ranges + index * D.BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE;
-		if (field(record, D.BLUA32_DIAGNOSTIC_RANGE_PC_START_OFFSET) > pc) break;
-		selected = record;
-	}
-	const lineFile = field(selected, D.BLUA32_DIAGNOSTIC_RANGE_LINE_FILE_OFFSET);
-	assert.notEqual(lineFile, D.BLUA32_DIAGNOSTIC_NO_SOURCE);
-	assert.equal(lineFile >>> 16, range.start.line);
-	assert.equal(field(selected, D.BLUA32_DIAGNOSTIC_RANGE_COLUMN_OFFSET), range.start.column);
-	const file = field(0, D.BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET)
-		+ (lineFile & 0xffff) * D.BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE;
-	const pathStart = directoryOffset + field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET);
-	const pathBytes = field(file, D.BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET);
-	assert.equal(new TextDecoder().decode(bytes.subarray(pathStart, pathStart + pathBytes)), `${modulePath}.lua`);
-	t.diagnostic(`Production debug/O3 BIOS: ${bytes.byteLength} bytes; ${layout.header.textByteCount} executable text bytes.`);
+	await stageUnit(await captureBios({ debug: false, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
+	const release = await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.rom`));
+	assert.deepEqual(new Uint8Array(release), bytes);
+	t.diagnostic(`Production O3 BIOS: ${bytes.length} bytes; ${bytes.length - directoryOffset} bytes of diagnostics.`);
 });

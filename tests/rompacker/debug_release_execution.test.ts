@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { linkLuaRom, luaSource } from '../helpers/lua_rom';
+import { encodeRom } from '../../toolchain/ts/rompack/rom_build';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { compileCart } from '../../scripts/rompacker/compile';
 import { prepareRomInputs } from '../../scripts/rompacker/build_inputs';
@@ -58,18 +59,15 @@ return value`;
 	const sources = [luaSource('entry.lua', source)];
 	const biosImports = linkTestSystemBlua32(compileLuaSource('return 0')).biosImports;
 	const images = [];
+	const prefix = layoutRomPrefix({ hardware: [{ type: 'rom' }] });
 	for (const debug of [false, true]) {
 		const options = { generatedLuaModules: [], ramByteCount: 0x00400000, optLevel, debug, dataObjects: [] };
 		const built = domain === 'system'
 			? linkLuaRom(sources, { ...options, domain: 'system', publicModules: [] })
-			: linkLuaRom(sources, { ...options, domain: 'cart', biosImports, prefix: layoutRomPrefix({ hardware: [{ type: 'rom' }] }) });
-		assert.equal(built.part.diagnostics !== null, debug);
+			: linkLuaRom(sources, { ...options, domain: 'cart', biosImports, prefix });
+		assert.ok(built.part.diagnosticSources);
 		assert.equal(built.symbols !== undefined, debug);
-		images.push(built.part);
+		images.push(encodeRom(domain === 'cart' ? prefix : undefined, built.part).bytes);
 	}
-	// Every executable byte (not only opcode counts or return values) must match.
-	for (const image of images) {
-		assert.deepEqual(image.image, images[0].image);
-		assert.deepEqual(image.boot, images[0].boot);
-	}
+	assert.deepEqual(images[0], images[1]);
 });

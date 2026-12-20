@@ -2,7 +2,7 @@ import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import { parseBlua32SourceModule } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
+import { linkRomImage, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { finalizeRompack } from '../../scripts/rompacker/rombuilder';
@@ -18,9 +18,9 @@ export function luaSource(sourcePath: string, src: string, programModule = true)
 export function linkLuaRom(sources: readonly RomLuaSource[], options: LuaRomOptions) {
 	const program = sources.filter(source => source.program_module)
 		.map(source => ({ path: toLuaModulePath(source.source_path), displayPath: source.source_path, source: source.src }));
-	const { linked, boot, diagnosticSources } = linkRomImage(program.map(parseBlua32SourceModule), options);
+	const part = linkRomImage(program.map(parseBlua32SourceModule), options);
+	const { linked, diagnosticSources } = part;
 	const debug = options.debug && diagnosticSources !== null;
-	const part: RomImagePart = { image: linked.bytes, boot, diagnostics: debug ? { image: linked.layout, symbols: linked.symbols, sources: diagnosticSources } : null };
 	return { linked, part, objects: options.dataObjects.map((object: ProgramDataObject) => encodeBinary(object)),
 		sources: options.debug ? [...sources] : [], symbols: debug ? linked.symbols : undefined };
 }

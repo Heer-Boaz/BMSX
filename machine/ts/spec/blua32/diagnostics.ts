@@ -1,14 +1,23 @@
-// Source map. All offsets are relative to the directory; PCs are absolute.
+// Directory-relative offsets. Sorted (absolute PC, byte offset) pairs end
+// with an exclusive text/stream bound. Each block starts with a u16 offset
+// to the mappings, preceded by local inline stack nodes (depth, distance to
+// parent, file, line, column). Node zero is the empty stack.
+// Short mapping 0cccccdd: column += c-16, advance d+1 instructions.
+// Long 1dddGSFL: d+1 instructions (7 extends by varuint), gap, stack change,
+// file and line changes. Stack offset is unsigned, position deltas ZigZag;
+// mapped long rows always carry the column delta. All integers use LEB128
+// except the block header, index and file table. First row starts at block PC; 0xff ends it.
 export const BLUA32_DIAGNOSTIC_DIRECTORY_HEADER_SIZE = 8;
-export const BLUA32_DIAGNOSTIC_DIRECTORY_RANGE_COUNT_OFFSET = 0;
+export const BLUA32_DIAGNOSTIC_DIRECTORY_BLOCK_COUNT_OFFSET = 0;
 export const BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET = 4;
-export const BLUA32_DIAGNOSTIC_RANGE_RECORD_SIZE = 16;
-export const BLUA32_DIAGNOSTIC_RANGE_PC_START_OFFSET = 0;
-export const BLUA32_DIAGNOSTIC_RANGE_LINE_FILE_OFFSET = 4;
-export const BLUA32_DIAGNOSTIC_RANGE_COLUMN_OFFSET = 8;
-// Zero or offset to depth followed by (line/file, column) pairs, outermost first.
-export const BLUA32_DIAGNOSTIC_RANGE_CHAIN_OFFSET = 12;
-export const BLUA32_DIAGNOSTIC_NO_SOURCE = 0xffffffff;
+export const BLUA32_DIAGNOSTIC_BLOCK_RECORD_SIZE = 8;
+export const BLUA32_DIAGNOSTIC_BLOCK_PC_START_OFFSET = 0;
+export const BLUA32_DIAGNOSTIC_BLOCK_STREAM_OFFSET = 4;
+export const BLUA32_DIAGNOSTIC_BLOCK_BYTES = 8192;
+export const BLUA32_DIAGNOSTIC_GAP = 8;
+export const BLUA32_DIAGNOSTIC_STACK = 4;
+export const BLUA32_DIAGNOSTIC_FILE = 2;
+export const BLUA32_DIAGNOSTIC_LINE = 1;
 export const BLUA32_DIAGNOSTIC_FILE_RECORD_SIZE = 8;
 export const BLUA32_DIAGNOSTIC_FILE_PATH_OFFSET = 0;
 export const BLUA32_DIAGNOSTIC_FILE_PATH_BYTE_COUNT_OFFSET = 4;

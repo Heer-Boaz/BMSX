@@ -11,7 +11,7 @@ import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompac
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { RomBuildInputs } from './build_inputs';
 import { selectLuaLibraries } from './lua_inputs';
-import { builtinLuaModules, linkRomImage, type RomImagePart, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
+import { builtinLuaModules, linkRomImage, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
 import { finalizeRompack } from './rombuilder';
@@ -49,10 +49,8 @@ function parseSource(source: RomLuaSource, files: Map<string, LuaSourceFile>): B
 /** Link the program, if any, with the data objects. A cart with nothing to link has no image. */
 function linkProgram(program: readonly Blua32SourceModule[], options: RomLinkOptions, debug: boolean) {
 	if (options.domain === 'cart' && program.length === 0 && options.dataObjects.length === 0) return { part: null, dataSymbols: [], symbols: undefined };
-	const { linked, boot, diagnosticSources } = linkRomImage(program, options);
-	const part: RomImagePart = { image: linked.bytes, boot,
-		diagnostics: debug && diagnosticSources !== null ? { image: linked.layout, symbols: linked.symbols, sources: diagnosticSources } : null };
-	return { part, dataSymbols: linked.dataSymbols, symbols: debug && diagnosticSources !== null ? linked.symbols : undefined };
+	const part = linkRomImage(program, options);
+	return { part, dataSymbols: part.linked.dataSymbols, symbols: debug && part.diagnosticSources !== null ? part.linked.symbols : undefined };
 }
 
 /** The BIOS is its Lua and its pre-baked objects (machine/bios/obj). */

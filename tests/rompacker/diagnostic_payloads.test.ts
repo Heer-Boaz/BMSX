@@ -1,5 +1,6 @@
 import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { decodeBlua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
+import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { valueTag, ValueTag } from 'bmsx-spec/blua32/value';
 import { biosModules } from '../helpers/required_modules';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
@@ -15,11 +16,13 @@ import { CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET } from 'bmsx-spec/bm
 import { readLE32 } from 'bmsx-common/endian';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { createTestSystemCpu } from '../helpers/blua32';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
 // Real installed BIOS consumers; neither reads the host symbol graph.
 const source = `module<entry>
+local lines<const> = require('debug/lines')
+function lookup(pc) return lines.find(0xffffffff, pc) end
 local locations<const> = require('shell/source_location')
 bss stored: word
 bss location_row: u16[128]
@@ -38,7 +41,7 @@ const sources = [
 	...biosModules([parseLuaChunk(source, 'diagnostic_probe').chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]),
 ].map(module => luaSource(`${module.path}.lua`, module.source));
 
-test('a debug build carries BIOS diagnostics and Studio symbols; neither changes the executable', async t => {
+test('all ROMs carry BIOS positions; Studio symbols are external and do not change the ROM', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-diagnostic-payloads-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
@@ -54,13 +57,32 @@ test('a debug build carries BIOS diagnostics and Studio symbols; neither changes
 		changed[changed.length - 1] ^= 1;
 		await assert.rejects(decodeRomBuildIndex(changed, tooling), /does not match/);
 		assert.equal(image.symbols !== null, debug);
-		assert.equal(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET) !== 0, debug);
-		executables.push(image.layout.bytes);
+		assert.notEqual(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET), 0);
+		executables.push(bytes);
 		const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
-		if (!debug) continue;
+
 		const metadata = built.linked.symbols.metadata;
+		const lookup = cpu.getGlobalByKey(cpu.stringPool.intern('lookup'));
+		let maximum = 0;
+		const { textAddress } = image.layout.header;
+		for (let i = 0; i <= metadata.debugRanges.length; i++) {
+			const pc = textAddress + i * INSTRUCTION_BYTES;
+			maximum = Math.max(maximum, runCompletionClosure(cpu, lookup, [valueInteger(pc)]));
+			const values = materializeCpuCompletionValues(cpu);
+			const range = i === metadata.debugRanges.length ? null : metadata.debugRanges[i];
+			if (range === null) {
+				assert.equal(valueTag(values[0]), ValueTag.Nil);
+				continue;
+			}
+			const [path, size, line, column] = values.map(value => asInteger(value));
+			const name = String.fromCharCode(...Array.from({ length: size }, (_, j) => memory.readU8(path + j)));
+			assert.equal(name, `${range.path}.lua`);
+			assert.equal(line, range.start.line);
+			assert.equal(column, range.start.column);
+		}
+		t.diagnostic(`${metadata.debugRanges.length} instruction slots, maximum lookup cost ${maximum} cycles`);
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
 		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.address)]);

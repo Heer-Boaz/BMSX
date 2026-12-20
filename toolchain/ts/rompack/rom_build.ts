@@ -5,7 +5,7 @@ import { assertCartridgePackageFitsHardware } from 'bmsx-spec/rompack/image';
 import { CART_ROM_BASE, SYSTEM_BLUA32_IMAGE_OFFSET, SYSTEM_ROM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from 'bmsx-spec/bmsx/rom_package';
 import type { Blua32BiosImports } from './blua32_bios_imports';
-import { encodeBlua32DiagnosticDirectory, type Blua32DiagnosticImage, type Blua32DiagnosticSourceMap } from './blua32_diagnostics';
+import { encodeBlua32DiagnosticDirectory, type Blua32DiagnosticSourceMap } from './blua32_diagnostics';
 import type { Blua32BootHeader } from './blua32_image';
 import { buildBlua32Image, type Blua32SourceModule, type GeneratedLuaModule } from './blua32_image_builder';
 import { linkCartDataBlua32Image, type LinkedBlua32Image } from './blua32_linker';
@@ -101,15 +101,9 @@ export function linkRomImage(luaModules: readonly Blua32SourceModule[], options:
 	};
 }
 
-export type RomImagePart = {
-	image: Uint8Array;
-	boot: Blua32BootHeader;
-	diagnostics: Blua32DiagnosticImage | null;
-};
-
 /** The ROM file: the header, a cart's manifest, the image and its diagnostics, each at its place. A
  * system ROM has no manifest; a cart with nothing to link has no image. */
-export function encodeRom(prefix: RomPrefixLayout | undefined, part: RomImagePart | null): { bytes: Uint8Array; header: CartRomHeader } {
+export function encodeRom(prefix: RomPrefixLayout | undefined, part: LinkedRomImage | null): { bytes: Uint8Array; header: CartRomHeader } {
 	const spans: { start: number; buffer: Uint8Array }[] = [];
 	let end = CART_ROM_HEADER_SIZE;
 	const addSpan = (start: number, buffer: Uint8Array): void => {
@@ -119,10 +113,11 @@ export function encodeRom(prefix: RomPrefixLayout | undefined, part: RomImagePar
 	if (prefix !== undefined) addSpan(prefix.manifestOffset, prefix.manifestBytes);
 	let diagnosticDirectoryOffset = 0;
 	if (part !== null) {
-		addSpan(part.boot.imageOffset, part.image);
-		if (part.diagnostics !== null) {
+		const { linked, diagnosticSources } = part;
+		addSpan(part.boot.imageOffset, linked.bytes);
+		if (diagnosticSources !== null) {
 			diagnosticDirectoryOffset = alignRomOffset(end);
-			addSpan(diagnosticDirectoryOffset, encodeBlua32DiagnosticDirectory(part.diagnostics));
+			addSpan(diagnosticDirectoryOffset, encodeBlua32DiagnosticDirectory({ image: linked.layout, symbols: linked.symbols, sources: diagnosticSources }));
 		}
 	}
 	const dataOffset = spans.length === 0 ? CART_ROM_HEADER_SIZE : spans[0].start;

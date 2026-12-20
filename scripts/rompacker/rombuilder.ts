@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { encodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { LinkedDataSymbol } from '../../toolchain/ts/rompack/blua32_linker';
 import { encodeBlua32SymbolsImage, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { encodeRom, type RomImagePart } from '../../toolchain/ts/rompack/rom_build';
+import { encodeRom, type LinkedRomImage } from '../../toolchain/ts/rompack/rom_build';
 import type { RomBuildIndex, RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import type { RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { romFileName } from '../../toolchain/ts/rompack/build_manifest';
@@ -22,9 +22,9 @@ export async function finalizeRompack(
 		sources: RomLuaSource[];
 		objects: Uint8Array[];
 	} & (
-		| { part: RomImagePart; prefix?: never }
+		| { part: LinkedRomImage; prefix?: never }
 		/** A cart with nothing to link has no image. */
-		| { part: RomImagePart | null; prefix: RomPrefixLayout }
+		| { part: LinkedRomImage | null; prefix: RomPrefixLayout }
 	),
 ) {
 	const file = romFileName(romName, options.debug);

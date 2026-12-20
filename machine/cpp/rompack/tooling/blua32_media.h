@@ -11,6 +11,14 @@ namespace bmsx {
 
 struct RomImage;
 
+struct Blua32SourcePosition {
+	std::string_view path;
+	u32 line;
+	u32 column;
+};
+
+auto blua32DiagnosticPosition(const RomImage& rom, u32 pc) -> std::optional<Blua32SourcePosition>;
+
 struct Blua32ToolingImage {
 	Blua32ImageLayout layout;
 	std::optional<Blua32SymbolsImage> symbols;
