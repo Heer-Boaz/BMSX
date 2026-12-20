@@ -1,6 +1,7 @@
 Browser graph-layout.worker.js includes elkjs 0.12.0 byte-for-byte.
-Node graph-layout.node-worker.cjs bundles the same upstream endpoint plus
-the BMSX Node transport bridge. The upstream engine is by Kiel
+The Studio package's Node transport bridge uses that same file. The separate
+headless tooling product bundles it into graph-layout.node-worker.cjs.
+The upstream engine is by Kiel
 University and other Eclipse Layout Kernel contributors. Distributed under
 the Eclipse Public License 2.0; see elkjs.LICENSE.txt supplied with this product.
 

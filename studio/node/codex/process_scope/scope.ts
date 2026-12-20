@@ -1,10 +1,8 @@
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { getSystemErrorName } from 'node:util';
 import type { Readable, Writable } from 'node:stream';
-import { PROCESS_SCOPE_PRODUCT_DIRECTORY, PROCESS_SCOPE_PRODUCT_FILE, PROCESS_SCOPE_SUPPORTED, type ProcessScopeProduct } from './product';
+import { PROCESS_SCOPE_SUPPORTED, processScopeExecutable } from './product';
 import { encodeLaunch } from './protocol';
 
 export class ProcessScopeBusyError extends Error {}
@@ -98,13 +96,7 @@ export class ProcessScope {
 		if (!PROCESS_SCOPE_SUPPORTED) {
 			throw new Error(`Studio's owned process scope is not implemented on ${process.platform}.`);
 		}
-		let product: ProcessScopeProduct;
-		try { product = JSON.parse(await readFile(PROCESS_SCOPE_PRODUCT_FILE, 'utf8')); }
-		catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-			throw new Error('Node host tools are not built. Run npm run build:product -- --target node-host-tools before starting the server.', { cause: error });
-		}
-		const scope = new ProcessScope(join(PROCESS_SCOPE_PRODUCT_DIRECTORY, product.executable), lock, scratch);
+		const scope = new ProcessScope(await processScopeExecutable(), lock, scratch);
 		try { await scope.acquired.promise; return scope; }
 		catch (error) { await scope.closed; throw error; }
 	}

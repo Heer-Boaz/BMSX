@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Development server for the player and Studio, including workspace and Codex access over the LAN.
-// Usage: node studio/server/serve-dist.mjs [--workspace <cart>] [--dir dist] [--port 8080] [--host 127.0.0.1] [--spa] [--cache <seconds|no-store>]
+// Usage: node --import tsx studio/server/serve-dist.mjs [--workspace <cart>] [--dir dist] [--port 8080] [--host 127.0.0.1] [--spa] [--cache <seconds|no-store>]
 
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:https';
 import { getLocalIPs, serverCredentials } from './https.mjs';
 import { stat, access, readdir, realpath } from 'node:fs/promises';
@@ -12,7 +13,22 @@ import { HttpError, WorkspaceHttpSession } from './http_security.mjs';
 import { resolveRootedPath } from './rooted_path.mjs';
 import { handleWorkspaceRequest } from './workspace_api.mjs';
 import { handleFileImport } from './file_import.mjs';
+import { serveStudioPage, STUDIO_PAGE_ROUTES } from './studio_page.ts';
+import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
+import { CodexObserverHttpApi } from '../node/codex/observer_http.ts';
+import { AssistantHttpApi } from '../node/assistant/http_api.ts';
+import { CodexSession } from '../node/codex/session.ts';
+import { StudioSessions } from '../node/studio/sessions.ts';
+import { StudioMcpApi } from '../node/studio/mcp.ts';
+import { openUrlInBrowser } from 'bmsx-hosts/node/common/open_url.ts';
+import { STUDIO_TOOLS } from '../workbench/services/assistant/tool_catalog.ts';
+import { StudioBuildJobs } from '../node/builds/jobs.ts';
+import { handleBuildRequest } from '../node/builds/api.ts';
+import { WorkspaceProjects } from '../node/workspace/projects.ts';
+import { handleProjectRequest } from '../node/workspace/projects_api.ts';
+import { romFileName } from 'bmsx/toolchain/ts/rompack/build_manifest';
 
+const distribution = import.meta.studio;
 const args = process.argv.slice(2);
 function getArg(name, short, def) {
 	const i = args.findIndex(a => a === `--${name}` || a === `-${short}`);
@@ -25,8 +41,10 @@ function getArg(name, short, def) {
 }
 
 if (args.includes('--help') || args.includes('-h')) {
-	console.log(`HTTPS development server for ./dist
-Usage: node studio/server/serve-dist.mjs [options]
+	console.log(distribution ? `Usage: bmsx-studio [--workspace <cart>] [--port <port>] [--host <address>]
+Serve the current cart at https://localhost:8080/ with workspace files, project builds and Studio MCP.
+Run npm run build -- --debug in the project before opening the browser.` : `HTTPS development server for ./dist
+Usage: node --import tsx studio/server/serve-dist.mjs [options]
 Options:
   --workspace <path>    Open a cart checkout and its dist/ exports instead of the SDK workspace
   --site <path>         Mount the packaged game library at / alongside development files
@@ -40,7 +58,7 @@ Options:
 	process.exit(0);
 }
 
-const dir = path.resolve(String(getArg('dir', 'd', 'dist')));
+const dir = distribution ? path.resolve(import.meta.dirname, distribution.dist) : path.resolve(String(getArg('dir', 'd', 'dist')));
 const port = Number(getArg('port', 'p', '8080'));
 const host = String(getArg('host', 'H', '127.0.0.1'));
 const spa = Boolean(getArg('spa', '', false));
@@ -80,27 +98,11 @@ const MIME = new Map(Object.entries({
 }));
 
 const root = await realpath(dir);
-const workspace = getArg('workspace', null, undefined);
+const workspace = getArg('workspace', null, distribution ? process.cwd() : undefined);
 const projectRoot = await realpath(workspace ?? process.cwd());
 const exportsRoot = workspace === undefined ? root : await resolveRootedPath(projectRoot, 'dist');
 const workspaceSession = new WorkspaceHttpSession(host, projectRoot);
-// The existing plain-Node entry owns its TypeScript support, not a separate launch mode.
-// Constructing the endpoint starts no process and opens no account profile.
-await import('tsx');
-const { serveStudioPage, STUDIO_PAGE_ROUTES } = await import('./studio_page.ts');
-const { PROCESS_SCOPE_SUPPORTED } = await import('studio/node/codex/process_scope/product');
-const { CodexObserverHttpApi } = await import('../node/codex/observer_http.ts');
-const { AssistantHttpApi } = await import('../node/assistant/http_api.ts');
-const { CodexSession } = await import('../node/codex/session.ts');
-const { StudioSessions } = await import('../node/studio/sessions.ts');
-const { StudioMcpApi } = await import('../node/studio/mcp.ts');
-const { openUrlInBrowser } = await import('bmsx-hosts/node/common/open_url.ts');
-const { STUDIO_TOOLS } = await import('../workbench/services/assistant/tool_catalog.ts');
 const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
-const { StudioBuildJobs } = await import('../node/builds/jobs.ts');
-const { handleBuildRequest } = await import('../node/builds/api.ts');
-const { WorkspaceProjects } = await import('../node/workspace/projects.ts');
-const { handleProjectRequest } = await import('../node/workspace/projects_api.ts');
 const projects = new WorkspaceProjects(projectRoot, path.resolve(getArg('project-state', null, path.join(projectRoot, '.bmsx', 'studio'))), workspace !== undefined);
 const buildJobs = new StudioBuildJobs(projects, exportsRoot);
 const projectCreation = workspace === undefined ? projects : undefined;
@@ -154,10 +156,11 @@ async function fileExists(p) {
 	try { await access(p); return true; } catch { return false; }
 }
 
-const site = getArg('site', null, undefined);
+const site = distribution ? undefined : getArg('site', null, undefined);
 const siteRoot = site && await realpath(site);
 const siteEntries = siteRoot && new Set(await readdir(siteRoot));
 
+if (distribution) execFileSync(process.execPath, [path.join(import.meta.dirname, 'setup_https.mjs')], { stdio: 'inherit' });
 const server = createServer(serverCredentials(), async (req, res) => {
 	try {
 		const requestUrl = new URL(req.url || '/', 'https://localhost');
@@ -223,6 +226,11 @@ const server = createServer(serverCredentials(), async (req, res) => {
 			return;
 		}
 		const urlPath = requestUrl.pathname;
+		if (distribution && urlPath === '/') {
+			const [target] = await projects.targets();
+			res.writeHead(302, { Location: `/${distribution.page}?rom=${romFileName(target, true)}`, 'Cache-Control': 'no-store' }).end();
+			return;
+		}
 		const studioTemplate = STUDIO_PAGE_ROUTES.get(urlPath);
 		if (studioTemplate !== undefined) {
 			await serveStudioPage(root, studioTemplate, studioConfiguration, req, res);
@@ -296,7 +304,8 @@ server.listen(port, host, () => {
 	console.log(`Studio APIs: same-origin, session-authorized; ${PROCESS_SCOPE_SUPPORTED ? 'Codex starts on Connect' : `embedded Codex unavailable on ${process.platform}`}`);
 	console.log(`Studio MCP: https://127.0.0.1:${port}/__bmsx__/mcp (existing CLI conversations; no Studio login required)`);
 	console.log('Studio MCP can explicitly start isolated headless Studios from completed workspace builds; no browser window required.');
-	console.log(`Studio Codex (from ${projectRoot}): node ${path.join(import.meta.dirname, 'studio-codex.mjs')} --server https://127.0.0.1:${port} (requires native Studio tools)`);
+	const codex = distribution ? 'bmsx-studio-codex' : `node "${path.join(import.meta.dirname, 'studio-codex.mjs')}"`;
+	console.log(`Studio Codex (from ${projectRoot}): ${codex} --server https://127.0.0.1:${port}`);
 	if ((host === '0.0.0.0' || host === '::') && ips.length) {
 		console.log('On your LAN:');
 		for (const ip of ips) console.log(`  https://${ip}:${port}/`);

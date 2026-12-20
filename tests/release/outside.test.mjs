@@ -4,12 +4,14 @@ import { access, constants, cp, mkdtemp, readdir, readFile, rm, writeFile } from
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { test } from 'node:test';
+import { buildWithStudio } from './studio.mjs';
 
 // Carts outside the repository build and play with their own sources and the installed releases
 // alone: no BMSX checkout, no cartlib sources, no Git. Each must equal the repository's build and
 // play. `npm test -- release` packs the releases first.
 const repository = resolve(import.meta.dirname, '../..');
 const toolchain = join(repository, 'dist/release/bmsx-0.0.0.tgz');
+const studio = join(repository, 'dist/release/bmsx-studio-0.0.0.tgz');
 const headless = join(repository, 'dist/release/bmsx-headless-0.0.0.tgz');
 const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}`,
 	'bmsx-web': `file:${join(repository, 'dist/release/bmsx-web-0.0.0.tgz')}` };
@@ -20,7 +22,7 @@ const CAPTURE = JSON.stringify([{ frame: 30, capture: true }]);
 
 test('a development link can execute the rebuilt tools without another npm install', async () => {
 	// npm fixes permissions on install or link. Existing links use the files exactly as built.
-	for (const name of Object.keys(TOOLS)) {
+	for (const name of [...Object.keys(TOOLS), 'bmsx-studio']) {
 		const stage = join(repository, 'dist/release', name);
 		const { bin } = JSON.parse(await readFile(join(stage, 'package.json'), 'utf8'));
 		for (const file of Object.values(bin)) await access(join(stage, file), constants.X_OK);
@@ -67,7 +69,7 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	}
 	assert.deepEqual(await readFile(join(site, cart, 'engine.js')), await readFile(join(repository, 'dist/engine.js')));
 	if (cart === 'cartlib_test') {
-		run('npx', [...build, '--debug'], project);
+		await t.test('installed Studio serves the cart and builds and starts it through MCP', () => buildWithStudio(project, cart));
 		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/eventmatcher_assert.lua', '--case', 'matching_and_composition'], project);
 		assert.match(result, /matching_and_composition: passed/);
 	}
@@ -97,6 +99,7 @@ test('cartlib releases from its own checkout with the installed BMSX release alo
 	manifest.dependencies.bmsx = `file:${toolchain}`;
 	await writeFile(join(checkout, 'package.json'), JSON.stringify(manifest));
 	for (const command of [['install', '--offline', '--no-audit', '--no-fund'], ['run', 'typecheck'], ['test'], ['run', 'release']]) run('npm', command, checkout);
-	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${join(checkout, 'dist/cartlib-0.0.0.tgz')}` }, devDependencies: TOOLS },
+	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${join(checkout, 'dist/cartlib-0.0.0.tgz')}` },
+		scripts: { build: 'cartlib-build' }, devDependencies: { ...TOOLS, 'bmsx-studio': `file:${studio}` } },
 		['cartlib-build'], ['--import', 'tsx', 'cartlib/tools/build_cli.ts', 'carts/cartlib_test']);
 });

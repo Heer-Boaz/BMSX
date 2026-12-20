@@ -24,4 +24,4 @@ if "$lan" && grep -qi microsoft /proc/version 2>/dev/null; then
 	exec bash studio/server/serve-dist-wsl.sh "$@"
 fi
 node studio/server/setup_https.mjs
-exec node studio/server/serve-dist.mjs "$@"
+exec node --import tsx studio/server/serve-dist.mjs "$@"

@@ -27,6 +27,6 @@ try {
 		response.destroy();
 	}
 } catch (error) {
-	console.error(`Studio MCP unavailable: ${error.message}\nStart the existing BMSX server for this workspace; then resume with node studio/server/studio-codex.mjs.`);
+	console.error(`Studio MCP unavailable: ${error.message}\nStart the existing BMSX server for this workspace; then reconnect Studio MCP.`);
 	process.exitCode = 1;
 }

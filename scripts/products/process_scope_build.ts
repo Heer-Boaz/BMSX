@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { PROCESS_SCOPE_NATIVE_DIRECTORY, PROCESS_SCOPE_PRODUCT_DIRECTORY, PROCESS_SCOPE_PRODUCT_FILE, type ProcessScopeProduct } from 'studio/node/codex/process_scope/product';
+import { PROCESS_SCOPE_BINARY, PROCESS_SCOPE_TARGET, PROCESS_SCOPE_NATIVE_DIRECTORY, PROCESS_SCOPE_PRODUCT_DIRECTORY, PROCESS_SCOPE_PRODUCT_FILE, type ProcessScopeProduct } from 'studio/node/codex/process_scope/product';
 import { msvcEnvironment } from '../lib/msvc';
 
 const execute = promisify(execFile);
@@ -27,18 +27,17 @@ export async function buildProcessScope(options: { debug: boolean; force: boolea
 	if (!options.force && previous?.fingerprint === fingerprint) return join(PROCESS_SCOPE_PRODUCT_DIRECTORY, previous.executable);
 
 	await mkdir(PROCESS_SCOPE_PRODUCT_DIRECTORY, { recursive: true });
-	const output = await mkdtemp(join(PROCESS_SCOPE_PRODUCT_DIRECTORY, `${process.platform}-${process.arch}-`));
-	const name = process.platform === 'win32' ? 'process-scope.exe' : 'process-scope';
-	const binary = join(output, name);
+	const output = await mkdtemp(join(PROCESS_SCOPE_PRODUCT_DIRECTORY, `${PROCESS_SCOPE_TARGET}-`));
+	const binary = join(output, PROCESS_SCOPE_BINARY);
 	try {
 		if (process.platform === 'win32') {
 			await execute('cl.exe', ['/nologo', '/std:c++17', options.debug ? '/Od' : '/O2', '/EHsc', '/W4', '/WX', '/MT', source,
 				`/Fe:${binary}`, `/Fo:${join(output, 'scope.obj')}`], { env: await msvcEnvironment(), windowsHide: true });
 		} else {
-			await execute(process.env.CXX ?? 'c++', ['-std=c++17', options.debug ? '-O0' : '-O2', '-g', '-Wall', '-Wextra', '-Werror',
+			await execute(process.env.CXX ?? 'c++', ['-std=c++17', ...(options.debug ? ['-O0', '-g'] : ['-O2', '-s']), '-Wall', '-Wextra', '-Werror',
 				source, join(PROCESS_SCOPE_NATIVE_DIRECTORY, 'linux_unit.cpp'), '-lsystemd', '-o', binary]);
 		}
-		const product: ProcessScopeProduct = { fingerprint, executable: join(basename(output), name) };
+		const product: ProcessScopeProduct = { fingerprint, executable: join(basename(output), PROCESS_SCOPE_BINARY) };
 		const publication = join(output, 'product.json');
 		await writeFile(publication, JSON.stringify(product));
 		// An immutable executable generation is visible only after a successful build.

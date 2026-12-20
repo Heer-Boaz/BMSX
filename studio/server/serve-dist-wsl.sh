@@ -75,4 +75,4 @@ fi
 cd "${ROOT_DIR}"
 read -ra windows_addresses <<< "$WIN_IPS"
 node studio/server/setup_https.mjs "${windows_addresses[@]}"
-exec node studio/server/serve-dist.mjs --dir "${DIR}" --host 0.0.0.0 --port "${PORT}" "${EXTRA_OPTS[@]}"
+exec node --import tsx studio/server/serve-dist.mjs --dir "${DIR}" --host 0.0.0.0 --port "${PORT}" "${EXTRA_OPTS[@]}"

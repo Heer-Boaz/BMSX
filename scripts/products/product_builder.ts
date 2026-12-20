@@ -5,7 +5,6 @@ import { createCliUi } from '../lib/cli_ui';
 import {
 	buildBrowserPlayer,
 	buildBrowserPlayerPackage,
-	buildBrowserStudio,
 	buildBrowserStudioPackage,
 	buildMachineRuntime,
 } from './browser_build';
@@ -14,7 +13,8 @@ import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
-import { packStudioRelease, packWebRelease } from './web_release';
+import { packStudioRelease } from './studio_release';
+import { packWebRelease } from './web_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
@@ -137,15 +137,15 @@ async function main(): Promise<void> {
 			break;
 		}
 		case 'studio':
+			ui.ok(`Studio release → ${pc.white(await packStudioRelease(debug))}`);
+			break;
 		case 'browser-studio': {
-			await buildBrowserStudio({ debug, force });
-			const product = await buildBrowserStudioPackage(debug);
+			const product = await buildBrowserStudioPackage({ directory: 'dist', debug, debugCart: debug, force });
 			ui.ok(
 				`Browser Studio → ${pc.white(`dist/${javascriptProductFilename('browser-studio', debug)}`)}`,
 			);
 			ui.ok(`Browser Studio loader → ${pc.white('dist/' + product.page)}`);
 			ui.ok(`Browser Studio manifest → ${pc.white('dist/' + product.manifest)}`);
-			if (target === 'studio') ui.ok(`Studio release → ${pc.white(await packStudioRelease(product))}`);
 			break;
 		}
 		case 'node-cli-player': {

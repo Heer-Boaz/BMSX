@@ -56,8 +56,8 @@ class HeadlessStudioRuntime {
 				cartridgeContextId: options.project.cartridge.id },
 			options.recoveryIdentity, new WorkerWorkspaceRecordProvider(parentPort!), this.clock, new HeadlessClipboard(),
 			new IdeMicrotaskQueue(), this.machine.logOutput,
-			() => new NodeGraphLayoutEngine(new Worker(new URL('../../../studio/node/graph_layout_worker.cjs', import.meta.url))),
-			() => new NodeProgramCheckEngine(new Worker(new URL('../../../studio/node/program_check_worker.mjs', import.meta.url))),
+			() => new NodeGraphLayoutEngine(new Worker(new URL('../graph_layout_worker.cjs', import.meta.url))),
+			() => new NodeProgramCheckEngine(new Worker(new URL('../program_check_worker.mjs', import.meta.url))),
 			undefined, undefined, 'installed');
 		const editor = this.workbench.editor;
 		this.ui = new StudioUiService(() => capturePresentedImage(this.machine.videoBackend), this.machine.presenter.canvasSize, this.machine.videoOutput,

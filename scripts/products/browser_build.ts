@@ -59,6 +59,7 @@ async function buildBrowserBundle(
 	outfile: string,
 	debug: boolean,
 	format: 'esm' | 'iife',
+	debugBoot = debug,
 ): Promise<Readonly<Record<string, unknown>>> {
 	const result = await build({
 		entryPoints: [entryPoint],
@@ -74,7 +75,7 @@ async function buildBrowserBundle(
 		sourcesContent: debug,
 		define: {
 			'process.env.NODE_ENV': debug ? '"development"' : '"production"',
-			'BMSX_BROWSER_DEBUG': debug ? 'true' : 'false',
+			'BMSX_BROWSER_DEBUG': debugBoot ? 'true' : 'false',
 		},
 		plugins: [
 			glsl({ minify: !debug }),
@@ -122,25 +123,27 @@ export async function buildBrowserPlayer(options: BrowserProductBuildOptions): P
 	await buildBrowserBundle('./hosts/browser/input_trace_bootstrap.ts', tracePath, options.debug, 'iife');
 }
 
-export async function buildBrowserStudio(options: BrowserProductBuildOptions): Promise<void> {
-	const filename = javascriptProductFilename('browser-studio', options.debug);
-	const distPath = `./dist/${filename}`;
-	const workerPath = './dist/graph-layout.worker.js';
-	const programCheckPath = './dist/program-check.worker.js';
-	if (!options.force && !await productNeedsRebuild(distPath, BROWSER_STUDIO_SOURCE_ROOTS)
+type StudioBuild = BrowserProductBuildOptions & { directory: string; debugCart: boolean };
+
+async function buildBrowserStudio({ directory, debug, debugCart, force }: StudioBuild): Promise<void> {
+	const filename = javascriptProductFilename('browser-studio', debugCart);
+	const distPath = `${directory}/${filename}`;
+	const workerPath = `${directory}/graph-layout.worker.js`;
+	const programCheckPath = `${directory}/program-check.worker.js`;
+	if (!force && !await productNeedsRebuild(distPath, BROWSER_STUDIO_SOURCE_ROOTS)
 		&& !await productNeedsRebuild(workerPath, BROWSER_STUDIO_SOURCE_ROOTS)
 		&& !await productNeedsRebuild(programCheckPath, BROWSER_STUDIO_SOURCE_ROOTS)) {
 		return;
 	}
 
-	await ensureBrowserOutputDirectories();
-	const inputs = await buildBrowserBundle(packages.resolve('studio/browser/studio'), distPath, options.debug, 'iife');
+	await mkdir(directory, { recursive: true });
+	const inputs = await buildBrowserBundle(packages.resolve('studio/browser/studio'), distPath, debug, 'iife', debugCart);
 	assertStudioBundleBoundary('Browser Studio UI', inputs);
 	// Standalone worker assets: the layout engine and the program checks run off the Studio UI thread.
 	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', workerPath);
-	await buildBrowserBundle(packages.resolve('studio/browser/program_check_worker'), programCheckPath, options.debug, 'iife');
-	await copyFile('./node_modules/elkjs/LICENSE.md', './dist/elkjs.LICENSE.txt');
-	await copyFile(packages.resolve('studio/common/third_party_notices.md'), './dist/studio.THIRD_PARTY_NOTICES.txt');
+	await buildBrowserBundle(packages.resolve('studio/browser/program_check_worker'), programCheckPath, debug, 'iife');
+	await copyFile('./node_modules/elkjs/LICENSE.md', `${directory}/elkjs.LICENSE.txt`);
+	await copyFile(packages.resolve('studio/common/third_party_notices.md'), `${directory}/studio.THIRD_PARTY_NOTICES.txt`);
 }
 
 async function readBrowserImageData(): Promise<Readonly<Record<string, string>>> {
@@ -203,15 +206,15 @@ function renderBrowserPage(
 }
 
 /** Each installable page owns its manifest; start_url is relative to the manifest, so a package works in any folder. */
-async function writeBrowserManifest(file: string, title: string, shortName: string, startUrl: string, orientation: 'any' | 'landscape'): Promise<void> {
+async function writeBrowserManifest(directory: string, file: string, title: string, shortName: string, startUrl: string, orientation: 'any' | 'landscape'): Promise<void> {
 	const manifestTemplate = await readFile('./hosts/browser/res/manifest.json', 'utf8');
 	const manifest = manifestTemplate
 		.replace('#title', title)
 		.replace('#short_name', shortName)
 		.replace('#start_url', startUrl)
 		.replace('#orientation', orientation);
-	await writeFile(`./dist/${file}`, manifest);
-	for (const icon of BROWSER_ICONS) await copyFile(`./hosts/browser/res/icons/${icon}`, `./dist/${icon}`);
+	await writeFile(`${directory}/${file}`, manifest);
+	for (const icon of BROWSER_ICONS) await copyFile(`./hosts/browser/res/icons/${icon}`, `${directory}/${icon}`);
 }
 
 export async function buildBrowserPlayerPackage(options: BrowserPackageOptions): Promise<void> {
@@ -238,25 +241,27 @@ export async function buildBrowserPlayerPackage(options: BrowserPackageOptions):
 		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
 		`<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>`,
 	));
-	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './', 'any');
+	await writeBrowserManifest('dist', PLAYER_MANIFEST, options.title, options.shortName, './', 'any');
 }
 
-export async function buildBrowserStudioPackage(debug: boolean) {
+export async function buildBrowserStudioPackage(options: StudioBuild) {
+	await buildBrowserStudio(options);
+	const { directory, debugCart } = options;
 	const inputs = await loadBrowserPageInputs();
-	const product = STUDIO_PAGES.find(page => page.debug === debug)!;
+	const product = STUDIO_PAGES.find(page => page.debug === debugCart)!;
 	const template = renderBrowserPage(
 		inputs,
 		'BMSX',
 		product.manifest,
-		javascriptProductFilename('browser-studio', debug),
+		javascriptProductFilename('browser-studio', debugCart),
 		'',
-		`system/bmsx-bios${debug ? '.debug' : ''}.rom`,
+		`system/bmsx-bios${debugCart ? '.debug' : ''}.rom`,
 		STUDIO_CONFIGURATION_ELEMENT,
 	);
 	await Promise.all([
-		writeFile(`./dist/${product.template}`, template),
-		writeFile(`./dist/${product.page}`, renderStudioPage(template, STANDALONE_STUDIO_CONFIGURATION)),
-		writeBrowserManifest(product.manifest, 'BMSX Studio', 'Studio', product.page, 'landscape'),
+		writeFile(`${directory}/${product.template}`, template),
+		writeFile(`${directory}/${product.page}`, renderStudioPage(template, STANDALONE_STUDIO_CONFIGURATION)),
+		writeBrowserManifest(directory, product.manifest, 'BMSX Studio', 'Studio', product.page, 'landscape'),
 	]);
 	return product;
 }

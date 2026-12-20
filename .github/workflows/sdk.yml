@@ -26,7 +26,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ccache ninja-build libsdl2-dev libgles-dev zlib1g-dev
+          sudo apt-get install -y --no-install-recommends ccache ninja-build libsdl2-dev libsystemd-dev libgles-dev zlib1g-dev
           npm install --global npm@12.0.2
           npm ci --no-audit --no-fund
       - name: Build the SDK and both headless players
@@ -34,7 +34,7 @@ jobs:
           npm run build:product -- --target toolchain
           npm run release -w cartlib
           npm run build:product -- --target web
-          npm run build:product -- --target studio --debug
+          npm run build:product -- --target studio
           npm run build:product -- --target headless
           make libretro-host-wsl
           npm run build:product -- --target libretro-wsl

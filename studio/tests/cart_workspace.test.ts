@@ -26,7 +26,7 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 	const env = { ...process.env, XDG_CONFIG_HOME: root };
 	execFileSync(process.execPath, ['studio/server/setup_https.mjs'], { env, stdio: 'pipe' });
 	const ca = await readFile(join(root, 'bmsx/https/rootCA.pem'));
-	const server = spawn(process.execPath, ['studio/server/serve-dist.mjs', '--dir', app, '--workspace', cart, '--port', '0'],
+	const server = spawn(process.execPath, ['--import', 'tsx', 'studio/server/serve-dist.mjs', '--dir', app, '--workspace', cart, '--port', '0'],
 		{ env, stdio: ['ignore', 'pipe', 'inherit'] });
 	const stopped = once(server, 'close');
 	try {

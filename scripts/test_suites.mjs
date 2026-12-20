@@ -43,7 +43,7 @@ const suites = {
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
-	release: { about: 'carts outside the repository, built and played with the installed releases alone', steps: [product('toolchain'), product('headless'), product('web'), [node, '--test', 'tests/release/outside.test.mjs']] },
+	release: { about: 'carts outside the repository, built and played with the installed releases alone', steps: [product('toolchain'), product('headless'), product('web'), product('studio'), [node, '--test', 'tests/release/outside.test.mjs']] },
 
 	// Integration
 	suite: {

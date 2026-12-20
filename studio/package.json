@@ -9,6 +9,9 @@
 		"bmsx-spec": "file:../machine/ts/spec",
 		"cartlib": "file:../cartlib"
 	},
+	"imports": {
+		"#elk-worker": "elkjs/lib/elk-worker.min.js"
+	},
 	"exports": {
 		"./browser/graph_layout.ts": "./browser/graph_layout.ts",
 		"./browser/program_check_worker": "./browser/program_check_worker.ts",

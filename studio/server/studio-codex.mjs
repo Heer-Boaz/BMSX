@@ -6,7 +6,7 @@ import { realpath } from 'node:fs/promises';
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
 if (args[0] === '--help') {
-	console.log('Usage: node studio/server/studio-codex.mjs [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
+	console.log('Usage: bmsx-studio-codex [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
 		+ 'Start the existing BMSX server first. Use -- resume <thread-id> to continue a conversation.');
 } else {
 	try {
