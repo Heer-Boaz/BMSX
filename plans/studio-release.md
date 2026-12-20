@@ -1,7 +1,7 @@
 # Studio release (repo split, release step 6)
 
-Studio runs on the packages a standalone cart project installs (`bmsx`,
-`cartlib`): no BIOS sources, no BMSX test helpers, no repository layout.
+Studio is installed separately from a cart. The project owns its build
+command and dependencies. A cart need not use cartlib.
 
 ## Decisions (2026-12-19)
 
@@ -60,14 +60,45 @@ Studio runs on the packages a standalone cart project installs (`bmsx`,
    Studio's tooling, the Codex process scope → Studio). The host overlay
    font moved from hosts into the machine's host overlay, its only consumer.
    The toolchain release takes its tools from the root manifest's `bin`.
-3. Project model: the server serves one project (its directory is the root);
-   recent projects live in the user's Studio state; Open Project and New
-   Cartridge take any directory; switching re-roots the server and reloads
-   the page. `carts/<target>` discovery, target names and the emptycart copy
-   go. New Cartridge uses cartlib's template.
-4. Studio release: `bmsx-studio` package with the server, the browser page
-   and workers, and the tooling host (guest tests). The BIOS comes from the
-   project's `node_modules/bmsx`, builds from its `node_modules/cartlib`.
-5. Acceptance: a Pietious copy with the four tarballs installed opens in the
-   installed Studio, which builds and runs it, and Pietious's scenario tests
-   run on the installed tooling host.
+3. Project model: the installed server serves one project (cwd or
+   `--workspace`). Project browsing, switching and creation are separate
+   future work. A cartlib template would be one choice, not a prerequisite.
+4. **Shipped (2026-12-20, 24dbeafa4).** `bmsx-studio` contains the browser
+   IDE, workspace server, MCP and headless Studio. It runs the project's
+   `npm run build -- --debug` and reads the exported debug ROMs and their
+   companion files from `dist/`. The standalone guest test CLI ships in
+   `bmsx-headless`.
+5. **Verified with cartlib.** The installed release builds and starts
+   `cartlib_test` over MCP in the release suite. A separate 2025 checkout
+   exercised browser debugging and saving. Neither proves independence
+   from cartlib.
+
+## Deferred: a cartlib-independent IDE inside Studio
+
+The editor, language services, compiler, debugger and ordinary project
+workflow must not know cartlib. Studio can compose these with features that
+understand a specific engine, such as Actor Lab and the cartlib FSM editor.
+Keep one distribution. This is a dependency boundary, not a proposal for a
+plugin protocol, extra packages or a second build pipeline.
+
+1. Reproduce first. Extend the outside-repository release test with
+   `cpu_manual`, using the installed rompacker as its project build script.
+   Install Studio separately. No cartlib in the project, no generated
+   `resources.bin`, no workspace links or BMSX checkout on the search path.
+   Record the first failure in opening, editing, debugging or rebuilding.
+2. Trace the generic media and source path. Start with `studio/runtime/`
+   (`sources.ts`, `source_registry.ts`, `source_media.ts`, `lua_pipeline.ts`)
+   and the browser and headless media loaders. Separate ROM, debug index,
+   source mapping and program replacement from cartlib's generated data
+   module and resource formats. Put shared operations at the owner of the
+   format, not in an IDE copy or a cartlib adapter.
+3. Keep engine-specific interpretation in the Studio features that use it.
+   The IDE must not invent empty asset tables or check for a particular
+   package name. Verify the dependency direction as well as running a cart:
+   a bundled copy of cartlib could otherwise conceal an import.
+4. Acceptance: in a fresh external checkout use both browser and MCP
+   headless Studio to open the non-cartlib cart, navigate to Lua source,
+   stop at a breakpoint, inspect a value, edit and save, rebuild through
+   the project's command, and observe the changed result. Repeat with a
+   cartlib cart and check its resource inspectors. Keep the existing
+   release, Studio and authoring suites green.
