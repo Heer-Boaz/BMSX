@@ -60,7 +60,7 @@ export class ConsoleScript {
 }
 
 /** The diagnostic output of the TypeScript machine for one session at the console. */
-function typescriptTranscript(cart: Uint8Array, script: ConsoleScript): string {
+function typescriptTranscript(cart: Uint8Array, script: ConsoleScript, inspectVram?: (bytes: Uint8Array) => void): string {
 	let usage = 0, shift = 0, request = 0;
 	const input = {
 		sampleInputControllerSnapshot(snapshot: InputControllerSnapshot) {
@@ -96,6 +96,10 @@ function typescriptTranscript(cart: Uint8Array, script: ConsoleScript): string {
 			while (output.availableByteCount() !== 0) transcript += String.fromCharCode(output.readByte());
 		}
 	}
+	if (inspectVram) {
+		backend.captureGxGpuVramSnapshot(gpu);
+		inspectVram(gpu.readVramSnapshotBytes());
+	}
 	return transcript;
 }
 
@@ -104,9 +108,9 @@ function typescriptTranscript(cart: Uint8Array, script: ConsoleScript): string {
  * diagnostic output: what the BIOS prints and the monitor's own lines. The C++ machine must
  * give the same bytes.
  */
-export function consoleSession(cartName: string, script: ConsoleScript): string {
+export function consoleSession(cartName: string, script: ConsoleScript, inspectVram?: (bytes: Uint8Array) => void): string {
 	const cartPath = `dist/${cartName}.debug.rom`;
-	const transcript = typescriptTranscript(readFileSync(cartPath), script);
+	const transcript = typescriptTranscript(readFileSync(cartPath), script, inspectVram);
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-console-'));
 	try {
 		const rows = join(directory, 'script.txt');

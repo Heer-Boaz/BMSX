@@ -314,27 +314,17 @@ function terminal.begin_input()
 	*terminal_input_rendered_length = 0
 end
 
-function terminal.render_input(line, length, cursor, palette, completion, completion_start, completion_palette)
+function terminal.render_input(row, length, cursor, rendered_length)
 	terminal.follow_output()
 	mark_cursor_dirty()
-	local source<const>: *u8 = line
-	local completion_length<const> = #completion - completion_start
-	local rendered_length<const> = length + completion_length
+	local source<const>: *u16 = row
 	local redraw_length = rendered_length
 	if *terminal_input_rendered_length > redraw_length then
 		redraw_length = *terminal_input_rendered_length
 	end
 	for index = 0, redraw_length - 1 do
-		local code = 0
-		local cell_palette = palette_text
-		if index < length then
-			code = source[index]
-			cell_palette = palette
-		elseif index < rendered_length then
-			code = byte(completion, completion_start + index - length + 1)
-			cell_palette = completion_palette
-		end
-		set_cell(*terminal_input_line, *terminal_input_column + index, code, cell_palette)
+		local cell<const> = index < rendered_length and source[index] or 0
+		set_cell(*terminal_input_line, *terminal_input_column + index, cell & 0xff, cell >> 8)
 	end
 	*terminal_input_length = length
 	*terminal_input_rendered_length = rendered_length

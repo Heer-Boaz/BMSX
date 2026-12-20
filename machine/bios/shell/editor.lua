@@ -6,8 +6,6 @@ local monitor_editor<const> = {}
 
 local input_capacity<const> = layout.columns - 4
 local history_capacity<const> = layout.history_capacity
-local palette_text<const> = terminal.palette_text
-local palette_ghost<const> = terminal.palette_ghost
 local ascii_space<const> = 32
 local source_bytes<const> = {}
 
@@ -22,23 +20,15 @@ bss monitor_editor_history_offset: word
 bss monitor_editor_draft: u8[input_capacity]
 bss monitor_editor_draft_length: word
 bss monitor_editor_draft_cursor: word
-bss monitor_editor_candidate_row: u16[layout.columns]
+bss monitor_editor_row: u16[layout.columns]
 bss monitor_editor_active_capacity: word
 
 local render<const> = function()
-	local completion<const>, prefix_length<const> = monitor_commands.inline_completion(
-		monitor_editor_line,
-		*monitor_editor_length,
-		*monitor_editor_cursor,
-		*monitor_editor_active_capacity)
-	terminal.render_input(
-		monitor_editor_line,
-		*monitor_editor_length,
-		*monitor_editor_cursor,
-		palette_text,
-		completion,
-		prefix_length,
-		palette_ghost)
+	local length<const> = *monitor_editor_length
+	local cursor<const> = *monitor_editor_cursor
+	local rendered_length<const> = monitor_commands.fill_input(
+		monitor_editor_row, monitor_editor_line, length, cursor, *monitor_editor_active_capacity)
+	terminal.render_input(monitor_editor_row, length, cursor, rendered_length)
 end
 
 local reset_navigation<const> = function()
@@ -341,10 +331,10 @@ end
 
 function monitor_editor.show_candidates(selected, match_count)
 	monitor_commands.fill_candidates(
-		monitor_editor_candidate_row,
+		monitor_editor_row,
 		match_count,
 		selected)
-	terminal.show_status_row(monitor_editor_candidate_row)
+	terminal.show_status_row(monitor_editor_row)
 end
 
 function monitor_editor.accept_candidate(selected)

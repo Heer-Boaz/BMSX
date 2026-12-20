@@ -78,3 +78,24 @@ test('the request line opens the monitor on a running cart; commands, Lua, the p
 	// The third opens it again; REBOOT starts the console from the boot screen.
 	assert.match(after(transcript, 'QUIT'), /^RESUMED\nBMSX BIOS MONITOR\nBMSX SYSTEM ROM\n[^]*\nCARTRIDGE READY\nMONITOR TEST RUNNING\n$/);
 });
+
+test('the monitor capitalizes code on screen, not strings, comments or output', () => {
+	const prefix = 'LUA --SESSION PRINT';
+	const literal = prefix + ' MiXeD MIXED';
+	const command = `lua --session print("${literal}") -- MiXeD`;
+	const script = new ConsoleScript().wait(150).request().type('cls').type(command);
+	const transcript = consoleSession('monitor_test', script, vram => {
+		// Compare the prompt line with the literal printed just below it, in 4x6 terminal cells.
+		const cells = (row: number, column: number, count: number) => Array.from({ length: 6 }, (_, y) => {
+			const start = ((720 + row * 6 + y) * 1024 + 704 + column * 4) * 2;
+			return vram.subarray(start, start + count * 4 * 2);
+		});
+		const input = '> ' + command;
+		assert.deepEqual(cells(0, 2, prefix.length), cells(1, 0, prefix.length));
+		assert.deepEqual(cells(0, input.indexOf('"') + 1, literal.length), cells(1, 0, literal.length));
+		const mixed = cells(1, literal.indexOf('MiXeD'), 5);
+		assert.notDeepEqual(mixed, cells(1, literal.indexOf('MIXED'), 5));
+		assert.deepEqual(cells(0, input.lastIndexOf('MiXeD'), 5), mixed);
+	});
+	assert.ok(transcript.endsWith(literal + '\n'));
+});

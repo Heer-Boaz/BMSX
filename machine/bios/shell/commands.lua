@@ -29,6 +29,10 @@ local palette_error<const> = terminal.palette_error
 local palette_accent<const> = terminal.palette_accent
 local terminal_column_capacity<const> = layout.columns
 local ascii_space<const> = 32
+local ascii_double_quote<const> = 34
+local ascii_single_quote<const> = 39
+local ascii_minus<const> = 45
+local ascii_backslash<const> = 92
 local ascii_digit_0<const> = 48
 local ascii_digit_9<const> = 57
 local ascii_upper_a<const> = 65
@@ -457,12 +461,69 @@ function monitor_commands.complete(line, length, cursor, capacity)
 	return next_length, next_length, match_count, changed
 end
 
-function monitor_commands.inline_completion(line, length, cursor, capacity)
-	local command<const>, _<const>, prefix_length<const> = inline_completion_at(line, length, cursor, capacity)
-	if command == command_not_found then
-		return '', 0
+local lua_option<const> = function(line, first, length)
+	local source<const>: *u8 = line
+	local last = first
+	while last < length and source[last] ~= ascii_space do
+		last = last + 1
 	end
-	return command_registry[command].name, prefix_length
+	local size<const> = last - first
+	if size == #'--SESSION' and matches_prefix('--SESSION', source, first, size) then
+		return 'session', last
+	end
+	if size == #'--FRAME' and matches_prefix('--FRAME', source, first, size) then
+		return 'frame', last
+	end
+	return 'cart', first
+end
+
+-- Only a monitor option can precede Lua source with two dashes.
+local starts_comment<const> = function(line, index, length)
+	local command<const>, argument<const> = command_span(line, length)
+	if command == command_not_found or command_registry[command].kind ~= command_lua
+		or skip_spaces(line, argument, length) ~= index then
+		return true
+	end
+	return lua_option(line, index, length) == 'cart'
+end
+
+function monitor_commands.fill_input(row, line, length, cursor, capacity)
+	local source<const>: *u8 = line
+	local target<const>: *u16 = row
+	local quote = 0
+	local escaped = false
+	for index = 0, length - 1 do
+		local code = source[index]
+		if quote ~= 0 then
+			if escaped then
+				escaped = false
+			elseif code == ascii_backslash then
+				escaped = true
+			elseif code == quote then
+				quote = 0
+			end
+		elseif code == ascii_single_quote or code == ascii_double_quote then
+			quote = code
+		elseif code == ascii_minus and index + 1 < length and source[index + 1] == ascii_minus
+			and starts_comment(line, index, length) then
+			for rest = index, length - 1 do
+				target[rest] = source[rest] | (palette_text << 8)
+			end
+			return length
+		else
+			code = uppercase(code)
+		end
+		target[index] = code | (palette_text << 8)
+	end
+	local command<const>, _<const>, prefix_length<const> = inline_completion_at(line, length, cursor, capacity)
+	if command ~= command_not_found then
+		local name<const> = command_registry[command].name
+		for index = prefix_length + 1, #name do
+			target[length] = byte(name, index) | (terminal.palette_ghost << 8)
+			length = length + 1
+		end
+	end
+	return length
 end
 
 function monitor_commands.accept_inline_completion(line, length, cursor, capacity)
@@ -527,22 +588,15 @@ function monitor_commands.start(line, length)
 	local entry<const>: *monitor_command = &command_registry[command]
 	if entry.kind == command_lua then
 		local first = skip_spaces(line, argument_index, length)
-		local context = 'cart'
+		local context<const>, option_end<const> = lua_option(line, first, length)
 		local frame_index = 0
-		local option_end<const> = first + #'--SESSION'
-		local frame_end<const> = first + #'--FRAME'
-		local source<const>: *u8 = line
-		if option_end <= length and matches_prefix('--SESSION', source, first, #'--SESSION')
-			and (option_end == length or source[option_end] == ascii_space) then
-			context = 'session'
-			first = skip_spaces(line, option_end, length)
-		elseif frame_end <= length and matches_prefix('--FRAME', source, first, #'--FRAME')
-			and (frame_end == length or source[frame_end] == ascii_space) then
+		if context == 'frame' then
 			local digits
-			frame_index, first, digits = parse_count(line, frame_end, length)
+			frame_index, first, digits = parse_count(line, option_end, length)
 			if digits == 0 or frame_index >= *monitor_retained_frames then return start_usage(command) end
-			context = 'frame'
 			first = skip_spaces(line, first, length)
+		elseif context == 'session' then
+			first = skip_spaces(line, option_end, length)
 		end
 		if first == length then return start_usage(command) end
 		return action_evaluate, first, context, frame_index
