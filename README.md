@@ -253,8 +253,23 @@ take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/co
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
 
-**Trying a packaged SDK in a standalone cart.** Put the desired tarballs in one
-directory and install them together from the cart project. No checkout or `tsx` is needed.
+**Trying master in a standalone cart.** Each successful master build updates the
+[dev release](https://github.com/Heer-Boaz/BMSX/releases/tag/dev) without changing
+package versions. From a cartlib project with `allow-remote=root` in `.npmrc`:
+
+```bash
+kit=https://github.com/Heer-Boaz/BMSX/releases/download/dev
+npm install --no-save --prefer-online "$kit/bmsx.tgz" "$kit/cartlib.tgz" "$kit/bmsx-headless.tgz"
+npm run build
+```
+
+For native Linux/WSL x64 replays, add `"$kit/bmsx-libretro-linux-x64.tgz"` to the
+same install. The SNES Mini kit is published separately after device checks.
+Use **commit-suffixed** files from the same release for project dependencies:
+the rolling URLs change contents and would invalidate a committed lockfile.
+
+**Trying a local build.** Put the desired tarballs in one directory and install
+them together from the cart project. No checkout or `tsx` is needed.
 
 ```bash
 npm install --no-save /path/to/kit/*.tgz
