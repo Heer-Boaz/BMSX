@@ -373,7 +373,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 		const auto source = uiInput.activeSource;
 		timeline.setActionLabel(TimelineAction::Resume, source == HostUiInputSource::Gamepad ? "START OK" : source == HostUiInputSource::Keyboard ? "ENTER OK" : "OK");
 		timeline.setActionLabel(TimelineAction::Cancel, source == HostUiInputSource::Gamepad ? "B BACK" : source == HostUiInputSource::Keyboard ? "ESC BACK" : "BACK");
-		auto& state = timelineState;
+		auto& state = timeline.state;
 		state.earliestCycles = runtime.history.earliestCycles(); state.latestCycles = runtime.history.latestCycles();
 		state.positionCycles = rewind.positionCycles(); state.cpuHz = runtime.timing.cpuHz;
 		state.status = rewind.stopped ? TimelineStatus::Stopped : rewind.seeking() ? TimelineStatus::Seeking : rewind.playing() ? TimelineStatus::Replay : TimelineStatus::Paused;
@@ -384,7 +384,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 			if (rewind.frameStepCycles(1) > state.positionCycles) state.enabledActions |= 1u << static_cast<u32>(TimelineAction::Next);
 		}
 		const auto& bounds = presenter.visibleViewportBounds;
-		timeline.update(state, static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::height(timelineFont) - 6,
+		timeline.update(static_cast<i32>(bounds.left + 6), static_cast<i32>(bounds.bottom) - HostRewindTimeline::height(timelineFont) - 6,
 			static_cast<i32>(bounds.right) - 6, timelineFont);
 		const auto& commands = timeline.frame();
 		presenter.hostOverlayQueue.publishHostMenuFrame(HostOverlayFrame{
@@ -616,6 +616,7 @@ void HostOverlayMenu::transitionTo(Page next, LibretroInput& input, HostRewind& 
 			m_keyboard.open(input);
 			break;
 		case Page::Rewind:
+			timeline.state.enabledActions = 0;
 			break;
 	}
 }

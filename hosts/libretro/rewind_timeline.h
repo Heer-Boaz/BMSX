@@ -35,12 +35,12 @@ public:
 	TimelineAction selectAt(i32 x, i32 y) const;
 	i64 cyclesAt(i32 x) const;
 	void setActionLabel(TimelineAction action, std::string_view text);
-	void update(const TimelineState& state, i32 left, i32 top, i32 right, BFont& font);
+	TimelineState state;
+	void update(i32 left, i32 top, i32 right, BFont& font);
 	const Host2DCommandList& frame() const { return renderFrame; }
 
 private:
 	TimelineStyle style;
-	TimelineState state;
 	std::array<RectBounds, 7> hitRects{};
 	BFont* font = nullptr;
 	std::array<RectRenderSubmission, 4> rects;

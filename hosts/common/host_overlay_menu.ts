@@ -21,7 +21,7 @@ import { Font } from 'bmsx-machine/render/shared/bmsx_font';
 import { clamp } from 'bmsx-common/clamp';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { HostRewind } from './rewind';
-import { HostRewindTimeline, TimelineAction, type TimelineState } from './rewind_timeline';
+import { HostRewindTimeline, TimelineAction } from './rewind_timeline';
 import type { DeviceQuantizeMode } from 'bmsx-machine/render/post/device_quantize/mode';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostOverlayFrame } from 'bmsx-machine/render/host_overlay/overlay_queue';
@@ -371,8 +371,6 @@ export class HostOverlayMenu {
 	private readonly remapOptions: readonly HostMenuOption[];
 	private readonly timeline = new HostRewindTimeline();
 	private readonly timelineFont = new Font({ variant: 'tiny' });
-	private readonly timelineState: TimelineState = { earliestCycles: 0, latestCycles: 0, positionCycles: 0, cpuHz: 1,
-		status: 'PAUSED', enabledActions: 0, hoveredAction: TimelineAction.None, focusedAction: TimelineAction.None };
 	private options: readonly HostMenuOption[];
 
 	public constructor(
@@ -601,7 +599,7 @@ export class HostOverlayMenu {
 			const source = this.uiInput.activeSource;
 			this.timeline.setActionLabel(TimelineAction.Resume, source === HostUiInputSource.Gamepad ? 'START OK' : source === HostUiInputSource.Keyboard ? 'ENTER OK' : 'OK');
 			this.timeline.setActionLabel(TimelineAction.Cancel, source === HostUiInputSource.Gamepad ? 'B BACK' : source === HostUiInputSource.Keyboard ? 'ESC BACK' : 'BACK');
-			const state = this.timelineState, history = this.runtime.history;
+			const state = this.timeline.state, history = this.runtime.history;
 			state.earliestCycles = history.earliestCycles; state.latestCycles = history.latestCycles;
 			state.positionCycles = this.rewind.positionCycles; state.cpuHz = this.runtime.timing.cpuHz;
 			state.status = this.rewind.stopped ? 'STOPPED' : this.rewind.seeking ? 'SEEKING' : this.rewind.playing ? 'REPLAY' : 'PAUSED';
@@ -612,7 +610,7 @@ export class HostOverlayMenu {
 				if (this.rewind.frameStepCycles(1) > state.positionCycles) state.enabledActions |= 1 << TimelineAction.Next;
 			}
 			const bounds = this.presenter.visibleViewportBounds;
-			this.timeline.update(state, bounds.left + 6, bounds.bottom - HostRewindTimeline.height(this.timelineFont) - 6,
+			this.timeline.update(bounds.left + 6, bounds.bottom - HostRewindTimeline.height(this.timelineFont) - 6,
 				bounds.right - 6, this.timelineFont);
 			const frame = this.renderFrame, commands = this.timeline.frame;
 			frame.logicalWidth = this.presenter.displayedViewportSize.x;
@@ -935,6 +933,7 @@ export class HostOverlayMenu {
 				this.keyboardInteraction.open();
 				break;
 			case HostOverlayPage.Rewind:
+				this.timeline.state.enabledActions = 0;
 				break;
 		}
 	}

@@ -93,7 +93,11 @@ async function main(): Promise<void> {
 		await frame();
 		const deadline = clock.now() + 500;
 		assert.equal(menu.executionMode, initialMode, 'host chord down never opens the menu or commits rewind');
+		// Move over the game while holding the chord, including the first frame of rewind.
+		const display = video.measureDisplay();
+		let x = display.left + 1;
 		while (clock.now() < deadline) {
+			input.inputAxis2('pointer:0', 'pointer_position', x++, display.top + 1, clock.now());
 			await frame();
 			if (clock.now() < deadline) assert.equal(menu.executionMode, initialMode, 'short action remains deferred while the chord is held');
 		}

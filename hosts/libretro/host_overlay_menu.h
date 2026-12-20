@@ -81,7 +81,6 @@ private:
 
 	HostRewindTimeline timeline;
 	Font timelineFont{FontVariant::Tiny};
-	TimelineState timelineState;
 	Page m_page = Page::Closed;
 	HostKeyboardInteraction& m_keyboard;
 	bool m_showFps = false;

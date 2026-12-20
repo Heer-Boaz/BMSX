@@ -36,7 +36,8 @@ export class HostRewindTimeline {
 	private readonly labelWidths = new Float64Array(7);
 	public readonly frame: Host2DCommandList;
 	private font: BFont | undefined;
-	private state!: TimelineState;
+	public readonly state: TimelineState = { earliestCycles: 0, latestCycles: 0, positionCycles: 0, cpuHz: 1,
+		status: 'PAUSED', enabledActions: 0, hoveredAction: TimelineAction.None, focusedAction: TimelineAction.None };
 	private offsetTenths = -1;
 	private playing = false;
 
@@ -71,8 +72,8 @@ export class HostRewindTimeline {
 		if (this.font !== undefined) this.labelWidths[index] = this.font.measure(text);
 	}
 	public setActionLabel(action: TimelineAction, text: string): void { this.setLabel(action, text); }
-	public update(state: TimelineState, left: number, top: number, right: number, font: BFont): void {
-		this.state = state;
+	public update(left: number, top: number, right: number, font: BFont): void {
+		const state = this.state;
 		const fontChanged = this.font !== font;
 		this.font = font;
 		if (fontChanged) for (let index = 0; index < this.labels.length; index++) {

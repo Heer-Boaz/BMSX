@@ -52,8 +52,7 @@ void HostRewindTimeline::setLabel(size_t index, std::string_view text) {
 }
 void HostRewindTimeline::setActionLabel(TimelineAction action, std::string_view text) { setLabel(static_cast<size_t>(action), text); }
 
-void HostRewindTimeline::update(const TimelineState& state, i32 left, i32 top, i32 right, BFont& font) {
-	this->state = state;
+void HostRewindTimeline::update(i32 left, i32 top, i32 right, BFont& font) {
 	if (this->font != &font) {
 		this->font = &font;
 		for (size_t index = 0; index < labels.size(); ++index) {
