@@ -15,6 +15,22 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('resume and yield', [
+	['an IRQ cannot run another thread’s close methods or consume its continuation', `closed, rejected = false, false
+local mt = { __close = function() closed = true end }
+parked = coroutine.create(function()
+	local x <close> = setmetatable({}, mt)
+	coroutine.yield()
+end)
+assert(coroutine.resume(parked))
+function irq(flags)
+	mem[0x08000008] = 0
+	mem[0x08000004] = flags
+	rejected = not pcall(coroutine.close, parked)
+end
+mem[0x08000008] = 4
+await interrupt
+local before, state = closed, coroutine.status(parked)
+return rejected, before, state, coroutine.close(parked), closed`, [true, false, 'suspended', true, true]],
 	['arguments go in through resume and out through yield, nil values included', `local producer = coroutine.create(function(a, b)
 	local x, y, z = coroutine.yield(a + b, nil, 'ready')
 	return x + z, y, b

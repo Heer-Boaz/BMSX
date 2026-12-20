@@ -1222,8 +1222,8 @@ export class CPU {
 			return;
 		}
 		const status = this.readThreadStatus(targetAddress);
-		if (closing && status === ThreadStatus.Normal) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-		const exceptionActive = !closing && this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION);
+		const exceptionActive = this.indexedFrame.hasFrameKind(thread.address, FRAME_EXCEPTION);
+		if (closing && (exceptionActive || status === ThreadStatus.Normal)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (!closing && (exceptionActive || (status !== ThreadStatus.New && status !== ThreadStatus.Suspended))) {
 			const message = valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended));
 			if (id === BuiltinFunctionId.CoroutineWrapAux) throw new LuaThrownValueError(message);

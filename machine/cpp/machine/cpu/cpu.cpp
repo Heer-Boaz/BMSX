@@ -500,8 +500,8 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, i32 base, int nargs) {
 		return;
 	}
 	const auto status = static_cast<ThreadStatus>(ThreadRecord::read(m_memory, targetAddress, ThreadField::Status));
-	if (closing && status == ThreadStatus::Normal) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const bool exceptionActive = !closing && ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
+	const bool exceptionActive = ThreadRecord::hasFrameKind(m_memory, thread->address, FRAME_EXCEPTION);
+	if (closing && (exceptionActive || status == ThreadStatus::Normal)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	if (!closing && (exceptionActive || (status != ThreadStatus::New && status != ThreadStatus::Suspended))) {
 		const auto message = valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended));
 		if (id == BuiltinFunctionId::CoroutineWrapAux) throw LuaThrownValueError(message);
