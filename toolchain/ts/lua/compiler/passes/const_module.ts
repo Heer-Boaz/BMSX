@@ -1,5 +1,6 @@
 import {
 	LuaAssignmentOperator,
+	LuaBinaryOperator,
 	LuaSyntaxKind,
 	LuaTableFieldKind,
 	type LuaAssignmentStatement,
@@ -360,8 +361,15 @@ class ConstModuleEvaluator {
 			}
 			case LuaSyntaxKind.BinaryExpression: {
 				const left = this.value(expression.left, path, frame), right = this.value(expression.right, path, frame);
-				return left === undefined || right === undefined || !isScalar(left) || !isScalar(right)
-					? undefined : evaluateStaticBinaryOperator(expression.operator, left, right);
+				if (left === undefined || right === undefined) return undefined;
+				if (isScalar(left) && isScalar(right)) return evaluateStaticBinaryOperator(expression.operator, left, right);
+				const operator = expression.operator;
+				if (operator !== LuaBinaryOperator.Add && operator !== LuaBinaryOperator.Subtract) return undefined;
+				const reversed = operator === LuaBinaryOperator.Add && left.kind === 'number';
+				const address = reversed ? right : left, offset = reversed ? left : right;
+				if (!('symbolHandle' in address) || offset.kind !== 'number' || offset.value.kind !== 'integer') return undefined;
+				const bytes = operator === LuaBinaryOperator.Add ? offset.value.word : -offset.value.word;
+				return { kind: address.kind, symbolHandle: address.symbolHandle, addend: (address.addend + bytes) | 0 };
 			}
 			default: return undefined;
 		}

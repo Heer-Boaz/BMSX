@@ -22,7 +22,7 @@ export function createCompilerStaticBindings(snapshot: LuaSemanticWorkspaceSnaps
 		value,
 		storage(file, expression) {
 			const constant = value(file, expression);
-			return constant?.kind === 'bss_addr' || constant?.kind === 'data_addr' || constant?.kind === 'rodata_addr'
+			return constant !== undefined && 'symbolHandle' in constant && constant.addend === 0
 				? snapshot.symbolResolver.getDeclaration(constant.symbolHandle) : undefined;
 		},
 	};

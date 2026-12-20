@@ -152,4 +152,25 @@ return make()`,
 	}
 });
 
+test('const module storage addresses carry byte offsets through loads, tables and initializers', () => {
+	const modules = {
+		memory: `module<const>
+rodata rom: u16[] = { 0x1234, 0x5678 }
+return { rom = rom }`,
+		geometry: `module<const>
+local m<const> = require('memory')
+local octants<const>: *u8 = m.rom + 0x73d4
+local bytes<const>: *u8 = 1 + (octants - 0x73d2)
+local function read() return octants, bytes[0] end
+return { read = read, start = octants }`,
+	};
+	assert.deepEqual(outcome('storage address offsets', `local m<const> = require('memory')
+local g<const> = require('geometry')
+rodata ptr: word[1] = { g.start }
+local address, byte = g.read()
+local key = 'start'
+return address - m.rom, byte, g[key] - m.rom, ptr[0] - m.rom`, modules),
+		{ values: [0x73d4, 0x56, 0x73d4, 0x73d4] });
+});
+
 sameOnNativeMachine();

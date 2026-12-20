@@ -579,6 +579,16 @@ class ProgramBuilder {
 		return index;
 	}
 
+	public storageBinding(address: StaticAddress): BssBinding | DataBinding | RodataBinding {
+		const bindings = address.kind === 'rodata_addr' ? this.rodataBindingsBySymbolHandle
+			: address.kind === 'bss_addr' ? this.bssBindingsBySymbolHandle : this.dataBindingsBySymbolHandle;
+		return bindings.get(address.symbolHandle)!;
+	}
+
+	public addressRelocIndex(address: StaticAddress): number {
+		return this.constValueRelocIndex(address.kind, this.storageBinding(address).symbolIndex, address.addend);
+	}
+
 	/** A static value as LOADK names it: a constant-pool index or a value with an identity. */
 	public templateValue(value: StaticValue): ProgramTemplateValue {
 		switch (value.kind) {
@@ -588,9 +598,9 @@ class ProgramBuilder {
 			case 'string': return this.constIndex(value.value);
 			case 'function': return value.value;
 			case 'table': return this.romTableValue(value.table);
-			case 'bss_addr': return this.constValueRelocIndex('bss_addr', this.bssBindingsBySymbolHandle.get(value.symbolHandle)!.symbolIndex, 0);
-			case 'data_addr': return this.constValueRelocIndex('data_addr', this.dataBindingsBySymbolHandle.get(value.symbolHandle)!.symbolIndex, 0);
-			case 'rodata_addr': return this.constValueRelocIndex('rodata_addr', this.rodataBindingsBySymbolHandle.get(value.symbolHandle)!.symbolIndex, 0);
+			case 'bss_addr':
+			case 'data_addr':
+			case 'rodata_addr': return this.addressRelocIndex(value);
 			case 'link_value': return this.linkValueRelocIndex(value.modulePath, value.expression);
 		}
 	}
@@ -1009,9 +1019,7 @@ class ProgramBuilder {
 			storageRelocs: this.storageRelocs.map(reloc => {
 				if (reloc.kind !== 'address') return reloc;
 				const { target, section, byteOffset } = reloc;
-				const bindings = target.kind === 'rodata_addr' ? this.rodataBindingsBySymbolHandle
-					: target.kind === 'bss_addr' ? this.bssBindingsBySymbolHandle : this.dataBindingsBySymbolHandle;
-				return { kind: target.kind, section, byteOffset, symbolIndex: bindings.get(target.symbolHandle)!.symbolIndex, addend: 0 };
+				return { kind: target.kind, section, byteOffset, symbolIndex: this.storageBinding(target).symbolIndex, addend: target.addend };
 			}),
 			data: this.buildStorageSection(this.dataBindingsBySymbolHandle.values(), this.dataByteCount),
 			bss: this.buildBssSection(),
@@ -2134,30 +2142,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			case 'string':
 				this.emitLoadConst(target, value.value);
 				return;
-			case 'bss_addr': {
-				const binding = this.program.bssBindingsBySymbolHandle.get(value.symbolHandle);
-				if (binding) {
-					this.emitLoadBssAddress(target, binding, 0);
-					return;
-				}
-				throw new Error(`Static module .bss symbol '${value.symbolHandle}' was not recorded.`);
-			}
-			case 'data_addr': {
-				const binding = this.program.dataBindingsBySymbolHandle.get(value.symbolHandle);
-				if (binding) {
-					this.emitLoadDataAddress(target, binding, 0);
-					return;
-				}
-				throw new Error(`Static module .data symbol '${value.symbolHandle}' was not recorded.`);
-			}
-			case 'rodata_addr': {
-				const binding = this.program.rodataBindingsBySymbolHandle.get(value.symbolHandle);
-				if (binding) {
-					this.emitLoadRodataAddress(target, binding, 0);
-					return;
-				}
-				throw new Error(`Static module .rodata symbol '${value.symbolHandle}' was not recorded.`);
-			}
+			case 'bss_addr':
+			case 'data_addr':
+			case 'rodata_addr':
+				this.emitABx(OpCode.LOADK, target, this.program.addressRelocIndex(value));
+				return;
 			case 'link_value': {
 				const index = this.program.linkValueRelocIndex(
 					value.modulePath,
@@ -4799,34 +4788,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return binding.type.dimensions[0];
 		}
 		const value = this.resolveStaticValue(expression);
-		if (value === undefined) {
-			return undefined;
-		}
-		switch (value.kind) {
-			case 'bss_addr': {
-				const binding = this.program.bssBindingsBySymbolHandle.get(value.symbolHandle);
-				if (!binding) {
-					throw new Error(`Static module .bss symbol '${value.symbolHandle}' was not recorded.`);
-				}
-				return binding.type.dimensions[0];
-			}
-			case 'data_addr': {
-				const binding = this.program.dataBindingsBySymbolHandle.get(value.symbolHandle);
-				if (!binding) {
-					throw new Error(`Static module .data symbol '${value.symbolHandle}' was not recorded.`);
-				}
-				return binding.type.dimensions[0];
-			}
-			case 'rodata_addr': {
-				const binding = this.program.rodataBindingsBySymbolHandle.get(value.symbolHandle);
-				if (!binding) {
-					throw new Error(`Static module .rodata symbol '${value.symbolHandle}' was not recorded.`);
-				}
-				return binding.type.dimensions[0];
-			}
-			default:
-				return undefined;
-		}
+		if (value === undefined || !('symbolHandle' in value) || value.addend !== 0) return undefined;
+		return this.program.storageBinding(value).type.dimensions[0];
 	}
 
 	private resolveStructScalarAddress(expression: LuaExpression): StructAddress | undefined {

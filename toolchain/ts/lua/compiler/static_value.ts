@@ -13,7 +13,7 @@ import type { ProgramLinkValueExpression } from './program_object';
 export type StaticValue =
 	| StaticScalar
 	| StaticReference
-	| { readonly kind: 'bss_addr' | 'data_addr' | 'rodata_addr'; readonly symbolHandle: string }
+	| { readonly kind: 'bss_addr' | 'data_addr' | 'rodata_addr'; readonly symbolHandle: string; readonly addend: number }
 	| { readonly kind: 'link_value'; readonly modulePath: string; readonly expression: ProgramLinkValueExpression };
 
 export type StaticAddress = Extract<StaticValue, { readonly symbolHandle: string }>;
@@ -21,9 +21,9 @@ export type StaticAddress = Extract<StaticValue, { readonly symbolHandle: string
 export function storageAddress(reference: LuaBoundReference): StaticAddress | undefined {
 	const declaration = reference.kind === 'global_access' ? reference.decl : reference;
 	switch (declaration?.kind) {
-		case 'bss': return { kind: 'bss_addr', symbolHandle: declaration.id };
-		case 'data': return { kind: 'data_addr', symbolHandle: declaration.id };
-		case 'rodata': return { kind: 'rodata_addr', symbolHandle: declaration.id };
+		case 'bss': return { kind: 'bss_addr', symbolHandle: declaration.id, addend: 0 };
+		case 'data': return { kind: 'data_addr', symbolHandle: declaration.id, addend: 0 };
+		case 'rodata': return { kind: 'rodata_addr', symbolHandle: declaration.id, addend: 0 };
 	}
 }
 
