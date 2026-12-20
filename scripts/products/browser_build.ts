@@ -241,7 +241,7 @@ export async function buildBrowserPlayerPackage(options: BrowserPackageOptions):
 	await writeBrowserManifest(PLAYER_MANIFEST, options.title, options.shortName, './', 'any');
 }
 
-export async function buildBrowserStudioPackage(debug: boolean): Promise<void> {
+export async function buildBrowserStudioPackage(debug: boolean) {
 	const inputs = await loadBrowserPageInputs();
 	const product = STUDIO_PAGES.find(page => page.debug === debug)!;
 	const template = renderBrowserPage(
@@ -258,4 +258,5 @@ export async function buildBrowserStudioPackage(debug: boolean): Promise<void> {
 		writeFile(`./dist/${product.page}`, renderStudioPage(template, STANDALONE_STUDIO_CONFIGURATION)),
 		writeBrowserManifest(product.manifest, 'BMSX Studio', 'Studio', product.page, 'landscape'),
 	]);
+	return product;
 }

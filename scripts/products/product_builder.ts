@@ -14,7 +14,7 @@ import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
-import { packWebRelease } from './web_release';
+import { packStudioRelease, packWebRelease } from './web_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
@@ -42,6 +42,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'libretro-win':
 		case 'machine-runtime':
 		case 'web':
+		case 'studio':
 		case 'browser-player':
 		case 'browser-studio':
 		case 'node-cli-player':
@@ -79,6 +80,7 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
 		ui.writeOut('  web (the installable browser player and static site builder, packed)\n');
+		ui.writeOut('  studio (standalone browser Studio, packed)\n');
 		ui.writeOut('  headless (the installable headless host, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
@@ -134,14 +136,16 @@ async function main(): Promise<void> {
 			ui.ok(`Browser manifest → ${pc.white('dist/manifest.webmanifest')}`);
 			break;
 		}
+		case 'studio':
 		case 'browser-studio': {
 			await buildBrowserStudio({ debug, force });
-			await buildBrowserStudioPackage(debug);
+			const product = await buildBrowserStudioPackage(debug);
 			ui.ok(
 				`Browser Studio → ${pc.white(`dist/${javascriptProductFilename('browser-studio', debug)}`)}`,
 			);
-			ui.ok(`Browser Studio loader → ${pc.white(debug ? 'dist/studio.debug.html' : 'dist/studio.html')}`);
-			ui.ok(`Browser Studio manifest → ${pc.white(debug ? 'dist/studio.debug.webmanifest' : 'dist/studio.webmanifest')}`);
+			ui.ok(`Browser Studio loader → ${pc.white('dist/' + product.page)}`);
+			ui.ok(`Browser Studio manifest → ${pc.white('dist/' + product.manifest)}`);
+			if (target === 'studio') ui.ok(`Studio release → ${pc.white(await packStudioRelease(product))}`);
 			break;
 		}
 		case 'node-cli-player': {
