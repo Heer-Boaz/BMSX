@@ -1,0 +1,52 @@
+name: Development kit
+
+on:
+  push:
+    branches: [master]
+
+concurrency:
+  group: sdk-dev
+  queue: max
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.repository == 'Heer-Boaz/BMSX' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ccache ninja-build libsdl2-dev libgles-dev zlib1g-dev
+          npm install --global npm@12.0.2
+          npm ci --no-audit --no-fund
+      - name: Build the SDK and both headless players
+        run: |
+          npm run build:product -- --target toolchain
+          npm run release -w cartlib
+          npm run build:product -- --target headless
+          make libretro-host-wsl
+          npm run build:product -- --target libretro-wsl
+          npm run build:product -- --target libretro-linux-x64
+      - name: Publish rolling packages, leaving snapshots and the device-tested Mini kit alone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A rerun of an old workflow must not rewind the release.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/compare/dev...$GITHUB_SHA" --jq .behind_by)" = 0
+          mkdir kit
+          mv dist/release/bmsx-0.0.0.tgz kit/bmsx.tgz
+          mv cartlib/dist/cartlib-0.0.0.tgz kit/cartlib.tgz
+          mv dist/release/bmsx-headless-0.0.0.tgz kit/bmsx-headless.tgz
+          mv dist/release/bmsx-libretro-linux-x64-0.0.0.tgz kit/bmsx-libretro-linux-x64.tgz
+          gh release upload dev kit/*.tgz --clobber
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA"
