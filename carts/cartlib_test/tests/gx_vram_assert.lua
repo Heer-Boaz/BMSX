@@ -23,6 +23,16 @@ return {
 			assert(last.x == 0 and last.y == 768, 'the last page origin was not used')
 			assert(vram.allocate(1024, 128, 1, 1) == nil, 'a full store still placed a texture')
 		end,
+		page_local_strips_can_end_at_a_boundary_but_never_wrap = function()
+			vram.configure(2)
+			vram.reserve(640, 0, 384, 240)
+			vram.reserve(0, 273, 1024, 239)
+			local strip<const> = vram.allocate(1024, 16, 128, 1, true)
+			assert(strip.y == 240)
+			assert(vram.replace(strip, 1024, 17, 128, 1, true).y == 256)
+			vram.release(strip)
+			assert(vram.allocate(1024, 17, 128, 1, true).y == 256)
+		end,
 		a_clut_and_a_cropped_texture_leave_all_full_page_origins_usable = function()
 			vram.configure(2)
 			-- The row fits below the framebuffers. The texture fits above the BIOS

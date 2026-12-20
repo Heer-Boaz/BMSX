@@ -28,8 +28,9 @@ end
 function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
-	local u = (source.uv0 & 255) + source_x
-	local v = (source.uv0 >> 8) + source_y
+	local origin<const> = page.clut + source.uv0
+	local u = (origin & 255) + source_x
+	local v = ((origin >> 8) & 255) + source_y
 	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
 	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
@@ -42,7 +43,7 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.projected_xy(x, y)
-	words[index + 2] = gp0.uv(u, v) | (clut or page.clut)
+	words[index + 2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
 	words[index + 3] = gp0.pair16(width, height)
 	draw.word_count = index + 4
 end
@@ -57,7 +58,8 @@ function image.draw_quad(address, draw,
 	x0, y0, x1, y1, x2, y2, x3, y3, color, blend_mode, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
-	local u<const>, v<const> = source.uv0 & 255, source.uv0 >> 8
+	local origin<const> = page.clut + source.uv0
+	local u<const>, v<const> = origin & 255, (origin >> 8) & 255
 	local mode<const> = page.mode | blend_mode
 	gp0.polygon_mode(draw, mode)
 	local index<const> = draw.word_count
@@ -68,7 +70,7 @@ function image.draw_quad(address, draw,
 		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
 	end
 	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or page.clut)
+	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
 	words[index + 3] = gp0.projected_xy(x1, y1)
 	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
 	words[index + 5] = gp0.projected_xy(x2, y2)

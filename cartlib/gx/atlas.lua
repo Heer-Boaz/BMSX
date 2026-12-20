@@ -87,15 +87,15 @@ end
 
 -- Only occupied VRAM slots are indexed. Reuse the allocator's record when
 -- replacing a texture; evicted descriptors live exclusively in ROM.
-function atlas.allocate(width, height, alignment, align_y)
-	local slot = vram.allocate(width, height, alignment, align_y)
+function atlas.allocate(width, height, alignment, align_y, page_bound)
+	local slot = vram.allocate(width, height, alignment, align_y, page_bound)
 	while slot == nil do
 		local candidate = oldest_resident
 		if candidate == nil then
 			error('GX texture does not fit the installed 1024x1024 word store.')
 		end
 		while candidate do
-			slot = vram.replace(candidate, width, height, alignment, align_y)
+			slot = vram.replace(candidate, width, height, alignment, align_y, page_bound)
 			if slot then break end
 			candidate = candidate.following
 		end
@@ -103,14 +103,15 @@ function atlas.allocate(width, height, alignment, align_y)
 		evict(removed)
 		if not slot then
 			vram.release(removed)
-			slot = vram.allocate(width, height, alignment, align_y)
+			slot = vram.allocate(width, height, alignment, align_y, page_bound)
 		end
 	end
 	return slot
 end
 
 local allocate<const> = function(id, width, height, alignment, palette_rows)
-	local slot<const> = atlas.allocate(width, height, alignment, texture_page_span)
+	local page_bound<const> = palette_rows and height < texture_page_span
+	local slot<const> = atlas.allocate(width, height, alignment, page_bound and 1 or texture_page_span, page_bound)
 	-- Separate rows are wider than one 8-bit texture page. Admit the pair
 	-- before publishing either allocation in the eviction chain.
 	if palette_rows then slot.rows = atlas.allocate(256, palette_rows, 16, 1) end
@@ -179,7 +180,7 @@ function atlas.load(id)
 		local mode
 		if indexed then
 			mode = gp0.palette8_draw_mode(slot.x, placement.x, slot.y + placement.y, gp0.draw_mode_blend_half)
-			clut_word = gp0.uv_clut(0, 0, slot.rows.x, slot.rows.y + rows[index])
+			clut_word = gp0.uv_clut(0, slot.y, slot.rows.x, slot.rows.y + rows[index])
 		elseif palette then
 			mode = gp0.palette4_draw_mode(slot.x, placement.x, slot.y + placement.y, gp0.draw_mode_blend_half)
 		else

@@ -61,21 +61,25 @@ local write_packet<const> = function(row, slot, source, draw_mode, size_word, uv
 end
 
 function tile_layer_row.set_source(row, slot, source)
+	if row.cell_uv then row.cell_uv[slot] = nil end
 	if source == nil then
 		write_packet(row, slot, nil, nil, nil, nil)
 	else
 		local item<const>: *gx_image = source
 		local page<const>: *gx_page = item.page
-		write_packet(row, slot, source, page.mode, item.size, item.uv0 | page.clut)
+		write_packet(row, slot, source, page.mode, item.size, item.uv0 + page.clut)
 	end
 end
 
--- A page-local cell shares its sheet's placement. The row already stores the
--- cell's UV and extent; there is no separate drawable object per cell.
+-- Unlike an image, a sheet cell has no ROM record of its local UV.
+-- Keep it once per logical cell, independently of mirrored GP0 packets.
 function tile_layer_row.set_cell(row, slot, sheet, u, v)
 	local item<const>: *gx_image = sheet
 	local page<const>: *gx_page = item.page
-	write_packet(row, slot, sheet, page.mode, row.cell_size_word, gp0.uv(u, v) | page.clut)
+	local uv<const> = gp0.uv(u, v)
+	if not row.cell_uv then row.cell_uv = {} end
+	row.cell_uv[slot] = uv
+	write_packet(row, slot, sheet, page.mode, row.cell_size_word, uv + page.clut)
 end
 
 function tile_layer_row.configure(row, row_index, cell_size_word, mirror_stride)
@@ -116,11 +120,10 @@ function tile_layer_row.refresh_packets(rows, row_count)
 		for slot = first, first + row.source_count - 1 do
 			local primary = slot
 			if stride ~= 0 and slot > stride then primary = slot - stride end
-			-- A move changes the page and CLUT, not the selected rectangle.
 			local source<const>: *gx_image = sources[primary]
 			local page<const>: *gx_page = source.page
-			write_packet(row, primary, source, page.mode, row.size_words[primary],
-				(row.uv_words[primary] & 0xffff) | page.clut)
+			local uv<const> = row.cell_uv and row.cell_uv[primary] or source.uv0
+			write_packet(row, primary, source, page.mode, row.size_words[primary], uv + page.clut)
 		end
 	end
 	rows.placement_revision = revision

@@ -359,7 +359,7 @@ function command_list.blit(address, draw, x, y)
 	local command<const> = source.command
 	packet.command = command
 	packet.position = gp0.projected_xy(x, y)
-	packet.uv = source.uv0 | page.clut
+	packet.uv = source.uv0 + page.clut
 	if command == (gp0.draw_raw_textured_rectangle | neutral_texture_color) then
 		packet.size = source.size
 		draw.word_count = at + 4
@@ -401,7 +401,7 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 		packet.command = command
 		packet.position = ((base_x + (*offset & 0xffff)) & 0x0000ffff)
 			| (((base_y + (*offset >> 16)) & 0x0000ffff) << 16)
-		packet.uv = source.uv0 | page.clut
+		packet.uv = source.uv0 + page.clut
 		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
@@ -438,7 +438,7 @@ function command_list.blit_span(glyphs, draw, x, y, color)
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source.uv0 | page.clut
+		packet.uv = source.uv0 + page.clut
 		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
@@ -475,7 +475,7 @@ local blit_fixed_span<const> = function(glyphs, draw, x, y, color)
 		local packet<const>: *gp0_fixed_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source.uv0 | page.clut
+		packet.uv = source.uv0 + page.clut
 		target = target + fixed_textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2
@@ -512,7 +512,7 @@ function command_list.blit_uniform_draw_mode_span(glyphs, draw, x, y, color)
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source.uv0 | clut
+		packet.uv = source.uv0 + clut
 		packet.size = source.size
 		target = target + textured_rectangle_packet_size
 	end
@@ -549,7 +549,7 @@ function command_list.blit_uniform_span(glyphs, draw, x, y, color)
 		local packet<const>: *gp0_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source.uv0 | clut
+		packet.uv = source.uv0 + clut
 		packet.size = size_word
 		target = target + textured_rectangle_packet_size
 	end
@@ -585,7 +585,7 @@ local blit_fixed_uniform_span<const> = function(glyphs, draw, x, y, color)
 		local packet<const>: *gp0_fixed_textured_rectangle_packet = target
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
-		packet.uv = source.uv0 | clut
+		packet.uv = source.uv0 + clut
 		target = target + fixed_textured_rectangle_packet_size
 	end
 	draw.word_count = (target - words) >> 2

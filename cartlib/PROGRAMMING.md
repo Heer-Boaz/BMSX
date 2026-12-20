@@ -297,7 +297,13 @@ or other live readers. The atlas helper reserves at least sixteen VRAM words
 of width and one additional row for Palette4, placing the CLUT just below the
 texture. Its horizontal alignment is 64 VRAM words for Palette4 and 256 for
 Direct16; both use 256-row vertical alignment. These choices preserve the atlas
-page grid. With another placement, account for the actual source positions
+page grid. Palette8 uses 128-word horizontal alignment. Textures shorter than
+256 rows can share a page vertically, without crossing its bottom edge.
+For raw GP0 packets, `page.mode` selects the page and `page.clut` is a packed
+UV/CLUT word. Add `source.uv0 + page.clut` for the first vertex. For the other
+vertices or a custom palette, add only `page.clut & 0xffff` to each local UV
+before combining it with the requested mode or palette. Read the live page
+after acquisition. With another placement, account for the actual source positions
 when selecting pages and splitting rectangles. The helper's alignments are not
 extra GPU alignment rules or image dimensions. The upload still uses
 `word_width × height`.

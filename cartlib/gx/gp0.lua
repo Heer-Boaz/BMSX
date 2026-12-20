@@ -16,6 +16,8 @@ struct gx_image
 	uv3: u16
 end
 
+-- clut is a GP0 UV/CLUT word. Add image UVs to its low half; short
+-- indexed textures can start partway down the physical page.
 struct gx_page
 	mode: word
 	clut: word

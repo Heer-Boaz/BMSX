@@ -36,9 +36,11 @@ local emit_quad<const> = function(draw, address, x, y, ax, ay, bx, by, command)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local draw_mode<const> = page.mode
+	local origin<const> = page.clut
+	local uv<const> = origin & 0xffff
 	gp0.polygon_mode(draw, draw_mode)
 	write_quad(draw, x, y, ax, ay, bx, by, command,
-		source.uv0 | page.clut, source.uv1 | (draw_mode << 16), source.uv2, source.uv3)
+		source.uv0 + origin, (source.uv1 + uv) | (draw_mode << 16), source.uv2 + uv, source.uv3 + uv)
 end
 
 local emit_color_quad<const> = function(draw, command, x, y, ax, ay, bx, by)
@@ -92,16 +94,19 @@ function affine_batch.glyph_rows(draw, glyphs, x_offsets, first, last, visible_h
 		local offset<const> = x_offsets[glyph_index]
 		local x<const>, y<const> = ox + xx*offset, oy + xy*offset
 		local ax<const>, ay<const> = xx*(source.size & 0xffff), xy*(source.size & 0xffff)
-		local bottom_v<const> = (((source.uv0 >> 8) & 0xff) + visible_height - 1) & 0xff
+		local origin<const> = page.clut
+		local uv0<const> = source.uv0 + origin
+		local uv1<const> = source.uv1 + (origin & 0xffff)
+		local bottom<const> = (visible_height - 1) << 8
 		packet.command = command
 		packet.position0 = gp0.projected_xy(x,y)
-		packet.uv0 = source.uv0 | page.clut
+		packet.uv0 = uv0
 		packet.position1 = gp0.projected_xy(x+ax,y+ay)
-		packet.uv1 = source.uv1 | (draw_mode << 16)
+		packet.uv1 = uv1 | (draw_mode << 16)
 		packet.position2 = gp0.projected_xy(x+bx,y+by)
-		packet.uv2 = (source.uv0 & 0xff) | (bottom_v << 8)
+		packet.uv2 = (uv0 & 0xffff) + bottom
 		packet.position3 = gp0.projected_xy(x+ax+bx,y+ay+by)
-		packet.uv3 = (source.uv1 & 0xff) | (bottom_v << 8)
+		packet.uv3 = uv1 + bottom
 		draw.word_count = index + 9
 	end
 end
@@ -127,8 +132,10 @@ function affine_batch.repeated_image(draw, address, first, last, step_x, step_y,
 	local page<const>: *gx_page = source.page
 	local mode<const> = page.mode
 	gp0.polygon_mode(draw, mode)
-	local uv0<const>, uv1<const> = source.uv0 | page.clut, source.uv1 | (mode << 16)
-	local uv2<const>, uv3<const> = source.uv2, source.uv3
+	local origin<const> = page.clut
+	local uv<const> = origin & 0xffff
+	local uv0<const>, uv1<const> = source.uv0 + origin, (source.uv1 + uv) | (mode << 16)
+	local uv2<const>, uv3<const> = source.uv2 + uv, source.uv3 + uv
 	for _ = first, last do
 		write_quad(draw, x, y, ax, ay, bx, by, command, uv0, uv1, uv2, uv3)
 		x, y = x + dx, y + dy

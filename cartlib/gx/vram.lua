@@ -42,7 +42,7 @@ end
 -- moving right or down cannot improve the score until the leading edge
 -- leaves a page. Full surfaces establish the layout; only smaller allocations
 -- search for spare space in partially occupied pages.
-local best_fit<const> = function(width, height, x_alignment, y_alignment, replaced)
+local best_fit<const> = function(width, height, x_alignment, y_alignment, replaced, page_bound)
 	local whole<const> = width * height >= 128 * 256
 	local best_x, best_y, occupied
 	local best = 33
@@ -76,12 +76,15 @@ local best_fit<const> = function(width, height, x_alignment, y_alignment, replac
 			end
 		end
 		y = align_at_or_after(next_y, y_alignment)
+		-- A page-local V coordinate wraps at row 256. Skip the entire
+		-- unusable tail, including when searching for a replacement.
+		if page_bound and (y & 255) + height > 256 then y = (y | 255) + 1 end
 	end
 	return best_x, best_y
 end
 
-local place<const> = function(width, height, x_alignment, y_alignment, replaced)
-	local selected_x<const>, selected_y<const> = best_fit(width, height, x_alignment, y_alignment, replaced)
+local place<const> = function(width, height, x_alignment, y_alignment, replaced, page_bound)
+	local selected_x<const>, selected_y<const> = best_fit(width, height, x_alignment, y_alignment, replaced, page_bound)
 	if not selected_x then return nil end
 	local allocation = replaced
 	if allocation == nil then
@@ -98,8 +101,8 @@ local place<const> = function(width, height, x_alignment, y_alignment, replaced)
 	return allocation
 end
 
-function vram.allocate(width, height, x_alignment, y_alignment)
-	return place(width, height, x_alignment, y_alignment, nil)
+function vram.allocate(width, height, x_alignment, y_alignment, page_bound)
+	return place(width, height, x_alignment, y_alignment, nil, page_bound)
 end
 
 function vram.reserve(x, y, width, height)
@@ -149,8 +152,8 @@ end
 -- Reuses one cache allocation only when removing that allocation creates a
 -- valid placement. Other retained allocations never need to be released just
 -- to discover whether this replacement fits.
-function vram.replace(allocation, width, height, x_alignment, y_alignment)
-	return place(width, height, x_alignment, y_alignment, allocation)
+function vram.replace(allocation, width, height, x_alignment, y_alignment, page_bound)
+	return place(width, height, x_alignment, y_alignment, allocation, page_bound)
 end
 
 function vram.release(allocation)
