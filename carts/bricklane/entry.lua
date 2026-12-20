@@ -2,7 +2,7 @@ module<entry>
 -- BRICKLANE: Left/Right move. Space serves or restarts. Clear all six bricks.
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local gx_display<const> = require('cartlib/gx/display')
-local irq_module<const> = require('cartlib/irq')
+local irq_ack<const>: *word = 0x08000004
 local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local clamp<const> = require('cartlib/util/clamp')
@@ -12,14 +12,10 @@ local irq_vblank<const> = 0x0004
 local framebuffer_size<const> = 320 | (240 << 16)
 local brick_colors<const> = { 0xffff7185, 0xffffa75f, 0xffffd76b, 0xff8de3b2, 0xff66cee8, 0xffb99afa }
 local terminal_phases<const> = { won = true, over = true }
-local vblank_count = 0
 
-gx_display.reset_320x240()
-local init<const> = function()
-    irq_module.register(irq_vblank, function()
-        vblank_count = vblank_count + 1
-    end)
-    input.add_player(1)
+-- Only VBlank is unmasked in this cart.
+function irq(flags)
+    *irq_ack = flags & irq_vblank
 end
 
 function new_game()
@@ -152,21 +148,17 @@ local draw_cart<const> = function()
     end
 end
 
-local wait_vblank<const> = function()
-    repeat halt_until_irq until vblank_count ~= 0
-    vblank_count = vblank_count - 1
-end
-
-init()
+gx_display.reset_320x240()
+input.add_player(1)
 *irq_mask = irq_vblank
 new_game()
 print('BRICKLANE: Left/Right move. Space serves or restarts.')
 print('Clear all six bricks. Three lives. Paddle edges steer the ball.')
 *input_control = 0x00000001
-wait_vblank()
+halt_until_irq
 while true do
     update_cart()
     *input_control = 0x00000001
-    wait_vblank()
+    halt_until_irq
     draw_cart()
 end

@@ -3,6 +3,7 @@ module<entry>
 local display<const> = require('cartlib/gx/display')
 local input<const> = require('cartlib/input/input')
 local irq<const> = require('cartlib/irq')
+local source<const> = require('cartlib/irq/source')
 local world<const> = require('cartlib/world/world')
 local input_system<const> = require('cartlib/input/input_system')
 local aem<const> = require('cartlib/aem')
@@ -13,7 +14,7 @@ local game<const> = require('game')
 local renderer<const> = require('scene_renderer')
 local atlas<const> = require('cartlib/gx/atlas')
 local rom<const> = require('data')
-local vblank_pending = 0
+local vblank = false
 
 display.reset_320x240()
 input.add_player(1)
@@ -34,7 +35,7 @@ world.configure({
 	},
 })
 local init<const> = function()
-	irq.register(0x0004, function() vblank_pending = vblank_pending + 1 end)
+	irq.register(source.vblank, function() vblank = true end)
 	game.install()
 	renderer.setup()
 end
@@ -45,8 +46,8 @@ atlas.load(rom.texture_tiny_font)
 world.start()
 
 while true do
-	while vblank_pending == 0 do halt_until_irq end
-	vblank_pending = vblank_pending - 1
+	while not vblank do halt_until_irq end
+	vblank = false
 	world.update()
 	starcatch:step()
 	world.render()
