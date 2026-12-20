@@ -40,7 +40,8 @@ export async function buildWithStudio(project, target) {
 		assert.equal(page.url, `${origin}/studio.debug.html?rom=${target}.debug.rom`);
 		const html = await page.text();
 		assert.match(html, /&quot;kind&quot;:&quot;http&quot;/);
-		assert.doesNotMatch(html, /&quot;assistant&quot;:/);
+		const native = join(kit, 'node/server/bin', `process-scope-${process.platform}-${process.arch}${process.platform === 'win32' ? '.exe' : ''}`);
+		assert.equal(html.includes('&quot;assistant&quot;:'), existsSync(native));
 		const helper = join(kit, bin['bmsx-studio-mcp-headers']);
 		const headers = JSON.parse(execFileSync(process.execPath, [helper, origin], { cwd: project, env }));
 		await client.connect(new StreamableHTTPClientTransport(new URL('/__bmsx__/mcp', origin), { requestInit: { headers } }));

@@ -1,7 +1,9 @@
 import { cp } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { build } from 'esbuild';
 import { buildBrowserStudioPackage } from './browser_build';
+import { STUDIO_NATIVE } from './process_scope_build';
 import { packRelease, stageRelease } from './release_package';
 
 export async function packStudioRelease(debug: boolean): Promise<string> {
@@ -13,6 +15,8 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 	const { page } = await buildBrowserStudioPackage({ directory: dist, debug, debugCart: true, force: true });
 	const server = 'node/server';
 	const directory = join(stage, server);
+	// A local JS-only build needs no C++ toolchain. CI supplies both native targets.
+	if (existsSync(STUDIO_NATIVE)) await cp(STUDIO_NATIVE, join(directory, 'bin'), { recursive: true });
 	for (const file of ['https.mjs', 'setup_https.mjs']) {
 		await cp(join('studio/server', file), join(directory, file));
 	}

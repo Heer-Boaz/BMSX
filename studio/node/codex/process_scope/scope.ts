@@ -2,19 +2,12 @@ import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'n
 import { createInterface } from 'node:readline';
 import { getSystemErrorName } from 'node:util';
 import type { Readable, Writable } from 'node:stream';
-import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { encodeLaunch } from './protocol';
 
-// The optional native package sits beside Studio, never in the cart's search path.
-function installedProcessScope(): string | undefined {
-	try { return createRequire(import.meta.url).resolve('bmsx-studio-chat'); }
-	catch (error) {
-		if ((error as NodeJS.ErrnoException).code === 'MODULE_NOT_FOUND') return undefined;
-		throw error;
-	}
-}
-
-export const PROCESS_SCOPE_EXECUTABLE = installedProcessScope();
+const executable = join(import.meta.dirname, 'bin', `process-scope-${process.platform}-${process.arch}${process.platform === 'win32' ? '.exe' : ''}`);
+export const PROCESS_SCOPE_EXECUTABLE = existsSync(executable) ? executable : undefined;
 
 export class ProcessScopeBusyError extends Error {}
 export class ProcessScopeInterruptedError extends Error {}

@@ -202,6 +202,11 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
 - For native replays on Linux/WSL x64 (glibc, SDL2), build the host and core with
   `make libretro-host-wsl` and `npm run build:product -- --target libretro-wsl`, then
   `npm run build:product -- --target libretro-linux-x64` packs both.
+- For Windows x64, build with Visual Studio C++ and CMake on PATH:
+  `npm run build:product -- --target libretro-win`, then
+  `npm run build:product -- --target libretro-win32-x64`. The package contains
+  `libretro_bmsx.dll` (software renderer) and its RetroArch info file, not the Linux host.
+  Set RetroArch's system directory to the cart's `dist/system`.
 - [SNES Mini](scripts/snesmini/README.md) is a separate, optional target.
 
 A cart project takes cartlib, which links into its ROM, as a dependency and the toolchain as a
@@ -280,7 +285,7 @@ the rolling URLs change contents and would invalidate a committed lockfile.
 them together from the cart project. No checkout or `tsx` is needed.
 
 ```bash
-npm install --no-save --save-dev /path/to/kit/bmsx-sdk-0.0.0.tgz /path/to/kit/bmsx-player-0.0.0.tgz /path/to/kit/cartlib-0.0.0.tgz
+npm install --no-save /path/to/kit/bmsx-sdk-0.0.0.tgz /path/to/kit/bmsx-player-0.0.0.tgz /path/to/kit/cartlib-0.0.0.tgz
 npm run build
 ```
 

@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  studio-chat-windows:
+  windows-x64:
     if: github.repository == 'Heer-Boaz/BMSX' && github.event.repository.private == false
     permissions:
       contents: read
@@ -28,16 +28,19 @@ jobs:
       - run: npm install --global npm@12.0.2
       - run: npm ci --no-audit --no-fund
       - run: npm run build:product -- --target studio-chat
-      - run: Move-Item dist/release/bmsx-studio-chat-0.0.0.tgz bmsx-studio-chat-win32-x64.tgz
+      - run: npm run build:product -- --target libretro-win
+      - run: npm run build:product -- --target libretro-win32-x64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: studio-chat-windows
-          path: bmsx-studio-chat-win32-x64.tgz
+          name: windows-x64
+          path: |
+            studio/node/codex/process_scope/bin/process-scope-win32-x64.exe
+            dist/release/bmsx-libretro-win32-x64-0.0.0.tgz
           if-no-files-found: error
           retention-days: 1
 
   release:
-    needs: studio-chat-windows
+    needs: windows-x64
     if: github.repository == 'Heer-Boaz/BMSX' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     steps:
@@ -54,32 +57,34 @@ jobs:
           sudo apt-get install -y --no-install-recommends ccache ninja-build libsdl2-dev libsystemd-dev libgles-dev zlib1g-dev
           npm install --global npm@12.0.2
           npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: windows-x64
+          path: .
       - name: Build the SDK and both headless players
         run: |
           npm run build:product -- --target toolchain
           npm run release -w cartlib
           npm run build:product -- --target player
-          npm run build:product -- --target studio
           npm run build:product -- --target studio-chat
+          test -s studio/node/codex/process_scope/bin/process-scope-win32-x64.exe
+          test -x studio/node/codex/process_scope/bin/process-scope-linux-x64
+          npm run build:product -- --target studio
           make libretro-host-wsl
           npm run build:product -- --target libretro-wsl
           npm run build:product -- --target libretro-linux-x64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: studio-chat-windows
-          path: kit
       - name: Publish rolling packages, leaving snapshots and the device-tested Mini kit alone
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A rerun of an old workflow must not rewind the release.
           test "$(gh api "repos/$GITHUB_REPOSITORY/compare/dev...$GITHUB_SHA" --jq .behind_by)" = 0
-          test -s kit/bmsx-studio-chat-win32-x64.tgz
+          mkdir kit
           mv dist/release/bmsx-sdk-0.0.0.tgz kit/bmsx-sdk.tgz
           mv cartlib/dist/cartlib-0.0.0.tgz kit/cartlib.tgz
           mv dist/release/bmsx-player-0.0.0.tgz kit/bmsx-player.tgz
           mv dist/release/bmsx-studio-0.0.0.tgz kit/bmsx-studio.tgz
-          mv dist/release/bmsx-studio-chat-0.0.0.tgz kit/bmsx-studio-chat-linux-x64.tgz
+          mv dist/release/bmsx-libretro-win32-x64-0.0.0.tgz kit/bmsx-libretro-win32-x64.tgz
           mv dist/release/bmsx-libretro-linux-x64-0.0.0.tgz kit/bmsx-libretro-linux-x64.tgz
           gh release upload dev kit/*.tgz --clobber
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA"

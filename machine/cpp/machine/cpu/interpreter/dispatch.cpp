@@ -671,7 +671,10 @@ dispatch_block_end:
 			PUBLISH_SCALAR_FRONTIER();
 			goto dispatch_continue;
 
-dispatch_enter_window: __attribute__((unused));
+dispatch_enter_window:
+#ifdef BMSX_ARM32_DISPATCH
+			__attribute__((unused));
+#endif
 			// Continue in another window of this thread (CPU::enterLuaCall,
 			// leaveLuaCall) at enteredPc: the callee's bc[0] or the word after
 			// the caller's CALL. The frontier stays unpublished and the grant

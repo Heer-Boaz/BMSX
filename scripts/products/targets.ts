@@ -13,12 +13,13 @@ export type ProductBuildTarget =
 	| 'studio'
 	| 'snesmini'
 	| 'libretro-linux-x64'
+	| 'libretro-win32-x64'
 	| 'libretro-wsl'
 	| 'libretro-win';
 
 export type JavaScriptProductTarget = Exclude<
 	ProductBuildTarget,
-	'libretro-wsl' | 'libretro-win' | 'studio-chat' | 'toolchain' | 'player' | 'studio' | 'snesmini' | 'libretro-linux-x64'
+	'libretro-wsl' | 'libretro-win' | 'studio-chat' | 'toolchain' | 'player' | 'studio' | 'snesmini' | 'libretro-linux-x64' | 'libretro-win32-x64'
 >;
 
 export function javascriptProductFilename(

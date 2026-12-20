@@ -37,18 +37,21 @@ claude mcp list
 
 The headers command obtains the running server's session token for this
 workspace. Don't copy the token into configuration. Neither external client
-needs the native chat package.
+uses the native process supervisor.
 
 ## Optional embedded Codex chat
 
-Install the matching `bmsx-studio-chat` tarball **beside Studio** in the same
-npm installation, then restart Studio. The helper manages the lifetime of the
-Codex process started by the browser's Connect command.
+Studio includes the process supervisor for Linux and Windows x64. It owns
+the embedded Codex session and its child processes, including when the server
+exits unexpectedly. No extra npm package is required.
 
-- Linux x64: `bmsx-studio-chat-linux-x64.tgz`, a systemd user session and
-  `codex` on PATH.
-- Windows x64: `bmsx-studio-chat-win32-x64.tgz` and the native `codex.exe`
-  on PATH, not just the npm `codex.cmd` launcher.
+- Linux x64: a systemd user session and `codex` on PATH.
+- Windows x64: the native `codex.exe` on PATH, not just the npm `codex.cmd` launcher.
+
+When building Studio from source, `npm run build:product -- --target studio-chat`
+builds the supervisor for the current host. The `studio` target packages the
+supervisors built in `studio/node/codex/process_scope/bin/`. Without them, the workspace, debugger
+and external MCP clients work independently.
 
 ## Testing on a trusted LAN
 

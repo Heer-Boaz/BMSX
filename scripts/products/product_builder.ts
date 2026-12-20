@@ -8,9 +8,9 @@ import {
 	buildBrowserStudioPackage,
 	buildMachineRuntime,
 } from './browser_build';
-import { buildLibretroProduct, packLinuxLibretro } from './libretro_build';
+import { buildLibretroProduct, packLibretro } from './libretro_build';
 import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
-import { packStudioChat } from './process_scope_build';
+import { buildStudioChat } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
 import { packStudioRelease } from './studio_release';
@@ -50,6 +50,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'player':
 		case 'snesmini':
 		case 'libretro-linux-x64':
+		case 'libretro-win32-x64':
 			return normalized;
 		default:
 			throw new Error(`Unknown product build target "${value}".`);
@@ -74,6 +75,7 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  node-cli-player, node-headless-player, node-headless-tooling\n');
 		ui.writeOut('  studio-chat (optional native helper for embedded Codex chat)\n');
 		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
+		ui.writeOut('  libretro-win32-x64 (pack the prebuilt Windows RetroArch core)\n');
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
 		ui.writeOut('  player (browser, static site builder, Node headless and guest tests)\n');
@@ -102,7 +104,7 @@ async function main(): Promise<void> {
 	ui.bullet('Debug', debug ? pc.green('enabled') : pc.dim('disabled'));
 
 	// The native Studio server tools and the toolchain draw no host atlases.
-	if (target !== 'studio-chat' && target !== 'toolchain' && target !== 'snesmini' && target !== 'libretro-linux-x64') {
+	if (target !== 'studio-chat' && target !== 'toolchain' && target !== 'snesmini' && target !== 'libretro-linux-x64' && target !== 'libretro-win32-x64') {
 		ui.bullet('Host atlases', await generateHostAtlases() ? pc.green('generated') : pc.dim('up-to-date'));
 	}
 
@@ -171,8 +173,10 @@ async function main(): Promise<void> {
 			ui.ok(`Toolchain release → ${pc.white(await buildToolchainRelease())}`);
 			break;
 		}
-		case 'libretro-linux-x64': {
-			ui.ok(`Linux libretro release → ${pc.white(await packLinuxLibretro())}`);
+		case 'libretro-linux-x64':
+		case 'libretro-win32-x64': {
+			const platform = target === 'libretro-linux-x64' ? 'linux' : 'win32';
+			ui.ok(`Libretro release → ${pc.white(await packLibretro(platform))}`);
 			break;
 		}
 		case 'snesmini': {
@@ -180,7 +184,7 @@ async function main(): Promise<void> {
 			break;
 		}
 		case 'studio-chat': {
-			ui.ok(`Studio chat helper → ${pc.white(await packStudioChat(debug))}`);
+			ui.ok(`Studio chat helper → ${pc.white(await buildStudioChat(debug))}`);
 			break;
 		}
 	}
