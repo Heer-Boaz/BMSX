@@ -267,6 +267,12 @@ npm run build
 
 For native Linux/WSL x64 replays, add `"$kit/bmsx-libretro-linux-x64.tgz"` to the
 same install. The SNES Mini kit is published separately after device checks.
+For a separate player workspace, install the browser player and standalone
+Studio with `npm install --no-save --prefer-online "$kit/bmsx-web.tgz" "$kit/bmsx-studio.tgz"`.
+Serve their `dist/` directories alongside the cart's `dist/` with cross-origin
+isolation enabled. Use `index.html?rom=<cart>.rom` for the player and
+`studio.debug.html?rom=<cart>.debug.rom` for Studio.
+
 Use **commit-suffixed** files from the same release for project dependencies:
 the rolling URLs change contents and would invalidate a committed lockfile.
 
