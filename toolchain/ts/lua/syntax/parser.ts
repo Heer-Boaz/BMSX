@@ -24,7 +24,6 @@ import type {
 	LuaRodataDeclarationStatement,
 	LuaBinaryExpression,
 	LuaBooleanLiteralExpression,
-	LuaBreakStatement,
 	LuaCallArgumentList,
 	LuaCallExpression,
 	LuaCallStatement,
@@ -37,7 +36,6 @@ import type {
 	LuaFunctionDeclarationStatement,
 	LuaFunctionExpression,
 	LuaFunctionName,
-	LuaHaltUntilIrqStatement,
 	LuaIdentifierExpression,
 	LuaIfClause,
 	LuaIfStatement,
@@ -387,7 +385,6 @@ export class LuaParser {
 			case LuaTokenType.Repeat:
 			case LuaTokenType.For:
 			case LuaTokenType.Do:
-			case LuaTokenType.HaltUntilIrq:
 			case LuaTokenType.Goto:
 				return true;
 			default:
@@ -407,9 +404,9 @@ export class LuaParser {
 		if (token.type === LuaTokenType.DoubleColon) {
 			return this.parseLabelStatement();
 		}
-		const bluaDeclaration = this.parseBluaDeclarationStatement();
-		if (bluaDeclaration !== null) {
-			return bluaDeclaration;
+		const bluaStatement = this.parseBluaStatement();
+		if (bluaStatement !== null) {
+			return bluaStatement;
 		}
 		if (this.atGlobalStatement()) {
 			return this.parseGlobalStatement();
@@ -422,7 +419,8 @@ export class LuaParser {
 			case LuaTokenType.Return:
 				return this.parseReturnStatement();
 			case LuaTokenType.Break:
-				return this.parseTokenStatement(LuaSyntaxKind.BreakStatement);
+				this.advance();
+				return { kind: LuaSyntaxKind.BreakStatement, span: this.finishOptionalSemicolonStatementRange(token) };
 			case LuaTokenType.If:
 				return this.parseIfStatement();
 			case LuaTokenType.While:
@@ -433,8 +431,6 @@ export class LuaParser {
 				return this.parseForStatement();
 			case LuaTokenType.Do:
 				return this.parseDoStatement();
-			case LuaTokenType.HaltUntilIrq:
-				return this.parseTokenStatement(LuaSyntaxKind.HaltUntilIrqStatement);
 			case LuaTokenType.Goto:
 				return this.parseGotoStatement();
 			default:
@@ -442,12 +438,18 @@ export class LuaParser {
 		}
 	}
 
-	private parseBluaDeclarationStatement(): LuaStatement | null {
+	private parseBluaStatement(): LuaStatement | null {
 		const token = this.current();
 		if (token.type !== LuaTokenType.Identifier || this.peekType(1) !== LuaTokenType.Identifier) {
 			return null;
 		}
 		switch (token.lexeme) {
+			// Only the statement pair is special. Both words are ordinary names elsewhere.
+			case 'await':
+				this.advance();
+				if (this.current().lexeme !== 'interrupt') throw this.error(this.current(), 'Expected "interrupt" after "await".');
+				this.advance();
+				return { kind: LuaSyntaxKind.AwaitInterruptStatement, span: this.finishOptionalSemicolonStatementRange(token) };
 			case 'struct':
 				return this.parseStructDeclaration();
 			case 'bss':
@@ -590,16 +592,6 @@ export class LuaParser {
 			kind: LuaSyntaxKind.GotoStatement,
 			span: this.spanFromTokenAndToken(gotoToken, nameToken),
 			label: nameToken.lexeme,
-		};
-	}
-
-	private parseTokenStatement(kind: LuaSyntaxKind.BreakStatement): LuaBreakStatement;
-	private parseTokenStatement(kind: LuaSyntaxKind.HaltUntilIrqStatement): LuaHaltUntilIrqStatement;
-	private parseTokenStatement(kind: LuaSyntaxKind.BreakStatement | LuaSyntaxKind.HaltUntilIrqStatement): LuaBreakStatement | LuaHaltUntilIrqStatement {
-		const token = this.advance();
-		return {
-			kind,
-			span: this.finishOptionalSemicolonStatementRange(token),
 		};
 	}
 
@@ -842,9 +834,7 @@ export class LuaParser {
 	}
 
 	private finishOptionalSemicolonStatementRange(firstToken: LuaToken): LuaSyntaxSpan {
-		if (this.match(LuaTokenType.Semicolon)) {
-			// Semicolon is optional and ignored.
-		}
+		this.match(LuaTokenType.Semicolon);
 		return this.createSpan(this.spanStart(firstToken), this.tokenEndOffset(this.previous()));
 	}
 

@@ -172,5 +172,5 @@ print('Math constants', result.integer_bounds[0], result.integer_bounds[1],
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

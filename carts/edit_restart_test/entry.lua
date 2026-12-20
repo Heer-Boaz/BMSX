@@ -27,7 +27,7 @@ end
 
 local wait_vblank<const> = function()
 	repeat
-		halt_until_irq
+		await interrupt
 	until vblank_count ~= 0
 	vblank_count = vblank_count - 1
 end

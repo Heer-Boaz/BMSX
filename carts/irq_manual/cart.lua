@@ -78,7 +78,7 @@ result.completed_phase = 3
 
 *irq_mask = 0x00000040
 while result.gpu_services == 0 do
-	halt_until_irq
+	await interrupt
 end
 result.phases[5].flags = *irq_flags
 result.phases[5].mask = *irq_mask
@@ -90,7 +90,7 @@ result.completed_phase = 5
 -- Both GPU latches were acknowledged; a fresh marker can request service.
 *gp0 = 0x1f000000
 while result.gpu_services == 1 do
-	halt_until_irq
+	await interrupt
 end
 result.phases[6].flags = *irq_flags
 result.phases[6].mask = *irq_mask
@@ -107,5 +107,5 @@ result.phases[7].services = result.gpu_services
 result.phases[7].ack = *irq_ack
 result.completed_phase = 7
 while true do
-	halt_until_irq
+	await interrupt
 end

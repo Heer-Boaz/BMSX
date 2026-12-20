@@ -74,7 +74,7 @@ local function fade(slot)
 	music->data = 441
 	music->dest = 0x8007
 	music->data = 1 << slot
-	while result.service_sequence == done do halt_until_irq end
+	while result.service_sequence == done do await interrupt end
 end
 
 result.pcm_address = pcm
@@ -129,10 +129,10 @@ voices.sample(play, tone, port[56], false)
 voices.commit(port[56])
 while port[13] == 0 do end
 result.badp_active_mask = port[13]
-while result.service_sequence < 4 do halt_until_irq end
+while result.service_sequence < 4 do await interrupt end
 result.final_active_mask = port[13]
 result.final_status = port[8]
 *irq_mask = 0
 result.final_irq_flags = *irq_flags
 result.completed_phase = 4
-while true do halt_until_irq end
+while true do await interrupt end

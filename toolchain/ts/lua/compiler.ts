@@ -2978,7 +2978,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					}
 					this.popScope();
 					return;
-				case LuaSyntaxKind.HaltUntilIrqStatement:
+				case LuaSyntaxKind.AwaitInterruptStatement:
 					this.requiresFrame = true;
 					this.emitABC(OpCode.HALT, 0, 0, 0);
 					return;

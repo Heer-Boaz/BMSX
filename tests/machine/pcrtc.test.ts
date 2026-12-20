@@ -37,7 +37,7 @@ end
 local function wait_vblanks(count)
 	local target<const> = *vblanks + count
 	*irq_mask = *irq_mask | 4
-	while *vblanks < target do halt_until_irq end
+	while *vblanks < target do await interrupt end
 end
 local function poke(x, y, word)
 	*gp0 = 0xa0000000

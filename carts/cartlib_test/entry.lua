@@ -13,12 +13,12 @@ irq.register(source.vblank, function() vblank = true end)
 world.clear()
 world.start()
 vblank = false
-repeat halt_until_irq until vblank
+repeat await interrupt until vblank
 cartlib_test_ready = true
 
 while true do
 	world.update()
 	vblank = false
-	repeat halt_until_irq until vblank
+	repeat await interrupt until vblank
 	world.render()
 end

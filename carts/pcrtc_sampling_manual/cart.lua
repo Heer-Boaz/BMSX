@@ -63,7 +63,7 @@ local before<const> = result.vblank_sequence
 result.before_vblank = before
 *irq_mask = 0x00000004
 while result.vblank_sequence == before do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank = result.vblank_sequence
 result.programmed_source = *source
@@ -71,5 +71,5 @@ result.programmed_window = *window
 result.programmed_extent = *extent
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

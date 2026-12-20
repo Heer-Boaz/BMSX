@@ -178,14 +178,14 @@ local angle_words<const>: *word = angle_storage
 
 local wait_vblank<const> = function()
 	while (irq_pending_flags & irq_vblank) == 0 do
-		halt_until_irq
+		await interrupt
 	end
 	irq_pending_flags = irq_pending_flags - (irq_pending_flags & irq_vblank)
 end
 
 local wait_dma_done<const> = function()
 	while (irq_pending_flags & irq_dma_done) == 0 do
-		halt_until_irq
+		await interrupt
 	end
 	irq_pending_flags = irq_pending_flags - (irq_pending_flags & irq_dma_done)
 end

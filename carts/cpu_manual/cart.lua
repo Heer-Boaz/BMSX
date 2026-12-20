@@ -30,5 +30,5 @@ print('CPU: word', *word_result, *word_result >> 1, 'shifts', 1 << 32, 8 << -1)
 print('CPU: bytes', halves[0], halves[1], *whole, 'rounded', *rounded)
 print('CPU: call', add(numbers[0], numbers[1]), 'counter', advance(2), advance(3))
 while true do
-	halt_until_irq
+	await interrupt
 end

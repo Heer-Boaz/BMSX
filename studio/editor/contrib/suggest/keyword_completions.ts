@@ -2,7 +2,7 @@ import { KEYWORDS } from 'bmsx/toolchain/ts/lua/syntax/token';
 import type { LuaCompletionItem } from '../../../common/models';
 
 export function getKeywordCompletions(): LuaCompletionItem[] {
-	const sorted = Array.from(KEYWORDS);
+	const sorted = [...KEYWORDS, 'await interrupt'];
 	sorted.sort((a, b) => a.localeCompare(b));
 	const items: LuaCompletionItem[] = [];
 	for (let i = 0; i < sorted.length; i += 1) {

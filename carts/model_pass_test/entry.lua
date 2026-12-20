@@ -18,6 +18,6 @@ world.start()
 while true do
 	world.update()
 	vblank = false
-	repeat halt_until_irq until vblank
+	repeat await interrupt until vblank
 	world.render()
 end

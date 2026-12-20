@@ -28,8 +28,8 @@ test('source completion follows branches and lexical loop exits without entering
 		['repeat break until false', LuaCompletion.Fallthrough],
 		['for index = first, last do return 1 end', LuaCompletion.Fallthrough],
 		['for key, value in iterator() do return 1 end', LuaCompletion.Fallthrough],
-		['halt_until_irq', LuaCompletion.Fallthrough],
-		['halt_until_irq; return 1', LuaCompletion.None],
+		['await interrupt', LuaCompletion.Fallthrough],
+		['await interrupt; return 1', LuaCompletion.None],
 		['local error = callback; error()', LuaCompletion.Fallthrough],
 	];
 	for (const [source, expected] of cases) {

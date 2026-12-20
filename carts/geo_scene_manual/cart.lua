@@ -257,7 +257,7 @@ for pose_index = 0, 2 do
 	local before_xform<const> = result.geo_sequence
 	*command = 0x20
 	while result.geo_sequence == before_xform do
-		halt_until_irq
+		await interrupt
 	end
 	pose.jobs[0].status = *status
 	pose.jobs[0].processed = *processed
@@ -275,7 +275,7 @@ for pose_index = 0, 2 do
 	local before_sat<const> = result.geo_sequence
 	*command = 0x21
 	while result.geo_sequence == before_sat do
-		halt_until_irq
+		await interrupt
 	end
 	pose.jobs[1].status = *status
 	pose.jobs[1].processed = *processed
@@ -296,7 +296,7 @@ for pose_index = 0, 2 do
 	local before_overlap<const> = result.geo_sequence
 	*command = 0x22
 	while result.geo_sequence == before_overlap do
-		halt_until_irq
+		await interrupt
 	end
 	pose.jobs[2].status = *status
 	pose.jobs[2].processed = *processed
@@ -333,7 +333,7 @@ for scene = 0, 5 do
 		local before_return<const> = result.geo_sequence
 		*command = 0x22
 		while result.geo_sequence == before_return do
-			halt_until_irq
+			await interrupt
 		end
 		result.return_job.status = *status
 		result.return_job.processed = *processed
@@ -352,7 +352,7 @@ for scene = 0, 5 do
 	result.before_vblank[scene] = result.vblank_sequence
 	*irq_mask = 0x1c
 	while result.vblank_sequence == result.before_vblank[scene] do
-		halt_until_irq
+		await interrupt
 	end
 	result.after_vblank[scene] = result.vblank_sequence
 	result.programmed_framebuffer[scene] = *framebuffer
@@ -360,10 +360,10 @@ for scene = 0, 5 do
 	-- Authored demo cadence, not a device latency guarantee.
 	local hold<const> = result.vblank_sequence
 	while result.vblank_sequence - hold < 8 do
-		halt_until_irq
+		await interrupt
 	end
 end
 
 while true do
-	halt_until_irq
+	await interrupt
 end

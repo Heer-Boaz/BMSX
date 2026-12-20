@@ -106,5 +106,5 @@ print('OS fractional t1', observations.t1_ok, observations.t1_error)
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -158,7 +158,7 @@ export function walkLuaAst(
 			}
 			return;
 		case LuaSyntaxKind.BreakStatement:
-		case LuaSyntaxKind.HaltUntilIrqStatement:
+		case LuaSyntaxKind.AwaitInterruptStatement:
 		case LuaSyntaxKind.GotoStatement:
 		case LuaSyntaxKind.LabelStatement:
 		case LuaSyntaxKind.NumericLiteralExpression:

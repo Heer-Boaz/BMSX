@@ -67,5 +67,5 @@ end
 *irq_ack = 0xffffffff
 *irq_mask = 0x00000004
 while true do
-	halt_until_irq
+	await interrupt
 end

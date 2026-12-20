@@ -124,7 +124,7 @@ live(9, 8192)
 apu[12] = start + 64
 apu[10] = 16
 *mask = 0x20
-while *phase < 2 do halt_until_irq end
+while *phase < 2 do await interrupt end
 while apu[56] < start + 208 do end
 return apu[25], apu[26], apu[15], apu[53], apu[22] - start`);
 	assert.deepEqual(ended, { values: [0, 0, -1, 32, 193] });
@@ -359,7 +359,7 @@ put(0x8008, 2)
 apu[12] = start + 16 + 11025 + 8
 apu[10] = 16
 *mask = 0x20
-halt_until_irq
+await interrupt
 return apu[13], apu[15], apu[22] - start, apu[25], apu[26]`);
 	assert.deepEqual(ended, { values: [2, 1, 11040, 0, 0] });
 	for (const pcm of sounds) {

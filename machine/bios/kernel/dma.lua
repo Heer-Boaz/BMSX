@@ -17,7 +17,7 @@ end)
 
 local wait_for_completion<const> = function(sequence)
 	while *bios_dma_completion_sequence == sequence do
-		halt_until_irq
+		await interrupt
 	end
 end
 

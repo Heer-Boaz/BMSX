@@ -127,7 +127,7 @@ function command_list.submit_fenced(draw)
 	local completion_sequence<const> = gpu_completion_sequence
 	command_list.submit(draw)
 	while gpu_completion_sequence == completion_sequence do
-		halt_until_irq
+		await interrupt
 	end
 end
 

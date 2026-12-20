@@ -155,10 +155,10 @@ new_game()
 print('BRICKLANE: Left/Right move. Space serves or restarts.')
 print('Clear all six bricks. Three lives. Paddle edges steer the ball.')
 *input_control = 0x00000001
-halt_until_irq
+await interrupt
 while true do
     update_cart()
     *input_control = 0x00000001
-    halt_until_irq
+    await interrupt
     draw_cart()
 end

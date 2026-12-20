@@ -93,7 +93,7 @@ function lintStatementChildren(statement: Statement, tokens: LuaTokenSequence, l
 			lintExpression(statement.expression, tokens, lint);
 			return;
 		case SyntaxKind.BreakStatement:
-		case SyntaxKind.HaltUntilIrqStatement:
+		case SyntaxKind.AwaitInterruptStatement:
 		case SyntaxKind.StructDeclarationStatement:
 		case SyntaxKind.BssDeclarationStatement:
 		case SyntaxKind.GotoStatement:

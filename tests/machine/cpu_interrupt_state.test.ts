@@ -497,7 +497,7 @@ test('cartridge IRQ context survives an active coroutine and CPU restore', () =>
 function irq(flags) end
 function exception() end
 local worker = coroutine.create(function()
-    halt_until_irq
+    await interrupt
 end)
 coroutine.resume(worker)
 `);
@@ -828,7 +828,7 @@ function irq(flags)
 end
 function exception() end
 mem[irq_mask_addr] = irq_vblank
-halt_until_irq
+await interrupt
 cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
 `;
 	const cartSource = `
@@ -842,7 +842,7 @@ function irq(flags)
 end
 function exception() end
 mem[irq_mask_addr] = irq_vblank
-halt_until_irq
+await interrupt
 `;
 	const system = compileLuaChunkToProgram(parseLuaChunk(systemSource, 'system'), [], {
 		entrySource: systemSource,

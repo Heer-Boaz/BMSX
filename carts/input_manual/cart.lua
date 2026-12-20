@@ -26,7 +26,7 @@ while true do
 	local before<const> = *status
 	*control = 1
 	while *status == before do
-		halt_until_irq
+		await interrupt
 	end
 
 	-- Do not re-arm until every word of this retained snapshot has been read.

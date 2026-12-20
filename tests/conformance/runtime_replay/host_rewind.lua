@@ -115,7 +115,7 @@ local next_frame<const> = setmetatable({}, {
 	__index = function(_, tick)
 		local seen<const> = vblanks
 		while vblanks == seen do
-			halt_until_irq
+			await interrupt
 		end
 		return tick
 	end,

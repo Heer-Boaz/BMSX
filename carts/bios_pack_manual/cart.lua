@@ -111,5 +111,5 @@ print('Pack variable size', variable_ok, variable_error)
 
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -36,6 +36,19 @@ function parseChunk(source: string): LuaChunk {
 	return parser.parseChunk();
 }
 
+test('await interrupt is a statement, not two reserved names', () => {
+	const chunk = parseChunk('local await, interrupt = f, g\nawait interrupt;\nawait(interrupt)\ninterrupt()');
+	const wait = chunk.body.get(1)!;
+	assert.equal(wait.kind, LuaSyntaxKind.AwaitInterruptStatement);
+	assert.deepEqual(chunk.locations.range(wait.span), {
+		path: 'path', start: { line: 2, column: 1 }, end: { line: 2, column: 16 },
+	});
+	assert.equal(chunk.body.get(2)!.kind, LuaSyntaxKind.CallStatement);
+	assert.equal(chunk.body.get(3)!.kind, LuaSyntaxKind.CallStatement);
+	assert.throws(() => parseChunk('await audio'), /Expected "interrupt" after "await"/);
+	assert.throws(() => parseChunk('halt_until_irq'), LuaSyntaxError);
+});
+
 test('grouping adjusts call and vararg occurrences without hiding their syntax kind', () => {
 	const chunk = parseChunk('return pair(), (pair()), ((pair())), ..., (...), (factory())()');
 	const statement = chunk.body.get(0)! as LuaReturnStatement;

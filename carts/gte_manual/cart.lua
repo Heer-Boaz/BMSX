@@ -135,7 +135,7 @@ while true do
 	*pmode = 0x0000ff21
 	local before<const> = *vblank_sequence
 	while *vblank_sequence == before do
-		halt_until_irq
+		await interrupt
 	end
 	*back_buffer = 1 - *back_buffer
 	*frame_number = *frame_number + 1

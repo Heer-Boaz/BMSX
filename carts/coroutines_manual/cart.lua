@@ -113,5 +113,5 @@ print('Closed capture', result.close_value)
 print('Wrapped values', result.wrap_values[0], result.wrap_values[1])
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

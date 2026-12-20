@@ -24,7 +24,7 @@ end
 *irq_ack = 0x00000004
 *irq_mask = 0x00000004
 while result.services == 0 do
-	halt_until_irq
+	await interrupt
 end
 
 -- The callback returns normally; its generated vector performs RFE.
@@ -36,5 +36,5 @@ print(string.format(
 	result.system_status, result.services, result.resumed))
 
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -68,7 +68,7 @@ local before_a<const> = result.vblank_sequence
 result.before_vblank[0] = before_a
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_a do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[0] = result.vblank_sequence
 result.programmed_framebuffer[0] = *framebuffer
@@ -76,7 +76,7 @@ result.completed_phase = 1
 
 local hold_a<const> = result.vblank_sequence
 while result.vblank_sequence - hold_a < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 -- Switch only FBP; GX16, pitch, offsets and display geometry stay unchanged.
@@ -87,7 +87,7 @@ local before_b<const> = result.vblank_sequence
 result.before_vblank[1] = before_b
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_b do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[1] = result.vblank_sequence
 result.programmed_framebuffer[1] = *framebuffer
@@ -110,7 +110,7 @@ result.completed_phase = 2
 
 local hold_b<const> = result.vblank_sequence
 while result.vblank_sequence - hold_b < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 -- Select A again: the same storage now contains green, not its old red image.
@@ -121,12 +121,12 @@ local before_reuse<const> = result.vblank_sequence
 result.before_vblank[2] = before_reuse
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_reuse do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[2] = result.vblank_sequence
 result.programmed_framebuffer[2] = *framebuffer
 result.completed_phase = 3
 
 while true do
-	halt_until_irq
+	await interrupt
 end

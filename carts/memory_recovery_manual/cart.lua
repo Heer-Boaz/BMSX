@@ -30,5 +30,5 @@ print(string.format('WORDS %08X %08X', result.first, result.second))
 print(string.format('FAULT %08X -> %08X', result.fault_before_ack, result.fault_after_ack))
 
 while true do
-	halt_until_irq
+	await interrupt
 end

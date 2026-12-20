@@ -16,7 +16,7 @@ print('MONITOR TEST RUNNING')
 
 while true do
 	repeat
-		halt_until_irq
+		await interrupt
 	until vblanks ~= 0
 	vblanks = 0
 	if resumed then

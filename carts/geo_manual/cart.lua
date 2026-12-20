@@ -78,7 +78,7 @@ param->stride2 = sizeof(geo_manual_transform)
 local xform_sequence<const> = result.service_sequence
 *command = 0x20
 while result.service_sequence == xform_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[0].status = *status
 result.observations[0].processed = *processed
@@ -97,7 +97,7 @@ param->stride1 = sizeof(geo_manual_sat_shape)
 local sat_sequence<const> = result.service_sequence
 *command = 0x21
 while result.service_sequence == sat_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[1].status = *status
 result.observations[1].processed = *processed
@@ -137,7 +137,7 @@ param->stride2 = 2
 local candidate_sequence<const> = result.service_sequence
 *command = 0x22
 while result.service_sequence == candidate_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[2].status = *status
 result.observations[2].processed = *processed
@@ -155,7 +155,7 @@ param->stride2 = 0
 local full_sequence<const> = result.service_sequence
 *command = 0x22
 while result.service_sequence == full_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[3].status = *status
 result.observations[3].processed = *processed
@@ -169,7 +169,7 @@ param->stride0 = sizeof(geo_manual_xform_record)
 local error_sequence<const> = result.service_sequence
 *command = 0x20
 while result.service_sequence == error_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[4].status = *status
 result.observations[4].processed = *processed
@@ -184,7 +184,7 @@ src->count = 0
 local empty_sequence<const> = result.service_sequence
 *command = 0x20
 while result.service_sequence == empty_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.observations[5].status = *status
 result.observations[5].processed = *processed
@@ -193,5 +193,5 @@ result.observations[5].fault = *fault
 result.final_irq_flags = *irq_flags
 result.completed_phase = 6
 while true do
-	halt_until_irq
+	await interrupt
 end

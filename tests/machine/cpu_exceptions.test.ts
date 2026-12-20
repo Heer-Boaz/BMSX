@@ -34,7 +34,7 @@ function irq(flags)
 end
 local before = cop0.status
 mem[${MASK}] = ${VBLANK}
-while seen[0] < 3 do halt_until_irq end
+while seen[0] < 3 do await interrupt end
 return seen[0], before, seen[1], seen[2], seen[3] ~= 0, cop0.status`, [3, 1, 4, 0x400, true, 1]],
 	['a masked request stays pending and is delivered when its mask bit is set', `bss count: word
 function irq(flags) *count = *count + 1 mem[${ACK}] = flags end
@@ -54,15 +54,15 @@ return during, *count`, [0, 1]],
 	['a request that is not acknowledged enters irq again', `bss count: word
 function irq(flags) *count = *count + 1 if *count == 3 then mem[${ACK}] = flags mem[${MASK}] = 0 end end
 mem[${MASK}] = ${VBLANK}
-while *count < 3 do halt_until_irq end
+while *count < 3 do await interrupt end
 return *count`, [3]],
-	['halt_until_irq does not wait when an interrupt was accepted since the last wait', `bss count: word
+	['await interrupt does not wait when an interrupt was accepted since the last wait', `bss count: word
 function irq(flags) *count = *count + 1 mem[${ACK}] = flags end
 mem[${MASK}] = ${VBLANK}
-halt_until_irq
+await interrupt
 ${BUSY}
 local accepted = *count
-halt_until_irq
+await interrupt
 return accepted >= 2, *count == accepted`, [true, true]],
 ]);
 
@@ -116,7 +116,7 @@ function irq(flags)
 	if (flags & ${VBLANK}) ~= 0 then seen[0] = seen[0] + 1 seen[1] = cop0.status seen[2] = cop0.cause mem[${ACK}] = ${VBLANK} end
 end
 mem[${MASK}] = ${VBLANK}
-while seen[0] < 2 do halt_until_irq end
+while seen[0] < 2 do await interrupt end
 return seen[0], seen[1], seen[2]`, [2, 0xc, 0x400]],
 	['a cart cannot read or write CP0', 'local status = cop0.status return status', 'stops'],
 ]);

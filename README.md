@@ -233,6 +233,11 @@ A cart without cartlib needs only the toolchain:
 npx bmsx-rompacker --manifest res/manifest/manifest.rommanifest
 ```
 
+BLua32's `await interrupt` statement emits one HALT instruction. Neither word is
+reserved on its own. Any enabled IRQ can wake the CPU. If a cart uses DMA or audio
+interrupts too, wait for the condition set by the relevant handler before advancing
+the game. Cartlib does not count frames or schedule catch-up updates.
+
 The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
 (`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
@@ -248,9 +253,21 @@ take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/co
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
 
-**Developing against a local SDK (Linux/WSL).** For everyday SDK changes, link instead of
-replacing a tarball or changing a game lockfile. Build the BIOS and the desired products
-above first. With `tsx` on PATH, run this in the cart project, omitting unused packages:
+**Trying a packaged SDK in a standalone cart.** Put the desired tarballs in one
+directory and install them together from the cart project. No checkout or `tsx` is needed.
+
+```bash
+npm install --no-save /path/to/kit/*.tgz
+npm run build
+```
+
+Repeat the install to pick up rebuilt tarballs. This leaves the lockfile alone:
+`npm ci` restores the pinned kit, not the local one. When the language changes,
+update both `bmsx` (cart compiler) and `bmsx-headless` (the test compiler), and
+install a matching cartlib if the game uses it.
+
+**Working on the SDK itself (Linux/WSL).** To use sources directly, build the BIOS
+and desired products above first. With `tsx` on PATH, run this in the cart project:
 
 ```bash
 sdk=/path/to/BMSX

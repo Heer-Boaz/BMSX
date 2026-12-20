@@ -7,5 +7,5 @@ local unmapped<const>: *word = 0x01000000
 *reached_after_load = *unmapped
 
 while true do
-	halt_until_irq
+	await interrupt
 end

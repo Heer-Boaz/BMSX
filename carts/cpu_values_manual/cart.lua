@@ -115,5 +115,5 @@ print('CPU values: reciprocal signs', result.reciprocals[0], result.reciprocals[
 print('CPU values: table length', result.table_lengths[7])
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -50,5 +50,5 @@ print('Modules globals', result.initial_global_nil, result.first_step,
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

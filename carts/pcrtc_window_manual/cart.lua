@@ -88,7 +88,7 @@ local before_a<const> = result.vblank_sequence
 result.before_vblank[0] = before_a
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_a do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[0] = result.vblank_sequence
 result.programmed_source[0] = *source1
@@ -96,7 +96,7 @@ result.programmed_window[0] = *window1
 result.completed_phase = 1
 local hold_a<const> = result.vblank_sequence
 while result.vblank_sequence - hold_a < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 -- B: change only the circuit-1 source origin, not pixels or display geometry.
@@ -107,7 +107,7 @@ local before_b<const> = result.vblank_sequence
 result.before_vblank[1] = before_b
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_b do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[1] = result.vblank_sequence
 result.programmed_source[1] = *source1
@@ -115,7 +115,7 @@ result.programmed_window[1] = *window1
 result.completed_phase = 2
 local hold_b<const> = result.vblank_sequence
 while result.vblank_sequence - hold_b < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 -- C: keep the new source; move its window 32 output pixels to the right.
@@ -126,12 +126,12 @@ local before_c<const> = result.vblank_sequence
 result.before_vblank[2] = before_c
 *irq_mask = 0x00000004
 while result.vblank_sequence == before_c do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank[2] = result.vblank_sequence
 result.programmed_source[2] = *source1
 result.programmed_window[2] = *window1
 result.completed_phase = 3
 while true do
-	halt_until_irq
+	await interrupt
 end

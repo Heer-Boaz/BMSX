@@ -69,5 +69,5 @@ print('Comparator failure', ok, caught == failure, result.comparison_count)
 print('Partial sequence', table.concat(partial, ','))
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

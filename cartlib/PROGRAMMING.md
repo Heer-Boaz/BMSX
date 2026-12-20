@@ -689,7 +689,7 @@ result.initial_unrelated_pending = *irq_flags & 0x00000004
 
 #### Entry module: ROM voice, live gain and pause
 
-The end predicate is sampled before STOP. `halt_until_irq` may wake for a DMA source too; only the changed APU service sequence ends this wait.
+The end predicate is sampled before STOP. `await interrupt` may wake for a DMA source too; only the changed APU service sequence ends this wait.
 
 ```lua
 -- 1. ROM PCM16: capture parameters on CMD, then select the committed slot.
@@ -732,7 +732,7 @@ end
 local pcm_end_sequence<const> = result.service_sequence
 apu.stop_slot(2, 441)
 while result.service_sequence == pcm_end_sequence do
-  halt_until_irq
+  await interrupt
 end
 result.completed_phase = 1
 ```
@@ -776,7 +776,7 @@ end
 local ram_end_sequence<const> = result.service_sequence
 apu.stop_slot(3, 441)
 while result.service_sequence == ram_end_sequence do
-  halt_until_irq
+  await interrupt
 end
 result.completed_phase = 2
 ```
@@ -804,7 +804,7 @@ end
 local square_end_sequence<const> = result.service_sequence
 apu.stop_slot(4, 441)
 while result.service_sequence == square_end_sequence do
-  halt_until_irq
+  await interrupt
 end
 result.completed_phase = 3
 ```
@@ -862,7 +862,7 @@ commands->slot = 5
 result.badp_selected_source = *selected_source
 result.badp_active_mask = *active_mask
 while result.service_sequence == badp_end_sequence do
-  halt_until_irq
+  await interrupt
 end
 result.final_active_mask = *active_mask
 result.final_status = *status
@@ -872,7 +872,7 @@ result.final_fault_detail = *fault_detail
 result.final_irq_flags = *irq_flags
 result.completed_phase = 4
 while true do
-  halt_until_irq
+  await interrupt
 end
 ```
 
@@ -1130,7 +1130,7 @@ while true do
   *pmode = 0x0000ff21
   local before<const> = *vblank_sequence
   while *vblank_sequence == before do
-    halt_until_irq
+    await interrupt
   end
   *back_buffer = 1 - *back_buffer
   *frame_number = *frame_number + 1
@@ -1370,13 +1370,13 @@ local before<const> = result.vblank_sequence
 result.before_vblank = before
 *irq_mask = 0x00000004
 while result.vblank_sequence == before do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank = result.vblank_sequence
 result.completed = 1
 local hold<const> = result.vblank_sequence
 while result.vblank_sequence - hold < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 ```
@@ -1450,12 +1450,12 @@ local material_before<const> = result.vblank_sequence
 result.material_before_vblank = material_before
 *irq_mask = 0x00000004
 while result.vblank_sequence == material_before do
-	halt_until_irq
+	await interrupt
 end
 result.material_after_vblank = result.vblank_sequence
 result.completed = 2
 while true do
-	halt_until_irq
+	await interrupt
 end
 ```
 
@@ -1715,20 +1715,20 @@ Continue and close the same stage loop. Readback readiness, GPU idle and the fre
 	result.before_vblank[stage] = before
 	*irq_mask = 0x00000004
 	while result.vblank_sequence == before do
-		halt_until_irq
+		await interrupt
 	end
 	result.after_vblank[stage] = result.vblank_sequence
 	result.completed = stage + 1
 	if stage == 0 then
 		local hold<const> = result.vblank_sequence
 		while result.vblank_sequence - hold < 2 do
-			halt_until_irq
+			await interrupt
 		end
 	end
 end
 -- Neither displayed surface is ever reused by this finite example.
 while true do
-	halt_until_irq
+	await interrupt
 end
 ```
 
@@ -1989,7 +1989,7 @@ for index = 0, 3 do
 	local sample<const>: *system_manual_sample = &result.samples[index]
 	sample.before_ms = *time_ms
 	while clock.elapsed_milliseconds(sample.before_ms, *time_ms) < 100 do
-		halt_until_irq
+		await interrupt
 	end
 	sample.after_ms = *time_ms
 	sample.elapsed_ms = clock.elapsed_milliseconds(sample.before_ms, sample.after_ms)

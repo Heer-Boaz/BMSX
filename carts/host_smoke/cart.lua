@@ -36,7 +36,7 @@ while true do
 	local before<const> = *status
 	*control = 1
 	while *status == before do
-		halt_until_irq
+		await interrupt
 	end
 	-- HID usage 04H (A) is bit 4 of keyboard word 0.
 	if (keys[0] & 0x00000010) ~= 0 then

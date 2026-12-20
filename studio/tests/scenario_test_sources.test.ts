@@ -34,7 +34,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const store = new RomArtifactStore(join(directory, 'store'));
 	await mkdir(resources);
 	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
-	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do halt_until_irq end');
+	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do await interrupt end');
 	let build = 0;
 	const bios = join(directory, 'bios');
 	const compile = (debug: boolean) => store.withSharedAccess(async () => {

@@ -162,18 +162,18 @@ for stage = 0, 1 do
 	result.before_vblank[stage] = before
 	*irq_mask = 0x00000004
 	while result.vblank_sequence == before do
-		halt_until_irq
+		await interrupt
 	end
 	result.after_vblank[stage] = result.vblank_sequence
 	result.completed = stage + 1
 	if stage == 0 then
 		local hold<const> = result.vblank_sequence
 		while result.vblank_sequence - hold < 2 do
-			halt_until_irq
+			await interrupt
 		end
 	end
 end
 -- Neither displayed surface is ever reused by this finite example.
 while true do
-	halt_until_irq
+	await interrupt
 end

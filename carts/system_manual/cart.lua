@@ -47,7 +47,7 @@ for index = 0, 3 do
 	local sample<const>: *system_manual_sample = &result.samples[index]
 	sample.before_ms = *time_ms
 	while ((*time_ms - sample.before_ms) % 0x100000000) < 100 do
-		halt_until_irq
+		await interrupt
 	end
 	sample.after_ms = *time_ms
 	sample.elapsed_ms = (sample.after_ms - sample.before_ms) % 0x100000000
@@ -68,5 +68,5 @@ result.flush_readback = *print_flush
 print('SYSTEM samples complete')
 
 while true do
-	halt_until_irq
+	await interrupt
 end

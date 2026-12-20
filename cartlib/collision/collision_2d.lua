@@ -106,7 +106,7 @@ end
 
 local wait_for_geo_completion<const> = function(label)
 	repeat
-		halt_until_irq
+		await interrupt
 	until *geo_completion_irq_flags ~= 0
 	local geo_flags<const> = *geo_completion_irq_flags
 	*geo_completion_irq_flags = 0

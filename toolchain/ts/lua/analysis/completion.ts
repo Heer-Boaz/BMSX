@@ -165,7 +165,7 @@ export class LuaCompletionAnalysis {
 				case LuaSyntaxKind.GlobalFunctionStatement:
 				case LuaSyntaxKind.FunctionDeclarationStatement:
 				case LuaSyntaxKind.CallStatement:
-				case LuaSyntaxKind.HaltUntilIrqStatement:
+				case LuaSyntaxKind.AwaitInterruptStatement:
 				case LuaSyntaxKind.StructDeclarationStatement:
 				case LuaSyntaxKind.BssDeclarationStatement:
 				case LuaSyntaxKind.DataDeclarationStatement:

@@ -91,5 +91,5 @@ print('Chunk boundary', result.chunk_length, result.chunk_edges[0],
 	result.chunk_edges[1], result.chunk_edges[2], chunk[0])
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

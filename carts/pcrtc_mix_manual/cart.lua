@@ -93,17 +93,17 @@ for phase = 0, 3 do
 	result.before_vblank[phase] = before
 	*irq_mask = 0x00000004
 	while result.vblank_sequence == before do
-		halt_until_irq
+		await interrupt
 	end
 	result.after_vblank[phase] = result.vblank_sequence
 	result.completed_phase = phase + 1
 	if phase < 3 then
 		local hold<const> = result.vblank_sequence
 		while result.vblank_sequence - hold < 2 do
-			halt_until_irq
+			await interrupt
 		end
 	end
 end
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -72,5 +72,5 @@ print('Loops zero-equal', result.zero_equal_count, result.zero_equal_sum)
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

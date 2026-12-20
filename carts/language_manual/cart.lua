@@ -74,5 +74,5 @@ result.system_origin, result.system_size = system_vram_region()
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

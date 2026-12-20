@@ -146,13 +146,13 @@ local before<const> = result.vblank_sequence
 result.before_vblank = before
 *irq_mask = 0x00000004
 while result.vblank_sequence == before do
-	halt_until_irq
+	await interrupt
 end
 result.after_vblank = result.vblank_sequence
 result.completed = 1
 local hold<const> = result.vblank_sequence
 while result.vblank_sequence - hold < 2 do
-	halt_until_irq
+	await interrupt
 end
 
 -- Keep the first surface selected while drawing only into rows 256..447.
@@ -212,10 +212,10 @@ local material_before<const> = result.vblank_sequence
 result.material_before_vblank = material_before
 *irq_mask = 0x00000004
 while result.vblank_sequence == material_before do
-	halt_until_irq
+	await interrupt
 end
 result.material_after_vblank = result.vblank_sequence
 result.completed = 2
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -89,7 +89,7 @@ while true do
 		scene_library.instantiate('studio_test.textured')
 	end
 	vblank = false
-	repeat halt_until_irq until vblank
+	repeat await interrupt until vblank
 	world.render()
 	studio_test_rendered_frames = studio_test_rendered_frames + 1
 end

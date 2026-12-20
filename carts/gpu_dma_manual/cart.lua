@@ -94,5 +94,5 @@ result.final_latch = *gp0
 *gp1 = 0x04000000
 result.phase = 3
 while true do
-	halt_until_irq
+	await interrupt
 end

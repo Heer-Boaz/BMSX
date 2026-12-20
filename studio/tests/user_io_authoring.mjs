@@ -132,7 +132,7 @@ init()
 *mask = 4
 print('authoring:started')
 while true do
-	repeat halt_until_irq until vblank ~= 0
+	repeat await interrupt until vblank ~= 0
 	vblank = 0
 	gpu.clear_color(0, 320 | (240 << 16), paint.color())
 	ticks = ticks + 1

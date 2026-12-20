@@ -248,7 +248,7 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 });
 
 test('compiler vectors become distinct physical BLua32 function addresses', () => {
-	const source = 'while true do halt_until_irq end';
+	const source = 'while true do await interrupt end';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source), [], {
 		entrySource: source,
 		programDomain: 'system',

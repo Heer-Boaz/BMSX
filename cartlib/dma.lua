@@ -44,7 +44,7 @@ function dma.wait0_idle()
 		return
 	end
 	repeat
-		halt_until_irq
+		await interrupt
 	until *dma0_completion_sequence ~= sequence
 end
 
@@ -54,7 +54,7 @@ function dma.wait1_idle()
 		return
 	end
 	repeat
-		halt_until_irq
+		await interrupt
 	until *dma1_completion_sequence ~= sequence
 end
 

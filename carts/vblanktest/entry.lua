@@ -118,5 +118,5 @@ irq_module.register(irq_vblank, on_vblank_irq)
 new_game()
 *input_control_register = 0x00000001
 while true do
-	halt_until_irq
+	await interrupt
 end

@@ -99,5 +99,5 @@ result.print_count = select('#', print('Print tuple', nil, 7))
 print('Print result count', result.print_count)
 result.completed = 1
 while true do
-	halt_until_irq
+	await interrupt
 end

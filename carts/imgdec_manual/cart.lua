@@ -92,10 +92,10 @@ result.phases[0].armed_status[1] = dma1->status
 decoder->control = 1
 while result.dma0_sequence == ram_dma0_sequence
 	or result.dma1_sequence == ram_dma1_sequence do
-	halt_until_irq
+	await interrupt
 end
 while result.decoder_sequence == ram_decoder_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.phases[0].status = decoder->status
 result.phases[0].received = decoder->input_words_received
@@ -136,7 +136,7 @@ dma0->trigger = 1
 result.phases[1].armed_status[0] = dma0->status
 result.phases[1].armed_status[1] = dma1->status
 decoder->control = 1
-while result.dma1_sequence == gpu_dma1_sequence do halt_until_irq end
+while result.dma1_sequence == gpu_dma1_sequence do await interrupt end
 *gp0 = 0xa0000000
 *gp0 = 0x00800040
 *gp0 = 0x00010010
@@ -145,10 +145,10 @@ dma1->control = 0x00000005
 dma1->trigger = 1
 while result.dma0_sequence == gpu_dma0_sequence
 	or result.dma1_sequence ~= gpu_dma1_sequence + 2 do
-	halt_until_irq
+	await interrupt
 end
 while result.decoder_sequence == gpu_decoder_sequence do
-	halt_until_irq
+	await interrupt
 end
 while (*gp1 & 0x04000000) == 0 do
 end
@@ -175,7 +175,7 @@ for index = 0, #fault_stream - 1 do
 	decoder->data = fault_stream[index]
 end
 while result.decoder_sequence == fault_decoder_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.phases[2].status = decoder->status
 result.phases[2].received = decoder->input_words_received
@@ -214,10 +214,10 @@ result.phases[3].armed_status[1] = dma1->status
 decoder->control = 1
 while result.dma0_sequence == recovery_dma0_sequence
 	or result.dma1_sequence == recovery_dma1_sequence do
-	halt_until_irq
+	await interrupt
 end
 while result.decoder_sequence == recovery_decoder_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.phases[3].status = decoder->status
 result.phases[3].received = decoder->input_words_received
@@ -247,5 +247,5 @@ end
 result.final_irq_flags = *irq_flags
 result.completed_phase = 4
 while true do
-	halt_until_irq
+	await interrupt
 end

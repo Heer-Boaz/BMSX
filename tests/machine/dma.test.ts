@@ -99,7 +99,7 @@ end
 *ack = 0x101
 *mask = 1
 dma0[0] = one dma0[1] = other dma0[2] = 1 dma0[3] = 0 dma0[5] = 1
-while *seen == 0 do halt_until_irq end
+while *seen == 0 do await interrupt end
 return *seen, *other, dma0[4]`, [1, 5, 2]],
 	['the unused bits of CONTROL are stored; writing STATUS is a bus error', `${SETUP}bss faults: word[2]
 function exception() faults[0] = faults[0] + 1 faults[1] = cop0.cause cop0.epc = cop0.epc + 4 end

@@ -40,5 +40,5 @@ print('Iter values', result.false_key_count, result.missing_third_count,
 result.completed = 1
 
 while true do
-	halt_until_irq
+	await interrupt
 end

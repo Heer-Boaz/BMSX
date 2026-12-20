@@ -37,7 +37,7 @@ export const enum LuaSyntaxKind {
 	ForNumericStatement,
 	ForGenericStatement,
 	DoStatement,
-	HaltUntilIrqStatement,
+	AwaitInterruptStatement,
 	StructDeclarationStatement,
 	BssDeclarationStatement,
 	DataDeclarationStatement,
@@ -84,7 +84,7 @@ export type LuaStatement =
 	| LuaForNumericStatement
 	| LuaForGenericStatement
 	| LuaDoStatement
-	| LuaHaltUntilIrqStatement
+	| LuaAwaitInterruptStatement
 	| LuaStructDeclarationStatement
 	| LuaBssDeclarationStatement
 	| LuaDataDeclarationStatement
@@ -254,8 +254,8 @@ export type LuaDoStatement = LuaNode & {
 	readonly block: LuaBlock;
 };
 
-export type LuaHaltUntilIrqStatement = LuaNode & {
-	readonly kind: LuaSyntaxKind.HaltUntilIrqStatement;
+export type LuaAwaitInterruptStatement = LuaNode & {
+	readonly kind: LuaSyntaxKind.AwaitInterruptStatement;
 };
 
 export type LuaTypeReference = {

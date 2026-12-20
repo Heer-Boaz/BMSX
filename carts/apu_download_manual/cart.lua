@@ -57,5 +57,5 @@ for phase = 0, 1 do
 end
 
 while true do
-	halt_until_irq
+	await interrupt
 end

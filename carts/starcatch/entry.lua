@@ -46,7 +46,7 @@ atlas.load(rom.texture_tiny_font)
 world.start()
 
 while true do
-	while not vblank do halt_until_irq end
+	while not vblank do await interrupt end
 	vblank = false
 	world.update()
 	starcatch:step()

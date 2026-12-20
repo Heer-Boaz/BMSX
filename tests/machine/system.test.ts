@@ -29,7 +29,7 @@ end
 local function wait_frames(count)
 	local target<const> = *frames + count
 	*mask = 4
-	while *frames < target do halt_until_irq end
+	while *frames < target do await interrupt end
 end
 `;
 

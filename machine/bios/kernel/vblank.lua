@@ -15,7 +15,7 @@ end
 
 function vblank.wait()
 	while *bios_vblank_count == 0 do
-		halt_until_irq
+		await interrupt
 	end
 	*bios_vblank_count = *bios_vblank_count - 1
 end

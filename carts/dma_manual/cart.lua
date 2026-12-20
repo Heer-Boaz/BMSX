@@ -59,7 +59,7 @@ local seed_sequence<const> = result.dma0_sequence
 *dma0_control = 0x00000000
 *dma0_trigger = 1
 while result.dma0_sequence == seed_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.rom_copy.read_address = *dma0_read
 result.rom_copy.write_address = *dma0_write
@@ -85,7 +85,7 @@ local copy1_sequence<const> = result.dma1_sequence
 result.parallel_status[0] = *dma0_status
 result.parallel_status[1] = *dma1_status
 while result.dma0_sequence == copy0_sequence or result.dma1_sequence == copy1_sequence do
-	halt_until_irq
+	await interrupt
 end
 result.parallel[0].read_address = *dma0_read
 result.parallel[0].write_address = *dma0_write
@@ -110,7 +110,7 @@ local gpu_sequence<const> = result.dma0_sequence
 *dma0_control = 0x00000001
 *dma0_trigger = 1
 while result.dma0_sequence == gpu_sequence do
-	halt_until_irq
+	await interrupt
 end
 -- DMA submission ends before this fill's marker and GPU-idle edge.
 result.gpu_at_dma_done = *gp1
@@ -133,5 +133,5 @@ result.gpu_at_idle = *gp1
 result.final_irq_flags = *irq_flags
 result.completed_phase = 3
 while true do
-	halt_until_irq
+	await interrupt
 end
