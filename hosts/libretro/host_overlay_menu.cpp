@@ -372,7 +372,7 @@ void HostOverlayMenu::queueRenderCommands(Runtime& runtime, VideoPresenter& pres
 	if (m_page == Page::Rewind) {
 		const auto source = uiInput.activeSource;
 		timeline.setActionLabel(TimelineAction::Resume, source == HostUiInputSource::Gamepad ? "START OK" : source == HostUiInputSource::Keyboard ? "ENTER OK" : "OK");
-		timeline.setActionLabel(TimelineAction::Cancel, source == HostUiInputSource::Gamepad ? "B BACK" : source == HostUiInputSource::Keyboard ? "ESC BACK" : "BACK");
+		timeline.setActionLabel(TimelineAction::Cancel, source == HostUiInputSource::Gamepad ? "B BACK" : source == HostUiInputSource::Keyboard ? "BACKSPACE" : "BACK");
 		auto& state = timeline.state;
 		state.earliestCycles = runtime.history.earliestCycles(); state.latestCycles = runtime.history.latestCycles();
 		state.positionCycles = rewind.positionCycles(); state.cpuHz = runtime.timing.cpuHz;

@@ -17,12 +17,14 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <stdexcept>
 #include <utility>
 
 namespace {
 using namespace bmsx;
+constexpr u16 menuChord = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_START);
 constexpr u16 menuAccept = 1u << RETRO_DEVICE_ID_JOYPAD_B;
 constexpr u16 menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr u16 menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
@@ -120,7 +122,7 @@ int main(int argc, char** argv) {
 		const auto press = [&](u16 mask) { buttons = mask; frame(); buttons = 0; frame(); };
 		const auto holdMenuChord = [&]() {
 			const auto initialMode = menu.executionMode();
-			buttons = (1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_START); frame();
+			buttons = menuChord; frame();
 			const f64 deadline = input.pollTimestampMs() + HOST_MENU_HOLD_MS;
 			require(menu.executionMode() == initialMode, "host chord down never opens menu or commits rewind");
 			while (input.pollTimestampMs() < deadline) {
@@ -170,7 +172,7 @@ int main(int argc, char** argv) {
 			frame();
 		};
 		const auto openRewind = [&]() {
-			press((1u << RETRO_DEVICE_ID_JOYPAD_SELECT) | (1u << RETRO_DEVICE_ID_JOYPAD_START));
+			press(menuChord);
 			for (int index = 0; index < 3; ++index) press(1u << RETRO_DEVICE_ID_JOYPAD_UP);
 			buttons = menuAccept; frame();
 			const auto held = runtime.machine.scheduler.currentNowCycles();
@@ -191,6 +193,25 @@ int main(int argc, char** argv) {
 		};
 		for (int count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) == 0; ++count) frame();
 		require(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) == 1u << 4, "fixture has a live APU voice");
+		const auto tapKeys = [&](std::initializer_list<unsigned> keys) {
+			for (bool down : {true, false}) {
+				for (auto key : keys) input.postKeyboardEvent(key, down);
+				frame();
+			}
+		};
+		tapKeys({RETROK_RCTRL, RETROK_RALT});
+		require(menu.executionMode() == HostMenuExecution::Paused, "keyboard chord opens menu");
+		tapKeys({RETROK_ESCAPE});
+		require(menu.executionMode() == HostMenuExecution::Paused, "Escape belongs to the frontend");
+		tapKeys({RETROK_RCTRL, RETROK_RALT});
+		require(menu.executionMode() == HostMenuExecution::Live, "keyboard chord closes menu");
+		press(menuChord);
+		require(menu.executionMode() == HostMenuExecution::Paused, "pad chord opens menu");
+		press(menuChord);
+		require(menu.executionMode() == HostMenuExecution::Live, "pad chord closes menu");
+		tapKeys({RETROK_RCTRL, RETROK_RALT});
+		tapKeys({RETROK_BACKSPACE});
+		require(menu.executionMode() == HostMenuExecution::Live, "Backspace closes the options page");
 		// Exercise the real transport over a short recorded interval. The CTest
 		// policy case owns the PAL/NTSC and Mini capacity checks.
 		history.stop();

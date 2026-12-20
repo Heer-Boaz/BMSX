@@ -12,7 +12,7 @@ const ALL_BUTTONS = (1 << BUTTON_COUNT) - 1;
 const KEYBOARD_BINDINGS = [
 	{ mask: 1 << InputControllerGamepadButtonBit.A, code: 'Enter' },
 	{ mask: 1 << InputControllerGamepadButtonBit.A, code: 'NumpadEnter' },
-	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'Escape' },
+	{ mask: 1 << InputControllerGamepadButtonBit.B, code: 'Backspace' },
 	{ mask: 1 << InputControllerGamepadButtonBit.X, code: 'Space' },
 	{ mask: 1 << InputControllerGamepadButtonBit.LeftBumper, code: 'ShiftLeft' },
 	{ mask: 1 << InputControllerGamepadButtonBit.RightBumper, code: 'ShiftRight' },

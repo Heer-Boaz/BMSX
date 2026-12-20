@@ -598,7 +598,7 @@ export class HostOverlayMenu {
 		if (this.page === HostOverlayPage.Rewind) {
 			const source = this.uiInput.activeSource;
 			this.timeline.setActionLabel(TimelineAction.Resume, source === HostUiInputSource.Gamepad ? 'START OK' : source === HostUiInputSource.Keyboard ? 'ENTER OK' : 'OK');
-			this.timeline.setActionLabel(TimelineAction.Cancel, source === HostUiInputSource.Gamepad ? 'B BACK' : source === HostUiInputSource.Keyboard ? 'ESC BACK' : 'BACK');
+			this.timeline.setActionLabel(TimelineAction.Cancel, source === HostUiInputSource.Gamepad ? 'B BACK' : source === HostUiInputSource.Keyboard ? 'BACKSPACE' : 'BACK');
 			const state = this.timeline.state, history = this.runtime.history;
 			state.earliestCycles = history.earliestCycles; state.latestCycles = history.latestCycles;
 			state.positionCycles = this.rewind.positionCycles; state.cpuHz = this.runtime.timing.cpuHz;

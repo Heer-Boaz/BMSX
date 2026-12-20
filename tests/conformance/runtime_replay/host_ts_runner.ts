@@ -172,6 +172,26 @@ async function main(): Promise<void> {
 	};
 	runtime.boot();
 	audioOutput.device.select(audioOutput);
+	const tapKeys = async (...keys: string[]) => {
+		const id = pressId++;
+		for (const down of [true, false]) {
+			for (const key of keys) input.inputButton('keyboard:0', key, down, +down, clock.now() + 1, id);
+			await frame();
+		}
+	};
+	await tapKeys('ControlRight', 'AltRight');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused);
+	await tapKeys('Escape');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused, 'Escape belongs to the frontend');
+	await tapKeys('ControlRight', 'AltRight');
+	assert.equal(menu.executionMode, HostMenuExecution.Live);
+	await press('select', 'start');
+	assert.equal(menu.executionMode, HostMenuExecution.Paused);
+	await press('select', 'start');
+	assert.equal(menu.executionMode, HostMenuExecution.Live);
+	await tapKeys('ControlRight', 'AltRight');
+	await tapKeys('Backspace');
+	assert.equal(menu.executionMode, HostMenuExecution.Live, 'Backspace closes the options page');
 	await assertOptionsPause();
 	for (let count = 0; count < 75 && runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK) === 0; count += 1) await frame();
 	assert.equal(runtime.machine.memory.readIoU32(IO_APU_ACTIVE_MASK), 1 << 4);

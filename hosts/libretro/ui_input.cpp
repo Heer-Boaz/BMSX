@@ -10,7 +10,7 @@ struct KeyboardBinding { InputControllerGamepadButtonBit button; u8 usage; };
 constexpr auto keyboardBindings = std::to_array<KeyboardBinding>({
 	{InputControllerGamepadButtonBit::A, hid_key_usage::Enter},
 	{InputControllerGamepadButtonBit::A, hid_key_usage::NumpadEnter},
-	{InputControllerGamepadButtonBit::B, hid_key_usage::Escape},
+	{InputControllerGamepadButtonBit::B, hid_key_usage::Backspace},
 	{InputControllerGamepadButtonBit::X, hid_key_usage::Space},
 	{InputControllerGamepadButtonBit::LeftBumper, hid_key_usage::ShiftLeft},
 	{InputControllerGamepadButtonBit::RightBumper, hid_key_usage::ShiftRight},
