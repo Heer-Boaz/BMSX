@@ -3,9 +3,9 @@ import type {
 	LuaCallHierarchyItem,
 	LuaCallHierarchyOutgoingCall,
 	LuaSemanticFrontend,
-} from 'bmsx/toolchain/ts/lua/semantic/frontend';
-import type { SymbolID } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+} from 'bmsx-sdk/toolchain/ts/lua/semantic/frontend';
+import type { SymbolID } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { EditorTextModel } from '../../model/text_model';
 import type { EditorSourceLocation } from '../../navigation/source_location';
 import { luaSourceLocation } from '../../../language/lua/source_location';

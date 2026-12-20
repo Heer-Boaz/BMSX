@@ -1,5 +1,5 @@
-import { DEFAULT_LUA_BUILTIN_FUNCTIONS } from 'bmsx/toolchain/ts/lua/builtin_descriptors';
-import type { LuaBuiltinDescriptor } from 'bmsx/toolchain/ts/lua/semantic_contracts';
+import { DEFAULT_LUA_BUILTIN_FUNCTIONS } from 'bmsx-sdk/toolchain/ts/lua/builtin_descriptors';
+import type { LuaBuiltinDescriptor } from 'bmsx-sdk/toolchain/ts/lua/semantic_contracts';
 
 const builtinMetadataByName = new Map<string, LuaBuiltinDescriptor>();
 export const luaBuiltinMetadata: ReadonlyMap<string, LuaBuiltinDescriptor> = builtinMetadataByName;

@@ -1,4 +1,4 @@
-import type { RomEntry, RomEntryRange } from 'bmsx/toolchain/ts/rompack/rom_inspection';
+import type { RomEntry, RomEntryRange } from 'bmsx-sdk/toolchain/ts/rompack/rom_inspection';
 import type { RomAsset } from './assets';
 
 /** A resource as a ROM entry: its data, a model's texture and an image's collision shape are its ranges. */

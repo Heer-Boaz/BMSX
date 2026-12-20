@@ -1,6 +1,6 @@
-import type { LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { LuaRelocationAnalysis, type LuaRelocationBindingChange } from 'bmsx/toolchain/ts/lua/semantic/relocation';
-import { sourcePositionInRange } from 'bmsx/toolchain/ts/lua/semantic/source_range';
+import type { LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { LuaRelocationAnalysis, type LuaRelocationBindingChange } from 'bmsx-sdk/toolchain/ts/lua/semantic/relocation';
+import { sourcePositionInRange } from 'bmsx-sdk/toolchain/ts/lua/semantic/source_range';
 import type { BehaviorSourceDocument } from './model';
 import type { BehaviorTreeSourceAttachmentGroup, BehaviorTreeSourceList, BehaviorTreeSourceMember, BehaviorTreeSourceNode } from './behavior_tree_model';
 import { SourceTableIssue } from './source';

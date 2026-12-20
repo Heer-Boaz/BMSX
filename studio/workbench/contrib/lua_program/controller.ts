@@ -1,5 +1,5 @@
-import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import { CARTRIDGE_RESOURCE_DOMAIN, resourceIdentityEquals, type ResourceDomain, type ResourceIdentity, type RuntimeResource } from '../../../common/resource';
 import { editorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';

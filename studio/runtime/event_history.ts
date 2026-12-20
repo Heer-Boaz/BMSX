@@ -1,6 +1,6 @@
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import type { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
-import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32ToolingImageForDomain, type Blua32ToolingMedia } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import { bindFunctionProbe, type FunctionProbeBinding } from './function_probe';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';

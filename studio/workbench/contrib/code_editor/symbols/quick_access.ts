@@ -1,6 +1,6 @@
 import type { CodeEditorPane } from '../editor_pane';
 import type { EditorLuaSymbolEntry } from '../../../../editor/contrib/intellisense/engine';
-import { symbolKindLabel } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { symbolKindLabel } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import { listGlobalLuaSymbols, listLuaSymbols } from '../../../../editor/contrib/intellisense/engine';
 import { subscribeToLuaModelChanges } from '../../../../editor/contrib/intellisense/model_lifetime';
 import { editorTextModelService } from '../../../../editor/model/model_service';

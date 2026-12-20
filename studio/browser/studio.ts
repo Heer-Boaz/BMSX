@@ -35,7 +35,7 @@ import { prepareWorkbenchRuntime } from '../workbench/machine_runtime';
 import { persistWorkspaceSessionLocally } from '../workbench/workspace/storage';
 import { runWorkbenchHostFrame } from '../workbench/host_frame';
 import { createBrowserMachine, runBrowserFrames } from 'bmsx-hosts/browser/machine';
-import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romCompanion } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
 declare const BMSX_BROWSER_DEBUG: boolean;

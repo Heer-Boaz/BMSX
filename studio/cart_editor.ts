@@ -1,5 +1,5 @@
 import { fontScaleForPixelSize } from './editor/ui/view/font';
-import type { LuaCompileError } from 'bmsx/toolchain/ts/lua/errors';
+import type { LuaCompileError } from 'bmsx-sdk/toolchain/ts/lua/errors';
 import { SettingsPane, measureSettingsEditor } from './workbench/contrib/settings/editor_pane';
 import type { WorkbenchPreferences } from './workbench/services/preferences/preferences';
 import { WORKBENCH_PIXELS_PER_UNIT, workbenchPixelsPerUnit } from './workbench/common/display_scale';
@@ -118,7 +118,7 @@ import type { HostClock } from 'bmsx-hosts/common/clock';
 import { LogLevel, type LogOutput } from 'bmsx-hosts/common/log';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import { runtimeSourcesSupportIde, type RuntimeSourceState } from './runtime/sources';
-import { blua32ToolingImageForDomain } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32ToolingImageForDomain } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import type { WorkbenchDisplay, Viewport } from './common/viewport';
 import type { WorkspaceAllocation } from 'bmsx-hosts/common/workspace_display';
 import { api } from './runtime/overlay_api';

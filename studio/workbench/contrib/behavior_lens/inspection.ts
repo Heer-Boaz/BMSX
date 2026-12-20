@@ -1,4 +1,4 @@
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ResourceIdentity } from '../../../common/resource';
 import { uppercaseOutsideStrings } from '../../../common/text';
 import { readLuaSourceRange } from '../../../language/lua/source_edits';

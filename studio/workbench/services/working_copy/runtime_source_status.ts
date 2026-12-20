@@ -1,7 +1,7 @@
 import type { ResourceDomain } from '../../../common/resource';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import { getTextSnapshot } from '../../../editor/text/source_text';
-import { readBlua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 import type { Blua32SourceImage, RuntimeSourceState } from '../../../runtime/sources';
 
 export type RuntimeSourceStatus = 'applied' | 'pending' | 'untracked' | 'source_only';

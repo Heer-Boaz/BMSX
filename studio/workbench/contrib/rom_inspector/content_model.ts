@@ -2,7 +2,7 @@ import { formatNumberAsHex } from 'bmsx-common/byte_hex_string';
 import { HostBitmap } from 'bmsx-machine/render/host_overlay/bitmap';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from 'cartlib/tools/asset_image';
 import { decodeCollisionShapeVariant, type CollisionShapeVariant } from 'cartlib/tools/collision_shape_codec';
-import { indexBlua32FunctionInstructions } from 'bmsx/toolchain/ts/rompack/disassembler';
+import { indexBlua32FunctionInstructions } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
 import { WorkbenchImageViewport } from '../../ui/image_viewport';
 import type { InspectedProperty } from '../../ui/property_inspector/model';
 import type { RomInspectorByteRange, RomInspectorRow, RomInspectorSnapshot } from './model';

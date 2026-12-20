@@ -36,7 +36,7 @@ import type { LuaProgramController } from './controller';
 import type { LuaProgramInput } from './editor_input';
 import * as colors from '../../../common/constants';
 import { api } from '../../../runtime/overlay_api';
-import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { LuaSyntaxKind } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ActionStringTester } from '../scenario_lab/actionstring';
 import { truncateMeasuredText } from '../../../common/text';
 import { WorkbenchTooltip } from '../../ui/tooltip';

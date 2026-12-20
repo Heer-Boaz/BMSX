@@ -1,5 +1,5 @@
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ActionEffectSourceDefinition } from './action_effect_model';
 import type { BehaviorSourceRowKey } from './model';
 

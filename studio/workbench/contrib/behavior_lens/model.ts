@@ -1,6 +1,6 @@
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ResourceIdentity } from '../../../common/resource';
-import type { LuaFileSemanticRevision } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { LuaFileSemanticRevision } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import type { BehaviorTreeSourceDefinition } from './behavior_tree_model';
 import type { StateMachineSourceDefinition } from './state_machine_model';
 import type { ActionEffectSourceDefinition } from './action_effect_model';

@@ -1,9 +1,9 @@
-import { decodeBinary } from 'bmsx/common/serializer/binencoder';
-import { formatByteSize } from 'bmsx/common/byte_hex_string';
-import type { RomEntry } from 'bmsx/toolchain/ts/rompack/rom_inspection';
+import { decodeBinary } from 'bmsx-sdk/common/serializer/binencoder';
+import { formatByteSize } from 'bmsx-sdk/common/byte_hex_string';
+import type { RomEntry } from 'bmsx-sdk/toolchain/ts/rompack/rom_inspection';
 import { asciiWaveBraille } from './wave_art';
-import { buildPreviewSection, previewFixedLine, type RomEntryPreview, type RomEntryPreviewContext, type RomInspectorLayer } from 'bmsx/scripts/rominspector/entry_view';
-import type { RomInspectorLayerLoader } from 'bmsx/scripts/rominspector/inspector';
+import { buildPreviewSection, previewFixedLine, type RomEntryPreview, type RomEntryPreviewContext, type RomInspectorLayer } from 'bmsx-sdk/scripts/rominspector/entry_view';
+import type { RomInspectorLayerLoader } from 'bmsx-sdk/scripts/rominspector/inspector';
 import { decodeRomAssetImage, type RomTextureDecodeCache } from '../asset_image';
 import type { RomAsset } from '../assets';
 import { decodeCollisionShapeVariant, type CollisionShapeVariant } from '../collision_shape_codec';

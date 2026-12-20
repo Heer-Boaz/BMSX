@@ -1,4 +1,4 @@
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
 
 export type WordBounds = {
 	start: number;

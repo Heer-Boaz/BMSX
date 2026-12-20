@@ -5,7 +5,7 @@ import { valueNil, valueString } from 'bmsx-machine/machine/cpu/values/value';
 import { CpuExecutionResult } from 'bmsx-machine/machine/runtime/cpu_executor';
 import type { FrameState } from 'bmsx-machine/machine/runtime/frame/state';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
-import { buildModuleSlotName } from 'bmsx/toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from 'bmsx-sdk/toolchain/ts/lua/module_path';
 import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from './test_cartridge';
 
 const EXECUTION_SLOT = buildModuleSlotName(TEST_EXECUTION_MODULE_PATH);

@@ -7,9 +7,9 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { handleWorkspaceRequest } from '../server/workspace_api.mjs';
 import { HttpError } from '../server/http_security.mjs';
-import { prepareRomInputs } from 'bmsx/scripts/rompacker/build_inputs';
+import { prepareRomInputs } from 'bmsx-sdk/scripts/rompacker/build_inputs';
 import { captureAssetInputs } from 'cartlib/tools/inputs';
-import { collectCartSourceFiles } from 'bmsx/scripts/rompacker/cart_source_files';
+import { collectCartSourceFiles } from 'bmsx-sdk/scripts/rompacker/cart_source_files';
 import { DiskWorkspaceRecordProvider } from '../node/workspace_records';
 import { discoverWorkspaceSourceFiles } from '../workspace/source_files';
 

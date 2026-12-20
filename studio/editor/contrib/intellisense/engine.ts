@@ -5,9 +5,9 @@ import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { editorTextModelService } from '../../model/model_service';
-import type { LuaChunk } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaChunk } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
 import { clamp } from 'bmsx-common/clamp';
 import {
 	SuspendedGuestValueKind,
@@ -17,21 +17,21 @@ import { listLuaBuiltinDescriptors } from '../../../runtime/lua_builtins';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { formatValueSnapshot } from '../../../runtime/value_snapshot';
 import { readRuntimeLuaValue } from '../../../runtime/lua_inspection';
-import type { LuaDefinitionLocation, LuaMemberCompletion, LuaSymbolEntry } from 'bmsx/toolchain/ts/lua/semantic_contracts';
+import type { LuaDefinitionLocation, LuaMemberCompletion, LuaSymbolEntry } from 'bmsx-sdk/toolchain/ts/lua/semantic_contracts';
 import { ensureCursorVisible, updateDesiredColumn } from '../../ui/view/caret/caret';
 import { editorRuntimeState } from '../../common/runtime_state';
 import { clearEditorPointerSelectionState } from '../../../input/pointer/state';
 import { parseLuaIdentifierChain } from '../../../language/lua/identifier_chain';
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import { getOrCreateSemanticProject } from './semantic/workspace/state';
-import { semanticSymbolKindToLuaSymbolKind } from 'bmsx/toolchain/ts/lua/semantic/common';
+import { semanticSymbolKindToLuaSymbolKind } from 'bmsx-sdk/toolchain/ts/lua/semantic/common';
 import { getLuaTextContext, LuaTextContext } from '../../../common/text';
 import type { EditorContextToken, LuaCompletionItem } from '../../../common/models';
 import {
 	type ResourceIdentity,
 	resourceIdentityKey,
 } from '../../../common/resource';
-import { KEYWORDS, isLuaTrivia, LuaTokenType, type LuaToken } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { KEYWORDS, isLuaTrivia, LuaTokenType, type LuaToken } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
 import type { TextBuffer } from '../../text/text_buffer';
 import { clearSingleCursorSelection } from '../../editing/cursor/state';
 import { queryDefinitionsAt } from '../definitions/query';

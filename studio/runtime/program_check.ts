@@ -1,11 +1,11 @@
-import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledCartProgram } from 'bmsx/toolchain/ts/lua/compiler';
-import type { OptimizationLevel } from 'bmsx/toolchain/ts/lua/compiler/optimizer';
-import type { TraceStatementSelection } from 'bmsx/toolchain/ts/lua/compiler/trace_statement';
-import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
-import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from 'bmsx/toolchain/ts/lua/errors';
-import type { Blua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
-import type { ProgramDataObject } from 'bmsx/toolchain/ts/lua/compiler/program_object';
-import { linkCartBlua32Image, type LinkedCartBlua32Image } from 'bmsx/toolchain/ts/rompack/blua32_linker';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject, type CompiledCartProgram } from 'bmsx-sdk/toolchain/ts/lua/compiler';
+import type { OptimizationLevel } from 'bmsx-sdk/toolchain/ts/lua/compiler/optimizer';
+import type { TraceStatementSelection } from 'bmsx-sdk/toolchain/ts/lua/compiler/trace_statement';
+import { parseLuaChunk } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
+import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import type { Blua32BiosImports } from 'bmsx-sdk/toolchain/ts/rompack/blua32_bios_imports';
+import type { ProgramDataObject } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
+import { linkCartBlua32Image, type LinkedCartBlua32Image } from 'bmsx-sdk/toolchain/ts/rompack/blua32_linker';
 import { collectProgramSources, type ProgramSourceModule, type ProgramSourceText } from './program_sources';
 
 /** How the Studio builds an image from a program: the build and the Studio's problems compile it alike. */

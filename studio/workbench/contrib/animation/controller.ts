@@ -1,5 +1,5 @@
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { editorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import type { TrackedTextRange } from '../../../editor/text/text_change';
@@ -8,8 +8,8 @@ import { luaSourceRangeMatchesTextRange, luaSourceRangeToTextRange } from '../..
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { resolveLuaTextFileModel } from '../../services/working_copy/text_file_model';
 import { resourceIdentityEquals, resourceIdentityKey, type ResourceIdentity, type RuntimeResource } from '../../../common/resource';
-import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { EditorGroupView, EditorTabOpenOptions } from '../../services/editor/editor_group';
 import type { PreparedEditorInput } from '../../services/editor/editor_opening';
 import type { QuickInputController } from '../../services/quick_input/controller';

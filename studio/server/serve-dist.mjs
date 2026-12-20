@@ -28,7 +28,7 @@ import { StudioBuildJobs } from '../node/builds/jobs.ts';
 import { handleBuildRequest } from '../node/builds/api.ts';
 import { WorkspaceProjects } from '../node/workspace/projects.ts';
 import { handleProjectRequest } from '../node/workspace/projects_api.ts';
-import { romFileName } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romFileName } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 
 const distribution = import.meta.studio;
 const { values } = parseArgs({ options: {

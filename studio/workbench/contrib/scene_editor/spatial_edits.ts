@@ -1,7 +1,7 @@
-import { LuaSyntaxKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import { formatLuaNumberExpression, readLuaEncodedNumber } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import { quoteLuaByteString, quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
+import { LuaSyntaxKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import { formatLuaNumberExpression, readLuaEncodedNumber } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import { quoteLuaByteString, quoteLuaString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
 import type { TextBuffer } from '../../../editor/text/text_buffer';
 import { createLuaStringValueEdit, createLuaTableFieldNumberEdits, createLuaTableFieldRemovalEdits,

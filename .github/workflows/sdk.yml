@@ -76,7 +76,7 @@ jobs:
           # A rerun of an old workflow must not rewind the release.
           test "$(gh api "repos/$GITHUB_REPOSITORY/compare/dev...$GITHUB_SHA" --jq .behind_by)" = 0
           test -s kit/bmsx-studio-chat-win32-x64.tgz
-          mv dist/release/bmsx-0.0.0.tgz kit/bmsx.tgz
+          mv dist/release/bmsx-sdk-0.0.0.tgz kit/bmsx-sdk.tgz
           mv cartlib/dist/cartlib-0.0.0.tgz kit/cartlib.tgz
           mv dist/release/bmsx-web-0.0.0.tgz kit/bmsx-web.tgz
           mv dist/release/bmsx-studio-0.0.0.tgz kit/bmsx-studio.tgz

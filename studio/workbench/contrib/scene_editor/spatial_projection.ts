@@ -1,6 +1,6 @@
-import { LuaSyntaxKind, type LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { LuaSyntaxKind, type LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import { appendAffine2, relativeAffine2 } from '../../../common/affine2';
 import { appendAffine3, relativeAffine3 } from 'bmsx-common/affine3';
 import type { EditorTextEdit } from '../../../editor/model/text_model';

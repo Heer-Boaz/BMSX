@@ -10,7 +10,7 @@ import {
 	type StackTraceFrame,
 	type CapturedLuaStack,
 } from './stack_trace';
-import { blua32FunctionIndexAtAddress } from 'bmsx/toolchain/ts/rompack/blua32_image';
+import { blua32FunctionIndexAtAddress } from 'bmsx-sdk/toolchain/ts/rompack/blua32_image';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { SuspendedGuestSession } from './suspended_guest';

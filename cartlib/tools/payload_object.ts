@@ -1,4 +1,4 @@
-import type { ProgramDataObject, ProgramStorageSymbol } from 'bmsx/toolchain/ts/lua/compiler/program_object';
+import type { ProgramDataObject, ProgramStorageSymbol } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
 import { assetIsRawPayload, romAssetSymbolName, romModelImagesSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
 

@@ -2,7 +2,7 @@ import { RuntimeDebuggerResumeMode as Mode } from '../../../runtime/source_debug
 import { openCompiledDebugSources } from '../debugger/compiled_sources';
 import type { PlayController } from '../play/controller';
 import type { ScenarioTestModule, ScenarioTestNodeId, ScenarioTestRoot } from '../../../testing/scenario/test_collection';
-import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
+import { LuaSyntaxError } from 'bmsx-sdk/toolchain/ts/lua/errors';
 import { subscribeToLuaModelChanges } from '../../../editor/contrib/intellisense/model_lifetime';
 import { createBehaviorQuickPickItem } from '../behavior_lens/quick_access';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';

@@ -1,6 +1,6 @@
 import type { Worker } from 'node:worker_threads';
 import type { IDisposable } from '../common/lifecycle';
-import type { LuaDiagnostic } from 'bmsx/toolchain/ts/lua/errors';
+import type { LuaDiagnostic } from 'bmsx-sdk/toolchain/ts/lua/errors';
 import type { ProgramCheck } from '../runtime/program_check';
 import { ProgramCheckRequests, type ProgramCheckEngine, type ProgramCheckReply } from '../workbench/services/diagnostics/program_check_engine';
 

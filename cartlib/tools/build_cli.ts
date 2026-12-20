@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { spawnSync } from 'cross-spawn';
-import { reportBuildDiagnostics } from 'bmsx/scripts/lib/build_reporter';
+import { reportBuildDiagnostics } from 'bmsx-sdk/scripts/lib/build_reporter';
 import { CART_ASSETS_DIRECTORY, convertCartAssets } from './build';
 import { CART_RESOURCES_FILE } from './resources';
 

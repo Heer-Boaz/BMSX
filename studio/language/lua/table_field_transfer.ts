@@ -1,6 +1,6 @@
-import type { LuaChunk, LuaTableConstructorExpression, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { getLuaTableFieldTriviaSpan } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import { findLuaTokenAfterPosition, luaTokenLeadingTriviaStart } from 'bmsx/toolchain/ts/lua/syntax/token_navigation';
+import type { LuaChunk, LuaTableConstructorExpression, LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { getLuaTableFieldTriviaSpan } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import { findLuaTokenAfterPosition, luaTokenLeadingTriviaStart } from 'bmsx-sdk/toolchain/ts/lua/syntax/token_navigation';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import type { TextBuffer } from '../../editor/text/text_buffer';
 import type { TrackedTextRange } from '../../editor/text/text_change';

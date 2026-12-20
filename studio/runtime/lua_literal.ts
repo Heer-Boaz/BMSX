@@ -1,9 +1,9 @@
 import { valueFromTag, ValueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
 import { valueBool, valueInteger, valueNil, valueString, valueTable } from 'bmsx-machine/machine/cpu/values/value';
-import { evaluateNumberUnary } from 'bmsx/toolchain/ts/lua/number';
-import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
-import { LuaSyntaxKind, LuaTableFieldKind, LuaUnaryOperator, type LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { evaluateNumberUnary } from 'bmsx-sdk/toolchain/ts/lua/number';
+import { parseLuaChunk } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
+import { LuaSyntaxKind, LuaTableFieldKind, LuaUnaryOperator, type LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 
 export type PreparedLuaLiteral = (cpu: CPU) => Value;
 

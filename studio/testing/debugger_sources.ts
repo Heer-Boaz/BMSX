@@ -1,7 +1,7 @@
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
-import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import type { Blua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import type { BuiltFixtureProgram } from './fixture_media';
-import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 import { bindSourceBreakpoints, type SourceBreakpoint } from '../runtime/source_breakpoints';
 
 type DebugSource = { domain: ExecutionDomainId; module: string; image: Blua32ToolingImage; record: Blua32CompiledSource; points: SourceBreakpoint[] };

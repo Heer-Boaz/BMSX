@@ -4,7 +4,7 @@ import {
 	GX_GPU_TEXTURE_MODE_PALETTE8,
 	GX_GPU_CLUT_4BIT_WORDS,
 	GX_GPU_CLUT_8BIT_WORDS,
-} from 'bmsx/spec/gx/gp0';
+} from 'bmsx-sdk/spec/gx/gp0';
 const GX_PALETTE4_PIXELS_PER_WORD = 4;
 
 export type GxTextureShape = {

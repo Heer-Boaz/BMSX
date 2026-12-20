@@ -1,26 +1,26 @@
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { valueInteger } from 'bmsx-machine/machine/cpu/values/value';
-import { buildModuleSlotName } from 'bmsx/toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from 'bmsx-sdk/toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from 'bmsx-spec/blua32/image_format';
-import { blua32FunctionIndexAtAddress } from 'bmsx/toolchain/ts/rompack/blua32_image';
-import { blua32ToolingImageForDomain } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32FunctionIndexAtAddress } from 'bmsx-sdk/toolchain/ts/rompack/blua32_image';
+import { blua32ToolingImageForDomain } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import {
 	blua32CaptureLocation, blua32InlineCallSitesAtPc, blua32OuterDeclarationInScope, blua32SourceRangeAtPc, blua32SlotLiveAtPc,
 	type Blua32LocalSlotDebug, type Blua32StaticDeclarationDebug,
-} from 'bmsx/toolchain/ts/rompack/blua32_symbols';
-import { inlineCallSiteChainStartsWith, resolveInlineLocalContextRange } from 'bmsx/toolchain/ts/lua/compiler/inline_debug';
-import { StaticDeclarationKind } from 'bmsx/toolchain/ts/lua/compiler/declaration_kind';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { findLuaSemanticOccurrenceAt } from 'bmsx/toolchain/ts/lua/semantic/position_query';
-import { findLuaLexicalBindingAt } from 'bmsx/toolchain/ts/lua/semantic/scope_query';
-import { isLuaStaticDeclaration } from 'bmsx/toolchain/ts/lua/semantic/static_declarations';
-import { compareSourcePosition, sourcePositionInRange } from 'bmsx/toolchain/ts/lua/semantic/source_range';
-import { sourceRangesEqual, type SourcePosition, type SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+} from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
+import { inlineCallSiteChainStartsWith, resolveInlineLocalContextRange } from 'bmsx-sdk/toolchain/ts/lua/compiler/inline_debug';
+import { StaticDeclarationKind } from 'bmsx-sdk/toolchain/ts/lua/compiler/declaration_kind';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { findLuaSemanticOccurrenceAt } from 'bmsx-sdk/toolchain/ts/lua/semantic/position_query';
+import { findLuaLexicalBindingAt } from 'bmsx-sdk/toolchain/ts/lua/semantic/scope_query';
+import { isLuaStaticDeclaration } from 'bmsx-sdk/toolchain/ts/lua/semantic/static_declarations';
+import { compareSourcePosition, sourcePositionInRange } from 'bmsx-sdk/toolchain/ts/lua/semantic/source_range';
+import { sourceRangesEqual, type SourcePosition, type SourceRange } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import { SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type ResourceIdentity } from '../common/resource';
 import type { ValueSnapshot } from './value_snapshot';
 import type { RuntimeCpuFaultFrame, RuntimeFaultState } from './fault_state';
 import { Blua32GlobalRegisterFile, type Blua32Image, type Blua32SourceImage, type RuntimeSourceState, type RuntimeInstalledSourceState } from './sources';
-import { readBlua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 import type { SuspendedGuestRead, SuspendedGuestSession, SuspendedGuestValue, RuntimeFunctionLocationBuffer } from './suspended_guest';
 import type { RuntimeStackFrame } from './stack_trace';
 

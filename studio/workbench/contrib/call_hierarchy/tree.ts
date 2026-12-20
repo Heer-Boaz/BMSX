@@ -1,7 +1,7 @@
 import type { ResourceIdentity } from '../../../common/resource';
 import { computeSourceLabel } from '../../../common/paths';
 import { CallHierarchyDirection, type CallHierarchyModel, type CallHierarchyNode } from '../../../editor/contrib/call_hierarchy/model';
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { ScrollableWorkbenchTree } from '../../ui/scrollable_tree';
 import { appendWorkbenchTreeNode, navigateWorkbenchTree, rebuildWorkbenchTreeRows, setWorkbenchTreeCollapsed,
 	WorkbenchTreeNavigationResult, type WorkbenchTreeNavigation, type WorkbenchTreeNode } from '../../ui/tree_view';

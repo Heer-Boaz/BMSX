@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CORPUS, REFUSED } from 'bmsx/toolchain/corpus';
+import { CORPUS, REFUSED } from 'bmsx-sdk/toolchain/corpus';
 import { admitTestCartridgeContext, createTestBiosRuntimeSourceState } from './helpers/runtime_sources';
 import { createTestProgramCheckEngine } from './helpers/program_check';
 import { registerLuaSourceRecord, type LuaSourceRegistry } from '../runtime/source_registry';
@@ -9,9 +9,9 @@ import { editorTextModelService as models } from '../editor/model/model_service'
 import { ResourceDiagnosticsService } from '../workbench/services/diagnostics/resource_diagnostics';
 import { compileCartBlua32Image } from '../runtime/program_check';
 import { VirtualHeadlessClock } from 'bmsx-hosts/node/headless/clock';
-import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
-import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from 'bmsx/toolchain/ts/lua/errors';
-import { readBlua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
+import { parseLuaChunk } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
+import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import { readBlua32BiosImports } from 'bmsx-sdk/toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 

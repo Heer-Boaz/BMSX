@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romCompanion } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import type { RomBuildFiles } from './media';
 import { CART_RESOURCES_FILE } from './resources';
 

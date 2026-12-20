@@ -189,7 +189,7 @@ npm run build:cart -- carts/bricklane --debug
 
 Pack the releases a cart project builds with, outside a BMSX checkout:
 
-- `npm run build:product -- --target toolchain` packs `dist/release/bmsx-0.0.0.tgz`: the ROM
+- `npm run build:product -- --target toolchain` packs `dist/release/bmsx-sdk-0.0.0.tgz`: the ROM
   builder and inspector, the modules cartlib's tools are built from, and the BIOS builds carts link
   against.
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
@@ -209,7 +209,7 @@ tool, then builds from its own folder:
 
 ```bash
 npm install <path>/cartlib-0.0.0.tgz
-npm install --save-dev <path>/bmsx-0.0.0.tgz
+npm install --save-dev <path>/bmsx-sdk-0.0.0.tgz
 npx cartlib-build --debug
 ```
 
@@ -261,7 +261,7 @@ package versions. From a cartlib project with `allow-remote=root` in `.npmrc`:
 
 ```bash
 kit=https://github.com/Heer-Boaz/BMSX/releases/download/dev
-npm install --no-save --prefer-online "$kit/bmsx.tgz" "$kit/cartlib.tgz" "$kit/bmsx-headless.tgz"
+npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/cartlib.tgz" "$kit/bmsx-headless.tgz"
 npm run build
 ```
 
@@ -286,7 +286,7 @@ npm run build
 
 Repeat the install to pick up rebuilt tarballs. This leaves the lockfile alone:
 `npm ci` restores the pinned kit, not the local one. When the language changes,
-update both `bmsx` (cart compiler) and `bmsx-headless` (the test compiler), and
+update both `bmsx-sdk` (cart compiler) and `bmsx-headless` (the test compiler), and
 install a matching cartlib if the game uses it.
 
 **Working on the SDK itself (Linux/WSL).** To use sources directly, build the BIOS
@@ -303,7 +303,7 @@ host or test runner; the existing link follows the rebuilt directory. `npm ci` r
 the project's pinned dependencies. With the same npm prefix, relink by name:
 
 ```bash
-npm link --offline bmsx cartlib bmsx-headless bmsx-libretro-linux-x64 bmsx-snesmini
+npm link --offline bmsx-sdk cartlib bmsx-headless bmsx-libretro-linux-x64 bmsx-snesmini
 ```
 
 Studio's build jobs publish their builds in `.bmsx/builds` and keep the current build of

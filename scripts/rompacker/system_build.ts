@@ -22,5 +22,5 @@ export function toolchainIdentity(): string {
  * build:bios`) into its dist/system, wherever the build runs. */
 // disable-next-line single_line_method_pattern -- the seam a toolchain release replaces with its shipped BIOS.
 export function toolchainBios(debug: boolean): string {
-	return join(dirname(createRequire(import.meta.url).resolve('bmsx/package.json')), 'dist', 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`);
+	return join(dirname(createRequire(import.meta.url).resolve('bmsx-sdk/package.json')), 'dist', 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`);
 }

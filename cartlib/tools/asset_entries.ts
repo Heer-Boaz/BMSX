@@ -1,4 +1,4 @@
-import { readLE32 } from 'bmsx/common/endian';
+import { readLE32 } from 'bmsx-sdk/common/endian';
 import { GEO_COLLISION_OUTPUT_BYTES_OFFSET } from './collision_shape_codec';
 import { type RomAsset } from './assets';
 

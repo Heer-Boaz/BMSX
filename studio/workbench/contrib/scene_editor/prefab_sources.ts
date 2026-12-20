@@ -1,6 +1,6 @@
-import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
 import { LuaSourceReader } from '../../../language/lua/source_reader';
 
 const PREFAB_DEFINE: LuaModuleImportTarget = { module: 'cartlib/world/prefab', memberPath: ['define'] };

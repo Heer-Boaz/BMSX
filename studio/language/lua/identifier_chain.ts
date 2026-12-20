@@ -1,4 +1,4 @@
-import { isLuaIdentifier } from 'bmsx/toolchain/ts/lua/syntax/identifier';
+import { isLuaIdentifier } from 'bmsx-sdk/toolchain/ts/lua/syntax/identifier';
 
 export function parseLuaIdentifierChain(expression: string): string[] {
 	if (!expression) {

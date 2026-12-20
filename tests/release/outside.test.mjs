@@ -10,10 +10,10 @@ import { buildWithStudio } from './studio.mjs';
 // alone: no BMSX checkout, no cartlib sources, no Git. Each must equal the repository's build and
 // play. `npm test -- release` packs the releases first.
 const repository = resolve(import.meta.dirname, '../..');
-const toolchain = join(repository, 'dist/release/bmsx-0.0.0.tgz');
+const toolchain = join(repository, 'dist/release/bmsx-sdk-0.0.0.tgz');
 const studio = join(repository, 'dist/release/bmsx-studio-0.0.0.tgz');
 const headless = join(repository, 'dist/release/bmsx-headless-0.0.0.tgz');
-const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}`,
+const TOOLS = { 'bmsx-sdk': `file:${toolchain}`, 'bmsx-headless': `file:${headless}`,
 	'bmsx-web': `file:${join(repository, 'dist/release/bmsx-web-0.0.0.tgz')}` };
 // What a cart's checkout does not hold: installed packages and build output.
 const NOT_CHECKED_IN = new Set(['node_modules', '.bmsx', 'dist']);
@@ -96,7 +96,7 @@ test('cartlib releases from its own checkout with the installed BMSX release alo
 	const checkout = join(root, 'cartlib');
 	run('git', ['init', '--quiet'], checkout);
 	const manifest = JSON.parse(await readFile(join(checkout, 'package.json'), 'utf8'));
-	manifest.dependencies.bmsx = `file:${toolchain}`;
+	manifest.dependencies['bmsx-sdk'] = `file:${toolchain}`;
 	await writeFile(join(checkout, 'package.json'), JSON.stringify(manifest));
 	for (const command of [['install', '--offline', '--no-audit', '--no-fund'], ['run', 'typecheck'], ['test'], ['run', 'release']]) run('npm', command, checkout);
 	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${join(checkout, 'dist/cartlib-0.0.0.tgz')}` },

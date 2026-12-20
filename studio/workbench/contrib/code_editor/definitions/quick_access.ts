@@ -1,8 +1,8 @@
 import type { CodeEditorPane } from '../editor_pane';
 import { queryDefinitionsAt, type LuaDefinitionTarget } from '../../../../editor/contrib/definitions/query';
 import { showEditorMessage } from '../../../../common/feedback_state';
-import { semanticSymbolKindToLuaSymbolKind } from 'bmsx/toolchain/ts/lua/semantic/common';
-import { symbolKindLabel } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { semanticSymbolKindToLuaSymbolKind } from 'bmsx-sdk/toolchain/ts/lua/semantic/common';
+import { symbolKindLabel } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import { subscribeToLuaModelChanges } from '../../../../editor/contrib/intellisense/model_lifetime';
 import { editorTextModelService } from '../../../../editor/model/model_service';
 import { navigateToLuaDefinition } from '../../../ui/code_tab/activation';

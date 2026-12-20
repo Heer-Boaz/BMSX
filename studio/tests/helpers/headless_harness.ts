@@ -13,10 +13,10 @@ import {
 } from '../../runtime/sources';
 import type { RuntimeIdeState } from '../../workbench/state';
 import type { StackTraceFrame } from '../../runtime/stack_trace';
-import { blua32ToolingImageForDomain } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32ToolingImageForDomain } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import type { EditorCommandId } from '../../common/commands';
 import type { ContextMenuController } from '../../workbench/services/context_menu/controller';
-import type { LuaSignatureHelp } from 'bmsx/toolchain/ts/lua/semantic/signature_help';
+import type { LuaSignatureHelp } from 'bmsx-sdk/toolchain/ts/lua/semantic/signature_help';
 import { getActiveCodeTabContext } from '../../workbench/ui/code_tab/contexts';
 import type { CodeHoverTooltip } from '../../editor/contrib/hover/state';
 import type { CodeTabContext } from '../../workbench/ui/code_tab/model';

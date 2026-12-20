@@ -1,5 +1,5 @@
-import { stepBadp } from 'bmsx/common/badp_decoder';
-import { readI16LE } from 'bmsx/common/endian';
+import { stepBadp } from 'bmsx-sdk/common/badp_decoder';
+import { readI16LE } from 'bmsx-sdk/common/endian';
 import type { PackedAudioMeta } from '../assets';
 
 export function decodeAudioPreviewToPcm(bytes: Uint8Array, meta: PackedAudioMeta) {

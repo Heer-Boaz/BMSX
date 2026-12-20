@@ -11,7 +11,7 @@ import {
 	gxTextureFitsPalette4,
 } from '../tools/gx_texture_codec';
 import { gxImagePage } from '../tools/gp0_encode';
-import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-sdk/spec/gx/gp0';
 import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';

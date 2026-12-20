@@ -6,11 +6,11 @@ import { applyAllWorkspaceSourceOverrides, applyLuaTextModelSources } from '../.
 import type { LuaTextModelSourceSnapshot } from '../working_copy/lua_sources';
 import type { WorkspaceRecord } from '../../../workspace/records';
 import { buildFixtureProgram, type BuiltFixtureProgram, type FixtureMedia } from '../../../testing/fixture_media';
-import type { ScenarioTestSource } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import type { ScenarioTestSource } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
 import type { TestCartridgeSourceInput } from '../../../testing/test_cartridge';
-import { loadBlua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { ROM_GENERATED_MODULE_PATHS } from 'bmsx/toolchain/ts/rompack/generated_modules';
+import { loadBlua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
+import { ROM_GENERATED_MODULE_PATHS } from 'bmsx-sdk/toolchain/ts/rompack/generated_modules';
 import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 

@@ -1,5 +1,5 @@
-import type { LuaTableConstructorExpression, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { LuaTableConstructorExpression, LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import type { LuaSourceReader, LuaWrittenProducer } from '../../../language/lua/source_reader';
 import type { AnimationKeyIndex } from './key_index';
 

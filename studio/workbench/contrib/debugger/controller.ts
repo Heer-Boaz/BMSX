@@ -8,7 +8,7 @@ import type { CartEditor } from '../../../cart_editor';
 import type { CodeEditorControl } from '../../../editor/ui/code_editor_control';
 import {
 	blua32SourceRangeAtPc,
-} from 'bmsx/toolchain/ts/rompack/blua32_symbols';
+} from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { focusCapturedRuntimeSource, setExecutionStopHighlightForCurrentContext } from '../../../runtime_error/navigation';
 import { editorTextModelService } from '../../../editor/model/model_service';

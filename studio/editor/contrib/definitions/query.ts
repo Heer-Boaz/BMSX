@@ -5,9 +5,9 @@ import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { CodeEditorContext } from '../../ui/code_editor_state';
 import { buildEditorSemanticFrontend } from '../intellisense/frontend';
 import { definitionLocationFromSourceRange } from '../../navigation/source_range';
-import type { LuaDefinitionLocation } from 'bmsx/toolchain/ts/lua/semantic_contracts';
-import type { SemanticSymbolKind } from 'bmsx/toolchain/ts/lua/semantic/symbols';
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaDefinitionLocation } from 'bmsx-sdk/toolchain/ts/lua/semantic_contracts';
+import type { SemanticSymbolKind } from 'bmsx-sdk/toolchain/ts/lua/semantic/symbols';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 
 export type LuaDefinitionTarget = {
 	location: LuaDefinitionLocation;

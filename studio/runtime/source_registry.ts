@@ -5,19 +5,19 @@ import {
 	GX_REGISTER_MODULE_PATH,
 	GX_REGISTER_SOURCE_PATH,
 	ROM_GENERATED_MODULE_PATHS,
-} from 'bmsx/toolchain/ts/rompack/generated_modules';
+} from 'bmsx-sdk/toolchain/ts/rompack/generated_modules';
 import { DATA_MODULE_PATH } from 'cartlib/tools/asset_symbols';
-import { GX_DISPLAY_PRESET_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_display_preset_module';
-import { GX_REGISTER_MODULE_SOURCE } from 'bmsx/toolchain/ts/rompack/gx_register_module';
+import { GX_DISPLAY_PRESET_MODULE_SOURCE } from 'bmsx-sdk/toolchain/ts/rompack/gx_display_preset_module';
+import { GX_REGISTER_MODULE_SOURCE } from 'bmsx-sdk/toolchain/ts/rompack/gx_register_module';
 import type {
 	CartridgeIndex,
 	RomLuaAsset,
 } from 'cartlib/tools/assets';
 import type { RomImageDomain } from 'bmsx-spec/rompack/image';
 import { utf8FatalDecoder } from 'bmsx-common/serializer/binencoder';
-import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
-import type { Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
-import { isScenarioTestAsset } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import { toLuaModulePath } from 'bmsx-sdk/toolchain/ts/lua/module_path';
+import type { Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
+import { isScenarioTestAsset } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 
 /** Authoring role; importing a library does not change its role or packed provenance. */
 export type LuaSourceKind = 'project' | 'library' | 'source-only';

@@ -1,5 +1,5 @@
 import type { SceneAssetSources } from './asset_sources';
-import { readLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
+import { readLuaNumberExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { readSceneConstructorNumber, type SceneConstructorInputs, type SceneConstructorSource } from './constructor_inputs';
 import type { SceneSpriteAnimationSource } from './sprite_animation_source';

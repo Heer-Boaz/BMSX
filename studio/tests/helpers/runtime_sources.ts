@@ -20,7 +20,7 @@ import type {
 } from 'cartlib/tools/assets';
 import type { RomImageDomain } from 'bmsx-spec/rompack/image';
 import type { RomToolingLayer } from 'cartlib/tools/loader';
-import { writeCartRomHeader } from 'bmsx/toolchain/ts/rompack/header_encode';
+import { writeCartRomHeader } from 'bmsx-sdk/toolchain/ts/rompack/header_encode';
 
 class TestInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {

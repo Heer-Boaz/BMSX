@@ -4,7 +4,7 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
+import { parseCartridgePackage } from 'bmsx-sdk/spec/rompack/image';
 import { parseCartridgeIndex } from '../tools/loader';
 
 test('the CLI publishes external source-free resources as the cartridge its manifest names, even system', async t => {

@@ -1,6 +1,6 @@
-import { readLuaNumberLiteral } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import { parseLuaExpressionSource } from 'bmsx/toolchain/ts/lua/analysis/parse';
-import { findNamedLuaTableField } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import { readLuaNumberLiteral } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import { parseLuaExpressionSource } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
+import { findNamedLuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
 import { readLuaSourceRange, createLuaTableFieldNumberEdits, createLuaTableFieldRemovalEdits, luaSourceRangeToTextRange } from '../../../language/lua/source_edits';
 import { createLuaTableFieldsInsertionEdits, validateLuaTableFieldExpression, formatLuaTableFieldSource } from '../../../language/lua/table_field_insertion';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
@@ -12,8 +12,8 @@ import type { AnimationKeySource, AnimationClipSource, AnimationKeyUnit, Animati
 import type { AnimationCurveField } from './curve';
 import { ANIMATION_TRACK_TEMPLATES } from './track_templates';
 import { createLuaTableFieldMoveEdits } from '../../../language/lua/table_field_moves';
-import type { LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
+import type { LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { quoteLuaString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import type { LuaFieldValueEdit } from '../../../language/lua/field_value_edit';
 import type { AnimationProperty } from './details';

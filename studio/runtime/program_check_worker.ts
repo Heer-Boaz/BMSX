@@ -1,4 +1,4 @@
-import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
+import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx-sdk/toolchain/ts/rompack/blua32_bios_imports';
 import type { ProgramCheckReply, ProgramCheckRequest } from '../workbench/services/diagnostics/program_check_engine';
 import { checkProgram } from './program_check';
 

@@ -2,7 +2,7 @@
 	"name": "studio",
 	"private": true,
 	"dependencies": {
-		"bmsx": "file:..",
+		"bmsx-sdk": "file:..",
 		"bmsx-common": "file:../machine/ts/common",
 		"bmsx-hosts": "file:../hosts",
 		"bmsx-machine": "file:../machine/ts",

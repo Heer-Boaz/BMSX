@@ -1,6 +1,6 @@
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { readLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { readLuaNumberExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import type { SceneSourceAffine } from './model';
 

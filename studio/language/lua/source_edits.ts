@@ -1,5 +1,5 @@
-import { numberConstantFromHost, numberConstantValue, evaluateNumberUnary, type NumberConstant } from 'bmsx/toolchain/ts/lua/number';
-import { LuaSourceLocations } from 'bmsx/toolchain/ts/lua/syntax/source_locations';
+import { numberConstantFromHost, numberConstantValue, evaluateNumberUnary, type NumberConstant } from 'bmsx-sdk/toolchain/ts/lua/number';
+import { LuaSourceLocations } from 'bmsx-sdk/toolchain/ts/lua/syntax/source_locations';
 import {
 	LuaSyntaxKind, LuaUnaryOperator,
 	type LuaNumericLiteralExpression,
@@ -10,19 +10,19 @@ import {
 	type LuaSourceRange,
 	type LuaTableField,
 	type LuaExpression,
-} from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { findLuaTableFieldSeparator } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import { quoteLuaByteString, quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
-import { formatLuaNumberConstant, luaNumericLiteral, readLuaEncodedNumber, readLuaNumberLiteral } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
-import type { LuaTokenSequence } from 'bmsx/toolchain/ts/lua/syntax/token_sequence';
+} from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { findLuaTableFieldSeparator } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import { quoteLuaByteString, quoteLuaString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
+import { formatLuaNumberConstant, luaNumericLiteral, readLuaEncodedNumber, readLuaNumberLiteral } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import { LuaTokenType } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
+import type { LuaTokenSequence } from 'bmsx-sdk/toolchain/ts/lua/syntax/token_sequence';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import type { TextBuffer } from '../../editor/text/text_buffer';
 import type { TrackedTextRange } from '../../editor/text/text_change';
 import { ELLIPSIS } from '../../common/text';
-import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
-import { LuaParser } from 'bmsx/toolchain/ts/lua/syntax/parser';
+import { LuaSyntaxError } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
+import { LuaParser } from 'bmsx-sdk/toolchain/ts/lua/syntax/parser';
 
 /** Lua ranges are one-based and inclusive; text markers are half-open UTF-16 offsets. */
 export function luaSourceRangeToTextRange(buffer: TextBuffer, range: LuaSourceRange): TrackedTextRange {

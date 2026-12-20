@@ -14,4 +14,4 @@ export const toolchainIdentity: typeof SystemBuild.toolchainIdentity = () => BMS
 /** The shipped BIOS ROM of the requested recipe. */
 // disable-next-line single_line_method_pattern -- replaces the checkout's seam in system_build.ts.
 export const toolchainBios: typeof SystemBuild.toolchainBios = debug =>
-	join(dirname(fileURLToPath(import.meta.resolve('bmsx/package.json'))), 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`);
+	join(dirname(fileURLToPath(import.meta.resolve('bmsx-sdk/package.json'))), 'system', `${SYSTEM_ROM_NAME}${debug ? '.debug' : ''}.rom`);

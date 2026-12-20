@@ -2,7 +2,7 @@ import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { installedExternal } from 'bmsx/scripts/lib/node_test_bundle.mjs';
+import { installedExternal } from 'bmsx-sdk/scripts/lib/node_test_bundle.mjs';
 
 // Studio's tests: every file, or the files named. Each is bundled, so shaders
 // load as text and the guest runs at bundled speed; one process per file,

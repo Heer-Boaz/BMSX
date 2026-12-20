@@ -1,4 +1,4 @@
-import { blua32ToolingImageForDomain } from 'bmsx/toolchain/ts/rompack/blua32_media';
+import { blua32ToolingImageForDomain } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState } from '../runtime/sources';

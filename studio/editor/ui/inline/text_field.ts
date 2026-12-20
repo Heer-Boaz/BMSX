@@ -3,7 +3,7 @@ import { consumeIdeKey, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown, i
 import type { Position } from '../../../common/models';
 import type { TextField, TextFieldAnnotation } from './text_field_model';
 import { clamp } from 'bmsx-common/clamp';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
 import { advanceToggleBlink, resetBlinkState } from '../view/caret/blink';
 import { editorCaretState } from '../view/caret/state';
 import {

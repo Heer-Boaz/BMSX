@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { basename, resolve } from 'node:path';
 import test from 'node:test';
 import { PNG } from 'pngjs';
-import { parseCartridgePackage } from 'bmsx/spec/rompack/image';
+import { parseCartridgePackage } from 'bmsx-sdk/spec/rompack/image';
 import { prepareGLTFDocument, loadGLTFModel } from '../tools/gltfloader';
 import { buildCart } from './helpers/cart_build';
 import { buildCartridgeToolingLayer, parseCartridgeIndex } from '../tools/loader';

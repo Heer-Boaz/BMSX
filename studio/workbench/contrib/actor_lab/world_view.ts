@@ -1,6 +1,6 @@
 import { ScratchBuffer } from 'bmsx-common/scratchbuffer';
 import { create_rect_bounds, type RectBounds } from 'bmsx-common/rect';
-import { GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y } from 'bmsx/scripts/bios/system_texture';
+import { GX_SYSTEM_TEXTURE_X, GX_SYSTEM_TEXTURE_Y } from 'bmsx-sdk/scripts/bios/system_texture';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { api } from '../../../runtime/overlay_api';
 import { ARTWORK_COLORS } from '../../../theme/artwork_colors';

@@ -40,7 +40,7 @@ import type { StateMachineRetargetCheck } from './state_machine_retarget';
 import { createStateMachineInitialEdits, stateMachineInitialTarget } from './state_machine_initial';
 import { beginBehaviorTreeDrag, type BehaviorTreeTransferDrop } from './behavior_tree_drag';
 import type { WorkbenchGraphDragSession } from '../../ui/graph/drag';
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { BehaviorTreeTransferAnalysis, BehaviorTreeTransferCheck } from './behavior_tree_transfer';
 import { createStateMachineRetargetEdit } from './state_machine_edit';
 import { behaviorTreeTransferImpacts } from './behavior_tree_review';

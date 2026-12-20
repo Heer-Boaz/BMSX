@@ -1,4 +1,4 @@
-import type { Polygon, RectBounds } from 'bmsx/common/rect';
+import type { Polygon, RectBounds } from 'bmsx-sdk/common/rect';
 
 const GEO_COLLISION_BIN_MAGIC = 0x32443247; // "G2D2" little-endian
 const GEO_COLLISION_BIN_VERSION = 2;

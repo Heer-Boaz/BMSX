@@ -1,19 +1,19 @@
 import type { ScoreMeta } from './audio_score';
-import type { Blua32SymbolsImage } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
+import type { Blua32SymbolsImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
 import type {
 	AssetId,
 	AssetEntry,
 } from './asset_entry';
-import type { RomImageDomain } from 'bmsx/spec/rompack/image';
+import type { RomImageDomain } from 'bmsx-sdk/spec/rompack/image';
 import { hashAssetId } from './tokens';
 import type { RomDocument } from './rom_data';
 import type { ModelAsset } from './model';
-import type { CartManifest } from 'bmsx/spec/rompack/manifest';
-import { utf8FatalDecoder } from 'bmsx/common/serializer/binencoder';
-import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
-import type { ProgramDataObject } from 'bmsx/toolchain/ts/lua/compiler/program_object';
-import type { LuaSourceFile } from 'bmsx/toolchain/ts/rompack/blua32_image_builder';
-import type { RomLuaLibrary } from 'bmsx/toolchain/ts/rompack/rom_index';
+import type { CartManifest } from 'bmsx-sdk/spec/rompack/manifest';
+import { utf8FatalDecoder } from 'bmsx-sdk/common/serializer/binencoder';
+import { toLuaModulePath } from 'bmsx-sdk/toolchain/ts/lua/module_path';
+import type { ProgramDataObject } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
+import type { LuaSourceFile } from 'bmsx-sdk/toolchain/ts/rompack/blua32_image_builder';
+import type { RomLuaLibrary } from 'bmsx-sdk/toolchain/ts/rompack/rom_index';
 
 export type AudioType = 'sfx' | 'music' | 'ui';
 

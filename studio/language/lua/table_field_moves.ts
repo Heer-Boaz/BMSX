@@ -1,5 +1,5 @@
-import type { LuaChunk, LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { getLuaTableFieldTriviaSpan } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import type { LuaChunk, LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { getLuaTableFieldTriviaSpan } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import type { TextBuffer } from '../../editor/text/text_buffer';
 

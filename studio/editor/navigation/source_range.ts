@@ -1,5 +1,5 @@
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import type { LuaDefinitionLocation } from 'bmsx/toolchain/ts/lua/semantic_contracts';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import type { LuaDefinitionLocation } from 'bmsx-sdk/toolchain/ts/lua/semantic_contracts';
 import type { SearchMatch } from '../../common/models';
 
 export function definitionLocationFromSourceRange(range: LuaSourceRange): LuaDefinitionLocation {

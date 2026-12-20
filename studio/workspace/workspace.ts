@@ -1,9 +1,9 @@
-import { SCENARIO_TEST_SOURCE_SUFFIX, scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import { SCENARIO_TEST_SOURCE_SUFFIX, scenarioTestAssetId } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import { registerLuaSourceRecord, type LuaSourceRecord, type LuaSourceRegistry, type LuaSourceKind } from '../runtime/source_registry';
 import type { HostClock } from 'bmsx-hosts/common/clock';
-import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
-import { ROM_GENERATED_MODULE_PATHS } from 'bmsx/toolchain/ts/rompack/generated_modules';
-import { isRuntimeLuaSourcePath } from 'bmsx/toolchain/ts/lua/source_paths';
+import { toLuaModulePath } from 'bmsx-sdk/toolchain/ts/lua/module_path';
+import { ROM_GENERATED_MODULE_PATHS } from 'bmsx-sdk/toolchain/ts/rompack/generated_modules';
+import { isRuntimeLuaSourcePath } from 'bmsx-sdk/toolchain/ts/lua/source_paths';
 import { assetIdFromSourceName } from 'cartlib/tools/assets';
 import {
 	resourceIdentityKeyFromParts,

@@ -1,8 +1,8 @@
 import type { EditorLuaSemanticProject } from '../intellisense/semantic/workspace/project';
 import { clamp } from 'bmsx-common/clamp';
 import type { SearchMatch } from '../../../common/models';
-import type { LuaSemanticReferenceQuery } from 'bmsx/toolchain/ts/lua/semantic/frontend';
-import type { LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { LuaSemanticReferenceQuery } from 'bmsx-sdk/toolchain/ts/lua/semantic/frontend';
+import type { LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 
 export type ReferenceMatchInfo = {
 	matches: SearchMatch[];

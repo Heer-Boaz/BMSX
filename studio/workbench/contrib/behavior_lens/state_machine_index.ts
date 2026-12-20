@@ -1,4 +1,4 @@
-import type { LuaStringLiteralExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaStringLiteralExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceDocument, BehaviorSourceRowKey } from './model';
 import type { StateMachineScope, StateMachineSourceBody, StateMachineSourceOutcome } from './state_machine_model';
 import type { StateMachineSourceReference } from './state_machine_selection';

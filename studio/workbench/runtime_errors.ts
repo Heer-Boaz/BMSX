@@ -2,8 +2,8 @@ import {
 	describeBlua32InstructionAtPc,
 	describeMappedBlua32InstructionAtPc,
 	type InstructionOperandDebugInfo,
-} from 'bmsx/toolchain/ts/rompack/disassembler';
-import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+} from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
+import type { SourceRange } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { SuspendedGuestSession } from '../runtime/suspended_guest';
 import { formatValueSnapshot, type ValueSnapshot } from '../runtime/value_snapshot';

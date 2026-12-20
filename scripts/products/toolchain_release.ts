@@ -11,11 +11,11 @@ import { packRelease, stageRelease } from './release_package';
 /** The toolchain as a cart project installs it: the package's bin (the ROM builder and inspector),
  * the modules it exports with their declarations, and the BIOS builds they link against. It holds no
  * BMSX source. */
-const PACKAGE = 'bmsx';
+const PACKAGE = 'bmsx-sdk';
 const SYSTEM_BUILD = resolve('scripts/rompacker/system_build.ts');
 const RELEASED_SYSTEM = resolve('scripts/rompacker/released_system.ts');
 
-/** The modules the development kit publishes, each at `bmsx/<entry>`, with the package's bin. This list
+/** The modules the development kit publishes, each at `bmsx-sdk/<entry>`, with the package's bin. This list
  * is the kit's API, chosen here: the workspace's own exports also serve the monorepo and are no
  * part of it. A game engine converts its assets into objects with these and links them with the bin. */
 const PUBLIC_ENTRY_POINTS = [

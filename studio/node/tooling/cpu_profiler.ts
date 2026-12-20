@@ -1,17 +1,17 @@
 import { Bc, BC_COUNT, BC_CYCLES } from 'bmsx-spec/blua32/bytecode';
-import { BC_NAMES } from 'bmsx/toolchain/ts/lua/opcode_metadata';
-import { bcCategory } from 'bmsx/scripts/bc_category';
+import { BC_NAMES } from 'bmsx-sdk/toolchain/ts/lua/opcode_metadata';
+import { bcCategory } from 'bmsx-sdk/scripts/bc_category';
 import {
 	INSTRUCTION_BYTES,
 	instructionOp,
 	readInstructionWord,
 } from 'bmsx-spec/blua32/instruction_format';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
-import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+import type { SourceRange } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import {
 	blua32ToolingImageForDomain,
 	type Blua32ToolingMedia,
-} from 'bmsx/toolchain/ts/rompack/blua32_media';
+} from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 
 export type CpuProfilerSnapshot = {
 	totalInstructions: number;

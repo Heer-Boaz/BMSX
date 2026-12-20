@@ -1,4 +1,4 @@
-import type { LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { BehaviorSourceNode } from './model';
 import type { ActionEffectSourceBody, ActionEffectSourceField, ActionEffectSourceRequirementEntry } from './action_effect_model';
 import {

@@ -1,5 +1,5 @@
 import type { GxTexturePageTile } from './assets';
-import type { RgbaImage } from 'bmsx/common/rgba_image';
+import type { RgbaImage } from 'bmsx-sdk/common/rgba_image';
 import { blitRgba } from './png';
 import type { ImageResource } from './resource_types';
 import { encodeGxClut8, encodePalette8GxTexture } from './gx_texture_codec';

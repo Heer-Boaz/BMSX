@@ -3,11 +3,11 @@ import {
 	LuaTableFieldKind,
 	type LuaTableConstructorExpression,
 	type LuaTableField,
-} from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import type { FileSemanticData, LuaCallSite, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import type { LuaModuleImportQuery } from 'bmsx/toolchain/ts/lua/semantic/module_import_query';
+} from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { findNamedLuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import type { FileSemanticData, LuaCallSite, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import type { LuaModuleImportQuery } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_import_query';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import type {
 	SceneSourceDefinition,

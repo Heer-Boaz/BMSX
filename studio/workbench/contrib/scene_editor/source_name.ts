@@ -1,5 +1,5 @@
-import type { LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { stringLiteralValue } from 'bmsx/toolchain/ts/lua/syntax/literals';
+import type { LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { stringLiteralValue } from 'bmsx-sdk/toolchain/ts/lua/syntax/literals';
 import type { ResourceIdentity } from '../../../common/resource';
 import { computeSourceLabel } from '../../../common/paths';
 

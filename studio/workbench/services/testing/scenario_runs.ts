@@ -9,7 +9,7 @@ import { TestRun } from '../../../testing/run';
 import type { TestTargetFactory } from '../../../testing/target';
 import { ScenarioResultService, type ScenarioRun, type ScenarioRunMode, type ScenarioTestResult } from '../../../testing/scenario/result_service';
 import { ScenarioTestCollection, type ScenarioTestModule, type ScenarioTestNodeId } from '../../../testing/scenario/test_collection';
-import { isScenarioTestAsset } from 'bmsx/toolchain/ts/rompack/scenario_test';
+import { isScenarioTestAsset } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import { scenarioFailureFromError } from '../../../testing/scenario/failure';
 import { buildFixtureMedia } from '../execution/source_media';
 

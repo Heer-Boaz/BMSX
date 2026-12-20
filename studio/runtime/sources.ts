@@ -12,11 +12,11 @@ import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
-} from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageLayout } from 'bmsx/toolchain/ts/rompack/blua32_image';
-import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx/toolchain/ts/rompack/blua32_bios_imports';
-import type { Blua32SymbolsImage } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
-import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+} from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
+import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageLayout } from 'bmsx-sdk/toolchain/ts/rompack/blua32_image';
+import { readBlua32BiosImports, type Blua32BiosImports } from 'bmsx-sdk/toolchain/ts/rompack/blua32_bios_imports';
+import type { Blua32SymbolsImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 
 export const enum Blua32GlobalRegisterFile { Global = 1, System = 2 }
 

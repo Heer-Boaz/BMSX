@@ -1,4 +1,4 @@
-import type { LuaExpression, LuaSourceRange, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaExpression, LuaSourceRange, LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ResourceIdentity } from '../../../common/resource';
 import type { EditorTextChange } from '../../../editor/text/text_change';
 import { mapTrackedTextLocation, trackedTextLocationsEqual, type TrackedTextLocation } from '../../../editor/text/text_location';

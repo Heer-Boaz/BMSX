@@ -1,5 +1,5 @@
-import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { quoteLuaByteString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
+import { LuaSyntaxKind } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { quoteLuaByteString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
 import type { TextBuffer } from '../../../editor/text/text_buffer';
 import { createLuaStringValueEdit, type LuaScalarLiteral } from '../../../language/lua/source_edits';

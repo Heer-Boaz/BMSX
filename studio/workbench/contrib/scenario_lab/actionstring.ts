@@ -2,7 +2,7 @@ import type { HostClock } from 'bmsx-hosts/common/clock';
 import type { WorkspaceSourceCatalog } from '../../../workspace/source_catalog';
 import { showEditorWarningBanner } from '../../../common/feedback_state';
 import { createTextResource } from '../../../workspace/workspace';
-import { quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
+import { quoteLuaString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
 import { validateLuaTableFieldExpression } from '../../../language/lua/table_field_insertion';
 import type { QuickInputController } from '../../services/quick_input/controller';
 import { ScenarioRunAdmissionError, type ScenarioRunService } from '../../services/testing/scenario_runs';

@@ -1,14 +1,14 @@
-import type { LuaChunk, LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { getLuaTableFieldTriviaSpan } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
-import { findLuaTokenAfterPosition, luaTokenLeadingTriviaStart } from 'bmsx/toolchain/ts/lua/syntax/token_navigation';
+import type { LuaChunk, LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { getLuaTableFieldTriviaSpan } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import { LuaTokenType } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
+import { findLuaTokenAfterPosition, luaTokenLeadingTriviaStart } from 'bmsx-sdk/toolchain/ts/lua/syntax/token_navigation';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import { extractIndentation } from '../../editor/text/indentation';
 import type { TextBuffer } from '../../editor/text/text_buffer';
-import { parseLuaExpressionSource } from 'bmsx/toolchain/ts/lua/analysis/parse';
-import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
-import { isLuaIdentifier } from 'bmsx/toolchain/ts/lua/syntax/identifier';
-import { quoteLuaString } from 'bmsx/toolchain/ts/lua/syntax/string_literal';
+import { parseLuaExpressionSource } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
+import { LuaSyntaxError } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import { isLuaIdentifier } from 'bmsx-sdk/toolchain/ts/lua/syntax/identifier';
+import { quoteLuaString } from 'bmsx-sdk/toolchain/ts/lua/syntax/string_literal';
 
 /** Named fields include keywords and arbitrary string keys, not only identifiers. */
 export function formatLuaTableFieldSource(name: string, expression: string): string {

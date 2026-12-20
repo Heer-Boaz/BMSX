@@ -1,5 +1,5 @@
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { numberConstantText } from 'bmsx/toolchain/ts/lua/number';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { numberConstantText } from 'bmsx-sdk/toolchain/ts/lua/number';
 import {
 	LuaSyntaxKind,
 	LuaTableFieldKind,
@@ -7,9 +7,9 @@ import {
 	type LuaSourceRange,
 	type LuaTableConstructorExpression,
 	type LuaTableField,
-} from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import { resolveStaticLuaExpressionPath } from 'bmsx/toolchain/ts/lua/semantic/expression_path';
+} from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import { resolveStaticLuaExpressionPath } from 'bmsx-sdk/toolchain/ts/lua/semantic/expression_path';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import type {

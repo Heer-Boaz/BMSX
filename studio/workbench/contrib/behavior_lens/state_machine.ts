@@ -1,10 +1,10 @@
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import {
 	LuaSyntaxKind,
 	LuaTableFieldKind,
 	type LuaExpression,
 	type LuaTableConstructorExpression,
-} from 'bmsx/toolchain/ts/lua/syntax/ast';
+} from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { BehaviorDynamicSourceNode, BehaviorSourceNode } from './model';
 import { appendFsmEventSection, appendInputHandlers, appendFsmTimelines } from './state_machine_handlers';
 import type { StateMachineSourceBody, StateMachineSourceSlot, StateMachineSourceState, StateMachineSourceStates } from './state_machine_model';

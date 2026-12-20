@@ -1,7 +1,7 @@
 import { valuePayload, ValueTag } from 'bmsx-spec/blua32/value';
 import type { CPU } from 'bmsx-machine/machine/cpu/cpu';
 import { asInteger, isNil } from 'bmsx-machine/machine/cpu/values/value';
-import { sourceRangesEqual } from 'bmsx/toolchain/ts/lua/source_range';
+import { sourceRangesEqual } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import type { ResourceDomain } from '../../../common/resource';
 import { editorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';

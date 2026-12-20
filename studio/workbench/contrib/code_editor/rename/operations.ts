@@ -1,6 +1,6 @@
 import type { SearchMatch } from '../../../../common/models';
 import type { ReferenceMatchInfo } from '../../../../editor/contrib/references/state';
-import type { LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { clamp } from 'bmsx-common/clamp';
 import type { WorkspaceSourceCatalog } from '../../../../workspace/source_catalog';
 import { resolveLuaTextFileModel } from '../../../services/working_copy/text_file_model';

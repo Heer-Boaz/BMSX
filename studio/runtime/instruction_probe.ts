@@ -1,7 +1,7 @@
 import type { Bc } from 'bmsx-spec/blua32/bytecode';
-import { decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from 'bmsx/toolchain/ts/rompack/disassembler';
-import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { blua32InlineCallSitesAtPc, type Blua32SymbolsImage } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
+import { decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
+import type { Blua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
+import { blua32InlineCallSitesAtPc, type Blua32SymbolsImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
 
 // Ownership of every instruction is fixed for an image. Index it once instead
 // of decoding the whole image for each bound function.

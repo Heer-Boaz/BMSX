@@ -1,9 +1,9 @@
-import { LuaBinaryOperator, LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { writtenSourceExpression, type LuaWrittenExpression, type LuaWrittenSource } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
-import type { LuaAuthoredSourceTrace } from 'bmsx/toolchain/ts/lua/semantic/authored_sources';
-import type { CallValueEntry } from 'bmsx/toolchain/ts/lua/semantic/value_graph';
-import { readLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
+import { LuaBinaryOperator, LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { writtenSourceExpression, type LuaWrittenExpression, type LuaWrittenSource } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
+import type { LuaAuthoredSourceTrace } from 'bmsx-sdk/toolchain/ts/lua/semantic/authored_sources';
+import type { CallValueEntry } from 'bmsx-sdk/toolchain/ts/lua/semantic/value_graph';
+import { readLuaNumberExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
 
 export type LuaWrittenProducer = { readonly kind: 'value' | 'definition' | 'call'; readonly source: LuaWrittenExpression };
 type OwnMemberRead = 'value' | 'raw';

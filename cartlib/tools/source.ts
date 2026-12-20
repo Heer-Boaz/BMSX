@@ -1,5 +1,5 @@
 import type { CartridgeIndex, PackedCartridgeIndex, RomAsset } from './assets';
-import type { RomImageDomain } from 'bmsx/spec/rompack/image';
+import type { RomImageDomain } from 'bmsx-sdk/spec/rompack/image';
 import type { AssetId, AssetType } from './asset_entry';
 
 export type RomSourceLayer<TDomain extends RomImageDomain = RomImageDomain> = {

@@ -3,14 +3,14 @@ import type { EditorTextChange } from '../../../editor/text/text_change';
 import { mapTrackedTextLocation, type TrackedTextLocation } from '../../../editor/text/text_location';
 import { luaSourceStartMatchesTextLocation, luaSourceStartToTextLocation, type LuaSourceModels } from '../../../language/lua/source_location';
 import { luaSourceRangeToTextLocation } from '../../../language/lua/source_location';
-import { writtenSourceExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { walkLuaAst } from 'bmsx/toolchain/ts/lua/syntax/ast/traversal';
+import { writtenSourceExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { walkLuaAst } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast/traversal';
 import type { WorkbenchTreeNode } from '../../ui/tree_view';
 import type { LuaProgramProperty } from './source';
 import { EditorEditStateType } from '../../../editor/model/edit_state';
 import { mapLuaSourceReference, type LuaSourceReference } from '../../../language/lua/source_reference';
-import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { LuaTokenType } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 
 type Node = WorkbenchTreeNode<LuaProgramProperty>;

@@ -1,9 +1,9 @@
-import { numberConstantValue } from 'bmsx/toolchain/ts/lua/number';
-import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
-import { toLuaModulePath } from 'bmsx/toolchain/ts/lua/module_path';
-import { findLuaModuleExport } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import { visitNamedTableFields } from 'bmsx/toolchain/ts/lua/compiler/passes/expression_paths';
-import { LuaSyntaxKind, type LuaChunk, type LuaExpression, type LuaSourceRange } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { numberConstantValue } from 'bmsx-sdk/toolchain/ts/lua/number';
+import { LuaSyntaxError } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import { toLuaModulePath } from 'bmsx-sdk/toolchain/ts/lua/module_path';
+import { findLuaModuleExport } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import { visitNamedTableFields } from 'bmsx-sdk/toolchain/ts/lua/compiler/passes/expression_paths';
+import { LuaSyntaxKind, type LuaChunk, type LuaExpression, type LuaSourceRange } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 
 export type GuestTestCase = {
 	readonly name: string;

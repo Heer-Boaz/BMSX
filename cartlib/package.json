@@ -13,7 +13,7 @@
 	},
 	"dependencies": {
 		"@wasm-audio-decoders/ogg-vorbis": "*",
-		"bmsx": "file:..",
+		"bmsx-sdk": "file:..",
 		"cross-spawn": "^8.0.0",
 		"fast-png": "^8.0.0",
 		"js-yaml": "*",

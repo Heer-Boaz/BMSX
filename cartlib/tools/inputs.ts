@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
-import { resolveReadPath, type FileAccess } from 'bmsx/scripts/lib/file_access';
-import { PROJECT_EXCLUDED_DIRECTORIES } from 'bmsx/toolchain/ts/lua/source_paths';
+import { resolveReadPath, type FileAccess } from 'bmsx-sdk/scripts/lib/file_access';
+import { PROJECT_EXCLUDED_DIRECTORIES } from 'bmsx-sdk/toolchain/ts/lua/source_paths';
 import { prepareGLTFDocument, type GLTFDocument } from './gltfloader';
 
 /** Files under a resource root that are no assets: Lua is the program's, the manifest the ROM's. */

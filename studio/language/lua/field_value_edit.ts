@@ -1,9 +1,9 @@
-import { LuaSourceLocations } from 'bmsx/toolchain/ts/lua/syntax/source_locations';
-import { LuaSyntaxError } from 'bmsx/toolchain/ts/lua/errors';
-import type { LuaExpression, LuaSourcePosition, LuaSourceRange, LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
-import { LuaParser } from 'bmsx/toolchain/ts/lua/syntax/parser';
-import { isLuaTrivia, LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { LuaSourceLocations } from 'bmsx-sdk/toolchain/ts/lua/syntax/source_locations';
+import { LuaSyntaxError } from 'bmsx-sdk/toolchain/ts/lua/errors';
+import type { LuaExpression, LuaSourcePosition, LuaSourceRange, LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
+import { LuaParser } from 'bmsx-sdk/toolchain/ts/lua/syntax/parser';
+import { isLuaTrivia, LuaTokenType } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
 import type { EditorTextEdit } from '../../editor/model/text_model';
 import type { TextBuffer } from '../../editor/text/text_buffer';
 import { luaSourceRangeToTextRange } from './source_edits';

@@ -1,8 +1,8 @@
 import type { EditorTextChange } from '../../editor/text/text_change';
 import type { TrackedTextLocation } from '../../editor/text/text_location';
 import type { TextBuffer } from '../../editor/text/text_buffer';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
-import { LuaTokenType } from 'bmsx/toolchain/ts/lua/syntax/token';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
+import { LuaTokenType } from 'bmsx-sdk/toolchain/ts/lua/syntax/token';
 
 /** A reference token is source identity, unlike a position marker or a resolved value. */
 export type LuaSourceReference = TrackedTextLocation & {

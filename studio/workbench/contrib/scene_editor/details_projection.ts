@@ -1,5 +1,5 @@
-import { stringLiteralValue } from 'bmsx/toolchain/ts/lua/syntax/literals';
-import { LuaSyntaxKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import { stringLiteralValue } from 'bmsx-sdk/toolchain/ts/lua/syntax/literals';
+import { LuaSyntaxKind } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { readLuaExpressionPreview, readLuaSourceRange } from '../../../language/lua/source_edits';
 import type { SceneAuthoredSelection, SceneAuthoringContext } from './authoring_context';
 import type { SceneSourceDocument, SceneSourceDefinition } from './model';

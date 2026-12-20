@@ -1,8 +1,8 @@
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
-import { LuaSyntaxKind, type LuaExpression, type LuaFunctionExpression, type LuaReturnStatement } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, type LuaExpression, type LuaFunctionExpression, type LuaReturnStatement } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { parseFsmStatePath, type FsmStatePath } from '../../../language/cartlib/fsm_state_path';
-import { walkLuaAst } from 'bmsx/toolchain/ts/lua/syntax/ast/traversal';
+import { walkLuaAst } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast/traversal';
 import type { BehaviorSourceRowKey } from './model';
 import type { StateMachineScope, StateMachineSourceBody, StateMachineSourceEntry, StateMachineSourceOutcome, StateMachineSourceTransition } from './state_machine_model';
 import { bindStateMachineSourcePath, indexStateMachineScopes } from './state_machine_scope';

@@ -1,5 +1,5 @@
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaSourceRange, LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaSourceRange, LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import { resourceIdentityEquals, resourceIdentityKey, type ResourceIdentity, type RuntimeResource } from '../../../common/resource';
 import type { EditorTextModelService } from '../../../editor/model/model_service';
 import type { EditorTextModel } from '../../../editor/model/text_model';

@@ -1,7 +1,7 @@
-import type { FileSemanticData, LuaCallSite, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { getLuaModuleAliasTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression, type LuaTableField } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
+import type { FileSemanticData, LuaCallSite, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { getLuaModuleAliasTarget } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression, type LuaTableField } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
 import { LuaSourceReader } from '../../../language/lua/source_reader';
 import { readLuaExpressionPreview, readLuaSourceRange } from '../../../language/lua/source_edits';
 import type { EditorTextModel } from '../../../editor/model/text_model';
@@ -10,7 +10,7 @@ import type { WorkbenchPropertyElement, WorkbenchPropertyTree } from '../../ui/p
 import { appendWorkbenchTreeNode, rebuildWorkbenchTreeRows, type WorkbenchTreeNode } from '../../ui/tree_view';
 import type { LuaProgramSourceSelection } from './source_selection';
 import type { LuaSourceModels } from '../../../language/lua/source_location';
-import type { LuaAuthoredSourceTrace } from 'bmsx/toolchain/ts/lua/semantic/authored_sources';
+import type { LuaAuthoredSourceTrace } from 'bmsx-sdk/toolchain/ts/lua/semantic/authored_sources';
 
 export type LuaProgramKind = 'progression' | 'input';
 export type LuaProgramOccurrence = {

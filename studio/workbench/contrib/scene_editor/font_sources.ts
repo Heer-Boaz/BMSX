@@ -1,10 +1,10 @@
 import type { SceneAssetSources } from './asset_sources';
 import { byteStringToText } from 'bmsx-common/byte_string';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { CallValueEntry } from 'bmsx/toolchain/ts/lua/semantic/value_graph';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { CallValueEntry } from 'bmsx-sdk/toolchain/ts/lua/semantic/value_graph';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 export type SceneFontSource = {

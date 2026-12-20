@@ -1,11 +1,11 @@
 import type { SceneAssetSources } from './asset_sources';
 import { readSceneConstructorNumber, SceneConstructorInputs, type SceneConstructorSource } from './constructor_inputs';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaFunctionExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { readLuaNumberExpression } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { FunctionValueFlowEntry } from 'bmsx/toolchain/ts/lua/semantic/value_graph';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaFunctionExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { readLuaNumberExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import { getLuaModuleAliasTarget, type LuaModuleImportTarget } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { FunctionValueFlowEntry } from 'bmsx-sdk/toolchain/ts/lua/semantic/value_graph';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
 import type { Affine2 } from '../../../common/affine2';
 import type { Affine3 } from 'bmsx-common/affine3';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';

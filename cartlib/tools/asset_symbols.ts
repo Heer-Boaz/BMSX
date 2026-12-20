@@ -1,6 +1,6 @@
 import { emitRomDocuments } from './rom_data';
 import { type RomAsset } from './assets';
-import type { LinkedDataSymbol } from 'bmsx/toolchain/ts/rompack/blua32_linker';
+import type { LinkedDataSymbol } from 'bmsx-sdk/toolchain/ts/rompack/blua32_linker';
 
 /** The module cartlib's build writes for a cart's assets, and the path a program requires. */
 export const DATA_MODULE_PATH = 'data';

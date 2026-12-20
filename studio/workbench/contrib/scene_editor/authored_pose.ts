@@ -1,6 +1,6 @@
-import { LuaSyntaxKind, type LuaExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, type LuaExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
 import { affine2FromPose, affine2Rotation, affine2Scale, affine2Skew } from '../../../common/affine2';
 import { affine3FromTRS, affine3Rotation, affine3Scale } from 'bmsx-common/affine3';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';

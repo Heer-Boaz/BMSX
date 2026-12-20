@@ -12,7 +12,7 @@ import {
 } from '../../../../editor/contrib/intellisense/engine';
 import { listLuaBuiltinDescriptors } from '../../../../runtime/lua_builtins';
 import { getKeywordCompletions } from '../../../../editor/contrib/suggest/keyword_completions';
-import { isReservedMemoryMapName, semanticSymbolKindToLuaSymbolKind } from 'bmsx/toolchain/ts/lua/semantic/common';
+import { isReservedMemoryMapName, semanticSymbolKindToLuaSymbolKind } from 'bmsx-sdk/toolchain/ts/lua/semantic/common';
 import {
 	CompletionContext,
 	CompletionSession,
@@ -22,13 +22,13 @@ import {
 	LuaCompletionKind,
 	type WheelInputSnapshot,
 } from '../../../../common/models';
-import type { LuaBuiltinDescriptor, LuaSymbolEntry } from 'bmsx/toolchain/ts/lua/semantic_contracts';
+import type { LuaBuiltinDescriptor, LuaSymbolEntry } from 'bmsx-sdk/toolchain/ts/lua/semantic_contracts';
 import { resourceIdentityKey } from '../../../../common/resource';
 import * as constants from '../../../../common/constants';
 import { consumeIdeKey, isAltDown, isCtrlDown, isKeyJustPressed, isMetaDown, isShiftDown, isKeyDown } from '../../../../input/keyboard/key_input';
 import { getLuaTextContext, LuaTextContext } from '../../../../common/text';
 import { point_in_rect } from 'bmsx-common/rect';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
 import { buildCanonicalCompletionItems, filterCompletionItems, resolveCompletionWordRange, resolveModuleCompletionRange,
 	type CompletionMatchMode } from '../../../../editor/contrib/suggest/completion_model';
 import { buildEditorSemanticFrontend } from '../../../../editor/contrib/intellisense/frontend';
@@ -36,9 +36,9 @@ import { assignRowColumn } from '../../../../common/state';
 import * as TextEditing from '../../../../editor/editing/text_editing_and_selection';
 import { prepareUndo } from '../../../../editor/editing/undo_controller';
 import { revealInlineEdit } from '../../../../editor/ui/view/caret/view';
-import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import type { LuaSemanticFrontendFile } from 'bmsx/toolchain/ts/lua/semantic/frontend';
-import type { LuaSignatureHelp } from 'bmsx/toolchain/ts/lua/semantic/signature_help';
+import type { Decl, FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import type { LuaSemanticFrontendFile } from 'bmsx-sdk/toolchain/ts/lua/semantic/frontend';
+import type { LuaSignatureHelp } from 'bmsx-sdk/toolchain/ts/lua/semantic/signature_help';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { KeyInputEvent } from 'bmsx-hosts/common/input/text';
 import type { RuntimeFaultState } from '../../../../runtime/fault_state';

@@ -2,11 +2,11 @@ import type { CPU, InstructionObserverBinding } from 'bmsx-machine/machine/cpu/c
 import type { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
 import { Bc } from 'bmsx-spec/blua32/bytecode';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
-import type { Blua32ToolingImage } from 'bmsx/toolchain/ts/rompack/blua32_media';
-import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from 'bmsx/toolchain/ts/rompack/blua32_symbols';
-import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+import type { Blua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
+import { blua32InlineCallSitesAtPc, blua32SourceRangeAtPc } from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
+import type { SourceRange } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import { bindFunctionInstructions } from '../../../runtime/instruction_probe';
-import type { DecodedInstruction } from 'bmsx/toolchain/ts/rompack/disassembler';
+import type { DecodedInstruction } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
 
 export type ScenePlanRegistration = {
 	readonly planHashId: number;

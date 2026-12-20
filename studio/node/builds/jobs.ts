@@ -4,9 +4,9 @@ import { promisify } from 'node:util';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
-import { romCompanion, romFileName } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romCompanion, romFileName } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import type { WorkspaceProjects } from '../workspace/projects';
-import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
+import { SYSTEM_ROM_NAME } from 'bmsx-sdk/toolchain/ts/rompack/system';
 
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
 type Running = { id: string; child: ChildProcess; stop?: 'cancelled' | 'interrupted'; done: Promise<void> };

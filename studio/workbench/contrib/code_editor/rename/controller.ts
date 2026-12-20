@@ -6,7 +6,7 @@ import type { SearchMatch } from '../../../../common/models';
 import { TextField } from '../../../../editor/ui/inline/text_field_model';
 import { applyInlineFieldEditing, setFieldText } from '../../../../editor/ui/inline/text_field';
 import { clamp } from 'bmsx-common/clamp';
-import { LuaLexer } from 'bmsx/toolchain/ts/lua/syntax/lexer';
+import { LuaLexer } from 'bmsx-sdk/toolchain/ts/lua/syntax/lexer';
 import { showEditorMessage } from '../../../../common/feedback_state';
 import { setSingleCursorSelectionAnchor } from '../../../../editor/editing/cursor/state';
 import { commitRename } from './operations';

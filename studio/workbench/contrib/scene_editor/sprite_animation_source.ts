@@ -1,6 +1,6 @@
 import type { SceneAssetSources } from './asset_sources';
-import { LuaSyntaxKind, LuaTableFieldKind } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import type { LuaWrittenExpression } from 'bmsx/toolchain/ts/lua/semantic/written_sources';
+import { LuaSyntaxKind, LuaTableFieldKind } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import type { LuaWrittenExpression } from 'bmsx-sdk/toolchain/ts/lua/semantic/written_sources';
 import type { LuaSourceReader } from '../../../language/lua/source_reader';
 
 export type SceneSpriteAnimationSource = {

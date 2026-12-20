@@ -1,5 +1,5 @@
-import { writeLE32 } from 'bmsx/common/endian';
-import type { ProgramDataObject, ProgramRodataSymbol, ProgramStorageReloc } from 'bmsx/toolchain/ts/lua/compiler/program_object';
+import { writeLE32 } from 'bmsx-sdk/common/endian';
+import type { ProgramDataObject, ProgramRodataSymbol, ProgramStorageReloc } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
 import { DATA_MODULE_PATH, romAssetPayloadSymbolName, romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
 

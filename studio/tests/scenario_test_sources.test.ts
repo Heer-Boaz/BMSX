@@ -3,13 +3,13 @@ import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
-import { captureCart } from 'bmsx/scripts/rompacker/build';
-import { captureBios } from 'bmsx/scripts/rompacker/bios_build';
-import { stageUnit } from 'bmsx/scripts/rompacker/stage';
+import { scenarioTestAssetId } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
+import { captureCart } from 'bmsx-sdk/scripts/rompacker/build';
+import { captureBios } from 'bmsx-sdk/scripts/rompacker/bios_build';
+import { stageUnit } from 'bmsx-sdk/scripts/rompacker/stage';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
+import { romCompanion } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import { join } from 'node:path';
 import { parseCartridgeIndex } from 'cartlib/tools/loader';
 import { loadRomToolingMedia } from 'cartlib/tools/media';

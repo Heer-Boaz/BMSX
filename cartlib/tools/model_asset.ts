@@ -1,5 +1,5 @@
-import { decodeBinary, encodeBinary, typedArrayFromBytes } from 'bmsx/common/serializer/binencoder';
-import { alignRomOffset } from 'bmsx/toolchain/ts/rompack/rom_prefix_layout';
+import { decodeBinary, encodeBinary, typedArrayFromBytes } from 'bmsx-sdk/common/serializer/binencoder';
+import { alignRomOffset } from 'bmsx-sdk/toolchain/ts/rompack/rom_prefix_layout';
 import type { GLTFIndexArray, GLTFMesh, GLTFModel, GLTFPrimitive } from './gltf';
 import type { ModelAsset, ModelMesh, ModelPrimitive, ModelTextures } from './model';
 import {

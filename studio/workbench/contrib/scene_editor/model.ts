@@ -3,9 +3,9 @@ import type {
 	LuaSourceRange,
 	LuaTableConstructorExpression,
 	LuaTableField,
-} from 'bmsx/toolchain/ts/lua/syntax/ast';
+} from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
 import type { ResourceIdentity } from '../../../common/resource';
-import type { FileSemanticData } from 'bmsx/toolchain/ts/lua/semantic/model';
+import type { FileSemanticData } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
 import type { Affine2 } from '../../../common/affine2';
 import type { Affine3 } from 'bmsx-common/affine3';
 

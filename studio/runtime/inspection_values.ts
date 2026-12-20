@@ -1,5 +1,5 @@
 import { valuePayload } from 'bmsx-spec/blua32/value';
-import type { SourceRange } from 'bmsx/toolchain/ts/lua/source_range';
+import type { SourceRange } from 'bmsx-sdk/toolchain/ts/lua/source_range';
 import { Blua32GlobalRegisterFile } from './sources';
 import type { RuntimeLuaFrameBinding, RuntimeLuaFrameScope } from './lua_inspection';
 import { SuspendedGuestValueKind, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';

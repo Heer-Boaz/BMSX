@@ -8,10 +8,10 @@ import type { RuntimeErrorOverlay } from '../editor/contrib/runtime_error/model'
 import { resetBlinkState } from '../editor/ui/view/caret/blink';
 import { clearExecutionStopHighlight, clearRuntimeErrorOverlay, setActiveRuntimeErrorOverlay,
 	setExecutionStopHighlight } from '../editor/contrib/runtime_error/navigation';
-import { LuaCompileError, LuaError } from 'bmsx/toolchain/ts/lua/errors';
+import { LuaCompileError, LuaError } from 'bmsx-sdk/toolchain/ts/lua/errors';
 import { editorTextModelService } from '../editor/model/model_service';
 import { getTextSnapshot } from '../editor/text/source_text';
-import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 import { resolveLuaTextFileModel } from '../workbench/services/working_copy/text_file_model';
 import type { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import type { EditorNavigationController } from '../workbench/contrib/resources/navigation';

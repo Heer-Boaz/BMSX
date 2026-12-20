@@ -1,8 +1,8 @@
-import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx/toolchain/ts/rompack/blua32_sources';
-import { collectLuaModuleDependencyClosure } from 'bmsx/toolchain/ts/lua/compiler/module_graph';
-import { resolveLuaEntryModuleIndex } from 'bmsx/toolchain/ts/lua/entry_module';
-import type { LuaChunk } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { parseLuaChunk } from 'bmsx/toolchain/ts/lua/analysis/parse';
+import { readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
+import { collectLuaModuleDependencyClosure } from 'bmsx-sdk/toolchain/ts/lua/compiler/module_graph';
+import { resolveLuaEntryModuleIndex } from 'bmsx-sdk/toolchain/ts/lua/entry_module';
+import type { LuaChunk } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { parseLuaChunk } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import type { LuaSourceRecord, LuaSourceRegistry } from './source_registry';
 

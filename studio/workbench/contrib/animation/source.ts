@@ -1,9 +1,9 @@
-import { readLuaNumberLiteral } from 'bmsx/toolchain/ts/lua/syntax/number_expression';
-import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx/toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField, staticLuaTableFieldName } from 'bmsx/toolchain/ts/lua/syntax/table_fields';
-import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx/toolchain/ts/lua/semantic/model';
-import { findLuaModuleExport } from 'bmsx/toolchain/ts/lua/semantic/module_bindings';
-import { resolveStaticLuaExpressionPath } from 'bmsx/toolchain/ts/lua/semantic/expression_path';
+import { readLuaNumberLiteral } from 'bmsx-sdk/toolchain/ts/lua/syntax/number_expression';
+import { LuaSyntaxKind, LuaTableFieldKind, type LuaExpression, type LuaTableConstructorExpression } from 'bmsx-sdk/toolchain/ts/lua/syntax/ast';
+import { findNamedLuaTableField, staticLuaTableFieldName } from 'bmsx-sdk/toolchain/ts/lua/syntax/table_fields';
+import type { FileSemanticData, LuaSemanticWorkspaceSnapshot } from 'bmsx-sdk/toolchain/ts/lua/semantic/model';
+import { findLuaModuleExport } from 'bmsx-sdk/toolchain/ts/lua/semantic/module_bindings';
+import { resolveStaticLuaExpressionPath } from 'bmsx-sdk/toolchain/ts/lua/semantic/expression_path';
 import { resourceIdentityKey, type ResourceIdentity } from '../../../common/resource';
 import { LuaSourceReader } from '../../../language/lua/source_reader';
 import { indexAnimationKeys } from './key_index';
