@@ -106,7 +106,6 @@
 		"./scripts/lib/node_test_bundle.mjs": "./scripts/lib/node_test_bundle.mjs",
 		"./scripts/rominspector/entry_view": "./scripts/rominspector/entry_view.ts",
 		"./scripts/rominspector/inspector": "./scripts/rominspector/inspector.ts",
-		"./scripts/rompacker/artifacts": "./scripts/rompacker/artifacts.ts",
 		"./scripts/rompacker/bios_build": "./scripts/rompacker/bios_build.ts",
 		"./scripts/rompacker/build": "./scripts/rompacker/build.ts",
 		"./scripts/rompacker/build_inputs": "./scripts/rompacker/build_inputs.ts",

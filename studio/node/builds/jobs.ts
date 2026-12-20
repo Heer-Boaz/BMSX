@@ -1,20 +1,15 @@
 import { BuildRequestError } from './errors';
-import { randomUUID } from 'node:crypto';
-import { fork, type ChildProcess } from 'node:child_process';
-import { realpath, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { spawn, execFile, type ChildProcess } from 'node:child_process';
+import { promisify } from 'node:util';
+import { access } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
-import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
-import type { RomArtifact } from 'bmsx/toolchain/ts/rompack/build_manifest';
-import type { CartBuildOptions } from './build_worker';
+import { romCompanion, romFileName } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
 
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
-type WorkerMessage = { type: 'progress'; phase: string } | { type: 'prepared'; artifact: RomArtifact } | { type: 'failed'; error: string };
-type Running = { id: string; child: ChildProcess; stop?: 'cancelled' | 'interrupted'; publishing: boolean; done: Promise<void> };
+type Running = { id: string; child: ChildProcess; stop?: 'cancelled' | 'interrupted'; done: Promise<void> };
 
 /** Build requests and diagnostics live only for this server session. */
 export class StudioBuildJobs {
@@ -23,23 +18,13 @@ export class StudioBuildJobs {
 	private readonly listeners = new Set<(change: StudioBuildChange) => void>();
 	private readonly queue: string[] = [];
 	private running: Running | undefined;
-	private draining: Promise<void> | undefined;
 	private closing = false;
 	private revision = 0;
-	public readonly artifacts: RomArtifactStore;
 
 	private readonly generation = Date.now();
 	private readonly logs = new Map<string, Buffer[]>();
 
-	private constructor(public readonly workspace: string, public readonly root: string, public readonly projects: WorkspaceProjects) {
-		this.artifacts = new RomArtifactStore(root);
-	}
-
-	public static async open(workspace: string, root: string, projects: WorkspaceProjects): Promise<StudioBuildJobs> {
-		const jobs = new StudioBuildJobs(await realpath(workspace), root, projects);
-		await jobs.artifacts.prune();
-		return jobs;
-	}
+	public constructor(public readonly projects: WorkspaceProjects, public readonly outputDirectory: string) {}
 
 	public snapshot(): StudioBuildSnapshot { return { generation: this.generation, revision: this.revision, jobs: [...this.jobs.values()] }; }
 	public subscribe(listener: (change: StudioBuildChange) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -75,7 +60,7 @@ export class StudioBuildJobs {
 		if (this.closing) throw new BuildRequestError(503, 'Build service is shutting down');
 		if (this.queue.length >= QUEUE_LIMIT) throw new BuildRequestError(429, 'Build queue is full');
 		this.logs.set(request.requestId, []);
-		const job = this.changed({ request, project, state: 'queued', artifactAvailable: false, phase: 'Waiting to capture saved inputs', acceptedAt: Date.now(), updatedAt: Date.now() });
+		const job = this.changed({ request, project, state: 'queued', phase: 'Waiting to build', acceptedAt: Date.now(), updatedAt: Date.now() });
 		this.queue.push(request.requestId); this.pump();
 		return job;
 	}
@@ -87,85 +72,78 @@ export class StudioBuildJobs {
 		if (job === undefined) throw new BuildRequestError(404, 'Unknown build request ID');
 		if (isBuildTerminal(job.state)) return job;
 		if (this.running?.id === id) {
-			if (!this.running.publishing) { this.running.stop = 'cancelled'; this.running.child.kill('SIGKILL'); }
-			await this.running.done; // Cancellation acknowledges termination, not merely a signal.
+			await this.stop(this.running, 'cancelled');
 		} else {
 			this.queue.splice(this.queue.indexOf(id), 1);
-			this.transition(job, { state: 'cancelled', phase: 'Cancelled before input capture' });
+			this.transition(job, { state: 'cancelled', phase: 'Cancelled before build' });
 		}
 		return this.get(id)!;
 	}
 
-	private pump(): void {
-		if (this.draining !== undefined) return;
-		this.draining = this.drain().catch(error => { this.closing = true; console.error('Build failed:', error); }).finally(() => { this.draining = undefined; if (this.queue.length !== 0 && !this.closing) this.pump(); });
+	// npm runs the script through a shell. Stopping only npm leaves the compiler writing to dist/.
+	private async stop(running: Running, reason: 'cancelled' | 'interrupted'): Promise<void> {
+		const { pid, exitCode, signalCode } = running.child;
+		if (running.stop === undefined && pid !== undefined && exitCode === null && signalCode === null) {
+			running.stop = reason;
+			if (process.platform === 'win32') {
+				await promisify(execFile)('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
+			} else {
+				try { process.kill(-pid, 'SIGKILL'); }
+				catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error; }
+			}
+		}
+		await running.done;
 	}
 
-	private async drain(): Promise<void> {
-		await this.artifacts.withSharedAccess(async () => {
-			while (this.queue.length !== 0 && !this.closing) {
-				const id = this.queue.shift()!;
-				const job = this.jobs.get(id)!;
-				const child = fork(fileURLToPath(new URL('./build_worker.ts', import.meta.url)), [], {
-					cwd: this.workspace, execArgv: ['--import', createRequire(import.meta.url).resolve('tsx')], stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-				});
-				const running: Running = { id, child, publishing: false, done: undefined };
-				this.running = running;
-				running.done = this.execute(job, running);
-				await running.done;
-				this.running = undefined;
-			}
-		});
-		const current = await this.artifacts.prune();
-		for (const job of this.jobs.values()) {
-			if (job.state !== 'completed') continue;
-			const artifactAvailable = current.has(job.artifact!);
-			if (job.artifactAvailable !== artifactAvailable) this.transition(job, { artifactAvailable });
-		}
+	private pump(): void {
+		if (this.running || this.closing || !this.queue.length) return;
+		const id = this.queue.shift()!;
+		const job = this.jobs.get(id)!;
+		const project = job.project.cartridge.projectRoot;
+		const args = project.length === 0 ? ['run', 'build', '--'] : ['run', 'build:cart', '--', project];
+		if (job.request.debug) args.push('--debug');
+		args.push(`-O${job.request.optLevel}`);
+		const windows = process.platform === 'win32';
+		const child = spawn(windows ? 'cmd.exe' : 'npm', windows ? ['/d', '/c', 'npm', ...args] : args,
+			{ cwd: this.projects.root, env: { ...process.env, ROM_OUTPUT_DIR: this.outputDirectory },
+				stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: !windows });
+		const running: Running = { id, child, done: undefined };
+		this.running = running;
+		running.done = this.execute(job, running).finally(() => { this.running = undefined; this.pump(); });
+		this.transition(job, { state: 'running', phase: `npm ${args.join(' ')}` });
 	}
 
 	private async execute(job: StudioBuildJob, running: Running): Promise<void> {
-		const stage = this.artifacts.staging(randomUUID());
-		const log = this.logs.get(job.request.requestId)!;
-		let logged = 0, artifact: RomArtifact | undefined, failure: string | undefined, progressTimer: ReturnType<typeof setTimeout> | undefined, phase = '';
+		const log = this.logs.get(running.id)!;
+		let logged = 0;
 		const output = (bytes: Buffer) => {
 			if (logged >= LOG_BYTES) return;
 			const chunk = bytes.subarray(0, LOG_BYTES - logged);
 			log.push(chunk); logged += chunk.length;
 			if (logged === LOG_BYTES) log.push(Buffer.from('\n[Build log truncated at 256 KiB]\n'));
 		};
-		running.child.stdout!.on('data', output); running.child.stderr!.on('data', output);
-		const flushProgress = () => { progressTimer = undefined; this.changed({ ...this.jobs.get(job.request.requestId)!, phase, updatedAt: Date.now() }); };
-		running.child.on('message', (message: WorkerMessage) => {
-			if (message.type === 'prepared') artifact = message.artifact;
-			else if (message.type === 'failed') failure = message.error;
-			else { phase = message.phase; if (progressTimer === undefined) progressTimer = setTimeout(flushProgress, 100); }
-		});
-		const exited = new Promise<void>(resolve => {
-			running.child.once('error', error => { failure = String(error); });
-			running.child.once('close', () => resolve());
-		});
+		const child = running.child;
+		child.stdout!.on('data', output);
+		child.stderr!.on('data', output);
 		try {
-			job = this.transition(job, { state: 'running', phase: 'Capture inputs' });
-			const options: CartBuildOptions = { projectRoot: job.project.cartridge.projectRoot,
-				systemRom: join(this.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`),
-				debug: job.request.debug, optLevel: job.request.optLevel, inputAccess: { kind: 'rooted', root: this.workspace } };
-			running.child.send({ options, stage });
-			await exited;
-			clearTimeout(progressTimer);
-			if (running.stop !== undefined) { this.transition(job, { state: running.stop, phase: 'Producer stopped' }); return; }
-			if (failure !== undefined || artifact === undefined) throw new Error(failure ?? 'Build worker exited without a result');
-			running.publishing = true;
-			job = this.transition(job, { state: 'publishing', phase: 'Publish complete artifact', artifact: artifact.id });
-			// No await between cancellation arbitration and entering publication; publication wins from here.
-			await this.artifacts.publish(stage, artifact);
-			this.transition(job, { state: 'completed', artifactAvailable: true, phase: 'Artifact available' });
+			const status = await new Promise<number | string>((resolve, reject) => {
+				child.once('error', reject);
+				child.once('close', (code, signal) => resolve(code ?? signal!));
+			});
+			if (running.stop) { this.transition(job, { state: running.stop, phase: 'Build stopped' }); return; }
+			if (status !== 0) throw new Error(`npm exited with ${status}. See the build log.`);
+			const { target, debug } = job.request;
+			const cartridge = romFileName(target, debug), system = `system/${romFileName(SYSTEM_ROM_NAME, debug)}`;
+			for (const file of [cartridge, system]) {
+				await access(join(this.outputDirectory, file));
+				await access(join(this.outputDirectory, romCompanion(file), 'index.bin'));
+			}
+			for (const previous of this.jobs.values()) {
+				if (previous.output?.cartridge === cartridge) this.transition(previous, { output: undefined, phase: 'Replaced by a newer build' });
+			}
+			this.transition(job, { state: 'completed', phase: `Built ${cartridge}`, output: { cartridge, system } });
 		} catch (error) {
-			running.child.kill('SIGKILL'); await exited;
-			this.transition(job, { state: running.stop ?? 'failed', phase: 'Producer stopped', error: error instanceof Error ? error.message : String(error) });
-		} finally {
-			clearTimeout(progressTimer);
-			await rm(stage, { recursive: true, force: true });
+			this.transition(job, { state: 'failed', phase: 'Build failed', error: error instanceof Error ? error.message : String(error) });
 		}
 	}
 
@@ -186,10 +164,7 @@ export class StudioBuildJobs {
 	public async close(): Promise<void> {
 		this.closing = true;
 		await Promise.allSettled([...this.admitting.values()].map(admission => admission.result));
-		for (const id of this.queue.splice(0)) this.transition(this.jobs.get(id)!, { state: 'interrupted', phase: 'Server stopped before input capture' });
-		if (this.running !== undefined && !this.running.publishing) {
-			this.running.stop = 'interrupted'; this.running.child.kill('SIGKILL');
-		}
-		await this.draining;
+		for (const id of this.queue.splice(0)) this.transition(this.jobs.get(id)!, { state: 'interrupted', phase: 'Server stopped before build' });
+		if (this.running) await this.stop(this.running, 'interrupted');
 	}
 }

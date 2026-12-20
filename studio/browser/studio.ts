@@ -40,7 +40,7 @@ import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
-async function loadRawStudioMedia(system: string, cartridge: string) {
+async function loadStudioMedia(system: string, cartridge: string) {
 	/** A file of the build exported at `path`, in its ROM's companion folder; null when it published none. */
 	const buildFile = async (path: string, file: string) => {
 		const response = await fetch(`${romCompanion(path)}/${file}`, { cache: 'no-cache' });
@@ -66,12 +66,13 @@ async function startBrowserStudio(): Promise<void> {
 			return session;
 		};
 		const parameters = new URL(location.href).searchParams;
-		if (parameters.has('artifact')) throw new Error('An artifact does not identify a source project. Open the completed request from Studio Build Jobs.');
 		const buildRequest = parameters.get('build');
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
-		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest, document.body.dataset.systemRom!);
-		const rawRom = published === undefined ? browserCartridgePath(document.body.dataset.defaultRom) : undefined;
-		const { media, files } = published ?? await loadRawStudioMedia(document.body.dataset.systemRom, rawRom!);
+		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest);
+		const output = published === undefined
+			? { system: document.body.dataset.systemRom!, cartridge: browserCartridgePath(document.body.dataset.defaultRom) }
+			: published.output!;
+		const { media, files } = await loadStudioMedia(output.system, output.cartridge);
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media);
 		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
 		const workspace = configuration.workspace;
@@ -154,7 +155,7 @@ async function startBrowserStudio(): Promise<void> {
 			ui.afterFrame(presenter.presentationSequence);
 			return result;
 		});
-		const projectName = workspaceContext.projectRoot.length === 0 ? rawRom : workspaceContext.projectRoot;
+		const projectName = workspaceContext.projectRoot.length === 0 ? output.cartridge : workspaceContext.projectRoot;
 		document.title = `${projectName}${buildRequest === null ? '' : ` [opened ${buildRequest.slice(0, 12)}]`} - BMSX Studio`;
 		const server = configuration.server;
 		if (server !== undefined) {
@@ -168,8 +169,7 @@ async function startBrowserStudio(): Promise<void> {
 				ide.editor.tools.openBuild = async (requestId, signal) => {
 					const job = await builds.get(requestId);
 					signal?.throwIfAborted();
-					if (job === undefined || job.state !== 'completed') throw new Error('Only a completed workspace build can be opened.');
-					if (!job.artifactAvailable) throw new Error('This build output has been collected. Build the project again before opening Studio.');
+					if (!job?.output) throw new Error('Only a completed build that has not been replaced can be opened.');
 					return openPublishedBuild(job.request.requestId);
 				};
 			}

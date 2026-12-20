@@ -19,7 +19,7 @@ export class WorkspaceProjects {
 	private readonly creations = new Set<Promise<StudioCartridgeProject>>();
 	private closing: Promise<void> | undefined;
 
-	public constructor(public readonly root: string, stateDirectory: string) {
+	public constructor(public readonly root: string, stateDirectory: string, private readonly singleCart = false) {
 		mkdirSync(stateDirectory, { recursive: true });
 		this.database = new DatabaseSync(join(stateDirectory, 'source-contexts.sqlite'));
 		try {
@@ -57,6 +57,11 @@ export class WorkspaceProjects {
 
 	/** Listing source projects does not admit contexts or assign identities. */
 	public async targets(): Promise<string[]> {
+		if (this.singleCart) {
+			const path = await resolveRootedPath(this.root, 'res/manifest/manifest.rommanifest');
+			const manifest = load(await readFile(path, 'utf8')) as { shortname: string };
+			return [manifest.shortname];
+		}
 		const selected = this.readTargets.all();
 		const entries = await readdir(join(this.root, 'carts'), { withFileTypes: true });
 		const targets = new Set(entries.filter(entry => entry.isDirectory() && /^[a-z0-9_-]+$/.test(entry.name)).map(entry => entry.name));
@@ -66,6 +71,7 @@ export class WorkspaceProjects {
 
 	/** Admit the selected project's source identity independently of its code or build configuration. */
 	public async resolveCartridge(target: string): Promise<StudioProjectAdmission> {
+		if (this.singleCart) return { target, cartridge: await this.resolveSource('') };
 		this.database.exec('BEGIN IMMEDIATE');
 		try {
 			const selectedCartridge = this.readCartridge.get(target);

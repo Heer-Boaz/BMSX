@@ -7,7 +7,6 @@ import { scenarioTestAssetId } from 'bmsx/toolchain/ts/rompack/scenario_test';
 import { captureCart } from 'bmsx/scripts/rompacker/build';
 import { captureBios } from 'bmsx/scripts/rompacker/bios_build';
 import { stageUnit } from 'bmsx/scripts/rompacker/stage';
-import { RomArtifactStore } from 'bmsx/scripts/rompacker/artifacts';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { romCompanion } from 'bmsx/toolchain/ts/rompack/build_manifest';
@@ -31,28 +30,22 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-first-scenario-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
 	const resources = join(directory, 'res');
-	const store = new RomArtifactStore(join(directory, 'store'));
 	await mkdir(resources);
 	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do await interrupt end');
-	let build = 0;
-	const bios = join(directory, 'bios');
-	const compile = (debug: boolean) => store.withSharedAccess(async () => {
-		// A cart links against a BIOS build beside the project.
-		const systemRom = join(bios, (await stageUnit(await captureBios({ debug, optLevel: 0 }, () => {}), bios, () => {})).rom.file);
-		const stage = store.staging(`scenario-${build++}`);
-		const artifact = await stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
-			debug, optLevel: 0, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), stage, () => {});
-		await store.publish(stage, artifact);
-		return artifact;
-	});
-	const receipt = await compile(true);
-	const first = store.directory(receipt.id);
-	const system = await readFile(join(bios, 'system/bmsx-bios.debug.rom'));
-	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
+	const output = join(directory, 'dist');
+	const compile = async (debug: boolean) => {
+		await stageUnit(await captureBios({ debug, optLevel: 0 }, () => {}), output, () => {});
+		const systemRom = join(output, debug ? 'system/bmsx-bios.debug.rom' : 'system/bmsx-bios.rom');
+		await stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
+			debug, optLevel: 0, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});
+	};
+	await compile(true);
+	const system = await readFile(join(output, 'system/bmsx-bios.debug.rom'));
+	const cartridge = await readFile(join(output, 'fresh.debug.rom'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(bios, 'system/bmsx-bios.debug.d/index.bin')),
-		cartridge: await readFile(join(first, 'fresh.debug.d/index.bin')),
+		system: await readFile(join(output, 'system/bmsx-bios.debug.d/index.bin')),
+		cartridge: await readFile(join(output, 'fresh.debug.d/index.bin')),
 		resources: null,
 	});
 	const index = media.cartridge!.index;
@@ -85,7 +78,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	// res/ is also a resource-scan root: assertions there must not become gameplay code.
 	await writeFile(join(resources, 'second_assert.lua'), source);
 	for (const debug of [true, false]) {
-		const output = store.directory((await compile(debug)).id);
+		await compile(debug);
 		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
 		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(romCompanion(filename), 'index.bin')), null);
 		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {

@@ -20,14 +20,12 @@ import { afterTest } from '../helpers/test_cleanup';
 test('the full production debug BIOS fits its ROM window and maps its instructions to source in both symbol forms', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	const artifact = await stageUnit(await captureBios({ debug: true, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
-	assert.equal(artifact.rom.file, `system/${SYSTEM_ROM_NAME}.debug.rom`);
-	assert.equal(artifact.index.file, `system/${SYSTEM_ROM_NAME}.debug.d/index.bin`);
-	const bytes = new Uint8Array(await readFile(join(directory, artifact.rom.file)));
+	await stageUnit(await captureBios({ debug: true, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
+	const bytes = new Uint8Array(await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.debug.rom`)));
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
 
 	const rom = parseSystemRomImage(bytes);
-	const { symbols: external } = await decodeRomBuildIndex(bytes, await readFile(join(directory, artifact.index.file)));
+	const { symbols: external } = await decodeRomBuildIndex(bytes, await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.debug.d/index.bin`)));
 	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, decodeBlua32SymbolsImage(external!));
 	assert.ok(tooling?.symbols, 'Studio supplies the host symbol graph');
 	const { layout, symbols } = tooling;

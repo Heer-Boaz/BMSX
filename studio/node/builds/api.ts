@@ -1,15 +1,10 @@
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { finished } from 'node:stream/promises';
-import { join } from 'node:path';
-import { romBuildFiles } from 'bmsx/toolchain/ts/rompack/build_manifest';
 import type { StudioBuildRequest } from '../../common/studio_builds';
 import type { StudioBuildJobs } from './jobs';
 
 import { BuildRequestError } from './errors';
 
-/** The untrusted HTTP/MCP admission boundary. Internal producer/worker values need no DTO revalidation. */
+/** The untrusted HTTP/MCP admission boundary. Internal values need no DTO revalidation. */
 export function buildRequestId(value: unknown): string {
 	if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw new BuildRequestError(400, 'requestId must be a UUID');
 	return value;
@@ -20,10 +15,6 @@ export function decodeBuildRequest(value: Record<string, unknown>): StudioBuildR
 	if (value.debug !== true && value.debug !== false) throw new BuildRequestError(400, 'Specify debug: true or false');
 	if (![0, 1, 2, 3].includes(value.optLevel as number)) throw new BuildRequestError(400, 'optLevel must be 0, 1, 2 or 3');
 	return { requestId, target: value.target, debug: value.debug, optLevel: value.optLevel as 0 | 1 | 2 | 3 };
-}
-export function buildArtifactId(value: unknown): string {
-	if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) throw new BuildRequestError(400, 'Invalid artifact ID');
-	return value;
 }
 
 export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
@@ -45,23 +36,6 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 			else if (request.method === 'GET' && route.length === 2) {
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
-		} else if (request.method === 'GET' && route[0] === 'artifacts') {
-			await jobs.artifacts.withSharedAccess(async () => {
-				const id = buildArtifactId(route[1]), artifact = await jobs.artifacts.read(id);
-				if (route.length === 2) response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(artifact));
-				else {
-					const path = route.slice(2).join('/');
-					const output = romBuildFiles(artifact).find(output => output.file === path);
-					if (output === undefined) throw new BuildRequestError(404, 'Artifact file not found');
-					const file = join(jobs.artifacts.directory(id), output.file), metadata = await stat(file);
-					response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': metadata.size,
-						'Cache-Control': 'private, max-age=31536000, immutable', ETag: `"${output.digest}"` });
-					const completion = finished(response);
-					createReadStream(file).on('error', error => response.destroy(error)).pipe(response);
-					await completion;
-				}
-			});
-			return;
 		} else throw new BuildRequestError(404, 'Build route not found');
 		response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(result));
 	} catch (error) {

@@ -1,10 +1,8 @@
-import { createHash } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { romCompanion, type RomArtifact, type RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
+import { romCompanion, romFileName, type RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
 import type { BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
-import { romFileName } from './rombuilder';
 
 /** A file a build publishes in its ROM's companion folder without reading it, at `file` there. */
 export type RomAttachment = { file: string; bytes: Buffer };
@@ -31,16 +29,10 @@ export async function writeCompanion(root: string, rom: string, files: readonly 
 	}
 }
 
-/** Compile a unit into `root`, its index and attachments into the ROM's companion folder, and describe
- * the build. */
-export async function stageUnit(unit: PreparedUnit, root: string, progress: BuildReporter): Promise<RomArtifact> {
+/** Compile a unit into `root`, its index and attachments into the ROM's companion folder. */
+export async function stageUnit(unit: PreparedUnit, root: string, progress: BuildReporter): Promise<void> {
 	const { compileSystem, compileCart } = await import('./compile');
 	const romFile = unitRom(unit), directory = dirname(join(root, romFile));
-	const { rom, index } = unit.bios === undefined ? await compileSystem(unit, directory, progress) : await compileCart(unit, directory, progress);
-	const files = [{ file: 'index.bin', bytes: Buffer.from(index) }, ...unit.attachments];
-	await writeCompanion(root, romFile, files);
-	const [indexOutput, ...attached] = files.map(({ file, bytes }) => ({ file: `${romCompanion(romFile)}/${file}`, digest: createHash('sha256').update(bytes).digest('hex') }));
-	const build = { target: unit.target, recipe: unit.recipe, rom: { file: romFile, digest: rom.digest }, index: indexOutput, attachments: attached };
-	// The id names the build's content.
-	return { id: createHash('sha256').update(JSON.stringify(build)).digest('hex'), ...build };
+	const { index } = unit.bios === undefined ? await compileSystem(unit, directory, progress) : await compileCart(unit, directory, progress);
+	await writeCompanion(root, romFile, [{ file: 'index.bin', bytes: Buffer.from(index) }, ...unit.attachments]);
 }

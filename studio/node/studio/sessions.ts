@@ -2,7 +2,6 @@ import type { StudioBuildJobs } from '../builds/jobs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { SYSTEM_ROM_NAME } from 'bmsx/toolchain/ts/rompack/system';
 import { join } from 'node:path';
 import type { StudioBrowserSessionInfo, StudioHeadlessCloseResult, StudioHeadlessSessionInfo, StudioHeadlessStartRequest,
 	StudioHeadlessStartResult, StudioSessionDescriptor, StudioSessionInfo, StudioToolEvent, StudioToolOperation, StudioToolReply, StudioToolResult } from '../../common/studio_tools';
@@ -55,28 +54,22 @@ export class StudioSessions {
 
 	private async openHeadless(request: StudioHeadlessStartRequest): Promise<StudioHeadlessSessionInfo> {
 		if (this.builds === undefined) throw new Error('This server has no workspace build service');
-		return this.builds.artifacts.withSharedAccess(async () => {
-			const job = this.builds!.get(request.buildRequestId);
-			if (job === undefined || job.state !== 'completed') throw new Error('Headless Studio requires a completed workspace build');
-			if (!job.artifactAvailable) throw new Error('This build output has been collected. Rebuild the project before starting headless Studio.');
-			const artifact = await this.builds.artifacts.read(job.artifact!);
-			const directory = this.builds.artifacts.directory(artifact.id);
-			// The workspace's BIOS of the build's recipe: the workspace owns the platform, the build only its cartridge.
-			const systemRomPath = join(this.builds.workspace, 'dist', 'system', `${SYSTEM_ROM_NAME}${job.request.debug ? '.debug' : ''}.rom`);
-			const cartridgeRomPath = join(directory, artifact.rom.file);
-			if (this.closing) throw new Error('Studio sessions are shutting down');
-			const { HeadlessStudio } = await import('./headless');
-			const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: artifact.target, tools: true, builds: false,
-				requestId: request.requestId, buildRequestId: request.buildRequestId, sourceAccess: request.sourceAccess, reviewApproval: 'agent' };
-			const host = await HeadlessStudio.open({ workspaceRoot: this.builds.workspace, project: job.project, systemRomPath,
-				cartridgeRomPath, sourceAccess: request.sourceAccess, recoveryIdentity: request.requestId });
-			if (this.closing) { await host.shutdown(); throw new Error('Studio sessions are shutting down'); }
-			if (host.closed) throw new Error('Headless Studio exited during startup');
-			const session: HostedSession = { info, host, unlisten: undefined };
-			session.unlisten = host.onDidClose(() => this.retireHosted(session));
-			this.sessions.set(info.id, session);
-			return info;
-		});
+		const { HeadlessStudio } = await import('./headless');
+		const job = this.builds.get(request.buildRequestId);
+		if (!job?.output) throw new Error('Headless Studio requires a completed build that has not been replaced.');
+		const systemRomPath = join(this.builds.outputDirectory, job.output.system);
+		const cartridgeRomPath = join(this.builds.outputDirectory, job.output.cartridge);
+		if (this.closing) throw new Error('Studio sessions are shutting down');
+		const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: job.request.target, tools: true, builds: false,
+			requestId: request.requestId, buildRequestId: request.buildRequestId, sourceAccess: request.sourceAccess, reviewApproval: 'agent' };
+		const host = await HeadlessStudio.open({ workspaceRoot: this.builds.projects.root, project: job.project, systemRomPath,
+			cartridgeRomPath, sourceAccess: request.sourceAccess, recoveryIdentity: request.requestId });
+		if (this.closing) { await host.shutdown(); throw new Error('Studio sessions are shutting down'); }
+		if (host.closed) throw new Error('Headless Studio exited during startup');
+		const session: HostedSession = { info, host, unlisten: undefined };
+		session.unlisten = host.onDidClose(() => this.retireHosted(session));
+		this.sessions.set(info.id, session);
+		return info;
 	}
 
 	/** Closing a hosted target cannot close a human's browser window or silently discard its drafts. */

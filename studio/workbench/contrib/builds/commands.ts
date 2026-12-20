@@ -49,7 +49,7 @@ export function showBuildJobs(editor: CartEditor, reference: EditorGroupView): v
 	const choices = [
 		...builds.pending.map(request => ({ label: request.target, description: 'Acknowledgement unknown; inspect this request', detail: request.requestId, id: request.requestId })),
 		...jobs.map(job => ({ label: `${job.request.target} - ${job.state}`,
-			description: job.state === 'completed' && !job.artifactAvailable ? 'Cached ROM replaced; rebuild to open' : job.phase,
+			description: job.phase,
 			detail: job.request.requestId, id: job.request.requestId })),
 	];
 	editor.quickInput.pick('Workspace builds', 'Jobs on this server; select a request to obtain its current state', () => new TextQuickPickProvider(choices),
@@ -105,7 +105,7 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 	];
 	const choices: BuildAction[] = [
 		{ label: `${job.request.target}: ${job.state}`,
-			description: job.state === 'completed' && !job.artifactAvailable ? 'Cached ROM replaced; rebuild to open' : job.phase,
+			description: job.phase,
 			detail: `${job.request.debug ? 'Debug' : 'Release'} -O${job.request.optLevel}`,
 			run: async preserveFocus => { if (!preserveFocus) showBuildRequest(editor, context, signal => builds.get(id, signal)); } },
 		{ label: 'Refresh status', description: 'Read the original request', detail: '',
@@ -123,21 +123,21 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 			} },
 		{ label: 'Copy request ID', description: id, detail: '', run: async () => { await editor.clipboard.writeText(id); } },
 	];
-	if (job.artifact !== undefined && job.state === 'completed') {
-		const artifact = job.artifact, openBuild = editor.openPublishedBuild;
-		if (job.artifactAvailable && openBuild !== undefined) choices.unshift({ label: 'Open published build in new Studio window',
-			description: 'Exact cartridge and matching BIOS', detail: 'Current runtime and unsaved files stay in this window. Reboot applies workspace edits.', run: async preserveFocus => {
+	if (job.output) {
+		const openBuild = editor.openPublishedBuild;
+		if (openBuild !== undefined) choices.unshift({ label: 'Open build in new Studio window',
+			description: job.output.cartridge, detail: 'Current runtime and unsaved files stay in this window. Reboot applies workspace edits.', run: async preserveFocus => {
 				if (preserveFocus) return;
 				const focusRevision = inputFocus.revision, opened = openBuild(id);
 				if (opened.status === 'blocked' && inputFocus.revision === focusRevision && !outputs.isDisposed) {
 					const recovery: BuildAction[] = [
-						{ label: 'Retry opening published build', description: job.request.target, detail: opened.url, run: async preserveFocus => {
+						{ label: 'Retry opening build', description: job.request.target, detail: opened.url, run: async preserveFocus => {
 							if (preserveFocus) return;
 							const revision = inputFocus.revision, retried = openBuild(id);
 							if (retried.status === 'blocked' && inputFocus.revision === revision && !outputs.isDisposed)
 								reportBuildError('Browser still blocks the tab. Allow pop-ups or copy its URL.');
 						} },
-						{ label: 'Copy published build URL', description: 'Open in a normal browser tab', detail: opened.url,
+						{ label: 'Copy build URL', description: 'Open in a normal browser tab', detail: opened.url,
 							run: async () => { await editor.clipboard.writeText(opened.url); } },
 					];
 					editor.quickInput.pick('Browser blocked the new Studio tab', 'Allow pop-ups for this site, then retry',
@@ -146,8 +146,6 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 						}, undefined, { owner: outputs });
 				}
 			} });
-		choices.push({ label: 'Copy published artifact ID', description: artifact,
-			detail: job.artifactAvailable ? 'Available; not installed' : 'ROM output collected; identity only', run: async () => { await editor.clipboard.writeText(artifact); } });
 	}
 	if (!isBuildTerminal(job.state)) choices.push({ label: 'Cancel build', description: 'Wait for the producer to stop',
 		detail: 'Already published results are not rolled back.', run: async preserveFocus => {
