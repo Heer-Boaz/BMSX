@@ -181,7 +181,6 @@ and BIOS contracts, not these projects' retained-result conventions.
 | Audio sources | `apu_manual` |
 | Sample-RAM download | `apu_download_manual` |
 | Module linkage | `modules_manual` |
-| Numeric loops | `loops_manual` |
 
 The BIOS library demo cartridges are not separate test targets. Their API checks
 share the [BIOS suite](../guest_testing.md#running-the-suites).

@@ -87,9 +87,7 @@ Each `*_manual` cart is the complete program behind a section of the manual.
 | [imgdec_manual](imgdec_manual/README.md) | Four decoder jobs, then the decoded texture displayed | [imgdec](../docs/book1/imgdec.md#sec-imgdec-programming-imgdec-in-blua) |
 | [input_manual](input_manual/README.md) | Latched input sampling and software key edges | [input](../docs/book1/input.md#sec-input-sample-input-in-blua) |
 | [irq_manual](irq_manual/README.md) | Masked GPU markers: coalescing, delivery, acknowledgement | [irq](../docs/book1/irq.md#sec-irq-program-and-service-a-gpu-marker) |
-| [iterators_manual](iterators_manual/README.md) | Generic `for`: false enters the body, nil stops | [blua-programs](../docs/book1/blua-programs.md#sec-blua-programs-generic-for) |
 | [language_manual](language_manual/README.md) | BLua calls, values, strings versus byte storage | [blua-programs](../docs/book1/blua-programs.md#sec-memory-language-execution-storage-and-byte-ram) |
-| [loops_manual](loops_manual/README.md) | Numeric `for`: header evaluation, mutation, zero step | [blua-programs](../docs/book1/blua-programs.md#sec-blua-programs-numeric-for) |
 | [memory_manual](memory_manual/README.md) | Copy ROM records to BSS through typed views | [blua-programs](../docs/book1/blua-programs.md#sec-blua-programs-worked-static-storage) |
 | [memory_fault_manual](memory_fault_manual/README.md) | Unmapped load inspected in the BIOS monitor | [bios-monitor](../docs/book1/bios-monitor.md#sec-memory-inspect-an-actual-unmapped-load) |
 | [memory_recovery_manual](memory_recovery_manual/README.md) | Repair a faulting pointer from the monitor and continue | [bios-monitor](../docs/book1/bios-monitor.md#sec-memory-repair-a-word-load-and-retry) |
@@ -99,7 +97,7 @@ Each `*_manual` cart is the complete program behind a section of the manual.
 | [pcrtc_mix_manual](pcrtc_mix_manual/README.md) | PMODE mixing: constant, source alpha, background | [pcrtc](../docs/book1/pcrtc.md#sec-pcrtc-7-composition-constant-coefficient-and-source-alpha) |
 | [system_manual](system_manual/README.md) | TIME_MS intervals, ignored user-mode commands, diagnostic line | [system](../docs/book1/system.md#sec-system) |
 
-The BIOS library examples (`bios_*`, `coroutines_manual`, `iterators_manual`)
+The BIOS library examples (`bios_*`, `coroutines_manual`)
 are also checked together by the shared
 [BIOS suite](../docs/guest_testing.md#running-the-suites).
 
