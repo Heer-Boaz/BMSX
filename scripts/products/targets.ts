@@ -7,7 +7,7 @@ export type ProductBuildTarget =
 	| 'node-cli-player'
 	| 'node-headless-player'
 	| 'node-headless-tooling'
-	| 'node-host-tools'
+	| 'studio-chat'
 	| 'toolchain'
 	| 'headless'
 	| 'web'
@@ -19,7 +19,7 @@ export type ProductBuildTarget =
 
 export type JavaScriptProductTarget = Exclude<
 	ProductBuildTarget,
-	'libretro-wsl' | 'libretro-win' | 'node-host-tools' | 'toolchain' | 'headless' | 'web' | 'studio' | 'snesmini' | 'libretro-linux-x64'
+	'libretro-wsl' | 'libretro-win' | 'studio-chat' | 'toolchain' | 'headless' | 'web' | 'studio' | 'snesmini' | 'libretro-linux-x64'
 >;
 
 export function javascriptProductFilename(

@@ -10,14 +10,13 @@ import {
 } from './browser_build';
 import { buildLibretroProduct, packLinuxLibretro } from './libretro_build';
 import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
-import { buildProcessScope } from './process_scope_build';
+import { packStudioChat } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
 import { packStudioRelease } from './studio_release';
 import { packWebRelease } from './web_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
-import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
 import {
 	javascriptProductFilename,
 	type ProductBuildTarget,
@@ -48,7 +47,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'node-cli-player':
 		case 'node-headless-player':
 		case 'node-headless-tooling':
-		case 'node-host-tools':
+		case 'studio-chat':
 		case 'toolchain':
 		case 'headless':
 		case 'snesmini':
@@ -75,12 +74,12 @@ function parseOptions(args: string[]): {
 		ui.writeOut('Products:\n');
 		ui.writeOut('  machine-runtime, browser-player, browser-studio\n');
 		ui.writeOut('  node-cli-player, node-headless-player, node-headless-tooling\n');
-		ui.writeOut('  node-host-tools (optional Studio server native tools)\n');
+		ui.writeOut('  studio-chat (optional native helper for embedded Codex chat)\n');
 		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
 		ui.writeOut('  web (the installable browser player and static site builder, packed)\n');
-		ui.writeOut('  studio (standalone browser Studio, packed)\n');
+		ui.writeOut('  studio (browser, workspace server and MCP, packed)\n');
 		ui.writeOut('  headless (the installable headless host, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
@@ -106,7 +105,7 @@ async function main(): Promise<void> {
 	ui.bullet('Debug', debug ? pc.green('enabled') : pc.dim('disabled'));
 
 	// The native Studio server tools and the toolchain draw no host atlases.
-	if (target !== 'node-host-tools' && target !== 'toolchain' && target !== 'snesmini' && target !== 'libretro-linux-x64') {
+	if (target !== 'studio-chat' && target !== 'toolchain' && target !== 'snesmini' && target !== 'libretro-linux-x64') {
 		ui.bullet('Host atlases', await generateHostAtlases() ? pc.green('generated') : pc.dim('up-to-date'));
 	}
 
@@ -191,9 +190,8 @@ async function main(): Promise<void> {
 			ui.ok(`Headless release → ${pc.white(await buildHeadlessRelease())}`);
 			break;
 		}
-		case 'node-host-tools': {
-			if (PROCESS_SCOPE_SUPPORTED) ui.ok(`Node process scope → ${pc.white(await buildProcessScope({ debug, force }))}`);
-			else ui.warn(`Owned Codex processes are unavailable on ${process.platform}; the remaining Studio server needs no native tool.`);
+		case 'studio-chat': {
+			ui.ok(`Studio chat helper → ${pc.white(await packStudioChat(debug))}`);
 			break;
 		}
 	}

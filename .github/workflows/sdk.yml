@@ -12,7 +12,32 @@ permissions:
   contents: write
 
 jobs:
+  studio-chat-windows:
+    if: github.repository == 'Heer-Boaz/BMSX' && github.event.repository.private == false
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - run: npm install --global npm@12.0.2
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:product -- --target studio-chat
+      - run: Move-Item dist/release/bmsx-studio-chat-0.0.0.tgz bmsx-studio-chat-win32-x64.tgz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-chat-windows
+          path: bmsx-studio-chat-win32-x64.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   release:
+    needs: studio-chat-windows
     if: github.repository == 'Heer-Boaz/BMSX' && github.event.repository.private == false
     runs-on: ubuntu-24.04
     steps:
@@ -35,21 +60,27 @@ jobs:
           npm run release -w cartlib
           npm run build:product -- --target web
           npm run build:product -- --target studio
+          npm run build:product -- --target studio-chat
           npm run build:product -- --target headless
           make libretro-host-wsl
           npm run build:product -- --target libretro-wsl
           npm run build:product -- --target libretro-linux-x64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: studio-chat-windows
+          path: kit
       - name: Publish rolling packages, leaving snapshots and the device-tested Mini kit alone
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # A rerun of an old workflow must not rewind the release.
           test "$(gh api "repos/$GITHUB_REPOSITORY/compare/dev...$GITHUB_SHA" --jq .behind_by)" = 0
-          mkdir kit
+          test -s kit/bmsx-studio-chat-win32-x64.tgz
           mv dist/release/bmsx-0.0.0.tgz kit/bmsx.tgz
           mv cartlib/dist/cartlib-0.0.0.tgz kit/cartlib.tgz
           mv dist/release/bmsx-web-0.0.0.tgz kit/bmsx-web.tgz
           mv dist/release/bmsx-studio-0.0.0.tgz kit/bmsx-studio.tgz
+          mv dist/release/bmsx-studio-chat-0.0.0.tgz kit/bmsx-studio-chat-linux-x64.tgz
           mv dist/release/bmsx-headless-0.0.0.tgz kit/bmsx-headless.tgz
           mv dist/release/bmsx-libretro-linux-x64-0.0.0.tgz kit/bmsx-libretro-linux-x64.tgz
           gh release upload dev kit/*.tgz --clobber

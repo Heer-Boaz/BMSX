@@ -1,22 +1,19 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process';
+import { spawn } from 'cross-spawn';
+import { studioOrigin } from './http_security.mjs';
 import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
 if (args[0] === '--help') {
-	console.log('Usage: bmsx-studio-codex [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
+	console.log('Usage: bmsx-studio-codex [--server http://127.0.0.1:8080] [-- <codex arguments>]\n'
 		+ 'Start the existing BMSX server first. Use -- resume <thread-id> to continue a conversation.');
 } else {
 	try {
-		const server = new URL(args[0] === '--server' ? args[1] : 'https://127.0.0.1:8080');
+		const server = studioOrigin(args[0] === '--server' ? args[1] : 'http://127.0.0.1:8080');
 		if (args[0] === '--server') args.splice(0, 2);
 		if (args[0] === '--') args.shift();
-		if (server.protocol !== 'https:' || server.username !== '' || server.password !== ''
-			|| server.pathname !== '/' || server.search !== '' || server.hash !== '') {
-			throw new Error('--server requires an HTTPS server origin, without credentials, path, query or fragment.');
-		}
 		const root = await realpath(process.cwd());
 		const endpoint = new URL('/__bmsx__/mcp', server).href;
 		// The native headers helper deliberately does not inherit arbitrary environment.

@@ -2,8 +2,19 @@ import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from 'n
 import { createInterface } from 'node:readline';
 import { getSystemErrorName } from 'node:util';
 import type { Readable, Writable } from 'node:stream';
-import { PROCESS_SCOPE_SUPPORTED, processScopeExecutable } from './product';
+import { createRequire } from 'node:module';
 import { encodeLaunch } from './protocol';
+
+// The optional native package sits beside Studio, never in the cart's search path.
+function installedProcessScope(): string | undefined {
+	try { return createRequire(import.meta.url).resolve('bmsx-studio-chat'); }
+	catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'MODULE_NOT_FOUND') return undefined;
+		throw error;
+	}
+}
+
+export const PROCESS_SCOPE_EXECUTABLE = installedProcessScope();
 
 export class ProcessScopeBusyError extends Error {}
 export class ProcessScopeInterruptedError extends Error {}
@@ -93,10 +104,7 @@ export class ProcessScope {
 	}
 
 	public static async acquire(lock: string, scratch: ScratchDirectories = []): Promise<ProcessScope> {
-		if (!PROCESS_SCOPE_SUPPORTED) {
-			throw new Error(`Studio's owned process scope is not implemented on ${process.platform}.`);
-		}
-		const scope = new ProcessScope(await processScopeExecutable(), lock, scratch);
+		const scope = new ProcessScope(PROCESS_SCOPE_EXECUTABLE, lock, scratch);
 		try { await scope.acquired.promise; return scope; }
 		catch (error) { await scope.closed; throw error; }
 	}

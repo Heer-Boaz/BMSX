@@ -61,7 +61,6 @@
 		"build:cart": "tsx cartlib/tools/build_cli.ts",
 		"headless": "bash scripts/headless.sh",
 		"setup:https": "node studio/server/setup_https.mjs",
-		"preserve": "npm run build:product -- --target node-host-tools",
 		"serve": "bash studio/server/serve.sh",
 		"manual": "bash scripts/manual.sh",
 		"clean": "node scripts/clean-dist.mjs"

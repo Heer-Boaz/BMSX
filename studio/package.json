@@ -7,7 +7,8 @@
 		"bmsx-hosts": "file:../hosts",
 		"bmsx-machine": "file:../machine/ts",
 		"bmsx-spec": "file:../machine/ts/spec",
-		"cartlib": "file:../cartlib"
+		"cartlib": "file:../cartlib",
+		"cross-spawn": "^8.0.0"
 	},
 	"imports": {
 		"#elk-worker": "elkjs/lib/elk-worker.min.js"
@@ -18,7 +19,6 @@
 		"./browser/studio": "./browser/studio.ts",
 		"./browser/studio_page": "./browser/studio_page.ts",
 		"./common/third_party_notices.md": "./common/third_party_notices.md",
-		"./node/codex/process_scope/product": "./node/codex/process_scope/product.ts",
 		"./node/graph_layout.ts": "./node/graph_layout.ts",
 		"./node/graph_layout_worker.cjs": "./node/graph_layout_worker.cjs",
 		"./node/program_check_worker": "./node/program_check_worker.ts",

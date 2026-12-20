@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { readFile, realpath } from 'node:fs/promises';
-import { get } from 'node:https';
+import { get as httpGet } from 'node:http';
+import { get as httpsGet } from 'node:https';
+import { studioOrigin } from './http_security.mjs';
 import { join } from 'node:path';
 import { httpsDirectory } from './https.mjs';
 import { json } from 'node:stream/consumers';
@@ -8,9 +10,11 @@ import { json } from 'node:stream/consumers';
 // Codex's native http_headers_helper: obtain the existing trusted-server capability.
 // No credentials in argv, configuration, files or stderr; stdout belongs to Codex.
 try {
-	const server = new URL(process.argv[2]);
+	const server = studioOrigin(process.argv[2]);
 	const expectedWorkspace = process.argv[3] ?? await realpath(process.cwd());
-	const ca = await readFile(join(httpsDirectory, 'rootCA.pem'));
+	const secure = server.protocol === 'https:';
+	const get = secure ? httpsGet : httpGet;
+	const ca = secure ? await readFile(join(httpsDirectory, 'rootCA.pem')) : undefined;
 	// This one-shot helper owns its connection. Abort must destroy the pending socket,
 	// not leave a global fetch connector alive after the admission deadline.
 	const response = await new Promise((resolve, reject) => {

@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
+import { get } from 'node:http';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
-import { setDefaultCACertificates } from 'node:tls';
+import { existsSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 
@@ -21,15 +22,26 @@ export async function buildWithStudio(project, target) {
 	try {
 		let origin;
 		for await (const line of createInterface({ input: server.stdout })) {
-			const match = line.match(/https:\/\/localhost:(\d+)\//);
-			if (match) { origin = 'https://127.0.0.1:' + match[1]; break; }
+			const match = line.match(/http:\/\/127\.0\.0\.1:(\d+)\//);
+			if (match) { origin = 'http://127.0.0.1:' + match[1]; break; }
 		}
 		assert.ok(origin, 'Studio exited before listening');
-		setDefaultCACertificates([await readFile(join(env.XDG_CONFIG_HOME, 'bmsx/https/rootCA.pem'), 'utf8')]);
+		assert.equal(existsSync(join(env.XDG_CONFIG_HOME, 'bmsx/https')), false);
+		const [rebound] = await once(get(origin, { headers: { Host: 'untrusted.invalid:' + new URL(origin).port } }), 'response');
+		rebound.resume();
+		assert.equal(rebound.statusCode, 403);
+		const sessionUrl = origin + '/__bmsx__/session';
+		assert.equal((await fetch(sessionUrl, { headers: { Origin: 'https://other.invalid', 'X-BMSX-Client': 'studio' } })).status, 403);
+		assert.equal((await fetch(sessionUrl)).status, 403);
+		assert.equal((await fetch(origin + '/__bmsx__/mcp')).status, 401);
 		const page = await fetch(origin);
+		assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
+		assert.equal(page.headers.get('cross-origin-embedder-policy'), 'require-corp');
 		assert.equal(page.url, `${origin}/studio.debug.html?rom=${target}.debug.rom`);
-		assert.match(await page.text(), /&quot;kind&quot;:&quot;http&quot;/);
-		const helper = join(kit, dirname(bin['bmsx-studio-codex']), 'studio-mcp-headers.mjs');
+		const html = await page.text();
+		assert.match(html, /&quot;kind&quot;:&quot;http&quot;/);
+		assert.doesNotMatch(html, /&quot;assistant&quot;:/);
+		const helper = join(kit, bin['bmsx-studio-mcp-headers']);
 		const headers = JSON.parse(execFileSync(process.execPath, [helper, origin], { cwd: project, env }));
 		await client.connect(new StreamableHTTPClientTransport(new URL('/__bmsx__/mcp', origin), { requestInit: { headers } }));
 		const call = async (name, args) => {

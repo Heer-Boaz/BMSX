@@ -24,16 +24,15 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 	await writeFile(join(cart, 'cart.lua'), 'module<entry>');
 
 	const env = { ...process.env, XDG_CONFIG_HOME: root };
-	execFileSync(process.execPath, ['studio/server/setup_https.mjs'], { env, stdio: 'pipe' });
-	const ca = await readFile(join(root, 'bmsx/https/rootCA.pem'));
-	const server = spawn(process.execPath, ['--import', 'tsx', 'studio/server/serve-dist.mjs', '--dir', app, '--workspace', cart, '--port', '0'],
+	const server = spawn(process.execPath, ['--import', 'tsx', 'studio/server/serve-dist.mjs', '--https', '--dir', app, '--workspace', cart, '--port', '0'],
 		{ env, stdio: ['ignore', 'pipe', 'inherit'] });
 	const stopped = once(server, 'close');
 	try {
 		for await (const line of createInterface({ input: server.stdout })) {
-			const match = line.match(/https:\/\/localhost:(\d+)\//);
+			const match = line.match(/https:\/\/127\.0\.0\.1:(\d+)\//);
 			if (!match) continue;
 			const origin = 'https://127.0.0.1:' + match[1];
+			const ca = await readFile(join(root, 'bmsx/https/rootCA.pem'));
 			const headers = JSON.parse(execFileSync(process.execPath, ['studio/server/studio-mcp-headers.mjs', origin, cart], { env, encoding: 'utf8' }));
 			const read = async (path: string) => {
 				const [response] = await once(get(origin + path, { ca, headers }), 'response');
