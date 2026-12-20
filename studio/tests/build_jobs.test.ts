@@ -23,14 +23,14 @@ test('Studio runs the cart’s npm script and opens only its latest successful e
 	await writeFile(join(root, 'package.json'), JSON.stringify({ scripts: { build: 'node build.mjs' } }));
 	await writeFile(join(root, 'build.mjs'), `
 		import { mkdirSync, writeFileSync } from 'node:fs';
-		console.log('cart script:', ...process.argv.slice(2));
+		console.log('cart script:', JSON.stringify(process.argv.slice(2)));
 		for (const name of ['dist/2025.debug', 'dist/system/bmsx-bios.debug']) {
 			mkdirSync(name + '.d', { recursive: true });
 			writeFileSync(name + '.rom', 'game');
 			writeFileSync(name + '.d/index.bin', 'index');
 		}
 	`);
-	const request = () => ({ requestId: randomUUID(), target: '2025', debug: true, optLevel: 2 as const });
+	const request = () => ({ requestId: randomUUID(), target: '2025' });
 	const run = async () => {
 		const input = request();
 		const result = Promise.withResolvers<StudioBuildJob>();
@@ -44,7 +44,7 @@ test('Studio runs the cart’s npm script and opens only its latest successful e
 	assert.deepEqual(await projects.targets(), ['2025']);
 	const first = await run(), id = first.request.requestId;
 	assert.equal(first.project.cartridge.id, (await projects.resolveSource('')).id);
-	assert.match(builds.log(id), /cart script: --debug -O2/);
+	assert.ok(builds.log(id).includes('cart script: ["--debug"]'));
 	assert.deepEqual(first.output, { cartridge: '2025.debug.rom', system: 'system/bmsx-bios.debug.rom' });
 	const second = await run();
 	assert.equal(builds.get(id)!.output, undefined);

@@ -27,19 +27,14 @@ export function chooseBuild(editor: CartEditor): void {
 			const read = new AbortController();
 			lifetime.add({ dispose: () => read.abort() });
 			return new TextQuickPickProvider((await builds.targets(read.signal)).map(target => ({
-				label: target, description: 'Build with matching BIOS', detail: '', target,
+				label: target, description: 'Debug build', detail: 'Current runtime stays unchanged', target,
 			})));
 		},
 		(choice, _modifiers, preserveFocus) => {
 			if (preserveFocus) return;
-			const recipes = [true, false].flatMap(debug => ([3, 2, 1, 0] as const).map(optLevel => ({
-				label: `${debug ? 'Debug' : 'Release'} -O${optLevel}`, description: choice.target, detail: 'No runtime reload', debug, optLevel,
-			})));
-			editor.quickInput.pick('Build recipe', 'Choose effective compiler options', () => new TextQuickPickProvider(recipes), recipe => {
-				void builds.submit(choice.target, recipe.debug, recipe.optLevel).then(job => {
-					showEditorMessage(`Build accepted: ${job.request.target}. See Studio: Build Jobs.`, 'success', 5);
-				}).catch(reportBuildError);
-			}, undefined, { owner: outputs });
+			void builds.submit(choice.target).then(job => {
+				showEditorMessage(`Build accepted: ${job.request.target}. See Studio: Build Jobs.`, 'success', 5);
+			}).catch(reportBuildError);
 		}, undefined, { owner: outputs });
 }
 
@@ -61,7 +56,7 @@ export function showBuildJobs(editor: CartEditor, reference: EditorGroupView): v
 export function chooseBuildOutput(editor: CartEditor): void {
 	const builds = editor.builds!, outputs = editor.buildOutputs!;
 	const choices = [...builds.jobs].sort((left, right) => right.acceptedAt - left.acceptedAt).map(job => ({
-		label: job.request.target, description: `${job.state} | ${job.request.debug ? 'Debug' : 'Release'} -O${job.request.optLevel}`,
+		label: job.request.target, description: job.state,
 		detail: job.request.requestId, job,
 	}));
 	const selected = editor.buildOutput.selectedResult;
@@ -106,7 +101,7 @@ function buildRequestActions(editor: CartEditor, context: BuildRequestContext, j
 	const choices: BuildAction[] = [
 		{ label: `${job.request.target}: ${job.state}`,
 			description: job.phase,
-			detail: `${job.request.debug ? 'Debug' : 'Release'} -O${job.request.optLevel}`,
+			detail: id,
 			run: async preserveFocus => { if (!preserveFocus) showBuildRequest(editor, context, signal => builds.get(id, signal)); } },
 		{ label: 'Refresh status', description: 'Read the original request', detail: '',
 			run: async preserveFocus => { if (!preserveFocus) showBuildRequest(editor, context, signal => builds.get(id, signal)); } },

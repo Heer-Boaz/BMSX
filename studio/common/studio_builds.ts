@@ -1,7 +1,7 @@
 import type { StudioProjectAdmission } from './studio_projects';
 
 /** Accepted workspace builds outlive their observers. Request IDs reconcile lost acknowledgements. */
-export type StudioBuildRequest = { requestId: string; target: string; debug: boolean; optLevel: 0 | 1 | 2 | 3 };
+export type StudioBuildRequest = { requestId: string; target: string };
 export type StudioBuildState = 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 /** Server start time orders sessions; sequence orders observations within one lifetime. */
 export type StudioBuildVersion = { generation: number; sequence: number };

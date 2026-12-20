@@ -51,8 +51,8 @@ export class HttpWorkspaceBuilds implements WorkspaceBuilds {
 	public async targets(signal?: AbortSignal): Promise<readonly string[]> {
 		return (await this.request('/targets', 'GET', undefined, false, signal)).json();
 	}
-	public async submit(target: string, debug: boolean, optLevel: 0 | 1 | 2 | 3): Promise<StudioBuildJob> {
-		const request = { requestId: generateUuid(), target, debug, optLevel };
+	public async submit(target: string): Promise<StudioBuildJob> {
+		const request = { requestId: generateUuid(), target };
 		this.requests.add(request); // Commit recovery identity before making the request.
 		try {
 			const response = await this.request(`/jobs/${request.requestId}`, 'PUT', request);

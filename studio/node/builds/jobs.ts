@@ -41,7 +41,7 @@ export class StudioBuildJobs {
 		const previous = pending === undefined ? this.get(request.requestId) : undefined;
 		const accepted = pending?.request ?? previous?.request;
 		if (accepted !== undefined) {
-			if (accepted.target !== request.target || accepted.debug !== request.debug || accepted.optLevel !== request.optLevel) {
+			if (accepted.target !== request.target) {
 				throw new BuildRequestError(409, 'Request ID already names a different build');
 			}
 			return pending === undefined ? previous! : pending.result;
@@ -100,9 +100,7 @@ export class StudioBuildJobs {
 		const id = this.queue.shift()!;
 		const job = this.jobs.get(id)!;
 		const project = job.project.cartridge.projectRoot;
-		const args = project.length === 0 ? ['run', 'build', '--'] : ['run', 'build:cart', '--', project];
-		if (job.request.debug) args.push('--debug');
-		args.push(`-O${job.request.optLevel}`);
+		const args = project.length === 0 ? ['run', 'build', '--', '--debug'] : ['run', 'build:cart', '--', project, '--debug'];
 		const windows = process.platform === 'win32';
 		const child = spawn(windows ? 'cmd.exe' : 'npm', windows ? ['/d', '/c', 'npm', ...args] : args,
 			{ cwd: this.projects.root, env: { ...process.env, ROM_OUTPUT_DIR: this.outputDirectory },
@@ -132,8 +130,7 @@ export class StudioBuildJobs {
 			});
 			if (running.stop) { this.transition(job, { state: running.stop, phase: 'Build stopped' }); return; }
 			if (status !== 0) throw new Error(`npm exited with ${status}. See the build log.`);
-			const { target, debug } = job.request;
-			const cartridge = romFileName(target, debug), system = `system/${romFileName(SYSTEM_ROM_NAME, debug)}`;
+			const cartridge = romFileName(job.request.target, true), system = `system/${romFileName(SYSTEM_ROM_NAME, true)}`;
 			for (const file of [cartridge, system]) {
 				await access(join(this.outputDirectory, file));
 				await access(join(this.outputDirectory, romCompanion(file), 'index.bin'));

@@ -8,11 +8,11 @@ export function createCartridge(editor: CartEditor): void {
 			showEditorMessage(`Created ${project.projectRoot}`, 'success', 5);
 			if (editor.builds === undefined) return;
 			editor.quickInput.pick('Cartridge created', 'Build it, then open the published result in Build Jobs', () => new TextQuickPickProvider([
-				{ label: 'Build new cartridge', description: project.target, detail: 'Debug -O3 with matching BIOS; current runtime stays unchanged', build: true },
+				{ label: 'Build new cartridge', description: project.target, detail: 'Debug build; current runtime stays unchanged', build: true },
 				{ label: 'Keep project without building', description: project.projectRoot, detail: '', build: false },
 			]), choice => {
 				if (!choice.build) return;
-				void editor.builds!.submit(project.target, true, 3).then(() => {
+				void editor.builds!.submit(project.target).then(() => {
 					showEditorMessage(`Build accepted: ${project.target}. See Studio: Build Jobs.`, 'success', 5);
 				}).catch(error => showEditorMessage(String(error), 'error', 8));
 			});

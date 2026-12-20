@@ -12,9 +12,7 @@ export function buildRequestId(value: unknown): string {
 export function decodeBuildRequest(value: Record<string, unknown>): StudioBuildRequest {
 	const requestId = buildRequestId(value.requestId);
 	if (typeof value.target !== 'string' || !/^[a-z0-9_-]+$/.test(value.target)) throw new BuildRequestError(400, 'Invalid cartridge target');
-	if (value.debug !== true && value.debug !== false) throw new BuildRequestError(400, 'Specify debug: true or false');
-	if (![0, 1, 2, 3].includes(value.optLevel as number)) throw new BuildRequestError(400, 'optLevel must be 0, 1, 2 or 3');
-	return { requestId, target: value.target, debug: value.debug, optLevel: value.optLevel as 0 | 1 | 2 | 3 };
+	return { requestId, target: value.target };
 }
 
 export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {

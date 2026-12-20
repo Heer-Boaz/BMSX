@@ -92,8 +92,7 @@ export class BuildLogControl {
 		if (this.view !== view) {
 			this.unbindDocument?.();
 			this.view = view;
-			const request = view.result.job.request;
-			this.fullHeading = `${request.target} | ${request.debug ? 'Debug' : 'Release'} -O${request.optLevel}`;
+			this.fullHeading = view.result.job.request.target;
 			this.attachedView = undefined;
 			this.unbindDocument = view.onDidChangeDocument(document => {
 				if (!this.attached) return;

@@ -8,7 +8,7 @@ export interface WorkspaceBuilds {
 	readonly jobs: readonly StudioBuildJob[];
 	readonly pending: readonly StudioBuildRequest[];
 	targets(signal?: AbortSignal): Promise<readonly string[]>;
-	submit(target: string, debug: boolean, optLevel: 0 | 1 | 2 | 3): Promise<StudioBuildJob>;
+	submit(target: string): Promise<StudioBuildJob>;
 	get(requestId: string, signal?: AbortSignal): Promise<StudioBuildJob | undefined>;
 	cancel(requestId: string): Promise<StudioBuildJob>;
 	forget(requestId: string): void;
