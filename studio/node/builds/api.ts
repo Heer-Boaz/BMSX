@@ -4,7 +4,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { finished } from 'node:stream/promises';
 import { join } from 'node:path';
 import { romBuildFiles } from 'bmsx/toolchain/ts/rompack/build_manifest';
-import { readRomCompanionFile } from 'cartlib/tools/exported_build';
 import type { StudioBuildRequest } from '../../common/studio_builds';
 import type { StudioBuildJobs } from './jobs';
 
@@ -27,7 +26,7 @@ export function buildArtifactId(value: unknown): string {
 	return value;
 }
 
-export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL, exportRoot: string): Promise<void> {
+export async function handleBuildRequest(jobs: StudioBuildJobs, request: IncomingMessage, response: ServerResponse, url: URL): Promise<void> {
 	try {
 		const route = url.pathname.slice('/__bmsx__/builds'.length).split('/').filter(Boolean);
 		let result: unknown;
@@ -46,14 +45,6 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 			else if (request.method === 'GET' && route.length === 2) {
 				result = jobs.get(id); if (result === undefined) throw new BuildRequestError(404, 'Build request not admitted');
 			} else throw new BuildRequestError(405, 'Unsupported build operation');
-		} else if (request.method === 'GET' && route[0] === 'exports') {
-			// exports/<rom>/<file>: a file of the exported build in the ROM's companion folder.
-			const rom = route.slice(1, -1).join('/'), name = route[route.length - 1];
-			if (!/^(system\/)?[a-z0-9_-]+(\.debug)?\.rom$/.test(rom) || !/^[a-z0-9_-]+\.bin$/.test(name)) throw new BuildRequestError(400, 'Invalid ROM export');
-			const file = await readRomCompanionFile(join(exportRoot, rom), name);
-			if (file === null) throw new BuildRequestError(404, 'The exported build published no such file');
-			response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }).end(file);
-			return;
 		} else if (request.method === 'GET' && route[0] === 'artifacts') {
 			await jobs.artifacts.withSharedAccess(async () => {
 				const id = buildArtifactId(route[1]), artifact = await jobs.artifacts.read(id);

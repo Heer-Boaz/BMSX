@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-ROOT_DIR=$(cd -- "${SCRIPT_DIR}/.." && pwd)
+ROOT_DIR=$(cd -- "${SCRIPT_DIR}/../.." && pwd)
 
 is_wsl=0
 if grep -qi microsoft /proc/version 2>/dev/null; then is_wsl=1; fi

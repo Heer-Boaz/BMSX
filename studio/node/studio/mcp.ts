@@ -15,7 +15,7 @@ import { STUDIO_UI_TOOLS } from '../../workbench/services/assistant/ui_tool_prot
 
 const INSTRUCTIONS = 'BMSX Studio tools operate on explicit browser or server-owned headless Studio sessions, independently of this conversation. '
 	+ 'Successful results expose the domain value as structuredContent.result and matching JSON text. Images are separate image blocks. '
-	+ 'Workspace builds and headless session management need no toolContext. Builds do not install media. Start a headless Studio explicitly from a completed build when a separate workspace is wanted; never choose another target because the session list is empty. '
+	+ 'When available, workspace builds and headless session management need no toolContext. Builds do not install media. Start a headless Studio explicitly from a completed build when a separate workspace is wanted; never choose another target because the session list is empty. '
 	+ 'For live Studio tools, first call studio_list_sessions, then studio_open_context with the chosen session ID. Pass the returned toolContext to every domain tool. '
 	+ 'Handles and source receipts belong to that context; never guess them. Close the context when finished. '
 	+ 'Open a new context after source changes, workspace replacement or disconnection; do not replay mutations. '

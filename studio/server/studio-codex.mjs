@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
+import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 
 // Studio is a native Codex MCP dependency, not another model or server process.
 const args = process.argv.slice(2);
 if (args[0] === '--help') {
-	console.log('Usage: node studio/server/studio-codex.mjs -- [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
+	console.log('Usage: node studio/server/studio-codex.mjs [--server https://127.0.0.1:8080] [-- <codex arguments>]\n'
 		+ 'Start the existing BMSX server first. Use -- resume <thread-id> to continue a conversation.');
 } else {
 	try {
@@ -20,13 +21,14 @@ if (args[0] === '--help') {
 		const endpoint = new URL('/__bmsx__/mcp', server).href;
 		// The native headers helper deliberately does not inherit arbitrary environment.
 		// This is a non-secret shell argument, serialized for the helper's actual shell.
-		const quotedServer = process.platform === 'win32' ? `"${server.origin}"` : `'${server.origin.replaceAll("'", "'\\''")}'`;
+		const helper = [join(import.meta.dirname, 'studio-mcp-headers.mjs'), server.origin, root]
+			.map(value => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`).join(' ');
 		const configuration = [
 			'-c', 'mcp_servers.bmsx.enabled=true',
 			'-c', 'mcp_servers.bmsx.required=true',
 			'-c', 'mcp_servers.bmsx.startup_readiness="connection"',
 			'-c', `mcp_servers.bmsx.url=${JSON.stringify(endpoint)}`,
-			'-c', `mcp_servers.bmsx.http_headers_helper=${JSON.stringify(`node studio/server/studio-mcp-headers.mjs ${quotedServer}`)}`,
+			'-c', `mcp_servers.bmsx.http_headers_helper=${JSON.stringify(`node ${helper}`)}`,
 		];
 		// Native subcommand config flags replace the root flag list. Route raw overrides
 		// through one native scope so tool filters survive, with our admission values last.

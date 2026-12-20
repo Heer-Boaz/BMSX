@@ -40,13 +40,10 @@ import { CART_RESOURCES_FILE } from 'cartlib/tools/resources';
 
 declare const BMSX_BROWSER_DEBUG: boolean;
 
-async function loadRawStudioMedia(system: string, cartridge: string, session?: StudioHttpSession) {
+async function loadRawStudioMedia(system: string, cartridge: string) {
 	/** A file of the build exported at `path`, in its ROM's companion folder; null when it published none. */
 	const buildFile = async (path: string, file: string) => {
-		// Static workspaces can mount one immutable build without a build service.
-		const response = session
-			? await session.request(`/__bmsx__/builds/exports${new URL(path, document.baseURI).pathname}/${file}`)
-			: await fetch(`${romCompanion(path)}/${file}`, { cache: 'no-cache' });
+		const response = await fetch(`${romCompanion(path)}/${file}`, { cache: 'no-cache' });
 		if (response.status === 404 && file !== 'index.bin') return null;
 		if (!response.ok) throw new Error(`No workspace build for ${path}. Rebuild it before opening Studio.`);
 		return new Uint8Array(await response.arrayBuffer());
@@ -73,10 +70,8 @@ async function startBrowserStudio(): Promise<void> {
 		const buildRequest = parameters.get('build');
 		if (buildRequest !== null && !configuration.server?.builds) throw new Error('Opening a published build requires the workspace build service.');
 		const published = buildRequest === null ? undefined : await loadPublishedBuild(httpSession(configuration.server!.baseUrl), buildRequest, document.body.dataset.systemRom!);
-		const { media, files } = published === undefined
-			? await loadRawStudioMedia(document.body.dataset.systemRom, browserCartridgePath(document.body.dataset.defaultRom),
-				configuration.workspace.kind === 'http' ? httpSession(configuration.workspace.baseUrl) : undefined)
-			: published;
+		const rawRom = published === undefined ? browserCartridgePath(document.body.dataset.defaultRom) : undefined;
+		const { media, files } = published ?? await loadRawStudioMedia(document.body.dataset.systemRom, rawRom!);
 		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media);
 		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
 		const workspace = configuration.workspace;
@@ -159,7 +154,8 @@ async function startBrowserStudio(): Promise<void> {
 			ui.afterFrame(presenter.presentationSequence);
 			return result;
 		});
-		document.title = `${workspaceContext.projectRoot}${buildRequest === null ? '' : ` [opened ${buildRequest.slice(0, 12)}]`} - BMSX Studio`;
+		const projectName = workspaceContext.projectRoot.length === 0 ? rawRom : workspaceContext.projectRoot;
+		document.title = `${projectName}${buildRequest === null ? '' : ` [opened ${buildRequest.slice(0, 12)}]`} - BMSX Studio`;
 		const server = configuration.server;
 		if (server !== undefined) {
 			if (server.projects) ide.editor.projects = new HttpWorkspaceProjects(httpSession(server.baseUrl));

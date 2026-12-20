@@ -34,7 +34,7 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 	const load = async (output: RomBuildOutput) => bytes(await session.request(`${base}${artifact.id}/${output.file}`));
 	const resourcesFile = artifact.attachments.find(output => output.file === `${romCompanion(artifact.rom.file)}/${CART_RESOURCES_FILE}`);
 	const [biosRom, cartridgeRom, system, cartridge, resources] = await Promise.all([
-		bytes(await fetch(bios)), load(artifact.rom), bytes(await session.request(`/__bmsx__/builds/exports${bios.pathname}/index.bin`)), load(artifact.index),
+		bytes(await fetch(bios)), load(artifact.rom), bytes(await fetch(`${romCompanion(bios.href)}/index.bin`, { cache: 'no-cache' })), load(artifact.index),
 		resourcesFile === undefined ? null : load(resourcesFile),
 	]);
 	return { media: { systemRom: biosRom, cartridgeRom }, files: { system, cartridge, resources }, project: job.project };
