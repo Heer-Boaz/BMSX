@@ -14,8 +14,7 @@ import { packStudioChat } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
 import { packStudioRelease } from './studio_release';
-import { packWebRelease } from './web_release';
-import { buildHeadlessRelease } from './headless_release';
+import { packPlayerRelease } from './player_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import {
 	javascriptProductFilename,
@@ -40,7 +39,6 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'libretro-wsl':
 		case 'libretro-win':
 		case 'machine-runtime':
-		case 'web':
 		case 'studio':
 		case 'browser-player':
 		case 'browser-studio':
@@ -49,7 +47,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'node-headless-tooling':
 		case 'studio-chat':
 		case 'toolchain':
-		case 'headless':
+		case 'player':
 		case 'snesmini':
 		case 'libretro-linux-x64':
 			return normalized;
@@ -78,9 +76,8 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
-		ui.writeOut('  web (the installable browser player and static site builder, packed)\n');
+		ui.writeOut('  player (browser, static site builder, Node headless and guest tests)\n');
 		ui.writeOut('  studio (browser, workspace server and MCP, packed)\n');
-		ui.writeOut('  headless (the installable headless host, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
 		ui.writeOut('  --debug                   Build debug artifacts\n');
@@ -117,21 +114,17 @@ async function main(): Promise<void> {
 			);
 			break;
 		}
-		case 'web':
+		case 'player':
+			if (debug) throw new Error('The player package ships release builds.');
+			ui.ok(`Player release → ${pc.white(await packPlayerRelease())}`);
+			break;
 		case 'browser-player': {
-			if (target === 'web' && debug) throw new Error('The web SDK ships the Release player.');
 			await buildBrowserPlayer({ debug, force });
-			await buildBrowserPlayerPackage({
-				debug,
-				romName: '',
-				title: 'BMSX',
-				shortName: 'BMSX',
-			});
+			await buildBrowserPlayerPackage({ directory: 'dist', debug, module: false });
 			ui.ok(
 				`Browser player → ${pc.white(`dist/${javascriptProductFilename('browser-player', debug)}`)}`,
 			);
 			ui.ok(`Browser player loader → ${pc.white('dist/index.html')}`);
-			if (target === 'web') ui.ok(`Web release → ${pc.white(await packWebRelease())}`);
 			ui.ok(`Browser manifest → ${pc.white('dist/manifest.webmanifest')}`);
 			break;
 		}
@@ -184,10 +177,6 @@ async function main(): Promise<void> {
 		}
 		case 'snesmini': {
 			ui.ok(`SNES Mini release → ${pc.white(await buildMiniRelease())}`);
-			break;
-		}
-		case 'headless': {
-			ui.ok(`Headless release → ${pc.white(await buildHeadlessRelease())}`);
 			break;
 		}
 		case 'studio-chat': {

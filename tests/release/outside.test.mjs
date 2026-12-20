@@ -12,9 +12,8 @@ import { buildWithStudio } from './studio.mjs';
 const repository = resolve(import.meta.dirname, '../..');
 const toolchain = join(repository, 'dist/release/bmsx-sdk-0.0.0.tgz');
 const studio = join(repository, 'dist/release/bmsx-studio-0.0.0.tgz');
-const headless = join(repository, 'dist/release/bmsx-headless-0.0.0.tgz');
-const TOOLS = { 'bmsx-sdk': `file:${toolchain}`, 'bmsx-headless': `file:${headless}`,
-	'bmsx-web': `file:${join(repository, 'dist/release/bmsx-web-0.0.0.tgz')}` };
+const player = join(repository, 'dist/release/bmsx-player-0.0.0.tgz');
+const TOOLS = { 'bmsx-sdk': `file:${toolchain}`, 'bmsx-player': `file:${player}` };
 // What a cart's checkout does not hold: installed packages and build output.
 const NOT_CHECKED_IN = new Set(['node_modules', '.bmsx', 'dist']);
 // The carts take no input: the timeline only captures a frame after they started.
@@ -67,7 +66,17 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	for (const file of [`${cart}.rom`, 'system/bmsx-bios.rom']) {
 		assert.deepEqual(await readFile(join(site, cart, file)), await readFile(join(project, 'dist', file)));
 	}
-	assert.deepEqual(await readFile(join(site, cart, 'engine.js')), await readFile(join(repository, 'dist/engine.js')));
+	const published = join(site, cart);
+	const kit = join(project, 'node_modules/bmsx-player/dist');
+	const page = await readFile(join(published, 'index.html'), 'utf8');
+	assert.match(page, /<script type="module" src="engine.js"/);
+	const engine = await readFile(join(published, 'engine.js'), 'utf8');
+	assert.equal(engine, await readFile(join(kit, 'engine.js'), 'utf8'));
+	const chunks = Array.from(engine.matchAll(/"\.\/(player-[\w-]+\.js)"/g), match => match[1]);
+	assert.ok(chunks.length);
+	for (const chunk of chunks) {
+		assert.deepEqual(await readFile(join(published, chunk)), await readFile(join(kit, chunk)));
+	}
 	if (cart === 'cartlib_test') {
 		await t.test('installed Studio serves the cart and builds and starts it through MCP', () => buildWithStudio(project, cart));
 		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/eventmatcher_assert.lua', '--case', 'matching_and_composition'], project);

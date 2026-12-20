@@ -35,7 +35,9 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 		// The cart's build publishes its own icons in its artwork folder; the host's serve otherwise.
 		const icons = BROWSER_ICONS.map(file => existsSync(join(cart.attachments, 'artwork', file))
 			? { file, path: join(cart.attachments, 'artwork', file) } : { file, path: join(host, file) });
-		const shared = await Promise.all([{ file: script, path: join(host, script) }, { file: PLAYER_MANIFEST, path: join(host, PLAYER_MANIFEST) }, ...icons]
+		const chunks = (import.meta as ImportMeta & { playerChunks?: string[] }).playerChunks;
+		const assets = chunks ? [script, ...chunks, PLAYER_MANIFEST] : [script, PLAYER_MANIFEST];
+		const shared = await Promise.all([...assets.map(file => ({ file, path: join(host, file) })), ...icons]
 			.map(async ({ file, path }) => ({ file, bytes: await readFile(path) })));
 		await writePage(stage, options.variant === 'trace');
 		if (options.variant === 'player-with-ios') {

@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 
-import { build } from 'esbuild';
+import { build, type BuildOptions } from 'esbuild';
 import { glsl } from 'esbuild-plugin-glsl';
 
 import { assertPlayerBundleBoundary, assertStudioBundleBoundary } from '../analysis/product_bundle_boundary';
@@ -47,28 +47,12 @@ type BrowserProductBuildOptions = {
 	force: boolean;
 };
 
-type BrowserPackageOptions = {
-	debug: boolean;
-	romName: string;
-	title: string;
-	shortName: string;
-};
-
-async function buildBrowserBundle(
-	entryPoint: string,
-	outfile: string,
-	debug: boolean,
-	format: 'esm' | 'iife',
-	debugBoot = debug,
-): Promise<Readonly<Record<string, unknown>>> {
-	const result = await build({
-		entryPoints: [entryPoint],
+export function browserOptions(debug: boolean, debugBoot: boolean): BuildOptions {
+	return {
 		bundle: true,
 		metafile: true,
 		platform: 'browser',
-		format,
 		target: 'es2020',
-		outfile,
 		keepNames: true,
 		minify: !debug,
 		sourcemap: debug ? 'inline' : false,
@@ -88,7 +72,17 @@ async function buildBrowserBundle(
 			'.json': 'json',
 			'.html': 'text',
 		},
-	});
+	};
+}
+
+async function buildBrowserBundle(
+	entryPoint: string,
+	outfile: string,
+	debug: boolean,
+	format: 'esm' | 'iife',
+	debugBoot = debug,
+): Promise<Readonly<Record<string, unknown>>> {
+	const result = await build({ ...browserOptions(debug, debugBoot), entryPoints: [entryPoint], format, outfile });
 	return result.metafile.inputs;
 }
 
@@ -120,7 +114,11 @@ export async function buildBrowserPlayer(options: BrowserProductBuildOptions): P
 	const inputs = await buildBrowserBundle('./hosts/browser/player.ts', distPath, options.debug, 'iife');
 	assertPlayerBundleBoundary('Browser player', inputs);
 	// Diagnostics are a separate, explicitly selected page asset, never part of the ordinary player startup.
-	await buildBrowserBundle('./hosts/browser/input_trace_bootstrap.ts', tracePath, options.debug, 'iife');
+	await buildInputTrace('dist', options.debug);
+}
+
+export async function buildInputTrace(directory: string, debug: boolean): Promise<void> {
+	await buildBrowserBundle('./hosts/browser/input_trace_bootstrap.ts', `${directory}/${PLAYER_INPUT_TRACE_SCRIPT}`, debug, 'iife');
 }
 
 type StudioBuild = BrowserProductBuildOptions & { directory: string; debugCart: boolean };
@@ -185,7 +183,7 @@ function renderBrowserPage(
 	},
 	title: string,
 	manifest: string,
-	scriptFilename: string,
+	script: string,
 	defaultRom: string,
 	systemRom: string,
 	configuration: string,
@@ -198,7 +196,7 @@ function renderBrowserPage(
 		'/*#css*/': inputs.css,
 		'#title': title,
 		'@@BMSX_MANIFEST@@': manifest,
-		'#browserhostjs': scriptFilename,
+		'@@BMSX_HOST_SCRIPT@@': script,
 		'@@BMSX_DEFAULT_ROM@@': defaultRom,
 		'@@BMSX_SYSTEM_ROM@@': systemRom,
 		'@@BMSX_LOGO@@': `${imagePrefix}${inputs.images['./hosts/browser/res/bmsx.png']}`,
@@ -217,31 +215,18 @@ async function writeBrowserManifest(directory: string, file: string, title: stri
 	for (const icon of BROWSER_ICONS) await copyFile(`./hosts/browser/res/icons/${icon}`, `${directory}/${icon}`);
 }
 
-export async function buildBrowserPlayerPackage(options: BrowserPackageOptions): Promise<void> {
+export async function buildBrowserPlayerPackage({ directory, debug, module }: { directory: string; debug: boolean; module: boolean }): Promise<void> {
 	const inputs = await loadBrowserPageInputs();
-	const defaultRom = options.romName
-		? `${options.romName}.${options.debug ? 'debug.' : ''}rom`
-		: '';
-	const html = renderBrowserPage(
-		inputs,
-		options.title,
-		PLAYER_MANIFEST,
-		javascriptProductFilename('browser-player', options.debug),
-		defaultRom,
-		`system/bmsx-bios${options.debug ? '.debug' : ''}.rom`,
-		'',
-	);
-	await writeFile('./dist/index.html', html);
-	// A host product supplies its own ready-to-package page; deployment never rebuilds the host.
-	// The package names it after its cartridge, so the template keeps the title as a slot.
-	await writeFile(`./dist/player${options.debug ? '.debug' : ''}.template.html`, renderBrowserPage(
-		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
-	));
-	await writeFile(`./dist/player.input-trace${options.debug ? '.debug' : ''}.template.html`, renderBrowserPage(
-		inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, javascriptProductFilename('browser-player', options.debug), PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
-		`<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>`,
-	));
-	await writeBrowserManifest('dist', PLAYER_MANIFEST, options.title, options.shortName, './', 'any');
+	const script = `<script${module ? ' type="module"' : ''} src="${javascriptProductFilename('browser-player', debug)}" crossorigin="anonymous"></script>`;
+	const html = renderBrowserPage(inputs, 'BMSX', PLAYER_MANIFEST, script, '', `system/bmsx-bios${debug ? '.debug' : ''}.rom`, '');
+	await writeFile(`${directory}/index.html`, html);
+	const suffix = debug ? '.debug' : '';
+	for (const trace of [false, true]) {
+		const page = renderBrowserPage(inputs, PLAYER_TITLE_SLOT, PLAYER_MANIFEST, script, PLAYER_CARTRIDGE_SLOT, PLAYER_SYSTEM_ROM_SLOT, '',
+			trace ? `<script src="${PLAYER_INPUT_TRACE_SCRIPT}" crossorigin="anonymous"></script>` : '');
+		await writeFile(`${directory}/player${trace ? '.input-trace' : ''}${suffix}.template.html`, page);
+	}
+	await writeBrowserManifest(directory, PLAYER_MANIFEST, 'BMSX', 'BMSX', './', 'any');
 }
 
 export async function buildBrowserStudioPackage(options: StudioBuild) {
@@ -253,7 +238,7 @@ export async function buildBrowserStudioPackage(options: StudioBuild) {
 		inputs,
 		'BMSX',
 		product.manifest,
-		javascriptProductFilename('browser-studio', debugCart),
+		`<script src="${javascriptProductFilename('browser-studio', debugCart)}" crossorigin="anonymous"></script>`,
 		'',
 		`system/bmsx-bios${debugCart ? '.debug' : ''}.rom`,
 		STUDIO_CONFIGURATION_ELEMENT,

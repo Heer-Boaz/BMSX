@@ -11,7 +11,7 @@ import {
 	type NodePlayerTarget,
 } from './targets';
 
-const NODE_PLAYER_ENTRY_PATH = 'hosts/node/headless/entry.ts';
+export const NODE_PLAYER_ENTRY_PATH = 'hosts/node/headless/entry.ts';
 // Studio's entry points, by package name through its exports.
 const packages = createRequire(import.meta.url);
 const NODE_TOOLING_ENTRY_PATH = packages.resolve('studio/node/tooling/node_tooling_entry');
@@ -39,7 +39,7 @@ type NodeProductBuildOptions = {
 	force: boolean;
 };
 
-export async function buildNodeBundle(
+async function buildNodeBundle(
 	entryPath: string,
 	outPath: string,
 	target: NodePlayerTarget,

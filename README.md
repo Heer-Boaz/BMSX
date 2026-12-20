@@ -195,10 +195,10 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
   asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
   the installed toolchain's `bmsx-rompacker`.
-- `npm run build:product -- --target headless` packs the Node player and Lua test runner
-  together. They are separate executables: playing a ROM does not load test or Studio code.
-- `npm run build:product -- --target web` packs the browser player and static site builder as
-  `bmsx-web`. Run `npx bmsx-web dist/mycart.rom` from a cart project and serve `dist/site/` over HTTPS.
+- `npm run build:product -- --target player` packs `bmsx-player`. The browser player,
+  Node headless host and guest test runner share the same JavaScript machine. Only the test
+  runner loads the compiler. `npx bmsx-web dist/mycart.rom` publishes just the browser modules
+  and media to `dist/site/`. Serve over HTTP on loopback or HTTPS on a network.
 - For native replays on Linux/WSL x64 (glibc, SDL2), build the host and core with
   `make libretro-host-wsl` and `npm run build:product -- --target libretro-wsl`, then
   `npm run build:product -- --target libretro-linux-x64` packs both.
@@ -261,14 +261,14 @@ package versions. From a cartlib project with `allow-remote=root` in `.npmrc`:
 
 ```bash
 kit=https://github.com/Heer-Boaz/BMSX/releases/download/dev
-npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/cartlib.tgz" "$kit/bmsx-headless.tgz"
+npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/cartlib.tgz" "$kit/bmsx-player.tgz"
 npm run build
 ```
 
 For native Linux/WSL x64 replays, add `"$kit/bmsx-libretro-linux-x64.tgz"` to the
 same install. The SNES Mini kit is published separately after device checks.
 For a separate player workspace, install the browser player and standalone
-Studio with `npm install --no-save --prefer-online "$kit/bmsx-web.tgz" "$kit/bmsx-studio.tgz"`.
+Studio with `npm install --no-save --prefer-online "$kit/bmsx-player.tgz" "$kit/bmsx-studio.tgz"`.
 Serve the player's `dist/` alongside the cart's `dist/` with cross-origin
 isolation enabled and open `index.html?rom=<cart>.rom`. For [Studio and MCP](studio/README.md),
 run `bmsx-studio` from the cart checkout and open http://127.0.0.1:8080/.
@@ -280,13 +280,13 @@ the rolling URLs change contents and would invalidate a committed lockfile.
 them together from the cart project. No checkout or `tsx` is needed.
 
 ```bash
-npm install --no-save /path/to/kit/*.tgz
+npm install --no-save --save-dev /path/to/kit/bmsx-sdk-0.0.0.tgz /path/to/kit/bmsx-player-0.0.0.tgz /path/to/kit/cartlib-0.0.0.tgz
 npm run build
 ```
 
 Repeat the install to pick up rebuilt tarballs. This leaves the lockfile alone:
 `npm ci` restores the pinned kit, not the local one. When the language changes,
-update both `bmsx-sdk` (cart compiler) and `bmsx-headless` (the test compiler), and
+update both `bmsx-sdk` (cart compiler) and `bmsx-player` (the test compiler), and
 install a matching cartlib if the game uses it.
 
 **Working on the SDK itself (Linux/WSL).** To use sources directly, build the BIOS
@@ -294,7 +294,7 @@ and desired products above first. With `tsx` on PATH, run this in the cart proje
 
 ```bash
 sdk=/path/to/BMSX
-npm link --no-save "$sdk" "$sdk/cartlib" "$sdk/dist/release/bmsx-headless" \
+npm link --no-save "$sdk" "$sdk/cartlib" "$sdk/dist/release/bmsx-player" \
   "$sdk/dist/release/bmsx-libretro-linux-x64" "$sdk/dist/release/bmsx-snesmini"
 ```
 
@@ -303,7 +303,7 @@ host or test runner; the existing link follows the rebuilt directory. `npm ci` r
 the project's pinned dependencies. With the same npm prefix, relink by name:
 
 ```bash
-npm link --offline bmsx-sdk cartlib bmsx-headless bmsx-libretro-linux-x64 bmsx-snesmini
+npm link --offline bmsx-sdk cartlib bmsx-player bmsx-libretro-linux-x64 bmsx-snesmini
 ```
 
 Studio's build jobs publish their builds in `.bmsx/builds` and keep the current build of
