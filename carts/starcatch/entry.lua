@@ -2,8 +2,7 @@ module<entry>
 -- STAR CATCH: scene-driven orbital shooter.
 local display<const> = require('cartlib/gx/display')
 local input<const> = require('cartlib/input/input')
-local irq<const> = require('cartlib/irq')
-local source<const> = require('cartlib/irq/source')
+local vblank<const> = require('cartlib/gx/vblank')
 local world<const> = require('cartlib/world/world')
 local input_system<const> = require('cartlib/input/input_system')
 local aem<const> = require('cartlib/aem')
@@ -14,7 +13,6 @@ local game<const> = require('game')
 local renderer<const> = require('scene_renderer')
 local atlas<const> = require('cartlib/gx/atlas')
 local rom<const> = require('data')
-local vblank = false
 
 display.reset_320x240()
 input.add_player(1)
@@ -34,20 +32,15 @@ world.configure({
 		timeline_system.frame_tick,
 	},
 })
-local init<const> = function()
-	irq.register(source.vblank, function() vblank = true end)
-	game.install()
-	renderer.setup()
-end
-init()
+game.install()
+renderer.setup()
 starcatch = game.new()
 -- The tiny font's atlas, once VRAM is configured.
 atlas.load(rom.texture_tiny_font)
 world.start()
 
 while true do
-	while not vblank do await interrupt end
-	vblank = false
+	vblank.wait()
 	world.update()
 	starcatch:step()
 	world.render()

@@ -2,8 +2,7 @@ module<entry>
 local rom<const> = require('data')
 local atlas<const> = require('cartlib/gx/atlas')
 local display<const> = require('cartlib/gx/display')
-local irq<const> = require('cartlib/irq')
-local source<const> = require('cartlib/irq/source')
+local vblank<const> = require('cartlib/gx/vblank')
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
@@ -74,8 +73,6 @@ end
 new_game()
 -- The tiny font's atlas, once VRAM is configured.
 atlas.load(rom.texture_tiny_font)
-local vblank = false
-irq.register(source.vblank, function() vblank = true end)
 world.start()
 -- The Studio evaluator compiles at runtime without link-time imports.
 studio_test_world = world
@@ -88,8 +85,7 @@ while true do
 		world.clear()
 		scene_library.instantiate('studio_test.textured')
 	end
-	vblank = false
-	repeat await interrupt until vblank
+	vblank.wait()
 	world.render()
 	studio_test_rendered_frames = studio_test_rendered_frames + 1
 end

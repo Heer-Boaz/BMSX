@@ -6,15 +6,12 @@ local gx_display<const> = require('cartlib/gx/display')
 local primitives<const> = require('cartlib/gx/primitives')
 local gx_upload<const> = require('cartlib/gx/upload')
 gx_display.reset_320x240()
-local irq_module<const> = require('cartlib/irq')
+local vblank<const> = require('cartlib/gx/vblank')
 
 bss affine_pixels: word[4]
 
 local frame = 0
-local irq_mask_register<const>: *word = 0x08000008
 local input_control_register<const>: *word = 0x08000064
-local irq_vblank<const> = 0x0004
-local vblank_count = 0
 renderhwtest_affine_ready = false
 renderhwtest_draw_count = 0
 
@@ -29,17 +26,6 @@ local shadow_color<const> = 0xff102030
 local affine_color<const> = 0xffffffff
 local affine_texture_x<const> = 0
 local affine_texture_y<const> = 384
-
-local wait_vblank<const> = function()
-	repeat
-		await interrupt
-	until vblank_count ~= 0
-	vblank_count = vblank_count - 1
-end
-
-irq_module.register(irq_vblank, function()
-	vblank_count = vblank_count + 1
-end)
 
 local draw_grid<const> = function()
 	for x = 0, width, 32 do
@@ -99,16 +85,15 @@ local draw_cart<const> = function()
 	renderhwtest_draw_count = renderhwtest_draw_count + 1
 end
 
-*irq_mask_register = irq_vblank
 gx_gpu.clear_color(0, framebuffer_size, background)
 upload_affine_texture()
 renderhwtest_affine_ready = true
 *input_control_register = 0x00000001
-wait_vblank()
+vblank.wait()
 
 while true do
 	*input_control_register = 0x00000001
-	wait_vblank()
+	vblank.wait()
 	draw_cart()
 	frame = frame + 1
 end
