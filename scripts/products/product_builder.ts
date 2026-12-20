@@ -14,6 +14,7 @@ import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
 import { buildToolchainRelease } from './toolchain_release';
 import { buildMiniRelease } from './snesmini_release';
+import { packWebRelease } from './web_release';
 import { buildHeadlessRelease } from './headless_release';
 import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from 'studio/node/codex/process_scope/product';
@@ -40,6 +41,7 @@ function productBuildTarget(value: string): ProductBuildTarget {
 		case 'libretro-wsl':
 		case 'libretro-win':
 		case 'machine-runtime':
+		case 'web':
 		case 'browser-player':
 		case 'browser-studio':
 		case 'node-cli-player':
@@ -76,6 +78,7 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  toolchain (the installable ROM builder with its BIOS builds, packed)\n');
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
+		ui.writeOut('  web (the installable browser player and static site builder, packed)\n');
 		ui.writeOut('  headless (the installable headless host, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');
@@ -113,7 +116,9 @@ async function main(): Promise<void> {
 			);
 			break;
 		}
+		case 'web':
 		case 'browser-player': {
+			if (target === 'web' && debug) throw new Error('The web SDK ships the Release player.');
 			await buildBrowserPlayer({ debug, force });
 			await buildBrowserPlayerPackage({
 				debug,
@@ -125,6 +130,7 @@ async function main(): Promise<void> {
 				`Browser player → ${pc.white(`dist/${javascriptProductFilename('browser-player', debug)}`)}`,
 			);
 			ui.ok(`Browser player loader → ${pc.white('dist/index.html')}`);
+			if (target === 'web') ui.ok(`Web release → ${pc.white(await packWebRelease())}`);
 			ui.ok(`Browser manifest → ${pc.white('dist/manifest.webmanifest')}`);
 			break;
 		}

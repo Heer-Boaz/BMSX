@@ -11,7 +11,8 @@ import { test } from 'node:test';
 const repository = resolve(import.meta.dirname, '../..');
 const toolchain = join(repository, 'dist/release/bmsx-0.0.0.tgz');
 const headless = join(repository, 'dist/release/bmsx-headless-0.0.0.tgz');
-const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}` };
+const TOOLS = { bmsx: `file:${toolchain}`, 'bmsx-headless': `file:${headless}`,
+	'bmsx-web': `file:${join(repository, 'dist/release/bmsx-web-0.0.0.tgz')}` };
 // What a cart's checkout does not hold: installed packages and build output.
 const NOT_CHECKED_IN = new Set(['node_modules', '.bmsx', 'dist']);
 // The carts take no input: the timeline only captures a frame after they started.
@@ -58,6 +59,13 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	const frames = await captures(join(root, 'captures/outside'));
 	assert.notEqual(frames.length, 0);
 	assert.deepEqual(frames, await captures(join(root, 'captures/repository')));
+	run('npx', ['bmsx-web', `dist/${cart}.rom`], project);
+	const site = join(project, 'dist/site');
+	assert.ok((await readFile(join(site, 'index.html'), 'utf8')).includes(`href="${cart}/"`));
+	for (const file of [`${cart}.rom`, 'system/bmsx-bios.rom']) {
+		assert.deepEqual(await readFile(join(site, cart, file)), await readFile(join(project, 'dist', file)));
+	}
+	assert.deepEqual(await readFile(join(site, cart, 'engine.js')), await readFile(join(repository, 'dist/engine.js')));
 	if (cart === 'cartlib_test') {
 		run('npx', [...build, '--debug'], project);
 		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/eventmatcher_assert.lua', '--case', 'matching_and_composition'], project);

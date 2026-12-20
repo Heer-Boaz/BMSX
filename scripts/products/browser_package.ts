@@ -10,21 +10,26 @@ import type { CartDistribution } from './cart_distribution';
 
 export async function packageBrowserGame(cart: CartDistribution, options: {
 	host: string; output: string; variant: 'player' | 'trace' | 'player-with-ios';
-	media?: { directory: string; base: URL };
+	media?: { directory: string; base: URL; contentAddressed?: boolean };
 }) {
 	const { host, output, media } = options;
 	const { debug } = cart;
 	const systemRom = `system/${basename(cart.system)}`, cartRom = basename(cart.rom);
 	const stage = join(dirname(output), `.bmsx-package-${randomUUID()}`);
-	const mediaOutput = media ? media.directory : stage;
-	const systemUrl = media ? new URL(systemRom, media.base).href : systemRom;
-	const cartUrl = media ? new URL(cartRom, media.base).href : cartRom;
+	const [rom, bios] = await Promise.all([readFile(cart.rom), readFile(cart.system)]);
+	let mediaPrefix = '';
+	if (media?.contentAddressed) {
+		const digests = [bios, rom].map(bytes => createHash('sha256').update(bytes).digest('hex'));
+		mediaPrefix = createHash('sha256').update(JSON.stringify(digests)).digest('hex') + '/';
+	}
+	const mediaOutput = media ? join(media.directory, mediaPrefix) : stage;
+	const systemUrl = media ? new URL(mediaPrefix + systemRom, media.base).href : systemRom;
+	const cartUrl = media ? new URL(mediaPrefix + cartRom, media.base).href : cartRom;
 	const script = javascriptProductFilename('browser-player', debug);
 	await mkdir(stage, { recursive: true });
 	try {
-		const rom = await readFile(cart.rom);
 		await mkdir(join(mediaOutput, 'system'), { recursive: true });
-		await writeFile(join(mediaOutput, systemRom), await readFile(cart.system));
+		await writeFile(join(mediaOutput, systemRom), bios);
 		await writeFile(join(mediaOutput, cartRom), rom);
 		const title = parseCartridgePackage(rom).manifest.title ?? cart.target;
 		// The cart's build publishes its own icons in its artwork folder; the host's serve otherwise.
@@ -39,7 +44,8 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 			await writePage(ios, true);
 		}
 		await rename(stage, output);
-		return { title, files: [join(media ? media.directory : output, systemRom), join(media ? media.directory : output, cartRom)], urls: [systemUrl, cartUrl] };
+		const published = media ? mediaOutput : output;
+		return { title, files: [join(published, systemRom), join(published, cartRom)], urls: [systemUrl, cartUrl] };
 
 		async function writePage(directory: string, trace: boolean) {
 			const prefix = !media && directory !== stage ? '../' : '';

@@ -33,6 +33,7 @@ jobs:
         run: |
           npm run build:product -- --target toolchain
           npm run release -w cartlib
+          npm run build:product -- --target web
           npm run build:product -- --target headless
           make libretro-host-wsl
           npm run build:product -- --target libretro-wsl
@@ -46,6 +47,7 @@ jobs:
           mkdir kit
           mv dist/release/bmsx-0.0.0.tgz kit/bmsx.tgz
           mv cartlib/dist/cartlib-0.0.0.tgz kit/cartlib.tgz
+          mv dist/release/bmsx-web-0.0.0.tgz kit/bmsx-web.tgz
           mv dist/release/bmsx-headless-0.0.0.tgz kit/bmsx-headless.tgz
           mv dist/release/bmsx-libretro-linux-x64-0.0.0.tgz kit/bmsx-libretro-linux-x64.tgz
           gh release upload dev kit/*.tgz --clobber

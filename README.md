@@ -197,6 +197,8 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
   the installed toolchain's `bmsx-rompacker`.
 - `npm run build:product -- --target headless` packs the Node player and Lua test runner
   together. They are separate executables: playing a ROM does not load test or Studio code.
+- `npm run build:product -- --target web` packs the browser player and static site builder as
+  `bmsx-web`. Run `npx bmsx-web dist/mycart.rom` from a cart project and serve `dist/site/` over HTTPS.
 - For native replays on Linux/WSL x64 (glibc, SDL2), build the host and core with
   `make libretro-host-wsl` and `npm run build:product -- --target libretro-wsl`, then
   `npm run build:product -- --target libretro-linux-x64` packs both.
@@ -247,9 +249,9 @@ libraries, objects, manifest, BIOS, options or the toolchain) or an output is mi
 attachments are published without linking, and `--force` rebuilds everything the command builds.
 What a ROM was linked from is recorded beside its index, in `<cart>.d/inputs`. A build that
 fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
-a ROM alone without it. Deployment packages those files for players and builds nothing: `npm run build:site -- dist/<cart>.rom ...`,
-`scripts/products/deploy_azure.sh dist/<a>.rom,dist/<b>.rom` and the SNES Mini profile
-take Release cartridges, and a game's cover is its attached `<cart>.d/artwork/cover.png`.
+a ROM alone without it. `npx bmsx-web dist/<cart>.rom ...` (in this checkout: `npm run build:site -- dist/<cart>.rom ...`)
+replaces the local site with the specified Release cartridges, using their attached `<cart>.d/artwork/cover.png`.
+Publishing is a separate step owned by the website, not the SDK.
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
 

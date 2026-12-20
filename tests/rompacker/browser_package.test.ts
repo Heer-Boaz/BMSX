@@ -78,7 +78,7 @@ test('local library game and iOS page launch their linked media relative to thei
 	}
 });
 
-test('Azure player and iOS trace share one published cartridge and its linked BIOS', async t => {
+test('Browser player and iOS trace share one published cartridge and its linked BIOS', async t => {
 	const { root, id, host, distributed, system } = await fixture(t);
 	const output = join(root, 'site'), directory = join(root, 'media');
 	const base = new URL(`https://media.example/${id}/`);
@@ -140,28 +140,3 @@ for (const split of [false, true]) {
 		assert.deepEqual(await readdir(join(media, 'system')), ['bmsx-bios.rom']);
 	});
 }
-
-test('pushed media commits only this package\'s ROMs and is idempotent', async t => {
-	const { root, id, args } = await fixture(t);
-	const remote = join(root, 'remote.git'), pages = join(root, 'pages');
-	const git = (...command: string[]) => run('git', ['-C', pages, ...command]);
-	await run('git', ['init', '--quiet', '--bare', remote]);
-	await run('git', ['clone', '--quiet', remote, pages]);
-	await git('config', 'user.name', 'Test');
-	await git('config', 'user.email', 'test@example.invalid');
-	await writeFile(join(pages, 'index.html'), 'old root');
-	await git('add', 'index.html');
-	await git('commit', '--quiet', '--message', 'root');
-	await git('push', '--quiet', '--set-upstream', 'origin', 'HEAD');
-	await writeFile(join(pages, 'index.html'), 'unrelated local edit');
-	const media = join(pages, 'bmsx-media', id);
-	const publish = (output: string) => run(process.execPath, [...args, '--output-dir', join(root, output),
-		'--media-base-url', `https://media.example/bmsx-media/${id}/`, '--media-output-dir', media, '--push-media']);
-	assert.match((await publish('first')).stdout, /pushed/);
-	const published = (await run('git', ['-C', remote, 'ls-tree', '-r', '--name-only', 'HEAD'])).stdout.trim().split('\n');
-	assert.deepEqual(published, [`bmsx-media/${id}/cart.rom`, `bmsx-media/${id}/system/bmsx-bios.rom`, 'index.html']);
-	assert.equal((await run('git', ['-C', remote, 'show', 'HEAD:index.html'])).stdout, 'old root');
-	assert.match((await git('status', '--porcelain')).stdout, /^ M index\.html$/m);
-	assert.match((await publish('second')).stdout, /unchanged/);
-	assert.equal((await run('git', ['-C', remote, 'rev-list', '--count', 'HEAD'])).stdout.trim(), '2');
-});

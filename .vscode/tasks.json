@@ -362,16 +362,6 @@
 			"command": "npm run build:product -- --target browser-player && npm run build:bios && npm run build:cart -- carts/${input:romtobuild}"
 		},
 		{
-			"label": "DEPLOY · Azure Static Web Apps (production)",
-			"detail": "Publish exported Release carts, by their ROM paths, to bmsx.boazpatel.com and keep all other games online.",
-			"type": "process",
-			"command": "bash",
-			"args": ["scripts/products/deploy_azure.sh", "${input:azureCarts}"],
-			"problemMatcher": [],
-			"icon": { "id": "cloud-upload", "color": "terminal.ansiRed" },
-			"presentation": { "reveal": "always", "clear": true, "group": "DEPLOY" }
-		},
-		{
 			"label": "DEPLOY · SNES Mini · game",
 			"detail": "Install one exported Release cartridge, by its ROM path: ROM, cover, launcher and Clover entry. Requires matching BIOS.",
 			"type": "process",
@@ -622,11 +612,6 @@
 			"id": "miniRom",
 			"type": "promptString",
 			"description": "ROM path of an exported Release cartridge (<project>/dist/<cart>.rom)"
-		},
-		{
-			"id": "azureCarts",
-			"type": "promptString",
-			"description": "Azure production: exported Release cart ROM paths to add or update, comma-separated (others stay online)"
 		},
 		{
 			"id": "romtobuild",
