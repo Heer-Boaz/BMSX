@@ -294,6 +294,11 @@ end
 parse_unary_expression = function(state)
 	local kind<const> = state.token_kind
 	local operator
+	if kind == token.star then
+		local line<const>, column<const> = state.token_line, state.token_column
+		lexer.next(state)
+		return { kind = syntax.dereference_expression, base = parse_unary_expression(state), line = line, column = column }
+	end
 	if kind == token.minus then
 		operator = syntax.unary_negate
 	elseif kind == token.keyword_not then
@@ -323,7 +328,7 @@ local parse_left_associative_expression<const> = function(
 	local expression = parse_operand(state)
 	while true do
 		local operator<const> = operator_by_token[state.token_kind]
-		if operator == nil then
+		if operator == nil or (state.token_kind == token.star and state.starts_line) then
 			return expression
 		end
 		lexer.next(state)
@@ -406,10 +411,10 @@ parse_expression = function(state)
 end
 
 local parse_assignment_or_call_statement<const> = function(state)
-	local expression<const> = parse_prefix_expression(state)
+	local expression<const> = parse_unary_expression(state)
 	if state.token_kind == token.equal or state.token_kind == token.comma then
 		local targets<const> = {expression}
-		while match(state, token.comma) do targets[#targets + 1] = parse_prefix_expression(state) end
+		while match(state, token.comma) do targets[#targets + 1] = parse_unary_expression(state) end
 		expect(state, token.equal)
 		return {kind = syntax.assignment_statement, targets = targets, expressions = parse_expression_list(state),
 			line = expression.line, column = expression.column}
@@ -447,6 +452,10 @@ local parse_local_statement<const> = function(state)
 				recursive = true, line = line, column = column}
 		end
 		local attribute<const> = match(state, token.less) and parse_attribute(state) or default
+		if match(state, token.colon) then
+			expect(state, token.star)
+			identifier.pointer_type = consume_identifier(state)
+		end
 		if attribute == 'close' then
 			if closing ~= nil then fail(state, 'multiple to-be-closed variables in local list', row, col) end
 			closing = identifier

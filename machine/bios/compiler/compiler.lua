@@ -373,8 +373,30 @@ local emit_binary_expression<const> = function(state, words, expression, target,
 	return target
 end
 
+-- Address operands are evaluated before assignment values, just like table
+-- destinations. Dereference borrows its base; indexing retains one address.
+local emit_address<const> = function(state, words, path)
+	local base<const> = emit_value_register(state, words, path.base)
+	if not path.index then return base end
+	local address<const> = reserve_register(state)
+	local index<const> = emit_value(state, words, path.index, address, true)
+	if path.memory.shift == 0 then
+		emit_abc(words, isa.op_addvv, address, base, index)
+	else
+		emit_abc(words, isa.op_shli, address, index, path.memory.shift)
+		emit_abc(words, isa.op_addvv, address, base, address)
+	end
+	return address
+end
+
 emit_value = function(state, words, expression, target, target_is_temporary)
 	local kind<const> = expression.kind
+	if expression.memory then
+		local free<const> = state.free_register
+		emit_abc(words, expression.memory.load, target, emit_address(state, words, expression), 0)
+		state.free_register = free
+		return target
+	end
 	if kind == syntax.table_expression then return emit_table(state, words, expression, target, target_is_temporary) end
 	if kind == syntax.vararg_expression then
 		emit_abc(words, isa.op_varg, target, 2, state.parameter_count)
@@ -483,8 +505,10 @@ local emit_assignment<const> = function(state, words, statement)
 	-- local only when a later destination will overwrite it (lj_parse:assign_hazard).
 	for i = 1, n do
 		local t<const> = targets[i]
-		if t.base then
-			t.table_register = emit_value_register(state, words, t.base)
+		if t.memory then
+			t.base_register = emit_address(state, words, t)
+		elseif t.base then
+			t.base_register = emit_value_register(state, words, t.base)
 			if t.kind == syntax.index_expression and t.key_value == nil then
 				t.key_register = emit_value_register(state, words, t.index)
 			end
@@ -493,12 +517,12 @@ local emit_assignment<const> = function(state, words, statement)
 			local old
 			for j = 1, i - 1 do
 				local lhs<const> = targets[j]
-				if lhs.table_register == reg or lhs.key_register == reg then
+				if lhs.base_register == reg or lhs.key_register == reg then
 					if old == nil then
 						old = reserve_register(state)
 						emit_ad(words, isa.op_mov, old, reg)
 					end
-					if lhs.table_register == reg then lhs.table_register = old end
+					if lhs.base_register == reg then lhs.base_register = old end
 					if lhs.key_register == reg then lhs.key_register = old end
 				end
 			end
@@ -525,6 +549,8 @@ local emit_assignment<const> = function(state, words, statement)
 			emit_ad(words, isa.op_mov, binding_register(state, t), value)
 		elseif t.kind == syntax.upvalue then
 			emit_ad(words, isa.op_usetv, t.upvalue_index, value)
+		elseif t.memory then
+			emit_abc(words, t.memory.store, value, t.base_register, 0)
 		elseif t.global_key ~= nil or t.external_binding ~= nil then
 			local base<const> = reserve_register(state)
 			emit_accessor(state, words, t, base, true)
@@ -533,7 +559,7 @@ local emit_assignment<const> = function(state, words, statement)
 			state.free_register = base
 		else
 			local free<const> = state.free_register
-			local base = t.table_register
+			local base = t.base_register
 			if t.environment_key ~= nil then
 				base = reserve_register(state)
 				load_value(state, words, base, state.program.environment)

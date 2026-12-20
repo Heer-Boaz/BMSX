@@ -1,10 +1,14 @@
 import type { LuaSemanticFrontend } from '../semantic/frontend';
+import type { StructResolvedType } from '../static/struct_types';
 import type { SymbolID } from '../semantic/model';
 import { isLuaStaticDeclaration, type LuaStaticDeclaration } from '../semantic/static_declarations';
 import type { SourceRange } from '../source_range';
 import { StaticDeclarationKind } from './declaration_kind';
 
+type StorageBinding = { symbolIndex: number; type: StructResolvedType };
+
 export type StaticDeclarationDebug = {
+	pointerType?: string;
 	name: string;
 	definition: SourceRange;
 	/** Where the name is visible: a type in its whole block, storage from after its declaration. */
@@ -21,8 +25,8 @@ export type ProgramStaticScopes = {
 
 /** Every static declaration with an image location, once; a debugger tests its scope where it stops. */
 export function buildStaticDebugScopes(frontend: LuaSemanticFrontend,
-	bss: ReadonlyMap<SymbolID, { symbolIndex: number }>, data: ReadonlyMap<SymbolID, { symbolIndex: number }>,
-	rodata: ReadonlyMap<SymbolID, { symbolIndex: number }>): ProgramStaticScopes {
+	bss: ReadonlyMap<SymbolID, StorageBinding>, data: ReadonlyMap<SymbolID, StorageBinding>,
+	rodata: ReadonlyMap<SymbolID, StorageBinding>): ProgramStaticScopes {
 	const declarations: StaticDeclarationDebug[] = [];
 	const indices = new Map<SymbolID, number>();
 	const publish = (declaration: LuaStaticDeclaration): number => {
@@ -37,11 +41,14 @@ export function buildStaticDebugScopes(frontend: LuaSemanticFrontend,
 		const common = { name: declaration.name, definition: locations.range(declaration.span),
 			scope: { path: locations.path, start, end: locations.position(block.endExclusive.unit, block.endExclusive.offset) } };
 		let record: StaticDeclarationDebug;
-		switch (declaration.kind) {
-			case 'type': record = { ...common, kind: StaticDeclarationKind.Type }; break;
-			case 'bss': record = { ...common, kind: StaticDeclarationKind.Bss, symbolIndex: bss.get(declaration.id)!.symbolIndex }; break;
-			case 'data': record = { ...common, kind: StaticDeclarationKind.Data, symbolIndex: data.get(declaration.id)!.symbolIndex }; break;
-			case 'rodata': record = { ...common, kind: StaticDeclarationKind.Rodata, symbolIndex: rodata.get(declaration.id)!.symbolIndex }; break;
+		if (declaration.kind === 'type') record = { ...common, kind: StaticDeclarationKind.Type };
+		else {
+			const kind = declaration.kind === 'bss' ? StaticDeclarationKind.Bss
+				: declaration.kind === 'data' ? StaticDeclarationKind.Data : StaticDeclarationKind.Rodata;
+			const bindings = declaration.kind === 'bss' ? bss : declaration.kind === 'data' ? data : rodata;
+			const { symbolIndex, type } = bindings.get(declaration.id)!;
+			record = { ...common, kind, symbolIndex };
+			if (type.dimensions.length <= 1 && type.baseAccess?.kind === 'memory') record.pointerType = type.name;
 		}
 		const index = declarations.length;
 		indices.set(declaration.id, index);

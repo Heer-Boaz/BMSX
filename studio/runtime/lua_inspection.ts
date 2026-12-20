@@ -25,6 +25,8 @@ import type { SuspendedGuestRead, SuspendedGuestSession, SuspendedGuestValue, Ru
 import type { RuntimeStackFrame } from './stack_trace';
 
 export type RuntimeLuaFrameBinding = {
+	readonly pointerType?: string;
+	readonly readOnly?: boolean;
 	readonly name: string;
 	readonly isConst: boolean;
 	readonly definition: SourceRange | null;
@@ -66,7 +68,7 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 			if (slot.inlineCallSites.length !== inlineDepth || !inlineCallSiteChainStartsWith(inlineSites, slot.inlineCallSites)
 				|| context.path !== slot.scope.path || !sourcePositionInRange(context.start.line, context.start.column, slot.scope)) continue;
 			locals.push(slot);
-			localBindings.push({ kind: 'slot', name: slot.name, isConst: slot.isConst, definition: slot.definition,
+			localBindings.push({ kind: 'slot', name: slot.name, pointerType: slot.pointerType, isConst: slot.isConst, definition: slot.definition,
 				location: blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, frame.tracePc)
 					? { inStack: true, index: slot.registerIndex } : null });
 		}
@@ -79,7 +81,7 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 		for (const declarationIndex of captures) {
 			const local = metadata.lexicalDeclarations[declarationIndex];
 			const capture = blua32CaptureLocation(metadata, functionIndex, declarationIndex, inlineSites, inlineDepth);
-			upvalues.push({ kind: 'slot', name: local.name, isConst: local.isConst, definition: local.definition,
+			upvalues.push({ kind: 'slot', name: local.name, pointerType: local.pointerType, isConst: local.isConst, definition: local.definition,
 				location: capture === null ? null : capture.kind === 'upvalue' ? { inStack: false, index: capture.index }
 					: blua32SlotLiveAtPc(capture.slot.liveWordRanges, codeAddress, frame.tracePc)
 						? { inStack: true, index: capture.slot.registerIndex } : null });
@@ -101,7 +103,8 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 		const considerStatic = (declaration: Blua32StaticDeclarationDebug, start: SourcePosition) => {
 			const common = { name: declaration.name, definition: declaration.definition, isConst: true };
 			consider(start, declaration.kind === StaticDeclarationKind.Type ? { ...common, kind: 'type' }
-				: { ...common, kind: 'address', address: declaration.address! });
+				: { ...common, kind: 'address', address: declaration.address!, pointerType: declaration.pointerType,
+					readOnly: declaration.kind === StaticDeclarationKind.Rodata });
 		};
 		for (const index of statics.globals) considerStatic(statics.declarations[index], GLOBAL_SCOPE_START);
 		for (const declaration of statics.declarations) {
@@ -113,7 +116,9 @@ export function runtimeLuaFrameScopes(frame: RuntimeStackFrame, inlineDepth: num
 			const local = metadata.lexicalDeclarations[i];
 			if (!blua32OuterDeclarationInScope(local, functionId, context)) continue;
 			const captured = captures.indexOf(i);
-			consider(local.scope.start, captured >= 0 ? upvalues[captured] : {
+			consider(local.scope.start, captured >= 0 ? upvalues[captured] : local.address !== undefined ? {
+				kind: 'address', name: local.name, definition: local.definition, isConst: true, address: local.address, pointerType: local.pointerType,
+			} : {
 				kind: 'slot', name: local.name, definition: local.definition, isConst: local.isConst, location: null,
 			});
 		}
@@ -400,13 +405,14 @@ export function readRuntimeLuaValue(
 		if (range === null) continue;
 		const outer = symbols.metadata.lexicalDeclarations.findIndex(local => sourceRangesEqual(local.definition, definition));
 		if (outer < 0) continue;
-		const scope = symbols.metadata.lexicalDeclarations[outer].scope;
+		const { scope, address } = symbols.metadata.lexicalDeclarations[outer];
 		let inScope = false;
 		for (let depth = 0; depth <= inlineSites.length && !inScope; depth += 1) {
 			const context = depth === inlineSites.length ? range : inlineSites[depth].callRange;
 			inScope = context.path === scope.path && sourcePositionInRange(context.start.line, context.start.column, scope);
 		}
 		if (!inScope) continue;
+		if (address !== undefined) return guest.readStringPath(valueInteger(address), parts, 1);
 		const upvalue = symbols.metadata.upvalueBindingsByFunction[functionIndex].indexOf(outer);
 		if (upvalue < 0) return NOT_IN_SCOPE;
 		if (captured !== undefined) return readCapturedPath(captured, captured.upvalues[upvalue], parts);

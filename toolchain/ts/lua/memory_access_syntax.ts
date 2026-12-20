@@ -18,3 +18,8 @@ export function getMemoryAccessKindForName(name: string): MemoryAccessKind | nul
 			return null;
 	}
 }
+
+/** Signedness affects loads only; both compilers emit the width's unsigned store. */
+export function memoryStoreKind(kind: MemoryAccessKind): MemoryAccessKind {
+	return kind === MemoryAccessKind.I8 ? MemoryAccessKind.U8 : kind === MemoryAccessKind.I16LE ? MemoryAccessKind.U16LE : kind;
+}

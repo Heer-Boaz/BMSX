@@ -8,7 +8,9 @@ import {
 	MIN_INSTRUCTION_SD,
 } from 'bmsx-spec/blua32/instruction_format';
 import { BLUA32_MAX_UPVALUES, BLUA32_UV_IMMUTABLE, BLUA32_UV_LOCAL } from 'bmsx-spec/blua32/image_format';
-import { BC_ARITH_COUNT, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX } from 'bmsx-spec/blua32/bytecode';
+import { PRIMITIVE_STRUCT_TYPES } from '../lua/static/struct_types';
+import { memoryStoreKind } from '../lua/memory_access_syntax';
+import { BC_LOAD_FIRST, BC_STORE_FIRST, BC_ARITH_COUNT, TNEW_ARRAY_BITS, TNEW_ARRAY_MAX } from 'bmsx-spec/blua32/bytecode';
 import { BC_NAMES } from '../lua/opcode_metadata';
 import { ValueTag } from 'bmsx-spec/blua32/value';
 
@@ -34,6 +36,13 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\tpri_nil = ${ValueTag.Nil},`,
 	`\tpri_false = ${ValueTag.False},`,
 	`\tpri_true = ${ValueTag.True},`,
+	'\tpointer_types = {',
+	...Array.from(PRIMITIVE_STRUCT_TYPES, ([name, type]) => {
+		if (type.access.kind !== 'memory') return '';
+		const kind = type.access.memoryKind;
+		return `\t\t${name} = { shift = ${Math.log2(type.size)}, load = ${BC_LOAD_FIRST + kind}, store = ${BC_STORE_FIRST + memoryStoreKind(kind)} },`;
+	}),
+	'\t},',
 	...BC_NAMES.map((name, bc) => `\top_${name.toLowerCase()} = ${bc},`),
 	'}',
 	'',

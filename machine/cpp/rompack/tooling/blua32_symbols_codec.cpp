@@ -11,7 +11,7 @@ namespace {
 
 // Paired with toolchain/ts/rompack/blua32_symbols_codec.ts. Symbol values are
 // pooled nodes and exact PC runs, written directly into one measured buffer.
-constexpr u32 SYMBOL_MAGIC = 0x4d595342; // BSYM
+constexpr u32 SYMBOL_MAGIC = 0x32595342; // BSY2
 
 struct SymbolWords {
 	std::vector<u32> words;
@@ -183,20 +183,23 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	record.vector(metadata.statementPointsByFunction, [&](const auto& points) { record.vector(points, [&](const auto& point) {
 		words.insert(words.end(), {static_cast<u32>(point.wordOffset), tables.range(point.range), tables.chain(point.inlineCallSites)});
 	}); });
+	const auto pointer = [&](const std::optional<std::string>& type) -> u32 { return type ? tables.text(*type) + 1 : 0; };
 	record.vector(metadata.localSlotsByFunction, [&](const auto& slots) { record.vector(slots, [&](const auto& slot) {
 		words.insert(words.end(), {static_cast<u32>(slot.argumentIndex), tables.text(slot.name), static_cast<u32>(slot.isConst),
 			static_cast<u32>(slot.registerIndex), tables.range(slot.definition), tables.range(slot.scope),
-			tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges)});
+			tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges), pointer(slot.pointerType)});
 	}); });
 	record.vector(metadata.lexicalDeclarations, [&](const auto& local) {
 		words.insert(words.end(), {tables.text(local.functionId), tables.text(local.name), static_cast<u32>(local.kind),
-			static_cast<u32>(local.isConst), tables.range(local.definition), tables.range(local.scope)});
+			static_cast<u32>(local.isConst), tables.range(local.definition), tables.range(local.scope),
+			pointer(local.pointerType), static_cast<u32>(local.address.has_value())});
+		if (local.address) words.push_back(*local.address);
 	});
 	record.vector(metadata.upvalueBindingsByFunction, [&](const auto& bindings) { record.numbers(bindings); });
 	record.vector(metadata.staticScopes.declarations, [&](const auto& declaration) {
 		words.insert(words.end(), {tables.text(declaration.name), tables.range(declaration.definition), tables.range(declaration.scope),
 			static_cast<u32>(declaration.kind)});
-		if (declaration.kind != StaticDeclarationKind::Type) words.push_back(*declaration.address);
+		if (declaration.kind != StaticDeclarationKind::Type) words.insert(words.end(), {*declaration.address, pointer(declaration.pointerType)});
 	});
 	record.numbers(metadata.staticScopes.globals);
 	BinarySize size;
@@ -272,19 +275,28 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	metadata.statementPointsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32StatementPoint{static_cast<i32>(record.word()), ranges[record.word()], chains[record.word()]};
 	}); });
+	const auto pointer = [&](u32 index) -> std::optional<std::string> {
+		if (!index) return std::nullopt;
+		return strings[index - 1];
+	};
 	metadata.localSlotsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32LocalSlotDebug{static_cast<i32>(record.word()), text(), record.word() != 0, static_cast<i32>(record.word()),
-			ranges[record.word()], ranges[record.word()], chains[record.word()], intervals[record.word()]};
+			ranges[record.word()], ranges[record.word()], chains[record.word()], intervals[record.word()], pointer(record.word())};
 	}); });
 	metadata.lexicalDeclarations = record.vector([&] {
-		return Blua32LexicalDeclarationDebug{text(), text(), static_cast<LexicalDeclarationKind>(record.word()),
-			record.word() != 0, ranges[record.word()], ranges[record.word()]};
+		Blua32LexicalDeclarationDebug local{text(), text(), static_cast<LexicalDeclarationKind>(record.word()),
+			record.word() != 0, ranges[record.word()], ranges[record.word()], pointer(record.word()), std::nullopt};
+		if (record.word()) local.address = record.word();
+		return local;
 	});
 	metadata.upvalueBindingsByFunction = record.vector([&] { return record.numbers(); });
 	metadata.staticScopes.declarations = record.vector([&] {
 		Blua32StaticDeclarationDebug declaration{text(), ranges[record.word()], ranges[record.word()],
-			static_cast<StaticDeclarationKind>(record.word()), std::nullopt};
-		if (declaration.kind != StaticDeclarationKind::Type) declaration.address = record.word();
+			static_cast<StaticDeclarationKind>(record.word()), std::nullopt, std::nullopt};
+		if (declaration.kind != StaticDeclarationKind::Type) {
+			declaration.address = record.word();
+			declaration.pointerType = pointer(record.word());
+		}
 		return declaration;
 	});
 	metadata.staticScopes.globals = record.numbers();

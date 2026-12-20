@@ -3,11 +3,11 @@ import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import { sourceRangeKey } from '../lua/semantic/source_range';
 import type { SourceRange } from '../lua/source_range';
-import type { Blua32InlineCallSite, Blua32SymbolsImage } from './blua32_symbols';
+import type { Blua32InlineCallSite, Blua32LexicalDeclarationDebug, Blua32LocalSlotDebug, Blua32StaticDeclarationDebug, Blua32SymbolsImage } from './blua32_symbols';
 
 // Paired with machine/cpp/rompack/tooling/blua32_symbols_codec.cpp.
 // One current pooled PC-run format; regenerate ROMs when its contract changes.
-const SYMBOL_MAGIC = 0x4d595342; // BSYM
+const SYMBOL_MAGIC = 0x32595342; // BSY2
 
 class SymbolWords {
 	public readonly words: number[] = [];
@@ -173,18 +173,20 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	record.vector(metadata.statementPointsByFunction, points => record.vector(points, point => {
 		words.push(point.wordOffset, tables.range(point.range), tables.chain(point.inlineCallSites));
 	}));
+	const pointer = (type: string | undefined) => type === undefined ? 0 : tables.text(type) + 1;
 	record.vector(metadata.localSlotsByFunction, slots => record.vector(slots, slot => {
 		words.push(slot.argumentIndex, tables.text(slot.name), +slot.isConst, slot.registerIndex,
-			tables.range(slot.definition), tables.range(slot.scope), tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges));
+			tables.range(slot.definition), tables.range(slot.scope), tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges), pointer(slot.pointerType));
 	}));
 	record.vector(metadata.lexicalDeclarations, local => {
 		words.push(tables.text(local.functionId), tables.text(local.name), local.kind, +local.isConst,
-			tables.range(local.definition), tables.range(local.scope));
+			tables.range(local.definition), tables.range(local.scope), pointer(local.pointerType), +(local.address !== undefined));
+		if (local.address !== undefined) words.push(local.address);
 	});
 	record.vector(metadata.upvalueBindingsByFunction, bindings => record.numbers(bindings));
 	record.vector(metadata.staticScopes.declarations, declaration => {
 		words.push(tables.text(declaration.name), tables.range(declaration.definition), tables.range(declaration.scope), declaration.kind);
-		if (declaration.kind !== StaticDeclarationKind.Type) words.push(declaration.address!);
+		if (declaration.kind !== StaticDeclarationKind.Type) words.push(declaration.address!, pointer(declaration.pointerType));
 	});
 	record.numbers(metadata.staticScopes.globals);
 	const size = new BinarySize();
@@ -245,17 +247,36 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	const statementPointsByFunction = record.vector(() => record.vector(() => ({
 		wordOffset: record.word(), range: ranges[record.word()]!, inlineCallSites: chains[record.word()],
 	})));
-	const localSlotsByFunction = record.vector(() => record.vector(() => ({
-		argumentIndex: record.word() | 0, name: text(), isConst: record.word() !== 0, registerIndex: record.word(),
-		definition: ranges[record.word()]!, scope: ranges[record.word()]!, inlineCallSites: chains[record.word()],
-		liveWordRanges: intervals[record.word()],
-	})));
-	const lexicalDeclarations = record.vector(() => ({ functionId: text(), name: text(), kind: record.word(),
-		isConst: record.word() !== 0, definition: ranges[record.word()]!, scope: ranges[record.word()]! }));
+	const readPointer = (binding: { pointerType?: string }) => {
+		const index = record.word();
+		if (index !== 0) binding.pointerType = strings[index - 1];
+	};
+	const localSlotsByFunction = record.vector(() => record.vector(() => {
+		const slot: Blua32LocalSlotDebug = {
+			argumentIndex: record.word() | 0, name: text(), isConst: record.word() !== 0, registerIndex: record.word(),
+			definition: ranges[record.word()]!, scope: ranges[record.word()]!, inlineCallSites: chains[record.word()],
+			liveWordRanges: intervals[record.word()],
+		};
+		readPointer(slot);
+		return slot;
+	}));
+	const lexicalDeclarations = record.vector(() => {
+		const local: Blua32LexicalDeclarationDebug = { functionId: text(), name: text(), kind: record.word(),
+			isConst: record.word() !== 0, definition: ranges[record.word()]!, scope: ranges[record.word()]! };
+		readPointer(local);
+		if (record.word()) local.address = record.word();
+		return local;
+	});
 	const upvalueBindingsByFunction = record.vector(() => record.numbers());
 	const declarations = record.vector(() => {
-		const name = text(), definition = ranges[record.word()]!, scope = ranges[record.word()]!, kind = record.word();
-		return kind === StaticDeclarationKind.Type ? { name, definition, scope, kind } : { name, definition, scope, kind, address: record.word() };
+		const declaration: Blua32StaticDeclarationDebug = {
+			name: text(), definition: ranges[record.word()]!, scope: ranges[record.word()]!, kind: record.word(),
+		};
+		if (declaration.kind !== StaticDeclarationKind.Type) {
+			declaration.address = record.word();
+			readPointer(declaration);
+		}
+		return declaration;
 	});
 	const globals = record.numbers();
 	if (record.position !== record.length) throw new RangeError('Trailing BLua32 symbol words.');

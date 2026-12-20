@@ -6,6 +6,7 @@ import type { LexicalDeclarationKind } from './declaration_kind';
 import type { ProgramWordRange } from './word_range';
 import type { SourceRange } from '../source_range';
 import type { TraceStatementSelection } from './trace_statement';
+import type { ProgramStorageAddress } from './program_object';
 import type { ProgramStaticScopes } from './static_debug';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
@@ -62,6 +63,7 @@ export type ProgramStatementPoint = {
 };
 
 export type LocalSlotDebug = {
+	pointerType?: string;
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
 	name: string;
@@ -84,6 +86,8 @@ export type LocatedLocalSlotDebug = LocalSlotDebug & {
  * its declarations only when it has a nested function.
  */
 export type LexicalDeclarationDebug = {
+	pointerType?: string;
+	storage?: ProgramStorageAddress;
 	functionId: string;
 	name: string;
 	kind: LexicalDeclarationKind;

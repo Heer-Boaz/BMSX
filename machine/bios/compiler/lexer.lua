@@ -360,7 +360,9 @@ function lexer.new(source, chunk_name)
 end
 
 function lexer.next(state)
+	local previous_line<const> = state.line
 	skip_space_and_comments(state)
+	state.starts_line = state.line ~= previous_line
 	if state.index > state.length then
 		state.token_kind = token.eof
 		state.token_line = state.line
@@ -452,12 +454,12 @@ end
 function lexer.lookahead(state)
 	local index<const>, current_code<const>, line<const>, column<const> = state.index, state.current_code, state.line, state.column
 	local kind<const>, lexeme<const>, literal<const> = state.token_kind, state.token_lexeme, state.token_literal
-	local token_line<const>, token_column<const> = state.token_line, state.token_column
+	local token_line<const>, token_column<const>, starts_line<const> = state.token_line, state.token_column, state.starts_line
 	lexer.next(state)
 	local next_kind<const> = state.token_kind
 	state.index, state.current_code, state.line, state.column = index, current_code, line, column
 	state.token_kind, state.token_lexeme, state.token_literal = kind, lexeme, literal
-	state.token_line, state.token_column = token_line, token_column
+	state.token_line, state.token_column, state.starts_line = token_line, token_column, starts_line
 	return next_kind
 end
 

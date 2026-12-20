@@ -30,6 +30,7 @@ local syntax<const> = {
 	upvalue = 28,
 	-- A value the compiler holds: a fast function.
 	host_literal_expression = 29,
+	dereference_expression = 30,
 
 	unary_negate = 1,
 	unary_not = 2,

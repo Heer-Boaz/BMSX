@@ -31,11 +31,11 @@ const lineOf = (text: string) => SUBJECT.split('\n').findIndex(line => line.incl
 const ENTER = lineOf('calls = calls + 1'), DOUBLE = lineOf('local doubled'), TEST = lineOf('if level <'), DEEPER = lineOf('local deeper'),
 	SUM = lineOf('return deeper + doubled'), RETURN = lineOf('return doubled');
 
-async function installSubject(f: StudioFlow) {
+async function installSubject(f: StudioFlow, subject = SUBJECT) {
 	await f.until(() => f.tasks.ready && asInteger(f.guest.global('edit_restart_new_game_count')) === 1, 'the cart reaches its main loop');
 	f.harness.openLuaSource('value.lua'); await f.frame();
 	const value = f.harness.getActiveEditorDocument().model;
-	value.pushEditOperations([{ offset: 0, deleteLength: value.buffer.getText().length, text: SUBJECT }]);
+	value.pushEditOperations([{ offset: 0, deleteLength: value.buffer.getText().length, text: subject }]);
 	f.harness.openLuaSource('entry.lua'); await f.frame();
 	const entry = f.harness.getActiveEditorDocument().model, loop = '\t-- edit-restart-edit-point\n';
 	entry.pushEditOperations([{ offset: entry.buffer.getText().indexOf(loop), deleteLength: loop.length, text: '\tedit_restart_loop_probe = probe_value.get()\n' }]);
@@ -112,4 +112,34 @@ test('a breakpoint stops the cart; stack, locals and stepping show the program a
 	void tool('studio_resume_debugger', { target, mode: 'continue' }).catch(() => {});
 	await f.until(() => f.cycles() > before + f.runtime.timing.cpuHz / 10, 'the cart runs again');
 	assert.equal(f.ide.debugger.source.stop, undefined);
+});
+
+test('frame evaluation shares typed RAM and a folded const-module pointer with the stopped cart', async t => {
+	const f = await startStudio(t, { cart: 'edit_restart_test' });
+	// Keep the getter as a physical frame even at O3.
+	const subject = `module<const>
+bss ram: u16[0x8000]
+local m<const> = { ram = ram }
+local round<const>: *u16 = m.ram + 0xf55c
+local function get(...)
+	return *round
+end
+return { get = get }`;
+	await installSubject(f, subject);
+	const { tool } = f, { target } = await tool('studio_runtime_status');
+	const source = (await tool('studio_list_debug_sources', { target })).find((item: any) => item.path === 'value.lua').source;
+	assert.equal((await tool('studio_read_debug_source', { source })).text, subject);
+	assert.equal((await tool('studio_set_breakpoints', { source, lines: [6] })).breakpoints[0].status, 'bound');
+	await f.until(() => f.ide.debugger.source.stop !== undefined, 'the getter stops');
+	const evaluate = async (source: string) => {
+		const { inspection } = await tool('studio_inspect_runtime', { target });
+		const { frames } = await tool('studio_read_runtime_stack', { inspection, start: 0, count: 1 });
+		return (await tool('studio_evaluate_frame', { target, frame: frames[0].reference, source })).values;
+	};
+	assert.deepEqual(await evaluate('return *round, ram[0xf55c>>1], round - ram'), ['0', '0', String(0xf55c)]);
+	assert.deepEqual(await evaluate('*round = 2; return ram[0xf55c>>1]'), ['2']);
+	assert.deepEqual(await evaluate('ram[0xf55c>>1] = 3; return *round'), ['3']);
+	await tool('studio_set_breakpoints', { source, lines: [] });
+	void tool('studio_resume_debugger', { target, mode: 'continue' }).catch(() => {});
+	await f.until(() => asInteger(f.guest.global('edit_restart_loop_probe')) === 3, 'the cart reads the new round');
 });

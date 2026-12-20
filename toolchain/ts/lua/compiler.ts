@@ -45,6 +45,7 @@ import {
 	type LuaSourceRange,
 	type LuaTableConstructorExpression,
 	type LuaWhileStatement,
+	type LuaTypeReference,
 	type LuaGotoStatement,
 } from './syntax/ast';
 import { BuiltinFunctionId } from 'bmsx-spec/blua32/builtin';
@@ -139,7 +140,7 @@ import {
 	classifyFunctionDeclarationTarget,
 } from './compiler/target_semantics';
 import { MemoryAccessKind } from 'bmsx-spec/blua32/memory_access_kind';
-import { getMemoryAccessKindForName } from './memory_access_syntax';
+import { getMemoryAccessKindForName, memoryStoreKind } from './memory_access_syntax';
 import { StructTypes, indexedStructType, type StructResolvedType } from './static/struct_types';
 import { evaluateStaticNumeric, type StaticNumericContext, type StaticNumericValue } from './static/numeric';
 import { visitStaticStorageShape } from './static/initializers';
@@ -1287,8 +1288,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		this.declareStaticValueLocal(decl, range, value);
 		if (decl.pointerType !== undefined) {
-			this.localBindings.get(decl.id)!.structView = { type: this.program.types.resolve(this.environment.moduleId, decl.pointerType) };
+			this.bindPointer(this.localBindings.get(decl.id)!, decl.pointerType);
 		}
+	}
+
+	private bindPointer(binding: LocalBinding, reference: LuaTypeReference): void {
+		const type = this.program.types.resolve(this.environment.moduleId, reference);
+		binding.structView = { type };
+		if (type.access?.kind === 'memory') this.localDebugSlots[binding.debugSlotIndex].pointerType = type.name;
 	}
 
 	private declareStaticValueLocal(decl: Decl, range: LuaSourceRange, value: StaticValue): void {
@@ -1873,7 +1880,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (binding.declarationIndex === -1) {
 			const local = this.localDebugSlots[binding.debugSlotIndex];
 			binding.declarationIndex = this.program.lexicalDeclarations.length;
-			this.program.lexicalDeclarations.push({
+			const address = binding.constRelocValue;
+			const declaration: LexicalDeclarationDebug = {
 				functionId: this.protoId,
 				name: local.name,
 				kind: binding.kind === 'receiver' ? LexicalDeclarationKind.Receiver
@@ -1881,7 +1889,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				isConst: local.isConst,
 				definition: local.definition,
 				scope: local.scope,
-			});
+			};
+			if (local.pointerType !== undefined) declaration.pointerType = local.pointerType;
+			if (local.isConst && address !== null && 'symbolHandle' in address) {
+				declaration.storage = { kind: address.kind, symbolIndex: this.program.storageBinding(address).symbolIndex, addend: address.addend };
+			}
+			this.program.lexicalDeclarations.push(declaration);
 		}
 		return binding.declarationIndex;
 	}
@@ -3304,9 +3317,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			const pointerTypeRef = pointerTypeRefs[i];
 			if (pointerTypeRef) {
-				(this.localBindings.get(decl.id) as LocalBinding).structView = {
-					type: this.program.types.resolve(this.environment.moduleId, pointerTypeRef),
-				};
+				this.bindPointer(declared, pointerTypeRef);
 			}
 			if (hasInitializerValue) {
 				if (initializerRelocValue !== null) {
@@ -4864,7 +4875,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitMemoryStore(format: MemoryAccessKind, addrConst: number | undefined, addrReg: number | undefined, addrOffsetBytes: number | undefined, valueReg: number): void {
 		// A store writes the low bits; only a load distinguishes the signed formats.
-		const accessKind = format === MemoryAccessKind.I8 ? MemoryAccessKind.U8 : format === MemoryAccessKind.I16LE ? MemoryAccessKind.U16LE : format;
+		const accessKind = memoryStoreKind(format);
 		const byteOffset = addrOffsetBytes ?? 0;
 		if (addrReg !== undefined && this.canUseDisplacedMemoryOpcode(byteOffset)) {
 			this.emitABCd(OpCode.STORE_MEM_D, valueReg, addrReg, accessKind, byteOffset >> 2);

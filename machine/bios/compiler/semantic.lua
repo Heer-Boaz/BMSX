@@ -1,6 +1,7 @@
 module<const>
 local syntax<const> = require('compiler/syntax')
 
+local pointer_types<const> = require('bmsx/blua32').pointer_types
 local semantic<const> = {}
 -- The functions of the blua32 namespace are fast functions.
 local blua32_functions<const> = { float_bits = __bmsx_float_bits, float_from_bits = __bmsx_float_from_bits }
@@ -86,6 +87,7 @@ resolve_upvalue = function(state, binding)
 	local upvalue<const> = {
 		kind = syntax.upvalue,
 		binding = binding,
+		pointer = binding.pointer,
 		in_stack = in_stack,
 		index = index,
 		upvalue_index = #upvalues,
@@ -118,6 +120,7 @@ local bind_identifier<const> = function(state, expression)
 					fail(state, "no live location for '" .. key .. "'", expression)
 				end
 				expression.external_binding = external
+				if external.pointer_type then expression.pointer = pointer_types[external.pointer_type] end
 				return expression
 			end
 		end
@@ -150,8 +153,13 @@ local bind_path<const> = function(state, expression)
 	if kind == syntax.identifier_expression or kind == syntax.generated_symbol then
 		return bind_identifier(state, expression)
 	end
-	if kind == syntax.member_expression or kind == syntax.index_expression then
-		expression.base = bind_value(state, expression.base)
+	if kind == syntax.member_expression or kind == syntax.index_expression or kind == syntax.dereference_expression then
+		local base<const> = bind_value(state, expression.base)
+		expression.base = base
+		if kind == syntax.dereference_expression and not base.pointer then
+			fail(state, 'pointer dereference requires a typed pointer', expression)
+		end
+		if kind ~= syntax.member_expression and base.pointer then expression.memory = base.pointer end
 		if kind == syntax.index_expression then
 			local index<const> = bind_value(state, expression.index)
 			expression.index = index
@@ -169,7 +177,7 @@ end
 bind_value = function(state, expression)
 	local kind<const> = expression.kind
 	if kind == syntax.identifier_expression or kind == syntax.generated_symbol
-		or kind == syntax.member_expression or kind == syntax.index_expression then
+		or kind == syntax.member_expression or kind == syntax.index_expression or kind == syntax.dereference_expression then
 		local path<const> = bind_path(state, expression)
 		if kind == syntax.member_expression then
 			local base<const> = path.base
@@ -214,6 +222,11 @@ end
 local bind_target<const> = function(state, target)
 	if target.parenthesized then fail(state, 'expected assignable variable', target) end
 	local resolved<const> = bind_path(state, target)
+	if resolved.memory then
+		local external<const> = resolved.base.external_binding
+		if external and external.read_only then fail(state, 'cannot write to rodata', target) end
+		return resolved
+	end
 	local binding
 	if resolved.kind == syntax.local_variable then
 		binding = resolved
@@ -325,6 +338,10 @@ bind_statement = function(state, statement)
 		for i = 1, #statement.names do
 			local name<const> = statement.names[i]
 			local binding<const> = bind_local_identifier(state, name, statement.is_const or name.is_const)
+			if name.pointer_type then
+				binding.pointer = pointer_types[name.pointer_type]
+				if not binding.pointer then fail(state, "unknown scalar pointer type '" .. name.pointer_type .. "'", name) end
+			end
 			statement.names[i] = binding
 			if name == statement.closing then
 				statement.closing = binding

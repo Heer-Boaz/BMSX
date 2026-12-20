@@ -187,10 +187,14 @@ export class RuntimeLuaEvaluation {
 							const key = (text: string) => valueString(pool.intern(text));
 							const tables = cpu.gc.tables;
 							for (const [name, binding] of visible) {
-								const location = cpu.createTable(0, 4);
+								const location = cpu.createTable(0, binding.pointerType === undefined ? 4 : 6);
 								const slot = binding.kind === 'slot' ? binding.location : null;
 								tables.set(location, key('is_const'), valueBool(binding.isConst));
 								tables.set(location, key('available'), valueBool(binding.kind === 'address' || slot !== null));
+								if (binding.pointerType !== undefined) {
+									tables.set(location, key('pointer_type'), key(binding.pointerType));
+									if (binding.readOnly) tables.set(location, key('read_only'), valueBool(true));
+								}
 								if (binding.kind === 'type') tables.set(location, key('is_type'), valueBool(true));
 								if (binding.kind === 'address') {
 									tables.set(location, key('is_address'), valueBool(true));

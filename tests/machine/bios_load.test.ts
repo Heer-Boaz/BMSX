@@ -14,6 +14,19 @@ const check = (title: string, cases: readonly Case[]) => test(title, async t => 
 });
 
 check('load', [
+	['typed pointers load, store and capture guest memory without changing table indexing', `bss ram: u16[4]
+local run = assert(load([[
+local p: *u16 = ...
+*p = 0x1234
+local function read(i) return p[i] end
+p[1], p[2] = 0xffff, *p * 2
+local signed<const>: *i16 = p
+local t = { 7 }
+return *p, read(1), signed[1], p[2], t[1]
+]]))
+return run(ram)`, [0x1234, 65535, -1, 0x2468, 7]],
+	['untyped values cannot be dereferenced', `local fn, message = load('local n = 0; return *n')
+return fn, type(message)`, [null, 'string']],
 	['loaded closures keep separate captures and share live code across allocation pressure', `local factory = assert(load([[
 local seed = ...
 return function(step) seed = seed + step return seed, 'shared constant' end

@@ -737,13 +737,12 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		staticScopes: {
 			globals: input.metadata.staticScopes.globals,
 			declarations: input.metadata.staticScopes.declarations.map((declaration): Blua32StaticDeclarationDebug => {
-				const { name, definition, scope, kind } = declaration;
-				switch (kind) {
-					case StaticDeclarationKind.Type: return { name, definition, scope, kind };
-					case StaticDeclarationKind.Bss: return { name, definition, scope, kind, address: bssAddress + bss.symbols[declaration.symbolIndex].offset };
-					case StaticDeclarationKind.Data: return { name, definition, scope, kind, address: input.dataAddress + data.symbols[declaration.symbolIndex].offset };
-					case StaticDeclarationKind.Rodata: return { name, definition, scope, kind, address: rodataAddress + rodata.symbols[declaration.symbolIndex].offset };
-				}
+				if (declaration.kind === StaticDeclarationKind.Type) return declaration;
+				const { symbolIndex, ...record } = declaration;
+				const address = record.kind === StaticDeclarationKind.Bss ? bssAddress + bss.symbols[symbolIndex].offset
+					: record.kind === StaticDeclarationKind.Data ? input.dataAddress + data.symbols[symbolIndex].offset
+					: rodataAddress + rodata.symbols[symbolIndex].offset;
+				return { ...record, address };
 			}),
 		},
 		optLevel: input.metadata.optLevel,
@@ -760,7 +759,13 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		debugInlineCallSiteChainIds: debugInlineCallSiteTable.debugInlineCallSiteChainIds,
 		statementPointsByFunction: input.metadata.statementPointsByProto,
 		localSlotsByFunction: input.metadata.localSlotsByProto,
-		lexicalDeclarations: input.metadata.lexicalDeclarations,
+		lexicalDeclarations: input.metadata.lexicalDeclarations.map(local => {
+			if (!local.storage) return local;
+			const { storage, ...declaration } = local;
+			const address = resolveConstValueRelocation(storage, data.symbols, input.dataAddress, dataLoadAddress,
+				bss.symbols, bssAddress, rodata.symbols, rodataAddress, values);
+			return { ...declaration, address: address.word };
+		}),
 		upvalueBindingsByFunction: input.metadata.upvalueBindingsByProto,
 	};
 	const symbols: Blua32SymbolsImage = {

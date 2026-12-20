@@ -37,6 +37,7 @@ struct Blua32LocalSlotDebug {
 	Blua32SourceRange scope;
 	Blua32InlineCallSites inlineCallSites;
 	Blua32WordRanges liveWordRanges;
+	std::optional<std::string> pointerType;
 };
 
 // A declaration in the lexical scope tree, owned by the function that declares it.
@@ -48,6 +49,8 @@ struct Blua32LexicalDeclarationDebug {
 	Blua32SourceRange definition;
 	// Where the name is visible: from after its declaration to the end of its block.
 	Blua32SourceRange scope;
+	std::optional<std::string> pointerType;
+	std::optional<u32> address;
 };
 
 struct Blua32StaticDeclarationDebug {
@@ -58,6 +61,7 @@ struct Blua32StaticDeclarationDebug {
 	StaticDeclarationKind kind;
 	// Present for storage sections; struct declarations have no runtime location.
 	std::optional<u32> address;
+	std::optional<std::string> pointerType;
 };
 
 struct Blua32StaticScopes {

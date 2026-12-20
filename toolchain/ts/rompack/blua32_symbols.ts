@@ -24,6 +24,7 @@ export type Blua32InlineCallSite = {
 };
 
 export type Blua32LocalSlotDebug = {
+	pointerType?: string;
 	/** Zero-based formal argument, including an implicit receiver; -1 for a local. */
 	argumentIndex: number;
 	readonly liveWordRanges: Blua32WordRanges;
@@ -37,6 +38,8 @@ export type Blua32LocalSlotDebug = {
 
 /** A declaration in the lexical scope tree, owned by the function that declares it. */
 export type Blua32LexicalDeclarationDebug = {
+	pointerType?: string;
+	address?: number;
 	functionId: string;
 	name: string;
 	kind: LexicalDeclarationKind;
@@ -79,6 +82,7 @@ export type Blua32DebugMetadata = {
 };
 
 export type Blua32StaticDeclarationDebug = {
+	pointerType?: string;
 	name: string;
 	definition: SourceRange;
 	/** Where the name is visible: a type in its whole block, storage from after its declaration. */
