@@ -1,5 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { CART_BUS_END, CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
+import { BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET } from 'bmsx-spec/blua32/diagnostics';
+import { parseCartHeader } from 'bmsx-spec/rompack/format';
+import { afterTest } from '../helpers/test_cleanup';
 import { ConsoleScript, consoleSession } from '../helpers/monitor_session';
 
 // The BIOS monitor (docs/book1/bios-monitor.md) on the debug BIOS build, with the debug
@@ -14,7 +21,7 @@ function after(transcript: string, marker: string): string {
 }
 
 test('a memory fault stops the cart in the monitor; MEM, FAULT and CONT', () => {
-	const transcript = consoleSession('memory_fault_manual', new ConsoleScript().wait(150)
+	const transcript = consoleSession('dist/memory_fault_manual.debug.rom', new ConsoleScript().wait(150)
 		.type('MEM 08010208 3').type('FAULT').type('FAULT CLEAR').type('FAULT').type('MEM 08010208 3').type('CONT', 60));
 	const entry = after(transcript, 'CARTRIDGE READY');
 	assert.match(entry, /^BMSX BIOS MONITOR\nEXCEPTION DBE {2}DATA BUS ERROR\nCAUSE {3}0000001C\nEPC {5}([0-9A-F]{8})\n/, 'the fault, its cause and EPC');
@@ -28,7 +35,7 @@ test('a memory fault stops the cart in the monitor; MEM, FAULT and CONT', () => 
 
 test('a frame repaired with LUA --FRAME continues past the fault', () => {
 	// `source` is in register 0 of the faulting frame. Point it at the bus-fault CODE and ADDR words.
-	const transcript = consoleSession('memory_recovery_manual', new ConsoleScript().wait(150)
+	const transcript = consoleSession('dist/memory_recovery_manual.debug.rom', new ConsoleScript().wait(150)
 		.type('FRAMES').type('LUA --FRAME 0x00000000 return reg(0)').type('LUA --FRAME 0x00000000 setreg(0, 0x08010208)').type('CONT', 60));
 	const entry = after(transcript, 'CARTRIDGE READY');
 	assert.match(entry, /\ncart\.lua:21:16\n/);
@@ -36,8 +43,31 @@ test('a frame repaired with LUA --FRAME continues past the fault', () => {
 	assert.ok(entry.endsWith('RECOVERED\nWORDS 00000001 01000000\nFAULT 00000001 -> 00000000\n'), 'the program continues at EPC with the repaired register');
 });
 
+test('a bus fault in LUA can be repaired before continuing the cart', () => {
+	const cart = 'dist/monitor_test.debug.rom';
+	const script = new ConsoleScript().wait(150).request()
+		.type('LUA local p: *word = 0x01000000; return *p').type('FRAMES');
+	// Use the frame the monitor lists at EPC, not a fixed depth of the BIOS call chain.
+	const [, , index] = /EPC +([0-9A-F]{8})\n[^]*?INDEX[^\n]*\n(0x[0-9A-F]{8}) [0-9A-F]{8} \1 /.exec(consoleSession(cart, script))!;
+	const transcript = consoleSession(cart, script.type(`LUA --FRAME ${index} setreg(0, 0x08010208)`)
+		.type('CONT').type('FRAMES').type('LUA resumed="RESUMED"').type('CONT'));
+	assert.match(transcript, /EXCEPTION DBE [^]*\n1\nINDEX[^\n]*\n0x00000000 1[0-9A-F]{7} [^\n]*\nRESUMED\n$/);
+});
+
+test('a second bus fault during source lookup stops at DOUBLE FAULT', async t => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-double-fault-'));
+	afterTest(t, () => rm(directory, { recursive: true, force: true }));
+	const cart = await readFile('dist/memory_fault_manual.debug.rom');
+	// The first unmapped load is in the cart. Only the BIOS report reads this file table.
+	const map = parseCartHeader(cart).blua32DiagnosticDirectoryOffset;
+	cart.writeUInt32LE(CART_BUS_END - CART_ROM_BASE - map, map + BLUA32_DIAGNOSTIC_DIRECTORY_FILE_TABLE_OFFSET);
+	const path = join(directory, 'fault.rom');
+	await writeFile(path, cart);
+	assert.equal(after(consoleSession(path, new ConsoleScript().wait(150).type('FAULT')), 'CARTRIDGE READY'), 'DOUBLE FAULT\n');
+});
+
 test('a Lua fault shows its message and source position', () => {
-	const entry = after(consoleSession('monitor_fault_probe', new ConsoleScript().wait(150)), 'MONITOR FAULT PROBE BOOTED');
+	const entry = after(consoleSession('dist/monitor_fault_probe.debug.rom', new ConsoleScript().wait(150)), 'MONITOR FAULT PROBE BOOTED');
 	assert.match(entry, /^BMSX BIOS MONITOR\nEXCEPTION TRAP {2}LUA RUNTIME FAULT\n/);
 	assert.match(entry, /\nLUA {5}00000001 Attempted to call a non-function value\.\n/);
 	assert.match(entry, /\nentry\.lua:8:3\n/);
@@ -54,7 +84,7 @@ test('the request line opens the monitor on a running cart; commands, Lua, the p
 		.type('LUA print("PAGER")').type('MEM 08000000 400', 40).key('KeyQ').type('LUA print("QUIT")')
 		.type('LUA resumed="RESUMED"').request().wait(20)
 		.request().type('REBOOT', 200);
-	const transcript = consoleSession('monitor_test', script);
+	const transcript = consoleSession('dist/monitor_test.debug.rom', script);
 	assert.match(transcript, /\nCARTRIDGE READY\nMONITOR TEST RUNNING\nBMSX BIOS MONITOR\nCOMMANDS\n/, 'the request line stops the running cart in the monitor');
 
 	const commands = after(transcript, 'COMMANDS');
@@ -84,7 +114,7 @@ test('the monitor capitalizes code on screen, not strings, comments or output', 
 	const literal = prefix + ' MiXeD MIXED';
 	const command = `lua --session print("${literal}") -- MiXeD`;
 	const script = new ConsoleScript().wait(150).request().type('cls').type(command);
-	const transcript = consoleSession('monitor_test', script, vram => {
+	const transcript = consoleSession('dist/monitor_test.debug.rom', script, vram => {
 		// Compare the prompt line with the literal printed just below it, in 4x6 terminal cells.
 		const cells = (row: number, column: number, count: number) => Array.from({ length: 6 }, (_, y) => {
 			const start = ((720 + row * 6 + y) * 1024 + 704 + column * 4) * 2;

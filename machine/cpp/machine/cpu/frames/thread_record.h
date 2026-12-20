@@ -14,6 +14,8 @@ constexpr size_t THREAD_HEAP_BYTES = 76;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
+// Banked faults and NMIs share one stack. GC may reclaim growth above this floor.
+constexpr u32 SUPERVISOR_STACK_SLOTS = 256;
 constexpr u32 THREAD_RECORD_KIND = 4;
 
 enum class ThreadField : u32 {
@@ -169,13 +171,13 @@ struct FramePositions {
 	u32 (*read)(const void* owner, u32 thread, u32 index);
 };
 void invokeDiagnostic(GcHeap&, FramePositions, BuiltinFunctionId, BuiltinArgsView, BuiltinResults&);
-void initialize(GcHeap&, u32 address, u32 valueBlock, Value entry);
+void initialize(GcHeap&, u32 address, u32 valueBlock, u32 capacity, Value entry);
 bool resizeStackBacking(GcHeap&, u32 address, u32 capacity);
 // The protected-call records: the only control block a thread still has.
 u32 growProtected(GcHeap&, u32 address, u32 capacity);
 // A return gives a suspended frame its function's registers again
 // (CPU::publishCaller), so the stack keeps room for its framesize.
-u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout);
+u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout, u32 minimum);
 }
 
 } // namespace bmsx

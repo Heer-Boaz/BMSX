@@ -516,8 +516,18 @@ coroutine.resume(worker)
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.readFrameExecutionDomain(cpu.getFrameDepth() - 1), 0);
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), images.cartVectors.irqFunctionAddress);
+	assert.equal(cpu.activeThread.address, suspended.activeThreadAddress);
+	const irqPc = cpu.activeThread.pc;
+	cpu.requestNonMaskableInterrupt();
+	assert.equal(cpu.enterPendingInterrupt(), true);
+	cpu.restoreRuntimeState(cpu.captureRuntimeState());
+	cpu.gc.collect();
+	assert.equal(cpu.activeThread.address, suspended.supervisorThreadAddress);
+	assert.equal(cpu.interruptedThreadAddress, suspended.activeThreadAddress);
+	assert.equal(valuePayload(cpu.readFrameRegister(0, 1)), suspended.activeThreadAddress);
+	runToPc(cpu, irqPc);
+	assert.equal(cpu.activeThread.address, suspended.activeThreadAddress);
 });
-
 
 function assertVblankIrqClear(memory: Memory, irqController: IrqController): void {
 	assert.equal(irqController.hasAssertedMaskableInterruptLine(), false);
@@ -601,7 +611,7 @@ for (const isVararg of [false, true]) {
 	});
 }
 
-test('exception return depth names the outer continuation across a nested NMI', () => {
+test('a nested NMI returns to the interrupted IRQ before the cart resumes', () => {
 	const { cpu, memory, irqController } = makeHaltCpu();
 	const depth = cpu.getFrameDepth();
 	const pc = cpu.readFramePc(depth - 1);
@@ -612,8 +622,13 @@ test('exception return depth names the outer continuation across a nested NMI', 
 	assert.equal(cpu.readExceptionReturnFrameDepth(), depth);
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.getFrameDepth(), depth + 2);
-	assert.equal(cpu.readExceptionReturnFrameDepth(), depth, 'nested exception does not replace the outer return target');
+	assert.equal(cpu.getFrameDepth(), 1);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), 0, 'NMI owns the supervisor stack');
+	const irqThread = cpu.interruptedThreadAddress;
+	assert.equal(cpu.readThreadFrameDepth(irqThread), depth + 1);
+	assert.equal(cpu.run(1), RunResult.Yielded);
+	assert.equal(cpu.activeThread.address, irqThread);
+	assert.equal(cpu.readExceptionReturnFrameDepth(), depth, 'RFE reactivates the interrupted IRQ');
 	assert.ok(runToFrameCount(cpu, depth, 100), 'both handlers return');
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc, 'actual RFE returns without executing the interrupted instruction');
@@ -956,7 +971,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	assert.equal(loadFault.epcWord, bodyPc(images.cartImage, 0, 2));
 	assert.equal(loadFault.badAddressWord, 0);
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), systemExceptionAddress);
-	assert.equal(cpu.readFrameRegister(0, 1), valueInteger(1));
+	assert.equal(cpu.readThreadRegister(cpu.interruptedThreadAddress, 0, 1), valueInteger(1));
 	loadFault.epcWord += INSTRUCTION_BYTES;
 	cpu.restoreRuntimeState(loadFault);
 	assert.equal(cpu.run(1000), RunResult.Halted);
@@ -1063,7 +1078,7 @@ test('CPU address errors vector before any mapped-memory bus cycle or destinatio
 		assert.equal(state.badAddressWord, faultAddress, testCase.name);
 		assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), image.symbols.functionAddresses[0], testCase.name);
 		assert.equal(memory.readBusFaultSequence(), faultSequence, testCase.name);
-		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(1), testCase.name);
+		assert.equal(cpu.readThreadRegister(cpu.interruptedThreadAddress, 0, 1), valueInteger(1), testCase.name);
 		assert.deepEqual([
 			memory.readMappedU32LE(alignedAddress),
 			memory.readMappedU32LE(alignedAddress + 4),

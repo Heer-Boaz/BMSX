@@ -105,8 +105,8 @@ u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root
 	}
 }
 
-u32 LuaHeap::allocateThreadRecord(Value entry) {
-	constexpr u32 valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
+u32 LuaHeap::allocateThreadRecord(Value entry, u32 capacity) {
+	const u32 valueBytes = capacity * THREAD_STACK_SLOT_BYTES;
 	const u32 charged = THREAD_HEAP_BYTES + valueBytes;
 	auto recovery = admit(charged, charged + GC_OBJECT_PREFIX, entry);
 
@@ -116,7 +116,7 @@ u32 LuaHeap::allocateThreadRecord(Value entry) {
 			if (const u32 values = arena.allocate(valueBytes)) {
 				const u32 address = block + GC_OBJECT_PREFIX;
 				auto& gc = m_cpu.gcHeap();
-				ThreadRecord::initialize(gc, address, values, entry);
+				ThreadRecord::initialize(gc, address, values, capacity, entry);
 				gc.publishObject(address);
 				accountAllocation(charged);
 				return address;

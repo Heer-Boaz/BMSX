@@ -7,7 +7,7 @@ local monitor_editor<const> = {}
 local input_capacity<const> = layout.columns - 4
 local history_capacity<const> = layout.history_capacity
 local ascii_space<const> = 32
-local source_bytes<const> = {}
+local string_from_bytes<const> = __bmsx_string_from_bytes
 
 bss monitor_editor_line: u8[input_capacity]
 bss monitor_editor_length: word
@@ -150,10 +150,7 @@ end
 
 -- Materialize source only on submission, at the owner of the raw input buffer.
 function monitor_editor.source(first)
-	local line<const>: *u8 = monitor_editor_line
-	local count<const> = *monitor_editor_length - first
-	for index = 1, count do source_bytes[index] = line[first + index - 1] end
-	return string.char(table.unpack(source_bytes, 1, count))
+	return string_from_bytes(monitor_editor_line + first, *monitor_editor_length - first)
 end
 
 function monitor_editor.insert(code)

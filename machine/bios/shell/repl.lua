@@ -44,10 +44,10 @@ local evaluate<const> = function(source, chunk_name, bindings, external_scope)
 	return protect(chunk)
 end
 
-local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
+local evaluate_frame<const> = function(source, chunk_name, frame_index, names, thread)
 	-- This function's frame: the frame of frame_count itself lies above it.
 	local owner_frame<const> = frame_count(running()) - 2
-	local scope<const> = frame_bindings.open(frame_index, names, owner_frame)
+	local scope<const> = frame_bindings.open(thread, frame_index, names, owner_frame)
 	-- Forward the exact protected tuple without packing or copying values.
 	local complete<const> = function(...)
 		scope.close()
@@ -57,7 +57,7 @@ local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
 		return complete(evaluate(source, chunk_name, nil, scope))
 	end
 	local bindings<const> = create_environment()
-	local _<const>, pc<const> = frame_header(running(), frame_index)
+	local _<const>, pc<const> = frame_header(thread, frame_index)
 	bindings.pc = pc
 	bindings.reg = scope.reg
 	bindings.upvalue = scope.upvalue
@@ -66,9 +66,9 @@ local evaluate_frame<const> = function(source, chunk_name, frame_index, names)
 	return complete(evaluate(source, chunk_name, bindings))
 end
 
-function repl.evaluate(source, chunk_name, context, frame_index, names)
+function repl.evaluate(source, chunk_name, context, frame_index, names, thread)
 	if context == 'frame' then
-		return evaluate_frame(source, chunk_name, frame_index, names)
+		return evaluate_frame(source, chunk_name, frame_index, names, thread)
 	end
 	local bindings
 	if context == 'session' then

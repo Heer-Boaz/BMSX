@@ -14,7 +14,7 @@ import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, 
 import * as Upvalue from '../frames/upvalue';
 import { TableRecords, type TableStringProbe } from '../values/table';
 import { MODE_KEY } from 'bmsx-spec/blua32/machine_strings';
-import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from '../frames/thread_record';
+import { SUPERVISOR_STACK_SLOTS, THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from '../frames/thread_record';
 import { stackSlotTag, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from '../frames/call_state';
 import { valueTagHasGcEdge, valueNil } from '../values/value';
 import type { ValueSlots } from '../values/value_slots';
@@ -647,7 +647,7 @@ export class GcHeap {
 			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return GC_SWEEP_COST;
 			const layout = this.threadLayout;
 			this.threads.readLayout(address, layout);
-			const retained = this.threads.shrinkStack(address, layout);
+			const retained = this.threads.shrinkStack(address, layout, address === this.cpu.supervisorThreadAddress ? SUPERVISOR_STACK_SLOTS : 16);
 			// Rebind the tag plane and reservations. Sweep charges retained extents, not host copies.
 			if (retained !== 0) this.cpu.rebindRelocatedThread(address);
 			return GC_SWEEP_COST + 2 * ceilDiv4(retained);

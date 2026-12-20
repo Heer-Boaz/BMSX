@@ -1,7 +1,10 @@
+local protect<const> = __bmsx_pcall
 local select<const> = __bmsx_select
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local running<const> = __bmsx_coroutine_running
+local interrupted_thread
+local console<const> = require('tty/console')
 local terminal<const> = require('tty/terminal')
 local console_display<const> = require('tty/console_display')
 local layout<const> = require('tty/layout')
@@ -81,6 +84,7 @@ local repeat_interval_frames<const> = 4
 bss monitor_current_keys: word[8]
 bss monitor_previous_keys: word[8]
 bss monitor_output_row: u16[layout.columns]
+bss monitor_reporting: word
 bss monitor_frame: word
 bss monitor_repeat_usage: word
 bss monitor_repeat_frame: word
@@ -145,7 +149,7 @@ local pump_output<const> = function(line_limit)
 	terminal.clear_status()
 	terminal.follow_output()
 	for line = 1, line_limit do
-		local result<const> = monitor_commands.next_row(monitor_output_row)
+		local result<const> = monitor_commands.next_row(monitor_output_row, interrupted_thread)
 		console_display.write_row(monitor_output_row)
 		if result == monitor_commands.row_done then
 			finish_output()
@@ -174,7 +178,7 @@ local handle_command_action<const> = function(action, source_first, context, fra
 	elseif action == monitor_commands.action_continue then
 		return true
 	elseif action == monitor_commands.action_evaluate then
-		print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context, frame_index))
+		print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context, frame_index, nil, interrupted_thread))
 		console_display.flush()
 		write_prompt()
 	else
@@ -347,6 +351,17 @@ local process_hid_key<const> = function(usage, shift, control)
 	return key_result_none
 end
 
+-- Commands can allocate before evaluation and resume output on a later pager key.
+local dispatch_key<const> = function(usage, shift, control)
+	local ok<const>, result<const> = protect(process_hid_key, usage, shift, control)
+	if ok then return result end
+	monitor_commands.cancel()
+	console_display.flush()
+	console_display.write_line(monitor_commands.fault_message(result), terminal.palette_error)
+	finish_output()
+	return key_result_none
+end
+
 local hid_usage_high<const> = function(word, usage)
 	return ((word >> (usage & 31)) & 1) ~= 0
 end
@@ -363,7 +378,7 @@ local scan_keyboard<const> = function()
 	local pressed_usage = 0
 	for usage = hid_first_key, hid_last_key do
 		if hid_usage_high(current[usage >> 5], usage) and not hid_usage_high(previous[usage >> 5], usage) then
-			local result<const> = process_hid_key(usage, shift, control)
+			local result<const> = dispatch_key(usage, shift, control)
 			if result == key_result_repeat then
 				pressed_usage = usage
 			elseif result == key_result_continue then
@@ -379,7 +394,7 @@ local scan_keyboard<const> = function()
 		if not hid_usage_high(current[repeat_usage >> 5], repeat_usage) then
 			*monitor_repeat_usage = 0
 		elseif *monitor_frame >= *monitor_repeat_frame then
-			if process_hid_key(repeat_usage, shift, control) == key_result_continue then
+			if dispatch_key(repeat_usage, shift, control) == key_result_continue then
 				continue_requested = true
 			end
 			*monitor_repeat_frame = *monitor_repeat_frame + repeat_interval_frames
@@ -400,6 +415,7 @@ local scan_keyboard<const> = function()
 end
 
 local leave_monitor<const> = function(saved_status, saved_epc, owns_supervisor_context)
+	interrupted_thread = nil
 	cop0.epc = saved_epc
 	cop0.status = saved_status
 	if owns_supervisor_context then
@@ -407,13 +423,22 @@ local leave_monitor<const> = function(saved_status, saved_epc, owns_supervisor_c
 	end
 end
 
-function monitor.enter(error_value)
-	local thread<const> = running()
-	local retained_frames = frame_count(thread) - 1
-	while true do
-		local _<const>, _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
-		if exception then break end
-		retained_frames = retained_frames - 1
+function monitor.enter(thread, error_value)
+	if *monitor_reporting ~= 0 then
+		*irq_mask = 0
+		console.write('DOUBLE FAULT')
+		console.end_line()
+		while true do await interrupt end
+	end
+	*monitor_reporting = 1
+	local retained_frames = frame_count(thread)
+	-- A fault in a command shares this stack. Only frames below its vector
+	-- belong to the interrupted evaluation.
+	if thread == running() then
+		repeat
+			retained_frames = retained_frames - 1
+			local _<const>, _<const>, _<const>, _<const>, _<const>, exception<const> = frame_header(thread, retained_frames)
+		until exception
 	end
 	-- Nested VBlank IRQ entry overwrites CP0 latches, so preserve the interrupted
 	-- context before the monitor enables maskable supervisor interrupts.
@@ -449,45 +474,55 @@ function monitor.enter(error_value)
 		layout.height)
 	terminal.open(viewport_width, viewport_height)
 	monitor_editor.open(terminal.columns)
-	monitor_commands.open(
-		saved_status,
-		saved_cause,
-		saved_epc,
-		saved_bad_address,
-		saved_lua_fault_reason,
-		saved_irq_mask,
-		error_value,
-		terminal.columns,
-		retained_frames)
-	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture, assets.bin_gx_system_texture_len >> 2)
-	console_display.write_line('BMSX BIOS MONITOR', palette_prompt)
-	console_display.flush()
-	if monitor_commands.start_fault() == monitor_commands.action_output then
-		pump_output(terminal.page_rows)
-	else
-		write_prompt()
-	end
-	terminal.flush()
-	gx_gpu.enable_display()
-	vblank.clear()
-	vblank.wait()
-	if (saved_cause & cause_nmi) == 0 then
-		*system_control = system_supervisor_fault_publish
-	end
-
+	-- A nested CONT releases the shared command buffers. Select this
+	-- activation's frames and registers again, without republishing its fault.
 	while true do
-		*input_control = input_arm
-		vblank.wait()
-		if (*system_status & system_supervisor_exit_requested) ~= 0 then
-			leave_monitor(saved_status, saved_epc, owns_supervisor_context)
-			return
+		interrupted_thread = thread
+		local reporting<const> = *monitor_reporting ~= 0
+		monitor_commands.open(
+			saved_status,
+			saved_cause,
+			saved_epc,
+			saved_bad_address,
+			saved_lua_fault_reason,
+			saved_irq_mask,
+			error_value,
+			terminal.columns,
+			retained_frames,
+			reporting)
+		if reporting then
+			dma_transfer.copy_to_gp0(assets.bin_gx_system_texture, assets.bin_gx_system_texture_len >> 2)
+			console_display.write_line('BMSX BIOS MONITOR', palette_prompt)
+			console_display.flush()
+			if monitor_commands.start_fault() == monitor_commands.action_output then
+				pump_output(terminal.page_rows)
+			else
+				write_prompt()
+			end
+			terminal.flush()
+			gx_gpu.enable_display()
+			vblank.clear()
+			vblank.wait()
+			if (saved_cause & cause_nmi) == 0 then
+				*system_control = system_supervisor_fault_publish
+			end
+			*monitor_reporting = 0
 		end
-		local continue_requested<const> = scan_keyboard()
-		terminal.flush()
-		if continue_requested then
-			leave_monitor(saved_status, saved_epc, owns_supervisor_context)
-			return
-		end
+
+		repeat
+			*input_control = input_arm
+			vblank.wait()
+			if (*system_status & system_supervisor_exit_requested) ~= 0 then
+				leave_monitor(saved_status, saved_epc, owns_supervisor_context)
+				return
+			end
+			local continue_requested<const> = scan_keyboard()
+			terminal.flush()
+			if continue_requested then
+				leave_monitor(saved_status, saved_epc, owns_supervisor_context)
+				return
+			end
+		until interrupted_thread == nil
 	end
 end
 

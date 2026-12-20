@@ -1,7 +1,7 @@
-import { ValueTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
+import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from 'bmsx-spec/blua32/value';
 import type { Memory } from '../../memory/memory';
 import type { HeapAllocator } from '../heap/heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameInstruction, frameLinkDelta, FRAME_SLOT_CONT, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_PROTECTED, FRAME_TYPE_MASK, frameFunctionTag, frameInstruction, frameLinkDelta, FRAME_SLOT_CONT, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance, stackSlotTag } from './call_state';
 import { MAIN_RAM_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { writeLE32 } from 'bmsx-common/endian';
 import { ValueSlots } from '../values/value_slots';
@@ -41,6 +41,8 @@ export const THREAD_HEAP_BYTES = 76;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
+// Banked faults and NMIs share one stack. GC may reclaim growth above this floor.
+export const SUPERVISOR_STACK_SLOTS = 256;
 export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
 export class ThreadLayout {
@@ -95,6 +97,12 @@ export class FrameCursor {
 		this.toRunning(address);
 		for (let above = depth - 1; above > index; --above) this.toCaller();
 		return this;
+	}
+	public readRegister(index: number): Value {
+		const at = this.stack + (this.base + index) * VALUE_SLOT_BYTES;
+		// A live frame slot reads as its function, without the link.
+		const word = this.memory.readRamRecordWord(at);
+		return valueFromTag(stackSlotTag(this.memory.readRamRecordWord(at + 4), word), word);
 	}
 	private tag(slot: number): number { return this.memory.readRamRecordWord(this.stack + slot * THREAD_STACK_SLOT_BYTES + 4); }
 	/** 0, or a variadic window's distance from the slot below it to its real frame slot. */
@@ -195,7 +203,7 @@ export class ThreadRecords {
 			else out.push(Upvalue.load(memory, cell));
 		}
 	}
-	public initializeRecord(address: number, block: number, entry: Value, white: number): void {
+	public initializeRecord(address: number, block: number, capacity: number, entry: Value, white: number): void {
 		const ram = this.memory.guestBytes, offset = address;
 		ram.fill(0, offset, offset + THREAD_HEAP_BYTES);
 		writeLE32(ram, offset + ThreadField.Header, THREAD_RECORD_KIND | (white << 8));
@@ -203,8 +211,8 @@ export class ThreadRecords {
 		writeLE32(ram, offset + ThreadField.EntryTag, valueTag(entry));
 		writeLE32(ram, offset + ThreadField.OpenThreadsNext, address);
 		writeLE32(ram, offset + ThreadField.StackBlock, block);
-		writeLE32(ram, offset + ThreadField.StackCapacity, THREAD_INITIAL_VALUES);
-		ram.fill(0, block, block + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
+		writeLE32(ram, offset + ThreadField.StackCapacity, capacity);
+		ram.fill(0, block, block + capacity * THREAD_STACK_SLOT_BYTES);
 	}
 	public readLayout(address: number, target: ThreadLayout): void {
 		const memory = this.memory;
@@ -279,9 +287,9 @@ export class ThreadRecords {
 	/** A return gives a suspended frame its function's registers again (CPU.publishCaller), so the
 	 * stack keeps room for them, as lj_state_shrinkstack keeps the largest frame + framesize. A
 	 * builtin's frame has no framesize, as a C frame there (lj_gc.c gc_traverse_frames). */
-	public shrinkStack(address: number, layout: ThreadLayout): number {
+	public shrinkStack(address: number, layout: ThreadLayout, minimum: number): number {
 		let retained = 0;
-		if (layout.capacity > 16) {
+		if (layout.capacity > minimum) {
 			let used = layout.top;
 			if (layout.base !== 0) {
 				const frame = this.cursor.toRunning(address);

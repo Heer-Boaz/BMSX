@@ -1511,11 +1511,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	public compileExceptionEntry(range: LuaSourceRange): void {
 		this.declaration = range;
 		this.withRange(range, () => {
-			this.reserveTempRange(0, 1);
-			const callBase = this.allocTempBlock(2);
+			this.reserveTempRange(0, 2);
+			const callBase = this.allocTempBlock(3);
 			this.emitABx(OpCode.GETGL, callBase, this.program.resolveGlobalOperand('exception'));
 			this.emitABC(OpCode.MOV, callBase + 1, 0, 0);
-			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(1), encodeFixedValueCount(0));
+			this.emitABC(OpCode.MOV, callBase + 2, 1, 0);
+			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(2), encodeFixedValueCount(0));
 			this.emitABC(OpCode.RFE, 0, 0, 0);
 		});
 	}
@@ -5723,7 +5724,7 @@ function compileExceptionProto(
 	const protoIndex = program.addProto({
 		entryPC: 0,
 		codeLen: ranges.length * INSTRUCTION_BYTES,
-		numParams: 1,
+		numParams: 2,
 		isVararg: false,
 		maxStack: builder.getMaxStack(),
 		...builder.getConstants(),

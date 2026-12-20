@@ -1156,6 +1156,7 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(state.statusWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
+	writer.u32(state.supervisorThreadAddress);
 	writer.u32(state.badAddressWord);
 	writer.u32(state.luaFaultReasonWord);
 	writer.u32(state.exceptionDomainWord);
@@ -1192,6 +1193,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.statusWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();
+	state.supervisorThreadAddress = reader.u32();
 	state.badAddressWord = reader.u32();
 	state.luaFaultReasonWord = reader.u32();
 	state.exceptionDomainWord = reader.u32();

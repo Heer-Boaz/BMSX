@@ -48,8 +48,8 @@ function irq(flags)
 	interrupts.dispatch(flags)
 end
 
-function exception(error_value)
-	monitor.enter(error_value)
+function exception(error_value, interrupted)
+	monitor.enter(interrupted, error_value)
 end
 
 local cart_not_bootable<const> = function(reason)

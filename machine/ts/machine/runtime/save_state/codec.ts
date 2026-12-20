@@ -1141,6 +1141,7 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.statusWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
+	writer.u32(state.supervisorThreadAddress);
 	writer.u32(state.badAddressWord);
 	writer.u32(state.luaFaultReasonWord);
 	writer.u32(state.exceptionDomainWord);
@@ -1178,6 +1179,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		statusWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),
+		supervisorThreadAddress: reader.u32(),
 		badAddressWord: reader.u32(),
 		luaFaultReasonWord: reader.u32(),
 		exceptionDomainWord: reader.u32(),

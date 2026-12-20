@@ -64,6 +64,8 @@ CPU::CPU(
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_activeThread = &m_rootView;
 	m_completionThreadAddress = m_rootView.address;
+	m_supervisorThreadAddress = m_luaHeap.allocateThreadRecord(valueNil(), SUPERVISOR_STACK_SLOTS);
+	bindThread(m_supervisorThreadAddress).setStatus(ThreadStatus::Normal);
 }
 
 Value CPU::createBuiltinFunction(BuiltinFunctionId id) {
@@ -118,7 +120,6 @@ void CPU::reset() {
 	if (m_imageValidator.validate(systemBoot, m_globalBank, m_systemGlobalBank, false) != CARTRIDGE_FAULT_NONE)
 		throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
 	m_systemImage = &installImage(systemBoot);
-	m_systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	// A cart that fails validation stays unpublished; the BIOS reads why.
 	u32 cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0u;
 	if (const auto cartBoot = m_executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID)) {
@@ -172,6 +173,7 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->globalNameBase = globalNameBase;
 	image->globalNameCount = validator.globalNameCount;
 	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) {
+		m_systemExceptionFunctionAddress = boot.exceptionFunctionAddress;
 		m_heap.romTables.stringIndex = validator.stringIndexAddress;
 		validator.systemTextAddress = validator.textAddress;
 		validator.systemTextByteCount = validator.textByteCount;
@@ -324,6 +326,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
 	state.epcWord = m_cop0Words[COP0_EPC];
+	state.supervisorThreadAddress = m_supervisorThreadAddress;
 	state.badAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 	state.luaFaultReasonWord = m_cop0Words[COP0_LUA_FAULT_REASON];
 	state.exceptionDomainWord = m_exceptionDomainWord;
@@ -375,6 +378,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
 	m_cop0Words[COP0_EPC] = state.epcWord;
+	m_supervisorThreadAddress = state.supervisorThreadAddress;
 	m_cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 	m_cop0Words[COP0_LUA_FAULT_REASON] = state.luaFaultReasonWord;
 	m_exceptionDomainWord = state.exceptionDomainWord;
@@ -411,13 +415,13 @@ void CPU::hardHalt() {
 
 
 u32 CPU::createThread(Value entry) {
-	const u32 address = m_luaHeap.allocateThreadRecord(entry);
+	const u32 address = m_luaHeap.allocateThreadRecord(entry, THREAD_INITIAL_VALUES);
 	trackLocalRoot(valueThread(address));
 	return address;
 }
 
 bool CPU::coroutineYieldable(u32 address) const {
-	if (address == m_rootView.address) return false;
+	if (address == m_rootView.address || address == m_supervisorThreadAddress) return false;
 	for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, address); frame.base; frame.toCaller()) {
 		const Value* slot = frame.linkSlot();
 		if ((valueHeader(*slot) & FRAME_TYPE_MASK) != FRAME_TYPE_DETACHED) continue;
@@ -710,7 +714,7 @@ CPU::DetachedLink CPU::linkDetached(Value function, int argCount, u32 continuati
 	return {slot, slot + 1 + static_cast<i32>(depth)};
 }
 
-// A host entry: a program, a completion call or an exception vector.
+// A host entry: a program or a completion call.
 CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args, u32 flags) {
 	Thread& thread = *m_activeThread;
 	const int count = static_cast<int>(args.size());
@@ -859,7 +863,7 @@ bool CPU::enterPendingInterrupt() {
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
 		const u32 returnLuaFaultReasonWord = m_cop0Words[COP0_LUA_FAULT_REASON];
 		const u32 returnExceptionDomainWord = m_exceptionDomainWord;
-		enterException(m_systemExceptionFunctionAddress, CPU_CAUSE_NMI, m_activeThread->currentFrame->pc(), {});
+		enterException(m_systemExceptionFunctionAddress, CPU_CAUSE_NMI, m_activeThread->currentFrame->pc());
 		m_nmiReturnCauseWord = returnCauseWord;
 		m_nmiReturnEpcWord = returnEpcWord;
 		m_nmiReturnBadAddressWord = returnBadAddressWord;
@@ -871,18 +875,18 @@ bool CPU::enterPendingInterrupt() {
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
 		const bool hadHaltLatch = isHaltedUntilIrq();
-		enterException(image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc(), {});
+		enterException(image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
 	}
 	return false;
 }
 
-void CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, BuiltinArgsView args) {
+void CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, Value error) {
 	// The frame goes back to the instruction; EPC names it.
 	const u32 pc = interruptedFrame.pc() - INSTRUCTION_BYTES;
 	interruptedFrame.setPc(pc);
-	enterException(m_systemExceptionFunctionAddress, causeWord, pc, args);
+	enterException(m_systemExceptionFunctionAddress, causeWord, pc, error);
 }
 
 void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address) {
@@ -893,7 +897,7 @@ void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 caus
 void CPU::enterLuaFaultException(u32 reason, Value errorValue) {
 	m_cop0Words[COP0_LUA_FAULT_REASON] = reason;
 	// The error value is the vector's argument.
-	enterSynchronousException(*m_activeThread->currentFrame, CPU_CAUSE_CODE_TRAP, {&errorValue, 1});
+	enterSynchronousException(*m_activeThread->currentFrame, CPU_CAUSE_CODE_TRAP, errorValue);
 }
 
 void CPU::returnFromException(CallFrame& frame) {
@@ -907,9 +911,14 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
-	m_activeThread->setMultres(static_cast<i32>(valuePayload(frame.linkSlot()[-FrameControlSlot::EntryMultres])));
+	const Value saved = frame.linkSlot()[-FrameControlSlot::EntryMultres];
 	frame.thread->closeUpvalues(frame.stackBase());
 	leaveFrame(*m_activeThread);
+	if (valueIsThread(saved)) {
+		m_activeThread->setStatus(ThreadStatus::Normal);
+		m_activeThread = &bindThread(valuePayload(saved));
+		m_activeThread->setStatus(ThreadStatus::Running);
+	} else m_activeThread->setMultres(static_cast<i32>(valuePayload(saved)));
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 		| ((m_cop0Words[COP0_STATUS] >> 2u) & CPU_STATUS_RFE_RESTORE_MASK);
 	if (auto* caller = m_activeThread->currentFrame) caller->setPc(returnPc);
@@ -923,7 +932,9 @@ void CPU::returnFromException(CallFrame& frame) {
 }
 
 // `pc` is a vector of a published ROM image: a prototype without upvalues.
-void CPU::enterException(u32 pc, u32 causeWord, u32 epcWord, BuiltinArgsView args) {
+void CPU::enterException(u32 pc, u32 causeWord, u32 epcWord, Value error) {
+	auto& interrupted = *m_activeThread;
+	const u32 supervisor = m_supervisorThreadAddress;
 	m_exceptionDomainWord = static_cast<u32>(activeExecutionDomain());
 	m_cop0Words[COP0_EPC] = epcWord;
 	m_cop0Words[COP0_CAUSE] = causeWord;
@@ -931,9 +942,25 @@ void CPU::enterException(u32 pc, u32 causeWord, u32 epcWord, BuiltinArgsView arg
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	clearHaltAfterAcceptedInterrupt();
 	try {
-		// The vector's frame is admitted whole or the CPU stops: its entry
-		// word cannot trap, so the vector starts behind it.
-		CallFrame* const frame = pushFrame(valueRomFunction(pc), args, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		// MULTRES stays on the interrupted stack. Root the RFE target in its
+		// unused control slot: the debugger can overwrite both argument registers.
+		const bool banked = causeWord != CPU_CAUSE_IRQ && interrupted.address != supervisor;
+		if (banked) {
+			interrupted.setStatus(ThreadStatus::Normal);
+			m_activeThread = &bindThread(supervisor);
+			m_activeThread->setStatus(ThreadStatus::Running);
+		}
+		auto& thread = *m_activeThread;
+		const int count = causeWord == CPU_CAUSE_IRQ ? 0 : 2;
+		const u32 flags = FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0);
+		const auto placed = linkDetached(valueRomFunction(pc), count, FrameCont::Nop, flags,
+			banked ? valueThread(interrupted.address) : valueInteger(thread.multres()), thread.stackTop(), banked ? 0u : epcWord);
+		if (count) {
+			thread.stack.set(placed.arguments, error);
+			thread.stack.set(placed.arguments + 1, valueThread(interrupted.address));
+		}
+		enterFrame(placed.slot, count);
+		auto* frame = thread.currentFrame;
 		completeEntry(*frame);
 		frame->setPc(pc + INSTRUCTION_BYTES);
 	} catch (const LuaOutOfMemorySignal&) {
@@ -1125,7 +1152,7 @@ bool CPU::isExceptionFrame(int frameIndex) const {
 
 // Frame depth reached after all currently active exception roots return.
 int CPU::readExceptionReturnFrameDepth() const {
-	// Count only the frames below the lowest exception root.
+	// Count only the frames below the lowest exception root on this stack.
 	int root = -1;
 	ThreadRecord::forEachFrame(m_memory, m_activeThread->address, [&](const FrameCursor& frame) {
 		if (frame.flags() & FRAME_EXCEPTION) root = 0;
@@ -1162,6 +1189,11 @@ Value CPU::readFrameUpvalue(int frameIndex, int upvalueIndex) const {
 
 Value CPU::readClosureUpvalue(Value closure, int upvalueIndex) const {
 	return Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, valuePayload(closure), static_cast<u32>(upvalueIndex)));
+}
+
+u32 CPU::interruptedThreadAddress() const {
+	return m_activeThread->address == m_supervisorThreadAddress
+		? valuePayload(m_activeThread->stack.get(FRAME_DETACHED_SLOTS - FrameControlSlot::EntryMultres)) : m_activeThread->address;
 }
 
 u32 CPU::readEpcWord() const {
@@ -1248,19 +1280,20 @@ ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) 
 void CPU::clearCallStack() {
 	abortStalledMemoryWrite();
 	for (;;) {
+		const bool supervisor = m_activeThread->address == m_supervisorThreadAddress;
+		const u32 next = supervisor ? interruptedThreadAddress() : m_activeThread->resumer();
 		m_activeThread->setProtectedDepth(0);
 		m_activeThread->closeUpvalues(0u);
 		m_activeThread->dropFrames();
 		m_activeThread->stack.clear(0, m_activeThread->stackCapacity);
 		m_activeThread->setStackTop(0);
 		Thread* thread = m_activeThread;
-		thread->setStatus(ThreadStatus::Dead);
+		thread->setStatus(supervisor ? ThreadStatus::Normal : ThreadStatus::Dead);
 		thread->setEntry(valueNil());
 		thread->setError(valueNil());
 		if (thread == &m_rootView) break;
-		const u32 resumer = thread->resumer();
 		thread->setResumer(0u);
-		m_activeThread = resumer == 0u ? &m_rootView : &bindThread(resumer);
+		m_activeThread = next == 0u ? &m_rootView : &bindThread(next);
 	}
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_completionThreadAddress = m_rootView.address;
@@ -1309,6 +1342,7 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 }
 
 void CPU::markRootThreads(GcHeap& heap) {
+	heap.markRecord(m_supervisorThreadAddress);
 	heap.markRecord(m_rootView.address);
 	if (m_activeThread) heap.markRecord(m_activeThread->address);
 	heap.markRecord(m_completionThreadAddress);

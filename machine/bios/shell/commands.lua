@@ -3,7 +3,7 @@ local layout<const> = require('tty/layout')
 local source_location<const> = require('shell/source_location')
 
 local byte<const> = __bmsx_string_byte
-local running<const> = __bmsx_coroutine_running
+local value_type<const> = __bmsx_type
 local frame_header<const> = __bmsx_frame_header
 
 local monitor_commands<const> = {}
@@ -352,7 +352,13 @@ local arguments_end<const> = function(line, index, length)
 	return skip_spaces(line, index, length) == length
 end
 
-function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason, irq_mask, error_value, columns, retained_frames)
+-- Fault reporting cannot allocate a string or invoke a cart's __tostring.
+function monitor_commands.fault_message(value)
+	local kind<const> = value_type(value)
+	return kind == 'string' and value or kind
+end
+
+function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason, irq_mask, error_value, columns, retained_frames, reporting)
 	*monitor_command_columns = columns
 	*monitor_retained_frames = retained_frames
 	*monitor_entry_status = status
@@ -369,11 +375,11 @@ function monitor_commands.open(status, cause, epc, bad_address, lua_fault_reason
 		*monitor_entry_has_lua_fault_reason = exception_registry[exception].code == exception_code_trap and 1 or 0
 	end
 	if *monitor_entry_has_lua_fault_reason ~= 0 then
-		monitor_entry_lua_fault_message = type(error_value) == 'string' and error_value or tostring(error_value)
+		monitor_entry_lua_fault_message = monitor_commands.fault_message(error_value)
 	else
 		monitor_entry_lua_fault_message = nil
 	end
-	if exception ~= exception_nmi then
+	if reporting and exception ~= exception_nmi then
 		*monitor_fault_valid = 1
 		*monitor_fault_status = status
 		*monitor_fault_cause = cause
@@ -704,7 +710,7 @@ function monitor_commands.cancel()
 	*monitor_command_producer = producer_none
 end
 
-function monitor_commands.next_row(row)
+function monitor_commands.next_row(row, thread)
 	clear_row(row)
 	local producer<const> = *monitor_command_producer
 	if producer == producer_unknown then
@@ -733,7 +739,7 @@ function monitor_commands.next_row(row)
 		end
 		local index<const> = *monitor_retained_frames - cursor
 		local address<const>, pc<const>, _<const>, _<const>, _<const>, _<const>, _<const>,
-			registers<const>, upvalues<const> = frame_header(running(), index)
+			registers<const>, upvalues<const> = frame_header(thread, index)
 		local column = write_text(row, 0, '0x', palette_accent)
 		column = write_hex(row, column, index, palette_accent)
 		column = write_hex(row, column + 1, address, palette_text)

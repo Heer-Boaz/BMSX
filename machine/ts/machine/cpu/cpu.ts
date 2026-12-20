@@ -37,11 +37,11 @@ import {
 	FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_COMPLETION, FRAME_EXCEPTION, FRAME_SLOT_CONT, FRAME_SLOT_ENTRY_MULTRES,
 	FRAME_CONT_NOP, FRAME_CONT_RA, FRAME_CONT_CONDT, FRAME_CONT_CONDF, FRAME_CONT_CAT, FRAME_CONT_ERRHANDLER, FRAME_CONT_CLOSEUNWIND,
 	FRAME_CONT_CLOSETHREAD, frameDetachedWord, framePcallWord, frameInstruction, frameIsBuiltin, FRAME_MARK, FRAME_DELTA,
-	frameFunctionTag, stackSlotTag, ProtectedField, CallFrame,
+	frameFunctionTag, ProtectedField, CallFrame,
 } from './frames/call_state';
 import * as Closure from './frames/closure';
 import { Thread, ThreadStatus } from './frames/thread';
-import { FrameCursor, ThreadField } from './frames/thread_record';
+import { FrameCursor, ThreadField, THREAD_INITIAL_VALUES, SUPERVISOR_STACK_SLOTS } from './frames/thread_record';
 import * as Upvalue from './frames/upvalue';
 import { GlobalBank, type GlobalBankState } from './global_bank';
 import { GcHeap, GcRootBank } from './heap/gc_heap';
@@ -59,7 +59,6 @@ import { RunResult } from './run_result';
 import { StringPool, type StringId } from './values/string_pool';
 import { EMPTY_CALL_ARGS, valueInteger, valueTable, valueNil, valueBuiltinFunction, valueString, valueRomFunction, isTruthy, valueThread } from './values/value';
 import { ValueSlots } from './values/value_slots';
-import { VALUE_SLOT_BYTES } from './values/value_storage';
 
 const GLOBAL_NAME_RECORD_WORDS = BLUA32_GLOBAL_NAME_RECORD_SIZE / 4;
 const GLOBAL_NAME_FLAGS_WORD = BLUA32_GLOBAL_NAME_FLAGS_OFFSET / 4;
@@ -88,6 +87,7 @@ export type CpuRuntimeState = {
 	statusWord: number;
 	causeWord: number;
 	epcWord: number;
+	supervisorThreadAddress: number;
 	badAddressWord: number;
 	luaFaultReasonWord: number;
 	exceptionDomainWord: number;
@@ -144,6 +144,7 @@ export class CPU {
 	public activeThread: Thread;
 	private readonly threadBanks: readonly Thread[];
 	private completionThread = 0;
+	public supervisorThreadAddress = 0;
 	// One cursor for a read of one frame, one for a walk over all of them: a visitor may read a frame.
 	/** @internal */ public readonly indexedFrame: FrameCursor;
 	private readonly walkedFrame: FrameCursor;
@@ -231,6 +232,8 @@ export class CPU {
 		this.rootThread.status = ThreadStatus.Running;
 		this.activeThread = this.rootThread;
 		this.completionThread = this.rootThread.address;
+		this.supervisorThreadAddress = this.luaHeap.allocateThreadRecord(valueNil(), SUPERVISOR_STACK_SLOTS);
+		this.bindThread(this.supervisorThreadAddress).status = ThreadStatus.Normal;
 	}
 
 	public createTable(arraySize: number = 0, hashSize: number = 0): number {
@@ -301,19 +304,20 @@ export class CPU {
 	private clearCallStack(): void {
 		this.abortStalledMemoryWrite();
 		for (;;) {
+			const supervisor = this.activeThread.address === this.supervisorThreadAddress;
+			const next = supervisor ? this.interruptedThreadAddress : this.activeThread.resumer;
 			this.activeThread.protectedDepth = 0;
 			this.activeThread.closeUpvalues(0);
 			this.activeThread.dropFrames();
 			this.activeThread.stackRegisters.clear(this.activeThread.stackRegisters.capacity());
 			this.activeThread.stackTop = 0;
 			const thread = this.activeThread;
-			thread.status = ThreadStatus.Dead;
+			thread.status = supervisor ? ThreadStatus.Normal : ThreadStatus.Dead;
 			thread.entry = valueNil();
 			thread.error = valueNil();
 			if (thread === this.rootThread) break;
-			const resumer = thread.resumer;
 			thread.resumer = 0;
-			this.activeThread = resumer === 0 ? this.rootThread : this.bindThread(resumer);
+			this.activeThread = next === 0 ? this.rootThread : this.bindThread(next);
 		}
 		this.rootThread.status = ThreadStatus.Running;
 		this.completionThread = this.rootThread.address;
@@ -353,7 +357,6 @@ export class CPU {
 			throw new Error(validator.fault.reason);
 		}
 		this.systemImage = this.installImage(systemBoot);
-		this.systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 		// A cart that fails validation stays unpublished; the BIOS reads why.
 		const cartBoot = this.executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID);
 		let cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0;
@@ -413,6 +416,7 @@ export class CPU {
 		};
 		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
 		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
+			this.systemExceptionFunctionAddress = boot.exceptionFunctionAddress;
 			this.gc.tables.rom.stringIndex = validator.stringIndexAddress;
 			validator.systemTextAddress = validator.textAddress;
 			validator.systemTextByteCount = validator.textByteCount;
@@ -471,12 +475,7 @@ export class CPU {
 	/** The FRAME_* kind of a frame, from the link on its real slot. */
 	public readThreadFrameFlags(address: number, index: number): number { return this.threadFrame(address, index).flags; }
 	public readThreadRegister(address: number, frameIndex: number, registerIndex: number): Value {
-		const slot = this.threadFrame(address, frameIndex).base + registerIndex;
-		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock);
-		const at = block + slot * VALUE_SLOT_BYTES;
-		// A live frame slot reads as its function, without the link.
-		const word = this.memory.readRamRecordWord(at);
-		return valueFromTag(stackSlotTag(this.memory.readRamRecordWord(at + 4), word), word);
+		return this.threadFrame(address, frameIndex).readRegister(registerIndex);
 	}
 	/** A frame's function: the value in the slot below its window. */
 	public readThreadFrameFunction(address: number, index: number): Value {
@@ -739,7 +738,6 @@ export class CPU {
 				this.systemExceptionFunctionAddress,
 				CPU_CAUSE_NMI,
 				this.activeThread.currentFrame!.pc,
-				EMPTY_CALL_ARGS,
 			);
 			this.nmiReturnCauseWord = returnCauseWord;
 			this.nmiReturnEpcWord = returnEpcWord;
@@ -756,7 +754,6 @@ export class CPU {
 				image.irqFunctionAddress,
 				CPU_CAUSE_IRQ,
 				this.activeThread.currentFrame!.pc,
-				EMPTY_CALL_ARGS,
 			);
 			if (!hadHaltLatch) this.interruptEventPending = true;
 			return true;
@@ -764,11 +761,11 @@ export class CPU {
 		return false;
 	}
 
-	/** @internal */ public enterSynchronousException(interruptedFrame: CallFrame, causeWord: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
+	/** @internal */ public enterSynchronousException(interruptedFrame: CallFrame, causeWord: number, error: Value = valueNil()): void {
 		// The frame goes back to the instruction; EPC names it.
 		const pc = interruptedFrame.pc - INSTRUCTION_BYTES;
 		interruptedFrame.pc = pc;
-		this.enterException(this.systemExceptionFunctionAddress, causeWord, pc, args);
+		this.enterException(this.systemExceptionFunctionAddress, causeWord, pc, error);
 	}
 
 	/** @internal */ public enterSynchronousAddressException(interruptedFrame: CallFrame, causeWord: number, address: number): void {
@@ -779,7 +776,7 @@ export class CPU {
 	/** @internal */ public enterLuaFaultException(reason: number, error: Value): void {
 		this.cop0Words[COP0_LUA_FAULT_REASON] = reason;
 		// The error value is the vector's argument.
-		this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP, [error]);
+		this.enterSynchronousException(this.activeThread.currentFrame!, CPU_CAUSE_CODE_TRAP, error);
 	}
 
 	/** @internal */ public returnFromException(frame: CallFrame): void {
@@ -794,13 +791,17 @@ export class CPU {
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
 		const thread = frame.thread;
-		thread.multres = frame.registers.getInteger(-1 - frame.varargDistance - FRAME_SLOT_ENTRY_MULTRES);
+		const saved = frame.registers.get(-1 - frame.varargDistance - FRAME_SLOT_ENTRY_MULTRES);
 		thread.closeUpvalues(frame.stackBase);
 		this.leaveFrame(thread);
+		if (valueTag(saved) === ValueTag.Thread) {
+			thread.status = ThreadStatus.Normal;
+			this.activeThread = this.bindThread(valuePayload(saved));
+			this.activeThread.status = ThreadStatus.Running;
+		} else thread.multres = valuePayload(saved);
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 			| ((this.cop0Words[COP0_STATUS] >> 2) & CPU_STATUS_RFE_RESTORE_MASK)) >>> 0;
-		const caller = thread.currentFrame;
-		if (caller !== null) thread.pc = returnPc;
+		if (this.activeThread.currentFrame !== null) this.activeThread.pc = returnPc;
 		if (returnFromNmi) {
 			this.cop0Words[COP0_CAUSE] = this.nmiReturnCauseWord;
 			this.cop0Words[COP0_EPC] = this.nmiReturnEpcWord;
@@ -811,7 +812,9 @@ export class CPU {
 	}
 
 	// `pc` is a vector of a published ROM image: a prototype without upvalues.
-	private enterException(pc: number, causeWord: number, epcWord: number, args: ReadonlyArray<Value>): void {
+	private enterException(pc: number, causeWord: number, epcWord: number, error: Value = valueNil()): void {
+		const interrupted = this.activeThread;
+		const supervisor = this.supervisorThreadAddress;
 		this.exceptionDomainWord = this.activeExecutionDomain() >>> 0;
 		this.cop0Words[COP0_EPC] = epcWord >>> 0;
 		this.cop0Words[COP0_CAUSE] = causeWord >>> 0;
@@ -819,9 +822,23 @@ export class CPU {
 			| ((this.cop0Words[COP0_STATUS] << 2) & CPU_STATUS_MODE_STACK_MASK)) >>> 0;
 		this.clearHaltAfterAcceptedInterrupt();
 		try {
-			// The vector's frame is admitted whole or the CPU stops: its entry word cannot trap, so
-			// the vector starts behind it.
-			const frame = this.pushHostFrame(valueRomFunction(pc), args, causeWord === CPU_CAUSE_NMI ? FRAME_EXCEPTION | FRAME_NMI : FRAME_EXCEPTION);
+			// MULTRES stays on the interrupted stack. Root the RFE target in its
+			// unused control slot: the debugger can overwrite both argument registers.
+			const banked = causeWord !== CPU_CAUSE_IRQ && interrupted.address !== supervisor;
+			if (banked) {
+				interrupted.status = ThreadStatus.Normal;
+				this.activeThread = this.bindThread(supervisor);
+				this.activeThread.status = ThreadStatus.Running;
+			}
+			const thread = this.activeThread, count = causeWord === CPU_CAUSE_IRQ ? 0 : 2;
+			const flags = FRAME_EXCEPTION | (causeWord === CPU_CAUSE_NMI ? FRAME_NMI : 0);
+			const slot = this.linkDetached(valueRomFunction(pc), count, FRAME_CONT_NOP, flags,
+				banked ? valueThread(interrupted.address) : valueInteger(thread.multres), thread.stackTop, banked ? 0 : epcWord);
+			if (count) {
+				thread.stackRegisters.set(slot + 1, error);
+				thread.stackRegisters.set(slot + 2, valueThread(interrupted.address));
+			}
+			const frame = this.enterLuaFrame(slot, count);
 			completeEntry(this, frame);
 			frame.pc = pc + INSTRUCTION_BYTES;
 		} catch (error) {
@@ -917,9 +934,16 @@ export class CPU {
 		return (this.readThreadFrameFlags(this.activeThread.address, frameIndex) & FRAME_EXCEPTION) !== 0;
 	}
 
-	/** Frame depth reached after all currently active exception roots return. */
+	/** The first saved slot of a banked exception is its interrupted thread. */
+	public get interruptedThreadAddress(): number {
+		const active = this.activeThread;
+		return active.address === this.supervisorThreadAddress
+			? active.stackRegisters.getPayload(FRAME_DETACHED_SLOTS - FRAME_SLOT_ENTRY_MULTRES) : active.address;
+	}
+
+	/** Depth left on the active stack after its outermost exception returns. */
 	public readExceptionReturnFrameDepth(): number {
-		// Count only the frames below the lowest exception root.
+		// Count only the frames below the lowest exception root on this stack.
 		let root = -1;
 		for (const frame = this.indexedFrame.toRunning(this.activeThread.address); frame.base !== 0; frame.toCaller()) {
 			if (frame.flags & FRAME_EXCEPTION) root = 0;
@@ -1079,7 +1103,7 @@ export class CPU {
 		return slot;
 	}
 
-	/** A host entry: a program, a completion call or an exception vector (C++ CPU::pushFrame). */
+	/** A host entry: a program or a completion call (C++ CPU::pushFrame). */
 	private pushHostFrame(fn: Value, args: ReadonlyArray<Value>, flags: number): CallFrame {
 		const thread = this.activeThread, count = args.length;
 		const slot = this.linkDetached(fn, count, FRAME_CONT_NOP, flags, valueInteger(thread.multres), thread.stackTop,
@@ -1130,13 +1154,13 @@ export class CPU {
 	}
 
 	public createThread(entry: Value): number {
-		const address = this.luaHeap.allocateThreadRecord(entry);
+		const address = this.luaHeap.allocateThreadRecord(entry, THREAD_INITIAL_VALUES);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueThread(address));
 		return address;
 	}
 
 	/** @internal */ public coroutineYieldable(address: number): boolean {
-		if (address === this.rootThread.address) return false;
+		if (address === this.rootThread.address || address === this.supervisorThreadAddress) return false;
 		const frame = this.indexedFrame;
 		for (frame.toRunning(address); frame.base !== 0; frame.toCaller()) {
 			const link = frame.linkWord;
@@ -1496,6 +1520,7 @@ export class CPU {
 			statusWord: this.cop0Words[COP0_STATUS],
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
+			supervisorThreadAddress: this.supervisorThreadAddress,
 			badAddressWord: this.cop0Words[COP0_BAD_ADDRESS],
 			luaFaultReasonWord: this.cop0Words[COP0_LUA_FAULT_REASON],
 			exceptionDomainWord: this.exceptionDomainWord,
@@ -1556,6 +1581,7 @@ export class CPU {
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;
+		this.supervisorThreadAddress = state.supervisorThreadAddress;
 		this.cop0Words[COP0_BAD_ADDRESS] = state.badAddressWord;
 		this.cop0Words[COP0_LUA_FAULT_REASON] = state.luaFaultReasonWord;
 		this.exceptionDomainWord = state.exceptionDomainWord;
@@ -1594,6 +1620,7 @@ export class CPU {
 	}
 
 	public markRootThreads(heap: GcHeap): void {
+		heap.markRecord(this.supervisorThreadAddress);
 		heap.markRecord(this.rootThread.address); heap.markRecord(this.activeThread.address); heap.markRecord(this.completionThread);
 	}
 

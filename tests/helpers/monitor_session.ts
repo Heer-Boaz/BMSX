@@ -17,7 +17,7 @@ const BIOS = 'dist/system/bmsx-bios.debug.rom';
 const PUNCTUATION: Readonly<Record<string, readonly [code: string, shift: boolean]>> = {
 	' ': ['Space', false], '(': ['Digit9', true], ')': ['Digit0', true], '"': ['Quote', true], '=': ['Equal', false], '+': ['Equal', true],
 	'#': ['Digit3', true], '&': ['Digit7', true], '-': ['Minus', false], '_': ['Minus', true], '.': ['Period', false], ';': ['Semicolon', false],
-	',': ['Comma', false], '*': ['Digit8', true],
+	',': ['Comma', false], '*': ['Digit8', true], ':': ['Semicolon', true],
 };
 
 /**
@@ -108,8 +108,7 @@ function typescriptTranscript(cart: Uint8Array, script: ConsoleScript, inspectVr
  * diagnostic output: what the BIOS prints and the monitor's own lines. The C++ machine must
  * give the same bytes.
  */
-export function consoleSession(cartName: string, script: ConsoleScript, inspectVram?: (bytes: Uint8Array) => void): string {
-	const cartPath = `dist/${cartName}.debug.rom`;
+export function consoleSession(cartPath: string, script: ConsoleScript, inspectVram?: (bytes: Uint8Array) => void): string {
 	const transcript = typescriptTranscript(readFileSync(cartPath), script, inspectVram);
 	const directory = mkdtempSync(join(tmpdir(), 'bmsx-console-'));
 	try {

@@ -6,7 +6,7 @@ import { GC_OBJECT_PREFIX } from './gc_object';
 import type { CPU } from '../cpu';
 import { valueNil } from '../values/value';
 import { PROTECTED_CALL_BYTES } from '../frames/call_state';
-import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from '../frames/thread_record';
+import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadField } from '../frames/thread_record';
 
 const MIN_COLLECTION_BYTES = 1024 * 1024;
 const MIN_GROWTH_BYTES = 256;
@@ -112,8 +112,8 @@ export class LuaHeap {
 		}
 	}
 
-	public allocateThreadRecord(entry: Value): number {
-		const valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
+	public allocateThreadRecord(entry: Value, capacity: number): number {
+		const valueBytes = capacity * THREAD_STACK_SLOT_BYTES;
 		const charged = THREAD_HEAP_BYTES + valueBytes;
 		let recovery = this.admit(charged, charged + GC_OBJECT_PREFIX, entry);
 
@@ -124,7 +124,7 @@ export class LuaHeap {
 				const values = arena.allocate(valueBytes);
 				if (values !== 0) {
 					const address = base + GC_OBJECT_PREFIX;
-					this.cpu.gc.threads.initializeRecord(address, values, entry, this.cpu.gc.white());
+					this.cpu.gc.threads.initializeRecord(address, values, capacity, entry, this.cpu.gc.white());
 					this.cpu.gc.publishObject(address);
 					this.accountAllocation(charged);
 					return address;

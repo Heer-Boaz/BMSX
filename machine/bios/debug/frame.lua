@@ -1,6 +1,5 @@
--- A compiler scope for an ancestor pinned by its own thread's evaluation call.
+-- A compiler scope borrows an activation pinned by evaluation or exception entry.
 -- Studio can supply locations; the physical monitor borrows slots directly.
-local running<const> = __bmsx_coroutine_running
 local get_register<const> = __bmsx_get_frame_register
 local set_register<const> = __bmsx_set_frame_register
 local get_upvalue<const> = __bmsx_get_frame_upvalue
@@ -10,8 +9,8 @@ local raise<const> = __bmsx_error
 
 local frame<const> = {}
 
-function frame.open(frame_index, names, owner_frame)
-	local scope<const> = lifetimes.open(running(), owner_frame)
+function frame.open(target, frame_index, names, owner_frame)
+	local scope<const> = lifetimes.open(target, owner_frame)
 	if names == nil then
 		local thread<const> = function()
 			if scope.thread == nil then raise('Selected frame evaluation has ended.') end

@@ -96,6 +96,7 @@ struct CpuRuntimeState {
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 causeWord = 0;
 	u32 epcWord = 0;
+	u32 supervisorThreadAddress = 0;
 	u32 badAddressWord = 0;
 	u32 luaFaultReasonWord = 0;
 	u32 exceptionDomainWord = 0;
@@ -232,6 +233,7 @@ public:
 	int getFrameUpvalueCount(int frameIndex) const;
 	Value readFrameUpvalue(int frameIndex, int upvalueIndex) const;
 	Value readClosureUpvalue(Value closure, int upvalueIndex) const;
+	u32 interruptedThreadAddress() const;
 	u32 readEpcWord() const;
 	u32 readCauseWord() const;
 	u32 readBadAddressWord() const;
@@ -336,10 +338,10 @@ private:
 
 	void skipNextInstruction(CallFrame& frame);
 	void clearHaltAfterAcceptedInterrupt();
-	void enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, BuiltinArgsView args = {});
+	void enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord, Value error = valueNil());
 	void returnFromException(CallFrame& frame);
 	void enterSynchronousAddressException(CallFrame& interruptedFrame, u32 causeWord, u32 address);
-	void enterException(u32 pc, u32 causeWord, u32 epcWord, BuiltinArgsView args);
+	void enterException(u32 pc, u32 causeWord, u32 epcWord, Value error = valueNil());
 	void enterLuaFaultException(u32 reason, Value errorValue);
 	void hardHalt();
 	void blockMappedWrite(CallFrame& frame, uint32_t address);
@@ -380,6 +382,7 @@ private:
 	u32 m_systemExceptionFunctionAddress = 0;
 	Thread* m_activeThread = nullptr;
 	u32 m_completionThreadAddress = 0u;
+	u32 m_supervisorThreadAddress = 0u;
 	u32 createThread(Value entry);
 	Thread& bindThread(u32 address);
 	void retireThreadView(u32 address);

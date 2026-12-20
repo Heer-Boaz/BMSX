@@ -701,7 +701,7 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 	if (!garbage) {
 		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return GC_SWEEP_COST;
 		const auto layout = ThreadRecord::storageLayout(memory, address);
-		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout);
+		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout, address == m_cpu.m_supervisorThreadAddress ? SUPERVISOR_STACK_SLOTS : 16u);
 		if (retained != 0u) m_cpu.rebindRelocatedThread(address);
 		return GC_SWEEP_COST + 2 * ceilDiv4(retained);
 	}

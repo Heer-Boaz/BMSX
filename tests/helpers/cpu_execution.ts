@@ -30,7 +30,7 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
-		statusWord: state.statusWord, causeWord: state.causeWord, epcWord: state.epcWord,
+		statusWord: state.statusWord, causeWord: state.causeWord, epcWord: state.epcWord, supervisorThreadAddress: state.supervisorThreadAddress,
 		badAddressWord: state.badAddressWord, luaFaultReasonWord: state.luaFaultReasonWord,
 		exceptionDomainWord: state.exceptionDomainWord,
 		nmiReturnCauseWord: state.nmiReturnCauseWord, nmiReturnEpcWord: state.nmiReturnEpcWord,

@@ -95,9 +95,7 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	if (capacity == stackCapacity) return;
 	if (capacity < stackCapacity) ThreadRecord::resizeStackBacking(heap, address, static_cast<u32>(capacity));
 	else heap.budget.reserveThreadStack(address, static_cast<u32>(capacity), root);
-	stackCapacity = capacity;
-	stack = ValueSpan(heap.memory, read(ThreadField::StackBlock), capacity);
-	rebindRegisters();
+	bindStack();
 }
 
 void Thread::growStack(size_t valueEnd, Value root) {

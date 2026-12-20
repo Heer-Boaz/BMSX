@@ -126,8 +126,7 @@ export class Thread {
 		if (capacity === previous) return;
 		if (capacity < previous) this.heap.threads.resizeStackBacking(this.address, capacity);
 		else this.heap.budget.reserveThreadStack(this.address, capacity, root);
-		this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock), capacity);
-		this.rebindFrames();
+		this.bindStack();
 	}
 
 	/** The view of the activation being entered: a call rebinds the running view in place. */

@@ -78,7 +78,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	}
 }
 
-void initialize(GcHeap& heap, u32 address, u32 valueBlock, Value entry) {
+void initialize(GcHeap& heap, u32 address, u32 valueBlock, u32 capacity, Value entry) {
 	auto& memory = heap.memory;
 	auto* record = memory.guestBase() + address;
 	std::fill_n(record, THREAD_HEAP_BYTES, u8{0});
@@ -87,9 +87,9 @@ void initialize(GcHeap& heap, u32 address, u32 valueBlock, Value entry) {
 	writeLE32(record + static_cast<u32>(ThreadField::EntryTag), static_cast<u32>(valueTag(entry)));
 	writeLE32(record + static_cast<u32>(ThreadField::OpenThreadsNext), address);
 	writeLE32(record + static_cast<u32>(ThreadField::StackBlock), valueBlock);
-	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), THREAD_INITIAL_VALUES);
-	const ThreadStorageLayout layout{valueBlock, THREAD_INITIAL_VALUES, 0u, 0u};
-	layout.slots(memory).clear(0, THREAD_INITIAL_VALUES);
+	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), capacity);
+	const ThreadStorageLayout layout{valueBlock, capacity, 0u, 0u};
+	layout.slots(memory).clear(0, capacity);
 }
 
 bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
@@ -147,11 +147,11 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 	return bytes;
 }
 
-u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
+u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, u32 minimum) {
 	auto& memory = heap.memory;
 	u32 used = read(memory, address, ThreadField::StackTop);
 	u32 retained = 0;
-	if (layout.valueCapacity > 16) {
+	if (layout.valueCapacity > minimum) {
 		// As lj_state_shrinkstack keeps the largest frame + framesize
 		// (lj_gc.c gc_traverse_frames). The running frame ends at StackTop; a
 		// builtin's frame has no framesize, as a C frame there.

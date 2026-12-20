@@ -3,7 +3,7 @@ import { readRuntimeStackFrames, type RuntimeStackTraceFrame } from './stack_tra
 import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
-import { isTruthy, valueBool, valueInteger, valueString, valueTable } from 'bmsx-machine/machine/cpu/values/value';
+import { isTruthy, valueBool, valueInteger, valueString, valueTable, valueThread } from 'bmsx-machine/machine/cpu/values/value';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
@@ -206,7 +206,7 @@ export class RuntimeLuaEvaluation {
 								}
 								tables.set(names, key(name), valueTable(location));
 							}
-							args.push(valueInteger(physicalFrameIndex), valueTable(names));
+							args.push(valueInteger(physicalFrameIndex), valueTable(names), valueThread(cpu.activeThread.address));
 						}
 						return args;
 					} };
