@@ -61,7 +61,7 @@ export class PlayService {
 		// Capture working copies and begin the independent build before the first await.
 		const handle = new PlayHandle({ ...module.resource }, module.label, module.source, module.sourceTimestamp,
 			this.runTargets.request());
-		const snapshots = captureLuaTextModelSources(this.models, this.sources.catalog, true);
+		const snapshots = captureLuaTextModelSources(this.models, this.sources.catalog, 'all');
 		const media = buildFixtureMedia(this.sources, new Map(this.dirtyRecords), snapshots, module.resource.contextId, this.model);
 		this.current = handle;
 		handle.preparation = this.prepare(handle, media, this.retirement);

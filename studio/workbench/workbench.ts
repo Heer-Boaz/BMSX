@@ -142,7 +142,7 @@ export class StudioWorkbench {
 		this.scenarioRuns = new ScenarioRunService(models, sources, workspaceDirtyRecords, runtime.model, createTestTarget);
 		this.textFileSaves = new TextFileSaveService(models, clock, sources.catalog);
 		this.directories = options.workspaceFiles === undefined ? undefined : new WorkspaceDirectoryModel(options.workspaceFiles, sources.catalog);
-		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput, workspaceDirtyRecords);
+		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput);
 		this.diagnostics = new ResourceDiagnosticsService(models, sources, clock, runtime.model.ramBytes, options.createProgramCheckEngine);
 		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);

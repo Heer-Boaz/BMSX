@@ -253,7 +253,7 @@ function admitWorkspaceLuaResource(catalog: WorkspaceSourceCatalog, contextId: s
 export async function applyWorkspaceOverridesToRegistry(
 	catalog: WorkspaceSourceCatalog,
 	params: {
-		dirtyRecords: ReadonlyMap<string, WorkspaceRecord>;
+		dirtyRecords?: ReadonlyMap<string, WorkspaceRecord>;
 		contextId: string;
 		observedSources?: ReadonlyMap<string, WorkspaceRecord>;
 	},
@@ -269,7 +269,7 @@ export async function applyWorkspaceOverridesToRegistry(
 
 export async function applyAllWorkspaceSourceOverrides(
 	catalog: WorkspaceSourceCatalog,
-	dirtyRecords: ReadonlyMap<string, WorkspaceRecord>,
+	dirtyRecords?: ReadonlyMap<string, WorkspaceRecord>,
 	observedSources?: ReadonlyMap<string, WorkspaceRecord>,
 ): Promise<Set<string>> {
 	const rejectedDirtyPaths = new Set<string>();

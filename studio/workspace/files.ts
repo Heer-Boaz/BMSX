@@ -18,8 +18,6 @@ import { joinWorkspacePaths, stripProjectRootPrefix } from './path';
 
 export { joinWorkspacePaths } from './path';
 
-type WorkspaceWinnerKind = 'dirty' | 'canonical' | 'rom';
-
 export type WorkspaceSourceSaveResult = {
 	readonly record: WorkspaceRecord;
 	readonly persistence: WorkspaceRecordPersistence;
@@ -82,7 +80,8 @@ export async function loadWorkspaceSourceFile(
 }
 
 export async function applyWorkspaceSourceOverrides(params: {
-	dirtyRecords: ReadonlyMap<string, WorkspaceRecord>;
+	// On a live reload, use the actual files regardless of mtime; the editor supplies drafts.
+	dirtyRecords?: ReadonlyMap<string, WorkspaceRecord>;
 	contextId: string;
 	registry: LuaSourceRegistry;
 	projectRootPath: string;
@@ -93,7 +92,6 @@ export async function applyWorkspaceSourceOverrides(params: {
 	const registry = params.registry;
 	const root = params.projectRootPath;
 	const records = registry.records;
-	const canonicalPaths = new Array<string>(records.length);
 	const canonicalRecords = new Array<WorkspaceRecord | null>(records.length);
 	const reads: Promise<void>[] = [];
 	let changed = false;
@@ -105,7 +103,6 @@ export async function applyWorkspaceSourceOverrides(params: {
 			continue;
 		}
 		const canonicalPath = asset.normalized_source_path;
-		canonicalPaths[index] = canonicalPath;
 		const observed = params.observedSources?.get(canonicalPath);
 		if (observed !== undefined) {
 			canonicalRecords[index] = observed;
@@ -123,31 +120,26 @@ export async function applyWorkspaceSourceOverrides(params: {
 			continue;
 		}
 		const filePath = asset.source_path;
-		const dirtyPath = buildWorkspaceDirtyEntryPath(root, params.contextId, filePath);
-		const dirtyRecord = params.dirtyRecords.get(dirtyPath);
-		const canonicalPath = canonicalPaths[index];
+		const canonicalPath = asset.normalized_source_path;
 		const canonicalRecord = canonicalRecords[index];
 		if (canonicalRecord !== null) workspaceCanonicalSourceCache.set(canonicalPath, canonicalRecord);
 		else workspaceCanonicalSourceCache.delete(canonicalPath);
 
-		let winnerKind: WorkspaceWinnerKind = 'rom';
+		if (canonicalRecord && (!params.dirtyRecords || canonicalRecord.updatedAt > asset.base_update_timestamp)) {
+			asset.base_src = canonicalRecord.contents;
+			asset.base_update_timestamp = canonicalRecord.updatedAt;
+		}
 		let winnerSource = asset.base_src;
 		let winnerUpdatedAt = asset.base_update_timestamp;
-		if (canonicalRecord && canonicalRecord.updatedAt > winnerUpdatedAt) {
-			winnerKind = 'canonical';
-			winnerSource = canonicalRecord.contents;
-			winnerUpdatedAt = canonicalRecord.updatedAt;
-			asset.base_src = winnerSource;
-			asset.base_update_timestamp = winnerUpdatedAt;
-		}
-		if (dirtyRecord && dirtyRecord.updatedAt >= winnerUpdatedAt) {
-			winnerKind = 'dirty';
-			winnerSource = dirtyRecord.contents;
-			winnerUpdatedAt = dirtyRecord.updatedAt;
-		}
-
-		if (dirtyRecord && winnerKind !== 'dirty') {
-			rejectedDirtyPaths.add(dirtyPath);
+		let dirty = false;
+		if (params.dirtyRecords?.size) {
+			const dirtyPath = buildWorkspaceDirtyEntryPath(root, params.contextId, filePath);
+			const record = params.dirtyRecords.get(dirtyPath);
+			if (record && record.updatedAt >= winnerUpdatedAt) {
+				dirty = true;
+				winnerSource = record.contents;
+				winnerUpdatedAt = record.updatedAt;
+			} else if (record) rejectedDirtyPaths.add(dirtyPath);
 		}
 		if (asset.src !== winnerSource) {
 			changed = true;
@@ -158,7 +150,7 @@ export async function applyWorkspaceSourceOverrides(params: {
 		asset.src = winnerSource;
 		asset.update_timestamp = winnerUpdatedAt;
 
-		if (winnerKind === 'dirty') {
+		if (dirty) {
 			setWorkspaceLuaSourceOverride(registry, filePath, winnerSource);
 			continue;
 		}

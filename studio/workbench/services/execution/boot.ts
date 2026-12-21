@@ -7,9 +7,8 @@ import type { RuntimeFaultState } from '../../../runtime/fault_state';
 import type { RuntimeSourceState } from '../../../runtime/sources';
 import { blua32MediaRequiresRebuild, bootInstalledBlua32Media, installBlua32Media,
 	prepareBlua32MediaBoot, type Blua32CartridgeEntry, type Blua32MediaInstallation } from '../../../runtime/lua_pipeline';
-import type { WorkspaceRecord } from '../../../workspace/records';
 import { applyAllWorkspaceSourceOverrides, applyLuaTextModelSources } from '../../../workspace/workspace';
-import { captureLuaTextModelSources, type LuaTextModelSourceSnapshot } from '../working_copy/lua_sources';
+import { captureLuaTextModelSources, reloadLuaTextModels, type LuaTextModelSourceSnapshot } from '../working_copy/lua_sources';
 
 type BootPhase = 'queued' | 'reading-sources' | 'building' | 'installing' | 'resetting';
 type BootCancellation = 'interrupted' | 'superseded' | 'machine-reset' | 'shutdown';
@@ -78,7 +77,6 @@ export class BootService {
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
 		private readonly audioOutput: HostAudioOutput,
-		private readonly dirtyRecords: ReadonlyMap<string, WorkspaceRecord>,
 	) {
 		// Restored panes may query execution before start() can consume recovered sources.
 		this.execution.setPauseReason(HostPauseReason.AwaitingLaunch, true);
@@ -119,8 +117,10 @@ export class BootService {
 		void this.tasks.schedule(async () => {
 			if (operation.result !== null) return;
 			operation.phase = 'reading-sources';
-			await applyAllWorkspaceSourceOverrides(this.sources.catalog, this.dirtyRecords);
+			// Recovery files are for opening a workspace. Live drafts already belong to the editor.
+			await applyAllWorkspaceSourceOverrides(this.sources.catalog);
 			if (operation.result !== null) return;
+			reloadLuaTextModels(this.models);
 			let prepared: Blua32MediaInstallation | null;
 			try {
 				prepared = this.prepare(operation);
@@ -136,7 +136,7 @@ export class BootService {
 	private accept(kind: BootOperation['kind'], entry?: Blua32CartridgeEntry, signal?: AbortSignal): PendingBoot {
 		if (this.closing) throw new Error('Cannot boot after workbench shutdown has started.');
 		this.cancelPending('superseded');
-		const operation = new PendingBoot(++this.serial, kind, captureLuaTextModelSources(this.models, this.sources.catalog),
+		const operation = new PendingBoot(++this.serial, kind, captureLuaTextModelSources(this.models, this.sources.catalog, 'program-drafts'),
 			entry === undefined ? undefined : { ...entry }, signal);
 		this.latest = operation;
 		return operation;

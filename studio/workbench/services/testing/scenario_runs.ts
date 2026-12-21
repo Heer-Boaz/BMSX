@@ -76,7 +76,7 @@ export class ScenarioRunService {
 			const module = this.collection.getNode(test.parentId) as ScenarioTestModule;
 			return { test, source: module.source, sourceRevision: module.sourceTimestamp };
 		});
-		const programSources = captureLuaTextModelSources(this.models, this.sources.catalog, true);
+		const programSources = captureLuaTextModelSources(this.models, this.sources.catalog, 'all');
 		this.session?.dispose();
 		this.session = null;
 		const run = this.results.beginRun(scopeId, tests, mode);

@@ -105,6 +105,26 @@ test('runtime and Terminal tools on a running cart', async t => {
 		assert.deepEqual([cart('edit_restart_module_probe'), cart('edit_restart_init_count'), cart('edit_restart_new_game_count')], [7, 1, 1], 'the cart started again from the saved source');
 	});
 
+	await t.test('reboot picks up an external edit to open Lua but keeps a Studio draft', async () => {
+		const model = f.harness.getActiveEditorDocument().model;
+		const path = model.resource.sourceFilePath!;
+		const file = f.files.records.get(path)!;
+		const edited = file.contents.replace('return 7', 'return 8');
+		f.files.records.set(path, { contents: edited, updatedAt: file.updatedAt });
+		await tool('studio_reboot_runtime', { target });
+		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		assert.equal(cart('edit_restart_module_probe'), 8);
+		assert.equal(model.buffer.getText(), edited);
+		assert.equal(model.dirty, false);
+
+		model.pushEditOperations([{ offset: edited.indexOf('return 8'), deleteLength: 'return 8'.length, text: 'return 9' }]);
+		f.files.records.set(path, file);
+		await tool('studio_reboot_runtime', { target });
+		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		assert.equal(cart('edit_restart_module_probe'), 9);
+		assert.equal(model.dirty, true);
+	});
+
 	await t.test('a tool refuses another target and an unknown tool', async () => {
 		await assert.rejects(tool('studio_pause_runtime', { target: 'not-this-target' }));
 		await assert.rejects(tool('studio_no_such_tool'), /Unknown Studio tool/);

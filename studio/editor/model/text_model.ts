@@ -447,6 +447,18 @@ export class EditorTextModel {
 		}
 	}
 
+	/** A change on disk is an undo boundary, not a local Save. */
+	public reload(source: string): void {
+		if (this.dirty || this.lastSavedSourceValue === source) return;
+		const record = this.beginEditOperations();
+		this.history.push(record);
+		const applied = this.applyEditOperations(record, [{ offset: 0, deleteLength: this.pieceTree.length, text: source }]);
+		this.savedStateId = this.currentStateId;
+		this.lastSavedSourceValue = source;
+		this.persistedBaselineValue = source;
+		this.endEditOperations(record, applied, false);
+	}
+
 	public recordContentEdit(timestamp: number): void {
 		this.lastContentEditAtMsValue = timestamp;
 	}
