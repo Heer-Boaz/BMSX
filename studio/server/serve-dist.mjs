@@ -310,8 +310,10 @@ server.listen(port, host, () => {
 	console.log(`Studio APIs: same-origin, session-authorized; ${assistant ? 'Codex starts on Connect' : 'embedded chat not installed'}`);
 	console.log(`Studio MCP: ${origin}/__bmsx__/mcp (existing CLI conversations; no Studio login required)`);
 	console.log('Studio MCP can explicitly start isolated headless Studios from completed workspace builds; no browser window required.');
-	const codex = distribution ? 'bmsx-studio-codex' : `node "${path.join(import.meta.dirname, 'studio-codex.mjs')}"`;
-	console.log(`Studio Codex (from ${projectRoot}): ${codex} --server ${origin}`);
+	for (const client of ['claude', 'codex']) {
+		const command = distribution ? `bmsx-studio-${client}` : `node "${path.join(import.meta.dirname, `studio-${client}.mjs`)}"`;
+		console.log(`From ${projectRoot}: ${command} --server ${origin}`);
+	}
 	if (wildcard) {
 		console.log('On your LAN:');
 		for (const ip of getLocalIPs()) console.log(`  https://${ip}:${port}/`);

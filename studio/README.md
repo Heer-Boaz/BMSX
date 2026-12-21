@@ -12,6 +12,10 @@ bmsx-studio
 Open http://127.0.0.1:8080/. Studio listens on loopback only by default.
 No certificate, OpenSSL, native helper or WSL is required.
 
+If you don't need headless MP4 recording, install the Studio tarball in a
+dedicated tools directory with `npm install --omit=optional <tarball>` to skip
+the native video codecs. Both MCP launchers work without them.
+
 With a separate tools directory you can run its `node_modules/.bin/bmsx-studio`
 by path. Use `--workspace <cart>` to select another directory, or `--port <port>`
 to run another server. The cart manifest supplies the ROM shortname.
@@ -23,21 +27,24 @@ companion files in `dist/`. The IDE does not install or update them.
 ## MCP
 
 The same server hosts Studio MCP at `/__bmsx__/mcp`, including headless Studio
-sessions. A browser window is not required. To connect an installed Codex CLI,
-run `bmsx-studio-codex` from the same cart directory. For a different port, use
-`bmsx-studio-codex --server http://127.0.0.1:8127`.
-
-For Claude Code, run this once in the trusted cart checkout with Studio's
-commands on PATH:
+sessions. No browser window is required. From the same cart directory, launch
+the client you already use. Studio neither installs nor downloads either CLI.
+Only the selected command (`claude` or `codex`) needs to be on PATH.
 
 ```sh
-claude mcp add-json studio '{"type":"http","url":"http://127.0.0.1:8080/__bmsx__/mcp","headersHelper":"bmsx-studio-mcp-headers http://127.0.0.1:8080"}'
-claude mcp list
+bmsx-studio-claude
+bmsx-studio-codex
 ```
 
-The headers command obtains the running server's session token for this
-workspace. Don't copy the token into configuration. Neither external client
-uses the native process supervisor.
+Both launchers configure the `bmsx` MCP server for this invocation only. The
+headers helper checks that Studio serves this cart and obtains a fresh session
+token. No `.mcp.json`, persistent registration or native chat supervisor is needed.
+Pass a different Studio origin with `--server` and client arguments after `--`:
+
+```sh
+bmsx-studio-claude --server http://127.0.0.1:8128 -- --continue
+bmsx-studio-codex --server http://127.0.0.1:8128 -- resume <thread-id>
+```
 
 ### Profile a built cart
 

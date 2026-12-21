@@ -25,6 +25,7 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 	await build({
 		entryPoints: {
 			'server/serve-dist': 'studio/server/serve-dist.mjs',
+			'server/studio-claude': 'studio/server/studio-claude.mjs',
 			'server/studio-codex': 'studio/server/studio-codex.mjs',
 			'server/studio-mcp-headers': 'studio/server/studio-mcp-headers.mjs',
 			'server/headless_worker': 'studio/node/studio/headless_worker.ts',
@@ -46,6 +47,7 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 		imports: { '#elk-worker': './dist/graph-layout.worker.js' },
 		bin: {
 			[name]: `./${server}/serve-dist.mjs`,
+			'bmsx-studio-claude': `./${server}/studio-claude.mjs`,
 			'bmsx-studio-codex': `./${server}/studio-codex.mjs`,
 			'bmsx-studio-mcp-headers': `./${server}/studio-mcp-headers.mjs`,
 		},

@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { httpsDirectory } from './https.mjs';
 import { json } from 'node:stream/consumers';
 
-// Codex's native http_headers_helper: obtain the existing trusted-server capability.
-// No credentials in argv, configuration, files or stderr; stdout belongs to Codex.
+// Claude Code and Codex both request fresh headers when connecting.
+// No credentials in argv, configuration, files or stderr; stdout belongs to the client.
 try {
 	const server = studioOrigin(process.argv[2]);
 	const expectedWorkspace = process.argv[3] ?? await realpath(process.cwd());
