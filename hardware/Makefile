@@ -271,7 +271,7 @@ $(REPORTS)/core-ram-scalar.txt: build/tests/core_ram_scalar.vvp
 	$(VVP) $< > $@ || { cat $@; exit 1; }
 check-memory: $(REPORTS)/main-dram.txt $(REPORTS)/async-sram.txt $(REPORTS)/core-memory-system.txt $(REPORTS)/core-ram-scalar.txt
 
-build/tests/core_private_ram_integration.vvp: rtl/cpu_slot_word_store.sv rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv tests/is41lv16100_model.sv tests/core_private_ram_integration_tb.sv
+build/tests/core_private_ram_integration.vvp: rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv tests/is41lv16100_model.sv tests/core_private_ram_integration_tb.sv
 	@mkdir -p $(@D)
 	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s core_private_ram_integration_tb -o $@ $^
 $(REPORTS)/core-private-ram-integration.txt: build/tests/core_private_ram_integration.vvp
@@ -320,7 +320,7 @@ firmware-images: $(EXPORTS)/firmware/U33-normal.bin
 # same metadata to include the real owners, not alternate geometry algorithms.
 build/tests/geo_resources.cjs $(REPORTS)/geo-resource-inputs.json &: tests/geo_resources.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/geo_resources.cjs --metafile=$(REPORTS)/geo-resource-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/geo_resources.cjs --metafile=$(REPORTS)/geo-resource-inputs.json
 	python3 -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/geo-resource-inputs.json").read_text()); Path("build/tests/geo_resources.d").write_text("build/tests/geo_resources.cjs $(REPORTS)/geo-resource-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/geo_resources.d
 $(REPORTS)/geo-resources.json: build/tests/geo_resources.cjs
@@ -366,7 +366,7 @@ check-gfx: $(REPORTS)/gfx-memory-scheduler.txt check-gfx-pcrtc-pipeline check-gf
 
 build/tests/gfx_pcrtc_sample_vectors.cjs $(REPORTS)/gfx-pcrtc-sample-inputs.json &: tests/gfx_pcrtc_sample_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_sample_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-sample-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_sample_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-sample-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-sample-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_sample_ts.d").write_text("build/tests/gfx_pcrtc_sample_vectors.cjs $(REPORTS)/gfx-pcrtc-sample-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_sample_ts.d
 build/tests/gfx-pcrtc-sample-vectors.txt: build/tests/gfx_pcrtc_sample_vectors.cjs
@@ -399,106 +399,9 @@ $(REPORTS)/gfx-pcrtc-pipeline-circuit2-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sa
 .PHONY: check-gfx-pcrtc-pipeline
 check-gfx-pcrtc-pipeline: $(REPORTS)/gfx-pcrtc-sample-cpp.txt $(REPORTS)/gfx-pcrtc-pipeline-rtl.txt $(REPORTS)/gfx-pcrtc-pipeline-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline.json $(REPORTS)/gfx-pcrtc-pipeline-circuit2-synthesis.txt $(EXPORTS)/rtl/gfx_pcrtc_sample_pipeline_circuit2.json
 
-build/tests/cpu_instruction_fetch.vvp: rtl/cpu_instruction_fetch.sv tests/cpu_instruction_fetch_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_instruction_fetch_tb -o $@ $^
-build/tests/cpu_instruction_fetch_core.vvp: rtl/cpu_instruction_fetch.sv rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv rtl/rom_sys_endpoint.sv tests/is41lv16100_model.sv tests/cpu_instruction_fetch_core_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_instruction_fetch_core_tb -o $@ $^
-$(REPORTS)/cpu-instruction-fetch.txt: build/tests/cpu_instruction_fetch.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-instruction-fetch-core.txt: build/tests/cpu_instruction_fetch_core.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-instruction-fetch-synthesis.txt $(EXPORTS)/rtl/cpu_instruction_fetch.json &: rtl/cpu_instruction_fetch.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-instruction-fetch-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_instruction_fetch; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_instruction_fetch.json' > /dev/null
-.PHONY: check-cpu-fetch
-check-cpu-fetch: $(REPORTS)/cpu-instruction-fetch.txt $(REPORTS)/cpu-instruction-fetch-core.txt $(REPORTS)/cpu-instruction-fetch-synthesis.txt $(EXPORTS)/rtl/cpu_instruction_fetch.json
-
-build/tests/cpu_instruction_decode_vectors.cjs $(REPORTS)/cpu-instruction-decode-inputs.json &: tests/cpu_instruction_decode_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_instruction_decode_vectors.cjs --metafile=$(REPORTS)/cpu-instruction-decode-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-instruction-decode-inputs.json").read_text()); Path("build/tests/cpu_instruction_decode_ts.d").write_text("build/tests/cpu_instruction_decode_vectors.cjs $(REPORTS)/cpu-instruction-decode-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_instruction_decode_ts.d
-build/tests/cpu-instruction-decode-vectors.txt: build/tests/cpu_instruction_decode_vectors.cjs
-	$(NODE) $< > $@
-build/tests/cpu_instruction_decode_cpp: tests/cpu_instruction_decode_vectors.cpp ../machine/cpp/spec/blua32/instruction_format.cpp ../machine/cpp/spec/blua32/opcode.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter-out ../machine/cpp/rompack/tooling/disassembler.cpp,$(filter %.cpp,$^)) > build/tests/cpu_instruction_decode_cpp.d
-	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter-out ../machine/cpp/rompack/tooling/disassembler.cpp,$(filter %.cpp,$^)) -Wl,--gc-sections -o $@
--include build/tests/cpu_instruction_decode_cpp.d
-build/tests/cpu_instruction_decode.vvp: rtl/cpu_instruction_decode.sv tests/cpu_instruction_decode_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_instruction_decode_tb -o $@ $^
-build/tests/cpu_instruction_decode_stream.vvp: rtl/cpu_instruction_decode.sv tests/cpu_instruction_decode_stream_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_instruction_decode_stream_tb -o $@ $^
-build/tests/cpu_fetch_decode.vvp: rtl/cpu_instruction_fetch.sv rtl/cpu_instruction_decode.sv tests/cpu_fetch_decode_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_fetch_decode_tb -o $@ $^
-$(REPORTS)/cpu-instruction-decode-cpp.txt: build/tests/cpu_instruction_decode_cpp build/tests/cpu-instruction-decode-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/cpu-instruction-decode-vectors.txt > $@
-$(REPORTS)/cpu-instruction-decode-rtl.txt: build/tests/cpu_instruction_decode.vvp build/tests/cpu-instruction-decode-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-instruction-decode-stream.txt: build/tests/cpu_instruction_decode_stream.vvp build/tests/cpu-instruction-decode-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-fetch-decode.txt: build/tests/cpu_fetch_decode.vvp build/tests/cpu-instruction-decode-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-instruction-decode-synthesis.txt $(EXPORTS)/rtl/cpu_instruction_decode.json &: rtl/cpu_instruction_decode.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-instruction-decode-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_instruction_decode; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_instruction_decode.json' > /dev/null
-.PHONY: check-cpu-decode
-check-cpu-decode: $(REPORTS)/cpu-instruction-decode-cpp.txt $(REPORTS)/cpu-instruction-decode-rtl.txt $(REPORTS)/cpu-instruction-decode-stream.txt $(REPORTS)/cpu-fetch-decode.txt $(REPORTS)/cpu-instruction-decode-synthesis.txt $(EXPORTS)/rtl/cpu_instruction_decode.json
-
-build/tests/cpu_word_alu_vectors.cjs $(REPORTS)/cpu-word-alu-inputs.json &: tests/cpu_word_alu_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_word_alu_vectors.cjs --metafile=$(REPORTS)/cpu-word-alu-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-word-alu-inputs.json").read_text()); Path("build/tests/cpu_word_alu_ts.d").write_text("build/tests/cpu_word_alu_vectors.cjs $(REPORTS)/cpu-word-alu-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_word_alu_ts.d
-build/tests/cpu-word-alu-vectors.txt: build/tests/cpu_word_alu_vectors.cjs
-	$(NODE) $< > $@
-build/tests/cpu_word_alu_cpp: tests/cpu_word_alu_vectors.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -I../machine/cpp -MM -MT $@ $< > build/tests/cpu_word_alu_cpp.d
-	$(CXX) -std=c++20 -O2 -I../machine/cpp $< -o $@
--include build/tests/cpu_word_alu_cpp.d
-build/tests/cpu_word_alu.vvp: rtl/cpu_word_alu.sv tests/cpu_word_alu_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_alu_tb -o $@ $^
-build/tests/cpu_word_alu_stream.vvp: rtl/cpu_word_alu.sv tests/cpu_word_alu_stream_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_alu_stream_tb -o $@ $^
-build/tests/cpu_fetch_decode_word_alu.vvp: rtl/cpu_instruction_fetch.sv rtl/cpu_instruction_decode.sv rtl/cpu_word_alu.sv tests/cpu_fetch_decode_word_alu_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_fetch_decode_word_alu_tb -o $@ $^
-$(REPORTS)/cpu-word-alu-cpp.txt: build/tests/cpu_word_alu_cpp build/tests/cpu-word-alu-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/cpu-word-alu-vectors.txt > $@
-$(REPORTS)/cpu-word-alu-rtl.txt: build/tests/cpu_word_alu.vvp build/tests/cpu-word-alu-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-word-alu-stream.txt: build/tests/cpu_word_alu_stream.vvp build/tests/cpu-word-alu-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-fetch-decode-word-alu.txt: build/tests/cpu_fetch_decode_word_alu.vvp build/tests/cpu-word-alu-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-word-alu-synthesis.txt $(EXPORTS)/rtl/cpu_word_alu.json &: rtl/cpu_word_alu.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-word-alu-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_word_alu; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_word_alu.json' > /dev/null
-.PHONY: check-cpu-word-alu
-check-cpu-word-alu: $(REPORTS)/cpu-word-alu-cpp.txt $(REPORTS)/cpu-word-alu-rtl.txt $(REPORTS)/cpu-word-alu-stream.txt $(REPORTS)/cpu-fetch-decode-word-alu.txt $(REPORTS)/cpu-word-alu-synthesis.txt $(EXPORTS)/rtl/cpu_word_alu.json
-check-rtl: check-cpu-fetch check-cpu-decode check-cpu-word-alu
-
 build/tests/gfx_pcrtc_compositor_vectors.cjs $(REPORTS)/gfx-pcrtc-compositor-inputs.json &: tests/gfx_pcrtc_compositor_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_compositor_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-compositor-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_compositor_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-compositor-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-compositor-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_compositor_ts.d").write_text("build/tests/gfx_pcrtc_compositor_vectors.cjs $(REPORTS)/gfx-pcrtc-compositor-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_compositor_ts.d
 build/tests/gfx-pcrtc-compositor-vectors.txt: build/tests/gfx_pcrtc_compositor_vectors.cjs
@@ -525,7 +428,7 @@ check-gfx-pcrtc-compositor: $(REPORTS)/gfx-pcrtc-compositor-cpp.txt $(REPORTS)/g
 
 build/tests/gfx_pcrtc_join_vectors.cjs $(REPORTS)/gfx-pcrtc-join-inputs.json &: tests/gfx_pcrtc_join_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_join_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-join-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_join_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-join-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-join-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_join_ts.d").write_text("build/tests/gfx_pcrtc_join_vectors.cjs $(REPORTS)/gfx-pcrtc-join-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_join_ts.d
 build/tests/gfx-pcrtc-join-vectors.txt: build/tests/gfx_pcrtc_join_vectors.cjs build/tests/gfx-pcrtc-sample-vectors.txt
@@ -564,7 +467,7 @@ check-gfx-pcrtc-join: $(REPORTS)/gfx-pcrtc-join-cpp.txt $(REPORTS)/gfx-pcrtc-joi
 
 build/tests/gfx_pcrtc_window_vectors.cjs $(REPORTS)/gfx-pcrtc-window-inputs.json &: tests/gfx_pcrtc_window_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_window_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-window-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_window_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-window-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-window-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_window_ts.d").write_text("build/tests/gfx_pcrtc_window_vectors.cjs $(REPORTS)/gfx-pcrtc-window-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_window_ts.d
 build/tests/gfx-pcrtc-window-vectors.txt: build/tests/gfx_pcrtc_window_vectors.cjs
@@ -591,7 +494,7 @@ check-gfx-pcrtc-window: $(REPORTS)/gfx-pcrtc-window-cpp.txt $(REPORTS)/gfx-pcrtc
 
 build/tests/gfx_pcrtc_coordinate_join_vectors.cjs $(REPORTS)/gfx-pcrtc-coordinate-join-inputs.json &: tests/gfx_pcrtc_coordinate_join_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_coordinate_join_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-coordinate-join-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_coordinate_join_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-coordinate-join-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-coordinate-join-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_coordinate_join_ts.d").write_text("build/tests/gfx_pcrtc_coordinate_join_vectors.cjs $(REPORTS)/gfx-pcrtc-coordinate-join-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_coordinate_join_ts.d
 build/tests/gfx-pcrtc-coordinate-join-vectors.txt: build/tests/gfx_pcrtc_coordinate_join_vectors.cjs build/tests/gfx-pcrtc-window-vectors.txt
@@ -648,7 +551,7 @@ check-gfx-scanout-cdc: $(REPORTS)/async-fifo.txt $(REPORTS)/async-fifo-small.txt
 
 build/tests/gfx_pcrtc_beam_phase_vectors.cjs $(REPORTS)/gfx-pcrtc-beam-phase-inputs.json &: tests/gfx_pcrtc_beam_phase_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_beam_phase_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-beam-phase-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_beam_phase_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-beam-phase-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-beam-phase-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_beam_phase_ts.d").write_text("build/tests/gfx_pcrtc_beam_phase_vectors.cjs $(REPORTS)/gfx-pcrtc-beam-phase-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_beam_phase_ts.d
 build/tests/gfx-pcrtc-beam-phase-vectors.txt: build/tests/gfx_pcrtc_beam_phase_vectors.cjs
@@ -716,15 +619,15 @@ $(REPORTS)/system-debug-transmit.txt: build/tests/system_debug_transmit.vvp
 	$(VVP) $< > $@ || { cat $@; exit 1; }
 build/tests/system_debug_vectors.cjs $(REPORTS)/system-debug-inputs.json &: tests/system_debug_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/system_debug_vectors.cjs --metafile=$(REPORTS)/system-debug-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/system_debug_vectors.cjs --metafile=$(REPORTS)/system-debug-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/system-debug-inputs.json").read_text()); Path("build/tests/system_debug_vectors_ts.d").write_text("build/tests/system_debug_vectors.cjs $(REPORTS)/system-debug-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/system_debug_vectors_ts.d
 build/tests/system-debug-vectors.txt: build/tests/system_debug_vectors.cjs
 	$(NODE) $< > $@
 DEBUG_CPP_DIR = build/tests/system_debug_obj
-DEBUG_CPP_SOURCES = machine/memory/memory machine/devices/cartridge/controller machine/devices/cartridge/card machine/devices/cartridge/mailbox machine/devices/system/debug_transmit machine/devices/dma/controller machine/devices/irq/controller machine/scheduler/device machine/cpu/cpu
+DEBUG_CPP_SOURCES = machine/memory/memory machine/memory/guest_space machine/devices/cartridge/controller machine/devices/cartridge/card machine/devices/cartridge/mailbox machine/devices/system/debug_transmit machine/devices/dma/controller machine/devices/irq/controller machine/scheduler/device machine/cpu/cpu
 DEBUG_CPP_OBJECTS = $(addprefix $(DEBUG_CPP_DIR)/,$(addsuffix .o,$(DEBUG_CPP_SOURCES)))
-DEBUG_CPP_FLAGS = -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp
+DEBUG_CPP_FLAGS = -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -I../machine
 $(DEBUG_CPP_DIR)/probe.o: tests/system_debug_vectors.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(DEBUG_CPP_FLAGS) -MMD -MP -MF $(@:.o=.d) -c $< -o $@
@@ -958,7 +861,7 @@ build/tests/cart_scalar_bridge.vvp: $(CART_RTL) tests/cart_rom_model.sv tests/ca
 .PHONY: check-cart-scalar
 build/tests/cart_scalar_reference.cjs $(REPORTS)/cart-scalar-inputs.json &: tests/cart_scalar_reference.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cart_scalar_reference.cjs --metafile=$(REPORTS)/cart-scalar-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/cart_scalar_reference.cjs --metafile=$(REPORTS)/cart-scalar-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cart-scalar-inputs.json").read_text()); Path("build/tests/cart_scalar_reference_ts.d").write_text("build/tests/cart_scalar_reference.cjs $(REPORTS)/cart-scalar-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/cart_scalar_reference_ts.d
 check-cart-scalar: build/tests/cart_scalar_bridge.vvp build/tests/cart_scalar_reference.cjs
@@ -993,132 +896,10 @@ $(EXPORTS)/figures/scart-assembly-datums.svg: docs/figures/scart-assembly-datums
 $(EXPORTS)/figures/scart-assembly-datums.png: $(EXPORTS)/figures/scart-assembly-datums.svg
 	rsvg-convert -o $@ $<
 
-# Decoded word execution with explicit frame/image numeric-read interface.
-build/tests/cpu_word_execute_vectors.cjs $(REPORTS)/cpu-word-execute-inputs.json &: tests/cpu_word_execute_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_word_execute_vectors.cjs --metafile=$(REPORTS)/cpu-word-execute-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-word-execute-inputs.json").read_text()); Path("build/tests/cpu_word_execute_ts.d").write_text("build/tests/cpu_word_execute_vectors.cjs $(REPORTS)/cpu-word-execute-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_word_execute_ts.d
-build/tests/cpu-word-execute-vectors.txt: build/tests/cpu_word_execute_vectors.cjs
-	$(NODE) $< > $@
-build/tests/cpu_word_execute_cpp: tests/cpu_word_execute_vectors.cpp ../machine/cpp/spec/blua32/instruction_format.cpp ../machine/cpp/spec/blua32/opcode.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp -MM -MT $@ $(filter-out ../machine/cpp/rompack/tooling/disassembler.cpp,$(filter %.cpp,$^)) > build/tests/cpu_word_execute_cpp.d
-	$(CXX) -std=c++20 -O2 -ffunction-sections -fdata-sections -I../machine/cpp $(filter-out ../machine/cpp/rompack/tooling/disassembler.cpp,$(filter %.cpp,$^)) -Wl,--gc-sections -o $@
--include build/tests/cpu_word_execute_cpp.d
-build/tests/cpu_word_execute.vvp: rtl/cpu_instruction_decode.sv rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv tests/cpu_word_execute_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_execute_tb -o $@ $^
-$(REPORTS)/cpu-word-execute-cpp.txt: build/tests/cpu_word_execute_cpp build/tests/cpu-word-execute-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/cpu-word-execute-vectors.txt > $@
-$(REPORTS)/cpu-word-execute-rtl.txt: build/tests/cpu_word_execute.vvp build/tests/cpu-word-execute-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-word-execute-synthesis.txt $(EXPORTS)/rtl/cpu_word_execute.json &: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-word-execute-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_word_execute; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_word_execute.json' > /dev/null
-.PHONY: check-cpu-word-execute
-check-cpu-word-execute: $(REPORTS)/cpu-word-execute-cpp.txt $(REPORTS)/cpu-word-execute-rtl.txt $(REPORTS)/cpu-word-execute-synthesis.txt $(EXPORTS)/rtl/cpu_word_execute.json
-check-rtl: check-cpu-word-execute
-build/tests/cpu_word_execute_readyloop.vvp: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv tests/cpu_word_execute_readyloop_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_execute_readyloop_tb -o $@ $^
-$(REPORTS)/cpu-word-execute-readyloop.txt: build/tests/cpu_word_execute_readyloop.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-word-execute: $(REPORTS)/cpu-word-execute-readyloop.txt
-
-build/tests/cpu_word_frame.vvp: rtl/cpu_instruction_decode.sv rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv tests/cpu_word_frame_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_frame_tb -o $@ $^
-build/tests/cpu_word_frame_edges.vvp: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv tests/cpu_word_frame_edges_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_frame_edges_tb -o $@ $^
-$(REPORTS)/cpu-word-frame.txt: build/tests/cpu_word_frame.vvp build/tests/cpu-word-execute-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-word-frame-edges.txt: build/tests/cpu_word_frame_edges.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-word-frame-synthesis.txt $(EXPORTS)/rtl/cpu_word_frame.json &: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-word-frame-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_word_frame; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_word_frame.json' > /dev/null
-.PHONY: check-cpu-word-frame
-check-cpu-word-frame: $(REPORTS)/cpu-word-frame.txt $(REPORTS)/cpu-word-frame-edges.txt $(REPORTS)/cpu-word-frame-synthesis.txt $(EXPORTS)/rtl/cpu_word_frame.json
-check-rtl: check-cpu-word-frame
-
-build/tests/cpu_word_frame_switch.vvp: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv tests/cpu_word_frame_switch_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_word_frame_switch_tb -o $@ $^
-$(REPORTS)/cpu-word-frame-switch.txt: build/tests/cpu_word_frame_switch.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-word-frame: $(REPORTS)/cpu-word-frame-switch.txt
-
-build/tests/cpu_value_store.vvp: rtl/cpu_instruction_decode.sv rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv rtl/cpu_value_store.sv tests/cpu_value_store_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_value_store_tb -o $@ $^
-build/tests/cpu_value_store_arbitration.vvp: rtl/cpu_value_store.sv tests/cpu_value_store_arbitration_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_value_store_arbitration_tb -o $@ $^
-$(REPORTS)/cpu-value-store.txt: build/tests/cpu_value_store.vvp build/tests/cpu-word-execute-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-value-store-arbitration.txt: build/tests/cpu_value_store_arbitration.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-value-store-synthesis.txt $(EXPORTS)/rtl/cpu_value_store.json &: rtl/cpu_value_store.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-value-store-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_value_store; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_value_store.json' > /dev/null
-.PHONY: check-cpu-value-store
-check-cpu-value-store: $(REPORTS)/cpu-value-store.txt $(REPORTS)/cpu-value-store-arbitration.txt $(REPORTS)/cpu-value-store-synthesis.txt $(EXPORTS)/rtl/cpu_value_store.json
-build/tests/cpu_value_store_reset.vvp: rtl/cpu_value_store.sv tests/cpu_value_store_reset_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_value_store_reset_tb -o $@ $^
-$(REPORTS)/cpu-value-store-reset.txt: build/tests/cpu_value_store_reset.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-value-store: $(REPORTS)/cpu-value-store-reset.txt
-build/tests/cpu_value_store_fairness.vvp: rtl/cpu_value_store.sv tests/cpu_value_store_fairness_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_value_store_fairness_tb -o $@ $^
-$(REPORTS)/cpu-value-store-fairness.txt: build/tests/cpu_value_store_fairness.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-value-store: $(REPORTS)/cpu-value-store-fairness.txt
-build/tests/cpu_value_store_rotor.vvp: rtl/cpu_value_store.sv tests/cpu_value_store_rotor_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_value_store_rotor_tb -o $@ $^
-$(REPORTS)/cpu-value-store-rotor.txt: build/tests/cpu_value_store_rotor.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-value-store: $(REPORTS)/cpu-value-store-rotor.txt
-check-rtl: check-cpu-value-store
-
-build/tests/cpu_slot_word_store.vvp: rtl/cpu_value_store.sv rtl/cpu_slot_word_store.sv tests/cpu_slot_word_store_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_slot_word_store_tb -o $@ $^
-build/tests/cpu_slot_core_dram.vvp: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv rtl/cpu_value_store.sv rtl/cpu_slot_word_store.sv rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv tests/is41lv16100_model.sv tests/cpu_slot_core_dram_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_slot_core_dram_tb -o $@ $^
-$(REPORTS)/cpu-slot-word-store.txt: build/tests/cpu_slot_word_store.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-slot-core-dram.txt: build/tests/cpu_slot_core_dram.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-slot-word-store-synthesis.txt $(EXPORTS)/rtl/cpu_slot_word_store.json &: rtl/cpu_slot_word_store.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-slot-word-store-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_slot_word_store; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_slot_word_store.json' > /dev/null
-.PHONY: check-cpu-slot-word-store
-check-cpu-slot-word-store: $(REPORTS)/cpu-slot-word-store.txt $(REPORTS)/cpu-slot-core-dram.txt $(REPORTS)/cpu-slot-word-store-synthesis.txt $(EXPORTS)/rtl/cpu_slot_word_store.json
-check-rtl: check-cpu-slot-word-store
-
 # System-domain programmed PCRTC words and rational beam timing.
 build/tests/gfx_pcrtc_system_beam_vectors.cjs $(REPORTS)/gfx-pcrtc-system-beam-inputs.json &: tests/gfx_pcrtc_system_beam_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_system_beam_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-system-beam-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_system_beam_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-system-beam-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-system-beam-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_system_beam_ts.d").write_text("build/tests/gfx_pcrtc_system_beam_vectors.cjs $(REPORTS)/gfx-pcrtc-system-beam-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_system_beam_ts.d
 build/tests/gfx-pcrtc-system-beam-vectors.txt: build/tests/gfx_pcrtc_system_beam_vectors.cjs
@@ -1175,7 +956,7 @@ check-gfx: check-gfx-pcrtc-sys-endpoint
 # Pre- and post-write VBlank presentation snapshots.
 build/tests/gfx_pcrtc_display_latch_vectors.cjs $(REPORTS)/gfx-pcrtc-display-latch-inputs.json &: tests/gfx_pcrtc_display_latch_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_display_latch_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-display-latch-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_display_latch_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-display-latch-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-display-latch-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_display_latch_ts.d").write_text("build/tests/gfx_pcrtc_display_latch_vectors.cjs $(REPORTS)/gfx-pcrtc-display-latch-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_display_latch_ts.d
 build/tests/gfx-pcrtc-display-latch-vectors.txt: build/tests/gfx_pcrtc_display_latch_vectors.cjs build/tests/gfx-pcrtc-system-beam-vectors.txt
@@ -1200,7 +981,7 @@ check-gfx: check-gfx-pcrtc-display-latch
 
 build/tests/gfx_pcrtc_control_vectors.cjs $(REPORTS)/gfx-pcrtc-control-inputs.json &: tests/gfx_pcrtc_control_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/gfx_pcrtc_control_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-control-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/gfx_pcrtc_control_vectors.cjs --metafile=$(REPORTS)/gfx-pcrtc-control-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/gfx-pcrtc-control-inputs.json").read_text()); Path("build/tests/gfx_pcrtc_control_ts.d").write_text("build/tests/gfx_pcrtc_control_vectors.cjs $(REPORTS)/gfx-pcrtc-control-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/gfx_pcrtc_control_ts.d
 build/tests/gfx-pcrtc-control-vectors.txt: build/tests/gfx_pcrtc_control_vectors.cjs
@@ -1324,199 +1105,17 @@ $(REPORTS)/gfx-pcrtc-display-transport.txt: build/tests/gfx_pcrtc_display_transp
 .PHONY: check-gfx-pcrtc-display-transport
 check-gfx-pcrtc-display-transport: $(REPORTS)/gfx-pcrtc-display-transport.txt
 
-# The real runtime value producers are evidence for a candidate slot encoding,
-# not a completed ASIC representation or a complete VM/GC test.
-build/tests/cpu_value_representation_vectors.cjs $(REPORTS)/cpu-value-representation-inputs.json &: tests/cpu_value_representation_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_value_representation_vectors.cjs --metafile=$(REPORTS)/cpu-value-representation-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-value-representation-inputs.json").read_text()); Path("build/tests/cpu_value_representation_ts.d").write_text("build/tests/cpu_value_representation_vectors.cjs $(REPORTS)/cpu-value-representation-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_value_representation_ts.d
-build/tests/cpu_value_representation_cpp: tests/cpu_value_representation_vectors.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -I../machine/cpp -MMD -MP -MF build/tests/cpu_value_representation_cpp.d $< -o $@
--include build/tests/cpu_value_representation_cpp.d
-$(REPORTS)/cpu-value-representation-ts.txt: build/tests/cpu_value_representation_vectors.cjs
-	@mkdir -p $(REPORTS)
-	$(NODE) $< > $@
-$(REPORTS)/cpu-value-representation-cpp.txt: build/tests/cpu_value_representation_cpp
-	@mkdir -p $(REPORTS)
-	$< > $@
-.PHONY: check-cpu-value-representation
-check-cpu-value-representation: $(REPORTS)/cpu-value-representation-ts.txt $(REPORTS)/cpu-value-representation-cpp.txt
-
-build/tests/cpu_compact_slot_vectors: tests/cpu_compact_slot_vectors.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -I../machine/cpp -MMD -MP -MF build/tests/cpu_compact_slot_vectors.d $< -o $@
--include build/tests/cpu_compact_slot_vectors.d
-build/tests/cpu-compact-slot-vectors.txt: build/tests/cpu_compact_slot_vectors
-	$< > $@
-build/tests/cpu_compact_slot_word_store.vvp: rtl/cpu_compact_slot_word_store.sv tests/cpu_compact_slot_word_store_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_compact_slot_word_store_tb -o $@ $^
-$(REPORTS)/cpu-compact-slot-word-store.txt: build/tests/cpu_compact_slot_word_store.vvp build/tests/cpu-compact-slot-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-compact-slot-word-store-synthesis.txt $(EXPORTS)/rtl/cpu_compact_slot_word_store.json &: rtl/cpu_compact_slot_word_store.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-compact-slot-word-store-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_compact_slot_word_store; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_compact_slot_word_store.json' > /dev/null
-.PHONY: check-cpu-compact-slot
-check-cpu-compact-slot: $(REPORTS)/cpu-compact-slot-word-store.txt $(REPORTS)/cpu-compact-slot-word-store-synthesis.txt $(EXPORTS)/rtl/cpu_compact_slot_word_store.json check-cpu-value-representation
-build/tests/cpu_compact_core_private.vvp: rtl/cpu_compact_slot_word_store.sv rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv tests/is41lv16100_model.sv tests/core_private_ram_integration_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -DCOMPACT_SLOT -s core_private_ram_integration_tb -o $@ $^
-$(REPORTS)/cpu-compact-core-private.txt: build/tests/cpu_compact_core_private.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-check-cpu-compact-slot: $(REPORTS)/cpu-compact-core-private.txt
-build/tests/cpu_compact_value_core.vvp: rtl/cpu_word_alu.sv rtl/cpu_word_execute.sv rtl/cpu_word_frame.sv rtl/cpu_compact_value_store.sv rtl/cpu_compact_slot_word_store.sv rtl/system_bus_master.sv rtl/main_dram.sv rtl/core_ram_scalar.sv rtl/core_memory_system.sv tests/is41lv16100_model.sv tests/cpu_compact_value_core_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s cpu_compact_value_core_tb -o $@ $^
-$(REPORTS)/cpu-compact-value-core.txt: build/tests/cpu_compact_value_core.vvp build/tests/cpu-word-execute-vectors.txt $(REPORTS)/cpu-word-execute-cpp.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/cpu-compact-value-store-synthesis.txt $(EXPORTS)/rtl/cpu_compact_value_store.json &: rtl/cpu_compact_value_store.sv
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/cpu-compact-value-store-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top cpu_compact_value_store; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/cpu_compact_value_store.json' > /dev/null
-.PHONY: check-cpu-compact-value-core
-check-cpu-compact-value-core: $(REPORTS)/cpu-compact-value-core.txt $(REPORTS)/cpu-compact-value-store-synthesis.txt $(EXPORTS)/rtl/cpu_compact_value_store.json
-check-rtl: check-cpu-compact-slot
-check-rtl: check-cpu-compact-value-core
-
 build/tests/cpu_vm_frame_budget_vectors.cjs $(REPORTS)/cpu-vm-frame-budget-inputs.json &: tests/cpu_vm_frame_budget_vectors.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_vm_frame_budget_vectors.cjs --metafile=$(REPORTS)/cpu-vm-frame-budget-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/cpu_vm_frame_budget_vectors.cjs --metafile=$(REPORTS)/cpu-vm-frame-budget-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-vm-frame-budget-inputs.json").read_text()); Path("build/tests/cpu_vm_frame_budget_ts.d").write_text("build/tests/cpu_vm_frame_budget_vectors.cjs $(REPORTS)/cpu-vm-frame-budget-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/cpu_vm_frame_budget_ts.d
-build/tests/cpu_image_inventory.cjs $(REPORTS)/cpu-image-inventory-inputs.json build/tests/cpu_image_inventory_ts.d &: tools/cpu_image_inventory.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/cpu_image_inventory.cjs --metafile=$(REPORTS)/cpu-image-inventory-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-image-inventory-inputs.json").read_text()); Path("build/tests/cpu_image_inventory_ts.d").write_text("build/tests/cpu_image_inventory.cjs $(REPORTS)/cpu-image-inventory-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_image_inventory_ts.d
-build/tests/cpu_boot_profile.cjs $(REPORTS)/cpu-boot-profile-inputs.json build/tests/cpu_boot_profile_ts.d &: tools/cpu_boot_profile.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --loader:.glsl=text --loader:.wgsl=text --outfile=build/tests/cpu_boot_profile.cjs --metafile=$(REPORTS)/cpu-boot-profile-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/cpu-boot-profile-inputs.json").read_text()); Path("build/tests/cpu_boot_profile_ts.d").write_text("build/tests/cpu_boot_profile.cjs $(REPORTS)/cpu-boot-profile-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/cpu_boot_profile_ts.d
 $(REPORTS)/cpu-vm-frame-budget.txt: build/tests/cpu_vm_frame_budget_vectors.cjs
 	@mkdir -p $(REPORTS)
 	$(NODE) $< > $@
 .PHONY: check-cpu-vm-frame-budget
 check-cpu-vm-frame-budget: $(REPORTS)/cpu-vm-frame-budget.txt
 
-# Binary64 service candidate; the serial reference and its parallel-alignment
-# derivative are exercised against the same TypeScript and C++ vectors.
-build/tests/core_binary64_vectors.cjs $(REPORTS)/core-binary64-inputs.json &: tests/core_binary64_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/core_binary64_vectors.cjs --metafile=$(REPORTS)/core-binary64-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/core-binary64-inputs.json").read_text()); Path("build/tests/core_binary64_ts.d").write_text("build/tests/core_binary64_vectors.cjs $(REPORTS)/core-binary64-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/core_binary64_ts.d
-build/tests/core-binary64-vectors.txt: build/tests/core_binary64_vectors.cjs
-	$(NODE) $< > $@
-build/tests/core_binary64_vectors_cpp build/tests/core_binary64_cpp.d &: tests/core_binary64_vectors.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 -I../machine/cpp -MMD -MP -MT build/tests/core_binary64_vectors_cpp -MF build/tests/core_binary64_cpp.d $< -o build/tests/core_binary64_vectors_cpp
--include build/tests/core_binary64_cpp.d
-$(REPORTS)/core-binary64-cpp.txt: build/tests/core_binary64_vectors_cpp build/tests/core-binary64-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/core-binary64-vectors.txt > $@
-CORE_BINARY64_RTL = rtl/core_binary64_service.sv rtl/core_binary64_sqrt.sv third_party/dawson_fpu/double_adder.v third_party/dawson_fpu/double_adder_fast.v third_party/dawson_fpu/double_multiplier.v third_party/dawson_fpu/double_divider_corrected.v third_party/dawson_fpu/double_multiplier_fast.v third_party/dawson_fpu/double_divider_fast.v third_party/dawson_fpu/binary64_lzc53.v
-build/tests/core_binary64_service.vvp: $(CORE_BINARY64_RTL) tests/core_binary64_service_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s core_binary64_service_tb -o $@ $^
-build/tests/core_binary64_service_fast.vvp: $(CORE_BINARY64_RTL) tests/core_binary64_service_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -DCORE_BINARY64_FAST_ADD -s core_binary64_service_tb -o $@ $^
-build/tests/core_binary64_service_fast_muldiv.vvp: $(CORE_BINARY64_RTL) tests/core_binary64_service_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -DCORE_BINARY64_FAST_ADD -DCORE_BINARY64_FAST_MULDIV -s core_binary64_service_tb -o $@ $^
-build/tests/core_binary64_legacy_divider.vvp: third_party/dawson_fpu/double_divider.v tests/core_binary64_legacy_divider_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s core_binary64_legacy_divider_tb -o $@ $^
-$(REPORTS)/core-binary64-legacy-divider.txt: build/tests/core_binary64_legacy_divider.vvp
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-rtl.txt: build/tests/core_binary64_service.vvp build/tests/core-binary64-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-fast-rtl.txt: build/tests/core_binary64_service_fast.vvp build/tests/core-binary64-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-fast-muldiv-rtl.txt: build/tests/core_binary64_service_fast_muldiv.vvp build/tests/core-binary64-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-synthesis.txt $(EXPORTS)/rtl/core_binary64_service.json &: $(CORE_BINARY64_RTL)
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/core-binary64-synthesis.txt -p 'read_verilog -sv $^; hierarchy -check -top core_binary64_service; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/core_binary64_service.json' > /dev/null
-$(REPORTS)/core-binary64-fast-synthesis.txt $(EXPORTS)/rtl/core_binary64_service_fast.json &: $(CORE_BINARY64_RTL)
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/core-binary64-fast-synthesis.txt -p 'read_verilog -sv $^; chparam -set FAST_ADDER 1 core_binary64_service; hierarchy -check -top core_binary64_service; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/core_binary64_service_fast.json' > /dev/null
-$(REPORTS)/core-binary64-fast-muldiv-synthesis.txt $(EXPORTS)/rtl/core_binary64_service_fast_muldiv.json &: $(CORE_BINARY64_RTL)
-	@mkdir -p $(REPORTS) $(EXPORTS)/rtl
-	$(YOSYS) -l $(REPORTS)/core-binary64-fast-muldiv-synthesis.txt -p 'read_verilog -sv $^; chparam -set FAST_ADDER 1 -set FAST_MULDIV 1 core_binary64_service; hierarchy -check -top core_binary64_service; proc; opt; check -assert; stat; write_json $(EXPORTS)/rtl/core_binary64_service_fast_muldiv.json' > /dev/null
-.PHONY: check-core-binary64
-check-core-binary64: $(REPORTS)/core-binary64-cpp.txt $(REPORTS)/core-binary64-rtl.txt $(REPORTS)/core-binary64-fast-rtl.txt $(REPORTS)/core-binary64-synthesis.txt $(REPORTS)/core-binary64-fast-synthesis.txt $(EXPORTS)/rtl/core_binary64_service.json $(EXPORTS)/rtl/core_binary64_service_fast.json
-check-core-binary64: $(REPORTS)/core-binary64-fast-muldiv-rtl.txt $(REPORTS)/core-binary64-fast-muldiv-synthesis.txt $(REPORTS)/core-binary64-legacy-divider.txt $(EXPORTS)/rtl/core_binary64_service_fast_muldiv.json
-
-build/tests/core-binary64-sqrt-vectors.txt: tests/core_binary64_sqrt_vectors.js
-	@mkdir -p $(@D)
-	$(NODE) $< > $@
-build/tests/core_binary64_sqrt_vectors_cpp: tests/core_binary64_sqrt_vectors.cpp
-	@mkdir -p $(@D)
-	$(CXX) -std=c++20 -O2 $< -o $@
-build/tests/core_binary64_sqrt_service.vvp: $(CORE_BINARY64_RTL) tests/core_binary64_sqrt_service_tb.sv
-	@mkdir -p $(@D)
-	$(IVERILOG) $(IVERILOG_FLAGS) -g2012 -Wall -s core_binary64_sqrt_service_tb -o $@ $^
-$(REPORTS)/core-binary64-sqrt-cpp.txt: build/tests/core_binary64_sqrt_vectors_cpp build/tests/core-binary64-sqrt-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/core-binary64-sqrt-vectors.txt > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-sqrt-rtl.txt: build/tests/core_binary64_sqrt_service.vvp build/tests/core-binary64-sqrt-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< +VECTORS=build/tests/core-binary64-sqrt-vectors.txt > $@ || { cat $@; exit 1; }
-.PHONY: check-core-binary64-sqrt
-check-core-binary64-sqrt: $(REPORTS)/core-binary64-sqrt-cpp.txt $(REPORTS)/core-binary64-sqrt-rtl.txt
-check-core-binary64: check-core-binary64-sqrt
-
-build/tests/core_binary64_normalize_vectors.cjs $(REPORTS)/core-binary64-normalize-inputs.json &: tests/core_binary64_normalize_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/core_binary64_normalize_vectors.cjs --metafile=$(REPORTS)/core-binary64-normalize-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/core-binary64-normalize-inputs.json").read_text()); Path("build/tests/core_binary64_normalize_ts.d").write_text("build/tests/core_binary64_normalize_vectors.cjs $(REPORTS)/core-binary64-normalize-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/core_binary64_normalize_ts.d
-build/tests/core-binary64-normalize-vectors.txt: build/tests/core_binary64_normalize_vectors.cjs
-	$(NODE) $< > $@
-$(REPORTS)/core-binary64-normalize-cpp.txt: build/tests/core_binary64_vectors_cpp build/tests/core-binary64-normalize-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/core-binary64-normalize-vectors.txt > $@
-$(REPORTS)/core-binary64-normalize-rtl.txt: build/tests/core_binary64_service.vvp build/tests/core-binary64-normalize-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< +VECTORS=build/tests/core-binary64-normalize-vectors.txt > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-normalize-fast-rtl.txt: build/tests/core_binary64_service_fast.vvp build/tests/core-binary64-normalize-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< +VECTORS=build/tests/core-binary64-normalize-vectors.txt > $@ || { cat $@; exit 1; }
-check-core-binary64: $(REPORTS)/core-binary64-normalize-cpp.txt $(REPORTS)/core-binary64-normalize-rtl.txt $(REPORTS)/core-binary64-normalize-fast-rtl.txt
-
-build/tests/core_binary64_muldiv_vectors.cjs $(REPORTS)/core-binary64-muldiv-inputs.json &: tests/core_binary64_muldiv_vectors.ts
-	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/core_binary64_muldiv_vectors.cjs --metafile=$(REPORTS)/core-binary64-muldiv-inputs.json
-	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/core-binary64-muldiv-inputs.json").read_text()); Path("build/tests/core_binary64_muldiv_ts.d").write_text("build/tests/core_binary64_muldiv_vectors.cjs $(REPORTS)/core-binary64-muldiv-inputs.json: " + " ".join(d["inputs"]) + "\n")'
--include build/tests/core_binary64_muldiv_ts.d
-build/tests/core-binary64-muldiv-vectors.txt: build/tests/core_binary64_muldiv_vectors.cjs
-	$(NODE) $< > $@
-$(REPORTS)/core-binary64-muldiv-cpp.txt: build/tests/core_binary64_vectors_cpp build/tests/core-binary64-muldiv-vectors.txt
-	@mkdir -p $(REPORTS)
-	$< < build/tests/core-binary64-muldiv-vectors.txt > $@
-$(REPORTS)/core-binary64-muldiv-rtl.txt: build/tests/core_binary64_service.vvp build/tests/core-binary64-muldiv-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< +VECTORS=build/tests/core-binary64-muldiv-vectors.txt > $@ || { cat $@; exit 1; }
-$(REPORTS)/core-binary64-muldiv-fast-rtl.txt: build/tests/core_binary64_service_fast_muldiv.vvp build/tests/core-binary64-muldiv-vectors.txt
-	@mkdir -p $(REPORTS)
-	$(VVP) $< +VECTORS=build/tests/core-binary64-muldiv-vectors.txt > $@ || { cat $@; exit 1; }
-check-core-binary64: $(REPORTS)/core-binary64-muldiv-cpp.txt $(REPORTS)/core-binary64-muldiv-rtl.txt $(REPORTS)/core-binary64-muldiv-fast-rtl.txt
-
-$(EXPORTS)/figures/core-values-architecture.svg: docs/figures/core-values-architecture.svg
-	@mkdir -p $(@D)
-	cp $< $@
-$(EXPORTS)/figures/core-values-architecture.png: $(EXPORTS)/figures/core-values-architecture.svg
-	rsvg-convert -w 1320 -o $@ $<
 $(EXPORTS)/figures/core-private-memory.svg: docs/figures/core-private-memory.svg
 	@mkdir -p $(@D)
 	cp $< $@
@@ -1543,7 +1142,7 @@ check-imgdec-payload: $(REPORTS)/imgdec-payload.txt $(REPORTS)/imgdec-payload-sy
 IMGDEC_CPP_BUILD ?= ../build-cpp-tests
 build/tests/imgdec_payload_reference.cjs $(REPORTS)/imgdec-payload-ts-inputs.json &: tests/imgdec_payload_reference.ts
 	@mkdir -p build/tests $(REPORTS)
-	$(ESBUILD) $< --bundle --platform=node --format=cjs --packages=external --outfile=build/tests/imgdec_payload_reference.cjs --metafile=$(REPORTS)/imgdec-payload-ts-inputs.json
+	$(ESBUILD) $< --bundle --platform=node --format=cjs --outfile=build/tests/imgdec_payload_reference.cjs --metafile=$(REPORTS)/imgdec-payload-ts-inputs.json
 	$(PYTHON) -c 'import json; from pathlib import Path; d=json.loads(Path("$(REPORTS)/imgdec-payload-ts-inputs.json").read_text()); Path("build/tests/imgdec_payload_ts.d").write_text("build/tests/imgdec_payload_reference.cjs $(REPORTS)/imgdec-payload-ts-inputs.json: " + " ".join(d["inputs"]) + "\n")'
 -include build/tests/imgdec_payload_ts.d
 .PHONY: imgdec-reference-libraries

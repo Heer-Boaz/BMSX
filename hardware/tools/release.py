@@ -113,16 +113,7 @@ def collect(destination, *, delivery=None):
         "gfx-pcrtc-system-beam-inputs.json",
         "gfx-pcrtc-display-latch-inputs.json",
         "gfx-pcrtc-control-inputs.json",
-        "cpu-instruction-decode-inputs.json",
-        "cpu-word-alu-inputs.json",
-        "cpu-word-execute-inputs.json",
-        "cpu-value-representation-inputs.json",
         "cpu-vm-frame-budget-inputs.json",
-        "cpu-image-inventory-inputs.json",
-        "cpu-boot-profile-inputs.json",
-        "core-binary64-inputs.json",
-        "core-binary64-normalize-inputs.json",
-        "core-binary64-muldiv-inputs.json",
         "imgdec-payload-ts-inputs.json",
         "system-debug-inputs.json",
         "cart-scalar-inputs.json",
@@ -148,12 +139,6 @@ def collect(destination, *, delivery=None):
         "gfx_pcrtc_system_beam_cpp.d",
         "gfx_pcrtc_display_latch_cpp.d",
         "gfx_pcrtc_control_cpp.d",
-        "cpu_instruction_decode_cpp.d",
-        "cpu_word_alu_cpp.d",
-        "cpu_word_execute_cpp.d",
-        "cpu_value_representation_cpp.d",
-        "cpu_compact_slot_vectors.d",
-        "core_binary64_cpp.d",
     ):
         dependency_path = dependencies_input / depfile
         dependency_files.append(dependency_path)
@@ -232,8 +217,6 @@ def collect(destination, *, delivery=None):
         "exports/BMSX_technical_reference.md is the complete technical manuscript.\n"
         "exports/figures/ contains the console, motherboard and functional drawings.\n"
         "core-internal.svg separates the CPU execution core and the other U1 engines.\n"
-        "core-values-architecture.svg shows candidate value storage and arithmetic;\n"
-        "neither physical heap capacity nor binary64 timing is qualified.\n"
         "exports/*_schema.pdf are native electrical schematic exports.\n"
         "exports/BMSX_wiring_schedule.csv and BMSX_internal_harnesses.svg/.png\n"
         "give 58 numbered internal conductors, derived from native board contacts.\n"
@@ -381,21 +364,15 @@ def collect(destination, *, delivery=None):
         "reset, timing changes and FIELD. Four clock phases and a digital\n"
         "54/13.5 MHz ratio test were exercised, but absolute SYS-to-pixel\n"
         "or DAC timing, physical clock closure and Y/scanout are not proven.\n"
-        "A 64-bit CPU value encoding and polarised keyboard harness are design\n"
-        "alternatives, not yet a complete VM or a fitted board revision.\n"
+        "A polarised keyboard harness is a design alternative, not yet a\n"
+        "fitted board revision.\n"
         "A proposed second flash shares the existing ROM address/data bus\n"
         "with a separate chip select for native interpreter code. The private\n"
         "fetch privilege boundary, board ECO, boot, program image, bus loading\n"
         "and physical timing have not been established by the bus trial.\n"
-        "A binary64 service candidate supplies add/subtract/multiply/divide and\n"
-        "square root; compound operations, physical timing and client integration\n"
-        "remain open. The pinned Dawson reference and MIT license are included.\n"
         "The CORE memory RTL includes an experimental private second bank and\n"
         "separate bank output-enables; the board and VM allocator do not yet\n"
         "implement it. Tests and synthesis are not electrical qualification.\n"
-        "A corrected serial divider replaces the original reference in the\n"
-        "service; an explicit subnormal rounding counterexample is retained.\n"
-        "The optional fast MUL/DIV are tested candidates, not ASIC timing proof.\n"
         "The mainboard includes\n"
         "the revised U62 divider components. The SCART contact board, carrier\n"
         "and R10 DC harness are included in affected native CAD exports. Obsolete\n"

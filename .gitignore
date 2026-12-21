@@ -96,8 +96,6 @@ third_party/retroarch-gles2
 
 # Hardware source toolchain and generated output
 !/hardware/requirements.txt
-!/hardware/third_party/dawson_fpu/COPYING.txt
-!/hardware/third_party/dawson_fpu/ORIGIN.txt
 /hardware/.venv/
 /hardware/build/
 /hardware/**/*.kicad_prl
