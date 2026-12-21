@@ -2,65 +2,48 @@
 
 #include "common/endian.h"
 #include "spec/blua32/instruction_format.h"
-#include "content.h"
+#include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state/codec.h"
 
 #include <cstring>
 
 namespace bmsx {
-namespace {
 
-constexpr size_t kMediaIdentityOffset = 2u * sizeof(u32);
-constexpr size_t kSaveStateBasePayloadCapacityBytes = 0x01000000u;
-
-size_t saveStatePayloadCapacityBytes(const Runtime& runtime) {
+size_t libretroStateSize(const Runtime& runtime) {
+	constexpr size_t kSaveStateBasePayloadCapacityBytes = 0x01000000u;
 	// An in-flight CONCAT adds the sampled prefix and one (Value, length)
 	// per nonempty source of the widest encoded C field.
 	constexpr size_t concatCapacity = MAIN_RAM_SIZE + 12u * MAX_INSTRUCTION_C + 10u * sizeof(u32) + 1u;
-	return kSaveStateBasePayloadCapacityBytes + concatCapacity
+	return LIBRETRO_STATE_HEADER_BYTES + kSaveStateBasePayloadCapacityBytes + concatCapacity
 		+ runtime.machine.cartridgeController.ramByteCount();
 }
 
-} // namespace
-
-size_t libretroStateSize(const Runtime& runtime) {
-	return LIBRETRO_STATE_HEADER_BYTES + saveStatePayloadCapacityBytes(runtime);
-}
-
-bool serializeLibretroState(LibretroContent& content, std::span<u8> envelope) {
-	auto& runtime = content.runtime;
+bool serializeLibretroState(Runtime& runtime, std::span<u8> envelope) {
 	const size_t envelopeBytes = libretroStateSize(runtime);
 	if (envelope.size() < envelopeBytes) {
 		return false;
 	}
-	const size_t payloadBytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime),
-		envelope.subspan(LIBRETRO_STATE_HEADER_BYTES, saveStatePayloadCapacityBytes(runtime)));
+	const auto payload = envelope.first(envelopeBytes).subspan(LIBRETRO_STATE_HEADER_BYTES);
+	const size_t payloadBytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime), payload);
 	if (payloadBytes == 0) return false;
 	writeLE32(envelope.data(), kSaveStateSignature);
 	writeLE32(envelope.data() + 4u, static_cast<u32>(payloadBytes));
-	const auto& identity = content.mediaIdentity();
-	std::memcpy(envelope.data() + kMediaIdentityOffset, identity.data(), identity.size());
-	std::memset(
-		envelope.data() + LIBRETRO_STATE_HEADER_BYTES + payloadBytes,
-		0,
-		envelopeBytes - LIBRETRO_STATE_HEADER_BYTES - payloadBytes);
+	std::memset(payload.data() + payloadBytes, 0, payload.size() - payloadBytes);
 	return true;
 }
 
-bool unserializeLibretroState(LibretroContent& content, std::span<const u8> envelope) {
-	auto& runtime = content.runtime;
-	if (envelope.size() < libretroStateSize(runtime)) {
+bool unserializeLibretroState(Runtime& runtime, std::span<const u8> envelope) {
+	const size_t envelopeBytes = libretroStateSize(runtime);
+	if (envelope.size() < envelopeBytes) {
 		return false;
 	}
 	if (readLE32(envelope.data()) != kSaveStateSignature) {
 		return false;
 	}
 	const size_t payloadBytes = readLE32(envelope.data() + 4u);
-	if (payloadBytes == 0 || payloadBytes > saveStatePayloadCapacityBytes(runtime)) {
+	if (payloadBytes == 0 || payloadBytes > envelopeBytes - LIBRETRO_STATE_HEADER_BYTES) {
 		return false;
 	}
-	const auto& identity = content.mediaIdentity();
-	if (std::memcmp(envelope.data() + kMediaIdentityOffset, identity.data(), identity.size()) != 0) return false;
 	applyRuntimeSaveState(
 		runtime,
 		decodeRuntimeSaveState(

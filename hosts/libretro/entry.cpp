@@ -1512,10 +1512,10 @@ bool retro_serialize(void* data, size_t size) {
 		if (isHardwareBackendActive())
 			static_cast<bmsx::OpenGLES2Backend&>(g_video_presenter->backend()).invalidateContextState();
 #endif
-		g_video_presenter->backend().captureGxGpuVramSnapshot(
-			g_content->runtime.machine.gxGpu);
+		auto& runtime = g_content->runtime;
+		g_video_presenter->backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
 		serialized = bmsx::serializeLibretroState(
-			*g_content,
+			runtime,
 			std::span<bmsx::u8>(static_cast<bmsx::u8*>(data), size));
 	} catch (const std::exception& error) {
 		logging.log(
@@ -1532,14 +1532,14 @@ bool retro_unserialize(const void* data, size_t size) {
 	}
 	bool restored = false;
 	try {
+		auto& runtime = g_content->runtime;
 		restored = bmsx::unserializeLibretroState(
-			*g_content,
+			runtime,
 			std::span<const bmsx::u8>(
 				static_cast<const bmsx::u8*>(data),
 				size));
 		if (restored) {
 			g_audio_output->resetPlayback();
-			auto& runtime = g_content->runtime;
 			const auto& scanout = runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout;
 			if (scanout.outputActive) {
 				g_video_output.stageScanoutSize(static_cast<bmsx::i32>(scanout.outputWidth), static_cast<bmsx::i32>(scanout.outputHeight));

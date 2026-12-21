@@ -2,7 +2,6 @@
 
 #include "bmsx_libretro.h"
 #include "machine/memory/guest_space.h"
-#include "libretro_state.h"
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/devices/input/contracts.h"
 #include "machine/runtime/runtime.h"
@@ -16,15 +15,10 @@
 namespace bmsx {
 
 class LibretroContent final {
-private:
-	std::optional<LibretroMediaIdentity> m_mediaIdentity;
-
 public:
 	RomImage systemRomImage;
 	std::optional<CartridgePackage> cartridgePackage;
 	Runtime runtime;
-
-	const LibretroMediaIdentity& mediaIdentity();
 
 private:
 	LibretroContent(
