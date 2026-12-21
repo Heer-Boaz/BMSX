@@ -2,7 +2,7 @@
 
 Install the Studio tarball once in your developer tools, not in every game.
 Use Node.js 22.13 or newer and npm. Run these commands in a cart checkout
-with the project's own dependencies installed:
+with the project's own dependencies installed and the SDK commands on PATH:
 
 ```sh
 npm run build
@@ -20,8 +20,8 @@ With a separate tools directory you can run its `node_modules/.bin/bmsx-studio`
 by path. Use `--workspace <cart>` to select another directory, or `--port <port>`
 to run another server. The cart manifest supplies the ROM shortname.
 
-Studio runs the project's `npm run build`. The project owns the build
-tools and optimization settings. It supplies the cartridge, BIOS and
+Studio runs the project's `npm run build`. The project chooses the build
+command and optimization settings. It supplies the cartridge, BIOS and
 companion files in `dist/`. The IDE does not install or update them.
 
 ## MCP
@@ -49,8 +49,9 @@ bmsx-studio-codex --server http://127.0.0.1:8128 -- resume <thread-id>
 ### Profile a built cart
 
 Call `studio_profile_cpu` with `{"target":"mycart","inputTimeline":"tests/demo.json","ttlSeconds":180}`.
-Only the target shortname is required. Studio runs the cart project's installed
-`bmsx-profile` (from `bmsx-player`) on its existing ROM and returns the text report.
+Only the target shortname is required. Install `bmsx-player` alongside `bmsx-studio`
+in your tools directory. Studio runs that player's `bmsx-profile` on the cart's
+existing ROM and returns the text report.
 It does not build the cart or use a live Studio session. Timeline paths are relative
 to the workspace; capture events write screenshots beside the timeline.
 Without a timeline the default one virtual second may cover only BIOS startup.

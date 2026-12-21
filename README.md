@@ -208,26 +208,35 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
   Set RetroArch's system directory to the cart's `dist/system`.
 - [SNES Mini](scripts/snesmini/README.md) is a separate, optional target.
 
-A cart project takes cartlib, which links into its ROM, as a dependency and the toolchain as a
-tool, then builds from its own folder:
+Install the SDK and the desired players once in your development environment.
+Put its executables on PATH for the shell, editor and Studio. For example, on Linux:
 
 ```bash
-npm install <path>/cartlib-0.0.0.tgz
-npm install --save-dev <path>/bmsx-sdk-0.0.0.tgz
-npx cartlib-build
+tools="$HOME/bmsx-tools"
+mkdir -p "$tools"
+npm install --prefix "$tools" /path/to/kit/{bmsx-sdk,bmsx-player,bmsx-studio}-0.0.0.tgz
+export PATH="$tools/node_modules/.bin:$PATH"
 ```
 
-With the optional tools installed as dev dependencies, run these **in the cart project**.
+Install cartlib **in the cart project** if it uses that library. Its Lua modules
+link into the ROM. Its asset converter finds `bmsx-rompacker` on PATH.
+
+```bash
+npm install /path/to/kit/cartlib-0.0.0.tgz
+npm pkg set scripts.build=cartlib-build
+```
+
+Run the installed tools from the game directory.
 Replace `mycart` with the manifest shortname. The test runner reads scenario sources from the
 workspace and uses the same cart build as both replay commands.
 
 ```bash
 npm run build
-npx bmsx-test mycart --test tests/boot_assert.lua --case opening
-npx bmsx-headless mycart --input-timeline tests/demo.json --ttl 180
-npx bmsx-profile mycart --ttl 5
-npx bmsx-profile mycart --input-timeline tests/demo.json --ttl 180
-npx bmsx-libretro dist/mycart.rom --input-timeline tests/demo.json
+bmsx-test mycart --test tests/boot_assert.lua --case opening
+bmsx-headless mycart --input-timeline tests/demo.json --ttl 180
+bmsx-profile mycart --ttl 5
+bmsx-profile mycart --input-timeline tests/demo.json --ttl 180
+bmsx-libretro dist/mycart.rom --input-timeline tests/demo.json
 ```
 
 By default both players write captures to `screenshots/` beside the timeline. Use
@@ -242,7 +251,7 @@ beside the ROMs. Without a timeline, `--ttl` selects the duration in virtual sec
 A cart without cartlib needs only the toolchain:
 
 ```bash
-npx bmsx-rompacker --manifest res/manifest/manifest.rommanifest
+bmsx-rompacker --manifest res/manifest/manifest.rommanifest
 ```
 
 BLua32's `await interrupt` statement emits one HALT instruction. Neither word is
@@ -259,45 +268,33 @@ libraries, objects, manifest, BIOS, options or the toolchain) or an output is mi
 attachments are published without linking, and `--force` rebuilds everything the command builds.
 What a ROM was linked from is recorded beside its index, in `<cart>.d/inputs`. A build that
 fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
-a ROM alone without it. `npx bmsx-web dist/<cart>.rom ...` (in this checkout: `npm run build:site -- dist/<cart>.rom ...`)
+a ROM alone without it. `bmsx-web dist/<cart>.rom ...` (in this checkout: `npm run build:site -- dist/<cart>.rom ...`)
 replaces the local site with the specified cartridges, using their attached `<cart>.d/artwork/cover.png`.
 Publishing is a separate step owned by the website, not the SDK.
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
 
-**Trying master in a standalone cart.** Each successful master build updates the
+**Trying master.** Each successful master build updates the
 [dev release](https://github.com/Heer-Boaz/BMSX/releases/tag/dev) without changing
-package versions. From a cartlib project with `allow-remote=root` in `.npmrc`:
+package versions. From your tools directory with `allow-remote=root` in `.npmrc`:
 
 ```bash
 kit=https://github.com/Heer-Boaz/BMSX/releases/download/dev
-npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/cartlib.tgz" "$kit/bmsx-player.tgz"
-npm run build
+npm install --no-save --prefer-online "$kit/bmsx-sdk.tgz" "$kit/bmsx-player.tgz" "$kit/bmsx-studio.tgz"
 ```
 
 For native Linux/WSL x64 replays, add `"$kit/bmsx-libretro-linux-x64.tgz"` to the
 same install. The SNES Mini kit is published separately after device checks.
-For a separate player workspace, install the browser player and standalone
-Studio with `npm install --no-save --prefer-online "$kit/bmsx-player.tgz" "$kit/bmsx-studio.tgz"`.
 Serve the player's `dist/` alongside the cart's `dist/` with cross-origin
 isolation enabled and open `index.html?rom=<cart>.rom`. For [Studio and MCP](studio/README.md),
 run `bmsx-studio` from the cart checkout and open http://127.0.0.1:8080/.
 
-Use **commit-suffixed** files from the same release for project dependencies:
-the rolling URLs change contents and would invalidate a committed lockfile.
-
-**Trying a local build.** Put the desired tarballs in one directory and install
-them together from the cart project. No checkout or `tsx` is needed.
-
-```bash
-npm install --no-save /path/to/kit/bmsx-sdk-0.0.0.tgz /path/to/kit/bmsx-player-0.0.0.tgz /path/to/kit/cartlib-0.0.0.tgz
-npm run build
-```
-
-Repeat the install to pick up rebuilt tarballs. This leaves the lockfile alone:
-`npm ci` restores the pinned kit, not the local one. When the language changes,
-update both `bmsx-sdk` (cart compiler) and `bmsx-player` (the test compiler), and
-install a matching cartlib if the game uses it.
+To try local builds, pass the local tarball paths instead. No checkout or
+`tsx` is needed. When the language changes, update both `bmsx-sdk` (cart compiler)
+and `bmsx-player` (test compiler). To try a new cartlib, run
+`npm install --no-save --prefer-online "$kit/cartlib.tgz"` separately in the cart.
+Use **commit-suffixed** files for pinned dependencies: the rolling URLs change
+contents and would invalidate a committed lockfile.
 
 **Working on the SDK itself (Linux/WSL).** To use sources directly, build the BIOS
 and desired products above first. With `tsx` on PATH, run this in the cart project:

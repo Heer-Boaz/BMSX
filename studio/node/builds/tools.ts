@@ -14,7 +14,7 @@ export const BUILD_TOOLS = [
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_build_cart', description: 'Run the project build command on SAVED workspace files. The project controls optimization. Runs on the existing workspace server independently of this MCP request or window. Does not save drafts, install media or resume a game. Inspect with studio_read_build after a lost response; never blindly resubmit with a different ID.',
 		inputSchema: { type: 'object', properties: { requestId: id, target: { type: 'string' } }, required: ['requestId', 'target'], additionalProperties: false } },
-	{ name: 'studio_profile_cpu', description: 'Run the project’s bmsx-profile on the current built ROM in a separate Node process. Returns the guest instruction and estimated base-cycle report, not host timings. No rebuild, live session or toolContext needed.',
+	{ name: 'studio_profile_cpu', description: 'Run bmsx-profile from the player installed alongside Studio on the current built ROM in a separate Node process. Returns the guest instruction and estimated base-cycle report, not host timings. No rebuild, live session or toolContext needed.',
 		inputSchema: { type: 'object', properties: {
 			target: { type: 'string', description: 'Cartridge shortname from studio_build_targets.' },
 			ttlSeconds: { type: 'integer', minimum: 1, description: 'Virtual seconds (default 1, or 60 as a timeline deadline).' },
@@ -41,8 +41,8 @@ export async function callBuildTool(jobs: StudioBuildJobs, name: string, input: 
 				args.push('--ttl', String(ttlSeconds));
 			}
 			if (inputTimeline !== undefined) args.push('--input-timeline', await resolveRootedPath(cwd, inputTimeline));
-			// Use the project's bin, not a global tool, npm download or platform-specific shell shim.
-			const executable = createRequire(join(cwd, 'package.json')).resolve('bmsx-player/bmsx-profile');
+			// Resolve the player beside Studio. Only the working directory belongs to the cart.
+			const executable = createRequire(import.meta.url).resolve('bmsx-player/bmsx-profile');
 			const { stdout } = await execute(process.execPath, [executable, ...args], { cwd, signal, windowsHide: true });
 			return { report: stdout };
 		}
