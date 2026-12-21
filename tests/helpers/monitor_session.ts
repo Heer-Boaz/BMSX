@@ -12,7 +12,7 @@ import { parseSystemRomImage } from 'bmsx-spec/rompack/image';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { nativeConformanceRunner } from './native_conformance.mjs';
 
-const BIOS = 'dist/system/bmsx-bios.debug.rom';
+const BIOS = 'dist/system/bmsx-bios.rom';
 
 const PUNCTUATION: Readonly<Record<string, readonly [code: string, shift: boolean]>> = {
 	' ': ['Space', false], '(': ['Digit9', true], ')': ['Digit0', true], '"': ['Quote', true], '=': ['Equal', false], '+': ['Equal', true],
@@ -104,7 +104,7 @@ function typescriptTranscript(cart: Uint8Array, script: ConsoleScript, inspectVr
 }
 
 /**
- * Boot the debug BIOS with the debug build of a cart, follow the script, and return the
+ * Boot the BIOS with a cart, follow the script, and return the
  * diagnostic output: what the BIOS prints and the monitor's own lines. The C++ machine must
  * give the same bytes.
  */

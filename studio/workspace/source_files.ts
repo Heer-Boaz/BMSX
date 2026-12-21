@@ -35,8 +35,8 @@ export async function discoverWorkspaceSourceFiles(provider: WorkspaceRecordProv
 			if (entry.type === 'directory') {
 				if (!PROJECT_EXCLUDED_DIRECTORIES.has(entry.name)) pending.push(path);
 			} else if (entry.type === 'file') {
-				if (isRuntimeLuaSourcePath(path)) files.push(path);
-				else if (structured && workspaceTextAssetFromPath(stripProjectRootPrefix(path, root)) !== undefined) files.push(path);
+				const relative = stripProjectRootPrefix(path, root);
+				if (isRuntimeLuaSourcePath(relative) || (structured && workspaceTextAssetFromPath(relative) !== undefined)) files.push(path);
 			}
 		}
 	}

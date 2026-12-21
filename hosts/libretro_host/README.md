@@ -85,7 +85,7 @@ deployment never builds carts. Build each game first in its own project with
 `npm run build`, which exports `dist/<cart>.rom` with its attachments and BIOS.
 The deployment profile, `--profile <file>` (format in
 [scripts/snesmini/README.md](../../scripts/snesmini/README.md)), names the menu
-folder and the games. Each game is an exported Release cartridge; its display
+folder and the games. Each game is an exported cartridge; its display
 name lives in the profile, its menu art is the `artwork/cover.png` attached to
 it (the BMSX icon without one), and its stable Clover ID derives from the cart
 name. `--game <rom>` installs one cartridge.

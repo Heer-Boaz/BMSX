@@ -34,7 +34,7 @@ const BUILTIN = new Set(['struct', 'bss', 'data', 'rodata', 'sizeof', 'offsetof'
 	'u8', 'i8', 'u16', 'i16', 'u32', 'i32', 'f32', 'f64', 'addr', 'word', 'string', ...listLuaBuiltinDescriptors().map(descriptor => descriptor.name.split('.')[0]), ...PROGRAM_BOOT_GLOBAL_NAMES.system]);
 
 /** A machine that is not running the program: completion offers what the sources declare. */
-const runtime = createTestRuntime(readFileSync('dist/system/bmsx-bios.debug.rom'));
+const runtime = createTestRuntime(readFileSync('dist/system/bmsx-bios.rom'));
 const guest = new SuspendedGuestSession(runtime);
 const fault = createRuntimeFaultState();
 

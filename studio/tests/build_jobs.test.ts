@@ -24,7 +24,7 @@ test('Studio runs the cart’s npm script and opens only its latest successful e
 	await writeFile(join(root, 'build.mjs'), `
 		import { mkdirSync, writeFileSync } from 'node:fs';
 		console.log('cart script:', JSON.stringify(process.argv.slice(2)));
-		for (const name of ['dist/2025.debug', 'dist/system/bmsx-bios.debug']) {
+		for (const name of ['dist/2025', 'dist/system/bmsx-bios']) {
 			mkdirSync(name + '.d', { recursive: true });
 			writeFileSync(name + '.rom', 'game');
 			writeFileSync(name + '.d/index.bin', 'index');
@@ -44,8 +44,8 @@ test('Studio runs the cart’s npm script and opens only its latest successful e
 	assert.deepEqual(await projects.targets(), ['2025']);
 	const first = await run(), id = first.request.requestId;
 	assert.equal(first.project.cartridge.id, (await projects.resolveSource('')).id);
-	assert.ok(builds.log(id).includes('cart script: ["--debug"]'));
-	assert.deepEqual(first.output, { cartridge: '2025.debug.rom', system: 'system/bmsx-bios.debug.rom' });
+	assert.ok(builds.log(id).includes('cart script: []'));
+	assert.deepEqual(first.output, { cartridge: '2025.rom', system: 'system/bmsx-bios.rom' });
 	const second = await run();
 	assert.equal(builds.get(id)!.output, undefined);
 	assert.deepEqual(second.output, first.output);
@@ -62,5 +62,5 @@ test('Studio runs the cart’s npm script and opens only its latest successful e
 	const queued = await builds.admit(request());
 	assert.equal((await builds.cancel(queued.request.requestId)).state, 'cancelled');
 	assert.equal((await builds.cancel(active.request.requestId)).state, 'cancelled');
-	assert.equal(await readFile(join(root, 'dist/2025.debug.rom'), 'utf8'), 'game');
+	assert.equal(await readFile(join(root, 'dist/2025.rom'), 'utf8'), 'game');
 });

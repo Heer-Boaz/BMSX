@@ -44,54 +44,49 @@ const sources = [
 test('all ROMs carry BIOS positions; Studio symbols are external and do not change the ROM', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-diagnostic-payloads-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	const executables: Uint8Array[] = [];
-	for (const debug of [false, true]) {
-		const built = linkLuaRom(sources, { domain: 'system', generatedLuaModules: [], publicModules: [],
-			ramByteCount: 0x00400000, optLevel: 0, debug, dataObjects: [] });
-		const { rom, index: tooling } = await writeLuaRom('diagnostics', built, { debug, outputDirectory: directory });
-		const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
-		const index = await decodeRomBuildIndex(bytes, tooling);
-		const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, index.symbols === undefined ? undefined : decodeBlua32SymbolsImage(index.symbols))!;
-		assert.equal(Buffer.from(bytes).includes(source), false);
-		const changed = bytes.slice();
-		changed[changed.length - 1] ^= 1;
-		await assert.rejects(decodeRomBuildIndex(changed, tooling), /does not match/);
-		assert.equal(image.symbols !== null, debug);
-		assert.notEqual(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET), 0);
-		executables.push(bytes);
-		const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
-		runGuestToHalt(cpu, 100_000);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
+	const built = linkLuaRom(sources, { domain: 'system', generatedLuaModules: [], publicModules: [],
+		ramByteCount: 0x00400000, optLevel: 0, dataObjects: [] });
+	const { rom, index: tooling } = await writeLuaRom('diagnostics', built, { outputDirectory: directory });
+	const bytes = new Uint8Array(await readFile(join(directory, rom.file)));
+	const index = await decodeRomBuildIndex(bytes, tooling);
+	const image = loadBlua32ToolingImage(parseSystemRomImage(bytes), 0, decodeBlua32SymbolsImage(index.symbols!))!;
+	assert.equal(Buffer.from(bytes).includes(source), false);
+	const changed = bytes.slice();
+	changed[changed.length - 1] ^= 1;
+	await assert.rejects(decodeRomBuildIndex(changed, tooling), /does not match/);
+	assert.ok(image.symbols);
+	assert.notEqual(readLE32(bytes, CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET), 0);
+	const { cpu, memory } = createTestSystemCpu({ romBytes: bytes });
+	runGuestToHalt(cpu, 100_000);
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
 
-		const metadata = built.linked.symbols.metadata;
-		const lookup = cpu.getGlobalByKey(cpu.stringPool.intern('lookup'));
-		let maximum = 0;
-		const { textAddress } = image.layout.header;
-		for (let i = 0; i <= metadata.debugRanges.length; i++) {
-			const pc = textAddress + i * INSTRUCTION_BYTES;
-			maximum = Math.max(maximum, runCompletionClosure(cpu, lookup, [valueInteger(pc)]));
-			const values = materializeCpuCompletionValues(cpu);
-			const range = i === metadata.debugRanges.length ? null : metadata.debugRanges[i];
-			if (range === null) {
-				assert.equal(valueTag(values[0]), ValueTag.Nil);
-				continue;
-			}
-			const [path, size, line, column] = values.map(value => asInteger(value));
-			const name = String.fromCharCode(...Array.from({ length: size }, (_, j) => memory.readU8(path + j)));
-			assert.equal(name, `${range.path}.lua`);
-			assert.equal(line, range.start.line);
-			assert.equal(column, range.start.column);
+	const metadata = built.linked.symbols.metadata;
+	const lookup = cpu.getGlobalByKey(cpu.stringPool.intern('lookup'));
+	let maximum = 0;
+	const { textAddress } = image.layout.header;
+	for (let i = 0; i <= metadata.debugRanges.length; i++) {
+		const pc = textAddress + i * INSTRUCTION_BYTES;
+		maximum = Math.max(maximum, runCompletionClosure(cpu, lookup, [valueInteger(pc)]));
+		const values = materializeCpuCompletionValues(cpu);
+		const range = i === metadata.debugRanges.length ? null : metadata.debugRanges[i];
+		if (range === null) {
+			assert.equal(valueTag(values[0]), ValueTag.Nil);
+			continue;
 		}
-		t.diagnostic(`${metadata.debugRanges.length} instruction slots, maximum lookup cost ${maximum} cycles`);
-		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
-		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.address)]);
-		runGuestToHalt(cpu, 100_000);
-		const [complete, locationAddress] = materializeCpuCompletionValues(cpu);
-		assert.equal(valueTag(complete), ValueTag.True);
-		const rows = [locationAddress].map(address => String.fromCharCode(...Array.from({ length: 128 },
-			(_, index) => memory.readU8(asInteger(address) + index * 2))).replace(/\0+$/, ''));
-		assert.match(rows[0], /^diagnostic_probe\.lua:\d+:\d+$/);
+		const [path, size, line, column] = values.map(value => asInteger(value));
+		const name = String.fromCharCode(...Array.from({ length: size }, (_, j) => memory.readU8(path + j)));
+		assert.equal(name, `${range.path}.lua`);
+		assert.equal(line, range.start.line);
+		assert.equal(column, range.start.column);
 	}
-	for (const executable of executables) assert.deepEqual(executable, executables[0], 'metadata choices preserve executable bytes');
+	t.diagnostic(`${metadata.debugRanges.length} instruction slots, maximum lookup cost ${maximum} cycles`);
+	const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
+	assert.ok(target, 'the fixture contains the named diagnostic target');
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.address)]);
+	runGuestToHalt(cpu, 100_000);
+	const [complete, locationAddress] = materializeCpuCompletionValues(cpu);
+	assert.equal(valueTag(complete), ValueTag.True);
+	const rows = [locationAddress].map(address => String.fromCharCode(...Array.from({ length: 128 },
+		(_, index) => memory.readU8(asInteger(address) + index * 2))).replace(/\0+$/, ''));
+	assert.match(rows[0], /^diagnostic_probe\.lua:\d+:\d+$/);
 });

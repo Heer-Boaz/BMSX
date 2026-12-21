@@ -1,4 +1,4 @@
-import { posix, relative, resolve, sep } from 'node:path';
+import { posix, relative, sep } from 'node:path';
 import { decodeBinary } from 'bmsx-common/serializer/binencoder';
 import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
@@ -10,7 +10,7 @@ import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { layoutRomPrefix, type RomPrefixLayout } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { RomBuildInputs } from './build_inputs';
-import { selectLuaLibraries } from './lua_inputs';
+import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
 import { builtinLuaModules, linkRomImage, type RomLinkOptions } from '../../toolchain/ts/rompack/rom_build';
 import type { RomLuaLibrary, RomLuaSource } from '../../toolchain/ts/rompack/rom_index';
 import { reportLuaCompileErrors } from '../lib/lua_diagnostics';
@@ -23,10 +23,10 @@ function sourcePath(path: string, roots: readonly RomLuaLibrary[]): string {
 	return posix.join(root.name, relative(root.path, path).split(sep).join('/'));
 }
 
-function luaSource(inputs: RomBuildInputs, file: string, roots: readonly RomLuaLibrary[], programModule: boolean): RomLuaSource {
-	const captured = inputs.files.get(resolve(file))!;
+function luaSource(inputs: RomBuildInputs, file: string, roots: readonly RomLuaLibrary[]): RomLuaSource {
+	const captured = inputs.files.get(file)!;
 	return { source_path: sourcePath(captured.path, roots), normalized_source_path: relative(process.cwd(), captured.path).split(sep).join('/'),
-		update_timestamp: captured.modifiedMs, program_module: programModule, src: captured.text };
+		update_timestamp: captured.modifiedMs, src: captured.text };
 }
 
 function objectFiles(inputs: RomBuildInputs): Uint8Array[] {
@@ -46,32 +46,24 @@ function parseSource(source: RomLuaSource, files: Map<string, LuaSourceFile>): B
 	return parseBlua32SourceModule(file);
 }
 
-/** Link the program, if any, with the data objects. A cart with nothing to link has no image. */
-function linkProgram(program: readonly Blua32SourceModule[], options: RomLinkOptions, debug: boolean) {
-	if (options.domain === 'cart' && program.length === 0 && options.dataObjects.length === 0) return { part: null, dataSymbols: [], symbols: undefined };
-	const part = linkRomImage(program, options);
-	return { part, dataSymbols: part.linked.dataSymbols, symbols: debug && part.diagnosticSources !== null ? part.linked.symbols : undefined };
-}
-
-/** The BIOS is its Lua and its pre-baked objects (machine/bios/obj). */
 export async function compileSystem(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter) {
-	const { inputs, sourceFiles, recipe: { debug, optLevel, projectRoot } } = prepared;
+	const { inputs, sourceFiles, recipe: { optLevel, projectRoot } } = prepared;
 	progress({ type: 'phase', message: 'Compile system Lua' });
 	const roots = [{ name: '', path: projectRoot }];
 	const options: RomLinkOptions = { domain: 'system', generatedLuaModules: builtinLuaModules('system'), dataObjects: objectFiles(inputs).map(bytes => decodeBinary(bytes) as ProgramDataObject),
 		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE };
 	const files = compilationFiles(options);
-	const { part, dataSymbols, symbols } = reportLuaCompileErrors(() =>
-		linkProgram(sourceFiles.map(file => parseSource(luaSource(inputs, file, roots, true), files)), options, debug), files);
+	const part = reportLuaCompileErrors(() =>
+		linkRomImage(sourceFiles.map(file => parseSource(luaSource(inputs, file, roots), files)), options), files);
 	progress({ type: 'phase', message: 'Write system ROM' });
-	return finalizeRompack(prepared.target, { projectRootPath: projectRoot, libraries: [], debug, outputDirectory, part: part!, dataSymbols, symbols, sources: [], objects: [] });
+	return finalizeRompack(prepared.target, { projectRootPath: projectRoot, libraries: [], outputDirectory, part, sources: [], objects: [] });
 }
 
 /** A cart is its project's Lua with the Lua and objects of its link root, and the libraries they reach. */
 export async function compileCart(prepared: PreparedUnit, outputDirectory: string, progress: BuildReporter) {
-	const { inputs, sourceFiles, scenarioSourceFiles, linkRoot, recipe: { debug, optLevel, projectRoot } } = prepared;
+	const { inputs, sourceFiles, linkRoot, recipe: { optLevel, projectRoot } } = prepared;
 	const prefix: RomPrefixLayout = layoutRomPrefix(inputs.manifest!.cart);
-	const { libraries } = inputs.libraries!;
+	const { libraries, modules } = inputs.libraries!;
 	// Innermost roots first: installed libraries and the link root lie in the project, and their
 	// files are named from them.
 	const roots = [...libraries, ...linkRoot === undefined ? [] : [{ name: '', path: linkRoot }], { name: '', path: projectRoot }];
@@ -79,26 +71,24 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	const options: RomLinkOptions = { domain: 'cart', generatedLuaModules: builtinLuaModules('cart'), dataObjects: objects.map(bytes => decodeBinary(bytes) as ProgramDataObject),
 		optLevel, ramByteCount: PSX_MACHINE_SPEC.ramBytes, prefix, biosImports: readBlua32BiosImports(prepared.bios!.bytes) };
 	const files = compilationFiles(options);
-	const parsed = new Map<string, Blua32SourceModule>();
+	const sources: RomLuaSource[] = [];
+	const program: Blua32SourceModule[] = [];
 	const parse = (file: string) => {
-		const path = resolve(file);
-		let module = parsed.get(path);
-		if (module === undefined) {
-			module = parseSource(luaSource(inputs, path, roots, true), files);
-			parsed.set(path, module);
-		}
-		return module;
+		const source = luaSource(inputs, file, roots);
+		const module = parseSource(source, files);
+		sources.push(source);
+		program.push(module);
+		return module.chunk;
 	};
-	// Libraries are reached only from the program's own files.
 	const programRoots = [...sourceFiles, ...inputs.linkFiles.filter(file => file.endsWith('.lua'))];
 	progress({ type: 'phase', message: programRoots.length === 0 ? 'Link cartridge data' : 'Compile cartridge Lua' });
-	const { sources, part, dataSymbols, symbols } = reportLuaCompileErrors(() => {
-		const selected = selectLuaLibraries(inputs, programRoots, scenarioSourceFiles, file => parse(file).chunk);
-		const programFiles = [...programRoots, ...selected.program];
-		const sources = programFiles.map(file => luaSource(inputs, file, roots, true));
-		if (debug) for (const file of [...selected.sourceOnly, ...scenarioSourceFiles]) sources.push(luaSource(inputs, file, roots, false));
-		return { sources, ...linkProgram(programFiles.map(parse), options, debug) };
+	const part = reportLuaCompileErrors(() => {
+		if (programRoots.length === 0 && objects.length === 0) return null;
+		// The graph visits each imported library module once, in link order.
+		collectLuaModuleDependencyClosure(programRoots.map(parse), modules, name => parse(modules.get(name)!));
+		return linkRomImage(program, options);
 	}, files);
 	progress({ type: 'phase', message: 'Write cartridge ROM' });
-	return finalizeRompack(prepared.target, { projectRootPath: projectRoot, libraries, debug, outputDirectory, prefix, part, dataSymbols, symbols, sources: debug ? sources : [], objects: debug ? objects : [] });
+	const projectRootPath = relative(process.cwd(), projectRoot).split(sep).join('/');
+	return finalizeRompack(prepared.target, { projectRootPath, libraries, outputDirectory, prefix, part, sources, objects });
 }

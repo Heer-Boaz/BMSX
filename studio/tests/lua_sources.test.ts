@@ -160,7 +160,7 @@ test('buildLuaSources retains source-only Lua without admitting it to the progra
 	assert.equal(registry.entrySourcePath, 'cart.lua');
 });
 
-test('packed Scenario sources in the library tree keep their source-only role', () => {
+test('scenario overlays in the library tree keep their source-only role', () => {
 	const entry = luaEntry('main', 'entry.lua', 'cart', 1);
 	const testPath = 'cartlib/example_assert.lua';
 	const scenario = { ...luaEntry(scenarioTestAssetId(testPath), testPath, 'cart', 1), program_module: false };
@@ -173,7 +173,7 @@ test('packed Scenario sources in the library tree keep their source-only role', 
 	assert.equal(selected.parsed.has('cartlib/example_assert'), false);
 });
 
-test('release BLua32 images do not synthesize editable Lua source records', () => {
+test('BLua32 images alone do not synthesize editable Lua source records', () => {
 	const imageEntry: RomAsset = { resid: BLUA32_IMAGE_ID, type: 'code', payload_id: 'cart' };
 	const source = new TestRomSource([imageEntry], {});
 	const registry = buildLuaSources(source, source, makeIndex([imageEntry]), undefined, []);

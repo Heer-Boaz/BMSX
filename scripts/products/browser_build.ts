@@ -121,10 +121,10 @@ export async function buildInputTrace(directory: string, debug: boolean): Promis
 	await buildBrowserBundle('./hosts/browser/input_trace_bootstrap.ts', `${directory}/${PLAYER_INPUT_TRACE_SCRIPT}`, debug, 'iife');
 }
 
-type StudioBuild = BrowserProductBuildOptions & { directory: string; debugCart: boolean };
+type StudioBuild = BrowserProductBuildOptions & { directory: string; debugBoot: boolean };
 
-async function buildBrowserStudio({ directory, debug, debugCart, force }: StudioBuild): Promise<void> {
-	const filename = javascriptProductFilename('browser-studio', debugCart);
+async function buildBrowserStudio({ directory, debug, debugBoot, force }: StudioBuild): Promise<void> {
+	const filename = javascriptProductFilename('browser-studio', debugBoot);
 	const distPath = `${directory}/${filename}`;
 	const workerPath = `${directory}/graph-layout.worker.js`;
 	const programCheckPath = `${directory}/program-check.worker.js`;
@@ -135,7 +135,7 @@ async function buildBrowserStudio({ directory, debug, debugCart, force }: Studio
 	}
 
 	await mkdir(directory, { recursive: true });
-	const inputs = await buildBrowserBundle(packages.resolve('studio/browser/studio'), distPath, debug, 'iife', debugCart);
+	const inputs = await buildBrowserBundle(packages.resolve('studio/browser/studio'), distPath, debug, 'iife', debugBoot);
 	assertStudioBundleBoundary('Browser Studio UI', inputs);
 	// Standalone worker assets: the layout engine and the program checks run off the Studio UI thread.
 	await copyFile('./node_modules/elkjs/lib/elk-worker.min.js', workerPath);
@@ -218,7 +218,7 @@ async function writeBrowserManifest(directory: string, file: string, title: stri
 export async function buildBrowserPlayerPackage({ directory, debug, module }: { directory: string; debug: boolean; module: boolean }): Promise<void> {
 	const inputs = await loadBrowserPageInputs();
 	const script = `<script${module ? ' type="module"' : ''} src="${javascriptProductFilename('browser-player', debug)}" crossorigin="anonymous"></script>`;
-	const html = renderBrowserPage(inputs, 'BMSX', PLAYER_MANIFEST, script, '', `system/bmsx-bios${debug ? '.debug' : ''}.rom`, '');
+	const html = renderBrowserPage(inputs, 'BMSX', PLAYER_MANIFEST, script, '', 'system/bmsx-bios.rom', '');
 	await writeFile(`${directory}/index.html`, html);
 	const suffix = debug ? '.debug' : '';
 	for (const trace of [false, true]) {
@@ -231,16 +231,16 @@ export async function buildBrowserPlayerPackage({ directory, debug, module }: { 
 
 export async function buildBrowserStudioPackage(options: StudioBuild) {
 	await buildBrowserStudio(options);
-	const { directory, debugCart } = options;
+	const { directory, debugBoot } = options;
 	const inputs = await loadBrowserPageInputs();
-	const product = STUDIO_PAGES.find(page => page.debug === debugCart)!;
+	const product = STUDIO_PAGES.find(page => page.debug === debugBoot)!;
 	const template = renderBrowserPage(
 		inputs,
 		'BMSX',
 		product.manifest,
-		`<script src="${javascriptProductFilename('browser-studio', debugCart)}" crossorigin="anonymous"></script>`,
+		`<script src="${javascriptProductFilename('browser-studio', debugBoot)}" crossorigin="anonymous"></script>`,
 		'',
-		`system/bmsx-bios${debugCart ? '.debug' : ''}.rom`,
+		'system/bmsx-bios.rom',
 		STUDIO_CONFIGURATION_ELEMENT,
 	);
 	await Promise.all([

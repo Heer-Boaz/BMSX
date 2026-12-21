@@ -458,7 +458,7 @@ export function disassembleTestBlua32Functions(
 // A system program links the same way for every cart it is paired with.
 const linkedSystems = new WeakMap<CompiledSystemProgram, { linked: ReturnType<typeof linkSystemBlua32Image>; romBytes: Uint8Array }>();
 
-/** `cartDiagnostics` gives the cart a debug build's diagnostics directory. */
+/** `cartDiagnostics` gives the cart a source-position directory. */
 function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
 	let linkedSystem = linkedSystems.get(systemCompiled);
 	if (linkedSystem === undefined) {

@@ -10,10 +10,9 @@ import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS } from './frame_loop';
 import { HEADLESS_OPTIONS_HELP, parseHeadlessOptions } from './options';
 
 declare const BMSX_BOOTROM_TARGET: 'cli' | 'headless';
-declare const BMSX_BOOTROM_DEBUG: boolean;
 
 async function main(): Promise<void> {
-	const options = parseHeadlessOptions(process.argv.slice(2), BMSX_BOOTROM_DEBUG, HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
+	const options = parseHeadlessOptions(process.argv.slice(2), HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
 	if (options === 'help') {
 		console.log(`Run a BMSX ROM in a Node host.\n\nUsage: node <bundle>.js [options] [romFolder]\n\nOptions:\n${HEADLESS_OPTIONS_HELP}`);
 		return;

@@ -37,14 +37,14 @@ async function run(name, command, args, env = process.env) {
 
 try {
 	// The cart builders all consume this BIOS.
-	const bios = run('Debug BIOS', 'npm', ['run', 'build:bios', '--', '--debug']);
+	const bios = run('BIOS', 'npm', ['run', 'build:bios']);
 	const tooling = run('Debug headless tooling', 'npm', ['run', 'build:product', '--', '--target', 'node-headless-tooling', '--debug']);
-	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:cart', '--', 'carts/emptycart', '--debug']));
+	const builtinRom = bios.then(ready => ready && run('BIOS builtins test ROM', 'npm', ['run', 'build:cart', '--', 'carts/emptycart']));
 	const units = bios.then(async ready => {
 		let built = ready;
 		// The carts of the Studio flows and of tests/machine/monitor.test.ts.
 		for (const cart of ['studio_test', 'edit_restart_test', 'monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe']) {
-			built = built && await run(`Cart ${cart}`, 'npm', ['run', 'build:cart', '--', `carts/${cart}`, '--debug']);
+			built = built && await run(`Cart ${cart}`, 'npm', ['run', 'build:cart', '--', `carts/${cart}`]);
 		}
 		if (built) {
 			await run('Node test areas', 'bash', ['scripts/test_node_areas.sh', 'headless'], {
@@ -56,7 +56,7 @@ try {
 	});
 	const replay = bios.then(ready => {
 		if (ready) return run('runtime-replay', process.execPath, [suites, 'runtime-replay', '--native-build-dir', release,
-			'--system-rom', 'dist/system/bmsx-bios.debug.rom']);
+			'--system-rom', 'dist/system/bmsx-bios.rom']);
 	});
 
 	const stages = await Promise.allSettled([

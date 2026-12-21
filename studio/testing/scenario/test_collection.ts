@@ -174,7 +174,7 @@ export class ScenarioTestCollection {
 		for (const module of this.resolveRoot(`scenario-root:${contextId}`)) {
 			if (module.resource.path === sourcePath) return module;
 		}
-		throw new Error(`Test module '${sourcePath}' is not packaged in source context '${contextId}'.`);
+		throw new Error(`Test module '${sourcePath}' is not in the workspace source context '${contextId}'.`);
 	}
 
 	public resolveNode(node: ScenarioTestNode): readonly ScenarioTestItem[] {

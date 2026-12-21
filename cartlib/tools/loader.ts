@@ -9,7 +9,6 @@ import type { LinkedDataSymbol } from 'bmsx-sdk/toolchain/ts/rompack/blua32_link
 import type { ProgramDataObject } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
 import { decodeRomBuildIndex, type RomLuaSource } from 'bmsx-sdk/toolchain/ts/rompack/rom_index';
 import { toLuaModulePath } from 'bmsx-sdk/toolchain/ts/lua/module_path';
-import { SCENARIO_TEST_SOURCE_SUFFIX, scenarioTestAssetId } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import { RomSourceStack, type RawRomSource } from './source';
 import { finalizePackedRomAssets, type RomAsset, type PackedRomAsset, type RomToolingPackage, type CartridgeIndex, type PackedCartridgeIndex } from './assets';
 import { placeLinkedRomAssets } from './asset_symbols';
@@ -21,9 +20,9 @@ const sourceEncoder = new TextEncoder();
 /** A build index's Lua source as a ROM entry. */
 export function romLuaEntry(source: RomLuaSource): RomAsset {
 	return {
-		resid: source.source_path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX) ? scenarioTestAssetId(source.source_path) : toLuaModulePath(source.source_path),
+		resid: toLuaModulePath(source.source_path),
 		type: 'lua', source_path: source.source_path, normalized_source_path: source.normalized_source_path,
-		update_timestamp: source.update_timestamp, program_module: source.program_module, buffer: sourceEncoder.encode(source.src),
+		update_timestamp: source.update_timestamp, program_module: true, buffer: sourceEncoder.encode(source.src),
 	};
 }
 

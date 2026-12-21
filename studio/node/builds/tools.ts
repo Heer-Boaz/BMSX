@@ -6,7 +6,7 @@ const id = { type: 'string', description: 'The caller-created request UUID. Reus
 export const BUILD_TOOLS = [
 	{ name: 'studio_build_targets', description: 'List saved cartridge build targets. Does not require a Studio window, agent account or toolContext.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
-	{ name: 'studio_build_cart', description: 'Run the project build command with --debug on SAVED workspace files. The project controls optimization. Runs on the existing workspace server independently of this MCP request or window. Does not save drafts, install media or resume a game. Inspect with studio_read_build after a lost response; never blindly resubmit with a different ID.',
+	{ name: 'studio_build_cart', description: 'Run the project build command on SAVED workspace files. The project controls optimization. Runs on the existing workspace server independently of this MCP request or window. Does not save drafts, install media or resume a game. Inspect with studio_read_build after a lost response; never blindly resubmit with a different ID.',
 		inputSchema: { type: 'object', properties: { requestId: id, target: { type: 'string' } }, required: ['requestId', 'target'], additionalProperties: false } },
 	{ name: 'studio_list_builds', description: 'In-memory jobs for this server session (up to 50). Completed jobs with output name the current files in dist/. For older or uncertain requests, use studio_read_build with the request ID. Do not busy-poll.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },

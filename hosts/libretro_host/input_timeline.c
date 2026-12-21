@@ -826,18 +826,10 @@ static bool extract_rom_folder_from_path(const char* game_path, char* out, size_
 	if (len == 0) {
 		return false;
 	}
-	const char* dbg_rom = ".debug.rom";
-	const char* rom = ".rom";
-	const size_t dbg_rom_len = 10;
-	const size_t rom_len = 4;
-	if (len > dbg_rom_len && strcmp(base + len - dbg_rom_len, dbg_rom) == 0) {
-		len -= dbg_rom_len;
-	} else if (len > rom_len && strcmp(base + len - rom_len, rom) == 0) {
-		len -= rom_len;
-	} else {
-		return false;
-	}
-	if (len == 0 || len >= out_size) {
+	const size_t rom_len = sizeof(".rom") - 1;
+	if (len <= rom_len || strcmp(base + len - rom_len, ".rom") != 0) return false;
+	len -= rom_len;
+	if (len >= out_size) {
 		return false;
 	}
 	snprintf(out, out_size, "%.*s", (int)len, base);

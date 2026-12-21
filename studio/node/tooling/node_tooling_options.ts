@@ -19,21 +19,20 @@ Usage: node <bundle>.js [options] [romFolder]
 
 Options:
 ${HEADLESS_OPTIONS_HELP}
-  --test <file>              Run a packaged Lua test suite.
+  --test <file>              Run a workspace Lua test suite.
   --case <name>              Select one named case from --test.
   --studio-workspace <dir>   Run Studio with real workspace files; requires --control.
   --cpu-profile              Profile fantasy-CPU instructions, plain or with --input-timeline.`;
 
 export function parseNodeToolingOptions(
 	argv: readonly string[],
-	artifactDebug: boolean,
 	defaultFrameIntervalMs: number,
 ): NodeToolingCommand {
 	let test: string | undefined;
 	let caseName: string | undefined;
 	let workspaceRoot: string | undefined;
 	let cpuProfile = false;
-	const options = parseHeadlessOptions(argv, artifactDebug, defaultFrameIntervalMs, (args, index) => {
+	const options = parseHeadlessOptions(argv, defaultFrameIntervalMs, (args, index) => {
 		switch (args[index]) {
 			case '--test':
 				test = path.resolve(requiredOptionValue(args, index, '--test'));

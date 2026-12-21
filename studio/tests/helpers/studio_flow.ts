@@ -28,8 +28,8 @@ const WINDOW_WIDTH = 768, WINDOW_HEIGHT = 576;
 
 /** The carts a flow can boot, each with the authored sources its Studio workspace holds. */
 const CARTS = {
-	studio_test: { rom: 'dist/studio_test.debug.rom', sources: ['carts/studio_test', 'cartlib', 'machine/bios'] },
-	edit_restart_test: { rom: 'dist/edit_restart_test.debug.rom', sources: ['carts/edit_restart_test', 'cartlib', 'machine/bios'] },
+	studio_test: { rom: 'dist/studio_test.rom', sources: ['carts/studio_test', 'cartlib', 'machine/bios'] },
+	edit_restart_test: { rom: 'dist/edit_restart_test.rom', sources: ['carts/edit_restart_test', 'cartlib', 'machine/bios'] },
 } as const;
 
 // Read once per process: every flow starts from the same authored files and ROMs.

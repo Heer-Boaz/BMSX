@@ -12,7 +12,6 @@ ESBUILD ?= ../node_modules/.bin/esbuild
 NODE ?= node
 PYTHON ?= python3
 FIRMWARE ?= ../dist/system/bmsx-bios.rom
-FIRMWARE_DEBUG ?= ../dist/system/bmsx-bios.debug.rom
 CAD = env -u PYTHONPATH $(CAD_PYTHON)
 EXPORTS = build/exports
 REPORTS = build/reports
@@ -41,7 +40,7 @@ help:
 	'  make board-integration  native harness schedule and shared rail-load arithmetic' \
 	'  make check-dc-carrier  isolated carrier and native STEP regression' \
 	'  make check-scart   only the new contact-board ERC and raw DRC' \
-	'  make firmware-images  complete zero-tailed U33 images from FIRMWARE/FIRMWARE_DEBUG' \
+	'  make firmware-images  complete zero-tailed U33 image from FIRMWARE' \
 	'  make drc-reports  raw native DRC reports, including incomplete copper' \
 	'  make drc          strict mainboard DRC; fails while copper is incomplete' \
 	'  make publication  clean CAD illustrations for Book IV' \
@@ -313,11 +312,7 @@ $(EXPORTS)/firmware/U33-normal.bin: $(FIRMWARE) tools/firmware_image.py
 	@mkdir -p $(@D) $(REPORTS)
 	rm -f $@
 	$(PYTHON) tools/firmware_image.py $< $@ > $(REPORTS)/firmware-normal.json
-$(EXPORTS)/firmware/U33-debug.bin: $(FIRMWARE_DEBUG) tools/firmware_image.py
-	@mkdir -p $(@D) $(REPORTS)
-	rm -f $@
-	$(PYTHON) tools/firmware_image.py $< $@ > $(REPORTS)/firmware-debug.json
-firmware-images: $(EXPORTS)/firmware/U33-normal.bin $(EXPORTS)/firmware/U33-debug.bin
+firmware-images: $(EXPORTS)/firmware/U33-normal.bin
 
 
 # esbuild supplies the actual imported source closure. A standard make depfile

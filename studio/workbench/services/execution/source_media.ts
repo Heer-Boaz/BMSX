@@ -1,17 +1,12 @@
-import { readWorkspaceLuaSourceText } from '../../../workspace/files';
 import { releaseWorkspaceSourceOverrides } from '../../../workspace/cache';
 import { createRuntimeSourceState, type RuntimeSourceState } from '../../../runtime/sources';
 import { blua32MediaRequiresRebuild, buildBlua32Media, layoutBlua32MediaInstallation } from '../../../runtime/lua_pipeline';
 import { applyAllWorkspaceSourceOverrides, applyLuaTextModelSources } from '../../../workspace/workspace';
 import type { LuaTextModelSourceSnapshot } from '../working_copy/lua_sources';
 import type { WorkspaceRecord } from '../../../workspace/records';
-import { buildFixtureProgram, type BuiltFixtureProgram, type FixtureMedia } from '../../../testing/fixture_media';
+import { buildFixtureProgram, captureFixtureMedia, type BuiltFixtureProgram, type FixtureMedia } from '../../../testing/fixture_media';
 import type { ScenarioTestSource } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import type { MachineModelSpec } from 'bmsx-spec/bmsx/model';
-import type { TestCartridgeSourceInput } from '../../../testing/test_cartridge';
-import { loadBlua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
-import { ROM_GENERATED_MODULE_PATHS } from 'bmsx-sdk/toolchain/ts/rompack/generated_modules';
-import { CART_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 
 export type ExecutionMedia = RuntimeInstalledSourceState & {
@@ -74,22 +69,7 @@ export async function buildFixtureMedia(
 ): Promise<FixtureMedia> {
 	// The cartridge image is compiled once, below, with the selected fixture.
 	const snapshot = await ExecutionSourceSnapshot.capture(authoring, dirtyRecords, programSources, contextId, false);
-	const sources = snapshot.sources, context = sources.catalog.getContext(contextId);
 	try {
-		const primaryRom = context.previewRom!.bytes;
-		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE, context.previewRom!.index.symbols,
-			sources.currentBlua32Media.system!.biosImports.base)!;
-		const system = sources.systemRom;
-		const registry = sources.catalog.getContext(contextId).luaSources;
-		const modules = new Map<string, TestCartridgeSourceInput>();
-		// The ROM generator's modules are the builder's own; cartlib's asset module is a source of the cart.
-		for (const record of registry.records) if (!ROM_GENERATED_MODULE_PATHS.includes(record.module_path)) modules.set(record.module_path, {
-			assetId: record.resid, sourceFilePath: record.normalized_source_path, updateTimestamp: record.update_timestamp,
-			displayPath: record.source_path, content: { kind: 'text', text: readWorkspaceLuaSourceText(registry, record) },
-		});
-		const entry = registry.path2lua[registry.entrySourcePath];
-		return { systemRom: system.bytes, systemIndex: system.index, cartridgeIndex: context.previewRom!.index, cartridgeRom: primaryRom, sourceContextId: contextId,
-			sourceSelection: { kind: 'authored', entryModulePath: entry?.module_path, modules },
-			machineModel, optLevel: primaryImage.symbols!.metadata.optLevel };
+		return captureFixtureMedia(snapshot.sources.systemRom, snapshot.sources.catalog.getContext(contextId), machineModel);
 	} finally { snapshot.dispose(); }
 }

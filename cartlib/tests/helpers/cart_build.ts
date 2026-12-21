@@ -11,7 +11,7 @@ const MANIFEST = 'shortname: cart\ntitle: Test cart\nhardware:\n    - type: rom\
 
 /** A cart project holding these resource files (paths below `res`), built with cartlib-build as a
  * cart project builds: the exported ROM, its index and its resources. */
-export async function buildCart(t: TestContext, files: Readonly<Record<string, string | Uint8Array>>, debug: boolean) {
+export async function buildCart(t: TestContext, files: Readonly<Record<string, string | Uint8Array>>) {
 	const root = await mkdtemp(join(tmpdir(), 'cartlib-cart-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const project = join(root, 'cart');
@@ -20,8 +20,8 @@ export async function buildCart(t: TestContext, files: Readonly<Record<string, s
 		await writeFile(join(project, 'res', path), bytes);
 	}
 	const result = spawnSync(process.execPath, ['--import', 'tsx', 'tools/build_cli.ts', project,
-		'--output-dir', join(root, 'dist'), ...debug ? ['--debug'] : []], { encoding: 'utf8' });
+		'--output-dir', join(root, 'dist')], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-	const rom = join(root, 'dist', `cart${debug ? '.debug' : ''}.rom`);
+	const rom = join(root, 'dist', 'cart.rom');
 	return { rom: await readFile(rom), index: (await readRomCompanionFile(rom, 'index.bin'))!, resources: (await readRomCompanionFile(rom, CART_RESOURCES_FILE))! };
 }

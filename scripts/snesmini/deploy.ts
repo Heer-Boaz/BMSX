@@ -23,12 +23,12 @@ async function main(): Promise<void> {
 	} });
 	if (values.help) {
 		ui.writeOut('Usage: bmsx-snesmini --profile <file> --ssh root@<mini-address> [--game <cart.rom> | --runtime-only] [--build] [--hakchi-dir <directory>]\n'
-			+ '  --game <rom>        Install any exported Release cartridge against the BIOS on the Mini.\n'
+			+ '  --game <rom>        Install any exported cartridge against the BIOS on the Mini.\n'
 			+ '  --runtime-only      Install core, BIOS, host, input proxy and refresh existing launchers.\n'
 			+ '  --build             Build the core and host first (BMSX checkout only).\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
-			+ '  --profile <file>    The deployment: console, collection, menu folder and games (exported Release cartridges).\n'
+			+ '  --profile <file>    The deployment: console, collection, menu folder and games (exported cartridges).\n'
 			+ '  --core-dir/--host-dir select existing completed builds of the core and host.\n');
 		return;
 	}

@@ -10,7 +10,7 @@ import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { quotePosixArgument } from '../lib/cli_arguments';
 import { cartDistribution } from '../products/cart_distribution';
 
-// A game is an exported Release cart build; its menu art is the cover attached to it.
+// A game is an exported cart build; its menu art is the cover attached to it.
 type MiniCart = { rom: string; title?: string };
 type MiniGame = { target: string; code: string; title: string; icon: string };
 

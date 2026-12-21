@@ -37,7 +37,7 @@ export async function buildWithStudio(project, target) {
 		const page = await fetch(origin);
 		assert.equal(page.headers.get('cross-origin-opener-policy'), 'same-origin');
 		assert.equal(page.headers.get('cross-origin-embedder-policy'), 'require-corp');
-		assert.equal(page.url, `${origin}/studio.debug.html?rom=${target}.debug.rom`);
+		assert.equal(page.url, `${origin}/studio.debug.html?rom=${target}.rom`);
 		const html = await page.text();
 		assert.match(html, /&quot;kind&quot;:&quot;http&quot;/);
 		const native = join(kit, 'node/server/bin', `process-scope-${process.platform}-${process.arch}${process.platform === 'win32' ? '.exe' : ''}`);

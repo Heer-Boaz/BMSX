@@ -31,7 +31,7 @@ test('workspace and packer classify the same authored filenames and asset ids', 
 	}
 });
 
-test('the resources retain exact authored text independently of cooked bytes, for debug and release builds alike', async t => {
+test('the resources retain exact authored text independently of cooked bytes', async t => {
 	const yaml = '# Keep accents, comments, anchors and CRLF: café 🐉\r\nbase: &base "01"\r\nvalue: *base\r\n';
 	const json = '{\r\n  "value": "01"\r\n}\r\n';
 	const aem = '# Authored event layout\r\nevents: {}\r\n';
@@ -42,15 +42,13 @@ test('the resources retain exact authored text independently of cooked bytes, fo
 		{ type: 'bin', name: 'binary', id: 4, buffer: Buffer.from([0xff, 0x00, 0x01]) },
 	], false);
 	const authored = new Map([['stage', yaml], ['value', json], ['events', aem]]);
-	for (const debug of [true, false]) {
-		const { rom: bytes, index, resources } = await buildCart(t, { 'stage.yaml': yaml, 'value.json': json, 'events.aem.yaml': aem,
-			'binary.bin': assets[3].buffer! }, debug);
-		const { entries } = await loadRomAssetList(bytes, 'cart', index, resources);
-		for (const entry of entries) {
-			if (entry.type === 'code') continue;
-			const asset = assets.find(asset => asset.resid === entry.resid)!;
-			assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));
-			assert.equal(entry.sourcemeta?.text, authored.get(entry.resid));
-		}
+	const { rom: bytes, index, resources } = await buildCart(t, { 'stage.yaml': yaml, 'value.json': json, 'events.aem.yaml': aem,
+		'binary.bin': assets[3].buffer! });
+	const { entries } = await loadRomAssetList(bytes, 'cart', index, resources);
+	for (const entry of entries) {
+		if (entry.type === 'code') continue;
+		const asset = assets.find(asset => asset.resid === entry.resid)!;
+		assert.ok(bytes.subarray(entry.start!, entry.end!).equals(asset.buffer!));
+		assert.equal(entry.sourcemeta?.text, authored.get(entry.resid));
 	}
 });

@@ -4,7 +4,7 @@
 
 Install the optional `bmsx-snesmini` tarball as a dev dependency. Linux/WSL needs Bash,
 tar and SSH. No BMSX checkout, compiler for ARM or local Hakchi collection is needed.
-Exit any running game first. Use a Release ROM, its adjacent `system/` and a timeline
+Exit any running game first. Use a ROM, its adjacent `system/` and a timeline
 with a final capture. Pick a fresh output directory for each run.
 
 ```sh
@@ -32,7 +32,7 @@ The last step packs those completed builds into `dist/release/bmsx-snesmini-0.0.
 
 ## Permanent installation
 
-Install completed Release carts, the accepted libretro core and the custom host
+Install completed carts, the accepted libretro core and the custom host
 directly over SSH:
 
 ```sh

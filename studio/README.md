@@ -5,7 +5,7 @@ Use Node.js 22.13 or newer and npm. Run these commands in a cart checkout
 with the project's own dependencies installed:
 
 ```sh
-npm run build -- --debug
+npm run build
 bmsx-studio
 ```
 
@@ -16,8 +16,8 @@ With a separate tools directory you can run its `node_modules/.bin/bmsx-studio`
 by path. Use `--workspace <cart>` to select another directory, or `--port <port>`
 to run another server. The cart manifest supplies the ROM shortname.
 
-Studio runs the project's `npm run build -- --debug`. The project owns the build
-tools and optimization settings. It supplies the debug cartridge, BIOS and
+Studio runs the project's `npm run build`. The project owns the build
+tools and optimization settings. It supplies the cartridge, BIOS and
 companion files in `dist/`. The IDE does not install or update them.
 
 ## MCP

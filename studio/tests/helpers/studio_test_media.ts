@@ -4,10 +4,10 @@ import type { RomBuildFiles } from 'cartlib/tools/media';
 
 // A suite installs its media before starting the workers. Share only the immutable inputs.
 const media = new Map<string, Promise<{ bios: Uint8Array; cart: Uint8Array; files: RomBuildFiles }>>();
-export function studioTestMedia(path = 'dist/studio_test.debug.rom') {
+export function studioTestMedia(path = 'dist/studio_test.rom') {
 	let inputs = media.get(path);
 	if (!inputs) {
-		const system = 'dist/system/bmsx-bios.debug.rom';
+		const system = 'dist/system/bmsx-bios.rom';
 		inputs = Promise.all([readFile(system), readFile(path), readExportedRomBuildFiles(system, path)])
 			.then(([bios, cart, files]) => ({ bios, cart, files }));
 		media.set(path, inputs);

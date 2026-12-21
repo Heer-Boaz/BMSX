@@ -59,7 +59,6 @@ async function buildNodeBundle(
 		keepNames: true,
 		define: {
 			'BMSX_BOOTROM_TARGET': JSON.stringify(target),
-			'BMSX_BOOTROM_DEBUG': debug ? 'true' : 'false',
 		},
 		sourcemap: debug ? 'inline' : false,
 		sourcesContent: debug,

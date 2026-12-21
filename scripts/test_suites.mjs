@@ -7,16 +7,15 @@ import { resolve } from 'node:path';
 // installed the memory budget that every step here inherits.
 const root = resolve(import.meta.dirname, '..');
 const node = process.execPath;
-const tooling = [node, 'dist/host_headless_tooling.debug.js', '--system-rom', 'dist/system/bmsx-bios.debug.rom'];
+const tooling = [node, 'dist/host_headless_tooling.debug.js', '--system-rom', 'dist/system/bmsx-bios.rom'];
 
 const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--target', target, ...flags];
-const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
-const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', `carts/${name}`, ...flags];
-const debugCart = name => cart(name, '--debug');
-// The carts tests/machine/monitor.test.ts runs on the debug BIOS.
-const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(debugCart);
+const bios = ['npm', 'run', 'build:bios'];
+const cart = name => ['npm', 'run', 'build:cart', '--', `carts/${name}`];
+// The carts tests/machine/monitor.test.ts runs on the BIOS.
+const monitorCarts = ['monitor_test', 'memory_fault_manual', 'memory_recovery_manual', 'monitor_fault_probe'].map(cart);
 // The browser player and the cart tests/platform/browser_player.test.ts runs on it.
-const browserPlayer = [product('browser-player', '--debug'), bios, debugCart('host_smoke')];
+const browserPlayer = [product('browser-player', '--debug'), bios, cart('host_smoke')];
 const machineTargets = ['bmsx_program_runner', 'bmsx_execute_rom', 'bmsx_monitor_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
@@ -39,7 +38,7 @@ const suites = {
 	lua: { about: 'the machine and toolchain Node test areas', steps: [bios, ...monitorCarts, areas('all')], native: machineTargets },
 	machine: { about: 'tests/machine', steps: [bios, ...monitorCarts, areas('machine')], native: machineTargets },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')], native: ['bmsx_program_runner'] },
-	studio: { about: "Studio's tests, by its own runner", steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), studioTests] },
+	studio: { about: "Studio's tests, by its own runner", steps: [bios, cart('studio_test'), cart('edit_restart_test'), studioTests] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'cartlib-tools': { about: "cartlib's tooling tests, by its own runner: the asset build, converters and ROM tooling", steps: [bios, cartlibTests] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [...browserPlayer, areas('browser-platform')] },
@@ -56,7 +55,7 @@ const suites = {
 	},
 	'studio-authoring': {
 		about: 'headless Studio authoring',
-		steps: [product('node-headless-tooling', '--debug'), bios, debugCart('edit_restart_test'),
+		steps: [product('node-headless-tooling', '--debug'), bios, cart('edit_restart_test'),
 			[node, '--test', '--test-concurrency=1', 'studio/tests/user_io_authoring.mjs']],
 	},
 

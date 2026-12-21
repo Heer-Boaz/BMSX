@@ -12,8 +12,8 @@ import { openBrowserTestPage } from '../helpers/browser_test_pages';
 const ISOLATED = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 const SERVED: Readonly<Record<string, string>> = {
 	'engine.debug.js': 'dist/engine.debug.js',
-	'bmsx-bios.debug.rom': 'dist/system/bmsx-bios.debug.rom',
-	'host_smoke.debug.rom': 'dist/host_smoke.debug.rom',
+	'bmsx-bios.rom': 'dist/system/bmsx-bios.rom',
+	'host_smoke.rom': 'dist/host_smoke.rom',
 };
 
 async function waitForPicture(screen: Locator, wanted: 'red' | 'blue') {
@@ -40,7 +40,7 @@ test('the browser player shows the cart picture and passes a held key to the car
 	await page.route('http://localhost/player/**', async route => {
 		const name = new URL(route.request().url()).pathname.slice('/player/'.length);
 		if (name === '') return route.fulfill({ contentType: 'text/html', headers: ISOLATED,
-			body: renderPlayerPage(template, 'Host Smoke', 'host_smoke.debug.rom', 'bmsx-bios.debug.rom') });
+			body: renderPlayerPage(template, 'Host Smoke', 'host_smoke.rom', 'bmsx-bios.rom') });
 		const file = SERVED[name];
 		return file === undefined ? route.fulfill({ status: 404 }) : route.fulfill({ headers: ISOLATED, body: await readFile(file) });
 	});

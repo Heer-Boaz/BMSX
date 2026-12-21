@@ -7,7 +7,6 @@ export type HeadlessMode =
 	| { kind: 'control'; port: number; stepped: boolean };
 
 export interface HeadlessOptions {
-	debug: boolean;
 	romPath: string;
 	systemRomPath: string;
 	frameIntervalMs: number;
@@ -22,10 +21,8 @@ export interface HeadlessOptions {
 export type HeadlessOptionExtension = (argv: readonly string[], index: number) => number;
 
 export const HEADLESS_OPTIONS_HELP = `  --rom, -r <path>           Cartridge ROM.
-  --system-rom <path>        System ROM (default: system/bmsx-bios[.debug].rom beside the cartridge).
+  --system-rom <path>        System ROM (default: system/bmsx-bios.rom beside the cartridge).
   --frame-interval <ms>      Override the host frame interval.
-  --debug                    Use debug ROM artifacts.
-  --no-debug                 Use release ROM artifacts.
   --ttl <seconds>            Stop after the given duration.
   --input-timeline <file>    Replay a JSON input and capture timeline.
   --capture-dir <dir>        Store captures here instead of beside their source.
@@ -50,7 +47,7 @@ export function captureDirectoryFor(options: HeadlessOptions, source: string): s
 	return options.captureDirectory === undefined ? path.join(path.dirname(source), 'screenshots') : options.captureDirectory;
 }
 
-/** The host's options, or 'help'. A positional cart name selects `dist/<cart>[.debug].rom`. */
+/** The host's options, or 'help'. A positional cart name selects `dist/<cart>.rom`. */
 function selectMode(current: HeadlessMode, next: HeadlessMode): HeadlessMode {
 	if (current.kind !== 'plain') throw new Error('Only one host mode can be selected.');
 	return next;
@@ -58,14 +55,12 @@ function selectMode(current: HeadlessMode, next: HeadlessMode): HeadlessMode {
 
 export function parseHeadlessOptions(
 	argv: readonly string[],
-	artifactDebug: boolean,
 	defaultFrameIntervalMs: number,
 	extension?: HeadlessOptionExtension,
 ): HeadlessOptions | 'help' {
 	let romPath = '';
 	let romFolder = '';
 	let systemRomPath = '';
-	let debug = artifactDebug;
 	let ttlMs = 0;
 	let frameIntervalMs = defaultFrameIntervalMs;
 	let captureDirectory: string | undefined;
@@ -88,14 +83,6 @@ export function parseHeadlessOptions(
 			case '--frame-interval':
 				frameIntervalMs = positiveOptionNumber(requiredOptionValue(argv, index, argument), 'frame interval');
 				index += 2;
-				continue;
-			case '--debug':
-				debug = true;
-				index += 1;
-				continue;
-			case '--no-debug':
-				debug = false;
-				index += 1;
 				continue;
 			case '--ttl':
 				ttlMs = positiveOptionNumber(requiredOptionValue(argv, index, argument), 'TTL') * 1000;
@@ -146,13 +133,12 @@ export function parseHeadlessOptions(
 		mode = { kind: 'control', port: mode.port, stepped: true };
 	}
 	if (!romPath && !romFolder) throw new Error('ROM path is required. Pass --rom <path> or supply a romFolder.');
-	const resolvedRomPath = romPath ? path.resolve(romPath) : path.resolve('dist', `${romFolder}${debug ? '.debug' : ''}.rom`);
+	const resolvedRomPath = romPath ? path.resolve(romPath) : path.resolve('dist', `${romFolder}.rom`);
 	return {
-		debug,
 		romPath: resolvedRomPath,
 		systemRomPath: systemRomPath
 			? path.resolve(systemRomPath)
-			: path.join(path.dirname(resolvedRomPath), 'system', debug ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom'),
+			: path.join(path.dirname(resolvedRomPath), 'system', 'bmsx-bios.rom'),
 		frameIntervalMs,
 		ttlMs,
 		captureDirectory,

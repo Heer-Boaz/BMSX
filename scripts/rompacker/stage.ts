@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { romCompanion, romFileName, type RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
+import { romCompanion, type RomBuildRecipe } from '../../toolchain/ts/rompack/build_manifest';
 import type { BuildReporter } from '../lib/build_reporter';
 import type { RomBuildInputs } from './build_inputs';
 
@@ -11,13 +11,13 @@ export type RomAttachment = { file: string; bytes: Buffer };
  * links against the BIOS ROM `bios` and publishes its attachments with its index. */
 export type PreparedUnit = {
 	inputs: RomBuildInputs; recipe: RomBuildRecipe; sourceFiles: string[];
-	scenarioSourceFiles: string[]; linkRoot?: string; target: string;
+	linkRoot?: string; target: string;
 	bios?: { path: string; bytes: Buffer }; attachments: readonly RomAttachment[];
 };
 
 /** The unit's ROM below the folder it is built into: the BIOS lies under `system/`. */
 export function unitRom(unit: PreparedUnit): string {
-	return (unit.recipe.domain === 'system' ? 'system/' : '') + romFileName(unit.target, unit.recipe.debug);
+	return (unit.recipe.domain === 'system' ? 'system/' : '') + unit.target + '.rom';
 }
 
 /** Write `files` into the companion folder of the ROM `rom` below `root`. */

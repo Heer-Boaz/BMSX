@@ -6,7 +6,6 @@ import { encodeBinary } from 'bmsx-sdk/common/serializer/binencoder';
 import type { BuildReporter } from 'bmsx-sdk/scripts/lib/build_reporter';
 import type { FileAccess } from 'bmsx-sdk/scripts/lib/file_access';
 import { collectCartSourceFiles } from 'bmsx-sdk/scripts/rompacker/cart_source_files';
-import { SCENARIO_TEST_SOURCE_SUFFIX } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import { buildRomAssetEntries } from './asset_entries';
 import { converterIdentity } from './converter_identity';
 import { buildRomAssetSymbolModule, DATA_SOURCE_PATH } from './asset_symbols';
@@ -26,7 +25,7 @@ export async function convertCartAssets(projectRoot: string, access: FileAccess,
 	const directory = join(projectRoot, CART_ASSETS_DIRECTORY);
 	progress({ type: 'phase', message: 'Capture assets' });
 	const inputs = await captureAssetInputs(join(projectRoot, 'res'), access);
-	const executable = collectCartSourceFiles([projectRoot]).some(path => !path.endsWith(SCENARIO_TEST_SOURCE_SUFFIX));
+	const executable = collectCartSourceFiles([projectRoot]).length !== 0;
 	const identity = createHash('sha256').update(JSON.stringify([inputs.identity, executable, converterIdentity()])).digest('hex');
 	const inputsFile = join(directory, INPUTS_FILE);
 	if (existsSync(inputsFile) && await readFile(inputsFile, 'utf8') === identity) return directory;

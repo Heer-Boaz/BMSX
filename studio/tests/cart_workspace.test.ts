@@ -14,13 +14,13 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const app = join(root, 'app'), cart = join(root, 'game'), exports = join(cart, 'dist');
 	await mkdir(app);
-	await mkdir(join(exports, 'demo.debug.d'), { recursive: true });
+	await mkdir(join(exports, 'demo.d'), { recursive: true });
 	await mkdir(join(exports, 'system'));
 	await writeFile(join(app, 'studio.debug.js'), 'application');
 	await writeFile(join(exports, 'studio.debug.js'), 'not the application');
-	await writeFile(join(exports, 'demo.debug.rom'), 'cartridge');
-	await writeFile(join(exports, 'demo.debug.d', 'index.bin'), 'symbols');
-	await writeFile(join(exports, 'system', 'bmsx-bios.debug.rom'), 'system');
+	await writeFile(join(exports, 'demo.rom'), 'cartridge');
+	await writeFile(join(exports, 'demo.d', 'index.bin'), 'symbols');
+	await writeFile(join(exports, 'system', 'bmsx-bios.rom'), 'system');
 	await writeFile(join(cart, 'cart.lua'), 'module<entry>');
 
 	const env = { ...process.env, XDG_CONFIG_HOME: root };
@@ -39,9 +39,9 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 				return text(response);
 			};
 			assert.equal(await read('/studio.debug.js'), 'application');
-			assert.equal(await read('/demo.debug.rom'), 'cartridge');
-			assert.equal(await read('/demo.debug.d/index.bin'), 'symbols');
-			assert.equal(await read('/system/bmsx-bios.debug.rom'), 'system');
+			assert.equal(await read('/demo.rom'), 'cartridge');
+			assert.equal(await read('/demo.d/index.bin'), 'symbols');
+			assert.equal(await read('/system/bmsx-bios.rom'), 'system');
 			assert.equal(JSON.parse(await read('/__bmsx__/lua?path=cart.lua')).contents, 'module<entry>');
 			return;
 		}

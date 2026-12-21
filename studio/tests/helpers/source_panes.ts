@@ -27,7 +27,7 @@ import type { WorkspaceRecords } from '../../workspace/records';
 export function createActualSourcePanes(t: TestContext, sameModel = false, additionalSources: readonly (readonly [string, string])[] = [],
 	createGraphLayoutEngine?: GraphLayoutEngineFactory, workspaceFiles?: WorkspaceRecords) {
 	const source = 'local alpha = 1\nreturn alpha\n', otherSource = 'local beta = 2\nreturn beta\n';
-	const host = createHostFrameFixture(createTestRuntime(readFileSync('dist/system/bmsx-bios.debug.rom'))); host.runtime.boot();
+	const host = createHostFrameFixture(createTestRuntime(readFileSync('dist/system/bmsx-bios.rom'))); host.runtime.boot();
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: 'first.lua',
 		projectRootPath: '', can_boot_from_source: true, revision: 0 };
 	for (const [path, text] of [['first.lua', source], ['second.lua', otherSource], ...additionalSources]) {

@@ -1762,8 +1762,8 @@ The existing cartridge-library input tick system is a separate sampling owner: i
 Use the [complete APU program](#worked-blua-program):
 
 ```sh
-npm run build:cart -- carts/apu_manual --debug
-npm test -- cart apu_manual tests/carts/apu_manual/apu_manual_assert.lua
+npm run build:cart -- carts/apu_manual
+npm test -- cart apu_manual carts/apu_manual/tests/apu_manual_assert.lua
 ```
 
 Expect:
@@ -1814,21 +1814,21 @@ Use the complete [two-stage GTE color program](#complete-blua-cartridge).
 Put its two modules in `carts/gte_cue_manual/cart.lua` and
 `carts/gte_cue_manual/results.lua`, and its manifest in
 `carts/gte_cue_manual/res/manifest/manifest.rommanifest`. The supplied assertion
-suite and capture timeline are in `tests/carts/gte_cue_manual/`; keep those files
-present before building the debug cartridge. No earlier example cartridge is a
+suite and capture timeline are in `carts/gte_cue_manual/tests/` and `tests/carts/gte_cue_manual/` respectively; keep those files
+available when running the tests. No earlier example cartridge is a
 prerequisite. With the [checkout prerequisites](../docs/programming/getting-started.md#prerequisites), run from the
 repository root:
 
 ```sh
 npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- carts/gte_cue_manual --debug
-npm test -- cart gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
-npm run headless -- --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
+npm run build:cart -- carts/gte_cue_manual
+npm test -- cart gte_cue_manual carts/gte_cue_manual/tests/gte_cue_manual_assert.lua
+npm run headless -- --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
 ```
 
-The cartridge build exports `dist/gte_cue_manual.debug.rom` and its matching
-`dist/system/bmsx-bios.debug.rom`. The supplied integration case reports:
+The cartridge build exports `dist/gte_cue_manual.rom` and its matching
+`dist/system/bmsx-bios.rom`. The supplied integration case reports:
 
 ```text
 [test] depth_cue_and_display_words: passed
@@ -1853,20 +1853,20 @@ Use the complete [near-plane image program](#complete-blua-near-plane-cartridge)
 Put its two modules in `carts/gte_clip_manual/cart.lua` and
 `carts/gte_clip_manual/results.lua`, and its manifest in
 `carts/gte_clip_manual/res/manifest/manifest.rommanifest`. Keep the supplied
-assertion and timeline in `tests/carts/gte_clip_manual/` before the debug build.
+assertion and timeline in `carts/gte_clip_manual/tests/` and `tests/carts/gte_clip_manual/` respectively for the test run.
 No earlier example cartridge is needed. With the [checkout prerequisites](../docs/programming/getting-started.md#prerequisites),
 run from the repository root:
 
 ```sh
 npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- carts/gte_clip_manual --debug
-npm test -- cart gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
-npm run headless -- --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
+npm run build:cart -- carts/gte_clip_manual
+npm test -- cart gte_clip_manual carts/gte_clip_manual/tests/gte_clip_manual_assert.lua
+npm run headless -- --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
 ```
 
-The build exports `dist/gte_clip_manual.debug.rom` and its matching
-`dist/system/bmsx-bios.debug.rom`. The supplied case reports:
+The build exports `dist/gte_clip_manual.rom` and its matching
+`dist/system/bmsx-bios.rom`. The supplied case reports:
 
 ```text
 [test] near_plane_geometry_and_display: passed

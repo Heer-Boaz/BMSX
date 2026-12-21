@@ -155,7 +155,7 @@ async function createWorkspaceTextResource(
 }
 
 /** Source files exist independently of ROM membership or the set of open tabs. */
-export async function discoverWorkspaceSources(catalog: WorkspaceSourceCatalog): Promise<ReadonlyMap<string, WorkspaceRecord>> {
+export async function discoverWorkspaceSources(catalog: WorkspaceSourceCatalog, records: WorkspaceRecords): Promise<ReadonlyMap<string, WorkspaceRecord>> {
 	const readRecords = new Map<string, WorkspaceRecord>();
 	for (const context of catalog.contexts.values()) {
 		const registry = context.luaSources;
@@ -163,14 +163,14 @@ export async function discoverWorkspaceSources(catalog: WorkspaceSourceCatalog):
 		const textSources: WorkspaceTextSource['source'][] = [];
 		const textAssetPaths = workspaceTextAssetPaths(catalog, context.id);
 		for (const root of context.sourceRoots) {
-			const paths = await discoverWorkspaceSourceFiles(workspaceRecords.provider, root.path, root.structured);
+			const paths = await discoverWorkspaceSourceFiles(records.provider, root.path, root.structured);
 			for (const path of paths) {
 				const relativePath = stripProjectRootPrefix(path, root.path);
 				const resourcePath = joinWorkspacePaths(root.resourcePathPrefix, relativePath);
 				if (path.endsWith('.lua') && knownPaths.has(path)) continue;
 				let record = readRecords.get(path);
 				if (record === undefined) {
-					const read = await workspaceRecords.read(path);
+					const read = await records.read(path);
 					if (read === null) throw new Error(`Workspace source disappeared while opening the project: ${path}`);
 					record = read;
 					readRecords.set(path, record);

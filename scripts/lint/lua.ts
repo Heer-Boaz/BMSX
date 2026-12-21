@@ -6,5 +6,5 @@ const [profile, ...roots] = process.argv.slice(2);
 if ((profile !== 'cart' && profile !== 'general') || !roots.length) {
 	throw new Error('Usage: npm run lint:lua -- cart|general <source folders...>');
 }
-const sources = collectCartSourceFiles(roots).map(path => ({ path, text: readFileSync(path, 'utf8') }));
+const sources = collectCartSourceFiles(roots, 'workspace').map(path => ({ path, text: readFileSync(path, 'utf8') }));
 void lintCartSources({ profile, sources });

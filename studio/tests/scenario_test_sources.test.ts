@@ -3,15 +3,12 @@ import { createLoadedTestRuntimeSourceState } from './helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { scenarioTestAssetId } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import { captureCart } from 'bmsx-sdk/scripts/rompacker/build';
 import { captureBios } from 'bmsx-sdk/scripts/rompacker/bios_build';
 import { stageUnit } from 'bmsx-sdk/scripts/rompacker/stage';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { romCompanion } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import { join } from 'node:path';
-import { parseCartridgeIndex } from 'cartlib/tools/loader';
 import { loadRomToolingMedia } from 'cartlib/tools/media';
 
 import { createTextResource } from '../workspace/workspace';
@@ -26,7 +23,7 @@ import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 import { setImmediate } from 'node:timers/promises';
 
 
-test('a debug cart with no packed tests can execute its first workspace-created suite; rebuild preserves source-only membership', async t => {
+test('a suite runs from the workspace without changing the game ROM or its index', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-first-scenario-'));
 	t.after(() => rm(directory, { recursive: true, force: true }));
 	const resources = join(directory, 'res');
@@ -34,18 +31,17 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do await interrupt end');
 	const output = join(directory, 'dist');
-	const compile = async (debug: boolean) => {
-		await stageUnit(await captureBios({ debug, optLevel: 0 }, () => {}), output, () => {});
-		const systemRom = join(output, debug ? 'system/bmsx-bios.debug.rom' : 'system/bmsx-bios.rom');
-		await stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'), attachments: [],
-			debug, optLevel: 0, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});
-	};
-	await compile(true);
-	const system = await readFile(join(output, 'system/bmsx-bios.debug.rom'));
-	const cartridge = await readFile(join(output, 'fresh.debug.rom'));
+	await stageUnit(await captureBios({ optLevel: 3 }, () => {}), output, () => {});
+	const systemRom = join(output, 'system/bmsx-bios.rom');
+	const compile = async () => stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'),
+		attachments: [], optLevel: 3, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});
+	await compile();
+	const system = await readFile(systemRom);
+	const cartridge = await readFile(join(output, 'fresh.rom'));
+	const external = await readFile(join(output, 'fresh.d/index.bin'));
 	const media = await loadRomToolingMedia(system, cartridge, {
-		system: await readFile(join(output, 'system/bmsx-bios.debug.d/index.bin')),
-		cartridge: await readFile(join(output, 'fresh.debug.d/index.bin')),
+		system: await readFile(join(output, 'system/bmsx-bios.d/index.bin')),
+		cartridge: external,
 		resources: null,
 	});
 	const index = media.cartridge!.index;
@@ -76,15 +72,8 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	assert.equal(Buffer.from(published!).includes(source), false, 'derived test ROM contains no source text');
 	await writeFile(join(directory, 'first_assert.lua'), source);
 	// res/ is also a resource-scan root: assertions there must not become gameplay code.
-	await writeFile(join(resources, 'second_assert.lua'), source);
-	for (const debug of [true, false]) {
-		await compile(debug);
-		const filename = join(output, debug ? 'fresh.debug.rom' : 'fresh.rom');
-		const rebuilt = await parseCartridgeIndex(await readFile(filename), await readFile(join(romCompanion(filename), 'index.bin')), null);
-		for (const path of ['first_assert.lua', 'res/second_assert.lua']) {
-			const suite = rebuilt.entries.find(entry => entry.source_path === path);
-			if (debug) { assert.ok(suite, path); assert.equal(suite.resid, scenarioTestAssetId(path)); assert.equal(suite.program_module, false); }
-			else assert.equal(suite, undefined, 'release media omits test sources');
-		}
-	}
+	await writeFile(join(resources, 'second_assert.lua'), 'invalid syntax end');
+	await compile();
+	assert.deepEqual(await readFile(join(output, 'fresh.rom')), cartridge);
+	assert.deepEqual(await readFile(join(output, 'fresh.d/index.bin')), external);
 });

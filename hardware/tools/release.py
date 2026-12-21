@@ -423,9 +423,9 @@ def collect(destination, *, delivery=None):
         "make check-dc-carrier exercises the actual local G10 producer and its\n"
         "native STEP round-trip without rebuilding the whole console.\n\n"
         "make check-firmware exercises the opaque-payload programming-image producer\n"
-        "using standard-library Python tests. FIRMWARE and FIRMWARE_DEBUG select\n"
-        "original firmware payloads for make firmware-images; its default paths\n"
-        "refer to the full repository build, not this selected-source extraction.\n\n"
+        "using standard-library Python tests. FIRMWARE selects the\n"
+        "original firmware payload for make firmware-images; its default path\n"
+        "refers to the full repository build, not this selected-source extraction.\n\n"
         "SHA256SUMS covers every payload file except itself. The ZIP contains this\n"
         "same directory. Previous originals and sealed deliveries are unchanged.\n",
         encoding="utf-8",

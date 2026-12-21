@@ -75,7 +75,7 @@ function printManifest(rom: InspectedRom): void {
 // A cart's image names its BIOS Strings: decoding it needs the BIOS it was built against.
 async function loadImageBase(romfile: string, header: CartRomHeader, biosPath: string | undefined): Promise<Blua32ImageBase> {
 	if (header.blua32ImageByteCount === 0 || header.blua32StartupFunctionAddress < CART_ROM_BASE) return BLUA32_SYSTEM_IMAGE_BASE;
-	const bios = biosPath ?? path.join(path.dirname(romfile), 'system', romfile.endsWith('.debug.rom') ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom');
+	const bios = biosPath ?? path.join(path.dirname(romfile), 'system', 'bmsx-bios.rom');
 	return readBlua32BiosImports(new Uint8Array(await fs.readFile(bios))).base;
 }
 
@@ -106,7 +106,7 @@ export async function runRomInspector(argv: readonly string[], loadLayer: RomIns
 	if (!romfile) {
 		console.error('Usage: rominspector <romfile> [--bios <path>] [--ui] [--ui-native] [--list] [--manifest] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
-		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
+		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios.rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
 		console.error('  --list          Print the ROM entries to stdout (default)');

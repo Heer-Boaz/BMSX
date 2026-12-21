@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { access, constants, cp, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, constants, cp, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -79,7 +79,9 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 	}
 	if (cart === 'cartlib_test') {
 		await t.test('installed Studio serves the cart and builds and starts it through MCP', () => buildWithStudio(project, cart));
-		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/eventmatcher_assert.lua', '--case', 'matching_and_composition'], project);
+		// Renaming the suite after the last build must not require another ROM or index.
+		await rename(join(project, 'tests/eventmatcher_assert.lua'), join(project, 'tests/renamed_assert.lua'));
+		const result = run('npx', ['bmsx-test', cart, '--test', 'tests/renamed_assert.lua', '--case', 'matching_and_composition'], project);
 		assert.match(result, /matching_and_composition: passed/);
 	}
 	return [played, replayed];

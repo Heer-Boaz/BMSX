@@ -1,3 +1,4 @@
+import { SCENARIO_TEST_SOURCE_SUFFIX } from '../../toolchain/ts/rompack/scenario_test';
 import { indexLuaLibraries, type LuaLibraryFiles } from './lua_inputs';
 import type { RomLuaLibrary } from '../../toolchain/ts/rompack/rom_index';
 import { closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
@@ -49,7 +50,7 @@ async function collectLinkFiles(directory: string, files: string[], access: File
 			? (await stat(resolveReadPath(access, path))).isDirectory()
 			: entry.isDirectory();
 		if (directoryEntry) await collectLinkFiles(path, files, access);
-		else if (LINK_INPUTS.has(extname(entry.name).toLowerCase())) files.push(resolve(path));
+		else if (LINK_INPUTS.has(extname(entry.name).toLowerCase()) && !entry.name.endsWith(SCENARIO_TEST_SOURCE_SUFFIX)) files.push(resolve(path));
 	}
 }
 

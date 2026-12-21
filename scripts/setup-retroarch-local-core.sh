@@ -25,7 +25,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 BUILD_DIR="$ROOT_DIR/build"
-ROM_PATH="${1:-$ROOT_DIR/dist/2025.debug.rom}"
+ROM_PATH="${1:-$ROOT_DIR/dist/2025.rom}"
 
 run_linux() {
 	# Install dependencies and configure the CMake build (Ninja + ccache)

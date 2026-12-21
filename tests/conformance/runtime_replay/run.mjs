@@ -35,14 +35,14 @@ function readReplayTrace(path) {
 }
 
 if (values['system-rom'] === undefined) {
-	await run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts', '--debug']);
+	await run(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts']);
 }
 if (prebuilt === undefined) {
 	await run('cmake', ['-S', 'machine/cpp', '-B', nativeBuild, '-G', 'Ninja', '-DBMSX_BUILD_TESTS=ON',
 		'-DCMAKE_BUILD_TYPE=Release']);
 	await run('cmake', ['--build', nativeBuild, '--target', replayTarget, ...rewindTargets, '--parallel', '4']);
 }
-const bios = resolve(root, values['system-rom'] ?? 'dist/system/bmsx-bios.debug.rom');
+const bios = resolve(root, values['system-rom'] ?? 'dist/system/bmsx-bios.rom');
 // Keep executables in Node's package scope and test evidence off the system
 // temp directory (which may be tmpfs and share the test memory budget).
 const workspaceArtifacts = join(root, '.bmsx');

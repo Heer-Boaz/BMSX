@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isBuildTerminal, type StudioBuildRequest, type StudioBuildJob, type StudioBuildSnapshot, type StudioBuildChange } from '../../common/studio_builds';
-import { romCompanion, romFileName } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
+import { romCompanion } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { SYSTEM_ROM_NAME } from 'bmsx-sdk/toolchain/ts/rompack/system';
 
@@ -100,7 +100,7 @@ export class StudioBuildJobs {
 		const id = this.queue.shift()!;
 		const job = this.jobs.get(id)!;
 		const project = job.project.cartridge.projectRoot;
-		const args = project.length === 0 ? ['run', 'build', '--', '--debug'] : ['run', 'build:cart', '--', project, '--debug'];
+		const args = project.length === 0 ? ['run', 'build'] : ['run', 'build:cart', '--', project];
 		const windows = process.platform === 'win32';
 		const child = spawn(windows ? 'cmd.exe' : 'npm', windows ? ['/d', '/c', 'npm', ...args] : args,
 			{ cwd: this.projects.root, env: { ...process.env, ROM_OUTPUT_DIR: this.outputDirectory },
@@ -130,7 +130,7 @@ export class StudioBuildJobs {
 			});
 			if (running.stop) { this.transition(job, { state: running.stop, phase: 'Build stopped' }); return; }
 			if (status !== 0) throw new Error(`npm exited with ${status}. See the build log.`);
-			const cartridge = romFileName(job.request.target, true), system = `system/${romFileName(SYSTEM_ROM_NAME, true)}`;
+			const cartridge = `${job.request.target}.rom`, system = `system/${SYSTEM_ROM_NAME}.rom`;
 			for (const file of [cartridge, system]) {
 				await access(join(this.outputDirectory, file));
 				await access(join(this.outputDirectory, romCompanion(file), 'index.bin'));

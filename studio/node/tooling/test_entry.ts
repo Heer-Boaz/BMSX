@@ -5,8 +5,8 @@ import { readToolingMedia } from './media';
 import { runGuestTests } from './test_runner';
 
 async function main(): Promise<void> {
-	const command = parseNodeToolingOptions(process.argv.slice(2), true, HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
-	const usage = 'Usage: bmsx-test <cart> --test <file.lua> [--case <name>] [--ttl <seconds>] [--capture-dir <dir>]\nBuild the debug ROM first. Use --rom <path> instead of <cart> for a custom output directory.';
+	const command = parseNodeToolingOptions(process.argv.slice(2), HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
+	const usage = 'Usage: bmsx-test <cart> --test <file.lua> [--case <name>] [--ttl <seconds>] [--capture-dir <dir>]\nBuild the ROM first. Use --rom <path> instead of <cart> for a custom output directory.';
 	if (command.kind === 'help') {
 		console.log(usage);
 		return;

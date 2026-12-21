@@ -129,7 +129,7 @@ export type CartridgeIndex = {
 	entries: RomAsset[];
 	/** The cart's assets as cartlib's build described them, before a link placed them. */
 	resources: RomAsset[];
-	/** The data objects a debug build linked: a relink takes them with the sources. */
+	/** The data objects a build linked: a relink takes them with the sources. */
 	objects: ProgramDataObject[];
 	projectRootPath: string;
 	/** The packages the cart's library modules come from. */

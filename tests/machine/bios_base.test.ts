@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, compileCart, debugCartOutcome, float, sameOnNativeMachine } from '../helpers/machine_program';
+import { cartOutcome, compileCart, positionedCartOutcome, float, sameOnNativeMachine } from '../helpers/machine_program';
 import type { ProgramValue } from '../../toolchain/corpus';
 
 // Contract 4, the basic functions and table: as Lua 5.5 defines them. A case is a cart
@@ -175,10 +175,10 @@ test('a cart that assigns a BIOS global<const> does not compile', () => {
 	}
 });
 
-// A debug build carries the source positions that error names (luaL_where). Code that
+// A cart ROM carries the source positions that error names (luaL_where). Code that
 // load placed in RAM has none. A call the compiler inlined still counts as a level.
 test('error puts the position of the function at its level before a String message', () => {
-	assert.deepEqual(debugCartOutcome('error positions', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
+	assert.deepEqual(positionedCartOutcome('error positions', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
 local first = select(2, pcall(function() error('boom') end))
 local function caller() error('deep', 2) end
 local second = select(2, pcall(function()

@@ -134,7 +134,7 @@ async function main(): Promise<void> {
 			ui.ok(`Studio release → ${pc.white(await packStudioRelease(debug))}`);
 			break;
 		case 'browser-studio': {
-			const product = await buildBrowserStudioPackage({ directory: 'dist', debug, debugCart: debug, force });
+			const product = await buildBrowserStudioPackage({ directory: 'dist', debug, debugBoot: debug, force });
 			ui.ok(
 				`Browser Studio → ${pc.white(`dist/${javascriptProductFilename('browser-studio', debug)}`)}`,
 			);

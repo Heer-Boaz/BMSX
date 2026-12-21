@@ -30,10 +30,9 @@ import { WorkspaceProjects } from '../workspace/projects';
 import type { StudioSourceContext } from '../../common/studio_projects';
 import { createLoadedProjectSourceCatalog, type RuntimeSourceBindings } from '../../runtime/sources';
 
-declare const BMSX_BOOTROM_DEBUG: boolean;
 
 async function main(): Promise<void> {
-	const command = parseNodeToolingOptions(process.argv.slice(2), BMSX_BOOTROM_DEBUG, HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
+	const command = parseNodeToolingOptions(process.argv.slice(2), HEADLESS_DEFAULT_FRAME_INTERVAL_MS);
 	if (command.kind === 'help') {
 		console.log(NODE_TOOLING_HELP);
 		return;

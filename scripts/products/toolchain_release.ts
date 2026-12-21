@@ -93,7 +93,7 @@ function run(args: readonly string[]): void {
 	if (result.status !== 0) throw new Error(`${args.join(' ')} failed.`);
 }
 
-/** Build both BIOS recipes, bundle the tools with the BIOS builds in place of the BIOS sources, and
+/** Build the BIOS, bundle the tools with the ROM in place of the BIOS sources, and
  * pack the result. Returns the tarball's path. */
 export async function buildToolchainRelease(): Promise<string> {
 	const stage = await stageRelease(PACKAGE);
@@ -102,8 +102,8 @@ export async function buildToolchainRelease(): Promise<string> {
 	const exported = PUBLIC_ENTRY_POINTS.map(entry => [entry, manifest.exports[`./${entry}`]] as const);
 	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	const programs = new Set(tools.map(([, , target]) => resolve(target)));
-	// The release ships the BIOS ROMs, with their indexes, as dist/system holds them.
-	for (const debug of [false, true]) run(['scripts/rompacker/bios.ts', ...debug ? ['--debug'] : [], '--output-dir', stage]);
+	// The release ships the BIOS ROM with its index, as dist/system holds them.
+	run(['scripts/rompacker/bios.ts', '--output-dir', stage]);
 	await build({
 		entryPoints: { ...Object.fromEntries(tools.map(([, name, target]) => [name, target])), ...Object.fromEntries(exported) },
 		outdir: stage,

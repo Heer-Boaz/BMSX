@@ -10,9 +10,9 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 	const name = 'bmsx-studio';
 	const stage = await stageRelease(name);
 	await cp('studio/README.md', join(stage, 'README.md'));
-	// The distributed IDE opens debug media even when the IDE itself is a production bundle.
+	// The distributed IDE starts directly in Studio even when its bundle is minified.
 	const dist = join(stage, 'dist');
-	const { page } = await buildBrowserStudioPackage({ directory: dist, debug, debugCart: true, force: true });
+	const { page } = await buildBrowserStudioPackage({ directory: dist, debug, debugBoot: true, force: true });
 	const server = 'node/server';
 	const directory = join(stage, server);
 	// A local JS-only build needs no C++ toolchain. CI supplies both native targets.

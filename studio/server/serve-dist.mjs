@@ -28,7 +28,6 @@ import { StudioBuildJobs } from '../node/builds/jobs.ts';
 import { handleBuildRequest } from '../node/builds/api.ts';
 import { WorkspaceProjects } from '../node/workspace/projects.ts';
 import { handleProjectRequest } from '../node/workspace/projects_api.ts';
-import { romFileName } from 'bmsx-sdk/toolchain/ts/rompack/build_manifest';
 
 const distribution = import.meta.studio;
 const { values } = parseArgs({ options: {
@@ -47,7 +46,7 @@ const { values } = parseArgs({ options: {
 
 if (values.help) {
 	console.log(distribution ? `Usage: bmsx-studio [options]
-Run npm run build -- --debug in the project before opening the browser.` : `Usage: node --import tsx studio/server/serve-dist.mjs [options]
+Run npm run build in the project before opening the browser.` : `Usage: node --import tsx studio/server/serve-dist.mjs [options]
   --site <path>         Mount the packaged game library at /
   -d, --dir <path>      Directory to serve (default: dist)
   --spa                 Serve index.html for unknown routes
@@ -145,7 +144,7 @@ async function handleCartsApi(req, res, url) {
 		.filter(entry => entry.isFile() && entry.name.endsWith('.rom') && !entry.name.startsWith('engine'))
 		.map(entry => {
 			const file = entry.name;
-			const label = file.replace(/\.debug\.rom$/i, '').replace(/\.rom$/i, '');
+			const label = file.replace(/\.rom$/i, '');
 			return { file, label, href: `/${file}` };
 		});
 	res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ carts }));
@@ -234,7 +233,7 @@ server.on('request', async (req, res) => {
 		const urlPath = requestUrl.pathname;
 		if (distribution && urlPath === '/') {
 			const [target] = await projects.targets();
-			res.writeHead(302, { Location: `/${distribution.page}?rom=${romFileName(target, true)}`, 'Cache-Control': 'no-store' }).end();
+			res.writeHead(302, { Location: `/${distribution.page}?rom=${target}.rom`, 'Cache-Control': 'no-store' }).end();
 			return;
 		}
 		const studioTemplate = STUDIO_PAGE_ROUTES.get(urlPath);

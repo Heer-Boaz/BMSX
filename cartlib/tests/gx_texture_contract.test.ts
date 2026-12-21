@@ -228,7 +228,7 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	assert.equal(assets[1].imgmeta!.gx_atlas_id, textureId);
 	assert.equal(assets[2].imgmeta!.gx_atlas_id, textureId);
 
-	const built = await buildCart(t, { 'first@atlas=story.png': encodePng(red), 'second@atlas=story.png': encodePng(green) }, false);
+	const built = await buildCart(t, { 'first@atlas=story.png': encodePng(red), 'second@atlas=story.png': encodePng(green) });
 	const rom = built.rom, loaded = await loadRomAssetList(rom, 'cart', built.index, built.resources);
 	const loadedTexture = loaded.entries.find(asset => asset.type === 'texture')!;
 	const loadedFirst = loaded.entries.find(asset => asset.resid === first.name)!;

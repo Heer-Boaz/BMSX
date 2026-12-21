@@ -21,12 +21,12 @@ function digest(header: unknown, files: readonly (readonly [name: unknown, bytes
 }
 
 /** Everything the unit's link reads: the toolchain, the recipe, the libraries, every captured file by
- * name and the BIOS. A debug index records its Lua's times. */
+ * name and the BIOS. The index records its Lua's times. */
 function linkDigest(unit: PreparedUnit): string {
 	const { inputs, recipe } = unit;
 	const files = [...inputs.files.keys()].sort().map(path => {
 		const file = inputs.files.get(path)!;
-		return [[relative(process.cwd(), path), recipe.debug && path.endsWith('.lua') ? file.modifiedMs : 0], file.bytes] as const;
+		return [[relative(process.cwd(), path), path.endsWith('.lua') ? file.modifiedMs : 0], file.bytes] as const;
 	});
 	return digest([toolchainIdentity(), recipe, unit.linkRoot, inputs.libraries?.libraries],
 		unit.bios === undefined ? files : [...files, ['bios', unit.bios.bytes]]);

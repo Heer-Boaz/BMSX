@@ -27,7 +27,7 @@ export function chooseBuild(editor: CartEditor): void {
 			const read = new AbortController();
 			lifetime.add({ dispose: () => read.abort() });
 			return new TextQuickPickProvider((await builds.targets(read.signal)).map(target => ({
-				label: target, description: 'Debug build', detail: 'Current runtime stays unchanged', target,
+				label: target, description: '', detail: 'Current runtime stays unchanged', target,
 			})));
 		},
 		(choice, _modifiers, preserveFocus) => {

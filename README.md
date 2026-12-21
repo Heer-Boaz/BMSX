@@ -127,8 +127,7 @@ declares it; `npm run audit` enforces this.
 - current carts live in `carts/<cart-folder>`
 - current cart resources live in `carts/<cart-folder>/res`
 - `build:cart` takes the cart project folder (`carts/<cart>`), not the ROM manifest name
-- headless/CLI use debug artifacts
-- libretro/custom-host runs require non-debug BIOS and non-debug cart ROMs
+- all hosts use the same BIOS and cart ROMs
 
 ## Architecture Doctrine
 
@@ -175,22 +174,22 @@ and [PCRTC](docs/book1/pcrtc.md) references, not a second table in this README.
 
 ## Common Commands
 
-Build BIOS debug artifacts:
+Build the BIOS:
 
 ```bash
-npm run build:bios -- --debug
+npm run build:bios
 ```
 
-Build a cart debug ROM:
+Build a cart:
 
 ```bash
-npm run build:cart -- carts/bricklane --debug
+npm run build:cart -- carts/bricklane
 ```
 
 Pack the releases a cart project builds with, outside a BMSX checkout:
 
 - `npm run build:product -- --target toolchain` packs `dist/release/bmsx-sdk-0.0.0.tgz`: the ROM
-  builder and inspector, the modules cartlib's tools are built from, and the BIOS builds carts link
+  builder and inspector, the modules cartlib's tools are built from, and the BIOS carts link
   against.
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
   asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
@@ -215,17 +214,16 @@ tool, then builds from its own folder:
 ```bash
 npm install <path>/cartlib-0.0.0.tgz
 npm install --save-dev <path>/bmsx-sdk-0.0.0.tgz
-npx cartlib-build --debug
+npx cartlib-build
 ```
 
 With the optional tools installed as dev dependencies, run these **in the cart project**.
-Replace `mycart` with the manifest shortname. The test runner uses the debug build and
-its companion files. Both replay commands below use the release build.
+Replace `mycart` with the manifest shortname. The test runner reads scenario sources from the
+workspace and uses the same cart build as both replay commands.
 
 ```bash
-npm run build -- --debug
-npx bmsx-test mycart --test tests/boot_assert.lua --case opening
 npm run build
+npx bmsx-test mycart --test tests/boot_assert.lua --case opening
 npx bmsx-headless mycart --input-timeline tests/demo.json --ttl 180
 npx bmsx-libretro dist/mycart.rom --input-timeline tests/demo.json
 ```
@@ -245,8 +243,8 @@ reserved on its own. Any enabled IRQ can wake the CPU. If a cart uses DMA or aud
 interrupts too, wait for the condition set by the relevant handler before advancing
 the game. Cartlib does not count frames or schedule catch-up updates.
 
-The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`
-(`dist/<cart>.debug.d/` beside a debug ROM): the build's `index.bin` for development tools
+The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`:
+the build's `index.bin` for development tools (includes sources, not for distribution)
 and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
 project's `artwork/`). The build replaces that folder whole. The BIOS the cart links
 against goes to `dist/system/`. A build links again only when what it links changed (sources,
@@ -255,7 +253,7 @@ attachments are published without linking, and `--force` rebuilds everything the
 What a ROM was linked from is recorded beside its index, in `<cart>.d/inputs`. A build that
 fails leaves the previous one in `dist/`. The ROM inspectors read the index beside a ROM and inspect
 a ROM alone without it. `npx bmsx-web dist/<cart>.rom ...` (in this checkout: `npm run build:site -- dist/<cart>.rom ...`)
-replaces the local site with the specified Release cartridges, using their attached `<cart>.d/artwork/cover.png`.
+replaces the local site with the specified cartridges, using their attached `<cart>.d/artwork/cover.png`.
 Publishing is a separate step owned by the website, not the SDK.
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
@@ -353,13 +351,13 @@ npm test -- tests/machine/cartridge.test.ts
 npm test -- --test-name-pattern='the mailbox' tests/machine/cartridge.test.ts
 ```
 
-Live Studio fixtures use the installed debug BIOS and `studio_test` cartridge.
+Live Studio fixtures use the installed BIOS and `studio_test` cartridge.
 Prepare these before a focused run on a fresh worktree, or when their build
 inputs change:
 
 ```bash
-npm run build:bios -- --debug
-npm run build:cart -- carts/studio_test --debug
+npm run build:bios
+npm run build:cart -- carts/studio_test
 ```
 
 `npm test` without arguments lists the named suites; a suite builds the inputs
@@ -453,7 +451,7 @@ Important:
 
 - `npm run headless` takes the cart folder name
 - `npm test -- render-parity` incrementally builds the render test carts and compares exact pixels from TS headless software, C++ libretro software and offscreen GLES2
-- headless runs `dist/host_headless.debug.js` with `dist/system/bmsx-bios.debug.rom`; it does not dynamically load `dist/libbmsx.debug.js`
+- headless runs `dist/host_headless.debug.js` with `dist/system/bmsx-bios.rom`; it does not dynamically load `dist/libbmsx.debug.js`
 - `npm run headless -- --tooling` runs Studio's separate `dist/host_headless_tooling.debug.js` product for scenario tests and profiling
 - scenario tests are always explicit; the player does not auto-load assert modules
 - the ordinary player never scans `tests/` or auto-loads `<cart>_demo.json`
@@ -469,9 +467,7 @@ Important:
 
 ## Libretro / Custom Host
 
-Libretro requires non-debug BIOS and non-debug cart ROMs. Do not run it against `*.debug.rom`.
-
-Build the non-debug BIOS and cart ROM:
+Build the BIOS and cart ROM:
 
 ```bash
 npm run build:bios
@@ -503,8 +499,8 @@ Important:
 - `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` keep this run silent
 - `--no-audio` keeps bare-metal smoke runs independent of an SDL or ALSA audio sink
 - the silent SDL path uses the software backend on purpose
-- the libretro core loads `dist/system/bmsx-bios.rom`, not `dist/system/bmsx-bios.debug.rom`
-- the ROM argument must be the non-debug cart ROM, for example `./dist/pietious.rom`
+- the libretro core loads `dist/system/bmsx-bios.rom`
+- the ROM argument must be the cart ROM, for example `./dist/pietious.rom`
 - the custom libretro host falls back to `tests/carts/<cart>/<cart>_demo.json` when no explicit timeline is provided
 - libretro timelines also run unpaced while the input timeline is active
 
@@ -530,8 +526,8 @@ Two CLIs inspect a built `.rom` together with the `index.bin` its build exported
   previews of images, textures, audio, models and documents.
 
 ```bash
-npx tsx cartlib/tools/rominspector/rominspector.ts dist/nemesis_s.debug.rom --list
-npx tsx scripts/rominspector/rominspector.ts dist/nemesis_s.debug.rom --blua32-asm
+npx tsx cartlib/tools/rominspector/rominspector.ts dist/nemesis_s.rom --list
+npx tsx scripts/rominspector/rominspector.ts dist/nemesis_s.rom --blua32-asm
 ```
 
 Options:
@@ -540,7 +536,7 @@ Options:
   offsets in hex); this is the default when no other output flag is given
 - `--manifest` print the cart manifest (and project root path) as JSON
 - `--blua32-asm` print the physical BLua32 disassembly and exit; source-line
-  comments are included in a debug build
+  comments use the companion index
 - `--blua32-symbols` print the BLua32 symbol tables (function and module
   function counts, system and cart global names) and exit
 - `--cycle-cost` print a BLua32 cycle-cost analysis

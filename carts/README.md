@@ -15,16 +15,16 @@ goes in the cart's `dev/` folder, which the packer and Studio skip entirely.
 ```sh
 npm run build:product -- --target node-headless-player --debug
 npm run build:product -- --target node-headless-tooling --debug
-npm run build:cart -- carts/<cart> --debug
+npm run build:cart -- carts/<cart>
 ```
 
 The cart links against the BIOS in `dist/system` (`npm run build:bios`). The
-headless hosts only need rebuilding when the host sources change. Without
-`--debug` these commands produce the release artifacts.
+headless hosts only need rebuilding when the host sources change. The `--debug`
+flag selects a host build, not a different cart or BIOS.
 
 ## Guest test
 
-A cart's Lua tests live in `carts/<cart>/tests/` or `tests/carts/<cart>/`:
+A cart's Lua tests live in `carts/<cart>/tests/` and are read from the workspace:
 
 ```sh
 npm test -- cart <cart> carts/<cart>/tests/<cart>_assert.lua
@@ -40,7 +40,7 @@ To run the ordinary ROM instead of a test image, give the headless player an
 input timeline, which may also capture frames:
 
 ```sh
-npm run headless -- --debug --input-timeline tests/carts/<cart>/<timeline>.json <cart>
+npm run headless -- --input-timeline tests/carts/<cart>/<timeline>.json <cart>
 ```
 
 `--ttl <seconds>` bounds the run in virtual host time. Captures go to the

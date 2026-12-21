@@ -30,7 +30,7 @@ export async function packPlayerRelease(): Promise<string> {
 	const options = browserOptions(false, false);
 	const { metafile } = await build({
 		...options,
-		define: { ...options.define, BMSX_BOOTROM_TARGET: '"headless"', BMSX_BOOTROM_DEBUG: 'false' },
+		define: { ...options.define, BMSX_BOOTROM_TARGET: '"headless"' },
 		entryPoints: {
 			'dist/engine': 'hosts/browser/player.ts',
 			'bmsx-headless': NODE_PLAYER_ENTRY_PATH,

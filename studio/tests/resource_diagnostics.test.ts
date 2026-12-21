@@ -17,7 +17,7 @@ import { createProblemsPanelFixture } from './helpers/problems_panel';
 // compiler refuses in its context's program (studio/tests/problems.test.ts checks them against the
 // corpus); this file checks when they are computed, published and withdrawn.
 
-const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.debug.rom');
+const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.rom');
 
 function fixture(t: TestContext, createEngine: ProgramCheckEngineFactory = createTestProgramCheckEngine, owner: EditorTextModelService = models) {
 	const sources = createTestBiosRuntimeSourceState(SYSTEM_ROM);

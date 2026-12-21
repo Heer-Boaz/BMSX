@@ -19,7 +19,7 @@ import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
 // the corpus, as a cart on the BIOS with its modules open, has in the Studio exactly the problems
 // the compiler and linker give the same cart: the refused programs, and nothing false on the rest.
 
-const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.debug.rom');
+const SYSTEM_ROM = readFileSync('dist/system/bmsx-bios.rom');
 const BIOS = readBlua32BiosImports(SYSTEM_ROM);
 const RAM = PSX_MACHINE_SPEC.ramBytes;
 

@@ -95,7 +95,7 @@ export async function initializeIdeFeatures(
 			workspaceFiles,
 			logOutput,
 		);
-		observedSources = await discoverWorkspaceSources(sources.catalog);
+		observedSources = await discoverWorkspaceSources(sources.catalog, workspaceRecords!);
 	} else {
 		await shutdownWorkspaceStorage();
 	}

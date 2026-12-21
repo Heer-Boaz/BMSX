@@ -1,9 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { createLoadedProjectSourceCatalog } from '../../runtime/sources';
 import { stripProjectRootPrefix } from '../../workspace/path';
+import { captureFixtureMedia } from '../../testing/fixture_media';
+import { WorkspaceRecords } from '../../workspace/records';
+import { discoverWorkspaceSources } from '../../workspace/workspace';
+import { DiskWorkspaceRecordProvider } from '../workspace_records';
 import { WorkspaceProjects } from '../workspace/projects';
 import type { StudioSourceContext } from '../../common/studio_projects';
 import { ScenarioTestCollection } from '../../testing/scenario/test_collection';
@@ -22,15 +26,19 @@ export async function runGuestTests(media: RomToolingMedia, options: HeadlessOpt
 	const outputDir = captureDirectoryFor(options, testPath);
 	const ttlMs = options.ttlMs === 0 ? 60_000 : options.ttlMs;
 	const workspacePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
-	const source = await readFile(testPath, 'utf8');
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));
 	let cartridgeContext: StudioSourceContext;
 	try { cartridgeContext = await projects.resolveSource(media.cartridge!.index.projectRootPath); }
 	finally { await projects.close(); }
 	const catalog = createLoadedProjectSourceCatalog(media.system, [{ admission: cartridgeContext, layer: media.cartridge! }]);
+	const records = new WorkspaceRecords(new DiskWorkspaceRecordProvider(process.cwd()));
+	try { await discoverWorkspaceSources(catalog, records); }
+	finally { await records.close(); }
+	const context = catalog.getContext(cartridgeContext.id);
 	const collection = new ScenarioTestCollection(catalog);
 	const sourcePath = stripProjectRootPrefix(workspacePath, cartridgeContext.projectRoot);
 	const module = collection.findModuleBySourcePath(cartridgeContext.id, sourcePath);
+	const source = context.luaSources.path2lua[sourcePath].src;
 	collection.updateSource(module, source, 0);
 	const cases = collection.resolveNode(module);
 	const selected = caseName === undefined ? cases : cases.filter(test => test.caseName === caseName);
@@ -40,11 +48,7 @@ export async function runGuestTests(media: RomToolingMedia, options: HeadlessOpt
 	const result = results.beginRun(caseName === undefined ? module.id : selected[0].id, sources);
 	const writes: Promise<void>[] = [];
 	let captureIndex = 0;
-	const run = new TestRun(result, { systemRom: media.system.bytes, cartridgeRom: media.cartridge!.bytes,
-		systemIndex: media.system.index, cartridgeIndex: media.cartridge!.index,
-		sourceContextId: cartridgeContext.id,
-		sourceSelection: { kind: 'packaged' },
-		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results, catalog,
+	const run = new TestRun(result, captureFixtureMedia(media.system, context, PSX_MACHINE_SPEC), results, catalog,
 		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input), () => {}, undefined,
 		(target, label) => {
 			const frame = target.backend.latestPresentedFrame!;

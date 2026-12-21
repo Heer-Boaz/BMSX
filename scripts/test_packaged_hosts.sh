@@ -8,8 +8,8 @@ fi
 readonly -a renderer=(--debug --core "$1/libretro_bmsx.so" --host "$2/bmsx_libretro_host")
 
 npm run build:product -- --target node-headless-player --debug
-npm run build:bios -- --debug
-npm run build:cart -- carts/bare_metal_cart --debug
+npm run build:bios
+npm run build:cart -- carts/bare_metal_cart
 
 status=0
 stage() {

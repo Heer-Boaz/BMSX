@@ -49,12 +49,12 @@ const EMPTY_HEADER: CartRomHeader = {
 
 
 /** A cart build links against a BIOS build. */
-function buildBios(root: string, debug: boolean): string {
+function buildBios(root: string): string {
 	const output = join(root, 'bios');
 	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts',
-		...(debug ? ['--debug'] : []), '--output-dir', output], { encoding: 'utf8' });
+		'--output-dir', output], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-	return join(output, 'system', debug ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom');
+	return join(output, 'system', 'bmsx-bios.rom');
 }
 test('cartridge package bounds and executable metadata follow declared hardware', () => {
 	assert.doesNotThrow(() => assertCartridgePackageFitsHardware(
@@ -79,7 +79,7 @@ test('cartridge package bounds and executable metadata follow declared hardware'
 	), /requires an installed ROM device/);
 });
 
-test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', async t => {
+test('the CLI links a cartridge named bmsx-bios to a separate BIOS ROM', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-source-cart-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
 	const projectRoot = join(root, 'project'), manifest = join(root, 'cart.rommanifest');
@@ -88,15 +88,15 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	await writeFile(manifest, 'shortname: bmsx-bios\ntitle: External source probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(projectRoot, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
-		'--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--debug',
-		'--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root, true),
+		'--import', 'tsx', 'scripts/rompacker/rompacker.ts',
+		'--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root),
 		'--output-dir', outputRoot,
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-	const filename = 'bmsx-bios.debug.rom';
+	const filename = 'bmsx-bios.rom';
 	// The build: the cartridge, its index in its companion folder and the BIOS it links against.
-	assert.deepEqual((await readdir(outputRoot)).sort(), ['bmsx-bios.debug.d', filename, 'system']);
-	assert.deepEqual((await readdir(join(outputRoot, 'system'))).sort(), ['bmsx-bios.debug.d', filename]);
+	assert.deepEqual((await readdir(outputRoot)).sort(), ['bmsx-bios.d', filename, 'system']);
+	assert.deepEqual((await readdir(join(outputRoot, 'system'))).sort(), ['bmsx-bios.d', filename]);
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
 	const imports = readBlua32BiosImports(await readFile(join(outputRoot, 'system', filename)));
@@ -106,9 +106,9 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 test('a hardware cartridge with nothing to link has no image', async () => {
 	await rm(ROOT, { recursive: true, force: true });
 	try {
-		await finalizeRompack('hardware-only', { projectRootPath: 'hardware-only', libraries: [], debug: true, part: null, prefix: layoutRomPrefix(MANIFEST),
-			outputDirectory: ROOT, dataSymbols: [], symbols: undefined, sources: [], objects: [] });
-		const rom = await readFile(join(ROOT, 'hardware-only.debug.rom'));
+		await finalizeRompack('hardware-only', { projectRootPath: 'hardware-only', libraries: [], part: null, prefix: layoutRomPrefix(MANIFEST),
+			outputDirectory: ROOT, sources: [], objects: [] });
+		const rom = await readFile(join(ROOT, 'hardware-only.rom'));
 		const header = parseCartHeader(rom);
 		assert.equal(header.blua32ImageOffset, 0);
 		assert.equal(header.blua32ImageByteCount, 0);
@@ -130,13 +130,13 @@ test('a cartridge of data alone links its data objects into an image with nothin
 		const object: ProgramDataObject = { rodata: { bytes: data, symbols: [{ name: 'payload', offset: 0, byteCount: data.byteLength, alignment: 4 }] },
 			data: { bytes: new Uint8Array(0), symbols: [] }, storageRelocs: [] };
 		const build = (manifest: CartManifest) => linkLuaRom([], {
-			generatedLuaModules: [], debug: true, optLevel: 3, dataObjects: [object],
+			generatedLuaModules: [], optLevel: 3, dataObjects: [object],
 			prefix: layoutRomPrefix(manifest), ramByteCount: 0x00400000, domain: 'cart', biosImports: TEST_BIOS_IMPORTS,
 		});
 		const withRom: CartManifest = { ...MANIFEST, hardware: [{ type: 'rom' }, ...MANIFEST.hardware] };
-		const { index: indexBytes } = await writeLuaRom('data-only', build(withRom), { debug: true,
+		const { index: indexBytes } = await writeLuaRom('data-only', build(withRom), {
 			prefix: layoutRomPrefix(withRom), outputDirectory: ROOT });
-		const rom = await readFile(join(ROOT, 'data-only.debug.rom'));
+		const rom = await readFile(join(ROOT, 'data-only.rom'));
 		const header = parseCartHeader(rom);
 		assert.notEqual(header.blua32ImageOffset, 0);
 		assert.equal(header.blua32StartupFunctionAddress, 0);
@@ -146,7 +146,7 @@ test('a cartridge of data alone links its data objects into an image with nothin
 		const payload = (await decodeRomBuildIndex(rom, indexBytes)).dataSymbols.find(symbol => symbol.name === 'payload')!;
 		const start = payload.address - CART_ROM_BASE;
 		assert.deepEqual(rom.subarray(start, start + payload.byteCount), Buffer.from(data));
-		await assert.rejects(writeLuaRom('data-without-rom', build(MANIFEST), { debug: true,
+		await assert.rejects(writeLuaRom('data-without-rom', build(MANIFEST), {
 			prefix: layoutRomPrefix(MANIFEST), outputDirectory: ROOT }), /requires an installed ROM device/);
 	} finally {
 		await rm(ROOT, { recursive: true, force: true });
@@ -160,7 +160,6 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 		const built = linkLuaRom([luaSource('entry.lua', 'module<entry>\nreturn 1')], {
 			generatedLuaModules: [],
 			dataObjects: [],
-			debug: false,
 			optLevel: 3,
 			prefix,
 			ramByteCount: 0x00400000,
@@ -168,7 +167,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			biosImports: TEST_BIOS_IMPORTS,
 		});
 		await assert.rejects(
-			writeLuaRom('executable-without-rom', built, { debug: false, prefix, outputDirectory: EXECUTABLE_ROOT }),
+			writeLuaRom('executable-without-rom', built, { prefix, outputDirectory: EXECUTABLE_ROOT }),
 			/requires an installed ROM device/,
 		);
 	} finally {
@@ -181,7 +180,6 @@ test('a cart with Lua source still requires a module entry', () => {
 		() => linkLuaRom([luaSource('module.lua', 'return 1')], {
 			generatedLuaModules: [],
 			dataObjects: [],
-			debug: false,
 			optLevel: 3,
 			prefix: layoutRomPrefix(MANIFEST),
 			ramByteCount: 0x00400000,

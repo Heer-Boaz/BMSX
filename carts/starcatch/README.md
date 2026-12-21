@@ -34,14 +34,14 @@ the submitted geometry through the GTE/GPU history.
 
 ## Build and test
 
-Use **Studio: Build Cartridge**, target `starcatch`, debug, O3. Publication
+Use **Studio: Build Cartridge**, target `starcatch`, O3. Publication
 does not replace the running cartridge; open the completed build to install
 it. For an exported ROM in `dist`:
 
 ```sh
-npm run build:cart -- carts/starcatch --debug -O3
+npm run build:cart -- carts/starcatch -O3
 ```
 
-Then open `/studio.debug.html?rom=starcatch.debug.rom` on the existing server.
+Then open `/studio.debug.html?rom=starcatch.rom` on the existing server.
 
 See [Building and running a cart](../README.md).

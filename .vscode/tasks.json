@@ -5,7 +5,7 @@
 // Terminal split-groups (presentation.group): BUILD, LIBRETRO, DEPLOY, RUN, MAINTENANCE.
 // "SERVE · dist on :8080" is started by hand; launch configs only build the cart first.
 // Pickers: Command Variable extension (rioj7.command-variable). One mode pick stores
-// buildflag/romext/studiopage/makesuffix; PRELAUNCH reads the remembered cart + buildflag (no 2nd prompt).
+// buildflag/studiopage/makesuffix; PRELAUNCH reads the remembered cart (no 2nd prompt).
 {
 	"version": "2.0.0",
 	"tasks": [
@@ -82,7 +82,7 @@
 		{
 			"label": "BUILD · BIOS",
 			"type": "shell",
-			"command": "npm run build:bios -- ${input:buildmode}",
+			"command": "npm run build:bios",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -105,7 +105,7 @@
 		{
 			"label": "BUILD · cart",
 			"type": "shell",
-			"command": "npm run build:cart -- carts/${input:romtobuild} ${input:buildmode}",
+			"command": "npm run build:cart -- carts/${input:romtobuild}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -128,7 +128,7 @@
 		{
 			"label": "BUILD · BIOS (force)",
 			"type": "shell",
-			"command": "npm run build:bios -- ${input:buildmode} --force",
+			"command": "npm run build:bios -- --force",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -302,7 +302,7 @@
 		{
 			"label": "BUILD ALL · browser studio + BIOS + cart (force)",
 			"type": "shell",
-			"command": "npm run build:product -- --target browser-studio ${input:buildmode} --force && npm run build:bios -- ${input:buildmode} --force && npm run build:cart -- carts/${input:romtobuild} ${input:buildmode} --force",
+			"command": "npm run build:product -- --target browser-studio ${input:buildmode} --force && npm run build:bios -- --force && npm run build:cart -- carts/${input:romtobuild} --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -323,7 +323,7 @@
 		{
 			"label": "BUILD ALL · libretro WSL core + host + BIOS + cart · debug (force)",
 			"type": "shell",
-			"command": "npm run build:product -- --target libretro-wsl --debug --force && make libretro-host-wsl-debug && npm run build:bios -- --debug --force && npm run build:cart -- carts/${input:romtobuild} --debug --force",
+			"command": "npm run build:product -- --target libretro-wsl --debug --force && make libretro-host-wsl-debug && npm run build:bios -- --force && npm run build:cart -- carts/${input:romtobuild} --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -363,7 +363,7 @@
 		},
 		{
 			"label": "DEPLOY · SNES Mini · game",
-			"detail": "Install one exported Release cartridge, by its ROM path: ROM, cover, launcher and Clover entry. Requires matching BIOS.",
+			"detail": "Install one exported cartridge, by its ROM path: ROM, cover, launcher and Clover entry. Requires matching BIOS.",
 			"type": "process",
 			"command": "node",
 			"args": ["--import", "tsx", "scripts/snesmini/deploy.ts", "--profile", "${input:miniProfile}", "--ssh", "root@169.254.13.37", "--build", "--game", "${input:miniRom}"],
@@ -439,7 +439,7 @@
 		{
 			"label": "RUN · RetroArch",
 			"type": "shell",
-			"command": "bash ${workspaceFolder}/scripts/run-retroarch.sh ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "bash ${workspaceFolder}/scripts/run-retroarch.sh ./dist/${input:romtobuild}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -459,7 +459,7 @@
 		{
 			"label": "RUN · libretro custom host WSL (headless)",
 			"type": "shell",
-			"command": "env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video sdl --backend software --no-audio --auto-timeline ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video sdl --backend software --no-audio --auto-timeline ./dist/${input:romtobuild}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -479,7 +479,7 @@
 		{
 			"label": "RUN · libretro custom host WSL (FB)",
 			"type": "shell",
-			"command": "./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video fb --backend software ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video fb --backend software ./dist/${input:romtobuild}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -578,9 +578,9 @@
 			}
 		},
 		{
-			"label": "PRELAUNCH · cart (remembered cart + mode)",
+			"label": "PRELAUNCH · cart (remembered cart)",
 			"type": "shell",
-			"command": "npm run build:cart -- carts/${input:rememberedcart} ${input:rememberedflag}",
+			"command": "npm run build:cart -- carts/${input:rememberedcart}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -611,7 +611,7 @@
 		{
 			"id": "miniRom",
 			"type": "promptString",
-			"description": "ROM path of an exported Release cartridge (<project>/dist/<cart>.rom)"
+			"description": "ROM path of an exported cartridge (<project>/dist/<cart>.rom)"
 		},
 		{
 			"id": "romtobuild",
@@ -648,7 +648,6 @@
 						"label": "debug",
 						"value": {
 							"buildflag": "--debug",
-							"romext": ".debug",
 							"studiopage": "studio.debug.html",
 							"makesuffix": "-debug"
 						}
@@ -657,49 +656,11 @@
 						"label": "release",
 						"value": {
 							"buildflag": "",
-							"romext": "",
 							"studiopage": "studio.html",
 							"makesuffix": ""
 						}
 					}
 				]
-			}
-		},
-		{
-			"id": "romext",
-			"type": "command",
-			"command": "extension.commandvariable.pickStringRemember",
-			"args": {
-				"description": "Build mode",
-				"key": "romext",
-				"options": [
-					{
-						"label": "debug",
-						"value": {
-							"buildflag": "--debug",
-							"romext": ".debug",
-							"studiopage": "studio.debug.html",
-							"makesuffix": "-debug"
-						}
-					},
-					{
-						"label": "release",
-						"value": {
-							"buildflag": "",
-							"romext": "",
-							"studiopage": "studio.html",
-							"makesuffix": ""
-						}
-					}
-				]
-			}
-		},
-		{
-			"id": "rememberedflag",
-			"type": "command",
-			"command": "extension.commandvariable.remember",
-			"args": {
-				"key": "buildflag"
 			}
 		},
 		{
@@ -714,7 +675,6 @@
 						"label": "debug",
 						"value": {
 							"buildflag": "--debug",
-							"romext": ".debug",
 							"studiopage": "studio.debug.html",
 							"makesuffix": "-debug"
 						}
@@ -723,7 +683,6 @@
 						"label": "release",
 						"value": {
 							"buildflag": "",
-							"romext": "",
 							"studiopage": "studio.html",
 							"makesuffix": ""
 						}

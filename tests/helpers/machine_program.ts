@@ -105,21 +105,20 @@ function biosLibrary(firmware = ''): CompiledSystemProgram {
 }
 
 /** Link a cart, compiled from its entry and modules, with the BIOS library that starts it. */
-/** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
-export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false, firmware = '') {
+export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], withPositions = false, firmware = '') {
 	const bios = biosLibrary(firmware);
 	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, modules, {
 		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(bios).system,
 	});
-	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
+	const diagnostics = withPositions ? new Map([['program', { displayPath: 'program.lua', source }],
 		...modules.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
 	return linkTestBlua32Pair(bios, cart, diagnostics);
 }
 
 /** Compile one program, with the modules it requires by path, as a cart that the BIOS library starts. */
-export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, debug = false): Program {
+export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, withPositions = false): Program {
 	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	const images = linkCart(source, optLevel, linked, debug);
+	const images = linkCart(source, optLevel, linked, withPositions);
 	return { rom: images.systemRomBytes, cart: images.cartRomBytes };
 }
 
@@ -299,8 +298,8 @@ export function cartOutcome(name: string, source: string, modules?: Readonly<Rec
 	return agreed(name, level => ({ ...compileCart(source, level, modules), input }))[0].outcome;
 }
 
-/** cartOutcome for a cart built with its source positions, as a debug build is. */
-export function debugCartOutcome(name: string, source: string, modules?: Readonly<Record<string, string>>): ProgramOutcome {
+/** cartOutcome for a cart built with its source positions. */
+export function positionedCartOutcome(name: string, source: string, modules?: Readonly<Record<string, string>>): ProgramOutcome {
 	return agreed(name, level => compileCart(source, level, modules, true))[0].outcome;
 }
 

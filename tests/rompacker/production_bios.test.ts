@@ -15,15 +15,15 @@ import { decodeRomBuildIndex } from '../../toolchain/ts/rompack/rom_index';
 import { SYSTEM_ROM_NAME } from '../../toolchain/ts/rompack/system';
 import { afterTest } from '../helpers/test_cleanup';
 
-test('the production BIOS fits its ROM window and has the same source map with and without external symbols', async t => {
+test('the production BIOS fits its ROM window and carries source positions alongside external symbols', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	await stageUnit(await captureBios({ debug: true, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
-	const bytes = new Uint8Array(await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.debug.rom`)));
-	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete debug package must fit the hardware window');
+	await stageUnit(await captureBios({ optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
+	const bytes = new Uint8Array(await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.rom`)));
+	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete BIOS must fit the hardware window');
 
 	const rom = parseSystemRomImage(bytes);
-	const { symbols: external } = await decodeRomBuildIndex(bytes, await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.debug.d/index.bin`)));
+	const { symbols: external } = await decodeRomBuildIndex(bytes, await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.d/index.bin`)));
 	const tooling = loadBlua32ToolingImage(rom, SYSTEM_ROM_BASE, decodeBlua32SymbolsImage(external!));
 	assert.ok(tooling?.symbols, 'Studio supplies the host symbol graph');
 	const { layout, symbols } = tooling;
@@ -35,8 +35,5 @@ test('the production BIOS fits its ROM window and has the same source map with a
 
 	const directoryOffset = rom.header.blua32DiagnosticDirectoryOffset;
 	assert.notEqual(directoryOffset, 0);
-	await stageUnit(await captureBios({ debug: false, optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
-	const release = await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.rom`));
-	assert.deepEqual(new Uint8Array(release), bytes);
 	t.diagnostic(`Production O3 BIOS: ${bytes.length} bytes; ${bytes.length - directoryOffset} bytes of diagnostics.`);
 });

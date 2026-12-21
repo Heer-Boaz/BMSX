@@ -10,4 +10,4 @@ if [[ ${1-} == --tooling ]]; then
 	host=host_headless_tooling
 	shift
 fi
-exec node "dist/$host.debug.js" --system-rom dist/system/bmsx-bios.debug.rom "$@"
+exec node "dist/$host.debug.js" --system-rom dist/system/bmsx-bios.rom "$@"

@@ -1,4 +1,4 @@
-import { parseSystemRomImage, parseCartridgePackage } from 'bmsx-spec/rompack/image';
+import { parseSystemRomImage } from 'bmsx-spec/rompack/image';
 import { loadBlua32ToolingImage, type Blua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from 'bmsx-spec/bmsx/memory_map';
 import { parseLuaChunk } from 'bmsx-sdk/toolchain/ts/lua/analysis/parse';
@@ -16,7 +16,6 @@ import type { Blua32DiagnosticSourceMap } from 'bmsx-sdk/toolchain/ts/rompack/bl
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
-	ROM_GENERATED_MODULE_PATHS,
 } from 'bmsx-sdk/toolchain/ts/rompack/generated_modules';
 import { GX_DISPLAY_PRESET_MODULE_SOURCE } from 'bmsx-sdk/toolchain/ts/rompack/gx_display_preset_module';
 import { GX_REGISTER_MODULE_SOURCE } from 'bmsx-sdk/toolchain/ts/rompack/gx_register_module';
@@ -25,7 +24,7 @@ import type { LinkedCartBlua32Image } from 'bmsx-sdk/toolchain/ts/rompack/blua32
 import { discoverGuestTestSuite, type GuestTestSuite } from './scenario/test_suite';
 import type { ScenarioTestSource } from 'bmsx-sdk/toolchain/ts/rompack/scenario_test';
 import type { RomSourceLayer } from 'cartlib/tools/source';
-import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
+import { compiledBlua32Sources, type Blua32CompiledSource } from 'bmsx-sdk/toolchain/ts/rompack/blua32_sources';
 
 /** The guest half of the test runner: it runs each phase of a suite in its own thread and yields
  * the integration operations (`t`) to the fixture. Every test cartridge links it. */
@@ -137,18 +136,19 @@ const UNIT_TEST_ENTRY_MODULE_PATH = 'studio/unit_entry';
 const UNIT_TEST_ENTRY_SOURCE = 'module<entry>\nreturn';
 
 /** One captured source namespace, independent of the original build index. */
-export type TestCartridgeSourceInput = Blua32CompiledSource & {
+export type TestCartridgeSourceInput = {
+	readonly displayPath: string;
+	readonly source: string;
 	readonly assetId: string;
 	readonly sourceFilePath: string;
 	readonly updateTimestamp: number | undefined;
 };
-export type TestCartridgeSourceSelection =
-	| { readonly kind: 'packaged' }
-	| { readonly kind: 'authored'; readonly entryModulePath: string | undefined;
-		readonly modules: ReadonlyMap<string, TestCartridgeSourceInput> };
+export type TestCartridgeSources = {
+	readonly entryModulePath: string | undefined;
+	readonly modules: ReadonlyMap<string, TestCartridgeSourceInput>;
+};
 
-export type TestCartridgeBuildOptions = {
-	readonly sourceSelection: TestCartridgeSourceSelection;
+export type TestCartridgeBuildOptions = TestCartridgeSources & {
 	systemRom: Uint8Array;
 	systemIndex: CartridgeIndex;
 	cartridgeIndex: CartridgeIndex;
@@ -189,24 +189,9 @@ export async function buildTestCartridge(
 	};
 	const packedSources = new Map<string, RomAsset>();
 	for (const asset of cartridgeIndex.entries) if (asset.type === 'lua') packedSources.set(toLuaModulePath(asset.source_path!), asset);
-	let availableSources: ReadonlyMap<string, TestCartridgeSourceInput>;
-	let entryModulePath: string | undefined;
-	if (options.sourceSelection.kind === 'authored') {
-		availableSources = options.sourceSelection.modules;
-		entryModulePath = options.sourceSelection.entryModulePath;
-	} else {
-		const packaged = new Map<string, TestCartridgeSourceInput>();
-		for (const [path, asset] of packedSources) if (!ROM_GENERATED_MODULE_PATHS.includes(path)) packaged.set(path, {
-			assetId: asset.resid, sourceFilePath: asset.normalized_source_path!, updateTimestamp: asset.update_timestamp,
-			displayPath: asset.source_path!, content: { kind: 'utf8', bytes: asset.buffer! },
-		});
-		availableSources = packaged;
-		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE, cartridgeIndex.symbols, biosImports.base)!;
-		entryModulePath = image.symbols!.metadata.compiledModulePaths[0];
-	}
+	const { modules: availableSources, entryModulePath } = options;
 	const testModulePath = toLuaModulePath(options.test.sourcePath);
-	const admittedTest = availableSources.get(testModulePath);
-	if (admittedTest === undefined) throw new Error(`Test source '${options.test.sourcePath}' is not admitted by this source selection.`);
+	if (!availableSources.has(testModulePath)) throw new Error(`Test source '${options.test.sourcePath}' is not in the workspace.`);
 	const testChunk = parseLuaChunk(options.test.source, testModulePath).chunk;
 	const suite = discoverGuestTestSuite(testChunk, options.test.sourcePath);
 	const sourceModuleByPath = new Map<string, Blua32SourceModule>([[testModulePath, {
@@ -217,7 +202,7 @@ export async function buildTestCartridge(
 		if (module !== undefined) return module;
 		const input = availableSources.get(modulePath);
 		if (input === undefined) throw new Error(`Fixture source module '${modulePath}' is not admitted.`);
-		const source = readBlua32CompiledSource(input);
+		const source = input.source;
 		module = { path: modulePath, displayPath: input.displayPath, source, chunk: parseLuaChunk(source, modulePath).chunk };
 		sourceModuleByPath.set(modulePath, module);
 		return module;
@@ -229,9 +214,8 @@ export async function buildTestCartridge(
 		if (entryModulePath === undefined) throw new Error('An integration fixture requires an admitted gameplay entry.');
 		entry = loadSourceModule(entryModulePath);
 	}
-	const modulePaths = new Set(availableSources.keys());
 	const dependencyPaths = new Set([testModulePath, ...collectLuaModuleDependencyClosure(
-		[entry.chunk, testChunk], modulePaths, path => loadSourceModule(path).chunk,
+		[entry.chunk, testChunk], availableSources, path => loadSourceModule(path).chunk,
 	)]);
 	dependencyPaths.delete(entry.path);
 	const derivedProgramModules = [entry, { path: TEST_EXECUTION_MODULE_PATH, displayPath: `${TEST_EXECUTION_MODULE_PATH}.lua`,

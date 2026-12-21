@@ -13,7 +13,6 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 	media?: { directory: string; base: URL; contentAddressed?: boolean };
 }) {
 	const { host, output, media } = options;
-	const { debug } = cart;
 	const systemRom = `system/${basename(cart.system)}`, cartRom = basename(cart.rom);
 	const stage = join(dirname(output), `.bmsx-package-${randomUUID()}`);
 	const [rom, bios] = await Promise.all([readFile(cart.rom), readFile(cart.system)]);
@@ -25,7 +24,7 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 	const mediaOutput = media ? join(media.directory, mediaPrefix) : stage;
 	const systemUrl = media ? new URL(mediaPrefix + systemRom, media.base).href : systemRom;
 	const cartUrl = media ? new URL(mediaPrefix + cartRom, media.base).href : cartRom;
-	const script = javascriptProductFilename('browser-player', debug);
+	const script = javascriptProductFilename('browser-player', false);
 	await mkdir(stage, { recursive: true });
 	try {
 		await mkdir(join(mediaOutput, 'system'), { recursive: true });
@@ -52,7 +51,7 @@ export async function packageBrowserGame(cart: CartDistribution, options: {
 		async function writePage(directory: string, trace: boolean) {
 			const prefix = !media && directory !== stage ? '../' : '';
 			const systemRomUrl = prefix + systemUrl, cartRomUrl = prefix + cartUrl;
-			const template = `player${trace ? '.input-trace' : ''}${debug ? '.debug' : ''}.template.html`;
+			const template = `player${trace ? '.input-trace' : ''}.template.html`;
 			const hostFiles = [...shared, { file: template, bytes: await readFile(join(host, template)) }];
 			if (trace) hostFiles.push({ file: PLAYER_INPUT_TRACE_SCRIPT, bytes: await readFile(join(host, PLAYER_INPUT_TRACE_SCRIPT)) });
 			const files: { file: string; digest: string }[] = [];

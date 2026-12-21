@@ -20,8 +20,8 @@ const { values: { debug, timeline, host, core }, positionals: [cartName] } = par
 	},
 });
 const suffix = debug ? '.debug' : '';
-const systemRomPath = path.join(repoRoot, 'dist', 'system', `bmsx-bios${suffix}.rom`);
-const cartridgePath = path.join(repoRoot, 'dist', `${cartName}${suffix}.rom`);
+const systemRomPath = path.join(repoRoot, 'dist', 'system', 'bmsx-bios.rom');
+const cartridgePath = path.join(repoRoot, 'dist', `${cartName}.rom`);
 if (cartName === undefined || timeline === undefined) throw new Error('Usage: pixel_parity.mjs <cart> --timeline <file> [--debug] [--host <path>] [--core <path>]');
 const sourceTimeline = path.resolve(repoRoot, timeline);
 const workRoot = await fsp.mkdtemp(path.join(os.tmpdir(), `bmsx-${cartName}-pixel-parity-`));
@@ -124,7 +124,7 @@ function assertSamePixels(name, referencePng, candidatePng, candidateLabel) {
 }
 
 try {
-	console.log(`[pixel-parity] media: ${debug ? 'debug' : 'release'}`);
+	console.log(`[pixel-parity] JS player: ${debug ? 'debug' : 'release'}`);
 	const captures = await Promise.allSettled([
 		runCapture('TS software', process.execPath, [
 			`dist/host_headless${suffix}.js`,

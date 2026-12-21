@@ -64,7 +64,7 @@ function fixture() {
 test('external mesh instances survive the real resource packer and package reader', async t => {
 	const f = fixture();
 	const { rom, index, resources } = await buildCart(t, { 'scene.gltf': JSON.stringify(f.json),
-		...Object.fromEntries([...f.files].map(([path, bytes]) => [`../model-fixture/${basename(path)}`, bytes])) }, false);
+		...Object.fromEntries([...f.files].map(([path, bytes]) => [`../model-fixture/${basename(path)}`, bytes])) });
 	const image = new Uint8Array(rom.buffer, rom.byteOffset, rom.byteLength);
 	const layer = buildCartridgeToolingLayer(parseCartridgePackage(image), await parseCartridgeIndex(image, index, resources));
 	const bytes = layer.bytes, entries = layer.index.entries.filter(entry => entry.type === 'model');
