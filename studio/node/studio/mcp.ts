@@ -52,7 +52,7 @@ const WORKSPACE_TOOLS = [
 
 type Context = { session: string; lifetime: AbortController };
 /** The argument names a published schema admits, read once per tool. */
-type ToolFields = { readonly declared: readonly string[]; readonly required: readonly string[]; readonly closed: boolean };
+type ToolFields = { readonly declared: readonly string[]; readonly required: readonly string[] };
 const NO_FIELDS: readonly string[] = [];
 type Client = { server: Server; transport: StreamableHTTPServerTransport; contexts: Map<string, Context>; lifetime: AbortController };
 
@@ -79,7 +79,6 @@ export class StudioMcpApi {
 		this.fields = new Map(this.tools.map(({ name, inputSchema: schema }) => [name, {
 			declared: schema.properties === undefined ? NO_FIELDS : Object.keys(schema.properties),
 			required: schema.required === undefined ? NO_FIELDS : schema.required,
-			closed: schema.additionalProperties === false,
 		}]));
 	}
 
@@ -119,7 +118,7 @@ export class StudioMcpApi {
 			// Every tool admits argument names against the schema it published, before its own decoding.
 			const fields = this.fields.get(name);
 			if (fields === undefined) throw new Error(`Unknown Studio tool: ${name}`);
-			const mismatch = argumentMismatch(Object.keys(input), fields.declared, fields.required, fields.closed);
+			const mismatch = argumentMismatch(Object.keys(input), fields.declared, fields.required);
 			if (mismatch !== undefined) throw new Error(mismatch);
 			if (name === 'studio_list_workspaces') {
 				const workspaces = Array.from(this.workspaces.values(), ({ name, buildJobs }) => ({ workspace: name, root: buildJobs.projects.root }));

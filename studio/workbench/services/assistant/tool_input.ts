@@ -5,8 +5,8 @@ export class StudioToolInputError extends Error {}
  * Names the arguments a call got wrong against the fields a tool declares, so the caller can
  * correct the call it sent. Undefined when the names fit. Value types are the tool's own concern.
  */
-export function argumentMismatch(keys: readonly string[], declared: readonly string[], required: readonly string[], closed = true): string | undefined {
-	const unknown = closed ? keys.filter(key => !declared.includes(key)) : [];
+export function argumentMismatch(keys: readonly string[], declared: readonly string[], required: readonly string[]): string | undefined {
+	const unknown = keys.filter(key => !declared.includes(key));
 	const missing = required.filter(field => !keys.includes(field));
 	if (unknown.length === 0 && missing.length === 0) return undefined;
 	const parts: string[] = [];

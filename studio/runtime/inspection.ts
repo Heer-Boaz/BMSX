@@ -77,14 +77,20 @@ export class RuntimeInspectionService {
 			rewindActive: this.rewind.active, canInspect: this.canInspect };
 	}
 
+	/** A debugger, navigation, launch, frame step or control plan owns the machine; transport waits for it. */
+	private get machineOperationActive(): boolean {
+		return this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready
+			|| this.execution.launchPending || this.execution.frameStepPending
+			|| this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState);
+	}
+
 	/**
 	 * Requests the user pause and returns its published stop. The guest runs to the end of the active
 	 * video frame, or to an earlier debugger, fault or control stop. Does not resume a debugger, cancel
 	 * a guest call or change any other pause reason.
 	 */
 	public async pause(signal: AbortSignal): Promise<ReturnType<RuntimeInspectionService['status']>> {
-		if (this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.execution.launchPending || this.execution.frameStepPending
-			|| this.rewind.active || this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
+		if (this.machineOperationActive || this.rewind.active) {
 			throw new Error('Finish or interrupt the active machine operation before pausing for inspection.');
 		}
 		signal.throwIfAborted();
@@ -106,10 +112,7 @@ export class RuntimeInspectionService {
 	 */
 	public resume(signal: AbortSignal): ReturnType<RuntimeInspectionService['status']> {
 		signal.throwIfAborted();
-		if (this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.execution.launchPending
-			|| this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
-			throw new Error('Finish or interrupt the active machine operation before resuming.');
-		}
+		if (this.machineOperationActive) throw new Error('Finish or interrupt the active machine operation before resuming.');
 		if (this.rewind.active) throw new Error('The target is reviewing history; finish the review before resuming live play.');
 		if (this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended) {
 			throw new Error('The target is at a debugger stop; continue it with the debugger instead.');

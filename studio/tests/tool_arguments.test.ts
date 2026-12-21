@@ -12,7 +12,6 @@ test('argumentMismatch names unknown, missing and expected arguments', () => {
 	assert.equal(argumentMismatch(['sessionId'], ['session'], ['session']), 'Unknown argument sessionId; missing session; expected session.');
 	assert.equal(argumentMismatch(['a', 'b'], [], []), 'Unknown arguments a, b; this tool takes no arguments.');
 	assert.equal(argumentMismatch([], ['target', 'mode'], ['target']), 'Missing target; expected target, mode (optional).');
-	assert.equal(argumentMismatch(['extra'], ['target'], [], false), undefined, 'an open schema admits other names');
 });
 
 test('Studio MCP admits argument names against the published schema of every tool', async () => {
