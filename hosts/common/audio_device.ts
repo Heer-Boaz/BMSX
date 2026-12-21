@@ -9,6 +9,7 @@ export class HostAudioDevice {
 
 	public constructor(public readonly sink: HostAudioSink) {}
 	public get selected(): HostAudioOutput | null { return this.output; }
+	public get playing(): HostAudioOutput | null { return this.running && this.sink.active ? this.output : null; }
 
 	public select(output: HostAudioOutput | null): void {
 		if (this.output === output) return;

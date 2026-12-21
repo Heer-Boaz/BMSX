@@ -55,6 +55,8 @@ type MainToWorkletMessage =
 
 export class WorkerStreamingAudioSink implements HostAudioSink {
 	private readonly ctx: AudioContext;
+	public get active(): boolean { return this.ctx.state === 'running'; }
+	public get sampleRate(): number { return this.ctx.sampleRate; }
 	private readonly coreStreamCapacityFrames: number;
 	private readonly coreStreamSamplesBuffer: SharedArrayBuffer;
 	private readonly coreStreamControlBuffer: SharedArrayBuffer;
@@ -533,7 +535,7 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 					framesToWrite = budgetFrames;
 				}
 				this.ensureRuntimeOutputBuffer(framesToWrite);
-				const producedFrames = this.runtimeAudioPuller(this.runtimeOutputBuffer, framesToWrite, this.ctx.sampleRate);
+				const producedFrames = this.runtimeAudioPuller(this.runtimeOutputBuffer, framesToWrite);
 				if (producedFrames === 0) {
 					break;
 				}

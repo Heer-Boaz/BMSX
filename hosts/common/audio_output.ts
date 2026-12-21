@@ -2,13 +2,11 @@ import { AudioOutputResampler } from 'bmsx-machine/audio/output_resampler';
 import type { AudioController } from 'bmsx-machine/machine/devices/audio/controller';
 import type { HostAudioDevice } from './audio_device';
 
-export type AudioOutputPuller = (
-	output: Int16Array,
-	frameCount: number,
-	sampleRate: number,
-) => number;
+export type AudioOutputPuller = (output: Int16Array, frameCount: number) => number;
 
 export interface HostAudioSink {
+	readonly sampleRate: number;
+	readonly active: boolean;
 	setRuntimeAudioPuller(puller: AudioOutputPuller | null): void;
 	pumpRuntimeAudio(): void;
 	resume(): void | Promise<void>;
@@ -25,16 +23,18 @@ const MUTE_REASON_REWIND = 0x20;
 export class HostAudioOutput {
 	private muteReasons = 0;
 	private readonly outputResampler = new AudioOutputResampler();
-	public readonly pullRuntimeAudio: AudioOutputPuller = (
-		output,
-		frameCount,
-		sampleRate,
-	): number => this.outputResampler.pull(
-		this.audioController.synchronizeOutput(),
-		output,
-		frameCount,
-		sampleRate,
-	);
+	/** Borrow stereo PCM for the duration of a speaker pull. */
+	public onSamples?: (stereo: Int16Array, frames: number) => void;
+
+	public pull(output: Int16Array, frameCount: number): number {
+		return this.outputResampler.pull(this.audioController.synchronizeOutput(), output, frameCount, this.device.sink.sampleRate);
+	}
+
+	public readonly pullRuntimeAudio: AudioOutputPuller = (output, frameCount) => {
+		const produced = this.pull(output, frameCount);
+		if (produced) this.onSamples?.(output, produced);
+		return produced;
+	};
 
 	public constructor(
 		public readonly device: HostAudioDevice,

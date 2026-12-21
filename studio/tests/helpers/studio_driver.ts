@@ -90,8 +90,10 @@ export async function createStudioDriver(host: StudioHost) {
 	const samples = new Int16Array(2048);
 	const log = new RecordingLogOutput({ log(level, message) { if (level === 3) console.error(message); } });
 	const { audioOutput: audio, runtimeTasks: tasks, execution, rewind, frameSession: session } = createHostServices(machine, new HostAudioDevice({
+		sampleRate: 48000,
+		get active() { return puller !== null; },
 		setRuntimeAudioPuller(value) { puller = value; },
-		pumpRuntimeAudio() { if (puller) observations.audioFrames += puller(samples, 960, 48000); },
+		pumpRuntimeAudio() { if (puller) observations.audioFrames += puller(samples, 960); },
 		resume() { observations.suspended = false; }, suspend() { observations.suspended = true; }, setEmulationFrameTimeSec() {},
 	}), clock.now(), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);

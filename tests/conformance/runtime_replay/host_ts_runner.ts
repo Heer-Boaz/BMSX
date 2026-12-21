@@ -44,10 +44,12 @@ async function main(): Promise<void> {
 	let suspensions = 0;
 	const samples = new Int16Array(2048);
 	const sink = {
+		sampleRate: 48000,
+		get active() { return puller !== null; },
 		setRuntimeAudioPuller(value: Puller | null) { puller = value; },
 		pumpRuntimeAudio() {
 			if (!puller) return;
-			const frames = puller(samples, 960, 48000);
+			const frames = puller(samples, 960);
 			audioFrames += frames;
 			for (let index = 0; index < frames * 2; index += 1) audible ||= samples[index] !== 0;
 		},
