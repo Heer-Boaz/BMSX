@@ -10,6 +10,35 @@ local running<const> = __bmsx_coroutine_running
 local repl<const> = {}
 local environment
 
+-- A cartridge resolves require when it is compiled; a typed chunk has no such
+-- pass. This reads the export of a module the running cartridge loaded, by the
+-- same path the cartridge would name, never by its compiler slot name.
+local require_loaded<const> = function(name)
+	if type(name) ~= 'string' then
+		error("require expects a module path such as 'cartlib/registry'", 2)
+	end
+	-- A module path never ends in .lua or holds a backslash, so normalizing
+	-- leaves one unchanged and turns a file path into its module path.
+	local path = string.gsub(name, '\\', '/')
+	if string.lower(string.sub(path, -4)) == '.lua' then
+		path = string.sub(path, 1, -5)
+	end
+	if getglobal('@module-initialized:' .. path) ~= true then
+		error("module '" .. name .. "' is not loaded by the running cartridge", 2)
+	end
+	return getglobal((string.gsub(string.gsub(path, '[^%w_/]', '_'), '/', '__')))
+end
+
+-- Typed cartridge chunks read and write real globals; require is the one name
+-- they see in addition, and it is not a cartridge global. A const binding is
+-- never written, so the scope has no writer.
+local cart_scope<const> = {
+	names = { require = { available = true, is_const = true } },
+	read = function()
+		return require_loaded
+	end,
+}
+
 local create_environment<const> = function()
 	local value<const> = {
 		assert = assert, error = error, pcall = pcall, xpcall = xpcall,
@@ -20,6 +49,7 @@ local create_environment<const> = function()
 		getmetatable = getmetatable, setmetatable = setmetatable,
 		table = table, string = string, math = math, os = os,
 		coroutine = coroutine, lua_compiler = lua_compiler,
+		require = require_loaded,
 	}
 	-- Unlike the public BIOS loader, a session loader has an implicit environment.
 	value.load = function(source, chunk_name, mode, explicit_environment)
@@ -70,14 +100,13 @@ function repl.evaluate(source, chunk_name, context, frame_index, names, thread)
 	if context == 'frame' then
 		return evaluate_frame(source, chunk_name, frame_index, names, thread)
 	end
-	local bindings
 	if context == 'session' then
 		if environment == nil then
 			environment = create_environment()
 		end
-		bindings = environment
+		return evaluate(source, chunk_name, environment)
 	end
-	return evaluate(source, chunk_name, bindings)
+	return evaluate(source, chunk_name, nil, cart_scope)
 end
 
 return repl

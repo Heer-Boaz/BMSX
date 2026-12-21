@@ -51,6 +51,19 @@ test('runtime and Terminal tools on a running cart', async t => {
 		await stands('an evaluation leaves the cart paused');
 	});
 
+	await t.test('studio_evaluate_lua reads loaded modules by their require path', async () => {
+		const read = async (context: 'cart' | 'session', source: string) => (await tool('studio_evaluate_lua', { target, context, source })).values;
+		assert.deepEqual(await read('cart', 'return type(require("value").get), require("cartlib/gx/display") == require("cartlib/gx/display.lua")'), ['function', 'true'],
+			'a cart chunk names a module as the cartridge does, also as a file path');
+		assert.deepEqual(await read('session', 'return type(require("value").get)'), ['function'], 'a session reads the same modules');
+		const [missing] = await read('cart', 'return require("not/loaded")');
+		assert.match(missing, /module 'not\/loaded' is not loaded by the running cartridge/);
+		const assigned = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'require = nil' });
+		assert.equal(assigned.status, 'lua-error', 'require is not a cartridge global to replace');
+		assert.deepEqual(await read('cart', 'return getglobal("require")'), ['nil'], 'require adds no cartridge global');
+		await stands('module reads leave the cart paused');
+	});
+
 	await t.test('studio_control_lua pauses and continues a running evaluation', async () => {
 		// Long enough to run past one frame at any instruction price.
 		const evaluation = tool('studio_evaluate_lua', { target, context: 'cart', source: 'local n = 0 for i = 1, 400000 do n = n + 1 end return n' });
