@@ -52,7 +52,9 @@ export function advanceStudioFrame(
 	if (action === HostFrameAction.Execute) {
 		if (workbench.debugger.plans.controlActive) willExecuteRuntimeDebuggerPlan(workbench.debugger);
 		workbench.guest.invalidate();
+		const tick = runtime.frameScheduler.lastTickSequence;
 		executeHostUpdate(session, runtime, presenter, audioOutput, screen, hostDeltaMs, workbench.debugger.plans.devicesOnly);
+		workbench.recording.current?.advance(runtime.frameScheduler.lastTickSequence - tick, runtime.timing.frameDurationMs);
 		systemOutput.flush(runtime, logOutput, workbench.luaEvaluation.receiveOutput);
 		workbench.frame.outputDrained = true;
 		const supervisorFaultSequence = runtime.machine.memory.readMappedU32LE(
@@ -84,7 +86,7 @@ export function advanceStudioFrame(
 
 /** A call/recovery checkpoint is admitted after presentation, before finite-operation receipts settle. */
 export function finishStudioFrame(
-	session: HostFrameSession, runtime: Runtime, input: Input, systemOutput: SystemOutputLog,
+	session: HostFrameSession, runtime: Runtime, presenter: VideoPresenter, input: Input, systemOutput: SystemOutputLog,
 	workbench: StudioWorkbench, menuPaused = false, presented = true,
 ): void {
 	if (presented && !menuPaused && workbench.runtimeTasks.ready && (runtime.history.checkpointPending
@@ -92,6 +94,7 @@ export function finishStudioFrame(
 		try { session.rewind.service(!workbench.debugger.plans.controlActive); }
 		catch (error) { session.execution.finishFrameStep(); workbench.failHostFrame(error); }
 	}
+	if (presented) workbench.recording.current?.present(presenter);
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	workbench.frameNavigation.afterHostFrame();
 	workbench.debuggerExecution.afterHostFrame();
@@ -121,6 +124,6 @@ export function runStudioHostFrame(
 		session.execution.finishFrameStep();
 		workbench.failHostFrame(error);
 	}
-	finishStudioFrame(session, runtime, input, systemOutput, workbench, false, presented);
+	finishStudioFrame(session, runtime, presenter, input, systemOutput, workbench, false, presented);
 	return HostFrameRunResult.Continue;
 }

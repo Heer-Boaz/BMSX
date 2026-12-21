@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { BufferSource, Input, MP4 } from 'mediabunny';
+import { nodeRecordingHost } from '../node/studio/recording';
+import { startStudio } from './helpers/studio_flow';
+
+test('Run and MCP share a game recording; paused host frames are not video frames', async t => {
+	const root = await mkdtemp(join(tmpdir(), 'studio-recording-'));
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const f = await startStudio(t, { cart: 'edit_restart_test' });
+	f.ide.recording.host = nodeRecordingHost(root);
+	const { target } = await f.tool('studio_runtime_status');
+	await f.tool('studio_pause_runtime', { target });
+	f.harness.openLuaSource('value.lua');
+	await f.frame();
+	await f.runMenuCommand('runtime.record');
+	await f.until(() => f.ide.editor.commands.isActive('runtime.record'), 'Run starts recording');
+	await assert.rejects(f.tool('studio_start_recording', { target }), /already in progress/);
+	await f.tool('studio_step_frames', { target, direction: 'forward', count: 4 });
+	for (let n = 0; n < 6; n++) await f.frame();
+	await f.tool('studio_step_frames', { target, direction: 'forward', count: 2 });
+	const saved = await f.tool('studio_stop_recording', { target });
+	assert.equal(f.ide.editor.commands.isActive('runtime.record'), false);
+	assert.equal(saved.frames, 6);
+	const input = new Input({ source: new BufferSource(await readFile(saved.file)), formats: [MP4] });
+	t.after(() => input.dispose());
+	const video = (await input.getPrimaryVideoTrack())!;
+	const audio = (await input.getPrimaryAudioTrack())!;
+	assert.deepEqual([await video.getDisplayWidth(), await video.getDisplayHeight()], [320, 240]);
+	assert.equal((await video.computePacketStats()).packetCount, 6);
+	assert.equal(await audio.getNumberOfChannels(), 2);
+	assert.ok(Math.abs(await audio.computeDuration() - saved.seconds) < 0.025);
+
+	await f.tool('studio_start_recording', { target });
+	await f.tool('studio_step_frames', { target, direction: 'forward', count: 2 });
+	await f.runMenuCommand('runtime.record');
+	await f.until(() => !f.ide.recording.busy, 'Run finishes the recording');
+	assert.equal((await readdir(join(root, '.bmsx', 'recordings'))).length, 2);
+});

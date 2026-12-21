@@ -188,6 +188,6 @@ export function runWorkbenchHostFrame(
 			hostDeltaMs,
 		);
 	}
-	finishStudioFrame(session, runtime, input, systemOutput, ide, menuPaused, presented);
+	finishStudioFrame(session, runtime, presenter, input, systemOutput, ide, menuPaused, presented);
 	return HostFrameRunResult.Continue;
 }

@@ -15,7 +15,7 @@ export type RuntimeToolRequest =
 	| GteToolRequest
 	| GpuToolRequest
 	| { name: 'studio_runtime_status' }
-	| { name: 'studio_pause_runtime' | 'studio_inspect_runtime' | 'studio_capture_game' | 'studio_reboot_runtime'; target: string }
+	| { name: 'studio_pause_runtime' | 'studio_inspect_runtime' | 'studio_capture_game' | 'studio_start_recording' | 'studio_stop_recording' | 'studio_reboot_runtime'; target: string }
 	| { name: 'studio_step_frames'; target: string; direction: -1 | 1; count: number }
 	| { name: 'studio_seek_history'; target: string; cycles: number }
 	| { name: 'studio_finish_history_review'; target: string; destination: 'here' | 'present' }
@@ -46,6 +46,8 @@ export const STUDIO_RUNTIME_TOOLS = [
 		inputSchema: { type: 'object', properties: { target: { type: 'string' }, cycles: { type: 'integer', minimum: 0 } }, required: SEEK_FIELDS, additionalProperties: false } },
 	{ name: 'studio_finish_history_review', description: 'Explicitly leave a settled history review on the authoring target, keeping it user-paused. destination=here accepts the currently inspected machine state and discards its recorded future; destination=present reconstructs the latest retained state and preserves that future. Neither starts live gameplay or takes an extra live frame. Use canFinishReview from studio_runtime_status.history. Awaits the actual transition, GPU work and any branch checkpoint, not command acceptance. Reports actual before/after cycles, video ticks and history even on interruption or failure. Cancellation before commit prevents the branch; completed physical effects are never rolled back. A return can stop at a debugger stop or guest fault. Continue/Step remains a separate explicit action. No polling is needed.',
 		inputSchema: { type: 'object', properties: { target: { type: 'string' }, destination: { type: 'string', enum: ['here', 'present'] } }, required: REVIEW_FIELDS, additionalProperties: false } },
+	{ name: 'studio_start_recording', description: 'Start recording the authoring game to MP4 with stereo game audio, before CRT and Studio overlays. Records new live frames including forward steps, not pauses or history review. Does not resume the game. Stop with studio_stop_recording.', inputSchema: TARGET_SCHEMA },
+	{ name: 'studio_stop_recording', description: 'Stop and save the game recording. Returns file, frames and duration in seconds. Headless saves under .bmsx/recordings; a browser downloads the file.', inputSchema: TARGET_SCHEMA },
 	{ name: 'studio_capture_game', description: 'See the retained completed game frame of a paused authoring target as an image. Awaits already admitted history readback, but rejects active execution, mutation or a target changed before capture. Native scanout size, after device quantization and before CRT/IDE overlays. Returns frame-publication cycles/video tick separately from the current machine observation: the last completed image can precede the stopped CPU. Does not run the guest, refresh the frame or capture the chat UI. Use on demand, not polling.', inputSchema: TARGET_SCHEMA },
 	{ name: 'studio_runtime_status', description: 'Read the actual Studio authoring target identity, machine cycles/video tick, execution/inspection availability, retained-history range and latest ordinary Boot/Reboot operation. hostFrameFailure carries the original host diagnostic/stack separately from a guest fault, even when suspended inspection is unavailable. Operation outcomes are historical, not current project-file equality. No screenshot, guest execution or test-target attachment. Use on demand, not polling.',
 		inputSchema: { type: 'object', properties: {}, required: NO_FIELDS, additionalProperties: false } },
@@ -104,6 +106,8 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 		}
 		case 'studio_reboot_runtime':
 		case 'studio_pause_runtime':
+		case 'studio_start_recording':
+		case 'studio_stop_recording':
 		case 'studio_capture_game':
 		case 'studio_inspect_runtime': {
 			const value = toolArguments(input, TARGET_FIELDS);

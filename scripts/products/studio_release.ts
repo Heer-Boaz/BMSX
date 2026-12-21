@@ -1,4 +1,4 @@
-import { cp } from 'node:fs/promises';
+import { cp, readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { build } from 'esbuild';
@@ -9,6 +9,7 @@ import { packRelease, stageRelease } from './release_package';
 export async function packStudioRelease(debug: boolean): Promise<string> {
 	const name = 'bmsx-studio';
 	const stage = await stageRelease(name);
+	const { optionalDependencies } = JSON.parse(await readFile('studio/package.json', 'utf8'));
 	await cp('studio/README.md', join(stage, 'README.md'));
 	// The distributed IDE starts directly in Studio even when its bundle is minified.
 	const dist = join(stage, 'dist');
@@ -31,6 +32,7 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 		},
 		outdir: join(stage, 'node'), chunkNames: 'server/[name]-[hash]', outExtension: { '.js': '.mjs' },
 		platform: 'node', target: 'node22', format: 'esm', bundle: true, splitting: true, minify: !debug,
+		external: Object.keys(optionalDependencies),
 		conditions: ['bmsx-bundle', 'module'], loader: { '.rgba': 'binary' },
 		define: {
 			'import.meta.studio': JSON.stringify({ page, dist: relative(directory, dist) }),
@@ -39,7 +41,7 @@ export async function packStudioRelease(debug: boolean): Promise<string> {
 	});
 	await cp('studio/node/graph_layout_worker.cjs', join(stage, 'node/graph_layout_worker.cjs'));
 	return packRelease(stage, {
-		name, type: 'commonjs', engines: { node: '>=22.13' },
+		name, type: 'commonjs', engines: { node: '>=22.13' }, optionalDependencies,
 		// ELK publishes one worker that also exports its Node endpoint via CommonJS.
 		imports: { '#elk-worker': './dist/graph-layout.worker.js' },
 		bin: {

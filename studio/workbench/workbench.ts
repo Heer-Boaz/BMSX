@@ -1,3 +1,4 @@
+import { StudioRecording } from './services/execution/recording';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { ProgramCheckEngineFactory } from './services/diagnostics/program_check_engine';
 import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
@@ -78,6 +79,7 @@ export class StudioWorkbench {
 	public readonly transport: RuntimeTransport;
 	public readonly runTargets: RunTargetSelection;
 	public readonly rewind: HostRewind;
+	public readonly recording: StudioRecording;
 	public readonly gameCapture: GameImageCapture;
 	public readonly microtasks: MicrotaskQueue;
 	public readonly logOutput: LogOutput;
@@ -128,6 +130,7 @@ export class StudioWorkbench {
 		this.microtasks = microtasks;
 		this.logOutput = logOutput;
 		this.gameCapture = gameCapture;
+		this.recording = new StudioRecording(audioOutput);
 		seedDefaultLuaBuiltins();
 		this.instructionObservers = new RuntimeInstructionObservers(runtime.machine.cpu);
 		this.events = new RuntimeEventHistory(runtime, sources, this.instructionObservers);
@@ -162,7 +165,7 @@ export class StudioWorkbench {
 		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest, this.actorExecution);
 		this.projectContent = new ProjectContentIndex(models, sources.catalog, this.behaviorSources.registrations, this.sceneSources);
 		this.tools = new WorkspaceToolService(models, sources, this.diagnostics, this.scenarioRuns, this.inspection,
-			this.frameNavigation, gameCapture, this.luaEvaluation, this.debuggerExecution, this.actorExecution,
+			this.frameNavigation, gameCapture, this.recording, this.luaEvaluation, this.debuggerExecution, this.actorExecution,
 			this.behaviorSources, this.textFileSaves, this.boots, this.events, this.gte, this.gpu, clock);
 		runtime.onStateRestored = origin => {
 			this.events.didRestore(origin);
@@ -249,6 +252,7 @@ export class StudioWorkbench {
 		this.diagnostics.dispose();
 		const bootsDrained = this.boots.shutdown();
 		discardRuntimeDebuggerPlans(this.debugger);
+		await this.recording.dispose();
 		await this.textFileSaves.shutdown();
 		await directoriesDrained;
 		await bootsDrained; await evaluationDrained; await actorsDrained; await playDrained;

@@ -123,6 +123,19 @@ async function startBrowserStudio(): Promise<void> {
 			configuration.conversations === undefined ? undefined : (signal, onEvent) => HttpConversationObserver.open(httpSession(configuration.conversations), signal, onEvent),
 			buildRequest === null ? 'workspace' : 'installed',
 		);
+		ide.recording.host = {
+			async prepareCodecs() {
+				if (!window.VideoEncoder || !window.AudioEncoder) throw new Error('Recording needs WebCodecs on HTTPS or localhost.');
+			},
+			async save(name, mp4) {
+				const link = document.createElement('a');
+				link.href = URL.createObjectURL(new Blob([mp4], { type: 'video/mp4' }));
+				link.download = name;
+				link.click();
+				setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+				return name;
+			},
+		};
 		clipboard.bindInput(options.browserInput, () => ide.editor.clipboardTarget, reportClipboardFailure);
 		const canvas = document.getElementById('gamescreen') as HTMLCanvasElement;
 		const ui = new StudioUiService(() => captureCanvasImage(canvas), presenter.canvasSize, options.videoOutput, ide.models);

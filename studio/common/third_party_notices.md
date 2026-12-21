@@ -165,3 +165,13 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+---
+
+Studio uses Mediabunny 1.66.8 by Vanilagy for MP4 recording, under the
+Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). The unmodified
+source is available at https://registry.npmjs.org/mediabunny/-/mediabunny-1.66.8.tgz.
+
+Headless recording uses the separately installed @napi-rs/webcodecs
+native package. See that package's LICENSES.md and THIRD_PARTY_NOTICES.md
+for the native codec libraries and their licences.

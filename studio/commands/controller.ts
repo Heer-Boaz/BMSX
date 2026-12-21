@@ -1,3 +1,5 @@
+import type { StudioRecording } from '../workbench/services/execution/recording';
+import { showEditorMessage } from '../common/feedback_state';
 import { openSettings } from '../workbench/contrib/settings/editor_input';
 import { findEditorGroup } from '../workbench/services/editor/editor_group';
 import { chooseBuild, chooseBuildOutput, showBuildJobs } from '../workbench/contrib/builds/commands';
@@ -69,6 +71,7 @@ export class IdeCommandController {
 		private readonly execution: HostExecutionControl,
 		private readonly overlayRenderer: OverlayRenderer,
 		public readonly transport: RuntimeTransport,
+		private readonly recording: StudioRecording,
 		private readonly runTargets: RunTargetSelection,
 		private readonly clock: HostClock,
 		private readonly logOutput: LogOutput,
@@ -320,6 +323,11 @@ export class IdeCommandController {
 				if (local !== undefined) { local.running = true; this.editor.interaction.activateRuntime(target!); }
 				transport.resumeHere();
 				return;
+			case 'runtime.record':
+				void this.recording.run(this.recording.current ? 'stop' : 'start').then(result => {
+					showEditorMessage(result.recording ? 'Recording game. Stop and save from Run.' : `Saved ${result.file}`, 'info', 4);
+				}).catch(error => this.editor.handleRuntimeTaskError(error, 'Recording failed'));
+				return;
 			case 'runtime.playback': {
 				if (transport?.playbackEnabled !== true) return;
 				const running = transport.togglePlayback();
@@ -535,6 +543,8 @@ export class IdeCommandController {
 				return this.editorConstraints.companionWidth !== undefined;
 			}
 			case 'gameView.closePanel': return this.editor.gamePanel.enabled;
+			case 'runtime.record': return !this.recording.busy && this.recording.host !== undefined
+				&& (this.recording.current !== undefined || selected === this.runTargets.primary);
 			case 'runtime.playback': return transport?.playbackEnabled === true;
 			case 'scenarioLab.revealRun': case 'scenarioLab.cancel': {
 				return this.editor.scenarioLab.isCommandEnabled(command, undefined);
@@ -587,6 +597,7 @@ export class IdeCommandController {
 				const window = originWindowSurface === undefined ? part.window : workbenchWindowForSurface(originWindowSurface);
 				return window?.focusTarget.getCommand(command)?.isChecked?.() === true;
 			}
+			case 'runtime.record': return this.recording.current !== undefined;
 			case 'group.maximize': return part.arrangement.maximized === group;
 			case 'workspace.hierarchy.toggle': return this.editor.mainWorkspace.regions.hierarchy.displayed;
 			case 'workspace.details.toggle': return this.editor.mainWorkspace.regions.details.displayed;

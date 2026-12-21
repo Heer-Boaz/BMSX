@@ -257,6 +257,7 @@ export const EDITOR_COMMAND_PRESENTATION: Readonly<
 	'runtime.present': { category: 'Run', title: 'Return to Present', shortTitle: 'Back' },
 	'runtime.accept': { category: 'Run', title: 'Use This Point' },
 	'runtime.resume': { category: 'Run', title: 'Continue from Here', shortTitle: 'OK' },
+	'runtime.record': { category: 'Run', title: 'Start Game Recording', activeTitle: 'Stop and Save Recording' },
 	'runtime.playback': { category: 'Run', title: 'Play / Pause', shortTitle: 'Play/Pause' },
 	'actorLab.selectVisual': { category: 'Actor Lab', title: 'Select Actor', shortTitle: 'Select' },
 	'actorLab.viewOptions': { category: 'Actor Lab', title: 'Viewport View', shortTitle: 'View' },

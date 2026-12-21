@@ -474,6 +474,7 @@ export class RuntimeCartEditor implements CartEditor {
 			execution,
 			overlayRenderer,
 			workbench.transport,
+			workbench.recording,
 			workbench.runTargets,
 			clock,
 			logOutput,

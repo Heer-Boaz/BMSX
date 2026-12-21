@@ -459,6 +459,8 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'stepFrameBack' },
 		{ type: 'command', command: 'stepFrame' },
 		{ type: 'separator' },
+		{ type: 'command', command: 'runtime.record' },
+		{ type: 'separator' },
 		{ type: 'command', command: 'debugEvaluation' },
 		{ type: 'command', command: 'debugContinue' },
 		{ type: 'command', command: 'debugStepOver' },

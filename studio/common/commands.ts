@@ -124,6 +124,7 @@ export type EditorCommandId =
 	| 'workspaceEditReview.source'
 	| 'workspaceEditReview.impacts'
 	| 'runtime.pause' | 'runtime.present' | 'runtime.accept' | 'runtime.resume' | 'runtime.focusTimeline' | 'runtime.hideTimeline' | 'runtime.toggleTimeline'
+	| 'runtime.record'
 	| 'runtime.playback'
 	| 'gameView.togglePanel' | 'gameView.closePanel'
 	| 'actorLab.viewOptions' | 'actorLab.cameraOptions'

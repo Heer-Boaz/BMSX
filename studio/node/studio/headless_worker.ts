@@ -1,3 +1,4 @@
+import { nodeRecordingHost } from './recording';
 import { NodeProgramCheckEngine } from '../program_check';
 import { WorkbenchPreferences } from '../../workbench/services/preferences/preferences';
 import { readFile } from 'node:fs/promises';
@@ -59,6 +60,7 @@ class HeadlessStudioRuntime {
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../graph_layout_worker.cjs', import.meta.url))),
 			() => new NodeProgramCheckEngine(new Worker(new URL('../program_check_worker.mjs', import.meta.url))),
 			undefined, undefined, 'installed');
+		this.workbench.recording.host = nodeRecordingHost(options.workspaceRoot);
 		const editor = this.workbench.editor;
 		this.ui = new StudioUiService(() => capturePresentedImage(this.machine.videoBackend), this.machine.presenter.canvasSize, this.machine.videoOutput,
 			editorTextModelService, new RemoteInput(this.machine.input, this.clock, this.machine.input.dispatchEditingKey.bind(this.machine.input),

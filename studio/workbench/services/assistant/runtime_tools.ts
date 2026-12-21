@@ -1,3 +1,4 @@
+import type { StudioRecording } from '../execution/recording';
 import type { RuntimeGpuHistory } from '../../../runtime/gpu_history';
 import { encodeGpuOperation } from './gpu_tool_protocol';
 import type { RuntimeEventHistory } from '../../../runtime/event_history';
@@ -27,7 +28,8 @@ export class WorkspaceRuntimeTools {
 	private readonly lifetime = new AbortController();
 	private readonly onDisconnect = () => this.dispose();
 	public constructor(private readonly owner: RuntimeInspectionService, private readonly navigation: RuntimeFrameNavigation,
-		private readonly gameCapture: GameImageCapture, private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
+		private readonly gameCapture: GameImageCapture, private readonly recording: StudioRecording,
+		private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
 		connection.throwIfAborted();
 		this.debugSources = new DebuggerSourceContext(debuggerExecution.state);
 		connection.addEventListener('abort', this.onDisconnect, { once: true });
@@ -239,9 +241,15 @@ export class WorkspaceRuntimeTools {
 				return operation.completion.then(result => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...result } }));
 			}
 			case 'studio_pause_runtime':
+			case 'studio_start_recording':
+			case 'studio_stop_recording':
 			case 'studio_capture_game':
 			case 'studio_inspect_runtime': {
 				if (request.target !== this.owner.target) throw new StudioToolInputError('Target is not this Studio authoring runtime');
+				if (request.name === 'studio_start_recording' || request.name === 'studio_stop_recording') {
+					return this.recording.run(request.name === 'studio_start_recording' ? 'start' : 'stop')
+						.then(data => ({ kind: 'runtime' as const, data }));
+				}
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 				if (request.name === 'studio_capture_game') {
 					return this.owner.capture(this.gameCapture, signal).then(image => ({ kind: 'image' as const, images: [image.imageUrl],
