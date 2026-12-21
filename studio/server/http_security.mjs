@@ -8,29 +8,25 @@ export class HttpError extends Error {
 
 export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-export function studioOrigin(value) {
+export function studioWorkspaceUrl(value) {
 	const url = new URL(value);
 	const local = url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
 	if ((!local && url.protocol !== 'https:') || url.username || url.password
-		|| url.pathname !== '/' || url.search || url.hash) {
-		throw new Error('Expected a loopback HTTP or HTTPS Studio origin, without credentials, path, query or fragment.');
+		|| url.search || url.hash) {
+		throw new Error('Expected a loopback HTTP or HTTPS Studio URL without credentials, query or fragment.');
 	}
+	if (!url.pathname.endsWith('/')) url.pathname += '/';
 	return url;
 }
 
-/** Same-origin workspace authority belongs to one development server, including its trusted LAN clients. */
-export class WorkspaceHttpSession {
-	#token = randomBytes(32).toString('base64url');
-	#authorization = Buffer.from(`Bearer ${this.#token}`);
+export class StudioHttpOrigin {
 	#lanHosts;
-	#workspaceRoot;
 
-	constructor(host, workspaceRoot) {
+	constructor(host) {
 		if (!LOOPBACK_HOSTS.has(host)) {
 			const machine = hostname().toLowerCase();
 			this.#lanHosts = new Set([host.toLowerCase(), machine, `${machine}.local`]);
 		}
-		this.#workspaceRoot = workspaceRoot;
 	}
 
 	// Protect exported media and application routes against DNS rebinding too.
@@ -49,6 +45,16 @@ export class WorkspaceHttpSession {
 			throw new HttpError(403, 'Cross-origin workspace access is forbidden.');
 		}
 		return origin;
+	}
+}
+
+export class WorkspaceHttpSession {
+	#token = randomBytes(32).toString('base64url');
+	#authorization = Buffer.from(`Bearer ${this.#token}`);
+	#workspaceRoot;
+
+	constructor(workspaceRoot) {
+		this.#workspaceRoot = workspaceRoot;
 	}
 
 	admitSite(req) {

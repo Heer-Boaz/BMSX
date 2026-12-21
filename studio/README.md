@@ -20,6 +20,18 @@ With a separate tools directory you can run its `node_modules/.bin/bmsx-studio`
 by path. Use `--workspace <cart>` to select another directory, or `--port <port>`
 to run another server. The cart manifest supplies the ROM shortname.
 
+For several checkouts on one port, repeat `--workspace`:
+
+```sh
+bmsx-studio --workspace ../racer --workspace ../blocks
+```
+
+Open `/` for the list, `/racer/` for Studio or `/racer/player` for the browser
+player (install `bmsx-player` alongside Studio). Each URL selects a checkout
+by folder name. The ROM name still comes from its manifest. Each checkout
+has its own builds, documents, sessions and MCP endpoint. With one checkout
+the routes are simply `/` and `/player`.
+
 Studio runs the project's `npm run build`. The project chooses the build
 command and optimization settings. It supplies the cartridge, BIOS and
 companion files in `dist/`. The IDE does not install or update them.
@@ -39,11 +51,11 @@ bmsx-studio-codex
 Both launchers configure the `bmsx` MCP server for this invocation only. The
 headers helper checks that Studio serves this cart and obtains a fresh session
 token. No `.mcp.json`, persistent registration or native chat supervisor is needed.
-Pass a different Studio origin with `--server` and client arguments after `--`:
+Pass the Studio workspace URL with `--server` and client arguments after `--`:
 
 ```sh
-bmsx-studio-claude --server http://127.0.0.1:8128 -- --continue
-bmsx-studio-codex --server http://127.0.0.1:8128 -- resume <thread-id>
+bmsx-studio-claude --server http://127.0.0.1:8080/racer -- --continue
+bmsx-studio-codex --server http://127.0.0.1:8080/racer -- resume <thread-id>
 ```
 
 ### Profile a built cart

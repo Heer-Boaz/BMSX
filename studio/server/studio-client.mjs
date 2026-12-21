@@ -1,5 +1,5 @@
 import { spawn } from 'cross-spawn';
-import { studioOrigin } from './http_security.mjs';
+import { studioWorkspaceUrl } from './http_security.mjs';
 import { join } from 'node:path';
 import { realpath } from 'node:fs/promises';
 
@@ -12,14 +12,14 @@ export async function launchStudioClient(client, commandArgs) {
 		return;
 	}
 	try {
-		const server = studioOrigin(args[0] === '--server' ? args[1] : 'http://127.0.0.1:8080');
+		const server = studioWorkspaceUrl(args[0] === '--server' ? args[1] : 'http://127.0.0.1:8080');
 		if (args[0] === '--server') args.splice(0, 2);
 		if (args[0] === '--') args.shift();
 		const root = await realpath(process.cwd());
-		const endpoint = new URL('/__bmsx__/mcp', server).href;
+		const endpoint = new URL('__bmsx__/mcp', server).href;
 		// Both clients execute a shell command to obtain fresh headers at connection time.
 		// This is a non-secret shell argument, serialized for the helper's actual shell.
-		const headersHelper = [process.execPath, join(import.meta.dirname, 'studio-mcp-headers.mjs'), server.origin, root]
+		const headersHelper = [process.execPath, join(import.meta.dirname, 'studio-mcp-headers.mjs'), server.href, root]
 			.map(value => process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", "'\\''")}'`).join(' ');
 		const argv = commandArgs({ args, root, endpoint, headersHelper });
 		const child = spawn(client, argv, { cwd: root, stdio: 'inherit' });

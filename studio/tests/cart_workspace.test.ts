@@ -13,6 +13,9 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-cart-')));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const app = join(root, 'app'), cart = join(root, 'game'), exports = join(cart, 'dist');
+	const second = join(root, 'second');
+	await mkdir(join(second, 'dist'), { recursive: true });
+	await writeFile(join(second, 'dist/demo.rom'), 'other cartridge');
 	await mkdir(app);
 	await mkdir(join(exports, 'demo.d'), { recursive: true });
 	await mkdir(join(exports, 'system'));
@@ -24,7 +27,7 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 	await writeFile(join(cart, 'cart.lua'), 'module<entry>');
 
 	const env = { ...process.env, XDG_CONFIG_HOME: root };
-	const server = spawn(process.execPath, ['--import', 'tsx', 'studio/server/serve-dist.mjs', '--https', '--dir', app, '--workspace', cart, '--port', '0'],
+	const server = spawn(process.execPath, ['--import', 'tsx', 'studio/server/serve-dist.mjs', '--https', '--dir', app, '--workspace', cart, '--workspace', second, '--port', '0'],
 		{ env, stdio: ['ignore', 'pipe', 'inherit'] });
 	const stopped = once(server, 'close');
 	try {
@@ -32,14 +35,20 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 			const match = line.match(/https:\/\/127\.0\.0\.1:(\d+)\//);
 			if (!match) continue;
 			const origin = 'https://127.0.0.1:' + match[1];
+			const workspace = origin + '/game';
 			const ca = await readFile(join(root, 'bmsx/https/rootCA.pem'));
-			const headers = JSON.parse(execFileSync(process.execPath, ['studio/server/studio-mcp-headers.mjs', origin, cart], { env, encoding: 'utf8' }));
+			const headers = JSON.parse(execFileSync(process.execPath, ['studio/server/studio-mcp-headers.mjs', workspace, cart], { env, encoding: 'utf8' }));
 			const read = async (path: string) => {
-				const [response] = await once(get(origin + path, { ca, headers }), 'response');
+				const [response] = await once(get(workspace + path, { ca, headers }), 'response');
 				return text(response);
 			};
 			assert.equal(await read('/studio.debug.js'), 'application');
 			assert.equal(await read('/demo.rom'), 'cartridge');
+			const [other] = await once(get(origin + '/second/demo.rom', { ca }), 'response');
+			assert.equal(await text(other), 'other cartridge');
+			const [wrongProject] = await once(get(origin + '/second/__bmsx__/lua?path=cart.lua', { ca, headers }), 'response');
+			wrongProject.resume();
+			assert.equal(wrongProject.statusCode, 401);
 			assert.equal(await read('/demo.d/index.bin'), 'symbols');
 			assert.equal(await read('/system/bmsx-bios.rom'), 'system');
 			assert.equal(JSON.parse(await read('/__bmsx__/lua?path=cart.lua')).contents, 'module<entry>');

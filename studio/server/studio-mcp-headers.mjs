@@ -2,7 +2,7 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { get as httpGet } from 'node:http';
 import { get as httpsGet } from 'node:https';
-import { studioOrigin } from './http_security.mjs';
+import { studioWorkspaceUrl } from './http_security.mjs';
 import { join } from 'node:path';
 import { httpsDirectory } from './https.mjs';
 import { json } from 'node:stream/consumers';
@@ -10,7 +10,7 @@ import { json } from 'node:stream/consumers';
 // Claude Code and Codex both request fresh headers when connecting.
 // No credentials in argv, configuration, files or stderr; stdout belongs to the client.
 try {
-	const server = studioOrigin(process.argv[2]);
+	const server = studioWorkspaceUrl(process.argv[2]);
 	const expectedWorkspace = process.argv[3] ?? await realpath(process.cwd());
 	const secure = server.protocol === 'https:';
 	const get = secure ? httpsGet : httpGet;
@@ -18,7 +18,7 @@ try {
 	// This one-shot helper owns its connection. Abort must destroy the pending socket,
 	// not leave a global fetch connector alive after the admission deadline.
 	const response = await new Promise((resolve, reject) => {
-		get(new URL('/__bmsx__/session', server), {
+		get(new URL('__bmsx__/session', server), {
 			headers: { 'X-BMSX-Client': 'studio' }, ca, rejectUnauthorized: true, agent: false, signal: AbortSignal.timeout(5000),
 		}, resolve).once('error', reject);
 	});
