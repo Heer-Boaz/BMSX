@@ -6,9 +6,9 @@ declare const BMSX_BROWSER_DEBUG: boolean;
 
 async function startBrowserPlayer(): Promise<void> {
 	try {
-		const startup = await prepareBrowserStartup(BMSX_BROWSER_DEBUG,
-			await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom));
-		const machine = createBrowserMachine(startup);
+		const media = await loadBrowserMedia(document.body.dataset.systemRom, document.body.dataset.defaultRom);
+		const startup = await prepareBrowserStartup(BMSX_BROWSER_DEBUG);
+		const machine = createBrowserMachine(startup, media);
 		const { runtime, presenter, audioOutput, systemOutput, presentation, frameSession, hostOverlayMenu } = machine;
 		runtime.resetForSystemBoot();
 		runtime.boot();

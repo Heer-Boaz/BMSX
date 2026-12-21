@@ -28,8 +28,6 @@ let startingGamepadIndex = -1;
 let enableOnscreenGamepad = false;
 
 export interface BrowserStartup {
-	systemRom: Uint8Array;
-	cartridgeRom: Uint8Array | null;
 	machineModel: typeof PSX_MACHINE_SPEC;
 	input: Input;
 	browserInput: BrowserInputHub;
@@ -54,8 +52,8 @@ export async function loadBrowserMedia(systemRomPath: string, defaultRom: string
 	return { systemRom, cartridgeRom };
 }
 
-/** Presentation and input startup consume selected media, independently of its storage or transport. */
-export async function prepareBrowserStartup(debug: boolean, media: BrowserBootMedia): Promise<BrowserStartup> {
+/** The frame loop retains startup services, not the buffers used to install the ROMs. */
+export async function prepareBrowserStartup(debug: boolean): Promise<BrowserStartup> {
 	await showCartridgeBoot(debug);
 	createAudioContext(audioState);
 	const gamescreen = document.getElementById('gamescreen');
@@ -112,8 +110,6 @@ export async function prepareBrowserStartup(debug: boolean, media: BrowserBootMe
 		PSX_MACHINE_SPEC.gxGpuVramBytes,
 	);
 	return {
-		cartridgeRom: media.cartridgeRom,
-		systemRom: media.systemRom,
 		machineModel: PSX_MACHINE_SPEC,
 		input,
 		browserInput: inputHub,

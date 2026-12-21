@@ -4,7 +4,7 @@ import { createHostServices, createPresentedMachine } from '../common/host_machi
 import { HostOverlayMenu, HostOverlayOutcome } from '../common/host_overlay_menu';
 import { OnScreenKeyboard } from '../common/input/on_screen_keyboard';
 import { HostKeyboardInteraction } from '../common/input/host_keyboard_interaction';
-import type { BrowserStartup } from './boot';
+import type { BrowserBootMedia, BrowserStartup } from './boot';
 import { BrowserOnscreenKeyboard } from './onscreen_keyboard';
 import { BrowserHostControls } from './host_controls';
 import { BROWSER_KEYBOARD_PAGES } from './onscreen_keyboard_layout';
@@ -14,9 +14,9 @@ declare const BMSX_BROWSER_DEBUG: boolean;
 
 /** The machine with the host services the browser host runs it with: overlay menu, on-screen
  * keyboard, host controls and the fullscreen shortcut bound to the page. */
-export function createBrowserMachine(startup: BrowserStartup) {
+export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia) {
 	const { input, browserInput, logOutput } = startup;
-	const machine = createPresentedMachine(startup.systemRom, startup.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend);
+	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend);
 	const services = createHostServices(machine, new HostAudioDevice(startup.audio), startup.clock.now(), logOutput);
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;

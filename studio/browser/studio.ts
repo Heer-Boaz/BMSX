@@ -73,8 +73,8 @@ async function startBrowserStudio(): Promise<void> {
 			? { system: document.body.dataset.systemRom!, cartridge: browserCartridgePath(document.body.dataset.defaultRom) }
 			: published.output!;
 		const { media, files } = await loadStudioMedia(output.system, output.cartridge);
-		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG, media);
-		const sourceMedia = await loadRomToolingMedia(options.systemRom, options.cartridgeRom, files);
+		const options = await prepareBrowserStartup(BMSX_BROWSER_DEBUG);
+		const sourceMedia = await loadRomToolingMedia(media.systemRom, media.cartridgeRom, files);
 		const workspace = configuration.workspace;
 		// A raw-media open admits its selected source folder. Only a build receipt
 		// can supply the named project's identity; matching filesystem roots cannot.
@@ -90,7 +90,7 @@ async function startBrowserStudio(): Promise<void> {
 		const workspaceFiles = workspace.kind === 'browser' ? browserFiles! : new HttpWorkspaceRecordProvider(httpSession(workspace.baseUrl));
 		const storage = workspace.kind === 'browser'
 			? new ScopedKeyValueStorage(window.localStorage, 'bmsx.standalone:') : window.localStorage;
-		const machine = createBrowserMachine(options);
+		const machine = createBrowserMachine(options, media);
 		const { runtime, presenter, audioOutput, systemOutput, runtimeTasks, presentation, execution, rewind, frameSession, hostOverlayMenu } = machine;
 		const clipboard = new BrowserClipboard();
 		const ide = await prepareWorkbenchRuntime(
