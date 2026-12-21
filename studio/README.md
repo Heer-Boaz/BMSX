@@ -58,6 +58,28 @@ bmsx-studio-claude --server http://127.0.0.1:8080/racer -- --continue
 bmsx-studio-codex --server http://127.0.0.1:8080/racer -- resume <thread-id>
 ```
 
+### Reuse a headless Studio
+
+1. Call `studio_list_sessions`. Reuse the intended session if it exists.
+   Otherwise call `studio_start_headless` with
+   `{"target":"racer","requestId":"<new UUID>"}`. The target is the shortname
+   from `studio_build_targets`. The server opens `dist/racer.rom` with its BIOS
+   and companion files, even if you built them before starting the server.
+   Only retry the same start UUID to recover a lost response.
+2. Call `studio_open_context` with the session ID. Pass the returned
+   `toolContext` to live tools. Headless sessions support `studio_ui_input`
+   and applying proposals with `studio_resolve_review`. In a browser the user
+   controls input and approves proposals in Studio.
+3. After editing an existing Lua module, call `studio_runtime_status`, then
+   `studio_reboot_runtime` with its **runtime target**, not the shortname.
+   This resets gameplay and history in the same session. It reads workspace
+   files again; unsaved Studio edits take precedence. Check the result before
+   stepping frames. Open a fresh tool context for new source receipts.
+4. For changed assets or a missing ROM, run the project build or wait for
+   `studio_build_cart` to complete. A build writes files, not live media.
+   To load a rebuilt ROM, close your old headless session and open the new
+   output. Closing a tool context alone leaves the session running.
+
 ### Profile a built cart
 
 Call `studio_profile_cpu` with `{"target":"mycart","inputTimeline":"tests/demo.json","ttlSeconds":180}`.

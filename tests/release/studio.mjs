@@ -50,6 +50,9 @@ export async function buildWithStudio(project, target) {
 			assert.ok(!reply.isError, reply.content[0].text);
 			return reply.structuredContent.result;
 		};
+		// The project built the ROM before Studio started. There is no build job to look up.
+		const { session } = await call('studio_start_headless', { requestId: crypto.randomUUID(), target });
+		await call('studio_close_headless', { session: session.id, discardUnsaved: false });
 		const requestId = crypto.randomUUID();
 		await call('studio_build_cart', { requestId, target });
 		let build;
@@ -60,8 +63,6 @@ export async function buildWithStudio(project, target) {
 			build = await call('studio_read_build', { requestId, log: true });
 		} while (build.job.state === 'running' || build.job.state === 'queued');
 		assert.equal(build.job.state, 'completed', build.log);
-		const { session } = await call('studio_start_headless', { requestId: crypto.randomUUID(), buildRequestId: requestId, sourceAccess: 'review' });
-		await call('studio_close_headless', { session: session.id, discardUnsaved: false });
 	} finally {
 		await client.close();
 		server.kill();

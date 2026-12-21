@@ -5,13 +5,9 @@ export type StudioToolResult =
 	| { success: true; data: unknown; images?: readonly string[] }
 	| { success: false; error: string };
 export type StudioSessionDescriptor = { title: string; url: string; tools: boolean; builds: boolean };
-export type StudioSourceAccess = 'review' | 'edit';
-export type StudioReviewApproval = 'user' | 'agent';
-export type StudioBrowserSessionInfo = StudioSessionDescriptor & { id: string; kind: 'browser'; sourceAccess: 'edit'; reviewApproval: 'user' };
-export type StudioHeadlessSessionInfo = { id: string; kind: 'headless'; title: string; tools: true; builds: false;
-	sourceAccess: StudioSourceAccess; reviewApproval: 'agent'; requestId: string; buildRequestId: string };
+export type StudioBrowserSessionInfo = StudioSessionDescriptor & { id: string; kind: 'browser' };
+export type StudioHeadlessSessionInfo = { id: string; kind: 'headless'; title: string; tools: true; builds: false; requestId: string };
 export type StudioSessionInfo = StudioBrowserSessionInfo | StudioHeadlessSessionInfo;
-export type StudioHeadlessStartRequest = { requestId: string; buildRequestId: string; sourceAccess: StudioSourceAccess };
 export type StudioHeadlessStartResult = { requestId: string } & (
 	| { status: 'ready'; session: StudioHeadlessSessionInfo }
 	| { status: 'closed'; session: string }

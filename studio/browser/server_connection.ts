@@ -107,7 +107,7 @@ export class StudioServerConnection {
 
 	private async receive(parent: AbortSignal, recovered: () => void): Promise<void> {
 		const attempt = new AbortController(), signal = AbortSignal.any([parent, attempt.signal]);
-		const requests = new StudioToolRequests(this.tools, { sourceAccess: 'edit', reviewApproval: 'user', showReview: this.showReview }, this.ui);
+		const requests = new StudioToolRequests(this.tools, this.ui, this.showReview);
 		let watchdog = setTimeout(() => attempt.abort(new Error('Studio registration timed out')), STUDIO_CONNECT_MS);
 		let admission: Promise<string>;
 		try {

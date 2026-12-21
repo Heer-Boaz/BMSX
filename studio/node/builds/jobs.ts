@@ -11,6 +11,10 @@ import { SYSTEM_ROM_NAME } from 'bmsx-sdk/toolchain/ts/rompack/system';
 const RECENT_JOBS = 50, QUEUE_LIMIT = 8, LOG_BYTES = 256 * 1024;
 type Running = { id: string; child: ChildProcess; stop?: 'cancelled' | 'interrupted'; done: Promise<void> };
 
+export function cartridgeOutput(target: string) {
+	return { cartridge: `${target}.rom`, system: `system/${SYSTEM_ROM_NAME}.rom` };
+}
+
 /** Build requests and diagnostics live only for this server session. */
 export class StudioBuildJobs {
 	private readonly jobs = new Map<string, StudioBuildJob>();
@@ -51,10 +55,14 @@ export class StudioBuildJobs {
 		try { return await result; } finally { this.admitting.delete(request.requestId); }
 	}
 
+	public async resolveTarget(target: string) {
+		if (!(await this.projects.targets()).includes(target)) throw new BuildRequestError(404, 'Unknown cartridge target');
+		return this.projects.resolveCartridge(target);
+	}
+
 	private async accept(request: StudioBuildRequest): Promise<StudioBuildJob> {
 		if (this.closing) throw new BuildRequestError(503, 'Build service is shutting down');
-		if (!(await this.projects.targets()).includes(request.target)) throw new BuildRequestError(404, 'Unknown cartridge target');
-		const project = await this.projects.resolveCartridge(request.target);
+		const project = await this.resolveTarget(request.target);
 		// Admission is synchronous from here: concurrent discovery cannot overfill the queue
 		// or admit new work after close() has stopped admission.
 		if (this.closing) throw new BuildRequestError(503, 'Build service is shutting down');
@@ -130,15 +138,15 @@ export class StudioBuildJobs {
 			});
 			if (running.stop) { this.transition(job, { state: running.stop, phase: 'Build stopped' }); return; }
 			if (status !== 0) throw new Error(`npm exited with ${status}. See the build log.`);
-			const cartridge = `${job.request.target}.rom`, system = `system/${SYSTEM_ROM_NAME}.rom`;
-			for (const file of [cartridge, system]) {
+			const output = cartridgeOutput(job.request.target);
+			for (const file of [output.cartridge, output.system]) {
 				await access(join(this.outputDirectory, file));
 				await access(join(this.outputDirectory, romCompanion(file), 'index.bin'));
 			}
 			for (const previous of this.jobs.values()) {
-				if (previous.output?.cartridge === cartridge) this.transition(previous, { output: undefined, phase: 'Replaced by a newer build' });
+				if (previous.output?.cartridge === output.cartridge) this.transition(previous, { output: undefined, phase: 'Replaced by a newer build' });
 			}
-			this.transition(job, { state: 'completed', phase: `Built ${cartridge}`, output: { cartridge, system } });
+			this.transition(job, { state: 'completed', phase: `Built ${output.cartridge}`, output });
 		} catch (error) {
 			this.transition(job, { state: 'failed', phase: 'Build failed', error: error instanceof Error ? error.message : String(error) });
 		}

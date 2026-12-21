@@ -1,16 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { StudioBuildRequest } from '../../common/studio_builds';
 import type { StudioBuildJobs } from './jobs';
 
 import { BuildRequestError } from './errors';
 
 /** The untrusted HTTP/MCP admission boundary. Internal values need no DTO revalidation. */
-export function buildRequestId(value: unknown): string {
+export function decodeRequestId(value: unknown): string {
 	if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) throw new BuildRequestError(400, 'requestId must be a UUID');
 	return value;
 }
-export function decodeBuildRequest(value: Record<string, unknown>): StudioBuildRequest {
-	const requestId = buildRequestId(value.requestId);
+export function decodeTargetRequest(value: Record<string, unknown>) {
+	const requestId = decodeRequestId(value.requestId);
 	if (typeof value.target !== 'string' || !/^[a-z0-9_-]+$/.test(value.target)) throw new BuildRequestError(400, 'Invalid cartridge target');
 	return { requestId, target: value.target };
 }
@@ -22,13 +21,13 @@ export async function handleBuildRequest(jobs: StudioBuildJobs, request: Incomin
 		if (request.method === 'GET' && route.length === 0) result = jobs.snapshot();
 		else if (request.method === 'GET' && route[0] === 'targets') result = await jobs.projects.targets();
 		else if (route[0] === 'jobs') {
-			const id = buildRequestId(route[1]);
+			const id = decodeRequestId(route[1]);
 			if (request.method === 'PUT' && route.length === 2) {
 				if (request.headers['content-type'] !== 'application/json') throw new BuildRequestError(415, 'Expected application/json');
 				const chunks: Buffer[] = []; let size = 0;
 				for await (const chunk of request) { size += chunk.length; if (size > 4096) throw new BuildRequestError(413, 'Build request is too large'); chunks.push(chunk); }
 				const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-				result = await jobs.admit(decodeBuildRequest({ ...input, requestId: id }));
+				result = await jobs.admit(decodeTargetRequest({ ...input, requestId: id }));
 			} else if (request.method === 'POST' && route[2] === 'cancel') result = await jobs.cancel(id);
 			else if (request.method === 'GET' && route[2] === 'log') result = jobs.log(id);
 			else if (request.method === 'GET' && route.length === 2) {

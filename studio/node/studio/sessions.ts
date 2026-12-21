@@ -1,9 +1,9 @@
-import type { StudioBuildJobs } from '../builds/jobs';
+import { cartridgeOutput, type StudioBuildJobs } from '../builds/jobs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
-import type { StudioBrowserSessionInfo, StudioHeadlessCloseResult, StudioHeadlessSessionInfo, StudioHeadlessStartRequest,
+import type { StudioBrowserSessionInfo, StudioHeadlessCloseResult, StudioHeadlessSessionInfo,
 	StudioHeadlessStartResult, StudioSessionDescriptor, StudioSessionInfo, StudioToolEvent, StudioToolOperation, StudioToolReply, StudioToolResult } from '../../common/studio_tools';
 import { STUDIO_HEARTBEAT_MS, STUDIO_LIVENESS_MS } from '../../common/studio_tools';
 import type { HeadlessStudio } from './headless';
@@ -14,7 +14,7 @@ type BrowserSession = { info: StudioBrowserSessionInfo; response: ServerResponse
 type HostedSession = { info: StudioHeadlessSessionInfo; host: HeadlessStudio; unlisten: () => void;
 	closing?: { discardUnsaved: boolean; completion: Promise<StudioHeadlessCloseResult> } };
 type Session = BrowserSession | HostedSession;
-type HeadlessStart = { request: StudioHeadlessStartRequest; ready: Promise<StudioHeadlessSessionInfo> };
+type HeadlessStart = { target: string; ready: Promise<StudioHeadlessSessionInfo> };
 
 /** Explicit Studio lifetimes, not agent conversations. Browser transport and hosted workspaces retain their own IO. */
 export class StudioSessions {
@@ -23,9 +23,9 @@ export class StudioSessions {
 	private closing = false;
 	private shutdown: Promise<void> | undefined;
 	public readonly incarnation = randomUUID();
-	private readonly stopBuildObservation: (() => void) | undefined;
-	public constructor(private readonly builds?: StudioBuildJobs) {
-		this.stopBuildObservation = builds?.subscribe(change => {
+	private readonly stopBuildObservation: () => void;
+	public constructor(private readonly builds: StudioBuildJobs) {
+		this.stopBuildObservation = builds.subscribe(change => {
 			for (const session of this.sessions.values()) {
 				if ('response' in session && session.info.builds && !session.buildsBlocked) session.buildsBlocked = !this.publish(session, { type: 'build-change', change });
 			}
@@ -35,35 +35,30 @@ export class StudioSessions {
 	public list(): StudioSessionInfo[] { return Array.from(this.sessions.values()).filter(session => session.info.tools).map(session => session.info); }
 
 	/** Admission survives an MCP request cancellation. Reusing its UUID reconciles one physical start, never retries it. */
-	public async startHeadless(request: StudioHeadlessStartRequest): Promise<StudioHeadlessStartResult> {
+	public async startHeadless(requestId: string, target: string): Promise<StudioHeadlessStartResult> {
 		if (this.closing) throw new Error('Studio sessions are shutting down');
-		let start = this.starts.get(request.requestId);
+		let start = this.starts.get(requestId);
 		if (start !== undefined) {
-			if (start.request.buildRequestId !== request.buildRequestId || start.request.sourceAccess !== request.sourceAccess) {
+			if (start.target !== target) {
 				throw new Error('Headless request ID already names a different Studio session');
 			}
 		} else {
-			const accepted = { ...request };
-			start = { request: accepted, ready: this.openHeadless(accepted) };
-			this.starts.set(request.requestId, start);
+			start = { target, ready: this.openHeadless(requestId, target) };
+			this.starts.set(requestId, start);
 		}
 		const info = await start.ready;
-		return this.sessions.has(info.id) ? { requestId: request.requestId, status: 'ready', session: info }
-			: { requestId: request.requestId, status: 'closed', session: info.id };
+		return this.sessions.has(info.id) ? { requestId, status: 'ready', session: info }
+			: { requestId, status: 'closed', session: info.id };
 	}
 
-	private async openHeadless(request: StudioHeadlessStartRequest): Promise<StudioHeadlessSessionInfo> {
-		if (this.builds === undefined) throw new Error('This server has no workspace build service');
+	private async openHeadless(requestId: string, target: string): Promise<StudioHeadlessSessionInfo> {
+		const project = await this.builds.resolveTarget(target);
+		const output = cartridgeOutput(target);
 		const { HeadlessStudio } = await import('./headless');
-		const job = this.builds.get(request.buildRequestId);
-		if (!job?.output) throw new Error('Headless Studio requires a completed build that has not been replaced.');
-		const systemRomPath = join(this.builds.outputDirectory, job.output.system);
-		const cartridgeRomPath = join(this.builds.outputDirectory, job.output.cartridge);
 		if (this.closing) throw new Error('Studio sessions are shutting down');
-		const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: job.request.target, tools: true, builds: false,
-			requestId: request.requestId, buildRequestId: request.buildRequestId, sourceAccess: request.sourceAccess, reviewApproval: 'agent' };
-		const host = await HeadlessStudio.open({ workspaceRoot: this.builds.projects.root, project: job.project, systemRomPath,
-			cartridgeRomPath, sourceAccess: request.sourceAccess, recoveryIdentity: request.requestId });
+		const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: target, tools: true, builds: false, requestId };
+		const host = await HeadlessStudio.open({ workspaceRoot: this.builds.projects.root, project, recoveryIdentity: requestId,
+			systemRomPath: join(this.builds.outputDirectory, output.system), cartridgeRomPath: join(this.builds.outputDirectory, output.cartridge) });
 		if (this.closing) { await host.shutdown(); throw new Error('Studio sessions are shutting down'); }
 		if (host.closed) throw new Error('Headless Studio exited during startup');
 		const session: HostedSession = { info, host, unlisten: undefined };
@@ -101,16 +96,16 @@ export class StudioSessions {
 		if (pathname === '/__bmsx__/studio/connect') {
 			const descriptor = body as StudioSessionDescriptor;
 			const session: BrowserSession = { info: { title: descriptor.title, url: descriptor.url, tools: descriptor.tools, builds: descriptor.builds,
-				id: randomUUID(), kind: 'browser', sourceAccess: 'edit', reviewApproval: 'user' }, response,
+				id: randomUUID(), kind: 'browser' }, response,
 				lifetime: new AbortController(), requests: new Map(), timer: undefined, sequence: 0, awaiting: false, sentAt: 0, buildsBlocked: false };
 			const disconnect = () => this.retire(session);
 			response.once('close', disconnect); response.once('error', disconnect);
 			if (this.closing || response.destroyed) { response.end(); return; }
 			this.sessions.set(session.info.id, session);
 			response.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
-			this.publish(session, { type: 'connected', session: session.info.id, server: this.incarnation, builds: session.info.builds ? this.builds!.snapshot() : undefined });
+			this.publish(session, { type: 'connected', session: session.info.id, server: this.incarnation, builds: session.info.builds ? this.builds.snapshot() : undefined });
 			response.on('drain', () => {
-				if (session.buildsBlocked) session.buildsBlocked = !this.publish(session, { type: 'build-snapshot', snapshot: this.builds!.snapshot() });
+				if (session.buildsBlocked) session.buildsBlocked = !this.publish(session, { type: 'build-snapshot', snapshot: this.builds.snapshot() });
 			});
 			session.timer = setInterval(() => {
 				if (session.awaiting) {
@@ -195,7 +190,7 @@ export class StudioSessions {
 	public close(): Promise<void> {
 		if (this.shutdown !== undefined) return this.shutdown;
 		this.closing = true;
-		this.stopBuildObservation?.();
+		this.stopBuildObservation();
 		for (const session of this.sessions.values()) {
 			if ('response' in session) { this.retire(session); session.response.end(); }
 		}

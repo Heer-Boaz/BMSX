@@ -1,4 +1,4 @@
-import type { StudioHeadlessCloseResult, StudioSourceAccess, StudioToolOperation, StudioToolResult } from '../../common/studio_tools';
+import type { StudioHeadlessCloseResult, StudioToolOperation, StudioToolResult } from '../../common/studio_tools';
 import type { StudioProjectAdmission } from '../../common/studio_projects';
 import type { WorkspaceDirectoryEntry, WorkspaceRecord } from '../../workspace/record_provider';
 
@@ -22,7 +22,6 @@ export type HeadlessStudioOptions = {
 	readonly systemRomPath: string;
 	readonly cartridgeRomPath: string;
 	readonly recoveryIdentity: string;
-	readonly sourceAccess: StudioSourceAccess;
 };
 
 export type HeadlessStudioRequest =

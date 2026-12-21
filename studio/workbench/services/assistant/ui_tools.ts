@@ -30,9 +30,9 @@ export class StudioUiService {
 	}
 
 	public get canControl(): boolean { return this.input !== undefined; }
-	public open(allowInput: boolean): StudioUiContext {
+	public open(): StudioUiContext {
 		this.lifetime.signal.throwIfAborted();
-		return new StudioUiContext(this, allowInput, this.lifetime.signal);
+		return new StudioUiContext(this, this.lifetime.signal);
 	}
 
 	public async capture(signal: AbortSignal): Promise<Capture> {
@@ -126,7 +126,7 @@ export class StudioUiService {
 /** Receipts retain only the latest image geometry, not an unbounded screenshot history. */
 export class StudioUiContext {
 	private capture: (CaptureGeometry & { receipt: string }) | undefined;
-	public constructor(private readonly ui: StudioUiService, private readonly allowInput: boolean, private readonly lifetime: AbortSignal) {}
+	public constructor(private readonly ui: StudioUiService, private readonly lifetime: AbortSignal) {}
 	public async execute(name: string, input: unknown, signal: AbortSignal) {
 		const request = decodeStudioUiRequest(name, input);
 		const deadline = AbortSignal.any([signal, this.lifetime, AbortSignal.timeout(15000)]);
@@ -137,9 +137,8 @@ export class StudioUiContext {
 			const receipt = crypto.randomUUID();
 			this.capture = { width: capture.image.width, height: capture.image.height, receipt };
 			return { kind: 'image' as const, data: { capture: receipt, width: capture.image.width, height: capture.image.height,
-				presentation: capture.presentation, inputAllowed: this.allowInput && this.ui.canControl }, images: [capture.image.imageUrl] };
+				presentation: capture.presentation, inputAllowed: this.ui.canControl }, images: [capture.image.imageUrl] };
 		}
-		if (!this.allowInput) throw new StudioToolInputError('UI input requires sourceAccess=edit and reviewApproval=agent; it cannot bypass user review.');
 		if (this.capture === undefined || request.capture !== this.capture.receipt) throw new StudioToolInputError('Use this context\'s latest UI capture receipt.');
 		return { kind: 'input' as const, data: await this.ui.control(this.capture, request.steps, deadline) };
 	}

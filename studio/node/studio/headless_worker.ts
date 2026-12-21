@@ -66,8 +66,7 @@ class HeadlessStudioRuntime {
 			editorTextModelService, new RemoteInput(this.machine.input, this.clock, this.machine.input.dispatchEditingKey.bind(this.machine.input),
 				event => editor.dispatchPointer(event), event => editor.dispatchWheel(event)));
 		this.machine.systemOutput.flush(this.machine.runtime, this.machine.logOutput);
-		this.requests = new StudioToolRequests(this.workbench.tools,
-			{ sourceAccess: options.sourceAccess, reviewApproval: 'agent' }, this.ui);
+		this.requests = new StudioToolRequests(this.workbench.tools, this.ui);
 		this.machine.runtime.frameScheduler.clearQueuedTime();
 		this.machine.frameSession.currentTimeMs = this.clock.now();
 		this.frameLoop = new RealtimeHeadlessFrameLoop(this.clock, HEADLESS_DEFAULT_FRAME_INTERVAL_MS).start(currentTime => {
