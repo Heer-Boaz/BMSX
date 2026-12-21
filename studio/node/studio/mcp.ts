@@ -11,6 +11,7 @@ import { imageDataUrlContent } from 'bmsx-hosts/common/image';
 import type { StudioToolDefinition, StudioToolResult } from '../../common/studio_tools';
 import type { StudioSessions, StudioWorkspace } from './sessions';
 import { STUDIO_UI_TOOLS } from '../../workbench/services/assistant/ui_tool_protocol';
+import { argumentMismatch } from '../../workbench/services/assistant/tool_input';
 
 const INSTRUCTIONS = 'One BMSX Studio server hosts multiple workspaces. There is no active workspace. '
 	+ 'Use studio_list_workspaces to match the intended checkout and studio_list_sessions to find an existing session there. '
@@ -50,18 +51,20 @@ const WORKSPACE_TOOLS = [
 ] satisfies Tool[];
 
 type Context = { session: string; lifetime: AbortController };
+/** The argument names a published schema admits, read once per tool. */
+type ToolFields = { readonly declared: readonly string[]; readonly required: readonly string[]; readonly closed: boolean };
+const NO_FIELDS: readonly string[] = [];
 type Client = { server: Server; transport: StreamableHTTPServerTransport; contexts: Map<string, Context>; lifetime: AbortController };
 
 /** Official MCP transport/protocol; domain schemas and admission remain owned by Studio. */
 export class StudioMcpApi {
 	private readonly clients = new Map<string, Client>();
 	private readonly tools: Tool[];
-	private readonly names: Set<string>;
+	private readonly fields: Map<string, ToolFields>;
 	private closing = false;
 	public constructor(private readonly sessions: StudioSessions, definitions: readonly StudioToolDefinition[],
 		private readonly workspaces: ReadonlyMap<string, StudioWorkspace>, private readonly projects?: WorkspaceProjects) {
 		definitions = [...definitions, ...STUDIO_UI_TOOLS];
-		this.names = new Set(definitions.map(tool => tool.name));
 		const workspace = { type: 'string', enum: [...workspaces.keys()], description: 'Checkout name from studio_list_workspaces.' };
 		this.tools = [
 			...MANAGEMENT_TOOLS,
@@ -73,6 +76,11 @@ export class StudioMcpApi {
 					properties: { toolContext: { type: 'string', description: 'Context returned by studio_open_context.' }, ...tool.inputSchema.properties },
 					required: ['toolContext', ...tool.inputSchema.required] } })),
 		];
+		this.fields = new Map(this.tools.map(({ name, inputSchema: schema }) => [name, {
+			declared: schema.properties === undefined ? NO_FIELDS : Object.keys(schema.properties),
+			required: schema.required === undefined ? NO_FIELDS : schema.required,
+			closed: schema.additionalProperties === false,
+		}]));
 	}
 
 	/** Host, Origin and bearer capability are authorized by the existing server before this call. */
@@ -108,6 +116,11 @@ export class StudioMcpApi {
 	private async call(client: Client, name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> {
 		try {
 			signal.throwIfAborted();
+			// Every tool admits argument names against the schema it published, before its own decoding.
+			const fields = this.fields.get(name);
+			if (fields === undefined) throw new Error(`Unknown Studio tool: ${name}`);
+			const mismatch = argumentMismatch(Object.keys(input), fields.declared, fields.required, fields.closed);
+			if (mismatch !== undefined) throw new Error(mismatch);
 			if (name === 'studio_list_workspaces') {
 				const workspaces = Array.from(this.workspaces.values(), ({ name, buildJobs }) => ({ workspace: name, root: buildJobs.projects.root }));
 				return toolResult({ success: true, data: { workspaces } });
@@ -157,7 +170,6 @@ export class StudioMcpApi {
 				}
 				return toolResult(await this.sessions.invoke(context.session, { type: 'review', context: input.toolContext, review: input.review }, operationSignal));
 			}
-			if (!this.names.has(name)) throw new Error(`Unknown Studio tool: ${name}`);
 			const { toolContext: id, ...argumentsValue } = input;
 			return toolResult(await this.sessions.invoke(context.session, { type: 'call', context: id as string, name, arguments: argumentsValue }, operationSignal));
 		} catch (error) { return { isError: true, content: [{ type: 'text', text: String(error) }] }; }

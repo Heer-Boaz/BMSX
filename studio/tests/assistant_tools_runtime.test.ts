@@ -154,5 +154,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 	await t.test('a tool refuses another target and an unknown tool', async () => {
 		await assert.rejects(tool('studio_pause_runtime', { target: 'not-this-target' }));
 		await assert.rejects(tool('studio_no_such_tool'), /Unknown Studio tool/);
+		await assert.rejects(tool('studio_pause_runtime', { runtime: target }), /Unknown argument runtime; missing target; expected target\./,
+			'a misnamed argument is named back');
 	});
 });
