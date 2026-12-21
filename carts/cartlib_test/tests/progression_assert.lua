@@ -3,6 +3,29 @@ local events<const> = require('cartlib/event_emitter')
 return {
 	kind = 'unit',
 	tests = {
+		thresholds = function()
+			local rounds<const> = { { key = 'round', min = 4, max = 6 }, { key = 'locked', equals = false } }
+			local program<const>, filters<const> = progression.compile_program({
+				rules = { { on = 'cup.start', when_all = rounds, apply = { { op = 'count' } } } },
+				filters = { rounds, { { key = 'round', min = 4 } }, { { key = 'round', max = 6 } } },
+				handlers = { count = function(ctx) ctx.starts = ctx.starts + 1 end },
+			})
+			local ctx<const> = { starts = 0 }
+			progression.mount(ctx, program)
+			assert(not progression.matches(ctx, filters[2]) and not progression.matches(ctx, filters[3]))
+			for round = 3, 7 do
+				progression.set(ctx, 'round', round)
+				assert(progression.matches(ctx, filters[2]) == (round >= 4))
+				assert(progression.matches(ctx, filters[3]) == (round <= 6))
+				assert(progression.matches(ctx, filters[1]) == (round >= 4 and round <= 6))
+				events:emit('cup.start', ctx, {})
+			end
+			assert(ctx.starts == 3)
+			progression.set(ctx, 'round', 4)
+			progression.set(ctx, 'locked', true)
+			assert(not progression.matches(ctx, filters[1]))
+			progression.unmount(ctx)
+		end,
 		session = function()
 
 

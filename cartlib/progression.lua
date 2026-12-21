@@ -36,7 +36,7 @@
 -- 3. RULE ANATOMY.
 --    Each rule is a table with these fields:
 --      on          — event name (required); the event that can fire this rule
---      when_all    — array of conditions ({key, equals}) that must
+--      when_all    — array of state conditions that must
 --                    all be true on the state for the rule to fire
 --      when_event  — event-matcher spec (see event_matcher.lua) filtering event
 --                    payload fields
@@ -45,7 +45,11 @@
 --      apply_once  — if true, commands fire only once per progression state
 --
 -- 4. CONDITIONS.
---    Conditions have one representation: { key = 'key_name', equals = true }.
+--    when_all and filters require every comparison to match:
+--      { key = 'unlocked', equals = true }
+--      { key = 'round', min = 4, max = 6 }
+--    Numeric bounds are inclusive and either may be omitted. An unset key
+--    matches equals = false, but never matches a numeric bound.
 --    Query filters must be listed in compile_program().filters. The compiler
 --    returns their runtime handles in the same order without modifying the
 --    authored condition tables.
@@ -78,6 +82,8 @@ local intern_key<const> = function(program, key)
 	return key_idx
 end
 
+local comparisons<const> = { 'equals', 'min', 'max' }
+
 local compile_predicates<const> = function(program, predicates_by_source, source)
 	if source == nil then
 		return empty_list
@@ -88,22 +94,36 @@ local compile_predicates<const> = function(program, predicates_by_source, source
 	end
 	compiled = {}
 	predicates_by_source[source] = compiled
+	local count = 0
 	for i = 1, #source do
 		local condition<const> = source[i]
-		local out_index<const> = i * 2
-		compiled[out_index - 1] = intern_key(program, condition.key)
-		compiled[out_index] = condition.equals
+		local slot<const> = intern_key(program, condition.key)
+		for j = 1, #comparisons do
+			local op<const> = comparisons[j]
+			local value<const> = condition[op]
+			if value ~= nil then
+				compiled[count + 1] = slot
+				compiled[count + 2] = op
+				compiled[count + 3] = value
+				count = count + 3
+			end
+		end
 	end
 	return compiled
 end
 
 local eval_predicates<const> = function(values, predicates)
-	for i = 1, #predicates, 2 do
-		local left = values[predicates[i]]
-		if left == nil then
-			left = false
-		end
-		if left ~= predicates[i + 1] then
+	for i = 1, #predicates, 3 do
+		local left<const> = values[predicates[i]]
+		local op<const> = predicates[i + 1]
+		local right<const> = predicates[i + 2]
+		if op == 'equals' then
+			if (left or false) ~= right then return false end
+		elseif left == nil then
+			return false
+		elseif op == 'min' then
+			if left < right then return false end
+		elseif left > right then
 			return false
 		end
 	end

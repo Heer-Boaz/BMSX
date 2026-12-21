@@ -15,7 +15,10 @@ const INPUT_ON: readonly FieldTemplate[] = [{ name: 'press', value: "'a[jp]'" },
 	{ name: 'release', value: "'a[jr]'" }, { name: 'custom', value: '{}' }, { name: 'combo', value: "{ steps = { 'a[jp]', 'a[jp]' } }" }];
 const INPUT_GO: readonly FieldTemplate[] = ['press', 'hold', 'release', 'combo'].map(name => ({ name, value: "{ ['effect.trigger'] = 'effect' }" }));
 const WHEN: readonly FieldTemplate[] = [{ name: 'mode', value: "{ tag = 'mode' }" }];
-const CONDITION: readonly FieldTemplate[] = [{ name: 'key', value: "'flag'" }, { name: 'equals', value: 'true' }];
+const CONDITION: readonly FieldTemplate[] = [
+	{ name: 'key', value: "'flag'" }, { name: 'equals', value: 'true' },
+	{ name: 'min', value: '0' }, { name: 'max', value: '0' },
+];
 const SET: readonly FieldTemplate[] = [{ name: 'key', value: "'flag'" }, { name: 'value', value: 'true' }];
 const CUSTOM: readonly FieldTemplate[] = [{ name: 'name', value: "'custom'" }, { name: 'pattern', value: "'a[jp]'" }];
 const MODE: readonly FieldTemplate[] = [{ name: 'path', value: "'/state'" }, { name: 'tag', value: "'mode'" }, { name: 'not', value: 'false' }];
