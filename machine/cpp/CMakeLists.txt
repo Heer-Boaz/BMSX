@@ -372,6 +372,9 @@ target_include_directories(bmsx_core PUBLIC
 
 target_include_directories(bmsx_core SYSTEM PRIVATE ../../third_party/fast_float/include)
 target_link_libraries(bmsx_core PUBLIC bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
+if(WIN32)
+	target_link_libraries(bmsx_core PUBLIC mincore)
+endif()
 
 if(BMSX_DIAGNOSTIC_APU)
 	target_compile_definitions(bmsx_core PUBLIC BMSX_DIAGNOSTIC_APU=1)
@@ -414,7 +417,6 @@ add_library(bmsx_host_support STATIC
 	${SCALABLE_FONT_PIXELS}
 	common/vector.cpp
 	common/byte_hex_string.cpp
-	common/mmap_file.cpp
 	audio/output_resampler.cpp
 	render/shared/software_pixels.cpp
 	render/backend/backend.cpp
@@ -682,7 +684,6 @@ if(BMSX_BUILD_TESTS)
 
 	add_executable(bmsx_monitor_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/monitor_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
 		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	)
 	target_link_libraries(bmsx_monitor_runner PRIVATE bmsx_host_support bmsx_rom_image)
@@ -691,7 +692,6 @@ if(BMSX_BUILD_TESTS)
 	# Rewind and replay: tests/conformance/runtime_replay.
 	add_executable(bmsx_runtime_replay_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/runtime_replay_conformance_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
 		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
 	)
 	target_link_libraries(bmsx_runtime_replay_conformance_runner PRIVATE bmsx_host_support bmsx_rom_image)

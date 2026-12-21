@@ -1,7 +1,7 @@
 #pragma once
 
 #include "bmsx_libretro.h"
-#include "common/mmap_file.h"
+#include "machine/memory/guest_space.h"
 #include "libretro_state.h"
 #include "machine/devices/cartridge/contracts.h"
 #include "machine/devices/input/contracts.h"
@@ -17,8 +17,6 @@ namespace bmsx {
 
 class LibretroContent final {
 private:
-	MmapFile m_systemRomFile;
-	MmapFile m_cartridgePackageFile;
 	std::optional<LibretroMediaIdentity> m_mediaIdentity;
 
 public:
@@ -30,9 +28,8 @@ public:
 
 private:
 	LibretroContent(
-		MmapFile&& systemRomFile,
+		GuestSpace&& space,
 		RomImage systemRomImage,
-		MmapFile&& cartridgePackageFile,
 		std::optional<CartridgePackage> cartridgePackage,
 		InputControllerInputSource& input);
 

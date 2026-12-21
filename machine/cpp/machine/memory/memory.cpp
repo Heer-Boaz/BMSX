@@ -108,32 +108,16 @@ inline bool addressRangeWithin(uint32_t addr, uint32_t base, size_t size, size_t
 
 } // namespace
 
-Memory::Memory(const MemoryInit& init, u32 ramByteCount)
-	: m_ramByteCount(ramByteCount), m_ram(m_space.commit(RAM_BASE, ramByteCount + RAM_HOST_TAIL_BYTES))
+Memory::Memory(MemoryInit&& init, u32 ramByteCount)
+	: m_space(std::move(init.space)), m_ramByteCount(ramByteCount), m_ram(m_space.commit(RAM_BASE, ramByteCount + RAM_HOST_TAIL_BYTES))
 	, m_ramBusEnd(RAM_BASE + ramByteCount)
-	, m_systemRom(installRom(SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE, init.systemRom))
-	, m_cartridgeController(installCartridge(init.cartridge))
+	, m_systemRom(init.systemRom)
+	, m_cartridgeController(init.cartridge)
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
 	, m_ioReadHandlers(IO_SLOT_COUNT)
 	, m_ioWriteHandlers(IO_SLOT_COUNT) {
 	m_ioWriteHandlers[IO_SYS_BUS_FAULT_ACK_SLOT] = { this, &Memory::onBusFaultAckWriteThunk };
 	clearBusFault();
-}
-
-// A ROM is installed at its guest address: its bytes, then nothing.
-Span<const u8> Memory::installRom(u32 address, u32 windowBytes, std::span<const u8> rom) {
-	const size_t byteCount = std::min<size_t>(rom.size(), windowBytes);
-	u8* const target = m_space.commit(address, byteCount);
-	if (byteCount) std::memcpy(target, rom.data(), byteCount);
-	return Span<const u8>(target, byteCount);
-}
-
-std::optional<CartridgeCardMedia> Memory::installCartridge(std::optional<CartridgeCardMedia> media) {
-	if (media && media->rom) {
-		const auto installed = installRom(CART_ROM_BASE, CART_ROM_SIZE, *media->rom);
-		media->rom = std::span<const u8>(installed.data(), installed.size());
-	}
-	return media;
 }
 
 void Memory::setRamBusEnd(u32 end) {

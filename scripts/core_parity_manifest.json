@@ -133,11 +133,6 @@
 			"reason": "native_only_instrumented_apu_wall_clock"
 		},
 		{
-			"pattern": "machine/cpp/common/mmap_file.*",
-			"category": "host",
-			"reason": "native_host_memory_mapped_file"
-		},
-		{
 			"pattern": "machine/cpp/common/primitives.h",
 			"category": "language",
 			"reason": "native_primitive_aliases_and_shared_includes"

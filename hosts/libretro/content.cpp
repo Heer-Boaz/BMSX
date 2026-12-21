@@ -18,7 +18,7 @@
 namespace bmsx {
 namespace {
 
-constexpr const char* kReleaseSystemRomName = "bmsx-bios.rom";
+constexpr const char* kSystemRomName = "bmsx-bios.rom";
 
 std::optional<CartridgeCardMedia> makeCartridgeMedia(const std::optional<CartridgePackage>& package) {
 	if (!package) return std::nullopt;
@@ -28,20 +28,16 @@ std::optional<CartridgeCardMedia> makeCartridgeMedia(const std::optional<Cartrid
 } // namespace
 
 LibretroContent::LibretroContent(
-	MmapFile&& systemRomFile,
+	GuestSpace&& space,
 	RomImage loadedSystemRomImage,
-	MmapFile&& cartridgePackageFile,
 	std::optional<CartridgePackage> loadedCartridgePackage,
 	InputControllerInputSource& input
 )
-	: m_systemRomFile(std::move(systemRomFile))
-	, m_cartridgePackageFile(std::move(cartridgePackageFile))
-	, systemRomImage(loadedSystemRomImage)
+	: systemRomImage(loadedSystemRomImage)
 	, cartridgePackage(std::move(loadedCartridgePackage))
 	, runtime(
 		RuntimeOptions{
-			systemRomImage.bytes,
-			makeCartridgeMedia(cartridgePackage),
+			{std::move(space), systemRomImage.bytes, makeCartridgeMedia(cartridgePackage)},
 			PSX_MACHINE_SPEC,
 		},
 		input)
@@ -57,14 +53,14 @@ const LibretroMediaIdentity& LibretroContent::mediaIdentity() {
 		XXH3_state_t hash;
 		XXH3_INITSTATE(&hash);
 		XXH3_128bits_reset(&hash);
-		const auto append = [&](const MmapFile& file) {
+		const auto append = [&](std::span<const u8> file) {
 			u8 size[sizeof(u32)];
 			writeLE32(size, static_cast<u32>(file.size()));
 			XXH3_128bits_update(&hash, size, sizeof(size));
 			XXH3_128bits_update(&hash, file.data(), file.size());
 		};
-		append(m_systemRomFile);
-		append(m_cartridgePackageFile);
+		append(systemRomImage.bytes);
+		append(cartridgePackage ? cartridgePackage->bytes : std::span<const u8>{});
 		XXH128_canonical_t digest;
 		XXH128_canonicalFromHash(&digest, XXH3_128bits_digest(&hash));
 		auto& bytes = m_mediaIdentity.emplace();
@@ -92,18 +88,10 @@ std::unique_ptr<LibretroContent> loadLibretroContent(
 		if (last != '/' && last != '\\') {
 			path.push_back('/');
 		}
-		path.append(kReleaseSystemRomName);
-		MmapFile mapped;
-		if (!mapped.open(path)) {
-			logging.log(
-				RETRO_LOG_ERROR,
-				"[BMSX] Failed to load system ROM: %s\n",
-				path.c_str());
-			return {};
-		}
-		const RomImage systemRomImage = parseSystemRomImage(
-			mapped.data(),
-			mapped.size());
+		path.append(kSystemRomName);
+		GuestSpace space;
+		const auto bios = space.mapRom(SYSTEM_ROM_BASE, path);
+		const RomImage systemRomImage = parseSystemRomImage(bios.data(), bios.size());
 #if defined(__GLIBC__)
 		malloc_trim(0);
 #endif
@@ -112,16 +100,12 @@ std::unique_ptr<LibretroContent> loadLibretroContent(
 			"[BMSX] System ROM loaded from: %s\n",
 			path.c_str());
 
-		MmapFile cartridgePackageFile;
 		std::optional<CartridgePackage> cartridgePackage;
 		const std::string beforeLoad = memSnapshotLine("libretro:before_loadRom");
 		if (!beforeLoad.empty()) logging.log(RETRO_LOG_INFO, "%s\n", beforeLoad.c_str());
 		if (!cartridgePath.empty()) {
-			if (!cartridgePackageFile.open(cartridgePath)) {
-				logging.log(RETRO_LOG_ERROR, "Failed to map the cartridge\n");
-				return {};
-			}
-			cartridgePackage = parseCartridgePackage(cartridgePackageFile.data(), cartridgePackageFile.size());
+			const auto bytes = space.mapRom(CART_ROM_BASE, cartridgePath);
+			cartridgePackage = parseCartridgePackage(bytes.data(), bytes.size());
 		}
 #if defined(__GLIBC__)
 		malloc_trim(0);
@@ -130,9 +114,8 @@ std::unique_ptr<LibretroContent> loadLibretroContent(
 		if (!afterLoad.empty()) logging.log(RETRO_LOG_INFO, "%s\n", afterLoad.c_str());
 		logging.log(RETRO_LOG_INFO, "Cartridge package admitted\n");
 		return std::unique_ptr<LibretroContent>(new LibretroContent(
-			std::move(mapped),
+			std::move(space),
 			systemRomImage,
-			std::move(cartridgePackageFile),
 			std::move(cartridgePackage),
 			input));
 	} catch (const std::exception& error) {

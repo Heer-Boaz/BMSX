@@ -6,15 +6,12 @@
 namespace bmsx {
 
 Runtime::Runtime(
-	const RuntimeOptions& options,
+	RuntimeOptions&& options,
 	InputControllerInputSource& input
 	)
 	: timing(options.machineModel)
 	, history(*this, input)
-	, m_memory(MemoryInit{
-		options.systemRomBytes,
-		options.cartridge
-	}, options.machineModel.ramBytes)
+	, m_memory(std::move(options.memory), options.machineModel.ramBytes)
 	, machine(m_memory, history.input, options.machineModel)
 {
 	machine.memory.clearIoSlots();

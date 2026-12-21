@@ -43,7 +43,7 @@ public:
 	friend void applyRuntimeCheckpointState(Runtime& runtime, const RuntimeCheckpointState& state, RuntimeRestoreOrigin origin);
 
 	Runtime(
-		const RuntimeOptions& options,
+		RuntimeOptions&& options,
 		InputControllerInputSource& input
 	);
 	~Runtime();

@@ -1,7 +1,6 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
-#include <iterator>
 #include <algorithm>
 #include <optional>
 #include <sstream>
@@ -61,12 +60,6 @@ private:
 	mutable size_t lineSamples = 0;
 };
 
-std::vector<u8> readRom(const std::string& path) {
-	std::ifstream file(path, std::ios::binary);
-	if (!file) throw std::runtime_error("cannot open " + path);
-	return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-}
-
 std::string outcome(std::string argument) {
 	ScriptedInput input;
 	const bool sound = argument.ends_with("+sound");
@@ -96,8 +89,8 @@ std::string outcome(std::string argument) {
 	}
 	const std::string program = argument.substr(0, at);
 	const size_t comma = program.find(',');
-	const std::vector<u8> rom = readRom(program.substr(0, comma));
-	std::vector<u8> cartRom;
+	GuestSpace space;
+	const auto rom = space.mapRom(SYSTEM_ROM_BASE, program.substr(0, comma));
 	std::optional<CartridgeCardMedia> cartridge;
 	if (comma != std::string::npos) {
 		std::string card = program.substr(comma + 1);
@@ -108,12 +101,11 @@ std::string outcome(std::string argument) {
 			card.resize(ram);
 		}
 		if (!card.empty()) {
-			cartRom = readRom(card);
-			media.rom = std::span<const u8>(cartRom);
+			media.rom = space.mapRom(CART_ROM_BASE, card);
 		}
 		cartridge = media;
 	}
-	Runtime runtime({rom, cartridge, PSX_MACHINE_SPEC}, input);
+	Runtime runtime({{std::move(space), rom, cartridge}, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& cpu = runtime.machine.cpu;
 	// Whole frames through the scheduler a host uses; it completes frames for as long

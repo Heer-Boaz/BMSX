@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
+#include <string>
 
 #include "common/primitives.h"
 
@@ -14,9 +16,13 @@ class GuestSpace {
 public:
 	GuestSpace();
 	~GuestSpace();
+	GuestSpace(GuestSpace&& other) noexcept;
 	GuestSpace(const GuestSpace&) = delete;
 	GuestSpace& operator=(const GuestSpace&) = delete;
 
+	// Map a file once, before parsing it. Moving the reservation to Memory
+	// preserves every view into the ROM.
+	std::span<const u8> mapRom(u32 address, const std::string& path);
 	u8* base() const { return m_base; }
 	// Back [address, address + byteCount) with zeroed, writable memory.
 	u8* commit(u32 address, size_t byteCount);

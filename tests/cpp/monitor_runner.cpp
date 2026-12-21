@@ -1,4 +1,4 @@
-#include "common/mmap_file.h"
+#include "machine/memory/guest_space.h"
 #include "cartridge_media.h"
 #include "machine/runtime/runtime.h"
 #include "render/backend/backend.h"
@@ -30,13 +30,14 @@ void require(bool condition, const char* message) {
 int main(int argc, char** argv) {
 	try {
 		require(argc == 4, "Usage: monitor_runner SYSTEM_ROM CART_ROM SCRIPT");
-		bmsx::MmapFile bios, cartFile;
-		require(bios.open(argv[1]) && cartFile.open(argv[2]), "media must map");
+		bmsx::GuestSpace space;
+		const auto bios = space.mapRom(bmsx::SYSTEM_ROM_BASE, argv[1]);
+		const auto cartFile = space.mapRom(bmsx::CART_ROM_BASE, argv[2]);
 		const auto system = bmsx::parseSystemRomImage(bios.data(), bios.size());
 		const auto cart = bmsx::parseCartridgePackage(cartFile.data(), cartFile.size());
 		ConsoleInput input;
-		bmsx::Runtime runtime(bmsx::RuntimeOptions{system.bytes,
-			bmsx::cartridgeMediaFromPackage(cart), bmsx::PSX_MACHINE_SPEC}, input);
+		bmsx::Runtime runtime({{std::move(space), system.bytes, bmsx::cartridgeMediaFromPackage(cart)},
+			bmsx::PSX_MACHINE_SPEC}, input);
 		auto& gpu = runtime.machine.gxGpu;
 		bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 		runtime.boot();

@@ -31,6 +31,7 @@ struct MemorySaveState : MemoryBusState {
 };
 
 struct MemoryInit {
+	GuestSpace space;
 	std::span<const u8> systemRom;
 	std::optional<CartridgeCardMedia> cartridge;
 };
@@ -52,7 +53,7 @@ public:
 	using IoDmaWritePrefixHandler = void (*)(void* context, const u32* words, u32 count);
 	using IoDmaMappedWritePrefixHandler = void (*)(void*, Span<const u8> littleEndianBytes);
 
-	Memory(const MemoryInit& init, u32 ramByteCount);
+	Memory(MemoryInit&& init, u32 ramByteCount);
 
 	CartridgeController& cartridgeController() { return m_cartridgeController; }
 	const CartridgeController& cartridgeController() const { return m_cartridgeController; }
@@ -174,8 +175,6 @@ private:
 	std::vector<IoWriteBinding> m_ioWriteHandlers;
 	std::vector<IoDmaPrefixBinding> m_ioDmaPrefixes;
 	IoDmaPrefixBinding* findIoDmaPrefix(int slot);
-	Span<const u8> installRom(u32 address, u32 windowBytes, std::span<const u8> rom);
-	std::optional<CartridgeCardMedia> installCartridge(std::optional<CartridgeCardMedia> media);
 	mutable uint32_t m_busFaultCode = BUS_FAULT_NONE;
 	mutable uint32_t m_busFaultAddr = 0;
 	mutable uint32_t m_busFaultAccess = 0;
