@@ -30,7 +30,7 @@ export async function buildWithStudio(project, target) {
 		const [rebound] = await once(get(origin, { headers: { Host: 'untrusted.invalid:' + new URL(origin).port } }), 'response');
 		rebound.resume();
 		assert.equal(rebound.statusCode, 403);
-		const sessionUrl = origin + '/__bmsx__/session';
+		const sessionUrl = origin + '/__bmsx__/mcp/session';
 		assert.equal((await fetch(sessionUrl, { headers: { Origin: 'https://other.invalid', 'X-BMSX-Client': 'studio' } })).status, 403);
 		assert.equal((await fetch(sessionUrl)).status, 403);
 		assert.equal((await fetch(origin + '/__bmsx__/mcp')).status, 401);
@@ -43,24 +43,25 @@ export async function buildWithStudio(project, target) {
 		const native = join(kit, 'node/server/bin', `process-scope-${process.platform}-${process.arch}${process.platform === 'win32' ? '.exe' : ''}`);
 		assert.equal(html.includes('&quot;assistant&quot;:'), existsSync(native));
 		const helper = join(kit, bin['bmsx-studio-mcp-headers']);
-		const headers = JSON.parse(execFileSync(process.execPath, [helper, origin], { cwd: project, env }));
+		const headers = JSON.parse(execFileSync(process.execPath, [helper, origin], { cwd: dirname(project), env }));
 		await client.connect(new StreamableHTTPClientTransport(new URL('/__bmsx__/mcp', origin), { requestInit: { headers } }));
 		const call = async (name, args) => {
 			const reply = await client.callTool({ name, arguments: args });
 			assert.ok(!reply.isError, reply.content[0].text);
 			return reply.structuredContent.result;
 		};
+		const { workspaces: [{ workspace }] } = await call('studio_list_workspaces', {});
 		// The project built the ROM before Studio started. There is no build job to look up.
-		const { session } = await call('studio_start_headless', { requestId: crypto.randomUUID(), target });
+		const { session } = await call('studio_start_headless', { workspace, requestId: crypto.randomUUID(), target });
 		await call('studio_close_headless', { session: session.id, discardUnsaved: false });
 		const requestId = crypto.randomUUID();
-		await call('studio_build_cart', { requestId, target });
+		await call('studio_build_cart', { workspace, requestId, target });
 		let build;
 		const deadline = AbortSignal.timeout(30000);
 		do {
 			deadline.throwIfAborted();
 			await delay(150);
-			build = await call('studio_read_build', { requestId, log: true });
+			build = await call('studio_read_build', { workspace, requestId, log: true });
 		} while (build.job.state === 'running' || build.job.state === 'queued');
 		assert.equal(build.job.state, 'completed', build.log);
 	} finally {

@@ -14,7 +14,7 @@ export class StudioHttpSession {
 			const pending = fetch(`${this.baseUrl}/__bmsx__/session`, { headers: { 'X-BMSX-Client': 'studio' }, cache: 'no-store', signal: AbortSignal.timeout(STUDIO_CONNECT_MS) })
 				.then(async response => {
 					if (!response.ok) throw new StudioAdmissionError(response.status, await response.text());
-					return (await response.json()).workspaceToken as string;
+					return (await response.json()).token as string;
 				}).catch(error => { this.expire(pending); throw error; });
 			this.pending = pending;
 		}

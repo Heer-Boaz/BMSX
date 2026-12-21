@@ -11,7 +11,7 @@ const execute = promisify(execFile);
 const id = { type: 'string', description: 'The caller-created request UUID. Reuse it to reconcile uncertain admission; do not create another build.' };
 export const BUILD_TOOLS = [
 	{ name: 'studio_build_targets', description: 'List saved cartridge build targets. Does not require a Studio window, agent account or toolContext.',
-		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
+		inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_build_cart', description: 'Run the project build command on SAVED workspace files. The project controls optimization. Runs on the existing workspace server independently of this MCP request or window. Writes dist/ without changing any live session. For edits to existing Lua modules use studio_reboot_runtime in the existing session instead. Inspect with studio_read_build after a lost response; never blindly resubmit with a different ID.',
 		inputSchema: { type: 'object', properties: { requestId: id, target: { type: 'string' } }, required: ['requestId', 'target'], additionalProperties: false } },
 	{ name: 'studio_profile_cpu', description: 'Run bmsx-profile from the player installed alongside Studio on the current built ROM in a separate Node process. Returns the guest instruction and estimated base-cycle report, not host timings. No rebuild, live session or toolContext needed.',
@@ -21,7 +21,7 @@ export const BUILD_TOOLS = [
 			inputTimeline: { type: 'string', description: 'Workspace-relative JSON replay. Capture events write screenshots beside the timeline.' },
 		}, required: ['target'], additionalProperties: false } },
 	{ name: 'studio_list_builds', description: 'In-memory jobs for this server session (up to 50). Completed jobs with output name the current files in dist/. For older or uncertain requests, use studio_read_build with the request ID. Do not busy-poll.',
-		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
+		inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_read_build', description: 'Reconcile one build by its original request ID. Requests expire when the server restarts or the job leaves the list. Optional log is bounded to 256 KiB, not a stream.',
 		inputSchema: { type: 'object', properties: { requestId: id, log: { type: 'boolean' } }, required: ['requestId'], additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_cancel_build', description: 'Cancel an accepted build and await the project command and its children to stop. Does not undo files already written.',

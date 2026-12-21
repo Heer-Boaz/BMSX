@@ -29,7 +29,7 @@ bmsx-studio --workspace ../racer --workspace ../blocks
 Open `/` for the list, `/racer/` for Studio or `/racer/player` for the browser
 player (install `bmsx-player` alongside Studio). Each URL selects a checkout
 by folder name. The ROM name still comes from its manifest. Each checkout
-has its own builds, documents, sessions and MCP endpoint. With one checkout
+has its own builds and documents. All share one MCP endpoint. With one checkout
 the routes are simply `/` and `/player`.
 
 Studio runs the project's `npm run build`. The project chooses the build
@@ -38,31 +38,47 @@ companion files in `dist/`. The IDE does not install or update them.
 
 ## MCP
 
-The same server hosts Studio MCP at `/__bmsx__/mcp`, including headless Studio
-sessions. No browser window is required. From the same cart directory, launch
-the client you already use. Studio neither installs nor downloads either CLI.
-Only the selected command (`claude` or `codex`) needs to be on PATH.
+Register **one server** at `http://127.0.0.1:8080/__bmsx__/mcp`, regardless
+of the number of checkouts. Use the server URL, not a cart URL. The client
+working directory does not select a cart. Every client of this endpoint can
+work with all checkouts on this server. No browser or built-in chat is needed.
+
+For a single invocation, use the installed CLI of your choice:
 
 ```sh
-bmsx-studio-claude
-bmsx-studio-codex
+bmsx-studio-claude --server http://127.0.0.1:8080 -- --continue
+bmsx-studio-codex --server http://127.0.0.1:8080 -- resume <thread-id>
 ```
 
-Both launchers configure the `bmsx` MCP server for this invocation only. The
-headers helper checks that Studio serves this cart and obtains a fresh session
-token. No `.mcp.json`, persistent registration or native chat supervisor is needed.
-Pass the Studio workspace URL with `--server` and client arguments after `--`:
+For persistent use (including editor clients), register once **instead of**
+using the launchers. Configure the helper with its installed absolute path
+if your editor does not inherit your shell PATH. It obtains a fresh header
+when connecting; do not copy credentials into configuration.
+
+Claude Code:
 
 ```sh
-bmsx-studio-claude --server http://127.0.0.1:8080/racer -- --continue
-bmsx-studio-codex --server http://127.0.0.1:8080/racer -- resume <thread-id>
+claude mcp add-json --scope user bmsx '{"type":"http","url":"http://127.0.0.1:8080/__bmsx__/mcp","headersHelper":"bmsx-studio-mcp-headers http://127.0.0.1:8080"}'
 ```
+
+Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.bmsx]
+url = "http://127.0.0.1:8080/__bmsx__/mcp"
+http_headers_helper = "bmsx-studio-mcp-headers http://127.0.0.1:8080"
+```
+
+Call `studio_list_workspaces` to see checkout names and roots. Supply the
+`workspace` name to build, profile and start operations. For example,
+`studio_build_targets({"workspace":"racer"})` lists the cart shortnames in
+that checkout. Two checkouts can build the same shortname independently.
 
 ### Reuse a headless Studio
 
-1. Call `studio_list_sessions`. Reuse the intended session if it exists.
+1. Call `studio_list_sessions`. Reuse the session matching the workspace and cart.
    Otherwise call `studio_start_headless` with
-   `{"target":"racer","requestId":"<new UUID>"}`. The target is the shortname
+   `{"workspace":"racer","target":"racer","requestId":"<new UUID>"}`. The target is the shortname
    from `studio_build_targets`. The server opens `dist/racer.rom` with its BIOS
    and companion files, even if you built them before starting the server.
    Only retry the same start UUID to recover a lost response.
@@ -82,14 +98,14 @@ bmsx-studio-codex --server http://127.0.0.1:8080/racer -- resume <thread-id>
 
 ### Profile a built cart
 
-Call `studio_profile_cpu` with `{"target":"mycart","inputTimeline":"tests/demo.json","ttlSeconds":180}`.
-Only the target shortname is required. Install `bmsx-player` alongside `bmsx-studio`
+Call `studio_profile_cpu` with `{"workspace":"racer","target":"racer","inputTimeline":"tests/demo.json","ttlSeconds":180}`.
+Only the workspace and target are required. Install `bmsx-player` alongside `bmsx-studio`
 in your tools directory. Studio runs that player's `bmsx-profile` on the cart's
 existing ROM and returns the text report.
 It does not build the cart or use a live Studio session. Timeline paths are relative
 to the workspace; capture events write screenshots beside the timeline.
 Without a timeline the default one virtual second may cover only BIOS startup.
-Use e.g. `{"target":"mycart","ttlSeconds":5}` to include the cart's opening frames.
+Use e.g. `{"workspace":"racer","target":"racer","ttlSeconds":5}` to include the cart's opening frames.
 
 ## Optional embedded Codex chat
 

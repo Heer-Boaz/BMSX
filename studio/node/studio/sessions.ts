@@ -8,13 +8,15 @@ import type { StudioBrowserSessionInfo, StudioHeadlessCloseResult, StudioHeadles
 import { STUDIO_HEARTBEAT_MS, STUDIO_LIVENESS_MS } from '../../common/studio_tools';
 import type { HeadlessStudio } from './headless';
 
+export type StudioWorkspace = { name: string; buildJobs: StudioBuildJobs };
+
 type Pending = { resolve: (result: StudioToolResult) => void; reject: (error: unknown) => void };
 type BrowserSession = { info: StudioBrowserSessionInfo; response: ServerResponse; lifetime: AbortController; requests: Map<string, Pending>;
-	timer: ReturnType<typeof setInterval>; sequence: number; awaiting: boolean; sentAt: number; buildsBlocked: boolean };
+	timer: ReturnType<typeof setInterval>; sequence: number; awaiting: boolean; sentAt: number; unsubscribe?: () => void };
 type HostedSession = { info: StudioHeadlessSessionInfo; host: HeadlessStudio; unlisten: () => void;
 	closing?: { discardUnsaved: boolean; completion: Promise<StudioHeadlessCloseResult> } };
 type Session = BrowserSession | HostedSession;
-type HeadlessStart = { target: string; ready: Promise<StudioHeadlessSessionInfo> };
+type HeadlessStart = { workspace: string; target: string; ready: Promise<StudioHeadlessSessionInfo> };
 
 /** Explicit Studio lifetimes, not agent conversations. Browser transport and hosted workspaces retain their own IO. */
 export class StudioSessions {
@@ -23,27 +25,19 @@ export class StudioSessions {
 	private closing = false;
 	private shutdown: Promise<void> | undefined;
 	public readonly incarnation = randomUUID();
-	private readonly stopBuildObservation: () => void;
-	public constructor(private readonly builds: StudioBuildJobs) {
-		this.stopBuildObservation = builds.subscribe(change => {
-			for (const session of this.sessions.values()) {
-				if ('response' in session && session.info.builds && !session.buildsBlocked) session.buildsBlocked = !this.publish(session, { type: 'build-change', change });
-			}
-		});
-	}
 
 	public list(): StudioSessionInfo[] { return Array.from(this.sessions.values()).filter(session => session.info.tools).map(session => session.info); }
 
 	/** Admission survives an MCP request cancellation. Reusing its UUID reconciles one physical start, never retries it. */
-	public async startHeadless(requestId: string, target: string): Promise<StudioHeadlessStartResult> {
+	public async startHeadless(workspace: StudioWorkspace, requestId: string, target: string): Promise<StudioHeadlessStartResult> {
 		if (this.closing) throw new Error('Studio sessions are shutting down');
 		let start = this.starts.get(requestId);
 		if (start !== undefined) {
-			if (start.target !== target) {
+			if (start.workspace !== workspace.name || start.target !== target) {
 				throw new Error('Headless request ID already names a different Studio session');
 			}
 		} else {
-			start = { target, ready: this.openHeadless(requestId, target) };
+			start = { workspace: workspace.name, target, ready: this.openHeadless(workspace, requestId, target) };
 			this.starts.set(requestId, start);
 		}
 		const info = await start.ready;
@@ -51,14 +45,14 @@ export class StudioSessions {
 			: { requestId, status: 'closed', session: info.id };
 	}
 
-	private async openHeadless(requestId: string, target: string): Promise<StudioHeadlessSessionInfo> {
-		const project = await this.builds.resolveTarget(target);
+	private async openHeadless({ name, buildJobs }: StudioWorkspace, requestId: string, target: string): Promise<StudioHeadlessSessionInfo> {
+		const project = await buildJobs.resolveTarget(target);
 		const output = cartridgeOutput(target);
 		const { HeadlessStudio } = await import('./headless');
 		if (this.closing) throw new Error('Studio sessions are shutting down');
-		const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', title: target, tools: true, builds: false, requestId };
-		const host = await HeadlessStudio.open({ workspaceRoot: this.builds.projects.root, project, recoveryIdentity: requestId,
-			systemRomPath: join(this.builds.outputDirectory, output.system), cartridgeRomPath: join(this.builds.outputDirectory, output.cartridge) });
+		const info: StudioHeadlessSessionInfo = { id: randomUUID(), kind: 'headless', workspace: name, title: target, tools: true, builds: false, requestId };
+		const host = await HeadlessStudio.open({ workspaceRoot: buildJobs.projects.root, project, recoveryIdentity: requestId,
+			systemRomPath: join(buildJobs.outputDirectory, output.system), cartridgeRomPath: join(buildJobs.outputDirectory, output.cartridge) });
 		if (this.closing) { await host.shutdown(); throw new Error('Studio sessions are shutting down'); }
 		if (host.closed) throw new Error('Headless Studio exited during startup');
 		const session: HostedSession = { info, host, unlisten: undefined };
@@ -83,7 +77,7 @@ export class StudioSessions {
 		return result;
 	}
 
-	public async handle(request: IncomingMessage, response: ServerResponse, pathname: string): Promise<void> {
+	public async handle({ name, buildJobs }: StudioWorkspace, request: IncomingMessage, response: ServerResponse, pathname: string): Promise<void> {
 		if (this.closing) { response.writeHead(503).end('Studio tools are shutting down'); return; }
 		if (request.method !== 'POST') { response.writeHead(405, { Allow: 'POST' }).end(); return; }
 		if (!['/__bmsx__/studio/connect', '/__bmsx__/studio/reply', '/__bmsx__/studio/heartbeat'].includes(pathname)) { response.writeHead(404).end(); return; }
@@ -96,17 +90,23 @@ export class StudioSessions {
 		if (pathname === '/__bmsx__/studio/connect') {
 			const descriptor = body as StudioSessionDescriptor;
 			const session: BrowserSession = { info: { title: descriptor.title, url: descriptor.url, tools: descriptor.tools, builds: descriptor.builds,
-				id: randomUUID(), kind: 'browser' }, response,
-				lifetime: new AbortController(), requests: new Map(), timer: undefined, sequence: 0, awaiting: false, sentAt: 0, buildsBlocked: false };
+				id: randomUUID(), kind: 'browser', workspace: name }, response,
+				lifetime: new AbortController(), requests: new Map(), timer: undefined, sequence: 0, awaiting: false, sentAt: 0 };
 			const disconnect = () => this.retire(session);
 			response.once('close', disconnect); response.once('error', disconnect);
 			if (this.closing || response.destroyed) { response.end(); return; }
 			this.sessions.set(session.info.id, session);
 			response.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' });
-			this.publish(session, { type: 'connected', session: session.info.id, server: this.incarnation, builds: session.info.builds ? this.builds.snapshot() : undefined });
-			response.on('drain', () => {
-				if (session.buildsBlocked) session.buildsBlocked = !this.publish(session, { type: 'build-snapshot', snapshot: this.builds.snapshot() });
-			});
+			this.publish(session, { type: 'connected', session: session.info.id, server: this.incarnation, builds: session.info.builds ? buildJobs.snapshot() : undefined });
+			if (session.info.builds) {
+				let blocked = false;
+				session.unsubscribe = buildJobs.subscribe(change => {
+					if (!blocked) blocked = !this.publish(session, { type: 'build-change', change });
+				});
+				response.on('drain', () => {
+					if (blocked) blocked = !this.publish(session, { type: 'build-snapshot', snapshot: buildJobs.snapshot() });
+				});
+			}
 			session.timer = setInterval(() => {
 				if (session.awaiting) {
 					if (performance.now() - session.sentAt >= STUDIO_LIVENESS_MS) { this.retire(session); response.destroy(); }
@@ -119,7 +119,7 @@ export class StudioSessions {
 			return;
 		}
 		const session = this.sessions.get(request.headers['x-bmsx-studio-session'] as string);
-		if (session === undefined || !('response' in session)) { response.writeHead(410).end('Studio window has disconnected'); return; }
+		if (session === undefined || session.info.workspace !== name || !('response' in session)) { response.writeHead(410).end('Studio window has disconnected'); return; }
 		if (pathname === '/__bmsx__/studio/heartbeat') {
 			if ((body as { sequence: number }).sequence !== session.sequence) { response.writeHead(409).end(); return; }
 			session.awaiting = false;
@@ -176,6 +176,7 @@ export class StudioSessions {
 
 	private retire(session: BrowserSession): void {
 		clearInterval(session.timer);
+		session.unsubscribe?.();
 		if (!this.sessions.delete(session.info.id)) return;
 		const error = new Error('Studio window disconnected. An unanswered operation may have executed; do not replay it.');
 		session.lifetime.abort(error);
@@ -190,7 +191,6 @@ export class StudioSessions {
 	public close(): Promise<void> {
 		if (this.shutdown !== undefined) return this.shutdown;
 		this.closing = true;
-		this.stopBuildObservation();
 		for (const session of this.sessions.values()) {
 			if ('response' in session) { this.retire(session); session.response.end(); }
 		}

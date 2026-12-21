@@ -12,7 +12,7 @@ import { stat, access, readdir, realpath } from 'node:fs/promises';
 import { createReadStream, constants } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { HttpError, LOOPBACK_HOSTS, StudioHttpOrigin, WorkspaceHttpSession } from './http_security.mjs';
+import { HttpError, LOOPBACK_HOSTS, StudioHttpOrigin, HttpSession } from './http_security.mjs';
 import { resolveRootedPath } from './rooted_path.mjs';
 import { handleWorkspaceRequest } from './workspace_api.mjs';
 import { handleFileImport } from './file_import.mjs';
@@ -111,10 +111,11 @@ if (multiple && values['project-state']) throw new Error('--project-state requir
 const workspaces = new Map();
 for (const workspace of folders) {
 	const projectRoot = await realpath(workspace ?? process.cwd());
-	const baseUrl = multiple ? '/' + encodeURIComponent(path.basename(projectRoot)) : '';
-	if (workspaces.has(baseUrl)) throw new Error(`Duplicate workspace folder: ${baseUrl}`);
+	const name = path.basename(projectRoot);
+	const baseUrl = multiple ? '/' + encodeURIComponent(name) : '';
+	if (workspaces.has(name)) throw new Error(`Duplicate workspace folder: ${name}`);
 	const exportsRoot = workspace === undefined ? root : await resolveRootedPath(projectRoot, 'dist');
-	const workspaceSession = new WorkspaceHttpSession(projectRoot);
+	const workspaceSession = new HttpSession();
 	const conversationViewers = new CodexObserverHttpApi(process.env.CODEX_HOME ?? path.join(os.homedir(), '.codex'));
 	const projects = new WorkspaceProjects(projectRoot, path.resolve(values['project-state'] ?? path.join(projectRoot, '.bmsx', 'studio')), workspace !== undefined);
 	const buildJobs = new StudioBuildJobs(projects, exportsRoot);
@@ -125,20 +126,23 @@ for (const workspace of folders) {
 		assistant: PROCESS_SCOPE_EXECUTABLE ? baseUrl : undefined,
 		conversations: baseUrl, server: { baseUrl, tools: true, builds: true, projects: projectCreation !== undefined },
 	};
-	const studioSessions = new StudioSessions(buildJobs);
-	const studioMcp = new StudioMcpApi(studioSessions, STUDIO_TOOLS, buildJobs, projectCreation);
 	const assistant = PROCESS_SCOPE_EXECUTABLE && new AssistantHttpApi({ tools: STUDIO_TOOLS,
 		openLoginPage: openUrlInBrowser,
 		// The same root the workspace API serves sources from, so a Studio source path and a shell
 		// path name the same file.
 		open: options => CodexSession.open({ ...options, workspaceRoot: projectRoot, profileDirectory: codexProfile }) }, buildJobs, projectCreation);
-	workspaces.set(baseUrl, { projectRoot, exportsRoot, workspaceSession, conversationViewers, projects,
-		buildJobs, studioConfiguration, studioSessions, studioMcp, assistant });
+	workspaces.set(name, { name, baseUrl, projectRoot, exportsRoot, workspaceSession, conversationViewers, projects,
+		buildJobs, projectCreation, studioConfiguration, assistant });
 }
 
+const singleWorkspace = multiple ? undefined : workspaces.values().next().value;
+const studioSessions = new StudioSessions();
+const mcpSession = new HttpSession();
+const studioMcp = new StudioMcpApi(studioSessions, STUDIO_TOOLS, workspaces, singleWorkspace?.projectCreation);
+
 const index = multiple && '<!doctype html><meta charset="utf-8"><title>BMSX Studio</title><h1>BMSX Studio</h1>'
-	+ Array.from(workspaces.keys(), mount =>
-		`<p><a href="${mount}/">${mount.slice(1)}</a> · <a href="${mount}/player">Player</a></p>`).join('');
+	+ Array.from(workspaces.values(), ({ baseUrl }) =>
+		`<p><a href="${baseUrl}/">${baseUrl.slice(1)}</a> · <a href="${baseUrl}/player">Player</a></p>`).join('');
 
 async function handleCartsApi(req, res, url, exportsRoot, baseUrl) {
 	if (url.pathname !== '/__bmsx__/carts') {
@@ -195,19 +199,30 @@ server.on('request', async (req, res) => {
 		res.setHeader('X-Frame-Options', 'DENY');
 		res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
 
-		let baseUrl = '';
+		if (requestUrl.pathname === '/__bmsx__/mcp/session') {
+			mcpSession.bootstrap(req, res);
+			return;
+		}
+		if (requestUrl.pathname === '/__bmsx__/mcp') {
+			mcpSession.authorize(req);
+			await studioMcp.handle(req, res);
+			return;
+		}
+
+		let workspace = singleWorkspace;
 		if (multiple) {
 			if (requestUrl.pathname === '/') {
 				res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(index);
 				return;
 			}
 			const slash = requestUrl.pathname.indexOf('/', 1);
-			baseUrl = slash < 0 ? requestUrl.pathname : requestUrl.pathname.slice(0, slash);
-			if (!workspaces.has(baseUrl)) throw new HttpError(404, 'Unknown workspace');
+			const folder = requestUrl.pathname.slice(1, slash < 0 ? undefined : slash);
+			workspace = workspaces.get(decodeURIComponent(folder));
+			if (!workspace) throw new HttpError(404, 'Unknown workspace');
 			requestUrl.pathname = slash < 0 ? '/' : requestUrl.pathname.slice(slash);
 		}
-		const { projectRoot, exportsRoot, workspaceSession, conversationViewers, projects,
-			buildJobs, studioConfiguration, studioSessions, studioMcp, assistant } = workspaces.get(baseUrl);
+		const { baseUrl, projectRoot, exportsRoot, workspaceSession, conversationViewers, projects,
+			buildJobs, studioConfiguration, assistant } = workspace;
 		if (requestUrl.pathname === '/__bmsx__/session') {
 			workspaceSession.bootstrap(req, res);
 			return;
@@ -238,11 +253,6 @@ server.on('request', async (req, res) => {
 			await assistant.handle(req, res, requestUrl.pathname);
 			return;
 		}
-		if (requestUrl.pathname === '/__bmsx__/mcp') {
-			workspaceSession.authorize(req);
-			await studioMcp.handle(req, res);
-			return;
-		}
 		if (requestUrl.pathname === '/__bmsx__/builds' || requestUrl.pathname.startsWith('/__bmsx__/builds/')) {
 			workspaceSession.authorize(req);
 			await handleBuildRequest(buildJobs, req, res, requestUrl);
@@ -250,7 +260,7 @@ server.on('request', async (req, res) => {
 		}
 		if (requestUrl.pathname.startsWith('/__bmsx__/studio/')) {
 			workspaceSession.authorize(req);
-			await studioSessions.handle(req, res, requestUrl.pathname);
+			await studioSessions.handle(workspace, req, res, requestUrl.pathname);
 			return;
 		}
 		if (await handleCartsApi(req, res, requestUrl, exportsRoot, baseUrl)) {
@@ -343,13 +353,13 @@ server.listen(port, host, () => {
 	const wildcard = host === '0.0.0.0' || host === '::';
 	const origin = `${secure ? 'https' : 'http'}://${wildcard ? '127.0.0.1' : address}:${port}`;
 	console.log(`Serving ${root} at ${origin}/`);
-	for (const [baseUrl, { projectRoot }] of workspaces) {
-		const url = origin + baseUrl;
-		console.log(`Workspace: ${projectRoot}\n  ${url}/\nStudio MCP: ${url}/__bmsx__/mcp`);
-		for (const client of ['claude', 'codex']) {
-			const command = distribution ? `bmsx-studio-${client}` : `node "${path.join(import.meta.dirname, `studio-${client}.mjs`)}"`;
-			console.log(`From ${projectRoot}: ${command} --server ${url}`);
-		}
+	for (const { baseUrl, projectRoot } of workspaces.values()) {
+		console.log(`Workspace: ${projectRoot}\n  ${origin}${baseUrl}/`);
+	}
+	console.log(`Studio MCP: ${origin}/__bmsx__/mcp`);
+	for (const client of ['claude', 'codex']) {
+		const command = distribution ? `bmsx-studio-${client}` : `node "${path.join(import.meta.dirname, `studio-${client}.mjs`)}"`;
+		console.log(`${command} --server ${origin}`);
 	}
 	if (wildcard) {
 		console.log('On your LAN:');
@@ -364,11 +374,11 @@ const stop = () => {
 	// Stop admission, then join active operations before closing their project databases.
 	// Killing every socket here would interrupt an already accepted source save.
 	if (shutdown) return;
-	const pending = [new Promise((resolve, reject) => {
+	const pending = [studioMcp.close(), studioSessions.close(), new Promise((resolve, reject) => {
 		server.close(error => error ? reject(error) : resolve());
 	})];
-	for (const { buildJobs, conversationViewers, studioMcp, studioSessions, assistant } of workspaces.values()) {
-		pending.push(buildJobs.close(), conversationViewers.close(), studioMcp.close(), studioSessions.close(), assistant?.close());
+	for (const { buildJobs, conversationViewers, assistant } of workspaces.values()) {
+		pending.push(buildJobs.close(), conversationViewers.close(), assistant?.close());
 	}
 	shutdown = Promise.allSettled(pending).then(async results => {
 		await Promise.all(Array.from(workspaces.values(), ({ projects }) => projects.close()));

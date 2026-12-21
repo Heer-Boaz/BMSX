@@ -8,14 +8,13 @@ export class HttpError extends Error {
 
 export const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
-export function studioWorkspaceUrl(value) {
+export function studioServerUrl(value) {
 	const url = new URL(value);
 	const local = url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname);
 	if ((!local && url.protocol !== 'https:') || url.username || url.password
-		|| url.search || url.hash) {
-		throw new Error('Expected a loopback HTTP or HTTPS Studio URL without credentials, query or fragment.');
+		|| url.pathname !== '/' || url.search || url.hash) {
+		throw new Error('Use the Studio server URL without a workspace path, e.g. http://127.0.0.1:8080. HTTP is for loopback only.');
 	}
-	if (!url.pathname.endsWith('/')) url.pathname += '/';
 	return url;
 }
 
@@ -48,14 +47,9 @@ export class StudioHttpOrigin {
 	}
 }
 
-export class WorkspaceHttpSession {
+export class HttpSession {
 	#token = randomBytes(32).toString('base64url');
 	#authorization = Buffer.from(`Bearer ${this.#token}`);
-	#workspaceRoot;
-
-	constructor(workspaceRoot) {
-		this.#workspaceRoot = workspaceRoot;
-	}
 
 	admitSite(req) {
 		const site = req.headers['sec-fetch-site'];
@@ -64,17 +58,17 @@ export class WorkspaceHttpSession {
 
 	bootstrap(req, res) {
 		this.admitSite(req);
-		if (req.headers['x-bmsx-client'] !== 'studio') throw new HttpError(403, 'Workspace bootstrap requires the Studio client header.');
-		if (req.method !== 'GET') throw new HttpError(405, 'Workspace bootstrap requires GET.');
+		if (req.headers['x-bmsx-client'] !== 'studio') throw new HttpError(403, 'Studio bootstrap requires the Studio client header.');
+		if (req.method !== 'GET') throw new HttpError(405, 'Studio bootstrap requires GET.');
 		res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
-			.end(JSON.stringify({ workspaceToken: this.#token, workspaceRoot: this.#workspaceRoot }));
+			.end(JSON.stringify({ token: this.#token }));
 	}
 
 	authorize(req) {
 		this.admitSite(req);
 		const authorization = Buffer.from(req.headers.authorization ?? '');
 		if (authorization.length !== this.#authorization.length || !timingSafeEqual(authorization, this.#authorization)) {
-			throw new HttpError(401, 'Workspace session is missing or expired.');
+			throw new HttpError(401, 'Studio session is missing or expired.');
 		}
 	}
 }

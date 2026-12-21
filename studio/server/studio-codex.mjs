@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { launchStudioClient } from './studio-client.mjs';
 
-await launchStudioClient('codex', ({ args, root, endpoint, headersHelper }) => {
+await launchStudioClient('codex', ({ args, endpoint, headersHelper }) => {
 	const configuration = [
 		'-c', 'mcp_servers.bmsx.enabled=true',
 		'-c', 'mcp_servers.bmsx.required=true',
@@ -22,5 +22,5 @@ await launchStudioClient('codex', ({ args, root, endpoint, headersHelper }) => {
 			overrides.push(arg);
 		} else forwarded.push(arg);
 	}
-	return ['-C', root, ...overrides, ...configuration, ...forwarded];
+	return [...overrides, ...configuration, ...forwarded];
 });

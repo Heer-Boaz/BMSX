@@ -6,10 +6,10 @@ import { get } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { text } from 'node:stream/consumers';
+import { json, text } from 'node:stream/consumers';
 import test from 'node:test';
 
-test('Studio serves its own application but reads media, sources and MCP admission from the selected cart', async t => {
+test('Studio serves one MCP endpoint and keeps browser files and sessions scoped to each cart', async t => {
 	const root = await realpath(await mkdtemp(join(tmpdir(), 'studio-cart-')));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const app = join(root, 'app'), cart = join(root, 'game'), exports = join(cart, 'dist');
@@ -37,7 +37,15 @@ test('Studio serves its own application but reads media, sources and MCP admissi
 			const origin = 'https://127.0.0.1:' + match[1];
 			const workspace = origin + '/game';
 			const ca = await readFile(join(root, 'bmsx/https/rootCA.pem'));
-			const headers = JSON.parse(execFileSync(process.execPath, ['studio/server/studio-mcp-headers.mjs', workspace, cart], { env, encoding: 'utf8' }));
+			const [browser] = await once(get(workspace + '/__bmsx__/session', { ca, headers: { 'X-BMSX-Client': 'studio' } }), 'response');
+			const headers = { Authorization: 'Bearer ' + (await json(browser) as { token: string }).token };
+			const mcp = JSON.parse(execFileSync(process.execPath, ['studio/server/studio-mcp-headers.mjs', origin], { env, encoding: 'utf8' }));
+			const [wrongScope] = await once(get(origin + '/__bmsx__/mcp', { ca, headers }), 'response');
+			wrongScope.resume();
+			assert.equal(wrongScope.statusCode, 401);
+			const [wrongApi] = await once(get(workspace + '/__bmsx__/lua?path=cart.lua', { ca, headers: mcp }), 'response');
+			wrongApi.resume();
+			assert.equal(wrongApi.statusCode, 401);
 			const read = async (path: string) => {
 				const [response] = await once(get(workspace + path, { ca, headers }), 'response');
 				return text(response);

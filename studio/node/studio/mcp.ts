@@ -1,5 +1,4 @@
 import { BUILD_TOOLS, callBuildTool } from '../builds/tools';
-import type { StudioBuildJobs } from '../builds/jobs';
 import { decodeTargetRequest } from '../builds/api';
 import type { WorkspaceProjects } from '../workspace/projects';
 import { PROJECT_TOOLS, decodeCartridgeTarget } from '../workspace/projects_api';
@@ -10,24 +9,27 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool } from '@modelcontextprotocol/sdk/types.js';
 import { imageDataUrlContent } from 'bmsx-hosts/common/image';
 import type { StudioToolDefinition, StudioToolResult } from '../../common/studio_tools';
-import type { StudioSessions } from './sessions';
+import type { StudioSessions, StudioWorkspace } from './sessions';
 import { STUDIO_UI_TOOLS } from '../../workbench/services/assistant/ui_tool_protocol';
 
-const INSTRUCTIONS = 'BMSX Studio tools operate on explicit browser or server-owned headless Studio sessions, independently of this conversation. '
-	+ 'Successful results expose the domain value as structuredContent.result and matching JSON text. Images are separate image blocks. '
-	+ 'Call studio_list_sessions first. Reuse the intended session with studio_open_context. Only start a new headless Studio if needed; it opens the current dist/ ROM by cartridge shortname, no build job required. '
-	+ 'Pass toolContext to live tools. Handles and receipts belong to that context. After source changes or reconnection, open a fresh context on the SAME session, not a new Studio. Close unused contexts. '
-	+ 'For edits to existing Lua modules use studio_runtime_status then studio_reboot_runtime in that session. This resets gameplay. Builds write dist/ and do not replace running media. '
-	+ 'Headless Studio supports UI input and studio_resolve_review. In a browser the user approves edits in the review pane. '
-	+ 'Keep its context open until review settles. Use a fresh context to check source/Save status afterwards. '
-	+ 'Neither listing sessions nor opening a context starts Codex, signs in, pauses the game or executes Lua. '
-	+ 'Multiple contexts may inspect the same Studio; physical execution admission remains with Studio.';
+const INSTRUCTIONS = 'One BMSX Studio server hosts multiple workspaces. There is no active workspace. '
+	+ 'Use studio_list_workspaces to match the intended checkout and studio_list_sessions to find an existing session there. '
+	+ 'Build, profile and start by workspace and cart shortname from studio_build_targets. Headless Studio opens dist/ directly. '
+	+ 'Use studio_open_context with a session ID. Its toolContext selects that session for live tools, even when working with other games concurrently. '
+	+ 'Reboot existing Lua edits with studio_reboot_runtime and the runtime target from studio_runtime_status. This resets gameplay. Builds do not replace running media. '
+	+ 'Keep a context open until review settles. For fresh source receipts open another context on the SAME session. Close unused contexts. '
+	+ 'Results are in structuredContent.result and JSON text; images are separate blocks.';
 
 const MANAGEMENT_TOOLS: Tool[] = [
-	{ name: 'studio_list_sessions', description: 'List browser and headless Studios. Reuse an existing session for the intended cart with studio_open_context. Select the actual target explicitly; no first-window or active-chat routing.',
+	{ name: 'studio_list_workspaces', description: 'List the checkouts served here. Use workspace (the folder name) for project commands, not the client working directory.',
+		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+	{ name: 'studio_list_sessions', description: 'List browser and headless sessions across all workspaces. Match workspace and title, then reuse the session with studio_open_context.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
 	{ name: 'studio_open_context', description: 'Open a tool context on a listed Studio session. Returns toolContext for live tools. Open a fresh context on the same session to read changed source. Does not start or reset the game.',
 		inputSchema: { type: 'object', properties: { session: { type: 'string' } }, required: ['session'], additionalProperties: false } },
+	{ name: 'studio_close_headless', description: 'Close an explicitly identified server-owned headless Studio, never a human browser window. Specify discardUnsaved=false to refuse while source documents are dirty and return their identities; true explicitly discards those unsaved drafts. Accepted Saves still drain before shutdown. Closing invalidates its contexts and unfinished operations; it never rolls back completed source writes.',
+		inputSchema: { type: 'object', properties: { session: { type: 'string' }, discardUnsaved: { type: 'boolean' } },
+			required: ['session', 'discardUnsaved'], additionalProperties: false } },
 	{ name: 'studio_close_context', description: 'Release a tool context, cancel its unfinished operations and invalidate pending reviews. Does not stop another context, undo completed work or roll back accepted Saves.',
 		inputSchema: { type: 'object', properties: { toolContext: { type: 'string' } }, required: ['toolContext'], additionalProperties: false } },
 	{ name: 'studio_read_review', description: 'Read the current state of a proposal created in this context. Headless proposals can be resolved with studio_resolve_review; browser proposals appear in the user review pane. Applied means source edits were accepted, not proof of Save or installed code. Do not busy-poll.',
@@ -38,16 +40,14 @@ const MANAGEMENT_TOOLS: Tool[] = [
 			required: ['toolContext', 'review', 'decision'], additionalProperties: false } },
 ];
 
-const HEADLESS_TOOLS: Tool[] = [
+const WORKSPACE_TOOLS = [
+	...BUILD_TOOLS,
 	{ name: 'studio_start_headless', description: 'Open dist/<target>.rom and its companions in a new headless Studio. No Studio build job required. If missing, run the project build or studio_build_cart and wait for completion. Reuse a listed session for Lua edits with studio_reboot_runtime. Open a tool context with the returned session.id.',
 		inputSchema: { type: 'object', properties: {
 			requestId: { type: 'string', description: 'New UUID for this start. Reuse only to recover a lost reply on this server.' },
 			target: { type: 'string', description: 'Cartridge shortname from studio_build_targets, not a path.' },
 		}, required: ['requestId', 'target'], additionalProperties: false } },
-	{ name: 'studio_close_headless', description: 'Close an explicitly identified server-owned headless Studio, never a human browser window. Specify discardUnsaved=false to refuse while source documents are dirty and return their identities; true explicitly discards those unsaved drafts. Accepted Saves still drain before shutdown. Closing invalidates its contexts and unfinished operations; it never rolls back completed source writes.',
-		inputSchema: { type: 'object', properties: { session: { type: 'string' }, discardUnsaved: { type: 'boolean' } },
-			required: ['session', 'discardUnsaved'], additionalProperties: false } },
-];
+] satisfies Tool[];
 
 type Context = { session: string; lifetime: AbortController };
 type Client = { server: Server; transport: StreamableHTTPServerTransport; contexts: Map<string, Context>; lifetime: AbortController };
@@ -59,13 +59,20 @@ export class StudioMcpApi {
 	private readonly names: Set<string>;
 	private closing = false;
 	public constructor(private readonly sessions: StudioSessions, definitions: readonly StudioToolDefinition[],
-		private readonly builds: StudioBuildJobs, private readonly projects?: WorkspaceProjects) {
+		private readonly workspaces: ReadonlyMap<string, StudioWorkspace>, private readonly projects?: WorkspaceProjects) {
 		definitions = [...definitions, ...STUDIO_UI_TOOLS];
 		this.names = new Set(definitions.map(tool => tool.name));
-		this.tools = [...MANAGEMENT_TOOLS, ...HEADLESS_TOOLS, ...BUILD_TOOLS, ...(projects === undefined ? [] : PROJECT_TOOLS), ...definitions.map(tool => ({ name: tool.name, description: tool.description, annotations: tool.annotations,
-			inputSchema: { ...tool.inputSchema, type: 'object' as const,
-				properties: { toolContext: { type: 'string', description: 'Context returned by studio_open_context.' }, ...tool.inputSchema.properties },
-				required: ['toolContext', ...tool.inputSchema.required] } }))];
+		const workspace = { type: 'string', enum: [...workspaces.keys()], description: 'Checkout name from studio_list_workspaces.' };
+		this.tools = [
+			...MANAGEMENT_TOOLS,
+			...WORKSPACE_TOOLS.map(tool => ({ ...tool, inputSchema: { ...tool.inputSchema,
+				properties: { workspace, ...tool.inputSchema.properties }, required: ['workspace', ...tool.inputSchema.required] } })),
+			...(projects === undefined ? [] : PROJECT_TOOLS),
+			...definitions.map(tool => ({ name: tool.name, description: tool.description, annotations: tool.annotations,
+				inputSchema: { ...tool.inputSchema, type: 'object' as const,
+					properties: { toolContext: { type: 'string', description: 'Context returned by studio_open_context.' }, ...tool.inputSchema.properties },
+					required: ['toolContext', ...tool.inputSchema.required] } })),
+		];
 	}
 
 	/** Host, Origin and bearer capability are authorized by the existing server before this call. */
@@ -101,9 +108,18 @@ export class StudioMcpApi {
 	private async call(client: Client, name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<CallToolResult> {
 		try {
 			signal.throwIfAborted();
-			if (name === 'studio_start_headless') {
-				const { requestId, target } = decodeTargetRequest(input);
-				return toolResult({ success: true, data: await this.sessions.startHeadless(requestId, target) });
+			if (name === 'studio_list_workspaces') {
+				const workspaces = Array.from(this.workspaces.values(), ({ name, buildJobs }) => ({ workspace: name, root: buildJobs.projects.root }));
+				return toolResult({ success: true, data: { workspaces } });
+			}
+			if (WORKSPACE_TOOLS.some(tool => tool.name === name)) {
+				const workspace = this.workspaces.get(input.workspace as string);
+				if (!workspace) throw new Error('Choose a workspace from studio_list_workspaces.');
+				if (name === 'studio_start_headless') {
+					const { requestId, target } = decodeTargetRequest(input);
+					return toolResult({ success: true, data: await this.sessions.startHeadless(workspace, requestId, target) });
+				}
+				return toolResult({ success: true, data: await callBuildTool(workspace.buildJobs, name, input, signal) });
 			}
 			if (name === 'studio_close_headless') {
 				if (typeof input.session !== 'string') throw new Error('session must identify a listed headless Studio');
@@ -113,7 +129,6 @@ export class StudioMcpApi {
 			if (name === 'studio_create_cartridge' && this.projects !== undefined) {
 				return toolResult({ success: true, data: await this.projects.createCartridge(decodeCartridgeTarget(input.target)) });
 			}
-			if (BUILD_TOOLS.some(tool => tool.name === name)) return toolResult({ success: true, data: await callBuildTool(this.builds, name, input, signal) });
 			if (name === 'studio_list_sessions') return toolResult({ success: true, data: { sessions: this.sessions.list() } });
 			if (name === 'studio_open_context') {
 				if (typeof input.session !== 'string') throw new Error('session must be a listed Studio session ID');
