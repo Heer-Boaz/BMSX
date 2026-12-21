@@ -22,9 +22,10 @@ function playerFiles(outputs: Metafile['outputs'], entry: string, browser: boole
 	return files;
 }
 
-/** One module graph for the browser player, Node player and guest tests. Only the test runner reaches the compiler. */
+/** The players, profiler and guest tests share one machine. Only the test runner needs the compiler. */
 export async function packPlayerRelease(): Promise<string> {
 	const name = 'bmsx-player';
+	const packages = createRequire(import.meta.url);
 	const stage = (await stageRelease(name)).split(sep).join('/');
 	const dist = join(stage, 'dist');
 	const options = browserOptions(false, false);
@@ -34,7 +35,8 @@ export async function packPlayerRelease(): Promise<string> {
 		entryPoints: {
 			'dist/engine': 'hosts/browser/player.ts',
 			'bmsx-headless': NODE_PLAYER_ENTRY_PATH,
-			'bmsx-test': createRequire(import.meta.url).resolve('studio/node/tooling/test_entry'),
+			'bmsx-test': packages.resolve('studio/node/tooling/test_entry'),
+			'bmsx-profile': packages.resolve('studio/node/tooling/profile_entry'),
 		},
 		outdir: stage, chunkNames: 'dist/player-[hash]', format: 'esm', splitting: true,
 		platform: 'node', conditions: ['bmsx-bundle', 'module'], external: ['pngjs'],
@@ -50,8 +52,17 @@ export async function packPlayerRelease(): Promise<string> {
 		define: { 'import.meta.playerChunks': JSON.stringify(Array.from(browser, file => basename(file))) },
 	});
 	return packRelease(stage, {
-		name, type: 'module', exports: { '.': './scripts/products/browser_site.js', './package.json': './package.json' },
-		bin: { 'bmsx-web': './scripts/products/local_site.js', 'bmsx-headless': './bmsx-headless.js', 'bmsx-test': './bmsx-test.js' },
+		name, type: 'module', exports: {
+			'.': './scripts/products/browser_site.js',
+			'./package.json': './package.json',
+			'./bmsx-profile': './bmsx-profile.js',
+		},
+		bin: {
+			'bmsx-web': './scripts/products/local_site.js',
+			'bmsx-headless': './bmsx-headless.js',
+			'bmsx-test': './bmsx-test.js',
+			'bmsx-profile': './bmsx-profile.js',
+		},
 		dependencies: { pngjs: '^7.0.0' }, engines: { node: '>=22.5' },
 	});
 }

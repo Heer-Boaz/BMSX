@@ -114,7 +114,7 @@ export class StudioMcpApi {
 			if (name === 'studio_create_cartridge' && this.projects !== undefined) {
 				return toolResult({ success: true, data: await this.projects.createCartridge(decodeCartridgeTarget(input.target)) });
 			}
-			if (this.builds !== undefined && BUILD_TOOLS.some(tool => tool.name === name)) return toolResult({ success: true, data: await callBuildTool(this.builds, name, input) });
+			if (this.builds !== undefined && BUILD_TOOLS.some(tool => tool.name === name)) return toolResult({ success: true, data: await callBuildTool(this.builds, name, input, signal) });
 			if (name === 'studio_list_sessions') return toolResult({ success: true, data: { sessions: this.sessions.list() } });
 			if (name === 'studio_open_context') {
 				if (typeof input.session !== 'string') throw new Error('session must be a listed Studio session ID');

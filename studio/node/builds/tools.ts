@@ -1,13 +1,25 @@
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
+import { execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { resolveRootedPath } from '../../server/rooted_path.mjs';
 import { buildRequestId, decodeBuildRequest } from './api';
 import type { StudioBuildJobs } from './jobs';
 
+const execute = promisify(execFile);
 const id = { type: 'string', description: 'The caller-created request UUID. Reuse it to reconcile uncertain admission; do not create another build.' };
 export const BUILD_TOOLS = [
 	{ name: 'studio_build_targets', description: 'List saved cartridge build targets. Does not require a Studio window, agent account or toolContext.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_build_cart', description: 'Run the project build command on SAVED workspace files. The project controls optimization. Runs on the existing workspace server independently of this MCP request or window. Does not save drafts, install media or resume a game. Inspect with studio_read_build after a lost response; never blindly resubmit with a different ID.',
 		inputSchema: { type: 'object', properties: { requestId: id, target: { type: 'string' } }, required: ['requestId', 'target'], additionalProperties: false } },
+	{ name: 'studio_profile_cpu', description: 'Run the project’s bmsx-profile on the current built ROM in a separate Node process. Returns the guest instruction and estimated base-cycle report, not host timings. No rebuild, live session or toolContext needed.',
+		inputSchema: { type: 'object', properties: {
+			target: { type: 'string', description: 'Cartridge shortname from studio_build_targets.' },
+			ttlSeconds: { type: 'integer', minimum: 1, description: 'Virtual seconds (default 1, or 60 as a timeline deadline).' },
+			inputTimeline: { type: 'string', description: 'Workspace-relative JSON replay. Capture events write screenshots beside the timeline.' },
+		}, required: ['target'], additionalProperties: false } },
 	{ name: 'studio_list_builds', description: 'In-memory jobs for this server session (up to 50). Completed jobs with output name the current files in dist/. For older or uncertain requests, use studio_read_build with the request ID. Do not busy-poll.',
 		inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
 	{ name: 'studio_read_build', description: 'Reconcile one build by its original request ID. Requests expire when the server restarts or the job leaves the list. Optional log is bounded to 256 KiB, not a stream.',
@@ -15,10 +27,25 @@ export const BUILD_TOOLS = [
 	{ name: 'studio_cancel_build', description: 'Cancel an accepted build and await the project command and its children to stop. Does not undo files already written.',
 		inputSchema: { type: 'object', properties: { requestId: id }, required: ['requestId'], additionalProperties: false } },
 ] satisfies Tool[];
-export async function callBuildTool(jobs: StudioBuildJobs, name: string, input: Record<string, unknown>): Promise<unknown> {
+export async function callBuildTool(jobs: StudioBuildJobs, name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
 	switch (name) {
 		case 'studio_build_targets': return jobs.projects.targets();
 		case 'studio_build_cart': return jobs.admit(decodeBuildRequest(input));
+		case 'studio_profile_cpu': {
+			const { target, inputTimeline, ttlSeconds } = input;
+			if (typeof target !== 'string' || !(await jobs.projects.targets()).includes(target)) throw new Error('Unknown cartridge target');
+			const cwd = jobs.projects.root;
+			const args = ['--rom', join(jobs.outputDirectory, target + '.rom')];
+			if (ttlSeconds !== undefined) {
+				if (!Number.isInteger(ttlSeconds) || Number(ttlSeconds) < 1) throw new Error('Expected positive integer ttlSeconds');
+				args.push('--ttl', String(ttlSeconds));
+			}
+			if (inputTimeline !== undefined) args.push('--input-timeline', await resolveRootedPath(cwd, inputTimeline));
+			// Use the project's bin, not a global tool, npm download or platform-specific shell shim.
+			const executable = createRequire(join(cwd, 'package.json')).resolve('bmsx-player/bmsx-profile');
+			const { stdout } = await execute(process.execPath, [executable, ...args], { cwd, signal, windowsHide: true });
+			return { report: stdout };
+		}
 		case 'studio_list_builds': return jobs.snapshot();
 		case 'studio_read_build': {
 			const requestId = buildRequestId(input.requestId), job = jobs.get(requestId);

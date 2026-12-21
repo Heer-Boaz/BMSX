@@ -78,7 +78,7 @@ function parseOptions(args: string[]): {
 		ui.writeOut('  libretro-win32-x64 (pack the prebuilt Windows RetroArch core)\n');
 		ui.writeOut('  libretro-linux-x64 (pack the prebuilt Linux libretro host and core)\n');
 		ui.writeOut('  snesmini (pack the prebuilt SNES Mini runtime and deployment tools)\n');
-		ui.writeOut('  player (browser, static site builder, Node headless and guest tests)\n');
+		ui.writeOut('  player (browser, static site builder, Node headless, CPU profiler and guest tests)\n');
 		ui.writeOut('  studio (browser, workspace server and MCP, packed)\n');
 		ui.writeOut('  libretro-wsl, libretro-win\n');
 		ui.writeOut('Options:\n');

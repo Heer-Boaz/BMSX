@@ -39,6 +39,16 @@ The headers command obtains the running server's session token for this
 workspace. Don't copy the token into configuration. Neither external client
 uses the native process supervisor.
 
+### Profile a built cart
+
+Call `studio_profile_cpu` with `{"target":"mycart","inputTimeline":"tests/demo.json","ttlSeconds":180}`.
+Only the target shortname is required. Studio runs the cart project's installed
+`bmsx-profile` (from `bmsx-player`) on its existing ROM and returns the text report.
+It does not build the cart or use a live Studio session. Timeline paths are relative
+to the workspace; capture events write screenshots beside the timeline.
+Without a timeline the default one virtual second may cover only BIOS startup.
+Use e.g. `{"target":"mycart","ttlSeconds":5}` to include the cart's opening frames.
+
 ## Optional embedded Codex chat
 
 Studio includes the process supervisor for Linux and Windows x64. It owns

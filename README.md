@@ -195,7 +195,7 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
   asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
   the installed toolchain's `bmsx-rompacker`.
 - `npm run build:product -- --target player` packs `bmsx-player`. The browser player,
-  Node headless host and guest test runner share the same JavaScript machine. Only the test
+  Node headless host, guest CPU profiler and test runner share the same JavaScript machine. Only the test
   runner loads the compiler. `npx bmsx-web dist/mycart.rom` publishes just the browser modules
   and media to `dist/site/`. Serve over HTTP on loopback or HTTPS on a network.
 - For native replays on Linux/WSL x64 (glibc, SDL2), build the host and core with
@@ -225,12 +225,19 @@ workspace and uses the same cart build as both replay commands.
 npm run build
 npx bmsx-test mycart --test tests/boot_assert.lua --case opening
 npx bmsx-headless mycart --input-timeline tests/demo.json --ttl 180
+npx bmsx-profile mycart --ttl 5
+npx bmsx-profile mycart --input-timeline tests/demo.json --ttl 180
 npx bmsx-libretro dist/mycart.rom --input-timeline tests/demo.json
 ```
 
 By default both players write captures to `screenshots/` beside the timeline. Use
 `--capture-dir` on Node to keep both sets. Only Node runs Lua test cases. The native
 player uses the packaged Linux libretro core without a display or audio device.
+
+`bmsx-profile` reports executed guest instructions and estimated opcode base cycles by
+Lua function and source file, not host time or GPU waits. Keep the companion indexes
+beside the ROMs. Without a timeline, `--ttl` selects the duration in virtual seconds
+(default 1); with a timeline it sets a completion deadline (default 60).
 
 A cart without cartlib needs only the toolchain:
 

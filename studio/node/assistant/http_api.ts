@@ -110,9 +110,8 @@ export class AssistantHttpApi {
 						return this.projects.createCartridge(decodeCartridgeTarget((call.arguments as Record<string, unknown>).target))
 							.then(data => ({ success: true, text: JSON.stringify(data) }));
 					}
-					// Workspace jobs belong to the server, not the browser tool context or chat turn.
 					if (this.builds !== undefined && BUILD_TOOLS.some(tool => tool.name === call.tool)) {
-						return callBuildTool(this.builds, call.tool, call.arguments as Record<string, unknown>)
+						return callBuildTool(this.builds, call.tool, call.arguments as Record<string, unknown>, AbortSignal.any([signal, lifetime.signal]))
 							.then(data => ({ success: true, text: JSON.stringify(data) }));
 					}
 					const requestId = randomUUID();
