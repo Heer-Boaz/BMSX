@@ -241,6 +241,7 @@ export class WorkspaceRuntimeTools {
 				return operation.completion.then(result => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...result } }));
 			}
 			case 'studio_pause_runtime':
+			case 'studio_resume_runtime':
 			case 'studio_start_recording':
 			case 'studio_stop_recording':
 			case 'studio_capture_game':
@@ -257,6 +258,7 @@ export class WorkspaceRuntimeTools {
 							view: 'completed-game-before-crt-and-host-overlays' as const } }));
 				}
 				if (request.name === 'studio_pause_runtime') return this.owner.pause(signal).then(data => ({ kind: 'runtime' as const, data }));
+				if (request.name === 'studio_resume_runtime') return { kind: 'runtime' as const, data: this.owner.resume(signal) };
 				return this.owner.openAfterTasks(signal).then(inspection => {
 					// Cancellation can race the acquisition promise before this owner publishes it.
 					if (signal.aborted) { inspection.dispose(); signal.throwIfAborted(); }

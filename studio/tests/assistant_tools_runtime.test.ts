@@ -25,6 +25,19 @@ test('runtime and Terminal tools on a running cart', async t => {
 		assert.equal((await tool('studio_runtime_status')).cycles, cycles(), 'status reports the machine position');
 	});
 
+	await t.test('studio_resume_runtime plays a paused cart, but not a history review', async () => {
+		await tool('studio_step_frames', { target, direction: 'backward', count: 1 });
+		await assert.rejects(tool('studio_resume_runtime', { target }), /reviewing history/, 'a review is finished explicitly');
+		await tool('studio_finish_history_review', { target, destination: 'present' });
+		const resumed = await tool('studio_resume_runtime', { target });
+		assert.deepEqual([resumed.paused, resumed.userPaused], [false, false]);
+		const at = cycles();
+		await until(() => cycles() > at, 'a resumed cart runs');
+		const paused = await tool('studio_pause_runtime', { target });
+		assert.deepEqual([paused.paused, paused.userPaused], [true, true]);
+		await stands('the cart pauses again after resuming');
+	});
+
 	await t.test('studio_evaluate_lua and studio_terminal_status', async () => {
 		assert.equal((await tool('studio_terminal_status', { target })).canEvaluate, true);
 		const values = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'return edit_restart_init_count + 41, "text", nil' });

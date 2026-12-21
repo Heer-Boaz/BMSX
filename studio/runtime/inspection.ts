@@ -99,6 +99,28 @@ export class RuntimeInspectionService {
 		return this.status();
 	}
 
+	/**
+	 * Play from the current live position, as the transport's Play does. Returns once execution is
+	 * requested, not when gameplay reaches some point. Leaves other pause reasons in place; a debugger
+	 * stop, guest fault or history review needs its own explicit action.
+	 */
+	public resume(signal: AbortSignal): ReturnType<RuntimeInspectionService['status']> {
+		signal.throwIfAborted();
+		if (this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.execution.launchPending
+			|| this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
+			throw new Error('Finish or interrupt the active machine operation before resuming.');
+		}
+		if (this.rewind.active) throw new Error('The target is reviewing history; finish the review before resuming live play.');
+		if (this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended) {
+			throw new Error('The target is at a debugger stop; continue it with the debugger instead.');
+		}
+		if (hasActiveRuntimeFault(this.fault, this.runtime) || this.fault.hostFrameFailure !== undefined) {
+			throw new Error('The target stopped on a fault; reboot it before resuming.');
+		}
+		this.execution.requestExecution(true);
+		return this.status();
+	}
+
 	/** The requested pause holds at a completed video tick or an earlier published stop; a resume also ends the wait. */
 	private get pauseSettled(): boolean {
 		return !this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation();
