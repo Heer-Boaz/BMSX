@@ -1,10 +1,14 @@
 /** Incremental UTF-8/JSON line boundary for host streams. Join a split line once, not once per chunk. */
-export async function* readJsonLines<T>(stream: ReadableStream<Uint8Array>): AsyncGenerator<T> {
+export async function* readJsonLines<T>(stream: ReadableStream<Uint8Array>, lifetime?: AbortSignal): AsyncGenerator<T> {
 	const reader = stream.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
 	const fragments: string[] = [];
+	let cancellation: Promise<void> | undefined;
+	const cancel = () => { cancellation = reader.cancel(); };
+	lifetime?.addEventListener('abort', cancel);
 	try {
 		for (;;) {
 			const { done, value } = await reader.read();
+			if (cancellation) return;
 			const text = done ? decoder.decode() : decoder.decode(value, { stream: true });
 			let start = 0, end: number;
 			while ((end = text.indexOf('\n', start)) !== -1) {
@@ -20,5 +24,8 @@ export async function* readJsonLines<T>(stream: ReadableStream<Uint8Array>): Asy
 				return;
 			}
 		}
-	} finally { try { await reader.cancel(); } finally { reader.releaseLock(); } }
+	} finally {
+		lifetime?.removeEventListener('abort', cancel);
+		try { await (cancellation ?? reader.cancel()); } finally { reader.releaseLock(); }
+	}
 }

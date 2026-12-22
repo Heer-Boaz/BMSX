@@ -44,7 +44,7 @@ export class StudioServerConnection {
 		if (this.disposed || !this.active) return;
 		this.blocked = undefined;
 		this.restart = true;
-		this.lifetime?.abort(new Error('Reconnect requested'));
+		this.lifetime?.abort();
 		this.start();
 	}
 
@@ -57,7 +57,7 @@ export class StudioServerConnection {
 	public suspend(): void {
 		this.active = false;
 		this.restart = false;
-		this.lifetime?.abort(new Error('Studio page suspended'));
+		this.lifetime?.abort();
 		this.update('suspended', 'Page suspended; registration will be replaced on return.');
 	}
 
@@ -134,7 +134,8 @@ export class StudioServerConnection {
 				if (!reply.ok) throw new Error(`Studio ${path} (${reply.status}): ${await reply.text()}`);
 			};
 			const failed = (error: unknown) => attempt.abort(error);
-			for await (const event of readJsonLines<StudioToolEvent>(response.body!)) {
+			// Cancel the reader on the parent before the derived fetch signal rejects a pending read.
+			for await (const event of readJsonLines<StudioToolEvent>(response.body!, parent)) {
 				signal.throwIfAborted();
 				this.receivedAt = performance.now();
 				clearTimeout(watchdog);
@@ -159,11 +160,13 @@ export class StudioServerConnection {
 					case 'release': requests.release(event.context); break;
 				}
 			}
-			throw new Error('Studio server disconnected. Unanswered operations are not replayed.');
-		} catch (error) { throw signal.aborted ? signal.reason : error; }
-		finally {
+			if (!parent.aborted) throw new Error('Studio server disconnected. Unanswered operations are not replayed.');
+		} catch (error) {
+			if (parent.aborted) return;
+			throw signal.aborted ? signal.reason : error;
+		} finally {
 			clearTimeout(watchdog);
-			attempt.abort(new Error('Studio registration retired'));
+			attempt.abort();
 			requests.close(attempt.signal.reason);
 			this.sessionId = undefined; this.serverId = undefined;
 		}
