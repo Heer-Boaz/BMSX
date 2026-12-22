@@ -538,6 +538,25 @@ test('a link value resolves through the data object symbol it names, in every us
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(quarter)]);
 });
 
+test('a data object lands on its alignment as an address, also when its image or data does not start on it', () => {
+	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)], []);
+	// The BIOS statics put the cart's data at RAM_BASE + 8.
+	system.object.sections.data = { bytes: new Uint8Array(4), symbols: [{ name: 'system_state', offset: 0, byteCount: 4, alignment: 4 }] };
+	system.object.sections.bss = { byteCount: 4, symbols: [{ name: 'system_counter', offset: 0, byteCount: 4, alignment: 4 }] };
+	const linkedSystem = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES, []);
+	const cart = makeCartObject([FUNC, instructionAD(Bc.RET0, 0, 1)], []);
+	cart.object.sections.data = { bytes: new Uint8Array(4), symbols: [{ name: 'cart_state', offset: 0, byteCount: 4, alignment: 4 }] };
+	cart.object.sections.bss = { byteCount: 16, symbols: [{ name: 'cart_block', offset: 0, byteCount: 16, alignment: 16 }] };
+	// A BADP payload is such an object: the APU ignores the low four bits of its address.
+	const sound = { rodata: { bytes: new Uint8Array(32), symbols: [{ name: 'sound.payload', offset: 0, byteCount: 32, alignment: 16 }] },
+		data: { bytes: new Uint8Array(16), symbols: [{ name: 'sound.state', offset: 0, byteCount: 16, alignment: 16 }] }, storageRelocs: [] };
+	const loadAddress = CART_ROM_BASE + 0x208;
+	const linked = linkCartBlua32Image(linkedSystem.biosImports, cart.object, cart.metadata, loadAddress, LINK_TARGET_RAM_BYTES, [sound]);
+	const address = (name: string) => linked.dataSymbols.find(symbol => symbol.name === name)!.address;
+	assert.notEqual(linked.layout.header.dataAddress % 16, 0, 'the data section does not start on 16 bytes either');
+	assert.deepEqual([address('sound.payload') % 16, address('sound.state') % 16, linked.layout.header.bssAddress % 16], [0, 0, 0]);
+});
+
 test('BLua32 linker preserves string literals that resemble obsolete relocation markers', () => {
 	const literal = 'exportproto:system__boot';
 	const linkedSource = makeSystemObject([

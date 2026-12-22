@@ -232,11 +232,11 @@ function assertStaticRamFits(baseAddress: number, byteCount: number, ramByteCoun
 
 const NO_SYMBOLS: readonly ProgramBssSymbol[] = [];
 
-/** A section starts at its strictest symbol alignment, at least a word. */
-function alignDataObject(offset: number, section: { symbols: readonly ProgramStorageSymbol[] }): number {
+/** A section starts at its strictest symbol alignment, at least a word: the address is aligned, not the offset from its base. */
+function alignDataObject(offset: number, base: number, section: { symbols: readonly ProgramStorageSymbol[] }): number {
 	let alignment = 4;
 	for (const symbol of section.symbols) if (symbol.alignment > alignment) alignment = symbol.alignment;
-	return (offset + alignment - 1) & ~(alignment - 1);
+	return alignBlua32ImageOffset(offset, base, alignment);
 }
 
 function resolveConstValueRelocation(
@@ -445,7 +445,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	// Data object symbols are the link values externs name.
 	const values = new Map<string, number>();
 	const place = (section: ProgramObjectDataSection, at: number, base: number, offsets: number[]): number => {
-		at = alignDataObject(at, section);
+		at = alignDataObject(at, base, section);
 		offsets.push(at);
 		for (const symbol of section.symbols) {
 			const address = base + at + symbol.offset;
@@ -460,7 +460,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	// Object data follows the program's data, at the same distance in ROM and RAM.
 	let dataByteCount = data.bytes.byteLength;
 	for (const dataObject of input.dataObjects) dataByteCount = place(dataObject.data, dataByteCount, input.dataAddress, dataObjectDataOffsets);
-	if (dataByteCount !== data.bytes.byteLength) dataByteCount = alignDataObject(dataByteCount, bss);
+	if (dataByteCount !== data.bytes.byteLength) dataByteCount = alignDataObject(dataByteCount, input.dataAddress, bss);
 	const bssAddress = input.dataAddress + dataByteCount;
 	assertStaticRamFits(RAM_BASE, bssAddress + bss.byteCount - RAM_BASE, input.ramByteCount);
 	offset = dataLoadOffset + dataByteCount;
