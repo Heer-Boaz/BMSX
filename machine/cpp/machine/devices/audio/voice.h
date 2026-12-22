@@ -106,6 +106,21 @@ inline i32 pcmTap(const ApuSource& source, u32 frame, u32 format) {
 	return ((byte ^ (format == 3 ? 128 : 0)) - 128) * 256;
 }
 
+inline void publishVoice(ApuVoiceState& v) {
+	v.publishedPos = u32(v.position >> 16);
+	v.publishedFrac = v.position & 65535;
+	v.publishedStep = v.step;
+	v.publishedEnv = v.level | (v.stage << 24) | (v.reflected << 27);
+}
+
+inline i64 loopStart(const ApuVoiceState& v, const ApuSource& source) {
+	return i64(v.words[v.bank + 3]) * 65536 + (source.badp ? 0 : ((v.words[v.bank + 21] >> 16) & 4095) * 16);
+}
+
+inline i64 loopEnd(const ApuVoiceState& v, const ApuSource& source) {
+	return i64(v.words[v.bank + 4]) * 65536 + (source.badp ? 0 : (v.words[v.bank + 22] & 4095) * 16);
+}
+
 inline i32 sampleVoice(ApuVoiceState& v, const ApuSource& source, i64 low, i64 high, bool wrap) {
 	const auto f = u32(v.position) & 65535;
 	if (!source.badp && source.format == 2) return f < (v.words[v.bank + 16] >> 16) * 16 ? 32767 : -32768;
@@ -274,8 +289,8 @@ inline void renderVoice(AudioControllerState& s, ApuVoiceState& v, ApuSource& so
 		s.ended |= bit;
 		return;
 	}
-	const auto low = i64(v.words[v.bank + 3]) * 65536 + (source.badp ? 0 : ((v.words[v.bank + 21] >> 16) & 4095) * 16);
-	const auto high = i64(v.words[v.bank + 4]) * 65536 + (source.badp ? 0 : ((v.words[v.bank + 22]) & 4095) * 16);
+	const auto low = loopStart(v, source);
+	const auto high = loopEnd(v, source);
 	const auto mode = low < high && !v.exitLoop ? (v.words[v.bank + 0] >> 27) & 3 : 0;
 	const auto wrap = mode == 1;
 	i32 x = sampleVoice(v, source, low, high, wrap);

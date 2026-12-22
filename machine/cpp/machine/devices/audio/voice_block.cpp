@@ -52,6 +52,18 @@ void readBadp(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	v.nextCode = next;
 }
 
+// Only this channel needs the full cursor at a turn or wrap. Its final
+// advance is still pending publication, including any change of direction.
+void readLoop(ApuVoiceState& v, ApuSource& src, i32* samples, u32 count, bool wrap) {
+	const auto low = loopStart(v, src);
+	const auto high = loopEnd(v, src);
+	for (u32 n = 0; n < count; ++n) {
+		samples[n] = sampleVoice(v, src, low, high, wrap);
+		if (n + 1 == count) publishVoice(v);
+		advanceCursor(v, src, low, high, wrap, !wrap);
+	}
+}
+
 template<int format, bool direct = false>
 void readSpan(ApuVoiceState& v, const ApuSource& src, i32* samples, u32 count) {
 	// The span covers at most 65535 whole source frames, regardless of
@@ -143,7 +155,7 @@ void ApuOutputMixer::mixBlock(AudioControllerState& s, u32 count) {
 	while (active) {
 		const auto slot = std::countr_zero(active);
 		active &= active - 1;
-		const auto& src = sources[slot];
+		auto& src = sources[slot];
 		auto& v = s.voices[slot];
 #if defined(BMSX_DIAGNOSTIC_APU)
 		DiagnosticAudioBlock timer(src.badp ? timing.badpVoiceNs : timing.otherVoiceNs);
@@ -152,7 +164,13 @@ void ApuOutputMixer::mixBlock(AudioControllerState& s, u32 count) {
 		if (src.badp) timing.badpVoiceFrames += count;
 		if (v.words[v.bank] & 0x40000000) timing.filteredVoiceFrames += count;
 #endif
-		switch (src.badp ? 4 : src.format) {
+		const auto* w = v.words.data() + v.bank;
+		const auto mode = (w[0] >> 27) & 3;
+		if (src.badp) readBadp(v, src, samples.data(), count);
+		else if (v.reflected || (!v.exitLoop && (mode == 1 || mode == 2)
+			&& count * (src.stepQ16 + (src.stepRest != 0)) >= loopEnd(v, src) - v.position - 65536)) {
+			readLoop(v, src, samples.data(), count, mode == 1);
+		} else switch (src.format) {
 			case 0: readSpan<0>(v, src, samples.data(), count); break;
 			case 1:
 				if (src.rom) readSpan<1, true>(v, src, samples.data(), count);
@@ -160,9 +178,7 @@ void ApuOutputMixer::mixBlock(AudioControllerState& s, u32 count) {
 				break;
 			case 2: readSpan<2>(v, src, samples.data(), count); break;
 			case 3: readSpan<3>(v, src, samples.data(), count); break;
-			case 4: readBadp(v, src, samples.data(), count); break;
 		}
-		const auto* w = v.words.data() + v.bank;
 		if (w[0] & 0x40000000) filterVoice(v, samples.data(), count);
 		mixChannel(v, levels[slot], samples.data(), count, dry, a, b, w[0] >> 31, w[11] != 0);
 	}

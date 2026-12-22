@@ -552,4 +552,49 @@ test('block and individual edges agree on fractional BADP, PCM, feedback, fading
 	}
 });
 
+test('a reflected voice and a short wrap share a block up to the alarm without losing fractional phase', () => {
+	const systemRom = Uint8Array.from({ length: 64 }, (_, i) => i * 61);
+	const memory = new Memory({ systemRom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	function render(grant: number) {
+		const mixer = new ApuOutputMixer();
+		const s = new AudioControllerState();
+		s.active = 3;
+		s.alarmArmed = 1;
+		// The last step reverses the left voice. The visible cursor is one edge behind.
+		s.registers[12] = 82;
+		for (let i = 0; i < 2; ++i) {
+			const v = s.voices[i];
+			const w = v.words;
+			w[0] = i ? 0x8b000000 : 0x93000000;
+			w[1] = 32;
+			w[3] = i ? 28 : 2;
+			w[4] = i ? 32 : 9;
+			w[10] = i ? 0x40000000 : 0x4000;
+			w[19] = 32000;
+			w[21] = 1024 << 16;
+			w[22] = i ? 0 : 3072;
+			w[23] = 32;
+			v.stage = 3;
+			v.level = 8388608;
+			v.gain = 4096;
+			v.position = (i ? 31 : 5) * 65536 + 16384;
+			v.reflected = i ? 0 : 1;
+			v.step = 0x13013;
+		}
+		mixer.rebind(s, memory);
+		while (s.sampleSequence < 82) {
+			mixer.publish(s);
+			const count = mixer.render(s, memory, grant);
+			assert.equal(count, grant === 1 ? 1 : 82);
+			s.sampleSequence += count;
+		}
+		const pcm = Array.from({ length: mixer.outputRing.queuedFrames() }, () => mixer.outputRing.readFramePacked());
+		return { pcm, dac: s.dac, voices: s.voices.slice(0, 2), ended: s.ended, marked: s.marked };
+	}
+	const block = render(128);
+	assert.equal(block.voices[0].publishedEnv >>> 27, 0);
+	assert.equal(block.voices[0].reflected, 1);
+	assert.deepEqual(block, render(1));
+});
+
 sameOnNativeMachine();

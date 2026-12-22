@@ -127,6 +127,21 @@ export function pcmTap(source: ApuSource, frame: number, format: number): number
 	return ((byte ^ (format === 3 ? 128 : 0)) - 128) * 256;
 }
 
+export function publishVoice(v: ApuVoiceState): void {
+	v.publishedPos = (v.position - (v.position & 65535)) / 65536 >>> 0;
+	v.publishedFrac = v.position & 65535;
+	v.publishedStep = v.step >>> 0;
+	v.publishedEnv = v.level | (v.stage << 24) | (v.reflected << 27);
+}
+
+export function loopStart(v: ApuVoiceState, source: ApuSource): number {
+	return v.words[v.bank + 3] * 65536 + (source.badp ? 0 : ((v.words[v.bank + 21] >>> 16) & 4095) * 16);
+}
+
+export function loopEnd(v: ApuVoiceState, source: ApuSource): number {
+	return v.words[v.bank + 4] * 65536 + (source.badp ? 0 : (v.words[v.bank + 22] & 4095) * 16);
+}
+
 export function sampleVoice(v: ApuVoiceState, source: ApuSource, low: number, high: number, wrap: boolean): number {
 	const f = v.position & 65535;
 	if (!source.badp && source.format === 2) return f < (v.words[v.bank + 16] >>> 16) * 16 ? 32767 : -32768;
@@ -294,8 +309,8 @@ export function renderVoice(s: AudioControllerState, v: ApuVoiceState, source: A
 		s.ended |= bit;
 		return;
 	}
-	const low = v.words[v.bank + 3] * 65536 + (source.badp ? 0 : ((v.words[v.bank + 21] >>> 16) & 4095) * 16);
-	const high = v.words[v.bank + 4] * 65536 + (source.badp ? 0 : ((v.words[v.bank + 22]) & 4095) * 16);
+	const low = loopStart(v, source);
+	const high = loopEnd(v, source);
 	const mode = low < high && !v.exitLoop ? (v.words[v.bank + 0] >>> 27) & 3 : 0;
 	const wrap = mode === 1;
 	mix.samples[0] = sampleVoice(v, source, low, high, wrap);

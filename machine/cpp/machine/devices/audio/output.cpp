@@ -11,8 +11,8 @@ void ApuOutputMixer::rebind(AudioControllerState& s, Memory& memory) {
 	}
 }
 
-// Stop before a command, interrupt, changing parameter or tap crossing.
-// The edge datapath handles the boundary itself, including the loop neighbour.
+// Stop before a command, interrupt, changing parameter or possible END.
+// PCM loops contained in the source can turn inside their own channel buffer.
 u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) const {
 	i64 count = std::min<i64>(frames, blockSize);
 	const auto now = u32(s.sampleSequence);
@@ -27,7 +27,7 @@ u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) cons
 		const auto& v = s.voices[slot];
 		const auto& src = sources[slot];
 		const auto* w = v.words.data() + v.bank;
-		if (v.stage != 3 || v.reflected || v.position < 0 || src.stepQ16 < 0
+		if (v.stage != 3 || v.position < 0 || src.stepQ16 < 0
 			|| src.stepRest < 0 || (w[23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
 			|| ((w[8] & 65535) && v.step != toSignedWord(w[7]))) return 1;
 		if (v.fadeLeft) {
@@ -35,15 +35,19 @@ u32 ApuOutputMixer::steadyFrames(const AudioControllerState& s, i64 frames) cons
 			count = std::min<i64>(count, v.fadeLeft - (v.fadeToTarget ? 0 : 1));
 			if (count < 2) return 1;
 		}
+		const auto stride = src.stepQ16 + (src.stepRest != 0);
 		auto end = i64(w[1]) << 16;
 		const auto mode = (w[0] >> 27) & 3;
 		if (!v.exitLoop && (mode == 1 || mode == 2)) {
-			const auto high = (i64(w[4]) << 16) + (src.badp ? 0 : (w[22] & 4095) * 16);
+			const auto high = loopEnd(v, src);
+			// Wrap excludes the upper endpoint; ping-pong can land on it.
+			if (!src.badp && v.position < end && (mode == 1 ? high <= end : high < end)
+				&& loopStart(v, src) < high && count * stride <= 0xffff0000u) continue;
 			end = std::min(end, high);
 		}
+		if (v.reflected) return 1;
 		const auto room = std::min<i64>(end - v.position - 65536, 0xffff0000u);
 		if (room <= 0) return 1;
-		const auto stride = src.stepQ16 + (src.stepRest != 0);
 		if (count * stride > room) {
 			count = room / stride;
 			if (count < 2) return 1;
@@ -69,10 +73,7 @@ void ApuOutputMixer::publish(AudioControllerState& s) {
 		const auto bit = 1u << slot;
 		active ^= bit;
 		auto& v = s.voices[slot];
-		v.publishedPos = u32(v.position >> 16);
-		v.publishedFrac = v.position & 65535;
-		v.publishedStep = v.step;
-		v.publishedEnv = v.level | (v.stage << 24) | (v.reflected << 27);
+		publishVoice(v);
 		if (s.ended & bit) {
 			v.endTag = v.words[v.bank + 17];
 			v.endTime = u32(s.sampleSequence - 1);

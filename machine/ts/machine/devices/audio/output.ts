@@ -5,7 +5,7 @@ import { publishEffects, renderEffects } from './effects';
 import { renderBlock } from './voice_block';
 import { ApuOutputRing } from './output_ring';
 import type { AudioControllerState } from './save_state';
-import { ApuMix, ApuSource, bindSource, renderVoice } from './voice';
+import { ApuMix, ApuSource, bindSource, loopEnd, loopStart, publishVoice, renderVoice } from './voice';
 
 export class ApuOutputMixer {
 	public readonly outputRing = new ApuOutputRing();
@@ -21,8 +21,8 @@ export class ApuOutputMixer {
 		}
 	}
 
-	// Stop before a command, interrupt, changing parameter or tap crossing.
-	// The edge datapath handles the boundary itself, including the loop neighbour.
+	// Stop before a command, interrupt, changing parameter or possible END.
+	// PCM loops contained in the source can turn inside their own channel buffer.
 	public steadyFrames(s: AudioControllerState, frames: number): number {
 		let count = Math.min(frames, this.mix.samples.length);
 		const now = s.sampleSequence >>> 0;
@@ -38,7 +38,7 @@ export class ApuOutputMixer {
 			const src = this.sources[slot];
 			const w = v.words;
 			const b = v.bank;
-			if (v.stage !== 3 || v.reflected || v.position < 0 || src.stepQ16 < 0
+			if (v.stage !== 3 || v.position < 0 || src.stepQ16 < 0
 				|| src.stepRest < 0 || (w[b + 23] & 64) || (!src.rom && (s.effects.registers[16] & 3))
 				|| ((w[b + 8] & 65535) && v.step !== toSignedWord(w[b + 7]))) return 1;
 			if (v.fadeLeft) {
@@ -46,15 +46,19 @@ export class ApuOutputMixer {
 				count = Math.min(count, v.fadeLeft - (v.fadeToTarget ? 0 : 1));
 				if (count < 2) return 1;
 			}
+			const stride = src.stepQ16 + (src.stepRest ? 1 : 0);
 			let end = w[b + 1] * 65536;
 			const mode = (w[b] >>> 27) & 3;
 			if (!v.exitLoop && (mode === 1 || mode === 2)) {
-				const high = w[b + 4] * 65536 + (src.badp ? 0 : (w[b + 22] & 4095) * 16);
+				const high = loopEnd(v, src);
+				// Wrap excludes the upper endpoint; ping-pong can land on it.
+				if (!src.badp && v.position < end && (mode === 1 ? high <= end : high < end)
+					&& loopStart(v, src) < high && count * stride <= 0xffff0000) continue;
 				end = Math.min(end, high);
 			}
+			if (v.reflected) return 1;
 			const room = Math.min(end - v.position - 65536, 0xffff0000);
 			if (room <= 0) return 1;
-			const stride = src.stepQ16 + (src.stepRest ? 1 : 0);
 			if (count * stride > room) {
 				count = Math.trunc(room / stride);
 				if (count < 2) return 1;
@@ -80,10 +84,7 @@ export class ApuOutputMixer {
 			const bit = 1 << slot;
 			active ^= bit;
 			const v = s.voices[slot];
-			v.publishedPos = (v.position - (v.position & 65535)) / 65536 >>> 0;
-			v.publishedFrac = v.position & 65535;
-			v.publishedStep = v.step >>> 0;
-			v.publishedEnv = v.level | (v.stage << 24) | (v.reflected << 27);
+			publishVoice(v);
 			if (s.ended & bit) {
 				v.endTag = v.words[v.bank + 17];
 				v.endTime = (s.sampleSequence - 1) >>> 0;

@@ -4,7 +4,7 @@ import { highSignedHalfword, lowSignedHalfword } from '../../common/numeric';
 import { publishEffects, renderEffects } from './effects';
 import type { ApuOutputRing } from './output_ring';
 import type { ApuVoiceState, AudioControllerState } from './save_state';
-import { type ApuMix, type ApuSource, addVoice, advanceGain, decodeThrough, filterVoice, interpolateVoice, pcmTap, readCode, voiceLevels } from './voice';
+import { type ApuMix, type ApuSource, addVoice, advanceCursor, advanceGain, decodeThrough, filterVoice, interpolateVoice, loopEnd, loopStart, pcmTap, publishVoice, readCode, sampleVoice, voiceLevels } from './voice';
 
 // Decode the right tap once for all output frames in this interval. If
 // the block reaches that tap, it becomes the next left tap. Only the final
@@ -50,8 +50,19 @@ function readBadp(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: 
 	v.nextCode = next;
 }
 
+// Only this channel needs the full cursor at a turn or wrap. Its final
+// advance is still pending publication, including any change of direction.
+function readLoop(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number, wrap: boolean): void {
+	const low = loopStart(v, src);
+	const high = loopEnd(v, src);
+	for (let n = 0; n < count; ++n) {
+		samples[n] = sampleVoice(v, src, low, high, wrap);
+		if (n + 1 === count) publishVoice(v);
+		advanceCursor(v, src, low, high, wrap, !wrap);
+	}
+}
+
 // steadyFrames bounds the cursor relative to origin to one unsigned word.
-// No command, loop seam, envelope change or RAM alias can occur inside it.
 function readSpan(v: ApuVoiceState, src: ApuSource, samples: Int32Array, count: number): void {
 	const origin = Math.trunc(v.position / 65536);
 	let pos = v.position & 65535;
@@ -137,8 +148,12 @@ export function renderBlock(s: AudioControllerState, sources: ApuSource[], mix: 
 		active &= active - 1;
 		const v = s.voices[slot];
 		const src = sources[slot];
+		const mode = (v.words[v.bank] >>> 27) & 3;
 		if (src.badp) readBadp(v, src, samples, count);
-		else readSpan(v, src, samples, count);
+		else if (v.reflected || (!v.exitLoop && (mode === 1 || mode === 2)
+			&& count * (src.stepQ16 + (src.stepRest ? 1 : 0)) >= loopEnd(v, src) - v.position - 65536)) {
+			readLoop(v, src, samples, count, mode === 1);
+		} else readSpan(v, src, samples, count);
 		if (v.words[v.bank] & 0x40000000) filterVoice(v, samples, count);
 		mixChannel(v, mix, count, (v.words[v.bank] >>> 31) !== 0, v.words[v.bank + 11] !== 0);
 	}
