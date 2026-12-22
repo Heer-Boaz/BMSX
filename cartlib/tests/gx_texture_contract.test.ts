@@ -19,18 +19,18 @@ import { buildCart } from './helpers/cart_build';
 import { encodePng, filledImage } from './helpers/rgba_image';
 import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
 
-test('direct16 production emits destination-free RGB555 STP words', () => {
+test('direct16 discards alpha below 128 and keeps visible black as an STP texel', () => {
 	const texture = encodeDirect16GxTexture(3, 1, new Uint8Array([
 		0xff, 0x00, 0x00, 0xff,
-		0xff, 0xff, 0xff, 0x00,
-		0x00, 0x00, 0xff, 0xff,
+		0xff, 0xff, 0xff, 0x7f,
+		0x00, 0x00, 0x00, 0x80,
 	]));
 
 	assert.equal(texture.wordWidth, 3);
 	assert.equal(texture.height, 1);
 	assert.deepEqual(Array.from(texture.words), [
 		0x1f, 0x80, 0x00, 0x00,
-		0x00, 0xfc, 0x00, 0x00,
+		0x00, 0x80, 0x00, 0x00,
 	]);
 });
 

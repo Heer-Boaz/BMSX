@@ -51,7 +51,7 @@ export type GxTextureImageRegion = {
 };
 
 function rgbaToDirect16(r: number, g: number, b: number, a: number): number {
-	if (a === 0) {
+	if (a < 128) {
 		return 0;
 	}
 	return (r >> 3) | ((g >> 3) << 5) | ((b >> 3) << 10) | 0x8000;
