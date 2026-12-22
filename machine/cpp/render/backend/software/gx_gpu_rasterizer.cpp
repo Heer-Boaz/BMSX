@@ -6,7 +6,15 @@
 #include "render/backend/software/gx_gpu_texels.h"
 #include "render/backend/software/gx_gpu_vram.h"
 
+#include <bit>
+
 namespace bmsx {
+
+#if defined(BMSX_PLATFORM_SNESMINI)
+static_assert(GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS == 12);
+extern "C" void bmsx_gx_palette8_span(const u8* indices, const u16* palette, u16* target, i32 count, u32 u, u32 du);
+#endif
+
 namespace {
 
 inline i32 absI32(i32 value) {
@@ -518,6 +526,11 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 	const u16* textureWords = (latched & 1u) != 0u ? software.textureLatchScratch.data() : software.vram.data();
 	const u16* clutWords = (latched & 2u) != 0u ? software.textureLatchScratch.data() : software.vram.data();
 	const u16* clutRow = clutWords + gxGpuSoftwareVramIndex(software, 0, clutBaseY);
+	// With a constant V and no X window, the low eight integer U bits index
+	// one byte row directly. Both the page and the CLUT must fit before X wraps.
+	const bool byteRow = TextureMode == GX_GPU_TEXTURE_MODE_PALETTE8 && RawTextureEnabled && !SemiTransparencyEnabled
+		&& std::endian::native == std::endian::little && vStepX == 0u && textureWindowAndX == 0xffu
+		&& pageX + 128u <= GX_GPU_VRAM_X_ADDRESS_PERIOD && clutBaseX + 256u <= GX_GPU_VRAM_X_ADDRESS_PERIOD;
 	const auto textureRow = [&](u32 v) {
 		const u32 y = gxGpuSoftwareTextureWindowCoord(v >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndY, textureWindowOrY);
 		return textureWords + gxGpuSoftwareVramIndex(software, 0, pageY + y);
@@ -555,18 +568,37 @@ void drawGxGpuSoftwareTexturedTriangleImpl(
 				u32 vFixed = rowV + static_cast<u32>(firstOffset) * vStepX;
 				// Even a scaled or trapezoidal polygon can sample a single row.
 				const u16* row = textureRow(vFixed);
-				auto sampler = [&]() {
-					const u32 u = gxGpuSoftwareTextureWindowCoord(uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
-					const u32 sample = sampleGxGpuSoftwareTextureRow<TextureMode>(row, clutRow, pageX, clutBaseX, u);
-					uFixed += uStepX;
-					if (vStepX != 0u) {
-						vFixed += vStepX;
-						row = textureRow(vFixed);
-					}
-					return sample;
-				};
-				gxGpuSoftwareWriteTexturedSpan<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(
-					software, left + firstOffset, y, spanBounds[1] - firstOffset + 1, span, sampler);
+				const i32 count = spanBounds[1] - firstOffset + 1;
+#if defined(BMSX_PLATFORM_SNESMINI)
+				if (byteRow && !checkMaskBit && !setMaskBit) {
+					u16* target = software.vram.data() + gxGpuSoftwareVramIndex(software, left + firstOffset, y);
+					bmsx_gx_palette8_span(reinterpret_cast<const u8*>(row + pageX), clutRow + clutBaseX, target, count, uFixed, uStepX);
+#else
+				if (byteRow) {
+					const auto* indices = reinterpret_cast<const u8*>(row + pageX);
+					const u16* palette = clutRow + clutBaseX;
+					auto sampleByte = [=]() mutable {
+						const u8 u = static_cast<u8>(uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS);
+						uFixed += uStepX;
+						return palette[indices[u]];
+					};
+					gxGpuSoftwareWriteTexturedSpan<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(
+						software, left + firstOffset, y, count, span, sampleByte);
+#endif
+				} else {
+					auto sampler = [&]() {
+						const u32 u = gxGpuSoftwareTextureWindowCoord(uFixed >> GX_GPU_TRIANGLE_ATTRIBUTE_FRACTION_BITS, textureWindowAndX, textureWindowOrX);
+						const u32 sample = sampleGxGpuSoftwareTextureRow<TextureMode>(row, clutRow, pageX, clutBaseX, u);
+						uFixed += uStepX;
+						if (vStepX != 0u) {
+							vFixed += vStepX;
+							row = textureRow(vFixed);
+						}
+						return sample;
+					};
+					gxGpuSoftwareWriteTexturedSpan<RawTextureEnabled, SemiTransparencyEnabled, InterpolatesColor, DitherEnabled>(
+						software, left + firstOffset, y, count, span, sampler);
+				}
 			}
 		}
 		edge0.advance();

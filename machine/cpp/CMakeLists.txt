@@ -453,6 +453,12 @@ set_target_properties(bmsx_host_support PROPERTIES
 	POSITION_INDEPENDENT_CODE ON
 )
 
+if(BMSX_SNESMINI_TARGET)
+	enable_language(ASM)
+	target_sources(bmsx_host_support PRIVATE render/backend/software/gx_gpu_palette8_arm.S)
+	target_compile_definitions(bmsx_host_support PRIVATE BMSX_PLATFORM_SNESMINI=1)
+endif()
+
 target_include_directories(bmsx_host_support PUBLIC
 	${CMAKE_CURRENT_SOURCE_DIR}
 	${CMAKE_CURRENT_SOURCE_DIR}/..

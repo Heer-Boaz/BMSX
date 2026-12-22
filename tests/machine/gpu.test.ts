@@ -98,6 +98,13 @@ check('polygons', [
 		.gp0(0x66c08040, at(48, 24), 0x7d3f05fb, at(2, 2)).peek([48, 24], [49, 24], [48, 25], [49, 25]),
 		[0x7de3, 0xfe45, 0x0c41, 0x8c41, 0x7e04, 0xfe24, 0x0c41, 0x7de3, 0xfe45, 0x7e04, 0x86bf, 0xfe45, 0x7e04, 0x7e04, 0xfe45]],
 	['a raw texture is not modulated by the command colour', s => texturedTriangle(s, 0x27).peek([40, 24], [41, 24]), [0x6208, 0xee49]],
+	['a mirrored quad draws four stripes in reverse order at double width', s => s
+		// Red, green, blue, white at the right edge of the texture page.
+		.poke(1022, 10, 0xfdfc).poke(1023, 10, 0xfffe)
+		.poke(1020, 500, 0x001f).poke(1021, 500, 0x03e0).poke(1022, 500, 0x7c00).poke(1023, 500, 0x7fff)
+		.area(0, 0, 63, 31).gp0(0x2d000000, at(40, 24), 0x7d300aff, at(48, 24), 0x008e0afb, at(40, 28), 0x0aff, at(48, 28), 0x0afb)
+		.peek(...row(26, 40, 41, 42, 43, 44, 45, 46, 47)),
+		[0x7fff, 0x7fff, 0x7c00, 0x7c00, 0x03e0, 0x03e0, 0x001f, 0x001f]],
 	['a Gouraud textured triangle modulates, dithers and blends', s => shadedTexturedTriangle(s)
 		.poke(42, 26, 0xa505).poke(43, 26, 0xa505).gp0(0x36c08040, ...SHADED).peek([42, 26], [43, 26]).status(0x87ff)
 		.poke(42, 26, 0xa505).gp0(0x34c08040, ...SHADED).peek([42, 26])
