@@ -83,7 +83,7 @@ that checkout. Two checkouts can build the same shortname independently.
    and companion files, even if you built them before starting the server.
    Only retry the same start UUID to recover a lost response.
 2. Call `studio_open_context` with the session ID. Pass the returned
-   `toolContext` to live tools. Headless sessions support `studio_game_input`, `studio_ui_input`
+   `toolContext` to live tools. Headless sessions support `studio_play`, `studio_ui_input`
    and applying proposals with `studio_resolve_review`. In a browser the user
    controls input and approves proposals in Studio.
 3. After editing an existing Lua module, call `studio_runtime_status`, then
@@ -96,19 +96,25 @@ that checkout. Two checkouts can build the same shortname independently.
    To load a rebuilt ROM, close your old headless session and open the new
    output. Closing a tool context alone leaves the session running.
 
-### Play a headless game frame by frame
+### Play a headless game
 
-Use the same `toolContext` and runtime `target` from `studio_runtime_status` throughout:
+Call `studio_play` with the open `toolContext` and a line of `moves`:
 
-1. `studio_pause_runtime`
-2. `studio_game_input` with `"player":1,"buttons":["a"],"frames":2` holds A for two video ticks.
-3. `studio_step_frames` with `"direction":"forward","count":200` advances with A released.
-4. `studio_capture_game` returns the completed game image.
+```text
+down 2 wait 42 a 2 wait 200
+```
 
-Buttons are simultaneous, not a sequence. No UI screenshot or keyboard focus is needed.
-The game only sees the buttons when it samples the pad. Releasing adds no extra tick:
-step forward between separate taps of the same button. Both commands leave the game
-paused. Check `status` and `completedFrames` for early stops. After rewinding, use
+This holds Down for two video frames, releases it for 42, holds A for two and
+releases it for 200. Studio pauses the game, plays the sequence, returns the
+final game image and stays paused. No separate runtime target or UI capture is
+needed. The optional `player` is 1 by default.
+
+Each number is the duration of the preceding chord or wait. For example,
+`right a 12` holds both buttons together. There are no implicit gaps: use
+`a 2 wait 2 a 2` for two taps. These are video frames, not controller samples;
+a game that reads input every other frame can miss a one-frame press.
+
+Check `status` and `completedFrames` for early stops. After rewinding, use
 `studio_finish_history_review` to choose where to continue before sending new input.
 
 For Studio keyboard and pointer interaction use `studio_ui_input` instead. It counts

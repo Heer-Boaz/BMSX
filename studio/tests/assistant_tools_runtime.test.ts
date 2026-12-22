@@ -38,19 +38,22 @@ test('runtime and Terminal tools on a running cart', async t => {
 		await stands('the cart pauses again after resuming');
 	});
 
-	await t.test('studio_game_input records a chord on the selected pad and releases without an extra tick', async () => {
+	await t.test('studio_play records a chord on the selected pad and releases without an extra tick', async () => {
 		f.ide.frameNavigation.controllerInput = f.input;
 		const pads = () => f.runtime.machine.inputController.captureState().registers.padButtons;
-		const chord = { target, player: 2, buttons: ['a', 'right'], frames: 2 };
-		const held = await tool('studio_game_input', chord);
-		assert.deepEqual([held.status, held.completedFrames, held.after.videoTick - held.before.videoTick], ['completed', 2, 2]);
+		const chord = { player: 2, moves: 'right a 2' };
+		const at = cycles();
+		await assert.rejects(tool('studio_play', { moves: 'a 2 wait 2 typo 1' }), /typo/);
+		assert.equal(cycles(), at, 'reject the whole sequence before playing');
+		const held = await tool('studio_play', chord);
+		assert.deepEqual([held.status, held.completedFrames, held.videoTick - held.from], ['completed', 2, 2]);
 		assert.deepEqual(pads(), [0, 0x8001, 0, 0]);
 		await stands('the game stays paused with the last input latched');
-		await tool('studio_step_frames', { target, direction: 'forward', count: 1 });
+		await tool('studio_play', { moves: 'wait 1' });
 		assert.deepEqual(pads(), [0, 0, 0, 0]);
 		await tool('studio_step_frames', { target, direction: 'backward', count: 2 });
 		assert.deepEqual(pads(), [0, 0x8001, 0, 0]);
-		await assert.rejects(tool('studio_game_input', chord), /history review/);
+		await assert.rejects(tool('studio_play', chord), /history review/);
 		await tool('studio_finish_history_review', { target, destination: 'present' });
 		assert.deepEqual(pads(), [0, 0, 0, 0]);
 	});

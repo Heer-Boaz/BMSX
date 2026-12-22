@@ -12,7 +12,7 @@ import type { RuntimeInspection, RuntimeInspectionService } from '../../../runti
 import type { GameImageCapture } from 'bmsx-hosts/common/image';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
 import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
-import { decodeRuntimeToolRequest, encodeBootOperation } from './runtime_tool_protocol';
+import { type GameMove, decodeRuntimeToolRequest, encodeBootOperation } from './runtime_tool_protocol';
 import type { BootService } from '../execution/boot';
 import { StudioToolInputError } from './tool_input';
 import { ActorRuntimeInspection } from '../../contrib/actor_lab/runtime_inspection';
@@ -229,7 +229,8 @@ export class WorkspaceRuntimeTools {
 			}
 			case 'studio_read_debug_source': return { kind: 'runtime' as const, data: this.debugSources.read(request.source) };
 			case 'studio_set_breakpoints': return { kind: 'runtime' as const, data: this.debugSources.setBreakpoints(request.source, request.lines) };
-			case 'studio_game_input':
+			case 'studio_play':
+				return this.play(request.player, request.moves, requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]));
 			case 'studio_step_frames':
 			case 'studio_seek_history':
 			case 'studio_finish_history_review': {
@@ -237,7 +238,6 @@ export class WorkspaceRuntimeTools {
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 				const operation = request.name === 'studio_step_frames'
 					? this.navigation.step(request.direction, request.count, signal)
-					: request.name === 'studio_game_input' ? this.navigation.gameInput(request.player, request.buttons, request.frames, signal)
 					: request.name === 'studio_seek_history' ? this.navigation.seek(request.cycles, signal)
 					: this.navigation.finishReview(request.destination, signal);
 				return operation.completion.then(result => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...result } }));
@@ -286,6 +286,21 @@ export class WorkspaceRuntimeTools {
 				return { kind: 'runtime' as const, data: this.inspection.frameScopes(request.frame) };
 			}
 		}
+	}
+	private async play(player: number, moves: GameMove[], signal: AbortSignal) {
+		if (!this.navigation.controllerInput) throw new StudioToolInputError('Controller input requires a headless Studio.');
+		if (this.navigation.canFinishReview) throw new StudioToolInputError('Finish history review with studio_finish_history_review before playing.');
+		const start = await this.owner.pause(signal);
+		let completedFrames = 0;
+		for (const { buttons, frames } of moves) {
+			const step = await this.navigation.gameInput(player, buttons, frames, signal).completion;
+			completedFrames += step.completedFrames;
+			if (step.status !== 'completed') return { kind: 'runtime' as const,
+				data: { status: step.status, reason: step.reason, completedFrames, videoTick: step.after.videoTick } };
+		}
+		const image = await this.owner.capture(this.gameCapture, signal);
+		return { kind: 'image' as const, images: [image.imageUrl],
+			data: { status: 'completed', completedFrames, from: start.videoTick, videoTick: image.observation.videoTick } };
 	}
 	public dispose(): void {
 		this.disposed = true;

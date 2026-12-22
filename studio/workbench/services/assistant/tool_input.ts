@@ -18,9 +18,9 @@ export function argumentMismatch(keys: readonly string[], declared: readonly str
 	return text[0].toUpperCase() + text.slice(1) + '.';
 }
 
-export function toolArguments(input: unknown, fields: readonly string[]): Record<string, unknown> {
+export function toolArguments(input: unknown, fields: readonly string[], required = fields): Record<string, unknown> {
 	if (!input || typeof input !== 'object' || Array.isArray(input)) throw new StudioToolInputError('Tool arguments must be an object');
-	const mismatch = argumentMismatch(Object.keys(input), fields, fields);
+	const mismatch = argumentMismatch(Object.keys(input), fields, required);
 	if (mismatch !== undefined) throw new StudioToolInputError(mismatch);
 	return input as Record<string, unknown>;
 }
