@@ -13,6 +13,7 @@ import { hasActiveRuntimeFault, type RuntimeFaultState } from './fault_state';
 import type { Blua32Image, RuntimeSourceState } from './sources';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { InspectionValues } from './inspection_values';
+import { RuntimeAudioInspection } from './audio_inspection';
 export type { InspectedEntry, InspectedValue } from './inspection_values';
 import { buildLuaStackFrames, readRuntimeStackFrames, type RuntimeStackFrame, type RuntimeStackTraceFrame } from './stack_trace';
 import { runtimeLuaFrameScopes, type RuntimeLuaFrameScope } from './lua_inspection';
@@ -29,6 +30,7 @@ export type InspectionScope = {
 export class RuntimeInspectionService {
 	public readonly target = generateUuid();
 	private readonly pauseWaiters = new Set<() => void>();
+	public readonly audio: RuntimeAudioInspection;
 	public constructor(
 		private readonly runtime: Runtime,
 		private readonly sources: RuntimeSourceState,
@@ -40,7 +42,9 @@ export class RuntimeInspectionService {
 		private readonly fault: RuntimeFaultState,
 		private readonly navigation: RuntimeFrameNavigation,
 		private readonly debuggerExecution: RuntimeDebuggerExecution,
-	) {}
+	) {
+		this.audio = new RuntimeAudioInspection(runtime, sources);
+	}
 
 	public get canInspect(): boolean {
 		return this.tasks.ready && this.suspended;

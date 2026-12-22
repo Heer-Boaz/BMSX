@@ -63,6 +63,15 @@ string_scene.register()
 local live_scene<const> = require('scenes/live')
 live_scene.register()
 
+-- Only the Studio audio inspector test starts this: a looping stereo sample, so
+-- two voices read one payload. The player loads here, not at boot.
+function studio_test_play_stereo()
+	local player<const> = require('cartlib/audio/player')
+	player.begin()
+	player.start({ volume = 4096, rate = 65536, filter = 0, mask = 0 }, rom.audio_stereo_loop, false, 0)
+	player.finish()
+end
+
 function new_game()
 	world.clear()
 	local scene<const> = scene_library.instantiate(root_scene.id)

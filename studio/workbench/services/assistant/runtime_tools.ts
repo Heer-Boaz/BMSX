@@ -245,6 +245,7 @@ export class WorkspaceRuntimeTools {
 			case 'studio_start_recording':
 			case 'studio_stop_recording':
 			case 'studio_capture_game':
+			case 'studio_inspect_audio':
 			case 'studio_inspect_runtime': {
 				if (request.target !== this.owner.target) throw new StudioToolInputError('Target is not this Studio authoring runtime');
 				if (request.name === 'studio_start_recording' || request.name === 'studio_stop_recording') {
@@ -259,6 +260,7 @@ export class WorkspaceRuntimeTools {
 				}
 				if (request.name === 'studio_pause_runtime') return this.owner.pause(signal).then(data => ({ kind: 'runtime' as const, data }));
 				if (request.name === 'studio_resume_runtime') return { kind: 'runtime' as const, data: this.owner.resume(signal) };
+				if (request.name === 'studio_inspect_audio') return { kind: 'runtime' as const, data: { target: this.owner.target, ...this.owner.audio.inspect() } };
 				return this.owner.openAfterTasks(signal).then(inspection => {
 					// Cancellation can race the acquisition promise before this owner publishes it.
 					if (signal.aborted) { inspection.dispose(); signal.throwIfAborted(); }
