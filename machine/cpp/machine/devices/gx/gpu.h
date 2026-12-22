@@ -332,7 +332,6 @@ private:
 	// The cycle at which the queued command that stopped the pipeline is
 	// accepted, or -1 when the pipeline does not wait for time.
 	i64 m_gp0ResumeCycle = -1;
-	i64 m_deviceServiceDeadlineCycle = -1;
 	GxGpuCommandBuffer m_commandBuffer;
 	GxGpuPcrtc m_pcrtc;
 	u32 m_gp0CommandWordCount = 0u;
@@ -416,13 +415,14 @@ private:
 	void consumeGp0PolylinePayloadWord(u32 word, i64 nowCycles);
 	void beginPolylinePayload(const GxGpuPacket& packet, i64 nowCycles);
 	Gp0WordAdmission acceptGp0Word(u32 word);
-	void processGp0Pipeline(i64 nowCycles, u32 directImageWords = 0u);
+	void drainGp0Pipeline(i64 nowCycles);
+	void consumeDmaIngress(i64 nowCycles, u32 directImageWords);
 	void consumeGp0Fifo(i64 nowCycles);
 	bool admitGp0Command(i64 nowCycles, bool barrier);
 	void resumeGp0PipelineAfterLoad();
 	void synchronizeCommandExecution(i64 nowCycles);
 	void copyDrawState(GxGpuDrawState& state) const;
-	void rescheduleDeviceService(bool force = false);
+	void rescheduleDeviceService();
 	void chargeCommand(i64 commandTicks, i64 commandStartCycle);
 	void executeGp0Command(i64 nowCycles);
 	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles);
@@ -439,7 +439,9 @@ private:
 	bool gp0IngressOpen() const;
 	bool cpuCanWriteGp0() const;
 	bool gp0DmaWriteRequested() const;
-	void updateGp0Port();
+	void restoreDeviceSignals();
+	void resumeGp0Write();
+	void publishGp0DmaRequest();
 	bool gpuStatInInterleaved480iMode() const;
 	int scanoutLine() const;
 	void updateScanoutStatusBits();

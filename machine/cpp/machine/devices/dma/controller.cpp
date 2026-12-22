@@ -85,6 +85,7 @@ void DmaController::onTriggerWrite(u32 channel, u32 value) {
 	const bool gpuJob = registers.transferCountWord != 0u && (ReadEndpoints[route] == DmaEndpoint::GpuRead || WriteEndpoints[route] == DmaEndpoint::GpuWrite);
 	if (gpuJob) m_gpu->synchronizeDmaRequest();
 	registers.statusWord = DMA_STATUS_BUSY;
+	updatePortOwnership();
 	m_memory.writeIoU32(IO_DMA_STATUSES[channel], DMA_STATUS_BUSY);
 	if (registers.transferCountWord == 0u) {
 		finishChannel(channel);
@@ -133,28 +134,23 @@ void DmaController::setEndpointRequests(DmaEndpoint first, u32 firstWords, DmaEn
 	arbitrate(m_scheduler.currentNowCycles());
 }
 
-bool DmaController::ownsReadPort(u32 address) const {
-	for (const auto& registers : m_registers.channels) {
-		const auto endpoint = ReadEndpoints[registers.controlWord & DMA_CONTROL_ROUTE_MASK];
-		if ((registers.statusWord & DMA_STATUS_BUSY) != 0u && endpoint != DmaEndpoint::Memory
-			&& EndpointAddresses[static_cast<u32>(endpoint)] == address) return true;
+// A busy channel holds its ports even while waiting for DREQ. Both
+// channels can reserve the same endpoint, so combine their live routes.
+void DmaController::updatePortOwnership() {
+	u32 ports = 0;
+	for (const auto& channel : m_registers.channels) {
+		if ((channel.statusWord & DMA_STATUS_BUSY) == 0u) continue;
+		const u32 route = channel.controlWord & DMA_CONTROL_ROUTE_MASK;
+		const auto read = ReadEndpoints[route], write = WriteEndpoints[route];
+		if (read != DmaEndpoint::Memory) ports |= 1u << static_cast<u32>(read);
+		if (write != DmaEndpoint::Memory) ports |= 1u << static_cast<u32>(write);
 	}
-	return false;
+	m_ownedEndpoints = ports;
 }
 
-bool DmaController::ownsWritePort(u32 address) const {
-	for (const auto& registers : m_registers.channels) {
-		const auto endpoint = WriteEndpoints[registers.controlWord & DMA_CONTROL_ROUTE_MASK];
-		if ((registers.statusWord & DMA_STATUS_BUSY) != 0u && endpoint != DmaEndpoint::Memory
-			&& EndpointAddresses[static_cast<u32>(endpoint)] == address) return true;
-	}
-	return false;
-}
-
-bool DmaController::hasAdmittedWriteBlock(u32 address) const {
-	if (m_activeChannel == IO_DMA_CHANNEL_COUNT) return false;
-	const auto endpoint = WriteEndpoints[m_registers.channels[m_activeChannel].controlWord & DMA_CONTROL_ROUTE_MASK];
-	return endpoint != DmaEndpoint::Memory && EndpointAddresses[static_cast<u32>(endpoint)] == address;
+bool DmaController::hasAdmittedWriteBlock(DmaEndpoint endpoint) const {
+	return m_activeChannel != IO_DMA_CHANNEL_COUNT
+		&& WriteEndpoints[m_registers.channels[m_activeChannel].controlWord & DMA_CONTROL_ROUTE_MASK] == endpoint;
 }
 
 void DmaController::reset() {
@@ -179,7 +175,6 @@ void DmaController::onService(i64) {
 	const MappedBusSignals writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep != 0u ? MAPPED_BUS_DMA_MEMORY : 0u);
 	const u32 words = m_scheduledBlockWords;
 	const i64 previousDeadline = m_serviceDeadline;
-	m_scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
 	m_serviceActive = true;
 	m_memory.transferDmaBlock(readAddress, writeAddress, words, readStep, writeStep, readSignals, writeSignals);
 	registers.readAddressWord += words * readStep;
@@ -214,6 +209,7 @@ void DmaController::restoreState(const DmaControllerState& state, i64 nowCycles)
 	m_scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
 	m_registers.channels = state.channels;
 	m_registers.mirror(m_memory);
+	updatePortOwnership();
 	m_userRegisters.channels = state.userChannels;
 	m_activeChannel = state.activeChannel;
 	m_nextChannel = state.nextChannel;
@@ -257,6 +253,7 @@ void DmaController::leaveSupervisorContext() {
 	clearLiveTransfer();
 	m_registers.channels = m_userRegisters.channels;
 	m_registers.mirror(m_memory);
+	updatePortOwnership();
 	m_nextChannel = m_userNextChannel;
 	m_supervisorQuiesceRequested = false;
 	m_supervisorAdmissionQuiesceRequested = false;
@@ -272,6 +269,7 @@ void DmaController::clearLiveTransfer() {
 	m_restorePending = false;
 	m_registers.clear();
 	m_registers.mirror(m_memory);
+	updatePortOwnership();
 }
 
 void DmaController::clearUserContext() {
@@ -289,20 +287,19 @@ void DmaController::finishChannel(u32 channel, u32 status) {
 	auto& registers = m_registers.channels[channel];
 	const u32 route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 	registers.statusWord = status;
+	updatePortOwnership();
 	m_memory.writeIoU32(IO_DMA_STATUSES[channel], status);
 	if ((status & DMA_STATUS_DONE) != 0u) m_irq.raise(channel == 0u ? IRQ_DMA0_DONE : IRQ_DMA1_DONE);
 	const auto read = ReadEndpoints[route], write = WriteEndpoints[route];
-	if (read != DmaEndpoint::Memory) resumeCpuWriteIfPortReleased(EndpointAddresses[static_cast<u32>(read)]);
-	if (write != DmaEndpoint::Memory) resumeCpuWriteIfPortReleased(EndpointAddresses[static_cast<u32>(write)]);
+	if (read != DmaEndpoint::Memory) resumeCpuWriteIfPortReleased(read);
+	if (write != DmaEndpoint::Memory) resumeCpuWriteIfPortReleased(write);
 }
 
-void DmaController::resumeCpuWriteIfPortReleased(u32 address) {
-	if (m_cpu.isMemoryWriteBlocked()
-		&& m_cpu.stalledMemoryWriteAddress() == address
-		&& !ownsReadPort(address)
-		&& !ownsWritePort(address)) {
-		m_cpu.resumeMemoryWrite(address);
-	}
+void DmaController::resumeCpuWriteIfPortReleased(DmaEndpoint endpoint) {
+	if (!m_cpu.isMemoryWriteBlocked()) return;
+	const u32 index = static_cast<u32>(endpoint);
+	// Each port has adjacent write/read endpoints sharing one MMIO address.
+	if ((m_ownedEndpoints & (3u << (index & ~1u))) == 0u) m_cpu.resumeMemoryWrite(EndpointAddresses[index]);
 }
 
 void DmaController::arbitrate(i64 anchorCycle) {

@@ -35,9 +35,8 @@ public:
 	void setEndpointCapacity(DmaEndpoint endpoint, u32 words);
 	void setEndpointRequests(DmaEndpoint first, u32 firstWords, DmaEndpoint second, u32 secondWords);
 	void connectGpu(GxGpu& gpu) { m_gpu = &gpu; }
-	bool ownsReadPort(u32 address) const;
-	bool ownsWritePort(u32 address) const;
-	bool hasAdmittedWriteBlock(u32 address) const;
+	bool ownsEndpoint(DmaEndpoint endpoint) const { return (m_ownedEndpoints & (1u << static_cast<u32>(endpoint))) != 0; }
+	bool hasAdmittedWriteBlock(DmaEndpoint endpoint) const;
 	bool cpuBusHeld() const { return m_activeChannel != IO_DMA_CHANNEL_COUNT; }
 	void onService(i64 nowCycles);
 	void reset();
@@ -58,7 +57,8 @@ private:
 	void arbitrate(i64 anchorCycle);
 	i64 regionSpanCycles(MemoryRegionKind region, u32 wordCount) const;
 	void finishChannel(u32 channel, u32 status = DMA_STATUS_DONE);
-	void resumeCpuWriteIfPortReleased(u32 address);
+	void updatePortOwnership();
+	void resumeCpuWriteIfPortReleased(DmaEndpoint endpoint);
 	bool busy(u32 channel) const;
 	void clearLiveTransfer();
 	void clearUserContext();
@@ -70,6 +70,7 @@ private:
 	i64 m_systemRomCyclesPerWord = 1;
 	i64 m_cartRomCyclesPerWord = 1;
 	i64 m_cartRomBurstSetupCycles = 0;
+	u32 m_ownedEndpoints = 0;
 	u32 m_activeChannel = IO_DMA_CHANNEL_COUNT;
 	u32 m_nextChannel = 0;
 	u32 m_scheduledBlockWords = 0;

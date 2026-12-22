@@ -71,6 +71,7 @@ public:
 #endif
 
 private:
+	void unlinkTimer(uint8_t deviceKind);
 	static constexpr uint8_t InactiveTimer = 0xff;
 	struct DeviceTimer {
 		i64 deadline = std::numeric_limits<i64>::max();

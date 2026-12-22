@@ -198,7 +198,7 @@ export class AudioController {
 		if (signals & MAPPED_BUS_MASTER_DMA) return true;
 		this.synchronize(this.scheduler.currentNowCycles());
 		const t = this.state.transfer;
-		return !this.dma.ownsReadPort(IO_APU_TRANSFER_DATA) && !this.dma.ownsWritePort(IO_APU_TRANSFER_DATA)
+		return !this.dma.ownsEndpoint(DmaEndpoint.ApuRead) && !this.dma.ownsEndpoint(DmaEndpoint.ApuWrite)
 			&& (t.mode !== 1 || t.remaining + t.reserved === t.count || writeCapacity(t) !== 0);
 	}
 

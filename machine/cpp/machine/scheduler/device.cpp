@@ -70,34 +70,39 @@ bool DeviceScheduler::hasDueTimer() const {
 	return head != 0 && m_deviceTimers[head].deadline <= m_schedulerNowCycles;
 }
 
+// Remove the event before dispatch. The device only schedules its next edge.
 uint8_t DeviceScheduler::popDueTimer() {
 	const uint8_t deviceKind = m_deviceTimers[0].next;
-	cancelDeviceService(deviceKind);
+	unlinkTimer(deviceKind);
 	return deviceKind;
 }
 
 void DeviceScheduler::scheduleDeviceService(uint8_t deviceKind, i64 deadlineCycles) {
 	auto& timer = m_deviceTimers[deviceKind];
-	if (timer.previous == InactiveTimer || timer.deadline != deadlineCycles) {
-		cancelDeviceService(deviceKind);
-		uint8_t previous = 0;
-		uint8_t next = m_deviceTimers[0].next;
-		while (next != 0) {
-			const i64 deadline = m_deviceTimers[next].deadline;
-			if (deadline > deadlineCycles || (deadline == deadlineCycles && next > deviceKind)) break;
-			previous = next;
-			next = m_deviceTimers[next].next;
-		}
-		timer = {deadlineCycles, previous, next};
-		m_deviceTimers[previous].next = deviceKind;
-		m_deviceTimers[next].previous = deviceKind;
+	if (timer.previous != InactiveTimer) {
+		if (timer.deadline == deadlineCycles) return;
+		unlinkTimer(deviceKind);
 	}
+	uint8_t previous = 0;
+	uint8_t next = m_deviceTimers[0].next;
+	while (next != 0) {
+		const i64 deadline = m_deviceTimers[next].deadline;
+		if (deadline > deadlineCycles || (deadline == deadlineCycles && next > deviceKind)) break;
+		previous = next;
+		next = m_deviceTimers[next].next;
+	}
+	timer = {deadlineCycles, previous, next};
+	m_deviceTimers[previous].next = deviceKind;
+	m_deviceTimers[next].previous = deviceKind;
 	requestYieldForEarlierDeadline(deadlineCycles);
 }
 
 void DeviceScheduler::cancelDeviceService(uint8_t deviceKind) {
+	if (m_deviceTimers[deviceKind].previous != InactiveTimer) unlinkTimer(deviceKind);
+}
+
+void DeviceScheduler::unlinkTimer(uint8_t deviceKind) {
 	auto& timer = m_deviceTimers[deviceKind];
-	if (timer.previous == InactiveTimer) return;
 	m_deviceTimers[timer.previous].next = timer.next;
 	m_deviceTimers[timer.next].previous = timer.previous;
 	timer.previous = InactiveTimer;

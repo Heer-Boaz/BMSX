@@ -99,35 +99,40 @@ export class DeviceScheduler {
 		return head !== 0 && this.timerDeadlines[head] <= this.schedulerNowCycles;
 	}
 
+	// Remove the event before dispatch. The device only schedules its next edge.
 	public popDueTimer(): number {
 		const deviceKind = this.timerNext[0];
-		this.cancelDeviceService(deviceKind);
+		this.unlinkTimer(deviceKind);
 		return deviceKind;
 	}
 
 	public scheduleDeviceService(deviceKind: number, deadlineCycles: number): void {
-		if (this.timerPrevious[deviceKind] === INACTIVE_TIMER || this.timerDeadlines[deviceKind] !== deadlineCycles) {
-			this.cancelDeviceService(deviceKind);
-			let previous = 0;
-			let next = this.timerNext[0];
-			while (next !== 0) {
-				const deadline = this.timerDeadlines[next];
-				if (deadline > deadlineCycles || (deadline === deadlineCycles && next > deviceKind)) break;
-				previous = next;
-				next = this.timerNext[next];
-			}
-			this.timerDeadlines[deviceKind] = deadlineCycles;
-			this.timerPrevious[deviceKind] = previous;
-			this.timerNext[deviceKind] = next;
-			this.timerNext[previous] = deviceKind;
-			this.timerPrevious[next] = deviceKind;
+		if (this.timerPrevious[deviceKind] !== INACTIVE_TIMER) {
+			if (this.timerDeadlines[deviceKind] === deadlineCycles) return;
+			this.unlinkTimer(deviceKind);
 		}
+		let previous = 0;
+		let next = this.timerNext[0];
+		while (next !== 0) {
+			const deadline = this.timerDeadlines[next];
+			if (deadline > deadlineCycles || (deadline === deadlineCycles && next > deviceKind)) break;
+			previous = next;
+			next = this.timerNext[next];
+		}
+		this.timerDeadlines[deviceKind] = deadlineCycles;
+		this.timerPrevious[deviceKind] = previous;
+		this.timerNext[deviceKind] = next;
+		this.timerNext[previous] = deviceKind;
+		this.timerPrevious[next] = deviceKind;
 		this.requestYieldForEarlierDeadline(deadlineCycles);
 	}
 
 	public cancelDeviceService(deviceKind: number): void {
+		if (this.timerPrevious[deviceKind] !== INACTIVE_TIMER) this.unlinkTimer(deviceKind);
+	}
+
+	private unlinkTimer(deviceKind: number): void {
 		const previous = this.timerPrevious[deviceKind];
-		if (previous === INACTIVE_TIMER) return;
 		const next = this.timerNext[deviceKind];
 		this.timerNext[previous] = next;
 		this.timerPrevious[next] = previous;

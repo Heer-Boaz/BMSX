@@ -187,7 +187,6 @@ export class ImgDecController {
 	}
 
 	public onService(nowCycles: number): void {
-		this.scheduler.cancelDeviceService(DEVICE_SERVICE_IMGDEC);
 		if (this.blockPhase === BLOCK_DECODING && nowCycles >= this.blockDeadline) {
 			this.blockPhase = BLOCK_READY;
 			this.blockDeadline = -1;
@@ -290,7 +289,7 @@ export class ImgDecController {
 		const status = (this.statusWord & ~(IMGDEC_STATUS_INPUT_REQUEST | IMGDEC_STATUS_OUTPUT_REQUEST))
 			| (inputWords !== 0 ? IMGDEC_STATUS_INPUT_REQUEST : 0) | (outputWords !== 0 ? IMGDEC_STATUS_OUTPUT_REQUEST : 0);
 		if (status !== this.statusWord) { this.statusWord = status; this.memory.writeIoU32(IO_IMGDEC_STATUS, status); }
-		if (inputWords !== 0 && !this.dma.ownsWritePort(IO_IMGDEC_DATA)) this.cpu.resumeMemoryWrite(IO_IMGDEC_DATA);
+		if (inputWords !== 0 && !this.dma.ownsEndpoint(DmaEndpoint.ImgDecWrite)) this.cpu.resumeMemoryWrite(IO_IMGDEC_DATA);
 	}
 
 	private stop(status: number): void {
@@ -352,7 +351,7 @@ export class ImgDecController {
 
 	private static readDataThunk(c: ImgDecController, _address: number, signals: MappedBusSignals): number {
 		const dmaRead = (signals & MAPPED_BUS_MASTER_DMA) !== 0;
-		if (!dmaRead && c.dma.ownsReadPort(IO_IMGDEC_DATA)) return c.dataWord;
+		if (!dmaRead && c.dma.ownsEndpoint(DmaEndpoint.ImgDecRead)) return c.dataWord;
 		if (c.blockPhase === BLOCK_READY && c.outputWordsRead !== c.decodedWordCount) {
 			c.dataWord = c.history[c.outputWordsRead & IMGDEC_HISTORY_WORD_MASK];
 			c.outputWordsRead = (c.outputWordsRead + 1) >>> 0;
@@ -373,7 +372,7 @@ export class ImgDecController {
 	private static dataWriteReadyThunk(c: ImgDecController, _address: number, signals: MappedBusSignals): boolean {
 		if ((signals & MAPPED_BUS_MASTER_DMA) !== 0) return true;
 		return (c.statusWord & IMGDEC_STATUS_BUSY) !== 0 && !c.supervisorQuiesceRequested
-			&& c.inputWordsReceived < c.inputWordCountWord && !c.inputFifo.full() && !c.dma.ownsWritePort(IO_IMGDEC_DATA);
+			&& c.inputWordsReceived < c.inputWordCountWord && !c.inputFifo.full() && !c.dma.ownsEndpoint(DmaEndpoint.ImgDecWrite);
 	}
 
 	private mirrorRegisters(): void {

@@ -176,7 +176,7 @@ bool AudioController::ready(u32 signals) {
 	if (signals & MAPPED_BUS_MASTER_DMA) return true;
 	synchronize(scheduler.currentNowCycles());
 	const auto& t = state.transfer;
-	return !dma.ownsReadPort(IO_APU_TRANSFER_DATA) && !dma.ownsWritePort(IO_APU_TRANSFER_DATA)
+	return !dma.ownsEndpoint(DmaEndpoint::ApuRead) && !dma.ownsEndpoint(DmaEndpoint::ApuWrite)
 		&& (t.mode != 1 || t.remaining + t.reserved == t.count || writeCapacity(t) != 0);
 }
 

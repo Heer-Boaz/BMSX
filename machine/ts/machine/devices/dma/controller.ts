@@ -73,6 +73,7 @@ export class DmaController {
 	private systemRomCyclesPerWord = 1;
 	private cartRomCyclesPerWord = 1;
 	private cartRomBurstSetupCycles = 0;
+	private ownedEndpoints = 0;
 	private activeChannel = DMA_CHANNEL_NONE;
 	private nextChannel = 0;
 	private scheduledBlockWords = 0;
@@ -138,6 +139,7 @@ export class DmaController {
 		const gpuJob = registers.transferCountWord !== 0 && (READ_ENDPOINTS[route] === DmaEndpoint.GpuRead || WRITE_ENDPOINTS[route] === DmaEndpoint.GpuWrite);
 		if (gpuJob) context.gpu.synchronizeDmaRequest();
 		registers.statusWord = DMA_STATUS_BUSY;
+		context.updatePortOwnership();
 		context.memory.writeIoU32(IO_DMA_STATUSES[channel]!, DMA_STATUS_BUSY);
 		if (registers.transferCountWord === 0) {
 			context.finishChannel(channel);
@@ -191,30 +193,28 @@ export class DmaController {
 		return this.activeChannel !== DMA_CHANNEL_NONE;
 	}
 
-	public ownsReadPort(address: number): boolean {
-		for (let channel = 0; channel < IO_DMA_CHANNEL_COUNT; ++channel) {
-			const registers = this.registers.channels[channel];
-			const endpoint = READ_ENDPOINTS[registers.controlWord & DMA_CONTROL_ROUTE_MASK];
-			if ((registers.statusWord & DMA_STATUS_BUSY) !== 0 && endpoint !== DmaEndpoint.Memory
-				&& ENDPOINT_ADDRESSES[endpoint] === address) return true;
+	// A busy channel holds its ports even while waiting for DREQ. Both
+	// channels can reserve the same endpoint, so combine their live routes.
+	private updatePortOwnership(): void {
+		let ports = 0;
+		for (let i = 0; i < IO_DMA_CHANNEL_COUNT; ++i) {
+			const channel = this.registers.channels[i];
+			if ((channel.statusWord & DMA_STATUS_BUSY) === 0) continue;
+			const route = channel.controlWord & DMA_CONTROL_ROUTE_MASK;
+			const read = READ_ENDPOINTS[route], write = WRITE_ENDPOINTS[route];
+			if (read !== DmaEndpoint.Memory) ports |= 1 << read;
+			if (write !== DmaEndpoint.Memory) ports |= 1 << write;
 		}
-		return false;
+		this.ownedEndpoints = ports;
 	}
 
-	public ownsWritePort(address: number): boolean {
-		for (let channel = 0; channel < IO_DMA_CHANNEL_COUNT; ++channel) {
-			const registers = this.registers.channels[channel];
-			const endpoint = WRITE_ENDPOINTS[registers.controlWord & DMA_CONTROL_ROUTE_MASK];
-			if ((registers.statusWord & DMA_STATUS_BUSY) !== 0 && endpoint !== DmaEndpoint.Memory
-				&& ENDPOINT_ADDRESSES[endpoint] === address) return true;
-		}
-		return false;
+	public ownsEndpoint(endpoint: DmaEndpoint): boolean {
+		return (this.ownedEndpoints & (1 << endpoint)) !== 0;
 	}
 
-	public hasAdmittedWriteBlock(address: number): boolean {
-		if (this.activeChannel === DMA_CHANNEL_NONE) return false;
-		const endpoint = WRITE_ENDPOINTS[this.registers.channels[this.activeChannel].controlWord & DMA_CONTROL_ROUTE_MASK];
-		return endpoint !== DmaEndpoint.Memory && ENDPOINT_ADDRESSES[endpoint] === address;
+	public hasAdmittedWriteBlock(endpoint: DmaEndpoint): boolean {
+		return this.activeChannel !== DMA_CHANNEL_NONE
+			&& WRITE_ENDPOINTS[this.registers.channels[this.activeChannel].controlWord & DMA_CONTROL_ROUTE_MASK] === endpoint;
 	}
 
 	public reset(): void {
@@ -240,7 +240,6 @@ export class DmaController {
 		const writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep !== 0 ? MAPPED_BUS_DMA_MEMORY : 0);
 		const words = this.scheduledBlockWords;
 		const previousDeadline = this.serviceDeadline;
-		this.scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
 		this.serviceActive = true;
 		this.memory.transferDmaBlock(readAddress, writeAddress, words, readStep, writeStep, readSignals, writeSignals);
 		registers.readAddressWord = (registers.readAddressWord + words * readStep) >>> 0;
@@ -277,6 +276,7 @@ export class DmaController {
 		this.scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
 		this.registers.copyChannels(state.channels);
 		this.registers.mirror(this.memory);
+		this.updatePortOwnership();
 		this.activeChannel = state.activeChannel;
 		this.nextChannel = state.nextChannel;
 		this.scheduledBlockWords = state.scheduledBlockWords;
@@ -326,6 +326,7 @@ export class DmaController {
 		this.clearLiveTransfer();
 		this.registers.copyChannels(this.userRegisters.channels);
 		this.registers.mirror(this.memory);
+		this.updatePortOwnership();
 		this.nextChannel = this.userNextChannel;
 		this.supervisorQuiesceRequested = false;
 		this.supervisorAdmissionQuiesceRequested = false;
@@ -341,6 +342,7 @@ export class DmaController {
 		this.restorePending = false;
 		this.registers.clear();
 		this.registers.mirror(this.memory);
+		this.updatePortOwnership();
 	}
 
 	private clearUserContext(): void {
@@ -358,20 +360,18 @@ export class DmaController {
 		const registers = this.registers.channels[channel];
 		const route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 		registers.statusWord = status;
+		this.updatePortOwnership();
 		this.memory.writeIoU32(IO_DMA_STATUSES[channel], status);
 		if ((status & DMA_STATUS_DONE) !== 0) this.irq.raise(channel === 0 ? IRQ_DMA0_DONE : IRQ_DMA1_DONE);
 		const read = READ_ENDPOINTS[route], write = WRITE_ENDPOINTS[route];
-		if (read !== DmaEndpoint.Memory) this.resumeCpuWriteIfPortReleased(ENDPOINT_ADDRESSES[read]);
-		if (write !== DmaEndpoint.Memory) this.resumeCpuWriteIfPortReleased(ENDPOINT_ADDRESSES[write]);
+		if (read !== DmaEndpoint.Memory) this.resumeCpuWriteIfPortReleased(read);
+		if (write !== DmaEndpoint.Memory) this.resumeCpuWriteIfPortReleased(write);
 	}
 
-	private resumeCpuWriteIfPortReleased(address: number): void {
-		if (this.cpu.isMemoryWriteBlocked()
-			&& this.cpu.stalledMemoryWriteAddress() === address
-			&& !this.ownsReadPort(address)
-			&& !this.ownsWritePort(address)) {
-			this.cpu.resumeMemoryWrite(address);
-		}
+	private resumeCpuWriteIfPortReleased(endpoint: DmaEndpoint): void {
+		if (!this.cpu.isMemoryWriteBlocked()) return;
+		// Each port has adjacent write/read endpoints sharing one MMIO address.
+		if ((this.ownedEndpoints & (3 << (endpoint & ~1))) === 0) this.cpu.resumeMemoryWrite(ENDPOINT_ADDRESSES[endpoint]);
 	}
 
 	private arbitrate(anchorCycle: number): void {

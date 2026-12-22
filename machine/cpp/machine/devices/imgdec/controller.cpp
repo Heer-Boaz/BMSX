@@ -146,7 +146,6 @@ void ImgDecController::start() {
 }
 
 void ImgDecController::onService(i64 nowCycles) {
-	m_scheduler.cancelDeviceService(DEVICE_SERVICE_IMGDEC);
 	if (m_blockPhase == BlockDecoding && nowCycles >= m_blockDeadline) {
 		m_blockPhase = BlockReady;
 		m_blockDeadline = -1;
@@ -252,7 +251,7 @@ void ImgDecController::updateDmaRequests() {
 	const u32 status = (m_statusWord & ~(IMGDEC_STATUS_INPUT_REQUEST | IMGDEC_STATUS_OUTPUT_REQUEST))
 		| (inputWords != 0 ? IMGDEC_STATUS_INPUT_REQUEST : 0u) | (outputWords != 0 ? IMGDEC_STATUS_OUTPUT_REQUEST : 0u);
 	if (status != m_statusWord) { m_statusWord = status; m_memory.writeIoU32(IO_IMGDEC_STATUS, status); }
-	if (inputWords != 0 && !m_dma.ownsWritePort(IO_IMGDEC_DATA)) m_cpu.resumeMemoryWrite(IO_IMGDEC_DATA);
+	if (inputWords != 0 && !m_dma.ownsEndpoint(DmaEndpoint::ImgDecWrite)) m_cpu.resumeMemoryWrite(IO_IMGDEC_DATA);
 }
 
 void ImgDecController::stop(u32 statusWord) {
@@ -319,7 +318,7 @@ void ImgDecController::writeMappedDataPrefixThunk(void* context, Span<const u8> 
 u32 ImgDecController::readDataThunk(void* context, u32, MappedBusSignals signals) {
 	auto& c = *static_cast<ImgDecController*>(context);
 	const bool dmaRead = (signals & MAPPED_BUS_MASTER_DMA) != 0;
-	if (!dmaRead && c.m_dma.ownsReadPort(IO_IMGDEC_DATA)) return c.m_dataWord;
+	if (!dmaRead && c.m_dma.ownsEndpoint(DmaEndpoint::ImgDecRead)) return c.m_dataWord;
 	if (c.m_blockPhase == BlockReady && c.m_outputWordsRead != c.m_decodedWordCount) {
 		c.m_dataWord = c.m_history[c.m_outputWordsRead & IMGDEC_HISTORY_WORD_MASK];
 		++c.m_outputWordsRead;
@@ -349,7 +348,7 @@ bool ImgDecController::dataWriteReadyThunk(void* context, u32, MappedBusSignals 
 	auto& c = *static_cast<ImgDecController*>(context);
 	return (c.m_statusWord & IMGDEC_STATUS_BUSY) != 0 && !c.m_supervisorQuiesceRequested
 		&& c.m_inputWordsReceived < c.m_inputWordCountWord && !c.m_inputFifo.full()
-		&& !c.m_dma.ownsWritePort(IO_IMGDEC_DATA);
+		&& !c.m_dma.ownsEndpoint(DmaEndpoint::ImgDecWrite);
 }
 
 void ImgDecController::mirrorRegisters() {

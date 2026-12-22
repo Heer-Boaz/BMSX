@@ -60,7 +60,6 @@ GxGpu::GxGpu(
 }
 
 void GxGpu::reset() {
-	m_deviceServiceDeadlineCycle = -1;
 	m_pcrtc.reset(m_scheduler.currentNowCycles());
 	m_pcrtcTimingPublicationPending = true;
 	m_vramYAddressExtensionWord = 0u;
@@ -83,7 +82,7 @@ void GxGpu::reset() {
 	m_supervisorIngressStopped = false;
 	clearRegisterContext(m_userContext);
 	clearIngressContext(m_userIngressContext);
-	rescheduleDeviceService(true);
+	rescheduleDeviceService();
 }
 
 void GxGpu::clearRegisterContext(GxGpuRegisterContextState& context) {
@@ -143,12 +142,7 @@ void GxGpu::loadLiveRegisterContext(const GxGpuRegisterContextState& context) {
 		context.pcrtcRegisterWords,
 		context.pcrtcPresentWords);
 	m_vramPresentationPending = context.vramPresentationPending;
-	updateScanoutStatusBits();
-	updateGp0Port();
-	if (((m_statusWord & GX_GPU_STATUS_DMA_DIRECTION_MASK) >> GX_GPU_STATUS_DMA_DIRECTION_SHIFT)
-		== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
-		m_commandBuffer.readback.setDmaReadEnabled(true);
-	}
+	restoreDeviceSignals();
 }
 
 void GxGpu::clearIngressContext(GxGpuIngressContextBank& context) {
@@ -331,7 +325,8 @@ void GxGpu::resetGpuRegisters() {
 	m_horizontalDisplayRangeWord = GX_GPU_RESET_HORIZONTAL_DISPLAY_RANGE_WORD;
 	m_verticalDisplayRangeWord = GX_GPU_RESET_VERTICAL_DISPLAY_RANGE_WORD;
 	updateDisplayModeStatusBits();
-	updateGp0Port();
+	resumeGp0Write();
+	publishGp0DmaRequest();
 }
 
 GxGpuState GxGpu::captureState() {
@@ -445,10 +440,15 @@ void GxGpu::restoreState(const GxGpuState& state) {
 	m_commandBuffer.restoreState(state.commandBuffer);
 	m_busyUntilCycle = m_scheduler.currentNowCycles() + state.pendingCommandCycles;
 	resumeGp0PipelineAfterLoad();
-	rescheduleDeviceService(true);
+	rescheduleDeviceService();
 	m_lastFrameCommitted = false;
+	restoreDeviceSignals();
+}
+
+void GxGpu::restoreDeviceSignals() {
 	updateScanoutStatusBits();
-	updateGp0Port();
+	resumeGp0Write();
+	publishGp0DmaRequest();
 	if (((m_statusWord & GX_GPU_STATUS_DMA_DIRECTION_MASK) >> GX_GPU_STATUS_DMA_DIRECTION_SHIFT)
 		== GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
 		m_commandBuffer.readback.setDmaReadEnabled(true);
@@ -466,10 +466,10 @@ void GxGpu::beginSupervisorQuiesce() {
 	m_supervisorQuiesceRequested = true;
 	m_supervisorIngressQuiesceRequested = true;
 	rescheduleDeviceService();
-	if (!m_dmaController.hasAdmittedWriteBlock(IO_GX_GPU_GP0)) {
+	if (!m_dmaController.hasAdmittedWriteBlock(DmaEndpoint::GpuWrite)) {
 		m_supervisorIngressStopped = true;
 	}
-	updateGp0Port();
+	publishGp0DmaRequest();
 	notifySupervisorBoundary();
 }
 
@@ -477,9 +477,9 @@ bool GxGpu::supervisorQuiescent() {
 	synchronizeCommandExecution(m_scheduler.currentNowCycles());
 	if (m_supervisorIngressQuiesceRequested
 		&& !m_supervisorIngressStopped
-		&& !m_dmaController.hasAdmittedWriteBlock(IO_GX_GPU_GP0)) {
+		&& !m_dmaController.hasAdmittedWriteBlock(DmaEndpoint::GpuWrite)) {
 		m_supervisorIngressStopped = true;
-		updateGp0Port();
+		publishGp0DmaRequest();
 	}
 	return supervisorFenceReady();
 }
@@ -567,12 +567,11 @@ u32 GxGpu::readGp0(MappedBusSignals busSignals) {
 	const i64 nowCycles = m_scheduler.currentNowCycles();
 	synchronizeCommandExecution(nowCycles);
 	const bool dmaRead = (busSignals & MAPPED_BUS_MASTER_DMA) != 0u;
-	if ((dmaRead || !m_dmaController.ownsReadPort(IO_GX_GPU_GP0))
+	if ((dmaRead || !m_dmaController.ownsEndpoint(DmaEndpoint::GpuRead))
 		&& m_commandBuffer.readback.phase() == GX_GPU_READBACK_READY) {
 		m_gpuReadWord = m_commandBuffer.readback.readWord();
-		processGp0Pipeline(nowCycles);
+		drainGp0Pipeline(nowCycles);
 		rescheduleDeviceService();
-		updateGp0Port();
 	}
 	notifySupervisorBoundary();
 	return m_gpuReadWord;
@@ -596,7 +595,7 @@ void GxGpu::writeGp0(u32 word, MappedBusSignals busSignals) {
 		if ((busSignals & MAPPED_BUS_DMA_BLOCK_END) == 0u) {
 			return;
 		}
-		processGp0Pipeline(nowCycles, directImageWords);
+		consumeDmaIngress(nowCycles, directImageWords);
 	} else if (m_gp0CommandTargetWordCount != 0u && m_gp0Fifo.empty()) {
 		// The decoder has already admitted this packet. With no older word
 		// queued, the port feeds the packet latch directly.
@@ -612,10 +611,10 @@ void GxGpu::writeGp0(u32 word, MappedBusSignals busSignals) {
 	if (m_gp0ResumeCycle != previousResume || m_supervisorQuiesceRequested) rescheduleDeviceService();
 	if (m_supervisorIngressQuiesceRequested
 		&& m_gp0Ingress.phase == GX_GPU_GP0_INGRESS_COMMAND
-		&& !m_dmaController.hasAdmittedWriteBlock(IO_GX_GPU_GP0)) {
+		&& !m_dmaController.hasAdmittedWriteBlock(DmaEndpoint::GpuWrite)) {
 		m_supervisorIngressStopped = true;
 	}
-	if (dmaWrite || m_supervisorIngressQuiesceRequested) updateGp0Port();
+	if ((dmaWrite && !m_gp0DmaIngress.empty()) || m_supervisorIngressQuiesceRequested) publishGp0DmaRequest();
 	notifySupervisorBoundary();
 	// A backend fence raised by a CPU store ends the slice at that store.
 	if (backendServiceBlocksMachine()) m_scheduler.requestYieldForEarlierDeadline(nowCycles);
@@ -642,7 +641,19 @@ Gp0WordAdmission GxGpu::acceptGp0Word(u32 word) {
 	return Gp0WordAdmission::Queued;
 }
 
-void GxGpu::processGp0Pipeline(i64 nowCycles, u32 directImageWords) {
+// A CPU-only FIFO drain cannot change DMA capacity. A buffered DMA
+// block can request the next burst only after its last word drains.
+void GxGpu::drainGp0Pipeline(i64 nowCycles) {
+	if (m_gp0DmaIngress.empty()) {
+		consumeGp0Fifo(nowCycles);
+	} else {
+		consumeDmaIngress(nowCycles, 0u);
+		if (m_gp0DmaIngress.empty()) publishGp0DmaRequest();
+	}
+	resumeGp0Write();
+}
+
+void GxGpu::consumeDmaIngress(i64 nowCycles, u32 directImageWords) {
 	if (directImageWords != 0u) {
 		m_gp0Ingress.skipPayloadWords(directImageWords);
 		commitImageLoadWords(directImageWords, nowCycles);
@@ -674,12 +685,10 @@ void GxGpu::processGp0Pipeline(i64 nowCycles, u32 directImageWords) {
 }
 
 u32 GxGpu::onService(i64 nowCycles) {
-	m_scheduler.cancelDeviceService(DEVICE_SERVICE_GPU);
-	m_deviceServiceDeadlineCycle = -1;
 	bool timingPublished = m_pcrtcTimingPublicationPending;
 	m_pcrtcTimingPublicationPending = false;
 	const bool resume = m_gp0ResumeCycle >= 0 && nowCycles >= m_gp0ResumeCycle;
-	if (resume) processGp0Pipeline(nowCycles);
+	if (resume) drainGp0Pipeline(nowCycles);
 	u32 runtimeEdge = GX_GPU_PCRTC_RUNTIME_EDGE_NONE;
 	const i64 pcrtcDeadline = m_pcrtc.nextDeadlineCycle();
 	if (pcrtcDeadline >= 0 && pcrtcDeadline <= nowCycles) {
@@ -689,7 +698,6 @@ u32 GxGpu::onService(i64 nowCycles) {
 		updateScanoutStatusBits();
 	}
 	rescheduleDeviceService();
-	if (resume) updateGp0Port();
 	notifySupervisorBoundary();
 	if (runtimeEdge == GX_GPU_PCRTC_RUNTIME_EDGE_VBLANK_BEGIN) timingPublished = true;
 	return runtimeEdge | (timingPublished ? GX_GPU_SERVICE_TIMING_PUBLISHED : 0u);
@@ -699,9 +707,8 @@ u32 GxGpu::onService(i64 nowCycles) {
 // command it waits for is accepted first.
 void GxGpu::synchronizeCommandExecution(i64 nowCycles) {
 	if (m_gp0ResumeCycle < 0 || nowCycles < m_gp0ResumeCycle) return;
-	processGp0Pipeline(nowCycles);
+	drainGp0Pipeline(nowCycles);
 	rescheduleDeviceService();
-	updateGp0Port();
 	notifySupervisorBoundary();
 }
 
@@ -718,7 +725,7 @@ void GxGpu::copyDrawState(GxGpuDrawState& state) const {
 		? static_cast<u8>(m_scanoutActiveLineLsb) : GX_GPU_SKIPPED_LINE_NONE;
 }
 
-void GxGpu::rescheduleDeviceService(bool force) {
+void GxGpu::rescheduleDeviceService() {
 	i64 deadline = m_gp0ResumeCycle;
 	// The supervisor fence waits for the accepted work itself.
 	if (m_supervisorQuiesceRequested && m_busyUntilCycle > m_scheduler.currentNowCycles()
@@ -733,10 +740,8 @@ void GxGpu::rescheduleDeviceService(bool force) {
 			deadline = pcrtcDeadline;
 		}
 	}
-	if (!force && deadline == m_deviceServiceDeadlineCycle) return;
-	m_scheduler.cancelDeviceService(DEVICE_SERVICE_GPU);
-	m_deviceServiceDeadlineCycle = deadline;
 	if (deadline >= 0) m_scheduler.scheduleDeviceService(DEVICE_SERVICE_GPU, deadline);
+	else m_scheduler.cancelDeviceService(DEVICE_SERVICE_GPU);
 }
 
 void GxGpu::setBackendSubmissionCommandLimit(size_t commands) {
@@ -866,7 +871,8 @@ u32 GxGpu::writeGp1(u32 word) {
 		break;
 	case GX_GPU_GP1_CLEAR_FIFO:
 		clearGp0Fifo(nowCycles);
-		updateGp0Port();
+		resumeGp0Write();
+		publishGp0DmaRequest();
 		break;
 	case GX_GPU_GP1_ACK_INTERRUPT:
 		m_statusWord &= ~GX_GPU_STATUS_INTERRUPT_REQUEST;
@@ -911,7 +917,7 @@ void GxGpu::writePcrtcRegister(u32 index, u32 word) {
 	if (index < GX_GPU_PCRTC_CONFIG_WORD_COUNT) {
 		if (m_pcrtc.writeConfigWord(index, word, nowCycles)) {
 			m_pcrtcTimingPublicationPending = true;
-			rescheduleDeviceService(true);
+			rescheduleDeviceService();
 		}
 		return;
 	}
@@ -927,9 +933,10 @@ void GxGpu::writePcrtcRegister(u32 index, u32 word) {
 			m_pcrtcPresentationPending = true;
 		} else if ((actions & GX_GPU_PCRTC_CSR_FLUSH) != 0u) {
 			clearGp0Fifo(nowCycles);
-			updateGp0Port();
+			resumeGp0Write();
+			publishGp0DmaRequest();
 		}
-		rescheduleDeviceService(true);
+		rescheduleDeviceService();
 		return;
 	}
 	if (index == GX_GPU_PCRTC_IMR_LOW && m_pcrtc.writeImr(word)) {
@@ -950,7 +957,7 @@ void GxGpu::setTiming(i64 cpuHz, i64 nowCycles) {
 	if (!m_pcrtc.setCpuHz(cpuHz, nowCycles)) return;
 	m_pcrtcTimingPublicationPending = true;
 	updateScanoutStatusBits();
-	rescheduleDeviceService(true);
+	rescheduleDeviceService();
 }
 
 u32 GxGpu::readGpuReadWord() const {
@@ -1012,9 +1019,8 @@ void GxGpu::retireExecutedCommands() {
 
 void GxGpu::retireCommandPrefix(size_t retiredCommands) {
 	m_commandBuffer.retireCommandsPreservingVram(retiredCommands);
-	processGp0Pipeline(m_scheduler.currentNowCycles());
+	drainGp0Pipeline(m_scheduler.currentNowCycles());
 	rescheduleDeviceService();
-	updateGp0Port();
 }
 
 u32 GxGpu::readDrawModeWord() const {
@@ -1310,7 +1316,7 @@ void GxGpu::writeDmaDirectionWord(u32 word) {
 	}
 	const u32 dmaDirectionBits = dmaDirection << GX_GPU_STATUS_DMA_DIRECTION_SHIFT;
 	m_statusWord = (m_statusWord & ~GX_GPU_STATUS_DMA_DIRECTION_MASK) | dmaDirectionBits;
-	updateGp0Port();
+	publishGp0DmaRequest();
 	if (previousDmaDirection != GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU
 		&& dmaDirection == GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU) {
 		m_commandBuffer.readback.setDmaReadEnabled(true);
@@ -1341,7 +1347,7 @@ bool GxGpu::gp0IngressOpen() const {
 }
 
 bool GxGpu::cpuCanWriteGp0() const {
-	return gp0IngressOpen() && !m_gp0Fifo.full() && !m_dmaController.ownsWritePort(IO_GX_GPU_GP0);
+	return gp0IngressOpen() && !m_gp0Fifo.full() && !m_dmaController.ownsEndpoint(DmaEndpoint::GpuWrite);
 }
 
 bool GxGpu::gp0DmaWriteRequested() const {
@@ -1349,10 +1355,14 @@ bool GxGpu::gp0DmaWriteRequested() const {
 	return (direction == GX_GPU_DMA_DIRECTION_FIFO || direction == GX_GPU_DMA_DIRECTION_CPU_TO_GP0) && gp0IngressOpen();
 }
 
-// Draining the FIFO can release a stalled store. DMA reserves a separate ingress buffer.
-void GxGpu::updateGp0Port() {
+void GxGpu::resumeGp0Write() {
 	if (m_cpu.isMemoryWriteBlocked() && cpuCanWriteGp0()) m_cpu.resumeMemoryWrite(IO_GX_GPU_GP0);
-	m_dmaController.setEndpointCapacity(DmaEndpoint::GpuWrite, gp0DmaWriteRequested() ? GX_GPU_DMA_INGRESS_WORD_CAPACITY : 0u);
+}
+
+void GxGpu::publishGp0DmaRequest() {
+	// DMA reserves a whole ingress buffer, never the free tail of a pending burst.
+	const u32 words = gp0DmaWriteRequested() ? GX_GPU_DMA_INGRESS_WORD_CAPACITY : 0u;
+	m_dmaController.setEndpointCapacity(DmaEndpoint::GpuWrite, words);
 }
 
 bool GxGpu::gpuStatInInterleaved480iMode() const {
@@ -1419,7 +1429,7 @@ bool GxGpu::gp0WriteReady(MappedBusSignals busSignals) {
 
 void GxGpu::synchronizeDmaRequest() {
 	synchronizeCommandExecution(m_scheduler.currentNowCycles());
-	updateGp0Port();
+	resumeGp0Write();
 }
 
 void GxGpu::notifySupervisorBoundary() {
