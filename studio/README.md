@@ -83,7 +83,7 @@ that checkout. Two checkouts can build the same shortname independently.
    and companion files, even if you built them before starting the server.
    Only retry the same start UUID to recover a lost response.
 2. Call `studio_open_context` with the session ID. Pass the returned
-   `toolContext` to live tools. Headless sessions support `studio_ui_input`
+   `toolContext` to live tools. Headless sessions support `studio_game_input`, `studio_ui_input`
    and applying proposals with `studio_resolve_review`. In a browser the user
    controls input and approves proposals in Studio.
 3. After editing an existing Lua module, call `studio_runtime_status`, then
@@ -95,6 +95,25 @@ that checkout. Two checkouts can build the same shortname independently.
    `studio_build_cart` to complete. A build writes files, not live media.
    To load a rebuilt ROM, close your old headless session and open the new
    output. Closing a tool context alone leaves the session running.
+
+### Play a headless game frame by frame
+
+Use the same `toolContext` and runtime `target` from `studio_runtime_status` throughout:
+
+1. `studio_pause_runtime`
+2. `studio_game_input` with `"player":1,"buttons":["a"],"frames":2` holds A for two video ticks.
+3. `studio_step_frames` with `"direction":"forward","count":200` advances with A released.
+4. `studio_capture_game` returns the completed game image.
+
+Buttons are simultaneous, not a sequence. No UI screenshot or keyboard focus is needed.
+The game only sees the buttons when it samples the pad. Releasing adds no extra tick:
+step forward between separate taps of the same button. Both commands leave the game
+paused. Check `status` and `completedFrames` for early stops. After rewinding, use
+`studio_finish_history_review` to choose where to continue before sending new input.
+
+For Studio keyboard and pointer interaction use `studio_ui_input` instead. It counts
+host frames. Reuse the latest `studio_capture_ui` receipt in that context across calls;
+capture again when the layout changes before clicking.
 
 ### Profile a built cart
 

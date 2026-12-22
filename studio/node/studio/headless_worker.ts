@@ -60,6 +60,7 @@ class HeadlessStudioRuntime {
 			() => new NodeGraphLayoutEngine(new Worker(new URL('../graph_layout_worker.cjs', import.meta.url))),
 			() => new NodeProgramCheckEngine(new Worker(new URL('../program_check_worker.mjs', import.meta.url))),
 			undefined, undefined, 'installed');
+		this.workbench.frameNavigation.controllerInput = this.machine.input;
 		this.workbench.recording.host = nodeRecordingHost(options.workspaceRoot);
 		const editor = this.workbench.editor;
 		this.ui = new StudioUiService(() => capturePresentedImage(this.machine.videoBackend), this.machine.presenter.canvasSize, this.machine.videoOutput,

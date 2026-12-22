@@ -1,4 +1,6 @@
 import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
+import { InputControllerPlayback } from 'bmsx-hosts/common/input/controller_playback';
+import type { Input } from 'bmsx-hosts/common/input/manager';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
@@ -8,7 +10,8 @@ import type { RuntimeFaultState } from './fault_state';
 import type { SuspendedGuestSession } from './suspended_guest';
 
 type Position = { cycles: number; videoTick: number };
-type NavigationRequest = { kind: 'frames'; direction: -1 | 1; count: number } | { kind: 'seek'; cycles: number }
+type NavigationRequest = { kind: 'frames'; direction: -1 | 1; count: number; gamepad?: { player: number; buttons: string[] } }
+	| { kind: 'seek'; cycles: number }
 	| { kind: 'finish-review'; destination: 'here' | 'present' };
 type HistoryPosition = { reviewing: boolean; earliestCycles: number; latestCycles: number };
 export type FrameNavigationResult = {
@@ -43,6 +46,8 @@ export class FrameNavigationOperation {
 /** Finite physical-target operations shared by Studio commands and tools. No execution loop of its own. */
 export class RuntimeFrameNavigation {
 	public active: FrameNavigationOperation | undefined;
+	public controllerInput: Input | undefined;
+	private playback: InputControllerPlayback | undefined;
 	private closing = false;
 	/** The host rechecks operation authority after asynchronous GPU work, before replacing machine state. */
 	private readonly isCurrent = (): boolean => this.active !== undefined
@@ -102,6 +107,19 @@ export class RuntimeFrameNavigation {
 			operation.executionRevision = this.execution.revision;
 			operation.rewindRevision = this.rewind.revision;
 		} else this.issueFrame(operation);
+		return operation;
+	}
+	public gameInput(player: number, buttons: string[], count: number, signal?: AbortSignal): FrameNavigationOperation {
+		if (!this.controllerInput) throw new Error('Controller input requires a headless Studio.');
+		if (!this.execution.userPaused) throw new Error('Pause the game with studio_pause_runtime before sending controller input.');
+		if (this.rewind.active) throw new Error('Finish history review with studio_finish_history_review before sending controller input.');
+		if (!this.canStep(1)) throw new Error('Frame navigation is not available in the current runtime state.');
+		const playback = this.playback ??= new InputControllerPlayback();
+		playback.reset();
+		for (const button of buttons) playback.setGamepadButton(player - 1, button, true);
+		const operation = this.accept({ kind: 'frames', direction: 1, count, gamepad: { player, buttons } }, signal);
+		this.controllerInput.setInputControllerPlayback(playback);
+		this.issueFrame(operation);
 		return operation;
 	}
 	public seek(cycles: number, signal?: AbortSignal): FrameNavigationOperation {
@@ -220,6 +238,7 @@ export class RuntimeFrameNavigation {
 	}
 	private finish(status: FrameNavigationResult['status'], reason?: string): void {
 		const operation = this.active!;
+		if (operation.request.kind === 'frames' && operation.request.gamepad) this.controllerInput!.setInputControllerPlayback(null);
 		this.active = undefined;
 		const history = this.runtime.history;
 		operation.finish(status, this.position(), { reviewing: this.rewind.active,

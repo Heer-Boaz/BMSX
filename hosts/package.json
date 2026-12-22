@@ -30,6 +30,7 @@
 		"./common/input/channel": "./common/input/channel.ts",
 		"./common/input/character_map": "./common/input/character_map.ts",
 		"./common/input/controller_playback": "./common/input/controller_playback.ts",
+		"./common/input/gamepad_buttons": "./common/input/gamepad_buttons.ts",
 		"./common/input/hid_keys": "./common/input/hid_keys.ts",
 		"./common/input/host_keyboard_interaction": "./common/input/host_keyboard_interaction.ts",
 		"./common/input/manager": "./common/input/manager.ts",

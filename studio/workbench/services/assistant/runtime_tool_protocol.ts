@@ -1,3 +1,5 @@
+import { GAMEPAD_BUTTON_IDS } from 'bmsx-hosts/common/input/gamepad_buttons';
+import { INPUT_CONTROLLER_PAD_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
 import { decodeDebuggerToolRequest, STUDIO_DEBUGGER_TOOLS, type DebuggerToolRequest } from './debugger_tool_protocol';
 import { decodeActorToolRequest, STUDIO_ACTOR_TOOLS, type ActorToolRequest } from './actor_tool_protocol';
 import { StudioToolInputError, toolArguments } from './tool_input';
@@ -16,6 +18,7 @@ export type RuntimeToolRequest =
 	| GpuToolRequest
 	| { name: 'studio_runtime_status' }
 	| { name: 'studio_pause_runtime' | 'studio_resume_runtime' | 'studio_inspect_runtime' | 'studio_inspect_audio' | 'studio_capture_game' | 'studio_start_recording' | 'studio_stop_recording' | 'studio_reboot_runtime'; target: string }
+	| { name: 'studio_game_input'; target: string; player: number; buttons: string[]; frames: number }
 	| { name: 'studio_step_frames'; target: string; direction: -1 | 1; count: number }
 	| { name: 'studio_seek_history'; target: string; cycles: number }
 	| { name: 'studio_finish_history_review'; target: string; destination: 'here' | 'present' }
@@ -24,6 +27,7 @@ export type RuntimeToolRequest =
 	| { name: 'studio_read_runtime_values'; reference: string; start: number; count: number };
 const NO_FIELDS: string[] = [];
 const TARGET_FIELDS = ['target'];
+const GAME_INPUT_FIELDS = ['target', 'player', 'buttons', 'frames'];
 const STEP_FIELDS = ['target', 'direction', 'count'];
 const SEEK_FIELDS = ['target', 'cycles'];
 const REVIEW_FIELDS = ['target', 'destination'];
@@ -40,6 +44,10 @@ export const STUDIO_RUNTIME_TOOLS = [
 	...STUDIO_GTE_TOOLS,
 	...STUDIO_GPU_TOOLS,
 	{ name: 'studio_reboot_runtime', description: 'Recompile existing Lua modules and reset the game in this session. Use the runtime target from studio_runtime_status, not the cartridge shortname. Rereads workspace files even after studio_read_source. Unsaved Studio edits at request time take precedence. No Save, ROM build or asset reload. A reset discards gameplay and history and leaves execution paused. Check result.status and result.reset, then use studio_step_frames or studio_resume_runtime to run the game. Open a fresh tool context on this session for new source receipts.', inputSchema: TARGET_SCHEMA },
+	{ name: 'studio_game_input', description: 'Hold gamepad buttons together for the requested number of emulated video frames in a paused headless game. Use the runtime target from studio_runtime_status. No UI capture, focus or keyboard mapping. Example: player 1, buttons ["a"], frames 2. Releases at completion without advancing another tick; remains paused. Use studio_step_frames forward for a gap between presses, then studio_capture_game. Only ticks sampled by the game register input. Finish history review first. Check status and completedFrames for early stops.',
+		inputSchema: { type: 'object', properties: { target: { type: 'string' }, player: { type: 'integer', minimum: 1, maximum: INPUT_CONTROLLER_PAD_COUNT },
+			buttons: { type: 'array', minItems: 1, items: { type: 'string', enum: GAMEPAD_BUTTON_IDS } },
+			frames: { type: 'integer', minimum: 1 } }, required: GAME_INPUT_FIELDS, additionalProperties: false } },
 	{ name: 'studio_step_frames', description: 'Advance or rewind an explicit number of physical video boundaries on the authoring target. Awaits completed/stopped/interrupted/replaced/failed outcome with actual before/after cycles and video ticks; not merely command acceptance. Keeps the target paused and preserves recorded input/future. Forward stepping beyond the recording end executes live input. Stops at retained-history start, debugger stop or guest fault. Not source/instruction stepping or a guarantee that gameplay ran once per video tick. No polling is needed; request cancellation or context retirement cancels owned navigation.',
 		inputSchema: { type: 'object', properties: { target: { type: 'string' }, direction: { type: 'string', enum: ['forward', 'backward'] }, count: { type: 'integer', minimum: 1 } }, required: STEP_FIELDS, additionalProperties: false } },
 	{ name: 'studio_seek_history', description: 'Seek within the authoring target\'s retained cycle range from studio_runtime_status.history. Selects the retained video boundary at or before the requested cycles; returns requested and actual positions after reconstruction settles. Rejects cycles outside retention rather than silently clamping. Preserves the recorded future and leaves review paused. Awaits completion or an explicit stop/interruption/failure; do not poll.',
@@ -83,6 +91,15 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 			const value = toolArguments(input, FRAME_FIELDS);
 			if (typeof value.frame !== 'string') throw new StudioToolInputError('Frame scopes require a handle from the current suspended stack');
 			return { name, frame: value.frame };
+		}
+		case 'studio_game_input': {
+			const value = toolArguments(input, GAME_INPUT_FIELDS);
+			if (typeof value.target !== 'string' || !Number.isSafeInteger(value.player) || (value.player as number) < 1
+				|| (value.player as number) > INPUT_CONTROLLER_PAD_COUNT || !Array.isArray(value.buttons) || !value.buttons.length
+				|| !value.buttons.every(button => typeof button === 'string') || !Number.isSafeInteger(value.frames) || (value.frames as number) < 1) {
+				throw new StudioToolInputError(`Game input requires a runtime target, player 1–${INPUT_CONTROLLER_PAD_COUNT}, button names and a positive frame count.`);
+			}
+			return { name, target: value.target, player: value.player as number, buttons: value.buttons, frames: value.frames as number };
 		}
 		case 'studio_step_frames': {
 			const value = toolArguments(input, STEP_FIELDS);
