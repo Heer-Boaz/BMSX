@@ -312,7 +312,6 @@ private:
 	bool m_backendSubmissionPending = false;
 	GxGpuOperationObserver m_operationObserver;
 	GxGpuPresentationObserver m_presentationObserver;
-	Memory& m_memory;
 	CPU& m_cpu;
 	IrqController& m_irq;
 	DeviceScheduler& m_scheduler;
@@ -425,7 +424,7 @@ private:
 	void copyDrawState(GxGpuDrawState& state) const;
 	void rescheduleDeviceService(bool force = false);
 	void chargeCommand(i64 commandTicks, i64 commandStartCycle);
-	void executeGp0Command(const GxGpuPacket& packet, i64 nowCycles);
+	void executeGp0Command(i64 nowCycles);
 	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles);
 	void emitFixedGp0Command(u8 kind, u32 opcode, u32 commandWordCount, i64 nowCycles);
 	void pushGpuCommand(u8 kind, u32 opcode, size_t wordStart, u32 commandWordCount, i64 nowCycles);
@@ -436,15 +435,16 @@ private:
 	void writeMaskBitModeWord(u32 word);
 	void writeGpuInfoQuery(u32 word);
 	void writeDmaDirectionWord(u32 word);
-	void updateCommandStatusBits();
-	void updateDynamicStatusBits();
-	void updateDmaRequestStatusBit();
+	u32 gpuStat() const;
+	bool gp0IngressOpen() const;
+	bool cpuCanWriteGp0() const;
+	bool gp0DmaWriteRequested() const;
+	void updateGp0Port();
 	bool gpuStatInInterleaved480iMode() const;
 	int scanoutLine() const;
 	void updateScanoutStatusBits();
 	void updateSkippedLineParity();
 	void updateDisplayModeStatusBits();
-	void writeStatusIo();
 	bool gp0WriteReady(MappedBusSignals busSignals);
 	static u32 readGp0Thunk(void* context, u32 addr, MappedBusSignals busSignals);
 	static void writeGp0PrefixThunk(void*, const u32* words, u32 count);
