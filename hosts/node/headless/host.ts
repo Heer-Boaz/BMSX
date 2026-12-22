@@ -34,7 +34,10 @@ export type HeadlessFrame = (currentTime: number) => HostFrameRunResult;
 export function createHeadlessFrames(mode: HeadlessMode, frameIntervalMs: number, realtime: boolean) {
 	if (mode.kind === 'control' && mode.stepped) {
 		const clock = new VirtualHeadlessClock();
-		const frames = new SteppedHeadlessFrameLoop(clock, frameIntervalMs);
+		const frames = new SteppedHeadlessFrameLoop(() => {
+			clock.advance(frameIntervalMs);
+			return clock.now();
+		});
 		return { clock, frames, stepped: frames as SteppedHeadlessFrameLoop | undefined };
 	}
 	if (realtime || mode.kind === 'control') {

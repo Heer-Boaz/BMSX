@@ -61,12 +61,16 @@ export class UnpacedHeadlessFrameLoop implements FrameLoop {
 	}
 }
 
-/** Advance on controller demand, not in the gaps between input edges. */
+/**
+ * Shared by --stepped-control and headless Studio. requestFrame() queues one host
+ * callback, not one guest tick. Repeated requests coalesce here; callers need no
+ * queue flag. Request the next frame after the current one so I/O can run between them.
+ */
 export class SteppedHeadlessFrameLoop implements FrameLoop {
 	private tick: ((t: MonoTime) => void) | undefined;
 	private pending: NodeJS.Immediate | undefined;
 
-	public constructor(private readonly clock: VirtualHeadlessClock, private readonly stepMs: number) {}
+	public constructor(private readonly nextTime: () => MonoTime) {}
 
 	public start(tick: (t: MonoTime) => void): { stop(): void } {
 		this.tick = tick;
@@ -84,7 +88,6 @@ export class SteppedHeadlessFrameLoop implements FrameLoop {
 
 	private readonly advance = (): void => {
 		this.pending = undefined;
-		this.clock.advance(this.stepMs);
-		this.tick?.(this.clock.now());
+		this.tick?.(this.nextTime());
 	};
 }

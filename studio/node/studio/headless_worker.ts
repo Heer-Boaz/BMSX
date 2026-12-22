@@ -8,7 +8,7 @@ import { RemoteInput } from 'bmsx-hosts/common/input/remote_input';
 import type { StudioHeadlessCloseResult } from '../../common/studio_tools';
 import { RealtimeHeadlessClock } from 'bmsx-hosts/node/headless/clock';
 import { createHeadlessMachine } from 'bmsx-hosts/node/headless/host';
-import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS, RealtimeHeadlessFrameLoop } from 'bmsx-hosts/node/headless/frame_loop';
+import { HEADLESS_DEFAULT_FRAME_INTERVAL_MS, RealtimeHeadlessFrameLoop, SteppedHeadlessFrameLoop } from 'bmsx-hosts/node/headless/frame_loop';
 import { capturePresentedImage, decodeImage, encodePngImage } from 'bmsx-hosts/node/headless/screenshot';
 import { HeadlessClipboard } from 'bmsx-hosts/node/headless/clipboard';
 import { readExportedRomBuildFiles } from 'cartlib/tools/exported_build';
@@ -70,13 +70,28 @@ class HeadlessStudioRuntime {
 		this.requests = new StudioToolRequests(this.workbench.tools, this.ui);
 		this.machine.runtime.frameScheduler.clearQueuedTime();
 		this.machine.frameSession.currentTimeMs = this.clock.now();
-		this.frameLoop = new RealtimeHeadlessFrameLoop(this.clock, HEADLESS_DEFAULT_FRAME_INTERVAL_MS).start(currentTime => {
+		const frame = (currentTime: number) => {
 			this.ui!.beforeFrame();
 			const result = runWorkbenchHostFrame(this.machine.frameSession, this.machine.runtime, this.machine.presenter, this.machine.input, this.machine.audioOutput,
 				this.machine.systemOutput, this.machine.logOutput, this.workbench!, this.machine.presentation, this.machine.hostOverlayMenu, currentTime);
 			this.ui!.afterFrame(this.machine.presenter.presentationSequence);
 			if (result === HostFrameRunResult.ExitRequested) void this.dispose(false).then(() => parentPort!.close());
+		};
+		const realtime = new RealtimeHeadlessFrameLoop(this.clock, HEADLESS_DEFAULT_FRAME_INTERVAL_MS).start(frame);
+		// Only the pacing changes. Use the same workbench frame for realtime play and
+		// explicit steps so input, rewind, debugger stops and presentation stay in sync.
+		const steps = new SteppedHeadlessFrameLoop(() => this.clock.now());
+		const stepped = steps.start(time => {
+			// onWillExecute fires before requestFrameStep sets the flag. Check it here,
+			// not in the listener: the realtime tick may also have served the step by now.
+			if (this.machine.execution.frameStepPending) frame(time);
 		});
+		const unsubscribe = this.machine.execution.onWillExecute(() => steps.requestFrame());
+		this.frameLoop = { stop: () => {
+			unsubscribe();
+			stepped.stop();
+			realtime.stop();
+		} };
 	}
 
 	public async handle(message: HeadlessStudioRequest): Promise<void> {

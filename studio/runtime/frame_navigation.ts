@@ -43,7 +43,11 @@ export class FrameNavigationOperation {
 	}
 }
 
-/** Finite physical-target operations shared by Studio commands and tools. No execution loop of its own. */
+/**
+ * Studio commands and MCP tools use step() or gameInput() rather than driving the
+ * machine themselves. Count video boundaries in afterHostFrame(), not host callbacks:
+ * a frame may still be waiting for GPU work, or come from retained history.
+ */
 export class RuntimeFrameNavigation {
 	public active: FrameNavigationOperation | undefined;
 	public controllerInput: Input | undefined;
