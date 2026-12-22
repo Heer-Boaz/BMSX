@@ -3,10 +3,8 @@ import { type AudioOutputPuller, type HostAudioSink } from '../common/audio_outp
 
 const CORE_CTRL_READ_PTR = 0;
 const CORE_CTRL_WRITE_PTR = 1;
-const CORE_CTRL_OVERRUNS = 2;
-const CORE_CTRL_UNDERRUNS = 3;
-const CORE_CTRL_SEQ = 4;
-const CORE_CTRL_LENGTH = 5;
+const CORE_CTRL_SEQ = 2;
+const CORE_CTRL_LENGTH = 3;
 
 const DEFAULT_CAPACITY_FRAMES = 16384;
 const DEFAULT_AUDIO_TARGET_AHEAD_SEC = 0.024;
@@ -38,19 +36,12 @@ function requireWorkerStreamingAudioSupport(): void {
 type WorkletMessageToMain =
 	| { type: 'need_port_connected' }
 	| { type: 'need_main' }
-	| {
-		type: 'stats';
-		fillFrames: number;
-		underruns: number;
-		overruns: number;
-		rate: number;
-		mixTimeMs: number;
-	}
+	| { type: 'underrun'; missingFrames: number }
 	| { type: 'need_port_error'; reason: string }
 	| { type: 'worklet_error'; message: string };
 
 type MainToWorkletMessage =
-	| { type: 'configure'; targetAheadSec: number; preferHighLead: boolean }
+	| { type: 'reset' }
 	| { type: 'set_target_ahead'; targetAheadSec: number };
 
 export class WorkerStreamingAudioSink implements HostAudioSink {
@@ -89,11 +80,6 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 		this.coreStreamControlBuffer = new SharedArrayBuffer(CORE_CTRL_LENGTH * Int32Array.BYTES_PER_ELEMENT);
 		this.coreStreamSamples = new Int16Array(this.coreStreamSamplesBuffer);
 		this.coreStreamControl = new Int32Array(this.coreStreamControlBuffer);
-		this.coreStreamControl[CORE_CTRL_READ_PTR] = 0;
-		this.coreStreamControl[CORE_CTRL_WRITE_PTR] = 0;
-		this.coreStreamControl[CORE_CTRL_OVERRUNS] = 0;
-		this.coreStreamControl[CORE_CTRL_UNDERRUNS] = 0;
-		this.coreStreamControl[CORE_CTRL_SEQ] = 0;
 
 		this.readyPromise = new Promise<void>((resolve, reject) => {
 			this.resolveReady = resolve;
@@ -123,11 +109,6 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 			});
 			this.workletNode.port.onmessage = this.handleWorkletControlMessage;
 			this.workletNode.connect(this.ctx.destination);
-			this.workletNode.port.postMessage({
-				type: 'configure',
-				targetAheadSec: this.targetAheadSec,
-				preferHighLead: this.preferHighLead,
-			} satisfies MainToWorkletMessage);
 			if (this.resolveReady !== null) {
 				this.resolveReady();
 				this.resolveReady = null;
@@ -145,11 +126,9 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 	private createWorkletBlobUrl(): string {
 		const source = `
 (() => {
-	const CORE_CTRL_READ_PTR = 0;
-	const CORE_CTRL_WRITE_PTR = 1;
-	const CORE_CTRL_OVERRUNS = 2;
-	const CORE_CTRL_UNDERRUNS = 3;
-	const CORE_CTRL_SEQ = 4;
+	const CORE_CTRL_READ_PTR = ${CORE_CTRL_READ_PTR};
+	const CORE_CTRL_WRITE_PTR = ${CORE_CTRL_WRITE_PTR};
+	const CORE_CTRL_SEQ = ${CORE_CTRL_SEQ};
 	const PCM_SCALE = 1 / 32768;
 	const WORKLET_TARGET_MIN_DEFAULT = 384;
 	const WORKLET_TARGET_MAX_DEFAULT = 4096;
@@ -176,7 +155,8 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 			this.coreCapacityFrames = processorOptions.coreCapacityFrames;
 			this.targetAheadSec = processorOptions.targetAheadSec;
 			this.preferHighLead = processorOptions.preferHighLead === true;
-			this.lastStatsMs = 0;
+			this.playing = false;
+			this.lastReportMs = 0;
 			this.lastNeedMs = 0;
 			this.needArmed = true;
 			this.readPos = Atomics.load(this.coreControl, CORE_CTRL_READ_PTR) >>> 0;
@@ -193,14 +173,7 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 			this.concealGain = 1;
 			this.concealDecayPerFrame = 1 / this.recoverLength;
 			this.needMainMessage = { type: 'need_main' };
-			this.statsMessage = {
-				type: 'stats',
-				fillFrames: 0,
-				underruns: 0,
-				overruns: 0,
-				rate: 1,
-				mixTimeMs: 0,
-			};
+			this.underrunMessage = { type: 'underrun', missingFrames: 0 };
 			this.needPortConnectedMessage = { type: 'need_port_connected' };
 			this.needPortErrorMessage = { type: 'need_port_error', reason: '' };
 			this.workletErrorMessage = { type: 'worklet_error', message: '' };
@@ -209,9 +182,9 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 				const message = event.data;
 				try {
 					switch (message.type) {
-						case 'configure':
-							this.targetAheadSec = message.targetAheadSec;
-							this.preferHighLead = message.preferHighLead === true;
+						case 'reset':
+							this.playing = false;
+							this.underrunMessage.missingFrames = 0;
 							break;
 						case 'set_target_ahead':
 							this.targetAheadSec = message.targetAheadSec;
@@ -263,7 +236,6 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 			const left = output[0];
 			const right = output.length > 1 ? output[1] : output[0];
 			const frames = left.length;
-			const mixStartMs = currentTime * 1000;
 			const readPtr = Atomics.load(this.coreControl, CORE_CTRL_READ_PTR) >>> 0;
 			if (readPtr > this.readPos) {
 				this.readPos = readPtr;
@@ -327,13 +299,8 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 				this.lastSampleL = outL;
 				this.lastSampleR = outR;
 			}
-			const underruns = frames - framesToRead;
-
 			this.readPos = cursor;
 			Atomics.store(this.coreControl, CORE_CTRL_READ_PTR, cursor | 0);
-			if (underruns > 0) {
-				Atomics.add(this.coreControl, CORE_CTRL_UNDERRUNS, underruns);
-			}
 
 			const writeAfter = this.readCommittedWritePtr();
 			const fillFrames = (writeAfter - cursor) >>> 0;
@@ -356,13 +323,17 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 				this.port.postMessage(this.needMainMessage);
 			}
 
-			if ((nowMs - this.lastStatsMs) >= 500) {
-				this.lastStatsMs = nowMs;
-				this.statsMessage.fillFrames = fillFrames;
-				this.statsMessage.underruns = Atomics.load(this.coreControl, CORE_CTRL_UNDERRUNS) >>> 0;
-				this.statsMessage.overruns = Atomics.load(this.coreControl, CORE_CTRL_OVERRUNS) >>> 0;
-				this.statsMessage.mixTimeMs = nowMs - mixStartMs;
-				this.port.postMessage(this.statsMessage);
+			// Start counting only once this stream has supplied audio, not during startup or pause.
+			if (framesToRead > 0) this.playing = true;
+			if (this.playing) {
+				this.underrunMessage.missingFrames += frames - framesToRead;
+				if (nowMs - this.lastReportMs >= 500) {
+					this.lastReportMs = nowMs;
+					if (this.underrunMessage.missingFrames > 0) {
+						this.port.postMessage(this.underrunMessage);
+						this.underrunMessage.missingFrames = 0;
+					}
+				}
 			}
 
 			return true;
@@ -383,7 +354,8 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 			case 'need_main':
 				this.pumpRuntimeAudio();
 				return;
-			case 'stats':
+			case 'underrun':
+				console.info(`[BMSX audio] Underrun: ${message.missingFrames} frames missing (${(message.missingFrames * 1000 / this.sampleRate).toFixed(1)} ms at ${this.sampleRate} Hz)`);
 				return;
 			case 'need_port_error':
 				this.setFatal(new Error('[WorkerStreamingAudioSink] Worklet control error: ' + message.reason));
@@ -503,8 +475,7 @@ export class WorkerStreamingAudioSink implements HostAudioSink {
 		const seqBegin = (Atomics.add(this.coreStreamControl, CORE_CTRL_SEQ, 1) + 1) | 0;
 		Atomics.store(this.coreStreamControl, CORE_CTRL_WRITE_PTR, readPtr | 0);
 		Atomics.store(this.coreStreamControl, CORE_CTRL_SEQ, (seqBegin + 1) | 0);
-		Atomics.store(this.coreStreamControl, CORE_CTRL_UNDERRUNS, 0);
-		Atomics.store(this.coreStreamControl, CORE_CTRL_OVERRUNS, 0);
+		this.workletNode?.port.postMessage({ type: 'reset' } satisfies MainToWorkletMessage);
 	}
 
 	public pumpRuntimeAudio(): void {
