@@ -6,11 +6,10 @@ import type { ExecutionHook } from 'bmsx-machine/machine/cpu/cpu';
 
 import { asStringId, valueString, valueToString } from 'bmsx-machine/machine/cpu/values/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
-import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { ScenarioResultService, ScenarioTestResult, ScenarioRunFailure, ScenarioRunMode } from './scenario/result_service';
 import type { TestTarget } from './target';
-import { TestFailureContext } from './failure_context';
+import { readLatchedFault, TestFailureContext } from './failure_context';
 import { TestTargetInspection } from './retained_inspection';
 import { TestDebugger, type TestPhase } from './debugger';
 import { GuestFixture } from './guest_fixture';
@@ -92,9 +91,9 @@ export class TestExecution implements FixtureOutput {
 		const cpu = runtime.machine.cpu;
 		this.fsm?.drain(runtime.frameScheduler.lastTickSequence);
 		this.actioneffects?.drain(runtime.frameScheduler.lastTickSequence);
-		const machineFault = readSupervisorFaultReport(runtime);
-		if (machineFault !== undefined) {
-			this.stop(machineFault);
+		const fault = readLatchedFault(runtime, this.program);
+		if (fault !== undefined) {
+			this.stop(fault.message, fault.thread);
 			return false;
 		}
 		if (!this.fixture.initialized) {
@@ -221,9 +220,9 @@ export class TestExecution implements FixtureOutput {
 		this.bindExecutionHook();
 	}
 
-	private stop(message: string): void {
+	private stop(message: string, thread = this.target.runtime.machine.cpu.activeThread.address): void {
 		// An uncooperative continuation is quarantined, not unwound to fake cleanup.
-		this.results.recordFailure(this.result, this.failure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'));
+		this.results.recordFailure(this.result, this.failure(thread, message, 'quarantined-cpu'));
 		this.complete();
 	}
 

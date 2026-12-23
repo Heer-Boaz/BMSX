@@ -3,8 +3,7 @@ import type { ExecutionHook } from 'bmsx-machine/machine/cpu/cpu';
 import { asStringId, valueString, valueToString } from 'bmsx-machine/machine/cpu/values/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from 'bmsx-spec/blua32/execution_domain';
 import type { BuiltFixtureProgram } from './fixture_media';
-import { readSupervisorFaultReport } from '../runtime/fault_state';
-import { TestFailureContext } from './failure_context';
+import { readLatchedFault, TestFailureContext } from './failure_context';
 import { DEFAULT_FIXTURE_BUDGETS, type FixtureBudgets } from './fixture_budgets';
 import { FixtureOperations, type FixtureOutput } from './fixture_operations';
 import { GuestFixture } from './guest_fixture';
@@ -59,8 +58,8 @@ export class PlayFixture {
 		if (!this.admitting) return;
 		this.target.serviceBackend();
 		const runtime = this.target.runtime, cpu = runtime.machine.cpu;
-		const machineFault = readSupervisorFaultReport(runtime);
-		if (machineFault !== undefined) { this.quarantine(machineFault); return; }
+		const fault = readLatchedFault(runtime, this.program);
+		if (fault !== undefined) { this.quarantine(fault.message, fault.thread); return; }
 		if (!this.fixture.initialized) {
 			const before = runtime.machine.scheduler.nowCycles;
 			this.fixture.advanceInitialization(Math.min(this.budgets.quantumCycles, this.budgets.bootCycles - this.bootCycles));
@@ -131,8 +130,8 @@ export class PlayFixture {
 		this.failures.push(new TestFailureContext(runtime.machine.cpu, thread, origin, runtime.machine.scheduler.nowCycles,
 			runtime.frameScheduler.lastTickSequence, this.program, !this.fixture.initialized ? 'initialize' : this.phase, message));
 	}
-	private quarantine(message: string): void {
-		this.recordFailure(this.target.runtime.machine.cpu.activeThread.address, message, 'quarantined-cpu'); this.finish();
+	private quarantine(message: string, thread = this.target.runtime.machine.cpu.activeThread.address): void {
+		this.recordFailure(thread, message, 'quarantined-cpu'); this.finish();
 	}
 
 	/** Stop tears down an admitted world; an unsafe continuation is retained, not unwound. */

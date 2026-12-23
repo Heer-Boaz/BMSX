@@ -3,6 +3,18 @@ import type { BuiltFixtureProgram } from './fixture_media';
 import type { ScenarioRunFailure } from './scenario/result_service';
 import { TestStack } from './stack';
 import { formatRuntimeStackFrame } from '../runtime/error_format';
+import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import { readSupervisorFaultReport, readSupervisorLuaError } from '../runtime/fault_state';
+import { SuspendedGuestSession } from '../runtime/suspended_guest';
+
+/** The latched fault of a target. A Lua error belongs to the thread it interrupted, not to the monitor that reports it. */
+export function readLatchedFault(runtime: Runtime, program: BuiltFixtureProgram): { readonly thread: number; readonly message: string } | undefined {
+	const report = readSupervisorFaultReport(runtime);
+	if (report === undefined) return undefined;
+	const cpu = runtime.machine.cpu;
+	const error = readSupervisorLuaError({ currentBlua32Media: program.sourceMedia }, runtime, new SuspendedGuestSession(runtime));
+	return error === undefined ? { thread: cpu.activeThread.address, message: report } : { thread: cpu.interruptedThreadAddress, message: error };
+}
 
 /** A failure keeps its own phase thread and compiled stack, not the active/authoring CPU. */
 export class TestFailureContext {

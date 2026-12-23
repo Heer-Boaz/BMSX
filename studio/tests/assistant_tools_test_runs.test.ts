@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { asInteger } from 'bmsx-machine/machine/cpu/values/value';
 import { startStudio } from './helpers/studio_flow';
 
@@ -29,11 +30,22 @@ return { kind = 'integration', tests = {
 	waits = function(t)
 		t:wait_ticks(2900)
 	end,
+	machine_fault = function(t)
+		local unaligned<const>: *word = 0x00000001
+		*unaligned = 1
+	end,
+	game_fails = function(t)
+		-- The cart has not started: its init calls this.
+		require('value').get = nil
+		t:wait_ticks(2)
+	end,
 } }
 `;
 const lineOf = (text: string) => SUITE.split('\n').findIndex(line => line.includes(text)) + 1;
 const DOUBLE = lineOf('local doubled'), TEST = lineOf('if level <'), DEEPER = lineOf('local deeper'), ERROR = lineOf("error('probe failed"),
 	CALL = lineOf('descend(edit_restart_init_count)'), NO_STATEMENT = lineOf('return { kind') - 1;
+const GAME = readFileSync('carts/edit_restart_test/entry.lua', 'utf8').split('\n');
+const GAME_CALL = GAME.findIndex(line => line.includes('probe_value.get()')) + 1, GAME_INIT = GAME.indexOf('init()') + 1;
 
 test('test tools run, inspect and debug the cases of a suite', async t => {
 	const f = await startStudio(t, { cart: 'edit_restart_test' });
@@ -55,7 +67,7 @@ test('test tools run, inspect and debug the cases of a suite', async t => {
 	let failedCase: string, passed: any, failed: any;
 
 	await t.test('studio_list_tests, studio_start_test_run, studio_wait_test_run and studio_read_test_result', async () => {
-		assert.deepEqual(cases.map((item: any) => item.name), ['passes', 'fails', 'waits']);
+		assert.deepEqual(cases.map((item: any) => item.name), ['passes', 'fails', 'waits', 'machine_fault', 'game_fails']);
 		const started = await tool('studio_start_test_run', { scope: scope('passes') });
 		assert.deepEqual([started.state, started.testCount, started.completedCount], ['running', 1, 0], 'a start is not a result');
 		passed = await tool('studio_wait_test_run', { run: started.run });
@@ -139,5 +151,19 @@ test('test tools run, inspect and debug the cases of a suite', async t => {
 		assert.deepEqual([paused.status, paused.reason, paused.phase], ['stopped', 'pause', 'body']);
 		assert.equal((await running).revision, paused.revision, 'the resume answers with the same stop');
 		assert.equal((await tool('studio_cancel_test_run', { run })).state, 'cancelled');
+	});
+
+	await t.test('a Lua error in the game fails the case with its message, file, line and Lua stack', async () => {
+		const run = await tool('studio_wait_test_run', { run: (await tool('studio_start_test_run', { scope: scope('game_fails') })).run });
+		const [failure] = (await tool('studio_read_test_result', { result: run.cases[0].result })).failures;
+		assert.deepEqual([failure.message, failure.location.resource.path, failure.location.line, failure.stackTrace.split('\n').map((frame: string) => frame.replace(/:\d+ /, ' '))],
+			['Attempted to call a non-function value.', 'entry.lua', GAME_CALL, [`entry.lua:${GAME_CALL} (init)`, `entry.lua:${GAME_INIT} (entry)`]]);
+		const inspection = await tool('studio_inspect_test_target', { result: run.cases[0].result });
+		const { frames } = await tool('studio_read_test_stack', { stack: inspection.failures[0].reference, start: 0, count: 10 });
+		assert.deepEqual(position(frames), [['init', GAME_CALL], ['entry', GAME_INIT]], 'the retained stack is the game thread, not the monitor that reported the error');
+
+		const faulted = await tool('studio_wait_test_run', { run: (await tool('studio_start_test_run', { scope: scope('machine_fault') })).run });
+		const [fault] = (await tool('studio_read_test_result', { result: faulted.cases[0].result })).failures;
+		assert.match(fault.message, /^Machine fault: domain 0, cause 00000014h, PC [0-9A-F]{8}h, address 00000001h\.$/, 'a fault that is not a Lua error keeps the machine report');
 	});
 });

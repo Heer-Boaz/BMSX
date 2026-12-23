@@ -203,6 +203,15 @@ export function readSupervisorFaultReport(runtime: Runtime): string | undefined 
 		+ `address ${formatNumberAsHex(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_BAD_ADDRESS), 8)}.`;
 }
 
+/** The message of a latched Lua error, as recorded for the authoring Runtime. Any other cause is a machine fault. */
+export function readSupervisorLuaError(sources: RuntimeInstalledSourceState, runtime: Runtime,
+	session: SuspendedGuestSession): string | undefined {
+	if ((runtime.machine.memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_CAUSE) & CPU_CAUSE_CODE_MASK) !== CPU_CAUSE_CODE_TRAP) return undefined;
+	const fault = createRuntimeFaultState();
+	recordSupervisorFault(fault, sources, runtime, session);
+	return fault.faultSnapshot.message;
+}
+
 export function recordSupervisorFault(
 	fault: RuntimeFaultState,
 	sources: RuntimeInstalledSourceState,
