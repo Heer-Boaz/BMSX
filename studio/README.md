@@ -114,7 +114,8 @@ Each number is the duration of the preceding chord or wait. For example,
 `a 2 wait 2 a 2` for two taps. These are video frames, not controller samples;
 a game that reads input every other frame can miss a one-frame press.
 
-Check `status` and `completedFrames` for early stops. After rewinding, use
+Check `status` and `completedFrames` for early stops; `fault` has the message and source
+location when the cart faulted. After rewinding, use
 `studio_finish_history_review` to choose where to continue before sending new input.
 
 For Studio keyboard and pointer interaction use `studio_ui_input` instead. It counts

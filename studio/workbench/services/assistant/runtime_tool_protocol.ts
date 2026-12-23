@@ -47,7 +47,7 @@ export const STUDIO_RUNTIME_TOOLS = [
 	...STUDIO_GTE_TOOLS,
 	...STUDIO_GPU_TOOLS,
 	{ name: 'studio_reboot_runtime', description: 'Recompile existing Lua modules and reset the game in this session. Use the runtime target from studio_runtime_status, not the cartridge shortname. Rereads workspace files even after studio_read_source. Unsaved Studio edits at request time take precedence. No Save, ROM build or asset reload. A reset discards gameplay and history and leaves execution paused. Check result.status and result.reset, then use studio_step_frames or studio_resume_runtime to run the game. Open a fresh tool context on this session for new source receipts.', inputSchema: TARGET_SCHEMA },
-	{ name: 'studio_play', description: 'Play a headless game and see the final screenshot in one call. Pauses automatically and stays paused. No runtime target or UI capture needed. Finish history review first.',
+	{ name: 'studio_play', description: 'Play a headless game and see the final screenshot in one call. Pauses automatically and stays paused. No runtime target or UI capture needed. A cart fault stops play; fault has its message and source location. Finish history review first. console says what it is doing: cart, bios (loading the cart, or its monitor opening), faulted, stopped at the debugger, reviewing history, pending or failed.',
 		inputSchema: { type: 'object', properties: {
 			moves: { type: 'string', description: `Buttons together or wait, then a positive video frame count. Example: down 2 wait 42 a 2 wait 200. No implicit gaps. For a chord use right a 12. Buttons: ${BUTTONS.join(' ')}.` },
 			player: { type: 'integer', minimum: 1, maximum: INPUT_CONTROLLER_PAD_COUNT, default: 1 },

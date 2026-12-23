@@ -128,9 +128,9 @@ export class RuntimeInspectionService {
 		return this.status();
 	}
 
-	/** The requested pause holds at a completed video tick or an earlier published stop; a resume also ends the wait. */
+	/** The requested pause holds at a completed video tick, with its history checkpoint taken, or an earlier published stop; a resume also ends the wait. */
 	private get pauseSettled(): boolean {
-		return !this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation();
+		return (this.tasks.ready || this.tasks.failure !== undefined) && (!this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation());
 	}
 
 	/** Settles pause requests once the host frame has published its stop. */

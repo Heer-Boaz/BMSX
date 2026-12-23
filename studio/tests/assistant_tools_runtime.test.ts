@@ -87,6 +87,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 	await t.test('studio_control_lua pauses and continues a running evaluation', async () => {
 		// Long enough to run past one frame at any instruction price.
 		const evaluation = tool('studio_evaluate_lua', { target, context: 'cart', source: 'local n = 0 for i = 1, 400000 do n = n + 1 end return n' });
+		await frame();
 		const { active } = await tool('studio_terminal_status', { target });
 		const paused = await tool('studio_control_lua', { target, evaluation: active.id, action: 'pause' });
 		assert.deepEqual([paused.id, paused.status, paused.values], [active.id, 'paused', []]);

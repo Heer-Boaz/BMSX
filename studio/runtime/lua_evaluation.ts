@@ -1,11 +1,10 @@
 import { type Value } from 'bmsx-spec/blua32/value';
 import { readRuntimeStackFrames, type RuntimeStackTraceFrame } from './stack_trace';
 import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
-import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import { isTruthy, valueBool, valueInteger, valueString, valueTable, valueThread } from 'bmsx-machine/machine/cpu/values/value';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
+import type { RuntimeConsole } from './console';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
 import type { RuntimeFaultState } from './fault_state';
 import { scheduleRuntimeGuestCall } from './guest_call';
@@ -61,15 +60,12 @@ export class RuntimeLuaEvaluation {
 		private readonly fault: RuntimeFaultState,
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
-		private readonly rewind: HostRewind,
+		private readonly console: RuntimeConsole,
 	) {}
 
+	/** Lua also runs above the monitor of a faulted cart. */
 	public get canEvaluate(): boolean {
-		return !this.closed && this.active === undefined && this.debuggerState.executionContext === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& !this.debuggerState.plans.controlActive && !this.rewind.active && !this.execution.frameStepPending
-			&& this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
-			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
+		return !this.closed && this.active === undefined && (this.console.callable || !this.console.occupied && this.console.state === 'faulted');
 	}
 	public frameContext(frame: RuntimeStackTraceFrame): LuaFrameContext {
 		const stop = this.debuggerState.source.stop;
@@ -82,8 +78,7 @@ export class RuntimeLuaEvaluation {
 	}
 	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
 	public get canToggleExecution(): boolean {
-		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive
-			&& this.fault.faultSnapshot === null;
+		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive;
 	}
 	public setPaused(operation: LuaEvaluation, paused: boolean): void {
 		if (this.active !== operation) throw new Error('Lua evaluation is no longer active.');
@@ -160,14 +155,15 @@ export class RuntimeLuaEvaluation {
 	}
 
 	public evaluate(source: string, context: LuaEvaluationContext): LuaEvaluation {
-		if (!this.canEvaluate) throw new Error('Lua execution is unavailable while another machine operation or the BIOS monitor is active.');
+		if (!this.canEvaluate) throw new Error(`Lua cannot run now. Console: ${this.console.state}${this.console.occupied ? ', held by another call or debugger run' : ''}. See studio_runtime_status.`);
 		if (!this.contextAvailable(context)) throw new Error('Selected frame expired. Select a frame at the current debugger stop.');
 		const selected = context === 'cart' || context === 'session' ? undefined : context;
 		const name = selected === undefined ? context as LuaGlobalContext : 'frame';
 		const operation = new LuaEvaluation(source, name, ++this.serial, this.execution.revision), generation = this.generation;
 		this.active = operation;
 		void scheduleRuntimeGuestCall(this.runtime, this.guest, this.debuggerState, this.tasks, {
-			admission: selected === undefined ? 'quiescent' : 'at-stop', honorUserStops: true,
+			// A debugger stop and the monitor stay below the call: neither returns by itself.
+			admission: this.console.state === 'cart' ? 'quiescent' : 'at-stop', honorUserStops: true,
 			isCurrent: () => generation === this.generation && operation.result === undefined && this.contextAvailable(context),
 			prepare: () => {
 				const module = readRuntimeLuaModuleExport(this.sources, this.guest, -1, 'shell/repl');

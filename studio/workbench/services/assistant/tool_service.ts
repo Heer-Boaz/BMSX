@@ -13,6 +13,7 @@ import type { ScenarioRunService } from '../testing/scenario_runs';
 import type { RuntimeInspectionService } from '../../../runtime/inspection';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
 import type { GameImageCapture } from 'bmsx-hosts/common/image';
+import type { RuntimeConsole } from '../../../runtime/console';
 import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import type { RuntimeDebuggerExecution } from '../../../runtime/debugger_execution';
 import type { ActorExecutionService } from '../../contrib/actor_lab/execution';
@@ -34,7 +35,7 @@ export class WorkspaceToolService {
 		private readonly diagnostics: ResourceDiagnosticsService,
 		private readonly testRuns: ScenarioRunService, private readonly inspection: RuntimeInspectionService,
 		private readonly navigation: RuntimeFrameNavigation, private readonly capture: GameImageCapture, private readonly recording: StudioRecording,
-		private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution,
+		private readonly console: RuntimeConsole, private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution,
 		private readonly actors: ActorExecutionService, private readonly behaviors: BehaviorSourceDocuments,
 		private readonly saves: TextFileSaveService, private readonly boots: BootService,
 		private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory,
@@ -49,7 +50,7 @@ export class WorkspaceToolService {
 			new WorkspaceSourceTools(this.models, this.sources.catalog, this.diagnostics, connection, this.behaviors, this.saves, this.clock, this.sources),
 			new WorkspaceTestTools(this.testRuns, connection, this.revealTestRun),
 			new WorkspaceRuntimeTools(this.inspection, this.navigation, this.capture, this.recording,
-				this.luaEvaluation, this.debuggerExecution, this.actors, this.boots, this.events, this.gte, this.gpu, connection),
+				this.console, this.luaEvaluation, this.debuggerExecution, this.actors, this.boots, this.events, this.gte, this.gpu, connection),
 			connection, () => this.contexts.delete(context), this.openBuild);
 		this.contexts.add(context);
 		return context;

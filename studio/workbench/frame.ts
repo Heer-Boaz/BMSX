@@ -102,6 +102,7 @@ export function finishStudioFrame(
 	workbench.inspection.afterHostFrame();
 	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput, workbench.luaEvaluation.receiveOutput);
 	workbench.luaEvaluation.afterHostFrame();
+	workbench.console.afterHostFrame();
 	workbench.actorExecution.afterHostFrame();
 	workbench.scenePositions.afterHostFrame();
 }

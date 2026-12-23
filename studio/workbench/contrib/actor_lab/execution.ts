@@ -1,10 +1,9 @@
 import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from 'bmsx-spec/blua32/value';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { isNil, numberToHost, valueFloat, valueNil, valueString } from 'bmsx-machine/machine/cpu/values/value';
-import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
-import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
+import type { RuntimeConsole } from '../../../runtime/console';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
@@ -62,15 +61,9 @@ export class ActorExecutionService {
 	public constructor(private readonly runtime: Runtime, private readonly sources: RuntimeInstalledSourceState,
 		private readonly guest: SuspendedGuestSession, private readonly debuggerState: SourceExecutionState,
 		private readonly fault: RuntimeFaultState, private readonly tasks: RuntimeTaskQueue,
-		private readonly execution: HostExecutionControl, private readonly rewind: HostRewind) {}
+		private readonly execution: HostExecutionControl, private readonly console: RuntimeConsole) {}
 
-	public get canExecute(): boolean {
-		return !this.closing && this.active === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.controlActive
-			&& !this.rewind.active && !this.execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
-			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
-	}
+	public get canExecute(): boolean { return !this.closing && this.active === undefined && this.console.callable; }
 	public get canControl(): boolean {
 		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive && this.fault.faultSnapshot === null;
 	}

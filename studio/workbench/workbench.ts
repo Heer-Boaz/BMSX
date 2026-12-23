@@ -18,6 +18,7 @@ import { createRuntimeDebuggerState, discardRuntimeDebuggerPlans, resetRuntimeDe
 import { RuntimeDebuggerExecution } from '../runtime/debugger_execution';
 import { RuntimeEventHistory } from '../runtime/event_history';
 import { clearFaultSnapshot, createRuntimeFaultState, hasActiveRuntimeFault } from '../runtime/fault_state';
+import { RuntimeConsole } from '../runtime/console';
 import { RuntimeFrameNavigation } from '../runtime/frame_navigation';
 import { RuntimeGpuHistory } from '../runtime/gpu_history';
 import { RuntimeGteHistory } from '../runtime/gte_history';
@@ -97,6 +98,7 @@ export class StudioWorkbench {
 	public readonly luaEvaluation: RuntimeLuaEvaluation;
 	public readonly actorFrames: ActorRenderFrames;
 	public readonly actorExecution: ActorExecutionService;
+	public readonly console: RuntimeConsole;
 	public readonly inspection: RuntimeInspectionService;
 	public readonly frameNavigation: RuntimeFrameNavigation;
 	public readonly debuggerExecution: RuntimeDebuggerExecution;
@@ -144,9 +146,10 @@ export class StudioWorkbench {
 		this.directories = options.workspaceFiles === undefined ? undefined : new WorkspaceDirectoryModel(options.workspaceFiles, sources.catalog);
 		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput);
 		this.diagnostics = new ResourceDiagnosticsService(models, sources, clock, runtime.model.ramBytes, options.createProgramCheckEngine);
-		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
-		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, rewind);
 		this.frameNavigation = new RuntimeFrameNavigation(runtime, execution, rewind, runtimeTasks, this.debugger, this.fault, this.guest);
+		this.console = new RuntimeConsole(runtime, this.debugger, this.fault, runtimeTasks, execution, rewind, this.frameNavigation);
+		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, this.console);
+		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, this.console);
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.frameNavigation);
 		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, control => runtimeTasks.ready
 			&& !execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
@@ -165,7 +168,7 @@ export class StudioWorkbench {
 		this.scenePositions = new SceneLivePositions(this.sceneLive, this.sceneSources, sources, this.guest, this.actorExecution);
 		this.projectContent = new ProjectContentIndex(models, sources.catalog, this.behaviorSources.registrations, this.sceneSources);
 		this.tools = new WorkspaceToolService(models, sources, this.diagnostics, this.scenarioRuns, this.inspection,
-			this.frameNavigation, gameCapture, this.recording, this.luaEvaluation, this.debuggerExecution, this.actorExecution,
+			this.frameNavigation, gameCapture, this.recording, this.console, this.luaEvaluation, this.debuggerExecution, this.actorExecution,
 			this.behaviorSources, this.textFileSaves, this.boots, this.events, this.gte, this.gpu, clock);
 		runtime.onStateRestored = origin => {
 			this.events.didRestore(origin);

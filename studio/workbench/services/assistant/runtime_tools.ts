@@ -11,6 +11,7 @@ import { DebuggerSourceContext } from './debugger_sources';
 import type { RuntimeInspection, RuntimeInspectionService } from '../../../runtime/inspection';
 import type { GameImageCapture } from 'bmsx-hosts/common/image';
 import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
+import type { RuntimeConsole } from '../../../runtime/console';
 import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import { type GameMove, decodeRuntimeToolRequest, encodeBootOperation } from './runtime_tool_protocol';
 import type { BootService } from '../execution/boot';
@@ -29,7 +30,7 @@ export class WorkspaceRuntimeTools {
 	private readonly onDisconnect = () => this.dispose();
 	public constructor(private readonly owner: RuntimeInspectionService, private readonly navigation: RuntimeFrameNavigation,
 		private readonly gameCapture: GameImageCapture, private readonly recording: StudioRecording,
-		private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
+		private readonly console: RuntimeConsole, private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
 		connection.throwIfAborted();
 		this.debugSources = new DebuggerSourceContext(debuggerExecution.state);
 		connection.addEventListener('abort', this.onDisconnect, { once: true });
@@ -173,8 +174,7 @@ export class WorkspaceRuntimeTools {
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 				signal.throwIfAborted();
 				const invocation = this.actors.invocation(request.node, request.name === 'studio_actor_action' ? 'action' : 'method', request.method, request.arguments);
-				const operation = this.actorExecution.start(invocation, { signal });
-				return this.actorExecution.waitForStop(operation, signal).then(data => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...data } }));
+				return this.console.run(signal, () => this.actorExecution.waitForStop(this.actorExecution.start(invocation, { signal }), signal)).then(data => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...data } }));
 			}
 			case 'studio_list_actors': case 'studio_read_actor_tree': case 'studio_read_actor_node': {
 				const inspection = this.inspection;
@@ -201,21 +201,25 @@ export class WorkspaceRuntimeTools {
 				} };
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 				signal.throwIfAborted();
-				let operation;
-				if (request.name === 'studio_evaluate_lua') operation = this.luaEvaluation.evaluate(request.source, request.context);
-				else if (request.name === 'studio_evaluate_frame') {
-					if (this.inspection === undefined) throw new StudioToolInputError('Open a suspended inspection before evaluating a frame');
-					const frame = this.inspection.stackFrame(request.frame);
-					operation = this.luaEvaluation.evaluate(request.source, this.luaEvaluation.frameContext(frame));
-				} else {
-					operation = this.luaEvaluation.active;
+				let result;
+				if (request.name === 'studio_control_lua') {
+					const operation = this.luaEvaluation.active;
 					if (operation === undefined || operation.id !== request.evaluation) throw new StudioToolInputError('Lua evaluation is no longer active');
 					this.luaEvaluation.setPaused(operation, request.action === 'pause');
-				}
-				return this.luaEvaluation.waitForStop(operation, signal).then(result => ({ kind: 'runtime' as const,
-					data: { target: this.owner.target, ...result } }));
+					result = this.luaEvaluation.waitForStop(operation, signal);
+				} else result = this.console.run(signal, async () => {
+					if (request.name === 'studio_evaluate_lua') {
+						await this.console.started(signal);
+						return this.luaEvaluation.waitForStop(this.luaEvaluation.evaluate(request.source, request.context), signal);
+					}
+					if (this.inspection === undefined) throw new StudioToolInputError('Open a suspended inspection before evaluating a frame');
+					const context = this.luaEvaluation.frameContext(this.inspection.stackFrame(request.frame));
+					return this.luaEvaluation.waitForStop(this.luaEvaluation.evaluate(request.source, context), signal);
+				});
+				return result.then(result => ({ kind: 'runtime' as const,
+					data: { target: this.owner.target, ...result, fault: this.owner.status().fault } }));
 			}
-			case 'studio_runtime_status': return { kind: 'runtime' as const, data: { ...this.owner.status(),
+			case 'studio_runtime_status': return { kind: 'runtime' as const, data: { ...this.owner.status(), console: this.console.state,
 				boot: this.boots.latestOperation === null ? undefined : encodeBootOperation(this.boots.latestOperation),
 				debugger: { active: this.debuggerExecution.active?.mode, canContinue: this.debuggerExecution.canResume('continue'),
 					canStepInto: this.debuggerExecution.canResume('into'), canStepOver: this.debuggerExecution.canResume('over'), canStepOut: this.debuggerExecution.canResume('out') } } };
@@ -229,18 +233,19 @@ export class WorkspaceRuntimeTools {
 			}
 			case 'studio_read_debug_source': return { kind: 'runtime' as const, data: this.debugSources.read(request.source) };
 			case 'studio_set_breakpoints': return { kind: 'runtime' as const, data: this.debugSources.setBreakpoints(request.source, request.lines) };
-			case 'studio_play':
-				return this.play(request.player, request.moves, requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]));
+			case 'studio_play': {
+				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
+				return this.console.run(signal, () => this.play(request.player, request.moves, signal));
+			}
 			case 'studio_step_frames':
 			case 'studio_seek_history':
 			case 'studio_finish_history_review': {
 				if (request.target !== this.owner.target) throw new StudioToolInputError('Target is not this Studio authoring runtime');
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
-				const operation = request.name === 'studio_step_frames'
+				return this.console.run(signal, () => (request.name === 'studio_step_frames'
 					? this.navigation.step(request.direction, request.count, signal)
 					: request.name === 'studio_seek_history' ? this.navigation.seek(request.cycles, signal)
-					: this.navigation.finishReview(request.destination, signal);
-				return operation.completion.then(result => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...result } }));
+					: this.navigation.finishReview(request.destination, signal)).completion).then(result => ({ kind: 'runtime' as const, data: { target: this.owner.target, ...result } }));
 			}
 			case 'studio_pause_runtime':
 			case 'studio_resume_runtime':
@@ -291,12 +296,14 @@ export class WorkspaceRuntimeTools {
 		if (!this.navigation.controllerInput) throw new StudioToolInputError('Controller input requires a headless Studio.');
 		if (this.navigation.canFinishReview) throw new StudioToolInputError('Finish history review with studio_finish_history_review before playing.');
 		const start = await this.owner.pause(signal);
+		if (start.fault !== undefined) return { kind: 'runtime' as const,
+			data: { status: 'stopped' as const, reason: 'guest-fault', completedFrames: 0, videoTick: start.videoTick, fault: start.fault } };
 		let completedFrames = 0;
 		for (const { buttons, frames } of moves) {
 			const step = await this.navigation.gameInput(player, buttons, frames, signal).completion;
 			completedFrames += step.completedFrames;
 			if (step.status !== 'completed') return { kind: 'runtime' as const,
-				data: { status: step.status, reason: step.reason, completedFrames, videoTick: step.after.videoTick } };
+				data: { status: step.status, reason: step.reason, completedFrames, videoTick: step.after.videoTick, fault: this.owner.status().fault } };
 		}
 		const image = await this.owner.capture(this.gameCapture, signal);
 		return { kind: 'image' as const, images: [image.imageUrl],
