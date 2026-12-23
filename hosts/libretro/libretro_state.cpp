@@ -1,7 +1,6 @@
 #include "libretro_state.h"
 
 #include "common/endian.h"
-#include "spec/blua32/instruction_format.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state/codec.h"
 
@@ -9,13 +8,17 @@
 
 namespace bmsx {
 
+// The largest payload this machine can encode: the frontend sizes its buffer once.
 size_t libretroStateSize(const Runtime& runtime) {
-	constexpr size_t kSaveStateBasePayloadCapacityBytes = 0x01000000u;
-	// An in-flight CONCAT adds the sampled prefix and one (Value, length)
-	// per nonempty source of the widest encoded C field.
-	constexpr size_t concatCapacity = MAIN_RAM_SIZE + 12u * MAX_INSTRUCTION_C + 10u * sizeof(u32) + 1u;
-	return LIBRETRO_STATE_HEADER_BYTES + kSaveStateBasePayloadCapacityBytes + concatCapacity
-		+ runtime.machine.cartridgeController.ramByteCount();
+	const auto& machine = runtime.machine;
+	// Capturing VRAM runs every queued GPU command, so the only command words left are
+	// those of an image load that has not received all its pixels: one that is live,
+	// and one that the GPU set aside for the supervisor.
+	constexpr size_t imageLoadBytes = 2u * GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT * sizeof(u32);
+	// Registers and FIFOs: about 42 KiB with every one of them full.
+	constexpr size_t deviceStateBytes = 0x00040000u;
+	return LIBRETRO_STATE_HEADER_BYTES + machine.memory.ramByteCount() + machine.gxGpu.readVramSnapshotBytes().size()
+		+ APU_SAMPLE_RAM_BYTES + machine.cartridgeController.ramByteCount() + imageLoadBytes + deviceStateBytes;
 }
 
 bool serializeLibretroState(Runtime& runtime, std::span<u8> envelope) {
