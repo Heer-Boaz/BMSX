@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { PNG } from 'pngjs';
 import { asInteger } from 'bmsx-machine/machine/cpu/values/value';
+import { captureRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
 import { startStudio } from './helpers/studio_flow';
 
 // Contract 16, runtime and Terminal tools: each tool is called directly on one running
@@ -212,5 +214,51 @@ test('runtime and Terminal tools on a running cart', async t => {
 		await assert.rejects(tool('studio_no_such_tool'), /Unknown Studio tool/);
 		await assert.rejects(tool('studio_pause_runtime', { runtime: target }), /Unknown argument runtime; missing target; expected target\./,
 			'a misnamed argument is named back');
+	});
+});
+
+test('studio_play plays until a Lua expression is true', async t => {
+	const f = await startStudio(t, { cart: 'edit_restart_test' });
+	f.ide.frameNavigation.controllerInput = f.input;
+	const { target } = await f.tool('studio_runtime_status');
+	await f.until(() => f.tasks.ready, 'the Studio starts');
+	f.harness.openLuaSource('entry.lua'); await f.frame();
+	const { model } = f.harness.getActiveEditorDocument(), point = '-- edit-restart-edit-point';
+	model.pushEditOperations([{ offset: model.buffer.getText().indexOf(point), deleteLength: point.length, text: 'edit_restart_frames = (edit_restart_frames or 0) + 1' }]);
+	assert.equal((await f.tool('studio_reboot_runtime', { target })).status, 'reset');
+	const frames = () => asInteger(f.guest.global('edit_restart_frames'));
+
+	await t.test('met, without changing the game, its timing or its history', async () => {
+		// The cart is still at reset. The assignment stays in the copy.
+		const { kind, data } = await f.toolResult('studio_play', { moves: 'a 2 wait 1',
+			until: '(function() edit_restart_init_count = 99 return edit_restart_frames == 40 end)()' }) as { kind: string; data: any };
+		assert.deepEqual([kind, data.status, data.luaError], ['image', 'completed', undefined]);
+		assert.equal(frames(), 40);
+		assert.equal(data.completedFrames, 3 + data.untilFrames);
+		assert.equal(data.videoTick - data.from, data.completedFrames);
+		// Replaying the recording runs the same frames without the condition.
+		const console = () => { const { ram, cpuState, machineState } = captureRuntimeSaveState(f.runtime); return { ram, cpuState, machine: machineState.machine }; };
+		const played = console(), { earliestCycles, latestCycles } = f.ide.frameNavigation.historyState();
+		await f.tool('studio_seek_history', { target, cycles: earliestCycles });
+		await f.tool('studio_finish_history_review', { target, destination: 'present' });
+		assert.equal(f.cycles(), latestCycles);
+		assert.ok(isDeepStrictEqual(console(), played), 'the replayed machine is identical');
+	});
+
+	await t.test('already true after the moves', async () => {
+		const played = await f.tool('studio_play', { moves: 'wait 1', until: 'edit_restart_frames >= 41' });
+		assert.deepEqual([played.status, played.completedFrames, played.untilFrames, frames()], ['completed', 1, 0, 41]);
+		const waited = await f.tool('studio_play', { until: 'edit_restart_frames == 43' });
+		assert.deepEqual([waited.status, waited.completedFrames, waited.untilFrames, frames()], ['completed', 2, 2, 43], 'moves are optional');
+		await assert.rejects(f.tool('studio_play', { player: 1 }), /Supply moves.*or until/);
+	});
+
+	await t.test('a Lua error stops play', async () => {
+		const { kind, data } = await f.toolResult('studio_play', { moves: 'wait 1', until: 'edit_restart_frames >= 47 and edit_restart_missing.done' }) as { kind: string; data: any };
+		assert.deepEqual([kind, data.status, data.untilFrames, frames()], ['image', 'lua-error', 3, 47]);
+		assert.match(data.luaError, /index field on a non-table value/);
+		const typo = await f.tool('studio_play', { moves: 'wait 1', until: 'edit_restart_frames = 50' });
+		assert.deepEqual([typo.status, typo.untilFrames], ['lua-error', 0], 'an assignment is not a condition');
+		assert.match(typo.luaError, /until/);
 	});
 });

@@ -119,6 +119,27 @@ A chord can mix keys and buttons. Names are case-sensitive: `home` is the button
 `Home` the key. Keys go to the game only, so they never trigger Studio's own shortcuts.
 An unknown name rejects the whole line before anything is played.
 
+To play until something happens, add `until` with a Lua expression instead of guessing
+a number of frames:
+
+```json
+{ "moves": "a 2 wait 4", "until": "story.text_done" }
+```
+
+After the moves the game plays on with nothing held until the expression is true.
+`untilFrames` says how many frames that took. Leave out `moves` to only wait. A Lua error stops play: `status` is
+`lua-error` and `luaError` has the message. The expression reads the cart's globals, as
+in `studio_evaluate_lua`, but runs on a copy of the game: it changes nothing in the game,
+its timing or its recorded history. It is checked right after the moves, so give the game
+time to react first (`wait 4` above) when the expression can still be true from before.
+
+After a start or reboot the cart has yet to create its objects. Check for the object first, and
+the expression is simply false until then:
+
+```lua
+require('cartlib/registry'):get('quiz_text') and not require('cartlib/registry'):get('quiz_text'):is_typing()
+```
+
 Each number is the duration of the preceding chord or wait; `wait` holds nothing. For example,
 `right a 12` holds both buttons together. There are no implicit gaps: use
 `a 2 wait 2 a 2` for two taps. These are video frames, not controller samples;

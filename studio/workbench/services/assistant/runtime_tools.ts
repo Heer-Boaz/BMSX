@@ -10,11 +10,13 @@ import type { RuntimeDebuggerExecution } from '../../../runtime/debugger_executi
 import { DebuggerSourceContext } from './debugger_sources';
 import type { RuntimeInspection, RuntimeInspectionService } from '../../../runtime/inspection';
 import type { GameImageCapture } from 'bmsx-hosts/common/image';
-import type { RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
+import type { FrameNavigationResult, RuntimeFrameNavigation } from '../../../runtime/frame_navigation';
 import type { RuntimeConsole } from '../../../runtime/console';
 import type { RuntimeLuaEvaluation } from '../../../runtime/lua_evaluation';
 import { type GameMove, decodeRuntimeToolRequest, encodeBootOperation } from './runtime_tool_protocol';
 import type { BootService } from '../execution/boot';
+import { LuaCondition } from '../execution/lua_condition';
+import type { RuntimeSourceState } from '../../../runtime/sources';
 import { StudioToolInputError } from './tool_input';
 import { ActorRuntimeInspection } from '../../contrib/actor_lab/runtime_inspection';
 
@@ -28,7 +30,7 @@ export class WorkspaceRuntimeTools {
 	private disposed = false;
 	private readonly lifetime = new AbortController();
 	private readonly onDisconnect = () => this.dispose();
-	public constructor(private readonly owner: RuntimeInspectionService, private readonly navigation: RuntimeFrameNavigation,
+	public constructor(private readonly sources: RuntimeSourceState, private readonly owner: RuntimeInspectionService, private readonly navigation: RuntimeFrameNavigation,
 		private readonly gameCapture: GameImageCapture, private readonly recording: StudioRecording,
 		private readonly console: RuntimeConsole, private readonly luaEvaluation: RuntimeLuaEvaluation, private readonly debuggerExecution: RuntimeDebuggerExecution, private readonly actorExecution: ActorExecutionService, private readonly boots: BootService, private readonly events: RuntimeEventHistory, private readonly gte: RuntimeGteHistory, private readonly gpu: RuntimeGpuHistory, private readonly connection: AbortSignal) {
 		connection.throwIfAborted();
@@ -235,7 +237,7 @@ export class WorkspaceRuntimeTools {
 			case 'studio_set_breakpoints': return { kind: 'runtime' as const, data: this.debugSources.setBreakpoints(request.source, request.lines) };
 			case 'studio_play': {
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
-				return this.console.run(signal, () => this.play(request.player, request.moves, signal));
+				return this.console.run(signal, () => this.play(request.player, request.moves, request.until, signal));
 			}
 			case 'studio_step_frames':
 			case 'studio_seek_history':
@@ -292,22 +294,38 @@ export class WorkspaceRuntimeTools {
 			}
 		}
 	}
-	private async play(player: number, moves: GameMove[], signal: AbortSignal) {
+	private async play(player: number, moves: GameMove[], until: string | undefined, signal: AbortSignal) {
 		if (!this.navigation.controllerInput) throw new StudioToolInputError('Controller input requires a headless Studio.');
 		if (this.navigation.canFinishReview) throw new StudioToolInputError('Finish history review with studio_finish_history_review before playing.');
 		const start = await this.owner.pause(signal);
 		if (start.fault !== undefined) return { kind: 'runtime' as const,
 			data: { status: 'stopped' as const, reason: 'guest-fault', completedFrames: 0, videoTick: start.videoTick, fault: start.fault } };
-		let completedFrames = 0;
+		let completedFrames = 0, untilFrames: number | undefined, luaError: string | undefined;
+		const stopped = (step: FrameNavigationResult) => ({ kind: 'runtime' as const,
+			data: { status: step.status, reason: step.reason, completedFrames, untilFrames, videoTick: step.after.videoTick, fault: this.owner.status().fault } });
 		for (const { buttons, keys, frames } of moves) {
 			const step = await this.navigation.gameInput(player, buttons, keys, frames, signal).completion;
 			completedFrames += step.completedFrames;
-			if (step.status !== 'completed') return { kind: 'runtime' as const,
-				data: { status: step.status, reason: step.reason, completedFrames, videoTick: step.after.videoTick, fault: this.owner.status().fault } };
+			if (step.status !== 'completed') return stopped(step);
+		}
+		if (until !== undefined) {
+			const condition = new LuaCondition(this.debuggerExecution.state.runtime, this.sources, until);
+			try {
+				for (untilFrames = 0;; untilFrames++, completedFrames++) {
+					// The BIOS is still loading the cart: there is no cart context yet.
+					if (this.console.state === 'cart') {
+						const result = await condition.evaluate();
+						if ('error' in result) { luaError = result.error; break; }
+						if (result.met) break;
+					}
+					const step = await this.navigation.gameInput(player, [], [], 1, signal).completion;
+					if (step.status !== 'completed') return stopped(step);
+				}
+			} finally { await condition.dispose(); }
 		}
 		const image = await this.owner.capture(this.gameCapture, signal);
 		return { kind: 'image' as const, images: [image.imageUrl],
-			data: { status: 'completed', completedFrames, from: start.videoTick, videoTick: image.observation.videoTick } };
+			data: { status: luaError === undefined ? 'completed' as const : 'lua-error' as const, luaError, completedFrames, untilFrames, from: start.videoTick, videoTick: image.observation.videoTick } };
 	}
 	public dispose(): void {
 		this.disposed = true;

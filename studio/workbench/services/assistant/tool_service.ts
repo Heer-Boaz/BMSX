@@ -49,7 +49,7 @@ export class WorkspaceToolService {
 		const context = new WorkspaceToolContext(
 			new WorkspaceSourceTools(this.models, this.sources.catalog, this.diagnostics, connection, this.behaviors, this.saves, this.clock, this.sources),
 			new WorkspaceTestTools(this.testRuns, connection, this.revealTestRun),
-			new WorkspaceRuntimeTools(this.inspection, this.navigation, this.capture, this.recording,
+			new WorkspaceRuntimeTools(this.sources, this.inspection, this.navigation, this.capture, this.recording,
 				this.console, this.luaEvaluation, this.debuggerExecution, this.actors, this.boots, this.events, this.gte, this.gpu, connection),
 			connection, () => this.contexts.delete(context), this.openBuild);
 		this.contexts.add(context);
