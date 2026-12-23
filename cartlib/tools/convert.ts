@@ -22,30 +22,53 @@ import type { collisiontype, ImagePivot, ImageResource, Resource, TextureAtlasRe
 import { parseRomDocument } from './rom_data';
 import { GX_TEXTURE_PAGE_PIXELS } from './texture_atlas_contract';
 
-function unknownAnnotation(annotation: string, filepath: string, known: string): Error {
-	return new Error(`Unknown annotation '@${annotation}' in the name of '${filepath}'. Known here: ${known}.`);
+/** The annotations one kind of asset takes in its name: each value is a named group of the pattern. */
+interface AnnotationSyntax {
+	pattern: RegExp;
+	usage: string;
 }
 
-/** The name and metadata in an audio file's asset name: `@m` for music, `@p=<priority>` and `@l=<loop start>[,<loop end>]` in seconds. */
-export function parseAudioMeta(assetName: string, filepath: string): { sanitizedName: string, audiometa: AudioMeta } {
+/** Splits an asset name at each `@` into the name itself and the values of its annotations. */
+function readAnnotations(assetName: string, filepath: string, { pattern, usage }: AnnotationSyntax) {
 	const [sanitizedName, ...annotations] = assetName.split('@');
-	const audiometa: AudioMeta = { audiotype: 'sfx', priority: 0 };
+	const values: Record<string, string | undefined> = {};
 	for (const annotation of annotations) {
-		const priority = /^p=(\d+)$/.exec(annotation);
-		const loop = /^l=(\d+(?:[.,]\d+)?)(?:,(\d+(?:[.,]\d+)?))?$/.exec(annotation);
-		if (annotation === 'm') audiometa.audiotype = 'music';
-		else if (priority) audiometa.priority = parseInt(priority[1]);
-		else if (loop) {
-			audiometa.loop = parseFloat(loop[1].replace(',', '.'));
-			if (loop[2]) audiometa.loopEnd = parseFloat(loop[2].replace(',', '.'));
+		const match = pattern.exec(annotation);
+		if (!match) throw new Error(`Unknown annotation '@${annotation}' in the name of '${filepath}'. Known here: ${usage}.`);
+		for (const [key, value] of Object.entries(match.groups!)) {
+			if (value !== undefined) values[key] = value;
 		}
-		else throw unknownAnnotation(annotation, filepath, '@m, @p=<priority>, @l=<start>[,<end>]');
 	}
-	return { sanitizedName, audiometa };
+	return { sanitizedName, values };
+}
+
+const AUDIO_ANNOTATIONS: AnnotationSyntax = {
+	pattern: /^(?:(?<music>m)|p=(?<priority>\d+)|l=(?<loop>\d+(?:[.,]\d+)?)(?:,(?<loopEnd>\d+(?:[.,]\d+)?))?)$/,
+	usage: '@m, @p=<priority>, @l=<start>[,<end>]',
+};
+
+/** The name and metadata in an audio file's asset name; loop points are in seconds. */
+export function parseAudioMeta(assetName: string, filepath: string): { sanitizedName: string, audiometa: AudioMeta } {
+	const { sanitizedName, values } = readAnnotations(assetName, filepath, AUDIO_ANNOTATIONS);
+	const seconds = (value: string | undefined) => value === undefined ? undefined : parseFloat(value.replace(',', '.'));
+	return {
+		sanitizedName,
+		audiometa: {
+			audiotype: values.music ? 'music' : 'sfx',
+			priority: values.priority === undefined ? 0 : parseInt(values.priority),
+			loop: seconds(values.loop),
+			loopEnd: seconds(values.loopEnd),
+		},
+	};
 }
 
 /** `@atlas=none`: the pixels only shape collision; neither they nor an image record enter the ROM. */
 const NO_ATLAS = 'none';
+
+const IMAGE_ANNOTATIONS: AnnotationSyntax = {
+	pattern: /^(?:atlas=(?<atlas>[a-z0-9_-]+)|(?<palette8>palette8)|(?<collision>cc|cx)|pivot=(?<pivot>bottom|center))$/,
+	usage: '@atlas=<name>, @palette8, @cc, @cx, @pivot=bottom, @pivot=center',
+};
 
 // File annotations describe independent choices: collision, residency, index ownership and origin.
 export function parseImageMeta(assetName: string, filepath: string): {
@@ -55,22 +78,14 @@ export function parseImageMeta(assetName: string, filepath: string): {
 	palette8: boolean,
 	pivot: ImagePivot | undefined,
 } {
-	const [sanitizedName, ...annotations] = assetName.split('@');
-	let collisionType: collisiontype = 'aabb';
-	let targetAtlasName: string | undefined;
-	let palette8 = false;
-	let pivot: ImagePivot | undefined;
-	for (const annotation of annotations) {
-		const atlas = /^atlas=([a-z0-9_-]+)$/.exec(annotation);
-		if (annotation === 'cc') collisionType = 'concave';
-		else if (annotation === 'cx') collisionType = 'convex';
-		else if (annotation === 'palette8') palette8 = true;
-		else if (annotation === 'pivot=bottom') pivot = 'bottom';
-		else if (annotation === 'pivot=center') pivot = 'center';
-		else if (atlas) targetAtlasName = atlas[1];
-		else throw unknownAnnotation(annotation, filepath, '@atlas=<name>, @palette8, @cc, @cx, @pivot=bottom, @pivot=center');
-	}
-	return { sanitizedName, collisionType, targetAtlasName, palette8, pivot };
+	const { sanitizedName, values } = readAnnotations(assetName, filepath, IMAGE_ANNOTATIONS);
+	return {
+		sanitizedName,
+		collisionType: values.collision === 'cc' ? 'concave' : values.collision === 'cx' ? 'convex' : 'aabb',
+		targetAtlasName: values.atlas,
+		palette8: values.palette8 !== undefined,
+		pivot: values.pivot as ImagePivot | undefined,
+	};
 }
 
 function flipPolygons(polys: Polygon[], flipH: boolean, flipV: boolean, imgW: number, imgH: number): Polygon[] {
