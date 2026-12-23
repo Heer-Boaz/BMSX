@@ -52,6 +52,13 @@ function font_catalog.get(id)
 	return fonts[id]
 end
 
+-- The horizontal advance of one codepoint, as write_glyph_range lays it out.
+function font_catalog.advance(face, codepoint)
+	local tab<const> = codepoint == 9 and face.tab
+	local glyph<const>: *gx_image = tab or glyph_at(face.ascii, face.items, codepoint) or face.fallback
+	return ((glyph.size & 0xffff) + face.advance_padding) * (tab and 4 or 1)
+end
+
 function font_catalog.write_glyph_range(face, text, first_byte, last_byte, target)
 	local ascii<const>, items<const> = face.ascii, face.items
 	local padding<const>, fallback<const> = face.advance_padding, face.fallback

@@ -6,7 +6,9 @@ local text_component<const> = require('cartlib/text/text_component')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
-local wrap_text_lines<const> = require('cartlib/util/text').wrap_text_lines
+local text_util<const> = require('cartlib/util/text')
+local wrap_text_lines<const> = text_util.wrap_text_lines
+local wrap_text_width<const> = text_util.wrap_text_width
 local gp0<const> = require('cartlib/gx/gp0')
 local font_module<const> = require('cartlib/font')
 local smoothstep<const> = require('cartlib/easing').smoothstep
@@ -150,20 +152,22 @@ local state_tags<const> = {
 	},
 }
 
-local append_wrapped_logical_line<const> = function(wrapped_lines, wrapped_line_to_logical_line, logical_line_index, line, max_chars)
+-- An explicit wrap_chars wraps on characters. Otherwise the layout wraps on
+-- the width of its rect, measured with the face's own advances.
+local append_wrapped_logical_line<const> = function(wrapped_lines, wrapped_line_to_logical_line, logical_line_index, line, wrap)
 	if string.len(line) == 0 then
 		wrapped_lines[#wrapped_lines + 1] = ''
 		wrapped_line_to_logical_line[#wrapped_line_to_logical_line + 1] = logical_line_index
 		return
 	end
-	local line_chunks<const> = wrap_text_lines(line, max_chars)
+	local line_chunks<const> = wrap.chars and wrap_text_lines(line, wrap.chars) or wrap_text_width(line, wrap.width, wrap.advance)
 	for i = 1, #line_chunks do
 		wrapped_lines[#wrapped_lines + 1] = line_chunks[i]
 		wrapped_line_to_logical_line[#wrapped_line_to_logical_line + 1] = logical_line_index
 	end
 end
 
-local build_wrapped_lines<const> = function(text_or_lines, max_chars)
+local build_wrapped_lines<const> = function(text_or_lines, wrap)
 	local wrapped_lines<const> = {}
 	local wrapped_line_to_logical_line<const> = {}
 	if type(text_or_lines) == 'string' then
@@ -183,7 +187,7 @@ local build_wrapped_lines<const> = function(text_or_lines, max_chars)
 					wrapped_line_to_logical_line,
 					logical_line_index,
 					string.sub(text_or_lines, line_start, text_length),
-					max_chars
+					wrap
 				)
 				break
 			end
@@ -192,12 +196,12 @@ local build_wrapped_lines<const> = function(text_or_lines, max_chars)
 				wrapped_line_to_logical_line,
 				logical_line_index,
 				string.sub(text_or_lines, line_start, newline_index - 1),
-				max_chars
+				wrap
 			)
 			logical_line_index = logical_line_index + 1
 			line_start = newline_index + 1
 			if line_start > text_length then
-				append_wrapped_logical_line(wrapped_lines, wrapped_line_to_logical_line, logical_line_index, '', max_chars)
+				append_wrapped_logical_line(wrapped_lines, wrapped_line_to_logical_line, logical_line_index, '', wrap)
 				break
 			end
 		end
@@ -214,7 +218,7 @@ local build_wrapped_lines<const> = function(text_or_lines, max_chars)
 			wrapped_line_to_logical_line,
 			logical_line_index,
 			text_or_lines[logical_line_index],
-			max_chars
+			wrap
 		)
 	end
 	return wrapped_lines, wrapped_line_to_logical_line
@@ -372,7 +376,7 @@ function text_object.initialize(self)
 	self._has_visible_glyphs = false
 	self.current_line_index = 0
 	self.current_char_index = 0
-	self.maximum_characters_per_line = 0
+	self.wrap = {}
 	self.highlighted_line_index = nil
 	self.highlight_anim_y = nil
 	self.highlight_anim_h = nil
@@ -439,11 +443,6 @@ end
 
 function text_object:set_layout_rect(rect)
 	self.text_component.layout_rect = rect
-	local wrap_chars<const> = self.text_component.wrap_chars
-	self.maximum_characters_per_line = wrap_chars
-	if wrap_chars == nil then
-		self.maximum_characters_per_line = (rect.right - rect.left) // self.char_width
-	end
 	self:rebuild_text_layout()
 	if self:is_typing() then
 		self:reset_typing_buffer()
@@ -473,7 +472,17 @@ function text_object:position_text_component()
 end
 
 function text_object:rebuild_text_layout()
-	self.full_text_lines, self.wrapped_line_to_logical_line = build_wrapped_lines(self.text, self.maximum_characters_per_line)
+	local component<const> = self.text_component
+	local face<const> = component.font
+	local wrap<const> = self.wrap
+	local rect<const> = component.layout_rect
+	wrap.chars = component.wrap_chars
+	wrap.width = rect.right - rect.left
+	if wrap.face ~= face then
+		wrap.face = face
+		wrap.advance = function(codepoint) return font_module.advance(face, codepoint) end
+	end
+	self.full_text_lines, self.wrapped_line_to_logical_line = build_wrapped_lines(self.text, wrap)
 	write_glyph_lines(self.text_component.font, self.full_text_lines, self.full_glyph_lines, self.full_text_line_widths)
 	self.wrapped_line_y_offsets = build_wrapped_line_y_offsets(self.text_component.font, self.blank_lines, self.wrapped_line_to_logical_line)
 	self.text_component.line_offsets = self.wrapped_line_y_offsets
@@ -624,11 +633,6 @@ function text_object:set_font(font)
 	self.text_component.line_height = line_advance(font, self.blank_lines)
 	if self.char_width_uses_font then
 		self.char_width = font.char_width
-	end
-	local rect<const> = self.text_component.layout_rect
-	self.maximum_characters_per_line = self.text_component.wrap_chars
-	if self.maximum_characters_per_line == nil then
-		self.maximum_characters_per_line = (rect.right - rect.left) // self.char_width
 	end
 	self:rebuild_text_layout()
 	if self:is_typing() then

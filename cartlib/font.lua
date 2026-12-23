@@ -5,6 +5,7 @@ local world<const> = require('cartlib/world/world')
 local font<const> = {
 	get = font_catalog.get,
 	write_glyph_range = font_catalog.write_glyph_range,
+	advance = font_catalog.advance,
 }
 
 function font.define(id, definition)
