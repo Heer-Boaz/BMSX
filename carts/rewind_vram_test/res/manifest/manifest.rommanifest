@@ -1,0 +1,4 @@
+shortname: rewind_vram_test
+title: Rewind VRAM Test
+hardware:
+    - type: rom
