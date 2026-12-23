@@ -109,11 +109,28 @@ function command_list.begin(draw, draw_mode, target_origin)
 	draw.draw_mode = draw_mode
 	local target_x<const> = target_origin & 0x0000ffff
 	local target_y<const> = target_origin >> 16
+	draw.page_x = target_x
+	draw.page_y = target_y
 	draw.target_x = target_x
 	draw.target_y = target_y
 	local drawing_offset<const> = gp0.drawing_offset_word(target_x, target_y)
 	draw.base_drawing_offset = drawing_offset
 	draw.drawing_offset = drawing_offset
+end
+
+-- What follows is drawn with 0, 0 at this point of the target page.
+function draw_list:origin(x, y)
+	local target_x<const>, target_y<const> = self.page_x + round(x), self.page_y + round(y)
+	self.target_x = target_x
+	self.target_y = target_y
+	local drawing_offset<const> = gp0.drawing_offset_word(target_x, target_y)
+	if drawing_offset == self.drawing_offset then return end
+	local index<const> = self.word_count
+	local words<const>: *word = self.words
+	words[index] = drawing_offset
+	self.word_count = index + 1
+	self.base_drawing_offset = drawing_offset
+	self.drawing_offset = drawing_offset
 end
 
 function command_list.submit_fenced(draw)

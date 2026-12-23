@@ -1282,6 +1282,8 @@ local build_render_commands<const> = function(target_page)
 			visual:draw(draw_commands)
 		end
 	end
+	-- The next frame begins without the offset of this frame's last camera.
+	draw_commands:origin(0, 0)
 end
 
 function world.render()

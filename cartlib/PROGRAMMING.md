@@ -1990,6 +1990,29 @@ as long as the others: `on_finished` runs one frame later, without another
 `apply`. A state's `update` still runs during that time. A `pingpong` playback
 holds its end frame for one more frame at each turn, also without another `apply`.
 
+## A 2D camera
+
+`camera_2d_component` is a visual that draws nothing. Everything after it in the visual
+order is drawn as its owner sees it: the owner's position is the world point at the top
+left of the screen. Give one object a camera for each layer:
+
+```lua
+components = {
+	camera_2d_component.factory({ id_local = 'far', order = -1, rate = 0.5 }),
+	camera_2d_component.factory({ id_local = 'near', order = 2 }),
+	camera_2d_component.factory({ id_local = 'screen', order = 50, rate = 0 }),
+}
+```
+
+Visuals of order 2 to 49 then scroll with the object, those before order 2 scroll half as
+fast, and from order 50 on, for scores and texts, they stay where they are on the screen.
+Move the object to scroll. `shift_x` and `shift_y` of a component move its layer on the
+screen, for example to shake it. The GPU does the work with its drawing offset, whose
+coordinates run from -1024 to 1023.
+
+Move the camera after the objects that it follows have their final place. A state's
+`update` runs before the screen-boundary system; a gameplay timeline runs after it.
+
 ## Behaviour-tree work for a number of updates
 
 To repeat a task for a number of updates, run it beside a `wait`. The task needs no
