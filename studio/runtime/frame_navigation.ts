@@ -10,7 +10,7 @@ import type { RuntimeFaultState } from './fault_state';
 import type { SuspendedGuestSession } from './suspended_guest';
 
 type Position = { cycles: number; videoTick: number };
-type NavigationRequest = { kind: 'frames'; direction: -1 | 1; count: number; gamepad?: { player: number; buttons: string[] } }
+type NavigationRequest = { kind: 'frames'; direction: -1 | 1; count: number; input?: { player: number; buttons: string[]; keys: string[] } }
 	| { kind: 'seek'; cycles: number }
 	| { kind: 'finish-review'; destination: 'here' | 'present' };
 type HistoryPosition = { reviewing: boolean; earliestCycles: number; latestCycles: number };
@@ -113,7 +113,7 @@ export class RuntimeFrameNavigation {
 		} else this.issueFrame(operation);
 		return operation;
 	}
-	public gameInput(player: number, buttons: string[], count: number, signal?: AbortSignal): FrameNavigationOperation {
+	public gameInput(player: number, buttons: string[], keys: string[], count: number, signal?: AbortSignal): FrameNavigationOperation {
 		if (!this.controllerInput) throw new Error('Controller input requires a headless Studio.');
 		if (!this.execution.userPaused) throw new Error('Pause the game with studio_pause_runtime before sending controller input.');
 		if (this.rewind.active) throw new Error('Finish history review with studio_finish_history_review before sending controller input.');
@@ -121,7 +121,8 @@ export class RuntimeFrameNavigation {
 		const playback = this.playback ??= new InputControllerPlayback();
 		playback.reset();
 		for (const button of buttons) playback.setGamepadButton(player - 1, button, true);
-		const operation = this.accept({ kind: 'frames', direction: 1, count, gamepad: { player, buttons } }, signal);
+		for (const key of keys) playback.setKeyboardKey(key, true);
+		const operation = this.accept({ kind: 'frames', direction: 1, count, input: { player, buttons, keys } }, signal);
 		this.controllerInput.setInputControllerPlayback(playback);
 		this.issueFrame(operation);
 		return operation;
@@ -242,7 +243,7 @@ export class RuntimeFrameNavigation {
 	}
 	private finish(status: FrameNavigationResult['status'], reason?: string): void {
 		const operation = this.active!;
-		if (operation.request.kind === 'frames' && operation.request.gamepad) this.controllerInput!.setInputControllerPlayback(null);
+		if (operation.request.kind === 'frames' && operation.request.input) this.controllerInput!.setInputControllerPlayback(null);
 		this.active = undefined;
 		const history = this.runtime.history;
 		operation.finish(status, this.position(), { reviewing: this.rewind.active,

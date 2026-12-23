@@ -299,8 +299,8 @@ export class WorkspaceRuntimeTools {
 		if (start.fault !== undefined) return { kind: 'runtime' as const,
 			data: { status: 'stopped' as const, reason: 'guest-fault', completedFrames: 0, videoTick: start.videoTick, fault: start.fault } };
 		let completedFrames = 0;
-		for (const { buttons, frames } of moves) {
-			const step = await this.navigation.gameInput(player, buttons, frames, signal).completion;
+		for (const { buttons, keys, frames } of moves) {
+			const step = await this.navigation.gameInput(player, buttons, keys, frames, signal).completion;
 			completedFrames += step.completedFrames;
 			if (step.status !== 'completed') return { kind: 'runtime' as const,
 				data: { status: step.status, reason: step.reason, completedFrames, videoTick: step.after.videoTick, fault: this.owner.status().fault } };

@@ -1,4 +1,5 @@
 import { GAMEPAD_BUTTON_IDS } from 'bmsx-hosts/common/input/gamepad_buttons';
+import { hidKeyUsageForCode } from 'bmsx-hosts/common/input/hid_keys';
 import { INPUT_CONTROLLER_PAD_COUNT } from 'bmsx-machine/machine/devices/input/contracts';
 import { decodeDebuggerToolRequest, STUDIO_DEBUGGER_TOOLS, type DebuggerToolRequest } from './debugger_tool_protocol';
 import { decodeActorToolRequest, STUDIO_ACTOR_TOOLS, type ActorToolRequest } from './actor_tool_protocol';
@@ -9,7 +10,7 @@ import { decodeGpuToolRequest, STUDIO_GPU_TOOLS, type GpuToolRequest } from './g
 import { decodeGteToolRequest, STUDIO_GTE_TOOLS, type GteToolRequest } from './gte_tool_protocol';
 import type { BootOperation } from '../execution/boot';
 
-export type GameMove = { buttons: string[]; frames: number };
+export type GameMove = { buttons: string[]; keys: string[]; frames: number };
 export type RuntimeToolRequest =
 	| ActorToolRequest
 	| DebuggerToolRequest
@@ -49,8 +50,8 @@ export const STUDIO_RUNTIME_TOOLS = [
 	{ name: 'studio_reboot_runtime', description: 'Recompile existing Lua modules and reset the game in this session. Use the runtime target from studio_runtime_status, not the cartridge shortname. Rereads workspace files even after studio_read_source. Unsaved Studio edits at request time take precedence. No Save, ROM build or asset reload. A reset discards gameplay and history and leaves execution paused. Check result.status and result.reset, then use studio_step_frames or studio_resume_runtime to run the game. Open a fresh tool context on this session for new source receipts.', inputSchema: TARGET_SCHEMA },
 	{ name: 'studio_play', description: 'Play a headless game and see the final screenshot in one call. Pauses automatically and stays paused. No runtime target or UI capture needed. A cart fault stops play; fault has its message and source location. Finish history review first. console says what it is doing: cart, bios (loading the cart, or its monitor opening), faulted, stopped at the debugger, reviewing history, pending or failed.',
 		inputSchema: { type: 'object', properties: {
-			moves: { type: 'string', description: `Buttons together or wait, then a positive video frame count. Example: down 2 wait 42 a 2 wait 200. No implicit gaps. For a chord use right a 12. Buttons: ${BUTTONS.join(' ')}.` },
-			player: { type: 'integer', minimum: 1, maximum: INPUT_CONTROLLER_PAD_COUNT, default: 1 },
+			moves: { type: 'string', description: `Buttons and keyboard keys held together, or wait (nothing held), then a positive video frame count. Example: down 2 wait 42 a 2 wait 200. No implicit gaps. For a chord use right a 12 or ShiftLeft Digit3 2. Case-sensitive. Buttons: ${BUTTONS.join(' ')}. Keys: KeyboardEvent.code. Keys reach only the game, not Studio shortcuts.` },
+			player: { type: 'integer', description: 'Gamepad for the buttons. Keys always use the one keyboard.', minimum: 1, maximum: INPUT_CONTROLLER_PAD_COUNT, default: 1 },
 		}, required: PLAY_REQUIRED, additionalProperties: false } },
 	{ name: 'studio_step_frames', description: 'Advance or rewind an explicit number of physical video boundaries on the authoring target. Awaits completed/stopped/interrupted/replaced/failed outcome with actual before/after cycles and video ticks; not merely command acceptance. Keeps the target paused and preserves recorded input/future. Forward stepping beyond the recording end executes live input. Stops at retained-history start, debugger stop or guest fault. Not source/instruction stepping or a guarantee that gameplay ran once per video tick. No polling is needed; request cancellation or context retirement cancels owned navigation.',
 		inputSchema: { type: 'object', properties: { target: { type: 'string' }, direction: { type: 'string', enum: ['forward', 'backward'] }, count: { type: 'integer', minimum: 1 } }, required: STEP_FIELDS, additionalProperties: false } },
@@ -102,21 +103,25 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 				throw new StudioToolInputError(`Choose player 1–${INPUT_CONTROLLER_PAD_COUNT}.`);
 			}
 			if (typeof moves !== 'string' || !moves.trim()) throw new StudioToolInputError('Supply moves, e.g. a 2 wait 30');
-			const words = moves.trim().toLowerCase().split(/\s+/);
+			const words = moves.trim().split(/\s+/);
 			const sequence: GameMove[] = [];
 			for (let i = 0; i < words.length;) {
-				const buttons: string[] = [];
+				const buttons: string[] = [], keys: string[] = [];
 				if (words[i] === 'wait') ++i;
 				else {
-					while (BUTTONS.includes(words[i])) buttons.push(words[i++]);
-					if (!buttons.length) throw new StudioToolInputError(`Expected a button or wait, got "${words[i]}".`);
+					for (; i < words.length && !/^[0-9]/.test(words[i]); ++i) {
+						if (BUTTONS.includes(words[i])) buttons.push(words[i]);
+						else if (hidKeyUsageForCode(words[i]) >= 0) keys.push(words[i]);
+						else throw new StudioToolInputError(`Unknown button or key "${words[i]}". Buttons are lowercase (a, right); keys use KeyboardEvent.code (ShiftLeft, Digit3, ArrowRight).`);
+					}
+					if (!buttons.length && !keys.length) throw new StudioToolInputError(`Expected a button, key or wait, got "${words[i]}".`);
 				}
 				const frames = Number(words[i]);
 				if (!/^[0-9]+$/.test(words[i]) || !Number.isSafeInteger(frames) || frames < 1) {
 					throw new StudioToolInputError(`Expected a positive frame count after "${words[i - 1]}".`);
 				}
 				++i;
-				sequence.push({ buttons, frames });
+				sequence.push({ buttons, keys, frames });
 			}
 			return { name, player: player as number, moves: sequence };
 		}

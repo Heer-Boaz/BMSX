@@ -58,6 +58,41 @@ test('runtime and Terminal tools on a running cart', async t => {
 		assert.deepEqual(pads(), [0, 0, 0, 0]);
 	});
 
+	await t.test('studio_play sends keyboard chords to the game only, and releases them', async () => {
+		const input = () => { const { keyWords, padButtons } = f.runtime.machine.inputController.captureState().registers; return [keyWords, padButtons]; };
+		const nothing = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0]];
+		const at = cycles();
+		await assert.rejects(tool('studio_play', { moves: 'ShiftLeft Digit3 2 Shift Digit3 2' }), /Unknown button or key "Shift".*ShiftLeft/);
+		await assert.rejects(tool('studio_play', { moves: 'a digit3 2' }), /Unknown button or key "digit3"/);
+		await assert.rejects(tool('studio_play', { moves: 'A 2' }), /Unknown button or key "A"/);
+		await assert.rejects(tool('studio_play', { moves: 'ShiftLeft Digit3' }), /frame count after "Digit3"/);
+		await assert.rejects(tool('studio_play', { moves: '2 a 2' }), /Expected a button, key or wait, got "2"/);
+		assert.equal(cycles(), at, 'reject the whole sequence before playing');
+
+		assert.equal((await tool('studio_play', { moves: 'ShiftLeft Digit3 2' })).completedFrames, 2);
+		assert.deepEqual(input(), [[0, 1 << 0, 0, 0, 0, 0, 0, 1 << 1], [0, 0, 0, 0]]);
+		await tool('studio_play', { player: 2, moves: 'home Home a 2' });
+		assert.deepEqual(input(), [[0, 0, 1 << 10, 0, 0, 0, 0, 0], [0, 0x10001, 0, 0]], 'home is the button, Home the key');
+		await tool('studio_play', { moves: 'ControlLeft ShiftLeft ArrowRight 2 wait 1' });
+		assert.deepEqual(input(), nothing, 'wait holds nothing');
+
+		// On a real keyboard Ctrl+Shift+T changes Studio's font.
+		const font = () => f.ide.editor.fontVariant, before = font();
+		await tool('studio_play', { moves: 'ControlLeft ShiftLeft KeyT 2 wait 2' });
+		assert.equal(font(), before);
+		await f.press('ControlLeft', 'ShiftLeft', 'KeyT');
+		assert.notEqual(font(), before);
+
+		const abort = new AbortController();
+		const operation = f.ide.frameNavigation.gameInput(1, ['a'], ['ShiftLeft'], 60, abort.signal);
+		await until(() => operation.completedFrames > 0, 'the chord is held');
+		abort.abort();
+		await until(() => operation.result !== undefined, 'the cancelled chord ends');
+		assert.equal(operation.result!.status, 'interrupted');
+		await tool('studio_step_frames', { target, direction: 'forward', count: 1 });
+		assert.deepEqual(input(), nothing, 'a cancelled chord is released');
+	});
+
 	await t.test('studio_evaluate_lua and studio_terminal_status', async () => {
 		assert.equal((await tool('studio_terminal_status', { target })).canEvaluate, true);
 		const values = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'return edit_restart_init_count + 41, "text", nil' });

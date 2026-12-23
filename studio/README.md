@@ -107,18 +107,29 @@ down 2 wait 42 a 2 wait 200
 This holds Down for two video frames, releases it for 42, holds A for two and
 releases it for 200. Studio pauses the game, plays the sequence, returns the
 final game image and stays paused. No separate runtime target or UI capture is
-needed. The optional `player` is 1 by default.
+needed. The optional `player` selects the gamepad and is 1 by default.
 
-Each number is the duration of the preceding chord or wait. For example,
+Keyboard keys go in the same line, by their `KeyboardEvent.code` name:
+
+```text
+ShiftLeft Digit3 2 wait 60 ControlLeft ShiftLeft ArrowRight 2 wait 30 right KeyZ 12
+```
+
+A chord can mix keys and buttons. Names are case-sensitive: `home` is the button and
+`Home` the key. Keys go to the game only, so they never trigger Studio's own shortcuts.
+An unknown name rejects the whole line before anything is played.
+
+Each number is the duration of the preceding chord or wait; `wait` holds nothing. For example,
 `right a 12` holds both buttons together. There are no implicit gaps: use
 `a 2 wait 2 a 2` for two taps. These are video frames, not controller samples;
 a game that reads input every other frame can miss a one-frame press.
+A chord at the end of the line stays visible to the paused game until its next frame.
 
 Check `status` and `completedFrames` for early stops; `fault` has the message and source
 location when the cart faulted. After rewinding, use
 `studio_finish_history_review` to choose where to continue before sending new input.
 
-For Studio keyboard and pointer interaction use `studio_ui_input` instead. It counts
+To operate Studio itself by keyboard and pointer use `studio_ui_input` instead. It counts
 host frames. Reuse the latest `studio_capture_ui` receipt in that context across calls;
 capture again when the layout changes before clicking.
 
