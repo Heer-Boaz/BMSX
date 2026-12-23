@@ -15,8 +15,6 @@ function screen_boundary_component.new(owner, definition)
 	local self<const> = setmetatable(base_component.new(owner, definition), screen_boundary_component)
 	self.id_local = definition.id_local
 	if self.id_local == nil then self.id_local = 'boundary' end
-	self.old_x = 0
-	self.old_y = 0
 	self.left = definition.left
 	self.top = definition.top
 	self.right = definition.right
@@ -45,6 +43,22 @@ function screen_boundary_component:on_attach()
 		self.collider = self.owner:get_component(collider_2d_component, self.collider_id_local)
 		self.resolve_footprint = screen_boundary_component.resolve_collider_footprint
 	end
+end
+
+-- An object can spawn after this update's capture and before its resolution.
+function screen_boundary_component:on_activate()
+	self:capture()
+end
+
+-- The pose before movement, which the resolution compares with.
+function screen_boundary_component:capture()
+	local spatial<const> = self:resolve_footprint()
+	self.old_x = spatial.wox
+	self.old_y = spatial.woy
+	self.old_left = spatial.wox + self._footprint_left
+	self.old_top = spatial.woy + self._footprint_top
+	self.old_right = spatial.wox + self._footprint_right
+	self.old_bottom = spatial.woy + self._footprint_bottom
 end
 
 function screen_boundary_component:set_local_bounds(left, top, right, bottom)

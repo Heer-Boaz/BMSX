@@ -11,14 +11,7 @@ local component_view<const> = component_work.active_view(screen_boundary_compone
 function screen_boundary_capture_system.update()
 	local boundary_components<const> = component_view.components
 	for i = 1, #boundary_components do
-		local component<const> = boundary_components[i]
-		local spatial<const> = component:resolve_footprint()
-		component.old_x = spatial.wox
-		component.old_y = spatial.woy
-		component.old_left = spatial.wox + component._footprint_left
-		component.old_top = spatial.woy + component._footprint_top
-		component.old_right = spatial.wox + component._footprint_right
-		component.old_bottom = spatial.woy + component._footprint_bottom
+		boundary_components[i]:capture()
 	end
 end
 
