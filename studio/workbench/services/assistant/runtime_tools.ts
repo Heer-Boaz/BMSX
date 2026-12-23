@@ -237,7 +237,7 @@ export class WorkspaceRuntimeTools {
 			case 'studio_set_breakpoints': return { kind: 'runtime' as const, data: this.debugSources.setBreakpoints(request.source, request.lines) };
 			case 'studio_play': {
 				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
-				return this.console.run(signal, () => this.play(request.player, request.moves, request.until, signal));
+				return this.console.run(signal, () => this.play(request.player, request.moves, request.until, request.limit, signal));
 			}
 			case 'studio_step_frames':
 			case 'studio_seek_history':
@@ -294,13 +294,13 @@ export class WorkspaceRuntimeTools {
 			}
 		}
 	}
-	private async play(player: number, moves: GameMove[], until: string | undefined, signal: AbortSignal) {
+	private async play(player: number, moves: GameMove[], until: string | undefined, limit: number, signal: AbortSignal) {
 		if (!this.navigation.controllerInput) throw new StudioToolInputError('Controller input requires a headless Studio.');
 		if (this.navigation.canFinishReview) throw new StudioToolInputError('Finish history review with studio_finish_history_review before playing.');
 		const start = await this.owner.pause(signal);
 		if (start.fault !== undefined) return { kind: 'runtime' as const,
 			data: { status: 'stopped' as const, reason: 'guest-fault', completedFrames: 0, videoTick: start.videoTick, fault: start.fault } };
-		let completedFrames = 0, untilFrames: number | undefined, luaError: string | undefined;
+		let completedFrames = 0, untilFrames: number | undefined, luaError: string | undefined, met = true;
 		const stopped = (step: FrameNavigationResult) => ({ kind: 'runtime' as const,
 			data: { status: step.status, reason: step.reason, completedFrames, untilFrames, videoTick: step.after.videoTick, fault: this.owner.status().fault } });
 		for (const { buttons, keys, frames } of moves) {
@@ -318,6 +318,7 @@ export class WorkspaceRuntimeTools {
 						if ('error' in result) { luaError = result.error; break; }
 						if (result.met) break;
 					}
+					if (untilFrames === limit) { met = false; break; }
 					const step = await this.navigation.gameInput(player, [], [], 1, signal).completion;
 					if (step.status !== 'completed') return stopped(step);
 				}
@@ -325,7 +326,7 @@ export class WorkspaceRuntimeTools {
 		}
 		const image = await this.owner.capture(this.gameCapture, signal);
 		return { kind: 'image' as const, images: [image.imageUrl],
-			data: { status: luaError === undefined ? 'completed' as const : 'lua-error' as const, luaError, completedFrames, untilFrames, from: start.videoTick, videoTick: image.observation.videoTick } };
+			data: { status: luaError !== undefined ? 'lua-error' as const : met ? 'completed' as const : 'until-not-met' as const, luaError, completedFrames, untilFrames, from: start.videoTick, videoTick: image.observation.videoTick } };
 	}
 	public dispose(): void {
 		this.disposed = true;

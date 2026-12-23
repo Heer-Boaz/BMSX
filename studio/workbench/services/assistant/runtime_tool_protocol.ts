@@ -20,7 +20,7 @@ export type RuntimeToolRequest =
 	| GpuToolRequest
 	| { name: 'studio_runtime_status' }
 	| { name: 'studio_pause_runtime' | 'studio_resume_runtime' | 'studio_inspect_runtime' | 'studio_inspect_audio' | 'studio_capture_game' | 'studio_start_recording' | 'studio_stop_recording' | 'studio_reboot_runtime'; target: string }
-	| { name: 'studio_play'; player: number; moves: GameMove[]; until?: string }
+	| { name: 'studio_play'; player: number; moves: GameMove[]; until?: string; limit: number }
 	| { name: 'studio_step_frames'; target: string; direction: -1 | 1; count: number }
 	| { name: 'studio_seek_history'; target: string; cycles: number }
 	| { name: 'studio_finish_history_review'; target: string; destination: 'here' | 'present' }
@@ -29,7 +29,9 @@ export type RuntimeToolRequest =
 	| { name: 'studio_read_runtime_values'; reference: string; start: number; count: number };
 const NO_FIELDS: string[] = [];
 const TARGET_FIELDS = ['target'];
-const PLAY_FIELDS = ['moves', 'player', 'until'];
+const PLAY_FIELDS = ['moves', 'player', 'until', 'limit'];
+/** 30 seconds of play at 60 frames a second. */
+const UNTIL_LIMIT = 1800;
 const BUTTONS: readonly string[] = GAMEPAD_BUTTON_IDS;
 const STEP_FIELDS = ['target', 'direction', 'count'];
 const SEEK_FIELDS = ['target', 'cycles'];
@@ -50,7 +52,8 @@ export const STUDIO_RUNTIME_TOOLS = [
 	{ name: 'studio_play', description: 'Play a headless game and see the final screenshot in one call. Pauses automatically and stays paused. No runtime target or UI capture needed. A cart fault stops play; fault has its message and source location. Finish history review first. console says what it is doing: cart, bios (loading the cart, or its monitor opening), faulted, stopped at the debugger, reviewing history, pending or failed.',
 		inputSchema: { type: 'object', properties: {
 			moves: { type: 'string', description: `Buttons and keyboard keys held together, or wait (nothing held), then a positive video frame count. Example: down 2 wait 42 a 2 wait 200. No implicit gaps. For a chord use right a 12 or ShiftLeft Digit3 2. Case-sensitive. Buttons: ${BUTTONS.join(' ')}. Keys: KeyboardEvent.code. Keys reach only the game, not Studio shortcuts.` },
-			until: { type: 'string', description: 'Lua expression in the cart context, e.g. story.text_done. After the moves, if any, the game plays on with nothing held until this is true, checked before each frame. The result has untilFrames, the frames that took. A Lua error stops play and is in luaError. An object that may not exist yet, as after a reboot, needs a check first: text and not text:is_typing(). The expression runs on a copy: it cannot change the game, its timing or its history.' },
+			until: { type: 'string', description: 'Lua expression in the cart context, e.g. story.text_done. After the moves, if any, the game plays on with nothing held until this is true, checked before each frame. The result has untilFrames, the frames that took. A Lua error stops play and is in luaError. An object that may not exist yet, as after a reboot, needs a check first: text and not text:is_typing(). Still false after limit frames ends the call with status until-not-met and the screenshot; call again with the same until to wait on. The expression runs on a copy: it cannot change the game, its timing or its history.' },
+			limit: { type: 'integer', description: 'Frames until may play before it gives up. Raise it for a wait you know is longer.', minimum: 1, default: UNTIL_LIMIT },
 			player: { type: 'integer', description: 'Gamepad for the buttons. Keys always use the one keyboard.', minimum: 1, maximum: INPUT_CONTROLLER_PAD_COUNT, default: 1 },
 		}, required: NO_FIELDS, additionalProperties: false } },
 	{ name: 'studio_step_frames', description: 'Advance or rewind an explicit number of physical video boundaries on the authoring target. Awaits completed/stopped/interrupted/replaced/failed outcome with actual before/after cycles and video ticks; not merely command acceptance. Keeps the target paused and preserves recorded input/future. Forward stepping beyond the recording end executes live input. Stops at retained-history start, debugger stop or guest fault. Not source/instruction stepping or a guarantee that gameplay ran once per video tick. No polling is needed; request cancellation or context retirement cancels owned navigation.',
@@ -98,11 +101,12 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 			return { name, frame: value.frame };
 		}
 		case 'studio_play': {
-			const { moves, player = 1, until } = toolArguments(input, PLAY_FIELDS, NO_FIELDS);
+			const { moves, player = 1, until, limit = UNTIL_LIMIT } = toolArguments(input, PLAY_FIELDS, NO_FIELDS);
 			if (!Number.isSafeInteger(player) || (player as number) < 1 || (player as number) > INPUT_CONTROLLER_PAD_COUNT) {
 				throw new StudioToolInputError(`Choose player 1–${INPUT_CONTROLLER_PAD_COUNT}.`);
 			}
 			if (until !== undefined && (typeof until !== 'string' || !until.trim())) throw new StudioToolInputError('until must be a Lua expression, e.g. story.text_done');
+			if (!Number.isSafeInteger(limit) || (limit as number) < 1) throw new StudioToolInputError('limit must be a positive frame count');
 			if (moves === undefined ? until === undefined : typeof moves !== 'string' || !moves.trim()) throw new StudioToolInputError('Supply moves, e.g. a 2 wait 30, or until');
 			const words = moves === undefined ? [] : (moves as string).trim().split(/\s+/);
 			const sequence: GameMove[] = [];
@@ -124,7 +128,7 @@ export function decodeRuntimeToolRequest(name: string, input: unknown): RuntimeT
 				++i;
 				sequence.push({ buttons, keys, frames });
 			}
-			return { name, player: player as number, moves: sequence, until: until as string | undefined };
+			return { name, player: player as number, moves: sequence, until: until as string | undefined, limit: limit as number };
 		}
 		case 'studio_step_frames': {
 			const value = toolArguments(input, STEP_FIELDS);

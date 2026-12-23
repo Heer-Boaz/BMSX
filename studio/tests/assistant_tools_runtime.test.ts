@@ -261,4 +261,35 @@ test('studio_play plays until a Lua expression is true', async t => {
 		assert.deepEqual([typo.status, typo.untilFrames], ['lua-error', 0], 'an assignment is not a condition');
 		assert.match(typo.luaError, /until/);
 	});
+
+	await t.test('an until that stays false ends at its limit', async () => {
+		const from = frames();
+		const { kind, data } = await f.toolResult('studio_play', { moves: 'wait 1', until: 'edit_restart_frames and false', limit: 5 }) as { kind: string; data: any };
+		assert.deepEqual([kind, data.status, data.completedFrames, data.untilFrames, frames()], ['image', 'until-not-met', 6, 5, from + 6]);
+		const at = f.cycles();
+		for (let index = 0; index < 4; index++) await f.frame();
+		assert.equal(f.cycles(), at, 'the game stays paused');
+		const waited = await f.tool('studio_play', { until: `edit_restart_frames == ${from + 8}`, limit: 2 });
+		assert.deepEqual([waited.status, waited.untilFrames], ['completed', 2], 'true after the last frame of the limit is met');
+		await assert.rejects(f.tool('studio_play', { until: 'true', limit: 0 }), /limit must be a positive frame count/);
+	});
+
+	await t.test('a cancelled play pauses the game and leaves the session usable', async () => {
+		// As the MCP client does when it gives up on an until that never becomes true.
+		const lifetime = new AbortController(), request = new AbortController();
+		const context = f.ide.editor.tools.open(lifetime.signal);
+		let ended = false;
+		// Nobody reads the answer of a cancelled request.
+		void (async () => context.execute('studio_play', { until: 'edit_restart_frames and false' }, request.signal))().then(() => { ended = true; }, () => { ended = true; });
+		const from = frames();
+		await f.until(() => frames() >= from + 5, 'the game plays on while the expression is false');
+		request.abort();
+		await f.until(() => ended, 'the cancelled play ends');
+		const at = f.cycles(), stopped = frames();
+		for (let index = 0; index < 4; index++) await f.frame();
+		assert.deepEqual([f.cycles(), frames()], [at, stopped], 'the game stays paused');
+		const next = await f.tool('studio_play', { until: `edit_restart_frames == ${stopped + 2}` });
+		assert.deepEqual([next.status, next.untilFrames, frames()], ['completed', 2, stopped + 2], 'the next play starts where the cancelled one stopped');
+		lifetime.abort();
+	});
 });
