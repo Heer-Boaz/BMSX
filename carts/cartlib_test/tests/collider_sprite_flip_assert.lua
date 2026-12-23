@@ -4,6 +4,7 @@ local collider<const> = require('cartlib/collision/collider_2d_component')
 local collision<const> = require('cartlib/collision/collision_2d')
 local geometry_pool<const> = require('cartlib/collision/geometry_pool')
 local sprite<const> = require('cartlib/component/sprite_component')
+local sprite_object<const> = require('cartlib/sprite')
 local prefab<const> = require('cartlib/world/prefab')
 local world<const> = require('cartlib/world/world')
 
@@ -21,38 +22,43 @@ prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
 })
 
 local asymmetric<const>: *gx_image = rom.image_collision_asymmetric
-prefab.define({ def_id = 'cartlib_test.own_shape', class = object_2d,
+prefab.define({ def_id = 'cartlib_test.own_shape', class = sprite_object,
 	x = 10, y = 20,
-	components = {
-		sprite.factory({ imgid = rom.image_collision_asymmetric }),
-		collider.factory({ geometry_pool = pool, shape_asset = asymmetric.collision }),
-	},
+	components = { collider.factory({ geometry_pool = pool, shape_asset = asymmetric.collision }) },
+	defaults = { imgid = rom.image_collision_asymmetric },
+})
+prefab.define({ def_id = 'cartlib_test.own_shape_without_sprite', class = object_2d,
+	x = 10, y = 20,
+	components = { collider.factory({ geometry_pool = pool, shape_asset = asymmetric.collision }) },
 })
 
 return {
 	kind = 'unit',
 	tests = {
-		own_shape_follows_the_sprite_through_a_new_shape_asset = function()
+		own_shape_mirrors_with_the_primary_sprite = function()
 			local actor<const> = world.spawn('cartlib_test.own_shape', {})
 			local probe<const> = world.spawn('cartlib_test.flip_probe', {})
 			local body<const>, target<const> = actor:get_component(collider), probe:get_component(collider)
-			local visual<const> = actor:get_component(sprite)
-			local shape<const> = body._shape_asset
+			local visual<const> = actor.sprite_component
+			assert(collision.collides(body,target) == nil, 'the unmirrored own shape covers the reflected side')
 			visual.flip_h = true
-			assert(collision.collides(body,target) == nil, 'an own shape mirrored without following a sprite')
-			body:set_shape_flip(true, false)
-			assert(collision.collides(body,target) ~= nil, 'set_shape_flip did not mirror the own shape')
-			body:set_sprite(visual):set_shape_asset(shape)
-			assert(collision.collides(body,target) == nil, 'set_shape_asset kept an earlier set_shape_flip')
-			body:follow_sprite_flip(visual)
 			assert(collision.collides(body,target) ~= nil, 'the own shape did not follow the sprite')
-			body:set_sprite(visual):set_shape_asset(shape)
-			assert(collision.collides(body,target) ~= nil, 'set_shape_asset dropped the followed mirroring')
-			visual.flip_h = false
+			body:set_local_area(0, 0, 1, 1)
+			body:set_shape_asset(asymmetric.collision)
+			assert(collision.collides(body,target) ~= nil, 'set_shape_asset dropped the mirroring')
+			visual.flip_h, visual.flip_v = false, true
 			assert(collision.collides(body,target) == nil, 'the own shape kept a mirroring the sprite left')
-			visual.flip_v = true
 			probe:set_global_position(10.25,21.25)
 			assert(collision.collides(body,target) ~= nil, 'the own shape did not follow a vertical mirroring')
+			world.clear()
+		end,
+		own_shape_without_a_primary_sprite_stays_unmirrored = function()
+			local actor<const> = world.spawn('cartlib_test.own_shape_without_sprite', {})
+			local probe<const> = world.spawn('cartlib_test.flip_probe', {})
+			local body<const>, target<const> = actor:get_component(collider), probe:get_component(collider)
+			assert(collision.collides(body,target) == nil)
+			probe:set_global_position(10.25,20.25)
+			assert(collision.collides(body,target) ~= nil, 'the own shape lost its unmirrored geometry')
 			world.clear()
 		end,
 		image_reflection_and_world_affine_share_their_real_geometry = function()

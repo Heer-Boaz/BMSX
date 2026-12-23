@@ -349,14 +349,13 @@ pixels or image metadata: the ROM holds it as `collision_shape_<name>`, ready
 for a collider's `set_shape_asset`. Use it for a hit area that is drawn apart
 from the visible sprite.
 
-`set_shape_asset` selects the unmirrored shape; `set_shape_flip(flip_h, flip_v)`
-then selects one of its mirrored variants until the next `set_shape_asset`. To
-keep such a hit area mirrored like the sprite it belongs to, call
-`collider:follow_sprite_flip(sprite)` once: the collider reads that sprite's
-`flip_h` and `flip_v` whenever its shape is resolved, also after a later
-`set_shape_asset`, so no pose or turn sets the flip itself. Several colliders
-may follow one sprite. A collider from `factory_for_sprite` already mirrors with
-its sprite, but always uses the shape of the sprite's own image.
+A collider with its own shape mirrors with the primary sprite of its object,
+the `sprite_component` of a `cartlib/sprite` object: it reads that sprite's
+`flip_h` and `flip_v` whenever its shape is resolved, so a pose or a turn sets
+the flip on the sprite alone. Draw the shape for the unmirrored image. On an
+object without a primary sprite the shape is never mirrored. A collider from
+`factory_for_sprite` mirrors the same way, but always uses the shape of its
+sprite's own image.
 
 An image's coordinates start at its top left. With `@pivot=bottom` in its name
 they start at the middle of its bottom edge: sprites and surfaces draw the image

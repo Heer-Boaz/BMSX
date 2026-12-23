@@ -44,16 +44,22 @@ function collider_2d_component:resolve_pose()
 	return self
 end
 
--- A translated shape already is a valid GEO input in ROM. Only a
--- non-identity basis needs a retained writable projection.
+-- The shape is the bound sprite's image, or the collider's own shape mirrored
+-- like its owner's primary sprite. A translated shape already is a valid GEO
+-- input in ROM. Only a non-identity basis needs a retained writable projection.
 local resolve_asset<const> = function(self)
 	local source
-	local sprite<const> = self.sprite
+	local sprite = self.sprite
 	if sprite ~= nil then
 		local image<const>: *gx_image = sprite.imgid
 		source = collision_shape.select(image.collision, sprite.flip_h, sprite.flip_v)
 	else
-		source = self.shape_ref
+		sprite = self.owner.sprite_component
+		if sprite ~= nil then
+			source = collision_shape.select(self._shape_asset, sprite.flip_h, sprite.flip_v)
+		else
+			source = self.shape_ref
+		end
 	end
 	if self._translation_only then return source end
 	if self._geometry_source ~= source or self._geometry_dirty then
@@ -62,14 +68,6 @@ local resolve_asset<const> = function(self)
 		self._geometry_dirty = false
 	end
 	return self._geometry_address
-end
-
--- Installed only on a collider that follows a sprite's mirroring, so every
--- other collider resolves its shape without reading a sprite.
-local resolve_mirrored_asset<const> = function(self)
-	local sprite<const> = self.flip_sprite
-	self.shape_ref = collision_shape.select(self._shape_asset, sprite.flip_h, sprite.flip_v)
-	return resolve_asset(self)
 end
 
 local resolve_area<const> = function(self)
@@ -208,20 +206,7 @@ function collider_2d_component:set_shape_asset(asset_address)
 	self:set_sprite(nil)
 	self._shape_asset = asset_address
 	self.shape_ref = asset_address + variants.original_offset
-	self._resolve_geometry = self.flip_sprite and resolve_mirrored_asset or resolve_asset
-	return self
-end
-
-function collider_2d_component:set_shape_flip(flip_h, flip_v)
-	self.shape_ref = collision_shape.select(self._shape_asset, flip_h, flip_v)
-	return self
-end
-
--- The collider's own shape mirrors with this sprite from now on, through every
--- later `set_shape_asset`. Several colliders may follow one sprite.
-function collider_2d_component:follow_sprite_flip(sprite)
-	self.flip_sprite = sprite
-	if self._shape_asset ~= nil then self._resolve_geometry = resolve_mirrored_asset end
+	self._resolve_geometry = resolve_asset
 	return self
 end
 
