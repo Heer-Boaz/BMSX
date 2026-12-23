@@ -1963,6 +1963,51 @@ reuse their packed triangles. New high-water working sets grow once; warm
 frames reuse them. The command-list owner streams complete triangle packets
 through its declared allocation before the GPU completion fence.
 
+## Frame timelines
+
+`timeline.build_frame_sequence` writes out a list of frames. An entry holds one
+value for `hold` frames, or plays a `sequence` of its own `repetitions` times:
+
+```lua
+frames = timeline.build_frame_sequence({
+	{ value = lying, hold = 50 },
+	{ repetitions = 8, sequence = {
+		{ value = moving, hold = 10 },
+		{ value = lying, hold = 10 },
+	} },
+	{ value = lying, hold = 100 },
+}),
+```
+
+To repeat a whole timeline a number of times, set `repetitions` in its
+definition instead.
+
+During `once` playback an `apply` function gets every frame exactly once, so it
+may add up movement. The first frame is applied when playback starts. A playback
+started before its timeline tick in the same update, for example by a button or a
+behaviour tree, also applies its second frame in that update. The last frame lasts
+as long as the others: `on_finished` runs one frame later, without another
+`apply`. A state's `update` still runs during that time.
+
+## Behaviour-tree work for a number of updates
+
+To repeat a task for a number of updates, run it beside a `wait`. The task needs no
+counter of its own:
+
+```lua
+{
+	type = 'simple_parallel',
+	finish_mode = 'abort_background',
+	main_task = { type = 'wait', duration_ticks = 10 },
+	background_tree = { type = 'task', task = { execute = walk } },
+}
+```
+
+`walk` runs in ten updates. A background that finishes starts again in the next
+update. The node succeeds in the eleventh update, without running `walk` again.
+Give the `wait` a `minimum_duration_ticks` and `maximum_duration_ticks` for a random
+length.
+
 ## Dispatcher and clock integration
 
 These are library policies. A hardware-owning program can instead implement

@@ -153,6 +153,71 @@ return {
 			timelines:advance('short')
 			assert(full:value() == 3 and short.playing and short:value() == 2)
 		end,
+		a_frame_sequence_repeats_a_part = function()
+			local frames<const> = timeline_module.build_frame_sequence({
+				{ value = 'a', hold = 2 },
+				{ repetitions = 2, sequence = { { value = 'b' }, { value = 'c', hold = 2 } } },
+				{ value = 'a' },
+			})
+			assert(table.concat(frames) == 'aabccbcca')
+		end,
+		apply_gets_every_frame_once = function()
+			local library<const> = require('cartlib/fsm/library')
+			local component<const> = require('cartlib/fsm/fsm_component')
+			local input_group<const> = require('cartlib/world/tick_group').input
+			local gameplay<const> = require('cartlib/clock').gameplay
+			local timeline_system<const> = require('cartlib/timeline/timeline_system')
+			local world<const> = require('cartlib/world/world')
+			local prefab<const> = require('cartlib/world/prefab')
+			require('cartlib/gx/display').reset_320x240()
+			local jumper
+			world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+				frame_interval_vblanks = 1, spaces = { 'stage' }, ticks = {
+					{ group = input_group, clock_source = gameplay, update = function()
+						if jumper.wants_jump then
+							jumper.wants_jump = false
+							jumper.state_machines:dispatch('jump')
+						end
+					end },
+					timeline_system.physical_gameplay_tick,
+				} })
+			library.register('jumper', {
+				initial = 'standing',
+				states = {
+					standing = { on = { jump = '/jumping' } },
+					jumping = { timelines = { jump = {
+						def = { phase = 'physical', frames = { 1, 10, 100 }, playback_mode = 'once',
+							apply = function(self, step) self.moved = self.moved + step end },
+						on_finished = '/standing',
+					} } },
+				},
+			})
+			prefab.define({ def_id = 'jumper', components = { timeline_component.new, component.factory({ 'jumper' }) } })
+			jumper = world.spawn('jumper', { moved = 0 })
+			world.start()
+			local expect<const> = function(moved, state)
+				assert(jumper.moved == moved, 'moved ' .. jumper.moved)
+				assert(jumper.state_machines:get_machine('jumper').current_id == state)
+			end
+			-- Between updates: the first frame at once, then one per update.
+			jumper.state_machines:dispatch('jump')
+			expect(1, 'jumping')
+			world.update()
+			expect(11, 'jumping')
+			world.update()
+			expect(111, 'jumping')
+			world.update()
+			expect(111, 'standing')
+			-- From an earlier tick group: the first two frames share the update.
+			jumper.moved, jumper.wants_jump = 0, true
+			world.update()
+			expect(11, 'jumping')
+			world.update()
+			expect(111, 'jumping')
+			world.update()
+			expect(111, 'standing')
+			world.clear()
+		end,
 		frame_and_step_outputs = function()
 			local apply<const> = require('cartlib/timeline/apply')
 			local frame<const> = { nested = { [300] = 7 } }

@@ -55,16 +55,27 @@ end
 local timeline<const> = { play_rate = 1 }
 timeline.__index = timeline
 
-local build_frame_sequence<const> = function(sequence)
-	local frames<const> = {}
+-- An entry holds one value, or repeats a sequence of its own.
+local append_frame_sequence
+append_frame_sequence = function(frames, sequence)
 	for index = 1, #sequence do
 		local entry<const> = sequence[index]
-		local hold<const> = entry.hold or 1
-		for _ = 1, hold do
-			frames[#frames + 1] = entry.value
+		if entry.sequence then
+			for _ = 1, entry.repetitions do
+				append_frame_sequence(frames, entry.sequence)
+			end
+		else
+			local hold<const> = entry.hold or 1
+			for _ = 1, hold do
+				frames[#frames + 1] = entry.value
+			end
 		end
 	end
 	return frames
+end
+
+local build_frame_sequence<const> = function(sequence)
+	return append_frame_sequence({}, sequence)
 end
 
 local build_pingpong_frames<const> = function(frames, include_endpoints)
