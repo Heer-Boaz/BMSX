@@ -55,6 +55,9 @@ export function parseAudioMeta(filename: string) {
 	return { sanitizedName, audiometa };
 }
 
+/** `@atlas=none`: the pixels only shape collision; neither they nor an image record enter the ROM. */
+const NO_ATLAS = 'none';
+
 // File annotations describe independent choices: collision, residency and index ownership.
 export function parseImageMeta(filenameWithoutExt: string): {
 	sanitizedName: string,
@@ -284,10 +287,10 @@ export async function getResMetaList(
 					throw new Error(`[RomPacker] Duplicate image resource "${name}" defined by "${existingImage.filepath}" and "${filepath}".`);
 				}
 				if (imgMeta.targetAtlasName === undefined) {
-					throw new Error(`Cart image '${filepath}' must declare a named @atlas=<name> residency group.`);
+					throw new Error(`Cart image '${filepath}' must declare its atlas with @atlas=<name>, or @atlas=none for a collision shape only.`);
 				}
 				const targetAtlasName = imgMeta.targetAtlasName;
-				targetAtlasNames.add(targetAtlasName);
+				if (targetAtlasName !== NO_ATLAS) targetAtlasNames.add(targetAtlasName);
 				result.push({
 					filepath,
 					name,
@@ -439,6 +442,10 @@ export async function generateRomAssets(
 
 			switch (type) {
 			case 'image': {
+				if (res.targetAtlasName === NO_ATLAS) {
+					romAssets.push({ resid, type: 'collision_shape', buffer: buildImageCollisionData(res), source_path: sourcePath });
+					break;
+				}
 				const imgmeta = buildImgMeta(res);
 				const baseAsset: RomAsset = {
 					resid,
@@ -532,7 +539,7 @@ export async function createTextureAtlases(
 		const resource = resources[resourceIndex];
 		if (resource.type === 'atlas') {
 			atlases.push(resource);
-		} else if (resource.type === 'image') {
+		} else if (resource.type === 'image' && resource.targetAtlasName !== NO_ATLAS) {
 			let atlasImages = imagesByAtlas.get(resource.targetAtlasName);
 			if (atlasImages == null) {
 				atlasImages = [];

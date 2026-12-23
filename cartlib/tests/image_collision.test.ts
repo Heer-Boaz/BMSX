@@ -3,7 +3,9 @@ import { test } from 'node:test';
 import { generateRomAssets } from '../tools/convert';
 import type { ImageResource } from '../tools/resource_types';
 import { decodeCollisionShapeVariant } from '../tools/collision_shape_codec';
-import { filledImage } from './helpers/rgba_image';
+import { loadRomAssetList } from '../tools/loader';
+import { buildCart } from './helpers/cart_build';
+import { encodePng, filledImage } from './helpers/rgba_image';
 
 for (const collisionType of ['aabb', 'convex', 'concave'] as const) {
 	test(`image ${collisionType} variants reflect the same pixel-center geometry and bounds`, async () => {
@@ -40,3 +42,17 @@ for (const collisionType of ['aabb', 'convex', 'concave'] as const) {
 		}
 	});
 }
+
+test('an @atlas=none image reaches the ROM as its collision shape alone', async t => {
+	const { rom, index, resources } = await buildCart(t, {
+		'fist@atlas=none@cx.png': encodePng(filledImage(14, 11, [[1, 1, 3, 3, 0xffffff]])),
+	});
+	const { entries } = await loadRomAssetList(rom, 'cart', index, resources);
+	const [fist, ...others] = entries.filter(entry => ['image', 'texture', 'collision_shape'].includes(entry.type));
+	assert.deepEqual(others, []);
+	assert.equal(fist.type, 'collision_shape');
+	assert.equal(fist.resid, 'fist');
+	const shape = decodeCollisionShapeVariant(rom.subarray(fist.start, fist.end), 'fliph');
+	assert.deepEqual(shape.bounds, { left: 10, top: 1, right: 12, bottom: 3 });
+	assert.equal(shape.pieces!.length, 1);
+});

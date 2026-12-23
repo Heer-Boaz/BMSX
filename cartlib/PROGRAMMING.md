@@ -344,6 +344,11 @@ Let `C` be the blob's mapped byte address. Integer fields are unsigned
 32-bit little-endian words; `F32` denotes a little-endian IEEE 754 binary32
 geometry scalar, not a fixed-point word.
 
+An image named `<name>@atlas=none.png` contributes this blob alone, without
+pixels or image metadata: the ROM holds it as `collision_shape_<name>`, ready
+for a collider's `set_shape_asset`. Use it for a hit area that is drawn apart
+from the visible sprite.
+
 | Byte offset from `C` | Field |
 |---|---|
 | `00H` | Magic `32443247H`; bytes spell `G2D2`. |
