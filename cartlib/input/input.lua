@@ -594,13 +594,15 @@ local new_player<const> = function(index)
 		},
 		clock_state_list = { gameplay_clock_state, frame_clock_state },
 	}
+	-- Every player has a pad; the one keyboard and pointer are player 1's.
+	local owns_console_devices<const> = index == 1
 	push_context_record(player, {
 		id = '__default',
 		priority = 0,
 		enabled = true,
-		keyboard = default_keyboard,
+		keyboard = owns_console_devices and default_keyboard or {},
 		gamepad = default_gamepad,
-		pointer = default_pointer,
+		pointer = owns_console_devices and default_pointer or {},
 	})
 	return player
 end
