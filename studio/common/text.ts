@@ -144,6 +144,7 @@ function findMeasuredWrapEnd(text: string, start: number, end: number, maxWidth:
 	let cursor = start;
 	let width = 0;
 	let breakIndex = start;
+	let hasWord = false;
 	while (cursor < end) {
 		const next = nextCodePointOffset(text, cursor);
 		const advance = measureRange(text, cursor, next);
@@ -158,7 +159,10 @@ function findMeasuredWrapEnd(text: string, start: number, end: number, maxWidth:
 		}
 		width += advance;
 		cursor = next;
-		if (isHorizontalWhitespaceCode(text.charCodeAt(cursor - 1))) {
+		// A row breaks only after a word: leading whitespace is not a break.
+		if (!isHorizontalWhitespaceCode(text.charCodeAt(cursor - 1))) {
+			hasWord = true;
+		} else if (hasWord) {
 			breakIndex = cursor;
 		}
 	}
