@@ -20,6 +20,9 @@
 - Before finishing, review the whole subsystem: what can be removed or
   simplified?
 - A helper isn't spec just because several packages use it.
+- The machine doesn't know its tools. Never add or expose anything in `machine/`
+  because Studio, a host or a tool wants it; read what the machine already
+  offers, or stop and report what is missing.
 
 ## Read when relevant
 
