@@ -129,17 +129,17 @@ export class StudioUiContext {
 	public constructor(private readonly ui: StudioUiService, private readonly lifetime: AbortSignal) {}
 	public async execute(name: string, input: unknown, signal: AbortSignal) {
 		const request = decodeStudioUiRequest(name, input);
-		const deadline = AbortSignal.any([signal, this.lifetime, AbortSignal.timeout(15000)]);
-		deadline.throwIfAborted();
+		const active = AbortSignal.any([signal, this.lifetime]);
+		active.throwIfAborted();
 		if (request.name === 'studio_capture_ui') {
-			const capture = await this.ui.capture(deadline);
-			deadline.throwIfAborted();
+			const capture = await this.ui.capture(active);
+			active.throwIfAborted();
 			const receipt = crypto.randomUUID();
 			this.capture = { width: capture.image.width, height: capture.image.height, receipt };
 			return { kind: 'image' as const, data: { capture: receipt, width: capture.image.width, height: capture.image.height,
 				presentation: capture.presentation, inputAllowed: this.ui.canControl }, images: [capture.image.imageUrl] };
 		}
 		if (this.capture === undefined || request.capture !== this.capture.receipt) throw new StudioToolInputError('Use this context\'s latest UI capture receipt.');
-		return { kind: 'input' as const, data: await this.ui.control(this.capture, request.steps, deadline) };
+		return { kind: 'input' as const, data: await this.ui.control(this.capture, request.steps, active) };
 	}
 }
