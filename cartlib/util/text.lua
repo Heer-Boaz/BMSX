@@ -107,57 +107,58 @@ local wrap_text_lines<const> = function(text, max_chars, first_prefix, next_pref
 	return lines, line_map
 end
 
--- Proportional faces wrap on width, not on a count of characters. advance
--- gives the width of one codepoint. Lines break after whole words; a word
--- wider than the line breaks between characters. A separator just beyond
--- the width does not take up room, as in wrap_text_lines.
+-- The end of the next row from start, as Studio's findMeasuredWrapEnd finds
+-- it: the byte after the last break that fits. advance gives the width of
+-- one codepoint, spaces included. A word that fits exactly stays on its row
+-- even when its following space does not; a word wider than a row breaks
+-- between characters. Unlike Studio, a row breaks only after a word, so
+-- leading spaces never make an empty row.
+local find_wrap_end<const> = function(text, start, length, max_width, advance)
+	local cursor = start
+	local width = 0
+	local break_index = start
+	local has_word = false
+	while cursor <= length do
+		local codepoint, following = byte(text, cursor), cursor + 1
+		if codepoint >= 0x80 then
+			codepoint, following = utf8_text.read(text, cursor, length)
+		end
+		width = width + advance(codepoint)
+		if width > max_width then
+			if cursor == start then
+				return following
+			end
+			if wrap_whitespace_bytes[codepoint] then
+				return cursor
+			end
+			return break_index > start and break_index or cursor
+		end
+		cursor = following
+		if not wrap_whitespace_bytes[codepoint] then
+			has_word = true
+		elseif has_word then
+			break_index = cursor
+		end
+	end
+	return length + 1
+end
+
+-- Greedy word wrap on width. Spaces at a row break are dropped.
 local wrap_text_width<const> = function(text, max_width, advance)
 	local lines<const> = {}
 	local length<const> = #text
-	local line_start = 1
-	while line_start <= length do
-		local cursor = line_start
-		local width = 0
-		local break_index = 0
-		local line_end = length
-		local next_start = length + 1
-		while cursor <= length do
-			local codepoint = byte(text, cursor)
-			local following
-			if codepoint < 0x80 then
-				following = cursor + 1
-			else
-				codepoint, following = utf8_text.read(text, cursor, length)
-			end
-			if wrap_whitespace_bytes[codepoint] then
-				break_index = cursor
-			else
-				local glyph_width<const> = advance(codepoint)
-				if width + glyph_width > max_width then
-					if break_index > line_start then
-						line_end = break_index - 1
-						next_start = break_index + 1
-					elseif cursor > line_start then
-						line_end = cursor - 1
-						next_start = cursor
-					else
-						line_end = following - 1
-						next_start = following
-					end
-					break
-				end
-				width = width + glyph_width
-			end
-			cursor = following
+	local start = 1
+	while start <= length do
+		local stop<const> = find_wrap_end(text, start, length, max_width, advance)
+		local last = stop - 1
+		while last >= start and wrap_whitespace_bytes[byte(text, last)] do
+			last = last - 1
 		end
-		while line_end >= line_start and wrap_whitespace_bytes[byte(text, line_end)] do
-			line_end = line_end - 1
+		lines[#lines + 1] = string.sub(text, start, last)
+		start = stop
+		while start <= length and wrap_whitespace_bytes[byte(text, start)] do
+			start = start + 1
 		end
-		lines[#lines + 1] = string.sub(text, line_start, line_end)
-		while next_start <= length and wrap_whitespace_bytes[byte(text, next_start)] do
-			next_start = next_start + 1
-		end
-		line_start = next_start
 	end
 	return lines
 end

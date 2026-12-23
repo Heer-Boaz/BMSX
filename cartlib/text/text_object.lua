@@ -6,9 +6,7 @@ local text_component<const> = require('cartlib/text/text_component')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
 local fsm_library<const> = require('cartlib/fsm/library')
-local text_util<const> = require('cartlib/util/text')
-local wrap_text_lines<const> = text_util.wrap_text_lines
-local wrap_text_width<const> = text_util.wrap_text_width
+local wrap_text_width<const> = require('cartlib/util/text').wrap_text_width
 local gp0<const> = require('cartlib/gx/gp0')
 local font_module<const> = require('cartlib/font')
 local smoothstep<const> = require('cartlib/easing').smoothstep
@@ -152,15 +150,17 @@ local state_tags<const> = {
 	},
 }
 
--- An explicit wrap_chars wraps on characters. Otherwise the layout wraps on
--- the width of its rect, measured with the face's own advances.
+local one_glyph<const> = function() return 1 end
+
+-- The layout wraps on the width of its rect, measured with the face's own
+-- advances. An explicit wrap_chars is the same wrap with every glyph one wide.
 local append_wrapped_logical_line<const> = function(wrapped_lines, wrapped_line_to_logical_line, logical_line_index, line, wrap)
 	if string.len(line) == 0 then
 		wrapped_lines[#wrapped_lines + 1] = ''
 		wrapped_line_to_logical_line[#wrapped_line_to_logical_line + 1] = logical_line_index
 		return
 	end
-	local line_chunks<const> = wrap.chars and wrap_text_lines(line, wrap.chars) or wrap_text_width(line, wrap.width, wrap.advance)
+	local line_chunks<const> = wrap_text_width(line, wrap.width, wrap.advance)
 	for i = 1, #line_chunks do
 		wrapped_lines[#wrapped_lines + 1] = line_chunks[i]
 		wrapped_line_to_logical_line[#wrapped_line_to_logical_line + 1] = logical_line_index
@@ -476,11 +476,17 @@ function text_object:rebuild_text_layout()
 	local face<const> = component.font
 	local wrap<const> = self.wrap
 	local rect<const> = component.layout_rect
-	wrap.chars = component.wrap_chars
-	wrap.width = rect.right - rect.left
-	if wrap.face ~= face then
-		wrap.face = face
-		wrap.advance = function(codepoint) return font_module.advance(face, codepoint) end
+	local chars<const> = component.wrap_chars
+	if chars then
+		wrap.width = chars
+		wrap.advance = one_glyph
+	else
+		wrap.width = rect.right - rect.left
+		if wrap.face ~= face then
+			wrap.face = face
+			wrap.face_advance = function(codepoint) return font_module.advance(face, codepoint) end
+		end
+		wrap.advance = wrap.face_advance
 	end
 	self.full_text_lines, self.wrapped_line_to_logical_line = build_wrapped_lines(self.text, wrap)
 	write_glyph_lines(self.text_component.font, self.full_text_lines, self.full_glyph_lines, self.full_text_line_widths)
