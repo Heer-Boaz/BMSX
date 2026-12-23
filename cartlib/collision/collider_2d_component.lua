@@ -167,28 +167,14 @@ function collider_2d_component.factory(definition)
 	end
 end
 
-function collider_2d_component:set_sprite(sprite)
-	if self.sprite == sprite then return self end
-	if sprite ~= nil then
-		if sprite._collider ~= nil and sprite._collider ~= self then error('sprite geometry already belongs to another collider binding') end
-		self:reserve_geometry(assets.image_geometry_bytes)
-	end
-	local previous<const> = self.sprite
-	if previous ~= nil then previous._collider = nil end
-	self.sprite = sprite
-	if sprite == nil then return self end
-	sprite._collider = self
-	self._shape_asset = nil
-	self._resolve_geometry = resolve_asset
-	return self
-end
-
 function collider_2d_component.new_for_sprite(owner, configuration, id_local, defaults)
 	local self<const>, input<const>, definition<const> = collider_2d_component.construct(owner, configuration, id_local, defaults)
 	local sprite_id<const> = input.sprite_id_local or definition.sprite_id_local or 'base_sprite'
 	local sprite<const> = owner:get_component(sprite_component, sprite_id)
 	if sprite == nil then error('sprite-derived collider requires its declared sprite component') end
-	self:set_sprite(sprite)
+	self.sprite = sprite
+	self:reserve_geometry(assets.image_geometry_bytes)
+	self._resolve_geometry = resolve_asset
 	return self
 end
 
@@ -203,7 +189,7 @@ function collider_2d_component:set_shape_asset(asset_address)
 	if self._shape_asset == asset_address then return self end
 	local variants<const>: *geo_collision_variant_header = asset_address
 	self:reserve_geometry(variants.output_bytes)
-	self:set_sprite(nil)
+	self.sprite = nil
 	self._shape_asset = asset_address
 	self.shape_ref = asset_address + variants.original_offset
 	self._resolve_geometry = resolve_asset
@@ -214,7 +200,6 @@ end
 -- unconditional component teardown also covers a factory that closes its
 -- Scene before returning the final component to World.
 function collider_2d_component:unbind()
-	self:set_sprite(nil)
 	geometry_pool.release(self.geometry_pool, self._geometry_address)
 	self._geometry_address = nil
 	if self.owner.collider == self then self.owner.collider = nil end

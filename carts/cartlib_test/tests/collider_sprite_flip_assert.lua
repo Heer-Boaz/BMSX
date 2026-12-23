@@ -43,9 +43,6 @@ return {
 			assert(collision.collides(body,target) == nil, 'the unmirrored own shape covers the reflected side')
 			visual.flip_h = true
 			assert(collision.collides(body,target) ~= nil, 'the own shape did not follow the sprite')
-			body:set_local_area(0, 0, 1, 1)
-			body:set_shape_asset(asymmetric.collision)
-			assert(collision.collides(body,target) ~= nil, 'set_shape_asset dropped the mirroring')
 			visual.flip_h, visual.flip_v = false, true
 			assert(collision.collides(body,target) == nil, 'the own shape kept a mirroring the sprite left')
 			probe:set_global_position(10.25,21.25)

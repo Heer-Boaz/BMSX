@@ -91,9 +91,6 @@ function sprite_component:clear_region()
 end
 
 function sprite_component:on_detach()
-	if self._collider then
-		self._collider:set_sprite(nil)
-	end
 	if self.owner.sprite_component == self then
 		self.owner.sprite_component = nil
 	end
