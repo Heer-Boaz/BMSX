@@ -3,7 +3,7 @@
  */
 import { Buffer } from 'buffer';
 import type { NativeGxTexture } from './gx_texture_codec';
-import type { GxTexturePageTile } from './assets';
+import type { AudioMeta, GxTexturePageTile } from './assets';
 import type { AssetType } from './asset_entry';
 import type { GLTFDocument } from './gltfloader';
 import type { RgbaImage } from 'bmsx-sdk/common/rgba_image';
@@ -46,6 +46,7 @@ export interface TextureAtlasResource extends BaseResource<'atlas'> {
 
 export interface AudioResource extends BaseResource<'audio'> {
 	id: number;
+	audiometa: AudioMeta;
 }
 
 export interface DataResource extends BaseResource<'data'> {

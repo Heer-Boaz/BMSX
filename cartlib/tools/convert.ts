@@ -18,76 +18,59 @@ import { decodeIndexedPng, decodeRgbaPng } from './png';
 import type { AssetInputs } from './inputs';
 import { packModelAsset } from './model_asset';
 import { prepareModelTextures } from './model_textures';
-import type { ImagePivot, ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
+import type { collisiontype, ImagePivot, ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
 import { parseRomDocument } from './rom_data';
 import { GX_TEXTURE_PAGE_PIXELS } from './texture_atlas_contract';
 
-/** An asset's source path: from the cart's project root. */
-/**
- * Parses the metadata of an audio file from its filename.
- * @param {string} filename - The name of the audio file.
- * @returns {Object} An object containing the sanitized name of the audio file and its metadata.
- */
-export function parseAudioMeta(filename: string) {
-	const priorityregex = /@p\=\d+/;
-	const priorityresult = priorityregex.exec(filename);
-	const priority = priorityresult ? parseInt(priorityresult[0].slice(3)) : 0;
+function unknownAnnotation(annotation: string, filepath: string, known: string): Error {
+	return new Error(`Unknown annotation '@${annotation}' in the name of '${filepath}'. Known here: ${known}.`);
+}
 
-	const loopregex = /@l=([0-9]+(?:[.,][0-9]+)?)(?:,([0-9]+(?:[.,][0-9]+)?))?/i;
-	const loopresult = loopregex.exec(filename);
-	let loopStart: number;
-	let loopEnd: number;
-	if (loopresult) {
-		loopStart = parseFloat(loopresult[1].replace(',', '.'));
-		if (loopresult[2]) {
-			loopEnd = parseFloat(loopresult[2].replace(',', '.'));
+/** The name and metadata in an audio file's asset name: `@m` for music, `@p=<priority>` and `@l=<loop start>[,<loop end>]` in seconds. */
+export function parseAudioMeta(assetName: string, filepath: string): { sanitizedName: string, audiometa: AudioMeta } {
+	const [sanitizedName, ...annotations] = assetName.split('@');
+	const audiometa: AudioMeta = { audiotype: 'sfx', priority: 0 };
+	for (const annotation of annotations) {
+		const priority = /^p=(\d+)$/.exec(annotation);
+		const loop = /^l=(\d+(?:[.,]\d+)?)(?:,(\d+(?:[.,]\d+)?))?$/.exec(annotation);
+		if (annotation === 'm') audiometa.audiotype = 'music';
+		else if (priority) audiometa.priority = parseInt(priority[1]);
+		else if (loop) {
+			audiometa.loop = parseFloat(loop[1].replace(',', '.'));
+			if (loop[2]) audiometa.loopEnd = parseFloat(loop[2].replace(',', '.'));
 		}
+		else throw unknownAnnotation(annotation, filepath, '@m, @p=<priority>, @l=<start>[,<end>]');
 	}
-
-	const sanitizedName = filename.replace(priorityregex, '').replace(loopregex, '').replace('@m', '');
-	const audiometa: AudioMeta =
-	{
-		audiotype: filename.indexOf('@m') >= 0 ? 'music' : 'sfx',
-		priority: priority,
-		loop: loopStart,
-		loopEnd,
-	};
 	return { sanitizedName, audiometa };
 }
 
 /** `@atlas=none`: the pixels only shape collision; neither they nor an image record enter the ROM. */
 const NO_ATLAS = 'none';
 
-// File annotations describe independent choices: collision, residency and index ownership.
-export function parseImageMeta(filenameWithoutExt: string): {
+// File annotations describe independent choices: collision, residency, index ownership and origin.
+export function parseImageMeta(assetName: string, filepath: string): {
 	sanitizedName: string,
-	collisionType: 'concave' | 'convex' | 'aabb',
+	collisionType: collisiontype,
 	targetAtlasName: string | undefined,
 	palette8: boolean,
 	pivot: ImagePivot | undefined,
 } {
-	const collisionMatch = filenameWithoutExt.match(/@(cc|cx)/i);
-	let collisionType: 'concave' | 'convex' | 'aabb' = 'aabb';
-	if (collisionMatch) {
-		const code = collisionMatch[1].toLowerCase();
-		collisionType = code === 'cc' ? 'concave' : code === 'cx' ? 'convex' : 'aabb';
+	const [sanitizedName, ...annotations] = assetName.split('@');
+	let collisionType: collisiontype = 'aabb';
+	let targetAtlasName: string | undefined;
+	let palette8 = false;
+	let pivot: ImagePivot | undefined;
+	for (const annotation of annotations) {
+		const atlas = /^atlas=([a-z0-9_-]+)$/.exec(annotation);
+		if (annotation === 'cc') collisionType = 'concave';
+		else if (annotation === 'cx') collisionType = 'convex';
+		else if (annotation === 'palette8') palette8 = true;
+		else if (annotation === 'pivot=bottom') pivot = 'bottom';
+		else if (annotation === 'pivot=center') pivot = 'center';
+		else if (atlas) targetAtlasName = atlas[1];
+		else throw unknownAnnotation(annotation, filepath, '@atlas=<name>, @palette8, @cc, @cx, @pivot=bottom, @pivot=center');
 	}
-	const atlasMatch = filenameWithoutExt.match(/@atlas=([a-z0-9_-]+)/i);
-	const targetAtlasName = atlasMatch?.[1].toLowerCase();
-
-	const palette8 = /@palette8(?=@|$)/i;
-	const pivotMatch = filenameWithoutExt.match(/@pivot=(bottom|center)(?=@|$)/i);
-	const sanitizedName = filenameWithoutExt
-		.replace(palette8, '')
-		.replace(/@pivot=(bottom|center)(?=@|$)/i, '')
-		.replace(/@(cc|cx)/ig, '')
-		.replace(/@atlas=[a-z0-9_-]+/ig, '');
-
-	return {
-		sanitizedName, collisionType, targetAtlasName,
-		palette8: palette8.test(filenameWithoutExt),
-		pivot: pivotMatch?.[1].toLowerCase() as ImagePivot | undefined,
-	};
+	return { sanitizedName, collisionType, targetAtlasName, palette8, pivot };
 }
 
 function flipPolygons(polys: Polygon[], flipH: boolean, flipV: boolean, imgW: number, imgH: number): Polygon[] {
@@ -287,7 +270,7 @@ export async function getResMetaList(
 		const sourcePath = relative(projectRoot, filepath).split(sep).join('/');
 		switch (type) {
 			case 'image':
-				const imgMeta = parseImageMeta(name);
+				const imgMeta = parseImageMeta(name, filepath);
 				name = imgMeta.sanitizedName; // Remove metadata from the name
 				const existingImage = imageNameRegistry.get(name);
 				if (existingImage && existingImage.filepath) {
@@ -323,9 +306,9 @@ export async function getResMetaList(
 				++imgid;
 				break;
 			case 'audio':
-				const parsedMeta = parseAudioMeta(name);
+				const parsedMeta = parseAudioMeta(name, filepath);
 				name = parsedMeta.sanitizedName; // Remove metadata from the name
-				result.push({ filepath, name, ext, type, id: sndid, sourcePath });
+				result.push({ filepath, name, ext, type, id: sndid, audiometa: parsedMeta.audiometa, sourcePath });
 				++sndid;
 				break;
 			case 'data':
@@ -480,7 +463,7 @@ export async function generateRomAssets(
 					romAssets.push({ resid, type, ...score, source_path: sourcePath });
 					break;
 				}
-				const { buffer: planes, audiometa } = await encodeAudioAsset(buffer, parseAudioMeta(res.filepath).audiometa);
+				const { buffer: planes, audiometa } = await encodeAudioAsset(buffer, res.audiometa);
 				romAssets.push({ resid, type, audiometa, buffer: planes, source_path: sourcePath });
 				break;
 			}

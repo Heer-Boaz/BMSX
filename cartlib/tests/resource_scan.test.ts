@@ -49,3 +49,33 @@ test('scores enter the audio catalog with a sorted ROM stream and shared bank re
 		await rm(root, { recursive: true, force: true });
 	}
 });
+
+for (const [file, annotation] of [
+	['eila@atlas=sprites@pivot=botom.png', '@pivot=botom'],
+	['eila@atlas=sprites@ccx.png', '@ccx'],
+	['hit@p=2@loop=0.wav', '@loop=0'],
+] as const) {
+	test(`the build names the file and its unknown annotation ${annotation}`, async () => {
+		const root = await mkdtemp(join(tmpdir(), 'bmsx-annotation-'));
+		try {
+			await writeFile(join(root, file), '');
+			await assert.rejects(getResMetaList(await captureAssetInputs(root, { kind: 'filesystem' }), root, () => {}), (error: Error) =>
+				error.message.includes(`'${annotation}'`) && error.message.includes(join(root, file)));
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
+	});
+}
+
+test('audio annotations reach the resource and leave its name', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-annotation-'));
+	try {
+		await writeFile(join(root, 'theme@m@p=3@l=1.5,2,25.wav'), '');
+		const [theme] = await getResMetaList(await captureAssetInputs(root, { kind: 'filesystem' }), root, () => {});
+		assert(theme.type === 'audio');
+		assert.equal(theme.name, 'theme');
+		assert.deepEqual(theme.audiometa, { audiotype: 'music', priority: 3, loop: 1.5, loopEnd: 2.25 });
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});

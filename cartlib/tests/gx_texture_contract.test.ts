@@ -102,7 +102,7 @@ test('palette4 production rejects a seventeenth RGB555 STP color', () => {
 
 test('image annotations retain only semantic collision and atlas metadata', () => {
 	assert.deepEqual(
-		parseImageMeta('intro@atlas=story@cc'),
+		parseImageMeta('intro@atlas=story@cc', 'intro@atlas=story@cc.png'),
 		{
 			sanitizedName: 'intro',
 			collisionType: 'concave',
@@ -116,7 +116,7 @@ test('image annotations retain only semantic collision and atlas metadata', () =
 test('palette8 atlas preserves duplicate pens, transparency and independent palettes through IMGDEC', async () => {
 	const inputs: Resource[] = [{ type: 'atlas', id: 1, name: 'dyes' }];
 	for (const [id, red] of [255, 0, 255].entries()) {
-		const { sanitizedName, ...meta } = parseImageMeta(`kit${id}@atlas=dyes@palette8`);
+		const { sanitizedName, ...meta } = parseImageMeta(`kit${id}@atlas=dyes@palette8`, `kit${id}@atlas=dyes@palette8.png`);
 		const buffer = encode({ width: 3, height: 2, channels: 1, depth: 2,
 			palette: [[0, 0, 0, 0], [red, 0, 0, 255], [red, 0, 0, 255]],
 			data: Uint8Array.of(0b01100000, 0b00100100) });

@@ -365,6 +365,8 @@ size puts the extra pixel on the right or at the bottom. Mirroring turns the pix
 inside that box and leaves the box in place. A sprite and its separate hit areas
 drawn on the same canvas size line up without any offsets.
 
+An unknown or misspelled `@` annotation in an image or audio name fails the build.
+
 | Byte offset from `C` | Field |
 |---|---|
 | `00H` | Magic `32443247H`; bytes spell `G2D2`. |
