@@ -290,8 +290,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(const ScalarWindow& window, const 
 //     charge is an immediate.
 //
 //  5. A rewind-history test on any store. The machine tracks no writes:
-//     rewind compares RAM pages with the previous checkpoint when it takes
-//     one (RamHistory::capture).
+//     a rewind checkpoint copies RAM.
 //
 //  6. Byte or memcpy stores into registers on the hot path. A char-typed store
 //     may modify any object, which forces GCC to reload the grant

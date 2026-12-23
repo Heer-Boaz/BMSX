@@ -1,6 +1,7 @@
 #include "machine/runtime/history/history.h"
 #include "machine/runtime/runtime.h"
 #include <algorithm>
+#include <cstring>
 #include <limits>
 
 namespace bmsx {
@@ -45,8 +46,6 @@ void RuntimeHistory::stop() {
 	mode = HistoryMode::Disabled;
 	checkpointPending = false;
 	checkpoints.clear();
-	ramHistory.clear();
-	ramBaseSlot.reset();
 	count = 0;
 	firstCheckpoint = 0;
 	endCycles = 0;
@@ -65,8 +64,8 @@ void RuntimeHistory::captureCheckpoint() {
 	checkpoint.seekUntilCycles = std::numeric_limits<i64>::max();
 	checkpoint.inputSequence = inputJournal.endSequence;
 	captureRuntimeCheckpointState(runtime, checkpoint.state);
-	ramHistory.capture(runtime.machine.memory, ramBaseSlot ? &checkpoints[*ramBaseSlot]->ram : nullptr, checkpoint.ram);
-	ramBaseSlot = index;
+	const auto& memory = runtime.machine.memory;
+	checkpoint.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
 	if (count == checkpoints.size()) {
 		firstCheckpoint = (firstCheckpoint + 1) % checkpoints.size();
 	} else {
@@ -104,8 +103,7 @@ size_t RuntimeHistory::beginSeek(i64 cycles) {
 	const i64 endSequence = inputJournal.endAt(cycles);
 	targetCycles = endSequence == checkpoint.inputSequence ? checkpoint.cycles : inputJournal.cycleAt(endSequence - 1);
 	targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-	ramHistory.restore(runtime.machine.memory, checkpoint.ram);
-	ramBaseSlot = slot;
+	std::memcpy(runtime.machine.memory.ramData(), checkpoint.ram.data(), checkpoint.ram.size());
 	applyRuntimeCheckpointState(runtime, checkpoint.state, RuntimeRestoreOrigin::HistorySeek);
 	resetFrameAdmission();
 	inputJournal.replaySequence = checkpoint.inputSequence;

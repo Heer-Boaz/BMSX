@@ -4,7 +4,6 @@ import type { Runtime } from '../runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, requirePublishedRuntimeState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
 import { InputJournal } from './input_journal';
 import { HistoryInputSource } from './input_source';
-import { RamHistory } from './ram_history';
 
 export const enum HistoryMode { Disabled, Recording, Replaying, Reviewing }
 export const enum HistorySeekResult { Progressed, BackendPending, Complete, Stopped }
@@ -22,7 +21,7 @@ type Checkpoint = {
 	seekUntilCycles: number;
 	inputSequence: number;
 	state: RuntimeCheckpointState;
-	ram: Uint32Array;
+	ram: Uint8Array;
 };
 
 /** Runtime timeline; deliberately excluded from machine/save-state capture. */
@@ -36,8 +35,6 @@ export class RuntimeHistory {
 	public readonly inputJournal = new InputJournal();
 	public readonly input: HistoryInputSource;
 	private checkpoints: (Checkpoint | null)[] = [];
-	private readonly ramHistory = new RamHistory();
-	private ramBaseSlot = -1;
 	private firstCheckpoint = 0;
 	private count = 0;
 	private nextCheckpointId = 0;
@@ -81,7 +78,6 @@ export class RuntimeHistory {
 	/** Requests the initial checkpoint. Execution waits for the host to keep its VRAM. */
 	public start(options: HistoryOptions): void {
 		this.checkpoints = new Array<Checkpoint | null>(options.checkpointCapacity).fill(null);
-		this.ramHistory.start(this.runtime.machine.memory);
 		this.firstCheckpoint = 0;
 		this.count = 0;
 		this.intervalCycles = options.checkpointIntervalCycles;
@@ -107,8 +103,6 @@ export class RuntimeHistory {
 		this.mode = HistoryMode.Disabled;
 		this.checkpointPending = false;
 		this.checkpoints.length = 0;
-		this.ramHistory.clear();
-		this.ramBaseSlot = -1;
 		this.count = 0;
 		this.firstCheckpoint = 0;
 		this.endCycles = 0;
@@ -123,12 +117,12 @@ export class RuntimeHistory {
 		const previous = this.checkpoints[index];
 		// Only the evicted/inactive slot owns storage that may be overwritten.
 		const state = captureRuntimeCheckpointState(this.runtime, previous?.state);
-		const baseline = this.ramBaseSlot === -1 ? null : this.checkpoints[this.ramBaseSlot]!.ram;
-		const ram = this.ramHistory.capture(baseline, previous?.ram);
+		const liveRam = this.runtime.machine.memory.ramData();
+		const ram = previous?.ram ?? new Uint8Array(liveRam.length);
+		ram.set(liveRam);
 		const checkpoint = { id: this.nextCheckpointId++, cycles, seekUntilCycles: Infinity,
 			inputSequence: this.inputJournal.endSequence, state, ram };
 		this.checkpoints[index] = checkpoint;
-		this.ramBaseSlot = index;
 		if (this.count === this.checkpoints.length) {
 			this.firstCheckpoint = (this.firstCheckpoint + 1) % this.checkpoints.length;
 		} else {
@@ -171,8 +165,7 @@ export class RuntimeHistory {
 		const endSequence = this.inputJournal.endAt(cycles);
 		this.targetCycles = endSequence === checkpoint.inputSequence ? checkpoint.cycles : this.inputJournal.cycleAt(endSequence - 1);
 		this.targetTick = checkpoint.state.machineState.frameScheduler.lastTickSequence + endSequence - checkpoint.inputSequence;
-		this.ramHistory.restore(checkpoint.ram);
-		this.ramBaseSlot = slot;
+		this.runtime.machine.memory.ramData().set(checkpoint.ram);
 		applyRuntimeCheckpointState(this.runtime, checkpoint.state, RuntimeRestoreOrigin.HistorySeek);
 		this.resetFrameAdmission();
 		this.inputJournal.replaySequence = checkpoint.inputSequence;
