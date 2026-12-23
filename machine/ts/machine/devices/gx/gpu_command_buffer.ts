@@ -46,7 +46,6 @@ export type GxGpuCommandBufferState = {
 	readbackWidth: number;
 	readbackHeight: number;
 	readbackPixelCursor: number;
-	readbackPixelBytes: Uint8Array;
 };
 
 export type GxGpuCommandBufferView = {
@@ -103,7 +102,6 @@ export class GxGpuReadbackContext {
 	public width = 0;
 	public height = 0;
 	public pixelCursor = 0;
-	public pixelBytes = new Uint8Array(GX_GPU_TRANSFER_MAX_BYTE_COUNT);
 
 	public clear(): void {
 		this.phase = GX_GPU_READBACK_IDLE;
@@ -119,14 +117,19 @@ export class GxGpuReadbackContext {
 
 class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPortView {
 	public token = 0;
+	public readonly pixelBytes = new Uint8Array(GX_GPU_TRANSFER_MAX_BYTE_COUNT);
 	private dmaReadEnabled = false;
 
 	public constructor(private readonly dmaController: DmaController) {
 		super();
 	}
 
-	/** Switch owned storage at the supervisor boundary, never consume guest pixels. */
+	/**
+	 * The supervisor boundary switches the read-back registers. The image stays in
+	 * VRAM: an unread one is fetched again when its context is live.
+	 */
 	public swapContext(context: GxGpuReadbackContext): void {
+		if (this.phase === GX_GPU_READBACK_READY) this.phase = GX_GPU_READBACK_PENDING;
 		let word = this.phase;
 		this.phase = context.phase;
 		context.phase = word;
@@ -151,9 +154,6 @@ class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPor
 		word = this.pixelCursor;
 		this.pixelCursor = context.pixelCursor;
 		context.pixelCursor = word;
-		const bytes = this.pixelBytes;
-		this.pixelBytes = context.pixelBytes;
-		context.pixelBytes = bytes;
 		this.token = (this.token + 1) >>> 0;
 		this.updateDmaRequest();
 	}
@@ -239,7 +239,6 @@ class GxGpuReadbackPort extends GxGpuReadbackContext implements GxGpuReadbackPor
 }
 
 let gxGpuCommandBufferNextSerial = 0;
-export const GX_GPU_EMPTY_READBACK_PIXEL_BYTES = new Uint8Array(0);
 
 export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 	private publishRevision(): void {
@@ -338,7 +337,8 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			commandMaskBitModeWord: Array.from(this.commandMaskBitModeWord.subarray(0, commandCount)),
 			commandSkippedLineParity: Array.from(this.commandSkippedLineParity.subarray(0, commandCount)),
 			words: Array.from(this.words.subarray(this.wordHead, this.wordEnd)),
-			readbackPhase: this.readback.phase === GX_GPU_READBACK_SUBMITTED ? GX_GPU_READBACK_PENDING : this.readback.phase,
+			// The image is VRAM, not state: a restored read-back fetches it again.
+			readbackPhase: this.readback.phase === GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING,
 			readbackFenceCommandCount: this.readback.fenceCommandCount,
 			readbackX: this.readback.x,
 			readbackY: this.readback.y,
@@ -346,9 +346,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 			readbackWidth: this.readback.width,
 			readbackHeight: this.readback.height,
 			readbackPixelCursor: this.readback.pixelCursor,
-			readbackPixelBytes: this.readback.phase === GX_GPU_READBACK_READY
-				? this.readback.pixelBytes.slice(0, this.readback.width * this.readback.height * 2)
-				: GX_GPU_EMPTY_READBACK_PIXEL_BYTES,
 		};
 	}
 
@@ -381,7 +378,6 @@ export class GxGpuCommandBuffer implements GxGpuCommandBufferView {
 		this.readback.width = state.readbackWidth;
 		this.readback.height = state.readbackHeight;
 		this.readback.pixelCursor = state.readbackPixelCursor;
-		this.readback.pixelBytes.set(state.readbackPixelBytes, 0);
 		this.readback.token = (this.readback.token + 1) >>> 0;
 	}
 

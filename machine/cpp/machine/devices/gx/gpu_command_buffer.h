@@ -42,7 +42,6 @@ struct GxGpuCommandBufferState {
 	u32 readbackWidth = 0u;
 	u32 readbackHeight = 0u;
 	u32 readbackPixelCursor = 0u;
-	std::vector<u8> readbackPixelBytes;
 };
 
 struct GxGpuReadbackContext {
@@ -54,7 +53,6 @@ struct GxGpuReadbackContext {
 	u32 width = 0u;
 	u32 height = 0u;
 	u32 pixelCursor = 0u;
-	std::unique_ptr<u8[]> pixelBytes = std::make_unique<u8[]>(GX_GPU_TRANSFER_MAX_BYTE_COUNT);
 
 	void clear() {
 		phase = GX_GPU_READBACK_IDLE;
@@ -105,8 +103,10 @@ public:
 		}
 	}
 
-	// Switch owned storage at the supervisor boundary, never consume guest pixels.
+	// The supervisor boundary switches the read-back registers. The image stays in
+	// VRAM: an unread one is fetched again when its context is live.
 	void swapContext(GxGpuReadbackContext& context) {
+		if (m_phase == GX_GPU_READBACK_READY) m_phase = GX_GPU_READBACK_PENDING;
 		std::swap(m_phase, context.phase);
 		std::swap(m_fenceCommandCount, context.fenceCommandCount);
 		std::swap(m_x, context.x);
@@ -115,7 +115,6 @@ public:
 		std::swap(m_width, context.width);
 		std::swap(m_height, context.height);
 		std::swap(m_pixelCursor, context.pixelCursor);
-		m_pixelBytes.swap(context.pixelBytes);
 		m_token += 1u;
 		updateDmaRequest();
 	}
@@ -266,7 +265,8 @@ public:
 		state.commandMaskBitModeWord.assign(commandMaskBitModeWord.begin(), commandMaskBitModeWord.begin() + static_cast<std::ptrdiff_t>(commandCount));
 		state.commandSkippedLineParity.assign(commandSkippedLineParity.begin(), commandSkippedLineParity.begin() + static_cast<std::ptrdiff_t>(commandCount));
 		state.words.assign(words.begin() + static_cast<std::ptrdiff_t>(wordHead), words.begin() + static_cast<std::ptrdiff_t>(wordEnd()));
-		state.readbackPhase = readback.m_phase == GX_GPU_READBACK_SUBMITTED ? GX_GPU_READBACK_PENDING : readback.m_phase;
+		// The image is VRAM, not state: a restored read-back fetches it again.
+		state.readbackPhase = readback.m_phase == GX_GPU_READBACK_IDLE ? GX_GPU_READBACK_IDLE : GX_GPU_READBACK_PENDING;
 		state.readbackFenceCommandCount = readback.m_fenceCommandCount;
 		state.readbackX = readback.m_x;
 		state.readbackY = readback.m_y;
@@ -274,10 +274,6 @@ public:
 		state.readbackWidth = readback.m_width;
 		state.readbackHeight = readback.m_height;
 		state.readbackPixelCursor = readback.m_pixelCursor;
-		if (readback.m_phase == GX_GPU_READBACK_READY) {
-			const size_t readbackPixelCount = static_cast<size_t>(readback.m_width) * static_cast<size_t>(readback.m_height);
-			state.readbackPixelBytes.assign(readback.m_pixelBytes.get(), readback.m_pixelBytes.get() + static_cast<std::ptrdiff_t>(readbackPixelCount * 2u));
-		}
 		return state;
 	}
 
@@ -314,7 +310,6 @@ public:
 		readback.m_width = state.readbackWidth;
 		readback.m_height = state.readbackHeight;
 		readback.m_pixelCursor = state.readbackPixelCursor;
-		std::copy(state.readbackPixelBytes.begin(), state.readbackPixelBytes.end(), readback.m_pixelBytes.get());
 		readback.m_token += 1u;
 	}
 

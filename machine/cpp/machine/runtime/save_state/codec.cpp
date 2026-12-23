@@ -410,8 +410,6 @@ template<class Writer> void writeGxGpuCommandBufferState(Writer& writer, const G
 	writer.u32(state.readbackWidth);
 	writer.u32(state.readbackHeight);
 	writer.u32(state.readbackPixelCursor);
-	writer.u32(static_cast<u32>(state.readbackPixelBytes.size()));
-	writer.bytes(state.readbackPixelBytes);
 }
 
 GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
@@ -440,7 +438,6 @@ GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
 	state.readbackWidth = reader.u32();
 	state.readbackHeight = reader.u32();
 	state.readbackPixelCursor = reader.u32();
-	state.readbackPixelBytes = reader.bytes(reader.u32());
 	return state;
 }
 
@@ -527,8 +524,6 @@ template<class Writer> void writeGxGpuIngressContextState(Writer& writer, const 
 	writer.u32(state.readbackWidth);
 	writer.u32(state.readbackHeight);
 	writer.u32(state.readbackPixelCursor);
-	writer.u32(static_cast<u32>(state.readbackPixelBytes.size()));
-	writer.bytes(state.readbackPixelBytes);
 	writer.u32(static_cast<u32>(state.gp0FifoWords.size()));
 	writer.u32s(state.gp0FifoWords);
 	writer.u32(static_cast<u32>(state.gp0DmaIngressWords.size()));
@@ -561,7 +556,6 @@ GxGpuIngressContextState readGxGpuIngressContextState(BinaryReader& reader) {
 	state.readbackWidth = reader.u32();
 	state.readbackHeight = reader.u32();
 	state.readbackPixelCursor = reader.u32();
-	state.readbackPixelBytes = reader.bytes(reader.u32());
 	state.gp0FifoWords = reader.u32s(reader.u32());
 	state.gp0DmaIngressWords = reader.u32s(reader.u32());
 	return state;

@@ -164,7 +164,7 @@ test('supervisor fault capture is published only at the firmware presentation bo
 	assert.equal(memory.readMappedU32LE(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 1);
 });
 
-test('synchronous-fault context entry parks unread GPUREAD and its save-state survives until LEAVE', () => {
+test('an unread GPUREAD continues from VRAM after the supervisor leaves, also across a save state', () => {
 	const images = linkRawTestBlua32Pair(makeExecutionSelectorSystemSource(), makeClosureCartSource(1, 'readback_fault.lua', true));
 	const runtime = createSystemResetRuntime(images.systemRomBytes, images.cartRomBytes);
 	runtime.boot();
@@ -180,10 +180,14 @@ test('synchronous-fault context entry parks unread GPUREAD and its save-state su
 	machine.scheduler.advanceTo(readbackDeadline);
 	gpu.onService(readbackDeadline);
 	const readback = gpu.readDeviceOutput().readbackPort;
-	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
-	readback.pixelBytes[0] = source[0]!;
-	readback.pixelBytes[1] = source[1]!;
-	readback.completeReadback(readback.token);
+	// The render backend's part: fetch the image from VRAM once the commands before it ran.
+	const fetchReadback = (): void => {
+		assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
+		readback.pixelBytes[0] = source[0]!;
+		readback.pixelBytes[1] = source[1]!;
+		readback.completeReadback(readback.token);
+	};
+	fetchReadback();
 	gpu.retireExecutedCommands();
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_READY);
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
@@ -192,7 +196,6 @@ test('synchronous-fault context entry parks unread GPUREAD and its save-state su
 	assert.equal(machine.systemController.cpuHeld(), false);
 	assert.notEqual(memory.readMappedU32LE(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE, 0);
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
-	assert.equal(gpu.captureState().userIngressContext.readbackPhase, GX_GPU_READBACK_READY);
 	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(
 		encodeRuntimeSaveState(captureRuntimeSaveState(runtime)),
 		memory.ramByteCount(), source.byteLength,
@@ -200,7 +203,7 @@ test('synchronous-fault context entry parks unread GPUREAD and its save-state su
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_LEAVE);
 	machine.systemController.onService();
 	assert.equal(machine.systemController.supervisorContextActive(), false);
-	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_READY);
+	fetchReadback();
 	assert.equal(gpu.readGp0(), expected);
 	assert.equal(gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
 });

@@ -118,7 +118,6 @@ struct GxGpuIngressContextState {
 	u32 readbackWidth = 0u;
 	u32 readbackHeight = 0u;
 	u32 readbackPixelCursor = 0u;
-	std::vector<u8> readbackPixelBytes;
 };
 
 struct GxGpuIngressContextBank {
@@ -138,8 +137,9 @@ struct GxGpuIngressContextBank {
 	u32 gp0PolylineColorWord = 0u;
 	u32 gp0PolylinePositionWord = 0u;
 	u32 gp0PolylineNextColorWord = 0u;
+	// The words of an image load that has not received all its pixels.
 	size_t commandBufferWordCount = 0u;
-	std::unique_ptr<std::array<u32, GX_GPU_COMMAND_WORD_CAPACITY>> commandBufferWords;
+	std::unique_ptr<std::array<u32, GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT>> commandBufferWords;
 	WordFifo<GX_GPU_COMMAND_FIFO_WORD_CAPACITY> gp0Fifo;
 	WordFifo<GX_GPU_DMA_INGRESS_WORD_CAPACITY> gp0DmaIngress;
 	GxGpuReadbackContext readback;

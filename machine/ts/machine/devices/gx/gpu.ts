@@ -33,13 +33,12 @@ import {
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
 import {
-	GX_GPU_EMPTY_READBACK_PIXEL_BYTES,
 	GX_GPU_COMMAND_CAPACITY,
 	GX_GPU_COMMAND_DRAW_LINE,
 	GX_GPU_COMMAND_DRAW_POLYGON,
 	GX_GPU_COMMAND_DRAW_POLYLINE,
+	GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT,
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
-	GX_GPU_COMMAND_WORD_CAPACITY,
 	GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD,
 	GX_GPU_READBACK_IDLE,
 	GX_GPU_READBACK_PENDING,
@@ -221,7 +220,6 @@ export type GxGpuIngressContextState = {
 	readbackWidth: number;
 	readbackHeight: number;
 	readbackPixelCursor: number;
-	readbackPixelBytes: Uint8Array;
 };
 
 type GxGpuIngressContextBank = {
@@ -427,7 +425,7 @@ export class GxGpu {
 		gp0PolylinePositionWord: 0,
 		gp0PolylineNextColorWord: 0,
 		commandBufferWordCount: 0,
-		commandBufferWords: new Uint32Array(GX_GPU_COMMAND_WORD_CAPACITY),
+		commandBufferWords: new Uint32Array(GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT),
 		gp0Fifo: new WordFifo(GX_GPU_COMMAND_FIFO_WORD_CAPACITY),
 		gp0DmaIngress: new WordFifo(GX_GPU_DMA_INGRESS_WORD_CAPACITY),
 		readback: new GxGpuReadbackContext(),
@@ -681,9 +679,6 @@ export class GxGpu {
 			readbackWidth: context.readback.width,
 			readbackHeight: context.readback.height,
 			readbackPixelCursor: context.readback.pixelCursor,
-			readbackPixelBytes: context.readback.phase === GX_GPU_READBACK_READY
-				? context.readback.pixelBytes.slice(0, context.readback.width * context.readback.height * 2)
-				: GX_GPU_EMPTY_READBACK_PIXEL_BYTES,
 		};
 	}
 
@@ -716,7 +711,6 @@ export class GxGpu {
 		context.readback.width = state.readbackWidth;
 		context.readback.height = state.readbackHeight;
 		context.readback.pixelCursor = state.readbackPixelCursor;
-		context.readback.pixelBytes.set(state.readbackPixelBytes);
 	}
 
 	private storeLiveRegisterContext(context: GxGpuRegisterContextState): void {

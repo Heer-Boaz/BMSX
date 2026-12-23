@@ -44,7 +44,7 @@ GxGpu::GxGpu(
 		m_pcrtc.scanout,
 		m_vramSnapshotBytes) {
 	m_dmaController.connectGpu(*this);
-	m_userIngressContext.commandBufferWords.reset(new std::array<u32, GX_GPU_COMMAND_WORD_CAPACITY>);
+	m_userIngressContext.commandBufferWords.reset(new std::array<u32, GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT>);
 	memory.mapIoRead(IO_GX_GPU_GP0, this, &GxGpu::readGp0Thunk);
 	memory.mapIoWrite(IO_GX_GPU_GP0, this, &GxGpu::writeGp0Thunk, IoWriteStorage::Device);
 	memory.mapIoWriteReady(IO_GX_GPU_GP0, &GxGpu::gp0WriteReadyThunk);
@@ -246,9 +246,6 @@ GxGpuIngressContextState GxGpu::captureIngressContext(const GxGpuIngressContextB
 	state.readbackWidth = context.readback.width;
 	state.readbackHeight = context.readback.height;
 	state.readbackPixelCursor = context.readback.pixelCursor;
-	if (context.readback.phase == GX_GPU_READBACK_READY) {
-		state.readbackPixelBytes.assign(context.readback.pixelBytes.get(), context.readback.pixelBytes.get() + static_cast<size_t>(context.readback.width) * context.readback.height * 2u);
-	}
 	return state;
 }
 
@@ -281,7 +278,6 @@ void GxGpu::restoreIngressContext(GxGpuIngressContextBank& context, const GxGpuI
 	context.readback.width = state.readbackWidth;
 	context.readback.height = state.readbackHeight;
 	context.readback.pixelCursor = state.readbackPixelCursor;
-	std::copy(state.readbackPixelBytes.begin(), state.readbackPixelBytes.end(), context.readback.pixelBytes.get());
 }
 
 void GxGpu::resetTransientContext() {

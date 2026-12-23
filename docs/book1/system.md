@@ -164,7 +164,7 @@ returns.
 |---|---|---|
 | IRQ | FLAGS and MASK start at 0 | Program's FLAGS and MASK restored |
 | DMA | Channels start idle | Program's channels restored and continued |
-| GPU | Empty command and readback buffers | Program's registers, buffers and partial commands restored |
+| GPU | Empty command and readback buffers | Program's registers and partial commands restored; an unread read-back continues from VRAM |
 | PCRTC | Shows the program's picture until the BIOS changes it | Program's display settings restored |
 | GEO | No new job starts | Ready for a new job |
 | Image decoder | Paused | Continues |
