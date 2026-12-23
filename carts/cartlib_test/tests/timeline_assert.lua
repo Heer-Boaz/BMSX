@@ -218,6 +218,17 @@ return {
 			expect(111, 'standing')
 			world.clear()
 		end,
+		a_pingpong_turn_applies_no_frame_again = function()
+			local owner<const> = setmetatable({ id = 'pingpong', applied = '' }, world_object)
+			world_object._initialize(owner)
+			local timelines<const> = timeline_component.new(owner, { clock_mode = 'manual' })
+			timelines:register('swing', { frames = { 1, 2, 3 }, playback_mode = 'pingpong',
+				apply = function(self, frame) self.applied = self.applied .. frame end })
+			timelines:play('swing')
+			-- Each turn holds its end frame for one more advance.
+			for _ = 1, 11 do timelines:advance('swing') end
+			assert(owner.applied == '123212321', owner.applied)
+		end,
 		frame_and_step_outputs = function()
 			local apply<const> = require('cartlib/timeline/apply')
 			local frame<const> = { nested = { [300] = 7 } }

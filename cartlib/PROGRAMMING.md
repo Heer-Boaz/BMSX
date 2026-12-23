@@ -1987,7 +1987,8 @@ may add up movement. The first frame is applied when playback starts. A playback
 started before its timeline tick in the same update, for example by a button or a
 behaviour tree, also applies its second frame in that update. The last frame lasts
 as long as the others: `on_finished` runs one frame later, without another
-`apply`. A state's `update` still runs during that time.
+`apply`. A state's `update` still runs during that time. A `pingpong` playback
+holds its end frame for one more frame at each turn, also without another `apply`.
 
 ## Behaviour-tree work for a number of updates
 

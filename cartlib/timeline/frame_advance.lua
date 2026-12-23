@@ -156,7 +156,7 @@ local advance_frame_pingpong<const> = function(program, self, owner)
 	if current_frame < 0 then
 		current_frame = 0
 		self.direction = 1
-		flags = sample_flag | boundary_turn
+		flags = boundary_turn
 		time_ms = previous_time_ms
 	elseif current_frame > last_frame then
 		current_frame = last_frame
