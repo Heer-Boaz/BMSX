@@ -25,7 +25,6 @@
 		"@webgpu/types": "^0.1.71",
 		"bmsx-hosts": "file:hosts",
 		"bmsx-machine": "file:machine/ts",
-		"canvas": "*",
 		"cartlib": "file:cartlib",
 		"elkjs": "0.12.0",
 		"entities": "^8.1.0",
@@ -76,7 +75,6 @@
 	},
 	"homepage": "https://github.com/Heer-Boaz/BMSX#readme",
 	"allowScripts": {
-		"canvas": true,
 		"esbuild": true
 	},
 	"workspaces": [
