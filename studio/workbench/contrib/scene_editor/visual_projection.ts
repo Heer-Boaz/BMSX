@@ -72,6 +72,7 @@ const SURFACE_NEW: LuaModuleImportTarget = { module: 'cartlib/component/surface_
 const MODEL_NEW: LuaModuleImportTarget = { module: 'cartlib/component/static_model_component', memberPath: ['new'] };
 const MODEL_FACTORY: LuaModuleImportTarget = { module: 'cartlib/component/static_model_component', memberPath: ['factory'] };
 const RECTANGLE_NEW: LuaModuleImportTarget = { module: 'cartlib/component/rectangle_component', memberPath: ['new'] };
+const RECTANGLE_FACTORY: LuaModuleImportTarget = { module: 'cartlib/component/rectangle_component', memberPath: ['factory'] };
 const TEXT_NEW: LuaModuleImportTarget = { module: 'cartlib/text/text_component', memberPath: ['new'] };
 const TEXT_FACTORY: LuaModuleImportTarget = { module: 'cartlib/text/text_component', memberPath: ['factory'] };
 const SPRITE_ANIMATION_FACTORY: LuaModuleImportTarget = { module: 'cartlib/component/sprite_animation_component', memberPath: ['factory'] };
@@ -84,6 +85,7 @@ const TEXT_COMPONENT = { kind: 'text' as const, constructor: TEXT_NEW };
 const FACTORIES = [
 	{ api: SPRITE_FACTORY, component: SPRITE_COMPONENT, animated: false },
 	{ api: MODEL_FACTORY, component: MODEL_COMPONENT, animated: false },
+	{ api: RECTANGLE_FACTORY, component: RECTANGLE_COMPONENT, animated: false },
 	{ api: TEXT_FACTORY, component: TEXT_COMPONENT, animated: false },
 	{ api: SPRITE_ANIMATION_FACTORY, component: SPRITE_COMPONENT, animated: true },
 ] as const;

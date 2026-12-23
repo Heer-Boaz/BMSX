@@ -110,3 +110,22 @@ test('the Scene editor shows the members of the source and writes each edit back
 		assert.equal(details.properties.find((property: any) => property.label === 'oy').value, '40', 'the runner has its new id and starts where the editor put it');
 	});
 });
+
+test('the Scene editor draws the rectangles of a constructor and of a factory', async t => {
+	const f = await startStudio(t);
+	await f.waitForTestFrame();
+	const group = () => f.ide.editor.editorParts.activeGroup.model;
+	f.harness.openLuaSource('scenes/artwork.lua'); await f.frame();
+	await f.clickTab(group().activeTab.id);
+	await f.runPaletteCommand('Scene Editor: Open'); await f.frame();
+	await f.clipboard.writeText('studio_test.artwork'); await f.press('ControlLeft', 'KeyV'); await f.press('Enter');
+	await f.until(() => group().activeTab.kind === 'scene_editor', 'the artwork scene opens');
+	const scene: any = f.ide.editor.mainWorkspace.primary;
+	const rectangles = scene.view.authoring.visualScene.canvas.filter((visual: any) => visual.kind === 'rectangle')
+		.map((visual: any) => [visual.entry.memberId.value, visual.width, visual.height, visual.color, visual.attachment.ox, visual.attachment.oy]);
+	assert.deepEqual(rectangles, [
+		['black_rectangle', 48, 32, 0xff000000, 0, 0],
+		['white_rectangle', 48, 32, 0xffffffff, 0, 0],
+		['bar', 72, 4, 0xff26a3bb, 3, 5],
+	]);
+});
