@@ -14,7 +14,7 @@ import { gxImagePage } from '../tools/gp0_encode';
 import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-sdk/spec/gx/gp0';
 import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
-import { createTextureAtlases, generateRomAssets, getResourcesList, parseImageMeta } from '../tools/convert';
+import { createTextureAtlases, generateRomAssets, getResourcesList, parseAudioMeta, parseImageMeta } from '../tools/convert';
 import { buildCart } from './helpers/cart_build';
 import { encodePng, filledImage } from './helpers/rgba_image';
 import type { ImageResource, Resource, TextureAtlasResource } from '../tools/resource_types';
@@ -111,6 +111,11 @@ test('image annotations retain only semantic collision and atlas metadata', () =
 			pivot: undefined,
 		},
 	);
+});
+
+test('an unknown annotation in an image or audio name is refused with its file', () => {
+	assert.throws(() => parseImageMeta('eila@pivot=botom', 'res/eila@pivot=botom.png'), /'@pivot=botom'.*'res\/eila@pivot=botom\.png'/);
+	assert.throws(() => parseAudioMeta('hit@loop=0', 'res/hit@loop=0.wav'), /'@loop=0'.*'res\/hit@loop=0\.wav'/);
 });
 
 test('palette8 atlas preserves duplicate pens, transparency and independent palettes through IMGDEC', async () => {

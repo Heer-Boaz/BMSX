@@ -18,74 +18,60 @@ import { decodeIndexedPng, decodeRgbaPng } from './png';
 import type { AssetInputs } from './inputs';
 import { packModelAsset } from './model_asset';
 import { prepareModelTextures } from './model_textures';
-import type { collisiontype, ImagePivot, ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
+import type { ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
 import { parseRomDocument } from './rom_data';
 import { GX_TEXTURE_PAGE_PIXELS } from './texture_atlas_contract';
 
-/** The annotations one kind of asset takes in its name: each value is a named group of the pattern. */
-interface AnnotationSyntax {
-	pattern: RegExp;
+/** One annotation an asset name can carry: how it is written, and what its captured values set. */
+interface Annotation<Meta> {
 	usage: string;
+	pattern: RegExp;
+	read(...values: string[]): Partial<Meta>;
 }
 
-/** Splits an asset name at each `@` into the name itself and the values of its annotations. */
-function readAnnotations(assetName: string, filepath: string, { pattern, usage }: AnnotationSyntax) {
+/** Splits an asset name at each `@` into the name itself and the metadata its annotations set. */
+function readAnnotations<Meta>(assetName: string, filepath: string, known: readonly Annotation<Meta>[], defaults: Meta): Meta & { sanitizedName: string } {
 	const [sanitizedName, ...annotations] = assetName.split('@');
-	const values: Record<string, string | undefined> = {};
-	for (const annotation of annotations) {
-		const match = pattern.exec(annotation);
-		if (!match) throw new Error(`Unknown annotation '@${annotation}' in the name of '${filepath}'. Known here: ${usage}.`);
-		for (const [key, value] of Object.entries(match.groups!)) {
-			if (value !== undefined) values[key] = value;
-		}
+	const meta = { ...defaults, sanitizedName };
+	for (const text of annotations) {
+		const annotation = known.find(({ pattern }) => pattern.test(text));
+		if (!annotation) throw new Error(`Unknown annotation '@${text}' in the name of '${filepath}'. Known here: ${known.map(({ usage }) => usage).join(', ')}.`);
+		Object.assign(meta, annotation.read(...annotation.pattern.exec(text)!.slice(1)));
 	}
-	return { sanitizedName, values };
+	return meta;
 }
 
-const AUDIO_ANNOTATIONS: AnnotationSyntax = {
-	pattern: /^(?:(?<music>m)|p=(?<priority>\d+)|l=(?<loop>\d+(?:[.,]\d+)?)(?:,(?<loopEnd>\d+(?:[.,]\d+)?))?)$/,
-	usage: '@m, @p=<priority>, @l=<start>[,<end>]',
-};
+const seconds = (value: string) => parseFloat(value.replace(',', '.'));
 
-/** The name and metadata in an audio file's asset name; loop points are in seconds. */
+const AUDIO_ANNOTATIONS: readonly Annotation<AudioMeta>[] = [
+	{ usage: '@m', pattern: /^m$/, read: () => ({ audiotype: 'music' }) },
+	{ usage: '@p=<priority>', pattern: /^p=(\d+)$/, read: priority => ({ priority: parseInt(priority) }) },
+	{ usage: '@l=<start>', pattern: /^l=(\d+(?:[.,]\d+)?)$/, read: start => ({ loop: seconds(start) }) },
+	{ usage: '@l=<start>,<end>', pattern: /^l=(\d+(?:[.,]\d+)?),(\d+(?:[.,]\d+)?)$/, read: (start, end) => ({ loop: seconds(start), loopEnd: seconds(end) }) },
+];
+
 export function parseAudioMeta(assetName: string, filepath: string): { sanitizedName: string, audiometa: AudioMeta } {
-	const { sanitizedName, values } = readAnnotations(assetName, filepath, AUDIO_ANNOTATIONS);
-	const seconds = (value: string | undefined) => value === undefined ? undefined : parseFloat(value.replace(',', '.'));
-	return {
-		sanitizedName,
-		audiometa: {
-			audiotype: values.music ? 'music' : 'sfx',
-			priority: values.priority === undefined ? 0 : parseInt(values.priority),
-			loop: seconds(values.loop),
-			loopEnd: seconds(values.loopEnd),
-		},
-	};
+	const { sanitizedName, ...audiometa } = readAnnotations(assetName, filepath, AUDIO_ANNOTATIONS, { audiotype: 'sfx', priority: 0 });
+	return { sanitizedName, audiometa };
 }
 
 /** `@atlas=none`: the pixels only shape collision; neither they nor an image record enter the ROM. */
 const NO_ATLAS = 'none';
 
-const IMAGE_ANNOTATIONS: AnnotationSyntax = {
-	pattern: /^(?:atlas=(?<atlas>[a-z0-9_-]+)|(?<palette8>palette8)|(?<collision>cc|cx)|pivot=(?<pivot>bottom|center))$/,
-	usage: '@atlas=<name>, @palette8, @cc, @cx, @pivot=bottom, @pivot=center',
-};
+type ImageAnnotations = Pick<ImageResource, 'collisionType' | 'palette8' | 'pivot'> & { targetAtlasName: string | undefined };
 
 // File annotations describe independent choices: collision, residency, index ownership and origin.
-export function parseImageMeta(assetName: string, filepath: string): {
-	sanitizedName: string,
-	collisionType: collisiontype,
-	targetAtlasName: string | undefined,
-	palette8: boolean,
-	pivot: ImagePivot | undefined,
-} {
-	const { sanitizedName, values } = readAnnotations(assetName, filepath, IMAGE_ANNOTATIONS);
-	return {
-		sanitizedName,
-		collisionType: values.collision === 'cc' ? 'concave' : values.collision === 'cx' ? 'convex' : 'aabb',
-		targetAtlasName: values.atlas,
-		palette8: values.palette8 !== undefined,
-		pivot: values.pivot as ImagePivot | undefined,
-	};
+const IMAGE_ANNOTATIONS: readonly Annotation<ImageAnnotations>[] = [
+	{ usage: '@atlas=<name>', pattern: /^atlas=([a-z0-9_-]+)$/, read: targetAtlasName => ({ targetAtlasName }) },
+	{ usage: '@palette8', pattern: /^palette8$/, read: () => ({ palette8: true }) },
+	{ usage: '@cc', pattern: /^cc$/, read: () => ({ collisionType: 'concave' }) },
+	{ usage: '@cx', pattern: /^cx$/, read: () => ({ collisionType: 'convex' }) },
+	{ usage: '@pivot=bottom', pattern: /^pivot=bottom$/, read: () => ({ pivot: 'bottom' }) },
+	{ usage: '@pivot=center', pattern: /^pivot=center$/, read: () => ({ pivot: 'center' }) },
+];
+
+export function parseImageMeta(assetName: string, filepath: string) {
+	return readAnnotations(assetName, filepath, IMAGE_ANNOTATIONS, { collisionType: 'aabb', targetAtlasName: undefined, palette8: false, pivot: undefined });
 }
 
 function flipPolygons(polys: Polygon[], flipH: boolean, flipV: boolean, imgW: number, imgH: number): Polygon[] {
