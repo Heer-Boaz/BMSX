@@ -74,10 +74,6 @@ export function runtimeDebuggerExecutionIntent(state: SourceExecutionState): Hos
 		? HostExecutionIntent.Workbench : HostExecutionIntent.Game;
 }
 
-export function runtimeDebuggerExecutionRequested(state: SourceExecutionState): boolean {
-	return runtimeDebuggerExecutionIntent(state) !== HostExecutionIntent.None;
-}
-
 export function interruptRuntimeDebuggerExecution(state: SourceExecutionState): void {
 	state.executionRevision++;
 	state.executionContext = undefined;

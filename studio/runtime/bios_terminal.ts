@@ -1,12 +1,12 @@
 import type { Input } from 'bmsx-hosts/common/input/manager';
 import type { HostExecutionControl } from 'bmsx-hosts/common/execution_control';
-import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from 'bmsx-spec/bmsx/io';
 import { ALL_EXECUTION_DOMAINS_MASK } from 'bmsx-spec/blua32/execution_domain';
 import { showEditorWarningBanner } from '../common/feedback_state';
 import { extractErrorMessage } from '../common/errors';
+import type { RuntimeConsole } from './console';
 import { pushRuntimeDebuggerControlPlan, type RuntimeDebuggerState } from './debugger_state';
 import { RuntimeDebuggerPlanResult, type RuntimeDebuggerControlPlan } from './debugger_plans';
 import type { RuntimeFaultState } from './fault_state';
@@ -25,14 +25,10 @@ export class BiosTerminal implements RuntimeDebuggerControlPlan {
 	public constructor(private readonly runtime: Runtime, private readonly input: Input,
 		private readonly guest: SuspendedGuestSession, private readonly debuggerState: RuntimeDebuggerState,
 		private readonly tasks: RuntimeTaskQueue, private readonly execution: HostExecutionControl,
-		private readonly rewind: HostRewind, private readonly fault: RuntimeFaultState) {}
+		private readonly fault: RuntimeFaultState, private readonly console: RuntimeConsole) {}
 
 	public get active(): boolean { return this.phase !== TerminalPhase.Closed; }
-	public get canOpen(): boolean {
-		return this.active || this.tasks.mutationReady && !this.rewind.active && !this.execution.launchPending
-			&& !this.execution.frameStepPending && this.fault.hostFrameFailure === undefined
-			&& !this.debuggerState.plans.controlActive && this.debuggerState.executionContext === undefined;
-	}
+	public get canOpen(): boolean { return this.active || this.console.idle; }
 	public open(): void {
 		if (this.active) {
 			this.resume();

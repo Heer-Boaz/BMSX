@@ -4,9 +4,10 @@ import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/ex
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
-import type { SourceExecutionState } from './debugger_state';
-import type { RuntimeFaultState } from './fault_state';
-import type { RuntimeFrameNavigation } from './frame_navigation';
+import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type SourceExecutionState } from './debugger_state';
+import { hasActiveRuntimeFault, type RuntimeFaultState } from './fault_state';
+import { RuntimeFrameNavigation } from './frame_navigation';
+import type { SuspendedGuestSession } from './suspended_guest';
 
 /**
  * pending: a launch or another machine task has yet to finish. bios: the cart has not loaded its modules yet, or
@@ -16,6 +17,7 @@ export type ConsoleState = 'failed' | 'pending' | 'reviewing' | 'faulted' | 'sto
 
 /** One physical console: what it is doing, and the jobs that take turns on it. */
 export class RuntimeConsole {
+	public readonly navigation: RuntimeFrameNavigation;
 	private lastJob: Promise<unknown> = Promise.resolve();
 	private frame: PromiseWithResolvers<void> | undefined;
 	public constructor(
@@ -25,12 +27,14 @@ export class RuntimeConsole {
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
 		private readonly rewind: HostRewind,
-		private readonly navigation: RuntimeFrameNavigation,
-	) {}
+		guest: SuspendedGuestSession,
+	) {
+		this.navigation = new RuntimeFrameNavigation(runtime, execution, rewind, tasks, debuggerState, fault, guest, this);
+	}
 
 	public get state(): ConsoleState {
 		const { fault, tasks, execution } = this;
-		if (fault.hostFrameFailure !== undefined || tasks.failure !== undefined) return 'failed';
+		if (this.failure !== undefined) return 'failed';
 		if (!tasks.mutationReady) return 'pending';
 		// No task is left to end this launch: it was rejected.
 		if (execution.launchPending) return 'failed';
@@ -48,13 +52,54 @@ export class RuntimeConsole {
 		return executionAddressSpace.domainIdOf(program) === CART_EXECUTION_DOMAIN_ID
 			&& program !== executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID)!.startupFunctionAddress;
 	}
-	/** A guest call, debugger run or frame step holds the CPU. */
+	/** A guest call, debugger run or history move holds the machine. After Continue the game just plays on. */
 	public get occupied(): boolean {
-		return this.debuggerState.plans.controlActive || this.debuggerState.executionContext !== undefined || this.execution.frameStepPending;
+		const { plans, source, executionContext } = this.debuggerState;
+		return plans.controlActive || source.stepping || executionContext === 'workbench'
+			|| this.navigation.active !== undefined || this.rewind.seeking || this.rewind.playing;
+	}
+	/** Nothing in the host keeps the machine from running: no task, launch, host pause or failure. */
+	public get ready(): boolean {
+		return this.tasks.ready && !this.execution.frameStepBlocked && this.fault.hostFrameFailure === undefined;
+	}
+	/** The machine is live and nothing holds it: a call or the BIOS Terminal can take it. */
+	public get idle(): boolean {
+		switch (this.state) {
+			case 'faulted': case 'stopped': case 'bios': case 'cart': return !this.occupied;
+			default: return false;
+		}
 	}
 	/** Guest functions can be called in the cart. */
 	public get callable(): boolean {
-		return !this.occupied && (this.state === 'cart' || this.state === 'stopped' && this.runtime.machine.cpu.activeExecutionDomain() !== SYSTEM_EXECUTION_DOMAIN_ID);
+		return this.idle && (this.state === 'cart' || this.state === 'stopped' && this.runtime.machine.cpu.activeExecutionDomain() !== SYSTEM_EXECUTION_DOMAIN_ID);
+	}
+
+	/** Why the host's own work ended. Only a reboot recovers from it. */
+	public get failure(): string | undefined {
+		return this.tasks.failure !== undefined ? String(this.tasks.failure.error)
+			: this.fault.hostFrameFailure !== undefined ? 'host-frame-failed' : undefined;
+	}
+	/** No task or GPU work is left: an operation can report its result. */
+	public get settled(): boolean {
+		const { gxGpu } = this.runtime.machine;
+		return this.tasks.ready && !gxGpu.backendServicePending() && !gxGpu.backendServiceBlocksMachine();
+	}
+	/** The debugger or the workbench holds the running code. */
+	public get paused(): boolean { return this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended; }
+	/** The machine is published where it stands, also mid-frame. */
+	public get held(): boolean { return this.paused || hasActiveRuntimeFault(this.fault, this.runtime); }
+	/** The transport can change the pause. A call has its own pause, and a frame step ends by itself. */
+	public get pausable(): boolean {
+		if (!this.tasks.ready || this.debuggerState.plans.controlActive || this.navigation.active !== undefined) return false;
+		return this.state !== 'failed' && this.state !== 'faulted';
+	}
+
+	/** The call that the workbench started can be paused and continued. */
+	public get callControllable(): boolean { return this.tasks.ready && this.debuggerState.plans.workbenchControlActive; }
+	public setCallPaused(paused: boolean): void {
+		if (!paused && this.debuggerState.source.stop !== undefined) resumeRuntimeDebugger(this.debuggerState, RuntimeDebuggerResumeMode.Continue);
+		else this.debuggerState.plans.setControlSuspended(paused);
+		if (!paused) this.execution.requestExecution(false);
 	}
 
 	/** Runs a job after the earlier ones and the machine's pending tasks. A reboot takes no turn: it ends the running job. */

@@ -6,8 +6,7 @@ import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { RuntimeConsole } from '../../../runtime/console';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
-import type { RuntimeFaultState } from '../../../runtime/fault_state';
-import { pushRuntimeDebuggerControlPlan, resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type SourceExecutionState } from '../../../runtime/debugger_state';
+import { pushRuntimeDebuggerControlPlan, type SourceExecutionState } from '../../../runtime/debugger_state';
 import { RuntimeDeviceSettlementPlan } from '../../../runtime/device_settlement';
 import { scheduleRuntimeGuestCall, type RuntimeGuestCall } from '../../../runtime/guest_call';
 import type { PreparedLuaLiteral } from '../../../runtime/lua_literal';
@@ -60,17 +59,15 @@ export class ActorExecutionService {
 	private readonly tree = new ActorRuntimeTree();
 	public constructor(private readonly runtime: Runtime, private readonly sources: RuntimeInstalledSourceState,
 		private readonly guest: SuspendedGuestSession, private readonly debuggerState: SourceExecutionState,
-		private readonly fault: RuntimeFaultState, private readonly tasks: RuntimeTaskQueue,
+		private readonly tasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl, private readonly console: RuntimeConsole) {}
 
 	public get canExecute(): boolean { return !this.closing && this.active === undefined && this.console.callable; }
-	public get canControl(): boolean {
-		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive && this.fault.faultSnapshot === null;
-	}
+	public get canControl(): boolean { return this.active !== undefined && this.console.callControllable; }
 	public canExecuteIn(domain: ResourceDomain): boolean {
 		return this.canExecute && domain === this.runtime.machine.cpu.activeExecutionDomain();
 	}
-	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
+	public get paused(): boolean { return this.console.paused; }
 	public observe(operation: ActorExecutionOperation) {
 		return { id: operation.id, invoked: operation.invoked, revoked: operation.revoked,
 			status: operation.result?.status ?? operation.status, values: operation.result?.values ?? [], tags: operation.result?.tags ?? [],
@@ -233,24 +230,20 @@ export class ActorExecutionService {
 		}
 		if (!paused && !this.canControl) throw new Error('Actor control is unavailable during recovery.');
 		operation.controlVersion++;
-		if (!paused && this.debuggerState.source.stop !== undefined) {
-			resumeRuntimeDebugger(this.debuggerState, RuntimeDebuggerResumeMode.Continue);
-		} else this.debuggerState.plans.setControlSuspended(paused);
-		if (!paused) this.execution.requestExecution(false);
+		this.console.setCallPaused(paused);
 		operation.executionRevision = this.execution.revision;
 		this.afterHostFrame();
 	}
 	public afterHostFrame(): void {
 		const operation = this.active;
 		if (operation === undefined || operation.status === 'queued') return;
-		if (this.fault.hostFrameFailure !== undefined || this.tasks.failure !== undefined) {
-			this.finish(operation, { status: 'host-error', values: [], tags: [], reason: this.tasks.failure !== undefined
-				? String(this.tasks.failure.error) : 'Host execution failed.' }); return;
+		const { failure } = this.console;
+		if (failure !== undefined) {
+			this.finish(operation, { status: 'host-error', values: [], tags: [], reason: failure }); return;
 		}
 		if (operation.outcome !== undefined) {
 			// Publish return only after the host settles GPU work and the recording checkpoint.
-			const gpu = this.runtime.machine.gxGpu;
-			if (this.tasks.ready && !gpu.backendServicePending() && !gpu.backendServiceBlocksMachine()) this.finish(operation, operation.outcome);
+			if (this.console.settled) this.finish(operation, operation.outcome);
 			return;
 		}
 		const status = this.paused ? 'paused' : 'running';

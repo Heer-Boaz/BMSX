@@ -10,12 +10,12 @@ import { createHostServices } from 'bmsx-hosts/common/host_machine';
 import type { SystemOutputLog } from 'bmsx-hosts/common/system_output_log';
 import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
 import type { BuiltFixtureProgram } from '../testing/fixture_media';
-import { createRuntimeFaultState, hasActiveRuntimeFault, readSupervisorFaultReport } from '../runtime/fault_state';
+import { createRuntimeFaultState, readSupervisorFaultReport } from '../runtime/fault_state';
 import { createSourceExecutionState, runtimeDebuggerExecutionIntent, willExecuteRuntimeDebuggerPlan, didExecuteRuntimeDebuggerPlan,
 	didFaultRuntimeDebuggerPlan, discardRuntimeDebuggerPlans, type SourceExecutionState } from '../runtime/debugger_state';
 import { RuntimeDebuggerExecution } from '../runtime/debugger_execution';
 import { RuntimeConsole } from '../runtime/console';
-import { RuntimeFrameNavigation } from '../runtime/frame_navigation';
+import type { RuntimeFrameNavigation } from '../runtime/frame_navigation';
 import { TestDebuggerSources } from '../testing/debugger_sources';
 import { type Blua32InstalledMedia } from '../runtime/sources';
 import { generateUuid } from '../common/uuid';
@@ -73,15 +73,12 @@ export class PlayRuntimeSession implements PlaySession {
 			if (this.ready) this.debugger.source.install(this.currentBlua32Media, this.debugSources.pcs);
 		});
 		this.debugger = createSourceExecutionState(runtime, this.currentBlua32Media, this.debugSources.pcs);
-		this.navigation = new RuntimeFrameNavigation(runtime, this.execution, this.rewind, this.tasks, this.debugger, this.fault, this.guest);
+		const console = new RuntimeConsole(runtime, this.debugger, this.fault, this.tasks, this.execution, this.rewind, this.guest);
+		this.navigation = console.navigation;
 		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, this.execution, this.rewind,
-			this.tasks, this.fault, this.guest, this.navigation);
-		this.actorExecution = new ActorExecutionService(runtime, this, this.guest, this.debugger, this.fault, this.tasks, this.execution,
-			new RuntimeConsole(runtime, this.debugger, this.fault, this.tasks, this.execution, this.rewind, this.navigation));
-		this.transport = new RuntimeTransport(runtime, this.execution, this.rewind, this.navigation, control => this.ready && this.tasks.ready
-			&& !this.execution.frameStepPending && (control === 'requested-pause' || this.debugger.source.stop === undefined)
-			&& !this.debugger.plans.controlActive,
-			() => this.debugger.source.stop !== undefined || this.debugger.plans.controlSuspended || hasActiveRuntimeFault(this.fault, runtime));
+			this.tasks, this.fault, this.guest, console);
+		this.actorExecution = new ActorExecutionService(runtime, this, this.guest, this.debugger, this.tasks, this.execution, console);
+		this.transport = new RuntimeTransport(runtime, this.execution, this.rewind, this.navigation, console, () => this.ready);
 		this.evidence = new PlayEvidence(runtime, () => this.fixture.readContext());
 		this.fixture = new PlayFixture(target, target.input.fixture, program, this.evidence, budgets);
 		runtime.onStateRestored = origin => {

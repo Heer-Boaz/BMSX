@@ -32,10 +32,7 @@ import { type RuntimeSourceState } from '../runtime/sources';
 import type { RuntimeFaultState } from '../runtime/fault_state';
 import type { OverlayRenderer } from '../runtime/overlay_renderer';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
-import {
-	resumeRuntimeDebugger, RuntimeDebuggerResumeMode,
-	type RuntimeDebuggerState,
-} from '../runtime/debugger_state';
+import type { RuntimeConsole } from '../runtime/console';
 import { deactivateEditor } from '../workbench/overlay_modes';
 import { inputFocus, type FocusCommandInvocation, type InputFocusTarget } from '../input/focus';
 import { showServerConnection } from '../workbench/contrib/server/connection';
@@ -65,7 +62,7 @@ export class IdeCommandController {
 		private readonly editor: CartEditor,
 		private readonly sources: RuntimeSourceState,
 		private readonly fault: RuntimeFaultState,
-		private readonly debuggerState: RuntimeDebuggerState,
+		private readonly console: RuntimeConsole,
 		private readonly boots: BootService,
 		private readonly runtimeTasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
@@ -273,10 +270,7 @@ export class IdeCommandController {
 				openObservedConversation(group, this.editor.observedConversation, part.quickInput);
 				return;
 			case 'debugEvaluation':
-				if (this.debuggerState.plans.controlSuspended && this.debuggerState.source.stop !== undefined) {
-					resumeRuntimeDebugger(this.debuggerState, RuntimeDebuggerResumeMode.Continue);
-				} else this.debuggerState.plans.setControlSuspended(!this.debuggerState.plans.controlSuspended);
-				if (!this.debuggerState.plans.controlSuspended) this.execution.requestExecution(false);
+				this.console.setCallPaused(!this.console.paused);
 				return;
 			case 'editors.closeAll': void this.editor.editorParts.closeEditors({ kind: 'workspace' }, target); return;
 			case 'pause': {
@@ -517,7 +511,7 @@ export class IdeCommandController {
 			case 'conversations.history':
 				return this.editor.observedConversation.available && !this.editor.observedConversation.pending;
 			case 'debugEvaluation':
-				return this.runtimeTasks.ready && this.debuggerState.plans.workbenchControlActive && this.fault.faultSnapshot === null;
+				return this.console.callControllable && this.fault.faultSnapshot === null;
 			case 'editors.closeAll': return this.editor.editorParts.canCloseEditors({ kind: 'workspace' });
 			case 'openEditors': return true;
 			case 'pause':
@@ -604,7 +598,7 @@ export class IdeCommandController {
 			case 'runtime.toggleTimeline': return group.timeline.requested;
 			case 'gameView.togglePanel': return this.editor.gamePanel.enabled;
 			case 'debugEvaluation':
-				return this.debuggerState.plans.controlSuspended;
+				return this.console.callControllable && this.console.paused;
 			case 'pause':
 				return this.runTargets.selected?.transport.execution.userPaused === true;
 			case 'resources':

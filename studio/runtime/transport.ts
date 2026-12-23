@@ -1,6 +1,7 @@
 import { HostExecutionIntent, HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
+import type { RuntimeConsole } from './console';
 import type { RuntimeFrameNavigation } from './frame_navigation';
 
 /** Playback intent and finite navigation of one explicit physical target. Views own only their focus/projection. */
@@ -9,18 +10,17 @@ export class RuntimeTransport {
 	private retirementListeners: Set<() => void> | undefined;
 	public constructor(public readonly runtime: Runtime, public readonly execution: HostExecutionControl,
 		public readonly rewind: HostRewind, public readonly navigation: RuntimeFrameNavigation,
-		private readonly canControl: (control: 'requested-pause' | 'playback') => boolean,
-		private readonly stoppedFrame: () => boolean) {}
+		private readonly console: RuntimeConsole, private readonly admitted: () => boolean) {}
 	public get state(): 'SEEKING' | 'PAUSED' | 'REPLAY' | 'LIVE' {
 		if (this.rewind.seeking) return 'SEEKING';
-		if (this.stoppedFrame()) return 'PAUSED';
+		if (this.console.held) return 'PAUSED';
 		const completingTick = this.execution.userPaused && !this.runtime.admitVideoBoundaryMutation();
 		if (this.execution.executionBlocked(HostExecutionIntent.None, completingTick) || this.rewind.active && !this.rewind.playing) return 'PAUSED';
 		return this.rewind.active ? 'REPLAY' : 'LIVE';
 	}
 	public get available(): boolean { return !this.retired; }
-	public get requestedPauseEnabled(): boolean { return !this.retired && this.canControl('requested-pause') && !this.rewind.seeking; }
-	public get playbackEnabled(): boolean { return !this.retired && this.canControl('playback') && !this.rewind.seeking; }
+	public get requestedPauseEnabled(): boolean { return !this.retired && this.admitted() && this.console.pausable && !this.rewind.seeking; }
+	public get playbackEnabled(): boolean { return this.requestedPauseEnabled && this.console.state !== 'stopped'; }
 	public onDidRetire(listener: () => void): () => void {
 		const listeners = this.retirementListeners ??= new Set();
 		listeners.add(listener);

@@ -5,9 +5,9 @@ import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { ExecutionDomainId } from 'bmsx-spec/blua32/execution_domain';
 import { interruptRuntimeDebuggerExecution, resumeRuntimeDebugger, RuntimeDebuggerStopReason, type SourceExecutionState, type RuntimeDebuggerState } from './debugger_state';
+import type { RuntimeConsole } from './console';
 import type { RuntimeDebuggerControlPlan, RuntimeDebuggerExecutionContext } from './debugger_plans';
 import type { RuntimeFaultState } from './fault_state';
-import type { RuntimeFrameNavigation } from './frame_navigation';
 import type { SuspendedGuestSession } from './suspended_guest';
 
 type Position = { cycles: number; videoTick: number };
@@ -47,18 +47,21 @@ export class RuntimeDebuggerExecution<TState extends SourceExecutionState = Runt
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly fault: RuntimeFaultState,
 		private readonly guest: SuspendedGuestSession,
-		private readonly navigation: RuntimeFrameNavigation,
+		private readonly console: RuntimeConsole,
 	) {}
 
 	public canResume(mode: SourceExecutionMode): boolean {
-		const state = this.state, plans = state.plans;
-		return !this.closing && this.active === undefined && this.tasks.ready && !this.execution.frameStepBlocked
-			&& !this.execution.frameStepPending && this.navigation.active === undefined && !this.rewind.active
-			&& this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& (!plans.controlActive || plans.honorUserStops && (state.source.stop !== undefined || plans.controlSuspended))
-			&& (state.source.stop !== undefined || this.execution.paused || plans.controlSuspended)
-			&& (mode === 'continue' || state.source.stop !== undefined)
-			&& (mode !== 'out' || state.source.canStepOut);
+		const { source, plans } = this.state, { state, paused, occupied, ready } = this.console;
+		if (this.closing || this.active !== undefined || !ready) return false;
+		// A history review and a fault each have their own way on.
+		if (state === 'reviewing' || state === 'faulted') return false;
+		// A paused call continues here, unless it never stops for the user.
+		if (plans.controlActive ? !paused || !plans.honorUserStops : occupied) return false;
+		switch (mode) {
+			case 'continue': return paused || this.execution.paused;
+			case 'out': return source.canStepOut;
+			default: return source.stop !== undefined;
+		}
 	}
 	public resume(mode: SourceExecutionMode, context: RuntimeDebuggerExecutionContext, signal?: AbortSignal): SourceExecutionOperation {
 		signal?.throwIfAborted();
@@ -126,9 +129,10 @@ export class RuntimeDebuggerExecution<TState extends SourceExecutionState = Runt
 		this.beforeHostFrame();
 		const operation = this.active;
 		if (operation === undefined) return;
-		if (this.tasks.failure !== undefined || this.fault.hostFrameFailure !== undefined) {
+		const { failure } = this.console;
+		if (failure !== undefined) {
 			this.suspend(operation);
-			this.stopped(operation, 'failed', this.tasks.failure !== undefined ? String(this.tasks.failure.error) : 'host-frame-failed');
+			this.stopped(operation, 'failed', failure);
 			this.finish(operation); return;
 		}
 		if (operation.outcome === undefined) {
@@ -146,8 +150,7 @@ export class RuntimeDebuggerExecution<TState extends SourceExecutionState = Runt
 				this.stopped(operation, 'stopped', 'host-paused');
 			}
 		}
-		const gpu = this.runtime.machine.gxGpu;
-		if (operation.outcome !== undefined && this.tasks.ready && !gpu.backendServicePending() && !gpu.backendServiceBlocksMachine()) this.finish(operation);
+		if (operation.outcome !== undefined && this.console.settled) this.finish(operation);
 	}
 	private finish(operation: SourceExecutionOperation): void {
 		this.active = undefined;

@@ -5,8 +5,7 @@ import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import { isTruthy, valueBool, valueInteger, valueString, valueTable, valueThread } from 'bmsx-machine/machine/cpu/values/value';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { RuntimeConsole } from './console';
-import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
-import type { RuntimeFaultState } from './fault_state';
+import type { RuntimeDebuggerState } from './debugger_state';
 import { scheduleRuntimeGuestCall } from './guest_call';
 import { readRuntimeLuaModuleExport, runtimeLuaFrameScopes, type RuntimeLuaFrameBinding } from './lua_inspection';
 import type { RuntimeSourceState } from './sources';
@@ -57,7 +56,6 @@ export class RuntimeLuaEvaluation {
 		private readonly sources: RuntimeSourceState,
 		private readonly guest: SuspendedGuestSession,
 		private readonly debuggerState: RuntimeDebuggerState,
-		private readonly fault: RuntimeFaultState,
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
 		private readonly console: RuntimeConsole,
@@ -65,7 +63,7 @@ export class RuntimeLuaEvaluation {
 
 	/** Lua also runs above the monitor of a faulted cart. */
 	public get canEvaluate(): boolean {
-		return !this.closed && this.active === undefined && (this.console.callable || !this.console.occupied && this.console.state === 'faulted');
+		return !this.closed && this.active === undefined && (this.console.callable || this.console.idle && this.console.state === 'faulted');
 	}
 	public frameContext(frame: RuntimeStackTraceFrame): LuaFrameContext {
 		const stop = this.debuggerState.source.stop;
@@ -76,10 +74,7 @@ export class RuntimeLuaEvaluation {
 		const stop = this.debuggerState.source.stop;
 		return context === 'cart' || context === 'session' || stop !== undefined && context.stopId === stop.id && stop.media === this.sources.currentBlua32Media;
 	}
-	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
-	public get canToggleExecution(): boolean {
-		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive;
-	}
+	public get canToggleExecution(): boolean { return this.active !== undefined && this.console.callControllable; }
 	public setPaused(operation: LuaEvaluation, paused: boolean): void {
 		if (this.active !== operation) throw new Error('Lua evaluation is no longer active.');
 		if (operation.outcome !== undefined) throw new Error('Lua evaluation has returned and is settling machine work.');
@@ -90,11 +85,7 @@ export class RuntimeLuaEvaluation {
 		}
 		if (!paused && !this.canToggleExecution) throw new Error('Lua control is unavailable during machine recovery.');
 		operation.controlVersion++;
-		const plans = this.debuggerState.plans;
-		if (!paused && this.debuggerState.source.stop !== undefined) {
-			resumeRuntimeDebugger(this.debuggerState, RuntimeDebuggerResumeMode.Continue);
-		} else plans.setControlSuspended(paused);
-		if (!paused) this.execution.requestExecution(false);
+		this.console.setCallPaused(paused);
 		operation.executionRevision = this.execution.revision;
 		this.afterHostFrame();
 	}
@@ -103,20 +94,19 @@ export class RuntimeLuaEvaluation {
 	public afterHostFrame(): void {
 		const operation = this.active;
 		if (operation === undefined) return;
-		if (this.fault.hostFrameFailure !== undefined || this.tasks.failure !== undefined) {
-			this.finish(operation, { status: 'host-error', values: [this.tasks.failure !== undefined
-				? String(this.tasks.failure.error) : 'Host execution failed; use the debugger recovery controls.'] });
+		const { failure } = this.console;
+		if (failure !== undefined) {
+			this.finish(operation, { status: 'host-error', values: [failure] });
 			return;
 		}
 		if (operation.outcome !== undefined) {
 			// Guest return precedes plan retirement and its new history checkpoint.
 			// Keep admission until the host has settled both, just like source stepping.
-			const gpu = this.runtime.machine.gxGpu;
-			if (this.tasks.ready && !gpu.backendServicePending() && !gpu.backendServiceBlocksMachine()) this.finish(operation, operation.outcome);
+			if (this.console.settled) this.finish(operation, operation.outcome);
 			return;
 		}
 		if (operation.status === 'queued') return;
-		const status = this.paused ? 'paused' : 'running';
+		const status = this.console.paused ? 'paused' : 'running';
 		if (operation.status === status) return;
 		operation.status = status;
 		for (const listener of operation.listeners) listener();

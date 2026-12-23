@@ -437,7 +437,7 @@ export class RuntimeCartEditor implements CartEditor {
 		});
 		this.luaEvaluation = luaEvaluation;
 		const behaviorSources = workbench.behaviorSources;
-		this.terminal = new BiosTerminal(runtime, input, guest, debuggerState, runtimeTasks, execution, rewind, fault);
+		this.terminal = new BiosTerminal(runtime, input, guest, debuggerState, runtimeTasks, execution, fault, workbench.console);
 		this.tools = workbench.tools;
 		this.tools.revealTestRun = run => this.scenarioLab.revealRun(run, this.editorParts.activeGroup);
 		this.assistant = new AssistantConversation(editorTextModelService, sources, this.tools, connectAssistant);
@@ -468,7 +468,7 @@ export class RuntimeCartEditor implements CartEditor {
 			this,
 			sources,
 			fault,
-			debuggerState,
+			workbench.console,
 			boots,
 			runtimeTasks,
 			execution,

@@ -17,9 +17,9 @@ import type { EditorTextModelService } from '../editor/model/model_service';
 import { createRuntimeDebuggerState, discardRuntimeDebuggerPlans, resetRuntimeDebuggerExecution, type RuntimeDebuggerState } from '../runtime/debugger_state';
 import { RuntimeDebuggerExecution } from '../runtime/debugger_execution';
 import { RuntimeEventHistory } from '../runtime/event_history';
-import { clearFaultSnapshot, createRuntimeFaultState, hasActiveRuntimeFault } from '../runtime/fault_state';
+import { clearFaultSnapshot, createRuntimeFaultState } from '../runtime/fault_state';
 import { RuntimeConsole } from '../runtime/console';
-import { RuntimeFrameNavigation } from '../runtime/frame_navigation';
+import type { RuntimeFrameNavigation } from '../runtime/frame_navigation';
 import { RuntimeGpuHistory } from '../runtime/gpu_history';
 import { RuntimeGteHistory } from '../runtime/gte_history';
 import { RuntimeInspectionService } from '../runtime/inspection';
@@ -146,22 +146,18 @@ export class StudioWorkbench {
 		this.directories = options.workspaceFiles === undefined ? undefined : new WorkspaceDirectoryModel(options.workspaceFiles, sources.catalog);
 		this.boots = new BootService(models, sources, this.fault, runtime, runtimeTasks, execution, audioOutput);
 		this.diagnostics = new ResourceDiagnosticsService(models, sources, clock, runtime.model.ramBytes, options.createProgramCheckEngine);
-		this.frameNavigation = new RuntimeFrameNavigation(runtime, execution, rewind, runtimeTasks, this.debugger, this.fault, this.guest);
-		this.console = new RuntimeConsole(runtime, this.debugger, this.fault, runtimeTasks, execution, rewind, this.frameNavigation);
-		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, this.console);
-		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, this.fault, runtimeTasks, execution, this.console);
-		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.frameNavigation);
-		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, control => runtimeTasks.ready
-			&& !execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& (control === 'requested-pause' || this.debugger.source.stop === undefined)
-			&& !this.debugger.plans.controlActive && !this.scenarioRuns.active,
-			() => this.debugger.source.stop !== undefined || this.debugger.plans.controlSuspended || hasActiveRuntimeFault(this.fault, runtime));
+		this.console = new RuntimeConsole(runtime, this.debugger, this.fault, runtimeTasks, execution, rewind, this.guest);
+		this.frameNavigation = this.console.navigation;
+		this.luaEvaluation = new RuntimeLuaEvaluation(runtime, sources, this.guest, this.debugger, runtimeTasks, execution, this.console);
+		this.actorExecution = new ActorExecutionService(runtime, sources, this.guest, this.debugger, runtimeTasks, execution, this.console);
+		this.debuggerExecution = new RuntimeDebuggerExecution(runtime, this.debugger, execution, rewind, runtimeTasks, this.fault, this.guest, this.console);
+		this.transport = new RuntimeTransport(runtime, execution, rewind, this.frameNavigation, this.console, () => !this.scenarioRuns.active);
 		this.runTargets = new RunTargetSelection(this);
 		audioOutput.device.select(audioOutput);
 		this.unbindRunTargetAudio = this.runTargets.onDidChange(target => audioOutput.device.select(target === undefined ? null : target.audio));
 		this.play = new PlayService(models, sources, workspaceDirtyRecords, runtime.model, input, this.runTargets, createPlaySession);
 		this.inspection = new RuntimeInspectionService(runtime, sources, this.guest, this.debugger, execution, runtimeTasks,
-			rewind, this.fault, this.frameNavigation, this.debuggerExecution);
+			rewind, this.fault, this.debuggerExecution, this.console);
 		this.behaviorSources = new BehaviorSourceDocuments(models, sources.catalog);
 		this.sceneSources = new SceneSourceDocuments(models, sources.catalog);
 		this.sceneLive = new SceneLiveService(runtime.machine.cpu, sources, this.guest, this.instructionObservers);

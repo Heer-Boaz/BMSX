@@ -5,7 +5,8 @@ import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { RuntimeRestoreOrigin } from 'bmsx-machine/machine/runtime/save_state';
-import { runtimeDebuggerExecutionRequested, type SourceExecutionState } from './debugger_state';
+import type { RuntimeConsole } from './console';
+import type { SourceExecutionState } from './debugger_state';
 import type { RuntimeFaultState } from './fault_state';
 import type { SuspendedGuestSession } from './suspended_guest';
 
@@ -64,14 +65,10 @@ export class RuntimeFrameNavigation {
 		private readonly debuggerState: SourceExecutionState,
 		private readonly fault: RuntimeFaultState,
 		private readonly guest: SuspendedGuestSession,
+		private readonly console: RuntimeConsole,
 	) {}
 
-	public get available(): boolean {
-		return !this.closing && this.active === undefined && this.tasks.ready && !this.execution.frameStepBlocked
-			&& !this.execution.frameStepPending
-			&& this.fault.hostFrameFailure === undefined && !this.debuggerState.plans.controlActive
-			&& !runtimeDebuggerExecutionRequested(this.debuggerState) && !this.rewind.seeking && !this.rewind.playing;
-	}
+	public get available(): boolean { return !this.closing && this.console.ready && !this.console.occupied; }
 	public canStep(direction: -1 | 1): boolean {
 		return this.available && (direction < 0
 			? this.rewind.available && this.rewind.frameStepCycles(-1) < this.rewind.positionCycles
@@ -189,12 +186,12 @@ export class RuntimeFrameNavigation {
 		this.beforeHostFrame();
 		const operation = this.active;
 		if (operation === undefined) return;
-		if (this.tasks.failure !== undefined || this.fault.hostFrameFailure !== undefined) {
+		const { failure } = this.console;
+		if (failure !== undefined) {
 			this.stopOwnedCommands(operation);
-			this.finish('failed', this.tasks.failure !== undefined ? String(this.tasks.failure.error) : 'host-frame-failed'); return;
+			this.finish('failed', failure); return;
 		}
-		const gpu = this.runtime.machine.gxGpu;
-		if (!this.tasks.ready || gpu.backendServicePending() || gpu.backendServiceBlocksMachine()) return;
+		if (!this.console.settled) return;
 		if (operation.cancelling) {
 			if (!this.rewind.seeking) this.finish('interrupted', 'cancelled');
 			return;

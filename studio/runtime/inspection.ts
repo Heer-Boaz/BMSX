@@ -1,6 +1,6 @@
 import { generateUuid } from '../common/uuid';
+import type { RuntimeConsole } from './console';
 import type { RuntimeDebuggerExecution } from './debugger_execution';
-import type { RuntimeFrameNavigation } from './frame_navigation';
 import { HostPauseReason, type HostExecutionControl } from 'bmsx-hosts/common/execution_control';
 import type { HostRewind } from 'bmsx-hosts/common/rewind';
 import type { RuntimeTaskQueue } from 'bmsx-hosts/common/runtime_task_queue';
@@ -8,8 +8,8 @@ import type { GameImageCapture } from 'bmsx-hosts/common/image';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { ResourceDomain } from '../common/resource';
 import { DisposableStore } from '../common/lifecycle';
-import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, RuntimeDebuggerStopReason, type RuntimeDebuggerState } from './debugger_state';
-import { hasActiveRuntimeFault, type RuntimeFaultState } from './fault_state';
+import { runtimeDebuggerExecutionIntent, RuntimeDebuggerStopReason, type RuntimeDebuggerState } from './debugger_state';
+import type { RuntimeFaultState } from './fault_state';
 import type { Blua32Image, RuntimeSourceState } from './sources';
 import type { SuspendedGuestSession } from './suspended_guest';
 import { InspectionValues } from './inspection_values';
@@ -40,8 +40,8 @@ export class RuntimeInspectionService {
 		private readonly tasks: RuntimeTaskQueue,
 		private readonly rewind: HostRewind,
 		private readonly fault: RuntimeFaultState,
-		private readonly navigation: RuntimeFrameNavigation,
 		private readonly debuggerExecution: RuntimeDebuggerExecution,
+		private readonly console: RuntimeConsole,
 	) {
 		this.audio = new RuntimeAudioInspection(runtime, sources);
 	}
@@ -50,18 +50,13 @@ export class RuntimeInspectionService {
 		return this.tasks.ready && this.suspended;
 	}
 
-	/** A debugger, fault or control stop publishes the machine where it stands, also mid-frame. */
-	private get stoppedFrame(): boolean {
-		return hasActiveRuntimeFault(this.fault, this.runtime) || this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended;
-	}
-
 	private get suspended(): boolean {
-		return (!this.runtime.frameLoop.frameActive || this.stoppedFrame)
-			&& !this.runtime.machine.scheduler.isCpuSliceActive()
-			&& this.debuggerExecution.active === undefined && this.navigation.active === undefined && !this.execution.launchPending && !this.execution.frameStepPending
-			&& !this.rewind.seeking && !this.rewind.playing && this.fault.hostFrameFailure === undefined
-			&& (this.rewind.active || this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended
-				|| this.execution.executionBlocked(runtimeDebuggerExecutionIntent(this.debuggerState)));
+		if (this.execution.launchPending || this.fault.hostFrameFailure !== undefined) return false;
+		// Something still moves the machine.
+		if (this.debuggerExecution.active !== undefined || this.console.navigation.active !== undefined || this.rewind.seeking || this.rewind.playing) return false;
+		// The machine is halfway a frame.
+		if (this.runtime.machine.scheduler.isCpuSliceActive() || this.runtime.frameLoop.frameActive && !this.console.held) return false;
+		return this.rewind.active || this.console.paused || this.execution.executionBlocked(runtimeDebuggerExecutionIntent(this.debuggerState));
 	}
 
 	public status() {
@@ -76,16 +71,14 @@ export class RuntimeInspectionService {
 			paused: this.execution.paused, userPaused: this.execution.userPaused, debuggerStopped: this.debuggerState.source.stop !== undefined,
 			stop, fault: fault === null ? undefined : { message: fault.message, resource: fault.resource, line: fault.line, column: fault.column },
 			hostFrameFailure: this.fault.hostFrameFailure,
-			operationActive: this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.debuggerState.plans.controlActive,
-			history: this.navigation.historyState(),
+			operationActive: this.machineOperationActive,
+			history: this.console.navigation.historyState(),
 			rewindActive: this.rewind.active, canInspect: this.canInspect };
 	}
 
-	/** A debugger, navigation, launch, frame step or control plan owns the machine; transport waits for it. */
+	/** The console is occupied or still settling; transport waits for it. */
 	private get machineOperationActive(): boolean {
-		return this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready
-			|| this.execution.launchPending || this.execution.frameStepPending
-			|| this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState);
+		return !this.tasks.ready || this.execution.launchPending || this.console.occupied;
 	}
 
 	/**
@@ -118,10 +111,10 @@ export class RuntimeInspectionService {
 		signal.throwIfAborted();
 		if (this.machineOperationActive) throw new Error('Finish or interrupt the active machine operation before resuming.');
 		if (this.rewind.active) throw new Error('The target is reviewing history; finish the review before resuming live play.');
-		if (this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended) {
+		if (this.console.paused) {
 			throw new Error('The target is at a debugger stop; continue it with the debugger instead.');
 		}
-		if (hasActiveRuntimeFault(this.fault, this.runtime) || this.fault.hostFrameFailure !== undefined) {
+		if (this.console.held || this.console.failure !== undefined) {
 			throw new Error('The target stopped on a fault; reboot it before resuming.');
 		}
 		this.execution.requestExecution(true);
@@ -130,7 +123,7 @@ export class RuntimeInspectionService {
 
 	/** The requested pause holds at a completed video tick, with its history checkpoint taken, or an earlier published stop; a resume also ends the wait. */
 	private get pauseSettled(): boolean {
-		return (this.tasks.ready || this.tasks.failure !== undefined) && (!this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation());
+		return (this.tasks.ready || this.console.failure !== undefined) && (!this.execution.userPaused || this.console.held || this.runtime.admitVideoBoundaryMutation());
 	}
 
 	/** Settles pause requests once the host frame has published its stop. */
