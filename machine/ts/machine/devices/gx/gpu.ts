@@ -33,13 +33,13 @@ import {
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
 import {
-	GX_GPU_COMMAND_CAPACITY,
+	GX_GPU_COMMAND_DRAIN_THRESHOLD,
 	GX_GPU_COMMAND_DRAW_LINE,
 	GX_GPU_COMMAND_DRAW_POLYGON,
 	GX_GPU_COMMAND_DRAW_POLYLINE,
-	GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT,
 	GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
 	GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD,
+	GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT,
 	GX_GPU_READBACK_IDLE,
 	GX_GPU_READBACK_PENDING,
 	GX_GPU_READBACK_READY,
@@ -204,6 +204,7 @@ export type GxGpuIngressContextState = {
 	gp0ImageLoadCommandWordStart: number;
 	gp0ImageLoadCommandWordCount: number;
 	gp0ImageLoadCommandOpcode: number;
+	gp0ImageLoadVramYAddressExtensionWord: number;
 	gp0PolylinePayloadPhase: number;
 	gp0PolylineOpcode: number;
 	gp0PolylineColorWord: number;
@@ -234,6 +235,7 @@ type GxGpuIngressContextBank = {
 	gp0ImageLoadCommandWordStart: number;
 	gp0ImageLoadCommandWordCount: number;
 	gp0ImageLoadCommandOpcode: number;
+	gp0ImageLoadVramYAddressExtensionWord: number;
 	gp0PolylinePayloadPhase: number;
 	gp0PolylineOpcode: number;
 	gp0PolylineColorWord: number;
@@ -265,6 +267,7 @@ export type GxGpuState = {
 	gp0ImageLoadCommandWordStart: number;
 	gp0ImageLoadCommandWordCount: number;
 	gp0ImageLoadCommandOpcode: number;
+	gp0ImageLoadVramYAddressExtensionWord: number;
 	gp0PolylinePayloadPhase: number;
 	gp0PolylineOpcode: number;
 	gp0PolylineColorWord: number;
@@ -348,6 +351,8 @@ export class GxGpu {
 	private gp0ImageLoadCommandWordStart = 0;
 	private gp0ImageLoadCommandWordCount = 0;
 	private gp0ImageLoadCommandOpcode = 0;
+	// An image load uses the VRAM Y extension in effect when it starts.
+	private gp0ImageLoadVramYAddressExtensionWord = 0;
 	private gp0PolylinePayloadPhase = 0;
 	private gp0PolylineOpcode = 0;
 	private gp0PolylineColorWord = 0;
@@ -419,13 +424,14 @@ export class GxGpu {
 		gp0ImageLoadCommandWordStart: 0,
 		gp0ImageLoadCommandWordCount: 0,
 		gp0ImageLoadCommandOpcode: 0,
+		gp0ImageLoadVramYAddressExtensionWord: 0,
 		gp0PolylinePayloadPhase: 0,
 		gp0PolylineOpcode: 0,
 		gp0PolylineColorWord: 0,
 		gp0PolylinePositionWord: 0,
 		gp0PolylineNextColorWord: 0,
 		commandBufferWordCount: 0,
-		commandBufferWords: new Uint32Array(GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT),
+		commandBufferWords: new Uint32Array(GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT),
 		gp0Fifo: new WordFifo(GX_GPU_COMMAND_FIFO_WORD_CAPACITY),
 		gp0DmaIngress: new WordFifo(GX_GPU_DMA_INGRESS_WORD_CAPACITY),
 		readback: new GxGpuReadbackContext(),
@@ -574,6 +580,7 @@ export class GxGpu {
 		context.gp0ImageLoadCommandWordStart = 0;
 		context.gp0ImageLoadCommandWordCount = 0;
 		context.gp0ImageLoadCommandOpcode = 0;
+		context.gp0ImageLoadVramYAddressExtensionWord = 0;
 		context.gp0PolylinePayloadPhase = 0;
 		context.gp0PolylineOpcode = 0;
 		context.gp0PolylineColorWord = 0;
@@ -600,6 +607,7 @@ export class GxGpu {
 			? this.gp0ImageLoadCommandWordStart - this.commandBuffer.wordHead : 0;
 		context.gp0ImageLoadCommandWordCount = this.gp0ImageLoadCommandWordCount;
 		context.gp0ImageLoadCommandOpcode = this.gp0ImageLoadCommandOpcode;
+		context.gp0ImageLoadVramYAddressExtensionWord = this.gp0ImageLoadVramYAddressExtensionWord;
 		context.gp0PolylinePayloadPhase = this.gp0PolylinePayloadPhase;
 		context.gp0PolylineOpcode = this.gp0PolylineOpcode;
 		context.gp0PolylineColorWord = this.gp0PolylineColorWord;
@@ -632,6 +640,7 @@ export class GxGpu {
 		this.gp0ImageLoadCommandWordStart = context.gp0ImageLoadCommandWordStart;
 		this.gp0ImageLoadCommandWordCount = context.gp0ImageLoadCommandWordCount;
 		this.gp0ImageLoadCommandOpcode = context.gp0ImageLoadCommandOpcode;
+		this.gp0ImageLoadVramYAddressExtensionWord = context.gp0ImageLoadVramYAddressExtensionWord;
 		this.gp0PolylinePayloadPhase = context.gp0PolylinePayloadPhase;
 		this.gp0PolylineOpcode = context.gp0PolylineOpcode;
 		this.gp0PolylineColorWord = context.gp0PolylineColorWord;
@@ -663,6 +672,7 @@ export class GxGpu {
 			gp0ImageLoadCommandWordStart: context.gp0ImageLoadCommandWordStart,
 			gp0ImageLoadCommandWordCount: context.gp0ImageLoadCommandWordCount,
 			gp0ImageLoadCommandOpcode: context.gp0ImageLoadCommandOpcode,
+			gp0ImageLoadVramYAddressExtensionWord: context.gp0ImageLoadVramYAddressExtensionWord,
 			gp0PolylinePayloadPhase: context.gp0PolylinePayloadPhase,
 			gp0PolylineOpcode: context.gp0PolylineOpcode,
 			gp0PolylineColorWord: context.gp0PolylineColorWord,
@@ -694,6 +704,7 @@ export class GxGpu {
 		context.gp0ImageLoadCommandWordStart = state.gp0ImageLoadCommandWordStart;
 		context.gp0ImageLoadCommandWordCount = state.gp0ImageLoadCommandWordCount;
 		context.gp0ImageLoadCommandOpcode = state.gp0ImageLoadCommandOpcode;
+		context.gp0ImageLoadVramYAddressExtensionWord = state.gp0ImageLoadVramYAddressExtensionWord;
 		context.gp0PolylinePayloadPhase = state.gp0PolylinePayloadPhase;
 		context.gp0PolylineOpcode = state.gp0PolylineOpcode;
 		context.gp0PolylineColorWord = state.gp0PolylineColorWord;
@@ -838,6 +849,7 @@ export class GxGpu {
 				? this.gp0ImageLoadCommandWordStart - this.commandBuffer.wordHead : 0,
 			gp0ImageLoadCommandWordCount: this.gp0ImageLoadCommandWordCount,
 			gp0ImageLoadCommandOpcode: this.gp0ImageLoadCommandOpcode,
+			gp0ImageLoadVramYAddressExtensionWord: this.gp0ImageLoadVramYAddressExtensionWord,
 			gp0PolylinePayloadPhase: this.gp0PolylinePayloadPhase,
 			gp0PolylineOpcode: this.gp0PolylineOpcode,
 			gp0PolylineColorWord: this.gp0PolylineColorWord,
@@ -896,6 +908,7 @@ export class GxGpu {
 		this.gp0ImageLoadCommandWordStart = state.gp0ImageLoadCommandWordStart >>> 0;
 		this.gp0ImageLoadCommandWordCount = state.gp0ImageLoadCommandWordCount >>> 0;
 		this.gp0ImageLoadCommandOpcode = state.gp0ImageLoadCommandOpcode >>> 0;
+		this.gp0ImageLoadVramYAddressExtensionWord = state.gp0ImageLoadVramYAddressExtensionWord >>> 0;
 		this.gp0PolylinePayloadPhase = state.gp0PolylinePayloadPhase >>> 0;
 		this.gp0PolylineOpcode = state.gp0PolylineOpcode >>> 0;
 		this.gp0PolylineColorWord = state.gp0PolylineColorWord >>> 0;
@@ -969,13 +982,16 @@ export class GxGpu {
 			this.supervisorIngressStopped = true;
 			this.publishGp0DmaRequest();
 		}
-		return this.supervisorFenceReady();
+		return this.reachSupervisorFence();
 	}
 
-	private supervisorFenceReady(): boolean {
-		return this.supervisorIngressQuiesceRequested
-			&& this.supervisorIngressStopped
-			&& this.scheduler.currentNowCycles() >= this.busyUntilCycle
+	// The supervisor sets the program's GP0 stream aside. The lines an image load
+	// has received go to VRAM first, so the stream holds fewer than two of them.
+	private reachSupervisorFence(): boolean {
+		if (!this.supervisorIngressQuiesceRequested || !this.supervisorIngressStopped) return false;
+		const nowCycles = this.scheduler.currentNowCycles();
+		this.emitImageLoadLines(nowCycles);
+		return nowCycles >= this.busyUntilCycle
 			&& (this.commandBuffer.readback.phase === GX_GPU_READBACK_IDLE
 				|| this.commandBuffer.readback.phase === GX_GPU_READBACK_READY)
 			&& this.commandBuffer.commandCount === 0;
@@ -1170,7 +1186,7 @@ export class GxGpu {
 	}
 
 	private commandBufferDrainRequired(): boolean {
-		return this.commandBuffer.commandCount === GX_GPU_COMMAND_CAPACITY
+		return this.commandBuffer.commandCount >= GX_GPU_COMMAND_DRAIN_THRESHOLD
 			|| (this.gp0ImageLoadWordsRemaining === 0
 				&& this.commandBuffer.wordCount > GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD);
 	}
@@ -1466,6 +1482,13 @@ export class GxGpu {
 		return this.deviceOutput;
 	}
 
+	/** The output for a VRAM capture: it includes the lines an image load has received. */
+	public readVramCaptureOutput(): GxGpuDeviceOutput {
+		const output = this.readDeviceOutput();
+		this.emitImageLoadLines(this.scheduler.currentNowCycles());
+		return output;
+	}
+
 	public backendCommandDrainPending(): boolean {
 		const phase = this.commandBuffer.readback.phase;
 		return this.commandBuffer.commandCount !== 0
@@ -1499,6 +1522,8 @@ export class GxGpu {
 			|| pcrtcChanged
 			|| this.pcrtcPresentationPending;
 		this.latchPresentationRegisters();
+		// The picture shows the lines of an image load that is still being received.
+		this.emitImageLoadLines(this.scheduler.currentNowCycles());
 		this.commandBuffer.sealCommandsForPresentation();
 		this.m_lastFrameCommitted = this.vramPresentationPending
 			|| this.commandBuffer.hasUnretiredPresentCommands()
@@ -1628,17 +1653,69 @@ export class GxGpu {
 		this.gp0ImageLoadCommandWordStart = 0;
 		this.gp0ImageLoadCommandWordCount = 0;
 		this.gp0ImageLoadCommandOpcode = 0;
+		this.gp0ImageLoadVramYAddressExtensionWord = 0;
 	}
 
+	// The last part of an image load carries the price of the whole command.
 	private finishImageLoadToVram(nowCycles: number): void {
-		this.pushGpuCommand(
-			GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
-			this.gp0ImageLoadCommandOpcode,
-			this.gp0ImageLoadCommandWordStart,
-			this.gp0ImageLoadCommandWordCount,
-			nowCycles,
+		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
+		this.pushImageLoadCommand(this.gp0ImageLoadCommandWordCount, commandStartCycle);
+		this.copyDrawState(this.projectedDrawState);
+		this.chargeCommand(
+			gxGpuPacketTicks(GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, this.gp0ImageLoadCommandOpcode, this.commandBuffer.words,
+				this.gp0ImageLoadCommandWordStart, 0, 1, 0, this.projectedDrawState),
+			commandStartCycle,
 		);
 		this.clearImageLoadState();
+	}
+
+	// The complete lines an image load has received become an upload of their own
+	// rectangle, and the load continues with the rectangle below it. A part of an
+	// odd width ends after an even line, where a data word ends too.
+	private emitImageLoadLines(nowCycles: number): void {
+		if (this.gp0ImageLoadCommandWordCount <= 3) return;
+		const words = this.commandBuffer.words;
+		const wordStart = this.gp0ImageLoadCommandWordStart;
+		const positionWord = words[wordStart + 1];
+		const sizeWord = words[wordStart + 2];
+		const width = gxGpuTransferWidth(sizeWord);
+		const pixels = (this.gp0ImageLoadCommandWordCount - 3) << 1;
+		let lines = (pixels - pixels % width) / width;
+		lines -= lines & width & 1;
+		if (lines === 0) return;
+		const partWordCount = 3 + ((lines * width) >>> 1);
+		const heldWords = this.gp0ImageLoadCommandWordCount - partWordCount;
+		const nextWordStart = wordStart + partWordCount;
+		words.copyWithin(nextWordStart + 3, nextWordStart, nextWordStart + heldWords);
+		words[wordStart + 2] = ((sizeWord & 0xffff) | (lines << 16)) >>> 0;
+		this.pushImageLoadCommand(partWordCount, Math.max(this.busyUntilCycle, nowCycles));
+		words[nextWordStart] = words[wordStart];
+		words[nextWordStart + 1] = ((positionWord & 0xffff) | (((positionWord >>> 16) + lines) << 16)) >>> 0;
+		words[nextWordStart + 2] = ((sizeWord & 0xffff) | ((gxGpuTransferHeight(sizeWord) - lines) << 16)) >>> 0;
+		this.commandBuffer.wordCount += 3;
+		this.gp0ImageLoadCommandWordStart = nextWordStart;
+		this.gp0ImageLoadCommandWordCount = 3 + heldWords;
+	}
+
+	private pushImageLoadCommand(commandWordCount: number, commandStartCycle: number): void {
+		const wordStart = this.gp0ImageLoadCommandWordStart;
+		this.commandBuffer.pushCommand(
+			GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM,
+			this.gp0ImageLoadCommandOpcode,
+			wordStart,
+			commandWordCount,
+			this.drawModeWord,
+			this.gp0ImageLoadVramYAddressExtensionWord,
+			this.textureWindowWord,
+			this.drawingAreaTopLeftWord,
+			this.drawingAreaBottomRightWord,
+			this.drawingOffsetWord,
+			this.maskBitModeWord,
+			this.skippedLineParity,
+		);
+		if (this.operationObserver !== null) {
+			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandCount - 1, commandStartCycle, this.commandBuffer.words, wordStart);
+		}
 	}
 
 	private flushImageLoadToVram(nowCycles: number): void {
@@ -1721,44 +1798,17 @@ export class GxGpu {
 		this.emitPreparedGp0Command(this.executionPacket, nowCycles);
 	}
 
-	private pushGpuCommand(kind: number, opcode: number, wordStart: number, commandWordCount: number, nowCycles: number): void {
-		const commandStartCycle = Math.max(this.busyUntilCycle, nowCycles);
-		this.copyDrawState(this.projectedDrawState);
-		if ((this.drawModeWord & GX_GPU_DRAW_MODE_DRAW_TO_DISPLAYED_FIELD) !== 0) this.projectedDrawState.skippedLineParity = GX_GPU_SKIPPED_LINE_NONE;
-		this.commandBuffer.pushCommand(
-			kind,
-			opcode,
-			wordStart,
-			commandWordCount,
-			this.drawModeWord,
-			this.vramYAddressExtensionWord,
-			this.textureWindowWord,
-			this.drawingAreaTopLeftWord,
-			this.drawingAreaBottomRightWord,
-			this.drawingOffsetWord,
-			this.maskBitModeWord,
-			this.skippedLineParity,
-		);
-		if (this.operationObserver !== null) {
-			const image = kind === GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM;
-			const operationWords = image ? this.commandBuffer.words : this.executionPacket.words;
-			const operationWordStart = image ? wordStart : 0;
-			this.operationObserver.emitted(this.commandBuffer, this.commandBuffer.commandCount - 1, commandStartCycle, operationWords, operationWordStart);
-		}
-		this.chargeCommand(
-			gxGpuPacketTicks(kind, opcode, this.commandBuffer.words, wordStart, 0, 1, 0, this.projectedDrawState),
-			commandStartCycle,
-		);
-	}
-
 	private beginImageLoadToVram(packet: GxGpuPacket): void {
 		const sizeWord = packet.words[2];
 		const width = gxGpuTransferWidth(sizeWord);
 		const height = gxGpuTransferHeight(sizeWord);
 		this.gp0ImageLoadWordsRemaining = ((width * height) + 1) >>> 1;
-		this.gp0ImageLoadCommandWordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount, this.gp0ImageLoadWordsRemaining);
+		// Every later part adds a header of its own.
+		this.gp0ImageLoadCommandWordStart = this.commandBuffer.appendWords(packet.words, packet.wordCount,
+			this.gp0ImageLoadWordsRemaining + 3 * (height - 1));
 		this.gp0ImageLoadCommandWordCount = packet.wordCount;
 		this.gp0ImageLoadCommandOpcode = packet.opcode;
+		this.gp0ImageLoadVramYAddressExtensionWord = this.vramYAddressExtensionWord;
 	}
 
 	private writeDrawModeWord(word: number): void {
@@ -1926,7 +1976,7 @@ export class GxGpu {
 	}
 
 	private notifySupervisorBoundary(): void {
-		if (this.supervisorFenceReady()) {
+		if (this.reachSupervisorFence()) {
 			this.scheduler.scheduleDeviceService(DEVICE_SERVICE_SYSTEM, this.scheduler.currentNowCycles());
 		}
 	}

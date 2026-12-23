@@ -57,7 +57,7 @@ export function renderGxGpuSoftwareFrame(
 }
 
 export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: GxGpu): void {
-	const output = gxGpu.readDeviceOutput();
+	const output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount);
 	for (let wordIndex = 0; wordIndex < software.vram.length; wordIndex += 1) {
 		const byteIndex = wordIndex << 1;
@@ -70,7 +70,7 @@ export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: Gx
 
 /** A history slot keeps rendered VRAM as the rasterizer holds it. */
 export function captureGxGpuVramCheckpoint(software: GxGpuSoftwareState, gxGpu: GxGpu, slot: number): void {
-	const output = gxGpu.readDeviceOutput();
+	const output = gxGpu.readVramCaptureOutput();
 	const commandCount = output.commandBuffer.commandCount;
 	executeGxGpuSoftwareVramCommands(software, output, commandCount);
 	if (commandCount !== 0) gxGpu.retireExecutedCommands();

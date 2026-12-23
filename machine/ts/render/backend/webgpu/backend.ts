@@ -154,11 +154,11 @@ export class WebGPUBackend implements GPUBackend {
 		while (this.gxGpuState.gpureadCompletion !== null) await this.gxGpuState.gpureadCompletion;
 	}
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): Promise<void> {
-		const output = gxGpu.readDeviceOutput();
+		const output = gxGpu.readVramCaptureOutput();
 		return captureRenderedVramSnapshot(this.gxGpuState, gxGpu, output);
 	}
 	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
-		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readDeviceOutput(), slot);
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
 	}
 	restoreGxGpuVramCheckpoint(slot: number): void {
 		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);

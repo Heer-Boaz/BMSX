@@ -1924,6 +1924,9 @@ All commands `A0H`–`BFH` are the same. The data holds two pixels per word,
 the first in bits 15–0, line after line without padding. With an odd number of
 pixels, bits 31–16 of the last word are ignored.
 
+The GPU may write lines to VRAM as soon as they have been received completely,
+so part of the image can be on screen before the last data word is sent.
+
 | Size | W × H | Data words |
 |---|---|---|
 | `00030003H` | 3 × 3 | 5 |
@@ -1932,9 +1935,11 @@ pixels, bits 31–16 of the last word are ignored.
 
 ### Addresses and mask bits {#sec-gpu-raw-addressing-and-mask-state}
 
-X wraps within the line; Y wraps at 512 or 1024 lines. Upload uses the mask
-bits (E6) but not the offset, drawing area, line skipping, blending or
-dithering. `0000H` is an ordinary pixel here.
+X wraps within the line; Y wraps at 512 or 1024 lines, as the VRAM Y extension
+was set when the upload started. Changing the extension during an upload does
+not affect that upload. Upload uses the mask bits (E6) but not the offset,
+drawing area, line skipping, blending or dithering. `0000H` is an ordinary
+pixel here.
 
 ### Example {#sec-gpu-a-33-upload-across-both-address-boundaries}
 

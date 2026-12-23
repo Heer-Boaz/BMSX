@@ -11,14 +11,12 @@ namespace bmsx {
 // The largest payload this machine can encode: the frontend sizes its buffer once.
 size_t libretroStateSize(const Runtime& runtime) {
 	const auto& machine = runtime.machine;
-	// Capturing VRAM runs every queued GPU command, so the only command words left are
-	// those of an image load that has not received all its pixels: one that is live,
-	// and one that the GPU set aside for the supervisor.
-	constexpr size_t imageLoadBytes = 2u * GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT * sizeof(u32);
-	// Registers and FIFOs: about 42 KiB with every one of them full.
+	// Capturing VRAM runs every queued GPU command and writes the lines an image load
+	// has received, so the bulk memories are all that is large. Registers, FIFOs and
+	// the held lines of an image load are about 64 KiB with every one of them full.
 	constexpr size_t deviceStateBytes = 0x00040000u;
 	return LIBRETRO_STATE_HEADER_BYTES + machine.memory.ramByteCount() + machine.gxGpu.readVramSnapshotBytes().size()
-		+ APU_SAMPLE_RAM_BYTES + machine.cartridgeController.ramByteCount() + imageLoadBytes + deviceStateBytes;
+		+ APU_SAMPLE_RAM_BYTES + machine.cartridgeController.ramByteCount() + deviceStateBytes;
 }
 
 bool serializeLibretroState(Runtime& runtime, std::span<u8> envelope) {

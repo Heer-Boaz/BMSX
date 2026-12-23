@@ -14,7 +14,6 @@
 #include "machine/memory/bus_signals.h"
 
 #include <array>
-#include <memory>
 #include <span>
 #include <vector>
 
@@ -102,6 +101,7 @@ struct GxGpuIngressContextState {
 	size_t gp0ImageLoadCommandWordStart = 0u;
 	u32 gp0ImageLoadCommandWordCount = 0u;
 	u8 gp0ImageLoadCommandOpcode = 0u;
+	u32 gp0ImageLoadVramYAddressExtensionWord = 0u;
 	u32 gp0PolylinePayloadPhase = 0u;
 	u8 gp0PolylineOpcode = 0u;
 	u32 gp0PolylineColorWord = 0u;
@@ -132,14 +132,15 @@ struct GxGpuIngressContextBank {
 	size_t gp0ImageLoadCommandWordStart = 0u;
 	u32 gp0ImageLoadCommandWordCount = 0u;
 	u8 gp0ImageLoadCommandOpcode = 0u;
+	u32 gp0ImageLoadVramYAddressExtensionWord = 0u;
 	u32 gp0PolylinePayloadPhase = 0u;
 	u8 gp0PolylineOpcode = 0u;
 	u32 gp0PolylineColorWord = 0u;
 	u32 gp0PolylinePositionWord = 0u;
 	u32 gp0PolylineNextColorWord = 0u;
-	// The words of an image load that has not received all its pixels.
+	// The header and held lines of an image load that has not received all its pixels.
 	size_t commandBufferWordCount = 0u;
-	std::unique_ptr<std::array<u32, GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT>> commandBufferWords;
+	std::array<u32, GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT> commandBufferWords{};
 	WordFifo<GX_GPU_COMMAND_FIFO_WORD_CAPACITY> gp0Fifo;
 	WordFifo<GX_GPU_DMA_INGRESS_WORD_CAPACITY> gp0DmaIngress;
 	GxGpuReadbackContext readback;
@@ -165,6 +166,7 @@ struct GxGpuState {
 	size_t gp0ImageLoadCommandWordStart = 0;
 	u32 gp0ImageLoadCommandWordCount = 0;
 	u8 gp0ImageLoadCommandOpcode = 0;
+	u32 gp0ImageLoadVramYAddressExtensionWord = 0;
 	u32 gp0PolylinePayloadPhase = 0;
 	u8 gp0PolylineOpcode = 0;
 	u32 gp0PolylineColorWord = 0;
@@ -245,6 +247,8 @@ public:
 	u32 readGpuReadWord() const;
 	const GxGpuPcrtcTiming& readPcrtcTiming() const { return m_pcrtc.timing; }
 	const GxGpuDeviceOutput& readDeviceOutput();
+	// The output for a VRAM capture: it includes the lines an image load has received.
+	const GxGpuDeviceOutput& readVramCaptureOutput();
 	// Host submission granularity, not guest FIFO capacity or device timing.
 	void setBackendSubmissionCommandLimit(size_t commands);
 	// Publication transfers command bytes to a backend owner; this outstanding
@@ -336,6 +340,8 @@ private:
 	size_t m_gp0ImageLoadCommandWordStart = 0u;
 	u32 m_gp0ImageLoadCommandWordCount = 0u;
 	u8 m_gp0ImageLoadCommandOpcode = 0u;
+	// An image load uses the VRAM Y extension in effect when it starts.
+	u32 m_gp0ImageLoadVramYAddressExtensionWord = 0u;
 	u32 m_gp0PolylinePayloadPhase = 0u;
 	u8 m_gp0PolylineOpcode = 0u;
 	u32 m_gp0PolylineColorWord = 0u;
@@ -389,7 +395,7 @@ private:
 	GxGpuIngressContextState captureIngressContext(const GxGpuIngressContextBank& context) const;
 	void restoreIngressContext(GxGpuIngressContextBank& context, const GxGpuIngressContextState& state);
 	void resetTransientContext();
-	bool supervisorFenceReady() const;
+	bool reachSupervisorFence();
 	void notifySupervisorBoundary();
 	void retireCommandPrefix(size_t retiredCommands);
 	void resetGpuRegisters();
@@ -402,6 +408,8 @@ private:
 	void clearPolylineState();
 	void clearImageLoadState();
 	void finishImageLoadToVram(i64 nowCycles);
+	void emitImageLoadLines(i64 nowCycles);
+	void pushImageLoadCommand(u32 commandWordCount, i64 commandStartCycle);
 	void flushImageLoadToVram(i64 nowCycles);
 	template <size_t Capacity>
 	void consumeImageLoadWords(WordFifo<Capacity>& source, size_t words, i64 nowCycles);
@@ -421,7 +429,6 @@ private:
 	void executeGp0Command(i64 nowCycles);
 	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles);
 	void emitFixedGp0Command(u8 kind, u32 opcode, u32 commandWordCount, i64 nowCycles);
-	void pushGpuCommand(u8 kind, u32 opcode, size_t wordStart, u32 commandWordCount, i64 nowCycles);
 	void beginImageLoadToVram(const GxGpuPacket& packet);
 	bool commandBufferDrainRequired() const;
 	void writeDrawModeWord(u32 word);

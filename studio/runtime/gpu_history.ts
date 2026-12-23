@@ -1,5 +1,6 @@
 import type { IDisposable } from '../common/lifecycle';
-import { GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT, GX_GPU_COMMAND_WORD_CAPACITY, type GxGpuCommandBufferView } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_COMMAND_WORD_CAPACITY, type GxGpuCommandBufferView } from 'bmsx-machine/machine/devices/gx/gpu_command_buffer';
+import { GX_GPU_TRANSFER_MAX_PIXEL_COUNT } from 'bmsx-spec/gx/gp0';
 import type { GxGpuOperationObserver } from 'bmsx-machine/machine/devices/gx/gpu';
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import { HistoryMode } from 'bmsx-machine/machine/runtime/history/history';
@@ -30,7 +31,7 @@ export class GpuOperationRecord {
 /** A view reuses maximum-sized storage; an explicit export can allocate its exact word count. */
 export class GpuOperationSnapshot extends GpuOperationRecord {
 	public readonly words: Uint32Array;
-	public constructor(wordCapacity = GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT) { super(); this.words = new Uint32Array(wordCapacity); }
+	public constructor(wordCapacity = 3 + (GX_GPU_TRANSFER_MAX_PIXEL_COUNT >>> 1)) { super(); this.words = new Uint32Array(wordCapacity); }
 }
 
 /** Optional host evidence of emitted raster/transfer operations, not GP0 traffic or completion. */

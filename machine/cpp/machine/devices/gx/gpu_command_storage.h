@@ -13,8 +13,15 @@ namespace bmsx {
 
 constexpr size_t GX_GPU_COMMAND_CAPACITY = 4096u;
 constexpr size_t GX_GPU_COMMAND_WORD_CAPACITY = 0x80000u;
-constexpr size_t GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT = 3u + (GX_GPU_TRANSFER_MAX_PIXEL_COUNT >> 1u);
-constexpr size_t GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD = GX_GPU_COMMAND_WORD_CAPACITY - GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT;
+// An image load reaches VRAM in parts of whole lines. Each part is an upload
+// command with its own header; until the next part the load holds a header and
+// fewer than two lines.
+constexpr size_t GX_GPU_IMAGE_LOAD_MAX_COMMAND_COUNT = GX_GPU_TRANSFER_MAX_HEIGHT;
+constexpr size_t GX_GPU_IMAGE_LOAD_MAX_WORD_COUNT = 3u * GX_GPU_TRANSFER_MAX_HEIGHT + (GX_GPU_TRANSFER_MAX_PIXEL_COUNT >> 1u);
+constexpr size_t GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT = 3u + GX_GPU_TRANSFER_MAX_WIDTH;
+// Below both thresholds a whole image load fits.
+constexpr size_t GX_GPU_COMMAND_DRAIN_THRESHOLD = GX_GPU_COMMAND_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_COMMAND_COUNT;
+constexpr size_t GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD = GX_GPU_COMMAND_WORD_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_WORD_COUNT;
 constexpr u8 GX_GPU_READBACK_IDLE = 0u;
 constexpr u8 GX_GPU_READBACK_PENDING = 1u;
 constexpr u8 GX_GPU_READBACK_SUBMITTED = 2u;

@@ -3867,7 +3867,7 @@ void OpenGLES2Backend::finishGxGpuReadbacks() {
 
 void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.commandCount);
 	gx.drawTargets.resolveAll(gx.sampleDirtyRegions);
 	const GxGpuVramCopyRect& dirty = gx.snapshotDirtyRect;
@@ -3888,7 +3888,7 @@ void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 // A history slot keeps rendered VRAM in a texture of its own.
 void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	const size_t commandCount = output.commandBuffer.commandCount;
 	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, commandCount);
 	if (commandCount != 0u) gxGpu.retireExecutedCommands();

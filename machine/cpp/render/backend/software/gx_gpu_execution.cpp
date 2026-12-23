@@ -52,7 +52,7 @@ void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuD
 }
 
 void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu, GxUploadProfileFrame* profile) {
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	executeGxGpuSoftwareVramCommands(software, output, output.commandBuffer.commandCount, profile);
 	auto* snapshotBytes = reinterpret_cast<u8*>(software.textureLatchScratch.data());
 	for (size_t wordIndex = 0u; wordIndex < software.vram.size(); ++wordIndex) {
@@ -66,7 +66,7 @@ void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu
 // A history slot keeps rendered VRAM as the rasterizer holds it.
 void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxGpu, size_t slot,
 	GxUploadProfileFrame* profile) {
-	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const GxGpuDeviceOutput& output = gxGpu.readVramCaptureOutput();
 	const size_t commandCount = output.commandBuffer.commandCount;
 	executeGxGpuSoftwareVramCommands(software, output, commandCount, profile);
 	if (commandCount != 0u) gxGpu.retireExecutedCommands();

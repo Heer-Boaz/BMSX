@@ -826,11 +826,11 @@ export class WebGLBackend implements GPUBackend {
 	}
 	finishGxGpuReadbacks(): void { /* GPUREAD completes synchronously on this backend. */ }
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void {
-		const output = gxGpu.readDeviceOutput();
+		const output = gxGpu.readVramCaptureOutput();
 		captureRenderedVramSnapshot(this.gxGpuState, gxGpu, output);
 	}
 	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
-		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readDeviceOutput(), slot);
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readVramCaptureOutput(), slot);
 	}
 	restoreGxGpuVramCheckpoint(slot: number): void {
 		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);

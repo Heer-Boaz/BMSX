@@ -7,7 +7,9 @@ import { DmaEndpoint } from '../dma/endpoints';
 import type { DmaController } from '../dma/controller';
 import {
 	GX_GPU_TRANSFER_MAX_BYTE_COUNT,
+	GX_GPU_TRANSFER_MAX_HEIGHT,
 	GX_GPU_TRANSFER_MAX_PIXEL_COUNT,
+	GX_GPU_TRANSFER_MAX_WIDTH,
 	gxGpuTransferHeight,
 	gxGpuTransferWidth,
 } from 'bmsx-spec/gx/gp0';
@@ -15,8 +17,15 @@ import { GX_GPU_VRAM_X_ADDRESS_PERIOD, gxGpuVramYAddress } from 'bmsx-spec/gx/vr
 
 export const GX_GPU_COMMAND_CAPACITY = 4096;
 export const GX_GPU_COMMAND_WORD_CAPACITY = 0x80000;
-export const GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT = 3 + (GX_GPU_TRANSFER_MAX_PIXEL_COUNT >>> 1);
-export const GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD = GX_GPU_COMMAND_WORD_CAPACITY - GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT;
+// An image load reaches VRAM in parts of whole lines. Each part is an upload
+// command with its own header; until the next part the load holds a header and
+// fewer than two lines.
+export const GX_GPU_IMAGE_LOAD_MAX_COMMAND_COUNT = GX_GPU_TRANSFER_MAX_HEIGHT;
+export const GX_GPU_IMAGE_LOAD_MAX_WORD_COUNT = 3 * GX_GPU_TRANSFER_MAX_HEIGHT + (GX_GPU_TRANSFER_MAX_PIXEL_COUNT >>> 1);
+export const GX_GPU_IMAGE_LOAD_HELD_WORD_COUNT = 3 + GX_GPU_TRANSFER_MAX_WIDTH;
+// Below both thresholds a whole image load fits.
+export const GX_GPU_COMMAND_DRAIN_THRESHOLD = GX_GPU_COMMAND_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_COMMAND_COUNT;
+export const GX_GPU_COMMAND_WORD_DRAIN_THRESHOLD = GX_GPU_COMMAND_WORD_CAPACITY - GX_GPU_IMAGE_LOAD_MAX_WORD_COUNT;
 export const GX_GPU_READBACK_IDLE = 0;
 export const GX_GPU_READBACK_PENDING = 1;
 export const GX_GPU_READBACK_SUBMITTED = 2;

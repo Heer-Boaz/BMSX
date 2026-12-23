@@ -509,6 +509,7 @@ template<class Writer> void writeGxGpuIngressContextState(Writer& writer, const 
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
 	writer.u8(state.gp0ImageLoadCommandOpcode);
+	writer.u32(state.gp0ImageLoadVramYAddressExtensionWord);
 	writer.u32(state.gp0PolylinePayloadPhase);
 	writer.u8(state.gp0PolylineOpcode);
 	writer.u32(state.gp0PolylineColorWord);
@@ -542,6 +543,7 @@ GxGpuIngressContextState readGxGpuIngressContextState(BinaryReader& reader) {
 	state.gp0ImageLoadCommandWordStart = reader.u64();
 	state.gp0ImageLoadCommandWordCount = reader.u32();
 	state.gp0ImageLoadCommandOpcode = reader.u8();
+	state.gp0ImageLoadVramYAddressExtensionWord = reader.u32();
 	state.gp0PolylinePayloadPhase = reader.u32();
 	state.gp0PolylineOpcode = reader.u8();
 	state.gp0PolylineColorWord = reader.u32();
@@ -611,6 +613,7 @@ template<class Writer> void writeGxGpuState(Writer& writer, const GxGpuState& st
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
 	writer.u8(state.gp0ImageLoadCommandOpcode);
+	writer.u32(state.gp0ImageLoadVramYAddressExtensionWord);
 	writer.u32(state.gp0PolylinePayloadPhase);
 	writer.u8(state.gp0PolylineOpcode);
 	writer.u32(state.gp0PolylineColorWord);
@@ -664,6 +667,7 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	state.gp0ImageLoadCommandWordStart = reader.u64();
 	state.gp0ImageLoadCommandWordCount = reader.u32();
 	state.gp0ImageLoadCommandOpcode = reader.u8();
+	state.gp0ImageLoadVramYAddressExtensionWord = reader.u32();
 	state.gp0PolylinePayloadPhase = reader.u32();
 	state.gp0PolylineOpcode = reader.u8();
 	state.gp0PolylineColorWord = reader.u32();

@@ -504,6 +504,7 @@ function writeGxGpuIngressContextState(writer: BinarySink, state: GxGpuIngressCo
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
 	writer.u8(state.gp0ImageLoadCommandOpcode);
+	writer.u32(state.gp0ImageLoadVramYAddressExtensionWord);
 	writer.u32(state.gp0PolylinePayloadPhase);
 	writer.u8(state.gp0PolylineOpcode);
 	writer.u32(state.gp0PolylineColorWord);
@@ -537,6 +538,7 @@ function readGxGpuIngressContextState(reader: BinaryReader): GxGpuIngressContext
 		gp0ImageLoadCommandWordStart: reader.u64(),
 		gp0ImageLoadCommandWordCount: reader.u32(),
 		gp0ImageLoadCommandOpcode: reader.u8(),
+		gp0ImageLoadVramYAddressExtensionWord: reader.u32(),
 		gp0PolylinePayloadPhase: reader.u32(),
 		gp0PolylineOpcode: reader.u8(),
 		gp0PolylineColorWord: reader.u32(),
@@ -606,6 +608,7 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
 	writer.u8(state.gp0ImageLoadCommandOpcode);
+	writer.u32(state.gp0ImageLoadVramYAddressExtensionWord);
 	writer.u32(state.gp0PolylinePayloadPhase);
 	writer.u8(state.gp0PolylineOpcode);
 	writer.u32(state.gp0PolylineColorWord);
@@ -659,6 +662,7 @@ function readGxGpuState(reader: BinaryReader): GxGpuState {
 		gp0ImageLoadCommandWordStart: reader.u64(),
 		gp0ImageLoadCommandWordCount: reader.u32(),
 		gp0ImageLoadCommandOpcode: reader.u8(),
+		gp0ImageLoadVramYAddressExtensionWord: reader.u32(),
 		gp0PolylinePayloadPhase: reader.u32(),
 		gp0PolylineOpcode: reader.u8(),
 		gp0PolylineColorWord: reader.u32(),

@@ -202,6 +202,33 @@ display1[1] = 0x000bf3ff
 		assert.deepEqual([shown.at(0, 0), shown.at(1, 0), shown.at(255, 191)], [rgba(255, 0, 0, 128), rgba(0, 0, 0, 0), rgba(0, 255, 0, 128)]);
 	});
 
+	await t.test('an upload shows its complete lines while it is still being received', () => {
+		// A 3 x 3 upload with four of its five data words: two lines, and two pixels of the third.
+		// The first one receives its last word after a VBlank; the second one never does.
+		const shown = picture('upload lines', `
+local function upload(x)
+	*gp0 = 0xa0000000
+	*gp0 = x | (16 << 16)
+	*gp0 = 0x00030003
+	*gp0 = 0x83e0801f
+	*gp0 = 0x83e0fc00
+	*gp0 = 0x801ffc00
+	*gp0 = 0x801f83e0
+end
+for x = 40, 42 do poke(x, 18, 0) end
+upload(32)
+wait_vblanks(1)
+*gp0 = 0x0000fc00
+upload(40)
+dispfb1[1] = 0x00008020
+display1[1] = 0x000bf3ff
+*pmode = 0x0000ff21`);
+		const red = rgba(255, 0, 0, 128), green = rgba(0, 255, 0, 128), blue = rgba(0, 0, 255, 128);
+		const lines = (x: number) => [0, 1, 2].map(y => [shown.at(x, y), shown.at(x + 1, y), shown.at(x + 2, y)]);
+		assert.deepEqual(lines(0), [[red, green, blue], [green, blue, red], [green, red, blue]]);
+		assert.deepEqual(lines(8), [[red, green, blue], [green, blue, red], [0, 0, 0]]);
+	});
+
 	await t.test('with a pixel step other than the magnification, image pixels are skipped', () => {
 		const shown = picture('strip', `
 for index = 0, 15 do poke(32 + index, 16, 0x8000 + index) end
