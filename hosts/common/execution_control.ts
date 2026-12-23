@@ -22,6 +22,7 @@ export class HostExecutionControl {
 	private pauseReasons = 0;
 	private elapsedTimeResetPending = false;
 	private pendingFrameStep = false;
+	private heldInTick = false;
 	private readonly executionListeners = new Set<() => void>();
 
 	public constructor(private readonly audioOutput: HostAudioOutput) {}
@@ -30,6 +31,10 @@ export class HostExecutionControl {
 	public get userPaused(): boolean { return (this.pauseReasons & HostPauseReason.Requested) !== 0; }
 	public get launchPending(): boolean { return (this.pauseReasons & HostPauseReason.AwaitingLaunch) !== 0; }
 	public get frameStepPending(): boolean { return this.pendingFrameStep; }
+	/** A call under the requested pause ended inside a video tick, and the pause holds there. */
+	public get pauseHeldInTick(): boolean { return this.heldInTick; }
+	/** A requested pause lets the video tick in progress complete, except where a call under it returned. */
+	public get completesTick(): boolean { return this.userPaused && !this.heldInTick; }
 	public get frameStepBlocked(): boolean {
 		return (this.pauseReasons & ~(HostPauseReason.Requested | HostPauseReason.Workbench)) !== 0;
 	}
@@ -53,7 +58,10 @@ export class HostExecutionControl {
 
 	public setPauseReason(reason: HostPauseReason, active: boolean): void {
 		if (reason === HostPauseReason.Requested) this.revision += 1;
-		if (reason === HostPauseReason.Requested && !active) this.pendingFrameStep = false;
+		if (reason === HostPauseReason.Requested && !active) {
+			this.pendingFrameStep = false;
+			this.heldInTick = false;
+		}
 		const next = active ? this.pauseReasons | reason : this.pauseReasons & ~reason;
 		if (next === this.pauseReasons) return;
 		this.pauseReasons = next;
@@ -65,6 +73,7 @@ export class HostExecutionControl {
 	public requestExecution(continueRunning: boolean): void {
 		this.revision += 1;
 		this.pendingFrameStep = false;
+		this.heldInTick = false;
 		if (continueRunning) this.setPauseReason(HostPauseReason.Requested, false);
 		this.elapsedTimeResetPending = true;
 		for (const listener of this.executionListeners) listener();
@@ -75,6 +84,11 @@ export class HostExecutionControl {
 		this.setPauseReason(HostPauseReason.Requested, true);
 		this.requestExecution(false);
 		this.pendingFrameStep = true;
+	}
+
+	/** A call made under the requested pause returned: the machine stays where that left it. */
+	public holdPauseInTick(): void {
+		this.heldInTick = this.userPaused;
 	}
 
 	public finishFrameStep(): void {

@@ -73,8 +73,10 @@ export function advanceStudioFrame(
 			if (workbench.debugger.plans.controlActive) {
 				didFaultRuntimeDebuggerPlan(workbench.debugger);
 			}
-		} else {
-			if (workbench.debugger.plans.controlActive) didExecuteRuntimeDebuggerPlan(workbench.debugger);
+		} else if (workbench.debugger.plans.controlActive) {
+			didExecuteRuntimeDebuggerPlan(workbench.debugger);
+			// A call made under the user's pause leaves the game where it returned, not a video tick further.
+			if (!workbench.debugger.plans.controlActive) session.execution.holdPauseInTick();
 		}
 		if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 		action = HostFrameAction.PresentPending;

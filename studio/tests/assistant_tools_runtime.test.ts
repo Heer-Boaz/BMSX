@@ -97,6 +97,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 
 	await t.test('studio_evaluate_lua and studio_terminal_status', async () => {
 		assert.equal((await tool('studio_terminal_status', { target })).canEvaluate, true);
+		const { videoTick } = await tool('studio_runtime_status');
 		const values = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'return edit_restart_init_count + 41, "text", nil' });
 		assert.deepEqual([values.status, values.values], ['completed', ['42', 'text', 'nil']], 'cart context reads cart globals');
 		await tool('studio_evaluate_lua', { target, context: 'session', source: 'tool_session_value = 5' });
@@ -105,6 +106,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 		assert.deepEqual([failed.status, failed.values], ['lua-error', ['boom']]);
 		const status = await tool('studio_terminal_status', { target });
 		assert.deepEqual([status.lastResult.id, status.lastResult.status], [failed.id, 'lua-error'], 'the Terminal remembers its last evaluation');
+		assert.equal((await tool('studio_runtime_status')).videoTick, videoTick, 'an evaluation does not run the paused game on');
 		await stands('an evaluation leaves the cart paused');
 	});
 

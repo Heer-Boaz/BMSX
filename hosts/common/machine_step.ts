@@ -45,7 +45,7 @@ export function executeHostUpdate(
 		}
 		return;
 	}
-	if (session.execution.userPaused && !runtime.admitVideoBoundaryMutation()) {
+	if (session.execution.completesTick && !runtime.admitVideoBoundaryMutation()) {
 		session.execution.consumeElapsedTime(0);
 		executeHostLogicalTick(session, runtime, presenter, audioOutput, screen);
 		return;

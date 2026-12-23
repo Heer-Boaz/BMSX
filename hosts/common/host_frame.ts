@@ -115,7 +115,7 @@ export function prepareHostUpdate(
 		runtime.frameScheduler.clearQueuedTime();
 		return HostFrameAction.PresentPending;
 	}
-	const completingTick = session.execution.userPaused && !runtime.admitVideoBoundaryMutation();
+	const completingTick = session.execution.completesTick && !runtime.admitVideoBoundaryMutation();
 	if (session.execution.executionBlocked(executionIntent, completingTick)) return HostFrameAction.PresentPaused;
 	if (!runReady) {
 		runtime.frameScheduler.clearQueuedTime();

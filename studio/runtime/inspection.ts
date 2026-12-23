@@ -55,7 +55,7 @@ export class RuntimeInspectionService {
 		// Something still moves the machine.
 		if (this.debuggerExecution.active !== undefined || this.console.navigation.active !== undefined || this.rewind.seeking || this.rewind.playing) return false;
 		// The machine is halfway a frame.
-		if (this.runtime.machine.scheduler.isCpuSliceActive() || this.runtime.frameLoop.frameActive && !this.console.held) return false;
+		if (this.runtime.machine.scheduler.isCpuSliceActive() || this.runtime.frameLoop.frameActive && !this.console.held && !this.execution.pauseHeldInTick) return false;
 		return this.rewind.active || this.console.paused || this.execution.executionBlocked(runtimeDebuggerExecutionIntent(this.debuggerState));
 	}
 
@@ -121,9 +121,9 @@ export class RuntimeInspectionService {
 		return this.status();
 	}
 
-	/** The requested pause holds at a completed video tick, with its history checkpoint taken, or an earlier published stop; a resume also ends the wait. */
+	/** The requested pause holds at a completed video tick, with its history checkpoint taken, where a call under it returned, or at an earlier published stop; a resume also ends the wait. */
 	private get pauseSettled(): boolean {
-		return (this.tasks.ready || this.console.failure !== undefined) && (!this.execution.userPaused || this.console.held || this.runtime.admitVideoBoundaryMutation());
+		return (this.tasks.ready || this.console.failure !== undefined) && (!this.execution.completesTick || this.console.held || this.runtime.admitVideoBoundaryMutation());
 	}
 
 	/** Settles pause requests once the host frame has published its stop. */
