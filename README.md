@@ -298,6 +298,18 @@ Publishing is a separate step owned by the website, not the SDK.
 
 `npm test -- release` builds and plays `cpu_manual` and `cartlib_test` outside the repository.
 
+**Trying another BIOS.** `bmsx-build` builds a BIOS too: a project without a ROM manifest, laid out as
+`machine/bios` with its Lua and an `obj` folder of pre-baked objects. A cart links against exactly one BIOS build
+and boots on that one alone, so build the cart against it:
+
+```bash
+bmsx-build ~/my-bios --output-dir ~/my-bios/dist
+npm run build -- --system-rom ~/my-bios/dist/system/bmsx-bios.rom
+```
+
+The cart's build copies that BIOS to its `dist/system/`, where the players find it. The next `npm run build` links
+against the toolchain's BIOS again. The BIOS modules a cart may require are fixed by the toolchain.
+
 **Trying master.** Each successful master build updates the
 [dev release](https://github.com/Heer-Boaz/BMSX/releases/tag/dev) without changing
 package versions. From your tools directory with `allow-remote=root` in `.npmrc`:

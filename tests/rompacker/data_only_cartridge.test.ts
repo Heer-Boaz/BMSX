@@ -51,7 +51,7 @@ const EMPTY_HEADER: CartRomHeader = {
 /** A cart build links against a BIOS build. */
 function buildBios(root: string): string {
 	const output = join(root, 'bios');
-	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/bios.ts',
+	const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', 'machine/bios',
 		'--output-dir', output], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	return join(output, 'system', 'bmsx-bios.rom');

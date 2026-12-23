@@ -18,7 +18,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('the production BIOS fits its ROM window and carries source positions alongside external symbols', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-production-bios-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	await stageUnit(await captureBios({ optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
+	await stageUnit(await captureBios({ projectRoot: 'machine/bios', optLevel: 3 }, reportBuildDiagnostics), directory, reportBuildDiagnostics);
 	const bytes = new Uint8Array(await readFile(join(directory, `system/${SYSTEM_ROM_NAME}.rom`)));
 	assert.ok(bytes.byteLength <= SYSTEM_ROM_SIZE, 'the complete BIOS must fit the hardware window');
 

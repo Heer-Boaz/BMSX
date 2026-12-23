@@ -31,7 +31,7 @@ test('a suite runs from the workspace without changing the game ROM or its index
 	await writeFile(join(resources, 'manifest.rommanifest'), 'shortname: fresh\ntitle: First scenario\nhardware:\n  - type: rom\n');
 	await writeFile(join(directory, 'entry.lua'), 'module<entry>\nwhile true do await interrupt end');
 	const output = join(directory, 'dist');
-	await stageUnit(await captureBios({ optLevel: 3 }, () => {}), output, () => {});
+	await stageUnit(await captureBios({ projectRoot: 'machine/bios', optLevel: 3 }, () => {}), output, () => {});
 	const systemRom = join(output, 'system/bmsx-bios.rom');
 	const compile = async () => stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'),
 		libraries: [], attachments: [], optLevel: 3, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});

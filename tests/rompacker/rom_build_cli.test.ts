@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -149,4 +149,36 @@ test('an override takes both the Lua and the build of a dependency from its fold
 	const failed = build();
 	assert.notEqual(failed.status, 0);
 	assert.match(failed.text, /The build of library failed/);
+});
+
+test('a project without a ROM manifest is a BIOS, which a cart can link against', async t => {
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-rom-bios-'));
+	afterTest(t, () => rm(root, { recursive: true, force: true }));
+	const run = (...args: string[]) => {
+		const result = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', ...args], { encoding: 'utf8' });
+		return { status: result.status, text: result.stdout + result.stderr };
+	};
+	const built = (...args: string[]) => { const { status, text } = run(...args); assert.equal(status, 0, text); };
+	// A BIOS from another folder, with one change of its own.
+	const project = join(root, 'my-bios'), bios = join(root, 'bios', 'system', 'bmsx-bios.rom');
+	await cp('machine/bios', project, { recursive: true });
+	built(project, '--output-dir', join(root, 'bios'));
+	const original = await readFile(bios);
+	const main = await readFile(join(project, 'main.lua'), 'utf8');
+	await writeFile(join(project, 'main.lua'), main.replace('BMSX SYSTEM ROM', 'ANOTHER SYSTEM ROM'));
+	built(project, '--output-dir', join(root, 'bios'));
+	const changed = await readFile(bios);
+	assert.notDeepEqual(changed, original);
+	assert.ok(changed.includes('ANOTHER SYSTEM ROM'));
+
+	const cart = join(root, 'cart'), output = join(root, 'dist');
+	await mkdir(join(cart, 'res', 'manifest'), { recursive: true });
+	await writeFile(join(cart, 'res', 'manifest', 'manifest.rommanifest'), MANIFEST);
+	await writeFile(join(cart, 'entry.lua'), 'module<entry>\nreturn 1\n');
+	built(cart, '--system-rom', bios, '--output-dir', output);
+	assert.deepEqual(await readFile(join(output, 'system', 'bmsx-bios.rom')), changed);
+
+	assert.match(run(project, '--system-rom', bios).text, /are for a cart, not a BIOS/);
+	await rm(join(cart, 'res'), { recursive: true });
+	assert.match(run(cart).text, /is no cart, which has a .* and no BIOS/);
 });

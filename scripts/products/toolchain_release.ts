@@ -103,7 +103,7 @@ export async function buildToolchainRelease(): Promise<string> {
 	const tools = Object.entries(manifest.bin).map(([command, target]) => [command, basename(target, '.ts'), target] as const);
 	const programs = new Set(tools.map(([, , target]) => resolve(target)));
 	// The release ships the BIOS ROM with its index, as dist/system holds them.
-	run(['scripts/rompacker/bios.ts', '--output-dir', stage]);
+	run(['scripts/rompacker/rompacker.ts', 'machine/bios', '--output-dir', stage]);
 	await build({
 		entryPoints: { ...Object.fromEntries(tools.map(([, name, target]) => [name, target])), ...Object.fromEntries(exported) },
 		outdir: stage,

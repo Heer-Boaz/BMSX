@@ -10,7 +10,7 @@ import { parseCartManifest, type CartManifest } from 'bmsx-spec/rompack/manifest
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
 
-export const biosSourcePath = './machine/bios';
+export const biosSourcePath = 'machine/bios';
 
 /** What a link root contributes: Lua sources and object files. */
 const LINK_INPUTS = new Set(['.lua', '.o']);
