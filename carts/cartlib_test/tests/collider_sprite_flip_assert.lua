@@ -20,9 +20,41 @@ prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
 	components = { collider.factory({ geometry_pool = pool, local_area = { left=0,top=0,right=0.5,bottom=0.5 } }) },
 })
 
+local asymmetric<const>: *gx_image = rom.image_collision_asymmetric
+prefab.define({ def_id = 'cartlib_test.own_shape', class = object_2d,
+	x = 10, y = 20,
+	components = {
+		sprite.factory({ imgid = rom.image_collision_asymmetric }),
+		collider.factory({ geometry_pool = pool, shape_asset = asymmetric.collision }),
+	},
+})
+
 return {
 	kind = 'unit',
 	tests = {
+		own_shape_follows_the_sprite_through_a_new_shape_asset = function()
+			local actor<const> = world.spawn('cartlib_test.own_shape', {})
+			local probe<const> = world.spawn('cartlib_test.flip_probe', {})
+			local body<const>, target<const> = actor:get_component(collider), probe:get_component(collider)
+			local visual<const> = actor:get_component(sprite)
+			local shape<const> = body._shape_asset
+			visual.flip_h = true
+			assert(collision.collides(body,target) == nil, 'an own shape mirrored without following a sprite')
+			body:set_shape_flip(true, false)
+			assert(collision.collides(body,target) ~= nil, 'set_shape_flip did not mirror the own shape')
+			body:set_sprite(visual):set_shape_asset(shape)
+			assert(collision.collides(body,target) == nil, 'set_shape_asset kept an earlier set_shape_flip')
+			body:follow_sprite_flip(visual)
+			assert(collision.collides(body,target) ~= nil, 'the own shape did not follow the sprite')
+			body:set_sprite(visual):set_shape_asset(shape)
+			assert(collision.collides(body,target) ~= nil, 'set_shape_asset dropped the followed mirroring')
+			visual.flip_h = false
+			assert(collision.collides(body,target) == nil, 'the own shape kept a mirroring the sprite left')
+			visual.flip_v = true
+			probe:set_global_position(10.25,21.25)
+			assert(collision.collides(body,target) ~= nil, 'the own shape did not follow a vertical mirroring')
+			world.clear()
+		end,
 		image_reflection_and_world_affine_share_their_real_geometry = function()
 			local actor<const> = world.spawn('cartlib_test.flipped_sprite', {})
 			local probe<const> = world.spawn('cartlib_test.flip_probe', {})

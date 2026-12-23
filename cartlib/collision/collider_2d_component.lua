@@ -64,6 +64,14 @@ local resolve_asset<const> = function(self)
 	return self._geometry_address
 end
 
+-- Installed only on a collider that follows a sprite's mirroring, so every
+-- other collider resolves its shape without reading a sprite.
+local resolve_mirrored_asset<const> = function(self)
+	local sprite<const> = self.flip_sprite
+	self.shape_ref = collision_shape.select(self._shape_asset, sprite.flip_h, sprite.flip_v)
+	return resolve_asset(self)
+end
+
 local resolve_area<const> = function(self)
 	if self._geometry_dirty then
 		shape_geometry.write_area(self._geometry_address,
@@ -200,12 +208,20 @@ function collider_2d_component:set_shape_asset(asset_address)
 	self:set_sprite(nil)
 	self._shape_asset = asset_address
 	self.shape_ref = asset_address + variants.original_offset
-	self._resolve_geometry = resolve_asset
+	self._resolve_geometry = self.flip_sprite and resolve_mirrored_asset or resolve_asset
 	return self
 end
 
 function collider_2d_component:set_shape_flip(flip_h, flip_v)
 	self.shape_ref = collision_shape.select(self._shape_asset, flip_h, flip_v)
+	return self
+end
+
+-- The collider's own shape mirrors with this sprite from now on, through every
+-- later `set_shape_asset`. Several colliders may follow one sprite.
+function collider_2d_component:follow_sprite_flip(sprite)
+	self.flip_sprite = sprite
+	if self._shape_asset ~= nil then self._resolve_geometry = resolve_mirrored_asset end
 	return self
 end
 
