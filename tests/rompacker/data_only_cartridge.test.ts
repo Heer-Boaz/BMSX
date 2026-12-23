@@ -82,14 +82,14 @@ test('cartridge package bounds and executable metadata follow declared hardware'
 test('the CLI links a cartridge named bmsx-bios to a separate BIOS ROM', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-source-cart-'));
 	afterTest(t, () => rm(root, { recursive: true, force: true }));
-	const projectRoot = join(root, 'project'), manifest = join(root, 'cart.rommanifest');
+	const projectRoot = join(root, 'project');
 	const outputRoot = join(root, 'output');
-	await mkdir(projectRoot);
-	await writeFile(manifest, 'shortname: bmsx-bios\ntitle: External source probe\nhardware:\n    - type: rom\n');
+	await mkdir(join(projectRoot, 'res', 'manifest'), { recursive: true });
+	await writeFile(join(projectRoot, 'res', 'manifest', 'manifest.rommanifest'), 'shortname: bmsx-bios\ntitle: External source probe\nhardware:\n    - type: rom\n');
 	await writeFile(join(projectRoot, 'entry.lua'), 'module<entry>\nreturn 1\n');
 	const result = spawnSync(process.execPath, [
 		'--import', 'tsx', 'scripts/rompacker/rompacker.ts',
-		'--project', projectRoot, '--manifest', manifest, '--system-rom', buildBios(root),
+		projectRoot, '--system-rom', buildBios(root),
 		'--output-dir', outputRoot,
 	], { encoding: 'utf8' });
 	assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

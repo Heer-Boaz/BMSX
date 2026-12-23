@@ -30,8 +30,11 @@ about two seconds per Pietious build.
 
 ## The design
 
-- **One program links a cart:** `bmsx-rompacker` takes the project
-  (sources, libraries, manifest, link roots, attachments) and writes
+- **One program builds a cart:** `bmsx-build` (2026-12-23; before that
+  `cartlib-build` ran `bmsx-rompacker`, and each found cartlib itself)
+  resolves the project's dependencies once, runs the build one brings
+  (cartlib's asset conversion), links the cart with the same packages and
+  writes
   `dist/<shortname>.rom` and `dist/<shortname>.d/`. It compiles into a
   folder inside `dist/` and moves the companion folder and the ROM into
   place only after the build has succeeded: a failed build leaves the
@@ -39,7 +42,7 @@ about two seconds per Pietious build.
   The two renames are not one atomic publication, and concurrent builds
   into the same `dist/` are not supported. It links again only when its
   inputs changed or an output is missing (see "Incremental builds").
-- **One cache:** cartlib's converted assets in `.bmsx/assets`, keyed by
+- **One cache:** cartlib's converted assets in `.bmsx/build/cartlib`, keyed by
   their inputs and the converter identity. It is disposable; deleting it
   only costs time.
 - **The BIOS** is a file the toolchain ships (checkout: `dist/system`); a

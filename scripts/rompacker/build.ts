@@ -3,17 +3,17 @@ import { readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import type { BuildReporter } from '../lib/build_reporter';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
+import type { RomLuaLibrary } from '../../toolchain/ts/rompack/rom_index';
 import { prepareRomInputs } from './build_inputs';
-import { readCartLuaLibraries } from './lua_inputs';
 import { collectCartSourceFiles } from './cart_source_files';
 import type { PreparedUnit, RomAttachment } from './stage';
 import { toolchainBios } from './system_build';
 
-/** A cart is its project's Lua, the Lua and objects under its link root (made by tools that run
- * before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS ROM at
+/** A cart is its project's Lua, the Lua libraries it depends on, the Lua and objects under its link
+ * root (made by the build that runs before the link) and its ROM manifest, linked against the toolchain's BIOS or the BIOS ROM at
  * `systemRom`. Each attached file is published in the ROM's companion folder under its name,
  * each attached folder's files under its name there; attachments are no input of the compilation. */
-export type CartLinkOptions = { projectRoot: string; manifest: string; linkRoot?: string;
+export type CartLinkOptions = { projectRoot: string; manifest: string; libraries: readonly RomLuaLibrary[]; linkRoot?: string;
 	attachments: readonly string[]; systemRom?: string;
 	optLevel: 0 | 1 | 2 | 3; inputAccess: FileAccess };
 
@@ -40,7 +40,7 @@ export async function captureCart(options: CartLinkOptions, progress: BuildRepor
 	const system = options.systemRom ?? toolchainBios();
 	const sourceFiles = collectCartSourceFiles([projectRoot]);
 	const inputs = await prepareRomInputs(linkRoot === undefined ? [] : [linkRoot], sourceFiles, options.inputAccess,
-		readCartLuaLibraries(projectRoot), options.manifest);
+		options.libraries, options.manifest);
 	// The manifest names the cartridge and so its builds.
 	return { inputs, recipe: { domain: 'cart', optLevel: options.optLevel, projectRoot }, sourceFiles, linkRoot,
 		target: inputs.manifest!.shortname, bios: { path: system, bytes: await readFile(system) },

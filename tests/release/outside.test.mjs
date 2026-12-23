@@ -90,9 +90,7 @@ async function playOutside(t, cart, manifest, build, repositoryBuild) {
 test('a cart outside the repository builds with the installed toolchain and plays on the installed headless host as in the repository', async t => {
 	const printed = output => output.split('\n').filter(line => line.startsWith('CPU:'));
 	const [played, replayed] = await playOutside(t, 'cpu_manual', { devDependencies: TOOLS },
-		['bmsx-rompacker', '--manifest', 'res/manifest/manifest.rommanifest'],
-		['--import', 'tsx', 'scripts/rompacker/rompacker.ts', '--project', 'carts/cpu_manual',
-			'--manifest', 'carts/cpu_manual/res/manifest/manifest.rommanifest', '--system-rom', 'dist/system/bmsx-bios.rom']);
+		['bmsx-build'], ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', 'carts/cpu_manual']);
 	assert.notEqual(printed(played).length, 0);
 	assert.deepEqual(printed(played), printed(replayed));
 });
@@ -111,6 +109,6 @@ test('cartlib releases from its own checkout with the installed BMSX release alo
 	await writeFile(join(checkout, 'package.json'), JSON.stringify(manifest));
 	for (const command of [['install', '--offline', '--no-audit', '--no-fund'], ['run', 'typecheck'], ['test'], ['run', 'release']]) run('npm', command, checkout);
 	await playOutside(t, 'cartlib_test', { dependencies: { cartlib: `file:${join(checkout, 'dist/cartlib-0.0.0.tgz')}` },
-		scripts: { build: 'cartlib-build' }, devDependencies: { ...TOOLS, 'bmsx-studio': `file:${studio}` } },
-		['cartlib-build'], ['--import', 'tsx', 'cartlib/tools/build_cli.ts', 'carts/cartlib_test']);
+		scripts: { build: 'bmsx-build' }, devDependencies: { ...TOOLS, 'bmsx-studio': `file:${studio}` } },
+		['bmsx-build'], ['--import', 'tsx', 'scripts/rompacker/rompacker.ts', 'carts/cartlib_test']);
 });

@@ -4,7 +4,7 @@
 	"version": "1.0.0",
 	"description": "",
 	"bin": {
-		"bmsx-rompacker": "./scripts/rompacker/rompacker.ts",
+		"bmsx-build": "./scripts/rompacker/rompacker.ts",
 		"bmsx-rominspector": "./scripts/rominspector/rominspector.ts"
 	},
 	"dependencies": {
@@ -26,6 +26,7 @@
 		"bmsx-hosts": "file:hosts",
 		"bmsx-machine": "file:machine/ts",
 		"cartlib": "file:cartlib",
+		"cross-spawn": "^8.0.0",
 		"elkjs": "0.12.0",
 		"entities": "^8.1.0",
 		"esbuild": "*",
@@ -57,7 +58,7 @@
 		"build:product": "tsx scripts/products/product_builder.ts",
 		"build:bios": "tsx scripts/rompacker/bios.ts",
 		"bake:bios": "tsx scripts/bios/bake_assets.ts",
-		"build:cart": "tsx cartlib/tools/build_cli.ts",
+		"build:cart": "tsx scripts/rompacker/rompacker.ts",
 		"headless": "bash scripts/headless.sh",
 		"setup:https": "node studio/server/setup_https.mjs",
 		"serve": "bash studio/server/serve.sh",

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { spawnSync } from 'cross-spawn';
 import { parseCartridgePackage } from 'bmsx-sdk/spec/rompack/image';
 import { parseCartridgeIndex } from '../tools/loader';
+import { CART_PACKAGE, THIS_CARTLIB } from './helpers/cart_build';
 
-test('the CLI publishes external source-free resources as the cartridge its manifest names, even system', async t => {
+test('a build with cartlib publishes external source-free resources as the cartridge its manifest names, even system', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-external-data-cart-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const projectRoot = join(root, 'project'), resourceRoot = join(projectRoot, 'res');
@@ -15,11 +16,11 @@ test('the CLI publishes external source-free resources as the cartridge its mani
 	await mkdir(join(resourceRoot, 'manifest'), { recursive: true });
 	await writeFile(join(resourceRoot, 'manifest', 'manifest.rommanifest'),
 		'shortname: system\ntitle: External data probe\nhardware:\n    - type: rom\n    - type: mailbox\n');
+	await writeFile(join(projectRoot, 'package.json'), CART_PACKAGE);
 	const probeBytes = Buffer.from('external-probe');
 	await writeFile(join(resourceRoot, 'probe.bin'), probeBytes);
 	const build = (...args: string[]) => {
-		const result = spawnSync(process.execPath, ['--import', 'tsx', 'tools/build_cli.ts', projectRoot,
-			'--output-dir', outputRoot, ...args], { encoding: 'utf8' });
+		const result = spawnSync('bmsx-build', [projectRoot, ...THIS_CARTLIB, '--output-dir', outputRoot, ...args], { encoding: 'utf8' });
 		assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
 	};
 	build();

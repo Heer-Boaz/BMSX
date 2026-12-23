@@ -34,7 +34,7 @@ test('a suite runs from the workspace without changing the game ROM or its index
 	await stageUnit(await captureBios({ optLevel: 3 }, () => {}), output, () => {});
 	const systemRom = join(output, 'system/bmsx-bios.rom');
 	const compile = async () => stageUnit(await captureCart({ projectRoot: directory, manifest: join(resources, 'manifest.rommanifest'),
-		attachments: [], optLevel: 3, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});
+		libraries: [], attachments: [], optLevel: 3, systemRom, inputAccess: { kind: 'filesystem' } }, () => {}), output, () => {});
 	await compile();
 	const system = await readFile(systemRom);
 	const cartridge = await readFile(join(output, 'fresh.rom'));

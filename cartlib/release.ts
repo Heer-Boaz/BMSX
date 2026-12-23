@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
@@ -7,16 +7,17 @@ import { build } from 'esbuild';
 
 import { converterIdentity } from './tools/converter_identity';
 
-/** cartlib as a cart project installs it: the Lua library, and the asset converter and ROM
- * inspector as programs built with what they use of BMSX. The build hands the converted assets to
- * the toolchain's linker, `bmsx-rompacker` on the PATH. It holds no tool source.
+/** cartlib as a cart project installs it: the Lua library, and the asset converter, which
+ * `bmsx-build` runs before it links a cart, and ROM inspector as programs built with what they use of
+ * BMSX. It holds no tool source.
  * `npm run release -w cartlib` packs it as dist/cartlib-0.0.0.tgz. */
 const PACKAGE = 'cartlib';
 const cartlib = import.meta.dirname;
 const releaseDirectory = join(cartlib, 'dist');
 const IDENTITY = join(cartlib, 'tools/converter_identity.ts');
 const RELEASED_IDENTITY = join(cartlib, 'tools/released_converter_identity.ts');
-const PROGRAMS = { 'bin/build': join(cartlib, 'tools/build_cli.ts'), 'bin/rominspector': join(cartlib, 'tools/rominspector/rominspector.ts') };
+const CONVERTER = 'bin/convert';
+const PROGRAMS = { [CONVERTER]: join(cartlib, 'tools/convert_cli.ts'), 'bin/rominspector': join(cartlib, 'tools/rominspector/rominspector.ts') };
 // What the release does not carry as Lua: its tools, their tests, and its own build.
 const NOT_LIBRARY = new Set(['tools', 'tests', 'dist', 'node_modules', '.bmsx', '.gitignore', 'package.json', 'release.ts']);
 
@@ -46,19 +47,22 @@ try {
 					: undefined);
 				// The released programs run on Node, which the banner names: the checkout's run through tsx.
 				const programs = new Set(Object.values(PROGRAMS));
-				context.onLoad({ filter: /[\\/](build_cli|rominspector)\.ts$/ }, async args => programs.has(args.path)
+				context.onLoad({ filter: /[\\/](convert_cli|rominspector)\.ts$/ }, async args => programs.has(args.path)
 					? { contents: (await readFile(args.path, 'utf8')).replace(/^#!.*/, ''), loader: 'ts' }
 					: undefined);
 			},
 		}],
 		logLevel: 'warning',
 	});
+	// npm makes only the programs in `bin` executable.
+	await chmod(join(stage, `${CONVERTER}.js`), 0o755);
 	await writeFile(join(stage, 'package.json'), `${JSON.stringify({
 		name: PACKAGE,
 		version: '0.0.0',
 		type: 'module',
 		exports: { './package.json': './package.json' },
-		bin: { 'cartlib-build': './bin/build.js', 'cartlib-rominspector': './bin/rominspector.js' },
+		bmsx: { build: `./${CONVERTER}.js` },
+		bin: { 'cartlib-rominspector': './bin/rominspector.js' },
 		engines: { node: '>=22.5' },
 	}, null, '\t')}\n`);
 	await mkdir(releaseDirectory, { recursive: true });

@@ -192,8 +192,8 @@ Pack the releases a cart project builds with, outside a BMSX checkout:
   builder and inspector, the modules cartlib's tools are built from, and the BIOS carts link
   against.
 - `npm run release -w cartlib` packs `cartlib/dist/cartlib-0.0.0.tgz`: the Lua library with its
-  asset converter and ROM inspector, built with what they use of BMSX. `cartlib-build` links with
-  the installed toolchain's `bmsx-rompacker`.
+  asset converter and ROM inspector, built with what they use of BMSX. The installed
+  toolchain's `bmsx-build` runs that converter for a cart that depends on cartlib.
 - `npm run build:product -- --target player` packs `bmsx-player`. The browser player,
   Node headless host, guest CPU profiler and test runner share the same JavaScript machine. Only the test
   runner loads the compiler. `npx bmsx-web dist/mycart.rom` publishes just the browser modules
@@ -218,13 +218,40 @@ npm install --prefix "$tools" /path/to/kit/{bmsx-sdk,bmsx-player,bmsx-studio}-0.
 export PATH="$tools/node_modules/.bin:$PATH"
 ```
 
-Install cartlib **in the cart project** if it uses that library. Its Lua modules
-link into the ROM. Its asset converter finds `bmsx-rompacker` on PATH.
+Install cartlib **in the cart project** if it uses that library: the cart's `package.json` must list it
+as a dependency.
 
 ```bash
 npm install /path/to/kit/cartlib-0.0.0.tgz
-npm pkg set scripts.build=cartlib-build
+npm pkg set scripts.build=bmsx-build
 ```
+
+`bmsx-build`, from the SDK on PATH, builds every cart. It resolves each package in the cart's `dependencies` to
+one folder, once. It runs the build a package brings (one package per cart can), then links the cart with the output and that package's
+Lua. A package names its own build in its `package.json`:
+
+```json
+{ "name": "cartlib", "bmsx": { "build": "./bin/convert.js" } }
+```
+
+`bmsx-build` runs it as `<program> <project> <output> [--verbose]`. It writes Lua sources and object files to link
+into `<output>/link`, and files to publish beside the ROM into `<output>/attach`; both folders must exist when it
+succeeds. `<output>` is `.bmsx/build/<package>` in the project, which the program may use as its cache: `--force`
+deletes it first. cartlib's build converts the project's `res` folder.
+
+**Trying a dependency from another folder.** `--override <dependency>=<folder>` takes a dependency from that
+folder for one build: a checkout, a worktree or an unpacked release. Both its Lua and its own build come from
+there. From the cart project:
+
+```bash
+npm run build -- --override cartlib=/path/to/BMSX/cartlib
+```
+
+The build prints an `Override` line with the folder. The option writes nothing to `node_modules`, `package.json` or
+`package-lock.json`, and the next `npm run build` uses the installed package again. The ROM does replace the one in
+`dist/`, so build without the option before publishing. A cartlib checkout needs its npm dependencies and
+`tsx` on PATH. The SDK (compiler, linker and BIOS) stays the one on PATH. Studio's own build is a plain
+`npm run build`: build with an override in a terminal, then open the result in Studio.
 
 Run the installed tools from the game directory.
 Replace `mycart` with the manifest shortname. The test runner reads scenario sources from the
@@ -248,11 +275,8 @@ Lua function and source file, not host time or GPU waits. Keep the companion ind
 beside the ROMs. Without a timeline, `--ttl` selects the duration in virtual seconds
 (default 1); with a timeline it sets a completion deadline (default 60).
 
-A cart without cartlib needs only the toolchain:
-
-```bash
-bmsx-rompacker --manifest res/manifest/manifest.rommanifest
-```
+A cart without dependencies needs only the toolchain, and no `package.json`: run `bmsx-build` in its folder.
+Its ROM manifest is always `res/manifest/manifest.rommanifest`.
 
 BLua32's `await interrupt` statement emits one HALT instruction. Neither word is
 reserved on its own. Any enabled IRQ can wake the CPU. If a cart uses DMA or audio
@@ -261,8 +285,8 @@ the game. Cartlib does not count frames or schedule catch-up updates.
 
 The manifest's `shortname` names the cart, and the build writes `dist/<cart>.rom` with its companion folder `dist/<cart>.d/`:
 the build's `index.bin` for development tools (includes sources, not for distribution)
-and the files attached to it (`--attach`; cartlib-build attaches `resources.bin` and the
-project's `artwork/`). The build replaces that folder whole. The BIOS the cart links
+and the files attached to it: those its dependencies' builds attach (cartlib's `resources.bin`) and the
+project's `artwork/`. The build replaces that folder whole. The BIOS the cart links
 against goes to `dist/system/`. A build links again only when what it links changed (sources,
 libraries, objects, manifest, BIOS, options or the toolchain) or an output is missing; changed
 attachments are published without linking, and `--force` rebuilds everything the command builds.
@@ -291,8 +315,9 @@ run `bmsx-studio` from the cart checkout and open http://127.0.0.1:8080/.
 
 To try local builds, pass the local tarball paths instead. No checkout or
 `tsx` is needed. When the language changes, update both `bmsx-sdk` (cart compiler)
-and `bmsx-player` (test compiler). To try a new cartlib, run
-`npm install --no-save --prefer-online "$kit/cartlib.tgz"` separately in the cart.
+and `bmsx-player` (test compiler). To try a new cartlib release, run
+`npm install --no-save --prefer-online "$kit/cartlib.tgz"` separately in the cart; to try cartlib sources,
+build with `--override`.
 Use **commit-suffixed** files for pinned dependencies: the rolling URLs change
 contents and would invalidate a committed lockfile.
 
