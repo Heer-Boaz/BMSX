@@ -47,9 +47,10 @@ function prefab.define(source)
 	if source_defaults == nil then source_defaults = empty_values end
 	local defaults<const> = {}
 	for key, value in pairs(source_defaults) do
-		if not reserved[key] then
-			defaults[key] = value
+		if reserved[key] then
+			error('prefab "' .. source.def_id .. '" has placement field "' .. key .. '" in defaults; set it next to defaults or when spawning')
 		end
+		defaults[key] = value
 	end
 	local definition<const> = {
 		definition_id = source.def_id,
