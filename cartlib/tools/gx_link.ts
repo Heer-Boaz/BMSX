@@ -92,16 +92,18 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 			rodata.blobs.push([rodata.symbols[at.symbol].offset, asset.collision_bin_buffer]);
 			collision = at;
 		}
-		// gx_image: texture, live page, blit command, extent, collision, split list, two UV words.
+		// gx_image: texture, live page, blit command, extent, collision, split list, two UV words, pivot.
 		// A split child appends its local XY.
-		const image = (rect: typeof rects[number], withCollision: Word): Word[] => [ref, rect.page.ref!, rect.words[0], rect.words[1], withCollision, 0, rect.words[2], rect.words[3]];
+		const image = (rect: typeof rects[number], withCollision: Word, pivot: number): Word[] =>
+			[ref, rect.page.ref!, rect.words[0], rect.words[1], withCollision, 0, rect.words[2], rect.words[3], pivot];
+		const pivot = meta.pivot ? meta.pivot.x | (meta.pivot.y << 16) : 0;
 		if (meta.gx_page_tiles) {
 			const tiles = reserve(rodata, name + '.tiles', 4 + rects.length * (GX_IMAGE_BYTES + 4));
 			const words: Word[] = [rects.length];
-			for (const rect of rects) words.push(...image(rect, 0), rect.xy);
+			for (const rect of rects) words.push(...image(rect, 0, 0), rect.xy);
 			write(tiles, words);
-			write(reserve(rodata, name, GX_IMAGE_BYTES), [ref, 0, 0, meta.width | (meta.height << 16), collision, tiles, 0, 0]);
-		} else write(reserve(rodata, name, GX_IMAGE_BYTES), image(rects[0], collision));
+			write(reserve(rodata, name, GX_IMAGE_BYTES), [ref, 0, 0, meta.width | (meta.height << 16), collision, tiles, 0, 0, pivot]);
+		} else write(reserve(rodata, name, GX_IMAGE_BYTES), image(rects[0], collision, pivot));
 	}
 	const bytes = (section: Section): ProgramObjectDataSection => {
 		const out = new Uint8Array((section.bytes + 3) & ~3);
@@ -114,7 +116,7 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 
 export const GX_IMAGE_SIZE_OFFSET = 12;
 export const GX_IMAGE_TILES_OFFSET = 20;
-export const GX_IMAGE_BYTES = 32;
+export const GX_IMAGE_BYTES = 36;
 
 /** Studio observes installed records, not the current workspace atlas or a
  * later VRAM placement. The placement list maps a page back to atlas space. */

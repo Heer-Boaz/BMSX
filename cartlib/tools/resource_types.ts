@@ -28,6 +28,7 @@ export interface ImageResource<T = RgbaImage | IndexedImage> extends BaseResourc
 	collisionType: collisiontype;
 	targetAtlasName: string;
 	palette8?: boolean;
+	bottomPivot?: boolean;
 	img?: T;
 	clutRow?: number;
 	textureU?: number;

@@ -1,3 +1,5 @@
+local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
+local shape_geometry<const> = require('cartlib/collision/shape_geometry')
 local base_component<const> = require('cartlib/component/base_component')
 local affine2<const> = require('cartlib/math/affine2')
 local spatial_hierarchy<const> = require('cartlib/world/spatial_hierarchy')
@@ -19,6 +21,7 @@ function screen_boundary_component.new(owner, definition)
 	self.top = definition.top
 	self.right = definition.right
 	self.bottom = definition.bottom
+	self.collider_id_local = definition.collider_id_local
 	self.local_left = definition.local_left
 	self.local_top = definition.local_top
 	self.local_right = definition.local_right
@@ -38,8 +41,11 @@ function screen_boundary_component:on_attach()
 	if self.owner._family ~= affine2 then
 		error('screen boundary component requires Object2D')
 	end
+	if self.collider_id_local ~= nil then
+		self.collider = self.owner:get_component(collider_2d_component, self.collider_id_local)
+		self.resolve_footprint = screen_boundary_component.resolve_collider_footprint
+	end
 end
-
 
 function screen_boundary_component:set_local_bounds(left, top, right, bottom)
 	self.local_left = left
@@ -49,7 +55,8 @@ function screen_boundary_component:set_local_bounds(left, top, right, bottom)
 	self._footprint_basis_revision = -1
 end
 
--- The physical rectangle is explicit geometry, not a visual-size fallback.
+-- The physical rectangle is explicit geometry, not a visual-size fallback: the
+-- local bounds, or the current shape of the collider named by collider_id_local.
 -- Translation consumes only the current origin; changed basis/source inputs
 -- rebuild the four retained world-axis offsets once at this consumer boundary.
 function screen_boundary_component:resolve_footprint()
@@ -65,6 +72,16 @@ function screen_boundary_component:resolve_footprint()
 		)
 		self._footprint_basis_revision = revision
 	end
+	return spatial
+end
+
+-- The collider's shape can change with every pose, so its bounds are read afresh.
+function screen_boundary_component:resolve_collider_footprint()
+	local spatial<const>, collider<const> = self.owner, self.collider
+	local left<const>, top<const>, right<const>, bottom<const> = shape_geometry.bounds(collider:resolve_shape())
+	local x<const>, y<const> = collider.wox - spatial.wox, collider.woy - spatial.woy
+	self._footprint_left, self._footprint_top = left + x, top + y
+	self._footprint_right, self._footprint_bottom = right + x, bottom + y
 	return spatial
 end
 

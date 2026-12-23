@@ -349,6 +349,13 @@ pixels or image metadata: the ROM holds it as `collision_shape_<name>`, ready
 for a collider's `set_shape_asset`. Use it for a hit area that is drawn apart
 from the visible sprite.
 
+An image's coordinates start at its top left. With `@pivot=bottom` in its name
+they start at the middle of its bottom edge: sprites and surfaces draw the image
+standing on their origin, and its collision shape is packed around that same
+point. An odd width puts the extra pixel on the right. Mirroring turns the pixels
+inside that box and leaves the box in place. A sprite and its separate hit areas
+drawn on the same canvas size line up without any offsets.
+
 | Byte offset from `C` | Field |
 |---|---|
 | `00H` | Magic `32443247H`; bytes spell `G2D2`. |

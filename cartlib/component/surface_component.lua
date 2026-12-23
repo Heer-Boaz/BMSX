@@ -20,6 +20,7 @@ function surface_component:set_imgid(imgid)
 	if imgid then
 		local source<const>: *gx_image = imgid
 		self._tiles = source.tiles
+		self:set_pivot(source.pivot)
 		if source.tiles ~= 0 then
 			self:set_draw_function(surface_component.draw_visual)
 		else

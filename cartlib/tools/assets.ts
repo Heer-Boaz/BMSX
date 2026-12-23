@@ -82,6 +82,8 @@ export interface ImgMeta {
 	gx_atlas_id: AssetId;
 	gx_clut_row?: number;
 	gx_page_tiles?: GxTexturePageTile[];
+	/** The image point that sits on its owner's origin; the top left when absent. */
+	pivot?: { x: number, y: number };
 }
 
 export interface TextureMeta {

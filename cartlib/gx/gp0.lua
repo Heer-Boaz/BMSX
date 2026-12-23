@@ -14,6 +14,7 @@ struct gx_image
 	uv1: u16
 	uv2: u16
 	uv3: u16
+	pivot: word
 end
 
 -- clut is a GP0 UV/CLUT word. Add image UVs to its low half; short

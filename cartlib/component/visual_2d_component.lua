@@ -11,6 +11,7 @@ local visual_2d_component<const> = {
 	attachment_ox = 0, attachment_oy = 0,
 	presentation_xx = 1, presentation_xy = 0, presentation_yx = 0, presentation_yy = 1,
 	presentation_ox = 0, presentation_oy = 0,
+	pivot = 0,
 }
 visual_2d_component.__index = visual_2d_component
 setmetatable(visual_2d_component, { __index = visual_component })
@@ -92,7 +93,7 @@ function visual_2d_component:set_presentation_basis(xx, xy, yx, yy)
 	self.presentation_xy = xy
 	self.presentation_yx = yx
 	self.presentation_yy = yy
-	self._pose_flags = self._pose_flags | basis_dirty
+	self._pose_flags = self._pose_flags | all_dirty
 	return self
 end
 
@@ -101,6 +102,14 @@ function visual_2d_component:set_presentation_origin(x, y)
 	self.presentation_oy = y
 	self._pose_flags = self._pose_flags | origin_dirty
 	return self
+end
+
+-- The point of the drawn image that sits on the visual's origin, as its record
+-- packs it: x in the low half, y in the high half.
+function visual_2d_component:set_pivot(pivot)
+	if self.pivot == pivot then return end
+	self.pivot = pivot
+	self._pose_flags = self._pose_flags | origin_dirty
 end
 
 -- One call per geometry batch. Own edits rebuild the retained local product;
@@ -134,6 +143,17 @@ function visual_2d_component:resolve_pose()
 			local px<const>, py<const> = self.presentation_ox, self.presentation_oy
 			self._local_ox = axx * px + ayx * py + self.attachment_ox
 			self._local_oy = axy * px + ayy * py + self.attachment_oy
+			local pivot<const> = self.pivot
+			if pivot ~= 0 then
+				local x<const>, y<const> = pivot & 0xffff, pivot >> 16
+				if (flags & has_local_basis) ~= 0 then
+					self._local_ox = self._local_ox - self._local_xx * x - self._local_yx * y
+					self._local_oy = self._local_oy - self._local_xy * x - self._local_yy * y
+				else
+					self._local_ox = self._local_ox - x
+					self._local_oy = self._local_oy - y
+				end
+			end
 		end
 		self._pose_flags = flags & ~all_dirty
 	end
@@ -180,6 +200,7 @@ visual_2d_component.timeline_channels = {
 		attachment_ox = true, attachment_oy = true,
 		presentation_xx = true, presentation_xy = true, presentation_yx = true, presentation_yy = true,
 		presentation_ox = true, presentation_oy = true,
+		pivot = true,
 		_local_xx = true, _local_xy = true, _local_yx = true, _local_yy = true,
 		_local_ox = true, _local_oy = true,
 		wxx = true, wxy = true, wyx = true, wyy = true, wox = true, woy = true,

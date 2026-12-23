@@ -10,7 +10,7 @@ import { createPalette8Atlas, createTextureAtlas } from './atlasbuilder';
 import { packAudioScore } from './audio_score';
 import { BoundingBoxExtractor } from './boundingbox_extractor';
 import { compileCollisionMap } from './collision_map_compiler';
-import { convexCollisionPiece, encodeCollisionShapeVariants } from './collision_shape_codec';
+import { convexCollisionPiece, encodeCollisionShapeVariants, type CollisionShapeVariant } from './collision_shape_codec';
 import { loadGLTFModel } from './gltfloader';
 import { encodeDirect16GxTexture, encodePalette4GxTexture, gxTextureFitsPalette4 } from './gx_texture_codec';
 import { encodeImgDecStream } from './imgdec_codec';
@@ -64,6 +64,7 @@ export function parseImageMeta(filenameWithoutExt: string): {
 	collisionType: 'concave' | 'convex' | 'aabb',
 	targetAtlasName: string | undefined,
 	palette8: boolean,
+	bottomPivot: boolean,
 } {
 	const collisionMatch = filenameWithoutExt.match(/@(cc|cx)/i);
 	let collisionType: 'concave' | 'convex' | 'aabb' = 'aabb';
@@ -75,12 +76,18 @@ export function parseImageMeta(filenameWithoutExt: string): {
 	const targetAtlasName = atlasMatch?.[1].toLowerCase();
 
 	const palette8 = /@palette8(?=@|$)/i;
+	const bottomPivot = /@pivot=bottom(?=@|$)/i;
 	const sanitizedName = filenameWithoutExt
 		.replace(palette8, '')
+		.replace(bottomPivot, '')
 		.replace(/@(cc|cx)/ig, '')
 		.replace(/@atlas=[a-z0-9_-]+/ig, '');
 
-	return { sanitizedName, collisionType, targetAtlasName, palette8: palette8.test(filenameWithoutExt) };
+	return {
+		sanitizedName, collisionType, targetAtlasName,
+		palette8: palette8.test(filenameWithoutExt),
+		bottomPivot: bottomPivot.test(filenameWithoutExt),
+	};
 }
 
 function flipPolygons(polys: Polygon[], flipH: boolean, flipV: boolean, imgW: number, imgH: number): Polygon[] {
@@ -130,6 +137,23 @@ function generateFlippedBoundingBox(extractedBoundingBox: RectBounds, imgW: numb
 	};
 }
 
+/** The image point that sits on its owner's origin: the top left, or the middle of the bottom edge with
+ * `@pivot=bottom`. An image keeps it when it is mirrored: its box stays in place and only its pixels turn. */
+function imagePivot(res: ImageResource): { x: number, y: number } {
+	return res.bottomPivot ? { x: res.img!.width >> 1, y: res.img!.height } : { x: 0, y: 0 };
+}
+
+function aroundPivot(bounds: RectBounds, polygons: Polygon[] | undefined, pivot: { x: number, y: number }): CollisionShapeVariant {
+	return {
+		bounds: {
+			left: bounds.left - pivot.x, top: bounds.top - pivot.y,
+			right: bounds.right - pivot.x, bottom: bounds.bottom - pivot.y,
+		},
+		pieces: polygons?.map(polygon => convexCollisionPiece(
+			polygon.map((coordinate, axis) => coordinate - (axis % 2 === 0 ? pivot.x : pivot.y)))),
+	};
+}
+
 function buildImageCollisionData(res: ImageResource): Buffer {
 	const img = res.img;
 	if (!img) {
@@ -156,23 +180,12 @@ function buildImageCollisionData(res: ImageResource): Buffer {
 			fliphv: flipPolygons(originalPolygons, true, true, img.width, img.height),
 		}
 		: undefined;
+	const pivot = imagePivot(res);
 	return Buffer.from(encodeCollisionShapeVariants({
-		original: {
-			bounds: boundingbox.original,
-			pieces: hitpolygons?.original.map(convexCollisionPiece),
-		},
-		fliph: {
-			bounds: boundingbox.fliph,
-			pieces: hitpolygons?.fliph.map(convexCollisionPiece),
-		},
-		flipv: {
-			bounds: boundingbox.flipv,
-			pieces: hitpolygons?.flipv.map(convexCollisionPiece),
-		},
-		fliphv: {
-			bounds: boundingbox.fliphv,
-			pieces: hitpolygons?.fliphv.map(convexCollisionPiece),
-		},
+		original: aroundPivot(boundingbox.original, hitpolygons?.original, pivot),
+		fliph: aroundPivot(boundingbox.fliph, hitpolygons?.fliph, pivot),
+		flipv: aroundPivot(boundingbox.flipv, hitpolygons?.flipv, pivot),
+		fliphv: aroundPivot(boundingbox.fliphv, hitpolygons?.fliphv, pivot),
 	}));
 }
 
@@ -192,6 +205,7 @@ function buildImgMeta(res: ImageResource): ImgMeta {
 		imgmeta.gx_page_tiles = res.gxPageTiles;
 	}
 	if (res.palette8) imgmeta.gx_clut_row = res.clutRow;
+	if (res.bottomPivot) imgmeta.pivot = imagePivot(res);
 	return imgmeta;
 }
 
@@ -299,6 +313,7 @@ export async function getResMetaList(
 					id: imgid,
 					collisionType: imgMeta.collisionType,
 					palette8: imgMeta.palette8,
+					bottomPivot: imgMeta.bottomPivot,
 					targetAtlasName,
 					sourcePath,
 				});

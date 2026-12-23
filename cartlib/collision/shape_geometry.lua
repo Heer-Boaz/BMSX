@@ -22,6 +22,12 @@ struct collider_geo_vertex
 	y: f32
 end
 
+function shape_geometry.bounds(descriptor_address)
+	local shape<const>: *collider_geo_shape = descriptor_address
+	local bounds<const>: *collider_geo_bounds = descriptor_address + shape->bounds_offset
+	return bounds->left, bounds->top, bounds->right, bounds->bottom
+end
+
 local finish_piece<const> = function(descriptor_address, bounds_address, vertices_address, count)
 	local shape<const>: *collider_geo_shape = descriptor_address
 	shape->kind = 3

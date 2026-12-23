@@ -41,6 +41,8 @@ function sprite_component:set_imgid(imgid)
 	if self.imgid == imgid then return false end
 	self.imgid = imgid
 	if imgid then
+		local source<const>: *gx_image = imgid
+		self:set_pivot(source.pivot)
 		if self.region_width ~= nil then
 			self:set_draw_function(self.draw_region_visual)
 		else
