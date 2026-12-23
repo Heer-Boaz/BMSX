@@ -108,7 +108,7 @@ test('image annotations retain only semantic collision and atlas metadata', () =
 			collisionType: 'concave',
 			targetAtlasName: 'story',
 			palette8: false,
-			bottomPivot: false,
+			pivot: undefined,
 		},
 	);
 });

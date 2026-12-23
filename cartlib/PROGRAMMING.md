@@ -352,7 +352,8 @@ from the visible sprite.
 An image's coordinates start at its top left. With `@pivot=bottom` in its name
 they start at the middle of its bottom edge: sprites and surfaces draw the image
 standing on their origin, and its collision shape is packed around that same
-point. An odd width puts the extra pixel on the right. Mirroring turns the pixels
+point. `@pivot=center` does the same around the middle of the image. An odd
+size puts the extra pixel on the right or at the bottom. Mirroring turns the pixels
 inside that box and leaves the box in place. A sprite and its separate hit areas
 drawn on the same canvas size line up without any offsets.
 

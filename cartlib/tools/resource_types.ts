@@ -9,6 +9,8 @@ import type { GLTFDocument } from './gltfloader';
 import type { RgbaImage } from 'bmsx-sdk/common/rgba_image';
 import type { IndexedImage } from './png';
 
+export type ImagePivot = 'bottom' | 'center';
+
 export type resourcetype = Exclude<AssetType, 'texture' | 'collision_shape'> | 'atlas' | 'collision_map';
 export type collisiontype = 'concave' | 'convex' | 'aabb';
 export type datatype = 'json' | 'yaml' | 'bin';
@@ -28,7 +30,7 @@ export interface ImageResource<T = RgbaImage | IndexedImage> extends BaseResourc
 	collisionType: collisiontype;
 	targetAtlasName: string;
 	palette8?: boolean;
-	bottomPivot?: boolean;
+	pivot?: ImagePivot;
 	img?: T;
 	clutRow?: number;
 	textureU?: number;

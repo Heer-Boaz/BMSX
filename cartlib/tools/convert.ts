@@ -18,7 +18,7 @@ import { decodeIndexedPng, decodeRgbaPng } from './png';
 import type { AssetInputs } from './inputs';
 import { packModelAsset } from './model_asset';
 import { prepareModelTextures } from './model_textures';
-import type { ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
+import type { ImagePivot, ImageResource, Resource, TextureAtlasResource, resourcetype } from './resource_types';
 import { parseRomDocument } from './rom_data';
 import { GX_TEXTURE_PAGE_PIXELS } from './texture_atlas_contract';
 
@@ -64,7 +64,7 @@ export function parseImageMeta(filenameWithoutExt: string): {
 	collisionType: 'concave' | 'convex' | 'aabb',
 	targetAtlasName: string | undefined,
 	palette8: boolean,
-	bottomPivot: boolean,
+	pivot: ImagePivot | undefined,
 } {
 	const collisionMatch = filenameWithoutExt.match(/@(cc|cx)/i);
 	let collisionType: 'concave' | 'convex' | 'aabb' = 'aabb';
@@ -76,17 +76,17 @@ export function parseImageMeta(filenameWithoutExt: string): {
 	const targetAtlasName = atlasMatch?.[1].toLowerCase();
 
 	const palette8 = /@palette8(?=@|$)/i;
-	const bottomPivot = /@pivot=bottom(?=@|$)/i;
+	const pivotMatch = filenameWithoutExt.match(/@pivot=(bottom|center)(?=@|$)/i);
 	const sanitizedName = filenameWithoutExt
 		.replace(palette8, '')
-		.replace(bottomPivot, '')
+		.replace(/@pivot=(bottom|center)(?=@|$)/i, '')
 		.replace(/@(cc|cx)/ig, '')
 		.replace(/@atlas=[a-z0-9_-]+/ig, '');
 
 	return {
 		sanitizedName, collisionType, targetAtlasName,
 		palette8: palette8.test(filenameWithoutExt),
-		bottomPivot: bottomPivot.test(filenameWithoutExt),
+		pivot: pivotMatch?.[1].toLowerCase() as ImagePivot | undefined,
 	};
 }
 
@@ -137,10 +137,12 @@ function generateFlippedBoundingBox(extractedBoundingBox: RectBounds, imgW: numb
 	};
 }
 
-/** The image point that sits on its owner's origin: the top left, or the middle of the bottom edge with
- * `@pivot=bottom`. An image keeps it when it is mirrored: its box stays in place and only its pixels turn. */
+/** The image point that sits on its owner's origin: the top left unless `@pivot=` names the middle of the
+ * bottom edge or the center. An image keeps it when it is mirrored: its box stays in place and only its pixels turn. */
 function imagePivot(res: ImageResource): { x: number, y: number } {
-	return res.bottomPivot ? { x: res.img!.width >> 1, y: res.img!.height } : { x: 0, y: 0 };
+	const { width, height } = res.img!;
+	if (res.pivot === undefined) return { x: 0, y: 0 };
+	return { x: width >> 1, y: res.pivot === 'bottom' ? height : height >> 1 };
 }
 
 function aroundPivot(bounds: RectBounds, polygons: Polygon[] | undefined, pivot: { x: number, y: number }): CollisionShapeVariant {
@@ -205,7 +207,7 @@ function buildImgMeta(res: ImageResource): ImgMeta {
 		imgmeta.gx_page_tiles = res.gxPageTiles;
 	}
 	if (res.palette8) imgmeta.gx_clut_row = res.clutRow;
-	if (res.bottomPivot) imgmeta.pivot = imagePivot(res);
+	if (res.pivot) imgmeta.pivot = imagePivot(res);
 	return imgmeta;
 }
 
@@ -313,7 +315,7 @@ export async function getResMetaList(
 					id: imgid,
 					collisionType: imgMeta.collisionType,
 					palette8: imgMeta.palette8,
-					bottomPivot: imgMeta.bottomPivot,
+					pivot: imgMeta.pivot,
 					targetAtlasName,
 					sourcePath,
 				});

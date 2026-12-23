@@ -60,10 +60,12 @@ test('an @atlas=none image reaches the ROM as its collision shape alone', async 
 test('a @pivot=bottom image and its cut-out hit area share the middle of the bottom edge', async t => {
 	const { rom, index, resources } = await buildCart(t, {
 		'body@atlas=sprites@pivot=bottom.png': encodePng(filledImage(15, 11, [[1, 1, 3, 3, 0xffffff]])),
+		'spark@atlas=sprites@pivot=center.png': encodePng(filledImage(15, 11, [[1, 1, 3, 3, 0xffffff]])),
 		'fist@atlas=none@cx@pivot=bottom.png': encodePng(filledImage(15, 11, [[1, 1, 3, 3, 0xffffff]])),
 	});
 	const { entries } = await loadRomAssetList(rom, 'cart', index, resources);
 	assert.deepEqual(entries.find(entry => entry.resid === 'body')!.imgmeta!.pivot, { x: 7, y: 11 });
+	assert.deepEqual(entries.find(entry => entry.resid === 'spark')!.imgmeta!.pivot, { x: 7, y: 5 });
 	const fist = entries.find(entry => entry.resid === 'fist')!;
 	const bytes = rom.subarray(fist.start, fist.end);
 	const original = decodeCollisionShapeVariant(bytes, 'original');
