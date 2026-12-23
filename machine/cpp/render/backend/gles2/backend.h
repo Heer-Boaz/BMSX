@@ -93,6 +93,9 @@ public:
 	void readGxGpuVram(const GxGpuReadbackRequest& request, u8* pixels);
 	void finishGxGpuReadbacks() override;
 	void captureGxGpuVramSnapshot(GxGpu& gxGpu) override;
+	void captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) override;
+	void restoreGxGpuVramCheckpoint(size_t slot) override;
+	void releaseGxGpuVramCheckpoints() override;
 
 	BackendCaps getCaps() const override;
 	bool readyForTextureUpload() const override { return m_context_ready; }

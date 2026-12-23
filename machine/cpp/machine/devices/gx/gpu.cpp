@@ -522,19 +522,6 @@ void GxGpu::leaveSupervisorContext() {
 	rescheduleDeviceService();
 }
 
-GxGpuSaveState GxGpu::captureSaveState(std::vector<u8> vramBytes) {
-	GxGpuSaveState state;
-	static_cast<GxGpuState&>(state) = captureState();
-	vramBytes.assign(m_vramSnapshotBytes.begin(), m_vramSnapshotBytes.end());
-	state.vramBytes = std::move(vramBytes);
-	return state;
-}
-
-void GxGpu::restoreSaveState(const GxGpuSaveState& state) {
-	restoreState(state);
-	replaceVramSnapshotBytes(state.vramBytes);
-}
-
 void GxGpu::replaceVramSnapshotBytes(std::span<const u8> bytes) {
 	std::copy_n(bytes.begin(), m_vramSnapshotBytes.size(), m_vramSnapshotBytes.begin());
 	publishVramSnapshotRevision();

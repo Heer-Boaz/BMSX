@@ -256,6 +256,8 @@ export type WebGpuGxGpuState = {
 	vramUploadLayout: GPUTexelCopyBufferLayout;
 	vramUploadExtent: GPUExtent3DDict;
 	vramReadbackBuffer: GPUBuffer;
+	vramCheckpointTextures: GPUTexture[];
+	vramCheckpointExtent: GPUExtent3DDict;
 	vramReadbackSource: GPUTexelCopyTextureInfo;
 	vramReadbackOrigin: GPUOrigin3DDict;
 	vramReadbackDestination: GPUTexelCopyBufferInfo;
@@ -754,6 +756,8 @@ function bootstrapGxGpuPass(backend: WebGPUBackend): void {
 		vramUploadLayout: { offset: 0, bytesPerRow: GX_GPU_RAW_VRAM_UPLOAD_ROW_BYTES },
 		vramUploadExtent: { width: 0, height: 0, depthOrArrayLayers: 1 },
 		vramReadbackBuffer,
+		vramCheckpointTextures: [],
+		vramCheckpointExtent: { width: GX_GPU_VRAM_X_ADDRESS_PERIOD, height: vramTextureRows, depthOrArrayLayers: 1 },
 		vramReadbackSource: { texture: vramTexture, origin: vramReadbackOrigin },
 		vramReadbackOrigin,
 		vramReadbackDestination: { buffer: vramReadbackBuffer, bytesPerRow: GX_GPU_RAW_VRAM_UPLOAD_ROW_BYTES, rowsPerImage: vramTextureRows },
@@ -3045,4 +3049,42 @@ export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: G
 		dirty.left = dirty.top = dirty.right = dirty.bottom = 0;
 	}
 	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(snapshot, gx.processedCommandCount);
+}
+
+function copyGxGpuVramTexture(gx: WebGpuGxGpuState, source: GPUTexture, destination: GPUTexture): void {
+	const device = gx.backend.device;
+	const encoder = device.createCommandEncoder();
+	encoder.copyTextureToTexture({ texture: source }, { texture: destination }, gx.vramCheckpointExtent);
+	gx.submitCommandBuffers[0] = encoder.finish();
+	device.queue.submit(gx.submitCommandBuffers);
+}
+
+/** A history slot keeps rendered VRAM in a texture of its own. The copy is ordered
+ * after the submitted drawing; nothing is read back and nothing is waited for. */
+export function captureGxGpuVramCheckpoint(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource, slot: number): void {
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuVramCommands(gx, output, commandCount, false);
+	if (commandCount !== 0) gxGpu.retireExecutedCommands();
+	copyGxGpuVramTexture(gx, gx.vramTexture, gx.vramCheckpointTextures[slot] ??= gx.backend.device.createTexture({
+		size: gx.vramCheckpointExtent,
+		format: 'rgba8unorm',
+		usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+	}));
+}
+
+export function restoreGxGpuVramCheckpoint(gx: WebGpuGxGpuState, slot: number): void {
+	copyGxGpuVramTexture(gx, gx.vramCheckpointTextures[slot], gx.vramTexture);
+	gx.sampleDirtyRegions.clear();
+	gx.sampleDirtyRegions.mark(0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, gx.vramTextureRows);
+	// The snapshot scratch no longer describes any of this VRAM.
+	gx.snapshotDirtyRect.left = 0;
+	gx.snapshotDirtyRect.top = 0;
+	gx.snapshotDirtyRect.right = GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	gx.snapshotDirtyRect.bottom = gx.vramTextureRows;
+	gx.scanoutFieldsValid = false;
+}
+
+export function releaseGxGpuVramCheckpoints(gx: WebGpuGxGpuState): void {
+	for (const texture of gx.vramCheckpointTextures) texture.destroy();
+	gx.vramCheckpointTextures.length = 0;
 }

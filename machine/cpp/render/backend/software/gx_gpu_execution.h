@@ -21,5 +21,8 @@ void executeGxGpuSoftwareVramCommands(GxGpuSoftwareState& software, const GxGpuD
 void readGxGpuSoftwareVram(const GxGpuSoftwareState& software, const GxGpuReadbackRequest& request, u8* pixels);
 void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu,
 	GxUploadProfileFrame* profile = nullptr);
+void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxGpu, size_t slot,
+	GxUploadProfileFrame* profile = nullptr);
+void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot);
 
 } // namespace bmsx

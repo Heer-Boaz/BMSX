@@ -57,7 +57,7 @@ void RuntimeHistory::stop() {
 void RuntimeHistory::captureCheckpoint() {
 	requirePublishedRuntimeState(runtime);
 	const i64 cycles = runtime.machine.scheduler.currentNowCycles();
-	const size_t index = (firstCheckpoint + count) % checkpoints.size();
+	const size_t index = captureSlot();
 	auto& slot = checkpoints[index];
 	auto& checkpoint = slot ? *slot : slot.emplace();
 	checkpoint.id = nextCheckpointId++;
@@ -91,7 +91,7 @@ void RuntimeHistory::recordInputBoundary(bool high) {
 		|| inputJournal.endSequence - latestCheckpointInputSequence == static_cast<i64>(inputJournal.capacity());
 }
 
-void RuntimeHistory::beginSeek(i64 cycles) {
+size_t RuntimeHistory::beginSeek(i64 cycles) {
 	requirePublishedRuntimeState(runtime);
 	cycles = std::clamp(cycles, earliestCycles(), endCycles);
 	size_t slot = firstCheckpoint;
@@ -111,6 +111,7 @@ void RuntimeHistory::beginSeek(i64 cycles) {
 	inputJournal.replaySequence = checkpoint.inputSequence;
 	checkpointPending = false;
 	mode = runtime.frameScheduler.lastTickSequence == targetTick ? HistoryMode::Reviewing : HistoryMode::Replaying;
+	return slot;
 }
 
 HistorySeekResult RuntimeHistory::advanceSeek(i64 cycleGrant) {

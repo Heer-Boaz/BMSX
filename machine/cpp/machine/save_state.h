@@ -37,7 +37,7 @@ struct MachineSaveState {
 	CartridgeControllerState cartridge;
 	DmaControllerState dma;
 	GeometryControllerState geometry;
-	GxGpuSaveState gxGpu;
+	GxGpuState gxGpu;
 	GxGteState gxGte;
 	IrqControllerState irq;
 	AudioControllerState audio;

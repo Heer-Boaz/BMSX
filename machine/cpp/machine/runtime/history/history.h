@@ -43,12 +43,15 @@ public:
 	}
 	bool canSeekFrom(i64 checkpoint, i64 cycles) const;
 	bool executionPaused() const { return checkpointPending || mode == HistoryMode::Reviewing; }
+	// The slot the next checkpoint occupies. The host keeps that slot's VRAM.
+	size_t captureSlot() const { return (firstCheckpoint + count) % checkpoints.size(); }
 	void start(const HistoryOptions& options);
 	void stop();
-	// The host synchronizes VRAM while holding machine execution before this call.
+	// The host has kept this slot's VRAM and held the machine suspended throughout.
 	void captureCheckpoint();
 	void recordInputBoundary(bool high);
-	void beginSeek(i64 cycles);
+	// Returns the restored checkpoint's slot: the host restores that slot's VRAM.
+	size_t beginSeek(i64 cycles);
 	HistorySeekResult advanceSeek(i64 cycleGrant);
 	void cancelSeek() { mode = HistoryMode::Reviewing; }
 	void beginPlayback();

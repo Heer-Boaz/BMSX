@@ -17,7 +17,7 @@ import { createSolidRgba8Pixels } from '../shared/solid_pixels';
 import type { RenderPassLibrary } from '../backend/pass/library';
 import { registerHeadlessPasses } from './passes';
 import { registerHostOverlayPass_Headless, registerHostMenuPass_Headless } from '../host_overlay/headless/pipeline';
-import { captureGxGpuVramSnapshot, executeGxGpuSoftwareVramCommands } from '../backend/software/gx_gpu';
+import { captureGxGpuVramCheckpoint, captureGxGpuVramSnapshot, executeGxGpuSoftwareVramCommands, restoreGxGpuVramCheckpoint } from '../backend/software/gx_gpu';
 import { GxGpuSoftwareState } from '../backend/software/gx_gpu_state';
 import type { GxGpu } from '../../machine/devices/gx/gpu';
 import type { HeadlessHost2DContext } from './host_2d';
@@ -590,6 +590,15 @@ export class HeadlessGPUBackend implements GPUBackend {
 	finishGxGpuReadbacks(): void { /* GPUREAD completes synchronously on this backend. */ }
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void {
 		captureGxGpuVramSnapshot(this.gxGpuSoftware, gxGpu);
+	}
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
+		captureGxGpuVramCheckpoint(this.gxGpuSoftware, gxGpu, slot);
+	}
+	restoreGxGpuVramCheckpoint(slot: number): void {
+		restoreGxGpuVramCheckpoint(this.gxGpuSoftware, slot);
+	}
+	releaseGxGpuVramCheckpoints(): void {
+		this.gxGpuSoftware.vramCheckpoints.length = 0;
 	}
 
 	accountUpload(kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void {

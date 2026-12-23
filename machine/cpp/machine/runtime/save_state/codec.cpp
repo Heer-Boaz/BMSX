@@ -704,18 +704,6 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	return state;
 }
 
-template<class Writer> void writeGxGpuSaveState(Writer& writer, const GxGpuSaveState& state) {
-	writeGxGpuState(writer, state);
-	writer.bytes(state.vramBytes);
-}
-
-GxGpuSaveState readGxGpuSaveState(BinaryReader& reader, size_t gxGpuVramByteCount) {
-	GxGpuSaveState state;
-	static_cast<GxGpuState&>(state) = readGxGpuState(reader);
-	state.vramBytes = reader.bytes(gxGpuVramByteCount);
-	return state;
-}
-
 template<class Writer> void writeGxGteState(Writer& writer, const GxGteState& state) {
 	writer.u32s(state.dataRegisterWords);
 	writer.u32s(state.controlRegisterWords);
@@ -1083,7 +1071,7 @@ template<class Writer> void writeMachineSaveState(Writer& writer, const MachineS
 	writeCartridgeControllerState(writer, state.cartridge);
 	writeDmaControllerState(writer, state.dma);
 	writeGeometryControllerState(writer, state.geometry);
-	writeGxGpuSaveState(writer, state.gxGpu);
+	writeGxGpuState(writer, state.gxGpu);
 	writeGxGteState(writer, state.gxGte);
 	writeIrqControllerState(writer, state.irq);
 	writeAudioControllerState(writer, state.audio);
@@ -1093,13 +1081,13 @@ template<class Writer> void writeMachineSaveState(Writer& writer, const MachineS
 	writeSystemControllerState(writer, state.systemControl);
 }
 
-MachineSaveState readMachineSaveState(BinaryReader& reader, size_t gxGpuVramByteCount) {
+MachineSaveState readMachineSaveState(BinaryReader& reader) {
 	MachineSaveState state;
 	state.memory = readMemoryBusState(reader);
 	state.cartridge = readCartridgeControllerState(reader);
 	state.dma = readDmaControllerState(reader);
 	state.geometry = readGeometryControllerState(reader);
-	state.gxGpu = readGxGpuSaveState(reader, gxGpuVramByteCount);
+	state.gxGpu = readGxGpuState(reader);
 	state.gxGte = readGxGteState(reader);
 	state.irq = readIrqControllerState(reader);
 	state.audio = readAudioControllerState(reader);
@@ -1118,9 +1106,9 @@ template<class Writer> void writeRuntimeSaveMachineState(Writer& writer, const R
 	writer.i64(state.acceptedCpuCycles);
 }
 
-RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader, size_t gxGpuVramByteCount) {
+RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader) {
 	RuntimeSaveMachineState state;
-	state.machine = readMachineSaveState(reader, gxGpuVramByteCount);
+	state.machine = readMachineSaveState(reader);
 	state.frameScheduler = readFrameSchedulerStateSnapshot(reader);
 	state.frameLoop = readFrameLoopStateSnapshot(reader);
 	state.schedulerNowCycles = reader.i64();
@@ -1209,6 +1197,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 
 template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeSaveState& state) {
 	writer.bytes(state.ram);
+	writer.bytes(state.vram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
 	writer.boolean(state.pendingEntryCall);
@@ -1217,7 +1206,8 @@ template<class Writer> void writeRuntimeSaveState(Writer& writer, const RuntimeS
 RuntimeSaveState readRuntimeSaveState(BinaryReader& reader, size_t ramByteCount, size_t gxGpuVramByteCount) {
 	RuntimeSaveState state;
 	state.ram = reader.bytes(ramByteCount);
-	state.machineState = readRuntimeSaveMachineState(reader, gxGpuVramByteCount);
+	state.vram = reader.bytes(gxGpuVramByteCount);
+	state.machineState = readRuntimeSaveMachineState(reader);
 	state.cpuState = readCpuRuntimeState(reader);
 	state.pendingEntryCall = reader.boolean();
 	return state;

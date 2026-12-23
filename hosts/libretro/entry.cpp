@@ -911,6 +911,8 @@ static void destroy_hardware_context() {
 	auto& backend = static_cast<bmsx::OpenGLES2Backend&>(presenter.backend());
 	backend.invalidateContextState();
 	backend.captureGxGpuVramSnapshot(g_content->runtime.machine.gxGpu);
+	// The backend's checkpoint VRAM goes with the context; rewind records anew.
+	g_content->runtime.history.stop();
 	presenter.releaseRenderPipeline();
 	presenter.clearTextures();
 	backend.onContextDestroy();

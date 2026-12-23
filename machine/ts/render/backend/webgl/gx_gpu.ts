@@ -255,6 +255,8 @@ export type WebGLGxGpuState = {
 	vramSnapshotScratch: Uint8Array;
 	cpuUploadTexture: WebGLTexture;
 	vramFramebuffer: WebGLFramebuffer;
+	vramCheckpointTextures: WebGLTexture[];
+	vramCheckpointFramebuffer: WebGLFramebuffer;
 	readbackTexture: WebGLTexture;
 	scanoutFieldsTexture: WebGLTexture;
 	readbackFramebuffer: WebGLFramebuffer;
@@ -610,6 +612,8 @@ function bootstrapGxGpuPass(backend: WebGLBackend): void {
 		vramSnapshotScratch: new Uint8Array(GX_GPU_VRAM_X_ADDRESS_PERIOD * backend.gxGpuVramTextureRows * 2),
 		cpuUploadTexture,
 		vramFramebuffer,
+		vramCheckpointTextures: [],
+		vramCheckpointFramebuffer: gl.createFramebuffer() as WebGLFramebuffer,
 		readbackTexture,
 		scanoutFieldsTexture,
 		readbackFramebuffer,
@@ -3197,6 +3201,49 @@ export function captureRenderedVramSnapshot(gx: WebGLGxGpuState, gxGpu: GxGpu, o
 		dirty.left = dirty.top = dirty.right = dirty.bottom = 0;
 	}
 	gx.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(gx.vramSnapshotScratch, gx.processedCommandCount);
+}
+
+/** A history slot keeps rendered VRAM in a texture of its own. */
+export function captureGxGpuVramCheckpoint(gx: WebGLGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource, slot: number): void {
+	const backend = gx.backend;
+	const gl = gx.gl;
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuVramCommands(gx, output, commandCount);
+	if (commandCount !== 0) gxGpu.retireExecutedCommands();
+	let texture = gx.vramCheckpointTextures[slot];
+	if (texture === undefined) {
+		texture = gl.createTexture() as WebGLTexture;
+		initializeGxGpuTexture(backend, texture, GX_GPU_SCANOUT_TEXTURE_UNIT);
+		gx.vramCheckpointTextures[slot] = texture;
+	}
+	gl.bindFramebuffer(gl.FRAMEBUFFER, gx.vramFramebuffer);
+	backend.setActiveTexture(GX_GPU_SCANOUT_TEXTURE_UNIT);
+	backend.bindTexture2D(texture);
+	gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, gx.vramTextureRows);
+}
+
+export function restoreGxGpuVramCheckpoint(gx: WebGLGxGpuState, slot: number): void {
+	const backend = gx.backend;
+	const gl = gx.gl;
+	gl.bindFramebuffer(gl.FRAMEBUFFER, gx.vramCheckpointFramebuffer);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gx.vramCheckpointTextures[slot], 0);
+	backend.setActiveTexture(GX_GPU_SCANOUT_TEXTURE_UNIT);
+	backend.bindTexture2D(gx.vramTexture);
+	gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, gx.vramTextureRows);
+	gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+	gx.sampleDirtyRegions.clear();
+	gx.sampleDirtyRegions.mark(0, 0, GX_GPU_VRAM_X_ADDRESS_PERIOD, gx.vramTextureRows);
+	// The snapshot scratch no longer describes any of this VRAM.
+	gx.snapshotDirtyRect.left = 0;
+	gx.snapshotDirtyRect.top = 0;
+	gx.snapshotDirtyRect.right = GX_GPU_VRAM_X_ADDRESS_PERIOD;
+	gx.snapshotDirtyRect.bottom = gx.vramTextureRows;
+	gx.scanoutFieldsValid = false;
+}
+
+export function releaseGxGpuVramCheckpoints(gx: WebGLGxGpuState): void {
+	for (const texture of gx.vramCheckpointTextures) gx.gl.deleteTexture(texture);
+	gx.vramCheckpointTextures.length = 0;
 }
 
 function renderGxGpuPass(

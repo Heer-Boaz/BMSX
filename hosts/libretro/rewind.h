@@ -34,7 +34,6 @@ public:
 	void runPlayback(f64 hostDeltaMs);
 
 private:
-	void capture();
 	void restore();
 
 	Runtime& runtime;

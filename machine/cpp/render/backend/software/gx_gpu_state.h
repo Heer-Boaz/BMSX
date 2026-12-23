@@ -98,6 +98,7 @@ struct GxGpuSoftwareState {
 	std::vector<u16> vram;
 	size_t vramWordMask;
 	std::vector<u16> textureLatchScratch;
+	std::vector<std::vector<u16>> vramCheckpoints;
 	size_t processedCommandCount = 0u;
 	u32 processedCommandSerial = 0u;
 	u64 vramSnapshotSerial = 0u;

@@ -7,9 +7,12 @@ import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import { registerCRT } from '../../post/crt/webgpu/pipeline';
 import { registerDeviceQuantize } from '../../post/device_quantize/webgpu/pipeline';
 import {
+	captureGxGpuVramCheckpoint,
 	captureRenderedVramSnapshot,
 	executeGxGpuVramCommands,
 	registerGxGpuPass,
+	releaseGxGpuVramCheckpoints,
+	restoreGxGpuVramCheckpoint,
 	serviceGxGpuReadback,
 	type WebGpuGxGpuState,
 } from './gx_gpu';
@@ -153,6 +156,15 @@ export class WebGPUBackend implements GPUBackend {
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): Promise<void> {
 		const output = gxGpu.readDeviceOutput();
 		return captureRenderedVramSnapshot(this.gxGpuState, gxGpu, output);
+	}
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readDeviceOutput(), slot);
+	}
+	restoreGxGpuVramCheckpoint(slot: number): void {
+		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);
+	}
+	releaseGxGpuVramCheckpoints(): void {
+		releaseGxGpuVramCheckpoints(this.gxGpuState);
 	}
 	accountUpload(_kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void {
 		this._bytesUploaded += bytes;

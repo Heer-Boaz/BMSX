@@ -2,7 +2,7 @@ import type { AudioControllerState } from './devices/audio/save_state';
 import type { CartridgeControllerState } from './devices/cartridge/contracts';
 import type { DmaControllerState } from './devices/dma/controller';
 import type { GeometryControllerState } from './devices/geometry/save_state';
-import type { GxGpuSaveState, GxGpuState } from './devices/gx/gpu';
+import type { GxGpuState } from './devices/gx/gpu';
 import type { GxGteState } from './devices/gx/gte';
 import type { InputControllerState } from './devices/input/save_state';
 import type { IrqControllerState } from './devices/irq/save_state';
@@ -31,7 +31,7 @@ export type MachineSaveState = {
 	cartridge: CartridgeControllerState;
 	dma: DmaControllerState;
 	geometry: GeometryControllerState;
-	gxGpu: GxGpuSaveState;
+	gxGpu: GxGpuState;
 	gxGte: GxGteState;
 	irq: IrqControllerState;
 	audio: AudioControllerState;
@@ -75,7 +75,7 @@ export function restoreMachineState(machine: Machine, state: MachineState): void
 
 export function captureMachineSaveState(machine: Machine, storage?: MachineSaveState): MachineSaveState {
 	// See captureMachineState: GPU and APU command time own their request-line edges.
-	const gxGpu = machine.gxGpu.captureSaveState(storage?.gxGpu.vramBytes);
+	const gxGpu = machine.gxGpu.captureState();
 	const audio = machine.audioController.captureState(storage?.audio.sampleRam);
 	const cartridge = machine.cartridgeController.captureState(storage?.cartridge);
 	return {
@@ -97,7 +97,7 @@ export function captureMachineSaveState(machine: Machine, storage?: MachineSaveS
 export function restoreMachineSaveState(machine: Machine, state: MachineSaveState): void {
 	machine.memory.restoreBusState(state.memory);
 	restoreSharedDeviceState(machine, state);
-	machine.gxGpu.restoreSaveState(state.gxGpu);
+	machine.gxGpu.restoreState(state.gxGpu);
 	machine.imgDecController.restoreState(state.imgDec);
 	machine.gxGte.restoreState(state.gxGte);
 	machine.systemDebugTransmit.restoreState(state.systemDebugTransmit);

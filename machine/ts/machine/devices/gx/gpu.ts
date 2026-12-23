@@ -300,10 +300,6 @@ export type GxGpuState = {
 	commandBuffer: GxGpuCommandBufferState;
 };
 
-export type GxGpuSaveState = GxGpuState & {
-	vramBytes: Uint8Array;
-};
-
 /**
  * Observes an emitted backend operation, not every GP0 word or its completion.
  * The buffer is borrowed for this callback only; do not mutate it, synchronize
@@ -1017,20 +1013,6 @@ export class GxGpu {
 		this.clearRegisterContext(this.userContext);
 		this.clearIngressContext(this.userIngressContext);
 		this.rescheduleDeviceService();
-	}
-
-	public captureSaveState(vramBytes: Uint8Array = new Uint8Array(this.vramSnapshotBytes.byteLength)): GxGpuSaveState {
-		const state = this.captureState();
-		vramBytes.set(this.vramSnapshotBytes);
-		return {
-			...state,
-			vramBytes,
-		};
-	}
-
-	public restoreSaveState(state: GxGpuSaveState): void {
-		this.restoreState(state);
-		this.replaceVramSnapshotBytes(state.vramBytes);
 	}
 
 	public replaceVramSnapshotBytes(bytes: Uint8Array): void {

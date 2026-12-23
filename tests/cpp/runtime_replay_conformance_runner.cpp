@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
 			runtime.machine.audioController.synchronizeOutput().clear();
 			require(runtime.machine.memory.readIoU32(bmsx::IO_SYS_SUPERVISOR_FAULT_SEQUENCE) == 0u, "guest fault");
 			if (runtime.history.checkpointPending) {
-				backend.captureGxGpuVramSnapshot(gpu);
+				backend.captureGxGpuVramCheckpoint(gpu, runtime.history.captureSlot());
 				runtime.history.captureCheckpoint();
 			}
 		};
@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
 
 		auto& history = runtime.history;
 		history.start({3, 12, runtime.timing.cycleBudgetPerFrame * 4});
-		backend.captureGxGpuVramSnapshot(gpu);
+		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
 		history.captureCheckpoint();
 		const auto initialCycles = history.earliestCycles();
 		std::map<int, ReplayObservation> references;
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
 			const auto [index, playback] = seeks[sample];
 			const auto& expected = references.at(index);
 			if (playback) history.beginPlayback();
-			else history.beginSeek(expected.cycles);
+			else backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.cycles));
 			for (int step = 0; history.mode == bmsx::HistoryMode::Replaying && step < 1000; ++step) {
 				if (playback) history.advancePlayback(1000.0 / 60);
 				else require(history.advanceSeek(16384) != bmsx::HistorySeekResult::Stopped, "recorded replay must progress");
@@ -159,7 +159,7 @@ int main(int argc, char** argv) {
 		history.input.applyInputControllerVibrationEffect(0, 10, 1);
 		history.resumeRecording();
 		require(history.inputJournal.endSequence == 19 && history.latestCycles() == reviewCycles, "live takeover truncates future input");
-		backend.captureGxGpuVramSnapshot(gpu);
+		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
 		history.captureCheckpoint();
 		input.rejectLiveInput = false;
 		input.branched = true;

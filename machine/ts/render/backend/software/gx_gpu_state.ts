@@ -86,6 +86,7 @@ export class GxGpuSoftwareState {
 	public readonly vram: Uint16Array;
 	public readonly vramWordMask: number;
 	public readonly vramSnapshotScratch: Uint8Array;
+	public readonly vramCheckpoints: Uint16Array[] = [];
 	public readonly textureLatchScratch: Uint16Array;
 	public readonly textureBoundsScratch = new Int32Array(4);
 	public processedCommandCount = 0;

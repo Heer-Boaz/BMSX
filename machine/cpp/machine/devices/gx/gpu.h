@@ -198,10 +198,6 @@ struct GxGpuState {
 	GxGpuCommandBufferState commandBuffer;
 };
 
-struct GxGpuSaveState : GxGpuState {
-	std::vector<u8> vramBytes;
-};
-
 // Emitted backend operation, not every GP0 word or completion. The buffer is
 // borrowed for the callback only: no mutation, device synchronization, or guest
 // execution. The operation words are borrowed from the emitting datapath;
@@ -232,8 +228,6 @@ public:
 	void reset();
 	GxGpuState captureState();
 	void restoreState(const GxGpuState& state);
-	GxGpuSaveState captureSaveState(std::vector<u8> vramBytes = {});
-	void restoreSaveState(const GxGpuSaveState& state);
 	void replaceVramSnapshotBytes(std::span<const u8> bytes);
 	u64 commitRenderedVramSnapshotBytes(std::span<const u8> bytes, size_t renderedCommandCount);
 	std::span<const u8> readVramSnapshotBytes() const { return m_vramSnapshotBytes; }

@@ -9,7 +9,8 @@ export type RuntimeCheckpointState = {
 	pendingEntryCall: boolean;
 };
 
-export type RuntimeSaveState = RuntimeCheckpointState & { ram: Uint8Array };
+/** A checkpoint plus the two bulk memories its owner keeps apart: main RAM and VRAM. */
+export type RuntimeSaveState = RuntimeCheckpointState & { ram: Uint8Array; vram: Uint8Array };
 
 export const enum RuntimeRestoreOrigin { ExternalLoad, HistorySeek }
 
@@ -24,7 +25,10 @@ export function captureRuntimeSaveState(runtime: Runtime, storage?: RuntimeSaveS
 	const state = captureRuntimeCheckpointState(runtime, storage);
 	const ram = storage === undefined ? new Uint8Array(runtime.machine.memory.ramByteCount()) : storage.ram;
 	ram.set(runtime.machine.memory.ramData());
-	return { ...state, ram };
+	const source = runtime.machine.gxGpu.readVramSnapshotBytes();
+	const vram = storage === undefined ? new Uint8Array(source.byteLength) : storage.vram;
+	vram.set(source);
+	return { ...state, ram, vram };
 }
 
 export function captureRuntimeCheckpointState(runtime: Runtime, storage?: RuntimeCheckpointState): RuntimeCheckpointState {
@@ -41,9 +45,10 @@ export function applyRuntimeSaveState(runtime: Runtime, state: RuntimeSaveState)
 	runtime.history.stop();
 	runtime.machine.memory.ramData().set(state.ram);
 	applyRuntimeCheckpointState(runtime, state, RuntimeRestoreOrigin.ExternalLoad);
+	runtime.machine.gxGpu.replaceVramSnapshotBytes(state.vram);
 }
 
-/** The caller has installed main RAM and owns any retained history. */
+/** The caller installs main RAM and VRAM and owns any retained history. */
 export function applyRuntimeCheckpointState(runtime: Runtime, state: RuntimeCheckpointState, origin: RuntimeRestoreOrigin): void {
 	requirePublishedRuntimeState(runtime);
 	applyRuntimeSaveMachineState(runtime, state.machineState);

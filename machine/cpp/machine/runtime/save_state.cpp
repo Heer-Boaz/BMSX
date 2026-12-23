@@ -17,6 +17,8 @@ RuntimeSaveState captureRuntimeSaveState(Runtime& runtime, RuntimeSaveState stor
 	captureRuntimeCheckpointState(runtime, storage);
 	auto& memory = runtime.machine.memory;
 	storage.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
+	const auto vram = runtime.machine.gxGpu.readVramSnapshotBytes();
+	storage.vram.assign(vram.begin(), vram.end());
 	return storage;
 }
 
@@ -32,6 +34,7 @@ void applyRuntimeSaveState(Runtime& runtime, const RuntimeSaveState& state) {
 	runtime.history.stop();
 	std::memcpy(runtime.machine.memory.ramData(), state.ram.data(), state.ram.size());
 	applyRuntimeCheckpointState(runtime, state, RuntimeRestoreOrigin::ExternalLoad);
+	runtime.machine.gxGpu.replaceVramSnapshotBytes(state.vram);
 }
 
 void applyRuntimeCheckpointState(Runtime& runtime, const RuntimeCheckpointState& state, RuntimeRestoreOrigin origin) {

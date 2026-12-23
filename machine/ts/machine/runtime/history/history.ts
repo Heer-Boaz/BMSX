@@ -75,8 +75,10 @@ export class RuntimeHistory {
 		return false;
 	}
 	public get executionPaused(): boolean { return this.checkpointPending || this.mode === HistoryMode.Reviewing; }
+	/** The slot the next checkpoint occupies. The host keeps that slot's VRAM. */
+	public get captureSlot(): number { return (this.firstCheckpoint + this.count) % this.checkpoints.length; }
 
-	/** Requests the initial checkpoint. Execution waits for host GPU synchronization. */
+	/** Requests the initial checkpoint. Execution waits for the host to keep its VRAM. */
 	public start(options: HistoryOptions): void {
 		this.checkpoints = new Array<Checkpoint | null>(options.checkpointCapacity).fill(null);
 		this.ramHistory.start(this.runtime.machine.memory);
@@ -114,10 +116,10 @@ export class RuntimeHistory {
 		this.inputJournal.reset(0);
 	}
 
-	/** The host has synchronized VRAM and kept the machine suspended throughout. */
+	/** The host has kept this slot's VRAM and held the machine suspended throughout. */
 	public captureCheckpoint(): void {
 		const cycles = this.runtime.machine.scheduler.currentNowCycles();
-		const index = (this.firstCheckpoint + this.count) % this.checkpoints.length;
+		const index = this.captureSlot;
 		const previous = this.checkpoints[index];
 		// Only the evicted/inactive slot owns storage that may be overwritten.
 		const state = captureRuntimeCheckpointState(this.runtime, previous?.state);
@@ -154,8 +156,9 @@ export class RuntimeHistory {
 			|| journal.endSequence - this.latestCheckpointInputSequence === journal.capacity;
 	}
 
-	/** Seek endpoints are retained PCRTC boundaries, selected by machine cycles. */
-	public beginSeek(cycles: number): void {
+	/** Seek endpoints are retained PCRTC boundaries, selected by machine cycles.
+	 * Returns the restored checkpoint's slot: the host restores that slot's VRAM. */
+	public beginSeek(cycles: number): number {
 		requirePublishedRuntimeState(this.runtime);
 		cycles = clamp(cycles, this.earliestCycles, this.endCycles);
 		let slot = this.firstCheckpoint;
@@ -175,6 +178,7 @@ export class RuntimeHistory {
 		this.inputJournal.replaySequence = checkpoint.inputSequence;
 		this.checkpointPending = false;
 		this.mode = this.runtime.frameScheduler.lastTickSequence === this.targetTick ? HistoryMode.Reviewing : HistoryMode.Replaying;
+		return slot;
 	}
 
 	/** One bounded machine-cycle grant. The caller services backend work/yields to its event loop. */

@@ -334,6 +334,8 @@ struct OpenGLES2GxGpuState {
 	GLES2Texture readbackTexture{};
 	GLES2Texture scanoutFieldsTexture{};
 	GLuint vramFramebuffer = 0;
+	std::vector<GLES2Texture> vramCheckpointTextures;
+	GLuint vramCheckpointFramebuffer = 0;
 	GLuint readbackFramebuffer = 0;
 	GLuint scanoutFieldsFramebuffer = 0;
 	GxGpuVertexStream vertexStream{};
@@ -650,8 +652,11 @@ void shutdownGxGpu(OpenGLES2Backend& backend) {
 		};
 		glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
 
-		const std::array<GLuint, 3> framebuffers{
+		for (const auto& texture : gx.vramCheckpointTextures) glDeleteTextures(1, &texture.id);
+
+		const std::array<GLuint, 4> framebuffers{
 			gx.vramFramebuffer,
+			gx.vramCheckpointFramebuffer,
 			gx.readbackFramebuffer,
 			gx.scanoutFieldsFramebuffer,
 		};
@@ -3878,6 +3883,48 @@ void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 		gx.vramSnapshotScratch,
 		gx.processedCommandCount);
 	gx.vramSnapshotValid = true;
+}
+
+// A history slot keeps rendered VRAM in a texture of its own.
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
+	OpenGLES2GxGpuState& gx = *m_gx_gpu;
+	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const size_t commandCount = output.commandBuffer.commandCount;
+	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, commandCount);
+	if (commandCount != 0u) gxGpu.retireExecutedCommands();
+	gx.drawTargets.resolveAll(gx.sampleDirtyRegions);
+	if (gx.vramCheckpointTextures.size() <= slot) gx.vramCheckpointTextures.resize(slot + 1u);
+	GLES2Texture& texture = gx.vramCheckpointTextures[slot];
+	if (texture.id == 0u) {
+		initializeGxGpuTexture(gx, texture, GLES2_TEXTURE_UNIT_GX_SCANOUT, kGxGpuVramXAddressPeriod, gx.vramTextureRows, GL_RGBA, GL_UNSIGNED_SHORT_4_4_4_4);
+	}
+	setRenderTarget(gx.vramFramebuffer, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
+	setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
+	bindTexture2D(&texture);
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
+}
+
+void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
+	OpenGLES2GxGpuState& gx = *m_gx_gpu;
+	gx.drawTargets.replace();
+	if (gx.vramCheckpointFramebuffer == 0u) glGenFramebuffers(1, &gx.vramCheckpointFramebuffer);
+	setRenderTarget(gx.vramCheckpointFramebuffer, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gx.vramCheckpointTextures[slot].id, 0);
+	setActiveTextureUnit(GLES2_TEXTURE_UNIT_GX_SCANOUT);
+	bindTexture2D(&gx.vramTexture);
+	glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
+	gx.sampleDirtyRegions.clear();
+	gx.sampleDirtyRegions.mark(0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows);
+	// The snapshot scratch no longer describes any of this VRAM.
+	gx.snapshotDirtyRect = {0, 0, kGxGpuVramXAddressPeriod, gx.vramTextureRows};
+	gx.scanoutFieldsValid = false;
+}
+
+void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {
+	OpenGLES2GxGpuState& gx = *m_gx_gpu;
+	for (const auto& texture : gx.vramCheckpointTextures) glDeleteTextures(1, &texture.id);
+	gx.vramCheckpointTextures.clear();
+	invalidateTextureBindingCache();
 }
 
 void registerGxGpuPass(RenderPassLibrary& registry) {

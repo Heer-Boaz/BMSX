@@ -228,6 +228,18 @@ void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	captureGxGpuSoftwareVramSnapshot(m_gx_gpu->software, gxGpu, gxUploadProfile());
 }
 
+void OpenGLES2Backend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, gxGpu, slot, gxUploadProfile());
+}
+
+void OpenGLES2Backend::restoreGxGpuVramCheckpoint(size_t slot) {
+	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu->software, slot);
+}
+
+void OpenGLES2Backend::releaseGxGpuVramCheckpoints() {
+	m_gx_gpu->software.vramCheckpoints = {};
+}
+
 void registerGxGpuPass(RenderPassLibrary& registry) {
 	RenderPassDef desc;
 	desc.id = "gx_gpu";

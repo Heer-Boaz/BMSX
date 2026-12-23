@@ -64,7 +64,7 @@ void restoreMachineState(Machine& machine, const MachineState& state) {
 
 MachineSaveState captureMachineSaveState(Machine& machine, MachineSaveState storage) {
 	// See captureMachineState: GPU and APU command time own their request-line edges.
-	storage.gxGpu = machine.gxGpu.captureSaveState(std::move(storage.gxGpu.vramBytes));
+	storage.gxGpu = machine.gxGpu.captureState();
 	storage.audio = machine.audioController.captureState(std::move(storage.audio.sampleRam));
 	storage.cartridge = machine.cartridgeController.captureState(std::move(storage.cartridge));
 	storage.memory = machine.memory.captureBusState();
@@ -82,7 +82,7 @@ MachineSaveState captureMachineSaveState(Machine& machine, MachineSaveState stor
 void restoreMachineSaveState(Machine& machine, const MachineSaveState& state) {
 	machine.memory.restoreBusState(state.memory);
 	restoreSharedDeviceState(machine, state.cartridge, state.dma, state.geometry, state.irq, state.audio, state.input);
-	machine.gxGpu.restoreSaveState(state.gxGpu);
+	machine.gxGpu.restoreState(state.gxGpu);
 	machine.imgDecController.restoreState(state.imgDec);
 	machine.gxGte.restoreState(state.gxGte);
 	machine.systemDebugTransmit.restoreState(state.systemDebugTransmit);

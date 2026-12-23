@@ -67,3 +67,17 @@ export function captureGxGpuVramSnapshot(software: GxGpuSoftwareState, gxGpu: Gx
 	}
 	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(software.vramSnapshotScratch, software.processedCommandCount);
 }
+
+/** A history slot keeps rendered VRAM as the rasterizer holds it. */
+export function captureGxGpuVramCheckpoint(software: GxGpuSoftwareState, gxGpu: GxGpu, slot: number): void {
+	const output = gxGpu.readDeviceOutput();
+	const commandCount = output.commandBuffer.commandCount;
+	executeGxGpuSoftwareVramCommands(software, output, commandCount);
+	if (commandCount !== 0) gxGpu.retireExecutedCommands();
+	(software.vramCheckpoints[slot] ??= new Uint16Array(software.vram.length)).set(software.vram);
+}
+
+export function restoreGxGpuVramCheckpoint(software: GxGpuSoftwareState, slot: number): void {
+	software.vram.set(software.vramCheckpoints[slot]);
+	software.interlacedValid = false;
+}

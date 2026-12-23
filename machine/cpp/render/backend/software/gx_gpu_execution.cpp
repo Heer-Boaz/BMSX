@@ -63,4 +63,20 @@ void captureGxGpuSoftwareVramSnapshot(GxGpuSoftwareState& software, GxGpu& gxGpu
 	software.vramSnapshotSerial = gxGpu.commitRenderedVramSnapshotBytes(std::span<const u8>(snapshotBytes, software.vram.size() * sizeof(u16)), software.processedCommandCount);
 }
 
+// A history slot keeps rendered VRAM as the rasterizer holds it.
+void captureGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, GxGpu& gxGpu, size_t slot,
+	GxUploadProfileFrame* profile) {
+	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
+	const size_t commandCount = output.commandBuffer.commandCount;
+	executeGxGpuSoftwareVramCommands(software, output, commandCount, profile);
+	if (commandCount != 0u) gxGpu.retireExecutedCommands();
+	if (software.vramCheckpoints.size() <= slot) software.vramCheckpoints.resize(slot + 1u);
+	software.vramCheckpoints[slot] = software.vram;
+}
+
+void restoreGxGpuSoftwareVramCheckpoint(GxGpuSoftwareState& software, size_t slot) {
+	software.vram = software.vramCheckpoints[slot];
+	software.interlacedValid = false;
+}
+
 } // namespace bmsx

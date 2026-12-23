@@ -57,7 +57,7 @@ async function main(): Promise<void> {
 		runtime.machine.audioController.synchronizeOutput().clear();
 		assert.equal(runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE), 0, 'guest fault');
 		if (runtime.history.checkpointPending) {
-			backend.captureGxGpuVramSnapshot(gpu);
+			backend.captureGxGpuVramCheckpoint(gpu, runtime.history.captureSlot);
 			runtime.history.captureCheckpoint();
 		}
 	};
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
 
 	const history = runtime.history;
 	history.start({ checkpointCapacity: 3, inputCapacity: 12, checkpointIntervalCycles: runtime.timing.cycleBudgetPerFrame * 4 });
-	backend.captureGxGpuVramSnapshot(gpu);
+	backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
 	history.captureCheckpoint();
 	const initialCycles = history.earliestCycles;
 	const references = new Map<number, ReturnType<typeof observe>>();
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
 	for (const [index, playback] of [[22, false], [16, false], [22, true], [19, false]] as const) {
 		const expected = references.get(index)!;
 		if (playback) history.beginPlayback();
-		else history.beginSeek(expected.cycles);
+		else backend.restoreGxGpuVramCheckpoint(history.beginSeek(expected.cycles));
 		for (let step = 0; history.mode === HistoryMode.Replaying && step < 1000; step += 1) {
 			if (playback) history.advancePlayback(1000 / 60);
 			else assert.notEqual(history.advanceSeek(16384), HistorySeekResult.Stopped, 'recorded replay must progress');
@@ -132,7 +132,7 @@ async function main(): Promise<void> {
 	history.resumeRecording();
 	assert.equal(history.inputJournal.endSequence, 19);
 	assert.equal(history.latestCycles, reviewCycles);
-	backend.captureGxGpuVramSnapshot(gpu);
+	backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
 	history.captureCheckpoint();
 	rejectLiveInput = false;
 	branched = true;

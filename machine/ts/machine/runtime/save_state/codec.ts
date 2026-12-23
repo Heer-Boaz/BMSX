@@ -20,7 +20,7 @@ import type { InputControllerRegisterState } from '../../devices/input/registers
 import type { ImgDecControllerState } from '../../devices/imgdec/controller';
 import type { SystemControllerState } from '../../devices/system/controller';
 import type { SystemDebugTransmitState } from '../../devices/system/debug_transmit';
-import type { GxGpuIngressContextState, GxGpuRegisterContextState, GxGpuSaveState, GxGpuState } from '../../devices/gx/gpu';
+import type { GxGpuIngressContextState, GxGpuRegisterContextState, GxGpuState } from '../../devices/gx/gpu';
 import type { GxGpuCommandBufferState } from '../../devices/gx/gpu_command_buffer';
 import type { GxGpuPcrtcState } from '../../devices/gx/gpu_pcrtc';
 import type { GxGteState } from '../../devices/gx/gte';
@@ -645,12 +645,7 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writeGxGpuCommandBufferState(writer, state.commandBuffer);
 }
 
-function writeGxGpuSaveState(writer: BinarySink, state: GxGpuSaveState): void {
-	writeGxGpuState(writer, state);
-	writer.bytes(state.vramBytes);
-}
-
-function readGxGpuSaveState(reader: BinaryReader, gxGpuVramByteCount: number): GxGpuSaveState {
+function readGxGpuState(reader: BinaryReader): GxGpuState {
 	return {
 		gp0Word: reader.u32(),
 		gp1Word: reader.u32(),
@@ -701,7 +696,6 @@ function readGxGpuSaveState(reader: BinaryReader, gxGpuVramByteCount: number): G
 		userContext: readGxGpuRegisterContextState(reader),
 		userIngressContext: readGxGpuIngressContextState(reader),
 		commandBuffer: readGxGpuCommandBufferState(reader),
-		vramBytes: reader.bytes(gxGpuVramByteCount),
 	};
 }
 
@@ -1068,7 +1062,7 @@ function writeMachineSaveState(writer: BinarySink, state: MachineSaveState): voi
 	writeCartridgeControllerState(writer, state.cartridge);
 	writeDmaControllerState(writer, state.dma);
 	writeGeometryControllerState(writer, state.geometry);
-	writeGxGpuSaveState(writer, state.gxGpu);
+	writeGxGpuState(writer, state.gxGpu);
 	writeGxGteState(writer, state.gxGte);
 	writeIrqControllerState(writer, state.irq);
 	writeAudioControllerState(writer, state.audio);
@@ -1078,13 +1072,13 @@ function writeMachineSaveState(writer: BinarySink, state: MachineSaveState): voi
 	writeSystemControllerState(writer, state.systemControl);
 }
 
-function readMachineSaveState(reader: BinaryReader, gxGpuVramByteCount: number): MachineSaveState {
+function readMachineSaveState(reader: BinaryReader): MachineSaveState {
 	return {
 		memory: readMemoryBusState(reader),
 		cartridge: readCartridgeControllerState(reader),
 		dma: readDmaControllerState(reader),
 		geometry: readGeometryControllerState(reader),
-		gxGpu: readGxGpuSaveState(reader, gxGpuVramByteCount),
+		gxGpu: readGxGpuState(reader),
 		gxGte: readGxGteState(reader),
 		irq: readIrqControllerState(reader),
 		audio: readAudioControllerState(reader),
@@ -1103,9 +1097,9 @@ function writeRuntimeSaveMachineState(writer: BinarySink, state: RuntimeSaveMach
 	writer.i64(state.acceptedCpuCycles);
 }
 
-function readRuntimeSaveMachineState(reader: BinaryReader, gxGpuVramByteCount: number): RuntimeSaveMachineState {
+function readRuntimeSaveMachineState(reader: BinaryReader): RuntimeSaveMachineState {
 	return {
-		machine: readMachineSaveState(reader, gxGpuVramByteCount),
+		machine: readMachineSaveState(reader),
 		frameScheduler: readFrameSchedulerStateSnapshot(reader),
 		frameLoop: readFrameLoopStateSnapshot(reader),
 		schedulerNowCycles: reader.i64(),
@@ -1195,6 +1189,7 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 
 function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): void {
 	writer.bytes(state.ram);
+	writer.bytes(state.vram);
 	writeRuntimeSaveMachineState(writer, state.machineState);
 	writeCpuRuntimeState(writer, state.cpuState);
 	writer.bool(state.pendingEntryCall);
@@ -1203,7 +1198,8 @@ function writeRuntimeSaveState(writer: BinarySink, state: RuntimeSaveState): voi
 function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuVramByteCount: number): RuntimeSaveState {
 	return {
 		ram: reader.bytes(ramByteCount),
-		machineState: readRuntimeSaveMachineState(reader, gxGpuVramByteCount),
+		vram: reader.bytes(gxGpuVramByteCount),
+		machineState: readRuntimeSaveMachineState(reader),
 		cpuState: readCpuRuntimeState(reader),
 		pendingEntryCall: reader.bool(),
 	};

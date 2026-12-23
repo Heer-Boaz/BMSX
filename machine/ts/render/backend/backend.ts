@@ -264,7 +264,12 @@ export interface GPUBackend {
 	executeGxGpuReadback(gxGpu: GxGpu): void;
 	/** Complete callbacks that write machine-owned readback buffers, before state replacement. */
 	finishGxGpuReadbacks(): void | Promise<void>;
+	/** Download rendered VRAM into the machine's snapshot bytes, for a save state. */
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void | Promise<void>;
+	/** Keep rendered VRAM in a history slot, where the backend holds VRAM. Nothing is downloaded. */
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void;
+	restoreGxGpuVramCheckpoint(slot: number): void;
+	releaseGxGpuVramCheckpoints(): void;
 	// Optional: fine-grained upload accounting for HUD
 	accountUpload(kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void;
 }

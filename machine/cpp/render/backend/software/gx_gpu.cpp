@@ -66,6 +66,18 @@ void SoftwareBackend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	captureGxGpuSoftwareVramSnapshot(m_gx_gpu_software, gxGpu);
 }
 
+void SoftwareBackend::captureGxGpuVramCheckpoint(GxGpu& gxGpu, size_t slot) {
+	captureGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, gxGpu, slot);
+}
+
+void SoftwareBackend::restoreGxGpuVramCheckpoint(size_t slot) {
+	restoreGxGpuSoftwareVramCheckpoint(m_gx_gpu_software, slot);
+}
+
+void SoftwareBackend::releaseGxGpuVramCheckpoints() {
+	m_gx_gpu_software.vramCheckpoints = {};
+}
+
 void registerGxGpuPassSoftware(RenderPassLibrary& registry) {
 	RenderPassDef desc;
 	desc.id = "gx_gpu";

@@ -98,11 +98,6 @@ void HostRewind::togglePlayback() {
 	} else request = RewindRequest::Play;
 }
 
-void HostRewind::capture() {
-	presenter.backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
-	runtime.history.captureCheckpoint();
-}
-
 void HostRewind::setRecordingEnabled(bool enabled) {
 	recordingEnabled = enabled;
 	if (!enabled) service(false);
@@ -112,7 +107,7 @@ void HostRewind::restore() {
 	presenter.backend().finishGxGpuReadbacks();
 	if (request == RewindRequest::Seek) {
 		request = RewindRequest::None;
-		runtime.history.beginSeek(requestedCycles);
+		presenter.backend().restoreGxGpuVramCheckpoint(runtime.history.beginSeek(requestedCycles));
 		presentationPending = runtime.history.mode == HistoryMode::Reviewing;
 	}
 }
@@ -122,7 +117,10 @@ void HostRewind::service(bool collect) {
 	auto& gpu = runtime.machine.gxGpu;
 	auto& backend = presenter.backend();
 	if (!collect || !recordingEnabled) {
-		history.stop();
+		if (history.mode != HistoryMode::Disabled) {
+			history.stop();
+			backend.releaseGxGpuVramCheckpoints();
+		}
 		active = false;
 		request = RewindRequest::None;
 		afterSeek = RewindRequest::None;
@@ -191,7 +189,9 @@ void HostRewind::service(bool collect) {
 			break;
 	}
 	if (history.checkpointPending) {
-		capture();
+		// The backend keeps this slot's VRAM where it holds VRAM; nothing is downloaded.
+		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
+		history.captureCheckpoint();
 		return;
 	}
 	if (!active || playbackActive) return;

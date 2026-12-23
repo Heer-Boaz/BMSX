@@ -145,11 +145,6 @@ export class HostRewind {
 		this.logOutput.log(LogLevel.Error, error instanceof Error ? error.message : String(error));
 	};
 
-	private readonly capture = async (): Promise<void> => {
-		await this.presenter.backend.captureGxGpuVramSnapshot(this.runtime.machine.gxGpu);
-		this.runtime.history.captureCheckpoint();
-	};
-
 	private readonly restore = async (): Promise<void> => {
 		// Finish callbacks that reference old machine state; discarded VRAM needs no download.
 		await this.presenter.backend.finishGxGpuReadbacks();
@@ -157,7 +152,7 @@ export class HostRewind {
 		// latest user intent is applied, after all old callbacks have finished.
 		if (this.request === RewindRequest.Seek && (this.seekIsCurrent === undefined || this.seekIsCurrent())) {
 			this.request = RewindRequest.None;
-			this.runtime.history.beginSeek(this.requestedCycles);
+			this.presenter.backend.restoreGxGpuVramCheckpoint(this.runtime.history.beginSeek(this.requestedCycles));
 			this.presentationPending = this.runtime.history.mode === HistoryMode.Reviewing;
 		}
 	};
@@ -168,7 +163,10 @@ export class HostRewind {
 		const runtime = this.runtime;
 		const history = runtime.history;
 		if (!collect) {
-			history.stop();
+			if (history.mode !== HistoryMode.Disabled) {
+				history.stop();
+				this.presenter.backend.releaseGxGpuVramCheckpoints();
+			}
 			this.active = false;
 			this.request = RewindRequest.None;
 			this.afterSeek = RewindRequest.None;
@@ -242,7 +240,9 @@ export class HostRewind {
 				break;
 		}
 		if (history.checkpointPending) {
-			void this.tasks.schedule(this.capture, this.onError, RuntimeTaskKind.History);
+			// The backend keeps this slot's VRAM where it holds VRAM; the machine does not wait.
+			this.presenter.backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
+			history.captureCheckpoint();
 			return;
 		}
 		if (!this.active || this.playbackActive) return;

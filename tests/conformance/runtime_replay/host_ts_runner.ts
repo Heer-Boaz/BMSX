@@ -31,8 +31,8 @@ async function main(): Promise<void> {
 	const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	let vramCaptures = 0;
 	let restores = 0;
-	const captureVram = backend.captureGxGpuVramSnapshot.bind(backend);
-	backend.captureGxGpuVramSnapshot = gpu => { vramCaptures += 1; captureVram(gpu); };
+	const captureVram = backend.captureGxGpuVramCheckpoint.bind(backend);
+	backend.captureGxGpuVramCheckpoint = (gpu, slot) => { vramCaptures += 1; captureVram(gpu, slot); };
 	const video = new OffscreenVideoOutput(256, 212);
 	const machine = createPresentedMachine(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input, video, backend);
 	const { runtime, presenter, presentation } = machine;
@@ -234,7 +234,7 @@ async function main(): Promise<void> {
 	await press('left');
 	await settle();
 	assert.equal(history.mode, HistoryMode.Reviewing);
-	assert.equal(vramCaptures, capturesBeforeSeek, 'restoring a checkpoint does not download discarded VRAM');
+	assert.equal(vramCaptures, capturesBeforeSeek, 'restoring a checkpoint does not capture discarded VRAM');
 	const selected = runtime.machine.scheduler.currentNowCycles();
 	assert.ok(selected <= latest - runtime.timing.cpuHz && selected > latest - runtime.timing.cpuHz * 1.03, 'Left seeks one emulated second, using input replay between checkpoints');
 	assert.equal(history.latestCycles, latest, 'review retains future');

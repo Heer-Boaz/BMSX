@@ -12,7 +12,7 @@ import { registerCRT } from '../../post/crt/webgl/pipeline';
 import { registerDeviceQuantize } from '../../post/device_quantize/webgl/pipeline';
 import { createFrameUniformState, FRAME_UNIFORM_BINDING, updateAndBindFrameUniforms } from '../frame_uniforms';
 import type { RenderPassLibrary } from '../pass/library';
-import { captureRenderedVramSnapshot, executeGxGpuVramCommands, registerGxGpuPass, type WebGLGxGpuState } from './gx_gpu';
+import { captureGxGpuVramCheckpoint, captureRenderedVramSnapshot, executeGxGpuVramCommands, registerGxGpuPass, releaseGxGpuVramCheckpoints, restoreGxGpuVramCheckpoint, type WebGLGxGpuState } from './gx_gpu';
 import type { GxGpu } from '../../../machine/devices/gx/gpu';
 import { GX_GPU_VRAM_ADDRESS_ROW_BYTE_COUNT } from 'bmsx-spec/gx/vram';
 
@@ -828,6 +828,15 @@ export class WebGLBackend implements GPUBackend {
 	captureGxGpuVramSnapshot(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
 		captureRenderedVramSnapshot(this.gxGpuState, gxGpu, output);
+	}
+	captureGxGpuVramCheckpoint(gxGpu: GxGpu, slot: number): void {
+		captureGxGpuVramCheckpoint(this.gxGpuState, gxGpu, gxGpu.readDeviceOutput(), slot);
+	}
+	restoreGxGpuVramCheckpoint(slot: number): void {
+		restoreGxGpuVramCheckpoint(this.gxGpuState, slot);
+	}
+	releaseGxGpuVramCheckpoints(): void {
+		releaseGxGpuVramCheckpoints(this.gxGpuState);
 	}
 	accountUpload(kind: 'vertex' | 'index' | 'uniform' | 'texture', bytes: number): void {
 		this.frameStats.bytesUploaded += bytes;
