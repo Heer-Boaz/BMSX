@@ -45,7 +45,6 @@ export function advanceStudioFrame(
 	action = prepareHostUpdate(
 		session,
 		runtime,
-		hostDeltaMs,
 		runtimeReady,
 		hostMenuInput,
 		executionIntent,

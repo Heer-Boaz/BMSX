@@ -52,7 +52,6 @@ export function runCpuProfileHostFrame(
 	let action = prepareHostUpdate(
 		frameSession,
 		runtime,
-		hostDeltaMs,
 		frameSession.rewind.tasks.ready,
 		hostMenuInput,
 	);

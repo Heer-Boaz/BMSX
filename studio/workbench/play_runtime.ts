@@ -103,10 +103,7 @@ export class PlayRuntimeSession implements PlaySession {
 		if (this.closing || this.failure !== undefined || this.fixture.state === 'closed') return;
 		try {
 			if (this.tasks.failure !== undefined) throw this.tasks.failure.error;
-			if (!this.tasks.ready) {
-				this.frameSession.deferUpdate(this.target.runtime, hostDeltaMs);
-				return;
-			}
+			if (!this.tasks.ready) return;
 			if (this.stopRequested) {
 				this.stopRequested = false;
 				this.guest.invalidate();
@@ -167,7 +164,7 @@ export class PlayRuntimeSession implements PlaySession {
 			executeHostUpdate(this.frameSession, runtime, this.target.presenter, this.audio, presentation, hostDeltaMs, this.debugger.plans.devicesOnly);
 			executed = true;
 			this.debugger.source.didExecute();
-		} else this.frameSession.deferUpdate(runtime, hostDeltaMs);
+		} else runtime.frameScheduler.clearQueuedTime();
 		const fault = readSupervisorFaultReport(runtime);
 		if (fault !== undefined) {
 			this.quarantine({ kind: 'machine', message: fault, cycles: runtime.machine.scheduler.currentNowCycles(), videoTick: runtime.frameScheduler.lastTickSequence });

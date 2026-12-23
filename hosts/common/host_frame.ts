@@ -107,7 +107,6 @@ export function beginHostFrame(
 export function prepareHostUpdate(
 	session: HostFrameSession,
 	runtime: Runtime,
-	hostDeltaMs: number,
 	runReady: boolean,
 	hostMenuInput: HostMenuInput,
 	executionIntent = HostExecutionIntent.None,
@@ -119,7 +118,7 @@ export function prepareHostUpdate(
 	const completingTick = session.execution.userPaused && !runtime.admitVideoBoundaryMutation();
 	if (session.execution.executionBlocked(executionIntent, completingTick)) return HostFrameAction.PresentPaused;
 	if (!runReady) {
-		session.deferUpdate(runtime, hostDeltaMs);
+		runtime.frameScheduler.clearQueuedTime();
 		return HostFrameAction.PresentPending;
 	}
 	return HostFrameAction.Execute;
@@ -204,7 +203,6 @@ export function runHostFrame(
 	let action = prepareHostUpdate(
 		session,
 		runtime,
-		hostDeltaMs,
 		session.rewind.tasks.ready && !session.rewind.active,
 		hostMenuInput,
 	);

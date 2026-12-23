@@ -51,17 +51,5 @@ export class HostFrameSession {
 			(runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) !== 0,
 		);
 	}
-
-	// A periodic VRAM snapshot can span browser frames. The speakers keep
-	// running: retain the tick's remaining cycles and queue elapsed time
-	// under the normal scheduler limit. Boot, pause and seek are not play time.
-	public deferUpdate(runtime: Runtime, hostDeltaMs: number): void {
-		if (runtime.history.checkpointPending && this.rewind.available && !this.rewind.active
-			&& this.rewind.tasks.mutationReady && !this.execution.paused) {
-			runtime.frameScheduler.accumulateHostTime(hostDeltaMs);
-		} else {
-			runtime.frameScheduler.clearQueuedTime();
-		}
-	}
 }
 

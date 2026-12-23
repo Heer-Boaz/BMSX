@@ -57,7 +57,7 @@ export class FrameSchedulerState {
 	constructor(private readonly runtime: Runtime) {
 	}
 
-	public accumulateHostTime(deltaMs: number): void {
+	private accumulateHostTime(deltaMs: number): void {
 		this.accumulatedHostTimeMs += deltaMs;
 		if (this.accumulatedHostTimeMs > MAX_CATCH_UP_MS) {
 			this.accumulatedHostTimeMs = MAX_CATCH_UP_MS;
