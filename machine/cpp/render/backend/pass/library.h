@@ -314,6 +314,7 @@ private:
 };
 
 TextureHandle presentedHistoryTexture(const RenderPassDef::RenderGraphPassContext& ctx);
+void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& crtState);
 
 } // namespace bmsx
 

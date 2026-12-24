@@ -97,31 +97,12 @@ void writeAutoCRTPipelineState(
 	const RenderPassDef::RenderGraphPassContext& ctx,
 	RenderPassStateStorage& state
 ) {
-	auto* presenter = ctx.presenter;
 	CRTPipelineState& crtState = state.crt;
-	crtState.width = static_cast<i32>(presenter->canvasSize.x);
-	crtState.height = static_cast<i32>(presenter->canvasSize.y);
-	crtState.srcWidth = static_cast<i32>(presenter->offscreenCanvasSize.x);
-	crtState.srcHeight = static_cast<i32>(presenter->offscreenCanvasSize.y);
-	crtState.scale = presenter->presentationScale();
-
+	writeCRTPresenterState(*ctx.presenter, crtState);
 	crtState.colorTex = presentedHistoryTexture(ctx);
-
-	const bool applyCrt = presenter->crt_postprocessing_enabled;
-	crtState.options.applyNoise = applyCrt && presenter->applyNoise;
 	if (crtState.options.applyNoise) {
 		crtState.noisePhase = fmix32(ctx.frameIndex) & CRTPipeline::NOISE_PHASE_MASK;
 	}
-	crtState.options.noiseIntensity = presenter->noiseIntensity;
-	crtState.options.applyColorBleed = applyCrt && presenter->applyColorBleed;
-	crtState.options.colorBleed = presenter->colorBleed;
-	crtState.options.applyScanlines = applyCrt && presenter->applyScanlines;
-	crtState.options.applyBlur = applyCrt && presenter->applyBlur;
-	crtState.options.blurIntensity = presenter->blurIntensity;
-	crtState.options.applyGlow = applyCrt && presenter->applyGlow;
-	crtState.options.glowColor = presenter->glowColor;
-	crtState.options.applyFringing = applyCrt && presenter->applyFringing;
-	crtState.options.applyAperture = applyCrt && presenter->applyAperture;
 }
 
 void writeDeviceQuantizePipelineState(
@@ -142,6 +123,28 @@ void writeDeviceQuantizePipelineState(
 }
 
 } // namespace
+
+// What the presenter's sizes and options alone decide about the CRT pass.
+void writeCRTPresenterState(const VideoPresenter& presenter, CRTPipelineState& crtState) {
+	crtState.width = static_cast<i32>(presenter.canvasSize.x);
+	crtState.height = static_cast<i32>(presenter.canvasSize.y);
+	crtState.srcWidth = static_cast<i32>(presenter.offscreenCanvasSize.x);
+	crtState.srcHeight = static_cast<i32>(presenter.offscreenCanvasSize.y);
+	crtState.scale = presenter.presentationScale();
+
+	const bool applyCrt = presenter.crt_postprocessing_enabled;
+	crtState.options.applyNoise = applyCrt && presenter.applyNoise;
+	crtState.options.noiseIntensity = presenter.noiseIntensity;
+	crtState.options.applyColorBleed = applyCrt && presenter.applyColorBleed;
+	crtState.options.colorBleed = presenter.colorBleed;
+	crtState.options.applyScanlines = applyCrt && presenter.applyScanlines;
+	crtState.options.applyBlur = applyCrt && presenter.applyBlur;
+	crtState.options.blurIntensity = presenter.blurIntensity;
+	crtState.options.applyGlow = applyCrt && presenter.applyGlow;
+	crtState.options.glowColor = presenter.glowColor;
+	crtState.options.applyFringing = applyCrt && presenter.applyFringing;
+	crtState.options.applyAperture = applyCrt && presenter.applyAperture;
+}
 
 TextureHandle presentedHistoryTexture(const RenderPassDef::RenderGraphPassContext& ctx) {
 	const VideoPresenter& presenter = *ctx.presenter;

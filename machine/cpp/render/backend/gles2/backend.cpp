@@ -198,6 +198,7 @@ void OpenGLES2Backend::registerBuiltinPasses(RenderPassLibrary& registry) {
 	CRTPipeline::registerPresentationHistoryGLES2Passes(registry, m_pipelines->present);
 	CRTPipeline::registerPresentGLES2Pass(registry, m_pipelines->present);
 	CRTPipeline::registerCRTGLES2Pass(registry, m_pipelines->crt);
+	CRTPipeline::prepareCRTGLES2(*this, m_pipelines->crt, *registry.presenter());
 
 	registerHostOverlayBackendPassesWithLifecycle<OpenGLES2Backend, HostOverlayGLES2State, bootstrapHostOverlayGLES2, shutdownHostOverlayGLES2, beginHostOverlayGLES2, renderHost2DEntryGLES2, endHostOverlayGLES2>(registry, m_pipelines->hostOverlay);
 }

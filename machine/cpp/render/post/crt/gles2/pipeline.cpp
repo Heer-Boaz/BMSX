@@ -124,6 +124,46 @@ static void initializeCrtProgram(OpenGLES2Backend& backend, CRTGLES2Program& pip
 	}
 }
 
+// One program per combination of effects, noise addressing and scale.
+static CRTGLES2Program& crtProgram(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
+	const auto& options = state.options;
+	const u32 effects = static_cast<u32>(options.applyNoise)
+		| (static_cast<u32>(options.applyColorBleed) << 1u)
+		| (static_cast<u32>(options.applyScanlines) << 2u)
+		| (static_cast<u32>(options.applyBlur) << 3u)
+		| (static_cast<u32>(options.applyGlow) << 4u)
+		| (static_cast<u32>(options.applyFringing) << 5u)
+		| (static_cast<u32>(options.applyAperture) << 6u);
+	// In this domain the unwrapped integer texel plus its half-texel center
+	// remains exact in mediump. Larger sources keep the integer address reduction.
+	const bool repeatNoise = options.applyNoise
+		&& state.srcWidth <= static_cast<i32>(NOISE_WIDTH)
+		&& state.srcHeight <= static_cast<i32>(NOISE_HEIGHT);
+	const u32 programKey = effects | (static_cast<u32>(repeatNoise) << 7u) | (static_cast<u32>(state.scale - 1) << 8u);
+	auto& program = pipeline.programs[programKey];
+	if (program.program == 0) initializeCrtProgram(backend, program, programKey);
+	return program;
+}
+
+static GLES2Texture* crtNoiseTexture(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
+	if (pipeline.noiseTexture == nullptr) {
+		pipeline.noiseTexture.reset(OpenGLES2Backend::asTexture(
+			backend.createTexture(noiseTextureBytes().data(), NOISE_WIDTH, NOISE_HEIGHT,
+				TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .srgb = false})));
+	}
+	return pipeline.noiseTexture.get();
+}
+
+// The program and noise texture the presenter's options ask for are built with the pass, not
+// in the first frame that draws with them. A later change of options builds its own on use.
+void prepareCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline, VideoPresenter& presenter) {
+	if (!shouldExecuteAutoCRTPass(&presenter, nullptr)) return;
+	CRTPipelineState state;
+	writeCRTPresenterState(presenter, state);
+	crtProgram(backend, pipeline, state);
+	if (state.options.applyNoise) crtNoiseTexture(backend, pipeline);
+}
+
 void shutdownCRTGLES2(OpenGLES2Backend& backend, CRTGLES2State& pipeline) {
 	if (pipeline.noiseTexture != nullptr) backend.destroyTexture(pipeline.noiseTexture.release());
 	for (const auto& program : pipeline.programs)
@@ -184,22 +224,7 @@ void renderPresentGLES2State(OpenGLES2Backend& backend, PresentGLES2State& pipel
 }
 
 void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, const CRTPipelineState& state) {
-	const auto& options = state.options;
-	const u32 effects = static_cast<u32>(options.applyNoise)
-		| (static_cast<u32>(options.applyColorBleed) << 1u)
-		| (static_cast<u32>(options.applyScanlines) << 2u)
-		| (static_cast<u32>(options.applyBlur) << 3u)
-		| (static_cast<u32>(options.applyGlow) << 4u)
-		| (static_cast<u32>(options.applyFringing) << 5u)
-		| (static_cast<u32>(options.applyAperture) << 6u);
-	// In this domain the unwrapped integer texel plus its half-texel center
-	// remains exact in mediump. Larger sources keep the integer address reduction.
-	const bool repeatNoise = options.applyNoise
-		&& state.srcWidth <= static_cast<i32>(NOISE_WIDTH)
-		&& state.srcHeight <= static_cast<i32>(NOISE_HEIGHT);
-	const u32 programKey = effects | (static_cast<u32>(repeatNoise) << 7u) | (static_cast<u32>(state.scale - 1) << 8u);
-	auto& program = pipeline.programs[programKey];
-	if (program.program == 0) initializeCrtProgram(backend, program, programKey);
+	auto& program = crtProgram(backend, pipeline, state);
 	if (kCRTVerboseLog) {
 		auto* srcTex = OpenGLES2Backend::asTexture(state.colorTex);
 		std::fprintf(stderr,
@@ -225,15 +250,11 @@ void renderCRTGLES2State(OpenGLES2Backend& backend, CRTGLES2State& pipeline, con
 		glUniform2f(program.uniform_src_texel, 1.0f / static_cast<float>(state.srcWidth), 1.0f / static_cast<float>(state.srcHeight));
 	}
 	if (state.options.applyNoise) {
-		if (pipeline.noiseTexture == nullptr) {
-			pipeline.noiseTexture.reset(OpenGLES2Backend::asTexture(
-				backend.createTexture(noiseTextureBytes().data(), NOISE_WIDTH, NOISE_HEIGHT,
-					TextureParams{.wrapS = GL_REPEAT, .wrapT = GL_REPEAT, .srgb = false})));
-		}
+		GLES2Texture* noiseTexture = crtNoiseTexture(backend, pipeline);
 		glUniform2f(program.uniform_noise_offset, static_cast<f32>(state.noisePhase & (NOISE_WIDTH - 1u)),
 			static_cast<f32>(state.noisePhase / NOISE_WIDTH));
 		backend.setActiveTextureUnit(GLES2_TEXTURE_UNIT_CRT_NOISE);
-		backend.bindTexture2D(pipeline.noiseTexture.get());
+		backend.bindTexture2D(noiseTexture);
 		glUniform1f(program.uniform_noise_intensity, state.options.noiseIntensity);
 	}
 
