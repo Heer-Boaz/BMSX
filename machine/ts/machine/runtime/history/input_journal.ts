@@ -57,7 +57,6 @@ export class InputJournal {
 	}
 
 	public cycleAt(sequence: number): number { return this.cycles[sequence % this.capacity]; }
-	public flagsAt(sequence: number): number { return this.words[(sequence % this.capacity) * RECORD_WORD_COUNT]; }
 
 	/** End-exclusive sequence of the last recorded boundary not after cycles. */
 	public endAt(cycles: number): number {

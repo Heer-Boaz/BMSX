@@ -11,7 +11,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # ======================================================================
 option(BMSX_BUILD_LIBRETRO "Build libretro core" ON)
 option(BMSX_BUILD_LIBRETRO_HOST "Build libretro host executable" OFF)
-option(BMSX_BUILD_SDL "Build SDL standalone executable" OFF)
 option(BMSX_BUILD_TESTS "Build unit tests" OFF)
 option(BMSX_ARM32_DISPATCH "Use the ARM32 assembly interpreter for scalar execution" OFF)
 option(BMSX_DIAGNOSTIC_CPU_SLICES "Measure CPU-run consumption and GC phases in diagnostic builds" OFF)
@@ -661,14 +660,6 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 		target_compile_definitions(bmsx_libretro_host PRIVATE BMSX_LIBRETRO_HOST_SDL=1)
 		target_link_libraries(bmsx_libretro_host PRIVATE SDL2::SDL2)
 	endif()
-endif()
-
-# ======================================================================# SDL standalone (for debugging) - TODO: implement
-# ======================================================================
-if(BMSX_BUILD_SDL)
-	message(WARNING "SDL platform not yet implemented")
-	# find_package(SDL2 REQUIRED)
-	# add_executable(bmsx_sdl ...)
 endif()
 
 # ======================================================================# Tests

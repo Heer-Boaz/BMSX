@@ -22,7 +22,6 @@ public:
 	void replaySample(InputControllerSnapshot& snapshot) const;
 	bool replayLine();
 	i64 cycleAt(i64 sequence) const { return cycles[sequence % capacity()]; }
-	u32 flagsAt(i64 sequence) const { return words[(sequence % capacity()) * RECORD_WORD_COUNT]; }
 	i64 endAt(i64 cycles) const;
 	void branch() { endSequence = replaySequence; }
 	void storeRecord(i64 sequence, std::span<u32> stored, size_t offset) const;
