@@ -187,11 +187,14 @@ Clover is stopped first: `uistop`, and `uistart` afterwards, as `run.sh` and
 killed does not save its state and comes back at its language screen with its
 settings gone.
 
-`uistop` does not always work. After a restart of the Mini it does, until a
-game is started from Clover's menu: the Clover that comes back after that game
-keeps running and keeps `/dev/fb0`. When something still holds `/dev/fb0` after
-`uistop`, start no host and kill nothing. Restart the Mini and run before a game
-is started from the menu.
+When something still holds `/dev/fb0` after `uistop`, start no host and kill
+nothing; restart the Mini.
+
+A game started from Clover's menu needs none of this. Its launcher only starts
+the host, as a child of Clover's supervisor like any Clover game: the menu has
+left the display by then, and the supervisor brings it back at the same game
+with the new suspend point. A launcher that stops Clover itself loses the point
+made after X Rewind and brings back a Clover that `uistop` cannot stop.
 
 ## Measuring games
 

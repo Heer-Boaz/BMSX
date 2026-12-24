@@ -40,12 +40,11 @@ export function renderCloverDesktop(game: MiniGame, mediaRoot: string): string {
 }
 
 function renderCloverLauncher(code: string, rom: string): string {
-	// Clover's arguments are parsed separately from the host's own options.
+	// Clover's arguments are parsed separately from the host's own options. The host runs as any Clover
+	// game does, under Clover's supervisor: the menu has left the display and comes back where it was.
 	return '#!/bin/sh\n'
-		+ 'directory=$(dirname "$0")\ntrap \'\' HUP\nuistop || exit "$?"\n'
-		+ `/root/bmsx_libretro_host "$directory"/${quotePosixArgument(rom)} --core /root/bmsx_libretro.so --system-dir /root `
-		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --core-option bmsx_gamepad_hold_action exit --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`
-		+ 'result=$?\nuistart\nexit "$result"\n';
+		+ `exec /root/bmsx_libretro_host "$(dirname "$0")"/${quotePosixArgument(rom)} --core /root/bmsx_libretro.so --system-dir /root `
+		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --core-option bmsx_gamepad_hold_action exit --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`;
 }
 
 export async function prepareMiniPackage(options: {
