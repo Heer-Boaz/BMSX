@@ -1,6 +1,8 @@
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
 import type { VideoPresenter } from 'bmsx-machine/render/video_presenter';
 import type { HostAudioOutput } from './audio_output';
+import type { HostClock } from './clock';
+import type { FrameLoop } from './frame_loop';
 import type { Input } from './input/manager';
 import { HostMenuExecution, HostMenuInput, type HostOverlayMenu } from './host_overlay_menu';
 import { LogLevel, type LogOutput } from './log';
@@ -76,6 +78,16 @@ export function executeHostMenuAction(
 		case HostMenuInput.ExitGame:
 			return true;
 	}
+}
+
+/** Start-up ends before the first frame: recording holds its first checkpoint, and the frame
+ * clock starts after that work. */
+export function startHostFrames(session: HostFrameSession, runtime: Runtime, clock: HostClock, frames: FrameLoop,
+	tick: (currentTime: number) => void): { stop(): void } {
+	runtime.frameScheduler.clearQueuedTime();
+	session.rewind.service(true);
+	session.currentTimeMs = clock.now();
+	return frames.start(tick);
 }
 
 export function beginHostFrame(

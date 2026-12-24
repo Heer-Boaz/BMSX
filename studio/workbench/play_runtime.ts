@@ -64,7 +64,7 @@ export class PlayRuntimeSession implements PlaySession {
 		this.frames = target.frameOutput;
 		this.guest = new SuspendedGuestSession(runtime);
 		({ audioOutput: this.audio, execution: this.execution, runtimeTasks: this.tasks, rewind: this.rewind, frameSession: this.frameSession,
-			systemOutput: this.systemOutput } = createHostServices(target, device, 0, log));
+			systemOutput: this.systemOutput } = createHostServices(target, device, log));
 		this.execution.setPauseReason(HostPauseReason.AwaitingLaunch, true);
 		this.currentBlua32Media = program.sourceMedia;
 		this.instructionObservers = new RuntimeInstructionObservers(runtime.machine.cpu);

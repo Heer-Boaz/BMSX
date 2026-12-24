@@ -59,7 +59,7 @@ async function main(): Promise<void> {
 	};
 	const errors: string[] = [];
 	const log = { log(level: number, message: string) { if (level === 3) errors.push(message); } };
-	const { audioOutput, runtimeTasks: tasks, execution, rewind, frameSession: session, systemOutput: output } = createHostServices(machine, new HostAudioDevice(sink), clock.now(), log);
+	const { audioOutput, runtimeTasks: tasks, execution, rewind, frameSession: session, systemOutput: output } = createHostServices(machine, new HostAudioDevice(sink), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);

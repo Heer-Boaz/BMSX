@@ -7,18 +7,17 @@ import type { HostRewind } from './rewind';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from 'bmsx-spec/bmsx/io';
 
 export class HostFrameSession {
-	public currentTimeMs: number;
+	/** Set when frames start, then at the start of every frame. */
+	public currentTimeMs = 0;
 	public hostFps = 0;
 	private hostUfpsScaled: number;
 
 	public constructor(
 		ufpsScaled: number,
-		currentTimeMs: number,
 		public readonly rewind: HostRewind,
 		public readonly execution: HostExecutionControl,
 	) {
 		this.hostUfpsScaled = ufpsScaled;
-		this.currentTimeMs = currentTimeMs;
 	}
 
 	public async initializeVibration(

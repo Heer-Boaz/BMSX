@@ -1,4 +1,4 @@
-import { HostFrameRunResult } from '../common/host_frame';
+import { HostFrameRunResult, startHostFrames } from '../common/host_frame';
 import { HostAudioDevice } from '../common/audio_device';
 import { createHostServices, createPresentedMachine } from '../common/host_machine';
 import { HostOverlayMenu, HostOverlayOutcome } from '../common/host_overlay_menu';
@@ -17,7 +17,7 @@ declare const BMSX_BROWSER_DEBUG: boolean;
 export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia) {
 	const { input, browserInput, logOutput } = startup;
 	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend);
-	const services = createHostServices(machine, new HostAudioDevice(startup.audio), startup.clock.now(), logOutput);
+	const services = createHostServices(machine, new HostAudioDevice(startup.audio), logOutput);
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;
 	const keyboardModel = new OnScreenKeyboard(input, BROWSER_KEYBOARD_PAGES);
@@ -40,8 +40,7 @@ export type BrowserMachine = ReturnType<typeof createBrowserMachine>;
 
 /** Poll input and run a frame per display frame until the user exits. */
 export function runBrowserFrames(startup: BrowserStartup, machine: BrowserMachine, frame: (currentTime: number) => HostFrameRunResult): void {
-	machine.runtime.frameScheduler.clearQueuedTime();
-	const loop = startup.frames.start(currentTime => {
+	const loop = startHostFrames(machine.frameSession, machine.runtime, startup.clock, startup.frames, currentTime => {
 		startup.browserInput.poll(currentTime);
 		if (frame(currentTime) === HostFrameRunResult.ExitRequested) {
 			window.close();

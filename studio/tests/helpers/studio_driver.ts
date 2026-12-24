@@ -95,7 +95,7 @@ export async function createStudioDriver(host: StudioHost) {
 		setRuntimeAudioPuller(value) { puller = value; },
 		pumpRuntimeAudio() { if (puller) observations.audioFrames += puller(samples, 960); },
 		resume() { observations.suspended = false; }, suspend() { observations.suspended = true; }, setEmulationFrameTimeSec() {},
-	}), clock.now(), log);
+	}), log);
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
 	const keyboardView = new HostOnScreenKeyboard(presenter, keyboardModel);
 	const keyboardInteraction = new HostKeyboardInteraction(input, keyboardModel, presenter, keyboardView);

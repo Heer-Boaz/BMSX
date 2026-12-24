@@ -78,7 +78,6 @@ static bmsx_set_audio_transport_suspended_t g_set_audio_transport_suspended_cb =
 enum class HardwareContextLifecycle : uint8_t {
 	Software,
 	AwaitingReset,
-	ResetPending,
 	Ready,
 	Fatal,
 };
@@ -526,7 +525,6 @@ static const char* backend_label(bmsx::BackendType type) {
 static bool isHardwareBackendActive() {
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::AwaitingReset:
-		case HardwareContextLifecycle::ResetPending:
 		case HardwareContextLifecycle::Ready:
 			return is_hardware_backend(g_active_backend);
 		case HardwareContextLifecycle::Software:
@@ -840,6 +838,9 @@ static void activate_runtime(bmsx::Runtime& runtime) {
 	sync_runtime_timing(runtime);
 	runtime.frameScheduler.clearQueuedTime();
 	bmsx::flushLibretroSystemOutput(runtime, logging);
+	// Recording takes its first checkpoint before the first frame. A hardware backend holds
+	// VRAM in its context, so there it starts when the frontend hands that context over.
+	if (g_hw_context_lifecycle == HardwareContextLifecycle::Software) g_rewind->service(true);
 }
 
 static void unload_content() {
@@ -1097,9 +1098,6 @@ void retro_init(void) {
 		}
 	}
 	sync_current_av_info(g_current_ufps_scaled);
-	// Defer actual context reset to retro_run. Some frontends/devices (notably
-	// older embedded hosts) are not stable when heavy GL init work is done
-	// directly in the context_reset callback/init path.
 }
 
 void retro_deinit(void) {
@@ -1238,35 +1236,12 @@ void retro_reset(void) {
 void retro_run(void) {
 	// Libretro video notifications belong to retro_run. Publishing a change that
 	// was queued by reset/state work first lets a synchronous frontend context
-	// reset enter the lifecycle switch below in this same frame.
+	// reset finish before this frame uses the context.
 	g_video_output.publishPendingAvInfo();
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::Software:
 		case HardwareContextLifecycle::Ready:
 			break;
-		case HardwareContextLifecycle::ResetPending: {
-			bool contextResetFailed = false;
-			try {
-				reset_hardware_context();
-				g_hw_context_lifecycle = HardwareContextLifecycle::Ready;
-			} catch (const std::exception& err) {
-				logging.log(RETRO_LOG_ERROR,
-							"[BMSX] %s context reset exception: %s\n",
-							backend_label(g_active_backend),
-							err.what());
-				lose_hardware_context();
-				const std::string reason =
-					std::string("[BMSX] ") + backend_label(g_active_backend) +
-					" context reset failed: " + err.what();
-				fail_hardware_backend(g_active_backend, reason.c_str());
-				environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
-				contextResetFailed = true;
-			}
-			if (contextResetFailed) {
-				return;
-			}
-			break;
-		}
 		case HardwareContextLifecycle::AwaitingReset: {
 			const std::string reason =
 				std::string("[BMSX] ") + backend_label(g_active_backend) +
@@ -1605,8 +1580,24 @@ static void hw_context_reset() {
 	logging.log(RETRO_LOG_INFO, "[BMSX] hw_context_reset called\n");
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::AwaitingReset:
-		case HardwareContextLifecycle::ResetPending:
-			g_hw_context_lifecycle = HardwareContextLifecycle::ResetPending;
+			// The frontend hands over the context here, before it runs a frame.
+			try {
+				reset_hardware_context();
+			} catch (const std::exception& err) {
+				logging.log(RETRO_LOG_ERROR,
+							"[BMSX] %s context reset exception: %s\n",
+							backend_label(g_active_backend),
+							err.what());
+				lose_hardware_context();
+				const std::string reason =
+					std::string("[BMSX] ") + backend_label(g_active_backend) +
+					" context reset failed: " + err.what();
+				fail_hardware_backend(g_active_backend, reason.c_str());
+				environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
+				return;
+			}
+			g_hw_context_lifecycle = HardwareContextLifecycle::Ready;
+			if (g_content) g_rewind->service(true);
 			return;
 		case HardwareContextLifecycle::Ready: {
 			// Libretro omits context_destroy only when the old context is already dead.
@@ -1630,9 +1621,6 @@ static void hw_context_destroy() {
 	switch (g_hw_context_lifecycle) {
 		case HardwareContextLifecycle::Ready:
 			destroy_hardware_context();
-			g_hw_context_lifecycle = HardwareContextLifecycle::AwaitingReset;
-			return;
-		case HardwareContextLifecycle::ResetPending:
 			g_hw_context_lifecycle = HardwareContextLifecycle::AwaitingReset;
 			return;
 		case HardwareContextLifecycle::Software:

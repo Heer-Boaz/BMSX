@@ -24,12 +24,12 @@ export type PresentedMachine = ReturnType<typeof createPresentedMachine>;
 
 /** The services a host runs a machine with: audio and system output, execution control, rewind and
  * the frame session. Hosts add their own input and overlay. */
-export function createHostServices(machine: PresentedMachine, audioDevice: HostAudioDevice, startTime: number, logOutput: LogOutput) {
+export function createHostServices(machine: PresentedMachine, audioDevice: HostAudioDevice, logOutput: LogOutput) {
 	const { runtime, presenter, presentation } = machine;
 	const audioOutput = new HostAudioOutput(audioDevice, runtime.machine.audioController, runtime.timing.ufpsScaled);
 	const runtimeTasks = new RuntimeTaskQueue(audioOutput, presenter);
 	const execution = new HostExecutionControl(audioOutput);
 	const rewind = new HostRewind(runtime, presenter, presentation, runtimeTasks, audioOutput, logOutput);
-	const frameSession = new HostFrameSession(runtime.timing.ufpsScaled, startTime, rewind, execution);
+	const frameSession = new HostFrameSession(runtime.timing.ufpsScaled, rewind, execution);
 	return { audioOutput, systemOutput: new SystemOutputLog(), runtimeTasks, execution, rewind, frameSession };
 }

@@ -18,7 +18,7 @@ export function createHostFrameFixture(runtime: Runtime) {
 	const screen = new RenderPresentationState();
 	const errors: string[] = [];
 	const { audioOutput: audio, runtimeTasks: tasks, rewind, execution, frameSession: session } = createHostServices({ runtime, presenter, presentation: screen },
-		new HostAudioDevice(sink), 0, { log(_level, text) { errors.push(text); } });
+		new HostAudioDevice(sink), { log(_level, text) { errors.push(text); } });
 	audio.device.select(audio);
 	return { runtime, clock, input, inputHub, sink, audio, presenter, backend, screen, tasks, errors, rewind, execution, session };
 }

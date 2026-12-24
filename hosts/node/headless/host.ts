@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import type { HostClock } from '../../common/clock';
 import type { FrameLoop } from '../../common/frame_loop';
-import { HostFrameRunResult } from '../../common/host_frame';
+import { HostFrameRunResult, startHostFrames } from '../../common/host_frame';
 import { HostAudioDevice } from '../../common/audio_device';
 import { createHostServices, createPresentedMachine } from '../../common/host_machine';
 import { HostOnScreenKeyboard } from '../../common/host_on_screen_keyboard';
@@ -56,7 +56,7 @@ export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8
 	const videoBackend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const logOutput = new ConsoleLogOutput();
 	const machine = createPresentedMachine(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input, videoOutput, videoBackend);
-	const services = createHostServices(machine, new HostAudioDevice(new DiscardingAudioSink()), clock.now(), logOutput);
+	const services = createHostServices(machine, new HostAudioDevice(new DiscardingAudioSink()), logOutput);
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;
 	const keyboardModel = new OnScreenKeyboard(input, NATIVE_KEYBOARD_PAGES);
@@ -78,8 +78,7 @@ export function bootHeadlessMachine(machine: HeadlessMachine): void {
 /** Run frames until the TTL (default 1 s) or the user exits. */
 export async function playHeadless(machine: HeadlessMachine, clock: HostClock, frames: FrameLoop, ttlMs: number, frame: HeadlessFrame): Promise<void> {
 	const finished = Promise.withResolvers<void>();
-	machine.runtime.frameScheduler.clearQueuedTime();
-	const loop = frames.start(currentTime => {
+	const loop = startHostFrames(machine.frameSession, machine.runtime, clock, frames, currentTime => {
 		if (frame(currentTime) === HostFrameRunResult.ExitRequested) finished.resolve();
 	});
 	const timer = clock.scheduleOnce(ttlMs === 0 ? 1_000 : ttlMs, () => finished.resolve());
@@ -101,8 +100,7 @@ export async function playHeadlessTimeline(machine: HeadlessMachine, clock: Host
 		const timeline = await InputTimeline.load(timelinePath, options.frameIntervalMs, machine.videoBackend, machine.inputHub,
 			machine.runtime, capture, message => console.log(`[headless:input] ${message}`));
 		const finished = Promise.withResolvers<void>();
-		machine.runtime.frameScheduler.clearQueuedTime();
-		const loop = frames.start(currentTime => {
+		const loop = startHostFrames(machine.frameSession, machine.runtime, clock, frames, currentTime => {
 			if (frame(currentTime) === HostFrameRunResult.ExitRequested) finished.resolve();
 		});
 		const timer = clock.scheduleOnce(options.ttlMs === 0 ? 60_000 : options.ttlMs,
@@ -142,8 +140,7 @@ export async function serveHeadlessControl(machine: HeadlessMachine, clock: Host
 	process.once('SIGINT', finished.resolve);
 	process.once('SIGTERM', finished.resolve);
 	const timer = ttlMs > 0 ? clock.scheduleOnce(ttlMs, () => finished.resolve()) : undefined;
-	machine.runtime.frameScheduler.clearQueuedTime();
-	const loop = frames.start(currentTime => {
+	const loop = startHostFrames(machine.frameSession, machine.runtime, clock, frames, currentTime => {
 		try {
 			const result = frame(currentTime);
 			control.afterFrame();
