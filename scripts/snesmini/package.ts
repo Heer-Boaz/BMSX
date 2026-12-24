@@ -91,7 +91,8 @@ export async function prepareMiniPackage(options: {
 		const { target } = cart, cover = join(cart.attachments, 'artwork', 'cover.png');
 		const game = {
 			target, code: cloverCode(target),
-			title: games[index].title ?? parseCartridgePackage(bytes).manifest.title ?? target,
+			// Clover's menu writes an apostrophe as \39 in a Lua string, which swallows a digit after it.
+			title: (games[index].title ?? parseCartridgePackage(bytes).manifest.title ?? target).replaceAll("'", '\u2019'),
 			icon: existsSync(cover) ? cover : join(repository, 'hosts/browser/res/icons/icon-512.png'),
 		};
 		result.games.push(game);

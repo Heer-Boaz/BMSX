@@ -62,7 +62,9 @@ each with its menu title:
 ```
 
 A game's menu art is the `artwork/cover.png` attached to it. `--game <rom>`
-installs one cartridge.
+installs one cartridge. `--runtime-only` installs the BIOS of this checkout:
+games on the Mini that were built against another BIOS no longer boot until
+they are installed again.
 
 Optionally keep a PC Hakchi collection in sync too:
 
