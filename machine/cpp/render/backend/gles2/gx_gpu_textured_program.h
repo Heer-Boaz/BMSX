@@ -1,6 +1,6 @@
 #pragma once
 
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 #include "render/backend/gles2/gx_gpu_raster_program.h"
 
 namespace bmsx {

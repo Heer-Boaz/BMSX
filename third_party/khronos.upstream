@@ -1,0 +1,4 @@
+# Unmodified OpenGL ES 2.0 headers; used where no OpenGL ES library provides them (Windows).
+upstream=https://gitlab.freedesktop.org/glvnd/libglvnd.git
+tag=v1.7.0
+paths=include/GLES2/gl2.h include/GLES2/gl2platform.h include/KHR/khrplatform.h

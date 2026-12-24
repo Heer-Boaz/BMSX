@@ -39,8 +39,8 @@ function buildLibretroCore(
 			'-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON');
 	} else {
 		if (process.platform !== 'win32') throw new Error('libretro-win requires Windows with MSVC build tools.');
-		// RetroArch supplies the frontend. No SDL screenshots or external GLES DLLs.
-		configureArguments.push('-A', 'x64', '-DBMSX_ENABLE_GLES2=OFF', '-DBMSX_ENABLE_ZLIB=OFF');
+		// RetroArch supplies the frontend and its OpenGL functions. No SDL screenshots.
+		configureArguments.push('-A', 'x64', '-DBMSX_ENABLE_ZLIB=OFF');
 	}
 	runCommand('cmake', configureArguments);
 	runCommand('cmake', [

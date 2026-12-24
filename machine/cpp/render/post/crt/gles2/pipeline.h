@@ -7,7 +7,7 @@
 
 #include "render/backend/gles2/fullscreen_quad.h"
 
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 #include <array>
 #include <memory>
 

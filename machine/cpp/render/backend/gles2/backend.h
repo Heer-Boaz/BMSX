@@ -14,7 +14,7 @@
 #include <memory>
 #include <span>
 
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 
 namespace bmsx {
 
@@ -185,6 +185,7 @@ private:
 	GLuint m_readback_fbo = 0;
 	u32 m_context_generation = 0;
 	bool m_context_ready = false;
+	const char* m_shader_language = "";
 	bool m_supports_srgb_textures = false;
 	bool m_supports_uint_indices = false;
 	bool m_arm_framebuffer_fetch_available = false;

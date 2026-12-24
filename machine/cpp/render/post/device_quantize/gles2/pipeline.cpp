@@ -12,7 +12,7 @@
 #include "render/post/device_quantize/lut.h"
 #include "render/post/device_quantize/gles2/shaders/device_quantize_shaders.h"
 
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 
 
 namespace bmsx {

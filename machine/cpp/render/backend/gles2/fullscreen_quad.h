@@ -3,7 +3,7 @@
 #include "common/types.h"
 #include "render/backend/gles2/draw_state.h"
 
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 #include <array>
 
 namespace bmsx {

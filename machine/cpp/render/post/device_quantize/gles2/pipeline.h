@@ -9,7 +9,7 @@
 #include "render/backend/gles2/fullscreen_quad.h"
 
 #include <array>
-#include <GLES2/gl2.h>
+#include "render/backend/gles2/gl.h"
 
 namespace bmsx {
 

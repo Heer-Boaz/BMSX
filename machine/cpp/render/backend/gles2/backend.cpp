@@ -18,6 +18,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string_view>
 #include <vector>
 #if defined(__unix__) || defined(__APPLE__)
@@ -38,14 +39,10 @@ constexpr bool kGLES2FinishFrame = false;
 
 namespace {
 
-GLuint compileGLES2Shader(GLenum type, const char* source, const char* shaderDefines, const char* label, const char* stage) {
+GLuint compileGLES2Shader(GLenum type, const char* source, const char* shaderLanguage, const char* shaderDefines, const char* label, const char* stage) {
 	const GLuint shader = glCreateShader(type);
-	if (shaderDefines != nullptr) {
-		const char* sources[] = {shaderDefines, source};
-		glShaderSource(shader, 2, sources, nullptr);
-	} else {
-		glShaderSource(shader, 1, &source, nullptr);
-	}
+	const char* sources[] = {shaderLanguage, shaderDefines != nullptr ? shaderDefines : "", source};
+	glShaderSource(shader, 3, sources, nullptr);
 	glCompileShader(shader);
 	GLint ok = GL_FALSE;
 	glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
@@ -110,6 +107,10 @@ bool hasExtensionToken(const char* extensions, const char* needle) {
 }  // namespace
 
 namespace bmsx {
+
+#if BMSX_GL_FROM_FRONTEND
+GLFunctions gl;
+#endif
 
 std::vector<u8> OpenGLES2Backend::readColorTexture(TextureHandle handle, i32 width, i32 height) {
 	std::vector<u8> pixels(static_cast<size_t>(width) * height * 4u);
@@ -607,6 +608,11 @@ void OpenGLES2Backend::setContextCallbacks(FramebufferGetter framebufferGetter, 
 }
 
 void OpenGLES2Backend::onContextReset() {
+#if BMSX_GL_FROM_FRONTEND
+#define BMSX_GL_LOAD(name) name = reinterpret_cast<decltype(name)>(m_get_proc_address(#name));
+	BMSX_GL_FUNCTIONS(BMSX_GL_LOAD)
+#undef BMSX_GL_LOAD
+#endif
 	drawState.invalidate();
 	m_context_ready = true;
 	m_context_generation += 1u;
@@ -616,6 +622,9 @@ void OpenGLES2Backend::onContextReset() {
 	m_touched_texture_units = 0u;
 	invalidateTextureBindingCache();
 	drawState.disable(GLES2Capability::Dither);
+	// A desktop OpenGL context compiles these shaders when they name their language.
+	const char* version = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+	m_shader_language = std::strncmp(version, "OpenGL ES", 9) == 0 ? "" : "#version 100\n";
 	const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
 	m_supports_srgb_textures = hasExtensionToken(extensions, "GL_EXT_sRGB");
 	m_supports_uint_indices = hasExtensionToken(extensions, "GL_OES_element_index_uint");
@@ -736,7 +745,7 @@ GLuint OpenGLES2Backend::compileShader(
 	const char* label,
 	const char* stage,
 	const char* shaderDefines) {
-	return compileGLES2Shader(type, source, shaderDefines, label, stage);
+	return compileGLES2Shader(type, source, m_shader_language, shaderDefines, label, stage);
 }
 
 GLuint OpenGLES2Backend::linkProgram(

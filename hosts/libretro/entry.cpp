@@ -700,6 +700,10 @@ static void request_hw_context_for_backend(bmsx::BackendType backend) {
 	logging.log(RETRO_LOG_INFO, "[BMSX] Requesting HW context for backend %s\n", backend_label(backend));
 
 	if (!environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &g_hw_render)) {
+		// A frontend built against desktop OpenGL has no OpenGL ES context to give.
+		g_hw_render.context_type = RETRO_HW_CONTEXT_OPENGL;
+	}
+	if (g_hw_render.context_type == RETRO_HW_CONTEXT_OPENGL && !environ_cb(RETRO_ENVIRONMENT_SET_HW_RENDER, &g_hw_render)) {
 		const std::string reason =
 			std::string("[BMSX] ") + backend_label(backend) +
 			" backend failed: RETRO_ENVIRONMENT_SET_HW_RENDER rejected by frontend";
