@@ -179,6 +179,20 @@ Rebuild the BIOS and cartridges with the current toolchain when updating the cor
 the shared activation-stack call ABI requires matching program images. Deployment
 with `--build` only rebuilds the native core and host in the BMSX checkout.
 
+## Stopping Clover
+
+A host started outside Clover's menu needs the display and the audio device, so
+Clover is stopped first: `uistop`, and `uistart` afterwards, as `run.sh` and
+`paced_runs.sh` do. Stop Clover in no other way. A Clover or ReedPlayer that is
+killed does not save its state and comes back at its language screen with its
+settings gone.
+
+`uistop` does not always work. After a restart of the Mini it does, until a
+game is started from Clover's menu: the Clover that comes back after that game
+keeps running and keeps `/dev/fb0`. When something still holds `/dev/fb0` after
+`uistop`, start no host and kill nothing. Restart the Mini and run before a game
+is started from the menu.
+
 ## Measuring games
 
 `build_set.sh` builds a Release core, host, BIOS and carts from one checkout
