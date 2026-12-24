@@ -110,19 +110,32 @@ export class RuntimeHistory {
 		this.inputJournal.reset(0);
 	}
 
-	/** The host has kept this slot's VRAM and held the machine suspended throughout. */
-	public captureCheckpoint(): void {
-		const cycles = this.runtime.machine.scheduler.currentNowCycles();
-		const index = this.captureSlot;
+	/** A slot's storage holds the machine as it is now. */
+	private fillSlot(index: number): void {
 		const previous = this.checkpoints[index];
 		// Only the evicted/inactive slot owns storage that may be overwritten.
 		const state = captureRuntimeCheckpointState(this.runtime, previous?.state);
 		const liveRam = this.runtime.machine.memory.ramData();
 		const ram = previous?.ram ?? new Uint8Array(liveRam.length);
 		ram.set(liveRam);
-		const checkpoint = { id: this.nextCheckpointId++, cycles, seekUntilCycles: Infinity,
-			inputSequence: this.inputJournal.endSequence, state, ram };
-		this.checkpoints[index] = checkpoint;
+		this.checkpoints[index] = { id: 0, cycles: 0, seekUntilCycles: 0, inputSequence: 0, state, ram };
+	}
+
+	/** The host has kept this slot's VRAM and held the machine suspended throughout. */
+	public captureCheckpoint(): void {
+		const cycles = this.runtime.machine.scheduler.currentNowCycles();
+		const index = this.captureSlot;
+		// The first checkpoint goes into every slot, so that no later one waits for fresh memory.
+		if (this.count === 0) {
+			for (let other = 0; other < this.checkpoints.length; other += 1) this.fillSlot(other);
+		} else {
+			this.fillSlot(index);
+		}
+		const checkpoint = this.checkpoints[index]!;
+		checkpoint.id = this.nextCheckpointId++;
+		checkpoint.cycles = cycles;
+		checkpoint.seekUntilCycles = Infinity;
+		checkpoint.inputSequence = this.inputJournal.endSequence;
 		if (this.count === this.checkpoints.length) {
 			this.firstCheckpoint = (this.firstCheckpoint + 1) % this.checkpoints.length;
 		} else {

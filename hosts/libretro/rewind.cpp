@@ -190,7 +190,12 @@ void HostRewind::service(bool collect) {
 	}
 	if (history.checkpointPending) {
 		// The backend keeps this slot's VRAM where it holds VRAM; nothing is downloaded.
-		backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
+		// The first checkpoint goes into every slot, as it does in the history.
+		if (history.checkpointCount() == 0) {
+			for (size_t slot = 0; slot < options.checkpointCapacity; ++slot) backend.captureGxGpuVramCheckpoint(gpu, slot);
+		} else {
+			backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot());
+		}
 		history.captureCheckpoint();
 		return;
 	}

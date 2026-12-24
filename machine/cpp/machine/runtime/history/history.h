@@ -58,6 +58,7 @@ public:
 	void resumeRecording();
 private:
 	void resetFrameAdmission();
+	void fillSlot(size_t index);
 	struct Checkpoint {
 		i64 id;
 		i64 cycles;

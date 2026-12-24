@@ -53,19 +53,30 @@ void RuntimeHistory::stop() {
 	inputJournal.reset(0);
 }
 
+// A slot's storage holds the machine as it is now.
+void RuntimeHistory::fillSlot(size_t index) {
+	auto& slot = checkpoints[index];
+	auto& checkpoint = slot ? *slot : slot.emplace();
+	captureRuntimeCheckpointState(runtime, checkpoint.state);
+	const auto& memory = runtime.machine.memory;
+	checkpoint.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
+}
+
 void RuntimeHistory::captureCheckpoint() {
 	requirePublishedRuntimeState(runtime);
 	const i64 cycles = runtime.machine.scheduler.currentNowCycles();
 	const size_t index = captureSlot();
-	auto& slot = checkpoints[index];
-	auto& checkpoint = slot ? *slot : slot.emplace();
+	// The first checkpoint goes into every slot, so that no later one waits for fresh memory.
+	if (count == 0) {
+		for (size_t other = 0; other < checkpoints.size(); ++other) fillSlot(other);
+	} else {
+		fillSlot(index);
+	}
+	auto& checkpoint = *checkpoints[index];
 	checkpoint.id = nextCheckpointId++;
 	checkpoint.cycles = cycles;
 	checkpoint.seekUntilCycles = std::numeric_limits<i64>::max();
 	checkpoint.inputSequence = inputJournal.endSequence;
-	captureRuntimeCheckpointState(runtime, checkpoint.state);
-	const auto& memory = runtime.machine.memory;
-	checkpoint.ram.assign(memory.ramData(), memory.ramData() + memory.ramByteCount());
 	if (count == checkpoints.size()) {
 		firstCheckpoint = (firstCheckpoint + 1) % checkpoints.size();
 	} else {

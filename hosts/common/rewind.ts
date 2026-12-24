@@ -241,7 +241,12 @@ export class HostRewind {
 		}
 		if (history.checkpointPending) {
 			// The backend keeps this slot's VRAM where it holds VRAM; the machine does not wait.
-			this.presenter.backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
+			// The first checkpoint goes into every slot, as it does in the history.
+			if (history.checkpointCount === 0) {
+				for (let slot = 0; slot < this.options.checkpointCapacity; slot += 1) this.presenter.backend.captureGxGpuVramCheckpoint(gpu, slot);
+			} else {
+				this.presenter.backend.captureGxGpuVramCheckpoint(gpu, history.captureSlot);
+			}
 			history.captureCheckpoint();
 			return;
 		}
