@@ -42,8 +42,7 @@ class HeadlessStudioRuntime {
 	private disposal: Promise<void> | undefined;
 
 	public constructor(systemRom: Uint8Array, cartridgeRom: Uint8Array) {
-		this.machine = createHeadlessMachine(systemRom, cartridgeRom, this.clock);
-		this.machine.presenter.crt_postprocessing_enabled = false;
+		this.machine = createHeadlessMachine(systemRom, cartridgeRom, this.clock, false);
 	}
 
 	public async initialize(options: HeadlessStudioOptions, systemRom: Uint8Array,

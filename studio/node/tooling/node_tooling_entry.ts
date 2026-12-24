@@ -39,7 +39,7 @@ async function main(): Promise<void> {
 	if (tooling.kind === 'test') return runGuestTests(media, options, tooling);
 	if (tooling.kind === 'profile') return runCpuProfile(media, options);
 	const { clock, frames, stepped } = createHeadlessFrames(options.mode, options.frameIntervalMs, false);
-	const machine = createHeadlessMachine(media.system.bytes, media.cartridge!.bytes, clock);
+	const machine = createHeadlessMachine(media.system.bytes, media.cartridge!.bytes, clock, true);
 	const projects = new WorkspaceProjects(tooling.workspaceRoot, path.join(tooling.workspaceRoot, '.bmsx/studio'));
 	let context: StudioSourceContext | null;
 	let sourceBindings: RuntimeSourceBindings;

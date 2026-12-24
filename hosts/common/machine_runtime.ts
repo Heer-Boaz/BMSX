@@ -28,6 +28,7 @@ export function initializeMachineVideoPresenter(
 	runtime: Runtime,
 	output: VideoOutput,
 	backend: GPUBackend,
+	crtPostprocessing: boolean,
 ): VideoPresenter {
 	const gpuOutput = runtime.machine.gxGpu.readDeviceOutput();
 	const viewportWidth = gxGpuDisplayModeScreenWidth(gpuOutput.displayModeWord);
@@ -44,6 +45,8 @@ export function initializeMachineVideoPresenter(
 		viewportHeight,
 	);
 	presenter.default_font = new Font();
+	// The passes build what the presenter's options ask for, so those are set first.
+	presenter.crt_postprocessing_enabled = crtPostprocessing;
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	presenter.initializeDefaultTextures();
 	return presenter;

@@ -1053,13 +1053,6 @@ void retro_init(void) {
 		viewportHeight);
 	g_default_font = std::make_unique<bmsx::Font>();
 	g_video_presenter->default_font = g_default_font.get();
-	if (g_active_backend == bmsx::BackendType::Software) {
-		auto* presenter = g_video_presenter.get();
-		auto* activeBackend = &presenter->backend();
-		presenter->installRenderPipeline(
-			std::make_unique<bmsx::RenderPassLibrary>(activeBackend, presenter));
-		presenter->initializeDefaultTextures();
-	}
 	g_video_presenter->crt_postprocessing_enabled = g_crt_postprocessing_enabled;
 	g_video_presenter->applyNoise = g_crt_noise_enabled;
 	g_video_presenter->applyColorBleed = g_crt_color_bleed_enabled;
@@ -1070,6 +1063,15 @@ void retro_init(void) {
 	g_video_presenter->applyAperture = g_crt_aperture_enabled;
 	g_video_presenter->setDeviceQuantizeMode(g_device_quantize_mode);
 	g_video_presenter->showResourceUsageGizmo = g_resource_usage_gizmo_enabled;
+	// The passes build what the presenter's options ask for, so those are set first. A hardware
+	// backend installs its pipeline when the frontend hands over the context.
+	if (g_active_backend == bmsx::BackendType::Software) {
+		auto* presenter = g_video_presenter.get();
+		auto* activeBackend = &presenter->backend();
+		presenter->installRenderPipeline(
+			std::make_unique<bmsx::RenderPassLibrary>(activeBackend, presenter));
+		presenter->initializeDefaultTextures();
+	}
 
 	g_keyboard_model.emplace(*g_input, bmsx::NATIVE_KEYBOARD_PAGES);
 	g_keyboard_view.emplace(*g_keyboard_model);

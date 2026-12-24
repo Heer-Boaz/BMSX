@@ -34,10 +34,9 @@ async function main(): Promise<void> {
 	const captureVram = backend.captureGxGpuVramCheckpoint.bind(backend);
 	backend.captureGxGpuVramCheckpoint = (gpu, slot) => { vramCaptures += 1; captureVram(gpu, slot); };
 	const video = new OffscreenVideoOutput(256, 212);
-	const machine = createPresentedMachine(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input, video, backend);
+	const machine = createPresentedMachine(readFileSync(systemPath), readFileSync(cartPath), PSX_MACHINE_SPEC, input, video, backend, false);
 	const { runtime, presenter, presentation } = machine;
 	runtime.onStateRestored = () => { restores += 1; };
-	presenter.crt_postprocessing_enabled = false;
 	let puller: Puller | null = null;
 	let audioFrames = 0;
 	let audible = false;

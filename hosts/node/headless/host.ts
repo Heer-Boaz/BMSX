@@ -49,13 +49,13 @@ export function createHeadlessFrames(mode: HeadlessMode, frameIntervalMs: number
 }
 
 /** The machine with the host services a headless Node host runs it with. */
-export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8Array, clock: HostClock) {
+export function createHeadlessMachine(systemRom: Uint8Array, cartridgeRom: Uint8Array, clock: HostClock, crtPostprocessing: boolean) {
 	const inputHub = new HeadlessInputHub();
 	const input = new Input(clock, inputHub, -1);
 	const videoOutput = new OffscreenVideoOutput(256, 212);
 	const videoBackend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const logOutput = new ConsoleLogOutput();
-	const machine = createPresentedMachine(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input, videoOutput, videoBackend);
+	const machine = createPresentedMachine(systemRom, cartridgeRom, PSX_MACHINE_SPEC, input, videoOutput, videoBackend, crtPostprocessing);
 	const services = createHostServices(machine, new HostAudioDevice(new DiscardingAudioSink()), logOutput);
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;

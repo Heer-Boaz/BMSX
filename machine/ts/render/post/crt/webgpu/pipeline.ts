@@ -159,6 +159,14 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	const presentCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 	const crtCache: TextureBindCache = { texture: null, view: null, bindGroup: null };
 
+	function crtNoiseView(wgpu: WebGPUBackend): GPUTextureView {
+		if (noiseTexture === undefined) {
+			noiseTexture = wgpu.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
+			noiseView = noiseTexture.createView();
+		}
+		return noiseView;
+	}
+
 	const bootstrap = (backend: GPUBackend) => {
 		const wgpu = backend as WebGPUBackend;
 		presentLayout = createPresentBindGroupLayout(wgpu.device);
@@ -170,6 +178,9 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		// The blur tap magnifies linearly; the CRT shader biases its nearest taps into minification.
 		crtSampler = wgpu.device.createSampler({ magFilter: 'linear', minFilter: 'nearest', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
 		uniformBuffer = wgpu.device.createBuffer({ size: CRT_UNIFORM_FLOATS * Float32Array.BYTES_PER_ELEMENT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+		// The noise the CRT pass binds is built with the passes when the presenter's options ask
+		// for that pass, not in the first frame that draws with it.
+		if (shouldExecuteAutoCrtPass(registry.presenter)) crtNoiseView(wgpu);
 	};
 
 	function writeHistoryState(ctx: RenderGraphPassContext, state: RenderPassStateRegistry['presentation_history_a'] | RenderPassStateRegistry['presentation_history_b'], targetSlot: 'frame_history_a' | 'frame_history_b'): void {
@@ -246,11 +257,7 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			}
 			writeCrtUniforms(crtUniformScratch, state, crtSourceTexelX, crtSourceTexelY);
 			wgpu.device.queue.writeBuffer(uniformBuffer, 0, crtUniformScratch);
-			if (noiseTexture === undefined) {
-				noiseTexture = wgpu.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS) as GPUTexture;
-				noiseView = noiseTexture.createView();
-			}
-			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, noiseView);
+			const bindGroup = crtBindGroupForTexture(wgpu.device, crtLayout, uniformBuffer, crtSampler, crtCache, state.colorTex as GPUTexture, crtNoiseView(wgpu));
 			renderFullscreen(backend, crtPipeline, bindGroup, wgpu.context.getCurrentTexture());
 		},
 	});

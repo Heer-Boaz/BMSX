@@ -16,7 +16,7 @@ declare const BMSX_BROWSER_DEBUG: boolean;
  * keyboard, host controls and the fullscreen shortcut bound to the page. */
 export function createBrowserMachine(startup: BrowserStartup, media: BrowserBootMedia) {
 	const { input, browserInput, logOutput } = startup;
-	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend);
+	const machine = createPresentedMachine(media.systemRom, media.cartridgeRom, startup.machineModel, input, startup.videoOutput, startup.videoBackend, true);
 	const services = createHostServices(machine, new HostAudioDevice(startup.audio), logOutput);
 	const { runtime, presenter } = machine;
 	const { rewind, execution } = services;

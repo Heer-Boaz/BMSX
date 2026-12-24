@@ -9,7 +9,7 @@ import { runCpuProfileHostFrame } from './cpu_profile_frame';
 
 export async function runCpuProfile(media: RomToolingMedia, options: HeadlessOptions): Promise<void> {
 	const { clock, frames } = createHeadlessFrames(options.mode, options.frameIntervalMs, false);
-	const machine = createHeadlessMachine(media.system.bytes, media.cartridge!.bytes, clock);
+	const machine = createHeadlessMachine(media.system.bytes, media.cartridge!.bytes, clock, true);
 	const profile = new CpuProfilerSession({
 		system: loadBlua32ToolingImage(media.system, SYSTEM_ROM_BASE, media.system.index.symbols),
 		cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE, media.cartridge.index.symbols,

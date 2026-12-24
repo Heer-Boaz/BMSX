@@ -41,6 +41,11 @@ export function registerCRT(registry: RenderPassLibrary): void {
 	let crtSourceHeight = 0;
 	const crtColorBleedScratch = new Float32Array(3);
 	const crtGlowColorScratch = new Float32Array(3);
+	function noiseTexture(backend: WebGLBackend): WebGLTexture {
+		if (crtNoiseTexture === undefined)
+			crtNoiseTexture = backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS);
+		return crtNoiseTexture;
+	}
 	function bindCRTUniforms(backend: WebGLBackend, state: RenderPassStateRegistry['crt']): void {
 		backend.setUniform2f('u_resolution', state.width, state.height);
 		if (crtSourceWidth !== state.srcWidth || crtSourceHeight !== state.srcHeight) {
@@ -52,11 +57,10 @@ export function registerCRT(registry: RenderPassLibrary): void {
 		backend.setUniform1f('u_targetScale', state.scale);
 		const opts = state.options;
 		if (opts.applyNoise) {
-			if (crtNoiseTexture === undefined)
-				crtNoiseTexture = backend.createTexture(crtNoiseTextureBytes(), CRT_NOISE_WIDTH, CRT_NOISE_HEIGHT, RGBA8_LINEAR_TEXTURE_PARAMS);
+			const texture = noiseTexture(backend);
 			backend.setUniform2f('u_noiseOffset', state.noisePhase & (CRT_NOISE_WIDTH - 1), state.noisePhase >>> 9);
 			backend.setActiveTexture(TEXTURE_UNIT_CRT_NOISE);
-			backend.bindTexture2D(crtNoiseTexture);
+			backend.bindTexture2D(texture);
 		}
 		backend.setUniform1i('u_enableNoise', opts.applyNoise ? 1 : 0);
 		backend.setUniform1i('u_enableColorBleed', opts.applyColorBleed ? 1 : 0);
@@ -208,6 +212,10 @@ export function registerCRT(registry: RenderPassLibrary): void {
 			createFullscreenQuad(crtQuad);
 			webgl.setUniform1i('u_texture', TEXTURE_UNIT_POST_PROCESSING_SOURCE);
 			webgl.setUniform1i('u_noise', TEXTURE_UNIT_CRT_NOISE);
+			// The noise the presenter's options ask for is built with the pass, not in the first
+			// frame that draws with it. A later change of options builds it on use.
+			const presenter = registry.presenter;
+			if (shouldExecuteAutoCrtPass(presenter) && presenter.enable_noise) noiseTexture(webgl);
 		},
 		teardown: () => {
 			destroyFullscreenQuad(crtQuad);

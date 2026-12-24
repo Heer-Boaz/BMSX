@@ -13,11 +13,12 @@ import { HostRewind } from './rewind';
 import { RuntimeTaskQueue } from './runtime_task_queue';
 import { SystemOutputLog } from './system_output_log';
 
-/** The machine with its video presentation: what every host and every offscreen machine runs. */
+/** The machine with its video presentation: what every host and every offscreen machine runs.
+ * The host says whether the picture starts with CRT post-processing. */
 export function createPresentedMachine(systemRom: Uint8Array, cartridgeRom: Uint8Array | null, machineModel: MachineModelSpec,
-	input: InputControllerInputSource, videoOutput: VideoOutput, videoBackend: GPUBackend) {
+	input: InputControllerInputSource, videoOutput: VideoOutput, videoBackend: GPUBackend, crtPostprocessing: boolean) {
 	const runtime = initializeMachineRuntime(systemRom, cartridgeRom, machineModel, input);
-	return { runtime, presenter: initializeMachineVideoPresenter(runtime, videoOutput, videoBackend), presentation: new RenderPresentationState() };
+	return { runtime, presenter: initializeMachineVideoPresenter(runtime, videoOutput, videoBackend, crtPostprocessing), presentation: new RenderPresentationState() };
 }
 
 export type PresentedMachine = ReturnType<typeof createPresentedMachine>;

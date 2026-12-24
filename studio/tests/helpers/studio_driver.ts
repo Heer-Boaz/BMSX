@@ -81,10 +81,9 @@ export type StudioHost = {
 /** Actual Studio composition and its keyboard/pointer driver; the host is the only difference. */
 export async function createStudioDriver(host: StudioHost) {
 	const { bios, cart, clock, input, display, backend, clipboard } = host;
-	const machine = createPresentedMachine(bios, cart, PSX_MACHINE_SPEC, input, display, backend);
+	const machine = createPresentedMachine(bios, cart, PSX_MACHINE_SPEC, input, display, backend, false);
 	const { runtime, presenter, presentation: screen } = machine;
 	host.layoutDisplay();
-	presenter.crt_postprocessing_enabled = false;
 	let puller: AudioOutputPuller | null = null;
 	const observations = { hostFrames: 0, audioFrames: 0, suspended: false, expectedFaultSequence: 0 };
 	const samples = new Int16Array(2048);
