@@ -80,7 +80,7 @@ async function main(): Promise<void> {
 	for (let frame = 0; frame < 6; frame += 1) tick();
 	const forward = observe();
 	assert.notEqual(forward.background, booted.background, 'the guest produced a different scanout');
-	assert.ok(forward.inputSequence > booted.inputSequence && forward.sampleSequence > booted.sampleSequence);
+	assert.ok(forward.sampleSequence > booted.sampleSequence);
 	applyRuntimeSaveState(runtime, anchor);
 	for (let frame = 0; frame < 6; frame += 1) tick();
 	assert.deepEqual(observe(), forward, 'in-memory restore repeats the visible machine behavior');

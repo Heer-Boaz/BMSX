@@ -41,7 +41,7 @@ using bmsx::test::observeReplay;
 std::ostream& operator<<(std::ostream& output, const ReplayObservation& probe) {
 	return output << "{\"cycles\":" << probe.cycles << ",\"tick\":" << probe.tick
 		<< ",\"domain\":" << probe.domain << ",\"background\":" << probe.background
-		<< ",\"inputSequence\":" << probe.inputSequence << ",\"buttons\":" << probe.buttons
+		<< ",\"buttons\":" << probe.buttons
 		<< ",\"sampleSequence\":" << probe.sampleSequence << ",\"voices\":" << probe.voices << '}';
 }
 
@@ -106,8 +106,7 @@ int main(int argc, char** argv) {
 		for (int frame = 0; frame < 6; ++frame) tick();
 		const auto forward = observeReplay(runtime);
 		require(forward.background != booted.background, "guest produced a different scanout");
-		require(forward.inputSequence > booted.inputSequence && forward.sampleSequence > booted.sampleSequence,
-			"fixture samples input and advances the audio clock");
+		require(forward.sampleSequence > booted.sampleSequence, "fixture advances the audio clock");
 		bmsx::applyRuntimeSaveState(runtime, anchor);
 		for (int frame = 0; frame < 6; ++frame) tick();
 		require(observeReplay(runtime) == forward, "in-memory restore repeats visible machine behavior");

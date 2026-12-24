@@ -4,8 +4,6 @@ module<entry>
 -- tests/platform/browser_player.test.ts looks at it and presses A.
 local irq_ack<const>: *word = 0x08000004
 local irq_mask<const>: *word = 0x08000008
-local control<const>: *word = 0x08000064
-local status<const>: *word = 0x08000068
 local keys<const>: *word = 0x0800006c
 local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
@@ -33,11 +31,7 @@ end
 *irq_mask = 0x00000004
 
 while true do
-	local before<const> = *status
-	*control = 1
-	while *status == before do
-		await interrupt
-	end
+	await interrupt
 	-- HID usage 04H (A) is bit 4 of keyboard word 0.
 	if (keys[0] & 0x00000010) ~= 0 then
 		*gp0 = 0x020000ff

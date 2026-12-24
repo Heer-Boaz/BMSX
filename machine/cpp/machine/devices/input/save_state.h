@@ -1,12 +1,12 @@
 #pragma once
-#include "machine/devices/input/registers.h"
+#include "machine/devices/input/contracts.h"
 
 namespace bmsx {
 struct InputControllerState {
-	bool sampleArmed = false;
-	u32 sampleSequence = 0;
-	u32 lastSampleCycle = 0;
+	std::array<u32, INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT> words{};
 	bool supervisorRequestLineHigh = false;
-	InputControllerRegisterState registers;
+	u32 outputPort = 0;
+	u32 outputIntensityQ16 = 0;
+	u32 outputDurationMs = 0;
 };
 } // namespace bmsx

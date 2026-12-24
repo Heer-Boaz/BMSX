@@ -49,9 +49,7 @@ constexpr int IO_GEO_FAULT_INDEX = IO_GEO_BASE_INDEX + 15;
 constexpr int IO_GEO_SIZE = 16;
 
 constexpr int IO_INP_BASE_INDEX = IO_GEO_BASE_INDEX + IO_GEO_SIZE;
-constexpr int IO_INP_CTRL_INDEX = IO_INP_BASE_INDEX;
-constexpr int IO_INP_STATUS_INDEX = IO_INP_BASE_INDEX + 1;
-constexpr int IO_INP_KEYS_INDEX = IO_INP_BASE_INDEX + 2;
+constexpr int IO_INP_KEYS_INDEX = IO_INP_BASE_INDEX + 2; // after two reserved words
 constexpr int IO_INP_KEY_WORD_COUNT = 8;
 constexpr int IO_INP_POINTER_BUTTONS_INDEX = IO_INP_KEYS_INDEX + IO_INP_KEY_WORD_COUNT;
 constexpr int IO_INP_POINTER_X_INDEX = IO_INP_POINTER_BUTTONS_INDEX + 1;
@@ -288,8 +286,6 @@ constexpr std::array<uint32_t, IO_GEO_SIZE> IO_GEO_REGISTER_ADDRS = {
 };
 constexpr uint32_t IO_GEO_FAULT_ACK = IO_BASE + IO_GEO_FAULT_ACK_INDEX * IO_WORD_SIZE;
 constexpr uint32_t IO_INP_BASE = IO_BASE + IO_INP_BASE_INDEX * IO_WORD_SIZE;
-constexpr uint32_t IO_INP_CTRL = IO_BASE + IO_INP_CTRL_INDEX * IO_WORD_SIZE;
-constexpr uint32_t IO_INP_STATUS = IO_BASE + IO_INP_STATUS_INDEX * IO_WORD_SIZE;
 constexpr uint32_t IO_INP_KEYS = IO_BASE + IO_INP_KEYS_INDEX * IO_WORD_SIZE;
 constexpr uint32_t IO_INP_POINTER_BUTTONS = IO_BASE + IO_INP_POINTER_BUTTONS_INDEX * IO_WORD_SIZE;
 constexpr uint32_t IO_INP_POINTER_X = IO_BASE + IO_INP_POINTER_X_INDEX * IO_WORD_SIZE;
@@ -393,8 +389,6 @@ constexpr uint32_t BUS_FAULT_ACCESS_WORD = 1u << 11u;
 constexpr uint32_t BUS_FAULT_ACCESS_F32 = 1u << 12u;
 constexpr uint32_t BUS_FAULT_ACCESS_F64 = 1u << 13u;
 
-constexpr uint32_t INP_CTRL_ARM = 1u;
-constexpr uint32_t INP_CTRL_RESET = 2u;
 constexpr uint32_t SYS_CONTROL_RESET = 1u;
 constexpr uint32_t SYS_CONTROL_SUPERVISOR_ENTER = 1u << 1u;
 constexpr uint32_t SYS_CONTROL_SUPERVISOR_LEAVE = 1u << 2u;

@@ -6,7 +6,6 @@ local irq_module<const> = require('cartlib/irq')
 
 local gp1_status<const>: *word = 0x08010240
 local irq_mask_register<const>: *word = 0x08000008
-local input_control_register<const>: *word = 0x08000064
 
 local irq_vblank<const> = 0x0004
 local framebuffer_size<const> = 320 | (240 << 16)
@@ -107,7 +106,6 @@ local on_vblank_irq<const> = function()
 	if vblank_count >= target then
 		vblank_test_passed = true
 	end
-	*input_control_register = 0x00000001
 	update_cart()
 	draw_cart()
 end
@@ -116,7 +114,6 @@ init()
 irq_module.register(irq_vblank, on_vblank_irq)
 *irq_mask_register = irq_vblank
 new_game()
-*input_control_register = 0x00000001
 while true do
 	await interrupt
 end

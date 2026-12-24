@@ -4,6 +4,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { PNG } from 'pngjs';
 import { asInteger } from 'bmsx-machine/machine/cpu/values/value';
 import { captureRuntimeSaveState } from 'bmsx-machine/machine/runtime/save_state';
+import { IO_INP_KEYS, IO_INP_KEY_WORD_COUNT, IO_INP_PADS, IO_INP_PAD_COUNT, IO_INP_PAD_STRIDE } from 'bmsx-spec/bmsx/io';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { startStudio } from './helpers/studio_flow';
 
 // Contract 16, runtime and Terminal tools: each tool is called directly on one running
@@ -42,7 +44,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 
 	await t.test('studio_play records a chord on the selected pad and releases without an extra tick', async () => {
 		f.ide.frameNavigation.controllerInput = f.input;
-		const pads = () => f.runtime.machine.inputController.captureState().registers.padButtons;
+		const pads = () => Array.from({ length: IO_INP_PAD_COUNT }, (_, pad) => f.runtime.machine.memory.readIoU32(IO_INP_PADS + pad * IO_INP_PAD_STRIDE));
 		const chord = { player: 2, moves: 'right a 2' };
 		const at = cycles();
 		await assert.rejects(tool('studio_play', { moves: 'a 2 wait 2 typo 1' }), /typo/);
@@ -50,7 +52,7 @@ test('runtime and Terminal tools on a running cart', async t => {
 		const held = await tool('studio_play', chord);
 		assert.deepEqual([held.status, held.completedFrames, held.videoTick - held.from], ['completed', 2, 2]);
 		assert.deepEqual(pads(), [0, 0x8001, 0, 0]);
-		await stands('the game stays paused with the last input latched');
+		await stands('the game stays paused with the last input on its lines');
 		await tool('studio_play', { moves: 'wait 1' });
 		assert.deepEqual(pads(), [0, 0, 0, 0]);
 		await tool('studio_step_frames', { target, direction: 'backward', count: 2 });
@@ -61,7 +63,11 @@ test('runtime and Terminal tools on a running cart', async t => {
 	});
 
 	await t.test('studio_play sends keyboard chords to the game only, and releases them', async () => {
-		const input = () => { const { keyWords, padButtons } = f.runtime.machine.inputController.captureState().registers; return [keyWords, padButtons]; };
+		const { memory } = f.runtime.machine;
+		const input = () => [
+			Array.from({ length: IO_INP_KEY_WORD_COUNT }, (_, word) => memory.readIoU32(IO_INP_KEYS + word * IO_WORD_SIZE)),
+			Array.from({ length: IO_INP_PAD_COUNT }, (_, pad) => memory.readIoU32(IO_INP_PADS + pad * IO_INP_PAD_STRIDE)),
+		];
 		const nothing = [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0]];
 		const at = cycles();
 		await assert.rejects(tool('studio_play', { moves: 'ShiftLeft Digit3 2 Shift Digit3 2' }), /Unknown button or key "Shift".*ShiftLeft/);

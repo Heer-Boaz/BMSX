@@ -5,7 +5,6 @@ gx_display.reset_320x240()
 local vblank<const> = require('cartlib/gx/vblank')
 local probe_value<const> = require('value')
 
-local input_control_register<const>: *word = 0x08000064
 local framebuffer_size<const> = 320 | (240 << 16)
 edit_restart_init_count = 0
 edit_restart_new_game_count = 0
@@ -21,12 +20,10 @@ end
 
 init()
 new_game()
-*input_control_register = 0x00000001
 vblank.wait()
 
 while true do
 	-- edit-restart-edit-point
-	*input_control_register = 0x00000001
 	vblank.wait()
 	gx_gpu.clear_color(0, framebuffer_size, 0xff000000)
 end

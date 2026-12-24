@@ -11,7 +11,6 @@ local vblank<const> = require('cartlib/gx/vblank')
 bss affine_pixels: word[4]
 
 local frame = 0
-local input_control_register<const>: *word = 0x08000064
 renderhwtest_affine_ready = false
 renderhwtest_draw_count = 0
 
@@ -88,11 +87,9 @@ end
 gx_gpu.clear_color(0, framebuffer_size, background)
 upload_affine_texture()
 renderhwtest_affine_ready = true
-*input_control_register = 0x00000001
 vblank.wait()
 
 while true do
-	*input_control_register = 0x00000001
 	vblank.wait()
 	draw_cart()
 	frame = frame + 1

@@ -7,7 +7,6 @@ local dma0_transfer_count<const>: *word = 0x08000014
 local dma0_control<const>: *word = 0x08000018
 local dma0_trigger<const>: *word = 0x08000020
 local inp_keys<const>: *word[8] = 0x0800006c
-local inp_ctrl_register<const>: *word = 0x08000064
 local gp0<const>: *word = 0x0801023c
 local gp1<const>: *word = 0x08010240
 local pcrtc_pmode<const>: *word = 0x08010354
@@ -574,7 +573,6 @@ local upload_frame<const> = function()
 end
 
 local update_input<const> = function()
-	*inp_ctrl_register = 0x00000001
 	local arrow_left_down<const> = key_down(key_arrow_left)
 	local arrow_right_down<const> = key_down(key_arrow_right)
 	if arrow_left_down and not arrow_left_was_down then

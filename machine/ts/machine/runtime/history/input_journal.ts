@@ -3,25 +3,21 @@ import {
 	loadInputControllerSnapshotWords,
 	storeInputControllerSnapshotWords,
 	type InputControllerSnapshot,
-	type InputControllerSampleContext,
 } from '../../devices/input/contracts';
 
 const RECORD_WORD_COUNT = 1 + INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT;
 /** A record as a host keeps it beyond this run: its cycle count in two words, then the record. */
 export const STORED_RECORD_WORD_COUNT = 2 + RECORD_WORD_COUNT;
-const SUPERVISOR_LINE_HIGH = 4;
 
-/** One record per ICU VBlank poll, including polls without an armed sample. */
+/** One record per ICU VBlank poll: the supervisor request line, then the snapshot. */
 export class InputJournal {
 	public firstSequence = 0;
 	public endSequence = 0;
 	public replaySequence = 0;
 	private cycles = new Float64Array(0);
 	private words = new Uint32Array(0);
-	private sampleFlags = 0;
 
 	public get capacity(): number { return this.cycles.length; }
-	public get storageBytes(): number { return this.cycles.byteLength + this.words.byteLength; }
 
 	public reset(capacity: number): void {
 		this.cycles = new Float64Array(capacity);
@@ -29,19 +25,16 @@ export class InputJournal {
 		this.firstSequence = 0;
 		this.endSequence = 0;
 		this.replaySequence = 0;
-		this.sampleFlags = 0;
 	}
 
-	public recordSample(snapshot: InputControllerSnapshot, context: InputControllerSampleContext): void {
-		this.sampleFlags = 1 | (context << 1);
+	public recordSample(snapshot: InputControllerSnapshot): void {
 		storeInputControllerSnapshotWords(snapshot, this.words, (this.endSequence % this.capacity) * RECORD_WORD_COUNT + 1);
 	}
 
 	public recordLine(cycles: number, high: boolean): void {
 		const index = this.endSequence % this.capacity;
 		this.cycles[index] = cycles;
-		this.words[index * RECORD_WORD_COUNT] = this.sampleFlags | (high ? SUPERVISOR_LINE_HIGH : 0);
-		this.sampleFlags = 0;
+		this.words[index * RECORD_WORD_COUNT] = high ? 1 : 0;
 		this.endSequence += 1;
 		if (this.endSequence - this.firstSequence > this.capacity) this.firstSequence += 1;
 	}
@@ -51,7 +44,7 @@ export class InputJournal {
 	}
 
 	public replayLine(): boolean {
-		const high = (this.words[(this.replaySequence % this.capacity) * RECORD_WORD_COUNT] & SUPERVISOR_LINE_HIGH) !== 0;
+		const high = this.words[(this.replaySequence % this.capacity) * RECORD_WORD_COUNT] !== 0;
 		this.replaySequence += 1;
 		return high;
 	}

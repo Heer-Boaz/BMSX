@@ -5,19 +5,24 @@
 namespace bmsx {
 
 class InputControllerInputSource;
-class InputControllerRegisterFile;
 class Memory;
 
 class InputControllerOutputPort {
 public:
-	InputControllerOutputPort(InputControllerInputSource& input, const InputControllerRegisterFile& registers, Memory& memory);
+	InputControllerOutputPort(Memory& memory, InputControllerInputSource& input);
 
-	void writeOutputControlRegisterThunk(u32 addr, u32 value);
+	u32 port = 0;
+	u32 intensityQ16 = 0;
+	u32 durationMs = 0;
+
+	void mirror() const;
 
 private:
-	InputControllerInputSource& m_input;
-	const InputControllerRegisterFile& m_registers;
+	void writeRegister(u32 addr, u32 value);
+	void writeControl(u32 addr, u32 value);
+
 	Memory& m_memory;
+	InputControllerInputSource& m_input;
 };
 
 } // namespace bmsx

@@ -1,5 +1,5 @@
 import type { Runtime } from 'bmsx-machine/machine/runtime/runtime';
-import { IO_APU_ACTIVE_MASK, IO_APU_SAMPLE_SEQUENCE, IO_INP_PADS, IO_INP_STATUS } from 'bmsx-spec/bmsx/io';
+import { IO_APU_ACTIVE_MASK, IO_APU_SAMPLE_SEQUENCE, IO_INP_PADS } from 'bmsx-spec/bmsx/io';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from 'bmsx-spec/gx/pcrtc';
 
 // Replay parity is a small machine-bus observation, not a second state codec.
@@ -10,7 +10,6 @@ export function observeReplay(runtime: Runtime) {
 		tick: runtime.frameScheduler.lastTickSequence,
 		domain: cpu.activeExecutionDomain(),
 		background: memory.readIoU32(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)),
-		inputSequence: memory.readIoU32(IO_INP_STATUS),
 		buttons: memory.readIoU32(IO_INP_PADS),
 		sampleSequence: memory.readIoU32(IO_APU_SAMPLE_SEQUENCE),
 		voices: memory.readIoU32(IO_APU_ACTIVE_MASK),

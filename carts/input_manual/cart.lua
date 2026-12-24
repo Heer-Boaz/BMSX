@@ -4,8 +4,6 @@ local state<const> = require('results')
 local result<const>: *input_manual_result = state.result
 local irq_ack<const>: *word = 0x08000004
 local irq_mask<const>: *word = 0x08000008
-local control<const>: *word = 0x08000064
-local status<const>: *word = 0x08000068
 local keys<const>: *word = 0x0800006c
 local pointer<const>: *word = 0x0800008c
 local pads<const>: *word = 0x0800009c
@@ -15,21 +13,16 @@ function irq(flags)
 	*irq_ack = flags & 0x00000004
 end
 
--- This isolated cartridge owns the input latch and central VBlank IRQ route.
+-- This isolated cartridge owns the central VBlank IRQ route.
 *irq_mask = 0
-*control = 2
 *irq_ack = 0x00000004
 *irq_mask = 0x00000004
 local previous_key = 0
 
 while true do
-	local before<const> = *status
-	*control = 1
-	while *status == before do
-		await interrupt
-	end
+	await interrupt
 
-	-- Do not re-arm until every word of this retained snapshot has been read.
+	-- The ICU latched the controls at this VBlank; the words keep them until the next one.
 	for index = 0, 7 do
 		result.keyboard[index] = keys[index]
 	end
@@ -41,8 +34,6 @@ while true do
 		result.pads[index] = pads[index]
 	end
 	result.rumble_support = *output_status
-	result.previous_sequence = before
-	result.sample_sequence = *status
 
 	-- HID usage 04H occupies bit 4 of keyboard word 0. These are software edges.
 	local current<const> = result.keyboard[0] & 0x00000010
@@ -58,5 +49,5 @@ while true do
 		result.last_release = result.key_released
 	end
 	previous_key = current
-	result.completed_samples = result.completed_samples + 1
+	result.completed_frames = result.completed_frames + 1
 end

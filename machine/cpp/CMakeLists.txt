@@ -308,7 +308,6 @@ add_library(bmsx_core STATIC
 	machine/devices/geometry/save_state.cpp
 	machine/devices/input/controller.cpp
 	machine/devices/input/output_port.cpp
-	machine/devices/input/registers.cpp
 	machine/devices/input/save_state.cpp
 	machine/devices/system/controller.cpp
 	machine/devices/system/debug_transmit.cpp

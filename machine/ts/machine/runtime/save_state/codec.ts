@@ -16,7 +16,6 @@ import type { GeometryControllerState } from '../../devices/geometry/save_state'
 import type { GeometryXform2Phase, GeometryXform2Progress } from '../../devices/geometry/xform2';
 import type { GeometrySat2Phase, GeometrySat2Progress } from '../../devices/geometry/sat2';
 import type { InputControllerState } from '../../devices/input/save_state';
-import type { InputControllerRegisterState } from '../../devices/input/registers';
 import type { ImgDecControllerState } from '../../devices/imgdec/controller';
 import type { SystemControllerState } from '../../devices/system/controller';
 import type { SystemDebugTransmitState } from '../../devices/system/debug_transmit';
@@ -35,7 +34,7 @@ import { APU_SAMPLE_RAM_BYTES } from 'bmsx-spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
 import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
-import { INPUT_CONTROLLER_KEY_WORD_COUNT, INPUT_CONTROLLER_PAD_AXIS_COUNT, INPUT_CONTROLLER_PAD_COUNT } from '../../devices/input/contracts';
+import { INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT } from '../../devices/input/contracts';
 import { GX_GPU_PCRTC_COMPOSITION_WORD_COUNT, GX_GPU_PCRTC_CONFIG_WORD_COUNT } from 'bmsx-spec/gx/pcrtc';
 import { GX_GTE_CONTROL_REGISTER_COUNT, GX_GTE_DATA_REGISTER_COUNT, GX_GTE_PLUS_REGISTER_COUNT } from '../../devices/gx/gte';
 
@@ -190,20 +189,20 @@ function readIrqControllerState(reader: BinaryReader): IrqControllerState {
 }
 
 function writeInputControllerState(writer: BinarySink, state: InputControllerState): void {
-	writer.bool(state.sampleArmed);
-	writer.u32(state.sampleSequence);
-	writer.u32(state.lastSampleCycle);
+	writer.u32s(state.words);
 	writer.bool(state.supervisorRequestLineHigh);
-	writeInputControllerRegisterState(writer, state.registers);
+	writer.u32(state.outputPort);
+	writer.u32(state.outputIntensityQ16);
+	writer.u32(state.outputDurationMs);
 }
 
 function readInputControllerState(reader: BinaryReader): InputControllerState {
 	return {
-		sampleArmed: reader.bool(),
-		sampleSequence: reader.u32(),
-		lastSampleCycle: reader.u32(),
+		words: reader.u32s(INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT),
 		supervisorRequestLineHigh: reader.bool(),
-		registers: readInputControllerRegisterState(reader),
+		outputPort: reader.u32(),
+		outputIntensityQ16: reader.u32(),
+		outputDurationMs: reader.u32(),
 	};
 }
 
@@ -1200,38 +1199,6 @@ function readRuntimeSaveState(reader: BinaryReader, ramByteCount: number, gxGpuV
 		machineState: readRuntimeSaveMachineState(reader),
 		cpuState: readCpuRuntimeState(reader),
 		pendingEntryCall: reader.bool(),
-	};
-}
-
-function writeInputControllerRegisterState(writer: BinarySink, state: InputControllerRegisterState): void {
-	writer.u32(state.ctrl);
-	writer.u32s(state.keyWords);
-	writer.u32(state.pointerButtons);
-	writer.u32(state.pointerXQ16);
-	writer.u32(state.pointerYQ16);
-	writer.u32(state.pointerWheelQ16);
-	writer.u32s(state.padButtons);
-	writer.u32s(state.padAxesQ16);
-	writer.u32(state.outputPort);
-	writer.u32(state.outputIntensityQ16);
-	writer.u32(state.outputDurationMs);
-	writer.u32(state.outputStatus);
-}
-
-function readInputControllerRegisterState(reader: BinaryReader): InputControllerRegisterState {
-	return {
-		ctrl: reader.u32(),
-		keyWords: reader.u32s(INPUT_CONTROLLER_KEY_WORD_COUNT),
-		pointerButtons: reader.u32(),
-		pointerXQ16: reader.u32(),
-		pointerYQ16: reader.u32(),
-		pointerWheelQ16: reader.u32(),
-		padButtons: reader.u32s(INPUT_CONTROLLER_PAD_COUNT),
-		padAxesQ16: reader.u32s(INPUT_CONTROLLER_PAD_COUNT * INPUT_CONTROLLER_PAD_AXIS_COUNT),
-		outputPort: reader.u32(),
-		outputIntensityQ16: reader.u32(),
-		outputDurationMs: reader.u32(),
-		outputStatus: reader.u32(),
 	};
 }
 

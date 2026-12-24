@@ -12,7 +12,7 @@ export class HistoryInputSource implements InputControllerInputSource {
 			return;
 		}
 		this.live.sampleInputControllerSnapshot(snapshot, context);
-		if (history.mode === HistoryMode.Recording) history.inputJournal.recordSample(snapshot, context);
+		if (history.mode === HistoryMode.Recording) history.inputJournal.recordSample(snapshot);
 	}
 
 	public supervisorRequestLineHigh(): boolean {

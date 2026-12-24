@@ -2,31 +2,29 @@
 #include "machine/memory/memory.h"
 #include "machine/devices/input/contracts.h"
 #include "machine/devices/input/output_port.h"
-#include "machine/devices/input/registers.h"
 #include "machine/devices/input/save_state.h"
 
 namespace bmsx {
 class SystemController;
 
+// Input ports: at every VBlank edge the registers take the levels of the host's controls.
 class InputController {
 public:
 	InputController(Memory& memory, InputControllerInputSource& input, SystemController& system);
 	void reset();
-	void onVblankEdge(u32 nowCycles);
-	void cancelSampleArm();
+	void onVblankEdge();
 	InputControllerState captureState() const;
 	void restoreState(const InputControllerState& state);
 
 private:
-	void writeControl(u32 addr, u32 value);
+	void mirrorWords();
+	void mirror();
 
 	Memory& m_memory;
 	InputControllerInputSource& m_input;
 	SystemController& m_system;
-	InputControllerRegisterFile m_registers;
-	bool m_sampleArmed = false;
-	u32 m_sampleSequence = 0;
-	u32 m_lastSampleCycle = 0;
+	// The latched words, as the registers show them.
+	std::array<u32, INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT> m_words{};
 	bool m_supervisorRequestLineWasHigh = false;
 	InputControllerSnapshot m_snapshot;
 	InputControllerOutputPort m_outputPort;

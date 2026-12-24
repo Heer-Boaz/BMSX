@@ -162,53 +162,21 @@ IrqControllerState readIrqControllerState(BinaryReader& reader) {
 	return state;
 }
 
-template<class Writer> void writeInputControllerRegisterState(Writer& writer, const InputControllerRegisterState& state) {
-	writer.u32(state.ctrl);
-	writer.u32s(state.keyWords);
-	writer.u32(state.pointerButtons);
-	writer.u32(state.pointerXQ16);
-	writer.u32(state.pointerYQ16);
-	writer.u32(state.pointerWheelQ16);
-	writer.u32s(state.padButtons);
-	writer.u32s(state.padAxesQ16);
+template<class Writer> void writeInputControllerState(Writer& writer, const InputControllerState& state) {
+	writer.u32s(state.words);
+	writer.boolean(state.supervisorRequestLineHigh);
 	writer.u32(state.outputPort);
 	writer.u32(state.outputIntensityQ16);
 	writer.u32(state.outputDurationMs);
-	writer.u32(state.outputStatus);
-}
-
-InputControllerRegisterState readInputControllerRegisterState(BinaryReader& reader) {
-	InputControllerRegisterState state;
-	state.ctrl = reader.u32();
-	reader.u32s(state.keyWords);
-	state.pointerButtons = reader.u32();
-	state.pointerXQ16 = reader.u32();
-	state.pointerYQ16 = reader.u32();
-	state.pointerWheelQ16 = reader.u32();
-	reader.u32s(state.padButtons);
-	reader.u32s(state.padAxesQ16);
-	state.outputPort = reader.u32();
-	state.outputIntensityQ16 = reader.u32();
-	state.outputDurationMs = reader.u32();
-	state.outputStatus = reader.u32();
-	return state;
-}
-
-template<class Writer> void writeInputControllerState(Writer& writer, const InputControllerState& state) {
-	writer.boolean(state.sampleArmed);
-	writer.u32(state.sampleSequence);
-	writer.u32(state.lastSampleCycle);
-	writer.boolean(state.supervisorRequestLineHigh);
-	writeInputControllerRegisterState(writer, state.registers);
 }
 
 InputControllerState readInputControllerState(BinaryReader& reader) {
 	InputControllerState state;
-	state.sampleArmed = reader.boolean();
-	state.sampleSequence = reader.u32();
-	state.lastSampleCycle = reader.u32();
+	reader.u32s(state.words);
 	state.supervisorRequestLineHigh = reader.boolean();
-	state.registers = readInputControllerRegisterState(reader);
+	state.outputPort = reader.u32();
+	state.outputIntensityQ16 = reader.u32();
+	state.outputDurationMs = reader.u32();
 	return state;
 }
 

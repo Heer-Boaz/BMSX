@@ -10,7 +10,6 @@ bss cell_pixels: word[4]
 
 local frame = 0
 local cells = 0
-local input_control_register<const>: *word = 0x08000064
 local framebuffer_size<const> = 320 | (240 << 16)
 local background<const> = 0xff07111f
 local white<const> = 0xffffffff
@@ -54,11 +53,9 @@ local draw_strip<const> = function()
 		gp0.draw_mode_blend_half)
 end
 
-*input_control_register = 0x00000001
 vblank.wait()
 
 while true do
-	*input_control_register = 0x00000001
 	vblank.wait()
 	if cells < cell_limit and frame % cell_frames == 0 then
 		upload_cell(cells)

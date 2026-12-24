@@ -35,7 +35,7 @@ import type { WorkspaceRecordProvider } from '../../workspace/record_provider';
 import { IdeMicrotaskQueue } from '../../common/microtask_queue';
 import { createHeadlessIdeHarness } from './headless_harness';
 import { RecordingLogOutput } from './recording_log_output';
-import { IO_INP_KEYS, IO_INP_STATUS, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
+import { IO_INP_KEYS, IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from 'bmsx-spec/bmsx/io';
 import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { hidKeyUsageForCode } from 'bmsx-hosts/common/input/hid_keys';
 import { PSX_MACHINE_SPEC } from 'bmsx-spec/bmsx/model';
@@ -151,9 +151,8 @@ export async function createStudioDriver(host: StudioHost) {
 		const address = IO_INP_KEYS + (usage >>> 5) * IO_WORD_SIZE;
 		const mask = 1 << (usage & 31);
 		await until(() => (runtime.machine.memory.readIoU32(address) & mask) === 0, `${key} release reaches the ICU`);
-		const releasedSample = runtime.machine.memory.readIoU32(IO_INP_STATUS);
-		await until(() => runtime.machine.memory.readIoU32(IO_INP_STATUS) !== releasedSample,
-			`cart consumes the released ${key} snapshot`);
+		const releasedTick = runtime.frameScheduler.lastTickSequence;
+		await until(() => runtime.frameScheduler.lastTickSequence !== releasedTick, `cart consumes the released ${key} snapshot`);
 	};
 	const movePointer = (bounds: RectBounds) => {
 		const displayRect = display.measureDisplay();

@@ -9,68 +9,46 @@ InputController::InputController(Memory& memory, InputControllerInputSource& inp
 	: m_memory(memory)
 	, m_input(input)
 	, m_system(system)
-	, m_outputPort(input, m_registers, memory) {
-	m_memory.mapIoWrite<&InputController::writeControl>(IO_INP_CTRL, *this);
-	m_memory.mapIoWrite<&InputControllerRegisterFile::write>(IO_INP_OUTPUT_PORT, m_registers);
-	m_memory.mapIoWrite<&InputControllerRegisterFile::write>(IO_INP_OUTPUT_INTENSITY_Q16, m_registers);
-	m_memory.mapIoWrite<&InputControllerRegisterFile::write>(IO_INP_OUTPUT_DURATION_MS, m_registers);
-	m_memory.mapIoWrite<&InputControllerOutputPort::writeOutputControlRegisterThunk>(IO_INP_OUTPUT_CTRL, m_outputPort);
+	, m_outputPort(memory, input) {
 }
 
 void InputController::reset() {
-	m_sampleArmed = false;
-	m_sampleSequence = 0u;
-	m_lastSampleCycle = 0u;
+	m_words.fill(0u);
 	m_supervisorRequestLineWasHigh = false;
-	m_registers.reset();
-	m_memory.writeIoU32(IO_INP_OUTPUT_CTRL, 0u);
-	m_registers.mirror(m_memory);
-	m_memory.writeIoU32(IO_INP_STATUS, m_sampleSequence);
+	m_outputPort.port = 0u;
+	m_outputPort.intensityQ16 = 0u;
+	m_outputPort.durationMs = 0u;
+	mirror();
 }
 
-void InputController::writeControl([[maybe_unused]] u32 addr, u32 value) {
-	m_registers.write(IO_INP_CTRL, value);
-	switch (m_registers.state.ctrl) {
-		case INP_CTRL_ARM:
-			m_sampleArmed = true;
-			return;
-		case INP_CTRL_RESET:
-			m_sampleArmed = false;
-			m_sampleSequence = 0u;
-			m_lastSampleCycle = 0u;
-			m_registers.reset();
-			m_registers.mirror(m_memory);
-			m_memory.writeIoU32(IO_INP_STATUS, m_sampleSequence);
-			return;
-	}
-}
-
-void InputController::onVblankEdge(u32 nowCycles) {
-	if (m_sampleArmed) {
-		m_input.sampleInputControllerSnapshot(
-			m_snapshot,
-			m_system.supervisorContextActive()
-				? InputControllerSampleContext::Supervisor
-				: InputControllerSampleContext::Normal);
-	}
+void InputController::onVblankEdge() {
+	m_input.sampleInputControllerSnapshot(
+		m_snapshot,
+		m_system.supervisorContextActive()
+			? InputControllerSampleContext::Supervisor
+			: InputControllerSampleContext::Normal);
+	// The wheel turns a free-running counter.
+	const u32 wheel = m_words[INPUT_CONTROLLER_POINTER_WHEEL_WORD];
+	storeInputControllerSnapshotWords(m_snapshot, m_words, 0);
+	m_words[INPUT_CONTROLLER_POINTER_WHEEL_WORD] += wheel;
+	mirrorWords();
 	const bool supervisorRequestLineHigh = m_input.supervisorRequestLineHigh();
 	if (supervisorRequestLineHigh && !m_supervisorRequestLineWasHigh) {
 		m_system.requestSupervisorLineEdge();
 	}
 	m_supervisorRequestLineWasHigh = supervisorRequestLineHigh;
-	if (!m_sampleArmed) {
-		return;
-	}
-	m_sampleSequence += 1u;
-	m_lastSampleCycle = nowCycles;
-	m_sampleArmed = false;
-	m_registers.latchSnapshot(m_snapshot);
-	m_registers.mirror(m_memory);
-	m_memory.writeIoU32(IO_INP_STATUS, m_sampleSequence);
 }
 
-void InputController::cancelSampleArm() {
-	m_sampleArmed = false;
+void InputController::mirrorWords() {
+	for (u32 word = 0; word < static_cast<u32>(INPUT_CONTROLLER_PORT_WORD_COUNT); word += 1u) {
+		m_memory.writeIoU32(IO_INP_KEYS + word * IO_WORD_SIZE, m_words[word]);
+	}
+	m_memory.writeIoU32(IO_INP_OUTPUT_STATUS, m_words[INPUT_CONTROLLER_PORT_WORD_COUNT]);
+}
+
+void InputController::mirror() {
+	mirrorWords();
+	m_outputPort.mirror();
 }
 
 } // namespace bmsx

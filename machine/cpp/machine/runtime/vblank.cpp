@@ -10,7 +10,6 @@ void VblankState::reset(Runtime& runtime) {
 	m_vblankSequence = 0;
 	m_lastCompletedVblankSequence = 0;
 	m_activeTickCompleted = false;
-	runtime.machine.inputController.cancelSampleArm();
 	runtime.machine.irqController.postLoad();
 }
 
@@ -39,9 +38,7 @@ void VblankState::handleGpuRuntimeEdge(Runtime& runtime, u32 edge) {
 void VblankState::enterVblank(Runtime& runtime) {
 	m_vblankSequence += 1u;
 	runtime.machine.gxGpu.presentReadyFrameOnVblankEdge();
-	runtime.machine.inputController.onVblankEdge(
-		static_cast<u32>(runtime.machine.scheduler.nowCycles())
-	);
+	runtime.machine.inputController.onVblankEdge();
 	runtime.machine.irqController.raise(IRQ_VBLANK);
 	if (runtime.frameLoop.frameActive) {
 		completeTickIfPending(runtime, runtime.frameLoop.frameState, m_vblankSequence);

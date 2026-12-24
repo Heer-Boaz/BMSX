@@ -1,9 +1,7 @@
-import type { InputControllerRegisterState } from './registers';
-
 export type InputControllerState = {
-	sampleArmed: boolean;
-	sampleSequence: number;
-	lastSampleCycle: number;
+	words: number[]; // INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT words
 	supervisorRequestLineHigh: boolean;
-	registers: InputControllerRegisterState;
+	outputPort: number;
+	outputIntensityQ16: number;
+	outputDurationMs: number;
 };

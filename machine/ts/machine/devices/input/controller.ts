@@ -1,127 +1,93 @@
-import {
-	INP_CTRL_ARM,
-	INP_CTRL_RESET,
-	IO_INP_CTRL,
-	IO_INP_OUTPUT_CTRL,
-	IO_INP_OUTPUT_DURATION_MS,
-	IO_INP_OUTPUT_INTENSITY_Q16,
-	IO_INP_OUTPUT_PORT,
-	IO_INP_STATUS,
-} from 'bmsx-spec/bmsx/io';
+import { IO_INP_KEYS, IO_INP_OUTPUT_STATUS } from 'bmsx-spec/bmsx/io';
+import { IO_WORD_SIZE } from 'bmsx-spec/bmsx/memory_map';
 import { Memory } from '../../memory/memory';
 import type { SystemController } from '../system/controller';
 import type { InputControllerState } from './save_state';
-import { InputControllerRegisterFile } from './registers';
 import { InputControllerOutputPort } from './output_port';
 import {
 	createInputControllerSnapshot,
+	INPUT_CONTROLLER_POINTER_WHEEL_WORD,
+	INPUT_CONTROLLER_PORT_WORD_COUNT,
+	INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT,
 	type InputControllerInputSource,
 	InputControllerSampleContext,
+	storeInputControllerSnapshotWords,
 } from './contracts';
 
-const INPUT_OUTPUT_REGISTER_WRITE_ADDRS = [
-	IO_INP_OUTPUT_PORT,
-	IO_INP_OUTPUT_INTENSITY_Q16,
-	IO_INP_OUTPUT_DURATION_MS,
-] as const;
-
+/** Input ports: at every VBlank edge the registers take the levels of the host's controls. */
 export class InputController {
-	private sampleArmed = false;
-	private sampleSequence = 0;
-	private lastSampleCycle = 0;
+	/** The latched words, as the registers show them. */
+	private readonly words = new Uint32Array(INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT);
 	private supervisorRequestLineWasHigh = false;
 	private readonly snapshot = createInputControllerSnapshot();
 	private readonly outputPort: InputControllerOutputPort;
-	private readonly registers = new InputControllerRegisterFile();
 
 	public constructor(
 		private readonly memory: Memory,
 		private readonly input: InputControllerInputSource,
 		private readonly system: SystemController,
 	) {
-		this.outputPort = new InputControllerOutputPort(input, this.registers, memory);
-		this.memory.mapIoWrite(IO_INP_CTRL, this, InputController.writeControl);
-		for (const addr of INPUT_OUTPUT_REGISTER_WRITE_ADDRS) {
-			this.memory.mapIoWrite(addr, this.registers, InputControllerRegisterFile.writeThunk);
-		}
-		this.memory.mapIoWrite(IO_INP_OUTPUT_CTRL, this.outputPort, InputControllerOutputPort.writeOutputControlRegisterThunk);
+		this.outputPort = new InputControllerOutputPort(memory, input);
 	}
 
 	public reset(): void {
-		this.sampleArmed = false;
-		this.sampleSequence = 0;
-		this.lastSampleCycle = 0;
+		this.words.fill(0);
 		this.supervisorRequestLineWasHigh = false;
-		this.registers.reset();
-		this.memory.writeIoU32(IO_INP_OUTPUT_CTRL, 0);
-		this.registers.mirror(this.memory);
-		this.memory.writeIoU32(IO_INP_STATUS, this.sampleSequence);
+		this.outputPort.port = 0;
+		this.outputPort.intensityQ16 = 0;
+		this.outputPort.durationMs = 0;
+		this.mirror();
 	}
 
-	private static writeControl(context: InputController, _addr: number, value: number): void {
-		context.registers.state.ctrl = value;
-		switch (context.registers.state.ctrl) {
-			case INP_CTRL_ARM:
-				context.sampleArmed = true;
-				return;
-			case INP_CTRL_RESET:
-				context.sampleArmed = false;
-				context.sampleSequence = 0;
-				context.lastSampleCycle = 0;
-				context.registers.reset();
-				context.registers.mirror(context.memory);
-				context.memory.writeIoU32(IO_INP_STATUS, context.sampleSequence);
-				return;
-		}
-	}
-
-	public onVblankEdge(nowCycles: number): void {
-		if (this.sampleArmed) {
-			this.input.sampleInputControllerSnapshot(
-				this.snapshot,
-				this.system.supervisorContextActive()
-					? InputControllerSampleContext.Supervisor
-					: InputControllerSampleContext.Normal,
-			);
-		}
+	public onVblankEdge(): void {
+		const words = this.words;
+		this.input.sampleInputControllerSnapshot(
+			this.snapshot,
+			this.system.supervisorContextActive()
+				? InputControllerSampleContext.Supervisor
+				: InputControllerSampleContext.Normal,
+		);
+		// The wheel turns a free-running counter.
+		const wheel = words[INPUT_CONTROLLER_POINTER_WHEEL_WORD];
+		storeInputControllerSnapshotWords(this.snapshot, words, 0);
+		words[INPUT_CONTROLLER_POINTER_WHEEL_WORD] += wheel;
+		this.mirrorWords();
 		const supervisorRequestLineHigh = this.input.supervisorRequestLineHigh();
 		if (supervisorRequestLineHigh && !this.supervisorRequestLineWasHigh) {
 			this.system.requestSupervisorLineEdge();
 		}
 		this.supervisorRequestLineWasHigh = supervisorRequestLineHigh;
-		if (!this.sampleArmed) {
-			return;
-		}
-		this.sampleSequence = (this.sampleSequence + 1) >>> 0;
-		this.lastSampleCycle = nowCycles >>> 0;
-		this.sampleArmed = false;
-		this.registers.latchSnapshot(this.snapshot);
-		this.registers.mirror(this.memory);
-		this.memory.writeIoU32(IO_INP_STATUS, this.sampleSequence);
-	}
-
-	public cancelSampleArm(): void {
-		this.sampleArmed = false;
 	}
 
 	public captureState(): InputControllerState {
 		return {
-			sampleArmed: this.sampleArmed,
-			sampleSequence: this.sampleSequence,
-			lastSampleCycle: this.lastSampleCycle,
+			words: Array.from(this.words),
 			supervisorRequestLineHigh: this.supervisorRequestLineWasHigh,
-			registers: this.registers.captureState(),
+			outputPort: this.outputPort.port,
+			outputIntensityQ16: this.outputPort.intensityQ16,
+			outputDurationMs: this.outputPort.durationMs,
 		};
 	}
 
 	public restoreState(state: InputControllerState): void {
-		this.sampleArmed = state.sampleArmed;
-		this.sampleSequence = state.sampleSequence;
-		this.lastSampleCycle = state.lastSampleCycle;
+		this.words.set(state.words);
 		this.supervisorRequestLineWasHigh = state.supervisorRequestLineHigh;
-		this.registers.restoreState(state.registers);
-		this.memory.writeIoU32(IO_INP_OUTPUT_CTRL, 0);
-		this.registers.mirror(this.memory);
-		this.memory.writeIoU32(IO_INP_STATUS, this.sampleSequence);
+		this.outputPort.port = state.outputPort;
+		this.outputPort.intensityQ16 = state.outputIntensityQ16;
+		this.outputPort.durationMs = state.outputDurationMs;
+		this.mirror();
+	}
+
+	private mirrorWords(): void {
+		const memory = this.memory, words = this.words;
+		for (let word = 0; word < INPUT_CONTROLLER_PORT_WORD_COUNT; word += 1) {
+			memory.writeIoU32(IO_INP_KEYS + word * IO_WORD_SIZE, words[word]);
+		}
+		memory.writeIoU32(IO_INP_OUTPUT_STATUS, words[INPUT_CONTROLLER_PORT_WORD_COUNT]);
+	}
+
+	private mirror(): void {
+		this.mirrorWords();
+		this.outputPort.mirror();
 	}
 }

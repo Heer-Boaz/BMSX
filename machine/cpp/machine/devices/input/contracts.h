@@ -7,7 +7,7 @@
 
 namespace bmsx {
 
-// Raw ICU snapshot contract. The ICU latches one full input snapshot per armed
+// Raw ICU snapshot contract. The ICU latches one full input snapshot at every
 // VBlank edge into plain MMIO words; it carries no key names, mappings, or
 // action semantics. Keyboard bits are indexed by USB HID usage IDs
 // (usage page 0x07); pad button bits use InputControllerGamepadButtonBit.
@@ -74,7 +74,7 @@ struct InputControllerSnapshot {
 	u32 pointerButtons = 0;
 	u32 pointerXQ16 = 0u; // raw s16.16 display-raster coordinate
 	u32 pointerYQ16 = 0u;
-	u32 pointerWheelQ16 = 0u;
+	u32 pointerWheelQ16 = 0u; // raw s16.16 movement; the ICU adds it to the wheel counter
 	u32 rumbleSupportMask = 0; // bit per pad
 	std::array<InputControllerPadSnapshot, INPUT_CONTROLLER_PAD_COUNT> pads{};
 };
@@ -83,8 +83,12 @@ inline InputControllerSnapshot createInputControllerSnapshot() {
 	return InputControllerSnapshot{};
 }
 
-constexpr int INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT = INPUT_CONTROLLER_KEY_WORD_COUNT + 5
+// Snapshot words: the port words in register order, then the vibration
+// capability word.
+constexpr int INPUT_CONTROLLER_PORT_WORD_COUNT = INPUT_CONTROLLER_KEY_WORD_COUNT + 4
 	+ INPUT_CONTROLLER_PAD_COUNT * (1 + INPUT_CONTROLLER_PAD_AXIS_COUNT);
+constexpr int INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT = INPUT_CONTROLLER_PORT_WORD_COUNT + 1;
+constexpr int INPUT_CONTROLLER_POINTER_WHEEL_WORD = INPUT_CONTROLLER_KEY_WORD_COUNT + 3;
 
 inline void storeInputControllerSnapshotWords(const InputControllerSnapshot& snapshot, std::span<u32> words, size_t offset) {
 	for (u32 key : snapshot.keyWords) words[offset++] = key;
@@ -92,11 +96,11 @@ inline void storeInputControllerSnapshotWords(const InputControllerSnapshot& sna
 	words[offset++] = snapshot.pointerXQ16;
 	words[offset++] = snapshot.pointerYQ16;
 	words[offset++] = snapshot.pointerWheelQ16;
-	words[offset++] = snapshot.rumbleSupportMask;
 	for (const auto& pad : snapshot.pads) {
 		words[offset++] = pad.buttons;
 		for (u32 axis : pad.axesQ16) words[offset++] = axis;
 	}
+	words[offset] = snapshot.rumbleSupportMask;
 }
 
 inline void loadInputControllerSnapshotWords(InputControllerSnapshot& snapshot, std::span<const u32> words, size_t offset) {
@@ -105,11 +109,11 @@ inline void loadInputControllerSnapshotWords(InputControllerSnapshot& snapshot, 
 	snapshot.pointerXQ16 = words[offset++];
 	snapshot.pointerYQ16 = words[offset++];
 	snapshot.pointerWheelQ16 = words[offset++];
-	snapshot.rumbleSupportMask = words[offset++];
 	for (auto& pad : snapshot.pads) {
 		pad.buttons = words[offset++];
 		for (u32& axis : pad.axesQ16) axis = words[offset++];
 	}
+	snapshot.rumbleSupportMask = words[offset];
 }
 
 class InputControllerInputSource {

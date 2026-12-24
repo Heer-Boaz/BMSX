@@ -1,19 +1,15 @@
--- Player-input clock owner. The frame tick samples the next raw ICU snapshot;
--- the gameplay tick advances only that action-evaluation boundary. Carts consume
--- explicitly clock-bound actions and never program the controller latch.
+-- Player-input clock owner. The frame tick reads the snapshot the ICU latched at
+-- the last VBlank; the gameplay tick advances only that action-evaluation
+-- boundary. Carts consume explicitly clock-bound actions.
 
 local input<const> = require('cartlib/input/input')
-local icu<const> = require('cartlib/input/icu')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-
-local input_control<const>: *word = icu.control_address
 
 local input_system<const> = {}
 
 function input_system.update_frame()
 	input.advance_frame()
-	*input_control = icu.sample_next_vblank
 end
 
 function input_system.update_gameplay()
@@ -33,7 +29,5 @@ input_system.gameplay_tick = {
 	update = input_system.update_gameplay,
 	on_clock_resumed = input.synchronize_gameplay_clock,
 }
-
-*input_control = icu.sample_next_vblank
 
 return input_system

@@ -2,10 +2,10 @@ module<const>
 
 -- Raw input-controller register contract. PlayerInput resolves bindings to
 -- these word addresses once; frame sampling then reads the retained addresses
--- directly without a device facade or per-sample address decoding.
+-- directly without a device facade or per-sample address decoding. The ICU
+-- latches the controls into these words at every VBlank; the wheel word is a
+-- counter.
 return {
-	control_address = 0x08000064,
-	sample_next_vblank = 0x00000001,
 	keyboard_bitmap_address = 0x0800006c,
 	pointer_buttons_address = 0x0800008c,
 	pointer_x_q16_address = 0x08000090,

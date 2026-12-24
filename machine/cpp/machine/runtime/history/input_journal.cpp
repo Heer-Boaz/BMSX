@@ -9,19 +9,16 @@ void InputJournal::reset(size_t capacity) {
 	firstSequence = 0;
 	endSequence = 0;
 	replaySequence = 0;
-	sampleFlags = 0;
 }
 
-void InputJournal::recordSample(const InputControllerSnapshot& snapshot, InputControllerSampleContext context) {
-	sampleFlags = 1u | (static_cast<u32>(context) << 1u);
+void InputJournal::recordSample(const InputControllerSnapshot& snapshot) {
 	storeInputControllerSnapshotWords(snapshot, words, (endSequence % capacity()) * RECORD_WORD_COUNT + 1);
 }
 
 void InputJournal::recordLine(i64 cycles, bool high) {
 	const size_t index = endSequence % capacity();
 	this->cycles[index] = cycles;
-	words[index * RECORD_WORD_COUNT] = sampleFlags | (high ? SUPERVISOR_LINE_HIGH : 0u);
-	sampleFlags = 0;
+	words[index * RECORD_WORD_COUNT] = high ? 1u : 0u;
 	++endSequence;
 	if (endSequence - firstSequence > static_cast<i64>(capacity())) ++firstSequence;
 }
@@ -31,7 +28,7 @@ void InputJournal::replaySample(InputControllerSnapshot& snapshot) const {
 }
 
 bool InputJournal::replayLine() {
-	const bool high = (words[(replaySequence % capacity()) * RECORD_WORD_COUNT] & SUPERVISOR_LINE_HIGH) != 0u;
+	const bool high = words[(replaySequence % capacity()) * RECORD_WORD_COUNT] != 0u;
 	++replaySequence;
 	return high;
 }

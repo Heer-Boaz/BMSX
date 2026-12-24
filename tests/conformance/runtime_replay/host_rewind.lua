@@ -17,7 +17,6 @@ local pmode<const>: *word = 0x08010354
 local background<const>: *word = 0x0801037c
 local irq_ack<const>: *word = 0x08000004
 local irq_mask<const>: *word = 0x08000008
-local input_control<const>: *word = 0x08000064
 local pad_buttons<const>: *word = 0x0800009c
 local apu_port<const>: *word = 0x08000120
 local sample_sequence<const>: *word = 0x08000200
@@ -130,6 +129,5 @@ while true do
 		else shade = shade >> 1 end
 	end
 	*background = blue | ((*pad_buttons & input_mask) << 8) | shade
-	*input_control = 1
 	frame = next_frame[frame + 1]
 end

@@ -1,9 +1,7 @@
 module<const>
 
 struct input_manual_result
-	completed_samples: word
-	previous_sequence: word
-	sample_sequence: word
+	completed_frames: word
 	key_a: word
 	key_pressed: word
 	key_released: word

@@ -7,7 +7,6 @@ local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local clamp<const> = require('cartlib/util/clamp')
 local irq_mask<const>: *word = 0x08000008
-local input_control<const>: *word = 0x08000064
 local irq_vblank<const> = 0x0004
 local framebuffer_size<const> = 320 | (240 << 16)
 local brick_colors<const> = { 0xffff7185, 0xffffa75f, 0xffffd76b, 0xff8de3b2, 0xff66cee8, 0xffb99afa }
@@ -154,11 +153,9 @@ input.add_player(1)
 new_game()
 print('BRICKLANE: Left/Right move. Space serves or restarts.')
 print('Clear all six bricks. Three lives. Paddle edges steer the ball.')
-*input_control = 0x00000001
 await interrupt
 while true do
     update_cart()
-    *input_control = 0x00000001
     await interrupt
     draw_cart()
 end

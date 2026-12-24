@@ -15,7 +15,7 @@ namespace {
 // Decode the physical IO word permissions once, not on every DMA/CPU write.
 constexpr auto kReadOnlyIoSlots = [] {
 	std::array<bool, IO_SLOT_COUNT> slots{};
-	for (u32 address = IO_INP_KEYS; address < IO_INP_OUTPUT_PORT; address += IO_WORD_SIZE)
+	for (u32 address = IO_INP_BASE; address < IO_INP_OUTPUT_PORT; address += IO_WORD_SIZE)
 		slots[(address - IO_BASE) / IO_WORD_SIZE] = true;
 	const u32 addresses[]{
 		IO_SYS_BUS_FAULT_CODE,
@@ -34,7 +34,6 @@ constexpr auto kReadOnlyIoSlots = [] {
 		IO_GEO_STATUS,
 		IO_GEO_PROCESSED,
 		IO_GEO_FAULT,
-		IO_INP_STATUS,
 		IO_INP_OUTPUT_STATUS,
 		IO_APU_STATUS,
 		IO_APU_MUSIC_COUNT,

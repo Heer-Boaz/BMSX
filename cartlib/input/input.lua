@@ -136,6 +136,8 @@ local new_binding_state<const> = function()
 		is_pointer_delta = false,
 		prev_x_q16 = 0,
 		prev_y_q16 = 0,
+		is_pointer_wheel = false,
+		prev_wheel_q16 = 0,
 		pressed = false,
 		press_edge_id = 0,
 		release_edge_id = 0,
@@ -186,7 +188,9 @@ local resolve_non_keyboard_binding<const> = function(player, source_index, bindi
 	elseif binding == 'pointer_delta' then
 		state.is_pointer_delta = true
 	elseif binding == 'pointer_wheel' then
-		state.value_addr = pointer_wheel_q16
+		-- The wheel word counts; the action's value is how far it turned since the frame before.
+		state.is_pointer_wheel = true
+		state.prev_wheel_q16 = *pointer_wheel_q16
 		state.pressed_from_value = true
 	end
 end
@@ -301,6 +305,11 @@ local sample_value_binding<const> = function(player, state, frame)
 		state.value_x_q16 = *value_x
 		state.value_y_q16 = *value_y
 	end
+	if state.is_pointer_wheel then
+		local count<const> = *pointer_wheel_q16
+		state.value_q16 = count - state.prev_wheel_q16
+		state.prev_wheel_q16 = count
+	end
 	if state.is_pointer_delta then
 		local x<const> = *pointer_position_x_q16
 		local y<const> = *pointer_position_y_q16
@@ -385,7 +394,7 @@ local register_binding_sampling<const> = function(player, source_index, state)
 		local states<const> = state.axis_positive and group.positive_states or group.negative_states
 		states[#states + 1] = state
 	end
-	if state.value_addr ~= 0 or state.value_x_addr ~= 0 or state.is_pointer_delta then
+	if state.value_addr ~= 0 or state.value_x_addr ~= 0 or state.is_pointer_delta or state.is_pointer_wheel then
 		local vlist<const> = player.value_states
 		vlist[#vlist + 1] = state
 	end

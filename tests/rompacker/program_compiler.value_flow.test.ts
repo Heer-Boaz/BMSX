@@ -5,8 +5,6 @@ import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { valueBool, valueInteger } from 'bmsx-machine/machine/cpu/values/value';
 import {
-	INP_CTRL_ARM,
-	IO_INP_CTRL,
 	IO_INP_OUTPUT_DURATION_MS,
 	IO_INP_OUTPUT_PORT,
 } from 'bmsx-spec/bmsx/io';
@@ -90,7 +88,6 @@ test('ProgramCompiler -O3 folds a conditional increment after reusing the regist
 
 test('ProgramCompiler treats raw ICU MMIO writes as plain word writes', () => {
 	const source = [
-		`mem[0x${IO_INP_CTRL.toString(16).padStart(8, '0')}] = 0x${INP_CTRL_ARM.toString(16).padStart(8, '0')}`,
 		`mem[0x${IO_INP_OUTPUT_PORT.toString(16).padStart(8, '0')}] = 2`,
 		`mem[0x${IO_INP_OUTPUT_DURATION_MS.toString(16).padStart(8, '0')}] = 120`,
 	].join('\n');

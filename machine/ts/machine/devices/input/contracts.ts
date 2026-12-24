@@ -1,6 +1,6 @@
 import { FIX16_ONE } from '../../common/numeric';
 
-// Raw ICU snapshot contract. The ICU latches one full input snapshot per armed
+// Raw ICU snapshot contract. The ICU latches one full input snapshot at every
 // VBlank edge into plain MMIO words; it carries no key names, mappings, or
 // action semantics. Keyboard bits are indexed by USB HID usage IDs
 // (usage page 0x07); pad button bits use InputControllerGamepadButtonBit.
@@ -71,7 +71,7 @@ export type InputControllerSnapshot = {
 	pointerButtons: number;
 	pointerXQ16: number; // raw s16.16 display-raster coordinate
 	pointerYQ16: number;
-	pointerWheelQ16: number;
+	pointerWheelQ16: number; // raw s16.16 movement; the ICU adds it to the wheel counter
 	rumbleSupportMask: number; // bit per pad
 	pads: InputControllerPadSnapshots;
 };
@@ -97,10 +97,13 @@ export function createInputControllerSnapshot(): InputControllerSnapshot {
 	};
 }
 
-export const INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT = INPUT_CONTROLLER_KEY_WORD_COUNT + 5
+// Snapshot words: the port words in register order, then the vibration
+// capability word.
+export const INPUT_CONTROLLER_PORT_WORD_COUNT = INPUT_CONTROLLER_KEY_WORD_COUNT + 4
 	+ INPUT_CONTROLLER_PAD_COUNT * (1 + INPUT_CONTROLLER_PAD_AXIS_COUNT);
+export const INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT = INPUT_CONTROLLER_PORT_WORD_COUNT + 1;
+export const INPUT_CONTROLLER_POINTER_WHEEL_WORD = INPUT_CONTROLLER_KEY_WORD_COUNT + 3;
 
-/** Raw snapshot storage, shared by runtime input recording and device tests. */
 export function storeInputControllerSnapshotWords(snapshot: InputControllerSnapshot, words: Uint32Array, offset: number): void {
 	words.set(snapshot.keyWords, offset);
 	offset += INPUT_CONTROLLER_KEY_WORD_COUNT;
@@ -108,12 +111,12 @@ export function storeInputControllerSnapshotWords(snapshot: InputControllerSnaps
 	words[offset++] = snapshot.pointerXQ16;
 	words[offset++] = snapshot.pointerYQ16;
 	words[offset++] = snapshot.pointerWheelQ16;
-	words[offset++] = snapshot.rumbleSupportMask;
 	for (let pad = 0; pad < INPUT_CONTROLLER_PAD_COUNT; pad += 1) {
 		words[offset++] = snapshot.pads[pad].buttons;
 		words.set(snapshot.pads[pad].axesQ16, offset);
 		offset += INPUT_CONTROLLER_PAD_AXIS_COUNT;
 	}
+	words[offset] = snapshot.rumbleSupportMask;
 }
 
 export function loadInputControllerSnapshotWords(snapshot: InputControllerSnapshot, words: Uint32Array, offset: number): void {
@@ -122,11 +125,11 @@ export function loadInputControllerSnapshotWords(snapshot: InputControllerSnapsh
 	snapshot.pointerXQ16 = words[offset++];
 	snapshot.pointerYQ16 = words[offset++];
 	snapshot.pointerWheelQ16 = words[offset++];
-	snapshot.rumbleSupportMask = words[offset++];
 	for (let pad = 0; pad < INPUT_CONTROLLER_PAD_COUNT; pad += 1) {
 		snapshot.pads[pad].buttons = words[offset++];
 		for (let axis = 0; axis < INPUT_CONTROLLER_PAD_AXIS_COUNT; axis += 1) snapshot.pads[pad].axesQ16[axis] = words[offset++];
 	}
+	snapshot.rumbleSupportMask = words[offset];
 }
 
 export interface InputControllerInputSource {

@@ -9,7 +9,7 @@ void HistoryInputSource::sampleInputControllerSnapshot(InputControllerSnapshot& 
 		return;
 	}
 	live.sampleInputControllerSnapshot(snapshot, context);
-	if (history.mode == HistoryMode::Recording) history.inputJournal.recordSample(snapshot, context);
+	if (history.mode == HistoryMode::Recording) history.inputJournal.recordSample(snapshot);
 }
 
 bool HistoryInputSource::supervisorRequestLineHigh() const {

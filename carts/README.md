@@ -85,7 +85,7 @@ Each `*_manual` cart is the complete program behind a section of the manual.
 | [gte_clip_manual](gte_clip_manual/README.md) | Near-plane clipping of one triangle | [gte](../docs/book1/gte.md#sec-gte-near-plane-clipping-actual-output) |
 | [gte_cue_manual](gte_cue_manual/README.md) | Depth-cue and material swatches | [gte](../docs/book1/gte.md#sec-gte-depth-cued-color-four-equal-swatches) |
 | [imgdec_manual](imgdec_manual/README.md) | Four decoder jobs, then the decoded texture displayed | [imgdec](../docs/book1/imgdec.md#sec-imgdec-programming-imgdec-in-blua) |
-| [input_manual](input_manual/README.md) | Latched input sampling and software key edges | [input](../docs/book1/input.md#sec-input-sample-input-in-blua) |
+| [input_manual](input_manual/README.md) | Input snapshot of every VBlank and software key edges | [input](../docs/book1/input.md#sec-input-sample-input-in-blua) |
 | [irq_manual](irq_manual/README.md) | Masked GPU markers: coalescing, delivery, acknowledgement | [irq](../docs/book1/irq.md#sec-irq-program-and-service-a-gpu-marker) |
 | [language_manual](language_manual/README.md) | BLua calls, values, strings versus byte storage | [blua-programs](../docs/book1/blua-programs.md#sec-memory-language-execution-storage-and-byte-ram) |
 | [memory_manual](memory_manual/README.md) | Copy ROM records to BSS through typed views | [blua-programs](../docs/book1/blua-programs.md#sec-blua-programs-worked-static-storage) |

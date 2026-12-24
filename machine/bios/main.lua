@@ -15,7 +15,6 @@ local terminal_layout<const> = require('tty/layout')
 local vblank<const> = require('kernel/vblank')
 
 local irq_mask<const>: *word = 0x08000008
-local input_control<const>: *word = 0x08000064
 
 local cart_rom_magic<const> = 0x58534d42
 local cart_rom_boot_header_size<const> = 52
@@ -30,7 +29,6 @@ local cart_rom_byte_count<const>: *word = 0x08010444
 local cart_rom<const>: *word = 0x10000000
 local irq_vblank<const> = 0x0004
 local irq_dma_done<const> = 0x0001
-local input_arm<const> = 0x00000001
 local boot_delay_frames<const> = 50
 local boot_countdown_frames_per_tenth<const> = 5
 local ascii_zero<const> = 0x30
@@ -127,9 +125,7 @@ end
 
 init()
 *irq_mask = irq_dma_done | irq_vblank
-*input_control = input_arm
 while true do
 	vblank.wait()
 	update_boot_screen()
-	*input_control = input_arm
 end

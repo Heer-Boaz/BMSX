@@ -21,7 +21,6 @@ local byte<const> = __bmsx_string_byte
 local monitor<const> = {}
 
 local irq_mask<const>: *word = 0x08000008
-local input_control<const>: *word = 0x08000064
 local input_keys<const>: *word[8] = 0x0800006c
 local system_control<const>: *word = 0x0801034c
 local system_status<const>: *word = 0x08010350
@@ -29,7 +28,6 @@ local supervisor_fault_domain<const>: *word = 0x08010440
 
 local irq_vblank<const> = 0x0004
 local irq_dma_done<const> = 0x0001
-local input_arm<const> = 0x00000001
 local system_supervisor_enter<const> = 0x00000002
 local system_supervisor_leave<const> = 0x00000004
 local system_supervisor_fault<const> = 0x00000008
@@ -462,9 +460,8 @@ function monitor.enter(thread, error_value)
 	vblank.clear()
 	*irq_mask = irq_dma_done | irq_vblank
 	cop0.status = saved_status | 1
-	-- Seed monitor edge state from one monitor-owned ICU sample. Keys held while
-	-- the exception was raised must be released before they become editor input.
-	*input_control = input_arm
+	-- Seed monitor edge state from the snapshot the next VBlank latches. Keys held
+	-- while the exception was raised must be released before they become editor input.
 	vblank.wait()
 
 	initialize_input()
@@ -510,7 +507,6 @@ function monitor.enter(thread, error_value)
 		end
 
 		repeat
-			*input_control = input_arm
 			vblank.wait()
 			if (*system_status & system_supervisor_exit_requested) ~= 0 then
 				leave_monitor(saved_status, saved_epc, owns_supervisor_context)
