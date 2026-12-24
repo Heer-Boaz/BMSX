@@ -43,9 +43,7 @@ type BoundaryIssue = {
 type PackageIssue = { file: string; line: number; column: number; text: string; problem: string };
 type CliOptions = {
 	configPath: string;
-	failOnIssues: boolean;
 	summaryOnly: boolean;
-	packagesOnly: boolean;
 };
 
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts'];
@@ -69,19 +67,9 @@ function readConfig(configPath: string): BoundaryConfig {
 
 function parseArgs(args: string[]): CliOptions {
 	let configPath = DEFAULT_CONFIG_PATH;
-	let failOnIssues = false;
 	let summaryOnly = false;
-	let packagesOnly = false;
 	for (let index = 0; index < args.length; index += 1) {
 		const arg = args[index];
-		if (arg === '--packages') {
-			packagesOnly = true;
-			continue;
-		}
-		if (arg === '--fail-on-issues') {
-			failOnIssues = true;
-			continue;
-		}
 		if (arg === '--summary-only') {
 			summaryOnly = true;
 			continue;
@@ -97,11 +85,11 @@ function parseArgs(args: string[]): CliOptions {
 		}
 		throw new Error(`Unknown argument: ${arg}`);
 	}
-	return { configPath, failOnIssues, summaryOnly, packagesOnly };
+	return { configPath, summaryOnly };
 }
 
 function printHelp(): void {
-	console.log('Usage: npx tsx scripts/audit_architecture_boundaries.ts [--packages] [--summary-only] [--fail-on-issues] [--config <path>]');
+	console.log('Usage: npx tsx scripts/audit_architecture_boundaries.ts [--summary-only] [--config <path>]');
 }
 
 function collectFiles(root: string, out: string[]): void {
@@ -201,34 +189,45 @@ function addIssue(
 	issues.push({ file, line, column, sourceLayer, targetLayer, target, specifier, reason: rule.reason });
 }
 
-function walkTsFile(file: string, onNode: (node: ts.Node, source: ts.SourceFile) => void): void {
+/** What the checks read from a TS or JS file: its module specifiers (static, type and dynamic
+ * imports, re-exports and requires) and its relative strings. Every check reads the same files, so
+ * each is parsed once. */
+type SourceString = { text: string; line: number; column: number };
+type FileStrings = { specifiers: SourceString[]; relative: SourceString[] };
+
+const fileStrings = new Map<string, FileStrings>();
+
+function readFileStrings(file: string): FileStrings {
+	let strings = fileStrings.get(file);
+	if (strings !== undefined) return strings;
+	strings = { specifiers: [], relative: [] };
+	fileStrings.set(file, strings);
+	const { specifiers, relative } = strings;
 	const source = ts.createSourceFile(file, fs.readFileSync(path.join(process.cwd(), file), 'utf8'), ts.ScriptTarget.Latest, true);
+	const push = (out: SourceString[], node: ts.StringLiteralLike): void => {
+		const position = source.getLineAndCharacterOfPosition(node.getStart(source));
+		out.push({ text: node.text, line: position.line + 1, column: position.character + 1 });
+	};
 	const visit = (node: ts.Node): void => {
-		onNode(node, source);
+		if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+			push(specifiers, node.moduleSpecifier);
+		} else if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])
+			&& (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
+			push(specifiers, node.arguments[0]);
+		} else if (ts.isStringLiteralLike(node) && (node.text.startsWith('./') || node.text.startsWith('../'))) {
+			push(relative, node);
+		}
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
-}
-
-/** The module specifiers of a file: static, type and dynamic imports, re-exports and requires. */
-function moduleSpecifiers(file: string, onSpecifier: (specifier: ts.StringLiteralLike, source: ts.SourceFile) => void): void {
-	walkTsFile(file, (node, source) => {
-		if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
-			onSpecifier(node.moduleSpecifier, source);
-		} else if (ts.isCallExpression(node) && node.arguments.length === 1 && ts.isStringLiteralLike(node.arguments[0])
-			&& (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
-			onSpecifier(node.arguments[0], source);
-		}
-	});
+	return strings;
 }
 
 function collectTsIssues(file: string, config: BoundaryConfig, packages: readonly PackageRule[], issues: BoundaryIssue[]): void {
 	const sourceLayer = layerForFile(file, config);
-	moduleSpecifiers(file, (specifier, source) => {
-		const target = resolveTsImport(file, specifier.text, packages);
-		const position = source.getLineAndCharacterOfPosition(specifier.getStart(source));
-		addIssue(issues, config, file, position.line + 1, position.character + 1, sourceLayer, target, specifier.text);
-	});
+	for (const specifier of readFileStrings(file).specifiers) {
+		addIssue(issues, config, file, specifier.line, specifier.column, sourceLayer, resolveTsImport(file, specifier.text, packages), specifier.text);
+	}
 }
 
 function existingCppCandidate(base: string): string | null {
@@ -297,26 +296,25 @@ function packageNamed(specifier: string, packages: readonly PackageRule[]): Pack
 	return packages.find(rule => specifier === rule.name || specifier.startsWith(`${rule.name}/`));
 }
 
-function pushIssue(issues: PackageIssue[], file: string, node: ts.Node, source: ts.SourceFile, text: string, problem: string): void {
-	const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-	issues.push({ file, line: position.line + 1, column: position.character + 1, text, problem });
+function pushIssue(issues: PackageIssue[], file: string, string: SourceString, problem: string): void {
+	issues.push({ file, line: string.line, column: string.column, text: string.text, problem });
 }
 
 /** Every relative string in a TS or JS file (static, type and dynamic imports, URLs and file paths
  * alike) stays in its package; every package it names is one it declares. */
 function collectTsPackageIssues(file: string, packages: readonly PackageRule[], issues: PackageIssue[]): void {
 	const owner = packageForFile(file, packages);
-	walkTsFile(file, (node, source) => {
-		if (!ts.isStringLiteralLike(node) || !(node.text.startsWith('./') || node.text.startsWith('../'))) return;
-		const target = normalizePath(path.posix.normalize(path.posix.join(path.posix.dirname(file), node.text)));
-		if (packageForFile(target, packages) !== owner) pushIssue(issues, file, node, source, node.text, `reaches ${target} past its package; import it by package name through its exports`);
-	});
-	moduleSpecifiers(file, (specifier, source) => {
+	const strings = readFileStrings(file);
+	for (const string of strings.relative) {
+		const target = normalizePath(path.posix.normalize(path.posix.join(path.posix.dirname(file), string.text)));
+		if (packageForFile(target, packages) !== owner) pushIssue(issues, file, string, `reaches ${target} past its package; import it by package name through its exports`);
+	}
+	for (const specifier of strings.specifiers) {
 		const named = packageNamed(specifier.text, packages);
 		if (named !== undefined && named !== owner && !owner.declared.has(named.name)) {
-			pushIssue(issues, file, specifier, source, specifier.text, `names ${named.name}, which ${owner.name} does not declare`);
+			pushIssue(issues, file, specifier, `names ${named.name}, which ${owner.name} does not declare`);
 		}
-	});
+	}
 }
 
 /** What a package's exports and bin reach inside it may name only its dependencies and peer
@@ -330,21 +328,21 @@ function collectPublishedIssues(packages: readonly PackageRule[], issues: Packag
 			if (seen.has(file)) continue;
 			seen.add(file);
 			if (!TS_EXTENSIONS.includes(path.extname(file)) && !JS_EXTENSIONS.includes(path.extname(file))) continue;
-			moduleSpecifiers(file, (specifier, source) => {
+			for (const specifier of readFileStrings(file).specifiers) {
 				if (specifier.text.startsWith('.')) {
 					const target = resolveTsImport(file, specifier.text, packages);
 					if (target !== null && packageForFile(target, packages) === rule) pending.push(target);
-					return;
+					continue;
 				}
 				const named = packageNamed(specifier.text, packages);
-				if (named === undefined) return;
+				if (named === undefined) continue;
 				if (named === rule) {
 					const target = resolveTsImport(file, specifier.text, packages);
 					if (target !== null) pending.push(target);
 				} else if (!rule.published.has(named.name)) {
-					pushIssue(issues, file, specifier, source, specifier.text, `is published by ${rule.name} but names ${named.name}, which is not among its dependencies`);
+					pushIssue(issues, file, specifier, `is published by ${rule.name} but names ${named.name}, which is not among its dependencies`);
 				}
-			});
+			}
 		}
 	}
 }
@@ -397,7 +395,6 @@ function main(): void {
 		printPackageIssues(packageIssues);
 		process.exit(1);
 	}
-	if (options.packagesOnly) return;
 	const issues: BoundaryIssue[] = [];
 	for (const file of files) {
 		const extension = path.extname(file);
@@ -408,9 +405,7 @@ function main(): void {
 		}
 	}
 	printIssues(issues, options.summaryOnly);
-	if (options.failOnIssues && issues.length > 0) {
-		process.exit(1);
-	}
+	if (issues.length !== 0) process.exit(1);
 }
 
 main();

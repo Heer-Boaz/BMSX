@@ -104,8 +104,9 @@ if (Object.hasOwn(suites, name)) {
 } else {
 	steps = [selected([name, ...args])];
 }
-// Products reach each other only by package name: every run checks that first.
-steps.unshift([node, '--import', 'tsx', 'scripts/audit_architecture_boundaries.ts', '--packages']);
+// Products reach each other only by package name and layers only as their rules allow: every run
+// checks that first.
+steps.unshift([node, '--import', 'tsx', 'scripts/audit_architecture_boundaries.ts']);
 for (const [command, ...commandArgs] of steps) {
 	const { status, signal, error } = spawnSync(command, commandArgs, { cwd: root, stdio: 'inherit' });
 	if (error) throw error;
