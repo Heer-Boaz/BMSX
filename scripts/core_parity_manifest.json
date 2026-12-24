@@ -425,8 +425,7 @@
 		{
 			"ts": "machine/ts/spec/blua32/opcode.ts",
 			"cpp": [
-				"machine/cpp/spec/blua32/opcode.h",
-				"machine/cpp/spec/blua32/opcode.cpp"
+				"machine/cpp/spec/blua32/opcode.h"
 			],
 			"reason": "blua32_semantic_operation_and_base_tariff_contract"
 		},
@@ -763,12 +762,10 @@
 			"ts_metadata": "toolchain/ts/lua/opcode_metadata.ts",
 			"cpp_opcode_list": "machine/cpp/spec/blua32/opcode_list.inl",
 			"cpp_bytecode_list": "machine/cpp/spec/blua32/bytecode_list.inl",
-			"cpp_opcode_tables": "machine/cpp/spec/blua32/opcode.cpp",
+			"cpp_opcode_tables": "machine/cpp/spec/blua32/opcode.h",
 			"cpp_metadata": "machine/cpp/rompack/tooling/opcode_metadata.cpp",
 			"numeric_tables": [
-				"BASE_CYCLES",
-				"OPCODE_SCALAR_REGISTER_READS",
-				"OPCODE_WRITES_REGISTER_A"
+				"BASE_CYCLES"
 			],
 			"string_tables": [
 				"BC_NAMES"
