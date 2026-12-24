@@ -1,6 +1,7 @@
 local library<const> = require('cartlib/behaviour_tree/library')
 local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
-local success<const> = require('cartlib/behaviour_tree/result').success
+local result<const> = require('cartlib/behaviour_tree/result')
+local success<const>, failure<const> = result.success, result.failure
 
 return {
 	kind = 'unit',
@@ -24,6 +25,32 @@ return {
 				end
 				assert(tree.evaluate(walker, tree, tree.operand) == success)
 				assert(walker.steps == round * 3)
+			end
+		end,
+		a_random_choice_leaves_out_what_its_consideration_rules_out = function()
+			local choice<const> = function(name)
+				return {
+					weight = 2,
+					consideration = function(self) return self.considerations[name] end,
+					child = { type = 'task', task = { execute = function(self)
+						self.chosen = name
+						return success
+					end } },
+				}
+			end
+			library.register('chooser', { root = {
+				type = 'weighted_random_selector', choices = { choice('walk'), choice('strike') },
+			} })
+			local chooser<const> = {}
+			local tree<const> = bt_component.new(chooser, 'chooser')
+			for _, name in ipairs({ 'walk', 'strike' }) do
+				chooser.considerations = { walk = 0, strike = 0 }
+				assert(tree.evaluate(chooser, tree, tree.operand) == failure)
+				chooser.considerations[name] = 0.5
+				for _ = 1, 20 do
+					assert(tree.evaluate(chooser, tree, tree.operand) == success)
+					assert(chooser.chosen == name)
+				end
 			end
 		end,
 	},

@@ -444,17 +444,31 @@ compile_by_type.random_selector = function(node, layout)
 	end, nil, reset
 end
 
+-- A choice with weight 6 comes twice as often as one with weight 3. A
+-- `consideration` is a function that multiplies the weight of its choice when the
+-- selector chooses: 0 rules the choice out, 2 makes it come twice as often. The
+-- selector fails when every choice is ruled out.
 compile_by_type.weighted_random_selector = function(node, layout)
 	local choices<const> = node.choices
 	local child_count<const> = #choices
-	local children<const> = {}
-	local cumulative_weights<const> = {}
-	local total_weight = 0
+	local children<const>, weights<const>, considerations<const>, cumulative_weights<const> = {}, {}, {}, {}
+	local total_weight, is_considered = 0, false
 	for index = 1, child_count do
 		local choice<const> = choices[index]
-		total_weight = total_weight + choice.weight
 		children[index] = choice.child
+		weights[index] = choice.weight
+		considerations[index] = choice.consideration or false
+		total_weight = total_weight + choice.weight
 		cumulative_weights[index] = total_weight
+		is_considered = is_considered or choice.consideration ~= nil
+	end
+	local consider<const> = function(target, execution)
+		total_weight = 0
+		for index = 1, child_count do
+			local weight<const>, consideration<const> = weights[index], considerations[index]
+			total_weight = total_weight + (consideration and weight * consideration(target, execution) or weight)
+			cumulative_weights[index] = total_weight
+		end
 	end
 	local evaluators<const>, operands<const>, _<const>, state_slot<const>, reset<const> =
 		compile_random_children(children, layout)
@@ -462,9 +476,15 @@ compile_by_type.weighted_random_selector = function(node, layout)
 		local execution_state<const> = execution._execution_state
 		local child_index = execution_state[state_slot]
 		if child_index == nil then
-			local roll<const> = math.random(1, total_weight)
+			if is_considered then
+				consider(target, execution)
+				if total_weight == 0 then
+					return result_failure
+				end
+			end
+			local roll<const> = math.random() * total_weight
 			child_index = 1
-			while roll > cumulative_weights[child_index] do
+			while roll >= cumulative_weights[child_index] do
 				child_index = child_index + 1
 			end
 			execution_state[state_slot] = child_index
