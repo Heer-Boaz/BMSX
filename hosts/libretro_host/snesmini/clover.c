@@ -7,6 +7,7 @@
 #include <zlib.h>
 
 #include "host_fatal.h"
+#include "input_devices.h"
 #include "video_presenter.h"
 
 void clover_read_arguments(BmsxClover* clover, int argc, char** argv) {
@@ -18,7 +19,13 @@ void clover_read_arguments(BmsxClover* clover, int argc, char** argv) {
 		else if (strcmp(option, "--save-screenshot-on-quit") == 0) destination = &clover->screenshot_path;
 		else if (strcmp(option, "--load-time-path") == 0) destination = &clover->input_time_path;
 		else if (strcmp(option, "--save-time-path") == 0) destination = &clover->output_time_path;
-		else if (strcmp(option, "--replay-inputs") == 0) clover->demo = true;
+		else if (strcmp(option, "--load-state-file") == 0) {
+			// Clover's demo names a snapshot of the point it shows; the point's files are beside it.
+			if (++index == argc) host_fatal("Clover option %s requires a value", option);
+			*strrchr(argv[index], '/') = '\0';
+			clover->input_directory = argv[index];
+			clover->demo = true;
+		}
 		else if (strcmp(option, "--rollback-mode") == 0) {
 			if (++index == argc) host_fatal("Clover option %s requires a value", option);
 			clover->replay = strcmp(argv[index], "replay") == 0;
@@ -59,11 +66,11 @@ static bool write_compressed(const char* directory, const char* name, const void
 	return written == (int)size && close_result == Z_OK && rename(temporary, path) == 0;
 }
 
-static bool load_recording(const BmsxClover* clover, const BmsxCoreSession* session) {
+static bool load_recording(const BmsxClover* clover, const BmsxCoreSession* session, bool review) {
 	size_t size;
 	void* recording = read_compressed(clover->input_directory, "rewind", session->rewind_recording.size(), &size);
 	if (!recording) return false;
-	const bool loaded = session->rewind_recording.load(recording, size);
+	const bool loaded = session->rewind_recording.load(recording, size, review);
 	free(recording);
 	return loaded;
 }
@@ -79,11 +86,11 @@ static bool load_state(const BmsxClover* clover, const BmsxLibretroApi* core) {
 }
 
 bool clover_load_state(BmsxClover* clover, const BmsxCoreSession* session) {
-	if (clover->demo) return true;
+	if (clover->demo) return load_recording(clover, session, false);
 	if (!clover->input_directory) return !clover->input_time_path;
 	if (!clover->input_time_path) return false;
 	// A point made without a recording resumes where it was made.
-	if (!(clover->replay && load_recording(clover, session)) && !load_state(clover, &session->api)) return false;
+	if (!(clover->replay && load_recording(clover, session, true)) && !load_state(clover, &session->api)) return false;
 	FILE* time_file = fopen(clover->input_time_path, "r");
 	if (!time_file) return false;
 	unsigned long long seconds;
@@ -92,6 +99,16 @@ bool clover_load_state(BmsxClover* clover, const BmsxCoreSession* session) {
 	if (!read_time) return false;
 	clover->previous_seconds = (uint64_t)seconds;
 	return true;
+}
+
+bool clover_demo_ended(const BmsxCoreSession* session) {
+	if (!session->rewind_recording.playing()) return true;
+	for (unsigned port = 0; port < BMSX_LIBRETRO_JOYPAD_PORTS; ++port) {
+		for (unsigned button = 0; button <= RETRO_DEVICE_ID_JOYPAD_R3; ++button) {
+			if (input_devices_state(port, RETRO_DEVICE_JOYPAD, 0, button)) return true;
+		}
+	}
+	return false;
 }
 
 bool clover_save_state(const BmsxClover* clover, const BmsxCoreSession* session, uint64_t elapsed_seconds) {

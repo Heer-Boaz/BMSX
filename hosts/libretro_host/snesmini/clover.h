@@ -18,6 +18,8 @@ typedef struct BmsxClover {
 
 void clover_read_arguments(BmsxClover* clover, int argc, char** argv);
 // A suspend point holds the state it was made at and, when the core was recording, the rewind
-// recording that led to it. Clover's Rewind resumes in that recording.
+// recording that led to it. Clover's Rewind resumes in that recording, and Clover's demo plays it.
 bool clover_load_state(BmsxClover* clover, const BmsxCoreSession* session);
+// The demo lasts until its recording has played or a button is pressed.
+bool clover_demo_ended(const BmsxCoreSession* session);
 bool clover_save_state(const BmsxClover* clover, const BmsxCoreSession* session, uint64_t elapsed_seconds);

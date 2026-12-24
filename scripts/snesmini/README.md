@@ -164,6 +164,11 @@ made while recording was off or while rewind was open has no recording, and X
 Rewind resumes it where it was made. State compatibility across different core,
 BIOS or cartridge builds is not guaranteed.
 
+Clover's demo, which starts when its menu has rested for about a minute, plays
+the recording of a saved point without the rewind controls. It ends when the
+recording has played or a button is pressed. A point without a recording has no
+demo: the host exits at once and Clover returns to its menu.
+
 ## Core build defaults
 
 The SNES Mini core uses the CPU interpreter and hybrid rendering.

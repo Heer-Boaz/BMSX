@@ -560,6 +560,7 @@ int main(int argc, char** argv) {
 					session.single_guest_tick ? &guest : NULL);
 		}
 		++run_frame_count;
+		if (clover.demo && clover_demo_ended(&session)) runloop_quit_requested = true;
 		if (session.single_guest_tick && input_timeline_elapsed_frames() == guest_tick_limit) {
 			fprintf(stderr, "[libretro-host] guest ticks reached (%llu), exiting\n",
 					(unsigned long long)guest_tick_limit);

@@ -374,14 +374,16 @@ int main(int argc, char** argv) {
 		retro_init();
 		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
 		require(retro_load_game(&game), "recording cartridge admission failed");
-		require(rewindRecording.load(recording.data(), recording.size()), "a new session loads the recording");
+		require(rewindRecording.load(recording.data(), recording.size(), true) && rewindRecording.playing(),
+			"a new session loads the recording and plays it");
 		require(capture().machineState.frameScheduler.lastTickSequence < suspended.frameScheduler.lastTickSequence,
 			"the recording starts before the suspended state");
 		for (int index = 0; index < 400 && capture().machineState.frameScheduler.lastTickSequence < suspended.frameScheduler.lastTickSequence; ++index) frame();
 		for (int index = 0; index < 4; ++index) frame();
 		// The recording ends at the last input boundary before the suspended state.
 		const auto replayed = capture().machineState;
-		require(replayed.frameScheduler.lastTickSequence == suspended.frameScheduler.lastTickSequence
+		require(!rewindRecording.playing()
+			&& replayed.frameScheduler.lastTickSequence == suspended.frameScheduler.lastTickSequence
 			&& replayed.schedulerNowCycles <= suspended.schedulerNowCycles
 			&& suspended.schedulerNowCycles - replayed.schedulerNowCycles < bmsx::PSX_MACHINE_SPEC.cpuFreqHz / 10,
 			"playing the recording arrives at the suspended tick and stays there");

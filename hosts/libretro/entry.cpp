@@ -483,7 +483,8 @@ static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
 static size_t RETRO_CALLCONV rewind_recording_size();
 static size_t RETRO_CALLCONV save_rewind_recording(void* data);
-static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size);
+static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, bool review);
+static bool RETRO_CALLCONV rewind_recording_playing();
 
 /* ============================================================================
  * Libretro callback setters
@@ -717,7 +718,7 @@ void retro_set_environment(retro_environment_t cb) {
 		cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE, &lifecycle);
 	}
 	offerGxUploadProfileInterface(cb);
-	BmsxRewindRecordingInterface rewindRecordingInterface{rewind_recording_size, save_rewind_recording, load_rewind_recording};
+	BmsxRewindRecordingInterface rewindRecordingInterface{rewind_recording_size, save_rewind_recording, load_rewind_recording, rewind_recording_playing};
 	cb(BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE, &rewindRecordingInterface);
 	BmsxExecutionDomainInterface executionDomainInterface{
 		read_active_execution_domain_id,
@@ -1562,13 +1563,17 @@ static size_t RETRO_CALLCONV save_rewind_recording(void* data) {
 	return stateBytes + input.size() * sizeof(bmsx::u32);
 }
 
-static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size) {
+static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size, bool review) {
 	const size_t stateBytes = bmsx::libretroStateSize(g_content->runtime);
 	const std::span<const bmsx::u8> bytes(static_cast<const bmsx::u8*>(data), size);
 	if (size < stateBytes || !unserialize_state(bytes.first(stateBytes))) return false;
 	if (!g_rewind->playRecording(bmsx::readLE32Array(bytes.subspan(stateBytes)))) return false;
-	g_overlay_menu->openRewind(*g_input, *g_rewind);
+	if (review) g_overlay_menu->openRewind(*g_input, *g_rewind);
 	return true;
+}
+
+static bool RETRO_CALLCONV rewind_recording_playing() {
+	return g_rewind->playing();
 }
 
 /* ============================================================================

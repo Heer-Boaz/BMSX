@@ -163,11 +163,14 @@ typedef struct BmsxApuProfileInterface {
  * the earliest retained state and the input recorded since. save writes at
  * most size() bytes, returns how many, and leaves the machine at that
  * earliest state; it returns 0 when nothing is being recorded. load puts the
- * machine at that state and opens rewind on the recording, playing. */
+ * machine at that state and plays the recording: with review, in rewind,
+ * where the player can take over; without, as a presentation. playing tells
+ * whether a loaded recording still plays. */
 typedef struct BmsxRewindRecordingInterface {
 	size_t (RETRO_CALLCONV *size)(void);
 	size_t (RETRO_CALLCONV *save)(void* data);
-	bool (RETRO_CALLCONV *load)(const void* data, size_t size);
+	bool (RETRO_CALLCONV *load)(const void* data, size_t size, bool review);
+	bool (RETRO_CALLCONV *playing)(void);
 } BmsxRewindRecordingInterface;
 
 typedef void (RETRO_CALLCONV *bmsx_set_audio_transport_suspended_t)(bool suspended);
