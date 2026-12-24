@@ -581,6 +581,10 @@ void HostOverlayMenu::dismiss(LibretroInput& input, HostRewind& rewind, Outcome 
 	transitionTo(Page::Closed, input, rewind, outcome);
 }
 
+void HostOverlayMenu::openRewind(LibretroInput& input, HostRewind& rewind) {
+	transitionTo(Page::Rewind, input, rewind);
+}
+
 void HostOverlayMenu::transitionTo(Page next, LibretroInput& input, HostRewind& rewind, Outcome outcome) {
 	switch (m_page) {
 		case Page::Keyboard:

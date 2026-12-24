@@ -55,6 +55,7 @@ typedef struct BmsxCoreSession {
 	BmsxGxUploadProfileInterface gx_upload_profile;
 	BmsxExecutionProfileInterface execution_profile;
 	BmsxApuProfileInterface apu_profile;
+	BmsxRewindRecordingInterface rewind_recording;
 	BmsxExecutionDomainInterface execution_domain;
 	BmsxGuestProgressInterface guest_progress;
 	BmsxShutdownReason shutdown_reason;

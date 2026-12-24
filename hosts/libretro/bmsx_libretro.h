@@ -2,6 +2,7 @@
 #define BMSX_LIBRETRO_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "libretro.h"
@@ -23,6 +24,8 @@ extern "C" {
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4253u)
 #define BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4254u)
+#define BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE \
+	(RETRO_ENVIRONMENT_PRIVATE | 0x4255u)
 #define BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x4256u)
 #define BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE \
@@ -155,6 +158,17 @@ typedef struct BmsxApuProfile {
 typedef struct BmsxApuProfileInterface {
 	void (RETRO_CALLCONV *read_profile)(BmsxApuProfile*);
 } BmsxApuProfileInterface;
+
+/* The rewind recording, for a frontend that keeps it with a suspended game:
+ * the earliest retained state and the input recorded since. save writes at
+ * most size() bytes, returns how many, and leaves the machine at that
+ * earliest state; it returns 0 when nothing is being recorded. load puts the
+ * machine at that state and opens rewind on the recording, playing. */
+typedef struct BmsxRewindRecordingInterface {
+	size_t (RETRO_CALLCONV *size)(void);
+	size_t (RETRO_CALLCONV *save)(void* data);
+	bool (RETRO_CALLCONV *load)(const void* data, size_t size);
+} BmsxRewindRecordingInterface;
 
 typedef void (RETRO_CALLCONV *bmsx_set_audio_transport_suspended_t)(bool suspended);
 

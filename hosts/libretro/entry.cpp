@@ -18,10 +18,12 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "audio_output.h"
 #include "common/compiler.h"
 #include "bmsx_libretro.h"
+#include "common/endian.h"
 #include "content.h"
 #include "host_frame.h"
 #if BMSX_ENABLE_GLES2
@@ -479,6 +481,9 @@ static bmsx::DeviceQuantizeMode read_device_quantize_mode();
 static bool read_toggle_option(const char* key, const char* label);
 static bool read_resource_usage_gizmo_enabled();
 static bmsx::HostMenuShortcutAction read_gamepad_hold_action();
+static size_t RETRO_CALLCONV rewind_recording_size();
+static size_t RETRO_CALLCONV save_rewind_recording(void* data);
+static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size);
 
 /* ============================================================================
  * Libretro callback setters
@@ -712,6 +717,8 @@ void retro_set_environment(retro_environment_t cb) {
 		cb(BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE, &lifecycle);
 	}
 	offerGxUploadProfileInterface(cb);
+	BmsxRewindRecordingInterface rewindRecordingInterface{rewind_recording_size, save_rewind_recording, load_rewind_recording};
+	cb(BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE, &rewindRecordingInterface);
 	BmsxExecutionDomainInterface executionDomainInterface{
 		read_active_execution_domain_id,
 	};
@@ -1481,10 +1488,7 @@ size_t retro_serialize_size(void) {
 	return g_content ? bmsx::libretroStateSize(g_content->runtime) : 0u;
 }
 
-bool retro_serialize(void* data, size_t size) {
-	if (!g_content) {
-		return false;
-	}
+static bool serialize_state(std::span<bmsx::u8> state) {
 	bool serialized = false;
 	try {
 #if BMSX_ENABLE_GLES2
@@ -1493,9 +1497,7 @@ bool retro_serialize(void* data, size_t size) {
 #endif
 		auto& runtime = g_content->runtime;
 		g_video_presenter->backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
-		serialized = bmsx::serializeLibretroState(
-			runtime,
-			std::span<bmsx::u8>(static_cast<bmsx::u8*>(data), size));
+		serialized = bmsx::serializeLibretroState(runtime, state);
 	} catch (const std::exception& error) {
 		logging.log(
 			RETRO_LOG_ERROR,
@@ -1505,18 +1507,11 @@ bool retro_serialize(void* data, size_t size) {
 	return serialized;
 }
 
-bool retro_unserialize(const void* data, size_t size) {
-	if (!g_content) {
-		return false;
-	}
+static bool unserialize_state(std::span<const bmsx::u8> state) {
 	bool restored = false;
 	try {
 		auto& runtime = g_content->runtime;
-		restored = bmsx::unserializeLibretroState(
-			runtime,
-			std::span<const bmsx::u8>(
-				static_cast<const bmsx::u8*>(data),
-				size));
+		restored = bmsx::unserializeLibretroState(runtime, state);
 		if (restored) {
 			g_audio_output->resetPlayback();
 			const auto& scanout = runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout;
@@ -1534,6 +1529,46 @@ bool retro_unserialize(const void* data, size_t size) {
 			error.what());
 	}
 	return restored;
+}
+
+bool retro_serialize(void* data, size_t size) {
+	return g_content && serialize_state(std::span<bmsx::u8>(static_cast<bmsx::u8*>(data), size));
+}
+
+bool retro_unserialize(const void* data, size_t size) {
+	return g_content && unserialize_state(std::span<const bmsx::u8>(static_cast<const bmsx::u8*>(data), size));
+}
+
+/* ============================================================================
+ * Rewind recording: the earliest retained state, then its stored input records
+ * ============================================================================
+ */
+
+static size_t RETRO_CALLCONV rewind_recording_size() {
+	return bmsx::libretroStateSize(g_content->runtime)
+		+ bmsx::PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY * bmsx::InputJournal::STORED_RECORD_WORD_COUNT * sizeof(bmsx::u32);
+}
+
+static size_t RETRO_CALLCONV save_rewind_recording(void* data) {
+	auto& runtime = g_content->runtime;
+	const size_t stateBytes = bmsx::libretroStateSize(runtime);
+	const auto bytes = static_cast<bmsx::u8*>(data);
+	if (!g_rewind->reviewEarliest() || !serialize_state(std::span<bmsx::u8>(bytes, stateBytes))) return 0;
+	std::vector<bmsx::u32> input(runtime.history.recordedInputCount() * bmsx::InputJournal::STORED_RECORD_WORD_COUNT);
+	runtime.history.storeRecordedInput(input);
+	for (size_t index = 0; index < input.size(); ++index) {
+		bmsx::writeLE32(bytes + stateBytes + index * sizeof(bmsx::u32), input[index]);
+	}
+	return stateBytes + input.size() * sizeof(bmsx::u32);
+}
+
+static bool RETRO_CALLCONV load_rewind_recording(const void* data, size_t size) {
+	const size_t stateBytes = bmsx::libretroStateSize(g_content->runtime);
+	const std::span<const bmsx::u8> bytes(static_cast<const bmsx::u8*>(data), size);
+	if (size < stateBytes || !unserialize_state(bytes.first(stateBytes))) return false;
+	if (!g_rewind->playRecording(bmsx::readLE32Array(bytes.subspan(stateBytes)))) return false;
+	g_overlay_menu->openRewind(*g_input, *g_rewind);
+	return true;
 }
 
 /* ============================================================================

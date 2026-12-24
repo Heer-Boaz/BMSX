@@ -2,7 +2,7 @@ import { clamp } from 'bmsx-common/clamp';
 import type { InputControllerInputSource } from '../../devices/input/contracts';
 import type { Runtime } from '../runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, requirePublishedRuntimeState, RuntimeRestoreOrigin, type RuntimeCheckpointState } from '../save_state';
-import { InputJournal } from './input_journal';
+import { InputJournal, STORED_RECORD_WORD_COUNT } from './input_journal';
 import { HistoryInputSource } from './input_source';
 
 export const enum HistoryMode { Disabled, Recording, Replaying, Reviewing }
@@ -224,6 +224,23 @@ export class RuntimeHistory {
 			hostDeltaMs = 0;
 			if (this.runtime.frameScheduler.lastTickSequence === this.targetTick) this.mode = HistoryMode.Reviewing;
 			if (!completed) break;
+		}
+	}
+
+	/** The input recorded since the earliest checkpoint, for a host that keeps a recording beyond
+	 * this run: stored records, STORED_RECORD_WORD_COUNT words each. */
+	public get recordedInputCount(): number { return this.inputJournal.endSequence - this.checkpoints[this.firstCheckpoint]!.inputSequence; }
+	public storeRecordedInput(stored: Uint32Array): void {
+		let sequence = this.checkpoints[this.firstCheckpoint]!.inputSequence;
+		for (let offset = 0; offset < stored.length; offset += STORED_RECORD_WORD_COUNT) {
+			this.inputJournal.storeRecord(sequence++, stored, offset);
+		}
+	}
+
+	/** The same records, into a history whose only checkpoint is the one they were recorded from. */
+	public restoreRecordedInput(stored: Uint32Array): void {
+		for (let offset = 0; offset < stored.length; offset += STORED_RECORD_WORD_COUNT) {
+			this.endCycles = this.inputJournal.appendRecord(stored, offset);
 		}
 	}
 

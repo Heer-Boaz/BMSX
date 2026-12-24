@@ -5,6 +5,7 @@
 #include "machine/runtime/history/input_source.h"
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace bmsx {
@@ -56,6 +57,12 @@ public:
 	void beginPlayback();
 	void advancePlayback(f64 hostDeltaMs);
 	void resumeRecording();
+	// The input recorded since the earliest checkpoint, for a host that keeps a recording beyond
+	// this run: stored records, InputJournal::STORED_RECORD_WORD_COUNT words each.
+	size_t recordedInputCount() const { return static_cast<size_t>(inputJournal.endSequence - checkpoints[firstCheckpoint]->inputSequence); }
+	void storeRecordedInput(std::span<u32> stored) const;
+	// The same records, into a history whose only checkpoint is the one they were recorded from.
+	void restoreRecordedInput(std::span<const u32> stored);
 private:
 	void resetFrameAdmission();
 	void fillSlot(size_t index);

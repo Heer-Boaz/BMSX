@@ -101,6 +101,19 @@ void RuntimeHistory::recordInputBoundary(bool high) {
 		|| inputJournal.endSequence - latestCheckpointInputSequence == static_cast<i64>(inputJournal.capacity());
 }
 
+void RuntimeHistory::storeRecordedInput(std::span<u32> stored) const {
+	i64 sequence = checkpoints[firstCheckpoint]->inputSequence;
+	for (size_t offset = 0; offset < stored.size(); offset += InputJournal::STORED_RECORD_WORD_COUNT) {
+		inputJournal.storeRecord(sequence++, stored, offset);
+	}
+}
+
+void RuntimeHistory::restoreRecordedInput(std::span<const u32> stored) {
+	for (size_t offset = 0; offset < stored.size(); offset += InputJournal::STORED_RECORD_WORD_COUNT) {
+		endCycles = inputJournal.appendRecord(stored, offset);
+	}
+}
+
 size_t RuntimeHistory::beginSeek(i64 cycles) {
 	requirePublishedRuntimeState(runtime);
 	cycles = std::clamp(cycles, earliestCycles(), endCycles);

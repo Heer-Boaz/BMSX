@@ -142,8 +142,9 @@ unsaved progress.
 The Mini launcher passes Clover's
 suspend-point paths to the host. After RESET, press Down in the Clover menu and
 save the temporary point to a slot with Y. Select a saved point and press Start
-to resume the game. The host stores a compressed libretro state, a screenshot
-and the accumulated playtime; Clover manages the slots.
+to resume the game. The host stores a compressed libretro state, a screenshot,
+the accumulated playtime and the rewind recording that led to the point; Clover
+manages the slots.
 
 Holding Select and Start together on one controller for 500 ms exits the game
 through the same suspend-point path as RESET. A shorter press keeps the BMSX
@@ -153,9 +154,13 @@ their existing shortcuts.
 The two original Clovercon controllers are exposed on separate player ports,
 so buttons held on different players do not form a shortcut together.
 
-Rewind is not implemented for these points. Clover still displays its X Rewind
-option, but selecting it returns to the menu without changing the point. State
-compatibility across different core, BIOS or cartridge builds is not guaranteed.
+The recording is the earliest state the core still held and the input since:
+up to about 22 seconds. Clover's X Rewind on a point resumes at the start of
+that recording with rewind open and plays it. Start takes over at the moment
+shown; the east action button skips to the end and continues there. A point
+made while recording was off or while rewind was open has no recording, and X
+Rewind resumes it where it was made. State compatibility across different core,
+BIOS or cartridge builds is not guaranteed.
 
 ## Core build defaults
 

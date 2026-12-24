@@ -196,6 +196,9 @@ bool core_session_environment(unsigned command, void* data) {
 		case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE:
 			session->guest_progress = *(const BmsxGuestProgressInterface*)data;
 			return true;
+		case BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE:
+			session->rewind_recording = *(const BmsxRewindRecordingInterface*)data;
+			return true;
 		case BMSX_ENVIRONMENT_SET_APU_PROFILE_INTERFACE:
 			session->apu_profile = *(const BmsxApuProfileInterface*)data;
 			return true;

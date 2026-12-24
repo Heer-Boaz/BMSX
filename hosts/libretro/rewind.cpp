@@ -239,6 +239,24 @@ void HostRewind::service(bool collect) {
 	}
 }
 
+bool HostRewind::reviewEarliest() {
+	auto& history = runtime.history;
+	if (history.mode != HistoryMode::Recording || history.checkpointCount() == 0) return false;
+	seekTo(history.earliestCycles());
+	service(true);
+	return history.mode == HistoryMode::Reviewing;
+}
+
+bool HostRewind::playRecording(std::span<const u32> storedInput) {
+	service(true);
+	auto& history = runtime.history;
+	if (history.checkpointCount() == 0) return false;
+	history.restoreRecordedInput(storedInput);
+	seekTo(history.earliestCycles());
+	afterSeek = RewindRequest::Play;
+	return true;
+}
+
 void HostRewind::runPlayback(f64 hostDeltaMs) {
 	if (!playbackActive) return;
 	if (playbackTimeResetPending) {

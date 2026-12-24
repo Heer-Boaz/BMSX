@@ -2,6 +2,7 @@
 
 #include "common/primitives.h"
 #include "machine/runtime/history/history.h"
+#include <span>
 
 namespace bmsx {
 
@@ -31,6 +32,11 @@ public:
 	void pauseSeek();
 	void togglePlayback();
 	void service(bool collect);
+	// Puts the machine at the earliest retained checkpoint. False when nothing is being recorded.
+	bool reviewEarliest();
+	// A recording kept beyond an earlier run continues from the state the machine was just given:
+	// plays it from there. False when recording is off.
+	bool playRecording(std::span<const u32> storedInput);
 	void runPlayback(f64 hostDeltaMs);
 
 private:

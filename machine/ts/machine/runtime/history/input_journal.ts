@@ -7,6 +7,8 @@ import {
 } from '../../devices/input/contracts';
 
 const RECORD_WORD_COUNT = 1 + INPUT_CONTROLLER_SNAPSHOT_WORD_COUNT;
+/** A record as a host keeps it beyond this run: its cycle count in two words, then the record. */
+export const STORED_RECORD_WORD_COUNT = 2 + RECORD_WORD_COUNT;
 const SUPERVISOR_LINE_HIGH = 4;
 
 /** One record per ICU VBlank poll, including polls without an armed sample. */
@@ -70,4 +72,22 @@ export class InputJournal {
 	}
 
 	public branch(): void { this.endSequence = this.replaySequence; }
+
+	public storeRecord(sequence: number, stored: Uint32Array, offset: number): void {
+		const index = sequence % this.capacity;
+		const recordCycles = this.cycles[index];
+		stored[offset] = recordCycles;
+		stored[offset + 1] = recordCycles / 0x100000000;
+		stored.set(this.words.subarray(index * RECORD_WORD_COUNT, (index + 1) * RECORD_WORD_COUNT), offset + 2);
+	}
+
+	/** Returns the record's cycle count. */
+	public appendRecord(stored: Uint32Array, offset: number): number {
+		const index = this.endSequence % this.capacity;
+		const recordCycles = stored[offset] + stored[offset + 1] * 0x100000000;
+		this.cycles[index] = recordCycles;
+		this.words.set(stored.subarray(offset + 2, offset + STORED_RECORD_WORD_COUNT), index * RECORD_WORD_COUNT);
+		this.endSequence += 1;
+		return recordCycles;
+	}
 }

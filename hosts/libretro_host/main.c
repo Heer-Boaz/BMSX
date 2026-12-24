@@ -295,10 +295,6 @@ int main(int argc, char** argv) {
 	if (!no_game && !game_path) {
 		usage(argv[0]);
 	}
-	if (clover.replay) {
-		fprintf(stderr, "[libretro-host] Clover rewind is not supported yet\n");
-		return 0;
-	}
 	if (use_control && (use_input_timeline || auto_timeline || paced_timeline)) {
 		host_fatal("--control and input timelines are separate input modes");
 	}
@@ -423,7 +419,7 @@ int main(int argc, char** argv) {
 	video_presenter_update_av_info(&av);
 	core_session_update_timing(&session, &av.timing);
 	video_presenter_activate_core_context();
-	if (clover_launch && !clover_load_state(&clover, core)) {
+	if (clover_launch && !clover_load_state(&clover, &session)) {
 		host_fatal("[libretro-host] Failed to load the Clover suspend point");
 	}
 	const uint64_t clover_start_ns = monotonic_ns();
@@ -624,7 +620,7 @@ int main(int argc, char** argv) {
 			session.shutdown_reason == BMSX_SHUTDOWN_REASON_EXIT_GAME &&
 			!g_signal_quit_requested)) {
 		const uint64_t save_start_ns = monotonic_ns();
-		if (!clover_save_state(&clover, core, (save_start_ns - clover_start_ns) / BMSX_HOST_NSEC_PER_SECOND)) {
+		if (!clover_save_state(&clover, &session, (save_start_ns - clover_start_ns) / BMSX_HOST_NSEC_PER_SECOND)) {
 			fprintf(stderr, "[libretro-host] Failed to save the Clover suspend point\n");
 			exit_status = 1;
 		} else if (clover.output_directory && !clover.demo) {

@@ -22,6 +22,7 @@ constexpr uint16_t menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr uint16_t menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
 BmsxInputLifecycleInterface inputLifecycle{};
+BmsxRewindRecordingInterface rewindRecording{};
 retro_keyboard_callback keyboardCallback{};
 std::string systemDirectory;
 std::string outputDirectory;
@@ -84,6 +85,8 @@ bool environment(unsigned command, void* data) {
 			*static_cast<bool*>(data) = variablesUpdated; variablesUpdated = false; return true;
 		case BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE:
 			inputLifecycle = *static_cast<BmsxInputLifecycleInterface*>(data); return true;
+		case BMSX_ENVIRONMENT_SET_REWIND_RECORDING_INTERFACE:
+			rewindRecording = *static_cast<BmsxRewindRecordingInterface*>(data); return true;
 		case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 			keyboardCallback = *static_cast<retro_keyboard_callback*>(data); return true;
 		case BMSX_ENVIRONMENT_GET_AUDIO_TRANSPORT_INTERFACE:
@@ -358,6 +361,33 @@ int main(int argc, char** argv) {
 		require(shutdowns == 3 && shutdownReasons == 2,
 			"frontends without the private reason still receive normal libretro shutdown");
 		buttons = 0; frame();
+		// Clover keeps the rewind recording with a suspend point and resumes in it from a new process.
+		for (int index = 0; index < 90; ++index) {
+			buttons = index % 20 < 10 ? 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT : 0; frame();
+		}
+		buttons = 0; frame();
+		const auto suspended = capture().machineState;
+		std::vector<bmsx::u8> recording(rewindRecording.size());
+		recording.resize(rewindRecording.save(recording.data()));
+		require(recording.size() > retro_serialize_size(), "a recording game hands over its earliest state and the input since");
+		retro_unload_game(); retro_deinit();
+		retro_init();
+		retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+		require(retro_load_game(&game), "recording cartridge admission failed");
+		require(rewindRecording.load(recording.data(), recording.size()), "a new session loads the recording");
+		require(capture().machineState.frameScheduler.lastTickSequence < suspended.frameScheduler.lastTickSequence,
+			"the recording starts before the suspended state");
+		for (int index = 0; index < 400 && capture().machineState.frameScheduler.lastTickSequence < suspended.frameScheduler.lastTickSequence; ++index) frame();
+		for (int index = 0; index < 4; ++index) frame();
+		// The recording ends at the last input boundary before the suspended state.
+		const auto replayed = capture().machineState;
+		require(replayed.frameScheduler.lastTickSequence == suspended.frameScheduler.lastTickSequence
+			&& replayed.schedulerNowCycles <= suspended.schedulerNowCycles
+			&& suspended.schedulerNowCycles - replayed.schedulerNowCycles < bmsx::PSX_MACHINE_SPEC.cpuFreqHz / 10,
+			"playing the recording arrives at the suspended tick and stays there");
+		press(1u << RETRO_DEVICE_ID_JOYPAD_START);
+		for (int index = 0; index < 4; ++index) frame();
+		require(!audioSuspended && capture().machineState.schedulerNowCycles > suspended.schedulerNowCycles, "accepting at the end continues live");
 		retro_unload_game(); retro_deinit();
 		std::cout << "RUNTIME-LIBRETRO-MENU-PAUSE:PASS\n";
 		std::cout << "RUNTIME-LIBRETRO-REWIND-ABI:PASS\n";
