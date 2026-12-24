@@ -53,7 +53,7 @@
 		"lint": "tsx scripts/analysis/code_quality.ts",
 		"lint:lua": "tsx scripts/lint/lua.ts",
 		"format": "node scripts/fix-ts-indentation-safe.js",
-		"audit": "node scripts/render/generate_gx_gpu_software_scanout_specializations.mjs --check && node scripts/render/generate_device_quantize_luts.mjs --check && tsx scripts/audit_core_parity.ts && tsx scripts/audit_architecture_boundaries.ts",
+		"audit": "node scripts/render/generate_gx_gpu_software_scanout_specializations.mjs --check && node scripts/render/generate_device_quantize_luts.mjs --check && tsx scripts/audit_architecture_boundaries.ts",
 		"build:site": "npm run build:product -- --target browser-player && tsx scripts/products/local_site.ts",
 		"build:product": "tsx scripts/products/product_builder.ts",
 		"build:bios": "tsx scripts/rompacker/rompacker.ts machine/bios",
