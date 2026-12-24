@@ -25,11 +25,12 @@ function parseOverride(text: string): [name: string, folder: string] {
 	return [text.slice(0, separator), text.slice(separator + 1)];
 }
 
-/** Run a dependency's own build. cross-spawn starts a script by its shebang on Windows too, which Node's own spawn does not. */
+/** Run the build a dependency brings: a step of the cart's build, which reports what stops it itself.
+ * cross-spawn starts a script by its shebang on Windows too, which Node's own spawn does not. */
 function runDependencyBuild({ name, program }: DependencyBuild, args: readonly string[]): void {
 	const result = spawnSync(program, args, { stdio: 'inherit' });
 	if (result.error) throw result.error;
-	if (result.status !== 0) throw new Error(`The build of ${name} failed.`);
+	if (result.status !== 0) throw new Error(`The cart's build stopped in the step that ${name} brings.`);
 }
 
 type BuildOptions = { projectRoot: string; optLevel: 0 | 1 | 2 | 3; verbose: boolean; force: boolean; outputDirectory: string };

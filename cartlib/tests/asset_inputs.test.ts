@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -28,4 +28,18 @@ test('GLTF buffers and images outside the resource root are captured before conv
 	assert.deepEqual(new Uint8Array(model.imageBuffers[0]), new Uint8Array([5, 6, 7, 8]));
 	assert.deepEqual(model.meshes[0].primitives[0].positions, vertices);
 	assert.notEqual((await captureAssetInputs(resources, { kind: 'filesystem' })).identity, inputs.identity);
+});
+
+test('a link in the resource root that leads nowhere is named with its target', async t => {
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-build-link-'));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const resources = join(root, 'res'), link = join(resources, 'generated'), target = join(root, 'dev', 'generated');
+	await mkdir(resources);
+	// A junction is the link Windows lets anyone make; elsewhere the type means nothing.
+	await symlink(target, link, 'junction');
+	await assert.rejects(captureAssetInputs(resources, { kind: 'filesystem' }),
+		(error: Error) => error.message.startsWith(`${link} is a link to ${target}`) && error.message.endsWith('which does not exist.'));
+	await mkdir(target, { recursive: true });
+	await writeFile(join(target, 'probe.bin'), 'probe');
+	assert.deepEqual((await captureAssetInputs(resources, { kind: 'filesystem' })).resourceFiles, [join(link, 'probe.bin')]);
 });

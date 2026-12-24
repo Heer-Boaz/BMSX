@@ -144,11 +144,11 @@ test('an override takes both the Lua and the build of a dependency from its fold
 	await writeFile(join(project, 'package.json'), JSON.stringify({ dependencies: { library: '*', second: '*' } }));
 	assert.match(build().text, /Both library and second bring a build/);
 	await writeFile(join(project, 'package.json'), manifest);
-	// The build of a dependency that fails stops the cart's.
+	// The build a dependency brings stops the cart's when it fails, as a step of the cart's build: the dependency is not what failed.
 	await writeFile(join(installed, 'build.js'), '#!/usr/bin/env node\nprocess.exit(1);\n');
 	const failed = build();
 	assert.notEqual(failed.status, 0);
-	assert.match(failed.text, /The build of library failed/);
+	assert.match(failed.text, /The cart's build stopped in the step that library brings/);
 });
 
 test('a project without a ROM manifest is a BIOS, which a cart can link against', async t => {

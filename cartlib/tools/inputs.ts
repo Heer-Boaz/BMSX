@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, readlink, stat } from 'node:fs/promises';
 import { extname, join, relative, resolve } from 'node:path';
 import { resolveReadPath, type FileAccess } from 'bmsx-sdk/scripts/lib/file_access';
 import { PROJECT_EXCLUDED_DIRECTORIES } from 'bmsx-sdk/toolchain/ts/lua/source_paths';
@@ -20,11 +20,21 @@ export type AssetInputs = {
 	readonly identity: string;
 };
 
+/** Whether a link leads to a directory. Of a link that leads nowhere the system's error names neither the link nor its target. */
+async function linksToDirectory(access: FileAccess, path: string): Promise<boolean> {
+	try {
+		return (await stat(resolveReadPath(access, path))).isDirectory();
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+		throw new Error(`${path} is a link to ${await readlink(path)}, which does not exist.`);
+	}
+}
+
 async function collect(access: FileAccess, directory: string, files: string[]): Promise<void> {
 	for (const entry of await readdir(resolveReadPath(access, directory), { withFileTypes: true })) {
 		if (PROJECT_EXCLUDED_DIRECTORIES.has(entry.name)) continue;
 		const path = join(directory, entry.name);
-		const isDirectory = entry.isSymbolicLink() ? (await stat(resolveReadPath(access, path))).isDirectory() : entry.isDirectory();
+		const isDirectory = entry.isSymbolicLink() ? await linksToDirectory(access, path) : entry.isDirectory();
 		if (isDirectory) await collect(access, path, files);
 		else if (!NOT_ASSETS.has(extname(entry.name).toLowerCase())) files.push(resolve(path));
 	}
