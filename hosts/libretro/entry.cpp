@@ -424,7 +424,7 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		"Record periodic checkpoints for rewind. Disabling recording does not disable save states.",
 		"host",
 		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
-		bmsx::PLATFORM_REWIND_RECORDING ? kToggleOn : kToggleOff
+		kToggleOn
 	},
 	{
 		kOptionGlesThreaded,

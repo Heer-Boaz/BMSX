@@ -103,8 +103,8 @@ entrypoint which `exec`s the shared custom host/core in `/root`, with GLES2 and
 its own save directory. Clover appends Nintendo-emulator state, transition and
 rollback arguments; the entrypoint passes them after `--clover`, where the host
 handles the suspend-point and transition paths separately from its own options.
-The launcher disables background rewind and selects exit for a long Select +
-Start press. The old
+The launcher selects exit for a long Select + Start press; rewind opens from
+the host menu. The old
 `/root/run.sh` is no longer needed by these menu entries and is left untouched.
 
 Only content whose SHA-256 differs is transferred or replaced. Transfers use
@@ -219,7 +219,7 @@ Options:
   ordinary throughput comparisons. This does not expose guest-function samples
   or host device timing.
 - `--rewind on|off`: sets the `bmsx_rewind_recording` core option. Automatic
-  recording defaults to off on SNES Mini and on elsewhere. Disabling it removes
+  recording defaults to on. Disabling it removes
   periodic rewind checkpoints and their history storage, not manual save states.
 - `--core-option bmsx_gles2_threaded on|off`: threaded GLES2 submission, which
   defaults to on on SNES Mini and off elsewhere.

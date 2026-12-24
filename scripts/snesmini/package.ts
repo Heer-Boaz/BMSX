@@ -44,7 +44,7 @@ function renderCloverLauncher(code: string, rom: string): string {
 	return '#!/bin/sh\n'
 		+ 'directory=$(dirname "$0")\ntrap \'\' HUP\nuistop || exit "$?"\n'
 		+ `/root/bmsx_libretro_host "$directory"/${quotePosixArgument(rom)} --core /root/bmsx_libretro.so --system-dir /root `
-		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --rewind off --core-option bmsx_gamepad_hold_action exit --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`
+		+ `--save-dir ${quotePosixArgument(`/var/saves/${code}`)} --backend gles2 --core-option bmsx_gamepad_hold_action exit --clover "$@" > ${quotePosixArgument(`/var/log/bmsx-${code}.log`)} 2>&1\n`
 		+ 'result=$?\nuistart\nexit "$result"\n';
 }
 

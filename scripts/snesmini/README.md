@@ -139,7 +139,7 @@ unsaved progress.
 
 ## Clover suspend points
 
-The Mini launcher disables background rewind recording and passes Clover's
+The Mini launcher passes Clover's
 suspend-point paths to the host. After RESET, press Down in the Clover menu and
 save the temporary point to a slot with Y. Select a saved point and press Start
 to resume the game. The host stores a compressed libretro state, a screenshot
@@ -148,7 +148,8 @@ and the accumulated playtime; Clover manages the slots.
 Holding Select and Start together on one controller for 500 ms exits the game
 through the same suspend-point path as RESET. A shorter press keeps the BMSX
 host-menu shortcut. This replaces the long-press rewind shortcut for Clover
-launches; standalone libretro hosts keep their existing shortcuts.
+launches, where rewind opens from the host menu; standalone libretro hosts keep
+their existing shortcuts.
 The two original Clovercon controllers are exposed on separate player ports,
 so buttons held on different players do not form a shortcut together.
 

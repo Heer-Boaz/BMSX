@@ -51,7 +51,7 @@ tar -C "$stage" -chf - . | ssh -o BatchMode=yes -o ConnectTimeout=10 -- "$target
     fi
     result=0
     ./host cart.rom --core ./core.so --system-dir ./system --save-dir ./save \
-        --backend gles2 --rewind off --input-timeline ./input.json --paced-timeline \
+        --backend gles2 --input-timeline ./input.json --paced-timeline \
         --timing-report --timing-warmup 1 >run.log 2>&1 || result=$?
     tar -cf - run.log screenshots
     exit "$result"

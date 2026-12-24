@@ -49,7 +49,7 @@ for spec in "$@"; do
     up "$set/$game.rom" "$game.rom"
     up "$set/$game.json" "$game.json"
     runs="$runs
-$env ./bmsx_libretro_host $game.rom --core ./libretro_bmsx.so --system-dir ./system --save-dir ./save --backend gles2 --rewind off --input-timeline $game.json --paced-timeline --timing-report --timing-warmup 1 --max-frames $frames > $game.log 2>&1; echo host_exit=\$? >> $game.log"
+$env ./bmsx_libretro_host $game.rom --core ./libretro_bmsx.so --system-dir ./system --save-dir ./save --backend gles2 --input-timeline $game.json --paced-timeline --timing-report --timing-warmup 1 --max-frames $frames > $game.log 2>&1; echo host_exit=\$? >> $game.log"
 done
 ssh_ "chmod +x $dir/bmsx_libretro_host; sync"
 
