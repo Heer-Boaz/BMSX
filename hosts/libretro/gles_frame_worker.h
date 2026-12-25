@@ -48,6 +48,7 @@ private:
 	static constexpr size_t SubmissionCommandLimit = 128;
 	void workerMain();
 	void executeFrame(f64 hostDeltaMs);
+	bool runToFramePhase();
 	void publishSnapshot();
 	void publishPresentation(i64 previousTickSequence);
 	Batch& acquireBatch();

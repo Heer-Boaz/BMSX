@@ -70,27 +70,36 @@ void GlesFrameWorker::publishSnapshot() {
 	m_runtime.machine.gxGpu.completePublishedCommands();
 }
 
+// A host call ends seven eighths into the guest frame. The guest's work after a
+// VBlank then overlaps the drawing of the frame that VBlank sealed, whatever the
+// cart's startup took. The last eighth keeps the next VBlank out of this call.
+bool GlesFrameWorker::runToFramePhase() {
+	auto& scheduler = m_runtime.frameScheduler;
+	const i64 phaseCycles = m_runtime.timing.cycleBudgetPerFrame * 7 / 8;
+	return scheduler.runCyclesToNextLogicalTick(m_runtime, phaseCycles - scheduler.remainingCycleBudget(m_runtime));
+}
+
 void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 	auto& gpu = m_runtime.machine.gxGpu;
 	publishSnapshot();
 	auto& scheduler = m_runtime.frameScheduler;
-	i64 presentedTickSequence = scheduler.lastTickSequence;
+	const i64 startTickSequence = scheduler.lastTickSequence;
+	i64 presentedTickSequence = startTickSequence;
 	bool framePublished = false;
-	bool tickCompleted = false;
-	if (m_singleGuestTick) tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, hostDeltaMs);
-	else scheduler.run(m_runtime, hostDeltaMs);
+	bool phaseGranted = false;
+	bool tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, hostDeltaMs);
 	for (;;) {
 		publishSnapshot();
-		if (!gpu.backendServicePending()) break;
 		const auto& output = gpu.readDeviceOutput();
-		// The guest may already be drawing the next frame. The frame sealed at
-		// the completed tick is presented before those commands reach VRAM; its
+		// The frame sealed at the completed tick is drawn while the guest works on
+		// the next one, and before the next one's commands reach VRAM. Its
 		// retirement can satisfy the drain that stopped the guest.
 		if (scheduler.lastTickSequence != presentedTickSequence && !gpu.backendSubmissionFencePending()) {
 			publishPresentation(presentedTickSequence);
 			presentedTickSequence = scheduler.lastTickSequence;
 			framePublished = true;
 		}
+		if (!gpu.backendServicePending() && !tickCompleted) break;
 		if (gpu.backendSubmissionFencePending()) {
 			waitConsumed(m_writeSequence);
 			gpu.completePublishedCommands();
@@ -116,8 +125,15 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 			gpu.completePublishedCommands();
 		}
 		scheduler.synchronizeBackendService(m_runtime);
-		if (!m_singleGuestTick) scheduler.run(m_runtime, 0.0);
-		else if (!tickCompleted) tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, 0.0);
+		const bool pastVblank = scheduler.lastTickSequence != startTickSequence;
+		if (pastVblank && m_singleGuestTick) {
+			tickCompleted = false;
+		} else if (pastVblank && !phaseGranted) {
+			phaseGranted = true;
+			tickCompleted = runToFramePhase();
+		} else {
+			tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, 0.0);
+		}
 	}
 	if (!framePublished || scheduler.lastTickSequence != presentedTickSequence) publishPresentation(presentedTickSequence);
 }

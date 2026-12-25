@@ -1,6 +1,8 @@
 #include "audio_output.h"
 
 #include "machine/devices/audio/controller.h"
+#include "machine/devices/audio/output_ring.h"
+#include "spec/audio/apu.h"
 #include "spec/bmsx/model.h"
 #include "spec/bmsx/timing.h"
 
@@ -58,6 +60,10 @@ void LibretroAudioOutput::collectFrame(AudioController& audioController) {
 		requestedFrames,
 		static_cast<i32>(m_sampleRate)
 	);
+	// A host call that moved the frame phase, or changed the refresh rate, made
+	// more sound than one frame. Half a frame covers the jitter; the rest is delay.
+	const size_t reserveFrames = static_cast<size_t>(APU_SAMPLE_RATE_HZ * m_frameTimeSec * 0.5);
+	while (ring.queuedFrames() > reserveFrames) ring.readFramePacked();
 }
 
 void LibretroAudioOutput::resizeFrameBuffer() {
