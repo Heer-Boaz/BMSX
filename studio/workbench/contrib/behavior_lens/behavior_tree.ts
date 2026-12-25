@@ -235,7 +235,7 @@ function appendBehaviorTreeChildren(
 			activeTables,
 		);
 		children.push(branch.source);
-		if (nodeType === 'weighted_random_selector') branches.push(branch);
+		branches.push(branch);
 	}
 }
 
@@ -325,7 +325,11 @@ function buildBehaviorTreeChoice(
 	if (!child) {
 		return createDynamicNode(context, file, path, 'choice without child', expression);
 	}
-	const weight = findNamedSourceField(choice, 'weight');
+	let worth: BehaviorTreeSourceChoice['worth'] = null;
+	for (const name of ['weight', 'utility'] as const) {
+		const field = findNamedSourceField(choice, name);
+		if (field !== null) worth = { name, field };
+	}
 	const childNode = buildBehaviorTreeNode(
 		context, choice.file,
 		appendBehaviorSourcePath(path, 'child'),
@@ -335,11 +339,11 @@ function buildBehaviorTreeChoice(
 	return createSourceNode(context, path, {
 		kind: 'section',
 		issues: choice.issues,
-		weight,
+		worth,
 		file: choice.file,
 		child: childNode,
 		label,
-		detail: weight ? `weight=${describeExpression(weight.value)}` : '',
+		detail: worth ? `${worth.name}=${describeExpression(worth.field.value)}` : '',
 		authoredRange: choice.file.chunk.locations.range(choice.table.span),
 		referenceRange: choice.referenceRange,
 		resolution: explicitNumericKey ? 'partial' : choice.resolution,

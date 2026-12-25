@@ -104,13 +104,30 @@ compile_by_type.random_selector = function(node, layout)
 	return selector_program.compile_random(layout, compile_children(node.children, layout))
 end
 
-compile_by_type.weighted_random_selector = function(node, layout)
-	local choices<const>, children<const> = node.choices, {}
+local compile_choices<const> = function(choices, layout)
+	local children<const> = {}
 	for index = 1, #choices do
 		children[index] = choices[index].child
 	end
-	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_children(children, layout)
-	return selector_program.compile_weighted_random(layout, evaluators, operands, resetters, branches, choices)
+	return compile_children(children, layout)
+end
+
+compile_by_type.weighted_random_selector = function(node, layout)
+	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_choices(node.choices, layout)
+	return selector_program.compile_weighted_random(layout, evaluators, operands, resetters, branches, node.choices)
+end
+
+compile_by_type.utility_selector = function(node, layout)
+	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_choices(node.choices, layout)
+	return selector_program.compile_utility(
+		layout,
+		evaluators,
+		operands,
+		resetters,
+		branches,
+		node.choices,
+		node.reconsider
+	)
 end
 
 local compile_simple_parallel_reset<const> = function(reset_main, reset_background, main_status_slot)

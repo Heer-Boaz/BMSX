@@ -2040,7 +2040,8 @@ have had their turn. The kinds of selectors differ only in their order:
 
 - `selector` follows the list, so the best comes first;
 - `random_selector` takes another order each time;
-- `weighted_random_selector` does so too, with some `choices` earlier than others.
+- `weighted_random_selector` does so too, with some `choices` earlier than others;
+- `utility_selector` starts with the choice that is worth most at that moment.
 
 ```lua
 {
@@ -2055,6 +2056,34 @@ have had their turn. The kinds of selectors differ only in their order:
 A choice with weight 6 comes twice as often as one with weight 3. A `consideration`
 multiplies the weight at the moment of choosing; it is only asked of a child that its
 decorators admit. Whether a child is possible at all is a matter for its decorators.
+
+In a `utility_selector` each choice has a function that says how much it is worth now:
+
+```lua
+{
+	type = 'utility_selector',
+	reconsider = { interval_ticks = 30, commitment = 1.25 },
+	choices = {
+		{ child = eat, utility = function(self) return self.hunger end },
+		{ child = sleep, utility = function(self) return self.tiredness end },
+		{ child = work, utility = function() return 0.4 end },
+	},
+}
+```
+
+The villager does what is most needed. The numbers are only compared with each other, so
+choose one scale for all choices, from 0. Zero is just little: whether the villager can eat
+at all, because there is food, is a matter for a decorator on `eat`. Of equals the first in
+the list wins.
+
+Without `reconsider` a choice runs until it is done. With it the selector chooses again
+every `interval_ticks` updates. The running choice then counts for `commitment` times its
+utility, or else a villager who is about as hungry as he is tired keeps walking to and fro
+between the table and the bed. `1` is no preference at all. What the villager leaves is
+broken off, as by `observer_aborts`. When something must not be broken off, keep that in
+the state machine or the action effect that does the work, and let the task of the new
+choice wait until its request is accepted. An action effect tells with `can_trigger`
+whether it can be used, without using it, which makes a good condition.
 
 So a task fails only when it makes sense to do something else instead. An attack that
 misses has been carried out: when the next attack must not follow at once, that task

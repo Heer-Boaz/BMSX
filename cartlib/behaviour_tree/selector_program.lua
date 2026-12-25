@@ -120,9 +120,9 @@ end
 
 -- The children that failed in this search, for the orders that do not follow the list.
 local compile_failures<const> = function(layout, child_count)
-	local memory_slot<const> = allocate_node_memory(layout)
+	local failures_slot<const> = allocate_node_memory(layout)
 	return function(execution_state, failed_child)
-		local has_failed<const> = execution_state[memory_slot]
+		local has_failed<const> = execution_state[failures_slot]
 		if failed_child == nil then
 			for child_index = 1, child_count do
 				has_failed[child_index] = false
@@ -131,7 +131,7 @@ local compile_failures<const> = function(layout, child_count)
 			has_failed[failed_child] = true
 		end
 		return has_failed
-	end
+	end, failures_slot
 end
 
 -- Each time another order, in which every child is as likely to be next.
@@ -193,6 +193,64 @@ function selector_program.compile_weighted_random(layout, evaluators, operands, 
 		return child_index
 	end
 	return compile_search(layout, evaluators, operands, resetters, next_child)
+end
+
+-- The choice with the highest `utility`: a function that says how much its child is worth
+-- now, from 0. Only a choice that its decorators admit is asked. Of equals the first one
+-- wins. With `reconsider` the selector chooses again every `interval_ticks` updates, and
+-- the running child counts for `commitment` times its utility and wins from an equal; it is
+-- not admitted again, that is up to its own observing decorators.
+function selector_program.compile_utility(layout, evaluators, operands, resetters, branches, choices, reconsider)
+	local child_count<const> = #evaluators
+	local note_failure<const>, failures_slot<const> = compile_failures(layout, child_count)
+	local find_best<const> = function(target, execution, has_failed, running_child, running_utility)
+		local best_child, best_utility = running_child, running_utility
+		for child_index = 1, child_count do
+			local branch<const> = branches[child_index]
+			if child_index ~= running_child and not has_failed[child_index]
+			and (not branch or branch.admits(target, execution)) then
+				local utility<const> = choices[child_index].utility(target, execution)
+				if best_child == nil or utility > best_utility then
+					best_child, best_utility = child_index, utility
+				end
+			end
+		end
+		return best_child
+	end
+	if reconsider == nil then
+		return compile_search(layout, evaluators, operands, resetters, function(
+			target,
+			execution,
+			execution_state,
+			failed_child
+		)
+			return find_best(target, execution, note_failure(execution_state, failed_child))
+		end)
+	end
+	local interval_ticks<const>, commitment<const> = reconsider.interval_ticks, reconsider.commitment
+	local remaining_slot<const> = allocate_slot(layout)
+	local keeps_awake<const> = {}
+	for child_index = 1, child_count do
+		keeps_awake[child_index] = true
+	end
+	return compile_search(layout, evaluators, operands, resetters, function(
+		target,
+		execution,
+		execution_state,
+		failed_child
+	)
+		execution_state[remaining_slot] = interval_ticks
+		return find_best(target, execution, note_failure(execution_state, failed_child))
+	end, function(target, execution, execution_state, running_child)
+		local remaining<const> = execution_state[remaining_slot] - 1
+		if remaining > 0 then
+			execution_state[remaining_slot] = remaining
+			return running_child
+		end
+		execution_state[remaining_slot] = interval_ticks
+		local utility<const> = choices[running_child].utility(target, execution)
+		return find_best(target, execution, execution_state[failures_slot], running_child, utility * commitment)
+	end, keeps_awake)
 end
 
 return selector_program

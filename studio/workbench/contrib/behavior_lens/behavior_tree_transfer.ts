@@ -125,7 +125,7 @@ function collectSubtreeLists(node: BehaviorTreeSourceNode, lists: Set<LuaTableCo
 	seen.add(node.table);
 	// Mirrors the actual node_program.lua dispatch, not a general-purpose BT catalog.
 	switch (node.nodeType) {
-		case 'sequence': case 'selector': case 'random_selector': case 'weighted_random_selector':
+		case 'sequence': case 'selector': case 'random_selector': case 'weighted_random_selector': case 'utility_selector':
 			if (node.branches.length !== 1) return false;
 			break;
 		case 'simple_parallel':

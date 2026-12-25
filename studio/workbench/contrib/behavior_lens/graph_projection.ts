@@ -108,11 +108,12 @@ export function projectBehaviorTreeGraph(
 						}
 						const details: BehaviorGraphDetail[] = [];
 						let label = 'CHOICE';
-						if (choice.weight !== null) {
-							const weight = describeExpression(choice.weight.value);
-								label += `  W=${uppercaseOutsideStrings(weight)}`;
-							details.push({ label: 'weight', description: weight, detail: 'CHOICE', range: choice.file.chunk.locations.range(choice.weight.value.span) });
-						} else label += '  W=?';
+						if (choice.worth !== null) {
+							const { name, field } = choice.worth;
+							const worth = describeExpression(field.value);
+							label += `  ${name.toUpperCase()}=${uppercaseOutsideStrings(worth)}`;
+							details.push({ label: name, description: worth, detail: 'CHOICE', range: choice.file.chunk.locations.range(field.value.span) });
+						}
 						if (choice.issues !== SourceTableIssue.None) label += ' ? SOURCE';
 						behavior(choice.child, node, label, entry.file.chunk.locations.range(entry.field.value.span), details, choice, member);
 					}

@@ -15,7 +15,8 @@ export type BehaviorTreeSourceChoice = BehaviorSourceNode & {
 	readonly kind: 'section';
 	readonly issues: SourceTableIssue;
 	readonly file: FileSemanticData;
-	readonly weight: LuaTableField | null;
+	/** What the selector compares its choices by. */
+	readonly worth: { readonly name: 'weight' | 'utility'; readonly field: LuaTableField } | null;
 	readonly child: BehaviorTreeSourceNode;
 };
 

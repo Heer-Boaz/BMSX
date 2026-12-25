@@ -116,6 +116,63 @@ return {
 				assert(update(tree) == failure and #thief.tried == 0)
 			end
 		end,
+		the_most_useful_child_that_works_is_chosen = function()
+			local choice<const> = function(name, need)
+				return {
+					utility = function(self) assert(self[need] ~= nil) return self[need] end,
+					child = { type = 'task', decorators = { {
+						type = 'condition', decorator = { evaluate = function(self) return self[need] ~= nil end },
+					} }, task = { execute = function(self)
+						self.doing = name
+						return self.fails ~= name and success or failure
+					end } },
+				}
+			end
+			local tree<const>, villager<const> = plant({ root = { type = 'utility_selector', choices = {
+				choice('eat', 'hunger'), choice('sleep', 'tiredness'), choice('work', 'duty'),
+			} } }, { hunger = 0.2, tiredness = 0.7, duty = 0.5 })
+			local does<const> = function(name)
+				villager.doing = nil
+				return update(tree) == success and villager.doing == name
+			end
+			assert(does('sleep'))
+			villager.fails = 'sleep'
+			assert(does('work'))
+			villager.hunger, villager.tiredness = 0.5, nil
+			assert(does('eat'))
+			villager.hunger, villager.duty = nil, 0
+			assert(does('work'))
+			villager.duty = nil
+			assert(update(tree) == failure)
+		end,
+		a_running_choice_is_left_for_one_that_is_enough_better = function()
+			local needs<const> = function(name) return function(self) return self[name] end end
+			local tree<const>, villager<const> = plant({ root = {
+				type = 'utility_selector', reconsider = { interval_ticks = 3, commitment = 1.5 },
+				choices = {
+					{ utility = needs('hunger'), child = work('eat') },
+					{ utility = needs('duty'), child = { type = 'timeline', timeline_id = 'work' } },
+				},
+			} }, { hunger = 0.2, duty = 0.4, stops = 0 })
+			villager.timelines = { play = function() end, stop = function() villager.stops = villager.stops + 1 end }
+			local wait<const> = function() for _ = 1, 3 do update(tree) end end
+			update(tree)
+			villager.hunger = 0.6
+			wait()
+			assert(villager.stops == 0)
+			villager.hunger = 0.7
+			update(tree)
+			update(tree)
+			assert(villager.stops == 0)
+			update(tree)
+			assert(villager.stops == 1 and villager.doing == 'eat')
+			villager.duty = 1
+			wait()
+			assert(not villager.aborts)
+			villager.hunger = 0.5
+			wait()
+			assert(villager.aborts == 1)
+		end,
 		a_better_branch_takes_over_as_soon_as_it_can = function()
 			local tree<const>, guard<const> = plant({ root = { type = 'selector', children = {
 				work('chase', { when('sees_thief', 'both') }), work('patrol'),
