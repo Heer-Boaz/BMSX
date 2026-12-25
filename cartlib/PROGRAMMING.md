@@ -2241,6 +2241,45 @@ length of the history. Keep a value for longer on the blackboard: where an enemy
 seen, for example, until the search is over. The same history serves a companion who walks
 the path of the player, with `ago(20)`, and the afterimages of a fast move.
 
+## An opponent who learns what comes next
+
+`cartlib/util/prediction` counts what happened and gives the chance of what comes next. The
+cart says what can happen and in which situation it is, from general to specific:
+
+```lua
+local thief<const> = prediction.new({ 'front', 'back', 'window' }, 0.9)
+
+thief:observe({ 'night', 'raining' }, 'window')
+local chances<const> = thief:expect({ 'night', 'raining' }) -- chances.window, chances.back, ...
+```
+
+A rainy night that the guard has not seen before starts from what he knows of nights, and
+that from what he knows of the thief at all. The more he has seen of a situation, the more it
+counts for itself, and it takes more where all kinds of things happen. That also keeps him
+careful: of three doors, one that was taken every time he looked has a chance of 66% after
+one night, and of 92% after five. Order the situation so that what matters most comes
+first. The moves of a player are such a situation too: `{ last_move, the_move_before }`.
+
+The second number of `new` is what an older observation still counts for with each new one in
+the same situation. With `0.9` it counts for half after 6.6 observations, for an opponent who
+adapts to a player who changes tactics. With `1` nothing is forgotten.
+
+The model does not choose. Ask what each answer is worth against everything that can come,
+times the chance of it, and give that to a `utility_selector`:
+
+```lua
+utility = function(self) -- of waiting at the window
+	local chances<const> = self.thief:expect(self.situation)
+	return chances.window * 10 - chances.back * 4 -- he gets away, with the silver
+end
+```
+
+An answer that costs much when it is wrong then needs a surer guess by itself. And a chance
+says what comes next, not that it comes now: let something that happens now, a sound or the
+start of a move, decide when the actor acts on it. `observe` what the actor has noticed, at
+the moment that he noticed it. `expect` fills the same table each time, so keep a value
+elsewhere when it must last longer.
+
 ## Dispatcher and clock integration
 
 These are library policies. A hardware-owning program can instead implement
