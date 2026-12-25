@@ -206,17 +206,22 @@ function actioneffect_component:commit_cooldown(id, payload, ...)
 	commit_effect_cooldown(effect, cooldown_ms)
 end
 
--- Admission stays separate from cooldown commitment and execution, matching
--- the component's public trigger phases. Scenario trace statements disappear
--- from ordinary builds, including their id/outcome arguments.
-local effect_allows<const> = function(effect, owner, id, payload, ...)
+-- Why an effect cannot be triggered now, or nil when it can. Admission stays
+-- separate from cooldown commitment and execution, so asking changes nothing.
+-- The world advances the cooldown clock once per admitted gameplay update.
+-- Cooldowns therefore need no component tick, stop with gameplay suspension and
+-- retain their meaning while their owner's space is inactive.
+local find_refusal<const> = function(effect, owner, payload, ...)
+	local cooldown_until_ms<const> = effect.cooldown_until_ms
+	if cooldown_until_ms ~= nil and world.gameplay_time_ms() < cooldown_until_ms then
+		return 'cooldown'
+	end
 	local definition<const> = effect.definition
 	local required_tags<const> = definition.required_tags
 	if required_tags then
 		for i = 1, #required_tags do
 			if not owner:has_tag(required_tags[i]) then
-				blua32.trace(owner.actioneffects, 'actioneffect.fact', 'trigger', id, 'required_tag_missing')
-				return false
+				return 'required_tag_missing'
 			end
 		end
 	end
@@ -224,8 +229,7 @@ local effect_allows<const> = function(effect, owner, id, payload, ...)
 	if blocked_tags then
 		for i = 1, #blocked_tags do
 			if owner:has_tag(blocked_tags[i]) then
-				blua32.trace(owner.actioneffects, 'actioneffect.fact', 'trigger', id, 'blocked_tag_present')
-				return false
+				return 'blocked_tag_present'
 			end
 		end
 	end
@@ -233,8 +237,7 @@ local effect_allows<const> = function(effect, owner, id, payload, ...)
 	if required_states then
 		for i = 1, #required_states do
 			if not owner.state_machines:matches_state(required_states[i]) then
-				blua32.trace(owner.actioneffects, 'actioneffect.fact', 'trigger', id, 'required_state_missing')
-				return false
+				return 'required_state_missing'
 			end
 		end
 	end
@@ -242,17 +245,15 @@ local effect_allows<const> = function(effect, owner, id, payload, ...)
 	if blocked_states then
 		for i = 1, #blocked_states do
 			if owner.state_machines:matches_state(blocked_states[i]) then
-				blua32.trace(owner.actioneffects, 'actioneffect.fact', 'trigger', id, 'blocked_state_present')
-				return false
+				return 'blocked_state_present'
 			end
 		end
 	end
 	local gate<const> = definition.can_trigger
 	if gate and not gate(owner, payload, ...) then
-		blua32.trace(owner.actioneffects, 'actioneffect.fact', 'trigger', id, 'custom_gate')
-		return false
+		return 'custom_gate'
 	end
-	return true
+	return nil
 end
 
 local execute_effect<const> = function(effect, owner, payload, ...)
@@ -275,24 +276,22 @@ local execute_effect<const> = function(effect, owner, payload, ...)
 	return true
 end
 
+-- Would `trigger` work now? For a computer player that chooses, or a button that
+-- shows whether it can be used.
+function actioneffect_component:can_trigger(id, payload, ...)
+	return find_refusal(self.effects[id], self.owner, payload, ...) == nil
+end
+
 function actioneffect_component:trigger(id, payload, ...)
 	local effect<const> = self.effects[id]
 	local owner<const> = self.owner
-	-- The world advances this clock once per admitted gameplay update. Cooldowns
-	-- therefore need no component tick, stop with gameplay suspension and retain
-	-- their meaning while their owner's space is inactive.
-	local current_time_ms<const> = world.gameplay_time_ms()
-	local cooldown_until_ms<const> = effect.cooldown_until_ms
-	if cooldown_until_ms ~= nil and current_time_ms < cooldown_until_ms then
-		blua32.trace(self, 'actioneffect.fact', 'trigger', id, 'cooldown')
-		return false
-	end
-	local definition<const> = effect.definition
-	if not effect_allows(effect, owner, id, payload, ...) then
+	local refusal<const> = find_refusal(effect, owner, payload, ...)
+	if refusal ~= nil then
+		blua32.trace(self, 'actioneffect.fact', 'trigger', id, refusal)
 		return false
 	end
 	local cooldown_ms<const> = calculate_effect_cooldown(effect, owner, payload, ...)
-	if definition.defer_cooldown_commit then
+	if effect.definition.defer_cooldown_commit then
 		effect.pending_cooldown_ms = cooldown_ms
 		effect.cooldown_pending = true
 	else
