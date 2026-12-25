@@ -1990,6 +1990,52 @@ as long as the others: `on_finished` runs one frame later, without another
 `apply`. A state's `update` still runs during that time. A `pingpong` playback
 holds its end frame for one more frame at each turn, also without another `apply`.
 
+## Command lists
+
+A command list holds GP0 packets until they go to the GPU in one ordered DMA
+transfer. A list is a block of static words: a `gx_command_list` record, then
+the packets. Its address is the list; there is no Lua object.
+
+```lua
+local list<const> = require('cartlib/gx/command_list')
+bss frame: word[4096]
+list.init(frame, #frame)
+
+list.begin(frame, gp0.draw_mode_blend_half, back_page)
+list.clear(frame, back_page, page_size, 0xff000000)
+list.rect(frame, 8, 8, 24, 24, 0xffffd866)
+list.submit_fenced(frame)
+```
+
+`init` runs once. `begin` starts a frame for a target page that the GPU already
+draws to (`gpu.draw_target`). `submit` sends the packets and empties the list,
+which then continues from the GPU state they leave; `submit_fenced` also
+returns only once the GPU has run them. `reserve(list, n)` submits first when
+`n` more words do not fit; the packet functions themselves do not check. A
+visual gets the world's list as the argument of its `draw`.
+
+Every function of `cartlib/gx/command_list` takes the list first, and is called
+directly: the module is a `module<const>`. `mode` and `polygon_mode` write a
+draw mode only when it differs from the list's; `origin(list, x, y)` moves 0, 0
+of what follows on the target page.
+
+Code that writes its own packets uses the record:
+
+```lua
+local record<const>: *gx_command_list = draw
+local packet<const>: *word = record.cursor
+packet[0] = gp0.draw_rectangle | color
+packet[1] = position
+packet[2] = size
+record.cursor = packet + 3 * sizeof(word)
+```
+
+`cursor` is the address of the next packet word and `limit` the address after
+the block. `draw_mode` and `drawing_offset` are what the GPU holds once the
+packets so far have run; code that writes a draw-mode word of its own also
+stores it in `draw_mode`. `target_x` and `target_y` are where 0, 0 lies in VRAM.
+After a `submit`, read `cursor` again.
+
 ## A 2D camera
 
 `camera_2d_component` is a visual that draws nothing. Everything after it in the visual

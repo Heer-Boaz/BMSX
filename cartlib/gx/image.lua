@@ -34,18 +34,18 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
 	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
-	if mode ~= draw.draw_mode then draw:mode(mode) end
-	local index<const> = draw.word_count
-	local words<const>: *word = draw.words
+	local list<const>: *gx_command_list = draw
+	if mode ~= list.draw_mode then command_list.mode(draw, mode) end
+	local words<const>: *word = list.cursor
 	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_rectangle | 0x00808080
+		words[0] = gp0.draw_raw_textured_rectangle | 0x00808080
 	else
-		words[index] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
+		words[0] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
 	end
-	words[index + 1] = gp0.projected_xy(x, y)
-	words[index + 2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
-	words[index + 3] = gp0.pair16(width, height)
-	draw.word_count = index + 4
+	words[1] = gp0.projected_xy(x, y)
+	words[2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
+	words[3] = gp0.pair16(width, height)
+	list.cursor = words + 4 * sizeof(word)
 end
 
 function image.draw(address, draw, x, y, color, flip_flags, blend_mode, clut)
@@ -61,23 +61,23 @@ function image.draw_quad(address, draw,
 	local origin<const> = page.clut + source.uv0
 	local u<const>, v<const> = origin & 255, (origin >> 8) & 255
 	local mode<const> = page.mode | blend_mode
-	gp0.polygon_mode(draw, mode)
-	local index<const> = draw.word_count
-	local words<const>: *word = draw.words
+	command_list.polygon_mode(draw, mode)
+	local list<const>: *gx_command_list = draw
+	local words<const>: *word = list.cursor
 	if (color & 0x00ffffff) == 0x00ffffff then
-		words[index] = gp0.draw_raw_textured_quad | 0x00808080
+		words[0] = gp0.draw_raw_textured_quad | 0x00808080
 	else
-		words[index] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
+		words[0] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
 	end
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
-	words[index + 3] = gp0.projected_xy(x1, y1)
-	words[index + 4] = gp0.uv_texpage(u + u1, v + v1, mode)
-	words[index + 5] = gp0.projected_xy(x2, y2)
-	words[index + 6] = gp0.uv(u + u2, v + v2)
-	words[index + 7] = gp0.projected_xy(x3, y3)
-	words[index + 8] = gp0.uv(u + u3, v + v3)
-	draw.word_count = index + 9
+	words[1] = gp0.projected_xy(x0, y0)
+	words[2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
+	words[3] = gp0.projected_xy(x1, y1)
+	words[4] = gp0.uv_texpage(u + u1, v + v1, mode)
+	words[5] = gp0.projected_xy(x2, y2)
+	words[6] = gp0.uv(u + u2, v + v2)
+	words[7] = gp0.projected_xy(x3, y3)
+	words[8] = gp0.uv(u + u3, v + v3)
+	list.cursor = words + 9 * sizeof(word)
 end
 
 function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend_mode, clut)
@@ -90,5 +90,24 @@ function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, colo
 		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend_mode, clut)
 end
 
-image.blit = command_list.blit
+-- The producer chooses the opcode. Only variable rectangles carry a size.
+function image.blit(address, draw, x, y)
+	local source<const>: *gx_image = address
+	local page<const>: *gx_page = source.page
+	local list<const>: *gx_command_list = draw
+	local mode<const> = page.mode
+	if mode ~= list.draw_mode then command_list.mode(draw, mode) end
+	local words<const>: *word = list.cursor
+	local command<const> = source.command
+	words[0] = command
+	words[1] = gp0.projected_xy(x, y)
+	words[2] = source.uv0 + page.clut
+	if command == (gp0.draw_raw_textured_rectangle | 0x00808080) then
+		words[3] = source.size
+		list.cursor = words + 4 * sizeof(word)
+	else
+		list.cursor = words + 3 * sizeof(word)
+	end
+end
+
 return image

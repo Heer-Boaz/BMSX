@@ -285,7 +285,7 @@ function model_batch:submit(draw)
 		self.sorted = true
 	end
 	if not self.has_textures then
-		draw:triangle_words_batch(self.commands, self.xy0, self.xy1, self.xy2, sorted_order, count)
+		command_list.triangle_words_batch(draw, self.commands, self.xy0, self.xy1, self.xy2, sorted_order, count)
 		return
 	end
 	-- Preserve the global depth order while admitting only the next material
@@ -297,10 +297,10 @@ function model_batch:submit(draw)
 		local last = first
 		while last < count and self.textures[sorted_order[last+1]] == texture do last = last+1 end
 		if texture == nil then
-			draw:triangle_words_batch(self.commands, self.xy0, self.xy1, self.xy2, sorted_order, last, first)
+			command_list.triangle_words_batch(draw, self.commands, self.xy0, self.xy1, self.xy2, sorted_order, last, first)
 		else
 			local slot<const> = atlas.load_model(texture)
-			draw:textured_triangle_words_batch(self.commands, self.xy0, self.xy1, self.xy2,
+			command_list.textured_triangle_words_batch(draw, self.commands, self.xy0, self.xy1, self.xy2,
 				self.uv0, self.uv1, self.uv2, sorted_order, first, last, gp0.direct16_draw_mode(slot.x, slot.y, gp0.draw_mode_blend_half))
 		end
 		first = last+1

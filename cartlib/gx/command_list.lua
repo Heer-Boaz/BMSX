@@ -1,26 +1,25 @@
+module<const>
 local dma<const> = require('cartlib/dma')
 local gp0<const> = require('cartlib/gx/gp0')
 local round<const> = require('cartlib/gx/round')
-local gx_gpu<const> = require('cartlib/gx/gpu')
-local irq<const> = require('cartlib/irq')
-local irq_source<const> = require('cartlib/irq/source')
-
-local gpu_completion_sequence = 0
-
-local on_gpu_irq<const> = function()
-	gpu_completion_sequence = gpu_completion_sequence + 1
-	gx_gpu.ack_irq()
-end
-
-local init_gpu_irq<const> = function()
-	irq.register(irq_source.gpu, on_gpu_irq)
-end
-init_gpu_irq()
-
-local draw_list<const> = {}
-draw_list.__index = draw_list
+local fence<const> = require('cartlib/gx/fence')
 
 local command_list<const> = {}
+
+-- A command list is one block of static words: this record, then its packets.
+-- cursor is the address of the next packet word, limit the address after the
+-- block. draw_mode and drawing_offset are what the GPU holds once the packets
+-- written so far have run.
+struct gx_command_list
+	cursor: word
+	limit: word
+	draw_mode: word
+	drawing_offset: word
+	page_x: word
+	page_y: word
+	target_x: word
+	target_y: word
+end
 
 -- GP0 textured-rectangle packets are written through a forward cursor. The
 -- named layout keeps packet structure explicit while constant field offsets
@@ -45,6 +44,12 @@ struct gp0_rectangle_packet
 	size: word
 end
 
+struct gp0_line_packet
+	command: word
+	position0: word
+	position1: word
+end
+
 struct gp0_quad_packet
 	command: word
 	position0: word
@@ -60,6 +65,15 @@ struct gp0_triangle_packet
 	position2: word
 end
 
+struct gp0_gouraud_triangle_packet
+	command: word
+	position0: word
+	color1: word
+	position1: word
+	color2: word
+	position2: word
+end
+
 struct gp0_textured_triangle_packet
 	command: word
 	position0: word
@@ -70,9 +84,6 @@ struct gp0_textured_triangle_packet
 	uv2: word
 end
 
-local textured_rectangle_packet_size<const> = sizeof(gp0_textured_rectangle_packet)
-local fixed_textured_rectangle_packet_size<const> = sizeof(gp0_fixed_textured_rectangle_packet)
-local rectangle_packet_size<const> = sizeof(gp0_rectangle_packet)
 local neutral_texture_color<const> = 0x00808080
 local fixed_blit_commands<const> = {
 	[gp0.rectangle_size_1x1] = gp0.draw_raw_textured_rectangle_1x1 | neutral_texture_color,
@@ -80,127 +91,148 @@ local fixed_blit_commands<const> = {
 	[gp0.rectangle_size_16x16] = gp0.draw_raw_textured_rectangle_16x16 | neutral_texture_color,
 }
 
-function command_list.submit(draw)
-	if draw.word_count == 0 then
+-- The block is the caller's: `bss frame: word[4096]`, then init(frame, #frame).
+-- DMA may split the ordered word stream anywhere; GP0 retains packet assembly
+-- across ingress bursts.
+function command_list.init(list, word_count)
+	local record<const>: *gx_command_list = list
+	record.cursor = list + sizeof(gx_command_list)
+	record.limit = list + word_count * sizeof(word)
+end
+
+-- The GPU already draws at the target page; the list starts from that state.
+function command_list.begin(list, draw_mode, target_origin)
+	local record<const>: *gx_command_list = list
+	local first<const>: *word = list + sizeof(gx_command_list)
+	*first = gp0.draw_mode | draw_mode
+	record.cursor = first + sizeof(word)
+	record.draw_mode = draw_mode
+	local target_x<const> = target_origin & 0x0000ffff
+	local target_y<const> = target_origin >> 16
+	record.page_x = target_x
+	record.page_y = target_y
+	record.target_x = target_x
+	record.target_y = target_y
+	record.drawing_offset = gp0.drawing_offset_word(target_x, target_y)
+end
+
+-- The packets go to the GPU in order; the list is empty again and continues
+-- from the GPU state they leave behind.
+function command_list.submit(list)
+	local record<const>: *gx_command_list = list
+	local first<const> = list + sizeof(gx_command_list)
+	local cursor<const> = record.cursor
+	if cursor == first then
 		return
 	end
 	dma.wait0_idle()
 	dma.wait1_idle()
-	dma.copy_to_gp0(draw.words, draw.word_count)
+	dma.copy_to_gp0(first, (cursor - first) >> 2)
 	dma.wait0_idle()
-	draw.word_count = 0
+	record.cursor = first
 end
 
--- The caller owns the packet storage capacity. DMA may split the ordered
--- word stream anywhere; GP0 retains packet assembly across ingress bursts.
-function command_list.new(words, word_capacity)
-	return setmetatable({
-		words = words,
-		word_capacity = word_capacity,
-		word_count = 0,
-		draw_mode = gp0.draw_mode_blend_half,
-	}, draw_list)
+-- Makes room for word_count more words: when they do not fit, what the list
+-- holds goes to the GPU first.
+function command_list.reserve(list, word_count)
+	local record<const>: *gx_command_list = list
+	if record.cursor + word_count * sizeof(word) > record.limit then
+		command_list.submit(list)
+	end
 end
 
-function command_list.begin(draw, draw_mode, target_origin)
-	local words<const>: *word = draw.words
-	words[0] = gp0.draw_mode | draw_mode
-	draw.word_count = 1
-	draw.draw_mode = draw_mode
-	local target_x<const> = target_origin & 0x0000ffff
-	local target_y<const> = target_origin >> 16
-	draw.page_x = target_x
-	draw.page_y = target_y
-	draw.target_x = target_x
-	draw.target_y = target_y
-	local drawing_offset<const> = gp0.drawing_offset_word(target_x, target_y)
-	draw.base_drawing_offset = drawing_offset
-	draw.drawing_offset = drawing_offset
+-- Returns once the GPU has run every packet.
+function command_list.submit_fenced(list)
+	local record<const>: *gx_command_list = list
+	command_list.reserve(list, 1)
+	local cursor<const>: *word = record.cursor
+	*cursor = gp0.irq_request
+	record.cursor = cursor + sizeof(word)
+	local passed<const> = fence.passed()
+	command_list.submit(list)
+	fence.wait(passed)
 end
 
 -- What follows is drawn with 0, 0 at this point of the target page.
-function draw_list:origin(x, y)
-	local target_x<const>, target_y<const> = self.page_x + round(x), self.page_y + round(y)
-	self.target_x = target_x
-	self.target_y = target_y
+function command_list.origin(list, x, y)
+	local record<const>: *gx_command_list = list
+	local target_x<const>, target_y<const> = record.page_x + round(x), record.page_y + round(y)
+	record.target_x = target_x
+	record.target_y = target_y
 	local drawing_offset<const> = gp0.drawing_offset_word(target_x, target_y)
-	if drawing_offset == self.drawing_offset then return end
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = drawing_offset
-	self.word_count = index + 1
-	self.base_drawing_offset = drawing_offset
-	self.drawing_offset = drawing_offset
+	if drawing_offset == record.drawing_offset then return end
+	local cursor<const>: *word = record.cursor
+	*cursor = drawing_offset
+	record.cursor = cursor + sizeof(word)
+	record.drawing_offset = drawing_offset
 end
 
-function command_list.submit_fenced(draw)
-	if draw.word_count == draw.word_capacity then
-		command_list.submit(draw)
-	end
-	local index<const> = draw.word_count
-	local words<const>: *word = draw.words
-	words[index] = gp0.irq_request
-	draw.word_count = index + 1
-	local completion_sequence<const> = gpu_completion_sequence
-	command_list.submit(draw)
-	while gpu_completion_sequence == completion_sequence do
-		await interrupt
-	end
-end
-
-function draw_list:clear(origin_word, size_word, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.fill_rectangle | gp0.argb_to_rgb(color)
-	words[index + 1] = origin_word
-	words[index + 2] = size_word
-	self.word_count = index + 3
-end
-
-function draw_list:mode(draw_mode)
-	if draw_mode == self.draw_mode then
+function command_list.mode(list, draw_mode)
+	local record<const>: *gx_command_list = list
+	if draw_mode == record.draw_mode then
 		return
 	end
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.draw_mode | draw_mode
-	self.word_count = index + 1
-	self.draw_mode = draw_mode
+	local cursor<const>: *word = record.cursor
+	*cursor = gp0.draw_mode | draw_mode
+	record.cursor = cursor + sizeof(word)
+	record.draw_mode = draw_mode
 end
 
-function draw_list:texture_window(window_word)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.texture_window | window_word
-	self.word_count = index + 1
+-- A textured polygon latches the page, format and blend from UV1.
+-- Only a change outside those bits needs a preceding E1 command.
+function command_list.polygon_mode(list, draw_mode)
+	local record<const>: *gx_command_list = list
+	local current<const> = record.draw_mode
+	if current == draw_mode then return end
+	if ((current ~ draw_mode) & ~0x09ff) ~= 0 then
+		command_list.mode(list, draw_mode)
+	else
+		record.draw_mode = draw_mode
+	end
 end
 
-function draw_list:mask(mode_word)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.mask_bit_mode | mode_word
-	self.word_count = index + 1
+function command_list.texture_window(list, window_word)
+	local record<const>: *gx_command_list = list
+	local cursor<const>: *word = record.cursor
+	*cursor = gp0.texture_window | window_word
+	record.cursor = cursor + sizeof(word)
 end
 
-local emit_rect_color<const> = function(self, opcode, x0, y0, x1, y1, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1 - x0, y1 - y0)
-	self.word_count = index + 3
+function command_list.mask(list, mode_word)
+	local record<const>: *gx_command_list = list
+	local cursor<const>: *word = record.cursor
+	*cursor = gp0.mask_bit_mode | mode_word
+	record.cursor = cursor + sizeof(word)
 end
 
-function draw_list:rect(x0, y0, x1, y1, color)
-	emit_rect_color(self, gp0.draw_rectangle, x0, y0, x1, y1, color)
+function command_list.clear(list, origin_word, size_word, color)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_rectangle_packet = record.cursor
+	packet.command = gp0.fill_rectangle | gp0.argb_to_rgb(color)
+	packet.position = origin_word
+	packet.size = size_word
+	record.cursor = packet + sizeof(gp0_rectangle_packet)
+end
+
+local emit_rect_color<const> = function(list, opcode, x0, y0, x1, y1, color)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_rectangle_packet = record.cursor
+	packet.command = opcode | gp0.argb_to_rgb(color)
+	packet.position = gp0.projected_xy(x0, y0)
+	packet.size = gp0.projected_xy(x1 - x0, y1 - y0)
+	record.cursor = packet + sizeof(gp0_rectangle_packet)
+end
+
+function command_list.rect(list, x0, y0, x1, y1, color)
+	emit_rect_color(list, gp0.draw_rectangle, x0, y0, x1, y1, color)
 end
 
 -- Horizontal rectangle spans retain one origin, height and color while their
 -- producer supplies dense integral geometry views. The shared command word is encoded
 -- once and the packet cursor advances without per-rectangle method dispatch.
-function draw_list:horizontal_rect_span(indices, count, y_offsets, widths, x, y, height, color)
-	local words<const>: *word = self.words
-	local target: *word = words + self.word_count * sizeof(word)
+function command_list.horizontal_rect_span(list, indices, count, y_offsets, widths, x, y, height, color)
+	local record<const>: *gx_command_list = list
+	local target: *word = record.cursor
 	local command<const> = gp0.draw_rectangle | gp0.argb_to_rgb(color)
 	local base_position<const> = gp0.projected_xy(x, y)
 	local position_x<const> = base_position & 0x0000ffff
@@ -213,76 +245,91 @@ function draw_list:horizontal_rect_span(indices, count, y_offsets, widths, x, y,
 		packet.command = command
 		packet.position = position_x | ((position_y + y_offsets[item_index]) << 16)
 		packet.size = (width & 0x0000ffff) | size_y
-		target = target + rectangle_packet_size
+		target = target + sizeof(gp0_rectangle_packet)
 	end
-	self.word_count = (target - words) >> 2
+	record.cursor = target
 end
 
-function draw_list:semitransparent_rect(x0, y0, x1, y1, color)
-	emit_rect_color(self, gp0.draw_semitransparent_rectangle, x0, y0, x1, y1, color)
+function command_list.semitransparent_rect(list, x0, y0, x1, y1, color)
+	emit_rect_color(list, gp0.draw_semitransparent_rectangle, x0, y0, x1, y1, color)
 end
 
-function draw_list:line(x0, y0, x1, y1, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.draw_line | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1, y1)
-	self.word_count = index + 3
-end
-
-local emit_quad_color<const> = function(self, opcode, x0, y0, x1, y1, x2, y2, x3, y3, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = opcode | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1, y1)
-	words[index + 3] = gp0.projected_xy(x2, y2)
-	words[index + 4] = gp0.projected_xy(x3, y3)
-	self.word_count = index + 5
-end
-
-function draw_list:quad(x0, y0, x1, y1, x2, y2, x3, y3, color)
-	emit_quad_color(self, gp0.draw_quad, x0, y0, x1, y1, x2, y2, x3, y3, color)
-end
-
-function draw_list:semitransparent_quad(x0, y0, x1, y1, x2, y2, x3, y3, color)
-	emit_quad_color(self, gp0.draw_semitransparent_quad, x0, y0, x1, y1, x2, y2, x3, y3, color)
-end
-
-function draw_list:triangle(x0, y0, x1, y1, x2, y2, color)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.draw_triangle | gp0.argb_to_rgb(color)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.projected_xy(x1, y1)
-	words[index + 3] = gp0.projected_xy(x2, y2)
-	self.word_count = index + 4
+function command_list.line(list, x0, y0, x1, y1, color)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_line_packet = record.cursor
+	packet.command = gp0.draw_line | gp0.argb_to_rgb(color)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	record.cursor = packet + sizeof(gp0_line_packet)
 end
 
 -- GTE SXY words and an already prepared GP0 command retain their native form.
 -- Polygon packets share the same ordered word stream as other GP0 commands.
-function draw_list:triangle_words(command_word, sxy0_word, sxy1_word, sxy2_word)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = command_word
-	words[index + 1] = sxy0_word
-	words[index + 2] = sxy1_word
-	words[index + 3] = sxy2_word
-	self.word_count = index + 4
+function command_list.triangle_words(list, command_word, sxy0_word, sxy1_word, sxy2_word)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_triangle_packet = record.cursor
+	packet.command = command_word
+	packet.position0 = sxy0_word
+	packet.position1 = sxy1_word
+	packet.position2 = sxy2_word
+	record.cursor = packet + sizeof(gp0_triangle_packet)
+end
+
+function command_list.quad_words(list, command_word, sxy0_word, sxy1_word, sxy2_word, sxy3_word)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_quad_packet = record.cursor
+	packet.command = command_word
+	packet.position0 = sxy0_word
+	packet.position1 = sxy1_word
+	packet.position2 = sxy2_word
+	packet.position3 = sxy3_word
+	record.cursor = packet + sizeof(gp0_quad_packet)
+end
+
+function command_list.triangle(list, x0, y0, x1, y1, x2, y2, color)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_triangle_packet = record.cursor
+	packet.command = gp0.draw_triangle | gp0.argb_to_rgb(color)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	record.cursor = packet + sizeof(gp0_triangle_packet)
+end
+
+function command_list.quad(list, x0, y0, x1, y1, x2, y2, x3, y3, color)
+	command_list.quad_words(list, gp0.draw_quad | gp0.argb_to_rgb(color),
+		gp0.projected_xy(x0, y0), gp0.projected_xy(x1, y1), gp0.projected_xy(x2, y2), gp0.projected_xy(x3, y3))
+end
+
+function command_list.semitransparent_quad(list, x0, y0, x1, y1, x2, y2, x3, y3, color)
+	command_list.quad_words(list, gp0.draw_semitransparent_quad | gp0.argb_to_rgb(color),
+		gp0.projected_xy(x0, y0), gp0.projected_xy(x1, y1), gp0.projected_xy(x2, y2), gp0.projected_xy(x3, y3))
+end
+
+function command_list.gouraud_triangle(list, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+	local record<const>: *gx_command_list = list
+	local packet<const>: *gp0_gouraud_triangle_packet = record.cursor
+	packet.command = gp0.draw_gouraud_triangle | gp0.argb_to_rgb(color0)
+	packet.position0 = gp0.projected_xy(x0, y0)
+	packet.color1 = gp0.argb_to_rgb(color1)
+	packet.position1 = gp0.projected_xy(x1, y1)
+	packet.color2 = gp0.argb_to_rgb(color2)
+	packet.position2 = gp0.projected_xy(x2, y2)
+	record.cursor = packet + sizeof(gp0_gouraud_triangle_packet)
 end
 
 -- The sorted batch already owns native command/SXY words. Submit the earlier
 -- prefix before filling retained storage from offset zero. Every run completes
 -- its RAM reads before storage reuse; GPU mode and drawing offset remain in
 -- the ordered stream.
-function draw_list:triangle_words_batch(commands, xy0, xy1, xy2, order, count, first)
+function command_list.triangle_words_batch(list, commands, xy0, xy1, xy2, order, count, first)
 	if count == 0 then
 		return
 	end
-	command_list.submit(self)
-	local words<const>: *word = self.words
-	local triangles_per_run<const> = self.word_capacity >> 2
+	command_list.submit(list)
+	local record<const>: *gx_command_list = list
+	local words<const> = list + sizeof(gx_command_list)
+	local triangles_per_run<const> = (record.limit - words) // sizeof(gp0_triangle_packet)
 	first = first or 1
 	while first <= count do
 		local last = first + triangles_per_run - 1
@@ -297,19 +344,19 @@ function draw_list:triangle_words_batch(commands, xy0, xy1, xy2, order, count, f
 			packet.position2 = xy2[triangle]
 			target = target + sizeof(gp0_triangle_packet)
 		end
-		self.word_count = (last - first + 1) << 2
-		command_list.submit(self)
+		record.cursor = target
+		command_list.submit(list)
 		first = last + 1
 	end
 end
 
 -- Integer samples on the top edge cover [left, right). The opposite
 -- edge at y+1 is excluded, so a single triangle fills the whole span.
-function command_list.textured_span(draw, command, mode, clut, left, right, y, u0, u1, v)
-	if draw.word_count + 8 > draw.word_capacity then command_list.submit(draw) end
-	gp0.polygon_mode(draw, mode)
-	local at<const> = draw.word_count
-	local packet<const>: *gp0_textured_triangle_packet = draw.words + at * sizeof(word)
+function command_list.textured_span(list, command, mode, clut, left, right, y, u0, u1, v)
+	local record<const>: *gx_command_list = list
+	command_list.reserve(list, 8)
+	command_list.polygon_mode(list, mode)
+	local packet<const>: *gp0_textured_triangle_packet = record.cursor
 	local position<const> = gp0.pair16(left, y)
 	local uv<const> = gp0.uv(u0, v)
 	packet.command = command
@@ -319,79 +366,43 @@ function command_list.textured_span(draw, command, mode, clut, left, right, y, u
 	packet.uv1 = gp0.uv_texpage(u1, v, mode)
 	packet.position2 = position + 0x10000
 	packet.uv2 = uv
-	draw.word_count = at + 7
+	record.cursor = packet + sizeof(gp0_textured_triangle_packet)
 end
 
 -- Page-local UV words and one admitted Direct16 page. Stream seven-word
 -- packets through retained storage without face objects or transport padding.
-function draw_list:textured_triangle_words_batch(commands, xy0, xy1, xy2, uv0, uv1, uv2, order, first, last, draw_mode)
+function command_list.textured_triangle_words_batch(list, commands, xy0, xy1, xy2, uv0, uv1, uv2, order, first, last, draw_mode)
 	if first > last then return end
-	command_list.submit(self)
-	gp0.polygon_mode(self, draw_mode)
+	command_list.submit(list)
+	command_list.polygon_mode(list, draw_mode)
+	local record<const>: *gx_command_list = list
+	local last_packet<const> = record.limit - sizeof(gp0_textured_triangle_packet)
+	local target: *word = record.cursor
 	for index = first, last do
-		if self.word_count + 7 > self.word_capacity then command_list.submit(self) end
-		local at<const> = self.word_count
-		local packet<const>: *gp0_textured_triangle_packet = self.words + at * sizeof(word)
+		if target > last_packet then
+			record.cursor = target
+			command_list.submit(list)
+			target = record.cursor
+		end
+		local packet<const>: *gp0_textured_triangle_packet = target
 		local face<const> = order[index]
 		packet.command = commands[face]
 		packet.position0, packet.uv0 = xy0[face], uv0[face]
 		packet.position1, packet.uv1 = xy1[face], uv1[face] | (draw_mode << 16)
 		packet.position2, packet.uv2 = xy2[face], uv2[face]
-		self.word_count = at + 7
+		target = target + sizeof(gp0_textured_triangle_packet)
 	end
-	command_list.submit(self)
-end
-
-function draw_list:quad_words(command_word, sxy0_word, sxy1_word, sxy2_word, sxy3_word)
-	local index<const> = self.word_count
-	local packet<const>: *gp0_quad_packet = self.words + index * sizeof(word)
-	packet.command = command_word
-	packet.position0 = sxy0_word
-	packet.position1 = sxy1_word
-	packet.position2 = sxy2_word
-	packet.position3 = sxy3_word
-	self.word_count = index + 5
-end
-
-function draw_list:gouraud_triangle(x0, y0, color0, x1, y1, color1, x2, y2, color2)
-	local index<const> = self.word_count
-	local words<const>: *word = self.words
-	words[index] = gp0.draw_gouraud_triangle | gp0.argb_to_rgb(color0)
-	words[index + 1] = gp0.projected_xy(x0, y0)
-	words[index + 2] = gp0.argb_to_rgb(color1)
-	words[index + 3] = gp0.projected_xy(x1, y1)
-	words[index + 4] = gp0.argb_to_rgb(color2)
-	words[index + 5] = gp0.projected_xy(x2, y2)
-	self.word_count = index + 6
-end
-
--- The producer chooses the opcode. Only variable rectangles carry a size.
-function command_list.blit(address, draw, x, y)
-	local source<const>: *gx_image = address
-	local page<const>: *gx_page = source.page
-	local mode<const> = page.mode
-	if mode ~= draw.draw_mode then draw:mode(mode) end
-	local at<const> = draw.word_count
-	local packet<const>: *gp0_textured_rectangle_packet = draw.words + at * sizeof(word)
-	local command<const> = source.command
-	packet.command = command
-	packet.position = gp0.projected_xy(x, y)
-	packet.uv = source.uv0 + page.clut
-	if command == (gp0.draw_raw_textured_rectangle | neutral_texture_color) then
-		packet.size = source.size
-		draw.word_count = at + 4
-	else
-		draw.word_count = at + 3
-	end
+	record.cursor = target
+	command_list.submit(list)
 end
 
 -- Producer-split surfaces retain one ordered source list with integral offsets.
 -- Emit that list through one packet cursor so large surfaces do not redispatch
 -- through the ordinary single-image blit path for every texture-page tile.
-function command_list.blit_offset_span(draw, sources, x, y, color)
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode = draw.draw_mode
+function command_list.blit_offset_span(list, sources, x, y, color)
+	local record<const>: *gx_command_list = list
+	local target: *word = record.cursor
+	local draw_mode = record.draw_mode
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local base_y<const> = base_position >> 16
@@ -420,20 +431,22 @@ function command_list.blit_offset_span(draw, sources, x, y, color)
 			| (((base_y + (*offset >> 16)) & 0x0000ffff) << 16)
 		packet.uv = source.uv0 + page.clut
 		packet.size = source.size
-		target = target + textured_rectangle_packet_size
+		target = target + sizeof(gp0_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
-	draw.draw_mode = draw_mode
+	record.cursor = target
+	record.draw_mode = draw_mode
 end
 
+-- The span writers below are the draw method of a glyph line:
+-- line:draw(list, x, y, color).
 -- Text layout retains their dense source view and integral x offsets. Round the
 -- translated span origin once; adding an integral glyph offset preserves the
 -- exact GP0 coordinate word without repeating coordinate conversion per glyph.
-function command_list.blit_span(glyphs, draw, x, y, color)
+function command_list.blit_span(glyphs, list, x, y, color)
+	local record<const>: *gx_command_list = list
 	local x_offsets<const> = glyphs.x_offsets
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode = draw.draw_mode
+	local target: *word = record.cursor
+	local draw_mode = record.draw_mode
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
@@ -457,17 +470,17 @@ function command_list.blit_span(glyphs, draw, x, y, color)
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
 		packet.uv = source.uv0 + page.clut
 		packet.size = source.size
-		target = target + textured_rectangle_packet_size
+		target = target + sizeof(gp0_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
-	draw.draw_mode = draw_mode
+	record.cursor = target
+	record.draw_mode = draw_mode
 end
 
-local blit_fixed_span<const> = function(glyphs, draw, x, y, color)
+local blit_fixed_span<const> = function(glyphs, list, x, y, color)
+	local record<const>: *gx_command_list = list
 	local x_offsets<const> = glyphs.x_offsets
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode = draw.draw_mode
+	local target: *word = record.cursor
+	local draw_mode = record.draw_mode
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
 	local position_y<const> = base_position & 0xffff0000
@@ -493,27 +506,27 @@ local blit_fixed_span<const> = function(glyphs, draw, x, y, color)
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
 		packet.uv = source.uv0 + page.clut
-		target = target + fixed_textured_rectangle_packet_size
+		target = target + sizeof(gp0_fixed_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
-	draw.draw_mode = draw_mode
+	record.cursor = target
+	record.draw_mode = draw_mode
 end
 
 -- Fonts with variable glyph dimensions still retain one draw mode per span.
 -- Keep that shape separate so fixed-size fonts do not reload size state for
 -- every packet and variable-size fonts do not gain a per-glyph mode branch.
-function command_list.blit_uniform_draw_mode_span(glyphs, draw, x, y, color)
+function command_list.blit_uniform_draw_mode_span(glyphs, list, x, y, color)
+	local record<const>: *gx_command_list = list
 	local x_offsets<const> = glyphs.x_offsets
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
+	local target: *word = record.cursor
 	local uniform<const>: *gx_image = glyphs[1]
 	local page<const>: *gx_page = uniform.page
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
-	if draw_mode ~= draw.draw_mode then
+	if draw_mode ~= record.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
-		draw.draw_mode = draw_mode
+		record.draw_mode = draw_mode
 	end
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
@@ -531,25 +544,25 @@ function command_list.blit_uniform_draw_mode_span(glyphs, draw, x, y, color)
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
 		packet.uv = source.uv0 + clut
 		packet.size = source.size
-		target = target + textured_rectangle_packet_size
+		target = target + sizeof(gp0_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
+	record.cursor = target
 end
 
 -- All glyphs in this span point at the same live page. Eviction and
 -- relocation change that page's words, never its identity.
-function command_list.blit_uniform_span(glyphs, draw, x, y, color)
+function command_list.blit_uniform_span(glyphs, list, x, y, color)
+	local record<const>: *gx_command_list = list
 	local x_offsets<const> = glyphs.x_offsets
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
+	local target: *word = record.cursor
 	local uniform<const>: *gx_image = glyphs[1]
 	local page<const>: *gx_page = uniform.page
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
-	if draw_mode ~= draw.draw_mode then
+	if draw_mode ~= record.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
-		draw.draw_mode = draw_mode
+		record.draw_mode = draw_mode
 	end
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
@@ -568,23 +581,23 @@ function command_list.blit_uniform_span(glyphs, draw, x, y, color)
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
 		packet.uv = source.uv0 + clut
 		packet.size = size_word
-		target = target + textured_rectangle_packet_size
+		target = target + sizeof(gp0_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
+	record.cursor = target
 end
 
-local blit_fixed_uniform_span<const> = function(glyphs, draw, x, y, color)
+local blit_fixed_uniform_span<const> = function(glyphs, list, x, y, color)
+	local record<const>: *gx_command_list = list
 	local x_offsets<const> = glyphs.x_offsets
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
+	local target: *word = record.cursor
 	local uniform<const>: *gx_image = glyphs[1]
 	local page<const>: *gx_page = uniform.page
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
-	if draw_mode ~= draw.draw_mode then
+	if draw_mode ~= record.draw_mode then
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
-		draw.draw_mode = draw_mode
+		record.draw_mode = draw_mode
 	end
 	local base_position<const> = gp0.projected_xy(x, y)
 	local base_x<const> = base_position & 0x0000ffff
@@ -603,9 +616,9 @@ local blit_fixed_uniform_span<const> = function(glyphs, draw, x, y, color)
 		packet.command = command
 		packet.position = position_y | ((base_x + x_offsets[glyph_index]) & 0x0000ffff)
 		packet.uv = source.uv0 + clut
-		target = target + fixed_textured_rectangle_packet_size
+		target = target + sizeof(gp0_fixed_textured_rectangle_packet)
 	end
-	draw.word_count = (target - words) >> 2
+	record.cursor = target
 end
 
 function command_list.span_writer(address, uniform_size, uniform_page)
@@ -652,7 +665,7 @@ local emit_single_domain_tile_rows<const> = function(
 					packet.command = fixed_command
 					packet.position = position_words[source_index]
 					packet.uv = uv_words[source_index]
-					cursor = cursor + fixed_textured_rectangle_packet_size
+					cursor = cursor + sizeof(gp0_fixed_textured_rectangle_packet)
 				end
 			else
 				local size_words<const> = row.size_words
@@ -668,7 +681,7 @@ local emit_single_domain_tile_rows<const> = function(
 					packet.position = position_words[source_index]
 					packet.uv = uv_words[source_index]
 					packet.size = size_words[source_index]
-					cursor = cursor + textured_rectangle_packet_size
+					cursor = cursor + sizeof(gp0_textured_rectangle_packet)
 				end
 			end
 		end
@@ -723,14 +736,14 @@ local emit_multi_domain_tile_rows<const> = function(
 			packet.position = position_words[source_index]
 			packet.uv = uv_words[source_index]
 			packet.size = size_words[source_index]
-			cursor = cursor + textured_rectangle_packet_size
+			cursor = cursor + sizeof(gp0_textured_rectangle_packet)
 		end
 	end
 	return cursor, drawing_offset, draw_mode
 end
 
 function command_list.tile_layer(
-	draw,
+	list,
 	rows,
 	row_count,
 	first_visible_column,
@@ -740,16 +753,17 @@ function command_list.tile_layer(
 	origin_x,
 	origin_y
 )
-	local words<const>: *word = draw.words
-	local target: *word = words + draw.word_count * sizeof(word)
-	local draw_mode = draw.draw_mode
-	local drawing_offset = draw.drawing_offset
-	local offset_y<const> = draw.target_y + origin_y
+	local record<const>: *gx_command_list = list
+	local target: *word = record.cursor
+	local draw_mode = record.draw_mode
+	local base_drawing_offset<const> = record.drawing_offset
+	local drawing_offset = base_drawing_offset
+	local offset_y<const> = record.target_y + origin_y
 	local first_coordinate_domain<const> = ((first_visible_column - 1) // coordinate_domain_columns) + 1
 	local last_coordinate_domain<const> = ((last_visible_column - 1) // coordinate_domain_columns) + 1
 	if first_coordinate_domain == last_coordinate_domain then
 		local domain_first_column<const> = ((first_coordinate_domain - 1) * coordinate_domain_columns) + 1
-		local offset_x<const> = draw.target_x + origin_x
+		local offset_x<const> = record.target_x + origin_x
 			+ ((domain_first_column - first_visible_column) * tile_size)
 		local next_drawing_offset<const> = gp0.drawing_offset_word(round(offset_x), round(offset_y))
 		if next_drawing_offset ~= drawing_offset then
@@ -773,20 +787,18 @@ function command_list.tile_layer(
 			first_visible_column,
 			coordinate_domain_columns,
 			tile_size,
-			draw.target_x + origin_x,
+			record.target_x + origin_x,
 			offset_y,
 			drawing_offset,
 			draw_mode
 		)
 	end
-	local base_drawing_offset<const> = draw.base_drawing_offset
 	if drawing_offset ~= base_drawing_offset then
 		*target = base_drawing_offset
 		target = target + sizeof(word)
 	end
-	draw.word_count = (target - words) >> 2
-	draw.draw_mode = draw_mode
-	draw.drawing_offset = base_drawing_offset
+	record.cursor = target
+	record.draw_mode = draw_mode
 end
 
 -- Read an aligned directory of byte offsets into immutable fixed-cell rows.
@@ -821,7 +833,7 @@ function command_list.prepare_fixed_tile_tape(storage, tape, directory, row_coun
 				packet.command = fixed_command
 				packet.position = position
 				packet.uv = uvs[ordinal]
-				cursor = cursor + fixed_textured_rectangle_packet_size
+				cursor = cursor + sizeof(gp0_fixed_textured_rectangle_packet)
 				position = position + tile_size
 			end
 			index = end_index + 1
@@ -834,17 +846,18 @@ end
 -- Append into the existing ordered frame, not a separate GPU submission.
 -- The active draw page supplies the offset, and the caller retains the body
 -- unchanged until the DMA COPY has finished reading it.
-function command_list.append_fixed_tile_tape(draw, body, count, final_draw_mode, origin_x, origin_y)
-	local words<const>: *word = draw.words
-	local cursor: *word = words + draw.word_count * sizeof(word)
-	local offset<const> = gp0.drawing_offset_word(round(draw.target_x + origin_x), round(draw.target_y + origin_y))
-	if offset ~= draw.drawing_offset then
+function command_list.append_fixed_tile_tape(list, body, count, final_draw_mode, origin_x, origin_y)
+	local record<const>: *gx_command_list = list
+	local cursor: *word = record.cursor
+	local base_drawing_offset<const> = record.drawing_offset
+	local offset<const> = gp0.drawing_offset_word(round(record.target_x + origin_x), round(record.target_y + origin_y))
+	if offset ~= base_drawing_offset then
 		*cursor = offset
 		cursor = cursor + sizeof(word)
 	end
 	if count ~= 0 then
 		local source: *word = body
-		if *source == (gp0.draw_mode | draw.draw_mode) then
+		if *source == (gp0.draw_mode | record.draw_mode) then
 			source = source + sizeof(word)
 			count = count - 1
 		end
@@ -852,15 +865,13 @@ function command_list.append_fixed_tile_tape(draw, body, count, final_draw_mode,
 		dma.copy_ram_words(source, cursor, count)
 		dma.wait0_idle()
 		cursor = cursor + count * sizeof(word)
-		draw.draw_mode = final_draw_mode
+		record.draw_mode = final_draw_mode
 	end
-	local base_drawing_offset<const> = draw.base_drawing_offset
 	if offset ~= base_drawing_offset then
 		*cursor = base_drawing_offset
 		cursor = cursor + sizeof(word)
 	end
-	draw.word_count = (cursor - words) >> 2
-	draw.drawing_offset = base_drawing_offset
+	record.cursor = cursor
 end
 
 return command_list

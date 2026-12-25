@@ -1,6 +1,7 @@
 local image<const> = require('cartlib/gx/image')
 local font_catalog<const> = require('cartlib/text/font_catalog')
 local gp0<const> = require('cartlib/gx/gp0')
+local command_list<const> = require('cartlib/gx/command_list')
 local gx_vram<const> = require('cartlib/gx/vram')
 local visual_2d_component<const> = require('cartlib/component/visual_2d_component')
 local affine2<const> = require('cartlib/math/affine2')
@@ -309,7 +310,7 @@ function text_component:draw_visual(draw)
 				for glyph_index = 1, line_length do
 					local glyph<const>: *gx_image = line[glyph_index]
 					local glyph_x<const> = line_x + x_offsets[glyph_index]
-					draw:rect(glyph_x, line_y, glyph_x + (glyph.size & 0xffff), line_y + (glyph.size >> 16), background_color)
+					command_list.rect(draw, glyph_x, line_y, glyph_x + (glyph.size & 0xffff), line_y + (glyph.size >> 16), background_color)
 				end
 			end
 			if line_offsets == nil then

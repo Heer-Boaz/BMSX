@@ -6,18 +6,18 @@ import { numberToHost } from 'bmsx-machine/machine/cpu/values/value';
 import type { ValueSlots } from 'bmsx-machine/machine/cpu/values/value_slots';
 import { INSTRUCTION_BYTES } from 'bmsx-spec/blua32/instruction_format';
 import { Bc } from 'bmsx-spec/blua32/bytecode';
-import { blua32FunctionIndexAtPc } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
+import { GX_GPU_GP0_DRAWING_OFFSET } from 'bmsx-spec/gx/gp0';
 import type { ResourceDomain } from '../../../common/resource';
 import type { Blua32ToolingImage } from 'bmsx-sdk/toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc } from 'bmsx-sdk/toolchain/ts/rompack/blua32_symbols';
-import type { DecodedInstruction } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
+import { blua32FunctionIndexAtPc, type DecodedInstruction } from 'bmsx-sdk/toolchain/ts/rompack/disassembler';
 import { bindFunctionInstructions } from '../../../runtime/instruction_probe';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { ActorRenderGeometry, type ActorVisualKind } from './render_geometry';
 
 const CALLS = new Set([Bc.CALL, Bc.CALLM]);
-// TSETS A,B,C: B[kgc(C)] = A.
-const STORES = new Set([Bc.TSETS]);
+// STW A,B,C: memory[B + C] = A.
+const STORES = new Set([Bc.STW]);
 const RETURNS = new Set([Bc.RETM, Bc.RET, Bc.RET0, Bc.RET1]);
 const VISUALS = [
 	['cartlib/component/surface_component', 'surface_component.draw_visual', 'surface'],
@@ -63,14 +63,16 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		}
 		const stores = bindFunctionInstructions(image, 'cartlib/gx/command_list', 'command_list.begin', STORES)!;
 		for (const [pc, instruction] of stores) {
-			const layout = image.layout, key = layout.functions[blua32FunctionIndexAtPc(layout, pc)].kgc[instruction.c];
-			if (layout.strings.get(key) !== 'drawing_offset') continue;
+			// begin is inlined where it is called: its stores then lie in the build
+			// itself, or in the function the build was inlined into.
 			const chain = blua32InlineCallSitesAtPc(symbols, image.layout.header.textAddress, instruction.pc);
-			this.stores.set(pc, { instruction, inBuild: chain.some(site => site.calleeFunctionId === buildId) });
+			const inBuild = metadata.functionIds[blua32FunctionIndexAtPc(image.layout, pc)] === buildId
+				|| chain.some(site => site.calleeFunctionId === buildId);
+			this.stores.set(pc, { instruction, inBuild });
 			this.points[domain + 1].add(pc);
 		}
 		// World.render's physical RET follows every streamed submission, including
-		// an empty final buffer. A word_count store is not a render-completion boundary.
+		// an empty final buffer. A cursor store is not a render-completion boundary.
 		const returns = bindFunctionInstructions(image, 'cartlib/world/world', 'world.render', RETURNS)!;
 		for (const pc of returns.keys()) { this.completions.add(pc); this.points[domain + 1].add(pc); }
 	}
@@ -113,9 +115,12 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 		}
 		const store = this.stores.get(pc);
 		if (store === undefined) return;
+		// Of the words begin stores, the drawing offset the list starts from is
+		// the GP0 command that carries the target page.
+		const word = numberToHost(registers.get(store.instruction.a));
+		if (word >>> 24 !== GX_GPU_GP0_DRAWING_OFFSET) return;
 		if (!this.insideBuild(store.inBuild)) return;
-		const draw = registers.get(store.instruction.b);
-		const x = numberToHost(this.guest.readStringMember(draw, 'target_x')), y = numberToHost(this.guest.readStringMember(draw, 'target_y'));
+		const x = word & 0x7ff, y = (word >>> 11) & 0x7ff;
 		let page: RenderPage | undefined;
 		for (let i = 0; i < this.pages.length; i++) if (this.pages[i].x === x && this.pages[i].y === y) { page = this.pages[i]; break; }
 		if (page === undefined) { page = { x, y, order: 0, ready: false, geometry: new ActorRenderGeometry() }; this.pages.push(page); }

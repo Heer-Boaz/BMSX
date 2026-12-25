@@ -9,15 +9,18 @@ local sprite<const> = require('cartlib/component/sprite_component')
 -- `wide` is 300x8: 256 columns on the first texture page and 44 on the second.
 prefab.define({ def_id = 'cartlib_test.wide', class = object_2d, x = 10, y = 20,
 	components = { sprite.factory({ imgid = rom.image_wide }) } })
-bss packets: word[32]
+bss draw: word[40]
 
 -- Every drawn rectangle as 'x+width@u', where u is the first texture column.
 local rectangles<const> = function(visual)
-	local draw<const> = commands.new(packets, 32)
+	commands.init(draw, #draw)
 	visual:draw(draw)
+	local list<const>: *gx_command_list = draw
+	local packets<const>: *word = draw + sizeof(gx_command_list)
+	local count<const> = (list.cursor - packets) >> 2
 	local found = ''
 	local index = 0
-	while index < draw.word_count do
+	while index < count do
 		if packets[index] >> 24 == gp0.draw_raw_textured_rectangle >> 24 then
 			found = found .. (packets[index + 1] & 0xffff) .. '+' .. (packets[index + 3] & 0xffff)
 				.. '@' .. (packets[index + 2] & 0xff) .. ' '
@@ -50,9 +53,10 @@ return {
 			draws(visual, '10+20@4 ')
 			visual:clear_region()
 			visual:set_presentation_basis(2, 0, 0, 1)
-			local draw<const> = commands.new(packets, 32)
+			commands.init(draw, #draw)
 			visual:draw(draw)
-			assert(draw.word_count >= 18, 'two scaled quads')
+			local list<const>: *gx_command_list = draw
+			assert(list.cursor - draw - sizeof(gx_command_list) >= 18 * sizeof(word), 'two scaled quads')
 			world.clear()
 		end,
 	},

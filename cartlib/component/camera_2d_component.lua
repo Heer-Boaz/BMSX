@@ -8,6 +8,7 @@
 -- GP0 keeps 11 signed bits of a coordinate, so both the seen world and the owner's
 -- position have to stay within -1024 and 1023.
 local affine2<const> = require('cartlib/math/affine2')
+local command_list<const> = require('cartlib/gx/command_list')
 local resolve<const> = require('cartlib/world/spatial_hierarchy').resolve
 local visual_component<const> = require('cartlib/component/visual_component')
 local shallow_copy<const> = table.copy
@@ -40,7 +41,7 @@ end
 function camera_2d_component:look(draw)
 	local spatial<const>, rate<const> = self.owner, self.rate
 	resolve(spatial)
-	draw:origin(self.shift_x - spatial.wox * rate, self.shift_y - spatial.woy * rate)
+	command_list.origin(draw, self.shift_x - spatial.wox * rate, self.shift_y - spatial.woy * rate)
 end
 
 return camera_2d_component
