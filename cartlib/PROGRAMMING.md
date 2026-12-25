@@ -308,6 +308,32 @@ when selecting pages and splitting rectangles. The helper's alignments are not
 extra GPU alignment rules or image dimensions. The upload still uses
 `word_width × height`.
 
+A texture is in VRAM only between its load and its eviction. Outside that
+time each of its pages holds `gp0.absent_draw_mode` in `page.mode`: from
+power-on, where the linker puts it, and again after an eviction or
+`atlas.release_cached()`, when `atlas.placement_revision` also advances. The
+value lies above the fourteen mode bits that GP0 reads. The cartlib draw
+routines and `command_list.mode` refuse it with an error; a routine that is
+given an image names its texture. GP0 itself ignores the bit, so code that
+writes its own draw-mode words compares `page.mode` with
+`gp0.absent_draw_mode` first.
+Load the texture before drawing from it. A page that a cart fills in itself
+for a texture the atlas never loads keeps whatever the cart writes.
+
+GP0 runs in order: an upload issued now lands before the packets a command
+list still holds. `atlas.load` and `atlas.load_model` therefore refuse a
+texture that needs an upload while any list holds unsent packets. Submit the
+list first; `image.acquire` and the model batch do this themselves. A list
+holds its packets until it is submitted or `command_list.discard` drops them.
+After a discard the GPU no longer holds what the list assumes: `begin` the
+list again before drawing.
+
+`atlas.allocate` and `atlas.release_cached` only change who owns which part of
+VRAM; they upload nothing and are not refused. `atlas.allocate` hands out a
+surface that the cart fills with its own GP0 uploads, and may evict textures
+to make room for it. The cart orders those uploads against its own packets:
+submit the list before writing texels that packets in it still read.
+
 #### Library upload boundary
 
 The `cartlib/gx/imgdec` operation is

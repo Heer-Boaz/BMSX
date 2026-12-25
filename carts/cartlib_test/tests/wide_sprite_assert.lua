@@ -3,6 +3,8 @@ local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local object_2d<const> = require('cartlib/world/object_2d')
 local commands<const> = require('cartlib/gx/command_list')
+local atlas<const> = require('cartlib/gx/atlas')
+local vram<const> = require('cartlib/gx/vram')
 local gp0<const> = require('cartlib/gx/gp0')
 local sprite<const> = require('cartlib/component/sprite_component')
 
@@ -41,6 +43,8 @@ return {
 	kind = 'unit',
 	tests = {
 		a_sprite_draws_an_image_wider_than_a_texture_page = function()
+			vram.configure(2)
+			atlas.load(rom.texture_wide)
 			local visual<const> = world.spawn('cartlib_test.wide', {}):get_component(sprite)
 			draws(visual, '10+256@0 266+44@0 ')
 			visual.flip_h = true

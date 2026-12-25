@@ -10,8 +10,7 @@ import {
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
 } from '../tools/gx_texture_codec';
-import { gxImagePage } from '../tools/gp0_encode';
-import { GX_GPU_TEXTURE_MODE_PALETTE4, GX_GPU_TEXTURE_MODE_PALETTE8, GX_GPU_TEXTURE_MODE_DIRECT16 } from 'bmsx-sdk/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE4 } from 'bmsx-sdk/spec/gx/gp0';
 import { assetPreview } from '../tools/rominspector/asset_view';
 import { decodeImgDecStream, encodeImgDecStream } from '../tools/imgdec_codec';
 import { createTextureAtlases, generateRomAssets, getResourcesList, parseAudioMeta, parseImageMeta } from '../tools/convert';
@@ -254,10 +253,4 @@ test('a packed cart texture resolves through the ROM loader and inspector', asyn
 	assert.ok(loadedFirst.collision_bin_start !== undefined);
 	assert.equal(Object.hasOwn(loadedFirst.imgmeta, 'hitpolygons'), false);
 	assert.ok(firstView.previewSections[1].rgba.some(channel => channel !== 0));
-});
-
-test('GX image pages address the second column in units of 64 VRAM words', () => {
-	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE4, 256, 768), 0x811);
-	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_PALETTE8, 256, 768), 0x892);
-	assert.equal(gxImagePage(GX_GPU_TEXTURE_MODE_DIRECT16, 256, 768), 0x914);
 });

@@ -89,6 +89,7 @@ return {
 			list.cursor = packets
 			affine.repeated_image(draw, sprite, 0, 0, 8, 0, 1, 0, 0, 1, 0, 0, 0xffffff)
 			assert(packets[2] == pages[1].clut + sprite.uv0 and packets[8] == 0x870a)
+			commands.discard(draw)
 
 			local row<const> = row_packets.new()
 			row.cell_size_word, row.source_count, row.mirror_stride = sprite.size, 2, 2

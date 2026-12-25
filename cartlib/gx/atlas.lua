@@ -1,4 +1,5 @@
 local gp0<const> = require('cartlib/gx/gp0')
+local command_list<const> = require('cartlib/gx/command_list')
 local imgdec<const> = require('cartlib/gx/imgdec')
 local vram<const> = require('cartlib/gx/vram')
 
@@ -8,17 +9,6 @@ local newest_resident
 local texture_page_span<const> = gp0.texture_page_span
 local palette4_page_word_span<const> = texture_page_span >> 2
 local palette4_clut_word_count<const> = 16
-
-struct gx_texture
-	stream: word
-	stream_words: word
-	mode: word
-	word_width: word
-	height: word
-	texture_words: word
-	clut_words: word
-	page_count: word
-end
 
 struct gx_page_placement
 	page: word
@@ -66,10 +56,24 @@ local retain_recently_used<const> = function(slot)
 	newest_resident = slot
 end
 
+-- Draw code reads a texture's pages without asking the atlas. Mark them, so
+-- that a draw from the texture names it instead of showing its successor.
 local evict<const> = function(slot)
 	unlink_resident(slot)
-	atlas.residents[slot.id] = nil
+	local id<const> = slot.id
+	atlas.residents[id] = nil
 	slot.id = nil
+	if slot.paged then
+		slot.paged = nil
+		local texture<const>: *gx_texture = id
+		local placement: *gx_page_placement = id + sizeof(gx_texture)
+		for _ = 1, texture.page_count do
+			local page<const>: *gx_page = placement.page
+			page.mode = gp0.absent_draw_mode
+			placement = placement + sizeof(gx_page_placement)
+		end
+		atlas.placement_revision = atlas.placement_revision + 1
+	end
 	if slot.rows then
 		vram.release(slot.rows)
 		slot.rows = nil
@@ -135,6 +139,9 @@ function atlas.load_model(id)
 		retain_recently_used(resident)
 		return resident
 	end
+	if command_list.unsent() then
+		error('A model texture cannot be loaded while a command list holds unsent packets: submit the list first.')
+	end
 	local image<const>: *model_texture = id
 	local width<const>, height<const> = image.width, image.height
 	local slot<const> = allocate(id, width, height, texture_page_span)
@@ -147,6 +154,10 @@ function atlas.load(id)
 	if resident then
 		retain_recently_used(resident)
 		return resident
+	end
+	if command_list.unsent() then
+		error("GX texture '" .. gp0.texture_name(id) .. "' cannot be loaded while a command list holds unsent packets: "
+			.. 'submit the list first, as image.acquire does.')
 	end
 	local texture<const>: *gx_texture = id
 	local width<const>, height<const> = texture.word_width, texture.height
@@ -170,6 +181,7 @@ function atlas.load(id)
 		slot = allocate(id, width, height, texture_page_span)
 	end
 
+	slot.paged = true
 	-- Publish before starting asynchronous IMGDEC. Cached packets only
 	-- become stale if a live page word actually changed.
 	local placement: *gx_page_placement = id + sizeof(gx_texture)

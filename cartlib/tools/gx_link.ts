@@ -3,16 +3,16 @@ import { GX_GPU_TEXTURE_MODE_PALETTE8 } from 'bmsx-sdk/spec/gx/gp0';
 import type { ProgramDataObject, ProgramObjectDataSection, ProgramStorageReloc } from 'bmsx-sdk/toolchain/ts/lua/compiler/program_object';
 import { romAssetSymbolName } from './asset_symbols';
 import type { RomAsset } from './assets';
-import { gxImageBlitCommand, gxImagePage, gxImageUv } from './gp0_encode';
+import { gxImageBlitCommand, gxImageUv } from './gp0_encode';
 
-// The records cartlib reads: gx_image (cartlib/gx/gp0.lua), gx_texture and
+// The records cartlib reads: gx_image and gx_texture (cartlib/gx/gp0.lua),
 // gx_page_placement (cartlib/gx/atlas.lua). An image's symbol names its
 // gx_image record, a texture's its gx_texture record.
 type Section = { bytes: number; symbols: ProgramObjectDataSection['symbols']; words: [offset: number, value: number][]; blobs: [offset: number, bytes: Uint8Array][] };
 type Ref = { section: Section; symbol: number };
 type Word = number | Ref;
 type Page = { x: number; y: number; row: number; ref: Ref | null };
-type Texture = { asset: RomAsset; pages: Map<number, Page>; payload: Ref | null; desc: Ref | null };
+type Texture = { asset: RomAsset; pages: Map<number, Page>; payload: Ref | null; label: Ref | null; desc: Ref | null };
 
 function reserve(section: Section, name: string, byteCount: number): Ref {
 	const offset = (section.bytes + 3) & ~3;
@@ -22,15 +22,15 @@ function reserve(section: Section, name: string, byteCount: number): Ref {
 }
 
 /** One object holding every GX image and texture of a ROM: payloads and records in rodata, texture pages in data
- * (a page records the VRAM slot its texture occupies). None without images. A page belongs to its texture, not to
- * the physical VRAM slot it currently occupies. */
+ * (a page records the VRAM slot its texture occupies, or that it has none: no texture is in VRAM at power-on).
+ * None without images. A page belongs to its texture, not to the physical VRAM slot it currently occupies. */
 export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObject[] {
 	const rodata: Section = { bytes: 0, symbols: [], words: [], blobs: [] };
 	const data: Section = { bytes: 0, symbols: [], words: [], blobs: [] };
 	const relocs: ProgramStorageReloc[] = [];
 	const textures = new Map<string, Texture>();
 	const images: { asset: RomAsset; texture: Texture; rects: { page: Page; words: number[]; xy: number }[] }[] = [];
-	for (const asset of assets) if (asset.type === 'texture') textures.set(asset.resid, { asset, pages: new Map(), payload: null, desc: null });
+	for (const asset of assets) if (asset.type === 'texture') textures.set(asset.resid, { asset, pages: new Map(), payload: null, label: null, desc: null });
 	for (const asset of assets) {
 		if (asset.type !== 'image') continue;
 		const meta = asset.imgmeta!;
@@ -56,9 +56,11 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 	for (const texture of textures.values()) {
 		const name = romAssetSymbolName('texture', texture.asset.resid), meta = texture.asset.texturemeta!;
 		texture.payload = reserve(rodata, name + '.payload', texture.asset.buffer!.byteLength);
+		// The resource id, zero-terminated: what an error calls the texture.
+		texture.label = reserve(rodata, name + '.name', new TextEncoder().encode(texture.asset.resid).length + 1);
 		let index = 0;
 		for (const page of texture.pages.values()) page.ref = reserve(data, `${name}.page${index++}`, 8);
-		texture.desc = reserve(rodata, name, (8 + texture.pages.size * (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? 4 : 3)) * 4);
+		texture.desc = reserve(rodata, name, (GX_TEXTURE_BYTES / 4 + texture.pages.size * (meta.mode === GX_GPU_TEXTURE_MODE_PALETTE8 ? 4 : 3)) * 4);
 	}
 	const write = (at: Ref, values: readonly Word[]) => {
 		const section = at.section, base = section.symbols[at.symbol].offset;
@@ -72,10 +74,11 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 	for (const texture of textures.values()) {
 		const meta = texture.asset.texturemeta!, buffer = texture.asset.buffer!;
 		rodata.blobs.push([rodata.symbols[texture.payload!.symbol].offset, buffer]);
+		rodata.blobs.push([rodata.symbols[texture.label!.symbol].offset, new TextEncoder().encode(texture.asset.resid)]);
 		const desc: Word[] = [texture.payload!, buffer.byteLength >>> 2, meta.mode, meta.word_width, meta.height,
-			meta.texture_word_count, meta.clut_word_count, texture.pages.size];
+			meta.texture_word_count, meta.clut_word_count, texture.pages.size, texture.label!];
 		for (const page of texture.pages.values()) {
-			write(page.ref!, [gxImagePage(meta.mode, page.x, page.y), 0]);
+			write(page.ref!, [GX_ABSENT_DRAW_MODE, 0]);
 			desc.push(page.ref!, page.x, page.y);
 		}
 		// Keep the placement list (page, x, y) identical for every mode.
@@ -117,6 +120,10 @@ export function buildGxDataObjects(assets: readonly RomAsset[]): ProgramDataObje
 export const GX_IMAGE_SIZE_OFFSET = 12;
 export const GX_IMAGE_TILES_OFFSET = 20;
 export const GX_IMAGE_BYTES = 36;
+/** gx_texture; its placement list follows. */
+const GX_TEXTURE_BYTES = 36;
+/** gp0.absent_draw_mode (cartlib/gx/gp0.lua): the mode of a page whose texture is not in VRAM. */
+const GX_ABSENT_DRAW_MODE = 0x00010000;
 
 /** Studio observes installed records, not the current workspace atlas or a
  * later VRAM placement. The placement list maps a page back to atlas space. */
@@ -124,8 +131,8 @@ export function readGxImage(memory: { readU32(address: number): number }, image:
 	const texture = memory.readU32(image), page = memory.readU32(image + 4);
 	const size = memory.readU32(image + GX_IMAGE_SIZE_OFFSET), uv = memory.readU32(image + 24);
 	let x = uv & 255, y = (uv >> 8) & 255;
-	const end = texture + 32 + memory.readU32(texture + 28) * 12;
-	for (let entry = texture + 32; entry < end; entry += 12) {
+	const end = texture + GX_TEXTURE_BYTES + memory.readU32(texture + 28) * 12;
+	for (let entry = texture + GX_TEXTURE_BYTES; entry < end; entry += 12) {
 		if (memory.readU32(entry) !== page) continue;
 		x += memory.readU32(entry + 4);
 		y += memory.readU32(entry + 8);

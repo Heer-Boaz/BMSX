@@ -24,6 +24,41 @@ struct gx_page
 	clut: word
 end
 
+-- name is the address of the texture's zero-terminated resource id.
+struct gx_texture
+	stream: word
+	stream_words: word
+	mode: word
+	word_width: word
+	height: word
+	texture_words: word
+	clut_words: word
+	page_count: word
+	name: word
+end
+
+-- The mode of a page whose texture is not in VRAM. GP0 reads fourteen bits of
+-- a draw mode, so no live mode equals it, with or without blend and flip bits:
+-- a draw from such a page always takes its mode change, and is refused there.
+local absent_draw_mode<const> = 0x00010000
+
+local texture_name<const> = function(id)
+	local texture<const>: *gx_texture = id
+	local bytes<const>: *u8 = texture.name
+	local name = ''
+	local index = 0
+	while bytes[index] ~= 0 do
+		name = name .. string.char(bytes[index])
+		index = index + 1
+	end
+	return name
+end
+
+local texture_absent<const> = function(address)
+	local source<const>: *gx_image = address
+	error("GX texture '" .. texture_name(source.texture) .. "' is not in video memory.")
+end
+
 local drawing_offset<const> = 0xe5000000
 local signed_coordinate_extent<const> = 0x400
 
@@ -135,6 +170,9 @@ return {
 	drawing_offset = drawing_offset,
 	mask_bit_mode = 0xe6000000,
 
+	absent_draw_mode = absent_draw_mode,
+	texture_name = texture_name,
+	texture_absent = texture_absent,
 	draw_mode_blend_half = 0x00000000,
 	draw_mode_blend_add = 0x00000020,
 	draw_mode_blend_subtract = 0x00000040,

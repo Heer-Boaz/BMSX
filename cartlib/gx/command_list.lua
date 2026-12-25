@@ -6,13 +6,16 @@ local fence<const> = require('cartlib/gx/fence')
 
 local command_list<const> = {}
 
+bss gx_command_lists: word
+
 -- A command list is one block of static words: this record, then its packets.
 -- cursor is the address of the next packet word, limit the address after the
 -- block. draw_mode and drawing_offset are what the GPU holds once the packets
--- written so far have run.
+-- written so far have run. next chains every list that init has seen.
 struct gx_command_list
 	cursor: word
 	limit: word
+	next: word
 	draw_mode: word
 	drawing_offset: word
 	page_x: word
@@ -96,8 +99,31 @@ local fixed_blit_commands<const> = {
 -- across ingress bursts.
 function command_list.init(list, word_count)
 	local record<const>: *gx_command_list = list
+	if record.limit == 0 then
+		record.next = *gx_command_lists
+		*gx_command_lists = list
+	end
 	record.cursor = list + sizeof(gx_command_list)
 	record.limit = list + word_count * sizeof(word)
+end
+
+-- GP0 runs in order: an upload sent now lands before the packets a list still
+-- holds, which would then draw from the uploaded texture's VRAM.
+function command_list.unsent()
+	local list = *gx_command_lists
+	while list ~= 0 do
+		local record<const>: *gx_command_list = list
+		if record.cursor ~= list + sizeof(gx_command_list) then return true end
+		list = record.next
+	end
+	return false
+end
+
+-- Drops the packets that were not sent. What the GPU holds is then no longer
+-- what the list assumes: begin it again before drawing.
+function command_list.discard(list)
+	local record<const>: *gx_command_list = list
+	record.cursor = list + sizeof(gx_command_list)
 end
 
 -- The GPU already draws at the target page; the list starts from that state.
@@ -171,6 +197,9 @@ function command_list.mode(list, draw_mode)
 	local record<const>: *gx_command_list = list
 	if draw_mode == record.draw_mode then
 		return
+	end
+	if draw_mode >= gp0.absent_draw_mode then
+		error('A draw mode comes from the page of a GX texture that is not in video memory.')
 	end
 	local cursor<const>: *word = record.cursor
 	*cursor = gp0.draw_mode | draw_mode
@@ -421,6 +450,7 @@ function command_list.blit_offset_span(list, sources, x, y, color)
 		local page<const>: *gx_page = source.page
 		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
+			if next_draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(source) end
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
 			draw_mode = next_draw_mode
@@ -461,6 +491,7 @@ function command_list.blit_span(glyphs, list, x, y, color)
 		local page<const>: *gx_page = source.page
 		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
+			if next_draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(source) end
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
 			draw_mode = next_draw_mode
@@ -498,6 +529,7 @@ local blit_fixed_span<const> = function(glyphs, list, x, y, color)
 		local page<const>: *gx_page = source.page
 		local next_draw_mode<const> = page.mode
 		if next_draw_mode ~= draw_mode then
+			if next_draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(source) end
 			*target = gp0.draw_mode | next_draw_mode
 			target = target + sizeof(word)
 			draw_mode = next_draw_mode
@@ -524,6 +556,7 @@ function command_list.blit_uniform_draw_mode_span(glyphs, list, x, y, color)
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
 	if draw_mode ~= record.draw_mode then
+		if draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(uniform) end
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
 		record.draw_mode = draw_mode
@@ -560,6 +593,7 @@ function command_list.blit_uniform_span(glyphs, list, x, y, color)
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
 	if draw_mode ~= record.draw_mode then
+		if draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(uniform) end
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
 		record.draw_mode = draw_mode
@@ -595,6 +629,7 @@ local blit_fixed_uniform_span<const> = function(glyphs, list, x, y, color)
 	local clut<const> = page.clut
 	local draw_mode<const> = page.mode
 	if draw_mode ~= record.draw_mode then
+		if draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(uniform) end
 		*target = gp0.draw_mode | draw_mode
 		target = target + sizeof(word)
 		record.draw_mode = draw_mode
@@ -656,6 +691,7 @@ local emit_single_domain_tile_rows<const> = function(
 				and row.draw_mode_counts[row_mode] == row.source_count
 			then
 				if row_mode ~= draw_mode then
+					if row_mode >= gp0.absent_draw_mode then gp0.texture_absent(row.sources[first]) end
 					*cursor = gp0.draw_mode | row_mode
 					cursor = cursor + sizeof(word)
 					draw_mode = row_mode
@@ -672,6 +708,7 @@ local emit_single_domain_tile_rows<const> = function(
 				for source_index = first, last do
 					local next_draw_mode<const> = modes[source_index]
 					if next_draw_mode ~= draw_mode then
+						if next_draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(row.sources[source_index]) end
 						*cursor = gp0.draw_mode | next_draw_mode
 						cursor = cursor + sizeof(word)
 						draw_mode = next_draw_mode
@@ -727,6 +764,7 @@ local emit_multi_domain_tile_rows<const> = function(
 			end
 			local next_draw_mode<const> = modes[source_index]
 			if next_draw_mode ~= draw_mode then
+				if next_draw_mode >= gp0.absent_draw_mode then gp0.texture_absent(row.sources[source_index]) end
 				*cursor = gp0.draw_mode | next_draw_mode
 				cursor = cursor + sizeof(word)
 				draw_mode = next_draw_mode
@@ -825,6 +863,9 @@ function command_list.prepare_fixed_tile_tape(storage, tape, directory, row_coun
 				local ordinal<const> = row[source_index]
 				local mode<const> = modes[ordinal]
 				if mode ~= draw_mode then
+					if mode >= gp0.absent_draw_mode then
+						error('A fixed tile tape draws from a GX texture that is not in video memory.')
+					end
 					*cursor = gp0.draw_mode | mode
 					cursor = cursor + sizeof(word)
 					draw_mode = mode

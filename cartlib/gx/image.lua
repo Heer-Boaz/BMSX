@@ -35,7 +35,10 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
 	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
 	local list<const>: *gx_command_list = draw
-	if mode ~= list.draw_mode then command_list.mode(draw, mode) end
+	if mode ~= list.draw_mode then
+		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
+		command_list.mode(draw, mode)
+	end
 	local words<const>: *word = list.cursor
 	if (color & 0x00ffffff) == 0x00ffffff then
 		words[0] = gp0.draw_raw_textured_rectangle | 0x00808080
@@ -61,8 +64,11 @@ function image.draw_quad(address, draw,
 	local origin<const> = page.clut + source.uv0
 	local u<const>, v<const> = origin & 255, (origin >> 8) & 255
 	local mode<const> = page.mode | blend_mode
-	command_list.polygon_mode(draw, mode)
 	local list<const>: *gx_command_list = draw
+	if mode ~= list.draw_mode then
+		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
+		command_list.polygon_mode(draw, mode)
+	end
 	local words<const>: *word = list.cursor
 	if (color & 0x00ffffff) == 0x00ffffff then
 		words[0] = gp0.draw_raw_textured_quad | 0x00808080
@@ -96,7 +102,10 @@ function image.blit(address, draw, x, y)
 	local page<const>: *gx_page = source.page
 	local list<const>: *gx_command_list = draw
 	local mode<const> = page.mode
-	if mode ~= list.draw_mode then command_list.mode(draw, mode) end
+	if mode ~= list.draw_mode then
+		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
+		command_list.mode(draw, mode)
+	end
 	local words<const>: *word = list.cursor
 	local command<const> = source.command
 	words[0] = command
