@@ -1,5 +1,5 @@
 -- Compiler-owned execution storage layout. Composite cursors, task activity,
--- Service scheduling, observer state and per-agent node-memory records share
+-- Service scheduling, decorator activity and per-agent node-memory records share
 -- one dense state table. Tickable Services additionally receive a retained,
 -- preallocated active lane owned by the execution component; authored
 -- definitions never observe either representation.
@@ -23,8 +23,7 @@ function execution_layout.new(blackboard_layout)
 		service_count = 0,
 		event_driven_task_count = 0,
 		blackboard_layout = blackboard_layout,
-		blackboard_observers_by_slot = {},
-		execution_requests = {},
+		observed_blackboard_slots = {},
 	}
 end
 
@@ -52,6 +51,10 @@ function execution_layout.allocate_node_memory(layout)
 	local record_slots<const> = layout.record_slots
 	record_slots[#record_slots + 1] = slot
 	return slot
+end
+
+function execution_layout.observe_blackboard(layout, key)
+	layout.observed_blackboard_slots[layout.blackboard_layout.slots_by_selector[key]] = true
 end
 
 function execution_layout.compile_state_factory(layout)

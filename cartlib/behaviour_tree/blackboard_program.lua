@@ -9,50 +9,50 @@ local result_success<const> = result.success
 local compile_test_by_operation<const> = {}
 
 compile_test_by_operation.equal = function(slot, value)
-	return function(values)
-		return values[slot] == value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] == value
 	end
 end
 
 compile_test_by_operation.not_equal = function(slot, value)
-	return function(values)
-		return values[slot] ~= value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] ~= value
 	end
 end
 
 compile_test_by_operation.less = function(slot, value)
-	return function(values)
-		return values[slot] < value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] < value
 	end
 end
 
 compile_test_by_operation.less_or_equal = function(slot, value)
-	return function(values)
-		return values[slot] <= value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] <= value
 	end
 end
 
 compile_test_by_operation.greater = function(slot, value)
-	return function(values)
-		return values[slot] > value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] > value
 	end
 end
 
 compile_test_by_operation.greater_or_equal = function(slot, value)
-	return function(values)
-		return values[slot] >= value
+	return function(_target, execution)
+		return execution.blackboard._values[slot] >= value
 	end
 end
 
 compile_test_by_operation.is_set = function(slot)
-	return function(values)
-		return values[slot] ~= nil
+	return function(_target, execution)
+		return execution.blackboard._values[slot] ~= nil
 	end
 end
 
 compile_test_by_operation.is_not_set = function(slot)
-	return function(values)
-		return values[slot] == nil
+	return function(_target, execution)
+		return execution.blackboard._values[slot] == nil
 	end
 end
 

@@ -53,11 +53,13 @@ function bt_component:abort()
 	end
 end
 
--- Blackboard observers schedule one coalesced flow update. A sleeping latent
--- tree is readmitted to its gameplay lane; the evaluator applies requests at
--- the next behaviour-tree boundary rather than mutating the active path here.
+-- Wakes a tree that sleeps until its latent task completes: the task has completed,
+-- or a decorator observes a value that has changed. The path is looked at again at
+-- the next behaviour-tree boundary, not here. A request during an evaluation keeps
+-- the tree from falling asleep after it.
 function bt_component:request_execution()
 	self._execution_request_pending = true
+	self._execution_waiting = false
 	self:set_tick_clock_enabled(clock.gameplay, true)
 end
 
@@ -66,16 +68,18 @@ end
 -- no event lookup, listener allocation or frame polling is involved.
 function bt_component:finish_latent_task(status_slot, task_result)
 	self._execution_state[status_slot] = task_result
-	self._execution_waiting = false
-	self:set_tick_clock_enabled(clock.gameplay, true)
+	self:request_execution()
 end
 
 -- A tree with only externally completed work leaves the gameplay lane. Active
 -- Services keep their owner scheduled while the evaluator itself remains
 -- dormant, matching the separate auxiliary/task scheduling used by UE.
 function bt_component:_wait_for_latent_task()
+	if self._execution_request_pending then
+		return
+	end
 	self._execution_waiting = true
-	if self._active_service_count == 0 and not self._execution_request_pending then
+	if self._active_service_count == 0 then
 		self:set_tick_clock_enabled(clock.gameplay, false)
 	end
 end

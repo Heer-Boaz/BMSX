@@ -1,7 +1,6 @@
 local blackboard_program<const> = require('cartlib/behaviour_tree/blackboard_program')
 local decorator_program<const> = require('cartlib/behaviour_tree/decorator_program')
 local execution_layout<const> = require('cartlib/behaviour_tree/execution_layout')
-local observer_program<const> = require('cartlib/behaviour_tree/observer_program')
 local result<const> = require('cartlib/behaviour_tree/result')
 local service_program<const> = require('cartlib/behaviour_tree/service_program')
 local task_program<const> = require('cartlib/behaviour_tree/task_program')
@@ -34,14 +33,14 @@ local return_failure<const> = function()
 	return result_failure
 end
 
-local compile_children<const> = function(children, layout)
+local compile_children<const> = function(children, layout, has_lower_priorities)
 	local child_count<const> = #children
 	local evaluators<const> = {}
 	local operands<const> = {}
 	local resetters<const> = {}
 	local branches<const> = {}
 	for index = 1, child_count do
-		local evaluate<const>, operand<const>, reset<const>, branch<const> = compile_node(children[index], layout)
+		local evaluate<const>, operand<const>, reset<const>, branch<const> = compile_node(children[index], layout, has_lower_priorities)
 		evaluators[index] = evaluate
 		operands[index] = operand
 		resetters[index] = reset or false
@@ -93,119 +92,35 @@ compile_by_type.sequence = function(node, layout)
 	end, nil, reset
 end
 
-compile_by_type.selector = function(node, layout, execution_index)
+-- The first child that works, in the authored order. A child with a decorator that
+-- observes lower priorities takes over from a child after it, at the moment that
+-- decorator starts to hold: a condition that held already when the selector passed the
+-- child has had its chance, and must stop holding first.
+compile_by_type.selector = function(node, layout)
 	local children<const> = node.children
 	local child_count<const> = #children
 	if child_count == 0 then
 		return return_failure
 	end
 	if child_count == 1 then
-		return compile_node(children[1], layout)
+		return compile_node(children[1], layout, true)
 	end
-	local evaluators<const>, operands<const>, resetters<const>, _<const>, branches<const> = compile_children(children, layout)
+	local evaluators<const>, operands<const>, resetters<const>, _<const>, branches<const> =
+		compile_children(children, layout, true)
 	local state_slot<const> = allocate_state_slot(layout)
-	local observes_lower_priority = false
+	-- What each observing decorator answered last, and whether a child runs behind one
+	-- that has to be asked in every update.
+	local holds_slots<const>, is_polled<const> = {}, {}
+	local observes_lower_priority, is_polled_before = false, false
 	for child_index = 1, child_count do
-		if branches[child_index] then
+		local branch<const> = branches[child_index]
+		is_polled[child_index] = is_polled_before
+		holds_slots[child_index] = false
+		if branch and branch.takes_over ~= nil then
+			holds_slots[child_index] = allocate_flag(layout)
 			observes_lower_priority = true
-			break
+			is_polled_before = is_polled_before or branch.is_polled
 		end
-	end
-	if observes_lower_priority then
-		local request_slot<const> = allocate_flag(layout)
-		local processing_slot<const> = allocate_flag(layout)
-		local lower_priority_slots<const> = {}
-		for child_index = 1, child_count do
-			local branch<const> = branches[child_index]
-			if branch then
-				lower_priority_slots[child_index] = branch.lower_priority_slot
-				observer_program.bind_lower_priority(branch, request_slot, child_index)
-			else
-				lower_priority_slots[child_index] = false
-			end
-		end
-		local clear_lower_priority<const> = function(execution_state, first_child)
-			for child_index = first_child, child_count do
-				local lower_priority_slot<const> = lower_priority_slots[child_index]
-				if lower_priority_slot then
-					execution_state[lower_priority_slot] = false
-				end
-			end
-		end
-		local reset<const> = function(target, execution, execution_state)
-			local child_index<const> = execution_state[state_slot]
-			execution_state[state_slot] = nil
-			execution_state[request_slot] = false
-			execution_state[processing_slot] = false
-			if child_index ~= nil then
-				local reset_child<const> = resetters[child_index]
-				if reset_child then
-					reset_child(target, execution, execution_state)
-				end
-			end
-			clear_lower_priority(execution_state, 1)
-		end
-		observer_program.register_execution_request(layout, execution_index, function(execution_state)
-			execution_state[processing_slot] = execution_state[request_slot]
-			execution_state[request_slot] = false
-		end, function(
-			target,
-			execution,
-			execution_state
-		)
-			local requested_child<const> = execution_state[processing_slot]
-			execution_state[processing_slot] = false
-			if requested_child then
-				local active_child<const> = execution_state[state_slot]
-				local selected_child
-				for child_index = requested_child, active_child - 1 do
-					local branch<const> = branches[child_index]
-					if branch
-					and execution_state[branch.lower_priority_slot]
-					and branch.condition(execution.blackboard._values) then
-						selected_child = child_index
-						break
-					end
-				end
-				if selected_child ~= nil then
-					local reset_child<const> = resetters[active_child]
-					if reset_child then
-						reset_child(target, execution, execution_state)
-					end
-					clear_lower_priority(execution_state, selected_child)
-					execution_state[state_slot] = selected_child
-				end
-			end
-		end)
-		return function(target, execution)
-			local execution_state<const> = execution._execution_state
-			local child_index = execution_state[state_slot] or 1
-			while child_index <= child_count do
-				local lower_priority_slot<const> = lower_priority_slots[child_index]
-				if lower_priority_slot then
-					execution_state[lower_priority_slot] = false
-				end
-				local status<const> = evaluators[child_index](target, execution, operands[child_index])
-				if status ~= result_failure then
-					if status < result_success then
-						execution_state[state_slot] = child_index
-					else
-						execution_state[state_slot] = nil
-						execution_state[request_slot] = false
-						clear_lower_priority(execution_state, 1)
-					end
-					return status
-				end
-				if lower_priority_slot then
-					execution_state[lower_priority_slot] = true
-				end
-				child_index = child_index + 1
-			end
-			execution_state[state_slot] = nil
-			execution_state[request_slot] = false
-			clear_lower_priority(execution_state, 1)
-			return result_failure
-		end, nil, reset
 	end
 	local reset<const> = function(target, execution, execution_state)
 		local child_index<const> = execution_state[state_slot]
@@ -217,18 +132,46 @@ compile_by_type.selector = function(node, layout, execution_index)
 			end
 		end
 	end
+	local find_takeover<const> = function(target, execution, execution_state, active_child)
+		for child_index = 1, active_child - 1 do
+			local holds_slot<const> = holds_slots[child_index]
+			if holds_slot then
+				local branch<const> = branches[child_index]
+				local held<const> = execution_state[holds_slot]
+				local holds<const> = branch.takes_over(target, execution)
+				execution_state[holds_slot] = holds
+				if holds and not held and branch.admits(target, execution) then
+					return child_index
+				end
+			end
+		end
+	end
 	return function(target, execution)
 		local execution_state<const> = execution._execution_state
 		local child_index = execution_state[state_slot] or 1
+		if observes_lower_priority and child_index > 1 then
+			local takeover<const> = find_takeover(target, execution, execution_state, child_index)
+			if takeover ~= nil then
+				reset(target, execution, execution_state)
+				child_index = takeover
+			end
+		end
 		while child_index <= child_count do
 			local status<const> = evaluators[child_index](target, execution, operands[child_index])
 			if status ~= result_failure then
 				if status < result_success then
 					execution_state[state_slot] = child_index
+					if status == result_waiting and is_polled[child_index] then
+						return result_running
+					end
 				else
 					execution_state[state_slot] = nil
 				end
 				return status
+			end
+			local holds_slot<const> = holds_slots[child_index]
+			if holds_slot then
+				execution_state[holds_slot] = branches[child_index].takes_over(target, execution)
 			end
 			child_index = child_index + 1
 		end
@@ -504,11 +447,11 @@ compile_by_type.wait = wait_task.compile
 compile_by_type.set_blackboard = blackboard_program.compile_set
 compile_by_type.add_blackboard = blackboard_program.compile_add
 
-compile_node = function(node, layout)
+compile_node = function(node, layout, has_lower_priorities)
 	local execution_index<const> = execution_layout.allocate_execution_index(layout)
 	local node_type<const> = node.type
 	blua32.trace(layout, 'bt.compile.node', node, execution_index, true, layout.state_slot_count, node_type)
-	local evaluate, operand, reset = compile_by_type[node_type](node, layout, execution_index)
+	local evaluate, operand, reset = compile_by_type[node_type](node, layout)
 	local services<const> = node.services
 	if services ~= nil then
 		evaluate, operand, reset = service_program.compile(services, layout, evaluate, operand, reset)
@@ -519,10 +462,10 @@ compile_node = function(node, layout)
 		evaluate, operand, reset, branch = decorator_program.compile(
 			decorators,
 			layout,
-			execution_index,
 			evaluate,
 			operand,
-			reset
+			reset,
+			has_lower_priorities
 		)
 	end
 	blua32.trace(layout, 'bt.compile.node', node, execution_index, false, layout.state_slot_count, node_type, evaluate, operand, reset)

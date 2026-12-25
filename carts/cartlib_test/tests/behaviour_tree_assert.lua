@@ -1,7 +1,40 @@
 local library<const> = require('cartlib/behaviour_tree/library')
+local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local bt_component<const> = require('cartlib/behaviour_tree/bt_component')
 local result<const> = require('cartlib/behaviour_tree/result')
-local success<const>, failure<const> = result.success, result.failure
+local running<const>, success<const>, failure<const> = result.running, result.success, result.failure
+
+local update<const> = function(tree) return tree.evaluate(tree.owner, tree, tree.operand) end
+
+local plant<const> = function(definition, owner)
+	library.register('tree', definition)
+	return bt_component.new(owner, 'tree'), owner
+end
+
+-- Work that goes on until something breaks it off, and that counts both.
+local work<const> = function(name, decorators)
+	return {
+		type = 'task',
+		decorators = decorators,
+		task = {
+			execute = function(self)
+				self.doing = name
+				self.starts = (self.starts or 0) + 1
+				return running
+			end,
+			tick = function() return running end,
+			abort = function(self) self.aborts = (self.aborts or 0) + 1 end,
+		},
+	}
+end
+
+local when<const> = function(name, observer_aborts)
+	return { type = 'condition', decorator = { evaluate = function(self) return self[name] end }, observer_aborts = observer_aborts }
+end
+
+local is_set<const> = function(key, observer_aborts)
+	return { type = 'blackboard', key = key, operation = 'is_set', observer_aborts = observer_aborts }
+end
 
 return {
 	kind = 'unit',
@@ -51,6 +84,133 @@ return {
 					assert(tree.evaluate(chooser, tree, tree.operand) == success)
 					assert(chooser.chosen == name)
 				end
+			end
+		end,
+		a_better_branch_takes_over_as_soon_as_it_can = function()
+			local tree<const>, guard<const> = plant({ root = { type = 'selector', children = {
+				work('chase', { when('sees_thief', 'both') }), work('patrol'),
+			} } }, { sees_thief = false })
+			update(tree)
+			assert(guard.doing == 'patrol' and guard.starts == 1)
+			guard.sees_thief = true
+			update(tree)
+			assert(guard.doing == 'chase' and guard.aborts == 1)
+			update(tree)
+			assert(guard.starts == 2 and guard.aborts == 1)
+			guard.sees_thief = false
+			update(tree)
+			assert(guard.doing == 'patrol' and guard.aborts == 2)
+		end,
+		a_branch_that_failed_waits_for_its_condition_to_come_true_again = function()
+			local key<const> = blackboard.key('thief')
+			for _, watch in ipairs({ when('sees_thief', 'lower_priority'), is_set(key, 'lower_priority') }) do
+				local tree<const>, guard<const> = plant({ blackboard = { key }, root = { type = 'selector', children = {
+					{ type = 'task', decorators = { watch }, task = { execute = function(self)
+						self.attempts = self.attempts + 1
+						return failure
+					end } },
+					work('patrol'),
+				} } }, { attempts = 0 })
+				local see<const> = function(thief)
+					guard.sees_thief = thief ~= nil
+					tree.blackboard:set(key, thief)
+					update(tree)
+				end
+				see('red')
+				assert(guard.attempts == 1 and guard.doing == 'patrol')
+				see('blue')
+				see('green')
+				assert(guard.attempts == 1 and guard.starts == 1)
+				see(nil)
+				see('red')
+				assert(guard.attempts == 2 and guard.starts == 2 and guard.aborts == 1)
+			end
+		end,
+		all_decorators_must_admit_a_branch_that_takes_over = function()
+			local key<const> = blackboard.key('thief')
+			local tree<const>, guard<const> = plant({ blackboard = { key }, root = { type = 'selector', children = {
+				work('chase', { is_set(key, 'lower_priority'), when('is_awake') }), work('patrol'),
+			} } }, { is_awake = false })
+			update(tree)
+			tree.blackboard:set(key, 'red')
+			update(tree)
+			assert(guard.doing == 'patrol' and not guard.aborts)
+			tree.blackboard:set(key, nil)
+			update(tree)
+			guard.is_awake = true
+			update(tree)
+			assert(guard.doing == 'patrol')
+			tree.blackboard:set(key, 'red')
+			update(tree)
+			assert(guard.doing == 'chase' and guard.aborts == 1)
+		end,
+		conditions_count_while_a_timeline_plays = function()
+			local key<const> = blackboard.key('thief')
+			local dance<const> = function(decorators)
+				return { type = 'timeline', timeline_id = 'dance', decorators = decorators }
+			end
+			local see<const> = function(tree, sees)
+				tree.owner.sees_thief = sees
+				tree.blackboard:set(key, sees and 'red' or nil)
+				update(tree)
+			end
+			local new_dancer<const> = function()
+				local dancer<const> = { stops = 0 }
+				dancer.timelines = { play = function() end, stop = function() dancer.stops = dancer.stops + 1 end }
+				return dancer
+			end
+			for _, watch in ipairs({ when('sees_thief', 'lower_priority'), is_set(key, 'lower_priority') }) do
+				local tree<const>, dancer<const> = plant({ blackboard = { key }, root = { type = 'selector', children = {
+					work('chase', { watch }), dance(),
+				} } }, new_dancer())
+				see(tree, false)
+				see(tree, false)
+				assert(dancer.stops == 0)
+				see(tree, true)
+				assert(dancer.stops == 1 and dancer.doing == 'chase')
+			end
+			for _, watch in ipairs({ when('sees_thief', 'self'), is_set(key, 'self') }) do
+				local tree<const>, dancer<const> = plant({ blackboard = { key }, root = { type = 'selector', children = {
+					dance({ watch }), work('patrol'),
+				} } }, new_dancer())
+				see(tree, true)
+				see(tree, true)
+				assert(dancer.stops == 0)
+				see(tree, false)
+				assert(dancer.stops == 1 and dancer.doing == 'patrol')
+			end
+		end,
+		a_condition_only_counts_at_the_start_unless_it_observes = function()
+			local tree<const>, guard<const> = plant({ root = {
+				type = 'task', decorators = { when('is_awake') },
+				task = { tick = function(self) self.steps = self.steps + 1 return running end },
+			} }, { is_awake = true, steps = 0 })
+			update(tree)
+			guard.is_awake = false
+			update(tree)
+			assert(guard.steps == 2)
+		end,
+		a_new_value_starts_the_running_branch_again = function()
+			local key<const> = blackboard.key('thief')
+			local watch<const> = is_set(key, 'self')
+			watch.notify_observer = 'value_change'
+			local tree<const>, guard<const> = plant({ blackboard = { key }, root = work('chase', { watch }) }, {})
+			tree.blackboard:set(key, 'red')
+			update(tree)
+			update(tree)
+			assert(guard.starts == 1)
+			tree.blackboard:set(key, 'blue')
+			update(tree)
+			assert(guard.starts == 2 and guard.aborts == 1)
+			tree.blackboard:set(key, nil)
+			assert(update(tree) == failure and guard.aborts == 2)
+		end,
+		only_a_selector_with_a_fixed_order_has_lower_priorities = function()
+			for _, node_type in ipairs({ 'sequence', 'random_selector' }) do
+				local is_registered<const> = pcall(library.register, 'tree', { root = {
+					type = node_type, children = { work('chase', { when('sees_thief', 'lower_priority') }), work('patrol') },
+				} })
+				assert(not is_registered)
 			end
 		end,
 	},

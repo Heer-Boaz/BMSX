@@ -12,9 +12,8 @@ local set_observed_slot<const> = function(self, slot, value)
 	local values<const> = self._values
 	if values[slot] ~= value then
 		values[slot] = value
-		local notify<const> = self._notifications[slot]
-		if notify ~= nil then
-			notify(self._execution, values)
+		if self._observed_slots[slot] then
+			self._execution:request_execution()
 		end
 	end
 end
@@ -50,8 +49,8 @@ function blackboard.new(layout, execution)
 		_values = table.copy(layout.initial_values),
 		_set_slot = set_slot,
 	}, blackboard_instance)
-	if layout.notifications then
-		self._notifications = layout.notifications
+	if layout.observed_slots then
+		self._observed_slots = layout.observed_slots
 		self._execution = execution
 		self._set_slot = set_observed_slot
 	end

@@ -2032,6 +2032,44 @@ update. The node succeeds in the eleventh update, without running `walk` again.
 Give the `wait` a `minimum_duration_ticks` and `maximum_duration_ticks` for a random
 length.
 
+## A branch that breaks off another
+
+A decorator decides whether its branch may start. All decorators of a branch must agree.
+With `observer_aborts` a decorator goes on deciding while the tree runs:
+
+- `self` breaks off its own branch as soon as it stops holding;
+- `lower_priority` breaks off a later child of the same `selector` as soon as it starts to
+  hold, so that its own branch takes over;
+- `both` does both; without `observer_aborts` a decorator only counts at the start.
+
+```lua
+{
+	type = 'selector',
+	children = {
+		{ type = 'task', task = flee, decorators = {
+			{ type = 'condition', decorator = { evaluate = is_in_danger }, observer_aborts = 'both' },
+		} },
+		{ type = 'task', task = graze },
+	},
+}
+```
+
+The animal flees as soon as it is in danger and grazes again as soon as it is safe. The
+`abort` of the task that is broken off gets the chance to clean up. A `blackboard`
+decorator works the same as a `condition`.
+
+`lower_priority` is about the order of the children, and only a `selector` has a fixed
+order. Anywhere else there is no lower priority, and registering the tree is an error.
+
+A branch takes over at the moment that its decorator starts to hold. When the branch fails
+while the decorator still holds, the selector goes on with the next child; the decorator
+must stop holding before it can break anything off again. Otherwise a branch that fails
+would keep every other branch from its work. A decorator without `lower_priority` can
+refuse the takeover at that moment, but never starts one.
+
+A condition is a question. The tree asks it as often as it likes, so it rolls no dice and
+changes nothing.
+
 ## An opponent who reacts late
 
 `cartlib/util/history` keeps the records of the last updates. A behaviour tree that looks
