@@ -86,6 +86,36 @@ return {
 				end
 			end
 		end,
+		a_random_choice_goes_on_with_another_child_until_one_works = function()
+			local try<const> = function(name)
+				return { type = 'task', decorators = { when('is_awake') }, task = { execute = function(self)
+					self.tried[#self.tried + 1] = name
+					return name == self.works and success or failure
+				end } }
+			end
+			local choices<const>, children<const> = {}, {}
+			for index, name in ipairs({ 'pull', 'push', 'kick' }) do
+				children[index] = try(name)
+				choices[index] = { weight = index, child = children[index], consideration = function(self)
+					assert(self.is_awake)
+					return 1
+				end }
+			end
+			for _, root in ipairs({
+				{ type = 'random_selector', children = children }, { type = 'weighted_random_selector', choices = choices },
+			}) do
+				local tree<const>, thief<const> = plant({ root = root }, { is_awake = true })
+				for _ = 1, 20 do
+					thief.tried, thief.works = {}, 'push'
+					assert(update(tree) == success and thief.tried[#thief.tried] == 'push')
+					thief.tried, thief.works = {}, nil
+					assert(update(tree) == failure and #thief.tried == 3)
+					assert(thief.tried[1] ~= thief.tried[2] and thief.tried[2] ~= thief.tried[3])
+				end
+				thief.tried, thief.is_awake = {}, false
+				assert(update(tree) == failure and #thief.tried == 0)
+			end
+		end,
 		a_better_branch_takes_over_as_soon_as_it_can = function()
 			local tree<const>, guard<const> = plant({ root = { type = 'selector', children = {
 				work('chase', { when('sees_thief', 'both') }), work('patrol'),

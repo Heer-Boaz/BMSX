@@ -2032,6 +2032,45 @@ update. The node succeeds in the eleventh update, without running `walk` again.
 Give the `wait` a `minimum_duration_ticks` and `maximum_duration_ticks` for a random
 length.
 
+## Choosing what to do
+
+A selector tries its children until one works. A child that its decorators refuse and a
+child that fails both make room for the next one, and the selector fails when all of them
+have had their turn. The kinds of selectors differ only in their order:
+
+- `selector` follows the list, so the best comes first;
+- `random_selector` takes another order each time;
+- `weighted_random_selector` does so too, with some `choices` earlier than others.
+
+```lua
+{
+	type = 'weighted_random_selector',
+	choices = {
+		{ weight = 6, child = walk },
+		{ weight = 3, child = call_for_help, consideration = function(self) return self.fear end },
+	},
+}
+```
+
+A choice with weight 6 comes twice as often as one with weight 3. A `consideration`
+multiplies the weight at the moment of choosing; it is only asked of a child that its
+decorators admit. Whether a child is possible at all is a matter for its decorators.
+
+So a task fails only when it makes sense to do something else instead. An attack that
+misses has been carried out: when the next attack must not follow at once, that task
+succeeds. What has to happen only after a hit goes in a selector of its own, with the rest
+of the attack behind it:
+
+```lua
+{ type = 'sequence', children = {
+	strike,
+	{ type = 'selector', children = {
+		{ type = 'sequence', children = { wait_for_the_hit, strike_again } },
+		finish_the_strike,
+	} },
+} }
+```
+
 ## A branch that breaks off another
 
 A decorator decides whether its branch may start. All decorators of a branch must agree.
@@ -2068,7 +2107,8 @@ would keep every other branch from its work. A decorator without `lower_priority
 refuse the takeover at that moment, but never starts one.
 
 A condition is a question. The tree asks it as often as it likes, so it rolls no dice and
-changes nothing.
+changes nothing. To do something now and then, begin a `sequence` with a task that rolls the
+dice, or give the alternatives a weight.
 
 ## An opponent who reacts late
 

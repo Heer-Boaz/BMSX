@@ -2,6 +2,7 @@ local blackboard_program<const> = require('cartlib/behaviour_tree/blackboard_pro
 local decorator_program<const> = require('cartlib/behaviour_tree/decorator_program')
 local execution_layout<const> = require('cartlib/behaviour_tree/execution_layout')
 local result<const> = require('cartlib/behaviour_tree/result')
+local selector_program<const> = require('cartlib/behaviour_tree/selector_program')
 local service_program<const> = require('cartlib/behaviour_tree/service_program')
 local task_program<const> = require('cartlib/behaviour_tree/task_program')
 local timeline_task<const> = require('cartlib/behaviour_tree/timeline_task')
@@ -9,10 +10,10 @@ local wait_task<const> = require('cartlib/behaviour_tree/wait_task')
 
 -- Authored nodes are lowered once into a retained evaluator graph. Composite
 -- cursors, decorators, Tasks and Services allocate dense component-owned
--- execution slots while the definition is admitted. Sequence and Selector
--- retain only their active child; Simple Parallel and randomized composites
--- select their execution policy before the frame path. The resulting
--- evaluator allocates nothing and never interprets authored nodes.
+-- execution slots while the definition is admitted. Sequence and the selectors
+-- retain only their active child; Simple Parallel selects its execution policy
+-- before the frame path. The resulting evaluator allocates nothing and never
+-- interprets authored nodes.
 
 local node_program<const> = {}
 local result_waiting<const> = result.waiting
@@ -23,7 +24,6 @@ local compile_by_type<const> = {}
 local compile_node
 
 local allocate_state_slot<const> = execution_layout.allocate_slot
-local allocate_flag<const> = execution_layout.allocate_flag
 
 local return_success<const> = function()
 	return result_success
@@ -34,19 +34,16 @@ local return_failure<const> = function()
 end
 
 local compile_children<const> = function(children, layout, has_lower_priorities)
-	local child_count<const> = #children
-	local evaluators<const> = {}
-	local operands<const> = {}
-	local resetters<const> = {}
-	local branches<const> = {}
-	for index = 1, child_count do
-		local evaluate<const>, operand<const>, reset<const>, branch<const> = compile_node(children[index], layout, has_lower_priorities)
+	local evaluators<const>, operands<const>, resetters<const>, branches<const> = {}, {}, {}, {}
+	for index = 1, #children do
+		local evaluate<const>, operand<const>, reset<const>, branch<const> =
+			compile_node(children[index], layout, has_lower_priorities)
 		evaluators[index] = evaluate
 		operands[index] = operand
 		resetters[index] = reset or false
 		branches[index] = branch or false
 	end
-	return evaluators, operands, resetters, child_count, branches
+	return evaluators, operands, resetters, branches
 end
 
 -- Collapse before constructing dense child lists: their false reset marker is
@@ -92,92 +89,28 @@ compile_by_type.sequence = function(node, layout)
 	end, nil, reset
 end
 
--- The first child that works, in the authored order. A child with a decorator that
--- observes lower priorities takes over from a child after it, at the moment that
--- decorator starts to hold: a condition that held already when the selector passed the
--- child has had its chance, and must stop holding first.
 compile_by_type.selector = function(node, layout)
 	local children<const> = node.children
-	local child_count<const> = #children
-	if child_count == 0 then
+	if #children == 0 then
 		return return_failure
 	end
-	if child_count == 1 then
+	if #children == 1 then
 		return compile_node(children[1], layout, true)
 	end
-	local evaluators<const>, operands<const>, resetters<const>, _<const>, branches<const> =
-		compile_children(children, layout, true)
-	local state_slot<const> = allocate_state_slot(layout)
-	-- What each observing decorator answered last, and whether a child runs behind one
-	-- that has to be asked in every update.
-	local holds_slots<const>, is_polled<const> = {}, {}
-	local observes_lower_priority, is_polled_before = false, false
-	for child_index = 1, child_count do
-		local branch<const> = branches[child_index]
-		is_polled[child_index] = is_polled_before
-		holds_slots[child_index] = false
-		if branch and branch.takes_over ~= nil then
-			holds_slots[child_index] = allocate_flag(layout)
-			observes_lower_priority = true
-			is_polled_before = is_polled_before or branch.is_polled
-		end
+	return selector_program.compile_fixed(layout, compile_children(children, layout, true))
+end
+
+compile_by_type.random_selector = function(node, layout)
+	return selector_program.compile_random(layout, compile_children(node.children, layout))
+end
+
+compile_by_type.weighted_random_selector = function(node, layout)
+	local choices<const>, children<const> = node.choices, {}
+	for index = 1, #choices do
+		children[index] = choices[index].child
 	end
-	local reset<const> = function(target, execution, execution_state)
-		local child_index<const> = execution_state[state_slot]
-		execution_state[state_slot] = nil
-		if child_index ~= nil then
-			local reset_child<const> = resetters[child_index]
-			if reset_child then
-				reset_child(target, execution, execution_state)
-			end
-		end
-	end
-	local find_takeover<const> = function(target, execution, execution_state, active_child)
-		for child_index = 1, active_child - 1 do
-			local holds_slot<const> = holds_slots[child_index]
-			if holds_slot then
-				local branch<const> = branches[child_index]
-				local held<const> = execution_state[holds_slot]
-				local holds<const> = branch.takes_over(target, execution)
-				execution_state[holds_slot] = holds
-				if holds and not held and branch.admits(target, execution) then
-					return child_index
-				end
-			end
-		end
-	end
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local child_index = execution_state[state_slot] or 1
-		if observes_lower_priority and child_index > 1 then
-			local takeover<const> = find_takeover(target, execution, execution_state, child_index)
-			if takeover ~= nil then
-				reset(target, execution, execution_state)
-				child_index = takeover
-			end
-		end
-		while child_index <= child_count do
-			local status<const> = evaluators[child_index](target, execution, operands[child_index])
-			if status ~= result_failure then
-				if status < result_success then
-					execution_state[state_slot] = child_index
-					if status == result_waiting and is_polled[child_index] then
-						return result_running
-					end
-				else
-					execution_state[state_slot] = nil
-				end
-				return status
-			end
-			local holds_slot<const> = holds_slots[child_index]
-			if holds_slot then
-				execution_state[holds_slot] = branches[child_index].takes_over(target, execution)
-			end
-			child_index = child_index + 1
-		end
-		execution_state[state_slot] = nil
-		return result_failure
-	end, nil, reset
+	local evaluators<const>, operands<const>, resetters<const>, branches<const> = compile_children(children, layout)
+	return selector_program.compile_weighted_random(layout, evaluators, operands, resetters, branches, choices)
 end
 
 local compile_simple_parallel_reset<const> = function(reset_main, reset_background, main_status_slot)
@@ -351,93 +284,6 @@ compile_by_type.simple_parallel = function(node, layout)
 		reset_background,
 		layout.event_driven_task_count ~= event_driven_task_count
 	)
-end
-
-local compile_random_children<const> = function(children, layout)
-	local evaluators<const>, operands<const>, resetters<const>, child_count<const> = compile_children(children, layout)
-	local state_slot<const> = allocate_state_slot(layout)
-	local reset<const> = function(target, execution, execution_state)
-		local child_index<const> = execution_state[state_slot]
-		execution_state[state_slot] = nil
-		if child_index ~= nil then
-			local reset_child<const> = resetters[child_index]
-			if reset_child then
-				reset_child(target, execution, execution_state)
-			end
-		end
-	end
-	return evaluators, operands, child_count, state_slot, reset
-end
-
-compile_by_type.random_selector = function(node, layout)
-	local evaluators<const>, operands<const>, child_count<const>, state_slot<const>, reset<const> =
-		compile_random_children(node.children, layout)
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local child_index = execution_state[state_slot]
-		if child_index == nil then
-			child_index = math.random(1, child_count)
-			execution_state[state_slot] = child_index
-		end
-		local status<const> = evaluators[child_index](target, execution, operands[child_index])
-		if status >= result_success then
-			execution_state[state_slot] = nil
-		end
-		return status
-	end, nil, reset
-end
-
--- A choice with weight 6 comes twice as often as one with weight 3. A
--- `consideration` is a function that multiplies the weight of its choice when the
--- selector chooses: 0 rules the choice out, 2 makes it come twice as often. The
--- selector fails when every choice is ruled out.
-compile_by_type.weighted_random_selector = function(node, layout)
-	local choices<const> = node.choices
-	local child_count<const> = #choices
-	local children<const>, weights<const>, considerations<const>, cumulative_weights<const> = {}, {}, {}, {}
-	local total_weight, is_considered = 0, false
-	for index = 1, child_count do
-		local choice<const> = choices[index]
-		children[index] = choice.child
-		weights[index] = choice.weight
-		considerations[index] = choice.consideration or false
-		total_weight = total_weight + choice.weight
-		cumulative_weights[index] = total_weight
-		is_considered = is_considered or choice.consideration ~= nil
-	end
-	local consider<const> = function(target, execution)
-		total_weight = 0
-		for index = 1, child_count do
-			local weight<const>, consideration<const> = weights[index], considerations[index]
-			total_weight = total_weight + (consideration and weight * consideration(target, execution) or weight)
-			cumulative_weights[index] = total_weight
-		end
-	end
-	local evaluators<const>, operands<const>, _<const>, state_slot<const>, reset<const> =
-		compile_random_children(children, layout)
-	return function(target, execution)
-		local execution_state<const> = execution._execution_state
-		local child_index = execution_state[state_slot]
-		if child_index == nil then
-			if is_considered then
-				consider(target, execution)
-				if total_weight == 0 then
-					return result_failure
-				end
-			end
-			local roll<const> = math.random() * total_weight
-			child_index = 1
-			while roll >= cumulative_weights[child_index] do
-				child_index = child_index + 1
-			end
-			execution_state[state_slot] = child_index
-		end
-		local status<const> = evaluators[child_index](target, execution, operands[child_index])
-		if status >= result_success then
-			execution_state[state_slot] = nil
-		end
-		return status
-	end, nil, reset
 end
 
 compile_by_type.task = task_program.compile
