@@ -25,7 +25,9 @@ end
 
 -- Regions are relative to the image's page-local top left. The linked page
 -- already contains the mode and palette for either supported texture format.
-function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend_mode, clut)
+-- `blend` is one of gp0.blend_none, blend_half, blend_add, blend_subtract and
+-- blend_quarter.
+function image.draw_source_rect(address, draw, source_x, source_y, width, height, x, y, color, flip_flags, blend, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local origin<const> = page.clut + source.uv0
@@ -33,48 +35,56 @@ function image.draw_source_rect(address, draw, source_x, source_y, width, height
 	local v = ((origin >> 8) & 255) + source_y
 	if (flip_flags & 1) ~= 0 then u = u + width - 1 end
 	if (flip_flags & 2) ~= 0 then v = v + height - 1 end
-	local mode<const> = page.mode | blend_mode | (flip_flags << 12)
+	local mode = page.mode | (flip_flags << 12)
+	local command = gp0.draw_raw_textured_rectangle | 0x00808080
+	if (color & 0x00ffffff) ~= 0x00ffffff then
+		command = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
+	end
+	if blend ~= gp0.blend_none then
+		mode = mode | (blend & gp0.blend_equation)
+		command = command | gp0.blend_packet
+	end
 	local list<const>: *gx_command_list = draw
 	if mode ~= list.draw_mode then
 		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
 		command_list.mode(draw, mode)
 	end
 	local words<const>: *word = list.cursor
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[0] = gp0.draw_raw_textured_rectangle | 0x00808080
-	else
-		words[0] = gp0.draw_textured_rectangle | gp0.argb_to_texture_rgb(color)
-	end
+	words[0] = command
 	words[1] = gp0.projected_xy(x, y)
 	words[2] = gp0.uv(u, v) | (clut or (origin & 0xffff0000))
 	words[3] = gp0.pair16(width, height)
 	list.cursor = words + 4 * sizeof(word)
 end
 
-function image.draw(address, draw, x, y, color, flip_flags, blend_mode, clut)
+function image.draw(address, draw, x, y, color, flip_flags, blend, clut)
 	local source<const>: *gx_image = address
-	image.draw_source_rect(address, draw, 0, 0, source.size & 0xffff, source.size >> 16, x, y, color, flip_flags, blend_mode, clut)
+	image.draw_source_rect(address, draw, 0, 0, source.size & 0xffff, source.size >> 16, x, y, color, flip_flags, blend, clut)
 end
 
 function image.draw_quad(address, draw,
 	u0, v0, u1, v1, u2, v2, u3, v3,
-	x0, y0, x1, y1, x2, y2, x3, y3, color, blend_mode, clut)
+	x0, y0, x1, y1, x2, y2, x3, y3, color, blend, clut)
 	local source<const>: *gx_image = address
 	local page<const>: *gx_page = source.page
 	local origin<const> = page.clut + source.uv0
 	local u<const>, v<const> = origin & 255, (origin >> 8) & 255
-	local mode<const> = page.mode | blend_mode
+	local mode = page.mode
+	local command = gp0.draw_raw_textured_quad | 0x00808080
+	if (color & 0x00ffffff) ~= 0x00ffffff then
+		command = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
+	end
+	if blend ~= gp0.blend_none then
+		mode = mode | (blend & gp0.blend_equation)
+		command = command | gp0.blend_packet
+	end
 	local list<const>: *gx_command_list = draw
 	if mode ~= list.draw_mode then
 		if mode >= gp0.absent_draw_mode then gp0.texture_absent(address) end
 		command_list.polygon_mode(draw, mode)
 	end
 	local words<const>: *word = list.cursor
-	if (color & 0x00ffffff) == 0x00ffffff then
-		words[0] = gp0.draw_raw_textured_quad | 0x00808080
-	else
-		words[0] = gp0.draw_textured_quad | gp0.argb_to_texture_rgb(color)
-	end
+	words[0] = command
 	words[1] = gp0.projected_xy(x0, y0)
 	words[2] = gp0.uv(u + u0, v + v0) | (clut or (origin & 0xffff0000))
 	words[3] = gp0.projected_xy(x1, y1)
@@ -86,14 +96,14 @@ function image.draw_quad(address, draw,
 	list.cursor = words + 9 * sizeof(word)
 end
 
-function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend_mode, clut)
+function image.draw_affine(address, draw, x, y, ax, ay, bx, by, flip_flags, color, blend, clut)
 	local source<const>: *gx_image = address
 	local u0, u1 = 0, (source.size & 0xffff) - 1
 	local v0, v1 = 0, (source.size >> 16) - 1
 	if (flip_flags & 1) ~= 0 then u0, u1 = u1, 0 end
 	if (flip_flags & 2) ~= 0 then v0, v1 = v1, 0 end
 	image.draw_quad(address, draw, u0, v0, u1, v0, u0, v1, u1, v1,
-		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend_mode, clut)
+		x, y, x + ax, y + ay, x + bx, y + by, x + ax + bx, y + ay + by, color, blend, clut)
 end
 
 -- The producer chooses the opcode. Only variable rectangles carry a size.

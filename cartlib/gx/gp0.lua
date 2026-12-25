@@ -59,6 +59,12 @@ local texture_absent<const> = function(address)
 	error("GX texture '" .. texture_name(source.texture) .. "' is not in video memory.")
 end
 
+-- How a textured image blends with what the target holds: the packet's blend
+-- bit, and the equation as it stands in a draw mode. Only texels with bit 15 set
+-- blend; the others are drawn as they are.
+local blend_packet<const> = 0x02000000
+local blend_equation<const> = 0x00000060
+
 local drawing_offset<const> = 0xe5000000
 local signed_coordinate_extent<const> = 0x400
 
@@ -151,6 +157,7 @@ return {
 	draw_quad = 0x28000000,
 	draw_semitransparent_quad = 0x2a000000,
 	draw_gouraud_triangle = 0x30000000,
+	draw_semitransparent_gouraud_triangle = 0x32000000,
 	draw_textured_triangle = 0x24000000,
 	draw_textured_quad = 0x2c000000,
 	draw_raw_textured_quad = 0x2d000000,
@@ -177,6 +184,13 @@ return {
 	draw_mode_blend_add = 0x00000020,
 	draw_mode_blend_subtract = 0x00000040,
 	draw_mode_blend_quarter = 0x00000060,
+	blend_packet = blend_packet,
+	blend_equation = blend_equation,
+	blend_none = 0x00000000,
+	blend_half = blend_packet | 0x00000000,
+	blend_add = blend_packet | 0x00000020,
+	blend_subtract = blend_packet | 0x00000040,
+	blend_quarter = blend_packet | 0x00000060,
 	texture_mode_palette4 = texture_mode_palette4,
 	texture_mode_palette8 = texture_mode_palette8,
 	texture_mode_direct16 = texture_mode_direct16,

@@ -175,7 +175,7 @@ return {
 			refused(draw, absent_red, function() image.blit(a, draw, 0, 0) end)
 			refused(draw, absent_red, function() image.draw(a, draw, 0, 0, white, 0, 0) end)
 			-- Flip and blend bits do not hide the mark.
-			refused(draw, absent_red, function() image.draw(a, draw, 0, 0, white, 3, gp0.draw_mode_blend_add) end)
+			refused(draw, absent_red, function() image.draw(a, draw, 0, 0, white, 3, gp0.blend_add) end)
 			refused(draw, absent_red, function() image.draw_affine(a, draw, 0, 0, 8, 0, 0, 8, 0, white, 0) end)
 			refused(draw, absent_red, function() commands.blit_span(glyphs, draw, 0, 0, white) end)
 			refused(draw, absent_red, function() commands.blit_uniform_draw_mode_span(glyphs, draw, 0, 0, white) end)

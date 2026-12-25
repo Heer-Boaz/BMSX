@@ -463,7 +463,7 @@ function text_component:render_visible_glyph_rows(draw, x, y, first_line, last_l
 					line_x + x_offsets[glyph_index], line_y,
 					color,
 					0,
-					gp0.draw_mode_blend_half)
+					gp0.blend_none)
 			end
 		end
 		if line_offsets == nil then

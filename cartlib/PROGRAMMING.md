@@ -2062,6 +2062,31 @@ packets so far have run; code that writes a draw-mode word of its own also
 stores it in `draw_mode`. `target_x` and `target_y` are where 0, 0 lies in VRAM.
 After a `submit`, read `cursor` again.
 
+### Blending
+
+A picture blends with what the target already holds in one of four ways: half
+of each (`half`), the target plus the picture (`add`), the target minus the
+picture (`subtract`), or the target plus a quarter of the picture (`quarter`).
+
+The functions of `cartlib/gx/image` take the way as their `blend` argument:
+
+```lua
+image.draw(shadow, frame, x, y, 0xffffffff, 0, gp0.blend_half)
+image.draw_affine(light, frame, x, y, width, 0, 0, height, 0, color, gp0.blend_quarter)
+image.draw(player, frame, x, y, 0xffffffff, 0, gp0.blend_none)
+```
+
+`gp0.blend_none` draws the image as it is. Of a blended image only the texels
+with bit 15 set blend; the others are drawn as they are.
+
+A shape without a texture blends in the way of the list's draw mode:
+
+```lua
+list.mode(frame, gp0.draw_mode_blend_add)
+list.semitransparent_rect(frame, 0, 0, 320, 240, 0xff202020)
+list.semitransparent_gouraud_triangle(frame, x, y, glow, x1, y1, 0, x2, y2, 0)
+```
+
 ## A 2D camera
 
 `camera_2d_component` is a visual that draws nothing. Everything after it in the visual

@@ -335,16 +335,24 @@ function command_list.semitransparent_quad(list, x0, y0, x1, y1, x2, y2, x3, y3,
 		gp0.projected_xy(x0, y0), gp0.projected_xy(x1, y1), gp0.projected_xy(x2, y2), gp0.projected_xy(x3, y3))
 end
 
-function command_list.gouraud_triangle(list, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+local emit_gouraud_triangle<const> = function(list, opcode, x0, y0, color0, x1, y1, color1, x2, y2, color2)
 	local record<const>: *gx_command_list = list
 	local packet<const>: *gp0_gouraud_triangle_packet = record.cursor
-	packet.command = gp0.draw_gouraud_triangle | gp0.argb_to_rgb(color0)
+	packet.command = opcode | gp0.argb_to_rgb(color0)
 	packet.position0 = gp0.projected_xy(x0, y0)
 	packet.color1 = gp0.argb_to_rgb(color1)
 	packet.position1 = gp0.projected_xy(x1, y1)
 	packet.color2 = gp0.argb_to_rgb(color2)
 	packet.position2 = gp0.projected_xy(x2, y2)
 	record.cursor = packet + sizeof(gp0_gouraud_triangle_packet)
+end
+
+function command_list.gouraud_triangle(list, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+	emit_gouraud_triangle(list, gp0.draw_gouraud_triangle, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+end
+
+function command_list.semitransparent_gouraud_triangle(list, x0, y0, color0, x1, y1, color1, x2, y2, color2)
+	emit_gouraud_triangle(list, gp0.draw_semitransparent_gouraud_triangle, x0, y0, color0, x1, y1, color1, x2, y2, color2)
 end
 
 -- The sorted batch already owns native command/SXY words. Submit the earlier

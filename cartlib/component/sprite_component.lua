@@ -114,7 +114,7 @@ function sprite_component:draw_visual(draw)
 	end
 	local flip_flags<const> = (self.flip_h and 1 or 0) | (self.flip_v and 2 or 0)
 	if translation_only then
-		image.draw(source, draw, x, y, color, flip_flags, gp0.draw_mode_blend_half)
+		image.draw(source, draw, x, y, color, flip_flags, gp0.blend_none)
 		return
 	end
 	image.draw_affine(source,
@@ -124,7 +124,7 @@ function sprite_component:draw_visual(draw)
 		(source.size >> 16) * self.wyx, (source.size >> 16) * self.wyy,
 		flip_flags,
 		color,
-		gp0.draw_mode_blend_half)
+		gp0.blend_none)
 end
 
 function sprite_component:draw_region_visual(draw)
@@ -145,7 +145,7 @@ function sprite_component:draw_region_visual(draw)
 			x, y,
 			color,
 			flip_flags,
-			gp0.draw_mode_blend_half)
+			gp0.blend_none)
 		return
 	end
 	local source_x0 = source_x
@@ -173,7 +173,7 @@ function sprite_component:draw_region_visual(draw)
 		x + bx, y + by,
 		x + ax + bx, y + ay + by,
 		color,
-		gp0.draw_mode_blend_half)
+		gp0.blend_none)
 end
 
 -- An image wider or higher than a texture page is stored as page-local tiles.
@@ -212,7 +212,7 @@ function sprite_component:draw_tiled_visual(draw)
 			if translation_only then
 				image.draw_source_rect(tile, draw,
 					x0 - tile_x, y0 - tile_y, part_width, part_height,
-					x + part_x, y + part_y, color, flip_flags, gp0.draw_mode_blend_half)
+					x + part_x, y + part_y, color, flip_flags, gp0.blend_none)
 			else
 				local u0, u1 = x0 - tile_x, x1 - tile_x - 1
 				local v0, v1 = y0 - tile_y, y1 - tile_y - 1
@@ -225,7 +225,7 @@ function sprite_component:draw_tiled_visual(draw)
 				image.draw_quad(tile, draw,
 					u0, v0, u1, v0, u0, v1, u1, v1,
 					px, py, px + ax, py + ay, px + bx, py + by, px + ax + bx, py + ay + by,
-					color, gp0.draw_mode_blend_half)
+					color, gp0.blend_none)
 			end
 		end
 	end
