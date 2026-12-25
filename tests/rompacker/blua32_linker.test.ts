@@ -4,7 +4,8 @@ import { LUA_BOOT_PRIMITIVES } from 'bmsx-spec/blua32/builtin';
 import { test } from 'node:test';
 
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
+import { DATA_LOAD_ADDRESS_LINK_VALUE } from '../../toolchain/ts/lua/compiler/program_object';
+import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramLinkValueExpression, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
 import { Bc } from 'bmsx-spec/blua32/bytecode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
@@ -34,6 +35,9 @@ import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { LuaBinaryOperator } from '../../toolchain/ts/lua/syntax/ast';
 
 const LINK_TARGET_RAM_BYTES = 0x00400000;
+/** Where the ROM holds the initial contents of `.data`, as the startup names it. */
+const DATA_LOAD_ADDRESS: ProgramLinkValueExpression = { kind: 'export', exportPath: DATA_LOAD_ADDRESS_LINK_VALUE, value: integerConstant(0),
+	range: { path: 'entry', start: { line: 1, column: 1 }, end: { line: 1, column: 1 } } };
 
 function buildCode(words: readonly number[]): Uint8Array {
 	const code = new Uint8Array(words.length * INSTRUCTION_BYTES);
@@ -407,7 +411,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 	};
 	system.object.link.constValueRelocs = [
 		{ constIndex: 0, kind: 'rodata_addr', symbolIndex: 0, addend: 0 },
-		{ constIndex: 1, kind: 'data_lma_addr', symbolIndex: 0, addend: 0 },
+		{ constIndex: 1, kind: 'link_value', modulePath: 'entry', expression: DATA_LOAD_ADDRESS },
 		{ constIndex: 2, kind: 'bss_addr', symbolIndex: 0, addend: 0 },
 	];
 	const linkedSystem = linkSystemBlua32Image(
@@ -428,7 +432,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 	};
 	cart.object.link.constValueRelocs = [
 		{ constIndex: 0, kind: 'rodata_addr', symbolIndex: 0, addend: 0 },
-		{ constIndex: 1, kind: 'data_lma_addr', symbolIndex: 0, addend: 0 },
+		{ constIndex: 1, kind: 'link_value', modulePath: 'entry', expression: DATA_LOAD_ADDRESS },
 		{ constIndex: 2, kind: 'bss_addr', symbolIndex: 0, addend: 4 },
 	];
 	const linkedCart = linkCartBlua32Image(
@@ -459,7 +463,7 @@ test('system and cartridge storage relocations resolve against physical ROM and 
 });
 
 test('static relocations select section symbol indices even when display labels are equal', () => {
-	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)], new Array(8).fill(integerConstant(0)));
+	const system = makeSystemObject([FUNC, instructionAD(Bc.RET0, 0, 1)], new Array(6).fill(integerConstant(0)));
 	const symbols = [
 		{ name: 'same_label', offset: 0, byteCount: 8, alignment: 4 },
 		{ name: 'same_label', offset: 8, byteCount: 8, alignment: 4 },
@@ -471,18 +475,15 @@ test('static relocations select section symbol indices even when display labels 
 	system.object.link.constValueRelocs = [
 		{ constIndex: 0, kind: 'data_addr', symbolIndex: 0, addend: 4 },
 		{ constIndex: 1, kind: 'data_addr', symbolIndex: 1, addend: 4 },
-		{ constIndex: 2, kind: 'data_lma_addr', symbolIndex: 0, addend: 4 },
-		{ constIndex: 3, kind: 'data_lma_addr', symbolIndex: 1, addend: 4 },
-		{ constIndex: 4, kind: 'bss_addr', symbolIndex: 0, addend: 4 },
-		{ constIndex: 5, kind: 'bss_addr', symbolIndex: 1, addend: 4 },
-		{ constIndex: 6, kind: 'rodata_addr', symbolIndex: 0, addend: 4 },
-		{ constIndex: 7, kind: 'rodata_addr', symbolIndex: 1, addend: 4 },
+		{ constIndex: 2, kind: 'bss_addr', symbolIndex: 0, addend: 4 },
+		{ constIndex: 3, kind: 'bss_addr', symbolIndex: 1, addend: 4 },
+		{ constIndex: 4, kind: 'rodata_addr', symbolIndex: 0, addend: 4 },
+		{ constIndex: 5, kind: 'rodata_addr', symbolIndex: 1, addend: 4 },
 	];
 	const linked = linkSystemBlua32Image(system.object, system.metadata, LINK_TARGET_RAM_BYTES, []);
-	const { dataAddress, dataLoadAddress, bssAddress, rodataAddress } = linked.layout.header;
+	const { dataAddress, bssAddress, rodataAddress } = linked.layout.header;
 	assert.deepEqual(linked.layout.functions[0].kn, [
 		dataAddress + 4, dataAddress + 12,
-		dataLoadAddress + 4, dataLoadAddress + 12,
 		bssAddress + 4, bssAddress + 12,
 		rodataAddress + 4, rodataAddress + 12,
 	].map(integerConstant));

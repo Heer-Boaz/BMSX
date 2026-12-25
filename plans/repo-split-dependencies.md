@@ -104,7 +104,7 @@ restore; the asset/linker split has to be made new.
 `toolchain/ts/lua/compiler/program_object.ts` is a real object format:
 `text`, `rodata`, `data` and `bss` sections; storage symbols with name,
 offset, size and alignment; relocations for global slots, constant values and
-storage addresses (`bss_addr`, `data_addr`, `data_lma_addr`, `rodata_addr`);
+storage addresses (`bss_addr`, `data_addr`, `rodata_addr`);
 link-value expressions resolved by name at link time. It is produced once per
 whole program by the compiler; nothing else produces one.
 

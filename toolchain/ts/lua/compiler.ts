@@ -106,6 +106,9 @@ import {
 	type StaticValue,
 } from './compiler/static_value';
 import {
+	DATA_ADDRESS_LINK_VALUE,
+	DATA_LOAD_ADDRESS_LINK_VALUE,
+	DATA_WORD_COUNT_LINK_VALUE,
 	encodeProgramObjectSections,
 	type ProgramConstValueReloc,
 	type ProgramStorageReloc,
@@ -781,17 +784,6 @@ class ProgramBuilder {
 		return null;
 	}
 
-	public dataInitBinding(): DataBinding | null {
-		for (const binding of this.dataBindingsBySymbolHandle.values()) {
-			return binding;
-		}
-		return null;
-	}
-
-	public getDataByteCount(): number {
-		return this.dataByteCount;
-	}
-
 	public getBssByteCount(): number {
 		return this.bssByteCount;
 	}
@@ -1378,36 +1370,40 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		};
 	}
 
+	/** Copy the initial contents of `.data` from ROM to RAM. The link knows its extent: this program's own data
+	 * and that of every data object. */
+	private emitDataInit(range: LuaSourceRange): void {
+		const linked = (name: string): number => this.program.linkValueRelocIndex(range.path,
+			{ kind: 'export', exportPath: name, value: integerConstant(0), range });
+		const srcReg = this.allocTemp();
+		const dstReg = this.allocTemp();
+		const countReg = this.allocTemp();
+		const zeroReg = this.allocTemp();
+		const wordBytesReg = this.allocTemp();
+		const oneReg = this.allocTemp();
+		const valueReg = this.allocTemp();
+		this.emitABx(OpCode.LOADK, srcReg, linked(DATA_LOAD_ADDRESS_LINK_VALUE));
+		this.emitABx(OpCode.LOADK, dstReg, linked(DATA_ADDRESS_LINK_VALUE));
+		this.emitABx(OpCode.LOADK, countReg, linked(DATA_WORD_COUNT_LINK_VALUE));
+		this.emitLoadConst(zeroReg, integerConstant(0));
+		this.emitLoadConst(wordBytesReg, integerConstant(4));
+		this.emitLoadConst(oneReg, integerConstant(1));
+		const loopStart = this.code.length;
+		this.emitABC(OpCode.EQ, 1, countReg, zeroReg);
+		const jumpOut = this.emitJumpPlaceholder();
+		this.emitABCd(OpCode.LOAD_MEM_D, valueReg, srcReg, MemoryAccessKind.Word, 0);
+		this.emitABCd(OpCode.STORE_MEM_D, valueReg, dstReg, MemoryAccessKind.Word, 0);
+		this.emitABC(OpCode.ADD, srcReg, srcReg, wordBytesReg);
+		this.emitABC(OpCode.ADD, dstReg, dstReg, wordBytesReg);
+		this.emitABC(OpCode.SUB, countReg, countReg, oneReg);
+		this.emitAsBx(OpCode.JMP, 0, loopStart - (this.code.length + 1));
+		this.patchJump(jumpOut, this.code.length);
+	}
+
 	public compileSectionInit(range: LuaSourceRange): void {
 		this.declaration = range;
 		this.withRange(range, () => {
-			const dataByteCount = this.program.getDataByteCount();
-			const dataInit = this.program.dataInitBinding();
-			if (dataByteCount !== 0 && dataInit !== null) {
-				const srcReg = this.allocTemp();
-				const dstReg = this.allocTemp();
-				const countReg = this.allocTemp();
-				const zeroReg = this.allocTemp();
-				const wordBytesReg = this.allocTemp();
-				const oneReg = this.allocTemp();
-				const valueReg = this.allocTemp();
-				this.emitLoadDataLmaAddress(srcReg, dataInit, -dataInit.offset);
-				this.emitLoadDataAddress(dstReg, dataInit, -dataInit.offset);
-				this.emitLoadConst(countReg, integerConstant(dataByteCount >> 2));
-				this.emitLoadConst(zeroReg, integerConstant(0));
-				this.emitLoadConst(wordBytesReg, integerConstant(4));
-				this.emitLoadConst(oneReg, integerConstant(1));
-				const loopStart = this.code.length;
-				this.emitABC(OpCode.EQ, 1, countReg, zeroReg);
-				const jumpOut = this.emitJumpPlaceholder();
-				this.emitABCd(OpCode.LOAD_MEM_D, valueReg, srcReg, MemoryAccessKind.Word, 0);
-				this.emitABCd(OpCode.STORE_MEM_D, valueReg, dstReg, MemoryAccessKind.Word, 0);
-				this.emitABC(OpCode.ADD, srcReg, srcReg, wordBytesReg);
-				this.emitABC(OpCode.ADD, dstReg, dstReg, wordBytesReg);
-				this.emitABC(OpCode.SUB, countReg, countReg, oneReg);
-				this.emitAsBx(OpCode.JMP, 0, loopStart - (this.code.length + 1));
-				this.patchJump(jumpOut, this.code.length);
-			}
+			this.emitDataInit(range);
 			const bssByteCount = this.program.getBssByteCount();
 			const bssInit = this.program.bssInitBinding();
 			if (bssByteCount !== 0 && bssInit !== null) {
@@ -2557,11 +2553,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private emitLoadDataAddress(target: number, binding: DataBinding, byteOffset: number): void {
 		const index = this.program.constValueRelocIndex('data_addr', binding.symbolIndex, byteOffset);
-		this.emitABx(OpCode.LOADK, target, index);
-	}
-
-	private emitLoadDataLmaAddress(target: number, binding: DataBinding, byteOffset: number): void {
-		const index = this.program.constValueRelocIndex('data_lma_addr', binding.symbolIndex, byteOffset);
 		this.emitABx(OpCode.LOADK, target, index);
 	}
 

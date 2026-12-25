@@ -95,6 +95,7 @@ import { fmix32, hashText } from 'bmsx-common/hash';
 import { Blua32RomStringLayout } from './blua32_rom_strings';
 import { blua32BiosImports, type Blua32BiosImports } from './blua32_bios_imports';
 import { MACHINE_STRINGS_END_ADDRESS } from 'bmsx-spec/blua32/machine_strings';
+import { DATA_ADDRESS_LINK_VALUE, DATA_LOAD_ADDRESS_LINK_VALUE, DATA_WORD_COUNT_LINK_VALUE } from '../lua/compiler/program_object';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 import { compileError } from '../lua/errors';
 import type { LuaSourceRange } from '../lua/syntax/ast';
@@ -243,7 +244,6 @@ function resolveConstValueRelocation(
 	reloc: ProgramConstValueReloc | ProgramStorageAddress,
 	dataSymbols: ReadonlyArray<ProgramDataSymbol>,
 	dataAddress: number,
-	dataLoadAddress: number,
 	bssSymbols: ReadonlyArray<ProgramBssSymbol>,
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
@@ -253,8 +253,6 @@ function resolveConstValueRelocation(
 	switch (reloc.kind) {
 		case 'data_addr':
 			return integerConstant(dataAddress + dataSymbols[reloc.symbolIndex].offset + reloc.addend);
-		case 'data_lma_addr':
-			return integerConstant(dataLoadAddress + dataSymbols[reloc.symbolIndex].offset + reloc.addend);
 		case 'bss_addr':
 			return integerConstant(bssAddress + bssSymbols[reloc.symbolIndex].offset + reloc.addend);
 		case 'rodata_addr':
@@ -269,7 +267,6 @@ function resolveConstValues(
 	relocs: ReadonlyArray<ProgramConstValueReloc>,
 	dataSymbols: ReadonlyArray<ProgramDataSymbol>,
 	dataAddress: number,
-	dataLoadAddress: number,
 	bssSymbols: ReadonlyArray<ProgramBssSymbol>,
 	bssAddress: number,
 	rodataSymbols: ReadonlyArray<ProgramRodataSymbol>,
@@ -283,7 +280,6 @@ function resolveConstValues(
 			reloc,
 			dataSymbols,
 			dataAddress,
-			dataLoadAddress,
 			bssSymbols,
 			bssAddress,
 			rodataSymbols,
@@ -557,12 +553,15 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 
 	const rodataAddress = input.loadAddress + rodataOffset;
 	const dataLoadAddress = input.loadAddress + dataLoadOffset;
+	// What the startup copies from ROM to RAM.
+	values.set(DATA_ADDRESS_LINK_VALUE, input.dataAddress);
+	values.set(DATA_LOAD_ADDRESS_LINK_VALUE, dataLoadAddress);
+	values.set(DATA_WORD_COUNT_LINK_VALUE, dataByteCount >> 2);
 	const objectConstants = resolveConstValues(
 		rodata.constPool,
 		object.link.constValueRelocs,
 		data.symbols,
 		input.dataAddress,
-		dataLoadAddress,
 		bss.symbols,
 		bssAddress,
 		rodata.symbols,
@@ -705,7 +704,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			if (reloc.kind === 'word') {
 				writeWordLinkValue(bytes, valueOffset, reloc.expression, reloc.range, values);
 			} else {
-				const address = resolveConstValueRelocation(reloc, data.symbols, input.dataAddress, dataLoadAddress,
+				const address = resolveConstValueRelocation(reloc, data.symbols, input.dataAddress,
 					bss.symbols, bssAddress, rodata.symbols, rodataAddress, values);
 				writeLE32(bytes, valueOffset, address.word);
 			}
@@ -724,7 +723,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 				writeWordLinkValue(bytes, valueOffset, reloc.expression, reloc.range, values);
 			} else {
 				const address = resolveConstValueRelocation(reloc, dataObject.data.symbols, input.dataAddress + dataObjectOffset,
-					dataLoadAddress + dataObjectOffset, NO_SYMBOLS, 0, dataObject.rodata.symbols, input.loadAddress + rodataObjectOffset, values);
+					NO_SYMBOLS, 0, dataObject.rodata.symbols, input.loadAddress + rodataObjectOffset, values);
 				writeLE32(bytes, valueOffset, address.word);
 			}
 		}
@@ -762,7 +761,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		lexicalDeclarations: input.metadata.lexicalDeclarations.map(local => {
 			if (!local.storage) return local;
 			const { storage, ...declaration } = local;
-			const address = resolveConstValueRelocation(storage, data.symbols, input.dataAddress, dataLoadAddress,
+			const address = resolveConstValueRelocation(storage, data.symbols, input.dataAddress,
 				bss.symbols, bssAddress, rodata.symbols, rodataAddress, values);
 			return { ...declaration, address: address.word };
 		}),

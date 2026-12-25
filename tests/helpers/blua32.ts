@@ -483,6 +483,7 @@ export function linkTestBlua32Pair(
 	systemCompiled: CompiledSystemProgram,
 	cartCompiled: CompiledCartProgram,
 	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
+	cartDataObjects: readonly ProgramDataObject[] = [],
 ): TestBlua32ImagePair {
 	const linkedSystem = linkTestSystemOnce(systemCompiled);
 	const system = linkedSystem.linked;
@@ -492,7 +493,7 @@ export function linkTestBlua32Pair(
 		cartCompiled.metadata,
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
-		[],
+		cartDataObjects,
 	);
 	return {
 		systemImage: system.layout,

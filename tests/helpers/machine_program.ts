@@ -19,7 +19,8 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaCompileError, LuaSyntaxError, syntaxDiagnostic, type LuaDiagnostic } from '../../toolchain/ts/lua/errors';
 import type { LuaChunk } from '../../toolchain/ts/lua/syntax/ast';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
+import { BIOS_DATA_OBJECTS, linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports, type TestBlua32ImagePair } from './blua32';
+import type { ProgramDataObject } from '../../toolchain/ts/lua/compiler/program_object';
 import { biosModules, type SourceModule } from './required_modules';
 import { cartridgeCard } from './cartridge';
 import type { Build, ProgramOutcome, ProgramValue, Vibration } from '../../toolchain/corpus';
@@ -105,14 +106,15 @@ function biosLibrary(firmware = ''): CompiledSystemProgram {
 }
 
 /** Link a cart, compiled from its entry and modules, with the BIOS library that starts it. */
-export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], withPositions = false, firmware = '') {
+export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], withPositions = false, firmware = '',
+	dataObjects: readonly ProgramDataObject[] = []) {
 	const bios = biosLibrary(firmware);
 	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, modules, {
 		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(bios).system,
 	});
 	const diagnostics = withPositions ? new Map([['program', { displayPath: 'program.lua', source }],
 		...modules.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
-	return linkTestBlua32Pair(bios, cart, diagnostics);
+	return linkTestBlua32Pair(bios, cart, diagnostics, dataObjects);
 }
 
 /** Compile one program, with the modules it requires by path, as a cart that the BIOS library starts. */
@@ -291,6 +293,20 @@ export function soundOutcome(name: string, source: string, domain: 'system' | 'c
 		? { ...compileCart(source, level, modules), sound: true }
 		: { rom: compileProgram(source, level, modules), sound: true });
 	return { outcome: levels[0].outcome, sounds: levels.map(level => level.sound!) };
+}
+
+/**
+ * The outcome of one program linked with data objects, as a build links what a converter made:
+ * a system image, or a cart on the BIOS library. The program names their symbols as externs.
+ */
+export function objectOutcome(name: string, source: string, modules: Readonly<Record<string, string>>, objects: readonly ProgramDataObject[],
+	domain: 'system' | 'cart'): ProgramOutcome {
+	return agreed(name, level => {
+		if (domain === 'system') return { rom: linkTestSystemBlua32(compileSystemProgram(source, level, modules), null, [...BIOS_DATA_OBJECTS, ...objects]).romBytes };
+		const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
+		const images = linkCart(source, level, linked, false, '', objects);
+		return { rom: images.systemRomBytes, cart: images.cartRomBytes };
+	})[0].outcome;
 }
 
 /** The same for a cart that runs on the BIOS library: it finds the globals a cart finds. */

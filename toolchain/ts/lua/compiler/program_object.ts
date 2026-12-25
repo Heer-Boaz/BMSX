@@ -104,8 +104,15 @@ export type ProgramLinkValueExpression =
 		range: LuaSourceRange;
 	};
 
+/** Link values the link itself defines: where the whole `.data` runs, where the ROM holds its initial contents,
+ * and its size in words. They cover the program's data and that of every data object; the startup copies
+ * that extent from ROM to RAM. No extern can name them. */
+export const DATA_ADDRESS_LINK_VALUE = '.data';
+export const DATA_LOAD_ADDRESS_LINK_VALUE = '.data.load';
+export const DATA_WORD_COUNT_LINK_VALUE = '.data.words';
+
 export type ProgramStorageAddress = {
-	kind: 'bss_addr' | 'data_addr' | 'data_lma_addr' | 'rodata_addr';
+	kind: 'bss_addr' | 'data_addr' | 'rodata_addr';
 	/** Declaration identity within the selected section's symbol table. */
 	symbolIndex: number;
 	addend: number;
