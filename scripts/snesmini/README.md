@@ -213,6 +213,42 @@ prints `timing_summary.py` (avg, p99, p99.9, max, and PMU counts per frame when 
 counter is preloaded). Read the tails first. Tails from a freshly booted Mini and
 from a Mini after a long session cannot be compared.
 
+### Comparing two builds
+
+Add `--guest-ticks`, and run each set at least twice, alternating them:
+
+```sh
+scripts/snesmini/paced_runs.sh --ssh root@169.254.13.37 --set DIR --out OUT --guest-ticks 2023:2900
+```
+
+FRAMES then counts guest frames, and the timeline's last frame must lie below it.
+
+Without `--guest-ticks` the average also depends on how long a build's startup
+takes. A host call grants the guest exactly one frame period, so the distance
+from the guest's VBlank to the end of the host call is fixed once the cart has
+set its video mode, and stays the same for the whole run. That phase decides how
+much of the guest's work, on the worker thread, overlaps the drawing on the
+frontend thread. The work itself hardly changes; the time until both are done does.
+A startup that sets the video mode one host call later also spends one more call at
+the BIOS's 49.76 Hz, which moves the phase by 18% of a frame at once.
+
+Measured with gamecart-2023 on 2026-12-25 (average core_without_present; phase in
+percent of a guest frame; 1500 frames, or 1490 with `--guest-ticks`):
+
+| Build | Phase | Without | With `--guest-ticks` |
+| --- | --- | --- | --- |
+| master | 11% | 7.14 ms | 7.906, 7.901 ms |
+| master, phase moved by 3 ms | 29% | 6.72 ms | |
+| master, phase moved by 6 to 15 ms | 47 to 100% | 7.79 to 7.83 ms | |
+| master + a 3000-iteration loop at startup | 27% | 6.72 ms | 7.908, 7.901 ms |
+| `data-object-init` | not measured | 7.19 to 7.23 ms (2900 frames) | 7.916, 7.909 ms |
+
+`--guest-ticks` ends every host call at the VBlank, so every build runs at phase 0.
+There most of the overlap is gone: the average is higher than in play and is only
+meant for comparing. For the frame times a player gets, tails included, measure
+without it, and do not read a difference in the average between two builds as
+their work. The frame times of a build without it hold for its own phase only.
+
 ## Display
 
 The host renders each frame into a buffer the display engine scans out and
