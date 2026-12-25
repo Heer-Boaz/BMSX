@@ -2032,6 +2032,36 @@ update. The node succeeds in the eleventh update, without running `walk` again.
 Give the `wait` a `minimum_duration_ticks` and `maximum_duration_ticks` for a random
 length.
 
+## An opponent who reacts late
+
+`cartlib/util/history` keeps the records of the last updates. A behaviour tree that looks
+at an older record reacts as late as a player does. A service writes down what there is to
+see now, and puts what the actor sees by then on the blackboard:
+
+```lua
+local ball_seen<const> = blackboard.key('ball_seen', false)
+
+local watch_ball<const> = { on_tick = function(self, execution)
+	self.sights:advance().x = self.ball.x
+	execution.blackboard:set(ball_seen, self.sights:ago(self.reaction).x)
+end }
+
+self.sights = history.new(self.reaction + 1, function() return { x = self.ball.x } end)
+```
+
+Decorators and tasks that read `ball_seen` are late, those that read `self.ball.x` are not.
+Choose for each fact. An actor always knows its own state, and can follow with its eyes how
+far something has moved; what somebody else begins to do is news.
+
+The function that makes the records says what there was to see before the first update.
+Here that is where the ball lies at the start. For an actor who has seen nothing yet, give
+a record that says so, and let the tree deal with it like any other sight.
+
+`advance` hands out the oldest record to be filled again, so a record is good for the
+length of the history. Keep a value for longer on the blackboard: where an enemy was last
+seen, for example, until the search is over. The same history serves a companion who walks
+the path of the player, with `ago(20)`, and the afterimages of a fast move.
+
 ## Dispatcher and clock integration
 
 These are library policies. A hardware-owning program can instead implement
