@@ -151,8 +151,24 @@ export function executeCode(cpu: CPU, frame: CallFrame, systemRomEnd: number, ca
 			case Bc.ADDNV: case Bc.SUBNV: case Bc.MULNV: case Bc.DIVNV: case Bc.MODNV: case Bc.IDIVNV:
 			case Bc.ADDVV: case Bc.SUBVV: case Bc.MULVV: case Bc.DIVVV: case Bc.MODVV: case Bc.IDIVVV:
 			case Bc.POW: case Bc.BAND: case Bc.BOR: case Bc.BXOR: case Bc.SHL: case Bc.SHR: case Bc.SAL: case Bc.SAR: {
-				const c = (word >>> 16) & 0xff, variable = registers.get(word >>> 24);
-				const other = op < Bc.ADDVV ? valueFromTag(words[k + 2 * c + 1], words[k + 2 * c]) : registers.get(c);
+				const b = word >>> 24, c = (word >>> 16) & 0xff, constant = op < Bc.ADDVV;
+				// Two Integers add, subtract, multiply and combine their bits as words.
+				integers: if (registers.getTag(b) === ValueTag.Integer && (constant ? words[k + 2 * c + 1] : registers.getTag(c)) === ValueTag.Integer) {
+					const x = registers.getInteger(b), y = constant ? words[k + 2 * c] : registers.getInteger(c);
+					switch (op) {
+						case Bc.ADDVN: case Bc.ADDNV: case Bc.ADDVV: registers.setInteger(a, x + y); break;
+						case Bc.SUBVN: case Bc.SUBVV: registers.setInteger(a, x - y); break;
+						case Bc.SUBNV: registers.setInteger(a, y - x); break;
+						case Bc.MULVN: case Bc.MULNV: case Bc.MULVV: registers.setInteger(a, Math.imul(x, y)); break;
+						case Bc.BAND: registers.setInteger(a, x & y); break;
+						case Bc.BOR: registers.setInteger(a, x | y); break;
+						case Bc.BXOR: registers.setInteger(a, x ^ y); break;
+						default: break integers;
+					}
+					break;
+				}
+				const variable = registers.get(b);
+				const other = constant ? valueFromTag(words[k + 2 * c + 1], words[k + 2 * c]) : registers.get(c);
 				const swapped = op >= Bc.ADDNV && op < Bc.ADDVV, left = swapped ? other : variable, right = swapped ? variable : other;
 				const operation = op < Bc.POW ? BC_ARITH_OPERATIONS[(op - Bc.ADDVN) % BC_ARITH_COUNT] : VV_OPERATIONS[op - Bc.POW];
 				if (valueIsNumber(left) && valueIsNumber(right)) { registers.set(a, valueArithmetic(operation, left, right)); break; }
