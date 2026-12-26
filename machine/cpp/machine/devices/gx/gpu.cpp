@@ -562,8 +562,11 @@ u32 GxGpu::readGp0(MappedBusSignals busSignals) {
 	if ((dmaRead || !m_dmaController.ownsEndpoint(DmaEndpoint::GpuRead))
 		&& m_commandBuffer.readback.phase() == GX_GPU_READBACK_READY) {
 		m_gpuReadWord = m_commandBuffer.readback.readWord();
-		drainGp0Pipeline(nowCycles);
-		rescheduleDeviceService();
+		// Queued words wait for the last word of the transfer.
+		if (m_commandBuffer.readback.phase() == GX_GPU_READBACK_IDLE) {
+			drainGp0Pipeline(nowCycles);
+			rescheduleDeviceService();
+		}
 	}
 	notifySupervisorBoundary();
 	return m_gpuReadWord;

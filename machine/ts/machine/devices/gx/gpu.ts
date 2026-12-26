@@ -1069,11 +1069,15 @@ export class GxGpu {
 		const nowCycles = this.scheduler.currentNowCycles();
 		this.synchronizeCommandExecution(nowCycles);
 		const dmaRead = (busSignals & MAPPED_BUS_MASTER_DMA) !== 0;
-		if ((dmaRead || !this.dmaController.ownsEndpoint(DmaEndpoint.GpuRead))
-			&& this.commandBuffer.readback.phase === GX_GPU_READBACK_READY) {
-			this.gpuReadWord = this.commandBuffer.readback.readWord();
-			this.drainGp0Pipeline(nowCycles);
-			this.rescheduleDeviceService();
+		const readback = this.commandBuffer.readback;
+		const ready = readback.phase === GX_GPU_READBACK_READY;
+		if (ready && (dmaRead || !this.dmaController.ownsEndpoint(DmaEndpoint.GpuRead))) {
+			this.gpuReadWord = readback.readWord();
+			// Queued words wait for the last word of the transfer.
+			if (readback.phase === GX_GPU_READBACK_IDLE) {
+				this.drainGp0Pipeline(nowCycles);
+				this.rescheduleDeviceService();
+			}
 		}
 		this.notifySupervisorBoundary();
 		return this.gpuReadWord;
